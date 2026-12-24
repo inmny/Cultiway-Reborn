@@ -82,8 +82,12 @@ internal static class TileWorkV4
     /// <summary>拆出单格接触和格子变化，每种地形操作各自决定能否使用、如何修改。</summary>
     internal static SpellRecipe Build(float windup, SpellEventKind changed,
         Func<WorldSpellCast, WorldTile, bool> usable, Func<WorldTile, bool> apply, SpellShape drawing,
-        OriginRule origin = null, TrajectoryRule trajectory = null, float duration = .01f) =>
-        Build(windup, changed, usable, (_, tile) => apply(tile) ? 1f : 0f, drawing, origin, trajectory, duration);
+        OriginRule origin = null, TrajectoryRule trajectory = null, float duration = .01f, EffectMeaning meaning = default)
+    {
+        var recipe = Build(windup, changed, usable, (_, tile) => apply(tile) ? 1f : 0f, drawing, origin, trajectory, duration);
+        recipe.Effects[0].Meaning = meaning;
+        return recipe;
+    }
 
     internal static SpellRecipe Build(float windup, SpellEventKind changed,
         Func<WorldSpellCast, WorldTile, bool> usable, Func<WorldSpellCast, WorldTile, float> apply, SpellShape drawing,

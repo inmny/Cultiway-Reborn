@@ -55,6 +55,7 @@ internal static class SummonAndPortalV4
     /// <summary>在选点处画出唤灵阵，成阵时才建立实际单位。</summary>
     internal static SpellRecipe SummonRecipe { get; } = new(new RitualShape(false))
     {
+        Gesture = SpellGesture.Summon,
         SingleActivation = true,
         Origin = static (in CastAim _, Vector3 slot) => Centre(slot),
         Windup = .36f,
@@ -65,6 +66,7 @@ internal static class SummonAndPortalV4
     /// <summary>在两端先画门基，实际开门后让独立的门接管通行和画面。</summary>
     internal static SpellRecipe PortalRecipe { get; } = new(new RitualShape(true))
     {
+        Gesture = SpellGesture.Passage,
         SingleActivation = true,
         Origin = static (in CastAim aim, Vector3 slot) => Entrance(aim.Source, slot),
         Windup = .42f,
@@ -234,7 +236,6 @@ internal static class SummonAndPortalV4
             spirit.current_position = point;
             spirit.updatePos();
             FindEnemy();
-            ActorManifestationVisual.Show(spirit, true);
             Report("唤灵出现", point, 0f, Vector2.zero, spirit.id);
         }
 
@@ -299,7 +300,6 @@ internal static class SummonAndPortalV4
         protected override void OnCancel()
         {
             if (!IsPresent()) return;
-            if (spirit.isAlive()) ActorManifestationVisual.Show(spirit, false);
             Report("唤灵消散", spirit.current_position, age, Vector2.zero, spirit.id);
             spirit.dieAndDestroy(AttackType.None);
         }

@@ -67,7 +67,6 @@ public static class ArtifactSummonService
             });
             extend.MarkCultiwayStatsDirty();
             spirit.restoreHealth(Mathf.RoundToInt(controller.stats[S.health] * HealthShare(strength)));
-            Visuals.ActorManifestationVisual.Show(spirit, true);
             appeared?.Invoke(spirit);
             spawned++;
         }

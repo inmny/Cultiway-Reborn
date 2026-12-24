@@ -1,0 +1,76 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace CultiwayAssets.Editor
+{
+    /// <summary>仅发布表面着色器和纹理。</summary>
+    public static class BuildSurfaceBundles
+    {
+        /// <summary>需要构建的平台与文件名。</summary>
+        private static readonly (BuildTarget Target, string Name)[] Targets =
+        {
+            (BuildTarget.StandaloneLinux64, "cultiway_surfaces_linux"),
+            (BuildTarget.StandaloneWindows64, "cultiway_surfaces_windows"),
+            (BuildTarget.StandaloneOSX, "cultiway_surfaces_osx")
+        };
+
+        /// <summary>从命令行指定的工程构建各平台材质包。</summary>
+        public static void BuildFromCommandLine()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            string root = args[Array.IndexOf(args, "-cultiwayRoot") + 1];
+            string output = Path.Combine(root, "Content/AssetBundles");
+            Directory.CreateDirectory(output);
+            Directory.CreateDirectory("Assets/Cultiway/Forms");
+            var paths = new System.Collections.Generic.List<string>
+            {
+                "Assets/Cultiway/Shaders/FormSurface.shader", "Assets/Cultiway/Shaders/NativeObject.shader",
+                "Assets/Cultiway/Shaders/FormTransparency.shader"
+            };
+            string texturePath = "Assets/Cultiway/Forms/surface_detail.asset";
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if (texture == null)
+            {
+                texture = new Texture2D(128, 128, TextureFormat.RGBA32, true);
+                AssetDatabase.CreateAsset(texture, texturePath);
+            }
+
+            Color[] pixels = new Color[128 * 128];
+            for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 128; x++)
+            {
+                float grain = .72f + .13f * Mathf.Sin(x * 2.3f + Mathf.Sin(y * .08f)) +
+                              .06f * Mathf.Cos(x * 5.7f + y * .17f);
+                pixels[y * 128 + x] = new Color(grain, grain, grain, 1f);
+            }
+
+            texture.SetPixels(pixels);
+            texture.Apply(true);
+            texture.wrapMode = TextureWrapMode.Repeat;
+            EditorUtility.SetDirty(texture);
+            paths.Add(texturePath);
+            AssetDatabase.SaveAssets();
+            foreach (var target in Targets)
+            {
+                string staging = Path.Combine("Build/Forms", target.Target.ToString());
+                Directory.CreateDirectory(staging);
+                var result = BuildPipeline.BuildAssetBundles(staging, new[]
+                {
+                    new AssetBundleBuild
+                        { assetBundleName = target.Name, assetNames = paths.ToArray() }
+                }, BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.StrictMode, target.Target);
+                if (result == null) throw new InvalidOperationException("表面资源构建失败：" + target.Target);
+                // 游戏会按需读取已经打开的资源包，不能截断原文件再写入。
+                string destination = Path.Combine(output, target.Name),
+                    temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.Copy(Path.Combine(staging, target.Name), temporary);
+                if (File.Exists(destination)) File.Replace(temporary, destination, null);
+                else File.Move(temporary, destination);
+            }
+
+            Debug.Log("Cultiway 表面资源构建完成");
+        }
+    }
+}

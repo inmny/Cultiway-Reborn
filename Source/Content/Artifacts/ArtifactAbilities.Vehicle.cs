@@ -74,36 +74,6 @@ public partial class ArtifactAbilities
 
     private static void ConfigureVehicleAbilityVisuals()
     {
-        ArtifactTrailVisualCue vehicleWake = new()
-        {
-            style_key = ArtifactVfxStyles.Vehicle,
-            anchor = ArtifactVisualAnchorKind.Artifact,
-            alpha = .68f,
-            history = .24f,
-            min_distance = .1f,
-            max_points = 16,
-            match_actor_scale = false,
-        };
-        ArtifactRiding.Visualize(Theme(SkillVfxElements.Wind.AccentColor)
-            .Loop(
-                "vehicle_wake",
-                vehicleWake,
-                IsVehicleBody,
-                "artifact.vehicle.active",
-                ArtifactVisualStackPolicy.Independent));
-    }
-
-    private static bool IsVehicleBody(ArtifactAbilityVisualContext context)
-    {
-        foreach (Entity owner in context.artifact.GetIncomingLinks<ArtifactVehicleRelation>().Entities)
-        {
-            var relations = owner.GetRelations<ArtifactVehicleRelation>();
-            for (int i = 0; i < relations.Length; i++)
-            {
-                if (relations[i].artifact == context.artifact &&
-                    relations[i].ability_instance_id == context.ability.instance_id) return true;
-            }
-        }
-        return false;
+        ArtifactRiding.Visualize(Theme(SkillVfxElements.Wind.AccentColor));
     }
 }

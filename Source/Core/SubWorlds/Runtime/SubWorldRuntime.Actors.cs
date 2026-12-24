@@ -13,6 +13,9 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 /// <summary>本地角色登记和任务的世界接点。</summary>
 internal sealed partial class SubWorldRuntime : IActorTaskWorld
 {
+    /// <summary>由当地时钟驱动驻留者的持续能力。只在角色所属场景提交阶段调用。</summary>
+    internal static event Action<ActorExtend, float> ResidentTick;
+
     private readonly Systems.Logic.StatusTickSystem.ResidentTicks statusTicks = new();
 
     /// <summary>重生失败可能撤走角色，离开枚举后再处理到期的身体。</summary>
@@ -76,6 +79,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
                 }
                 if (owner.E.TryGetComponent(out Skills.Components.SkillCooldownRuntime cooldown))
                     cooldown.Advance(Clock.Profile.fixed_step);
+                ResidentTick?.Invoke(owner, Clock.Profile.fixed_step);
             }
             var animation = motion.Animation;
             if (animation == null) continue;

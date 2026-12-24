@@ -61,7 +61,7 @@ internal readonly struct BodyImpactSource
 }
 
 /// <summary>抓持撞击和离手撞击共用正式受击规则。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>实际接触完成标准受击处理后发布，包括零撞伤的接触。</summary>
     public static event Action<ConstructedBodyImpact> BodyImpactConfirmed;

@@ -40,7 +40,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
 namespace Cultiway.Content.Skills
 {
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
     }
 }

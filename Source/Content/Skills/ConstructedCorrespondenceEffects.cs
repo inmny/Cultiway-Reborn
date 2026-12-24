@@ -54,7 +54,7 @@ public readonly struct ConstructedCorrespondenceEffects
 }
 
 /// <summary>只将映像允许的明确作用提交给实际原人物。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>真实交锋的附带作用已提交后通知，直接人物命中沿原事件。</summary>
     public static event Action<ConstructedCorrespondenceEffects> CorrespondenceEffectsConfirmed;

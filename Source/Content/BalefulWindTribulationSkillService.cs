@@ -40,8 +40,8 @@ internal static class BalefulWindTribulationSkillService
     {
         if (!constructionHooksRegistered)
         {
-            ConstructedAbilityService.ContactConfirmed += OnContact;
-            ConstructedAbilityService.CastEnded += OnEnded;
+            ActionSimulation.ContactConfirmed += OnContact;
+            ActionSimulation.CastEnded += OnEnded;
             constructionHooksRegistered = true;
         }
         if (!deathHookRegistered)
@@ -334,7 +334,7 @@ internal static class BalefulWindTribulationSkillService
             }
             var target = new ActiveAbilityTarget(actor, anchor,
                 runtimeData: new Core.Skills.Components.SkillCastRuntimeData { CorrelationId = correlationId });
-            long wind = ConstructedAbilityService.StartWorld(BalefulWindConstruction.Wave((anchor - planned.Source).normalized), target,
+            long wind = ActionSimulation.StartWorld(BalefulWindConstruction.Wave((anchor - planned.Source).normalized), target,
                 planned.Source, Damage(damagePerWind[wave]));
             if (wind == 0) { Fail(actor); return; }
             pendingWinds.Add(wind, wave);
@@ -418,7 +418,7 @@ internal static class BalefulWindTribulationSkillService
         {
             var target = new ActiveAbilityTarget(null, anchor,
                 runtimeData: new Core.Skills.Components.SkillCastRuntimeData { CorrelationId = correlationId });
-            center = ConstructedAbilityService.StartWorld(BalefulWindConstruction.Center, target, anchor, Damage(0f));
+            center = ActionSimulation.StartWorld(BalefulWindConstruction.Center, target, anchor, Damage(0f));
             if (center != 0) sessionsByCast.Add(center, this);
             return center != 0;
         }
@@ -461,7 +461,7 @@ internal static class BalefulWindTribulationSkillService
         private static void Cancel(long castId)
         {
             sessionsByCast.Remove(castId);
-            if (castId != 0) ConstructedAbilityService.Cancel(castId);
+            if (castId != 0) ActionSimulation.Cancel(castId);
         }
     }
 }

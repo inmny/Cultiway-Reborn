@@ -86,7 +86,7 @@ internal static class FrostFoldCast
             point = hit;
         }
 
-        if (ConstructedAbilityService.TryClipSnowball(before, after, kingdom, sourceId, out float barrier,
+        if (ActionSimulation.TryClipSnowball(before, after, kingdom, sourceId, out float barrier,
                 out Vector3 surface, out _) && barrier < first)
         {
             first = barrier;

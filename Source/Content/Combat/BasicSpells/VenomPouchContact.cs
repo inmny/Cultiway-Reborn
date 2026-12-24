@@ -71,7 +71,7 @@ internal static partial class VenomPouchCast
             if (allowed && !planar)
             {
                 Vector2? nativeHeights = tile.top_type?.wall == true
-                    ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                    ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 low = nativeHeights?.x ?? GroundAt(terrain, new Vector2(column + .5f, row + .5f));
                 high = nativeHeights?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (low > max.z || high < min.z) continue;

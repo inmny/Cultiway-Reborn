@@ -65,7 +65,13 @@ async Task<object> Trial(ArtifactAbilityAsset asset = null, ArtifactShapeAsset s
     int gate=(int)Read(((IList)Read(layer,"Doors"))[0],"Tile");
     var cells=((IEnumerable)Call(root,"ReachableGround",gate,30)).Cast<int>().ToList();
     var safe=new HashSet<int>(cells);
-    int center=cells.OrderByDescending(c=>Enumerable.Range(-8,17).Sum(x=>Enumerable.Range(-3,7).Count(y=>safe.Contains(c+x+y*width)))).First();
+    // 贯阵刺和起手换装必须同排，相距六格。分别找最近格会把其中一人移到墙后或相邻行。
+    var centers = asset == null && !summons
+        ? cells.Where(c => c % width >= 3 && c % width + 3 < width &&
+            Enumerable.Range(-3, 7).All(dx => safe.Contains(c + dx)))
+        : cells;
+    int center = centers.OrderByDescending(c => Enumerable.Range(-8, 17).Sum(x =>
+        Enumerable.Range(-3, 7).Count(y => safe.Contains(c + x + y * width)))).First();
     var home = World.world.GetTile(anchor.x, anchor.y - 1);
     Actor Place(string asset, int dx, bool caster)
     {
@@ -115,7 +121,12 @@ async Task<object> Trial(ArtifactAbilityAsset asset = null, ArtifactShapeAsset s
     {
         double begin = (double)Read(clock, "LocalTime");
         Call(from, "Apply", "bound", begin, 7d, 0f);
-        var spawn = (Vector3)Read(to, "Foot") - Vector3.right * 1.2f;
+        // 洞天入口周围可能有岩壁，在同一连通区取相邻的合法出生格。
+        var targetFoot = (Vector3)Read(to, "Foot");
+        var intended = targetFoot - Vector3.right * 1.2f;
+        var spawn = cells.Select(tile => (Vector3)Call(root, "GetTileCenter", tile))
+            .Where(point => (point - targetFoot).sqrMagnitude >= .64f && (point - targetFoot).sqrMagnitude <= 4f)
+            .OrderBy(point => (point - intended).sqrMagnitude).First();
         var ally = Call(scene, "Summon", spawn, from, Actors.GhostFire.id, 6d, 120);
         Check(ally != null, "出生格不可达");
         int hp = foe.getHealth();

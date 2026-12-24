@@ -24,7 +24,7 @@ async Task UntilLanded(int expected)
     await Game.WaitUntil(Boundary, 1200);
 }
 
-ConstructedAbilityService.WorldContactConfirmed += Landed;
+ActionSimulation.WorldContactConfirmed += Landed;
 try
 {
     await Advance(.22f);
@@ -83,7 +83,7 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.WorldContactConfirmed -= Landed;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.WorldContactConfirmed -= Landed;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
 }

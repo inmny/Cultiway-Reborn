@@ -78,7 +78,7 @@ ActiveAbilityTargetMode.Point)
             var wall = new AbilityCapsule(0, cellCentre, cellCentre, 0f, null, halfExtents: Vector3.one * .5f);
             if (AbilityPairSweep.Find(start, end, wall, wall, out _, out _, out _)) return false;
         }
-        return !ConstructedAbilityService.TryClipSweepRay(centre, point, kingdom, source, out _);
+        return !ActionSimulation.TryClipSweepRay(centre, point, kingdom, source, out _);
     }
 
     /// <summary>原版墙、山和任务禁止的地块都会截断这条光路。</summary>

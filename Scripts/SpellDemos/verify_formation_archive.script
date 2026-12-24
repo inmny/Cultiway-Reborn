@@ -11,7 +11,7 @@ Check(actors.All(actor => actor != null && actor.isAlive()) && target != null &&
 var owners = actors.Select(actor => actor.GetExtend()).ToArray();
 var started = new List<ConstructedCastStarted>();
 void Started(ConstructedCastStarted fact) { if (actors.Any(a => a.id == fact.SourceId)) started.Add(fact); }
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 var matrix = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
 int Damage(Actor source, Actor receiver)
 {
@@ -181,12 +181,12 @@ try
             new { remaining, cooldown, previous, current });
     }
     Place(target, 72.25f);
-    ConstructedAbilityService.NotifyActorChanged(target);
+    ActionSimulation.NotifyActorChanged(target);
     for (int i = 0; i < owners.Length; i++)
     {
         Place(actors[i], 64.5f + i);
         actors[i].addAggro(target);
-        ConstructedAbilityService.NotifyActorChanged(actors[i]);
+        ActionSimulation.NotifyActorChanged(actors[i]);
         Check(Damage(actors[i], target) > 0, "读回人物造成实际伤害 " + names[i]);
     }
     await Advance(.53f);
@@ -213,7 +213,7 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

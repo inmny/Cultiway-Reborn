@@ -99,8 +99,7 @@ pair = new object[] { body, Motion(Vector3.zero, Vector3.zero, Quaternion.AngleA
 float rotatingContact = (80f - Mathf.Acos(.75f) * Mathf.Rad2Deg) / 160f;
 Check((bool)sweep.GetMethod("Find", F).Invoke(null, pair) && Mathf.Abs(Fraction(pair[5]) - rotatingContact) < .00002f,
     "转动前后都在墙外仍检测弧线中途首次碰墙", new { fraction = Fraction(pair[5]), expected = rotatingContact });
-var palm = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath,
-    "Content/Skills/Body/palm-strike.json")));
+var palm = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
 var palmPlan = AbilityCompiler.Compile(palm, false);
 var referenceFrame = new BodyFrame(Vector3.zero, Vector3.right, 1, new Vector3(0, .1f, .62f), .25f, .25f, 1,
     aimHeight: .1f, aimDistance: .4f);

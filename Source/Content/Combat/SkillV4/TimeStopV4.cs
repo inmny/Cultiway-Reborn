@@ -33,6 +33,7 @@ internal static class TimeStopV4
     /// <summary>先画出范围，释放后才开始冻结。</summary>
     internal static SpellRecipe Recipe { get; } = new(new DialShape())
     {
+        Gesture = SpellGesture.Stasis,
         Origin = GroundSlot,
         SingleActivation = true,
         Windup = .38f,

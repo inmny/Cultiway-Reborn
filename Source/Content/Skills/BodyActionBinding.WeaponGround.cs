@@ -27,11 +27,12 @@ internal sealed partial class BodyActionBinding
         {
             var points = new List<Vector3>();
             var triangles = new List<int>();
-            foreach (Mesh mesh in weapon.Meshes)
+            for (int part = 0; part < weapon.PartCount; part++)
             {
+                var geometry = weapon.GeometryForPart(part);
                 int offset = points.Count;
-                foreach (int index in mesh.triangles) triangles.Add(offset + index);
-                foreach (Vector3 point in mesh.vertices) points.Add(point * scale);
+                foreach (int index in geometry.Triangles) triangles.Add(offset + index);
+                foreach (Vector3 point in geometry.Positions) points.Add(point * scale);
             }
             weaponGroundMesh = new BodySurfaceMesh(points.ToArray(), triangles.ToArray());
             weaponGroundScale = scale;

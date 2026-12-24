@@ -34,7 +34,7 @@ internal static class BreakScreenV4
         }
         WedgeArt art = world.Visuals.FindArt<WedgeArt>(context.Part.Step.Index);
         if (art == null || !world.Allows(context.Result.Point)) return;
-        ConstructedAbilityService.ConductAlong(art.From, art.To, Opponents(world), world.Caster.id, Force,
+        ActionSimulation.ConductAlong(art.From, art.To, Opponents(world), world.Caster.id, Force,
             (point, absorbed) =>
             {
                 art.Contacts.Add((point, absorbed));
@@ -55,7 +55,7 @@ internal static class BreakScreenV4
         {
             Vector3 from = part.Frame.Position, to = next.Position;
             if ((to - from).sqrMagnitude <= .000001f ||
-                !ConstructedAbilityService.ReadConductionContact(from, to, Opponents(world), world.Caster.id,
+                !ActionSimulation.ReadConductionContact(from, to, Opponents(world), world.Caster.id,
                     out float at, out Vector3 point) || !world.Allows(point)) return SpellEventKind.None;
             WedgeArt art = Art(world.Visuals, part.Frame);
             art.From = from;

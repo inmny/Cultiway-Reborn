@@ -34,7 +34,7 @@ internal sealed class FireballSeals : ExtendLibrary<SkillEntityAsset, FireballSe
         FireballSeal.EditorCategoryKey = "Cultiway.SkillEntity.Category.Attack";
         FireballSeal.AddSemantics(SkillSemantics.Element.Fire, SkillSemantics.Role.Offensive,
             SkillSemantics.Effect.Blast, SkillSemantics.Delivery.Projectile);
-        FireballSeal.Icon = FireballDrawing.Icon;
+        FireballSeal.IconFactory = static () => FireballDrawing.Icon;
         FireballSeal.SetupCommonPrefab(SkillEntityAnimation.CreateStill("cultiway/effect/fireball_seal/0/runtime", .04f), false);
         FireballSeal.SetupImpactProfile(SkillImpactProfileLibrary.Explosion, default)
             .SetupDefaultTraj(SkillTrajectories.TowardsDirection)

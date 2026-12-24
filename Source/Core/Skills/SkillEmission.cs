@@ -29,6 +29,8 @@ public struct SkillEmission
 {
     /// <summary>本步骤尚未提交的实际扣费，执行入口成功时提交，失败时由来源撤销。</summary>
     internal SkillCastPayment Payment;
+    /// <summary>非主图发射时的实际交战场。只在该场的提交阶段使用。</summary>
+    internal SubWorlds.Runtime.SubWorldCombat Scene;
 
     /// <summary>仅由万法试放传入，读取同次共同执行是否还在运行。</summary>
     internal Action<Func<bool>> ReportPreview;

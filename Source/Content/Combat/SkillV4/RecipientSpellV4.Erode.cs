@@ -56,7 +56,7 @@ internal static partial class RecipientSpellV4
             in AbilityCapsule to, Vector2 forward)
         {
             float at = FirstWall(World.world, world.Order, from, to, out Vector3 point);
-            if (ConstructedAbilityService.TryClipSpiritErode(from, to, world.AttackKingdom ?? world.Caster.kingdom,
+            if (ActionSimulation.TryClipSpiritErode(from, to, world.AttackKingdom ?? world.Caster.kingdom,
                 world.Caster.id, out float barrierAt, out Vector3 barrier) && barrierAt < at)
             {
                 at = barrierAt;

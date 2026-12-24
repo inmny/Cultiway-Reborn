@@ -57,6 +57,24 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
             : ActiveAbilityChannel.None;
     }
 
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvedAbility resolved = Resolve(caster, handle);
+        return Rules(resolved);
+    }
+
+    private static ActiveAbilityExecution Rules(ResolvedAbility resolved)
+    {
+        ArtifactActiveAbilityProfile profile = resolved.Asset.active_use;
+        return new ActiveAbilityExecution(
+            profile.channels,
+            profile.target_mode,
+            profile.activation_mode,
+            canCastConcurrently: true);
+    }
+
+    /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         ResolvedAbility resolved = Resolve(caster, handle);
@@ -65,14 +83,7 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
         string name = $"{resolved.Asset.GetName()} · {artifactName}";
         ItemShapeAsset shape = artifact.GetComponent<ItemShape>().Type;
         Sprite icon = shape.GetIcon?.Invoke(artifact);
-        ArtifactActiveAbilityProfile profile = resolved.Asset.active_use;
-        return new ActiveAbilityDescriptor(
-            name,
-            icon,
-            profile.channels,
-            profile.target_mode,
-            profile.activation_mode,
-            canCastConcurrently: true);
+        return new ActiveAbilityDescriptor(name, icon, Rules(resolved));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)

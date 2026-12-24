@@ -45,7 +45,7 @@ internal sealed class MirrorReflection : IDisposable
         {
             if (binding == null || binding.ChangedReason != null) binding = BodySurfaceBinding.Create(Actor);
             if (binding == null) return false;
-            ConstructedAbilityService.StartingPose(Actor, out Vector3 foot, out float height);
+            ActionSimulation.StartingPose(Actor, out Vector3 foot, out float height);
             binding.Capture(foot, height, time);
             Pose = binding.To;
         }

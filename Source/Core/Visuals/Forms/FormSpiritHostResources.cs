@@ -44,7 +44,7 @@ internal sealed partial class FormResourceGeneration
         ];
         var desc = new FormDescription
         {
-            Version = FormDescription.FormatVersion, Id = id, Forward = [0f, 1f, 0f], Up = [0f, 0f, 1f],
+            Id = id, Forward = [0f, 1f, 0f], Up = [0f, 0f, 1f],
             Structure = new FormStructureDescription
             {
                 Kind = "rigid", Changes = ["transform"],
@@ -73,7 +73,6 @@ internal sealed partial class FormResourceGeneration
         Mesh[] meshes = [Bake(arch, "lintel"), Bake(edge, "edging"), Bake(veil, "veil")];
         var resource = new FormResource(desc, meshes, this);
         forms.Add(id, resource);
-        references.Add(new WeakReference<FormResource>(resource));
         foreach (FormPartDescription part in parts)
         {
             Surface(part.Surface, true);

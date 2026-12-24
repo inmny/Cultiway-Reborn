@@ -77,7 +77,7 @@ internal static class HeavyNailCast
             touch = surface;
         }
 
-        if (ConstructedAbilityService.TryClipSweepRay(from, touch, kingdom, source, out float fraction))
+        if (ActionSimulation.TryClipSweepRay(from, touch, kingdom, source, out float fraction))
         {
             touch = Vector3.Lerp(from, touch, fraction);
             return true;

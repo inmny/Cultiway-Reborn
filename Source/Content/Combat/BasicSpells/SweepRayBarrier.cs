@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills
 {
     /// <summary>转辉与其他招式共用已经确认的三维屏障。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>附近有三维屏障时，画面沿用正式的屏障碰撞规则。</summary>
         internal static bool HasSweepRayBarrierNear(Vector2 centre, float radius)
@@ -77,7 +77,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             }
 
             reach *= first;
-            if (reach > 0f && ConstructedAbilityService.TryClipSweepRay(pivot, pivot + (Vector3)direction * reach,
+            if (reach > 0f && ActionSimulation.TryClipSweepRay(pivot, pivot + (Vector3)direction * reach,
                     kingdom, caster, out float fraction))
                 reach *= fraction;
             return reach;

@@ -94,7 +94,7 @@ internal static class SnuffGleamCast
             reason = outside ? "断辉止界" : "断辉墙挡";
         }
 
-        if (!ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? source.kingdom,
+        if (!ActionSimulation.TryClipDampenRay(from, to, order.AttackKingdom ?? source.kingdom,
                 source.id, out float shieldAt, out Vector3 shield) || shieldAt >= first) return first;
         point = shield;
         reason = "断辉屏障挡";

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>按已支付的岩垒入口建立实体墙并取回本段编号，以匹配实际交锋。</summary>
     /// <param name="source">实际施术人。</param>

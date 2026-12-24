@@ -351,22 +351,7 @@ public partial class ArtifactAbilities
 
     private static void ConfigureDingAbilityVisuals()
     {
-        ConfigureDingFireRefinementVisuals();
-        HundredRefinementCore.Visualize(ProductionVisuals());
+        DingFireRefinement.Visualize(Theme(SkillVfxElements.Fire.AccentColor));
+        HundredRefinementCore.Visualize(Theme(SkillVfxElements.Fire.AccentColor));
     }
-
-    private static void ConfigureDingFireRefinementVisuals()
-    {
-        var flame = new ArtifactLocalVisualCue(ArtifactLocalVisualKind.Flame)
-        {
-            anchor = ArtifactVisualAnchorRef.Appearance("core", "center"),
-            color_role = ArtifactVisualColorRole.Glow,
-            scale = .075f,
-            alpha = .86f,
-            loop = true,
-        };
-        DingFireRefinement.Visualize(Theme(SkillVfxElements.Fire.AccentColor).Loop(
-            "ding_fire", flame, IsDeploymentActive));
-    }
-
 }

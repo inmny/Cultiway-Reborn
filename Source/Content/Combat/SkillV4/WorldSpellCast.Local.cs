@@ -86,7 +86,7 @@ internal sealed partial class WorldSpellCast
             if (cast.runner.Schedule(recipe, aim))
             {
                 if (prepaid)
-                    cast.OnReleased = () => { if (!cast.detached) local.UsedItems++; };
+                    cast.OnReleased = _ => { if (!cast.detached) local.UsedItems++; };
                 else if (actor.Person == null) actor.Resource -= recipe.UpfrontCost;
                 cast.Enroll(local.Casts, local.Time);
                 return cast;

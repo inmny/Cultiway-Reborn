@@ -197,7 +197,14 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal float LocalEffectScale { get; set; } = 1f;
     internal float EffectScale => Local == null ? order.RuntimeData.ResolveEffectScale() : LocalEffectScale;
     /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
-    internal Action OnReleased { get; set; }
+    internal Action<SpellInstance> OnReleased { get; set; }
+    /// <summary>人物位移、临时接管和一次性物品不能复制。场景及发射许可仍由原施放复核。</summary>
+    internal bool Echo(SpellInstance part, Action<SpellEvent> notify) =>
+        part.Recipe.Shape is not IWorldSpellBody && !detached && order.WorldScope == null &&
+        (Local == null ? SourceAlive && !ModClass.I.SubWorldManager.IsAway(caster) :
+            Local.Owns(LocalCaster) && LocalCaster.Alive && LocalCaster.Person != null) &&
+        runner.Echo(part, notify);
+
     internal Action OnEffectPaid { get; set; }
     /// <summary>单次主效由器物认领。直到第一次生效之前都要重新确认那份实物。</summary>
     internal Func<bool> EffectSource { get; set; }
@@ -221,6 +228,22 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         FinishActorAction(actionPart?.Released == true, actionPart?.Frame.Age ?? 0f);
     }
 
+    /// <summary>纸上整术已付款。按排程支取后招，不能在纸张消耗后再向使用者收费。</summary>
+    internal float? SealedBalance { get; private set; }
+
+    /// <summary>主法体占用的部分不再用于后招。</summary>
+    internal void BindPrepaid(float total, SpellRecipe recipe)
+    {
+        prepaidItem = true;
+        SealedBalance = Mathf.Max(0f, total - recipe.UpfrontCost - recipe.EffectCost);
+    }
+
+    /// <summary>只有通过排程或真正生效的份额才结转。</summary>
+    internal void SpendSealed(float cost)
+    {
+        if (SealedBalance.HasValue) SealedBalance = Mathf.Max(0f, SealedBalance.Value - cost);
+    }
+
     internal string FundingResource { get; set; } = "wakan";
 
     internal string ResourceFor(SpellInstance part) => part.Recipe.PaymentResource ?? FundingResource;
@@ -228,7 +251,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>只在实际效果入口预留资源，效果失败时由付款事务归还。</summary>
     internal bool ConfirmEffect(SpellInstance part, Func<bool> apply)
     {
-        if (part.EffectPaid || part.Recipe.EffectCost <= 0f || Local != null && !part.IsFollowUp && prepaidItem) return apply();
+        if (part.EffectPaid || part.Recipe.EffectCost <= 0f || Local != null && !part.IsFollowUp && prepaidItem && EffectSource == null) return apply();
         if (!part.IsFollowUp && EffectSource != null)
         {
             if (effectSourceUsed || !EffectSource() || !apply()) return false;
@@ -239,6 +262,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             return true;
         }
         if (Local != null && (Local.Closed || !LocalCaster.Alive)) return false;
+        if (part.IsFollowUp && SealedBalance is float remaining)
+        {
+            if (remaining + .0001f < part.Recipe.EffectCost || !apply()) return false;
+            SpendSealed(part.Recipe.EffectCost);
+            part.EffectPaid = true;
+            return true;
+        }
         if (Local != null && LocalCaster.Person == null)
         {
             if (LocalCaster.Resource < part.Recipe.EffectCost || !apply()) return false;
@@ -956,10 +986,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         else
         {
-            Action<ConstructedAbilityService.FlightReflection> reflect = !delivery && reflectionCount < 2 &&
+            Action<ActionSimulation.FlightReflection> reflect = !delivery && reflectionCount < 2 &&
                 part.Step.Shape == SpellV4Content.Fireball.Shape
                 ? hit => ReflectFireball(part, hit, velocity) : null;
-            if (!ConstructedAbilityService.FindFlightBarrier(from, to, radius,
+            if (!ActionSimulation.FindFlightBarrier(from, to, radius,
                     AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
                     out float at, out Vector3 intercepted, out Action confirm, reflect)) return null;
             candidate = new SpellContact(at, new SpellEvent(SpellEventKind.Blocked, intercepted,
@@ -1157,7 +1187,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         };
 
     /// <summary>反弹实际接到另一位施术者时，继续飞行并按新归属结算。</summary>
-    private void ReflectFireball(SpellInstance part, ConstructedAbilityService.FlightReflection hit, Vector3 incoming)
+    private void ReflectFireball(SpellInstance part, ActionSimulation.FlightReflection hit, Vector3 incoming)
     {
         Vector3 outgoing = Vector3.Reflect(incoming, hit.Normal);
         Vector3 origin = hit.Centre + hit.Normal * .06f;
@@ -1225,7 +1255,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && (OnReleased != null || PrepaidVisual != null))
         {
-            Action notify = OnReleased;
+            var notify = OnReleased;
             OnReleased = null;
             HasPrepaidSource = null;
             try
@@ -1237,7 +1267,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                     PrepaidVisual = null;
                 }
             }
-            finally { notify?.Invoke(); }
+            finally { notify?.Invoke(part); }
         }
         if (Local != null)
         {

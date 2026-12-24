@@ -70,22 +70,29 @@ internal sealed class YuanshenBodyRecoveryActiveAbilityProvider : IActiveAbility
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
         IsValid(caster, handle) ? ActiveAbilityChannel.World : ActiveAbilityChannel.None;
 
-    /// <summary>生成固定本地化名称、图标和目标模式。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        ResolvePresentation(handle.EntryId, out string key, out string icon);
         bool objectTarget = handle.EntryId is OfferBody or Possess or AcceptBody;
         SkillUseTargetRelation relation = handle.EntryId is OfferBody or AcceptBody
             ? SkillUseTargetRelation.Friendly
             : handle.EntryId == Possess ? SkillUseTargetRelation.Hostile : SkillUseTargetRelation.Self;
-        return new ActiveAbilityDescriptor(
-            key.Localize(),
-            SpriteTextureLoader.getSprite(icon),
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.World,
             objectTarget ? ActiveAbilityTargetMode.Object : ActiveAbilityTargetMode.Self,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             relation);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvePresentation(handle.EntryId, out string key, out string icon);
+        return new ActiveAbilityDescriptor(
+            key.Localize(),
+            SpriteTextureLoader.getSprite(icon),
+            Execution(caster, handle));
     }
 
     /// <summary>合法条目显示就绪，进行中状态由对应取消条目替代。</summary>

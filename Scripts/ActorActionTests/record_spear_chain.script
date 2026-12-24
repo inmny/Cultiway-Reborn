@@ -81,7 +81,7 @@ var known = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(lancerOwner, known);
 Check(ids.All(id => known.Any(handle => handle.EntryId == id)), "七级枪骑已用流派入口学会五项战技");
 foreach (var handle in known.Where(h => ids.Contains(h.EntryId)))
-    Check(typeof(ActiveAbilityDescriptor).GetField("Plan", F).GetValue(ActiveAbilityService.Describe(lancerOwner, handle)) != null,
+    Check(typeof(ActiveAbilityExecution).GetField("Plan", F).GetValue(ActiveAbilityService.Execution(lancerOwner, handle)) != null,
         "正式编译 " + handle.EntryId);
 int baseDamage = Mathf.CeilToInt(lancer.stats[strings.S.damage]);
 var starts = new List<ConstructedCastStarted>();
@@ -102,11 +102,11 @@ float zoom = 5.45f;
 Vector2 cameraCenter = new(70.2f, 72.6f);
 try
 {
-    ConstructedAbilityService.CastStarted += starts.Add;
-    ConstructedAbilityService.CastEnded += ends.Add;
-    ConstructedAbilityService.ContactConfirmed += contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
-    ConstructedAbilityService.ActionConfirmed += action.Add;
+    ActionSimulation.CastStarted += starts.Add;
+    ActionSimulation.CastEnded += ends.Add;
+    ActionSimulation.ContactConfirmed += contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed += damage.Add;
+    ActionSimulation.ActionConfirmed += action.Add;
     swings.action = d => { if (d.initiator == lancer) native.Add(World.world.getCurWorldTime() - begin); return swing(d); };
     PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
     for (int i = 0; i < participants.Length; i++)
@@ -154,11 +154,11 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= starts.Add;
-    ConstructedAbilityService.CastEnded -= ends.Add;
-    ConstructedAbilityService.ContactConfirmed -= contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
-    ConstructedAbilityService.ActionConfirmed -= action.Add;
+    ActionSimulation.CastStarted -= starts.Add;
+    ActionSimulation.CastEnded -= ends.Add;
+    ActionSimulation.ContactConfirmed -= contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed -= damage.Add;
+    ActionSimulation.ActionConfirmed -= action.Add;
     swings.action = swing;
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
     await Finish();

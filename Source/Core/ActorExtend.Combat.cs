@@ -34,6 +34,8 @@ public partial class ActorExtend
 
     /// <summary>通知已经实际扣除的生命及确认位置，原目标已回收时身份为空。</summary>
     internal static event Action<Actor, BaseSimObject, int, Vector3?> HealthLossConfirmed;
+    /// <summary>保留原身份的实扣结算。按元素触发的能力在此读取实扣量，免疫或整笔被盾吸收时不派发。</summary>
+    internal static event Action<ActorExtend, BaseSimObject, float, ElementComposition, AttackType> DamageSettled;
     /// <summary>只有实际消耗的盾量才通知寄托于护盾持有者的效果。</summary>
     internal static event Action<Actor, float> ShieldAbsorptionConfirmed;
 
@@ -606,10 +608,12 @@ public partial class ActorExtend
         if (victim.data == identity)
         {
             ConfirmReaction(settlement);
-            if (!contactOwnsFeedback)
-                CombatImpactVisuals.OnHealthLost(this, attacker, lost, damage_composition, attack_type_for_vanilla, metallic_weapon);
         }
-        if (lost > 0) HealthLossConfirmed?.Invoke(victim.data == identity ? victim : null, attacker, lost, contactPoint);
+        if (lost > 0)
+        {
+            if (victim.data == identity) DamageSettled?.Invoke(this, attacker, lost, damage_composition, attack_type_for_vanilla);
+            HealthLossConfirmed?.Invoke(victim.data == identity ? victim : null, attacker, lost, contactPoint);
+        }
         RestoreSpatialRetaliationTarget(attacker, attributionAttacker);
         return settlement;
 

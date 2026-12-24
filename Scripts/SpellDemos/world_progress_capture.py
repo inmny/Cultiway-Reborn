@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from common import version_stamp, write_json
-from record_body_connections import encode
+from recording_clips import encode
 
 SCRIPTS = Path(__file__).parent
 

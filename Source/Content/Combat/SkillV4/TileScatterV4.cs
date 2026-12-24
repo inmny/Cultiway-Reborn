@@ -50,7 +50,7 @@ internal sealed class TileScatterV4 : SpellShape, ISpellShadowArt, IWorldSpellLa
         return FlightAt(step.Origin, end, age / profile.Duration, profile.Lift);
     }
 
-    private static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    private static float Floor(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
     {
@@ -111,7 +111,7 @@ internal sealed class TileScatterV4 : SpellShape, ISpellShadowArt, IWorldSpellLa
         private Impact blockedLaunch;
         private Vector2 origin = part.Step.Origin;
         private Vector2 heading = part.Step.Forward;
-        private AbilityHeightField Terrain => ConstructedAbilityService.BodyTerrain;
+        private AbilityHeightField Terrain => CombatTerrain.BodyTerrain;
         private Flight Flight => drawFlights[0];
         internal float Windup => part.Recipe.Windup;
         internal float Release => FirstThrow + part.Step.Member * part.Recipe.Interval;

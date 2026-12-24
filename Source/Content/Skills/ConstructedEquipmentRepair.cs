@@ -32,7 +32,7 @@ public readonly struct ConstructedEquipmentRepair
 }
 
 /// <summary>通过已经确认的接触修复原装备。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>实际消耗一件材料并恢复了原装备耐久之后发布。</summary>
     public static event Action<ConstructedEquipmentRepair> EquipmentRepairConfirmed;

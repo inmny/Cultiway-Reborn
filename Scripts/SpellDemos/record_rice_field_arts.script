@@ -92,7 +92,7 @@ try
         WorldTile tile = building.current_tile;
         if (tile == null) continue;
         float x = (tile.x - 55) * 8 + 4, y = (86 - tile.y) * 8 + 6;
-        // 高稻穗会从脚下向画面上方伸出，给锤面与剑尖留出同一块实际空地。
+        // 高稻穗会从脚下向画面上方伸出，给剑尖留出同一块实际空地。
         if (x >= 36 && x <= 202 && y >= 46 && y <= 128)
             building.removeBuildingFinal();
     }
@@ -160,7 +160,6 @@ try
     var cases = new[] {
         (key: "palm", name: "寸掌葬岳", source: Feet(82,85), target: Feet(110,85)),
         (key: "sword", name: "剑冢开天", source: Feet(52,88), target: Feet(149,86)),
-        (key: "thunder", name: "雷神凿世", source: Feet(47,89), target: Feet(174,86))
     };
     foreach (var row in cases)
     foreach (string suffix in row.key == "palm" ? new[] { "", "-miss", "-left" } : new[] { "", "-miss" })
@@ -209,8 +208,6 @@ try
             var facts = active.Facts.ToArray();
             var hits = facts.Where(f => f.Target == target.id).ToArray();
             float moved = target.current_position.x - intended.x;
-            bool timing = row.key != "thunder" || misses ||
-                hits.Any() && hits[0].Time - facts.Single(f => f.Phase == "锤面凿地").Time > .19f;
             bool expected = misses
                 ? hits.Length == 0 && Mathf.Abs(target.getHealth() - health) < 1f && Mathf.Abs(moved) < .15f
                 : hits.Length == 1 && hits[0].HealthLost > 0 && target.getHealth() < health && moved * (right ? 1f : -1f) > .8f;
@@ -223,8 +220,8 @@ try
                 facts.All(f => f.WorldTime >= frameTimes[0] && f.WorldTime <= frameTimes[^1]);
             bool facing = startFacing && endFacing && casterPixels == right &&
                 (misses ? receiverPixels == null : receiverPixels == !right);
-            bool passed = expected && timing && facing && finished && coverage && File.Exists(video);
-            var result = new { key, passed, finished, expected, timing, coverage, frames = frameTimes.Length, export, video,
+            bool passed = expected && facing && finished && coverage && File.Exists(video);
+            var result = new { key, passed, finished, expected, coverage, frames = frameTimes.Length, export, video,
                 facing = new { passed = facing, right, startFacing, endFacing, casterPixels, receiverPixels },
                 before = health, after = target.getHealth(), moved, error = PixelFxExport.LastError,
                 source = source.asset.id, target = target.asset.id,

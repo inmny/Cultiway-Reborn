@@ -26,7 +26,7 @@ internal static class BouncingSeedV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Wood)],
     };
 
-    private static float Ground(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    private static float Ground(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * .37f + Vector3.forward * .48f;
@@ -147,7 +147,7 @@ internal static class BouncingSeedV4
                 from = Rebound(fromAge);
             }
 
-            AbilityHeightField terrain = ConstructedAbilityService.BodyTerrain;
+            AbilityHeightField terrain = CombatTerrain.BodyTerrain;
             Vector3 size = next.ContactSize;
             float radius = Radius * Mathf.Max(size.x, Mathf.Max(size.y, size.z));
             var first = new AbilityCapsule(0, from, from, radius, null);
@@ -161,7 +161,7 @@ internal static class BouncingSeedV4
             long target = 0;
             Surface surface = Surface.Boundary;
             if (BodySurfaceSweep.Find(shell, fromPose, toPose, terrain,
-                ConstructedAbilityService.CaptureBodyEnvironment(area, terrain), out BodySurfaceHit meet, true))
+                ActionSimulation.CaptureBodyEnvironment(area, terrain), out BodySurfaceHit meet, true))
             {
                 at = meet.Fraction;
                 point = meet.Point;

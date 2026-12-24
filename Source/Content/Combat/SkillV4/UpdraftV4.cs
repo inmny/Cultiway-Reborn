@@ -16,6 +16,7 @@ internal static class UpdraftV4
 
     internal static SpellRecipe Recipe { get; } = new(new WindShape())
     {
+        Gesture = SpellGesture.Lift,
         Windup = GatherTime,
         Duration = .01f,
         AfterTravel = .58f,
@@ -37,7 +38,7 @@ internal static class UpdraftV4
         var request = new ActiveAbilityTarget(actor, actor.current_position, attackKingdom: cast.AttackKingdom,
             runtimeData: cast.Order.RuntimeData, worldScope: art.Scope);
         if (!TryPlan(cast.Caster, request, out float speed, out float flight)) return;
-        ConstructedActorImpulse.BeginDirected(actor, Vector3.forward * speed, 0f, ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.BeginDirected(actor, Vector3.forward * speed, 0f, CombatTerrain.BodyTerrain);
         if (ConstructedActorImpulse.Owns(actor)) art.Lift(actor, speed, flight, context.Result.Direction, cast.Visuals.Clock);
     }
 

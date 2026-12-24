@@ -14,7 +14,7 @@ internal static class ReturnMirrorV4
 {
     internal static SpellRecipe Recipe { get; } = new(new MirrorShape())
     {
-        ConstructedBarrier = ConstructedAbilityService.ReturnMirrorCapacity,
+        ConstructedBarrier = ActionSimulation.ReturnMirrorCapacity,
         Reflects = true,
         Origin = AtReach,
         Duration = .01f,
@@ -77,13 +77,13 @@ internal static class ReturnMirrorV4
                 runtimeData: cast.Order.RuntimeData, worldScope: scope);
             PixelFxPresentation.RegisterReturnMirrorPainter();
             float rise = RiseTime(size);
-            if (!ConstructedAbilityService.StartReturnMirror(cast.Caster, target, centre, facing, size, rise,
+            if (!ActionSimulation.StartReturnMirror(cast.Caster, target, centre, facing, size, rise,
                     out barrier, out opened, allowMultiple: true)) return false;
             picture ??= new ReturnMirrorDrawing(root, centre, facing, unchecked((int)cast.Id + seed), size, rise,
                 new SpellAppearance(visual, growth));
             picture.Place(centre, facing);
-            ConstructedAbilityService.ActionConfirmed += Observe;
-            ConstructedAbilityService.ReflectionConfirmed += ReflectConstruction;
+            ActionSimulation.ActionConfirmed += Observe;
+            ActionSimulation.ReflectionConfirmed += ReflectConstruction;
             WorldSpellCast.FireReflected += ReflectFire;
             pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, centre, direction: facing)));
             return true;
@@ -97,7 +97,7 @@ internal static class ReturnMirrorV4
                 closed = opened + fact.Age;
             else if (fact.Kind == AbilityActionEventKind.Contact && fact.ContactKind == AbilityActionContactKind.Ability)
             {
-                Vector3 point = ConstructedAbilityService.ReturnMirrorContactPoint(fact.Point);
+                Vector3 point = ActionSimulation.ReturnMirrorContactPoint(fact.Point);
                 picture.Strike(point, fact.Age);
                 Vector2 side = Vector2.Dot((Vector2)point - centre, facing) < 0f ? -facing : facing;
                 pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Intercepted, point, amount: 1f, direction: side)));
@@ -107,7 +107,7 @@ internal static class ReturnMirrorV4
         private void ReflectConstruction(ConstructedReflection shot)
         {
             if (shot.BarrierNode != 0) return;
-            ReflectFire(shot.BarrierCast, ConstructedAbilityService.ReturnMirrorContactPoint(shot.Position),
+            ReflectFire(shot.BarrierCast, ActionSimulation.ReturnMirrorContactPoint(shot.Position),
                 shot.OutgoingVelocity, shot.WorldTime, shot.PreviousOwner, shot.Force);
         }
 
@@ -118,7 +118,7 @@ internal static class ReturnMirrorV4
             pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Reflected, point, previousOwner, force,
                 ((Vector2)velocity).normalized)));
             closed = now;
-            ConstructedAbilityService.Cancel(barrier);
+            ActionSimulation.Cancel(barrier);
         }
 
         internal void Deliver(List<SpellContact> contacts)
@@ -144,10 +144,10 @@ internal static class ReturnMirrorV4
 
         public void Dispose()
         {
-            ConstructedAbilityService.ActionConfirmed -= Observe;
-            ConstructedAbilityService.ReflectionConfirmed -= ReflectConstruction;
+            ActionSimulation.ActionConfirmed -= Observe;
+            ActionSimulation.ReflectionConfirmed -= ReflectConstruction;
             WorldSpellCast.FireReflected -= ReflectFire;
-            if (IsPresent) ConstructedAbilityService.Cancel(barrier);
+            if (IsPresent) ActionSimulation.Cancel(barrier);
             picture?.Dispose();
         }
     }

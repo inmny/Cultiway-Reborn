@@ -15,6 +15,7 @@ internal static class HailFallV4
     internal static SpellRecipe Recipe { get; } = new(new HailShape())
     {
         Origin = SpellOrigins.AboveSlot(Height),
+        Gesture = SpellGesture.Falling,
         Trajectory = Fall,
         Windup = FallAt,
         Duration = Flight,

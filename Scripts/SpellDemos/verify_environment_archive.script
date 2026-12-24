@@ -122,7 +122,7 @@ void Tick(ActorExtend target, BaseSimObject attacker, ref ElementComposition com
 }
 var beforeAttack = typeof(ActorExtend).GetField("action_before_be_attacked", F);
 var priorAttack = beforeAttack.GetValue(null);
-ConstructedAbilityService.ContactConfirmed += Wave;
+ActionSimulation.ContactConfirmed += Wave;
 ActorExtend.RegisterActionBeforeBeAttacked(Tick);
 using var drops = Trace.Method(typeof(DropManager), "spawn",
     argumentTypes: new[] { typeof(WorldTile), typeof(string), typeof(float), typeof(float), typeof(long) });
@@ -154,5 +154,5 @@ finally
 {
     Config.paused = true;
     beforeAttack.SetValue(null, priorAttack);
-    ConstructedAbilityService.ContactConfirmed -= Wave;
+    ActionSimulation.ContactConfirmed -= Wave;
 }

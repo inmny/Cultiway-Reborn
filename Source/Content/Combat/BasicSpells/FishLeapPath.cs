@@ -86,13 +86,13 @@ internal static partial class FishLeapCast
         }
         if (lastOrigin > firstDestination) return false;
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float bodyHeight = SpatialActorPose.Height(actor);
         return BodyLocomotion.CanTranslate(start, end, bodyHeight, terrain) &&
             BodyLocomotion.DestinationAllowed?.Invoke(end, bodyHeight) != false &&
-            ConstructedAbilityService.GroundMovementAllowed(actor, start, end, bodyHeight);
+            ActionSimulation.GroundMovementAllowed(actor, start, end, bodyHeight);
     }
 
     /// <summary>格边和格角也计入阻挡；只碰到边角的水和干地不计入进出水次序。</summary>
@@ -132,6 +132,6 @@ internal static partial class FishLeapCast
     /// <param name="point">实际脚点。</param>
     internal static bool CanSupport(Actor actor, WorldTile tile, Vector2 point) =>
         (IsDry(tile) || IsShallow(tile)) && BodyLocomotion.DestinationAllowed?.Invoke(
-            new Vector3(point.x, point.y, ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
+            new Vector3(point.x, point.y, CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
             SpatialActorPose.Height(actor)) != false;
 }

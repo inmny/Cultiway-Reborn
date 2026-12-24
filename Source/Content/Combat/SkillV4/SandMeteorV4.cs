@@ -26,7 +26,7 @@ internal static class SandMeteorV4
     };
 
     private static Vector3 AtLaunch(in CastAim aim, Vector3 slot) =>
-        ReadLaunch(aim.Source, aim.Forward.x >= 0f, slot, ConstructedAbilityService.BodyTerrain, out _, out _);
+        ReadLaunch(aim.Source, aim.Forward.x >= 0f, slot, CombatTerrain.BodyTerrain, out _, out _);
 
     private static Vector3 Descend(in CastStep step, float age) =>
         Vector3.LerpUnclamped(step.Origin, step.Aim, TravelAt(FallAt + age));
@@ -53,7 +53,7 @@ internal static class SandMeteorV4
             if (foot.z > GroundReach || context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot)) continue;
             if (cast.Local != null ? !cast.DryFoot(foot, false) || !cast.Local.ClearPath(surface, foot) :
                 target.Person.isInAir() || target.Person.under_forces || target.Person.isAffectedByLiquid() ||
-                !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, ConstructedAbilityService.BodyTerrain, surface, foot)) continue;
+                !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, CombatTerrain.BodyTerrain, surface, foot)) continue;
             context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
                 direction: ((Vector2)(foot - surface)).normalized, ground: context.Result.Ground));
         }
@@ -67,7 +67,7 @@ internal static class SandMeteorV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Part = part;
-            var terrain = ConstructedAbilityService.BodyTerrain;
+            var terrain = CombatTerrain.BodyTerrain;
             Vector3 aim = part.Step.Aim;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtLaunch)
             {
@@ -93,7 +93,7 @@ internal static class SandMeteorV4
                 BodyRadius * previous.Size.x, null);
             var last = new AbilityCapsule(0, to, to + rear, BodyRadius * next.Size.x, null);
             Contact hit = FirstContact(World.world, cast.Order.WorldScope, cast.WorldAbility,
-                ConstructedAbilityService.BodyTerrain, rear, first, last);
+                CombatTerrain.BodyTerrain, rear, first, last);
             if (hit.Fraction > 1f) return SpellEventKind.None;
             SpellEventKind kind = hit.Kind switch
             {
@@ -108,7 +108,7 @@ internal static class SandMeteorV4
                 new SpellEvent(kind, hit.Point, amount: kind == SpellEventKind.Ground ? radius : 0f,
                     direction: next.Forward, ground: kind == SpellEventKind.Ground ? GroundCoverageV4.Resolve(cast, area,
                         part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
-                        point => OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, ConstructedAbilityService.BodyTerrain, hit.Point, point)) : null), () => art.Impact = hit));
+                        point => OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, CombatTerrain.BodyTerrain, hit.Point, point)) : null), () => art.Impact = hit));
             return SpellEventKind.None;
         }
 
@@ -163,7 +163,7 @@ internal static class SandMeteorV4
                 drawing = new SandMeteorDrawing(root, seed, new SpellAppearance(scale, 0f), FrontAt, ProgressAt);
             }
             drawing.Draw(clock, Part.Step.Aim, Tail(Part, frame.Age, frame.ContactSize.y), frame.Forward,
-                ConstructedAbilityService.BodyTerrain, cast.Order.WorldScope, cast.WorldAbility, Impact, contact,
+                CombatTerrain.BodyTerrain, cast.Order.WorldScope, cast.WorldAbility, Impact, contact,
                 Reach(frame.ContactSize), frame.ContactSize.x);
         }
 

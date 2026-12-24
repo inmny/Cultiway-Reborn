@@ -111,8 +111,8 @@ async Task ActivateField(ArtifactAbilityAsset asset, string form, float radius)
     }
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += BannerContact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += BannerContact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -172,7 +172,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= BannerContact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= BannerContact;
     payment.SetValue(null, previous);
 }

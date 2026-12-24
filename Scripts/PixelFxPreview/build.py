@@ -20,7 +20,7 @@ LAYERS = {
     "maple_low": 50, "hills": 92, "Knowledge_low": 100, "Knowledge_high": 101,
     "Rice_low": 102, "Rice_high": 103,
 }
-SPELLS = {"palm": "寸掌葬岳", "sword": "剑冢开天", "thunder": "雷神凿世", "whale": "天鲸覆城"}
+SPELLS = {"palm": "寸掌葬岳", "sword": "剑冢开天", "whale": "天鲸覆城"}
 
 
 def build(game, output):

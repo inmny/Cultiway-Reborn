@@ -39,7 +39,7 @@ Vector3 Point(object flight) => (Vector3)flightType.GetMethod("LaunchPoint", F).
 Vector3 Hand(object flight) =>
     ((ValueTuple<Vector3, Quaternion>)flightType.GetMethod("Hand", F).Invoke(flight, null)).Item1;
 Vector3 Tip(object flight) => (Vector3)flightType.GetProperty("ContactPoint", F).GetValue(flight);
-bool Borrowed() => ConstructedAbilityService.IsWeaponBorrowed(source) && ConstructedAbilityService.HasWeaponControl(source);
+bool Borrowed() => ActionSimulation.IsWeaponBorrowed(source) && ActionSimulation.HasWeaponControl(source);
 bool DrawingInHand() => source.checkHasRenderedItem();
 object[] Models(object flight) => ((IEnumerable)visuals.GetValue(null)).Cast<object>()
     .Where(mesh => ReferenceEquals(Field(mesh, "Model"), Field(flight, "model"))).ToArray();
@@ -253,7 +253,7 @@ finally
     mutationField.SetValue(null, previousMutations);
     completeField.SetValue(null, previousComplete);
     damageField.SetValue(null, previousDamage);
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

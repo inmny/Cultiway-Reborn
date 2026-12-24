@@ -308,7 +308,7 @@ internal sealed partial class ArtifactBattle
         if (sequence != null) contact = contact.WithWaves(sequence);
         var payload = CombatDamageEffects.PrepareEffect(holder.Person, amount * context.effect_scale, element, attackerPowerLevel: holder.Power);
         contact = contact.WithDamage(payload.Damage, null, null, ground);
-        ConstructedAbilityService.ApplyField(scene, holder, body, point, direction, contact, element,
+        ActionSimulation.ApplyField(scene, holder, body, point, direction, contact, element,
             sequence?.Node(beat) ?? 0, (result, _) => Publish(result));
         Flash(point, (float)(Time - began));
 

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.EventSystem.Events;
@@ -94,25 +95,25 @@ internal static class FormationAreaConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Hostile, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                Id = "origin", Form = "pivot", Matter = matter, ContactRole = ConstructionContactRole.Decoration,
+                Id = "origin", Form = ActionStructures.Origin, Matter = matter, ContactRole = ConstructionContactRole.Decoration,
                 Children = new[]
                 {
                     new ConstructionNode
                     {
-                        Id = "range", Form = "formation_area_sphere", Matter = matter,
+                        Id = "range", Form = ActionStructures.Area, Matter = matter,
                         Scale = radius, Volume = 0f, DisappearAt = duration, ContactRole = ConstructionContactRole.Attack,
                         Contact = new ConstructionContactPolicy { MaximumPerTarget = 1 }
                     },
                     new ConstructionNode
                     {
-                        Id = "field", Form = "pivot", Matter = matter, Scale = 2f * radius, Volume = 0f,
+                        Id = "field", Form = ActionStructures.Origin, Matter = matter, Scale = 2f * radius, Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration,
                         PixelPainter = FormationField.Painter(kind)
                     }
                 }
             }
         };
-        Vector3 point = emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
+        Vector3 point = emission.Scene == null && emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
         var target = new ActiveAbilityTarget(null, point, runtimeData: emission.RuntimeData,
             worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent
@@ -122,10 +123,13 @@ internal static class FormationAreaConstruction
             AttackerPowerLevel = emission.PowerLevel, DamageOrigin = emission.RuntimeData.DamageOrigin
         };
         force.BindAttacker(emission.Source);
-        return ConstructedAbilityService.StartPrepaid(caster, definition, target, emission.SourcePos,
+        var area = new FormationAreaContact(kind, strength, damage);
+        if (emission.Scene != null)
+            return ActionSimulation.StartLocalFormation(emission, definition, force, area: area, radius: radius);
+        return ActionSimulation.StartPrepaid(caster, definition, target, emission.SourcePos,
             emission.Payment, force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
-            groundContact: ConstructedAbilityService.LegacyContactElement(in emission),
-            formationArea: new FormationAreaContact(kind, strength, damage),
+            groundContact: ActionSimulation.LegacyContactElement(in emission),
+            formationArea: area,
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
     }

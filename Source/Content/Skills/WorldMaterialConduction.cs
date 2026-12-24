@@ -49,7 +49,7 @@ public sealed partial class WorldMaterialService
         for (int i = 1; i < seeds.Count; i++) bounds.Encapsulate(AbilityContactIndex.Swept(seeds[i], seeds[i]));
         Rect region = Rect.MinMaxRect(bounds.min.x - range, bounds.min.y - range, bounds.max.x + range,
             bounds.max.y + range);
-        ConstructedAbilityService.GroundProvider?.Invoke(region);
+        CombatTerrain.GroundProvider?.Invoke(region);
         for (int y = Mathf.Max(0, Mathf.FloorToInt(region.yMin));
              y < Mathf.Min(MapBox.height, Mathf.CeilToInt(region.yMax));
              y++)

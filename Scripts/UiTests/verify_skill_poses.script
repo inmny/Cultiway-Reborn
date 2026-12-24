@@ -1,0 +1,67 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+int count=0,armed=0;
+foreach(object entry in definitions)
+{
+    var name=(string)Read(Read(entry,"Item1"),"Id");
+    var page=Book(name);
+    Check(Read(page,"Facts")!=null&&Draw(page,32)!=null,name);
+    if(++count%20==0)await Game.NextFrame();
+}
+foreach(string group in new[]{"spear","sword","shield","axe","hammer","bow"})
+foreach(var asset in KnightTechniqueCatalog.GetByWeaponGroup(group))
+{
+    var page=reader.GetMethod("Technique",flags).Invoke(null,new object[]{asset,group,null});
+    Check((string)Read(page,"Name")==asset.ResolveName()&&Draw(page,32)!=null,asset.id);
+    armed++;
+}
+var signatures=new HashSet<string>();
+foreach(var basis in new[]{"v4.spirit_blade","v4.fireball"})
+for(int i=0;i<8;i++)
+{
+    object draft=Build(new{Rules=3,Basis=basis,Swarm=new{From=i,Window=600,Beat=120,Wave=2}});
+    var page=Book((string)Read(draft,"Id"),draft);
+    Check((int)Read(Read(page,"Facts"),"Count")==6,basis+" count");
+    Check(signatures.Add((string)Read(Read(page,"Emblem"),"Signature")),basis+" layout");
+    foreach(int n in new[]{16,24,32,48,64})
+    {
+        var icon=Draw(page,n);
+        Check(icon.texture.width==n&&Draw(page,n)==icon,basis+" size or cache");
+    }
+    Check(Draw(page,64,1)!=Draw(page,64),basis+" phase");
+}
+Check(Book("unknown.invalid")==null,"broken id");
+return new{count,armed,plans=signatures.Count,hits=Stat("Hits"),miss=Stat("Misses"),bytes=Stat("Bytes")};

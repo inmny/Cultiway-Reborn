@@ -17,8 +17,7 @@ internal static partial class KnightWeaponTechniques
         switch (move)
         {
             case "SpearSweep":
-                motion = Impact("spear", "shaft", "SpearCloseSweep", .12f, .17f, .45f, .92f, 2.1f, 3f, -47f, 43f);
-                motion.Body.Grip = "forward";
+                motion = Impact("spear", "shaft", "SpearCloseSweep", .12f, .17f, .45f, .92f, 2.1f, 3f, -47f, 43f, grip: "forward");
                 LimitContacts(motion.Body, "sweep", 2);
                 motion.Body.Impact.Impulse = [0.4f, 2.5f, 0f];
                 motion.Body.Impact.Force = 0f;

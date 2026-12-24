@@ -38,12 +38,12 @@ LEARNED = {
                   SKILL + "SkillCastCost.cs::public static bool TryPay", SKILL + "Casting/SkillCastResourceResolver.cs",
                   SKILL + "Systems/LogicSkillCastSequenceSystem.cs::manager.EmitSkill"),
     "action": at("正式轨迹和构造部位由共同系统推进。人物动作按本项实际声明运行。",
-                 NEW + "ConstructedAbilityService.OriginalEmissions.cs", NEW + "ConstructedAbilitySimulation.cs"),
+                 NEW + "ActionSimulation.OriginalEmissions.cs", NEW + "ActionSimulation.Steps.cs"),
     "effect": at("共同系统按实际接触、落点和存续步骤结算。下表列出各能力登记的效果。",
                  SKILL + "SkillHitResolver.cs", SKILL + "Effects/SkillEffectResolver.cs",
-                 NEW + "ConstructedAbilitySimulation.cs"),
+                 NEW + "ActionSimulation.Steps.cs"),
     "display": at("显示读取实际部位、接触和地块结果。同一份部位可供原版与 Worldfall 使用。",
-                  NEW + "ConstructedAbilityService.cs", NEW + "ConstructedAbilitySimulation.cs",
+                  NEW + "ActionSimulation.cs", NEW + "ActionSimulation.Steps.cs",
                   CONTENT + "Combat/CombatSpatialVisualSystem.cs"),
     "manual": at("附体轮换同时接受 Combat 或 World；按来源、载体和目标条件调用共同主动入口。", MANUAL, ACTIVE),
     "autonomous": at("战斗候选按通道、准备条件和权重选择；世界通道还须具体需求规划。",
@@ -54,25 +54,24 @@ LEARNED = {
 
 CONSTRUCTION = {
     "learning": at("正式 Learn、活动创法、书籍及功法传承写入构造知识；基础动作仅登记不等于自然学会。",
-                   NEW + "ConstructedAbilityService.cs::public static void Learn", NEW + "ConstructedAbilityCreation.cs",
-                   NEW + "ConstructedAbilityTransmission.cs", NEW + "ConstructedAbilityInheritance.cs"),
-    "casting": at("共同提供者核对已学知识并启动已编译构造。", NEW + "ConstructedAbilityService.cs::public bool TryUse",
-                  NEW + "ConstructedAbilityService.cs::private static bool Start"),
+                   NEW + "ActionLessons.cs::public static bool Learn", NEW + "SkillStudy.cs",
+                   NEW + "ActionLessons.Transmission.cs", NEW + "ActionLessons.cs"),
+    "casting": at("共同提供者核对已学知识并启动已编译构造。", NEW + "LearnedActionProvider.cs::public bool TryUse",
+                  NEW + "ActionSimulation.cs::private static bool Start"),
     "payment": at("实际资源通道报价及支付，运行保留真实材料本金；预付来源不重复扣费。",
-                  NEW + "ConstructedAbilityService.cs::private static bool Start", NEW + "ConstructionResources.cs"),
+                  NEW + "ActionSimulation.cs::private static bool Start", NEW + "ConstructionResources.cs"),
     "action": at("共同身体、持物、阶段及过程；真实姿态与接触区随动作采样。",
                  NEW + "BodyActionBinding.cs", CORE + "Skills/BodyMotion.cs"),
     "effect": at("共同接触、屏障、世界原理及结果，由实际玩法拥有永久事实。",
-                 NEW + "ConstructedAbilityContacts.cs", NEW + "ConstructedAbilityWorldContacts.cs"),
+                 NEW + "ActionSimulation.Contacts.cs", NEW + "ActionSimulation.WorldContacts.cs"),
     "display": at("按实际形体和身体姿态提交画面。",
-                  NEW + "ConstructedAbilityPresentation.cs", CORE + "Visuals/Forms/FormNativeRenderSystem.cs",
+                  NEW + "ActionSimulation.Presentation.cs", CORE + "Visuals/Forms/FormNativeRenderSystem.cs",
                   CONTENT + "Visuals/PixelFx/PixelFxPresentation.cs"),
-    "manual": at("共同能力栏入口受当前能力通道、身体及目标限制。", MANUAL, NEW + "ConstructedAbilityService.cs::GetChannels"),
+    "manual": at("共同能力栏入口受当前能力通道、身体及目标限制。", MANUAL, NEW + "LearnedActionProvider.cs::GetChannels"),
     "autonomous": at("战斗提供者选择已学构造；日常需求及城市工程分别提交正式施放。",
-                     AI, NEW + "ConstructedAbilityWorldNeeds.cs", CONTENT + "CollectiveProjects/MagicUtilityProjectExecutor.cs"),
-    "persistence": at("ability_constructions 保存定义及升级，ability_knowledge 保存掌握、使用与冷却；短时施放不续播，世界结果另存。",
-                      NEW + "ConstructedAbilityService.cs::ability_constructions", NEW + "ConstructedAbilityService.cs::ability_knowledge",
-                      NEW + "ConstructedAbilityCreation.cs::ability_creation"),
+                     AI, NEW + "ActionSimulation.WorldNeeds.cs", CONTENT + "CollectiveProjects/MagicUtilityProjectExecutor.cs"),
+    "persistence": at("人物通过统一技能容器保存掌握和冷却，另存领悟队列的已受理输入。",
+                      NEW + "ActionLessons.cs::TryRestore", NEW + "SkillStudy.cs::skill_study"),
 }
 
 ARTIFACT = {
@@ -118,11 +117,11 @@ ORGAN = dict(LEARNED,
     payment=at("实际来源容器按 SkillCastCost 支付；身体维持另外由器官维持系统处理，不能用默认法术资源推断妖力费用。",
                SKILL + "SkillCastCost.cs", CONTENT + "Systems/Logic/CreatureOrganUpkeepSystem.cs", CONTENT + "Yao/YaoResourceService.cs"),
     action=at("以器官槽位作为实际发出位置，招式继续使用其声明的共同运动。",
-              CONTENT + "CreatureCompositions/ActiveAbilities/CreatureOrganCastingPosition.cs", NEW + "ConstructedAbilityService.OriginalEmissions.cs"),
+              CONTENT + "CreatureCompositions/ActiveAbilities/CreatureOrganCastingPosition.cs", NEW + "ActionSimulation.OriginalEmissions.cs"),
     effect=at("器官主动走所引用技能；被动由器官事件派发和具体效果族处理。",
               CONTENT + "CreatureCompositions/Combat/CreatureOrganEffectDispatcher.cs", CONTENT + "Yao/YaoOrganEffects.cs"),
     display=at("身体组合维护器官外观，引用法术从实际施放部位取得显示。",
-               CONTENT + "CreatureCompositions/Visuals/CreatureAppearanceService.cs", NEW + "ConstructedAbilitySimulation.cs"),
+               CONTENT + "CreatureCompositions/Visuals/CreatureAppearanceService.cs", NEW + "ActionSimulation.Steps.cs"),
     persistence=at("yao 保存妖兽成长与身体，objects 保存相关器官状态与来源容器编号；加载重新表达并编译身体。",
                    CONTENT + "Yao/YaoPersistence.cs", SAVE + "WorldObjectSaveService.cs::OrganGrantedSkill", PARTS + '::Component<CreatureEffectStatusSource>'))
 
@@ -138,7 +137,7 @@ FORMATION = dict(LEARNED,
     effect=at("形成桥接按事件与最终伤害阶段分发到单项 Handle，可能再产生技能或更新状态。",
               CONTENT + "CoreFormationSkillBridge.cs", CONTENT + "CoreFormationEffectHandlers.cs"),
     display=at("构造显示出手与接触，持续法相从真实修炼状态恢复。",
-               CONTENT + "CoreFormationSkills.cs", CONTENT + "CoreFormationStatusFactory.cs", NEW + "ConstructedAbilitySimulation.cs"),
+               CONTENT + "CoreFormationSkills.cs", CONTENT + "CoreFormationStatusFactory.cs", NEW + "ActionSimulation.Steps.cs"),
     manual=at("形成主动声明 Combat，可经附体轮换手动释放；被动没有独立按钮，不能按仅有 World 通道来判断手动可用性。",
               ABILITIES + "CoreFormationActiveAbilityProvider.cs::ActiveAbilityChannel.Combat", MANUAL),
     persistence=at("cultivation 保存形成成果与原子；objects 按稳定编号重建来源容器，并保存形成状态及冷却。",
@@ -256,7 +255,7 @@ ROUTES["palm"] = dict(CONSTRUCTION,
     learning=at("身体适配的徒手来源直接提供；不要求把掌击再学习一遍。", CONTENT + "Combat/PalmStrikeCombat.cs::public void Collect"),
     casting=at("掌击能力入口提交共同身体动作。", CONTENT + "Combat/PalmStrikeCombat.cs::public bool TryUse"),
     payment=at("当前正式掌击资料 Cost 为零；伤害和恢复仍按实际身体与普攻规则，其他改造读取自己的费用。",
-               "Content/Skills/Body/palm-strike.json", NEW + "ConstructedAbilityService.cs::ConstructionResources.TryBegin"),
+               "Source/Content/Skills/Actions/BodyActions.cs", NEW + "ActionSimulation.cs::ConstructionResources.TryBegin"),
     manual=at("掌击声明 Combat，可在附体轮换中选择并调用；仍需真实身体、敌方人物及动作恢复条件。",
               CONTENT + "Combat/PalmStrikeCombat.cs::ActiveAbilityChannel.Combat", MANUAL))
 
@@ -273,7 +272,7 @@ ROUTES["tribulation"] = dict(LEARNED,
     learning=at("赑风劫阶段提供固定环境构造，不由人物学习。", CONTENT + "BalefulWindTribulationSkillService.cs"),
     casting=at("世界规则通过 StartWorld 发出普通风柱和劫风，人物只作受击目标及资格判断。",
                CONTENT + "BalefulWindTribulationSkillService.cs::EmitNext"),
-    payment=at("固定环境来源使用已经确定的无攻击者伤害，不扣渡劫人物普通施法资源。", CONTENT + "Skills/ConstructedAbilityService.cs::StartWorld"),
+    payment=at("固定环境来源使用已经确定的无攻击者伤害，不扣渡劫人物普通施法资源。", CONTENT + "Skills/ActionSimulation.cs::StartWorld"),
     manual=at("不是可选主动法术，只随渡劫阶段出现。", CONTENT + "BalefulWindTribulationStage.cs"),
     autonomous=at("渡劫系统推进，不经过修士普通抽招。", CONTENT + "Systems/Logic/BalefulWindTribulationSystem.cs"),
     persistence=at("baleful-tribulation 保存劫过程；短时中心和风浪实体不存，读档重建当前过程所需表现。",
@@ -284,7 +283,7 @@ PROVIDER_ROUTES = {
     "core.learned_skill": "learned", "content.creature_phenotype": "organ", "content.weapon_control": "weapon",
     "content.yao_core": "organ", "content.artifact": "artifact", "content.talisman": "consumable",
     "content.magic_scroll": "consumable", "content.knight_techniques": "knight", "content.core_formation": "formation",
-    "content.palm_strike": "palm", "content.constructed": "construction",
+    "content.palm_strike": "palm", "content.body_arts": "construction",
 }
 
 
@@ -321,7 +320,7 @@ def process_routes():
             for field in FIELDS
         }
     result["process:Cultiway.Content.BalefulWindTribulationSkillService"] = dict(ROUTES["tribulation"])
-    result["process:Cultiway.Content.Skills.ConstructedAbilityService"] = dict(CONSTRUCTION)
+    result["process:Cultiway.Content.Skills.ActionSimulation"] = dict(CONSTRUCTION)
     result["process:Cultiway.Content.Libraries.ElixirEffectGenerator"] = dict(ELIXIR)
     yao = result["process:Cultiway.Content.YaoBeasts.YaoTribulationService"]
     yao.update(
@@ -503,7 +502,7 @@ def route_id(entry):
         if "Tribulation" in identifier: return "tribulation"
         if identifier.startswith("v4.") or "LearnedSpellV4Abilities" in entry["execution"]:
             return "spell_v4"
-        return "construction" if "ConstructedAbilityService" in entry["execution"] else "learned"
+        return "construction" if "ActionSimulation" in entry["execution"] else "learned"
     return {"法宝能力": "artifact", "战技定义": "knight", "器官等级": "organ", "器官被动效果": "organ",
             "状态定义": "status", "修炼形成原子": "formation", "修炼形成效果": "formation",
             "妖丹神通来源": "organ", "丹药效果原子": "elixir", "城市功能工程": "city", "身体动作": "palm",

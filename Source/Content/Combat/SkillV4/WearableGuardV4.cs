@@ -29,6 +29,14 @@ internal static class WearableGuardV4
     private static void Attach(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
+        if (context.Part.EchoOf >= 0)
+        {
+            var origin = cast.Visuals.FindArt<Guard>(context.Part.EchoOf);
+            if (origin?.Reinforce(context.Result.Target) == true)
+                context.Emit(new SpellEvent(SpellEventKind.StatusApplied, context.Result.Point,
+                    context.Result.Target, origin.Strength, context.Result.Direction));
+            return;
+        }
         Guard guard = cast.Visuals.FindArt<Guard>(context.Part.Step.Index);
         if (cast.Local != null)
         {
@@ -92,6 +100,24 @@ internal static class WearableGuardV4
         protected float Age => (float)((cast.Local?.Time ?? Map.getCurWorldTime()) - startedAt);
         protected float LocalRemaining => LocalWearer.ShieldAt(cast.Local.Time);
         protected abstract void LocalHit(Vector3 point, float absorbed);
+
+        /// <summary>同一次施放的回响只为原护持增加一份容量，沿用原来的到期和解除。</summary>
+        internal bool Reinforce(long target)
+        {
+            if (Age >= duration || Strength <= 0f) return false;
+            if (LocalWearer != null)
+            {
+                if (LocalWearer.Id != target || !LocalWearer.Alive || LocalRemaining <= 0f) return false;
+                if (charge == null) LocalWearer.Shield += Strength;
+                else Remaining += Strength;
+            }
+            else
+            {
+                if (!Holds(target) || Available <= 0f) return false;
+                Remaining += Strength;
+            }
+            return true;
+        }
 
         internal void AttachLocal(SpellEffectContext context)
         {

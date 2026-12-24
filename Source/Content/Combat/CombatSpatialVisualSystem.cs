@@ -25,8 +25,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
 {
     /// <summary>当前显示帧的模型快照；没有自己的玩法时钟。</summary>
     internal static readonly List<SpatialVisualMeshInstance> Meshes = new();
-    /// <summary>实际魔法护持身体。</summary>
-    private readonly ArchetypeQuery<ActorBinder, Magic> mages;
+    /// <summary>元神的实际位置与法相。</summary>
     private readonly ArchetypeQuery<Position, Scale, YuanshenNodeState, YuanshenDharmaAppearance> manifestations;
     /// <summary>实际单帧物品的空间显示。</summary>
     private readonly ArchetypeQuery<Position, Rotation, AnimData, Scale> spriteBodies;
@@ -56,7 +55,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         artifacts = world.Query<Position, Rotation, ArtifactAppearance, ArtifactManifestation>(filter);
         manifestations = world.Query<Position, Scale, YuanshenNodeState, YuanshenDharmaAppearance>(
             new QueryFilter().WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>()));
-        mages = world.Query<ActorBinder, Magic>(filter);
         QueryFilter spriteFilter = new();
         spriteFilter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive>());
         spriteFilter.AllTags(Tags.Get<TagSpatialSpriteBody>());
@@ -94,9 +92,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
                 ActorProjection.Append(Meshes, ActorProjection.Read(actor), foot + Vector3.forward * (height * .5f),
                     height, color, "yuanshen:projection", identity.owner_actor_id);
             }
-            Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime());
-            MagicShieldVfx.Append(mages, Meshes);
             TalismanVfxManager.Append(Meshes, Shade);
             Meshes.AddRange(RenderStatusAnimationSystem.Meshes);
             SampleSpriteBodies();
@@ -169,10 +165,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
                 Meshes.Add(projection.Pose.WithPixelBody(new SpatialPixelBody(light, blade.B, 1.15f)));
                 return;
             }
-            Color tint = projection.Tint;
-            tint.a = projection.Pose.Tint.a;
-            PixelFxCombatDraw.Pose(OfficialEffects.ArrayBlade, (blade.A + blade.B) * .5f, axis,
-                new Vector3(width, length + width, width), tint, now, Meshes, projection.Pose.GroundAnchor);
         });
     }
 
@@ -253,7 +245,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         PixelWorldSharedLayers.SetImages(ref imageLayer, null, null, images);
         SpatialSpriteMesh.Clear();
         SpatialCombatFeedback.Clear();
-        SkillParticleEmitter.ClearWorldState();
         SpatialVisualEffects.ClearWorldState();
         GoldenBellSpatialVisualCue.ClearWorldState();
         ArtifactSpatialVisualRuntime.ClearWorldState();

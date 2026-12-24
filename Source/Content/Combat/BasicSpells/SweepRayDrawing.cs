@@ -174,7 +174,7 @@ internal sealed partial class SweepRayDrawing : IDisposable
         low = Vector2.Min(low, origin);
         high = Vector2.Max(high, origin);
         Vector2 half = (high - low) * .5f;
-        if (map != null && !ConstructedAbilityService.HasSweepRayBarrierNear(low + half, Mathf.Max(half.x, half.y)))
+        if (map != null && !ActionSimulation.HasSweepRayBarrierNear(low + half, Mathf.Max(half.x, half.y)))
         {
             wallTiles.Clear();
             for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)

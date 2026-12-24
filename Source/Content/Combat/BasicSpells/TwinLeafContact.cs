@@ -70,7 +70,7 @@ internal static partial class TwinLeafCast
     private static float FirstWall(in AbilityCapsule before, in AbilityCapsule after, Bounds area, Vector2 forward,
         MapBox map, Kingdom kingdom, long caster, ConstructionWorldScope scope, out Vector3 point)
     {
-        float nearest = ConstructedAbilityService.TryClipTwinLeaf(before, after, kingdom, caster,
+        float nearest = ActionSimulation.TryClipTwinLeaf(before, after, kingdom, caster,
             out float barrierAt, out point) ? barrierAt : float.PositiveInfinity;
         Vector3 min = area.min, max = area.max;
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)

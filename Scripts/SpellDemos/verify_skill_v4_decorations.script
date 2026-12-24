@@ -112,22 +112,11 @@ foreach (var sample in samples)
 var samplesPath = Path.GetFullPath(Path.Combine(fixture, "../../../SpellDemos/fixtures/knight-spell-follows.json"));
 var samplesFile = JObject.Parse(File.ReadAllText(samplesPath));
 var followType = V4("SpellV4Follow");
-object Lookup(string id)
-{
-    var args = new object[] { id, null };
-    Check((bool)catalog.GetMethod("TryGet", Flags).Invoke(null, args), "调试后招存在 " + id);
-    return args[1];
-}
-var shapeType = assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellV4+ResultShape", true);
+var external = assembly.GetType("Cultiway.Content.Combat.SkillV4.ExternalSpellFollow", true).GetMethod("Build", Flags);
 string[] KnightTraits(JToken row)
 {
-    var id = (string)row["spell"];
     var trigger = (SpellEventKind)Enum.Parse(typeof(SpellEventKind), (string)row["on"]);
-    var recipe = new SpellRecipe((SpellShape)Activator.CreateInstance(shapeType, true));
-    typeof(SpellRecipe).GetField("ExternalResults", Flags).SetValue(recipe, trigger);
-    return Traits(RecipeComposer.Compose(recipe, (SpellAffix)followType.GetMethod("Build", Flags).Invoke(
-        row.ToObject(followType), new[] { catalog.GetMethod("RecipeFor", Flags).Invoke(null, new object[] { id }),
-            Lookup(id), (object)true, false })));
+    return Traits((SpellRecipe)external.Invoke(null, new object[] { trigger, row.ToObject(followType), null, null, Type.Missing }));
 }
 var knightTraits = samplesFile.Properties().ToDictionary(entry => entry.Name.Split('.').Last(),
     entry => KnightTraits(entry.Value.Single()));

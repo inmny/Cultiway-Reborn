@@ -117,6 +117,24 @@ public sealed class BodyRelationDefinition
 /// <summary>战技构造资料；过程、发力及有效时段仍使用Body已有的共同字段。</summary>
 public sealed class BodyConstructionDefinition
 {
+    /// <summary>手掌握住实物，按接触组作用于目标。部位与关系编号供连段、换握和改造继续引用。</summary>
+    internal static BodyConstructionDefinition HeldStrike(string hand, string grip, string contact,
+        string held = "held", string hold = "grip", string touch = "touch") => new()
+    {
+        Parts =
+        [
+            new() { Id = hand, Subject = BodyPartSubject.Source, Part = hand },
+            new() { Id = held, Subject = BodyPartSubject.Held, Part = "item" },
+            new() { Id = "target", Subject = BodyPartSubject.Target, Part = "surface" }
+        ],
+        Relations =
+        [
+            new() { Id = hold, From = hand, To = held, Kind = BodyRelationKind.Grip,
+                FromAnchor = "grip", ToAnchor = grip, FromMarker = "start", UntilMarker = "end" },
+            new() { Id = touch, From = held, To = "target", Kind = BodyRelationKind.Touch, FromAnchor = contact }
+        ]
+    };
+
     /// <summary>同一动作内的实际部位输入。</summary>
     public BodyPartInput[] Parts = Array.Empty<BodyPartInput>();
 
@@ -472,6 +490,30 @@ public sealed class CompiledBodyConstruction
         return false;
     }
 
+    /// <summary>同时作用的多段取声明中的末端。蓄势或段间取时间最近的有效部位。</summary>
+    /// <param name="age">本次施放的世界时长。</param>
+    internal string HeldContactAt(float age)
+    {
+        string selected = null;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < Relations.Count; i++)
+        {
+            var relation = Relations[i];
+            if (!HeldContact(relation) || relation.FromAnchor == null) continue;
+            float gap = Mathf.Max(0f, Mathf.Max(relation.FromWorldTime - age, age - relation.UntilWorldTime));
+            if (gap > nearest) continue;
+            nearest = gap;
+            selected = relation.FromAnchor;
+        }
+        return selected;
+    }
+
+    private static bool HeldContact(in CompiledBodyRelation relation) =>
+        relation.From.Subject == BodyPartSubject.Held && IsContact(relation.Kind);
+
+    private static bool IsContact(BodyRelationKind kind) => kind is BodyRelationKind.Touch or
+        BodyRelationKind.Brace or BodyRelationKind.Grab or BodyRelationKind.Deflect or BodyRelationKind.Disarm;
+
     /// <summary>只选声明的实际作用形状，完整包络与实际接触共用同一选择。</summary>
     /// <param name="held">是否来自借用器物。</param><param name="shape">资源作用形状名称。</param>
     /// <param name="age">施放世界时间，空值查询是否在任一时点使用。</param>
@@ -482,7 +524,7 @@ public sealed class CompiledBodyConstruction
         for (int i = 0; i < Relations.Count; i++)
         {
             var relation = Relations[i];
-            if (relation.Kind is BodyRelationKind.Touch or BodyRelationKind.Brace or BodyRelationKind.Grab or BodyRelationKind.Deflect or BodyRelationKind.Disarm &&
+            if (IsContact(relation.Kind) &&
                 relation.From.Subject == (held ? BodyPartSubject.Held : BodyPartSubject.Source) &&
                 MatchesContact(relation.FromAnchor, shape) &&
                 (!age.HasValue || age.Value >= relation.FromWorldTime &&

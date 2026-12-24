@@ -161,7 +161,7 @@ internal sealed class SeaSkimPath(MapBox map, ConstructionWorldScope scope, Vect
             nearest = new Stop(at, point, outward, phase);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(before, after, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(before, after, kingdom, source,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < nearest.At)
             return new Stop(barrierAt, barrierPoint, -Forward, "割沫碰挡");
         return nearest;

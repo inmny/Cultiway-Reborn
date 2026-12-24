@@ -1,0 +1,173 @@
+// 同一人物的学习、战斗采样和主动查看分开计量。入口计数只在独立副本的测试期间生效。
+using System;
+using System.Linq;
+using HarmonyLib;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Combat.Tactical;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立副本");
+Game.Resume();
+Config.paused = true;
+ScrollWindow.hideAllEvent(false);
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+for (int i = 0; i < 10; i++) await Game.NextFrame();
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+var asm = typeof(ActorExtend).Assembly;
+Type Skill(string name) => asm.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var icons = Skill("SkillIcons");
+int Stat(string key) => (int)icons.GetProperty(key, flags).GetValue(null);
+var monitor = new Harmony("cultiway.tests.ability.background." + Guid.NewGuid().ToString("N"));
+void Observe(MethodBase target) => monitor.Patch(target,
+    prefix: new HarmonyMethod(typeof(DisplayCalls), nameof(DisplayCalls.Note)));
+void CheckCold(string stage)
+{
+    if (DisplayCalls.Count != 0 || Stat("Count") != 0 || Stat("Hits") != 0 || Stat("Misses") != 0)
+        throw new Exception(stage + " 访问了展示资料 " + DisplayCalls.First);
+}
+var learn = Skill("LearnedSpellV4Abilities").GetMethod("TryLearn", flags, null,
+    new[]{typeof(ActorExtend),typeof(string)}, null);
+var provider = (ICombatActionProvider)Activator.CreateInstance(
+    asm.GetType("Cultiway.Core.Combat.Tactical.ActiveAbilityCombatActionProvider"), true);
+var results = new List<object>();
+Randy.resetSeed(7212);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.neighbours.All(n => n.main_type.ground));
+var foe = World.world.units.createNewUnit("wolf", tile.neighbours.First(), pAdultAge:true);
+var watch = new System.Diagnostics.Stopwatch();
+try
+{
+    Observe(typeof(ActiveAbilityService).GetMethod(nameof(ActiveAbilityService.Describe), flags));
+    foreach (string type in new[]{"SkillReading","SpellV4Summary"})
+        Observe(Skill(type).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Single());
+    foreach (string method in new[]{"Draw","Upload","Load"})
+        Observe(icons.GetMethod(method, flags));
+    Observe(AccessTools.PropertyGetter(typeof(Cultiway.Core.Skills.SkillEntityAsset), "Icon"));
+    Observe(AccessTools.Method(typeof(KnightTechniqueAsset), "ResolveDescription"));
+    foreach (string mode in new[]{"spell","spear","mixed","artifact"})
+    {
+        icons.GetMethod("Clear", flags).Invoke(null,null);
+        DisplayCalls.Reset();
+        var actor = World.world.units.createNewUnit("human", tile, pAdultAge:true, pSpawnWithItems:false);
+        World.world.units.checkContainer();
+        var owner = actor.GetExtend();
+        if (mode != "spear")
+        {
+            if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+            owner.GetCultisys<Xian>().level = 4;
+            owner.GetCultisys<Xian>().wakan = 1000;
+            if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(new float[]{0,0,1,0,0,0,0,0}));
+            foreach (var id in new[]{"fireball","hanging_blade","frost_bank","lightning","fire_pillar","spirit_blade",
+                "water_orb","metal_needles","black_hole","thunder_cloud","poison_pool","ice_lance"})
+                learn.Invoke(null,new object[]{owner,"v4." + id});
+        }
+        if (mode is "spear" or "mixed")
+        {
+            if (!owner.HasCultisys<Knight>()) owner.NewCultisys(Cultisyses.Knight);
+            owner.GetCultisys<Knight>().level = 7;
+            KnightStyleMasteryService.Master(owner, KnightStyles.Lancer);
+            KnightTechniqueSkills.LearnStyle(owner, KnightStyles.Lancer);
+            actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor:actor), actor);
+        }
+        owner.SetPowerLevel(5f);
+        owner.MarkCultiwayStatsDirty();
+        actor.setStatsDirty();
+        actor.updateStats();
+        if (mode == "mixed")
+        {
+            var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{Shape=ItemShapes.Sword,
+                Atoms=new[]{ArtifactAtoms.SwordEdge,ArtifactAtoms.Iron},Level=ItemLevel.FromValue(20),Name="青冥"});
+            var sword = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+            owner.AddSpecialItem(sword);
+            if (!owner.EquipArtifact(sword,locked:true,mode:ArtifactEquipMode.Standby,priority:100)) throw new Exception("未装备");
+        }
+        if (mode == "artifact")
+        {
+            var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+            {
+                Shape = ItemShapes.Bell, Atoms = new[] { ArtifactAtoms.PurifyingBell, ArtifactAtoms.Iron },
+                Level = new ItemLevel { Stage = 2, Level = 4 }, Name = "金钟"
+            });
+            var blueprint = ArtifactBlueprintCodec.FromComposeResult(design);
+            var barrier = blueprint.AbilitySet.abilities.Single(x => x.ability_id == ArtifactAbilities.GoldenBellBarrier.id);
+            blueprint.AbilitySet = new ArtifactAbilitySet { abilities = new[] { barrier } };
+            var bell = ArtifactBlueprintCodec.Materialize(blueprint, actor.getName());
+            owner.AddSpecialItem(bell);
+            if (!owner.EquipArtifact(bell, locked:true, mode:ArtifactEquipMode.ForcedOperating, priority:100))
+                throw new Exception("运器失败");
+            ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+            typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", flags).Invoke(null, new object[] { bell });
+        }
+        CheckCold(mode + " 学习");
+        var context = new CombatActionCollectionContext(owner,foe,null,.5f,Array.Empty<Actor>());
+        var output = new List<CombatActionCandidate>();
+        void Sample() { output.Clear(); provider.Collect(context,output); }
+        watch.Restart();
+        Sample();
+        double cold = watch.Elapsed.TotalMilliseconds;
+        var candidates = output.Select(x => new { provider=x.Key.ProviderId, id=x.Key.EntryId, mode=x.Profile.TargetMode.ToString(),
+            purpose=x.Profile.Purpose.ToString(), range=x.Profile.MaxRange, radius=x.Profile.EffectRadius, ready=x.IsReady }).ToArray();
+        void Require(string source)
+        {
+            if (!candidates.Any(x => x.provider == source)) throw new Exception(mode + " 缺少 " + source);
+        }
+        if (mode != "spear") Require("content.learned_spell_v4");
+        if (mode is "spear" or "mixed") Require("content.knight_techniques");
+        if (mode == "artifact") Require("content.artifact");
+        var ms = new List<double>();
+        for (int i = 0; i < 7; i++)
+        {
+            await Game.NextFrame();
+            watch.Restart();
+            for (int j = 0; j < 200; j++) Sample();
+            watch.Stop();
+            ms.Add(watch.Elapsed.TotalMilliseconds);
+        }
+        CheckCold(mode + " 选招");
+        var handles = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner,handles);
+        var executions = handles.Select(handle => ActiveAbilityService.Execution(owner, handle)).ToArray();
+        CheckCold(mode + " 取规则");
+        int shown = 0;
+        for (int i = 0; i < handles.Count; i++)
+        {
+            var handle = handles[i];
+            var rules = executions[i];
+            var info = ActiveAbilityService.Describe(owner, handle);
+            if (!info.Execution.Equals(rules)) throw new Exception("展示与战斗的执行规则不一致 " + handle.EntryId);
+            if (info.Icon != null && !string.IsNullOrEmpty(info.Name)) shown++;
+        }
+        if (shown < 2 || Stat("Count") == 0 || DisplayCalls.Count == 0) throw new Exception("查看时未取得图标 " + mode);
+        results.Add(new {mode, cold, ms, candidates=Newtonsoft.Json.JsonConvert.SerializeObject(candidates),
+            shown, images=Stat("Count"), displayCalls=DisplayCalls.Count});
+    }
+    return results;
+}
+finally
+{
+    monitor.UnpatchSelf();
+}
+
+public static class DisplayCalls
+{
+    public static int Count;
+    public static string First;
+    public static void Reset() { Count = 0; First = null; }
+    public static void Note(MethodBase __originalMethod)
+    {
+        if (System.Threading.Interlocked.Increment(ref Count) == 1)
+            First = __originalMethod.DeclaringType.Name + "." + __originalMethod.Name;
+    }
+}

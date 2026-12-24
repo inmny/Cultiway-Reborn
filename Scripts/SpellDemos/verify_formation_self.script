@@ -51,8 +51,8 @@ void ActionConfirmed(ConstructedActionEvent fact)
 {
     if (chosenAssets.Contains(fact.AbilityId) && fact.SourceId == ownerActor.id) actions.Add(fact);
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ActionConfirmed += ActionConfirmed;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ActionConfirmed += ActionConfirmed;
 
 bool Use(ActiveAbilityHandle handle) => ActiveAbilityService.TryUse(owner, handle,
     new ActiveAbilityTarget(ownerActor, ownerActor.GetSimPos()), ActiveAbilityUseOrigin.Script);
@@ -215,8 +215,8 @@ finally
 {
     Config.setWorldSpeed("x1", false);
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ActionConfirmed -= ActionConfirmed;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ActionConfirmed -= ActionConfirmed;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

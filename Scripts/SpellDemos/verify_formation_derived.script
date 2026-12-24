@@ -11,9 +11,9 @@ for (int y = 69; y <= 76; y++)
     tile.setTileTypes(TileLibrary.soil_low, null);
     tile.Height = 140;
 }
-var resources = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.FormationDerived.Resources") ??
-    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.FormationDerived.Resources")
-        .SetStats(new BaseStats { [BaseStatses.MaxWakan.id] = 10000 }).SetDuration(10000).Build();
+var resources = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.FormationDerived.Resources" + (caseName == "delivery" ? ".Delivery" : "")) ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.FormationDerived.Resources" + (caseName == "delivery" ? ".Delivery" : ""))
+        .SetStats(new BaseStats { [BaseStatses.MaxWakan.id] = 10000, [nameof(Cultiway.WorldboxGame.BaseStats.DivineSense)] = caseName == "delivery" ? 10000 : 0 }).SetDuration(10000).Build();
 owner.AddComponent(new Xian { level = Cultiway.Content.Const.XianLevels.Yuanying, wakan = 9000 });
 CombatStatusEffects.ApplyStatus(source, resources, 10000, source);
 owner.MarkCultiwayStatsDirty();
@@ -23,6 +23,17 @@ await Advance(.22f);
 
 var started = new List<ConstructedCastStarted>();
 var resultRows = new List<object>();
+int shieldReleases = 0;
+var receipts = new List<(Entity skill, SkillCastFundingSource funding)>();
+var completion = typeof(ActorExtend).GetField("action_on_skill_cast_completed", F);
+var originalCompletion = completion.GetValue(null);
+void Released(ActorExtend payer, Entity skill, int count, SkillCastFundingSource funding)
+{
+    if (payer == owner) receipts.Add((skill, funding));
+    if (payer == owner && skill.TryGetComponent(out SpecializedActiveAbility entry)
+        && entry.EntryId == "v4.spirit_guard") shieldReleases += count;
+}
+ActorExtend.RegisterActionOnSkillCastCompleted(Released);
 var spends = new List<float>();
 var matrix = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
 var mutationField = typeof(WakanResourceService).GetField("mutationCommitted", F);
@@ -35,7 +46,7 @@ void Observe(ActorExtend actor, in WakanMutation mutation)
 {
     if (actor == owner && mutation.Kind == WakanMutationKind.Spend) spends.Add(-mutation.Delta);
 }
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 WakanResourceService.RegisterMutationCommitted(Observe);
 
 Cultiway.Content.Libraries.CoreFormationResolvedEffect Install(Cultiway.Content.Libraries.CoreFormationAtomAsset atom,
@@ -65,7 +76,7 @@ Cultiway.Content.Libraries.CoreFormationResolvedEffect Install(Cultiway.Content.
     var abilities = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, abilities);
     Check(abilities.Where(h => h.ProviderId == "content.core_formation").All(h =>
-        !chosenAssets.Contains(h.Source.GetComponent<SkillContainer>().Asset.id)),
+        h.Source == effect.Definition.active?.SkillContainer),
         "效果未把内部派生加入主动列表 " + family);
     return effect;
 }
@@ -84,6 +95,20 @@ Cultiway.Core.Combat.DamageSettlement Strike(Actor attacker, Actor target, float
 Entity State(Cultiway.Content.Libraries.CoreFormationResolvedEffect effect) =>
     CombatStatusEffects.TryGetStatus(source, effect.Definition.StateStatus, source, out Entity status)
         ? status : default;
+// 显示对象可以被视野剔除。只读本次真实发射持有的数值动作。
+AbilityCast Live(long castId)
+{
+    foreach (object entry in (IEnumerable)service.GetField("casts", F).GetValue(null))
+        if ((long)Field(entry, "Id") == castId) return (AbilityCast)Field(entry, "Cast");
+    return null;
+}
+
+async Task WaitForUse(ActiveAbilityHandle handle, ActiveAbilityTarget target)
+{
+    for (int i = 0; i < 100 && !ActiveAbilityService.CanUse(owner, handle, target); i++) await Advance(.08f);
+    Check(ActiveAbilityService.CanUse(owner, handle, target), "动作、状态与资源允许施放 " + handle.EntryId);
+}
+
 bool Allowed(string section) => caseName == "all" || caseName == section;
 string Id(string tail) => "Cultiway.CoreFormation.Skill." + tail;
 
@@ -224,16 +249,109 @@ try
         await FinishCue("BalancedAdaptation", source.data.health);
     }
 
+    if (caseName == "delivery")
+    {
+        var spirit = Install(CoreFormationAtoms.ManifestSpiritPlatform, "spiritual");
+        var bag = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, bag);
+        var platform = bag.Single(h => h.ProviderId == "content.core_formation");
+        var self = new ActiveAbilityTarget(source, source.GetSimPos());
+        int Left() => State(spirit).IsNull ? -1 : State(spirit).GetComponent<CoreFormationEchoes>().Remaining;
+        Type V4(string name) => service.Assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+        var designType = V4("SpellV4Design");
+        var restore = V4("SpellV4Creations").GetMethod("Restore", F);
+        var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+        // 浮器要有运转中的实物，借势要有实际火场。没有载体时应拒绝，不能在本人脚下补发。
+        var sword = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(
+            ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+            {
+                Shape = ItemShapes.Sword, Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+                Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 }, Name = "引锋"
+            })), source.getName());
+        owner.AddSpecialItem(sword);
+        Check(owner.EquipArtifact(sword, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "装备飞剑");
+        ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+        typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", F).Invoke(null, new object[] { sword });
+        foreach (string family in new[] { "artifact", "imprint", "borrow", "remote", "array", "gate", "vein", "core", "avatar" })
+        {
+            var data = new JObject { ["Rules"] = 3, ["Basis"] = "v4.fireball",
+                ["Affixes"] = new JArray(family + "_release") };
+            object design = data.ToObject(designType);
+            restore.Invoke(null, new[] { design });
+            string id = (string)designType.GetMethod("Identity", F).Invoke(design, null);
+            var h = LearnSpell(owner, id);
+            // 每个来源单独起一场显神，清掉上一场的施法冷却，回响的消费由正式配方决定。
+            SkillCooldownService.ClearAll(owner);
+            await WaitForUse(platform, self);
+            Check(ActiveAbilityService.TryUse(owner, platform, self, ActiveAbilityUseOrigin.Player), "显神 " + family);
+            await Advance(.48f);
+            if (family == "borrow") World.world.GetTileSimple(68, 73).startFire(pForce: true);
+            var aim = new ActiveAbilityTarget(null, enemy.GetSimPos());
+            await WaitForUse(h, aim);
+            int first = receipts.Count;
+            Check(Left() == 4 && ActiveAbilityService.TryUse(owner, h, aim, ActiveAbilityUseOrigin.Player), "本人支付 " + family);
+            var shot = (Cultiway.Content.Visuals.PixelFx.PixelWorldCast)active[active.Count - 1];
+            await Advance(2.0f);
+            var entries = receipts.Skip(first).Where(x => x.skill == h.Source).ToArray();
+            var launches = shot.Facts.Where(i => i.Phase.StartsWith("V4 Released")).ToArray();
+            var record = new { family, left = Left(), count = launches.Length,
+                fees = entries.Select(x => x.funding.ToString()).ToArray(),
+                points = launches.Select(i => i.Point.ToString()).ToArray() };
+            resultRows.Add(record);
+            Check(Left() == 3 && launches.Length == 2 && entries.Length == 2 &&
+                Vector2.Distance(launches[0].Point, launches[1].Point) < .01f &&
+                entries[0].funding == SkillCastFundingSource.CasterResources && entries[1].funding == SkillCastFundingSource.Prepaid,
+                "只从实际离手的一份派生一次 " + family, record);
+        }
+    }
+
+
+    if (caseName == "echo")
+    {
+        var platform = Install(CoreFormationAtoms.ManifestSpiritPlatform, "spiritual");
+        var entries = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, entries);
+        var self = new ActiveAbilityTarget(source, source.GetSimPos());
+        var point = new ActiveAbilityTarget(null, enemy.GetSimPos());
+        var handle = entries.Single(h => h.ProviderId == "content.core_formation");
+        Check(ActiveAbilityService.TryUse(owner, handle, self, ActiveAbilityUseOrigin.Player), "开启灵台显神");
+        await Advance(.44f);
+        int Left() => State(platform).IsNull ? -1 : State(platform).GetComponent<CoreFormationEchoes>().Remaining;
+        Check(Left() == 4, "主动开启不会回响自身");
+        async Task Probe(string id, ActiveAbilityTarget aim, bool allowed, int count = 0,
+            ActiveAbilityUseOrigin origin = ActiveAbilityUseOrigin.Player)
+        {
+            var entry = LearnSpell(owner, id);
+            for (int i = 0; i < 14 && !ActiveAbilityService.CanUse(owner, entry, aim); i++) await Advance(.06f);
+            var before = Left();
+            int paid = spends.Count, first = receipts.Count;
+            Check(ActiveAbilityService.TryUse(owner, entry, aim, origin), "实放 " + id);
+            var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+            var shot = (Cultiway.Content.Visuals.PixelFx.PixelWorldCast)active[active.Count - 1];
+            await Advance(.82f);
+            var events = receipts.Skip(first).Where(x => x.skill == entry.Source).ToArray();
+            int emitted = shot.Facts.Count(f => f.Phase.StartsWith("V4 Released"));
+            Check(Left() == before - (allowed ? 1 : 0) &&
+                events.Count(x => x.funding == SkillCastFundingSource.Prepaid) == (allowed ? 1 : 0) &&
+                events.Count(x => x.funding == SkillCastFundingSource.CasterResources) == 1 &&
+                spends.Count == paid + 1 && (count == 0 || emitted == count),
+                "一次付款、实际释放和强化次数 " + id, new { before, after = Left(), paid = spends.Count - paid, emitted });
+        }
+        await Probe("v4.spirit_summon", new ActiveAbilityTarget(null, source.GetSimPos()+Vector3.up*2f), false);
+        await Probe("v4.metal_needles", point, true, 4);
+        await Probe("v4.fireball", point, false, 1, ActiveAbilityUseOrigin.Practice);
+        await Probe("v4.ice_lance", point, true, 2);
+        await Probe("v4.fireball", point, true, 2);
+        await Probe("v4.spirit_guard", self, true, 2);
+        var protection = Field(owner, "Protection");
+        var amount = (float)Field(Field(protection, "Spirit"), "Remaining");
+        Check(amount > 30f && Left() == 0, "最后一份真实护持仍在人物身上", amount);
+    }
+
+
     if (Allowed("casting"))
     {
-        var draft = new SkillContainerBuilder(SkillEntities.SpiritShield).UseAnimation(0)
-            .Build(SkillContainerBuildMode.RuleOnly);
-        string signature = SkillContainerSignature.Build(draft);
-        owner.LearnSkill(draft);
-        var available = new List<ActiveAbilityHandle>();
-        ActiveAbilityService.Collect(owner, available);
-        var shield = available.Single(handle => handle.ProviderId == "core.learned_skill" &&
-            SkillContainerSignature.Build(handle.Source) == signature);
+        var shield = LearnSpell(owner, "v4.spirit_guard");
         async Task PaidCastUntil(Cultiway.Content.Libraries.CoreFormationResolvedEffect effect)
         {
             for (int i = 0; i < 30 && SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill); i++)
@@ -241,7 +359,10 @@ try
                 owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
                 var target = new ActiveAbilityTarget(source, source.GetSimPos());
                 int paid = spends.Count;
-                int shields = started.Count(row => row.AbilityId == SkillEntities.SpiritShield.id);
+                int shields = shieldReleases;
+                float remaining = SkillCooldownService.GetRemaining(owner, shield.Source);
+                if (remaining > 0) await Advance(remaining + .08f);
+                await WaitForUse(shield, target);
                 bool accepted = ActiveAbilityService.TryUse(owner, shield, target, ActiveAbilityUseOrigin.Player);
                 if (!accepted)
                     Check(false, "测试的原护盾正式付费施放未受理", new
@@ -249,10 +370,10 @@ try
                         attempt = i + 1, affordable = SkillCastCost.CanPayStep(owner, shield.Source),
                         balance = owner.GetCultisys<Xian>().wakan, spends = paid, shields
                     });
-                for (int frame = 0; frame < 5 && spends.Count == paid; frame++) await Advance(.12f);
+                for (int frame = 0; frame < 16 && shieldReleases == shields; frame++) await Advance(.12f);
                 Check(spends.Count == paid + 1 &&
-                    started.Count(row => row.AbilityId == SkillEntities.SpiritShield.id) > shields,
-                    "已学护盾真实发射并支付一次", new { attempt = i + 1, spend = spends.LastOrDefault() });
+                    shieldReleases > shields,
+                    "已学护盾真实发射并支付一次", new { attempt = i + 1, spend = spends.LastOrDefault(), payments = spends.Count - paid, releases = shieldReleases - shields });
             }
             Check(!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill),
                 "已支付的原法术真实完成并触发 " + effect.Definition.family_id);
@@ -268,11 +389,11 @@ try
             "储备提示期间没有再次充能或付款");
 
         var spiritual = Install(CoreFormationAtoms.StructureSpiritual, "spiritual", CoreFormationRealm.Jindan);
-        int shieldBefore = started.Count(row => row.AbilityId == SkillEntities.SpiritShield.id);
+        int shieldBefore = shieldReleases;
         paid = spends.Count;
         await PaidCastUntil(spiritual);
         await FinishCue("SpiritEcho", source.data.health);
-        int actual = started.Count(row => row.AbilityId == SkillEntities.SpiritShield.id) - shieldBefore;
+        int actual = shieldReleases - shieldBefore;
         Check(actual == spends.Count - paid + 1, "付费施法只额外产生一次预付回响",
             new { original = spends.Count - paid, actual });
     }
@@ -318,6 +439,16 @@ try
         foreach (var row in new[] { (CoreFormationAtoms.ThemeDragon, "DragonMight", CoreFormationRealm.Jindan),
                      (CoreFormationAtoms.ManifestDragonAspect, "DragonAspectMight", CoreFormationRealm.Yuanying) })
         {
+            // 每种境界各用新靶，不把上一场的受击恢复与韧性带进下一场。
+            if (row.Item3 == CoreFormationRealm.Yuanying)
+            {
+                Place(enemy, 12, 12);
+                enemy = Make(69.5f, "wolf");
+                CombatStatusEffects.RemoveStatus(enemy, hold);
+                CombatStatusEffects.ApplyStatus(enemy, calm, 10000, enemy);
+                enemy.updateStats();
+                source.addAggro(enemy);
+            }
             var dragon = Install(row.Item1, "dragon", row.Item3);
             int Counter() => owner.TryGetComponent(out FormationDragonMomentum momentum) &&
                 momentum.EffectId == dragon.Definition.id ? momentum.Stacks : 0;
@@ -340,7 +471,7 @@ try
             Place(enemy, 69.5f, 72.5f);
             Place(ally, 62.5f, 72.5f);
             Place(outside, 91.5f, 72.5f);
-            foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+            foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
             int health = enemy.data.health, paid = spends.Count;
             float x = enemy.current_position.x;
             await Advance(.27f);
@@ -353,7 +484,7 @@ try
                 hits.Where(hit => hit.TargetId == ally.id).All(hit => !hit.ForceApplied && hit.StaggerSeconds == 0) &&
                 spends.Count == paid,
                 row.Item2 + "只眩晕震退敌人，不额外伤害或花费",
-                new { distance = enemy.current_position.x - x, targets = hits.Select(hit => hit.TargetId).ToArray() });
+                new { distance = enemy.current_position.x - x, health, hp = enemy.data.health, paid, actual = spends.Count, targets = hits.Select(hit => new { hit.TargetId, hit.ForceApplied, hit.StaggerSeconds }).ToArray() });
             await Advance(.89f);
             Check(endings.Any(item => item.Fact.CastId == cast.CastId && !item.Fact.Cancelled) &&
                 contacts.Count(hit => hit.CastId == cast.CastId && hit.TargetId == enemy.id) == 1,
@@ -364,12 +495,12 @@ try
     if (Allowed("strikes"))
     {
         Place(outside, 70f, 72.5f);
-        foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+        foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
         var emissions = new List<SkillEmission>();
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
-            if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
+            if (emission.Source == source && Tracks(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
             return originalEmitter(emission);
         };
@@ -418,7 +549,7 @@ try
                 var chaos = Install(row.Item1, "chaos", row.Item3);
                 Actor target = row.Item4;
                 Place(outside, target.current_position.x, target.current_position.y);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 int spareHealth = outside.data.health, paid = spends.Count;
                 for (int i = 0; i < 100 && SkillCooldownService.IsReady(owner, chaos.Definition.CooldownSkill); i++)
                     Strike(source, target, 145);
@@ -460,12 +591,12 @@ try
     {
         bool StatusCase(string name) => caseName == "status" || Allowed(name);
         Place(outside, enemy.current_position.x, enemy.current_position.y);
-        ConstructedAbilityService.NotifyActorChanged(outside);
+        ActionSimulation.NotifyActorChanged(outside);
         var emissions = new List<SkillEmission>();
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
-            if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
+            if (emission.Source == source && Tracks(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
             return originalEmitter(emission);
         };
@@ -595,7 +726,7 @@ try
         void Move(Actor actor, Vector2 point)
         {
             Place(actor, point.x, point.y);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+            ActionSimulation.NotifyActorChanged(actor);
         }
         Move(source, start);
         Move(outside, new Vector2(69.25f, 72.5f));
@@ -607,7 +738,7 @@ try
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
-            if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
+            if (emission.Source == source && Tracks(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
             return originalEmitter(emission);
         };
@@ -617,13 +748,8 @@ try
             if (actor == owner || actor.Base == enemy) balances.Add((actor, mutation.Kind, mutation.Delta));
         }
         WakanResourceService.RegisterMutationCommitted(Balance);
-        string visualForm = null;
-        FormVisualInstance[] Presented() => FormVisualScene.Instances.ToArray();
-        Vector3 FlyingPosition() => Presented().Single(view => view.Resource.Description.Id == visualForm).Transform.GetColumn(3);
-
-        async Task<ConstructedCastStarted> StartFlight(string name, string model)
+        async Task<ConstructedCastStarted> StartFlight(string name)
         {
-            visualForm = model;
             Move(enemy, originalTarget);
             enemy.restoreHealth(enemy.getMaxHealth());
             int previous = started.Count(row => row.AbilityId == Id(name));
@@ -637,9 +763,9 @@ try
             Check(casts.Length == previous + 1 &&
                 contacts.All(row => row.CastId != casts.Last().CastId),
                 name + "由真实攻击启动飞行，尚未碰到目标");
-            Vector3 center = FlyingPosition();
+            Vector3 center = Live(casts.Last().CastId).ContactOrigin(0);
             Check(center.x >= start.x - .1f && center.x < originalTarget.x - 2f,
-                name + "完整立体主体从来源出发", center.ToString());
+                name + "实际飞行轴从来源出发", center.ToString());
             return casts.Last();
         }
 
@@ -680,7 +806,7 @@ try
             await Advance(.84f);
             Check(endings.Any(row => row.Fact.CastId == hit.CastId && !row.Fact.Cancelled) &&
                 contacts.Count(row => row.CastId == hit.CastId) == 1 &&
-                Presented().All(form => form.Resource.Description.Id != visualForm) && spends.Count == paid,
+                Live(hit.CastId) == null && spends.Count == paid,
                 hit.AbilityId + "命中后自然收势，不重复结算或收费");
             resultRows.Add(new { id = hit.AbilityId, hit.CastId, hit.Damage.HealthLost });
         }
@@ -690,13 +816,13 @@ try
             if (caseName == "flight-lost")
             {
                 Install(CoreFormationAtoms.PathSword, "sword", CoreFormationRealm.Jindan);
-                var cast = await StartFlight("SwordChase", "flying_sword");
+                var cast = await StartFlight("SwordChase");
                 Strike(source, enemy, enemy.getMaxHealth() * 2f);
                 enemy.checkDeath();
                 await Advance(.29f);
                 Check(!enemy.isAlive() && endings.Any(row => row.Fact.CastId == cast.CastId && row.Fact.Cancelled) &&
                     contacts.All(row => row.CastId != cast.CastId) &&
-                    Presented().All(form => form.Resource.Description.Id != visualForm) &&
+                    Live(cast.CastId) == null &&
                     outside.data.health == neighborHealth,
                     "已在飞行的剑气失去原目标后结束，不再命中旁人");
             }
@@ -705,7 +831,7 @@ try
             {
                 Install(CoreFormationAtoms.PathSword, "sword", CoreFormationRealm.Jindan);
                 int paid = spends.Count;
-                var chase = await Arrive(await StartFlight("SwordChase", "flying_sword"));
+                var chase = await Arrive(await StartFlight("SwordChase"));
                 Damage(chase, .35f, ElementComposition.Static.Iron);
                 await Finish(chase, paid);
 
@@ -718,7 +844,7 @@ try
                 await Advance(.25f);
                 Check(!State(sword).IsNull, "真实剑胎状态已生效");
                 paid = spends.Count;
-                var embryo = await Arrive(await StartFlight("SwordEmbryoStrike", "flying_sword_1"));
+                var embryo = await Arrive(await StartFlight("SwordEmbryoStrike"));
                 Damage(embryo, .35f, ElementComposition.Static.Iron);
                 await Finish(embryo, paid);
             }
@@ -728,11 +854,11 @@ try
                 var donor = enemy.GetExtend();
                 foreach (var row in new[]
                          {
-                             (CoreFormationAtoms.ElementYin, "YinDrain", "yin_bolt_0", CoreFormationRealm.Jindan),
-                             (CoreFormationAtoms.TransformMysteriousYin, "MysteriousYinDrain", "yin_bolt", CoreFormationRealm.Yuanying)
+                             (CoreFormationAtoms.ElementYin, "YinDrain", CoreFormationRealm.Jindan),
+                             (CoreFormationAtoms.TransformMysteriousYin, "MysteriousYinDrain", CoreFormationRealm.Yuanying)
                          })
                 {
-                    var effect = Install(row.Item1, "yin", row.Item4);
+                    var effect = Install(row.Item1, "yin", row.Item3);
                     donor.AddComponent(new Xian { level = Cultiway.Content.Const.XianLevels.Jindan });
                     CombatStatusEffects.ApplyStatus(enemy, resources, 10000, enemy);
                     donor.MarkCultiwayStatsDirty();
@@ -741,17 +867,15 @@ try
                     donor.GetCultisys<Xian>().wakan = enemy.stats[BaseStatses.MaxWakan.id] * .6f;
                     int paid = spends.Count;
                     balances.Clear();
-                    var drained = await Arrive(await StartFlight(row.Item2, row.Item3));
+                    var drained = await Arrive(await StartFlight(row.Item2));
                     float expected = Emission(drained).RuntimeData.ResolveEffectScale() * 8f;
-                    var flow = (IEnumerable)service.GetField("yinTransfers", F).GetValue(null);
-                    bool shown = flow.Cast<object>().Any(item => Math.Abs((float)Field(item, "Amount") - expected) < .003f);
                     Check(balances.Count(item => item.Role == donor && item.Kind == WakanMutationKind.Spend &&
                             Math.Abs(-item.Amount - expected) < .003f) == 1 &&
                         balances.Count(item => item.Role == owner && item.Kind == WakanMutationKind.Gain &&
                             Math.Abs(item.Amount - expected) < .003f) == 1 &&
-                        shown && drained.Damage.SettledCount == 0 &&
+                        drained.Damage.SettledCount == 0 &&
                         !CombatStatusEffects.HasStatus(enemy, StatusEffects.Weaken, source),
-                        row.Item2 + "只移交真实入账的灵气并显示回流，无额外伤害", expected);
+                        row.Item2 + "只移交真实入账的灵气，无额外伤害", expected);
                     await Finish(drained, paid);
                     for (int i = 0; i < 45 && !SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill); i++)
                         await Advance(.12f);
@@ -759,11 +883,10 @@ try
                     donor.MarkCultiwayStatsDirty();
                     enemy.updateStats();
                     balances.Clear();
-                    var fallback = await Arrive(await StartFlight(row.Item2, row.Item3));
+                    var fallback = await Arrive(await StartFlight(row.Item2));
                     Check(CombatStatusEffects.HasStatus(enemy, StatusEffects.Weaken, source) &&
-                        !balances.Any(item => item.Role == donor && item.Kind == WakanMutationKind.Spend) &&
-                        !((IEnumerable)service.GetField("yinTransfers", F).GetValue(null)).Cast<object>().Any(),
-                        row.Item2 + "无灵气只施加衰弱，没有扣费或虚假回流");
+                        !balances.Any(item => item.Role == donor && item.Kind == WakanMutationKind.Spend),
+                        row.Item2 + "无灵气只施加衰弱，没有扣费");
                     Damage(fallback, .25f, new ElementComposition(neg: 1f));
                     await Finish(fallback, paid);
                     CombatStatusEffects.RemoveStatus(enemy, StatusEffects.Weaken, source);
@@ -794,14 +917,14 @@ try
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
-            if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
+            if (emission.Source == source && Tracks(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
             return originalEmitter(emission);
         };
         void Move(Actor actor, float x)
         {
             Place(actor, x, 72.5f);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+            ActionSimulation.NotifyActorChanged(actor);
         }
 
         try
@@ -902,10 +1025,10 @@ try
         Place(ally, 70.25f, 72.5f);
         source.addAggro(enemy);
         source.addAggro(outside);
-        foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+        foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
         var spreads = new List<ConstructedSpread>();
         void ObserveSpread(ConstructedSpread fact) { if (fact.OwnerId == source.id) spreads.Add(fact); }
-        ConstructedAbilityService.SpreadConfirmed += ObserveSpread;
+        ActionSimulation.SpreadConfirmed += ObserveSpread;
         var reactionDamage = new List<(long Target, ElementComposition Element, float Height)>();
         var resolvedField = typeof(ActorExtend).GetField("action_on_damage_resolved", F);
         object priorResolved = resolvedField.GetValue(null);
@@ -929,13 +1052,6 @@ try
             Check(!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill), "原攻击触发火行反应");
         }
 
-        FormVisualInstance[] CircleVisuals()
-        {
-            object frame = service.GetField("presentation", F).GetValue(null);
-            return ((FormVisualInstance[])Field(frame, "Forms"))
-                .Where(form => form.Resource.Description.Id == "contact_volume").ToArray();
-        }
-
         async Task VerifyBlast(string name, float radius, int elementIndex, bool airborne,
             int initialOutside, int friendBefore, int paid)
         {
@@ -954,18 +1070,16 @@ try
                     : !circle.Actors.Contains(outside.id) && outside.data.health == initialOutside,
                 name + (airborne ? "圈内空中敌人受到原元素伤害" : "贴着圈外的敌人未受伤"),
                 new { initialOutside, outside.data.health, position = outside.GetSimPos().ToString() });
-            var drawn = CircleVisuals().Single(form => Vector2.Distance(form.Transform.GetColumn(3), circle.Center) < .03f);
-            Vector3 scale = drawn.Transform.lossyScale;
-            Check(Math.Abs(scale.x - radius) < .001f && Math.Abs(scale.y - radius) < .001f && scale.z < .25f,
-                name + "实际发布的贴地圆形与作用半径一致",
-                new { scale = scale.ToString(), center = circle.Center.ToString() });
+            Check(Vector2.Distance(contact.Position, circle.Center) < .03f &&
+                circle.Actors.Distinct().Count() == circle.Actors.Length,
+                name + "实际分送中心与触点重合，同一人物只结算一次");
             Check(ally.data.health == friendBefore && spends.Count == paid &&
                 reactionDamage.Any(row => row.Target == enemy.id && row.Element[elementIndex] == 1f),
                 name + "真实追加采用原元素，友人和灵气支付未被波及");
             await Advance(.84f);
             Check(endings.Any(row => row.Fact.CastId == cast.CastId && !row.Fact.Cancelled) &&
-                spreads.Count(row => row.CastId == cast.CastId) == 1 && CircleVisuals().Length == 0,
-                name + "爆发与范围显示自然收束，只分送一次");
+                spreads.Count(row => row.CastId == cast.CastId) == 1 && Live(cast.CastId) == null,
+                name + "爆发动作自然收束，只分送一次");
             resultRows.Add(new { id = Id(name), cast = cast.CastId, circle.Radius, circle.Actors });
         }
 
@@ -980,13 +1094,13 @@ try
                 enemy.checkDeath();
                 await Advance(.7f);
                 Check(!enemy.isAlive() && started.All(row => row.AbilityId != Id("FireEmberBurst")) &&
-                    spreads.Count == 0 && CircleVisuals().Length == 0,
-                    "原目标在排入后、接触前实际死亡，没有爆发、伤害面或画面");
+                    spreads.Count == 0,
+                    "原目标在排入后、接触前实际死亡，没有爆发或范围伤害");
             }
             else
             {
                 Place(outside, 72.10f, 72.5f);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 TriggerFire(fire);
                 await Advance(.21f);
                 Check(CombatStatusEffects.HasStatus(enemy, StatusEffects.Burn, source), "首次真实攻击产生自身灼烧");
@@ -1002,18 +1116,13 @@ try
                 await VerifyBlast("FireEmberBurst", 2.5f, Cultiway.Const.ElementIndex.Fire, false, outsideHealth, allyHealth, paid);
 
                 var condensed = Install(CoreFormationAtoms.StructureCondensed, "condensed", CoreFormationRealm.Jindan);
-                var draft = new SkillContainerBuilder(SkillEntities.SpiritShield).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-                string signature = SkillContainerSignature.Build(draft);
-                owner.LearnSkill(draft);
-                var available = new List<ActiveAbilityHandle>();
-                ActiveAbilityService.Collect(owner, available);
-                var shield = available.Single(handle => handle.ProviderId == "core.learned_skill" &&
-                    SkillContainerSignature.Build(handle.Source) == signature);
+                var shield = LearnSpell(owner, "v4.spirit_guard");
                 await WaitReady(condensed);
                 for (int attempt = 0; attempt < 30 && SkillCooldownService.IsReady(owner, condensed.Definition.CooldownSkill); attempt++)
                 {
                     owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .65f;
                     int before = spends.Count;
+                    await WaitForUse(shield, new ActiveAbilityTarget(source, source.GetSimPos()));
                     Check(ActiveAbilityService.TryUse(owner, shield, new ActiveAbilityTarget(source, source.GetSimPos()),
                         ActiveAbilityUseOrigin.Player), "凝元蓄势的已学护盾正式受理");
                     for (int frame = 0; frame < 5 && spends.Count == before; frame++) await Advance(.12f);
@@ -1023,7 +1132,7 @@ try
                     "真实已付费法术建立一次凝元蓄势");
                 Place(outside, 71.4f, 72.5f);
                 typeof(BaseSimObject).GetField("position_height", F).SetValue(outside, 5f);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 outsideHealth = outside.data.health;
                 allyHealth = ally.data.health;
                 paid = spends.Count;
@@ -1041,14 +1150,14 @@ try
         }
         finally
         {
-            ConstructedAbilityService.SpreadConfirmed -= ObserveSpread;
+            ActionSimulation.SpreadConfirmed -= ObserveSpread;
             resolvedField.SetValue(null, priorResolved);
         }
     }
     if (caseName == "support" || Allowed("life-return") || Allowed("cleanse"))
     {
         Place(ally, source.current_position.x, source.current_position.y);
-        ConstructedAbilityService.NotifyActorChanged(ally);
+        ActionSimulation.NotifyActorChanged(ally);
         CombatStatusEffects.ApplyStatus(ally, StatusEffects.Weaken, 100f, ally);
         Strike(enemy, ally, ally.getMaxHealth() * .25f);
         int bystanderHealth = ally.data.health;
@@ -1062,7 +1171,7 @@ try
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
-            if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
+            if (emission.Source == source && Tracks(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
             return originalEmitter(emission);
         };
@@ -1123,14 +1232,7 @@ try
 
             if (caseName == "support" || Allowed("cleanse"))
             {
-                var draft = new SkillContainerBuilder(SkillEntities.SpiritShield).UseAnimation(0)
-                    .Build(SkillContainerBuildMode.RuleOnly);
-                string signature = SkillContainerSignature.Build(draft);
-                owner.LearnSkill(draft);
-                var available = new List<ActiveAbilityHandle>();
-                ActiveAbilityService.Collect(owner, available);
-                var shield = available.Single(handle => handle.ProviderId == "core.learned_skill" &&
-                    SkillContainerSignature.Build(handle.Source) == signature);
+                var shield = LearnSpell(owner, "v4.spirit_guard");
                 foreach (var row in new[] { (CoreFormationAtoms.ElementYang, "YangCleanse", CoreFormationRealm.Jindan),
                              (CoreFormationAtoms.TransformPureYang, "PureYangCleanse", CoreFormationRealm.Yuanying) })
                 {
@@ -1145,11 +1247,14 @@ try
                     for (; attempts < 40 && SkillCooldownService.IsReady(owner, yang.Definition.CooldownSkill); attempts++)
                     {
                         owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
-                        int paid = spends.Count;
+                        float remaining = SkillCooldownService.GetRemaining(owner, shield.Source);
+                        if (remaining > 0) await Advance(remaining + .08f);
+                        int paid = spends.Count, shields = shieldReleases;
                         var target = new ActiveAbilityTarget(source, source.GetSimPos());
+                        await WaitForUse(shield, target);
                         Check(ActiveAbilityService.TryUse(owner, shield, target, ActiveAbilityUseOrigin.Player),
                             "正式已学护盾受理 " + row.Item2);
-                        for (int frame = 0; frame < 5 && spends.Count == paid; frame++) await Advance(.12f);
+                        for (int frame = 0; frame < 16 && shieldReleases == shields; frame++) await Advance(.12f);
                         Check(spends.Count == paid + 1, "正式已学护盾真实支付 " + row.Item2);
                     }
                     await Advance(.20f);
@@ -1174,8 +1279,9 @@ finally
 {
     Config.paused = true;
     Cultiway.Const.GeneralSettings.SwitchNaturalHealthRestore(ambientHealing);
+    completion.SetValue(null, originalCompletion);
     mutationField.SetValue(null, previousMutations);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

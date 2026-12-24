@@ -91,7 +91,7 @@ internal sealed class LegacyBuildingContact
     }
 }
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>同一轮接触查询内，一列八格共用一份实际占地记录。</summary>
     private const int BuildingColumnHeight = 8;

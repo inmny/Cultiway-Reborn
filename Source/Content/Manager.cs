@@ -147,7 +147,7 @@ internal class Manager
         ActiveAbilityService.Register(new CoreFormationActiveAbilityProvider());
         var palmStrike = new Combat.PalmStrikeCombat();
         ActiveAbilityService.Register(palmStrike);
-        Skills.ConstructedAbilityService.Initialize();
+        Skills.ActionSimulation.Initialize();
         Skills.WorldMaterialService.Initialize();
         ActiveAbilityService.Register(new YuanshenTravelActiveAbilityProvider());
         ActiveAbilityService.Register(new YuanshenSoulActiveAbilityProvider());

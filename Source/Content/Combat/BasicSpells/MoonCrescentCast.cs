@@ -75,7 +75,7 @@ internal static class MoonCrescentCast
             if (AbilityPairSweep.Find(start, end, wall, wall, out _, out _, out _)) return false;
         }
 
-        return !ConstructedAbilityService.TryClipSweepRay(from, to, kingdom, source, out _);
+        return !ActionSimulation.TryClipSweepRay(from, to, kingdom, source, out _);
     }
 
     /// <summary>原版墙、山和任务禁止的地块会截断弯带外展。</summary>

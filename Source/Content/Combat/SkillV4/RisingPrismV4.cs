@@ -40,7 +40,7 @@ internal static class RisingPrismV4
         return position;
     }
 
-    private static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    private static float Floor(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     private sealed class PrismShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
@@ -164,7 +164,7 @@ internal static class RisingPrismV4
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
             CombatTargeting.CaptureBodies(next.Position, 3f, enemies, excluded, bodies);
             var touch = new RisingPrismCast.Touch(float.PositiveInfinity, default, default, null);
-            FindObstruction(from, to, kingdom, cast.Caster.id, ConstructedAbilityService.BodyTerrain, faces, ref touch);
+            FindObstruction(from, to, kingdom, cast.Caster.id, CombatTerrain.BodyTerrain, faces, ref touch);
             FindAirBody(from, to, 0f, 1f, bodies, previous, Floor, cast.Allows, ref touch);
             if (touch.Phase != null)
             {

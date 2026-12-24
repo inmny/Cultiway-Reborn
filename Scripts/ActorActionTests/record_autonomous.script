@@ -53,7 +53,7 @@ foreach (var actor in fighters)
         owner.SetPowerLevel(Cultisyses.Xian.PowerLevels[Cultiway.Content.Const.XianLevels.Jindan]);
         owner.GetCultisys<Xian>().wakan = 1200f;
         foreach (var id in actor == lancer ? new[] { "Cultiway.Body.LongSpearThrust", "Cultiway.Body.LongSpearSweep" } :
-                     new[] { "Cultiway.Body.PalmPush", "Cultiway.Body.RisingKnee" }) ConstructedAbilityService.Learn(owner, id);
+                     new[] { "Cultiway.Body.PalmPush", "Cultiway.Body.RisingKnee" }) ActionLessons.Learn(owner, id);
         foreach (var id in actor == lancer ? new[] { "v4.ember_sickle", "v4.homing_volley", "v4.sand_meteor", "v4.wind_retreat", "v4.wind_step" } :
                      new[] { "v4.thunder_palm", "v4.cross_blades", "v4.gust_palm", "v4.side_shade_step", "v4.wind_step" })
             Check((bool)learn.Invoke(null, new object[] { owner, id }), "学会 " + id);
@@ -128,8 +128,8 @@ try
     };
     melee.action = d => { Swing(d.initiator.a); return swing(d); };
     ranged.action = d => { Swing(d.initiator.a); return shoot(d); };
-    ConstructedAbilityService.CastStarted += starts.Add; ConstructedAbilityService.ContactConfirmed += contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed += settled.Add; CombatWorldService.ExchangeObserved += exchanges.Add;
+    ActionSimulation.CastStarted += starts.Add; ActionSimulation.ContactConfirmed += contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed += settled.Add; CombatWorldService.ExchangeObserved += exchanges.Add;
     PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
     foreach (var actor in fighters)
     {
@@ -157,8 +157,8 @@ try
 finally
 {
     Config.paused = true; NaturalAbilityProbe.Started = null; hook.UnpatchSelf(); melee.action = swing; ranged.action = shoot;
-    ConstructedAbilityService.CastStarted -= starts.Add; ConstructedAbilityService.ContactConfirmed -= contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed -= settled.Add; CombatWorldService.ExchangeObserved -= exchanges.Add;
+    ActionSimulation.CastStarted -= starts.Add; ActionSimulation.ContactConfirmed -= contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed -= settled.Add; CombatWorldService.ExchangeObserved -= exchanges.Add;
     PlayerConfig.setOptionBool("tooltip_units", tooltips); await Finish();
 }
 var source = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetProperty("Source", F);

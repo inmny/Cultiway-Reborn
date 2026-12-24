@@ -11,12 +11,6 @@ namespace Cultiway.Core.Visuals.Forms;
 /// <summary>已构建形体的部件、挂点及初始作用形状；不保存单次施放进度。</summary>
 public sealed class FormDescription
 {
-    /// <summary>当前发布资料格式；更新制作字段时同步重建资源。</summary>
-    public const int FormatVersion = 8;
-
-    /// <summary>形体资料版本。</summary>
-    public int Version;
-
     /// <summary>明确的语义部位、连接、制作来源与实际支持的变化。</summary>
     public FormStructureDescription Structure;
 
@@ -76,12 +70,6 @@ public sealed class FormPartDescription
 
     /// <summary>局部控制枢轴。</summary>
     public float[] Pivot;
-
-    /// <summary>资源包中的网格路径。</summary>
-    public string MeshAsset;
-
-    /// <summary>中景和远景共享网格，空值表示该部件保留完整几何。</summary>
-    public string[] DetailMeshes = Array.Empty<string>();
 
     /// <summary>整个刚性部件随动的控制，空值留在模型空间。</summary>
     public string Control;
@@ -369,16 +357,13 @@ public readonly struct FormContactBinding
 /// <summary>一次加载、多个构造共用的形体资源；Unity 对象只在主线程使用。</summary>
 public sealed partial class FormResource
 {
-    /// <summary>本资源所属的完整资源版本。</summary>
+    /// <summary>本资源所属的共享目录。</summary>
     internal readonly FormResourceGeneration Generation;
 
-    /// <summary>本次运行内的资源版本，不写入正式存档。</summary>
-    public int Version => whole == null ? Generation.Version : whole.Version;
-
-    /// <summary>保留本版本的范围反馈球，退休后仍能为已有施放建立显示。</summary>
+    /// <summary>所属目录的范围反馈球。</summary>
     internal readonly FormResource ContactVolume;
 
-    /// <summary>从同一版本取得显示材质，旧施放不会混用新材质。</summary>
+    /// <summary>从所属目录取得显示材质。</summary>
     /// <param name="surface">实际表面。</param>
     /// <param name="native">是否原版投影。</param>
     /// <param name="transparent">实例半透明时不写原版深度，不改动共享实体表面。</param>
@@ -411,21 +396,21 @@ public sealed partial class FormResource
 
     /// <summary>取得部位的实际局部范围。</summary>
     /// <param name="part">实际部位索引。</param>
-    public Bounds BoundsForPart(int part) => geometry[part]?.Bounds ?? Meshes[part].bounds;
+    public Bounds BoundsForPart(int part) => geometry[part].Bounds;
 
     /// <summary>取得用于表面取样和分件的数值。</summary>
     /// <param name="part">实际部位索引。</param>
-    internal FormPartGeometry GeometryForPart(int part) =>
-        geometry[part] ??= new FormPartGeometry(Description.Parts[part], Meshes[part]);
+    internal FormPartGeometry GeometryForPart(int part)
+    {
+        var data = geometry[part].Materialize();
+        var definition = Description.Parts[part];
+        if (definition.Skin && data.Weights?.Length != data.Positions.Length ||
+            definition.HasBuildData && data.Builds?.Length != data.Positions.Length)
+            throw new InvalidDataException("部位缺少完整的蒙皮或成形通道：" + Description.Id + "/" + definition.Id);
+        return data;
+    }
 
-    /// <summary>只用于显示的中远景几何，实际作用始终使用原完整资料。</summary>
-    private readonly Mesh[][] detailMeshes;
-
-    /// <summary>按已确定的显示等级取得共享几何，不读取磁盘或改变实际姿态。</summary>
-    /// <param name="part">真实部件索引。</param><param name="level">近、中、远分别为0、1、2。</param>
-    public Mesh DetailMesh(int part, int level) => level == 0 || detailMeshes[part].Length == 0
-        ? Meshes[part]
-        : detailMeshes[part][level - 1];
+    private readonly object sampling = new();
 
     /// <summary>工作计算使用的不可变骨架资料。</summary>
     public readonly FormRig Rig;
@@ -513,7 +498,7 @@ public sealed partial class FormResource
         HasMatterParts = description.Parts.Any(part => part.UseMatterSurface);
         Facing = ReadFacing(description.Forward, description.Up, description.Id);
         Meshes = meshes;
-        this.geometry = geometry ?? new FormPartGeometry[PartCount];
+        this.geometry = geometry ?? meshes.Select((mesh, index) => new FormPartGeometry(description.Parts[index], mesh)).ToArray();
         Bounds? fixedBounds = null;
         for (int i = 0; i < PartCount; i++)
             if (!description.Parts[i].Skin && string.IsNullOrEmpty(description.Parts[i].Control))
@@ -543,35 +528,8 @@ public sealed partial class FormResource
                                             description.Parts.Any(part =>
                                                 !part.Skin && string.IsNullOrEmpty(part.Control))))
             throw new InvalidDataException(description.Id + "：贴地资源需要为所有部件绑定骨架或控制点");
-        detailMeshes = new Mesh[meshes.Length][];
         for (int i = 0; i < PartCount; i++)
-        {
-            FormPartDescription part = description.Parts[i];
-            PartControls[i] = Rig.Control(part.Control);
-            if (meshes.Length == 0) continue;
-            string[] paths = part.DetailMeshes ?? Array.Empty<string>();
-            if (paths.Length != 0 && paths.Length != 2)
-                throw new InvalidDataException(description.Id + "/" + part.Id + "：显示细节需要同时提供中景和远景网格");
-            detailMeshes[i] = paths.Select(Generation.LoadOwned<Mesh>).ToArray();
-            foreach (Mesh mesh in new[] { meshes[i] }.Concat(detailMeshes[i]))
-            {
-                if (mesh.uv.Length != mesh.vertexCount || mesh.normals.Length != mesh.vertexCount)
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：显示细节缺少表面坐标或法线");
-                if (part.HasSurfaceData &&
-                    mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord3) != 2)
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：缺少局部厚度资料");
-                if (part.HasBuildData && (!part.Skin ||
-                                          mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute
-                                              .TexCoord4) != 4))
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：逐段成形需要骨架与截面中心资料");
-                if (part.Skin && (Rig.Count == 0 || !string.IsNullOrEmpty(part.Control) ||
-                                  mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord1) !=
-                                  4 ||
-                                  mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord2) !=
-                                  4))
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：蒙皮缺少骨架、权重或混用刚性控制");
-            }
-        }
+            PartControls[i] = Rig.Control(description.Parts[i].Control);
 
         Anchors = new FormAnchorBinding[description.Anchors.Length];
         for (int i = 0; i < Anchors.Length; i++)
@@ -600,12 +558,6 @@ public sealed partial class FormResource
 /// <summary>读取共享形体及表面资源，不在世界存档保存资源对象。</summary>
 internal sealed partial class FormResourceGeneration
 {
-    /// <summary>只在本次运行内递增的版本。</summary>
-    internal readonly int Version;
-
-    /// <summary>一组资源只保存弱引用，退休后不阻止施放和预览正常回收。</summary>
-    private readonly List<WeakReference<FormResource>> references = new();
-
     /// <summary>此组实际拥有的原生资源，按实例去重。</summary>
     private readonly Dictionary<int, UnityEngine.Object> owned = new();
 
@@ -630,17 +582,7 @@ internal sealed partial class FormResourceGeneration
     /// <summary>同组的表面纹理。</summary>
     private Texture2D texture;
 
-    /// <summary>建立一组独立版本，首次读取时才加载资源包。</summary>
-    /// <param name="version">运行内唯一版本。</param>
-    internal FormResourceGeneration(int version)
-    {
-        Version = version;
-    }
-
-    /// <summary>是否仍有运行、预览或发布帧持有本组的实际形体。</summary>
-    internal bool IsReferenced => references.Any(reference => reference.TryGetTarget(out _));
-
-    /// <summary>提前保留旧组可能继续使用的表面资料，不在卸包后再读旧包。</summary>
+    /// <summary>在目录发布前载入共用着色器和纹理。</summary>
     private void EnsureBaseAssets()
     {
         if (shader != null) return;
@@ -668,50 +610,32 @@ internal sealed partial class FormResourceGeneration
         int id = value.GetInstanceID();
         if (owned.ContainsKey(id)) return;
         owned.Add(id, value);
-        FormResources.Retain(value);
     }
 
-    /// <summary>本版本已经读取并固定的形体编号。</summary>
-    internal IReadOnlyList<string> Ids => forms.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+    /// <summary>封闭目录并释放资源包的文件句柄，原生对象保留至模组退出。</summary>
+    internal IReadOnlyList<string> Ids { get; private set; }
 
-    /// <summary>完整读取后固定资源集合，后续不再从磁盘补读这一版本。</summary>
-    internal void Complete()
+    internal void Seal()
     {
-        complete = true;
-    }
-
-    /// <summary>Unity不允许重复打开同名包；仅关闭包文件，已经加载的对象仍归本组拥有。</summary>
-    internal void CloseBundle()
-    {
-        if (bundle != null)
-        {
-            bundle.Unload(false);
-            bundle = null;
-        }
-    }
-
-    /// <summary>停止接受新加载，保留已经加载且仍被施放使用的对象。</summary>
-    internal void Retire()
-    {
-        forms.Clear();
-        Steam = null;
-        ContactVolume = null;
+        Ids = Array.AsReadOnly(forms.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray());
         CloseBundle();
     }
 
-    /// <summary>失去全部使用者或退出时，主线程释放此组原生所有权。</summary>
+    private void CloseBundle()
+    {
+        if (bundle == null) return;
+        bundle.Unload(false);
+        bundle = null;
+    }
+
+    /// <summary>初始化失败或退出时由主线程一次释放。</summary>
     internal void Dispose()
     {
-        Retire();
-        foreach (UnityEngine.Object value in owned.Values) FormResources.Release(value);
+        CloseBundle();
+        foreach (var asset in owned.Values) UnityEngine.Object.Destroy(asset);
         owned.Clear();
         materials.Clear();
-        references.Clear();
-        shader = null;
-        transparencyShader = null;
-        transparency = null;
-        texture = null;
-        FormResources.NotifyReleased(Version);
+        forms.Clear();
     }
 
     /// <summary>共用形体缓存。</summary>
@@ -734,53 +658,33 @@ internal sealed partial class FormResourceGeneration
     /// <summary>按运行平台加载一次的形体资源包。</summary>
     private AssetBundle bundle;
 
-    /// <summary>已经完整读取，此后不能混入磁盘上的其他版本。</summary>
-    private bool complete;
+    /// <summary>只解析已经登记的结构。未知输入不能产生隐式结构。</summary>
+    internal FormResource Load(string id) => forms.TryGetValue(id, out var found) ? found :
+        throw new InvalidDataException("未定义的战斗结构：" + id);
 
-    /// <summary>尚未分配到各个形体的数值表面。</summary>
-    private Dictionary<string, FormPartGeometry[]> geometry;
-
-    /// <summary>预读本版本的可取样表面和形体范围。</summary>
-    /// <param name="directory">数值形体资料所在目录。</param>
-    internal void LoadGeometry(string directory) => geometry = FormPartGeometry.ReadArchive(Path.Combine(directory, "surfaces.bin.gz"));
-
-    /// <summary>读取一个已构建形体，资源边界出错时给出具体路径。</summary>
-    /// <param name="id">形体资源文件名，不带路径和扩展名。</param>
-    internal FormResource Load(string id)
+    /// <summary>把本次提供的结构编译成只读运行资料，任何世界都不在此保存姿态。</summary>
+    internal FormResource Define(FormDescription data, FormPartGeometry[] parts)
     {
-        if (forms.TryGetValue(id, out FormResource found)) return found;
-        if (complete) throw new InvalidDataException("当前资源版本没有形体：" + id + "；可用形体：" + string.Join("、", Ids));
-        if (id != Path.GetFileName(id)) throw new ArgumentException("形体编号不能包含路径", nameof(id));
-        string path = FormResources.DescriptionPath(ModClass.I.GetDeclaration().FolderPath, id, out bool numerical);
-        FormDescription data = JsonConvert.DeserializeObject<FormDescription>(File.ReadAllText(path));
-        if (data?.Version != FormDescription.FormatVersion || data.Id != id || data.Parts == null ||
-            data.Anchors == null || data.Contacts == null)
-            throw new InvalidDataException("不支持或不完整的形体说明：" + path);
+        string id = data.Id;
+        if (string.IsNullOrWhiteSpace(id) || data.Parts == null || data.Anchors == null ||
+            data.Contacts == null || parts.Length != data.Parts.Length)
+            throw new InvalidDataException("部位取样资料不完整：" + id);
         EnsureBaseAssets();
-        if (!geometry.TryGetValue(id, out FormPartGeometry[] parts) || parts.Length != data.Parts.Length)
-            throw new InvalidDataException("部位取样资料不完整：" + path);
-        geometry.Remove(id);
-        var meshes = numerical ? Array.Empty<Mesh>() : new Mesh[data.Parts.Length];
         var ids = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < parts.Length; i++)
         {
             FormPartDescription part = data.Parts[i];
-            if (!ids.Add(part.Id) || part.Pivot?.Length != 3 || part.Id != parts[i].Id ||
-                part.Skin != (parts[i].Weights != null) || part.HasBuildData != (parts[i].Builds != null))
-                throw new InvalidDataException("重复部位或缺少三维枢轴：" + path + "/" + part.Id);
-            if (numerical) continue;
-            meshes[i] = LoadOwned<Mesh>(part.MeshAsset);
-            if (meshes[i] == null || meshes[i].uv.Length != meshes[i].vertexCount)
-                throw new InvalidDataException("网格缺失或表面坐标不完整：" + part.MeshAsset);
+            if (!ids.Add(part.Id) || part.Pivot?.Length != 3 || part.Id != parts[i].Id)
+                throw new InvalidDataException("重复部位或缺少三维枢轴：" + id + "/" + part.Id);
         }
 
         foreach (FormAnchorDescription anchor in data.Anchors)
             if (anchor.Part < 0 || anchor.Part >= parts.Length || anchor.Position?.Length != 3 ||
                 anchor.Direction?.Length != 3)
-                throw new InvalidDataException("挂点部位或位置无效：" + path + "/" + anchor.Id);
-        found = new FormResource(data, meshes, this, parts);
+                throw new InvalidDataException("挂点部位或位置无效：" + id + "/" + anchor.Id);
+        var found = new FormResource(data, Array.Empty<Mesh>(), this, parts);
         forms.Add(id, found);
-        references.Add(new WeakReference<FormResource>(found));
+        foreach (var part in data.Parts) { Surface(part.Surface, true); Surface(part.Surface, false); }
         return found;
     }
 
@@ -1030,7 +934,7 @@ internal sealed partial class FormResourceGeneration
                 _ => throw new PlatformNotSupportedException("当前平台没有形体资源包")
             };
             string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath,
-                "Content/AssetBundles/cultiway_forms_" + platform);
+                "Content/AssetBundles/cultiway_surfaces_" + platform);
             bundle = AssetBundle.LoadFromFile(path);
             if (bundle == null) throw new InvalidDataException("形体资源包无法加载：" + path);
             return bundle;

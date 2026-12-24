@@ -22,7 +22,7 @@ internal static class ReedSparkV4
             new(SpellEventKind.Expired, PlantContactV4.Contact, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, Ignite, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.ObjectContact, Ignite, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied) { Meaning = new("Kindle") }],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .47f;

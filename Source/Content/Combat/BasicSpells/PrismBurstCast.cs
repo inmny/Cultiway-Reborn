@@ -103,7 +103,7 @@ internal static partial class PrismBurstCast
             block = "迸光墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(from, to, kingdom, source,
                 out float barrierAt, out Vector3 barrier) && barrierAt < first)
         {
             first = barrierAt;

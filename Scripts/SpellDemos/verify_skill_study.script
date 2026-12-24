@@ -1,0 +1,497 @@
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
+using PixelFx;
+using Cultiway.Content.Extensions;
+using Cultiway.Core.Skills.Components;
+// 独立世界共用同一初始档。由 verify_skill_study.py 指定验证场景。
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Visuals.Forms;
+using Cultiway.Content;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Utils.Extension;
+using Cultiway.Content.YaoBeasts;
+using Cultiway.Content.CreatureCompositions.Components;
+using Cultiway.Content.CreatureCompositions.Services;
+using Cultiway.Content.CreatureCompositions.Visuals;
+
+const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+string scenario = "__SCENARIO__";
+string folder = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+Directory.CreateDirectory(folder);
+var service = typeof(ActionSimulation);
+var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var runner = runnerType.GetProperty("Instance").GetValue(null);
+bool Boundary() => (bool)runnerType.GetProperty("IsAtCycleBoundary").GetValue(runner);
+async Task Advance(float seconds)
+{
+    Config.paused = false;
+    double until = World.world.getCurWorldTime() + seconds;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= until && (double)service.GetProperty("ConfirmedWorldTime", F).GetValue(null) >= until, 1800);
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 1800);
+}
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("private only");
+Game.Resume();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+ControllableUnit.clear(false);
+string fixture = "__FIXTURE__";
+World.world.save_manager.loadWorld(fixture);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 1800);
+for (int x = 60; x <= 75; x++)
+    for (int y = 67; y <= 78; y++)
+    {
+        WorldTile tile = World.world.GetTileSimple(x, y);
+        tile.Height = 140;
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+holdStats.addTag("immovable");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SourceLoss.Hold").SetStats(holdStats).SetDuration(10000).Build();
+void Place(Actor a, float x, float y = 72)
+{
+    a.stopMovement();
+    a.stopForce();
+    a.batch.c_action_landed.Remove(a);
+    a.current_position = new Vector2(x, y);
+    a.setCurrentTile(World.world.GetTileSimple((int)x, (int)y));
+    a.updatePos();
+}
+
+foreach (Actor a in World.world.units.getSimpleList().ToArray())
+{
+    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
+    Place(a, 12, 12);
+}
+
+Actor Make(float x, string species = "human")
+{
+    Actor a = World.world.units.createNewUnit(species, World.world.GetTileSimple((int)x, 72), pAdultAge: true, pSpawnWithItems: false);
+    a.addTrait("super_health");
+    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
+    var e = a.GetExtend();
+    e.E.RemoveComponent<Xian>();
+    e.E.RemoveComponent<Knight>();
+    e.E.RemoveComponent<Magic>();
+    e.SetPowerLevel(0);
+    a.setMana(0);
+    a.setStatsDirty();
+    a.updateStats();
+    a.finishScale();
+    a.checkAnimationContainer();
+    a.attack_timer = 999;
+    Place(a, x);
+    return a;
+}
+
+if (scenario == "book")
+{
+    var writer = Make(64.5f);
+    var reader = Make(65.5f);
+    World.world.units.checkContainer();
+    var teacher = writer.GetExtend();
+    var pupil = reader.GetExtend();
+    foreach (var owner in new[]
+    {
+        teacher,
+        pupil
+    }
+
+    )
+    {
+        owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = 3;
+        owner.GetCultisys<Xian>().wakan = 100;
+    }
+
+    string lesson = "Cultiway.Practice.wakan.land.cleanse";
+    if (!ActionLessons.Learn(teacher, lesson))
+        throw new Exception("lesson");
+    var model = ((IReadOnlyList<Friflo.Engine.ECS.Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(teacher, null)).Single(e => e.GetComponent<SkillContainer>().SkillEntityAssetID == lesson);
+    var book = new CultibookAsset
+    {
+        id = "Cultiway.Debug.School" + writer.id,
+        FinalStats = new BaseStats(),
+        Name = "明心诀"
+    };
+    book.SkillPool.Add(new SkillPoolEntry { SkillContainer = model.Store.CloneEntity(model), BaseChance = 10000, MasteryThreshold = 0, LevelRequirement = 1 });
+    Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+    pupil.SetMainCultibook(book);
+    pupil.GetComponent<ActorCultibookState>().MainMastery = 99;
+    var first = pupil.TryComprehendSkill();
+    var second = pupil.TryComprehendSkill();
+    var owned = ((IReadOnlyList<Friflo.Engine.ECS.Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(pupil, null)).Single(e => e.GetComponent<SkillContainer>().SkillEntityAssetID == lesson);
+    bool unique = owned != model && owned != book.SkillPool[0].SkillContainer;
+    var known = ActionLessons.Knows(pupil, lesson);
+    var bag = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(pupil, bag);
+    var count = bag.Count(x => x.EntryId == lesson);
+    if (!first || second || !unique || !known || count != 1)
+        throw new Exception("inheritance");
+    return new
+    {
+        first,
+        second,
+        unique,
+        known,
+        count
+    };
+}
+else if (scenario == "beast")
+{
+    var wolf = Make(64.5f, "wolf");
+    var foe = Make(68.5f);
+    World.world.units.checkContainer();
+    await Advance(.35f);
+    wolf.finishScale();
+    wolf.checkAnimationContainer();
+    var beast = wolf.GetExtend();
+    beast.NewCultisys(Cultisyses.Yao);
+    beast.GetCultisys<Yao>().level = 3;
+    beast.GetCultisys<Yao>().yao_power = 100;
+    var method = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", F);
+    bool learned = (bool)method.Invoke(null, new object[] { beast, "v4.frost_awl" });
+    var bag = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(beast, bag);
+    var ability = bag.Single(x => x.EntryId == "v4.frost_awl");
+    CombatStatusEffects.RemoveStatus(wolf, hold);
+    wolf.setStatsDirty();
+    wolf.updateStats();
+    Place(wolf, 64.5f);
+    Place(foe, 67.5f);
+    await Game.NextFrame();
+    wolf.addAggro(foe);
+    foe.addAggro(wolf);
+    wolf.attack_timer = 0;
+    beast.GetCultisys<Yao>().yao_power = 100;
+    var ctl = ActiveAbilityService.ResolveControlState(beast, ability);
+    float before = beast.GetCultisys<Yao>().yao_power;
+    var can = ActiveAbilityService.CanUse(beast, ability, new ActiveAbilityTarget(null, foe.GetSimPos(), attackKingdom: wolf.kingdom));
+    bool used = ActiveAbilityService.TryUse(beast, ability, new ActiveAbilityTarget(null, foe.GetSimPos(), attackKingdom: wolf.kingdom), ActiveAbilityUseOrigin.Script);
+    float after = beast.GetCultisys<Yao>().yao_power;
+    if (!learned || !can || !used || after >= before || beast.HasCultisys<Xian>())
+        throw new Exception("纯妖修未以妖力释放");
+    return new
+    {
+        learned,
+        can,
+        used,
+        before,
+        after,
+        ready = ctl.BlockReason.ToString(),
+        flying = wolf.isFlying(),
+        pure = !beast.HasCultisys<Xian>(),
+        pos = wolf.current_position.ToString(),
+        cost = ability.Source.GetComponent<SkillContainer>().CastResourceRequirement.ResourceAssetIds
+    };
+}
+else if (scenario == "study")
+{
+    Randy.resetSeed(492093);
+    UnityEngine.Random.InitState(492093);
+    var actors = new List<Actor>();
+    int offered = 0, accepted = 0;
+    int N = 128;
+    for (int i = 0; i < N; i++)
+    {
+        var actor = Make(64.5f);
+        Place(actor, 62.5f + i % 11, 68.5f + i / 11);
+        var owner = actor.GetExtend();
+        if (!owner.HasElementRoot())
+            owner.AddComponent(new Cultiway.Core.Components.ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+        if (!owner.HasCultisys<Xian>())
+            owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = 2;
+        owner.GetCultisys<Xian>().wakan = 100;
+        if (!owner.E.HasComponent<CultivationPracticeState>())
+            owner.AddComponent(new CultivationPracticeState());
+        owner.SetPowerLevel(2);
+        owner.MarkCultiwayStatsDirty();
+        actors.Add(actor);
+    }
+
+    World.world.units.checkContainer();
+    await Advance(.32f);
+    for (int i = 0; i < N; i++)
+    {
+        var actor = actors[i];
+        var owner = actor.GetExtend();
+        int n = 1;
+        for (; n < 6000; n++)
+            if (new System.Random(unchecked((int)actor.id * 73856093 ^ n * 19349663)).NextDouble() < .015d)
+                break;
+        owner.E.AddComponent(new SkillStudyState { Sequence = n - 1 });
+        var context = new CultivationTriggerContext(owner, CultivationTriggerKind.ActiveTick, CultivationActivityKind.Meditation, 1f);
+        try
+        {
+            if (CultivateMethods.TryDispatch(in context))
+                offered++;
+        }
+        catch (Exception ex)
+        {
+            File.AppendAllText(Path.Combine(folder, "practice.txt"), ex.ToString() + "\n");
+            continue;
+        }
+
+        if (owner.GetComponent<SkillStudyState>().Pending)
+            accepted++;
+    }
+
+    Config.paused = false;
+    await Game.WaitUntil(() => actors.All(a => !a.isAlive() || !a.GetExtend().GetComponent<SkillStudyState>().Pending), 3000);
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 1800);
+    var learned = new List<string>();
+    var failures = new List<string>();
+    var entries = new List<string>();
+    foreach (var actor in actors)
+    {
+        var owner = actor.GetExtend();
+        var s = owner.GetComponent<SkillStudyState>();
+        var bag = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, bag);
+        if (s.LastAbility == null)
+            failures.Add(s.LastFailure ?? "unknown");
+        else
+            learned.Add(s.LastAbility);
+        entries.AddRange(bag.Select(x => x.ProviderId));
+    }
+
+    var distribution = entries.GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+    var index = learned.FindIndex(id => id == "v4.frost_awl");
+    if (index < 0)
+        index = learned.FindIndex(id => id == "v4.wind_cut");
+    if (index < 0 || failures.Count != 0 || entries.Any(string.IsNullOrEmpty))
+        throw new Exception("study");
+    var caster = actors[index];
+    var id1 = learned[index];
+    foreach (var a in actors)
+        if (a != caster && a.isAlive())
+            Place(a, 18.5f, 16.5f);
+    var enemy = Make(68.5f, "wolf");
+    World.world.units.checkContainer();
+    World.world.camera.transform.position = new Vector3(66, 72, 0);
+    MoveCamera.instance.forceZoom(10);
+    var owner1 = caster.GetExtend();
+    CombatStatusEffects.RemoveStatus(caster, hold);
+    caster.setStatsDirty();
+    caster.updateStats();
+    await Game.NextFrame();
+    owner1.GetCultisys<Xian>().wakan = 100;
+    Place(caster, 64.5f);
+    Place(enemy, 68.5f);
+    long tid = enemy.id, sid = caster.id;
+    caster.addAggro(enemy);
+    enemy.addAggro(caster);
+    caster.setAttackTarget(enemy);
+    caster.attack_timer = 0;
+    var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", F).GetValue(null);
+    var seen = new Dictionary<long, PixelWorldCast>();
+    int frames = 0, activeFrames = 0;
+    int hp = enemy.getHealth();
+    double start = World.world.getCurWorldTime();
+    Config.paused = false;
+    try
+    {
+        while (World.world.getCurWorldTime() - start < 14 && frames < 970)
+        {
+            await Game.NextFrame();
+            frames++;
+            foreach (var cast in active)
+                if (cast.Definition == id1)
+                {
+                    seen[cast.Id] = cast;
+                    activeFrames++;
+                }
+
+            if (seen.Values.Any(cast => cast.Finished))
+                break;
+        }
+    }
+    finally
+    {
+        Config.paused = true;
+    }
+
+    var facts = seen.Values.SelectMany(cast => cast.Facts).ToList();
+    if (activeFrames == 0 || !facts.Any(f => f.Target == tid && f.HealthLost > 0))
+        throw new Exception("没有观察到自主施法造成实伤");
+    return new
+    {
+        N,
+        distribution,
+        offered,
+        accepted,
+        index,
+        sid,
+        tid,
+        id1,
+        frames,
+        activeFrames,
+        casts = seen.Count,
+        hpDelta = hp - enemy.getHealth(),
+        hits = facts.Count(f => f.Target == tid && f.HealthLost > 0),
+        damage = facts.Where(f => f.Target == tid).Sum(f => f.HealthLost),
+        phases = facts.Select(f => f.Phase).Distinct().ToArray()
+    };
+}
+else
+{
+    var actor = World.world.units.createNewUnit("human", World.world.GetTileSimple(64, 72), pAdultAge: true, pSpawnWithItems: false);
+    var foe = Make(66.25f, "orc");
+    foe.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    World.world.units.checkContainer();
+    var person = actor.GetExtend();
+    person.E.RemoveComponent<Xian>();
+    person.E.RemoveComponent<Knight>();
+    person.E.RemoveComponent<Magic>();
+    person.E.AddComponent(new Knight { level = 7, vigor = 500f });
+    person.SetPowerLevel(5f);
+    actor.data.stamina = 100;
+    string id = "Cultiway.KnightTechnique.ArmorPiercingThrust";
+    var skill = Cultiway.Content.KnightCombat.KnightTechniqueCatalog.Get(id);
+    if (ActionLessons.Learn(person, id))
+        throw new Exception("未获流派授权却能经动作入口学习");
+    if (scenario == "locked")
+    {
+        var dormant = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(person, dormant);
+        if (dormant.Any(h => h.EntryId == id))
+            throw new Exception("未授权战技出现在主动能力中");
+        return new
+        {
+            locked = true
+        };
+    }
+
+    Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(person, skill.Style);
+    int learned = Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(person, skill.Style);
+    actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pTries: 0, pActor: actor), actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    actor.finishStatusEffect("possessed");
+    actor.finishScale();
+    actor.checkAnimationContainer();
+    actor.setStatsDirty();
+    actor.updateStats();
+    Place(actor, 64.5f);
+    Place(foe, 66.25f);
+    person.GetCultisys<Knight>().CurrLevel = Cultisyses.Knight.LevelNumber - 1;
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.data.stamina = 100;
+    actor.attack_timer = 999;
+    actor.addAggro(foe);
+    foe.addAggro(actor);
+    actor.attack_timer = 0;
+    person.GetCultisys<Knight>().vigor = 500f;
+    if (scenario == "save")
+    {
+        string lesson = "Cultiway.Practice.wakan.focus";
+        if (!person.HasCultisys<Xian>())
+            person.NewCultisys(Cultisyses.Xian);
+        person.GetCultisys<Xian>().level = 3;
+        person.GetCultisys<Xian>().wakan = 100;
+        ActionLessons.Learn(person, lesson);
+        ActionLessons.Learn(person, lesson);
+        var bag = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(person, bag);
+        var focus = bag.Single(h => h.EntryId == lesson);
+        var can = ActiveAbilityService.ResolveControlState(person, focus);
+        var ok = ActiveAbilityService.TryUse(person, focus, new ActiveAbilityTarget(actor, actor.GetSimPos()), ActiveAbilityUseOrigin.Script);
+        var first = ActiveAbilityService.ResolveControlState(person, focus).BlockReason.ToString();
+        double before = person.GetCultisys<Xian>().wakan;
+        long savedId = actor.id;
+        await Advance(.36f);
+        var rest = ActiveAbilityService.ResolveControlState(person, focus);
+        bool focused = (bool)typeof(CombatStatusEffects).GetMethod("TryGetActiveStatus", F).Invoke(null, new object[] { actor, Cultiway.Content.StatusEffects.CultivationFocus, null });
+        var directory = Path.Combine(folder, "study-save");
+        Directory.CreateDirectory(directory);
+        SaveManager.saveWorldToDirectory(directory);
+        await Game.WaitUntil(() => !SmoothLoader.isLoading() && File.Exists(Path.Combine(directory, "map.wbox")), 1800);
+        World.world.save_manager.loadWorld(directory);
+        await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+        Config.paused = true;
+        await Game.WaitUntil(Boundary, 1800);
+        var restored = World.world.units.get(savedId).GetExtend();
+        bag.Clear();
+        ActiveAbilityService.Collect(restored, bag);
+        var found = bag.Count(h => h.EntryId == lesson);
+        if (!ok || !focused || first != "Cooldown" || found != 1 || ActiveAbilityService.ResolveControlState(restored, bag.Single(h => h.EntryId == lesson)).BlockReason != ActiveAbilityControlBlockReason.Cooldown || !ActionLessons.Knows(restored, lesson))
+            throw new Exception("日用课程未完整交接");
+        return new
+        {
+            ok,
+            first,
+            focused,
+            before,
+            can = can.BlockReason.ToString(),
+            rest = rest.BlockReason.ToString(),
+            found,
+            world = ActionLessons.Knows(restored, lesson),
+            after = bag.Where(h => h.EntryId == lesson).Select(h => ActiveAbilityService.ResolveControlState(restored, h).BlockReason.ToString()).ToArray()
+        };
+    }
+
+    var aim = new ActiveAbilityTarget(foe, foe.GetSimPos(), attackKingdom: actor.kingdom);
+    var v = new List<ActiveAbilityHandle>();
+    object[] Collect()
+    {
+        v.Clear();
+        ActiveAbilityService.Collect(person, v);
+        return v.Where(h => h.EntryId == id).Select(h => (object)new { h.EntryId, h.ProviderId, reason = ActiveAbilityService.ResolveControlState(person, h).BlockReason.ToString(), ready = ActiveAbilityService.ResolveControlState(person, h).CanUse, usable = ActiveAbilityService.CanUse(person, h, aim) }).ToArray();
+    }
+
+    var initial = Collect();
+    bool knows = ActionLessons.Knows(person, id);
+    bool allowed = ActionLessons.CanLearn(person, id);
+    if (allowed)
+        ActionLessons.Learn(person, id);
+    var final = Collect();
+    bool unlock = Cultiway.Content.KnightCombat.KnightTechniqueAccessService.IsUnlocked(person, skill);
+    bool valid = Cultiway.Content.KnightCombat.KnightTechniqueAccessService.TryResolveCurrentWeapon(person, skill, out var weapon, out var asset);
+    var launch = v.Single(h => h.EntryId == id);
+    var used = ActiveAbilityService.TryUse(person, launch, aim, ActiveAbilityUseOrigin.Script);
+    await Advance(.35f);
+    Place(actor, 64.5f);
+    Place(foe, 66.25f);
+    aim = new ActiveAbilityTarget(foe, foe.GetSimPos(), attackKingdom: actor.kingdom);
+    var after = Collect();
+    var alternate = v.Single(h => h.EntryId == id);
+    float timer = actor.attack_timer;
+    bool second = ActiveAbilityService.TryUse(person, alternate, aim, ActiveAbilityUseOrigin.Script);
+    if (allowed || !used || second || final.Length != 1 || after.Length != 1 || ActiveAbilityService.ResolveControlState(person, alternate).BlockReason != ActiveAbilityControlBlockReason.Cooldown)
+        throw new Exception("identity");
+    return new
+    {
+        used,
+        initial,
+        final,
+        after,
+        timer,
+        second
+    };
+}

@@ -15,7 +15,7 @@ internal static class SceneFlight
 {
     internal static void Sweep(SubWorldCombat scene, Fighter source, Vector3 from, Vector3 to, float radius,
         float force, int member, Action<Fighter, Vector3> stop, ArtifactFlightGeometry blade = default,
-        float size = 0f, float behind = 0f)
+        float size = 0f, float behind = 0f, Fighter selected = null)
     {
         if (from == to) return;
         var timeline = scene.Casts.Timeline;
@@ -42,7 +42,7 @@ internal static class SceneFlight
         }
         foreach (var target in scene.Fighters)
         {
-            if (!target.Alive || target.Allied(source)) continue;
+            if (selected != null && selected != target || !target.Alive || target.Allied(source)) continue;
             var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
             bool fixedTarget = scene.Runtime == null && target.Principal == null;
             var previous = fixedTarget ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);

@@ -8,7 +8,7 @@ namespace Cultiway.Core.Visuals.Forms;
 /// <summary>同组资源按已有真实分件建立共享视图，运行中不再访问网格。</summary>
 public sealed partial class FormResource
 {
-    /// <summary>分件视图保持原资源存活，使同组释放观察包含这些实际使用者。</summary>
+    /// <summary>分件选择随材表面时要沿用整体的主材。</summary>
     private readonly FormResource whole;
     /// <summary>只在编译需要分件时建立的共享视图。</summary>
     private FormResource[] pieces;
@@ -23,8 +23,11 @@ public sealed partial class FormResource
     /// <param name="part">已经核对的原部件索引。</param>
     internal FormResource Part(int part)
     {
-        pieces ??= new FormResource[PartCount];
-        return pieces[part] ??= new FormResource(this, part);
+        lock (sampling)
+        {
+            pieces ??= new FormResource[PartCount];
+            return pieces[part] ??= new FormResource(this, part);
+        }
     }
 
     /// <summary>当前分件的模型空间中心；不读取Unity对象。</summary>
@@ -68,7 +71,6 @@ public sealed partial class FormResource
         int[] anchors = Enumerable.Range(0, original.Anchors.Length).Where(i => original.Anchors[i].Part == part).ToArray();
         Description = new FormDescription
         {
-            Version = original.Version,
             Id = original.Id + ":" + original.Parts[part].Id,
             Structure = new FormStructureDescription
             {
@@ -99,7 +101,6 @@ public sealed partial class FormResource
         };
         geometry = new[] { source.GeometryForPart(part) };
         Meshes = source.Meshes.Length == 0 ? Array.Empty<Mesh>() : new[] { source.Meshes[part] };
-        detailMeshes = Meshes.Length == 0 ? Array.Empty<Mesh[]>() : new[] { source.detailMeshes[part] };
         PartControls = new[] { source.PartControls[part] };
         Contacts = source.Contacts.Where(contact => contact.Part == part).ToArray();
         Anchors = anchors.Select(i => source.Anchors[i]).ToArray();

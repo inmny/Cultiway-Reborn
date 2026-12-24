@@ -1,0 +1,35 @@
+// 9.43：同一人换实际武器，验证握点、各段锋刃、命中和原物归还。
+var source = Make(64.35f);
+var target = Make(65.2f);
+var owner = source.GetExtend();
+target.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+var quietStats = new BaseStats();
+quietStats.addTag("frozen_ai");
+var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.ShortWeaponsQuiet") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.ShortWeaponsQuiet")
+        .SetStats(quietStats).SetDuration(10000).Build();
+CombatStatusEffects.RemoveStatus(target, hold);
+CombatStatusEffects.ApplyStatus(target, quiet, 10000, target);
+target.updateStats();
+const string shortBlade = "Cultiway.Body.ShortBlade";
+Item Equip(Actor fighter, string id)
+{
+    if (fighter.hasWeapon()) fighter.equipment.weapon.takeAwayItem();
+    var item = World.world.items.generateItem(AssetManager.items.get(id), pActor: fighter);
+    fighter.equipment.setItem(item, fighter);
+    fighter.setStatsDirty();
+    fighter.updateStats();
+    Check(ReferenceEquals(item, fighter.getWeapon()) && item.getAsset().id == id, "持有对应的实际原版兵器 · " + id);
+    return item;
+}
+
+// 定式直接查阅目录；学习与付款必须由人物实际持有的入口完成。
+AbilityDefinition Lesson(string id) => ((AbilityDefinition[])typeof(BodyActionCatalog)
+    .GetProperty("All", F).GetValue(null)).Single(d => d.Id == id);
+ActiveAbilityHandle LearnLesson(ActorExtend actor, string id)
+{
+    ActionLessons.Learn(actor, id);
+    var entries = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(actor, entries);
+    return entries.Single(h => h.ProviderId == "content.body_arts" && h.EntryId == id);
+}

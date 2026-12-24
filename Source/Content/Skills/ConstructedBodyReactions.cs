@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>正式击退从原身体接收姿态和原控制，外部直接改动仍由原归还规则处理。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>只在主线程接手时读取当前正式姿态；原版像素臂和模型臂使用各自同一轮关节。</summary>
     /// <param name="binding">实际身体。</param><param name="basis">已确认表面。</param>

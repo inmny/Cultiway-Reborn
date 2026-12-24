@@ -20,8 +20,7 @@ internal static class CoreFormationStatusFactory
     {
         StatusEffectAsset.Builder builder = StatusEffectAsset
             .StartBuild(IdPrefix + key)
-            .SetName(definition.GetName())
-            .SetDescription(definition.GetDescription())
+            .SetLabels(definition.GetName, definition.GetDescription)
             .SetIconPath(definition.active?.icon_path ?? StatusEffectAsset.DefaultIconPath)
             .SetDuration(definition.active?.duration ?? float.PositiveInfinity)
             .RestrictConstructionApplication();

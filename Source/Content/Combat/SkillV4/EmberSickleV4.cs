@@ -175,7 +175,7 @@ internal static class EmberSickleV4
                 if (FirstWall(World.world, cast.Order.WorldScope, cast.WorldAbility, from, to, area, stop,
                         out float at, out Vector3 wall, out Vector3 toward))
                     (stop, stopPoint, normal) = (at, wall, toward);
-                if (ConstructedAbilityService.TryEmberSickleBarrier(from, to, kingdom, cast.Caster.id,
+                if (ActionSimulation.TryEmberSickleBarrier(from, to, kingdom, cast.Caster.id,
                         out float barrierAt, out Vector3 barrier, out Vector3 facing) && barrierAt < stop)
                     (stop, stopPoint, normal) = (barrierAt, barrier, facing);
             }

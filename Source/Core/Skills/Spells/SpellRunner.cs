@@ -159,6 +159,8 @@ public sealed partial class SpellInstance
     /// <summary>本份已归还人物控制。</summary>
     internal bool Settled;
     internal bool EffectPaid;
+    /// <summary>原法体的序号。护身类可以增强现有护持，不重新争夺持有权。</summary>
+    internal int EchoOf = -1;
     internal Action<SpellEvent> NotifyRelease;
     /// <summary>持续调遣时才持有运动进度，结束后随实例释放。</summary>
     internal SpellSortie Sortie;
@@ -529,6 +531,51 @@ public sealed partial class SpellRunner(ISpellWorld world)
     public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0 && (formations == null || formations.Count == 0);
 
     /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
+    /// <summary>从实际离手的一份生成一个预付阵位。不会重排全阵、重复施法源、重新选敌或接续整条后招。</summary>
+    internal bool Echo(SpellInstance original, Action<SpellEvent> released)
+    {
+        var recipe = original.Recipe;
+        var fired = original.Step;
+        if (cancelled || !original.Released || original.IsFollowUp || fired.World != World ||
+            nextIndex >= MaxParts || recipe.SingleActivation || recipe.EffectCost > 0f || recipe.NeedsMotion)
+            return false;
+        var one = recipe.Copy();
+        one.Arrangement = null;
+        one.Source = null;
+        one.Opening = default;
+        one.Windup = 0f;
+        one.Companions = null;
+        one.CastOrder = null;
+        one.KeepsCastDamageOrigin = false;
+        one.Effects = WithoutContinuations(one.Effects);
+        one.ContactEvents = WithoutContinuations(one.ContactEvents);
+        var step = new CastStep(fired.Origin, fired.Aim, fired.Forward, current + .12f, nextIndex,
+            fired.TargetId, fired.Shape, true, 0, false, fired.CastForward, fired.EffectShare,
+            fired.FollowPermission, World, fired.Member);
+        var extra = new SpellInstance(one, step, 1, recipe.PreparedTraits)
+        {
+            NotifyRelease = released, EchoOf = fired.Index
+        };
+        if (!World.CanPlace(step, extra.Volume)) return false;
+        parts.Add(extra);
+        nextIndex++;
+        return true;
+    }
+
+    /// <summary>保留原作用和词条，移除需另行排程的法术。</summary>
+    private static IReadOnlyList<EffectRule> WithoutContinuations(IReadOnlyList<EffectRule> rules)
+    {
+        for (int i = 0; i < rules.Count; i++)
+        {
+            if (rules[i].Continuation == null) continue;
+            var kept = new List<EffectRule>(rules.Count - 1);
+            foreach (var rule in rules)
+                if (rule.Continuation == null) kept.Add(rule);
+            return kept;
+        }
+        return rules;
+    }
+
     public bool Schedule(SpellRecipe recipe, in CastAim aim) => Schedule(recipe, aim, 0);
 
     /// <summary>为另一个执行器已经确认的结果建立同一次施放的接续来源。</summary>

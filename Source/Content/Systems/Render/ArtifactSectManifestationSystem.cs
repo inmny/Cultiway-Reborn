@@ -19,10 +19,7 @@ public sealed class ArtifactSectManifestationSystem : QuerySystem<SectInventoryB
 {
     private readonly List<InstallationPose> poses = new();
     private readonly List<Entity> artifacts = new();
-    private readonly HashSet<Entity> guardians = new();
 
-    /// <summary>由同一轮供奉位置生成。</summary>
-    internal static readonly List<SpatialVisualMeshInstance> Veins = new();
 
     public ArtifactSectManifestationSystem()
     {
@@ -32,7 +29,6 @@ public sealed class ArtifactSectManifestationSystem : QuerySystem<SectInventoryB
     protected override void OnUpdate()
     {
         poses.Clear();
-        Veins.Clear();
         Query.ForEachEntity((ref SectInventoryBinder binder, Entity inventory) =>
         {
             Sect sect = binder.Sect;
@@ -57,16 +53,6 @@ public sealed class ArtifactSectManifestationSystem : QuerySystem<SectInventoryB
                 return;
             }
 
-            guardians.Clear();
-            using ListPool<ArtifactSectService.SectAbilityCandidate> activeAbilities = new();
-            int activeCount = ArtifactSectService.CollectActiveAbilities(sect, activeAbilities);
-            for (int i = 0; i < activeCount; i++)
-            {
-                var active = activeAbilities[i];
-                if (active.ability.ability_id == ArtifactAbilities.SectGuardianTreasure.id)
-                    guardians.Add(active.artifact);
-            }
-
             int count = artifacts.Count;
             float now = (float)World.world.getCurWorldTime();
             for (int i = 0; i < count; i++)
@@ -81,8 +67,6 @@ public sealed class ArtifactSectManifestationSystem : QuerySystem<SectInventoryB
                     position,
                     Mathf.Sin(angle) * 4f,
                     building.is_visible));
-                if (guardians.Contains(artifacts[i]))
-                    ArtifactSectVeinVisual.Append(Veins, building.current_position, position.x, now, angle);
             }
         });
 

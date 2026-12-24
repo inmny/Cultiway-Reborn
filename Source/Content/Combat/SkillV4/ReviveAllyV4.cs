@@ -51,6 +51,7 @@ internal static class ReviveAllyV4
     /// <summary>在尸体所在格聚拢火种，唤回后才报告人物已返回。</summary>
     internal static SpellRecipe Recipe { get; } = new(new ReturnShape())
     {
+        Gesture = SpellGesture.Revive,
         Origin = SpellOrigins.AtSlot,
         Trajectory = SpellTrajectories.Still,
         Windup = .66f,

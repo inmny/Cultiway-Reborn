@@ -41,7 +41,7 @@ var definition = new AbilityDefinition
     },
     Root = new ConstructionNode
     {
-        Id = "ray", Form = "energy_ray", Matter = "lightning", State = "energy",
+        Id = "ray", Form = "solar_ray_luminous", Matter = "lightning", State = "energy",
         Operations = new[]
         {
             new ConstructionOperation
@@ -128,6 +128,6 @@ finally
 {
     Config.paused = true;
     beforeAttack.SetValue(null, previous);
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
 }

@@ -29,7 +29,7 @@ void Learn(Actor actor, string id)
     if (handles.ContainsKey((actor.id, id))) return;
     var owner = actor.GetExtend();
     if (id.StartsWith("v4.")) learn.Invoke(null, new object[] { owner, id });
-    else ConstructedAbilityService.Learn(owner, id);
+    else ActionLessons.Learn(owner, id);
     var learned = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, learned);
     handles[(actor.id, id)] = learned.Single(h => h.EntryId == id);
@@ -197,9 +197,9 @@ void Footwork(int who, double t, float dt)
 }
 bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
 var video = startRecording("驿道交锋", 54);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 CombatWorldService.ExchangeObserved += Observed;
 try
 {
@@ -258,9 +258,9 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
     CombatWorldService.ExchangeObserved -= Observed;
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
     try { await Finish(); } finally { ControllableUnit.clear(false); }

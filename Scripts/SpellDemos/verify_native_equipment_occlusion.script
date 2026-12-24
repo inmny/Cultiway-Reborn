@@ -42,7 +42,7 @@ bool Touch(object pose, string selection, Vector3 point, Vector3 normal)
 
 // 原版着色图中的头只计一次；按原版叠图起点核对每个可见像素的唯一部位。
 object headBinding = nativeType.GetMethod("Create", F).Invoke(null, new object[] { target });
-float bodyHeight = (float)spatialType.GetMethod("Height", F).Invoke(null, new object[] { target });
+float bodyHeight = (float)spatialType.GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { target });
 object headPose = headBinding.GetType().GetMethod("Sample", F).Invoke(headBinding,
     new object[] { new Vector3(64, 72, 0), bodyHeight, World.world.getCurWorldTime() });
 Sprite bodyImage = (Sprite)Field(headBinding, "sprite"),
@@ -112,7 +112,7 @@ foreach (bool front in new[] { false, true })
         target.setStatsDirty();
         target.updateStats();
         binding = nativeType.GetMethod("Create", F).Invoke(null, new object[] { target });
-        float height = (float)spatialType.GetMethod("Height", F).Invoke(null, new object[] { target });
+        float height = (float)spatialType.GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { target });
         foreach (int angle in Enumerable.Range(-9, 19).Select(i => i * 10))
         {
             target.target_angle = new Vector3(0, 0, angle);

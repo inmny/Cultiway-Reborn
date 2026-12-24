@@ -28,7 +28,7 @@ void Check(bool value, string name)
     checks.Add(name);
 }
 
-var service = typeof(ConstructedAbilityService);
+var service = typeof(ActionSimulation);
 var clear = service.GetMethod("Clear", BindingFlags.Static | BindingFlags.NonPublic);
 var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
 var runner = runnerType.GetProperty("Instance").GetValue(null);
@@ -152,14 +152,11 @@ AbilityDefinition Definition(string id, Actor source, float force, float speed =
 
 void Fire(AbilityDefinition definition, Actor source, Actor target)
 {
-    ConstructedAbilityService.Register(definition);
-    var owner = source.GetExtend();
-    ConstructedAbilityService.Learn(owner, definition.Id);
-    var handles = new List<ActiveAbilityHandle>();
-    ActiveAbilityService.Collect(owner, handles);
-    Check(ActiveAbilityService.TryUse(owner,
-            handles.Single(h => h.ProviderId == "content.constructed" && h.EntryId == definition.Id),
-            new ActiveAbilityTarget(target, target.GetSimPos()), ActiveAbilityUseOrigin.Script),
+    // 数值夹具只交给动作执行层，不写入玩法目录、人物知识或存档。
+    var start = typeof(ActionSimulation).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+        .Single(m => m.Name == "Start" && m.GetParameters().Length == 4);
+    Check((bool)start.Invoke(null,new object[]{source.GetExtend(),AbilityCompiler.Compile(definition),
+            new ActiveAbilityTarget(target, target.GetSimPos()), ActiveAbilityUseOrigin.Script}),
         definition.Id + "正式入口受理");
 }
 
@@ -212,10 +209,10 @@ void Record(string name)
         JsonConvert.SerializeObject(new { passed = false, checks, records }, Formatting.Indented));
 }
 
-ConstructedAbilityService.ContactConfirmed += Hit;
-ConstructedAbilityService.ReflectionConfirmed += Reflect;
-ConstructedAbilityService.ClashConfirmed += Clash;
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Hit;
+ActionSimulation.ReflectionConfirmed += Reflect;
+ActionSimulation.ClashConfirmed += Clash;
+ActionSimulation.CastStarted += Started;
 try
 {
     Reset("普通反射");
@@ -491,10 +488,10 @@ try
 finally
 {
     afterReflection = null;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.ReflectionConfirmed -= Reflect;
-    ConstructedAbilityService.ClashConfirmed -= Clash;
-    ConstructedAbilityService.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.ReflectionConfirmed -= Reflect;
+    ActionSimulation.ClashConfirmed -= Clash;
+    ActionSimulation.CastStarted -= Started;
     Config.paused = true;
     Config.setWorldSpeed("x1", false);
 }

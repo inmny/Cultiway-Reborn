@@ -12,6 +12,7 @@ internal static class FirePillarV4
     /// <summary>每份柱身只在起焰完成时采集圈内脚点，之后留下独立余烬。</summary>
     internal static SpellRecipe Recipe { get; } = new(new PillarShape())
     {
+        Gesture = SpellGesture.Pillar,
         Origin = GroundSlot,
         Trajectory = SpellTrajectories.Still,
         Windup = WarningTime,

@@ -1,0 +1,198 @@
+// 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Skills;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+void Grant(Actor actor, params CoreFormationAtomAsset[] atoms)
+{
+    var owner = actor.GetExtend();
+    owner.E.RemoveComponent<Jindan>();
+    owner.AddComponent(new Jindan { formation = new CoreFormationSnapshot
+    {
+        version = CoreFormationSnapshot.CurrentVersion,
+        signature = "test." + string.Join(".", atoms.Select(a => a.id)), canonical_name = "两界对练",
+        finalized = true, realm = CoreFormationRealm.Jindan, strength = 4f, refinement = 5,
+        composition = ElementComposition.Static.Earth,
+        atoms = atoms.Select(a => new CoreFormationAtomState { atom_id = a.id, weight = 1f }).ToArray(),
+        stats = Array.Empty<CoreFormationStatValue>(),
+        semantics = Array.Empty<Cultiway.Core.Semantics.SemanticContribution>()
+    }});
+    Check(CoreFormationEffectResolver.Synchronize(owner), "对练人物未取得形成能力");
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+}
+Actor Place(bool pursuing, CoreFormationAtomAsset atom)
+{
+    var actor = World.world.units.createNewUnit(pursuing ? "orc" : "human", World.world.GetTile(anchor.x, anchor.y-1), pAdultAge:true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    foreach (var previousSkill in ((IEnumerable<Entity>)Call(owner, "GetLearnedSkillsInOrder")).ToArray())
+        Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, previousSkill);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+    Check((bool)learn.Invoke(null, new object[] {owner, pursuing ? "v4.ice_lance" : "v4.fireball"}), "学习");
+    Grant(actor, atom);
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 400;
+    actor.setMana(0);
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    // 两方必须有实际的直射通路，随机门位的山墙不能影响跨层时钟对照。
+    var terrain = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[]{root}, null);
+    var origin = (Vector3)Call(root,"GetTileCenter",portal);
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>()
+        .Where(t => (bool)Call(terrain,"ClearPath",origin,Call(root,"GetTileCenter",t)))
+        .OrderByDescending(t => Vector3.Distance(origin,(Vector3)Call(root,"GetTileCenter",t))).First() : portal;
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = {null};
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    return actor;
+}
+var upper = Read(root, "Clock");
+void Meet(object space)
+{
+    var state = Read(space, "Layer");
+    state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+    FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+        .Invoke(null, new[] { manager, space });
+}
+void Engage(Actor first, Actor second)
+{
+    first.addAggro(second);
+    second.addAggro(first);
+    Meet(root);
+}
+double Now(object clock) => (double)Read(clock, "LocalTime");
+// 未开战时由居住地供灵。让同一位访客在主图和当地分别经历一次停表。
+var visitor = Place(false, CoreFormationAtoms.PathReservoir);
+var role = visitor.GetExtend();
+var tileId = WorldWakanService.GetTileId(visitor.current_tile.pos.x, visitor.current_tile.pos.y);
+WorldWakanService.SetClean(tileId, 100);
+layer.GetType().GetField("Available", Flags).SetValue(layer, 100f);
+role.GetCultisys<Xian>().wakan = visitor.stats[BaseStatses.MaxWakan.id];
+float Reserve() => role.TryGetComponent(out FormationSpiritReserve reserve) ? reserve.Wakan : 0f;
+async Task WaitHere(double dt)
+{
+    double end = Now(upper) + dt;
+    await Game.WaitUntil(() => Now(upper) >= end, 3200);
+}
+await WaitHere(1.2);
+float stored = Reserve();
+Check(stored > 0 && Math.Abs(100 - stored - (float)Read(layer, "Available")) < .005f,
+    "当地储备没有对应当地扣款 " + stored + " 余量 " + Read(layer, "Available"));
+Check(WorldWakanService.GetClean(tileId) == 100f, "误扣主图入口的灵气");
+var enemy = Place(true, CoreFormationAtoms.StructureCondensed);
+// 修士同时持有储备与剑气。换金丹后重新取得正式效果。
+Grant(visitor, CoreFormationAtoms.PathSword, CoreFormationAtoms.PathReservoir);
+Engage(visitor, enemy);
+var seen = new int[2];
+var hook = typeof(ActorExtend).GetField("DamageSettled", Flags | BindingFlags.Static);
+var prior = (Delegate)hook.GetValue(null);
+void Note(ActorExtend target, BaseSimObject attacker, float amount, ElementComposition element, AttackType kind)
+{
+    if (!CombatDamageEffects.IsResolvingReaction || amount <= 0) return;
+    if (attacker == visitor && target.Base == enemy) seen[0]++;
+    if (attacker == enemy && target.Base == visitor) seen[1]++;
+}
+Action<ActorExtend, BaseSimObject, float, ElementComposition, AttackType> note = Note;
+hook.SetValue(null, Delegate.Combine(prior, note));
+try
+{
+    var world = World.world.getCurWorldTime();
+    await WaitHere(13);
+    Check(world == World.world.getCurWorldTime() && seen.All(n => n > 0), "主图停走时，追击和凝元均应在当地实扣 " + string.Join("/", seen));
+    Call(upper, "SetPaused", true);
+    // 主世界保留两种敌我关系，任何一方的越界爆发都能暴露。
+    Actor Bystander(Actor exemplar)
+    {
+        var actor = World.world.units.createNewUnit(exemplar.asset.id, visitor.current_tile, pAdultAge:true, pSpawnWithItems:false);
+        World.world.units.checkContainer();
+        actor.setKingdom(exemplar.kingdom);
+        actor.addTrait("super_health");
+        var stats = new BaseStats();
+        stats.addTag("frozen_ai");
+        stats.addTag("immovable");
+        const string id = "Cultiway.Verify.PassiveHold";
+        var hold = Cultiway.ModClass.L.StatusEffectLibrary.get(id) ??
+            Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(id).SetStats(stats).SetDuration(100).Build();
+        CombatStatusEffects.ApplyStatus(actor, hold, 100, actor);
+        actor.updateStats();
+        actor.setHealth(actor.getMaxHealth());
+        actor.attack_timer = 999;
+        ActionSimulation.NotifyActorChanged(actor);
+        return actor;
+    }
+    var persons = new[]{visitor, enemy, Bystander(visitor), Bystander(enemy)};
+    int[] Health() => persons.Select(p => p.data.health).ToArray();
+    var before = Health();
+    var local = Now(upper);
+    float frozen = Reserve();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() > world + 2, 800);
+    Config.paused = true;
+    Check(local == Now(upper) && frozen == Reserve(), "暂停的内景仍然在储灵");
+    Check(before.SequenceEqual(Health()), "恢复主图后，访客或留守者发生跨界扣血");
+    return new { sword = seen[0], charge = seen[1], stored, frozen, before, after = Health() };
+}
+finally
+{
+    Config.paused = true;
+    hook.SetValue(null, prior);
+    Call(upper, "SetPaused", false);
+}

@@ -132,7 +132,7 @@ internal sealed class DawnLineSweep
             obstruction = hard ? Obstruction.Wall : Obstruction.Limit;
         }
 
-        if (checkBarrier && ConstructedAbilityService.TryClipDampenRay(from, to, kingdom, source,
+        if (checkBarrier && ActionSimulation.TryClipDampenRay(from, to, kingdom, source,
                 out float barrierAt, out Vector3 barrier) &&
             barrierAt < first)
         {

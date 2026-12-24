@@ -262,7 +262,7 @@ public partial class ArtifactAbilities
     {
         if (reason is ArtifactAbilityEndReason.Completed or ArtifactAbilityEndReason.DurationElapsed) return;
         if (!context.controller.IsNull && context.controller.TryGetComponent(out ActorBinder binder))
-            ConstructedAbilityService.CancelFromItem(binder.ID, context.artifact.Id, ability.ability_id);
+            ActionSimulation.CancelFromItem(binder.ID, context.artifact.Id, ability.ability_id);
     }
 
     private static void ConfigureGoldenBellBarrier()

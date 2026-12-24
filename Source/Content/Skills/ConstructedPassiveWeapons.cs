@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>普通持物只接管真实握持臂，不创建目标施法或整体搬动目标。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>只在真实取得右臂后登记，表面查询可直接找到这次联系。</summary>
     private static readonly Dictionary<long, BodyConnection> passiveWeaponBodies = new();

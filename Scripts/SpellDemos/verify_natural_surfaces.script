@@ -25,7 +25,7 @@ try
     /// <param name="name">当前实际行为。</param><param name="hitAge">实际原版受击事件年龄。</param>
     object Compare(string name, float hitAge = -1f)
     {
-        float height = (float)spatial.GetMethod("Height", F).Invoke(null, new object[] { actor });
+        float height = (float)spatial.GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { actor });
         Vector3 foot = (Vector3)spatial.GetMethod("Foot", F).Invoke(null, new object[] { actor });
         surfaceType.GetMethod("Capture", F).Invoke(binding, new object[] { foot, height, World.world.getCurWorldTime() });
         object pose = surfaceType.GetField("To", F).GetValue(binding);
@@ -248,8 +248,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     Config.setWorldSpeed("x1", false);
 }

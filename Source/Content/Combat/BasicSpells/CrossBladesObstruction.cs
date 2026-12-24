@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>让交刃的宽薄刃面使用共用三维屏障入口。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>沿同一片刃面的展开取首个敌方屏障触点，位置换回原版相对高度。</summary>
     /// <param name="from">短刃起始范围。</param>
@@ -23,7 +23,7 @@ public sealed partial class ConstructedAbilityService
         var end = to.At(to, 0f, to.A - BarrierWorldPoint(to.A));
         if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _))
             return false;
-        point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         return true;
     }
 }

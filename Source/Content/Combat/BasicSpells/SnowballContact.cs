@@ -86,11 +86,11 @@ namespace Cultiway.Content.Combat.BasicSpells
             MapBox map, AbilityHeightField terrain, ConstructionWorldScope scope, string ability, Kingdom kingdom,
             long sourceId, List<int> faces, ref Contact nearest)
         {
-            if (ConstructedAbilityService.TryClipSnowball(before, after, kingdom, sourceId,
+            if (ActionSimulation.TryClipSnowball(before, after, kingdom, sourceId,
                     out float barrierAt, out Vector3 barrierPoint, out Vector3 outward) && barrierAt <= nearest.Fraction)
                 nearest = new Contact(barrierAt, barrierPoint, outward, Ending.Ward);
 
-            foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(bounds, terrain))
+            foreach (var obstacle in ActionSimulation.CaptureBodyEnvironment(bounds, terrain))
             {
                 BodySurfaceMesh mesh = obstacle.Mesh;
                 if (!bounds.Intersects(mesh.Bounds)) continue;
@@ -132,7 +132,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>雪球查询已有屏障的首次触面。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>沿用现有的屏障扫掠，只取接触位置。</summary>
         /// <param name="before">雪球的前态。</param>

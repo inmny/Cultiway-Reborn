@@ -62,7 +62,7 @@ internal static class ThornPierceCast
             point = new Vector3(Mathf.Clamp(meet.x, col, col + 1f), Mathf.Clamp(meet.y, row, row + 1f), from.A.z);
         }
 
-        if (ConstructedAbilityService.TryClipSkySpear(from, to, kingdom, caster,
+        if (ActionSimulation.TryClipSkySpear(from, to, kingdom, caster,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < first)
         {
             first = barrierAt;

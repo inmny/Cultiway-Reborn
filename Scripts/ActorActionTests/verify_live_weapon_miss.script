@@ -30,9 +30,9 @@ CameraAt(70.5f, 72f, 4.65f);
 var video = startRecording("回刺挥空后归还控制", 3f);
 try
 {
-    ConstructedAbilityService.CastStarted += starts.Add;
-    ConstructedAbilityService.CastEnded += ends.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+    ActionSimulation.CastStarted += starts.Add;
+    ActionSimulation.CastEnded += ends.Add;
+    ActionSimulation.QueuedDamageConfirmed += damage.Add;
     var target = new ActiveAbilityTarget(foe, foe.GetSimPos(), attackKingdom: hero.kingdom);
     Check(ActiveAbilityService.TryUse(owner, move, target, ActiveAbilityUseOrigin.Player), "空挥测试的前招由正式入口受理");
     Place(foe, 74f, 76f);
@@ -49,9 +49,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= starts.Add;
-    ConstructedAbilityService.CastEnded -= ends.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+    ActionSimulation.CastStarted -= starts.Add;
+    ActionSimulation.CastEnded -= ends.Add;
+    ActionSimulation.QueuedDamageConfirmed -= damage.Add;
     await Finish();
 }
 var events = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];

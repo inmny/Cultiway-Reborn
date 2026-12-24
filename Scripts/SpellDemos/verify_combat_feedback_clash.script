@@ -53,8 +53,8 @@ void Observed(ConstructedClash clash)
     start = held.Select(effect => (Vector3)Field(effect, "Start")).ToArray();
     atContact = DrawNear(clash.Position);
 }
-ConstructedAbilityService.ContactConfirmed += Hit;
-ConstructedAbilityService.ClashConfirmed += Observed;
+ActionSimulation.ContactConfirmed += Hit;
+ActionSimulation.ClashConfirmed += Observed;
 try
 {
     MusicBox.sounds_on = true;
@@ -114,7 +114,7 @@ try
 finally
 {
     harmony.UnpatchSelf(); CombatFeedbackPlaybackProbe.Played = null;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.ClashConfirmed -= Observed;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.ClashConfirmed -= Observed;
     MusicBox.sounds_on = originalSound; Config.paused = true;
 }

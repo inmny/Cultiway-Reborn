@@ -62,6 +62,11 @@ internal sealed class UiJournalCatalog<T>
     /// <summary>绘卷目录每行一术，物品格和原有目录沿用原先容量。</summary>
     private readonly bool ledger;
     private int Capacity => comparing ? (learned ? 6 : ledger ? 8 : 4) : cells.Length;
+    /// <summary>当前显示模式下留给内容图像的像素数，供动态画稿选择就近档位。</summary>
+    internal int IconSize { get; private set; } = 32;
+    private static int Socket(float height, bool row, bool icons) =>
+        Mathf.FloorToInt(Mathf.Min(37,height-(row || icons ? 4 : 17)));
+
     internal string Query => search.text.Trim();
     internal string Selected => selection;
     internal bool Matches(string value) => value?.IndexOf(Query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -185,6 +190,7 @@ internal sealed class UiJournalCatalog<T>
         count.text = items.Count == 0 ? "" : learned && items.Count <= Capacity ? string.Format("Cultiway.Catalog.MatchCount".Localize(), items.Count) : $"{offset / Capacity + 1} / {(items.Count + Capacity - 1) / Capacity}  ·  {items.Count}";
         int columns = learned ? 5 : 4;
         float height = space / (comparing ? Capacity : cells.Length / columns);
+        IconSize = Socket(height,comparing,learned && !comparing) - (comparing ? 0 : 8);
         for (int i = 0; i < cells.Length; i++)
         {
             if (i >= Capacity || offset + i >= items.Count)
@@ -257,7 +263,7 @@ internal sealed class UiJournalCatalog<T>
             }
             else socket.color = selected ? Style.Jade : Color.white;
             Place(root.rectTransform, x + 1, y + 1, w - 2, h - 2);
-            float size = Mathf.Floor(Mathf.Min(37, h - (row || iconOnly ? 4 : 17)));
+            float size = Socket(h,row,iconOnly);
             title.enabled = !iconOnly;
             float left = row ? 6 : (w - size) / 2 - 1;
             Place(socket.rectTransform, left, 1, size, size);

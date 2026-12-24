@@ -21,7 +21,7 @@ internal static class RebuffTideV4
         AfterTravel = FinishAfter,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Interrupted,
             SpellEventKind.Interrupted),
-        Effects = [new(SpellEventKind.Actor, Push, emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
+        Effects = [new(SpellEventKind.Actor, Push, emits: SpellEventKind.Arrived | SpellEventKind.Blocked) { Meaning = new("Push") }],
     };
 
     private static void Push(SpellEffectContext context)

@@ -317,7 +317,7 @@ internal sealed partial class BodyLocomotion
             return CanStand(to, terrain);
         }
         if (!CanTranslate(from.Root, to.Root, to.Height, terrain) ||
-            !ConstructedAbilityService.GroundMovementAllowed(actor, from.Root, to.Root, to.Height)) return false;
+            !ActionSimulation.GroundMovementAllowed(actor, from.Root, to.Root, to.Height)) return false;
         WorldTile start = World.world.GetTileSimple((int)from.Root.x, (int)from.Root.y),
             end = World.world.GetTileSimple((int)to.Root.x, (int)to.Root.y);
         float rise = to.Root.z - Ground(terrain, to.Root);

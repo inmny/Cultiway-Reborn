@@ -70,7 +70,7 @@ internal static partial class TileScatterCast
             if (wall && !planar)
             {
                 Vector2? native = tile.top_type?.wall == true
-                    ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                    ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 low = native?.x ?? HeightAt(terrain, cell);
                 high = native?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (low > max.z || high < min.z) continue;

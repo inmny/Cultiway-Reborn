@@ -106,7 +106,7 @@ internal static class VenomDartV4
                 actor = body.Id;
             }
             Vector3 limit = Vector3.Lerp(from, to, Mathf.Min(1f, nearest));
-            if (ConstructedAbilityService.InterceptSpellProjectile(from, limit, radius, kingdom, cast.Caster.id,
+            if (ActionSimulation.InterceptSpellProjectile(from, limit, radius, kingdom, cast.Caster.id,
                     flight.Attack.Damage, false, out var barrier))
             {
                 Vector3 intercepted = barrier.Centre;

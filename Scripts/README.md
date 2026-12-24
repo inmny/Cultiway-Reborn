@@ -8,7 +8,7 @@
 | 按技能改动选择编译、实机及存档复验 | `python3 Scripts/SpellDemos/check_skill_changes.py --plan` |
 | 随包 Friflo 组件编号、事件、查询和关系回归 | `python3 Scripts/FrifloTests/verify.py` |
 | 正式存档测试与测试世界 | [WorldSaveTests/README.md](WorldSaveTests/README.md) |
-| 战斗模型制作与预览 | [CombatModelStudio/README.md](CombatModelStudio/README.md) |
+| 战斗结构与表面 | [结构定义](../Doc/规划/程序化战斗结构与动作.md)、[材质构建](ShaderBuild/build_surfaces.sh) |
 | 着色器资源包构建 | `ShaderBuild/build.sh` |
 | 法宝组合模型生成 | [artifact_compose/README.md](artifact_compose/README.md) |
 | 妖兽器官资源生成 | [organ_gen/README.md](organ_gen/README.md) |

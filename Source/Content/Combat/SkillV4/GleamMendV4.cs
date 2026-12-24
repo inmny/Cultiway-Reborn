@@ -200,7 +200,7 @@ internal static class GleamMendV4
         {
             Actor caster = cast.Caster;
             Kingdom kingdom = cast.Order.AttackKingdom ?? caster.kingdom;
-            float fraction = ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, caster.id,
+            float fraction = ActionSimulation.TryClipCrossBlades(from, to, kingdom, caster.id,
                 out float legacyFraction, out Vector3 point) ? legacyFraction : float.PositiveInfinity;
             if (WorldSpellCast.FindBarrier(caster, caster.id, kingdom, from.A, to.A,
                     Mathf.Max(from.Radius, to.Radius), out var barrier) && barrier.Fraction < fraction)

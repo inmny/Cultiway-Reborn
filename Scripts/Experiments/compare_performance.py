@@ -36,7 +36,7 @@ def describe(samples):
             counts = [count[key] for row in rows for count in row['counts']]
             result[key] = sum(counts) / len(counts)
     if 'costs' in rows[0]:
-        costs = [item['ms'] for row in rows for item in row['costs'] if item['system'] == 'ConstructedAbilityService']
+        costs = [item['ms'] for row in rows for item in row['costs'] if item['system'] == 'ActionSimulation']
         if len(costs) == len(rows):
             result['constructedMsPerFrame'] = sum(costs) / len(frames)
     if 'stages' in rows[0]:

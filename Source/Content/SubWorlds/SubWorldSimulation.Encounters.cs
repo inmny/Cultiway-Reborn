@@ -595,7 +595,7 @@ internal sealed partial class SubWorldSimulation
                 if ((ActiveAbilityService.GetChannels(owner, handle) & ActiveAbilityChannel.Combat) == 0 ||
                     p.Cooldowns.TryGetValue(handle.EntryId, out double until) && until > scene.Time ||
                     !ActiveAbilityService.ResolveControlState(owner, handle).CanUse) continue;
-                var descriptor = ActiveAbilityService.Describe(owner, handle);
+                var descriptor = ActiveAbilityService.Execution(owner, handle);
                 var tactical = ActiveAbilityService.ResolveTacticalProfile(owner, handle, target.Person);
                 var purpose = ActiveAbilityCombatActionProvider.ResolvePurpose(tactical);
                 float range = ActiveAbilityService.ResolveRange(owner, handle, target.Person);

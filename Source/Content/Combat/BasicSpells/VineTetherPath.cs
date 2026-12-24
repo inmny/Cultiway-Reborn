@@ -40,13 +40,13 @@ internal static partial class VineTetherCast
                 !TileAllows(map.GetTile(column, row), scope)) return false;
         }
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float height = SpatialActorPose.Height(target);
         return BodyLocomotion.CanTranslate(start, end, height, terrain) &&
             BodyLocomotion.DestinationAllowed?.Invoke(end, height) != false &&
-            ConstructedAbilityService.GroundMovementAllowed(target, start, end, height);
+            ActionSimulation.GroundMovementAllowed(target, start, end, height);
     }
 
     /// <summary>把线段在一个轴上落进该格的部分并入已有范围，斜碰格角也算。</summary>

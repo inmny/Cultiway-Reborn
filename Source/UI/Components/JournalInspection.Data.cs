@@ -129,6 +129,12 @@ internal sealed partial class JournalInspection
         Close();
         string id = skill.SkillEntityAssetID;
         string name = entity.HasName ? entity.Name.value : null;
+        if (Cultiway.Content.Skills.ActionLessons.Contains(id))
+        {
+            ShowLesson(id);
+            if (!string.IsNullOrEmpty(origin)) Add(T("Source"), origin);
+            return;
+        }
         if (entity.TryGetComponent(out SpecializedActiveAbility special) && special.ProviderId == KnightTechniqueAbilityProvider.ProviderId)
         {
             var version = SpellV4Creations.Find(special.EntryId);
@@ -174,16 +180,17 @@ internal sealed partial class JournalInspection
         arenaActor = performer;
         Add(T("Vigor"), (version?.Knight.Cost ?? technique.VigorCost).ToString("0.##"));
         Add(T("Cooldown"), string.Format(T("Seconds"), technique.Cooldown));
+        var reading = SkillReading.Technique(technique,group,version);
         if (version != null)
         {
             var summary = new SpellV4Summary(version.Id, version.Design);
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
-            Add(T("MayFollow"), summary.Follow);
+            Add(T("MayFollow"), reading.Continuation);
         }
         if (group != null) spell = SpellRehearsal.TryTechnique(technique, group, version);
         spell?.Snapshot(performer);
-        Add(T("Effect"), technique.ResolveDescription());
-        Present(name ?? technique.ResolveName(), T("Technique"), technique.ResolveIcon());
+        Add(T("Effect"), reading.Short);
+        PresentReading(reading, name ?? technique.ResolveName(), T("Technique"), technique.ResolveIcon());
         mainLabel = technique.ResolveName();
         currentDesign = version?.Design;
     }
@@ -193,6 +200,7 @@ internal sealed partial class JournalInspection
     {
         Close();
         var recipe = draft?.Recipe ?? SpellV4Catalog.RecipeFor(definition.Id);
+        var reading = SkillReading.Spell(definition.Id, draft);
         string basis = LMTools.GetOrKey(definition.Label);
         string element = SpellV4Catalog.ResolveElement(recipe).GetName();
         string cost = definition.Cost.ToString("0.##");
@@ -207,9 +215,11 @@ internal sealed partial class JournalInspection
             var design = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
             if (design?.Cadence is { Together: false } cadence && cadence.Interval > 0)
                 Add(T("Interval"), string.Format(T("Seconds"), cadence.Interval * .001f));
+            Add(T("Effect"), reading.Lead);
+            Add(T("Effect"), reading.Mechanism);
             var summary = new SpellV4Summary(definition.Id, draft?.Design);
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
-            Add(T("MayFollow"), summary.Follow);
+            Add(T("MayFollow"), reading.Continuation);
             spell = SpellRehearsal.TryCreate(recipe);
             spell?.Snapshot(performer);
             arenaActor = performer;
@@ -219,7 +229,7 @@ internal sealed partial class JournalInspection
         string label = string.IsNullOrWhiteSpace(name) ? basis : name;
         Sprite icon = UiResources.GetSprite("cultiway/icons/" + definition.Icon) ?? UiResources.GetSprite(UiIcons.Spell);
         string subtitle = label == basis ? element : element + "  ·  " + basis;
-        Present(label, subtitle, icon);
+        PresentReading(reading, label, subtitle, icon);
         mainLabel = basis;
         currentDesign = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
     }
@@ -285,12 +295,14 @@ internal sealed partial class JournalInspection
         {
             arenaActor = owner;
             Add(T("Sealed"), seal.Spell);
+            Add(T("Effect"), seal.Reading?.Short);
+            Add(T("Traits"), seal.Reading?.MovementText);
             Add(T("Power"), seal.Power.ToString("0.##"));
             Add(T("StrokeCost"), MaterialWorkshop.StrokeDemand(item).ToString());
             float scale = MaterialWorkshop.InscriptionScale(item);
             if (scale > 1f) Add(T("Material.Ink"), $"+{scale - 1f:0.#%}");
             if (seal.Affixes != null) Add(T("Traits"), string.Join(" · ", seal.Affixes.Values));
-            Add(T("MayFollow"), seal.Follow);
+            Add(T("MayFollow"), seal.Reading?.Continuation ?? seal.Follow);
             var stored = item.TryGetComponent(out Talisman paper) ? paper.SkillContainer : item.GetComponent<MagicScroll>().SkillContainer;
             if (!stored.IsNull && stored.TryGetComponent(out SkillContainer container))
             {

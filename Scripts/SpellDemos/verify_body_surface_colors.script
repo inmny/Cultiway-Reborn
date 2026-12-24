@@ -62,21 +62,6 @@ foreach (var entry in inspections)
         rows.Add(new { id, faces = slots.Length, colors = colors.Distinct().Count() });
     }
 }
-var catalog = JObject.Parse(File.ReadAllText(Path.Combine(root, "Content/CreatureVisuals/organ_mounts_3d.json")));
-MethodInfo organRead = reader.GetMethod("Read", F, null, new[] { typeof(FormResource), typeof(int) }, null);
-foreach (string id in catalog["Models"].Select(value => (string)value["Form"]).Distinct())
-{
-    FormResource resource = FormResources.Load(id);
-    for (int part = 0; part < resource.Meshes.Length; part++)
-    {
-        Mesh mesh = resource.Meshes[part];
-        var colors = (Color32[])organRead.Invoke(null, new object[] { resource, part });
-        Color32[] original = mesh.colors32;
-        Color tint = resource.Surface(resource.Description.Parts[part].Surface, true).GetColor("_Color");
-        Check(colors.Length == mesh.vertexCount && colors.Select((color, i) => color.Equals((Color32)
-            ((original.Length == 0 ? Color.white : (Color)original[i]) * tint))).All(value => value), id + "/" + part + "保留原逐顶点颜色");
-    }
-}
 // 裁分只改几何布局，原顶点渐变仍沿同一面内位置插值。
 Type surfacePart = typeof(FormNativeRenderSystem).Assembly.GetType("Cultiway.Core.Skills.BodySurfacePart"),
     partition = typeof(FormNativeRenderSystem).Assembly.GetType("Cultiway.Core.Skills.BodySurfacePartition");

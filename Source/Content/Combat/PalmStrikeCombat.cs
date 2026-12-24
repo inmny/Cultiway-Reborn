@@ -21,27 +21,29 @@ internal sealed class PalmStrikeCombat : IActiveAbilityProvider
     /// <param name="output">统一能力集合。</param>
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {
-        if (GeneralSettings.EnableSkillSystems && ConstructedAbilityService.HasBodyFor(caster, ConstructedAbilityService.PalmExecution))
+        if (GeneralSettings.EnableSkillSystems && ActionSimulation.HasBodyFor(caster, ActionSimulation.PalmExecution))
             output.Add(new ActiveAbilityHandle(ProviderId, caster.E));
     }
     /// <summary>现有掌击仍为战斗能力。</summary>
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) => ActiveAbilityChannel.Combat;
-    /// <summary>沿用名称、图标及原地发力规则。</summary>
-    /// <param name="caster">当前身体。</param>
-    /// <param name="handle">能力句柄。</param>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle) => new(
-        "Cultiway.PalmStrike".Localize(), SpriteTextureLoader.getSprite("cultiway/icons/skills/knight/repulse"),
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle) => new(
         ActiveAbilityChannel.Combat, ActiveAbilityTargetMode.Object, ActiveAbilityActivationMode.Instant,
         ActiveAbilityCastMobility.StationaryDuringRecovery);
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle) => new(
+        "Cultiway.PalmStrike".Localize(), SpriteTextureLoader.getSprite("cultiway/icons/skills/knight/repulse"),
+        Execution(caster, handle));
     /// <summary>沿用普通徒手攻击恢复，身体占用由共用执行维护。</summary>
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle) =>
-        !ConstructedAbilityService.HasBodyFor(caster, ConstructedAbilityService.PalmExecution) ? new(ActiveAbilityControlBlockReason.Unavailable) :
+        !ActionSimulation.HasBodyFor(caster, ActionSimulation.PalmExecution) ? new(ActiveAbilityControlBlockReason.Unavailable) :
         caster.Base.attack_timer > 0f ? new(ActiveAbilityControlBlockReason.Cooldown, caster.Base.attack_timer) :
-        ConstructedAbilityService.CanStartBody(caster, ConstructedAbilityService.PalmExecution) ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.Unavailable);
+        ActionSimulation.CanStartBody(caster, ActionSimulation.PalmExecution) ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.Unavailable);
     /// <summary>受理前核对真实身体及恢复状态。</summary>
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
@@ -72,7 +74,7 @@ internal sealed class PalmStrikeCombat : IActiveAbilityProvider
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
     /// <param name="target">实际目标。</param>
-    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) => ConstructedAbilityService.Range(caster, ConstructedAbilityService.PalmExecution, target);
+    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) => ActionSimulation.Range(caster, ActionSimulation.PalmExecution, target);
     /// <summary>没有独立圆形伤害范围。</summary>
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
@@ -85,5 +87,5 @@ internal sealed class PalmStrikeCombat : IActiveAbilityProvider
     public bool TryUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin origin) =>
         CanUse(caster, handle, target) &&
-        ConstructedAbilityService.Start(caster, ConstructedAbilityService.PalmExecution, target, origin);
+        ActionSimulation.Start(caster, ActionSimulation.PalmExecution, target, origin);
 }

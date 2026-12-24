@@ -36,7 +36,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 phase = "折锋墙挡";
             }
 
-            if (ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? caster.kingdom,
+            if (ActionSimulation.TryClipDampenRay(from, to, order.AttackKingdom ?? caster.kingdom,
                     caster.id, out float wardAt, out Vector3 ward) && wardAt < first)
             {
                 point = ward;
@@ -52,7 +52,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>折锋沿用共用三维屏障表面。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>查询敌方屏障的实挡位置，未携带伤害的光签只在此熄灭。</summary>
         /// <param name="from">光签在本段起点的范围。</param><param name="to">光签在本段末端的范围。</param>
@@ -70,7 +70,7 @@ namespace Cultiway.Content.Skills
             if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _))
                 return false;
 
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }
     }

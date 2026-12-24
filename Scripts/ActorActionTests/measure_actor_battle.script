@@ -80,11 +80,11 @@ for (int i = 0; i < (fronts ? 500 : 48); i++)
         // 随机成人的缩放会在第一帧继续变动。固定组给两侧相同的三档体型序列，保留真实骨架与碰撞。
         if (fixedOpening) actor.setActorScale(.09f + .01f * (i % 3));
         actor.data.stamina = 100;
-        ConstructedAbilityService.Learn(actor.GetExtend(), id);
+        ActionLessons.Learn(actor.GetExtend(), id);
     }
     a.addAggro(b); b.addAggro(a);
     a.setAttackTarget(b); b.setAttackTarget(a);
-    pairs.Add((a, b, new ActiveAbilityHandle("content.constructed", a.GetExtend().E, id)));
+    pairs.Add((a, b, new ActiveAbilityHandle("content.body_arts", a.GetExtend().E, id)));
 }
 int hits = 0, starts = 0, openings = 0;
 void Hit(ConstructedContact hit)
@@ -94,15 +94,15 @@ void Hit(ConstructedContact hit)
     if (fixedOpening) contacts.Add(hit);
 }
 void Start(ConstructedCastStarted cast) { if (participants.Contains(cast.SourceId)) starts++; }
-ConstructedAbilityService.ContactConfirmed += Hit;
-ConstructedAbilityService.CastStarted += Start;
+ActionSimulation.ContactConfirmed += Hit;
+ActionSimulation.CastStarted += Start;
 var ms = new List<double>(4096);
 var bytes = new List<long>(4096);
 bool pausedInSample = false;
 var workCounts = new Dictionary<string,long>();
 var counter = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("WorkCounted", F);
 var oldCount = (Action<string,int>)counter?.GetValue(null);
-var diagnostic = verifyContacts ? typeof(ConstructedAbilityService).GetProperty("VerifyPredictions", F) : null;
+var diagnostic = verifyContacts ? typeof(ActionSimulation).GetProperty("VerifyPredictions", F) : null;
 var previousDiagnostic = diagnostic?.GetValue(null);
 void CountBatch(string kind, int count)
 {
@@ -186,8 +186,8 @@ finally
     diagnostic?.SetValue(null, previousDiagnostic);
     observer.SetValue(null, previousObserver);
     stopAllocation();
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastStarted -= Start;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Start;
 }
 if (fixedOpening)
 {

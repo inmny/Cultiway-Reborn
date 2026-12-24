@@ -22,7 +22,7 @@ internal static class WindPruneV4
         Windup = ReleaseAt,
         Duration = FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.ObjectContact, Prune, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.ObjectContact, Prune, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage) { Meaning = new("Prune") }],
     };
 
     /// <summary>排阵时用预估掌高，蓄势时再回到真实手前。</summary>

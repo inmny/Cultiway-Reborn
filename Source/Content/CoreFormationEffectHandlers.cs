@@ -28,8 +28,8 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) || !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage);
+            !TryGetActor(evt.Other, out Actor target) || !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>处理木行中毒，并在击杀自身毒伤目标后恢复生命和灵气。</summary>
@@ -46,8 +46,8 @@ internal static class CoreFormationEffectHandlers
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage);
+            !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>处理水行减速，并把再次命中的同源减速升级为短暂冻结。</summary>
@@ -57,8 +57,8 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) || !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage);
+            !TryGetActor(evt.Other, out Actor target) || !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>处理火行灼烧，并在再次命中同源灼烧时引爆周围敌人。</summary>
@@ -68,11 +68,11 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) || !TryProc(effect, owner)) return;
+            !TryGetActor(evt.Other, out Actor target) || !Eligible(effect, owner)) return;
         Entity skill = CombatStatusEffects.HasStatus(target, StatusEffects.Burn, owner.Base)
             ? CoreFormationSkills.FireEmberBurst
             : CoreFormationSkills.FireBrand;
-        Trigger(effect, owner, skill, target, evt.Damage);
+        if (Trigger(effect, owner, skill, target, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>根据输出伤害积累土行护盾，并在最终伤害阶段消耗护盾。</summary>
@@ -96,7 +96,7 @@ internal static class CoreFormationEffectHandlers
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction || evt.Damage <= 0f ||
-            !TryProc(effect, owner)) return;
+            !Eligible(effect, owner)) return;
         float cap = owner.Base.stats[S.health] * 0.18f;
         float absorbed = evt.Damage * 0.25f * effect.Potency;
         Entity ward = CoreFormationStateService.Apply(owner, effect, status =>
@@ -105,6 +105,7 @@ internal static class CoreFormationEffectHandlers
             remaining = Mathf.Min(cap, remaining + absorbed);
         });
         if (ward.IsNull) return;
+        Commit(effect, owner);
         Trigger(effect, owner, CoreFormationSkills.EarthWard, owner.Base, evt.Damage);
     }
 
@@ -115,8 +116,8 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) || !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage);
+            !TryGetActor(evt.Other, out Actor target) || !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>在角色自行支付的技能完成后按概率净化自身并恢复生命。</summary>
@@ -125,9 +126,8 @@ internal static class CoreFormationEffectHandlers
         ActorExtend owner,
         CoreFormationEffectEvent evt)
     {
-        if (evt.Kind != CoreFormationEffectEventKind.SkillCastCompleted ||
-            evt.FundingSource != SkillCastFundingSource.CasterResources || !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
+        if (evt.Kind != CoreFormationEffectEventKind.SkillCastCompleted || !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength)) Commit(effect, owner);
     }
 
     /// <summary>对命中目标产生一种随机元素的混沌二次反应伤害。</summary>
@@ -137,9 +137,9 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) || !TryProc(effect, owner)) return;
+            !TryGetActor(evt.Other, out Actor target) || !Eligible(effect, owner)) return;
         int element = Randy.randomInt(ElementIndex.Iron, ElementIndex.Entropy + 1);
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(element));
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(element))) Commit(effect, owner);
     }
 
     /// <summary>跟踪连续承受的主元素，并逐步建立最高三成的对应伤害适应。</summary>
@@ -153,7 +153,8 @@ internal static class CoreFormationEffectHandlers
         if (!owner.TryGetComponent(out FormationDamageAdaptation adaptation) || adaptation.Element != element)
             adaptation = new FormationDamageAdaptation { Element = element };
         if (adaptation.ConsecutiveHits < int.MaxValue) adaptation.ConsecutiveHits++;
-        bool strengthened = adaptation.ConsecutiveHits >= 2 && TryProc(effect, owner);
+        bool strengthened = adaptation.ConsecutiveHits >= 2 && Eligible(effect, owner);
+        if (strengthened) Commit(effect, owner);
         if (strengthened) adaptation.Reduction = Mathf.Min(.3f, adaptation.Reduction + .05f * effect.Potency);
         evt.Damage *= 1f - adaptation.Reduction;
         owner.E.AddComponent(adaptation);
@@ -168,8 +169,9 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind == CoreFormationEffectEventKind.SkillCastCompleted)
         {
-            if (evt.FundingSource != SkillCastFundingSource.CasterResources || !TryProc(effect, owner)) return;
+            if (!Eligible(effect, owner)) return;
             if (CoreFormationStateService.Apply(owner, effect).IsNull) return;
+            Commit(effect, owner);
             Trigger(effect, owner, CoreFormationSkills.ReservoirOrb, owner.Base, SkillContext.DefaultStrength);
             return;
         }
@@ -229,13 +231,13 @@ internal static class CoreFormationEffectHandlers
         ActorExtend owner,
         CoreFormationEffectEvent evt)
     {
-        if (evt.Kind != CoreFormationEffectEventKind.SkillCastCompleted ||
-            evt.FundingSource != SkillCastFundingSource.CasterResources) return;
+        if (evt.Kind != CoreFormationEffectEventKind.SkillCastCompleted) return;
         Entity status = effect.Definition.rank >= 2 ? CoreFormationStateService.Find(owner, effect) : default;
         bool empowered = !status.IsNull && status.GetComponent<CoreFormationEchoes>().Remaining > 0;
-        if (!empowered && !TryProc(effect, owner)) return;
-        if (!EchoOneStep(owner, evt.SkillContainer, effect.Potency)) return;
+        if (evt.ReleasedPart == null || !empowered && !Eligible(effect, owner)) return;
+        if (!EchoOneStep(owner, evt.SkillContainer, evt.ReleasedPart)) return;
         if (empowered) status.GetComponent<CoreFormationEchoes>().Remaining--;
+        else Commit(effect, owner);
         Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
     }
 
@@ -249,16 +251,10 @@ internal static class CoreFormationEffectHandlers
             !TryGetActor(evt.Other, out Actor target)) return;
         bool empowered = effect.Definition.rank >= 2 &&
                          !CoreFormationStateService.Find(owner, effect).IsNull;
-        if (empowered)
-        {
-            if (!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill)) return;
-            SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, 1f);
-        }
-        else if (!TryProc(effect, owner))
-        {
-            return;
-        }
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage);
+        if (!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) ||
+            !empowered && !Roll(effect) ||
+            !Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) return;
+        SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, empowered ? 1f : effect.Definition.cooldown);
     }
 
     /// <summary>在近战承伤后反击并推开攻击者。</summary>
@@ -276,15 +272,15 @@ internal static class CoreFormationEffectHandlers
             evt.Damage = limit;
             if (!state.HasComponent<StatusAnimationState>()) return;
             ref var view = ref state.GetComponent<StatusAnimationState>();
-            view.PulseTime = World.world.getCurWorldTime();
+            view.PulseTime = ModClass.I.SubWorldManager.TimeOf(owner.Base);
             view.ContactDirection = TryGetActor(evt.Other, out Actor source)
-                ? (source.current_position - owner.Base.current_position).normalized : Vector2.zero;
+                ? FormationSpace.Direction(owner.Base, source) : Vector2.zero;
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageTaken || evt.IsReaction ||
             !TryGetActor(evt.Other, out Actor attacker) || !IsMelee(owner.Base, attacker, evt.AttackType) ||
-            !TryProc(effect, owner)) return;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, attacker, evt.Damage);
+            !Eligible(effect, owner)) return;
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, attacker, evt.Damage)) Commit(effect, owner);
     }
 
     /// <summary>把超过最大生命八成之一的单次命中化为幻影并短暂隐匿。</summary>
@@ -294,7 +290,8 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.FinalDamageIncoming ||
-            evt.Damage <= owner.Base.stats[S.health] * 0.08f || !TryProc(effect, owner)) return;
+            evt.Damage <= owner.Base.stats[S.health] * 0.08f || !Eligible(effect, owner)) return;
+        Commit(effect, owner);
         evt.Damage = 0f;
         CombatStatusEffects.ApplyStatus(owner.Base, StatusEffects.Concealed, 1.5f, owner.Base);
         Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
@@ -316,10 +313,18 @@ internal static class CoreFormationEffectHandlers
         float released = 0f;
         if (wakan >= maxWakan * .9f && stored < cap && owner.Base.current_tile != null)
         {
-            Vector2Int tile = owner.Base.current_tile.pos;
-            int tileId = WorldWakanService.GetTileId(tile.x, tile.y);
+            var worlds = ModClass.I.SubWorldManager;
             float taken = Mathf.Min(cap - stored, 4f * effect.Potency * evt.DeltaTime);
-            stored += WorldWakanService.WithdrawClean(tileId, taken);
+            if (worlds?.IsAway(owner.Base) == true)
+            {
+                if (worlds.Locate(owner.Base, out var space, out _))
+                    stored += space.WithdrawClean(taken);
+            }
+            else
+            {
+                Vector2Int tile = owner.Base.current_tile.pos;
+                stored += WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(tile.x, tile.y), taken);
+            }
         }
         else if (wakan < maxWakan * .3f && stored > 0f)
         {
@@ -353,9 +358,9 @@ internal static class CoreFormationEffectHandlers
             owner.E.AddComponent(momentum);
             return;
         }
+        if (!Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength)) return;
         owner.E.RemoveComponent<FormationDragonMomentum>();
-        SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
-        Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
+        Commit(effect, owner);
     }
 
     /// <summary>在致命伤阶段保留生命；混沌归墟覆盖灵胎并附带净化和隐匿。</summary>
@@ -408,8 +413,8 @@ internal static class CoreFormationEffectHandlers
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
             phase.HitCooldown > 0f || !TryGetActor(evt.Other, out Actor target)) return;
-        phase.HitCooldown = 1f;
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(phase.Element));
+        if (Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(phase.Element)))
+            phase.HitCooldown = 1f;
     }
 
     /// <summary>判断一个以当前战斗目标为环境依据的主动形态是否值得准备。</summary>
@@ -422,15 +427,13 @@ internal static class CoreFormationEffectHandlers
                SkillTargetRelationResolver.IsHostile(owner.Base, target);
     }
 
-    /// <summary>判断概率和普通内部冷却，并在成功时写入定义冷却。</summary>
-    private static bool TryProc(
-        in CoreFormationResolvedEffect effect,
-        ActorExtend owner)
-    {
-        if (!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) || !Roll(effect)) return false;
+    /// <summary>只检查概率和普通内部冷却，尚未消费。</summary>
+    private static bool Eligible(in CoreFormationResolvedEffect effect, ActorExtend owner) =>
+        SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) && Roll(effect);
+
+    /// <summary>只在成功受理后提交本族冷却。</summary>
+    private static void Commit(in CoreFormationResolvedEffect effect, ActorExtend owner) =>
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
-        return true;
-    }
 
     /// <summary>只执行效果概率判定，不修改任何运行时计时器。</summary>
     private static bool Roll(in CoreFormationResolvedEffect effect)
@@ -477,22 +480,21 @@ internal static class CoreFormationEffectHandlers
     {
         if (attackType != AttackType.Weapon) return false;
         float range = 2.5f + owner.stats[S.size] + attacker.stats[S.size];
-        return Toolbox.SquaredDistVec2Float(owner.current_position, attacker.current_position) <= range * range;
+        return FormationSpace.Together(owner, attacker, out _, out var first, out var second) &&
+               ((Vector2)(first - second)).sqrMagnitude <= range * range;
     }
 
-    /// <summary>让技能容器以预付费方式对当前目标或自身位置回响一个施放步骤。</summary>
-    private static bool EchoOneStep(ActorExtend owner, Entity skill, float strength)
+    /// <summary>只借用真实施放的当前阵位，放出后报告一份预付效果。</summary>
+    private static bool EchoOneStep(ActorExtend owner, Entity skill, Core.Skills.Spells.SpellInstance part)
     {
-        if (skill.IsNull || !skill.IsAvailable() || !skill.HasComponent<SkillContainer>()) return false;
-        SkillCastPlan plan;
-        BaseSimObject target = owner.Base.has_attack_target ? owner.Base.attack_target : null;
-        if (!target.isRekt())
-            plan = SkillCastPlanner.CreatePlan(owner, skill, target, 1);
-        else
-            plan = SkillCastPlanner.CreatePointPlan(owner, skill, owner.Base.GetSimPos(), 1);
-        if (plan.Steps.Count == 0) return false;
-        return ModClass.I.SkillServices.StartSkillSequence(owner, skill, plan, strength,
-            funding_source: SkillCastFundingSource.Prepaid, attack_kingdom: owner.Base.kingdom);
+        if (skill.IsNull || part.Step.World is not Combat.SkillV4.WorldSpellCast cast) return false;
+        var identity = owner.Base.data;
+        return cast.Echo(part, _ =>
+        {
+            if (owner.Base?.data == identity && !skill.IsNull && owner.Base.isAlive())
+                owner.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.Prepaid,
+                    SkillCastRuntimeData.Create(1f, DamageOrigin.Reaction));
+        });
     }
 
     /// <summary>把一次被动形成效果提交为跟踪明确目标的标准预付费技能。</summary>
@@ -500,7 +502,7 @@ internal static class CoreFormationEffectHandlers
         in CoreFormationResolvedEffect effect,
         ActorExtend owner,
         Entity skill,
-        BaseSimObject target,
+        Actor target,
         float strength,
         ElementComposition? element = null)
     {
@@ -508,6 +510,25 @@ internal static class CoreFormationEffectHandlers
             ? SkillCastRuntimeData.Create(effect.Potency, DamageOrigin.Reaction, element.Value)
             : SkillCastRuntimeData.Create(effect.Potency, DamageOrigin.Reaction);
         if (owner?.Base == null || owner.Base.isRekt() || skill.IsNull || target.isRekt()) return false;
+        if (!FormationSpace.Together(owner.Base, target, out var space, out var from, out var to)) return false;
+        if (space != null)
+        {
+            if (space.Combat?.Scene is not { Closed: false } scene) return false;
+            return ModClass.I.SkillServices.EmitSkill(new SkillEmission
+            {
+                Scene = scene, Source = owner.Base, SpatialSource = owner.Base, Target = target,
+                SkillContainer = skill, SourcePos = from, TargetPos = to, HasSourcePosition = true,
+                Strength = strength, PowerLevel = owner.GetPowerLevel(), AttackKingdom = owner.Base.kingdom,
+                RuntimeData = runtimeData
+            });
+        }
+        var source = owner.Base;
+        var sourceId = source.id;
+        var targetId = target.id;
+        runtimeData.WorldScope = new ConstructionWorldScope(
+            () => source.data?.id == sourceId && target.data?.id == targetId &&
+                  FormationSpace.Together(source, target, out var current, out _, out _) && current == null,
+            (_, _) => true);
         var plan = new SkillCastPlan();
         plan.Steps.Add(new SkillCastStep(target, 0f));
         return ModClass.I.SkillServices.QueueSkillSequence(

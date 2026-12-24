@@ -1,0 +1,222 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+// 从同一次编译读取配方、文字、实际图标、演武分层和回执，外部只合成显示层。
+var list=new List<(string basis,object compiled,string family)>();
+string[] bases={"v4.spirit_blade","v4.fireball"};
+foreach(string basis in bases)
+{
+    list.Add((basis,null,"base"));
+    for(int i=0;i<8;i++)
+    for(int n=0;n<6;n++)
+    {
+        int count=3+(n%3)*2;
+        var draft=new{Rules=3,Basis=basis,Swarm=new{From=i,To=(i+n+1)%8,Window=(count-1)*100,Beat=100,Wave=n%3+1,
+            Shift=400,Spacing=130,Distribute=false,Bond=n%5,Returns=n==4?1:0},
+            Companions=n==5?new[]{bases.First(b=>b!=basis)}:null,
+            Follow=n>=3?"v4.fire_pillar":null,AutoFollow=n>=3,On=n>=3?SpellEventKind.Damage:SpellEventKind.None,
+            DamageFrequency=n>=3?n-2:0};
+        list.Add((basis,Build(draft),"swarm"));
+    }
+    var allowed=(string[])catalog.GetMethod("AffixOptions",flags).Invoke(null,new object[]{basis});
+    foreach(var trait in new[]{"flank_flight","dive_flight","return_sweep","remote_release","array_release","gate_release"})
+        if(allowed.Contains(trait))list.Add((basis,Build(new{Rules=3,Basis=basis,Affixes=new[]{trait}}),trait));
+    for(int f=1;f<=3;f++)
+        list.Add((basis,Build(new{Rules=3,Basis=basis,Follow="v4.fire_pillar",On=SpellEventKind.Damage,AutoFollow=true,DamageFrequency=f}),"follow"));
+}
+var random=new System.Random(8171);
+string[] available={"v4.spirit_blade","v4.fireball","v4.water_orb","v4.metal_needles","v4.fire_pillar","v4.water_lash","v4.lightning","v4.frost_bank"};
+var taken=new HashSet<string>(list.Select(t=>t.compiled==null?t.basis:(string)Read(t.compiled,"Id")));
+foreach(var key in available.Skip(2).Concat(new[]{"v4.water_veil","v4.poison_pool","v4.fire_tornado","v4.blizzard_vortex","v4.black_hole","v4.spring_well","v4.time_stop","v4.thunder_cloud"}))
+    if(Book(key)!=null)list.Add((key,null,"base"));
+int valid=0;
+for(int attempt=0;attempt<6000&&valid<1000;attempt++)
+{
+    string basis=available[random.Next(available.Length)];
+    var affixes=(string[])catalog.GetMethod("AffixOptions",flags).Invoke(null,new object[]{basis});
+    var allowed=affixes.Where(a=>a.EndsWith("_release")||a.EndsWith("_flight")).ToArray();
+    int parts=random.Next(2,9);
+    bool follow=random.Next(3)!=0;
+    var spec=new{Rules=3,Basis=basis,Affixes=allowed.Length>0&&random.Next(3)==0?new[]{allowed[random.Next(allowed.Length)]}:Array.Empty<string>(),
+        Swarm=new{From=random.Next(8),To=random.Next(8),Window=(parts-1)*110,Beat=110,Wave=random.Next(1,parts+1),Spacing=100,Shift=360},
+        Follow=follow?new[]{"v4.fire_pillar","v4.lightning","v4.frost_bank"}[random.Next(3)]:null,
+        AutoFollow=follow,On=follow?SpellEventKind.Damage:SpellEventKind.None,DamageFrequency=follow?random.Next(1,4):0};
+    object result;
+    try { result=Build(spec); }
+    catch(TargetInvocationException error) when(error.InnerException is InvalidDataException){continue;}
+    if(!taken.Add((string)Read(result,"Id")))continue;
+    list.Add((basis,result,"random"));
+    valid++;
+}
+Check(valid==1000,"random");
+var records=new List<object>();
+var identities=new HashSet<string>();
+var painter=Find("EmblemPainter");
+void Sheet(object page,string file)
+{
+    var image=new Texture2D(256,112,TextureFormat.RGBA32,false);
+    var pixels=new Color32[256*112];
+    int col=0;
+    foreach(int n in new[]{16,24,32,48,64})
+    for(int frame=0;frame<(n==64?4:1);frame++)
+    {
+        var sprite=Draw(page,n,frame);
+        var brush=Activator.CreateInstance(painter,flags,null,new object[]{icons.GetField("ink",flags).GetValue(null),Read(page,"Emblem"),n,frame},null);
+        var data=(Color32[])painter.GetMethod("Paint",flags).Invoke(brush,null);
+        Check(sprite.texture.width==n&&data.Any(c=>c.a>100),file);
+        int left=n==64?frame*64:col;
+        if(n<64)col+=n;
+        for(int y=0;y<n;y++)Array.Copy(data,y*n,pixels,(y+(n==64?0:64))*256+left,n);
+    }
+    image.SetPixels32(pixels);
+    File.WriteAllBytes(file,image.EncodeToPNG());
+    UnityEngine.Object.Destroy(image);
+}
+var human=AssetManager.actor_library.get("human");
+var animation=DynamicActorSpriteCreatorUI.getContainerForUI(human,true,human.texture_asset);
+var sprite=DynamicActorSpriteCreatorUI.getUnitSpriteForUI(human,animation.walking.frames[0],animation,true,ActorSex.Male,
+    human.getDefaultPhenotypeAsset().phenotype_index,1,WildKingdomsManager.neutral.getColor(),11L,2);
+// 原版的动态图集在当前帧结束时批量提交。首帧直接 Blit 可能读到未上传的灰色方块。
+await Game.NextFrame();
+await Game.NextFrame();
+var rect=sprite.textureRect;
+var prev=RenderTexture.active;
+var tmp=RenderTexture.GetTemporary(sprite.texture.width,sprite.texture.height);
+Graphics.Blit(sprite.texture,tmp);
+RenderTexture.active=tmp;
+var tex=new Texture2D((int)rect.width,(int)rect.height,TextureFormat.RGBA32,false);
+if (sprite.texture.isReadable)
+    tex.SetPixels(sprite.texture.GetPixels((int)rect.x,(int)rect.y,tex.width,tex.height));
+else tex.ReadPixels(rect,0,0,false);
+File.WriteAllBytes(Path.Combine(folder,"actor.png"),tex.EncodeToPNG());
+RenderTexture.active=prev;
+RenderTexture.ReleaseTemporary(tmp);
+UnityEngine.Object.Destroy(tex);
+// 固定前一百个随机样本在完整演武卷中，额外九百式复用同一组采样，保留画稿与说明。
+foreach(var pair in list)
+{
+    object item=pair.compiled;
+    string id=item==null?pair.basis:(string)Read(item,"Id");
+    Check(identities.Add(id),id);
+    var page=Book(id,item);
+    var facts=Read(page,"Facts");
+    var emblem=Read(page,"Emblem");
+    string stem=Path.Combine(folder,records.Count.ToString());
+    bool capture=records.Count<list.Count-valid+100;
+    object recipe=item==null?catalog.GetMethod("RecipeFor",flags).Invoke(null,new object[]{id}):Read(item,"Recipe");
+    using var session=(IDisposable)api.GetMethod("TryCreate",flags).Invoke(null,new[]{recipe});
+    Check(session!=null,"no session "+pair.basis+id);
+    var scene=Read(session,"Scene");
+    var frames=new List<object>();
+    if (!capture)
+    {
+        for(int tick=0;tick<360&&!(bool)Read(session,"Finished");tick++)
+            api.GetMethod("Advance",flags).Invoke(session,new object[]{.05f});
+    }
+    else
+    {
+        const int W=192,H=160,Cols=6,Rows=9;
+        var strip=new Texture2D(W*Cols,H*Rows*2,TextureFormat.RGBA32,false);
+        strip.SetPixels32(new Color32[W*H*Cols*Rows*2]);
+        var resize=RenderTexture.GetTemporary(W,H);
+        var previous=RenderTexture.active;
+        try
+        {
+            for(int i=0;i<240 && !(bool)Read(session,"Finished");i++)
+            {
+                api.GetMethod("Advance",flags).Invoke(session,new object[]{.05f});
+                if(i%(i<68?2:i<112?4:16)!=0 || frames.Count>=Rows*Cols)continue;
+                for(int layer=0;layer<2;layer++)
+                {
+                    Graphics.Blit((RenderTexture)Read(session,layer==0?"Ground":"Image"),resize);
+                    RenderTexture.active=resize;
+                    strip.ReadPixels(new Rect(0,0,W,H),frames.Count%Cols*W,(Rows*2-1-layer*Rows-frames.Count/Cols)*H,false);
+                }
+                var view=(Rect)Read(session,"View");
+                var actors=new List<object>();
+                foreach(var fighter in (IEnumerable)Read(scene,"Fighters"))
+                {
+                    var foot=(Vector3)Read(fighter,"Foot");
+                    var point=((Vector2)foot-view.min+Vector2.up*foot.z*.83f)*(W/view.width);
+                    actors.Add(new{x=point.x,y=H-point.y,w=W/view.width*1.64f,r=Read(fighter,"FacingRight"),hp=Read(fighter,"Health"),max=Read(fighter,"Maximum")});
+                }
+                frames.Add(new{t=Read(scene,"Time"),actors,hits=Read(scene,"HealthLost"),follow=Read(scene,"FollowUps")});
+            }
+            File.WriteAllBytes(stem+"-frames.png",strip.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active=previous;
+            RenderTexture.ReleaseTemporary(resize);
+            UnityEngine.Object.Destroy(strip);
+        }
+    }
+    Check((bool)Read(session,"Finished"),id+" not settled");
+    records.Add(new{id,pair.basis,pair.family,name=Read(page,"Name"),cost=Read(page,"Cost"),description=Read(page,"Body"),search=Read(page,"Search"),
+        motion=Read(page,"MovementText"),next=Read(page,"Continuation"),signature=Read(emblem,"Signature"),
+        count=Read(facts,"Count"),waves=Read(facts,"Waves"),layout=Read(facts,"Layout"),to=Read(facts,"Destination")?.ToString(),
+        bond=Read(facts,"Bond").ToString(),route=Read(facts,"Route").ToString(),source=Read(facts,"Source")?.ToString(),
+        returns=Read(facts,"Returns"),other=Read(emblem,"Other"),hits=Read(scene,"HealthLost"),follow=Read(scene,"FollowUps"),
+        events=Read(session,"Events").ToString(),frames});
+    await Game.NextFrame();
+}
+File.WriteAllText(Path.Combine(folder,"gallery.json"),JsonConvert.SerializeObject(records));
+int written=0;
+var groupBook=new List<object>();
+void SavePage(object page,string group,string kind)
+{
+    Check(!string.IsNullOrWhiteSpace((string)Read(page,"Body")),"missing body: "+Read(page,"Id"));
+    Sheet(page, Path.Combine(folder,"ink-"+written+".png"));
+    groupBook.Add(new{i=written++,id=Read(page,"Id"),name=Read(page,"Name"),body=Read(page,"Body"),mechanism=Read(page,"Mechanism"),search=Read(page,"Search"),basis=Read(Read(page,"Emblem"),"Basis"),signature=Read(Read(page,"Emblem"),"Signature"),group,kind,cost=Read(page,"Cost")});
+}
+foreach(var p in list)
+{
+    SavePage(Book(p.compiled==null?p.basis:(string)Read(p.compiled,"Id"),p.compiled),"",p.family);
+    if(written%12==0)await Game.NextFrame();
+}
+foreach(object row in definitions)
+{
+    SavePage(Book((string)Read(Read(row,"Item1"),"Id")),"","spell");
+    if(written%12==0)await Game.NextFrame();
+}
+foreach(string group in new[]{"spear","sword","shield","axe","hammer","bow"})
+foreach(var asset in KnightTechniqueCatalog.GetByWeaponGroup(group))
+{
+    SavePage(reader.GetMethod("Technique",flags).Invoke(null,new object[]{asset,group,null}),group,"weapon");
+    if(written%12==0)await Game.NextFrame();
+}
+File.WriteAllText(Path.Combine(folder,"proof.json"),JsonConvert.SerializeObject(groupBook));
+
+return new{folder,count=records.Count,written,valid};

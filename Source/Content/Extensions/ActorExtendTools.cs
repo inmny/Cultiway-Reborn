@@ -295,22 +295,26 @@ public static class ActorExtendTools
         if (!GeneralSettings.EnableSkillSystems || ae?.Base?.data == null || !ae.Base.isAlive()) return false;
         var book = ae.GetMainCultibook();
         if (book == null || !ae.HasComponent<ActorCultibookState>() ||
-            (book.SkillPool?.Count ?? 0) == 0 && (book.ConstructionPool?.Count ?? 0) == 0)
+            (book.SkillPool?.Count ?? 0) == 0)
             return false;
 
         ref var state = ref ae.GetComponent<ActorCultibookState>();
         state.InitSkillProgress();
-        if (ConstructedAbilityService.TryComprehend(ae, book, ref state)) return true;
-        if (!LearnedSpellV4Abilities.Available(ae) || book.SkillPool == null) return false;
-
-        int level = ae.GetCultisys<Xian>().CurrLevel;
+        int level = LearnedSpellV4Abilities.StudyLevel(ae);
         var known = LearnedSpellV4Abilities.KnownRecipes(ae);
         foreach (var entry in book.SkillPool)
         {
             if (entry == null || entry.SkillContainer.IsNull ||
                 !entry.SkillContainer.TryGetComponent(out SkillContainer skill) ||
-                !LearnedSpellV4Abilities.IsRecipe(skill.SkillEntityAssetID) || known.Contains(skill.SkillEntityAssetID) ||
                 state.MainMastery < entry.MasteryThreshold || level < entry.LevelRequirement) continue;
+
+            string id = skill.SkillEntityAssetID;
+            if (ActionLessons.Contains(id))
+            {
+                if (!ActionLessons.CanLearn(ae, id) || ActionLessons.Knows(ae, id)) continue;
+            }
+            else if (!LearnedSpellV4Abilities.IsRecipe(id) || known.Contains(id) ||
+                     !LearnedSpellV4Abilities.HasSource(ae, entry.SkillContainer)) continue;
 
             int skillId = entry.SkillContainer.Id;
             var progress = state.SkillProgress;

@@ -172,14 +172,6 @@ public partial class ArtifactAbilities
             alpha = .93f,
             loop = false,
         };
-        ArtifactLocalVisualCue manifestation = new(ArtifactLocalVisualKind.Flame)
-        {
-            anchor = ArtifactVisualAnchorKind.Target,
-            color_role = ArtifactVisualColorRole.Glow,
-            scale = .053f,
-            alpha = .88f,
-            loop = false,
-        };
         ArtifactProjectionVisualCue growth = new()
         {
             anchor = ArtifactVisualAnchorKind.Artifact,
@@ -197,7 +189,6 @@ public partial class ArtifactAbilities
                 "artifact.spirit.awakened",
                 ArtifactVisualStackPolicy.Independent)
             .Signal("spirit_awaken", awakening, .68f)
-            .Signal("spirit_manifest", manifestation, .58f)
             .Signal(
                 "spirit_growth",
                 growth,

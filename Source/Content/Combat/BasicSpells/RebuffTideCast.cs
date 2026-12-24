@@ -68,7 +68,7 @@ internal static class RebuffTideCast
     {
         if (checkSupport && cast.Local == null)
         {
-            var terrain = ConstructedAbilityService.BodyTerrain;
+            var terrain = CombatTerrain.BodyTerrain;
             float height = SpatialActorPose.Height(actor);
             float baseHeight = terrain?.Sample(start.x, start.y) ?? 0f;
             float lastOpen = 0f;

@@ -1,5 +1,4 @@
 // 正式存读用相同的一对人物和各批已经验证过的三件原物。
-const string fieldForm = "suppression_field";
 var fieldAsset = ArtifactAbilities.SuppressionField;
 var pearlAsset = ArtifactAbilities.FivePhasePearlStrike;
 var robeAsset = ArtifactAbilities.HeavenlyConcealment;
@@ -26,7 +25,7 @@ object Record(ActorExtend owner, Entity item, string id)
         remaining = id == pearlAsset.id ? state.GetInteger("pulses_remaining") : 0
     };
 }
-bool Shows(string form) => FormVisualScene.Instances.Any(view => view.Resource.Description.Id == form);
+bool Deployed() => Cultiway.ModClass.I.W.Query<ArtifactDeployment>().Entities.Any();
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F).GetValue(null);
 bool Veil() => meshes.Cast<object>().Any(item => (bool)Field(item, "PixelFx") && (string)Field(item, "EffectId") == "cultiway:artifact/veil");
 Entity MakeItem(ActorExtend owner, ArtifactShapeAsset shape, ArtifactAbilityAsset asset, params ArtifactAtomAsset[] atoms)
@@ -86,9 +85,9 @@ try
             activity = Entry(pearl, pearlAsset.id).activity_kind,
             cooldown = Entry(pearl, pearlAsset.id).cooldown_until
         });
-        await WaitFor(() => Shows(fieldForm) && PearlProjectiles(source).Any() && Veil(), .95f);
+        await WaitFor(() => Deployed() && PearlProjectiles(source).Any() && Veil(), .95f);
         int remaining = Entry(pearl, pearlAsset.id).GetInteger("pulses_remaining");
-        Check(Shows(fieldForm) && PearlProjectiles(source).Any() && Veil() && CombatStatusEffects.HasStatus(source, StatusEffects.Concealed) &&
+        Check(Deployed() && PearlProjectiles(source).Any() && Veil() && CombatStatusEffects.HasStatus(source, StatusEffects.Concealed) &&
               sword.HasComponent<ArtifactDeployment>() && remaining > 0 &&
               remaining < Definition(pearl, pearlAsset.id).GetInteger("pulse_count"),
             "原剑法域、未结束的连珠和遁形同时存在", remaining);
@@ -113,7 +112,7 @@ try
         Config.paused = true;
         await Game.WaitUntil(Boundary, 1800);
         await Game.NextFrame();
-        Check(!Shows(fieldForm) && !PearlProjectiles(source).Any() && !Veil() &&
+        Check(!Deployed() && !PearlProjectiles(source).Any() && !Veil() &&
             !Cultiway.ModClass.I.W.Query<ArtifactDeployment>().Entities.Any(), "切换原场景清除旧活动和显示");
         return new { passed = true, process, archive = path };
     }
@@ -141,7 +140,7 @@ try
           Vector2.Distance(ArtifactManifestationTools.ResolveWorldAnchor(restoredSword, ArtifactBodyAnchorKind.ForwardTip), center) < .02f &&
           CombatStatusEffects.HasStatus(restored, StatusEffects.Concealed) &&
           Mathf.Abs(restoredOwner.GetCultisys<Xian>().wakan - (float)saved["wakan"]) < .002f &&
-          !Shows(fieldForm) && !PearlProjectiles(restored).Any(),
+          !Deployed() && !PearlProjectiles(restored).Any(),
         "部署与真正隐匿保留，上一进程的单轮形体未重播");
     foreach (Actor actor in World.world.units.getSimpleList()) CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
     restored.attack_timer = foe.attack_timer = 999f;
@@ -154,7 +153,7 @@ try
         if (value.SourceId == restored.id && value.AbilityId == fieldAsset.id)
             resumed.Add(value);
     }
-    ConstructedAbilityService.CastStarted += Started;
+    ActionSimulation.CastStarted += Started;
     try
     {
         int left = (int)saved["pearl"]["remaining"];
@@ -187,7 +186,7 @@ try
     }
     finally
     {
-        ConstructedAbilityService.CastStarted -= Started;
+        ActionSimulation.CastStarted -= Started;
     }
     return new { passed = true, process };
 }

@@ -43,7 +43,6 @@ public sealed class ArtifactSummonSystem : QuerySystem<ActorBinder, ArtifactSumm
                     ArtifactAreaDrawing.Show(new ArtifactAbilityExecutionContext(summon.controller, summon.artifact, default),
                         ArtifactAbilities.SpiritHostManifestation, new SpellEvent(SpellEventKind.Expired,
                             SpatialActorPose.Foot(spirit), spirit.id));
-                Visuals.ActorManifestationVisual.Show(spirit, false);
                 expired[i].dieAndDestroy(AttackType.None);
             }
         }

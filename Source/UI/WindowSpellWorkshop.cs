@@ -236,6 +236,12 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         var design = showingOriginal ? initial : draft;
         var plan = showingOriginal ? saved : compiled;
         inspection.ShowDraft(design, plan, showingOriginal);
+        SkillReading Describe(CompiledSpellV4 item) => technique != null
+            ? SkillReading.Technique(technique, design.WeaponGroup, item)
+            : SkillReading.Spell(item?.Id ?? design.Basis, item);
+        var reading = Describe(plan);
+        UiTooltip.Set(metrics.gameObject, reading.Name, showingOriginal || !Changed
+            ? reading.Body : reading.Difference(Describe(saved)));
         var recipe = plan?.Recipe ?? SpellV4Catalog.RecipeFor(design.Basis);
         float cost = technique != null ? plan?.Knight.Cost ?? technique.VigorCost :
             plan?.Definition.Cost ?? (SpellV4Catalog.TryGet(design.Basis, out var basis) ? basis.Cost : 0f);
@@ -417,7 +423,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
     {
         SpellV4Catalog.TryGet(id, out var spell);
         string variant = Variant(id);
-        return new(UiResources.GetSprite("cultiway/icons/" + spell.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
+        return new(SkillIcons.For(id,followCatalog.IconSize) ?? UiResources.GetSprite("cultiway/icons/" + spell.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
             SpellName(id), variant.Length > 0 ? variant : $"{JournalInspection.T("Resource")} {spell.Cost:0.##}",
             draft.Follow == id ? "+" : null);
     }

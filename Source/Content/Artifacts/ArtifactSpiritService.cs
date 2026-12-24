@@ -87,6 +87,8 @@ public static class ArtifactSpiritService
         if (!extend.TryGetComponent(out ArtifactSpiritAvatar avatar) ||
             !avatar.recover_on_death || !avatar.artifact.IsAvailable()) return;
         ref ArtifactSpiritState state = ref avatar.artifact.GetComponent<ArtifactSpiritState>();
+        // 同一化身阵亡后，原版还可能在清除遗体时再次通知。复苏只从首次死亡计时。
+        extend.E.GetComponent<ArtifactSpiritAvatar>().recover_on_death = false;
         state.recovery_until = System.Math.Max(
             state.recovery_until,
             World.world.getCurWorldTime() + avatar.recovery_duration);

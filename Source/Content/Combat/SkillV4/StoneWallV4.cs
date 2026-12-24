@@ -15,6 +15,7 @@ internal static class StoneWallV4
 {
     internal static SpellRecipe Recipe { get; } = new(new WallShape())
     {
+        Gesture = SpellGesture.Wall,
         Origin = SpellOrigins.AtSlot,
         ConstructedBarrier = Resistance,
         Windup = Warning,
@@ -96,7 +97,7 @@ internal static class StoneWallV4
             if (!RaiseTracked(cast.Caster, target, normal, size, appearance, true, out barrier)) return false;
             terraced = appearance.Target >= 3f;
             IsPresent = true;
-            ConstructedAbilityService.ActionConfirmed += Observe;
+            ActionSimulation.ActionConfirmed += Observe;
             pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, centre, direction: normal)));
             return true;
         }
@@ -109,7 +110,7 @@ internal static class StoneWallV4
                 IsPresent = false;
             if (fact.Kind != AbilityActionEventKind.Contact || fact.ContactKind != AbilityActionContactKind.Ability)
                 return;
-            clash = ConstructedAbilityService.StoneWallContactHeight(fact.Point);
+            clash = ActionSimulation.StoneWallContactHeight(fact.Point);
             outward = Vector2.Dot((Vector2)clash - centre, normal) >= 0f ? normal : -normal;
             clashTime = cast.Visuals.Clock;
             if (terraced) SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, clash);
@@ -145,7 +146,7 @@ internal static class StoneWallV4
 
         public void Dispose()
         {
-            ConstructedAbilityService.ActionConfirmed -= Observe;
+            ActionSimulation.ActionConfirmed -= Observe;
             drawing?.Dispose();
         }
     }

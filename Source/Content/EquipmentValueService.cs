@@ -37,7 +37,7 @@ public static class EquipmentValueService
             bonus += MagicSetting.MagicStaffWeaponPreferenceBonus;
         if (actorExtend.HasCultisys<Knight>() && MatchesMasteredKnightStyle(actorExtend, asset))
             bonus += KnightSetting.KnightWeaponPreferenceBonus;
-        if (asset.id == ShieldEquipment.IronId && ConstructedAbilityService.KnowsHeldGuard(actorExtend, "shield"))
+        if (asset.id == ShieldEquipment.IronId && ActionLessons.KnowsHeldGuard(actorExtend, "shield"))
             bonus += 15;
         return bonus;
     }

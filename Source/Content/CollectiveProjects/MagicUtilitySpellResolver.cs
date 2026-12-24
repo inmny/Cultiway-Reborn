@@ -225,7 +225,7 @@ internal static class MagicUtilitySpellResolver
             Vector3 point = option.TargetPoint(target);
             if (option.Construction.Body != null &&
                 !ActiveAbilityService.CanUse(option.Caster, option.Ability, new ActiveAbilityTarget(null, point))) return 0f;
-            if (!ConstructedAbilityService.TryPreviewWorld(option.Caster, option.Construction,
+            if (!ActionSimulation.TryPreviewWorld(option.Caster, option.Construction,
                     point, out var preview)) return 0f;
             option = option.WithPreview(preview, target);
             return CityMagicUtilityProjectRules.EvaluateConstructed(option, payload, allowed, futureFarmTiles);
@@ -312,7 +312,7 @@ internal static class MagicUtilitySpellResolver
         out MagicUtilitySpellOption option)
     {
         option = default;
-        if (ConstructedAbilityService.TryWorldProjectAbility(caster, ability, out var plan, out float cost))
+        if (ActionSimulation.TryWorldProjectAbility(caster, ability, out var plan, out float cost))
         {
             string action = CityMagicUtilityProjectRules.ActionFor(requiredEffect);
             if (!CityMagicUtilityProjectRules.AcceptsConstruction(plan, action)) return false;

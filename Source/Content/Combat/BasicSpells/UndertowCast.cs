@@ -84,7 +84,7 @@ internal static class UndertowCast
             target.dirty_current_tile = true;
             target.checkIsInLiquid();
             target.updatePos();
-            ConstructedAbilityService.NotifyActorChanged(target);
+            ActionSimulation.NotifyActorChanged(target);
             stop = target.current_position;
         }
         else stop = start;
@@ -138,12 +138,12 @@ internal static class UndertowCast
                 !TileIsOpen(map.GetTile(column, row), scope)) return false;
         }
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float height = SpatialActorPose.Height(actor);
         return BodyLocomotion.CanTranslate(start, end, height, terrain) &&
-            ConstructedAbilityService.GroundMovementAllowed(actor, start, end, height);
+            ActionSimulation.GroundMovementAllowed(actor, start, end, height);
     }
 
     /// <summary>求线段与一个地块在单轴上重叠的时段，碰到边角也算。</summary>

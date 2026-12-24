@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>把雷掌的短掌路交给共用的实体屏障查询。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>按掌路的实际高度查询敌方屏障，查询本身不消耗屏障。</summary>
     /// <param name="from">掌路起点及相对地面的高度。</param>

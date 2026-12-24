@@ -35,7 +35,7 @@ internal static class WaterPressV4
         Effects =
         [
             new(SpellEventKind.Actor, PushFoot, SpellRepeat.OncePerPart,
-                emits: SpellEventKind.Arrived | SpellEventKind.Blocked | SpellEventKind.Interrupted),
+                emits: SpellEventKind.Arrived | SpellEventKind.Blocked | SpellEventKind.Interrupted) { Meaning = new("Push") },
         ],
     };
 

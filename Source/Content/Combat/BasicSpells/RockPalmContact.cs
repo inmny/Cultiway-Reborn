@@ -83,7 +83,7 @@ internal static partial class RockPalmCast
             hard = IsSolid(tile);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, sourceId,
+        if (ActionSimulation.TryClipCrossBlades(from, to, kingdom, sourceId,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < closest)
         {
             closest = barrierAt;

@@ -69,8 +69,8 @@ void Paid(ActorExtend actor, in WakanMutation change)
 }
 
 WakanResourceService.RegisterMutationCommitted(Paid);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 bool naturalRestore = Cultiway.Const.GeneralSettings.EnableNaturalWakanRestore;
 try
 {
@@ -135,6 +135,6 @@ finally
 {
     payment.SetValue(null, previous);
     Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(naturalRestore);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
 }

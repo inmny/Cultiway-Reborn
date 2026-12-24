@@ -10,27 +10,7 @@ import zlib
 
 from common import PROJECT, write_json
 
-SCRIPTS = Path(__file__).parent
-FIXTURE = 'Scripts/WorldSaveTests/Fixtures/world-format-1'
-IMPORTS = ('using Friflo.Engine.ECS;\nusing Cultiway.Content.Artifacts;\nusing Cultiway.Content.Artifacts.Baibao;\n'
-           'using Cultiway.Content.Extensions;\nusing Cultiway.Content.Libraries;\n'
-           'using Cultiway.Core.Components;\nusing Cultiway.Core.Skills;\n'
-           'using Cultiway.Core.Skills.Components;\n')
-
-
-def world_helpers(output, world, restore=False):
-    helpers = (SCRIPTS / 'verify_body_footwork.script').read_text().split('var bindingType =', 1)[0]
-    helpers = helpers.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")', json.dumps(str(output)))
-    helpers = helpers.replace(f'Path.Combine(root, "{FIXTURE}")', json.dumps(str(world)))
-    helpers = helpers.replace(',\n        busy = BodyControlState.IsBusy(a.id)', '')
-    helpers = helpers.replace('var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild',
-                              'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
-                              'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
-    if restore:
-        # 读回时先核对恢复报告与原件，随后再冻结对练对象。
-        begin = helpers.index('foreach (Actor a in World.world.units.getSimpleList().ToArray())')
-        helpers = helpers[:begin] + helpers[helpers.index('Actor Make(', begin):]
-    return helpers
+from action_scene import FIXTURE, IMPORTS, SCRIPTS, world_helpers
 
 
 def legacy_record(archive):

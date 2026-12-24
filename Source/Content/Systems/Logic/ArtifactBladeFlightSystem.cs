@@ -21,7 +21,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     /// <summary>同一轮先收集真实接触，结束几何采集后再结算伤害和反击。</summary>
     private readonly WorldObjectContactSweep sweep = new();
     private readonly List<(Entity Blade, List<WorldObjectContact> Hits,
-        ConstructedAbilityService.BladeBarrier? Block)> contacts = new();
+        ActionSimulation.BladeBarrier? Block)> contacts = new();
 
     /// <summary>只推进实际开始且尚未进入回收的飞行。</summary>
     internal ArtifactBladeFlightSystem()
@@ -78,7 +78,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
                 double At(float fraction) => from + (until - from) * fraction;
                 void Check(float fraction)
                 {
-                    if (!Live() || !ConstructedAbilityService.FindBladeBarrier(blade, out var next)) return;
+                    if (!Live() || !ActionSimulation.FindBladeBarrier(blade, out var next)) return;
                     if (next.Fraction > fraction)
                     {
                         timeline.Schedule(At(next.Fraction), ContactTimeline.Order.Surface, blade.Id, 0,
@@ -111,7 +111,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     {
         if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>() ||
             !blade.GetComponent<ColliderConfig>().Enabled) return;
-        bool blocked = ConstructedAbilityService.FindBladeBarrier(blade, out var blocker);
+        bool blocked = ActionSimulation.FindBladeBarrier(blade, out var blocker);
         var memory = blade.HasComponent<ArtifactBladePassage>()
             ? blade.GetComponent<SkillHitMemory>().TargetIds
             : blade.GetComponent<ArtifactSpatialAttackMotion>().hit_target_keys;

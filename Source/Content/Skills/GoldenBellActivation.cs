@@ -34,7 +34,7 @@ internal static class GoldenBellActivation
         var aim = new ActiveAbilityTarget(owner.Base, target.Position, runtimeData: runtime, worldScope: target.WorldScope);
         var force = new GetHitEvent { DamageOrigin = runtime.DamageOrigin };
         force.BindAttacker(carrier);
-        return ConstructedAbilityService.StartPrepaid(owner, definition, aim, null, damage: force,
+        return ActionSimulation.StartPrepaid(owner, definition, aim, null, damage: force,
             sourceInstance: context.artifact.Id, spatialSource: carrier, selectionAlreadyChecked: true);
     }
 }

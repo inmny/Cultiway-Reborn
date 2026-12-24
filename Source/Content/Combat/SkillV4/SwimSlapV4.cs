@@ -27,7 +27,7 @@ internal static class SwimSlapV4
         Duration = .34f,
         DurationByStep = static step => (Vector2.Distance(step.Origin, step.Aim) + .32f) / Speed,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, PushSwimmer, SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached)],
+        Effects = [new(SpellEventKind.Actor, PushSwimmer, SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached) { Meaning = new("Push") }],
     };
 
     private static Vector3 AtApproach(in CastAim aim, Vector3 slot) => aim.World is WorldSpellCast { Local: not null }
@@ -65,7 +65,7 @@ internal static class SwimSlapV4
         if (distance < MinStep) return;
         MapBox map = World.world;
         Vector2 velocity = direction * (distance / SlideTime);
-        ConstructedActorImpulse.BeginDirected(actor, velocity, SlideTime, ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.BeginDirected(actor, velocity, SlideTime, CombatTerrain.BodyTerrain);
         context.AwaitResult(confirm =>
         {
             map.StartCoroutine(WaitForSwim(map, cast, selected, start, goal, velocity, direction, confirm));

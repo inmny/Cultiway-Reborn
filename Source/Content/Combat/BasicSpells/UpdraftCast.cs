@@ -68,7 +68,7 @@ internal static class UpdraftCast
             gravity * MaxFlight * MaxFlight / 8f);
         if (!(lift >= MinLift)) return false;
 
-        float ground = ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        float ground = CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         Vector3 root = new(point.x, point.y, ground);
         float bodyHeight = SpatialActorPose.Height(actor);
         float? ceiling = BodyLocomotion.CeilingHeight?.Invoke(root, bodyHeight * .16f, ground + bodyHeight * 1.04f);

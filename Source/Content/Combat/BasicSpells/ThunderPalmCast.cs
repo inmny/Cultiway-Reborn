@@ -48,7 +48,7 @@ internal static class ThunderPalmCast {
         Vector3 targetFoot = SpatialActorPose.Foot(target);
         return ContactBody(palmRoot, targetFoot, SpatialActorPose.Height(target), out contact) &&
             PathIsOpen(map, scope, palmRoot, targetFoot) &&
-            !ConstructedAbilityService.ThunderPalmObstructed(palmRoot, contact, kingdom, source);
+            !ActionSimulation.ThunderPalmObstructed(palmRoot, contact, kingdom, source);
     }
 
     /// <summary>从出掌高度向目标身体求最早表面触点。</summary>

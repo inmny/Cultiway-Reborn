@@ -130,7 +130,7 @@ finally
     VerifyNativeProjectileBirth.Observed = null;
     observe.UnpatchSelf();
     mutationField.SetValue(null, previousMutations);
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

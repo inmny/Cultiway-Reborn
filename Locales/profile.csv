@@ -149,8 +149,8 @@ Cultiway.Inspect.Unequip,卸下,Unequip
 Cultiway.Inspect.Consume,服用,Use
 Cultiway.Inspect.Basis,基础术,Spells
 Cultiway.Inspect.Created,自创术,Devised
-Cultiway.Inspect.Designs,天下构造,Designs
-Cultiway.Inspect.Favorites,藏书,Favorites
+Cultiway.Inspect.Designs,武学,Martial
+Cultiway.Inspect.Favorites,日用,Practice
 Cultiway.Inspect.Record,录制斗法,Record
 Cultiway.Inspect.NoMatch,暂无相符的术式,No matching spells
 Cultiway.Inspect.Search,查找术名、元素或词条,Spell name / element / trait

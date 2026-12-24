@@ -239,7 +239,7 @@ finally
     Config.paused = true;
     mutationField.SetValue(null, previousMutations);
     SkillHitResolver.ContactResolved -= Contact;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

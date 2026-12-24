@@ -83,7 +83,7 @@ internal static class GuideBranchCast {
             !WindStepCast.GroundStepPathIsOpen(actor, map, from, to, scope, AbilityId))
             return false;
         Vector3 foot = to;
-        foot.z = ConstructedAbilityService.NativeBodyGround(foot);
+        foot.z = ActionSimulation.NativeBodyGround(foot);
         return BodyLocomotion.DestinationAllowed?.Invoke(foot, SpatialActorPose.Height(actor)) != false;
     }
 

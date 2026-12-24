@@ -33,7 +33,7 @@ internal static class PatchBodyNativeDisplay
     {
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
-        if (!ConstructedAbilityService.HasNativeBodySurfaces) return;
+        if (!ActionSimulation.HasNativeBodySurfaces) return;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
             if (data.has_normal_render[i]) count++;
@@ -45,13 +45,13 @@ internal static class PatchBodyNativeDisplay
             if (!data.has_normal_render[i]) continue;
             SpriteRenderer renderer = pictures[index++].sprite_renderer;
             Actor actor = manager.visible_units.array[i];
-            if (renderer.sprite == null || !ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
+            if (renderer.sprite == null || !ActionSimulation.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 continue;
             Color tint = renderer.color;
             tint.a = actor.color.a;
             renderer.color = tint;
             FormNativeSpriteDeformation.SetSurface(renderer, surface,
-                ConstructedAbilityService.NativeBodyGround(surface.Foot), false,
+                ActionSimulation.NativeBodyGround(surface.Foot), false,
                 Mathf.Abs(actor.current_scale.y), actor.flip);
         }
     }
@@ -61,7 +61,7 @@ internal static class PatchBodyNativeDisplay
     [HarmonyPostfix, HarmonyPatch(typeof(QuantumSpriteLibrary), "drawUnitItems")]
     private static void Items(QuantumSpriteAsset __0)
     {
-        if (!ConstructedAbilityService.HasNativeBodySurfaces && !ActorActionDisplay.HasItemAngles) return;
+        if (!ActionSimulation.HasNativeBodySurfaces && !ActorActionDisplay.HasItemAngles) return;
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
         int count = 0;
@@ -76,10 +76,10 @@ internal static class PatchBodyNativeDisplay
             int slot = index++;
             SpriteRenderer renderer = pictures[slot].sprite_renderer;
             if (renderer.sprite == null) continue;
-            if (ConstructedAbilityService.TryGetNativeBodySurface(manager.visible_units.array[i].id, out BodySurfacePose surface))
+            if (ActionSimulation.TryGetNativeBodySurface(manager.visible_units.array[i].id, out BodySurfacePose surface))
             {
                 FormNativeSpriteDeformation.SetSurface(renderer, surface,
-                    ConstructedAbilityService.NativeBodyGround(surface.Foot), true,
+                    ActionSimulation.NativeBodyGround(surface.Foot), true,
                     Mathf.Abs(data.item_scale[i].y), false);
                 continue;
             }

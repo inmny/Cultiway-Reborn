@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>用共用屏障查询找到木叶的实际阻挡面，木叶在这次接触后停止。</summary>
     /// <param name="before">木叶在本段的起始形状。</param>
@@ -22,7 +22,7 @@ public sealed partial class ConstructedAbilityService
         var end = after.At(after, 0f, after.A - BarrierWorldPoint(after.A));
         if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _))
             return false;
-        point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         return true;
     }
 }

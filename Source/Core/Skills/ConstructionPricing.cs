@@ -479,79 +479,21 @@ public sealed class ConstructionMeasure
 /// <summary>创建和明确改造命令共用的需求计算；正式读取与登记不重写作者确定的费用。</summary>
 public static class ConstructionPricing
 {
-    internal const int ProcessTimeRules = 31;
-
-    /// <summary>自主创作接入指定解除、解救、修复和讯号条件。</summary>
-    internal const int ApplicationRules = 32;
-
-    /// <summary>自主创作接入真实地波、水路和讯号到达。</summary>
-    internal const int PropagationRules = 33;
-
-    /// <summary>自主独立创作可以生成能被原日常任务选中的用途。</summary>
-    internal const int DailyUseRules = 34;
-
-    /// <summary>自主创作纳入实际握持、步法与接触面。</summary>
-    internal const int MartialStudyRules = 35;
-
-    /// <summary>骑士从本次亲自施展的原战技改造实际动作。</summary>
-    internal const int KnightStudyRules = 36;
-
-    /// <summary>按已冻结规则合并真实接触需求，不改变旧请求的计算。</summary>
-    /// <param name="measure">已编译的实际规模。</param><param name="rules">本次创作版本。</param>
-    private static double Demand(ConstructionMeasure measure, int rules) => measure.Work +
-        (rules >= 12 ? measure.ContactEffectsWork : 0d) + (rules >= 13 ? measure.ContactDisplacementWork : 0d) +
-        (rules >= 14 ? measure.ContactResultsWork : 0d) + (rules >= 15 ? measure.ContactSpreadWork : 0d) +
-        (rules >= 19 ? measure.RadialMotionWork : 0d) + (rules >= 28 ? measure.ErosionWork : 0d) +
-        (rules >= 29 ? measure.CorrespondenceWork : 0d) + (rules >= 30 ? measure.SpatialMappingWork : 0d) +
-        (rules >= ProcessTimeRules ? measure.ProcessTimeWork : 0d);
-
-    /// <summary>以当前实际构造计算新创作的默认费用与恢复时间。</summary>
-    /// <param name="definition">本次独占的新创作。</param><param name="cost">是否补费用。</param><param name="cooldown">是否补恢复时间。</param>
-    /// <param name="contactRules">创作规则版本；十二版计状态及恢复，十三版计位移，十四版计附加与分支结果，十五版计范围和介质分送，十九版计范围推拉，三十一版计过程时间，省略沿原计算。</param>
-    public static AbilityDefinition Price(AbilityDefinition definition, bool cost = true, bool cooldown = true, int contactRules = 0)
+    /// <summary>按实际编译结果计价，所有课程使用同一套需求与冷却。</summary>
+    internal static AbilityDefinition Price(AbilityDefinition definition)
     {
-        CompiledAbility plan = AbilityCompiler.Compile(definition, false);
-        ConstructionMeasure measure = plan.Measure;
-        double work = Demand(measure, contactRules);
-        if (cost) definition.Cost = definition.Resource == "none" ? 0f : Normalize(definition.Resource, work);
-        if (cooldown) definition.Cooldown = contactRules >= 12
-            ? Math.Max(plan.Body?.Duration ?? 0f, (float)Math.Sqrt(work) * .25f)
-            : measure.DefaultCooldown;
+        var measure = AbilityCompiler.Compile(definition, false).Measure;
+        double work = measure.Work + measure.ContactEffectsWork + measure.ContactDisplacementWork +
+            measure.ContactResultsWork + measure.ContactSpreadWork + measure.RadialMotionWork + measure.ErosionWork +
+            measure.CorrespondenceWork + measure.SpatialMappingWork + measure.ProcessTimeWork;
+        definition.Cost = definition.Resource == "none" ? 0f : Normalize(definition.Resource, work);
+        definition.Cooldown = Math.Max(measure.DefaultCooldown, (float)Math.Sqrt(work) * .25f);
         definition.Calculation = new ConstructionCalculatedValues
         {
-            Resource = definition.Resource,
-            Demand = cost && definition.Resource != "none" ? work : definition.Cost,
+            Resource = definition.Resource, Demand = definition.Resource == "none" ? 0d : work,
             Recovery = definition.Cooldown
         };
         return definition;
-    }
-
-    /// <summary>改造命令依据前后实际权重调整需求；明确免费与零冷却保持为零。</summary>
-    /// <param name="source">没有被修改的完整原构造。</param><param name="changed">本次独占的改造结果。</param>
-    /// <param name="cost">是否计算费用，明确另行选择的费用可以保留。</param><param name="cooldown">是否计算恢复时间。</param>
-    /// <param name="contactRules">本次创作的规则版本，旧请求按已冻结版本计算。</param>
-    public static AbilityDefinition Reprice(AbilityDefinition source, AbilityDefinition changed, bool cost = true,
-        bool cooldown = true, int contactRules = 0)
-    {
-        ConstructionMeasure original = AbilityCompiler.Compile(source, false).Measure;
-        ConstructionMeasure modified = AbilityCompiler.Compile(changed, false).Measure;
-        double before = Demand(original, contactRules);
-        double after = Demand(modified, contactRules);
-        double ratio = before > 0 ? after / before : 1d;
-        double demand = source.Calculation != null && source.Calculation.Resource == source.Resource &&
-                        Normalize(source.Resource, source.Calculation.Demand) == source.Cost
-            ? source.Calculation.Demand
-            : source.Cost;
-        double recovery = source.Calculation != null && Normalize(null, source.Calculation.Recovery) == source.Cooldown
-            ? source.Calculation.Recovery
-            : source.Cooldown;
-        demand = cost ? demand * ratio : changed.Cost;
-        recovery = cooldown ? recovery * Math.Sqrt(ratio) : changed.Cooldown;
-        if (cost) changed.Cost = Normalize(changed.Resource, demand);
-        if (cooldown) changed.Cooldown = Normalize(null, recovery);
-        changed.Calculation = new ConstructionCalculatedValues
-            { Resource = changed.Resource, Demand = demand, Recovery = recovery };
-        return changed;
     }
 
     /// <summary>整数资源在需求边界向上取整；只消除整额附近的计算尾差，不抹掉微小正费用。</summary>

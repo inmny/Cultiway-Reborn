@@ -22,7 +22,7 @@ internal static class RollingCobbleV4
         Duration = (RollingCobbleCast.Range - Radius) / Speed,
         Contact = new ContactRule(Stops, Stops),
         ContactEvents = [new(SpellEventKind.Obstacle, TouchDryGround, emits: SpellEventKind.Ground)],
-        Effects = [new(SpellEventKind.Actor, PushAtContact, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        Effects = [new(SpellEventKind.Actor, PushAtContact, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived) { Meaning = new("Push") }],
     };
 
     private static Vector3 FromGround(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;

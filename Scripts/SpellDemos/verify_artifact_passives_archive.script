@@ -202,6 +202,6 @@ finally
 {
     Config.paused = true;
     Config.setWorldSpeed("x1", false);
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

@@ -250,7 +250,8 @@ internal static class WorldSpellEffects
         SpellRepeat repeat = SpellRepeat.OncePerTarget) =>
         new(SpellEventKind.Actor, context =>
             ApplyDamage(context, scaleWithShape ? amount * GroundScale(context.Part.Frame.ContactSize) : amount, element),
-            repeat, emits: SpellEventKind.Damage | SpellEventKind.Blocked) { ConfirmsDirectHit = true };
+            repeat, emits: SpellEventKind.Damage | SpellEventKind.Blocked)
+        { ConfirmsDirectHit = true, BaseDamage = amount, ScalesWithBody = scaleWithShape };
 
     /// <summary>把实际接触位置、方向和伤害结果一起送给后续词条。</summary>
     internal static void ApplyDamage(SpellEffectContext context, float amount, ElementComposition element)

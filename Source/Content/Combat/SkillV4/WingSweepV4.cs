@@ -30,7 +30,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody, ISpellPartArt
         AfterTravel = FinishAt - SweepEnd,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Interrupted, SpellEventKind.Interrupted),
         Effects = [new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
-            emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
+            emits: SpellEventKind.Arrived | SpellEventKind.Blocked) { Meaning = new("Push") }],
     };
 
     private static ConstructionWorldScope Scope(WorldSpellCast cast)

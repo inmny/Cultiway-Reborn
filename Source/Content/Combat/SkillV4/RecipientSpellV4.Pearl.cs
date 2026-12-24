@@ -51,7 +51,7 @@ internal static partial class RecipientSpellV4
         protected override SpellContact? FindObstacle(WorldSpellCast world, SpellInstance part, in AbilityCapsule from,
             in AbilityCapsule to, Vector2 forward)
         {
-            return ConstructedAbilityService.TryClipSnowball(from, to, world.AttackKingdom ?? world.Caster.kingdom,
+            return ActionSimulation.TryClipSnowball(from, to, world.AttackKingdom ?? world.Caster.kingdom,
                 world.Caster.id, out float at, out Vector3 point, out _) && world.Allows(point)
                 ? new SpellContact(at, new SpellEvent(SpellEventKind.Intercepted, point, direction: forward))
                 : null;

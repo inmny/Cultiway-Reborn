@@ -129,6 +129,9 @@ public sealed class CoreFormationEffectEvent
     /// <summary>本次技能序列的资源出资方式。</summary>
     public SkillCastFundingSource FundingSource;
 
+    /// <summary>当前发射的实际阵位，仅同步派发时有效。</summary>
+    internal Core.Skills.Spells.SpellInstance ReleasedPart;
+
     /// <summary>本次逻辑推进的秒数。</summary>
     public float DeltaTime;
 

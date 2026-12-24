@@ -415,7 +415,6 @@ namespace Cultiway
         [Hotfixable]
         public void Reload()
         {
-            Core.Visuals.Forms.FormResources.Reload();
             SubWorldStories.Clear();
             SubWorldManager.Clear();
             developerSubWorldWorldId = -1;
@@ -546,6 +545,7 @@ namespace Cultiway
             _content = new Manager();
 
             _patch.Init();
+            Core.Visuals.Forms.FormResources.Initialize();
             SkillServices.Init();
             _content.Init();
 #if CHINESENAME

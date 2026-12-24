@@ -84,10 +84,9 @@ internal sealed class YuanshenThoughtActiveAbilityProvider : IActiveAbilityProvi
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
         IsValid(caster, handle) ? ActiveAbilityChannel.World : ActiveAbilityChannel.None;
 
-    /// <summary>生成分念能力栏描述。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        ResolvePresentation(handle.EntryId, out string key, out string icon);
         bool self = handle.EntryId is ReturnFocused or ReturnAll or ControlArtifact or ReleaseArtifact;
         ActiveAbilityTargetMode targetMode = self
             ? ActiveAbilityTargetMode.Self
@@ -99,14 +98,22 @@ internal sealed class YuanshenThoughtActiveAbilityProvider : IActiveAbilityProvi
             : handle.EntryId == FollowFocused
                 ? SkillUseTargetRelation.Friendly
                 : SkillUseTargetRelation.WorldTile;
-        return new ActiveAbilityDescriptor(
-            key.Localize(),
-            SpriteTextureLoader.getSprite(icon),
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.World,
             targetMode,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             relation);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvePresentation(handle.EntryId, out string key, out string icon);
+        return new ActiveAbilityDescriptor(
+            key.Localize(),
+            SpriteTextureLoader.getSprite(icon),
+            Execution(caster, handle));
     }
 
     /// <summary>返回条目当前控制状态。</summary>

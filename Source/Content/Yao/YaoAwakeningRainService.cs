@@ -43,7 +43,7 @@ public static class YaoAwakeningRainService
     /// <param name="tile">雨滴实际接触的格子。</param>
     /// <param name="dropId">原雨滴资料编号。</param>
     public static void OnDropLanded(Drop drop, WorldTile tile, string dropId) =>
-        ConstructedAbilityService.ConfirmEnvironmentContact(tile, WorldboxGame.GodPowers.YaoAwakeningRain.id,
+        ActionSimulation.ConfirmEnvironmentContact(tile, WorldboxGame.GodPowers.YaoAwakeningRain.id,
             awakeningContact);
 
     /// <summary>格内仍符合原资格的角色当场启灵，按实际成功人数提交结果。</summary>

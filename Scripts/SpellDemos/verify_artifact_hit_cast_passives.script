@@ -21,8 +21,8 @@ victim.updateStats();
 Place(source, originX, centerY);
 Place(victim, victimX, centerY);
 source.position_height = victim.position_height = 0f;
-ConstructedAbilityService.NotifyActorChanged(source);
-ConstructedAbilityService.NotifyActorChanged(victim);
+ActionSimulation.NotifyActorChanged(source);
+ActionSimulation.NotifyActorChanged(victim);
 source.addAggro(victim);
 victim.addAggro(source);
 World.world.console.Hide();
@@ -37,12 +37,13 @@ ArtifactAbilityVisualContext[] Feedback(Entity item, string channel) => entries.
     .Where(value => value.artifact == item && value.channel == channel).ToArray();
 bool EqualAmount(float a, float b) => Mathf.Abs(a - b) < .015f;
 void SetBalance(float value) => WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), value);
-Vector3 DisplayPoint(Vector3 point)
+var loss = typeof(ActorExtend).GetField("HealthLossConfirmed", F);
+var priorLoss = (Delegate)loss.GetValue(null);
+var injuries = new List<(int Amount, Vector3? Point)>();
+Action<Actor, BaseSimObject, int, Vector3?> record = (receiver, attacker, amount, point) =>
 {
-    var terrain = (AbilityHeightField)service.GetProperty("BodyTerrain", F).GetValue(null);
-    point.z -= terrain?.Sample(point.x, point.y) ?? 0f;
-    return point;
-}
+    if (receiver == victim && attacker == source) injuries.Add((amount, point));
+};
 
 var contactsByCast = new List<ConstructedContact>();
 var started = new List<ConstructedCastStarted>();
@@ -65,17 +66,18 @@ void Changed(ActorExtend participant, in WakanMutation mutation)
 float[] Gains() => mutations.Where(value => value.Kind == WakanMutationKind.Gain).Select(value => value.Delta).ToArray();
 float[] Costs() => mutations.Where(value => value.Kind == WakanMutationKind.Spend).Select(value => -value.Delta).ToArray();
 
-var legacyResults = new List<(Entity skill, int count)>();
+var sequences = new List<(Entity skill, int count)>();
 var completion = typeof(ActorExtend).GetField("action_on_skill_cast_completed", F);
 object formerCompletion = completion.GetValue(null);
 void Completed(ActorExtend payer, Entity skill, int count, SkillCastFundingSource funding)
 {
-    if (payer == owner) legacyResults.Add((skill, count));
+    if (payer == owner) sequences.Add((skill, count));
 }
 ActorExtend.RegisterActionOnSkillCastCompleted(Completed);
+loss.SetValue(null, Delegate.Combine(priorLoss, record));
 WakanResourceService.RegisterMutationCommitted(Changed);
-ConstructedAbilityService.ContactConfirmed += Impact;
-ConstructedAbilityService.CastStarted += Committed;
+ActionSimulation.ContactConfirmed += Impact;
+ActionSimulation.CastStarted += Committed;
 try
 {
     foreach (bool armor in new[] { true, false })
@@ -109,28 +111,23 @@ try
             Impact = new ConstructionImpact { DamageScale = 3f },
             Root = new ConstructionNode
             {
-                Id = "blade", Form = "sword_qi", Matter = "iron", Rotation = [-90f, 0f, 0f],
+                Id = "blade", Form = "sword", Matter = "iron", Rotation = [-90f, 0f, 0f],
                 OnContact = ConstructionContactResponse.Continue,
                 Operations = [new ConstructionOperation { Kind = ConstructionOperationKind.Fly,
                     WorldVelocity = true, InheritVelocity = false, Vector = [780f, 0f, 0f] }]
             }
         };
-        ConstructedAbilityService.Register(spell);
-        ConstructedAbilityService.Learn(owner, spell.Id);
-        var knowledge = owner.E.GetComponent<ConstructedKnowledge>();
-        var handle = new ActiveAbilityHandle("content.constructed", owner.E, spell.Id);
+        var bladePlan = AbilityCompiler.Compile(spell);
 
         bool CastBlade()
         {
             Place(source, originX, centerY);
             Place(victim, victimX, centerY);
-            ConstructedAbilityService.NotifyActorChanged(source);
-            ConstructedAbilityService.NotifyActorChanged(victim);
+            ActionSimulation.NotifyActorChanged(source);
+            ActionSimulation.NotifyActorChanged(victim);
             source.attack_timer = 0f;
-            if (!owner.E.HasComponent<ConstructedKnowledge>()) owner.E.AddComponent(knowledge);
-            bool accepted = ActiveAbilityService.TryUse(owner, handle,
-                new ActiveAbilityTarget(victim, victim.GetSimPos()), ActiveAbilityUseOrigin.Script);
-            owner.E.RemoveComponent<ConstructedKnowledge>();
+            bool accepted = ExecutePlan(owner, bladePlan,
+                new ActiveAbilityTarget(victim, victim.GetSimPos()));
             source.attack_timer = 999f;
             return accepted;
         }
@@ -153,28 +150,29 @@ try
             Check(baseline >= 40f && ArtifactAbilityLifecycle.MeetsState(control, ArtifactControlState.Operating), "原剑运转，测试实际护甲", baseline);
             Invincible(.70f);
             Check(victim.hasStatus("invincible"), "对象实际免疫来伤");
+            injuries.Clear();
             var blocked = await Strike();
-            Check(blocked.Damage.HealthLost == 0 && !Status(out _) && Feedback(item, "hit").Length == 0,
-                "真实接触被免疫，未破甲且无碎甲");
+            Check(blocked.Damage.HealthLost == 0 && !Status(out _) && injuries.Count == 0,
+                "免疫来伤不触发扣血与破甲");
             await Advance(Mathf.Max(.74f, spell.Cooldown + .05f));
             int health = victim.data.health;
             var contact = await Strike();
-            var sparks = Feedback(item, "hit");
             bool applied = Status(out Entity debuff);
             victim.updateStats();
             float expected = Mathf.Max(1f, baseline * ability.GetNumber("status_strength")) * execution.effect_scale;
             Check(contact.Damage.HealthLost > 0 && health - victim.data.health == contact.Damage.HealthLost &&
                   applied && EqualAmount(baseline - victim.stats[S.armor], expected) &&
-                  sparks.Length == 1 && Vector3.Distance(sparks[0].position, DisplayPoint(contact.Position)) < .005f,
-                "真实扣血后才削减护甲，碎片从实际接触处出现",
+                  injuries.Count == 1 && injuries[0].Amount == contact.Damage.HealthLost &&
+                  injuries[0].Point is Vector3 hitPoint && Vector3.Distance(hitPoint, contact.Position) < .005f,
+                "真实扣血后才削减护甲，来伤回执与实际触点一致",
                 new { lost = contact.Damage.HealthLost, baseline, current = victim.stats[S.armor], expected, contact = contact.Position.ToString() });
             if (shots)
                 await CaptureArtifactViews("armor-contact", victim.current_position, 1.8f,
-                    () => Feedback(item, "hit").Length == 1 && Status(out _), nativeZoom: 2.65f, closeSubject: victim);
+                    () => Status(out _), nativeZoom: 2.65f, closeSubject: victim);
             await Advance(ability.GetNumber("status_duration") + .55f);
             victim.updateStats();
-            Check(!Status(out _) && EqualAmount(victim.stats[S.armor], baseline) && Feedback(item, "hit").Length == 0,
-                "破甲和碎片自然结束，原护甲恢复");
+            Check(!Status(out _) && EqualAmount(victim.stats[S.armor], baseline),
+                "破甲自然结束，原护甲恢复");
         }
         else
         {
@@ -214,26 +212,20 @@ try
                 "恢复真元后同一原珠可以再次共鸣");
             await Advance(Mathf.Max(.58f, CooldownLeft() + .10f));
 
-            var old = new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-            old.GetComponent<SkillContainer>().CastResourceRequirement = SkillCastResourceRequirement.Single(SkillCastResources.Wakan);
-            var plan = new SkillCastPlan();
-            plan.Steps.Add(new SkillCastStep(victim, 0f));
-            plan.Steps.Add(new SkillCastStep(victim, .10f));
+            var fireball = LearnSpell(owner, "v4.fireball");
             SetBalance(max * .55f);
             mutations.Clear();
-            previousCasts = started.Count;
-            Check(Cultiway.ModClass.I.SkillServices.StartSkillSequence(owner, old, plan, SkillContext.DefaultStrength,
-                    owner.GetPowerLevel(), options: new SkillCastSequenceOptions { PaymentTiming = SkillCastPaymentTiming.PerEmission }),
-                "原火球从正式旧序列入口受理");
-            await WaitFor(() => legacyResults.Any(value => value.skill == old), .78f);
+            sequences.Clear();
+            source.attack_timer = 0;
+            Check(ActiveAbilityService.TryUse(owner, fireball, new ActiveAbilityTarget(victim, victim.GetSimPos()),
+                ActiveAbilityUseOrigin.Script), "实际已学火球受理");
+            await WaitFor(() => sequences.Any(value => value.skill == fireball.Source), 2f);
             await Game.NextFrame();
-            int legacyEmissions = legacyResults.Single(value => value.skill == old).count;
-            float paidLegacy = amount * Mathf.Sqrt(Mathf.Min(legacyEmissions, ability.GetInteger("effect_count")));
-            Check(legacyEmissions == 2 && started.Count - previousCasts == 2 && Costs().Length == 2 &&
-                  Gains().Count(value => EqualAmount(value, paidLegacy)) == 1 && !Gains().Any(value => EqualAmount(value, amount)) &&
-                  Feedback(item, "restore").Length == 1,
-                "旧火球两次实际发射完成后只发出一次共鸣，内部构造不重计",
-                new { legacyEmissions, costs = Costs(), gains = Gains(), expected = paidLegacy });
+            var releases = sequences.Where(value => value.skill == fireball.Source).ToArray();
+            Check(releases.Length == 1 && releases[0].count == 1 && Costs().Length == 1 &&
+                  Gains().Count(value => EqualAmount(value, amount)) == 1 && Feedback(item, "restore").Length == 1,
+                "四代火球真实释放和付款后只共鸣一次，内部效果不重计",
+                new { releases = releases.Length, costs = Costs(), gains = Gains(), amount });
         }
         Check(owner.UnequipArtifact(item, suppressAutoEquip: true), "卸下原件");
         await Advance(.65f);
@@ -243,8 +235,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Impact;
-    ConstructedAbilityService.CastStarted -= Committed;
+    ActionSimulation.ContactConfirmed -= Impact;
+    ActionSimulation.CastStarted -= Committed;
     wakanField.SetValue(null, oldObserver);
     completion.SetValue(null, formerCompletion);
+    loss.SetValue(null, priorLoss);
 }

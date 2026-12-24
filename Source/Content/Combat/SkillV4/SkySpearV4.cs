@@ -164,7 +164,7 @@ internal static class SkySpearV4
             SpellEventKind kind = SpellEventKind.None;
             if (ClipWall(World.world, before, after, out at, out point)) kind = SpellEventKind.Obstacle;
             Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            if (ConstructedAbilityService.TryClipSkySpear(before, after, kingdom, cast.Caster.id,
+            if (ActionSimulation.TryClipSkySpear(before, after, kingdom, cast.Caster.id,
                 out float shieldAt, out Vector3 shield) && shieldAt < at)
             {
                 at = shieldAt;

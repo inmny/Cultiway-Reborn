@@ -53,20 +53,30 @@ internal sealed class CoreFormationActiveAbilityProvider : IActiveAbilityProvide
             : ActiveAbilityChannel.None;
     }
 
-    /// <summary>生成玩家控制界面使用的主动能力描述。</summary>
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvedActive active = Resolve(caster, handle);
+        return Rules(active);
+    }
+
+    private static ActiveAbilityExecution Rules(ResolvedActive active)
+    {
+        return new ActiveAbilityExecution(
+            ActiveAbilityChannel.Combat,
+            active.Profile.target_mode,
+            active.Profile.activation_mode,
+            canCastConcurrently: active.Profile.SkillContainer.GetComponent<SkillContainer>().Asset.CarrierRequirement != SkillCarrierRequirement.PhysicalBody);
+    }
+
+    /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         ResolvedActive active = Resolve(caster, handle);
         Sprite icon = string.IsNullOrEmpty(active.Profile.icon_path)
             ? null
             : SpriteTextureLoader.getSprite(active.Profile.icon_path);
-        return new ActiveAbilityDescriptor(
-            active.Profile.GetName(),
-            icon,
-            ActiveAbilityChannel.Combat,
-            active.Profile.target_mode,
-            active.Profile.activation_mode,
-            canCastConcurrently: active.Profile.SkillContainer.GetComponent<SkillContainer>().Asset.CarrierRequirement != SkillCarrierRequirement.PhysicalBody);
+        return new ActiveAbilityDescriptor(active.Profile.GetName(), icon, Rules(active));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)

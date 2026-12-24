@@ -45,11 +45,7 @@ internal static partial class StatusMotion
         {
             case StatusSpatialForm.Guard:
             case StatusSpatialForm.Reserve:
-                var pose = new EffectPose(foot, default, new Point(width, width, height),
-                    faded.WithAlpha((byte)(faded.A * settle)), 1f, now, true);
-                PixelFxPresentation.TryPaint(form == StatusSpatialForm.Guard ? OfficialEffects.StatusGuard :
-                    OfficialEffects.StatusReserve, pose, output);
-                break;
+                return;
             case StatusSpatialForm.Poison:
                 DrawPoison(output, foot, offset, width, height, age, remaining, end, pulse, faded, direction, seed);
                 break;

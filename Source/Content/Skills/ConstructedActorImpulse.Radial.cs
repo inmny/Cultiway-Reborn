@@ -31,7 +31,7 @@ internal static partial class ConstructedActorImpulse
             if (motion.Radial && motion.Actor.TryGetTarget(out Actor actor))
             {
                 UpdateAt(actor, at);
-                ConstructedAbilityService.NotifyActorChanged(actor);
+                ActionSimulation.NotifyActorChanged(actor);
             }
     }
 }

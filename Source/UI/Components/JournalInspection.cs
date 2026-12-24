@@ -393,9 +393,37 @@ internal sealed partial class JournalInspection : MonoBehaviour
         Controls();
     }
 
+    private SkillReading reading;
+    private int inkPhase;
+    private SkillIcons.Preview iconMotion;
+    private UiInkVolume styleVolume;
+
+    /// <summary>只有打开的详情大图播放墨光。格子保持静止，关闭后释放当前资料。</summary>
+    private void PresentReading(SkillReading page, string name, string kind, Sprite fallback)
+    {
+        Present(name,kind,SkillIcons.Draw(page.Emblem,48) ?? fallback);
+        reading = page;
+        inkPhase = 0;
+        styleVolume = GetComponentInParent<UiInkVolume>();
+        string body = page.Body, detail = page.Mechanism;
+        UiTooltip.Set(title.gameObject,name,body,detail);
+        UiTooltip.Set(emblem.gameObject,name,body,detail);
+    }
+
     private void Update()
     {
         if (suspended) return;
+        if (reading != null && !paused && emblem.isActiveAndEnabled)
+        {
+            float speed = styleVolume?.Current.Motion?.Speed ?? 1f;
+            int phase = (int)(Time.unscaledTime*speed*5) & 3;
+            if (phase != inkPhase)
+            {
+                inkPhase = phase;
+                iconMotion ??= new SkillIcons.Preview(reading.Emblem);
+                emblem.sprite = iconMotion.Frame(phase) ?? emblem.sprite;
+            }
+        }
         if (creation != null && spell == null) creation.Draw(picture, Time.unscaledDeltaTime);
         if (spell == null || paused) return;
         clock += Time.unscaledDeltaTime;
@@ -457,6 +485,14 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        if (reading != null)
+        {
+            UiTooltip.Clear(title.gameObject);
+            UiTooltip.Clear(emblem.gameObject);
+            iconMotion?.Dispose();
+            iconMotion = null;
+            reading = null;
+        }
         ResetShelf();
         bookmark = null;
         trial = null;

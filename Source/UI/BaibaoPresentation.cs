@@ -131,7 +131,7 @@ internal static class BaibaoPresentation
     public static string GetAbilityDescription(ArtifactAbilityInstance instance)
     {
         ArtifactAbilityAsset ability = Content.Libraries.Manager.ArtifactAbilityLibrary.get(instance.ability_id);
-        return ability?.GetDescription(instance) ?? string.Empty;
+        return ability == null ? string.Empty : Content.Combat.SkillV4.SkillReading.Artifact(ability,instance).Short;
     }
 
     public static string GetTemplateName(string key)

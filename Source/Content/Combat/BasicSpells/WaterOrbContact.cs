@@ -111,7 +111,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>水弹与真实屏障沿用共同的接触形状和容量。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>只取先于其他挡面的最近一面敌方屏障，实际相撞时才扣容量。</summary>
         /// <param name="from">水团前一位置及离地高度。</param>
@@ -160,7 +160,7 @@ namespace Cultiway.Content.Skills
             }
             if (!hasConstructedBarrier) return false;
             Vector3 worldPoint = point;
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             Vector3 centre = Vector3.Lerp(from, to, fraction);
             Vector3 touch = point;
             confirm = () =>

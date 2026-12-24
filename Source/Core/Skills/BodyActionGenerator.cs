@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using System;
 using System.IO;
 using System.Linq;
@@ -180,28 +181,7 @@ public static partial class BodyActionGenerator
             Vector3 heldAxis = heldRotation * inverse.MultiplyVector(new Vector3(axis[0], axis[1], axis[2]));
             if (request.Kind == BodyActionKind.Guard && heldAxis.x * side < -.0001f)
                 heldRotation = Quaternion.AngleAxis(180f, Vector3.forward) * heldRotation;
-            body.Construction = new BodyConstructionDefinition
-            {
-                Parts = new[]
-                {
-                    new BodyPartInput { Id = part.Id, Subject = BodyPartSubject.Source, Part = part.Id },
-                    new BodyPartInput { Id = "held", Subject = BodyPartSubject.Held, Part = "item" },
-                    new BodyPartInput { Id = "target", Subject = BodyPartSubject.Target, Part = "surface" }
-                },
-                Relations = new[]
-                {
-                    new BodyRelationDefinition
-                    {
-                        Id = "grip", From = part.Id, To = "held", Kind = BodyRelationKind.Grip,
-                        FromAnchor = "grip", ToAnchor = request.Grip, FromMarker = "start", UntilMarker = "end"
-                    },
-                    new BodyRelationDefinition
-                    {
-                        Id = "touch", From = "held", To = "target", Kind = BodyRelationKind.Touch,
-                        FromAnchor = request.Contact
-                    }
-                }
-            };
+            body.Construction = BodyConstructionDefinition.HeldStrike(part.Id, request.Grip, request.Contact);
         }
         else if (request.Contact != null)
             throw new InvalidDataException("共用动作选择器物接触部位时必须提供实际器物资源");
@@ -279,8 +259,8 @@ public static partial class BodyActionGenerator
             body.Responses = request.Responses.Select(rule => rule == null ? null : new BodyResultResponse
                 { Result = rule.Result, RecoverFrom = rule.RecoverFrom, Seconds = rule.Seconds / request.Speed }).ToArray();
         }
-        body.Stages = BodyConstructionEdits.CopyStages(request.Stages, 1f / request.Speed);
-        BodyConstructionEdits.AlignStageEnvelope(body);
+        body.Stages = CopyStages(request.Stages, 1f / request.Speed);
+        AlignStageEnvelope(body);
         if (recovery || body.Stages?.Length > 0) _ = new CompiledBodyAction(body, duration);
         return body;
     }
@@ -332,4 +312,30 @@ public static partial class BodyActionGenerator
     /// <summary>拒绝会污染动作的非有限输入。</summary>
     /// <param name="value">输入数值。</param>
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+    internal static BodyActionStage[] CopyStages(BodyActionStage[] stages, float timeScale = 1f)
+    {
+        if (stages == null) return null;
+        BodyActionStage[] copy = JsonConvert.DeserializeObject<BodyActionStage[]>(JsonConvert.SerializeObject(stages));
+        foreach (BodyActionStage stage in copy)
+            if (stage != null)
+            {
+                stage.From *= timeScale;
+                stage.Until *= timeScale;
+                stage.Interval *= timeScale;
+            }
+        return copy;
+    }
+
+    /// <summary>使用首末声明推导外层范围，其他合法性仍由共同编译器判断。</summary>
+    /// <param name="body">本次独占的完整身体资料。</param>
+    internal static void AlignStageEnvelope(BodyActionDefinition body)
+    {
+        if (body.Stages?.Length > 0)
+        {
+            BodyActionStage first = body.Stages[0], last = body.Stages.Last();
+            if (first == null || last == null) throw new InvalidDataException("内部阶段不能留空");
+            body.ActiveFrom = first.From;
+            body.ActiveUntil = last.Until + (last.Pulses - 1) * last.Interval;
+        }
+    }
 }

@@ -13,9 +13,9 @@ internal sealed class MagicUtilityProjectContent : ICanInit
     public void Init()
     {
         CollectiveProjectService.Initialize();
-        ConstructedAbilityService.CastStarted += MagicUtilityProjectExecutor.HandleConstructedStarted;
-        ConstructedAbilityService.WorldContactConfirmed += MagicUtilityProjectExecutor.HandleConstructedContact;
-        ConstructedAbilityService.CastEnded += MagicUtilityProjectExecutor.HandleConstructedEnded;
+        ActionSimulation.CastStarted += MagicUtilityProjectExecutor.HandleConstructedStarted;
+        ActionSimulation.WorldContactConfirmed += MagicUtilityProjectExecutor.HandleConstructedContact;
+        ActionSimulation.CastEnded += MagicUtilityProjectExecutor.HandleConstructedEnded;
         CollectiveProjectService.RegisterOwnerAdapter(new CityCollectiveProjectOwnerAdapter());
         CollectiveProjectService.RegisterExecutor(new MagicUtilityProjectExecutor());
 

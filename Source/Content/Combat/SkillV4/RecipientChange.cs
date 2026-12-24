@@ -9,6 +9,8 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class RecipientChange(string key, SpellEventKind kind, float amount, bool friendly)
 {
     internal readonly bool Friendly = friendly;
+    /// <summary>公开同一份操作参数给图鉴，保持战斗和说明使用同一个数值。</summary>
+    internal (string Key, SpellEventKind Kind, float Amount, bool Friendly) Describe() => (key,kind,amount,Friendly);
     private Action<SpellEffectContext> native;
 
     internal static RecipientChange Clear(string status, SpellEventKind result = SpellEventKind.StatusCleared) =>

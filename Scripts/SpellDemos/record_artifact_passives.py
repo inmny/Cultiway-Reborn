@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 
 from common import PROJECT, specialized_recording, verify_specialized_recording, write_json
-from record_body_connections import encode, existing_clips
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, SCRIPTS, world_helpers
+from recording_clips import encode, existing_clips
+from action_scene import FIXTURE, IMPORTS, SCRIPTS, world_helpers
 
 
 CASES = {
@@ -96,7 +96,7 @@ async Task AdvanceWorld(float seconds)''')
             + '\ntry {\n' + body + '''
 } finally {
     RestoreFilmCamera();
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     ControllableUnit.clear(false);
     World.world.save_manager.loadWorld(fixture);

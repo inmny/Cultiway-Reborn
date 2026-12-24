@@ -91,7 +91,7 @@ public sealed class BehYaoMeditate : BehaviourActionActor
         YaoResourceService.Gain(extend, ref yao, maximum * 0.05f);
         if (yao.yao_power > before)
         {
-            Skills.ConstructedAbilityService.NotifyCultivation(extend);
+            Skills.SkillStudy.NotifyCultivation(extend);
             CultivationPulseRenderSystem.ShowPractice(pActor, Cultisyses.Yao);
         }
         return BehResult.Continue;

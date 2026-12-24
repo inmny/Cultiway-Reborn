@@ -121,7 +121,7 @@ internal static class WallSparkContact
             nearest = new Stop(fraction, surface, away, tile);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(first, last, kingdom, source,
                 out float barrier, out Vector3 point) && barrier <= nearest.Fraction + .00001f)
             return new Stop(barrier, point, fallback, null);
         return nearest;

@@ -299,7 +299,6 @@ public partial class ArtifactAbilities
         SpellReflection.Visualize(
             Theme(SkillVfxElements.Pos.AccentColor)
                 .Signal(ArtifactVisualChannels.Reflect, reflection, .3f, spatialOnly: true)
-                .Signal(ArtifactVisualChannels.Hit, ShieldImpact(.12f), .24f, spatialOnly: true)
         );
     }
 }

@@ -7,7 +7,7 @@ import tempfile
 
 import baseline_scenarios as baseline
 from common import PROJECT, write_json
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
+from action_scene import FIXTURE, IMPORTS, world_helpers
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
         raise SystemExit('请在独立游戏中使用 dev.py exec')
     output = Path(tempfile.mkdtemp(prefix='environment-sources-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     script = output / 'input.script'
-    helpers = world_helpers(output, PROJECT / FIXTURE).replace('test.body-footwork.', 'test.environment-sources.')
+    helpers = world_helpers(output, PROJECT / FIXTURE, prefix='test.environment-sources.')
     script.write_text(IMPORTS + helpers + Path(__file__).with_suffix('.script').read_text())
     baseline.connect(False, validate_runtime=False)
     try:

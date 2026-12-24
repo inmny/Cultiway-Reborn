@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>用共用的三维屏障查询挡下同一块木芽。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>沿芽身扫过的短段找第一面敌方屏障，返回真实触点及离地高度。</summary>
     /// <param name="from">短段开始时的芽身。</param>
@@ -24,7 +24,7 @@ public sealed partial class ConstructedAbilityService
         AbilityCapsule end = to.At(to, 0f, to.A - BarrierWorldPoint(to.A));
         if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out Vector3 outward))
             return false;
-        point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         normal = -outward;
         return true;
     }

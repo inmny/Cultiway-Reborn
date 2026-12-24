@@ -97,7 +97,7 @@ var knightHandle =
     handles.Single(h => h.ProviderId == "content.knight_techniques" && h.EntryId == technique.id);
 var self = new ActiveAbilityTarget(actor, actor.GetSimPos());
 var resolveConstruction = technique.ActiveUse.ResolveConstruction;
-var incompatible = Cultiway.Core.Skills.ConstructionEditing.Copy(technique.ActiveUse.Construction);
+var incompatible = Cultiway.Core.Skills.AbilityDefinition.Copy(technique.ActiveUse.Construction);
 incompatible.Body.WeaponForm = "spear";
 try
 {

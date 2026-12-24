@@ -12,7 +12,7 @@ internal static partial class DuskLullCast
     internal static float FirstStop(MapBox map, Actor caster, in ActiveAbilityTarget order, string ability,
         in AbilityCapsule before, in AbilityCapsule after, out bool wall)
     {
-        wall = ConstructedAbilityService.TryClipCrossBlades(before, after, order.AttackKingdom ?? caster.kingdom,
+        wall = ActionSimulation.TryClipCrossBlades(before, after, order.AttackKingdom ?? caster.kingdom,
             caster.id, out float nearest, out _);
         Bounds swept = AbilityContactIndex.Swept(before, after);
         Vector3 low = swept.min, high = swept.max;

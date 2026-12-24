@@ -63,7 +63,7 @@ async Task OpenView(Actor focus, Vector2 centre, float worldfallDistance = 3.2f)
         SetView("_godTurnRate", 0f);
         SetView("_godTip", .32f);
         SetView("_godTipRate", 0f);
-        var ground = (Func<Rect, AbilityHeightField>)service.GetField("GroundProvider", F).GetValue(null);
+        var ground = (Func<Rect, AbilityHeightField>)service.Assembly.GetType("Cultiway.Content.Skills.CombatTerrain", true).GetField("GroundProvider", F).GetValue(null);
         ground(new Rect(0f, 0f, MapBox.width, MapBox.height));
     }
     await Advance(.15f);

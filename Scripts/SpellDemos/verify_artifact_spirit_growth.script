@@ -56,17 +56,17 @@ await WaitFor(() => Living().Length > 0, .48f);
 await Game.NextFrame();
 Actor avatar = Living().Single();
 var link = avatar.GetExtend().GetComponent<ArtifactSpiritAvatar>();
-var manifest = Feedback("spirit_manifest");
+
 Check(SpiritState().awakened && SpiritState().level == 1 && NearValue(SpiritState().bond, 1f) &&
       link.artifact == item && link.controller == owner.E && avatar.asset == Actors.GhostFire &&
       avatar.kingdom == source.kingdom && Feedback("spirit_awaken").Length == 1 &&
-      manifest.Length == 1 && manifest[0].target == avatar && Feedback("spirit_presence").Length == 1,
-    "觉醒留在原器身，显化与反馈绑定唯一的真实器灵", new { avatar = avatar.id, level = SpiritState().level });
+      Living().Single() == avatar && Feedback("spirit_presence").Length == 1,
+    "觉醒留在原器身，显化与反馈绑定唯一的真实器灵", new { avatar = avatar.id, level = SpiritState().level, awake = Feedback("spirit_awaken").Length, presence = Feedback("spirit_presence").Length, SpiritState().bond });
 CombatStatusEffects.ApplyStatus(avatar, hold, 10000f, avatar);
 avatar.attack_timer = 999f;
 if (shots)
     await CaptureArtifactViews("spirit-manifestation", source.current_position, 1.9f,
-        () => Living().Length == 1 && Feedback("spirit_manifest").Any(value => value.target == avatar),
+        () => Living().SingleOrDefault() == avatar && Feedback("spirit_presence").Length == 1,
         nativeZoom: 2.55f, closeSubject: source);
 
 var ability = Definition(item, asset.id);
@@ -116,24 +116,21 @@ try
             Impact = new ConstructionImpact { DamageScale = 3f },
             Root = new ConstructionNode
             {
-                Id = "blade", Form = "sword_qi", Matter = "iron",
+                Id = "blade", Form = "sword", Matter = "iron",
                 Operations = [new ConstructionOperation { Kind = ConstructionOperationKind.Fly,
                     WorldVelocity = true, InheritVelocity = false, Vector = [0f, 780f, 0f] }]
             }
         };
-        ConstructedAbilityService.Register(spell);
-        ConstructedAbilityService.Learn(owner, spell.Id);
-        var handle = new ActiveAbilityHandle("content.constructed", owner.E, spell.Id);
+        var plan = AbilityCompiler.Compile(spell);
         var target = new ActiveAbilityTarget(enemy, enemy.GetSimPos());
         var before = SpiritState();
         source.addAggro(enemy);
         SetBalance(0f);
-        Check(!ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script) &&
+        Check(!ExecutePlan(owner, plan, target) &&
               NearValue(SpiritState().experience, before.experience) && fees.Count == 0 && Feedback("spirit_growth").Length == 0,
             "欠费拒绝后没有额外成长或画面");
         SetBalance(700f);
-        Check(ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script), "真实付费构造受理");
-        owner.E.RemoveComponent<ConstructedKnowledge>();
+        Check(ExecutePlan(owner, plan, target), "真实付费构造受理");
         source.clearAttackTarget();
         source.finishAngryStatus();
         await Advance(.20f);
@@ -178,6 +175,8 @@ try
     }
     if (section is "all" or "recovery")
     {
+        // 独立测复苏计时，保证宿主整个观察期都有运器所需真元。
+        SetBalance(source.stats[BaseStatses.MaxWakan.id]);
         var progress = SpiritState();
         long previousId = avatar.id;
         double killedAt = World.world.getCurWorldTime();
@@ -187,7 +186,7 @@ try
         double due = SpiritState().recovery_until;
         Check(Living().Length == 0 && due >= killedAt + link.recovery_duration - .01 &&
               due <= World.world.getCurWorldTime() + link.recovery_duration + .01 &&
-              Feedback("spirit_presence").Length == 0 && Feedback("spirit_manifest").Length == 0,
+              Feedback("spirit_presence").Length == 0,
             "真实阵亡只启动原复苏时间，期间收起显化和器身反馈",
             new { previousId, elapsed = due - killedAt, duration = link.recovery_duration });
         Config.setWorldSpeed("x3", false);
@@ -199,16 +198,16 @@ try
         Check(beforeDue >= due - .48 && beforeDue < due &&
               Living().Length == 0 && Feedback("spirit_presence").Length == 0,
             "原时点之前没有提前复苏", new { beforeDue, due });
-        await WaitFor(() => Living().Length > 0, (float)(due - beforeDue) + 1.3f);
         Config.setWorldSpeed("x1", false);
+        await WaitFor(() => Living().Length > 0, (float)(due - beforeDue) + 2f);
         await Game.NextFrame();
-        Check(Living().Length == 1, "等到复苏时点后同一原件只有一个随行器灵",
-            new { time = World.world.getCurWorldTime(), due, living = Living().Length });
+        Check(Living().Length == 1 && SpiritState().recovery_until == due, "复苏时间不因遗体清理而延后，同一原件只有一个随行器灵",
+            new { time = World.world.getCurWorldTime(), due, living = Living().Length, alive = source.isAlive(), next = SpiritState().recovery_until, current = item.GetComponent<ArtifactAbilityRuntime>().control_state.ToString(), wakan = owner.GetCultisys<Xian>().wakan, state = owner.E.GetRelation<EquippedArtifactRelation, Entity>(item).state.ToString(), attached = item.GetComponent<ArtifactAbilityRuntime>().attached });
         Actor revived = Living().Single();
         Check(revived.id != previousId && World.world.getCurWorldTime() >= due &&
               NearValue(SpiritState().experience, progress.experience) && NearValue(SpiritState().bond, progress.bond) &&
               revived.GetExtend().GetComponent<ArtifactSpiritAvatar>().artifact == item &&
-              Feedback("spirit_awaken").Length == 0 && Feedback("spirit_manifest").Any(value => value.target == revived),
+              Feedback("spirit_awaken").Length == 0 && Feedback("spirit_presence").Length == 1 && revived.GetExtend().GetComponent<ArtifactSpiritAvatar>().controller == owner.E,
             "同一原剑只复苏一位新身份，成长和羁绊保留",
             new { revived = revived.id, experience = SpiritState().experience, bond = SpiritState().bond });
     }
@@ -216,14 +215,14 @@ try
     float experience = SpiritState().experience;
     Check(owner.UnequipArtifact(item, suppressAutoEquip: true), "卸下原件");
     await Advance(.77f);
-    Check(Living().Length == 0 && Feedback("spirit_presence").Length == 0 && Feedback("spirit_manifest").Length == 0 &&
+    Check(Living().Length == 0 && Feedback("spirit_presence").Length == 0 &&
           SpiritState().recovery_until == recoveryUntil && NearValue(SpiritState().experience, experience),
         "正常收回不算战死，状态保留而显化结束");
     return new { passed = true, section, process = System.Diagnostics.Process.GetCurrentProcess().Id };
 }
 finally
 {
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Ended;
     loss.SetValue(null, formerLoss);
     killField.SetValue(null, formerKills);
     feeField.SetValue(null, formerFee);

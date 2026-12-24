@@ -33,7 +33,7 @@ const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFla
 const string fixture = "__FIXTURE__", selection = "__CASES__";
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ground-transfer");
 Directory.CreateDirectory(output);
-var assembly = typeof(ConstructedAbilityService).Assembly;
+var assembly = typeof(ActionSimulation).Assembly;
 Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
 var created = V4("SpellV4Creations");
 var abilities = V4("LearnedSpellV4Abilities");
@@ -140,9 +140,9 @@ string LearnSweepFollow(ActorExtend actor)
         var parts = JObject.FromObject(design);
         if ((string)parts["Basis"] != "v4.sweep_ray" || (string)parts["Follow"] != "v4.lightning_lane" ||
             (int)parts["On"] != (int)SpellEventKind.Damage) continue;
-        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", F)
+        Check((bool)typeof(SkillStudy).GetMethod("TryQueueSpellCreation", F)
             .Invoke(null, new object[] { actor, seed }), "用正式创法队列学会扫击接雷");
-        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", F).Invoke(null, null);
+        typeof(SkillStudy).GetMethod("ProcessCreation", F).Invoke(null, null);
         return (string)design.GetType().GetMethod("Identity", F).Invoke(design, null);
     }
     throw new InvalidOperationException("未抽到扫击接雷组合");

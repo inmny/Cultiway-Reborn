@@ -6,6 +6,10 @@ namespace Cultiway.Core.Skills;
 /// <summary>可保存和改造的能力构造；不包含网格、人物对象和本次施放进度。</summary>
 public sealed class AbilityDefinition
 {
+    /// <summary>仅为改写时序或材料的独立动作复制纯数据。运行实例和编译缓存不随之复制。</summary>
+    internal static AbilityDefinition Copy(AbilityDefinition definition) =>
+        JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(definition));
+
     /// <summary>资料格式版本，与模组版本分别维护。</summary>
     public int Version = 1;
 

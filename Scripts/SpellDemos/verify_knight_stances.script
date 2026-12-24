@@ -6,8 +6,10 @@ string model = move == "guard-hammer" ? "warhammer" : "war_axe";
 string stanceId = technique.id + (move == "guard" ? ".Axe" : "");
 string reactionId = stanceId + ".Response";
 var status = Cultiway.ModClass.L.StatusEffectLibrary.get("KnightGuardStance");
-var initial = ConstructionEditing.Access.Read(stanceId);
-Check(ConstructionEditing.Access.Validate(initial).Use.SelfStatus.Asset == status &&
+var initial = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { move == "guard-hammer" ? "hammer" : "axe" });
+Check(AbilityCompiler.Compile(initial).Use.SelfStatus.Asset == status &&
       initial.Use.SelfStatus.Duration == 2.5f && initial.Body.WeaponForm == model,
     "正式底稿包含原时长及对应的实际持物");
 
@@ -59,8 +61,8 @@ DamageSettlement Incoming()
     return (DamageSettlement)damageMethod.Invoke(null, new object[] { hit });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 try
 {
     Place(source, 64.35f);
@@ -97,10 +99,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

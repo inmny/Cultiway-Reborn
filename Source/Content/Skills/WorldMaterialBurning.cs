@@ -135,7 +135,7 @@ public sealed partial class WorldMaterialService
                     if (!touched) continue;
                     double spent = removed > 0 ? Math.Min(heat, removed * AbilityQuenching.ForcePerVolume) : heat;
                     source.Material.Burning.Cool(spent);
-                    if (removed > 0) ConstructedAbilityService.AddSteam(point, removed, clock);
+                    if (removed > 0) ActionSimulation.AddSteam(point, removed, clock);
                     ReportBurning(source, "cool", point, clock, spent);
                     if (epoch != generation) return;
                 }
@@ -175,6 +175,6 @@ public sealed partial class WorldMaterialService
     /// <param name="sourceCast">本次传热施放。</param><param name="sourceWorld">本次独立热源。</param>
     internal static void ReportBurning(WorldMaterialRecord row, string kind, Vector3 point, double clock, double amount,
         long sourceCast = 0, long sourceWorld = 0) =>
-        ConstructedAbilityService.ReportWorldBurning(row.Id, kind, point, clock, amount, row.Material, sourceCast,
+        ActionSimulation.ReportWorldBurning(row.Id, kind, point, clock, amount, row.Material, sourceCast,
             sourceWorld);
 }

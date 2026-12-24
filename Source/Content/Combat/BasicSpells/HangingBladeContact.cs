@@ -23,7 +23,7 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <summary>读取刃线所在的地面，原版平地使用零高度。</summary>
         /// <param name="point">要核对的地面位置。</param>
         internal static float GroundAt(Vector2 point) =>
-            Skills.ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            Skills.CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
         /// <summary>只有原版可站立的实地承接地面伤害。</summary>
         /// <param name="map">当前世界。</param>
@@ -70,7 +70,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 Vector2 point = new(Mathf.Clamp(centre.x, column, column + 1f),
                     Mathf.Clamp(centre.y, row, row + 1f));
                 Vector2? heights = tile?.top_type?.wall == true
-                    ? Skills.ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                    ? Skills.CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 float high = scene != null ? 1.35f : heights?.y ??
                     GroundAt(point) + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (high < surface.z || high == surface.z && wall &&
@@ -103,7 +103,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>悬剑沿用正式共同屏障的空间、敌我和剩余容量。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
 
         internal static bool ReadHangingBladeBarrier(in AbilityCapsule from, in AbilityCapsule to,
@@ -118,7 +118,7 @@ namespace Cultiway.Content.Skills
 
             Vector3 absolute = point;
             confirm = force => ConsumeBarrier(wall, force, absolute);
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }
     }

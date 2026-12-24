@@ -153,8 +153,6 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
             using (DamageResolutionContext.Enter(DamageOrigin.Primary, context.RuntimeData.CorrelationId))
             {
                 AttackDataResult result = MapBox.checkAttackFor(attack, target);
-                if (result.state is ApplyAttackState.Block or ApplyAttackState.Deflect)
-                    CombatImpactVisuals.OnDefended(target, owner);
             }
         }
         finally

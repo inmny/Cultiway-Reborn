@@ -118,13 +118,13 @@ internal static partial class WaveStrideCast
             water = ((float)firstWater, (float)lastWater);
         }
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float bodyHeight = SpatialActorPose.Height(actor);
         return BodyLocomotion.CanTranslate(start, end, bodyHeight, terrain) &&
             BodyLocomotion.DestinationAllowed?.Invoke(end, bodyHeight) != false &&
-            ConstructedAbilityService.GroundMovementAllowed(actor, start, end, bodyHeight);
+            ActionSimulation.GroundMovementAllowed(actor, start, end, bodyHeight);
     }
 
     /// <summary>更新线段经过该格的比例，边与角都参与挡路检查。</summary>

@@ -9,7 +9,7 @@ Vector3 Hand(object flight) =>
 bool VisibleInHand() => source.checkHasRenderedItem();
 int BowMeshes(object flight) => ((IEnumerable)visuals.GetValue(null)).Cast<object>()
     .Count(mesh => ReferenceEquals(Field(mesh, "Model"), Field(flight, "model")));
-bool Borrowed() => ConstructedAbilityService.IsWeaponBorrowed(source) && ConstructedAbilityService.HasWeaponControl(source);
+bool Borrowed() => ActionSimulation.IsWeaponBorrowed(source) && ActionSimulation.HasWeaponControl(source);
 var births = new List<(Projectile Projectile, Vector3 Expected, Vector3 Actual)>();
 observeLaunch = shot => births.Add((shot, BowPoint(CurrentFlight()), Where(shot)));
 async Task WaitHere(Func<bool> done)
@@ -87,7 +87,7 @@ try
         new { start = returnStart.ToString(), returning = returning.ToString(), hand = newHand.ToString() });
     await Advance(.26f);
     await Game.NextFrame();
-    Check(!ConstructedAbilityService.IsWeaponBorrowed(source) && !ConstructedAbilityService.HasWeaponControl(source)
+    Check(!ActionSimulation.IsWeaponBorrowed(source) && !ActionSimulation.HasWeaponControl(source)
           && VisibleInHand() && CurrentFlight() == null && BowMeshes(first) == 0 &&
           ReferenceEquals(source.getWeapon(), bow) && Vector3.Distance(BowPoint(first), Hand(first)) < .001f,
         "原弓到达当前挂点后交回原手部入口，画面和控制同时归还");
@@ -104,7 +104,7 @@ try
     source.equipment.weapon.takeAwayItem();
     source.equipment.setItem(replacement, source);
     source.setStatsDirty(); source.updateStats();
-    Check(!ConstructedAbilityService.IsWeaponBorrowed(source) && VisibleInHand() &&
+    Check(!ActionSimulation.IsWeaponBorrowed(source) && VisibleInHand() &&
           ReferenceEquals(source.getWeapon(), replacement) && !ReferenceEquals(replacement, bow),
         "换同款弓时立即显示实际新弓");
     await Advance(.36f);
@@ -123,7 +123,7 @@ finally
     VerifyNativeProjectileBirth.Observed = null;
     observe.UnpatchSelf();
     mutationField.SetValue(null, previousMutations);
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

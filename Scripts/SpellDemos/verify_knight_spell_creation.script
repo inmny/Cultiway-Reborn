@@ -156,7 +156,7 @@ async Task AutoReplay(ActorExtend owner, string basis, string id)
         tile.setTileTypes(TileLibrary.soil_low, y == 72 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
     }
     float height = (float)assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true)
-        .GetMethod("Height", flags).Invoke(null, new object[] { caster });
+        .GetMethod("Height", flags, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { caster });
     var enemy = Make(point + Vector2.right * Mathf.Min(1.9f, height * 2.02f), "orc");
     enemy.setHealth(340);
     enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
@@ -293,12 +293,11 @@ int PickOpportunity(ActorExtend actor, string basis, string next, SpellEventKind
 {
     var old = source == null ? null : find.Invoke(null, new object[] { source });
     var request = captureKnight.Invoke(null, new object[] { actor, KnightTechniqueCatalog.Get(basis), actor.Base.getWeaponAsset().group_id, old });
-    for (int seq = after + 1; seq <= after + 120000; seq++)
+    for (int seq = after + 1; seq <= after + 1500000; seq++)
     {
         var rng = new System.Random(unchecked((int)actor.Base.id * 73856093 ^ seq * 19349663));
         if (rng.NextDouble() >= .015d) continue;
         int seed = rng.Next();
-        if (old == null && rng.Next(5) == 0) continue;
         var choices = (IEnumerable)generate.Invoke(null, new object[] { request, seed, null });
         var pair = choices.Cast<object>().FirstOrDefault();
         if (pair == null) continue;
@@ -332,7 +331,7 @@ async Task Study(string key, ActorExtend actor, string technique, string next, S
 {
     if (active.Any(cast => cast.Definition.StartsWith("v4.created.", StringComparison.Ordinal))) await Advance(4.2f);
     string basis = prefix + technique;
-    var old = actor.E.TryGetComponent(out ConstructedCreationState previous) ? previous : default;
+    var old = actor.E.TryGetComponent(out SkillStudyState previous) ? previous : default;
     Place(actor.Base, camp); Place(victim, camp + Vector2.right * distance);
     Hostile(actor.Base, victim);
     HoldAtControls(actor.Base); Ready(actor);
@@ -345,17 +344,17 @@ async Task Study(string key, ActorExtend actor, string technique, string next, S
         technique is "HammerQuake" ? Target(null, victim.current_position) : Target(victim, victim.current_position);
     Check(!actor.HasCultisys<Xian>() && !actor.HasCultisys<Magic>() &&
         ActiveAbilityService.TryUse(actor, handle, target, ActiveAbilityUseOrigin.Player), "纯骑士从已学原招正式出手 " + key);
-    Check(!actor.E.TryGetComponent(out ConstructedCreationState atWindup) || !atWindup.Pending,
+    Check(!actor.E.TryGetComponent(out SkillStudyState atWindup) || !atWindup.Pending,
         "蓄势开始时尚未排入领悟 " + key);
     // 正式入口启动时会记下实战经历。用更新后的倾向挑选可复现的机会。
     int sequence = PickOpportunity(actor, basis, next, trigger, tempo, learnedSource, old.Sequence, layout);
-    actor.E.AddComponent(new ConstructedCreationState { Sequence = sequence - 1, LastAbility = old.LastAbility });
+    actor.E.AddComponent(new SkillStudyState { Sequence = sequence - 1, LastAbility = old.LastAbility });
     Config.paused = false;
     double learnedAt = -1;
     string id = null;
     while (World.world.getCurWorldTime() - began < 2.1f)
     {
-        var state = actor.E.GetComponent<ConstructedCreationState>();
+        var state = actor.E.GetComponent<SkillStudyState>();
         if (id == null && state.Sequence == sequence && state.LastAbility != old.LastAbility && state.LastAbility != null)
         {
             id = state.LastAbility; learnedAt = World.world.getCurWorldTime() - began;
@@ -365,12 +364,12 @@ async Task Study(string key, ActorExtend actor, string technique, string next, S
     Config.paused = true;
     if (PixelFxExport.Recording) PixelFxExport.End();
     await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
-    var result = actor.E.GetComponent<ConstructedCreationState>();
+    var result = actor.E.GetComponent<SkillStudyState>();
     if (id == null)
         Write("study-" + key + "-diagnostic.json", new { result.Sequence, result.Pending, result.LastAbility, result.LastFailure, sequence,
             events = actions.Where(action => action.SourceId == actor.Base.id && action.WorldTime >= began).Select(action =>
                 new { t = action.WorldTime - began, stage = action.Fact.Kind.ToString(), result = action.Fact.BodyResult?.ToString() }) });
-    Check(id != null && result.Origin == ConstructionCreationOrigin.KnightPractice && result.LastFailure == null,
+    Check(id != null && result.Origin == SkillStudyOrigin.KnightPractice && result.LastFailure == null,
         "出手后由同一创法队列自然授予新招 " + key + " " + result.LastFailure);
     var ability = Handle(actor, id);
     var design = Design(find.Invoke(null, new object[] { id }));
@@ -385,11 +384,11 @@ async Task Study(string key, ActorExtend actor, string technique, string next, S
 }
 
 bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
-ConstructedAbilityService.ActionConfirmed += actions.Add;
+ActionSimulation.ActionConfirmed += actions.Add;
 try
 {
     // 逐个检查现有战技资料的能力来源。此处不调用样例中的任何固定搭配。
-    var resultMethod = knightV4.GetMethod("Results", flags);
+    var resultMethod = knightV4.GetMethods(flags).Single(m => m.Name == "Results" && m.GetParameters().Length == 2);
     var forGroup = typeof(KnightTechniqueActiveUseProfile).GetMethod("ConstructionFor", flags);
     var sources = new HashSet<string>();
     foreach (string group in new[] { "sword", "spear", "axe", "hammer", "shield", "bow" })
@@ -421,10 +420,10 @@ try
     if (Selected("hammer")) await TryStage("learn-hammer", async () =>
     {
         await Study("hammer", hammer, "HammerQuake", "v4.lightning_lane", SpellEventKind.Ground, true, 1.1f);
-        string id = hammer.E.GetComponent<ConstructedCreationState>().LastAbility;
+        string id = hammer.E.GetComponent<SkillStudyState>().LastAbility;
         await Study("hammer-refined", hammer, "HammerQuake", "v4.lightning_lane", SpellEventKind.Ground, true, 1.1f, id);
         var before = Design(find.Invoke(null, new object[] { id }));
-        var after = Design(find.Invoke(null, new object[] { hammer.E.GetComponent<ConstructedCreationState>().LastAbility }));
+        var after = Design(find.Invoke(null, new object[] { hammer.E.GetComponent<SkillStudyState>().LastAbility }));
         Check(Field<int>(Field<object>(after, "Cadence"), "Extent") > Field<int>(Field<object>(before, "Cadence"), "Extent"),
             "使用已学后招变式继续领悟，保留后招并缩短起手");
     });
@@ -435,7 +434,7 @@ try
     async Task Battle(string key, ActorExtend actor, string basis, float distance, bool miss = false)
     {
         if (active.Any(cast => cast.Definition.StartsWith("v4.created.", StringComparison.Ordinal))) await Advance(4.2f);
-        string id = actor.E.GetComponent<ConstructedCreationState>().LastAbility;
+        string id = actor.E.GetComponent<SkillStudyState>().LastAbility;
         var handle = Handle(actor, id);
         var original = Handle(actor, prefix + basis);
         var foe = key == "guard" ? attacker.Base : victim;
@@ -465,11 +464,19 @@ try
         while (World.world.getCurWorldTime() - began < (key == "bow" ? 7.15f : 4.7f))
         {
             double now = World.world.getCurWorldTime();
-            if (key == "guard" && !swung && now - opened >= .24f)
+            if (key == "guard" && !swung && now - opened >= .08f)
             {
-                Ready(attacker);
-                var strike = Handle(attacker, prefix + "CommittedStrike");
-                swung = ActiveAbilityService.TryUse(attacker, strike, Target(actor.Base, actor.Base.current_position), ActiveAbilityUseOrigin.Script);
+                // 在同一条射线上扫过持续架起的护面，只有正式扫掠确认后才触发挡实。
+                var source = attacker.Base;
+                var from = (Vector3)actor.Base.current_position + Vector3.right * 3f + Vector3.forward * .5f;
+                var to = from - Vector3.right * 3.2f;
+                var args = new object[] { from, to, .08f, source.kingdom, source.id, 1f, 1f, null, null };
+                var sweep = typeof(ActionSimulation).GetMethod("FindArrowGuard", flags);
+                if ((bool)sweep.Invoke(null, args))
+                {
+                    ((Action)args[8])();
+                    swung = true;
+                }
             }
             foreach (var spell in active)
                 if (spell.Definition == id) spells[spell.Id] = spell;
@@ -478,6 +485,7 @@ try
         Config.paused = true;
         if (PixelFxExport.Recording) PixelFxExport.End();
         await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+        if (key == "guard") Check(swung, "来箭经过真实盾面");
         var facts = spells.Values.SelectMany(spell => spell.Facts).ToArray();
         string result = Field<SpellEventKind>(Design(find.Invoke(null, new object[] { id })), "On").ToString();
         var trigger = facts.Where(fact => fact.Phase == "V4 " + result + " · 0").ToArray();
@@ -533,7 +541,7 @@ try
         Place(hammer.Base, camp); HoldAtControls(hammer.Base); Ready(hammer);
         Camera(camp + new Vector2(1.6f, .35f), 5.35f);
         WorldTip.hideNow();
-        string id = hammer.E.GetComponent<ConstructedCreationState>().LastAbility;
+        string id = hammer.E.GetComponent<SkillStudyState>().LastAbility;
         string folder = PixelFxExport.Begin("落锤接雷脉 · 护盾与铁墙", 8f, 30, output);
         double began = World.world.getCurWorldTime();
         await Advance(.32f);
@@ -589,7 +597,7 @@ try
     if (Selected("auto") && Learned("lightning"))
     {
         if (active.Any(cast => cast.Definition.StartsWith("v4.created.", StringComparison.Ordinal))) await Advance(4.2f);
-        string id = lancer2.E.GetComponent<ConstructedCreationState>().LastAbility;
+        string id = lancer2.E.GetComponent<SkillStudyState>().LastAbility;
         await TryStage("自主选招", () => AutoReplay(lancer2, prefix + "ArmorPiercingThrust", id));
     }
 
@@ -599,7 +607,7 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.ActionConfirmed -= actions.Add;
+    ActionSimulation.ActionConfirmed -= actions.Add;
     ControllableUnit.clear(false);
     KnightAutonomousProbe.Observed = null;
 }

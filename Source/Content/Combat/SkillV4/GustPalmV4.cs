@@ -22,7 +22,7 @@ internal static class GustPalmV4
         Effects =
         [
             new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
-                emits: SpellEventKind.Arrived | SpellEventKind.Blocked),
+                emits: SpellEventKind.Arrived | SpellEventKind.Blocked) { Meaning = new("Push") },
         ],
     };
 

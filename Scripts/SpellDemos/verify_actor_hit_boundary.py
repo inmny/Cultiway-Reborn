@@ -22,11 +22,8 @@ def main():
     fixture = 'Scripts/WorldSaveTests/Fixtures/world-format-1'
     shutil.copytree(PROJECT / fixture, folder / 'input-world', dirs_exist_ok=True)
     scripts = Path(__file__).parent
-    helpers = (scripts / 'verify_body_footwork.script').read_text().split('var bindingType =', 1)[0]
-    helpers = helpers.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")',
-                              f'Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "{relative}")')
-    helpers = helpers.replace(f'Path.Combine(root, "{fixture}")', 'Path.Combine(folder, "input-world")')
-    helpers = helpers.replace('test.body-footwork.', 'test.actor-hit-boundary.')
+    from action_scene import world_helpers
+    helpers = world_helpers(folder, folder / 'input-world', prefix='test.actor-hit-boundary.')
     script = folder / 'input.script'
     script.write_text(helpers + f'\nstring section = "{args.section}";\n' +
                       f'bool worldfall = {str(args.worldfall).lower()};\n' +

@@ -27,7 +27,7 @@ internal static class FlareLiftV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private static AbilityHeightField Terrain => ConstructedAbilityService.BodyTerrain;
+    private static AbilityHeightField Terrain => CombatTerrain.BodyTerrain;
     private static Vector2 Across(Vector2 forward) => new(-forward.y, forward.x);
 
     private sealed class FlareSweep

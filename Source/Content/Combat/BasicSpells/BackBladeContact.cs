@@ -94,7 +94,7 @@ internal static partial class BackBladeCast
             first = new Contact(at, point, normal, allowed ? "反锋墙挡" : "反锋边界挡");
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, owner,
+        if (ActionSimulation.TryClipCrossBlades(from, to, kingdom, owner,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt < first.Fraction)
             first = new Contact(shieldAt, shieldPoint, reverse, "反锋屏障挡");
         return first;

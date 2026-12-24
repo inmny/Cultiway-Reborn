@@ -153,8 +153,8 @@ void Contact(ConstructedContact fact)
     if (starts.Contains(fact.CastId) && fact.TargetId == reborn.id) received.Add(fact);
 }
 YaoResourceService.MutationCommitted += Paid;
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 try
 {
     await Until(() => !rebornOwner.E.HasComponent<Nirvana>(), 1.6);
@@ -184,7 +184,7 @@ try
 finally
 {
     YaoResourceService.MutationCommitted -= Paid;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
     Config.paused = true;
 }

@@ -107,7 +107,7 @@ AbilityDefinition StatusRay()
         },
         Root = new ConstructionNode
         {
-            Id = "ray", Form = "energy_ray", Matter = "lightning", State = "energy",
+            Id = "ray", Form = "solar_ray_luminous", Matter = "lightning", State = "energy",
             Operations = new[]
             {
                 new ConstructionOperation { Kind = ConstructionOperationKind.Ray,
@@ -187,10 +187,10 @@ File.WriteAllText(Path.Combine(folder, "definition.json"), JsonConvert.Serialize
     scene, caster = caster.id, beast = beast.id, definition, power = power.id,
     cameraCentre = new[] { centre.x, centre.y }, zoom, distance
 }));
-ConstructedAbilityService.CastStarted += StartedScene;
-ConstructedAbilityService.ContactConfirmed += SceneContact;
-ConstructedAbilityService.CastEnded += SceneEnded;
-ConstructedAbilityService.WorldContactConfirmed += SceneWorld;
+ActionSimulation.CastStarted += StartedScene;
+ActionSimulation.ContactConfirmed += SceneContact;
+ActionSimulation.CastEnded += SceneEnded;
+ActionSimulation.WorldContactConfirmed += SceneWorld;
 ActorExtend.RegisterActionBeforeBeAttacked(Tick);
 using var drops = Trace.Method(typeof(DropManager), "spawn",
     argumentTypes: new[] { typeof(WorldTile), typeof(string), typeof(float), typeof(float), typeof(long) });
@@ -322,10 +322,10 @@ finally
 {
     Config.paused = true;
     beforeAttack.SetValue(null, prior);
-    ConstructedAbilityService.CastStarted -= StartedScene;
-    ConstructedAbilityService.ContactConfirmed -= SceneContact;
-    ConstructedAbilityService.CastEnded -= SceneEnded;
-    ConstructedAbilityService.WorldContactConfirmed -= SceneWorld;
+    ActionSimulation.CastStarted -= StartedScene;
+    ActionSimulation.ContactConfirmed -= SceneContact;
+    ActionSimulation.CastEnded -= SceneEnded;
+    ActionSimulation.WorldContactConfirmed -= SceneWorld;
     CloseView();
     File.WriteAllText(Path.Combine(folder, "recording.json"), JsonConvert.SerializeObject(new { view, frames, events }, Formatting.Indented));
 }

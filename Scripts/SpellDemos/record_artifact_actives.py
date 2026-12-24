@@ -9,8 +9,8 @@ import subprocess
 import tempfile
 
 from common import PROJECT, specialized_recording, verify_specialized_recording, write_json
-from record_body_connections import encode, existing_clips, require_archive_directory
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, SCRIPTS, world_helpers
+from recording_clips import encode, existing_clips, require_archive_directory
+from action_scene import FIXTURE, IMPORTS, SCRIPTS, world_helpers
 
 CATALOG = json.loads(Path(__file__).with_name('artifact_active_recordings.json').read_text())
 MOVES = {key: batch for batch, recipe in CATALOG.items() for key in recipe['moves']}

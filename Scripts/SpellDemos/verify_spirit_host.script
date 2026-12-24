@@ -1,7 +1,4 @@
 // 击杀的真实回调给原幡储魂。召唤由原主动入口受理。
-var gateDescription = FormResources.Load("spirit_host_gate").Description;
-Check(gateDescription.Parts.Length == 3 && gateDescription.Contacts.Length == 0,
-    "真实共用幡门包含立体框架和帘布，且无碰伤");
 Vector2 center = new Vector2(67.5f, 72.5f);
 PrepareArtifactArena(59, 76, 65, 79);
 Actor source = Make(64.35f), witness = Make(69.5f, "wolf");
@@ -62,8 +59,6 @@ Actor[] Host(bool living = true)
     return result.ToArray();
 }
 bool Held() => owner.GetItems().Contains(banner) && owner.GetEquippedArtifacts().Contains(banner);
-bool HasGate() => FormVisualScene.Instances.Any(value => value.Resource.Description.Id == "spirit_host_gate");
-Vector3 GatePoint() => FormVisualScene.Instances.Single(value => value.Resource.Description.Id == "spirit_host_gate").Transform.GetColumn(3);
 ArtifactAbilityRuntimeEntry Current() => Entry(banner, asset.id);
 
 var starts = new List<ConstructedCastStarted>();
@@ -117,8 +112,8 @@ async Task CollectSouls(float needed)
     Check(Soul() >= needed, "通过真实战斗取得两次召唤所需魂魄", new { needed, stored = Soul() });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Finished;
 WakanResourceService.RegisterMutationCommitted(Paid);
 ActorExtend.RegisterActionOnKill(Killed);
 try
@@ -127,7 +122,7 @@ try
     WorldTip.hideNow();
     Tooltip.hideTooltipNow();
     owner.GetCultisys<Xian>().wakan = 9000f;
-    Check(Soul() == 0f && !Activate() && starts.Count == 0 && fees.Count == 0 && Host().Length == 0 && !HasGate(),
+    Check(Soul() == 0f && !Activate() && starts.Count == 0 && fees.Count == 0 && Host().Length == 0,
         "空幡拒绝发起，真元和画面都未提交");
     if (triggersOnly)
     {
@@ -197,17 +192,17 @@ try
 
     await Advance(.14f);
     await Game.NextFrame();
-    Check(HasGate() && Vector2.Distance(GatePoint(), center) < .01f && Host().Length == count,
-        "两种视角读取实际召唤地块和同一组生物", new { position = GatePoint().ToString() });
+    Check(Host().Select(unit => unit.id).OrderBy(id => id).SequenceEqual(wave.Select(unit => unit.id).OrderBy(id => id)),
+        "两种视角读取实际召唤地块和同一组生物", new { position = tile.pos.ToString() });
     if (shots)
         await CaptureArtifactViews("spirit-host", center + Vector2.up * .40f, 4.6f,
-            () => HasGate() && Vector2.Distance(GatePoint(), center) < .01f && Host().Length == count,
+            () => Host().Select(unit => unit.id).OrderBy(id => id).SequenceEqual(wave.Select(unit => unit.id).OrderBy(id => id)),
             nativeZoom: 3.35f, closeSubject: wave[0]);
 
     long[] firstIds = wave.Select(unit => unit.id).ToArray();
     await Advance((float)(first.activity_until - World.world.getCurWorldTime()) + .18f);
     Check(Host().Length == 0 && firstIds.All(id => World.world.units.get(id) == null || !World.world.units.get(id).isAlive()) &&
-          Current().activity_kind == ArtifactAbilityActivityKind.None && !HasGate() && Held() &&
+          Current().activity_kind == ArtifactAbilityActivityKind.None && Held() &&
           ends.Any((ConstructedCastEnded fact) => fact.CastId == starts[0].CastId && !fact.Cancelled),
         "自然到期后原生物、活动和共同形体都已退出，原幡仍然可用");
 
@@ -219,15 +214,15 @@ try
     Check(ArtifactAbilityLifecycle.Recall(banner, ability.instance_id), "正式召回入口受理活动");
     await Advance(.17f);
     Check(Host().Length == 0 && recalled.All(id => World.world.units.get(id) == null || !World.world.units.get(id).isAlive()) &&
-          !HasGate() && Current().activity_kind == ArtifactAbilityActivityKind.None && Held() &&
+          Current().activity_kind == ArtifactAbilityActivityKind.None && Held() &&
           ends.Any((ConstructedCastEnded fact) => fact.CastId == starts[1].CastId && fact.Cancelled),
         "提前召回及时清理实际阴兵和正在显形的门");
     return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id, count, duration, kills = kills.Count };
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Finished;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Finished;
     payment.SetValue(null, previous);
     killsField.SetValue(null, previousKills);
 }

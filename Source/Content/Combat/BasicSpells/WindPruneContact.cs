@@ -116,7 +116,7 @@ internal static class WindPruneContact
                 if (allowed)
                 {
                     Vector2? height = tile.top_type?.wall == true
-                        ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                        ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                     float ground = HoppingCoalContact.GroundAt(new Vector2(x, y));
                     bottom = (height?.x ?? ground) - ground;
                     top = (height?.y ?? ground + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f)) - ground;
@@ -133,7 +133,7 @@ internal static class WindPruneContact
                 Consider(body, building.id);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(start, end, kingdom, source, out float barrier, out Vector3 point) &&
+        if (ActionSimulation.TryClipCrossBlades(start, end, kingdom, source, out float barrier, out Vector3 point) &&
             (barrier < best.Fraction || best.Tree && barrier <= best.Fraction + Tie))
             best = new Touch(barrier, point, back, 0);
         return best;

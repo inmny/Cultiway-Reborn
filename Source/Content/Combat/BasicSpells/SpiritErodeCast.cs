@@ -128,7 +128,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>蚀灵借用已经确认的敌方屏障形状。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>只查询挡住聚粒的首个实体屏障，返回原版相对地表的触点。</summary>
         /// <param name="first">聚粒初始范围。</param>
@@ -147,7 +147,7 @@ namespace Cultiway.Content.Skills
             var end = last.At(last, 0f, last.A - BarrierWorldPoint(last.A));
             if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _))
                 return false;
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }
     }

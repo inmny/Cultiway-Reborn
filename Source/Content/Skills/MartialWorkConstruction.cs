@@ -8,9 +8,9 @@ internal static class MartialWorkConstruction
 {
     internal const string Id = "Cultiway.Body.RoadForge";
 
-    internal static void Register()
+    internal static AbilityDefinition Create()
     {
-        var definition = ConstructionEditing.Access.Read("Cultiway.Body.HeavyHammerDrop");
+        var definition = BodyActionCatalog.Load("heavy-hammer-drop");
         definition.Id = Id;
         definition.Name = "筑路锤";
         definition.Power = 0f;
@@ -42,6 +42,6 @@ internal static class MartialWorkConstruction
                 Placement = ConstructionEventPlacement.Event
             }
         };
-        ConstructedAbilityService.Register(definition);
+        return definition;
     }
 }

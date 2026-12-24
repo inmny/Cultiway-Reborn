@@ -32,7 +32,7 @@ internal abstract partial class BodySurfaceBinding
             Sprite native = data.main_sprites[index] ?? Actor.calculateMainSprite();
             nativeModelFullPicture = CreatureAppearanceService.ComposeActorFrame(Actor, nativeModelPicture, native)?.Sprite;
         }
-        float height = pose.Foot.z - ConstructedAbilityService.NativeBodyGround(pose.Foot);
+        float height = pose.Foot.z - ActionSimulation.NativeBodyGround(pose.Foot);
         Vector3 root = new(pose.Foot.x, pose.Foot.y + height, height);
         data.has_normal_render[index] = true;
         data.positions[index] = root;

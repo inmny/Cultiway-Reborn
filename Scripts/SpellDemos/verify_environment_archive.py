@@ -9,7 +9,7 @@ import tempfile
 
 import baseline_scenarios as baseline
 from common import PROJECT, write_json
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
+from action_scene import FIXTURE, IMPORTS, world_helpers
 
 
 def main():
@@ -38,8 +38,6 @@ def main():
     start = helpers.index('for (int x = 60;' if cold else 'World.world.save_manager.loadWorld(fixture);')
     finish = helpers.index('var holdStats =', start)
     helpers = helpers[:start] + helpers[finish:]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     script.write_text(IMPORTS + helpers + f'\nconst bool cold = {str(cold).lower()};\n'
                       + f'var saved = JObject.Parse(File.ReadAllText({json.dumps(str(source))}));\n'

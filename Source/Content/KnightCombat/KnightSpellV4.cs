@@ -183,7 +183,7 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
     /// <summary>只压缩准备段，后续接触、移动和收势一起前移，时长保持一致。</summary>
     private static AbilityDefinition Retime(AbilityDefinition source, float shorter)
     {
-        var motion = ConstructionEditing.Copy(source);
+        var motion = AbilityDefinition.Copy(source);
         var body = motion.Body;
         float release = body.ReleaseAt ?? body.ActiveFrom;
         float Move(float time) => time >= release ? time - shorter : time * (release - shorter) / release;

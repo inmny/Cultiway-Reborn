@@ -10,60 +10,33 @@ namespace Cultiway.Core.Skills.Wanfa;
 /// </summary>
 internal sealed class WanfaPavilionLibraryStore
 {
-    private readonly SaveDocument<WanfaConstructionFavorites> _constructions;
+    private readonly SaveDocument<SkillBookmarks> _bookmarks;
 
     public WanfaPavilionLibraryStore(ModSaveManager saveManager)
     {
-        _constructions = saveManager.Register(WanfaConstructionFavorites.Create());
+        _bookmarks = saveManager.Register(SkillBookmarks.Create());
     }
 
-
-    /// <summary>收藏以一份确认的修订为单位；返回供窗口读取的条目。</summary>
-    internal IReadOnlyList<AbilityDefinition> ConstructionFavorites => _constructions.Data.Entries;
 
     /// <summary>只存术式编号，点击书签不会向当前世界登记任何构造。</summary>
-    internal bool Marked(string key) => _constructions.Data.Bookmarks.Contains(key);
+    internal bool Marked(string key) => _bookmarks.Data.Bookmarks.Contains(key);
 
-    /// <summary>切换标记时与已收藏的设计共用原子写回。</summary>
+    /// <summary>切换标记时使用原子写回。</summary>
     internal void ToggleBookmark(string key)
     {
-        var previous = _constructions.Data;
+        var previous = _bookmarks.Data;
         var marks = new HashSet<string>(previous.Bookmarks);
         if (!marks.Add(key)) marks.Remove(key);
-        Save(new WanfaConstructionFavorites { Entries = previous.Entries, Bookmarks = marks });
-    }
-
-    /// <summary>同时保留旧收藏和世界目录，直到本机文件确实保存。</summary>
-    internal bool SetConstructionFavorite(AbilityDefinition definition, bool favorite)
-    {
-        var previous = _constructions.Data;
-        var entries = new List<AbilityDefinition>(previous.Entries);
-        int index = entries.FindIndex(item => item.Id == definition.Id && item.Revision == definition.Revision);
-        if (favorite)
-        {
-            if (index >= 0)
-            {
-                if (!ConstructionShare.Matches(entries[index], definition)) throw new ConstructionShareException("ShareConflictingId");
-                return false;
-            }
-            entries.Add(ConstructionEditing.Copy(definition));
-        }
-        else
-        {
-            if (index < 0) return false;
-            entries.RemoveAt(index);
-        }
-        Save(new WanfaConstructionFavorites { Entries = entries, Bookmarks = previous.Bookmarks });
-        return true;
+        Save(new SkillBookmarks { Bookmarks = marks });
     }
 
     /// <summary>持久化失败时恢复上一份完整资料。</summary>
-    private void Save(WanfaConstructionFavorites document)
+    private void Save(SkillBookmarks document)
     {
-        var previous = _constructions.Data;
-        _constructions.Data = document;
+        var previous = _bookmarks.Data;
+        _bookmarks.Data = document;
         bool saved = false;
-        try { _constructions.Save(); saved = true; }
-        finally { if (!saved) _constructions.Data = previous; }
+        try { _bookmarks.Save(); saved = true; }
+        finally { if (!saved) _bookmarks.Data = previous; }
     }
 }

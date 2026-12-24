@@ -1,11 +1,11 @@
 var actorPose = service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose");
-var heightMethod = actorPose.GetMethod("Height", F);
+var heightMethod = actorPose.GetMethod("Height", F, null, new[] { typeof(Actor) }, null);
 var boundary = service.Assembly.GetType("Cultiway.Core.Skills.ActorHitBoundary").GetMethod("Create", F);
-var groundProvider = (Func<Rect, AbilityHeightField>)service.GetField("GroundProvider", F).GetValue(null);
+var groundProvider = (Func<Rect, AbilityHeightField>)service.Assembly.GetType("Cultiway.Content.Skills.CombatTerrain", true).GetField("GroundProvider", F).GetValue(null);
 if (worldfall)
 {
-    await Game.WaitUntil(() => service.GetField("GroundProvider", F).GetValue(null) != null, 1000);
-    groundProvider = (Func<Rect, AbilityHeightField>)service.GetField("GroundProvider", F).GetValue(null);
+    await Game.WaitUntil(() => service.Assembly.GetType("Cultiway.Content.Skills.CombatTerrain", true).GetField("GroundProvider", F).GetValue(null) != null, 1000);
+    groundProvider = (Func<Rect, AbilityHeightField>)service.Assembly.GetType("Cultiway.Content.Skills.CombatTerrain", true).GetField("GroundProvider", F).GetValue(null);
 }
 Check(worldfall == (groundProvider != null), "使用指定的真实地图高度来源");
 var terrain = groundProvider?.Invoke(new Rect(60, 68, 15, 10));
@@ -45,8 +45,8 @@ try
         Place(source, 64, 72); Place(target, 66, 72 + lateral);
         source.position_height = 0;
         target.position_height = targetLift;
-        ConstructedAbilityService.NotifyActorChanged(source);
-        ConstructedAbilityService.NotifyActorChanged(target);
+        ActionSimulation.NotifyActorChanged(source);
+        ActionSimulation.NotifyActorChanged(target);
     }
 
     const string id = "test.actor-hit-boundary.fireball";
@@ -68,7 +68,6 @@ try
         owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .9f;
         int before = target.data.health, start = contacts.Count;
         await Fire(definition, source, target);
-        owner.E.RemoveComponent<ConstructedKnowledge>();
         await Advance(.60f);
         var confirmed = contacts.Skip(start).Where(contact => contact.TargetId == target.id).ToArray();
         Check(confirmed.Length == (hit ? 1 : 0) && (hit ? target.data.health < before : target.data.health == before),
@@ -87,7 +86,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false); Config.paused = true;
 }

@@ -168,7 +168,7 @@ internal sealed class ReturningDiscV4 : SpellShape, ISpellShadowArt, IWorldSpell
                 var last = new AbilityCapsule(0, to, to, radius, null);
                 float stop = FirstWall(first, last, World.world,
                     tile => tile != null && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f)), out Vector3 point, out Vector2 away);
-                if (ConstructedAbilityService.InterceptSpellProjectile(from, Vector3.Lerp(from, to, stop), radius, kingdom,
+                if (ActionSimulation.InterceptSpellProjectile(from, Vector3.Lerp(from, to, stop), radius, kingdom,
                         cast.Caster.id, BaseDamage * cast.EffectScale, false, out var barrier))
                 {
                     Vector2 step = (Vector2)(to - from);

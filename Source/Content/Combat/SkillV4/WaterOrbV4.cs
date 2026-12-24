@@ -23,6 +23,7 @@ internal static class WaterOrbV4
     /// <summary>默认聚水后朝一个锁定的地面点抛出一发。</summary>
     internal static SpellRecipe Recipe { get; } = new(new OrbShape())
     {
+        Gesture = SpellGesture.ArcSplash,
         Origin = Origin,
         BlastRadius = static _ => WaterOrbCast.Radius,
         Count = 1,
@@ -119,7 +120,7 @@ internal static class WaterOrbV4
             if ((query & kind) == 0) first = float.PositiveInfinity;
             Action confirm = null;
             if ((query & SpellEventKind.Blocked) != 0 &&
-                ConstructedAbilityService.FindFlightBarrier(from + rise, to + rise, radius, launch.Kingdom,
+                ActionSimulation.FindFlightBarrier(from + rise, to + rise, radius, launch.Kingdom,
                     launch.Source, launch.Damage.Damage, first, out float barrierAt, out Vector3 hit, out confirm))
             {
                 first = barrierAt;

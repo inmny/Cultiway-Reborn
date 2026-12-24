@@ -106,9 +106,9 @@ async Task RecordView(string name, string form, float radius)
     });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Finished;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Finished;
+ActionSimulation.ContactConfirmed += Contact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -260,10 +260,10 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Finished;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Finished;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.CastEnded -= Ended;
     payments.SetValue(null, oldPayments);
     ControllableUnit.clear(false);
 }

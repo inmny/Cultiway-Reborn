@@ -44,20 +44,13 @@ var timers = new JObject
             ["Remaining"] = 4f
         }
     },
-    ["ability_knowledge"] = new JObject
-    {
-        ["data"] = new JObject
-        {
-            ["Cooldowns"] = new JObject
-            {
-                ["a"] = 2f,
-                ["b"] = 8f
-            }
-        }
-    }
+    ["skill_study"] = new JObject { ["data"] = new JObject { ["Remaining"] = 2f } }
 };
 var later = (JObject)AccessTools.Method(typeof(Cultiway.Core.Persistence.PersonRecords), "Advance").Invoke(null, new object[] { timers, 3d });
-Check((float)later["fireball_study"]["data"]["Remaining"] == 1f && (float)later["ability_knowledge"]["data"]["Cooldowns"]["a"] == 0 && (float)later["ability_knowledge"]["data"]["Cooldowns"]["b"] == 5 && (float)timers["fireball_study"]["data"]["Remaining"] == 4f, "冷却重复");
+Check((float)later["fireball_study"]["data"]["Remaining"] == 1f &&
+      (float)later["skill_study"]["data"]["Remaining"] == 0f &&
+      (float)timers["skill_study"]["data"]["Remaining"] == 2f &&
+      (float)timers["fireball_study"]["data"]["Remaining"] == 4f, "低频人物两类领悟计时扣减一次且不改原件");
 return new
 {
     fields = fields.Count,

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using Cultiway.Content.CreatureCompositions.Components;
 using Cultiway.Content.CreatureCompositions.Libraries;
@@ -10,7 +9,6 @@ using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
-using Newtonsoft.Json;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -18,10 +16,8 @@ namespace Cultiway.Content.Skills;
 /// <summary>活着的真实头部与狐火腺同时可用，才允许从吻端喷吐。</summary>
 internal static class FoxfireBreathConstruction
 {
-    /// <summary>共同火息资料从内容目录读取，发射不改写其动作与几何。</summary>
-    private static readonly Lazy<AbilityDefinition> Definition = new(() =>
-        JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(
-            ModClass.I.GetDeclaration().FolderPath, "Content/Skills/Attack/FoxfireBreath.json"))));
+    /// <summary>共用的火息构造仅供编译，施放状态由各自场次持有。</summary>
+    private static readonly Lazy<AbilityDefinition> Definition = new(MartialActions.FoxfireBreath);
 
     /// <summary>在实际器官受理前拒绝缺少出口或尚未朝向目标的请求。</summary>
     /// <param name="caster">当前有实际肉身的来源。</param><param name="target">本次预定目标。</param>
@@ -47,7 +43,7 @@ internal static class FoxfireBreathConstruction
         damage.BindAttacker(emission.Source);
         var target = new ActiveAbilityTarget(emission.Target, emission.TargetPos, attackKingdom: emission.AttackKingdom,
             runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
-        return ConstructedAbilityService.StartPrepaid(caster, Definition.Value, target, mouth, emission.Payment,
+        return ActionSimulation.StartPrepaid(caster, Definition.Value, target, mouth, emission.Payment,
             damage, direction: forward, spatialSource: emission.SpatialSource, sourceIsWorld: true,
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

@@ -71,7 +71,6 @@ public static class CultibookRuleComposer
             draft.MaxLevel = maxLevel;
             draft.CultivateMethodId = context.CultivateMethodId;
             draft.SkillPool = ComposeSkillPool(context, profile, minLevel, maxLevel);
-            Skills.ConstructedAbilityService.ComposeInheritance(draft, creator);
             draft.Level = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Name = ComposeName(context, profile, draft.Level);
             draft.Description = ComposeDescription(context, profile, draft.SkillPool);
@@ -110,7 +109,6 @@ public static class CultibookRuleComposer
                 0, MaxCultivationLevel);
             draft.CultivateMethodId = context.CultivateMethodId;
             draft.SkillPool = ComposeImprovedSkillPool(original, context, profile, draft.MinLevel, draft.MaxLevel);
-            Skills.ConstructedAbilityService.ComposeInheritance(draft, creator, original);
             var calculatedLevel = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Level = MaxItemLevel(original.Level, calculatedLevel);
             draft.Name = ComposeImprovedName(original.Name, context, profile, draft.Level);
@@ -188,7 +186,6 @@ public static class CultibookRuleComposer
             draft.SkillPool = NormalizeSkillPool(draft.SkillPool, draft.MinLevel, draft.MaxLevel);
         }
 
-        Skills.ConstructedAbilityService.ComposeInheritance(draft, creator, original);
         var calculatedLevel = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
         draft.Level = MaxItemLevel(draft.Level, calculatedLevel);
         if (original != null) draft.Level = MaxItemLevel(draft.Level, original.Level);
@@ -396,6 +393,9 @@ public static class CultibookRuleComposer
             var container = skill.GetComponent<SkillContainer>();
             var asset = container.Asset;
             if (asset == null || string.IsNullOrEmpty(container.SkillEntityAssetID)) continue;
+            // 传承只接收能经同一学习入口兑现的项目，流派授权不能靠抄录动作绕过。
+            if (!Skills.ActionLessons.Contains(asset.id) &&
+                !Combat.SkillV4.LearnedSpellV4Abilities.IsRecipe(asset.id)) continue;
 
             var elements = asset.Element.AsArray();
             var sum = elements.Sum(value => Mathf.Max(0f, value));

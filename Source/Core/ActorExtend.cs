@@ -508,7 +508,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     private static Action<ActorExtend, BaseSimObject, float, ElementComposition, AttackType>
         action_on_damage_resolved;
 
-    private static Action<ActorExtend, Entity, int, SkillCastFundingSource> action_on_skill_cast_completed;
+    private static Action<SkillCastCompletedEvent, Skills.Spells.SpellInstance> action_on_skill_cast_completed;
 
     private static readonly ActionOnFinalDamage[] action_on_final_damage =
         new ActionOnFinalDamage[System.Enum.GetValues(typeof(FinalDamageStage)).Length];
@@ -775,6 +775,12 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     public static void RegisterActionOnSkillCastCompleted(
         Action<ActorExtend, Entity, int, SkillCastFundingSource> action)
     {
+        action_on_skill_cast_completed += (evt, _) => action(evt.Caster, evt.SkillContainer, evt.EmittedCount, evt.FundingSource);
+    }
+
+    /// <summary>只在发射现场借用当前步骤。异步统计与存档均不持有战场对象。</summary>
+    internal static void RegisterActionOnSkillCastCompleted(Action<SkillCastCompletedEvent, Skills.Spells.SpellInstance> action)
+    {
         action_on_skill_cast_completed += action;
     }
 
@@ -782,10 +788,11 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         Entity skillContainer,
         int emittedCount,
         SkillCastFundingSource fundingSource,
-        SkillCastRuntimeData runtime = default)
+        SkillCastRuntimeData runtime = default, Skills.Spells.SpellInstance step = null, bool spent = false)
     {
-        EventSystemHub.TryPublish(new SkillCastCompletedEvent(this, skillContainer, emittedCount, fundingSource, runtime));
-        action_on_skill_cast_completed?.Invoke(this, skillContainer, emittedCount, fundingSource);
+        var receipt = new SkillCastCompletedEvent(this, skillContainer, emittedCount, fundingSource, runtime, spent);
+        EventSystemHub.TryPublish(receipt);
+        action_on_skill_cast_completed?.Invoke(receipt, step);
     }
 
     public void NewKillAction(Actor dead_unit, Kingdom dead_kingdom)

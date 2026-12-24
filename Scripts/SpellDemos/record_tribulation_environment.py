@@ -8,8 +8,8 @@ import tempfile
 
 import baseline_scenarios as baseline
 from common import PROJECT, write_json
-from record_body_connections import encode
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
+from recording_clips import encode
+from action_scene import FIXTURE, IMPORTS, world_helpers
 
 
 CASES = {
@@ -31,8 +31,6 @@ def main():
     output = Path(tempfile.mkdtemp(prefix=f'tribulation-environment-film-{case}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     folder = Path(__file__).parent
     helpers = world_helpers(output, PROJECT / FIXTURE)
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     script.write_text(IMPORTS + helpers + f'\nconst string scene = "{case}";\n' +
                       (folder / 'record_independent_casting_camera.script').read_text() +

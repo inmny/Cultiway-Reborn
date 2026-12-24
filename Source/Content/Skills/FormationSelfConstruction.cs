@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -50,7 +51,7 @@ internal static class FormationSelfConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                Id = "manifestation", Form = "pivot", Matter = "spirit", Volume = 0f,
+                Id = "manifestation", Form = ActionStructures.Origin, Matter = "spirit", Volume = 0f,
                 PixelPainter = FormationField.Gather,
                 ContactRole = ConstructionContactRole.Decoration, ActiveFrom = .08f, ActiveUntil = .25f
             }
@@ -59,7 +60,7 @@ internal static class FormationSelfConstruction
             runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent { AttackerPowerLevel = emission.PowerLevel, DamageOrigin = emission.RuntimeData.DamageOrigin };
         force.BindAttacker(emission.Source);
-        return ConstructedAbilityService.StartPrepaid(emission.Source.a.GetExtend(), definition, target, emission.SourcePos,
+        return ActionSimulation.StartPrepaid(emission.Source.a.GetExtend(), definition, target, emission.SourcePos,
             emission.Payment, force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             formationFamily: family,
             reportPreview: emission.ReportPreview) ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

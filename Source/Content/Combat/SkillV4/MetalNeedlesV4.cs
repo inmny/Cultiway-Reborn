@@ -18,6 +18,7 @@ internal sealed class MetalNeedlesV4 : SpellShape, ISpellShadowArt, IWorldSpellL
 
     internal static SpellRecipe Recipe { get; } = new(new MetalNeedlesV4())
     {
+        Gesture = SpellGesture.Needle,
         Origin = AtHand,
         Layout = SpellLayout.Fan,
         Count = 3,

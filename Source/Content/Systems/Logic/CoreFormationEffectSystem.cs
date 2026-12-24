@@ -24,7 +24,7 @@ public sealed class CoreFormationEffectSystem : QuerySystem<ActorBinder, CoreFor
         actors.Clear();
         Query.ForEachComponents((ref ActorBinder binder, ref CoreFormationGrantRuntime _) =>
         {
-            actors.Add(binder.AE);
+            if (ModClass.I.SubWorldManager?.IsAway(binder.Actor) != true) actors.Add(binder.AE);
         });
         for (var i = 0; i < actors.Count; i++)
             CoreFormationSkillBridge.Advance(actors[i], Tick.deltaTime);

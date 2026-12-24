@@ -19,6 +19,7 @@ internal static class LightningV4
     /// <summary>四代安排落点和蓄势，普通落雷沿用原术数值。</summary>
     internal static SpellRecipe Recipe { get; } = new(new LightningShape())
     {
+        Gesture = SpellGesture.Thunder,
         Origin = GroundSlot,
         Windup = LightningSkills.Basic.Windup,
         Duration = LightningCast.FinishAfter,
@@ -86,7 +87,7 @@ internal static class LightningV4
         if (!(power > 0f)) return;
 
         strike.Flashed = 0f;
-        float remaining = ConstructedAbilityService.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
+        float remaining = ActionSimulation.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
             kingdom, caster?.id ?? 0, power, (point, absorbed) =>
             {
                 strike.Shields.Add(point);

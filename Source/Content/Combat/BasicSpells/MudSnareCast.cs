@@ -72,8 +72,8 @@ internal static class MudSnareCast {
             float high = planar ? .5f : Mathf.Max(from.z, to.z) + radius + 1f;
             if (!planar && permitted)
             {
-                Vector2? height = tile.top_type?.wall == true ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
-                float floor = ConstructedAbilityService.BodyTerrain?.Sample(column + .5f, row + .5f) ?? 0f;
+                Vector2? height = tile.top_type?.wall == true ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
+                float floor = CombatTerrain.BodyTerrain?.Sample(column + .5f, row + .5f) ?? 0f;
                 low = height?.x ?? floor;
                 high = height?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f,
                     tile.building?.isAlive() == true ? 1f : .15f);
@@ -86,7 +86,7 @@ internal static class MudSnareCast {
         }
 
         float open = Mathf.Min(1f, first);
-        if (open > 0f && ConstructedAbilityService.TryClipSweepRay(from, Vector3.Lerp(from, to, open),
+        if (open > 0f && ActionSimulation.TryClipSweepRay(from, Vector3.Lerp(from, to, open),
                 kingdom, source.id, out float fraction))
             first = open * fraction;
         return first;

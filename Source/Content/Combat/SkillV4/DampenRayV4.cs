@@ -27,7 +27,7 @@ internal static class DampenRayV4
         Windup = Windup,
         Duration = DampenRayCast.Range / Speed + .10f,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, Weaken, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, Weaken, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied) { Meaning = new("Hinder","weaken",Duration) }],
     };
 
     /// <summary>起手先放在预估胸高，准备中再读取原姿势。</summary>

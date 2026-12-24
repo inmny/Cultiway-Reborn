@@ -144,17 +144,24 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
             : ActiveAbilityChannel.None;
     }
 
-    /// <summary>返回玩家控制和战术规划使用的御器名称、图标与目标模式。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        return new ActiveAbilityDescriptor(
-            WeaponControlSkills.WeaponControl.id.Localize(),
-            WeaponControlSkills.WeaponControl.Icon,
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.Combat,
             ActiveAbilityTargetMode.Object,
             ActiveAbilityActivationMode.Sustained,
             ActiveAbilityCastMobility.StationaryDuringRecovery,
             SkillUseTargetRelation.Hostile);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        return new ActiveAbilityDescriptor(
+            WeaponControlSkills.WeaponControl.id.Localize(),
+            WeaponControlSkills.WeaponControl.Icon,
+            Execution(caster, handle));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
@@ -165,7 +172,7 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }
 
-        if (ConstructedAbilityService.HasWeaponControl(caster.Base))
+        if (ActionSimulation.HasWeaponControl(caster.Base))
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         if (WeaponControlRuntimeService.IsCasting(caster))
         {
@@ -190,7 +197,7 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
     {
         if (!IsValidHandle(handle) || !WeaponControlRules.IsEligibleCultivator(caster) ||
             caster.Base.isFlying() || WeaponControlRuntimeService.IsCasting(caster) ||
-            ConstructedAbilityService.HasWeaponControl(caster.Base) ||
+            ActionSimulation.HasWeaponControl(caster.Base) ||
             !SkillCooldownService.IsReady(caster, skillContainer) ||
             !SkillCastCost.CanPayStep(caster, skillContainer) || target.isRekt() ||
             !SkillTargetRelationResolver.IsHostile(caster.Base, target) ||

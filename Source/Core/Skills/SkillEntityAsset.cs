@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Components;
-using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Modifiers;
 using Cultiway.Core.Skills.Impacts;
@@ -63,10 +62,14 @@ public class SkillEntityAsset : Asset
     internal SpecializedActiveAbility? SpecializedExecution { get; private set; }
     /// <summary>供取名使用的原型词条，未指定时使用资产编号。</summary>
     internal string NamingBaseKey { get; set; }
-    /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
-    public Sprite Icon { get; internal set; }
-    /// <summary>技能在世界中结算时使用的结构化视觉配置。</summary>
-    public SkillWorldVisualProfile WorldVisualProfile { get; private set; }
+    /// <summary>登记和还原只记录来源。动态生成的图像由提供方管理，不绑定到人物或存档。</summary>
+    internal string IconPath { get; set; }
+    internal Func<Sprite> IconFactory { get; set; }
+
+    /// <summary>主线程界面按需取得原图，沿用资源加载器和绘制方的缓存。</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public Sprite Icon => IconFactory != null ? IconFactory() :
+        string.IsNullOrEmpty(IconPath) ? null : SpriteTextureLoader.getSprite(IconPath);
     /// <summary>该实体能否作为角色持有、改进和释放的技能容器模板。</summary>
     public bool CanBeLearned { get; private set; }
     public EntityStore World => ModClass.I.SkillServices.World;
@@ -97,25 +100,14 @@ public class SkillEntityAsset : Asset
     {
         if (string.IsNullOrWhiteSpace(iconPath))
             throw new ArgumentException("技能图标必须提供资源路径", nameof(iconPath));
-        Icon = SpriteTextureLoader.getSprite(iconPath);
-        if (Icon == null) throw new InvalidOperationException($"技能图标加载失败: {iconPath}");
+        IconPath = iconPath;
+        IconFactory = null;
         return this;
     }
 
-    /// <summary>设置技能在世界中的声明式视觉配置。</summary>
-    public SkillEntityAsset SetWorldVisual(SkillWorldVisualProfile profile)
-    {
-        WorldVisualProfile = profile ?? throw new ArgumentNullException(nameof(profile));
-        return this;
-    }
+    /// <summary>只读取技能显式提供的图标。</summary>
+    public Sprite ResolveIcon(int animationIndex) => Icon;
 
-    /// <summary>解析指定变体图标，未单独提供时从像素画法生成。</summary>
-    public Sprite ResolveIcon(int animationIndex)
-    {
-        if (Icon != null) return Icon;
-        if (!IsAnimationIndexValid(animationIndex)) return null;
-        return PixelFxSkillSprites.Resolve(GetAnimation(animationIndex).Runtime.EffectPath);
-    }
 
     /// <summary>声明技能只能由指定类型的人物载体执行。</summary>
     public SkillEntityAsset RequireCarrier(SkillCarrierRequirement requirement)

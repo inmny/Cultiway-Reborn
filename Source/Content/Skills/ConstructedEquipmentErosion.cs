@@ -37,7 +37,7 @@ public readonly struct ConstructedEquipmentErosion
 }
 
 /// <summary>真实人物接触只腐蚀明确栏位中的原物品，不建立物品副本。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>原物品已经接受真实耐久变化。</summary>
     public static event Action<ConstructedEquipmentErosion> EquipmentErosionConfirmed;
@@ -64,13 +64,6 @@ public sealed partial class ConstructedAbilityService
             item.getDamaged(damage);
             int after = item.getDurabilityCurrent();
             if (after == before) continue;
-            if (node >= 0 && contact is Vector3 point)
-            {
-                string element = running.Cast.Matter(node).Id;
-                if (element is "wind" or "poison") AddWindScar(running, node, target, point, true, element == "poison");
-                else AddTimeWear(new TimeWear(target, targetId, default, WearKind.Armor,
-                    1.16f - .56f * after / Mathf.Max(1, item.getDurabilityMax()), simulation.contactTime));
-            }
             target.setStatsDirty();
             target.updateStats();
             EquipmentErosionConfirmed?.Invoke(new ConstructedEquipmentErosion(running.Id, running.SourceId, owner,

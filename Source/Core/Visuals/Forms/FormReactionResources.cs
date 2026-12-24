@@ -55,7 +55,6 @@ internal sealed partial class FormResourceGeneration
         Own(mesh);
         var data = new FormDescription
         {
-            Version = FormDescription.FormatVersion,
             Id = id,
             Forward = new[] { 0f, 1f, 0f },
             Up = new[] { 0f, 0f, 1f },
@@ -89,7 +88,6 @@ internal sealed partial class FormResourceGeneration
         var resource = new FormResource(data, new[] { mesh }, this);
         if (fire) forms.Add(id, resource);
         else Steam = resource;
-        references.Add(new WeakReference<FormResource>(resource));
         Surface(surface, true);
         Surface(surface, false);
     }

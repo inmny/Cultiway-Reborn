@@ -464,7 +464,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
             if ((ActiveAbilityService.GetChannels(caster, handle) & ActiveAbilityChannel.Combat) == 0)
                 continue;
 
-            ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(caster, handle);
+            ActiveAbilityExecution descriptor = ActiveAbilityService.Execution(caster, handle);
             ActiveAbilityTacticalProfile tactical =
                 ActiveAbilityService.ResolveTacticalProfile(caster, handle, context.PrimaryEnemy);
             CombatActionPurpose purpose = ResolvePurpose(tactical);
@@ -550,7 +550,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
     }
 
     /// <summary>主地图和独立空间共用用途、机动、耗费与威力的估值口径。</summary>
-    internal CombatActionCandidate Candidate(ActiveAbilityHandle handle, ActiveAbilityDescriptor descriptor,
+    internal CombatActionCandidate Candidate(ActiveAbilityHandle handle, ActiveAbilityExecution descriptor,
         ActiveAbilityTacticalProfile tactical, CombatActionPurpose purpose, float range, float radius, int aiWeight,
         bool ready, long preferredTargetId, bool ground, bool close)
     {

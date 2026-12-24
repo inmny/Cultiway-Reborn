@@ -73,13 +73,20 @@ internal static class SpellOperations
 
     /// <summary>两界在场人物通过同一状态服务结算，只有演武替身和临时投影保留场内数值。</summary>
     internal static Action<SpellEffectContext> OnPerson(Action<SpellEffectContext> apply, string key, float seconds, float pulse = 0f) =>
-        effect =>
+        new StatusApplication(apply,key,seconds,pulse).Run;
+
+    /// <summary>具名操作取代闭包。执行和只读说明共用状态与时长，展示时不触发委托。</summary>
+    internal sealed class StatusApplication(Action<SpellEffectContext> apply, string key, float seconds, float pulse)
+    {
+        internal (string Key, float Seconds) Status => (key,seconds);
+        internal void Run(SpellEffectContext effect)
         {
             var cast = Cast(effect);
             if (cast.Local != null && cast.ContactPerson(effect.Result.Target) == null)
                 ApplyStatus(effect, key, seconds, pulse * cast.EffectScale);
             else apply(effect);
-        };
+        }
+    }
 
     internal static void Arrive(SpellEffectContext effect)
     {
@@ -215,7 +222,7 @@ internal static class SpellOperations
             else
             {
                 ConstructedActorImpulse.BeginDirected(target.Person, axis * (distance / seconds), seconds,
-                    ConstructedAbilityService.BodyTerrain);
+                    CombatTerrain.BodyTerrain);
                 if (showReaction) ConstructedActorImpulse.ShowReaction(target.Person);
                 bool done = false;
                 cast.Batch.Enroll(() =>

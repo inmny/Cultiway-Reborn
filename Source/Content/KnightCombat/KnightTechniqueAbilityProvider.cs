@@ -49,22 +49,36 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             : ActiveAbilityChannel.None;
     }
 
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container)) return default;
+        if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out _)) return default;
+        return Rules(caster, handle, technique);
+    }
+
+    private static ActiveAbilityExecution Rules(ActorExtend caster, ActiveAbilityHandle handle, KnightTechniqueAsset technique)
+    {
         KnightTechniqueActiveUseProfile profile = technique.ActiveUse;
         var construction = Variant(handle)?.Knight.Motion ??
             profile.ConstructionFor(caster.Base.getWeaponAsset()?.group_id);
-        return new ActiveAbilityDescriptor(
-            container.GetComponent<EntityName>().value,
-            technique.ResolveIcon(),
+        return new ActiveAbilityExecution(
             profile.Channels,
             profile.TargetMode,
             profile.ActivationMode,
             profile.CastMobility,
             profile.TargetRelation,
             canCastConcurrently: false,
-            plan: construction == null ? null : Core.Skills.AbilityCompiler.Compile(construction));
+            plan: construction == null ? null : Core.Skills.AbilityCompiler.Published(construction));
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container)) return default;
+        return new ActiveAbilityDescriptor(
+            container.GetComponent<EntityName>().value,
+            SkillIcons.Draw(SkillReading.Technique(technique, caster.Base.getWeaponAsset()?.group_id, Variant(handle)).Emblem) ?? technique.ResolveIcon(),
+            Rules(caster, handle, technique));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
@@ -119,7 +133,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
     }
 
     public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
-        TryResolveHandle(caster, handle, out _, out _) && Describe(caster, handle).Plan?.Body != null;
+        Execution(caster, handle).Plan?.Body != null;
 
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
     {
@@ -127,7 +141,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
         {
             if (!order.Valid(caster.Base) || !Readiness(caster, handle, false).CanUse ||
                 !TryResolveHandle(caster, handle, out var move, out _)) return false;
-            var plan = Describe(caster, handle).Plan;
+            var plan = Rules(caster, handle, move).Plan;
             float distance = Vector3.Distance(order.Source.Foot, order.Target.Foot);
             return plan?.Body != null && (plan.Body.Guard.Enabled ||
                 distance >= move.ActiveUse.Maneuver.Min && distance <= move.ActiveUse.Maneuver.Range);
@@ -247,7 +261,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
         if (target.Space is { } order)
         {
             if (construction == null) return false;
-            var weapon = new KnightDuel(technique, group, AbilityCompiler.Compile(construction), order.Root, variant?.Design.Cadence)
+            var weapon = new KnightDuel(technique, group, AbilityCompiler.Published(construction), order.Root, variant?.Design.Cadence)
             {
                 Strength = Mathf.Max(1, caster.Base.stats[S.damage])
             };
@@ -267,6 +281,10 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
         if (!started) return false;
         if (!payment.IsCommitted) payment.Commit();
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
+        // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。
+        var receipt = target.RuntimeData;
+        receipt.Origin = origin;
+        caster.OnSkillCastCompleted(container, 1, SkillCastFundingSource.CasterResources, receipt, spent: payment.HasSpend);
         return true;
     }
 
@@ -317,8 +335,8 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                             };
                         launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations, flight);
                         if (canPractice && first)
-                            ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
-                                context.WeaponAsset.group_id, construction, variant);
+                            SkillStudy.NotifyKnightPractice(context.Caster, context.Technique,
+                                context.WeaponAsset.group_id, variant);
                     }
                 }
                 if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
@@ -340,7 +358,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                 });
             };
         }
-        bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,
+        bool started = ActionSimulation.StartPrepaid(context.Caster, construction,
             target, null, payment, sourceInstance: sourceInstance,
             direction: direction, buildingContact: LegacyBuildingContact.ForWeapon(choice.Object as Building),
             selectionAlreadyChecked: true,

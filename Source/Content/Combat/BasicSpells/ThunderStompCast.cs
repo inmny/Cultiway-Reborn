@@ -90,13 +90,13 @@ ActiveAbilityTargetMode.Point)
     {
         if (!WindStepCast.GroundStepPathIsOpen(actor, map, from, to, scope, AbilityId)) return false;
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float bodyHeight = SpatialActorPose.Height(actor);
         if (BodyLocomotion.DestinationAllowed?.Invoke(end, bodyHeight) == false) return false;
         if (actor.position_height == 0f) return true;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
-        return ConstructedAbilityService.GroundMovementAllowed(actor, start, end, bodyHeight);
+        return ActionSimulation.GroundMovementAllowed(actor, start, end, bodyHeight);
     }
 
 }

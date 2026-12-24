@@ -21,7 +21,7 @@ internal static class DuskLullV4
         PursuitSpeed = DuskLullCast.Speed,
         Duration = DuskLullCast.FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, ApplySleep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, ApplySleep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied) { Meaning = new("Hinder","sleep",DuskLullCast.SleepTime) }],
     };
 
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .18f;

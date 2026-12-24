@@ -93,7 +93,7 @@ internal sealed class KnightGroundImpact(float radius, float arc, float? scale, 
                     }
                     else if (source.data == identity && source.isAlive() && actor.data == targetData && actor.isAlive())
                     {
-                        bool moved = ConstructedAbilityService.ApplyLegacyGroundSlide(actor, source, normal.x * Slide, normal.y * Slide);
+                        bool moved = ActionSimulation.ApplyLegacyGroundSlide(actor, source, normal.x * Slide, normal.y * Slide);
                         if (moved && trackSlide) KnightTechniqueChains.GroundSlide(source, cast, id);
                     }
                 }

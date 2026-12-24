@@ -58,7 +58,7 @@
         compares.hidden = layout !== "compare";
         document.body.dataset.layout = layout;
         select(".stage-scene").textContent = active.stage;
-        select(".caption-name").textContent = layout === "compare" ? "四招同屏" : active.name;
+        select(".caption-name").textContent = layout === "compare" ? "三招同屏" : active.name;
         select(".caption-note").textContent = layout === "compare"
             ? "同步看出手、接触和后续效果。点击招式名可单独播放。"
             : active.note;

@@ -387,8 +387,7 @@ public partial class ArtifactAbilities
         CelestialPearlGuard.Visualize(Theme(SkillVfxElements.Water.AccentColor)
             .Loop("celestial_pearl_guard", pearls, HasRecoveringShield, "artifact.celestial_pearl_guard",
                 ArtifactVisualStackPolicy.Strongest, RecoveringShieldRatio)
-            .Signal(ArtifactVisualChannels.Guard, ShieldImpact(.11f), .3f,
-                "artifact.celestial_pearl_guard.hit", ArtifactVisualStackPolicy.Strongest));
+            );
     }
 
     private static void ConfigureLinkedPearlResonanceVisuals()

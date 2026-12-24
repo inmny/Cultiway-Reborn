@@ -278,7 +278,7 @@ public sealed partial class WorldMaterialService
                 }
             }
 
-            terrain = ConstructedAbilityService.GroundProvider?.Invoke(bounds);
+            terrain = CombatTerrain.GroundProvider?.Invoke(bounds);
             foreach (var row in active) row.Material.RefreshGround(terrain);
             ApplySolidGround(active);
             float dt = (float)(until - clock);
@@ -435,7 +435,6 @@ public sealed partial class WorldMaterialService
         foreach (var row in rows.Values.Where(r => !r.Finished))
         {
             FormBurningPresentation.Append(result, row.Material.Transform, row.Material.Burning, row.Material.Volume, terrain);
-            AppendTimeImprints(result, row);
         }
         var groups = rows.Values.Where(r => !r.Finished && r.WorldGrid && !r.Recovering).GroupBy(WaterKey)
             .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Id).ToArray());

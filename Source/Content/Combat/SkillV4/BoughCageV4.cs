@@ -27,7 +27,7 @@ internal static class BoughCageV4
         Effects =
         [
             new(SpellEventKind.Actor, BindFoot, SpellRepeat.OncePerPart,
-                emits: SpellEventKind.StatusApplied | SpellEventKind.Ground),
+                emits: SpellEventKind.StatusApplied | SpellEventKind.Ground) { Meaning = new("Hinder","bind") },
         ],
     };
 

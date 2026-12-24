@@ -69,7 +69,7 @@ ActiveAbilityTargetMode.Point)
         if (!(massGravity > 0f && lift >= MinimumLift)) return false;
         lift *= gain;
 
-        float ground = ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        float ground = CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         float bodyHeight = SpatialActorPose.Height(actor);
         float top = ground + bodyHeight * 1.04f;
         if (BodyLocomotion.CeilingHeight?.Invoke(new Vector3(point.x, point.y, ground),

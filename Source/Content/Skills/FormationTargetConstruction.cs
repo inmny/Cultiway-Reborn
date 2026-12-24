@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
@@ -22,44 +23,44 @@ internal static class FormationTargetConstruction
 
     internal static bool Supports(Entity skill) => ShapeFor(skill).Family != null;
 
-    private static (string Family, string form, string matter, FormationTargetEffect contact) ShapeFor(Entity skill) => skill switch
+    private static (string Family, string matter, FormationTargetEffect contact) ShapeFor(Entity skill) => skill switch
     {
         var entry when entry == CoreFormationSkills.FivePhaseStrike =>
-            (CoreFormationEffectFamilies.FivePhase, "pivot", "earth", FormationTargetEffect.None),
+            (CoreFormationEffectFamilies.FivePhase, "earth", FormationTargetEffect.None),
         var entry when entry == CoreFormationSkills.ChaosEcho =>
-            (CoreFormationEffectFamilies.Chaos, "chaos_orb_impact", "entropy", FormationTargetEffect.None),
+            (CoreFormationEffectFamilies.Chaos, "entropy", FormationTargetEffect.None),
         var entry when entry == CoreFormationSkills.ChaosRebirthEcho =>
-            (CoreFormationEffectFamilies.Chaos, "entropy_burst", "entropy", FormationTargetEffect.None),
+            (CoreFormationEffectFamilies.Chaos, "entropy", FormationTargetEffect.None),
         var entry when entry == CoreFormationSkills.IronSeverance =>
-            (CoreFormationEffectFamilies.Iron, "sword_qi_1", "iron", FormationTargetEffect.ArmorBreak),
+            (CoreFormationEffectFamilies.Iron, "iron", FormationTargetEffect.ArmorBreak),
         var entry when entry == CoreFormationSkills.WoodVenomBloom =>
-            (CoreFormationEffectFamilies.Wood, "wood_burst", "wood", FormationTargetEffect.Poison),
+            (CoreFormationEffectFamilies.Wood, "wood", FormationTargetEffect.Poison),
         var entry when entry == CoreFormationSkills.WaterFrostBind =>
-            (CoreFormationEffectFamilies.Water, "frost_flower", "water", FormationTargetEffect.FrostBind),
+            (CoreFormationEffectFamilies.Water, "water", FormationTargetEffect.FrostBind),
         var entry when entry == CoreFormationSkills.FireBrand =>
-            (CoreFormationEffectFamilies.Fire, "fire_burst", "fire", FormationTargetEffect.Burn),
+            (CoreFormationEffectFamilies.Fire, "fire", FormationTargetEffect.Burn),
         var entry when entry == CoreFormationSkills.FireEmberBurst =>
-            (CoreFormationEffectFamilies.Fire, "flame_meteor_impact", "fire", FormationTargetEffect.EmberBurst),
+            (CoreFormationEffectFamilies.Fire, "fire", FormationTargetEffect.EmberBurst),
         var entry when entry == CoreFormationSkills.BodyCounter =>
-            (CoreFormationEffectFamilies.Body, "earth_wall_strata_rubble", "earth", FormationTargetEffect.BodyCounter),
+            (CoreFormationEffectFamilies.Body, "earth", FormationTargetEffect.BodyCounter),
         var entry when entry == CoreFormationSkills.PrimalBodyCounter =>
-            (CoreFormationEffectFamilies.Body, "earth_burst", "earth", FormationTargetEffect.BodyCounter),
+            (CoreFormationEffectFamilies.Body, "earth", FormationTargetEffect.BodyCounter),
         var entry when entry == CoreFormationSkills.CondensedRelease =>
-            (CoreFormationEffectFamilies.Condensed, "entropy_wedge", "entropy", FormationTargetEffect.CondensedRelease),
+            (CoreFormationEffectFamilies.Condensed, "entropy", FormationTargetEffect.CondensedRelease),
         var entry when entry == CoreFormationSkills.SwordChase =>
-            (CoreFormationEffectFamilies.Sword, "flying_sword", "iron", FormationTargetEffect.SwordChase),
+            (CoreFormationEffectFamilies.Sword, "iron", FormationTargetEffect.SwordChase),
         var entry when entry == CoreFormationSkills.SwordEmbryoStrike =>
-            (CoreFormationEffectFamilies.Sword, "flying_sword_1", "iron", FormationTargetEffect.SwordChase),
+            (CoreFormationEffectFamilies.Sword, "iron", FormationTargetEffect.SwordChase),
         var entry when entry == CoreFormationSkills.YinDrain =>
-            (CoreFormationEffectFamilies.Yin, "yin_bolt_0", "yin", FormationTargetEffect.YinDrain),
+            (CoreFormationEffectFamilies.Yin, "yin", FormationTargetEffect.YinDrain),
         var entry when entry == CoreFormationSkills.MysteriousYinDrain =>
-            (CoreFormationEffectFamilies.Yin, "yin_bolt", "yin", FormationTargetEffect.YinDrain),
+            (CoreFormationEffectFamilies.Yin, "yin", FormationTargetEffect.YinDrain),
         var entry when entry == CoreFormationSkills.WoodLifeReturn =>
-            (CoreFormationEffectFamilies.Wood, "healing_seed", "wood", FormationTargetEffect.LifeReturn),
+            (CoreFormationEffectFamilies.Wood, "wood", FormationTargetEffect.LifeReturn),
         var entry when entry == CoreFormationSkills.YangCleanse =>
-            (CoreFormationEffectFamilies.Yang, "purification_surge", "yang", FormationTargetEffect.YangCleanse),
+            (CoreFormationEffectFamilies.Yang, "yang", FormationTargetEffect.YangCleanse),
         var entry when entry == CoreFormationSkills.PureYangCleanse =>
-            (CoreFormationEffectFamilies.Yang, "solar_scale_release", "yang", FormationTargetEffect.YangCleanse),
+            (CoreFormationEffectFamilies.Yang, "yang", FormationTargetEffect.YangCleanse),
         _ => default
     };
 
@@ -68,7 +69,7 @@ internal static class FormationTargetConstruction
     internal static SkillEmissionResult Emit(SkillEmission emission)
     {
         var skill = emission.SkillContainer;
-        (string family, string form, string matter, FormationTargetEffect contact) = ShapeFor(skill);
+        (string family, string matter, FormationTargetEffect contact) = ShapeFor(skill);
         if (family == null) return SkillEmissionResult.Rejected;
         if (emission.Sourceless || emission.Source.isRekt() || !emission.Source.isActor() ||
             !emission.Source.a.isAlive() || emission.Target.isRekt() || !emission.Target.isActor())
@@ -108,7 +109,7 @@ internal static class FormationTargetConstruction
         var definition = formation.TracksTarget
             ? FormationProjectileMotion.Motion(emission, "formation_area_sphere", radius, false, duration,
                 0f, 1f, out forward, effect.Definition.GetName())
-            : Manifestation(asset.id, effect.Definition.GetName(), duration, radius, form, matter, painter);
+            : Manifestation(asset.id, effect.Definition.GetName(), duration, radius, matter, painter);
         if (definition == null) return SkillEmissionResult.Rejected;
 
         definition.Use = new ConstructionUse
@@ -125,14 +126,14 @@ internal static class FormationTargetConstruction
         definition.Root.Contact = new ConstructionContactPolicy { MaximumPerTarget = 1 };
         if (formation.TracksTarget)
         {
-            // 旧圆形碰撞仍在飞行轴上，立体本体只随它移动和转向。
+            // 追击的实际碰撞来自飞行轴，绘制只读位姿。
             definition.Root.OnContact = ConstructionContactResponse.End;
             definition.Root.Children = new[]
             {
                 new ConstructionNode
                 {
                     PixelPainter = contact == FormationTargetEffect.SwordChase ? FormationInk.BladeFlight : null,
-                    Id = "body", Form = form, Matter = matter, Scale = Mathf.Min(1.3f, 1.75f / radius),
+                    Id = "body", Form = ActionStructures.Origin, Matter = matter, Scale = Mathf.Min(1.3f, 1.75f / radius),
                     Volume = 0f, ContactRole = ConstructionContactRole.Decoration
                 }
             };
@@ -148,7 +149,7 @@ internal static class FormationTargetConstruction
                 }
             };
 
-        var target = new ActiveAbilityTarget(emission.Target, emission.Target.GetSimPos(),
+        var target = new ActiveAbilityTarget(emission.Target, emission.Scene == null ? emission.Target.GetSimPos() : emission.TargetPos,
             attackKingdom: emission.AttackKingdom, runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
         var damage = new GetHitEvent
         {
@@ -158,10 +159,12 @@ internal static class FormationTargetConstruction
         };
         var attacker = formation.UsesPlanarSpread || emission.SpatialSource.isRekt() ? emission.Source : emission.SpatialSource;
         damage.BindAttacker(attacker);
-        return ConstructedAbilityService.StartPrepaid(caster, definition, target, emission.SourcePos, emission.Payment,
+        if (emission.Scene != null)
+            return ActionSimulation.StartLocalFormation(emission, definition, damage, formation);
+        return ActionSimulation.StartPrepaid(caster, definition, target, emission.SourcePos, emission.Payment,
             damage, direction: formation.TracksTarget ? forward : null, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             groundTravel: formation.TracksTarget ? LegacyGroundTravel.From(in emission, 0f) : null,
-            groundContact: ConstructedAbilityService.LegacyContactElement(in emission), explicitReactionTarget: true,
+            groundContact: ActionSimulation.LegacyContactElement(in emission), explicitReactionTarget: true,
             formationTarget: formation,
             reportPreview: emission.ReportPreview) ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
     }
@@ -169,28 +172,23 @@ internal static class FormationTargetConstruction
     /// <summary>建立在目标实际位置显形的一次接触与有限退场。</summary>
     /// <param name="id">原技能编号。</param><param name="name">当前修炼效果名。</param>
     /// <param name="duration">原实际寿命。</param><param name="radius">真实接触半径。</param>
-    /// <param name="form">对应外观。</param><param name="matter">实际材料。</param>
+    /// <param name="matter">实际材料。</param>
     /// <param name="painter">明确指定的像素主体，缺省时按形体和材料选择。</param>
     private static AbilityDefinition Manifestation(string id, string name, float duration, float radius,
-        string form, string matter, string painter) => new()
+        string matter, string painter) => new()
         {
             Id = id, Name = name, Resource = "none", Cost = 0f, Cooldown = 0f,
             Lifetime = duration, TargetRange = 10000f,
             Binding = new ConstructionBinding { Anchor = AbilityAnchor.Target },
             Root = new ConstructionNode
             {
-                Id = "strike", Form = "formation_area_sphere", Scale = radius,
+                Id = "strike", Form = ActionStructures.Area, Scale = radius,
                 Children = new[]
                 {
                     new ConstructionNode
                     {
-                        PixelPainter = painter ?? matter switch
-                        {
-                            "earth" => OfficialEffects.StoneBurst,
-                            "fire" => OfficialEffects.EmberBurst,
-                            _ => null
-                        },
-                        Id = "burst", Form = form, Matter = matter, Scale = Mathf.Min(1.5f, 1f / radius), Volume = 0f,
+                        PixelPainter = painter,
+                        Id = "burst", Form = ActionStructures.Origin, Matter = matter, Scale = Mathf.Min(1.5f, 1f / radius), Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .52f,
                         Operations = new[]
                         {

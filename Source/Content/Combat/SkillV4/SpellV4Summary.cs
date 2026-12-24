@@ -48,12 +48,13 @@ internal sealed class SpellV4Summary
             Add("layout." + arrangement.Mode, Prefix + "layout." + arrangement.Mode);
 
         // 后招可以也是自创术。按接续顺序显示每段要求，使用基础术名避免泄漏内部编号。
-        while (design != null)
+        int depth = 0;
+        while (design != null && depth++ < 12)
         {
             if (design.Stages != null)
                 foreach (var stage in design.Stages)
                 {
-                    if (!SpellV4Catalog.TryGet(stage.Spell, out var destination)) continue;
+                    if (stage?.Spell == null || !SpellV4Catalog.TryGet(stage.Spell, out var destination)) continue;
                     string when = LMTools.GetOrKey(Prefix + "on." + stage.On);
                     if (stage.Gather > 0) when += "·" + LMTools.GetOrKey(Prefix + "gather") + "≥" + stage.Gather;
                     if (stage.Condition != StageCondition.Always) when += "·" + LMTools.GetOrKey(Prefix + stage.Condition);

@@ -22,7 +22,7 @@ object pool=poolType.GetProperty("Instance",flags).GetValue(null);
 MethodInfo run=poolType.GetMethod("RunIndexed",flags);
 int workers=((Array)poolType.GetField("workers",flags).GetValue(pool)).Length;
 string root=Cultiway.ModClass.I.GetDeclaration().FolderPath;
-var definition=JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,"Content/Skills/Body/palm-strike.json")));
+var definition=Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
 CompiledBodyAction plan=AbilityCompiler.Compile(definition).Body;
 var report=new List<object>();
 foreach(int count in new[]{16,128,1024,8192})

@@ -5,18 +5,18 @@ actor.equipment.setItem(sword, actor);
 await Advance(.2f);
 string[] ids = { "Cultiway.Body.SweepingPalm", "Cultiway.Body.SwordThrust" };
 
-Dictionary<string, string> Available(ActorExtend person)
+Dictionary<string, bool> Available(ActorExtend person)
 {
     var handles = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(person, handles);
-    return handles.Where(handle => handle.ProviderId == "content.constructed" && ids.Contains(handle.EntryId))
-        .ToDictionary(handle => handle.EntryId, handle => JsonConvert.SerializeObject(ConstructionEditing.Access.Read(handle.EntryId)));
+    return handles.Where(handle => handle.ProviderId == "content.body_arts" && ids.Contains(handle.EntryId))
+        .ToDictionary(handle => handle.EntryId, handle => handle.Source == person.E && ActionLessons.Knows(person, handle.EntryId));
 }
 
 Check(Available(owner).Count == 0, "未学时两种构造不进入人物的正式能力栏");
-foreach (string id in ids) ConstructedAbilityService.Learn(owner, id);
+foreach (string id in ids) ActionLessons.Learn(owner, id);
 var known = Available(owner);
-Check(known.Count == ids.Length, "原横拍与持剑刺击各通过正式知识进入人物能力栏");
+Check(known.Count == ids.Length && known.Values.All(found => found), "原横拍与持剑刺击各通过正式知识进入人物能力栏");
 
 long actorId = actor.id;
 string archive = Path.Combine(folder, "archive");
@@ -30,6 +30,6 @@ Actor restored = World.world.units.get(actorId);
 var current = Available(restored.GetExtend());
 Check(current.Count == ids.Length && ids.All(id => current[id] == known[id]) &&
       restored.getWeapon()?.getAsset()?.id == "sword_iron" &&
-      !ConstructedAbilityService.HasWeaponControl(restored),
-    "原世界读回两种完整资料、铁剑和正式知识，旧身体控制不续接", ids);
+      !ActionSimulation.HasWeaponControl(restored),
+    "原世界读回两种课程身份、铁剑和正式知识，旧身体控制不续接", ids);
 return new { passed = true, section, process = System.Diagnostics.Process.GetCurrentProcess().Id, actor = actorId, checks };

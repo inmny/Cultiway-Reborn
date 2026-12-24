@@ -29,7 +29,6 @@ internal static class LivingPlantRestoration
         plant.changeHealth(Mathf.Max(1, plant.getMaxHealth() / 8));
         int gained = plant.getHealth() - before;
         if (gained <= 0) return SkillEffectResult.None;
-        ConstructedAbilityService.AddPlantRepair(plant, gained, context.WorldTime);
         return new SkillEffectResult(SkillEffectOutcomeFlags.LivingPlantRepaired, magnitude: gained);
     }
 }

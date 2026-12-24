@@ -1,5 +1,5 @@
-ConstructedAbilityService.ContactConfirmed -= Hit;
-ConstructedAbilityService.CastEnded -= Ended;
+ActionSimulation.ContactConfirmed -= Hit;
+ActionSimulation.CastEnded -= Ended;
 Actor source = Make(64.35f);
 long sourceId = source.id;
 ActorExtend owner = source.GetExtend();

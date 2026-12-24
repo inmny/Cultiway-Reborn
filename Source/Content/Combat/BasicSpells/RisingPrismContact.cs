@@ -30,13 +30,13 @@ internal static partial class RisingPrismCast
     internal static void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, Kingdom kingdom, long sourceId,
         AbilityHeightField terrain, List<int> faces, ref Touch first)
     {
-        if (ConstructedAbilityService.TryClipLobStone(before, after, kingdom, sourceId,
+        if (ActionSimulation.TryClipLobStone(before, after, kingdom, sourceId,
                 out float fraction, out Vector3 point, out Vector3 normal))
             first = new Touch(fraction, point, normal, "升棱遇挡面");
 
         Bounds bounds = AbilityContactIndex.Swept(before, after);
         bounds.Expand(.00004f);
-        foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(bounds, terrain))
+        foreach (var obstacle in ActionSimulation.CaptureBodyEnvironment(bounds, terrain))
         {
             var mesh = obstacle.Mesh;
             mesh.Query(bounds, faces);

@@ -27,8 +27,8 @@ bool interference = scene == "interference";
 bool withStep = scene != "pressure";
 if (withStep) Check((bool)learn.Invoke(null, new object[] { owner, stepId }), "守方已领悟侧移");
 Check((bool)learn.Invoke(null, new object[] { owner, "v4.venom_dart" }), "守方已领悟法术回手");
-ConstructedAbilityService.Learn(owner, "Cultiway.Body.PalmPush");
-ConstructedAbilityService.Learn(attacker, thrustId);
+ActionLessons.Learn(owner, "Cultiway.Body.PalmPush");
+ActionLessons.Learn(attacker, thrustId);
 foreach (Actor member in new[] { fighter, defender })
 {
     CombatStatusEffects.RemoveStatus(member, hold);
@@ -60,7 +60,7 @@ if (interference)
     volley = learned.Single(h => h.EntryId == "v4.homing_volley");
     ally.addAggro(defender); ally.setAttackTarget(defender);
 }
-var thrust = new ActiveAbilityHandle("content.constructed", attacker.E, thrustId);
+var thrust = new ActiveAbilityHandle("content.body_arts", attacker.E, thrustId);
 var choices = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, choices);
 var initial = defender.current_position;
@@ -78,9 +78,9 @@ void Start(ConstructedCastStarted fact) => starts.Add(fact);
 void Hit(ConstructedContact fact) => contacts.Add(fact);
 void End(ConstructedCastEnded fact) => ends.Add(fact);
 void Observe(CombatExchangeObservation fact) => exchange.Add(fact);
-ConstructedAbilityService.CastStarted += Start;
-ConstructedAbilityService.ContactConfirmed += Hit;
-ConstructedAbilityService.CastEnded += End;
+ActionSimulation.CastStarted += Start;
+ActionSimulation.ContactConfirmed += Hit;
+ActionSimulation.CastEnded += End;
 CombatWorldService.ExchangeObserved += Observe;
 double began = World.world.getCurWorldTime();
 var video = startRecording(interference ? "自主交锋 · 第三人入场" :
@@ -136,9 +136,9 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Start;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= End;
+    ActionSimulation.CastStarted -= Start;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= End;
     CombatWorldService.ExchangeObserved -= Observe;
     PlayerConfig.setOptionBool("tooltip_units", unitTooltips);
     await Finish();

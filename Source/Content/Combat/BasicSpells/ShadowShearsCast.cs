@@ -98,7 +98,7 @@ internal static class ShadowShearsCast
             point = surface;
         }
 
-        if (!ConstructedAbilityService.TryClipDampenRay(start, end, kingdom,
+        if (!ActionSimulation.TryClipDampenRay(start, end, kingdom,
                 source, out float shieldAt, out Vector3 shield) || shieldAt >= first) return;
         first = shieldAt;
         point = shield;

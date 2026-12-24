@@ -27,7 +27,7 @@ internal sealed class SpellV4CreationRequest
     /// <summary>受理时的修炼等级。</summary>
     public int Level;
     /// <summary>受理时的元素和性格倾向。</summary>
-    public ConstructionInspiration Inspiration;
+    public StudyInspiration Inspiration;
     /// <summary>受理时按稳定顺序记录的已学术式编号。</summary>
     public string[] Known;
     /// <summary>发起创法时已具备的契约、机架、器身或元神出口。</summary>
@@ -103,7 +103,7 @@ internal static class SpellV4Creations
     {
         Level = level,
         Stations = SpellV4Catalog.CaptureStations(actor.Base),
-        Inspiration = ConstructedAbilityService.ReadSpellInspiration(actor),
+        Inspiration = SkillStudy.ReadSpellInspiration(actor),
         Known = LearnedSpellV4Abilities.KnownRecipes(actor, mana).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
     };
 
@@ -113,7 +113,7 @@ internal static class SpellV4Creations
     {
         Rules = 2, KnightBasis = technique.id, WeaponGroup = weaponGroup, PracticedVariant = variant?.Id,
         Level = actor.GetCultisys<Knight>().CurrLevel,
-        Inspiration = ConstructedAbilityService.ReadSpellInspiration(actor),
+        Inspiration = SkillStudy.ReadSpellInspiration(actor),
         Known = LearnedSpellV4Abilities.KnownRecipes(actor)
             .Concat(KnightTechniqueSkills.KnownVariants(actor).Select(skill => skill.Id))
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
@@ -502,7 +502,8 @@ internal static class SpellV4Creations
                     previous.DamageFrequency);
         }
 
-        if (request.Level >= 3 && KnightSpellV4.CanConduct(technique, motion) &&
+        // 地面传导与接招、变拍竞争同一次研习，不能固定抢占所有触地招式的首个候选。
+        if (request.Level >= 3 && KnightSpellV4.CanConduct(technique, motion) && random.Next(3) == 0 &&
             previous?.Affixes.Contains(SpellMaterialEffects.ConductionId) != true)
         {
             var grounded = Draft(cadence, previous?.Follow, previous?.On ?? SpellEventKind.None,

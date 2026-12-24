@@ -149,7 +149,7 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
             nearest = new Stop(at, point, away == Vector2.zero ? -Forward : away, surface);
         }
 
-        if (local == null && ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, actor,
+        if (local == null && ActionSimulation.TryClipCrossBlades(first, last, kingdom, actor,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < nearest.At)
         {
             AbilityCapsule crest = first.At(last, barrierAt);

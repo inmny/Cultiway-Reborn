@@ -334,71 +334,8 @@ public partial class ArtifactAbilities
 
     private static void ConfigureSwordAbilityVisuals()
     {
-        ConfigureSplittingSwordArrayVisuals();
-        ConfigureReturningBladeGuardVisuals();
-        ConfigureArmorPiercingSwordAuraVisuals();
-    }
-
-    private static void ConfigureSplittingSwordArrayVisuals()
-    {
-        SplittingSwordArray.Visualize(
-            Theme(SkillVfxElements.Metal.AccentColor)
-                .Signal(
-                    ArtifactVisualChannels.Trigger,
-                    Burst(
-                        ArtifactVisualAnchorKind.Controller,
-                        ArtifactVisualColorRole.Glow,
-                        12,
-                        0.5f
-                    ),
-                    0.5f
-                )
-                .Signal(
-                    ArtifactVisualChannels.End,
-                    Burst(
-                        ArtifactVisualAnchorKind.Artifact,
-                        ArtifactVisualColorRole.Glow,
-                        8,
-                        0.38f
-                    ),
-                    0.38f,
-                    "artifact.splitting_array.end",
-                    ArtifactVisualStackPolicy.SinglePerController
-                )
-        );
-    }
-
-    private static void ConfigureReturningBladeGuardVisuals()
-    {
-        ReturningBladeGuard.Visualize(
-            Theme(SkillVfxElements.Metal.AccentColor)
-                .Signal(
-                    ArtifactVisualChannels.Counter,
-                    ShieldImpact(.09f),
-                    0.2f
-                )
-        );
-    }
-
-    private static void ConfigureArmorPiercingSwordAuraVisuals()
-    {
-        ArtifactLocalVisualCue fracture = new(ArtifactLocalVisualKind.ArmorFragments)
-        {
-            anchor = ArtifactVisualAnchorKind.Point,
-            color_role = ArtifactVisualColorRole.Primary,
-            scale = .086f,
-            alpha = .96f,
-            loop = false,
-        };
-        ArmorPiercingSwordAura.Visualize(
-            Theme(SkillVfxElements.Metal.AccentColor)
-                .Signal(
-                    ArtifactVisualChannels.Hit,
-                    fracture,
-                    .36f,
-                    "artifact.armor_break",
-                    ArtifactVisualStackPolicy.Strongest
-                )
-        );
+        SplittingSwordArray.Visualize(Theme(SkillVfxElements.Metal.AccentColor));
+        ReturningBladeGuard.Visualize(Theme(SkillVfxElements.Metal.AccentColor));
+        ArmorPiercingSwordAura.Visualize(Theme(SkillVfxElements.Metal.AccentColor));
     }
 }

@@ -101,7 +101,7 @@ internal sealed class BodyGroundRecovery
     {
         State value = current;
         if (time <= value.Time) return value;
-        var obstacles = ConstructedAbilityService.CaptureBodyEnvironment(Bounds(time), terrain);
+        var obstacles = ActionSimulation.CaptureBodyEnvironment(Bounds(time), terrain);
         while (value.Time < time)
         {
             float seconds = (float)Math.Min(.01d, time - value.Time);

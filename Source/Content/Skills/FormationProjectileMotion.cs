@@ -33,7 +33,6 @@ internal static class FormationProjectileMotion
         Entity skill = emission.SkillContainer;
         var container = skill.GetComponent<SkillContainer>();
         string trajectory = SkillBlueprintTrajectory.ResolveEffectiveId(skill);
-        bool manifest = trajectory == SkillTrajectories.GroundEruptAtTarget.id && form is "creeping_vine" or "creeping_vine_0";
         bool towardsDirection = trajectory == SkillTrajectories.TowardsDirection.id;
         bool noRotation = trajectory == SkillTrajectories.TowardsDirectionNoRot.id;
         bool towardsPosition = trajectory == SkillTrajectories.TowardsPosition.id;
@@ -47,8 +46,8 @@ internal static class FormationProjectileMotion
         bool falling = trajectory == SkillTrajectories.FallingStrike.id, rain = trajectory == SkillTrajectories.RainFall.id;
         bool descent = falling || rain, ground = trajectory == SkillTrajectories.GroundCrawl.id, snap = trajectory == SkillTrajectories.LightningSnap.id;
         bool wave = trajectory == SkillTrajectories.SineWave.id, zigzag = trajectory == SkillTrajectories.Zigzag.id;
-        if (!towardsDirection && !noRotation && !towardsPosition && !towardsTarget && !wave && !zigzag && !drift && !spiral && !vortex && !orbit && !boomerang && !arc && !descent && !ground && !snap && !manifest) return null;
-        if (ground || manifest)
+        if (!towardsDirection && !noRotation && !towardsPosition && !towardsTarget && !wave && !zigzag && !drift && !spiral && !vortex && !orbit && !boomerang && !arc && !descent && !ground && !snap) return null;
+        if (ground)
         {
             forward.z = 0f;
             forward = forward.sqrMagnitude > .0001f ? forward.normalized : Vector3.right;
@@ -77,7 +76,7 @@ internal static class FormationProjectileMotion
         Quaternion facing = Quaternion.LookRotation(heading,
             Mathf.Abs(Vector3.Dot(heading, Vector3.forward)) > .999f ? Vector3.up : Vector3.forward);
         float descentHeight = descent ? DescentHeight(form, facing, scale, falling ? 7f : 8f) : 0f;
-        var goal = manifest || noRotation || wave || zigzag || vortex || rain ? null : new ConstructionFlightGoal
+        var goal = noRotation || wave || zigzag || vortex || rain ? null : new ConstructionFlightGoal
         {
             Anchor = towardsDirection || boomerang ? ConstructionFlightAnchor.Direction : ConstructionFlightAnchor.Target,
             Follow = towardsTarget || drift || spiral || orbit || ground || snap,
@@ -174,18 +173,15 @@ internal static class FormationProjectileMotion
             }
         }
         var operations = new List<ConstructionOperation>();
-        if (!manifest) operations.Add(new ConstructionOperation
+        operations.Add(new ConstructionOperation
             {
                 Kind = ConstructionOperationKind.Fly, WorldVelocity = true, Vector = XYZ(arc ? Vector3.zero :
                     descent ? Vector3.right * (falling ? 7f : 0f) : initial * speed * (ramp > .001f ? launch : cruise)),
                 TurnRate = noRotation || path != null || snap ? 0f : turn, Transfer = snap ? new ConstructionFlightTransfer { Seed = seed } : null, InheritVelocity = false, Goal = goal, Path = path,
                 Ground = descent ? ConstructionGroundResponse.End : ground ? ConstructionGroundResponse.Follow : ConstructionGroundResponse.Ignore
             });
-        // 地面推进的自身动作与投送分开，改成其他轨迹仍保留主体及其真实接触变形。
-        if (form is "earth_ridge" or "tidal_wave" or "creeping_vine" or "earth_ridge_0" or "tidal_wave_0" or "creeping_vine_0")
-            operations.Add(new ConstructionOperation { Kind = ConstructionOperationKind.Animate, Clip = "travel", Seconds = lifetime });
         // 起步曲线使用八个确定时点，调整速度不重新开始飞行，也不重置目标和接触记录。
-        if (!manifest && !descent && !arc && ramp > .001f)
+        if (!descent && !arc && ramp > .001f)
             for (int i = 1; i <= 8; i++)
             {
                 float at = ramp * i / 8f;
@@ -220,7 +216,7 @@ internal static class FormationProjectileMotion
             Lifetime = lifetime, Resource = "none", Cost = 0f, Cooldown = 0, Power = 1, TargetRange = 10000,
             Use = new ConstructionUse { Channels = ActiveAbilityChannel.Combat | ActiveAbilityChannel.World,
                 Target = towardsTarget || drift || spiral || orbit || falling || ground || snap ? ActiveAbilityTargetMode.ObjectOrPoint : ActiveAbilityTargetMode.Point },
-            Binding = new ConstructionBinding { Anchor = descent || manifest ? AbilityAnchor.Target : AbilityAnchor.Source, Height = manifest ? -emission.TargetPos.z : descentHeight },
+            Binding = new ConstructionBinding { Anchor = descent ? AbilityAnchor.Target : AbilityAnchor.Source, Height = descentHeight },
             Steps = finishOrbit == null && returnSource == null ? Array.Empty<ConstructionStep>() : new[]
             {
                 new ConstructionStep { Id = boomerang ? "return_source" : "approach_target", Inputs = new Dictionary<string, ConstructionOutputReference>

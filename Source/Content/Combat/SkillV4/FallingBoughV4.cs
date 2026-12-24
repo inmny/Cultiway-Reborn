@@ -13,6 +13,7 @@ internal static class FallingBoughV4
     internal static SpellRecipe Recipe { get; } = new(new BoughShape())
     {
         Origin = BehindSlot,
+        Gesture = SpellGesture.Falling,
         Trajectory = Fall,
         Windup = FallAt,
         Duration = LandAt - FallAt,

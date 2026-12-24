@@ -26,7 +26,7 @@ internal sealed class LegacyGroundTravel(SkillVfxElementAsset element, float sta
     {
         var skill = emission.SkillContainer;
         SkillEntityAsset asset = skill.GetComponent<SkillContainer>().Asset;
-        if (emission.RuntimeData.WorldScope != null || asset.WorldVisualProfile?.SuppressDefaultFlyOver == true ||
+        if (emission.RuntimeData.WorldScope != null ||
             !asset.PrefabEntity.HasComponent<ColliderSphere>()) return null;
         string trajectory = SkillBlueprintTrajectory.ResolveEffectiveId(skill);
         var manager = ModClass.I.SkillServices;
@@ -37,7 +37,7 @@ internal sealed class LegacyGroundTravel(SkillVfxElementAsset element, float sta
     }
 }
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>预测完成以后才提交沿途格子，正常碰撞之后不再走原预测剩余路段。</summary>
     /// <param name="running">实际施放。</param>

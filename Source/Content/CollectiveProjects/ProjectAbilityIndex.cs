@@ -28,7 +28,7 @@ internal static class ProjectAbilityIndex
     /// <summary>构造和借用法宝按实际持有关系查。角色新学、替换或遗忘后重新读取已学表。</summary>
     internal static bool MayWork(ActorExtend member)
     {
-        if (member.HasComponent<ConstructedKnowledge>() || ArtifactCastingLink.IsManifestation(member)) return true;
+        if (ArtifactCastingLink.IsManifestation(member)) return true;
         if (member.GetLearnedSkillsInOrder().Count == 0) return false;
         if (known.TryGetValue(member, out var record) && record.Revision == member.LearnedSkillRevision)
             return record.HasProject;
@@ -46,6 +46,7 @@ internal static class ProjectAbilityIndex
             if (skill.IsNull) continue;
             if (skill.TryGetComponent(out SpecializedActiveAbility entry))
             {
+                if (ActionLessons.IsWork(entry)) return true;
                 if (entry.ProviderId == LearnedSpellV4Abilities.Provider &&
                     TileOperationV4.ProjectFor(entry.EntryId) != null) return true;
             }

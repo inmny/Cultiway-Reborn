@@ -39,7 +39,7 @@ internal static class SpiritHostConstruction
                 ]
             }
         };
-        return ConstructedAbilityService.StartPrepaid(owner, definition, aim, tileCenter,
+        return ActionSimulation.StartPrepaid(owner, definition, aim, tileCenter,
             sourceInstance: context.artifact.Id, spatialSource: carrier,
             selectionAlreadyChecked: true, commitEffect: summon);
     }

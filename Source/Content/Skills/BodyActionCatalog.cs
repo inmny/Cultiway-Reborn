@@ -1,7 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
 using Cultiway.Core.Skills;
-using Newtonsoft.Json;
 using System.Linq;
 
 namespace Cultiway.Content.Skills;
@@ -9,6 +7,9 @@ namespace Cultiway.Content.Skills;
 /// <summary>首批动作只提供可改造的完整资料，执行共用构造系统。</summary>
 public static class BodyActionCatalog
 {
+    /// <summary>可创建的基础动作键，按声明顺序枚举，不提前构建动作。</summary>
+    public static IEnumerable<string> Keys => MartialActions.Keys;
+
     /// <summary>保留旧掌击的正式编号，供原有能力入口接入。</summary>
     public const string PalmId = "Cultiway.PalmStrike";
 
@@ -25,7 +26,6 @@ public static class BodyActionCatalog
     private static AbilityDefinition[] all;
 
     /// <summary>旧规则生成以及已有创法请求使用的掌击底稿。</summary>
-    private static AbilityDefinition historicalPalm;
 
     /// <summary>破甲突刺的原出手与万法阁共用制作资料。</summary>
     private static AbilityDefinition knightArmorPiercingThrust;
@@ -94,17 +94,17 @@ public static class BodyActionCatalog
     /// <summary>斧的横扫与锤的下落共用接触时点、半径和作用。</summary>
     private static AbilityDefinition AxeRepulse()
     {
-        var result = ConstructionEditing.Copy(KnightRepulseFor("hammer"));
+        var result = AbilityDefinition.Copy(KnightRepulseFor("hammer"));
         result.Id += ".Axe";
         result.Name += "·斧";
-        result.Body = JsonConvert.DeserializeObject<BodyActionDefinition>(ReadBodyFile("knight-repulse-axe-motion"));
+        result.Body = MartialActions.KnightRepulseAxeMotion();
         return result;
     }
 
     /// <summary>使用相同手路时，由斧的制作资料提供自身的握点。</summary>
     private static AbilityDefinition WithWarAxe(AbilityDefinition basis)
     {
-        var result = ConstructionEditing.Copy(basis);
+        var result = AbilityDefinition.Copy(basis);
         result.Id += ".Axe";
         result.Name += "·斧";
         result.Body.WeaponForm = "war_axe";
@@ -115,7 +115,7 @@ public static class BodyActionCatalog
     /// <param name="stance">用于当前武器的原握持动作。</param>
     private static AbilityDefinition GuardResponse(AbilityDefinition stance)
     {
-        var response = ConstructionEditing.Copy(stance);
+        var response = AbilityDefinition.Copy(stance);
         response.Id += ".Response";
         response.Use.SelfStatus = null;
         response.Resource = "none";
@@ -123,7 +123,7 @@ public static class BodyActionCatalog
         return response;
     }
 
-    /// <summary>读取制作资料，不在每次出手时解释文件。</summary>
+    /// <summary>注册时创建一次可供学习和改造的动作原型。</summary>
     internal static AbilityDefinition[] All => all ??= LoadAll();
 
     /// <summary>新动作放在原目录末尾，已冻结的创作输入保持顺序。</summary>
@@ -149,17 +149,14 @@ public static class BodyActionCatalog
             shortCut, StoneSword(shortCut), shortSweep, StoneSword(shortSweep), Load("long-spear-thrust"), Load("long-spear-sweep"),
             Load("long-spear-deflect"), Load("heavy-hammer-drop"), Load("shield-guard"), Load("palm-yield"),
             Load("angled-retreat"), Load("charging-shoulder"), Load("bounding-step"),
-            Load("turning-throw"), Load("pressing-throw"), Load("beast-tail-sweep"), Load("beast-wing-cut"),
-            KnightArmorPiercingThrust, KnightCommittedStrike, KnightLegendaryFlurry, KnightGuard,
-            KnightGuardFor("axe"), KnightCounter, KnightRepulseFor("hammer"), KnightRepulseFor("axe"),
-            KnightBulwarkFor("hammer"), KnightBulwarkFor("axe"), KnightFormationCharge, KnightSkyfallStrike };
+            Load("turning-throw"), Load("pressing-throw"), Load("beast-tail-sweep"), Load("beast-wing-cut") };
     }
 
     /// <summary>保留完整手路及发力，石剑版本以本身的握点及刃口执行。</summary>
     /// <param name="original">以相同握持、接触名称制作的实际铁剑战技。</param>
     private static AbilityDefinition StoneSword(AbilityDefinition original)
     {
-        var result = ConstructionEditing.Copy(original);
+        var result = AbilityDefinition.Copy(original);
         result.Id += ".Stone";
         result.Name += "·石剑";
         result.Body.WeaponForm = "stone_short_sword";
@@ -170,7 +167,7 @@ public static class BodyActionCatalog
     private static AbilityDefinition CreateSwordRelease(AbilityDefinition thrust)
     {
         const float release = .27f;
-        AbilityDefinition result = ConstructionEditing.Copy(thrust);
+        AbilityDefinition result = AbilityDefinition.Copy(thrust);
         result.Id = SwordReleaseId;
         result.Name = "掷剑回锋";
         result.Revision = 1;
@@ -225,40 +222,16 @@ public static class BodyActionCatalog
     /// <summary>原地直掌的完整资料。</summary>
     public static AbilityDefinition Palm => All[0];
 
-    /// <summary>延续最早两种创法底稿及其抽取顺序，保证旧请求可按原规则重现。</summary>
-    /// <param name="index">旧规则在直掌和横扫中选取的位置。</param>
-    internal static AbilityDefinition HistoricalCreationBase(int index) => index == 0
-        ? historicalPalm ??= Load("palm-strike")
-        : All[index];
-
-    /// <summary>由共用动作创建可正式学习、自由编辑和保存的构造，不增加固定技能登记。</summary>
-    /// <param name="id">新构造的稳定编号。</param><param name="name">显示名称。</param>
-    /// <param name="request">实际部位与动作参数。</param>
-    public static AbilityDefinition Create(string id, string name, BodyActionRequest request)
-        => CreateFrom(Palm, id, name, request);
-
-    /// <summary>由现有动作资料展开同样可编辑的实际身体姿态。</summary>
-    /// <param name="basis">原动作外层资料。</param><param name="id">正式编号。</param>
-    /// <param name="name">显示名称。</param><param name="request">实际部位和动作。</param>
+    /// <summary>按稳定标识新建动作，调用方改造不会污染后续施放。</summary>
     private static AbilityDefinition CreateFrom(AbilityDefinition basis, string id, string name, BodyActionRequest request)
     {
-        AbilityDefinition result = ConstructionEditing.Copy(basis);
-        result.Id = id;
-        result.Name = name;
-        result.Revision = 1;
+        var result = AbilityDefinition.Copy(basis);
+        result.Id = id; result.Name = name;
         result.Body = BodyActionGenerator.Create(request);
-        result.Lifetime = result.Body.Keys.Last().At;
-        result.Cooldown = result.Lifetime;
+        result.Lifetime = result.Cooldown = result.Body.Keys.Last().At;
         result.TargetRange = null;
         return result;
     }
 
-    /// <summary>从内容目录读取一个已制作的动作。</summary>
-    /// <param name="name">资料文件名。</param>
-    internal static AbilityDefinition Load(string name) => JsonConvert.DeserializeObject<AbilityDefinition>(
-        ReadBodyFile(name));
-
-    /// <summary>读取本目录的完整资料或单个器物的替换动作。</summary>
-    private static string ReadBodyFile(string name) => File.ReadAllText(
-        Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content/Skills/Body", name + ".json"));
+    public static AbilityDefinition Load(string name) => MartialActions.Create(name);
 }

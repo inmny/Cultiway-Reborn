@@ -65,13 +65,13 @@ internal static partial class StoneHopCast
                 return false;
         }
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float bodyHeight = SpatialActorPose.Height(actor);
         return BodyLocomotion.CanTranslate(start, end, bodyHeight, terrain) &&
             BodyLocomotion.DestinationAllowed?.Invoke(end, bodyHeight) != false &&
-            ConstructedAbilityService.GroundMovementAllowed(actor, start, end, bodyHeight);
+            ActionSimulation.GroundMovementAllowed(actor, start, end, bodyHeight);
     }
 
     /// <summary>斜穿格角时两侧地块也参与检查，防止从两个障碍的缝中穿过。</summary>
@@ -110,6 +110,6 @@ internal static partial class StoneHopCast
     /// <param name="scope">可选的任务许可。</param>
     internal static bool LandingAllowed(Actor actor, MapBox map, Vector2 point, ConstructionWorldScope scope) =>
         TileAllows(TileAt(map, point), scope) && BodyLocomotion.DestinationAllowed?.Invoke(
-            new Vector3(point.x, point.y, ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
+            new Vector3(point.x, point.y, CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
             SpatialActorPose.Height(actor)) != false;
 }
