@@ -52,7 +52,7 @@ internal sealed partial class NaturalModel
             Crystal(Vector3.up * .22f, Vector3.up * .91f, .285f, gem, 1);
         for (int node = 1; node < device.Nodes.Length; node++)
         {
-            Vector2 delta = device.Nodes[node].Tile() - device.Nodes[0].Tile();
+            Vector2 delta = InscribedDevices.Center(device.Nodes[node]) - InscribedDevices.Center(device.Nodes[0]);
             float angle = Atan2(delta.x, -delta.y);
             var foot = Radial(angle, 1.26f + .023f * Min(12, delta.magnitude), 0);
             part = 4 + (node - 1) * 3;

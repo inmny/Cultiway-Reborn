@@ -24,9 +24,9 @@ internal enum ArrayOrder { Nearest, Rotate, Reverse, Alternate, Centre }
 internal enum ArrayBreak { Local, Rejoin, Closed }
 
 /// <summary>一份阵图只记布阵规则和学过的术式，不持有世界或图像对象。</summary>
-internal sealed class ArrayPattern
+internal sealed partial class ArrayPattern
 {
-    /// <summary>按实际安装顺序布置阵位。布设完成后以物品的地格为准。</summary>
+    /// <summary>按实际安装顺序布置阵位。落点保留地格内的偏移。</summary>
     public ArrayLayout Layout;
     public ArrayLinks Links;
     public ArrayZone Zone;
@@ -39,23 +39,27 @@ internal sealed class ArrayPattern
     public int Waves = 1;
     /// <summary>各支路可以同时工作。分流层数控制内圈，拦截高度控制来弹。</summary>
     public bool Parallel;
+    /// <summary>在主阵务之外同时运行的取灵和护面，共用真实支路与储灵。</summary>
+    public bool Pool, Guard;
     public int Layers;
     public float Height;
     /// <summary>一次预选的目标数。每次实伤按材质接力，满额后按半径合击。</summary>
     public int Targets, Steps;
     /// <summary>多术积势把各旗的力量合成一次投送。普通轮转仍各自投送原术。</summary>
-    internal bool Combines => Steps > 0 && Spells != null;
+    internal bool Combines => Steps > 0 && Spells != null && !LinkHits;
+    /// <summary>逐旗放出原术时，只按真实命中接力。相生合炼则逐旗供力。</summary>
+    public bool LinkHits;
     public float BurstRadius;
     /// <summary>分区蓄能按支持的旗数扩容，仍要从地格真实取用。</summary>
-    internal int Reserves(int flags) => Parallel && Height > 0 ? flags : Waves;
+    internal int Reserves(int flags) => (Parallel && Height > 0 ? Mathf.Max(flags, Waves) : Waves) + (Guard ? 1 : 0);
     /// <summary>按旗位绑定的术式。未另刻时使用原封存物。</summary>
     public string[] Spells;
     /// <summary>阵盘容量按最贵一招与实际供能的波数核算。</summary>
     public float UnitCost;
     /// <summary>演示与操作共用的建议半径，单位为格。</summary>
-    public int Radius = 6;
+    public float Radius = 6;
     /// <summary>常驻阵图的布设半径，旧图按已存数值恢复。</summary>
-    internal const int MaxRadius = 24;
+    internal const int MaxRadius = 96;
 
     /// <summary>阵心到旗座留出取整余量。闭合边按外圈相邻两旗的弦长核对。</summary>
     internal int LinkSpan(int flags, bool chord)
@@ -78,7 +82,7 @@ internal sealed class ArrayPattern
         Layout is >= ArrayLayout.Free and <= ArrayLayout.DoubleRing &&
         Zone is >= ArrayZone.Reach and <= ArrayZone.Exterior && Links is >= ArrayLinks.Network and <= ArrayLinks.Wheel &&
         Mount is >= ArrayMount.Fixed and <= ArrayMount.Conduit &&
-        Signal is >= ArraySignal.Pulse and <= ArraySignal.Cross &&
+        Signal is >= ArraySignal.Pulse and <= ArraySignal.Counter &&
         Order is >= ArrayOrder.Nearest and <= ArrayOrder.Centre && Failure is >= ArrayBreak.Local and <= ArrayBreak.Closed &&
         Radius is >= 2 and <= MaxRadius && Prepare is >= 0 and <= 6 && Interval is >= 0 and <= 6 &&
         Layers is >= 0 and <= 3 && Height is >= 0 and <= 12 && Targets >= 0 && Targets <= Waves &&
@@ -87,30 +91,30 @@ internal sealed class ArrayPattern
         (Spells == null || Spells.Length == nodes - 1 && Spells.Length > 0 && Spells.All(id => !string.IsNullOrEmpty(id)));
 
     /// <summary>先给出相对位置，实际安装时再核对墙体、地格和每条传输线路。</summary>
-    internal Vector2Int Offset(int slot, int count)
+    internal Vector2 Offset(int slot, int count)
     {
         int side = Mathf.CeilToInt(Mathf.Sqrt(count + 1));
         int centre = side / 2;
         int index = slot < centre * side + centre ? slot : slot + 1;
         if (Layout == ArrayLayout.Grid)
-            return new Vector2Int(index % side - centre, index / side - centre) * Mathf.Max(2, Radius / 2);
+            return new Vector2(index % side - centre, index / side - centre) * (Radius / (centre * Mathf.Sqrt(2)));
         if (Layout == ArrayLayout.Line)
-            return new Vector2Int((slot / 2 + 1) * (slot % 2 == 0 ? 1 : -1) * Mathf.Max(2, Radius / 2), 0);
+            return Vector2.right * ((slot / 2 + 1) * (slot % 2 == 0 ? 1 : -1) * Radius / ((count + 1) / 2));
         if (Layout == ArrayLayout.Arc)
         {
             float angle = Mathf.PI * (slot / (float)Mathf.Max(1, count - 1) - .5f);
-            return Vector2Int.RoundToInt(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Radius);
+            return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Radius;
         }
         bool inner = Layout == ArrayLayout.DoubleRing && slot < count / 2;
         int start = Layout == ArrayLayout.DoubleRing && !inner ? count / 2 : 0;
         var ring = new SpellRingFormation(inner ? count / 2 : count - start, inner ? Radius * .5f : Radius,
             inner ? Mathf.PI / 3f : 0, 0);
-        return Vector2Int.RoundToInt((Vector2)ring.Slot(Vector3.zero, slot - start));
+        return ring.Slot(Vector3.zero, slot - start);
     }
 }
 
 /// <summary>阵图目录只提供参数和所需的材质。查找目标、收付和绘制不读取名称。</summary>
-internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayPattern pattern,
+internal sealed partial class ArrayDesign(string key, DeviceWork work, int flags, ArrayPattern pattern,
     string[] materials = null, string required = null)
 {
     internal readonly string Key = key;
@@ -192,11 +196,8 @@ internal static partial class InscribedDevices
             !Jobs(d, spell).Contains(work) || d.Nodes.Length < 2) return false;
         var plan = source.Copy();
         plan.UnitCost = spell.Cost;
-        if (!plan.Valid(d.Nodes.Length) || plan.Height > 0 && (work != DeviceWork.Ward || plan.Zone != ArrayZone.Interior) ||
-            plan.Layers > 0 && work != DeviceWork.Gather ||
-            plan.Targets > 0 && (plan.Zone != ArrayZone.Interior || plan.Signal != ArraySignal.Pulse || plan.Mount != ArrayMount.Fixed) ||
+        if (!plan.Valid(d.Nodes.Length) || !plan.Compatible(work, d.Nodes.Length) ||
             plan.Steps > 0 && (plan.Spells == null ? plan.Steps != plan.Waves : plan.Steps > plan.Spells.Length)) return false;
-        if (work == DeviceWork.Gather && plan.Order == ArrayOrder.Centre) return false;
         if (plan.Mount != ArrayMount.Fixed && (work is not (DeviceWork.Cycle or DeviceWork.Cast or DeviceWork.Lightning) ||
             plan.Zone != ArrayZone.Interior)) return false;
         if (plan.Signal != ArraySignal.Pulse && (plan.Zone == ArrayZone.Reach ||
@@ -215,27 +216,17 @@ internal static partial class InscribedDevices
                 plan.UnitCost = Mathf.Max(plan.UnitCost, member.Cost);
             }
         }
-        if (plan.Combines && (plan.Zone != ArrayZone.Interior || plan.Failure != ArrayBreak.Closed ||
-            plan.Signal != ArraySignal.Pulse || plan.Order != ArrayOrder.Rotate || !ArrayFocus.Accepts(plan))) return false;
         if (plan.Prepare > 0 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) ||
             plan.Spells == null && spell.Role != BasicSpellRole.Attack)) return false;
         if (plan.Waves > 1 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) || spell.PayOnEffect || spell.Role != BasicSpellRole.Attack || plan.Spells != null)) return false;
-        if (move && plan.Layout != ArrayLayout.Free)
-        {
-            var nodes = (InscribedNode[])d.Nodes.Clone();
-            for (int i = 1; i < nodes.Length; i++)
-            {
-                var p = nodes[0].Tile() + plan.Offset(i - 1, nodes.Length - 1);
-                nodes[i] = new InscribedNode(p.x, p.y);
-            }
-            if (nodes.Distinct().Count() != nodes.Length) return false;
-            d.Nodes = nodes;
-        }
-        if (move && plan.Layout != ArrayLayout.Free && d.Nodes.Any(p => !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(p))))) return false;
-        d.Pattern = plan;
-        d.Work = work;
-        d.Parents = new int[d.Nodes.Length];
-        d.Field = new ArrayField(d.Nodes);
+        bool resize = d.Pattern != null && d.Work == work && d.Pattern.SameRules(plan) &&
+            plan.Layout != ArrayLayout.Free;
+        if (resize && (d.Focus != null || d.Remaining > 0 || d.Momentum > 0)) return false;
+        var previous = d.Field;
+        if (move && plan.Layout != ArrayLayout.Free && plan.Radius > RadiusLimit(d, owner, item) + .001f) return false;
+        d = Project(d, plan, work, move);
+        if (move && plan.Layout != ArrayLayout.Free && d.Nodes.Select(node => node.Tile()).Distinct().Count() != d.Nodes.Length)
+            return false;
         d.Colors = null;
         d.CastMaterial = null;
         d.Marks = null;
@@ -243,10 +234,23 @@ internal static partial class InscribedDevices
         RefreshNetwork(ref d);
         if (d.Charge > d.Capacity || d.Connected != (1 << d.Nodes.Length) - 1 ||
             plan.Zone is ArrayZone.Interior or ArrayZone.Exterior or ArrayZone.Border && d.Field.Faces == 0) return false;
-        d.ResetFormation();
         d.Drawing = plan;
         d.DrawingWork = work;
         d.Revision++;
+        if (resize)
+        {
+            // 仅移动旗位，原来的冷却、支出和磨损继续有效，不能用缩放抵消前摇。
+            d.SupplyPath = d.ReleasePath = 0;
+            d.Contact = null;
+            if (previous != null) d.Field.Echoes.AddRange(previous.Echoes);
+            if (d.OpensAt > Core.Performance.SimulationTime.Now) d.StartDeployment();
+            item.Set(d);
+            return true;
+        }
+        d.ResetFormation();
+        d.PoolTurn = 0;
+        d.PoolBackward = false;
+        d.CounterId = 0;
         d.Turn = d.Outlet = 0;
         d.Backward = false;
         d.AbortWave();

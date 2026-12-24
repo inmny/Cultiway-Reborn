@@ -387,7 +387,10 @@ internal sealed partial class JournalInspection
             }
             if (device.Pattern is { } plan)
             {
+                Add(T("Diagram"), ArrayName(device.Work, plan, device));
                 Add(T("Layout"), T("Layout." + plan.Layout));
+                if (plan.Pool) Add(T("BranchPool"), T("BranchOn"));
+                if (plan.Guard) Add(T("BranchGuard"), T("BranchOn"));
                 if (plan.Layout != ArrayLayout.Free)
                     Add(T("ArrayRadius"), string.Format(T("Tiles"), plan.Radius));
                 Add(T("Zone"), T("Zone." + plan.Zone));
@@ -500,6 +503,9 @@ internal sealed partial class JournalInspection
                     if (!Controlled()) return;
                     lines.Clear();
                     Add(T("Array"), T("Work." + device.Work), () => ShowItem(item, owner, action, apply));
+                    Add(T("Diagram"), T("Customize"), () => Edit(new ArrayPattern { Layout = ArrayLayout.Ring }, DeviceWork.Cast));
+                    if (device.Pattern != null)
+                        Add(T("Diagram"), T("Revise"), () => Edit(device.Pattern.Copy(), device.Work));
                     foreach (var design in ArrayDesign.Library)
                     {
                         bool ready = device.Nodes.Length > design.Flags &&
@@ -507,7 +513,6 @@ internal sealed partial class JournalInspection
                         Add(T("Diagram." + design.Key), T("Need." + design.Key), ready
                             ? () => Run(() => InscribedDevices.Arrange(owner.GetExtend(), item, device.Revision, design)) : null);
                     }
-                    Add(T("Diagram"), T("Customize"), () => Edit(device.Pattern?.Copy() ?? new ArrayPattern(), device.Work));
                     foreach (var sample in owner.GetExtend().GetItems())
                     {
                         if (!sample.TryGetComponent(out InscribedDevice other) || other.Drawing == null ||
@@ -522,80 +527,8 @@ internal sealed partial class JournalInspection
 
                 void Edit(ArrayPattern draft, DeviceWork job)
                 {
-                    if (!Controlled()) return;
-                    lines.Clear();
-                    void Choice<TValue>(string label, TValue value, Action<TValue> set) where TValue : struct, Enum
-                    {
-                        Add(T(label), T(label + "." + value), () =>
-                        {
-                            var options = (TValue[])Enum.GetValues(typeof(TValue));
-                            set(options[(Array.IndexOf(options, value) + 1) % options.Length]);
-                            Edit(draft, job);
-                        });
-                    }
-                    void BindFlag(int index)
-                    {
-                        lines.Clear();
-                        Add(T("Diagram"), T("BackToPlan"), () => Edit(draft, job));
-                        foreach (var learned in InscribedDevices.Arsenal(owner.GetExtend()))
-                            Add(T("Relay") + " " + (index + 1), learned.Label.Localize(), () =>
-                            {
-                                draft.Spells[index] = learned.Id;
-                                Edit(draft, job);
-                            });
-                        ShowPage(0);
-                    }
-                    void Number(string label, float number, Action update) =>
-                        Add(T(label), number.ToString("0.##"), () => { update(); Edit(draft, job); });
-                    Add(T("Diagram"), T("ApplyPattern"), () => Run(() => InscribedDevices.SetPattern(owner.GetExtend(),
-                        item, device.Revision, job, draft, draft.Layout != ArrayLayout.Free)));
-                    Choice("Layout", draft.Layout, v => draft.Layout = v);
-                    Number("ArrayRadius", draft.Radius, () => draft.Radius = draft.Radius >= ArrayPattern.MaxRadius ? 2 : draft.Radius + 1);
-                    Choice("Links", draft.Links, v => draft.Links = v);
-                    Choice("Zone", draft.Zone, v =>
-                    {
-                        draft.Zone = v;
-                        if (v != ArrayZone.Interior) draft.Mount = ArrayMount.Fixed;
-                    });
-                    if (job is DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Mist or DeviceWork.Seal)
-                        Choice("Signal", draft.Signal, v => draft.Signal = v);
-                    Choice("Order", draft.Order, v => draft.Order = v);
-                    Choice("Failure", draft.Failure, v => draft.Failure = v);
-                    if (job is DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning)
-                    {
-                        if (draft.Zone == ArrayZone.Interior)
-                            Choice("Mount", draft.Mount, v => draft.Mount = v);
-                        Number("Windup", draft.Prepare, () => draft.Prepare = (draft.Prepare + .5f) % 3.5f);
-                        if (draft.Spells == null)
-                        {
-                            Number("Waves", draft.Waves, () => draft.Waves = draft.Waves % device.Nodes.Length + 1);
-                            Number("WaveInterval", draft.Interval, () => draft.Interval = (draft.Interval + .25f) % 1.75f);
-                        }
-                    }
-                    if (job == DeviceWork.Cycle)
-                    {
-                        if (draft.Spells == null)
-                            Add(T("Relay"), T("AssignSpell"), () =>
-                            {
-                                draft.Spells = new string[device.Nodes.Length - 1];
-                                draft.Order = ArrayOrder.Rotate;
-                                draft.Waves = 1;
-                                Edit(draft, job);
-                            });
-                        else
-                        {
-                            for (int i = 0; i < draft.Spells.Length; i++)
-                            {
-                                int index = i;
-                                Add(T("Relay") + " " + (i + 1), draft.Spells[i] != null &&
-                                    SpellV4Catalog.TryGet(draft.Spells[i], out var member) ? member.Label.Localize() :
-                                    T("AssignSpell"), () => BindFlag(index));
-                            }
-                            Add(T("Relay"), T("UseSeal"), () => { draft.Spells = null; Edit(draft, job); });
-                        }
-                    }
-                    Add(T("Diagram"), T("Discard"), Patterns);
-                    ShowPage(0);
+                    if (Controlled()) EditArray(item, owner, device, draft, job, Controlled,
+                        () => ShowItem(item, owner, action, apply));
                 }
                 lines.Insert(0, (T("Diagram"), T("ChoosePattern"), Patterns));
             }

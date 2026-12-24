@@ -442,6 +442,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Execute()
     {
+        if (applyDraft != null) { applyDraft(); return; }
         if (path != null && record != null)
         {
             if (practitioner.Base.isRekt() || !path.IsOwnedBy(practitioner)) Close();
@@ -459,6 +460,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Dismiss()
     {
+        if (cancelDraft != null) { cancelDraft(); return; }
         if (browsing)
         {
             Browse();
@@ -485,6 +487,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        ClearDraft();
         if (reading != null)
         {
             UiTooltip.Clear(title.gameObject);

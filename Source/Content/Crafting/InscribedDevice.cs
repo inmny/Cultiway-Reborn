@@ -23,12 +23,22 @@ using UnityEngine;
 
 namespace Cultiway.Content.Crafting;
 
-/// <summary>只存整数地格，存档不需要 Unity 向量的派生属性。</summary>
+/// <summary>原地格保存资源归属，格心偏移保留精确落位。旧阵的两个偏移均为零。</summary>
 internal struct InscribedNode(int x, int y)
 {
     public int x = x;
     public int y = y;
+    public float dx, dy;
     public readonly Vector2Int Tile() => new(x, y);
+    /// <summary>格界取右上格，偏移始终在半格内。</summary>
+    internal static InscribedNode At(Vector2 point)
+    {
+        int column = Mathf.FloorToInt(point.x), row = Mathf.FloorToInt(point.y);
+        return new InscribedNode(column, row) { dx = point.x - column - .5f, dy = point.y - row - .5f };
+    }
+
+    /// <summary>整阵搬动只改所在格。</summary>
+    internal readonly InscribedNode Shift(Vector2Int by) => new(x + by.x, y + by.y) { dx = dx, dy = dy };
 }
 
 /// <summary>原版移动实体与装配物双向核对，防止读档后误认同编号的人物。</summary>
@@ -150,6 +160,13 @@ internal struct InscribedDevice : IComponent
     public float Filter;
     [Newtonsoft.Json.JsonIgnore] public int SiteCursor;
     public double NextBlock;
+    /// <summary>同时运行的支路有自己的间隔。反击只对已确认的攻击者开放。</summary>
+    public double NextPool, CounterUntil;
+    public int PoolTurn;
+    public bool PoolBackward;
+    public long CounterId;
+    internal readonly bool Defends => Work == DeviceWork.Ward || Pattern?.Guard == true;
+    internal readonly bool Collects => Work == DeviceWork.Gather || Pattern?.Pool == true;
     [Newtonsoft.Json.JsonIgnore] public Vector3? Contact;
     /// <summary>只凭目标部件和货物批号恢复在途订单。实物由载体库存持有。</summary>
     public string Destination, Cargo;
@@ -228,7 +245,7 @@ internal static partial class InscribedDevices
         if (exists && device.Mobile != mobile) return false;
         bool extending = exists && device.Owner != 0;
         if (extending && (device.Pattern != null || mobile || device.Owner != actor.id || device.Nodes.Length >= MaxNodes ||
-            device.Nodes.Contains(pos) || !device.Nodes.Any(p => Linked(p, pos)))) return false;
+            device.Nodes.Any(node => node.Tile() == pos.Tile()) || !device.Nodes.Any(p => Linked(p, pos)))) return false;
         bool consume = !exists || extending;
         if (consume && (stock.IsNull || Stock(owner) != stock)) return false;
         if (!exists)
@@ -249,7 +266,7 @@ internal static partial class InscribedDevices
         else if (device.Nodes.Length > 0)
         {
             var delta = pos.Tile() - device.Nodes[0].Tile();
-            device.Nodes = device.Nodes.Select(p => new InscribedNode(p.x + delta.x, p.y + delta.y)).ToArray();
+            device.Nodes = device.Nodes.Select(p => p.Shift(delta)).ToArray();
             if (!mobile && device.Nodes.Any(p => !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(p))))) return false;
         }
         else device.Nodes = [pos];
@@ -306,6 +323,7 @@ internal static partial class InscribedDevices
         var body = Carrier(item, device.Carrier);
         if (device.Mobile) device.Health = body != null && body.isAlive() ? body.getHealthRatio() : 0;
         if (device.Mobile) ReturnCargo(ref device, World.world.units.get(device.Owner), body);
+        device.CounterId = 0;
         device.Maintain = device.UseTreasury = false;
         if (device.Pattern == null) device.Work = DeviceWork.Cast;
         device.AbortWave();
@@ -330,10 +348,10 @@ internal static partial class InscribedDevices
         return true;
     }
 
-    internal static Vector2 Center(InscribedNode point) => new(point.x + .5f, point.y + .5f);
+    internal static Vector2 Center(InscribedNode point) => new(point.x + .5f + point.dx, point.y + .5f + point.dy);
 
     /// <summary>连接按地面线路穿越规则检查，墙与断地同时阻断供能。</summary>
-    internal static bool Linked(InscribedNode a, InscribedNode b, int span = Reach) => (a.Tile() - b.Tile()).sqrMagnitude <= span * span &&
+    internal static bool Linked(InscribedNode a, InscribedNode b, int span = Reach) => (Center(a) - Center(b)).sqrMagnitude <= span * span + .001f &&
         GroundCoverageV4.Clear(null, Center(a), Center(b));
 
     /// <summary>从阵眼扩展可达集合，同一旗经多路接通也只取一次能量。</summary>
@@ -373,11 +391,10 @@ internal static partial class InscribedDevices
         return active;
     }
 
-    // 每经一段线路损耗一成。只从连通节点取用，按缺额限制本次抽取量。
+    // 长线按实际长度衰减。只从连通节点取用，按缺额限制本次抽取量。
     private static void Supply(ref InscribedDevice device, int index, double now, SubWorldCombat scene = null, Vector2 point = default)
     {
-        float efficiency = 1f;
-        for (int j = index; j > 0; j = device.Parents[j]) efficiency *= .9f;
+        float efficiency = Efficiency(device, index);
         var node = device.Nodes[index];
         var part = device.Conductor(index);
         float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
@@ -443,7 +460,7 @@ internal static partial class InscribedDevices
         if (!device.Mobile && device.Inscription == null)
             device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
         int mask = RefreshNetwork(ref device);
-        if (device.Pattern is { Signal: not ArraySignal.Pulse } && device.Remaining == 0)
+        if (device.Pattern is { Signal: ArraySignal.Enter or ArraySignal.Exit or ArraySignal.Cross } && device.Remaining == 0)
             device.NextAt = now + .1;
         if (device.Pattern != null && device.Field.Sources == 0)
         {
@@ -456,9 +473,14 @@ internal static partial class InscribedDevices
             item.Set(device);
             return;
         }
-        if (device.Work == DeviceWork.Gather)
+        if (device.Collects && now >= device.NextPool)
         {
             Gather(ref device, now);
+            device.NextPool = now + 1.5;
+            mask = device.Connected;
+        }
+        if (device.Work == DeviceWork.Gather && !device.Defends || device.Pattern != null && device.Field.Sources == 0)
+        {
             item.Set(device);
             return;
         }
@@ -482,7 +504,13 @@ internal static partial class InscribedDevices
         if (device.Work is not (DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Repair))
         {
             if (device.Mobile) RunWorker(ref device, actor, body, now);
-            else if (device.Work != DeviceWork.Ward) Operate(ref device, actor, now);
+            else if (device.Work is not (DeviceWork.Ward or DeviceWork.Gather)) Operate(ref device, actor, now);
+            item.Set(device);
+            return;
+        }
+        if (device.Pattern?.Signal == ArraySignal.Counter && device.Remaining == 0 &&
+            (device.CounterId == 0 || device.CounterUntil < now))
+        {
             item.Set(device);
             return;
         }
@@ -649,7 +677,7 @@ internal static partial class InscribedDevices
                 (current.Remaining == 0 || current.Formed == current.Field.Sources) &&
                 (!mixed || BoundSpell(actor.GetExtend(), current, outletIndex)?.Id == spell.Id) &&
                 (target == null ? InDomain(current, aim) : !target.isRekt() && target.isAlive() &&
-                    (current.Pattern.Signal is ArraySignal.Exit or ArraySignal.Cross || InDomain(current, target.current_position)) &&
+                    (current.Pattern.Signal is ArraySignal.Exit or ArraySignal.Cross or ArraySignal.Counter || InDomain(current, target.current_position)) &&
                     (target.current_position - actual).sqrMagnitude <= maximum));
         var shot = WorldSpellCast.Project(spell.Id, recipe, actor, source, order, spell.Id, CanRelease,
             () => Outlet(), range: spell.Range, allowDistant: true);
@@ -686,6 +714,7 @@ internal static partial class InscribedDevices
             if (paid && !spell.PayOnEffect) return;
             paid = true;
             double time = scene?.Time ?? SimulationTime.Now;
+            if (current.Pattern?.Signal == ArraySignal.Counter) current.CounterId = 0;
             current.CastMaterial = SpellV4Catalog.RecipeFor(spell.Id).Material;
             Commit(ref current, outletIndex, spell.Cost, time);
             if (current.Pattern != null && !spell.PayOnEffect)

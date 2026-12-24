@@ -36,7 +36,7 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
                 device.ResetFormation();
             }
             InscribedDevices.Observe(ref device, now);
-            if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
+            if (device.Defends) InscribedDevices.Wards.Add(item);
             if (device.NextAt <= now || device.Field?.Echoes.Count > 0) due.Add(item);
         });
         foreach (var item in due)

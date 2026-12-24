@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Crafting;
 
 /// <summary>平时按阵务选择目标。进出只算一次，穿行用连续脚路检查两帧之间的窄边。</summary>
-internal enum ArraySignal { Pulse, Enter, Exit, Cross }
+internal enum ArraySignal { Pulse, Enter, Exit, Cross, Counter }
 
 /// <summary>只为启用感应的阵器保留相邻两拍的附近脚点。脱离场地、撤阵或换图时随阵域释放。</summary>
 internal sealed class ArrayObservation
@@ -61,7 +61,7 @@ internal static partial class InscribedDevices
     /// <summary>只对感应阵取样。已开始的蓄势继续复查阵位和目标。</summary>
     internal static void Observe(ref InscribedDevice d, double now)
     {
-        if (d.Pattern == null || d.Pattern.Signal == ArraySignal.Pulse || d.Field == null ||
+        if (d.Pattern == null || d.Pattern.Signal is ArraySignal.Pulse or ArraySignal.Counter || d.Field == null ||
             ModClass.I.SubWorldManager?.TryGetVisitor(d.Owner, out _, out _) == true) return;
         (d.Field.Motion ??= new ArrayObservation()).Observe(d, now);
     }
@@ -69,6 +69,8 @@ internal static partial class InscribedDevices
     private static bool Accepts(in InscribedDevice d, Actor unit)
     {
         if (d.Pattern == null || d.Pattern.Signal == ArraySignal.Pulse) return InDomain(d, unit.current_position);
+        if (d.Pattern.Signal == ArraySignal.Counter)
+            return d.Remaining > 0 ? d.AimId == unit.id : d.CounterId == unit.id && SimulationTime.Now <= d.CounterUntil;
         if (d.Remaining > 0 && d.AimId == unit.id)
             return d.Pattern.Signal != ArraySignal.Enter || InDomain(d, unit.current_position);
         return d.Field.Motion?.Triggered(unit.id, SimulationTime.Now) == true;

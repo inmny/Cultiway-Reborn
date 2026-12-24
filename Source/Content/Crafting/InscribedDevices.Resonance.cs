@@ -54,7 +54,7 @@ internal static partial class InscribedDevices
         Vector2 at = result.RecipientFoot ?? (Vector2)result.Point;
         if (d.Field.Sources == 0 || !InDomain(d, at)) return;
         var plan = d.Pattern;
-        int beat = plan.Spells == null ? plan.Waves - shot.Remaining + 1 : outlet;
+        int beat = plan.Spells == null ? plan.Waves - Mathf.Max(1, shot.Remaining) + 1 : outlet;
         double now = SimulationTime.Now;
         if (beat != d.NextBeat || now > d.Expires) d.Momentum = 0;
         if (beat == 1 || d.Momentum > 0) d.Momentum++;

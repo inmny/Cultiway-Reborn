@@ -26,7 +26,7 @@ internal static partial class InscribedDevices
             if (!pay) continue;
             d.BlockUntil ??= new double[d.Nodes.Length];
             d.BlockUntil[i] = now + .5;
-            Commit(ref d, i, part / 5, now);
+            AssistBranch(ref d, i, part / 5, now);
         }
         return total;
     }
@@ -42,7 +42,7 @@ internal static partial class InscribedDevices
         Actor attacker = source == 0 ? null : World.world.units.get(source);
         foreach (var item in Wards)
         {
-            if (item.IsNull || !item.TryGetComponent(out InscribedDevice d) || d.Work != DeviceWork.Ward ||
+            if (item.IsNull || !item.TryGetComponent(out InscribedDevice d) || !d.Defends ||
                 d.Pattern is not { Height: > 0 } || d.Field == null || d.OpensAt > now || d.Owner <= 0 ||
                 d.Owner == source || d.Charge * 5 < force || d.NextBlock > now) continue;
             Vector2 centre = d.Field.Points[0];
@@ -65,6 +65,7 @@ internal static partial class InscribedDevices
                 Shelter(ref live, face, now, force, true);
                 live.Contact = hit;
                 live.Interceptions++;
+                RespondTo(ref live, source, now);
                 item.Set(live);
             };
         }

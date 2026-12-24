@@ -42,15 +42,17 @@ await Frames(16);
 string key = "__CASE__";
 if (key.StartsWith("__")) key = "Shield";
 string diagram = key;
+bool composite = diagram == "Composite";
+if(composite)key="Storm";
 key = key switch { "Circulation" => "Gather", "Rampart" => "Shield", "Confluence" => "Cycle",
     "Tribulation" => "Storm", _ => key };
-bool advanced = diagram != key;
+bool advanced = !composite && diagram != key;
 bool record = "__RECORD__" == "true";
-int offset = key switch { "Gather" => 156, "Shield" => 106, "Cycle" => 57, "Storm" => 57,
+int offset = composite ? 156 : key switch { "Gather" => 156, "Shield" => 106, "Cycle" => 57, "Storm" => 57,
     _ => throw new Exception("未知阵图") };
 bool shield = key == "Shield", storm = key == "Storm", gather = key == "Gather";
 int flags = key == "Cycle" ? 5 : shield ? 4 : 6;
-int home = storm ? 145 : 68;
+int home = storm || shield ? 145 : 68;
 var starting = World.world.GetTileSimple(home, offset);
 for (int y = offset-24; y <= offset+24; y++)
     for (int x = home-36; x <= home+36; x++)
@@ -149,7 +151,7 @@ Entity Seal()
 
 var camera = World.world.camera;
 camera.transform.position = new Vector3(starting.x + .5f, starting.y + 2.2f, camera.transform.position.z);
-float zoom=key=="Cycle"?15.4f:storm?16.8f:shield?22.4f:18.6f;
+float zoom=composite?26.5f:key=="Cycle"?15.4f:storm?16.8f:shield?25.8f:18.6f;
 MoveCamera.instance.forceZoom(zoom);
 camera.orthographicSize = zoom;
 World.world.setZoomOrthographic(zoom);
@@ -183,13 +185,14 @@ for(int i=2;i<=flags;i++){
     Stand(-i,2);
     Check((bool)Run("Place",owner,array,Stock(),false),"旗位 "+i);
 }
-var library = (System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
-var design = library.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==diagram);
+bool free = composite || "__FREE__" == "true";
+var library = free ? null : (System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
+var design = library?.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==diagram);
 var make=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
 int rev()=>(int)Field(array,"Revision");
 bool Arrange()=>(bool)Run("Arrange",owner,array,rev(),design);
 if(key=="Cycle"){
-    Check(!Arrange(),"缺少术式仍能布阵");
+    if(!free) Check(!Arrange(),"缺少术式仍能布阵");
     foreach(var id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
         Check((bool)make.Invoke(null,new object[]{owner,id}),"未学 "+id);
 }
@@ -203,6 +206,7 @@ void Pin(Actor a){
 }
 // 东旗受损时，受保护者停在原来小阵以外的同一块地上。
 Stand(gather && advanced ? -1 : shield ? 10 : -17,gather && advanced ? -1 : shield ? 3 : -7);
+if(composite)Stand(-2,-1);
 Pin(actor);
 var targets = new System.Collections.Generic.List<Actor>();
 void AddTarget(int dx, int dy)
@@ -284,9 +288,112 @@ void Capture(){
     if(record) Screen.Capture(Path.Combine(output,frames.ToString("D5")+".png"));
     frames++;
 }
+// 从空白页逐项操作实际按钮。只在最后比对名称，未调用预设布阵。
+if(free){
+    Config.ui_main_hidden=false;
+    ControllableUnit.setControllableCreature(actor);
+    SelectedUnit.select(actor);
+    Cultiway.UI.WindowNewCreatureInfo.Show();
+    await Frames(55);
+    var info=typeof(Cultiway.UI.WindowNewCreatureInfo);
+    var page=info.GetProperty("Inspection",bf)?.GetValue(null)??info.GetField("Inspection",bf).GetValue(null);
+    object Read(string name)=>page.GetType().GetField(name,bf).GetValue(page);
+    void Do(string name,params object[] args)=>page.GetType().GetMethod(name,bf).Invoke(page,args);
+    var lines=(System.Collections.IList)Read("lines");
+    string T(string id)=>(string)page.GetType().GetMethod("T",bf).Invoke(null,new object[]{id});
+    string Label(int i,int n)=>(string)lines[i].GetType().GetField("Item"+n).GetValue(lines[i]);
+    int Row(string text,int col=1){
+        for(int i=0;i<lines.Count;i++)if(Label(i,col)==text)return i;
+        throw new Exception("找不到 "+text+" "+string.Join("/",lines.Cast<object>()));
+    }
+    void Tap(int i){
+        Do("ShowPage",i/4*4);
+        ((UnityEngine.UI.Text[])Read("values"))[i%4].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+    }
+    void Pick(string name,int times=1){
+        for(int i=0;i<times;i++)Tap(Row(T(name)));
+    }
+    Do("ShowItem",array,actor,null,null);
+    await Frames(8);
+    Tap(Row(T("ChoosePattern"),2));Tap(Row(T("Customize"),2));
+    await Frames(8);
+    var pane=(RectTransform)Read("draftPane");
+    var slider=pane.GetComponentInChildren<SliderExtended>(true);
+    Check(slider!=null && !slider.wholeNumbers,"缺少半径尺");
+    var demo="__SLIDE__"=="true";
+    int seq=0;
+    async Task View(int n=12){
+        if(!demo)return;
+        for(int i=0;i<n;i++){
+            Screen.Capture(Path.Combine(output,"ui-"+(seq++).ToString("D4")+".png"));
+            await Game.NextFrame();
+        }
+    }
+    await View();
+    Pick("CurrentWork",gather?1:shield?5:storm?0:9);
+    await View();
+    Pick("Links",storm||gather&&!advanced?1:3);
+    Pick("Zone",gather&&!advanced?5:1);
+    await View();
+    if(!shield)Pick("Order");
+    if(!composite && (storm||advanced&&key=="Cycle"))Pick("Failure",2);
+    if(composite){
+        Pick("BranchPool");Pick("BranchGuard");await View();
+        Pick("Signal",4);await View();
+    }
+    if(advanced&&(gather||shield)){
+        Pick("InParallel");
+        await View();
+        if(gather)Pick("PoolLayers",2);else Pick("WallHeight",7);
+    }
+    if(key=="Cycle"){
+        Pick("FlagSpell");
+        for(int i=0;i<5;i++){
+            Tap(Row(T("FlagSpell")+" "+(i+1)));
+            Tap(new[]{2,3,4,1,5}[i]);
+        }
+    }
+    if(!composite&&(storm||key=="Cycle")){
+        Pick("Windup");slider.value=storm?2f:advanced?1.24f:.35f;
+        if(storm){
+            Pick("Waves",advanced?5:2);
+            Pick("WaveInterval");slider.value=advanced?.28f:.42f;
+            if(advanced)Pick("AimCount",3);
+        }
+        if(advanced){
+            Pick("BuildUp");
+            if(!storm)Pick("FinalRadius",5);
+        }
+    }
+    await View(20);
+    Pick("ArrayRadius");
+    float selected=composite?10.125f:storm?14:shield?18:gather?16:12;
+    if(demo)for(int i=0;i<=90;i++){
+        slider.value=Mathf.Lerp(6,selected,Mathf.SmoothStep(0,1,i/90f));await View(1);
+    }
+    slider.value=selected;
+    await View(32);
+    string name=((UnityEngine.UI.Text)Read("note")).text;
+    Check(name==T(composite?"FreeDiagram":"Diagram."+diagram),"推演不符 "+name+" "+string.Join("/",lines.Cast<object>()));
+    Check(Field(array,"Pattern")==null,"预览改动了阵图");
+    var ok=(UnityEngine.UI.Button)Read("execute");
+    Check(ok.interactable,"阵路不通 "+pane.Find("Hint").GetComponent<UnityEngine.UI.Text>().text);
+    ok.onClick.Invoke();
+    Check(Field(array,"Pattern")!=null,"确认失败");
+    ScrollWindow.hideAllEvent(false);
+    ControllableUnit.clear(false);
+    Config.paused=true;
+    await Frames(10);
+    Config.ui_main_hidden=true;
+    camera.transform.position=new Vector3(starting.x+.5f,starting.y+2.2f,camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize=zoom;
+    World.world.setZoomOrthographic(zoom);
+    await Frames(14);
+}
 Capture();
 await Frames(3);
-Check(Arrange(),"未能应用 "+key);
+if(!free) Check(Arrange(),"未能应用 "+key);
 int faces(){
     object f=Field(array,"Field");
     return (int)f.GetType().GetField("Faces",bf).GetValue(f);
@@ -312,7 +419,83 @@ double begin=Now();int step=0;
 double open=(double)Field(array,"OpensAt");
 double setup=open-begin;
 var plan=Field(array,"Pattern");
-int radius=(int)plan.GetType().GetField("Radius",bf).GetValue(plan);
+float radius=Convert.ToSingle(plan.GetType().GetField("Radius",bf).GetValue(plan));
+if(composite){
+    float exact=10.125f;
+    bool Resize(float size){
+        var copy=plan.GetType().GetMethod("Copy",bf).Invoke(plan,null);
+        plan.GetType().GetField("Radius",bf).SetValue(copy,size);
+        return (bool)Run("SetPattern",owner,array,rev(),Field(array,"Work"),copy,true);
+    }
+    bool Probe(){
+        var fieldAt=Field(array,"Field");
+        object[] device={null};read.Invoke(array,device);
+        return (bool)fieldAt.GetType().GetMethod("Contains",bf).Invoke(fieldAt,new object[]{
+            device[0],new Vector2(starting.x+.5f+10.1875f,starting.y+.5f)});
+    }
+    int oldRev=rev();
+    Check(!Resize(100f)&&rev()==oldRev,"超限改动原阵");
+    Check(!Probe() && Resize(10.25f) && Probe() && Resize(exact) && !Probe(),"同格内阵界未移动");
+    open=(double)Field(array,"OpensAt");
+    int hpBefore=actor.getHealth();
+    int enemyBefore=Health();
+    double prev=-10;
+    Config.paused=false;
+    try{
+        for(int n=0;n<1800;n++){
+            double elapsed=Now()-open;
+            if(elapsed-prev<.035){await Game.NextFrame();continue;}
+            prev=elapsed;
+            if(elapsed>=.4 && elapsed<=6.65){
+                float size=elapsed<3.4?Mathf.SmoothStep(10.125f,22.75f,(float)((elapsed-.4)/3)):
+                    Mathf.SmoothStep(22.75f,12.375f,(float)((elapsed-3.4)/3));
+                if(size!=exact){
+                    var oldCharge=Field(array,"Charge");var oldTime=Field(array,"NextAt");
+                    Check(Resize(size),"缩放失效 "+size);
+                    Check(oldCharge.Equals(Field(array,"Charge")) && oldTime.Equals(Field(array,"NextAt")) &&
+                        (double)Field(array,"OpensAt")==open,"缩放改变储灵或时间");
+                    exact=size;
+                }
+            }
+            if(step==0 && elapsed>7.0){
+                Check(enemyBefore==Health() && (double)Field(array,"Spent")==0,"没有承击就反制");
+                actor.finishStatusEffect("invincible");actor.updateStats();hpBefore=actor.getHealth();
+                var hit=ElementComposition.Static.Fire;
+                owner.GetHit(12,ref hit,targets[0],ignore_damage_reduction:true,attacker_power_level_override:20f);
+                Check(actor.getHealth()==hpBefore && (long)Field(array,"CounterId")==targets[0].id,"没有挡下攻击或没有记录来袭者");
+                step=1;
+            }
+            log.Add(new{elapsed,size=exact,charge=Field(array,"Charge"),spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),
+                hp=Health(),step,faces=faces(),ownerHealth=actor.getHealth()});
+            Capture();
+            if(elapsed>11.4)break;
+            await Game.NextFrame();
+        }
+    }finally{Config.paused=true;await Frames(6);Config.ui_main_hidden=false;}
+    var report=new{key=diagram,first=enemyBefore,final=Health(),hpBefore,after=actor.getHealth(),exact,
+        radius,frames,setup,delivered=Field(array,"Delivered"),spent=Field(array,"Spent"),wear=Field(array,"Wear")};
+    File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result=report,log}));
+    Check(Health()<enemyBefore && (double)Field(array,"Delivered")>0 && step==1,"聚灵反击未生效");
+    var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"array-resume");
+    Directory.CreateDirectory(directory);
+    long mainActorId=actor.id;
+    string positions=Newtonsoft.Json.JsonConvert.SerializeObject(Field(array,"Nodes"));
+    SaveManager.saveWorldToDirectory(directory);
+    World.world.save_manager.loadWorld(directory);
+    await Game.NextFrame();
+    await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+    Config.paused=true;
+    actor=World.world.units.get(mainActorId);owner=actor.GetExtend();
+    array=owner.GetItems().Single(e=>(bool)read.Invoke(e,new object[]{null}));
+    var after=Field(array,"Pattern");
+    Check(positions==Newtonsoft.Json.JsonConvert.SerializeObject(Field(array,"Nodes"))&&
+        (float)after.GetType().GetField("Radius",bf).GetValue(after)==exact &&
+        (bool)after.GetType().GetField("Pool",bf).GetValue(after) &&
+        (bool)after.GetType().GetField("Guard",bf).GetValue(after),"读档改变了组合或小数旗位");
+    Run("Recall",array);
+    Check((long)Field(array,"Owner")==0,"重新载入后无法召回");
+    return (object)report;
+}
 Check(setup>2 && radius>=12, "缺少展开过程或布阵范围太小");
 int first=Health();
 bool synthesis = diagram == "Confluence";

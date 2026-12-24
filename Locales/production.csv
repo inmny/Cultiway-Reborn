@@ -234,3 +234,28 @@ Cultiway.Inspect.Mount.Ally,协作友方,Ally
 Cultiway.Inspect.ShareSeat,协同布阵,Cooperation
 Cultiway.Inspect.AllowSharing,允许友阵借位,Offer relay
 Cultiway.Inspect.StopSharing,收回借位,Stop sharing
+Cultiway.Inspect.Revise,调整现阵,Edit layout
+Cultiway.Inspect.FreeDiagram,自拟阵图,Custom array
+Cultiway.Inspect.BranchPool,兼取灵力,Gather as well
+Cultiway.Inspect.BranchGuard,兼护阵域,Guard as well
+Cultiway.Inspect.BranchOn,启用,Enabled
+Cultiway.Inspect.BranchOff,关闭,Disabled
+Cultiway.Inspect.InParallel,各旗并行,Parallel flags
+Cultiway.Inspect.PoolLayers,分流层数,Inner layers
+Cultiway.Inspect.WallHeight,拦截高度,Intercept height
+Cultiway.Inspect.AimCount,分锁目标,Marked targets
+Cultiway.Inspect.BuildUp,积势合击,Combine strikes
+Cultiway.Inspect.FinalRadius,合击半径,Burst radius
+Cultiway.Inspect.FlagSpell,逐旗刻术,Flag spells
+Cultiway.Inspect.RadiusLimit,半径上限,Radius limit
+Cultiway.Inspect.Signal.Counter,承击反制,Counterattack
+Cultiway.Inspect.DraftFailed,布阵未成。请核对术式、储灵与当前阵势,Check spells charge and current activity
+Cultiway.Inspect.DraftOverlap,旗位重叠 · 请放大阵形,Overlapping flags · increase radius
+Cultiway.Inspect.DraftBroken,阵路不通 · 请调整旗位,Blocked path · adjust layout
+Cultiway.Inspect.DraftOpen,尚未围出阵域,No enclosed area
+Cultiway.Inspect.DraftCycle,需阵内顺转、全阵停运和五行相生,Requires interior / forward / shutdown / five phases
+Cultiway.Inspect.DraftRules,请核对支路、阵域和旗数,Check branches area and flag count
+Cultiway.Inspect.DraftCounter,需封存投术并兼护阵域,Requires cast and guard
+Cultiway.Inspect.MergeMode,合击方式,Combination
+Cultiway.Inspect.LinkHits,连击接力,Successive hits
+Cultiway.Inspect.Transmute,相生合炼,Phase synthesis

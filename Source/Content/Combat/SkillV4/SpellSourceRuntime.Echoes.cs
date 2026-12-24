@@ -27,13 +27,13 @@ internal sealed partial class SpellSourceRuntime
                 }
             }
         float clock = (float)(now % (PI * 100));
+        if (d.Pattern.Height > 0) DrawCurtain(floor, sky, d, now, clock);
+        if (d.Pattern.Layers > 0 && d.Delivered > 0) DrawInflow(floor, sky, d, now, clock);
         if (d.Pattern.Combines)
         {
             if (f.Sources != 0) DrawFocus(floor, sky, d, now, clock);
             return;
         }
-        if (d.Pattern.Height > 0) DrawCurtain(floor, sky, d, now, clock);
-        if (d.Pattern.Layers > 0 && d.Delivered > 0) DrawInflow(floor, sky, d, now, clock);
         if (d.Pattern.Steps > 0 && f.Sources != 0) DrawUnison(floor, sky, d, now, clock);
         foreach (var echo in f.Echoes)
         {

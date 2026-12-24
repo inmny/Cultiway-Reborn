@@ -77,6 +77,7 @@ internal static partial class InscribedDevices
         }
         device.OpeningAt = device.OpensAt = 0;
         device.ResetFormation();
+        device.CounterId = 0;
         device.Pattern = null;
         device.Field = null;
         device.Colors = null;
@@ -145,15 +146,22 @@ internal static partial class InscribedDevices
     /// <summary>聚灵阵与驻点都按可达父链输送地块盈余，每一跳扣除实际损耗。</summary>
     internal static float Relay(int source, int sink, float limit, int[] parents, int index, out float loss)
     {
+        float efficiency = 1;
+        for (int at = index; at > 0; at = parents[at]) efficiency *= .9f;
+        return Transfer(source, sink, index > 0 ? limit : 0, efficiency, out loss);
+    }
+
+    /// <summary>按整条已通支路的效率交割，不能凭空补足目标地格。</summary>
+    private static float Transfer(int source, int sink, float limit, float efficiency, out float loss)
+    {
         loss = 0;
-        if (source == sink || limit <= 0 || index <= 0) return 0;
+        if (source == sink || limit <= 0) return 0;
         float available = WorldWakanService.GetClean(source) - WorldWakanService.DefaultCleanBackground;
         float room = WorldWakanService.MaximumValue - WorldWakanService.GetClean(sink);
         float amount = Mathf.Min(Mathf.Min(available, room), limit);
         if (amount <= 0) return 0;
         float taken = WorldWakanService.WithdrawClean(source, amount);
-        float delivered = taken;
-        for (int at = index; at > 0; at = parents[at]) delivered *= .9f;
+        float delivered = taken * efficiency;
         WorldWakanService.AddClean(sink, delivered);
         loss = taken - delivered;
         return delivered;
@@ -166,22 +174,30 @@ internal static partial class InscribedDevices
         int sink = WorldWakanService.GetTileId(root.x, root.y);
         bool parallel = device.Pattern?.Parallel == true;
         int layers = device.Pattern?.Layers ?? 0;
+        var cursor = device;
+        if (device.Work != DeviceWork.Gather)
+        {
+            cursor.Work = DeviceWork.Gather;
+            cursor.Turn = device.PoolTurn;
+            cursor.Backward = device.PoolBackward;
+        }
         for (int step = 0; step < device.Nodes.Length; step++)
         {
-            int i = device.Pattern == null || parallel ? step : NextOutlet(device, step);
+            int i = device.Pattern == null || parallel ? step : NextOutlet(cursor, step);
             if (parallel && (device.Field.Sources & 1 << i) == 0) continue;
             if (i <= 0 || (device.Connected & (1 << i)) == 0) continue;
             var node = device.Nodes[i];
             int source = WorldWakanService.GetTileId(node.x, node.y);
             // 同一支路从阵心向外逐层分配，内层较浓。每笔走实际扣取与损耗。
             float limit = device.Conductor(i).Conduction;
-            float delivered = Relay(source, sink, limit * (layers + 1), device.Parents, i, out float loss);
+            float efficiency = Efficiency(device, i);
+            float delivered = Transfer(source, sink, limit * (layers + 1), efficiency, out float loss);
             for (int r = 1; r <= layers; r++)
             {
                 var delta = Vector2Int.RoundToInt((device.Field.Points[i] - device.Field.Points[0]).normalized * r);
                 int inner = WorldWakanService.GetTileId(root.x + delta.x, root.y + delta.y);
                 if (inner < 0 || !InDomain(device, Center(root) + (Vector2)delta)) continue;
-                delivered += Relay(source, inner, limit * (layers + 1 - r), device.Parents, i, out float wasted);
+                delivered += Transfer(source, inner, limit * (layers + 1 - r), efficiency, out float wasted);
                 loss += wasted;
             }
             if (delivered <= 0) continue;
@@ -190,8 +206,12 @@ internal static partial class InscribedDevices
             if (device.LastSupply != now) device.SupplyPath = 0;
             device.SupplyPath |= device.Route(i);
             device.LastSupply = now;
-            Commit(ref device, i, 0, now);
-            device.ReleasePath = 0;
+            if (device.Work == DeviceWork.Gather)
+            {
+                Commit(ref device, i, 0, now);
+                device.ReleasePath = 0;
+            }
+            else AssistBranch(ref device, i, 0, now);
             if (!parallel) return;
         }
     }
@@ -293,7 +313,7 @@ internal static partial class InscribedDevices
         if (ModClass.I.SubWorldManager?.TryGetVisitor(self.id, out _, out _) == true) return;
         foreach (var item in Wards)
         {
-            if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Work != DeviceWork.Ward ||
+            if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || !device.Defends ||
                 device.Owner <= 0 || device.OpensAt > now || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
             // 先排除远处受击，再检查本次阵路。默认范围仍是每个节点周围四格。
             bool local = device.Pattern == null || device.Pattern.Zone == ArrayZone.Reach;
@@ -331,9 +351,10 @@ internal static partial class InscribedDevices
             if (shared) Shelter(ref device, outlet, now, absorbed, true);
             else
             {
-                Commit(ref device, outlet, absorbed / 5, now);
+                AssistBranch(ref device, outlet, absorbed / 5, now);
                 device.NextBlock = now + .5;
             }
+            if (attacker?.isActor() == true) RespondTo(ref device, attacker.a.id, now);
             device.Contact = ShieldAbsorptionScope.ContactFor(target) ?? (Vector3)self.current_position;
             item.Set(device);
             return;
