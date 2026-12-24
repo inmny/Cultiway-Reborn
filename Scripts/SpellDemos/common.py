@@ -19,7 +19,6 @@ PROJECT = Path(__file__).resolve().parents[2]
 CONTROL = Path(os.environ.get("CULTIWAY_DEMO_CONTROL", PROJECT / "artifacts/spell_demo"))
 CLIENT = Path(os.environ.get("CULTIWAY_DEBUG_CLIENT", PROJECT.parent / "DebugToolbox/Client/bin/Debug/net10.0/DebugToolbox.Client.dll"))
 LABELS = {"base": "原始效果", "modifiers": "添加词条", "trajectory": "改变轨迹", "combined": "词条与轨迹"}
-CONSTRUCTION_ONLY = {"cross-form": "跨形态", "material": "换材", "structure": "增加子部位"}
 MOD_INPUT_DIRS = ("Source", "Content", "GameResources", "Locales", "Assemblies")
 MOD_INPUT_FILES = ("mod.json", "icon.png", "default_config.json")
 FIXTURE_DIR = "Scripts/WorldSaveTests/Fixtures/world-format-1"
@@ -28,7 +27,7 @@ FIXTURE_DIR = "Scripts/WorldSaveTests/Fixtures/world-format-1"
 def demo_modes(text):
     modes = list(dict.fromkeys(part.strip() for part in text.split(",")))
     for mode in modes:
-        if mode not in LABELS and mode not in CONSTRUCTION_ONLY:
+        if mode not in LABELS:
             raise ValueError(f"未知演示类型：{mode}")
     return modes
 
@@ -279,41 +278,6 @@ def filter_catalog(entries, args):
     return matches
 
 
-def read_constructions(path):
-    """在文件入口读取完整资料；目录按相对路径排序，重复编号直接拒绝。"""
-    files = sorted(path.rglob("*.json")) if path.is_dir() else [path]
-    if not files:
-        raise ValueError(f"构造目录没有 JSON 文件：{path}")
-    entries, identifiers = [], set()
-    for file in files:
-        definition = json.loads(file.read_text(encoding="utf-8"))
-        if not isinstance(definition, dict) or not isinstance(definition.get("Id"), str) or not definition["Id"].strip():
-            raise ValueError(f"构造资料须为带非空 Id 的对象：{file}；完整规则由游戏内编译器检查")
-        identifier = definition["Id"]
-        if identifier in identifiers:
-            raise ValueError(f"构造编号重复：{identifier}；文件：{file}")
-        identifiers.add(identifier)
-        entries.append(dict(id=identifier, name=definition.get("Name") or identifier, group="新构造验证",
-                            construction=definition, constructionSource=file.relative_to(path).as_posix() if path.is_dir() else file.name))
-    return entries
-
-
-def construction_case(entry, key, mode):
-    """同一份完整原式配上改造类型，交给游戏生成并校验独立候选。"""
-    label = {"base": LABELS["base"], "modifiers": "巨化", "trajectory": "波形轨迹",
-             "combined": "巨化与波形轨迹", **CONSTRUCTION_ONLY}[mode]
-    return dict(entry, key=key, mode=mode, label=label, variant=0, modifiers=[],
-                trajectory=entry.get("trajectory", "构造资料"))
-
-
-def construction_cases(entries, single_file, modes):
-    rows = []
-    for entry in entries:
-        for mode in modes:
-            key = "construction" if single_file and len(modes) == 1 else f"construction-{len(rows) + 1:04d}"
-            rows.append(construction_case(entry, key, mode))
-    return rows
-
 
 def battle_case(left, right):
     """双方从真实目录独立取原式，保存全部构造以便重载后精确授予。"""
@@ -360,13 +324,12 @@ def choose_cases(spells, catalog, args):
             continue
         if "construction" in spell:
             if args.variant != 0:
-                raise ValueError(f"{spell['name']} 的构造原式没有旧动画变体")
-            for mode in modes:
-                rows.append(construction_case(spell, f"registered-{len(rows) + 1:04d}", mode))
-            continue
-        skipped.extend(dict(id=spell["id"], case=mode, reason="需要构造资料中的实际形体和部位")
-                       for mode in modes if mode in CONSTRUCTION_ONLY)
-        if not legacy_modes:
+                raise ValueError(f"{spell['name']} 没有动画变体")
+            if "base" in modes:
+                rows.append(dict(spell, key=f"registered-{len(rows) + 1:04d}", mode="base",
+                                 label=LABELS["base"], variant=0, modifiers=[]))
+            skipped.extend(dict(id=spell["id"], case=mode, reason="固定课程按登记动作施放")
+                           for mode in modes if mode != "base")
             continue
         variants = range(spell["variants"]) if args.variants == "all" else [args.variant]
         for variant in variants:
@@ -437,8 +400,6 @@ def encode(output, case, keep_frames):
         }[data["resource"]]
         detail = case.get('caption', '真实接触验证')
         title = f"{case['name']} · {view} · {case['label']}\n消耗：{data['paid']:g} {resource}　{detail}"
-    elif data.get("scene") == "resources":
-        title = f"形体资源接入验证 · {view}\n独立部件、表面坐标、材质和连续姿态；不代表战斗或美术验收"
     else:
         title = title.replace(" · " + case['label'], " · " + view + " · " + case['label'], 1)
     # 构造可能早已命中并结束，不能用空白收尾作为缩略图。
@@ -545,19 +506,14 @@ def main(all_spells):
         parser.add_argument("spell", nargs="?", help="中文名、完整编号或编号末段")
     parser.add_argument("--list", action="store_true", help="列出游戏中的法术、词条与轨迹")
     parser.add_argument("--inventory", action="store_true", help="导出全部登记、法宝被动事件、器官引用及迁移清单，不施法或录像")
-    parser.add_argument("--resource-probe", action="store_true", help="验证共用形体、材质和连续姿态，单独标记为开发资源验证")
-    parser.add_argument("--construction", type=Path, help="构造 JSON 文件或目录；目录递归遍历，单招入口可按名称或编号选择")
-    parser.add_argument("--opponent-construction", type=Path, help="构造演示中让敌方目标经正式入口同时施放另一份构造，用于交锋和损耗验证")
+    parser.add_argument("--rival-lesson", help="单招交锋中由对手学习的正式课程编号")
     parser.add_argument("--isolate-target", action="store_true", help="构造演示只保留主目标在交锋区域，其他测试人物移到远处")
     parser.add_argument("--launch", action="store_true", help="没有运行中的游戏时，用独立配置启动")
     parser.add_argument("--scope", choices=["base", "all"], default="all", help="base 为基础法术，all 还含来源专属与天劫实体")
     parser.add_argument("--filter", default="", help="按名称或编号筛选，可用逗号分隔")
     for key, title in CATALOG_FILTERS.items():
         parser.add_argument("--" + key, default="", help=f"按登记{title}筛选，支持标签名称或编号，可用逗号分隔")
-    parser.add_argument("--cases", help="base,modifiers,trajectory,combined,cross-form,material,structure；文件默认只录原式")
-    parser.add_argument("--edit-form", default="spirit_bolt", help="跨形态演示的新形体编号")
-    parser.add_argument("--edit-matter", default="ice", help="换材演示的材料编号，可用材料:物态")
-    parser.add_argument("--edit-child", help="新增子部位的形体编号，缺省沿用主体形体")
+    parser.add_argument("--cases", help="base,modifiers,trajectory,combined，固定课程只支持 base")
     parser.add_argument("--modifier", action="append", default=[], help="词条名称:参数=值，可重复指定")
     parser.add_argument("--trajectory", help="指定兼容轨迹名称或编号")
     parser.add_argument("--variant", type=int, default=0, help="单个动画变体编号")
@@ -592,30 +548,24 @@ def main(all_spells):
     parser.add_argument("--output", type=Path, help="独立输出目录")
     args = parser.parse_args()
     if args.cases is None:
-        args.cases = "base" if args.construction or args.scene == "battle" else "base,modifiers,trajectory"
+        args.cases = "base" if args.scene == "battle" else "base,modifiers,trajectory"
     if args.duration <= 0 or not 1 <= args.fps <= 60 or args.power <= 0 or args.zoom <= 0:
         parser.error("时长、战力须大于零，截图频率须为 1～60")
-    if args.opponent_construction and not args.construction and args.scene != "battle":
-        parser.error("--opponent-construction 需要同时指定 --construction")
     if (args.battle_opponent or args.battle_event or args.battle_seed is not None) and args.scene != "battle":
         parser.error("交战对手、事件和种子参数只用于 --scene battle")
     if args.scene == "battle" and args.cases != "base":
         parser.error("自主交战请用 --cases base ")
-    if args.battle_opponent and args.opponent_construction:
-        parser.error("请从登记或构造文件中选择一种对手来源")
-    if (args.caster_walk or args.isolate_target) and not args.construction:
-        parser.error("行走和移开旁观者只用于 --construction")
     if args.shield_break and args.scene != "shield":
         parser.error("--shield-break 只用于迎击场景")
     if args.target_offset and args.scene == "battle":
         parser.error("--target-offset 只用于单招或迎击场景")
     if args.caster_position and (args.scene != "single" or any(not math.isfinite(v) for v in args.caster_position)):
         parser.error("--caster-position 只用于单招，坐标须为有限数")
-    if args.hide_decorations and (args.scene != "single" or args.inventory or args.resource_probe or args.list):
+    if args.hide_decorations and (args.scene != "single" or args.inventory or args.list):
         parser.error("--hide-decorations 只用于构造单招录像")
     if args.caster_species and args.scene != "single":
         parser.error("--caster-species 只用于单招场景")
-    if args.require_source and (args.scene != "single" or args.construction or args.resource_probe or args.inventory):
+    if args.require_source and (args.scene != "single" or args.inventory):
         parser.error("--require-source 只用于目录中专属能力的单招录像")
     if args.aim_offset and (args.scene != "single" or
                             any(not math.isfinite(v) or abs(v) > 20 for v in args.aim_offset)):
@@ -627,32 +577,6 @@ def main(all_spells):
     CONTROL.mkdir(parents=True, exist_ok=True)
     recording_requested = False
     try:
-        constructions = read_constructions(args.construction) if args.construction else None
-        if constructions is not None:
-            if any(getattr(args, key) for key in CATALOG_FILTERS):
-                raise ValueError("四类标签来自游戏登记；本地构造文件可用 --filter 按名称或编号查找")
-            if args.resource_probe or args.inventory or args.scene not in ("single", "battle"):
-                raise ValueError("构造演示请使用单招或自主交战场景")
-            if args.modifier or args.trajectory or args.variant or args.variants != "first":
-                raise ValueError("构造改造由 --cases 选择；--modifier、--trajectory 和动画变体参数用于旧法术")
-            if args.list:
-                for entry in constructions:
-                    print(f"{entry['name']}\t{entry['id']}\t{entry['constructionSource']}")
-                return
-            if not all_spells:
-                if args.spell:
-                    constructions = [resolve(constructions, args.spell)]
-                elif args.construction.is_dir():
-                    raise ValueError("请指定目录中的构造名称或编号，或用 demo_all.py 遍历整个目录")
-            if args.filter:
-                needles = args.filter.casefold().split(",")
-                constructions = [entry for entry in constructions if any(needle in (entry["id"] + entry["name"]).casefold() for needle in needles)]
-            if not constructions:
-                raise ValueError("筛选后没有构造资料")
-        opponent = read_constructions(args.opponent_construction) if args.opponent_construction else None
-        if opponent is not None:
-            if len(opponent) != 1 or any(entry["id"] == opponent[0]["id"] for entry in constructions or []):
-                raise ValueError("对手构造需要独立的单份资料，编号不能与本批任何主构造重复")
         starting_version, _ = version_stamp()
         catalog = connect(args.launch)
         if args.inventory:
@@ -685,11 +609,7 @@ def main(all_spells):
             return
         if not catalog.get("recordingAllowed"):
             raise ValueError("当前游戏的存档目录不是本工具的独立测试配置。请通过 dev.py exec 或 --launch 连接测试游戏")
-        if constructions is not None:
-            spells = constructions
-        elif args.resource_probe:
-            spells = [dict(id="Cultiway.ResourceProbe", name="形体资源接入验证", group="开发资源验证")]
-        elif all_spells:
+        if all_spells:
             spells = available
         else:
             if not args.spell:
@@ -698,13 +618,8 @@ def main(all_spells):
         if not spells:
             parser.error("筛选后没有法术")
         if args.scene == "battle":
-            right = opponent or [resolve(catalog["spells"], name) for name in args.battle_opponent] or spells
+            right = [resolve(catalog["spells"], name) for name in args.battle_opponent] or spells
             cases, skipped = [battle_case(spells, right)], []
-        elif constructions is not None:
-            cases, skipped = construction_cases(constructions, args.construction.is_file(), demo_modes(args.cases)), []
-        elif args.resource_probe:
-            cases, skipped = [dict(key="resource-probe", id="Cultiway.ResourceProbe", name="形体资源接入验证",
-                group="开发资源验证", label="模型与材质", variant=0, modifiers=[], trajectory="共同姿态")], []
         else:
             cases, skipped = choose_cases(spells, catalog, args)
         if args.hide_decorations and any("construction" not in case for case in cases):
@@ -738,8 +653,6 @@ def main(all_spells):
                         speed=args.speed, battleArtifact=battle_artifact, pixelExport=args.pixel_export)
         if args.scene == "battle":
             manifest.update(battleEvent=args.battle_event, battleSeed=args.battle_seed)
-        if any(case["mode"] in CONSTRUCTION_ONLY for case in cases if "construction" in case):
-            manifest["editOptions"] = dict(form=args.edit_form, matter=args.edit_matter, child=args.edit_child)
         if args.hide_decorations:
             manifest["hideDecorations"] = True
         if args.shield_break:
@@ -752,15 +665,21 @@ def main(all_spells):
             manifest["requiredSource"] = args.require_source
         if args.aim_offset:
             manifest["aimOffset"] = args.aim_offset
-        if args.target_offset or constructions is not None:
+        if args.target_offset:
             manifest["targetOffset"] = args.target_offset
         if args.terrain_slope:
             manifest["terrainSlope"] = args.terrain_slope
-        if constructions is not None:
+        if args.caster_walk or args.isolate_target:
+            if any("construction" not in case for case in cases):
+                parser.error("行走和隔离仅支持固定课程")
             manifest["casterWalk"] = args.caster_walk
             manifest["isolateTarget"] = args.isolate_target
-            if opponent is not None and args.scene == "single":
-                manifest["opponentConstruction"] = opponent[0]["construction"]
+        if args.rival_lesson:
+            rival = resolve(catalog["spells"], args.rival_lesson)
+            if (args.scene != "single" or "construction" not in rival or
+                    any("construction" not in case or case["id"] == rival["id"] for case in cases)):
+                parser.error("单招交锋需要两种不同的登记课程")
+            manifest["rivalLesson"] = rival["id"]
         if (output / "manifest.json").exists():
             previous = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             if args.resume and not same_recording(previous, manifest):
@@ -803,9 +722,8 @@ def main(all_spells):
                 (folder / filename).unlink(missing_ok=True)
             if (folder / "frames").is_dir():
                 shutil.rmtree(folder / "frames")
-        has_edits = any("construction" in case and case.get("mode") != "base" for case in cases)
-        continue_on_failure = (all_spells or has_edits) and args.scene == "single" and not args.resource_probe
-        request = dict(manifest, id=str(time.time_ns()), action="construction" if constructions is not None else "resources" if args.resource_probe else "record",
+        continue_on_failure = all_spells and args.scene == "single"
+        request = dict(manifest, id=str(time.time_ns()), action="record",
                        output=str(output), cases=remaining, continueOnFailure=continue_on_failure)
         write_json(CONTROL / "request.json", request)
         recording_requested = True
@@ -895,11 +813,18 @@ def main(all_spells):
         parser.exit(1, str(error) + "\n")
 
 
-def with_construction_fixtures(script, group):
-    """仅在演示脚本中登记本组样例，避免发布测试构造。"""
-    data = Path(__file__).with_name("fixtures") / (group + ".json")
-    items = json.loads(data.read_text(encoding="utf-8"))
-    payload = json.dumps(json.dumps(items, ensure_ascii=False, separators=(",", ":")), ensure_ascii=False)
-    return ("foreach (var exampleForm in Newtonsoft.Json.JsonConvert.DeserializeObject<"
-            f"Cultiway.Core.Skills.AbilityDefinition[]>({payload}))\n"
-            "    Cultiway.Content.Skills.ConstructedAbilityService.Register(exampleForm);\n" + script)
+def release_bundles(root):
+    """核对三套发布包的文件头，并为实机结果记录来源。"""
+    bundles = root / 'Content/AssetBundles'
+    records = {}
+    for kind in ('surfaces', 'shaders', 'fields'):
+        for platform in ('linux', 'windows', 'osx'):
+            name = f'cultiway_{kind}_{platform}'
+            path = bundles / name
+            if not path.is_file():
+                raise ValueError(f'缺少发布资源包：{path}')
+            with path.open('rb') as stream:
+                if stream.read(8) != b'UnityFS\0' or path.stat().st_size <= 8:
+                    raise ValueError(f'发布资源包文件头无效：{path}')
+            records[name] = dict(size=path.stat().st_size, sha256=file_sha256(path))
+    return records

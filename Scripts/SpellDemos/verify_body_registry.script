@@ -20,7 +20,7 @@ foreach (var family in bodyFamilies.Where(pair => pair.Value.StartsWith("animal_
     object pose = binding?.GetType().GetMethod("Sample", F).Invoke(binding, new object[]
     {
         bodySpatial.GetMethod("Foot", F).Invoke(null, new object[] { actor }),
-        bodySpatial.GetMethod("Height", F).Invoke(null, new object[] { actor }), World.world.getCurWorldTime()
+        bodySpatial.GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { actor }), World.world.getCurWorldTime()
     });
     foreach (object originalPart in originalParts)
     {

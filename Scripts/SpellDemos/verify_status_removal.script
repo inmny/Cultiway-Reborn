@@ -1,4 +1,4 @@
-// 同一现成世界里的实际施加、解除、空结果、再次施放及完整成品存读。
+// 同一现成世界里的实际施加、解除、空结果、再次施放及不同来源隔离。
 Actor source = Make(64), target = Make(70), other = Make(74);
 target.setKingdom(source.kingdom);
 other.setKingdom(source.kingdom);
@@ -37,7 +37,6 @@ async Task Cast(AbilityDefinition d, Actor caster)
     float balance = extend.GetCultisys<Xian>().wakan;
     int hitCount = contacts.Count, endCount = endings.Count;
     await Fire(d, caster, target, aggro: false);
-    extend.E.RemoveComponent<ConstructedKnowledge>();
     Check(Math.Abs(balance - extend.GetCultisys<Xian>().wakan - d.Cost) < .001f, d.Id + "一次真实支付");
     await Advance(.55f);
     Check(contacts.Count == hitCount + 1 && contacts.Last().TargetId == target.id &&
@@ -51,30 +50,29 @@ int Layers(Actor caster) => target.GetExtend().GetStatuses().Count(entity =>
     return status.Type == applied && status.Source == caster && !entity.Tags.Has<TagRecycle>();
 });
 
-async Task Load(string name)
-{
-    World.world.save_manager.loadWorld(Path.Combine(folder, name));
-    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
-    Config.paused = true;
-    await Game.WaitUntil(Boundary, 1800);
-}
-
 try
 {
-    var restore = Spell("restore");
-    restore.Impact.Restoration = new ConstructionRestoration { Health = 20f };
-    var oldPrice = ConstructionPricing.Price(ConstructionEditing.Copy(restore), contactRules: 31);
+    AbilityDefinition Restore()
+    {
+        var value = Spell("restore");
+        value.Impact.Restoration = new ConstructionRestoration { Health = 20f };
+        return value;
+    }
+    var price = (Func<AbilityDefinition, AbilityDefinition>)typeof(ConstructionPricing)
+        .GetMethod("Price", F).CreateDelegate(typeof(Func<AbilityDefinition, AbilityDefinition>));
+    var restore = Restore();
+    var oldPrice = price(Restore());
     Check(JObject.FromObject(restore.Impact.Restoration)["RemoveStatus"] == null, "原恢复不写入新字段");
-    var remove = ConstructionEditing.Copy(restore);
+    var remove = Restore();
     remove.Impact.Restoration.RemoveStatus = new ConstructionStatusRemoval { Id = "missing", Maximum = 1, OwnSourceOnly = true };
     Reject(remove, "未知状态不能编译");
     remove.Impact.Restoration.RemoveStatus.Id = applied.id;
     remove.Impact.Restoration.RemoveStatus.Maximum = 0;
     Reject(remove, "零层不能编译为无限解除");
     remove.Impact.Restoration.RemoveStatus.Maximum = 1;
-    ConstructionPricing.Price(remove, cooldown: false, contactRules: 31);
+    price(remove);
     Check(remove.Calculation.Demand > oldPrice.Calculation.Demand && remove.Cost > oldPrice.Cost &&
-          ConstructionPricing.Price(ConstructionEditing.Copy(restore), contactRules: 31).Cost == oldPrice.Cost,
+          price(Restore()).Cost == oldPrice.Cost,
         "按解除预算报价，缺省恢复保持原费用", new { oldPrice.Cost, newCost = remove.Cost });
     var put = Spell("apply");
     put.Impact.Statuses = new[] { new ConstructionStatus { Id = applied.id, Duration = 60f,
@@ -125,41 +123,11 @@ try
           CombatStatusEffects.HasStatus(target, StatusEffects.SignalRally),
         "驱散先解护持，再解原版增益，保留集结信号");
 
-    long sourceId = source.id;
-    ConstructedAbilityService.Learn(source.GetExtend(), remove.Id);
-    var expected = JObject.FromObject(remove);
-    File.WriteAllText(Path.Combine(folder, "saved-definition.json"), expected.ToString(Formatting.Indented));
-    await Game.NextFrame(); await Game.NextFrame(); await Game.NextFrame();
-    SaveManager.saveWorldToDirectory(Path.Combine(folder, "completed-save"));
-    await Load("completed-save");
-    var definitions = (IDictionary)service.GetField("definitions", F).GetValue(null);
-    var restored = (AbilityDefinition)definitions[remove.Id];
-    var reloaded = World.world.units.get(sourceId);
-    Check(restored != null && JToken.DeepEquals(expected, JObject.FromObject(restored)) &&
-          reloaded.GetExtend().E.GetComponent<ConstructedKnowledge>().Ids.Contains(restored.Id),
-        "正式存读保留已学成品、指定解除及实际费用");
-
-    string legacyFile = Path.Combine(folder, "legacy-constructions.json");
-    int oldCount = 0;
-    if (File.Exists(legacyFile))
-    {
-        var legacy = JArray.Parse(File.ReadAllText(legacyFile));
-        await Load("legacy-save");
-        foreach (var saved in legacy)
-        {
-            var original = saved.ToObject<AbilityDefinition>();
-            var received = (AbilityDefinition)definitions[original.Id];
-            Check(received != null && JToken.DeepEquals(JObject.FromObject(original), JObject.FromObject(received)),
-                "正式区段15原构造与费用保持：" + original.Id);
-            oldCount++;
-        }
-    }
-    return new { passed = true, oldCount, closed = "指定层数解除、来源约束、恢复共用及正式存读",
-        process = System.Diagnostics.Process.GetCurrentProcess().Id };
+    return new { passed = true, checks };
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

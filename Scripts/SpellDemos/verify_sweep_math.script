@@ -38,5 +38,5 @@ for(int test=0;test<160;test++)
 }
 var result=new{passed=true,seed=392178,cases=solved,referenceSamples=4096,maximumLate,maximumEarly,
  validation="线性端点及半径的数学相交；真实旋转路径、身体边界与各尺度显示误差需另验"};
-File.WriteAllText(Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath,"artifacts/skill_rebuild/sweep-math-checks.json"),JsonConvert.SerializeObject(result,Formatting.Indented));
+File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "sweep-math-checks.json"),JsonConvert.SerializeObject(result,Formatting.Indented));
 return result;

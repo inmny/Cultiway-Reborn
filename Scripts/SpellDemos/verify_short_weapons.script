@@ -1,28 +1,3 @@
-// 9.43：同一人换实际武器，验证握点、各段锋刃、命中和原物归还。
-var source = Make(64.35f);
-var target = Make(65.2f);
-var owner = source.GetExtend();
-target.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
-var quietStats = new BaseStats();
-quietStats.addTag("frozen_ai");
-var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.ShortWeaponsQuiet") ??
-    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.ShortWeaponsQuiet")
-        .SetStats(quietStats).SetDuration(10000).Build();
-CombatStatusEffects.RemoveStatus(target, hold);
-CombatStatusEffects.ApplyStatus(target, quiet, 10000, target);
-target.updateStats();
-const string shortBlade = "Cultiway.Body.ShortBlade";
-Item Equip(Actor fighter, string id)
-{
-    if (fighter.hasWeapon()) fighter.equipment.weapon.takeAwayItem();
-    var item = World.world.items.generateItem(AssetManager.items.get(id), pActor: fighter);
-    fighter.equipment.setItem(item, fighter);
-    fighter.setStatsDirty();
-    fighter.updateStats();
-    Check(ReferenceEquals(item, fighter.getWeapon()) && item.getAsset().id == id, "持有对应的实际原版兵器 · " + id);
-    return item;
-}
-
 var bindingType = service.Assembly.GetType("Cultiway.Content.Skills.BodyActionBinding");
 AbilityCast live = null;
 object binding = null;
@@ -55,16 +30,16 @@ string ability = shortBlade + action.name;
 
 var clock = Config.time_scale_asset;
 float speed = clock.multiplier;
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 try
 {
     Ready(source);
     source.attack_timer = target.attack_timer = 999;
     await Advance(.18f);
     clock.multiplier = speed * .32f;
-    var iron = AbilityCompiler.Compile(ConstructionEditing.Access.Read(ability), false).Body;
-    var stone = AbilityCompiler.Compile(ConstructionEditing.Access.Read(ability + ".Stone"), false).Body;
+    var iron = AbilityCompiler.Compile(Lesson(ability), false).Body;
+    var stone = AbilityCompiler.Compile(Lesson(ability + ".Stone"), false).Body;
     Check(iron.ContactReach > stone.ContactReach && iron.Grip == stone.Grip,
         "两件实际器形从各自握点和作用刃段推导不同触达长度", new { iron = iron.ContactReach, stone = stone.ContactReach });
 
@@ -85,23 +60,20 @@ try
         var activeTarget = new ActiveAbilityTarget(target, target.GetSimPos());
         if (move == "thrust")
         {
-            ConstructedAbilityService.Learn(owner, sample.wrong);
-            var wrong = new ActiveAbilityHandle("content.constructed", owner.E, sample.wrong);
+            var wrong = LearnLesson(owner, sample.wrong);
             var blocked = ActiveAbilityService.ResolveControlState(owner, wrong).BlockReason;
             Check(!ActiveAbilityService.TryUse(owner, wrong, activeTarget, ActiveAbilityUseOrigin.Script) &&
-                  !BodyControlState.IsBusy(source.id) && source.data.stamina == 100,
+                  !ActionIsBusy(source) && source.data.stamina == 100,
                 sample.key + " 拒绝同组但器形不匹配的战技，无消耗且未接管", new { blocked });
         }
 
-        var definition = ConstructionEditing.Access.Read(sample.id);
-        ConstructedAbilityService.Learn(owner, sample.id);
-        var handle = new ActiveAbilityHandle("content.constructed", owner.E, sample.id);
+        var definition = Lesson(sample.id);
+        var handle = LearnLesson(owner, sample.id);
         float stamina = source.data.stamina;
         live = null;
         bool used = ActiveAbilityService.TryUse(owner, handle, activeTarget, ActiveAbilityUseOrigin.Script);
         source.attack_timer = 999;
-        owner.E.RemoveComponent<ConstructedKnowledge>();
-        Check(used && live != null && BodyControlState.IsBusy(source.id) &&
+        Check(used && live != null && ActionIsBusy(source) &&
               Mathf.Abs(stamina - source.data.stamina - definition.Cost) < .001f &&
               ReferenceEquals(weapon, Field(binding, "Weapon")), sample.key + " 正式战技借用原物并支付体力",
             new { used, paid = stamina - source.data.stamina });
@@ -156,17 +128,17 @@ try
                   hits[0].Age <= definition.Body.ActiveUntil + .001f && lost > 0, sample.key + " 仅实际锋刃窗口命中一次",
                 new { lost, hits = hits.Select(hit => new { hit.Age, hit.Node, point = hit.Position.ToString("F4") }).ToArray() });
         Check(endings.Any(end => end.Fact.CastId == castId && !end.Fact.Cancelled) &&
-              !BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), weapon),
+              !ActionIsBusy(source) && ReferenceEquals(source.getWeapon(), weapon),
             sample.key + " 自然收势，同一件兵器仍由原人物装备");
     }
     return new { passed = true, selected, move, checks };
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
     Config.paused = true;
     clock.multiplier = speed;
     ControllableUnit.clear(false);

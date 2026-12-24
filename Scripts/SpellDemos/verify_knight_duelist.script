@@ -27,7 +27,7 @@ var handle = handles.Single(h => h.ProviderId == "content.knight_techniques" && 
 double cost = SkillCastResources.Vigor.Quote(owner, SkillCastCost.CalculateStepDemand(handle.Source) *
     Mathf.Sqrt(SkillEffectRadius.ResolveCasterGrowth(owner, handle.Source)));
 float height = (float)service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose")
-    .GetMethod("Height", F).Invoke(null, new object[] { source });
+    .GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { source });
 float targetX = 64.35f + height * 1.17f;
 
 long castId = 0;
@@ -66,7 +66,7 @@ try
         var aim = new ActiveAbilityTarget(target, target.GetSimPos());
         Check(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) && live != null,
             scenario + "：原战技入口受理", new { height, targetX });
-        Check(BodyControlState.IsBusy(source.id) && Math.Abs(800f - owner.GetCultisys<Knight>().vigor - cost) < .001 &&
+        Check(ActionIsBusy(source) && Math.Abs(800f - owner.GetCultisys<Knight>().vigor - cost) < .001 &&
               SkillCooldownService.GetRemaining(owner, handle.Source) == technique.Cooldown,
             scenario + "：只扣一笔原斗气并占用动作", new { cost, technique.Cooldown });
         source.attack_timer = 999;
@@ -87,7 +87,7 @@ try
             if (move == "flurry-swap")
             {
                 await Advance(.177f);
-                Check(contacts.Count == 1 && live.Age < body.Stages[1].From && BodyControlState.IsBusy(source.id),
+                Check(contacts.Count == 1 && live.Age < body.Stages[1].From && ActionIsBusy(source),
                     "第一段实际命中以后才换掉原剑");
                 current = Equip(source, "sword_iron");
             }
@@ -103,9 +103,9 @@ try
             scenario + "：实际接触分别使用原伤害倍率，未伤到其他人",
             new { hitAges = hits.Select(h => h.Age), effect = multipliers,
                   healthLost = damage.Select(f => f.Damage.HealthLost), before, after = target.data.health });
-        Check(live.Finished && !BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), current),
+        Check(live.Finished && !ActionIsBusy(source) && ReferenceEquals(source.getWeapon(), current),
             scenario + "：归还身体并保留装备槽的实际物件");
-        if (scenario == "isolated") await Advance(1.7f);
+        if (scenario == "isolated") await Advance(SkillCooldownService.GetRemaining(owner, handle.Source) + .15f);
     }
     return new { passed = true, move, cases };
 }

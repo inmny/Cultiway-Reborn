@@ -1,0 +1,196 @@
+// 实机对练的共用初始世界、行动推进和事件采集。
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Visuals.Forms;
+using Cultiway.Content;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Utils.Extension;
+using Cultiway.Content.YaoBeasts;
+using Cultiway.Content.CreatureCompositions.Components;
+using Cultiway.Content.CreatureCompositions.Services;
+using Cultiway.Content.CreatureCompositions.Visuals;
+const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static |
+                       BindingFlags.Instance;
+string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
+string folder = __OUTPUT__;
+Directory.CreateDirectory(folder);
+__FILTER__
+var checks = new List<object>();
+var contacts = new List<ConstructedContact>();
+var endings = new List<(ConstructedCastEnded Fact, Vector2 Position)>();
+
+void Ended(ConstructedCastEnded fact)
+{
+    if (Tracks(fact.AbilityId))
+        endings.Add((fact, World.world.units.get(fact.SourceId)?.current_position ?? Vector2.zero));
+}
+
+
+void Check(bool ok, string name, object data = null)
+{
+    checks.Add(new { pass = ok, name, data });
+    File.WriteAllText(Path.Combine(folder, "checks.json"),
+        JsonConvert.SerializeObject(new { checks }, Formatting.Indented));
+    if (!ok) throw new InvalidOperationException(name);
+}
+
+var service = typeof(ActionSimulation);
+object Field(object value, string name) => value.GetType().GetField(name, F).GetValue(value);
+var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var runner = runnerType.GetProperty("Instance").GetValue(null);
+bool Boundary() => (bool)runnerType.GetProperty("IsAtCycleBoundary").GetValue(runner);
+var actionControl = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+var isBusy = actionControl.GetMethod("IsBusy", F);
+bool ActionIsBusy(Actor actor) => (bool)isBusy.Invoke(null, new object[] { actor.id });
+
+ActiveAbilityHandle LearnSpell(ActorExtend actor, string id)
+{
+    var provider = service.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
+    provider.GetMethod("TryLearn", F).Invoke(null, new object[] { actor, id });
+    var bag = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(actor, bag);
+    return bag.Single(h => h.ProviderId == "content.learned_spell_v4" && h.EntryId == id);
+}
+
+async Task Advance(float seconds)
+{
+    Config.paused = false;
+    double until = World.world.getCurWorldTime() + seconds;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= until &&
+                               (double)service.GetProperty("ConfirmedWorldTime", F).GetValue(null) >= until,
+        1800);
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 1800);
+}
+
+Game.Resume();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+ControllableUnit.clear(false);
+string fixture = __FIXTURE__;
+World.world.save_manager.loadWorld(fixture);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 1800);
+for (int x = 60; x <= 75; x++)
+for (int y = 67; y <= 78; y++)
+{
+    WorldTile tile = World.world.GetTileSimple(x, y);
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+holdStats.addTag("immovable");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SourceLoss.Hold")
+    .SetStats(holdStats).SetDuration(10000).Build();
+
+void Place(Actor a, float x, float y = 72)
+{
+    a.stopMovement();
+    a.stopForce();
+    a.batch.c_action_landed.Remove(a);
+    a.current_position = new Vector2(x, y);
+    a.setCurrentTile(World.world.GetTileSimple((int)x, (int)y));
+    a.updatePos();
+}
+
+if (!__RESTORE__)
+foreach (Actor a in World.world.units.getSimpleList().ToArray())
+{
+    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
+    Place(a, 12, 12);
+}
+
+Actor Make(float x, string species = "human")
+{
+    Actor a = World.world.units.createNewUnit(species, World.world.GetTileSimple((int)x, 72),
+        pAdultAge: true, pSpawnWithItems: false);
+    a.addTrait("super_health");
+    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
+    var e = a.GetExtend();
+    e.E.RemoveComponent<Xian>();
+    e.E.RemoveComponent<Knight>();
+    e.E.RemoveComponent<Magic>();
+    e.SetPowerLevel(0);
+    a.setMana(0);
+    a.setStatsDirty();
+    a.updateStats();
+    a.finishScale();
+    a.checkAnimationContainer();
+    a.attack_timer = 999;
+    Place(a, x);
+    return a;
+}
+
+// 数值夹具只运行编译计划，不向世界登记、传授或保存试验招式。
+bool ExecutePlan(ActorExtend actor, CompiledAbility plan, ActiveAbilityTarget target)
+{
+    var start = typeof(ActionSimulation).GetMethods(F).Single(m => m.Name == "Start" && m.GetParameters().Length == 4);
+    return (bool)start.Invoke(null, new object[] { actor, plan, target, ActiveAbilityUseOrigin.Script });
+}
+
+async Task Fire(AbilityDefinition d, Actor a, Actor target, ConstructionWorldScope scope = null,
+    Vector3? aim = null, bool aggro = true)
+{
+    if (aggro)
+    {
+        a.addAggro(target);
+        target.addAggro(a);
+    }
+
+    var plan = AbilityCompiler.Compile(d);
+    var choice = aim.HasValue
+        ? new ActiveAbilityTarget(null, aim.Value)
+        : new ActiveAbilityTarget(target, d.Use?.Target == ActiveAbilityTargetMode.Point
+            ? new Vector3(target.current_position.x, target.current_position.y, 0)
+            : target.GetSimPos(), worldScope: scope);
+    bool used = false;
+    for (int attempt = 0; attempt < 30 && !used; attempt++)
+    {
+        a.attack_timer = 0;
+        used = ExecutePlan(a.GetExtend(), plan, choice);
+        if (!used) await Game.NextFrame();
+    }
+
+    Check(used, d.Id + "正式施放受理", new
+    {
+        a.id, flying = a.isFlying(), weapon = a.hasWeapon(),
+        frozen = a.stats.hasTag("frozen_ai"), immovable = a.stats.hasTag("immovable"),
+        busy = ActionIsBusy(a)
+    });
+    a.attack_timer = 999;
+}
+
+void Hit(ConstructedContact contact)
+{
+    if (Tracks(contact.AbilityId)) contacts.Add(contact);
+}
+
+__WATCH__
+
+void Ready(Actor source)
+{
+    CombatStatusEffects.RemoveStatus(source, hold);
+    source.updateStats();
+    ControllableUnit.clear(false);
+    ControllableUnit.setControllableCreature(source);
+    source.attack_timer = 0;
+}

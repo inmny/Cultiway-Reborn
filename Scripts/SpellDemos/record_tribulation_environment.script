@@ -107,7 +107,7 @@ AbilityDefinition StatusRay()
         },
         Root = new ConstructionNode
         {
-            Id = "ray", Form = "energy_ray", Matter = "lightning", State = "energy",
+            Id = "ray", Form = "solar_ray_luminous", Matter = "lightning", State = "energy",
             Operations = new[]
             {
                 new ConstructionOperation { Kind = ConstructionOperationKind.Ray,

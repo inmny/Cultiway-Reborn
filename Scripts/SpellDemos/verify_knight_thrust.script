@@ -34,7 +34,7 @@ double cost = SkillCastResources.Vigor.Quote(owner, SkillCastCost.CalculateStepD
     Mathf.Sqrt(SkillEffectRadius.ResolveCasterGrowth(owner, handle.Source)));
 Check(cost > 0f, "使用原执行容器计价", new { cost });
 float height = (float)service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose")
-    .GetMethod("Height", F).Invoke(null, new object[] { source });
+    .GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { source });
 
 long castId = 0;
 AbilityCast live = null;
@@ -67,7 +67,7 @@ try
     foreach (string scenario in cases)
     {
         Place(source, 64.35f);
-        Place(target, 64.35f + height * 2.02f);
+        Place(target, 64.35f + height * 2.3f);
         target.setHealth(target.getMaxHealth());
         source.addAggro(target);
         target.addAggro(source);
@@ -93,14 +93,14 @@ try
         Check(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) && castId != 0,
             scenario + "：原主动入口受理共同构造",
             new { control = ActiveAbilityService.ResolveControlState(owner, handle).BlockReason.ToString(), height });
-        Check(BodyControlState.IsBusy(source.id) && Mathf.Abs(80f - owner.GetCultisys<Knight>().vigor - (float)cost) < .001f &&
+        Check(ActionIsBusy(source) && Mathf.Abs(80f - owner.GetCultisys<Knight>().vigor - (float)cost) < .001f &&
               SkillCooldownService.GetRemaining(owner, handle.Source) == technique.Cooldown,
             scenario + "：一次斗气及原执行容器冷却，身体处于实际占用");
         source.attack_timer = 999f;
         if (scenario == "miss") Place(target, 70f);
         Item replaced = scenario == "swap" ? Equip(source, "spear_iron") : oldWeapon;
         await Advance(.55f);
-        Check(live.Finished && !BodyControlState.IsBusy(source.id) &&
+        Check(live.Finished && !ActionIsBusy(source) &&
               !ActionSimulation.TryGetBodyPose(source.id, out _) && ReferenceEquals(source.getWeapon(), replaced),
             scenario + "：身体收势并保留当时装备的实际器物");
         var hits = contacts.Where(h => h.CastId == castId).ToArray();
@@ -131,7 +131,7 @@ try
             Check(hits.Length == 0 && before == chosen.getHealth() && !broken,
                 scenario + "：枪尖未接触便没有伤害或破甲");
         }
-        if (scenario != cases.Last()) await Advance(2.65f);
+        if (scenario != cases.Last()) await Advance(SkillCooldownService.GetRemaining(owner, handle.Source) + .15f);
     }
     return new { passed = true, selection, cases };
 }

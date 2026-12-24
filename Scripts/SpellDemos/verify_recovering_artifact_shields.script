@@ -34,7 +34,7 @@ async Task<ConstructedContact> Strike(string key, float damageScale)
         Impact = new ConstructionImpact { DamageScale = damageScale },
         Root = new ConstructionNode
         {
-            Id = "blade", Form = "sword_qi", Matter = "iron", Rotation = [-90f, 0f, 0f],
+            Id = "blade", Form = "sword", Matter = "iron", Rotation = [-90f, 0f, 0f],
             OnContact = ConstructionContactResponse.Continue,
             Operations = [new ConstructionOperation { Kind = ConstructionOperationKind.Fly,
                 WorldVelocity = true, InheritVelocity = false, Vector = [780f, 0f, 0f] }]
@@ -42,7 +42,6 @@ async Task<ConstructedContact> Strike(string key, float damageScale)
     };
     opponent.GetCultisys<Xian>().wakan = 9000f;
     await Fire(spell, attacker, defender);
-    opponent.E.RemoveComponent<ConstructedKnowledge>();
     await WaitFor(() => facts.Any(value => value.AbilityId == spell.Id), .40f);
     await Game.NextFrame();
     return facts.Single(value => value.AbilityId == spell.Id);
@@ -51,7 +50,7 @@ var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.Comb
     .GetField("Meshes", F).GetValue(null);
 var renderer = typeof(ArtifactAppearanceRenderer).GetMethod("TryGetSpatialPose", F);
 
-ConstructedAbilityService.ContactConfirmed += Confirmed;
+ActionSimulation.ContactConfirmed += Confirmed;
 try
 {
     foreach (bool robe in new[] { true, false })
@@ -61,8 +60,8 @@ try
         Place(defender, guardedX);
         Place(attacker, originX);
         defender.position_height = attacker.position_height = 0f;
-        ConstructedAbilityService.NotifyActorChanged(defender);
-        ConstructedAbilityService.NotifyActorChanged(attacker);
+        ActionSimulation.NotifyActorChanged(defender);
+        ActionSimulation.NotifyActorChanged(attacker);
         defender.attack_timer = attacker.attack_timer = 999f;
         defender.restoreHealth(defender.getMaxHealth());
         var asset = robe ? ArtifactAbilities.CloudRobeShield : ArtifactAbilities.CelestialPearlGuard;
@@ -153,5 +152,5 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Confirmed;
+    ActionSimulation.ContactConfirmed -= Confirmed;
 }

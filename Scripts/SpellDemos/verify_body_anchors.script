@@ -36,7 +36,7 @@ var bindingType=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Ski
 var frameMethod=bindingType.GetMethod("Frame",Flags,null,new[]{typeof(Vector3),typeof(float)},null);
 var append=bindingType.GetMethod("AppendVisuals",Flags);
 var spatial=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose",true);
-float height=(float)spatial.GetMethod("Height",Flags).Invoke(null,new object[]{actor});
+float height=(float)spatial.GetMethod("Height",Flags, null, new[] { typeof(Actor) }, null).Invoke(null,new object[]{actor});
 AbilityDefinition Definition(string name)=>Cultiway.Content.Skills.BodyActionCatalog.Load(name);
 var palm=AbilityCompiler.Compile(Definition("palm-strike"));var swordPlan=AbilityCompiler.Compile(Definition("sword-thrust"));
 var flat=new AbilityHeightField(128,128,new Vector2(128,128),Enumerable.Repeat(2f,128*128).ToArray(),2);

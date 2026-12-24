@@ -102,12 +102,12 @@ try
         wall.setTileTypes(barrier, null);
         Check(wall.Type.block && !ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) &&
               owner.GetCultisys<Knight>().vigor == 200f && SkillCooldownService.GetRemaining(owner, handle.Source) == 0f &&
-              !BodyControlState.IsBusy(source.id), "原入口拒绝有墙的起势且不收费");
+              !ActionIsBusy(source), "原入口拒绝有墙的起势且不收费");
         wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
     }
 
     var accepted = ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script);
-    Check(accepted && castId != 0 && BodyControlState.HasControl(source.id, BodyOccupancy.Stance) &&
+    Check(accepted && castId != 0 && (bool)actionControl.GetMethod("StopsMovement", F).Invoke(null, new object[] { source.id }) &&
           Math.Abs(owner.GetCultisys<Knight>().vigor - 155f) < .001 &&
           SkillCooldownService.GetRemaining(owner, handle.Source) == 7f,
         "原入口在通路可走时受理，只扣45点斗气", new { accepted, castId, vigor = owner.GetCultisys<Knight>().vigor });
@@ -136,7 +136,7 @@ try
               neighbor.getHealth() == sideHealth && neighbor.current_position.y > 72.78f,
             "实际扣血后只推动半径0.9格内的侧方，不再造成伤害",
             new { neighbors = spread.Select(value => value.Actors), y = neighbor.current_position.y });
-        Check(endX > early + .5f && endX < 67.45f && BodyControlState.HasControl(source.id, BodyOccupancy.Stance) == false,
+        Check(endX > early + .5f && endX < 67.45f && (bool)actionControl.GetMethod("StopsMovement", F).Invoke(null, new object[] { source.id }) == false,
             "枪尖接触后在实际位置收势", new { early, endX });
     }
     else if (selection == "charge-building")
@@ -152,7 +152,7 @@ try
               endX < (selection == "charge-wall" ? 67f : early + .1f),
             "通路出现实际墙体或同款换枪后，旧冲锋不会跨过阻挡或追加伤害", new { early, endX });
     }
-    Check(!BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), weapon),
+    Check(!ActionIsBusy(source) && ReferenceEquals(source.getWeapon(), weapon),
         "收势、中断或阻挡后归还身体及实际兵器");
     return new { passed = true, selection, early, endX };
 }

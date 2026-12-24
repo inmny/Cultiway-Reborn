@@ -27,12 +27,8 @@ def main():
     output = Path(tempfile.mkdtemp(prefix=f'native-projectile-{args.section}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     scripts = Path(__file__).parent
     fixture = 'Scripts/WorldSaveTests/Fixtures/world-format-1'
-    base = (scripts / 'verify_body_footwork.script').read_text().split('var bindingType =', 1)[0]
-    base = base.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")', json.dumps(str(output)))
-    base = base.replace(f'Path.Combine(root, "{fixture}")', json.dumps(str(PROJECT / fixture)))
-    base = base.replace('var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild',
-                        'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
-                        'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
+    from action_scene import world_helpers
+    base = world_helpers(output, PROJECT / fixture)
     program = output / 'input.script'
     imports = ''
     body = Path(__file__).with_suffix('.script').read_text()
@@ -45,10 +41,6 @@ def main():
         body = f'const string itemId = "{item}", expectedMode = "{mode}";\n'
         body += (scripts / 'verify_melee_weapon_return.script').read_text()
     if args.section in artifacts:
-        base = base.replace('busy = BodyControlState.IsBusy(a.id)',
-                            'busy = (bool)typeof(AbilityCast).Assembly'
-                            '.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl")'
-                            '.GetMethod("IsBusy", F).Invoke(null, new object[] { a.id })')
         imports = ("using Cultiway.Content.Artifacts;\nusing Cultiway.Content.Artifacts.Baibao;\n"
                    "using Cultiway.Content.Extensions;\nusing Cultiway.Content.Libraries;\n"
                    "using Cultiway.Core.Components;\n")

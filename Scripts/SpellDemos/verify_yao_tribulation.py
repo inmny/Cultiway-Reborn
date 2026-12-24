@@ -9,7 +9,7 @@ import tempfile
 
 import baseline_scenarios as baseline
 from common import PROJECT, write_json
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
+from action_scene import FIXTURE, IMPORTS, world_helpers
 
 
 def main():
@@ -31,8 +31,6 @@ def main():
         if not receipt['passed'] or hashlib.sha256((archive / 'map.wbox').read_bytes()).hexdigest() != receipt['sha256']:
             parser.error('冷读需要同一份未改动的正式档')
     helpers = world_helpers(output, archive if cold else fixture, restore=cold)
-    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
-    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     expected = f'JObject.Parse(File.ReadAllText({json.dumps(str(prepared / "expected.json"))}))' if cold else 'null'
     script.write_text(IMPORTS + 'using Cultiway.Core.Progression;\n' + helpers +

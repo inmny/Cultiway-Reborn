@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from common import PROJECT, write_json
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, SCRIPTS, world_helpers
+from action_scene import FIXTURE, IMPORTS, SCRIPTS, world_helpers
 
 
 def main():

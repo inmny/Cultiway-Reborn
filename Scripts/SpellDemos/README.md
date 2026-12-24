@@ -6,7 +6,15 @@
 
 使用独立副本执行 <code>dev.py exec -- python3 Scripts/SpellDemos/verify_skill_study.py</code>，按同一初始档检查修炼后的自主出手、无流派拒绝、单一战技入口、凝神扣费和跨档冷却。现役数值结构按 [逐部位校验](verify_pixelfx_shapes.script) 复查，实际行为对照见[技能统一](../../Doc/规划/技能统一与旧构造退役.md)。
 
-旧脚本中直接向世界注册自定义构造、调用旧编辑器、读取外部形体或验证旧存档转换的试验属于历史输入，仅在归档提交 <code>54aeb77ff</code> 所处版本复盘。当前游戏已移除这些能力。不要为重跑这些输入重新开放登记或学习通道。
+[对练场景](action_scene.py)提供统一的读图、冻结、摆位、事件筛选与时间推进。正式学习、换装、扣费和传承测试从人物实际掌握的技能收集入口。几何和状态机制可在独立游戏中编译一次性计划，不写进技能目录、人物已学或存档。录像工具仅从当前目录选择招式，交锋可用 `--rival-lesson` 指定另一项已登记课程。
+
+从项目根目录执行下面的命令。实机组要在已经启动的独立副本内运行，失败记录在开发副本的输出目录中。
+
+```bash
+python3 Scripts/SpellDemos/check_skill_changes.py --plan
+python3 -m unittest discover -s Scripts/SpellDemos -p 'test_*.py'
+python3 .agents/skills/develop/scripts/dev.py exec --timeout 600 -- python3 Scripts/SpellDemos/check_skill_changes.py runtime formation actions bounds timeline parallel resources weapons spells
+```
 
 ## 入口选择
 
@@ -16,10 +24,14 @@
 | 创法与编排 | [创法](verify_skill_v4_creation.script)、[阵形](verify_skill_v4_arrangements.script)、[装饰](verify_skill_v4_decorations.script) | 成品、节拍、付款和重新读回 |
 | 施法源与材料联动 | [交锋](verify_shared_spell_interactions.script)，按需选择 `source-all`、`avatar-facing` 或 `rain-wall` | 实际出口、触点、传导、阻挡和打断 |
 | 地面术 | [地块](verify_skill_v4_ground.script) | 实际有效格、地表操作和按拍结算 |
-| 状态 | [周期](verify_periodic_statuses.py)、[解除](verify_status_removal.py)、[画面](verify_status_motion.py) | 实际扣血、治疗、净化结果和结束 |
+| 状态 | [周期](verify_periodic_statuses.py)、[解除](verify_status_removal.script)，用 `verify_actions.py cleanse` 运行、[画面](verify_status_motion.py) | 实际扣血、治疗、净化结果和结束 |
 | 演武 | [局部世界](../UiTests/verify_duel_world.script)、[武器](../UiTests/verify_duel_weapons.script)、[来源](../UiTests/verify_duel_sources.script)、[隔离](../UiTests/verify_duel_isolation.script) | 同一回执驱动演武，关窗后世界和库存完整 |
-| 构造与资源 | [按改动选项](check_skill_changes.py)、[结构定义](../../Doc/规划/程序化战斗结构与动作.md)、[构造示例](../../Doc/开发指南/构造操作.md) | 编译、接触、改造、运行隔离和资源边界 |
+| 构造与资源 | [按改动选项](check_skill_changes.py)、[结构定义](../../Doc/规划/程序化战斗结构与动作.md)、[构造示例](../../Doc/开发指南/构造操作.md) | 编译、接触、运行隔离和资源边界 |
 | 存档 | [正式格式测试](../WorldSaveTests/README.md) | 相邻版本、局部恢复、冷启动和再次保存 |
+| 结丹领域 | [四个世界规则场景](verify_formation_area.py) | 施术者、友方、敌方脚下逐格回执，另查圈外、净化、吸灵、收势 |
+| 战技与装备 | [按用例名运行](verify_actions.py)，例如 `thrust miss drop hammer-miss charge-wall skyfall repulse-swap` | 真实持物、伤害、离地、武器归还和换装中断 |
+| 法宝 | [受击和共鸣](verify_artifact_hit_cast_passives.py)、[器灵](verify_artifact_spirit_growth.py) | 扣血位置、同源付款、真实阵亡与复苏 |
+| 碰撞数值 | [双向扫掠](verify_pair_sweep.script)、[变径扫掠](verify_sweep_math.script)、[空间索引](verify_spatial_index.script) | 与逐段数值参考或直接空间查询比对 |
 
 ## 录一招
 
@@ -60,6 +72,10 @@ python3 Scripts/SpellDemos/build_ability_inventory.py path/to/inventory.json --e
 
 表格默认写入输入文件所在目录。`--entrypoints` 还会生成同名 JSON。用 `--output` 可指定新表路径。用与导出时一致的源码定位回调，登记、来源、执行体和状态各自计数。表中有登记只能说明可以定位，实际施放与存读仍需验证。
 
+## 四代创法跨进程复验
+
+用开发副本的 exec 入口运行 `python3 Scripts/SpellDemos/verify_creation.py prepare <空目录>`，在新进程运行 `python3 Scripts/SpellDemos/verify_creation.py restart <同一目录>`。目录放在游戏输出清理范围外。两次核对成品、待办、魔网记录、重新施放与换图清理。自然修炼触发另用领悟测试。
+
 ## 维护输入
 
-[构造输入](../../Doc/技能系统全面重构/构造输入/)、[编译输入](../../Doc/技能系统全面重构/编译验证输入/)、[合成输入](../../Doc/技能系统全面重构/合成输入/)与[补全输入](../../Doc/技能系统全面重构/补全输入/)保留脚本依赖的路径。新增固定场景时写清脚本读哪些输入、成功与失败预期、是否需要新进程。新测试优先同工具存放。
+固定样本保留原始出处和作用。当前战技后招输入见 [knight-spell-follows.json](fixtures/knight-spell-follows.json)。其他创法回归从当前人物的真实知识生成候选。新加入的实机片段应有运行入口，明确指定场景、世界和输出目录。不要在测试里复刻生产公式或加入专供旧输入使用的登记入口。

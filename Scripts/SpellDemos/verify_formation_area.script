@@ -1,3 +1,10 @@
+string scenario = "__SCENARIO__";
+bool ice = scenario == "natural" || scenario == "marks";
+var previousRules = WorldInfluence.Rules;
+var thaw = AssetManager.world_behaviours.get("tiles_unfreeze");
+bool wasThawing = thaw.enabled;
+var observer = new HarmonyLib.Harmony("Cultiway.Verify.DomainGround");
+bool Wet(WorldTile tile) => (bool)typeof(WorldInfluence).GetMethod("IsWet", F).Invoke(null, new object[] { tile });
 var source = Make(64.5f);
 var ally = Make(70);
 var enemy = Make(76, "wolf");
@@ -74,6 +81,16 @@ Entity Status(Actor actor, Cultiway.Core.Libraries.StatusEffectAsset asset, Acto
 
 try
 {
+    // 隔离原版随机自然解冻。领域本身仍然调用真实的 WorldTile.unfreeze。
+    if (ice) thaw.enabled = false;
+    observer.Patch(service.GetMethod("Resolve", F),
+        prefix: new HarmonyLib.HarmonyMethod(typeof(DomainGround).GetMethod(nameof(DomainGround.Begin))),
+        postfix: new HarmonyLib.HarmonyMethod(typeof(DomainGround).GetMethod(nameof(DomainGround.End))));
+    observer.Patch(typeof(WorldInfluence).GetMethod("React", F),
+        postfix: new HarmonyLib.HarmonyMethod(typeof(DomainGround).GetMethod(nameof(DomainGround.Observe))));
+    if (scenario != "fixture") WorldInfluence.Select(scenario == "marks" ? 0 : 2);
+    Check(WorldInfluence.Rules.Allowed == WorldImpactRules.Preset(scenario == "fixture" ? 1 :
+        scenario == "marks" ? 0 : 2).Allowed, "世界规则与场景相符");
     var handles = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, handles);
     var granted = handles.Where(handle => handle.ProviderId == "content.core_formation").ToArray();
@@ -100,17 +117,19 @@ try
         float expectedDuration = asset.ImpactProfile.Lifetime * asset.ImpactTuning.LifetimeMultiplier;
         bool dragon = id.EndsWith(".DragonAspectBurst");
         bool yang = id.EndsWith(".PureYangDomain");
+        // 只在湿地对照中复用纯阳的真实作用格。其余各招使用不同地带，互不清场。
+        center.y = yang || (!dragon && scenario == "wet") ? 72.5f : dragon ? 80.5f : 88.5f;
         var surface = dragon || yang ? TileLibrary.soil_low : TileLibrary.soil_high;
         for (int x = 61; x <= Mathf.CeilToInt(center.x + radius + 5); x++)
-        for (int y = 69; y <= 76; y++)
+        for (int y = (int)center.y - 3; y <= (int)center.y + 4; y++)
         {
             var tile = World.world.GetTileSimple(x, y);
             tile.Height = 140;
             tile.setTileTypes(surface, null);
         }
 
-        Place(source, 64.5f, 72.5f);
-        Place(ally, center.x + 1.5f, 71.5f);
+        Place(source, 64.5f, center.y);
+        Place(ally, center.x + 1.5f, center.y - 1f);
         Place(enemy, center.x + radius * .65f, center.y);
         Place(outside, center.x + radius + 2.5f, center.y);
         foreach (Actor actor in new[] { source, ally, enemy, outside })
@@ -133,6 +152,13 @@ try
         outside.GetExtend().GetCultisys<Xian>().wakan = 600;
         owner.GetCultisys<Xian>().wakan = 9000;
         float sourceBefore = Wakan(source);
+        var feet = new[] { source.current_tile, allyTile, enemyTile };
+        var sample = feet.Append(outsideTile).ToArray();
+        if (dragon && ice)
+            Check(sample.All(t => t.freeze() && t.isTemporaryFrozen()), "内外四格都有临时冻层");
+        bool damp = !dragon && !yang && scenario == "wet";
+        Check(feet.All(t => Wet(t) == damp), id + "起手干湿条件");
+        DomainGround.Calls.Clear();
         mutations.Clear();
         var plan = new SkillCastPlan();
         plan.Steps.Add(new SkillCastStep(center, 0f));
@@ -151,9 +177,22 @@ try
             inside.Count(hit => hit.TargetId == ally.id) == 1 && inside.All(hit => hit.TargetId != outside.id),
             id + "实际圈内只接触各人一次，圈外不接触",
             new { targets = inside.Select(hit => hit.TargetId).ToArray(), enemy = enemy.id, ally = ally.id, outside = outside.id });
-        Check(enemyTile.main_type != surface && allyTile.main_type != surface && outsideTile.main_type == surface,
-            id + "旧元素只在真实接触的脚下提交", new { enemy = enemyTile.main_type.id, ally = allyTile.main_type.id,
-                outside = outsideTile.main_type.id });
+        string material = yang ? "yang" : dragon ? "earth" : "yin";
+        string expected = scenario == "marks" ? null : yang ? "wet" : dragon && ice ? "shatter" :
+            !dragon && scenario == "natural" ? "pollute" : null;
+        var calls = DomainGround.Calls.Where(c => c.Cast == cast.CastId && c.Owner == source.id).ToArray();
+        Check(calls.Length == 3 && feet.All(t => calls.Count(c => c.Tile == t && c.Element == material) == 1)
+            && calls.All(c => c.Result == expected), id + "施术者、友军、敌军各一次，圈外不提交",
+            calls.Select(c => new { c.Tile.tile_id, c.Element, c.Result, c.Power, c.Dirty }).ToArray());
+        Check(sample.All(t => t.main_type == surface) &&
+            (yang ? feet.All(t => Wet(t) == (expected == "wet")) && !Wet(outsideTile) :
+             dragon ? feet.All(t => t.isTemporaryFrozen() == (ice && expected == null)) &&
+                      outsideTile.isTemporaryFrozen() == ice :
+             calls.All(c => Mathf.Abs(c.Dirty - (expected == "pollute" ? c.Power * .2f : 0f)) < .0001f)
+                 && WorldWakanService.GetDirty(outsideTile) == 0),
+            id + "核对原格、圈外对照和实际干湿、冻层或污灵",
+            sample.Select(t => new { t.tile_id, ground = t.main_type.id, wet = Wet(t),
+                frozen = t.isTemporaryFrozen(), dirty = WorldWakanService.GetDirty(t) }).ToArray());
         if (dragon)
         {
             var hit = inside.Single(item => item.TargetId == enemy.id);
@@ -204,10 +243,36 @@ try
 }
 finally
 {
+    thaw.enabled = wasThawing;
+    observer.UnpatchSelf();
+    typeof(WorldInfluence).GetProperty("Rules", F).SetValue(null, previousRules);
     Config.paused = true;
     mutationField.SetValue(null, previousMutations);
     ActionSimulation.CastStarted -= Started;
     ActionSimulation.ActionConfirmed -= Action;
     ActionSimulation.CastEnded -= Ended;
     ActionSimulation.ContactConfirmed -= Hit;
+}
+
+// 只在同步结算点取值，避免下一次灵气扩散改变读数。绝不替换作用或返回值。
+public static class DomainGround
+{
+    // 纯阳还能在完成施法时额外触发自净，按实际接触所属的施放编号划分。
+    [ThreadStatic] private static long current;
+    public static void Begin(object[] __args, out long __state)
+    {
+        __state = current;
+        object field = __args[0];
+        foreach (string key in new[] { "Left", "Running", "Id" })
+            field = field?.GetType().GetField(key, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(field);
+        current = field is long id ? id : 0;
+    }
+
+    public static void End(long __state) => current = __state;
+
+    public static readonly List<(long Cast, long Owner, WorldTile Tile, string Element, string Result, float Power, float Dirty)> Calls = new();
+    public static void Observe(WorldTile tile, string material, float power, Actor source, string __result)
+    {
+        if (current != 0) Calls.Add((current, source?.id ?? 0, tile, material, __result, power, WorldWakanService.GetDirty(tile)));
+    }
 }

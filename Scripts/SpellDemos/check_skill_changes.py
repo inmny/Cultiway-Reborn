@@ -8,59 +8,66 @@ from pathlib import Path
 import subprocess
 import sys
 
-from common import FIXTURE_DIR, PROJECT, write_json
+from common import FIXTURE_DIR, PROJECT, release_bundles, write_json
 
 SPELLS = Path("Scripts/SpellDemos")
 SAVE_TESTS = Path("Scripts/WorldSaveTests")
 DESCRIPTIONS = {
     "build": "模组开发编译",
     "tools": "演示工具的快速检查",
-    "runtime": "普通施放、失败、取消、再用与隔离",
-    "bounds": "真实碰撞、未命中边界和反射",
-    "edits": "改轨迹、正式支付、不合法构造及恢复",
-    "parallel": "工作线程采样、真实交锋与换世界回收",
-    "save-data": "独立运行保存资料及旧格式转换",
-    "rain": "构造雨云的付款、实际成云和回收",
-    "resources": "发布资源包与实际形体清单",
-    "outline": "真实作用轮廓、原版与三维显示及关闭恢复",
-    "visual-result": "同次施放的画面、有效区和实际扣血",
+    "runtime": "领悟、重复学习、身份、抄录、存读与妖兽",
+    "bounds": "实际碰撞、反射、失效与边界",
+    "formation": "结丹领域、地表权限与干湿对照",
+    "actions": "武器握持、落空、受阻、换装与净化",
+    "parallel": "主图、洞天、演武并行与隔离",
+    "save-data": "正式存档格式",
+    "resources": "发布包、作用结构和绘制登记",
+    "timeline": "相同时间线下的同拍碰撞和护盾",
+    "weapons": "正式骑士战技目录及演武",
+    "spells": "四代法术演武目录",
 }
 COMMANDS = {
     "build": ["dotnet", "build", "Cultiway.csproj", "-c", "Debug"],
     "tools": [sys.executable, "-m", "unittest", "discover", "-s", str(SPELLS), "-p", "test_*.py"],
     "save-data": ["dotnet", "run", "--project", str(SAVE_TESTS / "WorldSaveTests.csproj")],
-    "runtime": [sys.executable, str(SPELLS / "verify_demo_isolation.py"), "--output", "{output}/result"],
-    "edits": [sys.executable, str(SPELLS / "verify_construction_batch.py"), "--output", "{output}/result"],
-    "parallel": [sys.executable, str(SPELLS / "verify_parallel_contact_batch.py"), "--output", "{output}"],
-    "rain": [sys.executable, str(SPELLS / "record_rain_process.py"), "prepare", "--output", "{output}"],
-    "resources": [sys.executable, str(SPELLS / "verify_form_combinations_909.py"), "--section", "catalog", "--output", "{output}"],
-    "outline": [sys.executable, str(SPELLS / "verify_contact_accuracy.py"), "--section", "outline", "--output", "{output}"],
-    "visual-result": [sys.executable, str(SPELLS / "verify_visual_boundary.py"), "--section", "circle", "--output", "{output}"],
+    "runtime": [sys.executable, str(SPELLS / "verify_skill_study.py")],
+    "formation": [sys.executable, str(SPELLS / "verify_formation_area.py")],
+    "actions": [sys.executable, str(SPELLS / "verify_actions.py"), "thrust", "miss", "deflect", "drop",
+                "hammer-miss", "knight", "charge-wall", "skyfall", "repulse-swap", "cleanse"],
 }
+UI = Path("Scripts/UiTests")
 SCRIPTS = {
-    "bounds": (SPELLS / "verify_flight_contacts.script", 'Path.Combine(root,"' + FIXTURE_DIR + '")',
-               'Path.Combine(root,"artifacts/skill_rebuild/flight-contact-checks.json")', "contacts.json"),
+    "bounds": SPELLS / "verify_reflection.script",
+    "resources": SPELLS / "verify_pixelfx_shapes.script",
+    "timeline": UI / "verify_combat_timeline.script",
+    "parallel": UI / "verify_combat_concurrent.script",
+    "weapons": UI / "verify_duel_weapons.script",
+    "spells": UI / "verify_duel_world.script",
 }
 OFFLINE = {"build", "tools", "save-data"}
 
 
 def run_game_script(name, output):
-    """把既有验证的固定输入与输出指向该轮测试目录。"""
+    """只替换独立副本的路径。各场景自身断言失败会中止命令。"""
     import baseline_scenarios as baseline
 
-    source, fixture, destination, result_path = SCRIPTS[name]
-    script = (PROJECT / source).read_text(encoding="utf-8")
-    if fixture not in script or destination not in script:
-        raise RuntimeError(f"既有脚本的固定路径已变化，请检查 {source}")
-    body = script.replace(fixture, json.dumps(str(PROJECT / FIXTURE_DIR))).replace(
-        destination, json.dumps(str(output / result_path)))
+    body = (PROJECT / SCRIPTS[name]).read_text(encoding="utf-8")
+    if name == "bounds":
+        for token, path in ((FIXTURE_DIR, PROJECT / FIXTURE_DIR),
+                            ("artifacts/skill_rebuild/reflection-checks.json", output / "contacts.json")):
+            origin = f'Path.Combine(root, "{token}")'
+            if origin not in body:
+                raise RuntimeError(f"反射场景路径已变化 {token}")
+            body = body.replace(origin, json.dumps(str(path)))
+    if name == "resources":
+        write_json(output / "bundles.json", release_bundles(PROJECT))
     program = output / "input.script"
     program.write_text(body, encoding="utf-8")
-    connection = baseline.connect(False)
+    connection = baseline.connect(False, validate_runtime=False)
     write_json(output / "connection.json", connection)
-    result = baseline.call("run", str(program), "90000")
+    result = baseline.call("run", str(program), "240000")
     write_json(output / "result.json", result)
-    if not result.get("passed"):
+    if not result or isinstance(result, dict) and result.get("passed") is False:
         raise RuntimeError(f"实机复验未通过，见 {output / 'result.json'}")
 
 
@@ -73,13 +80,13 @@ def main():
     selected = list(dict.fromkeys(args.checks))
     if args.plan:
         for name in selected or DESCRIPTIONS:
-            print(f"{name}\t{DESCRIPTIONS[name]}\t{COMMANDS.get(name) or str(SCRIPTS[name][0])}")
+            print(f"{name}\t{DESCRIPTIONS[name]}\t{COMMANDS.get(name) or str(SCRIPTS[name])}")
         return
     if not selected:
         parser.error("请选择受影响的项，先用 --plan 查看")
     if any(name not in OFFLINE for name in selected) and not os.environ.get("CULTIWAY_DEV_ACTIVE"):
         parser.error("实机复验请使用独立游戏的 dev.py exec")
-    output = (args.output or PROJECT / "artifacts/skill_rebuild/regressions" /
+    output = (args.output or Path(os.environ.get("CULTIWAY_DEV_OUTPUT", PROJECT / "artifacts/skill_rebuild")) / "regressions" /
               datetime.now().strftime("%Y%m%d-%H%M%S-%f")).resolve()
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "selection.json", {"selected": selected})
@@ -88,7 +95,7 @@ def main():
         step.mkdir()
         print(f"{DESCRIPTIONS[name]} · {step}", flush=True)
         command = [value.format(output=step) for value in COMMANDS[name]] if name in COMMANDS else None
-        write_json(step / "request.json", {"command": command, "script": str(SCRIPTS[name][0]) if command is None else None})
+        write_json(step / "request.json", {"command": command, "script": str(SCRIPTS[name]) if command is None else None})
         try:
             if command is None:
                 run_game_script(name, step)

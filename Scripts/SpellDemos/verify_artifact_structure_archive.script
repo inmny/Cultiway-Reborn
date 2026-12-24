@@ -168,14 +168,14 @@ await Advance(.13f);
 Place(restored, 71f, 72f);
 Place(attacker, 64f, 72f);
 restored.position_height = attacker.position_height = 0f;
-ConstructedAbilityService.NotifyActorChanged(restored);
-ConstructedAbilityService.NotifyActorChanged(attacker);
+ActionSimulation.NotifyActorChanged(restored);
+ActionSimulation.NotifyActorChanged(attacker);
 float before = Capacity(originalBell);
 int hp = restored.data.health;
 var actorHits = new List<ConstructedContact>();
 const string spellId = "test.artifact-structure.cold-shield";
 void Confirmed(ConstructedContact value) { if (value.AbilityId == spellId) actorHits.Add(value); }
-ConstructedAbilityService.ContactConfirmed += Confirmed;
+ActionSimulation.ContactConfirmed += Confirmed;
 try
 {
     attacker.GetExtend().GetCultisys<Xian>().wakan = 9000f;
@@ -186,18 +186,17 @@ try
         Impact = new ConstructionImpact { DamageScale = .65f },
         Root = new ConstructionNode
         {
-            Id = "blade", Form = "sword_qi", Matter = "iron", Rotation = [-90f, 0f, 0f],
+            Id = "blade", Form = "sword", Matter = "iron", Rotation = [-90f, 0f, 0f],
             Operations = [new ConstructionOperation { Kind = ConstructionOperationKind.Fly,
                 WorldVelocity = true, InheritVelocity = false, Vector = [55f, 0f, 0f] }]
         }
     }, attacker, restored);
-    attacker.GetExtend().E.RemoveComponent<ConstructedKnowledge>();
     await WaitFor(() => Capacity(originalBell) < before, .25f);
     Check(Capacity(originalBell) > 0f && Capacity(originalBell) < before && restored.data.health == hp && actorHits.Count == 0,
         "冷启动后的剩余金钟继续在实体钟面拦截，不触发人物受击", new { before, remaining = Capacity(originalBell), hp, finalHealth = restored.data.health, bodyHits = actorHits.Count });
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Confirmed;
+    ActionSimulation.ContactConfirmed -= Confirmed;
 }
 return new { passed = true, process };

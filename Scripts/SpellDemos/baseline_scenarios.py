@@ -167,9 +167,7 @@ def main():
     input_folder.mkdir(parents=True)
     config_path = input_folder / "scenarios.json"
     write_json(config_path, config)
-    definition = input_folder / "definition.json"
-    shutil.copy2(PROJECT / "Doc/技能系统全面重构/构造输入/掌击改追踪飞掌.json", definition)
-    context = {"configPath": str(config_path), "definitionPath": str(definition)}
+    context = {"configPath": str(config_path)}
     if args.action == "prepare":
         base_metadata = ROOT / "base/baseline-source.json"
         if not base_metadata.exists() or json.loads(base_metadata.read_text())["version"]["sha256"] != version["sha256"]:
@@ -184,7 +182,6 @@ def main():
     for path in sorted(fixture.iterdir()):
         if path.is_file():
             inputs[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
-    inputs["definition.json"] = hashlib.sha256(definition.read_bytes()).hexdigest()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     output = ROOT / "runs" / stamp
     output.mkdir(parents=True, exist_ok=True)

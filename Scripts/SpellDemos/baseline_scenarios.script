@@ -98,8 +98,14 @@ void StartScenario(Actor[] participants)
     if (id == "process")
     {
         var owner = participants[0].GetExtend();
-        Check(ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.constructed", owner.E, "test.baseline.rain"),
-            new ActiveAbilityTarget(null, new Vector3(71.5f, 72.5f, 0)), ActiveAbilityUseOrigin.Script), "持续过程通过正式主动能力入口启动");
+        // 持续天气是独立的物理基线，计划只在本场编译，不授予人物。
+        var start = typeof(ActionSimulation).GetMethods(Flags)
+            .Single(m => m.Name == "Start" && m.GetParameters().Length == 4);
+        var aim = new ActiveAbilityTarget(null, new Vector3(71.5f, 72.5f, 0));
+        float before = owner.GetCultisys<Xian>().wakan;
+        var rain = Rain();
+        Check((bool)start.Invoke(null, new object[] { owner, AbilityCompiler.Compile(rain), aim, ActiveAbilityUseOrigin.Script })
+            && Mathf.Abs(before - owner.GetCultisys<Xian>().wakan - rain.Cost) < .001f, "持续天气计划受理并付费一次");
     }
     else
     {
@@ -189,17 +195,7 @@ try
                     Check((bool)learn.Invoke(null, new object[] { owner, spell }), "对练角色掌握 " + spell);
             }
             if (id == "apex")
-            {
-                var definition = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(
-                    (string)request["definitionPath"] ?? Path.Combine(root, "Doc/技能系统全面重构/构造输入/掌击改追踪飞掌.json")));
-                definition.Id = "test.baseline.apex.palm";
-                definition.Name = "基线高阶飞掌";
-                definition.Root.Scale *= 2;
-                definition.TargetRange = 80;
-                ConstructedAbilityService.Register(definition);
-                ConstructedAbilityService.Learn(owner, definition.Id);
-            }
-            if (id == "process") { var rain = Rain(); ConstructedAbilityService.Register(rain); ConstructedAbilityService.Learn(owner, rain.Id); }
+                Check(ActionLessons.Learn(owner, "Cultiway.Body.StraightPunch"), "高阶对练学习正式直拳");
         }
         await Game.NextFrame();
         await Boundary();
@@ -235,8 +231,8 @@ try
             Cultiway.Core.Components.TagInactive, Cultiway.Core.Components.TagRecycle,
             Cultiway.Core.Components.TagReadyRecycle>());
         var query = Cultiway.ModClass.I.W.Query<Cultiway.Core.Skills.Components.SkillEntity>(filter);
-        var runningCasts = (System.Collections.IList)typeof(ConstructedAbilityService).GetField("casts", Flags).GetValue(null);
-        var cloudTable = (System.Collections.IDictionary)typeof(ConstructedAbilityService).Assembly
+        var runningCasts = (System.Collections.IList)typeof(ActionSimulation).GetField("casts", Flags).GetValue(null);
+        var cloudTable = (System.Collections.IDictionary)typeof(ActionSimulation).Assembly
             .GetType("Cultiway.Content.Skills.ConstructedRainClouds").GetField("Clouds", Flags).GetValue(null);
         int[] Counts() => new[] { World.world.units.getSimpleList().Count, query.Count, runningCasts.Count,
             Cultiway.Core.Visuals.Forms.FormVisualScene.Instances.Count, cloudTable.Count };
@@ -257,12 +253,12 @@ try
     void Ended(ConstructedCastEnded e) { if (ids.Contains(e.SourceId)) ends.Add(e); }
     void Hit(ConstructedContact e) { if (ids.Contains(e.SourceId)) hits.Add(e); }
     void Clash(ConstructedClash e) { if (ids.Contains(e.LeftSource) && ids.Contains(e.RightSource)) clashes.Add(e); }
-    ConstructedAbilityService.CastStarted += Started;
-    ConstructedAbilityService.CastEnded += Ended;
-    ConstructedAbilityService.ContactConfirmed += Hit;
-    ConstructedAbilityService.ClashConfirmed += Clash;
+    ActionSimulation.CastStarted += Started;
+    ActionSimulation.CastEnded += Ended;
+    ActionSimulation.ContactConfirmed += Hit;
+    ActionSimulation.ClashConfirmed += Clash;
     using var oldCasts = Trace.Method(typeof(Cultiway.Core.Skills.SkillRuntime), "StartSkillSequence");
-    var cloudsType = typeof(ConstructedAbilityService).Assembly.GetType("Cultiway.Content.Skills.ConstructedRainClouds");
+    var cloudsType = typeof(ActionSimulation).Assembly.GetType("Cultiway.Content.Skills.ConstructedRainClouds");
     JObject Weather() => JObject.FromObject(cloudsType.GetMethod("Capture", Flags).Invoke(null, null));
     try
     {
@@ -270,11 +266,11 @@ try
         StartScenario(participants);
         await Advance((float)scenario["seconds"]);
         if (id == "none") Check(starts.Count == 0 && oldCasts.Events.Count == 0, "无技能对照未发生技能序列");
-        if (id == "ordinary") Check(oldCasts.Events.Count > 0, "普通交战真实自主启动旧法术序列");
+        if (id == "ordinary") Check(oldCasts.Events.Count > 0, "普通交战真实自主启动技能序列");
         if (id == "apex")
         {
-            Check(participants.All(actor => starts.Any(e => e.SourceId == actor.id && e.AbilityId == "test.baseline.apex.palm" && e.Origin == ActiveAbilityUseOrigin.Autonomous)), "交锋双方均真实自主释放已学构造");
-            Check(hits.Any(e => e.AbilityId == "test.baseline.apex.palm") || clashes.Any(e => e.Absorbed > 0), "顶尖交锋发生真实人物接触或法术相撞损耗");
+            Check(participants.All(actor => starts.Any(e => e.SourceId == actor.id && e.AbilityId == "Cultiway.Body.StraightPunch" && e.Origin == ActiveAbilityUseOrigin.Autonomous)), "交锋双方均真实自主释放已学直拳");
+            Check(hits.Any(e => e.AbilityId == "Cultiway.Body.StraightPunch") || clashes.Any(e => e.Absorbed > 0), "顶尖交锋发生真实人物接触或法术相撞损耗");
         }
         if (id == "process")
         {
@@ -287,10 +283,10 @@ try
     }
     finally
     {
-        ConstructedAbilityService.CastStarted -= Started;
-        ConstructedAbilityService.CastEnded -= Ended;
-        ConstructedAbilityService.ContactConfirmed -= Hit;
-        ConstructedAbilityService.ClashConfirmed -= Clash;
+        ActionSimulation.CastStarted -= Started;
+        ActionSimulation.CastEnded -= Ended;
+        ActionSimulation.ContactConfirmed -= Hit;
+        ActionSimulation.ClashConfirmed -= Clash;
         Config.paused = true;
         File.WriteAllText(Path.Combine((string)request["output"], id + "-" + request["repeat"] + "-observations.json"),
             JsonConvert.SerializeObject(new { starts, ends, hits = hits.Select(e => new { e.AbilityId, e.SourceId, e.TargetId, e.Node }),

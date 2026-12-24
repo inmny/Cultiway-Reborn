@@ -88,8 +88,11 @@ try
     }
     BaseSimObject chosen = (BaseSimObject)building ?? target;
     float landingX = chosen.current_position.x;
+    float Radius(ConstructionNode part) =>
+        part.Scale * FormResources.Load(part.Form).Description.Contacts.Single().Sector.Radius;
+    float shock = Radius(basis.Root.Children.Single(n => n.Id == "shock"));
     var neighbor = Enemy(landingX, sideY);
-    var outside = Enemy(landingX, 74.25f);
+    var outside = Enemy(landingX, 72f + shock + .25f);
     var flyer = Enemy(landingX, 71.25f);
     flyer.setFlying(true);
     target.setHealth(target.getMaxHealth());
@@ -99,7 +102,7 @@ try
     source.attack_timer = 0f;
     var aim = new ActiveAbilityTarget(chosen, chosen.GetSimPos());
     Check(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) &&
-          runningCast != null && BodyControlState.ControlsHeight(source.id) &&
+          runningCast != null && (bool)actionControl.GetMethod("ControlsHeight", F).Invoke(null, new object[] { source.id }) &&
           Math.Abs(owner.GetCultisys<Knight>().vigor - 440f) < .001 &&
           SkillCooldownService.GetRemaining(owner, handle.Source) == 10f,
         "原入口只付360点斗气并启动10秒冷却");
@@ -108,23 +111,23 @@ try
     float peak = source.position_height, arcX = source.current_position.x;
     var visuals = new List<FormVisualInstance>();
     runningCast.AppendVisuals(visuals);
-    Check(Math.Abs(peak - 2.8f) < .06f && arcX > origin + 1.2f && arcX < landingX - .6f &&
+    Check(Math.Abs(peak - basis.Body.Keys.Max(k => k.Support.Rise)) < .06f && arcX > origin + 1.2f && arcX < landingX - .6f &&
           visuals.Count == 0 && contacts.Count == 0 && settled.Count == 0 && chosen.getHealth() == original,
-        "真身接近2.8格高度，滞空阶段没有落点形体或伤害",
+        "真身达到动作定义的腾空高度，滞空阶段没有落点形体或伤害",
         new { peak, arcX, visuals = visuals.Count, age = runningCast.Age });
     bool stillInArea = false;
     if (evade)
     {
-        float directRadius = 1.2f + target.stats[strings.S.size];
-        stillInArea = directRadius < 1.94f;
-        float departure = stillInArea ? (directRadius + 2f) * .5f : directRadius + .2f;
+        float directRadius = Radius(basis.Root.Children.First()) + target.stats[strings.S.size];
+        stillInArea = directRadius < shock - .06f;
+        float departure = stillInArea ? (directRadius + shock) * .5f : directRadius + .2f;
         Place(target, landingX, 72f + departure);
     }
     if (swap)
     {
         weapon = Equip(source, "spear_iron");
         await Advance(.055f);
-        Check(source.position_height > .4f && source.under_forces && !BodyControlState.IsBusy(source.id),
+        Check(source.position_height > .4f && source.under_forces && !ActionIsBusy(source),
             "空中换枪交回实际飞行速度，继续自然下落", new { source.position_height, source.under_forces });
         await Advance(1.25f);
     }
@@ -132,7 +135,7 @@ try
 
     var hits = contacts.Where(value => value.CastId == castId).ToArray();
     var observed = hits.Select(value => new { value.TargetId, value.Node, value.Age, value.BodyDamageMultiplier }).ToArray();
-    Check(!BodyControlState.IsBusy(source.id) && source.position_height < .02f && !source.under_forces &&
+    Check(!ActionIsBusy(source) && source.position_height < .02f && !source.under_forces &&
           ReferenceEquals(source.getWeapon(), weapon), "结束后已经落地并归还身体和实际持物",
         new { source.position_height, source.under_forces, x = source.current_position.x });
     if (swap)
@@ -152,7 +155,7 @@ try
               settled.Count(value => value.TargetId == neighbor.id && value.Damage.HealthLost > 0) == 1 &&
               neighbor.data.health < sideHealth && neighbor.current_position.y > sideY + .035f &&
               outside.getHealth() == farHealth && flyer.getHealth() == airborneHealth,
-            "2格内地面旁敌只受一次0.45倍并在扣血后被推开",
+            "震圈内地面旁敌只受一次0.45倍并在扣血后被推开",
             new { observed, sideHealth, current = neighbor.data.health, y = neighbor.current_position.y, flyer = flyer.isFlying() });
         var chosenHits = hits.Where(value => value.TargetId == target.id).ToArray();
         if (building != null)

@@ -283,7 +283,7 @@ else if (scenario == "study")
     var index = learned.FindIndex(id => id == "v4.frost_awl");
     if (index < 0)
         index = learned.FindIndex(id => id == "v4.wind_cut");
-    if (index < 0 || failures.Count != 0 || entries.Contains("content.constructed"))
+    if (index < 0 || failures.Count != 0 || entries.Any(string.IsNullOrEmpty))
         throw new Exception("study");
     var caster = actors[index];
     var id1 = learned[index];

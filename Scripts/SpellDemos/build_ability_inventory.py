@@ -29,7 +29,7 @@ CATEGORIES = {
     "丹药效果原子": ("丹药组合", "炼丹时按材料语义、品质和种子组合；使用成品时产生状态、永久收益或恢复", "物品使用效果", ["Source/Content/ElixirEffectAtoms.cs", "Source/Content/Libraries/ElixirEffectComposer.cs"]),
     "城市功能工程": ("城市需求", "城市需求规划建立工程；由具备相应已学法术或构造的执行者认领", "自主工程", ["Source/Content/CollectiveProjects/MagicUtilityProjectContent.cs", "Source/Content/CollectiveProjects/MagicUtilitySpellResolver.cs"]),
     "身体动作": ("徒手普通攻击", "符合徒手出手条件时由掌击入口提供", "主动", ["Source/Content/Combat/PalmStrikeCombat.cs", "Source/Content/Skills/BodyActionCatalog.cs"]),
-    "构造资料": ("共同构造目录", "基础动作仅登记；正式学习需明确授予，后续创作与传承读取实际构造", "主动资料", ["Source/Content/Skills/BodyActionCatalog.cs", "Source/Content/Skills/ConstructedAbilityTransmission.cs"]),
+    "构造资料": ("定式课程目录", "按固定编号登记，学习与传承保留同一技能身份", "主动资料", ["Source/Content/Skills/BodyActionCatalog.cs", "Source/Content/Skills/ActionLessons.Transmission.cs"]),
 }
 
 UTILITY_NAMES = {
@@ -51,7 +51,7 @@ PROCESSES = [
     ("Cultiway.Content.Sects.SectTreasureService", "宗门宝库借用", "贡献及借用权限允许时取得实际物品；能力仍由物品拥有", "来源转移", "Source/Content/Sects/SectTreasureService.cs"),
     ("Cultiway.Content.SpiritVeins.SpiritVeinManager", "灵脉与聚灵地", "世界生成、地形变化及每月演化；提供环境灵气，不是已登记的可施放阵法", "长期环境", "Source/Content/SpiritVeins/SpiritVeinManager.cs"),
     ("Cultiway.Content.Systems.Logic.TeleportArraySystem", "传送阵通行", "存在有效传送阵及通行请求时由设施系统维护", "长期设施", "Source/Content/Systems/Logic/TeleportArraySystem.cs"),
-    ("Cultiway.Content.Skills.ActionSimulation", "修士自主创法与传承", "修炼、突破提供创法机会；生成实际构造并学习，可通过书籍和功法传承", "能力生成", "Source/Content/Skills/ConstructedAbilityCreation.cs"),
+    ("Cultiway.Content.Skills.SkillStudy", "修士领悟与传承", "修炼与突破提供领悟机会，四代创法沿用实际编排与部件", "能力生成", "Source/Content/Skills/SkillStudy.cs"),
     ("Cultiway.Content.Libraries.ElixirEffectGenerator", "丹药实际效果", "丹药原子组合成实际状态、数据收益或恢复行为；生成状态随实际丹药编号登记", "效果生成", "Source/Content/Libraries/ElixirEffectGenerator.cs"),
 ]
 
@@ -231,7 +231,7 @@ def render(data, declarations, types, texts, names, destination):
             raise ValueError("过程文件不存在：" + file)
         lines.append(f"| `process:{owner}` | {name} | {acquisition} | {mode} | {file_links([file], destination)} |")
     lines += ["", "## 动态结果与范围边界", "",
-              f"- 本次实际游戏目录有表内 {counts['构造资料']} 项构造。修士新创法沿用 `Cultiway.Created.*` 正式编号，定义数量随世界增长；重新导出会逐项列出当前世界已登记结果，不能穷举未来生成结果。",
+              f"- 本次实际游戏目录有表内 {counts['构造资料']} 项定式课程。四代自创术独立保存并在读档后恢复。",
               "- 词条及轨迹是改造输入，不是独立能力。当前可选择的登记见同次导出的 `catalog.json`；内部运动入口由技能实际轨迹编号和相关文件追踪。",
               "- 法宝形制、材料、修炼原子和器官中只有提供能力或实际作用的登记进入对应表。普通建筑、美术变体、图标与数值属性不额外算招式。",
               "- `body:Cultiway.PalmStrike` 与 `construction:Cultiway.PalmStrike` 是同一掌击的来源入口和构造定义，不是两招。",

@@ -92,7 +92,7 @@ try
           ActiveAbilityUseOrigin.Script) && starts.Count == 1 &&
           Math.Abs(owner.GetCultisys<Knight>().vigor - 440f) < .001 &&
           SkillCooldownService.GetRemaining(owner, handle.Source) == 12f &&
-          BodyControlState.HasControl(source.id, BodyOccupancy.Stance),
+          (bool)actionControl.GetMethod("StopsMovement", F).Invoke(null, new object[] { source.id }),
         "原入口仅支付 360 点斗气并启动 12 秒冷却");
     source.attack_timer = 999;
     await Advance(.25f);
@@ -128,7 +128,7 @@ try
               Incoming(farther).HealthLost == 100, "保护真实减免四分之一伤害");
     }
     await Advance(.20f);
-    Check(!BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), weapon), "恢复身体和实际装备");
+    Check(!ActionIsBusy(source) && ReferenceEquals(source.getWeapon(), weapon), "恢复身体和实际装备");
     if (!swap)
     {
         await Advance(4.05f);

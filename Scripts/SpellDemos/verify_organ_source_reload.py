@@ -9,7 +9,7 @@ import tempfile
 import zlib
 
 from common import write_json
-from verify_weapon_flight_archive import world_helpers
+from action_scene import world_helpers
 
 
 def source_records(map_file):
@@ -31,7 +31,6 @@ def main():
     shutil.copytree(source, world)
     helpers = world_helpers(out, world, restore=True)
     helpers = helpers[:helpers.index('for (int x = 60; x <= 75; x++)')]
-    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\n'
                'using Cultiway.Core.Skills.Components;\n'
                'using Cultiway.Content.CreatureCompositions.ActiveAbilities;\n')

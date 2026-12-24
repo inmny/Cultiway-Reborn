@@ -266,7 +266,7 @@ bool Selected(string key) => selection.StartsWith("__") ||
 var cases = new (string Key, string Title)[]
 {
     ("fire-guard", "火球 · 挡箭后离阵"), ("sword-guard", "飞剑 · 挡箭后离阵"),
-    ("fire-pierce", "穿火 · 实伤后续行"), ("ice-pierce", "冰锥 · 实伤后续行"), ("pierce-wall", "冰锥 · 穿行仍被挡"),
+    ("fire-pierce", "穿火 · 实伤后续行"), ("fire-impact", "穿火 · 落地溅射"), ("ice-pierce", "冰锥 · 实伤后续行"), ("pierce-wall", "冰锥 · 穿行仍被挡"),
     ("water-fire", "火球触水 · 蒸汽熄散"), ("water-lightning", "落雷 · 浅水逐拍传导"),
     ("water-hammer", "落锤 · 岸边震波进入浅水"), ("water-wall", "落雷 · 铁墙截断水路"),
 }.Concat(remote.Select(entry => (Key: entry.Key, Title: entry.Value.Title)));
@@ -310,9 +310,8 @@ if (selection == "remote-all" || selection == "source-all" || selection.Contains
         ["Cadence"] = new JObject { ["Layout"] = 3, ["Extent"] = 12, ["Interval"] = 510, ["Duration"] = 2040 } }.ToObject(designType);
     restore.Invoke(null, new[] { initial });
     string prior = (string)identity.Invoke(initial, null);
-    var request = Activator.CreateInstance(V4("SpellV4CreationRequest"));
-    request.GetType().GetField("Level").SetValue(request, 4);
-    request.GetType().GetField("Inspiration").SetValue(request, Cultiway.Content.Skills.ConstructedAbilityService.ReadInspiration(caster));
+    var request = V4("SpellV4Creations").GetMethod("Capture", flags)
+        .Invoke(null, new object[] { caster, 4, false });
     request.GetType().GetField("Known").SetValue(request, new[] { prior });
     var candidates = (IEnumerable)V4("SpellV4Creations").GetMethod("Generate", flags).Invoke(null, new object[] { request, 17, prior });
     Check(candidates.Cast<object>().Any(pair =>
@@ -363,7 +362,7 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         Vector2 target = weather ? new Vector2(73.5f, 77.5f) : new Vector2(73.65f, 77.5f);
         if (key == "water-lightning" || key == "water-wall") target = new Vector2(69.5f, 77.5f);
         if (key == "water-hammer") target = origin + Vector2.right * 1.1f;
-        if (key == "fire-pierce") target = new Vector2(79.5f, 77.5f);
+        if (key is "fire-pierce" or "fire-impact") target = new Vector2(79.5f, 77.5f);
         bool facingTest = facingCases.TryGetValue(key, out var facing);
         if (facingTest)
         {
@@ -411,7 +410,12 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             for (int x = 70; x <= 76; x++)
                 Check(World.world.GetTileSimple(x, 77).startFire(pForce: true), "布置真实着火地块 " + x);
         }
+        // 火球低弧在约十格落地。穿透组在落地前放三个靶，另保留原位的落地组。
         if (key == "fire-pierce")
+        {
+            Place(enemy, new Vector2(69.8f, 77.5f)); Place(second, new Vector2(72.1f, 77.5f)); Place(third, new Vector2(74.6f, 77.5f));
+        }
+        else if (key == "fire-impact")
         {
             Place(enemy, new Vector2(75.1f, 77.5f)); Place(second, new Vector2(76.6f, 77.5f)); Place(third, new Vector2(78.25f, 77.5f));
         }
@@ -432,7 +436,7 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         }
         else if (key is "water-hammer" or "water-lightning" or "water-wall")
         {
-            Place(enemy, new Vector2(73.5f, 77.5f)); Place(second, new Vector2(73.5f, 80.35f));
+            Place(enemy, new Vector2(73.5f, 77.5f)); Place(second, new Vector2(73.5f, key == "water-lightning" ? 85.5f : 80.35f));
         }
         else if (key.EndsWith("guard"))
         {
@@ -458,7 +462,7 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         {
             "fire-guard" => Variant(owner, "v4.fireball", new[] { "intercept_before_release" }, 10),
             "sword-guard" => new ActiveAbilityHandle("content.artifact", swordItem, swordAbility.instance_id),
-            "fire-pierce" => Variant(owner, "v4.fireball", new[] { "low_arc", "pierce_on_damage" }),
+            "fire-pierce" or "fire-impact" => Variant(owner, "v4.fireball", new[] { "low_arc", "pierce_on_damage" }),
             "ice-pierce" or "pierce-wall" => Variant(owner, "v4.ice_lance", new[] { "pierce_on_damage" }),
             "water-fire" => Learn(owner, "v4.fireball"),
             "water-lightning" or "water-wall" => Variant(owner, "v4.lightning", new[] { "conduct_through_water" }),
@@ -466,8 +470,8 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             _ => throw new InvalidOperationException(key),
         };
         var camera = World.world.camera;
-        float zoom = compare ? 10.5f : weather ? 12.2f : water || key == "fire-pierce" ? 8.5f : 7.6f;
-        camera.transform.position = new Vector3(compare ? 71.4f : weather ? 73f : water || key == "fire-pierce" ? 71.4f : 69.45f, weather ? 80.2f : 78.6f, camera.transform.position.z);
+        float zoom = compare ? 10.5f : weather ? 12.2f : water || key is "fire-pierce" or "fire-impact" ? 8.5f : 7.6f;
+        camera.transform.position = new Vector3(compare ? 71.4f : weather ? 73f : water || key is "fire-pierce" or "fire-impact" ? 71.4f : 69.45f, weather ? 80.2f : 78.6f, camera.transform.position.z);
         MoveCamera.instance.forceZoom(zoom); camera.orthographicSize = zoom; World.world.setZoomOrthographic(zoom);
         WorldTip.hideNow();
         Config.paused = false;
@@ -582,6 +586,10 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
                 f.phase == shieldTap.phase.Replace("Intercepted", "Released")),
             "sword-guard" => absorbed > 0 && sameBladeHit,
             "fire-pierce" or "ice-pierce" => struckInOrder,
+            "fire-impact" => damage.Length == 3 && damage[0].target == enemy.id &&
+                events.Any(e => e.phase.StartsWith("V4 Ground") && e.at > damage[0].at && e.at <= damage[1].at) &&
+                damage.Skip(1).Select(e => e.target).OrderBy(x => x).SequenceEqual(new[] { second.id, third.id }.OrderBy(x => x)) &&
+                damage[1].at == damage[2].at && damage[1].damage == damage[2].damage,
             "pierce-wall" => damage.Select(f => f.target).SequenceEqual(new[] { enemy.id, second.id }) &&
                 events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.at >= damage[1].at),
             "water-fire" => events.Any(f => f.phase.StartsWith("V4 Extinguished")) && events.All(f => f.damage == 0),

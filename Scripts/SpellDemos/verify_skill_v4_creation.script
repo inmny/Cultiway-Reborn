@@ -1,4 +1,4 @@
-// 正式修炼、四代施放、魔网研究和冷启动读档。调试阶段只固定现有机会种子。
+// 正式领悟队列、四代施放、魔网研究和冷启动读档。调试阶段只固定现有机会种子。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -77,7 +77,7 @@ object[] Candidate(object request, int seed)
 string Queue(ActorExtend actor, Func<JObject, bool> match)
 {
     object request = Capture(actor);
-    for (int seed = 1; seed < 150; seed++)
+    for (int seed = 1; seed <= 2048; seed++)
     {
         var candidate = Candidate(request, seed);
         if (candidate == null || !match(JObject.FromObject(candidate[1]))) continue;
@@ -85,35 +85,6 @@ string Queue(ActorExtend actor, Func<JObject, bool> match)
         return (string)candidate[0];
     }
     throw new InvalidOperationException("未找到符合场景的种子");
-}
-string FromPractice(ActorExtend actor)
-{
-    object request = Capture(actor);
-    for (int sequence = 1; sequence <= 30000; sequence++)
-    {
-        var random = new System.Random(unchecked((int)actor.Base.id * 73856093 ^ sequence * 19349663));
-        double roll = random.NextDouble();
-        if (roll < .015d || roll >= .015d * 1.25d) continue;
-        int seed = random.Next();
-        if (random.Next(4) == 0) continue;
-        var candidate = Candidate(request, seed);
-        if (candidate == null) continue;
-        var definition = JObject.FromObject(candidate[1]);
-        var cadence = definition["Cadence"] as JObject;
-        if ((string)definition["Basis"] != "v4.fireball" || (string)definition["Follow"] != "v4.poison_pool" ||
-            (int)definition["On"] != 32 || cadence == null || (int)cadence["Layout"] != 3) continue;
-        var state = new SkillStudyState { Sequence = sequence - 1 };
-        actor.AddComponent(state);
-        var practice = new CultivationTriggerContext(actor, CultivationTriggerKind.ActiveTick, CultivationActivityKind.Meditation, 1);
-        Check(CultivateMethods.TryDispatch(in practice), "从真实修炼入口取得四代创法机会");
-        state = actor.GetComponent<SkillStudyState>();
-        Check(state.Pending && state.Seed == seed && state.Origin == SkillStudyOrigin.Cultivation,
-            "修炼只受理请求并固定输入");
-        CultivateMethods.TryDispatch(in practice);
-        Check(actor.GetComponent<SkillStudyState>().Sequence == sequence, "同月修炼没有叠加机会");
-        return (string)candidate[0];
-    }
-    throw new InvalidOperationException("未找到自然火球创法机会");
 }
 ActiveAbilityHandle Handle(ActorExtend actor, string id, string by = provider)
 {
@@ -145,6 +116,11 @@ int Parts(PixelWorldCast running) => running.Facts.Count(fact => fact.Phase.Star
 int Count(PixelWorldCast running, string name) => running.Facts.Count(fact => fact.Phase.StartsWith("V4 " + name, StringComparison.Ordinal));
 int process = System.Diagnostics.Process.GetCurrentProcess().Id;
 
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.V4CreationTestHold") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.V4CreationTestHold").SetStats(holdStats).SetDuration(10000).Build();
+
 if (stage == "restart")
 {
     var expected = JObject.Parse(File.ReadAllText(Path.Combine(archive, "expected.json")));
@@ -153,6 +129,14 @@ if (stage == "restart")
     ActorExtend restoredFire = World.world.units.get((long)expected["fire"]).GetExtend();
     ActorExtend restoredGuard = World.world.units.get((long)expected["guard"]).GetExtend();
     ActorExtend restoredMage = World.world.units.get((long)expected["mage"]).GetExtend();
+    // 准备档保存前会去掉测试状态，读回核验前恢复同样的静止对练条件。
+    foreach (var person in World.world.units.getSimpleList().Where(a => a.isAlive()))
+    {
+        CombatStatusEffects.ApplyStatus(person, hold, 10000, person);
+        person.attack_timer = 999f;
+        person.setStatsDirty();
+        person.updateStats();
+    }
     var known = Handle(restoredFire, (string)expected["fireSpell"]);
     Check(known.Source.Name.value == (string)expected["fireName"], "本人已创术的编号和世界命名一起恢复");
     var pending = restoredGuard.GetComponent<SkillStudyState>();
@@ -174,9 +158,6 @@ await Load(fixture);
 Check(Cultiway.ModClass.I.SkillServices.SkillLib.list.All(asset => asset.id != "v4.fireball.poison" &&
     asset.id != "v4.water_veil.poison" && asset.id != "v4.wave_stride.bank_veil"), "正式启动未加载预设组合");
 Check((new[] { "v4.fireball", "v4.ice_screen", "v4.wave_stride" }).All(id => Cultiway.ModClass.I.SkillServices.SkillLib.get(id) != null), "基础术仍可学习");
-var holdStats = new BaseStats();
-holdStats.addTag("frozen_ai");
-var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.V4CreationTestHold").SetStats(holdStats).SetDuration(10000).Build();
 var actors = new List<Actor>();
 ActorExtend Make(Vector2 where, string species = "human", bool cultivator = true)
 {
@@ -293,7 +274,9 @@ fire.Base.addAggro(foe.Base);
 foe.Base.addAggro(fire.Base);
 Learn(fire, "v4.fireball");
 Learn(fire, "v4.poison_pool");
-string fireSpell = FromPractice(fire);
+// 自然领悟的触发频率由 verify_skill_study 验证。这里固定要检验的回执，由正式队列选取真实候选。
+string fireSpell = Queue(fire, d => (string)d["Basis"] == "v4.fireball" && (string)d["Follow"] == "v4.poison_pool" &&
+    (int)d["On"] == (int)SpellEventKind.Damage && !((JArray)d["Affixes"]).Any());
 Check(!Known(fire).Contains(fireSpell), "等待中尚未授予成品");
 Process();
 Check(fire.GetComponent<SkillStudyState>().LastAbility == fireSpell, "正式队列授予游戏里组合的新招");
@@ -307,7 +290,7 @@ fire.GetCultisys<Xian>().wakan = reserve;
 var hit = await Cast(fire, fireHandle, foe.Base.current_position);
 var fireRecipe = (SpellRecipe)catalog.GetMethod("RecipeFor", F).Invoke(null, new object[] { fireHandle.EntryId });
 Check(hit.Facts.Sum(fact => fact.HealthLost) > 0 && Parts(hit) == fireRecipe.Count + 1 &&
-    Count(hit, "StatusApplied") > 0, "火球按节拍出手并真实扣血，整次只接一份毒沼");
+    Count(hit, "StatusApplied") > 0, "火球按配方出手并真实扣血，整次只接一份毒沼");
 var miss = await Cast(fire, fireHandle, centre + Vector2.up * 4.5f);
 Check(Parts(miss) == fireRecipe.Count && Count(miss, "Damage") == 0, "火球打空后没有扣血接续");
 
@@ -318,7 +301,7 @@ arrow.Base.addAggro(guard.Base);
 Learn(guard, "v4.ice_screen");
 Learn(guard, "v4.poison_pool");
 string iceSpell = Queue(guard, d => (string)d["Basis"] == "v4.ice_screen" && (string)d["Follow"] == "v4.poison_pool" &&
-    d["Cadence"].Type == JTokenType.Null && !((JArray)d["Affixes"]).Any());
+    (int)d["On"] == (int)SpellEventKind.Intercepted && d["Cadence"].Type == JTokenType.Null && !((JArray)d["Affixes"]).Any());
 Process();
 var iceHandle = Handle(guard, iceSpell);
 var screen = await Cast(guard, iceHandle, guard.Base.current_position + Vector2.right * 2.5f,
@@ -329,12 +312,13 @@ Check(Count(screen, "Intercepted") == 1 && Parts(screen) == 2, "冰屏真实拦�
 var wave = Make(centre + Vector2.down * 4f);
 Learn(wave, "v4.wave_stride");
 Learn(wave, "v4.ice_screen");
-string waveSpell = Queue(wave, d => (string)d["Basis"] == "v4.wave_stride" && (string)d["Follow"] == "v4.ice_screen" && !((JArray)d["Affixes"]).Any());
+string waveSpell = Queue(wave, d => (string)d["Basis"] == "v4.wave_stride" && (string)d["Follow"] == "v4.ice_screen" && (int)d["On"] == (int)SpellEventKind.Arrived && !((JArray)d["Affixes"]).Any());
 Process();
 Vector2 bank = wave.Base.current_position + Vector2.right * 2.4f;
 Tile(wave.Base.current_position + Vector2.right).setTileTypes(TileLibrary.shallow_waters, null);
 var cross = await Cast(wave, Handle(wave, waveSpell), bank);
-Check(Count(cross, "Arrived") == 1 && Parts(cross) == 2, "踏浪实际到岸后接出冰屏");
+Check(Count(cross, "Arrived") == 1 && Parts(cross) == 2,
+    "踏浪实际到岸后接出冰屏 " + string.Join(", ", cross.Facts.Select(fact => fact.Phase)));
 
 var mage = Make(centre + Vector2.right * 9f, "human", false);
 mage.NewCultisys(Cultisyses.Magic);

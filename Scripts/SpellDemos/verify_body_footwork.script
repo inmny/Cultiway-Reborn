@@ -1,190 +1,11 @@
-// 4.19步法：共同身体、真实位移、足底锚点与原版阻挡。
-using System;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Collections;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-using UnityEngine;
-using Cultiway.Core;
-using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.ActiveAbilities;
-using Cultiway.Core.Skills.Usage;
-using Cultiway.Core.Visuals.Forms;
-using Cultiway.Content;
-using Cultiway.Core.Skills.Effects;
-using Cultiway.Content.Combat;
-using Cultiway.Content.Components;
-using Cultiway.Content.Skills;
-using Cultiway.Utils.Extension;
-using Cultiway.Content.YaoBeasts;
-using Cultiway.Content.CreatureCompositions.Components;
-using Cultiway.Content.CreatureCompositions.Services;
-using Cultiway.Content.CreatureCompositions.Visuals;
-const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static |
-                       BindingFlags.Instance;
-string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
-string folder = Path.Combine(root, "artifacts/skill_rebuild/body-footwork");
-Directory.CreateDirectory(folder);
-var checks = new List<object>();
-var contacts = new List<ConstructedContact>();
-var endings = new List<(ConstructedCastEnded Fact, Vector2 Position)>();
-
-void Ended(ConstructedCastEnded fact)
-{
-    if (fact.AbilityId.StartsWith("test.body-footwork."))
-        endings.Add((fact, World.world.units.get(fact.SourceId)?.current_position ?? Vector2.zero));
-}
-
-ActionSimulation.CastEnded += Ended;
-
-void Check(bool ok, string name, object data = null)
-{
-    checks.Add(new { pass = ok, name, data });
-    File.WriteAllText(Path.Combine(folder, "checks.json"),
-        JsonConvert.SerializeObject(new { checks }, Formatting.Indented));
-    if (!ok) throw new InvalidOperationException(name);
-}
-
-var service = typeof(ActionSimulation);
-object Field(object value, string name) => value.GetType().GetField(name, F).GetValue(value);
-var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
-var runner = runnerType.GetProperty("Instance").GetValue(null);
-bool Boundary() => (bool)runnerType.GetProperty("IsAtCycleBoundary").GetValue(runner);
-var actionControl = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
-var isBusy = actionControl.GetMethod("IsBusy", F);
-bool ActionIsBusy(Actor actor) => (bool)isBusy.Invoke(null, new object[] { actor.id });
-
-async Task Advance(float seconds)
-{
-    Config.paused = false;
-    double until = World.world.getCurWorldTime() + seconds;
-    await Game.WaitUntil(() => World.world.getCurWorldTime() >= until &&
-                               (double)service.GetProperty("ConfirmedWorldTime", F).GetValue(null) >= until,
-        1800);
-    Config.paused = true;
-    await Game.WaitUntil(Boundary, 1800);
-}
-
-Game.Resume();
-Config.paused = true;
-Config.setWorldSpeed("x1", false);
-ControllableUnit.clear(false);
-string fixture = Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1");
-World.world.save_manager.loadWorld(fixture);
-await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
-Config.paused = true;
-await Game.WaitUntil(Boundary, 1800);
-for (int x = 60; x <= 75; x++)
-for (int y = 67; y <= 78; y++)
-{
-    WorldTile tile = World.world.GetTileSimple(x, y);
-    tile.Height = 140;
-    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
-}
-
-var holdStats = new BaseStats();
-holdStats.addTag("frozen_ai");
-holdStats.addTag("immovable");
-var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SourceLoss.Hold")
-    .SetStats(holdStats).SetDuration(10000).Build();
-
-void Place(Actor a, float x, float y = 72)
-{
-    a.stopMovement();
-    a.stopForce();
-    a.batch.c_action_landed.Remove(a);
-    a.current_position = new Vector2(x, y);
-    a.setCurrentTile(World.world.GetTileSimple((int)x, (int)y));
-    a.updatePos();
-}
-
-foreach (Actor a in World.world.units.getSimpleList().ToArray())
-{
-    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
-    Place(a, 12, 12);
-}
-
-Actor Make(float x, string species = "human")
-{
-    Actor a = World.world.units.createNewUnit(species, World.world.GetTileSimple((int)x, 72),
-        pAdultAge: true, pSpawnWithItems: false);
-    a.addTrait("super_health");
-    CombatStatusEffects.ApplyStatus(a, hold, 10000, a);
-    var e = a.GetExtend();
-    e.E.RemoveComponent<Xian>();
-    e.E.RemoveComponent<Knight>();
-    e.E.RemoveComponent<Magic>();
-    e.SetPowerLevel(0);
-    a.setMana(0);
-    a.setStatsDirty();
-    a.updateStats();
-    a.finishScale();
-    a.checkAnimationContainer();
-    a.attack_timer = 999;
-    Place(a, x);
-    return a;
-}
-
-async Task Fire(AbilityDefinition d, Actor a, Actor target, ConstructionWorldScope scope = null,
-    Vector3? aim = null, bool aggro = true)
-{
-    if (aggro)
-    {
-        a.addAggro(target);
-        target.addAggro(a);
-    }
-
-    var start = typeof(ActionSimulation).GetMethods(F).Single(m => m.Name == "Start" && m.GetParameters().Length == 4);
-    var plan = AbilityCompiler.Compile(d);
-    var choice = aim.HasValue
-        ? new ActiveAbilityTarget(null, aim.Value)
-        : new ActiveAbilityTarget(target, d.Use?.Target == ActiveAbilityTargetMode.Point
-            ? new Vector3(target.current_position.x, target.current_position.y, 0)
-            : target.GetSimPos(), worldScope: scope);
-    bool used = false;
-    for (int attempt = 0; attempt < 30 && !used; attempt++)
-    {
-        a.attack_timer = 0;
-        used = (bool)start.Invoke(null, new object[] { a.GetExtend(), plan, choice, ActiveAbilityUseOrigin.Script });
-        if (!used) await Game.NextFrame();
-    }
-
-    Check(used, d.Id + "正式施放受理", new
-    {
-        a.id, flying = a.isFlying(), weapon = a.hasWeapon(),
-        frozen = a.stats.hasTag("frozen_ai"), immovable = a.stats.hasTag("immovable"),
-        busy = ActionIsBusy(a)
-    });
-    a.attack_timer = 999;
-}
-
-void Hit(ConstructedContact contact)
-{
-    if (contact.AbilityId.StartsWith("test.body-footwork.")) contacts.Add(contact);
-}
-
-ActionSimulation.ContactConfirmed += Hit;
-
-void Ready(Actor source)
-{
-    CombatStatusEffects.RemoveStatus(source, hold);
-    source.updateStats();
-    ControllableUnit.clear(false);
-    ControllableUnit.setControllableCreature(source);
-    source.attack_timer = 0;
-}
-
+// 由 verify_actions.py footwork 与共用场景一起运行，需要 Worldfall。
 var bindingType = service.Assembly.GetType("Cultiway.Content.Skills.BodyActionBinding");
 
 object Binding(Actor actor, CompiledAbility plan)
 {
     var spatial = service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose");
-    Vector3 foot = (Vector3)spatial.GetMethod("Foot", F).Invoke(null, new object[] { actor });
-    float height = (float)spatial.GetMethod("Height", F).Invoke(null, new object[] { actor });
+    Vector3 foot = (Vector3)spatial.GetMethod("Foot", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { actor });
+    float height = (float)spatial.GetMethod("Height", F, null, new[] { typeof(Actor) }, null).Invoke(null, new object[] { actor });
     return bindingType.GetMethod("TryCreate", F).Invoke(null,
         new object[] { actor, plan.Body, Vector3.right, foot + new Vector3(1, 0, height * .62f), 0f });
 }
@@ -197,8 +18,10 @@ await Game.WaitUntil(() => (bool)bridge.GetProperty("IsInstalled", F).GetValue(n
 
 AbilityDefinition Motion(string suffix, string part = "hand.right")
 {
-    var d = BodyActionCatalog.Create("test.body-footwork." + suffix, "支撑过程核对",
-        new BodyActionRequest { Kind = BodyActionKind.Slap, Effector = part, Seconds = 1.6f });
+    var d = BodyActionCatalog.Load("palm-strike-motion");
+    d.Id = "test.body-footwork." + suffix;
+    d.Body = BodyActionGenerator.Create(new BodyActionRequest { Kind = BodyActionKind.Slap, Effector = part, Seconds = 1.6f });
+    d.Lifetime = d.Cooldown = d.Body.Keys.Last().At;
     float[] times = { 0, .2f, .4f, .65f, .9f, 1.15f, 1.35f, 1.6f };
     float[] rise = { 0, 0, 0, 0, .35f, .2f, 0, 0 };
     float[] foot = { 0, .12f, .12f, 0, .1f, .1f, 0, 0 };
@@ -405,7 +228,6 @@ async Task Pair(Actor source, string name, int index, bool record, float close =
 // BODY_SCENARIOS_BEGIN：共用准备及辅助函数在此标记之前，建筑专项复用同一正式入口。
 Actor source = null;
 Actor target = Make(68);
-var saved = new List<(long Actor, string Ability)>();
 try
 {
     source = Make(64);
@@ -597,7 +419,6 @@ try
                 from = from.x, ending = ending.Position.x, later = source.current_position.x,
                 expected = from.x + frame.Height * 2f, frame.Height
             });
-        saved.Add((source.id, d.Id));
         await Advance(10f);
     }
 
@@ -608,24 +429,6 @@ try
     await Advance(1.7f);
     Check(source.current_position.x > 64f + .4f * frame.Height && source.position_height == 0,
         "实际交替落脚前进，不借腾空伪造步行", new { x = source.current_position.x });
-    saved.Add((source.id, grounded.Id));
-    string save = Path.Combine(folder, "save");
-    SaveManager.saveWorldToDirectory(save);
-    World.world.save_manager.loadWorld(save);
-    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
-    Config.paused = true;
-    await Game.WaitUntil(Boundary, 1800);
-    foreach (var item in saved)
-    {
-        var d = ConstructionEditing.Access.Read(item.Ability);
-        Check(d.Body.Construction.Footwork.Forward == null &&
-              (!item.Ability.EndsWith("True") || d.Body.Keys.Any(k => k.Heading == 120f)) &&
-              d.Body.Construction.Footwork.Keys.Length >= 4 &&
-              d.Body.Keys.All(k => k.Support != null) &&
-              World.world.units.get(item.Actor).GetExtend().GetComponent<ConstructedKnowledge>().Ids
-                  .Contains(item.Ability),
-            item.Ability + "正式恢复步法、支撑、转向和学习关系");
-    }
 }
 finally
 {

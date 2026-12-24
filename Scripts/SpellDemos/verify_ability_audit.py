@@ -8,7 +8,7 @@ import tempfile
 
 import baseline_scenarios as baseline
 from common import PROJECT, write_json
-from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
+from action_scene import FIXTURE, IMPORTS, world_helpers
 
 
 def main():

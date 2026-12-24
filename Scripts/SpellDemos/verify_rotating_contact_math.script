@@ -7,7 +7,7 @@ using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 
 const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
-var rig = FormResources.Load("sword_qi").Rig;
+var rig = FormResources.Load("sword").Rig;
 var bindingType = typeof(FormContactBinding);
 var constructor = bindingType.GetConstructors(F).Single();
 var world = bindingType.GetMethod("World", F);
