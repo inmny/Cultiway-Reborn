@@ -85,7 +85,7 @@ foreach (string sample in new[] { "target", "fast", "miss", "source" }
         if (!sourceMoves) Quiet(target);
     }
 
-    ConstructedAbilityService.BodyConnectionChanged += Capture;
+    ActionSimulation.BodyConnectionChanged += Capture;
     try
     {
         Config.setWorldSpeed(sample == "fast" ? "x5" : "x1", false);
@@ -169,12 +169,12 @@ foreach (string sample in new[] { "target", "fast", "miss", "source" }
                   : delta.sqrMagnitude > .0000000001f && fraction >= -.0001f && fraction <= 1.0001f) &&
               pathError < .0001f, sample + "取得控制的位置来自本次实际移动，未拉动静止一方", new { fraction, pathError });
         Check(rootError < .0001f, sample + "真实模型与共同时间的目标根点一致", new { rootError });
-        var actual = ConstructedAbilityService.GetBodyConnections()
+        var actual = ActionSimulation.GetBodyConnections()
             .Single(c => c.CastId == (long)Field(running, "Id"));
         Vector2 stopped = target.current_position;
         Vector2 sourceAtContact = source.current_position;
         await Advance(.06f);
-        var maintained = ConstructedAbilityService.GetBodyConnections().Single(c => c.CastId == actual.CastId);
+        var maintained = ActionSimulation.GetBodyConnections().Single(c => c.CastId == actual.CastId);
         Check(!target.is_moving && target.current_position == stopped &&
               (!sourceMoves || Vector2.Distance(sourceAtContact, source.current_position) > .0001f) &&
               Vector3.Distance(maintained.SourcePoint, maintained.TargetPoint) < .0001f,
@@ -200,7 +200,7 @@ foreach (string sample in new[] { "target", "fast", "miss", "source" }
     }
     finally
     {
-        ConstructedAbilityService.BodyConnectionChanged -= Capture;
+        ActionSimulation.BodyConnectionChanged -= Capture;
         Config.paused = true;
         Config.setWorldSpeed("x1", false);
     }

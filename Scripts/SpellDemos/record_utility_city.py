@@ -37,8 +37,8 @@ def main():
     helpers = world_helpers(output, input_world, restore=True)
     start = helpers.index('for (int x = 60;')
     helpers = helpers[:start] + helpers[helpers.index('var holdStats =', start):]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     setup = f'\nstring viewRequested = "{args.view}";\n'
     setup += f'JObject saved = JObject.Parse(File.ReadAllText({json.dumps(str(work / "result.json"))}));\n'
     camera = Path(__file__).with_name('record_independent_casting_camera.script').read_text()

@@ -177,7 +177,7 @@ Check(!node.HasComponent<YuanshenAnchorTransitState>() &&
 
 var starts = new List<ConstructedCastStarted>();
 void StartedCharge(ConstructedCastStarted fact) { if (fact.AbilityId is charge or arrival) starts.Add(fact); }
-ConstructedAbilityService.CastStarted += StartedCharge;
+ActionSimulation.CastStarted += StartedCharge;
 try
 {
     if (recordArchive)
@@ -220,5 +220,5 @@ finally
 {
     Config.paused = true;
     CloseArchiveFilm(new { gateIn = saved["gateIn"], gateOut = saved["gateOut"], passenger = (long)saved["beast"] });
-    ConstructedAbilityService.CastStarted -= StartedCharge;
+    ActionSimulation.CastStarted -= StartedCharge;
 }

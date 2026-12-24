@@ -9,7 +9,7 @@ internal static class PatchConstructedFireCondition
     [HarmonyPrefix, HarmonyPatch(typeof(WorldTile), nameof(WorldTile.startFire))]
     private static bool StartFire(WorldTile __instance, ref bool __result)
     {
-        if (__instance.isOnFire() || !ConstructedAbilityService.PreventsNewFire(__instance)) return true;
+        if (__instance.isOnFire() || !ActionSimulation.PreventsNewFire(__instance)) return true;
         __result = false;
         return false;
     }

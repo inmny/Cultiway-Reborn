@@ -215,7 +215,7 @@ try
     {
         await Advance(plan.Lifetime / 16f);
         actualMaximum = Mathf.Max(actualMaximum, WorldZ(source));
-        if (ConstructedAbilityService.TryGetBodyPose(source.id, out var pose))
+        if (ActionSimulation.TryGetBodyPose(source.id, out var pose))
         {
             actualSamples++;
             Check(Mathf.Abs(pose.Foot.z - WorldZ(source)) < .0002f,
@@ -356,8 +356,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

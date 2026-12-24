@@ -3,8 +3,10 @@ bool swap = move == "repulse-swap";
 var technique = KnightTechniques.Repulse;
 string ability = technique.id + (swap ? ".Axe" : "");
 string equipment = swap ? "axe_iron" : "hammer_iron";
-var definition = ConstructionEditing.Access.Read(ability);
-ConstructionEditing.Access.Validate(definition);
+var definition = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { swap ? "axe" : "hammer" });
+AbilityCompiler.Compile(definition);
 Check(definition.Root.Scale == 1.1f && definition.Root.ContactActorCenter && definition.Root.GroundActorsOnly &&
       definition.Root.BorrowedWeaponDamage && definition.Root.BodyWindow && definition.Root.Impact.ForceAfterDamage,
     "原目录资料使用同一地面圆面、持物及伤害后推力");
@@ -55,8 +57,8 @@ void Settled(ConstructedQueuedDamage fact)
     settled.Add(fact);
     push.Add(World.world.units.get(fact.TargetId)?.velocity ?? Vector3.zero);
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 try
 {
     Place(source, 64.35f);
@@ -126,10 +128,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

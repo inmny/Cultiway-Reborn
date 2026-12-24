@@ -23,14 +23,14 @@ void Started(ConstructedCastStarted fact)
     if (fact.SourceId == source.id && fact.AbilityId == SkillEntities.SpiritVine.id) castId = fact.CastId;
 }
 
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 try
 {
     Ready(source);
     Place(source, 64);
     Place(target, 70);
     Place(outside, 70, 76);
-    foreach (Actor actor in new[] { source, target, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+    foreach (Actor actor in new[] { source, target, outside }) ActionSimulation.NotifyActorChanged(actor);
     owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
     float before = owner.GetCultisys<Xian>().wakan;
     double cost = SkillCastResources.Wakan.Quote(owner,
@@ -111,9 +111,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

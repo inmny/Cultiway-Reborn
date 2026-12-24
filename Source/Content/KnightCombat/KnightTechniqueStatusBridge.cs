@@ -28,7 +28,7 @@ internal static class KnightTechniqueStatusBridge
         if (KnightTechniqueStatuses.Has(target.Base, KnightTechniqueStatuses.GuardianBulwark))
             damage *= 0.75f;
         if (attackType != AttackType.Weapon) return;
-        ConstructedAbilityService.AbsorbNativeGuardedHit(target.Base, attacker, ref damage);
+        ActionSimulation.AbsorbNativeGuardedHit(target.Base, attacker, ref damage);
         if (damage <= 0f) return;
 
         if (KnightTechniqueStatuses.TryGetBound(
@@ -49,8 +49,8 @@ internal static class KnightTechniqueStatusBridge
     /// <param name="actor">目前实际受击人物。</param><param name="bound">本次被消耗的状态。</param>
     private static void EndPreparation(Actor actor, KnightBoundWeaponStatus bound)
     {
-        if (ConstructedAbilityService.IsBodyControlledBy(actor.id, bound.PreparationCastId))
-            ConstructedAbilityService.Cancel(bound.PreparationCastId);
+        if (ActionSimulation.IsBodyControlledBy(actor.id, bound.PreparationCastId))
+            ActionSimulation.Cancel(bound.PreparationCastId);
     }
 
     /// <summary>真正减伤才用原持物做出承力动作。</summary>
@@ -62,7 +62,7 @@ internal static class KnightTechniqueStatusBridge
         KnightBoundWeaponStatus bound)
     {
         var self = new ActiveAbilityTarget(target.Base, target.Base.GetSimPos(), runtimeData: ReactionData());
-        ConstructedAbilityService.StartPrepaid(target, BodyActionCatalog.KnightGuardResponseFor(bound.Weapon.getAsset().group_id),
+        ActionSimulation.StartPrepaid(target, BodyActionCatalog.KnightGuardResponseFor(bound.Weapon.getAsset().group_id),
             self, null, direction: KnightTechniqueRuntimeService.ResolveDirection(target.Base, attacker));
     }
 

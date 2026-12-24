@@ -175,8 +175,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.setWorldSpeed("x1", false);
     Config.paused = true;

@@ -8,7 +8,7 @@ foreach (var definition in definitions)
         flight.Transfer.Interval == .025f && flight.Transfer.Distance == 2.5f && flight.Transfer.SideJitter == .45f && flight.Transfer.ArrivalSlack == 1.2f,
         "原折线闪击展开为同主体间隔转移、确定横偏及移动目标到达停止");
 }
-var snapControl = ConstructionEditing.Copy(definitions[0]); snapControl.Lifetime = 1f; snapControl.Root.Scale = .25f;
+var snapControl = AbilityDefinition.Copy(definitions[0]); snapControl.Lifetime = 1f; snapControl.Root.Scale = .25f;
 var snapFlight = snapControl.Root.Operations[0]; snapControl.Root.Operations = new[] { snapFlight };
 snapFlight.Vector = new[] { 4f, 0f, 0f }; snapFlight.Transfer = new ConstructionFlightTransfer { Interval = .1f, Distance = 8f, SideJitter = 0f, ArrivalSlack = 0f, Seed = 42 };
 var snapInput = new AbilityInputs(new Vector3(64, 72, .3f), new Vector3(84, 72, .3f), Vector3.right, .8f);
@@ -31,14 +31,14 @@ snapCast.Advance(.4f, movingSnapTarget); Check(snapCast.Finished, "到达停止�
 // 落点在地表下时只修正落点高度，不沿不存在的空隙提前停在旧位置附近。
 foreach (var response in new[] { ConstructionGroundResponse.Stop, ConstructionGroundResponse.End })
 {
-    var landing = ConstructionEditing.Copy(snapControl); landing.Root.Operations[0].Ground = response;
+    var landing = AbilityDefinition.Copy(snapControl); landing.Root.Operations[0].Ground = response;
     Vector3 below = new(72, 72, -4f); var landed = SnapCast(landing); snapSave(landed); landed.Advance(.1f, below);
     float expectedX = snapInput.Source.x + (below - snapInput.Source).normalized.x * 8f;
     Check(Mathf.Abs(Position(landed).x - expectedX) < .0001f && Position(landed).z >= 0f &&
         (bool)Field(State(landed), "MovementStopped") && landed.Finished == (response == ConstructionGroundResponse.End),
         "转移的地面停止及结束只发生于真实落点，不沿空隙插值截断", new { response, point = XYZ(Position(landed)), expectedX });
 }
-var snapRandom = ConstructionEditing.Copy(snapControl); snapRandom.Root.Operations[0].Transfer.SideJitter = .45f;
+var snapRandom = AbilityDefinition.Copy(snapControl); snapRandom.Root.Operations[0].Transfer.SideJitter = .45f;
 var snapRead = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(snapRandom));
 var snapOne = SnapCast(snapRandom); var snapTwo = SnapCast(snapRead); var snapPath = new List<object>();
 for (int index = 0; index < 3; index++)
@@ -48,7 +48,7 @@ for (int index = 0; index < 3; index++)
     snapPath.Add(new { snapOne.Age, point = XYZ(Position(snapOne)), step = Field(State(snapOne), "TransferCount") });
 }
 File.WriteAllText(Path.Combine(folder, "transfer-motion.json"), JsonConvert.SerializeObject(snapPath, Formatting.Indented));
-var snapInvalid = ConstructionEditing.Copy(snapControl); snapInvalid.Root.Operations[0].Transfer.Interval = 0f;
+var snapInvalid = AbilityDefinition.Copy(snapControl); snapInvalid.Root.Operations[0].Transfer.Interval = 0f;
 bool invalidSnap = false; try { AbilityCompiler.Compile(snapInvalid, cache: false); } catch (System.IO.InvalidDataException) { invalidSnap = true; }
 Check(invalidSnap && snapInvalid.Root.Operations[0].Transfer.Interval == 0f, "非法转移间隔在资料入口拒绝，保留原输入");
 var snapPoolPlan = AbilityCompiler.Compile(snapRandom, cache: false);

@@ -35,7 +35,7 @@ FormVisualInstance Stage(string phase, AbilityCast cast)
     File.WriteAllText(Path.Combine(folder, "timeline.json"), JsonConvert.SerializeObject(stages, Formatting.Indented));
     return view;
 }
-ConstructedAbilityService.CastStarted += WaveStarted;
+ActionSimulation.CastStarted += WaveStarted;
 try
 {
     Place(target, 72, 84);
@@ -78,9 +78,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.CastStarted -= WaveStarted;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= WaveStarted;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

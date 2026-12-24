@@ -51,7 +51,7 @@ def main():
                             'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
     wind = (scripts / 'verify_wind_combat.script').read_text()
     if args.case == 'gate':
-        helper = helper.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+        helper = helper.replace('ActionSimulation.ContactConfirmed += Hit;', '')
         camera = wind[wind.index('async Task<List<double>> Film('):].replace(
             '            Screen.Capture',
             '            World.world.console.Hide();\n            Screen.Capture')

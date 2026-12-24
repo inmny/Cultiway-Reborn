@@ -86,7 +86,7 @@ internal static class LightningV4
         if (!(power > 0f)) return;
 
         strike.Flashed = 0f;
-        float remaining = ConstructedAbilityService.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
+        float remaining = ActionSimulation.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
             kingdom, caster?.id ?? 0, power, (point, absorbed) =>
             {
                 strike.Shields.Add(point);

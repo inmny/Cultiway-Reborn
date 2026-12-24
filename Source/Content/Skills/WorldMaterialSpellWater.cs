@@ -43,7 +43,7 @@ public sealed partial class WorldMaterialService
             Cells = side, Size = side, Gravity = 0, Evaporation = .02f, OpenBoundary = false
         }, ability);
         var flow = new AbilityFlow(settings) { Cell = 1f, Origin = origin, Started = true };
-        flow.RefreshGround(ConstructedAbilityService.GroundProvider?.Invoke(new Rect(origin, Vector2.one * side)), true);
+        flow.RefreshGround(CombatTerrain.GroundProvider?.Invoke(new Rect(origin, Vector2.one * side)), true);
         foreach (Vector2Int cell in wet)
         {
             int index = (cell.y - origin.y) * side + cell.x - origin.x;
@@ -53,11 +53,11 @@ public sealed partial class WorldMaterialService
             const float evaporated = .045f;
             flow.Water[index].x -= evaporated;
             flow.Evaporated += evaporated;
-            ConstructedAbilityService.AddSteam(new Vector3(cell.x + .5f, cell.y + .5f, flow.Ground[index]),
+            ActionSimulation.AddSteam(new Vector3(cell.x + .5f, cell.y + .5f, flow.Ground[index]),
                 evaporated, time);
         }
         flow.RefreshTotals();
-        var material = new AbilityMaterial(FormResources.Load("water_flow"), AbilityMatters.Resolve("water", "liquid", ability),
+        var material = new AbilityMaterial(FormResources.Load(ActionStructures.Origin), AbilityMatters.Resolve("water", "liquid", ability),
             Matrix4x4.Translate(flow.Centre), null, null, Array.Empty<AbilityCapsule>(), null, null,
             flow.Volume, 0d, flow, followMatter: true);
         long id = Accept(material, source, source, new MaterialFunding(Array.Empty<MaterialFundingEntry>()), 14f, time);

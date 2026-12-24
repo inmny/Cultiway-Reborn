@@ -111,7 +111,7 @@ ActiveAbilityTargetMode.Point)
 namespace Cultiway.Content.Skills
 {
     /// <summary>冰屏在自己文件中使用共同构造及已确认的接触结果。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
     }
 }

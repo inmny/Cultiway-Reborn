@@ -103,6 +103,6 @@ finally
 {
     Config.paused = true;
     Cultiway.Const.GeneralSettings.SwitchNaturalHealthRestore(ambientHealing);
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

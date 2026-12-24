@@ -301,7 +301,7 @@ public sealed partial class WorldMaterialService : BaseSystem, ICooperativeSyste
     /// <summary>继续同一个已确认活跃的数值过程。</summary>
     private bool Step()
     {
-        var current = pending ??= Simulate(ConstructedAbilityService.ConfirmedWorldTime, true);
+        var current = pending ??= Simulate(ActionSimulation.ConfirmedWorldTime, true);
         if (current.MoveNext()) return false;
         current.Dispose();
         if (ReferenceEquals(pending, current)) pending = null;
@@ -342,7 +342,7 @@ public sealed partial class WorldMaterialService : BaseSystem, ICooperativeSyste
                 }
             }
 
-            terrain = ConstructedAbilityService.GroundProvider?.Invoke(area);
+            terrain = CombatTerrain.GroundProvider?.Invoke(area);
             foreach (WorldMaterialRecord row in batch) row.Material.RefreshGround(terrain);
             ApplySolidGround(batch.Where(row =>
                 row.WorldGrid && !row.Finished && !row.Recovering && !row.Material.ShapeHeld).ToArray());
@@ -575,7 +575,7 @@ public sealed partial class WorldMaterialService : BaseSystem, ICooperativeSyste
         instance.indexDirty = true;
         foreach (long provider in rows.Values.Where(row => row.Expires > 0 && !row.Recovering)
                      .Select(row => row.Provider).Distinct())
-            ConstructedAbilityService.NotifyWorldNeed(provider);
+            ActionSimulation.NotifyWorldNeed(provider);
         using (var restored = instance.Simulate(now, true, true))
             while (restored.MoveNext())
             {

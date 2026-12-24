@@ -11,7 +11,7 @@ extend.MarkCultiwayStatsDirty(); trial.setStatsDirty(); trial.updateStats(); tri
 var waves = new List<ConstructedCastStarted>();
 void Started(ConstructedCastStarted fact) { if (fact.AbilityId == wave) waves.Add(fact); }
 bool Shows(string id) => FormVisualScene.Instances.Any(v => v.Resource.Description.Id == id);
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 try
 {
     MoveCamera.instance.transform.position = new Vector3(68, 72, MoveCamera.instance.transform.position.z);
@@ -40,8 +40,8 @@ try
 finally
 {
     cleanup.Invoke(null, new object[] { extend });
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     Config.paused = true;
 }

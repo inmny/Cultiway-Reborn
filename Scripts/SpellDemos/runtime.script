@@ -279,7 +279,7 @@ public void Install(string testProfile)
             trajectories = Array.Empty<string>(), modifiers = Array.Empty<string>()
         });
     }
-    var abilityType = typeof(ConstructedAbilityService);
+    var abilityType = typeof(ActionSimulation);
     var palm = (CompiledAbility)abilityType.GetProperty("PalmExecution", Flags).GetValue(null);
     var palmLabels = new CatalogLabels();
     palmLabels.Source.Add("martial", "战技");
@@ -293,11 +293,11 @@ public void Install(string testProfile)
         trajectory = "身体接触", relation = "Hostile", labels = palmLabels, trajectories = Array.Empty<string>(),
         modifiers = Array.Empty<string>()
     });
-    // 世界重载会重建构造目录。把这次选择所需的完整资料留在清单里，特别是世界内已创作的构造。
+    // 固定课程按正式编号学习，清单只保存选招所需的参数。
     var identifiers = new HashSet<string>(rows.Select(row => (string)JObject.FromObject(row)["id"]),
         StringComparer.Ordinal);
-    var definitions = (IDictionary)abilityType.GetField("definitions", Flags).GetValue(null);
-    var planFor = (Func<string, CompiledAbility>)abilityType.GetMethod("PlanFor", Flags)
+    var definitions = (IDictionary)typeof(ActionLessons).GetField("definitions", Flags).GetValue(null);
+    var planFor = (Func<string, CompiledAbility>)typeof(ActionLessons).GetMethod("PlanFor", Flags)
         .CreateDelegate(typeof(Func<string, CompiledAbility>));
     var composition = (Func<string, ElementComposition>)abilityType.GetMethod("Composition", Flags)
         .CreateDelegate(typeof(Func<string, ElementComposition>));
@@ -308,7 +308,7 @@ public void Install(string testProfile)
         rows.Add(new
         {
             id = definition.Id, name = definition.Name ?? definition.Id, variants = 1,
-            group = definition.Body == null ? "万法阁构造" : "万法阁战技", adjustable = false,
+            group = definition.Body == null ? "日用" : "武学", adjustable = false,
             trajectory = "构造资料", trajectories = Array.Empty<string>(), modifiers = Array.Empty<string>(),
             construction = JObject.FromObject(definition), constructionSource = "当前世界登记",
             labels = ConstructionLabels(definition, planFor(definition.Id), composition),
@@ -595,7 +595,7 @@ private void WriteMigrationInventory(List<object> demoRows)
         .Where(row => (string)row["unavailable"] == null).Select(row => (string)row["id"]));
     var entries = new List<object>();
     var references = new List<object>();
-    var isRecipe = (Func<string, bool>)typeof(ConstructedAbilityService).Assembly
+    var isRecipe = (Func<string, bool>)typeof(ActionSimulation).Assembly
         .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("IsRecipe", Flags)
         .CreateDelegate(typeof(Func<string, bool>));
     foreach (var asset in mod.SkillServices.SkillLib.list.OrderBy(item => item.id, StringComparer.Ordinal))
@@ -818,19 +818,19 @@ private void WriteMigrationInventory(List<object> demoRows)
     entries.Add(new
     {
         key = "body:Cultiway.PalmStrike", id = "Cultiway.PalmStrike", name = "近身掌击", kind = "身体动作",
-        execution = "PalmStrikeCombat → ConstructedAbilityService", persistence = "瞬时动作不恢复；借用身体结束解除控制",
+        execution = "PalmStrikeCombat → ActionSimulation", persistence = "瞬时动作不恢复；借用身体结束解除控制",
         demo = true,
         migration = "首轮身体构造已接入，动作与美术继续完善"
     });
     var constructions =
-        (IDictionary)typeof(ConstructedAbilityService).GetField("definitions", Flags).GetValue(null);
+        (IDictionary)typeof(ActionLessons).GetField("definitions", Flags).GetValue(null);
     foreach (AbilityDefinition definition in constructions.Values.Cast<AbilityDefinition>()
                  .OrderBy(value => value.Id))
     {
         entries.Add(new
         {
             key = "construction:" + definition.Id, id = definition.Id, name = definition.Name, kind = "构造资料",
-            execution = "ConstructedAbilityService", persistence = "ability_constructions / ability_knowledge",
+            execution = "ActionSimulation", persistence = "SkillContainer",
             demo = demoIds.Contains(definition.Id) && ConstructionSceneProblem(definition) == null,
             migration = definition.Body == null
                 ? "已接入共同形体构造；目录可指定原登记编号"
@@ -891,21 +891,21 @@ private void Update()
     previousHidden = Config.ui_main_hidden;
     Application.logMessageReceived += OnLog;
     SkillHitResolver.ContactResolved += OnContact;
-    ConstructedAbilityService.CastStarted += OnConstructedStart;
-    ConstructedAbilityService.WorldContactConfirmed += OnWorldContact;
-    ConstructedAbilityService.SignalReceived += OnSignal;
+    ActionSimulation.CastStarted += OnConstructedStart;
+    ActionSimulation.WorldContactConfirmed += OnWorldContact;
+    ActionSimulation.SignalReceived += OnSignal;
     SkillCastPayment.Committed += OnPayment;
-    ConstructedAbilityService.RecoveryConfirmed += OnConstructedRecovery;
-    ConstructedAbilityService.ConductionConfirmed += OnConduction;
-    ConstructedAbilityService.QuenchingConfirmed += OnQuenching;
-    ConstructedAbilityService.BurningConfirmed += OnBurning;
+    ActionSimulation.RecoveryConfirmed += OnConstructedRecovery;
+    ActionSimulation.ConductionConfirmed += OnConduction;
+    ActionSimulation.QuenchingConfirmed += OnQuenching;
+    ActionSimulation.BurningConfirmed += OnBurning;
     WorldMaterialService.Changed += OnWorldMaterial;
-    ConstructedAbilityService.ContactConfirmed += OnConstructedContact;
-    ConstructedAbilityService.QueuedDamageConfirmed += OnQueuedDamage;
-    ConstructedAbilityService.CastEnded += OnConstructedEnd;
-    ConstructedAbilityService.ClashConfirmed += OnConstructedClash;
+    ActionSimulation.ContactConfirmed += OnConstructedContact;
+    ActionSimulation.QueuedDamageConfirmed += OnQueuedDamage;
+    ActionSimulation.CastEnded += OnConstructedEnd;
+    ActionSimulation.ClashConfirmed += OnConstructedClash;
     if ((string)request["scene"] == "battle")
-        ConstructedAbilityService.ReflectionConfirmed += OnConstructedReflection;
+        ActionSimulation.ReflectionConfirmed += OnConstructedReflection;
     StartCoroutine(Guarded((string)request["action"] == "resources" ? ProbeFormResources() : Run()));
 }
 
@@ -977,20 +977,20 @@ private IEnumerator Guarded(IEnumerator steps)
     canvases.Clear();
     Application.logMessageReceived -= OnLog;
     SkillHitResolver.ContactResolved -= OnContact;
-    ConstructedAbilityService.CastStarted -= OnConstructedStart;
-    ConstructedAbilityService.WorldContactConfirmed -= OnWorldContact;
-    ConstructedAbilityService.SignalReceived -= OnSignal;
+    ActionSimulation.CastStarted -= OnConstructedStart;
+    ActionSimulation.WorldContactConfirmed -= OnWorldContact;
+    ActionSimulation.SignalReceived -= OnSignal;
     SkillCastPayment.Committed -= OnPayment;
-    ConstructedAbilityService.RecoveryConfirmed -= OnConstructedRecovery;
-    ConstructedAbilityService.ConductionConfirmed -= OnConduction;
-    ConstructedAbilityService.QuenchingConfirmed -= OnQuenching;
-    ConstructedAbilityService.BurningConfirmed -= OnBurning;
+    ActionSimulation.RecoveryConfirmed -= OnConstructedRecovery;
+    ActionSimulation.ConductionConfirmed -= OnConduction;
+    ActionSimulation.QuenchingConfirmed -= OnQuenching;
+    ActionSimulation.BurningConfirmed -= OnBurning;
     WorldMaterialService.Changed -= OnWorldMaterial;
-    ConstructedAbilityService.ContactConfirmed -= OnConstructedContact;
-    ConstructedAbilityService.CastEnded -= OnConstructedEnd;
-    ConstructedAbilityService.QueuedDamageConfirmed -= OnQueuedDamage;
-    ConstructedAbilityService.ClashConfirmed -= OnConstructedClash;
-    ConstructedAbilityService.ReflectionConfirmed -= OnConstructedReflection;
+    ActionSimulation.ContactConfirmed -= OnConstructedContact;
+    ActionSimulation.CastEnded -= OnConstructedEnd;
+    ActionSimulation.QueuedDamageConfirmed -= OnQueuedDamage;
+    ActionSimulation.ClashConfirmed -= OnConstructedClash;
+    ActionSimulation.ReflectionConfirmed -= OnConstructedReflection;
     Write(Path.Combine(output, "status.json"),
         new { done = true, current = currentCase, error = failure, sceneRestored, fixtureLoaded, errors,
             requestId = handled, runtime = CultiwayDemoRuntime.Loaded() });
@@ -1163,9 +1163,8 @@ private IEnumerator RecordConstruction(JObject item)
     double settledAt = World.world.getCurWorldTime() + 1d;
     while (World.world.getCurWorldTime() < settledAt) yield return null;
     Config.paused = true;
-    ConstructedAbilityService.Register(definition);
     var owner = caster.GetExtend();
-    ConstructedAbilityService.Learn(owner, definition.Id);
+    ActionLessons.Learn(owner, definition.Id);
     if (definition.Resource == "vigor")
     {
         owner.E.RemoveComponent<Xian>();
@@ -1202,7 +1201,7 @@ private IEnumerator RecordConstruction(JObject item)
     var handles = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, handles);
     var handle = handles.Single(value =>
-        value.ProviderId == "content.constructed" && value.EntryId == definition.Id);
+        value.ProviderId == "content.body_arts" && value.EntryId == definition.Id);
     if (definition.Body != null)
     {
         foreach (Entity status in owner.GetStatuses().ToArray())
@@ -1330,7 +1329,6 @@ private IEnumerator RecordConstruction(JObject item)
     {
         if (target == caster || target == friend || opponent.Id == definition.Id)
             throw new InvalidOperationException("对手构造需要敌方目标及独立编号");
-        ConstructedAbilityService.Register(opponent);
         if (opponent.Resource == "wakan")
         {
             if (!rival.HasCultisys<Xian>()) rival.AddComponent(new Xian { level = 2, wakan = 10000 });
@@ -1356,7 +1354,7 @@ private IEnumerator RecordConstruction(JObject item)
             target.setStamina(10000);
         }
 
-        ConstructedAbilityService.Learn(rival, opponent.Id);
+        ActionLessons.Learn(rival, opponent.Id);
         float rivalBefore = OpponentBalance();
         // 对手也按自己的目标关系施放，自身供水及防护不强塞给敌人。
         Actor rivalTarget =
@@ -1365,7 +1363,7 @@ private IEnumerator RecordConstruction(JObject item)
                 ? caster
                 : target;
         opponentUsed = ActiveAbilityService.TryUse(rival,
-            new ActiveAbilityHandle("content.constructed", rival.E, opponent.Id),
+            new ActiveAbilityHandle("content.body_arts", rival.E, opponent.Id),
             new ActiveAbilityTarget(rivalTarget, rivalTarget.GetSimPos()), ActiveAbilityUseOrigin.Script);
         opponentPaid = rivalBefore - OpponentBalance();
         if (!opponentUsed) throw new InvalidOperationException("对手构造正式入口拒绝施放");
@@ -1477,7 +1475,7 @@ private IEnumerator RecordConstruction(JObject item)
         targetPeakHeight = Mathf.Max(targetPeakHeight, target.position_height);
         if (elapsed >= next)
         {
-            if (definition.Body != null && ConstructedAbilityService.TryGetBodyPose(sourceId, out var bodyPose))
+            if (definition.Body != null && ActionSimulation.TryGetBodyPose(sourceId, out var bodyPose))
             {
                 bodyPoseFrames++;
                 footTravel = Mathf.Max(footTravel, Vector2.Distance(casterStart, (Vector2)bodyPose.Foot));
@@ -1744,7 +1742,7 @@ private IEnumerator RecordConstruction(JObject item)
 /// <summary>用真身姿态确定站立对手的起点，实际接触和结算仍由正式施放产生。</summary>
 private static void PositionOrganTarget(CompiledAbility plan, Actor source, Actor target)
 {
-    var heightMethod = typeof(ConstructedAbilityService).Assembly
+    var heightMethod = typeof(ActionSimulation).Assembly
         .GetType("Cultiway.Content.Combat.SpatialActorPose", true).GetMethod("Height", Flags);
     float height = (float)heightMethod.Invoke(null, new object[] { target });
     Vector3 aim = target.GetSimPos();
@@ -1778,7 +1776,7 @@ private static void PositionOrganTarget(CompiledAbility plan, Actor source, Acto
 /// <summary>用正式身体绑定核对实际关节和所需支撑。</summary>
 private static object BindDemoBody(CompiledAbility plan, Actor source, Actor target, Vector3 direction)
 {
-    var assembly = typeof(ConstructedAbilityService).Assembly;
+    var assembly = typeof(ActionSimulation).Assembly;
     var bindingType = assembly.GetType("Cultiway.Content.Skills.BodyActionBinding", true);
     var heightMethod = assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true).GetMethod("Height", Flags);
     if (direction.sqrMagnitude < .00001f) direction = Vector3.right;
@@ -1893,28 +1891,7 @@ private IEnumerator RecordCase(JObject item, string folder, bool legacyScene)
     if (item["construction"] is JObject definition)
     {
         string mode = (string)item["mode"] ?? "base";
-        if (mode != "base")
-        {
-            Write(Path.Combine(folder, "source-definition.json"), definition);
-            string reason = null;
-            try
-            {
-                definition = ConstructionDefinitionLayers.Snapshot(
-                    DemoVariant(definition.ToObject<AbilityDefinition>(), mode, request["editOptions"]));
-            }
-            catch (Exception error) when (error is InvalidDataException or ArgumentException)
-            {
-                reason = error.Message;
-            }
-
-            if (reason != null)
-            {
-                WriteResult(Path.Combine(folder, "result.json"), new { passed = false, skipped = true, reason, item });
-                yield break;
-            }
-            item = (JObject)item.DeepClone();
-            item["construction"] = definition;
-        }
+        if (mode != "base") throw new InvalidOperationException("固定动作只演示正式版本");
         Write(Path.Combine(folder, "definition.json"), definition);
         var recording = RecordConstruction(item);
         while (recording.MoveNext()) yield return recording.Current;
@@ -1937,88 +1914,6 @@ private IEnumerator RecordCase(JObject item, string folder, bool legacyScene)
 
     var record = (string)request["scene"] == "battle" ? RecordBattle(item, folder) : Record(item, folder);
     while (record.MoveNext()) yield return record.Current;
-}
-
-/// <summary>在独立草稿上依次完成所选改造，再用与万法阁相同的校验判断能否实际施放。</summary>
-/// <param name="definition">完整原式。</param>
-/// <param name="mode">本段选择的改造。</param>
-/// <param name="options">实际形体或材料编号。</param>
-private static AbilityDefinition DemoVariant(AbilityDefinition definition, string mode, JToken options)
-{
-    var result = mode is "modifiers" or "combined"
-        ? ConstructionMagnitudeEdits.Resize(definition, 1.6f, reprice: false)
-        : ConstructionEditing.Copy(definition);
-    if (mode is "trajectory" or "combined")
-    {
-        var flights = result.Root?.Operations?.Where(operation => operation.Kind == ConstructionOperationKind.Fly).ToArray();
-        if (flights?.Length != 1) throw new InvalidDataException("波形轨迹需要根部恰好一个实际飞行操作");
-        var flight = flights[0];
-        if (flight.Goal?.DirectArrival == true)
-            throw new InvalidDataException("原飞行声明直达，保留直达时无法增加波形路径");
-        Vector3 direction = new Vector3(flight.Vector[0], flight.Vector[1], flight.Vector[2]).normalized;
-        Vector3 side = flight.Path?.Space == ConstructionPathSpace.TargetLine ? Vector3.up :
-            direction == Vector3.zero ? Vector3.right :
-            Vector3.Cross(direction, Mathf.Abs(Vector3.Dot(direction, Vector3.up)) > .9f ? Vector3.right : Vector3.up).normalized;
-        var wave = ConstructionPathCurves.Wave(1f, side * .4f);
-        if (flight.Path == null)
-        {
-            wave.Forward = direction == Vector3.zero ? null : new[] { direction.x, direction.y, direction.z };
-            flight.Path = wave;
-        }
-        else
-            flight.Path.Additions = (flight.Path.Additions ?? Array.Empty<ConstructionPathTerm>())
-                .Append(new ConstructionPathTerm { Keys = wave.Keys, Loop = wave.Loop }).ToArray();
-    }
-    if (mode == "cross-form")
-    {
-        string form = (string)options["form"];
-        RequireDemoContact(form);
-        if (result.Root == null)
-            result = BodyConstructionEdits.Project(result, new BodyProjection
-                { Form = form, Resource = result.Resource, Cost = result.Cost });
-        else
-        {
-            if (result.Root.Form == form) throw new InvalidDataException("跨形态需要选择与原主体不同的形体");
-            result.Root.Form = form;
-        }
-    }
-    if (mode == "material")
-    {
-        var node = result.Root ?? throw new InvalidDataException("换材需要实际生成主体");
-        string choice = (string)options["matter"];
-        var parts = choice.Split(new[] { ':' }, 2);
-        var matter = AbilityMatters.Resolve(parts[0], parts.Length == 2 ? parts[1] : null, "换材");
-        if (AbilityMatters.Resolve(node.Matter, node.State, "原材料") == matter)
-            throw new InvalidDataException("换材需要不同的实际材料或物态：" + choice);
-        node.Matter = matter.Id;
-        node.State = matter.State;
-        node.FollowMatter = true;
-    }
-    if (mode == "structure")
-    {
-        var node = result.Root ?? throw new InvalidDataException("增加子部位需要实际主体");
-        string form = (string)options["child"] ?? node.Form;
-        RequireDemoContact(form);
-        int suffix = 1;
-        while (node.Children.Any(child => child.Id == "demo_part_" + suffix)) suffix++;
-        node.Children = node.Children.Append(new ConstructionNode
-        {
-            Id = "demo_part_" + suffix, Form = form, Matter = node.Matter, State = node.State,
-            FollowMatter = node.FollowMatter, Scale = .55f, Offset = new[] { .9f, 0f, 0f },
-            ActiveFrom = node.ActiveFrom, ActiveUntil = node.ActiveUntil, ContactRole = node.ContactRole,
-            ContactGroup = node.ContactGroup ?? "root", Contact = node.Contact, Impact = node.Impact
-        }).ToArray();
-    }
-    ConstructionEditing.Access.Validate(result);
-    return result;
-}
-
-/// <summary>采用与实际形体选择相同的要求，明确说明无法参与命中的资源。</summary>
-/// <param name="form">用户选中的实际形体。</param>
-private static void RequireDemoContact(string form)
-{
-    if (!FormResources.Ids.Contains(form) || FormResources.Load(form).Contacts.Length == 0)
-        throw new InvalidDataException("形体缺少实际接触形状：" + form);
 }
 
 /// <summary>仅加载仓库中的测试夹具，不保存或覆盖玩家世界。</summary>
@@ -2434,10 +2329,10 @@ private IEnumerator Record(JObject item, string folder)
     {
         Place(targetActor, caster.current_position.x + (float)offset[0],
             caster.current_position.y + (float)offset[1]);
-        ConstructedAbilityService.NotifyActorChanged(targetActor);
+        ActionSimulation.NotifyActorChanged(targetActor);
     }
     if (request["casterPosition"] is JArray)
-        ConstructedAbilityService.NotifyActorChanged(caster);
+        ActionSimulation.NotifyActorChanged(caster);
     owner.GetCultisys<Xian>().wakan = 10000;
     caster.setMana(10000, pClamp: false);
     if (owner.HasCultisys<Knight>()) owner.GetCultisys<Knight>().vigor = caster.stats[BaseStatses.MaxVigor.id];
@@ -2606,7 +2501,7 @@ private IEnumerator Record(JObject item, string folder)
     var palmDamage = palm ? queuedDamageLog.Select(JObject.FromObject).Where(hit => (long?)hit["cast"] == palmCast &&
         (long?)hit["target"] == enemies[0].id).ToArray() : Array.Empty<JObject>();
     bool palmReleased = palm && palmEnd.HasValue && !palmEnd.Value.Cancelled && !ActionBusy(caster.id) &&
-        !ConstructedAbilityService.TryGetBodyPose(caster.id, out _);
+        !ActionSimulation.TryGetBodyPose(caster.id, out _);
     bool palmConfirmed = palm && palmCast > 0 && palmHits.Length == 1 && palmDamage.Length == 1 &&
         (int?)palmDamage[0]["count"] == 1 && (int?)palmDamage[0]["lost"] > 0 && palmReleased;
     bool shield = (string)request["scene"] == "shield";
@@ -2655,7 +2550,7 @@ private IEnumerator Record(JObject item, string folder)
 private object ReadMotionFrame(string id, double time)
 {
     float[] Point(Vector3 value) => new[] { value.x, value.y, value.z };
-    var live = (IEnumerable)typeof(ConstructedAbilityService).GetField("casts", Flags).GetValue(null);
+    var live = (IEnumerable)typeof(ActionSimulation).GetField("casts", Flags).GetValue(null);
     var views = new List<FormVisualInstance>();
     var samples = new List<object>();
     foreach (object running in live)
@@ -2731,7 +2626,7 @@ private void CleanExecutions()
     executionCase++;
     // 原版云独立于瞬时施放；只清理本测试施法者的天气，避免跨演示继续降雨。
     Type weather =
-        typeof(ConstructedAbilityService).Assembly.GetType("Cultiway.Content.Skills.ConstructedRainClouds");
+        typeof(ActionSimulation).Assembly.GetType("Cultiway.Content.Skills.ConstructedRainClouds");
     var clouds = (IDictionary)weather.GetField("Clouds", Flags).GetValue(null);
     foreach (Cloud cloud in clouds.Keys.Cast<Cloud>().ToArray())
         if (caster != null && (long)clouds[cloud].GetType().GetField("Source", Flags).GetValue(clouds[cloud]) ==
@@ -3229,8 +3124,7 @@ private void TeachBattleSide(ActorExtend participant, JArray choices)
     {
         string unavailable = ConstructionSceneProblem(definition, battle: true);
         if (unavailable != null) throw new InvalidOperationException(unavailable);
-        ConstructedAbilityService.Register(definition);
-        ConstructedAbilityService.Learn(participant, definition.Id);
+        ActionLessons.Learn(participant, definition.Id);
     }
     foreach (var spell in choices.Where(spell => spell["construction"] == null))
     {

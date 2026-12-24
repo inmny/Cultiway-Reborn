@@ -39,7 +39,7 @@ def main():
     script = folder / 'input.script'
     body = Path(__file__).with_name('verify_delivery_authoring.script' if args.authoring else 'verify_ray_blocking.script') if args.authoring or args.blocking else Path(__file__).with_suffix('.script')
     headers = 'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\n' if args.authoring else ''
-    script.write_text(headers + helpers + '\ntry\n{\n' + body.read_text() + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);\n}\n')
+    script.write_text(headers + helpers + '\ntry\n{\n' + body.read_text() + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);\n}\n')
     write_json(folder / 'metadata.json', dict(version=version_stamp()[0], connection=connected))
     write_json(folder / 'result.json', dict(passed=False, status='running'))
     try:

@@ -45,7 +45,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>火镰借用现有三维屏障查询处理实体相撞。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>按整段火弧的实际形状取最先接触的敌方屏障。</summary>
         /// <param name="before">火弧前态，使用原版的相对地表高度。</param>
@@ -65,7 +65,7 @@ namespace Cultiway.Content.Skills
             AbilityCapsule end = after.At(after, 0f, after.A - BarrierWorldPoint(after.A));
             if (!FindBarrier(start, end, kingdom, source, null, false, out _, out at, out point, out Vector3 outward))
                 return false;
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             toward = -outward;
             return true;
         }

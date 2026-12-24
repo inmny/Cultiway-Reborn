@@ -28,7 +28,7 @@ using UnityEngine;
 const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 const string provider = "content.learned_spell_v4";
 const string fixture = "__FIXTURE__", archive = "__ARCHIVE__", stage = "__STAGE__";
-var assembly = typeof(ConstructedAbilityService).Assembly;
+var assembly = typeof(ActionSimulation).Assembly;
 Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
 var created = V4("SpellV4Creations");
 var abilities = V4("LearnedSpellV4Abilities");
@@ -64,7 +64,7 @@ List<Entity> Skills(ActorExtend actor)
 }
 string[] Known(ActorExtend actor) => Skills(actor).Select(Id).ToArray();
 void Learn(ActorExtend actor, string id) => Check((bool)abilities.GetMethod("TryLearn", F).Invoke(null, new object[] { actor, id }), "学会 " + id);
-void Process() => typeof(ConstructedAbilityService).GetMethod("ProcessCreation", F).Invoke(null, null);
+void Process() => typeof(SkillStudy).GetMethod("ProcessCreation", F).Invoke(null, null);
 object Capture(ActorExtend actor) => created.GetMethod("Capture", F).Invoke(null, new object[] { actor, actor.GetCultisys<Xian>().CurrLevel, false });
 object[] Candidate(object request, int seed)
 {
@@ -81,7 +81,7 @@ string Queue(ActorExtend actor, Func<JObject, bool> match)
     {
         var candidate = Candidate(request, seed);
         if (candidate == null || !match(JObject.FromObject(candidate[1]))) continue;
-        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", F).Invoke(null, new object[] { actor, seed }), "进入共用创法队列");
+        Check((bool)typeof(SkillStudy).GetMethod("TryQueueSpellCreation", F).Invoke(null, new object[] { actor, seed }), "进入共用创法队列");
         return (string)candidate[0];
     }
     throw new InvalidOperationException("未找到符合场景的种子");
@@ -102,15 +102,15 @@ string FromPractice(ActorExtend actor)
         var cadence = definition["Cadence"] as JObject;
         if ((string)definition["Basis"] != "v4.fireball" || (string)definition["Follow"] != "v4.poison_pool" ||
             (int)definition["On"] != 32 || cadence == null || (int)cadence["Layout"] != 3) continue;
-        var state = new ConstructedCreationState { Sequence = sequence - 1 };
+        var state = new SkillStudyState { Sequence = sequence - 1 };
         actor.AddComponent(state);
         var practice = new CultivationTriggerContext(actor, CultivationTriggerKind.ActiveTick, CultivationActivityKind.Meditation, 1);
         Check(CultivateMethods.TryDispatch(in practice), "从真实修炼入口取得四代创法机会");
-        state = actor.GetComponent<ConstructedCreationState>();
-        Check(state.Pending && state.Seed == seed && state.Origin == ConstructionCreationOrigin.Cultivation,
+        state = actor.GetComponent<SkillStudyState>();
+        Check(state.Pending && state.Seed == seed && state.Origin == SkillStudyOrigin.Cultivation,
             "修炼只受理请求并固定输入");
         CultivateMethods.TryDispatch(in practice);
-        Check(actor.GetComponent<ConstructedCreationState>().Sequence == sequence, "同月修炼没有叠加机会");
+        Check(actor.GetComponent<SkillStudyState>().Sequence == sequence, "同月修炼没有叠加机会");
         return (string)candidate[0];
     }
     throw new InvalidOperationException("未找到自然火球创法机会");
@@ -155,10 +155,10 @@ if (stage == "restart")
     ActorExtend restoredMage = World.world.units.get((long)expected["mage"]).GetExtend();
     var known = Handle(restoredFire, (string)expected["fireSpell"]);
     Check(known.Source.Name.value == (string)expected["fireName"], "本人已创术的编号和世界命名一起恢复");
-    var pending = restoredGuard.GetComponent<ConstructedCreationState>();
+    var pending = restoredGuard.GetComponent<SkillStudyState>();
     Check(pending.Pending || pending.LastAbility == (string)expected["guardSpell"], "未完成的四代创法恢复进队列或已由游戏处理");
     if (pending.Pending) Process();
-    Check(restoredGuard.GetComponent<ConstructedCreationState>().LastAbility == (string)expected["guardSpell"], "冷启动按受理输入创出同一招");
+    Check(restoredGuard.GetComponent<SkillStudyState>().LastAbility == (string)expected["guardSpell"], "冷启动按受理输入创出同一招");
     Process();
     Check(Known(restoredGuard).Count(id => id == (string)expected["guardSpell"]) == 1, "创法请求只完成一次");
     var restoredMagic = Handle(restoredMage, (string)expected["magicSpell"]);
@@ -221,11 +221,11 @@ if (stage == "battle")
         received.Add(Queue(left, d => (string)d["Basis"] == "v4.fireball"));
         knownIds.Add(left.Base.id);
         string technique = "Cultiway.Body.PalmPush";
-        ConstructedAbilityService.Learn(right, technique);
+        ActionLessons.Learn(right, technique);
         Learn(right, "v4.thunder_palm");
         fighters.Add((left, right));
     }
-    Check(ConstructedAbilityService.PendingCreations == 12, "混战前十二份四代请求进入共同队列");
+    Check(SkillStudy.PendingCreations == 12, "混战前十二份四代请求进入共同队列");
     foreach (var (left, right) in fighters)
     {
         foreach (var person in new[] { left, right })
@@ -279,7 +279,7 @@ if (stage == "battle")
     }
     frameMs.Sort();
     int damage = used.Values.Sum(running => running.Facts.Sum(fact => fact.HealthLost));
-    Check(ConstructedAbilityService.PendingCreations == 0, "共同逻辑周期已处理十二份四代请求");
+    Check(SkillStudy.PendingCreations == 0, "共同逻辑周期已处理十二份四代请求");
     Check(used.Count > 0 && damage > 0, "高境界角色自主施展新创组合并结算伤害");
     return new { passed = true, process, actors = actors.Count, dynamicCasts = used.Count, damage,
         seconds = World.world.getCurWorldTime() - began, frames = frameMs.Count,
@@ -296,7 +296,7 @@ Learn(fire, "v4.poison_pool");
 string fireSpell = FromPractice(fire);
 Check(!Known(fire).Contains(fireSpell), "等待中尚未授予成品");
 Process();
-Check(fire.GetComponent<ConstructedCreationState>().LastAbility == fireSpell, "正式队列授予游戏里组合的新招");
+Check(fire.GetComponent<SkillStudyState>().LastAbility == fireSpell, "正式队列授予游戏里组合的新招");
 var fireHandle = Handle(fire, fireSpell);
 string fireName = fireHandle.Source.Name.value;
 Check(!string.IsNullOrEmpty(fireName), "新招沿用人物命名流程");

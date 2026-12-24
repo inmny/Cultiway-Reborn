@@ -112,7 +112,7 @@ async Task FireFromBody(string spell, bool move = false)
     Place(source, 64.5f);
     source.flip = false;
     Place(enemy, 67f);
-    ConstructedAbilityService.NotifyActorChanged(source);
+    ActionSimulation.NotifyActorChanged(source);
     await Game.NextFrame();
     var entry = Handle(spell);
     float cost = SkillCastCost.CalculateStepDemand(entry.Source);
@@ -120,7 +120,7 @@ async Task FireFromBody(string spell, bool move = false)
     if (move)
     {
         Place(source, 65.5f);
-        ConstructedAbilityService.NotifyActorChanged(source);
+        ActionSimulation.NotifyActorChanged(source);
     }
     await Advance(1.25f);
     Check(starts.Count == 1 && starts[0].Error < .001f && spendings.Count == 1 && Mathf.Abs(spendings[0] - cost) < .002f &&
@@ -130,8 +130,8 @@ async Task FireFromBody(string spell, bool move = false)
             starts = starts.Select(value => new { point = value.Point.ToString(), value.Error }).ToArray() });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 YaoResourceService.MutationCommitted += Spent;
 try
 {
@@ -184,8 +184,8 @@ try
 finally
 {
     YaoResourceService.MutationCommitted -= Spent;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

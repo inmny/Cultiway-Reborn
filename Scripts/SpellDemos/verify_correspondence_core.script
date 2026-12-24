@@ -15,7 +15,7 @@ try
         relation.Effects == (ConstructionCorrespondenceEffects.Restoration | ConstructionCorrespondenceEffects.Force) &&
         relation.ActiveFrom == .2f && relation.ActiveUntil == .7f,
         "完整编译复制原对应，不读取随后编辑");
-    var copy = ConstructionEditing.Copy(definition);
+    var copy = AbilityDefinition.Copy(definition);
     copy.Root.Correspondence.Target = ConstructionCorrespondenceTarget.Source;
     Check(definition.Root.Correspondence.Target == ConstructionCorrespondenceTarget.Target &&
         AbilityCompiler.Compile(copy, false).HasCorrespondences, "来源端点与完整复制相互独立");
@@ -42,7 +42,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

@@ -32,7 +32,7 @@ void Contact(Cultiway.Content.Skills.ConstructedWorldContact value)
     var affected = World.world.GetTileSimple(value.X, value.Y);
     results.Add((value.X, value.Y, affected.posV3, !affected.Type.ocean));
 }
-Cultiway.Content.Skills.ConstructedAbilityService.WorldContactConfirmed += Contact;
+Cultiway.Content.Skills.ActionSimulation.WorldContactConfirmed += Contact;
 try
 {
     await FrameAppearance("terrain-before", point.x, point.y, 6f);
@@ -61,6 +61,6 @@ try
 }
 finally
 {
-    Cultiway.Content.Skills.ConstructedAbilityService.WorldContactConfirmed -= Contact;
+    Cultiway.Content.Skills.ActionSimulation.WorldContactConfirmed -= Contact;
     Config.paused = true;
 }

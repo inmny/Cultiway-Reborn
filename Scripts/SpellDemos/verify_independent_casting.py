@@ -49,8 +49,8 @@ def main():
         parser.error('找不到塑体进行中的正式档')
     restoring = cold or anchor_finish
     helpers = world_helpers(output, archive if restoring else fixture, restore=restoring)
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     scene = '' if restoring else Path(__file__).with_name('independent_casting_scene.script').read_text()
     if section in ('summon', 'artifact-spirit', 'natural-summon', 'prepare') or section in FILMS:

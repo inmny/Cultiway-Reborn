@@ -156,7 +156,7 @@ if (scenario == "city")
     total = 8;
     var city = World.world.cities.get(CityId());
     var worker = World.world.units.getSimpleList().Single(actor => actor.city == city &&
-        ConstructedAbilityService.Knows(actor.GetExtend(), "test.city-district-clean"));
+        ActionLessons.Knows(actor.GetExtend(), "test.city-district-clean"));
     city.addZone(Tile("routeBreak").zone);
     worker.setMana(worker.getMaxMana(), false);
     if (CollectiveProjectService.TryAssignRoutineJob(worker.GetExtend(), out string job))
@@ -182,7 +182,7 @@ else if (scenario == "facilities")
     destinationAnchor = Anchor("pavilion");
 }
 
-ConstructedAbilityService.WorldContactConfirmed += CityContact;
+ActionSimulation.WorldContactConfirmed += CityContact;
 try
 {
     var frame = await Measure(() => new[] { World.world.units.getSimpleList().Count }, Finished, AdvanceSamples);
@@ -212,6 +212,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.WorldContactConfirmed -= CityContact;
+    ActionSimulation.WorldContactConfirmed -= CityContact;
     Config.paused = true;
 }

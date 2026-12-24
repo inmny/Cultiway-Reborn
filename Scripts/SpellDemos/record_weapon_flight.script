@@ -314,7 +314,7 @@ try
               (artifactMove ? fees.Count == (array ? 1 : 0) : fees.Count == emissions && emissions > 0) &&
               (!array || biggestArray == Mathf.Clamp(Definition(artifact, id).GetInteger("effect_count"), 8, 96)) &&
               (artifactMove ? owner.GetItems().Contains(artifact) && owner.GetEquippedArtifacts().Contains(artifact) :
-                  ReferenceEquals(source.getWeapon(), weapon) && !ConstructedAbilityService.HasWeaponControl(source)),
+                  ReferenceEquals(source.getWeapon(), weapon) && !ActionSimulation.HasWeaponControl(source)),
             move.name + "完整拍到费用、实际作用和归还", new
             { mode, hits, health, remaining = target.data.health, emissions, arrows = projectilesSeen.Count,
                 fees = fees.ToArray(), biggestArray, returned, frames = frames.Count });
@@ -340,8 +340,8 @@ finally
     strikeStarted.GetRemoveMethod(true).Invoke(null, new object[] { onStrike });
     mutationField.SetValue(null, priorMutations);
     damageField.SetValue(null, priorDamage);
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     if (reader != null) UnityEngine.Object.Destroy(reader);
     if (native != null)
     {

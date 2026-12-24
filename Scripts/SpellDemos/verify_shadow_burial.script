@@ -11,7 +11,7 @@ void Grip(ConstructedShadowGrip fact)
 bool Controlled(Actor a) => BodyControlState.HasControl(a.id, BodyOccupancy.Stance);
 FormVisualInstance[] Shadows() => FormVisualScene.Instances.Where(v => v.Surface == "yin_shadow").ToArray();
 Vector3 Ground(FormVisualInstance value) => value.Transform.GetColumn(3);
-ConstructedAbilityService.ShadowGripChanged += Grip;
+ActionSimulation.ShadowGripChanged += Grip;
 var stats = new BaseStats();
 stats.addTag("frozen_ai");
 var steady = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.ShadowBurial.Steady") ??
@@ -79,6 +79,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ShadowGripChanged -= Grip;
+    ActionSimulation.ShadowGripChanged -= Grip;
     ReleaseChecks();
 }

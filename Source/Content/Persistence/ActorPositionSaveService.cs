@@ -103,10 +103,10 @@ internal static class ActorPositionSaveService
         }
 
         AbilityHeightField terrain = null;
-        if (area.HasValue && ConstructedAbilityService.GroundProvider != null && BodyLocomotion.SavedSurface != null)
+        if (area.HasValue && CombatTerrain.GroundProvider != null && BodyLocomotion.SavedSurface != null)
         {
-            terrain = ConstructedAbilityService.GroundProvider(area.Value);
-            ConstructedAbilityService.CaptureBodyObstacles?.Invoke(area.Value, terrain);
+            terrain = CombatTerrain.GroundProvider(area.Value);
+            CombatTerrain.CaptureBodyObstacles?.Invoke(area.Value, terrain);
             ConstructedActorImpulse.PublishTerrain(terrain);
         }
 

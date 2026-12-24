@@ -102,5 +102,5 @@ internal static partial class RoofPebbleCast {
 
     /// <summary>共同世界高度的地表基准。</summary>
     /// <param name="at">地图平面位置。</param>
-    internal static float GroundAt(Vector2 at) => ConstructedAbilityService.BodyTerrain?.Sample(at.x, at.y) ?? 0f;
+    internal static float GroundAt(Vector2 at) => CombatTerrain.BodyTerrain?.Sample(at.x, at.y) ?? 0f;
 }

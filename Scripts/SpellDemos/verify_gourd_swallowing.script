@@ -48,8 +48,8 @@ void Started(ConstructedCastStarted start)
 }
 
 WakanResourceService.RegisterMutationCommitted(Paid);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 try
 {
     var quietStats = new BaseStats();
@@ -124,7 +124,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
     payments.SetValue(null, previous);
 }

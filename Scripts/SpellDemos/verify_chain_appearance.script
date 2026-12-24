@@ -25,7 +25,7 @@ try
     ResetPeople();
     // 沿用 B19 的真实四段短链：旁观者靠近首段，但比下一名敌人离落点更远。
     Place(along, 66, 72.82f);
-    ConstructedAbilityService.NotifyActorChanged(along);
+    ActionSimulation.NotifyActorChanged(along);
     var expected = new[] { target, second, third, fourth };
     var measured = expected.Concat(new[] { along }).ToArray();
     var health = measured.Select(actor => actor.data.health).ToArray();
@@ -55,9 +55,9 @@ finally
 {
     beforeField.SetValue(null, beforeHandler);
     Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     ControllableUnit.clear(false);
 }

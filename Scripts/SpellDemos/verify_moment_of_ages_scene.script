@@ -60,9 +60,9 @@ void Changed(ConstructedWorldContact fact)
     plots.Add((fact.Action,fact.X,fact.Y,fact.Age,building?.id ?? 0L,
         building?.getHealth() ?? 0,building?.isRuin() == true,tile.main_type.id));
 }
-ConstructedAbilityService.AgingConfirmed += Aged;
-ConstructedAbilityService.EquipmentErosionConfirmed += Worn;
-ConstructedAbilityService.WorldContactConfirmed += Changed;
+ActionSimulation.AgingConfirmed += Aged;
+ActionSimulation.EquipmentErosionConfirmed += Worn;
+ActionSimulation.WorldContactConfirmed += Changed;
 bool law = WorldLawLibrary.world_law_old_age.isEnabled();
 WorldLawLibrary.world_law_old_age.toggle(false);
 var shieldAction = typeof(ActorExtend).GetField("action_before_be_attacked", F);
@@ -93,8 +93,8 @@ void LeaveScene()
 {
     WorldLawLibrary.world_law_old_age.toggle(law);
     shieldAction.SetValue(null, original);
-    ConstructedAbilityService.AgingConfirmed -= Aged;
-    ConstructedAbilityService.EquipmentErosionConfirmed -= Worn;
-    ConstructedAbilityService.WorldContactConfirmed -= Changed;
+    ActionSimulation.AgingConfirmed -= Aged;
+    ActionSimulation.EquipmentErosionConfirmed -= Worn;
+    ActionSimulation.WorldContactConfirmed -= Changed;
     ReleaseChecks();
 }

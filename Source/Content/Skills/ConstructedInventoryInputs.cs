@@ -53,7 +53,7 @@ internal sealed class ConstructedInventoryInputs : IDisposable
     internal static void Validate(CompiledAbility plan)
     {
         foreach (var input in plan.Inventory)
-            if (ModClass.L.ItemShapeLibrary.get(input.Shape) == null)
+            if (input.Shape != ConstructionInventoryInput.AnyMaterial && ModClass.L.ItemShapeLibrary.get(input.Shape) == null)
                 throw ConstructionReferences.Error("Inventory/" + input.Id, "物品形状不存在：" + input.Shape, resourceKind: "ItemShape", resourceId: input.Shape);
         var impacts = plan.Nodes.Select(node => node.Impact)
             .Concat(plan.Body?.Stages.Select(stage => stage.Impact) ?? Enumerable.Empty<CompiledConstructionImpact>())
@@ -86,7 +86,7 @@ internal sealed class ConstructedInventoryInputs : IDisposable
             foreach (var requirement in requirements)
             {
                 var group = selected[requirement.Id];
-                if (shape.shape_id != requirement.Shape || group.Count == requirement.Count) continue;
+                if ((requirement.Shape != ConstructionInventoryInput.AnyMaterial && shape.shape_id != requirement.Shape) || group.Count == requirement.Count) continue;
                 group.Add(item); left--; break;
             }
             if (left == 0) return true;
@@ -172,7 +172,7 @@ internal sealed class ConstructedInventoryInputs : IDisposable
     {
         if (!IsBorrowed(item)) return;
         if (!sessions.TryGetValue(item.GetComponent<SkillExecutionBodyLease>().execution, out var session)) return;
-        if (session.CastId != 0) ConstructedAbilityService.Cancel(session.CastId);
+        if (session.CastId != 0) ActionSimulation.Cancel(session.CastId);
         session.Dispose();
     }
 

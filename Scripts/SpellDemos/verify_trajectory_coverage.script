@@ -61,4 +61,4 @@ try
     File.WriteAllText(Path.Combine(folder,"coverage.json"),JsonConvert.SerializeObject(new{inventory,defaults,entries,missing},Formatting.Indented));
     return new{passed=missing.Count==0,closed=missing.Count==0?"基础来源和轨迹资料覆盖":"已导出真实覆盖缺口",missing,process=System.Diagnostics.Process.GetCurrentProcess().Id};
 }
-finally{ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;Config.paused=true;ControllableUnit.clear(false);}
+finally{ActionSimulation.ContactConfirmed-=Hit;ActionSimulation.CastEnded-=Ended;Config.paused=true;ControllableUnit.clear(false);}

@@ -4,7 +4,7 @@ Mesh[] Meshes() => FormVisualScene.Instances.Select(v => (Mesh)geometry.GetValue
     .Where(m => m != null && m.name == "Cultiway Water Discharge").ToArray();
 var waves = new List<ConstructedConduction>();
 void Wave(ConstructedConduction wave) => waves.Add(wave);
-ConstructedAbilityService.ConductionConfirmed += Wave;
+ActionSimulation.ConductionConfirmed += Wave;
 var snapshots = new List<object>();
 void Write(string failure = null) => File.WriteAllText(Path.Combine(folder, "checks.json"),
     JsonConvert.SerializeObject(new { passed = failure == null, checks, snapshots, failure,
@@ -208,7 +208,7 @@ try
 catch (Exception error) { Write(error.ToString()); throw; }
 finally
 {
-    ConstructedAbilityService.ConductionConfirmed -= Wave;
+    ActionSimulation.ConductionConfirmed -= Wave;
     if (mod != null) Call(mod, "SetGodView", false);
     Config.paused = true;
 }

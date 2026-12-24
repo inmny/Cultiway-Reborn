@@ -56,7 +56,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 first = new Contact(at, point, normal, allowed ? End.Wall : End.Boundary);
             }
 
-            if (ConstructedAbilityService.TryClipFlameElbow(from, to, kingdom, source,
+            if (ActionSimulation.TryClipFlameElbow(from, to, kingdom, source,
                     out float barrierAt, out Vector3 barrierPoint, out Vector3 toward) && barrierAt < first.Fraction)
                 first = new Contact(barrierAt, barrierPoint, toward, End.Barrier);
             return first;
@@ -66,7 +66,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
 namespace Cultiway.Content.Skills
 {
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>用共用三维屏障查询折焰首触，换回画布使用的离地高度。</summary>
         /// <param name="from">真实火舌起态。</param>
@@ -86,7 +86,7 @@ namespace Cultiway.Content.Skills
             var end = to.At(to, 0f, to.A - BarrierWorldPoint(to.A));
             if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point,
                     out Vector3 outward, allowWaterVeil: true)) return false;
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             toward = -outward;
             return true;
         }

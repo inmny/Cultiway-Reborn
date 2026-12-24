@@ -176,7 +176,7 @@ internal static partial class RoofPebbleCast
     private static void FindWalls(in AbilityCapsule first, in AbilityCapsule last, Bounds area, Kingdom kingdom,
         long sourceId, List<int> faces, ref Touch hit)
     {
-        foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(area, ConstructedAbilityService.BodyTerrain))
+        foreach (var obstacle in ActionSimulation.CaptureBodyEnvironment(area, CombatTerrain.BodyTerrain))
         {
             BodySurfaceMesh mesh = obstacle.Mesh;
             if (!mesh.Bounds.Intersects(area)) continue;
@@ -192,7 +192,7 @@ internal static partial class RoofPebbleCast
             }
         }
 
-        if (ConstructedAbilityService.TryClipRoofPebble(first, last, kingdom, sourceId,
+        if (ActionSimulation.TryClipRoofPebble(first, last, kingdom, sourceId,
                 out float fraction, out Vector3 contact, out Vector3 outward) &&
             Earlier(fraction, false, 0, hit))
             hit = new Touch(fraction, contact, outward, 0, false);

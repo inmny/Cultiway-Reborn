@@ -68,8 +68,8 @@ void Contact(ConstructedContact fact)
 {
     if (starts.Any(value => value.Fact.CastId == fact.CastId)) hits.Add(fact);
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 YaoResourceService.MutationCommitted += Spend;
 try
 {
@@ -114,7 +114,7 @@ try
     Vector3 before = Outlet();
     Check(Use(current, fired) && Pending(fired), "重新取得的器官入口可以施法");
     Place(source, 66f);
-    ConstructedAbilityService.NotifyActorChanged(source);
+    ActionSimulation.NotifyActorChanged(source);
     await Advance(.38f);
     var hit = starts.Single();
     Check(hit.Fact.CorrelationId == fired && spending.Count == 1 && Mathf.Abs(spending[0] - cost) < .002f &&
@@ -128,8 +128,8 @@ try
 finally
 {
     YaoResourceService.MutationCommitted -= Spend;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

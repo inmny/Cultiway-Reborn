@@ -36,17 +36,17 @@ def main():
         raise RuntimeError('代码晚于本游戏，请先退出这一独立进程')
     helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
     helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
-    helpers = helpers.replace('var service = typeof(ConstructedAbilityService);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nbool externalMove = ' + str(args.external).lower() + ';\nbool invalidStep = ' + str(args.invalid).lower() + ';\nvar service = typeof(ConstructedAbilityService);')
-    setup = Path(__file__).with_name('verify_body_joint.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+    helpers = helpers.replace('var service = typeof(ActionSimulation);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nbool externalMove = ' + str(args.external).lower() + ';\nbool invalidStep = ' + str(args.invalid).lower() + ';\nvar service = typeof(ActionSimulation);')
+    setup = Path(__file__).with_name('verify_body_joint.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
     source = Path(__file__).with_name('verify_ground_steps.script') if args.ground else Path(__file__).with_suffix('.script')
     configuration, verification = source.read_text().split('// NAMED_READY', 1)
     setup = setup.replace('var plan = AbilityCompiler.Compile(definition, false);', configuration + '\nvar plan = AbilityCompiler.Compile(definition, false);')
-    capture = Path(__file__).with_name('verify_joint_handoff.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+    capture = Path(__file__).with_name('verify_joint_handoff.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
     script = folder / 'input.script'
     fragment = setup + capture + verification
     if args.organ:
         fragment = Path(__file__).with_name('verify_organ_steps.script').read_text().replace('// ORGAN_CAPTURE', capture)
-    script.write_text(helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\n}\n')
+    script.write_text(helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\n}\n')
     try:
         result = baseline.call('run', str(script), '180000')
     except RuntimeError as error:

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>技能只请求真实脱手，原物品的地面状态和后续拾取由器物玩法维护。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>先核对真实持有和对抗，再提交器物状态，最后中止旧借用及发布本次结果。</summary>
     /// <param name="hit">短段复核后的真实器物接触。</param><param name="rule">显式脱手关系。</param>

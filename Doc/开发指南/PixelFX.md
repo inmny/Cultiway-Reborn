@@ -9,7 +9,7 @@
 | 招式的一次演出 | [毒矢画法](../../Source/Content/Combat/BasicSpells/VenomDartDrawing.cs)负责出手、飞行和触点。[毒矢玩法](../../Source/Content/Combat/SkillV4/VenomDartV4.cs)在确认伤害后才应用中毒，由状态画面接手。 |
 | 合批 | [地图画布](../../Source/Core/Visuals/WorldEffects/PixelWorldCanvas.cs)记录位置和形状。[共用画层](../../Source/Core/Visuals/WorldEffects/PixelWorldSharedLayers.cs)汇总相同世界节点、排序层和顺序的画布。像素轮廓、材质和裁边由显卡计算。 |
 | 修仙地图效果 | [突破演出](../../Source/Content/Visuals/BreakthroughDrawing.cs)从共用进阶入口读取仙道、魔法、骑士和妖修的成功结果，并按各自进度成形和退场。[常驻境界](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.cs)直接读取角色拥有的全部体系与灵根。[共用像素素材](../../Source/Content/Visuals/CultivationInk.cs)也用于闭关、灵根雨、飞行与灵穴征兆。 |
-| 万法阁 | [内置画法](../../Source/Content/Visuals/PixelFx/PixelFxPresentation.cs)与[创法组合](../../Source/Core/PixelFx/PixelComposition.cs)随模组编译。[形体预览](../../Source/Core/Visuals/Forms/FormPreviewViewport.cs)复用世界着色器。 |
+| 万法阁 | [内置画法](../../Source/Content/Visuals/PixelFx/PixelFxPresentation.cs)与[创法组合](../../Source/Core/PixelFx/PixelComposition.cs)随模组编译。[形体预览](../../Source/Core/Visuals/Forms/FormVisualScene.cs)复用世界着色器。 |
 | 可复用的材料 | [毒滴和毒斑](../../Content/ShaderSources/WorldEffectVenom.cginc)共用轮廓和明暗。火、雷、地表和天气画法由同一个着色器入口引用。 |
 
 世界规则负责时点、位置和接触结果。画法专注于从这些资料生成演出。新增效果先看现有形状、噪声、裁边和颜色写法能否组合，每种真实遮挡顺序保留自己需要的画层。
@@ -68,7 +68,7 @@ Cultiway 接入放在 `Source/Content/Visuals/PixelFx/`。已有动作事件提�
 
 接入层为每个确认事实保留稳定身份，用世界代次、施放、部位、动作轮次及实际结果编号识别。属于同一次接触的动作事件和结算事件关联后只生成一份接触反馈。后续扣血、反射和再次接触按各自身份交付。剑阵里的不同剑、同一敌人被多次击中以及反射后再次接触均能独立播放。
 
-复用 `CastStarted`、`ActionConfirmed`、`ContactConfirmed`、`QueuedDamageConfirmed`、`ClashConfirmed`、`ReflectionConfirmed`、`WorldContactConfirmed` 和 `CastEnded`。法宝、符箓和阵法保留各自的来源和触发规则，转换后走同一播放入口。 [动作事件](../../Source/Content/Skills/ConstructedAbilityActionEvents.cs) · [接触记录](../../Source/Content/Skills/ConstructedContact.cs) · [延迟伤害](../../Source/Content/Skills/ConstructedAbilityQueuedDamage.cs)
+复用 `CastStarted`、`ActionConfirmed`、`ContactConfirmed`、`QueuedDamageConfirmed`、`ClashConfirmed`、`ReflectionConfirmed`、`WorldContactConfirmed` 和 `CastEnded`。法宝、符箓和阵法保留各自的来源和触发规则，转换后走同一播放入口。 [动作事件](../../Source/Content/Skills/ActionSimulation.ActionEvents.cs) · [接触记录](../../Source/Content/Skills/ConstructedContact.cs) · [延迟伤害](../../Source/Content/Skills/ActionSimulation.QueuedDamage.cs)
 
 ## 挂点、时间和生命周期
 

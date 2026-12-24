@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>让举矛用自己的实体刃芯查询原有的敌方屏障。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>用共用三维扫掠读第一面屏障，返回真实拦截点及相对地表高度。</summary>
     /// <param name="before">当前飞行段起点的刃芯。</param>
@@ -22,7 +22,7 @@ public sealed partial class ConstructedAbilityService
         var start = new AbilityCapsule(0, BarrierWorldPoint(before.A), BarrierWorldPoint(before.B), before.Radius, null);
         var end = new AbilityCapsule(0, BarrierWorldPoint(after.A), BarrierWorldPoint(after.B), after.Radius, null);
         if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _)) return false;
-        point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         return true;
     }
 }

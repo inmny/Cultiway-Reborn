@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>檐砾只读有形挡术的首触点，挡术本身不受伤。</summary>
     /// <param name="from">石头上次的真实位置与厚度。</param>

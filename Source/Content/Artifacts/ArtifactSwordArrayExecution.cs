@@ -82,7 +82,7 @@ internal static class ArtifactSwordArrayExecution
         }
 
         internal bool Blocked(Vector3 from, Vector3 to, float radius) => Owner != null
-            ? ConstructedAbilityService.HasBladeBarrier(Owner, from, to, radius)
+            ? ActionSimulation.HasBladeBarrier(Owner, from, to, radius)
             : scene.FirstWall(new SpellFlightSegment(from, to), radius) <= 1 ||
               WorldSpellCast.FindSurface(scene, source, from, to, radius, 1, out _);
     }

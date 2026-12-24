@@ -57,8 +57,8 @@ def record(case, state, folder, baseline, connected):
     fragment = fragment.replace('stage = castId == 0 ? "正式施放前" : finished ? "全部实例自然结束" : "同一次真实投送",', 'stage = Stage(), metrics = Measure(),')
     fragment = fragment.replace('Check(paid && finished && !cancelled && hitCount > 0 && target.data.health < hp && Live() == null && !BodyControlState.IsBusy(source.id),\n        "同次正式受理、真实投送接触及全部自然结束", new { paid, hitCount, hp, health = target.data.health });',
                                 Path(__file__).with_name('record_erosion_checks.script').read_text())
-    fragment = fragment.replace('ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Contact; ConstructedAbilityService.CastEnded -= Finished;',
-                                'ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Contact; ConstructedAbilityService.CastEnded -= Finished;\n    ConstructedAbilityService.CastStarted -= Track; ConstructedAbilityService.AgingConfirmed -= Aged; ConstructedAbilityService.EquipmentErosionConfirmed -= Worn; ConstructedAbilityService.InventoryAgingConfirmed -= InventoryAged; WorldMaterialService.Changed -= Material; WorldLawLibrary.world_law_old_age.toggle(oldAgeLaw);')
+    fragment = fragment.replace('ActionSimulation.CastStarted -= Started; ActionSimulation.ContactConfirmed -= Contact; ActionSimulation.CastEnded -= Finished;',
+                                'ActionSimulation.CastStarted -= Started; ActionSimulation.ContactConfirmed -= Contact; ActionSimulation.CastEnded -= Finished;\n    ActionSimulation.CastStarted -= Track; ActionSimulation.AgingConfirmed -= Aged; ActionSimulation.EquipmentErosionConfirmed -= Worn; ActionSimulation.InventoryAgingConfirmed -= InventoryAged; WorldMaterialService.Changed -= Material; WorldLawLibrary.world_law_old_age.toggle(oldAgeLaw);')
     if any(name in fragment for name in ('Delivery(scenario)', 'DeliveryPositions(', 'DeliveryAim(')):
         raise RuntimeError('共同录像入口已改变，需要更新5.13接入')
     script = folder / 'input.script'

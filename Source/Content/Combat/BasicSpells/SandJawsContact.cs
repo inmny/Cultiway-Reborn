@@ -142,7 +142,7 @@ internal static partial class SandJawsCast
             phase = IsSolid(tile) ? "砂铰墙挡" : "砂铰到地界";
         }
 
-        if (cast.Local == null && ConstructedAbilityService.TryClipCrossBlades(from, to,
+        if (cast.Local == null && ActionSimulation.TryClipCrossBlades(from, to,
                 cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id,
                 out float barrier, out Vector3 surface) && barrier < first)
         {

@@ -151,7 +151,7 @@ internal sealed partial class BodyActionBinding
         if (SkillCasterContextService.Resolve(actor).Kind != SkillCarrierKind.Physical) return "PreviewBodyPhysical";
         if (body.isFlying() || action.HasSupportMotion && body.under_forces) return "PreviewBodyStance";
         if ((action.Part.IsJoint || action.Part.IsOrgan && action.HasNamedSupportMotion) &&
-            (body.isAffectedByLiquid() || body.position_height != 0f && !ConstructedAbilityService.OnSurface(body)))
+            (body.isAffectedByLiquid() || body.position_height != 0f && !ActionSimulation.OnSurface(body)))
             return "PreviewBodyStance";
         if (action.Part.IsJoint)
             return BodyJointBinding.TryCreate(body, action.Part.Id) != null ? null : "PreviewBodyJoint";
@@ -175,7 +175,7 @@ internal sealed partial class BodyActionBinding
     /// <param name="actor">实际来源。</param>
     /// <param name="moving">已受理的实际步法自行核对腾空和落地。</param>
     private static bool CanUseJoint(ActorExtend actor, bool moving = false) => !actor.Base.isFlying() && !actor.Base.isAffectedByLiquid() &&
-        (moving || actor.Base.position_height == 0f || ConstructedAbilityService.OnSurface(actor.Base)) &&
+        (moving || actor.Base.position_height == 0f || ActionSimulation.OnSurface(actor.Base)) &&
         SkillCasterContextService.Resolve(actor).Kind == SkillCarrierKind.Physical;
 
     /// <summary>提前解析实际需要的形体和握点，缺少资源时拒绝登记。</summary>
@@ -333,7 +333,7 @@ internal sealed partial class BodyActionBinding
                 problem = "PreviewBodyNamedFeet";
             return problem == null ? new BodyActionBinding(actor, action, direction, targetFoot, targetHeight, null) { Joint = joint } : null;
         }
-        if (action.HasSupportMotion && actor.position_height != 0f && !ConstructedAbilityService.OnSurface(actor))
+        if (action.HasSupportMotion && actor.position_height != 0f && !ActionSimulation.OnSurface(actor))
         {
             problem = "PreviewBodyStance";
             return null;
@@ -430,7 +430,7 @@ internal sealed partial class BodyActionBinding
             Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, aim, nativeHead,
             mountedOrgan ?? Organ?.Frame(Direction), Vector2.Distance(aimPoint, foot), support, aimOffset: aimOffset,
             joint: support?.Joint ?? Joint?.Frame(foot, Quaternion.AngleAxis(support?.Heading ?? 0f, Vector3.forward) * Facing,
-                ConstructedAbilityService.BodyTerrain, support), supportFit: supportFit);
+                CombatTerrain.BodyTerrain, support), supportFit: supportFit);
     }
 
     /// <summary>读取正式头图及其在身体帧中的实际位置，头部未提供时不造一个替代球体。</summary>
@@ -465,7 +465,7 @@ internal sealed partial class BodyActionBinding
         if (!actor.TryReadExtend(out var owner)) owner = actor.GetExtend();
         if (Joint == null) return InputProblem(owner, action, weapon, grip) == null;
         return CanUseJoint(owner, action.HasNamedSupportMotion) &&
-            (action.HasNamedSupportMotion || CanStart(Frame(ConstructedAbilityService.BodyFoot(actor), SpatialActorPose.Height(actor))));
+            (action.HasNamedSupportMotion || CanStart(Frame(ActionSimulation.BodyFoot(actor), SpatialActorPose.Height(actor))));
     }
 
     /// <summary>原地真实关节须先有自己的实际承托，受理前不支付。</summary>

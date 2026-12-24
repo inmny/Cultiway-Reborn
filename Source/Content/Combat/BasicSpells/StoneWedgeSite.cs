@@ -137,7 +137,7 @@ internal static partial class StoneWedgeCast
             fraction = at;
             stop = surface;
         }
-        if (ConstructedAbilityService.TryClipSweepRay(start, end, source.kingdom, source.id, out float barrierAt) &&
+        if (ActionSimulation.TryClipSweepRay(start, end, source.kingdom, source.id, out float barrierAt) &&
             barrierAt < fraction)
         {
             fraction = barrierAt;

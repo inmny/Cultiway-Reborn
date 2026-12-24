@@ -45,7 +45,7 @@ void Read(string run, string phase, FormVisualInstance? visual)
         contacts = shapes.Where(c => c.Node == 1).Select(c => c.Radius).ToArray() });
     File.WriteAllText(Path.Combine(folder, "timeline.json"), JsonConvert.SerializeObject(timeline, Formatting.Indented));
 }
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 try
 {
     Place(target, 70);
@@ -58,7 +58,7 @@ try
         Ready(source); Place(source, 64); Place(target, miss ? 14 : 70, miss ? 14 : 72);
         source.addAggro(target); target.addAggro(source);
         owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
-        ConstructedAbilityService.NotifyActorChanged(source); ConstructedAbilityService.NotifyActorChanged(target);
+        ActionSimulation.NotifyActorChanged(source); ActionSimulation.NotifyActorChanged(target);
         int hp = target.data.health; contacts.Clear(); started = null;
         bool used = ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("core.learned_skill", skill),
             new ActiveAbilityTarget(miss ? null : target, aim, selectionArea: new SkillTargetSelectionArea(true, aim, .1f)),
@@ -115,6 +115,6 @@ try
 finally
 {
     if (live != null && !live.Finished) live.Cancel();
-    ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended; ControllableUnit.clear(false); Config.paused = true;
+    ActionSimulation.CastStarted -= Started; ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended; ControllableUnit.clear(false); Config.paused = true;
 }

@@ -192,7 +192,7 @@ public static partial class WorldInfluence
         if (material is (Fire or Lightning) && water)
         {
             if (material == Fire && WorldMaterialService.HasGroundSpellWater(tile.pos))
-                ConstructedAbilityService.AddSteam(GroundCoverageV4.Centre(tile), .035f * power, now);
+                ActionSimulation.AddSteam(GroundCoverageV4.Centre(tile), .035f * power, now);
             if (material == Fire && WetSurface.Remove(World.world, tile)) return "steam";
             return null;
         }
@@ -269,7 +269,7 @@ public static partial class WorldInfluence
     internal static bool Ignite(WorldTile tile, double now)
     {
         if (!Allows(WorldImpact.Fire | WorldImpact.Surface) || Protected(tile) || tile.isOnFire() || !tile.Type.burnable ||
-            ConstructedAbilityService.PreventsNewFire(tile) || tile.hasBuilding()) return false;
+            ActionSimulation.PreventsNewFire(tile) || tile.hasBuilding()) return false;
         if (NativeFire) return tile.startFire() && tile.isOnFire();
         if (burning.ContainsKey(tile)) return false;
         CombatScorches.Mark(tile, 6);

@@ -39,7 +39,7 @@ try
             Place(target, 66.35f);
             Place(along, 65.4f, 72.42f);
             Place(outside, 65.4f, 73.65f);
-            foreach (Actor actor in new[] { target, along, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+            foreach (Actor actor in new[] { target, along, outside }) ActionSimulation.NotifyActorChanged(actor);
         }
         var definition = Convert(skills[i], out _);
         string name = definition.Root.Form + (boosted ? "-enhanced" : near ? "-near" : "");
@@ -71,9 +71,9 @@ try
 finally
 {
     Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     ControllableUnit.clear(false);
 }

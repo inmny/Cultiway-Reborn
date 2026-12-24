@@ -250,15 +250,13 @@ public class Manager : ICanInit
         WindowActorTargetFilter.CreateAndInit(WindowActorTargetFilter.Id, WindowActorTargetFilter.WindowSize);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Spells, nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
             actor => actor.GetExtend().GetLearnedSkillsInOrder().Count > 0 ||
-                     SourceGrantedSkillService.HasAny(actor.GetExtend()) ||
-                     Core.Skills.ConstructionEditing.Access.List(actor.GetExtend()).Count > 0,
+                     SourceGrantedSkillService.HasAny(actor.GetExtend()),
             Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show,
             _ => "Cultiway.Profile.SkillPage".Localize(), CreaturePageLayout.Catalog);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
         WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowSpellWorkshop.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
-        WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowMagicWebBrowser.ClearWorldState);
 

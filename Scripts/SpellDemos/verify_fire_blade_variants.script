@@ -69,7 +69,7 @@ async Task Play(int index, string trajectory = null)
     Place(center, 68);
     Place(flank, 68, index == 1 ? 73f : 77f);
     owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
-    foreach (var actor in new[] { source, center, flank }) ConstructedAbilityService.NotifyActorChanged(actor);
+    foreach (var actor in new[] { source, center, flank }) ActionSimulation.NotifyActorChanged(actor);
     float before = owner.GetCultisys<Xian>().wakan;
     int health = center.data.health, flankHealth = flank.data.health;
     var prior = casts.Count;
@@ -140,7 +140,7 @@ async Task Play(int index, string trajectory = null)
         hit = hits[0].TargetId, age = hits[0].Age });
 }
 
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 
 try
 {
@@ -152,9 +152,9 @@ finally
 {
     File.WriteAllText(Path.Combine(folder, "variants.json"), JsonConvert.SerializeObject(recordings, Formatting.Indented));
 
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

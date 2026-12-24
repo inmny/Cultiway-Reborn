@@ -118,6 +118,6 @@ internal static class KnightTechniqueStatuses
     internal static bool IsStanceCurrent(ActorExtend actor, KnightBoundWeaponStatus bound) =>
         bound.Technique != null && KnightTechniqueRuntimeService.IsCurrentTechniqueWeapon(actor, bound.Technique,
             bound.Weapon, ActorActionControl.IsBusy(actor.Base.id) &&
-                          ConstructedAbilityService.IsBodyControlledBy(actor.Base.id, bound.PreparationCastId));
+                          ActionSimulation.IsBodyControlledBy(actor.Base.id, bound.PreparationCastId));
 
 }

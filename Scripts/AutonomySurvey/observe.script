@@ -154,7 +154,7 @@ public class NaturalSurvey
         Tap("Core.Skills.ActiveAbilities.ActiveAbilityService","TryUse","Ability");
         Tap("Content.YaoBeasts.YaoAwakeningService","TryAwaken");
         Tap("Content.Sects.SectScriptureStudyService","TryStudy");
-        Tap("Content.Skills.ConstructedAbilityService","TryPracticeConstruction");
+        Tap("Content.Skills.ActionSimulation","TryPracticeConstruction");
         Tap("Content.MagicScrollStudyService","CompleteStudy");
         Tap("Content.MagicWebManager","TryPublish","Visit");
         Tap("Content.MagicWebManager","Learn","Visit");
@@ -171,7 +171,7 @@ public class NaturalSurvey
         Tap("Content.Combat.SkillV4.SpellV4Follow","TryCast");
         Tap("Content.Combat.SkillV4.LearnedSpellV4Abilities","TryLearn");
         Tap("Content.Combat.SkillV4.SpellV4Creations","TryRegister");
-        Tap("Content.Skills.ConstructedAbilityService","TryQueueCreation");
+        Tap("Content.Skills.SkillStudy","EnqueueCreation");
         observations = new Cultiway.Content.Testing.ExperimentEvents(
             e=>Count("made."+e.Process,e.Producer?.Base?.id ?? 0,e.OutputCount),
             e=>Count("advance."+e.Cultisys?.id+"."+e.ToLevel+"."+e.Kind,e.Actor?.Base?.id ?? 0),

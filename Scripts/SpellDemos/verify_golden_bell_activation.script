@@ -63,8 +63,8 @@ float Capacity() => Current().GetNumber("shield_current");
 bool Held() => owner.GetItems().Contains(bell) && owner.GetEquippedArtifacts().Contains(bell) &&
     !bell.HasComponent<SkillExecutionBodyLease>();
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += EndedBell;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += EndedBell;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -137,9 +137,9 @@ finally
 {
     Config.paused = true;
     payment.SetValue(null, previous);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= EndedBell;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= EndedBell;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

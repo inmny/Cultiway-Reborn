@@ -137,11 +137,11 @@ internal static class GustPalmCast
     internal static bool CanTranslate(Actor actor, Vector2 start, Vector2 end)
     {
         if (start.Equals(end)) return true;
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         float height = SpatialActorPose.Height(actor);
         Vector3 from = new(start.x, start.y, terrain?.Sample(start.x, start.y) ?? 0f);
         Vector3 to = new(end.x, end.y, terrain?.Sample(end.x, end.y) ?? 0f);
         return BodyLocomotion.CanTranslate(from, to, height, terrain) &&
-            ConstructedAbilityService.GroundMovementAllowed(actor, from, to, height);
+            ActionSimulation.GroundMovementAllowed(actor, from, to, height);
     }
 }

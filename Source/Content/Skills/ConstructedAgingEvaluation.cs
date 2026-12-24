@@ -11,7 +11,7 @@ using Friflo.Engine.ECS;
 namespace Cultiway.Content.Skills;
 
 /// <summary>自主选择只读取当前原人物、装备和库存，不提前提交任何损耗。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>只有明确损耗且没有其他既有用途时，才按当前可推进内容排除候选。</summary>
     /// <param name="plan">同一实际计划。</param>

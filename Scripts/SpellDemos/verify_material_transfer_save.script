@@ -2,7 +2,7 @@ var expected = JObject.Parse(File.ReadAllText(Path.Combine(folder, "saved-expect
 var world = new List<ConstructedWorldContact>(); var materials = new List<WorldMaterialChange>();
 void WorldHit(ConstructedWorldContact fact) => world.Add(fact);
 void Material(WorldMaterialChange fact) => materials.Add(fact);
-ConstructedAbilityService.WorldContactConfirmed += WorldHit; WorldMaterialService.Changed += Material;
+ActionSimulation.WorldContactConfirmed += WorldHit; WorldMaterialService.Changed += Material;
 try
 {
     World.world.save_manager.loadWorld(Path.Combine(folder, "successful-save"));
@@ -26,8 +26,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.WorldContactConfirmed -= WorldHit; WorldMaterialService.Changed -= Material;
-    ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.WorldContactConfirmed -= WorldHit; WorldMaterialService.Changed -= Material;
+    ActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended;
     File.WriteAllText(Path.Combine(folder, "events.json"), JsonConvert.SerializeObject(new { world, materials }, Formatting.Indented));
     Config.paused = true; ControllableUnit.clear(false);
 }

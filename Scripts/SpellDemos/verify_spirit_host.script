@@ -117,8 +117,8 @@ async Task CollectSouls(float needed)
     Check(Soul() >= needed, "通过真实战斗取得两次召唤所需魂魄", new { needed, stored = Soul() });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Finished;
 WakanResourceService.RegisterMutationCommitted(Paid);
 ActorExtend.RegisterActionOnKill(Killed);
 try
@@ -226,8 +226,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Finished;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Finished;
     payment.SetValue(null, previous);
     killsField.SetValue(null, previousKills);
 }

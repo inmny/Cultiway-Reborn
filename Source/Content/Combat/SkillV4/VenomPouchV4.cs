@@ -36,7 +36,7 @@ internal static class VenomPouchV4
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .42f;
-    private static float Floor(Vector2 point) => GroundAt(ConstructedAbilityService.BodyTerrain, point);
+    private static float Floor(Vector2 point) => GroundAt(CombatTerrain.BodyTerrain, point);
     private static float FlightTime(CastStep step) => TimeFor(Vector2.Distance(step.Origin, step.Aim));
     private static Vector3 Toss(in CastStep step, float age)
     {
@@ -64,7 +64,7 @@ internal static class VenomPouchV4
         {
             Vector3 foot = state.LastFeet.TryGetValue(candidate.Key, out Vector3 previous)
                 ? Vector3.Lerp(previous, candidate.Value, state.At) : candidate.Value;
-            if (foot.z > GroundReach || !OnSplashSurface(World.world, ConstructedAbilityService.BodyTerrain,
+            if (foot.z > GroundReach || !OnSplashSurface(World.world, CombatTerrain.BodyTerrain,
                     state.Allowed, point, foot, reach)) continue;
             Vector2 flow = (Vector2)foot - (Vector2)point;
             context.Emit(new SpellEvent(SpellEventKind.Actor, foot, candidate.Key, direction: flow.normalized));
@@ -110,7 +110,7 @@ internal static class VenomPouchV4
                 state.Shape = CreateDropShape(state.BodySize = radius);
             ReadFeet(cast, part, state, next.Position, Radius * WorldSpellEffects.GroundScale(next.Size) + 1f);
             Vector3 from = part.Frame.Position;
-            AbilityHeightField terrain = ConstructedAbilityService.BodyTerrain;
+            AbilityHeightField terrain = CombatTerrain.BodyTerrain;
             for (float start = part.Frame.Age; start < next.Age;)
             {
                 float end = Mathf.Min(next.Age, start + SweepStep);
@@ -173,7 +173,7 @@ internal static class VenomPouchV4
             float radius = Radius * WorldSpellEffects.GroundScale(frame.Size);
             float size = PouchArt.Size(frame);
             bool Allows(WorldTile tile) => tile != null && world.Cast.Allows(tile.posV3);
-            bool Wet(Vector2 target) => OnSplashSurface(World.world, ConstructedAbilityService.BodyTerrain,
+            bool Wet(Vector2 target) => OnSplashSurface(World.world, CombatTerrain.BodyTerrain,
                 Allows, point, target, radius);
             art.Drawing.BeginSpread(point, art.Normal, direction, result.Kind == SpellEventKind.Obstacle,
                 result.Kind == SpellEventKind.WaterReached, Floor, Wet);

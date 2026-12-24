@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>离手身体与其他施放共同推进和确认，不由人物原版回调抢先移动。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>离手与仍在施放的构造共用最早世界时间。</summary>
     /// <param name="now">本帧世界时间。</param>

@@ -28,7 +28,7 @@ internal static class FirePillarEffects
     internal static bool TryBlock(Vector3 centre, Vector3 foot, Kingdom kingdom, long source, float force,
         out Vector3 point)
     {
-        bool blocked = ConstructedAbilityService.InterceptSpellProjectile(centre, foot, 0f, kingdom, source, force, false,
+        bool blocked = ActionSimulation.InterceptSpellProjectile(centre, foot, 0f, kingdom, source, force, false,
             out var barrier);
         point = barrier?.Point ?? default;
         return blocked;

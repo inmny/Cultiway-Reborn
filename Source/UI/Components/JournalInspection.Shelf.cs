@@ -1,3 +1,5 @@
+using Cultiway.Content.Skills;
+using Cultiway.Core.Skills;
 using System;
 using System.Linq;
 using Cultiway.Content.Combat.SkillV4;
@@ -178,12 +180,19 @@ internal sealed partial class JournalInspection
             Place((RectTransform)button.transform, 2 + slot++ * step, 235, step - 4, 25);
     }
 
-    /// <summary>保留人物已掌握的手工构造，并在用户点按改造后才打开编辑器。</summary>
-    internal void ShowConstruction(string name, string summary, string id, Actor owner)
+    /// <summary>显示没有独立法体的动作与日用课程，沿用相同的题签和明细。</summary>
+    internal void ShowLesson(string id)
     {
         Close();
-        Add(T("Source"), owner.getName());
-        Present(name, summary, UiResources.GetSprite(UiIcons.Edit));
-        OfferEdit(() => WindowWanfaConstructionEditor.Open(id, owner));
+        var plan = ActionLessons.PlanFor(id);
+        string kind = T(plan.Body == null ? "Favorites" : "Designs");
+        string cost = plan.Cost > 0 ? $"{plan.Cost:0.##} {ConstructionPresentation.ResourceNames(plan)}" :
+            ConstructionPresentation.ResourceName("none");
+        Add(T("Resource"), cost);
+        Add(T("Cooldown"), string.Format(T("Seconds"), plan.Cooldown));
+        Add(T("Duration"), string.Format(T("Seconds"), plan.Lifetime));
+        foreach (var effect in ActionLessons.Explain(id).Split('\n').Skip(2))
+            if (!string.IsNullOrWhiteSpace(effect)) Add(T("Effect"), effect);
+        Present(LMTools.GetOrKey(ActionLessons.LessonName(id)), kind, ActionLessons.Icon(id));
     }
 }

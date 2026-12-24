@@ -86,8 +86,8 @@ string Stage()
         "  体积" + ((double)data["volume"]).ToString("0.00") + "  累计损耗" + ((double)data["lost"]).ToString("0.00");
 }
 
-ConstructedAbilityService.CastStarted += Track;
-ConstructedAbilityService.AgingConfirmed += Aged;
-ConstructedAbilityService.EquipmentErosionConfirmed += Worn;
-ConstructedAbilityService.InventoryAgingConfirmed += InventoryAged;
+ActionSimulation.CastStarted += Track;
+ActionSimulation.AgingConfirmed += Aged;
+ActionSimulation.EquipmentErosionConfirmed += Worn;
+ActionSimulation.InventoryAgingConfirmed += InventoryAged;
 WorldMaterialService.Changed += Material;

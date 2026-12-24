@@ -154,7 +154,7 @@ try
         if (value.SourceId == restored.id && value.AbilityId == fieldAsset.id)
             resumed.Add(value);
     }
-    ConstructedAbilityService.CastStarted += Started;
+    ActionSimulation.CastStarted += Started;
     try
     {
         int left = (int)saved["pearl"]["remaining"];
@@ -187,7 +187,7 @@ try
     }
     finally
     {
-        ConstructedAbilityService.CastStarted -= Started;
+        ActionSimulation.CastStarted -= Started;
     }
     return new { passed = true, process };
 }

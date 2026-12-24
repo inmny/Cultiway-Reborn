@@ -57,7 +57,7 @@ internal static class RoundThrowV4
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .56f;
 
-    private static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    private static float Floor(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
     private static float Distance(in CastStep step, float max) => Mathf.Clamp01((Vector2.Distance(step.Origin, step.Aim) + .22f) / max);
     private static float SnowDuration(CastStep step) => Mathf.Lerp(.24f, .42f, Distance(step, SnowballCast.Range));
     private static float RockDuration(CastStep step) => Mathf.Lerp(.30f, .54f, Distance(step, LobStoneCast.Range));
@@ -181,7 +181,7 @@ internal static class RoundThrowV4
             Vector2 middle = (part.Frame.Position + next.Position) * .5f;
             ReadBodies(world, part, middle, Vector2.Distance(part.Frame.Position, next.Position) * .5f + reach + 1.5f,
                 state.Current);
-            AbilityHeightField terrain = ConstructedAbilityService.BodyTerrain;
+            AbilityHeightField terrain = CombatTerrain.BodyTerrain;
             Vector3 from = part.Frame.Position;
             for (float start = part.Frame.Age; start < next.Age;)
             {

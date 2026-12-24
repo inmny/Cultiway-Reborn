@@ -34,8 +34,8 @@ def main():
             raise ValueError('冷启动需要原封未改的正式保存结果')
 
     helpers = world_helpers(output, world, restore=bool(archive))
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     if archive:
         # 读正式档前先登记录制中用于场地管理的状态，状态本身会随世界保存。
         load_at = helpers.index('Game.Resume();')

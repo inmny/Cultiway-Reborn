@@ -42,7 +42,7 @@ def main():
                 setup = setup.replace('ArtifactEquipMode.ForcedOperating', 'ArtifactEquipMode.Standby')
                 code = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.Persistence;\n' + helpers + '\ntry\n{\n' + setup
                 code += Path(__file__).with_name('verify_body_transform_save.script').read_text()
-                code += '\n}\nfinally { ConstructedAbilityService.ContactConfirmed -= Hit; Config.paused = true; }\n'
+                code += '\n}\nfinally { ActionSimulation.ContactConfirmed -= Hit; Config.paused = true; }\n'
             else:
                 code = Path(__file__).with_name('verify_body_transform_restart.script').read_text()
                 code = code.replace('BODY_TRANSFORM_FOLDER', str(folder.relative_to(PROJECT)))

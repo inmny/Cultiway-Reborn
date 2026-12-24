@@ -58,7 +58,7 @@ async Task Activate(Actor source, Actor target, Item bow, Entity sword, Entity a
             "原弓剩余冷却读回", new { cooling, original = (float)expected["bowCooldown"] });
     }
     Check(Flights() == 0 && sessions.Count == 0 && projectiles.Count == 0 && Projections() == 0 &&
-          !ConstructedAbilityService.IsWeaponBorrowed(source) && !ConstructedAbilityService.HasWeaponControl(source),
+          !ActionSimulation.IsWeaponBorrowed(source) && !ActionSimulation.HasWeaponControl(source),
         "换世界或重启后无遗留弓影、箭雨、剑影或御器占用",
         new { flights = Flights(), sessions = sessions.Count, projectiles = projectiles.Count, blades = Projections() });
     var artifacts = new List<Entity>();
@@ -185,7 +185,7 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
 }

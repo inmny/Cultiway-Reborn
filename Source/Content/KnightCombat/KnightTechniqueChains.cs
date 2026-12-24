@@ -97,15 +97,15 @@ internal static class KnightTechniqueChains
     /// <summary>所有兵器只订阅一次正式施放生命周期。</summary>
     internal static void Init()
     {
-        ConstructedAbilityService.CastStarted += Started;
-        ConstructedAbilityService.ActionConfirmed += Action;
-        ConstructedAbilityService.ContactConfirmed += Contact;
-        ConstructedAbilityService.ClashConfirmed += Clash;
-        ConstructedAbilityService.QueuedDamageConfirmed += Damage;
-        ConstructedAbilityService.CastEnded += Ended;
+        ActionSimulation.CastStarted += Started;
+        ActionSimulation.ActionConfirmed += Action;
+        ActionSimulation.ContactConfirmed += Contact;
+        ActionSimulation.ClashConfirmed += Clash;
+        ActionSimulation.QueuedDamageConfirmed += Damage;
+        ActionSimulation.CastEnded += Ended;
         CombatWorldService.TryLinkedTechnique += TryContinue;
         CombatWorldService.WeaponDistance = FightingRange;
-        ConstructedAbilityService.Recovering += Anticipate;
+        ActionSimulation.Recovering += Anticipate;
         ControlledCultivatorSkillControls.ReadLinks = PreviewLinks;
     }
 
@@ -149,7 +149,7 @@ internal static class KnightTechniqueChains
         state.Weapon = actor.getWeapon();
         state.Start = actor.current_position;
         state.Forward = KnightTechniqueRuntimeService.ResolveDirection(actor);
-        if (ConstructedAbilityService.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _, out _))
+        if (ActionSimulation.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _, out _))
             state.Forward = forward;
         state.Travel = default;
         state.Links = state.SelectedDepth;
@@ -230,7 +230,7 @@ internal static class KnightTechniqueChains
             ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.Normal, fact.WorldTime, fact.Stage,
                 fact.ForceApplied ? fact.VelocityChange : Vector3.zero);
         else if (fact.Result is ApplyAttackState.Block or ApplyAttackState.Deflect)
-            KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(fact.Position),
+            KnightWeaponStroke.Contact(actor, state.Cast, ActionSimulation.RelativeContact(fact.Position),
                 (Vector2)fact.Normal, fact.WorldTime, true, opposed: true);
     }
 
@@ -250,7 +250,7 @@ internal static class KnightTechniqueChains
         if (fact.GuardShape < 0 || fact.LeftSpent <= 0f) return;
         Actor source = World.world.units.get(fact.LeftSource);
         if (!Find(source, fact.LeftCast, out var state) || !WeaponCombatProfile.For(state.Technique.WeaponGroup).Impact) return;
-        KnightWeaponStroke.HammerBlocked(source, fact.LeftCast, ConstructedAbilityService.RelativeContact(fact.Position),
+        KnightWeaponStroke.HammerBlocked(source, fact.LeftCast, ActionSimulation.RelativeContact(fact.Position),
             (Vector2)fact.Normal, fact.WorldTime, fact.LeftRemaining <= 0f);
     }
 
@@ -269,7 +269,7 @@ internal static class KnightTechniqueChains
         Confirm(state, Result.Hit, target, time);
         Vector2 direction = (Vector2)normal;
         if (direction.sqrMagnitude < .01f) direction = state.Forward;
-        KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(point),
+        KnightWeaponStroke.Contact(actor, state.Cast, ActionSimulation.RelativeContact(point),
             direction.normalized, time, false, stage, target, velocity: velocity);
     }
 

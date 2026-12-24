@@ -323,9 +323,9 @@ async Task<ActiveAbilityHandle> QueueUpgrade(ActorExtend owner, string source, F
         var variation = Design(Field(first, "Item1"));
         object cadence = Field(variation, "Cadence");
         if (cadence == null || !match(cadence)) continue;
-        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", Flags)
+        Check((bool)typeof(SkillStudy).GetMethod("TryQueueSpellCreation", Flags)
             .Invoke(null, new object[] { owner, seed }), "送入修士正常创法队列");
-        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", Flags).Invoke(null, null);
+        typeof(SkillStudy).GetMethod("ProcessCreation", Flags).Invoke(null, null);
         string refined = Identity(variation);
         var handle = Handle(owner, refined, false);
         object previous = Design(Find(source));

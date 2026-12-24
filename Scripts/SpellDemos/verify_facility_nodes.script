@@ -52,8 +52,8 @@ bool Aim(ActiveAbilityHandle handle, Vector2 point, long key) =>
     ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, point,
         runtimeData: new SkillCastRuntimeData { CorrelationId = key }), ActiveAbilityUseOrigin.Script);
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Exited;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Exited;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -129,8 +129,8 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Exited;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Exited;
     mutations.SetValue(null, previous);
     ControllableUnit.clear(false);
 }

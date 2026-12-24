@@ -138,7 +138,7 @@ internal sealed partial class WorldSpellCast
                 var kingdom = world.AttackKingdom ?? caster.kingdom;
                 var start = new AbilityCapsule(0, origin, origin, .1f, null);
                 var finish = new AbilityCapsule(0, end, end, .1f, null);
-                if (ConstructedAbilityService.TryClipCrossBlades(start, finish, kingdom, caster.id, out float block, out _))
+                if (ActionSimulation.TryClipCrossBlades(start, finish, kingdom, caster.id, out float block, out _))
                     at = Min(at, block);
             }
             return at <= 1f ? Max(0f, at * distance - .2f) : distance;

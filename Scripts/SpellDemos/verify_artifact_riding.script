@@ -140,6 +140,6 @@ finally
 {
     if (Flying() && ControllableUnit.isControllingUnit(source)) Toggle();
     ControllableUnit.clear(false);
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

@@ -41,7 +41,7 @@ public readonly struct ConstructedInventoryAging
 }
 
 /// <summary>真实接触沿原库存和原寿命推进，不另造物件或结束产物。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>库存原物件已经接受额外进度。</summary>
     public static event Action<ConstructedInventoryAging> InventoryAgingConfirmed;

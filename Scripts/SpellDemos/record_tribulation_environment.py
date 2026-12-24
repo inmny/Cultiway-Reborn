@@ -31,8 +31,8 @@ def main():
     output = Path(tempfile.mkdtemp(prefix=f'tribulation-environment-film-{case}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     folder = Path(__file__).parent
     helpers = world_helpers(output, PROJECT / FIXTURE)
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     script.write_text(IMPORTS + helpers + f'\nconst string scene = "{case}";\n' +
                       (folder / 'record_independent_casting_camera.script').read_text() +

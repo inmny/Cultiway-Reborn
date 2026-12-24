@@ -39,7 +39,7 @@ public static partial class BodyActionGenerator
             ActiveUntil = duration * .7f, Impact = Exertion(request), Keys = new BodyMotionKey[times.Length],
             Responses = request.Responses?.Select(rule => rule == null ? null : new BodyResultResponse
                 { Result = rule.Result, RecoverFrom = rule.RecoverFrom, Seconds = rule.Seconds / request.Speed }).ToArray(),
-            Stages = BodyConstructionEdits.CopyStages(request.Stages, 1f / request.Speed)
+            Stages = CopyStages(request.Stages, 1f / request.Speed)
         };
         for (int i = 0; i < times.Length; i++)
             body.Keys[i] = new BodyMotionKey
@@ -47,7 +47,7 @@ public static partial class BodyActionGenerator
                 Id = i == 2 ? "strike" : i == times.Length - 1 ? "rest" : recovery && i == times.Length - 2 ? "recover.pose" : "pose." + i,
                 At = times[i] * duration, PartRotation = Values(axis * (angles[i] * amplitude))
             };
-        BodyConstructionEdits.AlignStageEnvelope(body);
+        AlignStageEnvelope(body);
         _ = new CompiledBodyAction(body, duration);
         return body;
     }

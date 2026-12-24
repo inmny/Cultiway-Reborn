@@ -30,13 +30,8 @@ public class BehWriteSkillbook : BehCityActor
         }
 
         bool wrote = false;
-        if (Randy.randomChance(.5f) &&
-            Skills.ConstructedAbilityService.TryPickBook(actor, out var firstTarget, out string firstId))
-            wrote = ScriptureWritingService.TryWriteConstruction(actor, firstTarget, firstId, out _);
-        else if (SectScriptureContributionPlanner.TryPickSkillbookTarget(actor, out var target, out var skill))
+        if (SectScriptureContributionPlanner.TryPickSkillbookTarget(actor, out var target, out var skill))
             wrote = ScriptureWritingService.TryWriteSkill(actor, target, skill, out _);
-        else if (Skills.ConstructedAbilityService.TryPickBook(actor, out var fallbackTarget, out string fallbackId))
-            wrote = ScriptureWritingService.TryWriteConstruction(actor, fallbackTarget, fallbackId, out _);
         if (wrote)
             Crafting.Workload.Complete(actor, "book");
         return BehResult.Continue;

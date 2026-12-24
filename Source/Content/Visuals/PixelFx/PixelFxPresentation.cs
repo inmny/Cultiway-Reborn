@@ -84,14 +84,14 @@ public sealed partial class PixelFxPresentation : ICanInit
         FormationField.Register(runtime.Registry);
         FormationInk.Register(runtime.Registry);
         runtime.Error += error => UnityEngine.Debug.LogException(error);
-        ConstructedAbilityService.CastStarted += Started;
-        ConstructedAbilityService.ActionConfirmed += Action;
-        ConstructedAbilityService.ContactConfirmed += Contact;
-        ConstructedAbilityService.ClashConfirmed += Clash;
-        ConstructedAbilityService.ReflectionConfirmed += Reflection;
-        ConstructedAbilityService.WorldContactConfirmed += WorldContact;
-        ConstructedAbilityService.QueuedDamageConfirmed += Damage;
-        ConstructedAbilityService.CastEnded += Ended;
+        ActionSimulation.CastStarted += Started;
+        ActionSimulation.ActionConfirmed += Action;
+        ActionSimulation.ContactConfirmed += Contact;
+        ActionSimulation.ClashConfirmed += Clash;
+        ActionSimulation.ReflectionConfirmed += Reflection;
+        ActionSimulation.WorldContactConfirmed += WorldContact;
+        ActionSimulation.QueuedDamageConfirmed += Damage;
+        ActionSimulation.CastEnded += Ended;
         PatchMapBox.RegisterActionOnClearWorld(Clear);
     }
 

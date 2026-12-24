@@ -31,6 +31,6 @@ File.WriteAllText(Path.Combine(folder, "expected.json"), JsonConvert.SerializeOb
     process, source = source.id, target = target.id, weapon = weapon.data.id, level = owner.GetCultisys<Knight>().CurrLevel,
     executions
 }, Formatting.Indented));
-ConstructedAbilityService.ContactConfirmed -= Hit;
-ConstructedAbilityService.CastEnded -= Ended;
+ActionSimulation.ContactConfirmed -= Hit;
+ActionSimulation.CastEnded -= Ended;
 return new { passed = true, process, executions };

@@ -56,7 +56,7 @@ public readonly struct ConstructedBodyFlight
 }
 
 /// <summary>离手身体运动的实际事件入口。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>在共同步骤确认后报告离手、接触及控制归还。</summary>
     public static event Action<ConstructedBodyFlight> BodyFlightChanged;

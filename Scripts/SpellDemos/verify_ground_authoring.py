@@ -36,7 +36,7 @@ def main():
     script = folder / (phase + '.script')
     script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\n' +
         helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\n' +
-        'Config.paused = true;\nConstructedAbilityService.ContactConfirmed -= Hit;\nConstructedAbilityService.CastEnded -= Ended;\n}\n')
+        'Config.paused = true;\nActionSimulation.ContactConfirmed -= Hit;\nActionSimulation.CastEnded -= Ended;\n}\n')
     write_json(folder / (phase + '-metadata.json'), dict(connection=connection))
     try:
         result = baseline.call('run', str(script), '180000')

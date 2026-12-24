@@ -26,7 +26,7 @@ async Task<object> Spill(AbilityCast cast, bool cut)
     double budget = 36d * Math.Pow(definition.Root.Scale, 3);
     float bellyRise = -1f, bellyFall = 1f;
     bool delayedByPose = false;
-    ConstructedAbilityService.WorldContactConfirmed += Land;
+    ActionSimulation.WorldContactConfirmed += Land;
     try
     {
         await Advance(1.24f);
@@ -103,5 +103,5 @@ async Task<object> Spill(AbilityCast cast, bool cut)
             "垂流结束后没有滞留的鲸身或水帘");
         return new { passed = true, checks };
     }
-    finally { ConstructedAbilityService.WorldContactConfirmed -= Land; }
+    finally { ActionSimulation.WorldContactConfirmed -= Land; }
 }

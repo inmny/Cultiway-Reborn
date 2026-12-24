@@ -43,7 +43,7 @@ internal static class GeyserLiftV4
         if (art == null || actor?.data == null ||
             !TryLiftSpeed(World.world, cast.Caster, actor, context.Result.Point, art.Order, Gain(art.Spread), out float speed))
             return;
-        ConstructedActorImpulse.BeginDirected(actor, Vector3.forward * speed, 0f, ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.BeginDirected(actor, Vector3.forward * speed, 0f, CombatTerrain.BodyTerrain);
         if (ConstructedActorImpulse.Owns(actor)) art.Watch(actor, speed);
     }
 

@@ -63,8 +63,8 @@ public static class YaoTribulationService
     {
         if (hooksRegistered) return;
         hooksRegistered = true;
-        ConstructedAbilityService.ContactConfirmed += OnStrikeContact;
-        ConstructedAbilityService.CastEnded += OnStrikeEnded;
+        ActionSimulation.ContactConfirmed += OnStrikeContact;
+        ActionSimulation.CastEnded += OnStrikeEnded;
         ActorExtend.RegisterActionOnDeath(self =>
         {
             long actorId = self.Base.data.id;
@@ -155,7 +155,7 @@ public static class YaoTribulationService
         var target = new ActiveAbilityTarget(actorBase, anchor,
             runtimeData: new SkillCastRuntimeData { CorrelationId = actorId });
         var hit = CombatDamageEffects.PrepareEffect(null, damage, element, damageOrigin: DamageOrigin.Primary);
-        long castId = ConstructedAbilityService.StartWorld(YaoTribulationConstruction.Strike(element), target, anchor, hit);
+        long castId = ActionSimulation.StartWorld(YaoTribulationConstruction.Strike(element), target, anchor, hit);
         if (castId != 0) pendingStrikes.Add(actorId, new PendingStrike(castId, damage, now + StrikeInterval));
         else tribulation.NextStrikeAt = now + StrikeInterval;
     }
@@ -224,7 +224,7 @@ public static class YaoTribulationService
     {
         if (!pendingStrikes.TryGetValue(actorId, out PendingStrike strike)) return;
         pendingStrikes.Remove(actorId);
-        ConstructedAbilityService.Cancel(strike.Cast);
+        ActionSimulation.Cancel(strike.Cast);
     }
 
     /// <summary>保存尚待接触的落雷；正式档仍保留已经结算的进度和下次应开始的时间。</summary>

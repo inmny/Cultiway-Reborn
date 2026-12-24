@@ -34,7 +34,7 @@ internal static class PatchConstructedProjectileBarrier
     [HarmonyPostfix, HarmonyPatch(typeof(Projectile), "start")]
     private static void Start(Projectile __instance, BaseSimObject pInitiator)
     {
-        ConstructedAbilityService.RememberProjectile(__instance, pInitiator);
+        ActionSimulation.RememberProjectile(__instance, pInitiator);
         NativeProjectileFlights.Started(__instance);
     }
 
@@ -55,7 +55,7 @@ internal static class PatchConstructedProjectileBarrier
             return false;
         }
         if (PatchKnightArrowFollows.IsTracked(__instance)) return true;
-        if (!ConstructedAbilityService.InterceptProjectile(__instance, from, to, out Vector3 hit)) return true;
+        if (!ActionSimulation.InterceptProjectile(__instance, from, to, out Vector3 hit)) return true;
         Position(__instance) = hit;
         Velocity(__instance) = speed;
         __instance.getCollided(hit);

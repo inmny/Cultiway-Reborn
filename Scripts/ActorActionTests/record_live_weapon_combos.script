@@ -27,7 +27,7 @@ owner.SetPowerLevel(5f);
 Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
 Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
 // 对比只改变站位。测试人物的下一次领悟留到两场交锋之后。
-owner.E.AddComponent(new ConstructedCreationState { NextOpportunity = World.world.getCurWorldTime() + 90d });
+owner.E.AddComponent(new SkillStudyState { NextOpportunity = World.world.getCurWorldTime() + 90d });
 Item held = Equip(hero, itemId);
 var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.LiveComboVeteran." + weapon) ??
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.LiveComboVeteran." + weapon)
@@ -188,9 +188,9 @@ for (int trial = 0; trial < rounds; trial++)
     try
     {
         foreach (var canvas in canvases) canvas.enabled = false;
-        ConstructedAbilityService.CastStarted += starts.Add;
-        ConstructedAbilityService.CastEnded += ends.Add;
-        ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+        ActionSimulation.CastStarted += starts.Add;
+        ActionSimulation.CastEnded += ends.Add;
+        ActionSimulation.QueuedDamageConfirmed += damage.Add;
         Cultiway.Core.Combat.CombatControl.Observed += ObserveControl;
         melee.action = data => ObserveAttack(data, swing(data));
         ranged.action = data => ObserveAttack(data, shooting(data));
@@ -282,9 +282,9 @@ for (int trial = 0; trial < rounds; trial++)
         Config.paused = true;
         Cultiway.Core.Combat.CombatControl.Observed -= ObserveControl;
         melee.action = swing; ranged.action = shooting;
-        ConstructedAbilityService.CastStarted -= starts.Add;
-        ConstructedAbilityService.CastEnded -= ends.Add;
-        ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+        ActionSimulation.CastStarted -= starts.Add;
+        ActionSimulation.CastEnded -= ends.Add;
+        ActionSimulation.QueuedDamageConfirmed -= damage.Add;
         PlayerConfig.setOptionBool("tooltip_units", tooltips);
         PlayerConfig.setOptionBool("talk_bubbles", talk);
         try { await Finish(); }

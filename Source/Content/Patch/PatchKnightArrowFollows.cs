@@ -152,14 +152,14 @@ internal static class PatchKnightArrowFollows
         }
         Action confirm = null;
         float radius = Mathf.Min(.15f, projectile.asset.size);
-        if (ConstructedAbilityService.FindFlightBarrier(from, to, radius, projectile.kingdom, arrow.Source,
+        if (ActionSimulation.FindFlightBarrier(from, to, radius, projectile.kingdom, arrow.Source,
                 12f, wall ? limit : float.PositiveInfinity, out float barrierAt, out Vector3 at, out confirm))
         {
             wall = true;
             limit = barrierAt;
             stop = at;
         }
-        if (ConstructedAbilityService.FindArrowGuard(from, to, radius, projectile.kingdom, arrow.Source, 12f,
+        if (ActionSimulation.FindArrowGuard(from, to, radius, projectile.kingdom, arrow.Source, 12f,
                 wall ? limit : float.PositiveInfinity, out Vector3 guardPoint, out Action guard))
         {
             wall = true;
@@ -240,7 +240,7 @@ internal static class PatchKnightArrowFollows
         if (source?.data == arrow.Identity && source.isAlive() && arrow.Strong && actor.isAlive())
         {
             float strength = arrow.Flight == KnightArrowFlight.Pierce ? 1.25f : 2.2f;
-            if (ConstructedAbilityService.ApplyLegacyGroundSlide(actor, source,
+            if (ActionSimulation.ApplyLegacyGroundSlide(actor, source,
                     arrow.Forward.x * strength, arrow.Forward.y * strength))
                 arrow.Confirm?.Invoke(new SpellEvent(SpellEventKind.Travelled, point, actor.id, strength, arrow.Forward), arrow.Forward);
         }

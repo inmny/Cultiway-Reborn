@@ -94,8 +94,8 @@ float ContactRadius(string id)
 Vector3 Pose(string id) => FormFor(id).Transform.GetColumn(3);
 bool HasForm(string id) => FormVisualScene.Instances.Any(value => value.Resource.Description.Id == id);
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += SealContact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += SealContact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -204,7 +204,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= SealContact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= SealContact;
     payment.SetValue(null, previous);
 }

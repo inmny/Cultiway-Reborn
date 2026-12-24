@@ -13,21 +13,18 @@ foreach (Actor actor in new[] { defender, striker })
     actor.setStatsDirty(); actor.updateStats();
     actor.setHealth(actor.getMaxHealth());
     actor.position_height = 0f;
-    ConstructedAbilityService.NotifyActorChanged(actor);
+    ActionSimulation.NotifyActorChanged(actor);
 }
 defender.addAggro(striker); striker.addAggro(defender);
 CameraAt(66.19f, 72.65f, 3.45f);
 await Advance(.15f);
 await Settle(2f);
 
-var strike = BodyActionCatalog.Create("test.body-guard.whole", "近身直掌", new BodyActionRequest
-{
-    Kind = BodyActionKind.Thrust, Effector = "hand.left", Seconds = .48f,
-    Responses = new[] {
-        new BodyResultResponse { Result = BodyActionResult.Blocked, RecoverFrom = "rest", Seconds = .12f },
-        new BodyResultResponse { Result = BodyActionResult.Contact, RecoverFrom = "rest", Seconds = .12f }
-    }
-});
+var strike = BodyActionCatalog.Load("palm-strike-motion");
+strike.Body.Responses = new[] {
+    new BodyResultResponse { Result = BodyActionResult.Blocked, RecoverFrom = "rest", Seconds = .12f },
+    new BodyResultResponse { Result = BodyActionResult.Contact, RecoverFrom = "rest", Seconds = .12f }
+};
 strike.Body.MatchDistance = false;
 strike.TargetRange = .55f;
 strike.Body.ActiveFrom = .15f;
@@ -36,9 +33,7 @@ foreach (var key in strike.Body.Keys.Skip(1).Take(3))
     key.Hand[1] -= .07f;
     key.Hand[2] += .10f;
 }
-ConstructedAbilityService.Register(strike);
-ConstructedAbilityService.Learn(striker.GetExtend(), strike.Id);
-ConstructedAbilityService.Learn(defender.GetExtend(), BodyActionCatalog.GuardId);
+ActionLessons.Learn(defender.GetExtend(), BodyActionCatalog.GuardId);
 
 bool Use(Actor actor, Actor target, string id)
 {
@@ -46,9 +41,11 @@ bool Use(Actor actor, Actor target, string id)
     actor.setStatsDirty(); actor.updateStats(); actor.cancelAllBeh();
     actor.attack_timer = 0f;
     var owner = actor.GetExtend();
-    var handle = new ActiveAbilityHandle("content.constructed", owner.E, id);
-    bool accepted = ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(target, target.GetSimPos()),
-        ActiveAbilityUseOrigin.Script);
+    var aim = new ActiveAbilityTarget(target,target.GetSimPos());
+    bool accepted = id == strike.Id
+        ? (bool)typeof(ActionSimulation).GetMethods(F).Single(m => m.Name == "Start" && m.GetParameters().Length == 4)
+            .Invoke(null,new object[]{owner,AbilityCompiler.Compile(strike),aim,ActiveAbilityUseOrigin.Script})
+        : ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.body_arts",owner.E,id), aim, ActiveAbilityUseOrigin.Script);
     actor.attack_timer = 999f;
     return accepted;
 }
@@ -128,12 +125,12 @@ async Task ObserveUntil(double until)
 }
 
 string video = startRecording("架掌挡住近身直掌", 12f);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Ended;
-ConstructedAbilityService.ActionConfirmed += Stage;
-ConstructedAbilityService.ClashConfirmed += Clash;
-ConstructedAbilityService.ContactConfirmed += Contact;
-ConstructedAbilityService.QueuedDamageConfirmed += Damage;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Ended;
+ActionSimulation.ActionConfirmed += Stage;
+ActionSimulation.ClashConfirmed += Clash;
+ActionSimulation.ContactConfirmed += Contact;
+ActionSimulation.QueuedDamageConfirmed += Damage;
 try
 {
     Check(Use(defender, striker, BodyActionCatalog.GuardId), "守方正式施展已学架掌");
@@ -145,12 +142,12 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ActionConfirmed -= Stage;
-    ConstructedAbilityService.ClashConfirmed -= Clash;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Damage;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ActionConfirmed -= Stage;
+    ActionSimulation.ClashConfirmed -= Clash;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.QueuedDamageConfirmed -= Damage;
     await Finish();
     File.WriteAllText(Path.Combine(folder, "guard.json"), JsonConvert.SerializeObject(new {
         video, began, health, lowestHealth, finalHealth = defender.data.health, sameAtClash, mainChanged,

@@ -90,7 +90,7 @@ public readonly struct ConstructedBodyConnection
 }
 
 /// <summary>在共同接触时点建立双方控制；绘制和预测不取得或归还凭据。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>实际建立、拒绝或解除后发布。</summary>
     public static event Action<ConstructedBodyConnection> BodyConnectionChanged;

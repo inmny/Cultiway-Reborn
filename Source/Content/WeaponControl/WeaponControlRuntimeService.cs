@@ -165,7 +165,7 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
         return WeaponControlRules.IsEligibleCultivator(Caster) &&
                !Caster.Base.isFlying() &&
                WeaponControlRuntimeService.IsCurrentWeapon(Caster.Base, Weapon) &&
-               !ConstructedAbilityService.HasWeaponControl(Caster.Base) &&
+               !ActionSimulation.HasWeaponControl(Caster.Base) &&
                !WeaponControlRuntimeService.IsCasting(Caster);
     }
 

@@ -55,7 +55,7 @@ try
                   !BodyControlState.HasControl(target.id, BodyOccupancy.LeftArm),
                 "只取得普通目标右臂，没有接管支撑、左臂或额外施法");
             await Advance(.06f);
-            var current = ConstructedAbilityService.GetBodyConnections().Single(r => r.CastId == relations[begin].CastId);
+            var current = ActionSimulation.GetBodyConnections().Single(r => r.CastId == relations[begin].CastId);
             BodyPose after = (BodyPose)Field(passive, "Pose");
             Check(Vector3.Distance(before.Hand, after.Hand) > .0005f &&
                   Vector3.Distance(current.SourcePoint, current.TargetPoint) < .0001f &&
@@ -103,7 +103,7 @@ try
                 target.updateStats();
                 await Advance(.08f);
                 Check(!BodyControlState.IsBusy(target.id) &&
-                      !ConstructedAbilityService.GetBodyConnections().Any(c => c.TargetId == target.id),
+                      !ActionSimulation.GetBodyConnections().Any(c => c.TargetId == target.id),
                     "普通目标换器时归还右臂，旧物品不继续受控");
             }
             if (sample == "passive-world")
@@ -115,7 +115,7 @@ try
                 await Game.WaitUntil(Boundary, 600);
                 Check(((IDictionary)service.GetField("passiveWeaponBodies", F).GetValue(null)).Count == 0 &&
                       !BodyControlState.IsBusy(oldSource) && !BodyControlState.IsBusy(oldTarget) &&
-                      ConstructedAbilityService.GetBodyConnections().Length == 0,
+                      ActionSimulation.GetBodyConnections().Length == 0,
                     "换世界清除普通持物联系并归还旧右臂凭据");
                 continue;
             }
@@ -139,10 +139,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.BodyConnectionChanged -= Related;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.CastEnded -= Quieten;
+    ActionSimulation.BodyConnectionChanged -= Related;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Quieten;
     Config.paused = true;
     ControllableUnit.clear(false);
 }

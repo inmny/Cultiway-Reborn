@@ -147,7 +147,7 @@ internal readonly struct CrossFallFootprint
         {
             if (!Blocks(cell.Tile)) continue;
             float top = (cell.Tile.top_type?.wall == true
-                    ? ConstructedAbilityService.BodyWallHeights?.Invoke(cell.Tile)?.y : null)
+                    ? CombatTerrain.BodyWallHeights?.Invoke(cell.Tile)?.y : null)
                 ?? Floor(cell.Point) + Mathf.Max(cell.Tile.Type.block_height, cell.Tile.top_type?.block_height ?? 0f);
             if (top < highest || top == highest && wall.HasValue &&
                 (cell.Point - Centre).sqrMagnitude >= (wall.Value.Point - Centre).sqrMagnitude) continue;
@@ -175,7 +175,7 @@ internal readonly struct CrossFallFootprint
     /// <summary>共用地表的绝对高度，原版平地为零。</summary>
     /// <param name="point">需要读取的世界位置。</param>
     /// <returns>实际地表的高度。</returns>
-    internal static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    internal static float Floor(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>只用原版的墙和实心地块属性判断阻挡。</summary>
     /// <param name="tile">待检查的原版格。</param>

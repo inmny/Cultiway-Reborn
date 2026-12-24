@@ -43,7 +43,7 @@ void Related(ConstructedBodyConnection fact)
         target = new[] { r.TargetPoint.x, r.TargetPoint.y, r.TargetPoint.z }
     }), Formatting.Indented));
 }
-ConstructedAbilityService.BodyConnectionChanged += Related;
+ActionSimulation.BodyConnectionChanged += Related;
 var quietStats = new BaseStats();
 quietStats.addTag("frozen_ai");
 var quiet = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.WeaponConnections.Quiet")
@@ -62,7 +62,7 @@ void Quieten(ConstructedCastEnded fact)
     actor.updateStats();
     actor.cancelAllBeh();
 }
-ConstructedAbilityService.CastEnded += Quieten;
+ActionSimulation.CastEnded += Quieten;
 
 /// <summary>仅准备一个现有持剑人，冻结自主行动但保留真实抗性和身体控制。</summary>
 /// <param name="x">世界横向位置。</param>
@@ -219,7 +219,7 @@ try
             if (sample == "deflect-withdraw")
             {
                 await Advance(.08f);
-                Check(!ConstructedAbilityService.GetBodyConnections().Any(r => r.CastId == began.CastId) &&
+                Check(!ActionSimulation.GetBodyConnections().Any(r => r.CastId == began.CastId) &&
                       relations.Any(r => r.CastId == began.CastId && r.State == ConstructedBodyConnectionState.Released && r.Reason == "Withdrawn"),
                     "横拨后收回时解除，不把拨压变成抓住拖拉");
             }
@@ -230,7 +230,7 @@ try
             float sourceAge = first.Age, targetAge = second.Age;
             float health = source.data.health;
             await Advance(Mathf.Max(.12f, second.Plan.Body.ActiveFrom - second.Age + .12f));
-            var state = ConstructedAbilityService.GetBodyConnections().Single(r => r.CastId == began.CastId);
+            var state = ActionSimulation.GetBodyConnections().Single(r => r.CastId == began.CastId);
             Check(first.Age > sourceAge && second.Age >= second.Plan.Body.ActiveFrom && second.Age > targetAge && state.Remaining < began.Remaining &&
                   (pressure ? Vector3.Distance(before.Hand, second.BodyPose.Value.Hand) > .0005f :
                       Vector3.Distance(before.Hand, second.BodyPose.Value.Hand) < .0001f) &&
@@ -258,14 +258,14 @@ try
                 target.setStatsDirty();
                 target.updateStats();
                 await Advance(.08f);
-                Check(!ConstructedAbilityService.GetBodyConnections().Any(r => r.CastId == began.CastId),
+                Check(!ActionSimulation.GetBodyConnections().Any(r => r.CastId == began.CastId),
                     "目标换器立即解除旧兵器关系");
             }
             if (sample == "deflect-reach")
             {
                 Place(target, targetStart.x + 3f, targetStart.y);
                 await Advance(.04f);
-                Check(!ConstructedAbilityService.GetBodyConnections().Any(r => r.CastId == began.CastId) &&
+                Check(!ActionSimulation.GetBodyConnections().Any(r => r.CastId == began.CastId) &&
                       relations.Any(r => r.CastId == began.CastId && r.State == ConstructedBodyConnectionState.Released && r.Reason == "OutOfReach"),
                     "对方移出真实臂长后解除拨压，不拉长手臂或拖回人物");
             }
@@ -295,10 +295,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.BodyConnectionChanged -= Related;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.CastEnded -= Quieten;
+    ActionSimulation.BodyConnectionChanged -= Related;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Quieten;
     Config.paused = true;
     ControllableUnit.clear(false);
 }

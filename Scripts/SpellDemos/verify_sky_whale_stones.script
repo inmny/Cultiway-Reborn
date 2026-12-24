@@ -15,7 +15,7 @@ async Task<object> Stones(AbilityCast cast)
     var stopped = new bool[3];
     var land = new Vector3[3];
     var around = Enumerable.Range(3, 3).ToArray();
-    ConstructedAbilityService.WorldContactConfirmed += Touch;
+    ActionSimulation.WorldContactConfirmed += Touch;
     try
     {
         await Advance(.16f);
@@ -56,5 +56,5 @@ async Task<object> Stones(AbilityCast cast)
         Check(!contacts.Any(hit => hit.Node >= 3) && touches.Count == 1, "碎石没有额外伤害面，只卷起一次");
         return new { passed = true, checks };
     }
-    finally { ConstructedAbilityService.WorldContactConfirmed -= Touch; }
+    finally { ActionSimulation.WorldContactConfirmed -= Touch; }
 }

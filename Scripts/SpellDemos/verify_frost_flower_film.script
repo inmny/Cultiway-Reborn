@@ -3,7 +3,7 @@ City city = cityFilm ? CreateFilmCity(64) : null;
 var flank = Make(74.88f);
 flank.setKingdom(target.kingdom);
 Place(flank, 74.88f, 72.5f);
-ConstructedAbilityService.NotifyActorChanged(flank);
+ActionSimulation.NotifyActorChanged(flank);
 if (recordView == "worldfall") await WaitForWorldfallDraw();
 var type = WorldfallType();
 var mod = type?.GetProperty("Instance", F)?.GetValue(null);
@@ -74,8 +74,8 @@ try
 finally
 {
     if (cameraSettings != null) cameraSettings.GetType().GetField("TimeMode", F).SetValue(cameraSettings, previousTimeMode);
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     Config.paused = true;
     ControllableUnit.clear(false);
 }

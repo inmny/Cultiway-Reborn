@@ -61,8 +61,8 @@ def main():
                 if restoring else 'JObject saved = null;\n')
     helpers = world_helpers(output, world, restore=restoring)
     if args.section in ARCHIVE_SECTIONS or args.section in FILM_SECTIONS:
-        helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-        helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+        helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+        helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script.write_text(IMPORTS + 'using Cultiway.Content.CreatureCompositions.ActiveAbilities;\n'
                       + helpers
                       + f'const string section = "{args.section}";\n'

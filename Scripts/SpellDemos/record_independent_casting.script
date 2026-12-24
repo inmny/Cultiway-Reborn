@@ -104,9 +104,9 @@ bool Finished(long id, bool cancelled) => unit.TryGetValue(id, out var started) 
     exits.Any(exit => exit.CastId == started.Fact.CastId && exit.Cancelled == cancelled);
 Vector3 Origin(long id) => (Vector3)Field(unit[id].Run, "LastSourceFoot");
 bool carrierGone = false, moved = false;
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
-ConstructedAbilityService.CastEnded += Exited;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
+ActionSimulation.CastEnded += Exited;
 try
 {
     await OpenView(enemy, centre);
@@ -227,9 +227,9 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.CastEnded -= Exited;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.CastEnded -= Exited;
     ControllableUnit.clear(false);
     CloseView();
     events.AddRange(unit.Values.Select(value => new { kind = "cast", value.Fact.CastId, value.Fact.WorldTime,

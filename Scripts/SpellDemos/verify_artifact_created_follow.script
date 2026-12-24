@@ -33,7 +33,7 @@ const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFla
 const string fixture = "__FIXTURE__", selection = "__CASES__";
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "artifact-circle-patterns");
 Directory.CreateDirectory(output);
-var assembly = typeof(ConstructedAbilityService).Assembly;
+var assembly = typeof(ActionSimulation).Assembly;
 Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
 var created = V4("SpellV4Creations");
 var abilities = V4("LearnedSpellV4Abilities");

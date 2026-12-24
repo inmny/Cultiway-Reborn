@@ -60,7 +60,7 @@ internal static class FormationSelfConstruction
             runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent { AttackerPowerLevel = emission.PowerLevel, DamageOrigin = emission.RuntimeData.DamageOrigin };
         force.BindAttacker(emission.Source);
-        return ConstructedAbilityService.StartPrepaid(emission.Source.a.GetExtend(), definition, target, emission.SourcePos,
+        return ActionSimulation.StartPrepaid(emission.Source.a.GetExtend(), definition, target, emission.SourcePos,
             emission.Payment, force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             formationFamily: family,
             reportPreview: emission.ReportPreview) ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

@@ -317,8 +317,8 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                             };
                         launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations, flight);
                         if (canPractice && first)
-                            ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
-                                context.WeaponAsset.group_id, construction, variant);
+                            SkillStudy.NotifyKnightPractice(context.Caster, context.Technique,
+                                context.WeaponAsset.group_id, variant);
                     }
                 }
                 if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
@@ -340,7 +340,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                 });
             };
         }
-        bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,
+        bool started = ActionSimulation.StartPrepaid(context.Caster, construction,
             target, null, payment, sourceInstance: sourceInstance,
             direction: direction, buildingContact: LegacyBuildingContact.ForWeapon(choice.Object as Building),
             selectionAlreadyChecked: true,

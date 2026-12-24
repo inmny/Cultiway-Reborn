@@ -24,10 +24,10 @@ def main():
         raise RuntimeError('代码晚于本游戏，请先退出这一独立进程')
     helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
     helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
-    helpers = helpers.replace('var service = typeof(ConstructedAbilityService);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ConstructedAbilityService);')
+    helpers = helpers.replace('var service = typeof(ActionSimulation);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ActionSimulation);')
     script = folder / 'input.script'
     fragment = Path(__file__).with_suffix('.script').read_text()
-    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\n}\n')
+    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\n}\n')
     try:
         result = baseline.call('run', str(script), '180000')
     except RuntimeError as error:

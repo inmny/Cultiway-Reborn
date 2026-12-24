@@ -23,7 +23,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
     private sealed class Learned
     {
         internal Entity Skill;
-        internal string Key, Title, Origin, Summary, Search, Construction;
+        internal string Key, Title, Origin, Summary, Search;
         internal bool Technique, Created;
     }
 
@@ -50,7 +50,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
             view.Preview, view.Preview, () => Inspection.Close(), learned: true);
     }
 
-    /// <summary>从当前人物重新取数，保留手工构造的改造入口和授予说明。</summary>
+    /// <summary>从当前人物重新取数，保留来源与授予说明。</summary>
     public static void Show(CreatureInfoPage page, Actor actor) => page.GetComponent<SkillPage>().Bind(actor);
 
     /// <summary>阅读位置只保存分类、查询和选中键。</summary>
@@ -73,15 +73,6 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
         entries.Clear();
         var owner = unit.GetExtend();
         foreach (var skill in owner.GetLearnedSkillsInOrder()) Add(skill, null);
-        foreach (var entry in ConstructionEditing.Access.List(owner))
-        {
-            string name = string.IsNullOrEmpty(entry.Name) ? "Cultiway.Construction.Unnamed".Localize() : LMTools.GetOrKey(entry.Name);
-            entries.Add(new Learned
-            {
-                Title = name, Construction = entry.Id, Key = "build/" + entry.Id, Search = name, Created = true,
-                Summary = string.Format("Cultiway.Construction.ActorDetail".Localize(), entry.Revision, entry.Forms)
-            });
-        }
         using var granted = new ListPool<SourceGrantedSkillPresentation>();
         SourceGrantedSkillService.Collect(owner, granted);
         foreach (var item in granted)
@@ -114,6 +105,10 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
                 search += " " + move.ResolveName();
             }
         }
+        else if (Cultiway.Content.Skills.ActionLessons.Contains(id))
+        {
+            summary ??= T(Cultiway.Content.Skills.ActionLessons.Martial(id) ? "Designs" : "Favorites");
+        }
         else if (SpellV4Catalog.TryGet(id, out var spell))
         {
             var element = SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(id)).GetName();
@@ -133,7 +128,6 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
     /// <summary>只为当前页读取图标和悬停提示。</summary>
     private static UiJournalCatalog<Learned>.Face Face(Learned item)
     {
-        if (item.Construction != null) return new(UiResources.GetSprite(UiIcons.Edit), item.Title, item.Summary);
         var skill = item.Skill;
         return new(SkillTooltip.DisplayIcon(skill.GetComponent<SkillContainer>()), item.Title, item.Summary,
             item.Created ? T("SealMark") : null, UiTheme.Current.Ink.Gold,
@@ -155,20 +149,19 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
         }
         catalog.Bind(entries.Where(item => catalog.Matches(item.Search) && (category switch
         {
-            1 => !item.Technique && item.Construction == null,
+            1 => !item.Technique,
             2 => item.Technique,
             3 => item.Created,
             _ => true
         })), T("Search"), T("NoMatch"));
     }
 
-    /// <summary>手工构造继续进入原编辑器，术式与战技在原地换演。</summary>
+    /// <summary>术式与战技在原地换演。</summary>
     private void Preview(Learned item)
     {
         Inspection.SelectSpell(item, () =>
         {
-            if (item.Construction == null) Inspection.ShowSkill(item.Skill, item.Origin);
-            else Inspection.ShowConstruction(item.Title, item.Summary, item.Construction, actor);
+            Inspection.ShowSkill(item.Skill, item.Origin);
         });
     }
 

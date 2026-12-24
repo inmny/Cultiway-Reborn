@@ -1,4 +1,4 @@
-ConstructedAbilityService.CastStarted += Started; WorldMaterialService.Changed += Changed;
+ActionSimulation.CastStarted += Started; WorldMaterialService.Changed += Changed;
 try
 {
     var plain = Target("pace-target", new ConstructionResidue()); await Cast(plain); await Advance(.23f);
@@ -39,7 +39,7 @@ try
 }
 finally
 {
-    WorldMaterialService.Changed -= Changed; ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
+    WorldMaterialService.Changed -= Changed; ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

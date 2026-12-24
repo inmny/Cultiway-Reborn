@@ -75,7 +75,7 @@ internal static class SearThreadV4
                 out Vector3 surface, out Vector2 away, out _);
             SpellEventKind blockedBy = SpellEventKind.Obstacle;
             Kingdom kingdom = world.AttackKingdom ?? world.Caster.kingdom;
-            if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, world.Caster.id,
+            if (ActionSimulation.TryClipCrossBlades(first, last, kingdom, world.Caster.id,
                     out float wardAt, out Vector3 ward) && wardAt < block)
             {
                 block = wardAt;

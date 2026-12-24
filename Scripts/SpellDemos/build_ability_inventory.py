@@ -51,7 +51,7 @@ PROCESSES = [
     ("Cultiway.Content.Sects.SectTreasureService", "宗门宝库借用", "贡献及借用权限允许时取得实际物品；能力仍由物品拥有", "来源转移", "Source/Content/Sects/SectTreasureService.cs"),
     ("Cultiway.Content.SpiritVeins.SpiritVeinManager", "灵脉与聚灵地", "世界生成、地形变化及每月演化；提供环境灵气，不是已登记的可施放阵法", "长期环境", "Source/Content/SpiritVeins/SpiritVeinManager.cs"),
     ("Cultiway.Content.Systems.Logic.TeleportArraySystem", "传送阵通行", "存在有效传送阵及通行请求时由设施系统维护", "长期设施", "Source/Content/Systems/Logic/TeleportArraySystem.cs"),
-    ("Cultiway.Content.Skills.ConstructedAbilityService", "修士自主创法与传承", "修炼、突破提供创法机会；生成实际构造并学习，可通过书籍和功法传承", "能力生成", "Source/Content/Skills/ConstructedAbilityCreation.cs"),
+    ("Cultiway.Content.Skills.ActionSimulation", "修士自主创法与传承", "修炼、突破提供创法机会；生成实际构造并学习，可通过书籍和功法传承", "能力生成", "Source/Content/Skills/ConstructedAbilityCreation.cs"),
     ("Cultiway.Content.Libraries.ElixirEffectGenerator", "丹药实际效果", "丹药原子组合成实际状态、数据收益或恢复行为；生成状态随实际丹药编号登记", "效果生成", "Source/Content/Libraries/ElixirEffectGenerator.cs"),
 ]
 

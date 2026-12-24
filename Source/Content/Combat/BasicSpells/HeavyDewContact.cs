@@ -13,7 +13,7 @@ internal static partial class HeavyDewCast
 
     /// <summary>从共用地面读取当前坐标的高度。</summary>
     /// <param name="point">地面投影。</param>
-    internal static float GroundAt(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    internal static float GroundAt(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>墙和实心格按原版属性进入扫描。</summary>
     /// <param name="tile">要检查的原版格。</param>
@@ -56,7 +56,7 @@ internal static partial class HeavyDewCast
             }
             else if (wall)
             {
-                Vector2? wallHeights = ConstructedAbilityService.BodyWallHeights?.Invoke(tile);
+                Vector2? wallHeights = CombatTerrain.BodyWallHeights?.Invoke(tile);
                 bottom = wallHeights?.x ?? bottom;
                 top = wallHeights?.y ?? bottom + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
             }

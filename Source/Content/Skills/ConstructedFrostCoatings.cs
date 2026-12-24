@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>只有实际查询过结霜的近处人物才采集模型，同一人物本轮共用一次采集。</summary>
     private static readonly Dictionary<long, BodySurfaceBinding> frostProbes = new();
@@ -85,7 +85,7 @@ public sealed partial class ConstructedAbilityService
     private void AppendFrostCoatings(double now)
     {
         if (frostCoatings.Count == 0) return;
-        FormResource resource = FormResources.Load("ice_shard");
+        FormResource resource = FormResources.Load(ActionStructures.Origin);
         for (int i = frostCoatings.Count - 1; i >= 0; i--)
         {
             FrostCoating mark = frostCoatings[i];

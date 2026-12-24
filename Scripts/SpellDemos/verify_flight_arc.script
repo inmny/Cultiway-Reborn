@@ -53,13 +53,13 @@ Check(Vector3.Distance(Position(replayArc), expectedArcReplay) < .00001f && Vect
 var readArc = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(arcDefinition));
 var readArcCast = Numeric(readArc, new GetHitEvent { Damage = 37 }); readArcCast.Advance(.09f, new Vector3(70, 72, .3f));
 Check(Vector3.Distance(Position(readArcCast), expectedArcReplay) < .00001f, "完整JSON读回保留实际弧线、朝向参照与速度交接");
-var invalidArc = ConstructionEditing.Copy(arcDefinition); invalidArc.Root.Operations[0].Path.Keys[1].At = -1;
+var invalidArc = AbilityDefinition.Copy(arcDefinition); invalidArc.Root.Operations[0].Path.Keys[1].At = -1;
 string invalidArcInput = JsonConvert.SerializeObject(invalidArc); bool arcRejected = false;
 try { AbilityCompiler.Compile(invalidArc, cache: false); } catch (InvalidDataException) { arcRejected = true; }
 Check(arcRejected && JsonConvert.SerializeObject(invalidArc) == invalidArcInput, "无效控制点在资料入口拒绝且不改输入");
 var arcStepType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityStep"); var arcStepConstructor = arcStepType.GetConstructors(F).Single();
 var arcBatch = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityBatch").GetMethod("Advance", F);
-var arcCasts = Enumerable.Range(0, 4).Select(_ => Numeric(ConstructionEditing.Copy(arcDefinition), new GetHitEvent { Damage = 37 })).ToArray();
+var arcCasts = Enumerable.Range(0, 4).Select(_ => Numeric(AbilityDefinition.Copy(arcDefinition), new GetHitEvent { Damage = 37 })).ToArray();
 Array arcSteps = Array.CreateInstance(arcStepType, arcCasts.Length);
 string ArcSnapshot(AbilityCast cast) => JsonConvert.SerializeObject(new { cast.Age, cast.Finished, position = XYZ(Position(cast)), velocity = XYZ(cast.Velocity(0)), progress = Field(State(cast), "PathProgress") });
 for (int i = 0; i < arcCasts.Length; i++)

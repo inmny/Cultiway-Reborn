@@ -91,7 +91,7 @@ Check(registered.Version >= 2 && registered.Migrations.Any(m => m.FromVersion ==
 var restoreReport = new SaveLoadReport();
 var payload = new JObject { ["formatVersion"] = SaveSectionRegistry<MapBox>.FormatVersion, ["sections"] = new JObject { ["ability_constructions"] = new JObject { ["version"] = 1, ["data"] = originalSave } } };
 Cultiway.ModClass.I.WorldSaves.World.Restore(World.world, payload.ToString(Formatting.None), restoreReport, "操作约定兼容检查");
-Check(restoreReport.Upgraded == 1 && Cultiway.Content.Skills.ConstructedAbilityService.Contains(oldDefinition.Id), "正式世界恢复入口升级旧构造并重新登记可用能力");
+Check(restoreReport.Upgraded == 1 && Cultiway.Content.Skills.ActionLessons.Contains(oldDefinition.Id), "正式世界恢复入口升级旧构造并重新登记可用能力");
 bool readOnly = false; try { ((IList<ConstructionOperationPort>)conditionalNeed.Inputs).Clear(); } catch (NotSupportedException) { readOnly = true; }
 Check(readOnly, "公开计划中的实际输入不能被工具改写");
 

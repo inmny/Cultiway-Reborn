@@ -4,9 +4,9 @@ var clashes = new List<ConstructedClash>();
 void Cracked(ConstructedMirrorCrack value) => cracks.Add(value);
 void Damaged(ConstructedCorrespondenceDamage value) => damage.Add(value);
 void Clashed(ConstructedClash value) => clashes.Add(value);
-ConstructedAbilityService.MirrorCrackConfirmed += Cracked;
-ConstructedAbilityService.CorrespondenceDamageConfirmed += Damaged;
-ConstructedAbilityService.ClashConfirmed += Clashed;
+ActionSimulation.MirrorCrackConfirmed += Cracked;
+ActionSimulation.CorrespondenceDamageConfirmed += Damaged;
+ActionSimulation.ClashConfirmed += Clashed;
 object[] Outcomes() => cracks.Select(c => (object)new
     { c.CastId, c.Part, c.WorldTime, mirror = c.MirrorPoint.ToString(), original = c.OriginalPoint?.ToString(),
       healthLoss = c.Settlement.HealthLost, shield = c.Settlement.ShieldAbsorbed }).ToArray();
@@ -72,8 +72,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.MirrorCrackConfirmed -= Cracked;
-    ConstructedAbilityService.CorrespondenceDamageConfirmed -= Damaged;
-    ConstructedAbilityService.ClashConfirmed -= Clashed;
+    ActionSimulation.MirrorCrackConfirmed -= Cracked;
+    ActionSimulation.CorrespondenceDamageConfirmed -= Damaged;
+    ActionSimulation.ClashConfirmed -= Clashed;
     ReleaseChecks();
 }

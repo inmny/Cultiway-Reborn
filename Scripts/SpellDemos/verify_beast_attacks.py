@@ -36,8 +36,8 @@ def main():
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
     camera = (scripts / "verify_wind_combat.script").read_text().split("object cameraSettings = null;", 1)[1]
     camera = "object cameraSettings = null;" + camera
-    camera = camera.replace("    ConstructedAbilityService.CastStarted -= Started;\n", "")
-    camera = camera.replace("    ConstructedAbilityService.CastEnded -= Ended;\n", "")
+    camera = camera.replace("    ActionSimulation.CastStarted -= Started;\n", "")
+    camera = camera.replace("    ActionSimulation.CastEnded -= Ended;\n", "")
     camera_position = "    World.world.camera.transform.position = new Vector3(65.7f, 72f, 0);\n"
     if args.record == "worldfall":
         camera = camera.replace("x = 61; x <= 76", "x = 58; x <= 80").replace("y = 66; y <= 79", "y = 63; y <= 84")

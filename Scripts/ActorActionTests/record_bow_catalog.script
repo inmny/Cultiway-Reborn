@@ -103,7 +103,7 @@ try
         try
         {
             foreach (var canvas in canvases) canvas.enabled = false;
-            ConstructedAbilityService.CastEnded += ends.Add;
+            ActionSimulation.CastEnded += ends.Add;
             Config.paused = false;
             while (World.world.getCurWorldTime() - began < 2.80)
             {
@@ -140,7 +140,7 @@ try
         finally
         {
             Config.paused = true;
-            ConstructedAbilityService.CastEnded -= ends.Add;
+            ActionSimulation.CastEnded -= ends.Add;
             try { await Finish(); }
             finally { foreach (var canvas in canvases) if (canvas != null) canvas.enabled = true; }
         }

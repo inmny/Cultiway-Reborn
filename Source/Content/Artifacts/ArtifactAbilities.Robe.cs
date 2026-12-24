@@ -311,7 +311,7 @@ public partial class ArtifactAbilities
         Vector2 push = (away.sqrMagnitude < .0001f ? Vector2.up : away.normalized) *
             (ability.GetNumber(ForceStrength) * context.effect_scale);
         Vector2 before = ConstructedActorImpulse.Velocity(attacker);
-        if (ConstructedAbilityService.ApplyLegacyGroundSlide(attacker, controller, push.x, push.y))
+        if (ActionSimulation.ApplyLegacyGroundSlide(attacker, controller, push.x, push.y))
         {
             Vector2 motion = (Vector2)ConstructedActorImpulse.Velocity(attacker) - before;
             ArtifactAreaDrawing.Show(context, DamageDiversion,

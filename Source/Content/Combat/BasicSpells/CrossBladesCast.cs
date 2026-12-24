@@ -104,7 +104,7 @@ internal static class CrossBladesCast
             stop = point;
             block = "交刃墙挡";
         }
-        if (ConstructedAbilityService.TryClipCrossBlades(start, end, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(start, end, kingdom, source,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt <= limit)
         {
             limit = shieldAt;

@@ -129,6 +129,12 @@ internal sealed partial class JournalInspection
         Close();
         string id = skill.SkillEntityAssetID;
         string name = entity.HasName ? entity.Name.value : null;
+        if (Cultiway.Content.Skills.ActionLessons.Contains(id))
+        {
+            ShowLesson(id);
+            if (!string.IsNullOrEmpty(origin)) Add(T("Source"), origin);
+            return;
+        }
         if (entity.TryGetComponent(out SpecializedActiveAbility special) && special.ProviderId == KnightTechniqueAbilityProvider.ProviderId)
         {
             var version = SpellV4Creations.Find(special.EntryId);

@@ -33,7 +33,7 @@ internal static class CreatureOrganCastingPosition
             return CreatureAppearanceService.TryGetAnchor(compiled, caster.Base, layerId, "cast", out Vector3 point)
                 ? point : null;
         if (!TryResolveWorld(caster.Base, compiled, selected.Organ, out Vector3 world)) return null;
-        world.z -= ConstructedAbilityService.BodyTerrain?.Sample(world.x, world.y) ?? 0f;
+        world.z -= CombatTerrain.BodyTerrain?.Sample(world.x, world.y) ?? 0f;
         return world;
     }
 
@@ -47,12 +47,12 @@ internal static class CreatureOrganCastingPosition
         if (BodyOrganBinding.ModelProvider == null)
         {
             if (!CreatureAppearanceService.TryGetAnchor(body, actor, layerId, "cast", out point)) return false;
-            point.z += ConstructedAbilityService.BodyFoot(actor).z - actor.position_height;
+            point.z += ActionSimulation.BodyFoot(actor).z - actor.position_height;
             return true;
         }
 
         point = default;
-        BodySurfacePose pose = ConstructedAbilityService.BodyCastingSurface(actor);
+        BodySurfacePose pose = ActionSimulation.BodyCastingSurface(actor);
         if (pose == null) return false;
         string organId = "organ:" + source.Organ.id;
         for (int i = 0; i < pose.Parts.Length; i++)

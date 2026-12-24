@@ -88,7 +88,7 @@ ActiveAbilityTargetMode.Point)
     internal static Meeting FindWall(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, Meeting nearest,
         MapBox map, Vector2 direction, List<int> faces)
     {
-        foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(bounds, ConstructedAbilityService.BodyTerrain))
+        foreach (var obstacle in ActionSimulation.CaptureBodyEnvironment(bounds, CombatTerrain.BodyTerrain))
         {
             BodySurfaceMesh mesh = obstacle.Mesh;
             if (!bounds.Intersects(mesh.Bounds)) continue;
@@ -125,7 +125,7 @@ ActiveAbilityTargetMode.Point)
     /// <summary>投影时使用离原版地表的真实高度，碰撞继续用世界高度。</summary>
     /// <param name="point">需要绘制的实际世界位置。</param>
     internal static float HeightAboveGround(Vector3 point) =>
-        point.z - (ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f);
+        point.z - (CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f);
 
     /// <summary>原版俯视投影把离地高度加到屏幕纵向。</summary>
     /// <param name="point">实际世界位置。</param>

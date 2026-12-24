@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
@@ -18,24 +19,24 @@ internal static class FormationCueConstruction
 {
     internal static bool Supports(Entity skill) => ShapeFor(skill).Family != null;
 
-    private static (string Family, string form, string matter, float scale, float height, float spin) ShapeFor(Entity skill) => skill switch
+    private static (string Family, string matter, float scale, float height, float spin) ShapeFor(Entity skill) => skill switch
     {
         var entry when entry == CoreFormationSkills.EarthWard =>
-            (CoreFormationEffectFamilies.Earth, "guard_seal", "earth", 1.35f, .10f, 0f),
+            (CoreFormationEffectFamilies.Earth, "earth", 1.35f, .10f, 0f),
         var entry when entry == CoreFormationSkills.EarthWardImpact =>
-            (CoreFormationEffectFamilies.Earth, "earth_wall_strata_rubble", "earth", .65f, .18f, 100f),
+            (CoreFormationEffectFamilies.Earth, "earth", .65f, .18f, 100f),
         var entry when entry == CoreFormationSkills.BalancedAdaptation =>
-            (CoreFormationEffectFamilies.Balanced, "entropy_guard", "entropy", 1f, .32f, -70f),
+            (CoreFormationEffectFamilies.Balanced, "entropy", 1f, .32f, -70f),
         var entry when entry == CoreFormationSkills.ReservoirOrb =>
-            (CoreFormationEffectFamilies.Condensed, "spirit_bolt", "wood", 1.46f, .75f, 80f),
+            (CoreFormationEffectFamilies.Condensed, "wood", 1.46f, .75f, 80f),
         var entry when entry == CoreFormationSkills.SpiritEcho =>
-            (CoreFormationEffectFamilies.Spiritual, "purification_surge", "spirit", .55f, .19f, -55f),
+            (CoreFormationEffectFamilies.Spiritual, "spirit", .55f, .19f, -55f),
         var entry when entry == CoreFormationSkills.IllusionDecoy =>
-            (CoreFormationEffectFamilies.Illusion, "pivot", "yin", .31f, 0f, 0f),
+            (CoreFormationEffectFamilies.Illusion, "yin", .31f, 0f, 0f),
         var entry when entry == CoreFormationSkills.InfantGuard =>
-            (CoreFormationEffectFamilies.Survival, "spirit_aegis", "yang", .66f, .32f, 48f),
+            (CoreFormationEffectFamilies.Survival, "yang", .66f, .32f, 48f),
         var entry when entry == CoreFormationSkills.ChaosRebirth =>
-            (CoreFormationEffectFamilies.Survival, "chaos_orb", "entropy", 1.7f, .43f, -95f),
+            (CoreFormationEffectFamilies.Survival, "entropy", 1.7f, .43f, -95f),
         _ => default
     };
 
@@ -44,7 +45,7 @@ internal static class FormationCueConstruction
     internal static SkillEmissionResult Emit(SkillEmission emission)
     {
         var skill = emission.SkillContainer;
-        (string family, string form, string matter, float scale, float height, float spin) = ShapeFor(skill);
+        (string family, string matter, float scale, float height, float spin) = ShapeFor(skill);
         if (family == null) return SkillEmissionResult.Rejected;
         if (emission.Sourceless || emission.Source.isRekt() || !emission.Source.isActor() ||
             !emission.Source.a.isAlive()) return SkillEmissionResult.Rejected;
@@ -67,7 +68,7 @@ internal static class FormationCueConstruction
             Root = new ConstructionNode
             {
                 PixelPainter = skill == CoreFormationSkills.IllusionDecoy ? ActorProjection.Afterimage : null,
-                Id = "cue", Form = form, Matter = matter, Scale = scale, Volume = 0f,
+                Id = "cue", Form = ActionStructures.Origin, Matter = matter, Scale = scale, Volume = 0f,
                 ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .58f,
                 Operations = new[]
                 {
@@ -89,7 +90,7 @@ internal static class FormationCueConstruction
             worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent { DamageOrigin = emission.RuntimeData.DamageOrigin };
         force.BindAttacker(emission.Source);
-        return ConstructedAbilityService.StartPrepaid(owner, definition, target, emission.SourcePos, emission.Payment,
+        return ActionSimulation.StartPrepaid(owner, definition, target, emission.SourcePos, emission.Payment,
             force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

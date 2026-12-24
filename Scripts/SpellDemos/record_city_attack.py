@@ -30,8 +30,8 @@ def main():
     draft = PROJECT / "Doc/技能系统全面重构/构造输入" / (name + ".json")
     (output / "source-definition.json").write_bytes(draft.read_bytes())
     helpers = world_helpers(output, PROJECT / FIXTURE)
-    helpers = helpers.replace("ConstructedAbilityService.CastEnded += Ended;", "")
-    helpers = helpers.replace("ConstructedAbilityService.ContactConfirmed += Hit;", "")
+    helpers = helpers.replace("ActionSimulation.CastEnded += Ended;", "")
+    helpers = helpers.replace("ActionSimulation.ContactConfirmed += Hit;", "")
     camera = (SCRIPTS / "verify_wind_combat.script").read_text()
     camera = camera[camera.index("void HideCameraOverlays()"):]
     input_script = output / "input.script"

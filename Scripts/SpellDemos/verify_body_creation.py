@@ -32,7 +32,7 @@ def main():
         if stage == 'prepare':
             helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
             helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
-            code = 'using Cultiway.Core.Persistence;\n' + helpers + '\ntry\n{\n' + Path(__file__).with_name('verify_body_creation.script').read_text() + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit; Config.paused = true;\n}\n'
+            code = 'using Cultiway.Core.Persistence;\n' + helpers + '\ntry\n{\n' + Path(__file__).with_name('verify_body_creation.script').read_text() + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit; Config.paused = true;\n}\n'
         else:
             code = Path(__file__).with_name('verify_body_creation_restart.script').read_text().replace('BODY_CREATION_FOLDER', str(folder.relative_to(PROJECT)))
         script = folder / (stage + '.script')

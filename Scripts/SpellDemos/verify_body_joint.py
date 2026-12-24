@@ -35,7 +35,7 @@ def main():
     helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
     helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
     helpers = helpers.replace('busy = BodyControlState.IsBusy(a.id)', 'busy = BodyControlState.IsBusy(a.id), attack = a.isAttackPossible(), height = a.position_height, liquid = a.isAffectedByLiquid(), control = ControllableUnit.isControllingUnit()')
-    helpers = helpers.replace('var service = typeof(ConstructedAbilityService);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ConstructedAbilityService);')
+    helpers = helpers.replace('var service = typeof(ActionSimulation);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ActionSimulation);')
     script = folder / 'input.script'
     fragment = Path(__file__).with_suffix('.script').read_text()
     if args.recovery or args.connection or args.authoring:
@@ -43,13 +43,13 @@ def main():
             ('verify_joint_connections.script', '// CONNECTION_READY') if args.connection else \
             ('verify_body_authoring.script', '// AUTHORING_READY')
         configuration, verification = Path(__file__).with_name(name).read_text().split(marker, 1)
-        setup = fragment.split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+        setup = fragment.split('ActionSimulation.CastEnded += Ended;', 1)[0]
         setup = setup.replace('var plan = AbilityCompiler.Compile(definition, false);', configuration + '\nvar plan = AbilityCompiler.Compile(definition, false);')
         setup = setup.replace('CombatStatusEffects.ApplyStatus(source, hold, 10000, source); source.updateStats(); source.cancelAllBeh();',
                               'if (!BodyControlState.IsBusy(source.id)) { CombatStatusEffects.ApplyStatus(source, hold, 10000, source); source.updateStats(); source.cancelAllBeh(); }')
-        capture = Path(__file__).with_name('verify_joint_handoff.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+        capture = Path(__file__).with_name('verify_joint_handoff.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
         fragment = setup + capture + verification
-    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\n}\n')
+    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\n}\n')
     try:
         result = baseline.call('run', str(script), '180000')
     except RuntimeError as error:

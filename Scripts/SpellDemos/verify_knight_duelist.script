@@ -1,7 +1,9 @@
 // 10.03：同一人和真实铁剑，按实际刃面核对蓄势重击与三段连斩。
 var technique = move == "committed" ? KnightTechniques.CommittedStrike : KnightTechniques.LegendaryFlurry;
-AbilityDefinition basis = ConstructionEditing.Access.Read(technique.id);
-CompiledBodyAction body = ConstructionEditing.Access.Validate(basis).Body;
+AbilityDefinition basis = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { "sword" });
+CompiledBodyAction body = AbilityCompiler.Compile(basis).Body;
 Check(body.WeaponForm == "sword" && body.StageCount == (move == "committed" ? 1 : 3) &&
       body.Construction.Relations.Any(r => r.FromAnchor == "edge"), "正式构造使用持剑刃面和独立作用段");
 
@@ -41,8 +43,8 @@ void Started(ConstructedCastStarted fact)
     Check(ReferenceEquals(Field(Field(running, "Body"), "Weapon"), original), "动作借用真实装备槽的同一把剑");
 }
 void Settled(ConstructedQueuedDamage fact) { if (fact.CastId == castId) damage.Add(fact); }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 try
 {
     var cases = move == "committed" ? new[] { "isolated", "supported" } : new[] { move };
@@ -109,10 +111,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

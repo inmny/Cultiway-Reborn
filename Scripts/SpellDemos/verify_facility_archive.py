@@ -49,8 +49,8 @@ def main():
     helpers = world_helpers(output, world, restore=True)
     first = helpers.index('for (int x = 60;' if loading else 'World.world.save_manager.loadWorld(fixture);')
     helpers = helpers[:first] + helpers[helpers.index('var holdStats =', first):]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     camera = Path(__file__).with_name('record_independent_casting_camera.script').read_text()
     camera = camera.replace('    await Advance(.15f);\n', '')
     recording = Path(__file__).with_name('record_archive_stage.script').read_text()

@@ -22,7 +22,7 @@ FormVisualInstance? Visual(AbilityCast cast,string form)
 ConstructedCastStarted? started=null;
 void Started(ConstructedCastStarted value){if(value.SourceId==source.id)started=value;}
 AbilityCast live=null;
-ConstructedAbilityService.CastStarted+=Started;
+ActionSimulation.CastStarted+=Started;
 try
 {
     foreach(var sample in samples)
@@ -35,7 +35,7 @@ try
         var skill=skills.First(s=>SkillContainerSignature.Build(s)==signature);
         Ready(source);Place(source,64);Place(target,70);source.addAggro(target);target.addAggro(source);
         owner.GetCultisys<Xian>().wakan=source.stats[BaseStatses.MaxWakan.id]*.8f;
-        ConstructedAbilityService.NotifyActorChanged(source);ConstructedAbilityService.NotifyActorChanged(target);
+        ActionSimulation.NotifyActorChanged(source);ActionSimulation.NotifyActorChanged(target);
         started=null;
         var chosen=sample.Self?source:target;
         bool used=ActiveAbilityService.TryUse(owner,new ActiveAbilityHandle("core.learned_skill",skill),
@@ -76,6 +76,6 @@ try
 finally
 {
     if(live!=null&&!live.Finished)live.Cancel();
-    ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;
-    ConstructedAbilityService.CastEnded-=Ended;ControllableUnit.clear(false);Config.paused=true;
+    ActionSimulation.CastStarted-=Started;ActionSimulation.ContactConfirmed-=Hit;
+    ActionSimulation.CastEnded-=Ended;ControllableUnit.clear(false);Config.paused=true;
 }

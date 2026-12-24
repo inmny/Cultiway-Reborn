@@ -63,7 +63,7 @@ async Task<ConstructedBodyConnection> Hold(string name, string part = "surface")
     await Game.WaitUntil(() => relations.Count > start, 900);
     Config.paused = true;
     await Game.WaitUntil(Boundary, 600);
-    ConstructedBodyConnection actual = ConstructedAbilityService.GetBodyConnections()
+    ConstructedBodyConnection actual = ActionSimulation.GetBodyConnections()
         .Single(c => c.CastId == relations[start].CastId);
     Check(actual.State == ConstructedBodyConnectionState.Active, name + "通过正式施放取得真实关系");
     object current = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
@@ -74,7 +74,7 @@ async Task<ConstructedBodyConnection> Hold(string name, string part = "surface")
     Check(part == "surface" || attachment == part, name + "实际连接点属于明确选择的装备", attachment);
     Vector2 sourceRoot = source.current_position, targetRoot = target.current_position;
     await Advance(.05f);
-    ConstructedBodyConnection maintained = ConstructedAbilityService.GetBodyConnections()
+    ConstructedBodyConnection maintained = ActionSimulation.GetBodyConnections()
         .Single(c => c.CastId == actual.CastId);
     Check(Vector3.Distance(maintained.SourcePoint, maintained.TargetPoint) < .0001f &&
           maintained.Remaining < actual.Remaining && source.current_position == sourceRoot &&
@@ -144,7 +144,7 @@ foreach (string part in new[] { "armor.helmet", "armor.chest", "armor.boots" })
 Vector2 unchangedRoot = target.current_position;
 Equip("armor_iron");
 await Advance(.06f);
-Check(!ConstructedAbilityService.GetBodyConnections().Any(c => c.CastId == armoured.CastId) &&
+Check(!ActionSimulation.GetBodyConnections().Any(c => c.CastId == armoured.CastId) &&
       relations.Any(c =>
           c.CastId == armoured.CastId && c.State == ConstructedBodyConnectionState.Released &&
           c.Reason == "EquipmentChanged") &&
@@ -322,7 +322,7 @@ if (worldfall == null)
     var none = await Hold("emptyTask");
     TaskTool("null", null);
     await Advance(.06f);
-    Check(ConstructedAbilityService.GetBodyConnections().Any(c => c.CastId == none.CastId),
+    Check(ActionSimulation.GetBodyConnections().Any(c => c.CastId == none.CastId),
         "原版空字符串和空值任务都没有持物，不误解除身体关系");
     await NativeRest();
     TaskTool("hoe", "hoe");
@@ -389,7 +389,7 @@ await Advance(.15f);
 var noTool = await Hold("emptyTask");
 TaskTool("null", null);
 await Advance(.06f);
-Check(ConstructedAbilityService.GetBodyConnections().Any(c => c.CastId == noTool.CastId),
+Check(ActionSimulation.GetBodyConnections().Any(c => c.CastId == noTool.CastId),
     "空字符串和空值都表示没有工具，普通任务切换不会误松手");
 await Advance(2.1f);
 Park();

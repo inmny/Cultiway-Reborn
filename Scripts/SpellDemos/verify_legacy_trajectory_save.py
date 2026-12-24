@@ -72,7 +72,7 @@ def main():
             helpers = helpers.split('Game.Resume();', 1)[0] + 'async Task Fire(' + fire
             setup = 'var curve=access.Read(curveId); var steps=access.Read(stepsId); string inputHash=(string)expectedInput["sha256"];\n'
             tail = body.split('// 正式施放及完成存读', 1)[1]
-            tail = tail.replace('Actor source=Make(64),enemy=Make(72,"wolf"); var owner=source.GetExtend(); owner.NewCultisys(Cultisyses.Xian); owner.GetCultisys<Xian>().level=2;', 'Actor source=World.world.units.getSimpleList().Single(a=>ConstructedAbilityService.Knows(a.GetExtend(),curveId)),enemy=World.world.units.getSimpleList().Single(a=>a.asset.id=="wolf" && a.current_position.x>60); var owner=source.GetExtend();')
+            tail = tail.replace('Actor source=Make(64),enemy=Make(72,"wolf"); var owner=source.GetExtend(); owner.NewCultisys(Cultisyses.Xian); owner.GetCultisys<Xian>().level=2;', 'Actor source=World.world.units.getSimpleList().Single(a=>ActionLessons.Knows(a.GetExtend(),curveId)),enemy=World.world.units.getSimpleList().Single(a=>a.asset.id=="wolf" && a.current_position.x>60); var owner=source.GetExtend();')
             ready = 'var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold");\nvoid Place(Actor a,float x,float y=72) { a.stopMovement(); a.stopForce(); a.batch.c_action_landed.Remove(a); a.current_position=new Vector2(x,y); a.setCurrentTile(World.world.GetTileSimple((int)x,(int)y)); a.updatePos(); }\nvoid Ready(Actor a) { CombatStatusEffects.RemoveStatus(a,hold); a.updateStats(); ControllableUnit.clear(false); ControllableUnit.setControllableCreature(a); a.attack_timer=0; }\n'
             body = body.split('try\n{', 1)[0] + ready + 'try\n{\n' + setup + tail
         script = folder / 'input.script'

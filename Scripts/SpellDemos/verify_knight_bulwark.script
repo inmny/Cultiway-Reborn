@@ -4,8 +4,10 @@ var technique = KnightTechniques.GuardianBulwark;
 string ability = technique.id + (swap ? ".Axe" : "");
 string equipment = swap ? "axe_iron" : "hammer_iron";
 var effect = Cultiway.ModClass.L.StatusEffectLibrary.get("KnightGuardianBulwark");
-var current = ConstructionEditing.Access.Read(ability);
-ConstructionEditing.Access.Validate(current);
+var current = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { swap ? "axe" : "hammer" });
+AbilityCompiler.Compile(current);
 Check(current.Root.Contact.MaximumTotal == 4 && current.Root.PreferWoundedAllies &&
       current.Root.IgnoreFormClashes && current.Root.Impact.Statuses.Single().Duration == 4f,
     "正式底稿保留四份保护和原状态时长");
@@ -65,8 +67,8 @@ DamageSettlement Incoming(Actor defender)
     hit.BindAttacker(target);
     return (DamageSettlement)typeof(GetHitEventSystem).GetMethod("Resolve", F).Invoke(null, new object[] { hit });
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += AtFirstContact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += AtFirstContact;
 try
 {
     Place(source, sourceX);
@@ -137,10 +139,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= AtFirstContact;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= AtFirstContact;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

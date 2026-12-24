@@ -68,7 +68,7 @@ try
         for (int i = 1; i <= 19; i++)
         {
             await Advance(.1f);
-            if (ConstructedAbilityService.TryGetBodyPose(source.id, out var pose))
+            if (ActionSimulation.TryGetBodyPose(source.id, out var pose))
             {
                 var terrain = CurrentGround();
                 float floor = terrain.Sample(pose.Foot.x, pose.Foot.y);
@@ -162,8 +162,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.setWorldSpeed("x1", false);
     Config.paused = true;

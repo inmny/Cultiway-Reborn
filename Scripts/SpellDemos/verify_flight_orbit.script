@@ -64,12 +64,12 @@ Check(Vector3.Distance(Position(curveCast), expectedChase) < .00001f && (float)F
 var restoredDefinition = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(goalDefinition));
 var restoredChase = ChaseCast(restoredDefinition, new Vector3(8, 0, 0)); restoredChase.Advance(.3f, new Vector3(8, 0, 0)); restoredChase.Advance(.4f, new Vector3(8, 3, 0));
 Check(Vector3.Distance(Position(restoredChase), expectedChase) < .00001f, "完整资料读回相同的追逐点偏移、曲线与接近方式");
-var mixedChase = ChaseDefinition(10); mixedChase.Root.Operations[0].Goal = ConstructionEditing.Copy(goalDefinition).Root.Operations[0].Goal;
+var mixedChase = ChaseDefinition(10); mixedChase.Root.Operations[0].Goal = AbilityDefinition.Copy(goalDefinition).Root.Operations[0].Goal;
 mixedChase.Root.Operations[0].Path = ConstructionPathCurves.Wave(.5f, Vector3.right * .2f); mixedChase.Root.Operations[0].Path.DistancePerSecond = 10;
 mixedChase.Root.Operations[0].Goal.Steering = new ConstructionFlightSteering { Side = .1f };
 var stepTypeChase = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityStep"); var stepConstructorChase = stepTypeChase.GetConstructors(F).Single();
 var batchChase = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityBatch").GetMethod("Advance", F);
-var chaseCasts = Enumerable.Range(0, 4).Select(_ => ChaseCast(ConstructionEditing.Copy(mixedChase), new Vector3(8, 0, 0))).ToArray();
+var chaseCasts = Enumerable.Range(0, 4).Select(_ => ChaseCast(AbilityDefinition.Copy(mixedChase), new Vector3(8, 0, 0))).ToArray();
 Array chaseSteps = Array.CreateInstance(stepTypeChase, chaseCasts.Length);
 string ChaseSnapshot(AbilityCast cast) => JsonConvert.SerializeObject(new { point = XYZ(Position(cast)), velocity = XYZ(cast.Velocity(0)), cruise = Field(State(cast), "ApproachSpeed"), progress = Field(State(cast), "PathProgress") });
 for (int i = 0; i < chaseCasts.Length; i++)

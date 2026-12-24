@@ -168,9 +168,9 @@ internal static partial class ConstructedActorImpulse
                     actor.velocity.y * actor.velocity_speed,
                     actor.velocity.z * massGravity), .3f * massGravity * massGravity)
         };
-        long generation = ConstructedAbilityService.BodyWorldGeneration;
-        if (recoverBody) motion.Body = ConstructedAbilityService.TakeBodyForCombat(actor, motion, prior?.Body);
-        if (generation != ConstructedAbilityService.BodyWorldGeneration) return;
+        long generation = ActionSimulation.BodyWorldGeneration;
+        if (recoverBody) motion.Body = ActionSimulation.TakeBodyForCombat(actor, motion, prior?.Body);
+        if (generation != ActionSimulation.BodyWorldGeneration) return;
         if (motion.Body != null)
         {
             motion.Arc = motion.Body.Flight.Arc;
@@ -180,16 +180,16 @@ internal static partial class ConstructedActorImpulse
         if (prior?.Body != null)
         {
             if (motion.Body != null && ReferenceEquals(prior.Body.Lease, motion.Body.Lease))
-                ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(prior.Body,
+                ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(prior.Body,
                     ConstructedBodyFlightState.Cancelled, now, "ReplacedByHit", null, 0));
             else CancelBodyOwnership(prior, "ExternalForce");
         }
-        if (motion.Body != null && generation == ConstructedAbilityService.BodyWorldGeneration &&
+        if (motion.Body != null && generation == ActionSimulation.BodyWorldGeneration &&
             motions.TryGetValue(motion.ActorId, out Motion current) && ReferenceEquals(current, motion))
         {
             CommitBody(motion.Body, now, terrain);
-            if (generation != ConstructedAbilityService.BodyWorldGeneration) return;
-            ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(motion.Body,
+            if (generation != ActionSimulation.BodyWorldGeneration) return;
+            ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(motion.Body,
                 ConstructedBodyFlightState.Released, now, "CombatReaction", null, 0));
         }
     }
@@ -282,7 +282,7 @@ internal static partial class ConstructedActorImpulse
     /// <returns>是否已经处理，应跳过原版受力。</returns>
     internal static bool Update(Actor actor)
     {
-        if (ConstructedAbilityService.DrivesRadialMotions && motions.TryGetValue(actor.id, out Motion motion) && motion.Radial)
+        if (ActionSimulation.DrivesRadialMotions && motions.TryGetValue(actor.id, out Motion motion) && motion.Radial)
             return true;
         return UpdateAt(actor, World.world.getCurWorldTime());
     }
@@ -406,7 +406,7 @@ internal static partial class ConstructedActorImpulse
             try { allowed = actor.checkVelocityAgainstBlock(requested); }
             finally { CheckingTerrain = false; }
             var barrierTarget = new Vector3(allowed.x, allowed.y, position.z);
-            if (!ConstructedAbilityService.GroundMovementAllowed(actor, previous, barrierTarget, bodyHeight))
+            if (!ActionSimulation.GroundMovementAllowed(actor, previous, barrierTarget, bodyHeight))
             {
                 allowed = previous;
                 speed.x = speed.y = 0f;

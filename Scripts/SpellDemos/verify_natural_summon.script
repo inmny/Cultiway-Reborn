@@ -41,9 +41,9 @@ resource.SpendAmount = (payer, amount) =>
     spend(payer, amount);
     payments.Add((payer.Base.id, amount, before - resource.ReadAmount(payer)));
 };
-ConstructedAbilityService.CastStarted += StartedNaturally;
-ConstructedAbilityService.ContactConfirmed += HitTarget;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += StartedNaturally;
+ActionSimulation.ContactConfirmed += HitTarget;
+ActionSimulation.CastEnded += Finished;
 try
 {
     CombatStatusEffects.RemoveStatus(carrier, hold);
@@ -83,8 +83,8 @@ try
 finally
 {
     resource.SpendAmount = spend;
-    ConstructedAbilityService.CastStarted -= StartedNaturally;
-    ConstructedAbilityService.ContactConfirmed -= HitTarget;
-    ConstructedAbilityService.CastEnded -= Finished;
+    ActionSimulation.CastStarted -= StartedNaturally;
+    ActionSimulation.ContactConfirmed -= HitTarget;
+    ActionSimulation.CastEnded -= Finished;
     Config.paused = true;
 }

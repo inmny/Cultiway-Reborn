@@ -19,7 +19,7 @@ try
     Check(facts.Count == 1 && facts[0].AttackNode == -1 && facts[0].OwnerId == source.id && facts[0].TargetId == target.id &&
         facts[0].HealthAfter < facts[0].HealthBefore && actual[hand.Id].BodyResult == BodyActionResult.Contact,
         "徒手真实接触近处映像，远处原人物沿原近战入口受伤，映像破碎后按接触收势", new { result = actual[hand.Id].BodyResult, events = Snapshots() });
-    Check(!BodyControlState.IsBusy(source.id) && !ConstructedAbilityService.HasWeaponControl(source),
+    Check(!BodyControlState.IsBusy(source.id) && !ActionSimulation.HasWeaponControl(source),
         "徒手结束后控制归还");
     Item sword = Equip();
     var weapon = Body("weapon", true);
@@ -28,7 +28,7 @@ try
     Check(facts.Count == previous + 1 && facts.Last().HealthAfter < facts.Last().HealthBefore &&
         actual[weapon.Id].BodyResult == BodyActionResult.Blocked && source.getWeapon().data.id == sword.data.id,
         "原剑真实接触映像并传伤，映像承住发力后按受阻收势，原器物身份保持", Snapshots());
-    Check(!BodyControlState.IsBusy(source.id) && !ConstructedAbilityService.HasWeaponControl(source),
+    Check(!BodyControlState.IsBusy(source.id) && !ActionSimulation.HasWeaponControl(source),
         "持物结束后原身体和器物控制归还");
     var miss = Body("miss", true);
     previous = facts.Count;

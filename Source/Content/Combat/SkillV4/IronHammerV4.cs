@@ -167,7 +167,7 @@ internal static class IronHammerV4
             {
                 float at = Mathf.Min(from + .025f, to);
                 Vector3 next = drawing.HammerAt(at, -1f).Head;
-                if (ConstructedAbilityService.InterceptSpellProjectile(head, next, HeadHeight * heightScale,
+                if (ActionSimulation.InterceptSpellProjectile(head, next, HeadHeight * heightScale,
                         cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, force, false, out var barrier))
                 {
                     Vector3 centre = barrier.Centre;

@@ -97,7 +97,7 @@ internal sealed class RevealGleamDrawing : IDisposable
         ground.SpellInk(PixelSpellInk.RevealGleam, new Rect(0, 0, size, size),
             new Vector4(direction.x, direction.y, size, Density), new Vector4(radius, band, gather, front),
             new Vector4(recovery, halo), gleamData);
-        if (!local && ConstructedAbilityService.HasSweepRayBarrierNear(centre, radius))
+        if (!local && ActionSimulation.HasSweepRayBarrierNear(centre, radius))
         {
             ground.CutVisibility(new RectInt(0, 0, size, size), pixel =>
             {

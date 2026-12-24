@@ -5,7 +5,7 @@ var learned = definitions["learned"].ToObject<AbilityDefinition>();
 var leftWood = definitions["residue"].ToObject<AbilityDefinition>();
 leftWood.Root.Operations.Single(op => op.Kind == ConstructionOperationKind.Leave).Residue.ErosionSeconds = 3.4f;
 leftWood.Root.Tint = new[] { 1f, .8f, .64f };
-var rightWood = ConstructionEditing.Copy(leftWood); rightWood.Id += ".comparison";
+var rightWood = AbilityDefinition.Copy(leftWood); rightWood.Id += ".comparison";
 rightWood.Root.Tint = new[] { .64f, .92f, .83f };
 File.WriteAllText(Path.Combine(folder, "scene-definitions.json"),
     JsonConvert.SerializeObject(new { leftWood, rightWood, learned }, Formatting.Indented));
@@ -136,7 +136,7 @@ finally
 {
     if (!imprintCheck) await EndFilm();
     WorldMaterialService.Changed -= MaterialChange;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

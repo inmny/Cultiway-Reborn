@@ -13,21 +13,21 @@ def relation_script(scripts, folder):
     """复用已有狼足抓持验证，先对比相同的正反表面求交。"""
     helpers = (scripts / 'verify_body_organs.script').read_text().split('var editor =', 1)[0]
     helpers = helpers.replace('Path.Combine(root, "artifacts/skill_rebuild/body-organs")', json.dumps(str(folder)))
-    helpers = helpers.replace('var service = typeof(ConstructedAbilityService);',
-                              'bool spatial = false;\nvar service = typeof(ConstructedAbilityService);')
+    helpers = helpers.replace('var service = typeof(ActionSimulation);',
+                              'bool spatial = false;\nvar service = typeof(ActionSimulation);')
     helpers = helpers.replace('var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild',
                               'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
-    setup = (scripts / 'verify_body_joint.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+    setup = (scripts / 'verify_body_joint.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
     config, body = (scripts / 'verify_joint_connections.script').read_text().split('// CONNECTION_READY', 1)
     setup = setup.replace('var plan = AbilityCompiler.Compile(definition, false);',
                           config + '\nvar plan = AbilityCompiler.Compile(definition, false);')
-    capture = (scripts / 'verify_joint_handoff.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+    capture = (scripts / 'verify_joint_handoff.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
     benchmark = (scripts / 'benchmark_body_surface_batch.script').read_text()
     body = body.replace('var firstPose =', benchmark + '\nvar firstPose =', 1)
     return ('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\n'
             + helpers + '\ntry\n{\n' + setup + capture + body
-            + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\n}\n')
+            + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\n}\n')
 
 
 def contact_script(scripts, folder, archive):

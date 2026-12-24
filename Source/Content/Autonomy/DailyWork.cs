@@ -61,7 +61,7 @@ internal static partial class DailyWork
         var owner = actor.GetExtend();
         bool cultivator = owner.TryGetComponent(out Xian xian);
         bool magic = owner.HasCultisys<Magic>();
-        bool knight = owner.HasCultisys<Knight>() || Skills.ConstructedAbilityService.HasPracticeConstruction(owner);
+        bool knight = owner.HasCultisys<Knight>() || Skills.ActionSimulation.HasPracticeConstruction(owner);
         bool personal = cultivator || magic || knight;
         var detail = LabourGroup.Detail(actor, personal);
         if (!personal)

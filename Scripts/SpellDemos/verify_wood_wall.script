@@ -64,8 +64,8 @@ float Alignment(AbilityCast cast)
     });
 }
 
-ConstructedAbilityService.ClashConfirmed += Clashed;
-ConstructedAbilityService.CastStarted += Incoming;
+ActionSimulation.ClashConfirmed += Clashed;
+ActionSimulation.CastStarted += Incoming;
 try
 {
     camera.orthographicSize = 8.5f;
@@ -153,11 +153,11 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Incoming;
-    ConstructedAbilityService.ClashConfirmed -= Clashed;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Incoming;
+    ActionSimulation.ClashConfirmed -= Clashed;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     camera.orthographicSize = oldSize;
     camera.transform.position = oldCamera;

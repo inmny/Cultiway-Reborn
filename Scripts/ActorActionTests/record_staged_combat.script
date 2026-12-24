@@ -597,7 +597,7 @@ try
         workProperty?.SetValue(null, previousWork + (Action<string,int>)CountWork);
         pathProperty?.SetValue(null, oldPaths + (Action<double,float,float,Vector3,Vector3,Vector3,Vector3,float,bool>)PredictPath);
         frontProperty?.SetValue(null, oldFronts + (Action<double,double,Bounds,int>)Front);
-        ConstructedAbilityService.ContactConfirmed += Touch;
+        ActionSimulation.ContactConfirmed += Touch;
     }
     captureTime.Start();
     while (last - begin < stopAt)
@@ -671,7 +671,7 @@ finally
     Config.paused = true;
     if (studio != null)
     {
-        ConstructedAbilityService.ContactConfirmed -= Touch;
+        ActionSimulation.ContactConfirmed -= Touch;
         frontProperty?.SetValue(null, oldFronts);
         pathProperty?.SetValue(null, oldPaths);
         workProperty?.SetValue(null, previousWork);

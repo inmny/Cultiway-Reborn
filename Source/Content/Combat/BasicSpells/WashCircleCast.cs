@@ -91,7 +91,7 @@ ActiveAbilityTargetMode.Point)
                     return false;
             }
         }
-        return !ConstructedAbilityService.TryClipSweepRay(centre, point, kingdom, source, out _);
+        return !ActionSimulation.TryClipSweepRay(centre, point, kingdom, source, out _);
     }
 
     /// <summary>并入这条线段在地格一轴内所占的区间。</summary>

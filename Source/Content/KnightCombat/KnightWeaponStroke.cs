@@ -265,7 +265,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
 
         void ReadWeapon()
         {
-            if (!ConstructedAbilityService.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
+            if (!ActionSimulation.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
                     out bool released, out bool active, out int stage, out var weaponPose))
                 readEnd = true;
             else if (active || released && (maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall ||

@@ -1,6 +1,8 @@
 // 10.03：从正式枪骑学习、支付和施放入口验证实际枪尖与扣血后破甲。
 var technique = KnightTechniques.ArmorPiercingThrust;
-AbilityDefinition basis = ConstructionEditing.Access.Read(technique.id);
+AbilityDefinition basis = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { "spear" });
 var armorBreak = Cultiway.ModClass.L.StatusEffectLibrary.get("KnightArmorBreak");
 Check(basis.Body.WeaponForm == "spear" && basis.Body.Construction.Relations.Any(r => r.FromAnchor == "tip") &&
       basis.Impact.Statuses.Single().AfterDamage && armorBreak != null, "正式目录包含实际枪尖和扣血后的破甲");
@@ -55,9 +57,9 @@ void ActionObserved(ConstructedActionEvent value)
         buildingContacts.Add(value.Fact.TargetId);
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Damage;
-ConstructedAbilityService.ActionConfirmed += ActionObserved;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Damage;
+ActionSimulation.ActionConfirmed += ActionObserved;
 try
 {
     string[] cases = selection == "knight" ? new[] { "hit", "immune", "miss", "swap" }
@@ -99,7 +101,7 @@ try
         Item replaced = scenario == "swap" ? Equip(source, "spear_iron") : oldWeapon;
         await Advance(.55f);
         Check(live.Finished && !BodyControlState.IsBusy(source.id) &&
-              !ConstructedAbilityService.TryGetBodyPose(source.id, out _) && ReferenceEquals(source.getWeapon(), replaced),
+              !ActionSimulation.TryGetBodyPose(source.id, out _) && ReferenceEquals(source.getWeapon(), replaced),
             scenario + "：身体收势并保留当时装备的实际器物");
         var hits = contacts.Where(h => h.CastId == castId).ToArray();
         bool broken = CombatStatusEffects.HasStatus(target, armorBreak);
@@ -135,11 +137,11 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Damage;
-    ConstructedAbilityService.ActionConfirmed -= ActionObserved;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.QueuedDamageConfirmed -= Damage;
+    ActionSimulation.ActionConfirmed -= ActionObserved;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

@@ -11,7 +11,7 @@ using Cultiway.Content.Skills;
 Config.paused = true;
 const BindingFlags privateMembers = BindingFlags.NonPublic | BindingFlags.Instance;
 var capsule = typeof(AbilityCapsule).GetConstructors(privateMembers).Single();
-var sweep = typeof(ConstructedAbilityService).GetNestedType("ContactSweep", BindingFlags.NonPublic);
+var sweep = typeof(ActionSimulation).GetNestedType("ContactSweep", BindingFlags.NonPublic);
 var input = sweep.GetConstructors(BindingFlags.Public | privateMembers).Single();
 var find = sweep.GetMethod("Find", privateMembers);
 var batch = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityBatch");

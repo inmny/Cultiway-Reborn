@@ -48,7 +48,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         plan.Body.Stages[action.BodyStage].ActorAction is { } current ? current : plan.Body.ActorAction ?? ActorActionId.Unarmed;
     internal float Preparation => plan.Body.ReleaseAt;
     internal Vector2? ActionDirection => action.ControlsBody
-        ? ConstructedAbilityService.ActionDirection(action, ActorActionClips.Get(Motion), binding.Facing)
+        ? ActionSimulation.ActionDirection(action, ActorActionClips.Get(Motion), binding.Facing)
         : null;
     internal bool MirrorRestWeapon => !action.ControlsBody && caster.FacingRight != (binding.Facing.x > 0f);
     internal Vector3 Hand => action.BodyPose?.Hand ?? caster.Foot;
@@ -200,7 +200,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (probe.Phase != AbilityCastPhase.Active || probe.BodyStage < 0 || !probe.AffectsActors(-1) ||
                 probe.BodyPose is not { } pose) continue;
             after.Clear();
-            ConstructedAbilityService.CollectBodyContacts(binding, probe, after, true);
+            ActionSimulation.CollectBodyContacts(binding, probe, after, true);
             foreach (var shape in after)
             {
                 Vector3 centre = (shape.A + shape.B) * .5f;
@@ -221,7 +221,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     {
         after.Clear();
         if (action.BodyPose.HasValue && !action.Finished && !technique.ActiveUse.Flight.HasValue)
-            ConstructedAbilityService.CollectBodyContacts(binding, action, after, true);
+            ActionSimulation.CollectBodyContacts(binding, action, after, true);
     }
 
     public void Collect(CombatConstructionBatch batch, double from, double until)
@@ -249,7 +249,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (move.Root != caster.Foot) caster.Move(move.Root);
             before.Clear();
             if (action.BodyPose.HasValue)
-                ConstructedAbilityService.CollectBodyContacts(binding, action, before, true);
+                ActionSimulation.CollectBodyContacts(binding, action, before, true);
         }
         var report = caster.WeaponResult;
         if (action.Age >= Preparation && !appliedSelf)
@@ -293,7 +293,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         SpellEvent result;
         if (actor.Person != null && caster.Person != null)
         {
-            var receipt = ConstructedAbilityService.ApplyDeclaredStatus(actor.Person, caster.Person, caster.Power,
+            var receipt = ActionSimulation.ApplyDeclaredStatus(actor.Person, caster.Person, caster.Power,
                 status, 1f, Strength * plan.Power);
             if (!receipt.Changed) return;
             result = receipt.ToSpellResult(actor.Foot, direction, body: actor);
@@ -385,7 +385,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         if (Vector3.Dot(normal, towards) < plan.Body.Guard.MinimumDot) return false;
         var startShape = new AbilityCapsule(0, startPoint, startPoint, radius, "iron");
         var endShape = new AbilityCapsule(0, endPoint, endPoint, radius, "iron");
-        return ConstructedAbilityService.SweepGuard(startShape, endShape, before, ref fraction, out _);
+        return ActionSimulation.SweepGuard(startShape, endShape, before, ref fraction, out _);
     }
 
     internal float BlockAmount(float force) => Mathf.Min(guardRemaining, force);
@@ -393,9 +393,9 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     /// <summary>只产生实际拦下的额度，携带真实来袭者供后招认领。</summary>
     internal float Block(SubWorldCombat scene, long attacker, Vector3 point, float force, Action<SpellEvent> report)
     {
-        float spent = ConstructedAbilityService.SpendGuard(action, ref guardRemaining, point, force);
+        float spent = ActionSimulation.SpendGuard(action, ref guardRemaining, point, force);
         if (spent <= 0) return 0;
-        ConstructedAbilityService.RespondToBodyResult(action, movement, guardRemaining <= 0f
+        ActionSimulation.RespondToBodyResult(action, movement, guardRemaining <= 0f
             ? BodyActionResult.Blocked : BodyActionResult.Contact);
         scene.Intercepts++;
         stroke.HitLocal(point, action.Age, action.BodyStage, true);
@@ -458,7 +458,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
                 var face = guard.after[j];
                 bool present = AbilityPredictionPaths.ReadStart(guard.before, j, face, ref faceIndexed, out var prior);
                 if (!present) prior = face;
-                if (!ConstructedAbilityService.GuardPair(action, direction, startShape, blade, moving, prior, face,
+                if (!ActionSimulation.GuardPair(action, direction, startShape, blade, moving, prior, face,
                     guard.previousNormal, guard.binding.GuardNormal(pose), guard.plan.Body.Guard.MinimumDot,
                     moving && present ? first : 1f, last, out float at, out var hit, out _, out _) || at >= earliest) continue;
                 earliest = at;
@@ -475,7 +475,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             action.ConfirmClash(-1, point, spent);
             action.ReduceBodyStrike(stage, Mathf.Max(0, force - spent) / force);
             stroke.HitLocal(point, action.Age, stage, true);
-            if (spent >= force && !ConstructedAbilityService.RespondToBodyResult(action, movement, BodyActionResult.Blocked))
+            if (spent >= force && !ActionSimulation.RespondToBodyResult(action, movement, BodyActionResult.Blocked))
                 action.ExhaustBodyStage();
         }, ContactTimeline.Order.Surface);
     }
@@ -516,10 +516,10 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         Vector2 origin = action.ContactOrigin(node);
         int stage = action.BodyStage;
         float strength = node < 0 ? action.BodyStrikeScale(stage) : action.ContactAttenuation(node, shape.Shape);
-        float scale = ConstructedAbilityService.ContactDamageScale(impact, target.Person, arena, target);
+        float scale = ActionSimulation.ContactDamageScale(impact, target.Person, arena, target);
         bool weapon = node < 0 || plan.Nodes[node].BorrowedWeaponDamage;
         var payload = weapon ? (Amount: Strength * plan.Power * scale * strength, Element: impact.Element ?? ElementComposition.Static.Iron)
-            : ConstructedAbilityService.NodeDamage(action, node, impact, scale, strength);
+            : ActionSimulation.NodeDamage(action, node, impact, scale, strength);
         SpellGroundFootprint? area = null;
         if (node >= 0 && plan.Nodes[node].GroundActorsOnly)
         {
@@ -553,7 +553,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         float gap = target.Power - caster.Power;
         if (target.Person != null)
         {
-            ConstructedAbilityService.ContactReactions(target.Person, caster.Person, impact, caster.Power,
+            ActionSimulation.ContactReactions(target.Person, caster.Person, impact, caster.Power,
                 out _, out _, out _, out _, receipt =>
                 {
                     scene.Applications++;
@@ -574,9 +574,9 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             Vector3 local = impact.Impulse ?? new Vector3(impact.Force, 0, impact.Launch ? impact.Lift : 0);
             if (local != Vector3.zero)
             {
-                var force = ConstructedAbilityService.ContactImpulse(normal, local * strength);
+                var force = ActionSimulation.ContactImpulse(normal, local * strength);
                 var change = target.Person != null
-                    ? ConstructedAbilityService.AcceptedImpulse(target.Person, caster.Person, force, caster.Power)
+                    ? ActionSimulation.AcceptedImpulse(target.Person, caster.Person, force, caster.Power)
                     : force * response;
                 target.Impulse(when, change, impact.SlideSeconds);
             }

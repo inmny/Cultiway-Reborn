@@ -154,7 +154,7 @@ internal static class StoneWallCast
     internal static bool RaiseTracked(Actor source, in ActiveAbilityTarget target, Vector2 normal, float size,
         SpellAppearance look, bool allowMultiple, out long barrier)
     {
-        AbilityDefinition definition = ConstructionEditing.Copy(Wall);
+        AbilityDefinition definition = AbilityDefinition.Copy(Wall);
         if (allowMultiple) definition.ConcurrentLimit = 0;
         definition.Root.Scale *= size;
         if (look.Target > 1f)
@@ -164,6 +164,6 @@ internal static class StoneWallCast
             definition.Root.Operations[0].Seconds = Mathf.Clamp(look.Seconds, Rise, 1.2f);
         }
         var resistance = CombatDamageEffects.PrepareEffect(source, Resistance, ElementComposition.Static.Earth);
-        return ConstructedAbilityService.StartTrackedStoneWall(source, definition, target, resistance, normal, out barrier);
+        return ActionSimulation.StartTrackedStoneWall(source, definition, target, resistance, normal, out barrier);
     }
 }

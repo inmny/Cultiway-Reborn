@@ -366,7 +366,7 @@ internal abstract partial class BodySurfaceBinding
             nativeFrame = native;
             // 与原版普通绘制一致；非着色身体可能使用不可读图集，不能送进着色像素袋。
             Sprite current = Actor.asset.need_colored_sprite ? Actor.calculateColoredSprite(native) : native;
-            var excluded = ConstructedAbilityService.BodyOrganLayersAt(Actor.id, time);
+            var excluded = ActionSimulation.BodyOrganLayersAt(Actor.id, time);
             if (excludedOrganLayer != null && !excluded.Contains(excludedOrganLayer))
                 excluded = excluded.Append(excludedOrganLayer).ToArray();
             Sprite full = excluded.Count == 0 ? null :

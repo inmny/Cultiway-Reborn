@@ -15,7 +15,7 @@ void ObserveSwimRelease(ConstructedBodyConnection fact)
     if (fact.State == ConstructedBodyConnectionState.Released)
         swimReleasePositions[fact.CastId] = World.world.units.get(fact.TargetId).current_position;
 }
-ConstructedAbilityService.BodyConnectionChanged += ObserveSwimRelease;
+ActionSimulation.BodyConnectionChanged += ObserveSwimRelease;
 try
 {
 // 单独建立真实城镇，避免来源首次活动时自行建国而改变本组的友方关系。
@@ -351,10 +351,10 @@ foreach (string sample in new[] { "human.pose", "wolf.pose", "piranha.pose", "hu
         Check(relations.Skip(beginning).Any(r => r.SourceId == source.id && r.TargetId == target.id &&
             r.State == ConstructedBodyConnectionState.Active), sample + "正式接触建立关系",
             new { ended = endings.Select(e => e.Fact), path });
-        var active = ConstructedAbilityService.GetBodyConnections().Single(r => r.SourceId == source.id);
+        var active = ActionSimulation.GetBodyConnections().Single(r => r.SourceId == source.id);
         Vector2 fixedPosition = target.current_position;
         await Advance(.04f);
-        var maintained = ConstructedAbilityService.GetBodyConnections().Single(r => r.CastId == active.CastId);
+        var maintained = ActionSimulation.GetBodyConnections().Single(r => r.CastId == active.CastId);
         Check(BodyControlState.IsBusy(target.id) && target.current_position == fixedPosition &&
               Vector3.Distance(maintained.SourcePoint, maintained.TargetPoint) < .0001f,
             sample + "真实关系维持同一身体位置和接触点");
@@ -394,7 +394,7 @@ foreach (string sample in new[] { "human.pose", "wolf.pose", "piranha.pose", "hu
         var released = relations.Skip(beginning).Where(r => r.CastId == active.CastId &&
             r.State == ConstructedBodyConnectionState.Released).ToArray();
         Check(released.Length == 1 && released[0].Reason is "BodyChanged" or "TerrainChanged" &&
-              !BodyControlState.IsBusy(target.id) && !ConstructedAbilityService.GetBodyConnections().Any(r => r.CastId == active.CastId),
+              !BodyControlState.IsBusy(target.id) && !ActionSimulation.GetBodyConnections().Any(r => r.CastId == active.CastId),
             sample + "水陆改变后旧关系真实解除一次并归还控制", new { reasons = released.Select(r => r.Reason) });
         swimReports.Add(new { sample, released = released.Length });
     }
@@ -407,5 +407,5 @@ return new { passed = true, cases = swimCases, checks = checks.Count };
 }
 finally
 {
-    ConstructedAbilityService.BodyConnectionChanged -= ObserveSwimRelease;
+    ActionSimulation.BodyConnectionChanged -= ObserveSwimRelease;
 }

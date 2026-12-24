@@ -4,7 +4,7 @@ foreach (Actor actor in new[] { side, outside }) actor.setKingdom(victim.kingdom
 Place(side, 69, 75.25f); Place(outside, 68.2f, 78.1f);
 var spreads = new List<ConstructedSpread>();
 void Spread(ConstructedSpread fact) { if (seen.ContainsKey(fact.CastId)) spreads.Add(fact); }
-ConstructedAbilityService.SpreadConfirmed += Spread;
+ActionSimulation.SpreadConfirmed += Spread;
 var statusMeshes = typeof(Cultiway.Content.Visuals.Status.RenderStatusAnimationSystem).GetField("Meshes", F);
 bool Marked(Actor actor) => ((IList)statusMeshes.GetValue(null)).Cast<object>().Any(mesh =>
     ReferenceEquals(mesh.GetType().GetField("GroundActor", F).GetValue(mesh), actor) &&
@@ -54,4 +54,4 @@ try
     Check(!Poisoned(victim) && !Marked(victim), "自然到期时清掉原毒态和黏斑");
     return new { passed = true, facts = Result() };
 }
-finally { ConstructedAbilityService.SpreadConfirmed -= Spread; ReleaseChecks(); }
+finally { ActionSimulation.SpreadConfirmed -= Spread; ReleaseChecks(); }

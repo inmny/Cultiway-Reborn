@@ -19,7 +19,7 @@ if (cityFilm)
 var losses = new List<ConstructedEquipmentErosion>();
 void Worn(ConstructedEquipmentErosion fact) { if (fact.SourceId == source.id && fact.AbilityId == definition.Id) losses.Add(fact); }
 bool HasScar() => FormVisualScene.Instances.Any(v => v.Resource.Description.Id == "baleful_wind_mark");
-ConstructedAbilityService.EquipmentErosionConfirmed += Worn;
+ActionSimulation.EquipmentErosionConfirmed += Worn;
 try
 {
     MoveCamera.instance.transform.position = new Vector3(68, 72, MoveCamera.instance.transform.position.z);
@@ -33,7 +33,7 @@ try
         if (cityFilm)
         {
             Place(inner, 71.15f);
-            ConstructedAbilityService.NotifyActorChanged(inner);
+            ActionSimulation.NotifyActorChanged(inner);
             File.WriteAllText(Path.Combine(folder, "definition.json"), JsonConvert.SerializeObject(definition, Formatting.Indented));
         }
         const float duration = 2.05f;
@@ -72,4 +72,4 @@ try
           "结束后正式再次施放；完整落空既无贴身余痕也不扣甲");
     return new { passed = true, item = armor.id, first = before, after = held, losses };
 }
-finally { ConstructedAbilityService.EquipmentErosionConfirmed -= Worn; ReleaseChecks(); }
+finally { ActionSimulation.EquipmentErosionConfirmed -= Worn; ReleaseChecks(); }

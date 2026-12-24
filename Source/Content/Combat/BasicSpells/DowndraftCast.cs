@@ -71,8 +71,8 @@ internal static class DowndraftCast
                 drawDirection = speed > 0f ? groundBias : Vector2.zero;
             }
         }
-        ConstructedActorImpulse.BeginDirected(target, velocity, 0f, ConstructedAbilityService.BodyTerrain);
-        ConstructedAbilityService.NotifyActorChanged(target);
+        ConstructedActorImpulse.BeginDirected(target, velocity, 0f, CombatTerrain.BodyTerrain);
+        ActionSimulation.NotifyActorChanged(target);
         return before.z - ConstructedActorImpulse.Velocity(target).z;
     }
 

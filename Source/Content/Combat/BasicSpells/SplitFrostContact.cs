@@ -13,7 +13,7 @@ internal static partial class SplitFrostCast
         MapBox map, Func<WorldTile, bool> allowed, Kingdom kingdom, long casterId,
         out Vector3 point, out bool wall)
     {
-        wall = ConstructedAbilityService.FindSplitFrostBarrier(first, last, kingdom, casterId, out float nearest, out point);
+        wall = ActionSimulation.FindSplitFrostBarrier(first, last, kingdom, casterId, out float nearest, out point);
         float radius = first.Radius;
         Vector3 min = Vector3.Min(Vector3.Min(first.A, first.B), Vector3.Min(last.A, last.B));
         Vector3 max = Vector3.Max(Vector3.Max(first.A, first.B), Vector3.Max(last.A, last.B));

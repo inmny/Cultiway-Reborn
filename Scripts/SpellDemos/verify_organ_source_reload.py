@@ -31,7 +31,7 @@ def main():
     shutil.copytree(source, world)
     helpers = world_helpers(out, world, restore=True)
     helpers = helpers[:helpers.index('for (int x = 60; x <= 75; x++)')]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\n'
                'using Cultiway.Core.Skills.Components;\n'
                'using Cultiway.Content.CreatureCompositions.ActiveAbilities;\n')

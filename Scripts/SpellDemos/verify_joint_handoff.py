@@ -26,11 +26,11 @@ def main():
     helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
     helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
     helpers = helpers.replace('busy = BodyControlState.IsBusy(a.id)', 'busy = BodyControlState.IsBusy(a.id), attack = a.isAttackPossible(), height = a.position_height, liquid = a.isAffectedByLiquid(), control = ControllableUnit.isControllingUnit()')
-    helpers = helpers.replace('var service = typeof(ConstructedAbilityService);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ConstructedAbilityService);')
+    helpers = helpers.replace('var service = typeof(ActionSimulation);', 'bool spatial = ' + str(args.worldfall).lower() + ';\nvar service = typeof(ActionSimulation);')
     script = folder / 'input.script'
-    setup = Path(__file__).with_name('verify_body_joint.script').read_text().split('ConstructedAbilityService.CastEnded += Ended;', 1)[0]
+    setup = Path(__file__).with_name('verify_body_joint.script').read_text().split('ActionSimulation.CastEnded += Ended;', 1)[0]
     fragment = setup + '\nstring scenario = ' + json.dumps(args.case) + ';\n' + Path(__file__).with_suffix('.script').read_text()
-    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\n}\n')
+    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\n}\n')
     try:
         result = baseline.call('run', str(script), '180000')
     except RuntimeError as error:

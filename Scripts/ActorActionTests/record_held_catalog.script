@@ -305,11 +305,11 @@ try
             await Game.NextFrame();
             video = startRecording(move.Name, 9f);
             begin = World.world.getCurWorldTime();
-            ConstructedAbilityService.CastStarted += start.Add;
-            ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
-            ConstructedAbilityService.ContactConfirmed += touch.Add;
-            ConstructedAbilityService.ActionConfirmed += lifecycle.Add;
-            ConstructedAbilityService.CastEnded += finish.Add;
+            ActionSimulation.CastStarted += start.Add;
+            ActionSimulation.QueuedDamageConfirmed += damage.Add;
+            ActionSimulation.ContactConfirmed += touch.Add;
+            ActionSimulation.ActionConfirmed += lifecycle.Add;
+            ActionSimulation.CastEnded += finish.Add;
             Config.paused = false;
             double previous = begin;
             while (World.world.getCurWorldTime() - begin < (hammer || move.Mode == "guardlink" ? 2.15 : 1.72))
@@ -332,7 +332,7 @@ try
                     if (move.Mode == "miss")
                     {
                         Place(target, x0 + 3.4f, y0 + 2.4f);
-                        ConstructedAbilityService.NotifyActorChanged(target);
+                        ActionSimulation.NotifyActorChanged(target);
                     }
                 }
                 if (move.Mode == "set" && accepted && now is > .29 and < .88 && delta > 0f)
@@ -412,11 +412,11 @@ try
         finally
         {
             Config.paused = true;
-            ConstructedAbilityService.CastStarted -= start.Add;
-            ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
-            ConstructedAbilityService.ContactConfirmed -= touch.Add;
-            ConstructedAbilityService.ActionConfirmed -= lifecycle.Add;
-            ConstructedAbilityService.CastEnded -= finish.Add;
+            ActionSimulation.CastStarted -= start.Add;
+            ActionSimulation.QueuedDamageConfirmed -= damage.Add;
+            ActionSimulation.ContactConfirmed -= touch.Add;
+            ActionSimulation.ActionConfirmed -= lifecycle.Add;
+            ActionSimulation.CastEnded -= finish.Add;
             try { if (video != null) await Finish(); }
             finally
             {

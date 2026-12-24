@@ -58,8 +58,8 @@ async Task RunWind(Actor a, float seconds, bool untilPassed = false)
     Config.paused = true;
     await Game.WaitUntil(Boundary, 1800);
 }
-ConstructedAbilityService.CastStarted += WindStarted;
-ConstructedAbilityService.ContactConfirmed += WindHit;
+ActionSimulation.CastStarted += WindStarted;
+ActionSimulation.ContactConfirmed += WindHit;
 try
 {
     Actor trial = Trial(68), spectator = Make(69);
@@ -166,9 +166,9 @@ try
 finally
 {
     mutationField.SetValue(null, oldMutation);
-    ConstructedAbilityService.CastStarted -= WindStarted;
-    ConstructedAbilityService.ContactConfirmed -= WindHit;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= WindStarted;
+    ActionSimulation.ContactConfirmed -= WindHit;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

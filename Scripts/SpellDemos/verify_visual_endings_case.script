@@ -7,7 +7,7 @@ await Advance(.22f);
 void Move(Actor actor, float x, float y)
 {
     Place(actor, x, y);
-    ConstructedAbilityService.NotifyActorChanged(actor);
+    ActionSimulation.NotifyActorChanged(actor);
 }
 
 AbilityCast Live(string id) => ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()

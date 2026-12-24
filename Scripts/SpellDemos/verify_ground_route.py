@@ -32,7 +32,7 @@ def main():
     script = folder / 'input.script'
     scenario = (scripts / 'verify_ground_route.script').read_text()
     if args.section == 'chain':
-        setup = scenario.split('\nConstructedAbilityService.CastEnded += QuietEnded;', 1)[0]
+        setup = scenario.split('\nActionSimulation.CastEnded += QuietEnded;', 1)[0]
         scenario = setup + '\n' + (scripts / 'verify_propagation_chain.script').read_text()
     script.write_text(helpers + '\nstring section = ' + json.dumps(args.section) + ';\n' + scenario)
     write_json(folder / 'connection.json', connection)

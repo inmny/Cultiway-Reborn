@@ -56,8 +56,8 @@ def main():
         };\n'''
         begin = start + capture + save_film
         end = '\n}\nfinally\n' + camera.rsplit('\nfinally\n', 1)[1]
-        end = end.replace('    ConstructedAbilityService.ContactConfirmed -= Hit;\n', '')
-        end = end.replace('    ConstructedAbilityService.CastEnded -= Ended;\n', '')
+        end = end.replace('    ActionSimulation.ContactConfirmed -= Hit;\n', '')
+        end = end.replace('    ActionSimulation.CastEnded -= Ended;\n', '')
     else:
         begin = 'Func<string, Task> captureFrame = null;\nAction<string, int, float> saveFilm = null;\n'
         end = ''

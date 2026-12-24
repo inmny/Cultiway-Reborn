@@ -4,7 +4,7 @@ var ages = new List<ConstructedAging>(); var wear = new List<ConstructedEquipmen
 void Age(ConstructedAging fact) => ages.Add(fact);
 void Wear(ConstructedEquipmentErosion fact) => wear.Add(fact);
 void Aging(ConstructedInventoryAging fact) => aging.Add(fact);
-ConstructedAbilityService.AgingConfirmed += Age; ConstructedAbilityService.EquipmentErosionConfirmed += Wear; ConstructedAbilityService.InventoryAgingConfirmed += Aging;
+ActionSimulation.AgingConfirmed += Age; ActionSimulation.EquipmentErosionConfirmed += Wear; ActionSimulation.InventoryAgingConfirmed += Aging;
 try
 {
     foreach (var row in (JArray)saved["cases"])
@@ -31,6 +31,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.AgingConfirmed -= Age; ConstructedAbilityService.EquipmentErosionConfirmed -= Wear; ConstructedAbilityService.InventoryAgingConfirmed -= Aging;
-    Cultiway.ModClass.I.WorldSaves.WorldRestored -= Restored; ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);
+    ActionSimulation.AgingConfirmed -= Age; ActionSimulation.EquipmentErosionConfirmed -= Wear; ActionSimulation.InventoryAgingConfirmed -= Aging;
+    Cultiway.ModClass.I.WorldSaves.WorldRestored -= Restored; ActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);
 }

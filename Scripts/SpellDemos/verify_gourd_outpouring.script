@@ -89,8 +89,8 @@ void VerifyMesh(Vector3 mouth)
 }
 
 WakanResourceService.RegisterMutationCommitted(Paid);
-ConstructedAbilityService.ContactConfirmed += HitRelease;
-ConstructedAbilityService.CastStarted += StartedRelease;
+ActionSimulation.ContactConfirmed += HitRelease;
+ActionSimulation.CastStarted += StartedRelease;
 try
 {
     World.world.console.Hide();
@@ -176,7 +176,7 @@ try
 finally
 {
     payments.SetValue(null, previous);
-    ConstructedAbilityService.ContactConfirmed -= HitRelease;
-    ConstructedAbilityService.CastStarted -= StartedRelease;
+    ActionSimulation.ContactConfirmed -= HitRelease;
+    ActionSimulation.CastStarted -= StartedRelease;
 }
 bool HeldItem() => owner.GetItems().Contains(gourd) && owner.GetEquippedArtifacts().Contains(gourd);

@@ -39,7 +39,7 @@ void Ended(ConstructedCastEnded fact)
         endings.Add((fact, World.world.units.get(fact.SourceId)?.current_position ?? Vector2.zero));
 }
 
-ConstructedAbilityService.CastEnded += Ended;
+ActionSimulation.CastEnded += Ended;
 
 void Check(bool ok, string name, object data = null)
 {
@@ -49,7 +49,7 @@ void Check(bool ok, string name, object data = null)
     if (!ok) throw new InvalidOperationException(name);
 }
 
-var service = typeof(ConstructedAbilityService);
+var service = typeof(ActionSimulation);
 object Field(object value, string name) => value.GetType().GetField(name, F).GetValue(value);
 var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
 var runner = runnerType.GetProperty("Instance").GetValue(null);
@@ -138,9 +138,8 @@ async Task Fire(AbilityDefinition d, Actor a, Actor target, ConstructionWorldSco
         target.addAggro(a);
     }
 
-    ConstructedAbilityService.Register(d);
-    ConstructedAbilityService.Learn(a.GetExtend(), d.Id);
-    var handle = new ActiveAbilityHandle("content.constructed", a.GetExtend().E, d.Id);
+    var start = typeof(ActionSimulation).GetMethods(F).Single(m => m.Name == "Start" && m.GetParameters().Length == 4);
+    var plan = AbilityCompiler.Compile(d);
     var choice = aim.HasValue
         ? new ActiveAbilityTarget(null, aim.Value)
         : new ActiveAbilityTarget(target, d.Use?.Target == ActiveAbilityTargetMode.Point
@@ -150,7 +149,7 @@ async Task Fire(AbilityDefinition d, Actor a, Actor target, ConstructionWorldSco
     for (int attempt = 0; attempt < 30 && !used; attempt++)
     {
         a.attack_timer = 0;
-        used = ActiveAbilityService.TryUse(a.GetExtend(), handle, choice, ActiveAbilityUseOrigin.Script);
+        used = (bool)start.Invoke(null, new object[] { a.GetExtend(), plan, choice, ActiveAbilityUseOrigin.Script });
         if (!used) await Game.NextFrame();
     }
 
@@ -168,7 +167,7 @@ void Hit(ConstructedContact contact)
     if (contact.AbilityId.StartsWith("test.body-footwork.")) contacts.Add(contact);
 }
 
-ConstructedAbilityService.ContactConfirmed += Hit;
+ActionSimulation.ContactConfirmed += Hit;
 
 void Ready(Actor source)
 {
@@ -569,7 +568,7 @@ try
         Vector2 from = source.current_position;
         await Advance(.94f);
         Check(
-            ConstructedAbilityService.TryGetBodyPose(source.id, out var pose) &&
+            ActionSimulation.TryGetBodyPose(source.id, out var pose) &&
             source.current_position.x > from.x,
             d.Id + "实际人物随身体步法向前移动");
         Check(Vector2.Distance(source.current_position, pose.Foot) < .0002f,
@@ -630,8 +629,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

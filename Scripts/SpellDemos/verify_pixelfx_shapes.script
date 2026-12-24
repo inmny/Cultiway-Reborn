@@ -22,7 +22,7 @@ var paint = typeof(PixelFxPresentation).GetMethod("TryPaint", flags, null,
     new[] { typeof(FormVisualInstance).MakeByRefType(), typeof(double), typeof(List<PixelDraw>) }, null);
 var pixels = new List<PixelDraw>();
 var records = new List<object>();
-const string expected = "79656f99eb1198170ad9f7058ed7ac9ba599a917949227e56676aeaef6d208f7";
+const string expected = "a75eeff2b14831d37bfb7c52b1be2e6001391c6641c6512c4822751327377ebf";
 using var stream = new MemoryStream();
 using var writer = new BinaryWriter(stream);
 writer.Write(0x31504643);

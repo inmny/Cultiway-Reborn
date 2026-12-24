@@ -29,7 +29,7 @@ def main():
     script = folder / ('restart.script' if args.restart else 'input.script')
     fragment = Path(__file__).with_name('create_body_occupancy.script').read_text() + Path(__file__).with_suffix('.script').read_text()
     fragment = fragment.replace('const bool restart = false;', 'const bool restart = ' + str(args.restart).lower() + ';')
-    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit;\nConstructedAbilityService.CastEnded -= Ended;\n}\n')
+    script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing Cultiway.Core.Persistence;\nusing Newtonsoft.Json.Linq;\n' + helpers + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit;\nActionSimulation.CastEnded -= Ended;\n}\n')
     try:
         result = baseline.call('run', str(script), '180000')
     except RuntimeError as error:

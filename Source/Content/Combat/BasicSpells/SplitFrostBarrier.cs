@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>分霜只查询敌方已站稳的屏障表面，冰片碎裂时墙体仍沿原来的规则运行。</summary>
     /// <param name="from">冰片的前一位置和实际厚度。</param>

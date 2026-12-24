@@ -93,7 +93,7 @@ internal static class PillarFlakeCast {
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
             if (AbilityPairSweep.Find(first, last, cell, cell, out _, out _, out _)) return false;
         }
-        return !ConstructedAbilityService.TryClipSweepRay(start, end, kingdom, source, out _);
+        return !ActionSimulation.TryClipSweepRay(start, end, kingdom, source, out _);
     }
 
     /// <summary>从平面坐标读取真正覆盖该点的原版地格。</summary>

@@ -65,7 +65,7 @@ internal static class SwimSlapV4
         if (distance < MinStep) return;
         MapBox map = World.world;
         Vector2 velocity = direction * (distance / SlideTime);
-        ConstructedActorImpulse.BeginDirected(actor, velocity, SlideTime, ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.BeginDirected(actor, velocity, SlideTime, CombatTerrain.BodyTerrain);
         context.AwaitResult(confirm =>
         {
             map.StartCoroutine(WaitForSwim(map, cast, selected, start, goal, velocity, direction, confirm));

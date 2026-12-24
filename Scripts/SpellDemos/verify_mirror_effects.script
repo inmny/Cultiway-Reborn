@@ -94,8 +94,8 @@ bool Has(Actor actor, Cultiway.Core.Libraries.StatusEffectAsset effect) => Comba
 void Apply(Actor actor, Cultiway.Core.Libraries.StatusEffectAsset effect) =>
     CombatStatusEffects.ApplyStatus(actor, effect, 10000f, actor);
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -233,7 +233,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
     payment.SetValue(null, previous);
 }

@@ -30,6 +30,6 @@ try
 finally
 {
     WorldMaterialService.Changed -= Changed;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

@@ -92,8 +92,8 @@ bool Activate(Vector3 aim)
 }
 
 WakanResourceService.RegisterMutationCommitted(Paid);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 try
 {
     World.world.console.Hide();
@@ -140,6 +140,6 @@ try
 finally
 {
     payment.SetValue(null, previous);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
 }

@@ -99,7 +99,7 @@ ActiveAbilityTargetMode.Point)
 
 namespace Cultiway.Content.Skills
 {
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>沿用基础冰屏的容量级别，入射过强时由共同规则消耗。</summary>
         internal const float ReturnMirrorCapacity = 12f;

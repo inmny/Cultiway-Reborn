@@ -74,7 +74,7 @@ internal sealed partial class BodyJointBinding
     /// <param name="actor">实际来源。</param><param name="part">实际部位。</param>
     internal static BodyJointBinding TryCreate(Actor actor, string part)
     {
-        var sampled = ConstructedAbilityService.BodyStructureFor(actor);
+        var sampled = ActionSimulation.BodyStructureFor(actor);
         if (sampled.Structure == null || !sampled.Structure.Bones.TryGetValue(part, out var bone) ||
             bone.Parent == null || !sampled.Structure.Bones.ContainsKey(bone.Parent)) return null;
         BodySurfacePose contact = sampled.Binding.JointContact(sampled.Structure, part);
@@ -86,7 +86,7 @@ internal sealed partial class BodyJointBinding
     /// <param name="actor">实际身体。</param><param name="organ">真正出招的器官。</param>
     internal static BodyJointBinding TrySupport(Actor actor, BodyOrganBinding organ)
     {
-        var sampled = ConstructedAbilityService.BodyStructureFor(actor);
+        var sampled = ActionSimulation.BodyStructureFor(actor);
         if (sampled.Structure?.Supports.Length is not > 0) return null;
         BodySurfaceBinding binding = sampled.Binding.ExcludingOrgan(organ);
         if (binding == null) return null;

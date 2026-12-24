@@ -102,11 +102,11 @@ float zoom = 5.45f;
 Vector2 cameraCenter = new(70.2f, 72.6f);
 try
 {
-    ConstructedAbilityService.CastStarted += starts.Add;
-    ConstructedAbilityService.CastEnded += ends.Add;
-    ConstructedAbilityService.ContactConfirmed += contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
-    ConstructedAbilityService.ActionConfirmed += action.Add;
+    ActionSimulation.CastStarted += starts.Add;
+    ActionSimulation.CastEnded += ends.Add;
+    ActionSimulation.ContactConfirmed += contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed += damage.Add;
+    ActionSimulation.ActionConfirmed += action.Add;
     swings.action = d => { if (d.initiator == lancer) native.Add(World.world.getCurWorldTime() - begin); return swing(d); };
     PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
     for (int i = 0; i < participants.Length; i++)
@@ -154,11 +154,11 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= starts.Add;
-    ConstructedAbilityService.CastEnded -= ends.Add;
-    ConstructedAbilityService.ContactConfirmed -= contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
-    ConstructedAbilityService.ActionConfirmed -= action.Add;
+    ActionSimulation.CastStarted -= starts.Add;
+    ActionSimulation.CastEnded -= ends.Add;
+    ActionSimulation.ContactConfirmed -= contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed -= damage.Add;
+    ActionSimulation.ActionConfirmed -= action.Add;
     swings.action = swing;
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
     await Finish();

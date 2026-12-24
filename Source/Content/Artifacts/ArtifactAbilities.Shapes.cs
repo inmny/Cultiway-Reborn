@@ -253,7 +253,7 @@ public partial class ArtifactAbilities
         ref ArtifactAbilityRuntimeEntry _, ArtifactAbilityEndReason __)
     {
         if (!context.controller.IsNull && context.controller.TryGetComponent(out ActorBinder binder))
-            ConstructedAbilityService.CancelFromItem(binder.ID, context.artifact.Id, ability.ability_id);
+            ActionSimulation.CancelFromItem(binder.ID, context.artifact.Id, ability.ability_id);
     }
 
     private static bool CanUseWorldTargetInRange(

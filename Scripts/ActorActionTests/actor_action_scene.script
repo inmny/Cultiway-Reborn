@@ -35,7 +35,7 @@ void Check(bool ok, string name, object data = null)
     if (!ok) throw new InvalidOperationException(name);
 }
 
-var service = typeof(ConstructedAbilityService);
+var service = typeof(ActionSimulation);
 object Field(object value, string name) => value.GetType().GetField(name, F).GetValue(value);
 var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
 var runner = runnerType.GetProperty("Instance").GetValue(null);

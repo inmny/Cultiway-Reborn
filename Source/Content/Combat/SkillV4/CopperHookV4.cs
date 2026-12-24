@@ -455,7 +455,7 @@ internal static class CopperHookV4
 
             StartedAt = age;
             ConstructedActorImpulse.BeginDirected(target, -forward * (distance / SlideTime), SlideTime,
-                ConstructedAbilityService.BodyTerrain);
+                CombatTerrain.BodyTerrain);
             return true;
         }
     }

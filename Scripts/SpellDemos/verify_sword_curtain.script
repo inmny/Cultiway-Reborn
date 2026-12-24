@@ -28,8 +28,8 @@ float[][] Coordinates(Vector3[] points) => points.Select(v => new[] { v.x, v.y, 
     return (centers.ToArray(), max);
 }
 
-ConstructedAbilityService.ClashConfirmed += Clashed;
-ConstructedAbilityService.CastStarted += Launched;
+ActionSimulation.ClashConfirmed += Clashed;
+ActionSimulation.CastStarted += Launched;
 try
 {
     var wall = Build();
@@ -132,10 +132,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ClashConfirmed -= Clashed;
-    ConstructedAbilityService.CastStarted -= Launched;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.ClashConfirmed -= Clashed;
+    ActionSimulation.CastStarted -= Launched;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false); Config.paused = true;
 }

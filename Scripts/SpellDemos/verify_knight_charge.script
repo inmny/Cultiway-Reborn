@@ -1,8 +1,10 @@
 // 10.03：同一枪骑和铁枪，按原入口验证直线通路与第一段真实接触。
 var technique = KnightTechniques.FormationCharge;
 string id = technique.id;
-var basis = ConstructionEditing.Access.Read(id);
-var plan = ConstructionEditing.Access.Validate(basis);
+var basis = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { "spear" });
+var plan = AbilityCompiler.Compile(basis);
 Check(plan.Body.WeaponForm == "spear" && basis.Body.Construction.FootworkTargetDistance == 6f &&
       basis.Body.Construction.Relations.Any(relation => relation.FromAnchor == "tip") &&
       basis.Impact.Spreads.Single().AfterDamage, "正式目录保存按距离推进的步法、真实枪尖与扣血后侧向作用");
@@ -53,10 +55,10 @@ Actor Enemy(float x, float y)
 }
 
 const float origin = 64.35f, chosenX = 69.65f;
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.QueuedDamageConfirmed += Damage;
-ConstructedAbilityService.SpreadConfirmed += Spread;
-ConstructedAbilityService.ActionConfirmed += Action;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.QueuedDamageConfirmed += Damage;
+ActionSimulation.SpreadConfirmed += Spread;
+ActionSimulation.ActionConfirmed += Action;
 try
 {
     Place(source, origin);
@@ -156,12 +158,12 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Damage;
-    ConstructedAbilityService.SpreadConfirmed -= Spread;
-    ConstructedAbilityService.ActionConfirmed -= Action;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.QueuedDamageConfirmed -= Damage;
+    ActionSimulation.SpreadConfirmed -= Spread;
+    ActionSimulation.ActionConfirmed -= Action;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

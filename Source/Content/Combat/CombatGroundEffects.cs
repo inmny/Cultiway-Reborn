@@ -115,8 +115,8 @@ internal sealed class CombatGroundPullSystem : GenericEventSystem<CombatGroundPu
             if (!started && !request.ConfirmPayment()) return;
             started = true;
             ConstructedActorImpulse.BeginDirected(actor, inward * (speed / distance),
-                request.Duration, ConstructedAbilityService.BodyTerrain);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+                request.Duration, CombatTerrain.BodyTerrain);
+            ActionSimulation.NotifyActorChanged(actor);
             request.OnStarted?.Invoke(actor.id, given);
         }
         if (started) GroundWeaponService.ApplyAirflow(request.Centre, Mathf.Min(5f, request.Radius), -6f, 4);

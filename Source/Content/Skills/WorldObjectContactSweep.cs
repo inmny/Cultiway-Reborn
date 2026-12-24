@@ -197,7 +197,7 @@ internal sealed class WorldObjectContactSweep
         if (kept < nearbyActors.Count) nearbyActors.RemoveRange(kept, nearbyActors.Count - kept);
 
         AbilityHeightField terrain = null;
-        if (ConstructedAbilityService.GroundProvider != null)
+        if (CombatTerrain.GroundProvider != null)
         {
             Vector2 min = bounds.min, max = bounds.max;
             foreach (int index in nearbyActors)
@@ -205,7 +205,7 @@ internal sealed class WorldObjectContactSweep
                 Vector2 foot = actorTargets[index].Foot;
                 min = Vector2.Min(min, foot); max = Vector2.Max(max, foot);
             }
-            terrain = ConstructedAbilityService.GroundProvider(Rect.MinMaxRect(min.x - 1, min.y - 1, max.x + 1, max.y + 1));
+            terrain = CombatTerrain.GroundProvider(Rect.MinMaxRect(min.x - 1, min.y - 1, max.x + 1, max.y + 1));
             if (terrain != null)
             {
                 if (surface.IsActive) surface = moving.Sweep(terrain);
@@ -219,7 +219,7 @@ internal sealed class WorldObjectContactSweep
         foreach (int index in nearbyActors)
         {
             var target = actorTargets[index];
-            var foot = target.Absolute ? target.Foot : ConstructedAbilityService.WorldFoot(target.Actor, target.Foot, terrain);
+            var foot = target.Absolute ? target.Foot : ActionSimulation.WorldFoot(target.Actor, target.Foot, terrain);
             var body = ActorHitBoundary.Create(foot, target.Height, target.Torso);
             if (Defer(surface, body, target.Actor, false, terrain, targets)) continue;
             float at = 0f;
@@ -341,7 +341,7 @@ internal sealed class WorldObjectContactSweep
         {
             Actor = actor;
             Height = SpatialActorPose.Height(actor);
-            Absolute = ConstructedAbilityService.TryGetStancePose(actor.id, out var pose);
+            Absolute = ActionSimulation.TryGetStancePose(actor.id, out var pose);
             Foot = Absolute ? pose.Foot : SpatialActorPose.Foot(actor);
             Torso = Absolute ? pose.Torso : Vector3.zero;
         }

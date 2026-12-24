@@ -13,7 +13,7 @@ try
     Place(source, 64);
     Place(target, 72);
     Place(outside, 72, 78);
-    foreach (Actor a in new[] { source, target, outside }) ConstructedAbilityService.NotifyActorChanged(a);
+    foreach (Actor a in new[] { source, target, outside }) ActionSimulation.NotifyActorChanged(a);
     source.stats["mana"] = 10000;
     source.setMana(10000);
     float before = source.data.mana;
@@ -51,8 +51,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }
@@ -60,7 +60,7 @@ finally
 // 附着燃烧复验
 var burnedEvents = new List<ConstructedBurning>();
 void Burned(ConstructedBurning e) => burnedEvents.Add(e);
-ConstructedAbilityService.BurningConfirmed += Burned;
+ActionSimulation.BurningConfirmed += Burned;
 var views = new List<FormVisualInstance>();
 try
 {
@@ -109,6 +109,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.BurningConfirmed -= Burned;
+    ActionSimulation.BurningConfirmed -= Burned;
     Config.paused = true;
 }

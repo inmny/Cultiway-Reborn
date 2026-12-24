@@ -78,7 +78,7 @@ internal static class BoughCageCast
             if (AbilityPairSweep.Find(before, after, cell, cell, out _, out _, out _)) return true;
         }
 
-        return ConstructedAbilityService.TryClipSweepRay(from, to, order.AttackKingdom ?? caster.kingdom,
+        return ActionSimulation.TryClipSweepRay(from, to, order.AttackKingdom ?? caster.kingdom,
             caster.id, out _);
     }
 

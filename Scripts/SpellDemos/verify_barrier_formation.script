@@ -95,7 +95,7 @@ try
     await Advance(.2f);
     source.addAggro(target);
     target.addAggro(source);
-    ConstructedAbilityService.CastStarted += Started;
+    ActionSimulation.CastStarted += Started;
 
     foreach (bool shield in new[] { false, true })
     {
@@ -107,7 +107,7 @@ try
         Ready(source);
         Place(source, 70);
         Place(target, 64, shield ? 72 : 69);
-        foreach (var actor in new[] { source, target }) ConstructedAbilityService.NotifyActorChanged(actor);
+        foreach (var actor in new[] { source, target }) ActionSimulation.NotifyActorChanged(actor);
         owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
         source.attack_timer = 0;
         Check(Use(skill), asset.id + " 原已学入口受理");
@@ -167,8 +167,8 @@ finally
 {
     if (current != null && !current.Finished) current.Cancel();
     File.WriteAllText(Path.Combine(folder, "last-timeline.json"), JsonConvert.SerializeObject(scene, Formatting.Indented));
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
     Call("SetGodView", false);
     timeMode.SetValue(settings, oldTimeMode);
     camera.transform.position = originalPosition;

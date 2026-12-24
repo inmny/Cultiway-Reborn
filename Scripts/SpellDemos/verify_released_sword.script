@@ -8,7 +8,7 @@ source.updateStats();
 var catalog = (AbilityDefinition[])typeof(BodyActionCatalog).GetProperty("All", F).GetValue(null);
 var definition = catalog.Single(d => d.Id == BodyActionCatalog.SwordReleaseId);
 var plan = AbilityCompiler.Compile(definition, false);
-var invalid = ConstructionEditing.Copy(definition);
+var invalid = AbilityDefinition.Copy(definition);
 invalid.Root.Form = "hand";
 bool rejected = false;
 try { AbilityCompiler.Compile(invalid, false); }
@@ -27,8 +27,8 @@ ConstructedCastEnded? end = null;
 AbilityCast live = null;
 void Started(ConstructedCastStarted fact) { if (fact.SourceId == source.id && fact.AbilityId == definition.Id) start = fact; }
 void Finished(ConstructedCastEnded fact) { if (fact.CastId == start?.CastId) end = fact; }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Finished;
 var timer = Config.time_scale_asset;
 float oldSpeed = timer.multiplier;
 try
@@ -82,12 +82,12 @@ try
         int count = frameVisuals.Count(v => v.Resource.Description.Id == "sword");
         if (age < launch)
         {
-            oneHeld = count == 1 && ConstructedAbilityService.IsWeaponBorrowed(source);
+            oneHeld = count == 1 && ActionSimulation.IsWeaponBorrowed(source);
             Check((bool)attached.GetValue(live) && before == target.data.health, "持剑起势仍附在原握点，尚未伤人");
         }
         else
         {
-            oneInFlight &= count == 1 && ConstructedAbilityService.IsWeaponBorrowed(source);
+            oneInFlight &= count == 1 && ActionSimulation.IsWeaponBorrowed(source);
             var terrain = (AbilityHeightField)terrainField.GetValue(live);
             foreach (Vector3 vertex in sword.Meshes[0].vertices)
             {
@@ -120,7 +120,7 @@ try
             {
                 var thrust = AbilityCompiler.Compile(catalog.Single(d => d.Id == "Cultiway.Body.SwordThrust"));
                 bool allowed = (bool)service.GetMethod("CanStartBody", F).Invoke(null, new object[] { source.GetExtend(), thrust });
-                Check(ConstructedAbilityService.HasWeaponControl(source) && !allowed,
+                Check(ActionSimulation.HasWeaponControl(source) && !allowed,
                     "身体收势后剑还未回，不能同时借出同一件装备");
                 stillBorrowed = true;
             }
@@ -139,8 +139,8 @@ try
     Check(hits.Length == 1 && hits[0].Node == 0 && hits[0].Age >= launch && lost > 0 && hits[0].Damage.HealthLost == lost,
         "同一剑刃离手后命中一次并真正扣血", new { hits = hits.Length, lost, ages = hits.Select(hit => hit.Age).ToArray() });
     Check(end.HasValue && !end.Value.Cancelled && end.Value.Age < definition.Lifetime - .05f &&
-          !BodyControlState.IsBusy(source.id) && !ConstructedAbilityService.IsWeaponBorrowed(source) &&
-          !ConstructedAbilityService.HasWeaponControl(source) && ReferenceEquals(source.getWeapon(), item),
+          !BodyControlState.IsBusy(source.id) && !ActionSimulation.IsWeaponBorrowed(source) &&
+          !ActionSimulation.HasWeaponControl(source) && ReferenceEquals(source.getWeapon(), item),
         "剑自然回到来源后退场，恢复显示和实际装备使用", new { end = end?.Age, definition.Lifetime });
     return new { passed = true, item = item.data.id, process = System.Diagnostics.Process.GetCurrentProcess().Id };
 }
@@ -148,10 +148,10 @@ finally
 {
     timer.multiplier = oldSpeed;
     if (live != null && !live.Finished) live.Cancel();
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Finished;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Finished;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }
 
 Matrix4x4 Sword(AbilityCast cast)

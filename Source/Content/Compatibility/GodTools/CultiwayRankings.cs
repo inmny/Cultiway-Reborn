@@ -157,7 +157,7 @@ internal static partial class CultiwayRankings
             row => Grade(api, row.Book.Level), GradeOptions, BookIcon);
         api.Field<BookRow>(Books, "learners", Locale + "learners", "Number", row => api.Number(row.Learners));
         api.Field<BookRow>(Books, "spells", Locale + "spells", "Number",
-            row => api.Number(row.Book.SkillPool.Count + row.Book.ConstructionPool.Count));
+            row => api.Number(row.Book.SkillPool.Count));
         api.Board(Books, Locale + "books", Group, 100, BookIcon, "learners", "level", "spells");
     }
 

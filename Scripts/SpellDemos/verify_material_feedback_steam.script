@@ -5,7 +5,7 @@ var target = Make(68, true);
 var steam = (IList)service.GetField("steam", F).GetValue(null);
 var changes = new List<ConstructedQuenching>();
 void Changed(ConstructedQuenching fact) => changes.Add(fact);
-ConstructedAbilityService.QuenchingConfirmed += Changed;
+ActionSimulation.QuenchingConfirmed += Changed;
 AbilityDefinition Medium(string id, string matter, float offset)
 {
     var d = Shot(id);
@@ -37,6 +37,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.QuenchingConfirmed -= Changed;
+    ActionSimulation.QuenchingConfirmed -= Changed;
     Config.paused = true;
 }

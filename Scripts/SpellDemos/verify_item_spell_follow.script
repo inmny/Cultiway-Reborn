@@ -33,7 +33,7 @@ const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFla
 const string fixture = "__FIXTURE__", selection = "__CASES__";
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "item-spell-follow");
 Directory.CreateDirectory(output);
-var assembly = typeof(ConstructedAbilityService).Assembly;
+var assembly = typeof(ActionSimulation).Assembly;
 Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
 var created = V4("SpellV4Creations");
 var abilities = V4("LearnedSpellV4Abilities");
@@ -83,9 +83,9 @@ string Design(ActorExtend actor)
         var json = JObject.FromObject(design);
         if ((string)json["Basis"] != "v4.fireball" || (string)json["Follow"] != "v4.poison_pool" ||
             (int)json["On"] != 32 || (int?)(json["Cadence"] as JObject)?["Layout"] != 3) continue;
-        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", F)
+        Check((bool)typeof(SkillStudy).GetMethod("TryQueueSpellCreation", F)
             .Invoke(null, new object[] { actor, i }), "从正式创法队列建立编排火球与毒沼");
-        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", F).Invoke(null, null);
+        typeof(SkillStudy).GetMethod("ProcessCreation", F).Invoke(null, null);
         string id = (string)design.GetType().GetMethod("Identity", F).Invoke(design, null);
         Check(Handle(actor, "content.learned_spell_v4", id).Source.HasComponent<SkillContainer>(),
             "正式队列确实登记了该成品");

@@ -3,8 +3,10 @@ string scenario = selection;
 bool swap = scenario == "skyfall-swap", evade = scenario == "skyfall-evade";
 var technique = KnightTechniques.SkyfallStrike;
 string id = technique.id;
-var basis = ConstructionEditing.Access.Read(id);
-ConstructionEditing.Access.Validate(basis);
+var basis = (AbilityDefinition)technique.ActiveUse.GetType()
+    .GetMethod("ConstructionFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+    .Invoke(technique.ActiveUse, new object[] { "spear" });
+AbilityCompiler.Compile(basis);
 Check(basis.Body.WeaponForm == "spear" && basis.Body.Construction.FootworkTargetDistance == 9f &&
       basis.Body.Construction.RiseInWorldUnits && basis.Root.Children.All(node => node.GroundedBodyRequired),
     "正式资料保存真实持枪、原腾起尺度和同一个落地条件");
@@ -66,10 +68,10 @@ Actor Enemy(float x, float y)
     return actor;
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += HitAtGround;
-ConstructedAbilityService.QueuedDamageConfirmed += Damage;
-ConstructedAbilityService.ActionConfirmed += ActionObserved;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += HitAtGround;
+ActionSimulation.QueuedDamageConfirmed += Damage;
+ActionSimulation.ActionConfirmed += ActionObserved;
 try
 {
     const float origin = 64.35f, destination = 70.35f, sideY = 73.45f;
@@ -176,12 +178,12 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= HitAtGround;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Damage;
-    ConstructedAbilityService.ActionConfirmed -= ActionObserved;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= HitAtGround;
+    ActionSimulation.QueuedDamageConfirmed -= Damage;
+    ActionSimulation.ActionConfirmed -= ActionObserved;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

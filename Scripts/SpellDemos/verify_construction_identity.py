@@ -30,7 +30,7 @@ def main():
     start = helpers.index('for (int x = 60; x <= 75; x++)')
     helpers = helpers[:start] + helpers[helpers.index('var holdStats', start):]
     helpers = helpers[:helpers.index('var holdStats')]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
     imports = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills;\n'
     script = out / 'input.script'
     script.write_text(imports + helpers + f'long ownerId = {original["actor"]};\n'

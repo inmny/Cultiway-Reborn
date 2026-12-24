@@ -12,6 +12,9 @@ public sealed class ConstructionInventoryInput
     public string Id;
     /// <summary>原物品形状的稳定编号。</summary>
     public string Shape;
+
+    /// <summary>从同一批未占用的原材料中选取，仍逐件核对成分标识和归属。</summary>
+    internal const string AnyMaterial = "*";
     /// <summary>实际独立物件的数量。</summary>
     public int Count = 1;
 }

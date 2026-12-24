@@ -9,4 +9,4 @@ void Material(WorldMaterialChange fact)
     if (fact.Provider != source.id) return;
     materialFacts.Add(fact); events.Add(new { kind = fact.Kind, time = World.world.getCurWorldTime(), fact.Id, fact.Volume, fact.Granted, fact.ConvertedVolume });
 }
-ConstructedAbilityService.WorldContactConfirmed += WorldHit; WorldMaterialService.Changed += Material;
+ActionSimulation.WorldContactConfirmed += WorldHit; WorldMaterialService.Changed += Material;

@@ -155,7 +155,7 @@ internal static class FrayWardCast {
             reason = wall ? "乱线墙挡" : "乱线止界";
         }
 
-        if (ConstructedAbilityService.TryClipDampenRay(from, to, kingdom, source,
+        if (ActionSimulation.TryClipDampenRay(from, to, kingdom, source,
                 out float barrierAt, out Vector3 barrier) && barrierAt < first)
         {
             point = barrier;

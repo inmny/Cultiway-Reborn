@@ -35,7 +35,7 @@ internal static class TeleportArrayConstruction
     {
         var target = new ActiveAbilityTarget(null, (Vector2)towards.posV3,
             runtimeData: new SkillCastRuntimeData { CorrelationId = passenger });
-        return ConstructedAbilityService.StartWorld(definition, target, (Vector2)tile.posV3, default(GetHitEvent));
+        return ActionSimulation.StartWorld(definition, target, (Vector2)tile.posV3, default(GetHitEvent));
     }
 
     /// <summary>复用已有立体空间门，充能和抵达使用同一位置规则。</summary>

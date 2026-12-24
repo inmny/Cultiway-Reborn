@@ -147,9 +147,9 @@ void Capture(string stage)
     frames.Add(new { frame = frames.Count, time = Now(), stage, health = body.getHealth(), opposingHealth = enemy.getHealth() });
 }
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
+ActionSimulation.CastEnded += Finished;
 YaoResourceService.MutationCommitted += Fee;
 try
 {
@@ -197,7 +197,7 @@ try
         var ground = (Func<Rect, AbilityHeightField>)service.GetField("GroundProvider", F).GetValue(null);
         ground(new Rect(0, 0, MapBox.width, MapBox.height));
     }
-    ConstructedAbilityService.NotifyActorChanged(body);
+    ActionSimulation.NotifyActorChanged(body);
     await Advance(.15f);
     if (mod != null) await ReadyImage();
     string stage = "对练准备";
@@ -281,9 +281,9 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.CastEnded -= Finished;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
+    ActionSimulation.CastEnded -= Finished;
     YaoResourceService.MutationCommitted -= Fee;
     PlayerConfig.setOptionBool("icons_tasks", taskIcons);
     PlayerConfig.setOptionBool("icons_happiness", moodIcons);

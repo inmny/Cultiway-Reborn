@@ -67,7 +67,7 @@ def add_recording(case):
         body = swap(body, '    if (section == "artifact") await Cast(true);\n    await Cast(false);\n    await Cast(false);\n    Check(receiptIds.Count == 2 && !string.IsNullOrEmpty(receiptIds[0]) && receiptIds[0] == receiptIds[1], "再次施放仍搬运同一稳定编号的原法宝", receiptIds);',
                     '    await Cast(false);\n    await Advance(.30f);')
     body = swap(body, '    return new { passed = true, process =', '    return new { passed = true, view, process =')
-    body = swap(body, '    ConstructedAbilityService.ContactConfirmed -= Hit;', '    await EndFilm();\n    ConstructedAbilityService.ContactConfirmed -= Hit;')
+    body = swap(body, '    ActionSimulation.ContactConfirmed -= Hit;', '    await EndFilm();\n    ActionSimulation.ContactConfirmed -= Hit;')
     return body
 
 
@@ -82,7 +82,7 @@ def film_helpers():
         detail = filmDetail?.Invoke(),
 ''' + capture[end:]
     record = common[common.index('async Task Record()'):common.index('try\n{\n    World.world.console')]
-    camera = common[common.index('    World.world.console.Hide()'):common.index('    ConstructedAbilityService.CastStarted += Started;')]
+    camera = common[common.index('    World.world.console.Hide()'):common.index('    ActionSimulation.CastStarted += Started;')]
     at, end = camera.index('    if (mod == null) Ready'), camera.index('    MoveCamera.clearFocusUnitOnly()')
     camera = camera[:at] + camera[end:]
     camera = swap(camera, 'scenario == "orbit" ? source : target', 'null')

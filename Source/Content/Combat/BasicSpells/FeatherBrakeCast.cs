@@ -54,8 +54,8 @@ ActiveAbilityTargetMode.Object)
         float retained = Retained(strength);
         float drift = holdDrift ? RetainedDrift : 1f;
         Vector3 next = new(before.x * drift, before.y * drift, before.z * retained);
-        ConstructedActorImpulse.BeginDirected(actor, next, 0f, ConstructedAbilityService.BodyTerrain);
-        ConstructedAbilityService.NotifyActorChanged(actor);
+        ConstructedActorImpulse.BeginDirected(actor, next, 0f, CombatTerrain.BodyTerrain);
+        ActionSimulation.NotifyActorChanged(actor);
         return ConstructedActorImpulse.Velocity(actor);
     }
 

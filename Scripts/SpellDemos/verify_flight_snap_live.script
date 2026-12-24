@@ -1,5 +1,5 @@
 // B12：在已有世界使用一个小主体，区分空隙和落点；不改实际人物规则。
-var gapSpell = ConstructionEditing.Copy(snapControl); gapSpell.Id = "test.flight-transfer.gap"; gapSpell.Name = "间隔转移接触";
+var gapSpell = AbilityDefinition.Copy(snapControl); gapSpell.Id = "test.flight-transfer.gap"; gapSpell.Name = "间隔转移接触";
 gapSpell.Resource = "none"; gapSpell.Cost = 0f; gapSpell.Cooldown = 0f; gapSpell.TargetRange = 100f;
 gapSpell.Root.OnContact = ConstructionContactResponse.End; gapSpell.Impact = new ConstructionImpact { DamageScale = 1f };
 Ready(source); Place(source, 64); Place(pathTarget, 68); Place(target, 80); contacts.Clear(); endings.Clear();
@@ -12,7 +12,7 @@ Check(pathTarget.data.health == gapHealth && contacts.All(hit => hit.TargetId !=
     "转移空隙没有人物伤害，新落点发生真实命中", new { gapHealth, afterGap = pathTarget.data.health, arrivalHealth, afterArrival = target.data.health,
         hits = contacts.Select(hit => new { hit.AbilityId, hit.TargetId, hit.Age }).ToArray() });
 // 最短间隔小于共同默认步长，首段预测会跨到转移边界，必须保留离开前的真实接触。
-var departureSpell = ConstructionEditing.Copy(gapSpell); departureSpell.Id = "test.flight-transfer.departure";
+var departureSpell = AbilityDefinition.Copy(gapSpell); departureSpell.Id = "test.flight-transfer.departure";
 departureSpell.Root.Operations[0].Transfer.Interval = .01f;
 Ready(source); Place(source, 64); Place(target, 80); Place(pathTarget, 64.25f); contacts.Clear(); endings.Clear();
 int departureHealth = pathTarget.data.health;

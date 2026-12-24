@@ -8,7 +8,7 @@ internal static partial class ConstructedActorImpulse
     {
         long actorId = actor.id;
         if (motions.TryRemove(actorId, out Motion motion)) CancelBodyOwnership(motion, "Relocated");
-        if (generation != ConstructedAbilityService.BodyWorldGeneration || actor.data?.id != actorId) return false;
+        if (generation != ActionSimulation.BodyWorldGeneration || actor.data?.id != actorId) return false;
         actor.stopForce();
         actor.batch.c_action_landed.Remove(actor);
         return true;

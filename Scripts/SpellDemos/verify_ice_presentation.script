@@ -63,8 +63,8 @@ void Stage(string phase, AbilityCast cast)
     File.WriteAllText(Path.Combine(folder, "timeline.json"), JsonConvert.SerializeObject(trace, Formatting.Indented));
 }
 
-ConstructedAbilityService.CastStarted += Start;
-ConstructedAbilityService.ClashConfirmed += Clash;
+ActionSimulation.CastStarted += Start;
+ActionSimulation.ClashConfirmed += Clash;
 try
 {
     Place(target, 82);
@@ -124,10 +124,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Start;
-    ConstructedAbilityService.ClashConfirmed -= Clash;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Start;
+    ActionSimulation.ClashConfirmed -= Clash;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

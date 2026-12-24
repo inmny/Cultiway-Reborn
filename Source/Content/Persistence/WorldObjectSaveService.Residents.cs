@@ -103,16 +103,16 @@ internal static partial class WorldObjectSaveService
         .Select(f => Nullable.GetUnderlyingType(f.FieldType) ?? f.FieldType))
     {
         typeof(ActorBinder), typeof(ArtifactLoadoutState), typeof(ElementRoot), typeof(ValuableTalent), typeof(PowerLevel), typeof(PermanentStats),
-        typeof(ConstructedKnowledge), typeof(ConstructedUseHistory), typeof(ConstructedCreationState),
+        typeof(SkillExperience), typeof(SkillStudyState),
         typeof(FireballStudy), typeof(EmberStarSkills.Recovery), typeof(Qiyun), typeof(CoreFormationGrantRuntime), typeof(PreciseActorPosition)
     };
 
     internal static string BlockedBy(ActorExtend actor)
     {
         var entity = actor.E;
-        if (entity.TryGetComponent(out ActorCultibookState book) && (book.SkillProgress?.Count > 0 || book.ConstructionProgress?.Count > 0))
+        if (entity.TryGetComponent(out ActorCultibookState book) && book.SkillProgress?.Count > 0)
             return "领悟中的功法";
-        if (entity.TryGetComponent(out ConstructedCreationState request) && request.Pending) return "待处理的创法请求";
+        if (entity.TryGetComponent(out SkillStudyState request) && request.Pending) return "待处理的创法请求";
         foreach (var type in entity.GetComponentTypes())
         {
             if (type == typeof(YuanshenAnchorNetworkRuntime) && entity.GetComponent<YuanshenAnchorNetworkRuntime>() is

@@ -31,13 +31,13 @@ internal static partial class FlareLiftCast
     internal static void FindBlock(MapBox map, AbilityHeightField terrain, Kingdom kingdom, long source, List<int> faces,
         Func<WorldTile, bool> allows, in AbilityCapsule before, in AbilityCapsule after, ref Touch first)
     {
-        if (ConstructedAbilityService.TryClipLobStone(before, after, kingdom, source,
+        if (ActionSimulation.TryClipLobStone(before, after, kingdom, source,
                 out float fraction, out Vector3 point, out _))
             first = new Touch(fraction, point, EndKind.Block, 0);
 
         Bounds bounds = AbilityContactIndex.Swept(before, after);
         bounds.Expand(.00004f);
-        foreach (var obstacle in ConstructedAbilityService.BodyEnvironmentProvider?.Invoke(bounds, terrain) ??
+        foreach (var obstacle in ActionSimulation.BodyEnvironmentProvider?.Invoke(bounds, terrain) ??
                  Array.Empty<BodySurfaceObstacle>())
         {
             var mesh = obstacle.Mesh;
@@ -67,7 +67,7 @@ internal static partial class FlareLiftCast
             float bottom = low.z - .1f, top = high.z + .1f;
             if (!outside && solid)
             {
-                Vector2? wall = type.wall ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                Vector2? wall = type.wall ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 bottom = wall?.x ?? Floor(terrain, ground);
                 top = wall?.y ?? bottom + type.block_height;
             }

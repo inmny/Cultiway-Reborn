@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>手中兵器和墙格、摆放模型的接触，沿用战斗共同的首次接触时间。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>起势或出招期间已确认的持械姿态，预测结束后与同一件实物比较。</summary>
     private readonly List<(RunningCast Running, BodyPose Pose)> weaponsBefore = new();

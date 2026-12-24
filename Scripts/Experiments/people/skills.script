@@ -1,0 +1,73 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(t => t.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+long id = World.world.map_stats.id_unit;
+double now = World.world.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var info = new JObject
+{
+    ["People"] = __COUNT__,
+    ["Year"] = WorldCalendar.Year(now) - 28,
+    ["Subspecies"] = model.subspecies.id,
+    ["Species"] = model.asset.id,
+    ["Lifespan"] = 150,
+    ["Adult"] = 15
+};
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = new JArray(info), ["Month"] = month }.ToString());
+Run("Clear");
+var live = (Actor)Run("OpenMember", city, id);
+var owner = live.GetExtend();
+var lesson = "Cultiway.Practice.wakan.focus";
+Check(Cultiway.Content.Skills.ActionLessons.Learn(owner, lesson), "日用课");
+var readSkills = AccessTools.Method(typeof(ActorExtend), "GetLearnedSkillsInOrder");
+var first = ((IReadOnlyList<Entity>)readSkills.Invoke(owner, null)).Single(x => x.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID == lesson);
+Cultiway.Core.Skills.SkillCooldownService.Start(owner, first, 60f);
+var provider = registry.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+foreach (string key in new[]
+{
+    "v4.fire_pillar",
+    "v4.ice_lance"
+}
+
+)
+{
+    var spell = (Entity)AccessTools.Method(provider, "CreateLearnable").Invoke(null, new object[] { key, live, false });
+    Check(Cultiway.Core.Skills.SkillOwnershipService.Learn(owner, spell) == Cultiway.Core.Skills.SkillOwnershipResult.Added, "学习失败 " + key);
+    Cultiway.Core.Skills.SkillCooldownService.Start(owner, spell, 60f);
+}
+
+var svc = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+object Blocked() => AccessTools.Method(svc, "BlockedBy").Invoke(null, new object[] { owner });
+Check(Blocked() == null, "无法归还 " + Blocked());
+var book = Run("Local", city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry, "Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(info.ToString(), row);
+Check((bool)Run("ReturnResident", live, city, book, row, month), "归还");
+Check(!(bool)Run("ReturnResident", live, city, book, row, month), "重复交还");
+long town = city.id;
+Game.Resume();
+for (int i = 0; i < 8; i++)
+    await Game.NextFrame();
+Config.paused = true;
+await Game.WaitUntil(() => (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation), 3600);
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && File.Exists(Path.Combine(saved, "map.wbox")), 1800);
+await Load(saved);
+city = World.world.cities.get(town);
+var snapshot = Cultiway.Content.Autonomy.People.Town(city, "skills");
+var count = (int)snapshot.Read(id, "skills");
+Check(count == 3, "离线技能数 " + count);
+var restored = ((Actor)Run("OpenMember", city, id)).GetExtend();
+var skills = (IReadOnlyList<Entity>)readSkills.Invoke(restored, null);
+var names = skills.Select(e => e.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID).ToArray();
+Check(names.SequenceEqual(new[] { lesson, "v4.fire_pillar", "v4.ice_lance" }), "技能次序");
+var left = skills.Select(e => Cultiway.Core.Skills.SkillCooldownService.GetRemaining(restored, e)).ToArray();
+Check(left.All(x => x > 0 && x <= 60), "冷却丢失");
+return new
+{
+    count,
+    names,
+    left,
+    id
+};

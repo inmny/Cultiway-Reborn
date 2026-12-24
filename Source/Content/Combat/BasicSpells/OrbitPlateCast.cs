@@ -100,7 +100,7 @@ ActiveAbilityTargetMode.Self)
             phase = "回甲墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(before, after, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(before, after, kingdom, source,
                 out float wardAt, out Vector3 ward) && wardAt < stop)
         {
             point = ward;

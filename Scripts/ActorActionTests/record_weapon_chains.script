@@ -124,10 +124,10 @@ var video = startRecording(label, 50f);
 double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
 try
 {
-    ConstructedAbilityService.CastStarted += starts.Add;
-    ConstructedAbilityService.CastEnded += ends.Add;
-    ConstructedAbilityService.ContactConfirmed += contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+    ActionSimulation.CastStarted += starts.Add;
+    ActionSimulation.CastEnded += ends.Add;
+    ActionSimulation.ContactConfirmed += contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed += damage.Add;
     melee.action = data => { bool used = swing(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
     ranged.action = data => { bool used = shooting(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
     PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
@@ -186,10 +186,10 @@ finally
 {
     Config.paused = true;
     melee.action = swing; ranged.action = shooting;
-    ConstructedAbilityService.CastStarted -= starts.Add;
-    ConstructedAbilityService.CastEnded -= ends.Add;
-    ConstructedAbilityService.ContactConfirmed -= contacts.Add;
-    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+    ActionSimulation.CastStarted -= starts.Add;
+    ActionSimulation.CastEnded -= ends.Add;
+    ActionSimulation.ContactConfirmed -= contacts.Add;
+    ActionSimulation.QueuedDamageConfirmed -= damage.Add;
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
     await Finish();
 }

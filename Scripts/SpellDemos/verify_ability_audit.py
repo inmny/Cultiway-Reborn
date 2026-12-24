@@ -39,8 +39,8 @@ def main():
         settings += f'var expected = JObject.Parse(File.ReadAllText({json.dumps(str(expected))}));\n'
     script.write_text(IMPORTS + imports + world_helpers(output, world, restore=bool(args.archive)) +
                       settings + '\ntry\n{\n' + body + '\n}\nfinally\n{\n'
-                      '    ConstructedAbilityService.CastEnded -= Ended;\n'
-                      '    ConstructedAbilityService.ContactConfirmed -= Hit;\n'
+                      '    ActionSimulation.CastEnded -= Ended;\n'
+                      '    ActionSimulation.ContactConfirmed -= Hit;\n'
                       '    Config.paused = true;\n}\n')
     baseline.connect(False, validate_runtime=False)
     try:

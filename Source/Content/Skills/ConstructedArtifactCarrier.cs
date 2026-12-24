@@ -86,8 +86,8 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
         if (parked) return new ConstructedArtifactCarrier(owner, artifact, execution) { parked = true };
         // 随身布局与独立本体的旧存储坐标不同；只转换表示，法宝不在取得控制时跳动。
         ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out SpatialVisualMeshInstance after);
-        Vector3 shift = (Vector3)ConstructedAbilityService.CarrierFrame(before).GetColumn(3) -
-            (Vector3)ConstructedAbilityService.CarrierFrame(after).GetColumn(3);
+        Vector3 shift = (Vector3)ActionSimulation.CarrierFrame(before).GetColumn(3) -
+            (Vector3)ActionSimulation.CarrierFrame(after).GetColumn(3);
         artifact.GetComponent<Position>().value += new Vector3(shift.x, shift.y + shift.z, shift.z);
         return new ConstructedArtifactCarrier(owner, artifact, execution);
     }
@@ -105,7 +105,7 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
         get
         {
             ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out SpatialVisualMeshInstance pose);
-            return ConstructedAbilityService.CarrierFrame(pose);
+            return ActionSimulation.CarrierFrame(pose);
         }
     }
 
@@ -134,8 +134,8 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
         if (sampled && ArtifactAppearanceRenderer.UsesFollowerLayout(Artifact) &&
             ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out SpatialVisualMeshInstance after))
         {
-            Vector3 shift = (Vector3)ConstructedAbilityService.CarrierFrame(before).GetColumn(3) -
-                (Vector3)ConstructedAbilityService.CarrierFrame(after).GetColumn(3);
+            Vector3 shift = (Vector3)ActionSimulation.CarrierFrame(before).GetColumn(3) -
+                (Vector3)ActionSimulation.CarrierFrame(after).GetColumn(3);
             Artifact.GetComponent<Position>().value += new Vector3(shift.x, shift.z, shift.y);
         }
         SkillExecutionLifecycle.RequestEnd(execution);

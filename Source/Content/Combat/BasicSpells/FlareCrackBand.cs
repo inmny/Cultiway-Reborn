@@ -103,7 +103,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             {
                 if (cast.FindScreen(Centre, end, Width, out var barrier)) limit = Mathf.Min(limit, barrier.Fraction);
             }
-            else if (ConstructedAbilityService.TryClipFlareCrack(startEdge, endEdge, cast.Caster, out float wall))
+            else if (ActionSimulation.TryClipFlareCrack(startEdge, endEdge, cast.Caster, out float wall))
                 limit = Mathf.Min(limit, wall);
             return limit * Length;
         }
@@ -112,7 +112,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
 namespace Cultiway.Content.Skills
 {
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>用翻起的低火唇碰实际挡住地面人物的敌方屏障，不消耗岩垒容量。</summary>
         /// <param name="start">火缝中心的完整截面。</param>

@@ -56,9 +56,9 @@ def main():
     fragment = fragment.replace('__OPPOSING__', repr(args.opposing))
     if args.restore:
         fragment = fragment.replace('__RESTORE__', json.dumps(str(args.restore.resolve())))
-    cleanup = 'ConstructedAbilityService.CastEnded -= Ended;'
+    cleanup = 'ActionSimulation.CastEnded -= Ended;'
     if args.section != 'restore':
-        cleanup += '\nConstructedAbilityService.ContactConfirmed -= Hit;'
+        cleanup += '\nActionSimulation.ContactConfirmed -= Hit;'
     script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\n'
                       + helpers + '\ntry {\n' + fragment
                       + '\n} finally {\n' + cleanup + '\n}\n')

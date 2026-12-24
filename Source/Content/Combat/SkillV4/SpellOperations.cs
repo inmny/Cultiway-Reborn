@@ -215,7 +215,7 @@ internal static class SpellOperations
             else
             {
                 ConstructedActorImpulse.BeginDirected(target.Person, axis * (distance / seconds), seconds,
-                    ConstructedAbilityService.BodyTerrain);
+                    CombatTerrain.BodyTerrain);
                 if (showReaction) ConstructedActorImpulse.ShowReaction(target.Person);
                 bool done = false;
                 cast.Batch.Enroll(() =>

@@ -31,7 +31,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
     {
         float distance = age * Speed;
         Vector3 point = step.Origin + (Vector3)step.Forward * distance;
-        float level = (ConstructedAbilityService.BodyTerrain?.Sample(step.Aim.x, step.Aim.y) ?? 0f) + .52f;
+        float level = (CombatTerrain.BodyTerrain?.Sample(step.Aim.x, step.Aim.y) ?? 0f) + .52f;
         float reach = Mathf.Max(.45f, Vector2.Distance(step.Origin, step.Aim) - Length * .5f);
         point.z = Mathf.Lerp(step.Origin.z, level, distance / reach);
         return point;
@@ -43,7 +43,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
     {
         if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtHand) return;
-        ConstructedAbilityService.StartingPose(cast.Caster, out Vector3 foot, out float height);
+        ActionSimulation.StartingPose(cast.Caster, out Vector3 foot, out float height);
         Vector2 axis = part.NominalForward;
         part.MoveOrigin(foot + (Vector3)axis * LaunchLead + Vector3.forward * Mathf.Clamp(height * .53f, .25f, 1.05f), axis);
     }
@@ -201,7 +201,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
         private static AbilityCapsule Body(CombatTargeting.TargetBody body)
         {
             Actor actor = World.world.units.get(body.Id);
-            ConstructedAbilityService.StartingPose(actor, out Vector3 at, out float height);
+            ActionSimulation.StartingPose(actor, out Vector3 at, out float height);
             return ActorHitBoundary.Create(at, height, Vector3.zero);
         }
 

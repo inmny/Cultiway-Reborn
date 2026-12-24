@@ -101,8 +101,8 @@ bool Shows(string form) => FormVisualScene.Instances.Any(view => view.Resource.D
 FormVisualInstance Form(string form) => FormVisualScene.Instances.Single(view => view.Resource.Description.Id == form);
 
 WakanResourceService.RegisterMutationCommitted(Paid);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += Contact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += Contact;
 try
 {
     World.world.console.Hide();
@@ -191,6 +191,6 @@ try
 finally
 {
     payment.SetValue(null, previous);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Contact;
 }

@@ -35,7 +35,7 @@ void Observe(ActorExtend actor, in WakanMutation mutation)
 {
     if (actor == owner && mutation.Kind == WakanMutationKind.Spend) spends.Add(-mutation.Delta);
 }
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 WakanResourceService.RegisterMutationCommitted(Observe);
 
 Cultiway.Content.Libraries.CoreFormationResolvedEffect Install(Cultiway.Content.Libraries.CoreFormationAtomAsset atom,
@@ -340,7 +340,7 @@ try
             Place(enemy, 69.5f, 72.5f);
             Place(ally, 62.5f, 72.5f);
             Place(outside, 91.5f, 72.5f);
-            foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+            foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
             int health = enemy.data.health, paid = spends.Count;
             float x = enemy.current_position.x;
             await Advance(.27f);
@@ -364,7 +364,7 @@ try
     if (Allowed("strikes"))
     {
         Place(outside, 70f, 72.5f);
-        foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+        foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
         var emissions = new List<SkillEmission>();
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
@@ -418,7 +418,7 @@ try
                 var chaos = Install(row.Item1, "chaos", row.Item3);
                 Actor target = row.Item4;
                 Place(outside, target.current_position.x, target.current_position.y);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 int spareHealth = outside.data.health, paid = spends.Count;
                 for (int i = 0; i < 100 && SkillCooldownService.IsReady(owner, chaos.Definition.CooldownSkill); i++)
                     Strike(source, target, 145);
@@ -460,7 +460,7 @@ try
     {
         bool StatusCase(string name) => caseName == "status" || Allowed(name);
         Place(outside, enemy.current_position.x, enemy.current_position.y);
-        ConstructedAbilityService.NotifyActorChanged(outside);
+        ActionSimulation.NotifyActorChanged(outside);
         var emissions = new List<SkillEmission>();
         var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
         Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
@@ -595,7 +595,7 @@ try
         void Move(Actor actor, Vector2 point)
         {
             Place(actor, point.x, point.y);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+            ActionSimulation.NotifyActorChanged(actor);
         }
         Move(source, start);
         Move(outside, new Vector2(69.25f, 72.5f));
@@ -801,7 +801,7 @@ try
         void Move(Actor actor, float x)
         {
             Place(actor, x, 72.5f);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+            ActionSimulation.NotifyActorChanged(actor);
         }
 
         try
@@ -902,10 +902,10 @@ try
         Place(ally, 70.25f, 72.5f);
         source.addAggro(enemy);
         source.addAggro(outside);
-        foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+        foreach (Actor actor in new[] { source, enemy, ally, outside }) ActionSimulation.NotifyActorChanged(actor);
         var spreads = new List<ConstructedSpread>();
         void ObserveSpread(ConstructedSpread fact) { if (fact.OwnerId == source.id) spreads.Add(fact); }
-        ConstructedAbilityService.SpreadConfirmed += ObserveSpread;
+        ActionSimulation.SpreadConfirmed += ObserveSpread;
         var reactionDamage = new List<(long Target, ElementComposition Element, float Height)>();
         var resolvedField = typeof(ActorExtend).GetField("action_on_damage_resolved", F);
         object priorResolved = resolvedField.GetValue(null);
@@ -986,7 +986,7 @@ try
             else
             {
                 Place(outside, 72.10f, 72.5f);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 TriggerFire(fire);
                 await Advance(.21f);
                 Check(CombatStatusEffects.HasStatus(enemy, StatusEffects.Burn, source), "首次真实攻击产生自身灼烧");
@@ -1023,7 +1023,7 @@ try
                     "真实已付费法术建立一次凝元蓄势");
                 Place(outside, 71.4f, 72.5f);
                 typeof(BaseSimObject).GetField("position_height", F).SetValue(outside, 5f);
-                ConstructedAbilityService.NotifyActorChanged(outside);
+                ActionSimulation.NotifyActorChanged(outside);
                 outsideHealth = outside.data.health;
                 allyHealth = ally.data.health;
                 paid = spends.Count;
@@ -1041,14 +1041,14 @@ try
         }
         finally
         {
-            ConstructedAbilityService.SpreadConfirmed -= ObserveSpread;
+            ActionSimulation.SpreadConfirmed -= ObserveSpread;
             resolvedField.SetValue(null, priorResolved);
         }
     }
     if (caseName == "support" || Allowed("life-return") || Allowed("cleanse"))
     {
         Place(ally, source.current_position.x, source.current_position.y);
-        ConstructedAbilityService.NotifyActorChanged(ally);
+        ActionSimulation.NotifyActorChanged(ally);
         CombatStatusEffects.ApplyStatus(ally, StatusEffects.Weaken, 100f, ally);
         Strike(enemy, ally, ally.getMaxHealth() * .25f);
         int bystanderHealth = ally.data.health;
@@ -1175,7 +1175,7 @@ finally
     Config.paused = true;
     Cultiway.Const.GeneralSettings.SwitchNaturalHealthRestore(ambientHealing);
     mutationField.SetValue(null, previousMutations);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

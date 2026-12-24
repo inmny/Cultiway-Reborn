@@ -48,7 +48,7 @@ FormVisualInstance? Find(IEnumerable<FormVisualInstance> forms, string id) => fo
     .Where(v => v.Resource.Description.Id == id).Select(v => (FormVisualInstance?)v).FirstOrDefault();
 int Hits(long id) => contacts.Count(hit => hit.CastId == id && hit.TargetId == target.id);
 
-ConstructedAbilityService.CastStarted += Start;
+ActionSimulation.CastStarted += Start;
 try
 {
     float hp = target.data.health, balance = source.getMana();
@@ -91,9 +91,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Start;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Start;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

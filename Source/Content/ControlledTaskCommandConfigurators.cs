@@ -51,8 +51,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
     private const string CityPrefix = "city:";
     private const string SectPrefix = "sect:";
 
-    /// <summary>构造书使用稳定编号，不将临时实体编号写入命令参数。</summary>
-    private const string ConstructionPrefix = "construction:";
 
     private static readonly IReadOnlyList<ControlledTaskParameterDefinition> ParameterDefinitions =
         new[]
@@ -112,15 +110,14 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
             return ControlledTaskAvailability.Unavailable(
                 "Cultiway.ControlledTask.Reason.ParameterSelectionRequired");
 
-        string construction = ResolveConstruction(actor, sourceKey);
         Entity skill = default;
         CultibookAsset cultibook = null;
         ElixirAsset elixir = null;
-        if (construction == null && !TryResolveSource(actor, sourceKey, out skill, out cultibook,
+        if (!TryResolveSource(actor, sourceKey, out skill, out cultibook,
                 out elixir))
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.SourceInvalid");
         if (!TryResolveDestination(actor, destinationKey, cultibook, elixir, skill,
-                out _, construction))
+                out _))
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.DestinationInvalid");
         return ControlledTaskAvailability.Available;
     }
@@ -132,8 +129,7 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
         string sourceKey = invocation.GetSelections(SourceKey)[0];
         string destinationKey = invocation.GetSelections(DestinationKey)[0];
         Entity skill = default;
-        if (ResolveConstruction(actor, sourceKey) == null &&
-            !TryResolveSource(actor, sourceKey, out skill, out _, out _))
+        if (!TryResolveSource(actor, sourceKey, out skill, out _, out _))
             throw new InvalidOperationException("Controlled scripture source disappeared.");
         return new ControlledScriptureWriteContext(
             kind, sourceKey, destinationKey, skill);
@@ -153,10 +149,9 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
         Entity skill = context.SkillHandle;
         CultibookAsset cultibook = null;
         ElixirAsset elixir = null;
-        string construction = resolver.ResolveConstruction(actor, context.SourceKey);
         if (context.Kind == ControlledScriptureKind.Skill)
         {
-            if (construction == null && !resolver.IsOwnedSkill(actor, skill))
+            if (!resolver.IsOwnedSkill(actor, skill))
             {
                 reasonLocaleKey = "Cultiway.ControlledTask.Reason.SourceOrDestinationInvalid";
                 return false;
@@ -170,14 +165,12 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
         }
 
         if (!resolver.TryResolveDestination(actor, context.DestinationKey, cultibook, elixir, skill,
-                out ScriptureBookDestination destination, construction))
+                out ScriptureBookDestination destination))
         {
             reasonLocaleKey = "Cultiway.ControlledTask.Reason.SourceOrDestinationInvalid";
             return false;
         }
 
-        if (construction != null)
-            return ScriptureWritingService.TryWriteConstruction(actor, destination, construction, out reasonLocaleKey);
         return context.Kind switch
         {
             ControlledScriptureKind.Cultibook => ScriptureWritingService.TryWriteCultibook(
@@ -234,17 +227,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
                         "Cultiway.ControlledTask.Parameter.SkillSource".Localize(),
                         "cultiway/icons/iconWriting"));
                 }
-
-                if (extend.E.TryGetComponent(out Skills.ConstructedKnowledge known))
-                    foreach (string id in known.Ids)
-                    {
-                        if (!Skills.ConstructedAbilityService.Contains(id) ||
-                            QueryDestinations(actor, ConstructionPrefix + id).Count == 0) continue;
-                        var definition = Cultiway.Core.Skills.ConstructionEditing.Access.Read(id);
-                        result.Add(new ControlledTaskOption(ConstructionPrefix + id, definition.Name,
-                            Skills.ConstructedAbilityService.Explain(id).Split('\n')[0], "cultiway/icons/iconWriting"));
-                    }
-
                 break;
         }
         return result;
@@ -252,24 +234,20 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
 
     private IReadOnlyList<ControlledTaskOption> QueryDestinations(Actor actor, string sourceKey)
     {
-        string construction = ResolveConstruction(actor, sourceKey);
-        if (construction != null) return QueryDestinations(actor, construction: construction);
         if (!TryResolveSource(actor, sourceKey, out Entity skill, out CultibookAsset cultibook,
                 out ElixirAsset elixir)) return Array.Empty<ControlledTaskOption>();
         return QueryDestinations(actor, cultibook, elixir, skill);
     }
 
     private IReadOnlyList<ControlledTaskOption> QueryDestinations(Actor actor,
-        CultibookAsset cultibook = null, ElixirAsset elixir = null, Entity skill = default, string construction = null)
+        CultibookAsset cultibook = null, ElixirAsset elixir = null, Entity skill = default)
     {
         var result = new List<ControlledTaskOption>();
         Sect sect = actor.GetExtend().sect;
         if (sect != null && SectScripturePolicy.CanContribute(actor, sect) &&
             ((cultibook != null && SectScripturePolicy.CanAccept(sect, cultibook)) ||
              (elixir != null && SectScripturePolicy.CanAccept(sect, elixir)) ||
-             (kind == ControlledScriptureKind.Skill && (construction != null
-                 ? Skills.ConstructedAbilityService.CanStore(sect, construction)
-                 : SectScripturePolicy.CanAccept(sect, skill)))))
+             (kind == ControlledScriptureKind.Skill && SectScripturePolicy.CanAccept(sect, skill))))
         {
             result.Add(new ControlledTaskOption(
                 SectPrefix + sect.getID(),
@@ -283,8 +261,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
             ? city.CanAcceptCultibook(cultibook)
             : elixir != null
                 ? city.CanAcceptElixirRecipe(elixir)
-                : construction != null
-                    ? Skills.ConstructedAbilityService.CanStore(city, construction)
                     : city.CanAcceptSkillbook(skill);
         if (cityAccepts)
         {
@@ -337,7 +313,7 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
     }
 
     private bool TryResolveDestination(Actor actor, string destinationKey, CultibookAsset cultibook,
-        ElixirAsset elixir, Entity skill, out ScriptureBookDestination destination, string construction = null)
+        ElixirAsset elixir, Entity skill, out ScriptureBookDestination destination)
     {
         destination = default;
         if (string.IsNullOrEmpty(destinationKey)) return false;
@@ -351,8 +327,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
                 ? SectScripturePolicy.CanAccept(sect, cultibook)
                 : elixir != null
                     ? SectScripturePolicy.CanAccept(sect, elixir)
-                    : construction != null
-                        ? Skills.ConstructedAbilityService.CanStore(sect, construction)
                         : SectScripturePolicy.CanAccept(sect, skill);
             if (!accepts) return false;
             destination = ScriptureBookDestination.ForSect(sect);
@@ -368,8 +342,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
             ? city.CanAcceptCultibook(cultibook)
             : elixir != null
                 ? city.CanAcceptElixirRecipe(elixir)
-                : construction != null
-                    ? Skills.ConstructedAbilityService.CanStore(city, construction)
                     : city.CanAcceptSkillbook(skill);
         if (!cityAccepts) return false;
         destination = ScriptureBookDestination.ForCity(city);
@@ -381,19 +353,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
         return IsValidSkill(skill) && actor?.GetExtend()?.OwnsLearnedSkill(skill) == true;
     }
 
-    /// <summary>只接受实际已学且仍存在的确定版本，命令执行时再次检查。</summary>
-    /// <param name="actor">实际执笔者。</param>
-    /// <param name="key">玩家选定的来源。</param>
-    private string ResolveConstruction(Actor actor, string key)
-    {
-        if (kind != ControlledScriptureKind.Skill ||
-            key?.StartsWith(ConstructionPrefix, StringComparison.Ordinal) != true) return null;
-        string id = key.Substring(ConstructionPrefix.Length);
-        return Skills.ConstructedAbilityService.Contains(id) &&
-               Skills.ConstructedAbilityService.Knows(actor.GetExtend(), id)
-            ? id
-            : null;
-    }
 
     private static bool CanWrite(Actor actor)
     {
@@ -410,14 +369,6 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
 
 internal static class ScriptureWritingService
 {
-    /// <summary>确定版本的构造书仍使用相同存书、计数和失败清理。</summary>
-    /// <param name="actor">实际执笔者。</param>
-    /// <param name="destination">已经选定的原有位置。</param>
-    /// <param name="id">已学的能力版本。</param>
-    /// <param name="reasonLocaleKey">未能写作的原因。</param>
-    internal static bool TryWriteConstruction(Actor actor, ScriptureBookDestination destination,
-        string id, out string reasonLocaleKey) => TryStore(actor, destination,
-        Skills.ConstructedAbilityService.WriteBook(actor, id), out reasonLocaleKey);
 
     internal static bool TryWriteCultibook(Actor actor, ScriptureBookDestination destination,
         CultibookAsset cultibook, float mastery, out string reasonLocaleKey)

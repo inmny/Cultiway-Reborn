@@ -10,7 +10,7 @@ void Reject(AbilityDefinition definition, string name)
 }
 try
 {
-    var original = Definition(); var plain = ConstructionEditing.Copy(original); plain.Root.Operations = Array.Empty<ConstructionOperation>(); plain.Steps = Array.Empty<ConstructionStep>();
+    var original = Definition(); var plain = AbilityDefinition.Copy(original); plain.Root.Operations = Array.Empty<ConstructionOperation>(); plain.Steps = Array.Empty<ConstructionStep>();
     var rest = Numeric(plain); float full = ReachY(rest); Vector3 restTip = Tip(rest);
     var definition = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(original));
     var cast = Numeric(definition); cast.Advance(1.1f, Vector3.zero);
@@ -28,7 +28,7 @@ try
     Check(Math.Abs(ReachY(cast) - full) < .0001f && Vector3.Distance(Tip(cast), restTip) < .0001f &&
         cast.StepStateOf("unfold") == ConstructionStepState.Completed, "完成依赖驱动展开，实际作用与末端恢复绑定姿态");
 
-    var replacement = ConstructionEditing.Copy(original);
+    var replacement = AbilityDefinition.Copy(original);
     replacement.Steps[0].Inputs.Remove("after"); replacement.Steps[0].Operation.At = .5f;
     var continuous = Numeric(replacement); continuous.Advance(.499f, Vector3.zero); float before = ReachY(continuous);
     continuous.Advance(.001f, Vector3.zero);
@@ -38,7 +38,7 @@ try
     Check(Math.Abs(ReachY(continuous) - full) < .0001f && continuous.StepStateOf("unfold") == ConstructionStepState.Completed,
         "替换后的展开过程能正常完成");
 
-    var stopped = ConstructionEditing.Copy(original); stopped.Root.OnContact = ConstructionContactResponse.Stop;
+    var stopped = AbilityDefinition.Copy(original); stopped.Root.OnContact = ConstructionContactResponse.Stop;
     var held = Numeric(stopped); held.Advance(.5f, Vector3.zero); held.ConfirmContact(0, 1); float heldReach = ReachY(held);
     held.Advance(2.2f, Vector3.zero);
     Check(Math.Abs(ReachY(held) - heldReach) < .0001f && held.StepStateOf("unfold") == ConstructionStepState.Interrupted,
@@ -61,7 +61,7 @@ try
         new ConstructionControlTarget { Control = FormResources.Load("water_wave").Description.Controls.Last().Id,
             Offset = new[] { 0f, .4f, .3f }, Rotation = new[] { 0f, 0f, 45f } }
     } };
-    var surfaceRest = ConstructionEditing.Copy(surface); surfaceRest.Root.Operations = Array.Empty<ConstructionOperation>();
+    var surfaceRest = AbilityDefinition.Copy(surface); surfaceRest.Root.Operations = Array.Empty<ConstructionOperation>();
     var beforeSurface = Numeric(surfaceRest); var afterSurface = Numeric(surface); afterSurface.Advance(1.1f, Vector3.zero);
     Check(Vector3.Distance(Shapes(beforeSurface).Last(shape => shape.Node == 0).B, Shapes(afterSurface).Last(shape => shape.Node == 0).B) > .1f &&
         Vector3.Distance(Tip(beforeSurface), Tip(afterSurface)) > .1f,
@@ -79,6 +79,6 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

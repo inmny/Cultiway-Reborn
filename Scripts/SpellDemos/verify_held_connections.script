@@ -76,7 +76,7 @@ foreach (var (model, contact, gripName, change) in new[]
     /// <param name="step">本次维持取样顺序。</param>
     void Record(int step)
     {
-        var state = ConstructedAbilityService.GetBodyConnections().Single(c => c.CastId == castId);
+        var state = ActionSimulation.GetBodyConnections().Single(c => c.CastId == castId);
         BodyPose pose = cast.BodyPose.Value;
         var frame = (BodyFrame)Field(cast, "bodyFrame");
         var visuals = new List<FormVisualInstance>();
@@ -140,11 +140,11 @@ foreach (var (model, contact, gripName, change) in new[]
     }
 
     Check(
-        ConstructedAbilityService.GetBodyConnections().Single(c => c.CastId == castId).Remaining < firstBudget,
+        ActionSimulation.GetBodyConnections().Single(c => c.CastId == castId).Remaining < firstBudget,
         label + "固定兵器接触点期间世界预算正常消耗");
     await Pair(source, label, 0, worldfall != null);
     source.attack_timer = 999;
-    CheckSurface(target, ConstructedAbilityService.GetBodyConnections().Single(c => c.CastId == castId), label);
+    CheckSurface(target, ActionSimulation.GetBodyConnections().Single(c => c.CastId == castId), label);
     if (change == "remove") source.equipment.weapon.takeAwayItem();
     else if (change == "replace")
         source.equipment.setItem(World.world.items.generateItem(asset, pActor: source), source);
@@ -165,7 +165,7 @@ foreach (var (model, contact, gripName, change) in new[]
     var ended = relations.Skip(start).Where(r => r.CastId == castId &&
                                                  r.State == ConstructedBodyConnectionState.Released).ToArray();
     Check(ended.Length == 1 && !BodyControlState.IsBusy(target.id) &&
-          !ConstructedAbilityService.GetBodyConnections().Any(c => c.CastId == castId) &&
+          !ActionSimulation.GetBodyConnections().Any(c => c.CastId == castId) &&
           Field(running, "BodyLease") == null, label + "结束后只解除一次并归还双方控制",
         ended.Select(e => e.Reason).ToArray());
     Check(change != "normal" || ended[0].Reason == "PhaseEnded", label + "正常维持到原声明解除阶段");

@@ -34,7 +34,7 @@ def main():
         helpers = helpers.replace('ControllableUnit.clear(false);\n    ControllableUnit.setControllableCreature(source);', 'if (!ControllableUnit.isControllingUnit(source)) { ControllableUnit.clear(false); ControllableUnit.setControllableCreature(source); }')
         fragment = Path(__file__).with_suffix('.script').read_text().replace('const bool restore = false;',
             'const bool restore = ' + str(stage == 'restore').lower() + ';')
-        code = 'using Cultiway.Core.Persistence;\n' + helpers + '\n' + Path(__file__).with_name('delivery_cases.script').read_text() + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);\n}\n'
+        code = 'using Cultiway.Core.Persistence;\n' + helpers + '\n' + Path(__file__).with_name('delivery_cases.script').read_text() + '\ntry\n{\n' + fragment + '\n}\nfinally\n{\nActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended; Config.paused = true; ControllableUnit.clear(false);\n}\n'
         write_json(folder / (stage + '-metadata.json'), dict(connection=connection, version=version_stamp()[0]))
         script = folder / (stage + '.script')
         script.write_text(code)

@@ -38,8 +38,8 @@ def main():
     start = helpers.index('for (int x = 60;' if cold else 'World.world.save_manager.loadWorld(fixture);')
     finish = helpers.index('var holdStats =', start)
     helpers = helpers[:start] + helpers[finish:]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script = output / 'input.script'
     script.write_text(IMPORTS + helpers + f'\nconst bool cold = {str(cold).lower()};\n'
                       + f'var saved = JObject.Parse(File.ReadAllText({json.dumps(str(source))}));\n'

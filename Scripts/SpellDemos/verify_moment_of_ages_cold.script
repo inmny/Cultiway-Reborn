@@ -5,7 +5,7 @@ void Changed(ConstructedWorldContact fact)
 {
     if (fact.AbilityId.StartsWith("Cultiway.Demo.MomentOfAges")) changes.Add(fact);
 }
-ConstructedAbilityService.WorldContactConfirmed += Changed;
+ActionSimulation.WorldContactConfirmed += Changed;
 try
 {
     var expected = JObject.Parse(File.ReadAllText(Path.Combine(saved, "expected.json")));
@@ -21,7 +21,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.WorldContactConfirmed -= Changed;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.WorldContactConfirmed -= Changed;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

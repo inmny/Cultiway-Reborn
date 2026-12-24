@@ -42,7 +42,7 @@ def main():
         body = Path(__file__).with_name('verify_contact_results_' + ('ui' if part == 'ui-tail' else 'cast' if part in ('cast-tail', 'cast-conditions', 'cast-kill') else part) + '.script').read_text()
         if part == 'ui-tail':
             start = body.index('var definition =')
-            end = body.index('ConstructedAbilityService.Register', start)
+            end = body.index('ActionSimulation.Register', start)
             body = body[:start] + 'var definition = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "artifacts/skill_rebuild/trajectories/contact-results/ui/direct-definition.json")));\n' + body[end:]
             start = body.index('    Click("Page4"); ToggleValue("CustomImpact"')
             end = body.index('Action("RemoveContactDamage");', start)

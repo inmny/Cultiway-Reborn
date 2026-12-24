@@ -92,7 +92,7 @@ try
             Actor unit = onStage[i];
             unit.position_height = 0f;
             Place(unit, stations[i].x, stations[i].y);
-            ConstructedAbilityService.NotifyActorChanged(unit);
+            ActionSimulation.NotifyActorChanged(unit);
         }
         // 跨场读图后，旧城建筑可能在原版刷新时重新出现。
         for (int x = (int)x0 - 9; x <= (int)x0 + 10; x++)

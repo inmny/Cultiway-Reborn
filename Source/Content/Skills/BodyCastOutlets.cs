@@ -11,7 +11,7 @@ internal static class BodyCastOutlets
     internal static bool TryGet(Actor actor, CreatureOrganBodyOutlet outlet, out Vector3 point, out Vector3 forward)
     {
         point = forward = default;
-        BodySurfacePose pose = ConstructedAbilityService.BodyCastingSurface(actor);
+        BodySurfacePose pose = ActionSimulation.BodyCastingSurface(actor);
         if (pose == null || outlet == CreatureOrganBodyOutlet.None) return false;
         Vector3 facing = new(Mathf.Cos(pose.Heading), Mathf.Sin(pose.Heading), 0f);
         forward = facing;

@@ -72,8 +72,8 @@ opponent.setKingdom(World.world.units.getSimpleList().First(actor => actor.kingd
 fighter.addAggro(opponent); opponent.addAggro(fighter);
 Item spear = null;
 const string thrustId = "Cultiway.Body.LongSpearThrust";
-ConstructedAbilityService.Learn(attacker, thrustId);
-var thrust = new ActiveAbilityHandle("content.constructed", attacker.E, thrustId);
+ActionLessons.Learn(attacker, thrustId);
+var thrust = new ActiveAbilityHandle("content.body_arts", attacker.E, thrustId);
 float height = (float)assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true).GetMethod("Height", F).Invoke(null, new object[] { fighter });
 var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
 var learn = learned.GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
@@ -111,9 +111,9 @@ void Settled(ConstructedQueuedDamage report)
 {
     if (report.SourceId == fighter.id && report.TargetId == opponent.id) damageReports.Add(report);
 }
-ConstructedAbilityService.ContactConfirmed += Hit;
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
-ConstructedAbilityService.BodyFlightChanged += Flight;
+ActionSimulation.ContactConfirmed += Hit;
+ActionSimulation.QueuedDamageConfirmed += Settled;
+ActionSimulation.BodyFlightChanged += Flight;
 string video = startRecording(scene == "interruption" ? "推掌打断扫足" : "正式对练 · 近战与四代法术", 36f);
 void Mark(string name) => caseTimes.Add(new { name, time = World.world.getCurWorldTime() });
 var sampleReaction = actions.GetMethod("TrySampleReaction", F);
@@ -146,11 +146,11 @@ try
         CombatStatusEffects.RemoveStatus(opponent, quiet);
         opponent.cancelAllBeh(); opponent.setStatsDirty(); opponent.updateStats();
         const string sweepId = "Cultiway.Body.LowSweep", pushId = "Cultiway.Body.PalmPush";
-        ConstructedAbilityService.Learn(defender, sweepId);
-        ConstructedAbilityService.Learn(attacker, pushId);
+        ActionLessons.Learn(defender, sweepId);
+        ActionLessons.Learn(attacker, pushId);
         fighter.data.stamina = opponent.data.stamina = 100;
-        var sweep = new ActiveAbilityHandle("content.constructed", defender.E, sweepId);
-        var push = new ActiveAbilityHandle("content.constructed", attacker.E, pushId);
+        var sweep = new ActiveAbilityHandle("content.body_arts", defender.E, sweepId);
+        var push = new ActiveAbilityHandle("content.body_arts", attacker.E, pushId);
         Check(Use(opponent, sweep, fighter, fighter.GetSimPos()) && Busy(opponent), "受者从正式入口开始扫足");
         Check(Use(fighter, push, opponent, opponent.GetSimPos()), "对手在扫足出手前起掌");
         var interrupted = await ObserveImpact();
@@ -170,8 +170,8 @@ try
         Place(fighter, 65.3f, 72f);
         Place(opponent, 65.3f + move.distance, 72f);
         string id = "Cultiway.Body." + move.id;
-        ConstructedAbilityService.Learn(attacker, id);
-        var handle = new ActiveAbilityHandle("content.constructed", attacker.E, id);
+        ActionLessons.Learn(attacker, id);
+        var handle = new ActiveAbilityHandle("content.body_arts", attacker.E, id);
         int earlier = contacts.Count;
         fighter.data.stamina = 100;
         Mark(move.name);
@@ -197,8 +197,8 @@ try
     Place(opponent, 65.82f, 72f);
     await Advance(.32f);
     const string punchId = "Cultiway.Body.StraightPunch";
-    ConstructedAbilityService.Learn(attacker, punchId);
-    var punch = new ActiveAbilityHandle("content.constructed", attacker.E, punchId);
+    ActionLessons.Learn(attacker, punchId);
+    var punch = new ActiveAbilityHandle("content.body_arts", attacker.E, punchId);
     fighter.data.stamina = 100;
     Check(Use(fighter, punch, opponent, opponent.GetSimPos()), "贯锋直拳按实际距离受理");
     await Advance(.85f);
@@ -218,7 +218,7 @@ try
     CombatStatusEffects.ApplyStatus(opponent, hold, 10000, opponent);
     opponent.setStatsDirty(); opponent.updateStats();
     fighter.data.stamina = 100;
-    var palm = new ActiveAbilityHandle("content.constructed", attacker.E, "Cultiway.Body.PalmPush");
+    var palm = new ActiveAbilityHandle("content.body_arts", attacker.E, "Cultiway.Body.PalmPush");
     Check(Use(fighter, palm, opponent, opponent.GetSimPos()), "推掌对抗位移目标正式受理");
     var resisted = await ObserveImpact();
     Check(contacts.Count == 2 && !contacts.Last().ForceApplied && resisted.travel < .025f &&
@@ -243,8 +243,8 @@ try
     opponent.setStatsDirty(); opponent.updateStats();
     Place(fighter, 64.35f, 72f);
     Place(opponent, 64.35f + 2.02f * height, 72f);
-    ConstructedAbilityService.NotifyActorChanged(fighter);
-    ConstructedAbilityService.NotifyActorChanged(opponent);
+    ActionSimulation.NotifyActorChanged(fighter);
+    ActionSimulation.NotifyActorChanged(opponent);
     await Advance(.38f);
     fighter.data.stamina = 100;
     int before = opponent.data.health;
@@ -276,9 +276,9 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
-    ConstructedAbilityService.BodyFlightChanged -= Flight;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.BodyFlightChanged -= Flight;
     await Finish();
 }
 File.WriteAllText(Path.Combine(folder, "case-times.json"), JsonConvert.SerializeObject(caseTimes));

@@ -164,9 +164,9 @@ async Task VerifyReleasedBody(string sample)
     if (impactCase)
     {
         ActorExtend.RegisterActionBeforeBeAttacked(before);
-        ConstructedAbilityService.BodyImpactConfirmed += Impact;
+        ActionSimulation.BodyImpactConfirmed += Impact;
     }
-    ConstructedAbilityService.BodyFlightChanged += Changed;
+    ActionSimulation.BodyFlightChanged += Changed;
     try
     {
         if (sample == "impact")
@@ -466,10 +466,10 @@ async Task VerifyReleasedBody(string sample)
     {
         Config.setWorldSpeed("x1", false);
         if (carrySource.data?.id == sourceId) carrySource.GetExtend().SetPowerLevel(0f);
-        ConstructedAbilityService.BodyFlightChanged -= Changed;
+        ActionSimulation.BodyFlightChanged -= Changed;
         if (impactCase)
         {
-            ConstructedAbilityService.BodyImpactConfirmed -= Impact;
+            ActionSimulation.BodyImpactConfirmed -= Impact;
             beforeField.SetValue(null, Delegate.Remove((Delegate)beforeField.GetValue(null), before));
         }
     }

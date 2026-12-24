@@ -77,7 +77,7 @@ try
     Place(source, 64);
     Place(target, 68);
     Place(outside, 68, 84);
-    foreach (Actor actor in new[] { source, target, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
+    foreach (Actor actor in new[] { source, target, outside }) ActionSimulation.NotifyActorChanged(actor);
     owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
     float before = owner.GetCultisys<Xian>().wakan;
     int hp = target.data.health, dryHp = outside.data.health;
@@ -110,8 +110,8 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     ControllableUnit.clear(false);
     Config.paused = true;
 }

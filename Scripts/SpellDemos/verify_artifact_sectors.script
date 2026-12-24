@@ -249,8 +249,8 @@ async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall =
     File.WriteAllText(Path.Combine(folder, "scenes.json"), JsonConvert.SerializeObject(cases, Formatting.Indented));
 }
 
-ConstructedAbilityService.CastStarted += OnStart;
-ConstructedAbilityService.ContactConfirmed += OnContact;
+ActionSimulation.CastStarted += OnStart;
+ActionSimulation.ContactConfirmed += OnContact;
 try
 {
     ControllableUnit.clear(false);
@@ -293,7 +293,7 @@ try
 finally
 {
     PixelFxExport.End();
-    ConstructedAbilityService.CastStarted -= OnStart;
-    ConstructedAbilityService.ContactConfirmed -= OnContact;
+    ActionSimulation.CastStarted -= OnStart;
+    ActionSimulation.ContactConfirmed -= OnContact;
     foreach (var row in canvases) if (row.Key != null) row.Key.enabled = row.Value;
 }

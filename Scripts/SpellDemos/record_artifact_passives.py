@@ -96,7 +96,7 @@ async Task AdvanceWorld(float seconds)''')
             + '\ntry {\n' + body + '''
 } finally {
     RestoreFilmCamera();
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     ControllableUnit.clear(false);
     World.world.save_manager.loadWorld(fixture);

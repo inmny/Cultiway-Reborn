@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>为实际身体动作和被查询的人物准备表面，不逐帧重建整个世界的网格。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>仍被实际施放使用的目标身体资源。</summary>
     private static readonly Dictionary<long, BodySurfaceBinding> bodySurfaces = new();
@@ -68,7 +68,7 @@ public sealed partial class ConstructedAbilityService
     /// <summary>第一发也要在实际地表已知后采集身体，吻端和角尖直接返回世界高度。</summary>
     internal static BodySurfacePose BodyCastingSurface(Actor actor)
     {
-        if (GroundProvider != null && simulation.terrain == null)
+        if (CombatTerrain.GroundProvider != null && simulation.terrain == null)
             simulation.CaptureTerrain(new Rect(actor.current_position, Vector2.zero));
         BodySurfacePose pose = BodySelectionSurface(actor);
         if (pose != null || CastingSurfaceProvider == null) return pose;
@@ -81,8 +81,6 @@ public sealed partial class ConstructedAbilityService
         return binding.To;
     }
 
-    /// <summary>主线程冻结关节输入时读取本轮共同地表，工作线程只接收数值快照。</summary>
-    internal static AbilityHeightField BodyTerrain => simulation.terrain;
 
     /// <summary>真实关节和其他身体读取同一共同地表脚下。</summary>
     /// <param name="actor">实际人物。</param>

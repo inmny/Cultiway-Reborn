@@ -29,7 +29,7 @@ def main():
     helpers = world_helpers(out, world, restore=True)
     placement = helpers[helpers.index('void Place(Actor'):helpers.index('Actor Make(')]
     helpers = helpers[:helpers.index('for (int x = 60; x <= 75; x++)')] + placement
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
     script = out / 'input.script'
     camera = Path(__file__).with_name('record_independent_casting_camera.script').read_text()
     camera = camera.replace('    await Advance(.15f);\n', '')

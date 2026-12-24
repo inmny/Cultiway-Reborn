@@ -62,8 +62,8 @@ void Action(ConstructedActionEvent fact)
 {
     if (chosenAssets.Contains(fact.AbilityId) && fact.SourceId == source.id) facts.Add(fact);
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ActionConfirmed += Action;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ActionConfirmed += Action;
 
 string Id(ActiveAbilityHandle handle) => handle.Source.GetComponent<SkillContainer>().Asset.id;
 bool Cast(ActiveAbilityHandle handle, Vector3 point) => ActiveAbilityService.TryUse(owner, handle,
@@ -118,7 +118,7 @@ try
             actor.attack_timer = 999;
             actor.restoreHealth(actor.getMaxHealth());
             CombatStatusEffects.RemoveStatus(actor, StatusEffects.Burn);
-            ConstructedAbilityService.NotifyActorChanged(actor);
+            ActionSimulation.NotifyActorChanged(actor);
         }
         if (yang)
         {
@@ -206,8 +206,8 @@ finally
 {
     Config.paused = true;
     mutationField.SetValue(null, previousMutations);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ActionConfirmed -= Action;
-    ConstructedAbilityService.CastEnded -= Ended;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ActionConfirmed -= Action;
+    ActionSimulation.CastEnded -= Ended;
+    ActionSimulation.ContactConfirmed -= Hit;
 }

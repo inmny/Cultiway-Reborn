@@ -51,8 +51,8 @@ def record(case, state, folder, baseline, connected):
                                 'stage = castId == 0 ? "正式施放前" : recalling ? "实际余量回收" : finished ? "原施放结束，余量独立留置" : live?.Age < .6f ? "真实生成主体" : "生成材料交给原版地块",')
     fragment = fragment.replace('Check(paid && finished && !cancelled && hitCount > 0 && target.data.health < hp && Live() == null && !BodyControlState.IsBusy(source.id),\n        "同次正式受理、真实投送接触及全部自然结束", new { paid, hitCount, hp, health = target.data.health });',
                                 Path(__file__).with_name('record_ending_checks.script').read_text())
-    fragment = fragment.replace('ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Contact; ConstructedAbilityService.CastEnded -= Finished;',
-                                'ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Contact; ConstructedAbilityService.CastEnded -= Finished;\n    ConstructedAbilityService.WorldContactConfirmed -= WorldHit; WorldMaterialService.Changed -= Material;')
+    fragment = fragment.replace('ActionSimulation.CastStarted -= Started; ActionSimulation.ContactConfirmed -= Contact; ActionSimulation.CastEnded -= Finished;',
+                                'ActionSimulation.CastStarted -= Started; ActionSimulation.ContactConfirmed -= Contact; ActionSimulation.CastEnded -= Finished;\n    ActionSimulation.WorldContactConfirmed -= WorldHit; WorldMaterialService.Changed -= Material;')
     if any(name in fragment for name in ('Delivery(scenario)', 'DeliveryPositions(', 'DeliveryAim(')):
         raise RuntimeError('共同录像入口已改变，需要更新5.11接入')
     script = folder / 'input.script'; script.write_text(helpers + '\n' + fragment)

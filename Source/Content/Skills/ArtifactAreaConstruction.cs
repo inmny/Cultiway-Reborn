@@ -131,7 +131,7 @@ internal static class ArtifactAreaConstruction
             var confirmed = circle is { } ground ? result.OnGround(ground) : result;
             follow.Submit(confirmed, forward, drawing, beat == null ? null : beat.Follow);
         };
-        bool started = ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
+        bool started = ActionSimulation.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
         if (started)

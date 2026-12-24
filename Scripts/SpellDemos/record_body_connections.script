@@ -219,7 +219,7 @@ void CaptureRelationFrame()
     }
     finally { RenderTexture.active = previous; }
     double now = World.world.getCurWorldTime();
-    var connection = ConstructedAbilityService.GetBodyConnections().FirstOrDefault(c => c.CastId == filmCastId);
+    var connection = ActionSimulation.GetBodyConnections().FirstOrDefault(c => c.CastId == filmCastId);
     bool active = filmCastId != 0 && connection.CastId == filmCastId;
     if (active) filmActiveTimes.Add(now);
     object itemState = null;
@@ -428,13 +428,13 @@ async Task StartRelationFilm(AbilityDefinition definition, Actor source, Actor t
 /// <summary>相机与站位均已准备好后才开始实际取样。</summary>
 void BeginRelationRecording()
 {
-    ConstructedAbilityService.CastStarted += FilmStarted;
-    ConstructedAbilityService.BodyConnectionChanged += FilmRelated;
-    ConstructedAbilityService.CastEnded += FilmEnded;
-    ConstructedAbilityService.BodyFlightChanged += FilmBodyFlight;
-    ConstructedAbilityService.BodyImpactConfirmed += FilmBodyImpact;
-    ConstructedAbilityService.ActionConfirmed += FilmBodyAction;
-    ConstructedAbilityService.ContactConfirmed += FilmBodyContact;
+    ActionSimulation.CastStarted += FilmStarted;
+    ActionSimulation.BodyConnectionChanged += FilmRelated;
+    ActionSimulation.CastEnded += FilmEnded;
+    ActionSimulation.BodyFlightChanged += FilmBodyFlight;
+    ActionSimulation.BodyImpactConfirmed += FilmBodyImpact;
+    ActionSimulation.ActionConfirmed += FilmBodyAction;
+    ActionSimulation.ContactConfirmed += FilmBodyContact;
     CaptureRelationFrame();
     SaveRelationFilm();
     filmRecording = RecordRelationFrames();
@@ -451,13 +451,13 @@ async Task FinishRelationFilm()
     finally
     {
         Config.paused = true;
-        ConstructedAbilityService.CastStarted -= FilmStarted;
-        ConstructedAbilityService.BodyConnectionChanged -= FilmRelated;
-        ConstructedAbilityService.CastEnded -= FilmEnded;
-        ConstructedAbilityService.BodyFlightChanged -= FilmBodyFlight;
-        ConstructedAbilityService.BodyImpactConfirmed -= FilmBodyImpact;
-        ConstructedAbilityService.ActionConfirmed -= FilmBodyAction;
-        ConstructedAbilityService.ContactConfirmed -= FilmBodyContact;
+        ActionSimulation.CastStarted -= FilmStarted;
+        ActionSimulation.BodyConnectionChanged -= FilmRelated;
+        ActionSimulation.CastEnded -= FilmEnded;
+        ActionSimulation.BodyFlightChanged -= FilmBodyFlight;
+        ActionSimulation.BodyImpactConfirmed -= FilmBodyImpact;
+        ActionSimulation.ActionConfirmed -= FilmBodyAction;
+        ActionSimulation.ContactConfirmed -= FilmBodyContact;
         PlayerConfig.setOptionBool("icons_tasks", filmTaskIcons);
         PlayerConfig.setOptionBool("icons_happiness", filmMoodIcons);
         if (filmEyeHeight.HasValue)

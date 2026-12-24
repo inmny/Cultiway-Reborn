@@ -17,8 +17,8 @@ def main():
     output = Path(tempfile.mkdtemp(prefix='natural-cast-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     script = output / 'input.script'
     helpers = world_helpers(output, PROJECT / FIXTURE)
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.ContactConfirmed += Hit;', '')
     script.write_text('using Cultiway.Core.Skills;\n' + helpers + Path(__file__).with_suffix('.script').read_text())
     baseline.connect(False, validate_runtime=False)
     try:

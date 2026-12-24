@@ -209,7 +209,7 @@ internal sealed partial class GroundWeaponService : BaseSystem
             if (!entry.Item.isAlive() || entry.Item.shouldbe_removed || entry.Item.hasActor() || entry.Item.hasCity())
             { entries.Remove(entry.Data.ItemId); retained.Remove(entry.Data.ItemId); continue; }
             Vector3 location = Vector(entry.Data.Position);
-            var ground = ConstructedAbilityService.GroundProvider?.Invoke(new Rect(location.x - 2f, location.y - 2f, 4f, 4f));
+            var ground = CombatTerrain.GroundProvider?.Invoke(new Rect(location.x - 2f, location.y - 2f, 4f, 4f));
             entry.Ground = ground?.Sample(location.x, location.y) ?? 0f;
             float remaining = (float)Math.Max(0d, now - entry.Time);
             entry.Time = now;
@@ -279,7 +279,7 @@ internal sealed partial class GroundWeaponService : BaseSystem
     /// <summary>地面只从现有共同高度快照采样，普通原版沿原地面零点。</summary>
     /// <param name="x">横向位置。</param><param name="y">纵向位置。</param>
     private static float Floor(float x, float y) =>
-        ConstructedAbilityService.GroundProvider?.Invoke(new Rect(x - 1f, y - 1f, 2f, 2f)).Sample(x, y) ?? 0f;
+        CombatTerrain.GroundProvider?.Invoke(new Rect(x - 1f, y - 1f, 2f, 2f)).Sample(x, y) ?? 0f;
 
     /// <summary>朝向固定时最低顶点只计算一次，不逐帧扫描兵器网格。</summary>
     /// <param name="entry">实际物品。</param>

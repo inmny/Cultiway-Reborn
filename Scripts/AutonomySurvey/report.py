@@ -18,8 +18,8 @@ ACTIONS = {
     'ElixirDiscoveryService.TryDiscover': '发现丹方', 'InscribedDevices.Place': '布设阵器',
     'InscribedDevices.SelectWork': '选择器物工作', 'SectTreasurePlanner.TryPickClaim': '宗库选取',
     'SectTreasurePlanner.TryPickContribution': '宗库选捐', 'SectScriptureStudyService.TryStudy': '宗门研读',
-    'ConstructedAbilityService.TryPracticeConstruction': '战技练习',
-    'ConstructedAbilityService.TryQueueCreation': '创法入队', 'SpellV4Creations.TryRegister': '自创术登记',
+    'ActionSimulation.TryPracticeConstruction': '战技练习',
+    'SkillStudy.EnqueueCreation': '创法入队', 'SpellV4Creations.TryRegister': '自创术登记',
     'LearnedSpellV4Abilities.TryLearn': '四代学习', 'SpellV4Follow.TryCast': '后招',
     'MagicScrollStudyService.CompleteStudy': '卷轴研读', 'YaoAwakeningService.TryAwaken': '启灵',
 }

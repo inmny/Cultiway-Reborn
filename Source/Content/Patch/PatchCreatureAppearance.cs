@@ -31,7 +31,7 @@ public static class PatchCreatureAppearance
         for (int i = 0; i < count; i++)
         {
             Actor actor = __instance.visible_units.array[i];
-            if (ConstructedAbilityService.PresentPinnedNative(actor.id, data, i)) continue;
+            if (ActionSimulation.PresentPinnedNative(actor.id, data, i)) continue;
             if (!data.has_normal_render[i]) continue;
             ActorAction action = null;
             ActorReactionPose reaction = default;
@@ -50,7 +50,7 @@ public static class PatchCreatureAppearance
     /// <param name="nativeFrame">对应的自然动画帧。</param>
     private static Sprite ComposeActor(Actor owner, Sprite body, Sprite nativeFrame)
     {
-        Sprite pinned = ConstructedAbilityService.PinnedNativeSprite(owner.id);
+        Sprite pinned = ActionSimulation.PinnedNativeSprite(owner.id);
         if (pinned != null) return pinned;
         if (body == null) return body;
         if ((owner.asset == Actors.Plant || owner.asset == Actors.GhostFire) &&

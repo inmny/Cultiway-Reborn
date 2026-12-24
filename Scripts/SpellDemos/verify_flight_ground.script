@@ -44,12 +44,12 @@ Check(Mathf.Abs(Position(groundFlat).x - 66f) < .0001f && Vector2.Distance(Posit
     "坡面升降不改变水平速度，显示及接触的真实底部沿地承托，高目标不拉起剑身", new { samples = groundSamples, flat = XYZ(Position(groundFlat)), hill = XYZ(Position(groundHill)), flatBottom = GroundBottom(groundFlat, null), hillBottom = GroundBottom(groundHill, groundSlope) });
 File.WriteAllText(Path.Combine(folder, "slope-motion.json"), JsonConvert.SerializeObject(groundSamples, Formatting.Indented));
 // 沿地、普通位置曲线与方向曲线同时存在，仍由同一姿态承托和推进。
-var groundMixed = ConstructionEditing.Copy(groundControl); groundMixed.Root.Operations[0].Path = ConstructionPathCurves.Wave(.5f, Vector3.right * .15f);
+var groundMixed = AbilityDefinition.Copy(groundControl); groundMixed.Root.Operations[0].Path = ConstructionPathCurves.Wave(.5f, Vector3.right * .15f);
 groundMixed.Root.Operations[0].Goal.Steering = new ConstructionFlightSteering { Lift = .4f, Side = .1f };
 var groundCombination = GroundCast(groundMixed, groundSlope); groundCombination.Advance(.3f, groundInput.Target);
 Check(!groundCombination.Finished && Position(groundCombination).x > 65f && Mathf.Abs(GroundBottom(groundCombination, groundSlope)) < .0002f,
     "普通位置曲线和方向偏转可继续组合，沿地响应仍使用真实底部");
-var groundStraight = ConstructionEditing.Copy(groundControl); groundStraight.Root.Operations[0].Goal = null;
+var groundStraight = AbilityDefinition.Copy(groundControl); groundStraight.Root.Operations[0].Goal = null;
 var groundFree = GroundCast(groundStraight, groundSlope); groundFree.Advance(.5f, groundInput.Target);
 Check(Mathf.Abs(Position(groundFree).x - 66f) < .0001f && Mathf.Abs(GroundBottom(groundFree, groundSlope)) < .0002f,
     "没有追踪目标的沿地直行仍保持原水平推进");
@@ -61,7 +61,7 @@ Check(groundHill.Finished && Vector2.Distance(Position(groundHill), groundInput.
 groundRestore(groundHill); groundHill.Advance(3f, groundInput.Target);
 Check(GroundSnapshot(groundHill) == groundEnded, "沿地预测回退恢复承托、水平运动与到达结束");
 // 原来只有着地停止准备网格底部；沿地和着地结束都必须采用相同的真实网格。
-var groundLandingDefinition = ConstructionEditing.Copy(groundControl); groundLandingDefinition.Binding.Height = 2f;
+var groundLandingDefinition = AbilityDefinition.Copy(groundControl); groundLandingDefinition.Binding.Height = 2f;
 var groundLandingFlight = groundLandingDefinition.Root.Operations[0]; groundLandingFlight.Ground = ConstructionGroundResponse.End;
 groundLandingFlight.Vector = new[] { 0f, 0f, -4f }; groundLandingFlight.TurnRate = 0f; groundLandingFlight.Goal = null;
 var groundLanding = GroundCast(groundLandingDefinition); var groundLandingViews = new List<FormVisualInstance>(); groundLanding.AppendVisuals(groundLandingViews);
@@ -76,10 +76,10 @@ var groundRead = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.Se
 var groundRestored = Numeric(groundRead, new GetHitEvent { Damage = 37 }); var groundOriginal = Numeric(definitions[0], new GetHitEvent { Damage = 37 });
 groundRestored.Advance(.1f, groundInput.Target); groundOriginal.Advance(.1f, groundInput.Target);
 Check(GroundSnapshot(groundRestored) == GroundSnapshot(groundOriginal), "JSON读回保留沿地响应、普通方向曲线与真实运动");
-var groundExpiredDefinition = ConstructionEditing.Copy(groundControl); groundExpiredDefinition.Lifetime = .1f;
+var groundExpiredDefinition = AbilityDefinition.Copy(groundControl); groundExpiredDefinition.Lifetime = .1f;
 var groundExpired = GroundCast(groundExpiredDefinition); groundExpired.Advance(.5f, groundInput.Target);
 Check(groundExpired.Finished && groundExpired.Age == .1f && !(bool)Field(State(groundExpired), "FlightEnded"), "无法抵达时仍按原寿命自然结束");
-var invalidGround = ConstructionEditing.Copy(definitions[0]); invalidGround.Root.Operations[0].Goal.Steering.Path.Keys[1].At = -1f;
+var invalidGround = AbilityDefinition.Copy(definitions[0]); invalidGround.Root.Operations[0].Goal.Steering.Path.Keys[1].At = -1f;
 string invalidGroundBefore = JsonConvert.SerializeObject(invalidGround); bool groundRefused = false;
 try { AbilityCompiler.Compile(invalidGround, cache: false); } catch (InvalidDataException) { groundRefused = true; }
 Check(groundRefused && JsonConvert.SerializeObject(invalidGround) == invalidGroundBefore, "非法地面方向曲线在资料入口拒绝，不改写原输入");

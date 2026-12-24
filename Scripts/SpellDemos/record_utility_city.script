@@ -51,9 +51,9 @@ void FinishedRestoredCast(ConstructedCastEnded fact)
 
 bool buildWasEnabled = DebugConfig.isOn(DebugOption.SystemBuildTick);
 DebugConfig.setOption(DebugOption.SystemBuildTick, false);
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.WorldContactConfirmed += WorldHit;
-ConstructedAbilityService.CastEnded += FinishedRestoredCast;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.WorldContactConfirmed += WorldHit;
+ActionSimulation.CastEnded += FinishedRestoredCast;
 try
 {
     RecordEvent("正式恢复在途任务");
@@ -85,9 +85,9 @@ finally
 {
     Config.paused = true;
     DebugConfig.setOption(DebugOption.SystemBuildTick, buildWasEnabled);
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.WorldContactConfirmed -= WorldHit;
-    ConstructedAbilityService.CastEnded -= FinishedRestoredCast;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.WorldContactConfirmed -= WorldHit;
+    ActionSimulation.CastEnded -= FinishedRestoredCast;
     CloseView();
     File.WriteAllText(Path.Combine(folder, "definition.json"), JsonConvert.SerializeObject(new { sourceId, cityId, projectId }));
     File.WriteAllText(Path.Combine(folder, "recording.json"), JsonConvert.SerializeObject(new { view, frames, events }, Formatting.Indented));

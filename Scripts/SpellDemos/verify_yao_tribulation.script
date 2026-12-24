@@ -42,9 +42,9 @@ object StrikeEvidence() => strikes.Select(hit => new
     hit.CastId, hit.SourceId, hit.TargetId, hit.WorldTime, hit.Damage,
     point = new[] { hit.Position.x, hit.Position.y, hit.Position.z }
 }).ToArray();
-ConstructedAbilityService.CastStarted += StartedStrike;
-ConstructedAbilityService.ContactConfirmed += HitStrike;
-ConstructedAbilityService.CastEnded += EndStrike;
+ActionSimulation.CastStarted += StartedStrike;
+ActionSimulation.ContactConfirmed += HitStrike;
+ActionSimulation.CastEnded += EndStrike;
 YaoResourceService.MutationCommitted += Payment;
 try
 {
@@ -158,8 +158,8 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= StartedStrike;
-    ConstructedAbilityService.ContactConfirmed -= HitStrike;
-    ConstructedAbilityService.CastEnded -= EndStrike;
+    ActionSimulation.CastStarted -= StartedStrike;
+    ActionSimulation.ContactConfirmed -= HitStrike;
+    ActionSimulation.CastEnded -= EndStrike;
     YaoResourceService.MutationCommitted -= Payment;
 }

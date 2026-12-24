@@ -111,7 +111,7 @@ async Task<object> Damage()
     var point = inAir.A;
     Place(aim, point.x + .47f, point.y);
     aim.position_height = Mathf.Max(.3f, point.z - (terrain?.Sample(point.x, point.y) ?? 0f) - .24f);
-    ConstructedAbilityService.NotifyActorChanged(aim);
+    ActionSimulation.NotifyActorChanged(aim);
     await Advance(.14f);
     float plane = (terrain?.Sample(point.x, point.y) ?? 0f);
     object Hits() => contacts.Where(hit => hit.TargetId == aim.id).Select(hit => new
@@ -131,7 +131,7 @@ async Task<object> Damage()
     var at = origin + new Vector2(max % 20 + .5f, max / 20 + .5f) * cell;
     Place(aim, at.x, at.y);
     aim.position_height = 0;
-    ConstructedAbilityService.NotifyActorChanged(aim);
+    ActionSimulation.NotifyActorChanged(aim);
     await Advance(.23f);
     Check(contacts.Any(hit => hit.TargetId == aim.id && groundContacts.Any(land => land.Node == hit.Node && land.Age < hit.Age) &&
           hit.TargetHealthAfter < hit.TargetHealthBefore), "实际液态地层接触也正常扣血", new { hits = Hits(), at = at.ToString("F3") });

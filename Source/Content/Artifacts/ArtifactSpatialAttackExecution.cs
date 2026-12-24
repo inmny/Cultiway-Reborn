@@ -189,7 +189,7 @@ internal static partial class ArtifactSpatialAttackExecution
     }
 
     /// <summary>沿共同扫掠停回真实挡点所在姿态；投射载体各自决定回手还是归阵。</summary>
-    internal static void Block(Entity flight, in ConstructedAbilityService.BladeBarrier hit)
+    internal static void Block(Entity flight, in ActionSimulation.BladeBarrier hit)
     {
         if (!flight.GetComponent<ColliderConfig>().Enabled) return;
         bool passage = flight.TryGetComponent(out ArtifactBladePassage path);
@@ -254,7 +254,7 @@ internal static partial class ArtifactSpatialAttackExecution
             rotation.z = Mathf.Atan2(motion.direction.y, motion.direction.x) * Mathf.Rad2Deg - 90f;
             rotation.x = -8f;
             if (!canRelease) return;
-            if (!valid || ConstructedAbilityService.HasBladeBarrier(owner, anchor, position.value,
+            if (!valid || ActionSimulation.HasBladeBarrier(owner, anchor, position.value,
                 execution.GetComponent<ColliderSphere>().Radius))
             {
                 BeginReturning(ref context, ref motion, execution);

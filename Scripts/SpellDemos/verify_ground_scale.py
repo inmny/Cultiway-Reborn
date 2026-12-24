@@ -16,8 +16,8 @@ def catalog_film(fragment, folder, case, mode):
     film = (Path(__file__).with_name('record_ground_scale.script').read_text()
             .replace('GROUND_SCALE_CASE', case)
             .replace('GROUND_SCALE_VIEWPOINTS', 'no' if mode == 'firstperson' else 'yes'))
-    fragment = fragment.replace('ConstructedAbilityService.CastStarted += Started;',
-                                film + '\nConstructedAbilityService.CastStarted += Started;', 1)
+    fragment = fragment.replace('ActionSimulation.CastStarted += Started;',
+                                film + '\nActionSimulation.CastStarted += Started;', 1)
     fragment = fragment.replace('        await Shot("source", true);\n        Config.paused = false;',
                                 '        await Shot("source", true);\n'
                                 '        CaptureGroundFrame(); filmRecording = RecordGroundFrames();\n'
@@ -35,12 +35,12 @@ def catalog_film(fragment, folder, case, mode):
                                 '        Check(!FormVisualScene.Instances.Any(form => form.Layer != null && form.Resource.Description.Id == definition.Root.Form),\n'
                                 '              "实际结束后已确认的波面不再绘制");\n'
                                 '        Check(healthAtGroundContact != null', 1)
-    fragment = fragment.replace('finally\n{\n    ConstructedAbilityService.CastStarted -= Started;',
+    fragment = fragment.replace('finally\n{\n    ActionSimulation.CastStarted -= Started;',
                                 'finally\n{\n    filmStop = true; Config.paused = true;\n'
                                 '    try { if (filmRecording != null) await filmRecording; }\n'
                                 '    finally\n    {\n        SaveGroundFilm();\n'
                                 '        if (filmTimeMode.HasValue) filmSettings.GetType().GetField("TimeMode", F).SetValue(filmSettings, filmTimeMode.Value);\n'
-                                '    ConstructedAbilityService.CastStarted -= Started;', 1)
+                                '    ActionSimulation.CastStarted -= Started;', 1)
     return fragment + '\n}\n'
 
 
@@ -157,7 +157,7 @@ def main():
             # 变量必须先于复用的推进函数声明；录像函数在原相机、场景与事件之后定义。
             helpers = helpers.replace('async Task Advance(', 'bool filmCapturing = false;\nasync Task Advance(', 1)
             film = Path(__file__).with_name('record_ground_scale.script').read_text().replace('bool filmCapturing = false, filmStop', 'bool filmStop')
-            fragment = fragment.replace('ConstructedAbilityService.CastStarted += Started;', film + '\nConstructedAbilityService.CastStarted += Started;', 1)
+            fragment = fragment.replace('ActionSimulation.CastStarted += Started;', film + '\nActionSimulation.CastStarted += Started;', 1)
             fragment = fragment.replace('await Advance(.15f); await Shot("before");',
                 'await Advance(.15f); Ready(source); await Shot("before", true);\n    CaptureGroundFrame(); filmRecording = RecordGroundFrames();')
             # 后续检查保留同一全景，近景到全景的切换由连续取样在0.5秒完成。
@@ -165,8 +165,8 @@ def main():
             fragment = fragment.replace('if (!useWorldCatalog && cityCase && mod == null)', 'if (false && cityCase && mod == null)')
             fragment = fragment.replace('    File.WriteAllText(Path.Combine(folder, "definition.json"),',
                 '    await To(6.3f); filmStop = true; if (filmRecording != null) await filmRecording;\n    Check(filmTimes.Count >= 60 && filmFrames.Count > 0 && finishes.Count == 1, "连续画面覆盖真实起势、传播与结束");\n    SaveGroundFilm();\n    File.WriteAllText(Path.Combine(folder, "definition.json"),', 1)
-            fragment = fragment.replace('finally\n{\n    ConstructedAbilityService.CastStarted -= Started;',
-                'finally\n{\n    filmStop = true;\n    try { if (filmRecording != null) await filmRecording; }\n    finally\n    {\n    SaveGroundFilm();\n    if (filmTimeMode.HasValue) filmSettings.GetType().GetField("TimeMode", F).SetValue(filmSettings, filmTimeMode.Value);\n    ConstructedAbilityService.CastStarted -= Started;', 1)
+            fragment = fragment.replace('finally\n{\n    ActionSimulation.CastStarted -= Started;',
+                'finally\n{\n    filmStop = true;\n    try { if (filmRecording != null) await filmRecording; }\n    finally\n    {\n    SaveGroundFilm();\n    if (filmTimeMode.HasValue) filmSettings.GetType().GetField("TimeMode", F).SetValue(filmSettings, filmTimeMode.Value);\n    ActionSimulation.CastStarted -= Started;', 1)
             fragment += '\n}\n'
             fragment = fragment.replace('GROUND_SCALE_CASE', case)
         script = folder / 'input.script'

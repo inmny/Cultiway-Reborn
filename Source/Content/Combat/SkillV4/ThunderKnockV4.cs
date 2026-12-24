@@ -142,7 +142,7 @@ internal static class ThunderKnockV4
         {
             AbilityCapsule first = Front(from, width), last = Front(to, width);
             float block = FirstWall(cast, first, last, out Vector3 point, out _);
-            if (cast.Local == null && ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, cast.Caster.id,
+            if (cast.Local == null && ActionSimulation.TryClipCrossBlades(first, last, kingdom, cast.Caster.id,
                     out float barrier, out Vector3 surface) && barrier < block)
             {
                 block = barrier;

@@ -177,7 +177,7 @@ internal static class GuideBranchV4
             end = start + inward * distance;
             velocity = (end - start) / PullTime;
             PathFinder.Instance.Cancel(Target);
-            ConstructedActorImpulse.BeginDirected(Target, velocity, PullTime, ConstructedAbilityService.BodyTerrain);
+            ConstructedActorImpulse.BeginDirected(Target, velocity, PullTime, CombatTerrain.BodyTerrain);
         }
 
         internal void TrackPull(float age, List<SpellContact> contacts)

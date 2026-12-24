@@ -19,7 +19,7 @@ void Settled(ConstructedQueuedDamage fact)
 {
     if (fact.SourceId == source.id && fact.TargetId == target.id && fact.AbilityId == paid.Id) damage.Add(fact);
 }
-ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+ActionSimulation.QueuedDamageConfirmed += Settled;
 try
 {
     await Advance(.15f);
@@ -35,7 +35,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
+    ActionSimulation.QueuedDamageConfirmed -= Settled;
     if (filmCamera != null) await FinishRelationFilm();
     ControllableUnit.clear(false);
     Config.paused = true;

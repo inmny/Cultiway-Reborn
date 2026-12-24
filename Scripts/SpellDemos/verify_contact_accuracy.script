@@ -78,7 +78,7 @@ try
         await Advance(.09f);
         Check(DebugMesh() == null, "正常游戏没有提交调试轮廓");
         await Shot("native-off", 66f, 72.6f, 8.5f);
-        ConstructedAbilityService.SetContactDebug(castIds[definition.Id], isolated);
+        ActionSimulation.SetContactDebug(castIds[definition.Id], isolated);
         await Advance(.08f);
         Check(isolated ? LiveModels() == 0 : LiveModels() >= 2, "调试与正式形体按所选模式提交，施放没有结束");
         // 独立核对实际凸片顶点、实际球半径与已发布网格；不调用生成网格的函数作为预期。
@@ -116,7 +116,7 @@ try
             View(false);
             await Game.WaitUntil(() => !(bool)Get(mod, "GodShown") && (bool)Get(mod, "DiveDone"), 3600);
         }
-        ConstructedAbilityService.SetContactDebug();
+        ActionSimulation.SetContactDebug();
         Check(DebugMesh() == null && !casts[definition.Id].Finished, "暂停时关闭立即移除，实际施放仍存在");
         if (isolated)
         {
@@ -125,17 +125,17 @@ try
             await Shot("native-restored", 66f, 72.6f, 8.5f);
             return new { passed = true, section, checks, process = System.Diagnostics.Process.GetCurrentProcess().Id };
         }
-        ConstructedAbilityService.SetContactDebug(castIds[definition.Id], true);
+        ActionSimulation.SetContactDebug(castIds[definition.Id], true);
         await Advance(.05f);
         Check(LiveModels() == 0 && DebugMesh() != null && !casts[definition.Id].Finished,
             "只看有效区时只隐藏所选施放的正式形体");
         await Shot("native-isolated", 66f, 72.6f, 8.5f);
-        ConstructedAbilityService.SetContactDebug();
+        ActionSimulation.SetContactDebug();
         await Advance(.05f);
         Check(LiveModels() >= 2 && DebugMesh() == null && !casts[definition.Id].Finished,
             "同一施放恢复正式形体，调试轮廓不再绘制");
         await Shot("native-restored", 66f, 72.6f, 8.5f);
-        ConstructedAbilityService.SetContactDebug(castIds[definition.Id]);
+        ActionSimulation.SetContactDebug(castIds[definition.Id]);
         await Advance(.08f);
         Check(DebugMesh() != null, "同一次施放重新开启仍可读取实际形状");
         await Advance(.48f);
@@ -144,7 +144,7 @@ try
         Move(caster, 64, 72); Move(target, 66.9f, 72);
         var second = Show("clear-world");
         await Cast(second, caster, target);
-        ConstructedAbilityService.SetContactDebug(castIds[second.Id]);
+        ActionSimulation.SetContactDebug(castIds[second.Id]);
         await Advance(.13f);
         Check(DebugMesh() != null && !casts[second.Id].Finished, "换世界前确实还有活动轮廓");
         World.world.save_manager.loadWorld(fixture);
@@ -160,7 +160,7 @@ try
         definition.Root.Operations = new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Flow,
             Flow = new ConstructionFlow { Cells = 16, Size = 6f, Gravity = 10f, Drag = .08f, Evaporation = 0f, OpenBoundary = false } } };
         await Cast(definition, caster, target);
-        ConstructedAbilityService.SetContactDebug(castIds[definition.Id]);
+        ActionSimulation.SetContactDebug(castIds[definition.Id]);
         await Advance(.18f);
         var sample = Sample(definition);
         var layer = sample.Models.Single(v => v.Layer != null).Layer;
@@ -195,11 +195,11 @@ try
 }
 finally
 {
-    ConstructedAbilityService.SetContactDebug();
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ReflectionConfirmed -= Reflected;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.SetContactDebug();
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ReflectionConfirmed -= Reflected;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     foreach (var resource in resources) forms.Remove(resource.Description.Id);
     foreach (var mesh in meshes) UnityEngine.Object.Destroy(mesh);
     ControllableUnit.clear(false);

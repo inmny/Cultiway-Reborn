@@ -44,7 +44,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 phase = "岔火墙挡";
             }
 
-            if (cast.Local == null && ConstructedAbilityService.TryClipForkedFlame(from, to,
+            if (cast.Local == null && ActionSimulation.TryClipForkedFlame(from, to,
                     cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, out float barrierAt,
                     out Vector3 barrierPoint) && barrierAt < first)
             {
@@ -62,7 +62,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>从共用的三维屏障入口读取岔火的实际挡点。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>将火舌前端送进现有屏障查询，完成后换回相对地表的触点。</summary>
         /// <param name="from">前端起点。</param>
@@ -81,7 +81,7 @@ namespace Cultiway.Content.Skills
             var end = to.At(to, 0f, to.A - BarrierWorldPoint(to.A));
             if (!FindBarrier(start, end, kingdom, source, null, false, out _, out fraction, out point, out _))
                 return false;
-            point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            point.z -= CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }
     }

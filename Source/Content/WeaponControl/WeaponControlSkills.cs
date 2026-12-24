@@ -165,7 +165,7 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }
 
-        if (ConstructedAbilityService.HasWeaponControl(caster.Base))
+        if (ActionSimulation.HasWeaponControl(caster.Base))
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         if (WeaponControlRuntimeService.IsCasting(caster))
         {
@@ -190,7 +190,7 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
     {
         if (!IsValidHandle(handle) || !WeaponControlRules.IsEligibleCultivator(caster) ||
             caster.Base.isFlying() || WeaponControlRuntimeService.IsCasting(caster) ||
-            ConstructedAbilityService.HasWeaponControl(caster.Base) ||
+            ActionSimulation.HasWeaponControl(caster.Base) ||
             !SkillCooldownService.IsReady(caster, skillContainer) ||
             !SkillCastCost.CanPayStep(caster, skillContainer) || target.isRekt() ||
             !SkillTargetRelationResolver.IsHostile(caster.Base, target) ||

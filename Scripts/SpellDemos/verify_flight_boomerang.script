@@ -26,7 +26,7 @@ closedDistance.Root.Operations[0].Path = ConstructionPathCurves.Wave(.15f, Vecto
 var closedCast = DistanceCast(closedDistance); closedCast.Advance(1f, Vector3.right * 20f);
 Check((float)Field(State(closedCast), "FlightDistance") < 2.01f && closedCast.Velocity(0).sqrMagnitude > .01f,
     "往复累计路程超过五格仍不误触发：比较起点距离，不是累计路程");
-var invalidDistance = ConstructionEditing.Copy(distanceDefinition); invalidDistance.Root.Operations[1].When.Threshold = 0f;
+var invalidDistance = AbilityDefinition.Copy(distanceDefinition); invalidDistance.Root.Operations[1].When.Threshold = 0f;
 string invalidDistanceInput = JsonConvert.SerializeObject(invalidDistance); bool invalidDistanceRejected = false;
 try { AbilityCompiler.Compile(invalidDistance, cache: false); } catch (InvalidDataException) { invalidDistanceRejected = true; }
 Check(invalidDistanceRejected && JsonConvert.SerializeObject(invalidDistance) == invalidDistanceInput,
@@ -54,7 +54,7 @@ Check(Vector3.Distance(Position(readDistanceCast), beforeReturnMove) < .00001f &
 var distanceBatchType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityStep");
 var distanceBatchConstructor = distanceBatchType.GetConstructors(F).Single();
 var distanceBatch = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityBatch").GetMethod("Advance", F);
-var distanceCasts = Enumerable.Range(0, 4).Select(_ => DistanceCast(ConstructionEditing.Copy(returnDistance))).ToArray();
+var distanceCasts = Enumerable.Range(0, 4).Select(_ => DistanceCast(AbilityDefinition.Copy(returnDistance))).ToArray();
 Array distanceSteps = Array.CreateInstance(distanceBatchType, distanceCasts.Length);
 string DistanceSnapshot(AbilityCast cast) => JsonConvert.SerializeObject(new { position = XYZ(Position(cast)), velocity = XYZ(cast.Velocity(0)), origin = XYZ((Vector3)Field(State(cast), "FlightOrigin")), distance = Field(State(cast), "FlightDistance") });
 for (int i = 0; i < distanceCasts.Length; i++)

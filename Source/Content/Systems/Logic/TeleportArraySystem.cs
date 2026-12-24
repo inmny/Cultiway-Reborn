@@ -369,8 +369,8 @@ public class TeleportArraySystem : BaseSystem
     private static void CancelPendingTeleport(PendingTeleport pending)
     {
         var passenger = pending.Passenger;
-        ConstructedAbilityService.Cancel(pending.EntryVisual);
-        ConstructedAbilityService.Cancel(pending.ExitVisual);
+        ActionSimulation.Cancel(pending.EntryVisual);
+        ActionSimulation.Cancel(pending.ExitVisual);
         pending.Entry.RemovePassenger(passenger);
         pending.Exit.RemovePassenger(passenger);
         if (passenger.data?.id == pending.ActorId && passenger.isAlive())

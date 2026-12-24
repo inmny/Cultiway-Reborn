@@ -87,9 +87,9 @@ async Task RecordFrame(string clip, int frame)
     }
     finally { camera.targetTexture = previous; }
 }
-ConstructedAbilityService.CastStarted += RecordedStart;
-ConstructedAbilityService.CastEnded += RecordedEnd;
-ConstructedAbilityService.ContactConfirmed += RecordedContact;
+ActionSimulation.CastStarted += RecordedStart;
+ActionSimulation.CastEnded += RecordedEnd;
+ActionSimulation.ContactConfirmed += RecordedContact;
 try
 {
     Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(false);
@@ -243,9 +243,9 @@ finally
 {
     Config.paused = true;
     Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(wakanRestore);
-    ConstructedAbilityService.CastStarted -= RecordedStart;
-    ConstructedAbilityService.CastEnded -= RecordedEnd;
-    ConstructedAbilityService.ContactConfirmed -= RecordedContact;
+    ActionSimulation.CastStarted -= RecordedStart;
+    ActionSimulation.CastEnded -= RecordedEnd;
+    ActionSimulation.ContactConfirmed -= RecordedContact;
     if (threeDimensional)
     {
         timeMode.SetValue(settings, previousMode);

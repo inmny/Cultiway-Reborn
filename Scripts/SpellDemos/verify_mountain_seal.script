@@ -84,8 +84,8 @@ void Paid(ActorExtend caster, in WakanMutation change)
 {
     if (caster == owner && change.Kind == WakanMutationKind.Spend) fees.Add(-change.Delta);
 }
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.ContactConfirmed += SealContact;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.ContactConfirmed += SealContact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
@@ -159,7 +159,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= SealContact;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= SealContact;
     payments.SetValue(null, previous);
 }

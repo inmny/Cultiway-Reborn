@@ -14,7 +14,7 @@ void Through(ConstructedCastStarted fact)
     if (fact.AbilityId == "Cultiway.Facility.TeleportArray.Charge") departures.Add(fact);
     if (fact.AbilityId == "Cultiway.Facility.TeleportArray.Arrival") arrivals.Add(fact);
 }
-ConstructedAbilityService.CastStarted += Through;
+ActionSimulation.CastStarted += Through;
 try
 {
     Check(start.tiles.Contains(walker.current_tile), "从上轮实际抵达的出口步行返程");
@@ -43,6 +43,6 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Through;
+    ActionSimulation.CastStarted -= Through;
     File.WriteAllText(Path.Combine(folder, "travel.json"), JsonConvert.SerializeObject(new { departures, arrivals }, Formatting.Indented));
 }

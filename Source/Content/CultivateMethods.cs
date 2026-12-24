@@ -101,7 +101,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
         method.Execute(in context);
-        Skills.ConstructedAbilityService.NotifyCultivation(actor);
+        Skills.SkillStudy.NotifyCultivation(actor);
         return true;
     }
 
@@ -701,7 +701,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)
-            ConstructedAbilityService.TryMeditationFocus(in context, tile, (available - result.ResourceSpent) / resourcePerWakan, baseline);
+            ActionSimulation.TryMeditationFocus(in context, tile, (available - result.ResourceSpent) / resourcePerWakan, baseline);
         return result;
     }
 

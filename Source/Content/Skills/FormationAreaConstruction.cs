@@ -123,9 +123,9 @@ internal static class FormationAreaConstruction
             AttackerPowerLevel = emission.PowerLevel, DamageOrigin = emission.RuntimeData.DamageOrigin
         };
         force.BindAttacker(emission.Source);
-        return ConstructedAbilityService.StartPrepaid(caster, definition, target, emission.SourcePos,
+        return ActionSimulation.StartPrepaid(caster, definition, target, emission.SourcePos,
             emission.Payment, force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
-            groundContact: ConstructedAbilityService.LegacyContactElement(in emission),
+            groundContact: ActionSimulation.LegacyContactElement(in emission),
             formationArea: new FormationAreaContact(kind, strength, damage),
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

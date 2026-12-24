@@ -43,7 +43,7 @@ internal static class FoxfireBreathConstruction
         damage.BindAttacker(emission.Source);
         var target = new ActiveAbilityTarget(emission.Target, emission.TargetPos, attackKingdom: emission.AttackKingdom,
             runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
-        return ConstructedAbilityService.StartPrepaid(caster, Definition.Value, target, mouth, emission.Payment,
+        return ActionSimulation.StartPrepaid(caster, Definition.Value, target, mouth, emission.Payment,
             damage, direction: forward, spatialSource: emission.SpatialSource, sourceIsWorld: true,
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;

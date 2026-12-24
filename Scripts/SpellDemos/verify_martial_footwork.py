@@ -31,8 +31,8 @@ def main():
     fragment = fragment.replace('__BASIS__', json.dumps(str(args.basis.resolve())) if args.basis else 'null')
     script.write_text('using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\n'
                       + helpers + '\ntry {\n' + fragment
-                      + '\n} finally {\nConstructedAbilityService.ContactConfirmed -= Hit;\n'
-                      'ConstructedAbilityService.CastEnded -= Ended;\n}\n')
+                      + '\n} finally {\nActionSimulation.ContactConfirmed -= Hit;\n'
+                      'ActionSimulation.CastEnded -= Ended;\n}\n')
     try:
         result = baseline.call('run', str(script), '140000')
     except RuntimeError as error:

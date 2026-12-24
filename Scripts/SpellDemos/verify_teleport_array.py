@@ -22,7 +22,7 @@ def main():
     script = output / 'input.script'
     helpers = world_helpers(output, PROJECT / FIXTURE)
     if args.travel:
-        helpers = helpers.split('Game.Resume();', 1)[0].replace('ConstructedAbilityService.CastEnded += Ended;', '')
+        helpers = helpers.split('Game.Resume();', 1)[0].replace('ActionSimulation.CastEnded += Ended;', '')
         scene = args.travel.resolve()
         helpers += f'\nvar scene = JObject.Parse(File.ReadAllText({json.dumps(str(scene))}));\n'
     body = 'verify_teleport_array_travel.script' if args.travel else 'verify_teleport_array.script'

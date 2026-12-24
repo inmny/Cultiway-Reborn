@@ -136,6 +136,6 @@ try
 finally
 {
     YaoResourceService.MutationCommitted -= Paid;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
 }

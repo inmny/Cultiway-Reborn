@@ -165,8 +165,7 @@ public class CultibookTooltip : APrefabPreview<CultibookTooltip>
 
     private void AppendSkillPool(CultibookAsset asset)
     {
-        if ((asset.SkillPool == null || asset.SkillPool.Count == 0) &&
-            (asset.ConstructionPool == null || asset.ConstructionPool.Count == 0)) return;
+        if (asset.SkillPool == null || asset.SkillPool.Count == 0) return;
         var lines = new List<string>();
         foreach (SkillPoolEntry entry in asset.SkillPool ?? new List<SkillPoolEntry>())
         {
@@ -200,18 +199,6 @@ public class CultibookTooltip : APrefabPreview<CultibookTooltip>
                         requirements)));
         }
 
-        foreach (ConstructionInheritance entry in asset.ConstructionPool ?? new List<ConstructionInheritance>())
-        {
-            if (!Skills.ConstructedAbilityService.Contains(entry.AbilityId)) continue;
-            string name = Cultiway.Core.Skills.ConstructionEditing.Access.Read(entry.AbilityId).Name;
-            string requirements =
-                string.Format("Cultiway.CultibookTooltip.Skill.MasteryRequirement".Localize(), entry.MasteryThreshold) +
-                " / " +
-                string.Format("Cultiway.CultibookTooltip.Skill.RealmRequirement".Localize(),
-                    Cultisyses.Xian.GetLevelName(entry.LevelRequirement));
-            lines.Add(string.Format("Cultiway.CultibookTooltip.Format.SkillWithRequirements".Localize(), name,
-                requirements));
-        }
         AddLineGroup("Cultiway.CultibookTooltip.Section.Skills".Localize(), lines);
     }
 

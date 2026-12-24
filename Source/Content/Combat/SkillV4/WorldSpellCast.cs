@@ -956,10 +956,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         else
         {
-            Action<ConstructedAbilityService.FlightReflection> reflect = !delivery && reflectionCount < 2 &&
+            Action<ActionSimulation.FlightReflection> reflect = !delivery && reflectionCount < 2 &&
                 part.Step.Shape == SpellV4Content.Fireball.Shape
                 ? hit => ReflectFireball(part, hit, velocity) : null;
-            if (!ConstructedAbilityService.FindFlightBarrier(from, to, radius,
+            if (!ActionSimulation.FindFlightBarrier(from, to, radius,
                     AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
                     out float at, out Vector3 intercepted, out Action confirm, reflect)) return null;
             candidate = new SpellContact(at, new SpellEvent(SpellEventKind.Blocked, intercepted,
@@ -1157,7 +1157,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         };
 
     /// <summary>反弹实际接到另一位施术者时，继续飞行并按新归属结算。</summary>
-    private void ReflectFireball(SpellInstance part, ConstructedAbilityService.FlightReflection hit, Vector3 incoming)
+    private void ReflectFireball(SpellInstance part, ActionSimulation.FlightReflection hit, Vector3 incoming)
     {
         Vector3 outgoing = Vector3.Reflect(incoming, hit.Normal);
         Vector3 origin = hit.Centre + hit.Normal * .06f;

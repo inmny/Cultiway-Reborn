@@ -298,8 +298,7 @@ internal static partial class PopulationRegister
                     return partner > 0 ? partner : -1L;
                 case "items": return Entity.IsNull ? 0 : Entity.GetRelations<InventoryRelation>().Length;
                 case "skills":
-                    int learned = Entity.IsNull ? 0 : Entity.GetRelations<SkillMasterRelation>().Length;
-                    return learned + (Field("ability_knowledge.Ids.count") is int total ? total : 0);
+                    return Entity.IsNull ? 0 : Entity.GetRelations<SkillMasterRelation>().Length;
                 case "pupils": return Entity.IsNull ? 0 : Entity.GetIncomingLinks<MasterApprenticeRelation>().Count;
                 case "master":
                     if (Entity.IsNull || Entity.GetRelations<MasterApprenticeRelation>().Length == 0) return PersonMissing.Absent;

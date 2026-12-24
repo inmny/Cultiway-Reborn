@@ -39,7 +39,7 @@ def record(state, folder, mode):
     capture = capture.replace('stage = castId == 0 ? "正式施放前" : finished ? "全部实例自然结束" : "同一次真实投送",', 'stage = Stage(),')
     capture = capture.replace('contacts = hitCount,', 'contacts = hits,')
     segment = common[common.index('async Task Record()'):common.index('try\n{\n    World.world.console')]
-    camera = common[common.index('    World.world.console.Hide()'):common.index('    ConstructedAbilityService.CastStarted += Started;')]
+    camera = common[common.index('    World.world.console.Hide()'):common.index('    ActionSimulation.CastStarted += Started;')]
     camera = camera.replace('scenario == "orbit" ? source : target', 'source').replace('scenario == "orbit" ? source.current_position : target.current_position', 'centre')
     camera = camera.replace('scenario == "contact" ? 3.5f : scenario == "orbit" ? 8.5f : scenario == "ground" ? 15f : scenario == "flight" ? 11f : 6.5f', '4.8f')
     camera = camera.replace('scenario == "ground" ? .65f : .35f', '.35f').replace('"_godTurn", -.25f', '"_godTurn", .1f')

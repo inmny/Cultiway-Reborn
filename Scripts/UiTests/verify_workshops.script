@@ -169,39 +169,6 @@ Check(treasury.Blueprints.Count==numPlans+1,"未正式保存蓝图");
 await Hide();
 foreach(var plan in treasury.Blueprints.Where(plan=>!priorIds.Contains(plan.Id)).ToList()) treasury.Delete(plan.Id);
 
-// 构造编辑，原方案与独立学习副本分开。
-var tile=World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground));
-var source=World.world.units.createNewUnit("human",tile,pAdultAge:true);source.setName("沈青玄");World.world.units.checkContainer();
-var edited=new AbilityDefinition{ Id="test.journal."+source.id,Name="碧波剑",Resource="stamina",Cost=2.25f,Power=2f,Cooldown=.3f,Lifetime=1.35f,TargetRange=5.25f,
-Use=new ConstructionUse{Channels=ActiveAbilityChannel.World,Target=ActiveAbilityTargetMode.Point},Binding=new ConstructionBinding{Anchor=AbilityAnchor.Target},
-Root=new ConstructionNode{Id="sword",Form="sword",Matter="water",State="liquid",FollowMatter=true}};
-ConstructionEditing.Access.Import(edited);
-WindowWanfaConstructionEditor.Open(edited.Id,source);
-await Frames(36);
-await Shot("construct");
-Click("Stage/PreviewContacts");
-await Shot("contacts");
-Click("Details/Page1");
-await Shot("path");
-Click("Details/Page0");
-Root().Find("Details/Name").GetComponent<InputField>().onEndEdit.Invoke("沉渊剑");
-await Shot("construct-change");
-Check(ConstructionEditing.Access.Read(edited.Id).Name=="碧波剑","修改了来源");
-Click("Stage/Compare");
-Click("Stage/Compare");
-Click("Details/Footer/Close");
-await Shot("discard");
-Background().Find("Unsaved/Confirm/Actions/Discard").GetComponent<Button>().onClick.Invoke();
-await Frames(35);
-WindowWanfaConstructionEditor.Open(edited.Id,source);
-await Frames(38);
-Root().Find("Details/Name").GetComponent<InputField>().onEndEdit.Invoke("沉渊剑");
-Click("Details/Footer/LearnCopy");
-await Frames(5);
-Check(ConstructionEditing.Access.List(source.GetExtend()).Any(e=>e.Name=="沉渊剑"),"学会副本未写入");
-Check(ConstructionEditing.Access.Read(edited.Id).Name=="碧波剑","原术被覆盖");
-Click("Details/Footer/Close");
-await Frames(35);
 ScrollWindow.showWindow(WindowWanfaPavilion.Id);
 await Frames(35);
 

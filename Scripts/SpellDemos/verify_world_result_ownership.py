@@ -30,7 +30,7 @@ def main():
     raw = (archive / 'archive/map.wbox').read_bytes()
     helpers = world_helpers(out, world, restore=True)
     helpers = helpers[:helpers.index('for (int x = 60; x <= 75; x++)')]
-    helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
+    helpers = helpers.replace('ActionSimulation.CastEnded += Ended;', '')
     script = out / 'input.script'
     body = Path(__file__).with_suffix('.script')
     if args.case == 'switch':

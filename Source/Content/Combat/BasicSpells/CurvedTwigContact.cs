@@ -63,7 +63,7 @@ internal static partial class CurvedTwigCast
         var to = new AbilityCapsule(0, last.Center, last.Center, 0f, null, prism: new AbilityPrism(Outline, last.Frame));
         Bounds area = AbilityContactIndex.Swept(from, to);
         Contact nearest = FirstWall(map, from, to, area, open);
-        if (ConstructedAbilityService.TryClipCurvedTwig(from, to, kingdom, casterId,
+        if (ActionSimulation.TryClipCurvedTwig(from, to, kingdom, casterId,
                 out float barrierAt, out Vector3 barrierPoint, out Vector3 toward) && barrierAt < nearest.Fraction)
             nearest = new Contact(End.Barrier, barrierAt, barrierPoint, toward, 0);
 

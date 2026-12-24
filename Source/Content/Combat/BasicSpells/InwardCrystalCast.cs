@@ -113,7 +113,7 @@ ActiveAbilityTargetMode.Point)
             phase = "合晶墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(first, last, kingdom, source,
                 out float barrierAt, out Vector3 barrier) && barrierAt < limit)
         {
             limit = barrierAt;

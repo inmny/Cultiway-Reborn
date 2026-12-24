@@ -96,9 +96,9 @@ async Task VerifyDeck(Actor source, Actor target, bool ordinarySource = false)
     await Game.WaitUntil(() => cast.Finished || relations.Skip(first).Any(r => r.State == ConstructedBodyConnectionState.Active), 600);
     Config.paused = true; await Game.WaitUntil(Boundary, 600);
     Check(relations.Skip(first).Any(r => r.State == ConstructedBodyConnectionState.Active), "桥面上的正式接触建立关系");
-    var active = ConstructedAbilityService.GetBodyConnections().Single(r => r.SourceId == source.id);
+    var active = ActionSimulation.GetBodyConnections().Single(r => r.SourceId == source.id);
     await Advance(.04f);
-    Check(ConstructedAbilityService.GetBodyConnections().Any(r => r.CastId == active.CastId), "桥面关系正常维持");
+    Check(ActionSimulation.GetBodyConnections().Any(r => r.CastId == active.CastId), "桥面关系正常维持");
     await Pair(source, "bridge-held", 0, true, 2.8f, true);
     CheckSurface(target, active, "bridge-held");
     if (ordinarySource)
@@ -132,7 +132,7 @@ async Task VerifyDeck(Actor source, Actor target, bool ordinarySource = false)
         Config.paused = true;
         Quiet(source);
         Check(!BodyControlState.IsBusy(source.id) && !BodyControlState.IsBusy(target.id) &&
-              !ConstructedAbilityService.GetBodyConnections().Any(r => r.SourceId == source.id),
+              !ActionSimulation.GetBodyConnections().Any(r => r.SourceId == source.id),
             "普通桥面来源自然结束后归还双方控制");
         await Pair(source, "bridge-returned", 0, true, 2.8f, true);
         object figures = ((FieldInfo)deckRenderer.GetField("figures", F).GetValue(null)).GetValue(null);

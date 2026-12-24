@@ -7,7 +7,7 @@ else
     AbilityCast placement = active;
     if (scenario == "branch")
     {
-        var plain = ConstructionEditing.Copy(definition);
+        var plain = AbilityDefinition.Copy(definition);
         plain.Root.Operations = Array.Empty<ConstructionOperation>(); plain.Steps = Array.Empty<ConstructionStep>();
         placement = new AbilityCast(AbilityCompiler.Compile(plain, false), Matrix4x4.identity,
             inputs: (AbilityInputs)Field(active, "inputs"));

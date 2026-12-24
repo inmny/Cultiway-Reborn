@@ -139,7 +139,7 @@ void Started(ConstructedCastStarted e)
     committed &= !SkillCastPayment.IsPending(owner);
 }
 
-ConstructedAbilityService.CastStarted += Started;
+ActionSimulation.CastStarted += Started;
 var manaChange = SimGlobals.m.mana_change;
 SimGlobals.m.mana_change = 0;
 try
@@ -380,7 +380,7 @@ finally
 {
     Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
     completeField.SetValue(null, originalComplete);
-    ConstructedAbilityService.CastStarted -= Started;
+    ActionSimulation.CastStarted -= Started;
     SimGlobals.m.mana_change = manaChange;
     Config.paused = true;
     File.WriteAllText(Path.Combine(folder, "partial.json"),

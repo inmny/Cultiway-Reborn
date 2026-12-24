@@ -37,7 +37,7 @@ try
             follows |= moved && forms.Any(v => Mathf.Abs(v.Transform.m03 - 82) < .03f);
         }
         if (moved || World.world.getCurWorldTime() - start < 1.16) return;
-        moved = true; Place(victim, 82); ConstructedAbilityService.NotifyActorChanged(victim);
+        moved = true; Place(victim, 82); ActionSimulation.NotifyActorChanged(victim);
         if (recordView.Length > 0) World.world.camera.transform.position = new Vector3(76f, 72f, 0);
     }
     var times = new List<double>();

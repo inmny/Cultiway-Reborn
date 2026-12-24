@@ -11,7 +11,7 @@ public sealed class BehPracticeConstruction : BehCityActor
     /// <param name="pActor">已经走到训练假人的实际人物。</param>
     public override BehResult execute(Actor pActor)
     {
-        if (ConstructedAbilityService.TryPracticeConstruction(pActor.GetExtend(), out float seconds))
+        if (ActionSimulation.TryPracticeConstruction(pActor.GetExtend(), out float seconds))
             pActor.timer_action = seconds;
         return BehResult.Continue;
     }

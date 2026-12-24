@@ -29,7 +29,7 @@ void Adjusted(WorldMaterialChange fact)
 {
     if (fact.Provider == source.id && fact.Kind == "retime-erosion") applied.Add((fact.AbilityId, Material(fact.Id)));
 }
-ConstructedAbilityService.CastStarted += Started; WorldMaterialService.Changed += Changed; WorldMaterialService.Changed += Adjusted;
+ActionSimulation.CastStarted += Started; WorldMaterialService.Changed += Changed; WorldMaterialService.Changed += Adjusted;
 try
 {
     var target = Target("retime-target", new ConstructionResidue()); await Cast(target); await Advance(.23f); long id = Left(target);
@@ -111,7 +111,7 @@ try
 }
 finally
 {
-    WorldMaterialService.Changed -= Adjusted; WorldMaterialService.Changed -= Changed; ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
+    WorldMaterialService.Changed -= Adjusted; WorldMaterialService.Changed -= Changed; ActionSimulation.CastStarted -= Started;
+    ActionSimulation.ContactConfirmed -= Hit; ActionSimulation.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

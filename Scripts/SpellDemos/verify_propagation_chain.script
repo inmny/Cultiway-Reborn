@@ -64,8 +64,8 @@ async Task CheckGrown(AbilityCast cast, (float At, Vector3 Point) near, float in
             finalHp = target.data.health, expectedAt = grown, contacts = hit.Select(h => new { h.Age, h.TargetId }).ToArray() });
 }
 
-ConstructedAbilityService.ActionConfirmed += Action;
-ConstructedAbilityService.CastEnded += QuietEnded;
+ActionSimulation.ActionConfirmed += Action;
+ActionSimulation.CastEnded += QuietEnded;
 try
 {
     var trial = await Open("normal"); await Advance(.38f);
@@ -102,10 +102,10 @@ try
 }
 finally
 {
-    ConstructedAbilityService.ActionConfirmed -= Action;
-    ConstructedAbilityService.CastEnded -= QuietEnded;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.ActionConfirmed -= Action;
+    ActionSimulation.CastEnded -= QuietEnded;
+    ActionSimulation.ContactConfirmed -= Hit;
+    ActionSimulation.CastEnded -= Ended;
     Config.paused = true;
     File.WriteAllText(Path.Combine(folder, "chain-events.json"), JsonConvert.SerializeObject(new
     {

@@ -72,8 +72,8 @@ internal static partial class WindStepCast
         if (BodyLocomotion.ObstacleAllowed is { } allows)
         {
             Vector3 start = from, end = to;
-            start.z = ConstructedAbilityService.NativeBodyGround(start);
-            end.z = ConstructedAbilityService.NativeBodyGround(end);
+            start.z = ActionSimulation.NativeBodyGround(start);
+            end.z = ActionSimulation.NativeBodyGround(end);
             if (!allows(start, end, SpatialActorPose.Height(source))) return false;
         }
 

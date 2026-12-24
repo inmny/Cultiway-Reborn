@@ -961,7 +961,7 @@ try
             var assembly = typeof(PixelWorldCast).Assembly;
             var impulse = assembly.GetType("Cultiway.Content.Skills.ConstructedActorImpulse")
                 .GetMethod("BeginDirected", BindingFlags.Static | BindingFlags.NonPublic);
-            var terrain = assembly.GetType("Cultiway.Content.Skills.ConstructedAbilityService")
+            var terrain = assembly.GetType("Cultiway.Content.Skills.ActionSimulation")
                 .GetProperty("BodyTerrain", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
             foreach (Actor member in formationTargets)
             {
@@ -1616,7 +1616,7 @@ try
         var abilityAssembly = typeof(PixelWorldCast).Assembly;
         var flareImpulse = flareLift || stageAfterRelease ? abilityAssembly.GetType("Cultiway.Content.Skills.ConstructedActorImpulse")
             .GetMethod("BeginDirected", BindingFlags.Static | BindingFlags.NonPublic) : null;
-        var flareTerrain = flareLift || stageAfterRelease ? abilityAssembly.GetType("Cultiway.Content.Skills.ConstructedAbilityService")
+        var flareTerrain = flareLift || stageAfterRelease ? abilityAssembly.GetType("Cultiway.Content.Skills.ActionSimulation")
             .GetProperty("BodyTerrain", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) : null;
         bool Confused(Actor member) => member.getStatusesDict().TryGetValue("confused", out Status status) &&
             status.sim_object == member && !status.is_finished && status.getRemainingTime() > 0d;

@@ -60,7 +60,7 @@ internal static partial class SandMeteorCast
             float low = min.z - 1f, high = max.z + 1f;
             if (wall && !alongGround)
             {
-                Vector2? heights = tile.top_type?.wall == true ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                Vector2? heights = tile.top_type?.wall == true ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 low = heights?.x ?? GroundAt(terrain, cell);
                 high = heights?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (high < min.z || low > max.z) continue;

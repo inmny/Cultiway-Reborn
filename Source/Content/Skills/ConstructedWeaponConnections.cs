@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>兵器接触约束双方已有动作，真实持有及身体控制仍由原所有者维护。</summary>
-public sealed partial class ConstructedAbilityService
+public sealed partial class ActionSimulation
 {
     /// <summary>先核对实际器物和双方动作，再在已确认的接触阶段抵住，不重复申请目标身体。</summary>
     /// <param name="hit">共同时间确认的器物表面接触。</param>

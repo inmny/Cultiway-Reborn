@@ -8,7 +8,7 @@ internal sealed class BehRepairByConstruction : BehaviourActionActor
 {
     public override BehResult execute(Actor pActor)
     {
-        if (ConstructedAbilityService.TryOwnEquipmentRepair(pActor)) pActor.timer_action = .35f;
+        if (ActionSimulation.TryOwnEquipmentRepair(pActor)) pActor.timer_action = .35f;
         return BehResult.Continue;
     }
 }

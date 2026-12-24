@@ -76,13 +76,13 @@ internal static partial class VoidStepCast
                 return false;
         }
 
-        var terrain = ConstructedAbilityService.BodyTerrain;
+        var terrain = CombatTerrain.BodyTerrain;
         Vector3 start = new(from.x, from.y, terrain?.Sample(from.x, from.y) ?? 0f);
         Vector3 end = new(to.x, to.y, terrain?.Sample(to.x, to.y) ?? 0f);
         float height = SpatialActorPose.Height(actor);
         return BodyLocomotion.CanTranslate(start, end, height, terrain) &&
                BodyLocomotion.DestinationAllowed?.Invoke(end, height) != false &&
-               ConstructedAbilityService.GroundMovementAllowed(actor, start, end, height);
+               ActionSimulation.GroundMovementAllowed(actor, start, end, height);
     }
 
     /// <summary>按两轴共同的时间区间判断线段碰格，格角和贴边处也计入阻挡。</summary>

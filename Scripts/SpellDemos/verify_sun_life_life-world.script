@@ -7,7 +7,7 @@ void Receipt(ConstructedWorldContact contact)
 {
     if (contact.Action=="nature.repair" && contact.SourceId==source.id) receipts.Add(contact);
 }
-ConstructedAbilityService.WorldContactConfirmed += Receipt;
+ActionSimulation.WorldContactConfirmed += Receipt;
 try
 {
     victim.setKingdom(source.kingdom); Place(victim,69.25f);
@@ -42,7 +42,7 @@ try
 }
 finally
 {
-    ConstructedAbilityService.WorldContactConfirmed -= Receipt;
+    ActionSimulation.WorldContactConfirmed -= Receipt;
     StopDebit();
     foreach (var cast in seen.Values) cast.Cancel();
     ReleaseChecks();

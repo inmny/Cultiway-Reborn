@@ -15,7 +15,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 namespace Cultiway.Content.Skills
 {
     /// <summary>飞岩使用正式屏障的现有空间接触入口。</summary>
-    public sealed partial class ConstructedAbilityService
+    public sealed partial class ActionSimulation
     {
         /// <summary>按岩石的共同世界高度查询首次敌方挡面，只取其接触资料。</summary>
         /// <param name="from">岩石在共同世界中的前态。</param>

@@ -31,7 +31,7 @@ def main():
         helper = helper.replace('void Check(bool value,string name)', 'void Check(bool value,string name,object data=null)')
         helper = helper.replace('Lifetime=.12f,Power=', 'Lifetime=.3f,TargetRange=20,Power=')
         helper = helper.replace('World.world.getCurWorldTime()>=until,1800',
-                                'World.world.getCurWorldTime()>=until && (double)typeof(ConstructedAbilityService)'
+                                'World.world.getCurWorldTime()>=until && (double)typeof(ActionSimulation)'
                                 '.GetProperty("ConfirmedWorldTime", F).GetValue(null)>=until,1800')
         helper = helper.replace('string root=Cultiway.ModClass.I.GetDeclaration().FolderPath;',
                                 'const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;\n'

@@ -45,7 +45,7 @@ internal static partial class ConstructedActorImpulse
             Motion = motion; CastId = cast; SourceId = source; Lease = lease; Binding = binding;
             Basis = basis; Geometry = geometry; Flight = flight;
             ImpactSource = impact;
-            Rig = recovery ?? ConstructedAbilityService.CaptureRecoveryRig(binding, basis);
+            Rig = recovery ?? ActionSimulation.CaptureRecoveryRig(binding, basis);
             Binding.IsPinned = Binding.PinsWholeBody = true;
             Surface = basis.Transformed(flight.Sample(0d));
         }
@@ -87,7 +87,7 @@ internal static partial class ConstructedActorImpulse
         actor.velocity_speed = 1f;
         motions[actor.id] = motion;
         CommitBody(motion.Body, time, terrain);
-        ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(motion.Body,
+        ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(motion.Body,
             ConstructedBodyFlightState.Released, time, null, null, 0));
     }
 
@@ -123,7 +123,7 @@ internal static partial class ConstructedActorImpulse
             motions.TryRemove(motion.ActorId, out _);
             body.Lease.Dispose();
             if (owns) actor.stopForce();
-            ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+            ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
                 ConstructedBodyFlightState.Cancelled, motion.SampledAt, reason, null, 0));
         }
     }
@@ -135,7 +135,7 @@ internal static partial class ConstructedActorImpulse
         BodyFlight body = motion.Body;
         if (body == null) return;
         body.Lease.Dispose();
-        ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+        ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
             ConstructedBodyFlightState.Cancelled, motion.SampledAt, reason, null, 0));
     }
 
@@ -166,12 +166,12 @@ internal static partial class ConstructedActorImpulse
         motion.SampledAt = time; motion.Terrain = terrain;
         motion.ExpectedPosition = actor.current_position; motion.ExpectedHeight = actor.position_height;
         motion.ExpectedVelocity = actor.velocity;
-        if (slideEnded) ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+        if (slideEnded) ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
             ConstructedBodyFlightState.Rolling, time, "SlideEnded", body.Surface.Foot, 0));
-        if (body.ImpactSource.Generation != ConstructedAbilityService.BodyWorldGeneration) return;
+        if (body.ImpactSource.Generation != ActionSimulation.BodyWorldGeneration) return;
         if (body.Ground != null)
         {
-            if (!rising && body.Ground.Rising) ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+            if (!rising && body.Ground.Rising) ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
                 ConstructedBodyFlightState.Recovering, time, "GroundRecovery", null, 0));
             if (body.Ground.Finished) ReturnGroundBody(body, actor, time, terrain);
         }
@@ -193,10 +193,10 @@ internal static partial class ConstructedActorImpulse
         Vector3 forward = new(Mathf.Cos(body.Surface.Heading), Mathf.Sin(body.Surface.Heading), 0f);
         actor.lookTowardsPosition(actor.current_position + (Vector2)forward);
         if (height > .0001f) RestoreSurface(actor, body.Surface.Foot.z, terrain);
-        ConstructedAbilityService.BodyFlightReturned(actor, time);
+        ActionSimulation.BodyFlightReturned(actor, time);
         BodyActionBinding.FacingReleased?.Invoke(actor, forward);
-        if (body.ImpactSource.Generation != ConstructedAbilityService.BodyWorldGeneration) return;
-        ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+        if (body.ImpactSource.Generation != ActionSimulation.BodyWorldGeneration) return;
+        ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
             ConstructedBodyFlightState.Returned, time, "Recovered", null, 0));
     }
 
@@ -221,7 +221,7 @@ internal static partial class ConstructedActorImpulse
         Vector2 position = actor.current_position;
         float height = actor.position_height;
         double age = time - motion.StartedAt;
-        if (!ConstructedAbilityService.ResolveBodyImpact(body.ImpactSource, hit, body.Flight.Arc.Position(age),
+        if (!ActionSimulation.ResolveBodyImpact(body.ImpactSource, hit, body.Flight.Arc.Position(age),
                 body.Flight.Arc.Speed(age), body.Flight.AngularVelocity, time)) { body.Lease.Dispose(); return; }
         if (actor.data?.id == motion.ActorId && actor.isAlive() && !actor.under_forces && body.Lease.IsHeld &&
             !motions.ContainsKey(motion.ActorId) && actor.current_position == position && actor.position_height == height &&
@@ -231,10 +231,10 @@ internal static partial class ConstructedActorImpulse
             actor.under_forces = true; actor.velocity_speed = 1f;
             motions[motion.ActorId] = motion;
             CommitBody(body, time, motion.Terrain);
-            ConstructedAbilityService.ReportBodyFlight(contact);
-            if (!body.Lease.IsHeld || body.ImpactSource.Generation != ConstructedAbilityService.BodyWorldGeneration ||
+            ActionSimulation.ReportBodyFlight(contact);
+            if (!body.Lease.IsHeld || body.ImpactSource.Generation != ActionSimulation.BodyWorldGeneration ||
                 !motions.TryGetValue(motion.ActorId, out Motion owned) || !ReferenceEquals(owned, motion)) return;
-            ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+            ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
                 ConstructedBodyFlightState.Rolling, time, "GroundContact", hit.Point, hit.Owner));
             return;
         }
@@ -244,11 +244,11 @@ internal static partial class ConstructedActorImpulse
         {
             actor.position_height = Mathf.Max(0f, actor.position_height);
             if (actor.position_height > 0f) BeginDirected(actor, Vector3.zero, 0f, motion.Terrain);
-            ConstructedAbilityService.BodyFlightReturned(actor, time);
+            ActionSimulation.BodyFlightReturned(actor, time);
         }
-        ConstructedAbilityService.ReportBodyFlight(contact);
-        if (body.ImpactSource.Generation != ConstructedAbilityService.BodyWorldGeneration) return;
-        ConstructedAbilityService.ReportBodyFlight(new ConstructedBodyFlight(body,
+        ActionSimulation.ReportBodyFlight(contact);
+        if (body.ImpactSource.Generation != ActionSimulation.BodyWorldGeneration) return;
+        ActionSimulation.ReportBodyFlight(new ConstructedBodyFlight(body,
             ConstructedBodyFlightState.Returned, time, hit.Reason, hit.Point, hit.Owner));
     }
 }

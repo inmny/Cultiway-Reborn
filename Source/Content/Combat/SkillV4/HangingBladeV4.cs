@@ -82,7 +82,7 @@ internal static class HangingBladeV4
             float fraction = 1f;
             Vector3 hit = default;
             Action<float> confirm = null;
-            bool blocked = cast.Local == null && ConstructedAbilityService.ReadHangingBladeBarrier(startBlade, endBlade,
+            bool blocked = cast.Local == null && ActionSimulation.ReadHangingBladeBarrier(startBlade, endBlade,
                 cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, out fraction, out hit, out confirm);
             if (cast.FindScreen(from, end, HalfWidth * next.Size.y, out var screen) && (!blocked || screen.Fraction < fraction))
             {

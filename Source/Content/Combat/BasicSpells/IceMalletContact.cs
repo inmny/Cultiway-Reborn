@@ -105,7 +105,7 @@ internal static partial class IceMalletCast
             nearest = new Obstruction(at, point, tile?.tile_id ?? 0, phase, hard);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, source,
+        if (ActionSimulation.TryClipCrossBlades(first, last, kingdom, source,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt < nearest.Fraction)
             nearest = new Obstruction(shieldAt, shieldPoint, 0, "冰槌撞屏障", true);
         return nearest;

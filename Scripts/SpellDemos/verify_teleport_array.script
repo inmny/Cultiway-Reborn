@@ -50,8 +50,8 @@ bool AtGate(FormVisualInstance instance, WorldTile tile) =>
 ConstructedCastStarted[] Events(Actor passenger, string ability, int since) =>
     starts.Skip(since).Where(fact => fact.CorrelationId == passenger.id && fact.AbilityId == ability).ToArray();
 
-ConstructedAbilityService.CastStarted += Started;
-ConstructedAbilityService.CastEnded += Finished;
+ActionSimulation.CastStarted += Started;
+ActionSimulation.CastEnded += Finished;
 try
 {
     int since = starts.Count;
@@ -110,8 +110,8 @@ try
 finally
 {
     Config.paused = true;
-    ConstructedAbilityService.CastStarted -= Started;
-    ConstructedAbilityService.CastEnded -= Finished;
-    ConstructedAbilityService.CastEnded -= Ended;
+    ActionSimulation.CastStarted -= Started;
+    ActionSimulation.CastEnded -= Finished;
+    ActionSimulation.CastEnded -= Ended;
     File.WriteAllText(Path.Combine(folder, "events.json"), JsonConvert.SerializeObject(new { starts, finishes }, Formatting.Indented));
 }

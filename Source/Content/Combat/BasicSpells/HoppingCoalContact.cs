@@ -10,7 +10,7 @@ internal static class HoppingCoalContact
     /// <summary>供碰撞与画面共用的原版地表高度。</summary>
     /// <param name="point">地面投影的位置。</param>
     internal static float GroundAt(Vector2 point) =>
-        ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+        CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>判断当前格面能否接住炭块或给敌人落脚。</summary>
     /// <param name="map">本次所在的世界。</param>
@@ -81,7 +81,7 @@ internal static class HoppingCoalContact
             float bottom = low.z - 1f, top = high.z + 1f;
             if (allowed)
             {
-                Vector2? heights = tile.top_type?.wall == true ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                Vector2? heights = tile.top_type?.wall == true ? CombatTerrain.BodyWallHeights?.Invoke(tile) : null;
                 bottom = heights?.x ?? GroundAt(cell);
                 top = heights?.y ?? bottom + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (top < low.z || bottom > high.z) continue;
