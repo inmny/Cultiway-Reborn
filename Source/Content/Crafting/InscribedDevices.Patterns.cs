@@ -77,6 +77,11 @@ internal static partial class InscribedDevices
         }
         int mask = Network(d);
         if (d.Remaining > 0 && (d.Field == null || d.Field.Sources != d.Formed)) d.AbortWave();
+        if (d.Pattern?.Steps > 0 && d.Field.Sources != (1 << d.Nodes.Length) - 1)
+        {
+            d.ResetFormation();
+            d.Field.Echoes.Clear();
+        }
         return d.Connected = mask;
     }
 

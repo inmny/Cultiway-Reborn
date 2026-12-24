@@ -84,13 +84,29 @@ internal struct InscribedDevice : IComponent
     [Newtonsoft.Json.JsonIgnore] public string CastMaterial;
     [Newtonsoft.Json.JsonIgnore] public string[] Colors;
     [Newtonsoft.Json.JsonIgnore] public bool[][,] Marks;
+    /// <summary>阵势和分区间隔随阵器保存，场上人物只记原版编号。</summary>
+    public double[] BlockUntil;
+    public long[] Locks;
+    public int Momentum, Bursts, Interceptions, Reactions;
+    /// <summary>下一个能延续接力的旗号，重复波次用放行序号。</summary>
+    public int NextBeat;
+    public double Expires;
+    /// <summary>撤阵、换图或破阵时结束接力。已经支付的费用保留。</summary>
+    internal void ResetFormation()
+    {
+        NextBeat = Momentum = 0;
+        Expires = 0;
+        Locks = null;
+    }
+
     internal void AbortWave()
     {
         Remaining = Formed = PreparingOutlet = 0;
         AimId = 0;
+        Locks = null;
         BeginAt = FireAt = 0;
     }
-    internal readonly float Storage => Pattern == null ? Cost : Pattern.UnitCost * Pattern.Waves;
+    internal readonly float Storage => Pattern == null ? Cost : Pattern.UnitCost * Pattern.Reserves(Nodes.Length - 1);
     /// <summary>可取回的真实部件。安装修改使打开的旧操作失效。</summary>
     public Entity[] Fittings;
     public int Revision;
@@ -235,11 +251,13 @@ internal static partial class InscribedDevices
         }
         else device.Nodes = [pos];
         Array.Resize(ref device.Wear, device.Nodes.Length);
+        if (device.BlockUntil != null) Array.Resize(ref device.BlockUntil, device.Nodes.Length);
         if (!mobile) Array.Resize(ref device.FabricWear, device.Nodes.Length);
         device.Cost = spell.Cost;
         device.Material = SpellV4Catalog.RecipeFor(spell.Id).Material;
         if (!mobile) device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
         device.Parents = new int[device.Nodes.Length];
+        device.ResetFormation();
         device.Field = null;
         RefreshNetwork(ref device);
         if (!extending)
@@ -288,6 +306,7 @@ internal static partial class InscribedDevices
         device.Maintain = device.UseTreasury = false;
         if (device.Pattern == null) device.Work = DeviceWork.Cast;
         device.AbortWave();
+        device.ResetFormation();
         device.Field = null;
         device.OpeningAt = device.OpensAt = 0;
         device.OffersSeat = false;
@@ -483,9 +502,32 @@ internal static partial class InscribedDevices
             item.Set(device);
             return;
         }
+        // 多目标批次中途失去一个目标时，只能在起势时已标出的活目标间交接。
+        if (device.Locks is { Length: > 0 } marks && device.Remaining > 0)
+        {
+            bool Present(long id)
+            {
+                var unit = World.world.units.get(id);
+                return unit != null && !unit.isRekt() && unit.isAlive() && !worlds.IsAway(unit) &&
+                    InDomain(device, unit.current_position) && SkillTargetRelationResolver.IsHostile(actor, unit);
+            }
+            if (!Present(device.AimId))
+            {
+                device.AimId = marks.FirstOrDefault(Present);
+                if (device.AimId == 0)
+                {
+                    device.AbortWave();
+                    device.ResetFormation();
+                    item.Set(device);
+                    return;
+                }
+                device.PreparingOutlet = 0;
+            }
+        }
         ArrayRelay relay = null;
         Vector2? moving = null;
-        if (device.Pattern is { Mount: not ArrayMount.Fixed })
+        bool conduit = device.Pattern?.Mount == ArrayMount.Conduit;
+        if (device.Pattern is { Mount: not ArrayMount.Fixed } && !conduit)
         {
             relay = ArrayRelay.Bind(actor, device);
             moving = relay?.Point(device);
@@ -498,9 +540,11 @@ internal static partial class InscribedDevices
             }
         }
         float maximum = best;
-        for (int step = 0; step < device.Nodes.Length; step++)
+        // 每面旗先用原出口，再试同一条已接通阵线的内段。两处都按原术射程检查。
+        int seats = conduit ? 2 : 1;
+        for (int step = 0; step < device.Nodes.Length * seats; step++)
         {
-            int i = NextOutlet(device, step);
+            int i = NextOutlet(device, step / seats);
             if (i < 0 || device.Remaining > 0 && device.PreparingOutlet > 0 && i != device.PreparingOutlet) continue;
             if ((mask & (1 << i)) == 0 || !device.Emits(i)) continue;
             if (mixed)
@@ -512,6 +556,12 @@ internal static partial class InscribedDevices
                 maximum = best = Mathf.Pow(Mathf.Min(member.Range, 16f), 2f);
             }
             Vector2 point = device.Mount(i, device.Mobile ? body.current_position : null).World;
+            if (conduit && step % seats == 1)
+            {
+                if (i == 0) continue;
+                point = Vector2.Lerp(device.Field.Points[device.Parents[i]], point, .4f);
+                if (!InDomain(device, point)) continue;
+            }
             if (moving is { } mount)
             {
                 if (!GroundCoverageV4.Clear(null, point, mount)) continue;
@@ -555,6 +605,9 @@ internal static partial class InscribedDevices
         }
         if (device.Pattern != null)
         {
+            if (conduit) device.RelayPoint = source;
+            if (device.Remaining == 0 && device.Pattern.Targets > 0)
+                LockTargets(ref device, actor, target, maximum);
             bool ready = ReadyToFire(ref device, target, outletIndex, now);
             item.Set(device);
             if (!ready) return;
@@ -562,6 +615,12 @@ internal static partial class InscribedDevices
         ActiveAbilityTarget Order(Actor victim) => new(spell.TargetMode == ActiveAbilityTargetMode.Point ? null : victim,
             victim != null ? victim.current_position : aim, runtimeData: new SkillCastRuntimeData { EffectScale = MaterialWorkshop.InscriptionScale(item) });
         var order = Order(target);
+        if (device.Pattern?.Targets > 0 && recipe.Source == null &&
+            SpellV4Catalog.DeliveryFor(spell, recipe) == SpellDelivery.Overhead)
+        {
+            recipe = recipe.Copy();
+            recipe.Source = new SpellSource(SpellDelivery.Overhead, 6, expanded: true);
+        }
         if (device.Work == DeviceWork.Lightning && SpellMaterialEffects.ConductionFor(recipe) is { } conduction &&
             !recipe.Effects.Contains(conduction))
         {
@@ -574,7 +633,9 @@ internal static partial class InscribedDevices
             current.Deployment == device.Deployment && current.Revision == device.Revision && current.Emits(outletIndex) && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
             Usable(actor.GetExtend(), item) && !body.isRekt() && body.isAlive() &&
             (Network(current) & (1 << outletIndex)) != 0 &&
-            Outlet() is { } actual && (relay == null || GroundCoverageV4.Clear(null, current.Field.Points[outletIndex], actual)) &&
+            Outlet() is { } actual && (!conduit || InDomain(current, actual) &&
+                GroundCoverageV4.Clear(null, current.Field.Points[outletIndex], actual)) &&
+            (relay == null || GroundCoverageV4.Clear(null, current.Field.Points[outletIndex], actual)) &&
             (current.Pattern == null || current.Field.Sources != 0 &&
                 (current.Remaining == 0 || current.Formed == current.Field.Sources) &&
                 (!mixed || BoundSpell(actor.GetExtend(), current, outletIndex)?.Id == spell.Id) &&
@@ -598,6 +659,17 @@ internal static partial class InscribedDevices
     {
         pending[item] = shot;
         bool paid = false;
+        if (device.Pattern?.Steps > 0)
+        {
+            // 多段法术只取首次确实扣血的回报。离阵后的攻击仍保留原术，不再取用旧阵势。
+            bool used = false;
+            shot.OnPrimaryResult += (result, direction) =>
+            {
+                if (used || !paid || result.Kind != SpellEventKind.Damage || result.Amount <= 0) return;
+                used = true;
+                Respond(item, device, outletIndex, result, direction);
+            };
+        }
         void Pay()
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Deployment != device.Deployment ||
@@ -614,6 +686,8 @@ internal static partial class InscribedDevices
                 {
                     current.Remaining--;
                     current.PreparingOutlet = 0;
+                    if (current.Locks is { Length: > 0 } locks)
+                        current.AimId = locks[current.Remaining == 1 ? 0 : (current.Pattern.Waves - current.Remaining) % locks.Length];
                     current.FireAt = time + current.Pattern.Interval;
                     current.NextAt = current.FireAt;
                 }

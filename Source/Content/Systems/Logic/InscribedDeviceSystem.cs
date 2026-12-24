@@ -30,11 +30,17 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
                 InscribedDevices.RefreshNetwork(ref device);
             }
             if (device.OpensAt > now) return;
+            if (device.Momentum > 0 && now > device.Expires) device.Momentum = device.NextBeat = 0;
             InscribedDevices.Observe(ref device, now);
             if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
-            if (device.NextAt <= now) due.Add(item);
+            if (device.NextAt <= now || device.Field?.Echoes.Count > 0) due.Add(item);
         });
-        foreach (var item in due) InscribedDevices.Tick(item, now);
+        foreach (var item in due)
+        {
+            if (item.IsNull || !item.TryGetComponent(out InscribedDevice device)) continue;
+            if (device.Field?.Echoes.Count > 0) InscribedDevices.Sustain(ref item.GetComponent<InscribedDevice>(), item, now);
+            if (device.NextAt <= now) InscribedDevices.Tick(item, now);
+        }
         due.Clear();
     }
 }

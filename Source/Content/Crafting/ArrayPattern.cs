@@ -37,6 +37,15 @@ internal sealed class ArrayPattern
     /// <summary>开始放行前的等待、同批出手数及间隔，按世界秒计。</summary>
     public float Prepare, Interval;
     public int Waves = 1;
+    /// <summary>各支路可以同时工作。分流层数控制内圈，拦截高度控制来弹。</summary>
+    public bool Parallel;
+    public int Layers;
+    public float Height;
+    /// <summary>一次预选的目标数。每次实伤按材质接力，满额后按半径合击。</summary>
+    public int Targets, Steps;
+    public float BurstRadius;
+    /// <summary>分区蓄能按支持的旗数扩容，仍要从地格真实取用。</summary>
+    internal int Reserves(int flags) => Parallel && Height > 0 ? flags : Waves;
     /// <summary>按旗位绑定的术式。未另刻时使用原封存物。</summary>
     public string[] Spells;
     /// <summary>阵盘容量按最贵一招与实际供能的波数核算。</summary>
@@ -66,10 +75,12 @@ internal sealed class ArrayPattern
     internal bool Valid(int nodes) =>
         Layout is >= ArrayLayout.Free and <= ArrayLayout.DoubleRing &&
         Zone is >= ArrayZone.Reach and <= ArrayZone.Exterior && Links is >= ArrayLinks.Network and <= ArrayLinks.Wheel &&
-        Mount is >= ArrayMount.Fixed and <= ArrayMount.Ally &&
+        Mount is >= ArrayMount.Fixed and <= ArrayMount.Conduit &&
         Signal is >= ArraySignal.Pulse and <= ArraySignal.Cross &&
         Order is >= ArrayOrder.Nearest and <= ArrayOrder.Centre && Failure is >= ArrayBreak.Local and <= ArrayBreak.Closed &&
         Radius is >= 2 and <= MaxRadius && Prepare is >= 0 and <= 6 && Interval is >= 0 and <= 6 &&
+        Layers is >= 0 and <= 3 && Height is >= 0 and <= 12 && Targets >= 0 && Targets <= Waves &&
+        Steps >= 0 && Steps <= nodes && BurstRadius is >= 0 and <= 10 &&
         Waves >= 1 && Waves <= nodes && UnitCost > 0 && !float.IsInfinity(UnitCost) &&
         (Spells == null || Spells.Length == nodes - 1 && Spells.Length > 0 && Spells.All(id => !string.IsNullOrEmpty(id)));
 
@@ -118,7 +129,18 @@ internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayP
             [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
         new("Storm", DeviceWork.Cast, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
             Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 14, Prepare = 2f, Waves = 3,
-            Interval = .42f, Failure = ArrayBreak.Closed }, required: Ink.Lightning)
+            Interval = .42f, Failure = ArrayBreak.Closed }, required: Ink.Lightning),
+        new("Circulation", DeviceWork.Gather, 6, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 16, Parallel = true, Layers = 2 }),
+        new("Rampart", DeviceWork.Ward, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
+            Zone = ArrayZone.Interior, Radius = 18, Parallel = true, Height = 7 }),
+        new("Confluence", DeviceWork.Cycle, 5, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 12, Prepare = .35f,
+            Mount = ArrayMount.Conduit, Steps = 5, BurstRadius = 8, Failure = ArrayBreak.Closed },
+            [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
+        new("Tribulation", DeviceWork.Cast, 6, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 14, Prepare = 2, Waves = 6,
+            Targets = 3, Steps = 6, BurstRadius = 3, Interval = .28f, Failure = ArrayBreak.Closed }, required: Ink.Lightning)
     ];
 }
 
@@ -168,7 +190,10 @@ internal static partial class InscribedDevices
             !Jobs(d, spell).Contains(work) || d.Nodes.Length < 2) return false;
         var plan = source.Copy();
         plan.UnitCost = spell.Cost;
-        if (!plan.Valid(d.Nodes.Length)) return false;
+        if (!plan.Valid(d.Nodes.Length) || plan.Height > 0 && (work != DeviceWork.Ward || plan.Zone != ArrayZone.Interior) ||
+            plan.Layers > 0 && work != DeviceWork.Gather ||
+            plan.Targets > 0 && (plan.Zone != ArrayZone.Interior || plan.Signal != ArraySignal.Pulse || plan.Mount != ArrayMount.Fixed) ||
+            plan.Steps > 0 && (plan.Spells == null ? plan.Steps != plan.Waves : plan.Steps > plan.Spells.Length)) return false;
         if (work == DeviceWork.Gather && plan.Order == ArrayOrder.Centre) return false;
         if (plan.Mount != ArrayMount.Fixed && (work is not (DeviceWork.Cycle or DeviceWork.Cast or DeviceWork.Lightning) ||
             plan.Zone != ArrayZone.Interior)) return false;
@@ -214,6 +239,7 @@ internal static partial class InscribedDevices
         RefreshNetwork(ref d);
         if (d.Charge > d.Capacity || d.Connected != (1 << d.Nodes.Length) - 1 ||
             plan.Zone is ArrayZone.Interior or ArrayZone.Exterior or ArrayZone.Border && d.Field.Faces == 0) return false;
+        d.ResetFormation();
         d.Drawing = plan;
         d.DrawingWork = work;
         d.Revision++;

@@ -10,7 +10,7 @@ internal sealed class PreparedProjectileGuard(Actor owner, Kingdom side, float c
     Action<Vector3, Vector3, float> onHit) : IDisposable
 {
     private static readonly List<PreparedProjectileGuard> active = new();
-    internal static bool HasActive => active.Count != 0;
+    internal static bool HasActive => active.Count != 0 || Crafting.InscribedDevices.Wards.Count > 0;
     private readonly MapBox map = World.world;
     private readonly Actor holder = owner;
     private readonly Kingdom kingdom = side;
@@ -54,7 +54,9 @@ internal sealed class PreparedProjectileGuard(Actor owner, Kingdom side, float c
         fraction = limit;
         point = default;
         confirm = null;
-        if (active.Count == 0 || force <= 0f) return false;
+        if (!HasActive) return false;
+        bool ward = Crafting.InscribedDevices.FindWard(from, to, kingdom, source, Mathf.Max(1, force), ref fraction, out point, out confirm);
+        if (active.Count == 0 || force <= 0) return ward;
         Actor attacker = source == 0 ? null : World.world.units.get(source);
         var first = new AbilityCapsule(0, from, from, radius, null);
         var next = new AbilityCapsule(0, to, to, radius, null);
@@ -84,7 +86,7 @@ internal sealed class PreparedProjectileGuard(Actor owner, Kingdom side, float c
             point = hit;
             matched = guard;
         }
-        if (matched == null) return false;
+        if (matched == null) return ward;
         Vector3 contact = point;
         confirm = () => matched.Confirm(contact, to - from, force);
         return true;

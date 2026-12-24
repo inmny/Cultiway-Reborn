@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Cultiway.Content.Crafting;
 
 /// <summary>阵旗负责支付与磨损，末段可以借用阵内仍然有效的真实挂点。</summary>
-internal enum ArrayMount { Fixed, Owner, Companion, Carrier, Dharma, Ally }
+internal enum ArrayMount { Fixed, Owner, Companion, Carrier, Dharma, Ally, Conduit }
 
 /// <summary>一次出手锁定一个移动出口。阵主、同伴或载体离场后不再投送。</summary>
 internal sealed class ArrayRelay(Actor owner, Actor person, SpellStation station, Entity token)

@@ -50,6 +50,9 @@ internal static partial class WorldObjectSaveService
             (device.Pattern == null || !device.Mobile && device.Pattern.Valid(device.Nodes.Length) &&
                 device.Remaining >= 0 && device.Remaining <= device.Pattern.Waves && device.Turn >= 0 &&
                 device.Turn < device.Nodes.Length && device.PreparingOutlet >= 0 && device.PreparingOutlet < device.Nodes.Length) &&
+            (device.BlockUntil == null || device.BlockUntil.Length == device.Nodes.Length) &&
+            (device.Locks == null || device.Pattern != null && device.Locks.Length > 0 && device.Locks.Length <= device.Pattern.Targets) &&
+            device.Momentum >= 0 && device.Momentum <= Crafting.InscribedDevices.MaxNodes &&
             device.Parts?.Length == device.Nodes.Length && (device.Fittings == null || device.Fittings.Length == Crafting.InscribedDevices.SlotCount) &&
             (device.FabricWear == null || device.FabricWear.Length == device.Nodes.Length && device.FabricWear.All(n => n is >= 0 and <= Crafting.InscribedDevices.FabricLife)) &&
             (device.Wear == null || device.Wear.Length == device.Nodes.Length && device.Wear.All(n => n is >= 0 and <= Crafting.InscribedDevices.Endurance)) &&

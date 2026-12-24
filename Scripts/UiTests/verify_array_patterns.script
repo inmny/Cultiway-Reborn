@@ -1,6 +1,7 @@
 using Cultiway.Content.Sects;
 using Cultiway.Core.Libraries;
 using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content.Crafting;
 using Entity = Friflo.Engine.ECS.Entity;
 using Cultiway.Utils;
@@ -32,10 +33,18 @@ async Task Frames(int n = 6)
 }
 
 ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
 await Frames(16);
 // 以同一镜头比较四份阵图。默认跑护山，替换模板标记可单独录制各阵。
 string key = "__CASE__";
 if (key.StartsWith("__")) key = "Shield";
+string diagram = key;
+key = key switch { "Circulation" => "Gather", "Rampart" => "Shield", "Confluence" => "Cycle",
+    "Tribulation" => "Storm", _ => key };
+bool advanced = diagram != key;
 bool record = "__RECORD__" == "true";
 int offset = key switch { "Gather" => 156, "Shield" => 106, "Cycle" => 57, "Storm" => 57,
     _ => throw new Exception("未知阵图") };
@@ -175,7 +184,7 @@ for(int i=2;i<=flags;i++){
     Check((bool)Run("Place",owner,array,Stock(),false),"旗位 "+i);
 }
 var library = (System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
-var design = library.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==key);
+var design = library.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==diagram);
 var make=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
 int rev()=>(int)Field(array,"Revision");
 bool Arrange()=>(bool)Run("Arrange",owner,array,rev(),design);
@@ -193,7 +202,7 @@ void Pin(Actor a){
     a.cancelAllBeh();a.attack_timer=999;a.stopMovement();a.stopForce();a.updateStats();
 }
 // 东旗受损时，受保护者停在原来小阵以外的同一块地上。
-Stand(shield ? 10 : -17,shield ? 3 : -7);
+Stand(gather && advanced ? -1 : shield ? 10 : -17,gather && advanced ? -1 : shield ? 3 : -7);
 Pin(actor);
 var targets = new System.Collections.Generic.List<Actor>();
 void AddTarget(int dx, int dy)
@@ -211,19 +220,49 @@ void AddTarget(int dx, int dy)
     enemy.addAggro(actor);
     targets.Add(enemy);
 }
-if (storm) AddTarget(4, 2);
+if (storm) {
+    AddTarget(4, 2);
+    if(advanced){AddTarget(-2, 5);AddTarget(1, -3);AddTarget(-5, -1);}
+}
+if(shield && advanced){
+    AddTarget(21,3);AddTarget(-21,-3);
+    AddTarget(-3,21);AddTarget(3,-21);
+}
+// 来袭者通过游戏的弹丸和实战施法入口发射。旗面承压和接触由游戏判断。
+void Volley(){
+    foreach(var source in targets){
+        var t = Vector2.Lerp(source.current_position, new Vector2(starting.x+.5f,starting.y+.5f),.62f);
+        World.world.projectiles.spawn(source,null,"arrow",source.current_position,t,pTargetZ:.65f,pStartPosZ:.65f);
+    }
+}
+void Shoot(){
+    actor.finishStatusEffect("invincible");
+    actor.updateStats();
+    var caster=targets[0];
+    caster.GetExtend().SetPowerLevel(4f);
+    var recipe=asm.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog")
+        .GetMethod("RecipeFor",bf).Invoke(null,new object[]{"v4.fireball"});
+    var shot=asm.GetType("Cultiway.Content.Combat.SkillV4.WorldSpellCast").GetMethod("Project",bf)
+        .Invoke(null,new object[]{"v4.fireball",recipe,caster,(Vector3)caster.current_position,
+            new ActiveAbilityTarget(null,actor.current_position),"v4.fireball",new Func<bool>(()=>true),null,1f,16f,true});
+    Check(shot!=null,"来袭火球没有出手");
+}
 // 各方向独立设靶，原术照常验证射程。
 if (key == "Cycle")
 {
+    if(advanced){
+        AddTarget(3, 0);AddTarget(1, 3);AddTarget(-3, 2);AddTarget(-3, -2);AddTarget(1, -3);
+    }else{
     AddTarget(7, 0);
     AddTarget(2, 7);
     AddTarget(-7, 5);
     AddTarget(-6, -5);
     AddTarget(2, -7);
+    }
 }
 if (targets.Count == 0) targets.Add(actor);
-int Health() => targets.Sum(unit => unit.getHealth());
-var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-"+key);
+int Health() => shield ? actor.getHealth() : targets.Sum(unit => unit.getHealth());
+var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-"+diagram);
 Directory.CreateDirectory(output);
 var log=new System.Collections.Generic.List<object>();
 var hits=new System.Collections.Generic.List<object>();
@@ -233,6 +272,9 @@ int cell=WorldWakanService.GetTileId(starting.x,starting.y);
 for(int x=-20;x<=20;x++)for(int y=-20;y<=20;y++)
     WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x+x,starting.y+y),80);
 WorldWakanService.SetClean(cell,0);
+if(gather && advanced)
+    for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)
+        WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x+x,starting.y+y),0);
 World.world.console.Hide();
 await Frames(16);
 int frames=0;
@@ -273,6 +315,7 @@ Check(setup>2 && radius>=12, "缺少展开过程或布阵范围太小");
 int first=Health();
 int last=0;
 double until=gather?8.6:shield?7.65:storm?9.2:10.1;
+if(advanced) until=gather?9.5:shield?10.5:storm?14.5:11.2;
 double previous=-10;
 Config.paused=false;
 try{
@@ -280,7 +323,15 @@ for(int i=0;i<1600;i++){
     double elapsed=Now()-open;
     if(elapsed-previous<.035){await Game.NextFrame();continue;}
     previous=elapsed;
-    if(shield){
+    if(shield && advanced){
+        if(step==0 && elapsed>.95){Volley();step++;}
+        if(step==1 && elapsed>2.25){Shoot();step++;}
+        if(step==2 && elapsed>3.75){Fold();step++;}
+        if(step==3 && elapsed>4.65){Shoot();step++;}
+        if(step==4 && elapsed>6.45){Hit(elapsed);Fold();step++;}
+        if(step==5 && elapsed>7.6){Shoot();step++;}
+        if(step==6 && elapsed>9.15){Volley();step++;}
+    }else if(shield){
         if(step==0&&elapsed>1.3){Hit(elapsed);step++;}
         if(step==1&&elapsed>2.6){Fold();step++;}
         if(step==2&&elapsed>3.55){Hit(elapsed);step++;}
@@ -300,16 +351,20 @@ for(int i=0;i<1600;i++){
     float root=WorldWakanService.GetClean(cell);
     float loss=(float)Field(array,"Dissipated");
     if(last!=count){order.Add(node);transfers.Add(new{elapsed,count,node,root,loss,delivered=Field(array,"Delivered"),spent=Field(array,"Spent"),material=Field(array,"CastMaterial")});last=count;}
-    log.Add(new{elapsed,hp=Health(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
+    log.Add(new{elapsed,momentum=Field(array,"Momentum"),bursts=Field(array,"Bursts"),
+        reactions=Field(array,"Reactions"),intercepts=Field(array,"Interceptions"),locks=Field(array,"Locks"),
+        aim=Field(array,"AimId"),hp=Health(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
         spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
         age=Now()-(double)Field(array,"BeginAt"),
         left=Field(array,"Remaining"),spell=Field(array,"CastMaterial"),step,root,loss});
     Capture();
+    if (advanced && (storm || key=="Cycle") && (int)Field(array,"Bursts")>0) until=Math.Min(until, elapsed+1.36);
     if(elapsed>until || targets.Any(unit => !unit.isAlive()))break;
     await Game.NextFrame();
 }
 }finally{Config.paused=true;await Frames(6);Config.ui_main_hidden=false;}
-var result=new{key,output,radius,setup,first,final=Health(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
+var result=new{key=diagram,bursts=Field(array,"Bursts"),reactions=Field(array,"Reactions"),
+    intercepts=Field(array,"Interceptions"),output,radius,setup,first,final=Health(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
     count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
 File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result,log}));
 double paid = (double)Field(array,"Spent");
@@ -318,18 +373,26 @@ var crossing = field.GetType().GetMethod("Crosses",bf);
 object Data() { object[] values={null};read.Invoke(array,values);return values[0]; }
 var origin = new Vector2(starting.x+.5f,starting.y+.5f);
 bool Pass(Vector2 from,Vector2 to) => (bool)crossing.Invoke(field,new object[]{Data(),origin+from,origin+to});
-if(shield)
+if(advanced)
+{
+    if(gather) Check(last>=6*flags && (double)Field(array,"Delivered")>100 && paid==0 &&
+        Math.Abs((double)Field(array,"Delivered")-(float)result.loss*9)<.001, "并行或传输损耗不符");
+    if(shield) Check((int)result.intercepts>=8 && damage.Single()==12 && result.final<first && faces()==flags,"拦截或缺口异常");
+    if(storm || key=="Cycle") Check((int)result.bursts>=1 && result.final<first,"未完成命中接力");
+    if(storm) Check(step==2 && paid==6*(float)Field(array,"Cost"),"蓄势恢复或付款不符");
+}
+else if(shield)
 {
     Check(damage.SequenceEqual(new[]{0,12,0}) && Math.Abs(paid-4.8)<.001,"完整、破口、恢复的承伤不符");
     Check(Pass(new Vector2(-radius-2,1),new Vector2(radius+2,1)) && !Pass(new Vector2(1,radius-1),new Vector2(radius-1,1)),
         "穿越和贴边判定不符");
 }
-if(gather)
+if(!advanced && gather)
     Check(order.SequenceEqual(Enumerable.Range(1,flags)) && paid==0 && (double)Field(array,"Delivered")>0 &&
         Math.Abs((double)Field(array,"Delivered")-(float)result.loss*9)<.001, "净灵或损耗不符");
-if(storm)
+if(!advanced && storm)
     Check(step==2 && order.Count==3 && paid==3*(float)Field(array,"Cost") && result.final<first,"天雷放行或付款不符");
-if(key=="Cycle")
+if(!advanced && key=="Cycle")
     Check(order.SequenceEqual(Enumerable.Range(1,5)) && result.final<first &&
         ((string[])Field(array,"Colors")).SequenceEqual(new[]{"metal","water","wood","fire","earth"}),"轮转顺序错误");
 Run("Recall",array);

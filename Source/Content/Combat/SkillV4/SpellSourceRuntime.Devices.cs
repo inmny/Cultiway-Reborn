@@ -28,6 +28,7 @@ internal sealed partial class SpellSourceRuntime
         if (device.Field != null && SpatialVisualEffects.IsRelevant(device.Field.Points[0], extent + 6f))
         {
             DrawPattern(ground, device, now, energy, opened);
+            if (opened >= 1) DrawEchoes(ground, air, device, now);
             if (opened < 1) DrawDeployment(ground, air, device, opened);
             drew = true;
         }

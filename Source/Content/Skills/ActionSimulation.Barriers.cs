@@ -308,7 +308,7 @@ public sealed partial class ActionSimulation
         float force, bool canReflect, out FireBarrierHit hit)
     {
         hit = default;
-        if (barriers.Count == 0 && !WorldSpellCast.HasActive) return false;
+        if (barriers.Count == 0 && !WorldSpellCast.HasActive && Crafting.InscribedDevices.Wards.Count == 0) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         var a = new AbilityCapsule(0, start, start, radius, null);
         var b = new AbilityCapsule(0, end, end, radius, null);
@@ -318,6 +318,14 @@ public sealed partial class ActionSimulation
         Actor attacker = actorId == 0 ? null : World.world.units.get(actorId);
         bool hasV4 = WorldSpellCast.FindBarrier(attacker, actorId, kingdom, from, boundary, radius, out var v4Wall);
         if (hasV4) boundary = v4Wall.Point;
+        float limit = 1f;
+        if (Crafting.InscribedDevices.FindWard(from, boundary, kingdom, actorId, Mathf.Max(1, force), ref limit,
+                out var ward, out var confirm))
+        {
+            hit = new FireBarrierHit(ward, ward, (from - to).normalized, null, 0);
+            confirm();
+            return true;
+        }
         if (hasV4)
         {
             hit = new FireBarrierHit(boundary, boundary, (from - to).normalized, null, 0);

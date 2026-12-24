@@ -19,6 +19,8 @@ internal sealed class ArrayField
     /// <summary>当前最长供能路径有几段，用于按先后顺序绘线。</summary>
     internal int Depth;
     internal ArrayObservation Motion;
+    /// <summary>短时作用随本场撤销。每次实伤最多添一片作用区、两道传导与一次合击。</summary>
+    internal readonly System.Collections.Generic.List<ArrayEcho> Echoes = new();
 
     /// <summary>按线段交点检查穿越。平行贴边和沿线滑行不产生重复触发。</summary>
     internal bool Crosses(in InscribedDevice d, Vector2 from, Vector2 to)
@@ -90,6 +92,41 @@ internal sealed class ArrayField
             Array.Clear(Next, 0, Next.Length);
             Sources = Faces = 0;
         }
+    }
+
+    /// <summary>返回实际护面。阵心没有来向时选第一块仍在的护面。</summary>
+    internal int Sector(Vector2 p)
+    {
+        foreach (int i in Ring)
+        {
+            int j = Next[i];
+            if (j == 0) continue;
+            if (Cross(Points[i] - Points[0], p - Points[0]) >= -.001f &&
+                Cross(Points[0] - Points[j], p - Points[j]) >= -.001f) return i;
+        }
+        return 0;
+    }
+
+    /// <summary>求从边外射进护面的第一个交点，越过旗顶、从内向外和缺口均放行。</summary>
+    internal int Entry(Vector3 from, Vector3 to, float height, float limit, out float at)
+    {
+        Vector2 path = to - from;
+        at = limit;
+        int face = 0;
+        foreach (int i in Ring)
+        {
+            if (Next[i] == 0) continue;
+            Vector2 edge = Points[Next[i]] - Points[i];
+            float speed = Cross(edge, path);
+            if (speed <= .00001f) continue;
+            Vector2 offset = (Vector2)from - Points[i];
+            float t = -Cross(edge, offset) / speed;
+            float u = Cross(offset, path) / speed;
+            if (t < 0 || t > 1 || t >= at || u < 0 || u > 1 || Mathf.Lerp(from.z, to.z, t) > height) continue;
+            at = t;
+            face = i;
+        }
+        return face;
     }
 
     private static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
