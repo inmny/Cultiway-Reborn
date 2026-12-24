@@ -65,7 +65,13 @@ async Task<object> Trial(ArtifactAbilityAsset asset = null, ArtifactShapeAsset s
     int gate=(int)Read(((IList)Read(layer,"Doors"))[0],"Tile");
     var cells=((IEnumerable)Call(root,"ReachableGround",gate,30)).Cast<int>().ToList();
     var safe=new HashSet<int>(cells);
-    int center=cells.OrderByDescending(c=>Enumerable.Range(-8,17).Sum(x=>Enumerable.Range(-3,7).Count(y=>safe.Contains(c+x+y*width)))).First();
+    // 贯阵刺和起手换装必须同排，相距六格。分别找最近格会把其中一人移到墙后或相邻行。
+    var centers = asset == null && !summons
+        ? cells.Where(c => c % width >= 3 && c % width + 3 < width &&
+            Enumerable.Range(-3, 7).All(dx => safe.Contains(c + dx)))
+        : cells;
+    int center = centers.OrderByDescending(c => Enumerable.Range(-8, 17).Sum(x =>
+        Enumerable.Range(-3, 7).Count(y => safe.Contains(c + x + y * width)))).First();
     var home = World.world.GetTile(anchor.x, anchor.y - 1);
     Actor Place(string asset, int dx, bool caster)
     {

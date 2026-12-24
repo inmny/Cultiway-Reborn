@@ -79,7 +79,7 @@ internal static class SkillIcons
 {
     private static Dictionary<string, PoseInk> ink;
     // UI 目录重复刷新同一配方时，避免反复拆解效果和申请数组。
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SpellRecipe, SkillReading> pages = new();
+    private static System.Runtime.CompilerServices.ConditionalWeakTable<SpellRecipe, SkillReading> pages = new();
     private const int Capacity = 512;
     private static int generation;
     private static int movingBytes;
@@ -255,6 +255,7 @@ internal static class SkillIcons
     internal static void Clear()
     {
         generation++;
+        pages = new();
         movingBytes=0;
         recent.Clear();
         index.Clear();

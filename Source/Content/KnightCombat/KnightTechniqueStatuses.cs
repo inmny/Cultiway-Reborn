@@ -36,15 +36,13 @@ internal static class KnightTechniqueStatuses
             2.5f, StatusSpatialForm.Guard, new Color(.72f, .82f, .94f, .55f));
         GuardianBulwark = StatusEffectAsset.StartBuild("KnightGuardianBulwark")
             .SetDispellable(70)
-            .SetName(KnightTechniques.GuardianBulwark.ResolveName())
-            .SetDescription(KnightTechniques.GuardianBulwark.ResolveDescription())
+            .SetLabels(KnightTechniques.GuardianBulwark.ResolveName, KnightTechniques.GuardianBulwark.ResolveDescription)
             .SetIconPath(KnightTechniques.GuardianBulwark.IconPath)
             .SetDuration(4f)
             .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.8f, .72f, .48f, .62f))
             .Build();
         ArmorBreak = StatusEffectAsset.StartBuild("KnightArmorBreak")
-            .SetName(KnightTechniques.ArmorPiercingThrust.ResolveName())
-            .SetDescription(KnightTechniques.ArmorPiercingThrust.ResolveDescription())
+            .SetLabels(KnightTechniques.ArmorPiercingThrust.ResolveName, KnightTechniques.ArmorPiercingThrust.ResolveDescription)
             .SetIconPath(KnightTechniques.ArmorPiercingThrust.IconPath)
             .SetNegative()
             .SetDuration(3f)
@@ -83,8 +81,7 @@ internal static class KnightTechniqueStatuses
         Color color)
     {
         return StatusEffectAsset.StartBuild(id)
-            .SetName(technique.ResolveName())
-            .SetDescription(technique.ResolveDescription())
+            .SetLabels(technique.ResolveName, technique.ResolveDescription)
             .SetIconPath(technique.IconPath)
             .SetDuration(duration)
             .SetSpatialVisual(form, color)

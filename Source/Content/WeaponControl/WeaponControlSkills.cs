@@ -144,17 +144,24 @@ internal sealed class WeaponControlAbilityProvider : IActiveAbilityProvider, ISo
             : ActiveAbilityChannel.None;
     }
 
-    /// <summary>返回玩家控制和战术规划使用的御器名称、图标与目标模式。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        return new ActiveAbilityDescriptor(
-            WeaponControlSkills.WeaponControl.id.Localize(),
-            WeaponControlSkills.WeaponControl.Icon,
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.Combat,
             ActiveAbilityTargetMode.Object,
             ActiveAbilityActivationMode.Sustained,
             ActiveAbilityCastMobility.StationaryDuringRecovery,
             SkillUseTargetRelation.Hostile);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        return new ActiveAbilityDescriptor(
+            WeaponControlSkills.WeaponControl.id.Localize(),
+            WeaponControlSkills.WeaponControl.Icon,
+            Execution(caster, handle));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)

@@ -1,0 +1,37 @@
+// 隔离副本中测试定稿动作的引用复用、草稿修改和世界清场。工作线程只查已发布的计划。
+using System;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content.Skills;
+using Cultiway.Core.Skills;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立副本");
+Config.paused = true;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+var source = typeof(BodyActionCatalog).GetMethod("KnightGuardFor", flags);
+var resolve = (Func<AbilityDefinition, CompiledAbility>)typeof(AbilityCompiler).GetMethod("Published", flags)
+    .CreateDelegate(typeof(Func<AbilityDefinition, CompiledAbility>));
+var axe = (AbilityDefinition)source.Invoke(null, new object[]{"axe"});
+var hammer = (AbilityDefinition)source.Invoke(null, new object[]{"hammer"});
+var first = resolve(axe);
+var second = resolve(hammer);
+if (first == second || resolve(axe) != first || resolve(hammer) != second) throw new Exception("握点计划未分离");
+var work = Task.Run(() => Parallel.For(0, 512, i =>
+{
+    if (resolve(i % 2 == 0 ? axe : hammer) != (i % 2 == 0 ? first : second))
+        throw new Exception("并行读取计划变化");
+}));
+while (!work.IsCompleted) await Game.NextFrame();
+work.GetAwaiter().GetResult();
+
+var draft = (AbilityDefinition)typeof(AbilityDefinition).GetMethod("Copy", flags).Invoke(null, new object[]{axe});
+var original = AbilityCompiler.Compile(draft);
+draft.Cost += 1;
+if (AbilityCompiler.Compile(draft) == original) throw new Exception("草稿复用了旧计划");
+var changed = resolve(draft);
+draft.Revision++;
+if (resolve(draft) == changed) throw new Exception("修订失效");
+AbilityCompiler.Clear();
+if (resolve(axe) == first || resolve(hammer) == second) throw new Exception("清场索引残留");
+return new { parallel = 512, draft = true, clear = true, axe = axe.Id, hammer = hammer.Id };

@@ -28,13 +28,15 @@ internal sealed class PalmStrikeCombat : IActiveAbilityProvider
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) => ActiveAbilityChannel.Combat;
-    /// <summary>沿用名称、图标及原地发力规则。</summary>
-    /// <param name="caster">当前身体。</param>
-    /// <param name="handle">能力句柄。</param>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle) => new(
-        "Cultiway.PalmStrike".Localize(), SpriteTextureLoader.getSprite("cultiway/icons/skills/knight/repulse"),
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle) => new(
         ActiveAbilityChannel.Combat, ActiveAbilityTargetMode.Object, ActiveAbilityActivationMode.Instant,
         ActiveAbilityCastMobility.StationaryDuringRecovery);
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle) => new(
+        "Cultiway.PalmStrike".Localize(), SpriteTextureLoader.getSprite("cultiway/icons/skills/knight/repulse"),
+        Execution(caster, handle));
     /// <summary>沿用普通徒手攻击恢复，身体占用由共用执行维护。</summary>
     /// <param name="caster">当前身体。</param>
     /// <param name="handle">能力句柄。</param>

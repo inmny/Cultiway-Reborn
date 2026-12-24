@@ -70,22 +70,29 @@ internal sealed class YuanshenAdvancedActiveAbilityProvider : IActiveAbilityProv
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
         IsValid(caster, handle) ? ActiveAbilityChannel.World : ActiveAbilityChannel.None;
 
-    /// <summary>生成命令名称、图标、目标模式和关系。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        ResolvePresentation(handle.EntryId, out string key, out string icon);
         bool self = handle.EntryId is ReturnDharma or CancelAvatar or ReturnAvatar or ReturnManifest;
         bool engage = handle.EntryId == Engage;
-        return new ActiveAbilityDescriptor(
-            key.Localize(),
-            SpriteTextureLoader.getSprite(icon),
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.World,
             self ? ActiveAbilityTargetMode.Self : engage ? ActiveAbilityTargetMode.Object : ActiveAbilityTargetMode.Point,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             self ? SkillUseTargetRelation.Self : engage
-                ? SkillUseTargetRelation.Hostile
-                : SkillUseTargetRelation.WorldTile);
+            ? SkillUseTargetRelation.Hostile
+            : SkillUseTargetRelation.WorldTile);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvePresentation(handle.EntryId, out string key, out string icon);
+        return new ActiveAbilityDescriptor(
+            key.Localize(),
+            SpriteTextureLoader.getSprite(icon),
+            Execution(caster, handle));
     }
 
     /// <summary>句柄和层数仍有效时显示就绪。</summary>

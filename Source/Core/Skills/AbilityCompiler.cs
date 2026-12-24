@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Visuals.Forms;
@@ -724,6 +725,32 @@ public static partial class AbilityCompiler
     /// <summary>同一世界可共用的完整资料缓存；内容不同也不会误用相同修订号。</summary>
     private static readonly Dictionary<string, CompiledAbility> plans = new();
 
+    // 快速索引既不延长已撤销定义的寿命，也不把已逐出的计划留在内存里。
+    private static ConditionalWeakTable<AbilityDefinition, WeakReference<CompiledAbility>> published = new();
+
+    /// <summary>仅供发布后不再原地编辑的动作。武器和变体先选定实际定义，草稿仍逐次走 Compile。</summary>
+    internal static CompiledAbility Published(AbilityDefinition definition)
+    {
+        if (definition == null) throw new ArgumentNullException(nameof(definition));
+        ConditionalWeakTable<AbilityDefinition, WeakReference<CompiledAbility>> scope;
+        lock (plans)
+        {
+            scope = published;
+            if (scope.TryGetValue(definition, out var entry) && entry.TryGetTarget(out var plan) &&
+                plan.Revision == definition.Revision && plan.Id == definition.Id) return plan;
+        }
+
+        // 解析和序列化留在锁外。跨过清场的结果只交还本次请求。
+        var compiled = CompileCore(definition, true, scope);
+        lock (plans)
+        {
+            if (scope != published) return compiled;
+            if (scope.TryGetValue(definition, out var entry)) entry.SetTarget(compiled);
+            else scope.Add(definition, new WeakReference<CompiledAbility>(compiled));
+        }
+        return compiled;
+    }
+
     /// <summary>按进入顺序回收旧修订，不回收正在施放者自己持有的计划。</summary>
     private static readonly Queue<string> planOrder = new();
 
@@ -736,7 +763,11 @@ public static partial class AbilityCompiler
     /// <summary>检查外部定义、有限展开并解析资源。所有错误带具体部位路径。</summary>
     /// <param name="definition">玩家改造、创造或存档恢复后的当前资料。</param>
     /// <param name="cache">正式资料可共用计划；中间草稿填否，检查后不长期保留。</param>
-    public static CompiledAbility Compile(AbilityDefinition definition, bool cache = true)
+    public static CompiledAbility Compile(AbilityDefinition definition, bool cache = true) =>
+        CompileCore(definition, cache, System.Threading.Volatile.Read(ref published));
+
+    private static CompiledAbility CompileCore(AbilityDefinition definition, bool cache,
+        ConditionalWeakTable<AbilityDefinition, WeakReference<CompiledAbility>> scope)
     {
         if (definition == null) Fail("构造", "缺少完整资料");
         if (definition.Version != 1) Fail("Version", "当前只支持资料版本1，收到" + definition.Version);
@@ -890,9 +921,10 @@ public static partial class AbilityCompiler
         var key = JsonConvert.SerializeObject(definition);
         lock (plans)
         {
-            if (plans.TryGetValue(key, out CompiledAbility found)) return found;
+            if (scope == published && plans.TryGetValue(key, out CompiledAbility found)) return found;
             var result = new CompiledAbility(definition, nodes.ToArray(), body, contacts, listeners,
                 eventOperations.ToArray(), steps);
+            if (scope != published) return result;
             if (plans.Count >= ConstructionBudget.MaximumCachedPlans) plans.Remove(planOrder.Dequeue());
             plans.Add(key, result);
             planOrder.Enqueue(key);
@@ -1381,6 +1413,7 @@ public static partial class AbilityCompiler
     {
         lock (plans)
         {
+            published = new();
             plans.Clear();
             planOrder.Clear();
         }

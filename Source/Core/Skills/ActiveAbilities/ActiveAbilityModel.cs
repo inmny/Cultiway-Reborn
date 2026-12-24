@@ -146,12 +146,10 @@ public readonly struct ActiveAbilityHandle : IEquatable<ActiveAbilityHandle>
 }
 
 /// <summary>
-/// 主动能力向玩家控制和 AI 决策公开的稳定描述。
+/// 当次选招、瞄准和受理共用的执行规则。只在所属世界解析，工作线程使用提取后的战斗快照。
 /// </summary>
-public readonly struct ActiveAbilityDescriptor
+public readonly struct ActiveAbilityExecution
 {
-    public readonly string Name;
-    public readonly Sprite Icon;
     public readonly ActiveAbilityChannel Channels;
     public readonly ActiveAbilityTargetMode TargetMode;
     public readonly ActiveAbilityActivationMode ActivationMode;
@@ -167,20 +165,18 @@ public readonly struct ActiveAbilityDescriptor
     /// <summary>须本人接近才能打实，瞄准距离与命中后的扩散距离分开。</summary>
     internal readonly bool CloseStrike;
 
-    public ActiveAbilityDescriptor(
-        string name,
-        Sprite icon,
+    public ActiveAbilityExecution(
         ActiveAbilityChannel channels,
         ActiveAbilityTargetMode targetMode,
         ActiveAbilityActivationMode activationMode,
         ActiveAbilityCastMobility castMobility = ActiveAbilityCastMobility.Mobile,
         SkillUseTargetRelation? targetRelation = null,
         bool canCastConcurrently = false)
-        : this(name, icon, channels, targetMode, activationMode, castMobility, targetRelation, canCastConcurrently, null)
+        : this(channels, targetMode, activationMode, castMobility, targetRelation, canCastConcurrently, null)
     {
     }
 
-    internal ActiveAbilityDescriptor(string name, Sprite icon, ActiveAbilityChannel channels,
+    internal ActiveAbilityExecution(ActiveAbilityChannel channels,
         ActiveAbilityTargetMode targetMode, ActiveAbilityActivationMode activationMode,
         ActiveAbilityCastMobility castMobility, SkillUseTargetRelation? targetRelation,
         bool canCastConcurrently, CompiledAbility plan, bool closeStrike = false)
@@ -188,8 +184,6 @@ public readonly struct ActiveAbilityDescriptor
         CloseStrike = closeStrike;
         Plan = plan;
         CanCastConcurrently = canCastConcurrently;
-        Name = name ?? string.Empty;
-        Icon = icon;
         Channels = channels;
         TargetMode = targetMode;
         ActivationMode = activationMode;
@@ -197,6 +191,27 @@ public readonly struct ActiveAbilityDescriptor
         TargetRelation = targetRelation ?? (targetMode == ActiveAbilityTargetMode.Self
             ? SkillUseTargetRelation.Self
             : SkillUseTargetRelation.Hostile);
+    }
+}
+
+/// <summary>显式查看时才补齐名称和图像，目标与施放规则仍取自同一份执行资料。</summary>
+public readonly struct ActiveAbilityDescriptor
+{
+    public readonly string Name;
+    public readonly Sprite Icon;
+    public readonly ActiveAbilityExecution Execution;
+    public ActiveAbilityChannel Channels => Execution.Channels;
+    public ActiveAbilityTargetMode TargetMode => Execution.TargetMode;
+    public ActiveAbilityActivationMode ActivationMode => Execution.ActivationMode;
+    public ActiveAbilityCastMobility CastMobility => Execution.CastMobility;
+    public SkillUseTargetRelation TargetRelation => Execution.TargetRelation;
+    public bool CanCastConcurrently => Execution.CanCastConcurrently;
+
+    public ActiveAbilityDescriptor(string name, Sprite icon, in ActiveAbilityExecution execution)
+    {
+        Name = name ?? string.Empty;
+        Icon = icon;
+        Execution = execution;
     }
 }
 
@@ -392,6 +407,10 @@ public interface IActiveAbilityProvider
 
     ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle);
 
+    /// <summary>只求本次执行规则，不取图、组句或访问展示缓存。</summary>
+    ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle);
+
+    /// <summary>仅人物志、附体栏等显式查看入口调用。</summary>
     ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle);
 
     ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle);

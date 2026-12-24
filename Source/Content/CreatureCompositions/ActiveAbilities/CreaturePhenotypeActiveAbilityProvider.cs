@@ -60,21 +60,35 @@ internal sealed class CreaturePhenotypeActiveAbilityProvider : IActiveAbilityPro
         return IsAvailable(caster, handle) ? ActiveAbilityChannel.Combat : ActiveAbilityChannel.None;
     }
 
-    /// <summary>返回玩家控制和战术规划使用的技能名称、图标与目标方式。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
         if (!IsAvailable(caster, handle)) return default;
         SkillEntityAsset asset = ResolveSkillAsset(handle);
+        return Rules(asset);
+    }
+
+    private static ActiveAbilityExecution Rules(SkillEntityAsset asset)
+    {
         bool isAttack = asset != null && asset.Type == SkillEntityType.Attack;
-        return new ActiveAbilityDescriptor(
-            asset == null ? handle.EntryId : asset.id.Localize(),
-            asset?.Icon,
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.Combat,
             isAttack ? ActiveAbilityTargetMode.Object : ActiveAbilityTargetMode.Point,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             isAttack ? SkillUseTargetRelation.Hostile : SkillUseTargetRelation.WorldTile,
             canCastConcurrently: asset != null && asset.CarrierRequirement != SkillCarrierRequirement.PhysicalBody);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        if (!IsAvailable(caster, handle)) return default;
+        SkillEntityAsset asset = ResolveSkillAsset(handle);
+        return new ActiveAbilityDescriptor(
+            asset == null ? handle.EntryId : asset.id.Localize(),
+            asset?.Icon,
+            Rules(asset));
     }
 
     /// <summary>检查技能存在、冷却完成并且当前资源足够支付第一步。</summary>

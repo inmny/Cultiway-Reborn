@@ -53,22 +53,26 @@ internal sealed class YuanshenTravelActiveAbilityProvider : IActiveAbilityProvid
         return IsValid(caster, handle) ? ActiveAbilityChannel.World : ActiveAbilityChannel.None;
     }
 
-    /// <summary>生成能力栏名称、图标、目标方式和移动约束。</summary>
-    /// <param name="caster">当前人物。</param>
-    /// <param name="handle">能力句柄。</param>
-    /// <returns>玩家界面使用的稳定描述。</returns>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        ResolvePresentation(handle.EntryId, out string nameKey, out string iconPath);
         bool returning = handle.EntryId == Return;
-        return new ActiveAbilityDescriptor(
-            nameKey.Localize(),
-            SpriteTextureLoader.getSprite(iconPath),
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.World,
             returning ? ActiveAbilityTargetMode.Self : ActiveAbilityTargetMode.Point,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             returning ? SkillUseTargetRelation.Self : SkillUseTargetRelation.WorldTile);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        ResolvePresentation(handle.EntryId, out string nameKey, out string iconPath);
+        return new ActiveAbilityDescriptor(
+            nameKey.Localize(),
+            SpriteTextureLoader.getSprite(iconPath),
+            Execution(caster, handle));
     }
 
     /// <summary>返回能力栏当前是否允许点击。</summary>

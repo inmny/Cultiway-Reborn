@@ -268,20 +268,36 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
         Resolve(caster, handle)?.Channel ?? ActiveAbilityChannel.None;
 
-    /// <summary>将本招的目标方式、移动限制及敌友关系交给技能栏。</summary>
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        if (spell == null) return default;
+        return Rules(caster, spell);
+    }
+
+    private static ActiveAbilityExecution Rules(ActorExtend caster, BasicSpellDefinition spell)
+    {
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        bool mobile = SpellV4Catalog.CanMoveDuringCast(recipe);
+        return new ActiveAbilityExecution(
+            spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
+            castMobility: mobile ? ActiveAbilityCastMobility.Mobile : spell.Mobility,
+            targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base),
+            plan: null, closeStrike: recipe?.CloseStrike == true);
+    }
+
+    /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null) return default;
         Entity skill = handle.Source;
         string name = skill.HasName ? skill.Name.value : string.Empty;
-        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        bool mobile = SpellV4Catalog.CanMoveDuringCast(recipe);
-        return new ActiveAbilityDescriptor(name, SkillIcons.For(spell.Id) ?? assets[spell.Id].Icon,
-            spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
-            castMobility: mobile ? ActiveAbilityCastMobility.Mobile : spell.Mobility,
-            targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base),
-            plan: null, closeStrike: recipe?.CloseStrike == true);
+        return new ActiveAbilityDescriptor(
+            name,
+            SkillIcons.For(spell.Id) ?? assets[spell.Id].Icon,
+            Rules(caster, spell));
     }
 
     /// <summary>检查人物当前动作、本招的自身条件和灵力余额。</summary>
@@ -538,7 +554,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         {
             id = spell.Id,
             NamingBaseKey = spell.Label,
-            Icon = SpriteTextureLoader.getSprite("cultiway/icons/" + spell.Icon),
+            IconPath = "cultiway/icons/" + spell.Icon,
             Type = spell.Role switch
             {
                 BasicSpellRole.Guard => SkillEntityType.Defense,

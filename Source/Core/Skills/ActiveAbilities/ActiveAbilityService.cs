@@ -52,6 +52,16 @@ public static class ActiveAbilityService
         }
     }
 
+    /// <summary>基于实际施法者取规则。切换武器、分身和场所后必须重新求值。</summary>
+    public static ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        SkillCasterContext context = SkillCasterContextService.Resolve(caster);
+        if (!context.IsValid) return default;
+        using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(caster);
+        return ResolveProvider(handle).Execution(context.Owner, handle);
+    }
+
+    /// <summary>界面显式请求完整展示资料时使用。</summary>
     public static ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         SkillCasterContext context = SkillCasterContextService.Resolve(caster);

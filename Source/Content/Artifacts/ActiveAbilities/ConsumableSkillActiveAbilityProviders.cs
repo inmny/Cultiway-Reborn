@@ -45,6 +45,25 @@ internal abstract class ConsumableSkillActiveAbilityProvider : Combat.ISpatialAb
             : ActiveAbilityChannel.None;
     }
 
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        if (!TryResolve(caster, handle, out SkillPayload payload)) return default;
+        return Rules(payload);
+    }
+
+    private ActiveAbilityExecution Rules(SkillPayload payload)
+    {
+        SkillUseProfileAsset useProfile = payload.Skill.GetComponent<SkillContainer>().Asset.UseProfile;
+        return new ActiveAbilityExecution(
+            useProfile.Channels,
+            useProfile.TargetMode,
+            ActiveAbilityActivationMode.Instant,
+            castMobility: V4Recipe(payload)?.Mobility ?? ActiveAbilityCastMobility.StationaryDuringRecovery,
+            targetRelation: useProfile.TargetRelation);
+    }
+
+    /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         if (!TryResolve(caster, handle, out SkillPayload payload)) return default;
@@ -53,15 +72,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : Combat.ISpatialAb
             ? item.Name.value
             : payload.Skill.GetComponent<SkillContainer>().SkillEntityAssetID.Localize();
         Sprite icon = item.TryGetComponent(out SpecialItem specialItem) ? specialItem.GetSprite() : null;
-        SkillUseProfileAsset useProfile = payload.Skill.GetComponent<SkillContainer>().Asset.UseProfile;
-        return new ActiveAbilityDescriptor(
-            name,
-            icon,
-            useProfile.Channels,
-            useProfile.TargetMode,
-            ActiveAbilityActivationMode.Instant,
-            castMobility: V4Recipe(payload)?.Mobility ?? ActiveAbilityCastMobility.StationaryDuringRecovery,
-            targetRelation: useProfile.TargetRelation);
+        return new ActiveAbilityDescriptor(name, icon, Rules(payload));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)

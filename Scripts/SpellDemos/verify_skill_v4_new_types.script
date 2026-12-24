@@ -139,7 +139,7 @@ try
         Require(!ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, start + Vector2.right * 40),
             ActiveAbilityUseOrigin.Script), "超距施法通过 " + id);
         Require(owner.GetCultisys<Xian>().wakan == balance, "拒绝后仍扣费 " + id);
-        BaseSimObject target = ActiveAbilityService.Describe(owner, handle).TargetMode == ActiveAbilityTargetMode.Point
+        BaseSimObject target = ActiveAbilityService.Execution(owner, handle).TargetMode == ActiveAbilityTargetMode.Point
             ? null : victim;
         Require(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(target, centre),
             ActiveAbilityUseOrigin.Script), "技能栏施法被拒绝 " + id);

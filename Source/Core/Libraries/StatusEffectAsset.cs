@@ -113,6 +113,8 @@ public class StatusEffectAsset : Asset
     private string desc_key => f_desc_key ??= $"Cultiway.{id}.Description";
     private string given_name;
     private string given_desc;
+    private Func<string> readName;
+    private Func<string> readDescription;
 
     public override string ToString()
     {
@@ -121,12 +123,14 @@ public class StatusEffectAsset : Asset
 
     public string GetName()
     {
-        return string.IsNullOrEmpty(given_name) ?LM.Get(name_key) : given_name;
+        var value = readName?.Invoke() ?? given_name;
+        return string.IsNullOrEmpty(value) ? LM.Get(name_key) : value;
     }
 
     public string GetDescription()
     {
-        return string.IsNullOrEmpty(given_desc) ? LM.Get(desc_key) : given_desc;
+        var value = readDescription?.Invoke() ?? given_desc;
+        return string.IsNullOrEmpty(value) ? LM.Get(desc_key) : value;
     }
 
     public Sprite GetSpriteIcon()
@@ -233,13 +237,23 @@ public class StatusEffectAsset : Asset
             _under_build.AllowsConstructionApplication = false;
             return this;
         }
+        /// <summary>引用共享定义的当前语言，不在世界初始化和战斗注册时组织说明。</summary>
+        internal Builder SetLabels(Func<string> name, Func<string> description)
+        {
+            _under_build.readName = name;
+            _under_build.readDescription = description;
+            return this;
+        }
+
         public Builder SetName(string name)
         {
+            _under_build.readName = null;
             _under_build.given_name = name;
             return this;
         }
         public Builder SetDescription(string desc)
         {
+            _under_build.readDescription = null;
             _under_build.given_desc = desc;
             return this;
         }

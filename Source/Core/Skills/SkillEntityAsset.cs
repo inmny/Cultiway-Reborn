@@ -62,8 +62,14 @@ public class SkillEntityAsset : Asset
     internal SpecializedActiveAbility? SpecializedExecution { get; private set; }
     /// <summary>供取名使用的原型词条，未指定时使用资产编号。</summary>
     internal string NamingBaseKey { get; set; }
-    /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
-    public Sprite Icon { get; internal set; }
+    /// <summary>登记和还原只记录来源。动态生成的图像由提供方管理，不绑定到人物或存档。</summary>
+    internal string IconPath { get; set; }
+    internal Func<Sprite> IconFactory { get; set; }
+
+    /// <summary>主线程界面按需取得原图，沿用资源加载器和绘制方的缓存。</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public Sprite Icon => IconFactory != null ? IconFactory() :
+        string.IsNullOrEmpty(IconPath) ? null : SpriteTextureLoader.getSprite(IconPath);
     /// <summary>该实体能否作为角色持有、改进和释放的技能容器模板。</summary>
     public bool CanBeLearned { get; private set; }
     public EntityStore World => ModClass.I.SkillServices.World;
@@ -94,8 +100,8 @@ public class SkillEntityAsset : Asset
     {
         if (string.IsNullOrWhiteSpace(iconPath))
             throw new ArgumentException("技能图标必须提供资源路径", nameof(iconPath));
-        Icon = SpriteTextureLoader.getSprite(iconPath);
-        if (Icon == null) throw new InvalidOperationException($"技能图标加载失败: {iconPath}");
+        IconPath = iconPath;
+        IconFactory = null;
         return this;
     }
 

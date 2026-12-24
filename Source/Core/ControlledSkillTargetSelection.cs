@@ -111,7 +111,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
         if (!_pressActive) return;
 
         if (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape) ||
-            !TryReadPreparation(out Actor actor, out ActiveAbilityDescriptor descriptor))
+            !TryReadPreparation(out Actor actor, out ActiveAbilityExecution descriptor))
         {
             Cancel();
             return;
@@ -151,8 +151,8 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
     {
         if (_pressActive) return;
         if (!ControlledCultivatorSkillControls.TryGetControlledActor(out Actor actor) ||
-            !ControlledCultivatorSkillControls.TryDescribeSelectedAbility(actor.GetExtend(),
-                out _preparingAbility, out ActiveAbilityDescriptor descriptor)) return;
+            !ControlledCultivatorSkillControls.TryGetSelectedExecution(actor.GetExtend(),
+                out _preparingAbility, out ActiveAbilityExecution descriptor)) return;
 
         _preparingActor = actor;
         _preparingActorId = actor.id;
@@ -167,7 +167,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
 
     private void Release()
     {
-        if (!_pressActive || !TryReadPreparation(out Actor actor, out ActiveAbilityDescriptor descriptor))
+        if (!_pressActive || !TryReadPreparation(out Actor actor, out ActiveAbilityExecution descriptor))
         {
             Cancel();
             return;
@@ -183,14 +183,14 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
     }
 
     /// <summary>只有原人物仍持有同一来源和版本时，才可接着处理这一次按键。</summary>
-    private bool TryReadPreparation(out Actor actor, out ActiveAbilityDescriptor descriptor)
+    private bool TryReadPreparation(out Actor actor, out ActiveAbilityExecution descriptor)
     {
         descriptor = default;
         actor = null;
         return !ScrollWindow.isWindowActive() && !ControlledPossessionInputGate.BlocksPossessionActions &&
                ControlledCultivatorSkillControls.TryGetControlledActor(out actor) &&
                ReferenceEquals(actor, _preparingActor) && actor.id == _preparingActorId &&
-               ControlledCultivatorSkillControls.TryDescribeSelectedAbility(actor.GetExtend(),
+               ControlledCultivatorSkillControls.TryGetSelectedExecution(actor.GetExtend(),
                    out ActiveAbilityHandle selected, out descriptor) &&
                selected == _preparingAbility && ReferenceEquals(descriptor.Plan, _preparingPlan);
     }
@@ -417,7 +417,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
         return SpriteTextureLoader.getSpriteList(SelectionEffectFallbackPath, true) ?? new Sprite[0];
     }
 
-    private void UpdateCircle(Actor actor, ActiveAbilityDescriptor descriptor, float effectRadius)
+    private void UpdateCircle(Actor actor, ActiveAbilityExecution descriptor, float effectRadius)
     {
         if (_circle == null) return;
         Vector3 point = descriptor.TargetMode == ActiveAbilityTargetMode.Self

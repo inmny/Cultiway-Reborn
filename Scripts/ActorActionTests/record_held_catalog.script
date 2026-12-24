@@ -100,11 +100,11 @@ var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, 
     ("SpearSet", "横枪拒阵", 2.75f, -.04f, 3.0f, "set"),
     ("SpearPursuit", "挑飞落空", 1.52f, 0f, 3.05f, "miss")
 };
-var plan = typeof(ActiveAbilityDescriptor).GetField("Plan", F);
+var plan = typeof(ActiveAbilityExecution).GetField("Plan", F);
 foreach (var move in moves.Where(move => move.Mode is not ("miss" or "wall" or "guardlink" or "hammerblock")))
 {
     var item = known.Single(h => h.EntryId == prefix + move.Id);
-    Check(plan.GetValue(ActiveAbilityService.Describe(owner, item)) != null, "正式编译 " + move.Name);
+    Check(plan.GetValue(ActiveAbilityService.Execution(owner, item)) != null, "正式编译 " + move.Name);
 }
 var results = new List<object>();
 bool allConfirmed = true;

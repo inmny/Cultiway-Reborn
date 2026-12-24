@@ -51,7 +51,7 @@ internal sealed class SpellRehearsal : IDisposable
     {
         var motion = variant?.Knight?.Motion ?? technique.ActiveUse?.ConstructionFor(group);
         if (motion?.Body == null || motion.Body.WeaponForm == null && technique.ActiveUse.Flight == null || PixelWorldBatch.SupportedShader() == null) return null;
-        var plan = AbilityCompiler.Compile(motion);
+        var plan = AbilityCompiler.Published(motion);
         var session = new SpellRehearsal(variant?.Recipe);
         try
         {

@@ -81,7 +81,7 @@ var known = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(lancerOwner, known);
 Check(ids.All(id => known.Any(handle => handle.EntryId == id)), "七级枪骑已用流派入口学会五项战技");
 foreach (var handle in known.Where(h => ids.Contains(h.EntryId)))
-    Check(typeof(ActiveAbilityDescriptor).GetField("Plan", F).GetValue(ActiveAbilityService.Describe(lancerOwner, handle)) != null,
+    Check(typeof(ActiveAbilityExecution).GetField("Plan", F).GetValue(ActiveAbilityService.Execution(lancerOwner, handle)) != null,
         "正式编译 " + handle.EntryId);
 int baseDamage = Mathf.CeilToInt(lancer.stats[strings.S.damage]);
 var starts = new List<ConstructedCastStarted>();

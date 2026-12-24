@@ -71,14 +71,27 @@ public sealed partial class ActionSimulation
         public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
             ActionLessons.PlanFor(handle.EntryId).Use.Channels;
 
-        /// <summary>保留统一玩家和自主施放，不建立构造专用界面。</summary>
-        /// <param name="caster">持有者。</param>
-        /// <param name="handle">当前能力。</param>
+        /// <inheritdoc/>
+        public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+        {
+            CompiledAbility plan = ActionLessons.PlanFor(handle.EntryId);
+            return Rules(plan);
+        }
+
+        private static ActiveAbilityExecution Rules(CompiledAbility plan)
+        {
+            bool mobile = plan.Body?.ControlsStance != true;
+            return new ActiveAbilityExecution(
+                plan.Use.Channels, plan.Use.Target, ActiveAbilityActivationMode.Instant,
+                mobile ? ActiveAbilityCastMobility.Mobile : ActiveAbilityCastMobility.StationaryDuringRecovery,
+                plan.Impact.Targets, mobile, plan);
+        }
+
+        /// <inheritdoc/>
         public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
         {
             CompiledAbility plan = ActionLessons.PlanFor(handle.EntryId);
             bool carried = plan.Binding?.Anchor == AbilityAnchor.Carrier;
-            bool mobile = plan.Body?.ControlsStance != true;
             string name = ActionLessons.LessonName(handle.EntryId);
             Sprite icon = ActionLessons.Icon(handle.EntryId);
             if (carried)
@@ -86,9 +99,7 @@ public sealed partial class ActionSimulation
                 name += " · " + (handle.Source.HasName ? handle.Source.Name.value : handle.Source.GetComponent<ItemShape>().Type.id);
                 icon = handle.Source.GetComponent<ItemShape>().Type.GetIcon?.Invoke(handle.Source) ?? icon;
             }
-            return new(name, icon, plan.Use.Channels, plan.Use.Target, ActiveAbilityActivationMode.Instant,
-                mobile ? ActiveAbilityCastMobility.Mobile : ActiveAbilityCastMobility.StationaryDuringRecovery,
-                plan.Impact.Targets, mobile, plan);
+            return new ActiveAbilityDescriptor(name, icon, Rules(plan));
         }
 
         /// <summary>按本能力独立冷却及实际真元报告可用状态。</summary>

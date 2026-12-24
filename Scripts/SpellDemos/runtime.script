@@ -2302,7 +2302,7 @@ private IEnumerator Record(JObject item, string folder)
         if (requiredSource != null && ability.ProviderId != requiredSource)
             throw new InvalidOperationException("当前能力没有来自指定入口的正式授予：" + id + " / " + requiredSource);
 
-        var descriptor = ActiveAbilityService.Describe(owner, ability);
+        var descriptor = ActiveAbilityService.Execution(owner, ability);
         if (descriptor.TargetMode == ActiveAbilityTargetMode.Self) target = caster;
         if (id == "Cultiway.PalmStrike")
         {

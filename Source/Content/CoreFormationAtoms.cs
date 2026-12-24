@@ -431,9 +431,9 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
         };
         // 预览继承授予者的真实图标。触发技不需要把动画目录名冒充形体编号。
         if (!triggerSkill.IsNull)
-            triggerSkill.GetComponent<SkillContainer>().Asset.Icon ??= SpriteTextureLoader.getSprite(atom.icon_path);
+            triggerSkill.GetComponent<SkillContainer>().Asset.IconPath ??= atom.icon_path;
         if (active != null)
-            active.SkillContainer.GetComponent<SkillContainer>().Asset.Icon ??= SpriteTextureLoader.getSprite(active.icon_path);
+            active.SkillContainer.GetComponent<SkillContainer>().Asset.IconPath ??= active.icon_path;
         if (hasState)
             definition.StateStatus = CoreFormationStatusFactory.Build(key, definition, statusVisualScale);
         return definition;

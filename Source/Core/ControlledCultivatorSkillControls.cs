@@ -42,7 +42,7 @@ internal static class ControlledCultivatorSkillControls
             return false;
         }
 
-        ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(actor.GetExtend(), ability);
+        ActiveAbilityExecution descriptor = ActiveAbilityService.Execution(actor.GetExtend(), ability);
         if (TryCastSelectedSkill(actor, ability, descriptor, selectionArea))
             return true;
 
@@ -213,7 +213,7 @@ internal static class ControlledCultivatorSkillControls
         {
             return (int)ability.Source.GetComponent<SkillContainer>().Asset.Type;
         }
-        ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(caster, ability);
+        ActiveAbilityExecution descriptor = ActiveAbilityService.Execution(caster, ability);
         if (descriptor.TargetRelation == SkillUseTargetRelation.WorldTile) return (int)SkillEntityType.Utility;
         if (descriptor.TargetRelation == SkillUseTargetRelation.Friendly) return (int)SkillEntityType.Support;
         ActiveAbilityTacticalProfile tactical = ActiveAbilityService.ResolveTacticalProfile(caster, ability, null);
@@ -234,7 +234,7 @@ internal static class ControlledCultivatorSkillControls
     }
 
     private static bool TryCastSelectedSkill(Actor actor, ActiveAbilityHandle ability,
-        ActiveAbilityDescriptor descriptor, SkillTargetSelectionArea selectionArea)
+        ActiveAbilityExecution descriptor, SkillTargetSelectionArea selectionArea)
     {
         var caster = actor.GetExtend();
         ActiveAbilityChannel channels = descriptor.Channels;
@@ -253,7 +253,7 @@ internal static class ControlledCultivatorSkillControls
 
     /// <summary>长按瞄准和松手受理共用光标、距离、关系和区域内候选的优先顺序。</summary>
     internal static ActiveAbilityTarget ReadTarget(Actor actor, ActiveAbilityHandle ability,
-        ActiveAbilityDescriptor descriptor, SkillTargetSelectionArea selectionArea)
+        ActiveAbilityExecution descriptor, SkillTargetSelectionArea selectionArea)
     {
         var aim = ResolveAim(actor, descriptor);
         var caster = actor.GetExtend();
@@ -298,7 +298,7 @@ internal static class ControlledCultivatorSkillControls
             attackKingdom);
     }
 
-    private static ControlledSkillAim ResolveAim(Actor actor, ActiveAbilityDescriptor descriptor)
+    private static ControlledSkillAim ResolveAim(Actor actor, ActiveAbilityExecution descriptor)
     {
         if (descriptor.TargetMode == ActiveAbilityTargetMode.Self)
             return new ControlledSkillAim(actor, actor.GetSimPos());
@@ -326,7 +326,7 @@ internal static class ControlledCultivatorSkillControls
 
         var caster = actor.GetExtend();
         if (!TryGetSelectedAttackAbility(actor, out ActiveAbilityHandle ability)) return result;
-        ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(caster, ability);
+        ActiveAbilityExecution descriptor = ActiveAbilityService.Execution(caster, ability);
         var center = ClampTargetPos(caster, ability, area.Center);
         var radius = Mathf.Max(0.1f, area.Radius);
         if (descriptor.TargetRelation == SkillUseTargetRelation.WorldTile) return result;
@@ -461,16 +461,16 @@ internal static class ControlledCultivatorSkillControls
     }
 
     /// <summary>返回玩家当前选中能力的稳定目标描述。</summary>
-    internal static bool TryDescribeSelectedAbility(
+    internal static bool TryGetSelectedExecution(
         ActorExtend caster,
         out ActiveAbilityHandle ability,
-        out ActiveAbilityDescriptor descriptor)
+        out ActiveAbilityExecution descriptor)
     {
         ability = default;
         descriptor = default;
         if (caster == null || caster.Base.isRekt() ||
             !TryGetSelectedAttackAbility(caster.Base, out ability)) return false;
-        descriptor = ActiveAbilityService.Describe(caster, ability);
+        descriptor = ActiveAbilityService.Execution(caster, ability);
         return true;
     }
 
@@ -482,7 +482,7 @@ internal static class ControlledCultivatorSkillControls
         ICollection<SkillTilePreviewEntry> output)
     {
         output.Clear();
-        if (!TryDescribeSelectedAbility(caster, out ActiveAbilityHandle ability, out ActiveAbilityDescriptor descriptor) ||
+        if (!TryGetSelectedExecution(caster, out ActiveAbilityHandle ability, out ActiveAbilityExecution descriptor) ||
             descriptor.TargetRelation != SkillUseTargetRelation.WorldTile || ability.Source.IsNull ||
             !ability.Source.HasComponent<SkillContainer>()) return;
         SkillEffectResolver.CollectTilePreview(caster, ability.Source, center, radius, output);

@@ -256,6 +256,7 @@ public class Manager : ICanInit
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
         WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowSpellWorkshop.WindowSize);
+        PatchMapBox.RegisterActionOnClearWorld(Combat.SkillV4.SkillIcons.Clear);
         PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowMagicWebBrowser.ClearWorldState);

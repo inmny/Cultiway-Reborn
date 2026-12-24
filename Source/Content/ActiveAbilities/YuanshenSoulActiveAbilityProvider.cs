@@ -37,17 +37,24 @@ internal sealed class YuanshenSoulActiveAbilityProvider : IActiveAbilityProvider
             : ActiveAbilityChannel.None;
     }
 
-    /// <summary>生成基础神念攻击的名称、图标和人物目标方式。</summary>
-    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        return new ActiveAbilityDescriptor(
-            "Cultiway.Yuanshen.Ability.Strike".Localize(),
-            SpriteTextureLoader.getSprite("cultiway/icons/artifact_atoms/soul_binding_script"),
+        return new ActiveAbilityExecution(
             ActiveAbilityChannel.Combat | ActiveAbilityChannel.World,
             ActiveAbilityTargetMode.Object,
             ActiveAbilityActivationMode.Instant,
             ActiveAbilityCastMobility.Mobile,
             SkillUseTargetRelation.Hostile);
+    }
+
+    /// <inheritdoc/>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        return new ActiveAbilityDescriptor(
+            "Cultiway.Yuanshen.Ability.Strike".Localize(),
+            SpriteTextureLoader.getSprite("cultiway/icons/artifact_atoms/soul_binding_script"),
+            Execution(caster, handle));
     }
 
     /// <summary>按有效性、共享冷却和原人物灵气返回控制状态。</summary>

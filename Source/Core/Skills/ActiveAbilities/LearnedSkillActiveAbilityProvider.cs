@@ -42,6 +42,26 @@ internal sealed class LearnedSkillActiveAbilityProvider : IActiveAbilityProvider
         return handle.Source.GetComponent<SkillContainer>().Asset.UseProfile.Channels;
     }
 
+    /// <inheritdoc/>
+    public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        Entity skill = handle.Source;
+        SkillContainer container = skill.GetComponent<SkillContainer>();
+        return Rules(container);
+    }
+
+    private static ActiveAbilityExecution Rules(SkillContainer container)
+    {
+        SkillUseProfileAsset useProfile = container.Asset.UseProfile;
+        return new ActiveAbilityExecution(
+            useProfile.Channels,
+            useProfile.TargetMode,
+            ActiveAbilityActivationMode.Instant,
+            targetRelation: useProfile.TargetRelation,
+            canCastConcurrently: container.Asset.CarrierRequirement != SkillCarrierRequirement.PhysicalBody);
+    }
+
+    /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
         Entity skill = handle.Source;
@@ -49,15 +69,10 @@ internal sealed class LearnedSkillActiveAbilityProvider : IActiveAbilityProvider
         string name = skill.HasName
             ? skill.Name.value
             : container.SkillEntityAssetID.Localize();
-        SkillUseProfileAsset useProfile = container.Asset.UseProfile;
         return new ActiveAbilityDescriptor(
             name,
             container.Asset.ResolveIcon(container.AnimationIndex),
-            useProfile.Channels,
-            useProfile.TargetMode,
-            ActiveAbilityActivationMode.Instant,
-            targetRelation: useProfile.TargetRelation,
-            canCastConcurrently: container.Asset.CarrierRequirement != SkillCarrierRequirement.PhysicalBody);
+            Rules(container));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
