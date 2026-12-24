@@ -2,7 +2,7 @@
 Actor source = Make(64), target = Make(65), caster = Make(60);
 float height = (float)service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose").GetMethod("Height", F).Invoke(null, new object[] { source });
 Place(target, 64 + height * .4f);
-var definition = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+var definition = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
 definition.Id = "test.body-footwork.stages"; definition.Lifetime = 1.4f; definition.Cooldown = 0f;
 definition.Body.ReleaseAt = .1f; definition.Body.ActiveFrom = .15f; definition.Body.ActiveUntil = 1.15f;
 definition.Body.Responses = null; definition.Body.ImpactRecoil = 0f;
@@ -129,7 +129,7 @@ try
         "真实停顿中断后没有迟到的下一次作用，最终归还身体");
     ReadyBody(source); await Fire(definition, source, target); await Advance(1.5f);
     Check(Hits() == before + 4 && !BodyControlState.IsBusy(source.id), "状态结束后同一人物可重新施放并正常归还");
-    var legacy = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var legacy = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     legacy.Id = definition.Id + ".legacy";
     Place(target, 64 + height * .4f); ReadyBody(source); await Fire(legacy, source, target); await Advance(.7f);
     Check(contacts.Any(c => c.AbilityId == legacy.Id && c.TargetId == target.id) && !BodyControlState.IsBusy(source.id),

@@ -21,8 +21,7 @@ void Check(bool pass, string name, object data = null)
 }
 
 AbilityDefinition Read(string name) =>
-    JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body", name + ".json")));
+    Cultiway.Content.Skills.BodyActionCatalog.Load(name);
 
 BodyFrame Frame(float height, float angle = 0) => new(height < .01f ? Vector3.zero : new Vector3(5, 7, 1),
     Quaternion.Euler(0, 0, angle) * Vector3.right, height, new Vector3(0, .16f, .62f), height * .24f,

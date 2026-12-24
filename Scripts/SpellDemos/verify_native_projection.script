@@ -35,7 +35,7 @@ const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | Bindin
             mesh.uv = uv ?? vertices.Select((v, i) => new Vector2((i % 4 == 1 || i % 4 == 2) ? 1 : 0, i % 4 >= 2 ? 1 : 0)).ToArray();
             mesh.triangles = triangles; mesh.RecalculateBounds();
             return (FormResource)constructor.Invoke(new[] { (object)new FormDescription {
-        Id = "test.native." + name, Version = FormDescription.FormatVersion, Structure = new FormStructureDescription { Kind = "rigid", Generation = new FormGenerationDescription { Source = "Scripts/SpellDemos/verify_native_projection.script", Entry = "readback-geometry" } },
+        Id = "test.native." + name,  Structure = new FormStructureDescription { Kind = "rigid", Generation = new FormGenerationDescription { Source = "Scripts/SpellDemos/verify_native_projection.script", Entry = "readback-geometry" } },
         Parts = new[] { new FormPartDescription { Id = "shell", Roles = new[]{"test.occluder"}, Surface = "metal", Pivot = new float[3] } },
         Contacts = Array.Empty<FormContactDescription>(), Anchors = Array.Empty<FormAnchorDescription>(),
         Controls = Array.Empty<FormControlDescription>(), Motions = Array.Empty<FormMotionDescription>()

@@ -23,8 +23,7 @@ void Check(bool pass, string name, object data = null)
     if (!pass) throw new InvalidOperationException(name);
 }
 
-AbilityDefinition Read(string name) => JsonConvert.DeserializeObject<AbilityDefinition>(
-    File.ReadAllText(Path.Combine(root, "Content/Skills/Body", name + ".json")));
+AbilityDefinition Read(string name) => Cultiway.Content.Skills.BodyActionCatalog.Load(name);
 
 float[] V(Vector3 p) => new[] { p.x, p.y, p.z };
 var renderer =

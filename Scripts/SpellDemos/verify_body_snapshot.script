@@ -146,8 +146,7 @@ Config.paused = true;
 object idleModel = ((IDictionary)people.GetField("Figures", Flags).GetValue(null))[actor];
 float idleScale = Vector(Get(Get(Get(idleModel, "Mesh"), "Basis"), "C2")).magnitude;
 float idleHeight = (float)poseSource.GetMethod("Height", Flags).Invoke(null, new object[] { actor });
-var definition = ConstructionMagnitudeEdits.Duration(JsonConvert.DeserializeObject<AbilityDefinition>(
-    File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json"))), 3f);
+var definition = ConstructionMagnitudeEdits.Duration(Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike"), 3f);
 definition.Id = "Cultiway.Verify.BodySnapshot.Palm";
 ConstructedAbilityService.Register(definition);
 ConstructedAbilityService.Learn(owner, definition.Id);

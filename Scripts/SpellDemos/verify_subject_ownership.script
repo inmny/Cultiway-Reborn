@@ -127,8 +127,7 @@ try
     left.Dispose();
     Check(!BodyControlState.IsBusy(actor.id), "所有本次部位分别归还后身体完全可用");
 // 正式持剑动作借用现有装备，同时生成的离体主体分别结束。
-    var body = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json")));
+    var body = Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust");
     body.Id = "test.subjects.weapon";
     body.Cost = 3;
     body.Resource = "wakan";

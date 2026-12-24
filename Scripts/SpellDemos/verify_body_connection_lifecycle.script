@@ -117,8 +117,7 @@ async Task<(Actor Source, Actor Target, long Cast, int Start, object Running)> C
 // 显式编辑不改变原有手部/兵器命中或握持；展开后仍走正式资源检查。
 foreach (var original in new[]
          {
-             BodyActionCatalog.Palm, JsonConvert.DeserializeObject<AbilityDefinition>(
-                 File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json")))
+             BodyActionCatalog.Palm, Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust")
          })
 {
     string before = JsonConvert.SerializeObject(original);

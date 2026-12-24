@@ -1,7 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
 using Cultiway.Core.Skills;
-using Newtonsoft.Json;
 using System.Linq;
 
 namespace Cultiway.Content.Skills;
@@ -9,6 +7,9 @@ namespace Cultiway.Content.Skills;
 /// <summary>首批动作只提供可改造的完整资料，执行共用构造系统。</summary>
 public static class BodyActionCatalog
 {
+    /// <summary>可创建的基础动作键，按声明顺序枚举，不提前构建动作。</summary>
+    public static IEnumerable<string> Keys => MartialActions.Keys;
+
     /// <summary>保留旧掌击的正式编号，供原有能力入口接入。</summary>
     public const string PalmId = "Cultiway.PalmStrike";
 
@@ -97,7 +98,7 @@ public static class BodyActionCatalog
         var result = ConstructionEditing.Copy(KnightRepulseFor("hammer"));
         result.Id += ".Axe";
         result.Name += "·斧";
-        result.Body = JsonConvert.DeserializeObject<BodyActionDefinition>(ReadBodyFile("knight-repulse-axe-motion"));
+        result.Body = MartialActions.KnightRepulseAxeMotion();
         return result;
     }
 
@@ -123,7 +124,7 @@ public static class BodyActionCatalog
         return response;
     }
 
-    /// <summary>读取制作资料，不在每次出手时解释文件。</summary>
+    /// <summary>注册时创建一次可供学习和改造的动作原型。</summary>
     internal static AbilityDefinition[] All => all ??= LoadAll();
 
     /// <summary>新动作放在原目录末尾，已冻结的创作输入保持顺序。</summary>
@@ -253,12 +254,6 @@ public static class BodyActionCatalog
         return result;
     }
 
-    /// <summary>从内容目录读取一个已制作的动作。</summary>
-    /// <param name="name">资料文件名。</param>
-    internal static AbilityDefinition Load(string name) => JsonConvert.DeserializeObject<AbilityDefinition>(
-        ReadBodyFile(name));
-
-    /// <summary>读取本目录的完整资料或单个器物的替换动作。</summary>
-    private static string ReadBodyFile(string name) => File.ReadAllText(
-        Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content/Skills/Body", name + ".json"));
+    /// <summary>按稳定标识新建动作，调用方改造不会污染后续施放。</summary>
+    public static AbilityDefinition Load(string name) => MartialActions.Create(name);
 }

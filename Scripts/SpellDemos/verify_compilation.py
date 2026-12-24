@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按范围验证构造编译、改造顺序、缺项和版本重建，保存本次输入与结果。"""
+"""按范围验证构造编译、改造顺序、缺项和预算，保存本次输入与结果。"""
 import argparse
 import datetime
 import hashlib
@@ -11,7 +11,7 @@ from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
 import native_verification as view
 
-# 每个脚本只运行一次；顺序固定，资源发布检查最后执行。
+# 每个脚本只运行一次，顺序固定。
 SUITES = {
     "compile": ("构造编译与执行预算", (
         ("verify_operation_contracts", "operation-contracts"),
@@ -20,10 +20,9 @@ SUITES = {
     )),
     "layers": ("改造优先次序", (("verify_definition_layers", "definition-layers"),)),
     "missing": ("资源、部位与实际输入缺项", (("verify_construction_requirements", "construction-requirements"),)),
-    "versions": ("定义与资源版本重建", (("verify_compilation_versions", "compiler-versions"),)),
 }
 INPUT_FOLDERS = (
-    "Content/Skills", "Content/ActionGeometry", "Doc/技能系统全面重构/构造输入", "Doc/技能系统全面重构/合成输入",
+    "Doc/技能系统全面重构/构造输入", "Doc/技能系统全面重构/合成输入",
     "Doc/技能系统全面重构/编译验证输入", "Scripts/WorldSaveTests/Fixtures/world-format-1",
 )
 
@@ -49,21 +48,9 @@ def prepare_inputs(folder):
     return records
 
 
-def prepare_resources(folder):
-    """只复制可修改的形体说明；其余内容通过只读使用的链接加载。"""
-    content = folder / "versions" / "resources" / "Content"
-    content.mkdir(parents=True)
-    for source in (PROJECT / "Content").iterdir():
-        destination = content / source.name
-        if source.name == "ActionGeometry":
-            shutil.copytree(folder / "inputs/Content" / source.name, destination)
-        else:
-            destination.symlink_to(source, target_is_directory=source.is_dir())
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", nargs="+", choices=tuple(SUITES), help="仅运行所选范围；缺省运行四类")
+    parser.add_argument("--suite", nargs="+", choices=tuple(SUITES), help="仅运行所选范围；缺省运行三类")
     parser.add_argument("--list", action="store_true", help="只列出范围，不启动游戏")
     parser.add_argument("--output", type=Path, help="项目内尚不存在的结果目录")
     args = parser.parse_args()
@@ -79,8 +66,6 @@ def main():
     folder.mkdir(parents=True, exist_ok=False)
     relative = folder.relative_to(PROJECT).as_posix()
     inputs = prepare_inputs(folder)
-    if "versions" in selected:
-        prepare_resources(folder)
     version, _ = version_stamp()
     planned = [(key, name, previous) for key in selected for name, previous in SUITES[key][1]]
     metadata = dict(version=version, selected=selected, scripts=[name for _, name, _ in planned])
@@ -98,10 +83,7 @@ def main():
             source = original.read_text()
             source = source.replace("artifacts/skill_rebuild/" + previous, target.relative_to(PROJECT).as_posix())
             for name_in in INPUT_FOLDERS:
-                if name_in != "Content/ActionGeometry":
-                    source = source.replace(name_in, relative + "/inputs/" + name_in)
-            # 资源副本位于范围目录，不受本项脚本输出目录的深度影响。
-            source = source.replace("COMPILATION_RESOURCE_COPY", relative + "/versions/resources")
+                source = source.replace(name_in, relative + "/inputs/" + name_in)
             source = source.replace("COMPILATION_INPUT_COPY", relative + "/inputs")
             script = target / "input.script"
             script.write_text(source)

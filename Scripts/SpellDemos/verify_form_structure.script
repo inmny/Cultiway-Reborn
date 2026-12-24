@@ -1,4 +1,4 @@
-// 真正加载当前版本发布资料，核对语义选择、制作输入、真实分件及未知版本回退。
+// 核对程序化结构的语义、连接、输入与实际分件。
 using System;
 using System.IO;
 using System.Linq;
@@ -23,32 +23,11 @@ void Reject(FormDescription description, string name)
     catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { checks.Add(name); return; }
     throw new InvalidOperationException("未拒绝：" + name);
 }
-bool Same(JToken expected, JToken actual)
-{
-    if (expected is JObject left && actual is JObject right)
-        return left.Count == right.Count && left.Properties().All(p => right.TryGetValue(p.Name, out JToken value) && Same(p.Value, value));
-    if (expected is JArray a && actual is JArray b)
-        return a.Count == b.Count && a.Zip(b, Same).All(value => value);
-    if (expected != null && actual != null && (expected.Type == JTokenType.Float || expected.Type == JTokenType.Integer) &&
-        (actual.Type == JTokenType.Float || actual.Type == JTokenType.Integer))
-        return Math.Abs((double)expected - (double)actual) < .00001;
-    return JToken.DeepEquals(expected, actual);
-}
 foreach (string id in FormResources.Ids)
 {
     var resource = FormResources.Load(id); var description = resource.Description;
-    Check(description.Version == FormDescription.FormatVersion && resource.Structure.UnitInTiles > 0, id + "实际发布结构与制作单位有效");
-    if (File.Exists(Path.Combine(root, "artifacts/skill_rebuild/form_sources", id + ".json")))
-    {
-        var source = JObject.Parse(File.ReadAllText(Path.Combine(root, "artifacts/skill_rebuild/form_sources", id + ".json")));
-        var imported = JObject.FromObject(description);
-        foreach (string section in new[] { "Structure" })
-        {
-            bool equal = Same(source[section], imported[section]);
-            Check(equal, id + "制作结构、连接与生成参数经过Unity导入后完整保留");
-        }
-        Check(description.Parts.Select(p => string.Join("|", p.Roles)).SequenceEqual(source["Parts"].Select(p => string.Join("|", p["Roles"].ToObject<string[]>()))), id + "部位用途经过Unity导入后保留");
-    }
+    Check(resource.Structure.UnitInTiles > 0, id + "实际发布结构与制作单位有效");
+    Check(description.Parts.All(part => part.Roles != null && part.Roles.Length > 0), id + "各部位声明结构用途");
     resources.Add(new
     {
         id,
@@ -92,21 +71,11 @@ new ConstructionOperation { Kind = ConstructionOperationKind.Fracture, When = ne
     }
 };
 var cast = new AbilityCast(AbilityCompiler.Compile(definition), Matrix4x4.identity, force: 20);
-typeof(AbilityCast).GetMethod("ConsumeForce", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(cast, new object[] { 0, 5f });
+typeof(AbilityCast).GetMethod("ConsumeForce", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(cast, new object[] { 0, 5f, null, 0 });
 var pieces = new List<FormVisualInstance>(); cast.AppendVisuals(pieces);
-Check(pieces.Count == 4 && pieces.All(p => p.Resource.Meshes.Length == 1 && !p.Resource.Structure.Supports("separate")), "正式碎解仍产生四个不同几何，单分件不冒称能继续按原连接拆开");
+Check(pieces.Count == 4 && pieces.All(p => p.Resource.PartCount == 1 && p.Resource.BoundsForPart(0).size.sqrMagnitude > 0f && !p.Resource.Structure.Supports("separate")), "正式碎解仍产生四个不同几何，单分件不冒称能继续按原连接拆开");
 Check(pieces.Single(p => p.Resource.Description.Parts[0].Id == "grip").Resource.Structure.Parts("weapon.grip").SequenceEqual(new[] { 0 }), "独立握柄保留用途并重映射实际部位索引");
-// 未知发布格式必须整组拒绝，不能破坏已经持有的当前资源。
-string path = Path.Combine(root, "Content/ActionGeometry/sword.json"), original = File.ReadAllText(path);
-DateTime written = File.GetLastWriteTimeUtc(path);
-try
-{
-    var bad = JObject.Parse(original); bad["Version"] = 999; File.WriteAllText(path, bad.ToString());
-    bool rejected = false;
-    try { FormResources.Reload(); } catch (InvalidDataException) { rejected = true; }
-    Check(rejected && ReferenceEquals(sword, FormResources.Load("sword")) && sword.Meshes[0] != null, "实际未知版本重载失败后保留已发布网格和旧施放资源");
-}
-finally { File.WriteAllText(path, original); File.SetLastWriteTimeUtc(path, written); }
+Check(ReferenceEquals(sword, FormResources.Load("sword")), "分件操作不替换共享结构");
 var report = new
 {
     passed = true,

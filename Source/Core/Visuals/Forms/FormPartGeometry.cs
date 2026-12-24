@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals.Forms;
@@ -19,22 +17,27 @@ internal sealed class FormPartGeometry
     /// <summary>计算实际姿态和分件运动所用的控制、权重和成形数据。</summary>
     internal readonly Vector4[] Controls, Weights, Builds;
 
-    /// <summary>读取已经发布的数值部位。</summary>
-    /// <param name="reader">当前形体资料输入。</param>
-    private FormPartGeometry(BinaryReader reader)
+    private readonly Lazy<FormPartGeometry> sampled;
+
+    /// <summary>目录构建只需绑定边界，真正访问精细表面时才展开一次。</summary>
+    internal FormPartGeometry(string id, Bounds bounds, Func<ActionStructures.Surface> build)
     {
-        Id = reader.ReadString();
-        Bounds = new Bounds(ReadPoint(reader), ReadPoint(reader));
-        Positions = new Vector3[reader.ReadInt32()];
-        for (int i = 0; i < Positions.Length; i++) Positions[i] = ReadPoint(reader);
-        Triangles = new int[reader.ReadInt32()];
-        for (int i = 0; i < Triangles.Length; i++) Triangles[i] = reader.ReadInt32();
-        if (reader.ReadBoolean())
-        {
-            Controls = ReadValues(reader, Positions.Length);
-            Weights = ReadValues(reader, Positions.Length);
-        }
-        if (reader.ReadBoolean()) Builds = ReadValues(reader, Positions.Length);
+        Id = id;
+        Bounds = bounds;
+        sampled = new Lazy<FormPartGeometry>(() => new FormPartGeometry(id, bounds, build()), true);
+    }
+
+    internal FormPartGeometry Materialize() => sampled == null ? this : sampled.Value;
+
+    private FormPartGeometry(string id, Bounds bounds, ActionStructures.Surface surface)
+    {
+        Id = id;
+        Bounds = bounds;
+        Positions = surface.Points;
+        Triangles = surface.Faces;
+        Controls = surface.Bones;
+        Weights = surface.Weights;
+        Builds = surface.Builds;
     }
 
     /// <summary>实际器身或游戏即时生成的形体仍可以提供同样的取样输入。</summary>
@@ -52,40 +55,6 @@ internal sealed class FormPartGeometry
             Weights = ReadChannel(mesh, 2);
         }
         if (part.HasBuildData) Builds = ReadChannel(mesh, 4);
-    }
-
-    /// <summary>加载整组形体数据，固定热重载前的实际输入。</summary>
-    /// <param name="path">发布资料路径。</param>
-    internal static Dictionary<string, FormPartGeometry[]> ReadArchive(string path)
-    {
-        using var compressed = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
-        using var reader = new BinaryReader(compressed);
-        if (reader.ReadInt32() != 0x31504643) throw new InvalidDataException("不支持的形体表面资料：" + path);
-        int count = reader.ReadInt32();
-        var forms = new Dictionary<string, FormPartGeometry[]>(count, StringComparer.Ordinal);
-        for (int i = 0; i < count; i++)
-        {
-            string id = reader.ReadString();
-            var parts = new FormPartGeometry[reader.ReadInt32()];
-            for (int part = 0; part < parts.Length; part++) parts[part] = new FormPartGeometry(reader);
-            forms.Add(id, parts);
-        }
-        if (compressed.ReadByte() != -1) throw new InvalidDataException("形体表面资料有多余内容：" + path);
-        return forms;
-    }
-
-    /// <summary>读取三维点。</summary>
-    /// <param name="reader">当前资料输入。</param>
-    private static Vector3 ReadPoint(BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-
-    /// <summary>读取与顶点一一对应的四项取样输入。</summary>
-    /// <param name="reader">当前资料输入。</param><param name="count">实际顶点数。</param>
-    private static Vector4[] ReadValues(BinaryReader reader, int count)
-    {
-        var values = new Vector4[count];
-        for (int i = 0; i < values.Length; i++)
-            values[i] = new Vector4(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-        return values;
     }
 
     /// <summary>从保留的身体或器身网格复制一组数值。</summary>

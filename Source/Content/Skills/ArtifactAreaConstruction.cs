@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Combat;
 using System;
 using Cultiway.Content.Combat;
@@ -83,7 +84,7 @@ internal static class ArtifactAreaConstruction
             for (int index = 0; index < pieces.Length; index++) pieces[index] = Piece(index, waves.Fronts[index].Delay);
             definition.Root = new ConstructionNode
             {
-                Id = "waves", Form = "pivot", ContactRole = ConstructionContactRole.Decoration, Children = pieces
+                Id = "waves", Form = ActionStructures.Origin, ContactRole = ConstructionContactRole.Decoration, Children = pieces
             };
         }
 

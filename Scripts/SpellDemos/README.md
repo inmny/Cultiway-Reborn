@@ -12,7 +12,7 @@
 | 地面术 | [地块](verify_skill_v4_ground.script) | 实际有效格、地表操作和按拍结算 |
 | 状态 | [周期](verify_periodic_statuses.py)、[解除](verify_status_removal.py)、[画面](verify_status_motion.py) | 实际扣血、治疗、净化结果和结束 |
 | 演武 | [局部世界](../UiTests/verify_duel_world.script)、[武器](../UiTests/verify_duel_weapons.script)、[来源](../UiTests/verify_duel_sources.script)、[隔离](../UiTests/verify_duel_isolation.script) | 同一回执驱动演武，关窗后世界和库存完整 |
-| 构造与资源 | [按改动选项](check_skill_changes.py)、[制作工具](../CombatModelStudio/README.md)、[构造示例](../../Doc/开发指南/构造操作.md) | 编译、接触、改造、运行隔离和资源边界 |
+| 构造与资源 | [按改动选项](check_skill_changes.py)、[结构定义](../../Doc/规划/程序化战斗结构与动作.md)、[构造示例](../../Doc/开发指南/构造操作.md) | 编译、接触、改造、运行隔离和资源边界 |
 | 存档 | [正式格式测试](../WorldSaveTests/README.md) | 相邻版本、局部恢复、冷启动和再次保存 |
 
 ## 录一招

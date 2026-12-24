@@ -32,8 +32,7 @@ try
 
     AbilityDefinition MakeAction(string model, string contact, string grip, BodyActionKind kind)
     {
-        var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
         d.Id = "test.body-footwork.weapons." + model + "." + contact.Replace('/', '.') + "." + grip;
         d.Name = model + " / " + contact + " / " + grip;
         d.Lifetime = 1.2f;
@@ -186,29 +185,6 @@ try
     Check(Vector3.Distance(rear.Body.Sample(.552f, in comparisonFrame).Hand,
             forward.Body.Sample(.552f, in comparisonFrame).Hand) > comparisonFit.Height * .05f,
         "同一目标距离下前后握法改变实际手臂行程，而非只移动贴图");
-    string formPath = Path.Combine(root, "Content/ActionGeometry/spear.json");
-    string original = File.ReadAllText(formPath);
-    DateTime written = File.GetLastWriteTimeUtc(formPath);
-    try
-    {
-        var changed = JObject.Parse(original);
-        changed["Held"]["Groups"] = new JArray("sword");
-        File.WriteAllText(formPath, changed.ToString());
-        FormResources.Reload();
-        Check(
-            !(bool)bindingType.GetMethod("CanBind", F)
-                .Invoke(null, new object[] { source.GetExtend(), rear.Body }),
-            "资源新版改变装备类型后，新绑定读取新条件");
-        Check((bool)bindingType.GetMethod("IsValid", F).Invoke(retained, new object[] { source }),
-            "已绑定器物继续读取原资源类型与握点");
-    }
-    finally
-    {
-        File.WriteAllText(formPath, original);
-        File.SetLastWriteTimeUtc(formPath, written);
-        FormResources.Reload();
-    }
-
     var miss = MakeAction("spear", "tip", "grip", BodyActionKind.Thrust);
     miss.Id += ".miss";
     miss.Use = new ConstructionUse { Target = ActiveAbilityTargetMode.Point };

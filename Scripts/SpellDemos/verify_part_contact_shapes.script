@@ -13,7 +13,7 @@ FormResource RegisterForm(string name, Vector3 half, bool controlled = false)
     string id = prefix + name;
     var description = new FormDescription
     {
-        Id = id, Version = FormDescription.FormatVersion,
+        Id = id,
         Parts = new[] { new FormPartDescription { Id = "surface", Roles = new[] { "contact-surface" }, Surface = "metal", Pivot = new float[3], Control = controlled ? "hinge" : null } },
         Anchors = Array.Empty<FormAnchorDescription>(), Controls = Array.Empty<FormControlDescription>(),
         Motions = Array.Empty<FormMotionDescription>(),

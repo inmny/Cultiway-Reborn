@@ -13,9 +13,6 @@ namespace Cultiway.Core.Skills;
 /// <summary>只读的共享计划。修改原始资料不会改变已经开始的施放。</summary>
 public sealed class CompiledAbility
 {
-    /// <summary>本计划使用的完整资源版本，运行中保持不变。</summary>
-    public int ResourceVersion { get; }
-
     /// <summary>稳定编号。</summary>
     public string Id { get; }
 
@@ -252,7 +249,6 @@ public sealed class CompiledAbility
         CompiledConstructionStep[] steps)
     {
         InventoryOperations = operations.Where(operation => operation.Kind == ConstructionOperationKind.ConsumeInventory).ToArray();
-        ResourceVersion = FormResources.Version;
         EnclosureNodes = Enumerable.Range(0, nodes.Length).Where(i => nodes[i].EnclosesActors).ToArray();
         Id = definition.Id;
         Revision = definition.Revision;
@@ -726,33 +722,16 @@ public static partial class AbilityCompiler
     }
 
     /// <summary>同一世界可共用的完整资料缓存；内容不同也不会误用相同修订号。</summary>
-    private static readonly Dictionary<(int Version, string Definition), CompiledAbility> plans = new();
+    private static readonly Dictionary<string, CompiledAbility> plans = new();
 
     /// <summary>按进入顺序回收旧修订，不回收正在施放者自己持有的计划。</summary>
-    private static readonly Queue<(int Version, string Definition)> planOrder = new();
-
-    /// <summary>资源成功更新后移除旧缓存；失败只移除失败版本，不破坏原有共享计划。</summary>
-    static AbilityCompiler()
-    {
-        FormResources.Reloaded += version =>
-        {
-            foreach (var key in plans.Keys.Where(key => key.Version != version).ToArray()) plans.Remove(key);
-            planOrder.Clear();
-            foreach (var key in plans.Keys) planOrder.Enqueue(key);
-        };
-        FormResources.VersionReleased += version =>
-        {
-            foreach (var key in plans.Keys.Where(key => key.Version == version).ToArray()) plans.Remove(key);
-            planOrder.Clear();
-            foreach (var key in plans.Keys) planOrder.Enqueue(key);
-        };
-    }
+    private static readonly Queue<string> planOrder = new();
 
     /// <summary>首轮支持的有限形体预算，不允许资料无限复制。</summary>
     public const int MaxForms = 128;
 
     /// <summary>当前实际保留的共用计划数量，供开发测量，临时创作不占用。</summary>
-    public static int CachedPlans => plans.Count;
+    public static int CachedPlans { get { lock (plans) return plans.Count; } }
 
     /// <summary>检查外部定义、有限展开并解析资源。所有错误带具体部位路径。</summary>
     /// <param name="definition">玩家改造、创造或存档恢复后的当前资料。</param>
@@ -908,14 +887,17 @@ public static partial class AbilityCompiler
         if (!cache)
             return new CompiledAbility(definition, nodes.ToArray(), body, contacts, listeners,
                 eventOperations.ToArray(), steps);
-        var key = (FormResources.Version, JsonConvert.SerializeObject(definition));
-        if (plans.TryGetValue(key, out CompiledAbility found)) return found;
-        var result = new CompiledAbility(definition, nodes.ToArray(), body, contacts, listeners,
-            eventOperations.ToArray(), steps);
-        if (plans.Count >= ConstructionBudget.MaximumCachedPlans) plans.Remove(planOrder.Dequeue());
-        plans.Add(key, result);
-        planOrder.Enqueue(key);
-        return result;
+        var key = JsonConvert.SerializeObject(definition);
+        lock (plans)
+        {
+            if (plans.TryGetValue(key, out CompiledAbility found)) return found;
+            var result = new CompiledAbility(definition, nodes.ToArray(), body, contacts, listeners,
+                eventOperations.ToArray(), steps);
+            if (plans.Count >= ConstructionBudget.MaximumCachedPlans) plans.Remove(planOrder.Dequeue());
+            plans.Add(key, result);
+            planOrder.Enqueue(key);
+            return result;
+        }
     }
 
     /// <summary>借出同一件器物时，交接前的模型与尺寸由实际握持决定。</summary>
@@ -1397,7 +1379,10 @@ public static partial class AbilityCompiler
     /// <summary>世界卸载时清除计划，现有施放仍持有自己开始时的计划。</summary>
     public static void Clear()
     {
-        plans.Clear();
-        planOrder.Clear();
+        lock (plans)
+        {
+            plans.Clear();
+            planOrder.Clear();
+        }
     }
 }

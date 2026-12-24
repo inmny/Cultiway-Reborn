@@ -50,8 +50,7 @@ try
 
     AbilityDefinition Action(BodyActionKind kind, float strength = 1f)
     {
-        var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
         d.Id = "test.body-footwork.exertion." + kind + "." + strength;
         d.Name = "发力核对 " + kind;
         d.Lifetime = 1.2f;

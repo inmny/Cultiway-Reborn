@@ -29,7 +29,7 @@ AbilityDefinition Basic()=>new(){Id="test.binding",Lifetime=2,Resource="none",Co
  Root=new ConstructionNode{Id="root",Form="sword"}};
 AbilityDefinition Palm()
 {
- var definition=JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,"Content/Skills/Body/palm-strike.json")));
+ var definition=Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
  definition.Id="test.projected-palm";definition.Name="改造·追踪飞掌";definition.Lifetime=2f;definition.Resource="wakan";definition.Cost=4;
  definition.Binding=new ConstructionBinding{Anchor=AbilityAnchor.Hand,Follow=true,ScaleByBody=true};
  definition.Root=new ConstructionNode{Id="palm",Form="hand",Matter="physical",Surface="ice",Scale=4f,

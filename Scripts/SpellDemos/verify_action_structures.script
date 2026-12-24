@@ -1,0 +1,61 @@
+// 在游戏副本内验证工作线程可读结构、每次独立建招、错误握位与接触阶段。
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Visuals.Forms;
+using Cultiway.Content.Skills;
+
+if (!UnityEngine.Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("限独立调试环境");
+const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+var geometry = typeof(FormResource).GetMethod("GeometryForPart", flags);
+var contact = typeof(CompiledBodyConstruction).GetMethod("HeldContactAt", flags);
+void Check(bool ok, string label)
+{
+    if (!ok) throw new InvalidDataException(label);
+}
+void Reject(AbilityDefinition definition, string label)
+{
+    try { AbilityCompiler.Compile(definition, false); }
+    catch (InvalidDataException) { return; }
+    throw new InvalidDataException(label);
+}
+const string key = "knight-armor-piercing-thrust";
+var fresh = BodyActionCatalog.Load(key);
+var plan = AbilityCompiler.Compile(fresh);
+var attack = plan.Body.Construction;
+Check(plan.Body.Grip == "forward" &&
+    (string)contact.Invoke(attack, new object[]{ plan.Body.ReleaseAt }) == "tip", "前握与枪尖关系");
+var grip = fresh.Body.Construction.Relations.Single(r => r.Kind == BodyRelationKind.Grip);
+grip.ToAnchor = "missing";
+Check(plan.Body.Grip == "forward", "编辑草稿改变了运行计划");
+Reject(fresh, "错误握位未拒绝");
+var ground = BodyActionCatalog.Load("knight-spear-groundbreak");
+Check(AbilityCompiler.Compile(ground, false).Body.MotionAnchor == "butt", "震地没有取枪尾");
+ground.Body.MotionAnchor = "missing";
+Reject(ground, "错误动作挂点未拒绝");
+var ids = FormResources.Ids.Where(id => FormResources.Load(id).Meshes.Length == 0).ToArray();
+var samples = await Task.WhenAll(Enumerable.Range(0,8).Select(worker => Task.Run(() =>
+{
+    var draft = BodyActionCatalog.Load(key);
+    var held = draft.Body.Construction.Relations.Single(r => r.Kind == BodyRelationKind.Grip);
+    Check(held.ToAnchor == "forward", "动作工厂跨请求共享可写定义");
+    held.ToAnchor = worker.ToString();
+    int vertices = 0;
+    foreach (string id in ids)
+    {
+        var model = FormResources.Load(id);
+        for (int i = 0; i < model.PartCount; i++)
+        {
+            var data = geometry.Invoke(model, new object[]{ i });
+            Check(ReferenceEquals(data, geometry.Invoke(model, new object[]{ i })), id + " 重复展开同一部件");
+            vertices += ((Array)data.GetType().GetField("Positions", flags).GetValue(data)).Length;
+        }
+    }
+    Check(held.ToAnchor == worker.ToString(), "并发改造互相影响");
+    return vertices;
+})));
+Check(samples.Distinct().Count() == 1 && samples[0] > 0, "各任务读取的部件数值不同");
+return new { passed = true, count = ids.Length, factories = BodyActionCatalog.Keys.Count(), samples };

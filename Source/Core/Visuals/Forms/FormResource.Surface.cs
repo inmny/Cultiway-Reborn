@@ -57,15 +57,21 @@ public sealed partial class FormResource
     private FormSurfaceVertex[] groundPoints;
 
     /// <summary>主线程一次采集实际制作、成形及骨架资料；运行只读纯数值。</summary>
-    internal FormSurfaceVertex[] GroundPoints() => groundPoints ??= Enumerable.Range(0, PartCount)
-        .SelectMany(part => SurfaceMesh(part).Vertices()).Distinct().ToArray();
+    internal FormSurfaceVertex[] GroundPoints()
+    {
+        lock (sampling) return groundPoints ??= Enumerable.Range(0, PartCount)
+            .SelectMany(part => SurfaceMesh(part).Vertices()).Distinct().ToArray();
+    }
 
     /// <summary>同一部件只读取一次原网格及数值通道。</summary>
     /// <param name="part">已核对的部件索引。</param>
     internal FormSurfaceMesh SurfaceMesh(int part)
     {
-        surfaces ??= new FormSurfaceMesh[PartCount];
-        return surfaces[part] ??= new FormSurfaceMesh(this, part);
+        lock (sampling)
+        {
+            surfaces ??= new FormSurfaceMesh[PartCount];
+            return surfaces[part] ??= new FormSurfaceMesh(this, part);
+        }
     }
 }
 

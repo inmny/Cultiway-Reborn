@@ -221,8 +221,7 @@ try
             actor.setStatsDirty();
             actor.updateStats();
             await PauseFrames(3);
-            var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-                File.ReadAllText(Path.Combine(root, "Content/Skills/Body", item.Id + ".json")));
+            var d = Cultiway.Content.Skills.BodyActionCatalog.Load(item.Id);
             if (rate != 1) d = ConstructionMagnitudeEdits.Duration(d, rate);
             d.Id = "Cultiway.Film." + view + "." + index;
             d.Cost = 0;

@@ -43,7 +43,7 @@ Game.Resume(); Config.paused = true; ControllableUnit.clear(false); World.world.
 async Task Frames(int n = 4) { for (int i = 0; i < n; i++) { Config.paused = true; await Game.NextFrame(); } }
 var actor = World.world.units.createNewUnit("human", World.world.GetTileSimple(65, 65), pAdultAge: true, pSpawnWithItems: false); actor.current_position = new Vector2(65.5f, 65.5f); actor.setCurrentTile(World.world.GetTileSimple(65, 65)); actor.updatePos();
 Item item = World.world.items.generateItem(AssetManager.items.get("sword_iron"), pActor: actor); actor.equipment.setItem(item, actor); actor.setStatsDirty(); actor.updateStats(); await Frames(12);
-var definition = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json"))); var plan = AbilityCompiler.Compile(definition); var type = typeof(FormResource).Assembly.GetType("Cultiway.Content.Skills.BodyActionBinding"); var spatial = typeof(FormResource).Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose"); float bodyHeight = (float)spatial.GetMethod("Height", Flags).Invoke(null, new object[] { actor }); var frameMethod = type.GetMethod("Frame", Flags, null, new[] { typeof(Vector3), typeof(float) }, null); var hand = FormResources.Load("hand"); var gripPoint = hand.Description.Anchors.Single(a => a.Id == "grip").Position; var wristPoint = hand.Description.Anchors.Single(a => a.Id == "wrist").Position; var visuals = new List<FormVisualInstance>(); Matrix4x4[] fingers = null;
+var definition = Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust"); var plan = AbilityCompiler.Compile(definition); var type = typeof(FormResource).Assembly.GetType("Cultiway.Content.Skills.BodyActionBinding"); var spatial = typeof(FormResource).Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose"); float bodyHeight = (float)spatial.GetMethod("Height", Flags).Invoke(null, new object[] { actor }); var frameMethod = type.GetMethod("Frame", Flags, null, new[] { typeof(Vector3), typeof(float) }, null); var hand = FormResources.Load("hand"); var gripPoint = hand.Description.Anchors.Single(a => a.Id == "grip").Position; var wristPoint = hand.Description.Anchors.Single(a => a.Id == "wrist").Position; var visuals = new List<FormVisualInstance>(); Matrix4x4[] fingers = null;
 Check((bool)type.GetMethod("CanBind", Flags).Invoke(null, new object[] { actor.GetExtend(), plan.Body }), "实际装备铁剑通过生产用身体绑定和柄粗检查");
 foreach (float angle in new[] { 0f, 90f, 180f, 270f })
 {
@@ -54,15 +54,8 @@ foreach (float angle in new[] { 0f, 90f, 180f, 270f })
 }
 // 资源重载可改变新施放条件；已取得的旧握持不得被新尺寸提前作废。
 var retained = Activator.CreateInstance(type, Flags, null, new object[] { actor, plan.Body, Vector3.right, new Vector3(68, 65.5f, 0), bodyHeight }, null);
-string swordPath = Path.Combine(root, "Content/ActionGeometry/sword.json"), originalSword = File.ReadAllText(swordPath);
-try
-{
-    var changed = Newtonsoft.Json.Linq.JObject.Parse(originalSword); changed["Grips"][0]["Diameter"] = 5;
-    File.WriteAllText(swordPath, changed.ToString()); FormResources.Reload();
-    Check(!(bool)type.GetMethod("CanBind", Flags).Invoke(null, new object[] { actor.GetExtend(), plan.Body }), "新版过粗剑柄阻止新的实际施放");
-    Check((bool)type.GetMethod("IsValid", Flags).Invoke(retained, new object[] { actor }), "资源重载后旧绑定继续使用开始时可握住的实际器物");
-}
-finally { File.WriteAllText(swordPath, originalSword); FormResources.Reload(); }
+definition.Body.Grip = "missing";
+Check((bool)type.GetMethod("IsValid", Flags).Invoke(retained, new object[] { actor }), "编辑来源定义不改变已绑定握点");
 var external = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("FirstPerson.WorldBoxMod", false)).First(t => t != null); object mod = external.GetProperty("Instance", Flags).GetValue(null); Set(Get(mod, "Settings"), "TimeMode", 1); bool record = Environment.GetEnvironmentVariable("CULTIWAY_GRIP_RECORD") == "1"; int index = 0; if (record) Directory.CreateDirectory(Path.Combine(folder, "frames"));
 try
 {

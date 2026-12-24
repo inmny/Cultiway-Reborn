@@ -84,8 +84,7 @@ Actor Swordsman(float x)
 /// <param name="motion">本方实际制作手路。</param>
 AbilityDefinition Definition(string name, bool guard, BodyActionKind motion = BodyActionKind.Guard)
 {
-    var definition = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var definition = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     definition.Id = "test.body-footwork.weapon-connection." + name;
     definition.Name = name;
     definition.Lifetime = 4f;

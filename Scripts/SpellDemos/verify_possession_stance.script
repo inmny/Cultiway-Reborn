@@ -7,8 +7,7 @@ source.updateStats();
 
 void Cast(string suffix, BodyOccupancy occupied)
 {
-    var definition = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var definition = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     definition.Id = "test.possession-stance." + suffix;
     definition.Resource = "none";
     definition.Cost = 0;

@@ -440,7 +440,7 @@ async Task VerifyReleasedBody(string sample)
             await Advance(.2f);
             Place(carrySource, carryTarget.current_position.x + (float)Field(Field(flight, "Basis"), "Height") * .4f, carryTarget.current_position.y);
             CombatStatusEffects.RemoveStatus(carryTarget, quiet); carryTarget.updateStats(); carryTarget.cancelAllBeh();
-            var again = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+            var again = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
             again.Id = "test.body-footwork.connections.recovery-return"; again.Cooldown = 0f;
             await Fire(again, carryTarget, carrySource); await Advance(.7f);
             Check(!BodyControlState.IsBusy(targetId), "原被摔人物恢复后可正式出招并正常归还");

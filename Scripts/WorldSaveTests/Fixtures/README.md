@@ -15,7 +15,7 @@
 
 `Scripts/SpellDemos/verify_multiresource.py prepare`将它解到独立结果目录再加载，通过完整相邻转换链验证旧本金、已学关系和真实收束。保留此历史文件，避免依赖先前开发会话留下的临时存档；新的部分收束和多资源格式仍由验证脚本另行生成。
 
-12.14 的 `Scripts/SpellDemos/verify_archive_resource_reload.py` 用同一历史世界复验更新资源后的重新编译、失败回退与正式读回。实际资源修改只发生在独立临时副本中。
+12.14 的外部形体热载专项已随该入口删除。内建结构的并发取样、握点校验和动作隔离改由 [结构检查](../../SpellDemos/verify_action_structures.script) 覆盖。
 
 ## 技能升级复验样板（12.12）
 

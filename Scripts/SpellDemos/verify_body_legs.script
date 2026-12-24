@@ -148,8 +148,7 @@ void Ready(Actor source)
 
 AbilityDefinition Build(string part)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     d.Id = "test.body-legs." + part;
     d.Resource = "none";
     d.Cost = 0;
@@ -299,8 +298,7 @@ try
     invalid.Body.Keys[2].Foot[2] = -.1f;
     Reject(() => AbilityCompiler.Compile(invalid, false), "足底路径不能无声明穿入支撑平面下方");
     var original =
-        JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     original.Body.Keys[2].Foot = new[] { 0f, 0f, 0f };
     Reject(() => AbilityCompiler.Compile(original, false), "手臂动作不能夹带未执行的足底路径");
     var projected = BodyConstructionEdits.Project(Build("foot.left"),

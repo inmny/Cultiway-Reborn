@@ -149,8 +149,7 @@ void Ready(Actor source)
 
 AbilityDefinition Build(string name, bool sword = true)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,
-        "Content/Skills/Body/" + (sword ? "sword-thrust" : "palm-strike") + ".json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load(sword ? "sword-thrust" : "palm-strike");
     d.Id = "test.body-construction." + name;
     d.Resource = "none";
     d.Cost = 0;

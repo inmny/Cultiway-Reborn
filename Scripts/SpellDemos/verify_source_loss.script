@@ -314,8 +314,7 @@ try
     var weapon = AssetManager.items.list.First(a =>
         a.equipment_type == EquipmentType.Weapon && a.id.StartsWith("sword"));
     source.createNewWeapon(weapon.id);
-    d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json")));
+    d = Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust");
     d.Id = "test.loss.weapon";
     d.Resource = "none";
     d.Cost = 0;

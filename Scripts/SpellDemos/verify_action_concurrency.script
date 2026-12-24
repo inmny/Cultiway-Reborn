@@ -60,8 +60,7 @@ async Task Advance(float seconds)
 
 AbilityDefinition Local(string name, bool left, float duration, bool weapon = false)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,
-        "Content/Skills/Body", weapon ? "sword-thrust.json" : "palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load(weapon ? "sword-thrust" : "palm-strike");
     d = ConstructionMagnitudeEdits.Duration(d, duration / d.Lifetime);
     d.Id = "test.concurrent." + name;
     d.Cost = 1;

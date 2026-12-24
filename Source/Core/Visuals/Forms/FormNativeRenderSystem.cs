@@ -152,7 +152,6 @@ public sealed class FormNativeRenderSystem : BaseSystem
             hidden.Draw = default;
         }
 
-        FormResources.UpdateRetired();
         FormTerrainTextures.Collect();
         FormLayerMeshes.Collect();
     }

@@ -37,7 +37,7 @@ var frameMethod=bindingType.GetMethod("Frame",Flags,null,new[]{typeof(Vector3),t
 var append=bindingType.GetMethod("AppendVisuals",Flags);
 var spatial=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose",true);
 float height=(float)spatial.GetMethod("Height",Flags).Invoke(null,new object[]{actor});
-AbilityDefinition Definition(string name)=>JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,"Content/Skills/Body",name+".json")));
+AbilityDefinition Definition(string name)=>Cultiway.Content.Skills.BodyActionCatalog.Load(name);
 var palm=AbilityCompiler.Compile(Definition("palm-strike"));var swordPlan=AbilityCompiler.Compile(Definition("sword-thrust"));
 var flat=new AbilityHeightField(128,128,new Vector2(128,128),Enumerable.Repeat(2f,128*128).ToArray(),2);
 var values=new float[128*128];for(int y=0;y<128;y++)for(int x=0;x<128;x++)values[y*128+x]=2+(x-70)*.8f+(y-70)*.35f;

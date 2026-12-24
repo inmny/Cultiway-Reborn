@@ -9,7 +9,7 @@ ConstructedAbilityService.ActionConfirmed += ObservedAction;
 /// <param name="suffix">本段编号。</param>
 AbilityDefinition Palm(string suffix)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     d.Id = "test.body-footwork.responses." + suffix; d.Cooldown = 0f; return d;
 }
 /// <summary>解除准备冻结，让正式施放入口自行检查身体与状态。</summary>

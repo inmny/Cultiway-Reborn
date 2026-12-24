@@ -30,18 +30,20 @@ AbilityDefinition Definition(string form, string clip = "form", float seconds = 
 };
 List<FormVisualInstance> Views(AbilityCast cast) { var result = new List<FormVisualInstance>(); cast.AppendVisuals(result); return result; }
 List<AbilityCapsule> Shapes(AbilityCast cast) { var result = new List<AbilityCapsule>(); cast.AppendContacts(result); return result; }
+T[] Channel<T>(FormResource model, int part, string name)
+{
+    const System.Reflection.BindingFlags binding = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var data = typeof(FormResource).GetMethod("GeometryForPart", binding).Invoke(model, new object[]{part});
+    return (T[])data.GetType().GetField(name, binding).GetValue(data);
+}
 foreach (string id in new[] { "root_network", "spirit_vine", "water_wave", "water_flow" })
 {
     FormResource resource = FormResources.Load(id); FormMotion clip = resource.Rig.Motion("form"); FormPose pose = resource.Rig.CreatePose();
     Check(resource.Builds && resource.Structure.Supports("build"), id + "正式资源保留成形资料");
-    var definition = Definition(id); int previous = -1; float importError = 0, outside = 0; int visibleVertices = 0;
-    var source = JObject.Parse(File.ReadAllText(Path.Combine(root, "artifacts/skill_rebuild/form_sources", id + ".json")));
-    for (int part = 0; part < resource.Meshes.Length; part++)
-    {
-        var build = new List<Vector4>(); resource.Meshes[part].GetUVs(4, build); float[] expected = source["Parts"][part]["BuildData"].ToObject<float[]>();
-        for (int i = 0; i < build.Count; i++) for (int k = 0; k < 4; k++) importError = Mathf.Max(importError, Mathf.Abs(build[i][k] - expected[i * 4 + k]));
-    }
-    Check(importError < .000001f, id + "真实网格成形通道经过Unity导入保持完整", new { importError });
+    var definition = Definition(id); int previous = -1; float outside = 0; int visibleVertices = 0;
+    for (int part = 0; part < resource.PartCount; part++)
+        Check(Channel<Vector4>(resource, part, "Builds").Length == Channel<Vector3>(resource, part, "Positions").Length,
+            id + "成形权重与精确作用表面逐点对应");
     foreach (float phase in new[] { 0f, .2f, .5f, .8f, 1f })
     {
         var cast = new AbilityCast(AbilityCompiler.Compile(definition), Matrix4x4.identity); cast.Advance(phase * clip.Duration, Vector3.zero);
@@ -49,9 +51,12 @@ foreach (string id in new[] { "root_network", "spirit_vine", "water_wave", "wate
         Check(phase == 0 ? views.Count == 0 && shapes.Count == 0 : views.Count == 1 && Mathf.Abs(views[0].BuildProgress - phase) < .00002f, id + "/" + phase + "共同进度发布与未成形隐藏");
         Check(shapes.Count >= previous && shapes.All(s => resource.Description.Contacts[s.Shape].BuildRange[0] < pose.BuildProgress), id + "/" + phase + "未来作用段尚未参与接触"); previous = shapes.Count;
         if (phase == 1) Check(shapes.Count == resource.Contacts.Length, id + "全部形成后作用段完整");
-        for (int part = 0; part < resource.Meshes.Length; part++)
+        for (int part = 0; part < resource.PartCount; part++)
         {
-            Mesh mesh = resource.Meshes[part]; var points = mesh.vertices; var build = new List<Vector4>(); var indices = new List<Vector4>(); var weights = new List<Vector4>(); mesh.GetUVs(4, build); mesh.GetUVs(1, indices); mesh.GetUVs(2, weights);
+            var points = Channel<Vector3>(resource, part, "Positions");
+            var build = Channel<Vector4>(resource, part, "Builds");
+            var indices = Channel<Vector4>(resource, part, "Controls");
+            var weights = Channel<Vector4>(resource, part, "Weights");
             for (int vertex = 0; vertex < points.Length; vertex++)
             {
                 if (phase <= build[vertex].w) continue;
@@ -64,7 +69,12 @@ foreach (string id in new[] { "root_network", "spirit_vine", "water_wave", "wate
         samples.Add(new { id, phase, contacts = shapes.Count, views = views.Count });
     }
     Check(outside < .00004f, id + "部分及完整成形的有效顶点均在共同姿态边界内", new { outside, visibleVertices });
-    var normal = new AbilityCast(AbilityCompiler.Compile(Definition(id)), Matrix4x4.identity); normal.Advance(clip.Duration * .5f, Vector3.zero);
+    // 只有声明可留存的构造才有残留材料定义，与正式离场交接的前提一致。
+    var retained = Definition(id);
+    retained.Root.Operations = retained.Root.Operations.Concat(new[] {
+        new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = 6f, Residue = new ConstructionResidue() }
+    }).ToArray();
+    var normal = new AbilityCast(AbilityCompiler.Compile(retained), Matrix4x4.identity); normal.Advance(clip.Duration * .5f, Vector3.zero);
     var fast = new AbilityCast(AbilityCompiler.Compile(Definition(id, "form", clip.Duration * .5f)), Matrix4x4.identity); fast.Advance(clip.Duration * .25f, Vector3.zero);
     Check(Mathf.Abs(Views(normal)[0].BuildProgress - Views(fast)[0].BuildProgress) < .00002f, id + "改变动作时长同步改变成形速度");
     Call(normal, "SaveStep"); float before = Views(normal)[0].BuildProgress; normal.Advance(.2f, Vector3.zero); Call(normal, "RestoreStep");

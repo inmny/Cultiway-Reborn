@@ -256,7 +256,7 @@ ROUTES["palm"] = dict(CONSTRUCTION,
     learning=at("身体适配的徒手来源直接提供；不要求把掌击再学习一遍。", CONTENT + "Combat/PalmStrikeCombat.cs::public void Collect"),
     casting=at("掌击能力入口提交共同身体动作。", CONTENT + "Combat/PalmStrikeCombat.cs::public bool TryUse"),
     payment=at("当前正式掌击资料 Cost 为零；伤害和恢复仍按实际身体与普攻规则，其他改造读取自己的费用。",
-               "Content/Skills/Body/palm-strike.json", NEW + "ConstructedAbilityService.cs::ConstructionResources.TryBegin"),
+               "Source/Content/Skills/Actions/BodyActions.cs", NEW + "ConstructedAbilityService.cs::ConstructionResources.TryBegin"),
     manual=at("掌击声明 Combat，可在附体轮换中选择并调用；仍需真实身体、敌方人物及动作恢复条件。",
               CONTENT + "Combat/PalmStrikeCombat.cs::ActiveAbilityChannel.Combat", MANUAL))
 

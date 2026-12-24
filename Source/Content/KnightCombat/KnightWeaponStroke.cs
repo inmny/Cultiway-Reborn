@@ -34,18 +34,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#18475D", "#75D9FA", "#DDF9FF"),
     };
-    private readonly string anchor = weaponName switch
-    {
-        "axe" when motion == KnightManeuver.Guard => "short",
-        "axe" => "edge",
-        "hammer" when motion == KnightManeuver.Withdraw => "pommel",
-        "hammer" when motion == KnightManeuver.Counter => "short",
-        "hammer" => "face/right",
-        "shield" => "face",
-        "spear" when motion is KnightManeuver.CloseSweep or KnightManeuver.Guard => "shaft",
-        "sword" when motion == KnightManeuver.Guard => "edge",
-        "spear" when motion == KnightManeuver.Ground => "butt", _ => "tip"
-    };
     private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage,
         bool Exhausted, long Dragged, Vector2 DragStart)> sparks = new(5);
     /// <summary>保留实际握点、锋尖和作用拍，余势只连同一拍走过的地方。</summary>
@@ -171,7 +159,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         OpenCanvas(Root, input.Target);
     }
 
-    internal string Anchor => anchor;
     private SubWorldCombat scene;
     private SurfaceAftermath.Preview preview;
     private bool local => scene != null;
@@ -196,7 +183,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && action.Phase == AbilityCastPhase.Active)
         {
             var matrix = action.Plan.Body.HeldWeaponMatrix(pose);
-            if (binding.WeaponAnchorAt(matrix, anchor) is { } tip)
+            if (binding.StrokePoint(matrix, pose.Hand, action.Age) is { } tip)
                 SampleWeapon(pose.Hand, tip, binding.Direction, time, action.BodyStage, matrix, true);
         }
         readEnd = action.Finished;
@@ -279,11 +266,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         void ReadWeapon()
         {
             if (!ConstructedAbilityService.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
-                    out bool released, out bool active, out int stage, out var weaponPose, anchor,
-                    weapon == "hammer" ? maneuver switch
-                    {
-                        KnightManeuver.Split => "face/left", KnightManeuver.Counter => "face/right", _ => null
-                    } : null))
+                    out bool released, out bool active, out int stage, out var weaponPose))
                 readEnd = true;
             else if (active || released && (maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall ||
                          weapon == "shield" && maneuver is KnightManeuver.Cover or KnightManeuver.Counter or KnightManeuver.Bash ||

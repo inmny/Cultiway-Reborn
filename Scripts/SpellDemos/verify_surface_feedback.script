@@ -110,7 +110,7 @@ try
     Actor source = Make(64), target = Make(65); actors.Add(source); actors.Add(target);
     float height = (float)service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose").GetMethod("Height", F).Invoke(null, new object[] { source });
     Place(target, 64 + height * .4f); await Advance(.2f);
-    var palm = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var palm = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     palm.Id = "test.body-footwork.surface.palm"; palm.Cooldown = 0;
     await Use(palm, source, target); await AtFeedback(source);
     FormSurfaceFeedback first = Feedback(source); var pose = ((AbilityCast)Field(Run(source), "Cast")).BodyPose.Value;

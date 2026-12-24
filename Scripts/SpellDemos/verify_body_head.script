@@ -148,8 +148,7 @@ void Ready(Actor source)
 
 AbilityDefinition Build(string name)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     d.Id = "test.body-head." + name;
     d.Resource = "none";
     d.Cost = 0;
@@ -300,8 +299,7 @@ try
     invalid = Build("bad-vector");
     invalid.Body.Keys[2].HeadRotation[1] = float.NaN;
     Reject(() => AbilityCompiler.Compile(invalid, false), "头关节转角拒绝非有限值");
-    var hand = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var hand = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     hand.Body.Keys[2].HeadRotation = new float[3];
     Reject(() => AbilityCompiler.Compile(hand, false), "手部动作不能夹带未执行头关节变化");
     var projected = BodyConstructionEdits.Project(Build("projected"),

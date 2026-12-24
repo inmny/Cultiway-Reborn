@@ -96,8 +96,7 @@ Config.paused = true;
 var actor = World.world.units.createNewUnit("human", World.world.GetTileSimple(53,72), pAdultAge:true);
 actor.addTrait("super_health"); var owner = actor.GetExtend(); owner.AddComponent(new Xian { level = 2, wakan = 10000 });
 string id = ConstructedAbilityService.Create(owner, 98761);
-var bodyDefinition=JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(
-    Cultiway.ModClass.I.GetDeclaration().FolderPath,"Content/Skills/Body/sweeping-palm.json")));
+var bodyDefinition=Cultiway.Content.Skills.BodyActionCatalog.Load("sweeping-palm");
 bodyDefinition.Id="test.saved-body."+Guid.NewGuid().ToString("N");bodyDefinition.Name="保存的改造横掌";
 bodyDefinition.Body.Keys[2].Turn+=7f;bodyDefinition.Power=1.3f;
 bodyDefinition.Body.Contact=new ConstructionContactPolicy{Mode=ConstructionContactMode.Interval,Interval=.07f,MaximumPerTarget=2,MaximumTotal=5};

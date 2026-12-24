@@ -94,12 +94,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         Core.Skills.SkillRuntime.Barriers = service;
         ModClass.I.GeneralLogicSystems.Add(service);
         ActiveAbilityService.Register(service);
-        FormResources.ValidatingReload += ValidateReloadedResources;
-        FormResources.Reloaded += _ =>
-        {
-            compiled.Clear();
-            RebuildConstructionIndex();
-        };
         PatchMapBox.RegisterActionOnClearWorld(Clear);
         RegisterWorldConditionSave();
         PatchActor.RegisterHideHandItemPredicate(IsWeaponBorrowed);
@@ -169,11 +163,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         InitializeWorldNeeds();
     }
 
-    /// <summary>当前请求共用同版计划，资源变化后只重建尚未运行的请求。</summary>
+    /// <summary>按已登记的构造编号复用编译计划。</summary>
     /// <param name="id">正式构造编号。</param>
     private static CompiledAbility PlanFor(string id)
     {
-        if (!compiled.TryGetValue(id, out CompiledAbility plan) || plan.ResourceVersion != FormResources.Version)
+        if (!compiled.TryGetValue(id, out CompiledAbility plan))
         {
             plan = ValidateDefinition(definitions[id]);
             compiled[id] = plan;
@@ -185,15 +179,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     private static CompiledAbility palmExecution;
 
     /// <summary>徒手入口与新世界目录使用同一制作动作；读档恢复的已学版本保留自己的资料。</summary>
-    internal static CompiledAbility PalmExecution => palmExecution?.ResourceVersion == FormResources.Version
-        ? palmExecution : palmExecution = ValidateDefinition(BodyActionCatalog.Palm);
-
-    /// <summary>资源提交前验证完整正式目录，不改写定义、学习和正在运行的施放。</summary>
-    private static void ValidateReloadedResources()
-    {
-        foreach (AbilityDefinition definition in definitions.Values) ValidateDefinition(definition);
-        ValidateDefinition(BodyActionCatalog.Palm);
-    }
+    internal static CompiledAbility PalmExecution => palmExecution ??= ValidateDefinition(BodyActionCatalog.Palm);
 
     /// <summary>在创建边界复制完整定义，编译成功后才登记。</summary>
     /// <param name="definition">外部当前构造。</param>

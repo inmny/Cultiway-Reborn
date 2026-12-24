@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -50,7 +51,7 @@ internal static class FormationSelfConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                Id = "manifestation", Form = "pivot", Matter = "spirit", Volume = 0f,
+                Id = "manifestation", Form = ActionStructures.Origin, Matter = "spirit", Volume = 0f,
                 PixelPainter = FormationField.Gather,
                 ContactRole = ConstructionContactRole.Decoration, ActiveFrom = .08f, ActiveUntil = .25f
             }

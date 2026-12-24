@@ -234,7 +234,7 @@ internal sealed partial class FormResourceGeneration
             };
         var description = new FormDescription
         {
-            Version = FormDescription.FormatVersion, Id = id, Forward = [0f, 1f, 0f], Up = [0f, 0f, 1f],
+            Id = id, Forward = [0f, 1f, 0f], Up = [0f, 0f, 1f],
             Structure = new FormStructureDescription
             {
                 Kind = "volume", Changes = ["transform"],
@@ -269,7 +269,6 @@ internal sealed partial class FormResourceGeneration
         };
         var resource = new FormResource(description, meshes, this);
         forms.Add(id, resource);
-        references.Add(new WeakReference<FormResource>(resource));
         foreach (string surface in surfaces)
         {
             Surface(surface, true);

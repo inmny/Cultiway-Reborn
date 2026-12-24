@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.EventSystem.Events;
@@ -94,18 +95,18 @@ internal static class FormationAreaConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Hostile, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                Id = "origin", Form = "pivot", Matter = matter, ContactRole = ConstructionContactRole.Decoration,
+                Id = "origin", Form = ActionStructures.Origin, Matter = matter, ContactRole = ConstructionContactRole.Decoration,
                 Children = new[]
                 {
                     new ConstructionNode
                     {
-                        Id = "range", Form = "formation_area_sphere", Matter = matter,
+                        Id = "range", Form = ActionStructures.Area, Matter = matter,
                         Scale = radius, Volume = 0f, DisappearAt = duration, ContactRole = ConstructionContactRole.Attack,
                         Contact = new ConstructionContactPolicy { MaximumPerTarget = 1 }
                     },
                     new ConstructionNode
                     {
-                        Id = "field", Form = "pivot", Matter = matter, Scale = 2f * radius, Volume = 0f,
+                        Id = "field", Form = ActionStructures.Origin, Matter = matter, Scale = 2f * radius, Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration,
                         PixelPainter = FormationField.Painter(kind)
                     }

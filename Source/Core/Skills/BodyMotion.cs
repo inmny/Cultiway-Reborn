@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using Newtonsoft.Json;
 using System.IO;
@@ -24,6 +25,10 @@ public sealed class BodyActionDefinition
 
     /// <summary>空值使用所选实际身体部位；非空时由手部借用实际持有器物，并描述握点及刃部。</summary>
     public string WeaponForm;
+
+    /// <summary>没有直接触敌关系的动作可标明触地或运器挂点。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string MotionAnchor;
 
     /// <summary>本招借用器形的实际尺寸，以体高为单位。空值沿用器形的制作尺寸。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -668,6 +673,9 @@ public sealed partial class CompiledBodyAction
     /// <summary>需要借用的器物形体。</summary>
     public string WeaponForm { get; }
 
+    /// <summary>动作声明的非接触阶段采样点。</summary>
+    public string MotionAnchor { get; }
+
     /// <summary>是否扫掠本次实际持械的环境接触。</summary>
     internal bool WeaponObstacle { get; }
 
@@ -881,6 +889,10 @@ public sealed partial class CompiledBodyAction
         }
 
         WeaponForm = definition.WeaponForm;
+        MotionAnchor = definition.MotionAnchor;
+        if (MotionAnchor != null && (WeaponForm == null ||
+            !FormResources.Load(WeaponForm).Anchors.Any(a => a.Id == MotionAnchor)))
+            throw new InvalidDataException("Body/MotionAnchor：持物上找不到挂点 " + MotionAnchor);
         WeaponObstacle = definition.WeaponObstacle;
         WeaponGround = definition.WeaponGround;
         GroundActorsOnly = definition.GroundActorsOnly;

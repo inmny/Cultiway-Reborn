@@ -14,46 +14,21 @@ string root=Cultiway.ModClass.I.GetDeclaration().FolderPath;
 var checks=new List<string>();
 void Check(bool value,string name){if(!value)throw new InvalidOperationException(name);checks.Add(name);}
 var resource=FormResources.Load("water_whale");
-Check(resource.Rig.Count==9&&resource.Meshes.Length==7,"真正资源包保留九控制和七个材质部件");
-Check(ReferenceEquals(resource,FormResources.Load("water_whale")),"相同形体共享网格及骨架");
-var source=JObject.Parse(File.ReadAllText(Path.Combine(root,"artifacts/skill_rebuild/form_sources/water_whale.json")));
-var imported=JObject.FromObject(resource.Description);
-float maximumMotionImportError=0;
-foreach(string section in new[]{"Controls","Motions"})
+Check(resource.Rig.Count==9&&resource.PartCount==7,"战斗结构保留九控制和七个材质部件");
+Check(ReferenceEquals(resource,FormResources.Load("water_whale")),"相同形体共享部件及骨架");
+T[] Channel<T>(FormResource model, int part, string name)
 {
- var expectedNumbers=((JContainer)source[section]).Descendants().OfType<JValue>().Where(v=>v.Type==JTokenType.Float||v.Type==JTokenType.Integer).Select(v=>(double)v).ToArray();
- var actualNumbers=((JContainer)imported[section]).Descendants().OfType<JValue>().Where(v=>v.Type==JTokenType.Float||v.Type==JTokenType.Integer).Select(v=>(double)v).ToArray();
- Check(expectedNumbers.Length==actualNumbers.Length,"制作控制和动作数量完整："+section);
- for(int i=0;i<actualNumbers.Length;i++)maximumMotionImportError=Mathf.Max(maximumMotionImportError,(float)Math.Abs(expectedNumbers[i]-actualNumbers[i]));
+    const System.Reflection.BindingFlags binding = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var data = typeof(FormResource).GetMethod("GeometryForPart", binding).Invoke(model, new object[]{part});
+    return (T[])data.GetType().GetField(name, binding).GetValue(data);
 }
-Check(maximumMotionImportError<.000002f,"局部姿态、绑定范围、关键点及动作时长导入保真");
-var vertices=new Vector3[resource.Meshes.Length][];
-var controls=new List<Vector4>[vertices.Length];var weights=new List<Vector4>[vertices.Length];
-float maximumImportError=0,maximumAttributeImportError=0;
-for(int part=0;part<vertices.Length;part++)
-{
- var mesh=resource.Meshes[part];vertices[part]=mesh.vertices;
- float[] expected=source["Parts"][part]["Positions"].ToObject<float[]>();
- for(int i=0;i<vertices[part].Length;i++)for(int axis=0;axis<3;axis++)maximumImportError=Mathf.Max(maximumImportError,Mathf.Abs(vertices[part][i][axis]-expected[i*3+axis]));
- Check(mesh.uv.Length==mesh.vertexCount&&mesh.normals.Length==mesh.vertexCount,"部件表面坐标和法向保留："+part);
- var expectedUv=source["Parts"][part]["Uv"].ToObject<float[]>();var expectedNormals=source["Parts"][part]["Normals"].ToObject<float[]>();
- var actualUv=mesh.uv;var actualNormals=mesh.normals;
- for(int i=0;i<mesh.vertexCount;i++)
- {
-  for(int axis=0;axis<2;axis++)maximumAttributeImportError=Mathf.Max(maximumAttributeImportError,Mathf.Abs(actualUv[i][axis]-expectedUv[i*2+axis]));
-  for(int axis=0;axis<3;axis++)maximumAttributeImportError=Mathf.Max(maximumAttributeImportError,Mathf.Abs(actualNormals[i][axis]-expectedNormals[i*3+axis]));
- }
- Check(mesh.triangles.SequenceEqual(source["Parts"][part]["Triangles"].ToObject<int[]>())&&resource.Description.Parts[part].Surface==(string)source["Parts"][part]["Surface"],"三角形连接与材质分区保持制作资料："+part);
- if(!resource.Description.Parts[part].Skin)continue;
- controls[part]=new List<Vector4>();weights[part]=new List<Vector4>();mesh.GetUVs(1,controls[part]);mesh.GetUVs(2,weights[part]);
- var expectedIndices=source["Parts"][part]["SkinIndices"].ToObject<int[]>();var expectedWeights=source["Parts"][part]["SkinWeights"].ToObject<float[]>();
- Check(controls[part].Count==mesh.vertexCount&&weights[part].Count==mesh.vertexCount,"顶点权重数量保留："+part);
- for(int i=0;i<mesh.vertexCount;i++)for(int slot=0;slot<4;slot++)
-  if(controls[part][i][slot]!=expectedIndices[i*4+slot]||Mathf.Abs(weights[part][i][slot]-expectedWeights[i*4+slot])>.000001f)
-   throw new InvalidOperationException("导入丢失顶点权重："+part+"/"+i);
-}
-Check(maximumImportError==0,"制作位置到发布网格没有数值丢失");
-Check(maximumAttributeImportError<.000001f,"法向和表面坐标数值保持制作资料");
+var parts=Enumerable.Range(0, resource.PartCount).ToArray();
+var vertices=parts.Select(p=>Channel<Vector3>(resource,p,"Positions")).ToArray();
+var controls=parts.Select(p=>Channel<Vector4>(resource,p,"Controls")?.ToList()).ToArray();
+var weights=parts.Select(p=>Channel<Vector4>(resource,p,"Weights")?.ToList()).ToArray();
+foreach (int part in parts.Where(index => resource.Description.Parts[index].Skin))
+    Check(vertices[part].Length == weights[part].Count && weights[part].Count == controls[part].Count &&
+        weights[part].All(w=>Mathf.Abs(w.x+w.y+w.z+w.w-1)<.00001f),"部件蒙皮与顶点一一对应且权重归一 "+part);
 var motion=resource.Rig.Motion("swim");var pose=resource.Rig.CreatePose();
 float maximumOutside=0;int sampledVertices=0;
 for(int frame=0;frame<13;frame++)
@@ -115,7 +90,7 @@ demo.Binding=new ConstructionBinding{Anchor=AbilityAnchor.Source};demo.Root.Scal
 demo.Root.Operations=new[]{new ConstructionOperation{Kind=ConstructionOperationKind.Animate,Clip="swim"},new ConstructionOperation{Kind=ConstructionOperationKind.Fly,Vector=new[]{0f,5f,-1.5f}}};
 Directory.CreateDirectory(Path.Combine(root,"artifacts/skill_rebuild"));
 File.WriteAllText(Path.Combine(root,"artifacts/skill_rebuild/swimming-whale.json"),JsonConvert.SerializeObject(demo,Formatting.Indented));
-var output=new{passed=true,checks,maximumImportError,maximumAttributeImportError,maximumMotionImportError,maximumOutside,stepError,sampledVertices,controls=resource.Rig.Count,
+var output=new{passed=true,checks,maximumOutside,stepError,sampledVertices,controls=resource.Rig.Count,
  validation="真正发布资源、权重、纯数值姿态、挂点和作用形状；最终表面、轮廓及跨视角仍须实机画面验收"};
 File.WriteAllText(Path.Combine(root,"artifacts/skill_rebuild/form-rig-checks.json"),JsonConvert.SerializeObject(output,Formatting.Indented));
 return output;

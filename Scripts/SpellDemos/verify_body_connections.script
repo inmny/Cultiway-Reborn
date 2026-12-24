@@ -318,8 +318,7 @@ try
 
     AbilityDefinition Action(string name, BodyRelationKind kind = BodyRelationKind.Grab, bool withdraw = false)
     {
-        var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
         d.Id = "test.body-footwork.connections." + name;
         d.Name = "双方连接 " + name;
         d.Lifetime = 2f;

@@ -66,8 +66,7 @@ try
 
     AbilityDefinition Probe(string name, ConstructionForceRouting routing, float z = 0f)
     {
-        var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
         d.Id = "test.body-footwork.force-routing." + name;
         d.Name = "接触传力 " + name;
         d.Body = null;
@@ -134,8 +133,7 @@ try
         target.setKingdom(World.world.units.getSimpleList().First(a => a.kingdom != source.kingdom).kingdom);
         await Advance(.5f);
         float height = Frame(Binding(target, AbilityCompiler.Compile(
-                    JsonConvert.DeserializeObject<AbilityDefinition>(
-                        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json"))), false)),
+                    Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike"), false)),
                 target)
             .Height;
         var others = new List<Actor>();
@@ -309,8 +307,7 @@ try
     defender.cancelAllBeh();
     defender.attack_timer = 0;
     var stance =
-        JsonConvert.DeserializeObject<AbilityDefinition>(
-            File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+        Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     stance.Id = "test.body-footwork.force-routing.defend";
     stance.Lifetime = 3.5f;
     stance.Cooldown = 0f;

@@ -105,12 +105,8 @@ public sealed partial class ConstructedAbilityService
         float spent = Mathf.Min(damage, before);
         guard.BodyGuardRemaining -= spent;
         damage -= spent;
-        Vector3 point = group switch
-        {
-            "shield" => guard.Body.WeaponAnchor(pose, "face") ?? pose.EffectorPoint,
-            "axe" or "hammer" => guard.Body.WeaponAnchor(pose, "short") ?? pose.EffectorPoint,
-            _ => pose.EffectorPoint
-        };
+        var matrix = guard.Cast.Plan.Body.WeaponForm == null ? default : guard.Cast.Plan.Body.HeldWeaponMatrix(pose);
+        Vector3 point = guard.Body.StrokePoint(matrix, pose.Hand, guard.Cast.Age) ?? pose.EffectorPoint;
         Combat.CombatContactFeedback.ClashSound(point, AbilityMatters.Resolve("physical", null, "body guard"));
         guard.Cast.ConfirmClash(-1, point, spent);
         ConfirmBodyFeedback(guard, point);

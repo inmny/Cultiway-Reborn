@@ -118,8 +118,8 @@ def entry_files(entry, declarations, types, texts):
     if entry["kind"] == "技能资产" and entry["id"].endswith(".Execution"):
         files.add("Source/Content/KnightCombat/KnightTechniqueSkills.cs")
     if entry["kind"] in ("构造资料", "身体动作"):
-        for path in sorted((PROJECT / "Content/Skills/Body").glob("*.json")):
-            if json.loads(path.read_text()).get("Id") == entry["id"]:
+        for path in (PROJECT / "Source/Content/Skills/Actions").glob("*.cs"):
+            if f'Id = "{entry["id"]}"' in path.read_text():
                 files.add(path.relative_to(PROJECT).as_posix())
     return sorted(files)
 

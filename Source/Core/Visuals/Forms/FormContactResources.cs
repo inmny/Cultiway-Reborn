@@ -32,7 +32,7 @@ internal sealed partial class FormResourceGeneration
         mesh.RecalculateNormals(); mesh.RecalculateBounds(); Own(mesh);
         var data = new FormDescription
         {
-            Version = FormDescription.FormatVersion, Id = "contact_volume", Forward = new[] { 0f, 1f, 0f }, Up = new[] { 0f, 0f, 1f },
+            Id = "contact_volume", Forward = new[] { 0f, 1f, 0f }, Up = new[] { 0f, 0f, 1f },
             Structure = new FormStructureDescription
             {
                 Kind = "volume", Changes = new[] { "transform" },
@@ -44,7 +44,6 @@ internal sealed partial class FormResourceGeneration
             Motions = Array.Empty<FormMotionDescription>(), Contacts = Array.Empty<FormContactDescription>()
         };
         ContactVolume = new FormResource(data, new[] { mesh }, this);
-        references.Add(new WeakReference<FormResource>(ContactVolume));
         Surface("spirit_core", true); Surface("spirit_core", false);
     }
 }

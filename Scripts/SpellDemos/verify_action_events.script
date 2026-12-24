@@ -37,8 +37,7 @@ void Check(bool pass, string name, object data = null)
 
 AbilityDefinition Palm(string name)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     d.Id = "test.events." + name;
     d.Body.ReleaseAt = .08f;
     d.Cooldown = 0;

@@ -25,10 +25,10 @@ void Reject(AbilityDefinition definition, string field, string name)
 }
 
 // 先编译所有当前正式构造与可复现输入，避免只测新建的简单资料。
-foreach (var path in Directory.GetFiles(Path.Combine(root, "Content/Skills"), "*.json", SearchOption.AllDirectories)
+foreach (var path in Cultiway.Content.Skills.BodyActionCatalog.Keys.Select(key => Path.Combine(root, "Actions", key))
     .Concat(Directory.GetFiles(Path.Combine(root, "Doc/技能系统全面重构/构造输入"), "*.json")))
 {
-    var json = JObject.Parse(File.ReadAllText(path));
+    var json = Path.GetDirectoryName(path) == Path.Combine(root, "Actions") ? JObject.FromObject(Cultiway.Content.Skills.BodyActionCatalog.Load(Path.GetFileName(path))) : JObject.Parse(File.ReadAllText(path));
     if (json["Root"] == null && json["Body"] == null) continue;
     try
     {

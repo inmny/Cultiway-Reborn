@@ -119,7 +119,6 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
         if (session == null)
         {
             access.WorldClearing += ClearWorld;
-            Cultiway.Core.Visuals.Forms.FormResources.Reloaded += ResourcesReloaded;
         }
         session = next;
         originalPlan = null;
@@ -282,16 +281,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
         if (gameObject.activeInHierarchy) GetComponent<ScrollWindow>().clickHide();
     }
 
-    /// <summary>资源更新后重新编译当前草稿，保留未保存内容及撤销历史。</summary>
-    /// <param name="version">已经发布的新资源版本。</param>
-    private void ResourcesReloaded(int version)
-    {
-        ClosePerformancePreview();
-        originalPlan = previewPlan = null;
-        if (session != null && gameObject.activeInHierarchy) Refresh();
-    }
-
-    /// <summary>销毁窗口时解除世界和资源通知，不让旧预览继续持有资源。</summary>
+    /// <summary>销毁窗口时解除世界通知，不让旧预览继续持有资源。</summary>
     private void OnDestroy()
     {
         ClosePerformancePreview();
@@ -299,12 +289,11 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
         if (instance == this) instance = null;
     }
 
-    /// <summary>结束编辑时解除世界和资源通知；暂时关闭以弹出确认时保留订阅。</summary>
+    /// <summary>结束编辑时解除世界通知；暂时关闭以弹出确认时保留订阅。</summary>
     private void StopListening()
     {
         if (session == null) return;
         access.WorldClearing -= ClearWorld;
-        Cultiway.Core.Visuals.Forms.FormResources.Reloaded -= ResourcesReloaded;
     }
 
     /// <summary>本功能固定文本的统一入口。</summary>

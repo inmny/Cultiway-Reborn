@@ -52,7 +52,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         : null;
     internal bool MirrorRestWeapon => !action.ControlsBody && caster.FacingRight != (binding.Facing.x > 0f);
     internal Vector3 Hand => action.BodyPose?.Hand ?? caster.Foot;
-    internal Vector3 Tip => action.BodyPose is { } pose ? binding.WeaponAnchor(pose, stroke.Anchor) ?? pose.Hand : Hand;
+    internal Vector3 Tip => action.BodyPose is { } pose ? binding.StrokePoint(action.Plan.Body.HeldWeaponMatrix(pose), pose.Hand, action.Age) ?? pose.Hand : Hand;
     internal string Group => group;
 
     internal KnightDuel(KnightTechniqueAsset technique, string group, CompiledAbility plan, Transform root, SpellV4Cadence? cadence)

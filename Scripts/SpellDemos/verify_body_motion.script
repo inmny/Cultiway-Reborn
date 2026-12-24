@@ -18,8 +18,7 @@ using Cultiway.Utils.Extension;
 string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
 
 AbilityDefinition Read(string id) =>
-    JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body", id + ".json")));
+    Cultiway.Content.Skills.BodyActionCatalog.Load(id);
 
 var passed = new List<string>();
 

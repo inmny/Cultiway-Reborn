@@ -72,7 +72,7 @@ internal static partial class KnightWeaponTechniques
 
     /// <summary>用已有器形的真实握点和接触面制作一段出手。</summary>
     private static AbilityDefinition Impact(string weapon, string anchor, string action, float release,
-        float active, float duration, float damage, float force, float pitch, float windupYaw, float endYaw)
+        float active, float duration, float damage, float force, float pitch, float windupYaw, float endYaw, string grip = "grip")
     {
         float from = release + active * .20f, until = release + active;
         bool overhead = pitch >= 45f, shield = weapon == "shield";
@@ -90,22 +90,8 @@ internal static partial class KnightWeaponTechniques
                     Targets = SkillUseTargetRelation.Hostile, DamageScale = damage,
                     Force = force, StaggerSeconds = overhead ? .22f : .13f
                 },
-                Construction = new BodyConstructionDefinition
-                {
-                    Parts =
-                    [
-                        new BodyPartInput { Id = "hand.right", Part = "hand.right" },
-                        new BodyPartInput { Id = "weapon", Subject = BodyPartSubject.Held, Part = "item" },
-                        new BodyPartInput { Id = "target", Subject = BodyPartSubject.Target, Part = "surface" }
-                    ],
-                    Relations =
-                    [
-                        new BodyRelationDefinition { Id = "hold", Kind = BodyRelationKind.Grip, From = "hand.right", To = "weapon",
-                            FromAnchor = "grip", ToAnchor = "grip", FromMarker = "start", UntilMarker = "end" },
-                        new BodyRelationDefinition { Id = "strike", Kind = BodyRelationKind.Touch, From = "weapon",
-                            To = "target", FromAnchor = anchor }
-                    ]
-                },
+                Construction = BodyConstructionDefinition.HeldStrike("hand.right", grip, anchor,
+                    held: "weapon", hold: "hold", touch: "strike"),
                 Keys =
                 [
                     Key(0f, .18f, .18f, .60f, 0f, shield ? 85f : -18f),

@@ -191,8 +191,7 @@ void Ready(Actor source)
 
 AbilityDefinition Mixed(string id)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust");
     d.Id = "test.body-impact." + id;
     d.Resource = "none";
     d.Cost = 0;
@@ -357,8 +356,7 @@ try
     target = Make(64.2f, true);
     Ready(source);
     source.createNewWeapon(swordAsset.id);
-    d = JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body/sword-thrust.json")));
+    d = Cultiway.Content.Skills.BodyActionCatalog.Load("sword-thrust");
     d.Id = "test.body-impact.world";
     d.Resource = "none";
     d.Cost = 0;

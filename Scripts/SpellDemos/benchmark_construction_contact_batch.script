@@ -27,7 +27,7 @@ int workers=((Array)poolType.GetField("workers",flags).GetValue(pool)).Length;
 var report=new List<object>();
 foreach(string kind in new[]{"forms","mixed","rig","phase"})
 {
- var definition=JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,"Content/Skills/Body/palm-strike.json")));
+ var definition=Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
  definition.Id="test.batch."+kind;definition.Lifetime=120;
  foreach(var key in definition.Body.Keys)key.At*=100;
  definition.Body.ActiveFrom*=100;definition.Body.ActiveUntil*=100;

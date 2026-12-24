@@ -148,8 +148,7 @@ void Ready(Actor source)
 
 AbilityDefinition Build(string part)
 {
-    var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root,
-        "Content/Skills/Body/palm-strike.json")));
+    var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
     d.Id = "test.body-parts." + part;
     d.Resource = "none";
     d.Cost = 0;

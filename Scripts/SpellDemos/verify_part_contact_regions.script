@@ -11,7 +11,7 @@ FormResource RegisterForm(bool path)
     string name = path ? "path" : "sector";
     var description = new FormDescription
     {
-        Id = prefix + name, Version = FormDescription.FormatVersion,
+        Id = prefix + name,
         Parts = new[] { new FormPartDescription { Id = "surface", Roles = new[] { "contact-surface" },
             Surface = "metal", Pivot = new float[3], Skin = path, HasBuildData = path } },
         Anchors = Array.Empty<FormAnchorDescription>(), Controls = Array.Empty<FormControlDescription>(),

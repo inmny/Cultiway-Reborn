@@ -41,7 +41,6 @@ def main():
     read = lambda name: (Path(__file__).parent / name).read_text()
     if args.section == 'catalog':
         write_json(folder / 'bundles.json', release_bundles(PROJECT))
-        write_json(folder / 'ids.json', sorted(path.stem for path in (PROJECT/'Content/ActionGeometry').glob('*.json')))
         header = read('verify_body_footwork.script').split('const BindingFlags F', 1)[0]
         header += f'\nstring folder = {json.dumps(str(folder))};\n'
     else:

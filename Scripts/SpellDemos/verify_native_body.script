@@ -201,8 +201,7 @@ ControllableUnit.setControllableCreatureAndSelected(actor);
 Config.paused = true;
 World.world.camera.transform.position = new Vector3(64.5f, 72, 0);
 MoveCamera.instance.forceZoom(4);
-var d = JsonConvert.DeserializeObject<AbilityDefinition>(
-    File.ReadAllText(Path.Combine(root, "Content/Skills/Body/palm-strike.json")));
+var d = Cultiway.Content.Skills.BodyActionCatalog.Load("palm-strike");
 d = ConstructionMagnitudeEdits.Duration(d, 3);
 d.Id = "test.native-body.real";
 d.Resource = "none";

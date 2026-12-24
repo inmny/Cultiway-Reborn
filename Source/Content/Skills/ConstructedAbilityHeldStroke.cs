@@ -22,12 +22,12 @@ public sealed partial class ConstructedAbilityService
     /// <param name="stage">当前作用段编号。</param>
     /// <param name="mark">要读取的兵器挂点。</param>
     internal static bool TryReadHeldStroke(long castId, out Vector3 hand, out Vector3 tip, out Vector2 forward,
-        out bool released, out bool active, out int stage, string mark = "tip") =>
+        out bool released, out bool active, out int stage, string mark = null) =>
         TryReadHeldStrokePose(castId, out hand, out tip, out forward, out released, out active, out stage, out _, mark);
 
     /// <summary>同时交回器物本拍的变换，供画法在实际握持角度下找边缘。</summary>
     internal static bool TryReadHeldStrokePose(long castId, out Vector3 hand, out Vector3 tip, out Vector2 forward,
-        out bool released, out bool active, out int stage, out Matrix4x4 weaponPose, string mark, string secondMark = null)
+        out bool released, out bool active, out int stage, out Matrix4x4 weaponPose, string mark = null)
     {
         hand = tip = default;
         forward = default;
@@ -41,7 +41,7 @@ public sealed partial class ConstructedAbilityService
             var body = running.Cast.Plan.Body;
             Matrix4x4 matrix = body.HeldWeaponMatrix(pose);
             stage = running.Cast.BodyStage;
-            if (running.Body.WeaponAnchorAt(matrix, stage > 0 && secondMark != null ? secondMark : mark) is { } anchor)
+            if ((mark == null ? running.Body.StrokePoint(matrix, pose.Hand, running.Cast.Age) : running.Body.WeaponAnchorAt(matrix, mark)) is { } anchor)
             {
                 tip = anchor;
                 hand = pose.Hand;

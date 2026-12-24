@@ -21,8 +21,7 @@ void Check(bool pass, string name, object data = null)
 }
 
 AbilityDefinition Read(string id) =>
-    JsonConvert.DeserializeObject<AbilityDefinition>(
-        File.ReadAllText(Path.Combine(root, "Content/Skills/Body", id + ".json")));
+    Cultiway.Content.Skills.BodyActionCatalog.Load(id);
 
 var frame = new BodyFrame(new Vector3(4, 7, 1), Vector3.right, 1f, new Vector3(0, .16f, .62f), .24f, .27f, 1);
 var sample = Read("palm-strike");

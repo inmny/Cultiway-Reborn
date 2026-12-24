@@ -22,6 +22,8 @@ Game.Resume();
 LocalizedTextManager.instance.setLanguage("cz");
 async Task Frames(int n=6){for(int i=0;i<n;i++)await Game.NextFrame();}
 ScrollWindow.hideAllEvent(false); await Frames(16);
+Randy.resetSeed(71202);
+UnityEngine.Random.InitState(71202);
 var actor=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground)),pAdultAge:true);
 actor.setName("沈青玄");
 World.world.units.checkContainer();
@@ -81,6 +83,8 @@ foreach(var item in items)
         var frequency = asm.GetType("Cultiway.Core.Skills.Spells.SpellDamageFrequency");
         string name = ability.ability_id.Split('.').Last();
         exercised.Add(name);
+        UnityEngine.Random.InitState(71202 + exercised.Count);
+        Randy.resetSeed(71202 + exercised.Count);
         Do(page,"Demonstrate",ability,actor,Enum.Parse(frequency,"First"));
         var spell = Read(page,"spell");
         if (spell == null) throw new Exception(name+" no preview");

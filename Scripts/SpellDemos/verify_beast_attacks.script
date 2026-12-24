@@ -40,11 +40,10 @@ ConstructedAbilityService.CastEnded += End;
 void Settled(ConstructedQueuedDamage fact) { if (casts.ContainsKey(fact.CastId)) damage.Add(fact); }
 ConstructedAbilityService.QueuedDamageConfirmed += Settled;
 
-AbilityDefinition Load(string file) =>
-    JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Content/Skills", file + ".json")));
-var breath = Load("Attack/FoxfireBreath");
-var horn = Load("Body/beast-horn-thrust");
-var pounce = Load("Body/beast-pounce");
+AbilityDefinition Load(string key) => Cultiway.Content.Skills.BodyActionCatalog.Load(key);
+var breath = Load("foxfire-breath");
+var horn = Load("beast-horn-thrust");
+var pounce = Load("beast-pounce");
 Vector3 Foot(Actor animal) => (Vector3)service.GetMethod("BodyFoot", F).Invoke(null, new object[] { animal });
 float Height(Actor animal) => (float)service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose")
     .GetMethod("Height", F).Invoke(null, new object[] { animal });

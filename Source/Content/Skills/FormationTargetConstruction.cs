@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
@@ -179,7 +180,7 @@ internal static class FormationTargetConstruction
             Binding = new ConstructionBinding { Anchor = AbilityAnchor.Target },
             Root = new ConstructionNode
             {
-                Id = "strike", Form = "formation_area_sphere", Scale = radius,
+                Id = "strike", Form = ActionStructures.Area, Scale = radius,
                 Children = new[]
                 {
                     new ConstructionNode

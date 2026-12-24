@@ -22,7 +22,6 @@ var organs = Manager.CreatureOrganLibrary.list.OrderBy(organ => organ.id).Select
         { id = rank.id, rank.Rank, rank.VisualLayerIds, rank.CastingLayerId }).ToArray()
 }).ToArray();
 string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
-var mounts = JObject.Parse(File.ReadAllText(Path.Combine(root, "Content/CreatureVisuals/organ_mounts_3d.json")));
 var bodies = new List<object>();
 var worldfall = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetType("FirstPerson.Models") != null);
 if (worldfall != null)
@@ -51,7 +50,7 @@ if (worldfall != null)
         });
     }
 }
-var result = new { organs, layers, models = mounts["Models"], bodyMounts = mounts["Bodies"], bodies };
+var result = new { organs, layers, bodies };
 string output = Path.Combine(root, "artifacts/skill_rebuild/body-surface-registry");
 Directory.CreateDirectory(output);
 File.WriteAllText(Path.Combine(output, "registered.json"), JsonConvert.SerializeObject(result, Formatting.Indented));

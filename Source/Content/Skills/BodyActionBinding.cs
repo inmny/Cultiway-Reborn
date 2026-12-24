@@ -113,7 +113,19 @@ internal sealed partial class BodyActionBinding
     private BodySurfacePart[] actionOpaqueParts;
 
     /// <summary>临时收集同一姿态的形体，数值表面和最终绘制走相同的生成入口。</summary>
-    private readonly List<FormVisualInstance> surfaceForms = new();
+    private readonly List<SegmentPose> surfaceForms = new(7);
+
+    /// <summary>一个部位的真实位姿。碰撞不依赖显示实例，呈现只读同一组矩阵。</summary>
+    private readonly struct SegmentPose(FormResource resource, Matrix4x4 root, BodyVisualSegment segment = BodyVisualSegment.None,
+        Matrix4x4[] joints = null, bool held = false)
+    {
+        internal readonly FormResource Resource = resource;
+        internal readonly Matrix4x4 Root = root;
+        internal readonly BodyVisualSegment BodySegment = segment;
+        internal readonly Matrix4x4[] Joints = joints;
+        internal readonly bool Held = held;
+        internal Matrix4x4 PartTransform(int part) => Joints == null ? Root : Root * Joints[part];
+    }
 
     /// <summary>出手时锁定的目标身体高度，目标跳开后不在空中追着改变动作。</summary>
     private readonly float aimHeight;
@@ -489,6 +501,34 @@ internal sealed partial class BodyActionBinding
     internal Vector3? WeaponAnchor(in BodyPose pose, string id) =>
         weapon == null ? null : WeaponAnchorAt(WeaponMatrix(pose), id);
 
+    /// <summary>主图与场内共读本拍触点。未单列挂点的接触组按离手最远的实际端点取样。</summary>
+    /// <param name="matrix">持物绑定矩阵。</param>
+    /// <param name="hand">持物手位置。</param>
+    /// <param name="age">动作时钟。</param>
+    internal Vector3? StrokePoint(in Matrix4x4 matrix, Vector3 hand, float age)
+    {
+        if (weapon == null) return null;
+        string selection = action.Construction.HeldContactAt(age) ?? action.MotionAnchor;
+        if (selection != null && WeaponAnchorAt(matrix, selection) is { } mark) return mark;
+        float farthest = -1f;
+        Vector3? tip = null;
+        foreach (var contact in weapon.Contacts)
+        {
+            if (!CompiledBodyConstruction.MatchesContact(selection, contact.Id)) continue;
+            Consider(matrix.MultiplyPoint3x4(contact.A));
+            Consider(matrix.MultiplyPoint3x4(contact.B));
+        }
+        return tip;
+
+        void Consider(Vector3 point)
+        {
+            float distance = (point - hand).sqrMagnitude;
+            if (distance <= farthest) return;
+            farthest = distance;
+            tip = point;
+        }
+    }
+
     /// <summary>复用本拍已经算出的器物位置和朝向来变换挂点。</summary>
     /// <param name="matrix">从器物本地坐标到世界坐标的矩阵。</param>
     /// <param name="id">挂点名。</param>
@@ -647,11 +687,11 @@ internal sealed partial class BodyActionBinding
         if (action.Part.IsJoint) return pose.Joint.Contact;
         if (Organ != null && Organ.Model == null) return Organ.NativeSurface(in pose);
         surfaceForms.Clear();
-        AppendForms(0, in pose, surfaceForms, null);
+        SampleSegments(in pose, surfaceForms);
         if (actionSurfaceParts == null)
         {
             var parts = new List<BodySurfacePart>();
-            foreach (FormVisualInstance form in surfaceForms)
+            foreach (var form in surfaceForms)
                 for (int i = 0; i < form.Resource.PartCount; i++)
                 {
                     string role = form.BodySegment switch
@@ -682,7 +722,7 @@ internal sealed partial class BodyActionBinding
 
         var matrices = new Matrix4x4[actionSurfaceParts.Length];
         int at = 0;
-        foreach (FormVisualInstance form in surfaceForms)
+        foreach (var form in surfaceForms)
             for (int i = 0; i < form.Resource.PartCount; i++)
                 matrices[at++] = form.PartTransform(i);
         float heading = Mathf.Atan2(pose.Forward.y, pose.Forward.x);
@@ -698,63 +738,64 @@ internal sealed partial class BodyActionBinding
     internal void AppendVisuals(Actor actor, in BodyPose pose, List<FormVisualInstance> output,
         AbilityHeightField terrain = null)
     {
-        AppendForms(actor.id, in pose, output, terrain, armColors, SurfaceFeedback(in pose), weaponSprite);
+        surfaceForms.Clear();
+        SampleSegments(in pose, surfaceForms);
+        var feedback = SurfaceFeedback(in pose);
+        foreach (var part in surfaceForms)
+        {
+            var tint = part.BodySegment switch
+            {
+                BodyVisualSegment.UpperLeftArm or BodyVisualSegment.UpperRightArm => armColors.Upper,
+                BodyVisualSegment.LowerLeftArm or BodyVisualSegment.LowerRightArm => armColors.Lower,
+                BodyVisualSegment.LeftHand or BodyVisualSegment.RightHand => armColors.Hand,
+                _ => null
+            };
+            if (part.BodySegment is BodyVisualSegment.UpperLeftArm or BodyVisualSegment.LowerLeftArm or BodyVisualSegment.LeftHand &&
+                pose.SupportingGrip.HasValue)
+                tint = part.BodySegment == BodyVisualSegment.UpperLeftArm ? supportColors.Upper :
+                    part.BodySegment == BodyVisualSegment.LowerLeftArm ? supportColors.Lower : supportColors.Hand;
+            var visual = new FormVisualInstance(part.Resource, part.Root, part.Joints, tint: tint,
+                groundAnchor: (Vector2)pose.Foot, groundActorId: actor.id, terrain: terrain,
+                bodySegment: part.BodySegment, feedback: feedback);
+            output.Add(part.Held ? new FormVisualInstance(weaponSprite, in visual) : visual);
+        }
     }
 
-    /// <summary>生成一份共同肢体姿态，不从绘制场景回读肩点，也不另求关节。</summary>
-    /// <param name="actor">实际人物编号；纯数值查询不需要显示归属。</param><param name="pose">共同姿态。</param>
-    /// <param name="output">实际形体。</param><param name="terrain">共同地表。</param><param name="colors">同侧肢段实际颜色。</param>
-    /// <param name="feedback">仅在正式画面中发布的局部接触反馈。</param>
-    /// <param name="heldSprite">原版用的实际持物贴图。</param>
-    private void AppendForms(long actor, in BodyPose pose, List<FormVisualInstance> output,
-        AbilityHeightField terrain, (Color? Upper, Color? Lower, Color? Hand) colors = default,
-        FormSurfaceFeedback feedback = default, Sprite heldSprite = null)
+    private void SampleSegments(in BodyPose pose, List<SegmentPose> output)
     {
         if (Organ?.Model != null)
         {
             foreach (FormResource resource in Organ.Model.Forms)
-                output.Add(new FormVisualInstance(resource, pose.Organ.Value.Model.Value,
-                    groundAnchor: (Vector2)pose.Foot, groundActorId: actor, terrain: terrain, feedback: feedback));
+                output.Add(new SegmentPose(resource, pose.Organ.Value.Model.Value));
             return;
         }
-
         if (action.Strike.HasValue || !action.Part.IsArm) return;
-        Vector2 ground = pose.Foot;
-        AddArm(in pose, action.Part.Left, colors);
+        AddArm(in pose, action.Part.Left);
         if (pose.SupportingGrip.HasValue)
         {
             BodyPose support = pose.SupportArm();
-            AddArm(in support, true, supportColors);
+            AddArm(in support, true);
         }
         if (weapon != null && !WeaponInConstruction)
-        {
-            var held = new FormVisualInstance(weapon, WeaponMatrix(in pose), groundAnchor: ground,
-                groundActorId: actor, terrain: terrain, feedback: feedback);
-            output.Add(new FormVisualInstance(heldSprite, in held));
-        }
+            output.Add(new SegmentPose(weapon, WeaponMatrix(in pose), held: true));
 
-        void AddArm(in BodyPose arm, bool left, (Color? Upper, Color? Lower, Color? Hand) paint)
+        void AddArm(in BodyPose arm, bool left)
         {
-            // 两种显示和接触都使用已经解好的真实臂链。
             Vector3 shoulder = arm.OtherArm?.Shoulder ?? arm.Shoulder;
             Vector3 elbow = arm.OtherArm?.Elbow ?? arm.Elbow;
-            AddSegment(shoulder, elbow, arm.Height * CompiledBodyAction.UpperWidth, paint.Upper,
+            AddSegment(shoulder, elbow, arm.Height * CompiledBodyAction.UpperWidth,
                 left ? BodyVisualSegment.UpperLeftArm : BodyVisualSegment.UpperRightArm);
-            AddSegment(elbow, arm.Hand, arm.Height * CompiledBodyAction.LowerWidth, paint.Lower,
+            AddSegment(elbow, arm.Hand, arm.Height * CompiledBodyAction.LowerWidth,
                 left ? BodyVisualSegment.LowerLeftArm : BodyVisualSegment.LowerRightArm);
-            output.Add(new FormVisualInstance(hand, HandMatrix(in arm), WeaponReleased ? null : fingers,
-                tint: paint.Hand, groundAnchor: ground, groundActorId: actor, terrain: terrain,
-                bodySegment: left ? BodyVisualSegment.LeftHand : BodyVisualSegment.RightHand, feedback: feedback));
+            output.Add(new SegmentPose(hand, HandMatrix(in arm),
+                left ? BodyVisualSegment.LeftHand : BodyVisualSegment.RightHand, WeaponReleased ? null : fingers));
         }
 
-        void AddSegment(Vector3 start, Vector3 end, float width, Color? color, BodyVisualSegment segment)
+        void AddSegment(Vector3 start, Vector3 end, float width, BodyVisualSegment segment)
         {
             Vector3 delta = end - start;
-            output.Add(new FormVisualInstance(limb, Matrix4x4.TRS(start,
-                    Quaternion.FromToRotation(Vector3.forward, delta),
-                    new Vector3(width, width, delta.magnitude)), tint: color, groundAnchor: ground,
-                groundActorId: actor, terrain: terrain,
-                bodySegment: segment, feedback: feedback));
+            output.Add(new SegmentPose(limb, Matrix4x4.TRS(start, Quaternion.FromToRotation(Vector3.forward, delta),
+                new Vector3(width, width, delta.magnitude)), segment));
         }
     }
 

@@ -180,28 +180,7 @@ public static partial class BodyActionGenerator
             Vector3 heldAxis = heldRotation * inverse.MultiplyVector(new Vector3(axis[0], axis[1], axis[2]));
             if (request.Kind == BodyActionKind.Guard && heldAxis.x * side < -.0001f)
                 heldRotation = Quaternion.AngleAxis(180f, Vector3.forward) * heldRotation;
-            body.Construction = new BodyConstructionDefinition
-            {
-                Parts = new[]
-                {
-                    new BodyPartInput { Id = part.Id, Subject = BodyPartSubject.Source, Part = part.Id },
-                    new BodyPartInput { Id = "held", Subject = BodyPartSubject.Held, Part = "item" },
-                    new BodyPartInput { Id = "target", Subject = BodyPartSubject.Target, Part = "surface" }
-                },
-                Relations = new[]
-                {
-                    new BodyRelationDefinition
-                    {
-                        Id = "grip", From = part.Id, To = "held", Kind = BodyRelationKind.Grip,
-                        FromAnchor = "grip", ToAnchor = request.Grip, FromMarker = "start", UntilMarker = "end"
-                    },
-                    new BodyRelationDefinition
-                    {
-                        Id = "touch", From = "held", To = "target", Kind = BodyRelationKind.Touch,
-                        FromAnchor = request.Contact
-                    }
-                }
-            };
+            body.Construction = BodyConstructionDefinition.HeldStrike(part.Id, request.Grip, request.Contact);
         }
         else if (request.Contact != null)
             throw new InvalidDataException("共用动作选择器物接触部位时必须提供实际器物资源");

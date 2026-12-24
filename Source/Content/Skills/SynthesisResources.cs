@@ -237,12 +237,9 @@ public sealed class SynthesisForm
     }
 }
 
-/// <summary>每个资源版本只采集一次纯数值，多个等待请求可共用，完成后释放请求引用。</summary>
+/// <summary>共用目录只采集一次纯数值，多个等待请求可共用，完成后释放请求引用。</summary>
 public sealed partial class ConstructedAbilityService
 {
-    /// <summary>仅供本进程识别资源重载，不把运行时版本号写入长期资料。</summary>
-    private static int synthesisResourceVersion = -1;
-
     /// <summary>当前资源的共享纯数值输入，不持有图形资源。</summary>
     private static SynthesisResources synthesisResources;
 
@@ -250,7 +247,7 @@ public sealed partial class ConstructedAbilityService
     /// <param name="independent">受理请求时独占数组，临时生成只读当前缓存。</param>
     private static SynthesisResources CaptureSynthesisResources(bool independent = false)
     {
-        if (synthesisResourceVersion == FormResources.Version)
+        if (synthesisResources != null)
             return independent ? synthesisResources.Copy() : synthesisResources;
         string[] baseIds = SynthesisResources.RequiredForms.Concat(new[] { "energy_ray", "root_network", "spirit_vine" }).ToArray();
         synthesisResources = new SynthesisResources(baseIds.Select(CaptureSynthesisForm).ToArray(),
@@ -258,7 +255,6 @@ public sealed partial class ConstructedAbilityService
                 .ToArray(), deformationForms:
             FormResources.Ids.Where(id => !baseIds.Contains(id) && FormResources.Load(id).Deformable).OrderBy(id => id, StringComparer.Ordinal)
                 .Select(CaptureSynthesisForm).ToArray());
-        synthesisResourceVersion = FormResources.Version;
         return independent ? synthesisResources.Copy() : synthesisResources;
     }
 
