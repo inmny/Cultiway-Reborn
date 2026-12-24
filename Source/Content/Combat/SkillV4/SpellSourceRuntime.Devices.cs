@@ -13,7 +13,7 @@ internal sealed partial class SpellSourceRuntime
     /// <summary>先铺实际通路，再画压在线上的阵盘和旗座。只给本次取灵、出手经过的节点亮光。</summary>
     internal static bool DrawDevice(PixelWorldCanvas ground, in InscribedDevice device, double now)
     {
-        var ink = Palette(device.Material);
+        var ink = NodeInk(device, 0);
         float energy = Clamp01(device.Charge / Max(.01f, device.Capacity));
         float supply = (float)(now - device.LastSupply);
         float release = (float)(now - device.LastRelease);
@@ -21,6 +21,11 @@ internal sealed partial class SpellSourceRuntime
         ulong outbound = release is >= 0 and < .38f ? device.ReleasePath : 0;
         float time = (float)(now % (PI * 50));
         bool drew = false;
+        if (device.Field != null && SpatialVisualEffects.IsRelevant(device.Field.Points[0], device.Nodes.Length * 9f))
+        {
+            DrawPattern(ground, device, now, energy);
+            drew = true;
+        }
         for (int i = 1; i < device.Nodes.Length && device.Parents != null; i++)
         {
             int flag = 1 << i;
@@ -29,6 +34,7 @@ internal sealed partial class SpellSourceRuntime
             Vector2 parent = InscribedDevices.Center(device.Nodes[device.Parents[i]]);
             if (!SpatialVisualEffects.IsRelevant((at + parent) * .5f, .5f * (at - parent).magnitude + 1)) continue;
             Vector2 from = ArtifactCombatDrawing.Pixel(parent), to = ArtifactCombatDrawing.Pixel(at);
+            ink = NodeInk(device, i);
             Conduit(ground, from, to, ink, energy);
             ulong edge = device.Edge(i);
             if ((inbound & edge) != 0) Flow(ground, to, from, ink, supply / .72f);
@@ -44,6 +50,7 @@ internal sealed partial class SpellSourceRuntime
         }
         for (int i = 0; i < device.Nodes.Length; i++)
         {
+            ink = NodeInk(device, i);
             var mount = device.Mount(i, carrier);
             Vector2 at = mount.World;
             Vector2 tip = ArtifactCombatDrawing.Pixel(mount.Visible);
@@ -62,7 +69,7 @@ internal sealed partial class SpellSourceRuntime
             {
                 Socket(ground, p, ink, linked);
                 if (!device.Mobile)
-                    Banner(ground, p, tip, ink, time + at.x * .54f + at.y, device.Inscription,
+                    Banner(ground, p, tip, ink, time + at.x * .54f + at.y, device.Colors == null ? device.Inscription : device.Marks[i - 1],
                         (device.FabricWear?[i] ?? 0) / (float)InscribedDevices.FabricLife,
                         linked && device.Emits(i), broken);
             }

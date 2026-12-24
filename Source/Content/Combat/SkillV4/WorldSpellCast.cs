@@ -667,7 +667,17 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && detached && projectileOutlet?.Invoke() is { } outlet)
             part.MoveOrigin(outlet, part.NominalForward);
-        else if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
+        else if (part.Step.Shape is IWorldSpellLaunch launch)
+        {
+            var step = part.Step;
+            launch.UpdateLaunch(this, part);
+            // 画稿仍需起手回调。器物独立投送时，原术的握持点从实际出口计算，不能被人物手部覆盖。
+            if (detached && !part.IsFollowUp && part.Recipe.Source == null && projectileOutlet?.Invoke() is { } mount)
+            {
+                var aim = new CastAim(mount, step.Aim, step.Forward, step.TargetId);
+                part.MoveOrigin(part.Recipe.Origin(aim, step.Aim), step.Forward, step.Aim, step.TargetId);
+            }
+        }
         else if (part.Recipe.Source == null && ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
                   part.Recipe.Arrangement is { Mode: SpellArrangementMode.Spread, Independent: false }) && !detached &&
                  !part.IsFollowUp && PowerLevel == null && reflectionCount == 0)

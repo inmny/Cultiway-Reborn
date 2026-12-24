@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Ink = Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
+
+namespace Cultiway.Content.Crafting;
+
+/// <summary>布设时移动实物的方式。自由阵保留既有位置。</summary>
+internal enum ArrayLayout { Free, Ring, Arc, Line, Grid, DoubleRing }
+/// <summary>供能路径与围合边分开。放射不绕路，串联按实物次序传递。</summary>
+internal enum ArrayLinks { Network, Spokes, Chain, Wheel }
+/// <summary>阵域选择目标或受保护者。放行后的法体继续按自己的接触规则运动。</summary>
+internal enum ArrayZone { Reach, Interior, Border, Lines, Core, Posts, Exterior }
+/// <summary>同一组出口可以逐次、往复或向阵眼汇聚。</summary>
+internal enum ArrayOrder { Nearest, Rotate, Reverse, Alternate, Centre }
+/// <summary>断路时保留其余扇区、重新搭边或等全阵恢复。</summary>
+internal enum ArrayBreak { Local, Rejoin, Closed }
+
+/// <summary>一份阵图只记布阵规则和学过的术式，不持有世界或图像对象。</summary>
+internal sealed class ArrayPattern
+{
+    /// <summary>按实际安装顺序布置阵位。布设完成后以物品的地格为准。</summary>
+    public ArrayLayout Layout;
+    public ArrayLinks Links;
+    public ArrayZone Zone;
+    public ArrayOrder Order;
+    public ArraySignal Signal;
+    public ArrayMount Mount;
+    public ArrayBreak Failure;
+    /// <summary>开始放行前的等待、同批出手数及间隔，按世界秒计。</summary>
+    public float Prepare, Interval;
+    public int Waves = 1;
+    /// <summary>按旗位绑定的术式。未另刻时使用原封存物。</summary>
+    public string[] Spells;
+    /// <summary>阵盘容量按最贵一招与实际供能的波数核算。</summary>
+    public float UnitCost;
+    /// <summary>演示与操作共用的建议半径，单位为格。</summary>
+    public int Radius = 6;
+
+    /// <summary>推演时保留阵形，分离下一份方案。</summary>
+    internal ArrayPattern Copy()
+    {
+        var copy = (ArrayPattern)MemberwiseClone();
+        copy.Spells = Spells?.ToArray();
+        return copy;
+    }
+
+    /// <summary>存档或界面提交只接受可执行的组合。</summary>
+    internal bool Valid(int nodes) =>
+        Layout is >= ArrayLayout.Free and <= ArrayLayout.DoubleRing &&
+        Zone is >= ArrayZone.Reach and <= ArrayZone.Exterior && Links is >= ArrayLinks.Network and <= ArrayLinks.Wheel &&
+        Mount is >= ArrayMount.Fixed and <= ArrayMount.Ally &&
+        Signal is >= ArraySignal.Pulse and <= ArraySignal.Cross &&
+        Order is >= ArrayOrder.Nearest and <= ArrayOrder.Centre && Failure is >= ArrayBreak.Local and <= ArrayBreak.Closed &&
+        Radius is >= 2 and <= 9 && Prepare is >= 0 and <= 6 && Interval is >= 0 and <= 6 &&
+        Waves >= 1 && Waves <= nodes && UnitCost > 0 && !float.IsInfinity(UnitCost) &&
+        (Spells == null || Spells.Length == nodes - 1 && Spells.Length > 0 && Spells.All(id => !string.IsNullOrEmpty(id)));
+
+    /// <summary>先给出相对位置，实际安装时再核对墙体、地格和每条传输线路。</summary>
+    internal Vector2Int Offset(int slot, int count)
+    {
+        int side = Mathf.CeilToInt(Mathf.Sqrt(count + 1));
+        int centre = side / 2;
+        int index = slot < centre * side + centre ? slot : slot + 1;
+        if (Layout == ArrayLayout.Grid)
+            return new Vector2Int(index % side - centre, index / side - centre) * Mathf.Max(2, Radius / 2);
+        if (Layout == ArrayLayout.Line)
+            return new Vector2Int((slot / 2 + 1) * (slot % 2 == 0 ? 1 : -1) * Mathf.Max(2, Radius / 2), 0);
+        if (Layout == ArrayLayout.Arc)
+        {
+            float angle = Mathf.PI * (slot / (float)Mathf.Max(1, count - 1) - .5f);
+            return Vector2Int.RoundToInt(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Radius);
+        }
+        bool inner = Layout == ArrayLayout.DoubleRing && slot < count / 2;
+        int start = Layout == ArrayLayout.DoubleRing && !inner ? count / 2 : 0;
+        var ring = new SpellRingFormation(inner ? count / 2 : count - start, inner ? Radius * .5f : Radius,
+            inner ? Mathf.PI / 3f : 0, 0);
+        return Vector2Int.RoundToInt((Vector2)ring.Slot(Vector3.zero, slot - start));
+    }
+}
+
+/// <summary>阵图目录只提供参数和所需的材质。查找目标、收付和绘制不读取名称。</summary>
+internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayPattern pattern,
+    string[] materials = null, string required = null)
+{
+    internal readonly string Key = key;
+    internal readonly DeviceWork Work = work;
+    internal readonly int Flags = flags;
+    internal readonly ArrayPattern Pattern = pattern;
+    internal readonly string[] Materials = materials;
+    internal readonly string Required = required;
+
+    internal static readonly ArrayDesign[] Library =
+    [
+        new("Gather", DeviceWork.Gather, 3, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
+            Zone = ArrayZone.Posts, Order = ArrayOrder.Rotate }),
+        new("Shield", DeviceWork.Ward, 3, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
+            Zone = ArrayZone.Interior }),
+        new("Cycle", DeviceWork.Cycle, 5, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 5, Prepare = .35f },
+            [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
+        new("Storm", DeviceWork.Cast, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Prepare = 2f, Waves = 3,
+            Interval = .42f, Failure = ArrayBreak.Closed }, required: Ink.Lightning)
+    ];
+}
+
+internal static partial class InscribedDevices
+{
+    /// <summary>仅允许阵主已经掌握、能够离身投送且逐发可计价的攻击术。</summary>
+    internal static IEnumerable<BasicSpellDefinition> Arsenal(ActorExtend owner)
+    {
+        foreach (var skill in owner.GetLearnedSkillsInOrder())
+        {
+            if (skill.IsNull || !LearnedSpellV4Abilities.HasSource(owner, skill)) continue;
+            var spell = LearnedSpellV4Abilities.PrepaidRecipe(skill, LearnedSpellV4Abilities.IsMagicRecipe(skill));
+            if (spell == null || spell.PayOnEffect || spell.Role != BasicSpellRole.Attack || spell.Cost <= 0 ||
+                spell.Range <= 0 || spell.TargetMode == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self) continue;
+            var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+            if (recipe != null && (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Damage) != 0 &&
+                SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None) yield return spell;
+        }
+    }
+
+    /// <summary>以材料顺序从本人所学推演，缺一门就不动旧阵。</summary>
+    internal static bool Arrange(ActorExtend owner, Entity item, int revision, ArrayDesign design)
+    {
+        if (!item.TryGetComponent(out InscribedDevice d) || d.Nodes.Length <= design.Flags ||
+            design.Required != null && d.Material != design.Required) return false;
+        var plan = design.Pattern.Copy();
+        if (design.Materials != null)
+        {
+            var candidates = Arsenal(owner).ToArray();
+            plan.Spells = new string[d.Nodes.Length - 1];
+            for (int i = 0; i < plan.Spells.Length; i++)
+            {
+                var material = design.Materials[i % design.Materials.Length];
+                var spell = candidates.FirstOrDefault(s => SpellV4Catalog.RecipeFor(s.Id).Material == material);
+                if (spell == null) return false;
+                plan.Spells[i] = spell.Id;
+            }
+        }
+        if (d.Nodes.Length == 4) plan.Radius = Mathf.Min(5, plan.Radius);
+        return SetPattern(owner, item, revision, design.Work, plan, true);
+    }
+
+    /// <summary>整阵试排通过后一次替换，不免费造旗，也不重置部件计数。</summary>
+    internal static bool SetPattern(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source, bool move)
+    {
+        if (!Usable(owner, item) || pending.ContainsKey(item) || !item.TryGetComponent(out InscribedDevice d) ||
+            d.Mobile || d.Owner != owner.Base.id || d.Revision != revision || Spell(item) is not { } spell ||
+            !Jobs(d, spell).Contains(work) || d.Nodes.Length < 2) return false;
+        var plan = source.Copy();
+        plan.UnitCost = spell.Cost;
+        if (!plan.Valid(d.Nodes.Length)) return false;
+        if (work == DeviceWork.Gather && plan.Order == ArrayOrder.Centre) return false;
+        if (plan.Mount != ArrayMount.Fixed && (work is not (DeviceWork.Cycle or DeviceWork.Cast or DeviceWork.Lightning) ||
+            plan.Zone != ArrayZone.Interior)) return false;
+        if (plan.Signal != ArraySignal.Pulse && (plan.Zone == ArrayZone.Reach ||
+            work is not (DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Mist or DeviceWork.Seal) ||
+            plan.Signal == ArraySignal.Cross && plan.Zone is not (ArrayZone.Border or ArrayZone.Lines or ArrayZone.Interior) ||
+            work == DeviceWork.Cast && spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control))) return false;
+        if (plan.Zone is ArrayZone.Interior or ArrayZone.Exterior or ArrayZone.Border && d.Nodes.Length < 4) return false;
+        if (plan.Spells != null)
+        {
+            if (plan.Order is ArrayOrder.Centre or ArrayOrder.Nearest || work != DeviceWork.Cycle) return false;
+            var known = Arsenal(owner).ToArray();
+            foreach (string id in plan.Spells)
+            {
+                var member = known.FirstOrDefault(s => s.Id == id);
+                if (member == null) return false;
+                plan.UnitCost = Mathf.Max(plan.UnitCost, member.Cost);
+            }
+        }
+        if (plan.Prepare > 0 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) ||
+            plan.Spells == null && spell.Role != BasicSpellRole.Attack)) return false;
+        if (plan.Waves > 1 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) || spell.PayOnEffect || spell.Role != BasicSpellRole.Attack || plan.Spells != null)) return false;
+        if (move && plan.Layout != ArrayLayout.Free)
+        {
+            var nodes = (InscribedNode[])d.Nodes.Clone();
+            for (int i = 1; i < nodes.Length; i++)
+            {
+                var p = nodes[0].Tile() + plan.Offset(i - 1, nodes.Length - 1);
+                nodes[i] = new InscribedNode(p.x, p.y);
+            }
+            if (nodes.Distinct().Count() != nodes.Length) return false;
+            d.Nodes = nodes;
+        }
+        if (move && plan.Layout != ArrayLayout.Free && d.Nodes.Any(p => !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(p))))) return false;
+        d.Pattern = plan;
+        d.Work = work;
+        d.Parents = new int[d.Nodes.Length];
+        d.Field = new ArrayField(d.Nodes);
+        d.Colors = null;
+        d.CastMaterial = null;
+        d.Marks = null;
+        d.RelayPoint = null;
+        RefreshNetwork(ref d);
+        if (d.Charge > d.Capacity || d.Connected != (1 << d.Nodes.Length) - 1 ||
+            plan.Zone is ArrayZone.Interior or ArrayZone.Exterior or ArrayZone.Border && d.Field.Faces == 0) return false;
+        d.Drawing = plan;
+        d.DrawingWork = work;
+        d.Revision++;
+        d.Turn = d.Outlet = 0;
+        d.Backward = false;
+        d.AbortWave();
+        d.SupplyPath = d.ReleasePath = 0;
+        d.Contact = null;
+        item.Set(d);
+        return true;
+    }
+}

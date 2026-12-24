@@ -47,6 +47,9 @@ internal static partial class WorldObjectSaveService
             part.Tool is > Crafting.DeviceTool.Empty and <= Crafting.DeviceTool.Cloth, "装配位置无效"));
         Component<Crafting.DeviceCarrier>("actor.deviceCarrier");
         Component<Crafting.InscribedDevice>("item.device", device => Require(device.Nodes is { Length: > 0 and <= Crafting.InscribedDevices.MaxNodes } &&
+            (device.Pattern == null || !device.Mobile && device.Pattern.Valid(device.Nodes.Length) &&
+                device.Remaining >= 0 && device.Remaining <= device.Pattern.Waves && device.Turn >= 0 &&
+                device.Turn < device.Nodes.Length && device.PreparingOutlet >= 0 && device.PreparingOutlet < device.Nodes.Length) &&
             device.Parts?.Length == device.Nodes.Length && (device.Fittings == null || device.Fittings.Length == Crafting.InscribedDevices.SlotCount) &&
             (device.FabricWear == null || device.FabricWear.Length == device.Nodes.Length && device.FabricWear.All(n => n is >= 0 and <= Crafting.InscribedDevices.FabricLife)) &&
             (device.Wear == null || device.Wear.Length == device.Nodes.Length && device.Wear.All(n => n is >= 0 and <= Crafting.InscribedDevices.Endurance)) &&

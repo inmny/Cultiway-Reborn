@@ -23,6 +23,7 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
         {
             if (device.Owner <= 0) return;
             InscribedDevices.Active.Add(item);
+            InscribedDevices.Observe(ref device, now);
             if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
             if (device.NextAt <= now) due.Add(item);
         });

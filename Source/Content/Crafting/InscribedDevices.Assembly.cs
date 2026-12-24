@@ -42,7 +42,7 @@ internal static partial class InscribedDevices
         if (IsSilk(slot)) device.Folded ^= 1 << index;
         else device.Lowered ^= 1 << index;
         device.Parents = new int[device.Nodes.Length];
-        device.Connected = Network(device);
+        RefreshNetwork(ref device);
         device.Revision++;
         item.Set(device);
         return true;
@@ -146,7 +146,7 @@ internal static partial class InscribedDevices
             !Options(owner, part, device.Mobile, slot).Contains(tool)) return false;
         if (slot == DeviceSlot.Core)
         {
-            float capacity = device.Cost * (part.IsNull ? 1 : 1 + part.GetComponent<MaterialLot>().Conduction);
+            float capacity = device.Storage * (part.IsNull ? 1 : 1 + part.GetComponent<MaterialLot>().Conduction);
             if (device.Charge > capacity) return false;
         }
         int node = NodeOf(slot);
@@ -168,7 +168,7 @@ internal static partial class InscribedDevices
             }
             else device.Wear[node] = part.IsNull ? Endurance : part.GetComponent<MaterialLot>().FittingWear;
             device.Parents = new int[device.Nodes.Length];
-            device.Connected = Network(device);
+            RefreshNetwork(ref device);
         }
         if (!Supports(device, device.Work)) StopWork(ref device);
         if (parts.All(value => value.IsNull)) device.Fittings = null;
@@ -209,13 +209,13 @@ internal static partial class InscribedDevices
                     {
                         if (attachment.Tool == DeviceTool.Rod) parent.Wear[node] = Endurance;
                         else parent.FabricWear[node] = FabricLife;
-                        parent.Connected = Network(parent);
+                        RefreshNetwork(ref parent);
                     }
                 }
-                if (attachment.Tool == DeviceTool.Cell && parent.Charge > parent.Cost)
+                if (attachment.Tool == DeviceTool.Cell && parent.Charge > parent.Storage)
                 {
-                    parent.Dissipated += parent.Charge - parent.Cost;
-                    parent.Charge = parent.Cost;
+                    parent.Dissipated += parent.Charge - parent.Storage;
+                    parent.Charge = parent.Storage;
                 }
                 parent.Revision++;
                 if (!Supports(parent, parent.Work)) StopWork(ref parent);
@@ -226,10 +226,10 @@ internal static partial class InscribedDevices
         if (!item.TryGetComponent(out InscribedDevice device) || device.Fittings == null) return;
         foreach (var part in device.Fittings) Release(item, part);
         device.Fittings = null;
-        if (device.Charge > device.Cost)
+        if (device.Charge > device.Storage)
         {
-            device.Dissipated += device.Charge - device.Cost;
-            device.Charge = device.Cost;
+            device.Dissipated += device.Charge - device.Storage;
+            device.Charge = device.Storage;
         }
         device.Revision++;
         StopWork(ref device);

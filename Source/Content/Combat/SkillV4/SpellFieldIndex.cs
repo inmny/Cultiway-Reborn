@@ -29,6 +29,10 @@ internal sealed class SpellFieldIndex
     {
         previousFeet.Remove(id);
         currentFeet.Remove(id);
+        if (this != Main) return;
+        foreach (var item in Crafting.InscribedDevices.Active)
+            if (!item.IsNull && item.TryGetComponent(out Crafting.InscribedDevice d))
+                d.Field?.Motion?.Forget(id);
     }
 
     internal Vector3 PreviousFoot(Actor actor, Vector3 foot)

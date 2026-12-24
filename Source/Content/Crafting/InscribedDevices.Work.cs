@@ -62,6 +62,27 @@ internal static partial class InscribedDevices
             if (body == null) return false;
             ReturnCargo(ref device, owner.Base, body);
         }
+        if (device.Pattern != null)
+        {
+            // 撤图时阵盘保留可容纳的部分，多出的净灵回到阵眼地格；放不下则暂缓撤图。
+            float excess = device.Charge - device.Cost * (device.Capacity / device.Storage);
+            if (excess > 0)
+            {
+                var origin = device.Nodes[0];
+                int cell = WorldWakanService.GetTileId(origin.x, origin.y);
+                if (WorldWakanService.MaximumValue - WorldWakanService.GetClean(cell) < excess) return false;
+                WorldWakanService.AddClean(cell, excess);
+                device.Charge -= excess;
+            }
+        }
+        device.Pattern = null;
+        device.Field = null;
+        device.Colors = null;
+        device.Marks = null;
+        device.CastMaterial = null;
+        device.RelayPoint = null;
+        device.AbortWave();
+        device.Revision++;
         device.Work = job;
         device.SiteCursor = 0;
         device.Maintain = job == DeviceWork.Repair;
@@ -76,6 +97,12 @@ internal static partial class InscribedDevices
         device.Contact = null;
         device.LastRelease = now;
         device.Outlet = outlet;
+        device.Turn = outlet;
+        if (device.Pattern?.Order == ArrayOrder.Alternate)
+        {
+            if (outlet == device.Nodes.Length - 1) device.Backward = true;
+            if (outlet == 1) device.Backward = false;
+        }
         device.ReleasePath = device.Route(outlet);
         device.Wear[outlet]++;
         if (outlet > 0 && cost > 0)
@@ -90,7 +117,8 @@ internal static partial class InscribedDevices
             if (!rod.IsNull) rod.GetComponent<MaterialLot>().FittingWear = device.Wear[outlet];
             if (!silk.IsNull) silk.GetComponent<MaterialLot>().FittingWear = device.FabricWear?[outlet] ?? 0;
         }
-        if (device.Broken(outlet)) device.Connected = Network(device);
+        if (device.Broken(outlet) || device.Torn(outlet)) RefreshNetwork(ref device);
+        device.Spent += cost;
         device.Charge = Mathf.Max(0, device.Charge - cost);
         device.Released++;
         device.NextAt = now + 1.5;
@@ -134,14 +162,16 @@ internal static partial class InscribedDevices
     {
         var root = device.Nodes[0];
         int sink = WorldWakanService.GetTileId(root.x, root.y);
-        for (int i = 1; i < device.Nodes.Length; i++)
+        for (int step = 0; step < device.Nodes.Length; step++)
         {
-            if ((device.Connected & (1 << i)) == 0) continue;
+            int i = device.Pattern == null ? step : NextOutlet(device, step);
+            if (i <= 0 || (device.Connected & (1 << i)) == 0) continue;
             var node = device.Nodes[i];
             int source = WorldWakanService.GetTileId(node.x, node.y);
             float delivered = Relay(source, sink, device.Parts[i].Conduction, device.Parents, i, out float loss);
             if (delivered <= 0) continue;
             device.Dissipated += loss;
+            device.Delivered += delivered;
             device.SupplyPath = device.Route(i);
             device.LastSupply = now;
             Commit(ref device, i, 0, now);
@@ -156,7 +186,9 @@ internal static partial class InscribedDevices
         if (device.Charge < 1) return;
         for (int step = 1; step <= device.Nodes.Length; step++)
         {
-            int i = (device.Outlet + step) % device.Nodes.Length;
+            int i = device.Pattern == null || device.Pattern.Order == ArrayOrder.Nearest
+                ? (device.Outlet + step) % device.Nodes.Length : NextOutlet(device, step - 1);
+            if (i < 0) continue;
             if ((device.Connected & (1 << i)) == 0 || !device.Emits(i)) continue;
             var node = device.Nodes[i];
             var p = Center(node);
@@ -191,7 +223,7 @@ internal static partial class InscribedDevices
                     if (unit == null || unit.isRekt() || !unit.isAlive() || (unit.current_position - p).sqrMagnitude > 16 ||
                         ModClass.I.SubWorldManager?.TryGetVisitor(unit.id, out _, out _) == true ||
                         !GroundCoverageV4.Clear(null, p, unit.current_position)) continue;
-                    if (!Affect(device.Work, owner, unit)) continue;
+                    if (!Accepts(device, unit) || !Affect(device.Work, owner, unit)) continue;
                     worked = true;
                     break;
                 }
@@ -247,8 +279,21 @@ internal static partial class InscribedDevices
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Work != DeviceWork.Ward ||
                 device.Owner <= 0 || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
+            // 先排除远处受击，再检查本次阵路。默认范围仍是每个节点周围四格。
+            bool local = device.Pattern == null || device.Pattern.Zone == ArrayZone.Reach;
+            float radius = local ? 4.01f : Reach + 4f;
+            bool nearby = false;
+            for (int i = 0; i < device.Nodes.Length; i++)
+                if ((Center(device.Nodes[i]) - self.current_position).sqrMagnitude <= radius * radius)
+                {
+                    nearby = true;
+                    break;
+                }
+            if (!nearby) continue;
+            RefreshNetwork(ref device);
+            if (!InDomain(device, self.current_position)) continue;
             int outlet = -1;
-            float best = 16.01f;
+            float best = local ? 16.01f : radius * radius;
             for (int i = 0; i < device.Nodes.Length; i++)
             {
                 if ((device.Connected & (1 << i)) == 0 || !device.Emits(i)) continue;
@@ -262,8 +307,6 @@ internal static partial class InscribedDevices
             Actor owner = World.world.units.get(device.Owner);
             if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item) ||
                 self != owner && !SkillTargetRelationResolver.IsFriendly(owner, self)) continue;
-            device.Connected = Network(device);
-            if ((device.Connected & (1 << outlet)) == 0 || !device.Emits(outlet)) continue;
             float shield = device.Charge * 5;
             float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref shield, target);
             if (absorbed <= 0) return;

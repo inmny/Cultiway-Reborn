@@ -155,3 +155,73 @@ Cultiway.Inspect.Tool.Cloth,符布,Inscribed cloth
 Cultiway.Inspect.TogglePart,姿态,Position
 Cultiway.Inspect.Fold,收起,Fold
 Cultiway.Inspect.Unfold,展开,Unfold
+Cultiway.Inspect.Diagram,阵图,Array
+Cultiway.Inspect.ChoosePattern,布设与推演,Plan formation
+Cultiway.Inspect.Diagram.Gather,聚灵阵,Gathering
+Cultiway.Inspect.Diagram.Shield,护山大阵,Mountain guard
+Cultiway.Inspect.Diagram.Cycle,五行轮转阵,Five phases
+Cultiway.Inspect.Diagram.Storm,天雷诛邪阵,Thunderfall
+Cultiway.Inspect.Need.Gather,三旗起 · 轮流取灵,3+ flags / Draw in turn
+Cultiway.Inspect.Need.Shield,三旗起 · 围合护身,3+ flags / Enclose allies
+Cultiway.Inspect.Need.Cycle,五旗及五行攻术,5 flags and 5 elements
+Cultiway.Inspect.Need.Storm,四旗及雷系攻术,4 flags and lightning
+Cultiway.Inspect.Customize,自行推演,Customize
+Cultiway.Inspect.Plain,撤图保留阵位,Clear plan
+Cultiway.Inspect.ApplyPattern,按图重布,Apply layout
+Cultiway.Inspect.Discard,放弃试排,Discard
+Cultiway.Inspect.LiveFaces,有效分区,Live sectors
+Cultiway.Inspect.Layout,阵形,Layout
+Cultiway.Inspect.Layout.Free,沿用原位,Keep positions
+Cultiway.Inspect.Layout.Ring,环形,Ring
+Cultiway.Inspect.Layout.Grid,方格,Grid
+Cultiway.Inspect.Layout.Line,横列,Line
+Cultiway.Inspect.Layout.Arc,扇形,Fan
+Cultiway.Inspect.Layout.DoubleRing,双环,Double ring
+Cultiway.Inspect.ArrayRadius,布阵半径,Radius
+Cultiway.Inspect.Links,供能路线,Supply paths
+Cultiway.Inspect.Links.Network,自动连通,Network
+Cultiway.Inspect.Links.Spokes,直连阵眼,Spokes
+Cultiway.Inspect.Links.Chain,逐旗相接,Chain
+Cultiway.Inspect.Links.Wheel,环线与辐条,Wheel
+Cultiway.Inspect.Zone,阵域,Area
+Cultiway.Inspect.Zone.Reach,原有范围,Original range
+Cultiway.Inspect.Zone.Interior,阵内,Interior
+Cultiway.Inspect.Zone.Border,阵界,Border
+Cultiway.Inspect.Zone.Lines,阵线,Links
+Cultiway.Inspect.Zone.Core,阵眼附近,Core
+Cultiway.Inspect.Zone.Posts,阵旗附近,Flags
+Cultiway.Inspect.Zone.Exterior,阵外三格,Outer band
+Cultiway.Inspect.Order,阵势,Order
+Cultiway.Inspect.Order.Nearest,就近,Nearest
+Cultiway.Inspect.Order.Rotate,顺转,Forward
+Cultiway.Inspect.Order.Reverse,逆转,Reverse
+Cultiway.Inspect.Order.Alternate,往复,Alternating
+Cultiway.Inspect.Order.Centre,阵眼出手,Core
+Cultiway.Inspect.Failure,破阵后,On breach
+Cultiway.Inspect.Failure.Local,局部失效,Leave gap
+Cultiway.Inspect.Failure.Rejoin,尝试重连,Reconnect
+Cultiway.Inspect.Failure.Closed,全阵停运,Shut down
+Cultiway.Inspect.Waves,波次,Waves
+Cultiway.Inspect.WaveInterval,间隔秒数,Interval
+Cultiway.Inspect.Inflow,累计聚灵,Delivered
+Cultiway.Inspect.Outflow,累计消耗,Spent
+Cultiway.Inspect.AssignSpell,选用已学术,Bind a spell
+Cultiway.Inspect.RestorePattern,上次阵图,Last plan
+Cultiway.Inspect.CopyPattern,借鉴阵图,Copy layout
+Cultiway.Inspect.BackToPlan,返回试排,Back to plan
+Cultiway.Inspect.UseSeal,改用封存术,Use inscription
+Cultiway.Inspect.Signal,触发时机,Trigger
+Cultiway.Inspect.Signal.Pulse,按阵务,By task
+Cultiway.Inspect.Signal.Enter,进入阵域,On entry
+Cultiway.Inspect.Signal.Exit,离开阵域,On exit
+Cultiway.Inspect.Signal.Cross,穿越阵线,On crossing
+Cultiway.Inspect.Mount,阵内出口,Relay
+Cultiway.Inspect.Mount.Fixed,原阵位,Fixed
+Cultiway.Inspect.Mount.Owner,跟随阵主,Owner
+Cultiway.Inspect.Mount.Companion,契约灵兽,Companion
+Cultiway.Inspect.Mount.Carrier,随行机架,Carrier
+Cultiway.Inspect.Mount.Dharma,战斗法相,Manifestation
+Cultiway.Inspect.Mount.Ally,协作友方,Ally
+Cultiway.Inspect.ShareSeat,协同布阵,Cooperation
+Cultiway.Inspect.AllowSharing,允许友阵借位,Offer relay
+Cultiway.Inspect.StopSharing,收回借位,Stop sharing

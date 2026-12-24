@@ -1,0 +1,308 @@
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+// 以同一镜头比较四份阵图。默认跑护山，替换模板标记可单独录制各阵。
+string key = "__CASE__";
+if (key.StartsWith("__")) key = "Shield";
+bool record = "__RECORD__" == "true";
+int offset = key switch { "Gather" => 161, "Shield" => 130, "Cycle" => 95, "Storm" => 60,
+    _ => throw new Exception("未知阵图") };
+bool shield = key == "Shield", storm = key == "Storm", gather = key == "Gather";
+int flags = key == "Cycle" ? 5 : shield ? 4 : 6;
+var starting = World.world.GetTileSimple(68, offset);
+for (int y = offset-12; y <= offset+12; y++)
+    for (int x = 48; x <= 88; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, storm ? "v4.lightning" : "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+void Move(int dx)
+{
+    var loc = World.world.GetTile(starting.x + dx, starting.y);
+    actor.current_position = new Vector2(loc.x + .5f, loc.y + .5f);
+    actor.setCurrentTile(loc);
+    actor.updatePos();
+}
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+var camera = World.world.camera;
+camera.transform.position = new Vector3(starting.x + .5f, starting.y + 1.7f, camera.transform.position.z);
+float zoom=key=="Cycle"?7f:storm?9.4f:8.5f;
+MoveCamera.instance.forceZoom(zoom);
+camera.orthographicSize = zoom;
+World.world.setZoomOrthographic(zoom);
+Config.ui_main_hidden = true;
+await Frames(22);
+Move(0);
+var array = Seal();
+Check(Run("Spell", array) != null, "封存术无法投送");
+Check((bool)Run("Place", owner, array, Stock(), false), "阵眼建立失败");
+Check((float)Field(array, "Charge") == 0, "空阵未经供给就有灵力");
+var spare = Stock();
+Check(!(bool)Run("Place", owner, array, spare, false) && spare.IsAvailable(), "重复阵位被扣料");
+Move(6);
+Check((bool)Run("Place", owner, array, spare, false), "阵旗未接通");
+Check((int)Field(array, "Connected") == 3, "支路未通");
+var cells = Field(array, "Nodes");
+var gap = World.world.GetTile(starting.x + 3, starting.y);
+var ground = gap.main_type;
+var top = gap.top_type;
+gap.setTileTypes(TileLibrary.deep_ocean, null);
+Check((int)Run("Connected", cells, null) == 1, "断地仍在导通");
+gap.setTileTypes(ground, top);
+Check((int)Run("Connected", cells, null) == 3, "恢复地面未导通");
+void Stand(int x,int y)
+{
+    var tile=World.world.GetTile(starting.x+x,starting.y+y);
+    actor.current_position=new Vector2(tile.x+.5f,tile.y+.5f);
+    actor.setCurrentTile(tile);actor.updatePos();
+}
+for(int i=2;i<=flags;i++){
+    Stand(-i,2);
+    Check((bool)Run("Place",owner,array,Stock(),false),"旗位 "+i);
+}
+var library = (System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
+var design = library.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==key);
+var make=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+int rev()=>(int)Field(array,"Revision");
+bool Arrange()=>(bool)Run("Arrange",owner,array,rev(),design);
+if(key=="Cycle"){
+    Check(!Arrange(),"缺少术式仍能布阵");
+    foreach(var id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
+        Check((bool)make.Invoke(null,new object[]{owner,id}),"未学 "+id);
+}
+var frozen=new BaseStats();
+frozen.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.FormationFilm") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.FormationFilm").SetStats(frozen).SetDuration(10000).Build();
+void Pin(Actor a){
+    Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,hold,10000f,a);
+    a.cancelAllBeh();a.attack_timer=999;a.stopMovement();a.stopForce();a.updateStats();
+}
+Stand(shield ? 3 : -10,shield ? 1 : -5); Pin(actor);
+Actor target=actor;
+if(!gather && !shield){
+    int dx=storm ? 2 : -2;
+    var p=World.world.GetTile(starting.x+dx,starting.y+1);
+    target=World.world.units.createNewUnit("wolf",p,pAdultAge:true);
+    World.world.units.checkContainer();
+    target.addTrait("super_health");Pin(target);
+    target.current_position=new Vector2(p.x+.5f,p.y+.5f);target.setCurrentTile(p);target.updatePos();
+    target.data.health=target.getMaxHealth();actor.addAggro(target);target.addAggro(actor);
+}
+var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-"+key);
+Directory.CreateDirectory(output);
+var log=new System.Collections.Generic.List<object>();
+var hits=new System.Collections.Generic.List<object>();
+var damage=new System.Collections.Generic.List<int>();
+var order=new System.Collections.Generic.List<int>();
+int cell=WorldWakanService.GetTileId(starting.x,starting.y);
+for(int x=-9;x<=9;x++)for(int y=-9;y<=9;y++)
+    WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x+x,starting.y+y),80);
+WorldWakanService.SetClean(cell,0);
+World.world.console.Hide();
+await Frames(16);
+int frames=0;
+void Capture(){
+    if(record) Screen.Capture(Path.Combine(output,frames.ToString("D5")+".png"));
+    frames++;
+}
+Capture();
+await Frames(3);
+Check(Arrange(),"未能应用 "+key);
+int faces(){
+    object f=Field(array,"Field");
+    return (int)f.GetType().GetField("Faces",bf).GetValue(f);
+}
+Check(faces()==flags,"未围合 "+faces());
+await Frames(4);
+void Fold(){
+    var slot=devices.GetMethod("FlagSlot",bf).Invoke(null,new object[]{1,false});
+    Check((bool)Run("Fold",owner,array,rev(),slot),"折旗失败");
+}
+void Hit(double when){
+    actor.finishStatusEffect("invincible");actor.updateStats();
+    int hp=actor.getHealth();
+    var old=Field(array,"Charge");
+    var impact=ElementComposition.Static.Fire;
+    owner.GetHit(12,ref impact,null,ignore_damage_reduction:true,attacker_power_level_override:20f);
+    damage.Add(hp-actor.getHealth());
+    hits.Add(new{when,hp,after=actor.getHealth(),old,charge=Field(array,"Charge"),facets=faces()});
+}
+var transfers=new System.Collections.Generic.List<object>();
+double Now()=>World.world.getCurWorldTime();
+double begin=Now();int step=0;
+int first=target.getHealth();
+int last=0;
+double until=gather?9.3:shield?7.65:storm?9.12:10.6;
+double previous=-1;
+Config.paused=false;
+try{
+for(int i=0;i<1600;i++){
+    double elapsed=Now()-begin;
+    if(elapsed-previous<.035){await Game.NextFrame();continue;}
+    previous=elapsed;
+    if(shield){
+        if(step==0&&elapsed>1.3){Hit(elapsed);step++;}
+        if(step==1&&elapsed>2.6){Fold();step++;}
+        if(step==2&&elapsed>3.55){Hit(elapsed);step++;}
+        if(step==3&&elapsed>4.85){Fold();step++;}
+        if(step==4&&elapsed>6.15){Hit(elapsed);step++;}
+    }
+    if(storm && step==0 && (int)Field(array,"Remaining")>0 && Now()-(double)Field(array,"BeginAt")>.95){
+        Fold();Check(faces()==0 && (int)Field(array,"Remaining")==0 && (double)Field(array,"Spent")==0,"破阵未撤回蓄势");step++;
+    }
+    if(storm && step==1 && elapsed>3.65){Fold();step++;}
+    int count=(int)Field(array,"Released");
+    int node=(int)Field(array,"Outlet");
+    float charge=(float)Field(array,"Charge");
+    float root=WorldWakanService.GetClean(cell);
+    float loss=(float)Field(array,"Dissipated");
+    if(last!=count){order.Add(node);transfers.Add(new{elapsed,count,node,root,loss,delivered=Field(array,"Delivered"),spent=Field(array,"Spent"),material=Field(array,"CastMaterial")});last=count;}
+    log.Add(new{elapsed,hp=target.getHealth(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
+        spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
+        age=Now()-(double)Field(array,"BeginAt"),
+        left=Field(array,"Remaining"),spell=Field(array,"CastMaterial"),step,root,loss});
+    Capture();
+    if(elapsed>until || !target.isAlive())break;
+    await Game.NextFrame();
+}
+}finally{Config.paused=true;await Frames(6);Config.ui_main_hidden=false;}
+var result=new{key,output,first,final=target.getHealth(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
+    count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
+File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result,log}));
+double paid = (double)Field(array,"Spent");
+var field = Field(array, "Field");
+var crossing = field.GetType().GetMethod("Crosses",bf);
+object Data() { object[] values={null};read.Invoke(array,values);return values[0]; }
+var origin = new Vector2(starting.x+.5f,starting.y+.5f);
+bool Pass(Vector2 from,Vector2 to) => (bool)crossing.Invoke(field,new object[]{Data(),origin+from,origin+to});
+if(shield)
+{
+    Check(damage.SequenceEqual(new[]{0,12,0}) && Math.Abs(paid-4.8)<.001,"完整、破口、恢复的承伤不符");
+    Check(Pass(new Vector2(-8,1),new Vector2(8,1)) && !Pass(new Vector2(1,5),new Vector2(5,1)),
+        "穿越和贴边判定不符");
+}
+if(gather)
+    Check(order.SequenceEqual(Enumerable.Range(1,flags)) && paid==0 && (double)Field(array,"Delivered")>0 &&
+        Math.Abs((double)Field(array,"Delivered")-(float)result.loss*9)<.001, "净灵或损耗不符");
+if(storm)
+    Check(step==2 && order.Count==3 && paid==3*(float)Field(array,"Cost") && result.final<first,"天雷放行或付款不符");
+if(key=="Cycle")
+    Check(order.SequenceEqual(Enumerable.Range(1,5)) && result.final<first &&
+        ((string[])Field(array,"Colors")).SequenceEqual(new[]{"metal","water","wood","fire","earth"}),"轮转顺序错误");
+Run("Recall",array);
+Check((long)Field(array,"Owner")==0,"召回失败");
+return result;
