@@ -120,6 +120,9 @@ public sealed partial class Narrator
         }
         string where = includePlace && style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
+        if (f.Kind is "Fortune" or "IllFortune")
+            return name + where + (f.Kind == "Fortune" ? "转危为安" : "遭逢厄运") +
+                "（" + ("Cultiway.Profile.Fortune" + f.Subject).Localize() + "）";
         if (f.Kind == "Request") return name + where + "求取" + (f.Subject switch
         {
             "Herb" => "药材", "Metal" => "炼器材料", _ => "炼制所需的材料"

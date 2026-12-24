@@ -89,7 +89,7 @@ public class BehCraftTalisman : BehaviourActionActor
         }
         Crafting.MaterialWorkshop.Inscribe(ae, item);
         int outputCount = item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
-            ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier),
+            ArtifactProductionService.ResolveOutputCount(ae, result.YieldMultiplier),
             1 + Mathf.FloorToInt(xian.wakan / wakan_to_take));
         if (outputCount > 1) WakanResourceService.Spend(ae, ref xian, (outputCount - 1) * wakan_to_take);
         IHasInventory receiver = pObject.city != null && Randy.randomChance(0.6f)

@@ -453,3 +453,29 @@ Cultiway.Style.Family.Map,地图交互,Map
 Cultiway.Style.Family.Hud,附体战斗,Possession
 Cultiway.Style.Sample,试排样张,Sample
 Cultiway.Style.Saved,已收藏,Saved
+
+cultiway_fortune_layer,望气,Fortune
+cultiway_fortune_layer_description,青为平野地运，金为灵脉，紫为城运。越亮越充盈。,Jade shows land · gold shows veins · violet shows towns. Brighter means fuller.
+Cultiway.Profile.Fortune,气运,Fortune
+Cultiway.Profile.FortuneBorn,命数 {0:0} · 厄运 {1:0.#},Potential {0:0} · Burden {1:0.#}
+Cultiway.Profile.FortuneSources,天地与庇护,Local reserves
+Cultiway.Profile.FortuneSourceValues,天 {0:0%} · 地 {1:0%} · 人 {2:0%},Sky {0:0%} · Land {1:0%} · Group {2:0%}
+Cultiway.Profile.FortuneLast,近来运程,Last turn
+Cultiway.Profile.FortuneNone,尚无转折,None recorded
+Cultiway.Profile.FortuneChange,{0}年 · {1} · {2:+0.#;-0.#;0},Y{0} · {1} · {2:+0.#;-0.#;0}
+Cultiway.Profile.FortuneAsk,借地祈福,Seek a blessing
+Cultiway.Profile.FortuneOffer,每月一次 · 最多借取十点地运,Once a month · up to 10 local points
+Cultiway.Profile.FortunePractice,修行,Practice
+Cultiway.Profile.FortuneBreakthrough,破境,Breakthrough
+Cultiway.Profile.FortuneStudy,悟道,Study
+Cultiway.Profile.FortuneCraft,制作,Crafting
+Cultiway.Profile.FortuneDefense,交锋,Combat
+Cultiway.Profile.FortuneSurvival,避劫,Survival
+Cultiway.Profile.FortuneContest,争机,Contest
+Cultiway.Profile.FortuneBlood,血脉,Bloodline
+Cultiway.Profile.FortuneGrowth,繁育,Growth
+Cultiway.Profile.FortuneDiscovery,发现,Discovery
+Cultiway.Profile.FortuneBlessing,祈福,Blessing
+Cultiway.Profile.FortuneUsed,已祈福 · 一个月后可再借,Blessed · available next month
+Cultiway.Profile.FortuneFull,气运已满,Fortune is full
+Cultiway.Profile.FortuneDry,当地暂无可借地运,No reserve here

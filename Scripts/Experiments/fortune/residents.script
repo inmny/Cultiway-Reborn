@@ -1,0 +1,74 @@
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Content;
+using Cultiway.Core.Components;
+using Cultiway.Content.Autonomy;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using HarmonyLib;
+if (!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception();
+Game.Resume();
+Config.paused=true;
+var registry=typeof(People).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister");
+object Run(string name,params object[] args)=>AccessTools.Method(registry,name).Invoke(null,args);
+void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+World.world.save_manager.loadWorld(@"__SAMPLE__");
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+Config.paused=true;
+var city = World.world.cities.list.OrderByDescending(t => t.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+long id = World.world.map_stats.id_unit;
+double now = World.world.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var info = new JObject
+{
+    ["People"] = 100000000,
+    ["Year"] = WorldCalendar.Year(now) - 28,
+    ["Subspecies"] = model.subspecies.id,
+    ["Species"] = model.asset.id,
+    ["Lifespan"] = 150,
+    ["Adult"] = 15
+};
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = new JArray(info), ["Month"] = month }.ToString());
+Run("Clear");
+var live = (Actor)Run("OpenMember", city, id);
+var owner = live.GetExtend();
+
+var q=Qiyun.Read(owner,out var cap);
+q.Value=13;q.Burden=9;q.Sequence=421;q.Blessed=true;
+owner.E.GetComponent<Qiyun>()=q;
+var svc = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+object Blocked() => AccessTools.Method(svc, "BlockedBy").Invoke(null, new object[] { owner });
+Check(Blocked() == null, "无法归还 " + Blocked());
+var book = Run("Local", city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry, "Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(info.ToString(), row);
+Check((bool)Run("ReturnResident", live, city, book, row, month), "归还");
+Check(!(bool)Run("ReturnResident", live, city, book, row, month), "重复交还");
+
+long townId=city.id;
+for(int n=0;n<10;n++)await Game.NextFrame();
+var baseline=World.world.units.Count;
+var people=People.Town(city,"age");
+var query=people.QueryAsync("age",10);
+await Game.WaitUntil(()=>query.IsCompleted,3600);
+Check(query.Result.Matched>=100000000 && World.world.units.Count==baseline,"批量名册");
+var folder=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+var field=FortuneWorld.Current;
+field.Heaven.Stock=new FortuneBalance{Capacity=800,Value=321.5};
+var old=field.Heaven.Stock.Value;
+var runner=registry.Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+await Game.WaitUntil(()=>(bool)runner.GetProperty("IsAtCycleBoundary").GetValue(runner.GetProperty("Instance").GetValue(null)),3600);
+Cultiway.Content.Testing.SimulationLab.SaveSample(folder,new JObject());
+World.world.save_manager.loadWorld(folder);
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+Check(!ReferenceEquals(field,FortuneWorld.Current) && Math.Abs(FortuneWorld.Current.Heaven.Stock.Value-old)<.001,"世界余额");
+Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count==0,"跳过资料");
+city=World.world.cities.get(townId);
+var returned=((Actor)Run("OpenMember",city,id)).GetExtend();
+var read=Qiyun.Read(returned,out _);
+Check(read.Value==13 && read.Sequence==421 && read.Burden==9 && read.Blessed,"切层 "+Newtonsoft.Json.JsonConvert.SerializeObject(read));
+return new {townId,id,read.Value,read.Burden,read.Sequence,query.Result.Matched,baseline,old,bytes=new System.IO.FileInfo(System.IO.Path.Combine(folder,"map.wbox")).Length};

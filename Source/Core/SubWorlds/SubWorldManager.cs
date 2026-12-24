@@ -329,7 +329,7 @@ internal sealed partial class SubWorldManager
                 else runtime.RunTick();
                 if (runtime.AllowsVisitors && visitors.Count > 0 && runtime.Combat == null && runtime.Clock.LocalTime >= runtime.Battle.NextEncounter)
                     Content.SubWorlds.SubWorldSimulation.MeetResidents(this, runtime);
-                Content.SubWorlds.SubWorldSimulation.AdvancePursuit(this, runtime);
+                Content.SubWorlds.SubWorldSimulation.AfterTick(this, runtime);
                 ProcessWithdrawals(runtime);
                 again |= runtime.Clock.HasPendingTick && round + 1 < runtime.Clock.Profile.max_ticks_per_frame;
             }

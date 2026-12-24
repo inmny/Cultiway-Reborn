@@ -17,5 +17,7 @@ internal sealed class SpiritVeinMonthlySystem : BaseSystem
             manager.Wonders.UpdateMonth();
             manager.UpdateMonth();
         }
+        if (SimulationTime.Months > 0 || FortuneWorld.Current.Heaven.Stock.Capacity == 0)
+            FortuneWorld.Current.Advance(manager);
     }
 }

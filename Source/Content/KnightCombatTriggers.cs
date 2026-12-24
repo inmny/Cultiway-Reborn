@@ -100,7 +100,7 @@ public static class KnightCombatTriggers
     {
         if (!self.HasCultisys<Knight>()) return;
         var evasion = self.Base.stats[BaseStatses.KnightEvasion.id];
-        if (evasion <= 0f || !Randy.randomChance(evasion)) return;
+        if (evasion <= 0f || !Fortune.Chance(self, FortuneUse.Defense, evasion)) return;
 
         damage = 0f;
         if (self.Base.is_visible)

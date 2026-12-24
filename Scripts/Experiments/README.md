@@ -287,3 +287,18 @@ python3 Scripts/Experiments/compare_performance.py before after comparison.json 
 ### 共用空间导航
 
 先启动独立游戏，用 `python3 Scripts/Experiments/navigation.py <输出目录>` 生成双城输入并运行九组场景。`--source <双城存档目录>` 复用第一次的 `world`，`--cases routes worlds barrier` 可单跑部分。复核旧版时从新版工作树运行同一脚本，传 `--game-root <旧版工作树> --baseline` 选择已经启动的旧版副本。两版分别输出到独立目录，核对 `navigation.json` 的输入指纹。旧版模式保留失败并跳过新增的所有权与工作区专测。脚本会载入试验地图，运行期间由工具控制暂停。口径见[共用空间导航](../../Doc/规划/共用空间导航.md)。
+
+## 气运同档对照
+
+按常规流程在独立副本中启动游戏。在包含实验脚本的工作树用同一输出目录，先 prepare 一次，分别用基线和新实现启动游戏，在对应版本上运行 before 和 after。若基线不含新脚本，只带入实验驱动与 run 的 daySeconds 参数。日长使用正式日历入口，不跳年月。每次切换源码须重启。最后重启游戏后用 reload 读回两个新存档。脚本会切换世界、预置人物和改动副本，不能连接玩家游戏。
+
+```sh
+python3 Scripts/Experiments/fortune/verify.py prepare "$DEV_WORKDIR/fortune"
+python3 Scripts/Experiments/fortune/verify.py before "$DEV_WORKDIR/fortune"
+python3 Scripts/Experiments/fortune/verify.py after "$DEV_WORKDIR/fortune"
+python3 Scripts/Experiments/fortune/verify.py compare "$DEV_WORKDIR/fortune"
+python3 Scripts/Experiments/fortune/verify.py check "$DEV_WORKDIR/fortune"
+python3 Scripts/Experiments/fortune/verify.py reload "$DEV_WORKDIR/fortune"
+```
+
+完整验收口径见[天地人气运](../../Doc/规划/化神阶段/天地人气运.md)。check 顺序运行并行与数学检查、地域和组织、人物志与地图、正式进阶与生产、跨界以及亿人名册。检查脚本由驱动替换输入占位符。compare 以存档摘要、速度、时长、日长、随机种子配对。样本目录中的 sample.json 是实验元数据，存储统计不含此文件。

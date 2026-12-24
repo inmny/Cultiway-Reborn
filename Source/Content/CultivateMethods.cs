@@ -577,7 +577,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ThunderMaximumRate,
             ThunderBaseRate * strengthFactor * Mathf.Pow(similarity, 4f));
         float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds);
-        if (probability <= 0f || !Randy.randomChance(probability)) return;
+        if (probability <= 0f || !Fortune.Chance(actor, FortuneUse.Practice, probability)) return;
 
         PatchLightning.ExecuteTrackedSkyLightning(
             actor.Base.data.id,

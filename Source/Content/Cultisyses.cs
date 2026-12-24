@@ -96,6 +96,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         ActorExtend.RegisterActionOnNewCreature(actor => RecheckAvailableCultisyses(actor));
         ProgressionLifecycle.RegisterCommitted(Crafting.PlantEvolution.Breakthrough);
         ProgressionLifecycle.RegisterCommitted(ActorChronicle.OnProgression);
+        ProgressionLifecycle.RegisterCommitted(Fortune.OnAdvance);
         ProgressionLifecycle.RegisterCommitted(BreakthroughVisualTrigger.OnProgressionCommitted);
     }
 

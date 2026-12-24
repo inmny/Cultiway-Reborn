@@ -1,4 +1,5 @@
 // 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using Qiyun = Cultiway.Core.Components.Qiyun;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -89,7 +90,15 @@ Actor Place(bool pursuing, CoreFormationAtomAsset atom)
     actor.setHealth(actor.getMaxHealth());
     owner.GetCultisys<Xian>().wakan = 400;
     actor.setMana(0);
+    var fortune = Qiyun.Read(owner, out var capacity);
+    fortune.Value = capacity * .4f;
+    fortune.Burden = 7;
+    fortune.Sequence = 193;
+    owner.E.GetComponent<Qiyun>() = fortune;
     Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    var arrived = Qiyun.Read(owner, out _);
+    Check(arrived.Value == fortune.Value && arrived.Sequence == 193 && arrived.Burden == 7,
+        "穿门不能重新授予个人气运");
     // 两方必须有实际的直射通路，随机门位的山墙不能影响跨层时钟对照。
     var terrain = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[]{root}, null);
     var origin = (Vector3)Call(root,"GetTileCenter",portal);
@@ -133,6 +142,11 @@ async Task WaitHere(double dt)
     await Game.WaitUntil(() => Now(upper) >= end, 3200);
 }
 await WaitHere(1.2);
+var localFortune = FortuneWorld.Current.Spaces[(long)Read(root, "InstanceId")];
+double localBefore = localFortune.Land.Stock.Value;
+double blessing = Fortune.Bless(role);
+Check(blessing > 0 && Math.Abs(localBefore - blessing - localFortune.Land.Stock.Value) < .001 &&
+    Fortune.Bless(role) == 0, "洞天祈福必须只从当地取用一次");
 float stored = Reserve();
 Check(stored > 0 && Math.Abs(100 - stored - (float)Read(layer, "Available")) < .005f,
     "当地储备没有对应当地扣款 " + stored + " 余量 " + Read(layer, "Available"));
@@ -183,12 +197,17 @@ try
     var before = Health();
     var local = Now(upper);
     float frozen = Reserve();
+    double pausedLand = localFortune.Land.Stock.Value;
+    var pausedFortune = Qiyun.Read(role, out _);
     Config.paused = false;
     await Game.WaitUntil(() => World.world.getCurWorldTime() > world + 2, 800);
     Config.paused = true;
+    var unchanged = Qiyun.Read(role, out _);
+    Check(pausedLand == localFortune.Land.Stock.Value && pausedFortune.Value == unchanged.Value &&
+        pausedFortune.Sequence == unchanged.Sequence, "停表时不得从主图收运");
     Check(local == Now(upper) && frozen == Reserve(), "暂停的内景仍然在储灵");
     Check(before.SequenceEqual(Health()), "恢复主图后，访客或留守者发生跨界扣血");
-    return new { sword = seen[0], charge = seen[1], stored, frozen, before, after = Health() };
+    return new { blessing, pausedLand, sword = seen[0], charge = seen[1], stored, frozen, before, after = Health() };
 }
 finally
 {

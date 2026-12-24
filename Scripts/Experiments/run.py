@@ -40,7 +40,7 @@ def dev(name, *command):
 
 def validate(plan):
     allowed = {'mode','template','people','tiles','prepare','execute','goal','sample','detail','focus',
-               'speed','seed','every','keep','seconds','rates','save','timeout','fixedStep','largeStep'}
+               'speed','seed','every','keep','seconds','rates','save','timeout','daySeconds','fixedStep','largeStep'}
     if set(plan) - allowed:
         raise ValueError(f'未知参数 {sorted(set(plan)-allowed)}')
     mode = plan['mode']

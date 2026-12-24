@@ -40,12 +40,12 @@ public static class ArtifactProductionService
     }
 
     /// <summary>把连续产量倍率解析为本次实际产出数；小数部分按概率产生额外一件。</summary>
-    public static int ResolveOutputCount(float yieldMultiplier)
+    public static int ResolveOutputCount(ActorExtend producer, float yieldMultiplier)
     {
         float normalized = Mathf.Clamp(yieldMultiplier, 1f, 16f);
         int count = Mathf.FloorToInt(normalized);
         float remainder = normalized - count;
-        return remainder > 0f && Randy.randomChance(remainder) ? count + 1 : count;
+        return remainder > 0f && Fortune.Chance(producer, FortuneUse.Craft, remainder) ? count + 1 : count;
     }
 
     /// <summary>复制已定型成品，并修复实体自引用组件。</summary>

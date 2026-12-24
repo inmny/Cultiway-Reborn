@@ -98,7 +98,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
             QualityBonus = productionResult.QualityBonus
         };
         ArtifactAbilityDispatcher.Dispatch(ae.E, result);
-        int outputCount = ArtifactProductionService.ResolveOutputCount(productionResult.YieldMultiplier);
+        int outputCount = ArtifactProductionService.ResolveOutputCount(ae, productionResult.YieldMultiplier);
         // 分丸共享同一炉总药力，成品逐丸记录剂量，品阶也按单丸计算。
         ref var finished = ref craftingElixir.GetComponent<Elixir>();
         finished.value /= outputCount;

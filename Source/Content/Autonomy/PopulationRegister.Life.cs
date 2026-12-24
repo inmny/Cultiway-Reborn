@@ -84,25 +84,23 @@ internal static partial class PopulationRegister
         internal readonly int Labour, Births, Students;
         internal readonly bool Fertile;
 
-        internal Work(Household row, long month)
+        internal readonly FortuneMembers School;
+        internal Work(Household row, long month, long seed, double fortune)
         {
             if (row.Occupied) return;
             Labour = row.Eligible && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
             Fertile = row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
-            var births = new MemberSample(interval, Mix(row.Species, month, 1));
-            var study = School(row.Species, month);
+            var births = new FortuneMembers(interval, row.Species, month, 1, seed, fortune);
+            School = new FortuneMembers(128, row.Species, month, 2, seed, fortune);
             bool eligible = row.Fed && row.Age >= Math.Max(5, row.Adult / 2) && row.Wounds == 0;
             foreach (var run in row.Runs)
             {
                 if (Fertile) Births += births.Count(run.First, run.Length);
-                if (eligible) Students += study.Count(run.First, run.Length);
+                if (eligible) Students += School.Count(run.First, run.Length);
             }
         }
     }
-
-    /// <summary>教师筛选与实际领取名额共用同一个相位。</summary>
-    private static MemberSample School(long species, long month) => new(128, Mix(species, month, 2));
 
     private static Work[] Plan(Census book, int year, bool parallel) =>
         PlanRanges(book, year, parallel ? Environment.ProcessorCount : 1);
@@ -113,15 +111,16 @@ internal static partial class PopulationRegister
         return Allocate(book, year, lanes, int.MaxValue);
     }
 
-    private static Work[] Allocate(Census book, int year, int lanes, int workAge)
+    private static Work[] Allocate(Census book, int year, int lanes, int workAge, double fortune = 0)
     {
         var input = new Household[book.Residents.Count];
         var output = new Work[input.Length];
         long month = book.Month;
+        long seed = World.world.map_stats.life_dna;
         for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year, workAge);
         PersonBatch.Compute(input.Length, 128, lanes, (start, end) =>
         {
-            for (int i = start; i < end; i++) output[i] = new Work(input[i], month);
+            for (int i = start; i < end; i++) output[i] = new Work(input[i], month, seed, fortune);
         });
         return output;
     }
@@ -141,7 +140,7 @@ internal static partial class PopulationRegister
                 continue;
             }
             if (available <= 0 || tasks[i].Students == 0) continue;
-            var sample = School(row.Subspecies, book.Month);
+            var sample = tasks[i].School;
             foreach (var run in row.Units)
             {
                 int offset = sample.Offset(run.First);
@@ -165,8 +164,9 @@ internal static partial class PopulationRegister
             if (candidate.Starting)
             {
                 available--;
-                if (candidate.End - candidate.Id > 128)
-                    candidates.Add((true, candidate.Id + 128, candidate.Row, candidate.End));
+                long next = candidate.Id + 1;
+                next += tasks[candidate.Row].School.Offset(next);
+                if (next < candidate.End) candidates.Add((true, next, candidate.Row, candidate.End));
             }
             students--;
             row.Study++;
@@ -181,7 +181,10 @@ internal static partial class PopulationRegister
     private static void AdvanceTown(City city, Census book, int year)
     {
         Recount(book, city.id);
-        var tasks = Allocate(book, year, Environment.ProcessorCount, KingdomPolicies.KingdomPolicyService.WorkAge(city));
+        var field = FortuneWorld.Current;
+        field.Cities.TryGetValue(city.id, out var town);
+        double fortune = .08 * (town?.Full ?? 0) + .06 * (field.Land(city.getTile())?.Full ?? 0);
+        var tasks = Allocate(book, year, Environment.ProcessorCount, KingdomPolicies.KingdomPolicyService.WorkAge(city), fortune);
         pendingAdmissions.Clear();
         int labour = 0;
         foreach (var task in tasks) labour += task.Labour;
@@ -244,7 +247,8 @@ internal static partial class PopulationRegister
             var newborn = child.Units[0];
             for (long id = newborn.First; id < newborn.End && (rarePlaces > 0 || places > 0); id++)
             {
-                bool gifted = child.PersonalSeed(id) % 2048 == 0;
+                bool gifted = child.PersonalSeed(id) % 2048 == 0 ||
+                    Core.Components.Qiyun.Potential(World.world.map_stats.life_dna,id) >= 180;
                 if (gifted ? rarePlaces == 0 : places == 0 || ordinary.Offset(id) != 0) continue;
                 var infant = child.TakePerson(id);
                 Name(book, city, infant);

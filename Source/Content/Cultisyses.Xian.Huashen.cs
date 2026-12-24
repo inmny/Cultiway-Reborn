@@ -66,9 +66,10 @@ public partial class Cultisyses
         Yuanshen yuanshen = actor.GetComponent<Yuanshen>();
         if (yuanshen.stage >= MaximumYuanshenStage) return ProgressionResolution.NoProgress();
         float intelligence = Mathf.Max(1f, actor.GetStat(S.intelligence));
-        if (Mathf.Abs(RdUtils.NextNormal_0_6()) * (yuanshen.stage + 1) >= intelligence)
-            return ProgressionResolution.Failure();
-        return ProgressionResolution.Success();
+        var attempt = new Fortune(actor, FortuneUse.Practice);
+        bool success = attempt.NormalGate(intelligence / (double)(yuanshen.stage + 1), true, out bool changed);
+        if (!success) return ProgressionResolution.Failure().OnAttempt(attempt.Payment(changed));
+        return ProgressionResolution.Success().OnAttempt(attempt.Payment(changed));
     }
 
     /// <summary>直接授予蕴养固定成功一层，不调用自然随机判定。</summary>

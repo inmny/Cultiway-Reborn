@@ -16,7 +16,7 @@ public static class YaoOrganEffects
         if (context.Attacker == null || !context.Attacker.isActor() || context.Attacker.a.isRekt()) return;
         // 等级越高概率越高：一级 25%，二级 45%。
         float chance = context.Rank >= 2 ? 0.45f : 0.25f;
-        if (Randy.randomFloat(0f, 1f) > chance) return;
+        if (!Fortune.Chance(context.Owner, FortuneUse.Defense, chance)) return;
         context.Attacker.a.addStatusEffect("poisoned", 5f + context.Rank * 2f);
     }
 

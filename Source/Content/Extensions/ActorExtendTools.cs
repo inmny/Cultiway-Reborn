@@ -199,7 +199,7 @@ public static class ActorExtendTools
         // 计算转修成功率
         float successRate = CalculateSwitchSuccessRate(ae, newCultibook);
 
-        if (!Randy.randomChance(successRate))
+        if (!Fortune.Chance(ae, FortuneUse.Study, successRate))
         {
             // 转修失败，损失灵力
             // TODO: 额外的惩罚
@@ -321,7 +321,7 @@ public static class ActorExtendTools
             progress.TryGetValue(skillId, out float accumulated);
             float chance = entry.BaseChance * (state.MainMastery / 100f) * (ae.GetStat(S.intelligence) / 50f) +
                            accumulated * .1f;
-            if (!Randy.randomChance(chance))
+            if (!Fortune.Chance(ae, FortuneUse.Study, chance))
             {
                 progress[skillId] = accumulated + entry.BaseChance * .1f;
                 continue;
@@ -470,7 +470,7 @@ public static class ActorExtendTools
         // 基础成功率50%，智慧每10点增加1%成功率，最高90%
         float successRate = Mathf.Clamp(0.5f + intelligence / 10f * 0.01f, 0.5f, 0.9f);
         
-        if (!Randy.randomChance(successRate))
+        if (!Fortune.Chance(ae, FortuneUse.Study, successRate))
         {
             return false;
         }

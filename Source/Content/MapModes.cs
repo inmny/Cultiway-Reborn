@@ -10,6 +10,7 @@ namespace Cultiway.Content;
 
 public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
 {
+    public static CustomMapModeAsset FortuneLayer { get; private set; }
     public static CustomMapModeAsset Wakan { get; private set; }
     public static CustomMapModeAsset DirtyWakan { get; private set; }
     public static CustomMapModeAsset StrategicKingdom { get; private set; }
@@ -33,6 +34,13 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
             id = "railway", icon_path = "cultiway/icons/plots/iconTrainNet", toggle_name = "cultiway_railway_layer",
             kernel_func = RailwayMapOverlay.Render
         });
+        FortuneLayer = Add(new CustomMapModeAsset
+        {
+            id = "fortune", icon_path = "cultiway/icons/artifact_atoms/fortune_vein_core",
+            toggle_name = "cultiway_fortune_layer",
+            publish = FortuneOverlay.Publish, kernel_func = FortuneOverlay.Render
+        });
+        ModClass.I.WorldSaves.WorldCleared += FortuneOverlay.Clear;
         Wakan = Add(new CustomMapModeAsset()
         {
             id = nameof(Wakan),

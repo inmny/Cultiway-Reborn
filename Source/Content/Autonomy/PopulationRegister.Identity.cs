@@ -68,16 +68,7 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>固定散列，不读取原版随机序列，不随线程和镜头改变。</summary>
-    private static uint Mix(long owner, long time, long index)
-    {
-        unchecked
-        {
-            ulong n = (ulong)owner * 0x9E3779B97F4A7C15UL + (ulong)time * 0xBF58476D1CE4E5B9UL + (ulong)index;
-            n = (n ^ (n >> 30)) * 0xBF58476D1CE4E5B9UL;
-            n = (n ^ (n >> 27)) * 0x94D049BB133111EBUL;
-            return (uint)(n ^ (n >> 31));
-        }
-    }
+    private static uint Mix(long owner, long time, long index) => FortuneSample.Mix(owner, time, index);
 
     /// <summary>补齐旧档缺少的外貌种子并重建计数。</summary>
     private static void Recount(Census book, long city)
@@ -269,7 +260,9 @@ internal static partial class PopulationRegister
     {
         var site = parent.current_tile;
         int odds = 1 + (parent.hasClan() ? 1 : 0) + (site != null && WorldWakanService.GetClean(site.tile_id) > 100 ? 1 : 0);
-        return seed % 2048 < odds;
+        double p = odds / 2048d;
+        var opportunity = new Fortune(parent.GetExtend(), FortuneUse.Blood);
+        return (seed % 2048 + .5) / 2048d < opportunity.Probability(p);
     }
 
     private static void GrantGift(Actor child, uint seed)

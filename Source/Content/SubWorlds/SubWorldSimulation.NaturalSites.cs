@@ -115,7 +115,13 @@ internal sealed partial class SubWorldSimulation
 
     /// <summary>一次由一名附近的筑基修士去已知资源点，采完走原路返回。</summary>
     /// <summary>按所在地步长检查追击到达，避免主地图暂停或资源采尽时错过门。</summary>
-    internal static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
+    internal static void AfterTick(SubWorldManager worlds, SubWorldRuntime runtime)
+    {
+        FortuneWorld.Current.AdvanceLocal(runtime);
+        AdvancePursuit(worlds, runtime);
+    }
+
+    private static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
     {
         var layer = runtime.Layer;
         if (layer == null || layer.Following.Count == 0) return;

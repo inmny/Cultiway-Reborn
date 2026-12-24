@@ -100,9 +100,11 @@ internal sealed partial class SubWorldManager
     internal static event Action<ActorExtend, double> PersonalClockShifted;
 
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
-    private static void ShiftPersonal(Actor actor, double delta)
+    private static void ShiftPersonal(Actor actor, double delta, double destination)
     {
         if (!actor.TryGetExtend(out var owner)) return;
+        if (owner.TryGetComponent(out Qiyun luck) && luck.MaxValue > 0)
+            owner.E.GetComponent<Qiyun>().Settled += Qiyun.Month(destination) - Qiyun.Month(destination - delta);
         owner.Balance = owner.Balance?.Shift(delta);
         owner.Protection?.Shift(delta);
         PersonalClockShifted?.Invoke(owner, delta);
@@ -162,7 +164,7 @@ internal sealed partial class SubWorldManager
         Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
             new SubWorldMovement(speed, tile), sourceActorId: id);
         bool following = MoveCamera.isCameraFollowingUnit(actor);
-        ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime());
+        ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime(), runtime.Clock.LocalTime);
         Suspend(runtime, actor, local, origin.x, origin.y);
         Chronicles.WorldChronicle.Travel(actor, "Enter");
         runtime.GateRippleAt = runtime.Clock.LocalTime;
@@ -330,7 +332,7 @@ internal sealed partial class SubWorldManager
             Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit");
         if (!visitors.Remove(visitor.Identity)) return;
         if (visitor.Valid && SimulationTime.IsBound)
-            ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime);
+            ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime, World.world.getCurWorldTime());
         var action = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;
         if (!visitor.Local.IsNull)
         {

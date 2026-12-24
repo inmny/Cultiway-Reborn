@@ -13,6 +13,8 @@ public class CustomMapModeAsset : Asset
 
     public string icon_path;
 
+    /// <summary>可见时由主线程发布只读资料。返回真时让原地图层刷新。</summary>
+    public Func<bool> publish;
     public Kernel kernel_func = (WorldTile tile, ref Color32 out_color) => { out_color.a = 0; };
     public GeoRegionLayer[] geo_region_layers;
 

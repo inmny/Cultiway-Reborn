@@ -119,7 +119,7 @@ public static class YaoAtavismResolver
         float purity = genome.PrimaryPurity;
         // 返祖概率的最高值受纯度约束。
         float chance = Mathf.Clamp01(0.15f + purity * 0.35f);
-        if (Randy.randomFloat(0f, 1f) > chance) return;
+        if (!Fortune.Chance(actor, FortuneUse.Blood, chance)) return;
 
         string organId = PickAtavismOrgan(actor, bloodline);
         if (organId == null) return;

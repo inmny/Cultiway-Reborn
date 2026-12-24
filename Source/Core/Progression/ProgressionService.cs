@@ -408,6 +408,8 @@ public static class ProgressionService
             ref var resolvingComponent = ref actor.GetCultisys<T>();
             resolution = resolver(actor, cultisys, ref resolvingComponent);
         }
+        if (mode == ProgressionMode.Natural && resolution.State != ProgressionResolutionState.NoProgress)
+            resolution.Settle?.Invoke();
         switch (resolution.State)
         {
             case ProgressionResolutionState.Failure:

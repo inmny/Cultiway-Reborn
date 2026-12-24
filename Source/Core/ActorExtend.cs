@@ -611,7 +611,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
         if (E.TryGetComponent(out Qiyun qiyun))
         {
-            _cached_cultiway_stats[nameof(WorldboxGame.BaseStats.MaxQiyun)] += qiyun.MaxValue;
+            _cached_cultiway_stats[nameof(WorldboxGame.BaseStats.MaxQiyun)] += qiyun.MaxValue > 0
+                ? qiyun.MaxValue : Qiyun.Potential(World.world.map_stats.life_dna, e.GetComponent<ActorBinder>().ID);
         }
 
         if (E.TryGetComponent(out PermanentStats permanent_stats))

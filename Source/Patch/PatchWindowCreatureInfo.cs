@@ -136,9 +136,10 @@ internal static class PatchWindowCreatureInfo
             sb.AppendLine("无灵根");
         }
 
-        if (actor_extend.TryGetComponent(out Qiyun qiyun))
+        if (actor_extend.TryGetComponent<Qiyun>(out _))
         {
-            sb.AppendLine($"气运: {qiyun.Value:F1}/{qiyun.MaxValue:F1}");
+            var qiyun = Qiyun.Read(actor_extend, out float limit);
+            sb.AppendLine($"气运: {qiyun.Value:F1}/{limit:F1}");
         }
         sb.AppendLine($"神识: {actor_extend.Base.stats[WorldboxGame.BaseStats.DivineSense.id]:0.#}");
         info_display_func?.Invoke(actor_extend, sb);

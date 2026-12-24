@@ -11,7 +11,6 @@ namespace Cultiway.Content;
 public sealed class CultivationResources
     : ExtendLibrary<CultivationResourceAsset, CultivationResources>
 {
-    private const float FortunePerGold = 10f;
     private const float PersonalDirtyWakanStorageMonths = 2f;
 
     /// <summary>任意单位死亡时沉积到所在地块的固定浊气量。</summary>
@@ -130,67 +129,15 @@ public sealed class CultivationResources
         return SpendPersonalDirtyWakan(context.Actor, requestedAmount);
     }
 
-    /// <summary>读取角色凭当前政治身份可支配的国运总量。</summary>
-    private static float GetRoleFortune(in CultivationResourceContext context)
-    {
-        Actor actor = context.Actor?.Base;
-        if (actor == null) return 0f;
+    /// <summary>仅读取当前职位可支取的公共余额。离开辖区进入洞天后无权远取。</summary>
+    private static float GetRoleFortune(in CultivationResourceContext context) =>
+        (float)(FortuneWorld.Current.Government(context.Actor?.Base)?.Available ?? 0);
 
-        bool isKing = actor.kingdom != null && actor.kingdom.king == actor;
-        if (!isKing)
-            return actor.city != null && actor.city.leader == actor
-                ? GetSpendableGold(actor.city) * FortunePerGold
-                : 0f;
-
-        float available = 0f;
-        for (var i = 0; i < actor.kingdom.cities.Count; i++)
-            available += GetSpendableGold(actor.kingdom.cities[i]) * FortunePerGold;
-        return available;
-    }
-
-    /// <summary>根据角色政治身份直接从城市金库扣除与国运等价的繁荣资源。</summary>
+    /// <summary>正式修炼按现有资源提交入口支付，不再另扣城市金库。</summary>
     private static float WithdrawRoleFortune(in CultivationResourceContext context, float requestedAmount)
     {
-        Actor actor = context.Actor?.Base;
-        if (actor == null || requestedAmount <= 0f) return 0f;
-
-        int requestedGold = Mathf.CeilToInt(requestedAmount / FortunePerGold);
-        int spentGold = 0;
-        bool isKing = actor.kingdom != null && actor.kingdom.king == actor;
-        if (!isKing)
-        {
-            if (actor.city != null && actor.city.leader == actor)
-                spentGold = WithdrawCityGold(actor.city, requestedGold);
-            return Mathf.Min(requestedAmount, spentGold * FortunePerGold);
-        }
-
-        if (actor.city != null)
-            spentGold += WithdrawCityGold(actor.city, requestedGold);
-        for (var i = 0; i < actor.kingdom.cities.Count && spentGold < requestedGold; i++)
-        {
-            City city = actor.kingdom.cities[i];
-            if (city == actor.city) continue;
-            spentGold += WithdrawCityGold(city, requestedGold - spentGold);
-        }
-        return Mathf.Min(requestedAmount, spentGold * FortunePerGold);
-    }
-
-    /// <summary>返回不触及原版城市安全库存的可支配金币。</summary>
-    private static int GetSpendableGold(City city)
-    {
-        return city == null || !city.isAlive()
-            ? 0
-            : Mathf.Max(0, city.amount_gold - ResourceLibrary.gold.supply_bound_take);
-    }
-
-    /// <summary>从一个城市实际扣除不超过请求值的可支配金币。</summary>
-    private static int WithdrawCityGold(City city, int requestedGold)
-    {
-        int toSpend = Mathf.Min(GetSpendableGold(city), Mathf.Max(0, requestedGold));
-        if (toSpend <= 0) return 0;
-        int before = city.amount_gold;
-        city.takeResource(ResourceLibrary.gold.id, toSpend);
-        return Mathf.Clamp(before - city.amount_gold, 0, toSpend);
+        var account = FortuneWorld.Current.Government(context.Actor?.Base);
+        return account == null ? 0 : (float)account.Withdraw(requestedAmount);
     }
 
     /// <summary>解析资源所在的显式地块或角色当前地块。</summary>

@@ -72,6 +72,8 @@ try
         throw new InvalidOperationException("未完整恢复输入 " + string.Join(",",report.Skipped));
     var world = World.world;
     var identity = world.map_stats;
+    if (plan["daySeconds"] != null && !WorldCalendar.SetDaySeconds((float)plan["daySeconds"]))
+        throw new ArgumentException("实验日长无效");
     var initial = world.getCurWorldTime();
     Randy.resetSeed(seed);
     var scene = new ExperimentScene();

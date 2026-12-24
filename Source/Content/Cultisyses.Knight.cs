@@ -138,9 +138,11 @@ public partial class Cultisyses
                                                                   ref Knight component)
     {
         var chance = KnightSetting.BreakthroughSuccessChance[component.CurrLevel];
-        return Randy.randomChance(chance)
+        var attempt = new Fortune(actor, FortuneUse.Breakthrough);
+        var resolution = attempt.Test(chance, out bool changed)
             ? ProgressionResolution.Success()
             : ProgressionResolution.Failure(reason: "knight.breakthrough_failed");
+        return resolution.OnAttempt(attempt.Payment(changed));
     }
 
     /// <summary>直接授予（管理/作弊入口）固定成功，不走失败几率。</summary>

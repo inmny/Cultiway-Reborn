@@ -143,7 +143,7 @@ internal sealed partial class SubWorldManager
         if (shield > 0) destination.Layer.Shields[person] = shield;
         if (balance != null) destination.Layer.Balance[person] = balance.Shift(shift);
         from.Combat?.Depart(previous, gate, destination);
-        ShiftPersonal(visitor.Actor, shift);
+        ShiftPersonal(visitor.Actor, shift, destination.Clock.LocalTime);
         Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit", departure);
         Chronicles.WorldChronicle.Travel(visitor.Actor, "Enter");
         if (destination.Battle.Balance.TryGetValue(person, out var transferred))

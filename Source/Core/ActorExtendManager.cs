@@ -42,7 +42,7 @@ public class ActorExtendManager : ExtendComponentManager<ActorExtend>
             }
 
             // 创建新的ActorExtend
-            var newExtend = new ActorExtend(World.CreateEntity(new ActorBinder(actorId)));
+            var newExtend = new ActorExtend(World.CreateEntity(new ActorBinder(actorId), new Qiyun()));
 
             //ModClass.LogInfo($"Creating ActorExtend for Actor {actorId} ({newExtend.E}) binder id: {newExtend.E.GetComponent<ActorBinder>().Actor.id}. {actorData.GetHashCode()} -> {newExtend.GetHashCode()}");
             //_actor_to_create_stacktrace[actorData] = OtherUtils.GetStackTrace(1);

@@ -18,7 +18,7 @@ public sealed partial class ActionSimulation
             return;
         if (source == target || !ExchangeEligible(source, target)) return;
         float chance = Mathf.Clamp01(exchange.Chance * strength);
-        if (chance < 1f && !Randy.randomChance(chance)) return;
+        if (chance < 1f && !Fortune.Chance(source.GetExtend(), FortuneUse.Defense, chance, target.GetExtend())) return;
 
         Vector2 sourcePosition = useTiles ? (Vector2)source.current_tile.posV3 : source.current_position;
         Vector2 targetPosition = useTiles ? (Vector2)target.current_tile.posV3 : target.current_position;

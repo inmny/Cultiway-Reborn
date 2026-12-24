@@ -69,7 +69,9 @@ public static class MagicWebStudyPlanner
     {
         selected = default;
         if (!TryBuildCandidates(actor, out var candidates, true)) return false;
-        selected = WeightedSelect(candidates);
+        var top = candidates.OrderByDescending(candidate => candidate.Score).Take(8).ToArray();
+        selected = Fortune.Choose(actor, top, top.Length, static candidate => candidate.Score, out var commit);
+        commit?.Invoke();
         return true;
     }
 
@@ -209,19 +211,6 @@ public static class MagicWebStudyPlanner
     private static float ResolveDifficulty(MagicSpellProfile profile)
     {
         return MagicSetting.MagicStudyBaseDifficulty * Mathf.Pow(profile.Ring + 1f, 2f);
-    }
-
-    private static MagicWebStudyCandidate WeightedSelect(List<MagicWebStudyCandidate> candidates)
-    {
-        var top = candidates.OrderByDescending(candidate => candidate.Score).Take(8).ToArray();
-        var total = top.Sum(candidate => Mathf.Max(0.01f, candidate.Score));
-        var roll = Randy.randomFloat(0f, total);
-        foreach (var candidate in top)
-        {
-            roll -= Mathf.Max(0.01f, candidate.Score);
-            if (roll <= 0f) return candidate;
-        }
-        return top[top.Length - 1];
     }
 
     private static SemanticAsset ResolveDominantElement(ElementRoot root)

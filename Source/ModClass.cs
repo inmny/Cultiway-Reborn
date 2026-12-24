@@ -521,7 +521,6 @@ namespace Cultiway
 
             GeneralLogicSystems.Add(LogicRestoreStatusSystemGroup);
             LogicRestoreStatusSystemGroup.Add(new RestoreHealthSystem());
-            LogicRestoreStatusSystemGroup.Add(new RestoreQiyunSystem());
 
             GeneralLogicSystems.Add(LogicEventProcessSystemGroup);
             LogicEventProcessSystemGroup.Add(new ActorNameGeneratedEventSystem());
