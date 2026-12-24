@@ -1,5 +1,6 @@
 """独立游戏内组装机缘场景。准备与对照只读取输入副本。"""
 import argparse
+import base64
 import json
 import shutil
 import sys
@@ -17,7 +18,11 @@ CASES = {
     "sky_reel": ("legacy",),
     "sky_camera": ("save",),
     "sky_study": ("save",),
+    "sky_cast": ("save",),
+    "sky_mixed": ("save", "score"),
+    "sky_score": ("save", "legacy", "score"),
     "sky_lighting": ("legacy",),
+    "sky_budget": ("legacy",),
     "basins": ("save","legacy"),
     "fronts": ("legacy",),
     "weathering": ("legacy",),
@@ -52,10 +57,10 @@ CASES = {
 }
 
 
-def script(key):
+def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
-        'sky_study': 'sky_camera',
+        'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
@@ -69,15 +74,39 @@ def script(key):
     ):
         if selected:
             body = body.replace(f'bool {flag}=false;', f'bool {flag}=true;')
+    if key in ('sky_cast', 'sky_mixed'):
+        body = body.replace('bool study=false;', 'bool study=true;')
+        body = body.replace('float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.36f,age));',
+                            'float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.54f,.83f,age));')
+        body = body.replace('index==4?80:64', '72')
+        if key == 'sky_mixed':
+            body = body.replace('int[] selection=study ? new[]{2,1,3,9,4,0,10,7,6,8,5,11} : new[]{2,8,5,0,1,3,4,6,7,9,10,11};',
+                'int[] selection=pages.Select(page=>Array.FindIndex(forms.Cast<object>().ToArray(),'
+                'rule=>(string)Read(rule,"Key")==page["source"].ToObject<string>())).ToArray();\n'
+                'Check(selection.All(i=>i>=0),"未知的天象来源");')
+            body = body.replace('// __REFERENCE__', 'Call(sky,"Compose",variants[results.Count]);\n    // __REFERENCE__')
+            body = body.replace('new{key,size,landed', 'new{key=key+results.Count,size,landed')
+            body = body.replace('foreach(int index in selection)', 'var law=WorldLawLibrary.world_law_disasters_nature;\n'
+                'bool prior=law.isEnabled();\ntry{foreach(int index in selection)')
+            body = body.replace('    var rule=forms.GetValue(index);',
+                '    law.toggle(pages[results.Count]["disasters"]?.ToObject<bool>()??prior);\n    var rule=forms.GetValue(index);')
+            body = body.replace('await Frames(6);', '}finally{law.toggle(prior);}\nawait Frames(6);')
     parts = (read(HERE / (part + '.inc')) for part in ('people', *CASES[key]))
-    return ''.join(parts) + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
+    prefix = ''.join(parts)
+    if 'score' in CASES[key]:
+        raw = read(recipe or HERE / 'sky-mixes.json')
+        pages = json.loads(raw)
+        if not isinstance(pages, list) or not 1 <= len(pages) <= 24:
+            raise ValueError('每份天象试拍文件需要 1 至 24 组配方')
+        prefix = prefix.replace('__SCORE__', base64.b64encode(raw.encode('utf8')).decode('ascii'))
+    return prefix + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
 
 
-def exercise(key, output, name, sample=None, reference=None):
+def exercise(key, output, name, sample=None, reference=None, recipe=None):
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         directory = Path(tmp)
-        text = script(key)
-        if key in ('sky_camera', 'sky_study') and reference:
+        text = script(key, recipe)
+        if key in ('sky_camera', 'sky_study', 'sky_cast', 'sky_mixed') and reference:
             baseline = json.loads(read(reference))
             radii = {item['key']: float(item['size']) for item in baseline['results']}
             if len(radii) != 12 or any(not 0 < value < 100000 for value in radii.values()):
@@ -141,17 +170,20 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--sample', type=Path)
     parser.add_argument('--name', default='default')
+    parser.add_argument('--recipe', type=Path, help='sky_mixed 的组合文件，默认 sky-mixes.json')
     parser.add_argument('--reference', type=Path, help='sky_camera 沿用同一存档改前实测的各场半径')
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    if args.recipe and args.case != 'sky_mixed':
+        parser.error('--recipe 只适用于 sky_mixed')
     if args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('prepare','sky_camera','sky_study') and args.sample is None:
+    elif args.case in ('prepare','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_study', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
-            exercise(case, root, args.name, args.sample, args.reference)
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+            exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,8 @@
+[
+  {"source":"Nectar","parts":[{"action":"Sphere","material":"Blood"},{"action":"Split","from":0},{"action":"Pour","material":"Nectar","from":1}]},
+  {"source":"Thunder","parts":[{"action":"Cloud"},{"action":"Split","from":0},{"action":"Arc","from":1}]},
+  {"source":"Drizzle","parts":[{"action":"Cloud"},{"action":"Pour","material":"Ice","from":0}]},
+  {"source":"Starfall","disasters":false,"parts":[{"action":"Align"},{"action":"Scatter","from":0}]},
+  {"source":"Starfall","parts":[{"action":"Sphere","material":"Blood"},{"action":"Split","from":0},{"action":"Scatter","from":1}]},
+  {"source":"Drizzle","parts":[{"action":"Split"},{"action":"Pour","material":"Water","from":0}]}
+]

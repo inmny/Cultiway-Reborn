@@ -33,10 +33,18 @@ internal static partial class OmenDrawing
     }
 
     /// <summary>远处五列光照与近处的星芒共用先后顺序。合相时五颗星串成一线。</summary>
+    private static float Alignment(float phase) => SmoothStep(0, 1, Min(phase, 1 - phase) * 2.8f);
+    private static Vector2 StarSlot(Sky sky, int i, float phase)
+    {
+        float width = Min(sky.Radius * .16f, 7.4f);
+        float offset = (1 - Alignment(phase)) * Sin(i * 2.4f + phase * 5) * width * 1.6f;
+        return sky.Center(phase) + sky.Direction * ((i - 2) * width) + sky.Cross * offset;
+    }
+
     private static void Converge(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
         Sky sky, float phase, float time, float opacity)
     {
-        float lockIn = SmoothStep(0, 1, Min(phase, 1 - phase) * 2.8f);
+        float lockIn = Alignment(phase);
         float width = Min(sky.Radius * .16f, 7.4f);
         Vector2 axis = sky.Direction;
         Vector2 origin = sky.Center(phase);
@@ -49,8 +57,7 @@ internal static partial class OmenDrawing
             float energy = opacity * (.65f + .35f * advance);
             Color hue = ElementColor(i);
             Vector2 far = origin + axis * (j * sky.Radius * .33f);
-            float offset = (1 - lockIn) * Sin(i * 2.4f + phase * 5) * width * 1.6f;
-            Vector2 at = origin + axis * (j * width) + sky.Cross * offset;
+            Vector2 at = StarSlot(sky, i, phase);
             light.Add(far, sky.Cross, sky.Radius * .55f, sky.Radius * .265f,
                 new Color(.66f + .69f * hue.r, .66f + .69f * hue.g, .66f + .69f * hue.b), energy);
             light.Add(at, axis, width, width * .7f, Color.white + hue, energy * .43f);
@@ -153,9 +160,9 @@ internal static partial class OmenDrawing
     private static void WaterLight(MapSpriteEffects ground, Sky sky, float phase, float t, float opacity)
     {
         var rule = sky.Rule;
-        bool sun = rule.Draw(Figure.Disk), moon = rule.Draw(Figure.Moon), cut = rule.Draw(Figure.Cut);
+        bool sun = sky.Plan.Sun, moon = sky.Plan.Moon, cut = sky.Plan.Occult;
         bool twin = sun && moon && !cut;
-        if (!sun && !rule.Has(Gift.Dirty)) return;
+        if (!sun && !sky.Plan.Red) return;
         Vector2 anchor = new(sky.Origin.x + .5f, sky.Origin.y + .5f);
         static bool Water(Vector2 p) => World.world.GetTile(FloorToInt(p.x), FloorToInt(p.y))?.Type is { liquid: true, lava: false };
         for (int i = 0; i < 140; i++)

@@ -1,0 +1,60 @@
+// 只改外观不重掷正式落点；同一世界序号在存档中只认领一次。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+var rule=forms.GetValue(6);
+var basis=Read(rule,"Default");
+string Encode(object score)=>Newtonsoft.Json.JsonConvert.SerializeObject(Call(score,"Copy"));
+var original=Encode(basis);
+var locked=Call(basis,"Vary",117,-1);
+Check(Encode(locked)==original,"全部锁定");
+var generated=Enumerable.Range(0,128).Select(i=>Encode(Call(basis,"Vary",i,1))).ToArray();
+var parallel=new string[generated.Length];
+await Task.Run(()=>Parallel.For(0,parallel.Length,i=>parallel[i]=Encode(Call(basis,"Vary",i,1))));
+Check(generated.SequenceEqual(parallel),"并行生成不一致");
+Check(generated.Distinct().Count()>1,"锁定母体后没有变化");
+var first=((Array)Call(basis,"Copy")).GetValue(0);
+Check(Enumerable.Range(0,128).All(i=>Equals(first,((Array)Call(Call(basis,"Vary",i,1),"Copy")).GetValue(0))),"母体变化");
+bool Rejected(params object[] chain)
+{
+    try{Compose(chain);return false;}
+    catch(TargetInvocationException e)when(e.InnerException is System.IO.InvalidDataException){return true;}
+}
+Check(Rejected(Part("Split",parent:0))&&Rejected(Part("Pour","Nectar"))&&
+    Rejected(Part("Cloud"),Part("Pour","Water",0),Part("Pour","Ice",0)),"非法连接未被拒绝");
+fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+fortune.Heaven.Drawn=0;
+fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x1",false);
+Check((bool)Call(events,"Launch",rule,ground,fortune),"发出");
+var sky=skies[skies.Count-1];
+var id=(long)Read(sky,"Id");
+var count=(int)Read(sky,"Count");
+var targets=Enumerable.Range(0,count).Select(i=>(Vector2)Call(sky,"Landing",i)).ToArray();
+foreach(var score in variants)
+{
+    Call(sky,"Compose",score);
+    Check(Enumerable.Range(0,count).All(i=>targets[i]==(Vector2)Call(sky,"Landing",i)),"外观改变实际落点");
+}
+Call(sky,"Compose",variants[0]);
+Config.paused=false;
+await Game.WaitUntil(()=>(int)Read(sky,"Hits")>=3&&((IList)Read(events,"Falling")).Count>0,1800);
+Config.paused=true;
+var pending=((IList)Read(events,"Falling")).Count;
+var sent=(int)Read(events,"Dispatched");
+var hits=(int)Read(sky,"Hits");
+var time=Read(sky,"Born");
+var snapshot=await Save();
+await Load(snapshot);
+skies=(IList)Read(events,"Skies");
+sky=skies.Cast<object>().Single(x=>(long)Read(x,"Id")==id);
+Check((int)Read(sky,"Hits")==hits&&Encode(Read(sky,"Plan"))==Encode(variants[0])&&Equals(time,Read(sky,"Born")),"跨档谱面、时钟或游标");
+int oldTotal=(int)Read(Read(events,"Evolution"),"Delivered");
+Config.paused=false;
+await Game.WaitUntil(()=>!skies.Contains(sky),3500);
+Config.paused=true;
+int remaining=(int)Read(Read(events,"Evolution"),"Delivered")-oldTotal;
+Check(remaining+hits==count&&((IList)Read(events,"Falling")).Count==0,"读档重付或漏付");
+Check((int)Read(events,"Misplaced")==0&&(int)Read(events,"Received")>0,"原版主滴回执");
+return new{sent,pending,hits,remaining,count,parallel=parallel.Length,variants=variants.Length,received=Read(events,"Received"),timeout=Read(events,"TimedOut")};

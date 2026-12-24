@@ -7,18 +7,20 @@ namespace Cultiway.Content;
 internal sealed partial class OpportunityWorld
 {
     /// <summary>闪光与地表余势只保留接触时的数值，不持有人物和地块。</summary>
-    internal readonly struct SkyContact(Vector2 foot, int seed, double time, Pattern rule, Trace trace)
+    internal readonly struct SkyContact(Vector2 foot, int seed, double time, Sky source, Trace trace)
     {
         internal readonly Vector2 Foot = foot;
         internal readonly double Time = time;
-        internal readonly Pattern Rule = rule;
+        internal readonly Sky Source = source;
+        internal readonly int Ordinal = System.Math.Max(0, source.Hits - 1);
+        internal Pattern Rule => Source?.Rule;
         internal readonly int Seed = seed;
         internal readonly Trace Result = trace;
     }
 
     /// <summary>接触介质和实际结果可组合。落雷表示原版已经接受一次调用。</summary>
     [System.Flags]
-    internal enum Trace { None = 0, Water = 1, Bolt = 2, Ore = 4, Quenched = 8, Fed = 16 }
+    internal enum Trace { None = 0, Water = 1, Bolt = 2, Ore = 4, Quenched = 8, Fed = 16, Joined = 32 }
 
     /// <summary>同世界的短时画面回执。高倍速覆盖最旧的，永不积压或重播。</summary>
     [JsonIgnore] internal readonly SkyContact[] Contacts = new SkyContact[128];
@@ -34,7 +36,7 @@ internal sealed partial class OpportunityWorld
             SurfaceAftermath.Record(tile, material, 1.1f, sky.Direction, (result & (Trace.Water | Trace.Quenched)) != 0);
         }
         Contacts[cursor] = new SkyContact(new Vector2(tile.x + .5f, tile.y + .5f), sky.Seed + sky.Hits,
-            World.world.getCurWorldTime(), sky.Rule, result);
+            World.world.getCurWorldTime(), sky, result);
         cursor = (cursor + 1) % Contacts.Length;
     }
 }

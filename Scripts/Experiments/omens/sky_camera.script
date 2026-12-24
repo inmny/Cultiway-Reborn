@@ -82,4 +82,4 @@ foreach(int index in selection)
     System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{results,frames}));
 }
 await Frames(6);
-return new{dir,results,count=frames.Count,ground.x,ground.y};
+return new{dir,sent=Read(events,"Dispatched"),received=Read(events,"Received"),late=Read(events,"TimedOut"),wrong=Read(events,"Misplaced"),lag=Read(events,"MaxArrivalError"),results,count=frames.Count,ground.x,ground.y};

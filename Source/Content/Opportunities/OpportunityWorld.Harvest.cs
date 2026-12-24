@@ -80,7 +80,7 @@ internal sealed partial class OpportunityWorld
                 contact |= Trace.Ore;
             }
         }
-        if (rule.Draw(Figure.Fork) && rule.Has(Gift.Charge) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
+        if (rule.Has(Gift.Bolt) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
         {
             MapBox.spawnLightningSmall(tile, .25f, null);
             contact |= Trace.Bolt;

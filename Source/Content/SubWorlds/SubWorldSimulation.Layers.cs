@@ -56,7 +56,7 @@ internal sealed partial class SubWorldSimulation
         var parent = source.Layer.Layout;
         var climate = parent.Composition;
         int depth = climate.Depth + 1;
-        if (source.Evacuating || !OpportunityWorld.Current.CanExpand(manager,parent.Size) || depth > 3 || manager.Worlds.Count(w => w.Layer?.Parent > 0) >= 36) return false;
+        if (source.Evacuating || !OpportunityWorld.Current.CanExpand(manager, parent.Size) || depth > 3 || manager.Worlds.Count(w => w.Layer?.Parent > 0) >= 36) return false;
         int seed = door.Seed;
         var origin = parent.Parts[seed % parent.Parts.Length];
         var weights = WonderField.Profiles.Select(p => 1f + parent.Parts.Count(b => b.Surface == (int)p.Benefit)).ToArray();
@@ -91,8 +91,11 @@ internal sealed partial class SubWorldSimulation
                 link.Arrival = landing;
                 target.Layer.Doors.Add(new SubWorldPassage
                 {
-                    Tile = landing, Destination = exterior.InstanceId, Arrival = link.Tile,
-                    Seed = branch, Ascending = true
+                    Tile = landing,
+                    Destination = exterior.InstanceId,
+                    Arrival = link.Tile,
+                    Seed = branch,
+                    Ascending = true
                 });
             }
         }
@@ -104,7 +107,7 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>有裂隙的地域按距离就近结对。主图保存已确定的两端，展开顺序不影响选定的地貌。</summary>
-    internal static void ConnectRifts(SubWorldManager manager, System.Func<SubWorldRuntime,bool> include = null)
+    internal static void ConnectRifts(SubWorldManager manager, System.Func<SubWorldRuntime, bool> include = null, Action<SubWorldRuntime> paired = null)
     {
         var available = manager.Worlds.Where(s => (include == null || include(s)) && s.Layer is { Parent: 0, Neighbour: 0 } &&
             s.Layer.Doors.Count != 0 && s.Layer.Doors.All(d => d.Destination == 0) &&
@@ -117,6 +120,8 @@ internal sealed partial class SubWorldSimulation
                 Math.Abs(w.Anchor.Y - source.Anchor.Y)).First();
             source.Layer.Neighbour = target.InstanceId;
             target.Layer.Neighbour = source.InstanceId;
+            paired?.Invoke(source);
+            paired?.Invoke(target);
             available.Remove(target);
         }
     }

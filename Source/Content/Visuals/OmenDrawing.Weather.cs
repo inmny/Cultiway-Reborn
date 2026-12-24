@@ -25,63 +25,128 @@ internal static partial class OmenDrawing
             Vector2 centre = sky.Center(phase);
             float radius = sky.Radius;
             if (!SpatialVisualEffects.IsRelevant(centre, radius * 1.38f + 40, true)) continue;
-            bool tear = rule.Draw(Figure.Cut) && !rule.Draw(Figure.Disk);
-            bool storm = rule.Draw(Figure.Fork) && !tear;
-            bool meteor = rule.Draw(Figure.Streak);
-            bool rain = rule.Draw(Figure.Rain) && !meteor;
-
-            if (meteor)
-            {
-                // 高空掠过的碎星只留冷辉和曳光，不向地面补造落点。
-                light.Add(centre, sky.Cross, radius, radius * sky.Depth, new Color(.87f, .88f, 1.12f), fade);
-                for (int i = 0; i < 22; i++)
-                {
-                    float f = Mathf.Repeat(time * .63f + PixelMotion.Noise(sky.Seed, i), 1);
-                    float tail = Mathf.Sin(f * Mathf.PI) * fade;
-                    var at = sky.At(phase, .8f * Mathf.Cos(i * 2.4f), .78f * Mathf.Sin(i * 9.3f)) + new Vector2(13, -9) * (f - .5f);
-                    air.Add(Stream, at, new Vector2(4.6f, .15f), Fade(Gold, .64f * tail), Quaternion.Euler(0, 0, -35));
-                    air.Stamp(Shade, at + new Vector2(1.6f, -1.12f), .86f, Fade(Gold, .73f * tail));
-                }
-            }
-            if (rule.Draw(Figure.Disk | Figure.Moon))
+            var plan = sky.Plan;
+            var fracture = new Fracture(sky, now, phase);
+            if (plan.SplitAt(-1) >= 0) fade = Min(1, fracture.Age * 4) * SmoothStep(0, 1, (1 - phase) * 10);
+            if (plan.Sun || plan.Moon)
             {
                 Daylight(light, sky, centre, fade);
                 WaterLight(ground, sky, phase, time, fade);
-                if (rule.Draw(Figure.Disk) && !rule.Draw(Figure.Cut))
-                    Sunbreak(ground, sky, phase, time, fade * (rule.Draw(Figure.Moon) ? .52f : 1));
+                if (plan.Sun && !plan.Occult) Sunbreak(ground, sky, phase, time, fade * (plan.Twin ? .52f : 1));
             }
-            if (rule.Draw(Figure.Conjunction) && !rule.Draw(Figure.Veil))
-                Converge(ground, air, light, sky, phase, time, fade);
-            else if (rule.Has(Gift.Insight) && rule.Draw(Figure.Veil))
-                Current(ground, air, light, sky, phase, time, fade);
-            if (storm || rain && rule.Draw(Figure.Veil))
+            for (int index = 0; index < plan.Count; index++)
             {
-                Banks(air, light, sky, phase, time, fade);
-                light.Add(centre, sky.Cross, radius, radius * sky.Depth, new Color(.66f, .71f, .85f), fade);
-            }
-            if (rain) Rain(ground, air, sky, phase, time, fade);
-            if (tear) Rift(ground, air, light, sky, centre, phase, time, fade);
-            if (storm || meteor)
-            {
-                // 季节由日历推进，短时俯冲和放电不随玩家的长日历变成慢动作。
-                float lead = meteor ? 1.2f : .5f;
-                int count = sky.Count;
-                for (int j = sky.Hits; j < count; j++)
+                var step = plan[index];
+                switch (step.Action)
                 {
-                    double left = sky.SecondsUntil(j, month);
-                    if (left > lead) break;
-                    float u = Mathf.Clamp01(1 - (float)(left / lead));
-                    Vector2 target = sky.Landing(j);
-                    if (meteor) Meteor(ground, air, light, target, sky.Seed + j + 1, u);
-                    if (!storm) continue;
-                    var top = SourceAbove(target, sky.Seed + j + 1);
-                    air.Stamp(StormBanks[((sky.Seed + j + 1) & int.MaxValue) % 3], top, 12, Fade(Color.white, Mathf.Sqrt(u) * .71f));
-                    air.Stamp(Shade, top, 9, Fade(new Color(.61f, .75f, 1), .66f * u * u));
+                    case Act.Sphere: Globe(air, sky, index, phase, time, fade); break;
+                    case Act.Occlude: Transit(air, Surface(sky, step.From, phase, fade), phase); break;
+                    case Act.Align: Converge(ground, air, light, sky, phase, time, fade); break;
+                    case Act.Mist:
+                    case Act.Ribbon: Current(ground, air, light, sky, phase, time, fade, step.Action == Act.Ribbon, plan.SplitAt(index) >= 0 ? fracture.Width : 0); break;
+                    case Act.Cloud:
+                        Banks(air, light, sky, index, phase, time, fade);
+                        if (plan.SplitAt(index) >= 0)
+                            Plate(air, StormBanks[0], Surface(sky, index, phase, fade), true, fracture);
+                        if (step.From >= 0)
+                        {
+                            var face = Surface(sky, step.From, phase, fade);
+                            for (int j = 0; j < 7; j++)
+                            {
+                                float drift = Repeat(time * .023f + j * .414f, 1);
+                                var at = face.Centre + new Vector2((drift - .5f) * 3.2f, Sin(j * 2.4f) * .88f) * face.Radius;
+                                air.Add(StormBanks[j % 3], at, new Vector2(1.58f, .34f) * face.Radius, Fade(new Color(.43f, .32f, .44f), Sin(drift * PI) * .74f * face.Alpha), Quaternion.Euler(0, 0, 7));
+                            }
+                        }
+                        light.Add(centre, sky.Cross, radius, radius * sky.Depth, new Color(.66f, .71f, .85f), fade * Min(1, step.Scale));
+                        break;
+                    case Act.Pour: Rain(ground, air, sky, phase, time, fade, step, fracture); break;
+                    case Act.Split:
+                        Rupture(ground, air, light, sky, Surface(sky, step.From, phase, fade), fracture, time, fade, step.From >= 0);
+                        break;
+                    case Act.Arc:
+                    case Act.Scatter:
+                        Release(ground, air, light, sky, phase, time, now, month, fade, step);
+                        break;
                 }
             }
             Shore(ground, air, sky, phase, time, fade, map);
         }
+        Drops(air, world);
         Echoes(ground, air, light, world);
+    }
+
+    /// <summary>从上游节点取得出口，星芒、断边和带电云胞分别提供稳定的局部点。</summary>
+    private static Vector2? Emitter(Sky sky, Cue step, float phase, float t, int seed, Vector2 aim)
+    {
+        if (step.From < 0) return null;
+        var parent = sky.Plan[step.From];
+        if (parent.Action == Act.Align) return StarSlot(sky, (seed & int.MaxValue) % 5, phase);
+        if (parent.Action == Act.Split)
+        {
+            var face = Surface(sky, step.From, phase, 1);
+            if (face.Alpha < .01f) return null;
+            float u = Clamp(Vector2.Dot(aim - face.Centre, face.Axis) / face.Radius, -.93f, .93f);
+            return Seam(face, u);
+        }
+        if (parent.Action != Act.Cloud) return null;
+        int cells = Cells(sky);
+        Vector2 best = default;
+        float gap = float.MaxValue;
+        for (int i = 0; i < cells; i++)
+        {
+            var pos = CloudTop(CloudFoot(sky, phase, t, i, cells), i);
+            float d = (pos - aim).sqrMagnitude;
+            if (d < gap) { gap = d; best = pos; }
+        }
+        return best;
+    }
+
+    /// <summary>释放前兆以本次作用的计划落点为准，不能提前算命中。</summary>
+    private static void Release(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light, Sky sky,
+        float phase, float time, double now, double month, float fade, Cue step)
+    {
+        bool meteor = step.Action == Act.Scatter;
+        float radius = sky.Radius;
+        var centre = sky.Center(phase);
+        if (meteor)
+        {
+            // 高空掠过的碎星只留冷辉和曳光，不向地面补造落点。
+            light.Add(centre, sky.Cross, radius, radius * sky.Depth, new Color(.87f, .88f, 1.12f), fade);
+            for (int i = 0; i < 22; i++)
+            {
+                float f = Mathf.Repeat(time * .63f + PixelMotion.Noise(sky.Seed, i), 1);
+                float tail = Mathf.Sin(f * Mathf.PI) * fade;
+                var at = sky.At(phase, .8f * Mathf.Cos(i * 2.4f), .78f * Mathf.Sin(i * 9.3f)) + new Vector2(13, -9) * (f - .5f);
+                air.Add(Stream, at, new Vector2(4.6f, .15f), Fade(Gold, .64f * tail), Quaternion.Euler(0, 0, -35));
+                air.Stamp(Shade, at + new Vector2(1.6f, -1.12f), .86f, Fade(Gold, .73f * tail));
+            }
+        }
+        // 季节由日历推进，短时俯冲和放电不随玩家的长日历变成慢动作。
+        float lead = meteor ? 1.2f : .5f;
+        int count = sky.Count;
+        for (int j = sky.Hits; j < count; j++)
+        {
+            double left = sky.SecondsUntil(j, month);
+            if (left > lead) break;
+            float u = Mathf.Clamp01(1 - (float)(left / lead));
+            Vector2 target = sky.Landing(j);
+            int seed = sky.Seed + j + 1;
+            Vector2? from = Emitter(sky, step, phase, time, seed, target);
+            if (meteor)
+            {
+                Meteor(ground, air, light, target, seed, u, from);
+                continue;
+            }
+            var top = from ?? SourceAbove(target, seed);
+            if (u > .32f)
+            {
+                var end = Vector2.Lerp(top, target, .54f * Pow(u, 3));
+                var path = end - top;
+                if (path.sqrMagnitude > .12f) Fissure(air, (top + end) * .5f, path.magnitude * .5f, seed % 89 + u, Silver, .67f * u, true, path.normalized);
+            }
+            air.Stamp(Shade, top, 9, Fade(new Color(.61f, .75f, 1), .66f * u * u));
+        }
     }
 
     /// <summary>日月改变受光，屋灯随影区出现。两路光以相反的入射方向扫过同一片地形。</summary>
@@ -89,32 +154,32 @@ internal static partial class OmenDrawing
     {
         var rule = sky.Rule;
         float r = sky.Radius;
-        if (rule.Draw(Figure.Disk) && rule.Draw(Figure.Cut))
+        if (sky.Plan.Occult)
         {
             light.Add(centre, sky.Direction, r, r, new Color(.51f, .61f, .81f), fade);
             light.Add(centre, sky.Direction, r * .49f, r * .49f, new Color(.76f, .72f, .72f), fade, .35f);
             return;
         }
-        if (rule.Has(Gift.Dirty))
+        if (sky.Plan.Red)
         {
             light.Add(centre, sky.Direction, r, r, new Color(1.01f, .72f, .76f), fade, .32f);
             light.Add(centre, sky.Cross, r * .61f, r * .48f, new Color(.94f, .79f, .82f), fade);
             return;
         }
-        bool dual = rule.Draw(Figure.Moon) && rule.Draw(Figure.Disk);
-        if (rule.Draw(Figure.Disk))
+        bool dual = sky.Plan.Twin;
+        if (sky.Plan.Sun)
             light.Add(centre - sky.Direction * (dual ? r * .42f : 0), sky.Cross, r, r * .78f, new Color(1.39f, 1.16f, .77f), fade, .21f);
-        if (rule.Draw(Figure.Moon))
+        if (sky.Plan.Moon)
             light.Add(centre + sky.Direction * (dual ? r * .42f : 0), sky.Cross, r, r * sky.Depth, new Color(.64f, .84f, 1.39f), fade, .27f);
     }
 
     /// <summary>高处逆风折返成帘，低处沿风向分成有卷首的薄雾。两者都给下方地形留出空隙。</summary>
     private static void Current(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
-        Sky sky, float phase, float time, float fade)
+        Sky sky, float phase, float time, float fade, bool curtain, float gap)
     {
         Vector2 centre = sky.Center(phase), along = sky.Direction, across = sky.Cross;
         float r = sky.Radius;
-        if (!sky.Rule.Draw(Figure.Conjunction))
+        if (!curtain)
         {
             light.Add(centre, across, r, r * sky.Depth, new Color(1.14f, .91f, 1.44f), fade);
             // 长风沿同一个方向穿林，远近两股速度不同。越过树木的只有薄薄一层亮丝。
@@ -166,7 +231,7 @@ internal static partial class OmenDrawing
                 float wave = Sin(x * 11 + time * .49f + strand * .93f);
                 float fold = Sin(x * 26 - time * .78f);
                 float arch = .133f * wave + .036f * fold + .19f * strand - .087f;
-                Vector2 foot = centre + across * (x * r) + along * (arch * r * sky.Depth);
+                Vector2 foot = centre + across * (x * r) + along * (arch * r * sky.Depth + gap * (strand == 0 ? -4 : 4));
                 float pulse = .5f + .5f * Cos(x * 18 - time * 1.4f);
                 float alpha = fade * (1 - x * x) * f;
                 float h = Min(22, r * .183f) * (.49f + .31f * pulse + .24f * PixelMotion.Noise(sky.Seed, k));
@@ -183,71 +248,6 @@ internal static partial class OmenDrawing
                     Filament(air, foot, foot + new Vector2(.31f, .95f) * (h * .71f), .16f, Fade(Silver, alpha * .74f * pulse));
                 previous = foot;
             }
-        }
-    }
-
-    /// <summary>数处撕口先后张开。边缘、暗腹和流入的星屑取用同一条局部中线。</summary>
-    private static void Rift(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light, Sky sky,
-        Vector2 centre, float phase, float t, float opacity)
-    {
-        Vector2 axis = sky.Cross, normal = sky.Direction;
-        float r = sky.Radius;
-        float extent = r * (.33f + .49f * Sin(phase * PI));
-        float opening = SmoothStep(0, 1, Min(phase, 1 - phase) * 3.8f);
-        light.Add(centre, axis, r, r * .39f, new Color(.65f, .48f, .85f), opacity);
-        var indigo = new Color(.065f, .038f, .14f);
-        var lilac = new Color(.72f, .45f, 1);
-        int steps = Clamp(CeilToInt(extent * 3.4f), 44, 208);
-        var last = centre;
-        float oldWidth = 0;
-        for (int i = 0; i <= steps; i++)
-        {
-            float u = i / (float)steps;
-            float ridge = Sin(PI * u);
-            // 断层的转折点跟随世界种子，张合只移动裂口两侧。
-            float knot = u * 32;
-            int segment = FloorToInt(knot);
-            float fracture = Lerp(PixelMotion.Noise(sky.Seed, segment), PixelMotion.Noise(sky.Seed, segment + 1), knot - segment) - .5f;
-            float offset = ridge * (Sin(u * 16 + sky.Seed % 34) * .074f + .027f * Sin(u * 43 + t * .29f) + .062f * fracture);
-            Vector2 foot = centre + axis * (extent * (2 * u - 1)) + normal * (extent * offset);
-            Vector2 at = foot + Vector2.up * 3;
-            float peak = .5f + .5f * Sin(21 * u + 1.34f * t);
-            float gap = ridge * (.08f + opening * (.31f + 1.46f * peak * peak + .14f * Sin(u * 62)));
-            if (i > 0)
-            {
-                ground.Stamp(Shade, foot, 3 + gap * 2.6f, Fade(indigo, ridge * opacity * .34f));
-                Filament(air, at - normal * gap, at + normal * gap, extent * 3.7f / steps, Fade(indigo, opacity));
-                if (i % 3 == 0)
-                {
-                    float depth = Repeat(i * .713f + t * .16f, 1);
-                    air.Stamp(Star, at + normal * ((depth * 2 - 1) * gap), .27f + peak * .31f, Fade(Silver, Sin(depth * PI) * opacity));
-                }
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector2 a = last + normal * (side * oldWidth), b = at + normal * (side * gap);
-                    var h = side > 0 ? lilac : Silver;
-                    if (peak > .51f) air.Stamp(Shade, b, 1.2f, Fade(h, opacity * (peak - .51f) * .72f));
-                    Filament(air, a, b, .55f, Fade(h, .49f * opacity));
-                    Filament(air, a, b, .16f, Fade(Color.Lerp(h, Color.white, peak), opacity));
-                    if (PixelMotion.Noise(sky.Seed + side * 21, i) < .082f)
-                    {
-                        Vector2 spur = b + normal * (side * ridge * (1 + peak * 1.7f)) - axis * 1.6f;
-                        Filament(air, b, spur, .19f, Fade(h, opacity));
-                        Filament(air, spur, spur + normal * side - axis * 2, .09f, Fade(h, .6f * opacity));
-                    }
-                }
-                if (i % 2 == 0)
-                {
-                    float f = Repeat(i * .739f + t * .47f, 1);
-                    float side = i % 4 == 0 ? -1 : 1;
-                    Vector2 pos = at + normal * side * (gap + 9 * (1 - f) * (1 - f)) + axis * (1 - f);
-                    float strength = opacity * Sin(f * PI) * ridge;
-                    Filament(air, pos, pos + normal * side * (1 - f), .15f, Fade(lilac, strength));
-                    air.Stamp(Star, pos, .63f, Fade(Color.white, strength));
-                }
-            }
-            last = at;
-            oldWidth = gap;
         }
     }
 
@@ -278,58 +278,132 @@ internal static partial class OmenDrawing
     /// <summary>露珠在下缘聚成暖色，向上收尖。</summary>
     private static readonly PixelImage Drop = Ink("...3...", "...4...", "..343..", "..444..", ".34443.", ".44444.", ".34443.", "..333..");
 
-    /// <summary>雨丝与落水点共用世界锚。屋顶或树冠截住雨滴时省去穿过它的下段。</summary>
-    private static void Rain(MapSpriteEffects ground, MapSpriteEffects air, Sky sky, float phase, float t, float fade)
+    /// <summary>雨脚跟随同一份局部云胞坐标，近景的雨滴读原版资产，远景表现为一段雨带。</summary>
+    private static void Rain(MapSpriteEffects ground, MapSpriteEffects air, Sky sky, float phase, float t, float fade, Cue step, Fracture cut)
     {
-        bool mist = sky.Rule.Has(Gift.Wet);
-        Color tint = mist ? new Color(.69f, .87f, 1) : Gold;
-        int count = mist ? 920 : 440;
-        Vector2 centre = sky.Center(phase);
-        var forward = sky.Direction;
-        var across = sky.Cross;
-        for (int i = 0; i < count; i++)
+        var kind = step.Material;
+        var asset = WorldboxGame.Drops.WeatherDrop(kind);
+        var frames = asset.cached_sprites;
+        if (frames == null || frames.Length == 0) frames = asset.cached_sprites = SpriteTextureLoader.getSpriteList(asset.path_texture);
+        bool honey = kind == Matter.Nectar;
+        Color tint = honey ? Gold : kind == Matter.Ice ? Color.white : Silver;
+        var parent = sky.Plan[step.From];
+        var surface = Surface(sky, step.From, phase, fade);
+        int cells = Cells(sky);
+        for (int i = 0; i < cells; i++)
         {
-            float angle = 2.4f * i + sky.Angle + PixelMotion.Noise(sky.Seed, -i) * .14f;
-            float u = Mathf.Repeat(PixelMotion.Noise(sky.Seed, i) - t * (mist ? 1.91f : .67f), 1);
-            float radius = Mathf.Sqrt((i + .5f) / count);
-            var foot = centre + (across * Mathf.Cos(angle) + forward * (Mathf.Sin(angle) * sky.Depth)) * (radius * sky.Radius);
-            var tile = World.world.GetTile(Mathf.FloorToInt(foot.x), Mathf.FloorToInt(foot.y));
-            if (tile == null) continue;
-            float alpha = fade * (1 - radius * radius * .63f);
-            float y = u * 7;
-            if (tile.hasBuilding() && y < 1.58f) continue;
-            var dot = foot + new Vector2(y * .32f, y);
-            if (mist)
+            Vector2 foot = CloudFoot(sky, phase, t, i, cells);
+            float fill = CloudFill(t, i);
+            float power = fade * (.32f + .68f * fill);
+            if (parent.Action == Act.Split || parent.Action == Act.Sphere)
             {
-                float wind = .26f + .11f * Sin(t * 2 + foot.y * .15f);
-                var end = dot + new Vector2(wind, 1) * (.75f + .8f * PixelMotion.Noise(sky.Seed, i + 7));
-                Filament(air, dot, end, .103f, Fade(tint, alpha * .81f));
-                if (u < .09f && tile.Type.liquid) ground.Add(Stream, foot, new Vector2(.72f, .14f), Fade(Color.white, alpha), Quaternion.identity);
-            }
-            else
-            {
-                air.Stamp(Shade, dot, 1.8f, Fade(tint, alpha * .62f));
-                float power = alpha * Clamp01((1 - u) * 4);
-                Filament(air, dot, dot + new Vector2(.26f, .84f), .16f, Fade(tint, power));
-                air.Stamp(Drop, dot, .46f, Fade(Gold, power), -15);
-                if (u < .15f)
+                float x = (i + .5f) * 2 / cells - 1;
+                var source = parent.Action == Act.Split ? Seam(surface, x) : surface.Centre + new Vector2(x, -Sqrt(1 - x * x)) * surface.Radius;
+                float fed = parent.Action == Act.Split ? cut.At(x) * cut.Width : 1;
+                float u = Repeat(t * .58f + i * .371f, 1);
+                float neck = SmoothStep(0, 1, u * 1.43f);
+                float drift = Pow(Max(0, u - .63f) / .37f, 2);
+                Vector2 bead = source - Vector2.up * (neck * 1.46f + drift * 9);
+                float glow = surface.Alpha * fed;
+                if (glow > .01f)
                 {
-                    float age = 1 - u / .15f;
-                    for (int k = 0; k < 3; k++)
-                    {
-                        var fleck = foot + Orbit(k * 2.1f, age * .77f, .54f) + Vector2.up * (age * (1 - age) * 1.44f);
-                        air.Stamp(Star, fleck, .35f, Fade(Gold, power * (1 - age)));
-                    }
+                    Filament(air, source, source - Vector2.up * (1.43f * neck * (1 - drift)), .23f, Fade(tint, glow));
+                    air.Stamp(Shade, bead, 2.8f, Fade(tint, .67f * glow * neck));
+                    air.Stamp(Drop, bead, 1.3f * neck, Fade(tint, glow * (1 - drift)));
+                    if (parent.Action == Act.Split) power *= Clamp01(fed);
                 }
+            }
+            float span = Clamp(sky.Radius * .161f, 6, 16);
+            if (!SpatialVisualEffects.IsRelevant(foot, span + 11, true)) continue;
+            var wind = new Vector2(.22f + .17f * Sin(t * .64f + i), 1);
+            if (!honey)
+                air.Add(Shade, foot + wind * 4, new Vector2(span, 14), Fade(tint, power * .16f), Quaternion.identity);
+            int count = RoundToInt((honey ? 12 : 38) * step.Scale);
+            for (int k = 0; k < count; k++)
+            {
+                int seed = sky.Seed + i * 911 + k;
+                float angle = PixelMotion.Noise(seed, 1) * 2 * PI;
+                float radius = Sqrt(PixelMotion.Noise(seed, 2)) * span * .68f;
+                float h = 7 + PixelMotion.Noise(seed, 3) * 3;
+                float u = Repeat(PixelMotion.Noise(seed, 4) - t * asset.falling_speed * 7.5f / h, 1);
+                var at = foot + Orbit(angle, radius, .68f);
+                if (!SpatialVisualEffects.IsRelevant(at, 11, true)) continue;
+                var tile = World.world.GetTile(FloorToInt(at.x), FloorToInt(at.y));
+                if (tile == null) continue;
+                float roof = tile.hasBuilding() ? 1.55f : 0;
+                Vector2 land = at + Vector2.up * roof;
+                Vector2 pos = land + wind * (u * (h - roof));
+                float alpha = power * Clamp01((1 - u) * 6);
+                if (kind == Matter.Water)
+                    Filament(air, pos, pos + wind * (.69f + PixelMotion.Noise(seed, 5)), .124f, Fade(tint, alpha));
+                if (frames.Length > 0)
+                    air.Add(frames[(seed & int.MaxValue) % frames.Length], pos, asset.default_scale * (honey ? 1.3f : 1), Fade(tint, alpha));
+                if (honey)
+                {
+                    air.Stamp(Shade, pos, 1.68f, Fade(tint, alpha * .7f));
+                    air.Stamp(Drop, pos, .49f, Fade(Gold, alpha));
+                    Filament(air, pos, pos + wind * .66f, .11f, Fade(tint, alpha));
+                }
+                if (u > .17f) continue;
+                float splash = 1 - u / .17f;
+                if (honey)
+                {
+                    for (int piece = 0; piece < 3; piece++)
+                        air.Stamp(Star, land + Orbit(piece * 2.1f, splash * .84f, .55f) + Vector2.up * (1.57f * splash * (1 - splash)),
+                            .32f, Fade(Gold, alpha * (1 - splash)));
+                }
+                else (roof > 0 ? air : ground).Add(ThreadInk, land, new Vector2(.63f, .13f), Fade(Color.white, alpha * (1 - splash)), Quaternion.identity);
             }
         }
     }
 
+    /// <summary>只跟随原版正在运动的主滴，不用另一个计时器估算它的高度。</summary>
+    private static void Drops(MapSpriteEffects air, OpportunityWorld world)
+    {
+        foreach (var row in world.Falling)
+        {
+            if (!row.Flying) continue;
+            Vector2 position = row.Body.transform.position;
+            if (!SpatialVisualEffects.IsRelevant(position, 3, true)) continue;
+            Color hue = row.Material == Matter.Nectar ? Gold : Silver;
+            var sprite = row.Body.GetComponent<SpriteRenderer>().sprite;
+            if (sprite != null) air.Add(sprite, position, .21f, Color.white);
+            air.Stamp(Shade, position, 1.96f, Fade(hue, .57f));
+            Filament(air, position, position + Vector2.up * 1.35f, .16f, hue);
+        }
+    }
+
+    /// <summary>沿父部位反查由哪个云胞供给，不让另一朵无关的云跟着闪电。</summary>
+    private static bool Feeds(Score plan, int parent, int child)
+    {
+        while (child >= 0)
+        {
+            if (parent == child) return true;
+            child = plan[child].From;
+        }
+        return false;
+    }
+
+    /// <summary>云腹厚度和降水量使用同一放蓄周期。</summary>
+    private static float CloudFill(float t, int i) => .5f + .5f * Sin(t * .91f + i * 2.4f);
+
+    private static int Cells(Sky sky) => Clamp(CeilToInt(sky.Radius * .26f), 9, 32);
+    private static Vector2 CloudTop(Vector2 foot, int i) => foot + new Vector2(-.47f, 1) * (2.6f + i % 5 * .55f);
+
+    /// <summary>每个云胞独立漂移。雨幕和云影由同一组坐标产生。</summary>
+    private static Vector2 CloudFoot(Sky sky, float phase, float t, int i, int count)
+    {
+        float seed = sky.Seed % 997 + i * 2.4f;
+        float r = Sqrt((i + .5f) / count);
+        return sky.At(phase, Cos(seed) * r * .92f, Sin(seed) * r * .77f + .06f * Sin(t * .46f + seed));
+    }
+
     /// <summary>每颗流星取同一条有高度的轨迹。飞行、地面投影和碎火都收在已经选中的那一格。</summary>
     private static void Meteor(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
-        Vector2 target, int seed, float u)
+        Vector2 target, int seed, float u, Vector2? emitter)
     {
         var slope = new Vector2(14 + PixelMotion.Noise(seed, 0) * 9, -8 - PixelMotion.Noise(seed, 1) * 7);
+        if (emitter.HasValue) slope = target - emitter.Value + Vector2.up * 11;
         Vector2 foot = target - slope * (1 - u);
         float height = 11 * (1 - u * u);
         Vector2 head = foot + Vector2.up * height;
@@ -380,26 +454,50 @@ internal static partial class OmenDrawing
     }
 
     /// <summary>沿风带铺开有间隙的云团，云腹和地上半影使用同一组位置和朝向。</summary>
-    private static void Banks(MapSpriteEffects air, WorldIllumination light, Sky sky, float phase, float t, float opacity)
+    private static void Banks(MapSpriteEffects air, WorldIllumination light, Sky sky, int index, float phase, float t, float opacity)
     {
-        bool storm = sky.Rule.Draw(Figure.Fork);
+        var plan = sky.Plan;
+        bool storm = Feeds(plan, index, plan.Strike);
+        bool raining = Feeds(plan, index, plan.Rain);
+        float scale = plan[index].Scale;
         float radius = sky.Radius;
         float angle = sky.Angle * Mathf.Rad2Deg;
-        for (int i = 0; i < 26; i++)
+        int cells = Cells(sky);
+        for (int i = 0; i < cells; i++)
         {
-            float seed = sky.Seed % 997 + i * 2.4f;
-            float r = Mathf.Sqrt((i + .5f) / 26);
-            float x = Mathf.Cos(seed) * r * .92f;
-            float y = Mathf.Sin(seed) * r * .77f + .06f * Mathf.Sin(t * .46f + seed);
-            Vector2 foot = sky.At(phase, x, y);
-            float width = Mathf.Min(21, radius * .29f) * (1 + .29f * Mathf.Sin(i * 6.94f + phase * 3));
-            float height = 2.6f + (i % 5) * .55f;
-            Vector2 top = foot + new Vector2(-height * .47f, height);
+            Vector2 foot = CloudFoot(sky, phase, t, i, cells);
+            float fill = CloudFill(t, i);
+            float width = Min(23, radius * .31f) * scale * (.74f + .42f * fill + .19f * Sin(i * 6.94f + phase * 3));
+            Vector2 top = CloudTop(foot, i);
             light.Add(foot, sky.Cross, width * .76f, width * .51f, new Color(.54f, .59f, .70f),
                 opacity * (storm ? .52f : .32f));
+            if (!SpatialVisualEffects.IsRelevant(top, width + 8, true)) continue;
+            if (raining)
+            {
+                // 雨脚从云底向下渐开，同一云胞由稀疏到成幕，迎风面始终先于后缘。
+                for (int k = 0; k < 9; k++)
+                {
+                    float spread = PixelMotion.Noise(sky.Seed + i, k) - .5f;
+                    Vector2 start = top + sky.Cross * (spread * width * .81f);
+                    Vector2 end = start - new Vector2(1.64f, 5.3f + 1.67f * Sin(k + phase * 5));
+                    air.Add(Curtain, (start + end) * .5f, new Vector2(width * .28f, (end - start).magnitude),
+                        Fade(Silver, opacity * fill * .31f), Quaternion.Euler(0, 0, 163));
+                }
+            }
             air.Add(StormBanks[i % StormBanks.Length], top, new Vector2(width, width * .72f),
-                Fade(storm ? new Color(.8f, .86f, 1) : new Color(1, 1, 1), opacity * (storm ? .65f : .28f)),
+                Fade(storm ? new Color(.8f, .86f, 1) : new Color(1, 1, 1), opacity * (storm ? .66f : raining ? .44f : .31f)),
                 Quaternion.Euler(0, 0, angle + 90 + 21 * Mathf.Sin(i)));
+            if (storm && fill > .69f)
+            {
+                Vector2 other = CloudTop(CloudFoot(sky, phase, t, (i + 3) % cells, cells), (i + 3) % cells);
+                float snap = Pow(Max(0, Sin(t * 5 + i * 4.1f)), 12);
+                if (snap > .08f && (other - top).sqrMagnitude < width * width * 2.75f)
+                {
+                    var d = other - top;
+                    Fissure(air, (top + other) * .5f, d.magnitude * .5f, t, Silver, snap * opacity * .74f, true, d.normalized);
+                    light.Add(foot, sky.Cross, width * .63f, width * .47f, new Color(1.35f, 1.67f, 1.9f), opacity * snap);
+                }
+            }
             if (storm && i % 3 == 0)
                 SheetLightning(air, top, width * .64f, sky.Seed + i, t, opacity);
         }
@@ -430,17 +528,28 @@ internal static partial class OmenDrawing
                 continue;
             }
             if (hit.Rule.Has(Gift.Wet) && (hit.Result & Trace.Water) != 0) Ripples(ground, p, Color.white, age);
+            if (hit.Result == Trace.Joined)
+            {
+                float u = age / 1.25f;
+                Arc(ground, p, 1.2f + u * 3, .62f, u * 4, 5.2f, 28, .7f, Fade(Silver, 1 - u));
+                Glint(air, p + Vector2.up * 2, Silver, 1 - u, 3);
+                continue;
+            }
             if (hit.Rule.Has(Gift.Impact)) Impact(ground, air, light, hit, age);
             if ((hit.Result & Trace.Bolt) != 0)
             {
-                Vector2 top = SourceAbove(p, hit.Seed), path = top - p;
+                var sky = hit.Source;
+                int port = sky.Plan.Strike;
+                float phase = (float)sky.HitPhase(hit.Ordinal);
+                Vector2 top = port >= 0 ? Emitter(sky, sky.Plan[port], phase, (float)(hit.Time % 4096), hit.Seed, p) ?? SourceAbove(p, hit.Seed) : SourceAbove(p, hit.Seed);
+                Vector2 path = top - p;
                 float flash = Mathf.Clamp01(1 - age * 2.8f);
                 flash *= .65f + .35f * Mathf.Cos(age * 45);
                 var ice = new Color(.56f, .74f, 1);
                 if (flash > 0)
                 {
                     light.Add(p, Vector2.right, 17, 17, new Color(2, 2.28f, 2.65f), flash);
-                    air.Stamp(StormBanks[(hit.Seed & int.MaxValue) % 3], top, 12, Fade(Color.white, .71f * Mathf.Clamp01(1 - age * 2.8f)));
+
                     air.Stamp(Shade, top, 12, Fade(ice, flash * .8f));
                     Fissure(air, (top + p) * .5f, path.magnitude * .5f, hit.Seed % 257 + age, ice, flash, true, path.normalized);
                     air.Stamp(Shade, p, 2.4f, Fade(Color.white, flash));
@@ -469,12 +578,12 @@ internal static partial class OmenDrawing
         float half = camera.orthographicSize;
         float span = half * camera.aspect;
         var rule = sky.Rule;
-        bool shade = rule.Has(Gift.Dirty);
-        bool wet = rule.Has(Gift.Wet);
+        bool shade = sky.Plan.Red || sky.Plan.Occult;
+        bool wet = sky.Plan.Wet;
         bool open = rule.Has(Gift.Opening);
-        bool heat = rule.Has(Gift.Hot);
-        bool eclipse = rule.Draw(Figure.Disk) && rule.Draw(Figure.Cut);
-        bool twin = rule.Draw(Figure.Disk) && rule.Draw(Figure.Moon) && !eclipse;
+        bool heat = sky.Plan.Heat;
+        bool eclipse = sky.Plan.Occult;
+        bool twin = sky.Plan.Twin;
         bool red = shade && !eclipse;
         if (rule.Has(Gift.Impact)) return;
         int stride = map ? Mathf.Max(3, Mathf.CeilToInt(span / 70)) : 1;

@@ -36,10 +36,14 @@ internal sealed partial class OpportunityWorld
                     site.Charge = Math.Min(1, site.Charge + .08 * sky.Strength(u, new Vector2(site.Ground.x + .5f, site.Ground.y + .5f)));
             if (sky.Pulses == sky.Steps / 2)
                 SubWorlds.SubWorldSimulation.ConnectRifts(ModClass.I.SubWorldManager, room =>
-                    sky.Strength(u, new Vector2(room.Anchor.X + .5f, room.Anchor.Y + .5f)) > 0);
+                    sky.Strength(u, new Vector2(room.Anchor.X + .5f, room.Anchor.Y + .5f)) > 0, room =>
+                    {
+                        var at = World.world.GetTile(room.Anchor.X, room.Anchor.Y);
+                        if (at != null) Remember(sky, at, Trace.Joined);
+                    });
         }
         // 只为即将经过的地带派发有限个机会。正在交战、执行命令或跨界者沿用原任务。
-        bool danger = rule.Has(Gift.Impact | Gift.Hot) || rule.Has(Gift.Charge) && rule.Draw(Figure.Fork);
+        bool danger = rule.Has(Gift.Impact | Gift.Hot) || rule.Has(Gift.Bolt);
         if (!danger && !rule.Has(Gift.Growth | Gift.Insight | Gift.Wild)) return;
         var where = sky.Point(Math.Min(sky.Count - 1, (int)(u * sky.Count)));
         var tile = World.world.GetTile((int)where.x, (int)where.y);
