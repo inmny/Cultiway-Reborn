@@ -242,7 +242,7 @@ internal sealed partial class JournalInspection
         string kind = item.TryGetComponent(out ItemLevel level) ? shape + "  ·  " + level.GetName() : shape;
         string name = item.TryGetComponent(out EntityName named) ? named.value : shape;
         if (item.TryGetComponent(out InscribedDevice device)) kind = T(device.Mobile ? "Sentinel" : "Array") + " · " + T("Work." + device.Work);
-        Add(T("Owner"), owner.getName());
+        Add(T("Owner"), item.TryGetComponent(out InscribedDevice placed) && placed.Autonomous ? T("Independent") : owner.getName());
         if (item.TryGetComponent(out ItemCreation made) && !item.Tags.Has<TagIngredient>()) Add(T("MadeBy"), made.creator);
         if (item.HasComponent<Artifact>())
         {
@@ -415,7 +415,8 @@ internal sealed partial class JournalInspection
             if (device.Dissipated > 0) Add(T("TransitLoss"), device.Dissipated.ToString("0.##"));
         }
         bool Controlled() => !owner.isRekt() && ControllableUnit.count() == 1 &&
-            ControllableUnit.getControllableUnit() == owner && owner.GetExtend().GetItems().Contains(item);
+            ControllableUnit.getControllableUnit() == owner && (device.Autonomous
+                ? InscribedDevices.NearbyDevices(owner).Contains(item) : owner.GetExtend().GetItems().Contains(item));
         if (!Controlled() || !built && InscribedDevices.Spell(item) == null) return;
         var stock = InscribedDevices.Stock(owner.GetExtend());
         void Run(Func<bool> change)
@@ -426,6 +427,11 @@ internal sealed partial class JournalInspection
         }
         void Option(string label, string requirement, Func<bool> change) => lines.Insert(0,
             (T(label), T(requirement), change == null ? null : () => Run(change)));
+        if (device.Autonomous)
+        {
+            Option("RecoverDevice", device.Mobile ? "NearBody" : "NearCore", () => InscribedDevices.Recover(owner.GetExtend(), item, device.Revision));
+            return;
+        }
         if (built)
         {
             void SelectSocket(DeviceSlot slot)
@@ -477,6 +483,8 @@ internal sealed partial class JournalInspection
         {
             Option("ShareSeat", device.OffersSeat ? "StopSharing" : "AllowSharing",
                 () => InscribedDevices.OfferSeat(owner.GetExtend(), item));
+            if (InscribedDevices.CanDetach(owner.GetExtend(), item, device))
+                Option("DetachDevice", device.Mobile ? "LeaveBody" : "LeaveDevice", () => InscribedDevices.Detach(owner.GetExtend(), item, device.Revision));
             Option("Withdraw", "CloseDevice", () => { InscribedDevices.Recall(item); return true; });
             if (InscribedDevices.Spell(item) is { } spell)
             {

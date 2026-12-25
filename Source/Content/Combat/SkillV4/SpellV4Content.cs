@@ -70,7 +70,7 @@ internal static class SpellV4Content
     /// <summary>每次主招实际出手只记一次。</summary>
     private static void RecordFireballUse(SpellEffectContext effect)
     {
-        if (effect.World is WorldSpellCast { Local: null } world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
+        if (effect.World is WorldSpellCast { Local: null, Caster: not null } world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
             FireballSkills.RecordRelease(world.Caster.GetExtend());
     }
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
@@ -112,7 +112,7 @@ internal static class SpellV4Content
             }
             return;
         }
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
+        var enemies = new CombatTargeting.CastEnemies(world.AuthorId, world.Side);
         var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.Recipe.Potency * effect.Part.RemainingForce,
             ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
         foreach (Actor target in CombatTargeting.EnemiesAround(point, radius, enemies))
@@ -127,7 +127,7 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class FireballShape : SpellShape, ISpellShadowArt
+    private sealed class FireballShape : SpellShape, ISpellShadowArt, IIndependentShape
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.47f, .47f, .48f), frame.Size), frame.Forward, true);
@@ -149,7 +149,7 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class WaterVeilShape : SpellShape, ISpellShadowArt
+    private sealed class WaterVeilShape : SpellShape, ISpellShadowArt, IIndependentShape
     {
         public override SpellVolume Measure(in SpellFrame frame)
         {

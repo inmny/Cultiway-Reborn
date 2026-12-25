@@ -79,7 +79,7 @@ internal static class FirePillarV4
     }
 
     /// <summary>把四代的位置和阶段交给独立的原炎柱画法。</summary>
-    private sealed class PillarShape : SpellShape, IWorldSpellGroundBurst
+    private sealed class PillarShape : SpellShape, IIndependentShape, IWorldSpellGroundBurst
     {
         /// <summary>给阵位检查和装饰提供地火范围与柱身高度。</summary>
         /// <param name="frame">本份炎柱当前的位置和尺寸。</param>

@@ -44,14 +44,14 @@ internal static partial class InscribedDevices
         foreach (var item in Wards)
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice d) || !d.Defends ||
-                d.Pattern is not { Height: > 0 } || d.Field == null || d.OpensAt > now || d.Owner <= 0 ||
-                d.Owner == source || SpiritScreen.Strength(d.Charge) < force || d.NextBlock > now) continue;
+                d.Pattern is not { Height: > 0 } || d.Field == null || d.OpensAt > now || !d.Deployed ||
+                source != 0 && d.Owner == source || SpiritScreen.Strength(d.Charge) < force || d.NextBlock > now) continue;
             Vector2 centre = d.Field.Points[0];
             if ((centre - (Vector2)from).magnitude > d.Field.Extent + (to - from).magnitude) continue;
-            var owner = World.world.units.get(d.Owner);
-            if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item) ||
-                !(attacker != null ? new CombatTargeting.CastEnemies(d.Owner, owner.kingdom).Matches(attacker) :
-                    side != null && owner.kingdom?.isEnemy(side) == true)) continue;
+            var owner = d.Controller;
+            if (!Authorized(d, owner, item) ||
+                !(attacker != null ? d.Enemies.Matches(attacker) :
+                    side != null && d.Side?.isEnemy(side) == true)) continue;
             RefreshNetwork(ref d);
             int face = d.Field.Entry(from, to, d.Pattern.Height, limit, out float at);
             if (face == 0 || Shelter(ref d, face, now, force, false) + .0001f < force) continue;

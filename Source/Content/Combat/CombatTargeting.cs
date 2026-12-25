@@ -15,7 +15,7 @@ public static class CombatTargeting
         internal bool Matches(Actor target)
         {
             if (target == null || target.isRekt() || !target.isAlive() || target.id == source) return false;
-            Actor actor = World.world.units.get(source);
+            Actor actor = source == 0 ? null : World.world.units.get(source);
             if (actor?.isAlive() == true) return SkillTargetRelationResolver.IsHostile(actor, target, kingdom);
             return (target.id == named || kingdom?.isEnemy(target.kingdom) == true) &&
                 target.asset.can_be_killed_by_stuff && !target.isInsideSomething() && !target.isInMagnet() &&

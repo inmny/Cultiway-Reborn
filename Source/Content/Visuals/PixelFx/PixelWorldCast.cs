@@ -80,7 +80,7 @@ public abstract class PixelWorldCast
     protected Transform Root { get; private set; }
 
     /// <summary>当前对象仍是原来的人物并存活。</summary>
-    protected bool SourceAlive => Source?.data == sourceData && Source.isAlive();
+    protected bool SourceAlive => sourceData != null && Source?.data == sourceData && Source.isAlive();
 
     /// <summary>独立离手的招式可自行结束；默认随来源退出。</summary>
     protected virtual bool SurvivesSource => false;
@@ -121,6 +121,12 @@ public abstract class PixelWorldCast
 
         var cast = create(input);
         if (cast == null) return null;
+        return Enlist(id, input, cast, map);
+    }
+
+    /// <summary>只有完成授权和预付检查的独立出口可以不占用人物。登记、绘制、时钟和退出仍走同一批次。</summary>
+    private protected static PixelWorldCast Enlist(string id, PixelWorldCastInput input, PixelWorldCast cast, MapBox map)
+    {
         cast.Open(id, input, map, WorldEffectRoot(map));
         if (!cast.stopped) cast.Enroll(Main, cast.started);
         return cast;
@@ -167,8 +173,8 @@ public abstract class PixelWorldCast
         else nextId = Math.Min(nextId, Id);
         Definition = id;
         Source = input.Source;
-        sourceData = Source.data;
-        sourceId = Source.data.id;
+        sourceData = Source?.data;
+        sourceId = sourceData?.id ?? 0;
         Map = map;
         Root = root;
         started = map.getCurWorldTime();

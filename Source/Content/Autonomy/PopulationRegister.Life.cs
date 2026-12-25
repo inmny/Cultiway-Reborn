@@ -154,7 +154,7 @@ internal static partial class PopulationRegister
             if (candidate.Starting && available <= 0) break;
             candidates.Remove(candidate);
             var row = book.Residents[candidate.Row];
-            float paid = WorldWakanService.WithdrawClean(tutor.current_tile.tile_id, 1f);
+            float paid = Combat.SkillV4.SpiritFlow.Take(tutor.current_tile.tile_id, 1f, surplus: false);
             if (paid <= 0) break;
             if (row.People > 1)
             {

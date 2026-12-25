@@ -30,6 +30,25 @@ internal sealed partial class WorldSpellBrush
 
 internal sealed partial class SpellSourceRuntime
 {
+    /// <summary>按本次落点和实际受术点收拢同材质的光流。空放没有生效画面。</summary>
+    internal static void DrawOperation(WorldSpellBrush world, in SpellFrame frame, FieldPulse pulse, string material)
+    {
+        var sheet = world.FieldSheet;
+        var ink = Palette(material);
+        var point = Pixel(pulse.Contact);
+        float t = Clamp01(frame.Progress);
+        float fade = Sin(PI * t);
+        for (int i = 0; i < 6; i++)
+        {
+            var dir = Radial(i * PI / 3 + t * 1.7f);
+            var head = point + dir * (2 + 15 * (1 - t) * frame.DetailScale);
+            sheet.Bar(head, head + dir * 5, 2, ink.Ridge, fade);
+            sheet.Box(head.x, head.y, 2, 2, ink.Flash, fade);
+        }
+        if (((Vector2)frame.Position - (Vector2)pulse.Contact).sqrMagnitude > .04f)
+            DrawStream(sheet, Pixel(frame.Position), point, ink, frame.Age);
+    }
+
     /// <summary>光流只从这一拍实际扣到净灵的地格发出。</summary>
     internal static void DrawIntake(WorldSpellBrush world, in SpellFrame frame, FieldPulse pulse)
     {

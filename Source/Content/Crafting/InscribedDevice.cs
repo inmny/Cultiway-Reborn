@@ -48,7 +48,7 @@ internal struct DeviceCarrier : IComponent
 }
 
 /// <summary>刻入阵基或傀儡核心的封存物。仍由原物件保存技能，只有一份可用余额。</summary>
-internal struct InscribedDevice : IComponent
+internal partial struct InscribedDevice : IComponent
 {
     /// <summary>当前位置与每段投入的部件。第一个位置是阵眼，其他位置是出口。</summary>
     public InscribedNode[] Nodes;
@@ -140,6 +140,10 @@ internal struct InscribedDevice : IComponent
     public MaterialLot[] Parts;
     /// <summary>部署时的授权人和移动载体的原版人物编号。</summary>
     public long Owner, Carrier;
+    // 旧存档中 Owner 为零的器物仍是收起状态。无主时只保留阵营和刻入功力。
+    public bool Autonomous;
+    public long Faction;
+    public float Power;
     /// <summary>首次装配决定是否是移动形体。回收后保留该选择。</summary>
     public bool Mobile;
     /// <summary>预付与实际吸收的余额，只在确认出手时扣除。</summary>
@@ -307,6 +311,11 @@ internal static partial class InscribedDevices
     internal static void Recall(Entity item)
     {
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner == 0) return;
+        Close(item, device);
+    }
+
+    private static void Close(Entity item, InscribedDevice device)
+    {
         if (Tool(device, DeviceSlot.Rack) == DeviceTool.Relic)
         {
             Unlink(device.Fittings[(int)DeviceSlot.Rack]);
@@ -314,7 +323,7 @@ internal static partial class InscribedDevices
         }
         var body = Carrier(item, device.Carrier);
         if (device.Mobile) device.Health = body != null && body.isAlive() ? body.getHealthRatio() : 0;
-        if (device.Mobile) ReturnCargo(ref device, World.world.units.get(device.Owner), body);
+        if (device.Mobile && device.Cargo != null) ReturnCargo(ref device, device.Controller, body);
         device.CounterId = 0;
         device.Maintain = device.UseTreasury = false;
         if (device.Pattern == null) device.Work = DeviceWork.Cast;
@@ -400,23 +409,36 @@ internal static partial class InscribedDevices
         device.SupplyPath |= device.Route(index);
     }
 
-    private static bool NeedsAid(Actor owner, Actor candidate, SpellEventKind events) =>
-        (candidate == owner || SkillTargetRelationResolver.IsFriendly(owner, candidate)) &&
+    private static bool NeedsAid(Actor candidate, SpellEventKind events) =>
         ((events & SpellEventKind.Healed) != 0 && candidate.getHealthRatio() < 1 ||
          (events & SpellEventKind.StatusCleared) != 0 && CombatStatusEffects.ResolveHighestNegativePriority(candidate) > 0);
 
     /// <summary>在查询迭代之外处理实体变化，按世界时间低频检查当前部署。</summary>
     internal static void Tick(Entity item, double now)
     {
-        if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner <= 0 || device.NextAt > now || device.OpensAt > now) return;
+        if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || !device.Deployed || device.NextAt > now || device.OpensAt > now) return;
         // 访客由当地战场更新挂点。主图此时既不能从旧位置开火，也不能把离场判成失去装备。
         var worlds = ModClass.I.SubWorldManager;
-        if (worlds != null && (worlds.TryGetVisitor(device.Owner, out _, out _) ||
-            device.Mobile && worlds.TryGetVisitor(device.Carrier, out _, out _))) return;
-        Actor actor = World.world.units.get(device.Owner);
+        if (worlds != null && (device.Owner > 0 && worlds.TryGetVisitor(device.Owner, out _, out _) ||
+            device.Carrier > 0 && worlds.TryGetVisitor(device.Carrier, out _, out _))) return;
+        Actor actor = device.Controller;
         var body = device.Mobile ? Carrier(item, device.Carrier) : actor;
-        if (actor == null || actor.isRekt() || !Usable(actor.GetExtend(), item) || body == null || body.isRekt() ||
-            !body.isAlive() || body.current_tile == null || Spell(item) is not { } spell)
+        // 无主机架损毁只留下原核心，仍可在最后落点取回修理。
+        if (device.Autonomous && device.Mobile && (body == null || !body.isAlive() || body.current_tile == null))
+        {
+            if (device.Carrier > 0)
+            {
+                device.Health = 0;
+                device.Carrier = 0;
+                device.Deployment++;
+                device.Revision++;
+            }
+            device.NextAt = now + 5;
+            item.Set(device);
+            return;
+        }
+        if (!Authorized(device, actor, item) || !device.Autonomous &&
+            (body == null || body.isRekt() || !body.isAlive() || body.current_tile == null) || Spell(item) is not { } spell)
         {
             Recall(item);
             return;
@@ -430,9 +452,9 @@ internal static partial class InscribedDevices
         device.Wear ??= new int[device.Nodes.Length];
         if (device.Mobile)
         {
-            if (body.kingdom != actor.kingdom) body.joinKingdom(actor.kingdom);
-            bool working = device.Maintain && Service(ref device, actor, body);
-            if (!working && !body.is_moving && device.Work is DeviceWork.Cast or DeviceWork.Repair)
+            if (device.Side is { } sideKingdom && body.kingdom != sideKingdom) body.joinKingdom(sideKingdom);
+            bool working = actor != null && device.Maintain && Service(ref device, actor, body);
+            if (actor != null && !working && !body.is_moving && device.Work is DeviceWork.Cast or DeviceWork.Repair)
             {
                 if ((body.current_position - actor.current_position).sqrMagnitude > 64f) body.goTo(actor.current_tile);
                 else if (device.Work == DeviceWork.Cast && actor.attack_target is Actor foe && !foe.isRekt() &&
@@ -485,7 +507,7 @@ internal static partial class InscribedDevices
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         bool support = !mixed && spell.Role is (BasicSpellRole.Support or BasicSpellRole.Guard);
         var events = RecipeComposer.AvailableEvents(recipe);
-        var opening = support ? null : Core.Combat.Tactical.CombatWorldService.Opportunity(actor);
+        var opening = support || actor == null ? null : Core.Combat.Tactical.CombatWorldService.Opportunity(actor);
         bool terrain = !mixed && spell.TargetMode == ActiveAbilityTargetMode.Point && spell.AimRule != null &&
             (support && spell.PayOnEffect || (events & (SpellEventKind.Grown | SpellEventKind.Repaired | SpellEventKind.Extinguished)) != 0);
         Vector2 aim = default;
@@ -529,7 +551,7 @@ internal static partial class InscribedDevices
         {
             Vector2 seat = device.Mount(0, device.Mobile ? body.current_position : null).World;
             var enemy = Finder.getUnitsFromChunk(GroundCoverageV4.At(seat), 1, 16f)
-                .Where(unit => unit.isAlive() && unit != actor && unit != body && SkillTargetRelationResolver.IsHostile(actor, unit))
+                .Where(unit => unit.isAlive() && unit != actor && unit != body && device.Enemies.Matches(unit))
                 .OrderBy(unit => (unit.current_position - seat).sqrMagnitude).FirstOrDefault();
             if (enemy != null && CommandRelic(actor.GetExtend(), item, enemy)) return;
             if (Busy(device.Fittings[(int)DeviceSlot.Rack])) return;
@@ -549,7 +571,7 @@ internal static partial class InscribedDevices
             {
                 var unit = World.world.units.get(id);
                 return unit != null && !unit.isRekt() && unit.isAlive() && !worlds.IsAway(unit) &&
-                    InDomain(device, unit.current_position) && SkillTargetRelationResolver.IsHostile(actor, unit);
+                    InDomain(device, unit.current_position) && device.Enemies.Matches(unit);
             }
             if (!Present(device.AimId))
             {
@@ -589,7 +611,7 @@ internal static partial class InscribedDevices
             if ((mask & (1 << i)) == 0 || !device.Emits(i)) continue;
             if (mixed)
             {
-                var member = BoundSpell(actor.GetExtend(), device, i);
+                var member = BoundSpell(actor?.GetExtend(), device, i);
                 if (member == null || device.Charge < member.Cost || member.Ready?.Invoke(actor) == false) continue;
                 spell = member;
                 recipe = SpellV4Catalog.RecipeFor(member.Id);
@@ -606,6 +628,13 @@ internal static partial class InscribedDevices
             {
                 if (!GroundCoverageV4.Clear(null, point, mount)) continue;
                 point = mount;
+            }
+            if (recipe.Shape is FieldOperation operation)
+            {
+                if (!operation.Locate(actor, device.Side, point, spell.Radius, out _, unit => Accepts(device, unit))) continue;
+                aim = source = point;
+                outletIndex = i;
+                break;
             }
             if (support && spell.TargetMode == ActiveAbilityTargetMode.Point &&
                 (events & SpellEventKind.ResourceRestored) != 0 && spell.Relation == Core.Skills.Usage.SkillUseTargetRelation.WorldTile)
@@ -630,13 +659,13 @@ internal static partial class InscribedDevices
                 float distance = (candidate.current_position - point).sqrMagnitude;
                 if (device.Work == DeviceWork.Lightning && !GroundCoverageV4.Clear(null, point, candidate.current_position)) continue;
                 bool accepts = support ? (spell.PayOnEffect || spell.Role == BasicSpellRole.Guard
-                    ? candidate == actor || SkillTargetRelationResolver.IsFriendly(actor, candidate)
-                    : NeedsAid(actor, candidate, events)) : SkillTargetRelationResolver.IsHostile(actor, candidate);
+                    ? device.Friendly(candidate)
+                    : device.Friendly(candidate) && NeedsAid(candidate, events)) : device.Enemies.Matches(candidate);
                 if (distance >= maximum || !accepts || device.AimId != 0 && candidate.id != device.AimId ||
                     !Accepts(device, candidate)) continue;
                 if (target != null && candidate != opening && (target == opening || distance >= best)) continue;
                 if (target != null && candidate == target && distance >= best ||
-                    spell.TargetMode != ActiveAbilityTargetMode.Point && !spell.CanPrepareTarget(actor, candidate)) continue;
+                    actor != null && spell.TargetMode != ActiveAbilityTargetMode.Point && !spell.CanPrepareTarget(actor, candidate)) continue;
                 if (spell.AimRule?.Invoke(actor, Order(candidate)) == false) continue;
                 outletIndex = i;
                 best = distance;
@@ -664,7 +693,7 @@ internal static partial class InscribedDevices
         ActiveAbilityTarget Order(Actor victim) => new(spell.TargetMode == ActiveAbilityTargetMode.Point ? null : victim,
             victim != null ? victim.current_position : aim, runtimeData: new SkillCastRuntimeData { EffectScale = MaterialWorkshop.InscriptionScale(item) });
         var order = Order(target);
-        if (device.Pattern?.Targets > 0 && recipe.Source == null &&
+        if (!device.Autonomous && device.Pattern?.Targets > 0 && recipe.Source == null &&
             SpellV4Catalog.DeliveryFor(spell, recipe) == SpellDelivery.Overhead)
         {
             recipe = recipe.Copy();
@@ -678,21 +707,26 @@ internal static partial class InscribedDevices
             recipe.Effects = new List<EffectRule>(recipe.Effects) { conduction };
         }
         Vector2? Outlet() => relay != null ? relay.Point(device) : device.Mobile ? body.current_position : source;
-        bool CanRelease() => !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == actor.id &&
+        bool CanRelease() => !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == device.Owner &&
             current.Deployment == device.Deployment && current.Revision == device.Revision && current.Emits(outletIndex) && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
-            Usable(actor.GetExtend(), item) && !body.isRekt() && body.isAlive() &&
+            (recipe.Shape is not FieldOperation work || work.Locate(actor, current.Side, aim, spell.Radius, out _,
+                unit => Accepts(current, unit))) &&
+            (!current.Mobile || Carrier(item, current.Carrier) == body && body.isAlive() && !worlds.IsAway(body)) &&
+            Authorized(current, actor, item) && (current.Autonomous
+                ? target == null || (support ? current.Friendly(target) : current.Enemies.Matches(target))
+                : !body.isRekt() && body.isAlive()) &&
             (Network(current) & (1 << outletIndex)) != 0 &&
             Outlet() is { } actual && (!conduit || InDomain(current, actual) &&
                 GroundCoverageV4.Clear(null, current.Field.Points[outletIndex], actual)) &&
             (relay == null || GroundCoverageV4.Clear(null, current.Field.Points[outletIndex], actual)) &&
             (current.Pattern == null || current.Field.Sources != 0 &&
                 (current.Remaining == 0 || current.Formed == current.Field.Sources) &&
-                (!mixed || BoundSpell(actor.GetExtend(), current, outletIndex)?.Id == spell.Id) &&
+                (!mixed || BoundSpell(actor?.GetExtend(), current, outletIndex)?.Id == spell.Id) &&
                 (target == null ? InDomain(current, aim) : !target.isRekt() && target.isAlive() &&
                     (current.Pattern.Signal is ArraySignal.Exit or ArraySignal.Cross or ArraySignal.Counter || InDomain(current, target.current_position)) &&
                     (target.current_position - actual).sqrMagnitude <= maximum));
-        var shot = WorldSpellCast.Project(spell.Id, recipe, actor, source, order, spell.Id, CanRelease,
-            () => Outlet(), range: spell.Range, allowDistant: true);
+        var shot = WorldSpellCast.Emit(SpellPort.For(spell), recipe, actor, device.Side, device.Power,
+            source, order, CanRelease, () => Outlet());
         if (shot == null)
         {
             device.AbortWave();
@@ -759,7 +793,7 @@ internal static partial class InscribedDevices
             }
             if (scene != null) scene.Runtime.Battle.DeviceReleases++;
             item.Set(current);
-            if (current.Broken(outletIndex) && World.world.units.get(current.Owner) is {} owner)
+            if (current.Broken(outletIndex) && current.Controller is {} owner)
                 HistoryFacts.Item(owner, item, "Damage");
         }
         if (spell.PayOnEffect)

@@ -162,7 +162,7 @@ internal static class LightningV4
     }
 
     /// <summary>在实际阵位复用原落雷的预告、挡点、主闪和接地画法。</summary>
-    private sealed class LightningShape : SpellShape, ISpellOverheadStrike
+    private sealed class LightningShape : SpellShape, IIndependentShape, ISpellOverheadStrike
     {
         /// <summary>接通后的放电圆面和受击高度。</summary>
         /// <param name="frame">本份的当前位置和尺寸。</param>

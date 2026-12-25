@@ -207,7 +207,7 @@ internal static class ArtifactCombatDrawing
         arraySky?.Clear();
         foreach (var item in Crafting.InscribedDevices.Active)
         {
-            if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || device.Owner == 0) continue;
+            if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || !device.Deployed) continue;
             if (device.Pattern == null)
             {
                 drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, air, device, now);

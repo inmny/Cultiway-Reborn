@@ -453,3 +453,10 @@ Cultiway.Style.Family.Map,地图交互,Map
 Cultiway.Style.Family.Hud,附体战斗,Possession
 Cultiway.Style.Sample,试排样张,Sample
 Cultiway.Style.Saved,已收藏,Saved
+Cultiway.Inspect.Independent,无主运转,Independent
+Cultiway.Inspect.DetachDevice,解除控制,Release control
+Cultiway.Inspect.LeaveDevice,原地留阵 · 同阵营可取,Leave here for faction
+Cultiway.Inspect.RecoverDevice,取回器物,Recover device
+Cultiway.Inspect.LeaveBody,原地值守 · 同阵营可取,Stand guard for faction
+Cultiway.Inspect.NearBody,机架四格内,Within 4 tiles
+Cultiway.Inspect.NearCore,阵眼四格内,Within 4 tiles

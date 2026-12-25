@@ -115,7 +115,7 @@ internal static class SpellMaterialEffects
         var contact = WorldMaterialService.GroundProbe(tile.pos);
         double now = World.world.getCurWorldTime();
         if (WorldMaterialService.HasGroundMatter(tile.pos, "water", "solid") &&
-            WorldMaterialService.ChangeSpellWater(world.Caster.id, new[] { contact }, false, now, world.Id, world.Definition))
+            WorldMaterialService.ChangeSpellWater(world.AuthorId, new[] { contact }, false, now, world.Id, world.Definition))
         {
             if (WorldMaterialService.HasGroundMatter(tile.pos, "water", "liquid")) ReportThaw();
             return;
@@ -126,7 +126,7 @@ internal static class SpellMaterialEffects
         WorldMaterialService.QueryWood(AbilityContactIndex.Swept(contact, contact), false, wood);
         foreach (var candidate in wood)
         {
-            double taken = WorldMaterialService.HeatWood(candidate.Id, contact, heat, world.Caster.id, point);
+            double taken = WorldMaterialService.HeatWood(candidate.Id, contact, heat, world.AuthorId, point);
             if (taken <= 0) continue;
             heat -= taken;
             if (WorldMaterialService.ReadWood(candidate.Id, contact, out var row))
@@ -204,7 +204,7 @@ internal static class SpellMaterialEffects
             waves[beat].Add(index);
         }
         var hit = new HashSet<long>();
-        var enemies = world.Local != null ? default : new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
+        var enemies = world.Local != null ? default : new CombatTargeting.CastEnemies(world.AuthorId, world.Side);
         for (int beat = 0; beat < waves.Count; beat++)
         {
             List<int> cells = waves[beat];

@@ -109,7 +109,7 @@ internal struct ElixirCourse : IComponent
             MedicineKind.Blood => actor.getHealth() < actor.getMaxHealth(),
             MedicineKind.Mind => CombatStatusEffects.HasStatus(actor, StatusEffects.Daze) || CombatStatusEffects.HasStatus(actor, StatusEffects.SoulTrauma),
             MedicineKind.Marrow => Residue(actor, Waste) > 0 || CombatStatusEffects.HasStatus(actor, StatusEffects.Poison),
-            MedicineKind.Storm => !CombatStatusEffects.HasStatus(actor, StatusEffects.BattleBlessing),
+            MedicineKind.Storm => ThunderMightCast.CanStart(actor),
             _ => false
         };
     }
@@ -121,7 +121,7 @@ internal struct ElixirCourse : IComponent
     internal static bool Take(ActorExtend owner, Entity item, ref Elixir pill)
     {
         var profile = new ElixirProfile(item);
-        if (!profile.Sustained) return owner.RestoreWakan(pill.value);
+        if (!profile.Sustained) return Restore(owner, pill.value) > 0;
         if (owner.E.HasComponent<ElixirCourse>() || pill.value <= 0) return false;
         string tolerance = "cultiway.medicine." + profile.Kind;
         float previous = Residue(owner.Base, tolerance);
@@ -140,15 +140,19 @@ internal struct ElixirCourse : IComponent
         return true;
     }
 
+    private static float Restore(ActorExtend owner, float amount)
+    {
+        if (!owner.HasCultisys<Xian>()) return 0;
+        float room = owner.GetWakanRestoreLimit() - owner.GetCultisys<Xian>().wakan;
+        float restored = CombatResourceEffects.RestoreWakan(owner.Base, Mathf.Min(room, amount));
+        SpellInsights.Witness(owner.Base, RecipientSpellV4.SpiritPearl, restored);
+        return restored;
+    }
+
     internal void Settle(ActorExtend owner)
     {
         float amount = Remaining / Portions;
-        if (owner.HasCultisys<Xian>())
-        {
-            float before = owner.GetCultisys<Xian>().wakan;
-            owner.RestoreWakan(amount);
-            Applied += Mathf.Max(0, owner.GetCultisys<Xian>().wakan - before);
-        }
+        Applied += Restore(owner, amount);
         var actor = owner.Base;
         if (Kind == MedicineKind.Blood)
         {
@@ -161,28 +165,36 @@ internal struct ElixirCourse : IComponent
             switch (Kind)
             {
                 case MedicineKind.Mind:
-                    Applied += CombatStatusEffects.RemoveStatus(actor, StatusEffects.Daze, null, 1);
-                    Applied += CombatStatusEffects.RemoveStatus(actor, StatusEffects.SoulTrauma, null, 1);
+                    int cleared = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Daze, null, 1) +
+                        CombatStatusEffects.RemoveStatus(actor, StatusEffects.SoulTrauma, null, 1);
+                    Applied += cleared;
+                    if (cleared > 0) SpellInsights.FromResult(actor, SpellEventKind.StatusCleared, BasicSpellRole.Support);
                     break;
                 case MedicineKind.Marrow:
                     float waste = Residue(actor, Waste);
                     float removed = Mathf.Min(waste, Potency * .5f);
                     if (removed > 0) Store(actor, Waste, waste - removed);
-                    Applied += removed + CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1);
+                    int poison = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1);
+                    Applied += removed + poison;
+                    SpellInsights.Witness(actor, RecipientSpellV4.CleansePoison, poison);
                     break;
                 case MedicineKind.Storm:
                     var stats = new BaseStats();
                     for (int i = 0; i < Cultiway.Const.ElementIndex.Count; i++)
                         stats[WorldboxGame.BaseStats.MasterStats[i]] = ElementComposition.Static.Lightning[i] * 60 * Potency;
-                    if (CombatStatusEffects.ApplyStrongestStatus(actor, StatusEffects.BattleBlessing, 8, Potency, actor, stats)) Applied++;
+                    if (CombatStatusEffects.ApplyStrongestStats(actor, StatusEffects.BattleBlessing, 8, Potency, actor, stats).Changed)
+                    {
+                        Applied++;
+                        SpellInsights.Witness(actor, ThunderMightV4.Recipe, 1);
+                    }
                     break;
             }
         }
         Remaining = Mathf.Max(0, Remaining - amount);
         Portions--;
         NextAt += 1;
-        if (Portions == 1 && Purify && CombatStatusEffects.RemoveStatus(owner.Base, StatusEffects.Poison, null, 1) > 0)
-            SpellInsights.FromResult(actor, SpellEventKind.StatusCleared, BasicSpellRole.Support);
+        if (Portions == 1 && Purify)
+            SpellInsights.Witness(actor, RecipientSpellV4.CleansePoison, CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1));
         if (Portions == 0)
         {
             float accumulated = Residue(actor, Waste);

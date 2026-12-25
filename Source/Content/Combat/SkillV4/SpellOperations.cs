@@ -36,7 +36,7 @@ internal static class SpellOperations
         internal Vector3 Foot => Body?.Foot ?? SpatialActorPose.Foot(Person);
         internal float Height => Body?.Height ?? SpatialActorPose.Height(Person);
         internal (float Current, float Maximum) Life => Person == null ? (Body.Health, Body.Maximum) : SpringHealCast.ReadLife(Person);
-        internal float Response => Body == null ? Mathf.Clamp01(Person.GetExtend().ForceResponseScale(cast.PresentAuthor)) :
+        internal float Response => Body == null ? Mathf.Clamp01(Person.GetExtend().ForceResponseScale(cast.PresentAuthor, cast.PowerLevel)) :
             Body.Allied(cast.LocalCaster) ? 1f : CombatControl.Multiplier(Body.Power - cast.CasterPower, ControlGroup.Motion);
         internal object Lifetime => (object)Body ?? identity;
 

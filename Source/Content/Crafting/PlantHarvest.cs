@@ -211,7 +211,7 @@ internal static class PlantHarvest
         if (demand <= 0) return;
         int cell = WorldWakanService.GetTileId(tile.x, tile.y);
         float gained = kind.Structure.HasFlag(MaterialStructure.Absorbent)
-            ? WorldWakanService.WithdrawDirty(cell, demand) : Combat.SkillV4.SpiritFlow.Take(cell, demand, surplus: false);
+            ? Combat.SkillV4.SpiritFlow.Cleanse(cell, demand) : Combat.SkillV4.SpiritFlow.Take(cell, demand, surplus: false);
         Feed(plant, kind, gained);
     }
 
@@ -224,12 +224,14 @@ internal static class PlantHarvest
         return Mathf.Clamp((1 - stored) * kind.Cost, 0, uptake);
     }
 
-    internal static void Feed(Actor plant, Species kind, float gained)
+    internal static float Feed(Actor plant, Species kind, float gained)
     {
-        if (gained <= 0) return;
+        gained = Mathf.Min(gained, Need(plant, kind));
+        if (gained <= 0) return 0;
         plant.data.get(Bloom, out float stored, 0f);
         float value = stored + gained / kind.Cost;
         plant.data.set(Bloom, value >= .99999f ? 1f : value);
+        return gained;
     }
 
     private static void Reset(Actor plant, Species kind)

@@ -18,8 +18,8 @@ internal sealed partial class WorldSpellCast
 {
     /// <summary>由小世界直接持有的施放，独立于地图上的活动施放和时钟。</summary>
     internal SubWorldCombat Local { get; private set; }
-    internal bool FacingRight => LocalCaster?.FacingRight ?? Caster.flip;
-    internal Vector3 Foot => LocalCaster?.Foot ?? SpatialActorPose.Foot(caster);
+    internal bool FacingRight => LocalCaster?.FacingRight ?? Caster?.flip ?? true;
+    internal Vector3 Foot => LocalCaster?.Foot ?? (independent ? anchor : SpatialActorPose.Foot(caster));
     /// <summary>当前世界发生实际接触的人物。局部编号与主世界编号可能相同，禁止跨表回退。</summary>
     internal Actor ContactPerson(long target)
     {
@@ -30,7 +30,7 @@ internal sealed partial class WorldSpellCast
     /// <summary>离手后本人若已换层，只使用出手时固定的强度。</summary>
     internal Actor PresentAuthor => Local == null ? Caster : LocalCaster is { Active: true } ? LocalCaster.Person : null;
 
-    internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : LocalCaster.Height;
+    internal float BodyHeight => LocalCaster?.Height ?? (independent ? 0 : SpatialActorPose.Height(caster));
     internal Fighter LocalCaster { get; private set; }
     internal LocalSpellModels Models { get; private set; }
     /// <summary>离手的成员可继续飞行，持有者失效时禁止继续准备。</summary>
@@ -73,7 +73,7 @@ internal sealed partial class WorldSpellCast
         SpellRecipe recipe, in CastAim aim, string id, SpellFieldIndex fields, bool prepaid = false,
         LocalSpellModels models = null, float? power = null)
     {
-        if (!local.Owns(actor) || !actor.Alive || recipe == null || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
+        if (!local.Owns(actor) || !actor.Alive || recipe == null || !SpellPort.InScene(recipe) || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
         var cast = new WorldSpellCast(id, null, default, 0, power)
         {
@@ -284,7 +284,7 @@ internal sealed partial class WorldSpellCast
     {
         if (Local == null)
         {
-            var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom, named);
+            var enemies = new CombatTargeting.CastEnemies(AuthorId, Side, independent ? 0 : named);
             CombatTargeting.CaptureBodies(centre, radius, enemies, excluded, bodies);
             return;
         }
@@ -369,7 +369,7 @@ internal sealed partial class WorldSpellCast
     /// <summary>直接作用沿命中点检查屏障。只在确认受阻时消耗容量。</summary>
     internal bool TryBlockImpact(SpellInstance part, Vector3 origin, Vector3 foot, float force, out Vector3 point)
     {
-        if (Local == null) return FirePillarEffects.TryBlock(origin, foot, AttackKingdom ?? caster.kingdom, caster.id, force, out point);
+        if (Local == null) return FirePillarEffects.TryBlock(origin, foot, Side, AuthorId, force, out point);
         point = default;
         if (!LocalBarrier(part, origin, foot, 0f, out var contact, force)) return false;
         point = contact.Result.Point;

@@ -347,6 +347,7 @@ public partial class ArtifactAbilities
         float restored = CombatResourceEffects.RestoreWakan(
             Controller(context),
             ability.GetNumber(ResonanceRestore) * Mathf.Sqrt(counted) * context.effect_scale);
+        Combat.SkillV4.SpellInsights.Witness(Controller(context), Combat.SkillV4.RecipientSpellV4.SpiritPearl, restored);
         if (restored <= 0f) return;
         Actor carrier = Controller(context);
         ArtifactAreaDrawing.React(context, LinkedPearlResonance, ability.instance_id,

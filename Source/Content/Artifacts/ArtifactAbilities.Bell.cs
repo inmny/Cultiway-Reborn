@@ -390,6 +390,7 @@ public partial class ArtifactAbilities
         runtime.SetNumber(ShieldCurrent, shield);
         if (absorbed > 0f)
         {
+            Combat.SkillV4.SpellInsights.Observe(Controller(context), Combat.SkillV4.FieldSpells.Screen);
             var receipt = new ShieldImpactReceipt(time, centre, contact, normal.normalized, before, shield,
                 absorbed, damage, surfaceScale);
             GoldenBellSpatialVisualCue.Confirm(context.artifact, target.Base, runtime.activity_started_at, receipt);

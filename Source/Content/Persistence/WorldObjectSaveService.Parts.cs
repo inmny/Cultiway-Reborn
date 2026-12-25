@@ -46,7 +46,12 @@ internal static partial class WorldObjectSaveService
         Component<Crafting.DeviceAttachment>("item.attachment", part => Require(part.Slot is >= 0 and < Crafting.InscribedDevices.SlotCount &&
             part.Tool is > Crafting.DeviceTool.Empty and <= Crafting.DeviceTool.Cloth, "装配位置无效"));
         Component<Crafting.DeviceCarrier>("actor.deviceCarrier");
-        Component<Crafting.InscribedDevice>("item.device", device => Require(device.Nodes is { Length: > 0 and <= Crafting.InscribedDevices.MaxNodes } &&
+        Component<Crafting.InscribedDevice>("item.device", device => Require(
+            (!device.Autonomous || device.Owner == 0 && device.Cargo == null &&
+                (device.Mobile ? device.Work == Crafting.DeviceWork.Cast && device.Pattern == null : device.Carrier == 0) &&
+                !float.IsNaN(device.Power) && !float.IsInfinity(device.Power) &&
+                device.Pattern is not { Mount: not (Crafting.ArrayMount.Conduit or Crafting.ArrayMount.Fixed) }) &&
+            device.Nodes is { Length: > 0 and <= Crafting.InscribedDevices.MaxNodes } &&
             (device.Pattern == null || !device.Mobile && device.Pattern.Valid(device.Nodes.Length) &&
                 device.Remaining >= 0 && device.Remaining <= device.Pattern.Waves && device.Turn >= 0 &&
                 device.Turn < device.Nodes.Length && device.PreparingOutlet >= 0 && device.PreparingOutlet < device.Nodes.Length) &&

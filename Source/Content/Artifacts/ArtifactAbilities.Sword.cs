@@ -316,6 +316,7 @@ public partial class ArtifactAbilities
             -armorLoss,
             Controller(context));
         if (fracture.IsNull) return;
+        Combat.SkillV4.SpellInsights.Witness(Controller(context), Combat.SkillV4.ArmorFadeV4.Recipe, 1);
         Vector3 direction = (Vector2)target.current_position - evt.Attacker.current_position;
         float height = SpatialActorPose.Height(target);
         Vector3 point = evt.ContactPoint ?? SpatialActorPose.Foot(target) +

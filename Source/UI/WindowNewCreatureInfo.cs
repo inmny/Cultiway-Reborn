@@ -91,7 +91,8 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
             ElementRootPage.Show, ElementRootPage.GetTitle);
         RegisterPage(CreatureInfoSection.Combat, nameof(StatusEffectPage), a => a.GetExtend().GetStatuses().Count > 0, StatusEffectPage.Setup,
             StatusEffectPage.Show);
-        RegisterPage(CreatureInfoSection.Items, nameof(InventoryPage), a => a.GetExtend().GetItems().Any(), InventoryPage.Setup, InventoryPage.Show);
+        RegisterPage(CreatureInfoSection.Items, nameof(InventoryPage), a => a.GetExtend().GetItems().Any() ||
+            Content.Crafting.InscribedDevices.NearbyDevices(a).Any(), InventoryPage.Setup, InventoryPage.Show);
         RegisterPage(CreatureInfoSection.Relations, nameof(ForcePage), a => a.isAlive(), ForcePage.Setup, ForcePage.Show);
 
         RegisterPage(CreatureInfoSection.Combat, "Attributes", a => true, SetupGraphs, (_, a) => DrawGraphs(a.stats),

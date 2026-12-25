@@ -98,7 +98,7 @@ internal static partial class MaterialWorkshop
         try
         {
             if (cost > 0) paid = Combat.SkillV4.SpiritFlow.Take(tile, cost, surplus: false);
-            if (paid < cost) { WorldWakanService.AddClean(tile, paid); return false; }
+            if (paid < cost) { Combat.SkillV4.SpiritFlow.Deposit(tile, paid); return false; }
             product = SpecialItemUtils.StartBuild(cut.Shape, Core.Performance.SimulationTime.Now, actor.getName(), 1e6f)
                 .AddComponent(lot).AddComponent(new CraftIngredients { Inputs = [a, b] }).AddComponent(ItemLevel.FromValue(quality))
                 .AddComponent(new EntityName(("Cultiway.Inspect.Material." + cut.Form).Localize())).AddTag<TagIngredient>().Build();
@@ -113,7 +113,7 @@ internal static partial class MaterialWorkshop
         catch
         {
             if (!product.IsNull) product.DeleteEntity();
-            if (paid > 0) WorldWakanService.AddClean(tile, paid);
+            if (paid > 0) Combat.SkillV4.SpiritFlow.Deposit(tile, paid);
             throw;
         }
         finally

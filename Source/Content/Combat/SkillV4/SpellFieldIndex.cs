@@ -81,7 +81,7 @@ internal sealed class SpellFieldIndex
         /// <summary>仅用于借势，不作为导电水等世界材料登记。</summary>
         internal readonly string[] Materials = materials;
         /// <summary>原人物离场时仍可判断法域归属。</summary>
-        private readonly long owner = cast.LocalCaster?.Id ?? cast.Caster.id;
+        private readonly long owner = cast.LocalCaster?.Id ?? cast.AuthorId;
         /// <summary>独立生效后保留原攻击阵营。</summary>
         private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
         /// <summary>只遍历查询区内的取样点。每片保留自己的传播起点，远处分片无需参与查询。</summary>
@@ -104,7 +104,7 @@ internal sealed class SpellFieldIndex
                 return area.Friendly ? ally && body.Health < body.Maximum ? -2.5f : 0f : ally ? 0f : 8f;
             }
             if (area.Friendly)
-                return actor.getHealth() < actor.getMaxHealth() && cast.Caster.data?.id == owner &&
+                return actor.getHealth() < actor.getMaxHealth() && cast.Caster?.data?.id == owner &&
                     SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom) ? -2.5f : 0f;
             if (OwnedBy(actor)) return 0f;
             return new CombatTargeting.CastEnemies(owner, kingdom).Matches(actor) ? 8f : 0f;
@@ -119,11 +119,11 @@ internal sealed class SpellFieldIndex
         {
             if (world.Local != null) return world.Local == cast.Local && world.LocalCaster.Allied(cast.LocalCaster);
             Actor caster = world.Caster;
-            if (cast == world || caster.id == owner) return true;
-            Kingdom side = world.AttackKingdom ?? caster.kingdom;
+            if (cast == world || owner != 0 && world.AuthorId == owner) return true;
+            Kingdom side = world.Side;
             if (side == null || kingdom == null || side.isEnemy(kingdom)) return false;
             Actor source = cast.Caster;
-            if (source?.data != null && source.id == owner && source.isAlive() &&
+            if (caster != null && source?.data != null && source.id == owner && source.isAlive() &&
                 SkillTargetRelationResolver.HasHostileRelation(caster, source, side)) return false;
             return side == kingdom || side.getAlliance() is { } alliance && alliance == kingdom.getAlliance();
         }

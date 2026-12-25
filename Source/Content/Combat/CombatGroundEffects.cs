@@ -99,9 +99,9 @@ internal sealed class CombatGroundPullSystem : GenericEventSystem<CombatGroundPu
     protected override void HandleEvent(CombatGroundPull request)
     {
         if (!request.StillActive()) return;
-        Actor source = World.world.units.get(request.Source);
-        if (source?.isAlive() != true) return;
-        var enemies = new CombatTargeting.CastEnemies(request.Source, request.Kingdom, request.NamedTarget);
+        Actor source = request.Source == 0 ? null : World.world.units.get(request.Source);
+        if (request.Source != 0 ? source?.isAlive() != true : request.Kingdom == null) return;
+        var enemies = new CombatTargeting.CastEnemies(request.Source, request.Kingdom, source == null ? 0 : request.NamedTarget);
         bool started = false;
         foreach (Actor actor in CombatTargeting.EnemiesAround(request.Centre, request.Radius, enemies))
         {

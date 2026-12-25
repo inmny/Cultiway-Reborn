@@ -323,7 +323,7 @@ internal static class CoreFormationEffectHandlers
             else
             {
                 Vector2Int tile = owner.Base.current_tile.pos;
-                stored += WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(tile.x, tile.y), taken);
+                stored += Combat.SkillV4.SpiritFlow.Take(WorldWakanService.GetTileId(tile.x, tile.y), taken, surplus: false);
             }
         }
         else if (wakan < maxWakan * .3f && stored > 0f)

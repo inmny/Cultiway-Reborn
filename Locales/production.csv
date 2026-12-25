@@ -263,9 +263,14 @@ Cultiway.Inspect.Response,联动术,Responses
 Cultiway.Inspect.AddResponse,增设联动,Add response
 Cultiway.Inspect.DropResponse,移除此路,Remove response
 Cultiway.Inspect.On.Intercepted,承击后,On block
-Cultiway.Inspect.On.ResourceRestored,聚灵后,On transfer
+Cultiway.Inspect.On.ResourceRestored,补益后,On restoration
 Cultiway.Inspect.On.Damage,实伤后,On damage
 Cultiway.Inspect.On.Pulse,储满时,At full charge
 Cultiway.Inspect.ResponseCount,联动次数,Responses fired
 Cultiway.Inspect.NoResponse,尚无可独立投送的法术,No suitable spells known
 Cultiway.Inspect.DraftTrigger,请调整失去触发条件的联动术,Missing trigger for a response
+Cultiway.Inspect.On.StatusApplied,施加状态后,On status applied
+Cultiway.Inspect.On.StatusCleared,净除后,On cleanse
+Cultiway.Inspect.On.ResourceDrained,抽取后,On drain
+Cultiway.Inspect.On.Healed,疗伤后,On healing
+Cultiway.Inspect.On.Grown,催生后,On growth

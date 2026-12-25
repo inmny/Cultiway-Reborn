@@ -143,12 +143,10 @@ public partial class ArtifactAbilities
     private static float RestoreCarrierHealth(ArtifactAbilityExecutionContext context, float amount)
     {
         Actor carrier = context.ResolveCarrierActor();
-        if (carrier == null || carrier.isRekt()) return 0f;
-        if (carrier.GetExtend().HasComponent<YuanshenSoulCarrierState>())
-            return YuanshenTravelService.RestoreSoulCarrierIntegrity(carrier, amount);
-        float before = carrier.data.health;
-        CombatResourceEffects.RestoreHealth(carrier, amount);
-        return Mathf.Max(0f, carrier.data.health - before);
+        float healed = CombatResourceEffects.RestoreHealthResult(carrier, amount);
+        if (healed > 0) Combat.SkillV4.SpellInsights.FromResult(Controller(context),
+            Core.Skills.Spells.SpellEventKind.Healed, Combat.BasicSpells.BasicSpellRole.Support);
+        return healed;
     }
 
     private static float ScaledCooldown(ArtifactAbilityComposeContext context, float baseCooldown, float minimum)

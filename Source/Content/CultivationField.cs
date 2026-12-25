@@ -66,6 +66,6 @@ internal static class CultivationField
         float available = (dirty ? WorldWakanService.GetDirty(tile) : WorldWakanService.GetClean(tile)) * weight;
         if (!pay || available <= 0) return available;
         float take = Mathf.Min(available, limit);
-        return dirty ? WorldWakanService.WithdrawDirty(tile, take) : WorldWakanService.WithdrawClean(tile, take);
+        return dirty ? Combat.SkillV4.SpiritFlow.Cleanse(tile, take) : Combat.SkillV4.SpiritFlow.Take(tile, take, surplus: false);
     }
 }

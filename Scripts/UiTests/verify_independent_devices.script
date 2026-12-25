@@ -1,0 +1,275 @@
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
+await Frames(16);
+// 同一流程分别选固定阵器和移动机架，原主人死亡后从存档恢复。
+bool mobile = "__MOBILE__" == "true";
+int home = mobile ? 272 : 88, offset = mobile ? 160 : 103;
+var starting = World.world.GetTileSimple(home, offset);
+for (int y = offset-24; y <= offset+24; y++)
+    for (int x = home-36; x <= home+36; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor?.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+actor.current_position = new Vector2(home + .5f, offset + .5f);
+actor.setCurrentTile(starting);
+actor.updatePos();
+var array = Seal();
+Check(Run("Spell", array) != null, "封存术无法投送");
+Check((bool)Run("Place", owner, array, Stock(), mobile), "阵眼建立失败");
+Check((float)Field(array, "Charge") == 0, "空阵未经供给就有灵力");
+var frozen=new BaseStats();
+frozen.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.FormationFilm") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.FormationFilm").SetStats(frozen).SetDuration(10000).Build();
+void Pin(Actor a){
+    Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,hold,10000f,a);
+    a.cancelAllBeh();a.attack_timer=999;a.stopMovement();a.stopForce();a.updateStats();
+}
+Actor Spawn(string kind,int dx)
+{
+    var p = World.world.GetTileSimple(home+dx,offset);
+    var a = World.world.units.createNewUnit(kind, p, pAdultAge:true);
+    World.world.units.checkContainer();
+    a.addTrait("super_health");
+    Pin(a);
+    a.current_position = new Vector2(p.x + .5f,p.y + .5f);
+    a.setCurrentTile(p);
+    a.updatePos();
+    a.data.health=a.getMaxHealth();
+    return a;
+}
+Pin(actor);
+var ally=Spawn("human",2);
+var enemy=Spawn("demon",8);
+var faction=actor.kingdom;
+Check(faction.isEnemy(enemy.kingdom) && faction == ally.kingdom, "测试阵营不符");
+int Rev()=>(int)Field(array,"Revision");
+int Shots()=>(int)Field(array,"Released");
+int cell=WorldWakanService.GetTileId(home,offset);
+WorldWakanService.SetClean(cell,0);
+Check(!(bool)Run("Detach",owner,array,Rev()+1),"过期指令");
+var part=Stock();
+object Kind(string name,string key)=>Enum.Parse(asm.GetType("Cultiway.Content.Crafting."+name),key);
+Check((bool)Run("Fit",owner,array,Rev(),Kind("DeviceSlot","Core"),part,Kind("DeviceTool","Cell")),"装配失败");
+Config.ui_main_hidden=false;
+ControllableUnit.clear(false);
+ControllableUnit.setControllableCreature(actor);
+Config.paused = true;
+SelectedUnit.select(actor);
+Cultiway.UI.WindowNewCreatureInfo.Show();
+await Frames(55);
+var info=typeof(Cultiway.UI.WindowNewCreatureInfo);
+var page=info.GetProperty("Inspection",bf)?.GetValue(null)??info.GetField("Inspection",bf).GetValue(null);
+object Read(string name)=>page.GetType().GetField(name,bf).GetValue(page);
+void Do(string name,params object[] args)=>page.GetType().GetMethod(name,bf).Invoke(page,args);
+var lines=(System.Collections.IList)Read("lines");
+string T(string id)=>(string)page.GetType().GetMethod("T",bf).Invoke(null,new object[]{id});
+string Label(int i,int n)=>(string)lines[i].GetType().GetField("Item"+n).GetValue(lines[i]);
+int Row(string text,int col=1){
+    for(int i=0;i<lines.Count;i++)if(Label(i,col)==text)return i;
+    throw new Exception("找不到 "+text+" "+string.Join("/",lines.Cast<object>()));
+}
+void Tap(int i){
+    Do("ShowPage",i/4*4);
+    ((UnityEngine.UI.Text[])Read("values"))[i%4].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+}
+void Pick(string name,int times=1){
+    for(int i=0;i<times;i++)Tap(Row(T(name)));
+}
+Do("ShowItem",array,actor,null,null);
+await Frames(8);
+var output=Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+Do("ShowPage",Row(T("DetachDevice"))/4*4);
+await Frames(5);
+Screen.Capture(Path.Combine(output,"放置.png"));await Frames(4);
+Pick("DetachDevice");
+Check(!owner.GetItems().Contains(part),"部件未独立");
+ScrollWindow.hideAllEvent(false);
+ControllableUnit.clear(false);
+Config.paused=true;
+await Frames(8);
+
+Check((long)Field(array,"Owner")==0 && !owner.GetItems().Contains(array),"仍占背包");
+var next=ally.id;
+actor.dieAndDestroy(AttackType.None);
+async Task Advance(double sec){
+ double start=World.world.getCurWorldTime();
+ Config.paused=false;
+ await Game.WaitUntil(()=>World.world.getCurWorldTime()>=start+sec,2400);
+ Config.paused=true;
+}
+await Advance(1.6);
+Check(Shots()==0,"无灵仍施法");
+var directory=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"independent");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+long foe=enemy.id;
+World.world.save_manager.loadWorld(directory);
+await Game.NextFrame();
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+Config.paused=true;
+ally=World.world.units.get(next);
+enemy=World.world.units.get(foe);
+Pin(ally);Pin(enemy);
+WorldWakanService.SetClean(cell,80);
+await Advance(.38);
+var near=((System.Collections.Generic.IEnumerable<Entity>)Run("NearbyDevices",ally)).ToArray();
+Check(near.Length == 1, "读档后未能在附近找到原器物");
+array=near[0]; int hp=enemy.getHealth(),safe=ally.getHealth();
+// 把敌人短暂放到阵眼近旁，排除距离导致的拒绝。
+var enemyTile = enemy.current_tile;
+var enemyPosition = enemy.current_position;
+enemy.current_position = ally.current_position;
+enemy.setCurrentTile(ally.current_tile);
+bool denied = !(bool)Run("Recover",enemy.GetExtend(),array,Rev());
+enemy.current_position = enemyPosition;
+enemy.setCurrentTile(enemyTile);
+enemy.updatePos();
+Check(denied, "敌方可回收");
+await Advance(7);
+int hits=Shots(),loss=hp-enemy.getHealth();
+var spent=Field(array,"Spent");
+Check(hits > 0 && loss > 0 && Math.Abs((double)spent - 6 * hits) < .01, "无主施法未实伤或重复支付");
+Check(safe==ally.getHealth(),"伤及友方");
+actor=ally;
+if (mobile)
+{
+    var body = World.world.units.get((long)Field(array,"Carrier"));
+    Check(body != null && body.hasTag("frozen_ai"), "读档后值守丢失");
+    Check((body.current_position - ally.current_position).sqrMagnitude <= 16, "机架离位 " + body.current_position + " " + ally.current_position);
+}
+ControllableUnit.clear(false);
+ControllableUnit.setControllableCreature(ally);
+Config.paused = true;
+SelectedUnit.select(ally);
+Cultiway.UI.WindowNewCreatureInfo.Show();
+await Frames(40);
+page=info.GetProperty("Inspection",bf)?.GetValue(null)??info.GetField("Inspection",bf).GetValue(null);
+lines=(System.Collections.IList)Read("lines");
+Do("ShowItem",array,actor,null,null);
+await Frames(6);
+Screen.Capture(Path.Combine(output,"回收.png"));await Frames(4);
+Pick("RecoverDevice");
+ScrollWindow.hideAllEvent(false);
+ControllableUnit.clear(false);
+Check(((Entity[])Field(array,"Fittings")).Any(p=>!p.IsNull&&ally.GetExtend().GetItems().Contains(p)),"装配件未取回");
+Check(!(bool)Run("Recover",ally.GetExtend(),array,Rev()) && ally.GetExtend().GetItems().Contains(array),"重复取回");
+await Advance(2);
+Check(hits==Shots(),"取回后继续付款");
+return new {mobile,hits,loss,spent,safe,owner=Field(array,"Owner"),independent=Field(array,"Autonomous")};

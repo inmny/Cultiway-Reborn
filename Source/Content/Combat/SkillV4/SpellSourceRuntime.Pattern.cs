@@ -11,12 +11,14 @@ internal sealed partial class SpellSourceRuntime
     /// <summary>旗面取实际所用术式，搬运净灵与承伤分别用木、水色。未指定用途的部件保留原色。</summary>
     private static Ink NodeInk(in InscribedDevice d, int node)
     {
+        if (d.CastMaterial != null && d.Pattern?.Spells == null) return Palette(d.CastMaterial);
+        if (WorkSpells.All.TryGetValue(d.Work, out var operation)) return Palette(operation.Material);
         if (d.Pattern == null) return Palette(d.Material);
         if (node > 0 && d.Colors != null) return Palette(d.Colors[node - 1]);
         return Palette(d.Work switch
         {
-            DeviceWork.Gather or DeviceWork.Grow or DeviceWork.Aid => SpellV4Decorations.Wood,
-            DeviceWork.Ward or DeviceWork.Purify => SpellV4Decorations.Water,
+            DeviceWork.Gather => SpellV4Decorations.Wood,
+            DeviceWork.Ward => SpellV4Decorations.Water,
             _ => d.CastMaterial ?? d.Material
         });
     }

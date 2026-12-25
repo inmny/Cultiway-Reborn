@@ -100,7 +100,7 @@ internal static partial class InscribedDevices
         }
         var victim = World.world.units.get(focus.Target);
         if (victim == null || victim.isRekt() || !victim.isAlive() || ModClass.I.SubWorldManager.IsAway(victim) ||
-            !SkillTargetRelationResolver.IsHostile(owner, victim) || !InDomain(d, victim.current_position))
+            !d.Enemies.Matches(victim) || !InDomain(d, victim.current_position))
         {
             d.ResetFormation();
             d.AbortWave();
@@ -126,7 +126,7 @@ internal static partial class InscribedDevices
 
         // 不施放五份原术。每一份原术只在转化为阵势时真实付款、磨损一次。
         int i = d.Momentum + 1;
-        var spell = BoundSpell(owner.GetExtend(), d, i);
+        var spell = BoundSpell(owner?.GetExtend(), d, i);
         if (spell == null || spell.Ready?.Invoke(owner) == false || !d.Emits(i))
         {
             d.ResetFormation();
@@ -160,10 +160,10 @@ internal static partial class InscribedDevices
     private static void GatherEnemies(Entity item, InscribedDevice d, Actor owner, ArrayFocus focus)
     {
         bool Active() => !item.IsNull && item.TryGetComponent(out InscribedDevice live) &&
-            live.Focus == focus && live.Owner == owner.id && Usable(owner.GetExtend(), item);
+            live.Focus == focus && live.Owner == d.Owner && Authorized(live, owner, item);
         float speed = 6 + focus.Shares[ElementIndex.Iron];
-        EventSystemHub.Publish(new CombatGroundPull(owner.id, owner.kingdom, focus.Target, d.AimPoint,
-            d.Pattern.BurstRadius, speed, .78f, owner.GetExtend().GetPowerLevel(), Active,
+        EventSystemHub.Publish(new CombatGroundPull(d.Owner, d.Side, focus.Target, d.AimPoint,
+            d.Pattern.BurstRadius, speed, .78f, owner?.GetExtend().GetPowerLevel() ?? d.Power, Active,
             (_, _) => focus.Pulled++, Active, unit => !ModClass.I.SubWorldManager.IsAway(unit) &&
                 InDomain(d, unit.current_position) && GroundCoverageV4.Clear(null, d.AimPoint, unit.current_position)));
     }
@@ -176,7 +176,7 @@ internal static partial class InscribedDevices
         var element = focus.Element;
         foreach (var unit in Nearby(owner, d, d.Field.Points[0], d.Field.Extent))
             if (focus.Covers(unit.current_position, from, to))
-                CombatDamageEffects.DealReactionDamage(owner, unit, power, element);
+                CombatDamageEffects.DealReactionDamage(owner, unit, power, element, attackerPowerLevel: d.Autonomous ? d.Power : null);
         SpellInsights.Observe(owner, FieldSpells.Spectrum);
         d.Field.Echoes.Add(new ArrayEcho(Ink.Chaos, from, to, focus.Width, now, 1.36f, power, true));
         d.Bursts++;

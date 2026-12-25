@@ -168,7 +168,7 @@ internal sealed partial class WorldSpellBrush
             float t = (elapsed - hit.At) / hit.Lifetime;
             if (t >= 1f) { impacts.RemoveAt(index); continue; }
             if (PixelFxExport.Recording && Cast.Local == null)
-                PixelFxExport.Drawn(Cast.Caster.id, Cast.Id, Cast.Definition, hit.Material,
+                PixelFxExport.Drawn(Cast.AuthorId, Cast.Id, Cast.Definition, hit.Material,
                     "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
             var ink = SpellSourceRuntime.Palette(hit.Material);
             if (hit.Art == ContactArt.Furrow) PaintFurrow(hit, ink, t);

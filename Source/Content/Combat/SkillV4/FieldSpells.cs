@@ -9,7 +9,7 @@ using Ink = Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>具有独立落点或出手面的形态可以声明自己的投送条件。</summary>
-internal interface IFieldProjection
+internal interface IFieldProjection : IIndependentShape
 {
     SpellDelivery Delivery { get; }
 }
@@ -112,6 +112,18 @@ internal sealed class FieldPulse
 /// <summary>地块、驻点和阵眼共用的灵力搬运。先检查目标余量，再扣真实来源，按实收报告损失。</summary>
 internal static class SpiritFlow
 {
+    /// <summary>吸附材料、灵植和灵脉只按实际移走的浊灵记账。</summary>
+    internal static float Cleanse(int cell, float limit) =>
+        cell >= 0 && limit > 0 ? WorldWakanService.WithdrawDirty(cell, limit) : 0;
+
+    /// <summary>入地按实际余量返回净、浊两份实收，未入地的份额仍归来源。</summary>
+    internal static (float Clean, float Dirty) Deposit(int cell, float amount, float dirtyRatio = 0)
+    {
+        if (cell < 0 || amount <= 0) return default;
+        float dirty = amount * Mathf.Clamp01(dirtyRatio);
+        return (WorldWakanService.AddClean(cell, amount - dirty), dirty > 0 ? WorldWakanService.AddDirty(cell, dirty) : 0);
+    }
+
     internal static float Take(int cell, float limit, bool surplus = true)
     {
         if (!surplus) return WorldWakanService.WithdrawClean(cell, limit);
@@ -126,7 +138,7 @@ internal static class SpiritFlow
         float room = WorldWakanService.MaximumValue - WorldWakanService.GetClean(sink);
         float taken = Take(source, Mathf.Min(limit, room / efficiency));
         if (taken <= 0) return 0;
-        float delivered = WorldWakanService.AddClean(sink, taken * efficiency);
+        float delivered = Deposit(sink, taken * efficiency).Clean;
         loss = taken - delivered;
         return delivered;
     }

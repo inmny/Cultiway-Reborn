@@ -32,12 +32,16 @@ internal sealed partial class ArrayPattern
         if (Pool || job == DeviceWork.Gather) yield return SpellEventKind.ResourceRestored;
         if (job is DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle && !Combines)
             yield return SpellEventKind.Damage;
+        if (WorkSpells.All.TryGetValue(job, out var operation))
+            foreach (var result in SpellV4Catalog.IndividualResults(operation.Results))
+                if (result != SpellEventKind.ResourceRestored || !Pool) yield return result;
         yield return SpellEventKind.Pulse;
     }
 
     internal bool ValidResponses(int flags) => Responses == null ||
         Responses.Length > 0 && Responses.Length <= flags && Responses.All(r => !string.IsNullOrEmpty(r.Spell) &&
-            r.On is SpellEventKind.Intercepted or SpellEventKind.Damage or SpellEventKind.ResourceRestored or SpellEventKind.Pulse);
+            (r.On is SpellEventKind.Intercepted or SpellEventKind.Damage or SpellEventKind.ResourceRestored or SpellEventKind.Pulse ||
+             WorkSpells.All.Values.Any(op => SpellV4Catalog.IndividualResults(op.Results).Contains(r.On))));
 
     /// <summary>点选与确认使用同一批能独立投送的术。阵图转手时要重新检查所学。</summary>
     internal bool BindResponses(ActorExtend owner, DeviceWork job)
@@ -84,7 +88,7 @@ internal static partial class InscribedDevices
     {
         if (d.Pattern?.Responses is not { } rules || now < d.NextResponse || d.Remaining > 0 || d.Focus != null ||
             d.Cargo != null || d.Field.Sources == 0 || !Cultiway.Const.GeneralSettings.EnableSkillSystems) return false;
-        var caster = owner.GetExtend();
+        var caster = owner?.GetExtend();
         for (int slot = 0; slot < rules.Length; slot++)
         {
             var rule = rules[slot];
@@ -92,7 +96,7 @@ internal static partial class InscribedDevices
             bool timed = rule.On == SpellEventKind.Pulse;
             if (!timed && signal.Until <= now || timed && d.Charge + .001f < d.Capacity) continue;
             if (!SpellV4Catalog.TryGet(rule.Spell, out var member) || member.Cost > d.Charge ||
-                member.Ready?.Invoke(owner) == false || !Projectable(caster).Any(s => s.Id == member.Id)) continue;
+                member.Ready?.Invoke(owner) == false || !Knows(d, caster, member)) continue;
             bool hostile = member.Role is BasicSpellRole.Attack or BasicSpellRole.Control;
             bool guard = member.Role == BasicSpellRole.Guard;
             Actor target = null;
@@ -102,18 +106,23 @@ internal static partial class InscribedDevices
                 else target = Nearby(owner, d, d.Field.Points[0], d.Field.Extent + 4).FirstOrDefault();
                 if (target == null || target.isRekt() || !target.isAlive() || ModClass.I.SubWorldManager.IsAway(target) ||
                     rule.On != SpellEventKind.Intercepted && !InDomain(d, target.current_position) ||
-                    !SkillTargetRelationResolver.IsHostile(owner, target)) continue;
+                    !d.Enemies.Matches(target)) continue;
             }
             else if (guard || member.TargetMode == ActiveAbilityTargetMode.Object)
             {
-                if (!InDomain(d, owner.current_position)) continue;
-                target = owner;
+                target = owner ?? CombatTargeting.CandidateChunks(d.Field.Points[0], d.Field.Extent)
+                    .FirstOrDefault(a => d.Friendly(a) && InDomain(d, a.current_position));
+                if (target == null || !InDomain(d, target.current_position)) continue;
             }
+            Actor recipient = target;
             Vector2 aim = target != null ? target.current_position : timed ? d.Field.Points[0] : signal.Point;
             if (member.TargetMode == ActiveAbilityTargetMode.Point) target = null;
             var order = new ActiveAbilityTarget(target, aim, runtimeData: new Core.Skills.Components.SkillCastRuntimeData
             { EffectScale = MaterialWorkshop.InscriptionScale(item) });
-            if (!member.CanPrepareTarget(owner, target) || member.AimRule?.Invoke(owner, order) == false) continue;
+            if (owner != null && (!member.CanPrepareTarget(owner, target) || member.AimRule?.Invoke(owner, order) == false)) continue;
+            var recipe = SpellV4Catalog.RecipeFor(member.Id);
+            if (recipe.Shape is FieldOperation operation &&
+                !operation.Locate(owner, d.Side, aim, member.Radius, out _, unit => InDomain(d, unit.current_position))) continue;
             int outlet = -1;
             float range = member.Range * member.Range;
             for (int i = 0; i < d.Nodes.Length; i++)
@@ -127,15 +136,16 @@ internal static partial class InscribedDevices
             if (outlet < 0) continue;
             Vector2 point = d.Field.Points[outlet];
             bool Live() => !item.IsNull && item.TryGetComponent(out InscribedDevice live) && live.Field == d.Field &&
-                live.Deployment == d.Deployment && live.Revision == d.Revision && live.Owner == owner.id &&
-                live.Charge >= member.Cost && Usable(caster, item) && live.Emits(outlet) && (Network(live) & 1 << outlet) != 0 &&
-                live.Field.Sources != 0 && Projectable(caster).Any(s => s.Id == member.Id) &&
-                (target == null || !target.isRekt() && target.isAlive() && !ModClass.I.SubWorldManager.IsAway(target) &&
-                    (target.current_position - point).sqrMagnitude <= member.Range * member.Range &&
-                    (rule.On == SpellEventKind.Intercepted || InDomain(live, target.current_position))) &&
+                live.Deployment == d.Deployment && live.Revision == d.Revision && live.Owner == d.Owner &&
+                live.Charge >= member.Cost && Authorized(live, owner, item) && live.Emits(outlet) && (Network(live) & 1 << outlet) != 0 &&
+                live.Field.Sources != 0 && Knows(live, caster, member) &&
+                (recipient == null || !recipient.isRekt() && recipient.isAlive() && !ModClass.I.SubWorldManager.IsAway(recipient) &&
+                    (hostile ? live.Enemies.Matches(recipient) : live.Friendly(recipient)) &&
+                    (recipient.current_position - point).sqrMagnitude <= member.Range * member.Range &&
+                    (rule.On == SpellEventKind.Intercepted || InDomain(live, recipient.current_position))) &&
                 GroundCoverageV4.Clear(null, point, target == null ? aim : target.current_position);
-            var shot = WorldSpellCast.Project(member.Id, SpellV4Catalog.RecipeFor(member.Id), owner, point, order,
-                member.Id, Live, range: member.Range, allowDistant: true);
+            var shot = WorldSpellCast.Emit(SpellPort.For(member), recipe, owner,
+                d.Side, d.Power, point, order, Live);
             if (shot == null) continue;
             if (!timed) d.Field.Pending[slot] = default;
             TrackShot(item, d, outlet, member, shot, Live, response: true);

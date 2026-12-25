@@ -30,6 +30,7 @@ internal static partial class InscribedDevices
     {
         if (node <= 0 || node > d.Pattern.Spells.Length) return null;
         string id = d.Pattern.Spells[node - 1];
+        if (d.Autonomous) return SpellV4Catalog.TryGet(id, out var spell) && CanContribute(d.Pattern, spell) ? spell : null;
         return Arsenal(owner).FirstOrDefault(spell => spell.Id == id);
     }
 

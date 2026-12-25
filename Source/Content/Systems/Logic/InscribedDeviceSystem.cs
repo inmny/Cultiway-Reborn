@@ -21,7 +21,7 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
         due.Clear();
         Query.ForEachEntity((ref InscribedDevice device, Entity item) =>
         {
-            if (device.Owner <= 0) return;
+            if (!device.Deployed) return;
             InscribedDevices.Active.Add(item);
             // 读档后先恢复几何，布阵期间可见但不能拦截、感应或工作。
             if (device.Pattern != null && device.Field == null)
@@ -62,7 +62,7 @@ internal sealed class DeviceCarrierSystem : QuerySystem<ActorBinder, DeviceCarri
             var body = binder.Actor;
             if (body == null || body.isRekt() || !body.isAlive()) return;
             if (!link.Source.IsAvailable() || !link.Source.TryGetComponent(out InscribedDevice device) ||
-                device.Carrier != body.id || device.Owner == 0) expired.Add(body);
+                device.Carrier != body.id || !device.Deployed) expired.Add(body);
         });
         foreach (var body in expired) body.dieAndDestroy(AttackType.None);
         expired.Clear();

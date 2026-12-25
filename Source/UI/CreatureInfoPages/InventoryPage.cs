@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.UI.Prefab;
 using Cultiway.Content.Artifacts;
+using Cultiway.Content.Crafting;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Utils;
@@ -158,7 +159,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJourna
     private void Inspect(InventoryEntry entry)
     {
         Entity item = entry.Item;
-        if (item.IsNull || !_actorExtend.GetItems().Contains(item))
+        if (item.IsNull || !_actorExtend.GetItems().Contains(item) && !InscribedDevices.NearbyDevices(_actor).Contains(item))
         {
             Refresh();
             return;
@@ -185,7 +186,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJourna
     {
         List<InventoryEntry> entries = new();
         SpecialItemCategoryLibrary categories = ModClass.L.SpecialItemCategoryLibrary;
-        foreach (Entity item in _actorExtend.GetItems())
+        foreach (Entity item in _actorExtend.GetItems().Concat(InscribedDevices.NearbyDevices(_actor)))
         {
             SpecialItemCategoryAsset category = categories.Resolve(item);
             bool isArtifact = item.HasComponent<Artifact>();

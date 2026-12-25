@@ -138,7 +138,7 @@ public static partial class WorldInfluence
         }
         if (wet.Count == 0) return;
         int side = Max(16, Max(high.x - low.x, high.y - low.y) + 1);
-        if (side <= 48) WorldMaterialService.PlaceSpellWater(World.world, low, wet, side, world.Caster.id,
+        if (side <= 48) WorldMaterialService.PlaceSpellWater(World.world, low, wet, side, world.AuthorId,
             World.world.getCurWorldTime(), world.Id, world.Definition, out _);
     }
 
@@ -301,8 +301,8 @@ public static partial class WorldInfluence
         foreach (var item in Crafting.InscribedDevices.Active)
         {
             if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || device.Mobile || device.Wear == null) continue;
-            var owner = World.world.units.get(device.Owner);
-            if (!Allows(WorldImpact.Allies) && (owner?.kingdom == null || source?.kingdom?.isEnemy(owner.kingdom) != true)) continue;
+            var side = device.Side;
+            if (!Allows(WorldImpact.Allies) && (side == null || source?.kingdom?.isEnemy(side) != true)) continue;
             for (int i = 0; i < device.Nodes.Length; i++)
                 if (device.Nodes[i].Tile() == tile.pos && device.Standing(i)) device.Wear[i]++;
         }

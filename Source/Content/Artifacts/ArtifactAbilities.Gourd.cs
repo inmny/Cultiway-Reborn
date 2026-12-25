@@ -265,6 +265,7 @@ public partial class ArtifactAbilities
             ArtifactStorageOperations.Wakan,
             Mathf.Min(required, ability.GetNumber(ReleasePerTick) * context.effect_scale));
         float restored = CombatResourceEffects.RestoreWakan(controller.Base, taken);
+        Combat.SkillV4.SpellInsights.Witness(controller.Base, Combat.SkillV4.RecipientSpellV4.SpiritPearl, restored);
         if (restored < taken)
         {
             ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.Wakan, taken - restored);

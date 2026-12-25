@@ -51,6 +51,7 @@ internal static class WaterOrbV4
             return false;
 
         Actor caster = world.Caster;
+        if (caster == null) return false;
         Vector2 feet = caster.current_position;
         Vector2 offset = (Vector2)step.Aim - feet;
         Vector2 direction = offset.sqrMagnitude > .0001f ? offset.normalized :
@@ -83,7 +84,7 @@ internal static class WaterOrbV4
     {
         var world = (WorldSpellCast)effect.World;
         var payload = world.PrepareHit(effect.Part, WaterOrbCast.Damage, ElementComposition.Static.Water);
-        launches.Add(effect.Part, new Launch(world.LocalCaster?.Id ?? world.Caster.id,
+        launches.Add(effect.Part, new Launch(world.LocalCaster?.Id ?? world.AuthorId,
             world.Order.AttackKingdom ?? world.Caster?.kingdom,
             effect.Part.Step.TargetId, payload));
     }
@@ -190,7 +191,7 @@ internal static class WaterOrbV4
     }
 
     /// <summary>滴尖位置、空中球体和原来的聚水、投影与水花画法。</summary>
-    private sealed class OrbShape : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellDirectionalFollow
+    private sealed class OrbShape : SpellShape, IIndependentShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellDirectionalFollow
     {
         /// <summary>水弹查询原版墙面和旧屏障，返回公用执行器还需查询的触点类型。</summary>
         /// <param name="cast">本次施放所属世界。</param>

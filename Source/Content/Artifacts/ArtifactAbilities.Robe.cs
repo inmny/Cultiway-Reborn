@@ -181,6 +181,7 @@ public partial class ArtifactAbilities
         Actor controller = Controller(context);
         if (CombatStatusEffects.TryApplyStatus(carrier, StatusEffects.Concealed, ability.GetNumber(EffectDuration), controller))
         {
+            Combat.SkillV4.SpellInsights.Witness(controller, Combat.SkillV4.VeilSelfV4.Recipe, 1);
             var body = ArtifactAreaDrawing.BeginBody(context, HeavenlyConcealment, ability.instance_id, duration: .58f);
             body?.Pulse(World.world.getCurWorldTime());
             ArtifactAreaDrawing.Show(context, HeavenlyConcealment,

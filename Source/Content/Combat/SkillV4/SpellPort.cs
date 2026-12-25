@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Linq;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -8,6 +9,9 @@ using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>只从本次落点、方向、阵营和出手功力取值的形态。</summary>
+internal interface IIndependentShape { }
 
 /// <summary>施放所需条件。由原术及其后招决定，不列举物品或招式编号。</summary>
 [Flags]
@@ -35,6 +39,8 @@ internal sealed class SpellPort
         if (Recipe == null) return;
         Needs = Requirements(Recipe);
         Results = RecipeComposer.AvailableEvents(Recipe);
+        Independent = Fits(SpellNeed.None) && Spell.Ready == null && Spell.AimRule == null &&
+            Spell.PrepareTarget == null && !Spell.PrepareWithAim && Free(Recipe);
     }
 
     /// <summary>混编和接续不能把依赖真实身体的动作藏在可投送的主术中。</summary>
@@ -53,6 +59,19 @@ internal sealed class SpellPort
         return needs;
     }
 
+    /// <summary>必须整张配方都能脱离人物。需要操纵身体、另行供款或向本人查询目标的部分不能省略。</summary>
+    internal readonly bool Independent;
+
+    private static bool Free(SpellRecipe recipe) => !recipe.SelfTarget && recipe.Shape is IIndependentShape and not IWorldSpellResolvedAim &&
+        !recipe.GuardsOpening && recipe.MemberRange <= 0 && recipe.Swarm?.FromBody != true &&
+        (recipe.Companions == null || recipe.Companions.All(Free)) &&
+        recipe.Effects.All(rule => rule.Continuation == null || Free(rule.Continuation));
+
+    /// <summary>地块、灵植和真实炉次仅存在于主图。不能通过接续或混编从演武场写回主图。</summary>
+    internal static bool InScene(SpellRecipe recipe) => recipe.Shape is not FieldOperation &&
+        (recipe.Companions == null || recipe.Companions.All(InScene)) &&
+        recipe.Effects.All(rule => rule.Continuation == null || InScene(rule.Continuation));
+
     /// <summary>纸面可替使用者付一笔按实效收取的费用。重复按效果付费不能预刻。</summary>
     internal bool Prepay => Recipe != null && (!Recipe.HasEffectPayment ||
         Spell.PayOnEffect && (Needs & (SpellNeed.SinglePayment | SpellNeed.Body | SpellNeed.Personal | SpellNeed.LaterPayment)) ==
@@ -70,7 +89,7 @@ internal sealed class SpellPort
     /// <summary>可交给实物的封存术。援助必须能真正改变目标或地面。</summary>
     internal bool Mounted => Fits(SpellNeed.SinglePayment | SpellNeed.Station, Spell?.Role == BasicSpellRole.Support
         ? SpellEventKind.Healed | SpellEventKind.StatusCleared | SpellEventKind.Grown | SpellEventKind.Repaired |
-          SpellEventKind.Extinguished | SpellEventKind.TileChanged | SpellEventKind.ResourceRestored : SpellEventKind.None);
+          SpellEventKind.Extinguished | SpellEventKind.TileChanged | SpellEventKind.ResourceRestored | SpellEventKind.ResourceDrained : SpellEventKind.None);
 
     /// <summary>本次实物只有一个起点，复制起点设置不会改动共享配方。</summary>
     internal static SpellRecipe AtOutlet(SpellRecipe recipe) =>
@@ -130,6 +149,20 @@ internal static class SpellInsights
         if (entries.Length >= Limit) list = list.Substring(entries[0].Length + 1);
         actor.data.set(Key, list + id + "|");
     }
+
+    /// <summary>已知对应原术时按配方引用找到基础术。只记录实收，不用相似状态猜测术名。</summary>
+    internal static void Witness(Actor actor, SpellRecipe recipe, float amount)
+    {
+        if (!(amount > 0) || actor?.data == null || recipe == null) return;
+        if (!originals.TryGetValue(recipe, out var id))
+        {
+            foreach (var entry in SpellV4Catalog.Recipes)
+                if (entry.Recipe == recipe) { originals[recipe] = id = entry.Definition.Id; break; }
+        }
+        if (id != null) Observe(actor, id);
+    }
+
+    private static readonly Dictionary<SpellRecipe, string> originals = new();
 
     /// <summary>外部工艺只需交出实际完成的作用。选择同类最低费用的可学原理，平局按稳定编号处理。</summary>
     internal static void FromResult(Actor actor, SpellEventKind result, BasicSpellRole role)

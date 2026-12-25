@@ -38,13 +38,8 @@ internal static partial class InscribedDevices
             yield break;
         }
         yield return DeviceWork.Gather;
-        yield return DeviceWork.Purify;
-        yield return DeviceWork.Grow;
-        yield return DeviceWork.Aid;
+        foreach (var work in WorkSpells.All.Keys) yield return work;
         yield return DeviceWork.Ward;
-        yield return DeviceWork.Mist;
-        yield return DeviceWork.Seal;
-        yield return DeviceWork.Heat;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe?.Material == SpellV4Decorations.Lightning &&
             SpellMaterialEffects.ConductionFor(recipe) != null)
@@ -72,7 +67,7 @@ internal static partial class InscribedDevices
                 var origin = device.Nodes[0];
                 int cell = WorldWakanService.GetTileId(origin.x, origin.y);
                 if (WorldWakanService.MaximumValue - WorldWakanService.GetClean(cell) < excess) return false;
-                WorldWakanService.AddClean(cell, excess);
+                SpiritFlow.Deposit(cell, excess);
                 device.Charge -= excess;
             }
         }
@@ -204,86 +199,42 @@ internal static partial class InscribedDevices
     /// <summary>阵基只操作沿地面可达的局部对象，一次心跳至多提交一件工作。</summary>
     private static void Operate(ref InscribedDevice device, Actor owner, double now)
     {
-        if (device.Charge < 1) return;
+        if (device.Charge < 1 || !WorkSpells.All.TryGetValue(device.Work, out var operation)) return;
+        bool filtered = device.Work == DeviceWork.Purify;
         for (int step = 1; step <= device.Nodes.Length; step++)
         {
             int i = device.Pattern == null || device.Pattern.Order == ArrayOrder.Nearest
                 ? (device.Outlet + step) % device.Nodes.Length : NextOutlet(device, step - 1);
             if (i < 0) continue;
             if ((device.Connected & (1 << i)) == 0 || !device.Emits(i)) continue;
-            var node = device.Nodes[i];
-            var p = Center(node);
-            var tile = GroundCoverageV4.At(p);
-            bool worked = false;
-            if (device.Work == DeviceWork.Purify)
-            {
-                int cell = WorldWakanService.GetTileId(node.x, node.y);
-                if (WorldWakanService.GetDirty(cell) <= 0) continue;
-                if (device.Filter <= 0)
-                {
-                    var stock = owner.GetExtend().GetItems().FirstOrDefault(candidate =>
-                        candidate.TryGetComponent(out MaterialLot lot) && lot.Supports(MaterialStructure.Absorbent) &&
-                        MaterialWorkshop.Available(candidate));
-                    if (stock.IsNull) return;
-                    device.Filter = stock.GetComponent<MaterialLot>().Units * .25f;
-                    stock.DeleteEntity();
-                }
-                float removed = WorldWakanService.WithdrawDirty(cell, Mathf.Min(device.Filter, 1));
-                device.Filter -= removed;
-                worked = removed > 0;
-            }
-            else if (device.Work == DeviceWork.Heat)
-            {
-                worked = (owner.current_position - p).sqrMagnitude <= 16 &&
-                    GroundCoverageV4.Clear(null, p, owner.current_position) && Assist(owner);
-            }
-            else
-            {
-                foreach (var unit in Finder.getUnitsFromChunk(tile, 1, 4))
-                {
-                    if (unit == null || unit.isRekt() || !unit.isAlive() || (unit.current_position - p).sqrMagnitude > 16 ||
-                        ModClass.I.SubWorldManager?.TryGetVisitor(unit.id, out _, out _) == true ||
-                        !GroundCoverageV4.Clear(null, p, unit.current_position)) continue;
-                    if (!Accepts(device, unit) || !Affect(device.Work, owner, unit)) continue;
-                    worked = true;
-                    break;
-                }
-            }
-            if (!worked) continue;
+            var p = Center(device.Nodes[i]);
+            var snapshot = device;
+            if (!operation.Locate(owner, device.Side, p, 4, out var unit, candidate => Accepts(snapshot, candidate))) continue;
+            if (filtered && !LoadFilter(ref device, owner)) return;
+            var result = operation.Commit(owner, unit, p, filtered ? device.Filter : float.MaxValue);
+            if (result.Amount <= 0) continue;
+            if (filtered) device.Filter -= result.Amount;
             Commit(ref device, i, 1, now);
+            device.CastMaterial = operation.Material;
+            SpellInsights.Observe(owner, operation.Id);
+            Signal(device, result.Kind, result.Point, operation.Target == FieldOperation.Recipient.Enemy ? result.Target : 0,
+                now, operation.Id);
             return;
         }
     }
 
-    private static bool Affect(DeviceWork work, Actor owner, Actor target)
+    /// <summary>滤料是器物的耗材。无主阵只能使用留在阵内的余量。</summary>
+    private static bool LoadFilter(ref InscribedDevice device, Actor owner)
     {
-        if (work == DeviceWork.Grow)
-        {
-            var kind = PlantHarvest.Kind(target);
-            if (kind == null || kind.Structure.HasFlag(MaterialStructure.Absorbent)) return false;
-            float amount = PlantHarvest.Need(target, kind);
-            if (amount <= 0) return false;
-            PlantHarvest.Feed(target, kind, amount);
-            return true;
-        }
-        if (work is DeviceWork.Mist or DeviceWork.Seal)
-        {
-            if (target == owner || !SkillTargetRelationResolver.IsHostile(owner, target)) return false;
-            var status = work == DeviceWork.Mist ? StatusEffects.Daze : StatusEffects.Silence;
-            if (CombatStatusEffects.HasStatus(target, status)) return false;
-            var casting = work == DeviceWork.Seal ? WorldSpellCast.Preparing(target) : null;
-            if (work == DeviceWork.Seal && casting == null) return false;
-            if (!CombatStatusEffects.TryApplyStatus(target, status, 1.25f, owner)) return false;
-            casting?.Cancel();
-            return true;
-        }
-        if (target != owner && !SkillTargetRelationResolver.IsFriendly(owner, target)) return false;
-        if (work == DeviceWork.Aid)
-        {
-            if (CombatStatusEffects.CleanseHighestPriorityNegativeStatus(target)) return true;
-            return target.getHealthRatio() < 1 && CombatResourceEffects.RestoreHealthResult(target, 6) > 0;
-        }
-        return false;
+        if (device.Filter > 0) return true;
+        if (owner == null) return false;
+        var stock = owner.GetExtend().GetItems().FirstOrDefault(candidate =>
+            candidate.TryGetComponent(out MaterialLot lot) && lot.Supports(MaterialStructure.Absorbent) &&
+            MaterialWorkshop.Available(candidate));
+        if (stock.IsNull) return false;
+        device.Filter = stock.GetComponent<MaterialLot>().Units * .25f;
+        stock.DeleteEntity();
+        return true;
     }
 
     /// <summary>只有启用护山的阵网参与受击查询。挡住伤害后才消耗阵力，断路与换主即时失效。</summary>
@@ -299,7 +250,7 @@ internal static partial class InscribedDevices
         foreach (var item in Wards)
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || !device.Defends ||
-                device.Owner <= 0 || device.OpensAt > now || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
+                !device.Deployed || device.OpensAt > now || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
             // 先排除远处受击，再检查本次阵路。默认范围仍是每个节点周围四格。
             bool local = device.Pattern == null || device.Pattern.Zone == ArrayZone.Reach;
             float radius = local ? 4.01f : (device.Field?.Extent ?? device.Pattern.Radius) + 4f;
@@ -325,9 +276,9 @@ internal static partial class InscribedDevices
                 outlet = i;
             }
             if (outlet < 0) continue;
-            Actor owner = World.world.units.get(device.Owner);
-            if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item) ||
-                self != owner && !SkillTargetRelationResolver.IsFriendly(owner, self)) continue;
+            Actor owner = device.Controller;
+            if (!Authorized(device, owner, item) ||
+                !device.Friendly(self)) continue;
             bool shared = device.Pattern?.Parallel == true;
             if (shared) outlet = device.Field.Sector(self.current_position);
             float shield = shared ? Shelter(ref device, outlet, now, damage, false) : SpiritScreen.Strength(device.Charge);
@@ -346,18 +297,6 @@ internal static partial class InscribedDevices
             item.Set(device);
             return;
         }
-    }
-
-    /// <summary>只推进已有且仍有实物预留的炉次。成丹、品质和交付仍由主持者的炼制行为完成。</summary>
-    private static bool Assist(Actor owner)
-    {
-        var item = owner.GetExtend().GetFirstItemWithComponent<CraftingElixir>();
-        if (item.IsNull || !CraftSessionService.ValidateSession(owner, item, CraftProcessType.Alchemy, out _)) return false;
-        ref var brew = ref item.GetComponent<CraftingElixir>();
-        int count = Libraries.Manager.ElixirLibrary.get(brew.elixir_id)?.ingredients?.Length ?? 0;
-        if (brew.progress >= count || item.GetRelations<CraftOccupyingRelation>().Length < count) return false;
-        brew.progress++;
-        return true;
     }
 
     /// <summary>采矿与栽培在工位寻找可达目标，采得的货物先由傀儡持有，交回后再开下一单。</summary>
@@ -402,7 +341,7 @@ internal static partial class InscribedDevices
             }
         }
         else if (worker.Work == DeviceWork.Brew)
-            worked = Approach(body, home) && Assist(owner);
+            worked = Approach(body, home) && WorkSpells.Assist(owner);
         else if (worker.Work == DeviceWork.Haul)
         {
             foreach (var other in Active)

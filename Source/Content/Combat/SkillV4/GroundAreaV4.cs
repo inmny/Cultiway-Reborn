@@ -233,7 +233,7 @@ internal static class GroundAreaV4
             }
             int beat = Lightning ? GroundCadenceV4.Beat(at) : 0;
             bool checkOccupancy = !Lightning || expired || GroundCadenceV4.Section(beat) == 0;
-            var enemies = world.Local == null ? new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom) : default;
+            var enemies = world.Local == null ? new CombatTargeting.CastEnemies(world.AuthorId, world.AttackKingdom) : default;
             if (checkOccupancy) state.Current.Clear();
             if (!expired)
             {

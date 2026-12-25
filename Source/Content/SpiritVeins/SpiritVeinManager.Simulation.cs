@@ -174,8 +174,7 @@ public sealed partial class SpiritVeinManager
         float spend = Mathf.Min(requested, budgets[section.Id], section.CurrentAmount);
         if (spend <= 0f) return 0f;
         float dirtyRatio = section.Purity < 0.4f ? Mathf.Clamp01((0.4f - section.Purity) * 0.35f) : 0f;
-        float dirtyAdded = WorldWakanService.AddDirty(tileId, spend * dirtyRatio);
-        float cleanAdded = WorldWakanService.AddClean(tileId, spend * (1f - dirtyRatio));
+        var (cleanAdded, dirtyAdded) = Combat.SkillV4.SpiritFlow.Deposit(tileId, spend, dirtyRatio);
         float actual = dirtyAdded + cleanAdded;
         budgets[section.Id] = Mathf.Max(0f, budgets[section.Id] - actual);
         section.CurrentAmount = Mathf.Max(0f, section.CurrentAmount - actual);
@@ -285,7 +284,7 @@ public sealed partial class SpiritVeinManager
                     for (int sample = 0; sample < sampleCount; sample++)
                     {
                         int index = Mathf.Min(section.TileIds.Length - 1, offset + sample * stride);
-                        removed += WorldWakanService.WithdrawDirty(section.TileIds[index], each);
+                        removed += Combat.SkillV4.SpiritFlow.Cleanse(section.TileIds[index], each);
                     }
                     section.CurrentAmount = Mathf.Max(0f, section.CurrentAmount - removed);
                 }

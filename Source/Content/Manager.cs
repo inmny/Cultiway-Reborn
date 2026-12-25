@@ -99,13 +99,16 @@ internal class Manager
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(UI.CreationInspection.ClearIcons);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Artifacts.ArtifactAppearanceRenderer.ClearCache);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.InscribedDevices.Clear);
+        ActorExtend.RegisterCachedStatsBuilder(Crafting.InscribedDevices.GuardPost);
         InventoryLifecycle.RegisterBeforeItemExtracted((_, item) =>
         {
+            if (Crafting.InscribedDevices.Moving(item)) return;
             Crafting.InscribedDevices.Recall(item);
             Crafting.InscribedDevices.Unlink(item);
         });
         InventoryLifecycle.RegisterBeforeItemAdded((inventory, item) =>
         {
+            if (Crafting.InscribedDevices.Moving(item)) return;
             if (item.HasComponent<Crafting.DeviceAttachment>() || item.HasComponent<Crafting.InscribedDevice>())
                 Crafting.InscribedDevices.Unlink(item);
             if (item.TryGetComponent(out Crafting.InscribedDevice device) && device.Owner != 0 &&

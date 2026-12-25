@@ -254,6 +254,7 @@ internal static partial class InscribedDevices
             var link = part.GetComponent<DeviceAttachment>();
             if (link.Host.IsNull || !link.Host.TryGetComponent(out InscribedDevice parent) || parent.Fittings == null ||
                 parent.Fittings[link.Slot] != part || NodeOf((DeviceSlot)link.Slot) >= parent.Nodes.Length ||
+                !(parent.Autonomous && !part.GetIncomingLinks<InventoryRelation>().Entities.Any()) &&
                 !part.GetIncomingLinks<InventoryRelation>().Entities.Any(inventory =>
                     link.Host.GetIncomingLinks<InventoryRelation>().Entities.Contains(inventory)))
                 Unlink(part);
@@ -261,6 +262,8 @@ internal static partial class InscribedDevices
         foreach (var item in ModClass.I.W.Query<InscribedDevice>().Entities.ToEntityList())
         {
             ref var host = ref item.GetComponent<InscribedDevice>();
+            if (host.Autonomous && host.Mobile && Carrier(item, host.Carrier) is { } body)
+                body.GetExtend().MarkCultiwayStatsDirty();
             if (host.Fittings == null) continue;
             for (int i = 0; i < host.Fittings.Length; i++)
             {

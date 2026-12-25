@@ -44,6 +44,7 @@ public partial class ArtifactAbilities
         float accessible = Mathf.Min(stored, capacity * context.effect_scale);
         float spent = CombatDamageEffects.AbsorbDamage(ref hit.Damage, ref accessible, hit.Target);
         if (spent <= 0f) return;
+        Combat.SkillV4.SpellInsights.Observe(Controller(context), Combat.SkillV4.FieldSpells.Screen);
         float remaining = Mathf.Max(0f, stored - spent);
         runtime.SetNumber(ShieldCurrent, remaining);
         var asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);

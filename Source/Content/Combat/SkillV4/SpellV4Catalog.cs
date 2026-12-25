@@ -69,6 +69,8 @@ internal static partial class SpellV4Catalog
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball, Material.Fire);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
         RegisterMigrated();
+        foreach (var operation in Crafting.WorkSpells.All.Values)
+            AddBasis(operation.Definition, operation.Material, operation.Recipe);
         foreach (var contribution in FieldSpells.Offerings())
             AddBasis(contribution.Spell, contribution.Material, contribution.Recipe);
         AddBasis(SpellV4Content.PoisonPoolId, Material.Poison, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");

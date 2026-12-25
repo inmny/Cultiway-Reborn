@@ -35,7 +35,7 @@ internal static partial class InscribedDevices
         var field = d.Field;
         var device = d;
         d.Locks = CombatTargeting.EnemiesAround(field.Points[0], field.Extent + 1,
-                new CombatTargeting.CastEnemies(owner.id, owner.kingdom))
+                d.Enemies)
             .Where(a => a != first && InDomain(device, a.current_position) && !ModClass.I.SubWorldManager.IsAway(a) &&
                 field.Ring.Any(i => (field.Points[i] - a.current_position).sqrMagnitude < rangeSquared))
             .OrderBy(a => (a.current_position - first.current_position).sqrMagnitude)
@@ -48,8 +48,8 @@ internal static partial class InscribedDevices
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice d) || d.Owner != shot.Owner ||
             d.Revision != shot.Revision || d.Field != shot.Field || d.Deployment != shot.Deployment ||
             !Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
-        Actor owner = World.world.units.get(d.Owner);
-        if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item)) return;
+        Actor owner = d.Controller;
+        if (!Authorized(d, owner, item)) return;
         RefreshNetwork(ref d);
         Vector2 at = result.RecipientFoot ?? (Vector2)result.Point;
         if (d.Field.Sources == 0 || !InDomain(d, at)) return;
@@ -77,7 +77,7 @@ internal static partial class InscribedDevices
                     .OrderBy(a => (a.current_position - last).sqrMagnitude).FirstOrDefault();
                 if (other == null) break;
                 echoes.Add(new ArrayEcho(material, last, other.current_position, 0, now, .46f));
-                CombatDamageEffects.DealReactionDamage(owner, other, power * (.55f - n * .15f), ElementComposition.Static.Lightning);
+                CombatDamageEffects.DealReactionDamage(owner, other, power * (.55f - n * .15f), ElementComposition.Static.Lightning, attackerPowerLevel: d.Autonomous ? d.Power : null);
                 last = other.current_position;
                 previous = other.id;
             }
@@ -117,7 +117,7 @@ internal static partial class InscribedDevices
                 new ElementComposition(1, 1, 1, 1, 1, normalize: true);
             echoes.Add(new ArrayEcho(element ?? Ink.Chaos, at, at, reach, now, 1.24f, burst: true));
             foreach (var unit in Nearby(owner, d, at, reach))
-                CombatDamageEffects.DealReactionDamage(owner, unit, hit, composition);
+                CombatDamageEffects.DealReactionDamage(owner, unit, hit, composition, attackerPowerLevel: d.Autonomous ? d.Power : null);
         }
         item.Set(d);
         // 与普通范围术共用地表材质与断面。画面只读此次已确认的合击，不能改变结算。
@@ -138,7 +138,7 @@ internal static partial class InscribedDevices
 
     /// <summary>去掉墙后、阵外、其他世界的人物。结算前固定名单，避免连锁反应改变枚举。</summary>
     private static Actor[] Nearby(Actor owner, InscribedDevice d, Vector2 point, float radius) =>
-        CombatTargeting.EnemiesAround(point, radius, new CombatTargeting.CastEnemies(owner.id, owner.kingdom))
+        CombatTargeting.EnemiesAround(point, radius, d.Enemies)
             .Where(a => !ModClass.I.SubWorldManager.IsAway(a) && InDomain(d, a.current_position) &&
                 GroundCoverageV4.Clear(null, point, a.current_position)).ToArray();
 
@@ -168,7 +168,7 @@ internal static partial class InscribedDevices
                     float along = Mathf.Clamp01(Vector2.Dot(delta, axis) / Mathf.Max(.01f, axis.sqrMagnitude));
                     if ((delta - along * axis).magnitude > echo.Radius) continue;
                     CombatStatusEffects.TryApplyStatus(unit, StatusEffects.ArmorBreak, 5, owner);
-                    CombatDamageEffects.DealReactionDamage(owner, unit, echo.Power * .55f, ElementComposition.Static.Iron);
+                    CombatDamageEffects.DealReactionDamage(owner, unit, echo.Power * .55f, ElementComposition.Static.Iron, attackerPowerLevel: d.Autonomous ? d.Power : null);
                     break;
                 case Ink.Water:
                     CombatStatusEffects.TryApplyStatus(unit, StatusEffects.Slow, 3, owner);
@@ -178,7 +178,7 @@ internal static partial class InscribedDevices
                         WetSurface.Contains(World.world, unit.current_tile) ? 3.5f : 2f, owner);
                     break;
                 case Ink.Fire:
-                    CombatDamageEffects.DealReactionDamage(owner, unit, echo.Power * .27f, ElementComposition.Static.Fire);
+                    CombatDamageEffects.DealReactionDamage(owner, unit, echo.Power * .27f, ElementComposition.Static.Fire, attackerPowerLevel: d.Autonomous ? d.Power : null);
                     break;
                 case Ink.Earth:
                     if (!CombatStatusEffects.HasStatus(unit, StatusEffects.Bound))
@@ -199,8 +199,8 @@ internal static partial class InscribedDevices
             if (now >= echo.End) { echoes.RemoveAt(i); continue; }
             if (now < echo.Next || echo.Burst || echo.Material is not (Ink.Fire or Ink.Earth)) continue;
             echo.Next = now + .5;
-            var owner = World.world.units.get(d.Owner);
-            if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item) ||
+            var owner = d.Controller;
+            if (!Authorized(d, owner, item) ||
                 !Cultiway.Const.GeneralSettings.EnableSkillSystems) continue;
             RefreshNetwork(ref d);
             if (echoes.Count == 0) break;
