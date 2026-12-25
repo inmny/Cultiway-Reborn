@@ -98,13 +98,24 @@ internal static class SkillIcons
     internal static int Count => index.Count;
 
     /// <summary>目录、魔网与附体共用。原有武学、失传条目由调用处保留原图。</summary>
-    internal static Sprite For(string id, int size = 32)
+    internal static Sprite For(string id, int size = 32) =>
+        Resolve(id) is { } plan ? Draw(plan, size) : null;
+
+    /// <summary>封面借用同一份术式画稿，先合成再上传，不回读显存。</summary>
+    internal static Color32[] Imprint(string id, int size)
+    {
+        if (Resolve(id) is not { } plan || string.IsNullOrEmpty(plan.Basis)) return null;
+        Load();
+        return ink.ContainsKey(plan.Basis) ? new EmblemPainter(ink, plan, size, 0).Paint() : null;
+    }
+
+    private static SkillEmblem? Resolve(string id)
     {
         if (string.IsNullOrEmpty(id)) return null;
         var draft = SpellV4Creations.Find(id);
         var technique = draft?.Knight?.Technique;
         if (technique != null || draft == null && KnightTechniqueCatalog.TryGet(id,out technique))
-            return Draw(SkillReading.Technique(technique,null,draft).Emblem,size);
+            return SkillReading.Technique(technique,null,draft).Emblem;
         var recipe = draft?.Recipe ?? SpellV4Catalog.RecipeFor(id);
         if (recipe == null) return null;
         if (!pages.TryGetValue(recipe,out var reading) || reading.Id != id)
@@ -113,7 +124,7 @@ internal static class SkillIcons
             if (reading == null) return null;
             if (!pages.TryGetValue(recipe,out _)) pages.Add(recipe,reading);
         }
-        return Draw(reading.Emblem,size);
+        return reading.Emblem;
     }
 
     private static void Load()

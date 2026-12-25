@@ -64,11 +64,7 @@ public class SectScriptureBookRow : APrefabPreview<SectScriptureBookRow>
     {
         Init();
         _book = book;
-        BookTypeAsset actualBookType = book.getAsset();
-        BookExtend bookExtend = book.GetExtend();
-
-        _cover.sprite = SpriteTextureLoader.getSprite("books/book_covers/" + book.data.path_cover);
-        _icon.sprite = SpriteTextureLoader.getSprite("books/book_icons/" + actualBookType.path_icons + book.data.path_icon);
+        Content.Visuals.BookArt.Bind(book, _cover, _icon);
         _title.text = book.data.name;
         var pages = System.Linq.Enumerable.ToArray(Core.Knowledge.Volume.Contents(book));
         _rank.text = pages.Length == 1 ? Content.Knowledge.Scholarship.Topic(pages[0])?.Name :

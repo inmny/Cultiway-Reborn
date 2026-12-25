@@ -31,7 +31,7 @@ internal sealed class CultibookPageModel
 internal sealed class CultibookEntryModel
 {
     public CultibookAsset Asset;
-    public string CoverPath;
+    public Sprite Cover;
     public float Mastery;
     public bool HasAffinity;
     public float Affinity;
@@ -60,14 +60,6 @@ internal static class CultibookPagePresentation
 {
     private const string WakanNameKey = "Cultiway.Cultivation.Resource.ActorWakan";
     private const string WakanIconPath = "cultiway/icons/iconWakan";
-    private static readonly string[] CultibookCoverPaths =
-    [
-        "books/custom_book_covers/cultibook/01",
-        "books/custom_book_covers/cultibook/11",
-        "books/custom_book_covers/cultibook/31",
-        "books/custom_book_covers/cultibook/41",
-        "books/custom_book_covers/cultibook/51"
-    ];
 
     /// <summary>为指定人物创建一次稳定的功法页展示快照。</summary>
     public static CultibookPageModel Build(ActorExtend actor)
@@ -122,27 +114,11 @@ internal static class CultibookPagePresentation
         return new CultibookEntryModel
         {
             Asset = asset,
-            CoverPath = ResolveCultibookCoverPath(asset),
+            Cover = Visuals.BookArt.Page(Knowledge.Scholarship.MethodPage(asset, mastery)),
             Mastery = Mathf.Clamp(mastery, 0f, 100f),
             HasAffinity = hasAffinity,
             Affinity = affinity
         };
-    }
-
-    /// <summary>按功法 ID 稳定选择现有书封，使同一功法在所有刷新中保持相同图标。</summary>
-    private static string ResolveCultibookCoverPath(CultibookAsset asset)
-    {
-        string key = string.IsNullOrEmpty(asset.id) ? asset.Name ?? string.Empty : asset.id;
-        unchecked
-        {
-            uint hash = 2166136261;
-            for (var i = 0; i < key.Length; i++)
-            {
-                hash ^= key[i];
-                hash *= 16777619;
-            }
-            return CultibookCoverPaths[(int)(hash % (uint)CultibookCoverPaths.Length)];
-        }
     }
 
     private static void AppendPractice(CultibookPageModel model, ActorExtend actor)

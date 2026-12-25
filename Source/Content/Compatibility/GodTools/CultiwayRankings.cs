@@ -29,7 +29,7 @@ internal static partial class CultiwayRankings
     private const string Regions = "cultiway:regions";
     private const string Artifacts = "cultiway:artifacts";
     private const string Locale = "inmny.godtools.ranking.cultiway.";
-    private const string BookIcon = "books/custom_book_covers/cultibook/01";
+    private const string BookIcon = "cultiway/icons/books/Method";
     private const string SpellIcon = "cultiway/icons/iconMagic";
     private const string RegionIcon = "cultiway/icons/iconGeoRegion";
     private const string ArtifactIcon = "cultiway/icons/world_tools/iconBaibaoPavilion";
@@ -151,7 +151,7 @@ internal static partial class CultiwayRankings
     private static void RegisterBooks(GodToolsRankingApi api)
     {
         api.Source(Books, ReadBooks, row => row.Book.id, row => row.Book.Name,
-            _ => SpriteTextureLoader.getSprite(BookIcon), key => InspectBook(api, key));
+            row => Visuals.BookArt.Page(Knowledge.Scholarship.MethodPage(row.Book, row.Mastery)), key => InspectBook(api, key));
         api.Field<BookRow>(Books, "name", Locale + "name", "Text", row => api.Text(row.Book.Name));
         api.Field<BookRow>(Books, "level", Locale + "grade", "Ordinal",
             row => Grade(api, row.Book.Level), GradeOptions, BookIcon);

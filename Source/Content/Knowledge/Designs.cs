@@ -20,15 +20,16 @@ namespace Cultiway.Content.Knowledge;
 internal static partial class Scholarship
 {
     /// <summary>共用图谱的定稿、查重和记录能力。复现时还要由对应玩法验收。</summary>
-    private static Subject Design<T>(string kind, string icon, Func<Entity, T> capture, Func<T, string> name,
+    private static Subject Design<T>(string kind, Action<Visuals.BookArt, T> illustrate, Func<Entity, T> capture, Func<T, string> name,
         Func<ActorExtend, T, string> describe, Func<ActorExtend, T, bool> use,
         Func<ActorExtend, T, string> needs = null, Func<T, string> identity = null, Func<T, bool> validate = null,
         Func<T, string> version = null, bool experiment = true,
         Func<ActorExtend, T, IEnumerable<string>> references = null,
         Func<ResearchInputs, IEnumerable<Proposal>> combine = null) where T : class
     {
-        return new Subject(kind, icon)
+        return new Subject(kind)
         {
+            Illustrate = (canvas, page) => illustrate(canvas, JsonConvert.DeserializeObject<T>(page.Data)),
             Experiment = experiment,
             Combine = combine,
             References = references == null ? null : (actor, p) =>
@@ -80,23 +81,24 @@ internal static partial class Scholarship
     internal static Subject Drawing { get; private set; }
     private static IEnumerable<Subject> Designs()
     {
-        yield return Drawing = Design<ArrayDrawing>("Array", "ui/icons/iconBooks", ArrayDrawing.Capture,
+        yield return Drawing = Design<ArrayDrawing>("Array", (art, d) => art.Diagram(d), ArrayDrawing.Capture,
             d => d.Name, (a, d) => d.Description(), (a, d) => d.Apply(a), (a, d) => d.Missing(a),
             validate: d => d.Flags is > 0 and < InscribedDevices.MaxNodes && d.Plan?.Valid(d.Flags + 1) == true &&
                 (d.Plan.Layout == ArrayLayout.Free ? d.Offsets?.Length == d.Flags + 1 : d.Offsets == null),
             experiment: false, version: DrawingRules, references: (_, d) => d.Spells, combine: DevelopDrawing);
-        yield return Design<ForgePlan>("Forge", "ui/icons/iconArtifact", ForgePlan.Capture, plan => plan.Name,
+        yield return Design<ForgePlan>("Forge", (art, plan) => art.Forge(plan.Shape, plan.Atoms), ForgePlan.Capture, plan => plan.Name,
             (_, plan) => plan.Description(), (a, plan) => plan.Forge(a),
             (a, plan) => plan.Materials(a) == null ? Text("LackMaterial") : null,
             plan => JsonConvert.SerializeObject(new { plan.Shape, plan.Inputs, plan.Atoms, plan.Abilities }),
             plan => plan.Inputs != null && plan.Abilities != null && plan.Atoms != null);
-        yield return Design<SealPlan>("Seal", "cultiway/icons/iconWriting", SealPlan.Capture, plan => Format("SealTitle", plan.Name),
+        yield return Design<SealPlan>("Seal", (art, plan) => art.Seal(plan.Recipe), SealPlan.Capture, plan => Format("SealTitle", plan.Name),
             (_, plan) => Format("Engrave", plan.Name), (a, plan) => plan.Engrave(a),
-            (a, plan) => plan.Skill(a).IsNull ? Format("Missing", plan.Name) : null, plan => plan.Signature, references: (actor, plan) => plan.Skill(actor) is { IsNull: false } e ? [SpellId(e)] : []);
-        yield return Design<PlantGuide>("Plant", "cultiway/icons/element_root/wood", PlantGuide.Capture, p => p.Kind.Name,
+            (a, plan) => plan.Skill(a).IsNull ? Format("Missing", plan.Name) : null, plan => plan.Signature, references: (actor, plan) => actor == null ? (plan.Recipe == null ? [] : [plan.Recipe]) :
+                plan.Skill(actor) is { IsNull: false } e ? [SpellId(e)] : []);
+        yield return Design<PlantGuide>("Plant", (art, p) => art.Plant(p.Code, p.Kind.Structure), PlantGuide.Capture, p => p.Kind.Name,
             (_, p) => Format("Botany", p.Kind.Cost, p.Kind.Years, p.Kind.Activity),
             (a, p) => PlantHarvest.Sow(a.Base, p.Seed(a)), (a, p) => p.Seed(a).IsNull ? Text("LackSeed") : null, validate: p => p.Kind != null);
-        yield return Design<ProcessPlan>("Process", "cultiway/icons/iconWriting", ProcessPlan.Capture,
+        yield return Design<ProcessPlan>("Process", (art, p) => art.Process(p.Result, p.Inputs.Length), ProcessPlan.Capture,
             p => Form(p.Result), (_, p) => string.Join(" + ", p.Inputs.Select(i => i.Name)) + " → " + Form(p.Result),
             (a, p) => p.Make(a), validate: p => p.Inputs is { Length: 1 or 2 } && p.Inputs.All(i => i != null));
     }
@@ -107,8 +109,10 @@ internal static partial class Scholarship
     private sealed class SealPlan
     {
         public string Signature, Name;
+        /// <summary>留给符纹与合卷选题的原术编号。旧册仍按完整签名校验和制符。</summary>
+        public string Recipe;
         internal static SealPlan Capture(Entity item) => item.TryGetComponent(out Talisman seal) && !seal.SkillContainer.IsNull
-            ? new SealPlan { Signature = SkillContainerSignature.Build(seal.SkillContainer), Name = SkillName(seal.SkillContainer) } : null;
+            ? new SealPlan { Signature = SkillContainerSignature.Build(seal.SkillContainer), Recipe = SpellId(seal.SkillContainer), Name = SkillName(seal.SkillContainer) } : null;
         internal Entity Skill(ActorExtend actor) => actor.GetLearnedSkillsInOrder().FirstOrDefault(s =>
             SkillContainerSignature.Build(s) == Signature);
         internal bool Engrave(ActorExtend actor)
@@ -137,7 +141,8 @@ internal static partial class Scholarship
     private sealed class Input
     {
         public string Shape, Part, Form;
-        internal string Name => (string.IsNullOrEmpty(Shape) ? Part : Shape.Localize()) + " · " + Scholarship.Form(Form);
+        internal string Name => string.IsNullOrEmpty(Shape) && string.IsNullOrEmpty(Part) ? Scholarship.Form(Form) :
+            (string.IsNullOrEmpty(Shape) ? Part : Shape.Localize()) + " · " + Scholarship.Form(Form);
         internal bool Accepts(Entity item) => MaterialWorkshop.Available(item) &&
             (string.IsNullOrEmpty(Shape) || item.GetComponent<ItemShape>().shape_id == Shape) &&
             (item.TryGetComponent(out MaterialLot lot) ? (string.IsNullOrEmpty(Part) || Part == lot.Part) &&

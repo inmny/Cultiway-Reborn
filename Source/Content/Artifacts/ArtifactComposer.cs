@@ -257,7 +257,7 @@ public static class ArtifactComposer
         return builder.ToString();
     }
 
-    private static ArtifactAppearance ComposeAppearance(
+    internal static ArtifactAppearance ComposeAppearance(
         ArtifactShapeAsset shape,
         IReadOnlyList<ArtifactAtomSelection> atoms,
         string compositionKey, ArtifactMaterialRecord[] stock)

@@ -199,6 +199,7 @@ internal class Manager
 
     public void OnReload()
     {
+        Visuals.BookArt.Clear();
         foreach (var l in libraries)
         {
             if (l is not ICanReload lr)

@@ -17,9 +17,6 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
 {
     private const float ShowStepTime = 0.025f;
     private const float ContentWidth = 214f;
-    private const string CultibookIconPath = "books/book_icons/cultibook/02";
-    private const string SkillIconPath = "books/book_icons/cultibook/32";
-    private const string ElixirIconPath = "books/book_icons/cultibook/12";
 
     private Transform _typeTabsContainer;
     private Transform _listRoot;

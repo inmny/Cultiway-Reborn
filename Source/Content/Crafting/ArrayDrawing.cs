@@ -45,6 +45,27 @@ internal sealed class ArrayDrawing
         "\n" + string.Join(" → ", (Plan.Spells ?? []).Select(SpellName)) +
         string.Concat((Plan.Responses ?? []).Select(r => "\n" + ("Cultiway.Inspect.On." + r.On).Localize() + " · " + SpellName(r.Spell)));
 
+    /// <summary>封面与展开的阵图共用同一组阵脚。</summary>
+    internal Vector2[] Points()
+    {
+        var points = new Vector2[Flags + 1];
+        for (int i = 1; i <= Flags; i++)
+            points[i] = Offsets == null ? Plan.Offset(i - 1, Flags) :
+                InscribedDevices.Center(Offsets[i]) - InscribedDevices.Center(Offsets[0]);
+        return points;
+    }
+
+    /// <summary>按图纸的连接方式描线。</summary>
+    internal void Lines(System.Action<int, int> edge)
+    {
+        for (int i = 1; i <= Flags; i++)
+        {
+            if (Plan.Links != ArrayLinks.Chain || i == 1) edge(0, i);
+            if (i > 1 && Plan.Links is ArrayLinks.Wheel or ArrayLinks.Chain) edge(i - 1, i);
+        }
+        if (Flags >= 3 && Plan.Links == ArrayLinks.Wheel) edge(1, Flags);
+    }
+
     internal string Missing(ActorExtend actor)
     {
         var known = new HashSet<string>(InscribedDevices.Projectable(actor).Select(s => s.Id));

@@ -36,7 +36,7 @@ internal sealed class CultibookSummaryRow : APrefabPreview<CultibookSummaryRow>
     public void Setup(CultibookEntryModel model, ActorExtend actor)
     {
         Init();
-        icon.sprite = SpriteTextureLoader.getSprite(model.CoverPath);
+        icon.sprite = model.Cover;
         nameLabel.text = model.Asset.Name;
         levelLabel.text = model.Asset.Level.GetName();
         masteryLabel.text = string.Format(
@@ -148,7 +148,7 @@ internal sealed class CultibookKnownRow : APrefabPreview<CultibookKnownRow>
     public void Setup(CultibookEntryModel model, ActorExtend actor)
     {
         Init();
-        icon.sprite = SpriteTextureLoader.getSprite(model.CoverPath);
+        icon.sprite = model.Cover;
         nameLabel.text = model.Asset.Name;
         levelLabel.text = model.Asset.Level.GetName();
         knowledgeLabel.text = string.Format(

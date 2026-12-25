@@ -19,9 +19,11 @@ using UnityEngine;
 namespace Cultiway.Content.Knowledge;
 
 /// <summary>知识只提供来源、学习和实际用途。收藏、收费、抄写、排序和界面共用。</summary>
-internal sealed class Subject(string key, string icon)
+internal sealed class Subject(string key)
 {
-    internal readonly string Key = key, Icon = icon;
+    internal readonly string Key = key, Icon = "cultiway/icons/books/" + key;
+    /// <summary>只在界面取图时读取本章定稿，选题和战斗不生成贴图。</summary>
+    internal Action<Visuals.BookArt, Chapter> Illustrate;
     internal string Name => Scholarship.Text(Key);
     internal Func<BookTypeAsset> Binding = () => BookTypes.Compendium;
     internal Func<ActorExtend, Chapter, bool> Known;
@@ -50,9 +52,10 @@ internal static partial class Scholarship
     internal static string Text(string key) => ("Cultiway.Book." + key).Localize();
     internal static string Format(string key, params object[] args) => string.Format(Text(key), args);
 
-    internal static readonly Subject Method = new("Method", "cultiway/icons/iconCultivation")
+    internal static readonly Subject Method = new("Method")
     {
         Binding = () => BookTypes.Cultibook,
+        Illustrate = (art, p) => art.Method(Libraries.Manager.CultibookLibrary.get(p.Id)),
         References = (_, p) => Libraries.Manager.CultibookLibrary.get(p.Id)?.SkillPool?
             .Where(s => !s.SkillContainer.IsNull).Select(s => SpellId(s.SkillContainer)) ?? [],
         Known = (a, p) => Libraries.Manager.CultibookLibrary.get(p.Id) is { } method && a.GetMaster(method) > 0,
@@ -83,9 +86,10 @@ internal static partial class Scholarship
         Explain = (_, p) => Libraries.Manager.CultibookLibrary.get(p.Id)?.Description
     };
 
-    internal static readonly Subject Medicine = new("Medicine", "cultiway/icons/iconElixirCauldron")
+    internal static readonly Subject Medicine = new("Medicine")
     {
         Binding = () => BookTypes.Elixirbook,
+        Illustrate = (art, p) => art.Medicine(Libraries.Manager.ElixirLibrary.get(p.Id)),
         Combine = DevelopMedicine,
         Known = (a, p) => Libraries.Manager.ElixirLibrary.get(p.Id) is { } medicine && a.GetMaster(medicine) > 0,
         Experiment = true,
@@ -104,9 +108,10 @@ internal static partial class Scholarship
         Explain = (_, p) => Format("Ingredients", Libraries.Manager.ElixirLibrary.get(p.Id)?.ingredients?.Length ?? 0)
     };
 
-    internal static readonly Subject Spell = new("Spell", "cultiway/icons/iconWriting")
+    internal static readonly Subject Spell = new("Spell")
     {
         Binding = () => BookTypes.Skillbook,
+        Illustrate = (art, p) => { if (!p.Skill.IsNull) art.Spell(SpellId(p.Skill)); },
         Combine = DevelopSpell,
         Known = (a, p) => SkillOwnershipService.Knows(a, p.Id),
         Sources = a => a.GetLearnedSkillsInOrder().Where(Transferable).Select(SpellPage),

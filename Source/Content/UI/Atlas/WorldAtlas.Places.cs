@@ -307,7 +307,7 @@ internal sealed partial class WorldAtlas
                 var book = World.world.books.get(bookId);
                 if (book == null || book.isRekt()) continue;
                 Add(book.data.name, F("Read", book.data.times_read), choose: openDetail,
-                    icon: Icon("books/book_covers/" + book.data.path_cover));
+                    icon: Visuals.BookArt.Cover(book) ?? Icon("books/book_covers/" + book.data.path_cover));
             }
             SectHistory();
         }

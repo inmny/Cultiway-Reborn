@@ -10,6 +10,11 @@ namespace Cultiway.Content.Patch
 {
     internal static class PatchAboutBookTooltip
     {
+        /// <summary>原版文化和城市书架复用同一颗按钮，原版书保留原封皮与图纹。</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(CultureBookButton), nameof(CultureBookButton.load), typeof(Book))]
+        private static void BindVolume(CultureBookButton __instance, Book pBook)
+            => Visuals.BookArt.Bind(pBook, __instance.cover, __instance.icon, originalLoaded: true);
+
         [HarmonyTranspiler, HarmonyPatch(typeof(CultureBookButton), nameof(CultureBookButton.showTooltip))]
         private static IEnumerable<CodeInstruction> showTooltip_transpiler(IEnumerable<CodeInstruction> codes)
         {

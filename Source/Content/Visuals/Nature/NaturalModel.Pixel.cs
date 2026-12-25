@@ -41,6 +41,13 @@ internal sealed partial class NaturalModel
         return colors;
     }
 
+    /// <summary>纹样沿用物种的整株投影。</summary>
+    internal Color32[] Imprint(int width)
+    {
+        Rasterize(width, 0, 0, false, null);
+        return colors;
+    }
+
     private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera)
     {
         size = width;

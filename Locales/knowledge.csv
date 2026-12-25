@@ -128,3 +128,5 @@ Cultiway.Book.StudySpell,参悟《{0}》,Develop {0}
 Cultiway.Book.StudyMaterials,试药 · {0},Investigate {0}
 Cultiway.Book.Treatise,《{0}》详解,Guide to {0}
 Task.Unit.Cultiway.Investigate,推演新法,Research
+Cultiway.Book.Face,看封面,Show cover
+Cultiway.Book.DiagramView,看阵路,Show layout

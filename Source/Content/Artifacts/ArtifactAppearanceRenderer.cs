@@ -201,6 +201,17 @@ public static class ArtifactAppearanceRenderer
         return rendered;
     }
 
+    /// <summary>器谱沿用器身查看页的正面角度，取未叠加辉光的实体层。</summary>
+    internal static Color32[] Imprint(ArtifactAppearance appearance)
+    {
+        var catalog = ArtifactAppearanceCatalogLoader.Current;
+        if (string.IsNullOrEmpty(appearance.template_key) ||
+            !catalog.Templates.TryGetValue(appearance.template_key, out var template)) return null;
+        var mesh = GetMesh(appearance, template, catalog, appearance.GetCacheKey());
+        return mesh == null ? null :
+            ArtifactAppearanceRasterizer.Inspect(mesh, appearance, template, catalog, 48, 0).Body;
+    }
+
     /// <summary>直接取得原始组合模型及材质色，不反推已经烘焙的图片。</summary>
     /// <param name="item">组合法宝实体。</param>
     /// <param name="model">返回未投影的共用模型。</param>

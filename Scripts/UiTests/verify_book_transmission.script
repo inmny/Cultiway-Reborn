@@ -45,6 +45,8 @@ await Frames(16);
 // __EDITION__ 换为 yes 时从第一位读者开始录，预置其外门身份、第二位读者的空阵器和一次来袭。
 // __MIXED__ 换为 yes 时另走八类合订与研究资料存读。
 // __EVOLVE__ 换为 yes 时验证自主选题、著书、成派和反制。
+// __COVERS__ 换为 yes 时拍摄八类封面、合卷、增订与笺注。
+bool covers=string.Equals("__COVERS__","yes");
 bool evolve=string.Equals("__EVOLVE__","yes");
 var map=World.world;
 WorldCalendar.SetDaySeconds(.1f);
@@ -197,7 +199,7 @@ void Recruit(){
 if (!evolve && !string.Equals("__EDITION__","yes"))Recruit();
 map.buildings.checkContainer();
 int before=sect.Scriptures.Count;
-if (string.Equals("__MIXED__", "yes", StringComparison.Ordinal))
+if (covers || string.Equals("__MIXED__", "yes", StringComparison.Ordinal))
 {
     stage="八门";
     return await Mixed();
@@ -207,6 +209,11 @@ async Task<object> Mixed()
 
 actor=master;owner=master.GetExtend();
 var herb=Give(ItemShapes.Herb,"药叶","grass.leaf");
+if(covers){
+    var form=asm.GetType("Cultiway.Content.Crafting.NaturalForm");
+    var living=form.GetMethod("Create",bf).Invoke(null,new object[]{false,1,3,1,2,2,1});
+    herb.GetComponent<MaterialLot>().NaturalCode=(int)form.GetField("Code",bf).GetValue(living);
+}
 var root=Give(ItemShapes.Root,"灵根");
 var formula=Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(new[]{herb,root});
 owner.Master(formula,20);
@@ -227,6 +234,105 @@ var service=asm.GetType("Cultiway.Content.ScriptureWritingService");
 var context=asm.GetType("Cultiway.Content.ControlledScriptureWriteContext");
 object ChooseDraft(object[] entries)=>Activator.CreateInstance(context,bf,null,new object[]{entries.Select(o=>(string)o.GetType().GetProperty("Key",bf).GetValue(o)).ToArray(),"sect:"+sect.id},null);
 bool SubmitDraft(object choice)=>(bool)service.GetMethod("TryWrite",bf).Invoke(null,new object[]{master,choice,null});
+if (covers)
+{
+    // 在原有八门场景中以真实章目交稿。只预置知识与实物，封面由正式界面生成。
+    stage="封面入藏";
+    var collection=new System.Collections.Generic.List<(Book Book,string File)>();
+    Book Publish(string name,string filename,object[] entries,Book prior=null,string note=null){
+        var choice=ChooseDraft(entries);
+        context.GetField("Title",bf).SetValue(choice,name);
+        if(prior!=null)context.GetField("Parent",bf).SetValue(choice,prior.id);
+        if(note!=null)context.GetField("Note",bf).SetValue(choice,note);
+        Check(SubmitDraft(choice),"无法入藏 "+name);
+        var value=map.books.get(sect.Scriptures.BookIds.Last());
+        collection.Add((value,filename));
+        return value;
+    }
+    object Page(string kind)=>pages.Single(page=>Key(page,"Kind")==kind);
+    object[] spells=PagesOf(owner).Where(p=>Key(p,"Kind")=="Spell").ToArray();
+    object fire=spells.Single(p=>((Entity)p.GetType().GetField("Skill",bf).GetValue(p))
+        .GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID=="v4.fireball");
+    Publish("淬晶工录","08-工艺",new[]{Page("Process")});
+    Publish("山中灵草谱","07-灵植",new[]{Page("Plant")});
+    Publish("离火符经","06-符谱",new[]{Page("Seal")});
+    Publish("青衡炼器谱","05-器谱",new[]{Page("Forge")});
+    Publish("五行生灭阵图","04-阵图",new[]{Page("Array")});
+    Publish("草木合丹方","03-丹方",new[]{Page("Medicine")});
+    Publish("离火诀","02-术法",new[]{fire});
+    Publish("青衡心法","01-功法",new[]{Page("Method")});
+
+    var powder=Process(Give(ItemShapes.Crystal,"晶砂"),"Powder");
+    var step=PagesOf(owner).First(p=>Key(p,"Kind")=="Process"&&Key(p,"Id")!=Key(Page("Process"),"Id"));
+    Publish("百艺拾遗","09-合订本",new[]{Page("Plant"),Page("Medicine"),step,Page("Forge")});
+    var arrayBook=Publish("五行生灭阵解","10-主篇与附篇",new[]{Page("Array")}.Concat(spells).ToArray());
+    var plan=Field(original,"Pattern");
+    var revision=plan.GetType().GetMethod("Copy",bf).Invoke(plan,null);
+    revision.GetType().GetField("Guard",bf).SetValue(revision,true);
+    Check((bool)Run("FinalizePattern",owner,original,(int)Field(original,"Revision"),Field(original,"Work"),revision,Page("Array")),"护面增订");
+    var guarded=PagesOf(owner).First(p=>Key(p,"Kind")=="Array" && Key(p,"Id")!=Key(Page("Array"),"Id"));
+    var expandedPages=new[]{guarded}.Concat(spells).ToArray();
+    var revised=Publish("五行生灭阵解·护山篇","11-增订本",expandedPages,arrayBook,"五旗兼护阵域，护面与神光共用储灵。");
+    Publish("五行生灭阵解·笺注","12-注解本",expandedPages,revised,"承击后须留意阵盘储灵。");
+
+    var art=asm.GetType("Cultiway.Content.Visuals.BookArt");
+    Sprite CoverOf(Book value)=>(Sprite)art.GetMethod("Cover",bf).Invoke(null,new object[]{value});
+    var journal=typeof(Cultiway.UI.WindowNewCreatureInfo);
+    var pageType=asm.GetType("Cultiway.Content.UI.CreatureInfoPages.BookPage");
+    var native=UnityEngine.Object.Instantiate(UnityEngine.Resources.Load<CultureBookButton>("ui/PrefabBook"));
+    native.gameObject.SetActive(false);
+    var bind=typeof(CultureBookButton).GetMethod("load",bf,null,new[]{typeof(Book)},null);
+    stage="藏经阁实拍";
+    Config.ui_main_hidden=false;
+    SelectedUnit.select(student);
+    Cultiway.UI.WindowNewCreatureInfo.Show();
+    await Frames(42);
+    journal.GetMethod("VisitChapter",bf).Invoke(null,new object[]{"BookPage",null});
+    await Frames(12);
+    var sheet=UnityEngine.Resources.FindObjectsOfTypeAll(pageType).Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+    object Read(object view,string field)=>view.GetType().GetField(field,bf).GetValue(view);
+    var display=(System.Collections.IList)Read(sheet,"visible");
+    var rows=(Array)Read(sheet,"rows");
+    var details=(UnityEngine.UI.Image)Read(sheet,"cover");
+    var images=new System.Collections.Generic.HashSet<Sprite>();
+    foreach(var (value,filename) in collection){
+        int index=display.Cast<object>().ToList().FindIndex(entry=>Read(entry,"Book")==value);
+        Check(index>=0,filename+" 缺书");
+        while((int)Read(sheet,"index")/4!=index/4){
+            var arrow=Read(sheet,index>(int)Read(sheet,"index")?"next":"previous");
+            ((UnityEngine.UI.Button)Read(arrow,"Button")).onClick.Invoke();await Frames(2);
+        }
+        var row=rows.GetValue(index%4);
+        ((UnityEngine.UI.Button)Read(row,"button")).onClick.Invoke();
+        await Frames(5);
+        var icon=CoverOf(value);
+        bind.Invoke(native,new object[]{value});
+        Check(icon!=null&&icon.rect.width==28 && details.enabled && details.sprite==icon &&
+            ((UnityEngine.UI.Image)Read(row,"icon")).sprite==icon && native.cover.sprite==icon && !native.icon.enabled,
+            filename+" 原版与人物志封面不同");
+        images.Add(icon);
+        await Still(filename);
+        if(value==arrayBook){
+            var diagram=(UnityEngine.UI.Button)Read(Read(sheet,"diagram"),"Button");
+            diagram.onClick.Invoke();await Frames(4);
+            Check(!details.enabled,"阵路视图未显示");await Still("13-阵路");
+            diagram.onClick.Invoke();await Frames(3);
+            Check(details.enabled&&details.sprite==icon,"无法切回书封");
+        }
+    }
+    Check(images.Count==collection.Count,"书封未区分 "+images.Count);
+    UnityEngine.Object.Destroy(native.gameObject);
+    ScrollWindow.hideAllEvent(false);await Frames(12);
+    stage="典籍重载";
+    long[] ids=collection.Select(entry=>entry.Book.id).ToArray();
+    var directory=Path.Combine(output,"icons");Directory.CreateDirectory(directory);
+    SaveManager.saveWorldToDirectory(directory);World.world.save_manager.loadWorld(directory);
+    await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+    var loaded=ids.Select(id=>CoverOf(World.world.books.get(id))).ToArray();
+    Check(loaded.All(sprite=>sprite!=null&&!images.Contains(sprite))&&loaded.Distinct().Count()==ids.Length,"换世界未清理或书封缺失");
+    return new{titles=collection.Select(entry=>entry.File).ToArray(),icons=images.Count,restored=loaded.Length};
+}
+
 var draft=ChooseDraft(pages);
 var stale=ChooseDraft(pages.Where(x=>Key(x,"Kind")=="Forge").ToArray());
 owner.ExtractSpecialItem(sword);

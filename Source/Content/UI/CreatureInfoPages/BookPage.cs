@@ -4,6 +4,7 @@ using System.Linq;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Crafting;
 using Cultiway.Content.Knowledge;
+using Cultiway.Content.Visuals;
 using Cultiway.Content.Sects;
 using Cultiway.Core;
 using Cultiway.Core.ControlledTasks;
@@ -43,7 +44,8 @@ internal sealed partial class BookPage : JournalSpread
     private Tab filter, previous, next, left, right, primary, secondary;
     private Text pagination, title, byline, body, notice, folio;
     private InputField search, nameField, comment;
-    private Tab revise, abandon;
+    private Tab revise, abandon, diagram;
+    private bool mapVisible;
     private long parent;
     private Chapter[] originals = [];
     private UiOptionMenu menu;
@@ -104,7 +106,12 @@ internal sealed partial class BookPage : JournalSpread
         byline = Label(Paper, "Origin", 275, 82, 300, 18, 10, Style.Gold, TextAnchor.MiddleCenter);
         menuSlot = Block(Paper, "MenuPlace", 272, 55, 304, 166, Color.clear).rectTransform;
         drawing = Block(Paper, "Figure", 273, 101, 104, 100, Color.clear).rectTransform;
-        cover = Art(drawing, "Cover", 17, 10, 70, 78, "ui/icons/iconBooks");
+        cover = Art(drawing, "Cover", 10, 0, 84, 84, "ui/icons/iconBooks");
+        diagram = new Tab(Paper, "DiagramView", 276, 181, 99, 20, null, () =>
+        {
+            mapVisible = !mapVisible;
+            Refresh();
+        });
         cover.preserveAspect = true;
         for (int i = 0; i < strokes.Length; i++) strokes[i] = Block(drawing, "Line", 0, 0, 1, 1, Ink.Gold);
         for (int i = 0; i < symbols.Length; i++)
@@ -162,9 +169,10 @@ internal sealed partial class BookPage : JournalSpread
             (Match(page.Title) || Match(topic.Name));
         if (mode == Mode.Studies)
         {
+            var sources = Sources(actor).ToDictionary(p => p.Key);
             foreach (var row in Records(actor))
                 if ((kind == null || row.Kind == kind) && (Match(row.Name) || Match(row.Tag) || Match(row.Summary)))
-                    visible.Add(new Row(row.Name, [], record: row));
+                    visible.Add(new Row(row.Name, row.Key != null && sources.TryGetValue(row.Key, out var p) ? [p] : [], record: row));
         }
         else if (mode == Mode.Library)
         {
@@ -193,6 +201,7 @@ internal sealed partial class BookPage : JournalSpread
 
     private void Select(int selected)
     {
+        mapVisible = false;
         index = Mathf.Clamp(selected, 0, Mathf.Max(0, visible.Count - 1));
         part = Mathf.Max(0, Array.FindIndex(Current?.Chapters ?? [], p => p.Kind == kind));
         int first = index / rows.Length * rows.Length;
@@ -204,7 +213,8 @@ internal sealed partial class BookPage : JournalSpread
             if (row.Study is { } entry)
             {
                 var icon = Topics.FirstOrDefault(t => t.Key == entry.Kind)?.Icon ?? "ui/icons/iconBooks";
-                rows[i].Bind(UiResources.GetSprite(icon), entry.Name, entry.Tag, () => Select(n));
+                rows[i].Bind(BookArt.Page(row.Chapters.FirstOrDefault()) ?? UiResources.GetSprite(icon),
+                    entry.Name, entry.Tag, () => Select(n));
                 rows[i].Highlight(n == index);
                 continue;
             }
@@ -215,8 +225,8 @@ internal sealed partial class BookPage : JournalSpread
             if (mode == Mode.Compose && number == 0 && KnowledgeRegistry.Find(chapter.Key) is { Sources.Length: > 0 } revision)
                 state = Format("Changed", revision.Author);
             if (row.Book != null) state = row.Book.data.author_name + " · " + Format("Count", row.Chapters.Length);
-            var sprite = row.Book == null ? UiResources.GetSprite(topic.Icon) :
-                SpriteTextureLoader.getSprite("books/book_covers/" + row.Book.data.path_cover);
+            var sprite = row.Book == null ? BookArt.Page(chapter) :
+                BookArt.Cover(row.Book) ?? SpriteTextureLoader.getSprite("books/book_covers/" + row.Book.data.path_cover);
             rows[i].Bind(sprite, row.Title, state, () => Select(n));
             rows[i].Highlight(n == index);
         }
@@ -229,6 +239,7 @@ internal sealed partial class BookPage : JournalSpread
     private void Turn(int delta)
     {
         if (Current == null) return;
+        mapVisible = false;
         part = Mathf.Clamp(part + delta, 0, Current.Chapters.Length - 1);
         Refresh();
     }
@@ -236,6 +247,7 @@ internal sealed partial class BookPage : JournalSpread
     private void Refresh()
     {
         var row = Current;
+        diagram.Button.gameObject.SetActive(false);
         if (ShowStudies(row?.Study)) return;
         var page = row?.Chapters[part];
         var topic = Topic(page);
@@ -330,20 +342,24 @@ internal sealed partial class BookPage : JournalSpread
     {
         foreach (var image in strokes) image.enabled = false;
         foreach (var image in symbols) image.enabled = false;
-        cover.enabled = topic != Drawing;
-        if (cover.enabled) { cover.sprite = UiResources.GetSprite(topic.Icon); return; }
+        bool toggle = topic == Drawing && mode == Mode.Library;
+        diagram.Button.gameObject.SetActive(toggle);
+        diagram.Text.text = Text(mapVisible ? "Face" : "DiagramView");
+        cover.enabled = topic != Drawing || toggle && !mapVisible;
+        if (cover.enabled)
+        {
+            cover.sprite = mode == Mode.Library && part == 0 ? BookArt.Cover(Current.Book) : BookArt.Page(page);
+            return;
+        }
         var record = JsonConvert.DeserializeObject<ArrayDrawing>(page.Data);
         var plan = record.Plan;
         int count = record.Flags + 1;
-        var points = new Vector2[count];
-        for (int i = 1; i < count; i++)
-            points[i] = record.Offsets == null ? plan.Offset(i - 1, record.Flags) :
-                InscribedDevices.Center(record.Offsets[i]) - InscribedDevices.Center(record.Offsets[0]);
+        var points = record.Points();
         float extent = Mathf.Max(1, points.Max(p => p.magnitude));
         for (int i = 0; i < count; i++)
         {
-            var offset = points[i] * (39 / extent);
-            points[i] = new Vector2(52 + offset.x, 50 - offset.y);
+            var offset = points[i] * ((toggle ? 30 : 39) / extent);
+            points[i] = new Vector2(52 + offset.x, (toggle ? 39 : 50) - offset.y);
             var symbol = symbols[i];
             symbol.enabled = true;
             string ink = i == 0 || plan.Spells == null ? null : SpellV4Catalog.RecipeFor(plan.Spells[i - 1])?.Material;
@@ -361,12 +377,7 @@ internal sealed partial class BookPage : JournalSpread
             Place(image.rectTransform, centre.x - v.magnitude / 2, centre.y - .6f, v.magnitude, 1.2f);
             image.rectTransform.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg);
         }
-        for (int i = 1; i < count; i++)
-        {
-            if (plan.Links != ArrayLinks.Chain || i == 1) Edge(0, i);
-            if (i > 1 && plan.Links is ArrayLinks.Wheel or ArrayLinks.Chain) Edge(i - 1, i);
-        }
-        if (count > 3 && plan.Links == ArrayLinks.Wheel) Edge(1, count - 1);
+        record.Lines(Edge);
     }
 
     private void Alternate()
