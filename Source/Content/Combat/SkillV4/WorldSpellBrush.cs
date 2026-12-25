@@ -181,6 +181,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     {
         elapsed = time;
         canvas.Clear();
+        fieldSheet?.Clear();
         shade?.Clear();
         behind?.Surface.Clear();
         fire?.Begin();
@@ -376,6 +377,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         behind?.Surface.Publish();
         if (Cast?.Local?.Runtime != null) canvas.Figures = Cast.Models.Draws;
         canvas.Publish();
+        fieldSheet?.PublishGeometry(ArtifactCombatDrawing.Density);
     }
 
     public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f) =>
@@ -396,6 +398,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         shade?.Dispose();
         behind?.Surface.Dispose();
         canvas.Dispose();
+        fieldSheet?.Dispose();
     }
 
     private readonly struct FireBurst(Vector3 point, Vector2 forward, int seed, float at, float radius,

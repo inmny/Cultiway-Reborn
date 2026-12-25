@@ -259,3 +259,13 @@ Cultiway.Inspect.DraftCounter,需封存投术并兼护阵域,Requires cast and g
 Cultiway.Inspect.MergeMode,合击方式,Combination
 Cultiway.Inspect.LinkHits,连击接力,Successive hits
 Cultiway.Inspect.Transmute,相生合炼,Phase synthesis
+Cultiway.Inspect.Response,联动术,Responses
+Cultiway.Inspect.AddResponse,增设联动,Add response
+Cultiway.Inspect.DropResponse,移除此路,Remove response
+Cultiway.Inspect.On.Intercepted,承击后,On block
+Cultiway.Inspect.On.ResourceRestored,聚灵后,On transfer
+Cultiway.Inspect.On.Damage,实伤后,On damage
+Cultiway.Inspect.On.Pulse,储满时,At full charge
+Cultiway.Inspect.ResponseCount,联动次数,Responses fired
+Cultiway.Inspect.NoResponse,尚无可独立投送的法术,No suitable spells known
+Cultiway.Inspect.DraftTrigger,请调整失去触发条件的联动术,Missing trigger for a response

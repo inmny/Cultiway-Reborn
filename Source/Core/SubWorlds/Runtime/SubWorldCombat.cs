@@ -325,14 +325,41 @@ internal sealed class SubWorldCombat : IFlightSurface
     internal float WithdrawClean(Vector2 point, float limit)
     {
         if (!Contains(point)) return 0f;
-        if (Runtime != null) return Runtime.WithdrawClean(limit);
+        if (!(limit > 0)) return 0;
         int site = Site(point);
+        if (Runtime != null)
+        {
+            // 先使用真实汇入本格的净灵。不够才从这一层的公共余量提取。
+            float local = 0;
+            if (remainingWakan != null && remainingWakan.TryGetValue(site, out var held))
+            {
+                local = Mathf.Min(held, limit);
+                remainingWakan[site] = held - local;
+            }
+            return local + Runtime.WithdrawClean(limit - local);
+        }
         remainingWakan ??= new();
         if (!remainingWakan.TryGetValue(site, out float available)) available = 8f;
         float amount = Mathf.Min(limit, available);
         remainingWakan[site] = available - amount;
         return amount;
     }
+    /// <summary>演武与洞天均在本场搬运净灵，不能通过局部坐标改动主图。</summary>
+    internal float TransferClean(Vector2 from, Vector2 to, float limit, float efficiency, out float loss)
+    {
+        loss = 0;
+        if (Closed || !Contains(from) || !Contains(to) || Site(from) == Site(to) || !(efficiency > 0 && efficiency <= 1)) return 0;
+        float taken = WithdrawClean(from, limit);
+        if (taken <= 0) return 0;
+        int cell = Site(to);
+        remainingWakan ??= new();
+        if (!remainingWakan.TryGetValue(cell, out var prior)) prior = Runtime == null ? 8 : 0;
+        float delivered = taken * efficiency;
+        remainingWakan[cell] = prior + delivered;
+        loss = taken - delivered;
+        return delivered;
+    }
+
     internal Fighter Structure;
     /// <summary>演武布景提供的同阵营载体，正式空间由实际契约和器物选择。</summary>
     internal Fighter Station;
@@ -499,6 +526,10 @@ internal sealed class SubWorldCombat : IFlightSurface
     internal void Close()
     {
         Closed = true;
+        // 本场暂时集中的净灵退回原层。演武场的独立地格随演武结束。
+        if (Runtime?.Layer != null && remainingWakan != null)
+            foreach (float held in remainingWakan.Values) Runtime.Layer.Available += held;
+        remainingWakan = null;
         Casts.Clear();
         foreach (var fighter in fighters) fighter.EndForce();
         pending.Clear();

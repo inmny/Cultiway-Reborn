@@ -24,6 +24,9 @@ internal sealed class SpellV4CreationRequest
 {
     /// <summary>冻结本次请求使用的生成规则。</summary>
     public int Rules = 1;
+    /// <summary>最近在实物上完成的一条接续，能独立施展才会编入成品。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string ObservedLink;
     /// <summary>受理时的修炼等级。</summary>
     public int Level;
     /// <summary>受理时的元素和性格倾向。</summary>
@@ -102,6 +105,7 @@ internal static class SpellV4Creations
     internal static SpellV4CreationRequest Capture(ActorExtend actor, int level, bool mana = false) => new()
     {
         Level = level,
+        ObservedLink = mana ? null : SpellInsights.Capture(actor.Base),
         Stations = SpellV4Catalog.CaptureStations(actor.Base),
         Inspiration = SkillStudy.ReadSpellInspiration(actor),
         Known = LearnedSpellV4Abilities.KnownRecipes(actor, mana).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
@@ -142,6 +146,10 @@ internal static class SpellV4Creations
                 if (Build(draft) is { } spell) yield return (spell, request.PracticedVariant ?? request.KnightBasis);
             yield break;
         }
+        // 先尝试在真实器物上验证过的组合。不能离开载体或已掌握时继续正常推演。
+        if (request.Level >= 2 && SpellInsights.Rebuild(request.ObservedLink, known) is { } observed &&
+            (source == null || source == observed.Basis) && Build(observed) is { } portable)
+            yield return (portable, observed.Basis);
         if (source != null || request.Level >= 2 && random.Next(3) != 0)
         {
             foreach (var (draft, parent) in StageDrafts(request, random, source))

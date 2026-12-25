@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
@@ -149,7 +151,11 @@ internal struct ElixirCourse : IComponent
         }
         var actor = owner.Base;
         if (Kind == MedicineKind.Blood)
-            Applied += CombatResourceEffects.RestoreHealthResult(actor, Mathf.Min(amount, actor.getMaxHealth() * .08f) * Potency);
+        {
+            float healed = CombatResourceEffects.RestoreHealthResult(actor, Mathf.Min(amount, actor.getMaxHealth() * .08f) * Potency);
+            Applied += healed;
+            if (healed > 0) SpellInsights.FromResult(actor, SpellEventKind.Healed, BasicSpellRole.Support);
+        }
         if (Portions == 3)
         {
             switch (Kind)
@@ -175,7 +181,8 @@ internal struct ElixirCourse : IComponent
         Remaining = Mathf.Max(0, Remaining - amount);
         Portions--;
         NextAt += 1;
-        if (Portions == 1 && Purify) CombatStatusEffects.RemoveStatus(owner.Base, StatusEffects.Poison, null, 1);
+        if (Portions == 1 && Purify && CombatStatusEffects.RemoveStatus(owner.Base, StatusEffects.Poison, null, 1) > 0)
+            SpellInsights.FromResult(actor, SpellEventKind.StatusCleared, BasicSpellRole.Support);
         if (Portions == 0)
         {
             float accumulated = Residue(actor, Waste);

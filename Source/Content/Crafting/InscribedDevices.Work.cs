@@ -10,6 +10,7 @@ using Cultiway.Core.Components;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -148,23 +149,7 @@ internal static partial class InscribedDevices
     {
         float efficiency = 1;
         for (int at = index; at > 0; at = parents[at]) efficiency *= .9f;
-        return Transfer(source, sink, index > 0 ? limit : 0, efficiency, out loss);
-    }
-
-    /// <summary>按整条已通支路的效率交割，不能凭空补足目标地格。</summary>
-    private static float Transfer(int source, int sink, float limit, float efficiency, out float loss)
-    {
-        loss = 0;
-        if (source == sink || limit <= 0) return 0;
-        float available = WorldWakanService.GetClean(source) - WorldWakanService.DefaultCleanBackground;
-        float room = WorldWakanService.MaximumValue - WorldWakanService.GetClean(sink);
-        float amount = Mathf.Min(Mathf.Min(available, room), limit);
-        if (amount <= 0) return 0;
-        float taken = WorldWakanService.WithdrawClean(source, amount);
-        float delivered = taken * efficiency;
-        WorldWakanService.AddClean(sink, delivered);
-        loss = taken - delivered;
-        return delivered;
+        return SpiritFlow.Transfer(source, sink, index > 0 ? limit : 0, efficiency, out loss);
     }
 
     /// <summary>聚灵只从支路抽取盈余。阵心存不下的份量仍在原地。</summary>
@@ -191,13 +176,13 @@ internal static partial class InscribedDevices
             // 同一支路从阵心向外逐层分配，内层较浓。每笔走实际扣取与损耗。
             float limit = device.Conductor(i).Conduction;
             float efficiency = Efficiency(device, i);
-            float delivered = Transfer(source, sink, limit * (layers + 1), efficiency, out float loss);
+            float delivered = SpiritFlow.Transfer(source, sink, limit * (layers + 1), efficiency, out float loss);
             for (int r = 1; r <= layers; r++)
             {
                 var delta = Vector2Int.RoundToInt((device.Field.Points[i] - device.Field.Points[0]).normalized * r);
                 int inner = WorldWakanService.GetTileId(root.x + delta.x, root.y + delta.y);
                 if (inner < 0 || !InDomain(device, Center(root) + (Vector2)delta)) continue;
-                delivered += Transfer(source, inner, limit * (layers + 1 - r), efficiency, out float wasted);
+                delivered += SpiritFlow.Transfer(source, inner, limit * (layers + 1 - r), efficiency, out float wasted);
                 loss += wasted;
             }
             if (delivered <= 0) continue;
@@ -345,17 +330,19 @@ internal static partial class InscribedDevices
                 self != owner && !SkillTargetRelationResolver.IsFriendly(owner, self)) continue;
             bool shared = device.Pattern?.Parallel == true;
             if (shared) outlet = device.Field.Sector(self.current_position);
-            float shield = shared ? Shelter(ref device, outlet, now, damage, false) : device.Charge * 5;
+            float shield = shared ? Shelter(ref device, outlet, now, damage, false) : SpiritScreen.Strength(device.Charge);
             float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref shield, target);
             if (absorbed <= 0) return;
             if (shared) Shelter(ref device, outlet, now, absorbed, true);
             else
             {
-                AssistBranch(ref device, outlet, absorbed / 5, now);
+                AssistBranch(ref device, outlet, SpiritScreen.Expense(absorbed), now);
                 device.NextBlock = now + .5;
             }
             if (attacker?.isActor() == true) RespondTo(ref device, attacker.a.id, now);
+            SpellInsights.Observe(owner, FieldSpells.Screen);
             device.Contact = ShieldAbsorptionScope.ContactFor(target) ?? (Vector3)self.current_position;
+            Signal(device, SpellEventKind.Intercepted, device.Contact.Value, attacker?.isActor() == true ? attacker.a.id : 0, now, FieldSpells.Screen);
             item.Set(device);
             return;
         }

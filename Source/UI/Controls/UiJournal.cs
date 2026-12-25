@@ -96,11 +96,11 @@ internal sealed class UiJournal
     }
 
     /// <summary>用同一套题签和右栏位置展示分类、排序与物品命令。</summary>
-    internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null, int searchThreshold = 10) =>
+    internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null, int searchThreshold = 10, RectTransform slot = null) =>
         new(context.Background, Canvas, context.ScrollbarTemplate,
             new UiOptionMenuConfig
             {
-                SearchThreshold = searchThreshold, JournalDetails = Details, PanelWidth = Details.rect.width, MaxVisibleRows = 4,
+                SearchThreshold = searchThreshold, JournalDetails = slot ?? Details, PanelWidth = Details.rect.width, MaxVisibleRows = 4,
                 SearchPlaceholder = "Cultiway.Construction.Search", EmptyText = "Cultiway.Construction.Empty",
                 CloseText = "Cultiway.Construction.Close", LocalizeLabels = true, CloseWindow = close,
                 CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",

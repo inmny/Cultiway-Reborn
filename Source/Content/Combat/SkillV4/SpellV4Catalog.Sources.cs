@@ -79,7 +79,9 @@ internal static partial class SpellV4Catalog
     {
         if (recipe.Source != null || recipe.SingleActivation || definition.PayOnEffect ||
             recipe.Shape is IWorldSpellBody or IWorldSpellResolvedAim or IWorldSpellSelfFollow ||
-            recipe.Material == null || recipe.Contact.Barrier > 0f) return SpellDelivery.None;
+            recipe.Material == null) return SpellDelivery.None;
+        if (recipe.Shape is IFieldProjection projection) return projection.Delivery;
+        if (recipe.Contact.Barrier > 0f) return SpellDelivery.None;
         if (recipe.Shape is ISpellOverheadStrike) return SpellDelivery.Overhead;
         if (recipe.SurfaceBound) return SpellDelivery.Surface;
         var events = RecipeComposer.AvailableEvents(recipe);

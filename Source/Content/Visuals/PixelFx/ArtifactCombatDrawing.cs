@@ -261,7 +261,7 @@ internal static class ArtifactCombatDrawing
     private static void EnsureCanvases()
     {
         if (ground != null) return;
-        area = new Rect(-16f, -24f, MapBox.width + 32f, MapBox.height + 96f);
+        area = Sheet;
         CreateLayers(Density, "法宝", out ground, out air);
     }
 
@@ -392,8 +392,11 @@ internal static class ArtifactCombatDrawing
         }
     }
 
-    internal static Vector2 Pixel(Vector3 world) => new((world.x - area.xMin) * Density,
-        (area.yMax - world.y - world.z) * Density);
+    /// <summary>法体可先于实物展开，坐标不依赖载体的画布是否已经建立。</summary>
+    internal static Rect Sheet => new(-16f, -24f, MapBox.width + 32f, MapBox.height + 96f);
+
+    internal static Vector2 Pixel(Vector3 world) => new((world.x + 16f) * Density,
+        ((ground == null ? Sheet.yMax : area.yMax) - world.y - world.z) * Density);
 
     internal static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha) =>
         canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, tint, alpha);

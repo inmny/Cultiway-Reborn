@@ -13,10 +13,15 @@ namespace Cultiway.UI.Components;
 internal sealed partial class JournalInspection
 {
     private RectTransform draftPane;
+    private UiOptionMenu responses;
+
+    /// <summary>与人物卷册共用滚动条、搜索和关闭行为。</summary>
+    internal void BindResponseMenu(UiWindowContext context) => responses = journal.Menu(context, slot: details);
     private Action applyDraft, cancelDraft;
 
     private void ClearDraft()
     {
+        if (responses?.IsVisible == true) responses.Clear();
         applyDraft = cancelDraft = null;
         if (draftPane == null) return;
         draftPane.gameObject.SetActive(false);
@@ -110,6 +115,7 @@ internal sealed partial class JournalInspection
                 draft.Spells?.Any(string.IsNullOrEmpty) == true ? "AssignSpell" :
                 draft.Combines && !draft.Compatible(job, flags + 1) ? "DraftCycle" :
                 draft.Signal == ArraySignal.Counter && !draft.Guard ? "DraftCounter" :
+                draft.Responses?.Any(rule => !draft.Signals(job).Contains(rule.On)) == true ? "DraftTrigger" :
                 !draft.Compatible(job, flags + 1) ? "DraftRules" : null;
             hint.text = issue == null ? T("LiveFaces") + " " + field.Faces + "  ·  " + T("RadiusLimit") + " " +
                 limit.ToString("0.##") : T(issue);
@@ -146,6 +152,34 @@ internal sealed partial class JournalInspection
                     Fill(page);
                 });
             ShowPage(0);
+        }
+
+        void PickResponse(int slot, int page)
+        {
+            var choices = new System.Collections.Generic.List<UiOptionMenuOption>();
+            var list = draft.Responses?.ToList() ?? new();
+            void Set(ArrayResponse? rule)
+            {
+                if (slot < list.Count) list.RemoveAt(slot);
+                if (rule.HasValue) list.Insert(slot, rule.Value);
+                draft.Responses = list.Count == 0 ? null : list.ToArray();
+                Fill(page);
+            }
+            if (slot < list.Count)
+                choices.Add(new UiOptionMenuOption { Label = T("DropResponse"), Select = () => Set(null) });
+            var spells = InscribedDevices.Projectable(owner.GetExtend()).ToArray();
+            foreach (var on in draft.Signals(job))
+            foreach (var spell in spells)
+            {
+                var rule = new ArrayResponse { On = on, Spell = spell.Id };
+                choices.Add(new UiOptionMenuOption
+                {
+                    Label = T("On." + on) + " · " + spell.Label.Localize(),
+                    Selected = slot < list.Count && list[slot].Equals(rule),
+                    Select = () => Set(rule)
+                });
+            }
+            responses.Show(T("Response"), choices, true, "Cultiway.Inspect.NoResponse");
         }
 
         void Fill(int page)
@@ -253,6 +287,18 @@ internal sealed partial class JournalInspection
                             SpellV4Catalog.TryGet(draft.Spells[i], out var member) ? member.Label.Localize() :
                             T("AssignSpell"), () => Bind(index, start));
                     }
+            }
+            if (responses != null)
+            {
+                int count = draft.Responses?.Length ?? 0;
+                for (int n = 0; n < count; n++)
+                {
+                    int index = n;
+                    var rule = draft.Responses[n];
+                    Add(T("On." + rule.On), SpellV4Catalog.TryGet(rule.Spell, out var spell)
+                        ? spell.Label.Localize() : T("AssignSpell"), () => PickResponse(index, start));
+                }
+                if (count < flags) Add(T("Response"), T("AddResponse"), () => PickResponse(count, start));
             }
             Preview();
             ShowPage(Math.Min(page, (lines.Count - 1) / keys.Length * keys.Length));

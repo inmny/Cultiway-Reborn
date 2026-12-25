@@ -43,6 +43,8 @@ string key = "__CASE__";
 if (key.StartsWith("__")) key = "Shield";
 string diagram = key;
 bool composite = diagram == "Composite";
+bool cascade = diagram == "Cascade";
+if(cascade)key="Gather";
 if(composite)key="Storm";
 key = key switch { "Circulation" => "Gather", "Rampart" => "Shield", "Confluence" => "Cycle",
     "Tribulation" => "Storm", _ => key };
@@ -52,7 +54,7 @@ int offset = composite ? 156 : key switch { "Gather" => 156, "Shield" => 106, "C
     _ => throw new Exception("未知阵图") };
 bool shield = key == "Shield", storm = key == "Storm", gather = key == "Gather";
 int flags = key == "Cycle" ? 5 : shield ? 4 : 6;
-int home = storm || shield ? 145 : 68;
+int home = storm || shield || cascade ? 145 : 68;
 var starting = World.world.GetTileSimple(home, offset);
 for (int y = offset-24; y <= offset+24; y++)
     for (int x = home-36; x <= home+36; x++)
@@ -88,7 +90,7 @@ var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
     .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
 foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
 var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
-learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, storm ? "v4.lightning" : "v4.fireball" });
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, storm ? "v4.lightning" : cascade ? "v4.water_orb" : "v4.fireball" });
 var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
 var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
 void Check(bool ok, string message)
@@ -185,10 +187,11 @@ for(int i=2;i<=flags;i++){
     Stand(-i,2);
     Check((bool)Run("Place",owner,array,Stock(),false),"旗位 "+i);
 }
-bool free = composite || "__FREE__" == "true";
+bool free = cascade || composite || "__FREE__" == "true";
 var library = free ? null : (System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
 var design = library?.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==diagram);
 var make=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+if(cascade)Check((bool)make.Invoke(null,new object[]{owner,"v4.fireball"}),"未学火球");
 int rev()=>(int)Field(array,"Revision");
 bool Arrange()=>(bool)Run("Arrange",owner,array,rev(),design);
 if(key=="Cycle"){
@@ -266,6 +269,7 @@ if (key == "Cycle")
     AddTarget(2, -7);
     }
 }
+if(cascade)AddTarget(7,0);
 if (targets.Count == 0) targets.Add(actor);
 int Health() => shield ? actor.getHealth() : targets.Sum(unit => unit.getHealth());
 var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-"+diagram);
@@ -365,6 +369,19 @@ if(free){
             if(!storm)Pick("FinalRadius",5);
         }
     }
+    if(cascade){
+        Pick("Response");await Frames(10);
+        Screen.Capture(Path.Combine(output,"options.png"));await Frames(4);
+        var menu=Read("responses");
+        var options=menu.GetType().GetField("_optionsPane",bf).GetValue(menu);
+        var host=(Transform)(options.GetType().GetProperty("Content",bf)?.GetValue(options) ??
+            options.GetType().GetField("Content",bf).GetValue(options));
+        var choice=host.GetComponentsInChildren<UnityEngine.UI.Button>().First(button=>
+            button.GetComponentInChildren<UnityEngine.UI.Text>().text.Contains(T("On.ResourceRestored")+" · 火球"));
+        choice.onClick.Invoke();await Frames(10);
+        Do("ShowPage",Row(T("On.ResourceRestored"))/4*4);
+        Screen.Capture(Path.Combine(output,"linked.png"));await Frames(6);
+    }
     await View(20);
     Pick("ArrayRadius");
     float selected=composite?10.125f:storm?14:shield?18:gather?16:12;
@@ -374,7 +391,7 @@ if(free){
     slider.value=selected;
     await View(32);
     string name=((UnityEngine.UI.Text)Read("note")).text;
-    Check(name==T(composite?"FreeDiagram":"Diagram."+diagram),"推演不符 "+name+" "+string.Join("/",lines.Cast<object>()));
+    Check(name==T(cascade||composite?"FreeDiagram":"Diagram."+diagram),"推演不符 "+name+" "+string.Join("/",lines.Cast<object>()));
     Check(Field(array,"Pattern")==null,"预览改动了阵图");
     var ok=(UnityEngine.UI.Button)Read("execute");
     Check(ok.interactable,"阵路不通 "+pane.Find("Hint").GetComponent<UnityEngine.UI.Text>().text);
@@ -504,7 +521,7 @@ var focusType = asm.GetType("Cultiway.Content.Crafting.ArrayFocus");
 object Focus(string key) => Field(array,"Focus") is {} state ? focusType.GetField(key,bf).GetValue(state) : null;
 int last=0;
 double until=gather?8.6:shield?7.65:storm?9.2:10.1;
-if(advanced) until=gather?9.5:shield?10.5:storm?14.5:11.2;
+if(advanced) until=cascade?10.9:gather?9.5:shield?10.5:storm?14.5:11.2;
 double previous=-10;
 Config.paused=false;
 try{
@@ -546,7 +563,7 @@ for(int i=0;i<1600;i++){
         momentum=Field(array,"Momentum"),bursts=Field(array,"Bursts"),
         reactions=Field(array,"Reactions"),intercepts=Field(array,"Interceptions"),locks=Field(array,"Locks"),
         aim=Field(array,"AimId"),hp=Health(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
-        spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
+        responses=Field(array,"ResponseCount"),spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
         age=Now()-(double)Field(array,"BeginAt"),
         left=Field(array,"Remaining"),spell=Field(array,"CastMaterial"),step,root,loss});
     Capture();
@@ -558,7 +575,7 @@ for(int i=0;i<1600;i++){
 int[] lost = targets.Select((t,index) => before[index]-t.getHealth()).ToArray();
 var result=new{key=diagram,lost,bursts=Field(array,"Bursts"),reactions=Field(array,"Reactions"),
     intercepts=Field(array,"Interceptions"),output,radius,setup,first,final=Health(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
-    count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
+    responses=Field(array,"ResponseCount"),count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
 File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result,log}));
 double paid = (double)Field(array,"Spent");
 var field = Field(array, "Field");
@@ -566,7 +583,72 @@ var crossing = field.GetType().GetMethod("Crosses",bf);
 object Data() { object[] values={null};read.Invoke(array,values);return values[0]; }
 var origin = new Vector2(starting.x+.5f,starting.y+.5f);
 bool Pass(Vector2 from,Vector2 to) => (bool)crossing.Invoke(field,new object[]{Data(),origin+from,origin+to});
-if(advanced)
+if(cascade)
+{
+    Check((int)result.responses>0 && paid==(int)result.responses*6f &&
+        result.final<first && (double)Field(array,"Delivered")>0, "聚灵后没有按实际轮次发术");
+    var directory=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"cascade-resume");
+    Directory.CreateDirectory(directory);
+    long ownerId=actor.id;
+    SaveManager.saveWorldToDirectory(directory);
+    World.world.save_manager.loadWorld(directory);
+    await Game.NextFrame();
+    await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+    Config.paused=true;
+    actor=World.world.units.get(ownerId);owner=actor.GetExtend();
+    array=owner.GetItems().Single(e=>(bool)read.Invoke(e,new object[]{null}));
+    var saved=Field(array,"Pattern");
+    var rules=(Array)saved.GetType().GetField("Responses",bf).GetValue(saved);
+    Check(rules.Length==1 && (int)Field(array,"ResponseCount")== (int)result.responses,"读档后丢失联动");
+    string insight=(string)learned.GetMethod("ComprehendBasis",bf).Invoke(null,new object[]{owner,17});
+    Check(insight=="v4.spirit_intake","领悟结果不符 "+insight);
+    File.WriteAllText(Path.Combine(output,"lesson.txt"),insight);
+    // 先召回阵器。只给一次正常创法机会，不能在检查脚本里直接拼接成品。
+    Run("Recall",array);
+    var creators=asm.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations");
+    var request=creators.GetMethod("Capture",bf).Invoke(null,new object[]{owner,4,false});
+    var observed=request.GetType().GetField("ObservedLink",bf).GetValue(request);
+    string created=(string)creators.GetMethod("Create",bf).Invoke(null,new object[]{owner,request,17});
+    var designed=creators.GetMethod("DesignOf",bf).Invoke(null,new object[]{created});
+    var basis=designed?.GetType().GetField("Basis",bf).GetValue(designed);
+    var follow=designed?.GetType().GetField("Follow",bf).GetValue(designed);
+    Check((string)basis==insight && (string)follow=="v4.fireball","创法未复现实际联动 "+observed+" => "+basis+" / "+follow);
+    var entries=new System.Collections.Generic.List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner,entries);
+    var handle=entries.Single(h=>h.EntryId==created);
+    starting=World.world.GetTile(home,offset);
+    Stand(-7,0);Pin(actor);
+    targets.Clear();
+    // 近处一只在弧线下方，另一只位于按原术射程推算的落点。
+    AddTarget(7,0);AddTarget(19,0);
+    var destination=new Vector2(home+.5f,offset+.5f);
+    owner.GetCultisys<Xian>().wakan=1000;
+    for(int dx=-18;dx<=18;dx++)for(int dy=-18;dy<=18;dy++)
+        WorldWakanService.SetClean(WorldWakanService.GetTileId(home+dx,offset+dy),80);
+    WorldWakanService.SetClean(cell,0);
+    camera=World.world.camera;
+    camera.transform.position=new Vector3(home+4.5f,offset+1.8f,camera.transform.position.z);
+    MoveCamera.instance.forceZoom(18.7f);camera.orthographicSize=18.7f;World.world.setZoomOrthographic(18.7f);
+    World.world.console.Hide();Config.ui_main_hidden=true;
+    await Frames(20);
+    int initial=Health();
+    string path=record?Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("阵法反向创法",30,24,output,new{created,basis,follow}):output;
+    bool okCast=ActiveAbilityService.TryUse(owner,handle,new ActiveAbilityTarget(null,destination),ActiveAbilityUseOrigin.Script);
+    var born=Now();Config.paused=false;
+    try{
+        for(int i=0;okCast && i<1000 && Now()-born<6.5;i++)await Game.NextFrame();
+    }finally{
+        Config.paused=true;
+        if(record){Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,3600);}
+        Config.ui_main_hidden=false;
+    }
+    var composed=new{observed,created,basis,follow,okCast,initial,after=Health(),remaining=owner.GetCultisys<Xian>().wakan,center=WorldWakanService.GetClean(cell)};
+    File.WriteAllText(Path.Combine(output,"creation.json"),Newtonsoft.Json.JsonConvert.SerializeObject(composed));
+    Check(okCast && composed.after < initial && (long)Field(array,"Owner")==0 && (int)Field(array,"ResponseCount")== (int)result.responses,
+        "离阵后的施放或收阵状态异常");
+    return (object)new{result,composed};
+}
+else if(advanced)
 {
     if(gather) Check(last>=6*flags && (double)Field(array,"Delivered")>100 && paid==0 &&
         Math.Abs((double)Field(array,"Delivered")-(float)result.loss*9)<.001, "并行或传输损耗不符");

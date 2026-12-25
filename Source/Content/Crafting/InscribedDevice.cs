@@ -161,7 +161,8 @@ internal struct InscribedDevice : IComponent
     [Newtonsoft.Json.JsonIgnore] public int SiteCursor;
     public double NextBlock;
     /// <summary>同时运行的支路有自己的间隔。反击只对已确认的攻击者开放。</summary>
-    public double NextPool, CounterUntil;
+    public double NextPool, CounterUntil, NextResponse;
+    public int ResponseCount;
     public int PoolTurn;
     public bool PoolBackward;
     public long CounterId;
@@ -218,16 +219,7 @@ internal static partial class InscribedDevices
         if (item.TryGetComponent(out Talisman seal)) spell = ConsumableSpellSnapshot.Recipe(seal.SkillContainer, false);
         else if (item.TryGetComponent(out MagicScroll scroll)) spell = ConsumableSpellSnapshot.Recipe(scroll.SkillContainer, true);
         else return null;
-        if (spell == null || spell.Cost <= 0 || spell.Range <= 0 ||
-            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Support or BasicSpellRole.Guard)) return null;
-        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        if (recipe == null) return null;
-        if (spell.PayOnEffect && spell.AimRule != null && spell.Role == BasicSpellRole.Support) return spell;
-        if (spell.Role == BasicSpellRole.Support && (RecipeComposer.AvailableEvents(recipe) &
-            (SpellEventKind.Healed | SpellEventKind.StatusCleared | SpellEventKind.Grown | SpellEventKind.Repaired |
-             SpellEventKind.Extinguished | SpellEventKind.TileChanged)) == 0) return null;
-        return (recipe.Source != null || SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None)
-            ? spell : null;
+        return SpellPort.For(spell).Mounted ? spell : null;
     }
 
     /// <summary>选用导灵足够的矿质部件，按实际投入排序，优先使用较低品阶。</summary>
@@ -398,7 +390,7 @@ internal static partial class InscribedDevices
         var node = device.Nodes[index];
         var part = device.Conductor(index);
         float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
-        float taken = scene == null ? WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand) :
+        float taken = scene == null ? SpiritFlow.Take(WorldWakanService.GetTileId(node.x, node.y), demand, surplus: false) :
             scene.WithdrawClean(point, demand);
         if (taken <= 0) return;
         device.Charge = Mathf.Min(device.Capacity, device.Charge + taken * efficiency);
@@ -475,11 +467,17 @@ internal static partial class InscribedDevices
         }
         if (device.Collects && now >= device.NextPool)
         {
+            double received = device.Delivered;
             Gather(ref device, now);
+            if (device.Delivered > received)
+            {
+                SpellInsights.Observe(actor, FieldSpells.Intake);
+                Signal(device, SpellEventKind.ResourceRestored, Center(device.Nodes[0]), 0, now, FieldSpells.Intake);
+            }
             device.NextPool = now + 1.5;
             mask = device.Connected;
         }
-        if (device.Work == DeviceWork.Gather && !device.Defends || device.Pattern != null && device.Field.Sources == 0)
+        if (device.Work == DeviceWork.Gather && !device.Defends && device.Pattern?.Responses == null || device.Pattern != null && device.Field.Sources == 0)
         {
             item.Set(device);
             return;
@@ -500,6 +498,11 @@ internal static partial class InscribedDevices
         {
             if ((mask & (1 << i)) == 0) continue;
             if (device.Remaining == 0 && device.Charge < device.Capacity) Supply(ref device, i, now);
+        }
+        if (device.Pattern?.Responses != null)
+        {
+            item.Set(device);
+            if (RespondFromPort(item, device, actor, now)) return;
         }
         if (device.Work is not (DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Repair))
         {
@@ -604,6 +607,15 @@ internal static partial class InscribedDevices
                 if (!GroundCoverageV4.Clear(null, point, mount)) continue;
                 point = mount;
             }
+            if (support && spell.TargetMode == ActiveAbilityTargetMode.Point &&
+                (events & SpellEventKind.ResourceRestored) != 0 && spell.Relation == Core.Skills.Usage.SkillUseTargetRelation.WorldTile)
+            {
+                aim = device.Field?.Points[0] ?? point;
+                if (!InDomain(device, aim) || (point - aim).sqrMagnitude > maximum) continue;
+                source = point;
+                outletIndex = i;
+                break;
+            }
             if (terrain)
             {
                 if (!FindWorkSite(actor, spell, point, ref device.SiteCursor, out aim)) continue;
@@ -692,11 +704,11 @@ internal static partial class InscribedDevices
 
     /// <summary>正式阵器与随行机架共用一次实际付款、磨损和收尾。</summary>
     private static void TrackShot(Entity item, InscribedDevice device, int outletIndex, BasicSpellDefinition spell,
-        WorldSpellCast shot, Func<bool> canRelease, SubWorldCombat scene = null)
+        WorldSpellCast shot, Func<bool> canRelease, SubWorldCombat scene = null, bool response = false)
     {
         pending[item] = shot;
         bool paid = false;
-        if (device.Pattern?.Steps > 0)
+        if (!response && (device.Pattern?.Steps > 0 || device.Pattern?.Responses != null))
         {
             // 多段法术只取首次确实扣血的回报。离阵后的攻击仍保留原术，不再取用旧阵势。
             bool used = false;
@@ -704,7 +716,10 @@ internal static partial class InscribedDevices
             {
                 if (used || !paid || result.Kind != SpellEventKind.Damage || result.Amount <= 0) return;
                 used = true;
-                Respond(item, device, outletIndex, result, direction);
+                if (device.Pattern.Responses != null && !item.IsNull && item.TryGetComponent(out InscribedDevice live) &&
+                    live.Field == device.Field && live.Deployment == device.Deployment)
+                    Signal(live, SpellEventKind.Damage, result.Point, result.Target, SimulationTime.Now, spell.Id);
+                if (device.Pattern.Steps > 0) Respond(item, device, outletIndex, result, direction);
             };
         }
         void Pay()
@@ -714,6 +729,16 @@ internal static partial class InscribedDevices
             if (paid && !spell.PayOnEffect) return;
             paid = true;
             double time = scene?.Time ?? SimulationTime.Now;
+            if (response)
+            {
+                AssistBranch(ref current, outletIndex, spell.Cost, time);
+                current.CastMaterial = SpellV4Catalog.RecipeFor(spell.Id).Material;
+                current.NextResponse = time + 3;
+                current.ResponseCount++;
+                pending.Remove(item);
+                item.Set(current);
+                return;
+            }
             if (current.Pattern?.Signal == ArraySignal.Counter) current.CounterId = 0;
             current.CastMaterial = SpellV4Catalog.RecipeFor(spell.Id).Material;
             Commit(ref current, outletIndex, spell.Cost, time);
@@ -764,7 +789,7 @@ internal static partial class InscribedDevices
             device.Work != DeviceWork.Cast || device.Cargo != null || !device.Emits(0) ||
             scene.FindPerson(device.Owner) is not { Alive: true } owner || !owner.Person.GetExtend().GetItems().Contains(item) ||
             Spell(item) is not { Role: BasicSpellRole.Attack or BasicSpellRole.Control } spell ||
-            spell.Ready?.Invoke(owner.Person) == false) return null;
+            spell.Ready?.Invoke(owner.Person) == false || !SpellPort.For(spell).Fits(SpellNeed.Station)) return null;
         var point = device.Mount(0, carrier.Foot).World;
         if (device.Charge < device.Capacity) Supply(ref device, 0, scene.Time, scene, point);
         item.Set(device);

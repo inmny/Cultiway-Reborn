@@ -106,6 +106,7 @@ internal interface IWorldSpellControl : IDisposable
 internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldParts, ISpellWorldMotion, ISpellWorldTime, ISpellWorldOpening
 {
     private readonly string ability;
+    private bool hasWitness;
     private readonly string scopeAbility;
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
@@ -876,6 +877,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     {
         if (warning?.Stage == part.Step.Index) FinishWarning(true);
         ReleaseOpeningGuard(part);
+        pulses?.Remove(part.Step.Index);
         groundFields?.Remove(part.Step.Index);
         if (part == prepaidLead)
         {
@@ -1256,6 +1258,18 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||
             result.Kind is SpellEventKind.WaterReached or SpellEventKind.Extinguished && result.Subject == SpellSubject.Tile)
             brush.NoteInteraction(result);
+        // 一次施放最多记录一次可见原理。空放和演武不写人物，带出手物的主人及在场契约同伴可参悟。
+        if (!hasWitness && !part.IsFollowUp && Local == null && caster?.data != null &&
+            (result.Kind & SpellV4Catalog.ConfirmedResults) != 0 && SpellV4Catalog.TryGet(ability, out _))
+        {
+            hasWitness = true;
+            var basis = SpellV4Catalog.FamilyOf(ability);
+            if (prepaidItem || detached) SpellInsights.Observe(caster, basis);
+            var companion = YaoBeasts.SpiritBond.Other(caster);
+            if (companion != null && !ModClass.I.SubWorldManager.IsAway(companion) &&
+                (companion.current_position - caster.current_position).sqrMagnitude <= 256)
+                SpellInsights.Observe(companion, basis);
+        }
         if (!part.IsFollowUp) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
         if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {

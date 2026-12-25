@@ -16,6 +16,8 @@ internal sealed class ArrayField
     /// <summary>以第一面旗为索引的下一面旗。零表示缺口。</summary>
     internal readonly int[] Next;
     internal int Faces, Sources;
+    /// <summary>待响应的实收、命中和承压。只在第一次收到信号时分配。</summary>
+    internal (double Until, Vector2 Point, long Target, string Basis)[] Pending;
     /// <summary>当前最长供能路径有几段，用于按先后顺序绘线。</summary>
     internal int Depth;
     internal ArrayObservation Motion;

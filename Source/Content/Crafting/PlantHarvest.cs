@@ -211,7 +211,7 @@ internal static class PlantHarvest
         if (demand <= 0) return;
         int cell = WorldWakanService.GetTileId(tile.x, tile.y);
         float gained = kind.Structure.HasFlag(MaterialStructure.Absorbent)
-            ? WorldWakanService.WithdrawDirty(cell, demand) : WorldWakanService.WithdrawClean(cell, demand);
+            ? WorldWakanService.WithdrawDirty(cell, demand) : Combat.SkillV4.SpiritFlow.Take(cell, demand, surplus: false);
         Feed(plant, kind, gained);
     }
 
@@ -307,6 +307,8 @@ internal static class PlantHarvest
             IngredientColorService.Apply(flower);
             collector.GetExtend().AddSpecialItem(flower);
             HistoryFacts.Item(collector, flower, "Gather");
+            Combat.SkillV4.SpellInsights.FromResult(collector, Core.Skills.Spells.SpellEventKind.Grown,
+                Combat.BasicSpells.BasicSpellRole.Support);
             Autonomy.SupplyOrders.Offer(collector, flower);
             if (!side) Reset(plant, kind);
             return true;

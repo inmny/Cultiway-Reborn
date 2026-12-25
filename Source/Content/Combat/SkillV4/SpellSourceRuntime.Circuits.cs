@@ -22,23 +22,33 @@ internal sealed partial class SpellSourceRuntime
         var origin = f.Points[0];
         float start = SmoothStep(0, 1, Clamp01((float)(now - d.OpensAt)));
         float power = start * (1 - SmoothStep(0, 1, InverseLerp(1.29f, 1.8f, age)));
-        var jade = Art.Jade;
         foreach (int i in f.Ring)
         {
             if ((f.Sources & 1 << i) == 0 || (d.SupplyPath & d.Edge(i)) == 0) continue;
             var root = f.Points[d.Parents[i]];
             var foot = f.Points[i];
-            float width = Clamp((root - foot).magnitude * .095f, .54f, 1.65f);
-            for (int j = 0; j < 4; j++)
-            {
-                int seed = i * 107 + j * 13;
-                float t = (age - j * .14f - PixelMotion.Noise(seed, 2) * .09f) * .91f;
-                if (t < 0 || t >= 1.16f) continue;
-                Art.IntakeLane(floor, sky, foot, root, width * (1 - .12f * j), t, clock, seed, jade, 1);
-            }
+            DrawLane(floor, sky, foot, root, i, age, clock);
         }
-        // 低处留出阵盘，高处的亮屑随灵雾一起上升，末段逐股飘散。
-        float reach = Min(f.Extent * .32f, 5.5f);
+        DrawIntakeCore(sky, origin, Min(f.Extent * .32f, 5.5f), power, clock);
+    }
+
+    private static void DrawLane(PixelWorldCanvas floor, PixelWorldCanvas sky, Vector2 foot, Vector2 root,
+        int i, float age, float clock)
+    {
+        var jade = Art.Jade;
+        float width = Clamp((root - foot).magnitude * .095f, .54f, 1.65f);
+        for (int j = 0; j < 4; j++)
+        {
+            int seed = i * 107 + j * 13;
+            float t = (age - j * .14f - PixelMotion.Noise(seed, 2) * .09f) * .91f;
+            if (t < 0 || t >= 1.16f) continue;
+            Art.IntakeLane(floor, sky, foot, root, width * (1 - .12f * j), t, clock, seed, jade, 1);
+        }
+    }
+
+    private static void DrawIntakeCore(PixelWorldCanvas sky, Vector2 origin, float reach, float power, float clock)
+    {
+        var jade = Art.Jade;
         for (int i = 0; i < 18; i++)
         {
             float grain = PixelMotion.Noise(31, i);
@@ -64,7 +74,6 @@ internal sealed partial class SpellSourceRuntime
         var f = d.Field;
         float rise = SmoothStep(0, 1, Clamp01((float)(now - d.OpensAt) * 1.8f));
         float energy = Clamp01(d.Charge / Max(.01f, d.Capacity));
-        var ink = Art.Glass;
         foreach (int i in f.Ring)
         {
             if (f.Next[i] == 0) continue;
@@ -77,47 +86,56 @@ internal sealed partial class SpellSourceRuntime
             float power = rise * (.39f + .61f * energy);
             float contact = shock > 0 && d.Contact is { } hit && d.Outlet == i
                 ? Clamp01(Vector2.Dot((Vector2)hit - a, axis) / Max(.01f, axis.sqrMagnitude)) : .5f;
-            int count = Clamp(CeilToInt(axis.magnitude * 1.5f), 12, 44);
-            Vector2 prior = default, ridge = default, lip = default;
-            for (int j = 0; j <= count; j++)
+            DrawPane(floor, sky, a, b, height, power, contact, shock, i, clock);
+        }
+    }
+
+    /// <summary>按真实受力点在同一片护面上掀起波纹。</summary>
+    private static void DrawPane(PixelWorldCanvas floor, PixelWorldCanvas sky, Vector2 a, Vector2 b,
+        float height, float power, float contact, float shock, int i, float clock)
+    {
+        var ink = Art.Glass;
+        var axis = b - a;
+        int count = Clamp(CeilToInt(axis.magnitude * 1.5f), 12, 44);
+        Vector2 prior = default, ridge = default, lip = default;
+        for (int j = 0; j <= count; j++)
+        {
+            float t = j / (float)count;
+            float grain = PixelMotion.Noise(43 * i, j);
+            float phase = t * 12 + clock * 1.63f + i;
+            float crest = .74f + .11f * Sin(phase) + .07f * Cos(phase * 2.25f) + .08f * grain;
+            float wave = Clamp01(1 - Abs(Abs(t - contact) - .66f * (1 - shock)) * 5) * Sqrt(shock);
+            var foot = Vector2.Lerp(a, b, t);
+            Vector2 root = Pixel(foot);
+            var top = (Vector3)foot + Vector3.forward * (height * Lerp(crest, 1, wave));
+            Vector2 peak = Pixel(top);
+            Vector2 mid = Vector2.Lerp(root, peak, .29f + .41f * grain);
+            if (j > 0)
             {
-                float t = j / (float)count;
-                float grain = PixelMotion.Noise(43 * i, j);
-                float phase = t * 12 + clock * 1.63f + i;
-                float crest = .74f + .11f * Sin(phase) + .07f * Cos(phase * 2.25f) + .08f * grain;
-                float wave = Clamp01(1 - Abs(Abs(t - contact) - .66f * (1 - shock)) * 5) * Sqrt(shock);
-                var foot = Vector2.Lerp(a, b, t);
-                Vector2 root = Pixel(foot);
-                var top = (Vector3)foot + Vector3.forward * (height * Lerp(crest, 1, wave));
-                Vector2 peak = Pixel(top);
-                Vector2 mid = Vector2.Lerp(root, peak, .29f + .41f * grain);
-                if (j > 0)
+                // 空间受力面仍是整段，常态用逐片变薄的背光交代透明度。
+                floor.Poly(ink.Dark, (.27f + .29f * wave) * power, prior, root, peak, lip);
+                floor.Poly(ink.Mid, (.31f + .23f * grain) * power, prior, root, mid, ridge);
+                floor.Poly(ink.Bright, (.14f + .43f * wave) * power, lip, peak,
+                    Vector2.Lerp(peak, mid, .28f + .6f * grain), Vector2.Lerp(lip, ridge, .33f));
+                floor.Bar(lip, peak, 1.5f + grain * 2, ink.Dark, power);
+                floor.Bar(lip, peak, .8f + wave, ink.Core, (.26f + .46f * grain + .28f * wave) * power);
+                if (wave > 0)
                 {
-                    // 空间受力面仍是整段，常态用逐片变薄的背光交代透明度。
-                    floor.Poly(ink.Dark, (.27f + .29f * wave) * power, prior, root, peak, lip);
-                    floor.Poly(ink.Mid, (.31f + .23f * grain) * power, prior, root, mid, ridge);
-                    floor.Poly(ink.Bright, (.14f + .43f * wave) * power, lip, peak,
-                        Vector2.Lerp(peak, mid, .28f + .6f * grain), Vector2.Lerp(lip, ridge, .33f));
-                    floor.Bar(lip, peak, 1.5f + grain * 2, ink.Dark, power);
-                    floor.Bar(lip, peak, .8f + wave, ink.Core, (.26f + .46f * grain + .28f * wave) * power);
-                    if (wave > 0)
-                    {
-                        sky.Poly(ink.Bright, wave * .56f, prior, root, peak, lip);
-                        sky.Bar(mid, peak, 1.2f, ink.Core, wave);
-                    }
-                    if (j % 3 == 1)
-                    {
-                        float roll = Repeat(clock * .63f + grain * 5, 1);
-                        Art.Mist(sky, top, axis, 1.45f + grain, .51f + wave, clock + j,
-                            ink, power * (.36f + wave));
-                        var spray = Pixel(top + Vector3.forward * (roll * (1.2f + shock)));
-                        sky.Box(spray.x, spray.y, 2 + 2 * grain, 3 + wave * 4, ink.Core, power * (1 - roll));
-                    }
+                    sky.Poly(ink.Bright, wave * .56f, prior, root, peak, lip);
+                    sky.Bar(mid, peak, 1.2f, ink.Core, wave);
                 }
-                prior = root;
-                lip = peak;
-                ridge = mid;
+                if (j % 3 == 1)
+                {
+                    float roll = Repeat(clock * .63f + grain * 5, 1);
+                    Art.Mist(sky, top, axis, 1.45f + grain, .51f + wave, clock + j,
+                        ink, power * (.36f + wave));
+                    var spray = Pixel(top + Vector3.forward * (roll * (1.2f + shock)));
+                    sky.Box(spray.x, spray.y, 2 + 2 * grain, 3 + wave * 4, ink.Core, power * (1 - roll));
+                }
             }
+            prior = root;
+            lip = peak;
+            ridge = mid;
         }
     }
 }

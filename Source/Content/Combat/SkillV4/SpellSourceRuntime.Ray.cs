@@ -84,16 +84,16 @@ internal sealed partial class SpellSourceRuntime
     }
 
     /// <summary>同一贯穿带内的色层先合拢，亮芯压住交界，余光分丝散开。两端来自真实作用段。</summary>
-    private static void DrawRay(PixelWorldCanvas floor, PixelWorldCanvas sky, in InscribedDevice d, ArrayEcho echo, float age)
+    private static void DrawRay(PixelWorldCanvas floor, PixelWorldCanvas sky, Vector2[] points, string[] colors, int count, Vector2 origin, Vector2 target, float width, float t)
     {
-        var from = Pixel(echo.From);
-        var to = Pixel(echo.Point);
-        float t = Clamp01(age / (float)(echo.End - echo.Begin));
+        var from = Pixel(origin);
+        var to = Pixel(target);
+        t = Clamp01(t);
         float alpha = 1 - SmoothStep(0, 1, InverseLerp(.42f, 1, t));
         float pulse = 1 - SmoothStep(0, 1, InverseLerp(.035f, .36f, t));
         var axis = (to - from).normalized;
         var side = Vector2.Perpendicular(axis);
-        float r = echo.Radius * Density;
+        float r = width * Density;
         float beam = r * (.74f + .26f * pulse + .05f * Cos(51 * t));
         // 侧光用渐窄的半影贴地，两端留出旗杆，避免投影形成一整块矩形。
         var mid = (from + to) * .5f;
@@ -107,24 +107,23 @@ internal sealed partial class SpellSourceRuntime
                 mid + shaft * .63f - offset * .91f, to - offset * .23f, to + offset * .23f,
                 mid + shaft * .63f + offset * .91f, mid + offset, mid - shaft * .59f + offset * .93f, from + offset * .31f);
         }
-        int count = d.Pattern.Steps;
         for (int i = 0; i < count; i++)
         {
             int node = i + 1;
-            var ink = d.Colors[i] switch
+            var ink = colors[i] switch
             {
                 Metal => new Ink("#28314b", "#596779", "#9cabc9", "#e9faff", "#e0feff", "#ffffff"),
                 Earth => Palette(Yang),
                 Wood => new Ink("#103c33", "#186b4b", "#28ca70", "#57f69a", "#a7ff9e", "#edffca"),
-                _ => NodeInk(d, node)
+                _ => Palette(colors[i])
             };
-            var foot = Pixel(d.Field.Points[node]);
-            var stamp = Vector2.Lerp(Pixel(d.Field.Points[0]), foot, .79f);
+            var foot = Pixel(points[node]);
+            var stamp = Vector2.Lerp(Pixel(points[0]), foot, .79f);
             if (t < .43f)
             {
                 float returnLight = 1 - t / .43f;
                 Sweep(floor, stamp, from, 38, 7, ink, returnLight * returnLight, t * 9 + i);
-                Aspect(floor, stamp, d.Colors[i], ink, 19 * returnLight, t);
+                Aspect(floor, stamp, colors[i], ink, 19 * returnLight, t);
             }
             // 各色在同一束中并行，前后边缘共用透视和脉冲，避免画成五条平行直线。
             float band = (2f * i + 1) / count - 1;

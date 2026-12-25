@@ -51,7 +51,7 @@ internal sealed partial class ArrayPattern
     public bool LinkHits;
     public float BurstRadius;
     /// <summary>分区蓄能按支持的旗数扩容，仍要从地格真实取用。</summary>
-    internal int Reserves(int flags) => (Parallel && Height > 0 ? Mathf.Max(flags, Waves) : Waves) + (Guard ? 1 : 0);
+    internal int Reserves(int flags) => (Parallel && Height > 0 ? Mathf.Max(flags, Waves) : Waves) + (Guard ? 1 : 0) + (Responses == null ? 0 : 1);
     /// <summary>按旗位绑定的术式。未另刻时使用原封存物。</summary>
     public string[] Spells;
     /// <summary>阵盘容量按最贵一招与实际供能的波数核算。</summary>
@@ -74,12 +74,13 @@ internal sealed partial class ArrayPattern
     {
         var copy = (ArrayPattern)MemberwiseClone();
         copy.Spells = Spells?.ToArray();
+        copy.Responses = Responses?.ToArray();
         return copy;
     }
 
     /// <summary>存档或界面提交只接受可执行的组合。</summary>
     internal bool Valid(int nodes) =>
-        Layout is >= ArrayLayout.Free and <= ArrayLayout.DoubleRing &&
+        ValidResponses(nodes - 1) && Layout is >= ArrayLayout.Free and <= ArrayLayout.DoubleRing &&
         Zone is >= ArrayZone.Reach and <= ArrayZone.Exterior && Links is >= ArrayLinks.Network and <= ArrayLinks.Wheel &&
         Mount is >= ArrayMount.Fixed and <= ArrayMount.Conduit &&
         Signal is >= ArraySignal.Pulse and <= ArraySignal.Counter &&
@@ -153,19 +154,9 @@ internal sealed partial class ArrayDesign(string key, DeviceWork work, int flags
 internal static partial class InscribedDevices
 {
     /// <summary>仅允许阵主已经掌握、能够离身投送且逐发可计价的攻击术。</summary>
-    internal static IEnumerable<BasicSpellDefinition> Arsenal(ActorExtend owner)
-    {
-        foreach (var skill in owner.GetLearnedSkillsInOrder())
-        {
-            if (skill.IsNull || !LearnedSpellV4Abilities.HasSource(owner, skill)) continue;
-            var spell = LearnedSpellV4Abilities.PrepaidRecipe(skill, LearnedSpellV4Abilities.IsMagicRecipe(skill));
-            if (spell == null || spell.PayOnEffect || spell.Role != BasicSpellRole.Attack || spell.Cost <= 0 ||
-                spell.Range <= 0 || spell.TargetMode == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self) continue;
-            var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-            if (recipe != null && (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Damage) != 0 &&
-                SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None) yield return spell;
-        }
-    }
+    internal static IEnumerable<BasicSpellDefinition> Arsenal(ActorExtend owner) =>
+        Projectable(owner).Where(spell => spell.Role == BasicSpellRole.Attack &&
+            (SpellPort.For(spell).Results & SpellEventKind.Damage) != 0);
 
     /// <summary>以材料顺序从本人所学推演，缺一门就不动旧阵。</summary>
     internal static bool Arrange(ActorExtend owner, Entity item, int revision, ArrayDesign design)
@@ -196,7 +187,7 @@ internal static partial class InscribedDevices
             !Jobs(d, spell).Contains(work) || d.Nodes.Length < 2) return false;
         var plan = source.Copy();
         plan.UnitCost = spell.Cost;
-        if (!plan.Valid(d.Nodes.Length) || !plan.Compatible(work, d.Nodes.Length) ||
+        if (!plan.Valid(d.Nodes.Length) || !plan.BindResponses(owner, work) || !plan.Compatible(work, d.Nodes.Length) ||
             plan.Steps > 0 && (plan.Spells == null ? plan.Steps != plan.Waves : plan.Steps > plan.Spells.Length)) return false;
         if (plan.Mount != ArrayMount.Fixed && (work is not (DeviceWork.Cycle or DeviceWork.Cast or DeviceWork.Lightning) ||
             plan.Zone != ArrayZone.Interior)) return false;

@@ -396,6 +396,13 @@ internal sealed partial class JournalInspection
                 Add(T("Zone"), T("Zone." + plan.Zone));
                 Add(T("Order"), T("Order." + plan.Order));
                 Add(T("LiveFaces"), (device.Field?.Faces ?? 0).ToString());
+                if (plan.Responses != null)
+                {
+                    Add(T("ResponseCount"), device.ResponseCount.ToString());
+                    foreach (var rule in plan.Responses)
+                        if (SpellV4Catalog.TryGet(rule.Spell, out var response))
+                            Add(T("On." + rule.On), response.Label.Localize());
+                }
                 Add(T("Inflow"), device.Delivered.ToString("0.###"));
                 Add(T("Outflow"), device.Spent.ToString("0.###"));
                 if (plan.Spells != null)

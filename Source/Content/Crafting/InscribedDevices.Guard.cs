@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Performance;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -13,20 +14,20 @@ internal static partial class InscribedDevices
     private static float Shelter(ref InscribedDevice d, int face, double now, float force, bool pay)
     {
         if (face <= 0 || d.Field.Next[face] == 0 || d.BlockUntil?[face] > now) return 0;
-        float left = Mathf.Min(force, d.Charge * 5);
+        float left = Core.Skills.Spells.SpellRunner.Absorbed(SpiritScreen.Strength(d.Charge), force);
         float total = 0;
         for (int n = 0; n < d.Field.Ring.Length && left > .0001f; n++)
         {
             int i = (face - 1 + n) % d.Field.Ring.Length + 1;
             if (d.Field.Next[i] == 0 || d.BlockUntil?[i] > now) continue;
-            float part = Mathf.Min(left, 24 * d.Conductor(i).Conduction);
+            float part = Core.Skills.Spells.SpellRunner.Absorbed(24 * d.Conductor(i).Conduction, left);
             if (part <= 0) continue;
             left -= part;
             total += part;
             if (!pay) continue;
             d.BlockUntil ??= new double[d.Nodes.Length];
             d.BlockUntil[i] = now + .5;
-            AssistBranch(ref d, i, part / 5, now);
+            AssistBranch(ref d, i, SpiritScreen.Expense(part), now);
         }
         return total;
     }
@@ -44,7 +45,7 @@ internal static partial class InscribedDevices
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice d) || !d.Defends ||
                 d.Pattern is not { Height: > 0 } || d.Field == null || d.OpensAt > now || d.Owner <= 0 ||
-                d.Owner == source || d.Charge * 5 < force || d.NextBlock > now) continue;
+                d.Owner == source || SpiritScreen.Strength(d.Charge) < force || d.NextBlock > now) continue;
             Vector2 centre = d.Field.Points[0];
             if ((centre - (Vector2)from).magnitude > d.Field.Extent + (to - from).magnitude) continue;
             var owner = World.world.units.get(d.Owner);
@@ -65,6 +66,8 @@ internal static partial class InscribedDevices
                 Shelter(ref live, face, now, force, true);
                 live.Contact = hit;
                 live.Interceptions++;
+                SpellInsights.Observe(owner, FieldSpells.Screen);
+                Signal(live, Core.Skills.Spells.SpellEventKind.Intercepted, hit, source, now, FieldSpells.Screen);
                 RespondTo(ref live, source, now);
                 item.Set(live);
             };

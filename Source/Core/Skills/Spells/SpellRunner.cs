@@ -1383,10 +1383,14 @@ public sealed partial class SpellRunner(ISpellWorld world)
         return nearest != null;
     }
 
+    /// <summary>普通法体和多段护面的同一承力上限。查询只读，胜出的接触才实际扣除。</summary>
+    internal static float Absorbed(float available, float incoming) =>
+        available > 0 && incoming > 0 ? Mathf.Min(available, incoming) : 0;
+
     /// <summary>只在正式挡弹时消耗容量并提交结果。</summary>
     public void Intercept(SpellInstance part, Vector3 point, float force, Vector2 direction = default)
     {
-        float absorbed = Mathf.Min(part.Barrier, force);
+        float absorbed = Absorbed(part.Barrier, force);
         if (!(absorbed > 0f) || part.Ended || cancelled) return;
         part.Barrier -= absorbed;
         if (part.Barrier <= 0f || (part.Recipe.Contact.Stop & SpellEventKind.Intercepted) != 0) part.Ended = true;

@@ -84,6 +84,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         BuildNavigation(layout);
         chapters = new UiJournalChapters(layout.Details, SelectPage);
         inspection = JournalInspection.Build(layout);
+        inspection.BindResponseMenu(context);
         BuildDirectory(layout);
         BuildStyles(layout);
         RegisterPage(CreatureInfoSection.Practice, nameof(ElementRootPage), a => a.GetExtend().HasElementRoot(), ElementRootPage.Setup,

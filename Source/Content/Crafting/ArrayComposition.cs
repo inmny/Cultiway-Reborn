@@ -50,6 +50,7 @@ internal sealed partial class ArrayPattern
         Guard == other.Guard && LinkHits == other.LinkHits && Waves == other.Waves && Parallel == other.Parallel && Layers == other.Layers &&
         Height == other.Height && Targets == other.Targets && Steps == other.Steps && BurstRadius == other.BurstRadius &&
         Prepare == other.Prepare && Interval == other.Interval &&
+        (Responses == null ? other.Responses == null : other.Responses != null && Responses.SequenceEqual(other.Responses)) &&
         (Spells == null ? other.Spells == null : other.Spells != null && Spells.SequenceEqual(other.Spells));
 }
 
@@ -109,7 +110,7 @@ internal static partial class InscribedDevices
         for (int i = index; i > 0; i = d.Parents[i])
         {
             float length = d.Field == null ? 0 : Vector2.Distance(d.Field.Points[i], d.Field.Points[d.Parents[i]]);
-            result *= length <= 16 ? .9f : Mathf.Pow(.9f, length / 16f);
+            result *= SpiritFlow.Efficiency(length);
         }
         return result;
     }

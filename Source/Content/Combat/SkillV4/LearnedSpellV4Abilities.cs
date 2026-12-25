@@ -149,9 +149,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
         SkillCastResourceResolver.UsesResource(skill, mana ? SkillCastResources.Mana : SkillCastResources.Wakan) &&
         SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) &&
-        (!mana || CanUseMana(spell)) && SpellV4Catalog.RecipeFor(spell.Id) is { } recipe &&
-        (!recipe.HasEffectPayment || spell.PayOnEffect && recipe.SingleActivation && recipe.EffectCost > 0 &&
-            spell.TargetMode != ActiveAbilityTargetMode.Self && recipe.Shape is not IWorldSpellBody) ? spell : null;
+        (!mana || CanUseMana(spell)) && SpellPort.For(spell).Prepay ? spell : null;
 
     /// <summary>本人和预付载体共用同一配方的准入后执行，保留所有阵位规则。</summary>
     internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,
@@ -202,6 +200,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var random = new Random(seed);
         var known = KnownRecipes(actor, false);
         if (known.Count >= 128) return null;
+        if (SpellInsights.Recall(actor.Base, known) is { } observed && TryLearn(actor, observed)) return observed;
         var roots = new HashSet<string>(known.Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
         string[] candidates = BasisLearningAssets.Select(asset => asset.id).Where(id => !roots.Contains(id))
             .OrderBy(id => id, StringComparer.Ordinal).ToArray();

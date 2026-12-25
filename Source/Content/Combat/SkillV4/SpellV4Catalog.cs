@@ -69,6 +69,8 @@ internal static partial class SpellV4Catalog
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball, Material.Fire);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
         RegisterMigrated();
+        foreach (var contribution in FieldSpells.Offerings())
+            AddBasis(contribution.Spell, contribution.Material, contribution.Recipe);
         AddBasis(SpellV4Content.PoisonPoolId, Material.Poison, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");
         AddGround("lightning_lane", Material.Lightning, "LightningLane", "thunder", GroundAreaV4.LightningLane, 12f, 5.5f);
         AddGround("frost_bank", Material.Ice, "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f, BasicSpellRole.Control);

@@ -51,7 +51,7 @@ internal sealed partial class WonderField
             float wanted = Mathf.Clamp(limit - site.Reserve, 0, upkeep * 2.5f * capacity);
             if (space.Outpost is { Claimed: true, Worksite: 0 } && wanted > 0)
                 GatherAtOutpost(site, center, wanted);
-            float received = WorldWakanService.WithdrawClean(site.Tile, wanted);
+            float received = Combat.SkillV4.SpiritFlow.Take(site.Tile, wanted, surplus: false);
             site.Received += received;
             site.Reserve += received;
             float paid = Spend(site, upkeep);

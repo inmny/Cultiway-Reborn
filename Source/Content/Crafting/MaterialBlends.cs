@@ -97,7 +97,7 @@ internal static partial class MaterialWorkshop
         float paid = 0;
         try
         {
-            if (cost > 0) paid = WorldWakanService.WithdrawClean(tile, cost);
+            if (cost > 0) paid = Combat.SkillV4.SpiritFlow.Take(tile, cost, surplus: false);
             if (paid < cost) { WorldWakanService.AddClean(tile, paid); return false; }
             product = SpecialItemUtils.StartBuild(cut.Shape, Core.Performance.SimulationTime.Now, actor.getName(), 1e6f)
                 .AddComponent(lot).AddComponent(new CraftIngredients { Inputs = [a, b] }).AddComponent(ItemLevel.FromValue(quality))
@@ -107,6 +107,7 @@ internal static partial class MaterialWorkshop
             Deduct(input, a.Units);
             Deduct(second, b.Units);
             HistoryFacts.Item(actor, product, "Process");
+            if (paid > 0) Combat.SkillV4.SpellInsights.Observe(actor, Combat.SkillV4.FieldSpells.Intake);
             return true;
         }
         catch

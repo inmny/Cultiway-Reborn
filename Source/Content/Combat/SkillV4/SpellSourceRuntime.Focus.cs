@@ -20,38 +20,49 @@ internal sealed partial class SpellSourceRuntime
         if (focus == null)
         {
             foreach (var echo in field.Echoes)
-                if (echo.Burst) DrawRay(floor, sky, d, echo, (float)(now - echo.Begin));
+                if (echo.Burst) DrawRay(floor, sky, field.Points, d.Colors, d.Pattern.Steps, echo.From,
+                    echo.Point, echo.Radius, (float)((now - echo.Begin) / (echo.End - echo.Begin)));
             return;
         }
-        if (field.BeamFrom == field.BeamTo) return;
+        DrawWeave(floor, sky, focus, field.Points, d.Colors, d.Momentum, d.AimPoint,
+            field.BeamFrom, field.BeamTo, d.Pattern.BurstRadius, now, clock);
+    }
+
+    /// <summary>同一组供力点既可来自阵旗，也可来自法体本次展开的阵位。</summary>
+    private static void DrawWeave(PixelWorldCanvas floor, PixelWorldCanvas sky, SpellConfluence focus,
+        Vector2[] points, string[] colors, int paid, Vector2 target, Vector2 from, Vector2 to, float radius,
+        double now, float clock)
+    {
+        int steps = SpellConfluence.Cycle.Length;
+        if (from == to) return;
         float progress = Clamp01((float)((now - focus.Start) / System.Math.Max(.01, focus.End - focus.Start)));
         float closing = focus.Locked ? progress : 0;
-        float load = Clamp01((d.Momentum + progress) / d.Pattern.Steps);
-        var start = Pixel(field.BeamFrom);
-        var end = Pixel(field.BeamTo);
+        float load = Clamp01((paid + progress) / steps);
+        var start = Pixel(from);
+        var end = Pixel(to);
         var axis = (end - start).normalized;
         var across = Vector2.Perpendicular(axis);
         float half = focus.Width * Density;
-        var centre = Pixel(field.Points[0]);
-        var aim = Pixel(d.AimPoint);
+        var centre = Pixel(points[0]);
+        var aim = Pixel(target);
         // 逐片压暗有旗的区域，留出可辨的地皮。阵线只在连通的端点间传光。
-        for (int i = 1; i <= d.Pattern.Steps; i++)
+        for (int i = 1; i <= steps; i++)
         {
-            var foot = Pixel(field.Points[i]);
-            int next = i % d.Pattern.Steps + 1;
-            var other = Pixel(field.Points[next]);
+            var foot = Pixel(points[i]);
+            int next = i % steps + 1;
+            var other = Pixel(points[next]);
             floor.Poly("#151c38", load * .37f, centre, foot, other);
-            float charged = Clamp01(d.Momentum + progress - i + 1);
+            float charged = Clamp01(paid + progress - i + 1);
             if (charged <= 0) continue;
-            var ink = NodeInk(d, i);
+            var ink = Palette(colors[i - 1]);
             float glow = .75f + .25f * Sin(clock * 3 + i);
-            float current = Clamp01(1 - Abs(d.Momentum + progress - i));
+            float current = Clamp01(1 - Abs(paid + progress - i));
             float ready = focus.Locked ? 1 : SmoothStep(0, 1, InverseLerp(.57f, 1, charged));
             var source = Vector2.Lerp(centre, foot, .79f);
             var raised = source + Vector2.down * (12 + 5 * glow);
             if (ready > 0)
             {
-                float reach = focus.Locked || d.Momentum > i ? 1 : Clamp01((d.Momentum + progress - i + .22f) * 2.5f);
+                float reach = focus.Locked || paid > i ? 1 : Clamp01((paid + progress - i + .22f) * 2.5f);
                 if (reach > 0)
                     Sweep(floor, foot, Vector2.Lerp(foot, other, reach), 12, 3 + 5 * current,
                         ink, ready, clock * 2 + i);
@@ -66,17 +77,17 @@ internal sealed partial class SpellSourceRuntime
                 var lead = Vector2.Lerp(raised, endpoint, SmoothStep(0, 1, Clamp01(join * 1.65f)));
                 Sweep(sky, raised, lead, 21 + 20 * join, 4 + 7 * join, ink, join, clock * 3 + i);
             }
-            Aspect(sky, raised, d.Colors[i - 1], ink, size, clock + i);
+            Aspect(sky, raised, colors[i - 1], ink, size, clock + i);
         }
 
         // 同一道锋线先受牵引、再发枝、入火、落岩。两道预警边之间才是实际受击带。
-        if (d.Momentum > 0)
+        if (paid > 0)
         {
             var gold = Palette(Metal);
             float a = .43f + .31f * load;
             floor.Bar(start, end, 2 + 3 * load, gold.Belly, a * .64f);
             floor.Bar(start, end, 1.1f, gold.Wisp, a);
-            if (d.Momentum == 1)
+            if (paid == 1)
             {
                 // 金锋沿将要成形的光轴掠过。脊线较厚，刃口有短促的白光。
                 float thrust = PixelMotion.EaseOut(Clamp01(progress * 1.37f));
@@ -94,10 +105,10 @@ internal sealed partial class SpellSourceRuntime
             {
                 var offset = across * (half * sign);
                 float span = (end - start).magnitude;
-                if (d.Momentum >= 3)
-                    Tendril(floor, start + offset, end + offset, sign, d.Momentum == 3 ? progress : 1,
+                if (paid >= 3)
+                    Tendril(floor, start + offset, end + offset, sign, paid == 3 ? progress : 1,
                         clock, 1 - closing);
-                if (d.Momentum >= 4)
+                if (paid >= 4)
                 {
                     for (int k = 0; k < 9; k++)
                     {
@@ -105,7 +116,7 @@ internal sealed partial class SpellSourceRuntime
                         float grain = PixelMotion.Noise(k, sign + 2);
                         float fire = (focus.Locked ? 1 - closing : Clamp01(progress * 2.3f - u)) * (.55f + .45f * grain);
                         var branch = offset + across * sign * (8 * Sin(26 * u + clock * 1.3f));
-                        var anchor = Vector2.Lerp(field.BeamFrom, field.BeamTo, u) + new Vector2(branch.x, -branch.y) / Density;
+                        var anchor = Vector2.Lerp(from, to, u) + new Vector2(branch.x, -branch.y) / Density;
                         Art.Flame(sky, anchor, .68f * fire, (1.25f + 1.39f * grain) * fire, sign * .37f,
                             clock + grain * 3, fire, WorldSpellBrush.Density);
                     }
@@ -125,7 +136,7 @@ internal sealed partial class SpellSourceRuntime
                 }
             }
         }
-        if (d.Momentum == 2) Whirlpool(floor, aim, d.Pattern.BurstRadius * Density, progress, clock);
+        if (paid == 2) Whirlpool(floor, aim, radius * Density, progress, clock);
         if (focus.Locked) Corona(sky, start, axis, half * (1.45f - .73f * closing), closing, clock);
     }
 

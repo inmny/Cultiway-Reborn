@@ -59,7 +59,8 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
         if (!Scene.Owns(recipient) || !recipient.Alive || !Source.Allied(recipient) ||
             Vector2.Distance(Source.Foot, recipient.Foot) > spell.Range) return false;
         self |= friendly;
-        if (self && spell.Role == BasicSpellRole.Support && recipient.Health >= recipient.Maximum) return false;
+        if (self && spell.Role == BasicSpellRole.Support && recipe.Relation != Core.Skills.Usage.SkillUseTargetRelation.WorldTile &&
+            recipient.Health >= recipient.Maximum) return false;
         Vector2 offset = Target.Foot - Source.Foot;
         Vector2 facing = offset.normalized;
         var destination = self ? recipient : Target;

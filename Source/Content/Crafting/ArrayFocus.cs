@@ -13,22 +13,8 @@ using Ink = Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
 namespace Cultiway.Content.Crafting;
 
 /// <summary>相生的术式依次交给下一旗。存档只保留目标编号、各旗实付和光路，不保存人物对象。</summary>
-internal sealed class ArrayFocus
+internal sealed class ArrayFocus : SpellConfluence
 {
-    /// <summary>阵图排布、校验和接力共用的相生次序。</summary>
-    internal static readonly string[] Cycle = [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth];
-    /// <summary>锁定后仍保留原目标作为记录，不再追踪其位置。</summary>
-    public long Target;
-    /// <summary>每种材质按已刻术的费用和本旗导灵能力出力。</summary>
-    public float[] Shares = new float[ElementIndex.Count];
-    /// <summary>光路方向、木行实取的净灵和火行转化的增幅。</summary>
-    public float X, Y, Drawn, Gain = 1;
-    /// <summary>当前一拍的起止时刻。锁定后代表最后一次预警。</summary>
-    public double Start, End;
-    public bool Locked;
-    /// <summary>本轮已牵动的人数。</summary>
-    public int Pulled;
-
     /// <summary>只有能按相生顺序闭合的术式才能合炼。附加旗可当作供能支路。</summary>
     internal static bool Accepts(ArrayPattern plan)
     {
@@ -45,8 +31,6 @@ internal sealed class ArrayFocus
         Gain is >= 1 and <= 2 && Drawn is >= 0 and <= 12 && X is >= -1 and <= 1 && Y is >= -1 and <= 1 &&
         End >= Start && !double.IsInfinity(End);
 
-    /// <summary>木行以实际得到的供养展宽，金锋只贯穿光路内的目标。</summary>
-    internal float Width => 1.15f + Drawn * .125f;
     /// <summary>光路固定到地面，沿阵心向两端延伸。遇到缺口、墙体或阵界便截止。</summary>
     internal void Path(InscribedDevice d, out Vector2 from, out Vector2 to)
     {
@@ -165,39 +149,10 @@ internal static partial class InscribedDevices
         focus.Start = now;
         focus.End = now + Mathf.Max(.95f, plan.Prepare);
         var centre = d.Field.Points[0];
-        switch (material)
-        {
-            case Ink.Metal:
-                focus.Shares[ElementIndex.Iron] = share;
-                break;
-            case Ink.Water:
-                focus.Shares[ElementIndex.Water] = share;
-                GatherEnemies(item, d, owner, focus);
-                break;
-            case Ink.Wood:
-                focus.Shares[ElementIndex.Wood] = share;
-                // 沿水势所指的光路借取地格盈余，每格只取一份。
-                float budget = Mathf.Min(12, share + focus.Shares[ElementIndex.Water] + focus.Pulled * .5f);
-                for (int k = -4; k <= 4 && focus.Drawn < budget; k++)
-                {
-                    var p = centre + new Vector2(focus.X, focus.Y) * (k * 1.5f);
-                    if (!InDomain(d, p)) continue;
-                    int cell = WorldWakanService.GetTileId(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
-                    float available = WorldWakanService.GetClean(cell) - WorldWakanService.DefaultCleanBackground;
-                    if (available > 0) focus.Drawn += WorldWakanService.WithdrawClean(cell,
-                        Mathf.Min(available, Mathf.Min(1.5f, budget - focus.Drawn)));
-                }
-                break;
-            case Ink.Fire:
-                focus.Shares[ElementIndex.Fire] = share;
-                focus.Gain += Mathf.Min(1, (share + focus.Drawn) * .05f);
-                break;
-            case Ink.Earth:
-                focus.Shares[ElementIndex.Earth] = share;
-                focus.Locked = true;
-                focus.End = now + .88;
-                break;
-        }
+        var snapshot = d;
+        focus.Offer(material, share, centre, () => GatherEnemies(item, snapshot, owner, focus),
+            (point, limit) => InDomain(snapshot, point) ? SpiritFlow.Take(IntakeShape.Cell(point), limit) : 0);
+        if (focus.Locked) focus.End = now + SpellConfluence.LockTime;
         d.NextAt = now + .12;
     }
 
@@ -217,17 +172,12 @@ internal static partial class InscribedDevices
     private static void ReleaseBeam(ref InscribedDevice d, Actor owner, ArrayFocus focus, double now)
     {
         focus.Path(d, out var from, out var to);
-        Vector2 axis = new(focus.X, focus.Y);
-        float power = focus.Shares.Sum() * focus.Gain * 6;
-        var element = new ElementComposition(focus.Shares, normalize: true);
-        var units = Nearby(owner, d, d.Field.Points[0], d.Field.Extent);
-        foreach (var unit in units)
-        {
-            Vector2 delta = unit.current_position - from;
-            float along = Vector2.Dot(delta, axis);
-            if (along < 0 || along > (to - from).magnitude || Mathf.Abs(Vector2.Dot(delta, Vector2.Perpendicular(axis))) > focus.Width) continue;
-            CombatDamageEffects.DealReactionDamage(owner, unit, power, element);
-        }
+        float power = focus.Power;
+        var element = focus.Element;
+        foreach (var unit in Nearby(owner, d, d.Field.Points[0], d.Field.Extent))
+            if (focus.Covers(unit.current_position, from, to))
+                CombatDamageEffects.DealReactionDamage(owner, unit, power, element);
+        SpellInsights.Observe(owner, FieldSpells.Spectrum);
         d.Field.Echoes.Add(new ArrayEcho(Ink.Chaos, from, to, focus.Width, now, 1.36f, power, true));
         d.Bursts++;
         d.ResetFormation();
