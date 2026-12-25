@@ -10,22 +10,22 @@ public sealed class BehPrepareFamilyFarm : BehCityActor
     /// <inheritdoc />
     public override BehResult execute(Actor pActor)
     {
-        if (FamilyFarmService.Prepare(pActor)) return BehResult.Continue;
+        if (FamilyFarmService.Prepare(pActor))
+        {
+            if (FamilyFarmService.OnSite(pActor))
+            {
+                pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
+                pActor.timer_action = FamilyFarmService.RemainingWork(pActor);
+            }
+            else if (pActor.goTo(pActor.beh_tile_target) == ExecuteEvent.False)
+            {
+                FamilyFarmService.CannotReach(pActor);
+                return BehResult.Stop;
+            }
+            return BehResult.Continue;
+        }
         if (VillageDuties.VillageOccupationService.TrySeasonalSupport(pActor)) return BehResult.Continue;
         pActor.timer_action = 2; return BehResult.Stop;
-    }
-}
-
-/// <summary>沿原版路径实际前往田块或加工设施，失败时释放认领。</summary>
-public sealed class BehGoToFamilyFarm : BehaviourActionActor
-{
-    /// <inheritdoc />
-    public override void setupErrorChecks() { base.setupErrorChecks(); null_check_city = true; null_check_tile_target = true; }
-    /// <inheritdoc />
-    public override BehResult execute(Actor pActor)
-    {
-        if (pActor.goTo(pActor.beh_tile_target) != ExecuteEvent.False) return BehResult.Continue;
-        FamilyFarmService.CannotReach(pActor); pActor.timer_action = 3; return BehResult.Stop;
     }
 }
 
@@ -38,21 +38,14 @@ public sealed class BehCompleteFamilyFarm : BehCityActor
     /// <inheritdoc />
     public override BehResult execute(Actor pActor)
     {
+        float remaining = FamilyFarmService.RemainingWork(pActor);
+        if (remaining > .00001f)
+        {
+            pActor.timer_action = remaining;
+            return BehResult.RepeatStep;
+        }
+        if (FamilyFarmService.OnSite(pActor)) pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
         if (!FamilyFarmService.Complete(pActor)) return BehResult.Stop;
         return needs.execute(pActor) == BehResult.Continue ? BehResult.RestartTask : BehResult.Stop;
-    }
-}
-
-/// <summary>播收使用短劳动动作，确保能在对应月份内经营小型家庭田块。</summary>
-public sealed class BehAnimateFamilyFarm : BehaviourActionActor
-{
-    /// <inheritdoc />
-    public override void setupErrorChecks() { base.setupErrorChecks(); null_check_tile_target = true; land_if_hovering = true; }
-    /// <inheritdoc />
-    public override BehResult execute(Actor pActor)
-    {
-        pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
-        pActor.timer_action = FamilyFarmService.RemainingWork(pActor);
-        return BehResult.Continue;
     }
 }

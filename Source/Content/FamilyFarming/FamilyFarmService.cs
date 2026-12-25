@@ -83,7 +83,7 @@ public static partial class FamilyFarmService
         city.data.get(SaveKey, out string json, null);
         var data = json == null ? new FamilyFarmData() : JsonConvert.DeserializeObject<FamilyFarmData>(json);
         if (data == null || !FamilyFarmData.ValidSettings(data.Width, data.Height, data.MaxArea) ||
-            data.Plots == null || data.Grounds == null || data.Retiring == null || data.NextId < 1)
+            data.Crew == null || data.Shifts == null || data.Plots == null || data.Grounds == null || data.Retiring == null || data.NextId < 1)
             throw new InvalidDataException("家庭农田存档无效。");
         state = new FarmState { City = city, Data = data };
         foreach (var plot in data.Plots)

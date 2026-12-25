@@ -101,8 +101,11 @@ Check((bool)Call(manager,"TryEnter",first,traveller),"行者入场");
 object[] location={traveller.id,0L,0L};
 var locate=manager.GetType().GetMethod("TryGetVisitor",Flags);
 Check((bool)locate.Invoke(manager,location),"本地身份");
-var plan=connect.DeclaringType.GetMethod("Descend",Flags|BindingFlags.Static);
-Check((bool)plan.Invoke(null,new object[]{a,location[2]}),"交付寻门任务");
+// 有效横门必须交给正常选址；本地已采空，手动指定的只是第一步考虑探访。
+foreach(var node in ((IDictionary)Read(a,"Resources")).Values)
+    node.GetType().GetField("Depleted",Flags).SetValue(node,true);
+var plan=connect.DeclaringType.GetMethod("ContinueVisit",Flags|BindingFlags.Static);
+Check((bool)plan.Invoke(null,new object[]{manager,a,traveller,location[2],false}),"交付寻门任务");
 Game.Resume();
 Config.paused=false;
 var start=World.world.getCurWorldTime();

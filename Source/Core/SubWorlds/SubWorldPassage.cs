@@ -18,6 +18,8 @@ internal sealed class SubWorldPassage
     public bool Sealed, Ascending;
     /// <summary>主图失效月。零值为固有的上下行通道。</summary>
     public long Until;
+    /// <summary>有人实际走通过这一方向后，后续访客不再重复领取勘探价值。</summary>
+    public bool Surveyed;
     /// <summary>横向连接只负责通行，不提供对方的归属或供养。</summary>
     internal bool Horizontal => Until > 0;
 }
@@ -27,6 +29,9 @@ internal class SubWorldConnections
 {
     /// <summary>真实门和各自的另一端。</summary>
     public List<SubWorldPassage> Doors = new();
+    /// <summary>只记录仍有效的目击者、同行者和本次已越界的采集者。</summary>
+    public Dictionary<long, long> Reports = new();
+    public HashSet<long> Travellers = new();
     /// <summary>实际穿过的追兵数量。</summary>
     public int Pursued;
     /// <summary>跨层追击以真实人物身份和门口为准，存读后复核目的地和封闭状态。</summary>
@@ -100,22 +105,34 @@ internal sealed class SubWorldLayer : SubWorldBattle
 
 internal sealed partial class SubWorldManager
 {
+    /// <summary>计划、实际交接与返程都按当前空间复查门和两端落点。时间以主世界月为准。</summary>
+    internal bool CanTraverse(SubWorldRuntime from, SubWorldPassage gate, out SubWorldRuntime destination)
+    {
+        destination = null;
+        if (from == null || gate == null || gate.Sealed || from.Clock.IsPaused ||
+            from.Connections?.Doors.Contains(gate) != true ||
+            !runtimes.TryGetValue(gate.Destination, out var target) || target.Clock.IsPaused ||
+            target.Evacuating && !gate.Ascending ||
+            gate.Horizontal && (gate.Until <= Content.FortuneWorld.Current.Month || !Available(target) || from.Evacuating) ||
+            !Reciprocal(from, gate, target) || !from.Navigation.IsTerrainPassable(gate.Tile) ||
+            !target.Navigation.IsTerrainPassable(gate.Arrival)) return false;
+        destination = target;
+        return true;
+    }
+
     /// <summary>仅在任务和寻路完成后跨过实际门槛。交接不重复解挂原人物。</summary>
     internal bool Cross(long person, SubWorldPassage gate)
     {
-        if (gate == null || gate.Sealed || !visitors.TryGetValue(person, out var visitor) ||
-            !runtimes.TryGetValue(gate.Destination, out var destination) || destination.Clock.IsPaused || destination.Evacuating && !gate.Ascending ||
-            destination == visitor.Runtime || !destination.AllowsMember(visitor.Actor) ||
-            visitor.Runtime.Connections?.Doors.Contains(gate) != true || !visitor.Actor.isAlive()) return false;
+        if (!visitors.TryGetValue(person, out var visitor) || !CanTraverse(visitor.Runtime, gate, out _)) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
+        if (!visitors.TryGetValue(person, out var current) || current != visitor || !visitor.Valid ||
+            !visitor.Actor.isAlive() || !CanTraverse(visitor.Runtime, gate, out var destination) ||
+            !destination.AllowsMember(visitor.Actor)) return false;
         var from = visitor.Runtime;
         var old = visitor.Local;
         var movement = old.GetComponent<SubWorldMovement>();
-        if (from.Connections?.Doors.Contains(gate) != true || gate.Sealed ||
-            gate.Horizontal && (gate.Until <= Content.FortuneWorld.Current.Month || !Available(destination) || from.Evacuating) ||
-            !Reciprocal(from, gate, destination) || !from.Owns(from.WorldKey, old.GetComponent<SubWorldActor>().LocalId, person) ||
-            movement.CurrentTileIndex != gate.Tile || !from.Navigation.IsTerrainPassable(gate.Tile) ||
-            !destination.Navigation.IsTerrainPassable(gate.Arrival)) return false;
+        if (!from.Owns(from.WorldKey, old.GetComponent<SubWorldActor>().LocalId, person) ||
+            movement.CurrentTileIndex != gate.Tile) return false;
         bool follow = cameraNavigator.IsFollowing(old);
         Entity next = destination.AddActor(visitor.Actor.asset.id, destination.GetTileCenter(gate.Arrival),
             old.GetComponent<SubWorldVisual>(), new SubWorldMovement(movement.MoveSpeedTilesPerSecond, gate.Arrival),
@@ -172,6 +189,7 @@ internal sealed partial class SubWorldManager
         destination.GateRippleAt = destination.Clock.LocalTime;
         if (gate.Horizontal)
         {
+            gate.Surveyed = true;
             Content.OpportunityWorld.Current.Evolution.Crossings++;
             Testing.ExperimentSession.Current?.Add("space.cross");
         }
@@ -207,9 +225,7 @@ internal sealed partial class SubWorldManager
             if (space.Connections == null) continue;
             foreach (var door in space.Connections.Doors)
             {
-                if (door.Sealed || !runtimes.TryGetValue(door.Destination, out var next) || next.Clock.IsPaused ||
-                    !space.Navigation.IsTerrainPassable(door.Tile) || !next.Navigation.IsTerrainPassable(door.Arrival) ||
-                    !visited.Add(door.Destination)) continue;
+                if (!CanTraverse(space, door, out var next) || !visited.Add(door.Destination)) continue;
                 queue.Enqueue((next, first ?? door));
             }
         }

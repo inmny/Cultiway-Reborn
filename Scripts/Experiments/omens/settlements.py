@@ -4,8 +4,8 @@ from pathlib import Path
 from natural import trace, run
 
 
-def survey(text, multiplier):
-    source = trace(text).replace('scale.multiplier = 150;', f'scale.multiplier = {multiplier};')
+def survey(text, multiplier, students=0, failure_year=0):
+    source = trace(text,students=students).replace('scale.multiplier = 150;', f'scale.multiplier = {multiplier};')
     source = source.replace('using Cultiway.Core;', '''using Cultiway.Core;
 using Cultiway.Content.FamilyFarming;
 using System.Collections.Generic;''')
@@ -52,6 +52,24 @@ ExperimentSession session = null;''').replace('    Record();\n    var scene', ''
           return new {entry,asset=gate?.asset?.id,owner=gate?.kingdom!=null,room=Field("InstanceId"),template=Field("TemplateId")};
         }).ToArray();
     int Bytes(object o)""").replace('var data = new {villages','var data = new {portals,villages')
+    if failure_year:
+        source=source.replace('var villages=new List<object>();', 'var villages=new List<object>();long stressed=0;')
+        source=source.replace('reportAt+=WorldCalendar.DaySeconds*360;', '''
+            if(stressed==0 && session.Elapsed>=WorldCalendar.DaySeconds*360d*__YEAR__){
+                var lives=(System.Collections.IDictionary)Read(current,"Lifetimes");
+                var rooms=((System.Collections.IEnumerable)AccessTools.Property(manager.GetType(),"Worlds").GetValue(manager)).Cast<object>();
+                long Id(object room)=>(long)AccessTools.Property(room.GetType(),"InstanceId").GetValue(room);
+                var selected=rooms.Where(w=>AccessTools.Property(w.GetType(),"Layer")?.GetValue(w)!=null &&
+                    (long)AccessTools.Property(w.GetType(),"EntranceId").GetValue(w)>0 && lives.Contains(Id(w)))
+                    .OrderByDescending(w=>((System.Collections.IDictionary)AccessTools.Property(w.GetType(),"Animals").GetValue(w)).Count)
+                    .FirstOrDefault();
+                if(selected!=null){
+                    stressed=Id(selected);
+                    AccessTools.Field(lives[stressed].GetType(),"Health").SetValue(lives[stressed],.04d);
+                }
+            }
+            reportAt+=WorldCalendar.DaySeconds*360;'''.replace('__YEAR__',str(failure_year)))
+        source=source.replace('new {portals,villages','new {stressed,portals,villages')
     return source + '''
 public static class Survey
 {
@@ -68,6 +86,7 @@ public static class Survey
         Count(deaths,pType.ToString());
         if(pType==AttackType.Other){
             var source=AccessTools.Field(typeof(Actor),"attackedBy").GetValue(__instance) as BaseSimObject;
+            if(source?.a!=null)Count(jobs,"other.yearSource."+WorldCalendar.Year(World.world.getCurWorldTime())+"."+source.a.asset.id);
             Count(jobs,"other."+(source?.a?.asset?.id??"no_actor"));
             Count(jobs,"other.year."+WorldCalendar.Year(World.world.getCurWorldTime()));
         }
@@ -93,11 +112,16 @@ if __name__ == '__main__':
     cli.add_argument('years', type=int)
     cli.add_argument('--name', default='default')
     cli.add_argument('--fixed', action='store_true')
+    cli.add_argument('--students',type=int,default=0,help='额外受控条件，复用自然天象实验的初始修士')
+    cli.add_argument('--failure-year',type=int,default=0,help='受控实验，指定年将动物最多的一处根空间健康降到百分之四')
     args = cli.parse_args()
+    if min(args.day,args.multiplier,args.years)<=0 or args.students<0 or not 0 <= args.failure_year < args.years:
+        cli.error('时间与倍率必须为正，人数不可为负')
     plan = dict(mode='prepared',seconds=args.years*360*args.day,daySeconds=args.day,timeout=3600,
                 sample=360*args.day,detail=2,save=True,largeStep=not args.fixed,fixedStep=args.fixed,
                 seed=66534,speed='x40')
-    result=run(plan,args.sample,args.output,args.name,setup=lambda s:survey(s,args.multiplier))
+    result=run(plan,args.sample,args.output,args.name,setup=lambda s:survey(s,args.multiplier,args.students,args.failure_year))
+    (args.output/'conditions.txt').write_text(f"students={args.students}\nfailure_year={args.failure_year}\n",encoding='utf8')
     (args.output/'speed.txt').write_text(str(args.multiplier),encoding='utf8')
     print(result['closing'],result['run']['steps'],result['decays'],result['deaths'],result['food'],
           result['run']['samples'][-1]['values']['population'])

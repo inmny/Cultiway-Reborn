@@ -265,6 +265,20 @@ internal sealed partial class SubWorldRuntime
             node.Integrity = 0;
             node.Removed = true;
         }
+        if (Connections != null && Connections.Travellers.Contains(entity.GetComponent<SubWorldActor>().SourceActorId))
+        {
+            long source = entity.GetComponent<SubWorldActor>().SourceActorId;
+            var person = World.world.units.get(source);
+            Content.OpportunityWorld.Current.Evolution.Imports++;
+            Content.SubWorlds.SubWorldSimulation.Spread(this, person);
+            if (Chronicles.WorldChronicle.CanWrite(person))
+            {
+                var form = new Content.Crafting.NaturalForm(resource.Form);
+                Chronicles.WorldChronicle.Book.Append(new Chronicles.Fact(Chronicles.WorldChronicle.Stamp(person),
+                    "Gather", new[] { Chronicles.WorldChronicle.ActorRef(person), Chronicles.WorldChronicle.Place(InstanceId) },
+                    form.Valid ? form.Name : resource.Material, 1, $"visit/{source}/{InstanceId}"));
+            }
+        }
         resource.Depleted = true;
         resource.Harvests++;
         resource.Progress = 0;
@@ -293,7 +307,18 @@ internal sealed partial class SubWorldRuntime
         }
         else if (plan == ActorTaskPlan.Gather && result != ActorTaskResult.Cancelled)
         {
-            if (Automatic) TryWithdraw(actor);
+            if (Automatic)
+            {
+                bool more = false;
+                if (!Evacuating && Connections != null && TryGetActor(actor, out var visitor))
+                {
+                    var person = World.world.units.get(visitor.GetComponent<SubWorldActor>().SourceActorId);
+                    if (person?.isAlive() == true && !Connections.Travellers.Contains(person.id))
+                        more = Content.SubWorlds.SubWorldSimulation.ContinueVisit(ModClass.I.SubWorldManager,
+                            this, person, actor, afterHarvest: true);
+                }
+                if (!more) TryWithdraw(actor);
+            }
             TaskFeedback?.Invoke(actor, result == ActorTaskResult.Completed ? "Gathered" :
                 Resources.TryGetValue((int)target, out var resource) && resource.Depleted ? "Depleted" : "GatherFailed");
         }

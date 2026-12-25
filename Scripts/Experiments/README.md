@@ -349,3 +349,7 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 ```
 
 后面三个数依次为每日秒数、实验倍率和年数。实验覆盖游戏速度档的倍率，实际倍率见 `speed.txt`。用 `run.elapsed` 和 `run.steps` 复核实际逻辑步。比较单个居民的代谢次数前须确认他在窗口内一直存活。死亡的最后攻击者只作为线索。用 `records` 首末两次 `trend` 差统计连接，`rows.Linked` 数的是响应端，不能当穿越次数。存档大小合计 `sample-0` 下的游戏文件，排除实验描述 `sample.json`。
+
+同档补充条件可用 `--students 18` 为样本里最先找到的十八名成年居民赋予金丹初始身份，或用 `--failure-year 36` 在指定年将一处动物最多的有门根空间健康降至 4%。之后由原有寿命流程决定封闭、撤离和回收。受控条件单独记录在 conditions.txt，结果中 stressed 为被干预的实例号，零表示没有找到目标。两类实验不能计为普通居民的自然长跑。
+
+[工时](omens/shifts.script)、[大人口段](omens/food_scale.script)、[崩塌迁移](omens/migration.script)与[订单选址](omens/expedition.script)使用 omens/verify.py 和同一份带聚落及奇观的样本。订单场景只预置门、角色和材料条件，不设置人物任务。对照需同时检查人物轨迹、两地实际剩余资源、原身份返还与收获回执。

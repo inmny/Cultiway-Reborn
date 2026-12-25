@@ -193,15 +193,17 @@ internal sealed partial class OpportunityWorld
                 room.Dormant = room.Quiet && month - state.Idle >= 24 && room.Animals.Count == 0;
                 continue;
             }
+            bool prepared = manager.PrepareMigration(room);
             var occupants = manager.GetVisitors(room).ToArray();
             foreach (var (actor, local) in occupants)
-                if (!room.Tasks.IsRunning(local, ActorTaskPlan.Withdraw) && room.Combat?.Engaged(local) != true)
+                if (!room.Animals.ContainsKey(local) && !room.Tasks.IsRunning(local, ActorTaskPlan.Withdraw) && room.Combat?.Engaged(local) != true)
                     room.TryWithdraw(local);
             if (month < state.Deadline)
             {
                 Erode(room, state);
                 continue;
             }
+            if (!prepared) continue;
             // 取值后才释放。无出口的动物和数据户由管理器的统一归还与难民登记处理。
             var ground = World.world.GetTile(room.Anchor.X, room.Anchor.Y);
             var site = Sites.Values.FirstOrDefault(s => s.Space == room.InstanceId);

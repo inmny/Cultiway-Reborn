@@ -19,10 +19,23 @@ foreach(int size in new[]{100,100000000})
     var watch=System.Diagnostics.Stopwatch.StartNew();
     for(int i=0;i<1000;i++)Record("MonthlyFood",city);
     watch.Stop();
+    int year=WorldCalendar.Year(now);
+    var serial=(Array)Record("Plan",ledger,year,false);
+    var parallel=(Array)Record("Plan",ledger,year,true);
+    Check(serial.Length==parallel.Length&&serial.Length==1,"展开了同质人口段");
+    foreach(string k in new[]{"Labour","Students","Births"})
+        Check(Equals(Read(serial.GetValue(0),k),Read(parallel.GetValue(0),k)),"串并行不一致 "+k);
+    int labour=(int)Read(parallel.GetValue(0),"Labour");
+    Check(labour==size,"成年劳动人数");
     Record("Feed",null,ledger);
+    var packed=(string)Record("Encode",ledger);
+    var restored=Record("Decode",packed);
+    var person=((IList)Read(restored,"Residents"))[0];
+    Check((int)Read(person,"People")==size,"人数回读");
+    int bytes=System.Text.Encoding.UTF8.GetByteCount(packed);
     var row=((IList)Read(ledger,"Residents"))[0];
     var after=Convert.ToDouble(Read(row,"Nutrition"));
     Check(after==100-4*model.subspecies.getMetabolicRate()&&World.world.units.Count==actors,"四次代谢或错误显化");
-    results.Add(new{size,goal,after,actors,ms=watch.Elapsed.TotalMilliseconds});
+    results.Add(new{size,goal,after,actors,labour,bytes,ms=watch.Elapsed.TotalMilliseconds});
 }
 return results;

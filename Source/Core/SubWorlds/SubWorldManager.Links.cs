@@ -63,6 +63,10 @@ internal sealed partial class SubWorldManager
         {
             var doors = room.Connections?.Doors;
             if (doors == null) continue;
+            var reports = room.Connections.Reports;
+            if (reports.Count > 0)
+                foreach (var key in reports.Where(item => item.Value <= month).Select(item => item.Key).ToArray())
+                    reports.Remove(key);
             for (int i = doors.Count - 1; i >= 0; i--)
             {
                 var gate = doors[i];

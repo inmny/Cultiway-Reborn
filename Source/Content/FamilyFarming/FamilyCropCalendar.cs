@@ -47,15 +47,22 @@ public static class FamilyCropCalendar
         return 12;
     }
 
+    /// <summary>已成熟作物的可交工月份。未登记季型时使用普通麦收期。</summary>
+    internal static bool InSeason(Building crop, int month)
+    {
+        if (crop?.asset.wheat != true) return false;
+        int season = Season(crop);
+        return season == 0 ? FarmSeasonRules.HarvestMonth(month) :
+            FarmSeasonRules.CanHarvest(season, Age(crop), month);
+    }
+
     /// <summary>成熟并到了对应月份才能收割，内城最后收获由退耕规则另行判断。</summary>
     /// <param name="crop">准备收割的作物。</param>
     public static bool Ready(Building crop)
     {
         if (crop?.asset.wheat != true || !crop.isUsable()) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return crop.component_wheat.isMaxLevel();
-        int season = Season(crop);
-        return season == 0 ? crop.component_wheat.isMaxLevel() && FarmSeasonRules.HarvestMonth(Date.getCurrentMonth()) :
-            FarmSeasonRules.CanHarvest(season, Age(crop), Date.getCurrentMonth());
+        return (Season(crop) != 0 || crop.component_wheat.isMaxLevel()) && InSeason(crop, Date.getCurrentMonth());
     }
     /// <summary>按月龄更新原版外观，不再使用原版每级五十秒的生长速度。</summary>
     /// <param name="crop">原版麦类建筑。</param>

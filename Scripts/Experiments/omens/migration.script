@@ -1,0 +1,36 @@
+// 从相同初始档造一次受控断供。入口仍在，主人、契约兽和其余原生居民同时面临撤离。
+await Load(@"__SAMPLE__");
+var space=((IEnumerable)Read(manager,"Worlds")).Cast<object>().Where(x=>(long)Read(x,"EntranceId")>0)
+    .OrderByDescending(x=>((IDictionary)Read(x,"Animals")).Count).First();
+int herd=((IDictionary)Read(space,"Animals")).Count;
+Check(herd>=2,"样本原生群落不足");
+var gate=World.world.buildings.get((long)Read(space,"EntranceId")).current_tile;
+var keeper=Human(gate,XianLevels.Jindan,"归客").Base;
+long id=(long)Read(space,"InstanceId");
+Check((bool)Call(manager,"TryEnter",id,keeper),"主人入场");
+var cost=T("SubWorlds.Habitat").GetMethod("Cost",F);
+int LoadOf(string name)=>(int)cost.Invoke(null,new object[]{AssetManager.actor_library.get(name)});
+Check(LoadOf("dragon")>LoadOf("rabbit"),"大型动物无额外负担");
+fortune.Month++;
+Call(events,"Maintain",fortune,manager);
+var state=((IDictionary)Read(events,"Lifetimes"))[id];
+Put(state,"Health",.05d);
+Call(events,"Transition",space,state,gate,fortune.Month,false);
+for(int i=0;i<=herd/4;i++)Call(manager,"PrepareMigration",space);
+var travellers=(IDictionary)Read(manager,"visitors");
+var native=travellers.Values.Cast<object>().Where(v=>Read(v,"Runtime")==space).Select(v=>(Actor)Read(v,"Actor")).Where(a=>a!=keeper).ToArray();
+Check(native.Length==herd,"显化缺失或重复");
+var pet=native[0];
+// 仅预置已签订的双方存档关系，检验崩塌全过程能否保留同一对身份。
+pet.data.set("Cultiway.Bond.Partner",keeper.id);
+keeper.data.set("Cultiway.Bond.Partner",pet.id);
+keeper.data.set("Cultiway.Bond.Keeper",true);
+var before=native.Select(a=>a.id).ToArray();
+fortune.Month=(long)Read(state,"Deadline");
+Call(events,"Retire",manager,1001000d);
+Check(keeper.isAlive()&&!travellers.Contains(keeper.id),"访客未归");
+Check(native.All(a=>a.isAlive()&&!travellers.Contains(a.id)&&!a.current_tile.Type.damage_units)&&before.SequenceEqual(native.Select(a=>a.id)),"生灵身份或落点异常");
+Check(keeper.current_tile==pet.current_tile&&T("YaoBeasts.SpiritBond").GetMethod("Other",F).Invoke(null,new object[]{keeper})==pet,"契约丢失或分离");
+int landings=native.Select(a=>a.current_tile.tile_id).Distinct().Count();
+Check(landings>1,"群落堆叠");
+return new{herd,landings,pet=pet.id,keeper=keeper.id,dragon=LoadOf("dragon"),rabbit=LoadOf("rabbit")};

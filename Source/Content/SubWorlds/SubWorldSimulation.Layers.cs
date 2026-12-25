@@ -152,6 +152,8 @@ internal sealed partial class SubWorldSimulation
             var b = rooms[candidate.B];
             if (!manager.Link(a, b, month + candidate.Duration)) continue;
             report.OpenedLinks++;
+            Spread(a);
+            Spread(b);
             paired(a);
             paired(b);
             return;
@@ -166,6 +168,8 @@ internal sealed partial class SubWorldSimulation
                 !a.Navigation.IsTerrainPassable(door.Tile) || !b.Navigation.IsTerrainPassable(other.Tile)) continue;
             door.Until = other.Until = month + candidate.Duration;
             report.RenewedLinks++;
+            Spread(a);
+            Spread(b);
             paired(a);
             paired(b);
             return;
@@ -180,27 +184,30 @@ internal sealed partial class SubWorldSimulation
         int tile = entity.GetComponent<SubWorldMovement>().CurrentTileIndex;
         var exit = layer.Doors.FirstOrDefault(d => d.Tile == tile && !d.Sealed &&
             !d.Ascending && (d.Destination != space.Layer?.Parent || d.Destination == 0));
-        if (exit == null || !Unfold(manager, space, exit) || !manager.Cross(actor.id, exit)) return false;
+        if (exit == null) return false;
+        if (exit.Horizontal)
+        {
+            // 抵达前订单、占用和开门期限都可能变化。取消上一段意图后重新选择，不盲目穿门。
+            if (layer.Travellers.Contains(actor.id)) return false;
+            var latest = Choose(manager, space, actor, true);
+            if (latest.Via != exit || latest.Value <= 0)
+                return ContinueVisit(manager, space, actor, local);
+        }
+        if (!Unfold(manager, space, exit) || !manager.Cross(actor.id, exit)) return false;
         var target = manager.Get(exit.Destination);
         if (!manager.TryGetVisitor(actor.id, out _, out long id)) return true;
-        if (!GatherOrTravel(target, id, exit.Horizontal)) target.TryWithdraw(id);
+        if (exit.Horizontal) target.Battle.Travellers.Add(actor.id);
+        if (!ContinueVisit(manager, target, actor, id)) target.TryWithdraw(id);
         return true;
     }
 
-    /// <summary>优先认领最短的可采工位，采空时选择可行的下行通道。</summary>
-    private static bool GatherOrTravel(SubWorldRuntime space, long actor, bool crossed = false)
-    {
-        foreach (var pair in space.Resources.OrderBy(p => p.Value.EntrySteps))
-            if (!pair.Value.Depleted && space.TryGather(actor, pair.Key)) return true;
-        return !crossed && Descend(space, actor);
-    }
-
+    /// <summary>已知地点没有可用目标时才尝试未展开的下层，横门统一由供需评估选择。</summary>
     private static bool Descend(SubWorldRuntime space, long actor)
     {
         var layer = space.Connections;
         if (layer == null) return false;
-        foreach (var door in layer.Doors.OrderByDescending(d => d.Horizontal))
-            if (!door.Sealed && !door.Ascending && (door.Destination == 0 || door.Destination != space.Layer?.Parent) &&
+        foreach (var door in layer.Doors)
+            if (!door.Horizontal && !door.Sealed && !door.Ascending && (door.Destination == 0 || door.Destination != space.Layer?.Parent) &&
                 space.Navigation.IsTerrainPassable(door.Tile) && space.Tasks.TryStart(ActorTaskPlan.Roam, actor, door.Tile))
                 return true;
         return false;

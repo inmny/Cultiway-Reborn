@@ -285,6 +285,8 @@ internal sealed partial class SubWorldManager
                 var fallback = Alternate(space,instanceId);
                 if (fallback == null)
                 {
+                    // 已通过整支落脚点预检，继承本次撤离，原生动物沿用同一安置规则。
+                    if (runtime.Evacuating) space.Evacuating = true;
                     if (!ReleaseTree(space)) return false;
                     continue;
                 }

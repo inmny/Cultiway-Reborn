@@ -25,6 +25,15 @@ public static partial class FamilyFarmService
     /// <summary>复种面积写在原版作物上，建筑损毁、被收割或被占领时跟随同一株作物。</summary>
     private const string StandsKey = "cw.farm.stands";
 
+    /// <summary>个人与家庭批次用同一农历与田契交工，建档时恢复旧作物才直接使用 Sow。</summary>
+    internal static bool Plant(FarmState state, WorldTile tile, int month, int units)
+    {
+        if (IsPrivate(state.City) && (!state.Land.ContainsKey(Cell(tile)) || !CanFarm(state, tile))) return false;
+        int season = FarmSeasonRules.SowingSeason(month);
+        return (!KingdomPolicyService.Has(state.City, KingdomPolicyCard.SeasonalFarming) || season != 0) &&
+               Sow(tile, units, season);
+    }
+
     internal static bool Sow(WorldTile tile, int units, int season = 0, int age = 0)
     {
         if (units <= 0 || !tile.Type.farm_field || tile.hasBuilding() || tile.isOnFire()) return false;
@@ -59,13 +68,44 @@ public static partial class FamilyFarmService
         if (remaining == 0) crop.extractResources(actor);
     }
 
-    /// <summary>单次收割占一个工次，未收完的部分继续随地块保存。</summary>
-    internal static void HarvestGrain(Actor actor, Building crop)
+    /// <summary>麦株只从这里核销。背包和城仓共用末批肥料、剩余容量和工次，不让半批消耗整株。</summary>
+    internal static int Reap(Building crop, Actor worker, int limit, ref int shifts)
     {
-        int amount = Math.Min(Bundle(crop), Yield(crop));
-        if (amount <= 0) return;
-        Cut(crop, amount, actor);
+        if (crop?.asset.wheat != true || !crop.isUsable()) return 0;
+        int bundle = Bundle(crop), available = Yield(crop);
+        int amount = Crafting.Workload.Deliverable(available, limit, shifts, bundle);
+        if (amount == 0) return 0;
+        int bonus = 0;
+        if (amount == available && FamilyCropFertilizer.IsFertilized(crop))
+        {
+            if (limit - amount < bundle) return 0;
+            bonus = FamilyCropFertilizer.CollectBonus(crop);
+        }
+        Cut(crop, amount, worker);
+        shifts -= 1 + (amount - 1) / bundle;
+        return amount + bonus;
+    }
+
+    /// <summary>统一检查收获资格。退耕田只允许最后一茬，仓储和背包均须实收。</summary>
+    internal static bool Harvestable(FarmState state, WorldTile tile, Building crop)
+    {
+        if (crop?.asset.wheat != true || !crop.isUsable() || crop.current_tile != tile ||
+            !crop.component_wheat.isMaxLevel() || Yield(crop) == 0) return false;
+        int cell = Cell(tile);
+        if (state.Data.Retiring.TryGetValue(cell, out long final)) return final == crop.id;
+        return FamilyCropCalendar.Ready(crop) && (!IsPrivate(state.City) ||
+            state.Land.ContainsKey(cell) && CanFarm(state, tile));
+    }
+
+    /// <summary>单次收割占一个工次，未收完的部分继续随地块保存。</summary>
+    internal static bool HarvestGrain(Actor actor, Building crop)
+    {
+        int shifts = 1;
+        int amount = Reap(crop, actor, int.MaxValue, ref shifts);
+        if (amount == 0) return false;
         actor.addToInventory(HarvestResource(actor.city), amount);
+        Core.Testing.ExperimentSession.Current?.Add("farm.carried", amount);
+        return true;
     }
 
     /// <summary>产权切换保留在田作物，停止季节制时从当前外观继续原版生长。</summary>

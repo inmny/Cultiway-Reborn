@@ -171,6 +171,9 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         long person = entity.GetComponent<SubWorldActor>().SourceActorId;
         if (person > 0 && (Layer != null || IndependentBattle != null))
         {
+            Battle.Travellers.Remove(person);
+            Battle.Following.Remove(person);
+            Battle.Arrival.Remove(person);
             Battle.Effects.Remove(person);
             Battle.Recovery.Remove(person);
             Battle.Shields.Remove(person);
@@ -179,8 +182,6 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         }
         if (Layer != null)
         {
-            Layer.Following.Remove(person);
-            Layer.Arrival.Remove(person);
             Layer.Returning.Remove(person);
             Layer.InterruptedHarvest.Remove(person);
         }

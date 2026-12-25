@@ -1,3 +1,4 @@
+using System.Linq;
 using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
@@ -292,14 +293,30 @@ internal sealed partial class SubWorldManager
     {
         if (visitors.Count == 0) return true;
         var returns = new List<(Visitor Visitor, WorldTile Landing)>();
+        var reserved = new HashSet<int>();
         foreach (Visitor visitor in visitors.Values)
         {
             if (visitor.Runtime != runtime) continue;
             WorldTile landing = GetLanding(visitor);
             if (!clearing && landing == null) return false;
+            if (!clearing && runtime.Evacuating && Native(visitor) &&
+                !Content.YaoBeasts.SpiritBond.Bound(visitor.Actor))
+                landing = HabitatLanding(visitor.Actor, landing, reserved);
             returns.Add((visitor, landing));
         }
-        foreach (var item in returns) Return(item.Visitor, item.Landing);
+        // 先回主人，同行灵兽在主人已落地时再选位置。只在全体预检成功之后提交。
+        foreach (var item in returns.OrderBy(x => !clearing && !Content.YaoBeasts.SpiritBond.IsKeeper(x.Visitor.Actor)))
+        {
+            var actor = item.Visitor.Actor;
+            var landing = item.Landing;
+            bool migrating = !clearing && runtime.Evacuating && Native(item.Visitor);
+            if (migrating && !Content.YaoBeasts.SpiritBond.IsKeeper(actor) &&
+                Content.YaoBeasts.SpiritBond.Other(actor) is { current_tile: { } point } keeper && !IsAway(keeper))
+                landing = FindGround(point.x, point.y) ?? landing;
+            Return(item.Visitor, landing);
+            if (migrating)
+                Content.OpportunityWorld.Current.ArriveWild(actor, landing);
+        }
         return true;
     }
 
@@ -324,7 +341,7 @@ internal sealed partial class SubWorldManager
         {
             if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius) continue;
             WorldTile tile = World.world.GetTile(x + dx, y + dy);
-            if (tile != null && tile.Type.ground && !tile.Type.block && !tile.Type.damage_units) return tile;
+            if (tile != null && tile.Type.ground && !tile.Type.block && !tile.Type.damage_units && !tile.isOnFire()) return tile;
         }
         return null;
     }

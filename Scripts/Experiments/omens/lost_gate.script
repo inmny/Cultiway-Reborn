@@ -24,6 +24,11 @@ Check((bool)Read(home,"Evacuating"),"失联未停用");
 long deadline=(long)Read(live[id],"Deadline");
 Check(deadline==fortune.Month+12,"撤离期限错误");
 fortune.Month=deadline;
-Call(events,"Retire",manager,100010d);
+int residents=((IDictionary)Read(home,"Animals")).Count;
+int migrated=(int)Read(Read(events,"Evolution"),"Migrated");
+for(int batch=0;batch<=residents/4;batch++)
+    Call(events,"Retire",manager,100010d+batch*2);
+int travelled=(int)Read(Read(events,"Evolution"),"Migrated")-migrated;
+Check(travelled>=residents,"原生动物丢失");
 Check(!live.Contains(id)&&!((IEnumerable)Read(manager,"Worlds")).Cast<object>().Contains(home),"门址失效未回收");
-return new{id,original,months=3,grace=12,retired=true};
+return new{residents,travelled,id,original,months=3,grace=12,retired=true};

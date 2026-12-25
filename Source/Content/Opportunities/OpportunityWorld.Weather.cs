@@ -29,7 +29,7 @@ internal sealed partial class OpportunityWorld
             }
             if (rule.Has(Gift.Dirty)) segment.Purity = Mathf.Max(0, segment.Purity - dose * .09f);
             if (rule.Has(Gift.Hot)) segment.CurrentAmount = Mathf.Max(0, segment.CurrentAmount - dose * segment.Capacity * .12f);
-            if (sky.Receipt != null)
+            if (sky?.Receipt != null)
             {
                 sky.Receipt.Purity += segment.Purity - before;
                 sky.Receipt.Drained += amount - segment.CurrentAmount;
@@ -61,6 +61,21 @@ internal sealed partial class OpportunityWorld
         var where = sky.Point(next);
         var tile = World.world.GetTile((int)where.x, (int)where.y);
         if (tile == null) return;
+        Respond(tile, where, sky.Direction, danger, effects, sky);
+    }
+
+    /// <summary>迁徙按真实落脚点通知。避险借用已有天气应对，仍须具备行动资格。</summary>
+    internal void ArriveWild(Actor actor, WorldTile tile)
+    {
+        if (!actor.isAlive() || tile == null) return;
+        Evolution.Migrated++;
+        if (YaoBeasts.SpiritBond.Bound(actor) || SubWorlds.Habitat.Cost(actor.asset) < 4) return;
+        Announce("Migration", tile);
+        Respond(tile, new Vector2(tile.x, tile.y), Vector2.right, true, default);
+    }
+
+    private void Respond(WorldTile tile, Vector2 where, Vector2 direction, bool danger, Gift effects, Sky sky = null)
+    {
         int accepted = 0;
         foreach (var actor in Finder.getUnitsFromChunk(tile, 2, 17).Take(48))
         {
@@ -73,7 +88,7 @@ internal sealed partial class OpportunityWorld
             if (danger)
             {
                 var d = (actor.current_position - where).normalized;
-                if (d.sqrMagnitude < .1f) d = -sky.Direction;
+                if (d.sqrMagnitude < .1f) d = -direction;
                 var end = actor.current_position + d * 9;
                 aim = World.world.GetTile((int)end.x, (int)end.y);
             }
@@ -81,7 +96,7 @@ internal sealed partial class OpportunityWorld
                 !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, aim)) continue;
             if (!MainWorldActorTasks.Instance.TryJourney(actor, aim, !danger, _ => { })) continue;
             if (danger) Evolution.Escapes++; else Evolution.Visits++;
-            if (sky.Receipt != null)
+            if (sky?.Receipt != null)
             {
                 if (danger) sky.Receipt.Escapes++; else sky.Receipt.Visits++;
             }

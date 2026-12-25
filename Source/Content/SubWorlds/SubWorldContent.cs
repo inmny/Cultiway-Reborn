@@ -45,17 +45,14 @@ internal static class SubWorldContent
                 var pool = ground.biome_asset?.pot_units_spawn;
                 IReadOnlyList<string> animals = pool is { Count: > 0 } ? pool : form.Ore ? RockAnimals : ForestAnimals;
                 var random = new Random(RegionLayout.Fork(pair.Value.Seed, 19));
-                string species = animals[random.Next(animals.Count)];
-                if (runtime.Layer != null && used.Count == 0)
-                {
-                    var natural = Const.YaoSetting.AwakeningSpeciesIds.Where(key =>
-                        AssetManager.actor_library.get(key) is { has_sprite_renderer: true, force_ocean_creature: false }).ToArray();
-                    if (natural.Length > 0) species = natural[random.Next(natural.Length)];
-                }
-                var animal = AssetManager.actor_library.get(species);
-                if (animal == null || animal.civ || !animal.has_sprite_renderer || animal.force_ocean_creature)
-                    species = "sheep";
-                int number = Math.Min(patch.Count / 24, random.Next(1, 4));
+                int part = runtime.Layer == null ? -1 : Array.IndexOf(runtime.Layer.Layout.Parts, pair.Value);
+                int capacity = part >= 0 && runtime.Layer.Layout.Composition != null
+                    ? Math.Max(1, Mathf.FloorToInt(Habitat.Capacity(runtime.Layer.Layout, part)))
+                    : patch.Count / 24;
+                string species = Habitat.Choose(animals, capacity, random);
+                if (species == null) continue;
+                int cost = Habitat.Cost(AssetManager.actor_library.get(species));
+                int number = Math.Min(capacity / cost, Math.Min(patch.Count / 24, random.Next(1, 4)));
                 for (int i = 0; i < number; i++)
                 {
                     int index = random.Next(patch.Count);

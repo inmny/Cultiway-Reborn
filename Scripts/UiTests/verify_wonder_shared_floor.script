@@ -70,6 +70,12 @@ var state=State(Id(second));
 state.GetType().GetField("Health",Flags).SetValue(state,.06d);
 Call(current,"Transition",second,state,anchor,calendar.Month,false);
 calendar.Month=(long)Read(state,"Deadline");
-Call(current,"Retire",manager,1e9);
+int dependants=((IDictionary)Read(child,"Animals")).Count;
+int animals=dependants+((IDictionary)Read(second,"Animals")).Count;
+int initial=(int)Read(Read(current,"Evolution"),"Migrated");
+for(int i=0;i<=animals/4&&Worlds().Any(w=>Id(w)==Id(second));i++)
+    Call(current,"Retire",manager,1e9+2*i);
+int arrivals=(int)Read(Read(current,"Evolution"),"Migrated")-initial;
+Check(arrivals>=animals,"孤立分支生灵未全部安置");
 Check(!Worlds().Any(w=>Id(w)==shared||Id(w)==Id(second)),"孤立子层未随最后一个入口释放");
-return new {first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length,retired=Read(Read(current,"Evolution"),"Retired")};
+return new {animals,dependants,arrivals,first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length,retired=Read(Read(current,"Evolution"),"Retired")};
