@@ -14,7 +14,7 @@ for(int n=0;n<200;n++)upkeep.Invoke(null,new object[]{probe,2d,1d,1d});
 Check((double)Read(probe,"Health")>.99 && Math.Abs(24+(double)Read(probe,"Received")-(double)Read(probe,"Spent")-(double)Read(probe,"Stock"))<.0001,"恢复收支");
 Put(life,"Stock",0d);
 Put(life,"Health",.069d);
-Call(events,"Transition",space,life,door,fortune.Month);
+Call(events,"Transition",space,life,door,fortune.Month,false);
 Check((bool)Read(space,"Evacuating")&&(int)Read(life,"Stage")==3,"危界");
 long until=(long)Read(life,"Deadline");
 var blocked=Human(World.world.GetTile(door.x,door.y-1),1,"谢留");

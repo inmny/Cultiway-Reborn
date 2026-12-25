@@ -26,7 +26,7 @@ internal static class SimulationTime
     {
         double now = Now;
         LogicSeconds = (float)Math.Max(0, now - lastLogicTime);
-        Months = LogicSeconds > 0 ? (int)Math.Max(0, WorldCalendar.MonthIndex(now) - WorldCalendar.MonthIndex(lastLogicTime)) : 0;
+        Months = WorldCalendar.Interval(lastLogicTime, now - lastLogicTime).Due(30);
         lastLogicTime = now;
         var session = Testing.ExperimentSession.Current;
         session?.Add("clock.seconds", LogicSeconds);

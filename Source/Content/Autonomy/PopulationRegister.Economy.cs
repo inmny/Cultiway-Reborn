@@ -85,6 +85,24 @@ internal static partial class PopulationRegister
         actor.justAte();
     }
 
+    /// <summary>外出的居民先吃自带口粮。尚无食物且能够自主行动时才发起一次回村寻路。</summary>
+    internal static void SeekMeal(Actor actor)
+    {
+        var city = actor.city;
+        if (actor.inventory.getResource("wheat") > 0 && actor.subspecies.getAllowedFoodByDiet().Contains("wheat"))
+        {
+            actor.takeFromInventory("wheat", 1);
+            actor.addNutritionFromEating((int)WheatValue, pSetJustAte: true);
+            return;
+        }
+        var runner = Core.ActorAI.MainWorldActorTasks.Instance;
+        if (runner.Owns(actor) || actor.isWarrior() || actor.has_attack_target ||
+            !VillageDutyService.CanChangeAssignment(actor) || city.getTile() is not { } home ||
+            !actor.current_tile.isSameIsland(home) || !city.hasSuitableFood(actor.subspecies) && Local(city).Flour < 1) return;
+        // 不从远处扣仓。抵达同一城市的有效地格后由下一次代谢或原版进食认领。
+        runner.TryJourney(actor, home, false, _ => { });
+    }
+
     /// <summary>空床、粮食缺口和就业共同决定扩建与迁居。保留一季准备时间。</summary>
     private static int HousingPressure(City city, Census book)
     {

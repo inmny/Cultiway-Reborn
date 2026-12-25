@@ -38,6 +38,8 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>自然空间原有存档继承战斗字段，其他可进入空间按需分配。</summary>
     internal SubWorldBattle IndependentBattle;
+    /// <summary>只读查询不为无门空间分配额外记录。</summary>
+    internal SubWorldConnections Connections => Layer ?? IndependentBattle;
     internal SubWorldBattle Battle => Layer ?? (IndependentBattle ??= new SubWorldBattle());
     internal ISubWorldEncounter Combat;
     internal Action AfterStep;

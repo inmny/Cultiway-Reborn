@@ -161,3 +161,5 @@ LegacyDoctrineRevision
 | `Exhausted` | 可取得内容已经耗尽 | 转为不可寻访的原版废墟或纪念遗址 |
 
 这些状态是入口的运行时摘要，由 `SubWorldRuntime` 中的参与者、目标和物品状态推导。完整遗府和战殁残迹在可交互阶段保持 `BuildingState.Normal`；原版 `BuildingState.Ruins` 只用于 `Exhausted` 终态。
+
+- [日历供养与空间通道](日历供养与空间通道.md)记录代谢、农业、通道与回收的联合验收。

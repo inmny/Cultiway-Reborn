@@ -52,7 +52,7 @@ public sealed class BehAnimateFamilyFarm : BehaviourActionActor
     public override BehResult execute(Actor pActor)
     {
         pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
-        pActor.timer_action = FamilyFarmService.RemainingWork(pActor.id);
+        pActor.timer_action = FamilyFarmService.RemainingWork(pActor);
         return BehResult.Continue;
     }
 }

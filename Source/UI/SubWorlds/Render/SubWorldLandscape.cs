@@ -97,14 +97,14 @@ internal sealed class SubWorldLandscape
             long meditator = runtime.Settlement == null ? 0 : runtime.Tasks.GetClaimOwner(SubWorldRuntime.SpringWork);
             if (meditator != 0 && runtime.Tasks.IsUsing(meditator))
                 valley.Landscape(spring, new Vector2(23, 9), age * .6f, 0, 27, "#cff6e6", .62f);
-            if (runtime.Layer != null)
-            foreach (var door in runtime.Layer.Doors)
+            if (runtime.Connections != null)
+            foreach (var door in runtime.Connections.Doors)
             {
                 if (door.Sealed) continue;
                 var grid = runtime.Grid;
                 var point = new Vector2((grid.GetX(door.Tile) + .5f) * Density, (grid.Height - grid.GetY(door.Tile) - .5f) * Density);
-                bool ascending = door.Ascending || door.Destination > 0 && door.Destination == runtime.Layer.Parent;
-                string color = ascending ? "#ffdc77" : "#96fff2";
+                bool ascending = door.Ascending || door.Destination > 0 && door.Destination == runtime.Layer?.Parent;
+                string color = door.Horizontal ? "#ceafff" : ascending ? "#ffdc77" : "#96fff2";
                 valley.Landscape(point, new Vector2(29, 10), age, 3, door.Tile, color, .85f);
                 valley.Landscape(point + new Vector2(0, -10), new Vector2(12, 23), age, 2, door.Tile, color, .9f);
             }

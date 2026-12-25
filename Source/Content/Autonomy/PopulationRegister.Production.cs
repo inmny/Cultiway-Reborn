@@ -76,9 +76,19 @@ internal static partial class PopulationRegister
             book.Stores++;
             book.Stations += FamilyFarmService.OpenMillPlaces(store) * FamilyFarmService.MillingRate(store);
         }
+        var state = FamilyFarmService.State(city);
+        double need = LocalNeed(city, book);
+        double available = city.getTotalFood() + book.Flour;
+        // 在场劳力只填补缺口。同一个月已在城册工作的人不能再提供额外工时。
+        double target = Math.Max(16, need * 15 + OnRoll(city));
+        double shortage = Math.Max(0, target - available);
+        int wanted = (int)Math.Min(64, Math.Ceiling(shortage / ShiftsPerMonth));
+        int crew = FamilyFarmService.Delegate(state, book.Month, Math.Max(0, wanted - labour));
+        int registered = labour;
+        labour = (int)Math.Min(int.MaxValue, (long)labour + crew);
         int shifts = (int)Math.Min(int.MaxValue, (long)labour * ShiftsPerMonth);
         int initial = shifts;
-        if (book.Grain >= 1 && book.Flour < Math.Max(1, book.Need * 3))
+        if (book.Grain >= 1 && book.Flour < Math.Max(1, need * 3) && available < need)
         {
             Grind(city, book, true, ref shifts);
             Grind(city, book, false, ref shifts);
@@ -88,12 +98,9 @@ internal static partial class PopulationRegister
         int month = (int)(book.Month % 12) + 1;
         bool sow = !seasonal || FarmSeasonRules.SowingSeason(month) != 0;
         long capacity = Capacity(book, book.Stores);
-        double need = LocalNeed(city, book);
-        double target = Math.Max(16, need * 15 + OnRoll(city));
         // 在途货物不抵本城需求。即便实体仓很满，也给扩建仓留下三个月的救济周转空间。
         double stocked = Math.Min(SettlementStock.Available(city, "wheat"), Math.Max(0, target - need * 3));
         long area = 0;
-        var state = FamilyFarmService.State(city);
         bool owned = FamilyFarmService.IsPrivate(city);
         foreach (var zone in city.zones)
         foreach (var tile in zone.tiles)
@@ -124,6 +131,7 @@ internal static partial class PopulationRegister
                 area -= accepted;
                 book.Reaped += accepted + bonus;
                 book.Harvested += accepted + bonus;
+                Core.Testing.ExperimentSession.Current?.Add("farm.reaped", accepted + bonus);
                 continue;
             }
             if (owned && !FamilyFarmService.CanFarm(state, tile)) continue;
@@ -145,6 +153,7 @@ internal static partial class PopulationRegister
             if (!FamilyFarmService.Sow(tile, batch)) continue;
             area += FamilyFarmService.Yield(tile.building);
             shifts -= batch;
+            Core.Testing.ExperimentSession.Current?.Add("farm.sown", batch);
         }
         if (book.Stores > 0 && !processed)
         {
@@ -153,9 +162,9 @@ internal static partial class PopulationRegister
             Grind(city, book, false, ref shifts);
         }
         // 供原版取食、配方和市内配送使用。逐份转入，留足家庭三个月的周转量。
-        if (initial > 0 && book.Flour >= 3 * need + 1 && city.getTotalFood() < OnRoll(city))
+        if (book.Flour >= 3 * book.Need + 1 && city.getTotalFood() < OnRoll(city))
         {
-            int spare = (int)Math.Min(OnRoll(city) - city.getTotalFood(), book.Flour - 3 * need);
+            int spare = (int)Math.Min(OnRoll(city) - city.getTotalFood(), book.Flour - 3 * book.Need);
             foreach (var store in city.storages)
             {
                 if (spare <= 0) break;
@@ -167,16 +176,23 @@ internal static partial class PopulationRegister
             }
         }
         int work = (int)(((long)initial - shifts + ShiftsPerMonth - 1) / ShiftsPerMonth);
-        book.Jobs += work;
+        if (crew > 0)
+        {
+            Core.Testing.ExperimentSession.Current?.Add("farm.delegated", crew);
+            state.NextEstimate = 0;
+        }
+        // 岗位余额只扣登记人实际承担的部分，不能用现场工去挤占登记人的其他职业。
+        int charged = Math.Min(work, registered);
+        book.Jobs += charged;
         if (city.isInDanger() || book.Stores == 0) return;
         // 只从已经可用的建筑或家庭空地开垦，每月按真实工时交付。
-        if (book.Fields < Math.Max(2, book.Need * 3) && labour > work)
+        if (book.Fields < Math.Max(2, target / FamilyFarmService.BundleSize) && labour > work)
         {
             int tilled = FamilyFarmService.ExtendFields(state, Math.Min(ShiftsPerMonth, labour - work));
-            book.Jobs += tilled;
+            book.Jobs += Math.Min(tilled, registered - charged);
             work += tilled;
         }
-        if (labour - work < 4) return;
+        if (registered - book.Jobs < 4) return;
         bool storage = book.Silos < 20 && capacity < target;
         bool irrigation = book.Fields > 0 && book.Irrigation < 20 && book.Fields * (1L + book.Irrigation) * 4 < need * 6;
         if ((!storage && !irrigation) || SettlementStock.Available(city, "wood") < 14 ||

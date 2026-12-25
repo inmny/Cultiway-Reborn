@@ -210,7 +210,6 @@ internal sealed partial class WonderField
             Landscape(site);
             SeedResources(point, new Random(RegionLayout.Fork(site.Seed, 3)));
         }
-        SubWorldSimulation.ConnectRifts(ModClass.I.SubWorldManager);
     }
 
     /// <summary>顺着灵眼找开阔的落脚点，并从全图均匀取样，允许无灵眼的地形。</summary>

@@ -17,6 +17,8 @@ public static partial class FamilyFarmService
     public const string SaveKey = "cw.family.farms";
     /// <summary>必须经过加工的不可食用原粮。</summary>
     public const string RawGrainId = "Cultiway.RawGrain";
+    /// <summary>每个标准收割工次的基础产量。</summary>
+    internal const int BundleSize = 4;
     /// <summary>本世界已访问的村庄。</summary>
     private static readonly Dictionary<long, FarmState> states = new();
     /// <summary>运行缓存所属的原版世界。</summary>

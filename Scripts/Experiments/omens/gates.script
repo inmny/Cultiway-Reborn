@@ -1,0 +1,23 @@
+// 只检查自动入口，原版城建不改颜色和所有者。
+Game.Resume();
+Config.paused=false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template="continent";
+var last=World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(()=>World.world.map_stats!=last&&WorldboxGame.I.SpiritVeins.IsReady&&!SmoothLoader.isLoading(),3600);
+manager=Read(Cultiway.ModClass.I,"SubWorldManager");
+var lab=World.world;
+await Game.WaitUntil(()=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Any(w=>(long)Read(w,"EntranceId")>0),1200);
+await Frames(30);
+Config.paused=true;
+var doors=((IEnumerable)Read(manager,"Worlds")).Cast<object>()
+    .Where(w=>(bool)Read(w,"Automatic")&&(long)Read(w,"EntranceId")>0)
+    .Select(w=>lab.buildings.get((long)Read(w,"EntranceId"))).ToArray();
+Check(doors.Length>0,"没有自动入口");
+foreach(var b in doors)
+{
+    Check(b!=null&&b.kingdom!=null&&b.asset.id!="statue","入口缺少归属");
+    Call(b,"getColorForMinimap",b.current_tile);
+}
+return new{types=doors.Select(b=>b.asset.id).ToArray()};

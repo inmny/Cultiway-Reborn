@@ -45,8 +45,9 @@ internal sealed partial class SubWorldSimulation
     /// <summary>只在有人观察或实际抵达时展开，按结构种子还原内景。</summary>
     internal static bool Unfold(SubWorldManager manager, SubWorldRuntime source, SubWorldPassage door)
     {
-        if (door.Sealed || source.Layer?.Doors.Contains(door) != true) return false;
+        if (door.Sealed || source.Connections?.Doors.Contains(door) != true) return false;
         if (door.Destination > 0) return true;
+        if (source.Layer == null) return false;
         if (source.Layer.Neighbour > 0 && source.Layer.Neighbour < source.InstanceId)
         {
             var primary = manager.Worlds.FirstOrDefault(w => w.InstanceId == source.Layer.Neighbour);
@@ -106,55 +107,100 @@ internal sealed partial class SubWorldSimulation
         return true;
     }
 
-    /// <summary>有裂隙的地域按距离就近结对。主图保存已确定的两端，展开顺序不影响选定的地貌。</summary>
-    internal static void ConnectRifts(SubWorldManager manager, System.Func<SubWorldRuntime, bool> include = null, Action<SubWorldRuntime> paired = null)
+    /// <summary>空间核心提高亲和，已有门与空间的归属都不占用尚未展开的分支。</summary>
+    private static int Affinity(SubWorldRuntime room) =>
+        room.Layer?.Layout.Composition.Nodes.Count(n => n.Kind == RegionSource.Passage) ?? 0;
+
+    /// <summary>仅匹配同一作用带内的端点。先尝试新连接，其次延长已有通路，独立门可展开深层。</summary>
+    internal static void ConnectRifts(SubWorldManager manager, Func<SubWorldRuntime, bool> include,
+        Action<SubWorldRuntime> paired)
     {
-        var available = manager.Worlds.Where(s => (include == null || include(s)) && s.Layer is { Parent: 0, Neighbour: 0 } &&
-            s.Layer.Doors.Count != 0 && s.Layer.Doors.All(d => d.Destination == 0) &&
-            s.Layer.Layout.Composition.Nodes.Any(n => n.Kind == RegionSource.Passage)).OrderBy(w => w.InstanceId).ToList();
-        while (available.Count >= 2)
+        var report = OpportunityWorld.Current.Evolution;
+        report.Rifts++;
+        var rooms = manager.Worlds.Where(w => w.Automatic && w.Purpose == SubWorldPurpose.Ruins &&
+            manager.Available(w) && include(w)).OrderBy(w => w.InstanceId).ToArray();
+        report.Candidates += rooms.Length;
+        if (rooms.Length == 0) return;
+        long month = FortuneWorld.Current.Month;
+        if (rooms.Length == 1)
         {
-            var source = available[0];
-            available.RemoveAt(0);
-            var target = available.OrderBy(w => Math.Abs(w.Anchor.X - source.Anchor.X) +
-                Math.Abs(w.Anchor.Y - source.Anchor.Y)).First();
-            source.Layer.Neighbour = target.InstanceId;
-            target.Layer.Neighbour = source.InstanceId;
-            paired?.Invoke(source);
-            paired?.Invoke(target);
-            available.Remove(target);
+            var single = rooms[0];
+            var exit = single.Layer?.Doors.FirstOrDefault(d => !d.Sealed && d.Destination == 0 &&
+                single.Navigation.IsTerrainPassable(d.Tile));
+            if (exit != null && Unfold(manager, single, exit)) report.Unfolded++;
+            return;
+        }
+        // 同一裂口只建立一条边，避免一轮把所有候选耗尽。最多对受空间容量约束的本地候选评分。
+        var options = new System.Collections.Generic.List<(int A, int B, int Cost, int Duration)>();
+        for (int i = 0; i < rooms.Length; i++)
+        for (int j = i + 1; j < rooms.Length; j++)
+        {
+            var a = rooms[i];
+            var b = rooms[j];
+            if (a.Layer?.Parent == b.InstanceId || b.Layer?.Parent == a.InstanceId ||
+                a.Anchor.X == b.Anchor.X && a.Anchor.Y == b.Anchor.Y) continue;
+            int affinity = Affinity(a) + Affinity(b);
+            int distance = Math.Abs(a.Anchor.X - b.Anchor.X) + Math.Abs(a.Anchor.Y - b.Anchor.Y);
+            int load = (a.Connections?.Doors.Count(d => d.Horizontal) ?? 0) +
+                       (b.Connections?.Doors.Count(d => d.Horizontal) ?? 0);
+            options.Add((i, j, distance + load * 32 - affinity * 24, 36 + 12 * Math.Min(4, affinity)));
+        }
+        var sorted = options.OrderBy(p => p.Cost).ToArray();
+        foreach (var candidate in sorted)
+        {
+            var a = rooms[candidate.A];
+            var b = rooms[candidate.B];
+            if (!manager.Link(a, b, month + candidate.Duration)) continue;
+            report.OpenedLinks++;
+            paired(a);
+            paired(b);
+            return;
+        }
+        foreach (var candidate in sorted)
+        {
+            var a = rooms[candidate.A];
+            var b = rooms[candidate.B];
+            var door = a.Connections?.Doors.Find(d => d.Horizontal && !d.Sealed && d.Destination == b.InstanceId);
+            var other = b.Connections?.Doors.Find(d => d.Horizontal && !d.Sealed && d.Destination == a.InstanceId);
+            if (door == null || other == null || door.Until <= month || door.Until >= month + candidate.Duration ||
+                !a.Navigation.IsTerrainPassable(door.Tile) || !b.Navigation.IsTerrainPassable(other.Tile)) continue;
+            door.Until = other.Until = month + candidate.Duration;
+            report.RenewedLinks++;
+            paired(a);
+            paired(b);
+            return;
         }
     }
 
     /// <summary>产地稀缺时继续沿门寻找，已有采集结果的访客沿原撤离任务归还。</summary>
     private static bool Explore(SubWorldManager manager, SubWorldRuntime space, Actor actor, long local)
     {
-        var layer = space.Layer;
+        var layer = space.Connections;
         if (layer == null || !space.TryGetActor(local, out var entity)) return false;
         int tile = entity.GetComponent<SubWorldMovement>().CurrentTileIndex;
         var exit = layer.Doors.FirstOrDefault(d => d.Tile == tile && !d.Sealed &&
-            !d.Ascending && (d.Destination != layer.Parent || d.Destination == 0));
+            !d.Ascending && (d.Destination != space.Layer?.Parent || d.Destination == 0));
         if (exit == null || !Unfold(manager, space, exit) || !manager.Cross(actor.id, exit)) return false;
         var target = manager.Get(exit.Destination);
         if (!manager.TryGetVisitor(actor.id, out _, out long id)) return true;
-        if (!GatherOrTravel(target, id)) target.TryWithdraw(id);
+        if (!GatherOrTravel(target, id, exit.Horizontal)) target.TryWithdraw(id);
         return true;
     }
 
     /// <summary>优先认领最短的可采工位，采空时选择可行的下行通道。</summary>
-    private static bool GatherOrTravel(SubWorldRuntime space, long actor)
+    private static bool GatherOrTravel(SubWorldRuntime space, long actor, bool crossed = false)
     {
         foreach (var pair in space.Resources.OrderBy(p => p.Value.EntrySteps))
             if (!pair.Value.Depleted && space.TryGather(actor, pair.Key)) return true;
-        return Descend(space, actor);
+        return !crossed && Descend(space, actor);
     }
 
     private static bool Descend(SubWorldRuntime space, long actor)
     {
-        var layer = space.Layer;
+        var layer = space.Connections;
         if (layer == null) return false;
-        foreach (var door in layer.Doors)
-            if (!door.Sealed && !door.Ascending && (door.Destination == 0 || door.Destination != layer.Parent) &&
+        foreach (var door in layer.Doors.OrderByDescending(d => d.Horizontal))
+            if (!door.Sealed && !door.Ascending && (door.Destination == 0 || door.Destination != space.Layer?.Parent) &&
                 space.Navigation.IsTerrainPassable(door.Tile) && space.Tasks.TryStart(ActorTaskPlan.Roam, actor, door.Tile))
                 return true;
         return false;

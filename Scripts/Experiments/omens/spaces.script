@@ -37,7 +37,7 @@ Call(events,"Retire",manager,100100d);
 Check(!(bool)Read(home,"Dormant")&&!(bool)Read(home,"Quiet"),"观察唤醒");
 Call(manager,"FocusMainWorld");
 Put(entry,"Health",.05d);
-Call(events,"Transition",home,entry,point,fortune.Month);
+Call(events,"Transition",home,entry,point,fortune.Month,false);
 fortune.Month=(long)Read(entry,"Deadline");
 Call(events,"Retire",manager,100110d);
 Check(!lives.Contains(serial),"注销");

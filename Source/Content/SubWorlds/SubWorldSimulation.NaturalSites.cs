@@ -29,8 +29,9 @@ internal sealed partial class SubWorldSimulation
         if (FortuneWorld.Current.Month<OpportunityWorld.Current.RuinsAfter || worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
             world.Purpose == SubWorldPurpose.Ruins)) return;
 
-        BuildingAsset asset = AssetManager.buildings.get("statue");
         var random = new Random(SiteSeed(29));
+        var profiles = SpiritVeins.WonderField.Profiles;
+        var asset = profiles[random.Next(profiles.Length)].Gate();
         // 有宗门时优先选其附近，初始空世界则在可步行的大陆上生成固定入口。
         WorldTile nearby = WorldboxGame.I.Sects.Select(sect => sect.GetResidenceTile())
             .FirstOrDefault(tile => tile != null);
@@ -58,6 +59,19 @@ internal sealed partial class SubWorldSimulation
         return true;
     }
 
+    /// <summary>只在自动门址补充自然阵营。兼顾旧档城建石像，已有归属的门不改色。</summary>
+    internal static bool ValidateEntrance(Building door)
+    {
+        if (door == null || !door.isUsable()) return false;
+        if (door.kingdom == null && door.city == null)
+        {
+            var nature = World.world.kingdoms_wild.get(strings.SK.nature);
+            if (nature == null) return false;
+            door.setKingdom(nature);
+        }
+        return door.kingdom != null;
+    }
+
     /// <summary>先放门基，再绑定可进入的空间。开辟失败时撤回门基。</summary>
     internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, BuildingAsset gate, string template,
         Core.SubWorlds.Generation.RegionLayout layout = null)
@@ -69,6 +83,7 @@ internal sealed partial class SubWorldSimulation
         bool bound = false;
         try
         {
+            if (!ValidateEntrance(entrance)) return 0;
             id = worlds.Create(template, new SubWorldAnchor(point.x, point.y),
                 seed, layout == null ? null : new SubWorldCreationParameters(layout.Size, layout.Size) { Layout = layout },
                 purpose: SubWorldPurpose.Ruins, automatic: true);
@@ -88,7 +103,7 @@ internal sealed partial class SubWorldSimulation
     /// <summary>同行者沿本人实际走过的门换层。未到达或封路时继续受当地通行约束。</summary>
     private static bool Accompany(SubWorldManager worlds, SubWorldRuntime space, Actor actor, long local)
     {
-        if (space.Layer == null || !actor.TryGetExtend(out var owner)) return false;
+        if (space.Connections == null || !actor.TryGetExtend(out var owner)) return false;
         long keeper;
         if (owner.TryGetComponent(out DeviceCarrier link) && !link.Source.IsNull &&
             link.Source.TryGetComponent(out InscribedDevice device) && device.Carrier == actor.id)
@@ -107,7 +122,7 @@ internal sealed partial class SubWorldSimulation
                 space.Tasks.TryStart(ActorTaskPlan.Roam, local, aim);
             return true;
         }
-        var door = space.Layer.Doors.FirstOrDefault(d => d.Destination == destination && !d.Sealed);
+        var door = space.Connections.Doors.FirstOrDefault(d => d.Destination == destination && !d.Sealed);
         if (door == null) return false;
         if (tile == door.Tile) return worlds.Cross(actor.id, door);
         return space.Tasks.TryStart(ActorTaskPlan.Roam, local, door.Tile);
@@ -123,7 +138,7 @@ internal sealed partial class SubWorldSimulation
 
     private static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
     {
-        var layer = runtime.Layer;
+        var layer = runtime.Connections;
         if (layer == null || layer.Following.Count == 0) return;
         foreach (var pair in layer.Following.ToArray())
         {
@@ -143,7 +158,7 @@ internal sealed partial class SubWorldSimulation
                 {
                     layer.Pursued++;
                     var destination = worlds.Get(current);
-                    destination.Layer.NextEncounter = 0;
+                    destination.Battle.NextEncounter = 0;
                     MeetResidents(worlds, destination);
                     continue;
                 }
@@ -256,7 +271,7 @@ internal sealed partial class SubWorldSimulation
             target = pair.Key;
             fewestSteps = cost;
         }
-        if (target == 0 && runtime.Layer?.Doors.Any(d => !d.Sealed) != true) return;
+        if (target == 0 && runtime.Connections?.Doors.Any(d => !d.Sealed) != true) return;
         void Gather(long local)
         {
             if (ContinueBuilding(runtime, best, local)) return;

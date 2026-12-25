@@ -1,0 +1,28 @@
+// 名册沿用 sky_population 同档的构造方式，只比较本地供给核算。禁用后台写入和真实补员。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+int actors=World.world.units.Count;
+var model=city.units.First(a=>a.isAlive()&&a.subspecies!=null);
+var now=World.world.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var results=new List<object>();
+foreach(int size in new[]{100,100000000})
+{
+    var cohort=new{People=size,Year=WorldCalendar.Year(now)-28,Subspecies=model.subspecies.id,Species=model.asset.id,Lifespan=150,Adult=15,Nutrition=100d};
+    city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Residents=new[]{cohort},Month=month}));
+    Record("Clear");
+    var ledger=Record("Local",city);
+    Check((int)Record("Count",city)==size,"城册载入");
+    double goal=(double)Record("MonthlyFood",city);
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    for(int i=0;i<1000;i++)Record("MonthlyFood",city);
+    watch.Stop();
+    Record("Feed",null,ledger);
+    var row=((IList)Read(ledger,"Residents"))[0];
+    var after=Convert.ToDouble(Read(row,"Nutrition"));
+    Check(after==100-4*model.subspecies.getMetabolicRate()&&World.world.units.Count==actors,"四次代谢或错误显化");
+    results.Add(new{size,goal,after,actors,ms=watch.Elapsed.TotalMilliseconds});
+}
+return results;

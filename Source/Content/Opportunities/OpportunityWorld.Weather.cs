@@ -41,12 +41,17 @@ internal sealed partial class OpportunityWorld
                 if (!site.Prepared && !site.Closed && !site.Published)
                     site.Charge = Math.Min(1, site.Charge + .08 * sky.Strength(u, new Vector2(site.Ground.x + .5f, site.Ground.y + .5f)));
             if (sky.Pulses == sky.Steps / 2)
+            {
+                long prior = Evolution.OpenedLinks;
                 SubWorlds.SubWorldSimulation.ConnectRifts(ModClass.I.SubWorldManager, room =>
                     sky.Strength(u, new Vector2(room.Anchor.X + .5f, room.Anchor.Y + .5f)) > 0, room =>
                     {
                         var at = World.world.GetTile(room.Anchor.X, room.Anchor.Y);
                         if (at != null) Remember(sky, at, Trace.Joined);
                     });
+                if (Evolution.OpenedLinks != prior)
+                    Notify(WorldLogs.LogPhenomenon, "Rift", sky.Origin, null, null);
+            }
         }
         // 只为即将经过的地带派发有限个机会。正在交战、执行命令或跨界者沿用原任务。
         int next = Math.Min(sky.Count - 1, (int)(u * sky.Count));

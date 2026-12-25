@@ -336,3 +336,16 @@ python3 Scripts/Experiments/omens/verify.py epochs_reload "$DEV_WORKDIR"
 millennium 的输入为实际存档，使用原有 run.script 和 SimulationLab。日长 0.1、40 倍、36000 模拟秒。每百年取一次样，记录实例编号和托管内存，最后再统计存档目录。compare_epochs 要求输入散列、初始普查、起始实例、种子、日长、速度、年份与步数一致。目录排除实验说明 sample.json，各段按紧凑 JSON 的 UTF-8 字节重算；不将分段长度相加当作实际磁盘占用。两次单样本允许世界自行分岔。
 
 使用 `python3 Scripts/Experiments/omens/verify.py 场景 "$DEV_WORKDIR/checks"` 单项检查。seasons 覆盖选择、并行、扣账和存读，firmament 依次安排十二个真实天象并推进落点，riches 测七类材料的成熟和加工，cycle 调整实际供给检查大势反转，spaces 检查停表、唤醒、冷却与预算，age_space 只推进维持月结至自然崩塌，decay 检查恢复、封门、存读、访客和原物。再用 Scripts/UiTests/verify_wonder_rifts.script 检查共享下层。涉及布置人物、改变库存或加速月份的实验只判断机制，不推算自然频率。
+
+## 比较同档日历、供养与天裂
+
+从含有居民与城镇的存档目录出发。以下示例依次跑同一份输入。并行时为每份实验准备独立的游戏环境并传入 `--name`。
+
+```sh
+python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/short" .1 150 300
+python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/slower" .1 75 300
+python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/longer" .4 150 300
+python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" .1 150 1 --fixed
+```
+
+后面三个数依次为每日秒数、实验倍率和年数。实验覆盖游戏速度档的倍率，实际倍率见 `speed.txt`。用 `run.elapsed` 和 `run.steps` 复核实际逻辑步。比较单个居民的代谢次数前须确认他在窗口内一直存活。死亡的最后攻击者只作为线索。用 `records` 首末两次 `trend` 差统计连接，`rows.Linked` 数的是响应端，不能当穿越次数。存档大小合计 `sample-0` 下的游戏文件，排除实验描述 `sample.json`。

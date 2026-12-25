@@ -19,6 +19,7 @@ CASES = {
     "sky_camera": ("save",),
     "sky_watch": ("save",),
     "sky_population": ("save",),
+    "food_scale": ("save",),
     "sky_study": ("save",),
     "sky_cast": ("save",),
     "sky_mixed": ("save", "score"),
@@ -29,6 +30,8 @@ CASES = {
     "fronts": ("legacy",),
     "weave": ("legacy",),
     "sky_regions": ("legacy",),
+    "gates": (),
+    "lost_gate": ("save",),
     "genesis": ("legacy",),
     "imprint": ("legacy","save"),
     "weathering": ("legacy",),
@@ -185,10 +188,10 @@ def main():
         parser.error('--recipe 只适用于 sky_mixed')
     if args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('prepare','sky_watch','sky_population','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('prepare','sky_watch','sky_population','food_scale','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

@@ -1,4 +1,6 @@
-// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+// 预置实验范围，交给正式的配对、通行、存读与回收入口。
+using Friflo.Engine.ECS;
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections;
 using System.IO;
@@ -33,58 +35,84 @@ object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
 object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
 object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
 object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
-// 为可复现的断路对照补足两枚裂隙核心，结对、开辟、跨界与拆门仍由正式服务负责。
-var candidates = Sites().Select(Interior).OrderByDescending(w=>(long)Read(Read(w,"Layer"),"Neighbour")>0).Take(2).ToArray();
-foreach (var space in candidates)
-{
-    var plan = Read(Read(Read(space,"Layer"),"Layout"),"Composition");
-    var node = ((Array)Read(plan,"Nodes")).GetValue(0);
-    var kind = node.GetType().GetField("Kind",Flags);
-    kind.SetValue(node,Enum.Parse(kind.FieldType,"Passage"));
-}
-var pair=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation")
-    .GetMethod("ConnectRifts",BindingFlags.Static|BindingFlags.NonPublic);
-Func<object,bool> one = w => w==candidates[0];
-Func<object,bool> both = w => candidates.Contains(w);
-foreach(var w in candidates)
-{
-    var layer=Read(w,"Layer");
-    layer.GetType().GetField("Neighbour",Flags).SetValue(layer,0L);
-}
-pair.Invoke(null,new object[]{manager,one});
-Check(candidates.All(w=>(long)Read(Read(w,"Layer"),"Neighbour")==0),"不应在范围外配对");
-pair.Invoke(null,new object[]{manager,both});
-var first=candidates.OrderBy(w=>(long)Read(w,"InstanceId")).First();
-var second=candidates.Single(w=>w!=first);
 long Id(object w)=>(long)Read(w,"InstanceId");
-object Gate(object w)=>((IList)Read(Read(w,"Layer"),"Doors"))[0];
-Check((long)Read(Read(first,"Layer"),"Neighbour")==Id(second),"两处入口未配对");
-long Open(object w)
-{
-    Check((bool)Call(manager,"ObservePassage",w,Read(Gate(w),"Tile")),"无法观察门后");
-    return (long)Read(Gate(w),"Destination");
+IEnumerable<object> Doors(object w)=>((IEnumerable)Read(Read(w,"Connections"),"Doors")).Cast<object>();
+int Links(object w)=>Doors(w).Count(d=>(bool)Read(d,"Horizontal"));
+var roots=Sites().Select(Interior).OrderBy(Id).Take(3).ToArray();
+Check(roots.Length==3&&roots.All(w=>Links(w)==0),"创世不预占");
+var a=roots[0];var b=roots[1];var c=roots[2];
+long first=Id(a),second=Id(b),third=Id(c);
+var connect=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation").GetMethod("ConnectRifts",Flags|BindingFlags.Static);
+int responded=0;
+void Open(params object[] set){
+    Func<object,bool> inside=w=>set.Contains(w);
+    Action<object> notice=w=>responded++;
+    connect.Invoke(null,new object[]{manager,inside,notice});
 }
-long shared=Open(second);
-Check(shared>0 && Open(first)==shared,"从另一扇门进入时重复创建");
-var child=Call(manager,"Get",shared);
-Check((long)Read(Read(child,"Layer"),"Parent")==Id(first),"归属随访问顺序改变");
-int count=Worlds().Length;
-var door=World.world.buildings.get((long)Read(first,"EntranceId"));
-door.startDestroyBuilding();
-Config.paused=false;
-await Game.WaitUntil(()=>door.current_tile==null || door.current_tile.building!=door,900);
-Call(Field(),"Refresh");
+int prior=Worlds().Length;
+Open();
+Check(Worlds().Length==prior,"空场不建图");
+Open(a);
+Check(Links(a)==0&&Worlds().Length==prior+1,"独立洞天开深层");
+long child=(long)Read(Doors(a).First(),"Destination");
+Open(a,b);
+Check(Links(a)==1&&Links(b)==1&&responded==2,"已展开仍能配对");
+Open(a,c);
+Open(a,b);
+Check(Links(a)==2&&Links(b)==1&&Links(c)==1&&responded==4,"多邻和重复接入");
+Check((long)Read(Read(Call(manager,"Get",child),"Layer"),"Parent")==first,"归属不变");
+var root=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+var runner=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+await Game.WaitUntil(()=>(bool)runner.GetProperty("IsAtCycleBoundary").GetValue(runner.GetProperty("Instance").GetValue(null)),3600);
+Cultiway.Content.Testing.SimulationLab.SaveSample(root,new Newtonsoft.Json.Linq.JObject());
+World.world.save_manager.loadWorld(root);
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
 Config.paused=true;
-Check((long)Read(Read(child,"Layer"),"Parent")==Id(second) && Open(second)==shared,"另一端未能接管下层");
-var current=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.OpportunityWorld").GetProperty("Current",Flags|BindingFlags.Static).GetValue(null);
-var calendar=FortuneWorld.Current;
-Call(current,"Maintain",calendar,manager);
-object State(long key)=>((IDictionary)Read(current,"Lifetimes"))[key];
-var anchor=World.world.buildings.get((long)Read(second,"EntranceId")).current_tile;
-var state=State(Id(second));
-state.GetType().GetField("Health",Flags).SetValue(state,.06d);
-Call(current,"Transition",second,state,anchor,calendar.Month);
-calendar.Month=(long)Read(state,"Deadline");
-Call(current,"Retire",manager,1e9);
-Check(!Worlds().Any(w=>Id(w)==shared||Id(w)==Id(second)),"孤立子层未随最后一个入口释放");
-return new {first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length,retired=Read(Read(current,"Evolution"),"Retired")};
+manager=Read(Cultiway.ModClass.I,"SubWorldManager");
+a=Call(manager,"Get",first);b=Call(manager,"Get",second);c=Call(manager,"Get",third);
+Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count==0&&Links(a)==2&&Links(b)==1,"读回");
+var gate=Doors(a).Single(d=>(long)Read(d,"Destination")==second);
+int tile=(int)Read(gate,"Tile");
+var reverse=Doors(b).Single(d=>(long)Read(d,"Destination")==first);
+var home=World.world.buildings.get((long)Read(a,"EntranceId")).current_tile;
+var actor=World.world.units.createNewUnit("human",home,pAdultAge:true);
+World.world.units.checkContainer();
+Check((bool)Call(manager,"TryEnter",first,actor),"入场");
+var visitors=(IDictionary)Read(manager,"visitors");
+var local=(Entity)Read(visitors[actor.id],"Local");
+var movement=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+var add=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+object[] value={null};
+get.Invoke(local,value);
+movement.GetField("CurrentTileIndex",Flags).SetValue(value[0],tile);
+local.GetComponent<Cultiway.Core.Components.Position>().value=(Vector3)Call(a,"GetTileCenter",tile);
+add.Invoke(local,value);
+Check((bool)Call(manager,"Cross",actor.id,gate)&&Id(Read(visitors[actor.id],"Runtime"))==second,"去程");
+Check((bool)Call(manager,"Cross",actor.id,reverse)&&Id(Read(visitors[actor.id],"Runtime"))==first,"回程");
+Check((bool)Call(manager,"Destroy",third)&&Links(a)==1,"拆除单端");
+int removed=(int)Call(manager,"ExpireLinks",long.MaxValue);
+Check(removed==1&&Links(a)==0&&Links(b)==0&&!(bool)Call(manager,"Cross",actor.id,gate),"过期或旧引用");
+// 再开一条边。只将访客交给寻门任务，保留出生脚点，由本地寻路和境内决策自行通过。
+Open(a,b);
+var traveller=World.world.units.createNewUnit("human",home,pAdultAge:true);
+World.world.units.checkContainer();
+Check((bool)Call(manager,"TryEnter",first,traveller),"行者入场");
+object[] location={traveller.id,0L,0L};
+var locate=manager.GetType().GetMethod("TryGetVisitor",Flags);
+Check((bool)locate.Invoke(manager,location),"本地身份");
+var plan=connect.DeclaringType.GetMethod("Descend",Flags|BindingFlags.Static);
+Check((bool)plan.Invoke(null,new object[]{a,location[2]}),"交付寻门任务");
+Game.Resume();
+Config.paused=false;
+var start=World.world.getCurWorldTime();
+long destination=0;
+for(int i=0;i<1800;i++){
+    await Game.NextFrame();
+    if(!(bool)locate.Invoke(manager,location))break;
+    destination=(long)location[1];
+    if(destination!=first)break;
+}
+Config.paused=true;
+Check(destination==second,"未自行走到已配对的另一端");
+return new{first,second,third,child,responded,removed,manual=2,walkedTo=destination,seconds=World.world.getCurWorldTime()-start};

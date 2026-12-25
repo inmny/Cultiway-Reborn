@@ -93,11 +93,10 @@ internal sealed partial class SubWorldManager
         // 各层恢复后才能验证另一端。缺失的子层保留断口，禁止指向其它实例。
         foreach (var space in runtimes.Values)
         {
-            if (space.Layer == null) continue;
-            foreach (var door in space.Layer.Doors)
+            if (space.Connections == null) continue;
+            foreach (var door in space.Connections.Doors)
                 if (door.Destination > 0 && (!runtimes.TryGetValue(door.Destination, out var target) ||
-                    (uint)door.Arrival >= target.Grid.TileCount || target.Layer == null ||
-                    !target.Layer.Doors.Any(d => d.Tile == door.Arrival && d.Arrival == door.Tile && d.Destination == space.InstanceId)))
+                    !Reciprocal(space, door, target)))
                     door.Sealed = true;
         }
         nextInstanceId = Math.Max(data.NextId, data.Instances.Select(record => record.Id).DefaultIfEmpty(0).Max());
@@ -119,10 +118,13 @@ internal sealed partial class SubWorldManager
             !clock.AllowsLocalSpeed(record.Speed) || !clock.AllowsLocalSpeed(record.RunningSpeed) || record.NextObjectId <= 0)
             throw new InvalidDataException("小世界地图、时钟或配置无效");
         int count = record.Map.Tiles.Length;
+        var connections = record.Layer ?? record.Battle;
+        if (connections != null && (connections.Doors == null || connections.Doors.Any(d => d == null ||
+            (uint)d.Tile >= count || d.Until < 0 || d.Horizontal && (d.Destination <= 0 || d.Ascending))))
+            throw new InvalidDataException("空间通道资料无效");
         if (record.Layer != null)
         {
-            if (record.Layer.Layout == null || record.Layer.Layout.Size != record.Map.Width ||
-                record.Layer.Doors == null || record.Layer.Doors.Any(d => d == null || (uint)d.Tile >= count))
+            if (record.Layer.Layout == null || record.Layer.Layout.Size != record.Map.Width)
                 throw new InvalidDataException("地貌或通道无效");
             record.Layer.Layout.Validate(Content.SpiritVeins.WonderField.Profiles.Length);
         }

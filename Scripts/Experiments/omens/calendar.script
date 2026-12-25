@@ -1,0 +1,28 @@
+// 测试真实世界的日长历史与原版行为倒计时，不触发灾害。
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core;
+using UnityEngine;
+using HarmonyLib;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("仅限测试副本");
+Game.Resume();
+await Game.WaitUntil(()=>World.world?.map_stats!=null&&!SmoothLoader.isLoading(),3600);
+Config.paused=true;
+var type=typeof(WorldCalendar).Assembly.GetType("Cultiway.Core.CalendarInterval");
+var due=AccessTools.Method(type,"Due");
+int Count(double a,double b)=>(int)due.Invoke(Activator.CreateInstance(type,a,b),new object[]{7.5});
+int n=0;
+await Task.Run(()=>Parallel.For(0,3600,i=>System.Threading.Interlocked.Add(ref n,Count(i*.1,(i+1)*.1))));
+if(n!=48||Count(0,360)!=n||Count(0,30)!=4||Count(12,12)!=0||Count(360,10)!=0)throw new Exception("时段不可拆分");
+double now=World.world.getCurWorldTime();
+float original=WorldCalendar.DaySeconds;
+var timeline=AccessTools.Method(typeof(WorldCalendar),"Interval");
+double Days(double elapsed)=>(double)AccessTools.Property(type,"Days").GetValue(timeline.Invoke(null,new object[]{now,elapsed}));
+try{
+    foreach(var day in new[]{.1f,6f,.4f}){
+        WorldCalendar.SetDaySeconds(day);
+        if(Math.Abs(Days(30d*day)-30)>1e-5)throw new Exception("日历变化");
+    }
+}finally{WorldCalendar.SetDaySeconds(original);}
+return new{annual=n,paused=Count(90,90),original};

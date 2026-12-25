@@ -141,6 +141,15 @@ public static class WorldCalendar
     /// <summary>从日长历史取得连续日期，供可跨日长与读档的工序排期。</summary>
     internal static double Today => CalendarTime(World.world.getCurWorldTime()) / DaySeconds;
 
+    /// <summary>使用同一份分段日历计算本次推进的起止日，读档时由存储的世界时间恢复相位。</summary>
+    /// <param name="start">推进前的世界秒。</param>
+    /// <param name="elapsed">本次经过的模拟秒。</param>
+    internal static CalendarInterval Interval(double start, double elapsed)
+    {
+        Load();
+        return new CalendarInterval(DaysAt(start), DaysAt(start + elapsed));
+    }
+
     /// <summary>跨越日长调整的连续月份编号，按存档时间直接恢复月结相位。</summary>
     internal static long MonthIndex(double timestamp)
     {

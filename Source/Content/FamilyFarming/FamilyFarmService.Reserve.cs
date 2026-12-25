@@ -7,7 +7,9 @@ namespace Cultiway.Content.FamilyFarming;
 public static partial class FamilyFarmService
 {
     /// <summary>每月四次基础消耗。战斗、生育和每次代谢量照旧。</summary>
-    internal static float NutritionInterval => TimeScales.SecPerMonth / 4;
+    internal const double DaysPerMeal = 30d / 4;
+    /// <summary>按当前日长折算的模拟秒。</summary>
+    internal static float NutritionInterval => (float)(DaysPerMeal * TimeScales.SecPerDay);
 
     /// <summary>当前可食库存与下次收割前的需要。原粮、运途和作物只影响生产，不算进现粮。</summary>
     internal readonly struct FoodReserve
@@ -51,11 +53,13 @@ public static partial class FamilyFarmService
     /// <summary>结合真实代谢、幼儿储备及每批麦子的最早收获月。按一份麦粮的营养折算缺口。</summary>
     private static void EstimateDemand(City city, FarmState state)
     {
-        int transit = 0, need = 0, population = 0, metabolism = 0;
+        int transit = 0, need = 0, population = 0, metabolism = 0, hands = 0;
         int meal = Math.Max(1, ResourceLibrary.wheat.restore_nutrition);
         foreach (Actor actor in city.units)
         {
             if (actor.city != city || !actor.isAlive()) continue;
+            if (actor.canWork() && !actor.isWarrior() && !actor.isFighting() && !ModClass.I.SubWorldManager.IsAway(actor))
+                hands++;
             transit += actor.inventory.getResource(RawGrainId) + actor.inventory.getResource("wheat");
             if (!actor.needsFood() || actor.isEgg()) continue;
             population++;
@@ -88,13 +92,19 @@ public static partial class FamilyFarmService
         // 已入田庄库的成粮只抵扣名册本地需求。实体仓库仍需保留周转粮。
         double reserveGrain = Autonomy.PopulationRegister.AvailableFlour(city);
         double deficit = (double)need / meal - reserveGrain, peak = Math.Max(0, deficit);
+        int workers = WorkCapacity(city, hands) + Autonomy.PopulationRegister.Adults(city);
         for (int i = 0; i < state.Harvest.Length; i++)
         {
             deficit += monthly;
             peak = Math.Max(peak, deficit);
-            if (milling) pending += state.Harvest[i];
-            else deficit -= state.Harvest[i];
-            double processed = Math.Min(pending, throughput * Autonomy.PopulationRegister.ShiftsPerMonth);
+            int m = 1 + (month - 1 + i) % 12;
+            int shifts = VillageDuties.VillageDutyService.AllowsWork(city, m)
+                ? Crafting.Workload.Throughput(int.MaxValue, workers, 1) : 0;
+            int reaped = (int)Math.Min(state.Harvest[i], (long)shifts * BundleSize);
+            shifts -= (int)Math.Ceiling((double)reaped / BundleSize);
+            if (milling) pending += reaped;
+            else deficit -= reaped;
+            double processed = Math.Min(pending, Math.Min(shifts, throughput * Autonomy.PopulationRegister.ShiftsPerMonth));
             deficit -= processed;
             pending -= processed;
         }

@@ -21,6 +21,8 @@ internal sealed partial class OpportunityWorld
         public Epoch Age;
         public long Since, LastSky, LastMonth = long.MinValue;
         public double Charge;
+        /// <summary>只记累计量，按边计数，穿越按实际人物交接计数。</summary>
+        public long Rifts, Candidates, OpenedLinks, RenewedLinks, ClosedLinks, Crossings, Unfolded;
         public int Emerged, Delivered, Retired, Rescued, Awakened, Gathered, Changes, Peak;
         public long Sequence;
         public double Paid, Purified;

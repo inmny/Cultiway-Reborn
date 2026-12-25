@@ -94,8 +94,6 @@ internal sealed partial class OpportunityWorld
             next.Opening = now;
             next.Published = true;
             next.Revealed = RecordSite(next, null, "Reveal");
-            SubWorlds.SubWorldSimulation.ConnectRifts(manager);
-            if (world.Layer?.Neighbour > 0) Notify(WorldLogs.LogPhenomenon, "Rift", tile, null, null);
             return;
         }
     }

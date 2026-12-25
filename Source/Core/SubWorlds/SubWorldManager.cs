@@ -294,12 +294,14 @@ internal sealed partial class SubWorldManager
             }
         }
         if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
-        if (acceptingOperations && runtime.Layer != null)
+        if (acceptingOperations && runtime.Connections != null)
             foreach (var item in runtimes.Values)
             {
-                if (item.Layer == null) continue;
-                item.Layer.Doors.RemoveAll(d => d.Destination == instanceId);
-                if (item.Layer.Neighbour == instanceId) item.Layer.Neighbour = 0;
+                if (item == runtime || item.Connections == null) continue;
+                foreach (var d in item.Connections.Doors)
+                    if (d.Horizontal && d.Destination == instanceId) Content.OpportunityWorld.Current.Evolution.ClosedLinks++;
+                item.Connections.Doors.RemoveAll(d => d.Destination == instanceId);
+                if (item.Layer?.Neighbour == instanceId) item.Layer.Neighbour = 0;
             }
         if (acceptingOperations) Content.Autonomy.PopulationRegister.DepartDomain(runtime);
         worldViews[instanceId].Destroy();

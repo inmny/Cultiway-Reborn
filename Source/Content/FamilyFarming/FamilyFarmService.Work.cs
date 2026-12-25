@@ -39,6 +39,8 @@ public static partial class FamilyFarmService
     {
         /// <summary>从出发起算的日历工时。</summary>
         internal double Started;
+        /// <summary>抵达田边且劳动足时的有效农月。只容许表现阶段占用后续时间。</summary>
+        internal long Worked = -1;
         /// <summary>领取时的村庄，防止搬迁后向旧村庄结算。</summary>
         internal long CityId;
         /// <summary>领取时的目标家庭，收割帮工不会改变土地归属。</summary>
@@ -79,7 +81,7 @@ public static partial class FamilyFarmService
         Release(actor);
         if (!VillageDutyService.IsResident(actor)) return false;
         bool carrying = actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0;
-        if (!actor.canWork() && !carrying) return false;
+        if ((!actor.canWork() || Delegated(actor)) && !carrying) return false;
         bool regular = VillageDutyService.CanTakeCivilianJob(actor);
         if (!regular && !CanSeasonalWork(actor)) return false;
         var state = State(actor.city); long owner = OwnerOf(actor);
@@ -211,6 +213,17 @@ public static partial class FamilyFarmService
     /// <param name="building">需在结算时再次确认的目标建筑。</param>
     private static bool Claim(Actor actor, WorldTile tile, FarmAction action, Building building)
     {
+        // 仅在准备和赴田这两步就必然错过农时的情况下拒绝认领，不锁死田庄可以收割的地块。
+        if (action is FarmAction.Plant or FarmAction.Harvest &&
+            KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming))
+        {
+            double days = Math.Max(30d / Crafting.Workload.MonthlyShifts,
+                2 * Core.Performance.SimulationTime.LogicSeconds / Cultiway.Const.TimeScales.SecPerDay);
+            int month = 1 + (int)((Core.WorldCalendar.Today + days) / 30) % 12;
+            if (action == FarmAction.Plant && FarmSeasonRules.SowingSeason(month) == 0) return false;
+            if (action == FarmAction.Harvest && !FarmSeasonRules.HarvestMonth(month) &&
+                !State(actor.city).Data.Retiring.ContainsKey(Cell(tile))) return false;
+        }
         var state = State(actor.city);
         long owner = action == FarmAction.Harvest && state.Land.TryGetValue(Cell(tile), out var plot) ? plot.Owner : OwnerOf(actor);
         works.Add(actor.id, new FarmWork { Started = Core.WorldCalendar.Today, CityId = actor.city.id, Owner = owner, Action = action,
@@ -227,11 +240,20 @@ public static partial class FamilyFarmService
     { if (actor.hasCity()) State(actor.city).Reasons[OwnerOf(actor)] = "NoPath"; Release(actor); }
 
     /// <summary>收获、播种和磨粮的同一工次包含路上时间。行动帧只承担余下的等待。</summary>
-    internal static float RemainingWork(long id)
+    internal static float RemainingWork(Actor actor)
     {
-        if (!works.TryGetValue(id, out var work)) return 0;
+        if (!works.TryGetValue(actor.id, out var work)) return 0;
         if (work.Action is not (FarmAction.Plant or FarmAction.Harvest or FarmAction.Mill)) return 1;
-        return Math.Max(.15f, Crafting.Workload.WaitSeconds(work.Started + 30d / Crafting.Workload.MonthlyShifts));
+        float remaining = Crafting.Workload.WaitSeconds(work.Started + 30d / Crafting.Workload.MonthlyShifts);
+        if (remaining <= 0 && work.Worked < 0 && actor.city?.id == work.CityId)
+        {
+            var tile = Tile(work.Cell);
+            if (VillageDutyService.SafeWorkSite(actor.city, tile) && Toolbox.SquaredDistTile(actor.current_tile, tile) <= 4 &&
+                (work.Action == FarmAction.Plant && FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) != 0 ||
+                 work.Action == FarmAction.Harvest && FamilyCropCalendar.Ready(tile.building)))
+                work.Worked = Core.WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+        }
+        return Math.Max(.15f, remaining);
     }
 
     /// <summary>动作结束后一次性结算；先移除本轮认领，重复回调不能再次产粮。</summary>
@@ -262,14 +284,16 @@ public static partial class FamilyFarmService
                 if (tile.hasBuilding() || tile.Type.farm_field || !tile.Type.can_be_farm) return false;
                 MapAction.terraformTop(tile, TopTileLibrary.field); actor.addLoot(SimGlobals.m.coins_for_field); break;
             case FarmAction.Plant:
+                long month = Core.WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+                int season = FarmSeasonRules.SowingSeason(work.Worked < 0 ? Date.getCurrentMonth() : 1 + (int)(work.Worked % 12));
                 if (tile.hasBuilding() || !tile.Type.farm_field || KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming) &&
-                    FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) == 0) return false;
-                if (!Sow(tile, 1)) return false;
+                    season == 0) return false;
+                if (!Sow(tile, 1, season, work.Worked < 0 ? 0 : (int)Math.Clamp(month - work.Worked, 0, 12))) return false;
                 actor.addLoot(SimGlobals.m.coins_for_planting); break;
             case FarmAction.Harvest:
                 if (building?.asset.wheat != true || !building.component_wheat.isMaxLevel()) return false;
                 bool retired = state.Data.Retiring.TryGetValue(work.Cell, out long finalCrop);
-                if (!retired && !FamilyCropCalendar.Ready(building)) return false;
+                if (!retired && work.Worked < 0 && !FamilyCropCalendar.Ready(building)) return false;
                 if (retired ? finalCrop != building.id : !CanFarm(state, tile) ||
                     !state.Land.TryGetValue(work.Cell, out var owned) || owned.Owner != work.Owner) return false;
                 HarvestGrain(actor, building);

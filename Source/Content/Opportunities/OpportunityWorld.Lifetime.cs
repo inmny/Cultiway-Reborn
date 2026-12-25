@@ -20,6 +20,8 @@ internal sealed partial class OpportunityWorld
         public double Health = 1, Stock = 24, Received, Spent, Loss, Age;
         public long Last, Deadline, Idle;
         public int Stage, Scars;
+        /// <summary>已绑定的实体门址连续消失月数。暂时不可用的建筑仍视为存在。</summary>
+        public int MissingMonths;
         public bool Sealed;
     }
 
@@ -45,13 +47,18 @@ internal sealed partial class OpportunityWorld
     private void RestoreLifetimes()
     {
         foreach (var room in ModClass.I.SubWorldManager.Worlds)
+        {
+            if (room.Automatic && room.EntranceId > 0)
+                SubWorldSimulation.ValidateEntrance(World.world.buildings.get(room.EntranceId));
             if (Lifetimes.TryGetValue(room.InstanceId, out var state)) room.Evacuating = state.Sealed;
+        }
     }
 
     /// <summary>每个主图月只付一次。已有奇观取已结算的生境质量，不再次向地表支取同一笔灵气。</summary>
     private void Maintain(FortuneWorld world, SubWorldManager manager)
     {
         if (manager == null) return;
+        Evolution.ClosedLinks += manager.ExpireLinks(world.Month);
         double tension = 0;
         int count = 0;
         foreach (var room in manager.Worlds)
@@ -67,6 +74,15 @@ internal sealed partial class OpportunityWorld
             if (room.Clock.IsPaused || state.Sealed) continue;
             var ground = World.world.GetTile(room.Anchor.X, room.Anchor.Y);
             if (ground == null) continue;
+            // 无门生态空间和父子层没有地表建筑。等加载与重建完成后再封闭失去门址的空间。
+            bool missing = room.EntranceId > 0 && !(room.Layer?.Parent > 0) &&
+                World.world.buildings.get(room.EntranceId)?.isAlive() != true;
+            state.MissingMonths = missing ? state.MissingMonths + 1 : 0;
+            if (state.MissingMonths >= 3)
+            {
+                Transition(room, state, ground, world.Month, lostEntrance: true);
+                continue;
+            }
             var natural = WorldboxGame.I.SpiritVeins.Wonders.Sites.FirstOrDefault(x => x.Entrance == room.EntranceId && x.Entrance > 0);
             var land = world.Land(ground);
             double rate = Math.Max(.1, room.Clock.LocalSpeed);
@@ -118,10 +134,10 @@ internal sealed partial class OpportunityWorld
         state.Health = Math.Max(0, Math.Min(1, state.Health - rate * deficit / 96 + (state.Stock > 1 ? .005 : 0)));
     }
 
-    private void Transition(SubWorldRuntime room, Lifetime state, WorldTile ground, long month)
+    private void Transition(SubWorldRuntime room, Lifetime state, WorldTile ground, long month, bool lostEntrance = false)
     {
         if (state.Sealed) return;
-        int stage = state.Health <= .075 ? 3 : state.Health <= .32 ? 2 : state.Health <= .66 ? 1 : 0;
+        int stage = lostEntrance || state.Health <= .075 ? 3 : state.Health <= .32 ? 2 : state.Health <= .66 ? 1 : 0;
         if (stage == state.Stage) return;
         Announce(stage < state.Stage ? "Mended" : stage == 3 ? "Evacuate" : stage == 2 ? "Unstable" : "Wither", ground);
         state.Stage = stage;
