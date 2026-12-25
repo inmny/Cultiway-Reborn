@@ -77,5 +77,6 @@ public static class VillageDutyService
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
         Cultiway.Core.Pathfinding.PortalManager.GetRequest(actor) == null && actor.ai.task?.flag_boat_related != true &&
         !ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) &&
+        !Core.Coordination.CoordinatedActivityService.Main.Working(actor) &&
         actor.ai.job?.id != ActorJobs.CultivationProgression.id && actor.ai.task?.id != ActorTasks.CultivationProgression.id;
 }

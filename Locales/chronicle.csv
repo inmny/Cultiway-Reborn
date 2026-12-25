@@ -106,3 +106,5 @@ Cultiway.Chronicle.Succeed.Sect,{0}接任掌门,{0} took over leadership
 Cultiway.WorldLog.SectScriptureContributed.Brief,$sect$ 藏经阁新收《$value$》，由 $actor$ 交存。,$actor$ deposited $value$ in the library of $sect$.
 Cultiway.WorldLog.SectLecture.Brief,$actor$ 在 $sect$ 开讲，$value$。,$actor$ lectured at $sect$ · $value$.
 Cultiway.WorldLog.LectureResult,讲授《{0}》，{1}人有所获,{0} with {1} learners
+Cultiway.Chronicle.Converse,交谈|相谈|论学,discussed
+Cultiway.Chronicle.Converse.Line,{0}与{6}谈及《{1}》,{0} discussed {1} with {6}

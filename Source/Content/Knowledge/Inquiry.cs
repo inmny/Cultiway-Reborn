@@ -16,7 +16,7 @@ using static Cultiway.Content.Knowledge.Scholarship;
 namespace Cultiway.Content.Knowledge;
 
 /// <summary>按紧迫程度排列。只有真实经历可以提出选题。</summary>
-internal enum Motive { None, Reading, Practice, Shortage, Exhaustion, Hurt, Defended }
+internal enum Motive { None, Reading, Practice, Shortage, Exhaustion, Hurt, Defended, Conversation }
 
 /// <summary>一次尝试的直接依据和交付方法。委托只在当前行为使用，不跨帧持有实物。</summary>
 internal sealed class Proposal(string id, string title, int merit, Chapter[] sources, Func<Chapter> finish)
@@ -24,6 +24,8 @@ internal sealed class Proposal(string id, string title, int merit, Chapter[] sou
     internal readonly string Id = id, Title = title;
     internal readonly Chapter[] Sources = sources;
     internal readonly Func<Chapter> Finish = finish;
+    /// <summary>仅包装无实物引用的方案差异，界面展开时才组织文字。</summary>
+    internal Func<string> Comparison;
     internal int Score(Sect sect) => merit + Sources.Max(p => Tradition.Preference(sect, p.Key));
 }
 
@@ -32,13 +34,16 @@ internal struct Inquiry : IComponent
 {
     private const string Event = "Cultiway.Inquiry.Motive", Amount = "Cultiway.Inquiry.Amount";
     public Motive Reason;
+    /// <summary>开工时锁定启发者，后来发生的谈话不能改变署名。</summary>
+    public long InspiredBy;
+    public Motive Approach;
     public int Count;
     public double After;
     public string Plan, Title, Result;
     public string[] Inputs;
     public bool Publishing;
 
-    internal readonly bool Valid => Reason is >= Motive.None and <= Motive.Defended && Count is >= 0 and <= 99 &&
+    internal readonly bool Valid => Reason is >= Motive.None and <= Motive.Conversation && Count is >= 0 and <= 99 &&
         After >= 0 && !double.IsInfinity(After) && (Inputs == null || Inputs.Length <= Limit && Inputs.All(k => !string.IsNullOrEmpty(k))) &&
         (!Publishing || Result != null);
 
@@ -74,6 +79,15 @@ internal struct Inquiry : IComponent
         return value is > 0 and <= (int)Motive.Defended ? (Motive)value : Motive.None;
     }
 
+    /// <summary>谈话可以单独启发研究，不增加出手或读书次数。</summary>
+    private static Motive Direction(Actor actor, out int count)
+    {
+        var reason = Pending(actor, out count);
+        if (reason >= Motive.Shortage || Interaction.Contact.Read(actor).Plan == null) return reason;
+        count = 1;
+        return Motive.Conversation;
+    }
+
     /// <summary>已开始的研究和待写成果和其他未完工作一起参选，不能越过战斗或在制订单。</summary>
     internal static void Continue(ActorExtend actor, ref WorkChoice choice)
     {
@@ -94,7 +108,7 @@ internal struct Inquiry : IComponent
         if (actor.E.HasComponent<ResearchProject>()) return false;
         actor.E.TryGetComponent(out Inquiry state);
         if (state.Plan != null) return false;
-        var reason = Pending(person, out int count);
+        var reason = Direction(person, out int count);
         if (reason == Motive.None || reason == Motive.Practice && count < 5 ||
             WorldCalendar.Today < state.After) return false;
         if (Workshop.Site(person, out _) == null) return false;
@@ -112,16 +126,34 @@ internal struct Inquiry : IComponent
         if (state.Plan == null)
         {
             if (finish) return false;
-            var reason = Pending(person, out int count);
+            var reason = Direction(person, out int count);
             if (reason == Motive.None || WorldCalendar.Today < state.After) return false;
-            person.data.set(Event, 0);
-            person.data.set(Amount, 0);
-            state = new Inquiry { Reason = reason, Count = count };
+            if (reason != Motive.Conversation)
+            {
+                person.data.set(Event, 0);
+                person.data.set(Amount, 0);
+            }
+            state = new Inquiry { Reason = reason, Count = count,
+                Approach = reason == Motive.Conversation ? Interaction.Contact.Read(person).Approach : reason };
         }
-        var options = Scholarship.Proposals(actor, state.Reason);
+        var options = Scholarship.Proposals(actor, state.Approach == Motive.None ? state.Reason : state.Approach);
         Proposal selected;
         if (state.Plan == null)
-            selected = options.OrderByDescending(p => p.Score(actor.sect)).ThenBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+        {
+            var hint = Interaction.Contact.Read(person);
+            selected = options.OrderByDescending(p => p.Id == hint.Plan && p.Sources.Any(s => s.Key == hint.Idea))
+                .ThenByDescending(p => p.Score(actor.sect)).ThenBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (hint.Plan != null && selected?.Id == hint.Plan && selected.Sources.Any(s => s.Key == hint.Idea))
+                state.InspiredBy = hint.InspiredBy;
+            if (state.Reason == Motive.Conversation || state.InspiredBy != 0)
+            {
+                hint.Plan = null;
+                hint.Idea = null;
+                hint.InspiredBy = 0;
+                actor.E.AddComponent(hint);
+                if (state.InspiredBy == 0) return false;
+            }
+        }
         else
         {
             var frozen = state;
@@ -139,7 +171,10 @@ internal struct Inquiry : IComponent
         Chapter result = selected?.Finish();
         if (result != null)
         {
+            bool fresh = KnowledgeRegistry.Find(result.Key) == null;
             ResearchService.Complete(actor, result, selected.Sources);
+            if (fresh && state.InspiredBy > 0 && KnowledgeRegistry.Find(result.Key) is { } entry &&
+                entry.AuthorId == person.id) entry.InspiredBy = state.InspiredBy;
             state.Title = result.Title;
             state.Result = result.Key;
             state.Publishing = SectScripturePolicy.CanContribute(person, actor.sect) && person.hasHouse();

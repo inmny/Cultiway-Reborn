@@ -1,0 +1,68 @@
+// 同一候选按串行、分块和逆序计算。大区间只核对抽样，不生成虚构个体。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Linq;
+using Cultiway.Core;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("仅限副本");
+var assembly=typeof(ActorExtend).Assembly;
+const BindingFlags flags=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
+var type=assembly.GetType("Cultiway.Core.Interaction.Opportunity",true);
+var options=Array.CreateInstance(type,64);
+var reversed=Array.CreateInstance(type,64);
+for(int i=0;i<64;i++){
+ var entry=Activator.CreateInstance(type,flags,null,new object[]{(long)i+1,i%5,8,i%3==0,i%7==0,true,true,i%5==0,true,false},null);
+ options.SetValue(entry,i);reversed.SetValue(entry,63-i);
+}
+int Pick(Array batch,int lanes)=>(int)type.GetMethod("Choose",flags).Invoke(null,new object[]{batch,lanes});
+int best=Pick(options,1);
+if(best!=Pick(options,4)||best!=63-Pick(reversed,4))throw new Exception("并行选人不稳定");
+var register=assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister",true);
+var member=register.GetNestedType("Members",flags);
+var run=Array.CreateInstance(member,1);
+run.SetValue(Activator.CreateInstance(member,flags,null,new object[]{1L,100000000},null),0);
+int contacts=(int)register.GetMethod("Conversations",flags).Invoke(null,new object[]{run,10L,31L});
+if(contacts<12499999||contacts>12500000)throw new Exception("压缩段抽样超界");
+// 单独用一张私有居民差异页，不向游戏人口登记任何测试身份。
+var holder=register.GetField("pages",flags);
+var prior=holder.GetValue(null);
+var store=(IDisposable)Activator.CreateInstance(holder.FieldType,true);
+try
+{
+    holder.SetValue(null,store);
+    var family=register.GetNestedType("Cohort",flags);
+    var town=register.GetNestedType("Census",flags);
+    var sample=Activator.CreateInstance(town,true);
+    var residents=(IList)town.GetField("Residents",flags).GetValue(sample);
+    object Resident(long id,long home){
+        var record=Activator.CreateInstance(family,true);
+        var list=(IList)Activator.CreateInstance(family.GetField("Units",flags).FieldType);
+        list.Add(Activator.CreateInstance(member,flags,null,new object[]{id,1},null));
+        family.GetField("Units",flags).SetValue(record,list);
+        family.GetField("Identity",flags).SetValue(record,"{}");
+        family.GetField("People",flags).SetValue(record,1);
+        family.GetField("Home",flags).SetValue(record,home);
+        residents.Add(record);
+        return record;
+    }
+    var a=Resident(101,11);
+    var b=Resident(102,11);
+    var c=Resident(103,12);
+    var visit=register.GetMethod("VisitHouseholds",flags);
+    visit.Invoke(null,new object[]{sample,32});
+    long Last(object row,long id){
+        object[] args={row,id,null};
+        register.GetMethod("ReadContact",flags).Invoke(null,args);
+        return (long)args[2].GetType().GetField("Last",flags).GetValue(args[2]);
+    }
+    if(Last(a,101)!=102||Last(b,102)!=101||Last(c,103)!=0)throw new Exception("具名住户往来错误");
+    visit.Invoke(null,new object[]{sample,32});
+    if((long)town.GetField("HouseholdVisits",flags).GetValue(sample)!=1)throw new Exception("重复记账");
+    return new{best,contacts,visits=1};
+}
+finally
+{
+    holder.SetValue(null,prior);
+    store.Dispose();
+}

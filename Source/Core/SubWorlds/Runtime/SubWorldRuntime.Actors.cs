@@ -130,6 +130,8 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
 
     /// <summary>小世界按自己的逻辑时间推进角色任务。</summary>
     internal ActorTaskRunner Tasks { get; }
+    /// <summary>每一界独立持有协调活动和在场席位。</summary>
+    internal Coordination.CoordinatedActivityService Activities { get; }
     /// <summary>仅接收本地编号和本地逻辑秒。</summary>
     internal DecisionSpace Decisions { get; } = new();
 
@@ -145,6 +147,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         Entity entity = entityStore.CreateEntity(new Position(position),
             new SubWorldActor(asset, localId, sourceActorId), visual, movement);
         actors.Add(localId, entity);
+        if (sourceActorId > 0) Activities.Opportunities.Schedule(sourceActorId, Clock.LocalTime + 1);
         return entity;
     }
 
@@ -184,6 +187,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             Layer.Returning.Remove(person);
             Layer.InterruptedHarvest.Remove(person);
         }
+        if (person > 0) Activities.Depart(person);
         Decisions.Remove(id);
         CancelTask(id);
         DutyRoster.Remove(id);

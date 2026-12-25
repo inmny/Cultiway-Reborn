@@ -1,0 +1,174 @@
+using Friflo.Engine.ECS;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
+await Frames(16);
+// 只预置居所、人物关系和所学。自然换工发出邀约，观察端不调用邀约、发言或授课。
+var map=World.world;
+string output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"talk");
+Directory.CreateDirectory(output);
+bool film=string.Equals("__FILM__","yes");
+var zone=map.zone_calculator.zones.Where(z=>z.canStartCityHere() && z.isGoodForNewCity() && z.centerTile.x>76&&z.centerTile.y>76&&z.centerTile.x<MapBox.width-62&&z.centerTile.y<MapBox.height-30 &&
+ Enumerable.Range(-5,10).All(dx=>Enumerable.Range(4,3).All(dy=>map.GetTile(z.centerTile.x+dx,z.centerTile.y+dy) is {} t&&t.Type.ground&&!t.Type.block&&t.isSameIsland(z.centerTile)))).OrderBy(z=>Math.Abs(z.centerTile.x-202)+Math.Abs(z.centerTile.y-182)).First();
+var starting=zone.centerTile;
+int home=starting.x, offset=starting.y;
+WorldTile Tile(int x,int y)=>map.GetTileSimple(home+x,offset+y);
+for(int x=-20;x<=20;x++)for(int y=-6;y<=17;y++){
+ var tile=Tile(x,y);tile.building?.removeBuildingFinal();
+ int edge=4+Mathf.RoundToInt(1.3f*Mathf.Sin(x*.30f));
+ tile.Height=140;
+ tile.setTileTypes(TileLibrary.soil_low, y==edge || y==edge+1 ? TopTileLibrary.road:
+    y>10+Mathf.Cos(x*.35f)*1.5f||y<1+Mathf.Sin(x*.5f)?TopTileLibrary.flower_low:TopTileLibrary.grass_low);
+}
+foreach(var p in new[]{(-12,5),(-7,9),(-5,10),(0,11),(7,9),(11,10),(14,6),(12,1),(-10,0),(-13,4),(-14,10),(15,2)})
+ map.buildings.addBuilding("tree_green_1",Tile(p.Item1,p.Item2),pCheckForBuild:false);
+for(int n=0;n<108;n++){
+ int x=n*17%35-17,y=n*13%19-3;
+ if(y>8||y<2)BuildingActions.tryGrowVegetationRandom(Tile(x,y),VegetationType.Plants,pOnStart:true,pCheckLimit:false,pCheckRandom:false);
+}
+map.buildings.checkContainer();
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
+var asm=typeof(ActorExtend).Assembly;
+var learned=asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+var learn=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+var service=asm.GetType("Cultiway.Content.Interaction.Meetings",true);
+var live=(System.Collections.IList)service.GetField("Live",bf).GetValue(null);
+object Field(object t,string key)=>t.GetType().GetField(key,bf)?.GetValue(t)??t.GetType().GetProperty(key,bf)?.GetValue(t);
+var report=new System.Collections.Generic.List<string>();
+void Write(string text){report.Add(text);File.AppendAllText(Path.Combine(output,"journal.txt"),text+"\n");}
+double Now()=>map.getCurWorldTime();
+Actor Spawn(string name,int x,int y){
+ var who=map.units.createNewUnit("human",Tile(x,y),pAdultAge:true);
+ who.setName(name);who.addTrait("super_health");who.updateStats();
+ return who;
+}
+var mayor=Spawn("宋淮",0,-12);map.units.checkContainer();
+var kingdom=map.kingdoms.makeNewCivKingdom(mayor);
+mayor.setCulture(map.cultures.newCulture(mayor,true));mayor.joinLanguage(map.languages.newLanguage(mayor,true));
+kingdom.setUnitMetas(mayor);
+map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(mayor,zone);mayor.joinCity(city);kingdom.setCapital(city);
+map.cities.checkLists();map.kingdoms.checkLists();
+kingdom.setKing(mayor);city.setLeader(mayor,true);
+city.data.name="松溪镇";
+var cottage=map.buildings.addBuilding("house_human_2",Tile(-10,8),pCheckForBuild:false);
+cottage.completeConstruction();cottage.setKingdom(kingdom);cottage.updatePosition();map.buildings.checkContainer();
+void Prepare(Actor who,bool study,params string[] spells){
+ who.joinKingdom(kingdom);who.setCulture(mayor.culture);who.joinLanguage(mayor.language);who.joinCity(city);
+ var owner=who.GetExtend();
+ if(study){
+   if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
+   if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
+   owner.GetCultisys<Xian>().level=4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
+   var skills=(System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder",bf).Invoke(owner,null);
+   foreach(var spell in skills.ToArray())Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,spell);
+   foreach(string spell in spells)
+    if(!(bool)learn.Invoke(null,new object[]{owner,spell}))throw new Exception("术式 "+spell);
+ }
+ who.cancelAllBeh();who.stopMovement();who.stopForce();who.updateStats();
+}
+string State(Actor person)=>person.getName()+" "+person.ai.job?.id+"/"+person.ai.task?.id+" "+person.current_tile.x;
+int frame=0;
+var seen=new System.Collections.Generic.HashSet<string>();
+string[] kinds={"Visit","Ask","Teach","Discuss"};
+string[] actors={"柳风","杜衡","沈青玄","温如玉","陆怀真","林秋","谢云","顾长风"};
+string[] ideas={"","v4.water_orb","v4.metal_needles","v4.fireball"};
+// 单独取景时将 __SCENE__ 换为 0 到 3。连续场景按自然选择报告实际完成的交流。
+if(!int.TryParse("__SCENE__",out int select)) select=-1;
+for(int step=0;step<4;step++){
+ if(select>=0&&step!=select)continue;
+ int left=-4;
+ var one=Spawn(actors[step*2],left,5);
+ var two=Spawn(actors[step*2+1],left+7,5);map.units.checkContainer();
+ Prepare(one,true,step>=2?new[]{ideas[step]}:new string[0]);
+ Prepare(two,true,step==1||step==3?new[]{ideas[step]}:new string[0]);
+ if(step==2)two.GetExtend().E.AddRelation(new MasterApprenticeRelation{Master=one.GetExtend().E,Intimacy=40});
+ if(step!=2){if(step!=1)one.addTrait(Cultiway.Content.ActorTraits.OpenSource.id);two.addTrait(Cultiway.Content.ActorTraits.OpenSource.id);}
+ // 预置两次练习经历，内容、邀约对象和回应在角色换工时决定。
+ {
+   var inquiry=asm.GetType("Cultiway.Content.Knowledge.Inquiry");
+   var reason=asm.GetType("Cultiway.Content.Knowledge.Motive");
+   inquiry.GetMethod("Observe",bf).Invoke(null,new object[]{one.GetExtend(),Enum.Parse(reason,"Practice"),2});
+ }
+ one.addTrait("ambitious");two.addTrait("wise");
+ Write("ids "+one.id+" "+two.id);var start=Now();string prev="";double next=start;double stop=start+26;
+ var cam=map.camera;
+ float size=10f;
+ void Aim(float x,float y){
+   cam.transform.position=new Vector3(x,y+1.2f,cam.transform.position.z);
+   MoveCamera.instance.forceZoom(size);cam.orthographicSize=size;map.setZoomOrthographic(size);
+ }
+ Aim(home+left+4,offset+5);await Frames(5);
+ Write("START "+kinds[step]+" "+frame+" "+State(one)+" "+State(two));
+ Config.paused=false;
+ for(int i=0;i<2500&&Now()<stop;i++){
+   object meeting=live.Cast<object>().FirstOrDefault(t=>(Field(t,"First")==one||Field(t,"Second")==one)&&(Field(t,"First")==two||Field(t,"Second")==two));
+   string current=meeting==null?"idle":Field(meeting,"Purpose")+" "+Field(meeting,"Stage")+" "+Field(meeting,"Turns")+" "+Field(meeting,"Action")+" "+Field(meeting,"Result");
+   if(i%25==5) Write("observe "+i+" "+State(one)+" "+State(two)+" "+string.Join(" ",Cultiway.Core.Coordination.CoordinatedActivityService.GetDebugSnapshots().Where(q=>q.Group.OwnerId==one.id||q.Group.OwnerId==two.id).Select(q=>q.Group.OwnerId+" "+q.ParticipantCount+" ready="+q.ReadyCount+" path="+q.MaximumPathFailures)));
+   if(prev!=current){
+    Write(frame+" "+(Now()-start).ToString("F2")+" "+current+" "+(meeting!=null?((Actor)Field(meeting,"First")).getName():"")+" "+State(one)+" "+State(two));
+    // 单独测试开口后中止，核对双方席位和最后一次正式往来。
+    if(string.Equals("__CANCEL__","yes")&&meeting!=null&&(int)Field(meeting,"Turns")==1){
+       var host=((Actor)Field(meeting,"First")).id;
+       var session=Cultiway.Core.Coordination.CoordinatedActivityService.GetDebugSnapshots().Single(s=>s.Group.OwnerId==host&&s.Group.ProviderId=="conversation");
+       bool cancelled=Cultiway.Core.Coordination.CoordinatedActivityService.Cancel(session.Id);
+       var read=asm.GetType("Cultiway.Content.Interaction.Contact").GetMethod("Read",bf);
+       object Record(Actor a)=>read.Invoke(null,new object[]{a});
+       var closed=cancelled&&!live.Contains(meeting)&&(long)Field(Record(one),"Last")!=two.id&&(long)Field(Record(two),"Last")!=one.id;
+       Config.paused=true;
+       if(!closed)throw new Exception("取消后仍有会面或交流已提前结算");
+       return new{closed};
+    }
+    if(meeting!=null&&Field(meeting,"Result")!=null){
+       seen.Add(Field(meeting,"Purpose").ToString());stop=Now()+2.2;
+    }
+    prev=current;
+    if(!film&&meeting!=null) Screen.Capture(Path.Combine(output,step+"-"+i+".png"));
+   }
+   if(film&&Now()>=next){
+     File.AppendAllText(Path.Combine(output,"times.txt"),(Now()-start).ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+"\n");
+     Screen.Capture(Path.Combine(output,(frame++).ToString("D5")+".png"));
+     next=Now()+.055;
+   }
+   await Game.NextFrame();
+ }
+ Config.paused=true;await Frames(3);
+ Write("END "+kinds[step]+" "+frame+" "+State(one)+" "+State(two));
+}
+return new{seen,report,frame};

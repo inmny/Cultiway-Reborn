@@ -1,0 +1,80 @@
+using System.Linq;
+using Cultiway.Const;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Sects;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Knowledge;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+namespace Cultiway.Content.Knowledge;
+
+/// <summary>来源只影响资格和传授深度。实际所学始终由知识门类交付。</summary>
+internal enum Lesson { Reading, Tuition, Lecture, Guidance }
+
+internal static partial class Scholarship
+{
+    /// <summary>只查本人正式所学。持有器物与掌握做法分开。</summary>
+    internal static bool Knows(ActorExtend person, Chapter page) =>
+        Topic(page)?.Known?.Invoke(person, page) ?? StudyNotes.Read(person).Any(p => p.Key == page.Key);
+
+    /// <summary>交流前和交付时分别确认身份、门规和正式知识来源。</summary>
+    internal static bool Shareable(ActorExtend teacher, ActorExtend student, Chapter page)
+    {
+        if (teacher == null || student == null || teacher == student || !student.HasCultisys<Xian>() ||
+            page == null || Topic(page) == null) return false;
+        if (teacher.sect != null && (teacher.sect != student.sect ||
+            !SectScripturePolicy.MayRead(student.Base, ItemLevel.FromValue(page.Rank).Stage))) return false;
+        return teacher.sect != null || student.GetMaster() == teacher.Base ||
+            teacher.GetMaster() == student.Base || teacher.Base.hasTrait(ActorTraits.OpenSource);
+    }
+
+    /// <summary>读书、面授与公开讲道的唯一学习入口。只有真实增长才结算传授。</summary>
+    internal static bool Receive(ActorExtend student, Chapter page, ActorExtend teacher, Lesson mode)
+    {
+        var subject = Topic(page);
+        if (subject == null || !student.HasCultisys<Xian>()) return false;
+        if (mode != Lesson.Reading)
+        {
+            if (teacher == null || teacher == student || !Valid(page)) return false;
+            if (mode == Lesson.Tuition && student.GetMaster() != teacher.Base) return false;
+            if (mode == Lesson.Lecture && (teacher.sect == null || teacher.sect != student.sect)) return false;
+            if (mode == Lesson.Guidance && !Shareable(teacher, student, page)) return false;
+            if (subject != Method && (!Knows(teacher, page) || Knows(student, page))) return false;
+        }
+        bool changed = subject == Method ? LearnMethod(student, page, teacher, mode) : subject.Study(student, page);
+        if (!changed) return false;
+        if (mode == Lesson.Tuition) MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
+        if (mode is Lesson.Guidance or Lesson.Tuition)
+            ActorChronicle.Add(student.Base, "Study", page.Id, page.Title, person: teacher.Base);
+        return true;
+    }
+
+    /// <summary>统一主修和旁修的读写。讲席按原听讲上限累计，亲授按关系与师父实际水平取上限。</summary>
+    private static bool LearnMethod(ActorExtend student, Chapter page, ActorExtend teacher, Lesson mode)
+    {
+        var method = Libraries.Manager.CultibookLibrary.get(page.Id);
+        if (method == null) return false;
+        float old = SectLectureService.GetKnownMastery(student, method);
+        float depth = teacher == null ? 100 : SectLectureService.GetKnownMastery(teacher, method);
+        if (depth <= 0) return false;
+        bool adopt = student.GetMainCultibook() == null && mode != Lesson.Lecture;
+        bool main = adopt || student.GetMainCultibook() == method;
+        float next = mode switch
+        {
+            Lesson.Tuition => Mathf.Min(depth * MasterApprenticeTools.CalculateTeachEfficiency(teacher, student), 80f),
+            Lesson.Lecture => Mathf.Min(SectConst.SectLectureCultibookMasteryCap, old +
+                (old <= 0 ? SectConst.SectLectureNewCultibookGain : SectConst.SectLectureKnownCultibookGain) *
+                SectTraitRules.GetTeachingGainMultiplier(teacher.sect)),
+            _ => Mathf.Min(old + 1, main ? 100 : 50)
+        };
+        if (teacher != null) next = Mathf.Min(depth, next);
+        if (next <= old) return false;
+        if (adopt) student.SetMainCultibook(method);
+        if (main) student.AddMainCultibookMastery(next - student.GetMainCultibookMastery());
+        student.Master(method, next);
+        return true;
+    }
+}

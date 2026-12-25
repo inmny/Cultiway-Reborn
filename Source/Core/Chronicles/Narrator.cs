@@ -52,7 +52,7 @@ public sealed partial class Narrator
             "Death Kill Wound Craft Forge Alchemy Borrow Claim Give Return Offer Damage Repair Inherit Improve Enter Exit " +
             "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
             "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot " +
-            "Publish Revise Annotate LearnVolume Lecture";
+            "Publish Revise Annotate LearnVolume Lecture Converse";
         foreach (string kind in kinds.Split(' '))
         {
             verbs.Add(kind, Words.Forms(Prefix + kind));
@@ -115,7 +115,7 @@ public sealed partial class Narrator
         if (frames.TryGetValue(f.Kind + form, out string pattern) ||
             form != ".Line" && frames.TryGetValue(f.Kind + ".Line", out pattern))
             return string.Format(pattern, name, obj.Trim('《', '》'), f.Role("original").Name?.Trim('《', '》'),
-                chinese ? Han.Amount(f.Value) : f.Value.ToString(), f.Role("sect").Name, verb).Trim();
+                chinese ? Han.Amount(f.Value) : f.Value.ToString(), f.Role("sect").Name, verb, f.Role("peer").Name).Trim();
         if (!chinese) return $"{subject} {verb} {obj}".Trim();
         if (viewpoint != null && viewpoint != f.Lead.Key)
         {

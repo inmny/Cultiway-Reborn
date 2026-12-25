@@ -199,7 +199,7 @@ internal sealed partial class SubWorldRuntime
             var movement = entity.GetComponent<SubWorldMovement>();
             if (movement.TargetTileIndex >= 0 || movement.NextTileIndex >= 0) continue;
             if (World.world.units.get(entity.GetComponent<SubWorldActor>().SourceActorId) is not Actor actor ||
-                !actor.isAlive() || !AllowsMember(actor)) continue;
+                !actor.isAlive() || !AllowsMember(actor) || Activities.Occupied(actor.id)) continue;
             int tile = movement.CurrentTileIndex;
             candidates.Add((member.Key, member.Value, tile, Grid.GetX(tile), Grid.GetY(tile)));
         }

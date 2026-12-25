@@ -48,7 +48,8 @@ await Frames(16);
 // __COVERS__ 换为 yes 时拍摄八类卷首、合卷、增订与笺注，核对书封、目录和读档。
 // __VOICES__ 换为 yes 验证同一卷在成书、研习、增订和不同叙述视角下的表达。
 bool voices=string.Equals("__VOICES__","yes");
-bool covers=voices || string.Equals("__COVERS__","yes");
+bool lessons=string.Equals("__LESSONS__","yes");
+bool covers=lessons || voices || string.Equals("__COVERS__","yes");
 bool evolve=string.Equals("__EVOLVE__","yes");
 var map=World.world;
 WorldCalendar.SetDaySeconds(.1f);
@@ -308,6 +309,44 @@ string Key(object o,string k)=>(string)o.GetType().GetField(k,bf).GetValue(o);
 var pages=PagesOf(owner).GroupBy(o=>Key(o,"Kind")).Select(g=>g.First()).ToArray();
 var kinds=string.Join("/",pages.Select(p=>Key(p,"Kind")));
 Check(pages.Length==8,kinds);
+if(lessons){
+    // 预置八篇，先由作者记下手中图谱，弟子只通过正式传授取得知识。
+    var receiver=student.GetExtend();
+    receiver.E.AddRelation(new MasterApprenticeRelation{Master=owner.E,Intimacy=40,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+    student.SetSectRole(SectRoles.OuterDisciple);
+    Config.paused=false;await Frames(6);Config.paused=true;
+    var lecture=typeof(SectLectureService);
+    object[] seats={master,sect,false,null,null};
+    Check((bool)lecture.GetMethod("Select",bf).Invoke(null,seats),"本门无可讲篇目 "+student.GetSectRoleSummary()+" "+sect.getUnits().Count());
+    var audience=(System.Collections.Generic.List<Actor>)seats[4];
+    Check(audience.Contains(student)&&!audience.Contains(leader),"听众归属错误");
+    var visitor=map.units.createNewUnit("human",Tile(3,1),pAdultAge:true);
+    map.units.checkContainer();
+    Check((int)lecture.GetMethod("Deliver",bf).Invoke(null,new object[]{master,sect,seats[3],new[]{visitor}})==0,"外人越权听课");
+    var memorise=asm.GetType("Cultiway.Core.Knowledge.StudyNotes").GetMethod("Remember",bf);
+    var channel=asm.GetType("Cultiway.Content.Knowledge.Lesson");
+    var apply=catalog.GetMethod("Receive",bf);
+    var knows=catalog.GetMethod("Knows",bf);
+    bool Deliver(object page)=>(bool)apply.Invoke(null,new object[]{receiver,page,owner,Enum.Parse(channel,"Tuition")});
+    var taught=new System.Collections.Generic.List<string>();
+    foreach(var page in pages){
+        string kind=Key(page,"Kind");
+        if(!(bool)knows.Invoke(null,new object[]{owner,page}))memorise.Invoke(null,new object[]{owner,page});
+        Check(Deliver(page)&& (bool)knows.Invoke(null,new object[]{receiver,page}),"未能传授 "+kind);
+        taught.Add(kind);
+    }
+    var prior=receiver.GetMasterRelation().Intimacy;
+    Check(!Deliver(pages.Single(p=>Key(p,"Kind")=="Spell"))&&prior==receiver.GetMasterRelation().Intimacy,"反复传授");
+    long readerId=student.id;
+    var shelf=Path.Combine(output,"tuition");
+    Directory.CreateDirectory(shelf);
+    SaveManager.saveWorldToDirectory(shelf);World.world.save_manager.loadWorld(shelf);
+    await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+    var restoredStudent=World.world.units.get(readerId).GetExtend();
+    var availableKinds=PagesOf(restoredStudent).Select(page=>Key(page,"Kind")).Distinct().ToArray();
+    Check(taught.All(availableKinds.Contains)&&restoredStudent.GetMasterRelation().Intimacy==prior,"读档缺失 "+string.Join("/",availableKinds));
+    return new{taught,prior,availableKinds};
+}
 var service=asm.GetType("Cultiway.Content.ScriptureWritingService");
 var context=asm.GetType("Cultiway.Content.ControlledScriptureWriteContext");
 object ChooseDraft(object[] entries)=>Activator.CreateInstance(context,bf,null,new object[]{entries.Select(o=>(string)o.GetType().GetProperty("Key",bf).GetValue(o)).ToArray(),"sect:"+sect.id},null);

@@ -44,6 +44,7 @@ internal static class ResidentActivity
         PopulationRegister.TimersOnly(actor) && !MoveCamera.isCameraFollowingUnit(actor) && !actor.isInsideSomething() && !actor.is_moving && !actor.isHungry() && !actor.isWarrior() &&
         !actor.isBaby() && !actor.isCarryingResources() && !actor.current_tile.isOnFire() &&
         (actor.getHealth() == actor.getMaxHealth() || actor.GetExtend().E.HasComponent<Crafting.ElixirCourse>()) &&
+        !Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id) &&
         !SupplyOrders.Assigned(actor.id) &&
         !MainWorldActorTasks.Instance.Owns(actor) && !ActorActionControl.IsBusy(actor.id) &&
         ModClass.I.SubWorldManager?.IsAway(actor) != true;

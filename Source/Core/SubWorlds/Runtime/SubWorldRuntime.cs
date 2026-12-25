@@ -93,6 +93,7 @@ internal sealed partial class SubWorldRuntime
             Navigation.BlocksBuilding = BlocksGround;
         movementSystem = new SubWorldMovementSystem(this);
         systemRoot.Add(movementSystem);
+        Activities = new Coordination.CoordinatedActivityService(this);
         Tasks = new ActorTaskRunner(this);
         Tasks.Finished += OnTaskFinished;
         Tasks.ClaimReleased += () => nextDutyCheck = 0;
@@ -257,6 +258,8 @@ internal sealed partial class SubWorldRuntime
         Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
+        Activities.UpdateVisitors();
+        Activities.Update();
         TickResidents();
         AfterStep?.Invoke();
     }
@@ -293,6 +296,7 @@ internal sealed partial class SubWorldRuntime
         AfterStep = OnRetire = null;
         if (State == SubWorldRuntimeState.Collapsed) return;
         PathFinder.Instance.CancelWorld(Navigation.WorldKey, PathFailureReason.ClearWorld);
+        Activities.ClearWorldState();
         Tasks.Clear();
         Decisions.Clear();
         actors.Clear();

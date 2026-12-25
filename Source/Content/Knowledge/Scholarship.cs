@@ -59,27 +59,9 @@ internal static partial class Scholarship
         Illustrate = (art, p) => art.Method(Libraries.Manager.CultibookLibrary.get(p.Id)),
         References = (_, p) => Libraries.Manager.CultibookLibrary.get(p.Id)?.SkillPool?
             .Where(s => !s.SkillContainer.IsNull).Select(s => SpellId(s.SkillContainer)) ?? [],
-        Known = (a, p) => Libraries.Manager.CultibookLibrary.get(p.Id) is { } method && a.GetMaster(method) > 0,
+        Known = (a, p) => Libraries.Manager.CultibookLibrary.get(p.Id) is { } method && SectLectureService.GetKnownMastery(a, method) > 0,
         Sources = a => a.GetAllMaster<CultibookAsset>().Where(x => x.Item2 > 0).Select(x => MethodPage(x.Item1, x.Item2)),
-        Study = (a, p) =>
-        {
-            var method = Libraries.Manager.CultibookLibrary.get(p.Id);
-            if (method == null) return false;
-            if (a.GetMainCultibook() == null) a.SetMainCultibook(method);
-            if (a.GetMainCultibook() == method)
-            {
-                if (a.GetMainCultibookMastery() >= 100) return false;
-                a.AddMainCultibookMastery(1);
-                a.Master(method, a.GetMainCultibookMastery());
-            }
-            else
-            {
-                float known = a.GetMaster(method);
-                if (known >= 50) return false;
-                a.Master(method, Mathf.Min(known + 1, 50));
-            }
-            return true;
-        },
+        Study = (a, p) => LearnMethod(a, p, null, Lesson.Reading),
         Score = (a, p, _) => SectScriptureStudyPlanner.MethodScore(a, Libraries.Manager.CultibookLibrary.get(p.Id)),
         Attach = (b, p) => b.Master(Libraries.Manager.CultibookLibrary.get(p.Id), p.Depth),
         Legacy = b => b.E.TryGetComponent(out Cultibook old) && old.Asset != null
@@ -162,7 +144,7 @@ internal static partial class Scholarship
         {
             var topic = Topic(page);
             bool known = topic?.Known?.Invoke(reader, page) == true;
-            if (topic?.Study(reader, page) != true) continue;
+            if (!Receive(reader, page, null, Lesson.Reading)) continue;
             if (!known) acquired.Add(page);
             learned++;
             if (reader.sect is { } sect && SectScripturePolicy.CanAccess(actor, book))
@@ -179,7 +161,10 @@ internal static partial class Scholarship
     }
 
     /// <summary>目录按所学、实物和已经读懂的图谱合并，同一内容只展示一次。</summary>
-    internal static IEnumerable<Chapter> Sources(ActorExtend actor)
+    internal static IEnumerable<Chapter> Sources(ActorExtend actor) => SourcesIncludingObjects(actor, true);
+
+    /// <summary>交流只看本人所学，不能将手持的物品直接当成可教的知识。</summary>
+    internal static IEnumerable<Chapter> SourcesIncludingObjects(ActorExtend actor, bool objects)
     {
         var seen = new HashSet<string>();
         foreach (var topic in Topics)
@@ -190,6 +175,7 @@ internal static partial class Scholarship
         }
         foreach (var page in StudyNotes.Read(actor))
             if (Topic(page) != null && seen.Add(page.Key)) yield return page;
+        if (!objects) yield break;
         foreach (var item in actor.GetItems())
         {
             if (!item.IsAvailable()) continue;

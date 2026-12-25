@@ -1,3 +1,5 @@
+using System.Linq;
+using Cultiway.Core.Knowledge;
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
@@ -31,7 +33,8 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
 
     private readonly Sect sect;
     private readonly long lecturerId;
-    private readonly CultibookAsset cultibook;
+    private readonly Chapter material;
+    private readonly CoordinatedActivityService host;
     private readonly HashSet<long> candidateIds;
     private readonly int targetTileId;
     private readonly int maximumAudience;
@@ -41,17 +44,18 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
     private bool settled;
 
     /// <summary>创建一次只允许指定候选成员参加的讲法会话。</summary>
-    public SectLectureSession(
+    internal SectLectureSession(
         Sect sect,
         Actor lecturer,
-        CultibookAsset cultibook,
+        Chapter lesson,
         IReadOnlyList<Actor> candidates,
-        WorldTile target)
+        int target)
     {
         this.sect = sect;
         lecturerId = lecturer.getID();
-        this.cultibook = cultibook;
-        targetTileId = target.tile_id;
+        material = lesson;
+        host = SectLectureService.Space(lecturer);
+        targetTileId = target;
         maximumAudience = SectTraitRules.GetLectureMaxAudience(sect);
         lectureDuration = Randy.randomFloat(TimeScales.SecPerMonth, TimeScales.SecPerMonth * 2f);
         candidateIds = new HashSet<long>();
@@ -69,8 +73,7 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
         IList<CoordinationCandidate> output)
     {
         if (role.Id != AudienceRoleId) return;
-        WorldTile target = ResolveTarget();
-        if (target == null) return;
+        if (!Anchor(out var target)) return;
         using var candidates = new ListPool<Actor>();
         foreach (long actorId in candidateIds)
         {
@@ -98,11 +101,11 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
         in CoordinationParticipantView participant,
         Actor actor)
     {
-        if (sect.isRekt() || cultibook == null || actor.isRekt() || actor.GetExtend().sect != sect)
+        if (sect.isRekt() || material == null || actor.isRekt() || actor.GetExtend().sect != sect)
             return false;
         if (participant.RoleId == LecturerRoleId)
             return actor.getID() == lecturerId &&
-                   SectLectureService.GetKnownMastery(actor.GetExtend(), cultibook) > 0f;
+                   host.Present(actor) && Knowledge.Scholarship.Knows(actor.GetExtend(), material);
         return participant.RoleId == AudienceRoleId && IsEligibleAudience(actor);
     }
 
@@ -118,7 +121,7 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
     /// <inheritdoc />
     public CoordinationSessionResult Update(in CoordinationUpdateContext context)
     {
-        if (sect.isRekt() || ResolveTarget() == null) return CoordinationSessionResult.Fail;
+        if (sect.isRekt() || !Anchor(out _)) return CoordinationSessionResult.Fail;
         RefreshPlacements(context.Controller);
         CoordinatedActivityView activity = context.Controller.View;
         if (activity.Stage != CoordinatedActivityStage.Running) return CoordinationSessionResult.Continue;
@@ -137,8 +140,7 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
             context.Participant.RoleId == LecturerRoleId &&
             context.Now >= nextTalkAt)
         {
-            WorldTile target = ResolveTarget();
-            if (target != null) context.Actor.spawnSlashTalk(target.pos);
+            if (host.Space == null && Anchor(out var point)) context.Actor.spawnSlashTalk(point);
             nextTalkAt = context.Now + TimeScales.SecPerMonth * 0.35f;
         }
         return CoordinationParticipantResult.Continue;
@@ -174,7 +176,7 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
         if (settled) return;
         SectVerifyLog.Log(
             "SectLectureTask",
-            $"sect={SectVerifyLog.Sect(sect)} lecturer={lecturerId} cultibook={cultibook?.id ?? "null"} result=false reason={result.Reason}");
+            $"sect={SectVerifyLog.Sect(sect)} lecturer={lecturerId} cultibook={material?.Key ?? "null"} result=false reason={result.Reason}");
     }
 
     /// <summary>为讲师设置中心位置，并按稳定顺序为听众分配环形位置。</summary>
@@ -214,17 +216,18 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
             Actor actor = World.world.units.get(participant.ActorId);
             if (IsEligibleAudience(actor)) audience.Add(actor);
         }
-        int taughtCount = SectLectureService.ApplyLecture(lecturer, sect, cultibook, audience);
+        var page = Interaction.Meetings.Lessons(lecturer.GetExtend()).FirstOrDefault(p => p.Key == material.Key);
+        int taughtCount = SectLectureService.Deliver(lecturer, sect, page, audience);
         if (taughtCount <= 0) return 0;
-        HistoryFacts.Lecture(lecturer, cultibook.id, cultibook.Name, taughtCount);
+        HistoryFacts.Lecture(lecturer, page.Key, page.Title, taughtCount);
 
         int contribution = SectTraitRules.GetAffairContributionReward(sect, SectAffairs.LectureCultibook);
         bool contributionApplied = sect.AddContribution(lecturer, contribution);
         SectVerifyLog.Log(
             "SectLectureTask",
-            $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(lecturer)} cultibook={cultibook.id} audience={taughtCount} contribution={contribution} result={contributionApplied}");
+            $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(lecturer)} cultibook={page.Key} audience={taughtCount} contribution={contribution} result={contributionApplied}");
         if (contributionApplied)
-            WorldLogUtils.LogSectLecture(sect, lecturer, cultibook.Name, taughtCount);
+            WorldLogUtils.LogSectLecture(sect, lecturer, page.Title, taughtCount);
         settled = true;
         return taughtCount;
     }
@@ -232,28 +235,28 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
     /// <summary>判断成员当前是否仍能从本次讲法受益。</summary>
     private bool IsEligibleAudience(Actor actor)
     {
-        if (actor.isRekt() || actor.getID() == lecturerId || actor.GetExtend().sect != sect) return false;
+        if (!host.Present(actor) || actor.getID() == lecturerId || actor.GetExtend().sect != sect) return false;
         if (!candidateIds.Contains(actor.getID()) || actor.HasSectRole(SectRoles.NoGrade)) return false;
-        return SectLectureService.GetKnownMastery(actor.GetExtend(), cultibook) <
-               SectConst.SectLectureCultibookMasteryCap;
+        return SectLectureService.Need(actor, material) > 0;
     }
 
-    /// <summary>按学习需求、距离和当前安全状态计算邀请优先级。</summary>
-    private float ResolveCandidateScore(Actor actor, WorldTile target)
-    {
-        float mastery = SectLectureService.GetKnownMastery(actor.GetExtend(), cultibook);
-        float need = SectConst.SectLectureCultibookMasteryCap - mastery;
-        float distance = Toolbox.DistVec2Float(actor.current_position, target.posV3);
-        float safety = actor.has_attack_target || actor.ai.task?.in_combat == true ? -1000f : 0f;
-        return need * 10f - distance + safety;
-    }
+    /// <summary>听讲次序只取本地距离、学习需求和安全状态。</summary>
+    private float ResolveCandidateScore(Actor actor, Vector3 target) =>
+        SectLectureService.Need(actor, material) * 10 - (host.Foot(actor) - target).magnitude -
+        (Interaction.Meetings.Available(host, actor) ? 0 : 1000);
 
-    /// <summary>解析本次讲法的固定驻地目标。</summary>
-    private WorldTile ResolveTarget()
+    private bool Anchor(out Vector3 position)
     {
-        WorldTile[] tiles = World.world?.tiles_list;
-        return tiles != null && targetTileId >= 0 && targetTileId < tiles.Length
-            ? tiles[targetTileId]
-            : null;
+        position = default;
+        if (host.Space != null)
+        {
+            if ((uint)targetTileId >= host.Space.Grid.TileCount) return false;
+            position = host.Space.GetTileCenter(targetTileId);
+            return true;
+        }
+        var tiles = World.world?.tiles_list;
+        if (tiles == null || (uint)targetTileId >= tiles.Length) return false;
+        position = tiles[targetTileId].posV3;
+        return true;
     }
 }

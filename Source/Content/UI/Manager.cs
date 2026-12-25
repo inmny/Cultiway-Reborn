@@ -64,6 +64,7 @@ public class Manager : ICanInit
         Cultiway.UI.Manager.BindPowerTitles();
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
+        ConversationLayer.Initialize();
         PatchMapBox.RegisterActionOnClearWorld(WorldAtlas.ClearWorldState);
         var atlas = PowerButtonCreator.CreateSimpleButton("Cultiway.Atlas.Title", WorldAtlas.Toggle,
             SpriteTextureLoader.getSprite("ui/icons/iconZones"));

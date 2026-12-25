@@ -45,7 +45,8 @@ internal sealed partial class SubWorldManager
                 var snapshot = new SubWorldActorSaveData
                 {
                     Id = actor.LocalId, Source = actor.SourceActorId, Asset = actor.ActorAssetId,
-                    Task = runtime.Tasks.Capture(actor.LocalId, runtime.Clock.LocalTime),
+                    Task = runtime.Tasks.IsRunning(actor.LocalId, Coordination.CoordinatedActivityService.Rendezvous) ? null :
+                        runtime.Tasks.Capture(actor.LocalId, runtime.Clock.LocalTime),
                     X = position.x, Y = position.y, Z = position.z,
                     Animation = movement.Animation?.Copy(), FacingRight = movement.FacingRight, Speed = movement.MoveSpeedTilesPerSecond, Tile = movement.CurrentTileIndex,
                     Target = movement.TargetTileIndex, NextTile = movement.NextTileIndex,

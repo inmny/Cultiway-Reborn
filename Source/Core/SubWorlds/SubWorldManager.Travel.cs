@@ -163,6 +163,7 @@ internal sealed partial class SubWorldManager
             new SubWorldMovement(speed, tile), sourceActorId: id);
         bool following = MoveCamera.isCameraFollowingUnit(actor);
         ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime());
+        Coordination.CoordinatedActivityService.Main.Depart(id);
         Suspend(runtime, actor, local, origin.x, origin.y);
         Chronicles.WorldChronicle.Travel(actor, "Enter");
         runtime.GateRippleAt = runtime.Clock.LocalTime;

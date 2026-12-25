@@ -65,6 +65,12 @@ internal static partial class DailyWork
         bool knight = owner.HasCultisys<Knight>() || Skills.ActionSimulation.HasPracticeConstruction(owner);
         bool personal = cultivator || magic || knight;
         var detail = LabourGroup.Detail(actor, personal);
+        if ((!personal || detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor)) &&
+            Interaction.Meetings.Choose(Core.Coordination.CoordinatedActivityService.Main, actor, new WorkChoice(actor.id, 0)))
+        {
+            job = ActorJobs.CoordinatedActivity.id;
+            return;
+        }
         if (!personal)
         {
             Medicine.TryUse(owner);
@@ -129,6 +135,12 @@ internal static partial class DailyWork
             }
         }
         plan.FinishRound(actor, research);
+        if ((!reserved || Core.Coordination.CoordinatedActivityService.Main.Invited(actor.id) || Interaction.Contact.Read(actor).Partner != 0) &&
+            Interaction.Meetings.Choose(Core.Coordination.CoordinatedActivityService.Main, actor, choice))
+        {
+            job = ActorJobs.CoordinatedActivity.id;
+            return;
+        }
         if (ActorJobSelectionRegistry.TryAcceptOffer(actor, choice, ref job))
         {
             if (plan.Founding == FoundingStep.Found) plan.SetPassed(actor, Math.Min(3, plan.Passed + 1));

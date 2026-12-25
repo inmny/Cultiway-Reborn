@@ -127,8 +127,13 @@ internal static partial class PopulationRegister
             book.Jobs = 0;
             book.Need = 0;
             book.Workers = 0;
+            book.HouseholdVisits = 0;
+            VisitHouseholds(book, (int)(book.Month / 12 + 1));
             foreach (var row in book.Residents)
             {
+                if (row.People > 1 && !row.HasDeadline && !row.Invalid && row.Shortfall == 0 &&
+                    row.Wounds == 0 && row.PoisonTicks == 0 && row.Adult <= book.Month / 12 + 1 - row.Year)
+                    book.HouseholdVisits += Conversations(row.Units, row.Home, book.Month);
                 book.Need += Demand(row, World.world.subspecies.get(row.Subspecies));
                 if (!row.HasDeadline && !row.Invalid && row.Wounds < 50 && row.PoisonTicks == 0 &&
                     row.Adult <= book.Month / 12 + 1 - row.Year) book.Workers += row.People;

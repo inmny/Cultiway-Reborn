@@ -213,55 +213,12 @@ public static class MasterApprenticeTools
         if (master == null || apprentice == null || cultibook == null) return false;
         if (!apprentice.HasMaster() || apprentice.GetMaster() != master.Base) return false;
         
-        // 检查师傅是否掌握该功法
-        var masterMastery = master.GetMaster(cultibook);
-        if (masterMastery <= 0)
-        {
-            // 如果师傅主修的就是这个功法，使用主修掌握度
-            var mainCultibook = master.GetMainCultibook();
-            if (mainCultibook == cultibook)
-            {
-                masterMastery = master.GetMainCultibookMastery();
-            }
-            else
-            {
-                return false;
-            }
-        }
-        
-        // 计算传承效率
-        float efficiency = CalculateTeachEfficiency(master, apprentice);
-        
-        // 计算弟子获得的掌握度
-        float gainedMastery = Mathf.Min(masterMastery * efficiency, 80f);
-        
-        // 更新弟子功法状态
-        var currentMastery = apprentice.GetMaster(cultibook);
-        if (currentMastery <= 0)
-        {
-            // 新学功法
-            if (apprentice.GetMainCultibook() == null)
-            {
-                apprentice.SetMainCultibook(cultibook);
-                apprentice.AddMainCultibookMastery(gainedMastery);
-            }
-            apprentice.Master(cultibook, gainedMastery);
-        }
-        else
-        {
-            // 已有功法，增加掌握度（取较大值）
-            apprentice.Master(cultibook, Mathf.Max(currentMastery, gainedMastery));
-        }
-        
-        // 更新师徒关系
-        UpdateRelationAfterTeaching(master, apprentice);
-        ActorChronicle.Add(apprentice.Base, "Study", cultibook.id, cultibook.Name, person: master.Base);
-        
-        SectVerifyLog.Log("TeachCultibook", $"master={SectVerifyLog.Actor(master.Base)} apprentice={SectVerifyLog.Actor(apprentice.Base)} cultibook={cultibook.id} gained={gainedMastery:F1} relation={SectVerifyLog.Relation(ModClass.L.MasterApprenticeTypeLibrary.GetOrDefault(apprentice.GetMasterRelation().RelationTypeId))}");
-        
-        return true;
+        if (cultibook == null) return false;
+        var depth = Sects.SectLectureService.GetKnownMastery(master, cultibook);
+        return depth > 0 && Knowledge.Scholarship.Receive(apprentice,
+            Knowledge.Scholarship.MethodPage(cultibook, depth), master, Knowledge.Lesson.Tuition);
     }
-    
+
     // ======== 辅助方法 ========
     
     private static float CalculateRecruitSuccessRate(ActorExtend master, ActorExtend apprentice)
@@ -286,7 +243,7 @@ public static class MasterApprenticeTools
         return Mathf.Clamp01(baseRate + affinityBonus + relationBonus + intelligenceBonus);
     }
     
-    private static float CalculateTeachEfficiency(ActorExtend master, ActorExtend apprentice)
+    internal static float CalculateTeachEfficiency(ActorExtend master, ActorExtend apprentice)
     {
         float baseEfficiency = 0.3f;
         
@@ -313,11 +270,12 @@ public static class MasterApprenticeTools
         return baseEfficiency * relationMultiplier * masterMasteryMultiplier * intelligenceMultiplier * sectMultiplier;
     }
     
-    private static void UpdateRelationAfterTeaching(ActorExtend master, ActorExtend apprentice)
+    internal static void UpdateRelationAfterTeaching(ActorExtend master, ActorExtend apprentice, bool method)
     {
         ref var relation = ref apprentice.GetMasterRelation();
         MasterApprenticeTypeAsset oldType = ModClass.L.MasterApprenticeTypeLibrary.GetOrDefault(relation.RelationTypeId);
-        relation.TransferredCultibookCount++;
+        if (method) relation.TransferredCultibookCount++;
+        else relation.TransferredSkillCount++;
         relation.Intimacy = Mathf.Min(relation.Intimacy + 2, 100);
         UpdateRelationType(ref relation);
         MasterApprenticeTypeAsset newType = ModClass.L.MasterApprenticeTypeLibrary.GetOrDefault(relation.RelationTypeId);

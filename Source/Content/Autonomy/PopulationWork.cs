@@ -26,7 +26,7 @@ internal struct LabourGroup
     /// <summary>在工作分配、升档和汇总时用同一判定。</summary>
     internal static DecisionDetail Detail(Actor actor, bool personal)
     {
-        if (PopulationRegister.Visiting(actor) || SelectedUnit.isSelected(actor) || MoveCamera.isCameraFollowingUnit(actor) ||
+        if (Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id) || PopulationRegister.Visiting(actor) || SelectedUnit.isSelected(actor) || MoveCamera.isCameraFollowingUnit(actor) ||
             actor.is_visible || actor.under_forces || actor.current_tile?.isOnFire() == true || actor.has_attack_target || actor.isStarving() || actor.isKing() || actor.isCityLeader() ||
             actor.isWarrior() || MainWorldActorTasks.Instance.Owns(actor) || SupplyOrders.Assigned(actor.id) ||
             ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _))

@@ -12,6 +12,9 @@ public sealed class CoordinationActivities : ExtendLibrary<CoordinatedActivityDe
     /// <summary>讲师与自愿听众真实到场后执行的宗门讲法。</summary>
     public static CoordinatedActivityDefinitionAsset SectLecture { get; private set; }
 
+    /// <summary>按发起人划分会面，允许同一门派同时举办多场。</summary>
+    public static CoordinatedActivityDefinitionAsset Conversation { get; private set; }
+
     /// <summary>非巡逻鼠群留守巢穴的常态行动。</summary>
     public static CoordinatedActivityDefinitionAsset SkavenGuard { get; private set; }
 
@@ -37,6 +40,7 @@ public sealed class CoordinationActivities : ExtendLibrary<CoordinatedActivityDe
         CollectiveProjectActivityBridge.Initialize();
         CoordinatedActivityService.RegisterGroupProvider(new SectCoordinationGroupProvider());
 
+        Interaction.Meetings.Configure(Conversation);
         ConfigureSectLecture();
         ConfigureSkavenActivity(SkavenGuard, priority: 100);
         ConfigureSkavenActivity(SkavenPatrol, priority: 120);

@@ -232,6 +232,7 @@ internal static partial class PopulationRegister
             UnitSelectionEffect.last_actor == actor || ControllableUnit.isControllingUnit(actor)) return Hold.Observed;
         if (city.isInDanger() || actor.current_tile?.zone == null || actor.current_tile.isOnFire() ||
             actor.isInAir() || actor.isFighting() || actor.has_attack_target || actor.under_forces || actor.isInMagnet()) return Hold.Danger;
+        if (Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id)) return Hold.Busy;
         if (!TimersOnly(actor)) return Hold.State;
         if (!actor.inventory.isEmpty() || actor.isCarryingResources()) return Hold.Goods;
         if (!actor.TryGetExtend(out var extension)) return Hold.Record;

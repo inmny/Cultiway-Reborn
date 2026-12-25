@@ -14,7 +14,7 @@ namespace Cultiway.Core.Coordination;
 /// 管理瞬时多人协调行动的席位、邀请、阶段、位置订单和运行期索引。
 /// 长期组织事实仍由各领域的 <see cref="ICoordinationGroupProvider"/> 持有。
 /// </summary>
-public static class CoordinatedActivityService
+public sealed partial class CoordinatedActivityService
 {
     private const int UpdateBudget = 64;
     private const int MaximumPathFailures = 6;
@@ -23,16 +23,16 @@ public static class CoordinatedActivityService
         new(StringComparer.Ordinal);
     private static readonly Dictionary<string, CoordinatedActivityDefinitionAsset> Definitions =
         new(StringComparer.Ordinal);
-    private static readonly Dictionary<long, ActivityRecord> Activities = new();
-    private static readonly Dictionary<ActivityKey, long> ActivitiesByKey = new();
-    private static readonly Dictionary<long, ParticipantAssignment> ActorAssignments = new();
-    private static readonly Dictionary<long, List<Invitation>> Invitations = new();
-    private static readonly Queue<long> DirtyActivities = new();
-    private static readonly HashSet<long> DirtyActivityIds = new();
-    private static readonly Queue<long> HeartbeatActivities = new();
-    private static readonly HashSet<long> TaskSwitchSubscriptions = new();
+    private readonly Dictionary<long, ActivityRecord> Activities = new();
+    private readonly Dictionary<ActivityKey, long> ActivitiesByKey = new();
+    private readonly Dictionary<long, ParticipantAssignment> ActorAssignments = new();
+    private readonly Dictionary<long, List<Invitation>> Invitations = new();
+    private readonly Queue<long> DirtyActivities = new();
+    private readonly HashSet<long> DirtyActivityIds = new();
+    private readonly Queue<long> HeartbeatActivities = new();
+    private readonly HashSet<long> TaskSwitchSubscriptions = new();
 
-    private static long nextActivityId;
+    private long nextActivityId;
     private static string routineJobId;
     private static string routineTaskId;
     private static bool initialized;
@@ -46,7 +46,7 @@ public static class CoordinatedActivityService
         if (initialized) return;
         initialized = true;
         ModClass.I.GeneralLogicSystems.Add(new UpdateSystem());
-        ActorActivityPresentationRegistry.Register(TryResolvePresentation, 100);
+        ActorActivityPresentationRegistry.Register(Main.TryResolvePresentation, 100);
     }
 
     /// <summary>配置自愿参与者被自然工作选择器接纳后使用的通用工作。</summary>
@@ -83,7 +83,7 @@ public static class CoordinatedActivityService
     /// <summary>
     /// 为一个扁平群组启动行动；同群组同定义已经存在活动实例时不会重复创建。
     /// </summary>
-    public static bool TryStart(
+    public bool TryStartHere(
         CoordinatedActivityDefinitionAsset definition,
         in CoordinationGroupKey group,
         ICoordinatedActivitySession session,
@@ -142,12 +142,15 @@ public static class CoordinatedActivityService
 
         activityId = record.Id;
         InvokeStageChanged(record);
+        // 先送达自愿邀请。同一批里稍后换工的角色也能自行选择，不用等下一次心跳。
+        if (definition.Roles.All(r => r.ParticipationMode == CoordinationParticipationMode.Voluntary))
+            ReconcileCandidates(record);
         MarkDirty(record.Id);
         return true;
     }
 
     /// <summary>判断指定群组与定义是否已经存在活动实例。</summary>
-    public static bool TryGetActivityId(
+    public bool TryGetActivityIdHere(
         string definitionId,
         in CoordinationGroupKey group,
         out long activityId)
@@ -157,7 +160,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>显式取消一个活动实例。</summary>
-    public static bool Cancel(long activityId)
+    public bool CancelHere(long activityId)
     {
         if (!Activities.TryGetValue(activityId, out ActivityRecord record)) return false;
         EndActivity(record, CoordinatedActivityEndReason.Cancelled);
@@ -165,13 +168,13 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>取消指定群组与定义的活动实例。</summary>
-    public static bool Cancel(string definitionId, in CoordinationGroupKey group)
+    public bool CancelHere(string definitionId, in CoordinationGroupKey group)
     {
-        return TryGetActivityId(definitionId, group, out long activityId) && Cancel(activityId);
+        return TryGetActivityIdHere(definitionId, group, out long activityId) && CancelHere(activityId);
     }
 
     /// <summary>让已经承担职责的角色在自然换工时继续执行当前协调行动。</summary>
-    public static bool TryContinueAssignedJob(Actor actor, ref string jobId)
+    public bool TryContinueAssignedJobHere(Actor actor, ref string jobId)
     {
         if (actor.isRekt() || string.IsNullOrEmpty(routineJobId) || string.IsNullOrEmpty(routineTaskId))
             return false;
@@ -212,7 +215,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>规划期间只读邀请，正式接纳时统一清掉过期记录。</summary>
-    internal static bool HasVoluntaryJob(Actor actor)
+    internal bool HasVoluntaryJobHere(Actor actor)
     {
         if (!Invitations.TryGetValue(actor.id, out var list) || ActorAssignments.ContainsKey(actor.id) ||
             !CanAcceptVoluntaryParticipation(actor)) return false;
@@ -223,7 +226,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在角色自然选择工作时接纳最高优先级的自愿邀请。</summary>
-    public static bool TryAcceptVoluntaryJob(Actor actor, ref string jobId)
+    public bool TryAcceptVoluntaryJobHere(Actor actor, ref string jobId)
     {
         if (actor.isRekt() || string.IsNullOrEmpty(routineJobId) ||
             string.IsNullOrEmpty(routineTaskId) || !CanAcceptVoluntaryParticipation(actor))
@@ -275,7 +278,7 @@ public static class CoordinatedActivityService
     /// <summary>
     /// 推进角色当前协调行动，包括稳定位置订单、到场状态和领域成员逻辑。
     /// </summary>
-    public static CoordinationParticipantResult TickParticipant(Actor actor)
+    public CoordinationParticipantResult TickParticipantHere(Actor actor)
     {
         if (actor.isRekt() ||
             !ActorAssignments.TryGetValue(actor.getID(), out ParticipantAssignment assignment) ||
@@ -330,7 +333,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>角色当前工作结束时，按席位生命周期释放关系或暂停长期职责。</summary>
-    public static void NotifyJobEnded(Actor actor)
+    public void NotifyJobEndedHere(Actor actor)
     {
         if (actor == null ||
             !ActorAssignments.TryGetValue(actor.getID(), out ParticipantAssignment assignment) ||
@@ -345,7 +348,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>返回角色协调行动的任务栏文本键与开始时间。</summary>
-    public static bool TryGetPresentation(
+    public bool TryGetPresentationHere(
         Actor actor,
         out string localeKey,
         out double startedAt)
@@ -367,11 +370,11 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>把协调上下文适配到统一角色活动展示注册表。</summary>
-    private static bool TryResolvePresentation(
+    private bool TryResolvePresentation(
         Actor actor,
         out ActorActivityPresentationSegment segment)
     {
-        if (!TryGetPresentation(actor, out string localeKey, out double startedAt))
+        if (!TryGetPresentationHere(actor, out string localeKey, out double startedAt))
         {
             segment = default;
             return false;
@@ -381,7 +384,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>复制当前全部活动的不可变诊断快照。</summary>
-    public static IReadOnlyList<CoordinatedActivityDebugSnapshot> GetDebugSnapshots()
+    public IReadOnlyList<CoordinatedActivityDebugSnapshot> GetDebugSnapshotsHere()
     {
         double now = CurrentTime;
         var snapshots = new CoordinatedActivityDebugSnapshot[Activities.Count];
@@ -413,7 +416,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>主线程有界推进脏行动与到期心跳。</summary>
-    private static void Update()
+    internal void Update()
     {
         var processed = 0;
         int dirtyCount = DirtyActivities.Count;
@@ -438,7 +441,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>验证来源、席位和阶段条件后推进一次行动心跳。</summary>
-    private static void Process(ActivityRecord record, bool force)
+    private void Process(ActivityRecord record, bool force)
     {
         double now = CurrentTime;
         if (!force && now < record.NextUpdateAt) return;
@@ -475,7 +478,12 @@ public static class CoordinatedActivityService
             return;
         }
 
-        var controller = new ActivityController(record);
+        if (Space != null)
+        {
+            foreach (var id in record.Participants.Keys.ToArray())
+                if (ResolveActor(id) is { } member) TickParticipantHere(member);
+        }
+        var controller = new ActivityController(this, record);
         CoordinationSessionResult sessionResult = record.Session.Update(
             new CoordinationUpdateContext(controller, now));
         if (!Activities.ContainsKey(record.Id)) return;
@@ -521,7 +529,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在会话更新前后统一验证执行阶段的必要席位和到场要求。</summary>
-    private static bool ValidateRunningRequirements(ActivityRecord record)
+    private bool ValidateRunningRequirements(ActivityRecord record)
     {
         if (record.Stage != CoordinatedActivityStage.Running) return true;
         if (!HasMinimumAssignments(record))
@@ -544,7 +552,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>移除已经死亡、离开群组或不再符合会话条件的参与者。</summary>
-    private static void ValidateParticipants(ActivityRecord record)
+    private void ValidateParticipants(ActivityRecord record)
     {
         CoordinatedActivityView view = CreateView(record);
         using var invalid = new ListPool<long>();
@@ -579,7 +587,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>按全部非满席位收集并处理候选。</summary>
-    private static void ReconcileCandidates(ActivityRecord record)
+    private void ReconcileCandidates(ActivityRecord record)
     {
         for (var i = 0; i < record.Definition.Roles.Length; i++)
         {
@@ -595,7 +603,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>执行阶段只为显式允许迟到加入的席位补充成员。</summary>
-    private static void ReconcileLateJoinCandidates(ActivityRecord record)
+    private void ReconcileLateJoinCandidates(ActivityRecord record)
     {
         for (var i = 0; i < record.Definition.Roles.Length; i++)
         {
@@ -611,7 +619,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>根据席位参加策略创建邀请或直接分配候选。</summary>
-    private static void ReconcileRoleCandidates(ActivityRecord record, CoordinationRoleDefinition role)
+    private void ReconcileRoleCandidates(ActivityRecord record, CoordinationRoleDefinition role)
     {
         using var candidates = new ListPool<CoordinationCandidate>();
         record.Session.CollectCandidates(CreateView(record), role, candidates);
@@ -659,7 +667,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在修改任一旧活动前，原子验证全部初始成员、席位容量与抢占资格。</summary>
-    private static bool CanAssignInitialParticipants(
+    private bool CanAssignInitialParticipants(
         CoordinatedActivityDefinitionAsset definition,
         in CoordinationGroupKey group,
         ICoordinationGroupProvider provider,
@@ -672,7 +680,7 @@ public static class CoordinatedActivityService
             CoordinationInitialParticipant participant = participants[i];
             Actor actor = participant.Actor;
             CoordinationRoleDefinition role = definition.GetRole(participant.RoleId);
-            if (actor.isRekt() || role == null || !provider.Contains(group, actor) ||
+            if (!Present(actor) || role == null || !provider.Contains(group, actor) ||
                 !actorIds.Add(actor.getID()))
                 return false;
 
@@ -691,7 +699,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>把角色分配到一个席位，并执行单前台行动冲突规则。</summary>
-    private static bool TryAssignParticipant(
+    private bool TryAssignParticipant(
         ActivityRecord record,
         Actor actor,
         string roleId,
@@ -701,7 +709,8 @@ public static class CoordinatedActivityService
         CoordinationRoleDefinition role = record.Definition.GetRole(roleId);
         if (role == null || IsRoleFull(record, role)) return false;
         long actorId = actor.getID();
-        EnsureTaskSwitchSubscription(actor);
+        if (!Present(actor)) return false;
+        if (Space == null) EnsureTaskSwitchSubscription(actor);
         bool preempted = false;
 
         if (ActorAssignments.TryGetValue(actorId, out ParticipantAssignment current))
@@ -744,7 +753,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断一条自愿邀请在被选择时是否仍然有效。</summary>
-    private static bool CanAcceptInvitation(ActivityRecord record, Actor actor, string roleId)
+    private bool CanAcceptInvitation(ActivityRecord record, Actor actor, string roleId)
     {
         if (!CanAcceptVoluntaryParticipation(actor)) return false;
         if (record.Stage != CoordinatedActivityStage.Recruiting &&
@@ -770,16 +779,18 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>自愿行动只接纳当前没有战斗职责或即时战斗状态的角色。</summary>
-    private static bool CanAcceptVoluntaryParticipation(Actor actor)
+    private bool CanAcceptVoluntaryParticipation(Actor actor)
     {
-        if (actor.isRekt() || actor.has_attack_target || actor.ai.task?.in_combat == true)
+        if (!Present(actor)) return false;
+        if (Space != null) return LocalFree(actor);
+        if (actor.has_attack_target || actor.ai.task?.in_combat == true)
             return false;
         return actor.city == null ||
                !actor.city.hasAttackZoneOrder() && !actor.city.isInDanger();
     }
 
     /// <summary>判断一个席位是否允许由指定 AI 任务实际执行。</summary>
-    private static bool RoleAllowsTask(CoordinationRoleDefinition role, string taskId)
+    private bool RoleAllowsTask(CoordinationRoleDefinition role, string taskId)
     {
         if (role?.ExecutionTaskIds == null || string.IsNullOrEmpty(taskId)) return false;
         for (var i = 0; i < role.ExecutionTaskIds.Length; i++)
@@ -790,13 +801,13 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断角色当前任务是否正在履行其协调席位。</summary>
-    private static bool IsExecutingParticipant(ParticipantRecord participant, Actor actor)
+    private bool IsExecutingParticipant(ParticipantRecord participant, Actor actor)
     {
-        return !actor.isRekt() && RoleAllowsTask(participant.Role, actor.ai.task?.id);
+        return Space == null ? !actor.isRekt() && RoleAllowsTask(participant.Role, actor.ai.task?.id) : LocalFree(actor);
     }
 
     /// <summary>为角色安装一次任务切换监听，使执行席位在切离声明任务时同步失效。</summary>
-    private static void EnsureTaskSwitchSubscription(Actor actor)
+    private void EnsureTaskSwitchSubscription(Actor actor)
     {
         long actorId = actor.getID();
         if (!TaskSwitchSubscriptions.Add(actorId)) return;
@@ -804,7 +815,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在原版 AI 完成任务切换后更新席位激活状态并撤销旧位置订单。</summary>
-    private static void HandleTaskSwitch(Actor actor)
+    private void HandleTaskSwitch(Actor actor)
     {
         if (actor.isRekt() ||
             !ActorAssignments.TryGetValue(actor.getID(), out ParticipantAssignment assignment) ||
@@ -827,7 +838,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>更新参与者到场状态，并在发生变化时立即推进活动。</summary>
-    private static void SetParticipantReady(
+    private void SetParticipantReady(
         ActivityRecord record,
         ParticipantRecord participant,
         bool ready)
@@ -838,7 +849,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>暂停一个长期席位或准备释放短期席位，统一撤销到场状态和旧位置订单。</summary>
-    private static void DeactivateParticipant(
+    private void DeactivateParticipant(
         ActivityRecord record,
         ParticipantRecord participant,
         Actor actor)
@@ -848,7 +859,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>添加或更新一个角色对同一行动席位的邀请。</summary>
-    private static void AddInvitation(
+    private void AddInvitation(
         ActivityRecord record,
         long actorId,
         string roleId,
@@ -857,6 +868,7 @@ public static class CoordinatedActivityService
         if (!Invitations.TryGetValue(actorId, out List<Invitation> list))
         {
             list = new List<Invitation>();
+            if (Space != null) Opportunities.Schedule(actorId, CurrentTime);
             Invitations.Add(actorId, list);
         }
         for (var i = 0; i < list.Count; i++)
@@ -871,7 +883,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>移除角色收到的全部协调邀请。</summary>
-    private static void RemoveInvitationsForActor(long actorId)
+    private void RemoveInvitationsForActor(long actorId)
     {
         if (Invitations.TryGetValue(actorId, out List<Invitation> invitations))
         {
@@ -885,7 +897,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断角色的邀请列表中是否仍存在指定行动的其他席位。</summary>
-    private static bool HasInvitationForActivity(IReadOnlyList<Invitation> invitations, long activityId)
+    private bool HasInvitationForActivity(IReadOnlyList<Invitation> invitations, long activityId)
     {
         for (var i = 0; i < invitations.Count; i++)
         {
@@ -895,7 +907,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>移除一个行动席位已经不再对应当前候选集的邀请。</summary>
-    private static void RemoveStaleInvitationsForRole(
+    private void RemoveStaleInvitationsForRole(
         ActivityRecord record,
         string roleId,
         IReadOnlyList<long> candidateIds)
@@ -910,7 +922,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>移除一个行动席位对指定角色的邀请，并维护双向局部索引。</summary>
-    private static void RemoveInvitationForRole(
+    private void RemoveInvitationForRole(
         ActivityRecord record,
         long actorId,
         string roleId)
@@ -927,7 +939,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在席位已经满员时移除该席位仍未接受的全部邀请。</summary>
-    private static void RemoveInvitationsForRole(ActivityRecord record, string roleId)
+    private void RemoveInvitationsForRole(ActivityRecord record, string roleId)
     {
         using var invitedActorIds = new ListPool<long>(record.InvitedActorIds);
         for (var i = 0; i < invitedActorIds.Count; i++)
@@ -935,7 +947,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>移除某行动产生的全部尚未接受邀请。</summary>
-    private static void RemoveInvitationsForActivity(ActivityRecord record)
+    private void RemoveInvitationsForActivity(ActivityRecord record)
     {
         foreach (long actorId in record.InvitedActorIds)
         {
@@ -947,7 +959,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>释放参与者的前台索引和位置订单。</summary>
-    private static bool RemoveParticipant(ActivityRecord record, long actorId)
+    private bool RemoveParticipant(ActivityRecord record, long actorId)
     {
         if (!record.Participants.TryGetValue(actorId, out ParticipantRecord participant)) return false;
         ReleaseParticipantMovement(ResolveActor(actorId), participant);
@@ -960,7 +972,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>在集合截止后释放所有没有实际到场的成员。</summary>
-    private static void RemoveAbsentParticipants(ActivityRecord record)
+    private void RemoveAbsentParticipants(ActivityRecord record)
     {
         using var absent = new ListPool<long>();
         foreach (ParticipantRecord participant in record.Participants.Values)
@@ -971,8 +983,9 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>解析并稳定执行单个参与者的位置订单。</summary>
-    private static bool TickPlacement(Actor actor, ParticipantRecord participant)
+    private bool TickPlacement(Actor actor, ParticipantRecord participant)
     {
+        if (Space != null) return LocalPlacement(actor, participant, true);
         CoordinationPlacementOrder order = participant.Order;
         if (order.AnchorKind == CoordinationAnchorKind.None)
         {
@@ -1056,8 +1069,13 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>只撤销仍由当前参与者位置订单持有的路径。</summary>
-    private static void ReleaseParticipantMovement(Actor actor, ParticipantRecord participant)
+    private void ReleaseParticipantMovement(Actor actor, ParticipantRecord participant)
     {
+        if (Space != null)
+        {
+            if (Local(participant.ActorId, out long local) && Space.Tasks.IsRunning(local, Rendezvous)) Space.Tasks.Cancel(local);
+            return;
+        }
         if (!actor.isRekt() &&
             participant.OwnedMovementTargetTileId >= 0 &&
             participant.OwnedMovementOrderRevision == participant.LastIssuedOrderRevision &&
@@ -1070,7 +1088,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>清除位置订单的路径所有权标记，不影响其他系统已经接管的移动。</summary>
-    private static void ClearParticipantMovementOwnership(ParticipantRecord participant)
+    private void ClearParticipantMovementOwnership(ParticipantRecord participant)
     {
         participant.OwnedMovementTargetTileId = -1;
         participant.OwnedMovementOrderRevision = -1;
@@ -1078,8 +1096,9 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>无副作用地验证角色当前是否满足位置订单。</summary>
-    private static bool IsPlacementReady(Actor actor, ParticipantRecord participant)
+    private bool IsPlacementReady(Actor actor, ParticipantRecord participant)
     {
+        if (Space != null) return LocalPlacement(actor, participant, false);
         CoordinationPlacementOrder order = participant.Order;
         if (order.AnchorKind == CoordinationAnchorKind.None) return true;
         if (order.SuspendWhileInCombat &&
@@ -1092,7 +1111,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>把固定或动态锚点解析为当前目标地块。</summary>
-    private static WorldTile ResolveOrderTile(in CoordinationPlacementOrder order)
+    private WorldTile ResolveOrderTile(in CoordinationPlacementOrder order)
     {
         WorldTile anchor = order.AnchorKind switch
         {
@@ -1106,7 +1125,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断所有席位是否已经达到最小分配数量。</summary>
-    private static bool HasMinimumAssignments(ActivityRecord record)
+    private bool HasMinimumAssignments(ActivityRecord record)
     {
         for (var i = 0; i < record.Definition.Roles.Length; i++)
         {
@@ -1118,7 +1137,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断执行中的必要席位已经不足且该席位不允许迟到补充。</summary>
-    private static bool HasUnrecoverableRequiredRoleLoss(ActivityRecord record)
+    private bool HasUnrecoverableRequiredRoleLoss(ActivityRecord record)
     {
         for (var i = 0; i < record.Definition.Roles.Length; i++)
         {
@@ -1132,7 +1151,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断席位要求、总人数与总比例是否都已满足。</summary>
-    private static bool HasReadyParticipants(ActivityRecord record)
+    private bool HasReadyParticipants(ActivityRecord record)
     {
         var ready = 0;
         foreach (ParticipantRecord participant in record.Participants.Values)
@@ -1153,7 +1172,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>统计指定席位的已分配或已到场人数。</summary>
-    private static int CountRole(ActivityRecord record, string roleId, bool readyOnly)
+    private int CountRole(ActivityRecord record, string roleId, bool readyOnly)
     {
         var count = 0;
         foreach (ParticipantRecord participant in record.Participants.Values)
@@ -1164,13 +1183,13 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>判断席位是否已经达到最大人数。</summary>
-    private static bool IsRoleFull(ActivityRecord record, CoordinationRoleDefinition role)
+    private bool IsRoleFull(ActivityRecord record, CoordinationRoleDefinition role)
     {
         return role.MaximumCount > 0 && CountRole(record, role.Id, readyOnly: false) >= role.MaximumCount;
     }
 
     /// <summary>切换阶段并立即通知领域会话更新订单。</summary>
-    private static void ChangeStage(ActivityRecord record, CoordinatedActivityStage stage)
+    private void ChangeStage(ActivityRecord record, CoordinatedActivityStage stage)
     {
         if (record.Stage == stage) return;
         double now = CurrentTime;
@@ -1192,7 +1211,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>返回活动跨多次重新集合累计消耗的执行时长。</summary>
-    private static double ResolveRunningDuration(ActivityRecord record, double now)
+    private double ResolveRunningDuration(ActivityRecord record, double now)
     {
         return record.AccumulatedRunningDuration +
                (record.Stage == CoordinatedActivityStage.Running
@@ -1201,21 +1220,21 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>离开执行阶段时保存本段时长，避免重新集合重置总执行超时。</summary>
-    private static void AccumulateRunningDuration(ActivityRecord record, double now)
+    private void AccumulateRunningDuration(ActivityRecord record, double now)
     {
         if (record.Stage != CoordinatedActivityStage.Running) return;
         record.AccumulatedRunningDuration += Math.Max(0d, now - record.StageStartedAt);
     }
 
     /// <summary>通知领域会话进入一个可执行阶段。</summary>
-    private static void InvokeStageChanged(ActivityRecord record)
+    private void InvokeStageChanged(ActivityRecord record)
     {
         record.Session.OnStageChanged(
-            new CoordinationUpdateContext(new ActivityController(record), CurrentTime));
+            new CoordinationUpdateContext(new ActivityController(this, record), CurrentTime));
     }
 
     /// <summary>进入释放阶段，清理全部运行时索引并发布最终结果。</summary>
-    private static void EndActivity(ActivityRecord record, CoordinatedActivityEndReason reason)
+    private void EndActivity(ActivityRecord record, CoordinatedActivityEndReason reason)
     {
         if (!Activities.ContainsKey(record.Id)) return;
         AccumulateRunningDuration(record, CurrentTime);
@@ -1243,18 +1262,18 @@ public static class CoordinatedActivityService
             reason,
             CurrentTime);
         record.Session.OnEnded(result);
-        ActivityEnded?.Invoke(result);
+        if (Space == null) ActivityEnded?.Invoke(result);
     }
 
     /// <summary>把活动加入高优先级脏队列，并保证同一活动只排队一次。</summary>
-    private static void MarkDirty(long activityId)
+    private void MarkDirty(long activityId)
     {
         if (!Activities.ContainsKey(activityId) || !DirtyActivityIds.Add(activityId)) return;
         DirtyActivities.Enqueue(activityId);
     }
 
     /// <summary>为领域会话构造不暴露可变记录的行动视图。</summary>
-    private static CoordinatedActivityView CreateView(ActivityRecord record)
+    private CoordinatedActivityView CreateView(ActivityRecord record)
     {
         var participants = new CoordinationParticipantView[record.Participants.Count];
         var index = 0;
@@ -1271,7 +1290,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>把可变参与者记录冻结为视图。</summary>
-    private static CoordinationParticipantView CreateParticipantView(ParticipantRecord participant)
+    private CoordinationParticipantView CreateParticipantView(ParticipantRecord participant)
     {
         return new CoordinationParticipantView(
             participant.ActorId,
@@ -1317,21 +1336,25 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>按世界稳定 ID 解析角色。</summary>
-    private static Actor ResolveActor(long actorId)
+    private Actor ResolveActor(long actorId)
     {
-        return World.world?.units?.get(actorId);
+        var actor = World.world?.units?.get(actorId);
+        return Present(actor) ? actor : null;
     }
 
     /// <summary>按世界稳定 ID 解析地块。</summary>
-    private static WorldTile ResolveTile(int tileId)
+    private WorldTile ResolveTile(int tileId)
     {
         WorldTile[] tiles = World.world?.tiles_list;
         return tiles != null && tileId >= 0 && tileId < tiles.Length ? tiles[tileId] : null;
     }
 
     /// <summary>清除当前世界的全部瞬时活动，不触发依赖旧世界对象的领域回调。</summary>
-    private static void ClearWorldState()
+    internal void ClearWorldState()
     {
+        foreach (var activity in Activities.Values)
+            if (activity.Session is IDisposable disposable) disposable.Dispose();
+        Opportunities.Clear();
         Activities.Clear();
         ActivitiesByKey.Clear();
         ActorAssignments.Clear();
@@ -1344,7 +1367,7 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>读取当前世界模拟时间。</summary>
-    private static double CurrentTime => World.world?.getCurWorldTime() ?? 0d;
+    internal double CurrentTime => Space?.Clock.LocalTime ?? World.world?.getCurWorldTime() ?? 0d;
 
     /// <summary>协调行动的内部可变记录。</summary>
     private sealed class ActivityRecord
@@ -1477,37 +1500,29 @@ public static class CoordinatedActivityService
     }
 
     /// <summary>只在单次会话回调期间操作所属记录的控制器。</summary>
-    private sealed class ActivityController : ICoordinatedActivityController
+    private sealed class ActivityController(CoordinatedActivityService host, ActivityRecord record) : ICoordinatedActivityController
     {
-        private readonly ActivityRecord record;
-
-        /// <summary>绑定一个活动记录。</summary>
-        internal ActivityController(ActivityRecord record)
-        {
-            this.record = record;
-        }
+        /// <inheritdoc />
+        public CoordinatedActivityView View => host.CreateView(record);
 
         /// <inheritdoc />
-        public CoordinatedActivityView View => CreateView(record);
-
-        /// <inheritdoc />
-        public bool MeetsReadinessRequirements => HasReadyParticipants(record);
+        public bool MeetsReadinessRequirements => host.HasReadyParticipants(record);
 
         /// <inheritdoc />
         public bool SetPlacement(long actorId, in CoordinationPlacementOrder order)
         {
             if (!record.Participants.TryGetValue(actorId, out ParticipantRecord participant)) return false;
             if (participant.Order.Equals(order)) return true;
-            ReleaseParticipantMovement(ResolveActor(actorId), participant);
+            host.ReleaseParticipantMovement(host.ResolveActor(actorId), participant);
             participant.Order = order;
             unchecked
             {
                 participant.OrderRevision++;
             }
-            SetParticipantReady(record, participant, false);
+            host.SetParticipantReady(record, participant, false);
             participant.PathFailures = 0;
             participant.NextPathRetryAt = 0d;
-            MarkDirty(record.Id);
+            host.MarkDirty(record.Id);
             return true;
         }
 
@@ -1517,31 +1532,86 @@ public static class CoordinatedActivityService
             if (!record.Participants.TryGetValue(actorId, out ParticipantRecord participant)) return false;
             if (participant.DomainReady == ready) return true;
             participant.DomainReady = ready;
-            SetParticipantReady(record, participant, false);
-            MarkDirty(record.Id);
+            host.SetParticipantReady(record, participant, false);
+            host.MarkDirty(record.Id);
             return true;
         }
 
         /// <inheritdoc />
         public bool RemoveParticipant(long actorId)
         {
-            return CoordinatedActivityService.RemoveParticipant(record, actorId);
+            return host.RemoveParticipant(record, actorId);
         }
     }
 
     /// <summary>通用协调服务的系统更新入口。</summary>
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool TryStart(
+        CoordinatedActivityDefinitionAsset definition,
+        in CoordinationGroupKey group,
+        ICoordinatedActivitySession session,
+        IReadOnlyList<CoordinationInitialParticipant> initialParticipants,
+        out long activityId) =>
+        Main.TryStartHere(definition, in group, session, initialParticipants, out activityId);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool TryGetActivityId(
+        string definitionId,
+        in CoordinationGroupKey group,
+        out long activityId) =>
+        Main.TryGetActivityIdHere(definitionId, in group, out activityId);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool Cancel(long activityId) =>
+        Main.CancelHere(activityId);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool Cancel(string definitionId, in CoordinationGroupKey group) =>
+        Main.CancelHere(definitionId, in group);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool TryContinueAssignedJob(Actor actor, ref string jobId) =>
+        Main.TryContinueAssignedJobHere(actor, ref jobId);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    internal static bool HasVoluntaryJob(Actor actor) =>
+        Main.HasVoluntaryJobHere(actor);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool TryAcceptVoluntaryJob(Actor actor, ref string jobId) =>
+        Main.TryAcceptVoluntaryJobHere(actor, ref jobId);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static CoordinationParticipantResult TickParticipant(Actor actor) =>
+        Main.TickParticipantHere(actor);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static void NotifyJobEnded(Actor actor) =>
+        Main.NotifyJobEndedHere(actor);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static bool TryGetPresentation(
+        Actor actor,
+        out string localeKey,
+        out double startedAt) =>
+        Main.TryGetPresentationHere(actor, out localeKey, out startedAt);
+
+    /// <summary>主世界入口，保持原有调用方式。</summary>
+    public static IReadOnlyList<CoordinatedActivityDebugSnapshot> GetDebugSnapshots() =>
+        Main.GetDebugSnapshotsHere();
+
     private sealed class UpdateSystem : BaseSystem, IWorldStateClearable
     {
         void IWorldStateClearable.ClearWorldState()
         {
-            CoordinatedActivityService.ClearWorldState();
+            Main.ClearWorldState();
         }
 
         /// <inheritdoc />
         protected override void OnUpdateGroup()
         {
             base.OnUpdateGroup();
-            Update();
+            Main.Update();
         }
     }
 }

@@ -172,7 +172,7 @@ internal sealed partial class SubWorldSimulation
             if (index < 0) continue;
             Actor actor = residents[index].Actor;
             runtime.Decisions.Schedule(local, localTime + 1);
-            if (runtime.Tasks.Owns(local)) continue;
+            if (runtime.Tasks.Owns(local) || runtime.Activities.Occupied(actor.id)) continue;
             var choice = new WorkChoice(local, (int)localTime);
             int home = 0;
             if (ready && !state.MovedIn.Contains(local))
@@ -192,6 +192,7 @@ internal sealed partial class SubWorldSimulation
                 choice.Offer(ActorTaskPlan.Build.Id, needs.Service, ready ? WorkTier.Routine : WorkTier.Goal);
             if (ready && state.SpringWakan >= 8 && reserve < .75f && runtime.Tasks.GetClaimOwner(SubWorldRuntime.SpringWork) == 0)
                 choice.Offer(ActorTaskPlan.Cultivate.Id, needs.Train);
+            if (Interaction.Meetings.Choose(runtime.Activities, actor, choice)) continue;
             if (choice.Selected != null)
             {
                 var plan = ActorTaskPlan.Find(choice.Selected);

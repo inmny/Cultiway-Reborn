@@ -11,6 +11,8 @@ internal sealed class KnowledgeRevision
     /// <summary>全世界按实际内容查重。同一做法只登记首位有记录的作者。</summary>
     public string Key, Title, Author;
     public long AuthorId;
+    /// <summary>实际用于定稿的指点者，只记身份，不添加知识父子关系。</summary>
+    public long InspiredBy;
     public int Year;
     public string[] Sources;
     /// <summary>来源按先后登记，读回时一次算出代数和分支，不保存重复资料。</summary>

@@ -42,7 +42,7 @@ internal static class BookVoices
         edition.Original.SequenceEqual(pages.Select(p => p.Key));
 
     /// <summary>性格取自人物已有特质，同一套措辞用于著书、评点和问答。</summary>
-    private static string Manner(Actor actor) => actor.hasTrait("wise") ? "Careful" :
+    internal static string Manner(Actor actor) => actor.hasTrait("wise") ? "Careful" :
         actor.hasTrait("ambitious") ? "Bold" : actor.hasTrait("content") ? "Modest" :
         actor.hasTrait("honest") ? "Direct" : "Plain";
 
@@ -143,6 +143,15 @@ internal static class BookVoices
             else plan.Include(facts.Body.Focus(Meaning.Ability, Meaning.State, Meaning.Relation), 1);
         }
         return plan.Write(WritingStyle.Manual, Chinese ? 132 : 310).Text;
+    }
+
+    /// <summary>真实会面按读者和原篇同时检索。不把同题他人的交谈记在当前读者名下。</summary>
+    internal static Fact LastMeeting(Actor reader, Chapter[] pages)
+    {
+        var identity = Person(reader.id);
+        return WorldChronicle.Book.Read(identity, 96).FirstOrDefault(f => f.Kind == "Converse" &&
+            (f.Lead.Key == identity || f.Role("peer").Key == identity) &&
+            pages.Any(p => TopicKey(p) == f.Role("work").Key));
     }
 
     /// <summary>只向仍在同门的作者或有研读凭据的同门请教。后者只回答亲自学过的一篇。</summary>

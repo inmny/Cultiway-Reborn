@@ -32,7 +32,7 @@ public class BehLectureSectCultibook : BehaviourActionActor
         }
 
         Sect sect = pObject.GetExtend().sect;
-        if (!SectLectureService.TryPickLecture(pObject, sect, out CultibookAsset cultibook, out List<Actor> audience))
+        if (!SectLectureService.Select(pObject, sect, false, out var cultibook, out List<Actor> audience))
         {
             SectVerifyLog.Log("SectLectureTask", $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(pObject)} result=false reason=no_target");
             return BehResult.Stop;
@@ -50,7 +50,7 @@ public class BehLectureSectCultibook : BehaviourActionActor
             pObject,
             cultibook,
             audience,
-            pObject.beh_tile_target);
+            pObject.beh_tile_target.tile_id);
         bool started = CoordinatedActivityService.TryStart(
             CoordinationActivities.SectLecture,
             group,
@@ -59,7 +59,7 @@ public class BehLectureSectCultibook : BehaviourActionActor
             out long activityId);
         SectVerifyLog.Log(
             "SectLectureTask",
-            $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(pObject)} cultibook={cultibook.id} candidates={audience.Count} activity={activityId} result={started}");
+            $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(pObject)} cultibook={cultibook.Key} candidates={audience.Count} activity={activityId} result={started}");
         return started ? BehResult.Continue : BehResult.Stop;
     }
 }

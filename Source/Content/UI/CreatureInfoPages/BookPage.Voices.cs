@@ -179,6 +179,15 @@ internal sealed partial class BookPage
         var records = Notes(book);
         if (view == View.Ask)
         {
+            var meeting = LastMeeting(person, row.Chapters);
+            if (meeting != null)
+            {
+                byline.text = Term("Meeting", Words.Term("Cultiway.Talk." + meeting.Subject));
+                signature.text = Credit(null, Words.Term("Cultiway.Talk." + meeting.Reason), meeting.At.Year);
+                SetPassage(Term("Meeting." + meeting.Subject, meeting.Lead.Name, meeting.Role("peer").Name,
+                    meeting.Role("work").Name));
+                return;
+            }
             var answer = Ask(person, book, row.Chapters, records, precise);
             byline.text = Term("Conversation");
             Place(signature.rectTransform, 2, 99, 194, 24);

@@ -74,14 +74,14 @@ internal static partial class PopulationRegister
             row.Level >= SimGlobals.m.nutrition_cost_new_baby || World.world.subspecies.get(row.Subspecies)?.needs_food != true;
         internal readonly bool Occupied = row.HasDeadline || row.Invalid || row.PoisonTicks > 0;
         internal readonly bool Eligible = year - row.Year >= Math.Min(row.Adult, workAge);
-        internal readonly long Species = row.Subspecies;
+        internal readonly long Species = row.Subspecies, Home = row.Home;
         internal readonly List<Members> Runs = row.Units;
     }
 
     /// <summary>每个编号在同一日历月的机会固定，区间拆分只改变计数过程。</summary>
     private readonly struct Work
     {
-        internal readonly int Labour, Births, Students;
+        internal readonly int Labour, Births, Students, Contacts;
         internal readonly bool Fertile;
 
         internal Work(Household row, long month)
@@ -89,6 +89,8 @@ internal static partial class PopulationRegister
             if (row.Occupied) return;
             Labour = row.Eligible && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
             Fertile = row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
+            if (row.Fed && row.Age >= row.Adult && row.Wounds == 0 && row.People > 1)
+                Contacts = Conversations(row.Runs, row.Home, month);
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
             var births = new MemberSample(interval, Mix(row.Species, month, 1));
             var study = School(row.Species, month);
@@ -186,6 +188,12 @@ internal static partial class PopulationRegister
         int labour = 0;
         foreach (var task in tasks) labour += task.Labour;
         bool safe = !city.isInDanger();
+        book.HouseholdVisits = 0;
+        if (safe)
+        {
+            foreach (var task in tasks) book.HouseholdVisits += task.Contacts;
+            VisitHouseholds(book, year);
+        }
         book.Jobs = 0;
         book.Need = MonthlyFood(city);
         int month = (int)(book.Month % 12) + 1;

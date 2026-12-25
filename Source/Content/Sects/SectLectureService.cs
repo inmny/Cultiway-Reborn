@@ -1,3 +1,7 @@
+using Cultiway.Core.Components;
+using Cultiway.Core.Knowledge;
+using Cultiway.Content.Knowledge;
+using Cultiway.Core.Coordination;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Const;
@@ -10,7 +14,7 @@ using UnityEngine;
 namespace Cultiway.Content.Sects;
 
 /// <summary>
-/// 宗门讲法服务，负责挑选讲法功法、听众并应用讲法收益。
+/// 从讲师所学选择合适的篇目，按真实到场者结算。
 /// </summary>
 public static class SectLectureService
 {
@@ -19,114 +23,78 @@ public static class SectLectureService
     /// </summary>
     public static bool CanLectureCultibook(Actor lecturer, Sect sect)
     {
-        return TryPickLecture(lecturer, sect, out _, out _);
+        return Select(lecturer, sect, false, out _, out _);
     }
 
-    /// <summary>
-    /// 从讲法者掌握的功法中挑选一个能让同宗成员增长了解度的功法。
-    /// </summary>
-    public static bool TryPickLecture(
-        Actor lecturer,
-        Sect sect,
-        out CultibookAsset cultibook,
-        out List<Actor> audience)
+    /// <summary>只要求功法的既有调用同样走选篇规则。</summary>
+    public static bool TryPickLecture(Actor lecturer, Sect sect, out CultibookAsset method, out List<Actor> audience)
     {
-        cultibook = null;
+        bool found = Select(lecturer, sect, true, out var page, out audience);
+        method = found ? Libraries.Manager.CultibookLibrary.get(page.Id) : null;
+        return found;
+    }
+
+    internal static CoordinatedActivityService Space(Actor actor) =>
+        ModClass.I.SubWorldManager.Locate(actor, out var runtime, out _) ? runtime.Activities : CoordinatedActivityService.Main;
+
+    /// <summary>从本人所学和本界门人选题。按可受益人数和门派偏好决定，不占用听众。</summary>
+    internal static bool Select(Actor lecturer, Sect sect, bool methodsOnly, out Chapter page, out List<Actor> audience)
+    {
+        page = null;
         audience = null;
-
-        if (lecturer == null || lecturer.isRekt()) return false;
-        if (sect == null || sect.isRekt() || lecturer.GetExtend().sect != sect) return false;
-
-        ActorExtend lecturerExtend = lecturer.GetExtend();
-        var cultibooks = lecturerExtend.GetAllMaster<CultibookAsset>()
-            .Where(item => item.Item1 != null && item.Item2 > 0f)
-            .ToList();
-        CultibookAsset mainCultibook = lecturerExtend.GetMainCultibook();
-        if (mainCultibook != null
-            && lecturerExtend.GetMainCultibookMastery() > 0f
-            && cultibooks.All(item => item.Item1 != mainCultibook))
+        if (lecturer.isRekt() || sect.isRekt() || lecturer.GetExtend().sect != sect) return false;
+        var host = Space(lecturer);
+        // 新入门的弟子已有正式师承，宗门成员表会在下一次人口更新才刷新。
+        var local = host.Space == null ? sect.getUnits() :
+            ModClass.I.SubWorldManager.GetVisitors(host.Space).Select(pair => pair.Actor);
+        var members = lecturer.GetExtend().GetApprentices().Select(person => person.Base).Concat(local)
+            .Where(a => a != lecturer && host.Present(a) && a.GetExtend().sect == sect &&
+                !a.HasSectRole(SectRoles.NoGrade)).Distinct().Take(96).ToArray();
+        if (members.Length == 0) return false;
+        float best = 0;
+        foreach (var lesson in Interaction.Meetings.Lessons(lecturer.GetExtend()).Take(32))
         {
-            cultibooks.Add((mainCultibook, lecturerExtend.GetMainCultibookMastery()));
+            bool method = Scholarship.Topic(lesson) == Scholarship.Method;
+            if (methodsOnly && !method) continue;
+            var candidates = members.Where(a => Need(a, lesson) > 0).ToList();
+            float score = candidates.Count * (method ? SectTraitRules.GetLectureWeightMultiplier(sect,
+                Libraries.Manager.CultibookLibrary.get(lesson.Id)) : 1);
+            if (score <= best) continue;
+            best = score;
+            page = lesson;
+            audience = candidates;
         }
-
-        if (cultibooks.Count == 0) return false;
-
-        List<LectureCandidate> candidates = new();
-        for (int i = 0; i < cultibooks.Count; i++)
-        {
-            CultibookAsset candidate = cultibooks[i].Item1;
-            List<Actor> members = GetAudienceForCultibook(sect, lecturer, candidate);
-            if (members.Count == 0) continue;
-
-            float weight = members.Count * SectTraitRules.GetLectureWeightMultiplier(sect, candidate);
-            candidates.Add(new LectureCandidate(candidate, members, weight));
-        }
-
-        if (candidates.Count == 0) return false;
-
-        LectureCandidate picked = PickWeighted(candidates);
-        cultibook = picked.Cultibook;
-        audience = picked.Audience;
-        return true;
+        return page != null;
     }
 
-    /// <summary>
-    /// 将一次讲法收益应用到听众身上，返回实际获得提升的人数。
-    /// </summary>
-    public static int ApplyLecture(
-        Actor lecturer,
-        Sect sect,
-        CultibookAsset cultibook,
-        IReadOnlyList<Actor> audience)
+    /// <summary>只给确实有进步空间的人发邀请。主修与旁修合并检查。</summary>
+    internal static float Need(Actor actor, Chapter page)
     {
-        if (cultibook == null || audience == null || audience.Count == 0) return 0;
-
-        int taughtCount = 0;
-        int maxAudience = SectTraitRules.GetLectureMaxAudience(sect);
-        float gainMultiplier = SectTraitRules.GetTeachingGainMultiplier(sect);
-        for (int i = 0; i < audience.Count && taughtCount < maxAudience; i++)
-        {
-            Actor student = audience[i];
-            if (student == null || student.isRekt()) continue;
-            if (student.GetExtend().sect != sect) continue;
-
-            ActorExtend studentExtend = student.GetExtend();
-            float oldMastery = GetKnownMastery(studentExtend, cultibook);
-            if (oldMastery >= SectConst.SectLectureCultibookMasteryCap) continue;
-
-            float gain = oldMastery <= 0f
-                ? SectConst.SectLectureNewCultibookGain
-                : SectConst.SectLectureKnownCultibookGain;
-            float newMastery = Mathf.Min(SectConst.SectLectureCultibookMasteryCap, oldMastery + gain * gainMultiplier);
-            studentExtend.Master(cultibook, newMastery);
-
-            taughtCount++;
-        }
-
-        return taughtCount;
+        if (!SectScripturePolicy.MayRead(actor, ItemLevel.FromValue(page.Rank).Stage)) return 0;
+        var student = actor.GetExtend();
+        if (Scholarship.Topic(page) != Scholarship.Method) return Scholarship.Knows(student, page) ? 0 : 1;
+        var method = Libraries.Manager.CultibookLibrary.get(page.Id);
+        return method == null ? 0 : Mathf.Min(SectConst.SectLectureCultibookMasteryCap, page.Depth) - GetKnownMastery(student, method);
     }
 
-    private static List<Actor> GetAudienceForCultibook(Sect sect, Actor lecturer, CultibookAsset cultibook)
+    /// <summary>保留按功法发起的讲席入口。</summary>
+    public static int ApplyLecture(Actor lecturer, Sect sect, CultibookAsset method, IReadOnlyList<Actor> audience) =>
+        method == null ? 0 : Deliver(lecturer, sect, Scholarship.MethodPage(method, GetKnownMastery(lecturer.GetExtend(), method)), audience);
+
+    /// <summary>逐个复查到场者。只计确实学会或增长掌握度的人。</summary>
+    internal static int Deliver(Actor lecturer, Sect sect, Chapter page, IReadOnlyList<Actor> audience)
     {
-        List<Actor> result = new();
-        List<Actor> members = sect.GetLivingMembers();
-        for (int i = 0; i < members.Count; i++)
+        if (page == null || audience == null || sect.isRekt() || lecturer.isRekt()) return 0;
+        int count = 0;
+        int maximum = SectTraitRules.GetLectureMaxAudience(sect);
+        var host = Space(lecturer);
+        foreach (var actor in audience.Distinct())
         {
-            Actor member = members[i];
-            if (member == lecturer || member == null || member.isRekt()) continue;
-            if (member.HasSectRole(SectRoles.NoGrade)) continue;
-
-            ActorExtend ae = member.GetExtend();
-            float mastery = GetKnownMastery(ae, cultibook);
-
-            if (mastery < SectConst.SectLectureCultibookMasteryCap)
-            {
-                result.Add(member);
-            }
+            if (count >= maximum) break;
+            if (!host.Present(actor) || actor.GetExtend().sect != sect || Need(actor, page) <= 0) continue;
+            if (Scholarship.Receive(actor.GetExtend(), page, lecturer.GetExtend(), Lesson.Lecture)) count++;
         }
-
-        result.Sort((left, right) => GetKnownMastery(left.GetExtend(), cultibook).CompareTo(GetKnownMastery(right.GetExtend(), cultibook)));
-        return result;
+        return count;
     }
 
     /// <summary>返回角色对指定功法的已知掌握程度，并合并主修功法记录。</summary>
@@ -141,35 +109,4 @@ public static class SectLectureService
         return mastery;
     }
 
-    private static LectureCandidate PickWeighted(List<LectureCandidate> candidates)
-    {
-        float totalWeight = 0f;
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            totalWeight += candidates[i].Weight;
-        }
-
-        float roll = Randy.randomFloat(0f, totalWeight);
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            roll -= candidates[i].Weight;
-            if (roll <= 0f) return candidates[i];
-        }
-
-        return candidates[^1];
-    }
-
-    private readonly struct LectureCandidate
-    {
-        public LectureCandidate(CultibookAsset cultibook, List<Actor> audience, float weight)
-        {
-            Cultibook = cultibook;
-            Audience = audience;
-            Weight = weight;
-        }
-
-        public CultibookAsset Cultibook { get; }
-        public List<Actor> Audience { get; }
-        public float Weight { get; }
-    }
 }

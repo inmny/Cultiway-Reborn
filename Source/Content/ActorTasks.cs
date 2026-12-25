@@ -366,6 +366,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         RecruitApprentice.setIcon("cultiway/icons/iconMasterApprentice");
         
         TeachApprentice.addBeh(new BehTeachApprentice());
+        TeachApprentice.addBeh(new BehCoordinatedActivity());
         TeachApprentice.addBeh(new BehEndJob());
         TeachApprentice.setIcon("cultiway/icons/iconMasterApprentice");
         

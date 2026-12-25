@@ -149,7 +149,10 @@ internal static partial class Scholarship
                 {
                     var learned = SpellV4Creations.LearnCreation(owner, spell, basis);
                     return learned.IsNull ? null : SpellPage(learned);
-                });
+                })
+            {
+                Comparison = () => SkillReading.Spell(basis, spell)?.Difference(SkillReading.Spell(basis))
+            };
         }
     }
 

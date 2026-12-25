@@ -36,7 +36,13 @@ public static class SectScripturePolicy
         if (actor == null || actor.isRekt()) return false;
         if (book == null || book.isRekt()) return false;
 
-        SectPermissionAsset permission = GetReadPermission(book);
+        return MayRead(actor, GetBookLevel(book).Stage);
+    }
+
+    /// <summary>同门口授与阅卷共用分级许可。</summary>
+    internal static bool MayRead(Actor actor, int stage)
+    {
+        SectPermissionAsset permission = GetReadPermission(stage);
         if (permission == SectPermissions.ReadHighScripture)
         {
             return actor.HasSectPermission(SectPermissions.ReadHighScripture);
@@ -77,9 +83,8 @@ public static class SectScripturePolicy
                && actor.HasSectPermission(SectPermissions.WriteScripture);
     }
 
-    private static SectPermissionAsset GetReadPermission(Book book)
+    private static SectPermissionAsset GetReadPermission(int stage)
     {
-        int stage = GetBookLevel(book).Stage;
         if (stage >= SectConst.ScriptureHighPermissionMinStage) return SectPermissions.ReadHighScripture;
         if (stage >= SectConst.ScriptureCorePermissionMinStage) return SectPermissions.ReadCoreScripture;
         return SectPermissions.ReadBasicScripture;

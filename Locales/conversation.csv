@@ -1,0 +1,44 @@
+key,cz,en
+Cultiway.Talk.Visit,闲谈,Conversation
+Cultiway.Talk.Ask,请教,Inquiry
+Cultiway.Talk.Teach,授业,Instruction
+Cultiway.Talk.Discuss,论道,Debate
+Cultiway.Talk.Recruiting,相邀,Invitation
+Cultiway.Talk.Assembling,赴约,Meeting
+Cultiway.Talk.Running,交谈,Speaking
+Cultiway.Talk.Greet,问候,Greeting
+Cultiway.Talk.Question,问法,Question
+Cultiway.Talk.Explain,解说,Explanation
+Cultiway.Talk.Doubt,质疑,Objection
+Cultiway.Talk.Compare,辨析,Comparison
+Cultiway.Talk.Offer,传法,Lesson
+Cultiway.Talk.Accept,求学,Student
+Cultiway.Talk.Met,相识,Acquainted
+Cultiway.Talk.Inspired,得一思路,New lead
+Cultiway.Talk.Unresolved,存疑,Unresolved
+Cultiway.Talk.Learned,习得,Learned
+Cultiway.Talk.Improved,精进,Improved
+Cultiway.Talk.Heard,听闻,Heard
+Cultiway.Voice.Talk.Recruiting,想寻{3}说几句话。,I would like a word with {3}.
+Cultiway.Voice.Talk.Assembling,这就去与{3}相会。,I am on my way to meet {3}.
+Cultiway.Voice.Talk.Greet,好巧！近来在{0}过得可好？,How have you fared in {0}?
+Cultiway.Voice.Talk.Reply,多谢挂念。今日能在这里遇见你，倒是桩喜事。,Thank you for asking. It is good to see you here.
+Cultiway.Voice.Talk.Question,想请教一下，{0}这门学问，该从哪里入手？,Where would you begin with {0}?
+Cultiway.Voice.Talk.Question.Bold,我想在{0}上再下些功夫。可否指点一二？,Could you help me go further with {0}?
+Cultiway.Voice.Talk.Offer,今日传你{0}。先听我讲其中的要领。,Today I shall teach you {0}. Listen carefully.
+Cultiway.Voice.Talk.Accept,弟子愿学。还请师父讲得细些。,I am ready. Please explain it in detail.
+Cultiway.Voice.Talk.Explain,{1},{1}
+Cultiway.Voice.Talk.Explain.Careful,记住这一点。{1},Remember this. {1}
+Cultiway.Voice.Talk.Thank,原来如此！多谢指点，我这就去揣摩{0}的用法。,I see. I shall practice {0} now.
+Cultiway.Voice.Talk.Consider,我虽记下了，离掌握此法还有些距离。,I have heard your explanation but have yet to master it.
+Cultiway.Voice.Talk.Propose,你我都习过{0}。依你看，还有何处可改？,We both know {0}. How might we improve it?
+Cultiway.Voice.Talk.Doubt,只谈它的长处，怕还不够。若改动行法，得失如何？,That tells us what it does. What are its limits?
+Cultiway.Voice.Talk.Compare,我倒觉得，须把这一点也算进去。{1},I would also consider this. {1}
+Cultiway.Voice.Talk.Suggest,有道理。我这就着手{2}，看看实用时是否如你所言。,Fair point. We could try {2} and see how it works.
+Cultiway.Voice.Talk.Reserve,你我各有所见。且待日后验证，再来分说。,Let us test our ideas before drawing conclusions.
+Cultiway.Voice.Talk.CompareDraft,照此推演，{1},My estimate for the revision is this. {1}
+Cultiway.Voice.Motive.Conversation,此法起于同道相谈时所得的一点启发。,A conversation with a fellow practitioner inspired this work.
+Cultiway.Voice.Meeting,交谈实录 · {0},Recorded meeting · {0}
+Cultiway.Voice.Meeting.Ask,{0}向{1}请教了《{2}》中的做法。,{0} asked {1} about {2}.
+Cultiway.Voice.Meeting.Teach,{0}曾当面为{1}讲授《{2}》。,{0} explained {2} to {1} in person.
+Cultiway.Voice.Meeting.Discuss,{0}与{1}论及《{2}》，彼此交换了对行法的看法。,{0} and {1} discussed how to put {2} into practice.
