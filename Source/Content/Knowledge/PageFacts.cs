@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Core.Knowledge;
+using static Cultiway.Content.Knowledge.Scholarship;
+
+namespace Cultiway.Content.Knowledge;
+
+/// <summary>一篇定稿的主旨、行法、精确读数和可比事项。文字只供阅读，差异只比原始值。</summary>
+internal sealed class PageFacts(string lead, string account = null, string detail = null)
+{
+    /// <summary>短句可独立用于书架，行法和细目依次展开。</summary>
+    internal readonly string Lead = lead, Account = account, Detail = detail;
+    /// <summary>供逐篇比较的开关、数值和做法。只比较同一门类的同名项。</summary>
+    internal readonly Dictionary<string, object> Aspects = new();
+    /// <summary>材料部位、形态和器形均吻合才认作前后工序。</summary>
+    internal (string Part, string Form, string Shape) Product;
+    /// <summary>空器形表示该做法不限定器形。</summary>
+    internal (string Part, string Form, string Shape)[] Needs = [];
+
+    /// <summary>缺少旧资料时仅按篇名和记录深度展示。</summary>
+    internal static PageFacts Of(Chapter page) => Topic(page)?.Read?.Invoke(page) ??
+        new PageFacts(Format("Intro.Record", page.Title), detail: Format("Depth", page.Depth));
+
+    /// <summary>仅由可核对的用料推断衔接，不根据书名猜用途。</summary>
+    internal bool Supplies(PageFacts other) => !string.IsNullOrEmpty(Product.Form) && other.Needs.Any(n =>
+        (!string.IsNullOrEmpty(n.Part) || !string.IsNullOrEmpty(n.Shape)) && n.Form == Product.Form &&
+        (string.IsNullOrEmpty(n.Part) || n.Part == Product.Part) &&
+        (string.IsNullOrEmpty(n.Shape) || n.Shape == Product.Shape));
+
+    /// <summary>替换同一位置时提取变化。只改题名、部署尺寸和卷次不产生能力差异。</summary>
+    internal static RevisionChange[] Compare(Chapter[] original, Chapter[] pages)
+    {
+        var result = new List<RevisionChange>();
+        for (int i = 0; i < original.Length; i++)
+        {
+            if (original[i].Key == pages[i].Key) continue;
+            var before = Of(original[i]).Aspects;
+            foreach (var pair in Of(pages[i]).Aspects)
+            {
+                if (!before.TryGetValue(pair.Key, out var old) || Equals(old, pair.Value)) continue;
+                string action = pair.Value switch
+                {
+                    bool enabled => enabled ? "Added" : "Removed",
+                    float value when old is float prior => value > prior ? "Higher" : "Lower",
+                    _ => "Changed"
+                };
+                result.Add(new RevisionChange { Index = i, Aspect = pair.Key, Action = action });
+            }
+        }
+        return result.ToArray();
+    }
+}
+
+/// <summary>书封、卷首和目录共用主篇。附术按实际引用归并，并列篇保留编者的目录顺序。</summary>
+internal sealed class BookOutline
+{
+    /// <summary>优先选引用卷内术法最多的篇章。</summary>
+    internal readonly Chapter Main;
+    /// <summary>去掉附术后的目录。</summary>
+    internal readonly Chapter[] Subjects;
+    /// <summary>顺着行法列出的附篇，同一篇只计一次。</summary>
+    internal readonly Chapter[] Appendix;
+    /// <summary>叠印时每类只露出一道书脊。</summary>
+    internal Chapter[] Bindings => Subjects.Where(p => p.Kind != Main.Kind && Topic(p) != null)
+        .GroupBy(p => p.Kind).Select(g => g.First()).ToArray();
+
+    /// <summary>目录非空时调用。选题与书册复用相同的术法匹配。</summary>
+    internal BookOutline(Chapter[] pages)
+    {
+        Main = pages[0];
+        var included = new List<Chapter>();
+        int best = 0;
+        if (pages.Length > 1)
+            foreach (var page in pages)
+            {
+                var inputs = Required(null, page, pages).ToArray();
+                included.AddRange(inputs);
+                if (inputs.Length <= best) continue;
+                Main = page;
+                best = inputs.Length;
+            }
+        Appendix = included.Distinct().ToArray();
+        Subjects = pages.Except(Appendix).ToArray();
+    }
+}

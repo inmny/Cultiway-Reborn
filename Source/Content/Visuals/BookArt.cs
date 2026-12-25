@@ -46,34 +46,12 @@ internal sealed partial class BookArt
         }
     }
 
-    /// <summary>正文引用的术式以附篇处理，独立篇目再按门类归并。并列主题由编者顺序决定主封。</summary>
-    private static (Chapter Main, Chapter[] Others) Contents(Chapter[] pages)
-    {
-        if (pages.Length == 1) return (pages[0], []);
-        var spells = new HashSet<string>(pages.Where(p => Scholarship.Topic(p) == Scholarship.Spell && !p.Skill.IsNull)
-            .Select(p => Scholarship.SpellId(p.Skill)));
-        var included = new HashSet<string>();
-        Chapter main = pages[0];
-        int best = 0;
-        foreach (var page in pages)
-        {
-            var references = Scholarship.Topic(page)?.References;
-            if (references == null) continue;
-            var inputs = references(null, page).Where(spells.Contains).Distinct().ToArray();
-            included.UnionWith(inputs);
-            if (inputs.Length <= best) continue;
-            main = page;
-            best = inputs.Length;
-        }
-        return (main, pages.Where(p => p.Kind != main.Kind && Scholarship.Topic(p) != null &&
-            !(Scholarship.Topic(p) == Scholarship.Spell && !p.Skill.IsNull && included.Contains(Scholarship.SpellId(p.Skill))))
-            .GroupBy(p => p.Kind).Select(g => g.First()).ToArray());
-    }
-
-    private static Sprite Render(Chapter[] pages, BookEdition edition)
+    internal static Sprite Render(Chapter[] pages, BookEdition edition)
     {
         if (pages.Length == 0) return null;
-        var (main, others) = Contents(pages);
+        var outline = new BookOutline(pages);
+        var main = outline.Main;
+        var others = outline.Bindings;
         if (Scholarship.Topic(main) is not { } topic) return null;
         int stage = ItemLevel.FromValue(pages.Max(p => p.Rank)).Stage;
         bool inherited = KnowledgeRegistry.Find(main.Key)?.Generation >= 3;
@@ -118,6 +96,7 @@ internal sealed partial class BookArt
 
     internal static void Clear()
     {
+        BookIntroduction.Clear();
         plates.Clear();
         printed.Clear();
         order.Clear();

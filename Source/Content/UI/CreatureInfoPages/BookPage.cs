@@ -119,7 +119,7 @@ internal sealed partial class BookPage : JournalSpread
             symbols[i] = Art(drawing, "Symbol", 0, 0, 17, 17, "ui/icons/iconBooks");
             symbols[i].preserveAspect = true;
         }
-        body = Label(Paper, "Chapter", 387, 103, 186, 76, 11, Style.Ivory, TextAnchor.MiddleLeft);
+        body = Label(Paper, "Chapter", 378, 102, 197, 75, 11, Style.Ivory, TextAnchor.MiddleLeft);
         body.horizontalOverflow = HorizontalWrapMode.Wrap;
         foreach (var label in new[] { title, byline, body }) label.supportRichText = false;
         left = new Tab(Paper, "Earlier", 385, 179, 38, 21, null, () => Turn(-1));
@@ -134,6 +134,7 @@ internal sealed partial class BookPage : JournalSpread
         abandon = new Tab(Paper, "Abandon", 276, 177, 100, 22, null, Abandon);
         abandon.Text.text = Text("Abandon");
         primary = new Tab(Paper, "Primary", 458, 238, 119, 28, null, Submit);
+        BuildReading();
         BuildStudies();
         primary.Button.gameObject.AddComponent<UiBoundPress>();
         secondary.Button.gameObject.AddComponent<UiBoundPress>();
@@ -201,9 +202,12 @@ internal sealed partial class BookPage : JournalSpread
 
     private void Select(int selected)
     {
+        preview = false;
+        opening = mode == Mode.Library && kind == null;
         mapVisible = false;
         index = Mathf.Clamp(selected, 0, Mathf.Max(0, visible.Count - 1));
         part = Mathf.Max(0, Array.FindIndex(Current?.Chapters ?? [], p => p.Kind == kind));
+        if (opening && Current != null) part = MainPart();
         int first = index / rows.Length * rows.Length;
         for (int i = 0; i < rows.Length; i++)
         {
@@ -239,15 +243,15 @@ internal sealed partial class BookPage : JournalSpread
     private void Turn(int delta)
     {
         if (Current == null) return;
-        mapVisible = false;
-        part = Mathf.Clamp(part + delta, 0, Current.Chapters.Length - 1);
-        Refresh();
+        ReadPart((opening ? -1 : part) + delta);
     }
 
     private void Refresh()
     {
         var row = Current;
         diagram.Button.gameObject.SetActive(false);
+        directory.Button.gameObject.SetActive(false);
+        proof.Button.gameObject.SetActive(false);
         if (ShowStudies(row?.Study)) return;
         var page = row?.Chapters[part];
         var topic = Topic(page);
@@ -258,36 +262,9 @@ internal sealed partial class BookPage : JournalSpread
         byline.gameObject.SetActive(!nameField.gameObject.activeSelf);
         byline.text = mode == Mode.Library && row != null ? Format("Author", row.Book.data.author_name, actor.sect.name) :
             mode == Mode.Compose ? Format("Draft", draft.Count, Limit) : Text("StudyNotes");
-        string description = topic?.Explain?.Invoke(actor, page);
-        body.text = page == null ? Text(mode + "Help") : topic.Name + " · " + page.Title + "\n" +
-            (description == page.Title || string.IsNullOrEmpty(description) ? Format("Depth", page.Depth) : description);
         var edition = Volume.Printing(row?.Book);
-        if (edition != null)
-        {
-            byline.text = Format("EditedBy", edition.Author, row.Book.data.author_name, edition.Year);
-            string change = part >= edition.Original.Length ? "Supplement" :
-                edition.Original[part] == page.Key ? "Kept" : "Updated";
-            body.text = Text(change) + " · " + body.text;
-            if (!string.IsNullOrWhiteSpace(edition.Note)) body.text += "\n" + Text("Comment") + edition.Note;
-        }
         var version = KnowledgeRegistry.Find(page?.Key);
-        string origin = version == null ? "" : string.Join("、", version.Sources.Select(key => KnowledgeRegistry.Find(key)?.Title));
-        if (!string.IsNullOrEmpty(origin))
-        {
-            if (mode == Mode.Learned) byline.text = Format("Derived", version.Author, version.Year, origin);
-            body.text += "\n" + Format("Derived", version.Author, version.Year, origin);
-        }
-        if (edition != null) body.text += "\n" + Format("Based", edition.Title);
-        UiTooltip.Set(body.gameObject, title.text, body.text);
-        body.raycastTarget = true;
-        left.Button.gameObject.SetActive(row?.Chapters.Length > 1);
-        right.Button.gameObject.SetActive(row?.Chapters.Length > 1);
-        left.Button.interactable = part > 0;
-        right.Button.interactable = part + 1 < row?.Chapters.Length;
-        folio.text = row == null ? "" : mode == Mode.Compose ?
-            (draft.Contains(page.Key) ? Format("InDraft", draft.IndexOf(page.Key) + 1) : "") :
-            Format("Part", part + 1, row.Chapters.Length);
-        if (page != null) Figure(page, topic);
+        DisplayText(row, page, edition, version);
         bool writing = mode == Mode.Compose;
         trail.Button.gameObject.SetActive(!writing && version != null);
         trail.Button.GetComponent<UiBoundPress>().Bind(row);
@@ -295,15 +272,15 @@ internal sealed partial class BookPage : JournalSpread
         comment.gameObject.SetActive(editing && Controlled);
         abandon.Button.gameObject.SetActive(editing);
         Place(notice.rectTransform, 275, editing ? 220 : 202, 301, editing ? 17 : 24);
-        if (editing) title.text = Format("Based", World.world.books.get(parent)?.data?.name);
+        if (editing && !preview) title.text = Format("Based", World.world.books.get(parent)?.data?.name);
         int position = page == null ? -1 : draft.IndexOf(page.Key);
         bool originalSlot = editing && position >= 0 && position < originals.Length;
-        secondary.Button.gameObject.SetActive(writing || mode == Mode.Library && row != null);
+        secondary.Button.gameObject.SetActive(!preview && (writing || mode == Mode.Library && row != null));
         secondary.Text.text = Text(!writing ? "Edit" : originalSlot ? "Revert" : position >= 0 ? "Remove" : "Append");
-        secondary.Select(false, page != null && Controlled && (!originalSlot || originals[position].Key != page.Key) &&
+        secondary.Select(false, !preview && page != null && Controlled && (!originalSlot || originals[position].Key != page.Key) &&
             (writing || Editions.Available(person, row.Book)));
         bool studying = actor.E.TryGetComponent(out ResearchProject project);
-        revise.Button.gameObject.SetActive(writing && page != null && (editing || topic.Experiment || studying));
+        revise.Button.gameObject.SetActive(!preview && writing && page != null && (editing || topic.Experiment || studying));
         revise.Text.text = Text(editing ? "Replace" : studying ? "StopStudy" : "Research");
         revise.Select(false, Controlled && page != null && (!editing ||
             position < 0 && originals.Any(old => old.Kind == page.Kind)));
@@ -324,8 +301,7 @@ internal sealed partial class BookPage : JournalSpread
             notice.text = ready ? Format("Price", SectScripturePolicy.GetReadCost(person, row.Book)) :
                 !row.Book.isReadyToBeRead() ? Text("Busy") :
                 SectScriptureStudyPlanner.GetStudyScore(person, actor, actor.sect, row.Book) <= 0 ? Text("Known") : Text("Restricted");
-        if (Controlled && writing) notice.text = draft.Count == 0 ? Text("ComposeHelp") :
-            string.Join(" · ", Sources(actor).Where(p => draft.Contains(p.Key)).OrderBy(p => draft.IndexOf(p.Key)).Select(p => p.Title));
+        if (Controlled && writing) notice.text = draft.Count == 0 ? Text("ComposeHelp") : draftLead;
         if (Controlled && edition != null && ready)
             notice.text = Format("Delta", Editions.Remaining(actor, row.Book).Count(), row.Chapters.Length,
                 SectScripturePolicy.GetReadCost(person, row.Book));
@@ -348,7 +324,7 @@ internal sealed partial class BookPage : JournalSpread
         cover.enabled = topic != Drawing || toggle && !mapVisible;
         if (cover.enabled)
         {
-            cover.sprite = mode == Mode.Library && part == 0 ? BookArt.Cover(Current.Book) : BookArt.Page(page);
+            cover.sprite = opening ? BookArt.Cover(Current.Book) : BookArt.Page(page);
             return;
         }
         var record = JsonConvert.DeserializeObject<ArrayDrawing>(page.Data);
@@ -496,12 +472,19 @@ internal sealed partial class BookPage : JournalSpread
     {
         int selected = index;
         var section = mode;
-        return () => { Change(section); Select(selected); };
+        int chapter = opening ? -1 : part;
+        return () =>
+        {
+            Change(section);
+            Select(selected);
+            if (section == Mode.Library && Current != null) ReadPart(chapter);
+        };
     }
 
     public override void ClearWorldBinding()
     {
         menu?.Clear();
+        draftLead = null;
         trail.Button.GetComponent<UiBoundPress>().Bind(null);
         section = Section.Observation;
         focus = null;

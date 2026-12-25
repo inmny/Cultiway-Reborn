@@ -45,7 +45,7 @@ await Frames(16);
 // __EDITION__ 换为 yes 时从第一位读者开始录，预置其外门身份、第二位读者的空阵器和一次来袭。
 // __MIXED__ 换为 yes 时另走八类合订与研究资料存读。
 // __EVOLVE__ 换为 yes 时验证自主选题、著书、成派和反制。
-// __COVERS__ 换为 yes 时拍摄八类封面、合卷、增订与笺注。
+// __COVERS__ 换为 yes 时拍摄八类卷首、合卷、增订与笺注，核对书封、目录和读档。
 bool covers=string.Equals("__COVERS__","yes");
 bool evolve=string.Equals("__EVOLVE__","yes");
 var map=World.world;
@@ -253,7 +253,14 @@ if (covers)
     object[] spells=PagesOf(owner).Where(p=>Key(p,"Kind")=="Spell").ToArray();
     object fire=spells.Single(p=>((Entity)p.GetType().GetField("Skill",bf).GetValue(p))
         .GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID=="v4.fireball");
-    Publish("淬晶工录","08-工艺",new[]{Page("Process")});
+    // 首版工艺只存工序与投入。去掉观察资料后仍须认回相同的做法。
+    var processPage=Page("Process");
+    var oldPlan=processPage.GetType().GetMethod("Copy",bf).Invoke(processPage,null);
+    var oldData=Newtonsoft.Json.Linq.JObject.Parse(Key(oldPlan,"Data"));
+    oldData.Remove("Output");oldData.Remove("Loss");
+    oldPlan.GetType().GetField("Data",bf).SetValue(oldPlan,oldData.ToString(Newtonsoft.Json.Formatting.None));
+    Check((bool)catalog.GetMethod("Valid",bf).Invoke(null,new[]{oldPlan}),"首版工艺查重变化");
+    Publish("淬晶工录","08-工艺",new[]{processPage});
     Publish("山中灵草谱","07-灵植",new[]{Page("Plant")});
     Publish("离火符经","06-符谱",new[]{Page("Seal")});
     Publish("青衡炼器谱","05-器谱",new[]{Page("Forge")});
@@ -264,7 +271,7 @@ if (covers)
 
     var powder=Process(Give(ItemShapes.Crystal,"晶砂"),"Powder");
     var step=PagesOf(owner).First(p=>Key(p,"Kind")=="Process"&&Key(p,"Id")!=Key(Page("Process"),"Id"));
-    Publish("百艺拾遗","09-合订本",new[]{Page("Plant"),Page("Medicine"),step,Page("Forge")});
+    Publish("百艺拾遗","09-合订本",new[]{Page("Plant"),Page("Medicine"),step,Page("Process"),Page("Forge")});
     var arrayBook=Publish("五行生灭阵解","10-主篇与附篇",new[]{Page("Array")}.Concat(spells).ToArray());
     var plan=Field(original,"Pattern");
     var revision=plan.GetType().GetMethod("Copy",bf).Invoke(plan,null);
@@ -295,6 +302,11 @@ if (covers)
     var rows=(Array)Read(sheet,"rows");
     var details=(UnityEngine.UI.Image)Read(sheet,"cover");
     var images=new System.Collections.Generic.HashSet<Sprite>();
+    var readings=new System.Collections.Generic.Dictionary<long,string>();
+    var intro=asm.GetType("Cultiway.Content.Knowledge.BookIntroduction");
+    string Opening(Book b)=>(string)Read(intro.GetMethod("For",bf).Invoke(null,new object[]{b}),"Opening");
+    string BodyText()=>((UnityEngine.UI.Text)Read(sheet,"body")).text;
+    void PressTab(string key)=>((UnityEngine.UI.Button)Read(Read(sheet,key),"Button")).onClick.Invoke();
     foreach(var (value,filename) in collection){
         int index=display.Cast<object>().ToList().FindIndex(entry=>Read(entry,"Book")==value);
         Check(index>=0,filename+" 缺书");
@@ -311,6 +323,12 @@ if (covers)
             ((UnityEngine.UI.Image)Read(row,"icon")).sprite==icon && native.cover.sprite==icon && !native.icon.enabled,
             filename+" 原版与人物志封面不同");
         images.Add(icon);
+        string opening=Opening(value);
+        readings.Add(value.id,opening);
+        if (filename.StartsWith("09-")) Check(!opening.Contains("藤所得") && opening.Contains("淬坯所得"),"用料衔接 "+opening);
+        if (value==revised) Check(opening.Contains("增设阵域守护")&&opening.Contains("五色神光"),"修订差异 "+opening);
+        Check((bool)Read(sheet,"opening")&&BodyText()==opening&&!opening.Contains("Cultiway."),filename+" 卷首异常 "+BodyText());
+        File.AppendAllText(Path.Combine(output,"intro.txt"),filename+" "+opening+"\n");
         await Still(filename);
         if(value==arrayBook){
             var diagram=(UnityEngine.UI.Button)Read(Read(sheet,"diagram"),"Button");
@@ -318,11 +336,48 @@ if (covers)
             Check(!details.enabled,"阵路视图未显示");await Still("13-阵路");
             diagram.onClick.Invoke();await Frames(3);
             Check(details.enabled&&details.sprite==icon,"无法切回书封");
+            PressTab("directory");await Frames(5);
+            await Still("14-目录");
+            var leaf=UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.UI.Button>()
+                .First(b=>b.gameObject.activeInHierarchy&&b.name=="Option2"&&b.transform.IsChildOf(sheet.transform.root));
+            leaf.onClick.Invoke();await Frames(2);
+            Check(BodyText().Contains("术法"),"目录未跳转附篇");
+            PressTab("left");PressTab("left");
+            PressTab("right");await Frames(2);
+            Check(!(bool)Read(sheet,"opening")&&BodyText().Contains("阵图"),"首篇无法打开");
+            PressTab("right");await Frames(2);
+            Check(BodyText().Contains("术法"),"附篇无法打开");
+            PressTab("left");PressTab("left");await Frames(2);
+            Check(BodyText()==opening,"返回卷首错误");
         }
     }
     Check(images.Count==collection.Count,"书封未区分 "+images.Count);
     UnityEngine.Object.Destroy(native.gameObject);
     ScrollWindow.hideAllEvent(false);await Frames(12);
+    stage="书稿预览";
+    ControllableUnit.clear(false);ControllableUnit.setControllableCreature(master);
+    SelectedUnit.select(master);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(36);
+    journal.GetMethod("VisitChapter",bf).Invoke(null,new object[]{"BookPage",null});await Frames(7);
+    var writer=UnityEngine.Resources.FindObjectsOfTypeAll(pageType).Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+    sheet=writer;
+    ((UnityEngine.UI.Button)Read(((Array)Read(sheet,"modes")).GetValue(0),"Button")).onClick.Invoke();
+    await Frames(3);
+    var list=((System.Collections.IList)Read(sheet,"visible")).Cast<object>().ToList();
+    int Pick(object page)=>list.FindIndex(entry=>Key(((Array)Read(entry,"Chapters")).GetValue(0),"Id")==Key(page,"Id"));
+    foreach(var item in new[]{guarded}.Concat(spells)){
+        int slot=Pick(item);Check(slot>=0,"书案缺章 "+Key(item,"Title"));
+        pageType.GetMethod("Select",bf).Invoke(sheet,new object[]{slot});PressTab("secondary");
+    }
+    PressTab("proof");await Frames(4);
+    Check((bool)Read(sheet,"preview")&&BodyText().Contains("五色神光"),"卷首预览 "+BodyText());
+    await Still("15-著书预览");
+    PressTab("proof");await Frames(3);
+    Check(!(bool)Read(sheet,"preview"),"返回选篇");
+    ScrollWindow.hideAllEvent(false);await Frames(8);ControllableUnit.clear(false);
+    LocalizedTextManager.instance.setLanguage("en");await Frames(4);
+    string other=Opening(revised);
+    Check(other!=readings[revised.id]&&!other.Contains("Cultiway.Book."),"语言未切换 "+other);
+    LocalizedTextManager.instance.setLanguage("cz");await Frames(4);
     stage="典籍重载";
     long[] ids=collection.Select(entry=>entry.Book.id).ToArray();
     var directory=Path.Combine(output,"icons");Directory.CreateDirectory(directory);
@@ -330,7 +385,8 @@ if (covers)
     await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
     var loaded=ids.Select(id=>CoverOf(World.world.books.get(id))).ToArray();
     Check(loaded.All(sprite=>sprite!=null&&!images.Contains(sprite))&&loaded.Distinct().Count()==ids.Length,"换世界未清理或书封缺失");
-    return new{titles=collection.Select(entry=>entry.File).ToArray(),icons=images.Count,restored=loaded.Length};
+    foreach(long id in ids) Check(Opening(World.world.books.get(id))==readings[id],"读档卷首变化 "+readings[id]+" / "+Opening(World.world.books.get(id)));
+    return new{titles=collection.Select(entry=>entry.File).ToArray(),icons=images.Count,restored=loaded.Length,openings=readings.Count};
 }
 
 var draft=ChooseDraft(pages);

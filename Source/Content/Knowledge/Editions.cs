@@ -36,13 +36,19 @@ internal static class Editions
         var source = original.Select(p => p.Key).ToArray();
         if (!pages.Any(p => source.Contains(p.Key) || KnowledgeRegistry.Find(p.Key)?.Sources.Any(source.Contains) == true))
             return null;
-        var edition = new BookEdition
+        var edition = Describe(book, actor.id, note, original, pages);
+        return edition.Valid ? edition : null;
+    }
+
+    /// <summary>书案预览与交稿使用相同的底本与差异。预览不授予出版资格。</summary>
+    internal static BookEdition Describe(Book book, long editor, string note, Chapter[] original, Chapter[] pages)
+    {
+        return new BookEdition
         {
-            Parent = parent, Root = Volume.Printing(book)?.Root ?? parent, Editor = actor.id,
-            Title = book.data.name, Author = book.data.author_name, Original = source,
+            Parent = book.id, Root = Volume.Printing(book)?.Root ?? book.id, Editor = editor,
+            Title = book.data.name, Author = book.data.author_name, Original = original.Select(p => p.Key).ToArray(), Changes = PageFacts.Compare(original, pages),
             Note = note?.Trim(), Year = WorldCalendar.Year(World.world.getCurWorldTime())
         };
-        return edition.Valid ? edition : null;
     }
 
     /// <summary>原本仍可反复精研。新版按本人已会的内容跳过旧篇，首次阅读则正常学习全册。</summary>

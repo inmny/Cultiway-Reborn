@@ -64,16 +64,17 @@ public class CultibookTooltip : APrefabPreview<CultibookTooltip>
         if (bookExtend == null || !bookExtend.HasComponent<Cultibook>()) return;
         CultibookAsset asset = bookExtend.GetComponent<Cultibook>().Asset;
         if (asset == null) return;
-        Setup(asset, null, 100f);
+        Setup(asset, null, 100f, Knowledge.BookIntroduction.For(book)?.Opening);
     }
 
-    private void Setup(CultibookAsset asset, ActorExtend actor, float mastery)
+    private void Setup(CultibookAsset asset, ActorExtend actor, float mastery, string opening = null)
     {
         Init();
         Tooltip.name.text = string.Format(
             "Cultiway.CultibookTooltip.Format.Title".Localize(),
             asset.Name);
-        AppendDescription(asset);
+        if (opening == null) AppendDescription(asset);
+        else Tooltip.addDescription(opening);
         AppendItemLevel(asset.Level);
         if (actor != null) AppendMastery(mastery);
         AppendCultivateMethod(asset);

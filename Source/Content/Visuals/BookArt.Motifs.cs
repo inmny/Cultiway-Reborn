@@ -84,15 +84,10 @@ internal sealed partial class BookArt
     internal void Method(CultibookAsset method)
     {
         if (method == null) return;
-        var r = method.ElementReq;
-        var requirements = new[] { r.MinIron, r.MinWood, r.MinWater, r.MinFire, r.MinEarth, r.MinNeg, r.MinPos, r.MinEntropy };
-        var materials = new[] { SpellV4Decorations.Metal, SpellV4Decorations.Wood, SpellV4Decorations.Water,
-            SpellV4Decorations.Fire, SpellV4Decorations.Earth, SpellV4Decorations.Yin, SpellV4Decorations.Yang, SpellV4Decorations.Chaos };
-        var strong = Enumerable.Range(0, materials.Length).Where(i => requirements[i] > 0)
-            .OrderByDescending(i => requirements[i]).Take(2).ToArray();
+        var strong = Knowledge.Scholarship.Roots(method).Take(2).ToArray();
         if (strong.Length == 0) return;
-        Gem(11, 9, Hue(materials[strong[0]]));
-        var tint = Hue(materials[strong.Last()]);
+        Gem(11, 9, Hue(strong[0]));
+        var tint = Hue(strong.Last());
         Dot(8, 11, tint);
         Dot(14, 11, tint);
         Fill(10, 14, 3, 1, tint);

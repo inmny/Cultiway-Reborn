@@ -21,7 +21,7 @@ internal static partial class Scholarship
 {
     /// <summary>共用图谱的定稿、查重和记录能力。复现时还要由对应玩法验收。</summary>
     private static Subject Design<T>(string kind, Action<Visuals.BookArt, T> illustrate, Func<Entity, T> capture, Func<T, string> name,
-        Func<ActorExtend, T, string> describe, Func<ActorExtend, T, bool> use,
+        Func<T, PageFacts> read, Func<ActorExtend, T, bool> use,
         Func<ActorExtend, T, string> needs = null, Func<T, string> identity = null, Func<T, bool> validate = null,
         Func<T, string> version = null, bool experiment = true,
         Func<ActorExtend, T, IEnumerable<string>> references = null,
@@ -49,7 +49,7 @@ internal static partial class Scholarship
                 return Document(kind, name(record), record, item.TryGetComponent(out ItemLevel rank) ? (int)rank : 0,
                     identity, version);
             },
-            Explain = (a, p) => describe(a, JsonConvert.DeserializeObject<T>(p.Data)),
+            Read = p => read(JsonConvert.DeserializeObject<T>(p.Data)),
             Practice = (a, p) => use(a, JsonConvert.DeserializeObject<T>(p.Data)),
             Requirement = needs == null ? null : (a, p) => needs(a, JsonConvert.DeserializeObject<T>(p.Data))
         };
@@ -82,25 +82,25 @@ internal static partial class Scholarship
     private static IEnumerable<Subject> Designs()
     {
         yield return Drawing = Design<ArrayDrawing>("Array", (art, d) => art.Diagram(d), ArrayDrawing.Capture,
-            d => d.Name, (a, d) => d.Description(), (a, d) => d.Apply(a), (a, d) => d.Missing(a),
+            d => d.Name, ReadDrawing, (a, d) => d.Apply(a), (a, d) => d.Missing(a),
             validate: d => d.Flags is > 0 and < InscribedDevices.MaxNodes && d.Plan?.Valid(d.Flags + 1) == true &&
                 (d.Plan.Layout == ArrayLayout.Free ? d.Offsets?.Length == d.Flags + 1 : d.Offsets == null),
             experiment: false, version: DrawingRules, references: (_, d) => d.Spells, combine: DevelopDrawing);
         yield return Design<ForgePlan>("Forge", (art, plan) => art.Forge(plan.Shape, plan.Atoms), ForgePlan.Capture, plan => plan.Name,
-            (_, plan) => plan.Description(), (a, plan) => plan.Forge(a),
+            ReadForge, (a, plan) => plan.Forge(a),
             (a, plan) => plan.Materials(a) == null ? Text("LackMaterial") : null,
             plan => JsonConvert.SerializeObject(new { plan.Shape, plan.Inputs, plan.Atoms, plan.Abilities }),
             plan => plan.Inputs != null && plan.Abilities != null && plan.Atoms != null);
         yield return Design<SealPlan>("Seal", (art, plan) => art.Seal(plan.Recipe), SealPlan.Capture, plan => Format("SealTitle", plan.Name),
-            (_, plan) => Format("Engrave", plan.Name), (a, plan) => plan.Engrave(a),
+            ReadSeal, (a, plan) => plan.Engrave(a),
             (a, plan) => plan.Skill(a).IsNull ? Format("Missing", plan.Name) : null, plan => plan.Signature, references: (actor, plan) => actor == null ? (plan.Recipe == null ? [] : [plan.Recipe]) :
                 plan.Skill(actor) is { IsNull: false } e ? [SpellId(e)] : []);
         yield return Design<PlantGuide>("Plant", (art, p) => art.Plant(p.Code, p.Kind.Structure), PlantGuide.Capture, p => p.Kind.Name,
-            (_, p) => Format("Botany", p.Kind.Cost, p.Kind.Years, p.Kind.Activity),
+            ReadPlant,
             (a, p) => PlantHarvest.Sow(a.Base, p.Seed(a)), (a, p) => p.Seed(a).IsNull ? Text("LackSeed") : null, validate: p => p.Kind != null);
         yield return Design<ProcessPlan>("Process", (art, p) => art.Process(p.Result, p.Inputs.Length), ProcessPlan.Capture,
-            p => Form(p.Result), (_, p) => string.Join(" + ", p.Inputs.Select(i => i.Name)) + " → " + Form(p.Result),
-            (a, p) => p.Make(a), validate: p => p.Inputs is { Length: 1 or 2 } && p.Inputs.All(i => i != null));
+            p => Form(p.Result), ReadProcess,
+            (a, p) => p.Make(a), identity: p => JsonConvert.SerializeObject(new { p.Result, p.Inputs }), validate: p => p.Inputs is { Length: 1 or 2 } && p.Inputs.All(i => i != null));
     }
 
     private static string Form(string name) => ("Cultiway.Inspect.Material." + name).Localize();
@@ -142,7 +142,8 @@ internal static partial class Scholarship
     {
         public string Shape, Part, Form;
         internal string Name => string.IsNullOrEmpty(Shape) && string.IsNullOrEmpty(Part) ? Scholarship.Form(Form) :
-            (string.IsNullOrEmpty(Shape) ? Part : Shape.Localize()) + " · " + Scholarship.Form(Form);
+            (string.IsNullOrEmpty(Shape) ? LMTools.GetOrFallback("Cultiway.Resource." + Part, "") :
+                Shape.Localize()) is { Length: > 0 } source ? source + " · " + Scholarship.Form(Form) : Scholarship.Form(Form);
         internal bool Accepts(Entity item) => MaterialWorkshop.Available(item) &&
             (string.IsNullOrEmpty(Shape) || item.GetComponent<ItemShape>().shape_id == Shape) &&
             (item.TryGetComponent(out MaterialLot lot) ? (string.IsNullOrEmpty(Part) || Part == lot.Part) &&
@@ -153,14 +154,22 @@ internal static partial class Scholarship
     {
         public string Result;
         public Input[] Inputs;
+        /// <summary>原稿所见成品与损耗只供解读。沿用原先的工序和输入查重，旧稿没有此项。</summary>
+        public Input Output;
+        public int Loss;
+
         internal static ProcessPlan Capture(Entity item)
         {
             if (!item.TryGetComponent(out MaterialLot output)) return null;
-            if (item.TryGetComponent(out CraftIngredients both) && both.Inputs is { Length: 2 })
-                return new ProcessPlan { Result = output.Form, Inputs = both.Inputs.Select(i => new Input { Part = i.Part, Form = i.Form }).ToArray() };
-            return string.IsNullOrEmpty(output.PreviousForm) ? null : new ProcessPlan
+            bool blend = item.TryGetComponent(out CraftIngredients both) && both.Inputs is { Length: 2 };
+            if (!blend && string.IsNullOrEmpty(output.PreviousForm)) return null;
+            return new ProcessPlan
             {
-                Result = output.Procedure, Inputs = [new Input { Form = output.PreviousForm, Part = output.PreviousPart }]
+                Result = blend ? output.Form : output.Procedure,
+                Inputs = blend ? both.Inputs.Select(i => new Input { Part = i.Part, Form = i.Form }).ToArray()
+                    : [new Input { Form = output.PreviousForm, Part = output.PreviousPart }],
+                Output = new Input { Shape = item.GetComponent<ItemShape>().shape_id, Form = output.Form, Part = output.Part },
+                Loss = output.Loss
             };
         }
 

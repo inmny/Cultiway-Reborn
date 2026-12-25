@@ -253,12 +253,14 @@ internal sealed partial class WorldAtlas : MonoBehaviour
             name.text = item.Name;
             subtitle.text = item.Note;
             name.color = item.Choose != null || item.Point.HasValue ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Ivory;
-            if (lastName != item.Name || lastNote != item.Note)
+            string tip = item.BookId > 0 && Knowledge.BookIntroduction.For(World.world.books.get(item.BookId)) is { } intro
+                ? intro.Full + "\n" + item.Note : item.Note;
+            if (lastName != item.Name || lastNote != tip)
             {
                 lastName = item.Name;
-                lastNote = item.Note;
-                UiTooltip.Set(Surface.gameObject, item.Name, item.Note);
-                UiTooltip.Set(Pin.gameObject, item.Name, item.Note);
+                lastNote = tip;
+                UiTooltip.Set(Surface.gameObject, item.Name, tip);
+                UiTooltip.Set(Pin.gameObject, item.Name, tip);
             }
         }
     }

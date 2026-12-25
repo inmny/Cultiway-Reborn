@@ -85,8 +85,23 @@ internal sealed class BookEdition
     public int Year;
     public string[] Original;
     public bool Commentary;
+    /// <summary>改动所在篇次、方面和方向。旧书没有此项，仍能按底本目录区分改订与增补。</summary>
+    public RevisionChange[] Changes;
     internal string CommentKey => string.IsNullOrEmpty(Note) ? null : "note/" + Root + "/" + Note;
     internal bool Valid => Parent > 0 && Root > 0 && Editor > 0 && Original is { Length: > 0 } &&
-        Original.All(k => !string.IsNullOrEmpty(k)) && (!Commentary || CommentKey != null) &&
+        Original.All(k => !string.IsNullOrEmpty(k)) &&
+        (Changes == null || Changes.Length <= Original.Length * 32 && Changes.All(c => c.Index >= 0 &&
+            c.Index < Original.Length && c.Aspect is { Length: > 0 and <= 32 } && c.Action is { Length: > 0 and <= 16 })) && (!Commentary || CommentKey != null) &&
         (Note == null || Note.Length <= 60 && !Note.Any(ch => char.IsControl(ch) || ch is '<' or '>'));
+}
+
+/// <summary>只保存改动的类别，不保存翻译、实体或整份旧稿。</summary>
+internal struct RevisionChange
+{
+    /// <summary>从零起算的篇次。</summary>
+    public int Index;
+    /// <summary>由门类提供的可比较项目。</summary>
+    public string Aspect;
+    /// <summary>新增、移除、升降或改换。</summary>
+    public string Action;
 }

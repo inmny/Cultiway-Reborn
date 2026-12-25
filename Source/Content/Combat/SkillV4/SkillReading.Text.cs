@@ -21,88 +21,90 @@ internal sealed partial class SkillReading
     private static string Join(IEnumerable<string> parts) => string.Join(Chinese ? "" : " ", parts.Where(p=>!string.IsNullOrEmpty(p)));
 
     /// <summary>主句优先解释会影响操作的时机。在起手前不能承诺任何一个受击者必定掉血。</summary>
-    internal string Short
+    internal string Short => Describe(true);
+
+    /// <summary>在载体或卷首介绍用途时不把基础伤害写成实战定值。</summary>
+    internal string Purpose => Describe(false);
+
+    private string Describe(bool exact)
     {
-        get
+        if (!string.IsNullOrWhiteSpace(Authored)) return Authored;
+        if (Facts == null) return Authored ?? Name;
+        if (Facts.Terrain != null && Term(Facts.Terrain) is { Length: > 0 } work) return work;
+        if (step != null && Term("step."+step) is { Length: > 0 } travel) return travel;
+        var meaning = Facts.Rules.FirstOrDefault(r=>r.Meaning.Verb!=null).Meaning;
+        string element = Term("element."+Facts.Material);
+        if (element.Length==0) element=Name;
+        if (meaning.Verb=="Aid") return Say("Aid",Term(meaning.Subject),meaning.Value?.ToString("0.##"));
+        if (meaning.Verb=="Hinder")
         {
-            if (!string.IsNullOrWhiteSpace(Authored)) return Authored;
-            if (Facts == null) return Authored ?? Name;
-            if (Facts.Terrain != null && Term(Facts.Terrain) is { Length: > 0 } work) return work;
-            if (step != null && Term("step."+step) is { Length: > 0 } travel) return travel;
-            var meaning = Facts.Rules.FirstOrDefault(r=>r.Meaning.Verb!=null).Meaning;
-            string element = Term("element."+Facts.Material);
-            if (element.Length==0) element=Name;
-            if (meaning.Verb=="Aid") return Say("Aid",Term(meaning.Subject),meaning.Value?.ToString("0.##"));
-            if (meaning.Verb=="Hinder")
-            {
-                var status = Term(meaning.Subject);
-                return meaning.Value.HasValue ? Say(meaning.Scaled?"HinderScale":"HinderFor",status,meaning.Value.Value.ToString("0.##"))
-                    : Say("Hinder",status);
-            }
-            if (meaning.Verb!=null && Term(meaning.Verb).Length>0) return Say(meaning.Verb,element);
-            if (Facts.Gesture == SpellGesture.Drift)
-                return Join(new[]{Term("Drift"),Term(Facts.Material=="fire"?"burning":"chilling")});
-            if (change is { } op && Term(op.Key) is { Length: > 0 } what)
-            {
-                string value = op.Amount.ToString("0.##");
-                return op.Kind switch
-                {
-                    SpellEventKind.ResourceDrained => Say("Take",value,what),
-                    SpellEventKind.ResourceRestored => Say("Give",value,what),
-                    SpellEventKind.StatusApplied => Say(op.Friendly?"Bless":"Apply",what,value),
-                    _ => Say("Clear",what)
-                };
-            }
-            if (surface != null && Term("pool."+surface) is { Length: > 0 } area)
-                return Join(new[]{area,Say("areaTime",Facts.Duration.ToString("0.##"))});
-            string move = Facts.Gesture switch
-            {
-                SpellGesture.Veil => Say("Intercept",element),
-                SpellGesture.Ward => Say("ShieldProtect",element),
-                SpellGesture.Barrage when Facts.Count>1 => Say("volley",Number(Facts.Count)),
-                SpellGesture.Seal or SpellGesture.Strike or SpellGesture.Bolt or SpellGesture.Field or SpellGesture.Falling => null,
-                _ => Term(Facts.Gesture.ToString())
-            };
-            if (string.IsNullOrWhiteSpace(move)) move=null;
-            if (move!=null && Facts.Gesture!=SpellGesture.Barrage) return move;
-            bool Has(SpellEventKind effect) => (Facts.Results & effect)!=0;
-            if (Facts.Reflects) return Term("ShieldReflect");
-            if (Has(SpellEventKind.Braked)) return Term("Brake");
-            if (Has(SpellEventKind.Healed)) return Say("CastHeal",element);
-            if (Has(SpellEventKind.Grown)) return Say("CastGrowth",element);
-            if (Has(SpellEventKind.StatusCleared)) return Say("CastClean",element);
-            if (Has(SpellEventKind.Pulled)) return Say("Pull",element);
-            if (Has(SpellEventKind.Damage))
-            {
-                string actionVerb = action switch
-                {
-                    ActorActionId.Thrust or ActorActionId.Slash or ActorActionId.FoldedElbow or ActorActionId.Heavy
-                        or ActorActionId.PalmPush or ActorActionId.Channel or ActorActionId.Shoot or ActorActionId.Throw
-                        => action.ToString(),
-                    _ when Facts.Gesture==SpellGesture.Falling && Facts.Route==SpellFlightRoute.Native => "Descent",
-                    _ when Facts.Self => "AtFeet",
-                    _ when Facts.Pursuit>0 => "Chase",
-                    _ when Facts.Gesture==SpellGesture.Strike => "Blow",
-                    _ when Facts.Gesture==SpellGesture.Bolt => "Directed",
-                    _ when Facts.Gesture==SpellGesture.Field => "CastArea",
-                    _ when Radius>0 => "StrikeArea",
-                    _ => "AtTarget"
-                };
-                move ??= Say(Facts.Behind ? "StrikeBack" : actionVerb,element);
-                var hit = Facts.Rules.FirstOrDefault(r=>r.Amount.HasValue);
-                if (!hit.Amount.HasValue) return move;
-                string damage=hit.Amount.Value.ToString("0.##");
-                return Chinese ? Say(hit.Scales?"DamageBody":"DamageClause",move.TrimEnd('。'),damage)
-                    : Join(new[]{move,Say(hit.Scales?"heavy":"HitValue",damage)});
-            }
-            if (Has(SpellEventKind.ResourceRestored)) return Term("ResourceRestored");
-            if (Has(SpellEventKind.ResourceDrained)) return Term("ResourceDrained");
-            if (Has(SpellEventKind.Repaired)) return Term("Repaired");
-            if (Has(SpellEventKind.Extinguished)) return Term("Extinguished");
-            if (Has(SpellEventKind.Blocked)) return Say("Intercept",element);
-            if (Has(SpellEventKind.Ignited)) return Term("ignite");
-            return move ?? (Term(Facts.Gesture.ToString()) is { Length: > 0 } phrase ? phrase : Term("Unavailable"));
+            var status = Term(meaning.Subject);
+            return meaning.Value.HasValue ? Say(meaning.Scaled?"HinderScale":"HinderFor",status,meaning.Value.Value.ToString("0.##"))
+                : Say("Hinder",status);
         }
+        if (meaning.Verb!=null && Term(meaning.Verb).Length>0) return Say(meaning.Verb,element);
+        if (Facts.Gesture == SpellGesture.Drift)
+            return Join(new[]{Term("Drift"),Term(Facts.Material=="fire"?"burning":"chilling")});
+        if (change is { } op && Term(op.Key) is { Length: > 0 } what)
+        {
+            string value = op.Amount.ToString("0.##");
+            return op.Kind switch
+            {
+                SpellEventKind.ResourceDrained => Say("Take",value,what),
+                SpellEventKind.ResourceRestored => Say("Give",value,what),
+                SpellEventKind.StatusApplied => Say(op.Friendly?"Bless":"Apply",what,value),
+                _ => Say("Clear",what)
+            };
+        }
+        if (surface != null && Term("pool."+surface) is { Length: > 0 } area)
+            return Join(new[]{area,Say("areaTime",Facts.Duration.ToString("0.##"))});
+        string move = Facts.Gesture switch
+        {
+            SpellGesture.Veil => Say("Intercept",element),
+            SpellGesture.Ward => Say("ShieldProtect",element),
+            SpellGesture.Barrage when Facts.Count>1 => Say("volley",Number(Facts.Count)),
+            SpellGesture.Seal or SpellGesture.Strike or SpellGesture.Bolt or SpellGesture.Field or SpellGesture.Falling => null,
+            _ => Term(Facts.Gesture.ToString())
+        };
+        if (string.IsNullOrWhiteSpace(move)) move=null;
+        if (move!=null && Facts.Gesture!=SpellGesture.Barrage) return move;
+        bool Has(SpellEventKind effect) => (Facts.Results & effect)!=0;
+        if (Facts.Reflects) return Term("ShieldReflect");
+        if (Has(SpellEventKind.Braked)) return Term("Brake");
+        if (Has(SpellEventKind.Healed)) return Say("CastHeal",element);
+        if (Has(SpellEventKind.Grown)) return Say("CastGrowth",element);
+        if (Has(SpellEventKind.StatusCleared)) return Say("CastClean",element);
+        if (Has(SpellEventKind.Pulled)) return Say("Pull",element);
+        if (Has(SpellEventKind.Damage))
+        {
+            string actionVerb = action switch
+            {
+                ActorActionId.Thrust or ActorActionId.Slash or ActorActionId.FoldedElbow or ActorActionId.Heavy
+                    or ActorActionId.PalmPush or ActorActionId.Channel or ActorActionId.Shoot or ActorActionId.Throw
+                    => action.ToString(),
+                _ when Facts.Gesture==SpellGesture.Falling && Facts.Route==SpellFlightRoute.Native => "Descent",
+                _ when Facts.Self => "AtFeet",
+                _ when Facts.Pursuit>0 => "Chase",
+                _ when Facts.Gesture==SpellGesture.Strike => "Blow",
+                _ when Facts.Gesture==SpellGesture.Bolt => "Directed",
+                _ when Facts.Gesture==SpellGesture.Field => "CastArea",
+                _ when Radius>0 => "StrikeArea",
+                _ => "AtTarget"
+            };
+            move ??= Say(Facts.Behind ? "StrikeBack" : actionVerb,element);
+            var hit = Facts.Rules.FirstOrDefault(r=>r.Amount.HasValue);
+            if (!exact || !hit.Amount.HasValue) return move;
+            string damage=hit.Amount.Value.ToString("0.##");
+            return Chinese ? Say(hit.Scales?"DamageBody":"DamageClause",move.TrimEnd('。'),damage)
+                : Join(new[]{move,Say(hit.Scales?"heavy":"HitValue",damage)});
+        }
+        if (Has(SpellEventKind.ResourceRestored)) return Term("ResourceRestored");
+        if (Has(SpellEventKind.ResourceDrained)) return Term("ResourceDrained");
+        if (Has(SpellEventKind.Repaired)) return Term("Repaired");
+        if (Has(SpellEventKind.Extinguished)) return Term("Extinguished");
+        if (Has(SpellEventKind.Blocked)) return Say("Intercept",element);
+        if (Has(SpellEventKind.Ignited)) return Term("ignite");
+        return move ?? (Term(Facts.Gesture.ToString()) is { Length: > 0 } phrase ? phrase : Term("Unavailable"));
     }
 
     /// <summary>按实际成员和数量选择量词。英文单个成员与复数分开。</summary>

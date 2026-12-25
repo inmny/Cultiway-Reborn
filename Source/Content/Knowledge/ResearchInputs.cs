@@ -53,7 +53,7 @@ internal static partial class Scholarship
         var references = Topic(page)?.References;
         if (references == null) yield break;
         foreach (string id in references(owner, page).Distinct())
-            if (pages.FirstOrDefault(p => Topic(p) == Spell && SpellId(p.Skill) == id) is { } found) yield return found;
+            if (pages.FirstOrDefault(p => Topic(p) == Spell && !p.Skill.IsNull && SpellId(p.Skill) == id) is { } found) yield return found;
     }
 
     /// <summary>各门类独立给出有限的可行方案，派工、记录出处和入藏共用。</summary>

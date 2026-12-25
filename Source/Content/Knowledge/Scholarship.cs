@@ -40,7 +40,8 @@ internal sealed class Subject(string key)
     internal Func<ActorExtend, Chapter, bool> Study = StudyNotes.Remember;
     internal Action<BookExtend, Chapter> Attach;
     internal Func<BookExtend, Chapter> Legacy;
-    internal Func<ActorExtend, Chapter, string> Explain;
+    /// <summary>读取定稿供卷首、逐篇解读和版本比较。无需查看者或作者在场。</summary>
+    internal Func<Chapter, PageFacts> Read;
     internal Func<ActorExtend, Chapter, bool> Practice;
     internal Func<ActorExtend, Chapter, string> Requirement;
 }
@@ -83,7 +84,7 @@ internal static partial class Scholarship
         Attach = (b, p) => b.Master(Libraries.Manager.CultibookLibrary.get(p.Id), p.Depth),
         Legacy = b => b.E.TryGetComponent(out Cultibook old) && old.Asset != null
             ? MethodPage(old.Asset, b.GetMaster(old.Asset)) : null,
-        Explain = (_, p) => Libraries.Manager.CultibookLibrary.get(p.Id)?.Description
+        Read = ReadMethod
     };
 
     internal static readonly Subject Medicine = new("Medicine")
@@ -105,7 +106,7 @@ internal static partial class Scholarship
         Attach = (b, p) => b.Master(Libraries.Manager.ElixirLibrary.get(p.Id), p.Depth),
         Legacy = b => b.E.TryGetComponent(out Elixirbook old) && old.Asset != null
             ? MedicinePage(old.Asset, b.GetMaster(old.Asset)) : null,
-        Explain = (_, p) => Format("Ingredients", Libraries.Manager.ElixirLibrary.get(p.Id)?.ingredients?.Length ?? 0)
+        Read = ReadMedicine
     };
 
     internal static readonly Subject Spell = new("Spell")
@@ -120,7 +121,7 @@ internal static partial class Scholarship
         Attach = (b, p) => b.E.AddRelation(new SkillMasterRelation { SkillContainer = p.Skill }),
         Legacy = b => b.E.TryGetComponent(out Skillbook old) && !old.SkillContainer.IsNull
             ? SpellPage(old.SkillContainer) : null,
-        Explain = (_, p) => p.Title
+        Read = ReadSpell
     };
 
     internal static readonly Subject[] Topics = [Method, Spell, Medicine, .. Designs()];

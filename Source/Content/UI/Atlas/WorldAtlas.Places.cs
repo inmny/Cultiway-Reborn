@@ -32,7 +32,7 @@ internal sealed partial class WorldAtlas
         internal Sprite Icon;
         internal Vector2? Point;
         internal Action Choose;
-        internal long PersonId;
+        internal long PersonId, BookId;
     }
 
     private static readonly string[] symbols = { "cultiway/icons/iconSect", "ui/icons/iconKingdomList", "ui/icons/iconCity",
@@ -60,10 +60,10 @@ internal sealed partial class WorldAtlas
         UiTooltip.Set(view.icon.gameObject, label + " · " + amount, description.text);
     }
 
-    private void Add(string name, string note, WorldTile tile = null, Action choose = null, Sprite icon = null)
+    private void Add(string name, string note, WorldTile tile = null, Action choose = null, Sprite icon = null, long bookId = 0)
     {
         entries.Add(new Entry { Name = name, Note = note, Point = tile == null ? null : Centre(tile),
-            Choose = choose, Icon = icon ?? Icon(symbols[(int)layer]) });
+            Choose = choose, BookId = bookId, Icon = icon ?? Icon(symbols[(int)layer]) });
     }
 
     private void Link(Layer target, long key, string name, string note, WorldTile tile, Sprite icon = null) =>
@@ -307,7 +307,7 @@ internal sealed partial class WorldAtlas
                 var book = World.world.books.get(bookId);
                 if (book == null || book.isRekt()) continue;
                 Add(book.data.name, F("Read", book.data.times_read), choose: openDetail,
-                    icon: Visuals.BookArt.Cover(book) ?? Icon("books/book_covers/" + book.data.path_cover));
+                    icon: Visuals.BookArt.Cover(book) ?? Icon("books/book_covers/" + book.data.path_cover), bookId: book.id);
             }
             SectHistory();
         }

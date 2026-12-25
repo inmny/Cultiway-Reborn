@@ -15,6 +15,14 @@ namespace Cultiway.Content.Patch
         private static void BindVolume(CultureBookButton __instance, Book pBook)
             => Visuals.BookArt.Bind(pBook, __instance.cover, __instance.icon, originalLoaded: true);
 
+        /// <summary>城市和宗门书架共用原版提示。只对有知识目录的书补充提要。</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(TooltipLibrary), "showBook")]
+        private static void AddReading(Tooltip pTooltip, TooltipData pData)
+        {
+            if (Knowledge.BookIntroduction.For(pData.book) is { } text)
+                pTooltip.addDescription("\n" + text.Brief);
+        }
+
         [HarmonyTranspiler, HarmonyPatch(typeof(CultureBookButton), nameof(CultureBookButton.showTooltip))]
         private static IEnumerable<CodeInstruction> showTooltip_transpiler(IEnumerable<CodeInstruction> codes)
         {
