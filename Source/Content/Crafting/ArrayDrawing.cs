@@ -40,6 +40,8 @@ internal sealed class ArrayDrawing
     internal static string SpellName(string id) => SpellV4Catalog.TryGet(id, out var spell) ? spell.Label.Localize() : id;
     internal string Description() => Scholarship.Format("Drawing", Flags, Plan.Radius,
         ("Cultiway.Inspect.Layout." + Plan.Layout).Localize(), ("Cultiway.Inspect.Work." + Work).Localize()) +
+        (Plan.Guard ? " · " + Scholarship.Text("Ward") : "") +
+        (Plan.Pool ? " · " + Scholarship.Text("Gather") : "") +
         "\n" + string.Join(" → ", Spells.Select(SpellName));
 
     internal string Missing(ActorExtend actor)

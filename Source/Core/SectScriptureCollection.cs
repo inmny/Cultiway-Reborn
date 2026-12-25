@@ -52,6 +52,7 @@ public sealed class SectScriptureCollection
     {
         if (_sect.data.ScriptureBookIDs.Contains(book.id)) return true;
         var index = Volume.Index(BookIds);
+        if (Volume.Printing(book)?.CommentKey is { } key && !index.ContainsKey(key)) return false;
         return !Volume.Contents(book).Any(page => Volume.Adds(index, page));
     }
 

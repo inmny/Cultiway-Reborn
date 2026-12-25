@@ -9,6 +9,8 @@ namespace Cultiway.Content.Persistence;
 /// <summary>登记实际支持的长期资料，各玩法只维护自己的版本和转换。</summary>
 internal static class WorldSaveContent
 {
+    private sealed class Sources { public Core.Knowledge.KnowledgeRevision[] Records; }
+
     /// <summary>内容资产初始化后登记；基础先于修炼，修炼先于具体妖兽身体。</summary>
     internal static void Initialize()
     {
@@ -25,6 +27,14 @@ internal static class WorldSaveContent
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
         HistoryFacts.Initialize();
+        Events.ProductionLifecycle.RegisterCompleted(Knowledge.ResearchService.Produced);
+        ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, Sources>(
+            "knowledge.revisions", "知识源流", 1, _ => new Sources { Records = Core.Knowledge.KnowledgeRegistry.Capture() }, (_, records) =>
+            {
+                foreach (var entry in records.Records)
+                    if (!Core.Knowledge.KnowledgeRegistry.Restore(entry))
+                        ModClass.I.WorldSaves.LastReport.Skip("knowledge.revisions", "知识源流", "重复定稿或来源无效");
+            }));
         var actors = ModClass.I.WorldSaves.Actors;
         actors.Register(new SaveSection<ActorExtend, Core.Combat.PersonalProtection>("combat_protection", "随身护持", 1,
             Core.Combat.PersonalProtection.Capture, (actor, data) => actor.Protection = data));

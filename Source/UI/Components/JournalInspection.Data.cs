@@ -520,7 +520,7 @@ internal sealed partial class JournalInspection
                     Add(T("Array"), T("Work." + device.Work), () => ShowItem(item, owner, action, apply));
                     Add(T("Diagram"), T("Customize"), () => Edit(new ArrayPattern { Layout = ArrayLayout.Ring }, DeviceWork.Cast));
                     if (device.Pattern != null)
-                        Add(T("Diagram"), T("Revise"), () => Edit(device.Pattern.Copy(), device.Work));
+                        Add(T("Diagram"), T("Revise"), () => Edit(device.Pattern.Copy(), device.Work, Content.Knowledge.Scholarship.Drawing.Record(item)));
                     foreach (var design in ArrayDesign.Library)
                     {
                         bool ready = device.Nodes.Length > design.Flags &&
@@ -536,23 +536,23 @@ internal sealed partial class JournalInspection
                         Add(Content.Knowledge.Scholarship.Text("Learned"), chapter.Title, () =>
                             Run(() => InscribedDevices.FromDrawing(owner.GetExtend(), item, device.Revision, recorded)));
                         if (recorded.Plan.Layout != ArrayLayout.Free)
-                            Add(T("Revise"), chapter.Title, () => Edit(recorded.Plan.Copy(), recorded.Work));
+                            Add(T("Revise"), chapter.Title, () => Edit(recorded.Plan.Copy(), recorded.Work, chapter));
                     }
                     foreach (var sample in owner.GetExtend().GetItems())
                     {
                         if (!sample.TryGetComponent(out InscribedDevice other) || other.Drawing == null ||
                             other.Drawing.Spells != null && other.Drawing.Spells.Length != device.Nodes.Length - 1) continue;
                         Add(T(sample == item ? "RestorePattern" : "CopyPattern"), T("Work." + other.DrawingWork) + " · " +
-                            T("Layout." + other.Drawing.Layout), () => Edit(other.Drawing.Copy(), other.DrawingWork));
+                            T("Layout." + other.Drawing.Layout), () => Edit(other.Drawing.Copy(), other.DrawingWork, Content.Knowledge.Scholarship.Drawing.Record(sample)));
                     }
                     if (device.Pattern != null)
                         Add(T("Diagram"), T("Plain"), () => Run(() => InscribedDevices.SelectWork(owner.GetExtend(), item, device.Work)));
                     ShowPage(0);
                 }
 
-                void Edit(ArrayPattern draft, DeviceWork job)
+                void Edit(ArrayPattern draft, DeviceWork job, Core.Knowledge.Chapter basis = null)
                 {
-                    if (Controlled()) EditArray(item, owner, device, draft, job, Controlled,
+                    if (Controlled()) EditArray(item, owner, device, draft, job, basis, Controlled,
                         () => ShowItem(item, owner, action, apply));
                 }
                 lines.Insert(0, (T("Diagram"), T("ChoosePattern"), Patterns));

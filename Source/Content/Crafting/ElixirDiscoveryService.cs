@@ -207,6 +207,7 @@ internal static class ElixirDiscoveryService
             extend.Master(asset, Math.Max(1f, previousMastery));
             for (int i = 0; i < materials.Length; i++) materials[i].DeleteEntity();
             Testing.SimulationLab.Active?.Session.Record("formula.discovered", actor.id);
+            Knowledge.ResearchService.Complete(extend, Knowledge.Scholarship.MedicinePage(asset, extend.GetMaster(asset)));
             ModClass.LogInfo($"{extend} 推演出丹方 {asset.GetName()}");
             return true;
         }

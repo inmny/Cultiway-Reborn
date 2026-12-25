@@ -105,7 +105,7 @@ internal static class CultibookCommitService
                 if (draft == null) return CultibookCommitResult.Failed(draftReasonLocaleKey);
                 draft = CultibookRuleComposer.NormalizeDraft(draft, extend, original);
             }
-            if (draft == null)
+            if (draft == null || original != null && Knowledge.ResearchService.MethodRules(original) == Knowledge.ResearchService.MethodRules(draft))
                 return CultibookCommitResult.Failed(
                     "Cultiway.ControlledTask.Reason.CultibookDraftInvalid");
 
@@ -133,6 +133,8 @@ internal static class CultibookCommitService
             extend.AddMainCultibookMastery(100f);
             bookExtend.Master(registered, 100f);
             HistoryFacts.Teaching(actor, registered.id, registered.Name, original?.id, original?.Name);
+            Knowledge.ResearchService.Complete(extend, Knowledge.Scholarship.MethodPage(registered, 100),
+                original == null ? [] : [Knowledge.Scholarship.MethodPage(original, 100)]);
             return CultibookCommitResult.Succeeded(registered);
         }
         catch (Exception exception)

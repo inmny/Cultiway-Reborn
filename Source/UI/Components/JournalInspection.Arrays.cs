@@ -37,7 +37,7 @@ internal sealed partial class JournalInspection
 
     /// <summary>阵图放在器物预览区，右页仍按卷册翻页。移动尺标只改草稿，确认时重新检查实物。</summary>
     private void EditArray(Entity item, Actor owner, InscribedDevice device, ArrayPattern draft, DeviceWork job,
-        Func<bool> controlled, Action restore)
+        Core.Knowledge.Chapter basis, Func<bool> controlled, Action restore)
     {
         float width = stage.rect.width;
         int flags = device.Nodes.Length - 1;
@@ -51,8 +51,7 @@ internal sealed partial class JournalInspection
         cancelDraft = restore;
         applyDraft = () =>
         {
-            if (controlled() && InscribedDevices.SetPattern(owner.GetExtend(), item, device.Revision, job, draft,
-                draft.Layout != ArrayLayout.Free)) restore();
+            if (controlled() && InscribedDevices.FinalizePattern(owner.GetExtend(), item, device.Revision, job, draft, basis)) restore();
             else WorldTip.showNow(T("DraftFailed"), false, "top", 3);
         };
 

@@ -42,6 +42,8 @@ await Frames(16);
 
 // 独立副本预置书房、宗门、原创阵盘、弟子空阵盘和靶子。用正式任务著书与读书。
 // __FILM__ 换为 yes 可同时录原帧。日历每 0.1 秒一天，动作按世界时间。
+// __EDITION__ 换为 yes 时从第一位读者开始录，预置其外门身份、第二位读者的空阵器和一次来袭。
+// __MIXED__ 换为 yes 时另走八类合订与研究资料存读。
 var map=World.world;
 WorldCalendar.SetDaySeconds(.1f);
 var stage="立城";
@@ -49,7 +51,7 @@ var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"
 Directory.CreateDirectory(output);
 var track=new System.Collections.Generic.List<string>();
 int frame=0;
-bool film="__FILM__"=="yes";
+bool film="__FILM__"=="yes" && "__EDITION__"!="yes";
 var timeline=new System.Collections.Generic.List<double>();
 string Say(string caption){track.Add(frame+"|"+caption);File.WriteAllLines(Path.Combine(output,"track.txt"),track);return caption;}
 async Task Hold(int times=20){
@@ -147,7 +149,7 @@ Entity Prepare(Actor who,int center,bool author){
  actor.addTrait("super_health");actor.updateStats();
  if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
  if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
- owner.GetCultisys<Xian>().level=4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
+ owner.GetCultisys<Xian>().level="__EDITION__"=="yes"?2:4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
  foreach(var skill in Skills(owner))Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
  Check((bool)learn.Invoke(null,new object[]{owner,"v4.fireball"}),"火球");
  Move(center);
@@ -186,7 +188,11 @@ master.setHomeBuilding(house);student.setHomeBuilding(house);
 var sect=WorldboxGame.I.Sects.newObject();sect.Setup(master);sect.data.name="青衡宗";
 var campus=new SectResidencePlan{Tile=Tile(5,2)};
 campus.Zones.Add(campus.Tile.zone);SectResidencePlanner.ApplyResidencePlan(sect,master,campus);
-Check(sect.JoinSect(student),"入宗");sect.AddContribution(student,400);
+void Recruit(){
+ Check(sect.JoinSect(student),"入宗");sect.AddContribution(student,400);
+ if (string.Equals("__EDITION__","yes")) student.SetSectRole(SectRoles.OuterDisciple);
+}
+if (!string.Equals("__EDITION__","yes"))Recruit();
 map.buildings.checkContainer();
 int before=sect.Scriptures.Count;
 if (string.Equals("__MIXED__", "yes", StringComparison.Ordinal))
@@ -227,12 +233,36 @@ owner.AddSpecialItem(sword);
 Check(SubmitDraft(draft),"交稿");
 Check(!SubmitDraft(draft)&&sect.Scriptures.Count==before+1,"重复交稿");
 var book=map.books.get(sect.Scriptures.BookIds.Last());
+// 仅写注解可入藏，不发贡献，不可重复交稿。另用同一底本增补新丹方。
+var commentary=ChooseDraft(pages);
+context.GetField("Parent",bf).SetValue(commentary,book.id);
+context.GetField("Note",bf).SetValue(commentary,"按本卷所载分别备料。");
+int balance=master.GetAvailableSectContribution();
+Check(SubmitDraft(commentary) && !SubmitDraft(commentary) && balance==master.GetAvailableSectContribution(),"注解重复得利");
+var research=asm.GetType("Cultiway.Content.Knowledge.ResearchService");
+bool Refer(object page)=>(bool)research.GetMethod("Refer",bf).Invoke(null,new object[]{owner,page});
+var medicinePage=pages.Single(o=>Key(o,"Kind")=="Medicine");
+Check(Refer(medicinePage),"研究参考");
+var discovery=asm.GetType("Cultiway.Content.Crafting.ElixirDiscoveryService").GetMethod("TryDiscover",bf);
+object[] trial={master,new[]{Give(ItemShapes.Root,"药根")},null,null};
+Check((bool)discovery.Invoke(null,trial),"丹方推演 "+trial[3]);
+var next=PagesOf(owner).Single(o=>Key(o,"Kind")=="Medicine" && Key(o,"Id")!=formula.id);
+var records=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry");
+var changed=records.GetMethod("Find",bf).Invoke(null,new object[]{"Medicine/"+Key(next,"Id")});
+Check(changed!=null && ((string[])changed.GetType().GetField("Sources",bf).GetValue(changed)).Single()=="Medicine/"+formula.id,"推演出处");
+var additions=ChooseDraft(pages.Concat(new[]{next}).ToArray());
+context.GetField("Parent",bf).SetValue(additions,book.id);
+Check(SubmitDraft(additions),"增补");
+var expanded=map.books.get(sect.Scriptures.BookIds.Last());
+Check(Refer(pages.Single(o=>Key(o,"Kind")=="Process")),"研究工艺");
 var applied=(int)catalog.GetMethod("Study",bf).Invoke(null,new object[]{student,book});
 var studentAe=student.GetExtend();
 var taken=PagesOf(studentAe);
 var knowledge=asm.GetType("Cultiway.Core.Knowledge.StudyNotes");
 var notes=((System.Collections.IEnumerable)knowledge.GetMethod("Read",bf).Invoke(null,new object[]{studentAe})).Cast<object>().ToArray();
 Check(applied==8 && notes.Length==5,"学习结果 "+applied+" "+notes.Length);
+var delta=(int)catalog.GetMethod("Study",bf).Invoke(null,new object[]{student,expanded});
+Check(delta==1 && studentAe.GetMaster(formula)==1 && studentAe.GetMaster(method)==1,"补读重复授予 "+delta);
 actor=student;owner=studentAe;
 Move(7);
 var seed=Give(ItemShapes.Herb,"种子","grass.leaf");
@@ -247,7 +277,7 @@ bool plant=UseDesign("Plant");
 bool process=UseDesign("Process");
 studentAe.GetCultisys<Xian>().wakan=1000;
 bool seal=UseDesign("Seal");
-var test=new{kinds,applied,plant,process,seal,herbRemoved=seed.IsNull,rawConsumed=raw.IsNull,mastery=studentAe.GetMaster(method),medicine=studentAe.GetMaster(formula)};
+var test=new{delta,kinds,applied,plant,process,seal,herbRemoved=seed.IsNull,rawConsumed=raw.IsNull,mastery=studentAe.GetMaster(method),medicine=studentAe.GetMaster(formula)};
 var former=new System.Collections.Generic.List<long>();
 var one=map.books.NewBook(master,BookTypes.Cultibook);
 one.GetExtend().AddComponent(new Cultibook(method.id)); one.GetExtend().Master(method,44);
@@ -257,7 +287,7 @@ two.GetExtend().AddComponent(new Elixirbook(formula.id));two.GetExtend().Master(
 former.Add(two.id);
 foreach(var id in former)sect.data.ScriptureBookIDs.Add(id);
 var file=Path.Combine(output,"again");Directory.CreateDirectory(file);
-long idStudent=student.id,idBook=book.id;
+long idStudent=student.id,idBook=book.id,idMaster=master.id,idExpanded=expanded.id;
 SaveManager.saveWorldToDirectory(file);World.world.save_manager.loadWorld(file);
 await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
 student=World.world.units.get(idStudent);studentAe=student.GetExtend();
@@ -267,7 +297,11 @@ var old=former.Select(Count).ToArray();
 var saved=((System.Collections.IEnumerable)knowledge.GetMethod("Read",bf).Invoke(null,new object[]{studentAe})).Cast<object>().Count();
 Check(Count(idBook)==8 && old.All(n=>n==1) && saved==5,"合卷存档 "+Count(idBook)+" "+saved+" "+string.Join(",",old));
 Check(test.plant && test.process && test.seal && test.herbRemoved && test.rawConsumed,"图谱实践");
-return new{test,old,saved,book=Count(idBook)};
+var author=World.world.units.get(idMaster).GetExtend();
+var projectType=asm.GetType("Cultiway.Core.Knowledge.ResearchProject");
+var hasProject=typeof(Entity).GetMethods().Single(m=>m.Name=="HasComponent" && m.IsGenericMethod && m.GetParameters().Length==0).MakeGenericMethod(projectType);
+Check((bool)hasProject.Invoke(author.E,null) && Count(idExpanded)==9,"研究选题或增补丢失");
+return new{test,old,saved,book=Count(idBook),expanded=Count(idExpanded),research=true};
 }
 var info=typeof(Cultiway.UI.WindowNewCreatureInfo);
 var pageType=asm.GetType("Cultiway.Content.UI.CreatureInfoPages.BookPage");
@@ -279,7 +313,9 @@ void Mode(int i)=>Click(((Array)Get(panel,"modes")).GetValue(i));
 void Tap(string name)=>Click(Get(panel,name));
 async Task Open(Actor who,int mode){
  ScrollWindow.hideAllEvent(false);await Frames(4);
- ControllableUnit.clear(false);ControllableUnit.setControllableCreature(who);Config.paused=true;
+
+ if (!ControllableUnit.isControllingUnit(who)) { ControllableUnit.clear(false); ControllableUnit.setControllableCreature(who); }
+ Config.paused=true;
  SelectedUnit.select(who);Config.ui_main_hidden=false;
  Cultiway.UI.WindowNewCreatureInfo.Show();
  await Frames(34);
@@ -354,9 +390,20 @@ Check(volume.data.name=="五行生灭阵解","书名 "+volume.data.name);
 Say("入藏  /  《五行生灭阵解》已收入青衡宗藏经阁");
 await Hold(27);
 stage="研读";
+film="__FILM__"=="yes";
+var retired=new BaseStats();retired.addTag("frozen_ai");
+var resting=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.AuthorRest")?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.AuthorRest").SetStats(retired).SetDuration(10000).Build();
 Run("Recall",original);
+if(string.Equals("__EDITION__","yes")){
+ // 原作者撤阵后退场，避免场景中的作者先于读者争用孤本。
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(master,resting,10000f,master);master.cancelAllBeh();master.updateStats();
+}
 Check((long)Field(original,"Owner")==0,"原阵未收");
 await Play(12,()=>volume.isReadyToBeRead());
+if(string.Equals("__EDITION__","yes")){
+ Recruit();student.cancelAllBeh();student.stopMovement();student.stopForce();
+ actor=student;Move(3);
+}
 Check(Skills(student.GetExtend()).Length==0,"读前已持术");
 await Open(student,1);
 Say("研读  /  沈青玄在藏经阁找到原册");
@@ -365,15 +412,23 @@ for(int i=0;i<5;i++){Tap("right");await Hold(18);}
 for(int i=0;i<5;i++)Tap("left");
 await Hold(10);
 int pre=Skills(student.GetExtend()).Length;
-int price=student.GetAvailableSectContribution();
+int expected=SectScripturePolicy.GetReadCost(student,volume);
+int price=student.GetSpentSectContribution();
 Tap("primary");await Frames(4);
 Check(!ControllableUnit.isControllingUnit(),"未开始研读 "+Label("notice"));
-Say("研读  /  到宗门驻地读完原册，按门规实扣贡献");
+Say("研读  /  到宗门驻地读完原册，按门规结算贡献");
 Aim(0,13);
-await Play(26,()=>volume.data.times_read>0,true);
+await Play(25,()=>volume.data.times_read>0 && Skills(student.GetExtend()).Length>=5,true);
+if(Skills(student.GetExtend()).Length==0){
+ await Play(30,()=>volume.isReadyToBeRead());
+ await Open(student,1);await Choose(visible.Cast<object>().ToList().FindIndex(r=>Get(r,"Book")==volume));
+ Say("续读  /  中断后重新到驻地研读");
+ Tap("primary");await Frames(4);Aim(0,13);
+ await Play(25,()=>Skills(student.GetExtend()).Length>=5,true);
+}
 int post=Skills(student.GetExtend()).Length;
 Check(post>=5&&volume.data.times_read>0,"未学 "+post+" read="+volume.data.times_read+" task="+student.ai.task?.id);
-int spent=price-student.GetAvailableSectContribution();
+int spent=student.GetSpentSectContribution()-price;
 stage="重布";
 await Open(student,2);
 Say("所学图谱  /  学会五行术式，用自己的阵盘与五面阵旗复现");
@@ -383,9 +438,148 @@ Tap("primary");await Frames(3);
 Check(Field(copy,"Pattern")!=null,"没有布阵 "+Label("notice"));
 ControllableUnit.clear(false);Config.paused=true;Config.ui_main_hidden=true;
 Aim(32,17);await Frames(20);
+bool updating=string.Equals("__EDITION__", "yes", StringComparison.Ordinal);
+Book revised=null;
+int actual=0;
+Actor editor=null;
+if(updating){
+stage="实物推演";
+var registry=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry");
+Array Records()=>(Array)registry.GetMethod("Capture",bf).Invoke(null,null);
+int startCount=Records().Length;
+var bookType=asm.GetType("Cultiway.Core.Knowledge.Volume");
+object[] ContentOf(Book value)=>((System.Collections.IEnumerable)bookType.GetMethod("Contents",bf).Invoke(null,new object[]{value})).Cast<object>().ToArray();
+object Edition(Book value)=>bookType.GetMethod("Printing",bf).Invoke(null,new object[]{value});
+string ContentKey(object page)=>(string)page.GetType().GetProperty("Key",bf).GetValue(page);
+var oldPages=ContentOf(volume);
+string sourceKey=ContentKey(oldPages[0]);
+Check(SectScripturePolicy.CanContribute(student,sect),"需有著书资格 "+student.GetSectRoleSummary());
+Say("复现  /  沈青玄用自备阵盘还原原阵");await Play(3.8,null,true);
+await Open(student,2);
+var inspection=info.GetProperty("Inspection",bf)?.GetValue(null)??info.GetField("Inspection",bf).GetValue(null);
+object Read(string name)=>Get(inspection,name);
+void Do(string name,params object[] args)=>inspection.GetType().GetMethod(name,bf).Invoke(inspection,args);
+var lines=(System.Collections.IList)Read("lines");
+string T(string id)=>(string)inspection.GetType().GetMethod("T",bf).Invoke(null,new object[]{id});
+int RowOf(string text,int col=1){
+    for(int i=0;i<lines.Count;i++)
+        if((string)lines[i].GetType().GetField("Item"+col).GetValue(lines[i])==text)return i;
+    throw new Exception("未找到 "+text+" "+string.Join("/",lines.Cast<object>()));
+}
+void Pick(string name,int col=1){
+    int i=RowOf(T(name),col); Do("ShowPage",i/4*4);
+    ((UnityEngine.UI.Text[])Read("values"))[i%4].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+}
+async Task Edit(){
+    Do("ShowItem",copy,student,null,null);
+    await Frames(7);
+    Pick("ChoosePattern",2);Pick("Revise",2);await Frames(4);
+}
+void Confirm(){
+    var button=(UnityEngine.UI.Button)Read("execute");
+    Check(button.interactable,"阵路不通");
+    button.onClick.Invoke();
+}
+await Edit();
+Say("推演  /  从已复现的五行生灭大阵开始，原图半径十二格");
+await Still("draft",34);
+var slider=((RectTransform)Read("draftPane")).GetComponentInChildren<SliderExtended>(true);
+Pick("ArrayRadius");
+for(int i=1;i<=28;i++){slider.value=Mathf.Lerp(12,16,i/28f);await Hold(1);}
+Confirm();await Frames(5);
+Check((float)Get(Field(copy,"Pattern"),"Radius")==16 && Records().Length==startCount,"单调半径产生版本或未生效");
+Say("试排  /  半径调至十六格，单改布置尺寸不另记版本");
+await Hold(34);
+await Edit();
+Pick("BranchGuard");
+Say("改良  /  开启兼护阵域，让五旗在合炼之外分担防护");
+await Still("guard",43);
+Pick("InParallel");
+for(int i=0;i<5;i++){Pick("WallHeight");await Hold(5);}
+Say("定稿  /  护面高度五格，与五行相生合炼共用储灵");
+await Still("height",42);
+Check(!(bool)Get(Field(copy,"Pattern"),"Guard"),"草稿提前改变实阵");
+Confirm();await Frames(4);
+Check((bool)Get(Field(copy,"Pattern"),"Guard") && Records().Length>=startCount+1,"改良未生效");
+ScrollWindow.hideAllEvent(false);await Frames(4);
+await Open(student,1);
+Say("修订  /  沈青玄回到藏经阁，以陆怀真原著为底本");
+await Choose(visible.Cast<object>().ToList().FindIndex(r=>Get(r,"Book")==volume));
+await Still("basis",48);
+Tap("secondary");await Frames(4);
+Check((long)Get(panel,"parent")==volume.id,"未能以原册为底本 "+Label("notice"));
+Say("选篇  /  旧稿六篇仍在，选中刚刚定稿的护阵变式");
+await Still("edit",47);
+Tap("revise");await Frames(3);
+Check(Label("notice").Contains("1"),"修订未选中 "+Label("notice"));
+((UnityEngine.UI.InputField)Get(panel,"nameField")).text="五行生灭阵解·护山篇";
+((UnityEngine.UI.InputField)Get(panel,"comment")).text="五旗兼护阵域，护面与神光共用储灵。";
+Say("增订  /  替换阵图一篇，沿用五术，写入编者注");
+await Still("revision",66);
+stage="增订入藏";
+int count=sect.Scriptures.Count;
+Tap("primary");await Frames(4);
+if(ControllableUnit.isControllingUnit() && Get(panel,"menu")!=null){
+ var buttons=UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.UI.Button>().Where(b=>b.gameObject.activeInHierarchy&&b.GetComponentsInChildren<UnityEngine.UI.Text>().Any(l=>l.text==sect.name)).ToArray();
+ if(buttons.Length>0){await Hold(15);buttons.First().onClick.Invoke();await Frames(4);}
+}
+Check(!ControllableUnit.isControllingUnit(),"未发出修订任务 "+student.is_unconscious+" "+student.hasHouse()+" "+Label("notice")+" "+Label("body"));
+Say("著书  /  返回书房撰写，原本和增订本分别入藏");
+Aim(0,8);await Play(40,()=>sect.Scriptures.Count>count,true);
+Check(sect.Scriptures.Count>count,"新版未入藏 "+student.ai.task?.id);
+revised=map.books.get(sect.Scriptures.BookIds.Last());
+var newer=ContentOf(revised);
+string key=ContentKey(newer[0]);
+var revision=registry.GetMethod("Find",bf).Invoke(null,new object[]{key});
+Check(key!=sourceKey && newer.Length==6 && (long)Get(Edition(revised),"Parent")==volume.id &&
+     (long)Get(revision,"AuthorId")==student.id && ((string[])Get(revision,"Sources")).Single()==sourceKey &&
+     ContentOf(volume).Select(ContentKey).SequenceEqual(oldPages.Select(ContentKey)) &&
+     newer.Skip(1).Select(ContentKey).SequenceEqual(oldPages.Skip(1).Select(ContentKey)), "底本或源流错误");
+Check((Entity)Get(newer[1],"Skill")!=(Entity)Get(oldPages[1],"Skill"),"两版共用同一术式实体");
+await Play(14,()=>revised.isReadyToBeRead());
+stage="后学";
+Run("Recall",copy);
+Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(student,resting,10000f,student);student.cancelAllBeh();student.updateStats();
+var descendant=map.units.createNewUnit("human",Tile(1,2),pAdultAge:true);map.units.checkContainer();
+descendant.setName("顾清和");
+var revisedDevice=Prepare(descendant,32,false);
+descendant.joinKingdom(kingdom);descendant.setCulture(master.culture);descendant.joinLanguage(master.language);descendant.joinCity(city);
+descendant.setHomeBuilding(house);
+Check(sect.JoinSect(descendant),"后学入宗");sect.AddContribution(descendant,400);
+int firstPrice=SectScripturePolicy.GetReadCost(descendant,revised);
+Check(Skills(descendant.GetExtend()).Length==0 && Field(revisedDevice,"Pattern")==null,"后学提前持术或布阵");
+await Open(descendant,1);
+Say("后学  /  顾清和初入青衡宗，原本与《护山篇》并存");
+await Choose(visible.Cast<object>().ToList().FindIndex(r=>Get(r,"Book")==revised));
+await Still("editions",66);
+Tap("right");await Frames(2);
+Say("对照  /  术式沿用原著，增订本独立保存六篇");
+await Still("kept",38);
+Tap("left");await Hold(14);
+int contribution=descendant.GetAvailableSectContribution();
+Tap("primary");await Frames(5);
+Check(!ControllableUnit.isControllingUnit(),"后学无法读书 "+Label("notice"));
+Aim(0,10);
+Say("研读  /  后学从零开始，读完整卷六篇");
+await Play(30,()=>revised.data.times_read>0 && Skills(descendant.GetExtend()).Length>=5,true);
+actual=contribution-descendant.GetAvailableSectContribution();
+Check(revised.data.times_read>0 && Skills(descendant.GetExtend()).Length==5 && actual==firstPrice,"后学失败 "+actual+" "+firstPrice);
+await Play(.6);await Open(descendant,2);
+Say("传承  /  顾清和学到沈青玄修订的阵图和五门术式");
+await Still("newnotes",63);
+Tap("primary");await Frames(4);
+Check(Field(revisedDevice,"Pattern") is {} appliedPlan && (bool)Get(appliedPlan,"Guard") &&
+ (float)Get(appliedPlan,"Height")==5 && (float)Get(appliedPlan,"Radius")==16,"后人未复现新版");
+ControllableUnit.clear(false);Config.paused=true;Config.ui_main_hidden=true;
+Aim(32,20);await Frames(20);
+editor=student;
+student=descendant;
+copy=revisedDevice;
+
+}
 var frozen=new BaseStats();frozen.addTag("frozen_ai");
 var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.FormationFilm")?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.FormationFilm").SetStats(frozen).SetDuration(10000).Build();
-foreach(var person in new[]{master,student}){
+foreach(var person in new[]{master,student,editor}.Where(who=>who!=null)){
  Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(person,hold,10000f,person);
  person.cancelAllBeh();person.stopMovement();person.stopForce();person.attack_timer=999;person.updateStats();
 }
@@ -397,20 +591,66 @@ foreach(var delta in new[]{new Vector2Int(4,2),new Vector2Int(4,-1),new Vector2I
  foe.cancelAllBeh();foe.attack_timer=999;foe.stopMovement();foe.stopForce();foe.updateStats();foe.data.health=foe.getMaxHealth();student.addAggro(foe);foe.addAggro(student);targets.Add(foe);
 }
 for(int x=-17;x<=17;x++)for(int y=-17;y<=17;y++)WorldWakanService.SetClean(WorldWakanService.GetTileId(home+32+x,offset+y),80);
-int hp=targets.Sum(x=>x.getHealth());
+if(updating){
+ actor=student;Move(34);student.finishStatusEffect("invincible");student.updateStats();
+}
+double wardCost=0;
+int loss=0;
+var receipt=typeof(ActorExtend).GetEvent("HealthLossConfirmed",bf);
+Action<Actor,BaseSimObject,int,Vector3?> observe=(victim,attacker,lost,_)=>{
+ if(attacker==student && targets.Contains(victim))loss+=lost;
+};
+receipt.GetAddMethod(true).Invoke(null,new object[]{observe});
+try{
 Say("重新布阵  /  五旗各归其位，阵路展开");
 await Play(3.6,null,true);
 await Still("placed",2);
+if(updating){
+ var wards=(System.Collections.IList)devices.GetField("Wards",bf).GetValue(null);
+ await Play(6,()=>wards.Contains(copy) && (float)Field(copy,"Charge")>=3,true);
+ Check(wards.Contains(copy),"未展开");
+ actor=student;Move(34);
+ var incoming=ElementComposition.Static.Fire;
+ var priorCost=(double)Field(copy,"Spent");
+ int previousHp=student.getHealth();
+ student.GetExtend().GetHit(12,ref incoming,targets[0],ignore_damage_reduction:true,attacker_power_level_override:20f);
+ wardCost=(double)Field(copy,"Spent")-priorCost;
+ Check(wardCost>0 && previousHp==student.getHealth(),"阵中受击未挡下 "+wardCost+" charge="+Field(copy,"Charge")+" "+previousHp+" -> "+student.getHealth());
+ Say("护阵  /  预置一次十二点来袭，护面支出 "+wardCost.ToString("0.##")+" 点储灵，阵主未掉血");
+ await Play(.65,null,true);
+ await Still("block",9);
+}
 Say("五行相生  /  五旗逐次出力，归一成五色神光");
 await Play(19,()=>(int)Field(copy,"Bursts")>0,true);
 await Play(.26,null,true);
-Say("合阵  /  五旗实付 "+Field(copy,"Spent")+" 点储灵，五色神光贯穿阵域");
+Say("合阵  /  共支出 "+((double)Field(copy,"Spent")).ToString("0.##")+" 点储灵，五色神光贯穿阵域");
 await Play(.18,null,true);await Still("ray",1);await Play(1.3,null,true);
 File.WriteAllLines(Path.Combine(output,"time.txt"),timeline.Select(x=>x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-int loss=hp-targets.Sum(x=>x.getHealth());
-var report=new{title=volume.data.name,author=volume.data.author_name,reader=student.getName(),pre,post,spent,reads=volume.data.times_read,loss,released=Field(copy,"Released"),bursts=Field(copy,"Bursts"),cost=Field(copy,"Spent"),frame,master=master.id,student=student.id,book=volume.id};
-Check((int)Field(copy,"Bursts")>0 && loss>0 && spent>0,"合阵或支付未完成");
+}finally{receipt.GetRemoveMethod(true).Invoke(null,new object[]{observe});}
+var report=new{wardCost,title=(revised??volume).data.name,author=(revised??volume).data.author_name,reader=student.getName(),pre,post,originalStudyCost=spent,reads=(revised??volume).data.times_read,loss,released=Field(copy,"Released"),bursts=Field(copy,"Bursts"),cost=Field(copy,"Spent"),frame,master=master.id,student=student.id,book=(revised??volume).id};
+File.WriteAllText(Path.Combine(output,"battle.json"),Newtonsoft.Json.JsonConvert.SerializeObject(report));
+Check((int)Field(copy,"Bursts")>0 && loss>0 && spent==expected,"合阵或支付未完成 "+report);
 stage="保存";
+long revisedId=revised?.id??0;
+int partialCost=0;
+if(updating){
+ // 单独以另一位同门核对读过底本后的报价。具备阅卷权限者原本就免费。
+ var returning=map.units.createNewUnit("human",Tile(3,1),pAdultAge:true);
+ map.units.checkContainer();
+ returning.joinKingdom(kingdom);returning.setCulture(master.culture);returning.joinLanguage(master.language);returning.joinCity(city);
+ var learner=returning.GetExtend();
+ if(!learner.HasElementRoot())learner.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
+ if(!learner.HasCultisys<Xian>())learner.NewCultisys(Cultisyses.Xian);
+ foreach(var skill in Skills(learner)) Cultiway.Core.Skills.SkillOwnershipService.Forget(learner,skill);
+ Check(sect.JoinSect(returning),"旧读者入宗");
+ int full=SectScripturePolicy.GetReadCost(returning,revised);
+ var study=asm.GetType("Cultiway.Content.Knowledge.Scholarship").GetMethod("Study",bf);
+ Check((int)study.Invoke(null,new object[]{returning,volume})==6,"原本未学全");
+ int cheaper=SectScripturePolicy.GetReadCost(returning,revised);
+ Check((int)study.Invoke(null,new object[]{returning,revised})==1 && Skills(learner).Length==5,"应只补阵图");
+ Check(cheaper>0 && cheaper<full,"仅缺阵图应按篇付费 "+cheaper+" "+full);
+ partialCost=cheaper;
+}
 long studentId=student.id,bookId=volume.id;
 var old=map.books.NewBook(master,BookTypes.Skillbook);
 var snapshot=Skills(master.GetExtend())[0];
@@ -432,6 +672,19 @@ var notes=asm.GetType("Cultiway.Core.Knowledge.StudyNotes");
 var got=((System.Collections.IEnumerable)notes.GetMethod("Read",bf).Invoke(null,new object[]{student.GetExtend()})).Cast<object>().ToArray();
 Check(Pages(volume).Length==6 && Pages(old).Length==1 && got.Length==1 && Skills(student.GetExtend()).Length>=5 &&
  Pages(volume).Cast<object>().Count(ch=>!((Entity)Get(ch,"Skill")).IsNull)==5,"重载缺章或所学丢失");
+if(updating){
+ var restored=map.books.get(revisedId);
+ var revisedPage=Pages(restored).GetValue(0);
+ var key=(string)revisedPage.GetType().GetProperty("Key",bf).GetValue(revisedPage);
+ var rec=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry").GetMethod("Find",bf).Invoke(null,new object[]{key});
+ var edition=data.GetMethod("Printing",bf).Invoke(null,new object[]{restored});
+ var parentKey=(string)revisedPage.GetType().GetProperty("Key",bf).GetValue(Pages(volume).GetValue(0));
+ Check(edition!=null && rec!=null && (long)Get(edition,"Parent")==volume.id &&
+ ((string[])Get(rec,"Sources")).Single()==parentKey && Pages(restored).Length==6 &&
+ (long)Get(rec,"AuthorId")==restored.data.author_id && (string)Get(got.Single(),"Id")== (string)Get(revisedPage,"Id"),"重载后缺失修订或所学");
+ return new{report,edition=restored.data.name,editor=restored.data.author_name,note=Get(edition,"Note"),actual,partialCost,
+    restored=true,oldChapters=Pages(volume).Length,newChapters=Pages(restored).Length,source=parentKey,result=key};
+}
 return new{report,pages=Pages(volume).Length,old=Pages(old).Length,notes=got.Length,learned=Skills(student.GetExtend()).Length,valid=Pages(volume).Cast<object>().Count(ch=>!((Entity)Get(ch,"Skill")).IsNull),shelf=student.GetExtend().sect?.Scriptures.Count};
 
-}catch(Exception ex){throw new Exception(stage,ex);}
+}catch(Exception ex){throw new Exception(stage+" "+ex.ToString(),ex);}

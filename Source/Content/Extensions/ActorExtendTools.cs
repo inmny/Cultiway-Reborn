@@ -341,16 +341,8 @@ public static class ActorExtendTools
     /// </summary>
     public static bool HasSimilarSkill(this ActorExtend ae, Entity skillContainer)
     {
-        if (ae.all_skills == null || ae.all_skills.Count == 0) return false;
-        
-        foreach (var skillEntity in ae.all_skills)
-        {
-            if (!skillEntity.HasComponent<SkillContainer>()) continue;
-            if (!SkillContainerUtils.IsSimilar(skillEntity, skillContainer)) continue;
-            return true;
-        }
-        
-        return false;
+        return !skillContainer.IsNull && skillContainer.HasComponent<SkillContainer>() &&
+            Core.Skills.SkillOwnershipService.Knows(ae, Core.Skills.Utils.SkillContainerSignature.Build(skillContainer));
     }
 
 

@@ -16,6 +16,8 @@ internal static class SectScriptureContributionPlanner
         internal readonly ScriptureBookDestination Destination = destination;
         private readonly Dictionary<string, float> index = Volume.Index(books);
         internal bool Adds(Chapter chapter) => Volume.Adds(index, chapter);
+        internal bool Accepts(Chapter[] chapters, BookEdition edition) =>
+            chapters.Any(Adds) || edition?.CommentKey is { } key && !index.ContainsKey(key);
     }
 
     internal static IEnumerable<Shelf> Shelves(Actor actor)

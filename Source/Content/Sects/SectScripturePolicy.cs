@@ -61,7 +61,8 @@ public static class SectScripturePolicy
         float multiplier = HasReadPermission(actor, book)
             ? SectConst.ScriptureReadPermissionDiscount
             : SectConst.ScriptureReadOutOfPermissionMultiplier * SectTraitRules.GetOutOfPermissionReadCostMultiplier(sect);
-        return Mathf.CeilToInt(GetBaseReadCost(book) * multiplier);
+        int whole = Mathf.CeilToInt(GetBaseReadCost(book) * multiplier);
+        return Mathf.CeilToInt(whole * Knowledge.Editions.Fraction(actor, book));
     }
 
     public static bool CanAffordRead(Actor actor, Book book)

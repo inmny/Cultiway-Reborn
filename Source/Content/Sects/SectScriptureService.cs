@@ -13,7 +13,7 @@ public static class SectScriptureService
 {
     public static bool TryStoreContribution(Sect sect, Actor contributor, Book book)
     {
-        int contribution = SectTraitRules.GetWriteScriptureContributionReward(sect);
+        int contribution = Core.Knowledge.Volume.Printing(book)?.Commentary == true ? 0 : SectTraitRules.GetWriteScriptureContributionReward(sect);
         return TryStore(sect, book, contributor, contribution);
     }
 

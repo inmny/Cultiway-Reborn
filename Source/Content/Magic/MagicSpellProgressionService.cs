@@ -197,8 +197,10 @@ public static class MagicSpellProgressionService
         }
 
         // 上传成功后原子替换施法者的 SkillMasterRelation；失败时不修改旧知识关系。
+        var basis = Knowledge.Scholarship.SpellPage(source);
         var replace = SkillOwnershipService.Replace(actor, source, canonical);
         if (replace != SkillOwnershipResult.Replaced) return false;
+        Knowledge.ResearchService.Complete(actor, Knowledge.Scholarship.SpellPage(canonical), basis);
 
         // 将累计使用、剩余进度和改进代数迁移到新版本，并把来源标记为自行改进。
         actor.E.RemoveRelation<MagicSpellKnowledgeRelation>(source);

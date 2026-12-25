@@ -61,3 +61,27 @@ Cultiway.Book.Unavailable,条件未满足 · 多件阵器请从原件选图,Chec
 Cultiway.ControlledTask.Command.WriteBook.Name,著书,Write a book
 Cultiway.ControlledTask.Command.WriteBook.Description,选择篇章，写成一册后交给本门或所在城市。,Compile selected chapters for the sect or town.
 Task.Unit.Cultiway.WriteBook,著书,Writing
+Cultiway.Book.Edit,增补修订,Revise
+Cultiway.Book.Changed,{0} · 改良,Revised by {0}
+Cultiway.Book.Comment,编者注 · ,Editor ·
+Cultiway.Book.Note,写下编者注（选填），最多六十字,Optional note · 60 characters
+Cultiway.Book.EditedBy,{0} 原著 · {1} 增订 · 第 {2} 年,{0} · revised by {1} in year {2}
+Cultiway.Book.Derived,{0} 于第 {1} 年据《{2}》推演,{0} · year {1} · based on {2}
+Cultiway.Book.Based,底本 · 《{0}》,Based on {0}
+Cultiway.Book.Supplement,增补,New
+Cultiway.Book.Kept,沿用,Kept
+Cultiway.Book.Updated,修订,Revised
+Cultiway.Book.Revert,还原此篇,Revert
+Cultiway.Book.Replace,替换原篇,Replace
+Cultiway.Book.Abandon,退出修订,Cancel edit
+Cultiway.Book.Research,据此研究,Research
+Cultiway.Book.StopStudy,撤销选题,Stop
+Cultiway.Book.Working,正参考《{0}》 · 待同门类实践产出新做法,Using {0} · produce a new variant
+Cultiway.Book.Reprint,增订入藏 · {0} 篇,Publish · {0}
+Cultiway.Book.Delta,本次研读 {0} / {1} 篇 · 需 {2} 点贡献,Study {0} / {1} · cost {2}
+Cultiway.Book.Summary,修订 {0} 篇 · 增补 {1} 篇 · 仅注解不计贡献,{0} revised · {1} added · no reward for notes
+Cultiway.Book.LearnFirst,请先学会底本各篇并核对原件,Study all chapters and verify sources first
+Cultiway.Book.Invalid,请核对底本、修订来源及注解,Check original and source of revision
+Cultiway.Book.NewTitle,{0}·增订本,{0} · revised
+Cultiway.Book.Ward,兼护阵域,Ward
+Cultiway.Book.Gather,兼取灵力,Gather

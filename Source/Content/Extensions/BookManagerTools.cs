@@ -39,6 +39,7 @@ public static class BookManagerTools
         Knowledge.Scholarship.Upgrade(bookExtend);
         actorExtend.Master(cultibook, 100);
         rawCultibook.data.name = cultibook.Name;
+        Knowledge.ResearchService.Complete(actorExtend, Knowledge.Scholarship.MethodPage(cultibook, 100));
         SectVerifyLog.Log("CreateCultibookDraft",
             $"creator={SectVerifyLog.Actor(creator)} book={SectVerifyLog.Book(rawCultibook)} cultibook={cultibook.id}");
         return rawCultibook;

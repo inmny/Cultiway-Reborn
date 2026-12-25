@@ -570,6 +570,7 @@ internal static class SpellV4Creations
             skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
             if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added)
             {
+                Knowledge.ResearchService.RecordSpell(actor, skill, true, source, spell.Design.Follow);
                 ActorChronicle.Add(actor.Base, "Create", spell.Id, skill.HasName ? skill.Name.value : null);
                 return spell.Id;
             }

@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Friflo.Engine.ECS;
+
+namespace Cultiway.Core.Knowledge;
+
+/// <summary>定稿的出处。只保存直接来源，术式与做法仍由原玩法和书册保存。</summary>
+internal sealed class KnowledgeRevision
+{
+    /// <summary>全世界按实际内容查重。同一做法只登记首位有记录的作者。</summary>
+    public string Key, Title, Author;
+    public long AuthorId;
+    public int Year;
+    public string[] Sources;
+}
+
+/// <summary>只在世界线程定稿和读回。按登记顺序保存，来源必须先于成果，不能成环。</summary>
+internal static class KnowledgeRegistry
+{
+    private static readonly Dictionary<string, KnowledgeRevision> index = new(StringComparer.Ordinal);
+    private static readonly List<KnowledgeRevision> ordered = new();
+
+    internal static KnowledgeRevision Find(string key) => key != null && index.TryGetValue(key, out var row) ? row : null;
+    internal static KnowledgeRevision[] Capture() => ordered.ToArray();
+
+    internal static void Clear()
+    {
+        ordered.Clear();
+        index.Clear();
+    }
+
+    internal static bool Restore(KnowledgeRevision row)
+    {
+        if (row == null || string.IsNullOrEmpty(row.Key) || index.ContainsKey(row.Key) ||
+            row.Sources == null || row.Sources.Any(k => Find(k) == null) ||
+            row.Sources.Distinct().Count() != row.Sources.Length) return false;
+        index.Add(row.Key, row);
+        ordered.Add(row);
+        return true;
+    }
+
+    /// <summary>出处不明的旧知识保留空署名，避免把传抄者登记为发明者。</summary>
+    internal static bool Register(Chapter page, Actor author, params string[] sources)
+    {
+        if (page == null || index.ContainsKey(page.Key)) return false;
+        return Restore(new KnowledgeRevision
+        {
+            Key = page.Key, Title = page.Title, Author = author?.getName(), AuthorId = author?.id ?? 0,
+            Year = WorldCalendar.Year(World.world.getCurWorldTime()), Sources = sources.Distinct().ToArray()
+        });
+    }
+}
+
+/// <summary>以本人所学或实物为参考，等对应生产过程交付后才有结果。</summary>
+internal struct ResearchProject : IComponent
+{
+    public string Reference;
+    public string Title;
+    public int Year;
+}
+
+/// <summary>一本增订本保留上册题名、署名和目录，即使上册散佚也能辨别新增篇章。</summary>
+internal sealed class BookEdition
+{
+    public long Parent, Root, Editor;
+    public string Title, Author, Note;
+    public int Year;
+    public string[] Original;
+    public bool Commentary;
+    internal string CommentKey => string.IsNullOrEmpty(Note) ? null : "note/" + Root + "/" + Note;
+    internal bool Valid => Parent > 0 && Root > 0 && Editor > 0 && Original is { Length: > 0 } &&
+        Original.All(k => !string.IsNullOrEmpty(k)) && (!Commentary || CommentKey != null) &&
+        (Note == null || Note.Length <= 60 && !Note.Any(ch => char.IsControl(ch) || ch is '<' or '>'));
+}

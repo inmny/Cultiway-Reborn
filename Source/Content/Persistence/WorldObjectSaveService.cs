@@ -398,6 +398,7 @@ internal static partial class WorldObjectSaveService
     {
         dormant.Clear();
         SpellV4Creations.Clear();
+        Core.Knowledge.KnowledgeRegistry.Clear();
         pendingLoad = null;
         References.Clear();
         UsedIds.Clear();

@@ -24,6 +24,8 @@ internal sealed class Subject(string key, string icon)
     internal readonly string Key = key, Icon = icon;
     internal string Name => Scholarship.Text(Key);
     internal Func<BookTypeAsset> Binding = () => BookTypes.Compendium;
+    internal Func<ActorExtend, Chapter, bool> Known;
+    internal bool Experiment;
     internal Func<ActorExtend, IEnumerable<Chapter>> Sources;
     internal Func<Entity, Chapter> Record;
     internal Func<Chapter, bool> Valid = _ => true;
@@ -47,6 +49,7 @@ internal static partial class Scholarship
     internal static readonly Subject Method = new("Method", "cultiway/icons/iconCultivation")
     {
         Binding = () => BookTypes.Cultibook,
+        Known = (a, p) => Libraries.Manager.CultibookLibrary.get(p.Id) is { } method && a.GetMaster(method) > 0,
         Sources = a => a.GetAllMaster<CultibookAsset>().Where(x => x.Item2 > 0).Select(x => MethodPage(x.Item1, x.Item2)),
         Study = (a, p) =>
         {
@@ -77,6 +80,8 @@ internal static partial class Scholarship
     internal static readonly Subject Medicine = new("Medicine", "cultiway/icons/iconElixirCauldron")
     {
         Binding = () => BookTypes.Elixirbook,
+        Known = (a, p) => Libraries.Manager.ElixirLibrary.get(p.Id) is { } medicine && a.GetMaster(medicine) > 0,
+        Experiment = true,
         Sources = a => a.GetAllMaster<ElixirAsset>().Where(x => x.Item2 > 0).Select(x => MedicinePage(x.Item1, x.Item2)),
         Study = (a, p) =>
         {
@@ -95,6 +100,7 @@ internal static partial class Scholarship
     internal static readonly Subject Spell = new("Spell", "cultiway/icons/iconWriting")
     {
         Binding = () => BookTypes.Skillbook,
+        Known = (a, p) => SkillOwnershipService.Knows(a, p.Id),
         Sources = a => a.GetLearnedSkillsInOrder().Where(Transferable).Select(SpellPage),
         Study = (a, p) => Transferable(p.Skill) && SkillOwnershipService.Learn(a, p.Skill, clone: true) == SkillOwnershipResult.Added,
         Score = (a, p, b) => Transferable(p.Skill) ? SectScriptureStudyPlanner.SpellScore(a, p.Skill, b) : 0,
@@ -137,7 +143,7 @@ internal static partial class Scholarship
         var reader = actor.GetExtend();
         if (!reader.HasCultisys<Xian>()) return 0;
         int learned = 0;
-        foreach (var page in Volume.Contents(book))
+        foreach (var page in Editions.Remaining(reader, book).ToArray())
             if (Topic(page)?.Study(reader, page) == true) learned++;
         return learned;
     }
@@ -175,7 +181,7 @@ internal static partial class Scholarship
     }
 
     /// <summary>成书时冻结内容。创建或入藏失败，由同一清理入口收回书和本册复制的技能。</summary>
-    internal static Book Write(Actor actor, IReadOnlyList<Chapter> pages)
+    internal static Book Write(Actor actor, IReadOnlyList<Chapter> pages, BookEdition edition = null)
     {
         if (pages.Count is < 1 or > Limit || pages.Any(p => Topic(p) == null) ||
             pages.Select(p => p.Key).Distinct().Count() != pages.Count) return null;
@@ -192,7 +198,7 @@ internal static partial class Scholarship
                 copies.Add(copy);
                 Topic(copy).Attach?.Invoke(record, copy);
             }
-            record.AddComponent(new Volume { Chapters = copies.ToArray() });
+            record.AddComponent(new Volume { Chapters = copies.ToArray(), Edition = edition });
             // 原版功法提示和道统入口仍从单册书签读取功法。
             if (type == BookTypes.Cultibook) record.AddComponent(new Cultibook(pages[0].Id));
             record.AddComponent(ItemLevel.FromValue(copies.Max(p => p.Rank)));

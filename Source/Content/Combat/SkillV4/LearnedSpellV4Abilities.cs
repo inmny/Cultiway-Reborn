@@ -227,7 +227,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
             actor.GetLearnedSkillsInOrder().Any(skill => !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
                 container.SkillEntityAssetID == id)) return false;
         Entity learned = CreateLearnable(id, actor.Base, false);
-        if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added) return true;
+        if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added)
+        {
+            if (SpellV4Creations.DesignOf(id) is { } design)
+                Knowledge.ResearchService.RecordSpell(actor, learned, false, design.Basis, design.Follow);
+            return true;
+        }
         SkillBlueprintCompiler.Recycle(learned);
         return false;
     }

@@ -43,7 +43,10 @@ internal static partial class WorldObjectSaveService
         Component<Skillbook>("skillbook");
         Component<Core.Knowledge.Volume>("book.contents", volume =>
             Require(volume.Chapters is { Length: > 0 and <= Knowledge.Scholarship.Limit } &&
+                (volume.Edition == null || volume.Edition.Valid && volume.Edition.Original.Length <= Knowledge.Scholarship.Limit) &&
                 volume.Chapters.All(Knowledge.Scholarship.Valid), "书册目录无效"));
+        Component<Core.Knowledge.ResearchProject>("study.research", project =>
+            Require(!string.IsNullOrEmpty(project.Reference), "研究底稿缺失"));
         Component<Core.Knowledge.StudyNotes>("study.notes", notes =>
             Require(notes.Entries != null && notes.Entries.All(x => Knowledge.Scholarship.Valid(x) && x.Skill.IsNull), "研读记录无效"));
         Component<Talisman>("talisman");

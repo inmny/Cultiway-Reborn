@@ -161,6 +161,7 @@ internal static partial class MaterialWorkshop
             output = products[0];
             Testing.SimulationLab.Active?.Session.Record("processed." + form, actor.id, output.Pid);
             HistoryFacts.Item(actor, output, "Process");
+            Knowledge.ResearchService.Product(owner, output);
             return true;
         }
         catch

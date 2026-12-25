@@ -98,7 +98,7 @@ public static class SectScriptureStudyPlanner
     internal static float GetStudyScore(Actor actor, ActorExtend ae, Sect sect, Book book)
     {
         float score = 0;
-        foreach (var page in Core.Knowledge.Volume.Contents(book))
+        foreach (var page in Knowledge.Editions.Remaining(ae, book))
             score = Mathf.Max(score, Knowledge.Scholarship.Topic(page)?.Score(ae, page, book.GetExtend()) ?? 0);
         return score;
     }

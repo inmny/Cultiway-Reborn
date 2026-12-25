@@ -22,13 +22,20 @@ internal static partial class Scholarship
     /// <summary>共用图谱的定稿、查重和记录能力。复现时还要由对应玩法验收。</summary>
     private static Subject Design<T>(string kind, string icon, Func<Entity, T> capture, Func<T, string> name,
         Func<ActorExtend, T, string> describe, Func<ActorExtend, T, bool> use,
-        Func<ActorExtend, T, string> needs = null, Func<T, string> identity = null, Func<T, bool> validate = null) where T : class
+        Func<ActorExtend, T, string> needs = null, Func<T, string> identity = null, Func<T, bool> validate = null,
+        Func<T, string> version = null, bool experiment = true) where T : class
     {
         return new Subject(kind, icon)
         {
-            Valid = p => p.Skill.IsNull && !string.IsNullOrEmpty(p.Data) &&
-                JsonConvert.DeserializeObject<T>(p.Data) is { } value && (validate?.Invoke(value) ?? true) &&
-                Fingerprint(identity?.Invoke(value) ?? p.Data) == p.Id,
+            Experiment = experiment,
+            Valid = p =>
+            {
+                if (!p.Skill.IsNull || string.IsNullOrEmpty(p.Data) ||
+                    JsonConvert.DeserializeObject<T>(p.Data) is not { } value || validate?.Invoke(value) == false ||
+                    Fingerprint(identity?.Invoke(value) ?? p.Data) != p.Id) return false;
+                if (version != null) p.Version = Fingerprint(version(value));
+                return true;
+            },
             Record = item =>
             {
                 var record = capture(item);
@@ -36,6 +43,7 @@ internal static partial class Scholarship
                 string data = JsonConvert.SerializeObject(record);
                 return new Chapter
                 {
+                    Version = version == null ? null : Fingerprint(version(record)),
                     Kind = kind, Title = name(record), Data = data, Id = Fingerprint(identity?.Invoke(record) ?? data),
                     Depth = 100, Rank = item.TryGetComponent(out ItemLevel rank) ? (int)rank : 0
                 };
@@ -63,7 +71,14 @@ internal static partial class Scholarship
         yield return Drawing = Design<ArrayDrawing>("Array", "ui/icons/iconBooks", ArrayDrawing.Capture,
             d => d.Name, (a, d) => d.Description(), (a, d) => d.Apply(a), (a, d) => d.Missing(a),
             validate: d => d.Flags is > 0 and < InscribedDevices.MaxNodes && d.Plan?.Valid(d.Flags + 1) == true &&
-                (d.Plan.Layout == ArrayLayout.Free ? d.Offsets?.Length == d.Flags + 1 : d.Offsets == null));
+                (d.Plan.Layout == ArrayLayout.Free ? d.Offsets?.Length == d.Flags + 1 : d.Offsets == null),
+            experiment: false, version: d =>
+            {
+                var rules = d.Plan.Copy();
+                rules.Radius = 0;
+                rules.UnitCost = 0;
+                return JsonConvert.SerializeObject(new { rules, d.Work, d.Flags, d.Material, d.Offsets });
+            });
         yield return Design<ForgePlan>("Forge", "ui/icons/iconArtifact", ForgePlan.Capture, plan => plan.Name,
             (_, plan) => plan.Description(), (a, plan) => plan.Forge(a),
             (a, plan) => plan.Materials(a) == null ? Text("LackMaterial") : null,

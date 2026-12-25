@@ -19,6 +19,14 @@ public enum SkillOwnershipResult
 
 public static class SkillOwnershipService
 {
+    /// <summary>按正式掌握关系查重。研读报价和发放术式必须看到同一份所学。</summary>
+    internal static bool Knows(ActorExtend owner, string signature)
+    {
+        foreach (var owned in owner.GetLearnedSkillsInOrder())
+            if (SkillContainerSignature.Build(owned) == signature) return true;
+        return false;
+    }
+
     /// <summary>把一份还未掌握的法术记到人物身上。</summary>
     public static SkillOwnershipResult Learn(ActorExtend owner, Entity container, bool clone = false)
     {
@@ -27,14 +35,7 @@ public static class SkillOwnershipService
             container.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
         if (skill.Asset.SealedOnly) return SkillOwnershipResult.Disabled;
 
-        var signature = SkillContainerSignature.Build(container);
-        foreach (var owned in owner.GetLearnedSkillsInOrder())
-        {
-            if (SkillContainerSignature.Build(owned) == signature)
-            {
-                return SkillOwnershipResult.Duplicate;
-            }
-        }
+        if (Knows(owner, SkillContainerSignature.Build(container))) return SkillOwnershipResult.Duplicate;
 
         if (clone) container = container.Store.CloneEntity(container);
         if (container.Tags.Has<TagOccupied>()) container.RemoveTag<TagOccupied>();

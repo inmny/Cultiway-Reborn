@@ -107,6 +107,7 @@ internal static partial class MaterialWorkshop
             Deduct(input, a.Units);
             Deduct(second, b.Units);
             HistoryFacts.Item(actor, product, "Process");
+            Knowledge.ResearchService.Product(owner, product);
             if (paid > 0) Combat.SkillV4.SpellInsights.Observe(actor, Combat.SkillV4.FieldSpells.Intake);
             return true;
         }

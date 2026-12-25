@@ -17,7 +17,9 @@ internal sealed class Chapter
     /// <summary>成书时的品阶和记录深度。</summary>
     public int Rank;
     public float Depth;
-    internal string Key => Kind + "/" + Id;
+    /// <summary>完整原稿仍用 Id 核验。部署参数不影响传承所用的版本。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal string Version;
+    internal string Key => Kind + "/" + (Version ?? Id);
 
     /// <summary>每册各自持有一份技能，作者、另一册和读者不会互相销毁。</summary>
     internal Chapter Copy()
@@ -32,6 +34,11 @@ internal sealed class Chapter
 internal struct Volume : IComponent
 {
     public Chapter[] Chapters;
+    public BookEdition Edition;
+
+    internal static BookEdition Printing(Book book) =>
+        book != null && !book.isRekt() && ModClass.I.BookExtendManager.Has(book) &&
+        ModClass.I.BookExtendManager.Get(book).E.TryGetComponent(out Volume volume) ? volume.Edition : null;
 
     /// <summary>查重时不展开技能和方案。原版书籍不分配扩展。</summary>
     internal static IEnumerable<Chapter> Contents(Book book)
@@ -46,8 +53,12 @@ internal struct Volume : IComponent
     {
         var index = new Dictionary<string, float>(StringComparer.Ordinal);
         foreach (long id in books)
-            foreach (var page in Contents(World.world.books.get(id)))
+        {
+            Book book = World.world.books.get(id);
+            if (Printing(book)?.CommentKey is { } key) index[key] = 1;
+            foreach (var page in Contents(book))
                 if (!index.TryGetValue(page.Key, out float depth) || depth < page.Depth) index[page.Key] = page.Depth;
+        }
         return index;
     }
 

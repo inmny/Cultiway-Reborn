@@ -96,7 +96,7 @@ internal static partial class WorldObjectSaveService
     // 只开放没有活动句柄的世界记录。新增纯人物组件由人物段处理，无需添加到此处。
     private static readonly HashSet<Type> transferable = new()
     {
-        typeof(Core.Knowledge.StudyNotes), typeof(MasterApprenticeState), typeof(ActorCultibookState), typeof(SkillCooldownRuntime),
+        typeof(Core.Knowledge.StudyNotes), typeof(Core.Knowledge.ResearchProject), typeof(MasterApprenticeState), typeof(ActorCultibookState), typeof(SkillCooldownRuntime),
         typeof(CultivationBreakthroughState), typeof(MagicStudyState), typeof(MagicScrollStudyState)
     };
     private static readonly HashSet<Type> personal = new(typeof(CultivationSaveData).GetFields()

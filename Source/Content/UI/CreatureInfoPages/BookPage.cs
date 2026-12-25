@@ -41,7 +41,10 @@ internal sealed class BookPage : JournalSpread
     private string kind;
     private Tab filter, previous, next, left, right, primary, secondary;
     private Text pagination, title, byline, body, notice, folio;
-    private InputField search, nameField;
+    private InputField search, nameField, comment;
+    private Tab revise, abandon;
+    private long parent;
+    private Chapter[] originals = [];
     private UiOptionMenu menu;
     private RectTransform drawing, menuSlot;
     private Image cover;
@@ -93,6 +96,10 @@ internal sealed class BookPage : JournalSpread
         Place((RectTransform)nameField.transform, 279, 80, 290, 22);
         nameField.characterLimit = 28;
         StyleSearch(nameField);
+        comment = UiElements.CreateInput(Paper, "Comment", "", Text("Note"), 300, 22);
+        Place((RectTransform)comment.transform, 275, 199, 300, 22);
+        comment.characterLimit = 60;
+        StyleSearch(comment);
         byline = Label(Paper, "Origin", 275, 82, 300, 18, 10, Style.Gold, TextAnchor.MiddleCenter);
         menuSlot = Block(Paper, "MenuPlace", 272, 55, 304, 166, Color.clear).rectTransform;
         drawing = Block(Paper, "Figure", 273, 101, 104, 100, Color.clear).rectTransform;
@@ -113,8 +120,12 @@ internal sealed class BookPage : JournalSpread
         next.Text.text = right.Text.text = ">";
         folio = Label(Paper, "Folio", 426, 179, 104, 21, 10, Style.Jade, TextAnchor.MiddleCenter);
         notice = Label(Paper, "Hint", 275, 202, 301, 24, 11, Style.Jade, TextAnchor.MiddleCenter);
-        secondary = new Tab(Paper, "Secondary", 275, 238, 133, 28, null, Alternate);
-        primary = new Tab(Paper, "Primary", 415, 238, 161, 28, null, Submit);
+        secondary = new Tab(Paper, "Secondary", 274, 238, 92, 28, null, Alternate);
+        revise = new Tab(Paper, "Revise", 369, 238, 86, 28, null, Revise);
+        revise.Button.gameObject.AddComponent<UiBoundPress>();
+        abandon = new Tab(Paper, "Abandon", 276, 177, 100, 22, null, Abandon);
+        abandon.Text.text = Text("Abandon");
+        primary = new Tab(Paper, "Primary", 458, 238, 119, 28, null, Submit);
         primary.Button.gameObject.AddComponent<UiBoundPress>();
         secondary.Button.gameObject.AddComponent<UiBoundPress>();
     }
@@ -159,7 +170,7 @@ internal sealed class BookPage : JournalSpread
         }
         else
         {
-            var source = mode == Mode.Compose ? Sources(actor) : StudyNotes.Read(actor);
+            var source = mode == Mode.Compose ? Sources(actor) : StudyNotes.Read(actor).Reverse();
             foreach (var page in source.Where(Visible).OrderByDescending(p => Topic(p).Practice != null))
                 visible.Add(new Row(page.Title, [page]));
         }
@@ -186,6 +197,8 @@ internal sealed class BookPage : JournalSpread
             var topic = Topic(chapter);
             int number = mode == Mode.Compose ? draft.IndexOf(chapter.Key) + 1 : 0;
             string state = number > 0 ? Format("InDraft", number) : topic.Name;
+            if (mode == Mode.Compose && number == 0 && KnowledgeRegistry.Find(chapter.Key) is { Sources.Length: > 0 } revision)
+                state = Format("Changed", revision.Author);
             if (row.Book != null) state = row.Book.data.author_name + " · " + Format("Count", row.Chapters.Length);
             var sprite = row.Book == null ? UiResources.GetSprite(topic.Icon) :
                 SpriteTextureLoader.getSprite("books/book_covers/" + row.Book.data.path_cover);
@@ -220,6 +233,23 @@ internal sealed class BookPage : JournalSpread
         string description = topic?.Explain?.Invoke(actor, page);
         body.text = page == null ? Text(mode + "Help") : topic.Name + " · " + page.Title + "\n" +
             (description == page.Title || string.IsNullOrEmpty(description) ? Format("Depth", page.Depth) : description);
+        var edition = Volume.Printing(row?.Book);
+        if (edition != null)
+        {
+            byline.text = Format("EditedBy", edition.Author, row.Book.data.author_name, edition.Year);
+            string change = part >= edition.Original.Length ? "Supplement" :
+                edition.Original[part] == page.Key ? "Kept" : "Updated";
+            body.text = Text(change) + " · " + body.text;
+            if (!string.IsNullOrWhiteSpace(edition.Note)) body.text += "\n" + Text("Comment") + edition.Note;
+        }
+        var version = KnowledgeRegistry.Find(page?.Key);
+        string origin = version == null ? "" : string.Join("、", version.Sources.Select(key => KnowledgeRegistry.Find(key)?.Title));
+        if (!string.IsNullOrEmpty(origin))
+        {
+            if (mode == Mode.Learned) byline.text = Format("Derived", version.Author, version.Year, origin);
+            body.text += "\n" + Format("Derived", version.Author, version.Year, origin);
+        }
+        if (edition != null) body.text += "\n" + Format("Based", edition.Title);
         UiTooltip.Set(body.gameObject, title.text, body.text);
         body.raycastTarget = true;
         left.Button.gameObject.SetActive(row?.Chapters.Length > 1);
@@ -231,11 +261,26 @@ internal sealed class BookPage : JournalSpread
             Format("Part", part + 1, row.Chapters.Length);
         if (page != null) Figure(page, topic);
         bool writing = mode == Mode.Compose;
-        secondary.Button.gameObject.SetActive(writing);
-        secondary.Text.text = Text(page != null && draft.Contains(page.Key) ? "Remove" : "Append");
-        secondary.Select(false, page != null && Controlled);
+        bool editing = writing && parent > 0;
+        comment.gameObject.SetActive(editing && Controlled);
+        abandon.Button.gameObject.SetActive(editing);
+        Place(notice.rectTransform, 275, editing ? 220 : 202, 301, editing ? 17 : 24);
+        if (editing) title.text = Format("Based", World.world.books.get(parent)?.data?.name);
+        int position = page == null ? -1 : draft.IndexOf(page.Key);
+        bool originalSlot = editing && position >= 0 && position < originals.Length;
+        secondary.Button.gameObject.SetActive(writing || mode == Mode.Library && row != null);
+        secondary.Text.text = Text(!writing ? "Edit" : originalSlot ? "Revert" : position >= 0 ? "Remove" : "Append");
+        secondary.Select(false, page != null && Controlled && (!originalSlot || originals[position].Key != page.Key) &&
+            (writing || Editions.Available(person, row.Book)));
+        bool studying = actor.E.TryGetComponent(out ResearchProject project);
+        revise.Button.gameObject.SetActive(writing && page != null && (editing || topic.Experiment || studying));
+        revise.Text.text = Text(editing ? "Replace" : studying ? "StopStudy" : "Research");
+        revise.Select(false, Controlled && page != null && (!editing ||
+            position < 0 && originals.Any(old => old.Kind == page.Kind)));
+        revise.Button.GetComponent<UiBoundPress>().Bind(row);
         primary.Text.text = writing ? Format("Publish", draft.Count) :
             Text(mode == Mode.Library ? "Read" : "Practice");
+        if (editing) primary.Text.text = Format("Reprint", draft.Count);
         string missing = page == null ? null : topic.Requirement?.Invoke(actor, page);
         bool ready = page != null;
         if (writing) ready = draft.Count > 0;
@@ -251,6 +296,13 @@ internal sealed class BookPage : JournalSpread
                 SectScriptureStudyPlanner.GetStudyScore(person, actor, actor.sect, row.Book) <= 0 ? Text("Known") : Text("Restricted");
         if (Controlled && writing) notice.text = draft.Count == 0 ? Text("ComposeHelp") :
             string.Join(" · ", Sources(actor).Where(p => draft.Contains(p.Key)).OrderBy(p => draft.IndexOf(p.Key)).Select(p => p.Title));
+        if (Controlled && edition != null && ready)
+            notice.text = Format("Delta", Editions.Remaining(actor, row.Book).Count(), row.Chapters.Length,
+                SectScripturePolicy.GetReadCost(person, row.Book));
+        if (Controlled && writing && studying && !editing)
+            notice.text = Format("Working", project.Title);
+        if (editing) notice.text = Format("Summary", draft.Take(originals.Length).Where((key, i) => key != originals[i].Key).Count(),
+            draft.Count - originals.Length);
         UiTooltip.Set(notice.gameObject, title.text, notice.text);
         notice.raycastTarget = true;
     }
@@ -301,10 +353,65 @@ internal sealed class BookPage : JournalSpread
 
     private void Alternate()
     {
-        if (!Controlled || Current == null || mode != Mode.Compose) return;
+        if (!Controlled || Current == null) return;
+        if (mode == Mode.Library)
+        {
+            if (!Editions.Available(person, Current.Book)) return;
+            var known = new HashSet<string>(Sources(person.GetExtend()).Select(p => p.Key));
+            if (Current.Chapters.Any(p => !known.Contains(p.Key))) { notice.text = Text("LearnFirst"); return; }
+            parent = Current.Book.id;
+            originals = Current.Chapters;
+            draft.Clear();
+            draft.AddRange(originals.Select(p => p.Key));
+            nameField.SetTextWithoutNotify(Format("NewTitle", Current.Title));
+            comment.SetTextWithoutNotify("");
+            Change(Mode.Compose);
+            int derived = visible.FindIndex(r => KnowledgeRegistry.Find(r.Chapters[0].Key)?.Sources.Any(draft.Contains) == true);
+            if (derived >= 0) Select(derived);
+            return;
+        }
+        if (mode != Mode.Compose) return;
         string key = Current.Chapters[0].Key;
-        if (!draft.Remove(key) && draft.Count < Limit) draft.Add(key);
+        int slot = draft.IndexOf(key);
+        if (slot >= 0 && slot < originals.Length) draft[slot] = originals[slot].Key;
+        else if (!draft.Remove(key) && draft.Count < Limit && !originals.Any(o => o.Key == key)) draft.Add(key);
         Select(index);
+    }
+
+    /// <summary>同门类多篇时明确选定替换位置。生产研究从书案指定所据做法。</summary>
+    private void Revise()
+    {
+        if (!Controlled || Current == null || mode != Mode.Compose) return;
+        var page = Current.Chapters[0];
+        if (parent == 0)
+        {
+            var actor = person.GetExtend();
+            if (actor.E.HasComponent<ResearchProject>()) actor.E.RemoveComponent<ResearchProject>();
+            else ResearchService.Refer(actor, page);
+            Refresh();
+            return;
+        }
+        if (draft.Contains(page.Key)) return;
+        var choices = Enumerable.Range(0, originals.Length).Where(i => originals[i].Kind == page.Kind &&
+            (!originals.Any(p => p.Key == page.Key) || originals[i].Key == page.Key))
+            .Select(i => new UiOptionMenuOption { Label = (i + 1) + " · " + originals[i].Title,
+                IconPath = Topic(page).Icon, Select = () => { draft[i] = page.Key; Select(index); } }).ToArray();
+        if (choices.Length == 1) choices[0].Select();
+        else if (choices.Length > 1)
+        {
+            menu ??= WindowNewCreatureInfo.PageMenu(menuSlot);
+            menu.Show(Text("Replace"), choices);
+        }
+    }
+
+    private void Abandon()
+    {
+        parent = 0;
+        originals = [];
+        draft.Clear();
+        comment.SetTextWithoutNotify("");
+        nameField.SetTextWithoutNotify("");
+        Reload();
     }
 
     private void Submit()
@@ -312,9 +419,13 @@ internal sealed class BookPage : JournalSpread
         if (!Controlled) return;
         if (mode == Mode.Compose)
         {
-            var chosen = Sources(person.GetExtend()).Where(p => draft.Contains(p.Key)).ToArray();
+            var sources = Sources(person.GetExtend()).ToDictionary(p => p.Key);
+            if (draft.Any(key => !sources.ContainsKey(key))) { notice.text = Text("LearnFirst"); return; }
+            var chosen = draft.Select(key => sources[key]).ToArray();
+            var edition = parent == 0 ? null : Editions.Prepare(person, parent, comment.text, chosen);
+            if (parent != 0 && edition == null) { notice.text = Text("Invalid"); return; }
             var options = SectScriptureContributionPlanner.Shelves(person)
-                .Where(s => chosen.Any(s.Adds))
+                .Where(s => s.Accepts(chosen, edition))
                 .Select(s => new UiOptionMenuOption { Label = s.Name, IconPath = "ui/icons/iconBooks",
                     Select = () => Publish(s.Id) }).ToArray();
             if (options.Length == 0) { notice.text = Text("Full"); return; }
@@ -339,7 +450,7 @@ internal sealed class BookPage : JournalSpread
         if (!Controlled || mode != Mode.Compose) return;
         StartOrder(ControlledTaskCommands.WriteBook, new()
         {
-            ["title"] = [nameField.text],
+            ["title"] = [nameField.text], ["parent"] = [parent.ToString()], ["note"] = [comment.text],
             [ScriptureCommandConfigurator.Source] = draft.ToArray(),
             [ScriptureCommandConfigurator.Destination] = [destination]
         });
@@ -363,6 +474,10 @@ internal sealed class BookPage : JournalSpread
     {
         menu?.Clear();
         person = null;
+        parent = 0;
+        originals = [];
+        comment.SetTextWithoutNotify("");
+        revise.Button.GetComponent<UiBoundPress>().Bind(null);
         visible.Clear();
         draft.Clear();
         nameField.SetTextWithoutNotify("");

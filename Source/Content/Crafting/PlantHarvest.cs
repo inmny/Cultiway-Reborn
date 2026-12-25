@@ -313,6 +313,7 @@ internal static class PlantHarvest
                 Combat.BasicSpells.BasicSpellRole.Support);
             Autonomy.SupplyOrders.Offer(collector, flower);
             if (!side) Reset(plant, kind);
+            Knowledge.ResearchService.Product(collector.GetExtend(), flower);
             return true;
         }
         catch

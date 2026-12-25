@@ -183,6 +183,16 @@ internal static partial class InscribedDevices
     internal static bool SetPattern(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source, bool move) =>
         CommitPlan(owner, item, revision, work, source, move, null);
 
+    /// <summary>只有确认推演才登记来源。套用现成阵图、预览与取消不登记。</summary>
+    internal static bool FinalizePattern(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern plan,
+        Core.Knowledge.Chapter basis)
+    {
+        if (basis != null && !Knowledge.Scholarship.Sources(owner).Any(p => p.Key == basis.Key)) return false;
+        if (!SetPattern(owner, item, revision, work, plan, plan.Layout != ArrayLayout.Free)) return false;
+        Knowledge.ResearchService.Complete(owner, Knowledge.Scholarship.Drawing.Record(item), basis == null ? [] : [basis]);
+        return true;
+    }
+
     internal static bool FromDrawing(ActorExtend owner, Entity item, int revision, ArrayDrawing drawing) =>
         !item.IsNull && item.TryGetComponent(out InscribedDevice device) && device.Nodes.Length == drawing.Flags + 1 &&
         (drawing.Material == null || device.Material == drawing.Material) &&
