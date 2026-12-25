@@ -13,6 +13,25 @@ internal sealed partial class OpportunityWorld
     public sealed class Tide
     {
         public int Tile, Element;
+        /// <summary>有实际正向活动后才展开。旧档和只接受流入的地块保留原主元素。</summary>
+        public float[] Roots;
+
+        internal void Nourish(int element, int amount)
+        {
+            if ((uint)element >= 8 || amount <= 0) return;
+            if (Roots == null)
+            {
+                Roots = new float[8];
+                if ((uint)Element < 8) Roots[Element] = 1;
+            }
+            Roots[element] = Math.Min(60, Roots[element] + amount);
+            if ((uint)Element >= 8 || Roots[element] > Roots[Element]) Element = element;
+        }
+
+        /// <summary>弱势一脉也可以与当地相合，不以主元素决定取得资格。</summary>
+        internal double Affinity(int element) => Roots == null || (uint)element >= 8 || (uint)Element >= 8
+            ? element == Element ? 1 : 0 : Math.Min(1, Roots[element] / Math.Max(1, Roots[Element]));
+
         public double Bloom, Wild, Loss, Dry, Scar, Cultivation, Exhaustion;
         [JsonIgnore] internal double Capacity, Taken;
         public Wave Active;
@@ -36,6 +55,7 @@ internal sealed partial class OpportunityWorld
         int key = Cell(tile);
         if (!Regions.TryGetValue(key, out var tide))
             Regions.Add(key, tide = new Tide { Tile = tile.tile_id, Element = Element(owner) });
+        if (!death) tide.Nourish(Element(owner), strength);
         if (death) tide.Loss = Math.Min(60, tide.Loss + strength);
         else if (wild) tide.Wild = Math.Min(60, tide.Wild + strength);
         else tide.Bloom = Math.Min(60, tide.Bloom + strength);
@@ -61,6 +81,7 @@ internal sealed partial class OpportunityWorld
     internal void Month(FortuneWorld world)
     {
         Expire(world);
+        ReviewSponsors(world);
         Review(world.Month);
         if (Evolution.LastMonth < world.Month)
         {
@@ -76,6 +97,8 @@ internal sealed partial class OpportunityWorld
         {
             var t = Regions[key];
             var land = world.Land(World.world.tiles_list[t.Tile]);
+            if (t.Roots != null)
+                for (int j = 0; j < t.Roots.Length; j++) t.Roots[j] *= .98f;
             t.Cultivation *= .99;
             t.Wild *= .98;
             t.Loss *= .965;

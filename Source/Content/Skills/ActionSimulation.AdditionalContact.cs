@@ -14,7 +14,7 @@ public sealed partial class ActionSimulation
     {
         if (choice?.HasEffect != true || result != ApplyAttackState.Hit) return null;
         if (choice.Chance < 1f && !(actor == null ? Randy.randomChance(choice.Chance)
-            : Fortune.Chance(actor.GetExtend(), FortuneUse.Defense, choice.Chance))) return null;
+            : Fortune.Chance(actor.GetExtend(), FortuneUse.Reaction, choice.Chance))) return null;
         return choice.Outcomes[Randy.randomInt(0, choice.Outcomes.Count)];
     }
 

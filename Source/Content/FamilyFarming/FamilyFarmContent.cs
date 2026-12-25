@@ -32,7 +32,12 @@ internal sealed class FamilyFarmContent : ICanInit
         WorldAction seekFood = starving.action;
         starving.action = (target, tile) =>
         {
-            if (target is Actor actor && FamilyFarmService.KeepWorkingForFood(actor)) return false;
+            if (target is Actor actor)
+            {
+                // 状态可能在进食后继续存在。只让真实饥饿请求接管，保留原版伤害和求食。
+                if (!actor.needsFood() || !actor.isStarving() || FamilyFarmService.KeepWorkingForFood(actor)) return false;
+                Core.ActorAI.MainWorldActorTasks.Instance.Cancel(actor);
+            }
             return seekFood(target, tile);
         };
         var farmer = AssetManager.job_actor.get("farmer");

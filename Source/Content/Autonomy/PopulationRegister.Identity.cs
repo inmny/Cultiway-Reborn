@@ -246,7 +246,7 @@ internal static partial class PopulationRegister
     {
         if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
         nativeBorn++;
-        OpportunityWorld.Current.Newborn(child.city.getTile(), child.id, child.id + 1,
+        OpportunityWorld.Current.Newborn(child.city.getTile(), child.id,
             child.subspecies?.id ?? 0, FortuneWorld.Current.Month, (int)Math.Ceiling((double)(child.subspecies?.age_adult ?? 1)));
         if (Core.Chronicles.WorldChronicle.CanWrite(child))
         {

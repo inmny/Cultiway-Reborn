@@ -18,6 +18,7 @@ for(int j=0;j<60&&!chosen.Contains(person.id);j++){
     var balance=land.Stock.Value;
     Call(events,"Contribute",owner,FortuneUse.Craft);
     Check(balance==land.Stock.Value,"重复受益");
+    Call(events,"ReviewSponsors",fortune);
     paid++;
 }
 Check(chosen.Contains(person.id),"没有后天支持");
@@ -25,15 +26,42 @@ var sponsor=chosen[person.id];
 Check((FortuneUse)Read(sponsor,"Direction")==FortuneUse.Craft && (int)Read(sponsor,"Service")>0,"方向和贡献");
 Call(events,"Record",owner,false,20);
 long first=5000000000L;
-long pick=(long)Call(events,"Newborn",person.current_tile,first,first+100000000L,person.subspecies.id,fortune.Month,16);
+var region=((IDictionary)Read(events,"Regions"))[(person.current_tile.x>>5)|((person.current_tile.y>>5)<<16)];
+var firstElement=(int)Read(region,"Element");
+int secondElement=(firstElement+1)%8;
+Call(region,"Nourish",secondElement,8);
+Check((double)Call(region,"Affinity",secondElement)>0&&(double)Call(region,"Affinity",firstElement)>0,"地域应保留两种相性");
+var initialSky=fortune.Heaven.Stock.Value;
+var initialLand=land.Stock.Value;
+var ids=((IEnumerable<long>)Call(events,"Births",person.current_tile,first,first+100000000L,person.subspecies.id,fortune.Month,16)).ToArray();
+Check(ids.Length>1 && ids.Distinct().Count()==ids.Length,"整段只取一个或重复发放");
+long pick=ids[0];
 Check(pick>=first&&pick<first+100000000L,"出生取号");
 var child=chosen[pick];
 var months=(long)Read(child,"Until")-fortune.Month;
 Check(months==312,"童年耗尽");
-Call(events,"RetireSupport",pick);
+foreach(long number in ids)Call(events,"RetireSupport",number);
 Check(!chosen.Contains(pick),"退场仍有支持");
+fortune.Heaven.Stock.Value=0;
+Check(!((IEnumerable<long>)Call(events,"Births",person.current_tile,first,first+100000000L,person.subspecies.id,fortune.Month,16)).Any(),"空账发放");
+fortune.Heaven.Stock.Value=initialSky;
+land.Stock.Value=initialLand;
+var split=new List<long>();
+for(long at=first;at<first+100000000L;){
+    long end=Math.Min(first+100000000L,at+(at-first<10000?137:1000000));
+    split.AddRange((IEnumerable<long>)Call(events,"Births",person.current_tile,at,end,person.subspecies.id,fortune.Month,16));
+    at=end;
+}
+Check(split.SequenceEqual(ids),"拆分后不同");
+foreach(long number in split)Call(events,"RetireSupport",number);
+var seed=World.world.map_stats.life_dna;
+var values=Enumerable.Range(1,512).Select(i=>Qiyun.Aptitude(seed,i,1)).ToArray();
+var parallel=new double[512];
+await Task.Run(()=>Parallel.For(0,512,i=>parallel[i]=Qiyun.Aptitude(seed,i+1,1)));
+Check(parallel.SequenceEqual(values)&&values.Distinct().Count()>500,"命格在并行分块时漂移");
+
 var id=person.id;var save=await Save();
 await Load(save);
 chosen=(IDictionary)Read(events,"Chosen");
 Check(chosen.Contains(id)&&(int)Read(chosen[id],"Service")== (int)Read(sponsor,"Service"),"贡献存档");
-return new{paid,id,pick,months,service=Read(sponsor,"Service")};
+return new{paid,id,pick,candidates=ids.Length,months,service=Read(sponsor,"Service")};

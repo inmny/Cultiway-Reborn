@@ -80,13 +80,10 @@ public class BehCraftTalisman : BehaviourActionActor
             ArtifactProductionProcesses.TalismanCrafting,
             engravedSkill,
             item);
-        if (result.QualityBonus != 0)
-        {
-            if (item.TryGetComponent(out ItemLevel level))
-                item.GetComponent<ItemLevel>() = ItemLevel.FromValue(level + result.QualityBonus);
-            else
-                item.AddComponent(ItemLevel.FromValue(result.QualityBonus));
-        }
+        bool graded = item.TryGetComponent(out ItemLevel level);
+        var grade = ArtifactProductionService.Grade(result, level + result.QualityBonus);
+        if (graded) item.GetComponent<ItemLevel>() = grade;
+        else if ((int)grade != 0) item.AddComponent(grade);
         Crafting.MaterialWorkshop.Inscribe(ae, item);
         int outputCount = item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
             ArtifactProductionService.BatchOutput(result),

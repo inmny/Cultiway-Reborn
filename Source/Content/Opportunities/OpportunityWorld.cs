@@ -66,12 +66,16 @@ internal sealed partial class OpportunityWorld
         saves.WorldRestored += () => { Current.RestoreLifetimes(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
-            if (result.FinalLevel.Stage >= 2 && result.Producer?.Base?.data != null && !result.Product.IsNull)
-                Current.Record(result.Producer, false, Math.Min(5, result.FinalLevel.Stage));
+            if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;
+            Current.Contribute(result.Producer, FortuneUse.Craft);
+            if (result.FinalLevel.Stage >= 2) Current.Record(result.Producer, false, result.FinalLevel.Stage);
         });
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
             _ => Current, (_, value) => Current = value, value =>
             {
+                if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&
+                    (t.Roots.Length != 8 || t.Roots.Any(x => !(x >= 0 && x <= 60)))))
+                    throw new System.IO.InvalidDataException("地域相性或候选数量异常");
                 if (value.Signs.Count > 32) throw new System.IO.InvalidDataException("在途异象过多");
                 foreach (var sign in value.Signs) sign.Validate();
                 if (value.Skies.Count > 3 || value.Finds.Count > 64 || value.Skies.Any(s => s.Rule == null || s.Plan.Count == 0 ||

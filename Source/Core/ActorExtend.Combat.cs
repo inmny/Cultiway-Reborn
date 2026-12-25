@@ -529,7 +529,8 @@ public partial class ActorExtend
             s_armor, ref damage_composition, damage_debug, ignore_damage_reduction);
 
         var ineffective_hit_chance = GetIneffectiveHitChance(damage, power_level_gap);
-        var ineffective_hit = ineffective_hit_chance > 0f && Fortune.Chance(this, FortuneUse.Defense, ineffective_hit_chance);
+        var ineffective_hit = Fortune.Deflect(this, ineffective_hit_chance, damage, attack_type_for_vanilla,
+            attacker == null && !attacker_power_level_override.HasValue);
         if (damage_debug != null)
         {
             damage_debug.IneffectiveHitChance = ineffective_hit_chance;
@@ -604,6 +605,7 @@ public partial class ActorExtend
             pFlash: damage >= 1,
             pAttackType: attack_type_for_vanilla,
             pAttacker: attributionAttacker);
+        if (lost > 0) Testing.ExperimentSession.Current?.Add("hit.healthLost", lost);
         var settlement = new DamageSettlement(lost, shield.Absorbed, lost == 0 && nativeImmune);
         if (victim.data == identity)
         {

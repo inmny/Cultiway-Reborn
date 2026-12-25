@@ -37,9 +37,17 @@ public static class ArtifactProductionService
         ArtifactProductionResultEvent evt = new(producer, process, recipe, product);
         using var scope = new FortuneAction.Binding(evt.Action);
         ArtifactAbilityDispatcher.Dispatch(producer.E, evt);
-        // 在已经完成的工序上判定一次精制，不改变材料、唯一器官及复制资格。
-        if (Fortune.Chance(producer, FortuneUse.Craft, .1)) evt.QualityBonus++;
         return evt;
+    }
+
+    /// <summary>已知最终品级区间后才决定精制。满品、负溢出及无差异配方不申请偏转。</summary>
+    internal static ItemLevel Grade(ArtifactProductionResultEvent result, int value)
+    {
+        var initial = ItemLevel.FromValue(value);
+        var improved = ItemLevel.FromValue(value + 1);
+        if ((int)initial == (int)improved) return initial;
+        using var scope = new FortuneAction.Binding(result.Action);
+        return Fortune.Chance(result.Producer, FortuneUse.Craft, .1) ? improved : initial;
     }
 
     /// <summary>批次产量使用与品质同一份额度。</summary>

@@ -338,7 +338,7 @@ internal sealed partial class OpportunityWorld
     [JsonIgnore] private readonly List<FortuneBid> tickets = new(10);
     [JsonIgnore] private readonly List<Fortune> chances = new(10);
     private static bool Near(DepositLot f, Actor a) => a?.current_tile != null && a.isAlive() && a.hasHealth() &&
-        !ModClass.I.SubWorldManager.IsAway(a) && Math.Abs(a.current_tile.x - f.Ground.x) + Math.Abs(a.current_tile.y - f.Ground.y) <= 2;
+        !ModClass.I.SubWorldManager.IsAway(a) && Core.Pathfinding.PathGoal.WithinSteps(a, f.Tile, 2);
 
     /// <summary>按现有背包和本城真实订单判断边际需求。已加工、已预约及封存原物不占用余量。</summary>
     internal static bool Needs(ActorExtend owner, DepositLot f)
@@ -394,8 +394,10 @@ internal sealed partial class OpportunityWorld
             lot.Attendance[id] = SimulationTime.Now;
             lot.Helpers[id] = Math.Max(2, lot.Helpers.GetValueOrDefault(id));
             lot.Next = 0;
+            Testing.SimulationLab.Active?.Session.Add("omen.journey.Completed");
             Evolution.Arrived++;
-        })) return false;
+        }, () => Near(lot, person), () => lot.Left > 0 && Finds.Contains(lot) &&
+            !ModClass.I.SubWorldManager.IsAway(person))) return false;
         lot.Travelling.Add(id);
         Evolution.Dispatched++;
         return true;

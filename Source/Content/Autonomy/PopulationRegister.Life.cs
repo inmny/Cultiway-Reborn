@@ -257,8 +257,8 @@ internal static partial class PopulationRegister
             // 新生儿已有永久编号，显化沿用人物查询的先天资料。未轮到的天赋随编号保留。
             var ordinary = new MemberSample(16, Mix(child.Subspecies, book.Month, 7));
             var newborn = child.Units[0];
-            long favoured = OpportunityWorld.Current.Newborn(city.getTile(), newborn.First, newborn.End, child.Subspecies, book.Month, child.Adult);
-            if (favoured != 0)
+            foreach (long favoured in OpportunityWorld.Current.Births(city.getTile(), newborn.First, newborn.End,
+                         child.Subspecies, book.Month, child.Adult))
             {
                 var chosen = child.TakePerson(favoured);
                 Name(book, city, chosen);
@@ -269,8 +269,9 @@ internal static partial class PopulationRegister
                     rarePlaces--;
                     places = Math.Max(0, places - 1);
                 }
-                if (child.People <= 0) continue;
+                if (child.People <= 0) break;
             }
+            if (child.People <= 0) continue;
             // 只抽取一段有界的显化候选，不能在没有空位或罕见资质时扫描亿人。
             long length = newborn.End - newborn.First;
             long budget = Math.Min(length, 4096L * rarePlaces + 32L * places);
@@ -278,7 +279,7 @@ internal static partial class PopulationRegister
             for (long n = 0; n < budget && (rarePlaces > 0 || places > 0); n++)
             {
                 long id = newborn.First + (first + n) % length;
-                if (id == favoured) continue;
+                if (!child.Contains(id)) continue;
                 bool gifted = child.PersonalSeed(id) % 2048 == 0 ||
                     Core.Components.Qiyun.Potential(World.world.map_stats.life_dna,id) >= 180;
                 if (gifted ? rarePlaces == 0 : places == 0 || ordinary.Offset(id) != 0) continue;

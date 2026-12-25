@@ -147,7 +147,9 @@ internal sealed partial class OpportunityWorld
             !actor.isAdult() || SupplyOrders.Assigned(actor.id) || CraftSessionService.HasActiveCraft(actor) ||
             ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) || !actor.TryGetExtend(out var owner)) return false;
         double now = SimulationTime.Now;
+        // 线索个人上限为八。只在有第二种合法去向时建立选项，不提前认领地点。
         Lead best = null;
+        List<(Lead Offer, int Value)> routes = null;
         int highest = 0;
         foreach (var offer in offers)
         {
@@ -193,11 +195,26 @@ internal sealed partial class OpportunityWorld
                 ? (long)Math.Ceiling(Math.Max(0, 361L + crop.Since - FortuneWorld.Current.Month) * 30d * WorldCalendar.DaySeconds)
                 : long.MaxValue;
             int value = WorkChoice.NetValue(worth, travel, risk, remaining);
-            if (value <= highest || value < 36) continue;
+            if (value < 36) continue;
+            if (best != null)
+            {
+                routes ??= new List<(Lead, int)>(offers.Count) { (best, highest) };
+                routes.Add((offer, value));
+            }
+            if (value <= highest) continue;
             highest = value;
             best = offer;
         }
         if (best == null) return false;
+        Action payment = null;
+        if (routes != null)
+        {
+            // 只在收益相近的真实去向中择优，避免一条微弱消息压倒正在进行的重要工作。
+            routes.RemoveAll(x => x.Value + 12 < highest);
+            var picked = Fortune.Choose(owner, routes, routes.Count, x => x.Value, out payment);
+            best = picked.Offer;
+            highest = picked.Value;
+        }
         choice.Offer("opportunity", highest);
         if (choice.Selected != "opportunity") return false;
         best.Retry = now + 10;
@@ -205,6 +222,8 @@ internal sealed partial class OpportunityWorld
         Testing.SimulationLab.Active?.Session.Add(sent ? "omen.started" : "omen.refused");
         if (sent)
         {
+            payment?.Invoke();
+            if (payment != null) Testing.SimulationLab.Active?.Session.Add("omen.choice");
             best.Retry = now + 18;
             if (best.Lot != null) best.Until = Math.Max(best.Until, now + 36);
         }

@@ -103,7 +103,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         ref var finished = ref craftingElixir.GetComponent<Elixir>();
         finished.value /= outputCount;
         int potencyLevel = Mathf.FloorToInt(Mathf.Log10(Mathf.Max(0f, finished.value) + 1f));
-        var level = ItemLevel.FromValue(ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
+        var level = ArtifactProductionService.Grade(productionResult, ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
         string finalName = GetName();
 
         // 从销毁材料开始即进入不可逆提交区；此后的附加通知不得把已提交成品重新判为失败。

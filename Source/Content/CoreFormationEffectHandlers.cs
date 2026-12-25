@@ -436,7 +436,7 @@ internal static class CoreFormationEffectHandlers
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
 
     /// <summary>只执行效果概率判定，不修改任何运行时计时器。</summary>
-    private static bool Roll(in CoreFormationResolvedEffect effect, ActorExtend owner, FortuneUse use = FortuneUse.Defense)
+    private static bool Roll(in CoreFormationResolvedEffect effect, ActorExtend owner, FortuneUse use = FortuneUse.Reaction)
     {
         return effect.ProcChance >= 1f || Fortune.Chance(owner, use, effect.ProcChance);
     }

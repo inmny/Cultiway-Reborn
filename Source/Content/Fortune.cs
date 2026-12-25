@@ -8,7 +8,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content;
 
 /// <summary>会进入个人档案的用途编号，新增项只向后追加。</summary>
-public enum FortuneUse { Practice = 1, Breakthrough, Study, Craft, Defense, Survival, Contest, Blood, Growth, Discovery, Blessing, Inherit }
+public enum FortuneUse { Practice = 1, Breakthrough, Study, Craft, Defense, Survival, Contest, Blood, Growth, Discovery, Blessing, Inherit, Reaction }
 
 /// <summary>一次正式机会的主线程上下文。只读检查不会取号。线程只接收 FortuneSample。</summary>
 public readonly struct Fortune
@@ -127,7 +127,7 @@ public readonly struct Fortune
             FortuneUse.Survival => (40f, 1d),
             FortuneUse.Inherit => (24f, 1d),
             FortuneUse.Contest => (32f, .9),
-            FortuneUse.Defense => (.4f, .12),
+            FortuneUse.Defense or FortuneUse.Reaction => (.4f, .12),
             FortuneUse.Practice => (1f, .32),
             FortuneUse.Craft => (2f, .35),
             FortuneUse.Blood => (6f, .55),
@@ -146,9 +146,11 @@ public readonly struct Fortune
             luck += Math.Min(.32, fate.Credit*.04) * (kind == fate.Direction ? 1 : .65) * (OpportunityWorld.Element(actor)==fate.Element ? 1 : .6);
         }
         double budget = Math.Min(personal.Value, Math.Max(0, .10 * Capacity - personal.Spent));
+        if (kind is FortuneUse.Defense or FortuneUse.Reaction)
+            budget = Math.Min(budget, Math.Max(0, .025 * Capacity - personal.GuardSpent));
         if (price >= 20) budget = personal.Value;
         if (luck < 0) budget = personal.Burden;
-        action = kind is FortuneUse.Defense or FortuneUse.Craft ? FortuneAction.Current : null;
+        action = kind is FortuneUse.Defense or FortuneUse.Reaction or FortuneUse.Craft ? FortuneAction.Current : null;
         allowed = action?.Available(person) == false ? 0 : (float)Math.Min(price, budget);
         Influence = Math.Max(-1, Math.Min(1, luck)) * scale * allowed / price;
     }
@@ -158,6 +160,29 @@ public readonly struct Fortune
 
     /// <summary>不推进随机序号、不预扣的面板读数。</summary>
     public double Probability(double chance) => Sample(Influence).Probability(chance);
+
+    /// <summary>沿用原命中分位。无可保护的整点伤害、无敌或同一环境已受助时，仍按普通概率执行反应。</summary>
+    internal static bool Deflect(ActorExtend owner, double probability, float damage, AttackType kind, bool environmental)
+    {
+        if (probability <= 0 || probability >= 1) return probability >= 1;
+        var attempt = new Fortune(owner, FortuneUse.Defense);
+        uint bit = environmental && (uint)kind < 32 ? 1u << (int)kind : 0;
+        bool useful = damage >= 1 && !owner.Base.is_invincible;
+        bool repeat = (attempt.personal.Hazards & bit) != 0;
+        double strength = useful && !repeat ? attempt.Influence : 0;
+        bool result = attempt.Sample(strength).Chance(probability, out bool changed);
+        attempt.Settle(changed);
+        var stats = ExperimentSession.Current;
+        if (!useful || repeat) stats?.Add(repeat ? "hit.covered" : "hit.neutral");
+        if (changed)
+        {
+            if (bit != 0) owner.E.GetComponent<Qiyun>().Hazards |= bit;
+            // 这是免去的入射量，特殊反应与原版扣血不能执行两次。
+            stats?.Add(result ? "impact.deflected" : "impact.exposed");
+            stats?.Add(result ? "impact.incomingSaved" : "impact.incomingAdded", Math.Floor(damage));
+        }
+        return result;
+    }
 
     /// <summary>抽取一次有实际后果的结果，双方只比较同一分位。作用方和承受方须在同一世界。</summary>
     public static bool Chance(ActorExtend actor, FortuneUse use, double p, ActorExtend rival = null,
@@ -239,6 +264,7 @@ public readonly struct Fortune
         var experiment = ExperimentSession.Current;
         experiment?.Add("fortune.roll." + use);
         if (!changed) return;
+        experiment?.Add("fortune.turn." + use);
         action?.Mark(person);
         bool adverse = Influence < 0;
         float cost = allowed;
@@ -252,10 +278,13 @@ public readonly struct Fortune
             {
                 double extra = Math.Min(patron.Credit,(cost-help)*.45);
                 patron.Credit -= extra;
+                patron.Invested += extra;
+                experiment?.Add("omen.invested." + use, extra);
                 help += extra;
             }
             result.Value = Math.Max(0, result.Value - (float)(cost - help));
             result.Spent += cost;
+            if (use is FortuneUse.Defense or FortuneUse.Reaction) result.GuardSpent += cost;
             if (sky != null) world.Returned += sky.Stock.RefillAndMeasure(cost * .1);
         }
         world.Turned++;
@@ -264,6 +293,7 @@ public readonly struct Fortune
         result.LastCost = adverse ? -cost : cost;
         experiment?.Add((adverse ? "fortune.harm." : "fortune.help.") + use);
         experiment?.Add("fortune.cost", cost);
+        experiment?.Add("fortune.cost." + use, cost);
         if (price >= 20)
         {
             ActorChronicle.Add(owner.Base, adverse ? "IllFortune" : "Fortune",use.ToString());

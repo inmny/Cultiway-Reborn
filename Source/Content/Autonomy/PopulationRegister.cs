@@ -190,7 +190,7 @@ internal static partial class PopulationRegister
         }
         row.Grow(1);
         long born = row.IdAt(row.People - 1);
-        if (OpportunityWorld.Current.Newborn(city.getTile(), born, born + 1, species, month, row.Adult) != 0)
+        if (OpportunityWorld.Current.Newborn(city.getTile(), born, species, month, row.Adult))
         {
             var individualRow = row.People == 1 ? row : row.TakePerson(born);
             if (individualRow != row) census.Residents.Add(individualRow);

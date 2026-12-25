@@ -486,8 +486,13 @@ Cultiway.Profile.FortuneDry,当地暂无可借地运,No reserve here
 
 Cultiway.Profile.MandateRoute,{0} · 余泽 {1:0.#} · {2}月,{0} · Favor {1:0.#} · {2}mo
 Cultiway.Profile.MandateWork,应命,Service
-Cultiway.Profile.MandateWorkDetail,实际贡献 {0},Contribution {0}
+Cultiway.Profile.MandateWorkDetail,功绩 {0} · 晋境 {1} · 受助 {2:0.#},Merit {0} · Rises {1} · Aid {2:0.#}
+Cultiway.Profile.MandateCandidate,应运待选,Under consideration
+Cultiway.Profile.MandateCandidateDetail,{0} · 功绩 {1},{0} · Merit {1}
+Cultiway.Profile.MandateDeeds,乡里功绩,Local merit
+Cultiway.Profile.MandateDeedsDetail,上次记功时累计 {0},Merit at last review {0}
 Cultiway.Profile.FortuneTrail,机缘 · 传信与距离,Clues · source and range
 Cultiway.Profile.FortuneSeen,亲见,Seen
 Cultiway.Profile.FortuneHeard,听闻,Reported
 Cultiway.Profile.FortuneGate,异界入口,Passage
+Cultiway.Profile.FortuneReaction,应变,Reaction

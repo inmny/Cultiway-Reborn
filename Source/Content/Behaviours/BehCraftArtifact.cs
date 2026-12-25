@@ -63,11 +63,8 @@ public class BehCraftArtifact : BehCityActor
                     ArtifactProductionProcesses.ArtifactRefining,
                     materialData,
                     craftingItem);
-                if (result.QualityBonus != 0)
-                {
-                    ref ItemLevel level = ref craftingItem.GetComponent<ItemLevel>();
-                    level = ItemLevel.FromValue(level + result.QualityBonus);
-                }
+                ref ItemLevel level = ref craftingItem.GetComponent<ItemLevel>();
+                level = ArtifactProductionService.Grade(result, level + result.QualityBonus);
 
                 var ingredientArray = new Entity[ingredients.Length];
                 for (int i = 0; i < ingredients.Length; i++) ingredientArray[i] = ingredients[i].item;

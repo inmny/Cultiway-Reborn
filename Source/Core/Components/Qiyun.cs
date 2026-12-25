@@ -10,6 +10,9 @@ public struct Qiyun : IComponent
     public float MaxValue;
     /// <summary>最近结算时的个人余额、厄运和短期已支用额度。</summary>
     public float Value, Burden, Spent;
+    /// <summary>本月防御单独限额。连续环境来源按类型去重，不为每次受击建表。</summary>
+    public float GuardSpent;
+    public uint Hazards;
     /// <summary>正式判定序号，查询和预览不累加。</summary>
     public long Sequence;
     /// <summary>已结算到的个人月数与最后一次明显转机。</summary>
@@ -25,6 +28,10 @@ public struct Qiyun : IComponent
         return 60 + Band(seed, person) * 20 + value % 20 + (value % 997 == 0 ? 120 : 0);
     }
 
+    /// <summary>命格倾向只依赖永久身份和用途。读取不会创建组件或消耗序号。</summary>
+    public static double Aptitude(long seed, long person, int purpose) =>
+        .75 + .5 * new FortuneSample(seed, 0, person, 0, purpose, 0, 41).Unit();
+
     /// <summary>批量判定使用同一命数区间，不需要读取每个人的组件。</summary>
     internal static int Band(long seed, long id) => (int)((id ^ seed) & 3);
 
@@ -39,7 +46,8 @@ public struct Qiyun : IComponent
         {
             Value += (float)Math.Min(elapsed, 24) * capacity / 24f;
             Burden = Math.Max(0, Burden - (float)elapsed);
-            Spent = 0;
+            Spent = GuardSpent = 0;
+            Hazards = 0;
             Blessed = false;
             Settled += elapsed;
         }

@@ -144,7 +144,16 @@ internal static class ActorJournal
         if (destiny != null)
         {
             list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
-            list.Add(Icon(seal), T("MandateWork"), string.Format(T("MandateWorkDetail"), destiny.Service));
+            list.Add(Icon(seal), T("MandateWork"), string.Format(T("MandateWorkDetail"), destiny.Service,
+                destiny.Advances, destiny.Invested));
+        }
+        else if (OpportunityWorld.Current.Nominees.TryGetValue(id, out var offer))
+            list.Add(Icon(seal), T("MandateCandidate"), string.Format(T("MandateCandidateDetail"),
+                T("Fortune" + offer.Work), offer.Service));
+        else
+        {
+            actor.data.get("Cultiway.Service", out int service, 0);
+            if (service > 0) list.Add(Icon(seal), T("MandateDeeds"), string.Format(T("MandateDeedsDetail"), service));
         }
         foreach (var clue in OpportunityWorld.Current.Messages(actor))
             list.Add(Icon("iconWakan"), T("FortuneTrail"), clue);

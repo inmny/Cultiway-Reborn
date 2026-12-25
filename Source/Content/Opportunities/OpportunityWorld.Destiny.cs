@@ -19,6 +19,9 @@ internal sealed partial class OpportunityWorld
         /// <summary>最近得到支持的真实方向、已交付的贡献和开始成人期限的月份。</summary>
         public FortuneUse Direction;
         public int Service;
+        /// <summary>真实晋级次数、开始受助后的累计支出。继承时重置个人记录。</summary>
+        public int Advances;
+        public double Invested;
         public long Maturity, LastHelp = -1;
     }
 
@@ -85,22 +88,15 @@ internal sealed partial class OpportunityWorld
         actor.data.set("Cultiway.ServiceMonth", month);
         actor.data.get("Cultiway.Service", out int previous, 0);
         int value = Demand(Evolution.Age, work);
-        int service = Math.Min(60, Math.Max(0, previous - (int)Math.Min(60, Math.Max(0, month - prior) / 120)) + value);
+        int service = Math.Min(60, Math.Max(0, previous - (int)Math.Min(60, Math.Max(0, month - prior) / 240)) + value);
         actor.data.set("Cultiway.Service", service);
         Testing.SimulationLab.Active?.Session.Add("omen.contribution." + work);
         Record(person, false, value);
         Fortune.Repay(person, .25 * value);
         if (!Chosen.TryGetValue(actor.id, out var fate))
         {
-            // 长期贡献者仍须当地有需求、有资助方。与个人命数共同决定受邀机会。
-            if (service < 3 || Chosen.Count >= PatronLimit || world.Heaven.Stock.Value < 1 ||
-                world.Land(actor.current_tile)?.Full is not >= .1 ||
-                !Regions.TryGetValue(Cell(actor.current_tile), out var tide)) return;
-            double fit = 1 + Math.Min(.5, tide.Peak / 24) + (Element(person) == tide.Element ? .25 : 0);
-            if (!Fortune.Chance(person, FortuneUse.Discovery, Math.Min(.65, service * .055 * value * fit)) ||
-                !Sponsor(actor.id, actor.current_tile, Element(person), actor.getName())) return;
-            fate = Chosen[actor.id];
-            ActorChronicle.Add(actor, "Mandate", actor.getName());
+            Nominate(person, work, service);
+            return;
         }
         else if (Demand(Evolution.Age, fate.Direction) <= value || fate.Direction == work)
             Sustain(person, false);
@@ -118,6 +114,7 @@ internal sealed partial class OpportunityWorld
         var land = f.Land(ground);
         if (land == null || land.Full < .1 || f.Heaven.Stock.Value < 1) return false;
         double credit = land.Stock.Take(Math.Min(6, land.Stock.Value * .15)) + f.Heaven.Stock.Take(6);
+        Nominees.Remove(person);
         Chosen.Add(person, new Destiny
         {
             Source = source,
@@ -140,14 +137,25 @@ internal sealed partial class OpportunityWorld
         if (ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
         if (Chosen.TryGetValue(actor.id, out var fate))
         {
-            if (fate.Until <= f.Month || fate.Credit <= 0 || fate.Until >= f.Month + 180) return;
+            if (fate.Until <= f.Month || fate.Credit <= 0) return;
+            if (advance)
+            {
+                fate.Advances++;
+                Testing.SimulationLab.Active?.Session.Add("omen.supportedAdvance");
+            }
+            if (fate.Until >= Math.Max(f.Month, fate.Maturity) + 180) return;
             double extra = f.Land(actor.current_tile)?.Stock.Take(Math.Min(2, Math.Max(0, 18 - fate.Credit))) ?? 0;
             fate.Credit += extra;
-            if (extra > 0) fate.Until = Math.Min(f.Month + 180, fate.Until + 12);
+            if (extra > 0) fate.Until = Math.Min(Math.Max(f.Month, fate.Maturity) + 180, fate.Until + 12);
             return;
         }
         if (!advance || actor.current_tile == null || !Regions.TryGetValue(Cell(actor.current_tile), out var tide) ||
-            tide.Peak < 6 || tide.Loss == tide.Peak || tide.Element != Element(person)) return;
+            tide.Loss == tide.Peak) return;
+        if (tide.Peak * (.8 + .4 * tide.Affinity(Element(person))) < 6)
+        {
+            Nominate(person, FortuneUse.Breakthrough, 3);
+            return;
+        }
         if (Sponsor(actor.id, actor.current_tile, tide.Element, actor.getName()))
             ActorChronicle.Add(actor, "Mandate", actor.getName());
     }
@@ -168,6 +176,7 @@ internal sealed partial class OpportunityWorld
 
     private void ReleaseMandate(ActorExtend actor)
     {
+        Nominees.Remove(actor.Base.id);
         if (!Chosen.Remove(actor.Base.id, out var fate)) return;
         if (fate.Credit <= 0) return;
         var successor = actor.GetApprentices().Where(p => p.Base != null && p.Base.isAlive() &&
@@ -179,6 +188,9 @@ internal sealed partial class OpportunityWorld
             return;
         }
         fate.Credit *= .6;
+        Nominees.Remove(successor.Base.id);
+        fate.Advances = 0;
+        fate.Invested = 0;
         fate.Service = 0;
         fate.Maturity = 0;
         Testing.SimulationLab.Active?.Session.Add("omen.inherited");
@@ -186,27 +198,44 @@ internal sealed partial class OpportunityWorld
         ActorChronicle.Add(successor.Base, "Mandate", fate.Source, person: actor.Base);
     }
 
-    /// <summary>当地有大势时，从出生段取确切编号。其他人不展开，不增加活动名额。</summary>
-    internal long Newborn(WorldTile home, long first, long end, long species, long month, int adult)
+    /// <summary>单个实体与批量名册沿用相同的取号方法。</summary>
+    internal bool Newborn(WorldTile home, long id, long species, long month, int adult) =>
+        Births(home, id, id + 1, species, month, adult).Any();
+
+    /// <summary>在有席位和实际供给时沿永久编号前进。每次直接跳到下一位，批次边界不重置余数。</summary>
+    internal IEnumerable<long> Births(WorldTile home, long first, long end, long species, long month, int adult)
     {
-        if (home == null || first >= end || !Regions.TryGetValue(Cell(home), out var region) || region.Peak < 3 ||
-            region.Peak == region.Loss || Chosen.Count >= PatronLimit) return 0;
-        int period = (int)Math.Max(64, 2048 / (1 + region.Peak));
+        if (first >= end || home == null) yield break;
+        var stats = Testing.SimulationLab.Active?.Session;
+        stats?.Add("omen.birth.pool", end - first);
+        if (Chosen.Count >= PatronLimit || !Regions.TryGetValue(Cell(home), out var region)) yield break;
+        double strength = Math.Max(region.Bloom, region.Wild) / (1 + region.Loss * .1);
+        if (strength <= 0) yield break;
+        int period = (int)Math.Max(64, 2048 / (1 + strength));
         var sample = new Core.ActorAI.FortuneMembers(period, species, month, 73,
-            World.world.map_stats.life_dna, Math.Min(.75, region.Peak * .03));
-        long selected = first + sample.Offset(first);
-        if (selected >= end || !Sponsor(selected, home, region.Element, null)) return 0;
-        var fate = Chosen[selected];
-        fate.Maturity = fate.Since + 12L * Math.Clamp(adult, 1, 100);
-        fate.Until = fate.Maturity + 120;
-        fate.Direction = FortuneUse.Study;
-        Testing.SimulationLab.Active?.Session.Add("omen.born");
-        return selected;
+            World.world.map_stats.life_dna, Math.Min(.75, strength * .03));
+        stats?.Add("omen.birth.ready", end - first);
+        for (long next = first; next < end;)
+        {
+            int skip = sample.Offset(next);
+            if (skip >= end - next) yield break;
+            long selected = next + skip;
+            next = selected + 1;
+            if (Chosen.ContainsKey(selected)) continue;
+            if (!Sponsor(selected, home, region.Element, null)) yield break;
+            var fate = Chosen[selected];
+            fate.Maturity = fate.Since + 12L * Math.Clamp(adult, 1, 100);
+            fate.Until = fate.Maturity + 120;
+            fate.Direction = FortuneUse.Study;
+            stats?.Add("omen.born");
+            yield return selected;
+        }
     }
 
     /// <summary>没有活动身体的真死也要清账，只归还余量，不寻找虚假的继承人。</summary>
     internal void RetireSupport(long person)
     {
+        Nominees.Remove(person);
         if (Chosen.Remove(person, out var support))
             FortuneWorld.Current.Heaven.Stock.RefillAndMeasure(support.Credit * .5);
     }
@@ -220,6 +249,7 @@ internal sealed partial class OpportunityWorld
         foreach (var pair in Chosen.Where(p => p.Value.Credit <= 0 || p.Value.Until <= world.Month).ToArray())
         {
             world.Heaven.Stock.RefillAndMeasure(pair.Value.Credit * .5);
+            Testing.SimulationLab.Active?.Session.Add("omen.expired");
             Chosen.Remove(pair.Key);
         }
     }

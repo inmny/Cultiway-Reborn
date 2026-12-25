@@ -6,7 +6,10 @@ using Cultiway.Const;
 namespace Cultiway.Core.ActorAI;
 
 /// <summary>动作在所属世界的执行反馈。</summary>
-internal enum ActorMoveResult : byte { Arrived, Failed }
+internal enum ActorMoveResult : byte { Arrived, Failed, Interrupted, Yielded }
+
+/// <summary>所属世界在移动、开始工作和交割时复核同一份行程。</summary>
+internal enum TravelState : byte { Travel, Reached, Pause, Release }
 
 /// <summary>世界读写集中在逻辑线程。并行计算只收到从这里摘出的值。</summary>
 internal interface IActorTaskWorld
@@ -103,12 +106,24 @@ internal sealed class ActorTaskRunner
     /// <summary>查询岗位当前占用者，空时返回零。</summary>
     internal long GetClaimOwner(long target) => claims.TryGetValue(target, out long owner) ? owner : 0;
 
+    internal void WatchTravel(long actor, Func<TravelState> review) => orders[actor].Review = review;
+
     /// <summary>接收已签发的移动结果，忽略已经取消的旧动作。</summary>
     internal void PostMove(long actor, long version, ActorMoveResult result)
     {
         if (!orders.TryGetValue(actor, out Order order) || order.Version != version || !order.AwaitingMove) return;
         order.AwaitingMove = false;
-        if (result == ActorMoveResult.Failed)
+        if (result == ActorMoveResult.Yielded)
+        {
+            End(order, ActorTaskResult.Cancelled);
+            return;
+        }
+        if (result == ActorMoveResult.Interrupted && order.Review != null)
+        {
+            Schedule(order, now + .5);
+            return;
+        }
+        if (result != ActorMoveResult.Arrived)
         {
             End(order, ActorTaskResult.MoveFailed);
             return;
@@ -230,6 +245,41 @@ internal sealed class ActorTaskRunner
     /// <summary>唯一可以执行动作并写入共享占用的位置。</summary>
     private void Commit(Order order, int tile, ActorTaskAction? action)
     {
+        if (order.Review != null && action.HasValue)
+        {
+            var state = order.Review();
+            if (state == TravelState.Release)
+            {
+                End(order, ActorTaskResult.Cancelled);
+                return;
+            }
+            if (state == TravelState.Pause)
+            {
+                // 放弃未完成工时。只有恢复原地工作后才重新计满一次，不挪用其他任务的时间。
+                if (order.ResumeUntil == 0) order.ResumeUntil = now + 24;
+                if (now >= order.ResumeUntil) { End(order, ActorTaskResult.Cancelled); return; }
+                order.Step = 0;
+                Schedule(order, now + .75);
+                return;
+            }
+            if (order.ResumeUntil > 0)
+            {
+                Testing.ExperimentSession.Current?.Add("move.resumed");
+                order.ResumeUntil = 0;
+            }
+            if (state == TravelState.Travel && action != ActorTaskAction.Travel)
+            {
+                if (++order.Reapproaches > 2) { End(order, ActorTaskResult.TargetUnavailable); return; }
+                order.Step = 0;
+                action = ActorTaskAction.Travel;
+            }
+            if (state == TravelState.Reached && action == ActorTaskAction.Travel)
+            {
+                order.Step = order.Plan[order.Step].Next;
+                Schedule(order, now);
+                return;
+            }
+        }
         switch (action)
         {
             case ActorTaskAction.Claim:
@@ -264,7 +314,7 @@ internal sealed class ActorTaskRunner
                 break;
             case ActorTaskAction.Use:
                 int useTileIndex = order.Plan[order.Step].NeedsTarget ? tile : (int)order.Target;
-                if (!world.TryGetActorTile(order.Actor, out int current) || current != useTileIndex)
+                if (order.Review == null && (!world.TryGetActorTile(order.Actor, out int current) || current != useTileIndex))
                 {
                     End(order, ActorTaskResult.TargetUnavailable);
                     return;
@@ -346,6 +396,9 @@ internal sealed class ActorTaskRunner
         internal int Step;
         internal Wake? Scheduled;
         internal bool AwaitingMove;
+        internal Func<TravelState> Review;
+        internal double ResumeUntil;
+        internal int Reapproaches;
     }
 
     /// <summary>到期时间相同时先考虑优先级，再按角色编号裁决。</summary>
