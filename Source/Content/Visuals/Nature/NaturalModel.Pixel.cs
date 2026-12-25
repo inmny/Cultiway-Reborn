@@ -45,13 +45,21 @@ internal sealed partial class NaturalModel
     internal FormGrowth Rig()
     {
         var rig = new FormGrowth(vertices.Count);
+        // 一个曲面内的三角形共用顶点。沿用原面顺序以保持关节的生成次序。
+        var bound = new bool[vertices.Count];
+        void Bind(int i, int owner)
+        {
+            if (bound[i]) return;
+            bound[i] = true;
+            rig.Bind(i, owner, vertices[i].Position);
+        }
         foreach (var face in faces)
         {
-            rig.Bind(face.A, face.Owner, vertices[face.A].Position);
-            rig.Bind(face.B, face.Owner, vertices[face.B].Position);
-            rig.Bind(face.C, face.Owner, vertices[face.C].Position);
+            Bind(face.A, face.Owner);
+            Bind(face.B, face.Owner);
+            Bind(face.C, face.Owner);
         }
-        return rig;
+        return rig.Seal();
     }
 
     internal Color32[] Evolve(int width, float yaw, FormGrowth rig)

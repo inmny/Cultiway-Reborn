@@ -22,9 +22,10 @@ internal sealed class ManifestForm
     };
 
     internal static Color Tint(Patina tint) => colors[(int)tint];
-    private readonly struct Frame(PixelImage image, FormGrowth rig)
+    private readonly struct Frame(PixelImage image, FormGrowth rig, FormTile tile = null)
     {
         internal readonly PixelImage Image = image;
+        internal readonly FormTile Tile = tile;
         internal readonly Vector2 Tip = rig.Tip, Crown = rig.Crown, Edge = rig.Edge;
     }
 
@@ -32,26 +33,29 @@ internal sealed class ManifestForm
     private static readonly ConditionalWeakTable<OpportunityWorld, Pool> pools = new();
 
     /// <summary>仅外观完全相同的投影可复用。不可变成品以完整构造键区分，个人、阵盘和药芯归各自场次。</summary>
-    internal static ManifestForm Resolve(OpportunityWorld world, Origin src, Figure part, bool main)
+    internal static ManifestForm Resolve(OpportunityWorld world, Origin src, Figure part, bool main, List<System.Action> jobs)
     {
         if (part.Form == Icon.Portrait || main && src.Materials != null || src.NaturalCode != 0)
-            return new ManifestForm(src, part, main);
+            return new ManifestForm(src, part, main, jobs);
         string material = part.Form == Icon.Relic ? src.Item?.GetCacheKey() : null;
         var key = (material, part.Form, part.Surface, part.Motion, material == null ? Pattern(src) : 0, main);
         var pool = pools.GetOrCreateValue(world);
         if (pool.TryGetValue(key, out var link) && link.TryGetTarget(out var previous)) return previous;
         if (pool.Count >= 128) pool.Clear();
-        var result = new ManifestForm(src, part, main);
+        var result = new ManifestForm(src, part, main, jobs);
         pool[key] = new(result);
         return result;
     }
 
     private static int Pattern(Origin source) => (source.Pattern != 0 ? source.Pattern : source.Seed) & 65535;
-    private readonly FormGrowth rig;
-    private readonly NaturalModel model;
+    private FormGrowth rig;
+    private NaturalModel model;
     private readonly ArtifactAppearanceMesh mesh;
     private readonly Components.ArtifactAppearance item;
-    private readonly ArtifactAppearanceRasterizer.SemanticBuffer buffer;
+    private ArtifactAppearanceRasterizer.SemanticBuffer buffer;
+    private readonly bool accelerated;
+    private FormProjection geometry;
+    private FormLens[] inspection;
     private readonly FormGrowth.Path path;
     private readonly bool dragon;
     private readonly PixelImage[] person;
@@ -63,10 +67,13 @@ internal sealed class ManifestForm
     internal bool Slim => rig.Slim;
     internal int Count => rig.Count;
     internal int Groups => rig.Groups;
-    internal PixelImage Image => current.Image;
+    internal object Image => (object)current.Tile ?? current.Image;
 
-    internal ManifestForm(Origin src, Figure part, bool main)
+    internal ManifestForm(Origin src, Figure part, bool main) : this(src, part, main, null) { }
+
+    internal ManifestForm(Origin src, Figure part, bool main, List<System.Action> jobs)
     {
+        accelerated = FormDrawBatch.Projection.Enabled;
         size = main ? 144 : 72;
         steps = main ? 16 : 6;
         frames = new Frame[2 * steps + 9];
@@ -84,16 +91,15 @@ internal sealed class ManifestForm
         {
             item = appearance;
             rig = FormGrowth.Bind(mesh);
-            buffer = new ArtifactAppearanceRasterizer.SemanticBuffer(size);
             return;
         }
-        if (form == Icon.Portrait && src.Dragon != 0)
-        {
-            dragon = true;
-            model = new NaturalModel(src.Dragon & 65535, (src.Dragon >> 23) & 7, (src.Dragon >> 16) & 63, false, !main);
-        }
-        else if (form == Icon.Portrait && src.Face != null)
-            person = Portrait(src);
+        // 人物图集与器物目录只能在调用线程取得。工作项只持有冻结的几何输入。
+        int body = src.Dragon;
+        dragon = form == Icon.Portrait && body != 0;
+        if (form == Icon.Portrait && !dragon && src.Face != null) person = Portrait(src);
+        System.Func<NaturalModel> build = null;
+        if (dragon)
+            build = () => new NaturalModel(body & 65535, (body >> 23) & 7, (body >> 16) & 63, false, !main);
         else if (main && src.Materials?.Length > 0)
         {
             if (src.Nodes != null && src.Nodes.Length == src.Materials.Length)
@@ -108,14 +114,22 @@ internal sealed class ManifestForm
             else if (src.Nodes == null)
             {
                 var pill = new ElixirInterior(new ElixirProfile(src.Impurity, src.Sustained), src.Materials);
-                if (pill.Cores.Length > 0) model = new NaturalModel(pill, true, false);
+                if (pill.Cores.Length > 0) build = () => new NaturalModel(pill, true, false);
             }
         }
         else if (new NaturalForm(src.NaturalCode) is { Valid: true } nature &&
             (nature.Ore ? form == Icon.Peak : form is Icon.Tree or Icon.Flower))
             model = new NaturalModel(nature, NaturalView.Whole, !main, src.Growth);
-        model ??= new NaturalModel(form, Pattern(src), Tint(part.Surface), !main);
-        rig = model.Rig();
+        int pattern = Pattern(src);
+        var color = Tint(part.Surface);
+        void Prepare()
+        {
+            model ??= build == null ? new NaturalModel(form, pattern, color, !main) : build();
+            rig = model.Rig();
+            if (accelerated && jobs != null) geometry = model.Projection(rig);
+        }
+        if (jobs != null) jobs.Add(Prepare);
+        else Prepare();
     }
 
     /// <summary>完整动作帧与环绕结构独立提交，保持个人面貌、衣色和原有动作。</summary>
@@ -150,7 +164,7 @@ internal sealed class ManifestForm
 
     private static Rgba32 Rgba(Color32 c) => new(c.r, c.g, c.b, c.a);
 
-    internal bool UsesCatalog => mesh != null;
+    internal bool UsesCatalog => accelerated || mesh != null;
 
     /// <summary>主线程先取缓存；未命中时返回需要生成的姿态编号。</summary>
     internal int Select(Passage beat, float phase)
@@ -161,6 +175,13 @@ internal sealed class ManifestForm
         int k = build < 1 ? Min(steps - 1, (int)(build * steps)) : dissolve > 0 ?
             steps + 9 + Min(steps - 1, (int)(dissolve * steps)) : steps + turn;
         current = frames[k];
+        if (current.Tile is { Valid: true } tile)
+        {
+            FormDrawBatch.Projection.Touch();
+            tile.Last = Time.frameCount;
+            if (geometry != null) geometry.Last = tile.Last;
+            return -1;
+        }
         return current.Image == null ? k : -1;
     }
 
@@ -170,12 +191,39 @@ internal sealed class ManifestForm
         int turn = k >= steps && k < steps + 9 ? k - steps : 0;
         rig.Pose(path, k < steps ? (k + .5f) / steps : 1, k > steps + 8 ? (k - steps - 8.5f) / steps : 0,
                 dragon ? turn * .12f : 0);
+        if (accelerated)
+        {
+            FormLens lens;
+            if (mesh != null)
+            {
+                geometry ??= ArtifactAppearanceProjectionMesh.Build(mesh, item, rig, size);
+                inspection ??= new FormLens[9];
+                if (inspection[turn].Scale == 0)
+                {
+                    var catalog = ArtifactAppearanceCatalogLoader.Current;
+                    var shot = ArtifactAppearanceRasterizer.Inspection(mesh, catalog.Templates[item.template_key], size, 20 + turn * 4, 8 + turn);
+                    inspection[turn] = new FormLens(shot.Target, shot.Orientation, shot.Scale / size, .63f / (mesh.Max - mesh.Min).magnitude, shot.Light);
+                }
+                lens = inspection[turn];
+            }
+            else
+            {
+                geometry ??= model.Projection(rig);
+                lens = model.Lens(size, turn * 2.5f);
+            }
+            var tile = FormDrawBatch.Projection.Render(geometry, lens, rig, size);
+            if (tile != null)
+            {
+                frames[k] = current = new Frame(null, rig, tile);
+                return;
+            }
+        }
         Color32[] pixels;
         if (mesh != null)
         {
             var catalog = ArtifactAppearanceCatalogLoader.Current;
             pixels = ArtifactAppearanceRasterizer.Inspect(mesh, item, catalog.Templates[item.template_key],
-                catalog, size, 20 + turn * 4, 8 + turn, buffer, rig).Composite;
+                catalog, size, 20 + turn * 4, 8 + turn, buffer ??= new ArtifactAppearanceRasterizer.SemanticBuffer(size), rig).Composite;
         }
         else pixels = model.Evolve(size, turn * 2.5f, rig);
         var page = new PixelSurface(size, size);
@@ -197,7 +245,8 @@ internal sealed class ManifestForm
     internal void Draw(MapSpriteEffects air, Vector2 center, float width, float phase, Color color, float turn = 0)
     {
         if (Image == null) return;
-        air.Stamp(Image, center, width, color, turn);
+        if (current.Tile is { } tile) air.Stamp(tile, center, width, color, turn);
+        else air.Stamp(current.Image, center, width, color, turn);
         if (person != null)
             air.Stamp(person[(int)(phase * 48) % person.Length], center + (person.Length > 1 ?
                 new Vector2(-.058f, .046f) * width : Vector2.zero), width * .54f, color);

@@ -23,6 +23,7 @@ internal readonly struct ArtifactAppearanceProjection
     public readonly float Scale;
     public readonly Vector3 Light;
     private readonly Quaternion? inspection;
+    internal Quaternion Orientation => inspection.Value;
 
     internal Vector3 Rotate(Vector3 point) => inspection is { } pose
         ? pose * point : FormMath.RotateEuler(point, Rotation);
@@ -96,6 +97,14 @@ internal static class ArtifactAppearanceRasterizer
         ArtifactAppearanceTemplateDef template, ArtifactAppearanceCatalog catalog, int size, float turn,
         float tilt = 0, SemanticBuffer buffer = null, FormGrowth rig = null)
     {
+        var projection = Inspection(mesh,template,size,turn,tilt);
+        return Compose(mesh, appearance, catalog, projection, ArtifactAppearanceRenderKind.WorldActive, 1, buffer, rig);
+    }
+
+    /// <summary>地图和显卡取同一份器物相机，不另猜朝向和尺寸。</summary>
+    internal static ArtifactAppearanceProjection Inspection(ArtifactAppearanceMesh mesh, ArtifactAppearanceTemplateDef template,
+        int size,float turn,float tilt)
+    {
         var view = template.GetView("inspection");
         var camera = CameraRotation(view?.Camera ?? template.Camera);
         Vector3 target = (mesh.Min + mesh.Max) * .5f;
@@ -106,7 +115,7 @@ internal static class ArtifactAppearanceRasterizer
         var projection = new ArtifactAppearanceProjection(size, target, Vector3.zero,
             (size - 10) / (2 * TurnRadius(mesh, target, pose)),
             Quaternion.Inverse(orientation) * LightDirection(template.Light), orientation);
-        return Compose(mesh, appearance, catalog, projection, ArtifactAppearanceRenderKind.WorldActive, 1, buffer, rig);
+        return projection;
     }
 
     // 对每个顶点求旋转一周的投影上界。细长器物可以斜放，转到侧面时也不拉近镜头。
@@ -561,7 +570,7 @@ internal static class ArtifactAppearanceRasterizer
         }
     }
 
-    private static uint StableHash(string value)
+    internal static uint StableHash(string value)
     {
         unchecked
         {
@@ -661,11 +670,11 @@ internal static class ArtifactAppearanceRasterizer
         ArtifactAppearanceCatalog catalog)
     {
         Color32[] pixels = new Color32[materials.Length];
-        Dictionary<string, Color32[]> ramps = new(StringComparer.Ordinal);
+        Dictionary<(string,string), Color32[]> ramps = new();
         for (int i = 0; i < pixels.Length; i++)
         {
             if (materials[i] == null) continue;
-            string key = $"{slots[i]}\n{materials[i]}\n{surfaces[i]}";
+            var key = (slots[i],materials[i]);
             if (!ramps.TryGetValue(key, out Color32[] ramp))
             {
                 ramp = ResolveMaterialRamp(appearance, catalog, slots[i], materials[i]);
@@ -897,7 +906,7 @@ internal static class ArtifactAppearanceRasterizer
             : null;
     }
 
-    private static ArtifactAppearanceSurfaceStyleDef ResolveSurface(
+    internal static ArtifactAppearanceSurfaceStyleDef ResolveSurface(
         ArtifactAppearanceCatalog catalog,
         string key)
     {

@@ -5,13 +5,14 @@ using static UnityEngine.Mathf;
 namespace Cultiway.Core.Visuals.Forms;
 
 /// <summary>曲面顶点与装配面共用的局部形变。几何来自原件，只写本次投影的寄存器。</summary>
-internal sealed class FormGrowth
+internal sealed partial class FormGrowth
 {
     internal enum Path { Extend, Assemble, Condense, Descend, Burst, Fall }
 
     private sealed class Joint(Vector3 first)
     {
-        internal Bounds Bounds = new(first, Vector3.zero);
+        internal Vector3 Min = first, Max = first;
+        internal Bounds Bounds;
         internal Quaternion Turn;
         internal Vector3 Offset;
         internal float Scale;
@@ -21,6 +22,23 @@ internal sealed class FormGrowth
     private readonly List<Joint> joints = new();
     private readonly int[] owners;
     private Bounds bounds;
+    private Vector3 minimum, maximum;
+    private int previousKey, previousId = -1;
+    internal int Owner(int index) => owners[index];
+
+    private static void Include(ref Vector3 lo, ref Vector3 hi, Vector3 p)
+    {
+        if (p.x < lo.x) lo.x = p.x; if (p.x > hi.x) hi.x = p.x;
+        if (p.y < lo.y) lo.y = p.y; if (p.y > hi.y) hi.y = p.y;
+        if (p.z < lo.z) lo.z = p.z; if (p.z > hi.z) hi.z = p.z;
+    }
+
+    internal FormGrowth Seal()
+    {
+        bounds.SetMinMax(minimum, maximum);
+        foreach (var joint in joints) joint.Bounds.SetMinMax(joint.Min, joint.Max);
+        return this;
+    }
     private int axis;
     private float low, length, front, bend;
     private Path path;
@@ -35,15 +53,19 @@ internal sealed class FormGrowth
     /// <summary>编号对应原始曲面部位或法宝槽位，与像素、朝向、相机完全无关。</summary>
     internal void Bind(int index, int owner, Vector3 point)
     {
-        if (joints.Count == 0) bounds = new Bounds(point, Vector3.zero);
-        bounds.Encapsulate(point);
-        if (!keys.TryGetValue(owner, out int id))
+        // 累积最小、最大值。仅在绑定结束时生成包围盒，避免逐角反复展开 Bounds。
+        if (joints.Count == 0) minimum = maximum = point;
+        Include(ref minimum, ref maximum, point);
+        int id = previousId;
+        if ((id < 0 || owner != previousKey) && !keys.TryGetValue(owner, out id))
         {
             keys.Add(owner, id = joints.Count);
             joints.Add(new Joint(point));
         }
-        owners[index] = id;
-        joints[id].Bounds.Encapsulate(point);
+        previousKey = owner;
+        owners[index] = previousId = id;
+        var joint = joints[id];
+        Include(ref joint.Min, ref joint.Max, point);
     }
 
     internal static FormGrowth Bind(FormAssembly assembly)
@@ -57,7 +79,7 @@ internal sealed class FormGrowth
             if (!slots.TryGetValue(slot, out int id)) slots.Add(slot, id = slots.Count);
             foreach (var p in face.Points) growth.Bind(i, id, p);
         }
-        return growth;
+        return growth.Seal();
     }
 
     /// <summary>一件器物的部件共享轴线，装配围绕各自接点转动。未抵达的截面收束到生长前沿。</summary>
@@ -112,9 +134,7 @@ internal sealed class FormGrowth
         {
             if (d < .13f)
             {
-                var tip = bounds.center;
-                tip[axis] = low + length * Min(front, u);
-                point = Vector3.Lerp(tip, point, SmoothStep(0, 1, (d + .04f) / .17f));
+                point = Contract(point, u);
             }
         }
         else

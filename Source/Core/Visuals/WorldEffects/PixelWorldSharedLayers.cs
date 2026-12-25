@@ -151,7 +151,8 @@ internal static class PixelWorldSharedLayers
         Vector2 center = Project(pose.Position) - new Vector2(0f, pose.NativeGround);
         Vector2 span = new(Mathf.Abs(right.x) + Mathf.Abs(up.x), Mathf.Abs(right.y) + Mathf.Abs(up.y));
         if (!view.Overlaps(new Rect(center - span * .5f, span))) return;
-        batch.Image(pose.Model.Image, center, right, up, pose.Tint, pose.Additive);
+        if(pose.Model.Tile is { } tile)batch.Projected(tile,center,right,up,pose.Tint);
+        else batch.Image(pose.Model.Image, center, right, up, pose.Tint, pose.Additive);
     }
 
     /// <summary>离地高度加到原版画面的纵向位置。</summary>

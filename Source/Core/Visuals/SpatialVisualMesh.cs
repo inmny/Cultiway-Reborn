@@ -25,6 +25,8 @@ internal sealed class SpatialVisualMesh
     internal readonly SpatialSurface Surface;
     /// <summary>薄片的原始像素，供地图和预览着色器直接取色。</summary>
     internal readonly PixelImage Image;
+    /// <summary>世界批次可直接引用显卡图集的格子，无需读回像素。</summary>
+    internal readonly Forms.FormTile Tile;
 
     /// <summary>接收已经完成的几何资料，两个显示方式共享同一份内容。</summary>
     /// <param name="name">模型名称。</param>
@@ -34,8 +36,9 @@ internal sealed class SpatialVisualMesh
     /// <param name="colors">各三角形的材质色。</param>
     /// <param name="surface">主体表面类型。</param>
     internal SpatialVisualMesh(string name, Vector3[] vertices, Vector3[] normals, int[] triangles, Color32[] colors,
-        SpatialSurface surface = SpatialSurface.None, PixelImage image = null)
+        SpatialSurface surface = SpatialSurface.None, PixelImage image = null, Forms.FormTile tile=null)
     {
+        Tile=tile;
         Name = name;
         Vertices = vertices;
         Normals = normals;

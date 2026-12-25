@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -16,6 +17,10 @@ CASES = {
     "sign_plan": ("legacy",),
     "sign_growth": ("terrain",),
     "sign_load": ("save",),
+    "sign_frames": ("save",),
+    "sign_stress": ("save",),
+    "sign_pixels": ("save",),
+    "sign_geometry": ("save",),
     "sign_matrix": ("save",),
     "sign_endpoints": ("terrain","sign_craft"),
     "sign_field": ("terrain",),
@@ -87,7 +92,7 @@ CASES = {
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
-        'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
+        'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
@@ -101,6 +106,8 @@ def script(key, recipe=None):
     ):
         if selected:
             body = body.replace(f'bool {flag}=false;', f'bool {flag}=true;')
+    if key == 'sign_frames':
+        body = body.replace('bool actual=false;', 'bool actual=true;')
     if key in ('sky_cast', 'sky_mixed'):
         body = body.replace('bool study=false;', 'bool study=true;')
         body = body.replace('float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.36f,age));',
@@ -129,6 +136,24 @@ def script(key, recipe=None):
     return prefix + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
 
 
+def input_hashes(root):
+    """单份存档或多场重放。多场还需核对冻结的外观配方。"""
+    if (root / 'map.wbox').is_file():
+        return {'map.wbox': digest(root)}
+    hashes = {}
+    for file in root.glob('*/map.wbox'):
+        key = file.parent.name
+        hashes[key] = digest(file.parent)
+        if hashes[key] != json.loads(read(file.parent / 'sample.json'))['sha256']:
+            raise ValueError(f'重放样本 {key} 与生成时不同')
+    if not hashes:
+        raise ValueError(f'{root} 缺少重放存档')
+    recipes = root / 'appearances.json'
+    if recipes.is_file():
+        hashes[recipes.name] = hashlib.sha256(recipes.read_bytes()).hexdigest()
+    return hashes
+
+
 def exercise(key, output, name, sample=None, reference=None, recipe=None):
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         directory = Path(tmp)
@@ -153,7 +178,7 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         if '__SAMPLE__' in text:
             local = directory / 'input'
             shutil.copytree(sample, local)
-            if digest(local) != digest(sample):
+            if input_hashes(local) != input_hashes(sample):
                 raise ValueError('样本复制时发生变化')
             text = text.replace('__SAMPLE__', str(local).replace('"', '""'))
         source = directory / 'verify.script'
@@ -224,10 +249,10 @@ def main():
         dev(args.name,"run",entry,"--timeout","780")
     elif args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('sign_load','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('sign_load','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

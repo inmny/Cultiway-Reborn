@@ -13,7 +13,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
         Lightning = 9, LightningTrace, DistrictFront, PillarGlow = 13, Copper, Dune, SunGround, SunVolume,
-        Storm = 19, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25 }
+        Storm = 19, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25, Projection = 26 }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -203,6 +203,18 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         detail.w = cutIndex * 32 + (int)kind;
         shapes.Add(new Shape(anchor, state, paint, detail));
         return true;
+    }
+
+    /// <summary>图集与像素图共用批次、透明叠加和投影坐标。只交四角与格号。</summary>
+    internal void Projected(Forms.FormTile tile,Vector3 center,Vector3 right,Vector3 up,Color tint)
+    {
+        if(!tile.Valid)return;
+        var atlas=Forms.FormDrawBatch.Projection.Atlas;
+        if(atlas==null)return;
+        if(material.GetTexture("_FormAtlas")!=atlas)material.SetTexture("_FormAtlas",atlas);
+        right*=.5f;up*=.5f;
+        Quad(center-right-up,center+right-up,center+right+up,center-right+up,Vector2.zero,new Vector2(tile.Size,tile.Size));
+        shapes.Add(new Shape(new Vector4(tile.Size,tile.Size,tile.X,tile.Y),default,tint,new Vector4(0,0,0,(int)Mark.Projection)));
     }
 
     /// <summary>添加一张可旋转的像素素材，与所有程序化形状共用同一份网格。</summary>

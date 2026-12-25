@@ -44,6 +44,13 @@ internal sealed class MapSpriteEffects(int order, bool map = false, bool ground 
             degrees == 0f ? Quaternion.identity : Quaternion.Euler(0f, 0f, degrees));
     }
 
+    /// <summary>投影后的模型仍走原像素图所在画层，保留与人物、光流的先后顺序。</summary>
+    internal void Stamp(Core.Visuals.Forms.FormTile tile, Vector2 position, float width, Color tint, float degrees)
+    {
+        sprites.Add(new SpatialVisualMeshInstance(tile.Quad, position, Quaternion.Euler(0, 0, degrees),
+            new Vector3(width, width, 1), tint, additive: false));
+    }
+
     /// <summary>清空这一帧的画稿，保留可以复用的画层。</summary>
     internal void Begin() => sprites.Clear();
 

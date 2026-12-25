@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cultiway.Core.Visuals;
 using Cultiway.Core.Performance;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -26,7 +27,7 @@ internal static partial class OmenDrawing
         private readonly int[] poses, work;
         private readonly System.Action<int> project;
 
-        internal SignView(OpportunityWorld world, Sign sign)
+        internal SignView(OpportunityWorld world, Sign sign, List<System.Action> jobs)
         {
             var plan = sign.Parts;
             Timing = sign.Timeline;
@@ -39,10 +40,10 @@ internal static partial class OmenDrawing
             project = Project;
             for (int i = 0; i < plan.Length; i++)
             {
-                var model = ManifestForm.Resolve(world, sign.Source, plan[i], i == 0);
+                var model = ManifestForm.Resolve(world, sign.Source, plan[i], i == 0, jobs);
                 // 锁定方案可能在两处引用相同外观，不能共写姿态寄存器。
                 if (System.Array.IndexOf(Models, model, 0, i) >= 0)
-                    model = new ManifestForm(sign.Source, plan[i], i == 0);
+                    model = new ManifestForm(sign.Source, plan[i], i == 0, jobs);
                 Models[i] = model;
             }
             Body = Models[0];
@@ -86,6 +87,12 @@ internal static partial class OmenDrawing
         }
     }
 
+    private static void PrepareModels(List<System.Action> jobs)
+    {
+        if (jobs.Count == 1) jobs[0]();
+        else if (jobs.Count > 1) SimulationWorkerPool.Instance.RunIndexed(0, jobs.Count, i => jobs[i]());
+    }
+
     internal static void DrawSigns(MapSpriteEffects floor, MapSpriteEffects sky, WorldIllumination light,
         OpportunityWorld world, bool map)
     {
@@ -109,6 +116,18 @@ internal static partial class OmenDrawing
                 }
             if (!found) return;
         }
+        List<System.Action> jobs = null;
+        // 新出现的多个实例可共同分派结构计算，装配面、贴图和显卡提交保持在游戏线程。
+        foreach (var sign in world.Signs)
+        {
+            if (sign.Paint is SignView known && known.Plan == sign.Parts) continue;
+            if (sign.Source.Space != focus || sign.Source.Reason == Change.Rise &&
+                BreakthroughVisualManager.Instance?.Enabled == false) continue;
+            var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
+            if (sign.Phase(now) is <= 0 or >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
+            sign.Paint = new SignView(world, sign, jobs ??= new());
+        }
+        if (jobs != null) PrepareModels(jobs);
         foreach (var sign in world.Signs)
         {
             if (sign.Source.Space != focus || sign.Source.Reason == Change.Rise &&
@@ -116,8 +135,7 @@ internal static partial class OmenDrawing
             var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
             float t = sign.Phase(now);
             if (t <= 0 || t >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
-            if (sign.Paint is not SignView view || view.Plan != sign.Parts)
-                sign.Paint = view = new SignView(world, sign);
+            if (sign.Paint is not SignView view) continue;
             PaintSign(floor, sky, light, sign, view, at, t, grid);
         }
     }

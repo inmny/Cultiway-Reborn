@@ -36,6 +36,7 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
     {
         var manager = WorldboxGame.I?.SpiritVeins;
         bool mapModeActive = MapModes.SpiritVein != null && PlayerConfig.optionBoolEnabled(MapModes.SpiritVein.toggle_name);
+        Core.Visuals.Forms.FormDrawBatch.Projection.Sweep();
         drawing.Begin();
         if (manager?.IsReady == true && !mapModeActive && MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
         {
@@ -110,6 +111,7 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
         ground.Clear();
         light.Clear();
         horizon.Clear();
+        Core.Visuals.Forms.FormDrawBatch.Projection.Reset();
     }
 
     /// <summary>一处灵穴的稳定位置和画面素材。</summary>
