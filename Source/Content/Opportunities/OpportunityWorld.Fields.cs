@@ -45,7 +45,10 @@ internal sealed partial class OpportunityWorld
             site.Effort[person.id] = Math.Max(2, lot.Helpers.GetValueOrDefault(person.id));
             double shortage = SupplyOrders.RequestedValue(person, piece);
             double useful = person.city != null && SupplyOrders.WantsMaterial(person.city.id, lot.Form.Ore) ? .35 : 0;
-            site.Reports[person.id] = (1.25 + shortage * .65 + useful) / site.Shares;
+            double resonance = Element(person.GetExtend()) == lot.Element ? .45 : 0;
+            double rarity = .25 * lot.Form.Count;
+            double effort = Math.Min(.35, site.Effort[person.id] * .035);
+            site.Reports[person.id] = (1.25 + shortage * .65 + useful + resonance + rarity + effort) / site.Shares;
             entrants.Add(person.GetExtend());
         }
         if (entrants.Count < 2 || !site.Visits.ContainsKey(holder.id)) return false;

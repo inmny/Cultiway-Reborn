@@ -56,6 +56,7 @@ internal sealed partial class OpportunityWorld
         public Cue[] Parts;
         public Weave Composition;
         public SkyReceipt Receipt;
+        public long FactId;
         internal Gift EffectsAt(int index) => Composition?.At(index) ?? Rule.Effects;
         internal bool Sends(int index, Act action) => Composition == null ||
             Composition.Emitters.Length > 0 && Composition.Emitters[index % Composition.Emitters.Length] == action;
@@ -180,7 +181,7 @@ internal sealed partial class OpportunityWorld
         Skies.Add(new Sky { Receipt = receipt, Composition = mix, Born = World.world.getCurWorldTime(), Parts = rule.Default.Copy(), Id = id, Extent = radius, Key = rule.Key, Tile = origin.tile_id, Start = Math.Max(world.Month, SkyTime), Seed = seed, Angle = (seed & 255) * .02454369f });
         Evolution.Emerged++;
         Evolution.LastSky = world.Month;
-        Announce(rule.Key, origin);
+        Skies[Skies.Count - 1].FactId = Announce(rule.Key, origin, mix?.ParentFact ?? 0);
         return true;
     }
 

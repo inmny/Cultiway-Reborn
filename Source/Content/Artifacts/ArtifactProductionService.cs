@@ -35,8 +35,18 @@ public static class ArtifactProductionService
         Entity product)
     {
         ArtifactProductionResultEvent evt = new(producer, process, recipe, product);
+        using var scope = new FortuneAction.Binding(evt.Action);
         ArtifactAbilityDispatcher.Dispatch(producer.E, evt);
+        // 在已经完成的工序上判定一次精制，不改变材料、唯一器官及复制资格。
+        if (Fortune.Chance(producer, FortuneUse.Craft, .1)) evt.QualityBonus++;
         return evt;
+    }
+
+    /// <summary>批次产量使用与品质同一份额度。</summary>
+    internal static int BatchOutput(ArtifactProductionResultEvent result)
+    {
+        using var scope = new FortuneAction.Binding(result.Action);
+        return ResolveOutputCount(result.Producer, result.YieldMultiplier);
     }
 
     /// <summary>把连续产量倍率解析为本次实际产出数；小数部分按概率产生额外一件。</summary>

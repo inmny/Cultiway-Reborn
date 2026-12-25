@@ -49,6 +49,7 @@ internal sealed partial class OpportunityWorld
         public int Element, Months, Samples, Radius, Producer;
         public float Sun, Moon;
         public string Cause;
+        public long ParentFact;
 
         internal Pattern Bind(string name, Score plan)
         {

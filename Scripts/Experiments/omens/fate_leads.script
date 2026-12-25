@@ -1,0 +1,54 @@
+// 现场的普通成年人拥有合适的消息，师父晚两秒收到。先拒绝抢占已有承诺，再从日常轮中出发。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var near=World.world.tiles_list.First(t=>t.Type.ground && t.isSameIsland(ground) && !t.Type.block &&
+    Math.Abs(ground.x-t.x)+Math.Abs(ground.y-t.y)==5);
+var walker=World.world.units.createNewUnit("human",near,pAdultAge:true,pSpawnWithItems:false);
+World.world.units.checkContainer();
+walker.addNutritionFromEating(100,true);walker.finishScale();walker.setHealth(walker.getMaxHealth());
+var owner=walker.GetExtend();
+Check(!owner.HasCultisys<Xian>(),"试验需要未修仙的居民");
+var remote=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&Math.Abs(t.x-ground.x)+Math.Abs(t.y-ground.y)>65);
+var mentor=Human(remote,2,"闻松");
+mentor.Base.setHealth(1);
+owner.E.AddRelation(new MasterApprenticeRelation{Master=mentor.E,ApprenticeTime=(float)World.world.getCurWorldTime()});
+var kind=T("OpportunityWorld").GetNestedType("Prize",F);
+var lot=Call(events,"SeedTreasure",ground,Enum.Parse(kind,"Stone"),2,47);
+WorldWakanService.SetClean(ground.tile_id,50);
+for(int j=0;j<13;j++)Call(events,"Nourish",fortune);
+Check((bool)Read(lot,"Ripe"),"矿未熟");
+var core=typeof(ActorExtend).Assembly;
+var now=(double)core.GetType("Cultiway.Core.Performance.SimulationTime").GetProperty("Now",F).GetValue(null);
+Call(events,"Notice",lot,owner,now);
+Call(events,"Notice",lot,owner,now);
+var inbox=(IDictionary)Read(events,"leads");
+var main=(IList)inbox[walker.id];var indirect=(IList)inbox[mentor.Base.id];
+Check(main.Count==1&&indirect.Count==1&&(double)Read(indirect[0],"Known")>now,"消息重复或没有延迟");
+object Choose(Actor a,int score){
+    object choice=Activator.CreateInstance(core.GetType("Cultiway.Core.ActorAI.WorkChoice"),F,null,new object[]{a.id,0,null,0},null);
+    if(score>0)Call(choice,"Offer","treat",score,Enum.Parse(core.GetType("Cultiway.Core.ActorAI.WorkTier"),"Commitment"));
+    return Call(events,"Consider",a,choice);
+}
+Check(!(bool)Choose(mentor.Base,0)&&!(bool)Choose(walker,1),"不应抢占");
+Check((bool)Choose(walker,0)&&!(bool)Choose(walker,0),"出发或重复认领");
+bool switchWorld=false;
+if(switchWorld){
+    // 行程已认领，尚未开始移动。旧回执只能解占，不得借新世界的时钟延长等待。
+    var travelling=(System.Collections.Generic.HashSet<long>)Read(lot,"Travelling");
+    var id=walker.id;
+    var retry=(double)Read(main[0],"Retry");
+    Check(travelling.Contains(id),"换图前必须已有行程");
+    var beforeSwitch=World.world.map_stats;
+    Config.paused=false;
+    World.world.generateNewMap();
+    await Game.WaitUntil(()=>World.world.map_stats!=beforeSwitch&&WorldboxGame.I.SpiritVeins.IsReady&&!SmoothLoader.isLoading(),3600);
+    Config.paused=true;
+    var fresh=T("OpportunityWorld").GetProperty("Current",F).GetValue(null);
+    Check(!ReferenceEquals(fresh,events)&&!travelling.Contains(id)&&(double)Read(main[0],"Retry")==retry,"跨世界退场");
+    return new{cancelled=id,remaining=travelling.Count};
+}
+Config.paused=false;
+await Game.WaitUntil(()=>(int)Read(lot,"Left")==0||World.world.getCurWorldTime()>now+42,3600);
+Config.paused=true;
+var acquired=owner.GetItems().Any(x=>x.TryGetComponent(out MaterialLot m)&&m.NaturalCode==(int)Read(lot,"Code"));
+Check(acquired,"普通人未拿到该批原物 "+Read(lot,"Left")+" "+Newtonsoft.Json.JsonConvert.SerializeObject(Read(events,"Evolution")));
+return new{traveller=walker.id,acquired,delayed=mentor.Base.id,signals=inbox.Count};

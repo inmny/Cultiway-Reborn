@@ -81,7 +81,7 @@ public class BehCraftArtifact : BehCityActor
                     craftingItem.GetComponent<ItemLevel>() * 10 * TimeScales.SecPerYear;
                 // 带有唯一完整器官的部件只能安装到一件成品上。
                 int outputCount = craftingItem.HasComponent<ArtifactInlay>() || materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
-                    ? 1 : ArtifactProductionService.ResolveOutputCount(extend, result.YieldMultiplier);
+                    ? 1 : ArtifactProductionService.BatchOutput(result);
                 for (int i = 1; i < outputCount; i++)
                 {
                     Entity clone = ArtifactProductionService.CloneProduct(craftingItem);

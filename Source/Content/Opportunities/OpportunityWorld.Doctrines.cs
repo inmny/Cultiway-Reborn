@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Chronicles;
 using Newtonsoft.Json;
 
@@ -103,6 +104,7 @@ internal sealed partial class OpportunityWorld
             circle.Established = true;
             beacons = null;
             SchoolFact(book.id, version, "School", ground, actor);
+            Contribute(actor.GetExtend(), FortuneUse.Study);
         }
     }
 

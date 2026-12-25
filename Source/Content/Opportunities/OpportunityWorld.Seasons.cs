@@ -108,13 +108,14 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>同一事实产生地图消息和可追查的史册记录。</summary>
-    private void Announce(string name, WorldTile at)
+    private long Announce(string name, WorldTile at, long cause = 0)
     {
-        if (at == null || !WorldChronicle.Active) return;
+        if (at == null || !WorldChronicle.Active) return 0;
         var time = World.world.getCurWorldTime();
         var where = new HistoryStamp(time, WorldCalendar.Year(time), x: at.x, y: at.y);
-        WorldChronicle.Book.Append(new Fact(where, "Phenomenon", new[] { new Witness("area:" + Cell(at), "", "place") }, name, major: true));
+        long id = WorldChronicle.Book.Append(new Fact(where, "Phenomenon", new[] { new Witness("area:" + Cell(at), "", "place") }, name, cause: cause <= WorldChronicle.Book.Total ? cause : 0, major: true)).Id;
         Notify(WorldLogs.LogPhenomenon, name, at, "", "", name.StartsWith("Sky/", StringComparison.Ordinal));
+        return id;
     }
 
     internal bool During(Epoch flag) => (Evolution.Age & flag) != 0;

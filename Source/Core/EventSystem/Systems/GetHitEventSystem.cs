@@ -48,6 +48,7 @@ public class GetHitEventSystem : GenericEventSystem<GetHitEvent>
             if (attacker.isRekt()) attacker = null;
         }
 
+        using var budget = new FortuneAction.Binding(evt.Opportunity);
         using (DamageResolutionContext.Enter(evt.DamageOrigin, evt.SourceScopeId))
         {
             var element = evt.Element;

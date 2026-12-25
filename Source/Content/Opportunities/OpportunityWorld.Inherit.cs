@@ -112,7 +112,10 @@ internal sealed partial class OpportunityWorld
             if (bids[i].Person == result.Selected) selected = i;
             if (bids[i].Person == result.Neutral) neutral = i;
         }
-        if (selected < 0 || !commit(selected)) return -1;
+        if (selected < 0) return -1;
+        // 交付会产生学习、分采和供给回执。价款尚未结清时不准这些回执开启第二次抽签。
+        using var deferred = Current.AfterAward();
+        if (!commit(selected)) return -1;
         changed = selected != neutral;
         int payer = chances[selected].Influence > 0 ? selected : neutral;
         for (int i = 0; i < chances.Count; i++) chances[i].Settle(changed && i == payer);

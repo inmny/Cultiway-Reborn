@@ -129,7 +129,8 @@ internal static class ActorJournal
             fate.SkyRatio, fate.LandRatio, fate.SocietyRatio));
         if (OpportunityWorld.Current.Chosen.TryGetValue(actor.id,out var destiny))
             list.Add(Icon("iconCultivation"), T("Mandate") + " · " + (destiny.Source ?? T("MandateBorn")),
-                string.Format(T("MandateDetail"),destiny.Credit, Math.Max(0,destiny.Until-FortuneWorld.Current.Month)));
+                string.Format(T("MandateRoute"), T("Fortune" + (destiny.Direction == 0 ? FortuneUse.Study : destiny.Direction)),
+                    destiny.Credit, Math.Max(0, destiny.Until - FortuneWorld.Current.Month)));
         else list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
         var id = actor.id;
         string action = q.Blessed ? "FortuneUsed" : q.Value >= cap ? "FortuneFull" :
@@ -140,6 +141,13 @@ internal static class ActorJournal
             Fortune.Bless(owner);
             Luck(page,actor);
         });
+        if (destiny != null)
+        {
+            list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
+            list.Add(Icon(seal), T("MandateWork"), string.Format(T("MandateWorkDetail"), destiny.Service));
+        }
+        foreach (var clue in OpportunityWorld.Current.Messages(actor))
+            list.Add(Icon("iconWakan"), T("FortuneTrail"), clue);
         list.Render();
     }
 

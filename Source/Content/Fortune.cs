@@ -21,6 +21,7 @@ public readonly struct Fortune
     private readonly float price, allowed;
     private readonly FortuneUse use;
     private readonly OpportunityWorld.Destiny patron;
+    private readonly FortuneAction action;
     public readonly double Influence;
     public readonly float Capacity;
     public readonly double Environment, Patronage;
@@ -56,6 +57,17 @@ public readonly struct Fortune
         var source = new Fortune(evt.Actor, FortuneUse.Breakthrough);
         var pool = source.organization ?? source.land;
         if (pool != null) pool.Stock.RefillAndMeasure(1 + evt.ToLevel);
+    }
+
+    /// <summary>真实贡献产生有限回馈。归属、地运与个人按比例接收，容量不足的部分消散。</summary>
+    internal static void Repay(ActorExtend owner, double value)
+    {
+        var context = new Fortune(owner, FortuneUse.Study);
+        var q = context.personal;
+        q.Value = Math.Min(context.Capacity, q.Value + (float)(value * .5));
+        owner.E.GetComponent<Qiyun>() = q;
+        context.organization?.Stock.RefillAndMeasure(value * .3);
+        context.land?.Stock.RefillAndMeasure(value * .2);
     }
 
     /// <summary>真死才归还已积累余额，不在降层、附体和迁居时生成遗泽。</summary>
@@ -127,16 +139,17 @@ public readonly struct Fortune
         double luck = personalShare + Environment + Patronage - .016 * personal.Burden;
         if (space == 0) luck += OpportunityWorld.Current.Resonance(actor, kind);
         patron = null;
-        if (kind is FortuneUse.Study or FortuneUse.Discovery or FortuneUse.Breakthrough or FortuneUse.Practice or FortuneUse.Growth &&
+        if (kind is FortuneUse.Study or FortuneUse.Discovery or FortuneUse.Breakthrough or FortuneUse.Practice or FortuneUse.Growth or FortuneUse.Craft &&
             OpportunityWorld.Current.Chosen.TryGetValue(person,out var fate) && fate.Credit>0 && fate.Until>world.Month)
         {
             patron = fate;
-            luck += Math.Min(.32, fate.Credit*.04) * (OpportunityWorld.Element(actor)==fate.Element ? 1 : .6);
+            luck += Math.Min(.32, fate.Credit*.04) * (kind == fate.Direction ? 1 : .65) * (OpportunityWorld.Element(actor)==fate.Element ? 1 : .6);
         }
         double budget = Math.Min(personal.Value, Math.Max(0, .10 * Capacity - personal.Spent));
         if (price >= 20) budget = personal.Value;
         if (luck < 0) budget = personal.Burden;
-        allowed = (float)Math.Min(price, budget);
+        action = kind is FortuneUse.Defense or FortuneUse.Craft ? FortuneAction.Current : null;
+        allowed = action?.Available(person) == false ? 0 : (float)Math.Min(price, budget);
         Influence = Math.Max(-1, Math.Min(1, luck)) * scale * allowed / price;
     }
 
@@ -226,6 +239,7 @@ public readonly struct Fortune
         var experiment = ExperimentSession.Current;
         experiment?.Add("fortune.roll." + use);
         if (!changed) return;
+        action?.Mark(person);
         bool adverse = Influence < 0;
         float cost = allowed;
         if (adverse) result.Burden -= cost;

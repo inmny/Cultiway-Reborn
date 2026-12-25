@@ -1,0 +1,14 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var kind=T("OpportunityWorld").GetNestedType("Prize",F);
+var f=Call(events,"SeedTreasure",ground,Enum.Parse(kind,"Fruit"),2,224);
+var helpers=(IDictionary)Read(f,"Helpers");
+for(long i=10000;i<10024;i++)helpers[i]=i==10000?-1:2;
+var persons=(IEnumerable)Call(events,"Participants",f,10d);
+foreach(var ignored in persons){}
+Check(helpers.Count==1&&(int)helpers[10000L]==-1,"失效占位或重复领取");
+var owner=Human(ground,2,"采药人");
+WorldWakanService.SetClean(ground.tile_id,50);
+for(int j=0;j<12;j++)Call(events,"Nourish",fortune);
+helpers[owner.Base.id]=2;
+Check((bool)Call(events,"Claim",f,owner.Base)&&!(bool)Call(events,"Claim",f,owner.Base),"原件重复");
+return new{released=23,remaining=Read(f,"Left"),history=Read(f,"SourceFact")};

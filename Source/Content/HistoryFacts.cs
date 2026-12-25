@@ -92,7 +92,7 @@ internal static class HistoryFacts
         Item(result.Producer?.Base, result.Product, kind, result.OutputCount, result.FinalLevel.Stage >= 2);
     }
 
-    internal static long Item(Actor actor, Entity item, string kind, int count = 1, bool important = false, Actor recipient = null, long request = 0)
+    internal static long Item(Actor actor, Entity item, string kind, int count = 1, bool important = false, Actor recipient = null, long request = 0, long cause = 0)
     {
         if (!CanWrite(actor) || item.IsNull) return 0;
         var parties = Context(actor);
@@ -113,7 +113,7 @@ internal static class HistoryFacts
                 if (!string.IsNullOrEmpty(lot.Batch) && lot.Batch != material.Parent && parties.Count < 255)
                     parties.Add(new Witness("batch:" + lot.Batch, lot.Part, "ingredient"));
         var purposes = request > 0 ? new[] { new HistoryLink(request, HistoryRelation.Purpose) } : null;
-        return WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, major: important || kind is "Forge" or "Give" or "Inherit" or "Repair", links: purposes)).Id;
+        return WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, cause: cause <= WorldChronicle.Book.Total ? cause : 0, major: important || kind is "Forge" or "Give" or "Inherit" or "Repair", links: purposes)).Id;
     }
 
     internal static void Membership(Actor actor, string kind)

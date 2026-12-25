@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
@@ -129,6 +130,7 @@ public sealed partial class ActionSimulation
             spatialId = spatialActor?.id ?? 0;
             trackSource = sourceTracker;
             this.sourceAvailable = sourceAvailable;
+            damage.Opportunity ??= new FortuneAction();
             Damage = damage;
             Target = target;
             TargetId = target?.data?.id ?? 0;

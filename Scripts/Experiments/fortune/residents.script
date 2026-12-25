@@ -66,7 +66,7 @@ AccessTools.Method(omens,"Record").Invoke(state,new object[]{e,false,20});
 home=patron.current_tile;
 land=FortuneWorld.Current.Land(home);
 land.Stock.Value=land.Stock.Capacity;
-AccessTools.Method(omens,"Newborn").Invoke(state,new object[]{home,id+1,id+100000000,9L,month});
+AccessTools.Method(omens,"Newborn").Invoke(state,new object[]{home,id+1,id+100000000,9L,month,15});
 var chosen=(System.Collections.IDictionary)AccessTools.Field(omens,"Chosen").GetValue(state);
 var selected=chosen.Keys.Cast<long>().Single(key=>key>id && key<id+100000000);
 var people=People.Town(city,"age");

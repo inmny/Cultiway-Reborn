@@ -13,6 +13,12 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "fate_workshop": ("save",),
+    "fate_mandate": ("save",),
+    "fate_seats": ("terrain",),
+    "fate_leads": ("terrain",),
+    "fate_depart": ("terrain",),
+    "fate_actions": ("terrain",),
     "sign_compare": ("save",),
     "sign_plan": ("legacy",),
     "sign_growth": ("terrain",),
@@ -92,12 +98,14 @@ CASES = {
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
+        'fate_depart': 'fate_leads',
         'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
     body = read(HERE / (base + '.script'))
     for flag, selected in (
+        ('switchWorld', key == 'fate_depart'),
         ('study', key == 'sky_study'),
         ('filming', key in ('hunt_reel', 'wounded_reel')),
         ('compete', key == 'rush'),
@@ -249,10 +257,10 @@ def main():
         dev(args.name,"run",entry,"--timeout","780")
     elif args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

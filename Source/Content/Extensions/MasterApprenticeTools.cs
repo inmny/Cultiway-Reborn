@@ -255,7 +255,7 @@ public static class MasterApprenticeTools
         
         // 更新师徒关系
         UpdateRelationAfterTeaching(master, apprentice);
-        OpportunityWorld.Current.Sustain(master,false);
+        if (gainedMastery > currentMastery) OpportunityWorld.Current.Contribute(master, FortuneUse.Study);
         ActorChronicle.Add(apprentice.Base, "Study", cultibook.id, cultibook.Name, person: master.Base);
         
         SectVerifyLog.Log("TeachCultibook", $"master={SectVerifyLog.Actor(master.Base)} apprentice={SectVerifyLog.Actor(apprentice.Base)} cultibook={cultibook.id} gained={gainedMastery:F1} relation={SectVerifyLog.Relation(ModClass.L.MasterApprenticeTypeLibrary.GetOrDefault(apprentice.GetMasterRelation().RelationTypeId))}");

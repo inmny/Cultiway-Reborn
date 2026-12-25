@@ -93,7 +93,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>持久化已选好的小图，不在读取、旋转镜头时重新抽取。</summary>
     internal sealed class Sign
     {
-        public long Id, SkyId;
+        public long Id, SkyId, FactId;
         public Origin Source;
         public Figure[] Parts;
         public double Start;

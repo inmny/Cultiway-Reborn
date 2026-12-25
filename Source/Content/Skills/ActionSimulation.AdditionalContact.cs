@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
@@ -9,9 +10,11 @@ public sealed partial class ActionSimulation
 {
     /// <summary>只在真实命中后抽取至多一个候选，未触发时不抽取候选编号。</summary>
     /// <param name="choice">已经编译的候选资料。</param><param name="result">真实接触结果。</param>
-    private static CompiledConstructionContactOutcome SelectContactOutcome(CompiledConstructionRandomContact choice, ApplyAttackState result)
+    private static CompiledConstructionContactOutcome SelectContactOutcome(CompiledConstructionRandomContact choice, ApplyAttackState result, Actor actor)
     {
-        if (choice?.HasEffect != true || result != ApplyAttackState.Hit || choice.Chance < 1f && !Randy.randomChance(choice.Chance)) return null;
+        if (choice?.HasEffect != true || result != ApplyAttackState.Hit) return null;
+        if (choice.Chance < 1f && !(actor == null ? Randy.randomChance(choice.Chance)
+            : Fortune.Chance(actor.GetExtend(), FortuneUse.Defense, choice.Chance))) return null;
         return choice.Outcomes[Randy.randomInt(0, choice.Outcomes.Count)];
     }
 

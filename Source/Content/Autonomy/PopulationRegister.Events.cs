@@ -185,7 +185,7 @@ internal static partial class PopulationRegister
         if (confirmed && runs.Count>0 && OpportunityWorld.Current.Chosen.Count>0)
             foreach (long key in OpportunityWorld.Current.Chosen.Keys.ToArray())
                 if (runs.Any(run=>key>=run.First && key<run.End) && World.world.units.get(key)==null)
-                    OpportunityWorld.Current.Chosen.Remove(key);
+                    OpportunityWorld.Current.RetireSupport(key);
         if (confirmed && WorldChronicle.Active) ArchiveExperiences(runs);
         foreach (string field in Pages.MutableFields)
         {

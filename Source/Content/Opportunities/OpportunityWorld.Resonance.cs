@@ -236,7 +236,7 @@ internal sealed partial class OpportunityWorld
             var stamp = new HistoryStamp(now, WorldCalendar.Year(now), x: at.x, y: at.y);
             string kind = "Sign" + src.Reason;
             string key = src.Owner < 0 ? "sect:" + -src.Owner : "actor:" + src.Owner;
-            WorldChronicle.Book.Append(new Fact(stamp, "Phenomenon", new[] { new Cultiway.Core.Chronicles.Witness(key, src.Name ?? "", "actor") }, kind, major: tier >= 4));
+            sign.FactId = WorldChronicle.Book.Append(new Fact(stamp, "Phenomenon", new[] { new Cultiway.Core.Chronicles.Witness(key, src.Name ?? "", "actor") }, kind, major: tier >= 4)).Id;
             Notify(WorldLogs.LogPhenomenon, kind, at, src.Name, "", tier >= 4);
         }
         return sign;
@@ -259,6 +259,7 @@ internal sealed partial class OpportunityWorld
         if (plan.Count == 1 && plan[0].Action == Act.Cloud) return;
         var mix = Weave.Compile(plan, 2, 4, 16, (uint)b.Seed);
         mix.Cause = "Sign" + sign.Id;
+        mix.ParentFact = sign.FactId;
         if (!TryBegin(mix.Bind(SkyName(plan), plan), at, fortune, mix)) return;
         sign.SkyId = Skies[Skies.Count - 1].Id;
         Evolution.Charge -= .45;

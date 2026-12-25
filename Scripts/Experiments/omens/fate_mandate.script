@@ -1,0 +1,39 @@
+// 预置天运、需求和已确认的交割回执。观察主动支持、同月去重及未成年期限。
+await Load(@"__SAMPLE__");
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var town=World.world.cities.list.First();
+var person=town.units.First(a=>a.isAlive()&&a.isAdult());
+var owner=person.GetExtend();
+var land=fortune.Land(person.current_tile);
+var chosen=(IDictionary)Read(events,"Chosen");
+var evo=Read(events,"Evolution");
+var age=Read(evo,"Age");
+Put(evo,"Age",Enum.Parse(age.GetType(),"Famine"));
+int paid=0;
+for(int j=0;j<60&&!chosen.Contains(person.id);j++){
+    fortune.Month++;
+    land.Stock.Value=land.Stock.Capacity;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    Call(events,"Contribute",owner,FortuneUse.Craft);
+    var balance=land.Stock.Value;
+    Call(events,"Contribute",owner,FortuneUse.Craft);
+    Check(balance==land.Stock.Value,"重复受益");
+    paid++;
+}
+Check(chosen.Contains(person.id),"没有后天支持");
+var sponsor=chosen[person.id];
+Check((FortuneUse)Read(sponsor,"Direction")==FortuneUse.Craft && (int)Read(sponsor,"Service")>0,"方向和贡献");
+Call(events,"Record",owner,false,20);
+long first=5000000000L;
+long pick=(long)Call(events,"Newborn",person.current_tile,first,first+100000000L,person.subspecies.id,fortune.Month,16);
+Check(pick>=first&&pick<first+100000000L,"出生取号");
+var child=chosen[pick];
+var months=(long)Read(child,"Until")-fortune.Month;
+Check(months==312,"童年耗尽");
+Call(events,"RetireSupport",pick);
+Check(!chosen.Contains(pick),"退场仍有支持");
+var id=person.id;var save=await Save();
+await Load(save);
+chosen=(IDictionary)Read(events,"Chosen");
+Check(chosen.Contains(id)&&(int)Read(chosen[id],"Service")== (int)Read(sponsor,"Service"),"贡献存档");
+return new{paid,id,pick,months,service=Read(sponsor,"Service")};

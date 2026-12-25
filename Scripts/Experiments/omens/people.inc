@@ -28,7 +28,7 @@ Config.paused=true;
 const BindingFlags F=BindingFlags.Static|BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
 object Read(object x,string k)=>x.GetType().GetField(k,F)?.GetValue(x)??x.GetType().GetProperty(k,F)?.GetValue(x);
 void Put(object x,string k,object v)=>x.GetType().GetField(k,F).SetValue(x,v);
-object Call(object x,string k,params object[] v)=>(x?.GetType().GetMethod(k,F)??throw new Exception(k+" "+x?.GetType())).Invoke(x,v);
+object Call(object x,string k,params object[] v)=>(x?.GetType().GetMethods(F).SingleOrDefault(m=>m.Name==k&&m.GetParameters().Length==v.Length)??throw new Exception(k+" "+x?.GetType())).Invoke(x,v);
 Type T(string name)=>typeof(ActorExtend).Assembly.GetType("Cultiway.Content."+name,true);
 void Check(bool ok,string s){if(!ok)throw new Exception(s);}
 async Task Frames(int n=1){for(int i=0;i<n;i++)await Game.NextFrame();}

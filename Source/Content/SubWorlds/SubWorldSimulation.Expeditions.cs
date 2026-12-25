@@ -116,18 +116,18 @@ internal sealed partial class SubWorldSimulation
             var actor = World.world.units.get(report.Key);
             if (actor?.data == null || !CanTravel(manager, actor, point) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
                 !actor.TryGetExtend(out var person) || !LearnedSpellV4Abilities.Available(person)) continue;
-            int distance = Distance(actor.current_tile, point);
-            var choice = new WorkChoice(actor.id, (int)site.Id);
-            int injured = actor.getHealth() * 2 < actor.getMaxHealth() ? 110 : 0;
-            choice.Offer("rest", 28 + injured);
-            int affinity = OpportunityWorld.Element(person) == site.Element ? 18 : 0;
-            var goals = OpportunityWorld.Current.Interest(site, person);
-            int need = (int)(9 * (site.Closed ? goals.Item : Math.Max(goals.Item, goals.Study)));
-            if (affinity > 0 && OpportunityWorld.Current.Chosen.ContainsKey(actor.id)) need += 12;
-            choice.Offer("explore", 78 + affinity + need - distance / 2);
-            if (choice.Selected != "explore") continue;
-            site.Reports[actor.id] = now + 12;
-            if (SendVisitor(manager, space, actor, point)) { site.Travelling.Add(actor.id); slots--; }
+            OpportunityWorld.Current.InviteAt(site, actor, point, now, candidate =>
+            {
+                if (space.Evacuating || space.Clock.IsPaused || manager.Get(site.Space) != space ||
+                    gate == null || !gate.isUsable() || travelling.ContainsKey(candidate.id) ||
+                    !candidate.TryGetExtend(out var guest) || !LearnedSpellV4Abilities.Available(guest) ||
+                    travelling.Values.Count(v => v == site.Space) + manager.GetVisitors(space).Count(v => !space.Animals.ContainsKey(v.Local)) >= 10)
+                    return false;
+                if (!SendVisitor(manager, space, candidate, point)) return false;
+                site.Travelling.Add(candidate.id);
+                site.Reports[candidate.id] = SimulationTime.Now + 12;
+                return true;
+            });
         }
     }
 }

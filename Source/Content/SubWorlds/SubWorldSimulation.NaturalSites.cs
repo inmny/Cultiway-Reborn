@@ -241,8 +241,30 @@ internal sealed partial class SubWorldSimulation
         // 先读当地见闻，再与本人已有承诺、返程风险及材料需求比较。
         long month = FortuneWorld.Current.Month;
         var reports = runtime.Connections?.Reports;
-        Actor best = null;
-        int distance = int.MaxValue, bestScore = int.MinValue;
+        bool Enter(Actor candidate)
+        {
+            if (worlds.Get(runtime.InstanceId) != runtime || runtime.Evacuating || runtime.Clock.IsPaused ||
+                gate == null || !gate.isUsable() || travelling.ContainsValue(runtime.InstanceId) ||
+                worlds.GetVisitors(runtime).Any(v => !runtime.Animals.ContainsKey(v.Local)) ||
+                !candidate.TryReadExtend(out var owner) || !owner.HasCultisys<Xian>() ||
+                owner.GetCultisys<Xian>().CurrLevel < XianLevels.XianBase) return false;
+            void Gather(long local)
+            {
+                OpportunityWorld.Current.Evolution.Expeditions++;
+                if (ContinueBuilding(runtime, candidate, local)) return;
+                if (!ContinueVisit(worlds, runtime, candidate, local)) runtime.TryWithdraw(local);
+            }
+            if (Distance(candidate.current_tile, point) <= 1)
+            {
+                if (!worlds.TryEnter(runtime.InstanceId, candidate) ||
+                    !worlds.TryGetVisitor(candidate.id, out _, out long local)) return false;
+                Gather(local);
+                return true;
+            }
+            if (!SendVisitor(worlds, runtime, candidate, point, Gather)) return false;
+            OpportunityWorld.Current.Evolution.Departures++;
+            return true;
+        }
         var nearby = Finder.getUnitsFromChunk(point, 2, 17).Where(a => a?.asset.civ == true);
         var candidates = reports == null || reports.Count == 0 ? nearby :
             nearby.Concat(reports.Where(x => x.Value > month).Select(x => World.world.units.get(x.Key))).Distinct();
@@ -259,29 +281,9 @@ internal sealed partial class SubWorldSimulation
             if (value == int.MinValue && runtime.Layer?.Doors.Any(d => !d.Sealed && d.Destination == 0) == true)
                 value = 36;
             if (value <= 0) continue;
-            int cost = range / 2;
-            var choice = new WorkChoice(actor.id, (int)month);
-            choice.Offer("rest", actor.isHungry() || actor.getHealthRatio() < .5f ? 200 : 5);
-            choice.Offer("explore", value + (informed ? 18 : 0) - cost);
-            if (choice.Selected != "explore" || choice.Score < bestScore ||
-                choice.Score == bestScore && best != null && actor.id >= best.id) continue;
-            best = actor;
-            bestScore = choice.Score;
-            distance = range;
+            if (actor.isHungry() || actor.getHealthRatio() < .5f) continue;
+            OpportunityWorld.Current.PassageOffer(runtime.InstanceId, actor, point,
+                value + (informed ? 18 : 0), Enter);
         }
-        if (best == null) return;
-        void Gather(long local)
-        {
-            OpportunityWorld.Current.Evolution.Expeditions++;
-            if (ContinueBuilding(runtime, best, local)) return;
-            if (!ContinueVisit(worlds, runtime, best, local)) runtime.TryWithdraw(local);
-        }
-        // 已在门前的访客可直接交接，避免重新寻路期间原版行为把人带离门口。
-        if (distance > 1)
-        {
-            if (SendVisitor(worlds, runtime, best, point, Gather)) OpportunityWorld.Current.Evolution.Departures++;
-        }
-        else if (worlds.TryEnter(runtime.InstanceId, best) && worlds.TryGetVisitor(best.getID(), out _, out long local))
-            Gather(local);
     }
 }

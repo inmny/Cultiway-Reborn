@@ -143,7 +143,15 @@ internal static partial class PopulationRegister
                 candidates.Add((false, row.IdAt(0), i, 0));
                 continue;
             }
-            if (available <= 0 || tasks[i].Students == 0) continue;
+            if (available <= 0) continue;
+            // 被点名的新生儿只占一份有实名的个人记录。启蒙仍须有导师、食物与灵气。
+            if (row.People == 1 && row.Person != 0 && WorldCalendar.Year(World.world.getCurWorldTime()) - row.Year >= Math.Max(5, row.Adult / 2) &&
+                row.Nutrition > 0 && OpportunityWorld.Current.Chosen.ContainsKey(row.IdAt(0)))
+            {
+                candidates.Add((true, row.IdAt(0), i, 0));
+                continue;
+            }
+            if (tasks[i].Students == 0) continue;
             var sample = tasks[i].School;
             foreach (var run in row.Units)
             {
@@ -249,7 +257,20 @@ internal static partial class PopulationRegister
             // 新生儿已有永久编号，显化沿用人物查询的先天资料。未轮到的天赋随编号保留。
             var ordinary = new MemberSample(16, Mix(child.Subspecies, book.Month, 7));
             var newborn = child.Units[0];
-            OpportunityWorld.Current.Newborn(city.getTile(), newborn.First, newborn.End, child.Subspecies,book.Month);
+            long favoured = OpportunityWorld.Current.Newborn(city.getTile(), newborn.First, newborn.End, child.Subspecies, book.Month, child.Adult);
+            if (favoured != 0)
+            {
+                var chosen = child.TakePerson(favoured);
+                Name(book, city, chosen);
+                book.Residents.Add(chosen);
+                if (rarePlaces > 0)
+                {
+                    pendingAdmissions.Add((chosen, null));
+                    rarePlaces--;
+                    places = Math.Max(0, places - 1);
+                }
+                if (child.People <= 0) continue;
+            }
             // 只抽取一段有界的显化候选，不能在没有空位或罕见资质时扫描亿人。
             long length = newborn.End - newborn.First;
             long budget = Math.Min(length, 4096L * rarePlaces + 32L * places);
@@ -257,6 +278,7 @@ internal static partial class PopulationRegister
             for (long n = 0; n < budget && (rarePlaces > 0 || places > 0); n++)
             {
                 long id = newborn.First + (first + n) % length;
+                if (id == favoured) continue;
                 bool gifted = child.PersonalSeed(id) % 2048 == 0 ||
                     Core.Components.Qiyun.Potential(World.world.map_stats.life_dna,id) >= 180;
                 if (gifted ? rarePlaces == 0 : places == 0 || ordinary.Offset(id) != 0) continue;

@@ -1,0 +1,30 @@
+// 一人、一招、百个触点。比较真实抽样、余额和偏转次数，观察画面不能改变这些值。
+var actor=Human(ground,2,"陆衡");
+var q=Qiyun.Read(actor,out var cap);
+q.Value=cap;
+actor.E.GetComponent<Qiyun>()=q;
+double start=fortune.Turned;
+var binding=typeof(FortuneAction).GetNestedType("Binding",F);
+IDisposable Enter(FortuneAction context)=>(IDisposable)Activator.CreateInstance(binding,F,null,new object[]{context},null);
+var volley=new FortuneAction();
+for(int j=0;j<100;j++){
+    using(Enter(volley))Fortune.Chance(actor,FortuneUse.Defense,.5);
+}
+var hits=fortune.Turned-start;
+Check(hits<=1&&Qiyun.Read(actor,out _).Sequence==q.Sequence+100,"行动额度或取号");
+double cases=0,rolled=0;
+for(int k=0;k<10000;k++){
+    if(k%1000==0)await Game.NextFrame();
+    q=Qiyun.Read(actor,out cap);q.Value=cap;q.Spent=0;actor.E.GetComponent<Qiyun>()=q;
+    double prior=fortune.Turned;
+    using(Enter(new FortuneAction())){
+        Fortune.Chance(actor,FortuneUse.Craft,.1);
+        int n=ArtifactProductionService.ResolveOutputCount(actor,1.4f);
+        Check(n==1||n==2,"数量越界");
+        if(n==2)rolled++;
+    }
+    Check(fortune.Turned-prior<=1,"一炉重复扣费");
+    cases+=fortune.Turned-prior;
+}
+Check(cases>0&&rolled>3800&&rolled<7000,"无偏转或数量偏离");
+return new{hits,cases,rolled};

@@ -2122,10 +2122,11 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
                 return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f, damage: settled);
         }
         CastAuthority exchangeOwner = running.Owner(node);
+        using var opportunity = new Cultiway.Core.FortuneAction.Binding(exchangeOwner.Damage.Opportunity);
         ApplyContactExchange(exchangeOwner.IsLive ? exchangeOwner.Actor : null, target, impact.Exchange, result, strength);
         if (generation != worldGeneration || target.data?.id != targetId || !target.isAlive() || !target.hasHealth())
             return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f, damage: settled);
-        CompiledConstructionContactOutcome outcome = SelectContactOutcome(impact.RandomContact, result);
+        CompiledConstructionContactOutcome outcome = SelectContactOutcome(impact.RandomContact, result, exchangeOwner.IsLive ? exchangeOwner.Actor : null);
         bool additionalDamage = false;
         if (result == ApplyAttackState.Hit)
         {

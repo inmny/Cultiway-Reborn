@@ -107,6 +107,8 @@ internal static partial class PopulationRegister
 
     /// <summary>在调度边界统一分配，避免每次出生遍历所有城市。</summary>
     private static long registered;
+    /// <summary>主图调度边界的最近一次实际居民数，含分段人口。</summary>
+    internal static long CensusTotal => registered;
     private static int townCount;
     private static int OnRoll(City city)
     {
@@ -244,6 +246,8 @@ internal static partial class PopulationRegister
     {
         if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
         nativeBorn++;
+        OpportunityWorld.Current.Newborn(child.city.getTile(), child.id, child.id + 1,
+            child.subspecies?.id ?? 0, FortuneWorld.Current.Month, (int)Math.Ceiling((double)(child.subspecies?.age_adult ?? 1)));
         if (Core.Chronicles.WorldChronicle.CanWrite(child))
         {
             var family = Core.Chronicles.WorldChronicle.Context(child);

@@ -30,12 +30,17 @@ internal sealed partial class OpportunityWorld
         public float Stored;
         public bool Ripe;
         public Dictionary<long, int> Helpers = new();
+        /// <summary>一个成熟期内只试一次远处辨认。近身者仍能看到实物。</summary>
+        public HashSet<long> Witnesses = new(), Hidden = new();
         [JsonIgnore] internal WorldTile Ground => World.world.tiles_list[Tile];
         [JsonIgnore] internal NaturalForm Form => new(Code);
         [JsonIgnore] internal double Next;
         [JsonIgnore] internal readonly HashSet<long> Travelling = new();
         [JsonIgnore] internal double Signal;
         public double Decide;
+        /// <summary>离场人员仅保留短时工时。已领资格随实物存续，不能重复认领。</summary>
+        public Dictionary<long, double> Attendance = new();
+        public long SourceFact;
         [JsonIgnore] private string part;
         /// <summary>批次使用的部位键。不会因语言、头像或库存顺序变化而改变。</summary>
         [JsonIgnore] internal string Part => part ??= "sky." + Kind;
@@ -182,9 +187,27 @@ internal sealed partial class OpportunityWorld
     internal DepositLot SeedTreasure(WorldTile tile, Prize kind, int element, int seed)
     {
         if (kind == Prize.None || tile == null || Finds.Count >= 64 || Finds.Any(f => f.Tile == tile.tile_id)) return null;
+        // 地运影响真实可用的结构候选。没有地运时沿用第一份，不会复制矿体。
         var rng = new System.Random(seed & int.MaxValue);
         bool mineral = kind is Prize.Blank or Prize.Fragment or Prize.Stone or Prize.Flame;
         var form = NaturalForm.Create(mineral, rng.Next(5), rng.Next(5), rng.Next(5), rng.Next(5), rng.Next(5), rng.Next(16));
+        var region = FortuneWorld.Current.Land(tile);
+        if (region != null)
+        {
+            double influence = region.Stock.Value < .25 ? 0 : region.Full * .5;
+            var sample = new FortuneSample(World.world.map_stats.life_dna, 0, tile.tile_id, seed, 516, influence);
+            int mark = tile.isFrozen() || tile.neighbours.Any(t => t.Type.ocean) ? 1 :
+                tile.isOnFire() || tile.neighbours.Any(t => t.Type.lava) ? 3 : 2;
+            if (sample.Chance(.18, out bool changed))
+            {
+                form = form.Evolve(mark);
+                if (changed)
+                {
+                    region.Stock.Take(.25);
+                    Testing.SimulationLab.Active?.Session.Add("omen.germination");
+                }
+            }
+        }
         int imprint = kind switch { Prize.Flame => 3, Prize.Spring => 1, Prize.Blank => 2, _ => 1 + rng.Next(3) };
         var lot = new DepositLot
         {
@@ -218,7 +241,9 @@ internal sealed partial class OpportunityWorld
         }
         if (at == null || !at.Type.ground || at.Type.block) return;
         var lot = SeedTreasure(at, sky.Rule.Prize, sky.Rule.Element, sky.Seed);
-        if (lot != null && sky.Receipt != null) sky.Receipt.Deposit = lot.Kind.ToString();
+        if (lot == null) return;
+        lot.SourceFact = sky.FactId;
+        if (sky.Receipt != null) sky.Receipt.Deposit = lot.Kind.ToString();
     }
 
     private void Nourish(FortuneWorld world)
@@ -242,8 +267,9 @@ internal sealed partial class OpportunityWorld
             int mark = at.isFrozen() || at.neighbours.Any(t => t.Type.ocean) ? 1 : at.isOnFire() || at.neighbours.Any(t => t.Type.lava) ? 3 : 0;
             if (mark != 0 && f.Form.Latest != mark) f.Code = f.Form.Evolve(mark).Code;
             sources = null;
+            f.Hidden.Clear(); f.Witnesses.Clear();
             f.Ripe = true; Evolution.Awakened++;
-            Announce(f.Kind.ToString(), at);
+            f.SourceFact = Announce(f.Kind.ToString(), at, f.SourceFact);
         }
     }
 
@@ -300,7 +326,9 @@ internal sealed partial class OpportunityWorld
         sources = null;
         f.Left--; f.Helpers[id] = -1;
         Evolution.Gathered++;
-        HistoryFacts.Item(actor, piece, "Gather");
+        HistoryFacts.Item(actor, piece, "Gather", cause: f.SourceFact);
+        // 实际采到新来源才记发现。交付需求方的贡献在交接成功时另算。
+        Contribute(actor.GetExtend(), FortuneUse.Discovery);
         if (participants == null || participants.Count == 1 || !Convene(f, actor, piece, participants))
             Autonomy.SupplyOrders.Offer(actor, piece);
         return true;
@@ -335,12 +363,35 @@ internal sealed partial class OpportunityWorld
         long id = person.id;
         if (lot.Travelling.Count >= 4 || lot.Travelling.Contains(id) ||
             !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, person, lot.Ground)) return false;
-        if (!MainWorldActorTasks.Instance.TryJourney(person, lot.Ground, true, result =>
+        // 取物资格按两格检查。实际寻路可选倾近人的相邻安全点，避开矿体与新建筑。
+        var destination = lot.Ground;
+        int best = int.MaxValue;
+        foreach (var tile in lot.Ground.neighbours)
+        {
+            if (tile == null || tile.Type.block || tile.Type.damage_units || tile.hasBuilding() ||
+                tile.isOnFire() || !tile.Type.ground || !tile.isSameIsland(person.current_tile)) continue;
+            int distance = DistanceTo(person, tile);
+            if (distance >= best) continue;
+            destination = tile;
+            best = distance;
+        }
+        int generation = SimulationTime.Generation;
+        if (!MainWorldActorTasks.Instance.TryJourney(person, destination, true, result =>
         {
             lot.Travelling.Remove(id);
-            if (result != ActorTaskResult.Completed || !ReferenceEquals(this, Current) || lot.Left <= 0 ||
+            // 换图清空任务时旧时钟可能已经解绑。只释放原行程，不能向新一代世界写入重试与工时。
+            if (!SimulationTime.IsBound || SimulationTime.Generation != generation || !ReferenceEquals(this, Current)) return;
+            if (result != ActorTaskResult.Completed)
+            {
+                Testing.SimulationLab.Active?.Session.Add("omen.journey." + result);
+                if (leads.TryGetValue(id, out var list))
+                    foreach (var clue in list)
+                        if (clue.Lot == lot) clue.Retry = SimulationTime.Now + 16;
+            }
+            if (result != ActorTaskResult.Completed || !Finds.Contains(lot) || lot.Left <= 0 ||
                 person?.data == null || person.id != id || !Near(lot, person) ||
                 lot.Helpers.Count >= 24 && !lot.Helpers.ContainsKey(id) || lot.Helpers.GetValueOrDefault(id) < 0) return;
+            lot.Attendance[id] = SimulationTime.Now;
             lot.Helpers[id] = Math.Max(2, lot.Helpers.GetValueOrDefault(id));
             lot.Next = 0;
             Evolution.Arrived++;
@@ -356,7 +407,19 @@ internal sealed partial class OpportunityWorld
         workers.Clear();
         workers.AddRange(lot.Helpers.Keys);
         foreach (long id in workers)
-            if (World.world.units.get(id) is { } member && Near(lot, member)) yield return member;
+        {
+            if (lot.Helpers[id] < 0) continue;
+            var member = World.world.units.get(id);
+            if (Near(lot, member)) lot.Attendance[id] = now;
+            else if (!lot.Travelling.Contains(id) && (member?.data == null || !member.isAlive() ||
+                     !lot.Attendance.TryGetValue(id, out double last) || now - last > 12))
+            {
+                lot.Helpers.Remove(id);
+                lot.Attendance.Remove(id);
+            }
+        }
+        foreach (long id in workers)
+            if (lot.Helpers.GetValueOrDefault(id) >= 0 && World.world.units.get(id) is { } member && Near(lot, member)) yield return member;
         if (now < lot.Signal) yield break;
         lot.Signal = now + (lot.Ripe ? 8 : 16);
         int radius = lot.Ripe ? (lot.Left == 1 ? 56 : 38) : 23;
@@ -379,21 +442,22 @@ internal sealed partial class OpportunityWorld
             if (f.Left <= 0 || f.Next > now || f.Stored < f.Need * .7f) continue;
             f.Next = now + 8;
             seekers.Clear();
-            int free = 4;
+
             foreach (var actor in Participants(f, now))
             {
                 if (actor?.data == null || sides.ContainsKey(actor.id) || !actor.asset.civ || actor.has_attack_target || !actor.isAdult() ||
                     ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
-                    !actor.TryReadExtend(out var owner) || !owner.HasCultisys<Xian>() || f.Helpers.GetValueOrDefault(actor.id) < 0 || !Needs(owner, f)) continue;
+                    !actor.TryGetExtend(out var owner) || f.Helpers.GetValueOrDefault(actor.id) < 0 || !Needs(owner, f)) continue;
                 f.Next = now + 2;
                 if (Near(f, actor))
                 {
                     if (f.Helpers.Count >= 24 && !f.Helpers.ContainsKey(actor.id)) continue;
+                    f.Attendance[actor.id] = now;
                     int done = f.Helpers.GetValueOrDefault(actor.id);
                     if (done >= 0) f.Helpers[actor.id] = Math.Min(12, done + 1);
                     if (f.Helpers[actor.id] >= 2) seekers.Add(actor);
                 }
-                else if (free > 0 && Visit(f, actor)) free--;
+                else if (!f.Travelling.Contains(actor.id) && SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, f.Ground)) Notice(f, owner, now);
                 if (seekers.Count >= 10) break;
             }
             if (!f.Ripe || seekers.Count == 0) { seekers.Clear(); continue; }
@@ -412,5 +476,6 @@ internal sealed partial class OpportunityWorld
             AwardIndex(tickets, chances, 0, f.Id, f.Left, i => Collect(f, seekers[i], seekers), out _);
             chances.Clear(); seekers.Clear();
         }
+        ReviewLeads(now);
     }
 }

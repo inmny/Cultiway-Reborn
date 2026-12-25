@@ -377,10 +377,14 @@ internal sealed partial class WorldSpellCast
         return true;
     }
 
+    /// <summary>同招所有部件共享，每个承受者最多一次有效偏转。</summary>
+    private FortuneAction fortuneAction;
+
     /// <summary>同一份攻击提交到所属空间。延迟确认仍需原目标在场。</summary>
     internal void QueueHit(SpellEffectContext context, GetHitEvent damage, float scale,
         SpellEvent? recipient = null, bool report = true)
     {
+        damage.Opportunity ??= fortuneAction ??= new FortuneAction();
         SpellEvent hit = recipient ?? context.Result;
         Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
         if (Local == null)
@@ -401,6 +405,7 @@ internal sealed partial class WorldSpellCast
                 return false;
             }
             using var origin = DamageResolutionContext.Enter(damage.DamageOrigin, damage.SourceScopeId);
+            using var budget = new FortuneAction.Binding(damage.Opportunity);
             var settled = ResolveLocal(Local, target, damage.Damage * scale, damage.Element,
                 damage.AttackerPowerLevel ?? CasterPower, hit.Point, LocalCaster);
             confirm(report ? WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot) : default);
