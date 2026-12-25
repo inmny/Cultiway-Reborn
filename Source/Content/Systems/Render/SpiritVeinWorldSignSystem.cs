@@ -52,6 +52,7 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
         {
             if (ModClass.I.SubWorldManager.FocusedInstanceId == null)
                 OmenDrawing.Weather(map ? horizon : ground, map ? horizon : signsAbove, light, OpportunityWorld.Current, map);
+            OmenDrawing.DrawSigns(map ? horizon : ground, map ? horizon : signsAbove, light, OpportunityWorld.Current, map);
             if (map) OmenDrawing.Horizon(horizon,OpportunityWorld.Current,(float)(World.world.getCurWorldTime()%6283.1853));
             else OmenDrawing.Draw(drawing,signsAbove);
         }

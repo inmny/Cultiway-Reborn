@@ -12,6 +12,22 @@ object Probe(int total)
     var args=new object[]{fortune,true};
     var prepared=(Array)select.Invoke(events,args);
     var cost=new double[160];
+    var signs=(IList)Read(events,"Signs");
+    signs.Clear();
+    var show=events.GetType().GetMethod("Show",F);
+    var source=events.GetType().GetNestedType("Origin",F);
+    var batch=Enumerable.Range(1,4096).Select(i=>{
+        var x=Activator.CreateInstance(source);
+        Put(x,"X",model.current_position.x); Put(x,"Y",model.current_position.y);
+        Put(x,"Rank",1); Put(x,"Owner",(long)i);Put(x,"Seed",i);
+        return new object[]{x,World.world.getCurWorldTime()};
+    }).ToArray();
+    var burst=System.Diagnostics.Stopwatch.StartNew();
+    foreach(var v in batch)show.Invoke(events,v);
+    burst.Stop();
+    Check(signs.Count==1&&(int)Read(signs[0],"Voices")==64,"局部上限失效");
+    int bytes=System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(signs));
+    signs.Clear();
     var timer=new System.Diagnostics.Stopwatch();
     for(int i=0;i<cost.Length;i++){
         timer.Restart();
@@ -22,7 +38,7 @@ object Probe(int total)
     }
     Array.Sort(cost);
     Check(actors==World.world.units.Count,"不显化");
-    return new{total,count=prepared.Length,actors,median=cost[80],p95=cost[151]};
+    return new{total,count=prepared.Length,actors,bytes,burstMs=burst.Elapsed.TotalMilliseconds,median=cost[80],p95=cost[151]};
 }
 var before=Probe((int)read.Invoke(null,new object[]{city}));
 var now=World.world.getCurWorldTime();

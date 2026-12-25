@@ -50,18 +50,21 @@ internal sealed partial class OpportunityWorld
         internal bool Twin => Sun && Moon;
         internal bool Wet => Rain >= 0 && steps[Rain].Material == Matter.Water;
 
-        internal static bool Allows(Act action, Act? input) => action switch
+        internal static bool Allows(Act action, Act? input)
         {
-            Act.Sphere => input == null,
-            Act.Occlude => input == Act.Sphere,
-            Act.Split => input is null or Act.Sphere or Act.Cloud or Act.Ribbon,
-            Act.Pour => input is Act.Cloud or Act.Split or Act.Sphere,
-            Act.Arc => input is Act.Cloud or Act.Split or Act.Align,
-            Act.Scatter => input is null or Act.Align or Act.Split,
-            Act.Cloud => input is null or Act.Sphere,
-            Act.Align or Act.Ribbon or Act.Mist => input == null,
-            _ => false
-        };
+            if (!input.HasValue) return action is Act.Sphere or Act.Split or Act.Scatter or Act.Cloud or Act.Align or Act.Ribbon or Act.Mist;
+            var need = action switch
+            {
+                Act.Occlude => Port.Occludable,
+                Act.Split => Port.Rupture,
+                Act.Pour => Port.Rain,
+                Act.Arc => Port.Lightning,
+                Act.Scatter => Port.Fragments,
+                Act.Cloud => Port.Condense,
+                _ => Port.None
+            };
+            return (Provides(input.Value) & need) != 0;
+        }
 
         internal Score(params Cue[] source)
         {

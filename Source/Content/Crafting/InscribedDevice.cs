@@ -203,6 +203,9 @@ internal static partial class InscribedDevices
         device.NextAt = Math.Max(device.NextAt, SimulationTime.Now + .5);
         item.AddComponent(device);
         if (consume) stock.DeleteEntity();
+        if (!extending && !mobile && device.Deployment == 1)
+            OpportunityWorld.Current.Witness(owner, OpportunityWorld.Change.Create,
+                OpportunityWorld.Icon.Seal, 2, 0, item);
         return true;
     }
 

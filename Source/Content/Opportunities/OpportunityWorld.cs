@@ -57,6 +57,7 @@ internal sealed partial class OpportunityWorld
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         RegisterGroups();
+        RegisterSigns();
         ActorExtend.DamageSettled += (victim, source, lost, _, _) =>
         {
             if (source != null && source.isActor() && lost > 0)
@@ -71,6 +72,8 @@ internal sealed partial class OpportunityWorld
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
             _ => Current, (_, value) => Current = value, value =>
             {
+                if (value.Signs.Count > 32) throw new System.IO.InvalidDataException("在途异象过多");
+                foreach (var sign in value.Signs) sign.Validate();
                 if (value.Skies.Count > 3 || value.Finds.Count > 64 || value.Skies.Any(s => s.Rule == null || s.Plan.Count == 0 ||
                     s.Tile < 0 || s.Tile >= MapBox.width * MapBox.height || s.Hits < 0 || s.Hits > s.Count) ||
                     value.Finds.Any(f => f.Tile < 0 || f.Tile >= MapBox.width * MapBox.height || !f.Form.Valid || f.Need <= 0 || f.Left < 0))

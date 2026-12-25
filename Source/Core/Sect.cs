@@ -52,11 +52,16 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         return getUnits().CountValidChildren() + Content.Autonomy.PopulationRegister.RestingMembers(id, false);
     }
 
+    /// <summary>正式创建、传位和撤销的唯一通知。读档恢复不重发。</summary>
+    internal enum Transition { Founded, Succeeded, Ended }
+    internal static event System.Action<Sect, Actor, Transition> Changed;
+
     public override void triggerOnRemoveObject()
     {
         if (Chronicles.WorldChronicle.Active && data != null)
             Chronicles.WorldChronicle.Book.Append(new Chronicles.Fact(Chronicles.WorldChronicle.Stamp(null), "End",
                 new[] { new Chronicles.Witness("sect:" + id, name) }, major: true));
+        Changed?.Invoke(this, null, Transition.Ended);
         Content.Autonomy.PopulationRegister.DisbandSect(id);
         ReleaseMembers();
         SectTreasureService.Release(this);
@@ -118,6 +123,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
             $"created sect={SectVerifyLog.Sect(this)} founder={SectVerifyLog.Actor(founder)} doctrine={data.DoctrineCultibookId ?? "null"} members={countUnits()} scriptures={data.ScriptureBookIDs.Count}");
         WorldLogUtils.LogSectFounded(this, founder);
         Content.HistoryFacts.Membership(founder, "Found");
+        Changed?.Invoke(this, founder, Transition.Founded);
     }
 
     public override void loadData(SectData pData)
@@ -401,6 +407,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         SectVerifyLog.Log("Succession", $"sect={SectVerifyLog.Sect(this)} leader={SectVerifyLog.Actor(nextLeader)}");
         WorldLogUtils.LogSectSuccession(this, nextLeader);
         Content.HistoryFacts.Membership(nextLeader, "Succeed");
+        Changed?.Invoke(this, nextLeader, Transition.Succeeded);
         return true;
     }
 

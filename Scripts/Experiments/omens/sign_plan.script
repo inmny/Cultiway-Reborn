@@ -1,0 +1,51 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var type=T("OpportunityWorld");
+Type Inner(string key)=>type.GetNestedType(key,F);
+object Choice(string kind,string label)=>Enum.Parse(Inner(kind),label);
+var signs=(IList)Read(events,"Signs");
+signs.Clear();
+object Origin(int id,int rank){
+    var src=Activator.CreateInstance(Inner("Origin"));
+    Put(src,"Rank",rank);Put(src,"Seed",id);Put(src,"Owner",(long)id);
+    Put(src,"X",ground.x+.5f);Put(src,"Y",ground.y+.5f);
+    Put(src,"Form",Choice("Icon","Pearl"));Put(src,"Name","试炼");
+    return src;
+}
+double now=World.world.getCurWorldTime();
+Check(Call(events,"Show",Origin(1,0),now)==null,"零强度");
+var one=Origin(1,2);
+var s=Call(events,"Show",one,now);
+Check(s!=null&&Call(events,"Show",Origin(1,2),now)==null,"重复提交");
+Check(Call(events,"Show",Origin(2,2),now)==null&&(int)Read(s,"Voices")==1,"合流");
+var smith=Human(ground,2,"沈青玄");
+var weapon=Sword(smith);
+var forged=Call(events,"Witness",smith,Choice("Change","Create"),Choice("Icon","Relic"),3,0,weapon);
+var shape=(ArtifactAppearance)Read(Read(forged,"Source"),"Item");
+var actual=weapon.GetComponent<ArtifactAppearance>();
+Check(shape.GetCacheKey()==actual.GetCacheKey()&&!ReferenceEquals(shape.parts,actual.parts),"器身没有冻结");
+var rich=Origin(3,4);
+Put(rich,"Spirit",1f);Put(rich,"Heat",1f);
+Check((float)Call(rich,"Merit",0)>(float)Call(one,"Merit",0),"响应评价");
+for(int i=3;i<100;i++)Call(events,"Show",Origin(i,4),now);
+Check(signs.Count==3,"局部上限");
+var compose=Inner("Arrangement").GetMethod("Compose",F);
+Array Plan(int seed,int locks=0,Array prior=null)=>(Array)compose.Invoke(null,new object[]{rich,seed,4,locks,prior});
+string Describe(Array parts)=>Newtonsoft.Json.JsonConvert.SerializeObject(parts);
+var basis=Plan(0);
+var reference=Enumerable.Range(0,128).Select(k=>Describe(Plan(k))).ToArray();
+var parallel=new string[128];
+await Task.Run(()=>Parallel.For(0,128,k=>parallel[k]=Describe(Plan(k))));
+Check(reference.SequenceEqual(parallel)&&reference.Distinct().Count()>60,"并行或差异");
+for(int i=1;i<=64;i++){
+    var varied=Plan(i,1|4,basis);
+    Check(basis.Length==varied.Length,"层数");
+    for(int j=0;j<basis.Length;j++)
+        foreach(string key in new[]{"Form","Layout","Count","Mount","Parent","Link","Size","Lag"})Check(Read(varied.GetValue(j),key).Equals(Read(basis.GetValue(j),key)),key);
+    Put(s,"Parts",varied);Call(s,"Validate");
+}
+var bad=Plan(34);var child=bad.GetValue(1);Put(child,"Link",1);bad.SetValue(child,1);
+Put(s,"Parts",bad);
+bool rejected=false;
+try{Call(s,"Validate");}catch(TargetInvocationException err)when(err.InnerException is System.IO.InvalidDataException){rejected=true;}
+Check(rejected,"循环引用");signs.Clear();
+return new{stages="1–8",unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};

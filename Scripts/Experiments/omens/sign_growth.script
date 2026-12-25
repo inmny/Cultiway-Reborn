@@ -1,0 +1,33 @@
+// 只预备属性与恢复消耗。境界成功、失败、过渡消息均由正式进阶路径决定。
+var signs=(IList)Read(events,"Signs");
+var rows=new List<object>();
+foreach(string name in new[]{"Xian","Magic","Knight"})
+{
+    signs.Clear();
+    var actor=World.world.units.createNewUnit("human",ground,pAdultAge:true,pSpawnWithItems:false);
+    World.world.units.checkContainer();
+    var hero=actor.GetExtend();
+    hero.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,3f,1f,1f,1f,0f,1f,0f});
+    BaseCultisysAsset system=name=="Xian"?Cultisyses.Xian:name=="Magic"?Cultisyses.Magic:Cultisyses.Knight;
+    if(name=="Xian"&&!hero.HasCultisys<Xian>())hero.NewCultisys(Cultisyses.Xian);
+    if(name=="Magic"&&!hero.HasCultisys<Magic>())hero.NewCultisys(Cultisyses.Magic);
+    if(name=="Knight"&&!hero.HasCultisys<Knight>())hero.NewCultisys(Cultisyses.Knight);
+    actor.setStatsDirty();actor.updateStats();
+    int from=system.GetCurrentLevel(hero), tries=0;
+    string reason="";
+    while(tries++<96 && system.GetCurrentLevel(hero)==from)
+    {
+        if(name=="Xian")hero.GetCultisys<Xian>().wakan=actor.stats[BaseStatses.MaxWakan.id];
+        if(name=="Magic")hero.GetCultisys<Magic>().spirit=actor.stats[BaseStatses.MaxSpirit.id];
+        if(name=="Knight")hero.GetCultisys<Knight>().vigor=actor.stats[BaseStatses.MaxVigor.id];
+        var res=system.TryAdvanceNaturally(hero);
+        reason=res.Code+"/"+res.Reason;
+        if(system.GetCurrentLevel(hero)==from)Check(signs.Count==0,name+" 进阶未成已有独立异象");
+    }
+    int level=system.GetCurrentLevel(hero);
+    Check(level>from&&signs.Count==1,name+" "+reason+" "+level+" "+signs.Count);
+    var source=Read(signs[0],"Source");
+    Check((long)Read(source,"Owner")==actor.id,"非本人");
+    rows.Add(new{name,from,level,attempts=tries-1,form=Read(source,"Form").ToString()});
+}
+return rows;

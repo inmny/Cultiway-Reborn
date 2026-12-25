@@ -132,7 +132,7 @@ public sealed partial class Narrator
             ? "在" + place : "";
         if (f.Kind=="Lineage")
             return ("Cultiway.News."+f.Subject).Localize().Replace("$place$", f.Role("work").Name).Replace("$actor$",name);
-        if (f.Kind=="Phenomenon") return Phenomenon(f.Subject);
+        if (f.Kind=="Phenomenon") return Phenomenon(f.Subject).Replace("$actor$",name);
         if (f.Kind=="Pact") return name + where + "与同道订下分宝之约";
         if (f.Kind=="Breach") return name + where + "为夺宝而背盟";
         if (f.Kind=="Raid") return name + where + "出手截夺遗宝";

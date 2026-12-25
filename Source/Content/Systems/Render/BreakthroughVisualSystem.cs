@@ -27,7 +27,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
     {
         var manager = BreakthroughVisualManager.Instance;
         bool draw = manager.Enabled && MapBox.isRenderGameplay();
-        float delta = Tick.deltaTime > 0f ? Tick.deltaTime : Time.deltaTime;
+        float delta = Mathf.Max(0f, Tick.deltaTime);
         drawing.Begin();
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {

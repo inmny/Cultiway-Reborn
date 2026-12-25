@@ -12,6 +12,10 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "sign_plan": ("legacy",),
+    "sign_growth": ("terrain",),
+    "sign_show": ("terrain","save"),
+    "sign_links": ("save","legacy","door","fund"),
     "activity_handoff": ("save",),
     "practice_days": ("save",),
     "farm_days": ("save",),
@@ -107,7 +111,7 @@ def script(key, recipe=None):
             body = body.replace('    var rule=forms.GetValue(index);',
                 '    law.toggle(pages[results.Count]["disasters"]?.ToObject<bool>()??prior);\n    var rule=forms.GetValue(index);')
             body = body.replace('await Frames(6);', '}finally{law.toggle(prior);}\nawait Frames(6);')
-    parts = (read(HERE / (part + '.inc')) for part in ('people', *CASES[key]))
+    parts = (read(HERE / (part + '.inc')) for group in ('people', *CASES[key]) for part in (("terrain","legacy") if group=="legacy" else (group,)))
     prefix = ''.join(parts)
     if 'score' in CASES[key]:
         raw = read(recipe or HERE / 'sky-mixes.json')

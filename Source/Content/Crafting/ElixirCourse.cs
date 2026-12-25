@@ -43,6 +43,13 @@ internal readonly struct ElixirProfile
         return kind;
     }
 
+    /// <summary>已离炉的器影只读取表面杂质和缓释结构。</summary>
+    internal ElixirProfile(float impurity, bool sustained) : this()
+    {
+        Impurity = impurity;
+        Sustained = sustained;
+    }
+
     internal ElixirProfile(Entity item)
     {
         if (!item.TryGetComponent(out CraftIngredients batch) || batch.Inputs == null) return;

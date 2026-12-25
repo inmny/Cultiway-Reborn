@@ -1,0 +1,102 @@
+// 以正式遗府交接人物。主图与洞天各保留一场，检查当地时钟、视觉隔离与跨档支付。
+bool recording=false;
+var signs=(IList)Read(events,"Signs");
+signs.Clear();
+var type=T("OpportunityWorld");
+object Key(string k,string v)=>Enum.Parse(type.GetNestedType(k,F),v);
+var traveller=Human(World.world.GetTile(door.x,door.y-1),3,"陆观澜");
+long realm=(long)Read(site,"Space");
+Check((bool)Call(manager,"TryEnter",realm,traveller.Base),"入府");
+var local=Call(events,"Witness",traveller,Key("Change","Rise"),Key("Icon","Portrait"),4,0,default(Entity));
+Check(local!=null&&(long)Read(Read(local,"Source"),"Space")==realm,"当地人物");
+var clock=Read(space,"Clock");
+var time=Read(clock,"LocalTime");
+Check(Convert.ToDouble(Read(local,"Start"))==Convert.ToDouble(time),"当地时钟");
+var hero=Human(ground,4,"谢遥");
+var made=Sword(hero);
+var state=Read(events,"Evolution");
+Put(state,"LastSky",-200L);
+Put(state,"Charge",2d);
+fortune.Heaven.Drawn=0;
+fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+int before=(int)Read(events,"PublishedNotices");
+double paid=Convert.ToDouble(Read(state,"Paid"));
+object main=null;
+for(int attempt=0;attempt<10;attempt++)
+{
+    main=Call(events,"Witness",hero,Key("Change","Create"),Key("Icon","Relic"),4,0,made);
+    Check(main!=null,"器物");
+    var log=(WorldLogMessage)Read(events,"LastNotice");
+    Check(log.asset_id==WorldLogs.LogPhenomenon.id&&log.special1=="SignCreate"&&log.special2==hero.Base.getName()
+        &&log.x==ground.x&&log.y==ground.y,"公告身份和位置");
+    Check(Cultiway.Core.Chronicles.WorldChronicle.Book.Read("actor:"+hero.Base.id).Any(f=>
+        f.Kind=="Phenomenon"&&f.Subject=="SignCreate"&&f.At.X==ground.x&&f.At.Y==ground.y),"史册身份和位置");
+    Put(main,"Start",World.world.getCurWorldTime()-(float)Read(main,"Duration")*.47);
+    Call(events,"AdvanceSigns");
+    if((long)Read(main,"SkyId")>0) break;
+    signs.Remove(main);
+    made=Sword(hero);
+}
+long link=(long)Read(main,"SkyId");
+double due=Convert.ToDouble(Read(state,"Paid"));
+Check(link>0&&due>paid,"未响应 "+link+"/"+paid+"/"+due);
+var sky=((IList)Read(events,"Skies")).Cast<object>().Single(x=>(long)Read(x,"Id")==link);
+Check((string)Read(Read(sky,"Receipt"),"Cause")=="Sign"+Read(main,"Id"),"缘起丢失");
+Check((int)Read(events,"PublishedNotices")>before,"无公告");
+for(int i=0;i<8;i++)Call(events,"AdvanceSigns");
+Check(due==Convert.ToDouble(Read(state,"Paid")),"重复支付");
+Focus(ground,14);
+await Frames(18);
+Check(Read(main,"Paint")!=null&&Read(local,"Paint")==null,"主图可见性");
+var cached=Read(main,"Paint");
+await Frames(8);
+Check(ReferenceEquals(cached,Read(main,"Paint")),"重复建图");
+var snapshot=await Save();
+long id=(long)Read(main,"Id"),second=(long)Read(local,"Id");
+string Encode(object x)=>Newtonsoft.Json.JsonConvert.SerializeObject(x);
+string plan=Encode(Read(main,"Parts"));
+var body=made.GetComponent<ArtifactAppearance>().GetCacheKey();
+await Load(snapshot);
+signs=(IList)Read(events,"Signs");
+main=signs.Cast<object>().Single(x=>(long)Read(x,"Id")==id);
+local=signs.Cast<object>().Single(x=>(long)Read(x,"Id")==second);
+Check((long)Read(Read(local,"Source"),"Space")==realm && Read(Read(local,"Source"),"Face")!=null,"归属丢失");
+Check(((ArtifactAppearance)Read(Read(main,"Source"),"Item")).GetCacheKey()==body&&plan==Encode(Read(main,"Parts")),"器形改变");
+Call(events,"AdvanceSigns");
+Check((long)Read(main,"SkyId")==link&&due==Convert.ToDouble(Read(Read(events,"Evolution"),"Paid")),"重付");
+var bytes=System.Text.Encoding.UTF8.GetByteCount(Encode(signs));
+space=Call(manager,"Get",realm);
+var here=Read(local,"Source");
+Call(manager,"LocateHistory",realm,(int)(float)Read(here,"X"),(int)(float)Read(here,"Y"));
+MoveCamera.instance.forceZoom(21);
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"inside");
+System.IO.Directory.CreateDirectory(dir);
+var frames=new List<float>();
+Put(local,"Start",Convert.ToDouble(Read(Read(space,"Clock"),"LocalTime"))-3.5d);
+Put(main,"Paint",null);
+await Frames(24);
+Check(Read(local,"Paint")!=null&&Read(main,"Paint")==null,"洞天可见性 "+Read(manager,"FocusedInstanceId"));
+if(recording)
+{
+    bool previous=Config.ui_main_hidden;
+    Config.ui_main_hidden=true;
+    World.world.console.Hide();
+    Tooltip.hideTooltipNow();
+    Config.paused=false;
+    float begin=Time.unscaledTime;
+    while(Time.unscaledTime-begin<6 && signs.Contains(local)){
+        if(frames.Count==0||Time.unscaledTime-frames.Last()>.039f){
+            Screen.Capture(System.IO.Path.Combine(dir,frames.Count.ToString("D5")+".png"));
+            frames.Add(Time.unscaledTime);
+        }
+        await Game.NextFrame();
+    }
+    Config.paused=true;
+    Config.ui_main_hidden=previous;
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"times.json"),Newtonsoft.Json.JsonConvert.SerializeObject(
+        new{frames,marks=new[]{new{index=20,start=0,end=frames.Count}}}));
+}
+Screen.Capture(System.IO.Path.Combine(dir,"local.png"));
+await Frames(4);
+Call(manager,"FocusMainWorld");
+return new{realm,id,second,link,actual=due-paid,bytes,cache=true,dir};

@@ -77,3 +77,12 @@ Cultiway.News.Sky.Water,甘霖,Rain
 Cultiway.News.Sky.Nectar,帝流浆,Celestial Nectar
 Cultiway.News.Sky.Ice,冰霰,Hail
 Cultiway.News.Migration,洞天崩塌，大兽逃入附近山野。,A great beast fled into the wilds as its home collapsed.
+Cultiway.News.SignRise,$actor$破境之际，灵光映彻四野。,Radiance surrounds $actor$ on the threshold of a new realm.
+Cultiway.News.SignCreate,$actor$造物初成，天光照影。,A new creation shines forth in the hands of $actor$.
+Cultiway.News.SignFound,$actor$开山，云气在山门上空凝聚。,Clouds gather above the new gates of $actor$.
+Cultiway.News.SignFlourish,$actor$道脉兴盛，山门异彩重现。,Splendor returns to the flourishing halls of $actor$.
+Cultiway.News.SignInherit,$actor$传位，道统显化于山门之上。,The lineage of $actor$ shines above its new leader.
+Cultiway.News.SignDecline,$actor$势衰，山门灵光渐黯。,The light of $actor$ begins to fade.
+Cultiway.News.SignFall,$actor$山门已散，余辉渐熄。,The last light of $actor$ goes out.
+Cultiway.News.SignAwaken,$actor$初开灵智，山野为之一动。,The wilderness stirs as $actor$ awakens.
+Cultiway.News.SignTransform,$actor$血脉蜕变，异影随之而生。,A new form appears in the wake of $actor$.
