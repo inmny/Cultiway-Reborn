@@ -164,19 +164,10 @@ public static partial class WorldInfluence
         if (!Allows(WorldImpact.Surface) || power <= 0f || tile.Type.road && !Allows(WorldImpact.Roads) ||
             tile.Type.farm_field && !Allows(WorldImpact.Crops)) return null;
         double now = World.world.getCurWorldTime();
-        if (material == Fire && tile.isTemporaryFrozen() && !tile.Type.fast_freeze && tile.canBeUnFrozen())
-        {
-            tile.unfreeze(tile.health);
-            if (!tile.isFrozen()) return "thaw";
-        }
+        if (Relieve(tile, material == Fire, material is Wood or Water or Yang, false))
+            return material == Fire ? "thaw" : "extinguish";
         if (material is Wood or Water or Yang)
         {
-            if (tile.isOnFire() || burning.ContainsKey(tile))
-            {
-                tile.stopFire();
-                burning.Remove(tile);
-                return !tile.isOnFire() ? "extinguish" : null;
-            }
             if (material == Wood && power >= .75f && Repair(tile)) return "restore";
             if (material == Wood && LivingPlantRestoration.CanApply(tile))
             {
@@ -246,6 +237,24 @@ public static partial class WorldInfluence
             if (CombatScorches.Mark(tile, Clamp(RoundToInt(4 * power), 2, 10)) > 0) return "scorch";
         }
         return null;
+    }
+
+    /// <summary>只提交确认的灭火或解冻。异象沿用地块权限，不进入破坏分支。</summary>
+    internal static bool Relieve(WorldTile tile, bool hot, bool wet, bool respectRules = true)
+    {
+        if (respectRules && (!Allows(WorldImpact.Recover | WorldImpact.Surface) ||
+            tile.Type.wall || tile.top_type?.wall == true || tile.Type.road && !Allows(WorldImpact.Roads) ||
+            tile.Type.farm_field && !Allows(WorldImpact.Crops))) return false;
+        if (hot && (!respectRules || Allows(WorldImpact.Freeze)) && tile.isTemporaryFrozen() &&
+            !tile.Type.fast_freeze && tile.canBeUnFrozen())
+        {
+            tile.unfreeze(tile.health);
+            return !tile.isFrozen();
+        }
+        if (!wet || respectRules && !Allows(WorldImpact.Wet) || !tile.isOnFire() && !burning.ContainsKey(tile)) return false;
+        tile.stopFire();
+        burning.Remove(tile);
+        return !tile.isOnFire();
     }
 
     /// <summary>只冻实际覆盖的水格。原版快速冻结会递归扩到相邻地块。</summary>

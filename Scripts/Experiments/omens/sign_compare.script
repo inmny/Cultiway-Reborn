@@ -5,9 +5,9 @@ System.IO.Directory.CreateDirectory(dir);
 var records=new List<object>();
 bool hidden=Config.ui_main_hidden;
 try{
-foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19,20}){
+foreach(int i in new[]{0,8,81,82,83,9,10,11,17,12,13,14,16,301,302,303,131,132,304,15,151,19,20,1,3,4,5,6,7,171,18,2}){
     if(filter!=""&&!filter.Split(',').Contains(i.ToString()))continue;
-    string source=System.IO.Path.Combine(root,"saves",Math.Max(1,i).ToString());
+    string source=System.IO.Path.Combine(root,"saves",(i switch {81 or 82 or 83=>8,131 or 132=>13,301 or 302 or 303=>2,304=>3,_=>Math.Max(1,i)}).ToString());
     await Load(source);
     Config.paused=true;
     Config.ui_main_hidden=true;
@@ -17,15 +17,53 @@ foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19
     object sign=signs.Last(), src=Read(sign,"Source");
     long id=(long)Read(src,"Space");
     var xy=new Vector2(signs.Average(s=>(float)Read(Read(s,"Source"),"X")),signs.Average(s=>(float)Read(Read(s,"Source"),"Y")));
+    // 相同的实物换动势，环境对照只在载入的试验副本内布置。
+    if(i is 81 or 82 or 83){
+        var layers=(Array)Read(sign,"Parts");
+        var item=layers.GetValue(0);
+        Put(item,"Motion",Enum.Parse(Read(item,"Motion").GetType(),i==81?"Gather":i==82?"Open":"Rise"));
+        layers.SetValue(item,0);
+    }
+    object storm=null;
+    if(i is 131 or 132 or 301 or 302 or 303 or 304){
+        for(int x=-17;x<=17;x++)
+        for(int y=-13;y<=13;y++){
+            var cell=World.world.GetTile((int)xy.x+x,(int)xy.y+y);
+            if(cell==null||cell.hasBuilding())continue;
+            bool river=(i is 131 or 132)&&Math.Abs(y+3*Math.Sin(x*.2))<6;
+            bool ridge=i==302&&(x*x+y*y)>14&&Math.Abs(x)>4;
+            cell.setTileTypes(river?TileLibrary.shallow_waters:ridge?TileLibrary.mountains:TileLibrary.soil_low,
+                river||ridge?null:i==304?TopTileLibrary.snow_sand:TopTileLibrary.grass_low);
+        }
+        if(i==132){
+            var at=World.world.GetTile((int)xy.x,(int)xy.y);
+            fortune.Heaven.Drawn=0;
+            fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+            fortune.Land(at).Stock.Value=fortune.Land(at).Stock.Capacity;
+            var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+            Check((bool)Call(events,"Launch",forms.GetValue(8),at,fortune),"雷海");
+            storm=((IList)Read(events,"Skies")).Cast<object>().Last();
+        }
+        if(i==304){
+            var layers=(Array)Read(sign,"Parts");
+            for(int n=0;n<layers.Length;n++){
+                var part=layers.GetValue(n);
+                Put(part,"Surface",Enum.Parse(Read(part,"Surface").GetType(),"Ember"));layers.SetValue(part,n);
+            }
+            Put(src,"Ink","fire");
+        }
+        Put(sign,"Paint",null);
+    }
     double now=World.world.getCurWorldTime();
     if(id!=0){
         Call(manager,"LocateHistory",id,(int)xy.x,(int)xy.y);
+        Config.paused=true;
         now=Convert.ToDouble(Read(Read(Call(manager,"Get",id),"Clock"),"LocalTime"));
         xy+=((Rect)Call(manager,"WorldBounds",id)).min;
     }else Call(manager,"FocusMainWorld");
     float size=(float)Read(sign,"Radius");
     var center=new Vector3(xy.x,xy.y+(i==0?3:size*.41f),0);
-    int count=i==0?200:96;
+    int count=i==0?160:80;
     var camera=MoveCamera.instance;
     float Zoom(float t){
         if(i==0)return Mathf.Lerp(94,17,.5f-.5f*Mathf.Cos(2*Mathf.PI*t));
@@ -57,9 +95,13 @@ foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19
     float maxDelta=0;
     Vector2? fixedCenter=null;
     bool modern=Read(sign,"Span")!=null;
+    var projections=new HashSet<object>();
+    int geometry=0,joints=0;
     for(int k=-3;k<count;k++){
         float t=Mathf.Max(0,k)/(count-1f);
+        if(id!=0)now=Convert.ToDouble(Read(Read(Call(manager,"Get",id),"Clock"),"LocalTime"));
         foreach(var s in signs) Put(s,"Start",now-(i==0?.54:t)*(float)Read(s,"Duration"));
+        if(storm!=null) Put(storm,"Start",Convert.ToDouble(T("OpportunityWorld").GetProperty("SkyTime",F).GetValue(null))-t*2.0);
         camera.focusOn(center);
         camera.forceZoom(Zoom(t));
         await Game.NextFrame();
@@ -80,8 +122,16 @@ foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19
                 }
                 var land=Read(view,"Ground");
                 if(land!=null)foreach(string key in new[]{"Wet","Leaves","Stone","Structures","Reached"})
-                    if((int)Read(land,key)>0)cover.Add(key);
-                Check((int)Read(Read(view,"Body"),"Count")>1,"缺少部件 "+i);
+                    if((int)Read(Read(view,key)!=null ? view : land,key)>0)cover.Add(key);
+                var assembly=Read(view,"Body");
+                geometry=(int)Read(assembly,"Count");
+                Check(geometry>1,"缺少部件 "+i);
+                if(Read(assembly,"Groups") is int groups)
+                {
+                    joints=groups;
+                    var picture=Read(assembly,"Image");
+                    if(picture!=null)projections.Add(picture);
+                }
             }
             sample.Add(new{k,z,map=MapBox.isRenderMiniMap(),x=p.x,y=p.y,
                 meteor=rock==null?0:rock.mainSprite.transform.position.x,
@@ -94,7 +144,8 @@ foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19
         typeof(BaseEffect).GetField("active",F).SetValue(rock,true);
         typeof(BaseEffect).GetField("active",F).SetValue(wind,true);
     }
-    records.Add(new{i,count,size,maxDelta,cover=cover.ToArray(),seed=Read(src,"Seed"),space=id,forms=((Array)Read(sign,"Parts")).Cast<object>().Select(v=>Read(v,"Form").ToString()).ToArray(),sample});
+    if(joints>0)Check(projections.Count>=(i==0?1:3),"演化停滞 "+i);
+    records.Add(new{i,count,size,maxDelta,geometry,joints,poses=projections.Count,cover=cover.ToArray(),seed=Read(src,"Seed"),space=id,forms=((Array)Read(sign,"Parts")).Cast<object>().Select(v=>Read(v,"Form").ToString()).ToArray(),sample});
     System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"shots.json"),Newtonsoft.Json.JsonConvert.SerializeObject(records));
 }
 }finally{Config.ui_main_hidden=hidden;}

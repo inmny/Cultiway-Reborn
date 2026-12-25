@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals;
+using Cultiway.Core.Performance;
 using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Visuals.WorldEffects;
@@ -15,23 +16,73 @@ internal static partial class OmenDrawing
     /// <summary>一场共用一套投影。所有挂接点按父先子后的次序更新，远景仅略去小部件。</summary>
     private sealed class SignView
     {
-        internal readonly PixelImage[] Images;
+        internal readonly ManifestForm[] Models;
         internal readonly Vector2[] Centers;
         internal readonly Figure[] Plan;
         internal readonly Passage[] Timing;
-        internal readonly SignAssembly Body;
+        internal readonly ManifestForm Body;
         internal readonly SignTerrain Ground;
+        internal int Wet, Leaves, Stone, Structures, Reached;
+        private readonly int[] poses, work;
+        private readonly System.Action<int> project;
 
-        internal SignView(Sign sign)
+        internal SignView(OpportunityWorld world, Sign sign)
         {
             var plan = sign.Parts;
-            Timing = Passage.Compile(plan);
-            Ground = new SignTerrain(sign);
+            Timing = sign.Timeline;
+            Ground = sign.Field;
             Plan = plan;
-            Images = new PixelImage[plan.Length];
+            Models = new ManifestForm[plan.Length];
             Centers = new Vector2[plan.Length];
-            Images[0] = SignArt.Make(sign.Source, plan[0], true, out var owners);
-            Body = new SignAssembly(Images[0], owners, sign.Source, plan[0]);
+            poses = new int[plan.Length];
+            work = new int[plan.Length];
+            project = Project;
+            for (int i = 0; i < plan.Length; i++)
+            {
+                var model = ManifestForm.Resolve(world, sign.Source, plan[i], i == 0);
+                // 锁定方案可能在两处引用相同外观，不能共写姿态寄存器。
+                if (System.Array.IndexOf(Models, model, 0, i) >= 0)
+                    model = new ManifestForm(sign.Source, plan[i], i == 0);
+                Models[i] = model;
+            }
+            Body = Models[0];
+        }
+
+        private void Project(int index)
+        {
+            int i = work[index];
+            Models[i].Project(poses[i]);
+        }
+
+        /// <summary>只并发尚未生成的独立曲面。完成屏障后才求父子挂点，不跨帧占有游戏对象。</summary>
+        internal void Sample(float phase)
+        {
+            int count = 0, catalog = 0;
+            for (int i = 0; i < Models.Length; i++)
+            {
+                poses[i] = Models[i].Select(Timing[i], phase);
+                if (poses[i] < 0) continue;
+                if (Models[i].UsesCatalog) catalog++;
+                else work[count++] = i;
+            }
+            if (count == 0 && catalog == 0) return;
+            var pool = SimulationWorkerPool.Instance;
+            if (catalog == 0)
+            {
+                if (count == 1) Project(0);
+                else pool.RunIndexed(0, count, project);
+                return;
+            }
+            var ticket = count > 0 ? pool.BeginIndexed(0, count, project) : default;
+            try
+            {
+                for (int i = 0; i < Models.Length; i++)
+                    if (poses[i] >= 0 && Models[i].UsesCatalog) Models[i].Project(poses[i]);
+            }
+            finally
+            {
+                if (count > 0) { pool.Wait(ticket); pool.Complete(ticket); }
+            }
         }
     }
 
@@ -66,7 +117,7 @@ internal static partial class OmenDrawing
             float t = sign.Phase(now);
             if (t <= 0 || t >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
             if (sign.Paint is not SignView view || view.Plan != sign.Parts)
-                sign.Paint = view = new SignView(sign);
+                sign.Paint = view = new SignView(world, sign);
             PaintSign(floor, sky, light, sign, view, at, t, grid);
         }
     }
@@ -76,8 +127,9 @@ internal static partial class OmenDrawing
     {
         float a = SmoothStep(0, 1, t * 7) * SmoothStep(0, 1, (1 - t) * 5);
         float span = sign.Span;
-        var hue = SignArt.Tint(view.Plan.Length > 1 && view.Plan[0].Surface == Patina.Natural ? view.Plan[1].Surface : view.Plan[0].Surface);
+        var hue = ManifestForm.Tint(view.Plan.Length > 1 && view.Plan[0].Surface == Patina.Natural ? view.Plan[1].Surface : view.Plan[0].Surface);
         var glow = Color.Lerp(hue, Color.white, .5f);
+        view.Sample(t);
         for (int i = 0; i < view.Plan.Length; i++)
         {
             var part = view.Plan[i];
@@ -89,10 +141,8 @@ internal static partial class OmenDrawing
             }
             var pivot = view.Centers[part.Parent];
             var parent = view.Plan[part.Parent];
-            var axis = part.Parent == 0 ? view.Body.Mount(part.Mount, i % 2 == 0 ? 1 : -1) :
-                part.Mount is Port.Tip or Port.Crown ? Vector2.up * .4f : Vector2.zero;
-            float built = view.Timing[part.Parent].Grow(t);
-            view.Centers[i] = pivot + axis * (parent.Size * span * built);
+            var axis = view.Models[part.Parent].Mount(part.Mount, i % 2 == 0 ? 1 : -1);
+            view.Centers[i] = pivot + axis * (parent.Size * span);
         }
         var top = view.Centers[0];
         int detail = FormDetail.Native(new Bounds(foot, Vector3.one * span), World.world.camera);
@@ -111,7 +161,7 @@ internal static partial class OmenDrawing
             float open = SmoothStep(0, 1, beat.Grow(t)), dissolve = beat.Leave(t);
             if (i == 0)
             {
-                view.Body.Draw(sky, center, foot, width0, beat, t, glow, a * .97f, detail < 2);
+                view.Body.Draw(sky, center, width0, t, Fade(Color.white, a * .97f));
                 Glint(sky, center + view.Body.Crown * width0, glow,
                     a * Pow(Max(0, 1 - Abs(t - beat.Ready) * 11), 2), width0 * .34f);
                 continue;
@@ -119,7 +169,6 @@ internal static partial class OmenDrawing
             float alpha = a * open * (1 - dissolve) * (i == 1 ? .91f : .71f);
             float width = part.Size * span * (.26f + .74f * open) * (1 - .6f * dissolve);
             if (detail == 2 && width * World.world.camera.pixelHeight / (2 * World.world.camera.orthographicSize) < 1) continue;
-            var image = view.Images[i] ??= SignArt.Make(sign.Source, part, false, out _);
             float extent = part.Motion switch
             {
                 Gesture.Open => .13f + .87f * open,
@@ -159,7 +208,7 @@ internal static partial class OmenDrawing
                     p = Vector2.Lerp(p, foot, dissolve * dissolve);
                 float turn = part.Layout == Spread.Fan ? -x * 79 : part.Layout == Spread.Spiral ? angle * Rad2Deg - 90 : 0;
                 float size = width * (.88f + .19f * Cos(j * 4.1f)) * Min(1, 9f / count);
-                sky.Stamp(image, p, size, Fade(Color.white, alpha * (.8f + .18f * depth)), turn);
+                view.Models[i].Draw(sky, p, size, t, Fade(Color.white, alpha * (.8f + .18f * depth)), turn);
                 if (detail < 2 && i == 1 && (open < 1 || dissolve > 0))
                 {
                     var source = part.Motion == Gesture.Gather ? p : foot;

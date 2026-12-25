@@ -116,14 +116,7 @@ internal sealed partial class OpportunityWorld
                     float converted = WorldWakanService.AddClean(id, used);
                     if (log != null) log.Rinsed += converted;
                 }
-                if (Has(Gift.Charge)) MineralDeposits.ChargeCell(ground);
-                if (MineralDeposits.CanMine(ground.building))
-                {
-                    var form = MineralDeposits.Read(ground.building);
-                    int mark = Has(Gift.Hot) ? 3 : Has(Gift.Wet) ? 1 : 0;
-                    if (form.Valid && mark != 0 && form.Latest != mark)
-                        ground.building.data.set(NaturalForm.Key, form.Evolve(mark).Code);
-                }
+                Temper(ground, Has(Gift.Charge), Has(Gift.Hot), Has(Gift.Wet));
             }
         // 只看局部实际在场者。先取小批次再提交变化，避免生灵转换改写遍历中的集合。
         if (Has(Gift.Growth | Gift.Wild | Gift.Insight))
@@ -136,12 +129,7 @@ internal sealed partial class OpportunityWorld
                     var kind = PlantHarvest.Kind(person);
                     if (kind == null) continue;
                     float gain = WorldWakanService.WithdrawClean(person.current_tile.tile_id, PlantHarvest.Need(person, kind));
-                    PlantHarvest.Feed(person, kind, gain);
-                    if (gain > 0)
-                    {
-                        PlantEvolution.Record(person, 12);
-                        Remember(sky, person.current_tile, Trace.Fed);
-                    }
+                    if (FeedPlant(person, kind, gain) > 0) Remember(sky, person.current_tile, Trace.Fed);
                     continue;
                 }
                 if (!person.TryReadExtend(out var owner)) continue;
@@ -167,6 +155,27 @@ internal sealed partial class OpportunityWorld
         if (Has(Gift.Dirty)) tide.Loss = Math.Min(60, tide.Loss + .75);
         Remember(sky, tile, contact);
         Evolution.Delivered++;
+    }
+
+    private static float FeedPlant(Actor plant, PlantHarvest.Species kind, float gained)
+    {
+        if (gained <= 0) return 0;
+        PlantHarvest.Feed(plant, kind, gained);
+        PlantEvolution.Record(plant, 12);
+        return gained;
+    }
+
+    /// <summary>天象与局地异象共用矿脉的实际演化规则。</summary>
+    private static void Temper(WorldTile ground, bool charge, bool hot, bool wet)
+    {
+        if (charge) MineralDeposits.ChargeCell(ground);
+        if (MineralDeposits.CanMine(ground.building))
+        {
+            var form = MineralDeposits.Read(ground.building);
+            int mark = hot ? 3 : wet ? 1 : 0;
+            if (form.Valid && mark != 0 && form.Latest != mark)
+                ground.building.data.set(NaturalForm.Key, form.Evolve(mark).Code);
+        }
     }
 
     /// <summary>本体在孕育时确定，受环境二次分化。物性、画稿及后续采收读取同一个构造码。</summary>

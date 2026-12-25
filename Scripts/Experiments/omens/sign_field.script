@@ -1,0 +1,74 @@
+// 异象全部走正式落点与当地时间交割。受控布置植株、原矿和受益人，以世界相位逐格拍摄。
+var folder=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"field");
+System.IO.Directory.CreateDirectory(folder);
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+Call(manager,"FocusMainWorld");
+var list=(IList)Read(events,"Signs");
+var origin=T("OpportunityWorld").GetNestedType("Origin",F);
+var score=WorldboxGame.I.SpiritVeins;
+var vein=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.hasBuilding()&&t.x>24&&t.y>24&&t.x<MapBox.width-24&&t.y<MapBox.height-24)
+    .OrderByDescending(t=>score.GetLongTermSupplyScore(t.tile_id)).First();
+var elder=Human(vein,3,"林青");
+var plant=World.world.units.createNewUnit(Actors.Plant.id,vein,pAdultAge:true);
+World.world.units.checkContainer();
+Config.paused=false;await Frames(10);Config.paused=true;
+foreach(var a in new[]{elder.Base,plant}){
+    a.current_position=vein.pos;a.setCurrentTile(vein);a.updatePos();
+    bool present=false;vein.doUnits(other=>{if(a==other)present=true;});
+    if(!present)vein.addUnit(a);
+}
+var ore=World.world.buildings.addBuilding("mineral_adamantine",ground,pCheckForBuild:false);
+var rules=Cultiway.Content.Combat.SkillV4.WorldInfluence.Rules;
+var prior=rules.Allowed;
+var history=new List<object>();
+bool hidden=Config.ui_main_hidden;
+try{
+    Config.ui_main_hidden=true;World.world.console.Hide();Tooltip.hideTooltipNow();
+    rules.Allowed=Cultiway.Content.Combat.SkillV4.WorldImpactRules.Preset(3).Allowed;
+    foreach(int index in new[]{0,3,7,8,9}){
+        list.Clear();
+        var at=index==8?ground:vein;
+        var src=Activator.CreateInstance(origin);
+        Put(src,"Reason",Enum.Parse(T("OpportunityWorld").GetNestedType("Change",F),"Transform"));
+        string form=index==8?"Peak":index==9?"Pearl":"Tree";
+        Put(src,"Owner",elder.Base.id);Put(src,"Rank",3);Put(src,"Seed",8271);
+        Put(src,"X",at.x+.5f);Put(src,"Y",at.y+.5f);
+        Put(src,"Ink",index==8?"lightning":"wood");
+        Put(src,"Form",Enum.Parse(T("OpportunityWorld").GetNestedType("Icon",F),form));
+        plant.data.set("cultiway.lotus.bloom",Math.Min(1,index/7f));
+        elder.GetCultisys<Xian>().wakan=0;
+        var time=World.world.getCurWorldTime();
+        var sign=Call(events,"Show",src,time);
+        Put(sign,"Answered",true);
+        var code=(int)Read(src,"NaturalCode");
+        Check(index>=8||code!=0&&(int)Read(src,"Growth")==index,"植株阶段 "+index+" 取样 "+code);
+        var duration=(float)Read(sign,"Duration");
+        var camera=MoveCamera.instance;
+        foreach(var point in (Array)Read(Read(sign,"Field"),"Samples")){
+            var pos=(Vector2Int)Read(point,"Cell");WorldWakanService.SetClean(WorldWakanService.GetTileId(pos.x,pos.y),3);
+        }
+        camera.focusOn(new Vector3(at.x,at.y+(float)Read(sign,"Span")*.45f,0));camera.forceZoom(19);
+        await Frames(14);
+        var seen=new HashSet<object>();
+        int vertices=0,parts=0;
+        for(int k=0;k<80;k++){
+            Put(sign,"Start",World.world.getCurWorldTime()-duration*k/80d);
+            Call(events,"AdvanceSigns");
+            await Game.NextFrame();
+            var view=Read(sign,"Paint");
+            if(view!=null){
+                var body=Read(view,"Body");
+                var picture=Read(body,"Image");
+                if(picture!=null)seen.Add(picture);
+                vertices=(int)Read(body,"Count");parts=(int)Read(body,"Groups");
+            }
+            Screen.Capture(System.IO.Path.Combine(folder,index+"-"+k.ToString("D3")+".png"));
+        }
+        var log=Read(sign,"Budget");
+        Check(seen.Count>14&&vertices>20,"形变缺失 "+index+" "+vertices+"/"+seen.Count+" list "+list.Count+" phase "+Call(sign,"Phase",World.world.getCurWorldTime())+" focus "+Read(manager,"FocusedInstanceId")+" camera "+World.world.camera.transform.position+" at "+at.x+","+at.y);
+        if(index==9)Check((float)Read(log,"Vein")>0,"灵脉未导通");
+        if(index==8)Check((int)Read(log,"Changed")>0,"矿脉未改变");
+        history.Add(new{index,form,code,vertices,parts,poses=seen.Count,log=Newtonsoft.Json.JsonConvert.SerializeObject(log)});
+    }
+}finally{Config.ui_main_hidden=hidden;rules.Allowed=prior;}
+return new{folder,history};

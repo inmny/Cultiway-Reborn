@@ -1,0 +1,118 @@
+// 真实城外场地。固定触发来源与时钟，观察同一场在不同供给和地图权限下的真实交割。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var signs=(IList)Read(events,"Signs");
+var hero=Human(ground,3,"明河");
+var sword=Sword(hero);
+Check(hero.EquipArtifact(sword,locked:true,mode:ArtifactEquipMode.Standby,priority:100),"佩器");
+refill();
+void refill(){
+    var stock=new ArtifactStorageState();
+    ArtifactStorageOperations.Configure(ref stock,ArtifactStorageOperations.Wakan,3);
+    if(sword.HasComponent<ArtifactStorageState>())sword.Set(stock);else sword.AddComponent(stock);
+}
+const string key="cultiway.nature.1";
+var plant=World.world.units.createNewUnit(Actors.Plant.id,ground,pAdultAge:true);
+World.world.units.checkContainer();
+Config.paused=false;
+await Frames(12);
+Config.paused=true;
+foreach(var a in new[]{hero.Base,plant}){
+    a.current_position=ground.pos;a.setCurrentTile(ground);a.updatePos();
+    bool present=false;ground.doUnits(other=>{if(a==other)present=true;});
+    if(!present)ground.addUnit(a);
+}
+var type=T("OpportunityWorld");
+object Choice(string k,string value)=>Enum.Parse(type.GetNestedType(k,F),value);
+var rules=Cultiway.Content.Combat.SkillV4.WorldInfluence.Rules;
+var prior=rules.Allowed;
+var rows=new List<object>();
+double now=World.world.getCurWorldTime();
+object Make(int n,string form,string material,WorldTile at){
+    var src=Activator.CreateInstance(type.GetNestedType("Origin",F));
+    Put(src,"Owner",hero.Base.id); Put(src,"Rank",3);Put(src,"Seed",731);
+    Put(src,"Cause",(long)n);Put(src,"Form",Choice("Icon",form));Put(src,"Ink",material);
+    Put(src,"X",at.x+.5f);Put(src,"Y",at.y+.5f);
+    var sign=Call(events,"Show",src,now);
+    Check(sign!=null,"生成 "+n);
+    Put(sign,"Answered",true);
+    return sign;
+}
+WorldTile[] Samples(object sign)=>((Array)Read(Read(sign,"Field"),"Samples")).Cast<object>().Select(p=>(Vector2Int)Read(p,"Cell"))
+    .Select(p=>World.world.GetTile(p.x,p.y)).Where(t=>t!=null).ToArray();
+void Advance(object sign,double phase){
+    Put(sign,"Start",now-(float)Read(sign,"Duration")*phase);
+    Call(events,"AdvanceSigns");
+}
+float Val(object sign,string k)=>(float)Read(Read(sign,"Budget"),k);
+try{
+    foreach(int mode in new[]{0,1,2,3}){
+        signs.Clear();refill();
+        rules.Allowed=Cultiway.Content.Combat.SkillV4.WorldImpactRules.Preset(mode==3?0:3).Allowed;
+        hero.GetCultisys<Xian>().wakan=0;
+        var sign=Make(mode,"Flower","wood",ground);
+        var tiles=Samples(sign);
+        Check(tiles.Distinct().Count()==tiles.Length,"触点重复");
+        foreach(var t in tiles)WorldWakanService.SetClean(t.tile_id,mode==0||mode==1?0:4);
+        if(mode==1)WorldWakanService.SetClean(ground.tile_id,.12f);
+        double before=tiles.Sum(t=>(double)WorldWakanService.GetClean(t.tile_id));
+        Advance(sign,.3);
+        float got=Val(sign,"Draw"),used=Val(sign,"Given");
+        Check(Math.Abs(before-tiles.Sum(t=>(double)WorldWakanService.GetClean(t.tile_id))-used)<.002,"收支");
+        Check(Math.Abs(got-used-Val(sign,"Returned"))<.002,"退回");
+        Check((mode is 0 or 3)?got==0:mode==1?Math.Abs(got-.12f)<.0001:got>1,"供给 "+mode+" "+got);
+        Advance(sign,.95);
+        Check((int)Read(Read(sign,"Budget"),"Touches")==tiles.Length,"波面漏格");
+        Check((int)Read(sign,"Step")==5,"游标");
+        var detail=Newtonsoft.Json.JsonConvert.SerializeObject(Read(sign,"Budget"));
+        for(int i=0;i<4;i++)Call(events,"AdvanceSigns");
+        Check(detail==Newtonsoft.Json.JsonConvert.SerializeObject(Read(sign,"Budget")),"重复付款");
+        if(mode==2){
+            Check(Val(sign,"Herbs")>0 && Val(sign,"People")>0 && Val(sign,"Storage")>0,"未入账 "+detail);
+            Check((int)Read(Read(sign,"Source"),"NaturalCode")!=0,"未取灵植真身");
+            Check(Math.Abs(ArtifactStorageOperations.GetAmount(sword.GetComponent<ArtifactStorageState>(),"wakan")-Val(sign,"Storage"))<.0001,"法宝结算");
+        }
+        rows.Add(new{mode,tiles=tiles.Length,detail});
+    }
+    rules.Allowed=Cultiway.Content.Combat.SkillV4.WorldImpactRules.Preset(3).Allowed;
+    signs.Clear();
+    var at=ground.neighbours.First(t=>!t.hasBuilding());
+    var deposit=World.world.buildings.addBuilding("mineral_adamantine",at,pCheckForBuild:false);
+    deposit.data.get(key,out int initial,0);
+    var mineral=Make(4,"Peak","lightning",at);
+    Check(initial!=0&&(int)Read(Read(mineral,"Source"),"NaturalCode")==initial,"矿物真身");
+    Advance(mineral,.93);
+    deposit.data.get(key,out int charged,0);
+    Check(initial!=charged,"矿物未充能 "+initial+" "+Val(mineral,"Draw"));
+    signs.Clear();
+    var cold=ground.neighbours.First(t=>!t.hasBuilding());
+    var thaw=Make(5,"Pearl","fire",cold);
+    cold.freeze(10000);
+    bool frozen=cold.isTemporaryFrozen();
+    Advance(thaw,.93);
+    Check(frozen&&!cold.isFrozen(),"解冻 "+frozen+" "+cold.isFrozen());
+    signs.Clear();
+    var rain=Make(6,"Star","water",cold);
+    Call(cold,"startFire",true);
+    bool burned=cold.isOnFire();
+    Advance(rain,.93);
+    Check(burned&&!cold.isOnFire(),"淬火 "+burned);
+    signs.Clear();
+    var x=Make(7,"Flower","wood",ground);
+    var y=Make(8,"Peak","wood",ground);
+    foreach(var cell in Samples(x).Concat(Samples(y)))WorldWakanService.SetClean(cell.tile_id,0);
+    WorldWakanService.SetClean(ground.tile_id,.2f);
+    hero.GetCultisys<Xian>().wakan=0;
+    Advance(x,.3);Advance(y,.3);
+    float spent=Val(x,"Given")+Val(y,"Given");
+    Check(Math.Abs(spent-.2f)<.001,"并发透支 "+spent);
+    var id=(long)Read(x,"Id");
+    var saved=await Save();
+    await Load(saved);
+    signs=(IList)Read(events,"Signs");
+    x=signs.Cast<object>().Single(o=>(long)Read(o,"Id")==id);
+    Check((int)Read(x,"Step")==1,"读档游标");
+    float first=Val(x,"Given");
+    Advance(x,.92);
+    Check(Val(x,"Given")==first&&(int)Read(x,"Step")==5,"重放");
+    return new{rows,initial,charged,frozen,burned,spent,first};
+}finally{rules.Allowed=prior;}

@@ -94,7 +94,7 @@ internal static class ArtifactAppearanceRasterizer
     /// <summary>卷册只在选中或转动器身时按原配色重新投影，所有角度共用一种比例。</summary>
     internal static ArtifactAppearancePixelFrame Inspect(ArtifactAppearanceMesh mesh, ArtifactAppearance appearance,
         ArtifactAppearanceTemplateDef template, ArtifactAppearanceCatalog catalog, int size, float turn,
-        float tilt = 0, SemanticBuffer buffer = null)
+        float tilt = 0, SemanticBuffer buffer = null, FormGrowth rig = null)
     {
         var view = template.GetView("inspection");
         var camera = CameraRotation(view?.Camera ?? template.Camera);
@@ -106,7 +106,7 @@ internal static class ArtifactAppearanceRasterizer
         var projection = new ArtifactAppearanceProjection(size, target, Vector3.zero,
             (size - 10) / (2 * TurnRadius(mesh, target, pose)),
             Quaternion.Inverse(orientation) * LightDirection(template.Light), orientation);
-        return Compose(mesh, appearance, catalog, projection, ArtifactAppearanceRenderKind.WorldActive, 1, buffer);
+        return Compose(mesh, appearance, catalog, projection, ArtifactAppearanceRenderKind.WorldActive, 1, buffer, rig);
     }
 
     // 对每个顶点求旋转一周的投影上界。细长器物可以斜放，转到侧面时也不拉近镜头。
@@ -211,7 +211,7 @@ internal static class ArtifactAppearanceRasterizer
         SemanticBuffer layer,
         ArtifactAppearanceCatalog catalog,
         ArtifactAppearanceProjection projection,
-        int sampleScale)
+        int sampleScale, FormGrowth rig)
     {
         int count = face.Points.Length;
         layer.EnsureVertexCapacity(count);
@@ -221,10 +221,13 @@ internal static class ArtifactAppearanceRasterizer
         Vector3 fallbackNormal = FormMath.FaceNormal(face.Points);
         for (int i = 0; i < count; i++)
         {
-            cameraPoints[i] = projection.Rotate(face.Points[i] - projection.Target);
             worldNormals[i] = face.Normals.Length == face.Points.Length
                 ? face.Normals[i]
                 : fallbackNormal;
+            var local = face.Points[i];
+            if (rig != null) local = rig.Move(local, ref worldNormals[i], out _);
+            cameraPoints[i] = projection.Rotate(local - projection.Target);
+            rig?.Track(cameraPoints[i] * (projection.Scale / projection.Size));
             cameraNormals[i] = FormMath.Normalize(
                 projection.Rotate(worldNormals[i]),
                 Vector3.forward);
@@ -355,13 +358,17 @@ internal static class ArtifactAppearanceRasterizer
         ArtifactAppearanceProjection projection,
         ArtifactAppearanceRenderKind kind,
         int sampleScale,
-        SemanticBuffer buffer = null)
+        SemanticBuffer buffer = null, FormGrowth rig = null)
     {
         // 直接深度合成，等深处由槽位层次决定。转动时复用当前窗口的缓冲。
         int width = projection.Size * sampleScale;
         var semantics = buffer != null && buffer.Size == width ? buffer : new SemanticBuffer(width);
         if (semantics == buffer) semantics.Clear();
-        foreach (var face in mesh.Faces) RasterFace(face, semantics, catalog, projection, sampleScale);
+        for (int i = 0; i < mesh.Faces.Length; i++)
+        {
+            rig?.Select(i);
+            RasterFace(mesh.Faces[i], semantics, catalog, projection, sampleScale, rig);
+        }
         if (sampleScale > 1) semantics = DownsampleSemantics(semantics, sampleScale, catalog);
         int size = semantics.Size;
         ApplySurfacePatterns(semantics, catalog);
@@ -386,7 +393,7 @@ internal static class ArtifactAppearanceRasterizer
             appearance,
             catalog,
             size);
-        Color32[] shadow = kind == ArtifactAppearanceRenderKind.Icon
+        Color32[] shadow = rig != null ? Array.Empty<Color32>() : kind == ArtifactAppearanceRenderKind.Icon
             ? new Color32[size * size]
             : BuildShadow(semantics.Materials, size);
         Color32[] composite = Composite(body, emission);

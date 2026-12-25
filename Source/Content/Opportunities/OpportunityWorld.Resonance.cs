@@ -228,6 +228,7 @@ internal sealed partial class OpportunityWorld
             Id = ++SignSequence,
             Parts = Arrangement.Compose(src, src.Seed, tier)
         };
+        if (src.Space == 0 && src.NaturalCode == 0) ObserveNature(sign);
         sign.Validate();
         Signs.Add(sign);
         if (at != null && tier >= 2 && WorldChronicle.Active)
@@ -277,7 +278,7 @@ internal sealed partial class OpportunityWorld
                     if (world.InstanceId == sign.Source.Space) { clock = world.Clock.LocalTime; break; }
             }
             float phase = sign.Phase(clock);
-            if (!sign.Answered && phase >= .4f) Answer(sign);
+            if (double.IsFinite(clock)) AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
         var month = FortuneWorld.Current.Month;

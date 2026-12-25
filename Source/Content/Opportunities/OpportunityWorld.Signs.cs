@@ -66,6 +66,7 @@ internal sealed partial class OpportunityWorld
         public ArtifactAppearance? Item;
         public float Wood, Rock, Wet, Heat, Spirit;
         public int Style, Dragon, Pattern;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int NaturalCode, Growth;
         public Crafting.InscribedNode[] Nodes;
         public MaterialLot[] Materials;
         public int Folded, Lowered;
@@ -100,6 +101,25 @@ internal sealed partial class OpportunityWorld
         public int Strength, Voices;
         public bool Answered;
         [JsonIgnore] internal object Paint;
+        [JsonIgnore] private SignTerrain terrain;
+        [JsonIgnore] private Passage[] timing;
+        [JsonIgnore] private Figure[] compiled;
+        internal SignTerrain Field => terrain ??= new SignTerrain(this);
+        internal Passage[] Timeline
+        {
+            get
+            {
+                if (compiled == Parts) return timing;
+                timing = Passage.Compile(Parts);
+                compiled = Parts;
+                return timing;
+            }
+        }
+        /// <summary>下次需提交的波次及累计回执。绘制与重复读档都不改变它。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int Step;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Exchange Budget;
+        internal float Radiance => Budget == null || Budget.Request <= 0 ? 1 :
+            .79f + .44f * Math.Min(1, Budget.Draw / Budget.Request);
         /// <summary>整场的世界跨度。参数随事件冻结，屏幕像素只影响取样密度。</summary>
         [JsonIgnore] internal float Span => Radius * (.85f + .075f * Strength * Strength);
         /// <summary>计入离开主体的真实驻地端点，仍裁去整个不可见场景。</summary>
@@ -117,7 +137,7 @@ internal sealed partial class OpportunityWorld
         internal float Phase(double now) => (float)Math.Max(0, Math.Min(1, (now - Start) / Duration));
         internal void Validate()
         {
-            if (Source == null || Strength is < 1 or > 5 || Source.Connections?.Length > 16 || Source.Reason is < Change.Rise or > Change.Transform ||
+            if (Step is < 0 or > 5 || Budget != null && !Budget.Valid || Source == null || Source.Growth is < 0 or > 7 || Strength is < 1 or > 5 || Source.Connections?.Length > 16 || Source.Reason is < Change.Rise or > Change.Transform ||
                 Source.Rank is < 1 or > 5 || !double.IsFinite(Start) || !float.IsFinite(Source.X) || !float.IsFinite(Source.Y) || Source.Element is < 0 or > 7 || Parts == null ||
                 Parts.Length is < 1 or > 8 || !(Duration > 0 && Duration <= 60 && Radius > 0 && Radius <= 80))
                 throw new InvalidDataException("异象来源或规模无效");

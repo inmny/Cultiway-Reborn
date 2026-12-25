@@ -150,36 +150,12 @@ var stamp=ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeR
 smith.AddSpecialItem(stamp);
 Made(stamp);
 await Shot("山河印",9);
-var bf=F;
-var workshop=T("Crafting.MaterialWorkshop");
-var facts=T("Semantics.MaterialFacts");
 var owner=Human(Meadow(-13,-8),3,"丹阳");
 var actor=owner.Base;
-Entity Give(ItemShapeAsset shape, string name, string organ = null)
-{
-    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
-    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
-    owner.AddSpecialItem(item);
-    return item;
-}
-
-Entity Process(Entity input, string form, bool expected = true)
-{
-    object[] args =
-    {
-        actor,
-        input,
-        form,
-        null
-    };
-    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
-    Check(result == expected, form + "受理结果异常");
-    return (Entity)args[3];
-}
 // 三味入炉，观察剖面与打开的两瓣丹衣。
-var raw = Give(ItemShapes.Lotus, "寒玉莲");
-var blood = Give(ItemShapes.Blood, "妖血", "yao.heart.warbeast");
-var bud = Give(ItemShapes.Herb, "茶芽", "tea.bud");
+var raw = Give(owner,ItemShapes.Lotus, "寒玉莲");
+var blood = Give(owner,ItemShapes.Blood, "妖血", "yao.heart.warbeast");
+var bud = Give(owner,ItemShapes.Herb, "茶芽", "tea.bud");
 var batch = new[]
 {
     raw,
@@ -193,16 +169,7 @@ Check(pill.HasComponent<Elixir>() && batch.All(i => i.IsNull), "炼制失败");
 Check(signs.Count>0&&Read(Read(signs[0],"Source"),"Materials")!=null,"丹芯缺失");
 await Shot("丹成",10);
 var artisan=Human(Meadow(6,8),2,"墨阵");
-actor=artisan.Base;owner=artisan;
-if(!owner.HasCultisys<Magic>())owner.NewCultisys(Cultisyses.Magic);
-owner.GetCultisys<Magic>().level=4;
-Learn(owner,"v4.fireball");
-new BehCraftTalisman().execute(actor);
-var scroll=owner.GetItems().First(x=>x.HasComponent<Talisman>());
-var ingot=Process(Process(Give(ItemShapes.Crystal,"导灵晶"),"Ingot"),"Tempered");
-signs.Clear();
-Check((bool)T("Crafting.InscribedDevices").GetMethod("Place",F).Invoke(null,new object[]{owner,scroll,ingot,false}),"布阵");
-Check(Read(Read(signs[0],"Source"),"Nodes")!=null,"阵眼");
+Deploy(artisan,signs);
 await Shot("布阵",11);
 var animal=World.world.units.createNewUnit("snake",Meadow(-22,0),pAdultAge:true);
 World.world.units.checkContainer();

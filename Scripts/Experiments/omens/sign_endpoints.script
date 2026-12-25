@@ -1,0 +1,55 @@
+// 布阵使用正式制符、精炼和部署。只预置当地灵气与世界规则。
+var signs=(IList)Read(events,"Signs");
+signs.Clear();
+var rules=Cultiway.Content.Combat.SkillV4.WorldInfluence.Rules;
+var prior=rules.Allowed;
+rules.Allowed=Cultiway.Content.Combat.SkillV4.WorldImpactRules.Preset(3).Allowed;
+try{
+    var owner=Human(ground,3,"辛夷");
+    var actor=owner.Base;
+    var scroll=Deploy(owner,signs);
+    var array=signs[0];
+    Put(array,"Answered",true);
+    WorldWakanService.SetClean(ground.tile_id,0);
+    Config.paused=false;
+    await Frames(5);
+    Config.paused=true;
+    var device=T("Crafting.InscribedDevice");
+    var get=typeof(Entity).GetMethods(F).First(m=>m.Name=="TryGetComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(device);
+    float Stored(){
+        var args=new object[]{null};
+        Check((bool)get.Invoke(scroll,args),"设备失效");
+        return (float)Read(args[0],"Charge");
+    }
+    float Pulse(object sign,string result){
+        var src=Read(sign,"Source");
+        foreach(var point in (Array)Read(Read(sign,"Field"),"Samples")){
+            var pos=(Vector2Int)Read(point,"Cell");WorldWakanService.SetClean(WorldWakanService.GetTileId(pos.x,pos.y),4);
+        }
+        Put(sign,"Start",World.world.getCurWorldTime()-.29d*(float)Read(sign,"Duration"));
+        Call(events,"AdvanceSigns");
+        return Convert.ToSingle(Read(Read(sign,"Budget"),result));
+    }
+    float before=Stored(),actual=Pulse(array,"Devices");
+    Check(actual>0&&Math.Abs(Stored()-before-actual)<.001f,"阵眼未收取 "+actual+"/"+before+"/"+Stored());
+    signs.Clear();
+    var sect=WorldboxGame.I.Sects.newObject();
+    sect.Setup(actor);
+    var tile=ground.neighbours.First(t=>!t.hasBuilding()&&t.Type.ground);
+    var hall=World.world.buildings.addBuilding(Cultiway.Content.Buildings.SectHall.id,tile,pCheckForBuild:false);
+    hall.data.set(Cultiway.Const.BuildingDataKeys.SectID_Long,sect.id);
+    sect.ListBuilding(hall);
+    Check(sect.buildings.Contains(hall),"驻地登记");
+    if(sect.GetResidenceTile()==null)sect.data.ResidenceTileID=tile.tile_id;
+    signs.Clear();
+    var e=T("OpportunityWorld");
+    e.GetMethod("SectChanged",F).Invoke(null,new object[]{sect,actor,Enum.Parse(e.GetNestedType("Change",F),"Inherit")});
+    var passing=signs[0];
+    int entries=((Array)Read(Read(passing,"Source"),"Connections")).Length;
+    float branches=Pulse(passing,"Branches");
+    Check(branches==1,"驻地分流 "+entries+" 实收 "+branches+" owner "+Read(Read(passing,"Source"),"Owner")+" sect "+sect.id+" 地块 "+tile.tile_id+"/"+hall.current_tile.tile_id+" 存活 "+hall.isAlive()+" 余额 "+Read(Read(passing,"Budget"),"Draw"));
+    signs.Clear();
+    sect.triggerOnRemoveObject();WorldboxGame.I.Sects.removeObject(sect);
+    Check(signs.Count==1&&Pulse(signs[0],"Branches")==0,"已散门派仍收取");
+    return new{before,actual,entries,branches};
+}finally{rules.Allowed=prior;}

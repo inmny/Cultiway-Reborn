@@ -1,0 +1,54 @@
+// 调用同一个正式绘制准备入口，不截屏，不含原版主循环或显卡执行。
+await Load(@"__SAMPLE__");
+var signs=(IList)Read(events,"Signs");
+var principal=signs[0];
+var source=Read(principal,"Source");
+var focus=MoveCamera.instance;
+Call(manager,"FocusMainWorld");
+var x=(float)Read(source,"X");var y=(float)Read(source,"Y");
+focus.focusOn(new Vector3(x,y+5,0));focus.forceZoom(36);await Frames(16);
+var brush=T("Visuals.OmenDrawing").GetMethod("DrawSigns",F);
+var layers=brush.GetParameters();
+object Make(int k,params object[] args)=>Activator.CreateInstance(layers[k].ParameterType,F,null,args,null);
+var floor=Make(0,1,false,true);var air=Make(1,-1,false,false);var light=Make(2);
+object[] parameters={floor,air,light,events,false};
+var lights=(IList)Read(light,"lights");
+var reset=floor.GetType().GetMethod("Begin",F);
+var timer=new System.Diagnostics.Stopwatch();
+var counter=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread");
+long Bytes()=>counter==null?0:(long)counter.Invoke(null,null);
+double now=World.world.getCurWorldTime();
+string json=Newtonsoft.Json.JsonConvert.SerializeObject(principal);
+var rows=new List<object>();
+foreach(int count in new[]{1,8,24}){
+    signs.Clear();
+    for(int j=0;j<count;j++){
+        var clone=Newtonsoft.Json.JsonConvert.DeserializeObject(json,principal.GetType());
+        Put(clone,"Id",(long)j+1);var a=Read(clone,"Source");
+        Put(a,"X",x+(j==0?0:(j%6-2)*9f));Put(a,"Y",y+(j==0?0:(j/6-2)*9f));
+        signs.Add(clone);
+    }
+    void Prepare(float phase){
+        for(int j=0;j<count;j++){
+            var q=signs[j];
+            Put(q,"Start",now-(float)Read(q,"Duration")*(double)phase);
+        }
+        reset.Invoke(floor,null);reset.Invoke(air,null);lights.Clear();
+    }
+    var times=new List<double>();long alloc=0;double first=0,cycle=0;
+    for(int k=-1;k<96;k++){
+        Prepare(k<0?.55f:((k%48)+.5f)/48);
+        long before=Bytes();
+        timer.Restart();brush.Invoke(null,parameters);timer.Stop();
+        var bytes=Bytes()-before;
+        if(k<0)first=timer.Elapsed.TotalMilliseconds;
+        else if(k<48)cycle+=timer.Elapsed.TotalMilliseconds;
+        else {times.Add(timer.Elapsed.TotalMilliseconds);alloc+=bytes;}
+        if(k%5==0){await Game.NextFrame();}
+    }
+    times.Sort();
+    Check(signs.Cast<object>().All(v=>Read(v,"Paint")!=null),"漏画");
+    rows.Add(new{count,first,cycle,median=times[24],p95=times[45],average=times.Average(),bytes=alloc/48,saveBytes=System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(signs))});
+}
+signs.Clear();
+return rows;

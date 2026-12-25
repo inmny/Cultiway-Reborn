@@ -80,6 +80,10 @@ var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_
 System.IO.Directory.CreateDirectory(dir);
 var frames=new List<float>();
 Put(local,"Start",Convert.ToDouble(Read(Read(space,"Clock"),"LocalTime"))-3.5d);
+int remoteTile=WorldWakanService.GetTileId((int)(float)Read(here,"X"),(int)(float)Read(here,"Y"));
+float original=WorldWakanService.GetClean(remoteTile);
+Call(events,"AdvanceSigns");
+Check((int)Read(local,"Step")>=1&&original==WorldWakanService.GetClean(remoteTile),"洞天误取主图资源");
 Put(main,"Paint",null);
 await Frames(24);
 Check(Read(local,"Paint")!=null&&Read(main,"Paint")==null,"洞天可见性 "+Read(manager,"FocusedInstanceId"));

@@ -15,8 +15,13 @@ CASES = {
     "sign_compare": ("save",),
     "sign_plan": ("legacy",),
     "sign_growth": ("terrain",),
+    "sign_load": ("save",),
+    "sign_matrix": ("save",),
+    "sign_endpoints": ("terrain","sign_craft"),
+    "sign_field": ("terrain",),
+    "sign_exchange": ("terrain","save"),
     "sign_surface": ("terrain",),
-    "sign_show": ("terrain","save"),
+    "sign_show": ("terrain","save","sign_craft"),
     "sign_links": ("save","legacy","door","fund"),
     "activity_handoff": ("save",),
     "practice_days": ("save",),
@@ -219,10 +224,10 @@ def main():
         dev(args.name,"run",entry,"--timeout","780")
     elif args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('sign_load','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('sign_load','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

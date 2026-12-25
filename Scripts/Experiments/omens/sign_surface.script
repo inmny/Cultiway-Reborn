@@ -19,7 +19,7 @@ var at=((Array)Read(surface,"Samples")).Cast<object>()
 var storage=World.world.buildings.addBuilding("stockpile",at,pCheckForBuild:false);
 Check(storage!=null,"未能放置建筑");
 await Frames(12);
-Check((int)Read(surface,"Structures")>0,"没有检测到场地建筑");
+Check((int)Read(view,"Structures")>0,"没有检测到场地建筑");
 var points=((Vector2[])Read(view,"Centers")).ToArray();
 float size=(float)Read(plan,"Span");
 double paid=Convert.ToDouble(Read(Read(events,"Evolution"),"Paid"));
@@ -30,4 +30,4 @@ foreach(int zoom in new[]{98,79,60,48,35,25,10,32,64,98}){
     Check(storage.isAlive()&&paid==Convert.ToDouble(Read(Read(events,"Evolution"),"Paid")),"回放有副作用");
     count++;
 }
-return new{count,size,parts=Read(Read(view,"Body"),"Count"),buildings=Read(surface,"Structures")};
+return new{count,size,parts=Read(Read(view,"Body"),"Count"),buildings=Read(view,"Structures")};

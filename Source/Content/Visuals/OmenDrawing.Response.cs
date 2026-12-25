@@ -11,43 +11,6 @@ namespace Cultiway.Content.Visuals;
 
 internal static partial class OmenDrawing
 {
-    /// <summary>一处候选垂足。只存当地坐标，实际地表在作用时复查。</summary>
-    private readonly struct Landing(Vector2Int cell, Vector2 point, float distance, int seed)
-    {
-        internal readonly Vector2Int Cell = cell;
-        internal readonly Vector2 Delta = point;
-        internal readonly float Fraction = distance;
-        internal readonly int Seed = seed;
-    }
-
-    /// <summary>固定数目的同心采样，范围随世界规模，不随镜头变化。</summary>
-    private sealed class SignTerrain
-    {
-        internal readonly Landing[] Samples;
-        internal readonly float Radius;
-        internal int Wet, Leaves, Stone, Structures, Reached;
-
-        internal SignTerrain(Sign sign)
-        {
-            Radius = Max(sign.Span * .93f, sign.Radius * 1.36f);
-            int count = 48 + sign.Strength * 18;
-            var list = new List<Landing>(count);
-            var from = new Vector2(sign.Source.X, sign.Source.Y);
-            var seen = new HashSet<Vector2Int>();
-            for (int n = 0; n < count; n++)
-            {
-                int key = unchecked(sign.Source.Seed + n * 179);
-                float a = n * 2.39996f + (sign.Source.Seed & 255) * .025f;
-                Vector2 delta = Orbit(a, Radius * Sqrt((n + .3f) / count), .79f);
-                var tile = Vector2Int.FloorToInt(from + delta);
-                if (!seen.Add(tile)) continue;
-                var p = (Vector2)tile + Vector2.one * .5f - from;
-                list.Add(new Landing(tile, p, Clamp01(p.magnitude / Radius), key & 65535));
-            }
-            Samples = list.ToArray();
-        }
-    }
-
     /// <summary>地面先聚合，主体贯通后余波逐格向外走。只读当前空间，不登记实际伤害。</summary>
     private static void GroundResponse(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
         SignView view, Sign sign, SubWorldGrid grid, Vector2 foot, Vector2 summit, float t, Color tone, int detail)
@@ -61,7 +24,7 @@ internal static partial class OmenDrawing
         float flash = Pow(Clamp01(1 - Abs(t - beat.Ready) * 10), 2);
         float wave = Clamp01((t - beat.Ready) * 2.8f);
         var lit = Color.Lerp(tone, Color.white, .48f);
-        float amount = energy * (.37f + .49f * formed + .3f * flash);
+        float amount = sign.Radiance * energy * (.37f + .49f * formed + .3f * flash);
         light.Add(foot, Vector2.right, r * (.5f + .5f * wave), r * .72f, Color.white * .81f + tone * .51f, amount);
         float width = sign.Span * view.Plan[0].Size;
         var axis = view.Body.Tip;
@@ -96,7 +59,7 @@ internal static partial class OmenDrawing
                 if (f > .94f) ground.Stamp(RealmSeal(sign.Strength), end, 2.6f, Fade(tone, energy * .63f));
             }
         }
-        terrain.Wet = terrain.Leaves = terrain.Stone = terrain.Structures = terrain.Reached = 0;
+        view.Wet = view.Leaves = view.Stone = view.Structures = view.Reached = 0;
         bool marks = WorldInfluence.Allows(WorldImpact.Marks);
         foreach (var hit in terrain.Samples)
         {
@@ -120,17 +83,17 @@ internal static partial class OmenDrawing
             var building = native?.building;
             bool leaves = building?.asset.flora == true;
             bool rock = type.rocks || type.mountains;
-            if (water) terrain.Wet++;
-            if (leaves) terrain.Leaves++;
-            if (rock) terrain.Stone++;
-            if (building != null && !leaves) terrain.Structures++;
+            if (water) view.Wet++;
+            if (leaves) view.Leaves++;
+            if (rock) view.Stone++;
+            if (building != null && !leaves) view.Structures++;
             float d = hit.Fraction;
             Vector2 p = foot + hit.Delta, dir = hit.Delta.normalized;
             float arrive = beat.Ready + .32f * d;
             float pulse = Clamp01(1 - Abs(t - arrive) * 12) * energy;
             float age = Clamp01((t - arrive) * 5.8f);
             float fall = Sin(PI * age);
-            if (pulse > 0) terrain.Reached++;
+            if (pulse > 0) view.Reached++;
             if (water)
             {
                 Reflection(ground, p, hit.Seed, foot, t * 8, amount * .9f, r * .24f, lit, 0, 0);
@@ -159,6 +122,19 @@ internal static partial class OmenDrawing
                     Quaternion.Euler(0, 0, hit.Seed % 360 + age * (leaves ? 250 : 70)));
                 if (water) air.Stamp(Star, q, .27f, Fade(lit, fall));
                 else ground.Stamp(Shade, p, 1.32f, Fade(chip, .44f * fall));
+            }
+            if (terrain.Effects.TryGetValue(cell,out var result))
+            {
+                float start = (result & Trace.Fed) != 0 ? beat.Ready * .48f :
+                    Max(.4f,beat.Ready) + .32f * (Min(2,(int)(3*d))+1)/3;
+                float intake = Clamp01((t - start) * 6);
+                if (intake > 0 && intake < 1)
+                {
+                    var accent = (result & Trace.Ore) != 0 ? Gold : (result & Trace.Fed) != 0 ? lit : Color.white;
+                    var tip = p + Vector2.up * (1.8f * intake);
+                    Glint(air,tip,accent,Sin(PI*intake),1.48f);
+                    Filament(ground,p,tip,.10f,Fade(accent,1-intake));
+                }
             }
             if (hit.Seed % 4 != 0) continue;
             // 牵引起于各自的地块。余势则从主体沿原路径回落。

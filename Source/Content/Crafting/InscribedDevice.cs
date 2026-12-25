@@ -296,6 +296,11 @@ internal static partial class InscribedDevices
         float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
         float taken = scene == null ? WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand) :
             scene.WithdrawClean(point, demand);
+        Receive(ref device, index, now, taken, efficiency);
+    }
+
+    internal static void Receive(ref InscribedDevice device, int index, double now, float taken, float efficiency)
+    {
         if (taken <= 0) return;
         device.Charge = Mathf.Min(device.Capacity, device.Charge + taken * efficiency);
         device.Dissipated += taken * (1f - efficiency);
