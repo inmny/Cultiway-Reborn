@@ -10,7 +10,14 @@ public static class SectScriptureStudyService
     [Hotfixable]
     public static bool TryStudy(Actor actor)
     {
-        if (!SectScriptureStudyPlanner.TryCreatePlan(actor, out SectScriptureStudyPlan plan))
+        SectScriptureStudyPlan plan;
+        if (Core.ControlledTasks.ControlledTaskOrderService.TryTakeExecutionContext(actor.id, out StudySelection.Choice selection))
+        {
+            var book = World.world.books.get(selection.Id);
+            if (!StudySelection.CanStudy(actor, book)) return false;
+            plan = new SectScriptureStudyPlan(book, SectScripturePolicy.GetReadCost(actor, book), 1, 1);
+        }
+        else if (!SectScriptureStudyPlanner.TryCreatePlan(actor, out plan))
         {
             SectVerifyLog.Log("StudyScriptureTask", $"actor={SectVerifyLog.Actor(actor)} result=false reason=no_plan");
             return false;

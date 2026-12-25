@@ -286,6 +286,10 @@ internal static partial class WorldObjectSaveService
             if (entity.TryGetComponent(out ActorBinder actor)) actor.AE.MarkCultiwayStatsDirty();
             if (entity.HasComponent<YuanshenNodeState>()) YuanshenNodeLockService.RegisterNode(entity);
         }
+        // 旧册的技能可能靠后恢复，等全部物件和引用就绪后再转成目录。
+        foreach (var entity in Loaded.Values)
+            if (!entity.IsNull && entity.TryGetComponent(out BookBinder binder)) Content.Knowledge.Scholarship.Upgrade(binder.BE);
+        foreach (var sect in WorldboxGame.I.Sects.list) sect.Scriptures.RefreshStats();
         RemoveUnsupportedSpiritAvatars();
         MagicWebManager.Instance.RestoreWorldSave(pendingLoad.MagicWeb, Resolve, Report);
         RestoreRuntimeIndexes();

@@ -41,6 +41,11 @@ internal static partial class WorldObjectSaveService
         Component<Cultibook>("cultibook");
         Component<Elixirbook>("elixirbook");
         Component<Skillbook>("skillbook");
+        Component<Core.Knowledge.Volume>("book.contents", volume =>
+            Require(volume.Chapters is { Length: > 0 and <= Knowledge.Scholarship.Limit } &&
+                volume.Chapters.All(Knowledge.Scholarship.Valid), "书册目录无效"));
+        Component<Core.Knowledge.StudyNotes>("study.notes", notes =>
+            Require(notes.Entries != null && notes.Entries.All(x => Knowledge.Scholarship.Valid(x) && x.Skill.IsNull), "研读记录无效"));
         Component<Talisman>("talisman");
         Component<MagicScroll>("scroll");
         Component<Crafting.DeviceAttachment>("item.attachment", part => Require(part.Slot is >= 0 and < Crafting.InscribedDevices.SlotCount &&

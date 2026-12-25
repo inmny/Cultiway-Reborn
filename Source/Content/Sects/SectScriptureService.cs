@@ -37,15 +37,13 @@ public static class SectScriptureService
     {
         if (founder == null || founder.isRekt() || founder.language == null) return;
 
-        Book book = World.world.books.NewBook(founder, BookTypes.Cultibook);
+        Book book = World.world.books.WriteCultibookBook(founder, cultibook, Mathf.Max(1f, mastery));
         if (book == null) return;
-
-        BookExtend bookExtend = book.GetExtend();
-        bookExtend.AddComponent(new Cultibook(cultibook.id));
-        bookExtend.AddComponent(cultibook.Level);
-        bookExtend.Master(cultibook, Mathf.Max(1f, mastery));
-        book.data.name = cultibook.Name;
-        sect.Scriptures.Add(book);
+        if (!sect.Scriptures.Add(book))
+        {
+            Knowledge.Scholarship.Discard(book);
+            return;
+        }
         SectVerifyLog.Log("DoctrineBook", $"sect={SectVerifyLog.Sect(sect)} founder={SectVerifyLog.Actor(founder)} book={SectVerifyLog.Book(book)} cultibook={cultibook.id} mastery={mastery:F1}");
     }
 }

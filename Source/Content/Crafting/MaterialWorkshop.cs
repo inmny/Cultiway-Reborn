@@ -185,6 +185,9 @@ internal static partial class MaterialWorkshop
             lot.Units = units;
             lot.Loss = loss;
             lot.Form = kind;
+            lot.Procedure = form;
+            lot.PreviousPart = parent.Part;
+            lot.PreviousForm = parent.Form;
             // 粉碎会截断雷纹，材料已吸收的元素仍能进入墨液和药液。
             lot.Structure = structure | (parent.Structure & (Charged | Cold | MaterialStructure.Heat | Absorbent));
             lot.Activity *= activity;

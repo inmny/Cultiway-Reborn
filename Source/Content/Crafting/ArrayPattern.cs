@@ -180,7 +180,16 @@ internal static partial class InscribedDevices
     }
 
     /// <summary>整阵试排通过后一次替换，不免费造旗，也不重置部件计数。</summary>
-    internal static bool SetPattern(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source, bool move)
+    internal static bool SetPattern(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source, bool move) =>
+        CommitPlan(owner, item, revision, work, source, move, null);
+
+    internal static bool FromDrawing(ActorExtend owner, Entity item, int revision, ArrayDrawing drawing) =>
+        !item.IsNull && item.TryGetComponent(out InscribedDevice device) && device.Nodes.Length == drawing.Flags + 1 &&
+        (drawing.Material == null || device.Material == drawing.Material) &&
+        CommitPlan(owner, item, revision, drawing.Work, drawing.Plan, true, drawing.Offsets);
+
+    private static bool CommitPlan(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source,
+        bool move, InscribedNode[] offsets)
     {
         if (!Usable(owner, item) || pending.ContainsKey(item) || !item.TryGetComponent(out InscribedDevice d) ||
             d.Mobile || d.Owner != owner.Base.id || d.Revision != revision || Spell(item) is not { } spell ||
@@ -215,6 +224,13 @@ internal static partial class InscribedDevices
         if (resize && (d.Focus != null || d.Remaining > 0 || d.Momentum > 0)) return false;
         var previous = d.Field;
         if (move && plan.Layout != ArrayLayout.Free && plan.Radius > RadiusLimit(d, owner, item) + .001f) return false;
+        if (offsets != null)
+        {
+            if (plan.Layout != ArrayLayout.Free || offsets.Length != d.Nodes.Length || offsets[0].Tile() != Vector2Int.zero) return false;
+            var centre = d.Nodes[0].Tile();
+            d.Nodes = offsets.Select(n => n.Shift(centre)).ToArray();
+            if (d.Nodes.Any(n => !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(n))))) return false;
+        }
         d = Project(d, plan, work, move);
         if (move && plan.Layout != ArrayLayout.Free && d.Nodes.Select(node => node.Tile()).Distinct().Count() != d.Nodes.Length)
             return false;

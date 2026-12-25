@@ -70,7 +70,9 @@ public class SectScriptureBookRow : APrefabPreview<SectScriptureBookRow>
         _cover.sprite = SpriteTextureLoader.getSprite("books/book_covers/" + book.data.path_cover);
         _icon.sprite = SpriteTextureLoader.getSprite("books/book_icons/" + actualBookType.path_icons + book.data.path_icon);
         _title.text = book.data.name;
-        _rank.text = GetBookRankText(bookExtend, bookType);
+        var pages = System.Linq.Enumerable.ToArray(Core.Knowledge.Volume.Contents(book));
+        _rank.text = pages.Length == 1 ? Content.Knowledge.Scholarship.Topic(pages[0])?.Name :
+            Content.Knowledge.Scholarship.Format("Count", pages.Length);
         _author.text = GetBookAuthorText(book);
         _happiness.Setup(SpriteTextureLoader.getSprite(HappinessIconPath), book.getHappiness());
         _experience.Setup(SpriteTextureLoader.getSprite(ExperienceIconPath), book.getExperience());
@@ -181,38 +183,6 @@ public class SectScriptureBookRow : APrefabPreview<SectScriptureBookRow>
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
-    }
-
-    private static string GetBookRankText(BookExtend bookExtend, BookTypeAsset bookType)
-    {
-        if (bookExtend.HasComponent<ItemLevel>())
-        {
-            return bookExtend.GetComponent<ItemLevel>().GetName();
-        }
-
-        if (bookType == BookTypes.Cultibook && bookExtend.HasComponent<Cultibook>())
-        {
-            CultibookAsset cultibook = bookExtend.GetComponent<Cultibook>().Asset;
-            return cultibook == null ? GetBookTypeShortName(bookType) : cultibook.Level.GetName();
-        }
-
-        if (bookType == BookTypes.Elixirbook && bookExtend.HasComponent<Elixirbook>())
-        {
-            ElixirAsset elixir = bookExtend.GetComponent<Elixirbook>().Asset;
-            return elixir == null
-                ? GetBookTypeShortName(bookType)
-                : ItemLevel.FromValue(elixir.recipe_context.quality_stage * 9).GetName();
-        }
-
-        return GetBookTypeShortName(bookType);
-    }
-
-    private static string GetBookTypeShortName(BookTypeAsset bookType)
-    {
-        if (bookType == BookTypes.Cultibook) return "功法";
-        if (bookType == BookTypes.Skillbook) return "术法";
-        if (bookType == BookTypes.Elixirbook) return "丹方";
-        return bookType.id.Localize();
     }
 
     private static string GetBookAuthorText(Book book)

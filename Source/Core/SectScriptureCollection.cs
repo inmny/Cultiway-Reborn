@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using Cultiway.Content;
-using Cultiway.Content.Components;
-using Cultiway.Content.Libraries;
+using Cultiway.Abstract;
+using System.Linq;
+using Cultiway.Core.Knowledge;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Utils;
 using Cultiway.Debug;
@@ -46,131 +47,29 @@ public sealed class SectScriptureCollection
         return true;
     }
 
+    /// <summary>按内容而非题名查重。合订本只要补足一章即有收藏价值。</summary>
     private bool Contains(Book book)
     {
-        if (book == null || book.isRekt()) return false;
-
-        BookExtend bookExtend = book.GetExtend();
-        if (book.getAsset() == BookTypes.Cultibook && bookExtend.HasComponent<Cultibook>())
-        {
-            return Contains(bookExtend.GetComponent<Cultibook>().Asset);
-        }
-
-        if (book.getAsset() == BookTypes.Elixirbook && bookExtend.HasComponent<Elixirbook>())
-        {
-            return Contains(bookExtend.GetComponent<Elixirbook>().Asset);
-        }
-
-        if (book.getAsset() == BookTypes.Skillbook && bookExtend.HasComponent<Skillbook>())
-        {
-            return Contains(bookExtend.GetComponent<Skillbook>().SkillContainer);
-        }
-
-        return _sect.data.ScriptureBookIDs.Contains(book.id);
+        if (_sect.data.ScriptureBookIDs.Contains(book.id)) return true;
+        var index = Volume.Index(BookIds);
+        return !Volume.Contents(book).Any(page => Volume.Adds(index, page));
     }
 
-    public bool Contains(CultibookAsset cultibook)
+    /// <summary>合订本在每个实际包含的分类下各出现一次。</summary>
+    internal IEnumerable<Book> Shelf(string kind = null) => BookIds.Select(id => World.world.books.get(id))
+        .Where(book => book != null && !book.isRekt() && (kind == null || Volume.Contents(book).Any(p => p.Kind == kind)));
+
+    /// <summary>一册可以属于多个门类，同一门类在一册只计一次。保留原版三项统计入口。</summary>
+    internal Dictionary<string, int> SubjectCounts() => Shelf()
+        .SelectMany(book => Volume.Contents(book).Select(page => page.Kind).Distinct())
+        .GroupBy(kind => kind).ToDictionary(group => group.Key, group => group.Count());
+
+    internal void RefreshStats()
     {
-        if (cultibook == null) return false;
-
-        for (int i = 0; i < _sect.data.ScriptureBookIDs.Count; i++)
-        {
-            Book book = World.world.books.get(_sect.data.ScriptureBookIDs[i]);
-            if (book == null || book.isRekt() || book.getAsset() != BookTypes.Cultibook) continue;
-
-            BookExtend bookExtend = book.GetExtend();
-            if (!bookExtend.HasComponent<Cultibook>()) continue;
-            CultibookAsset existing = bookExtend.GetComponent<Cultibook>().Asset;
-            if (existing != null && existing.id == cultibook.id) return true;
-        }
-
-        return false;
-    }
-
-    public bool Contains(ElixirAsset elixir)
-    {
-        if (elixir == null) return false;
-
-        for (int i = 0; i < _sect.data.ScriptureBookIDs.Count; i++)
-        {
-            Book book = World.world.books.get(_sect.data.ScriptureBookIDs[i]);
-            if (book == null || book.isRekt() || book.getAsset() != BookTypes.Elixirbook) continue;
-
-            BookExtend bookExtend = book.GetExtend();
-            if (!bookExtend.HasComponent<Elixirbook>()) continue;
-            ElixirAsset existing = bookExtend.GetComponent<Elixirbook>().Asset;
-            if (existing != null && existing.id == elixir.id) return true;
-        }
-
-        return false;
-    }
-
-    public bool Contains(Entity skillContainer)
-    {
-        if (skillContainer.IsNull) return false;
-
-        for (int i = 0; i < _sect.data.ScriptureBookIDs.Count; i++)
-        {
-            Book book = World.world.books.get(_sect.data.ScriptureBookIDs[i]);
-            if (book == null || book.isRekt() || book.getAsset() != BookTypes.Skillbook) continue;
-
-            BookExtend bookExtend = book.GetExtend();
-            if (!bookExtend.HasComponent<Skillbook>()) continue;
-            if (SkillContainerUtils.IsSimilar(bookExtend.GetComponent<Skillbook>().SkillContainer, skillContainer)) return true;
-        }
-
-        return false;
-    }
-
-    public List<Book> GetBooks(BookTypeAsset bookType)
-    {
-        List<Book> result = new();
-        for (int i = 0; i < _sect.data.ScriptureBookIDs.Count; i++)
-        {
-            Book book = World.world.books.get(_sect.data.ScriptureBookIDs[i]);
-            if (book == null || book.isRekt() || book.getAsset() != bookType) continue;
-            result.Add(book);
-        }
-
-        result.Sort(CompareBooks);
-        return result;
-    }
-
-    private void RefreshStats()
-    {
-        int cultibooks = 0;
-        int elixirRecipes = 0;
-        int skillbooks = 0;
-        for (int i = 0; i < _sect.data.ScriptureBookIDs.Count; i++)
-        {
-            Book book = World.world.books.get(_sect.data.ScriptureBookIDs[i]);
-            if (book == null || book.isRekt()) continue;
-
-            if (book.getAsset() == BookTypes.Cultibook)
-            {
-                cultibooks++;
-            }
-            else if (book.getAsset() == BookTypes.Elixirbook)
-            {
-                elixirRecipes++;
-            }
-            else if (book.getAsset() == BookTypes.Skillbook)
-            {
-                skillbooks++;
-            }
-        }
-
-        _sect.data.CultibookCount = cultibooks;
-        _sect.data.ElixirRecipeCount = elixirRecipes;
-        _sect.data.SkillbookCount = skillbooks;
-    }
-
-    private static int CompareBooks(Book left, Book right)
-    {
-        int typeCompare = string.Compare(left.data.book_type, right.data.book_type, System.StringComparison.Ordinal);
-        if (typeCompare != 0) return typeCompare;
-
-        int nameCompare = string.Compare(left.data.name, right.data.name, System.StringComparison.CurrentCulture);
-        return nameCompare != 0 ? nameCompare : left.id.CompareTo(right.id);
+        var counts = SubjectCounts();
+        int CountFor(BookTypeAsset type) => type.GetExtend<BookTypeAssetExtend>().subject is { } key && counts.TryGetValue(key, out int n) ? n : 0;
+        _sect.data.CultibookCount = CountFor(BookTypes.Cultibook);
+        _sect.data.ElixirRecipeCount = CountFor(BookTypes.Elixirbook);
+        _sect.data.SkillbookCount = CountFor(BookTypes.Skillbook);
     }
 }

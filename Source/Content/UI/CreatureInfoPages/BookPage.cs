@@ -1,0 +1,373 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.Knowledge;
+using Cultiway.Content.Sects;
+using Cultiway.Core;
+using Cultiway.Core.ControlledTasks;
+using Cultiway.Core.Knowledge;
+using Cultiway.UI;
+using Cultiway.UI.CreatureInfoPages;
+using Cultiway.UI.Prefab;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using UnityEngine;
+using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+using static Cultiway.Content.Knowledge.Scholarship;
+
+namespace Cultiway.Content.UI.CreatureInfoPages;
+
+/// <summary>人物卷中的书案。左页选题或查藏书，右页逐章读原理、缺项和实际用途。</summary>
+internal sealed class BookPage : JournalSpread
+{
+    private enum Mode { Compose, Library, Learned }
+    private sealed class Row(string title, Chapter[] chapters, Book book = null)
+    {
+        internal readonly string Title = title;
+        internal readonly Chapter[] Chapters = chapters;
+        internal readonly Book Book = book;
+    }
+
+    private Actor person;
+    private Mode mode;
+    private readonly List<string> draft = new();
+    private readonly List<Row> visible = new();
+    private readonly Tab[] modes = new Tab[3];
+    private readonly Entry[] rows = new Entry[4];
+    private int index, part;
+    private string kind;
+    private Tab filter, previous, next, left, right, primary, secondary;
+    private Text pagination, title, byline, body, notice, folio;
+    private InputField search, nameField;
+    private UiOptionMenu menu;
+    private RectTransform drawing, menuSlot;
+    private Image cover;
+    private readonly Image[] symbols = new Image[InscribedDevices.MaxNodes];
+    private readonly Image[] strokes = new Image[InscribedDevices.MaxNodes * 2];
+    private Row Current => index >= 0 && index < visible.Count ? visible[index] : null;
+    private bool Controlled => person != null && !person.isRekt() && person.isAlive() &&
+        WindowNewCreatureInfo.ViewedActor == person && ControllableUnit.count() == 1 &&
+        ControllableUnit.getControllableUnit() == person && !ModClass.I.SubWorldManager.IsAway(person);
+
+    internal static void Setup(CreatureInfoPage page) => page.gameObject.AddComponent<BookPage>().Build();
+
+    internal static void Show(CreatureInfoPage page, Actor actor)
+    {
+        var view = page.GetComponent<BookPage>();
+        view.ClearWorldBinding();
+        view.person = actor;
+        view.BindHeading(actor, "Books");
+        view.Change(Mode.Library);
+    }
+
+    private void Build()
+    {
+        BuildPaper();
+        for (int i = 0; i < modes.Length; i++)
+        {
+            var value = (Mode)i;
+            modes[i] = new Tab(Paper, value.ToString(), 264 + i * 106, 14, 101, 26, null, () => Change(value));
+        }
+        filter = new Tab(Paper, "Subjects", 23, 55, 77, 23, null, ChooseKind);
+        search = UiSearchField.Create(Paper, "Search", "", Text("Search"), 152, 23).Input;
+        Place((RectTransform)search.transform, 105, 55, 152, 23);
+        StyleSearch(search);
+        search.onValueChanged.AddListener(_ => Reload());
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var host = Block(Paper, "Record" + i, 21, 79 + i * 37, 236, 37, Color.clear);
+            rows[i] = new Entry(host.transform, "Open", 44);
+            host.transform.localScale = new Vector3(1, .83f, 1);
+        }
+        Block(Paper, "Fold", 262, 59, 1, 159, Ink.Divider);
+        previous = new Tab(Paper, "Prev", 23, 239, 44, 26, null, () => Select((index / 4 - 1) * 4));
+        next = new Tab(Paper, "Next", 213, 239, 44, 26, null, () => Select((index / 4 + 1) * 4));
+        pagination = Label(Paper, "Page", 71, 239, 138, 26, 11, Style.Gold, TextAnchor.MiddleCenter);
+        Art(Paper, "WashTitle", 272, 54, 306, 27, UiInk.Wash);
+        title = Label(Paper, "BookTitle", 279, 54, 294, 27, 15, Style.Ivory, TextAnchor.MiddleCenter);
+        title.color = Style.Ivory;
+        nameField = UiElements.CreateInput(Paper, "VolumeName", "", Text("Name"), 290, 22);
+        Place((RectTransform)nameField.transform, 279, 80, 290, 22);
+        nameField.characterLimit = 28;
+        StyleSearch(nameField);
+        byline = Label(Paper, "Origin", 275, 82, 300, 18, 10, Style.Gold, TextAnchor.MiddleCenter);
+        menuSlot = Block(Paper, "MenuPlace", 272, 55, 304, 166, Color.clear).rectTransform;
+        drawing = Block(Paper, "Figure", 273, 101, 104, 100, Color.clear).rectTransform;
+        cover = Art(drawing, "Cover", 17, 10, 70, 78, "ui/icons/iconBooks");
+        cover.preserveAspect = true;
+        for (int i = 0; i < strokes.Length; i++) strokes[i] = Block(drawing, "Line", 0, 0, 1, 1, Ink.Gold);
+        for (int i = 0; i < symbols.Length; i++)
+        {
+            symbols[i] = Art(drawing, "Symbol", 0, 0, 17, 17, "ui/icons/iconBooks");
+            symbols[i].preserveAspect = true;
+        }
+        body = Label(Paper, "Chapter", 387, 103, 186, 76, 11, Style.Ivory, TextAnchor.MiddleLeft);
+        body.horizontalOverflow = HorizontalWrapMode.Wrap;
+        foreach (var label in new[] { title, byline, body }) label.supportRichText = false;
+        left = new Tab(Paper, "Earlier", 385, 179, 38, 21, null, () => Turn(-1));
+        right = new Tab(Paper, "Later", 533, 179, 38, 21, null, () => Turn(1));
+        previous.Text.text = left.Text.text = "<";
+        next.Text.text = right.Text.text = ">";
+        folio = Label(Paper, "Folio", 426, 179, 104, 21, 10, Style.Jade, TextAnchor.MiddleCenter);
+        notice = Label(Paper, "Hint", 275, 202, 301, 24, 11, Style.Jade, TextAnchor.MiddleCenter);
+        secondary = new Tab(Paper, "Secondary", 275, 238, 133, 28, null, Alternate);
+        primary = new Tab(Paper, "Primary", 415, 238, 161, 28, null, Submit);
+        primary.Button.gameObject.AddComponent<UiBoundPress>();
+        secondary.Button.gameObject.AddComponent<UiBoundPress>();
+    }
+
+    private void Change(Mode value)
+    {
+        mode = value;
+        kind = null;
+        search.SetTextWithoutNotify("");
+        Reload();
+    }
+
+    private void ChooseKind()
+    {
+        menu ??= WindowNewCreatureInfo.PageMenu(menuSlot);
+        var choices = new List<UiOptionMenuOption>();
+        void Add(string key, string label, string icon) => choices.Add(new UiOptionMenuOption
+            { Label = label, IconPath = icon, Selected = kind == key, Select = () => { kind = key; Reload(); } });
+        Add(null, Text("All"), "ui/icons/iconBooks");
+        foreach (var topic in Topics) Add(topic.Key, topic.Name, topic.Icon);
+        menu.Show(Text("Subjects"), choices, true);
+    }
+
+    private void Reload()
+    {
+        visible.Clear();
+        if (person == null || person.isRekt()) return;
+        var actor = person.GetExtend();
+        string query = search.text.Trim();
+        bool Match(string value) => value?.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0;
+        bool Visible(Chapter page) => Topic(page) is { } topic && (kind == null || page.Kind == kind) &&
+            (Match(page.Title) || Match(topic.Name));
+        if (mode == Mode.Library)
+        {
+            if (actor.sect is { } sect && !sect.isRekt())
+                foreach (var book in sect.Scriptures.Shelf(kind).Reverse())
+                {
+                    var pages = Volume.Contents(book).Where(p => Topic(p) != null).ToArray();
+                    if (pages.Length > 0 && (Match(book.data.name) || Match(book.data.author_name) || pages.Any(Visible)))
+                        visible.Add(new Row(book.data.name, pages, book));
+                }
+        }
+        else
+        {
+            var source = mode == Mode.Compose ? Sources(actor) : StudyNotes.Read(actor);
+            foreach (var page in source.Where(Visible).OrderByDescending(p => Topic(p).Practice != null))
+                visible.Add(new Row(page.Title, [page]));
+        }
+        filter.Text.text = Topics.FirstOrDefault(t => t.Key == kind)?.Name ?? Text("All");
+        for (int i = 0; i < modes.Length; i++)
+        {
+            modes[i].Text.text = Text(((Mode)i).ToString());
+            modes[i].Select((Mode)i == mode);
+        }
+        Select(0);
+    }
+
+    private void Select(int selected)
+    {
+        index = Mathf.Clamp(selected, 0, Mathf.Max(0, visible.Count - 1));
+        part = Mathf.Max(0, Array.FindIndex(Current?.Chapters ?? [], p => p.Kind == kind));
+        int first = index / rows.Length * rows.Length;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            int n = first + i;
+            if (n >= visible.Count) { rows[i].Clear(); continue; }
+            var row = visible[n];
+            var chapter = row.Chapters[0];
+            var topic = Topic(chapter);
+            int number = mode == Mode.Compose ? draft.IndexOf(chapter.Key) + 1 : 0;
+            string state = number > 0 ? Format("InDraft", number) : topic.Name;
+            if (row.Book != null) state = row.Book.data.author_name + " · " + Format("Count", row.Chapters.Length);
+            var sprite = row.Book == null ? UiResources.GetSprite(topic.Icon) :
+                SpriteTextureLoader.getSprite("books/book_covers/" + row.Book.data.path_cover);
+            rows[i].Bind(sprite, row.Title, state, () => Select(n));
+            rows[i].Highlight(n == index);
+        }
+        previous.Button.interactable = first > 0;
+        next.Button.interactable = first + 4 < visible.Count;
+        pagination.text = visible.Count == 0 ? Text("Empty") : $"{first / 4 + 1} / {(visible.Count + 3) / 4}";
+        Refresh();
+    }
+
+    private void Turn(int delta)
+    {
+        if (Current == null) return;
+        part = Mathf.Clamp(part + delta, 0, Current.Chapters.Length - 1);
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        var row = Current;
+        var page = row?.Chapters[part];
+        var topic = Topic(page);
+        var actor = person.GetExtend();
+        drawing.gameObject.SetActive(page != null);
+        title.text = row?.Title ?? Text("Empty");
+        nameField.gameObject.SetActive(mode == Mode.Compose && Controlled);
+        byline.gameObject.SetActive(!nameField.gameObject.activeSelf);
+        byline.text = mode == Mode.Library && row != null ? Format("Author", row.Book.data.author_name, actor.sect.name) :
+            mode == Mode.Compose ? Format("Draft", draft.Count, Limit) : Text("StudyNotes");
+        string description = topic?.Explain?.Invoke(actor, page);
+        body.text = page == null ? Text(mode + "Help") : topic.Name + " · " + page.Title + "\n" +
+            (description == page.Title || string.IsNullOrEmpty(description) ? Format("Depth", page.Depth) : description);
+        UiTooltip.Set(body.gameObject, title.text, body.text);
+        body.raycastTarget = true;
+        left.Button.gameObject.SetActive(row?.Chapters.Length > 1);
+        right.Button.gameObject.SetActive(row?.Chapters.Length > 1);
+        left.Button.interactable = part > 0;
+        right.Button.interactable = part + 1 < row?.Chapters.Length;
+        folio.text = row == null ? "" : mode == Mode.Compose ?
+            (draft.Contains(page.Key) ? Format("InDraft", draft.IndexOf(page.Key) + 1) : "") :
+            Format("Part", part + 1, row.Chapters.Length);
+        if (page != null) Figure(page, topic);
+        bool writing = mode == Mode.Compose;
+        secondary.Button.gameObject.SetActive(writing);
+        secondary.Text.text = Text(page != null && draft.Contains(page.Key) ? "Remove" : "Append");
+        secondary.Select(false, page != null && Controlled);
+        primary.Text.text = writing ? Format("Publish", draft.Count) :
+            Text(mode == Mode.Library ? "Read" : "Practice");
+        string missing = page == null ? null : topic.Requirement?.Invoke(actor, page);
+        bool ready = page != null;
+        if (writing) ready = draft.Count > 0;
+        if (mode == Mode.Library && row != null) ready = StudySelection.CanStudy(person, row.Book);
+        if (mode == Mode.Learned) ready = topic?.Practice != null && missing == null;
+        primary.Select(ready && Controlled, ready && Controlled);
+        primary.Button.GetComponent<UiBoundPress>().Bind(row);
+        secondary.Button.GetComponent<UiBoundPress>().Bind(row);
+        notice.text = !Controlled ? Text("Observe") : missing ?? "";
+        if (Controlled && mode == Mode.Library && row != null)
+            notice.text = ready ? Format("Price", SectScripturePolicy.GetReadCost(person, row.Book)) :
+                !row.Book.isReadyToBeRead() ? Text("Busy") :
+                SectScriptureStudyPlanner.GetStudyScore(person, actor, actor.sect, row.Book) <= 0 ? Text("Known") : Text("Restricted");
+        if (Controlled && writing) notice.text = draft.Count == 0 ? Text("ComposeHelp") :
+            string.Join(" · ", Sources(actor).Where(p => draft.Contains(p.Key)).OrderBy(p => draft.IndexOf(p.Key)).Select(p => p.Title));
+        UiTooltip.Set(notice.gameObject, title.text, notice.text);
+        notice.raycastTarget = true;
+    }
+
+    /// <summary>读实际旗位与刻术画小图。画稿不参与阵法确认。</summary>
+    private void Figure(Chapter page, Subject topic)
+    {
+        foreach (var image in strokes) image.enabled = false;
+        foreach (var image in symbols) image.enabled = false;
+        cover.enabled = topic != Drawing;
+        if (cover.enabled) { cover.sprite = UiResources.GetSprite(topic.Icon); return; }
+        var record = JsonConvert.DeserializeObject<ArrayDrawing>(page.Data);
+        var plan = record.Plan;
+        int count = record.Flags + 1;
+        var points = new Vector2[count];
+        for (int i = 1; i < count; i++)
+            points[i] = record.Offsets == null ? plan.Offset(i - 1, record.Flags) :
+                InscribedDevices.Center(record.Offsets[i]) - InscribedDevices.Center(record.Offsets[0]);
+        float extent = Mathf.Max(1, points.Max(p => p.magnitude));
+        for (int i = 0; i < count; i++)
+        {
+            var offset = points[i] * (39 / extent);
+            points[i] = new Vector2(52 + offset.x, 50 - offset.y);
+            var symbol = symbols[i];
+            symbol.enabled = true;
+            string ink = i == 0 || plan.Spells == null ? null : SpellV4Catalog.RecipeFor(plan.Spells[i - 1])?.Material;
+            symbol.sprite = UiResources.GetSprite(ink == null ? "cultiway/icons/cultilog/log_cat_book" :
+                "cultiway/icons/element_root/" + (ink == "metal" ? "iron" : ink)) ?? UiResources.GetSprite("ui/icons/iconBooks");
+            Place(symbol.rectTransform, points[i].x - 9, points[i].y - 9, 18, 18);
+        }
+        int used = 0;
+        void Edge(int a, int b)
+        {
+            var image = strokes[used++];
+            image.enabled = true;
+            var v = points[b] - points[a];
+            var centre = (points[a] + points[b]) / 2;
+            Place(image.rectTransform, centre.x - v.magnitude / 2, centre.y - .6f, v.magnitude, 1.2f);
+            image.rectTransform.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg);
+        }
+        for (int i = 1; i < count; i++)
+        {
+            if (plan.Links != ArrayLinks.Chain || i == 1) Edge(0, i);
+            if (i > 1 && plan.Links is ArrayLinks.Wheel or ArrayLinks.Chain) Edge(i - 1, i);
+        }
+        if (count > 3 && plan.Links == ArrayLinks.Wheel) Edge(1, count - 1);
+    }
+
+    private void Alternate()
+    {
+        if (!Controlled || Current == null || mode != Mode.Compose) return;
+        string key = Current.Chapters[0].Key;
+        if (!draft.Remove(key) && draft.Count < Limit) draft.Add(key);
+        Select(index);
+    }
+
+    private void Submit()
+    {
+        if (!Controlled) return;
+        if (mode == Mode.Compose)
+        {
+            var chosen = Sources(person.GetExtend()).Where(p => draft.Contains(p.Key)).ToArray();
+            var options = SectScriptureContributionPlanner.Shelves(person)
+                .Where(s => chosen.Any(s.Adds))
+                .Select(s => new UiOptionMenuOption { Label = s.Name, IconPath = "ui/icons/iconBooks",
+                    Select = () => Publish(s.Id) }).ToArray();
+            if (options.Length == 0) { notice.text = Text("Full"); return; }
+            if (options.Length == 1) { options[0].Select(); return; }
+            menu ??= WindowNewCreatureInfo.PageMenu(menuSlot);
+            menu.Show(Text("Store"), options);
+        }
+        else if (mode == Mode.Library && Current?.Book is { } book && StudySelection.CanStudy(person, book))
+            StartOrder(ControlledTaskCommands.StudySectScripture, new() { [StudySelection.Key] = [book.id.ToString()] });
+        else if (mode == Mode.Learned && Current != null)
+        {
+            var page = Current.Chapters[0];
+            if (!StudyNotes.Read(person.GetExtend()).Any(p => p.Key == page.Key)) return;
+            bool used = Topic(page)?.Practice?.Invoke(person.GetExtend(), page) == true;
+            if (used) ScrollWindow.hideAllEvent(false);
+            else notice.text = Text("Unavailable");
+        }
+    }
+
+    private void Publish(string destination)
+    {
+        if (!Controlled || mode != Mode.Compose) return;
+        StartOrder(ControlledTaskCommands.WriteBook, new()
+        {
+            ["title"] = [nameField.text],
+            [ScriptureCommandConfigurator.Source] = draft.ToArray(),
+            [ScriptureCommandConfigurator.Destination] = [destination]
+        });
+    }
+
+    private void StartOrder(ControlledTaskCommandAsset command, Dictionary<string, IReadOnlyList<string>> parameters)
+    {
+        var result = ControlledTaskOrderService.TryBegin(person.id, command.id, new ControlledTaskInvocation(ControlledTaskTarget.None, parameters));
+        if (!result.Success) { notice.text = result.ReasonLocaleKey.Localize(); return; }
+        ScrollWindow.hideAllEvent(false);
+    }
+
+    public override Action Remember()
+    {
+        int selected = index;
+        var section = mode;
+        return () => { Change(section); Select(selected); };
+    }
+
+    public override void ClearWorldBinding()
+    {
+        menu?.Clear();
+        person = null;
+        visible.Clear();
+        draft.Clear();
+        nameField.SetTextWithoutNotify("");
+        foreach (var row in rows) row.Clear();
+        primary.Button.GetComponent<UiBoundPress>().Bind(null);
+        secondary.Button.GetComponent<UiBoundPress>().Bind(null);
+    }
+}

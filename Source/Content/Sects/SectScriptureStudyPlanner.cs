@@ -85,7 +85,7 @@ public static class SectScriptureStudyPlanner
         return sect != null && !sect.isRekt() && sect.Scriptures.Count > 0;
     }
 
-    private static bool CanReadBook(Actor actor, Book book)
+    internal static bool CanReadBook(Actor actor, Book book)
     {
         if (book == null || book.isRekt()) return false;
         if (!book.isReadyToBeRead()) return false;
@@ -95,34 +95,17 @@ public static class SectScriptureStudyPlanner
                && SectScripturePolicy.CanAffordRead(actor, book);
     }
 
-    private static float GetStudyScore(Actor actor, ActorExtend ae, Sect sect, Book book)
+    internal static float GetStudyScore(Actor actor, ActorExtend ae, Sect sect, Book book)
     {
-        BookTypeAsset bookType = book.getAsset();
-        BookExtend bookExtend = book.GetExtend();
-
-        if (bookType == BookTypes.Cultibook)
-        {
-            return GetCultibookScore(actor, ae, sect, bookExtend);
-        }
-
-        if (bookType == BookTypes.Skillbook)
-        {
-            return GetSkillbookScore(ae, bookExtend);
-        }
-
-        if (bookType == BookTypes.Elixirbook)
-        {
-            return GetElixirbookScore(ae, bookExtend);
-        }
-
-        return 0f;
+        float score = 0;
+        foreach (var page in Core.Knowledge.Volume.Contents(book))
+            score = Mathf.Max(score, Knowledge.Scholarship.Topic(page)?.Score(ae, page, book.GetExtend()) ?? 0);
+        return score;
     }
 
-    private static float GetCultibookScore(Actor actor, ActorExtend ae, Sect sect, BookExtend bookExtend)
+    internal static float MethodScore(ActorExtend ae, CultibookAsset cultibook)
     {
-        if (!bookExtend.HasComponent<Cultibook>()) return 0f;
-
-        CultibookAsset cultibook = bookExtend.GetComponent<Cultibook>().Asset;
+        var sect = ae.sect;
         if (cultibook == null) return 0f;
 
         CultibookAsset mainCultibook = ae.GetMainCultibook();
@@ -154,7 +137,7 @@ public static class SectScriptureStudyPlanner
 
         if (score <= 0f) return 0f;
 
-        if (sect.GetDoctrineCultibook() == cultibook)
+        if (sect != null && sect.GetDoctrineCultibook() == cultibook)
         {
             score += 120f;
         }
@@ -169,7 +152,7 @@ public static class SectScriptureStudyPlanner
             score = ApplyCultibookLevelFit(score, cultibook, xian.CurrLevel);
         }
 
-        return score + GetItemLevelScore(bookExtend) * 3f;
+        return score + (int)cultibook.Level * 3f;
     }
 
     private static float ApplyCultibookLevelFit(float score, CultibookAsset cultibook, int actorLevel)
@@ -188,11 +171,8 @@ public static class SectScriptureStudyPlanner
         return score + 50f;
     }
 
-    private static float GetSkillbookScore(ActorExtend ae, BookExtend bookExtend)
+    internal static float SpellScore(ActorExtend ae, Entity skillContainer, BookExtend bookExtend)
     {
-        if (!bookExtend.HasComponent<Skillbook>()) return 0f;
-
-        Entity skillContainer = bookExtend.GetComponent<Skillbook>().SkillContainer;
         if (skillContainer.IsNull || !skillContainer.HasComponent<SkillContainer>()) return 0f;
         if (ae.HasSimilarSkill(skillContainer)) return 0f;
 
@@ -229,11 +209,8 @@ public static class SectScriptureStudyPlanner
         return false;
     }
 
-    private static float GetElixirbookScore(ActorExtend ae, BookExtend bookExtend)
+    internal static float MedicineScore(ActorExtend ae, ElixirAsset elixir, BookExtend bookExtend)
     {
-        if (!bookExtend.HasComponent<Elixirbook>()) return 0f;
-
-        ElixirAsset elixir = bookExtend.GetComponent<Elixirbook>().Asset;
         if (elixir == null) return 0f;
 
         float mastery = ae.GetMaster(elixir);

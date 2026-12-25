@@ -46,7 +46,15 @@ public class BehCraftTalisman : BehaviourActionActor
         }
         if (!candidates.Any()) return BehResult.Stop;
 
-        Entity chosen = candidates.GetRandom();
+        return Engrave(pObject, candidates.GetRandom());
+    }
+
+    /// <summary>指定刻术与自主选术共用同一次实付、封存和成品交付。</summary>
+    internal static BehResult Engrave(Actor pObject, Entity chosen)
+    {
+        var ae = pObject.GetExtend();
+        ref var xian = ref ae.GetCultisys<Xian>();
+        if (!ae.OwnsLearnedSkill(chosen) || !CanEngrave(ae, chosen, xian.wakan)) return BehResult.Stop;
         var recipe = ConsumableSpellSnapshot.Recipe(chosen, mana: false);
         float wakan_to_take = recipe?.Cost ?? BasePrice(ae);
         Entity engravedSkill = ConsumableSpellSnapshot.Capture(chosen);

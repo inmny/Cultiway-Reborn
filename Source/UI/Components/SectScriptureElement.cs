@@ -25,7 +25,7 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
     private Transform _listRoot;
     private MonoObjPool<SectScriptureBookRow> _rowPool;
     private GameObject _emptyMessage;
-    private BookTypeAsset _selectedBookType;
+    private string selected;
     private bool _initialized;
 
     internal void Initialize(Transform typeTabsContainer)
@@ -34,7 +34,7 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
 
         _initialized = true;
         _typeTabsContainer = typeTabsContainer;
-        _selectedBookType = BookTypes.Cultibook;
+        selected = null;
 
         SetupLayout();
         RemoveVanillaBooksElements();
@@ -53,7 +53,7 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
         Sect sect = meta_object;
         if (sect == null || sect.isRekt()) yield break;
 
-        List<Book> books = sect.Scriptures.GetBooks(_selectedBookType);
+        var books = System.Linq.Enumerable.ToList(sect.Scriptures.Shelf(selected));
         bool hasBooks = books.Count > 0;
         _emptyMessage.SetActive(!hasBooks);
         _listRoot.gameObject.SetActive(hasBooks);
@@ -61,7 +61,7 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
         for (int i = 0; i < books.Count; i++)
         {
             SectScriptureBookRow row = _rowPool.GetNext();
-            row.Setup(books[i], _selectedBookType);
+            row.Setup(books[i], books[i].getAsset());
             yield return new WaitForSecondsRealtime(ShowStepTime);
         }
     }
@@ -121,11 +121,11 @@ internal class SectScriptureElement : WindowMetaElement<Sect, SectData>
         if (_typeTabsContainer == null) return;
 
         TabTogglesGroup group = _typeTabsContainer.GetComponent<TabTogglesGroup>() ?? _typeTabsContainer.gameObject.AddComponent<TabTogglesGroup>();
-        group.tryAddButton(CultibookIconPath, "Cultiway.Sect.Scripture.Cultibooks", new TabToggleAction(refresh), new TabToggleAction(() => _selectedBookType = BookTypes.Cultibook));
-        group.tryAddButton(SkillIconPath, "Cultiway.Sect.Scripture.Skills", new TabToggleAction(refresh), new TabToggleAction(() => _selectedBookType = BookTypes.Skillbook));
-        group.tryAddButton(ElixirIconPath, "Cultiway.Sect.Scripture.ElixirRecipes", new TabToggleAction(refresh), new TabToggleAction(() => _selectedBookType = BookTypes.Elixirbook));
-
-        TabToggle first = _typeTabsContainer.Find("Cultiway.Sect.Scripture.Cultibooks")?.GetComponentInChildren<TabToggle>(true);
+        group.tryAddButton("ui/icons/iconBooks", "Cultiway.Book.All", new TabToggleAction(refresh), new TabToggleAction(() => selected = null));
+        foreach (var subject in Content.Knowledge.Scholarship.Topics)
+            group.tryAddButton(subject.Icon, "Cultiway.Book." + subject.Key, new TabToggleAction(refresh),
+                new TabToggleAction(() => selected = subject.Key));
+        TabToggle first = _typeTabsContainer.Find("Cultiway.Book.All")?.GetComponentInChildren<TabToggle>(true);
         first?.select();
     }
 

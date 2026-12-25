@@ -528,6 +528,16 @@ internal sealed partial class JournalInspection
                         Add(T("Diagram." + design.Key), T("Need." + design.Key), ready
                             ? () => Run(() => InscribedDevices.Arrange(owner.GetExtend(), item, device.Revision, design)) : null);
                     }
+                    foreach (var chapter in Core.Knowledge.StudyNotes.Read(owner.GetExtend()))
+                    {
+                        if (chapter.Kind != Content.Knowledge.Scholarship.Drawing.Key) continue;
+                        var recorded = Newtonsoft.Json.JsonConvert.DeserializeObject<ArrayDrawing>(chapter.Data);
+                        if (recorded.Flags != device.Nodes.Length - 1) continue;
+                        Add(Content.Knowledge.Scholarship.Text("Learned"), chapter.Title, () =>
+                            Run(() => InscribedDevices.FromDrawing(owner.GetExtend(), item, device.Revision, recorded)));
+                        if (recorded.Plan.Layout != ArrayLayout.Free)
+                            Add(T("Revise"), chapter.Title, () => Edit(recorded.Plan.Copy(), recorded.Work));
+                    }
                     foreach (var sample in owner.GetExtend().GetItems())
                     {
                         if (!sample.TryGetComponent(out InscribedDevice other) || other.Drawing == null ||

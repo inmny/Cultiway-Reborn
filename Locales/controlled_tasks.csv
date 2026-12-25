@@ -152,9 +152,6 @@ Cultiway.ControlledTask.Reason.RequiresJindan,需要达到金丹境
 Cultiway.ControlledTask.Reason.RequiresYuanying,需要达到元婴境
 Cultiway.ControlledTask.Reason.CannotCraftElixir,没有已掌握且能自动匹配材料的丹方
 Cultiway.ControlledTask.Reason.CannotCraftArtifact,库存中没有可用于炼器的有效材料
-Cultiway.ControlledTask.Reason.CannotWriteCultibook,没有可抄录并可存放的已掌握功法
-Cultiway.ControlledTask.Reason.CannotWriteElixirbook,没有可抄录并可存放的已掌握丹方
-Cultiway.ControlledTask.Reason.CannotWriteSkillbook,没有可抄录并可存放的已掌握技能
 Cultiway.ControlledTask.Reason.RequiresWritingPlace,需要有效住宅、城市、语言、文化和空余书位
 Cultiway.ControlledTask.Reason.AlreadyHasMainCultibook,角色已经拥有主修功法
 Cultiway.ControlledTask.Reason.RequiresMainCultibook,角色当前没有主修功法
@@ -177,12 +174,6 @@ Cultiway.ControlledTask.Command.CraftElixir.Name,炼制丹药
 Cultiway.ControlledTask.Command.CraftElixir.Description,选择已掌握丹方并自动匹配材料；开工后取消会消耗材料并留下废品。
 Cultiway.ControlledTask.Command.CraftArtifact.Name,炼制法器
 Cultiway.ControlledTask.Command.CraftArtifact.Description,明确选择炼器材料；开工后取消会消耗材料并留下废品。
-Cultiway.ControlledTask.Command.WriteCultibook.Name,抄录功法
-Cultiway.ControlledTask.Command.WriteCultibook.Description,选择已掌握功法和城市或宗门存放位置，写成可研读的经卷。
-Cultiway.ControlledTask.Command.WriteElixirbook.Name,抄录丹方
-Cultiway.ControlledTask.Command.WriteElixirbook.Description,选择已掌握丹方和城市或宗门存放位置，写成丹方经卷。
-Cultiway.ControlledTask.Command.WriteSkillbook.Name,抄录技能
-Cultiway.ControlledTask.Command.WriteSkillbook.Description,选择已掌握技能和城市或宗门存放位置，写成技能经卷。
 Cultiway.ControlledTask.Command.CreateCultibook.Name,撰写新功法
 Cultiway.ControlledTask.Command.CreateCultibook.Description,异步生成并提交一部新功法；成功后写入城市书位并自动设为主修。
 Cultiway.ControlledTask.Command.ImproveCultibook.Name,改良当前功法

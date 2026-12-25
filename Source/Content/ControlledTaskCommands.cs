@@ -40,9 +40,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset CraftElixir { get; private set; }
     public static ControlledTaskCommandAsset CraftArtifact { get; private set; }
     public static ControlledTaskCommandAsset CraftTalisman { get; private set; }
-    public static ControlledTaskCommandAsset WriteCultibook { get; private set; }
-    public static ControlledTaskCommandAsset WriteElixirbook { get; private set; }
-    public static ControlledTaskCommandAsset WriteSkillbook { get; private set; }
+    public static ControlledTaskCommandAsset WriteBook { get; private set; }
     public static ControlledTaskCommandAsset FoundSect { get; private set; }
     public static ControlledTaskCommandAsset StudySectScripture { get; private set; }
     public static ControlledTaskCommandAsset DoSectChore { get; private set; }
@@ -55,12 +53,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     private static readonly ElixirDiscoveryCommandConfigurator ElixirDiscoverer = new();
     private static readonly ElixirCraftCommandConfigurator ElixirCrafter = new();
     private static readonly ArtifactCraftCommandConfigurator ArtifactCrafter = new();
-    private static readonly ScriptureCommandConfigurator CultibookWriter =
-        new(ControlledScriptureKind.Cultibook);
-    private static readonly ScriptureCommandConfigurator ElixirbookWriter =
-        new(ControlledScriptureKind.ElixirRecipe);
-    private static readonly ScriptureCommandConfigurator SkillbookWriter =
-        new(ControlledScriptureKind.Skill);
+    private static readonly ScriptureCommandConfigurator Writer = new();
 
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.ControlledTaskCommand";
@@ -136,24 +129,10 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             "ui/icons/iconArtifact", ControlledTaskCategory.Crafting, 30,
             evaluate: EvaluateTalismanCrafting,
             requiresConfirmation: true);
-        Set(WriteCultibook, ActorTasks.WriteCultibook,
+        Set(WriteBook, ActorTasks.WriteBook,
             "cultiway/icons/iconWriting", ControlledTaskCategory.Crafting, 40,
-            evaluate: actor => EvaluateConfigurator(actor, CultibookWriter,
-                "Cultiway.ControlledTask.Reason.CannotWriteCultibook"),
-            requiresConfirmation: true,
-            configurator: CultibookWriter);
-        Set(WriteElixirbook, ActorTasks.WriteElixirbook,
-            "cultiway/icons/iconWriting", ControlledTaskCategory.Crafting, 50,
-            evaluate: actor => EvaluateConfigurator(actor, ElixirbookWriter,
-                "Cultiway.ControlledTask.Reason.CannotWriteElixirbook"),
-            requiresConfirmation: true,
-            configurator: ElixirbookWriter);
-        Set(WriteSkillbook, ActorTasks.WriteSkillbook,
-            "cultiway/icons/iconWriting", ControlledTaskCategory.Crafting, 60,
-            evaluate: actor => EvaluateConfigurator(actor, SkillbookWriter,
-                "Cultiway.ControlledTask.Reason.CannotWriteSkillbook"),
-            requiresConfirmation: true,
-            configurator: SkillbookWriter);
+            evaluate: actor => EvaluateConfigurator(actor, Writer, "Cultiway.Book.NoSource"),
+            requiresConfirmation: true, configurator: Writer);
         Set(FoundSect, ActorTasks.BuildSect,
             "ui/icons/iconKingdom", ControlledTaskCategory.Sect, 0,
             evaluate: actor => AvailableWhen(actor, SectRules.CanFoundSect(actor),
@@ -163,7 +142,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             "ui/icons/iconBooks", ControlledTaskCategory.Research, 0,
             evaluate: actor => AvailableWhen(actor, SectScriptureStudyPlanner.CanPlan(actor),
                 "Cultiway.ControlledTask.Reason.CannotStudySectScripture"),
-            requiresConfirmation: true);
+            requiresConfirmation: true, configurator: new StudySelection());
         Set(DoSectChore, ActorTasks.DoSectChore,
             "ui/icons/iconBuildings", ControlledTaskCategory.Affairs, 0,
             evaluate: actor => AvailableWhen(actor,

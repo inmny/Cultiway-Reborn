@@ -7,6 +7,8 @@ public class BookTypeAssetExtend
     /// 自定义书封面图像名
     /// </summary>
     public string custom_cover_name;
+    /// <summary>原版单篇书型在统一目录里对应的门类。</summary>
+    internal string subject;
     /// <summary>
     /// 阅读某个书实例的效果
     /// </summary>

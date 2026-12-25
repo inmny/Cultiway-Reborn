@@ -1,0 +1,63 @@
+key,cz,en
+book_type_Cultiway.Skillbook,术法,Spell manual
+book_type_info_Cultiway.Skillbook,循法而习，依式而行,Practice the techniques recorded here.
+book_type_Cultiway.Compendium,典籍,Compendium
+book_type_info_Cultiway.Compendium,汇集图谱与所学的著作,A collection of designs and teachings.
+Cultiway.Profile.Books,典籍,Books
+Cultiway.Book.Method,功法,Cultivation
+Cultiway.Book.Medicine,丹方,Alchemy
+Cultiway.Book.Spell,术法,Spells
+Cultiway.Book.Array,阵图,Arrays
+Cultiway.Book.Forge,器谱,Forging
+Cultiway.Book.Seal,符谱,Seals
+Cultiway.Book.Plant,灵植,Plants
+Cultiway.Book.Process,工艺,Crafts
+Cultiway.Book.Compose,著书,Write
+Cultiway.Book.Library,藏经阁,Library
+Cultiway.Book.Learned,所学图谱,Designs
+Cultiway.Book.StudyNotes,已研读 · 按图实践,Learned designs
+Cultiway.Book.ComposeHelp,先将选中的条目编入书稿,Select a topic to add
+Cultiway.Book.LearnedHelp,从藏经阁研读图谱后，可在此按图实践。,Study designs in the library to use them here.
+Cultiway.Book.LibraryHelp,本门尚未收藏相应典籍。,No matching books in this sect.
+Cultiway.Book.Empty,暂无条目,No entries
+Cultiway.Book.Subjects,选择门类,Choose a subject
+Cultiway.Book.All,全部,All
+Cultiway.Book.Chapters,编选篇章,Chapters
+Cultiway.Book.ChaptersHelp,按顺序选取所学或实物图谱，最多十二篇。,Pick up to twelve topics in reading order.
+Cultiway.Book.Search,搜书名、作者、篇章,Title or author
+Cultiway.Book.Collection,{0} · 合卷（{1}篇）,{0} · {1} chapters
+Cultiway.Book.Ingredients,用料 {0} 味,{0} ingredients
+Cultiway.Book.SealTitle,{0}符式,{0} seal
+Cultiway.Book.Engrave,依原式封存，需自行掌握{0}并支付灵力。,Requires {0} and enough energy.
+Cultiway.Book.Botany,成熟耗灵 {0:0.##} · 再生 {1:0.##} 年 · 活性 {2:0%},Energy {0:0.##} · Regrowth {1:0.##} years · Activity {2:0%}
+Cultiway.Book.Drawing,{0} 旗 · 半径 {1:0.##} 格 · {2} · {3},{0} flags · radius {1:0.##} · {2} · {3}
+Cultiway.Book.Missing,尚缺术法 · {0},Missing spells · {0}
+Cultiway.Book.NeedFlags,需已部署的匹配阵盘及 {0} 面阵旗,Deploy a compatible array with {0} flags
+Cultiway.Book.LackSeed,需本人持有的同种灵植,Matching plant required
+Cultiway.Book.LackMaterial,缺少匹配的实物材料,Matching ingredients required
+Cultiway.Book.NoSource,没有可写入藏书的内容,No topics available
+Cultiway.Book.Choose,研读典籍,Study a volume
+Cultiway.Book.ChooseHelp,可点名一册，留空则自行选书。,Pick a volume or let the reader decide.
+Cultiway.Book.Price,本次研读需 {0} 点贡献,Study cost · {0}
+Cultiway.Book.Store,选择入藏去处,Choose a library
+Cultiway.Book.Count,共 {0} 篇,{0} chapters
+Cultiway.Book.Part,第 {0} / {1} 篇,{0} / {1}
+Cultiway.Book.InDraft,已编入 · 第 {0} 篇,Chapter {0} selected
+Cultiway.Book.Author,{0} 著 · {1} 藏,By {0} · {1}
+Cultiway.Book.Draft,已编入 {0} / {1} 篇,{0} / {1} chapters
+Cultiway.Book.Depth,记录深度 {0:0.#}%,Depth {0:0.#}%
+Cultiway.Book.Remove,移出书稿,Remove
+Cultiway.Book.Append,编入书稿,Add chapter
+Cultiway.Book.Read,研读此册,Study book
+Cultiway.Book.Publish,著书入藏 · {0} 篇,Publish · {0}
+Cultiway.Book.Name,输入书名，留空按首篇命名,Book title or leave blank
+Cultiway.Book.Practice,按图实践,Use design
+Cultiway.Book.Observe,附体后可操作,Possess to act
+Cultiway.Book.Busy,本册刚被翻阅，稍后再读,Recently read
+Cultiway.Book.Known,已无可研读的内容,Already learned
+Cultiway.Book.Restricted,需核对语言、宗门身份和可用贡献,Check language and contribution
+Cultiway.Book.Full,无可入藏处或内容已收录,No space or already shelved
+Cultiway.Book.Unavailable,条件未满足 · 多件阵器请从原件选图,Check materials or choose a device first
+Cultiway.ControlledTask.Command.WriteBook.Name,著书,Write a book
+Cultiway.ControlledTask.Command.WriteBook.Description,选择篇章，写成一册后交给本门或所在城市。,Compile selected chapters for the sect or town.
+Task.Unit.Cultiway.WriteBook,著书,Writing

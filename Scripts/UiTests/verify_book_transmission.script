@@ -1,0 +1,437 @@
+using Friflo.Engine.ECS;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
+await Frames(16);
+
+// 独立副本预置书房、宗门、原创阵盘、弟子空阵盘和靶子。用正式任务著书与读书。
+// __FILM__ 换为 yes 可同时录原帧。日历每 0.1 秒一天，动作按世界时间。
+var map=World.world;
+WorldCalendar.SetDaySeconds(.1f);
+var stage="立城";
+var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"transmission");
+Directory.CreateDirectory(output);
+var track=new System.Collections.Generic.List<string>();
+int frame=0;
+bool film="__FILM__"=="yes";
+var timeline=new System.Collections.Generic.List<double>();
+string Say(string caption){track.Add(frame+"|"+caption);File.WriteAllLines(Path.Combine(output,"track.txt"),track);return caption;}
+async Task Hold(int times=20){
+    if(!film){await Frames(3);return;}
+    for(int i=0;i<times;i++){timeline.Add(map.getCurWorldTime());Screen.Capture(Path.Combine(output,(frame++).ToString("D5")+".png")); await Game.NextFrame();}
+}
+async Task Still(string name,int count=43){
+    await Frames(5);
+    Screen.Capture(Path.Combine(output,name+".png"));await Frames(2);
+    await Hold(count);
+}
+try{
+var zone=map.zone_calculator.zones.Where(z=>z.canStartCityHere() && z.isGoodForNewCity() && z.centerTile.x>76&&z.centerTile.y>76&&z.centerTile.x<MapBox.width-62&&z.centerTile.y<MapBox.height-30).OrderBy(z=>Math.Abs(z.centerTile.x-202)+Math.Abs(z.centerTile.y-182)).First();
+var starting=zone.centerTile;
+int home=starting.x, offset=starting.y;
+WorldTile Tile(int x,int y)=>map.GetTileSimple(home+x,offset+y);
+for(int x=-35;x<=59;x++)for(int y=-21;y<=22;y++){
+ var tile=Tile(x,y);tile.building?.removeBuildingFinal();tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
+var asm=typeof(ActorExtend).Assembly;
+var learned=asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+var learn=learned.GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+var master=map.units.createNewUnit("human",starting,pAdultAge:true);
+var student=map.units.createNewUnit("human",Tile(0,2),pAdultAge:true);
+master.setName("陆怀真");student.setName("沈青玄");
+map.units.checkContainer();
+var actor=master;
+var owner=actor.GetExtend();
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+void Move(int dx)
+{
+    var loc = World.world.GetTile(starting.x + dx, starting.y);
+    actor.current_position = new Vector2(loc.x + .5f, loc.y + .5f);
+    actor.setCurrentTile(loc);
+    actor.updatePos();
+}
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+
+var listMethod=typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder",bf);
+Entity[] Skills(ActorExtend a)=>((System.Collections.Generic.IEnumerable<Entity>)listMethod.Invoke(a,null)).ToArray();
+Entity Prepare(Actor who,int center,bool author){
+ actor=who;owner=actor.GetExtend();
+ actor.addTrait("super_health");actor.updateStats();
+ if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
+ if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
+ owner.GetCultisys<Xian>().level=4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
+ foreach(var skill in Skills(owner))Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
+ Check((bool)learn.Invoke(null,new object[]{owner,"v4.fireball"}),"火球");
+ Move(center);
+ var paper=Seal();
+ foreach(int delta in new[]{0,2,4,6,-2,-4}){
+   Move(center+delta);
+   Check((bool)Run("Place",owner,paper,Stock(),false),"装配"+delta);
+ }
+ Move(0);
+ if(author){
+  foreach(var id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
+    Check((bool)learn.Invoke(null,new object[]{owner,id}),"未学 "+id);
+  var designs=(System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
+  var design=designs.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)=="Confluence");
+  Check((bool)Run("Arrange",owner,paper,(int)Field(paper,"Revision"),design),"原阵");
+ }else foreach(var skill in Skills(owner)) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
+ return paper;
+}
+stage="预置阵器";
+var original=Prepare(master,-17,true);
+var copy=Prepare(student,32,false);
+actor=master;owner=actor.GetExtend();
+var kingdom=map.kingdoms.makeNewCivKingdom(master);
+master.setCulture(map.cultures.newCulture(master,true)); master.joinLanguage(map.languages.newLanguage(master,true));
+kingdom.setUnitMetas(master);
+map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(master,zone);master.joinCity(city);kingdom.setCapital(city);
+student.joinKingdom(kingdom);student.setCulture(master.culture);student.joinLanguage(master.language);student.joinCity(city);
+map.cities.checkLists();map.kingdoms.checkLists();
+var leader=map.units.createNewUnit("human",Tile(2,1),pAdultAge:true);map.units.checkContainer();
+leader.joinKingdom(kingdom);leader.setCulture(master.culture);leader.joinLanguage(master.language);leader.joinCity(city);
+kingdom.setKing(master);city.setLeader(leader,true);
+var house=map.buildings.addBuilding("house_human_0",starting,pCheckForBuild:false);
+house.completeConstruction();house.setKingdom(kingdom);house.updatePosition();
+master.setHomeBuilding(house);student.setHomeBuilding(house);
+var sect=WorldboxGame.I.Sects.newObject();sect.Setup(master);sect.data.name="青衡宗";
+var campus=new SectResidencePlan{Tile=Tile(5,2)};
+campus.Zones.Add(campus.Tile.zone);SectResidencePlanner.ApplyResidencePlan(sect,master,campus);
+Check(sect.JoinSect(student),"入宗");sect.AddContribution(student,400);
+map.buildings.checkContainer();
+int before=sect.Scriptures.Count;
+if (string.Equals("__MIXED__", "yes", StringComparison.Ordinal))
+{
+    stage="八门";
+    return await Mixed();
+}
+async Task<object> Mixed()
+{
+
+actor=master;owner=master.GetExtend();
+var herb=Give(ItemShapes.Herb,"药叶","grass.leaf");
+var root=Give(ItemShapes.Root,"灵根");
+var formula=Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(new[]{herb,root});
+owner.Master(formula,20);
+var method=CultibookRuleComposer.CreateDraft(owner);
+method=Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(method);
+owner.Master(method,33);
+var forging=Stock();
+var blueprint=Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.FromComposeResult(Cultiway.Content.Artifacts.ArtifactComposer.Compose(new[]{forging}));
+var sword=Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.Materialize(blueprint,master.getName());
+owner.AddSpecialItem(sword);
+var catalog=asm.GetType("Cultiway.Content.Knowledge.Scholarship");
+object[] PagesOf(ActorExtend a)=>((System.Collections.IEnumerable)catalog.GetMethod("Sources",bf).Invoke(null,new object[]{a})).Cast<object>().ToArray();
+string Key(object o,string k)=>(string)o.GetType().GetField(k,bf).GetValue(o);
+var pages=PagesOf(owner).GroupBy(o=>Key(o,"Kind")).Select(g=>g.First()).ToArray();
+var kinds=string.Join("/",pages.Select(p=>Key(p,"Kind")));
+Check(pages.Length==8,kinds);
+var service=asm.GetType("Cultiway.Content.ScriptureWritingService");
+var context=asm.GetType("Cultiway.Content.ControlledScriptureWriteContext");
+object ChooseDraft(object[] entries)=>Activator.CreateInstance(context,bf,null,new object[]{entries.Select(o=>(string)o.GetType().GetProperty("Key",bf).GetValue(o)).ToArray(),"sect:"+sect.id},null);
+bool SubmitDraft(object choice)=>(bool)service.GetMethod("TryWrite",bf).Invoke(null,new object[]{master,choice,null});
+var draft=ChooseDraft(pages);
+var stale=ChooseDraft(pages.Where(x=>Key(x,"Kind")=="Forge").ToArray());
+owner.ExtractSpecialItem(sword);
+Check(!SubmitDraft(stale)&&sect.Scriptures.Count==before,"原件失效");
+owner.AddSpecialItem(sword);
+Check(SubmitDraft(draft),"交稿");
+Check(!SubmitDraft(draft)&&sect.Scriptures.Count==before+1,"重复交稿");
+var book=map.books.get(sect.Scriptures.BookIds.Last());
+var applied=(int)catalog.GetMethod("Study",bf).Invoke(null,new object[]{student,book});
+var studentAe=student.GetExtend();
+var taken=PagesOf(studentAe);
+var knowledge=asm.GetType("Cultiway.Core.Knowledge.StudyNotes");
+var notes=((System.Collections.IEnumerable)knowledge.GetMethod("Read",bf).Invoke(null,new object[]{studentAe})).Cast<object>().ToArray();
+Check(applied==8 && notes.Length==5,"学习结果 "+applied+" "+notes.Length);
+actor=student;owner=studentAe;
+Move(7);
+var seed=Give(ItemShapes.Herb,"种子","grass.leaf");
+var raw=Process(Give(ItemShapes.Crystal,"备料"),"Ingot");
+bool UseDesign(string id){
+ var page=notes.Single(o=>Key(o,"Kind")==id);
+ var topic=catalog.GetMethod("Topic",bf).Invoke(null,new object[]{page});
+ var fn=(Delegate)topic.GetType().GetField("Practice",bf).GetValue(topic);
+ return (bool)fn.DynamicInvoke(new object[]{studentAe,page});
+}
+bool plant=UseDesign("Plant");
+bool process=UseDesign("Process");
+studentAe.GetCultisys<Xian>().wakan=1000;
+bool seal=UseDesign("Seal");
+var test=new{kinds,applied,plant,process,seal,herbRemoved=seed.IsNull,rawConsumed=raw.IsNull,mastery=studentAe.GetMaster(method),medicine=studentAe.GetMaster(formula)};
+var former=new System.Collections.Generic.List<long>();
+var one=map.books.NewBook(master,BookTypes.Cultibook);
+one.GetExtend().AddComponent(new Cultibook(method.id)); one.GetExtend().Master(method,44);
+former.Add(one.id);
+var two=map.books.NewBook(master,BookTypes.Elixirbook);
+two.GetExtend().AddComponent(new Elixirbook(formula.id));two.GetExtend().Master(formula,18);
+former.Add(two.id);
+foreach(var id in former)sect.data.ScriptureBookIDs.Add(id);
+var file=Path.Combine(output,"again");Directory.CreateDirectory(file);
+long idStudent=student.id,idBook=book.id;
+SaveManager.saveWorldToDirectory(file);World.world.save_manager.loadWorld(file);
+await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+student=World.world.units.get(idStudent);studentAe=student.GetExtend();
+var readPages=asm.GetType("Cultiway.Core.Knowledge.Volume").GetMethod("Contents",bf);
+int Count(long id)=>((System.Collections.IEnumerable)readPages.Invoke(null,new object[]{World.world.books.get(id)})).Cast<object>().Count();
+var old=former.Select(Count).ToArray();
+var saved=((System.Collections.IEnumerable)knowledge.GetMethod("Read",bf).Invoke(null,new object[]{studentAe})).Cast<object>().Count();
+Check(Count(idBook)==8 && old.All(n=>n==1) && saved==5,"合卷存档 "+Count(idBook)+" "+saved+" "+string.Join(",",old));
+Check(test.plant && test.process && test.seal && test.herbRemoved && test.rawConsumed,"图谱实践");
+return new{test,old,saved,book=Count(idBook)};
+}
+var info=typeof(Cultiway.UI.WindowNewCreatureInfo);
+var pageType=asm.GetType("Cultiway.Content.UI.CreatureInfoPages.BookPage");
+object panel=null;
+object Get(object obj,string k)=>obj.GetType().GetField(k,bf).GetValue(obj);
+string Label(string field)=>((UnityEngine.UI.Text)Get(panel,field)).text;
+void Click(object tab)=>((UnityEngine.UI.Button)Get(tab,"Button")).onClick.Invoke();
+void Mode(int i)=>Click(((Array)Get(panel,"modes")).GetValue(i));
+void Tap(string name)=>Click(Get(panel,name));
+async Task Open(Actor who,int mode){
+ ScrollWindow.hideAllEvent(false);await Frames(4);
+ ControllableUnit.clear(false);ControllableUnit.setControllableCreature(who);Config.paused=true;
+ SelectedUnit.select(who);Config.ui_main_hidden=false;
+ Cultiway.UI.WindowNewCreatureInfo.Show();
+ await Frames(34);
+ info.GetMethod("VisitChapter",bf).Invoke(null,new object[]{"BookPage",null});
+ await Frames(8);
+ panel=UnityEngine.Resources.FindObjectsOfTypeAll(pageType).Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+ Mode(mode);await Frames(7);
+}
+void Aim(int x,float size=17){
+ var cam=map.camera;
+ cam.transform.position=new Vector3(home+x+.5f,offset+2,cam.transform.position.z);
+ MoveCamera.instance.forceZoom(size);cam.orthographicSize=size;map.setZoomOrthographic(size);
+}
+double Now()=>map.getCurWorldTime();
+async Task Play(double seconds,Func<bool> end=null,bool capture=false){
+ var start=Now();Config.paused=false;double prior=-1;
+ for(int i=0;i<4800&&Now()-start<seconds&&end?.Invoke()!=true;i++){
+  if(capture&&film&&Now()-start-prior>=.042){prior=Now()-start;await Hold(1);}else await Game.NextFrame();
+ }
+ Config.paused=true;
+}
+stage="著书";
+Check(master.hasHouse()&&master.hasCity()&&master.hasLanguage(),"书房 "+master.hasHouse()+" "+house.isUsable());
+Config.ui_main_hidden=true;Aim(-17,17);await Frames(16);
+Say("原阵  /  陆怀真已布成五行生灭大阵");await Play(4.3,null,true);
+await Open(master,0);
+Say("著书  /  陆怀真从自己的阵盘提取阵图");
+await Still("write");
+var visible=(System.Collections.IList)Get(panel,"visible");
+int Find(string topic,string word=""){
+ for(int i=0;i<visible.Count;i++){
+   var row=visible[i];var page=((Array)Get(row,"Chapters")).GetValue(0);
+   if((string)Get(page,"Kind")==topic && ((string)Get(page,"Title")).Contains(word))return i;
+ }
+ return -1;
+}
+async Task Choose(int idx){
+ Check(idx>=0,"未找到篇章");
+ var curr=(int)Get(panel,"index");
+ while(idx/4!=curr/4){Tap(idx>curr?"next":"previous");curr=(int)Get(panel,"index");await Frames(2);}
+ var row=((Array)Get(panel,"rows")).GetValue(idx%4);
+ ((UnityEngine.UI.Button)Get(row,"button")).onClick.Invoke();await Frames(2);
+}
+await Choose(Find("Array"));await Hold(12);Tap("secondary");await Still("array");
+Say("合卷  /  阵图之外，逐篇收录金、水、木、火、土五术");
+int spellCount=0;
+foreach(string id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.fireball","v4.earth_spike"}){
+ for(int i=0;i<visible.Count;i++){
+    var page=((Array)Get(visible[i],"Chapters")).GetValue(0);
+    if((string)Get(page,"Kind")!="Spell")continue;
+    var skill=(Entity)Get(page,"Skill");
+    if(skill.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID!=id)continue;
+    await Choose(i); Tap("secondary"); spellCount++;await Hold(18);break;
+ }
+}
+Check(spellCount==5,"术法候选 "+spellCount+" "+string.Join("/",visible.Cast<object>().Select(o=>Get(o,"Title"))));
+await Choose(Find("Array"));
+((UnityEngine.UI.InputField)Get(panel,"nameField")).text="五行生灭阵解";
+Say("定稿  /  题名《五行生灭阵解》，合为六篇");await Still("compiled",54);
+Tap("primary");await Frames(4);
+var menu=Get(panel,"menu");
+if(ControllableUnit.isControllingUnit() && menu!=null){
+ var buttons=UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.UI.Button>().Where(b=>b.gameObject.activeInHierarchy&&b.GetComponentsInChildren<UnityEngine.UI.Text>().Any(l=>l.text==sect.name)).ToArray();
+ if(buttons.Length>0){await Hold(22);buttons.First().onClick.Invoke();await Frames(4);}
+}
+Check(!ControllableUnit.isControllingUnit(),"未发出任务 "+Label("notice"));
+Say("入藏  /  返回书房撰写，完成后交给青衡宗");
+Aim(0,7);await Play(40,()=>sect.Scriptures.Count>before,true);
+Check(sect.Scriptures.Count>before,"未入藏 "+master.ai.task?.id+" "+master.current_position);
+var volume=map.books.get(sect.Scriptures.BookIds.Last());
+Check(volume.data.name=="五行生灭阵解","书名 "+volume.data.name);
+Say("入藏  /  《五行生灭阵解》已收入青衡宗藏经阁");
+await Hold(27);
+stage="研读";
+Run("Recall",original);
+Check((long)Field(original,"Owner")==0,"原阵未收");
+await Play(12,()=>volume.isReadyToBeRead());
+Check(Skills(student.GetExtend()).Length==0,"读前已持术");
+await Open(student,1);
+Say("研读  /  沈青玄在藏经阁找到原册");
+await Still("shelf",62);
+for(int i=0;i<5;i++){Tap("right");await Hold(18);}
+for(int i=0;i<5;i++)Tap("left");
+await Hold(10);
+int pre=Skills(student.GetExtend()).Length;
+int price=student.GetAvailableSectContribution();
+Tap("primary");await Frames(4);
+Check(!ControllableUnit.isControllingUnit(),"未开始研读 "+Label("notice"));
+Say("研读  /  到宗门驻地读完原册，按门规实扣贡献");
+Aim(0,13);
+await Play(26,()=>volume.data.times_read>0,true);
+int post=Skills(student.GetExtend()).Length;
+Check(post>=5&&volume.data.times_read>0,"未学 "+post+" read="+volume.data.times_read+" task="+student.ai.task?.id);
+int spent=price-student.GetAvailableSectContribution();
+stage="重布";
+await Open(student,2);
+Say("所学图谱  /  学会五行术式，用自己的阵盘与五面阵旗复现");
+await Still("notes",68);
+Check(Field(copy,"Pattern")==null,"提前布阵");
+Tap("primary");await Frames(3);
+Check(Field(copy,"Pattern")!=null,"没有布阵 "+Label("notice"));
+ControllableUnit.clear(false);Config.paused=true;Config.ui_main_hidden=true;
+Aim(32,17);await Frames(20);
+var frozen=new BaseStats();frozen.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.FormationFilm")?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.FormationFilm").SetStats(frozen).SetDuration(10000).Build();
+foreach(var person in new[]{master,student}){
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(person,hold,10000f,person);
+ person.cancelAllBeh();person.stopMovement();person.stopForce();person.attack_timer=999;person.updateStats();
+}
+var targets=new System.Collections.Generic.List<Actor>();
+foreach(var delta in new[]{new Vector2Int(4,2),new Vector2Int(4,-1),new Vector2Int(-5,-3),new Vector2Int(0,5)}){
+ var tile=Tile(32+delta.x,delta.y);
+ var foe=map.units.createNewUnit("demon",tile,pAdultAge:true);map.units.checkContainer();
+ foe.addTrait("super_health");Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(foe,hold,10000f,foe);
+ foe.cancelAllBeh();foe.attack_timer=999;foe.stopMovement();foe.stopForce();foe.updateStats();foe.data.health=foe.getMaxHealth();student.addAggro(foe);foe.addAggro(student);targets.Add(foe);
+}
+for(int x=-17;x<=17;x++)for(int y=-17;y<=17;y++)WorldWakanService.SetClean(WorldWakanService.GetTileId(home+32+x,offset+y),80);
+int hp=targets.Sum(x=>x.getHealth());
+Say("重新布阵  /  五旗各归其位，阵路展开");
+await Play(3.6,null,true);
+await Still("placed",2);
+Say("五行相生  /  五旗逐次出力，归一成五色神光");
+await Play(19,()=>(int)Field(copy,"Bursts")>0,true);
+await Play(.26,null,true);
+Say("合阵  /  五旗实付 "+Field(copy,"Spent")+" 点储灵，五色神光贯穿阵域");
+await Play(.18,null,true);await Still("ray",1);await Play(1.3,null,true);
+File.WriteAllLines(Path.Combine(output,"time.txt"),timeline.Select(x=>x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+int loss=hp-targets.Sum(x=>x.getHealth());
+var report=new{title=volume.data.name,author=volume.data.author_name,reader=student.getName(),pre,post,spent,reads=volume.data.times_read,loss,released=Field(copy,"Released"),bursts=Field(copy,"Bursts"),cost=Field(copy,"Spent"),frame,master=master.id,student=student.id,book=volume.id};
+Check((int)Field(copy,"Bursts")>0 && loss>0 && spent>0,"合阵或支付未完成");
+stage="保存";
+long studentId=student.id,bookId=volume.id;
+var old=map.books.NewBook(master,BookTypes.Skillbook);
+var snapshot=Skills(master.GetExtend())[0];
+var transfer=snapshot.Store.CloneEntity(snapshot);
+old.GetExtend().AddComponent(new Skillbook { SkillContainer=transfer });
+old.GetExtend().E.AddRelation(new SkillMasterRelation{ SkillContainer=transfer });
+long oldId=old.id;
+sect.data.ScriptureBookIDs.Add(old.id);
+var directory=Path.Combine(output,"reload");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.NextFrame();
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+map=World.world;student=map.units.get(studentId);volume=map.books.get(bookId);old=map.books.get(oldId);
+var data=asm.GetType("Cultiway.Core.Knowledge.Volume");
+Array Pages(Book book)=>((System.Collections.IEnumerable)data.GetMethod("Contents",bf).Invoke(null,new object[]{book})).Cast<object>().ToArray();
+var notes=asm.GetType("Cultiway.Core.Knowledge.StudyNotes");
+var got=((System.Collections.IEnumerable)notes.GetMethod("Read",bf).Invoke(null,new object[]{student.GetExtend()})).Cast<object>().ToArray();
+Check(Pages(volume).Length==6 && Pages(old).Length==1 && got.Length==1 && Skills(student.GetExtend()).Length>=5 &&
+ Pages(volume).Cast<object>().Count(ch=>!((Entity)Get(ch,"Skill")).IsNull)==5,"重载缺章或所学丢失");
+return new{report,pages=Pages(volume).Length,old=Pages(old).Length,notes=got.Length,learned=Skills(student.GetExtend()).Length,valid=Pages(volume).Cast<object>().Count(ch=>!((Entity)Get(ch,"Skill")).IsNull),shelf=student.GetExtend().sect?.Scriptures.Count};
+
+}catch(Exception ex){throw new Exception(stage,ex);}

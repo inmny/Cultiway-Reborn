@@ -26,6 +26,8 @@ public struct MaterialLot : IComponent
     public bool NaturalSide;
     /// <summary>当前工序形态。</summary>
     public string Form;
+    /// <summary>上一步实做工序的输入形态与部位。旧批次未记载时不猜前序。</summary>
+    public string Procedure, PreviousForm, PreviousPart;
     /// <summary>剩余份量和本次工序损耗。</summary>
     public int Units, Loss;
     /// <summary>可拆式旗杆与旗面使用后保留的磨损。</summary>

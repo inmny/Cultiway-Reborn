@@ -46,9 +46,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     /// <summary>玩家结束附体后前往指定世界地块的专用任务。</summary>
     public static BehaviourTaskActor ControlledMoveToTile { get; private set; }
     public static BehaviourTaskActor BuildSect { get; private set; }
-    public static BehaviourTaskActor WriteCultibook { get; private set; }
-    public static BehaviourTaskActor WriteElixirbook { get; private set; }
-    public static BehaviourTaskActor WriteSkillbook { get; private set; }
+    public static BehaviourTaskActor WriteBook { get; private set; }
     public static BehaviourTaskActor CallSourceSpawner { get; private set; }
     public static BehaviourTaskActor CoordinateSkavenPack { get; private set; }
     public static BehaviourTaskActor CoordinateChaosWarband { get; private set; }
@@ -214,33 +212,15 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         CraftArtifact.addBeh(new BehExitBuilding());
         CraftArtifact.setIcon("cultiway/icons/iconElixirCauldron");
         
-        WriteCultibook.addBeh(new BehBuildingTargetHome());
-        WriteCultibook.addBeh(new BehGetTargetBuildingMainTile());
-        WriteCultibook.addBeh(new BehGoToTileTarget());
-        WriteCultibook.addBeh(new BehStayInBuildingTarget());
-        WriteCultibook.addBeh(new BehWriteCultibook());
-        WriteCultibook.addBeh(new BehExitBuilding());
-        WriteCultibook.addBeh(new BehEndJob());
-        WriteCultibook.setIcon("cultiway/icons/iconWriting");
-        
-        WriteElixirbook.addBeh(new BehBuildingTargetHome());
-        WriteElixirbook.addBeh(new BehGetTargetBuildingMainTile());
-        WriteElixirbook.addBeh(new BehGoToTileTarget());
-        WriteElixirbook.addBeh(new BehStayInBuildingTarget());
-        WriteElixirbook.addBeh(new BehWriteElixirRecipe());
-        WriteElixirbook.addBeh(new BehExitBuilding());
-        WriteElixirbook.addBeh(new BehEndJob());
-        WriteElixirbook.setIcon("cultiway/icons/iconWriting");
-        
-        WriteSkillbook.addBeh(new BehBuildingTargetHome());
-        WriteSkillbook.addBeh(new BehGetTargetBuildingMainTile());
-        WriteSkillbook.addBeh(new BehGoToTileTarget());
-        WriteSkillbook.addBeh(new BehStayInBuildingTarget());
-        WriteSkillbook.addBeh(new Autonomy.WorkshopTime("book", 12, Core.Visuals.ActorActions.ActorActionId.Study));
-        WriteSkillbook.addBeh(new BehWriteSkillbook());
-        WriteSkillbook.addBeh(new BehExitBuilding());
-        WriteSkillbook.addBeh(new BehEndJob());
-        WriteSkillbook.setIcon("cultiway/icons/iconWriting");
+        WriteBook.addBeh(new BehBuildingTargetHome());
+        WriteBook.addBeh(new BehGetTargetBuildingMainTile());
+        WriteBook.addBeh(new BehGoToTileTarget());
+        WriteBook.addBeh(new BehStayInBuildingTarget());
+        WriteBook.addBeh(new Autonomy.WorkshopTime("book", 12, Core.Visuals.ActorActions.ActorActionId.Study));
+        WriteBook.addBeh(new BehWriteBook());
+        WriteBook.addBeh(new BehExitBuilding());
+        WriteBook.addBeh(new BehEndJob());
+        WriteBook.setIcon("cultiway/icons/iconWriting");
         
         CallSourceSpawner.addBeh(new BehHoldSimpleCeremony());
         CallSourceSpawner.addBeh(new BehCallSourceSpawner());
@@ -277,7 +257,6 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         StudySectScripture.addBeh(new BehFindSectResidenceTile("StudyScriptureTarget"));
         StudySectScripture.addBeh(new BehGoToTileTarget());
         StudySectScripture.addBeh(new BehTryReadSectScripture());
-        StudySectScripture.addBeh(new BehRandomWait(TimeScales.SecPerMonth, TimeScales.SecPerMonth * 3, true));
         StudySectScripture.addBeh(new BehFinishReading());
         StudySectScripture.addBeh(new BehEndJob());
         StudySectScripture.setIcon("ui/icons/iconBooks");

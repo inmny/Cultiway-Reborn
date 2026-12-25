@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Cultiway.Const;
 using Cultiway.Content.Behaviours;
@@ -176,7 +177,8 @@ internal static partial class DailyWork
         if (senior && GeneralSettings.EnableCultibookSystems && (home || !owner.HasCultibook() && Workshop.Site(actor, out _) != null) &&
             (!owner.HasCultibook() || new CondCanImproveCultibook().check(actor)))
             choice.Offer(ActorJobs.CultibookResearcher.id, plan.Founding == FoundingStep.Study ? 57 : 42);
-        if (home && (owner.HasCultibook() || new CondHasSkill().check(actor) || owner.HasMaster<Libraries.ElixirAsset>()))
+        if (home && (owner.HasCultibook() || new CondHasSkill().check(actor) || owner.HasMaster<Libraries.ElixirAsset>() ||
+            owner.HasComponent<Core.Knowledge.StudyNotes>() || owner.GetItems().Any(Knowledge.Scholarship.CanRecord)))
             choice.Offer(ActorJobs.BookWriter.id, actor.hasTrait(ActorTraits.OpenSource) ? 46 : 28);
         if (GeneralSettings.EnableTalismanSystems && FinishedGoods.In(actor.city).Shortage(Goods.Seal) > 0 && owner.HasComponent<XianBase>() &&
             new CondHasEnoughWakan().check(actor) && BehCraftTalisman.CanCraft(owner))

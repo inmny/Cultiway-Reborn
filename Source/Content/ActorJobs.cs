@@ -181,11 +181,7 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         CultibookResearcher.addCondition(new CondHasYuanying());
         CultibookResearcher.addTask(ActorTasks.EndJob.id);
 
-        AddSequentialEqualChanceTasks(
-            BookWriter,
-            new EqualChanceTaskOption(ActorTasks.WriteCultibook.id, new CondHasCultibook()),
-            new EqualChanceTaskOption(ActorTasks.WriteElixirbook.id, new CondHasElixirRecipe()),
-            new EqualChanceTaskOption(ActorTasks.WriteSkillbook.id, new CondHasSkill()));
+        BookWriter.addTask(ActorTasks.WriteBook.id);
         BookWriter.addTask(ActorTasks.EndJob.id);
         
         SectBuilder.addTask(ActorTasks.BuildSect.id);

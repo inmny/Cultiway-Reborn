@@ -120,6 +120,7 @@ internal static class CultibookCommitService
             BookExtend bookExtend = book.GetExtend();
             bookExtend.AddComponent(new Cultibook(registered.id));
             bookExtend.AddComponent(registered.Level);
+            bookExtend.AddComponent(new Core.Knowledge.Volume { Chapters = [Knowledge.Scholarship.MethodPage(registered, 100)] });
             book.data.name = registered.Name;
 
             stored = World.world.books.TryStoreBookInCity(city, actor, book);

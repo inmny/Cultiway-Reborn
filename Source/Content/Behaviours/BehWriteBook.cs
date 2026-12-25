@@ -5,7 +5,7 @@ using Cultiway.Core.ControlledTasks;
 
 namespace Cultiway.Content.Behaviours;
 
-public class BehWriteSkillbook : BehCityActor
+public class BehWriteBook : BehCityActor
 {
     public override BehResult execute(Actor actor)
     {
@@ -29,10 +29,7 @@ public class BehWriteSkillbook : BehCityActor
             return BehResult.Continue;
         }
 
-        bool wrote = false;
-        if (SectScriptureContributionPlanner.TryPickSkillbookTarget(actor, out var target, out var skill))
-            wrote = ScriptureWritingService.TryWriteSkill(actor, target, skill, out _);
-        if (wrote)
+        if (SectScriptureContributionPlanner.TryWrite(actor))
             Crafting.Workload.Complete(actor, "book");
         return BehResult.Continue;
     }

@@ -33,9 +33,6 @@ Task.Unit.Cultiway.SectLecture.AssemblingLecturer,等待听众到场
 Task.Unit.Cultiway.SectLecture.Accepting,应邀听讲
 Task.Unit.Cultiway.SectLecture.AssemblingAudience,前往宗门讲法
 Task.Unit.Cultiway.SectLecture.Listening,聆听宗门讲法
-Task.Unit.Cultiway.WriteCultibook,誊抄功法
-Task.Unit.Cultiway.WriteElixirbook,誊抄丹方
-Task.Unit.Cultiway.WriteSkillbook,誊抄术法
 Task.Unit.Cultiway.CallSourceSpawner,召唤仪式
 Task.Unit.Cultiway.CoordinateSkavenPack,执行鼠群调度
 Task.Unit.Cultiway.Skaven.Guard,留守鼠巢

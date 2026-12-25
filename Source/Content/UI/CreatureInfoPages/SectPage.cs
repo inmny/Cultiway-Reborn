@@ -185,13 +185,14 @@ public class SectPage : MonoBehaviour
 
     private static void AppendArchiveInfo(StringBuilder sb, Sect sect)
     {
-        List<Book> cultibooks = sect.Scriptures.GetBooks(BookTypes.Cultibook);
-
+        var cultibooks = new List<Book>(sect.Scriptures.Shelf());
         sb.AppendLine();
-        sb.AppendLine("□ 藏经阁");
-        sb.AppendLine($"\t功法: {cultibooks.Count}");
-        sb.AppendLine($"\t丹方: {sect.data.ElixirRecipeCount}");
-        sb.AppendLine($"\t术法: {sect.data.SkillbookCount}");
+        sb.AppendLine("Cultiway.Sect.ScripturePavilion".Localize());
+        var counts = sect.Scriptures.SubjectCounts();
+        foreach (var topic in Knowledge.Scholarship.Topics)
+        {
+            if (counts.TryGetValue(topic.Key, out int count)) sb.AppendLine($"\t{topic.Name} · {count}");
+        }
 
         if (cultibooks.Count == 0) return;
 

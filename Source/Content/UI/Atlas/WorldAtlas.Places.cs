@@ -265,7 +265,7 @@ internal sealed partial class WorldAtlas
             "Residence", "Members", "Heritage");
         Fact(0, "people", sect.countUnits(), T("Members"));
         Fact(1, "town", sect.CountBuildings(), T("BuildingSite"));
-        Fact(2, "book", data.CultibookCount + data.SkillbookCount + data.ElixirRecipeCount, T("Heritage"));
+        Fact(2, "book", data.ScriptureBookIDs.Count, T("Heritage"));
         overlay.Zones(zones);
         if (chapter == 0)
         {

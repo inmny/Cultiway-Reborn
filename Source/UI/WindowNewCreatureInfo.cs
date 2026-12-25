@@ -33,6 +33,8 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 {
     private static readonly List<PageRegistration> _page_registrations = new();
     private static WindowNewCreatureInfo _instance;
+    private UiWindowContext pageContext;
+    internal static UiOptionMenu PageMenu(RectTransform slot) => _instance.journal.Menu(_instance.pageContext, slot: slot);
     internal static Transform PageScrollbarTemplate { get; private set; }
 
     /// <summary>仅为确实访问过的详情创建内容，关闭时解除人物绑定。</summary>
@@ -71,6 +73,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     {
         _instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
+        pageContext = context;
         PageScrollbarTemplate = context.ScrollbarTemplate;
         UiWideWindowFit.Attach(BackgroundTransform);
         var layout = new UiJournal(context, UiVolume.Portrait);

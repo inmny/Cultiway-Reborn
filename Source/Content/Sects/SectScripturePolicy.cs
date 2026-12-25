@@ -76,30 +76,6 @@ public static class SectScripturePolicy
                && actor.HasSectPermission(SectPermissions.WriteScripture);
     }
 
-    public static bool CanAccept(Sect sect, CultibookAsset cultibook)
-    {
-        return sect != null
-               && !sect.isRekt()
-               && cultibook != null
-               && !sect.Scriptures.Contains(cultibook);
-    }
-
-    public static bool CanAccept(Sect sect, ElixirAsset elixir)
-    {
-        return sect != null
-               && !sect.isRekt()
-               && elixir != null
-               && !sect.Scriptures.Contains(elixir);
-    }
-
-    public static bool CanAccept(Sect sect, Entity skillContainer)
-    {
-        return sect != null
-               && !sect.isRekt()
-               && !skillContainer.IsNull
-               && !sect.Scriptures.Contains(skillContainer);
-    }
-
     private static SectPermissionAsset GetReadPermission(Book book)
     {
         int stage = GetBookLevel(book).Stage;
