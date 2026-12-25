@@ -21,21 +21,22 @@ using static Cultiway.Content.Knowledge.Scholarship;
 namespace Cultiway.Content.UI.CreatureInfoPages;
 
 /// <summary>人物卷中的书案。左页选题或查藏书，右页逐章读原理、缺项和实际用途。</summary>
-internal sealed class BookPage : JournalSpread
+internal sealed partial class BookPage : JournalSpread
 {
-    private enum Mode { Compose, Library, Learned }
-    private sealed class Row(string title, Chapter[] chapters, Book book = null)
+    private enum Mode { Compose, Library, Learned, Studies }
+    private sealed class Row(string title, Chapter[] chapters, Book book = null, Record record = null)
     {
         internal readonly string Title = title;
         internal readonly Chapter[] Chapters = chapters;
         internal readonly Book Book = book;
+        internal readonly Record Study = record;
     }
 
     private Actor person;
     private Mode mode;
     private readonly List<string> draft = new();
     private readonly List<Row> visible = new();
-    private readonly Tab[] modes = new Tab[3];
+    private readonly Tab[] modes = new Tab[4];
     private readonly Entry[] rows = new Entry[4];
     private int index, part;
     private string kind;
@@ -72,7 +73,7 @@ internal sealed class BookPage : JournalSpread
         for (int i = 0; i < modes.Length; i++)
         {
             var value = (Mode)i;
-            modes[i] = new Tab(Paper, value.ToString(), 264 + i * 106, 14, 101, 26, null, () => Change(value));
+            modes[i] = new Tab(Paper, value.ToString(), 264 + i * 80, 14, 76, 26, null, () => Change(value));
         }
         filter = new Tab(Paper, "Subjects", 23, 55, 77, 23, null, ChooseKind);
         search = UiSearchField.Create(Paper, "Search", "", Text("Search"), 152, 23).Input;
@@ -126,6 +127,7 @@ internal sealed class BookPage : JournalSpread
         abandon = new Tab(Paper, "Abandon", 276, 177, 100, 22, null, Abandon);
         abandon.Text.text = Text("Abandon");
         primary = new Tab(Paper, "Primary", 458, 238, 119, 28, null, Submit);
+        BuildStudies();
         primary.Button.gameObject.AddComponent<UiBoundPress>();
         secondary.Button.gameObject.AddComponent<UiBoundPress>();
     }
@@ -158,7 +160,13 @@ internal sealed class BookPage : JournalSpread
         bool Match(string value) => value?.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0;
         bool Visible(Chapter page) => Topic(page) is { } topic && (kind == null || page.Kind == kind) &&
             (Match(page.Title) || Match(topic.Name));
-        if (mode == Mode.Library)
+        if (mode == Mode.Studies)
+        {
+            foreach (var row in Records(actor))
+                if ((kind == null || row.Kind == kind) && (Match(row.Name) || Match(row.Tag) || Match(row.Summary)))
+                    visible.Add(new Row(row.Name, [], record: row));
+        }
+        else if (mode == Mode.Library)
         {
             if (actor.sect is { } sect && !sect.isRekt())
                 foreach (var book in sect.Scriptures.Shelf(kind).Reverse())
@@ -193,6 +201,13 @@ internal sealed class BookPage : JournalSpread
             int n = first + i;
             if (n >= visible.Count) { rows[i].Clear(); continue; }
             var row = visible[n];
+            if (row.Study is { } entry)
+            {
+                var icon = Topics.FirstOrDefault(t => t.Key == entry.Kind)?.Icon ?? "ui/icons/iconBooks";
+                rows[i].Bind(UiResources.GetSprite(icon), entry.Name, entry.Tag, () => Select(n));
+                rows[i].Highlight(n == index);
+                continue;
+            }
             var chapter = row.Chapters[0];
             var topic = Topic(chapter);
             int number = mode == Mode.Compose ? draft.IndexOf(chapter.Key) + 1 : 0;
@@ -221,6 +236,7 @@ internal sealed class BookPage : JournalSpread
     private void Refresh()
     {
         var row = Current;
+        if (ShowStudies(row?.Study)) return;
         var page = row?.Chapters[part];
         var topic = Topic(page);
         var actor = person.GetExtend();
@@ -261,6 +277,8 @@ internal sealed class BookPage : JournalSpread
             Format("Part", part + 1, row.Chapters.Length);
         if (page != null) Figure(page, topic);
         bool writing = mode == Mode.Compose;
+        trail.Button.gameObject.SetActive(!writing && version != null);
+        trail.Button.GetComponent<UiBoundPress>().Bind(row);
         bool editing = writing && parent > 0;
         comment.gameObject.SetActive(editing && Controlled);
         abandon.Button.gameObject.SetActive(editing);
@@ -473,6 +491,9 @@ internal sealed class BookPage : JournalSpread
     public override void ClearWorldBinding()
     {
         menu?.Clear();
+        trail.Button.GetComponent<UiBoundPress>().Bind(null);
+        section = Section.Observation;
+        focus = null;
         person = null;
         parent = 0;
         originals = [];

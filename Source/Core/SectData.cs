@@ -6,6 +6,8 @@ public class SectData : MetaObjectData
 {
     public List<string> saved_traits = new();
     public List<long> ScriptureBookIDs = new();
+    /// <summary>已入藏且有传承关系的各支做法。</summary>
+    public List<Knowledge.Tradition> Traditions = new();
     public string FounderActorName;
     public long FounderActorID;
     public string LeaderActorName;

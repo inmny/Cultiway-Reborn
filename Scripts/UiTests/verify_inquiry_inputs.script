@@ -1,0 +1,71 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Entity = Friflo.Engine.ECS.Entity;
+
+// 在独立的有城世界暂停运行。分别给出施法积累和缺料经历，只检验选题与交付边界。
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("只在独立副本运行");
+Config.paused=true;
+var world=World.world;
+var host=world.units.getSimpleList().First(a=>a!=null && a.isAlive() && a.hasCity() && a.hasLanguage() && a.hasCulture());
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
+var asm=typeof(ActorExtend).Assembly;
+var study=asm.GetType("Cultiway.Content.Knowledge.Inquiry");
+var cause=asm.GetType("Cultiway.Content.Knowledge.Motive");
+var registry=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry");
+ActorExtend Scholar(){
+ var person=world.units.createNewUnit("human",host.current_tile,pAdultAge:true);world.units.checkContainer();
+ person.joinKingdom(host.kingdom);person.setCulture(host.culture);person.joinLanguage(host.language);person.joinCity(host.city);
+ var actor=person.GetExtend();
+ if(!actor.HasElementRoot())actor.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
+ if(!actor.HasCultisys<Xian>())actor.NewCultisys(Cultisyses.Xian);
+ actor.GetCultisys<Xian>().level=3;
+ actor.GetCultisys<Xian>().wakan=1000;
+ foreach(var skill in Skills(actor)) Cultiway.Core.Skills.SkillOwnershipService.Forget(actor,skill);
+ return actor;
+}
+Entity[] Skills(ActorExtend actor)=>((System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+ .GetMethod("GetLearnedSkillsInOrder",bf).Invoke(actor,null)).ToArray();
+void Check(bool value,string label){if(!value)throw new Exception(label);}
+bool Work(ActorExtend actor,bool finish)=>(bool)study.GetMethod("Work",bf).Invoke(null,new object[]{actor,finish});
+void Begin(ActorExtend actor,string trigger){
+ study.GetMethod("Observe",bf).Invoke(null,new object[]{actor,Enum.Parse(cause,trigger),6});
+ Check(Work(actor,false),"不能立项 "+trigger);
+}
+object[] Revisions()=>((Array)registry.GetMethod("Capture",bf).Invoke(null,null)).Cast<object>().ToArray();
+string Kind(object row)=>((string)row.GetType().GetField("Key",bf).GetValue(row)).Split('/')[0];
+var learn=asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+var failed=Scholar();
+Check((bool)learn.Invoke(null,new object[]{failed,"v4.fireball"}),"未学");
+Begin(failed,"Practice");
+int count=Revisions().Length;
+foreach(var skill in Skills(failed)) Cultiway.Core.Skills.SkillOwnershipService.Forget(failed,skill);
+Check(!Work(failed,true)&&Revisions().Length==count && Skills(failed).Length==0,"失去依据仍交稿");
+var creator=Scholar();
+foreach(var id in new[]{"v4.metal_needles","v4.fireball","v4.water_orb"})
+ Check((bool)learn.Invoke(null,new object[]{creator,id}),id);
+Begin(creator,"Practice");
+Check(Work(creator,true)&&Skills(creator).Length==4 && Kind(Revisions().Last())=="Spell","未交付新术");
+var artisan=Scholar();
+var facts=asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+var lot=(MaterialLot)facts.GetMethod("Harvest",bf).Invoke(null,new object[]{ItemShapes.Herb,"试种","grass.leaf"});
+var herb=SpecialItemUtils.StartBuild(ItemShapes.Herb,world.getCurWorldTime(),artisan.Base.getName())
+ .AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).Build();
+artisan.AddSpecialItem(herb);
+Begin(artisan,"Shortage");
+Check(Work(artisan,true)&&herb.IsNull && artisan.HasMaster<ElixirAsset>(),"药材未消耗或未学得丹方");
+var medicine=Revisions().Last();
+var kinds=((string[])medicine.GetType().GetField("Sources",bf).GetValue(medicine)).Select(k=>k.Split('/')[0]).ToArray();
+Check(Kind(medicine)=="Medicine"&&kinds.Contains("Plant"),"试药未记录灵植来路");
+return new{sourceLossRejected=true,learnedSkills=Skills(creator).Length,consumed=herb.IsNull,recipeInputs=kinds};

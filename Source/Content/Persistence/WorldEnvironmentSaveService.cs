@@ -90,6 +90,8 @@ internal static class WorldEnvironmentSaveService
             SectData record = entry.ToObject<SectData>(NativeJson);
             if (record == null || record.id < 0 || records.Any(item => item.id == record.id))
                 throw new InvalidDataException("宗门编号缺失或重复");
+            record.Traditions = (record.Traditions ?? new()).Where(row => row?.Valid == true)
+                .GroupBy(row => row.Branch).Select(group => group.First()).Take(24).ToList();
             records.Add(record);
         }
         WorldboxGame.I.Sects.loadFromSave(records);

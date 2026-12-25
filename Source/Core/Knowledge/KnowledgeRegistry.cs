@@ -13,6 +13,10 @@ internal sealed class KnowledgeRevision
     public long AuthorId;
     public int Year;
     public string[] Sources;
+    /// <summary>来源按先后登记，读回时一次算出代数和分支，不保存重复资料。</summary>
+    internal int Generation;
+    internal string Branch;
+    internal string Kind => Key.Split('/')[0];
 }
 
 /// <summary>只在世界线程定稿和读回。按登记顺序保存，来源必须先于成果，不能成环。</summary>
@@ -21,11 +25,16 @@ internal static class KnowledgeRegistry
     private static readonly Dictionary<string, KnowledgeRevision> index = new(StringComparer.Ordinal);
     private static readonly List<KnowledgeRevision> ordered = new();
 
+    private static readonly Dictionary<string, List<KnowledgeRevision>> children = new();
+    internal static IEnumerable<KnowledgeRevision> Children(string key) =>
+        key != null && children.TryGetValue(key, out var rows) ? rows : Enumerable.Empty<KnowledgeRevision>();
+
     internal static KnowledgeRevision Find(string key) => key != null && index.TryGetValue(key, out var row) ? row : null;
     internal static KnowledgeRevision[] Capture() => ordered.ToArray();
 
     internal static void Clear()
     {
+        children.Clear();
         ordered.Clear();
         index.Clear();
     }
@@ -35,6 +44,14 @@ internal static class KnowledgeRegistry
         if (row == null || string.IsNullOrEmpty(row.Key) || index.ContainsKey(row.Key) ||
             row.Sources == null || row.Sources.Any(k => Find(k) == null) ||
             row.Sources.Distinct().Count() != row.Sources.Length) return false;
+        var primary = row.Sources.Select(Find).FirstOrDefault(parent => parent.Kind == row.Kind);
+        row.Generation = (primary?.Generation ?? 0) + 1;
+        row.Branch = primary?.Branch ?? (row.Sources.Length > 0 ? row.Key : null);
+        foreach (string key in row.Sources)
+        {
+            if (!children.TryGetValue(key, out var links)) children[key] = links = new();
+            links.Add(row);
+        }
         index.Add(row.Key, row);
         ordered.Add(row);
         return true;

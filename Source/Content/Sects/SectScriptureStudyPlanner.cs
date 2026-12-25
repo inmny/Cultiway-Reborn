@@ -99,7 +99,10 @@ public static class SectScriptureStudyPlanner
     {
         float score = 0;
         foreach (var page in Knowledge.Editions.Remaining(ae, book))
-            score = Mathf.Max(score, Knowledge.Scholarship.Topic(page)?.Score(ae, page, book.GetExtend()) ?? 0);
+        {
+            float interest = Knowledge.Scholarship.Topic(page)?.Score(ae, page, book.GetExtend()) ?? 0;
+            if (interest > 0) score = Mathf.Max(score, interest + Core.Knowledge.Tradition.Preference(sect, page.Key));
+        }
         return score;
     }
 

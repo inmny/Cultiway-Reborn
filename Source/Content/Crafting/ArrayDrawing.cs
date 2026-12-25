@@ -42,7 +42,8 @@ internal sealed class ArrayDrawing
         ("Cultiway.Inspect.Layout." + Plan.Layout).Localize(), ("Cultiway.Inspect.Work." + Work).Localize()) +
         (Plan.Guard ? " · " + Scholarship.Text("Ward") : "") +
         (Plan.Pool ? " · " + Scholarship.Text("Gather") : "") +
-        "\n" + string.Join(" → ", Spells.Select(SpellName));
+        "\n" + string.Join(" → ", (Plan.Spells ?? []).Select(SpellName)) +
+        string.Concat((Plan.Responses ?? []).Select(r => "\n" + ("Cultiway.Inspect.On." + r.On).Localize() + " · " + SpellName(r.Spell)));
 
     internal string Missing(ActorExtend actor)
     {

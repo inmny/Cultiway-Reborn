@@ -23,11 +23,16 @@ internal static partial class Scholarship
     private static Subject Design<T>(string kind, string icon, Func<Entity, T> capture, Func<T, string> name,
         Func<ActorExtend, T, string> describe, Func<ActorExtend, T, bool> use,
         Func<ActorExtend, T, string> needs = null, Func<T, string> identity = null, Func<T, bool> validate = null,
-        Func<T, string> version = null, bool experiment = true) where T : class
+        Func<T, string> version = null, bool experiment = true,
+        Func<ActorExtend, T, IEnumerable<string>> references = null,
+        Func<ResearchInputs, IEnumerable<Proposal>> combine = null) where T : class
     {
         return new Subject(kind, icon)
         {
             Experiment = experiment,
+            Combine = combine,
+            References = references == null ? null : (actor, p) =>
+                references(actor, JsonConvert.DeserializeObject<T>(p.Data)),
             Valid = p =>
             {
                 if (!p.Skill.IsNull || string.IsNullOrEmpty(p.Data) ||
@@ -40,17 +45,24 @@ internal static partial class Scholarship
             {
                 var record = capture(item);
                 if (record == null) return null;
-                string data = JsonConvert.SerializeObject(record);
-                return new Chapter
-                {
-                    Version = version == null ? null : Fingerprint(version(record)),
-                    Kind = kind, Title = name(record), Data = data, Id = Fingerprint(identity?.Invoke(record) ?? data),
-                    Depth = 100, Rank = item.TryGetComponent(out ItemLevel rank) ? (int)rank : 0
-                };
+                return Document(kind, name(record), record, item.TryGetComponent(out ItemLevel rank) ? (int)rank : 0,
+                    identity, version);
             },
             Explain = (a, p) => describe(a, JsonConvert.DeserializeObject<T>(p.Data)),
             Practice = (a, p) => use(a, JsonConvert.DeserializeObject<T>(p.Data)),
             Requirement = needs == null ? null : (a, p) => needs(a, JsonConvert.DeserializeObject<T>(p.Data))
+        };
+    }
+
+    /// <summary>研究结果和实物使用完全相同的定稿和查重。</summary>
+    private static Chapter Document<T>(string kind, string name, T record, int rank, Func<T, string> identity, Func<T, string> version)
+    {
+        string data = JsonConvert.SerializeObject(record);
+        return new Chapter
+        {
+            Version = version == null ? null : Fingerprint(version(record)),
+            Kind = kind, Title = name, Data = data, Id = Fingerprint(identity?.Invoke(record) ?? data),
+            Depth = 100, Rank = rank
         };
     }
 
@@ -72,13 +84,7 @@ internal static partial class Scholarship
             d => d.Name, (a, d) => d.Description(), (a, d) => d.Apply(a), (a, d) => d.Missing(a),
             validate: d => d.Flags is > 0 and < InscribedDevices.MaxNodes && d.Plan?.Valid(d.Flags + 1) == true &&
                 (d.Plan.Layout == ArrayLayout.Free ? d.Offsets?.Length == d.Flags + 1 : d.Offsets == null),
-            experiment: false, version: d =>
-            {
-                var rules = d.Plan.Copy();
-                rules.Radius = 0;
-                rules.UnitCost = 0;
-                return JsonConvert.SerializeObject(new { rules, d.Work, d.Flags, d.Material, d.Offsets });
-            });
+            experiment: false, version: DrawingRules, references: (_, d) => d.Spells, combine: DevelopDrawing);
         yield return Design<ForgePlan>("Forge", "ui/icons/iconArtifact", ForgePlan.Capture, plan => plan.Name,
             (_, plan) => plan.Description(), (a, plan) => plan.Forge(a),
             (a, plan) => plan.Materials(a) == null ? Text("LackMaterial") : null,
@@ -86,7 +92,7 @@ internal static partial class Scholarship
             plan => plan.Inputs != null && plan.Abilities != null && plan.Atoms != null);
         yield return Design<SealPlan>("Seal", "cultiway/icons/iconWriting", SealPlan.Capture, plan => Format("SealTitle", plan.Name),
             (_, plan) => Format("Engrave", plan.Name), (a, plan) => plan.Engrave(a),
-            (a, plan) => plan.Skill(a).IsNull ? Format("Missing", plan.Name) : null, plan => plan.Signature);
+            (a, plan) => plan.Skill(a).IsNull ? Format("Missing", plan.Name) : null, plan => plan.Signature, references: (actor, plan) => plan.Skill(actor) is { IsNull: false } e ? [SpellId(e)] : []);
         yield return Design<PlantGuide>("Plant", "cultiway/icons/element_root/wood", PlantGuide.Capture, p => p.Kind.Name,
             (_, p) => Format("Botany", p.Kind.Cost, p.Kind.Years, p.Kind.Activity),
             (a, p) => PlantHarvest.Sow(a.Base, p.Seed(a)), (a, p) => p.Seed(a).IsNull ? Text("LackSeed") : null, validate: p => p.Kind != null);

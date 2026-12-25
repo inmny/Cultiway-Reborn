@@ -143,6 +143,9 @@ public static partial class SkillStudy
         for (int i = 0; i < ElementIndex.Count; i++)
             state.Elements[i] += (elements[i] - state.Elements[i]) / state.Uses;
         actor.E.AddComponent(state);
+        if (actor.TryGetComponent(out Xian user))
+            Knowledge.Inquiry.Observe(actor, user.wakan < actor.Base.stats[BaseStatses.MaxWakan.id] * .2f ?
+                Knowledge.Motive.Exhaustion : Knowledge.Motive.Practice);
     }
 
     /// <summary>不同部位和物态共用计划里的真实材料，不读取显示染色。</summary>

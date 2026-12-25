@@ -26,6 +26,10 @@ internal sealed class Subject(string key, string icon)
     internal Func<BookTypeAsset> Binding = () => BookTypes.Compendium;
     internal Func<ActorExtend, Chapter, bool> Known;
     internal bool Experiment;
+    /// <summary>提供已确认术式的编号。只在本人也学会相应法术时参与推演。</summary>
+    internal Func<ActorExtend, Chapter, IEnumerable<string>> References;
+    /// <summary>该门类可以验收的做法，输入来自同一张书案。</summary>
+    internal Func<ResearchInputs, IEnumerable<Proposal>> Combine;
     internal Func<ActorExtend, IEnumerable<Chapter>> Sources;
     internal Func<Entity, Chapter> Record;
     internal Func<Chapter, bool> Valid = _ => true;
@@ -49,6 +53,8 @@ internal static partial class Scholarship
     internal static readonly Subject Method = new("Method", "cultiway/icons/iconCultivation")
     {
         Binding = () => BookTypes.Cultibook,
+        References = (_, p) => Libraries.Manager.CultibookLibrary.get(p.Id)?.SkillPool?
+            .Where(s => !s.SkillContainer.IsNull).Select(s => SpellId(s.SkillContainer)) ?? [],
         Known = (a, p) => Libraries.Manager.CultibookLibrary.get(p.Id) is { } method && a.GetMaster(method) > 0,
         Sources = a => a.GetAllMaster<CultibookAsset>().Where(x => x.Item2 > 0).Select(x => MethodPage(x.Item1, x.Item2)),
         Study = (a, p) =>
@@ -80,6 +86,7 @@ internal static partial class Scholarship
     internal static readonly Subject Medicine = new("Medicine", "cultiway/icons/iconElixirCauldron")
     {
         Binding = () => BookTypes.Elixirbook,
+        Combine = DevelopMedicine,
         Known = (a, p) => Libraries.Manager.ElixirLibrary.get(p.Id) is { } medicine && a.GetMaster(medicine) > 0,
         Experiment = true,
         Sources = a => a.GetAllMaster<ElixirAsset>().Where(x => x.Item2 > 0).Select(x => MedicinePage(x.Item1, x.Item2)),
@@ -100,6 +107,7 @@ internal static partial class Scholarship
     internal static readonly Subject Spell = new("Spell", "cultiway/icons/iconWriting")
     {
         Binding = () => BookTypes.Skillbook,
+        Combine = DevelopSpell,
         Known = (a, p) => SkillOwnershipService.Knows(a, p.Id),
         Sources = a => a.GetLearnedSkillsInOrder().Where(Transferable).Select(SpellPage),
         Study = (a, p) => Transferable(p.Skill) && SkillOwnershipService.Learn(a, p.Skill, clone: true) == SkillOwnershipResult.Added,
@@ -144,7 +152,13 @@ internal static partial class Scholarship
         if (!reader.HasCultisys<Xian>()) return 0;
         int learned = 0;
         foreach (var page in Editions.Remaining(reader, book).ToArray())
-            if (Topic(page)?.Study(reader, page) == true) learned++;
+        {
+            if (Topic(page)?.Study(reader, page) != true) continue;
+            learned++;
+            if (reader.sect is { } sect && SectScripturePolicy.CanAccess(actor, book))
+                Tradition.Record(sect, page, actor.id, true);
+        }
+        if (learned > 0) Inquiry.Observe(reader, Motive.Reading, learned);
         return learned;
     }
 

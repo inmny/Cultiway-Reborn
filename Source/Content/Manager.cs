@@ -78,6 +78,7 @@ internal class Manager
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(TerritoryService.Clear);
 
         Autonomy.PersonalPlans.Main.Attach();
+        Knowledge.Inquiry.Attach();
         new Patch.Manager().Init();
         Autonomy.PopulationRegister.BindStatistics();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());

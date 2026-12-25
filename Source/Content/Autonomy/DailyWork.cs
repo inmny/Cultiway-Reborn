@@ -96,6 +96,7 @@ internal static partial class DailyWork
             if (owner.HasItem<CraftingElixir>()) choice.Offer(ActorJobs.ElixirCrafter.id, 100, WorkTier.Commitment);
             if (owner.HasItem<CraftingArtifact>()) choice.Offer(ActorJobs.ArtifactCrafter.id, 100, WorkTier.Commitment);
         }
+        if (cultivator && GeneralSettings.EnableCultibookSystems) Knowledge.Inquiry.Continue(owner, ref choice);
         bool research = false;
         if (!reserved && choice.Tier == WorkTier.Routine)
         {
@@ -184,6 +185,7 @@ internal static partial class DailyWork
             new CondHasEnoughWakan().check(actor) && BehCraftTalisman.CanCraft(owner))
             choice.Offer(ActorJobs.TalismanCrafter.id, 31);
         Production(owner, xian.CurrLevel, plan, ref choice, out research);
+        if (GeneralSettings.EnableCultibookSystems && Knowledge.Inquiry.Offer(owner, ref choice)) research = true;
         var sect = owner.sect;
         if (sect == null) return;
         if (GeneralSettings.EnableCultibookSystems)

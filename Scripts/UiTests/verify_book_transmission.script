@@ -44,6 +44,8 @@ await Frames(16);
 // __FILM__ 换为 yes 可同时录原帧。日历每 0.1 秒一天，动作按世界时间。
 // __EDITION__ 换为 yes 时从第一位读者开始录，预置其外门身份、第二位读者的空阵器和一次来袭。
 // __MIXED__ 换为 yes 时另走八类合订与研究资料存读。
+// __EVOLVE__ 换为 yes 时验证自主选题、著书、成派和反制。
+bool evolve=string.Equals("__EVOLVE__","yes");
 var map=World.world;
 WorldCalendar.SetDaySeconds(.1f);
 var stage="立城";
@@ -149,7 +151,7 @@ Entity Prepare(Actor who,int center,bool author){
  actor.addTrait("super_health");actor.updateStats();
  if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
  if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
- owner.GetCultisys<Xian>().level="__EDITION__"=="yes"?2:4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
+ owner.GetCultisys<Xian>().level=evolve||"__EDITION__"=="yes"?2:4;owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
  foreach(var skill in Skills(owner))Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
  Check((bool)learn.Invoke(null,new object[]{owner,"v4.fireball"}),"火球");
  Move(center);
@@ -160,10 +162,10 @@ Entity Prepare(Actor who,int center,bool author){
  }
  Move(0);
  if(author){
-  foreach(var id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
+  if(!evolve)foreach(var id in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
     Check((bool)learn.Invoke(null,new object[]{owner,id}),"未学 "+id);
   var designs=(System.Array)asm.GetType("Cultiway.Content.Crafting.ArrayDesign").GetField("Library",bf).GetValue(null);
-  var design=designs.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)=="Confluence");
+  var design=designs.Cast<object>().Single(o=>(string)o.GetType().GetField("Key",bf).GetValue(o)==(evolve?"Shield":"Confluence"));
   Check((bool)Run("Arrange",owner,paper,(int)Field(paper,"Revision"),design),"原阵");
  }else foreach(var skill in Skills(owner)) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
  return paper;
@@ -192,7 +194,7 @@ void Recruit(){
  Check(sect.JoinSect(student),"入宗");sect.AddContribution(student,400);
  if (string.Equals("__EDITION__","yes")) student.SetSectRole(SectRoles.OuterDisciple);
 }
-if (!string.Equals("__EDITION__","yes"))Recruit();
+if (!evolve && !string.Equals("__EDITION__","yes"))Recruit();
 map.buildings.checkContainer();
 int before=sect.Scriptures.Count;
 if (string.Equals("__MIXED__", "yes", StringComparison.Ordinal))
@@ -337,6 +339,182 @@ async Task Play(double seconds,Func<bool> end=null,bool capture=false){
  }
  Config.paused=true;
 }
+if (evolve) return await Evolution();
+// 独立副本的入藏和学习沿用原任务。演示只布置阵器、来袭和入门条件，不指定研究、选题或交稿。
+async Task<object> Evolution()
+{
+    var stateType=asm.GetType("Cultiway.Content.Knowledge.Inquiry");
+    var getState=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(stateType);
+    object State(){
+        object[] args={null};return (bool)getState.Invoke(master.GetExtend().E,args)?args[0]:null;
+    }
+    string Detail(string k)=>State() is {} s?(string)Get(s,k):null;
+    var log=new System.Collections.Generic.List<string>();
+    async Task WaitFor(Func<bool> end,double seconds){
+        var begin=Now();
+        Config.paused=false;
+        double prior=-1;
+        for(int i=0;i<3600 && !end() && Now()-begin<seconds;i++){
+            string task=master.ai.task?.id??"-";
+            if(log.LastOrDefault()!=task){log.Add(task);File.WriteAllLines(Path.Combine(output,"jobs.txt"),log);}
+            if(film&&Now()-begin-prior>=.12){prior=Now()-begin;await Hold(1);}else await Game.NextFrame();
+        }
+        Config.paused=true;
+        File.WriteAllLines(Path.Combine(output,"jobs.txt"),log);
+    }
+    async Task Look(Actor who,int section){
+        Config.ui_main_hidden=false;ScrollWindow.hideAllEvent(false);await Frames(6);
+        SelectedUnit.select(who);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(32);
+        info.GetMethod("VisitChapter",bf).Invoke(null,new object[]{"BookPage",null});await Frames(5);
+        panel=UnityEngine.Resources.FindObjectsOfTypeAll(pageType).Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+        Mode(3);await Frames(3);Click(((Array)Get(panel,"sections")).GetValue(section));await Frames(4);
+    }
+    async Task ClosePage(){ScrollWindow.hideAllEvent(false);await Frames(8);Config.ui_main_hidden=true;}
+    var frozen=new BaseStats();frozen.addTag("frozen_ai");
+    var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.InquiryDemo")?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.InquiryDemo").SetStats(frozen).SetDuration(10000).Build();
+    void Rest(Actor who){
+        Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(who,hold,10000f,who);
+        who.cancelAllBeh();who.stopMovement();who.stopForce();who.attack_timer=999;who.updateStats();
+    }
+    void Wake(Actor who){
+        Cultiway.Content.Combat.CombatStatusEffects.RemoveStatus(who,hold);who.attack_timer=0;who.updateStats();who.cancelAllBeh();
+    }
+    void PlaceActor(Actor who,int x){
+        actor=who;owner=who.GetExtend();Move(x);who.stopForce();who.stopMovement();
+    }
+    var wards=(System.Collections.IList)devices.GetField("Wards",bf).GetValue(null);
+    async Task Ready(Entity item,int x){
+        for(int dx=-19;dx<=19;dx++)for(int dy=-19;dy<=19;dy++)WorldWakanService.SetClean(WorldWakanService.GetTileId(home+x+dx,offset+dy),100);
+        Aim(x,22);await Frames(12);
+        await Play(12,()=>wards.Contains(item)&&(float)Field(item,"Charge")>=5,true);
+        Check(wards.Contains(item),"阵域未展开");await Play(.44,null,true);
+    }
+    Actor Threat(Actor target,int x){
+        var foe=map.units.createNewUnit("demon",Tile(x+6,1),pAdultAge:true);map.units.checkContainer();
+        foe.addTrait("super_health");Rest(foe);foe.data.health=foe.getMaxHealth();target.addAggro(foe);foe.addAggro(target);
+        return foe;
+    }
+    double Strike(Actor defender,Actor enemy,Entity item){
+        int hp=defender.getHealth();
+        double paid=(double)Field(item,"Spent");
+        var hit=ElementComposition.Static.Fire;
+        defender.finishStatusEffect("invincible");defender.updateStats();
+        defender.GetExtend().GetHit(12,ref hit,enemy,ignore_damage_reduction:true,attacker_power_level_override:20f);
+        double cost=(double)Field(item,"Spent")-paid;
+        Check(cost>0&&defender.getHealth()==hp,"护面未生效 "+cost+" "+hp+" "+defender.getHealth());
+        return cost;
+    }
+    stage="原阵受击";
+    Rest(master);Rest(student);Config.ui_main_hidden=true;
+    PlaceActor(master,-15);
+    Say("原阵  /  陆怀真掌握护山阵、火球和火球符式");
+    await Ready(original,-17);
+    var threat=Threat(master,-17);
+    Say("遇袭  /  预置十二点来袭，护山阵挡下伤害");
+    await Hold(18);
+    var originalCost=Strike(master,threat,original);
+    await Play(2.4,null,true);
+    Check((int)Field(original,"ResponseCount")==0,"原阵已有反制");
+    threat.dieAndDestroy(AttackType.Other);
+    Say("缘起  /  原阵只守不攻，亲历承击成为研究动机");
+    await Look(master,0);await Still("cause",58);await ClosePage();
+    stage="自主选题";
+    PlaceActor(master,2);Wake(master);
+    master.GetExtend().GetCultisys<Xian>().wakan=master.stats[BaseStatses.MaxWakan.id];
+    Aim(0,8);
+    Say("自主决策  /  回到驻地，等修士自己选择下一项工作");
+    await WaitFor(()=>Detail("Plan")!=null,42);
+    Check(Detail("Plan")!=null,"没有选题 "+string.Join("/",log.Take(40))+" "+Detail("Title"));
+    string selected=Detail("Title");
+    string cause=Get(State(),"Reason").ToString();
+    Say("推演  /  从实际所学选择依据，去书房研究");
+    await Look(master,0);await Still("plan",75);await ClosePage();
+    stage="自主研究";
+    Say("研究  /  正式计时，定稿前复查本人所学与实装阵器");
+    await WaitFor(()=>Detail("Result")!=null,30);
+    Check(Detail("Result")!=null,"研究未通过 "+selected+" "+string.Join("/",log.Take(40)));
+    string result=Detail("Result");
+    var registry=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry");
+    object EntryOf(string key)=>registry.GetMethod("Find",bf).Invoke(null,new object[]{key});
+    string[] ancestry=(string[])Get(EntryOf(result),"Sources");
+    var kinds=ancestry.Select(k=>k.Split('/')[0]).ToArray();
+    Check(cause=="Defended"&&kinds.Contains("Array")&&kinds.Contains("Spell")&&kinds.Contains("Seal"),"来源不符 "+cause+" "+selected+" "+string.Join("/",kinds));
+    Check(Get(Field(original,"Pattern"),"Responses")==null,"研究篡改原阵");
+    Say("定稿  /  新图记入个人所学，旧阵仍按旧图运行");
+    await Look(master,0);await Still("result",40);
+    Tap("follow");await Frames(5);
+    Say("源流  /  阵图、术法和符谱共同推得承击反制");
+    await Still("origins",76);
+    await ClosePage();
+    stage="自主著书";
+    Say("著书  /  修士自行合订新阵图和所需术式，交给青衡宗");
+    await WaitFor(()=>sect.data.Traditions?.Any(line=>line.Current==result)==true,42);
+    Check(sect.data.Traditions?.Any(line=>line.Current==result)==true,"没有入藏 "+string.Join("/",log.Take(45)));
+    var school=sect.data.Traditions.Single(line=>line.Current==result);
+    Check(school.Members.Count==1,"尚无后学");
+    var book=map.books.get(sect.Scriptures.BookIds.Last());
+    Rest(master);
+    Say("初传  /  宗门收录新作，尚未传给第二人");
+    await Look(master,2);await Still("first",58);await ClosePage();
+    Run("Recall",original);
+    stage="读者研习";
+    await Play(30,()=>book.isReadyToBeRead());
+    Wake(student);PlaceActor(student,3);Recruit();
+    Check(!Skills(student.GetExtend()).Any()&&Field(copy,"Pattern")==null,"弟子提前持术");
+    await Open(student,1);
+    Say("研读  /  沈青玄从零开始，研读同门的阵图与附篇");
+    await Still("shelf",65);Tap("right");await Hold(36);Tap("left");
+    int start=student.GetSpentSectContribution(),price=SectScripturePolicy.GetReadCost(student,book);
+    Tap("primary");await Frames(5);Check(!ControllableUnit.isControllingUnit(),"未开始研读 "+Label("notice"));
+    Aim(0,9);
+    Say("传习  /  弟子亲赴宗门驻地，按门规研读");
+    await Play(28,()=>school.Members.Count>1,true);
+    int paid=student.GetSpentSectContribution()-start;
+    Check(school.Members.Count==2 && Skills(student.GetExtend()).Length>0 && paid==price,"未传承 "+student.ai.task?.id+" "+school.Members.Count+" "+paid+" "+price);
+    await Play(.4);
+    Say("成派  /  第二位同门学会，今后本门更重视这一支");
+    await Look(student,2);await Still("school",72);await ClosePage();
+    await Open(student,2);
+    Say("复现  /  沈青玄用自己的阵盘和五面阵旗实践新图");
+    await Still("notes",54);Tap("primary");await Frames(4);
+    Check(Field(copy,"Pattern")!=null && Get(Field(copy,"Pattern"),"Responses") is Array {Length:1},"新阵未落地");
+    ControllableUnit.clear(false);Config.paused=true;Config.ui_main_hidden=true;
+    Rest(student);PlaceActor(student,34);
+    Say("布阵  /  新阵展开，仍需阵器供能和完整阵路");
+    await Ready(copy,32);
+    var enemy=Threat(student,32);
+    PlaceActor(student,34);
+    stage="真实反制";
+    Say("对照  /  相同距离和来袭伤害，先挡下再由阵眼还击");
+    await Hold(18);
+    int loss=0;
+    var receipt=typeof(ActorExtend).GetEvent("HealthLossConfirmed",bf);
+    Action<Actor,BaseSimObject,int,Vector3?> observe=(victim,source,amount,_)=>{if(source==student&&victim==enemy)loss+=amount;};
+    receipt.GetAddMethod(true).Invoke(null,new object[]{observe});
+    double spent;
+    try{
+        spent=Strike(student,enemy,copy);
+        await Play(3.2,()=>(int)Field(copy,"ResponseCount")>0,true);
+        await Still("counter",2);await Play(1.8,null,true);
+        Check((int)Field(copy,"ResponseCount")==1 && loss>0,"未实际反制 "+Field(copy,"ResponseCount")+" "+loss+" "+Field(copy,"Charge"));
+        Say("实效  /  护面耗灵 "+spent.ToString("0.##")+"，反制命中，来袭者实扣 "+loss+" 点血");
+        await Hold(48);
+    }finally{receipt.GetRemoveMethod(true).Invoke(null,new object[]{observe});}
+    File.WriteAllLines(Path.Combine(output,"time.txt"),timeline.Select(x=>x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    var report=new{cause,selected,kinds,originalCost,spent,total=Field(copy,"Spent"),responses=Field(copy,"ResponseCount"),loss,paid,book=book.data.name,frame,jobs=log};
+    File.WriteAllText(Path.Combine(output,"report.json"),Newtonsoft.Json.JsonConvert.SerializeObject(report));
+    stage="重载源流";
+    long readerId=student.id;
+    var save=Path.Combine(output,"evolution");Directory.CreateDirectory(save);
+    SaveManager.saveWorldToDirectory(save);map.save_manager.loadWorld(save);
+    await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+    var reader=World.world.units.get(readerId).GetExtend();
+    var restored=reader.sect.data.Traditions.Single(line=>line.Current==result);
+    var preference=(int)typeof(Cultiway.Core.Knowledge.Tradition).GetMethod("Preference",bf).Invoke(null,new object[]{reader.sect,result});
+    Check(restored.Members.Count==2 && preference>0 && ((string[])Get(EntryOf(result),"Sources")).SequenceEqual(ancestry),"源流或流派未恢复");
+    return new{report,restored=true,members=restored.Members.Count,preference};
+}
+
 stage="著书";
 Check(master.hasHouse()&&master.hasCity()&&master.hasLanguage(),"书房 "+master.hasHouse()+" "+house.isUsable());
 Config.ui_main_hidden=true;Aim(-17,17);await Frames(16);

@@ -29,6 +29,8 @@ public static class SectScriptureService
             sect.AddContribution(contributor, contribution);
         }
 
+        foreach (var page in Core.Knowledge.Volume.Contents(book))
+            Core.Knowledge.Tradition.Record(sect, page, contributor?.id ?? book.data.author_id, false);
         WorldLogUtils.LogSectScriptureContributed(sect, contributor, book);
         return true;
     }

@@ -85,3 +85,46 @@ Cultiway.Book.Invalid,请核对底本、修订来源及注解,Check original and
 Cultiway.Book.NewTitle,{0}·增订本,{0} · revised
 Cultiway.Book.Ward,兼护阵域,Ward
 Cultiway.Book.Gather,兼取灵力,Gather
+Cultiway.Book.Studies,研学,Studies
+Cultiway.Book.Observation,研究,Research
+Cultiway.Book.Descent,源流,Origins
+Cultiway.Book.Schools,宗门流派,Schools
+Cultiway.Book.Follow,追溯此篇,Trace chapter
+Cultiway.Book.ObservationHelp,经历战斗、施术、缺药或研读后，修士会在空闲时尝试研究。,Study and experience inspire new research during free time.
+Cultiway.Book.DescentHelp,从已入藏或已定稿的篇章查看来路与后续改作。,Select a recorded work to trace its origins.
+Cultiway.Book.SchoolsHelp,宗门收录改作后开支，传至另一人后成派。,New branches take root when another member adopts them.
+Cultiway.Book.School,{0}一脉,{0} school
+Cultiway.Book.Lineage,{0} 首创 · 第 {1} 年\n传习 {2} 人 · 历经 {3} 版\n现传《{4}》,Founded by {0} · year {1}\n{2} members · {3} versions\nCurrent work · {4}
+Cultiway.Book.Established,成派,Established
+Cultiway.Book.FirstCopy,初传,New branch
+Cultiway.Book.Focus,同门研读和推演时会更看重本脉所学。,Favors this branch in study and research.
+Cultiway.Book.Waiting,尚待另一位同门学会或续修。,Awaiting another member to learn or revise it.
+Cultiway.Book.Selected,本篇,Selected
+Cultiway.Book.Mine,所知,Known
+Cultiway.Book.Ancestor,所据,Source
+Cultiway.Book.Child,衍生,Derived
+Cultiway.Book.Base,未载更早来源,No earlier sources recorded
+Cultiway.Book.Unknown,未载作者,Author unknown
+Cultiway.Book.Named,{0} 定稿 · 第 {1} 年,By {0} · year {1}
+Cultiway.Book.Inputs,所据篇章,Source chapters
+Cultiway.Book.Generation,{0} · 第 {1} 代,{0} · generation {1}
+Cultiway.Book.Later,后续 · {0},Later works · {0}
+Cultiway.Book.Await,待推演,Considering
+Cultiway.Book.Next,待战事平息、有可用工位时再选题。成败取决于所学与实物。,Needs time outside combat and a workshop. Results depend on knowledge and supplies.
+Cultiway.Book.NoMatch,尚缺可行组合或所据条件已变化。,No feasible combination or the inputs have changed.
+Cultiway.Book.Studying,正在推演,Investigating
+Cultiway.Book.ReadyBook,已定稿 · 待著书,Completed · awaiting publication
+Cultiway.Book.Finished,研究已成,Completed
+Cultiway.Book.Deferred,暂缓,Deferred
+Cultiway.Book.Motive.Reading,研读新篇,New reading
+Cultiway.Book.Motive.Practice,施术积累,Casting experience
+Cultiway.Book.Motive.Hurt,实战受伤,Wounded in combat
+Cultiway.Book.Motive.Defended,护面承击,Shield interception
+Cultiway.Book.Motive.Shortage,丹方缺料,Missing ingredients
+Cultiway.Book.Motive.Exhaustion,施术后灵力不足,Low energy after casting
+Cultiway.Book.Evidence,缘起 · {0}（{1}）,Inspiration · {0} ({1})
+Cultiway.Book.Linked,{0}·{1},{0} · {1}
+Cultiway.Book.StudySpell,参悟《{0}》,Develop {0}
+Cultiway.Book.StudyMaterials,试药 · {0},Investigate {0}
+Cultiway.Book.Treatise,《{0}》详解,Guide to {0}
+Task.Unit.Cultiway.Investigate,推演新法,Research

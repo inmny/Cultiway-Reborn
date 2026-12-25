@@ -161,6 +161,15 @@ internal static class ElixirDiscoveryService
     internal static bool TryDiscover(Actor actor, Entity[] materials,
         out ElixirAsset asset, out string reasonLocaleKey)
     {
+        if (!Experiment(actor, materials, out asset, out reasonLocaleKey)) return false;
+        var owner = actor.GetExtend();
+        Knowledge.ResearchService.Complete(owner, Knowledge.Scholarship.MedicinePage(asset, owner.GetMaster(asset)));
+        return true;
+    }
+
+    /// <summary>共用实际试药、消耗和学习。研究者在成功后另行登记本次来源。</summary>
+    internal static bool Experiment(Actor actor, Entity[] materials, out ElixirAsset asset, out string reasonLocaleKey)
+    {
         asset = null;
         reasonLocaleKey = string.Empty;
         if (CraftSessionService.HasActiveCraft(actor))
@@ -207,7 +216,6 @@ internal static class ElixirDiscoveryService
             extend.Master(asset, Math.Max(1f, previousMastery));
             for (int i = 0; i < materials.Length; i++) materials[i].DeleteEntity();
             Testing.SimulationLab.Active?.Session.Record("formula.discovered", actor.id);
-            Knowledge.ResearchService.Complete(extend, Knowledge.Scholarship.MedicinePage(asset, extend.GetMaster(asset)));
             ModClass.LogInfo($"{extend} 推演出丹方 {asset.GetName()}");
             return true;
         }

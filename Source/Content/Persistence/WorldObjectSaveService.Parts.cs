@@ -45,6 +45,7 @@ internal static partial class WorldObjectSaveService
             Require(volume.Chapters is { Length: > 0 and <= Knowledge.Scholarship.Limit } &&
                 (volume.Edition == null || volume.Edition.Valid && volume.Edition.Original.Length <= Knowledge.Scholarship.Limit) &&
                 volume.Chapters.All(Knowledge.Scholarship.Valid), "书册目录无效"));
+        Component<Knowledge.Inquiry>("study.inquiry", value => Require(value.Valid, "选题记录无效"));
         Component<Core.Knowledge.ResearchProject>("study.research", project =>
             Require(!string.IsNullOrEmpty(project.Reference), "研究底稿缺失"));
         Component<Core.Knowledge.StudyNotes>("study.notes", notes =>

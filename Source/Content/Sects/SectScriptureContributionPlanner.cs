@@ -38,6 +38,8 @@ internal static class SectScriptureContributionPlanner
         var shelves = Shelves(actor).ToArray();
         if (shelves.Length == 0) return false;
         var sources = Scholarship.Sources(actor.GetExtend()).ToArray();
+        if (shelves[0].Id.StartsWith("sect:", StringComparison.Ordinal) &&
+            Knowledge.Inquiry.Publish(actor.GetExtend(), shelves[0], sources)) return true;
         foreach (var shelf in shelves)
         {
             var options = sources.Where(shelf.Adds).ToArray();

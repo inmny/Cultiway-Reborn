@@ -46,6 +46,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     /// <summary>玩家结束附体后前往指定世界地块的专用任务。</summary>
     public static BehaviourTaskActor ControlledMoveToTile { get; private set; }
     public static BehaviourTaskActor BuildSect { get; private set; }
+    public static BehaviourTaskActor Investigate { get; private set; }
     public static BehaviourTaskActor WriteBook { get; private set; }
     public static BehaviourTaskActor CallSourceSpawner { get; private set; }
     public static BehaviourTaskActor CoordinateSkavenPack { get; private set; }
@@ -212,6 +213,16 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         CraftArtifact.addBeh(new BehExitBuilding());
         CraftArtifact.setIcon("cultiway/icons/iconElixirCauldron");
         
+        Investigate.addBeh(new Knowledge.Investigation(false));
+        Investigate.addBeh(new Autonomy.Workshop());
+        Investigate.addBeh(new BehGoToTileTarget());
+        Investigate.addBeh(new Autonomy.WorkshopArrival());
+        Investigate.addBeh(new Autonomy.WorkshopTime("inquiry", 8, Core.Visuals.ActorActions.ActorActionId.Study));
+        Investigate.addBeh(new Knowledge.Investigation(true));
+        Investigate.addBeh(new BehExitBuilding());
+        Investigate.addBeh(new BehEndJob());
+        Investigate.setIcon("cultiway/icons/iconWriting");
+
         WriteBook.addBeh(new BehBuildingTargetHome());
         WriteBook.addBeh(new BehGetTargetBuildingMainTile());
         WriteBook.addBeh(new BehGoToTileTarget());

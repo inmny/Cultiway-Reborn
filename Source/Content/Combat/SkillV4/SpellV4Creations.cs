@@ -564,19 +564,28 @@ internal static class SpellV4Creations
 
         foreach (var (spell, source) in Generate(request, seed))
         {
-            if (!TryRegister(spell, out bool added)) return null;
-            Entity skill = knight ? KnightTechniqueSkills.CreateVariant(spell, actor.Base)
-                : LearnedSpellV4Abilities.CreateLearnable(spell.Id, actor.Base, false);
-            skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
-            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added)
-            {
-                Knowledge.ResearchService.RecordSpell(actor, skill, true, source, spell.Design.Follow);
-                ActorChronicle.Add(actor.Base, "Create", spell.Id, skill.HasName ? skill.Name.value : null);
-                return spell.Id;
-            }
-            Discard(skill, spell.Id, added);
+            var skill = LearnCreation(actor, spell, source);
+            if (skill.IsNull) continue;
+            Knowledge.ResearchService.RecordSpell(actor, skill, true, source, spell.Design.Follow);
+            return spell.Id;
         }
         return null;
+    }
+
+    /// <summary>领悟与书房推演共用最终登记、掌握、历史与失败回收。</summary>
+    internal static Entity LearnCreation(ActorExtend actor, CompiledSpellV4 spell, string source)
+    {
+        if (!TryRegister(spell, out bool added)) return default;
+        Entity skill = spell.Knight != null ? KnightTechniqueSkills.CreateVariant(spell, actor.Base)
+            : LearnedSpellV4Abilities.CreateLearnable(spell.Id, actor.Base, false);
+        skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
+        if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added)
+        {
+            ActorChronicle.Add(actor.Base, "Create", spell.Id, skill.HasName ? skill.Name.value : null);
+            return skill;
+        }
+        Discard(skill, spell.Id, added);
+        return default;
     }
 
     /// <summary>保存恢复用正式编译边界重建运行资料。</summary>

@@ -41,6 +41,7 @@ internal static partial class DailyWork
             if (refine && !owner.HasItem<Artifact>()) choice.Offer(ActorJobs.ArtifactCrafter.id, value + 20);
             return;
         }
+        if (knows && material) Knowledge.Inquiry.Observe(owner, Knowledge.Motive.Shortage);
         if (knows || refine && !material) SupplyOrders.Request(owner, knows, refine);
         else SupplyOrders.Satisfied(actor);
         if (!material)

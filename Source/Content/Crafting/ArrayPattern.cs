@@ -198,8 +198,14 @@ internal static partial class InscribedDevices
         (drawing.Material == null || device.Material == drawing.Material) &&
         CommitPlan(owner, item, revision, drawing.Work, drawing.Plan, true, drawing.Offsets);
 
+    /// <summary>研究用现有阵器核对整张图，只在副本上试排，不移动阵旗或重置战斗状态。</summary>
+    internal static bool Fits(ActorExtend owner, Entity item, ArrayDrawing drawing) =>
+        item.TryGetComponent(out InscribedDevice d) && d.Nodes.Length == drawing.Flags + 1 &&
+        (drawing.Material == null || d.Material == drawing.Material) &&
+        CommitPlan(owner, item, d.Revision, drawing.Work, drawing.Plan, true, drawing.Offsets, true);
+
     private static bool CommitPlan(ActorExtend owner, Entity item, int revision, DeviceWork work, ArrayPattern source,
-        bool move, InscribedNode[] offsets)
+        bool move, InscribedNode[] offsets, bool preview = false)
     {
         if (!Usable(owner, item) || pending.ContainsKey(item) || !item.TryGetComponent(out InscribedDevice d) ||
             d.Mobile || d.Owner != owner.Base.id || d.Revision != revision || Spell(item) is not { } spell ||
@@ -251,6 +257,7 @@ internal static partial class InscribedDevices
         RefreshNetwork(ref d);
         if (d.Charge > d.Capacity || d.Connected != (1 << d.Nodes.Length) - 1 ||
             plan.Zone is ArrayZone.Interior or ArrayZone.Exterior or ArrayZone.Border && d.Field.Faces == 0) return false;
+        if (preview) return true;
         d.Drawing = plan;
         d.DrawingWork = work;
         d.Revision++;

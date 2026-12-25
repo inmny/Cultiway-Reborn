@@ -40,6 +40,7 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob ArtifactCrafter { get; private set; }
     public static ActorJob CultibookResearcher { get; private set; }
     public static ActorJob SectBuilder { get; private set; }
+    public static ActorJob Scholar { get; private set; }
     public static ActorJob BookWriter { get; private set; }
     public static ActorJob SpawnedUnit { get; private set; }
     public static ActorJob SkavenGroup { get; private set; }
@@ -181,6 +182,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         CultibookResearcher.addCondition(new CondHasYuanying());
         CultibookResearcher.addTask(ActorTasks.EndJob.id);
 
+        Scholar.addTask(ActorTasks.Investigate.id);
+        Scholar.addTask(ActorTasks.EndJob.id);
         BookWriter.addTask(ActorTasks.WriteBook.id);
         BookWriter.addTask(ActorTasks.EndJob.id);
         
