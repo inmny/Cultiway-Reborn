@@ -1,4 +1,7 @@
 using System;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Semantics;
+using Cultiway.Core.Skills.Spells;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -17,8 +20,12 @@ internal sealed class ControlledElixirDiscoveryContext : IControlledTaskExecutio
 {
     public Entity[] Materials { get; }
 
-    internal ControlledElixirDiscoveryContext(Entity[] materials)
+    /// <summary>只保存选项，执行前依据当前所学与实际炉料重新核对。</summary>
+    internal readonly string[] Choices;
+
+    internal ControlledElixirDiscoveryContext(Entity[] materials, string[] choices)
     {
+        Choices = choices;
         Materials = materials ?? Array.Empty<Entity>();
     }
 
@@ -44,6 +51,8 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
                 int.MaxValue,
                 "Cultiway.ControlledTask.Parameter.Materials",
                 "Cultiway.ControlledTask.Parameter.DiscoveryMaterials.Description"),
+            new ControlledTaskParameterDefinition("weave", ControlledTaskParameterMode.MultipleChoice,
+                false, 0, 32, "Cultiway.Dose.Weave", "Cultiway.Dose.Select"),
         };
 
     public IReadOnlyList<ControlledTaskParameterDefinition> Parameters => ParameterDefinitions;
@@ -51,6 +60,11 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
     public IReadOnlyList<ControlledTaskOption> GetOptions(Actor actor, string parameterKey,
         ControlledTaskInvocation invocation)
     {
+        if (actor != null && !actor.isRekt() && parameterKey == "weave" &&
+            TryResolveMaterials(actor, invocation.GetSelections(MaterialsParameter), out var selected))
+            return Options(actor, selected).Select(pair => new ControlledTaskOption(pair.Key,
+                DosePlan.Describe([pair.Value]), "Cultiway.Dose.Select".Localize(),
+                "cultiway/icons/iconElixirCauldron")).ToArray();
         if (actor == null || actor.isRekt() || parameterKey != MaterialsParameter)
             return Array.Empty<ControlledTaskOption>();
         var result = new List<ControlledTaskOption>();
@@ -70,6 +84,49 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
         return result;
     }
 
+    /// <summary>选项只来自已选部位与当前可封存的原术。定时层、受击层可混用。</summary>
+    private static Dictionary<string, DosePart> Options(Actor actor, Entity[] materials)
+    {
+        var options = new Dictionary<string, DosePart>();
+        var lots = MaterialFacts.Record(materials).Inputs;
+        foreach (var lot in lots)
+        {
+            var action = DosePlan.Action(ElixirProfile.Property(lot, out _));
+            options[action + ".now"] = new DosePart { Action = action, Count = 1, Share = 1 };
+            if (action is DoseAction.Spirit or DoseAction.Health)
+                options[action + ".slow"] = new DosePart { Action = action, Count = 3, Share = 1 };
+            options[action + ".hurt"] = new DosePart { Action = action, Count = 1, Moment = EffectMoment.Hurt, Share = 1 };
+        }
+        if (lots.Any(l => l.Conductive))
+            foreach (var port in StoredSpell.Known(actor.GetExtend()))
+                options[port.Spell.Id] = new DosePart { Action = DoseAction.Spell, Spell = port.Spell.Id,
+                    Count = 1, Moment = EffectMoment.Hurt };
+        return options;
+    }
+
+    /// <summary>不指定时按原料推演，指定时各路共同分配这一丸的预算。</summary>
+    internal static ElixirRecipeDefinition Draft(Actor actor, Entity[] materials, IReadOnlyList<string> choices)
+    {
+        if (choices == null || choices.Count == 0) return ElixirRecipeBuilder.Build(materials);
+        var options = Options(actor, materials);
+        if (choices.Count > 32 || choices.Distinct().Count() != choices.Count || choices.Any(id => !options.ContainsKey(id)))
+            throw new ArgumentException("药性或术式不可用");
+        var weave = choices.Select(id => options[id]).ToArray();
+        if (weave.Where(part => part.Action is not (DoseAction.Health or DoseAction.Spirit or DoseAction.Spell))
+            .GroupBy(part => part.Action).Any(g => g.Count() > 1)) throw new ArgumentException("同一份药性不能重复使用");
+        float capacity = ElixirAsset.CalculateBatchPotency(materials) * DosePlan.Capacity;
+        float cost = 0;
+        foreach (var part in weave)
+            if (part.Action == DoseAction.Spell)
+            {
+                if (!SpellV4Catalog.TryGet(part.Spell, out var spell) || spell.Cost > capacity * .75f)
+                    throw new ArgumentException("超出丹芯承载能力");
+                cost += spell.Cost;
+            }
+        if (cost >= capacity) throw new ArgumentException("药力不足");
+        return ElixirRecipeBuilder.Build(materials, weave);
+    }
+
     public ControlledTaskAvailability Validate(Actor actor, ControlledTaskInvocation invocation)
     {
         if (CraftSessionService.HasActiveCraft(actor))
@@ -80,7 +137,7 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
                 "Cultiway.ControlledTask.Reason.MaterialsUnavailable");
         try
         {
-            ElixirRecipeDefinition definition = ElixirRecipeBuilder.Build(materials);
+            ElixirRecipeDefinition definition = Draft(actor, materials, invocation.GetSelections("weave"));
             return definition?.Ingredients?.Length > 0
                 ? ControlledTaskAvailability.Available
                 : ControlledTaskAvailability.Unavailable(
@@ -99,7 +156,7 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
         if (!availability.Enabled) throw new InvalidOperationException(availability.ReasonLocaleKey);
         if (!TryResolveMaterials(actor, invocation.GetSelections(MaterialsParameter), out Entity[] materials))
             throw new InvalidOperationException("Selected discovery materials disappeared.");
-        return new ControlledElixirDiscoveryContext(materials);
+        return new ControlledElixirDiscoveryContext(materials, invocation.GetSelections("weave").ToArray());
     }
 
     public string GetInvocationSummary(Actor actor, ControlledTaskInvocation invocation)
@@ -108,13 +165,13 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
             return string.Empty;
         try
         {
-            ElixirRecipeDefinition definition = ElixirRecipeBuilder.Build(materials);
+            ElixirRecipeDefinition definition = Draft(actor, materials, invocation.GetSelections("weave"));
             var preview = new ElixirAsset
             {
                 id = definition.AssetId,
                 ingredients = definition.Ingredients,
                 recipe_context = definition.Context,
-                composition_seed = definition.Seed,
+                composition_seed = definition.Seed, Principles = definition.Principles,
             };
             ElixirEffectComposition composition = ElixirEffectComposer.Compose(preview);
             return string.Format("Cultiway.ControlledTask.UI.ElixirDiscoveryPreview".Localize(),
@@ -159,16 +216,16 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
 internal static class ElixirDiscoveryService
 {
     internal static bool TryDiscover(Actor actor, Entity[] materials,
-        out ElixirAsset asset, out string reasonLocaleKey)
+        out ElixirAsset asset, out string reasonLocaleKey, string[] choices = null)
     {
-        if (!Experiment(actor, materials, out asset, out reasonLocaleKey)) return false;
+        if (!Experiment(actor, materials, out asset, out reasonLocaleKey, choices)) return false;
         var owner = actor.GetExtend();
         Knowledge.ResearchService.Complete(owner, Knowledge.Scholarship.MedicinePage(asset, owner.GetMaster(asset)));
         return true;
     }
 
     /// <summary>共用实际试药、消耗和学习。研究者在成功后另行登记本次来源。</summary>
-    internal static bool Experiment(Actor actor, Entity[] materials, out ElixirAsset asset, out string reasonLocaleKey)
+    internal static bool Experiment(Actor actor, Entity[] materials, out ElixirAsset asset, out string reasonLocaleKey, string[] choices = null)
     {
         asset = null;
         reasonLocaleKey = string.Empty;
@@ -187,7 +244,7 @@ internal static class ElixirDiscoveryService
         ElixirRecipeDefinition definition;
         try
         {
-            definition = ElixirRecipeBuilder.Build(materials);
+            definition = ElixirDiscoveryCommandConfigurator.Draft(actor, materials, choices);
         }
         catch (Exception exception)
         {

@@ -20,6 +20,12 @@ public sealed class ElixirRecipeDefinition
     public string Signature;
     public string AssetId;
     public int Seed;
+    /// <summary>只存已确认的药性编号。</summary>
+    public string[] Principles;
+    /// <summary>著方者可题名，作用只取配伍。</summary>
+    public string Title;
+    /// <summary>可选的释放次序。</summary>
+    public Crafting.DosePart[] Weave;
 }
 
 /// <summary>从材料实体构造语义丹方，并生成与材料顺序无关的稳定身份。</summary>
@@ -29,7 +35,7 @@ public static class ElixirRecipeBuilder
     private const float SignatureStep = 0.05f;
     private const string RuntimeAssetPrefix = "Cultiway.Elixir.Runtime.";
 
-    public static ElixirRecipeDefinition Build(Entity[] ingredients)
+    public static ElixirRecipeDefinition Build(Entity[] ingredients, Crafting.DosePart[] weave = null, string title = null)
     {
         if (ingredients == null || ingredients.Length == 0)
             throw new ArgumentException("丹方至少需要一份材料", nameof(ingredients));
@@ -64,14 +70,19 @@ public static class ElixirRecipeBuilder
             .OrderBy(record => record.Signature, StringComparer.Ordinal)
             .ToArray();
         var signature = BuildSignature(context, slots);
+        int seed = NamingRuleUtils.StableHash(signature);
+        var principles = ElixirEffectComposer.Discover(context, seed);
+        signature += "|2|" + string.Join("|", principles);
+        if (weave != null) signature += "|" + Newtonsoft.Json.JsonConvert.SerializeObject(weave);
 
+        if (!string.IsNullOrWhiteSpace(title)) signature += "|title|" + title;
         return new ElixirRecipeDefinition
         {
             Context = context,
             Ingredients = slots.Select(record => record.Requirement).ToArray(),
             Signature = signature,
             AssetId = RuntimeAssetPrefix + HashSignature(signature),
-            Seed = NamingRuleUtils.StableHash(signature)
+            Title = title, Seed = seed, Principles = principles, Weave = weave?.ToArray()
         };
     }
 

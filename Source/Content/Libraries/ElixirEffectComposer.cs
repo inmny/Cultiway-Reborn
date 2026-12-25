@@ -39,13 +39,41 @@ public static class ElixirEffectComposer
         if (elixir == null) throw new ArgumentNullException(nameof(elixir));
         var recipe = elixir.recipe_context;
         var seed = elixir.composition_seed;
-        var atoms = SelectAtoms(recipe, seed, TargetAtomCount(recipe, seed)).ToArray();
+        var atoms = elixir.Principles is { Length: > 0 }
+            ? elixir.Principles.Select(id => Manager.ElixirEffectAtomLibrary.get(id)).ToArray()
+            : SelectAtoms(recipe, seed, TargetAtomCount(recipe, seed)).ToArray();
+        return Compile(recipe, seed, atoms, ResolveEffectType(recipe, atoms, seed));
+    }
+
+    /// <summary>只在新推演时放开主药互斥，旧方仍按原先法则还原。</summary>
+    internal static string[] Discover(ElixirRecipeContext recipe, int seed) =>
+        SelectAtoms(recipe, seed, TargetAtomCount(recipe, seed), true).Select(atom => atom.id).ToArray();
+
+    /// <summary>各味分别决定是否永久改变，只有同类的临时属性合成一个状态。</summary>
+    internal static IEnumerable<ElixirEffectComposition> Groups(ElixirAsset asset, ElixirEffectComposition all)
+    {
+        if (asset.Principles == null || all.Atoms.Length == 1) { yield return all; yield break; }
+        var temporary = new List<ElixirEffectAtomAsset>();
+        foreach (var atom in all.Atoms)
+        {
+            int seed = asset.composition_seed ^ NamingRuleUtils.StableHash(atom.id);
+            var mode = ResolveEffectType(asset.recipe_context, [atom], seed);
+            if (mode == ElixirEffectType.StatusGain) temporary.Add(atom);
+            else yield return Compile(asset.recipe_context, seed, [atom], mode);
+        }
+        if (temporary.Count > 0)
+            yield return Compile(asset.recipe_context, asset.composition_seed, temporary.ToArray(), ElixirEffectType.StatusGain);
+    }
+
+    private static ElixirEffectComposition Compile(ElixirRecipeContext recipe, int seed,
+        ElixirEffectAtomAsset[] atoms, ElixirEffectType mode)
+    {
         var composition = new ElixirEffectComposition
         {
             Atoms = atoms,
             Name = ComposeName(recipe, atoms, seed),
             Description = ComposeDescription(atoms),
-            EffectType = ResolveEffectType(recipe, atoms, seed)
+            EffectType = mode
         };
 
         switch (composition.EffectType)
@@ -63,7 +91,7 @@ public static class ElixirEffectComposer
     private static IReadOnlyList<ElixirEffectAtomAsset> SelectAtoms(
         ElixirRecipeContext recipe,
         int seed,
-        int targetCount)
+        int targetCount, bool mixed = false)
     {
         var library = Manager.ElixirEffectAtomLibrary;
         var scored = library.list
@@ -82,9 +110,9 @@ public static class ElixirEffectComposer
         }
 
         var primary = scored[0].Atom;
-        if (primary.effect_mode == ElixirAtomEffectMode.Restore ||
+        if (!mixed && (primary.effect_mode == ElixirAtomEffectMode.Restore ||
             primary.effect_mode == ElixirAtomEffectMode.DataGain &&
-            primary.data_gain_kind == ElixirDataGainKind.OneTime)
+            primary.data_gain_kind == ElixirDataGainKind.OneTime))
         {
             return [primary];
         }
@@ -94,7 +122,7 @@ public static class ElixirEffectComposer
         for (var i = 0; i < scored.Length && selected.Count < targetCount; i++)
         {
             var atom = scored[i].Atom;
-            if (selected.Count > 0 && atom.effect_mode != ElixirAtomEffectMode.Adaptive) continue;
+            if (!mixed && selected.Count > 0 && atom.effect_mode != ElixirAtomEffectMode.Adaptive) continue;
             var effectKey = atom.effect_key ?? atom.id;
             if (!effectKeys.Add(effectKey)) continue;
             selected.Add(atom);

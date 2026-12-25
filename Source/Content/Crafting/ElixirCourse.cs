@@ -1,5 +1,5 @@
+using Cultiway.Content.Libraries;
 using System;
-using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Skills.Spells;
@@ -9,10 +9,8 @@ using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Performance;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
-using Friflo.Engine.ECS.Systems;
 using UnityEngine;
 
 namespace Cultiway.Content.Crafting;
@@ -45,13 +43,16 @@ internal readonly struct ElixirProfile
         return kind;
     }
 
-    internal ElixirProfile(Entity item)
+    internal ElixirProfile(Entity item) : this(item.TryGetComponent(out CraftIngredients batch) ? batch.Inputs : null) { }
+
+    /// <summary>开炉前与实际成丹共用材料取样。</summary>
+    internal ElixirProfile(MaterialLot[] inputs)
     {
-        if (!item.TryGetComponent(out CraftIngredients batch) || batch.Inputs == null) return;
+        if (inputs == null) return;
         int units = 0;
         float impurity = 0, activity = 0, strongest = 0;
         MaterialStructure properties = 0;
-        foreach (var input in batch.Inputs)
+        foreach (var input in inputs)
         {
             units += input.Units;
             properties |= input.Structure;
@@ -73,172 +74,265 @@ internal readonly struct ElixirProfile
     }
 }
 
-/// <summary>服用后只有人物持有余量。剂量到期即结算，溢出不返还，离身丹丸不会再次给药。</summary>
+/// <summary>只在体内持有的进度，同炉成品从不修改。一次有限释放使用一份份额。</summary>
+internal struct DoseProgress
+{
+    /// <summary>已释放次数和实际结果。</summary>
+    public int Done;
+    /// <summary>已实际改变的总量。</summary>
+    public float Applied;
+}
+
+/// <summary>受击与时间共用一份已服记录，无需为每丸登记回调。</summary>
 internal struct ElixirCourse : IComponent
 {
-    /// <summary>首剂实收的史册序号，随疗程保存。</summary>
+    /// <summary>首剂史册序号，仅用于叙事。</summary>
     public long Dose;
+    /// <summary>稳定丹方编号与耐药归属。</summary>
     public string Formula;
+    /// <summary>实际主要药性。</summary>
     public MedicineKind Kind;
-    public float Potency;
+    /// <summary>药力系数、杂质与实收。</summary>
+    public float Potency, Impurity, Applied;
+    /// <summary>开始时间与唯一的下次预约。</summary>
+    public double Since, NextAt;
+    /// <summary>未结算的最大分段数。</summary>
+    public int Portions;
+    /// <summary>每层的实际份额和触发条件。</summary>
+    public DosePart[] Parts;
+    /// <summary>与每层一一对应的个人进度。</summary>
+    public DoseProgress[] Progress;
 
-    /// <summary>药渣与分药进程独立，停药期间按世界时间自然代谢。</summary>
+    private const string Waste = "cultiway.medicine.waste";
+    private const string Prefix = "cultiway.medicine.";
+
+    /// <summary>个人时间，不能借用其他地图的推进量。</summary>
+    internal static double Now(Actor actor) => ModClass.I.SubWorldManager.TimeOf(actor);
+
+    /// <summary>人物在不同空间的时间差也适用于尚未代谢完的记录。</summary>
+    internal static void Shift(ActorExtend owner, double delta)
+    {
+        var actor = owner.Base;
+        foreach (MedicineKind kind in Enum.GetValues(typeof(MedicineKind))) ShiftKey(Prefix + kind + ".at");
+        ShiftKey(Waste + ".at");
+        ShiftKey(Autonomy.Medicine.LastDose);
+        if (!owner.E.TryGetComponent(out ElixirCourse course)) return;
+        course.Since += delta;
+        course.NextAt += delta;
+        owner.E.Set(course);
+        ElixirCourseSystem.Rebind(owner);
+
+        void ShiftKey(string key)
+        {
+            actor.data.get(key, out float at, float.NaN);
+            if (!float.IsNaN(at)) actor.data.set(key, (float)(at + delta));
+        }
+    }
+
+    /// <summary>只在读取时折算自然代谢。</summary>
     private static float Residue(Actor actor, string key)
     {
         actor.data.get(key, out float amount, 0f);
         actor.data.get(key + ".at", out float at, 0f);
-        return Mathf.Max(0, amount - Mathf.Max(0, (float)SimulationTime.Now - at) / 60f);
+        return Mathf.Max(0, amount - Mathf.Max(0, (float)Now(actor) - at) / 60f);
     }
 
+    /// <summary>保存已折算代谢的现值和最后变动的当地时刻。</summary>
     private static void Store(Actor actor, string key, float amount)
     {
         actor.data.set(key, Mathf.Clamp01(amount));
-        actor.data.set(key + ".at", (float)SimulationTime.Now);
+        actor.data.set(key + ".at", (float)Now(actor));
     }
 
-    private const string Waste = "cultiway.medicine.waste";
-
-    /// <summary>即使灵力已满，仍可服用确实能处理当前伤病的配伍。</summary>
-    internal static bool CanTake(ActorExtend owner, Entity item, float value)
+    /// <summary>检查任一独立作用能否接收，实际预付且有期限的潜伏层也可单独服用。</summary>
+    internal static bool CanTake(ActorExtend owner, Entity item, ref Elixir pill)
     {
-        if (!(value > 0) || float.IsInfinity(value) || owner.E.HasComponent<ElixirCourse>()) return false;
-        if (owner.HasCultisys<Xian>() && owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit()) return true;
+        if (!(pill.value > 0 && pill.value <= float.MaxValue) || owner.E.HasComponent<ElixirCourse>()) return false;
         var actor = owner.Base;
-        return new ElixirProfile(item).Kind switch
+        var asset = pill.Type;
+        var life = SpringHealCast.ReadLife(actor);
+        var parts = pill.Parts ?? DosePlan.Original(asset, pill.value, new ElixirProfile(item));
+        if (!DosePlan.ValidBindings(asset, parts)) return false;
+        foreach (var part in parts)
         {
-            MedicineKind.Blood => actor.getHealth() < actor.getMaxHealth(),
-            MedicineKind.Mind => CombatStatusEffects.HasStatus(actor, StatusEffects.Daze) || CombatStatusEffects.HasStatus(actor, StatusEffects.SoulTrauma),
-            MedicineKind.Marrow => Residue(actor, Waste) > 0 || CombatStatusEffects.HasStatus(actor, StatusEffects.Poison),
-            MedicineKind.Storm => ThunderMightCast.CanStart(actor),
-            _ => false
-        };
+            if (part.After > 0 && part.Link == EffectLink.Changed) continue;
+            if (part.Action == DoseAction.Spell)
+            {
+                if (SpellV4Catalog.TryGet(part.Spell, out var spell) && StoredSpell.Accepts(SpellPort.For(spell)) &&
+                    part.Share * DosePlan.Capacity >= spell.Cost * part.Count) return true;
+                continue;
+            }
+            if (part.Moment == EffectMoment.Hurt && part.Action != DoseAction.Formula &&
+                (part.Action != DoseAction.Spirit || owner.HasCultisys<Xian>())) return true;
+            bool helpful = part.Action switch
+            {
+                DoseAction.Spirit => owner.HasCultisys<Xian>() && owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit(),
+                DoseAction.Health => life.Current < life.Maximum,
+                DoseAction.ClearMind => CombatStatusEffects.HasStatus(actor, StatusEffects.Daze) || CombatStatusEffects.HasStatus(actor, StatusEffects.SoulTrauma),
+                DoseAction.Detox => Residue(actor, Waste) > 0 || CombatStatusEffects.HasStatus(actor, StatusEffects.Poison),
+                DoseAction.Purify => CombatStatusEffects.HasStatus(actor, StatusEffects.Poison),
+                DoseAction.Empower => ThunderMightCast.CanStart(actor),
+                DoseAction.Formula => asset.Bindings[part.Binding].Check(owner, item, ref pill),
+                _ => false
+            };
+            if (helpful) return true;
+        }
+        return false;
     }
-    public float Remaining, Applied, Impurity;
-    public int Portions;
-    public double NextAt;
-    public bool Purify;
 
+    /// <summary>以成品记录建疗程，耐受只折算一次。无效首段且没有合法潜伏层时保留实物。</summary>
     internal static bool Take(ActorExtend owner, Entity item, ref Elixir pill)
     {
         var profile = new ElixirProfile(item);
-        if (!profile.Sustained) return Restore(owner, pill.value) > 0;
-        if (owner.E.HasComponent<ElixirCourse>() || pill.value <= 0) return false;
-        string tolerance = "cultiway.medicine." + profile.Kind;
-        float previous = Residue(owner.Base, tolerance);
+        var parts = pill.Parts ?? DosePlan.Original(pill.Type, pill.value, profile);
+        bool metabolism = pill.Type.Principles != null || pill.Type.effect_type == ElixirEffectType.Restore && profile.Sustained;
+        string tolerance = Prefix + profile.Kind;
+        float previous = metabolism ? Residue(owner.Base, tolerance) : 0;
         float strength = 1 - .55f * previous;
+        if (strength < 1)
+        {
+            parts = (DosePart[])parts.Clone();
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i].Action != DoseAction.Spell) parts[i].Share *= strength;
+        }
         var course = new ElixirCourse
         {
-            Formula = pill.elixir_id, Remaining = pill.value * strength, Portions = 3,
-            Kind = profile.Kind, Potency = profile.Strength * strength,
-            NextAt = SimulationTime.Now, Purify = profile.Purifying, Impurity = profile.Impurity
+            Formula = pill.elixir_id, Kind = profile.Kind, Parts = parts, Progress = new DoseProgress[parts.Length],
+            Potency = profile.Strength * strength, Since = Now(owner.Base), Impurity = metabolism ? profile.Impurity : 0
         };
-        course.Settle(owner);
-        if (course.Applied <= 0) return false;
-        Store(owner.Base, tolerance, previous + .25f);
-        Store(owner.Base, Waste, Residue(owner.Base, Waste) + course.Impurity);
-        owner.E.AddComponent(course);
+        course.Advance(owner, course.Since, false, null);
+        if (course.Applied <= 0 && (course.Portions == 0 || pill.Type.Principles == null ||
+            !Array.Exists(parts, part => part.Start > 0 || part.Moment == EffectMoment.Hurt))) return false;
+        if (metabolism)
+        {
+            Store(owner.Base, tolerance, previous + .25f);
+            Store(owner.Base, Waste, Residue(owner.Base, Waste) + course.Impurity);
+        }
+        if (course.Portions > 0)
+        {
+            owner.E.AddComponent(course);
+            ElixirCourseSystem.Schedule(owner, course.NextAt);
+        }
+        else if (metabolism) course.Finish(owner.Base);
         return true;
     }
 
-    private static float Restore(ActorExtend owner, float amount)
+    /// <summary>所有层按到期时刻、原方顺序推进。同一击最多消耗各层一份，失去目标不扣潜伏份额。</summary>
+    internal void Advance(ActorExtend owner, double now, bool hurt, Actor attacker)
     {
-        if (!owner.HasCultisys<Xian>()) return 0;
-        float room = owner.GetWakanRestoreLimit() - owner.GetCultisys<Xian>().wakan;
-        float restored = CombatResourceEffects.RestoreWakan(owner.Base, Mathf.Min(room, amount));
-        SpellInsights.Witness(owner.Base, RecipientSpellV4.SpiritPearl, restored);
-        return restored;
-    }
-
-    internal void Settle(ActorExtend owner)
-    {
-        float amount = Remaining / Portions;
-        Applied += Restore(owner, amount);
-        var actor = owner.Base;
-        if (Kind == MedicineKind.Blood)
+        double until = Since + 120;
+        foreach (var part in Parts) until = Math.Max(until, Since + part.Start + part.Count + 30);
+        // 补算时在每个时间点交错推进各层，依赖项只在前序真正结束后检查。
+        double step = NextAt == 0 ? Since : Math.Min(now, NextAt);
+        while (true)
         {
-            float healed = CombatResourceEffects.RestoreHealthResult(actor, Mathf.Min(amount, actor.getMaxHealth() * .08f) * Potency);
-            Applied += healed;
-            if (healed > 0) SpellInsights.FromResult(actor, SpellEventKind.Healed, BasicSpellRole.Support);
-        }
-        if (Portions == 3)
-        {
-            switch (Kind)
+            NextAt = double.MaxValue;
+            Portions = 0;
+            bool changed = false;
+            for (int i = 0; i < Parts.Length; i++)
             {
-                case MedicineKind.Mind:
-                    int cleared = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Daze, null, 1) +
-                        CombatStatusEffects.RemoveStatus(actor, StatusEffects.SoulTrauma, null, 1);
-                    Applied += cleared;
-                    if (cleared > 0) SpellInsights.FromResult(actor, SpellEventKind.StatusCleared, BasicSpellRole.Support);
-                    break;
-                case MedicineKind.Marrow:
-                    float waste = Residue(actor, Waste);
-                    float removed = Mathf.Min(waste, Potency * .5f);
-                    if (removed > 0) Store(actor, Waste, waste - removed);
-                    int poison = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1);
-                    Applied += removed + poison;
-                    SpellInsights.Witness(actor, RecipientSpellV4.CleansePoison, poison);
-                    break;
-                case MedicineKind.Storm:
-                    var stats = new BaseStats();
-                    for (int i = 0; i < Cultiway.Const.ElementIndex.Count; i++)
-                        stats[WorldboxGame.BaseStats.MasterStats[i]] = ElementComposition.Static.Lightning[i] * 60 * Potency;
-                    if (CombatStatusEffects.ApplyStrongestStats(actor, StatusEffects.BattleBlessing, 8, Potency, actor, stats).Changed)
-                    {
-                        Applied++;
-                        SpellInsights.Witness(actor, ThunderMightV4.Recipe, 1);
-                    }
-                    break;
-            }
-        }
-        Remaining = Mathf.Max(0, Remaining - amount);
-        Portions--;
-        NextAt += 1;
-        if (Portions == 1 && Purify)
-            SpellInsights.Witness(actor, RecipientSpellV4.CleansePoison, CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1));
-        if (Portions == 0)
-        {
-            float accumulated = Residue(actor, Waste);
-            if (Impurity >= .25f || accumulated >= .5f)
-                VenomPouchCast.PutPoison(actor, actor, owner.GetPowerLevel(), Mathf.Max(Impurity, accumulated));
-        }
-    }
-}
-
-internal sealed class ElixirCourseSystem : QuerySystem<ActorBinder, ElixirCourse>
-{
-    private readonly List<Entity> due = new();
-
-    protected override void OnUpdate()
-    {
-        double now = SimulationTime.Now;
-        due.Clear();
-        Query.ForEachEntity((ref ActorBinder _, ref ElixirCourse course, Entity entity) =>
-        {
-            if (course.NextAt <= now) due.Add(entity);
-        });
-        foreach (var entity in due)
-        {
-            if (entity.IsNull || !entity.TryGetComponent(out ElixirCourse course)) continue;
-            var actor = entity.GetComponent<ActorBinder>().Actor;
-            if (actor != null && !actor.isRekt() && actor.isAlive())
-            {
-                while (course.Portions > 0 && course.NextAt <= now) course.Settle(actor.GetExtend());
-                if (course.Portions > 0) { entity.Set(course); continue; }
-                if (course.Applied > 0 && course.Dose > 0 && Core.Chronicles.WorldChronicle.CanWrite(actor))
+                var part = Parts[i];
+                ref var state = ref Progress[i];
+                if (state.Done >= part.Count) continue;
+                int before = part.After - 1;
+                if (before >= 0)
                 {
-                    var book = Core.Chronicles.WorldChronicle.Book;
-                    var first = book.Find(course.Dose);
-                    if (first?.Kind == "Consume" && first.Lead.Key == Core.Chronicles.WorldChronicle.Person(actor.id))
+                    if (Progress[before].Done < Parts[before].Count) continue;
+                    if (!EffectSequence.Allows(part.Link, Progress[before].Applied))
                     {
-                        var parties = Core.Chronicles.WorldChronicle.Context(actor);
-                        parties.Add(first.Role("item"));
-                        book.Append(new Core.Chronicles.Fact(Core.Chronicles.WorldChronicle.Stamp(actor), "Course",
-                            parties.ToArray(), cause: course.Dose));
+                        state.Done = part.Count;
+                        continue;
                     }
                 }
+                double due = Since + part.Start + state.Done;
+                bool reactive = part.Moment == EffectMoment.Hurt;
+                if (reactive && step >= until) { state.Done = part.Count; continue; }
+                if (due <= step && (!reactive || hurt && step == now))
+                {
+                    float result = part.Below > 0 && owner.Base.getHealthRatio() > part.Below
+                        ? 0 : Apply(owner, part, attacker);
+                    if (result > 0 || !reactive)
+                    {
+                        Applied += result;
+                        state.Applied += result;
+                        state.Done++;
+                        changed = true;
+                        continue;
+                    }
+                }
+                NextAt = Math.Min(NextAt, reactive ? until : due);
+                Portions = Math.Max(Portions, part.Count - state.Done);
             }
-            if (!entity.IsNull) entity.RemoveComponent<ElixirCourse>();
+            if (step == now) hurt = false;
+            if (changed) continue;
+            if (NextAt <= now) { step = NextAt; continue; }
+            if (hurt) { step = now; continue; }
+            return;
         }
-        due.Clear();
+    }
+
+    /// <summary>直接操作复用战斗和状态服务，施法只确认已提交的预付原术，命中由法体另行记录。</summary>
+    private float Apply(ActorExtend owner, DosePart part, Actor attacker)
+    {
+        float amount = part.Share / part.Count;
+        var actor = owner.Base;
+        switch (part.Action)
+        {
+            case DoseAction.Formula:
+                var asset = Libraries.Manager.ElixirLibrary.get(Formula);
+                var dose = new Elixir { value = amount, elixir_id = Formula };
+                var binding = asset.Bindings[part.Binding];
+                return binding.Check(owner, default, ref dose) && binding.Apply(owner, default, ref dose) ? 1 : 0;
+            case DoseAction.Spell:
+                return StoredSpell.Release(actor, attacker, part.Spell, amount * DosePlan.Capacity) ? 1 : 0;
+            case DoseAction.Spirit:
+                if (!owner.HasCultisys<Xian>()) return 0;
+                float room = owner.GetWakanRestoreLimit() - owner.GetCultisys<Xian>().wakan;
+                float restored = CombatResourceEffects.RestoreWakan(actor, Mathf.Min(room, amount));
+                SpellInsights.Witness(actor, RecipientSpellV4.SpiritPearl, restored);
+                return restored;
+            case DoseAction.Health:
+                float healed = SpellOperations.Heal(actor,
+                    Mathf.Min(amount, SpringHealCast.ReadLife(actor).Maximum * .08f) * Potency);
+                if (healed > 0) SpellInsights.FromResult(actor, SpellEventKind.Healed, BasicSpellRole.Support);
+                return healed;
+            case DoseAction.ClearMind:
+                int cleared = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Daze, null, 1) +
+                    CombatStatusEffects.RemoveStatus(actor, StatusEffects.SoulTrauma, null, 1);
+                if (cleared > 0) SpellInsights.FromResult(actor, SpellEventKind.StatusCleared, BasicSpellRole.Support);
+                return cleared;
+            case DoseAction.Detox:
+            case DoseAction.Purify:
+                float waste = Residue(actor, Waste);
+                float removed = part.Action == DoseAction.Detox ? Mathf.Min(waste, Potency * .5f) : 0;
+                if (removed > 0) Store(actor, Waste, waste - removed);
+                int poison = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison, null, 1);
+                SpellInsights.Witness(actor, RecipientSpellV4.CleansePoison, poison);
+                return removed + poison;
+            case DoseAction.Empower:
+                var stats = new BaseStats();
+                for (int i = 0; i < Cultiway.Const.ElementIndex.Count; i++)
+                    stats[WorldboxGame.BaseStats.MasterStats[i]] = ElementComposition.Static.Lightning[i] * 60 * Potency;
+                if (!CombatStatusEffects.ApplyStrongestStats(actor, StatusEffects.BattleBlessing, 8, Potency, actor, stats).Changed) return 0;
+                SpellInsights.Witness(actor, ThunderMightV4.Recipe, 1);
+                return 1;
+            default: return 0;
+        }
+    }
+
+    /// <summary>一丸只结一次残留与史册。</summary>
+    internal void Finish(Actor actor)
+    {
+        float accumulated = Residue(actor, Waste);
+        if (Impurity >= .25f || accumulated >= .5f)
+            VenomPouchCast.PutPoison(actor, actor, actor.GetExtend().GetPowerLevel(), Mathf.Max(Impurity, accumulated));
+        if (Applied <= 0 || Dose <= 0 || !Core.Chronicles.WorldChronicle.CanWrite(actor)) return;
+        var book = Core.Chronicles.WorldChronicle.Book;
+        var first = book.Find(Dose);
+        if (first?.Kind != "Consume" || first.Lead.Key != Core.Chronicles.WorldChronicle.Person(actor.id)) return;
+        var parties = Core.Chronicles.WorldChronicle.Context(actor);
+        parties.Add(first.Role("item"));
+        book.Append(new Core.Chronicles.Fact(Core.Chronicles.WorldChronicle.Stamp(actor), "Course",
+            parties.ToArray(), cause: Dose));
     }
 }

@@ -77,7 +77,7 @@ internal sealed class ElixirCraftCommandConfigurator : IControlledTaskCommandCon
         foreach ((ElixirAsset recipe, float mastery) in extend.GetAllMaster<ElixirAsset>()
                      .OrderBy(item => item.Item1?.id, StringComparer.Ordinal))
         {
-            if (recipe == null || !recipe.QueryInventoryForIngredients(extend, out Entity[] ingredients)) continue;
+            if (recipe == null || !recipe.QueryInventoryForIngredients(extend, out Entity[] ingredients) || !DosePlan.CanBrew(extend, ingredients, recipe)) continue;
             result.Add(new ControlledTaskOption(
                 "asset:" + recipe.id,
                 recipe.GetName(),
@@ -113,7 +113,7 @@ internal sealed class ElixirCraftCommandConfigurator : IControlledTaskCommandCon
         recipe = Libraries.Manager.ElixirLibrary.get(key.Substring("asset:".Length));
         ActorExtend extend = actor.GetExtend();
         return recipe != null && extend.GetMaster(recipe) > 0f &&
-               recipe.QueryInventoryForIngredients(extend, out ingredients);
+               recipe.QueryInventoryForIngredients(extend, out ingredients) && DosePlan.CanBrew(extend, ingredients, recipe);
     }
 }
 
@@ -273,7 +273,7 @@ internal static class CraftSessionService
         ElixirAsset recipe = Libraries.Manager.ElixirLibrary.get(recipeId);
         ActorExtend extend = actor.GetExtend();
         if (recipe == null || extend.GetMaster(recipe) <= 0f ||
-            !recipe.QueryInventoryForIngredients(extend, out Entity[] ingredients))
+            !recipe.QueryInventoryForIngredients(extend, out Entity[] ingredients) || !DosePlan.CanBrew(extend, ingredients, recipe))
         {
             reasonLocaleKey = "Cultiway.ControlledTask.Reason.RecipeUnavailable";
             return false;

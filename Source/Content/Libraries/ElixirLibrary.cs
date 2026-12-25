@@ -32,7 +32,7 @@ public class ElixirLibrary : DynamicAssetLibrary<ElixirAsset>
             id = definition.AssetId,
             ingredients = definition.Ingredients,
             recipe_context = definition.Context,
-            composition_seed = definition.Seed
+            Title = definition.Title, composition_seed = definition.Seed, Principles = definition.Principles, Weave = definition.Weave
         };
         try
         {
@@ -72,6 +72,10 @@ public class ElixirLibrary : DynamicAssetLibrary<ElixirAsset>
             if (!entity.Tags.HasAny(inactive))
                 _unusedRecipes.Remove(entity.GetComponent<StatusComponent>().id);
 
+        foreach (Entity entity in world.Query<Crafting.ElixirCourse>().Entities)
+            if (!entity.Tags.HasAny(inactive))
+                _unusedRecipes.Remove(entity.GetComponent<Crafting.ElixirCourse>().Formula);
+        Autonomy.PopulationRegister.KeepPrescriptions(_unusedRecipes);
         if (_unusedRecipes.Count > 0) RemoveAll(_unusedRecipes);
     }
 

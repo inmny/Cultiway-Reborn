@@ -173,7 +173,11 @@ internal static partial class WorldObjectSaveService
                 !string.IsNullOrEmpty(cue.SystemId) && !float.IsNaN(cue.Remaining) && !float.IsInfinity(cue.Remaining)),
                 "突破演出缺少体系或有效时间"),
             migrations: [new CultivationBreakthroughV1ToV2()], settings: Json.Settings));
-        Component<Elixir>("elixir", value => Require(Libraries.Manager.ElixirLibrary.get(value.elixir_id) != null, "丹方已移除"));
+        Component<Elixir>("elixir", value =>
+        {
+            var asset = Libraries.Manager.ElixirLibrary.get(value.elixir_id);
+            Require(asset != null && (value.Parts == null || Crafting.DosePlan.ValidBindings(asset, value.Parts)), "丹方已移除或药效缺失");
+        });
         Component<ArtifactAbilityRuntime>("artifact.runtime", normalize: NormalizeAbilities);
         Tag<TagIngredient>("ingredient");
         Tag<TagElixirDataGain>("elixir.data-gain");

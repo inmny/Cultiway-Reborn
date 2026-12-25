@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat.BasicSpells;
@@ -124,7 +125,7 @@ internal static class ActorProfileReader
             profile.Resource = CultisysDisplayLine.CreateProgress("Cultiway.CultisysTooltip.Resource.Wakan",
                 owner.GetCultisys<Xian>().wakan, owner.Base.stats[BaseStatses.MaxWakan.id]);
             if (owner.E.TryGetComponent(out Crafting.ElixirCourse dose))
-                profile.Facts.Add((new CultisysDisplayLine("Cultiway.Inspect.Dose", $"{3 - dose.Portions} / 3 · +{dose.Applied:0.#}"), null));
+                profile.Facts.Add((new CultisysDisplayLine("Cultiway.Inspect.Dose", $"{dose.Progress.Sum(p => p.Done)} / {dose.Parts.Sum(p => p.Count)}"), null));
             // 详情页按实际选中的身体读取。附体时避免跳到另一个人的灵根或功法。
             bool sameActor = owner.Base == actor;
             string root = owner.HasElementRoot() ? owner.GetElementRoot().Type.GetName(path) : null;

@@ -14,6 +14,17 @@ using UnityEngine;
 
 namespace Cultiway.Content.Libraries;
 
+/// <summary>同一丹方可以有多个临时、永久或一次性作用，恢复直接使用共用资源操作。</summary>
+internal sealed class ElixirBinding
+{
+    /// <summary>预判与实际执行分开，不能在挑选时改变人物。</summary>
+    internal ElixirCheckDelegate Check;
+    /// <summary>操作只在实际释放时调用。</summary>
+    internal ElixirEffectDelegate Apply;
+    /// <summary>实际作用类型。</summary>
+    internal ElixirEffectType Mode;
+}
+
 /// <summary>把规范语义组合结果同步编译为可执行丹药效果。</summary>
 public static class ElixirEffectGenerator
 {
@@ -31,27 +42,34 @@ public static class ElixirEffectGenerator
 
     public static void GenerateElixirActions(ElixirAsset elixir)
     {
+        elixir.consumable_check_action = Crafting.ElixirCourse.CanTake;
+        elixir.effect_action = Crafting.ElixirCourse.Take;
         var composition = ElixirEffectComposer.Compose(elixir);
         elixir.EffectKeys = string.Join("/", composition.Atoms.Select(atom => atom.id).OrderBy(id => id, StringComparer.Ordinal));
-        elixir.name_key = composition.Name;
-        elixir.description_key = composition.Description;
-        switch (composition.EffectType)
+        elixir.name_key = string.IsNullOrWhiteSpace(elixir.Title) ? composition.Name : elixir.Title;
+        elixir.description_key = elixir.Weave == null ? composition.Description : Crafting.DosePlan.Describe(elixir.Weave);
+        if (elixir.Weave != null) elixir.EffectKeys = Newtonsoft.Json.JsonConvert.SerializeObject(elixir.Weave);
+        if (elixir.Weave != null && !elixir.Weave.Any(part => part.Action == Crafting.DoseAction.Formula))
         {
-            case ElixirEffectType.StatusGain:
-                ApplyStatus(elixir, composition);
-                break;
-            case ElixirEffectType.DataGain:
-                ApplyDataGain(elixir, composition);
-                break;
-            case ElixirEffectType.Restore:
-                ApplyRestore(elixir);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException();
+            // 只选了材料和原术时，不创建、展示或出售未选用的临时属性。
+            elixir.Bindings = [];
+            elixir.effect_type = elixir.Weave.Any(part => part.Action is Crafting.DoseAction.Health or Crafting.DoseAction.Spirit)
+                ? ElixirEffectType.Restore : ElixirEffectType.StatusGain;
+            return;
         }
+        var bindings = new List<ElixirBinding>();
+        foreach (var group in ElixirEffectComposer.Groups(elixir, composition))
+        {
+            var binding = new ElixirBinding { Mode = group.EffectType };
+            if (group.EffectType == ElixirEffectType.StatusGain) ApplyStatus(elixir, group, binding);
+            if (group.EffectType == ElixirEffectType.DataGain) ApplyDataGain(group, binding);
+            bindings.Add(binding);
+        }
+        elixir.Bindings = bindings.ToArray();
+        elixir.effect_type = bindings[0].Mode;
     }
 
-    private static void ApplyStatus(ElixirAsset elixir, ElixirEffectComposition composition)
+    private static void ApplyStatus(ElixirAsset elixir, ElixirEffectComposition composition, ElixirBinding binding)
     {
         var stats = FilterAttributes(composition.StatusStats);
         elixir.ExtendsLife = stats.ContainsKey(S.multiplier_lifespan) || stats.ContainsKey(S.lifespan);
@@ -67,18 +85,18 @@ public static class ElixirEffectGenerator
             .BuildDynamic();
         elixir.craft_action += (_, elixirEntity, _) =>
             elixirEntity.AddComponent(new StatusOverwriteStats { stats = bonusStats });
-        elixir.SetupStatusGain((ActorExtend actor, Entity _, ref Elixir component) =>
+        binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
         {
             var multiplier = PotencyMultiplier(component.value);
             return StatusService.Apply(actor.Base, status, status.DefaultDuration * multiplier, null,
                 statusEntity => statusEntity.AddComponent(new StatusStatsMultiplier { Value = multiplier }),
                 StatusMerge.Independent).Changed;
-        });
-        elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir component) =>
+        };
+        binding.Check = (ActorExtend actor, Entity _, ref Elixir component) =>
             stats.Count > 0 && StatusService.Find(actor.Base, status, null).IsNull;
     }
 
-    private static void ApplyDataGain(ElixirAsset elixir, ElixirEffectComposition composition)
+    private static void ApplyDataGain(ElixirEffectComposition composition, ElixirBinding binding)
     {
         var attributes = FilterAttributes(composition.DataAttributes);
         var fallbackAttributes = FilterAttributes(composition.FallbackAttributes);
@@ -91,44 +109,36 @@ public static class ElixirEffectGenerator
         switch (composition.DataGainKind)
         {
             case ElixirDataGainKind.OneTime:
-                elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Check = (ActorExtend actor, Entity _, ref Elixir component) =>
                     CanApplyOperation(actor, operations, composition.OperationArgs,
                         PotencyMultiplier(component.value));
-                elixir.SetupDataGain((ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
                     ApplyOperations(actor, operations, composition.OperationArgs,
-                        PotencyMultiplier(component.value)));
+                        PotencyMultiplier(component.value));
                 break;
             case ElixirDataGainKind.Trait:
-                elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Check = (ActorExtend actor, Entity _, ref Elixir component) =>
                     traits.Any(trait => !actor.Base.hasTrait(trait)) ||
                     fallbackAttributes.Count > 0 && GetDataGainStack(actor.Base, component.elixir_id) < 3;
-                elixir.SetupDataGain((ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
                 {
                     if (ApplyTraitGain(actor, traits)) return true;
                     if (!ApplyAttributeGain(actor, fallbackAttributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
                     return true;
-                });
+                };
                 break;
             default:
-                elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Check = (ActorExtend actor, Entity _, ref Elixir component) =>
                     GetDataGainStack(actor.Base, component.elixir_id) < 3;
-                elixir.SetupDataGain((ActorExtend actor, Entity _, ref Elixir component) =>
+                binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
                 {
                     if (!ApplyAttributeGain(actor, attributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
                     return true;
-                });
+                };
                 break;
         }
-    }
-
-    private static void ApplyRestore(ElixirAsset elixir)
-    {
-        elixir.consumable_check_action = (ActorExtend actor, Entity item, ref Elixir dose) =>
-            Crafting.ElixirCourse.CanTake(actor, item, dose.value);
-        elixir.SetupRestore((ActorExtend actor, Entity item, ref Elixir component) =>
-            Crafting.ElixirCourse.Take(actor, item, ref component));
     }
 
     private static float PotencyMultiplier(float value)

@@ -274,3 +274,16 @@ Cultiway.Inspect.On.StatusCleared,净除后,On cleanse
 Cultiway.Inspect.On.ResourceDrained,抽取后,On drain
 Cultiway.Inspect.On.Healed,疗伤后,On healing
 Cultiway.Inspect.On.Grown,催生后,On growth
+Cultiway.Dose.Weave,药效与丹纹,Effects and seals
+Cultiway.Dose.Select,按炉料选取多种药效或已学术式。留空自动配伍。,Select effects and known spells or leave empty for automatic blending.
+Cultiway.Dose.Formula,本方药性,Formula
+Cultiway.Dose.Spirit,回灵,Restore energy
+Cultiway.Dose.Health,疗伤,Heal
+Cultiway.Dose.ClearMind,清心,Calm mind
+Cultiway.Dose.Detox,排浊,Detoxify
+Cultiway.Dose.Purify,解毒,Cure poison
+Cultiway.Dose.Empower,聚雷,Thunder affinity
+Cultiway.Dose.Hurt,受伤时{0},{0} when hurt
+Cultiway.Dose.Slow,分{1}次{0},{0} in {1} doses
+Cultiway.Dose.Delay,{2}秒后{0},{0} after {2}s
+Cultiway.Dose.Now,立即{0},{0} on use

@@ -16,8 +16,11 @@ double due = product.GetComponent<CraftSession>().ready_day;
 brew.execute(person);
 Check(due > 0 && product.GetComponent<CraftingElixir>().progress == progress, "提前回调重复投入");
 var doseType = registry.Assembly.GetType("Cultiway.Content.Crafting.ElixirCourse");
-var dose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] = 2, ["Remaining"] = 16, ["Potency"] = 1,
-    ["NextAt"] = World.world.getCurWorldTime()+1 }.ToObject(doseType);
+var oldDose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] = 2, ["Remaining"] = 16, ["Potency"] = 1,
+    ["NextAt"] = World.world.getCurWorldTime()+1 };
+var migrator = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV1ToV2"));
+var upgraded = (JObject)AccessTools.Method(migrator.GetType(),"Apply").Invoke(migrator,new object[]{new JObject{["Value"]=oldDose}});
+var dose = upgraded["Value"].ToObject(doseType);
 owner.E.AddNonGeneric((IComponent)dose);
 int hp = person.getMaxHealth() / 2;
 person.setHealth(hp);

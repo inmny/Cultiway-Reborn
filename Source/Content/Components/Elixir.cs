@@ -8,6 +8,8 @@ public struct Elixir : IComponent
 {
     public string elixir_id;
     public float value;
+    /// <summary>每炉共享只读配伍，个人炼化时另存进度。</summary>
+    public Crafting.DosePart[] Parts;
     [Ignore]
     public ElixirAsset Type
     {

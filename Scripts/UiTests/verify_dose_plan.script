@@ -1,0 +1,302 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Const;
+using System.Collections.Generic;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
+await Frames(16);
+
+var map=World.world;
+var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"medicine");
+Directory.CreateDirectory(output);
+bool film="__FILM__"=="yes";
+int run=int.TryParse("__OFFSET__",out int slot)?slot:0;
+int pick=int.TryParse("__PICK__",out int which)?which:-1;
+var reports=new List<object>();
+var failed=new List<string>();
+var camera=map.camera;
+bool hidden=Config.ui_main_hidden;
+float oldDay=WorldCalendar.DaySeconds;
+var texture=film?new RenderTexture(960,540,24,RenderTextureFormat.ARGB32):null;
+var pixels=film?new Texture2D(960,540,TextureFormat.RGB24,false):null;
+if(film)texture.Create();
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+double Now()=>map.getCurWorldTime();
+try{
+Config.ui_main_hidden=true;
+World.world.console.Hide();
+WorldTip.hideNow();Tooltip.hideTooltipNow();
+WorldCalendar.SetDaySeconds(3.2f);
+for(int index=0;index<4;index++){
+if(pick>=0&&index!=pick)continue;
+var names=new[]{"生生回元丹","玄甲护心丹","九霄引雷丹","五行归元丹"};
+string title=names[index];
+string id=new[]{"","v4.spirit_guard","v4.lightning","v4.fivefold_ray"}[index];
+int home=54+run*70+(index%2)*80,offset=46+(index/2)*86;
+string folder=Path.Combine(output,index.ToString());
+Directory.CreateDirectory(folder);
+var starting = World.world.GetTileSimple(home, offset);
+for (int y = offset-18; y <= offset+18; y++)
+    for (int x = home-36; x <= home+36; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+if(id!="")Check((bool)learned.GetMethod("TryLearn",bf).Invoke(null,new object[]{owner,id}),"未学 "+id);
+actor.joinLanguage(map.languages.newLanguage(actor,true));
+actor.setCulture(map.cultures.newCulture(actor,true));
+map.kingdoms.makeNewCivKingdom(actor);
+var city=map.cities.buildNewCity(actor,actor.current_tile.zone);
+actor.joinCity(city);
+var frozen=new BaseStats();frozen.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.CarrierFilm") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.CarrierFilm").SetStats(frozen).SetDuration(10000).Build();
+void Pin(Actor person,int dx,int dy){
+    Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(person,hold,10000f,person);
+    person.cancelAllBeh();person.attack_timer=999;person.stopMovement();person.stopForce();
+    person.updateStats();
+    var tile=World.world.GetTile(home+dx,offset+dy);
+    person.current_position=new Vector2(tile.x+.5f,tile.y+.5f);
+    person.setCurrentTile(tile);person.updatePos();person.data.health=person.getMaxHealth();
+}
+
+home-=17;
+Pin(actor,0,0);
+actor.setName("沈青玄");
+var point=actor.current_position;
+var design=ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{
+ Shape=ItemShapes.Ding, Atoms=new[]{ArtifactAtoms.SpiritDing,ArtifactAtoms.SpiritGatheringPattern,ArtifactAtoms.WorldWood},
+ Level=new ItemLevel{Stage=3,Level=8},Name="炼丹炉"}));
+var ding=ArtifactBlueprintCodec.Materialize(design,actor.getName());
+owner.AddSpecialItem(ding);
+Check(owner.EquipArtifact(ding,locked:true,mode:ArtifactEquipMode.Standby,priority:100),"未能装备丹炉");
+owner.SetArtifactEquipMode(ding,ArtifactEquipMode.ForcedOperating);
+var facts=asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+Entity Give(ItemShapeAsset shape,string label,string organ,int units,int element=-1){
+ var lot=(MaterialLot)facts.GetMethod("Harvest",bf).Invoke(null,new object[]{shape, title,organ});
+ lot.Units=units;
+ var stock=SpecialItemUtils.StartBuild(shape,Now(),actor.getName(),1000000,"human")
+  .AddComponent(new Friflo.Engine.ECS.EntityName(label)).AddComponent(ItemLevel.FromValue(5))
+  .AddTag<TagIngredient>().AddComponent(lot).Build();
+ if(element>=0){float[] e=new float[8];e[element]=1;stock.AddComponent(new ElementRoot(e));}
+ owner.AddSpecialItem(stock);
+ return stock;
+}
+Entity[] materials=index switch{
+ 0=>new[]{Give(ItemShapes.Lotus,"寒玉莲",null,1800),Give(ItemShapes.Vine,"灵藤汁","vine.sap",1600)},
+ 1=>new[]{Give(ItemShapes.Crystal,"灵晶",null,400),Give(ItemShapes.Shell,"玄甲",null,200)},
+ 2=>new[]{Give(ItemShapes.Horn,"雷角","yao.horn.thunder",420),Give(ItemShapes.Lotus,"寒玉莲",null,380),Give(ItemShapes.Vine,"灵藤汁","vine.sap",480)},
+ _=>Enumerable.Range(0,5).Select(i=>Give(ItemShapes.Crystal,"金木水火土"[i]+"灵晶",null,230,i)).ToArray()};
+// 脚本只为四份材料选择配伍及题名，原术资格、实际药力和工序均由游戏判定。
+DosePart Layer(DoseAction action,int count,float share,int delay=0)=>new DosePart {
+ Action=action,Count=count,Share=share,Start=delay};
+var seal=new DosePart{Action=DoseAction.Spell,Spell=id,Count=1,Moment=EffectMoment.Hurt};
+DosePart[] weave=index switch{
+ 0=>new[]{Layer(DoseAction.Health,1,2),Layer(DoseAction.Spirit,3,5),Layer(DoseAction.Health,2,3,1)},
+ 1=>new[]{seal},
+ 2=>new[]{Layer(DoseAction.Spirit,3,1),Layer(DoseAction.Health,3,2),seal},
+ _=>new[]{Layer(DoseAction.Spirit,3,1),seal}
+};
+if(index>=2)weave[weave.Length-1].After=1;
+var draft=ElixirRecipeBuilder.Build(materials,weave,title);
+var recipe=Cultiway.Content.Libraries.Manager.ElixirLibrary.GetOrAddDefinition(draft,out bool created);
+owner.Master(recipe,1f);
+var course=asm.GetType("Cultiway.Content.Crafting.ElixirCourse");
+var read=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(course);
+object Dose(){object[] args={null};return (bool)read.Invoke(owner.E,args)?args[0]:null;}
+var cameraPoint=point+Vector2.up*1.5f;
+float zoom=3.4f;
+void Aim(){
+ camera.transform.position=new Vector3(cameraPoint.x,cameraPoint.y,camera.transform.position.z);
+ MoveCamera.instance.forceZoom(zoom);camera.orthographicSize=zoom;map.setZoomOrthographic(zoom);
+}
+var rows=new List<object>();
+Actor foe=null;
+var marks=new List<object>();
+int frame=0;
+string phase="准备";
+double start=Now(),next=start;
+void Mark(string text){phase=text;marks.Add(new{frame,t=Now()-start,text});}
+void Capture(){
+ var old=camera.targetTexture;
+ var active=RenderTexture.active;
+ try{
+ camera.targetTexture=texture;
+ camera.Render();
+ RenderTexture.active=texture;
+ pixels.ReadPixels(new Rect(0,0,960,540),0,0);
+ pixels.Apply();
+ File.WriteAllBytes(Path.Combine(folder,frame.ToString("D5")+".jpg"),pixels.EncodeToJPG(96));
+ }finally{camera.targetTexture=old;RenderTexture.active=active;}
+}
+async Task Advance(double duration){
+ double end=Now()+duration;
+ for(int j=0;j<1200&&Now()<end;j++){
+ Aim();await Game.NextFrame();
+ if(Now()<next)continue;
+ next=Now()+.038;
+ if(film)Capture();
+ object state=Dose();
+ rows.Add(new{frame,t=Now()-start,phase,life=actor.getHealth(),energy=owner.GetCultisys<Xian>().wakan,
+ enemy=foe?.getHealth(),left=state==null?0:(int)course.GetField("Portions").GetValue(state),
+ real=state==null?0:(float)course.GetField("Applied").GetValue(state)});
+ frame++;
+ }
+ Check(Now()>=end,"游戏时间未推进");
+}
+Aim();await Frames(5);
+Config.paused=false;
+await Advance(.85);
+var session=asm.GetType("Cultiway.Content.Crafting.CraftSessionService");
+actor.setTask(ActorTasks.CraftElixir.id,pForceAction:true);
+object[] args={actor,recipe.id,0L,default(Entity),null};
+Check((bool)session.GetMethod("TryBeginElixir",bf).Invoke(null,args),"开炉 "+args[4]);
+Entity work=(Entity)args[3];
+var brew=new BehCraftElixir();
+for(int i=0;i<=materials.Length&&work.HasComponent<CraftingElixir>();i++){
+ Mark("炼制");
+ brew.execute(actor);
+ if(!work.HasComponent<CraftingElixir>())break;
+ await Advance(Math.Max(.25f,actor.timer_action)+.12);
+}
+Check(work.HasComponent<Elixir>()&&city.GetExtend().GetItems().Contains(work)&&materials.All(m=>m.IsNull),"成丹入库失败 "+title);
+var pill=work.GetComponent<Elixir>();
+Mark("成丹");
+await Advance(.6);
+owner.AddSpecialItem(work);
+await Advance(.75);
+var parts=pill.Parts;
+Check(Math.Abs(parts.Sum(p=>p.Share)-pill.value)<.001f||parts.All(p=>p.Action==DoseAction.Spell)&&parts.Sum(p=>p.Share)<=pill.value,"预算不守恒");
+Check(id==""||parts.Any(p=>p.Spell==id),"未封存 "+id+" "+JsonConvert.SerializeObject(parts));
+actor.data.health-=80;
+owner.GetCultisys<Xian>().wakan=0;
+int hp=actor.getHealth();
+Mark("服用");
+Check(owner.TryConsumeElixir(work)&&work.IsNull,"服用失败");
+int first=actor.getHealth();
+float initial=owner.GetCultisys<Xian>().wakan;
+await Advance(1);
+Mark("炼化");
+await Advance(1.5);
+for(int retry=0;retry<20&&Dose()!=null&&(int)course.GetField("Portions").GetValue(Dose())>1;retry++)await Advance(.15);
+int healed=actor.getHealth();
+float restored=owner.GetCultisys<Xian>().wakan;
+int enemy=0,hit=0,blocked=0;float absorbed=0;
+if(index>0){
+ int dx=index==1?5:10;
+ foe=map.units.createNewUnit("wolf",map.GetTile(home+dx,offset),pAdultAge:true);
+ map.units.checkContainer();foe.addTrait("super_health");Pin(foe,dx,0);
+ actor.addAggro(foe);foe.addAggro(actor);
+ cameraPoint=point+new Vector2(dx*.5f,index==2?4.6f:1.6f);
+ zoom=index==1?5.5f:index==2?10:8.5f;
+ for(int x=-12;x<18;x++)for(int y=-12;y<14;y++)WorldWakanService.SetClean(WorldWakanService.GetTileId(home+x,offset+y),80);
+ Mark("遇敌");await Advance(.95);
+ enemy=foe.getHealth();
+ Cultiway.Core.Combat.DamageSettlement Strike(float n){
+ var result=(Cultiway.Core.Combat.DamageSettlement)typeof(ActorExtend).GetMethod("ResolveHit",bf).Invoke(owner,
+   new object[]{n,ElementComposition.Static.Iron,foe,AttackType.Other,true,(float?)owner.GetPowerLevel(),null,null,false,false});
+ return result;
+ }
+ // 免伤和闪避不算触发，记录第一份真实扣血以及后续实吸。
+ Mark("受击");
+ for(int j=0;j<6&&hit==0;j++){
+    hit=Strike(12).HealthLost;
+    await Advance(.22);
+ }
+ await Advance(.25);
+ if(index==1){
+   Mark("护盾");
+   for(int j=0;j<3;j++){
+     var receipt=Strike(12);
+     absorbed+=receipt.ShieldAbsorbed;
+     blocked+=receipt.HealthLost;
+     await Advance(.2);
+     if(absorbed>=24)break;
+   }
+ }
+ await Advance(index==3?5.8:2.3);
+}
+var report=new{title,id,actor=actor.id,now=Now(),due=Dose()==null?0d:(double)course.GetField("NextAt").GetValue(Dose()),
+ registered=map.units.get(actor.id)==actor,formula=recipe.GetName(),pill.value,parts,hp,first,healed,initial,restored,enemy,hpEnd=foe?.getHealth(),hit,blocked,absorbed,spent=Dose()==null,frame};
+reports.Add(report);
+File.WriteAllText(Path.Combine(folder,"ledger.json"),JsonConvert.SerializeObject(new{report,marks,rows}));
+if(!(Dose()==null && (index==0?first>hp&&healed>first&&restored>initial:
+ hit>0&&(index==1?absorbed>0&&blocked==0:enemy>foe.getHealth()))))failed.Add(title);
+Config.paused=true;
+}
+}finally{
+ Config.paused=true;
+ Config.ui_main_hidden=hidden;
+ WorldCalendar.SetDaySeconds(oldDay);
+ if(pixels!=null)UnityEngine.Object.Destroy(pixels);
+ if(texture!=null){texture.Release();UnityEngine.Object.Destroy(texture);}
+}
+return new{passed=failed.Count==0,failed,output,reports};

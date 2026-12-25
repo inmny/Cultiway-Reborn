@@ -49,16 +49,26 @@ internal static class WorldSaveContent
         actors.Register(new SaveSection<ActorExtend, JObject>("yao", "妖兽成长", 1,
             actor => YaoPersistence.Capture(actor) is string json ? JObject.Parse(json) : null,
             (actor, data) => YaoPersistence.Restore(actor, data.ToString(Formatting.None))));
-        actors.Register(new SaveSection<ActorExtend, ComponentSaveValue<Crafting.ElixirCourse>>("medicine", "丹药缓释", 1,
+        actors.Register(new SaveSection<ActorExtend, ComponentSaveValue<Crafting.ElixirCourse>>("medicine", "丹药缓释", 2,
             actor => actor.E.TryGetComponent(out Crafting.ElixirCourse dose)
                 ? new ComponentSaveValue<Crafting.ElixirCourse> { Value = dose } : null,
             (actor, state) =>
             {
                 var dose = state.Value;
-                if (dose.Portions is 1 or 2 && dose.Remaining >= 0 && !float.IsInfinity(dose.Remaining) &&
-                    dose.Impurity is >= 0 and <= 1 && !double.IsInfinity(dose.NextAt) && !double.IsNaN(dose.NextAt))
-                    actor.E.AddComponent(dose);
-            }));
+                if (string.IsNullOrEmpty(dose.Formula) || !Crafting.DosePlan.ValidBindings(
+                        Libraries.Manager.ElixirLibrary.get(dose.Formula), dose.Parts))
+                    throw new System.IO.InvalidDataException("未完成的药效引用无效");
+                if (dose.Progress == null || dose.Parts.Length != dose.Progress.Length ||
+                    dose.Impurity is not (>= 0 and <= 1) ||
+                    !(System.Math.Abs(dose.NextAt) < double.MaxValue && System.Math.Abs(dose.Since) < double.MaxValue))
+                    throw new System.IO.InvalidDataException("药力记录损坏");
+                for (int i = 0; i < dose.Parts.Length; i++)
+                    if (dose.Progress[i].Done < 0 ||
+                        dose.Progress[i].Done > dose.Parts[i].Count)
+                        throw new System.IO.InvalidDataException("药力进度无效");
+                actor.E.AddComponent(dose);
+                Crafting.ElixirCourseSystem.Rebind(actor);
+            }, migrations: new ISaveMigration[] { new MedicineV1ToV2() }));
         PersonRecords.Initialize();
         actors.Register(new SaveSection<ActorExtend, JObject>("person", "人物扩展", 1,
             PersonRecords.Capture, PersonRecords.Restore));

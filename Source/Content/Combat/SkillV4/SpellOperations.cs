@@ -14,6 +14,27 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>法体从所属空间取得目标，按其实际身份、位置和结算结果提交作用。</summary>
 internal static class SpellOperations
 {
+    /// <summary>人物和在场身体的治疗共用一次实收，元神按命魂完整度计算。</summary>
+    internal static float Heal(Actor actor, float requested, Fighter body, double time)
+    {
+        if (actor == null) return body?.Heal(requested, time) ?? 0;
+        float gain = CombatResourceEffects.RestoreHealthResult(actor, requested);
+        if (body != null && gain > 0)
+        {
+            body.Health = actor.data.health;
+            body.LastHeal = time;
+        }
+        return gain;
+    }
+
+    /// <summary>无弹道的生命恢复也使用实际所在空间，绝不更新别处的身体副本。</summary>
+    internal static float Heal(Actor actor, float requested)
+    {
+        if (ModClass.I.SubWorldManager.Locate(actor, out var space, out _) && space.Combat?.Scene is { } scene)
+            return Heal(actor, requested, scene.FindPerson(actor.id), scene.Time);
+        return Heal(actor, requested, null, 0);
+    }
+
     /// <summary>目标在当前空间中的身份与脚点。延迟回执同时核对原人物数据和进入场次。</summary>
     internal readonly struct Recipient
     {
@@ -54,18 +75,7 @@ internal static class SpellOperations
 
             bool Apply()
             {
-                if (actor == null) gain = body.Heal(requested, world.Now);
-                else
-                {
-                    float before = SpringHealCast.ReadLife(actor).Current;
-                    CombatResourceEffects.RestoreHealth(actor, requested);
-                    gain = SpringHealCast.ReadLife(actor).Current - before;
-                    if (body != null && gain > 0)
-                    {
-                        body.Health = actor.data.health;
-                        body.LastHeal = world.Now;
-                    }
-                }
+                gain = Heal(actor, requested, body, world.Now);
                 return gain > 0;
             }
         }

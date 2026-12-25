@@ -13,7 +13,7 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>城库、宗门和个人均先核对正式服用资格，再按本次活动判断受益。</summary>
 internal static class Medicine
 {
-    private const string LastDose = "Cultiway.Medicine.LastDose";
+    internal const string LastDose = "Cultiway.Medicine.LastDose";
 
     /// <summary>以自身寿元衡量衰老程度，避免让年轻人领走延寿药。</summary>
     internal static bool NearLifespan(Actor actor) => actor.stats[S.lifespan] > 0 &&
@@ -26,6 +26,16 @@ internal static class Medicine
             owner.E.HasComponent<ElixirCourse>() || pill.Type == null ||
             pill.Type.consumable_check_action?.Invoke(owner, item, ref pill) == false) return 0;
         var actor = owner.Base;
+        if (pill.Parts != null)
+        {
+            foreach (var part in pill.Parts)
+            {
+                if (part.Action == DoseAction.Health && actor.getHealth() < actor.getMaxHealth()) return 100;
+                if (part.Action == DoseAction.Spell && actor.has_attack_target && actor.isEnemyTargetAlive()) return 95;
+                if (part.Action == DoseAction.Spirit && owner.HasCultisys<Xian>() &&
+                    owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit()) return 75;
+            }
+        }
         if (pill.Type.effect_type == ElixirEffectType.Restore)
             return actor.getHealth() < actor.getMaxHealth() || new ElixirProfile(item).Kind is MedicineKind.Mind or MedicineKind.Marrow ? 100 : 75;
         if (pill.Type.effect_type == ElixirEffectType.DataGain) return 60;
@@ -55,8 +65,8 @@ internal static class Medicine
     {
         if (!Cultiway.Const.GeneralSettings.EnableElixirSystems || !owner.HasItem<Elixir>()) return false;
         Actor actor = owner.Base;
-        actor.data.get(LastDose, out float last, -1);
-        if (last >= 0 && WorldCalendar.MonthsSince(last) < .1) return false;
+        actor.data.get(LastDose, out float last, float.NaN);
+        if (!float.IsNaN(last) && ElixirCourse.Now(actor) - last < 3 * WorldCalendar.DaySeconds) return false;
         int score = 0;
         Entity best = default;
         var inventory = owner.E.GetRelations<InventoryRelation>();
@@ -69,7 +79,7 @@ internal static class Medicine
             score = value;
         }
         if (best.IsNull || !owner.TryConsumeElixir(best)) return false;
-        actor.data.set(LastDose, (float)World.world.getCurWorldTime());
+        actor.data.set(LastDose, (float)ElixirCourse.Now(actor));
         return true;
     }
 }

@@ -205,6 +205,11 @@ public class Manager : ICanInit
             if (entity.TryGetComponent(out Elixir elixir))
             {
                 var desc = elixir.Type.description_key;
+                if (elixir.Parts is { Length: > 0 } parts)
+                {
+                    string layers = Crafting.DosePlan.Describe(parts);
+                    desc = elixir.Type.Weave == null ? desc + "\n" + layers : layers;
+                }
                 if (LM.Has(desc))
                 {
                     desc = LM.Get(desc);

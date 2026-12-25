@@ -1,0 +1,114 @@
+using Cultiway.Core.Components;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Crafting;
+using Cultiway.Core.Libraries;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils;
+using Newtonsoft.Json.Linq;
+using System.Threading.Tasks;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template="continent";
+var previous=World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(()=>World.world.map_stats!=previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(),3600);
+for(int i=0;i<60;i++)await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+
+// 同一组纯数值从多个工作线程反复分配，实体和世界只在主线程提交。
+var allocate=FindType("Core.Skills.Spells.EffectSequence").GetMethod("Divide",BindingFlags.Static|Flags);
+var weights=new float[]{2,5,3};
+var sample=new float[64][];
+Parallel.For(0,sample.Length,i=>sample[i]=(float[])allocate.Invoke(null,new object[]{100f,weights}));
+Check(sample.All(v=>v.SequenceEqual(new float[]{20,50,30})),"分配不一致");
+var actor=World.world.units.createNewUnit("human",World.world.GetTile(anchor.x,anchor.y-1),pAdultAge:true);
+World.world.units.checkContainer();
+actor.addTrait("super_health");
+var owner=actor.GetExtend();
+if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=XianLevels.Jindan;
+owner.SetPowerLevel(3);
+owner.MarkCultiwayStatsDirty();
+actor.updateStats();
+actor.setHealth(actor.getMaxHealth());
+owner.GetCultisys<Xian>().wakan=0;
+var input=SpecialItemUtils.StartBuild(ItemShapes.Lotus,World.world.getCurWorldTime(),actor.getName())
+ .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(5)).AddComponent(new MaterialLot{
+ Part="vine.sap",Units=1800,Activity=1,Form="Extract",Structure=MaterialStructure.Living
+ }).Build();
+owner.AddSpecialItem(input);
+var spirit=SpecialItemUtils.StartBuild(ItemShapes.Herb,World.world.getCurWorldTime(),actor.getName())
+ .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(5)).AddComponent(new MaterialLot{
+ Units=1200,Activity=1,Form="Extract",Structure=MaterialStructure.Living
+ }).Build();
+owner.AddSpecialItem(spirit);
+var materials=new[]{input,spirit};
+var draft=FindType("Content.Crafting.ElixirDiscoveryCommandConfigurator").GetMethod("Draft",BindingFlags.Static|Flags);
+var choices=new[]{"Spirit.slow","Health.now"};
+var plan=(ElixirRecipeDefinition)draft.Invoke(null,new object[]{actor,materials,choices});
+Check(plan.Weave.Length==2,"配伍不可用");
+// 两种原料同时生成即时和分段作用。缺少所学、份额不足和结果依赖另行检查。
+var library=Cultiway.Content.Libraries.Manager.ElixirLibrary;
+var denied=false;
+try { draft.Invoke(null,new object[]{actor,materials,new[]{"v4.fivefold_ray"}}); }
+catch(TargetInvocationException ex) when (ex.InnerException is ArgumentException) {denied=true;}
+Check(denied&&!input.IsNull&&!spirit.IsNull,"不具备原术错误接受封存");
+var recipe=library.GetOrAddDefinition(plan,out bool created);
+var pill=SpecialItemUtils.StartBuild(ItemShapes.Ball,World.world.getCurWorldTime(),actor.getName())
+ .AddComponent(new CraftingElixir{elixir_id=recipe.id}).AddTag<TagUncompleted>().Build();
+recipe.Craft(owner,pill,owner,materials);
+var clock=Read(root,"Clock");
+double Local()=> (double)Read(clock,"LocalTime");
+var course=FindType("Content.Crafting.ElixirCourse");
+var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(course);
+int Left(){object[] args={null};return (bool)get.Invoke(owner.E,args)?(int)Read(args[0],"Portions"):0;}
+Call(clock,"SetPaused",true);
+Check(owner.TryConsumeElixir(pill)&&Left()==2,"未开始缓释");
+float first=owner.GetCultisys<Xian>().wakan;
+Check((bool)Call(manager,"TryEnter",Read(root,"InstanceId"),actor),"未入洞天");
+var start=Local();
+var main=World.world.getCurWorldTime();
+Config.paused=false;
+await Game.WaitUntil(()=>World.world.getCurWorldTime()>main+2.3,1000);
+Check(Local()==start&&Left()==2,"暂停洞天错误结算");
+Config.paused=true;
+main=World.world.getCurWorldTime();
+Call(clock,"SetPaused",false);
+await Game.WaitUntil(()=>Local()>start+2.4,1200);
+float last=owner.GetCultisys<Xian>().wakan;
+Check(Left()==0&&World.world.getCurWorldTime()==main&&last>first,"独立推进错误 "+Left()+" "+first+" "+last);
+return new {first,last,main,elapsed=Local()-start,workers=sample.Length};

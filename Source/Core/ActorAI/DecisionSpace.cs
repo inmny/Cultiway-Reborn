@@ -12,6 +12,8 @@ internal sealed class DecisionSpace
     private readonly Dictionary<long, double> appointments = new();
     /// <summary>清场后旧的计算结果失效。</summary>
     internal int Generation { get; private set; }
+    /// <summary>最后一项离场时允许回收空间队列。</summary>
+    internal bool Empty => due.Count == 0;
     /// <summary>按本地时钟安排重查。保留较早的一次。</summary>
     internal void Schedule(long actor, double when)
     {

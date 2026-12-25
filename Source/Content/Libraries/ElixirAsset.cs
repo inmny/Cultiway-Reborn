@@ -36,6 +36,14 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     public ElixirIngredientRequirement[] ingredients = [];
     public ElixirRecipeContext recipe_context;
     public int composition_seed;
+    /// <summary>新丹方保留推演出的作用与生效方式，旧方按既有种子还原。</summary>
+    public string[] Principles;
+    /// <summary>丹方题名，与实际作用分开保存。</summary>
+    public string Title;
+    /// <summary>作者设定的配伍次序，留空时按实际炉料推演。</summary>
+    public Crafting.DosePart[] Weave;
+    /// <summary>随丹方一次编译的原有操作，实际服用也经过组合调度。</summary>
+    internal ElixirBinding[] Bindings;
     public string name_key;
     public string description_key;
 
@@ -43,24 +51,6 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     {
         if (string.IsNullOrEmpty(name_key)) name_key = ElixirEffectComposer.Compose(this).Name;
         return LM.Has(name_key) ? LM.Get(name_key) : name_key;
-    }
-
-    public void SetupDataGain(ElixirEffectDelegate action)
-    {
-        effect_action = action;
-        effect_type = ElixirEffectType.DataGain;
-    }
-
-    public void SetupRestore(ElixirEffectDelegate action)
-    {
-        effect_action = action;
-        effect_type = ElixirEffectType.Restore;
-    }
-
-    public void SetupStatusGain(ElixirEffectDelegate action)
-    {
-        effect_action = action;
-        effect_type = ElixirEffectType.StatusGain;
     }
 
     [Hotfixable]
@@ -104,6 +94,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         // 分丸共享同一炉总药力，成品逐丸记录剂量，品阶也按单丸计算。
         ref var finished = ref craftingElixir.GetComponent<Elixir>();
         finished.value /= outputCount;
+        finished.Parts = Crafting.DosePlan.Brew(ae, craftingElixir, this, finished.value);
         int potencyLevel = Mathf.FloorToInt(Mathf.Log10(Mathf.Max(0f, finished.value) + 1f));
         var level = ItemLevel.FromValue(ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
         string finalName = GetName();
@@ -261,7 +252,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         return Mathf.FloorToInt((float)total / ingredients.Length);
     }
 
-    private static float CalculateBatchPotency(Entity[] ingredients)
+    internal static float CalculateBatchPotency(Entity[] ingredients)
     {
         if (ingredients == null || ingredients.Length == 0) return 0f;
         var dose = 0f;

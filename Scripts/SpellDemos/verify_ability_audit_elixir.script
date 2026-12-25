@@ -126,13 +126,11 @@ patient.updateStats();
 Check(patient.getMaxHealth() > baseHealth, "淬体药效改变人物实际生命上限");
 Entity firstDose = Status(owner, body);
 Entity secondDose = Pill(body, 1f);
-Check(owner.TryConsumeElixir(secondDose) && secondDose.IsNull, "同种临时丹药可再次服用");
-var doses = owner.GetStatuses().Where(item => item.GetComponent<StatusComponent>().id == body.id).ToArray();
-Entity secondEffect = doses.Single(item => item != firstDose);
-Check(doses.Length == 2 && doses.All(item => item.HasComponent<StatusAnimationState>()) &&
-      Close(secondEffect.GetComponent<StatusStatsMultiplier>().Value, 1f + Mathf.Log(2f)),
-    "同种药效各有剂量与计时，并接入状态画面");
-owner.RemoveSharedStatus(secondEffect);
+Check(!owner.TryConsumeElixir(secondDose) && !secondDose.IsNull && Status(owner, body) == firstDose &&
+      firstDose.HasComponent<StatusAnimationState>() &&
+      Close(firstDose.GetComponent<StatusStatsMultiplier>().Value, 1f + Mathf.Log(4f)),
+    "同种临时药效未结束时拒服，原剂量、状态画面和第二丸均保留");
+secondDose.DeleteEntity();
 
 var attribute = Register(ElixirEffectAtoms.Body, ElixirEffectType.DataGain);
 var compound = ElixirEffectComposer.Compose(attribute);

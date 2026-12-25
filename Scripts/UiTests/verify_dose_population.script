@@ -1,0 +1,95 @@
+using Cultiway.Content.Autonomy;
+using HarmonyLib;
+using Cultiway.Core.Components;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Crafting;
+using Cultiway.Core.Libraries;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils;
+using Newtonsoft.Json.Linq;
+using System.Threading.Tasks;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+
+for(int i=0;i<20;i++)await Game.NextFrame();
+Config.paused=true;
+var registry = FindType("Content.Autonomy.PopulationRegister");
+object Run(string method, params object[] arguments) => AccessTools.Method(registry, method).Invoke(null, arguments);
+var ground=World.world.GetTileSimple(98,98);
+ground.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+var founder=World.world.units.createNewUnit("human",ground,pAdultAge:true);
+World.world.units.checkContainer();
+founder.joinLanguage(World.world.languages.newLanguage(founder,true));
+founder.setCulture(World.world.cultures.newCulture(founder,true));
+World.world.kingdoms.makeNewCivKingdom(founder);
+var city=World.world.cities.buildNewCity(founder,ground.zone);
+founder.joinCity(city);
+var person=World.world.units.createNewUnit("human",ground,pAdultAge:true);
+World.world.units.checkContainer();
+person.joinKingdom(founder.kingdom);
+person.joinCity(city);
+person.updateStats();
+var id=person.id;
+var owner=person.GetExtend();
+var herb=SpecialItemUtils.StartBuild(ItemShapes.Lotus,World.world.getCurWorldTime(),person.getName())
+ .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(5)).AddComponent(new MaterialLot{
+ Part="vine.sap",Units=1800,Activity=1,Form="Extract",Structure=MaterialStructure.Living
+ }).Build();
+var definition=ElixirRecipeBuilder.Build(new[]{herb},new[]{new DosePart{Action=DoseAction.Health,Share=1,Count=3}});
+var recipe=Cultiway.Content.Libraries.Manager.ElixirLibrary.GetOrAddDefinition(definition,out bool created);
+var doseType = registry.Assembly.GetType("Cultiway.Content.Crafting.ElixirCourse");
+var oldDose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] = 2, ["Remaining"] = 16, ["Potency"] = 1, ["Impurity"] = 0f,
+    ["NextAt"] = World.world.getCurWorldTime()+1 };
+var migrator = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV1ToV2"));
+var upgraded = (JObject)AccessTools.Method(migrator.GetType(),"Apply").Invoke(migrator,new object[]{new JObject{["Value"]=oldDose}});
+var dose = upgraded["Value"].ToObject(doseType);
+owner.E.AddNonGeneric((IComponent)dose);
+int hp = person.getMaxHealth() / 2;
+person.setHealth(hp);
+var book = Run("Local",city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry,"Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(new JObject { ["Species"] = person.asset.id, ["Subspecies"] = person.subspecies.id,
+    ["Year"] = WorldCalendar.Year(World.world.getCurWorldTime())-person.getAge(), ["Adult"]=15, ["Lifespan"]=180 }.ToString(),row);
+var block = AccessTools.Method(registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService"),"BlockedBy").Invoke(null,new object[]{owner});
+long month = (long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{World.world.getCurWorldTime()});
+Check((bool)Run("ReturnResident",person,city,book,row,month),"未接收 " + block + " / " + person.hasAnyStatusEffect() + " / " + person.inventory.isEmpty());
+World.world.units.checkContainer();
+await Game.NextFrame();
+var before = People.Read(id);
+Check(before != null && before.health == hp && People.Snapshot("medicine.Value.Portions").Read(id,"medicine.Value.Portions").ToString()=="2","药量未保存");
+Game.Resume();
+Config.paused = false;
+var start = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start+4,1800);
+Config.paused = true;
+var current = World.world.units.get(id);
+Check(current != null && current.getHealth() > hp && !current.GetExtend().E.GetComponentTypes().Contains(doseType),"未按期结算 " + current?.getHealth() + " / " + hp);
+
+return new {hp,after=current.getHealth(),id};

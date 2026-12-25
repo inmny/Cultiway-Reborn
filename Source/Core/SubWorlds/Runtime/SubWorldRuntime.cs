@@ -251,6 +251,9 @@ internal sealed partial class SubWorldRuntime
         !Grid.GetTile(tile).AirOnly && (!Grid.GetTerrainType(tile).ground || Grid.GetTerrainType(tile).damage_units);
 
     /// <summary>执行一个完整固定步，并在所有系统完成后提交时钟。</summary>
+    internal static event Action<SubWorldRuntime> StepCompleted;
+
+    /// <summary>完成整步后让依赖本地时间的事务在主线程结算。</summary>
     internal void RunTick()
     {
         var tick = new UpdateTick(Clock.Profile.fixed_step, (float)Clock.NextLocalTime);
@@ -262,6 +265,7 @@ internal sealed partial class SubWorldRuntime
         Activities.Update();
         TickResidents();
         AfterStep?.Invoke();
+        StepCompleted?.Invoke(this);
     }
 
     /// <summary>记录一次会使旧命令或路径结果失效的结构变更。</summary>

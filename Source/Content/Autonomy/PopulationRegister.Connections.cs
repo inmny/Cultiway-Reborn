@@ -17,6 +17,8 @@ internal static partial class PopulationRegister
         public long Spouse, Partner;
         public int Children;
         public double WakeAt;
+        /// <summary>休眠期间仍有疗程引用的丹方。</summary>
+        public string MedicineFormula;
         /// <summary>慢速工序以日历日计期，药效仍按模拟秒到期。</summary>
         public double WorkDay;
         [Newtonsoft.Json.JsonIgnore] internal bool HasDeadline => WakeAt > 0 || WorkDay > 0;
@@ -152,6 +154,7 @@ internal static partial class PopulationRegister
         if (member.hasEquipment())
             foreach (ActorEquipmentSlot slot in member.equipment)
                 if (slot.getItem() is { } item) equipmentOwners.Remove(item.id);
+        if (member.GetExtend().E.HasComponent<Crafting.ElixirCourse>()) Crafting.ElixirCourseSystem.Rebind(member.GetExtend());
         LeaveSeat(member.id, row);
         if (row.SectId >= 0 && WorldboxGame.I.Sects.get(row.SectId) is { } sect && sect.isAlive())
             member.GetExtend().SetSect(sect);
@@ -204,21 +207,33 @@ internal static partial class PopulationRegister
     /// <summary>两种计时都按编号排期。较早的一项唤醒本人，另一项随原会话恢复。</summary>
     private static readonly DecisionSpace deadlines = new(), workDays = new();
 
+    /// <summary>只保留正在用药的登记人口，不扫描整个人口册。</summary>
+    private static readonly Dictionary<long, string> prescriptions = new();
+
+    /// <summary>人物收起期间，最后一丸已消耗也不能释放其仍在使用的操作。</summary>
+    internal static void KeepPrescriptions(HashSet<string> unused) => unused.ExceptWith(prescriptions.Values);
+
     private static void ClearDeadlines()
     {
+        prescriptions.Clear();
         deadlines.Clear();
         workDays.Clear();
     }
 
     private static void CancelDeadlines(long id)
     {
+        prescriptions.Remove(id);
         deadlines.Remove(id);
         workDays.Remove(id);
     }
 
     private static void QueueDeadlines(long id, Cohort row)
     {
-        if (row.WakeAt > 0) deadlines.Schedule(id, row.WakeAt);
+        if (row.WakeAt > 0)
+        {
+            deadlines.Schedule(id, row.WakeAt);
+            if (row.MedicineFormula != null) prescriptions[id] = row.MedicineFormula;
+        }
         if (row.WorkDay > 0) workDays.Schedule(id, row.WorkDay);
     }
 
@@ -226,9 +241,14 @@ internal static partial class PopulationRegister
     private static void ScheduleReturn(Actor actor, Cohort row)
     {
         row.WakeAt = 0;
+        row.MedicineFormula = null;
         row.Progress = WorkClock.Capture(actor);
         row.WorkDay = row.Progress == null ? 0 : row.Progress.Since + row.Progress.Days;
-        if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course)) row.WakeAt = course.NextAt;
+        if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course))
+        {
+            row.WakeAt = course.NextAt;
+            row.MedicineFormula = course.Formula;
+        }
         if (Crafting.CraftSessionService.HasActiveCraft(actor))
         {
             row.Progress = null;

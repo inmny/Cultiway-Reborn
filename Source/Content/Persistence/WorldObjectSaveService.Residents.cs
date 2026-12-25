@@ -118,7 +118,7 @@ internal static partial class WorldObjectSaveService
             if (type == typeof(YuanshenAnchorNetworkRuntime) && entity.GetComponent<YuanshenAnchorNetworkRuntime>() is
                 { next_generation: 0, owned_anchors: null or { Count: 0 }, selected_anchor: var handle } && handle.Equals(default(YuanshenAnchorHandle))) continue;
             if (type == typeof(SectJobState) && entity.GetComponent<SectJobState>().Job == null) continue;
-            if (type == typeof(Crafting.ElixirCourse) && entity.GetComponent<Crafting.ElixirCourse>().Portions is 1 or 2) continue;
+            if (type == typeof(Crafting.ElixirCourse) && entity.GetComponent<Crafting.ElixirCourse>().Portions > 0) continue;
             if (!personal.Contains(type) && !transferable.Contains(type) && !PersonRecords.Contains(type)) return type.FullName;
         }
         foreach (var tag in entity.Tags) if (tag.Type != typeof(TimedCultivationTag)) return tag.Type.FullName;

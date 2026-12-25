@@ -29,7 +29,7 @@ public sealed class BehFindNewElixir : BehCityActor
                 return BehResult.Continue;
             }
             if (ElixirDiscoveryService.TryDiscover(actor, context.Materials,
-                    out _, out string reasonLocaleKey))
+                    out _, out string reasonLocaleKey, context.Choices))
                 ControlledTaskOrderService.MarkExecutionCommitted(actor);
             else
                 ControlledTaskOrderService.ReportExecutionFailure(actor, reasonLocaleKey);
