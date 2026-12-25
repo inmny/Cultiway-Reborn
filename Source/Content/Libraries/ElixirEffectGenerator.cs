@@ -32,6 +32,7 @@ public static class ElixirEffectGenerator
     public static void GenerateElixirActions(ElixirAsset elixir)
     {
         var composition = ElixirEffectComposer.Compose(elixir);
+        elixir.EffectKeys = string.Join("/", composition.Atoms.Select(atom => atom.id).OrderBy(id => id, StringComparer.Ordinal));
         elixir.name_key = composition.Name;
         elixir.description_key = composition.Description;
         switch (composition.EffectType)

@@ -195,6 +195,14 @@ internal sealed partial class JournalInspection
         currentDesign = version?.Design;
     }
 
+    /// <summary>卷首两行先说明谁在施放、能产生什么效果。精确读数仍在各自栏目。</summary>
+    private void AddReading(SpellReadingSource source)
+    {
+        if (source == null) return;
+        Add(T("UseMethod"), source.Method);
+        Add(T("Effect"), source.Effect);
+    }
+
     internal void ShowSpell(BasicSpellDefinition definition, string name = null, string resource = null,
         string origin = null, string creator = null, Actor performer = null, CompiledSpellV4 draft = null)
     {
@@ -203,6 +211,7 @@ internal sealed partial class JournalInspection
         var reading = SkillReading.Spell(definition.Id, draft);
         string basis = LMTools.GetOrKey(definition.Label);
         string element = SpellV4Catalog.ResolveElement(recipe).GetName();
+        if (reading != null) AddReading(SpellReadingSource.Personal(reading, resource));
         string cost = definition.Cost.ToString("0.##");
         if (!string.IsNullOrEmpty(resource)) cost += " " + resource;
         Add((SpellV4Summary.Prefix + (definition.PayOnEffect ? "effect_cost" : "cost")).Localize(), cost);
@@ -215,7 +224,8 @@ internal sealed partial class JournalInspection
             var design = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
             if (design?.Cadence is { Together: false } cadence && cadence.Interval > 0)
                 Add(T("Interval"), string.Format(T("Seconds"), cadence.Interval * .001f));
-            Add(T("Effect"), reading.Lead);
+            if (reading.Short != reading.Purpose && reading.Facts?.Formation == null)
+                Add(T("ReadingDetails"), reading.Short);
             Add(T("Effect"), reading.Mechanism);
             var summary = new SpellV4Summary(definition.Id, draft?.Design);
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
@@ -242,6 +252,10 @@ internal sealed partial class JournalInspection
         string kind = item.TryGetComponent(out ItemLevel level) ? shape + "  ·  " + level.GetName() : shape;
         string name = item.TryGetComponent(out EntityName named) ? named.value : shape;
         if (item.TryGetComponent(out InscribedDevice device)) kind = T(device.Mobile ? "Sentinel" : "Array") + " · " + T("Work." + device.Work);
+        var inscription = SealedSpellDescription.Read(item);
+        if (inscription != null) AddReading(SpellReadingSource.Inscription(item, inscription));
+        if (item.TryGetComponent(out ArtifactAbilitySet projectionSet))
+            foreach (var projection in SpellReadingSource.Projections(projectionSet)) AddReading(projection);
         Add(T("Owner"), item.TryGetComponent(out InscribedDevice placed) && placed.Autonomous ? T("Independent") : owner.getName());
         if (item.TryGetComponent(out ItemCreation made) && !item.Tags.Has<TagIngredient>()) Add(T("MadeBy"), made.creator);
         if (item.HasComponent<Artifact>())
@@ -291,11 +305,12 @@ internal sealed partial class JournalInspection
                 Add(T("Stability"), $"{material.stability * 100:0.#}%");
             if (item.TryGetComponent(out ArtifactAppearance appearance)) Add(T("Parts"), appearance.parts.Length.ToString());
         }
-        else if (SealedSpellDescription.Read(item) is { Spell: not null } seal)
+        else if (inscription is { Spell: not null } seal)
         {
             arenaActor = owner;
             Add(T("Sealed"), seal.Spell);
-            Add(T("Effect"), seal.Reading?.Short);
+            if (seal.Reading is { } storedReading && storedReading.Short != storedReading.Purpose)
+                Add(T("ReadingDetails"), storedReading.Short);
             Add(T("Traits"), seal.Reading?.MovementText);
             Add(T("Power"), seal.Power.ToString("0.##"));
             Add(T("StrokeCost"), MaterialWorkshop.StrokeDemand(item).ToString());

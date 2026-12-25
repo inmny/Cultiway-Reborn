@@ -217,6 +217,8 @@ public class Manager : ICanInit
                     if (!string.IsNullOrWhiteSpace(value))
                         tooltip.Tooltip.addLineText((SealedSpellDescription.Prefix + key).Localize(), value, pLocalize: false);
                 }
+                if (Combat.SkillV4.SpellReadingSource.Inscription(entity, seal) is { } reading)
+                    tooltip.Tooltip.addDescription("\n" + reading.Method + "\n" + reading.Detail);
                 Line("sealed_spell", seal.Spell);
                 Line("element", seal.ElementName);
                 Line("talisman_power", seal.Power.ToString("0.##", CultureInfo.InvariantCulture));

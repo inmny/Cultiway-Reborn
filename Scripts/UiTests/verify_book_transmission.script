@@ -172,6 +172,82 @@ Entity Prepare(Actor who,int center,bool author){
  }else foreach(var skill in Skills(owner)) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner,skill);
  return paper;
 }
+if(string.Equals("__READINGS__","yes",StringComparison.Ordinal)) return await ReadCarriers();
+async Task<object> ReadCarriers()
+{
+    // 预置同一受术者的知识，制符、装配、炼器和制卷使用正式入口。
+    stage="同术多载体";
+    var station=Prepare(master,-17,false);
+    const string spellKey="v4.fireball";
+    Check((bool)learn.Invoke(null,new object[]{owner,spellKey}),"重学火球");
+    var personal=Skills(owner).Single();
+    Move(6);
+    var guardian=Seal();
+    Check((bool)Run("Place",owner,guardian,Stock(),true),"傀儡");
+    var paper=Seal();
+    var design=Cultiway.Content.Artifacts.ArtifactComposer.ComposeDesign(new Cultiway.Content.Artifacts.ArtifactDesignRequest {
+        Shape=ItemShapes.Pearl,Level=new ItemLevel{Stage=3,Level=8},Name="照火珠",
+        Atoms=new[]{ArtifactAtoms.ElementPearl,ArtifactAtoms.SunfireGlass,
+            ArtifactAtoms.StarlightMarrow,ArtifactAtoms.TransformationPattern}
+    });
+    var blueprint=Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.FromComposeResult(design);
+    // 仅保留这件器物原本就有的火球投射能力，避免并列显示另一门法术。
+    var projection=blueprint.AbilitySet.abilities.Single(a=>a.ability_id==ArtifactAbilities.FireballProjection.id);
+    blueprint.AbilitySet=new ArtifactAbilitySet{abilities=new[]{projection}};
+    var relic=Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.Materialize(blueprint,master.getName());
+    owner.AddSpecialItem(relic);
+
+    var mage=student.GetExtend();
+    if(!mage.HasCultisys<Magic>())mage.NewCultisys(Cultisyses.Magic);
+    mage.GetCultisys<Magic>().level=Cultiway.Content.Const.MagicSetting.LevelNumber-1;
+    foreach(var known in Skills(mage)) Cultiway.Core.Skills.SkillOwnershipService.Forget(mage,known);
+    var template=(Entity)learned.GetMethod("CreateMagicRecipe",bf).Invoke(null,new object[]{spellKey,student});
+    Check(Cultiway.Core.Skills.SkillOwnershipService.Learn(mage,template)==Cultiway.Core.Skills.SkillOwnershipResult.Added,"卷轴制作者");
+    mage.MarkCultiwayStatsDirty();student.setStatsDirty();student.updateStats();student.setMana(student.getMaxMana());
+    new BehCraftMagicScroll().execute(student);
+    var scroll=mage.GetItems().FirstOrDefault(i=>i.HasComponent<MagicScroll>());
+    Check(!scroll.IsNull,"未制卷 "+student.getMana());
+    Config.ui_main_hidden=false;
+    var journal=typeof(Cultiway.UI.WindowNewCreatureInfo);
+    var seen=new System.Collections.Generic.Dictionary<string,string>();
+    async Task OpenSubject(Actor person)
+    {
+        SelectedUnit.select(person);
+        Cultiway.UI.WindowNewCreatureInfo.Show();
+        await Frames(42);
+        journal.GetMethod("VisitChapter",bf).Invoke(null,new object[]{"SkillPage",null});
+        await Frames(8);
+    }
+    async Task View(string key, Entity source, Actor person, bool own=false)
+    {
+        var preview=journal.GetProperty("Inspection",bf).GetValue(null);
+        object FieldOf(string name)=>preview.GetType().GetField(name,bf).GetValue(preview);
+        if(own)preview.GetType().GetMethod("ShowSkill",bf).Invoke(preview,new object[]{source,null});
+        else preview.GetType().GetMethod("ShowItem",bf).Invoke(preview,new object[]{source,person,null,null});
+        await Frames(18);
+        foreach(var popup in UnityEngine.Object.FindObjectsOfType<AchievementPopup>())popup.forceHide();
+        await Frames(2);
+        var rows=(UnityEngine.UI.Text[])FieldOf("values");
+        seen[key]=string.Join(" / ",rows.Select(r=>r.text));
+        File.AppendAllText(Path.Combine(output,"carriers.txt"),key+" "+seen[key]+"\n");
+        await Still(key);
+        preview.GetType().GetMethod("Close",bf).Invoke(preview,null);
+        await Frames(3);
+    }
+    await OpenSubject(master);
+    await View("16-本人施法",personal,master,true);
+    await View("17-符箓",paper,master);
+    await View("18-法宝",relic,master);
+    await View("19-阵器",station,master);
+    await View("20-傀儡",guardian,master);
+    ScrollWindow.hideAllEvent(false);await Frames(14);
+    await OpenSubject(student);
+    await View("21-卷轴",scroll,student);
+    ScrollWindow.hideAllEvent(false);await Frames(10);
+    Check(seen.Count==6&&seen.Values.All(x=>x.Contains("火球")&&!x.Contains("结成无")&&!x.Contains("Cultiway.")),"施法介绍不完整");
+    Check(seen.Values.Select(text=>text.Split('/')[0]).Distinct().Count()==seen.Count,"未区分施法来源");
+    return seen;
+}
 stage="预置阵器";
 var original=Prepare(master,-17,true);
 var copy=Prepare(student,32,false);
@@ -325,7 +401,7 @@ if (covers)
         images.Add(icon);
         string opening=Opening(value);
         readings.Add(value.id,opening);
-        if (filename.StartsWith("09-")) Check(!opening.Contains("藤所得") && opening.Contains("淬坯所得"),"用料衔接 "+opening);
+        if (filename.StartsWith("09-")) Check(!opening.Contains("依金焰灯果藤") && opening.Contains("依淬坯"),"用料衔接 "+opening);
         if (value==revised) Check(opening.Contains("增设阵域守护")&&opening.Contains("五色神光"),"修订差异 "+opening);
         Check((bool)Read(sheet,"opening")&&BodyText()==opening&&!opening.Contains("Cultiway."),filename+" 卷首异常 "+BodyText());
         File.AppendAllText(Path.Combine(output,"intro.txt"),filename+" "+opening+"\n");

@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -155,6 +156,34 @@ internal sealed class UiJournal
         text.resizeTextForBestFit = true;
         text.resizeTextMinSize = Mathf.Min(minimum, text.fontSize);
         text.resizeTextMaxSize = text.fontSize;
+    }
+
+    /// <summary>按真实字宽排短文。先尝试略收右边距，避开孤立的标点，再考虑缩小字号。</summary>
+    internal static void FitParagraph(Text body, int width, int fontSize, bool paragraph)
+    {
+        var area = body.rectTransform;
+        body.resizeTextForBestFit = !paragraph;
+        body.fontSize = fontSize;
+        area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        if (!paragraph) return;
+        // Unity 的整词缩放常把连续的中文压到最小字号。沿用原版折行，只检查折行处。
+        int fallback = 0;
+        for (int size = fontSize; size >= 7; size--)
+        {
+            body.fontSize = size;
+            for (int inset = 0; inset <= 2 * size; inset += size)
+            {
+                area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width - inset);
+                if (body.preferredHeight > area.rect.height) break;
+                if (!Core.Language.Words.Current.Chinese || !body.cachedTextGeneratorForLayout.lines.Any(line =>
+                    line.startCharIdx > 0 && line.startCharIdx < body.text.Length &&
+                    "，。；、：！？）》".Contains(body.text[line.startCharIdx]))) return;
+                if (fallback == 0) fallback = size;
+            }
+            if (fallback > size) break;
+        }
+        area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        body.fontSize = System.Math.Max(7, fallback);
     }
 
     /// <summary>玉钉居中，两端的金线渐隐。</summary>

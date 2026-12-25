@@ -21,7 +21,7 @@ public sealed partial class Narrator
         /// <summary>地点保留稳定键，避免同名城市被当作同地。</summary>
         internal readonly Witness Place;
         /// <summary>只在叙述主体、名字和视角一致时合叙。</summary>
-        internal bool SameSubject(in Material other) => Topic.Key == other.Topic.Key && Topic.Name == other.Topic.Name;
+        internal bool SameSubject(in Material other) => new Language.Referent(Topic.Key, Topic.Name).Same(new(other.Topic.Key, other.Topic.Name));
 
         /// <summary>从参与者中寻找本卷的视角。旁观者卷仍由当事人作主语。</summary>
         internal Material(Fact source, string view)

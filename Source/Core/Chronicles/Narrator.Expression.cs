@@ -1,36 +1,10 @@
 using System.Collections.Generic;
-using System.Text;
+using static Cultiway.Core.Language.Han;
 
 namespace Cultiway.Core.Chronicles;
 
 public sealed partial class Narrator
 {
-    /// <summary>四位以内分节读数，较大年份沿用数字，避免误读或溢出。</summary>
-    internal static string Number(int n)
-    {
-        const string digits = "零一二三四五六七八九";
-        const string units = "十百千";
-        if (n < 0 || n >= 10000) return n.ToString();
-        if (n < 10) return digits[n].ToString();
-        var text = new StringBuilder(8);
-        bool zero = false;
-        for (int power = 3, div = 1000; power >= 0; power--, div /= 10)
-        {
-            int digit = n / div % 10;
-            if (digit == 0) { zero = text.Length > 0; continue; }
-            if (zero) text.Append('零');
-            if (digit != 1 || power != 1 || text.Length > 0) text.Append(digits[digit]);
-            if (power > 0) text.Append(units[power - 1]);
-            zero = false;
-        }
-        return text.ToString();
-    }
-
-    /// <summary>年份和数量分开处理，两个、两次与二年用法不同。</summary>
-    private static string Amount(int count) => count == 2 ? "两" : Number(count);
-
-    private static string Year(int n) => n == 1 ? "元年" : Number(n) + "年";
-
     /// <summary>同一个中心动作可以采用的语序。</summary>
     private enum Order { Subject, Date, Place, Relative, Continue, Object }
 
@@ -136,12 +110,7 @@ public sealed partial class Narrator
                 return (context.Concise ? "，又" : "，随后") + full;
             case Order.Relative:
                 int gap = year - context.Previous.Last.At.Year;
-                string relative = gap switch
-                {
-                    0 => context.Concise ? "是年" : "同年",
-                    1 => context.Concise ? "翌年" : "次年",
-                    _ => Amount(gap) + "年后"
-                };
+                string relative = Relative(gap, context.Concise);
                 return relative + "，" + full;
             case Order.Subject:
                 if (subject.Length == 0) return when + "，" + location + predicate;

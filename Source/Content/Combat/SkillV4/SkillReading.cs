@@ -13,6 +13,8 @@ internal sealed partial class SkillReading
     internal readonly SpellFacts Facts;
     internal readonly SpellV4Design Design;
     private readonly string basis;
+    /// <summary>器身投射也可以提供完整的分组与变阵，不要求它是创法稿。</summary>
+    private readonly SpellSwarm formation;
     private SkillEmblem? emblem;
     /// <summary>检索未显示的条目时不构建图样或查询画稿缓存。</summary>
     internal SkillEmblem Emblem => emblem ??= new SkillEmblem(basis,Facts,Design);
@@ -35,6 +37,7 @@ internal sealed partial class SkillReading
         Range = range;
         Radius = radius;
         OnEffect = onEffect;
+        formation = recipe?.Swarm ?? design?.Swarm;
         Facts = recipe == null ? null : new SpellFacts(recipe);
         if (recipe != null)
         {

@@ -5,6 +5,7 @@ using Cultiway.Content.Const;
 using Cultiway.Content.Semantics;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Semantics;
+using Cultiway.Core.Language;
 using Cultiway.Utils;
 using strings;
 using UnityEngine;
@@ -183,21 +184,22 @@ public static class ElixirEffectComposer
         return result;
     }
 
+    /// <summary>相同药性只列一次，描述随原有配方定稿，不从名称猜测药效。</summary>
     private static string ComposeDescription(ElixirEffectAtomAsset[] atoms)
     {
-        if (atoms == null || atoms.Length == 0) return "凝聚平和药性";
-        var fragments = atoms.Select(atom => atom.description_fragment)
-            .Where(fragment => !string.IsNullOrEmpty(fragment)).ToArray();
-        var sentences = atoms.Select(atom => atom.effect_sentence)
+        var fragments = (atoms ?? []).Select(atom => atom.description_fragment)
+            .Where(fragment => !string.IsNullOrEmpty(fragment)).Distinct().Take(3).ToArray();
+        var effects = (atoms ?? []).Select(atom => atom.effect_sentence)
             .Where(sentence => !string.IsNullOrEmpty(sentence)).Distinct().ToArray();
-        var lead = fragments.Length switch
-        {
-            0 => "凝聚平和药性",
-            1 => $"凝聚{fragments[0]}",
-            2 => $"兼取{fragments[0]}与{fragments[1]}",
-            _ => $"兼取{fragments[0]}、{fragments[1]}与{fragments[2]}"
-        };
-        return sentences.Length == 0 ? lead : $"{lead}，{string.Join("，", sentences)}";
+        var plan = new ContentPlan();
+        var subject = new Referent("composition", "");
+        string basis = fragments.Length switch { 0 => "Mild", 1 => "Single", _ => "Mix" };
+        plan.Add(new Evidence(subject, Meaning.Property, "composition"),
+            Phrase.Term("Cultiway.Language.Dose." + basis, Words.Current.Series(fragments)), 70);
+        if (effects.Length > 0)
+            plan.Add(new Evidence(subject, Meaning.Ability, "effect"),
+                Phrase.Term("Cultiway.Language.Dose.Effects", Words.Current.Series(effects, clauses: true)), 100);
+        return plan.Write(WritingStyle.Plain).Text.TrimEnd('。', '.');
     }
 
     private static Dictionary<string, float> ComposeStatusStats(

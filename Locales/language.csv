@@ -1,0 +1,79 @@
+key,cz,en
+Cultiway.Language.Added,增设{0},added {0}
+Cultiway.Language.Removed,移除{0},removed {0}
+Cultiway.Language.Higher,{0}增加,increased {0}
+Cultiway.Language.Lower,{0}减少,reduced {0}
+Cultiway.Language.Changed,改换{0},changed {0}
+Cultiway.Language.Aspect.Roots,灵根要求,root requirements
+Cultiway.Language.Aspect.Art,术式,spells
+Cultiway.Language.Aspect.Stats,功法加成,cultivation bonuses
+Cultiway.Language.Aspect.Effect,功效,effects
+Cultiway.Language.Aspect.Amount,用料味数,ingredient count
+Cultiway.Language.Aspect.Material,用料,materials
+Cultiway.Language.Aspect.Shape,形制,form
+Cultiway.Language.Aspect.Element,属性,element
+Cultiway.Language.Aspect.Trigger,触发条件,triggers
+Cultiway.Language.Aspect.Cost,耗灵,energy cost
+Cultiway.Language.Aspect.Range,施展距离,range
+Cultiway.Language.Aspect.Waves,轮次,waves
+Cultiway.Language.Aspect.Count,法体数目,spell bodies
+Cultiway.Language.Aspect.Path,行进路线,path
+Cultiway.Language.Aspect.Duration,持续时间,duration
+Cultiway.Language.Aspect.Power,基础数值,base amount
+Cultiway.Language.Aspect.Ward,阵域守护,field ward
+Cultiway.Language.Aspect.Gather,聚灵支路,energy gathering
+Cultiway.Language.Aspect.Combine,合炼之法,confluence
+Cultiway.Language.Aspect.Work,阵务,purpose
+Cultiway.Language.Aspect.Formation,布阵方式,layout
+Cultiway.Language.Aspect.Order,运转次序,sequence
+Cultiway.Language.Aspect.Parts,构件,components
+Cultiway.Language.Aspect.Period,再生年限,regrowth time
+Cultiway.Language.Aspect.Activity,活性,activity
+Cultiway.Language.Aspect.Product,成品,product
+Cultiway.Language.Amount,{0}由{1:0.###}变为{2:0.###},{0} from {1:0.###} to {2:0.###}
+Cultiway.Language.Aspect.Radius,作用半径,radius
+Cultiway.Language.Aspect.Gate,接续条件,follow-up condition
+Cultiway.Language.Aspect.Follow,后招,follow-up
+Cultiway.Language.Aspect.Stages,后续阶段,stages
+Cultiway.Language.Aspect.Modifiers,词条,modifiers
+Cultiway.Language.Aspect.Payment,生效时付费,pay on effect
+Cultiway.Inspect.ReadingDetails,行法详解,Details
+Cultiway.Inspect.UseMethod,施法方式,Delivery
+Cultiway.Language.Use.Cast,直接施展{0}之术。,Cast {0} directly.
+Cultiway.Language.Use.Self,运转自身{2}，施展{0}。,Cast {0} using your own {2}.
+Cultiway.Language.Use.OnEffect,施展{0}，生效时扣除{2}。,Cast {0}. Spend {2} on effect.
+Cultiway.Language.Use.Talisman,引动符中{0}，用后符尽。,Release {0} from this single-use talisman.
+Cultiway.Language.Use.Scroll,制卷时注入法力，展卷即发{0}。,Unroll to release {0}. Mana was paid when scribed.
+Cultiway.Language.Use.Mobile,傀儡携符随行，借储灵施展{0}。,The mobile guardian draws on stored energy to cast {0}.
+Cultiway.Language.Use.Array,阵器以储灵催发{0}，守御阵地。,The array draws on its reserves to cast {0}.
+Cultiway.Language.Use.Artifact,从器身投出{0}，射程{1:0.##}格。,Project {0} from the relic up to {1:0.##} tiles away.
+Cultiway.Book.Intro.Original,{0},{0}
+Cultiway.Book.Intro.Method.Manual,卷中所传为《{0}》。,This volume preserves {0}.
+Cultiway.Book.Intro.Spell.Manual,此诀传{0}之法。,This manual teaches {0}.
+Cultiway.Book.Intro.Spell.Brief,{0}之法。,{0}.
+Cultiway.Book.Intro.Seal.Manual,此谱载{0}符的绘制与引动之法。,This manual covers inscribing and invoking a {0} talisman.
+Cultiway.Book.Intro.Seal.Brief,将{0}封入符中。,Bind {0} to a talisman.
+Cultiway.Book.Intro.Combine.Brief,五气相生，合炼{1}。,Channel the five phases into {1}.
+Cultiway.Book.Intro.Guard.Brief,兼护阵域。,Wards the array.
+Cultiway.Book.Intro.Array.Manual,布阵之时，取{0}旗列作{1}。,Set {0} banners in a {1} formation.
+Cultiway.Book.Intro.Appendix.Brief,附术法{0}篇。,Includes {0} supporting spells.
+Cultiway.Book.Intro.Inscribed.Brief,诸旗分掌刻术。,The posts carry spells.
+Cultiway.Book.Intro.List.Continue,分述{0}。,The chapters cover {0}.
+Cultiway.Book.Intro.Process.Manual,此篇详述{0}的制法。,The volume records the preparation of {0}.
+Cultiway.Book.Intro.Transform.Continue,先备{0}，再依方制成{1}。,Prepare {0} and work it into {1}.
+Cultiway.Book.Intro.Forge.Manual,此谱载{0}的炼制之法，取{1}之形。,Forge {0} in the form of a {1}.
+Cultiway.Book.Intro.Inputs.Continue,所需灵材为{0}。,It calls for {0}.
+Cultiway.Book.Intro.Abilities.Continue,器成，具{0}之能。,The recorded piece bears {0}.
+Cultiway.Book.Intro.Plant.Manual,此谱记{0}的生养、采收之法。,A guide to growing and harvesting {0}.
+Cultiway.Book.Intro.Regrow.Continue,长成耗灵{0:0.##}，采后约{1:0.##}年再生，灵材活性为{2:0%}。,It needs {0:0.##} energy to mature and about {1:0.##} years to regrow. Material activity is {2:0%}.
+Cultiway.Book.Intro.Effect.Continue,成丹{0}。,Its effects are {0}.
+Cultiway.Language.Method.Source,此法承自《{0}》。,This practice derives from {0}.
+Cultiway.Language.Method.Root,以{0}行为本，{1}。,It draws on {0}. {1}.
+Cultiway.Language.Method.Second,兼纳{0}行。,It also draws on {0}.
+Cultiway.Language.Method.Practice,循{0}行功。,Practice follows {0}.
+Cultiway.Language.Method.Art,修习有成，可悟{0}。,Mastery may reveal {0}.
+Cultiway.Language.Method.Law,{0}。,{0}.
+Cultiway.Language.Dose.Mild,药性平和。,Its nature is mild.
+Cultiway.Language.Dose.Single,凝聚{0}。,Concentrates {0}.
+Cultiway.Language.Dose.Mix,兼取{0}。,Combines {0}.
+Cultiway.Language.Dose.Effects,{0}。,{0}.

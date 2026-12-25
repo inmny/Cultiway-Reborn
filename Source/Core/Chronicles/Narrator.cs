@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Cultiway.Utils.Extension;
+using Cultiway.Core.Language;
 
 namespace Cultiway.Core.Chronicles;
 
@@ -49,7 +50,7 @@ public sealed partial class Narrator
             "Death Kill Wound Craft Forge Alchemy Borrow Claim Give Return Offer Damage Repair Inherit Improve Enter Exit " +
             "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
             "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot";
-        foreach (string kind in kinds.Split(' ')) verbs.Add(kind, (Prefix + kind).Localize().Split('|'));
+        foreach (string kind in kinds.Split(' ')) verbs.Add(kind, Words.Forms(Prefix + kind));
     }
 
     /// <summary>用当前语言的动词查询事实类型，不同文风共享同一索引。</summary>
@@ -67,7 +68,7 @@ public sealed partial class Narrator
         a.Process == b.Process && a.Lead.Key == b.Lead.Key && a.Lead.Name == b.Lead.Name && a.At.Space == b.At.Space &&
         a.Role("teacher").Key == b.Role("teacher").Key && a.Role("place").Key == b.Role("place").Key;
 
-    private static string GivenName(Witness who) => string.IsNullOrWhiteSpace(who.Name) ? "佚名" : who.Name;
+    private static string GivenName(Witness who) => new Referent(who.Key, who.Name).Called("佚名");
 
     private static readonly string[] objectRoles = { "level", "work", "victim", "item", "destination" };
 

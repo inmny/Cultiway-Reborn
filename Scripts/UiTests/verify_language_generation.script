@@ -1,0 +1,50 @@
+// 对照原术、同一术式的两次读取与一次正式编译。仅读资料，不学习、登记或施放。
+using System;
+using System.Reflection;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using Cultiway.Core;
+
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+var asm=typeof(ActorExtend).Assembly;
+const BindingFlags flags=BindingFlags.Static|BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+Type V(string name)=>asm.GetType("Cultiway.Content.Combat.SkillV4."+name,true);
+var method=V("SkillReading").GetMethod("Spell",flags);
+const string key="v4.fireball";
+object Read(object spell)=>method.Invoke(null,new[]{key,spell});
+var plain=Read(null);
+var draft=JObject.FromObject(new { Rules=3, Basis=key, Affixes=new[]{"gather_force_deep"} }).ToObject(V("SpellV4Design"));
+var ability=V("SpellV4Catalog").GetMethod("CompileDesign",flags).Invoke(null,new[]{draft});
+var revised=Read(ability);
+string Diff(object after,object before)=>(string)V("SkillReading").GetMethod("Difference",flags).Invoke(after,new[]{before});
+string same=Diff(plain,Read(null)), changed=Diff(revised,plain);
+if (string.IsNullOrWhiteSpace(changed)||changed==same||Diff(revised,Read(ability))!=same)
+    throw new Exception("改动与原稿未能区分 "+changed);
+var wording=asm.GetType("Cultiway.Core.Language.WritingStyle");
+var source=V("SkillReading").GetMethod("DescribeUse",flags).Invoke(plain,new object[]{null,false,true});
+var result=source.GetType().GetMethod("Write",flags).Invoke(source,new object[]{Enum.Parse(wording,"Brief"),40});
+object Field(string name)=>result.GetType().GetField(name,flags).GetValue(result);
+var evidence=(Array)Field("Evidence");
+var terms=(string[])Field("Keywords");
+if(evidence.Length==0||terms.Length==0||string.IsNullOrWhiteSpace((string)Field("Text"))) throw new Exception("正文缺少来源");
+// 同名不同物不能借上文省称。缩短时保留触发条件和结果，省略前句后重新点名。
+Type Lang(string name)=>asm.GetType("Cultiway.Core.Language."+name,true);
+object Make(string type,params object[] args)=>Activator.CreateInstance(Lang(type),flags,null,args,null);
+string Passage(string secondKey,int budget)
+{
+    var plan=Make("ContentPlan");
+    void Add(string key,string term,int priority,string value)
+    {
+        var who=Make("Referent",key,"同名篇");
+        var proof=Make("Evidence",who,Enum.Parse(Lang("Meaning"),"Relation"),term);
+        var phrase=Lang("Phrase").GetMethod("Term",flags).Invoke(null,new object[]{"Cultiway.Book.Intro."+term,new object[]{value}});
+        plan.GetType().GetMethod("Add",flags).Invoke(plan,new object[]{proof,phrase,priority,0});
+    }
+    Add("a","Method",10,"同名篇");
+    Add(secondKey,"List",100,"金针");
+    var written=plan.GetType().GetMethod("Write",flags).Invoke(plan,new object[]{Enum.Parse(wording,"Manual"),budget});
+    return (string)written.GetType().GetField("Text",flags).GetValue(written);
+}
+string joined=Passage("a",80), distinct=Passage("b",80), brief=Passage("a",8);
+if(joined==distinct||!distinct.EndsWith(brief)||brief.Contains("同名篇"))throw new Exception(joined+" / "+distinct+" / "+brief);
+return new{same,changed,terms,evidence=evidence.Length,action=Field("Text"),joined,distinct,brief};

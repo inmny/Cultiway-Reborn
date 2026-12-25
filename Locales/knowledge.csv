@@ -152,7 +152,7 @@ Cultiway.Book.Intro.Seal,此谱传授将{0}之术封入符中的法门。,This m
 Cultiway.Book.Intro.NeedArt,制符者须先通晓此术，耗灵成符。,The scribe must know the spell and supply energy.
 Cultiway.Book.Intro.Plant,此篇详记{0}的培植与采收之法。,A guide to growing and harvesting {0}.
 Cultiway.Book.Intro.Regrow,长成需耗灵气{0:0.##}，采后约{1:0.##}年可再生。所产灵材活性为{2:0%}。,Maturity costs {0:0.##} energy. Regrowth takes about {1:0.##} years. Material activity is {2:0%}.
-Cultiway.Book.Intro.Loss,原稿所记这一批，工序中折损了{0}份材料。,The recorded batch lost {0} units of material during processing.
+Cultiway.Book.Intro.Loss,据原稿，此批用料折损{0}份。,The recorded batch lost {0} units of material during processing.
 Cultiway.Book.Intro.Process,此篇记载制取{0}的工序。,This chapter records the preparation of {0}.
 Cultiway.Book.Intro.Transform,须先备{0}，再依所录工序制成{1}。,Work {0} into {1}. The chapter records the required form of the material.
 Cultiway.Book.Intro.Blend,取{0}两料，依方合制{1}。,Combine {0} to make {1}.
@@ -160,7 +160,7 @@ Cultiway.Book.Intro.Collection,全书共{0}篇，兼收{1}诸法。,This collect
 Cultiway.Book.Intro.List,卷中分载{0}。,It covers {0}.
 Cultiway.Book.Intro.Appendix,另附{0}篇，分述{1}。,The accompanying chapters ({0}) cover {1}.
 Cultiway.Book.Intro.Contents,目录 · {0},Contents · {0}
-Cultiway.Book.Intro.Supply,{0}所得，合乎{1}所列的用料形制。,The product of {0} can be used in {1}.
+Cultiway.Book.Intro.Supply,依{0}一篇制得的材料，形制与{1}所需相合。,The product of {0} can be used in {1}.
 Cultiway.Book.Intro.Derived,{0}由{1}推演而来。,{0} was developed from {1}.
 Cultiway.Book.Intro.Line,诸篇同出一脉。,These chapters share a lineage.
 Cultiway.Book.Intro.Unchanged,沿用《{0}》原文。,Retains the text of {0}.
@@ -169,11 +169,6 @@ Cultiway.Book.Intro.Revised,改订{0}篇,{0} revised
 Cultiway.Book.Intro.Appended,增补{0}篇,{0} added
 Cultiway.Book.Intro.Retained,沿用{0}篇,{0} retained
 Cultiway.Book.Intro.Based,据《{0}》{1}。,From {0} — {1}.
-Cultiway.Book.Intro.Added,增设{0},added {0}
-Cultiway.Book.Intro.Removed,移除{0},removed {0}
-Cultiway.Book.Intro.Higher,{0}增加,increased {0}
-Cultiway.Book.Intro.Lower,{0}减少,reduced {0}
-Cultiway.Book.Intro.Changed,改换{0},changed {0}
 Cultiway.Book.Intro.Amend,第{0}篇{1}。,Chapter {0} — {1}.
 Cultiway.Book.Intro.Front,卷首 · 共{0}篇,Opening · {0}
 Cultiway.Book.Intro.Index,目录,Contents
@@ -189,29 +184,3 @@ Cultiway.Book.Intro.Root.earth,土,earth
 Cultiway.Book.Intro.Root.yin,阴,yin
 Cultiway.Book.Intro.Root.yang,阳,yang
 Cultiway.Book.Intro.Root.chaos,混沌,chaos
-Cultiway.Book.Intro.Aspect.Roots,灵根要求,root requirements
-Cultiway.Book.Intro.Aspect.Art,术式,spells
-Cultiway.Book.Intro.Aspect.Stats,功法加成,cultivation bonuses
-Cultiway.Book.Intro.Aspect.Effect,功效,effects
-Cultiway.Book.Intro.Aspect.Amount,用料味数,ingredient count
-Cultiway.Book.Intro.Aspect.Material,用料,materials
-Cultiway.Book.Intro.Aspect.Shape,形制,form
-Cultiway.Book.Intro.Aspect.Element,属性,element
-Cultiway.Book.Intro.Aspect.Trigger,触发条件,triggers
-Cultiway.Book.Intro.Aspect.Cost,耗灵,energy cost
-Cultiway.Book.Intro.Aspect.Range,施展距离,range
-Cultiway.Book.Intro.Aspect.Waves,轮次,waves
-Cultiway.Book.Intro.Aspect.Count,法体数目,spell bodies
-Cultiway.Book.Intro.Aspect.Path,行进路线,path
-Cultiway.Book.Intro.Aspect.Duration,持续时间,duration
-Cultiway.Book.Intro.Aspect.Power,基础数值,base amount
-Cultiway.Book.Intro.Aspect.Ward,阵域守护,field ward
-Cultiway.Book.Intro.Aspect.Gather,聚灵支路,energy gathering
-Cultiway.Book.Intro.Aspect.Combine,合炼之法,confluence
-Cultiway.Book.Intro.Aspect.Work,阵务,purpose
-Cultiway.Book.Intro.Aspect.Formation,布阵方式,layout
-Cultiway.Book.Intro.Aspect.Order,运转次序,sequence
-Cultiway.Book.Intro.Aspect.Parts,构件,components
-Cultiway.Book.Intro.Aspect.Period,再生年限,regrowth time
-Cultiway.Book.Intro.Aspect.Activity,活性,activity
-Cultiway.Book.Intro.Aspect.Product,成品,product

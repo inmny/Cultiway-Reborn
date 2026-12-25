@@ -219,6 +219,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             var line = i + start < lines.Count ? lines[i + start] : default;
             keys[i].text = line.Key;
             values[i].text = line.Value;
+            FitParagraph(values[i], 162, UiJournalStyle.Body, line.Value is { Length: > 12 });
             var palette = UiTheme.Current.Ink;
             values[i].color = line.Link == null ? palette.Ivory : palette.Jade;
             var button = values[i].GetComponent<Button>();

@@ -292,3 +292,4 @@ Cultiway.Reading.Prune,以风刃剪切触及的树冠。,Cut through tree crowns
 Cultiway.Reading.ShieldReflect,架起镜面，将能反射的攻击弹回。,Raise a mirror to turn back deflectable attacks.
 Cultiway.Reading.Brake,卸去目标的冲势，使其慢下来。,Check the target’s momentum.
 Cultiway.Reading.Descent,引{0}从上方落下。,Drop {0} from above.
+Cultiway.Reading.Orb.Purpose,火球触敌或落地时炸开，遇水则熄。,The fireball bursts on contact or landing. Water puts it out.

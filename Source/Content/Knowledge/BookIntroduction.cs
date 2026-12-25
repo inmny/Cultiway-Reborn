@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Knowledge;
+using Cultiway.Core.Language;
 using Cultiway.Utils.Extension;
 using static Cultiway.Content.Knowledge.Scholarship;
 
@@ -45,37 +46,41 @@ internal sealed class BookIntroduction
         var topics = outline.Subjects;
         bool collection = topics.Length > 1;
         string list = JoinNames(topics.Select(p => Topic(p)?.Name).Distinct());
-        string lead = collection ? Say("Collection", CountWord(pages.Length), list) : main.Lead;
-        string account = collection ? Say("List", JoinNames(topics.Select(p => p.Title))) : main.Account;
-        string extra = outline.Appendix.Length == 0 ? null :
-            Say("Appendix", CountWord(outline.Appendix.Length), JoinNames(outline.Appendix.Select(p => p.Title)));
-        string change = Revision(pages, edition);
-        string note = string.IsNullOrWhiteSpace(edition?.Note) ? null : Text("Comment") + edition.Note;
-        var links = Relations(topics, facts).Distinct().ToArray();
-        string intro = Prose(lead, account);
-        Brief = Shorten(intro, Chinese ? 45 : 115);
-        string second = change ?? Prose(extra, links.FirstOrDefault());
-        if (note != null && edition.Original.SequenceEqual(pages.Select(p => p.Key))) second = Lines(change, note);
-        int limit = string.IsNullOrEmpty(second) ? 85 : 56;
-        Opening = Lines(Shorten(intro, Chinese ? limit : limit * 2), Shorten(second, Chinese ? 48 : 112));
-        Full = Lines(intro, extra, Prose(links), change, note, pages.Length > 1 ?
-            Say("Contents", JoinNames(pages.Select(p => p.Title))) : main.Detail);
-    }
+        var subject = new Referent(outline.Main.Key, outline.Main.Title);
+        var plan = new ContentPlan();
+        if (collection)
+        {
+            plan.Add(new Evidence(subject, Meaning.Property, "topics"),
+                Phrase.Term("Cultiway.Book.Intro.Collection", CountWord(pages.Length), list), 100);
+            plan.Add(new Evidence(subject, Meaning.Relation, "subjects"),
+                Phrase.Term("Cultiway.Book.Intro.List", JoinNames(topics.Select(p => p.Title))), 75);
+        }
+        else plan.Include(main.Body);
 
-    /// <summary>优先按完整句截取。异常长的题名、配方和术式在全文中保留。</summary>
-    private static string Shorten(string text, int max)
-    {
-        if (string.IsNullOrEmpty(text) || text.Length <= max) return text;
-        int sentence = text.LastIndexOf(Chinese ? '。' : '.', max - 1);
-        if (sentence >= max / 3) return text.Substring(0, sentence + 1);
-        int end = text.LastIndexOfAny(['。', '.', '、', '，', ' '], max - 1);
-        if (end < max / 2) end = max - 1;
-        if (char.IsLowSurrogate(text[end])) end--;
-        return text.Substring(0, end) + "…";
-    }
+        if (outline.Appendix.Length > 0)
+            plan.Add(new Evidence(subject, Meaning.Relation, "appendix"),
+                Phrase.Term("Cultiway.Book.Intro.Appendix", CountWord(outline.Appendix.Length),
+                    JoinNames(outline.Appendix.Select(p => p.Title))), edition == null ? 93 : 20, 1);
 
-    /// <summary>抑制空段。</summary>
-    private static string Lines(params string[] lines) => string.Join("\n", lines.Where(x => !string.IsNullOrEmpty(x)));
+        foreach (var link in Relations(topics, facts).Distinct())
+            plan.Add(new Evidence(subject, Meaning.Relation, "connection"), Phrase.Literal(link), 77, 1);
+        if (edition != null)
+        {
+            plan.Add(new Evidence(subject, Meaning.Change, "edition"), Phrase.Literal(Revision(pages, edition)), 96, 2);
+            if (Amendments(edition) is { Length: > 0 } updates)
+                plan.Add(new Evidence(subject, Meaning.Change, "changes"), Phrase.Literal(updates), 98, 2);
+            if (!string.IsNullOrWhiteSpace(edition.Note))
+                plan.Add(new Evidence(subject, Meaning.Event, "note"), Phrase.Literal(Text("Comment") + edition.Note), 88, 3);
+        }
+
+        Brief = plan.Write(WritingStyle.Brief, Chinese ? 45 : 115).Text;
+        Opening = plan.Write(WritingStyle.Manual, Chinese ? 94 : 215).Text;
+        if (pages.Length > 1)
+            plan.Add(new Evidence(subject, Meaning.Relation, "contents"),
+                Phrase.Term("Cultiway.Book.Intro.Contents", JoinNames(pages.Select(p => p.Title))), 1, 4);
+        else plan.Add(new Evidence(subject, Meaning.Property, "details"), Phrase.Literal(main.Detail), 1, 4);
+        Full = plan.Write(WritingStyle.Manual).Text;
+    }
 
     /// <summary>工序看实际部位，推演看直接出处。资料不足时只列目录。</summary>
     private static IEnumerable<string> Relations(Chapter[] topics, Dictionary<Chapter, PageFacts> facts)
@@ -106,8 +111,7 @@ internal sealed class BookIntroduction
         if (added > 0) counts.Add(Say("Appended", CountWord(added)));
         int kept = edition.Original.Length - revised;
         if (kept > 0) counts.Add(Say("Retained", CountWord(kept)));
-        string description = Say("Based", edition.Title, JoinNames(counts));
-        return Prose(description, Amendments(edition));
+        return Say("Based", edition.Title, JoinNames(counts));
     }
 
     /// <summary>差异项用当前语言展开。未知的旧字段可跳过，不破坏本册其余内容。</summary>
@@ -120,9 +124,9 @@ internal sealed class BookIntroduction
             var changes = new List<string>();
             foreach (var change in group)
             {
-                string noun = LMTools.GetOrFallback("Cultiway.Book.Intro.Aspect." + change.Aspect, "");
-                if (noun.Length > 0 && change.Action is "Added" or "Removed" or "Changed" or "Higher" or "Lower")
-                    changes.Add(Say(change.Action, noun));
+                if (Enum.TryParse<ChangeKind>(change.Action, out var kind) &&
+                    new Difference(change.Aspect, kind, null, null).Describe(false) is { Length: > 0 } text)
+                    changes.Add(text);
             }
             if (changes.Count > 0) items.Add(Say("Amend", CountWord(group.Key + 1), JoinNames(changes)));
         }

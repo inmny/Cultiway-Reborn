@@ -31,6 +31,8 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     public ElixirEffectType effect_type;
     /// <summary>状态丹在生成时解析一次主要药性，供城库判断急需的受益人。</summary>
     internal bool ExtendsLife;
+    /// <summary>实际编译的药效标识，只供对照。读回时随药效重新取得，不保存译文作比较。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal string EffectKeys;
     public ElixirIngredientRequirement[] ingredients = [];
     public ElixirRecipeContext recipe_context;
     public int composition_seed;

@@ -13,6 +13,7 @@ using Cultiway.Core.Skills.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
+using Cultiway.Core.Language;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -112,7 +113,7 @@ public static class CultibookRuleComposer
             var calculatedLevel = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Level = MaxItemLevel(original.Level, calculatedLevel);
             draft.Name = ComposeImprovedName(original.Name, context, profile, draft.Level);
-            draft.Description = ComposeImprovedDescription(original.Name, context, profile, draft.SkillPool);
+            draft.Description = ComposeDescription(context, profile, draft.SkillPool, original.Name);
             draft.ConflictConditions = original.ConflictConditions?.ToArray() ??
                                        Array.Empty<SemanticQueryExpression>();
             draft.SynergyConditions = original.SynergyConditions?.ToArray() ??
@@ -199,7 +200,7 @@ public static class CultibookRuleComposer
         {
             draft.Description = original == null
                 ? ComposeDescription(context, profile, draft.SkillPool)
-                : ComposeImprovedDescription(original.Name, context, profile, draft.SkillPool);
+                : ComposeDescription(context, profile, draft.SkillPool, original.Name);
         }
 
         draft.ConflictConditions ??= original?.ConflictConditions?.ToArray() ??
@@ -827,32 +828,24 @@ public static class CultibookRuleComposer
         return candidates.Count > 0 ? candidates[context.Seed % candidates.Count] : "归元真诀";
     }
 
-    private static string ComposeDescription(CultibookRuleContext context,
-        CultibookRuleProfileAsset profile, IReadOnlyCollection<SkillPoolEntry> skillPool)
+    /// <summary>新著和改作从各自的修炼依据取词。只生成一次定稿，旧功法仍读原文。</summary>
+    private static string ComposeDescription(CultibookRuleContext context, CultibookRuleProfileAsset profile,
+        IReadOnlyCollection<SkillPoolEntry> skillPool, string original = null)
     {
-        var primary = NamingRuleUtils.LocalizeElement(context.PrimaryElement);
-        var secondary = NamingRuleUtils.LocalizeElement(context.SecondaryElement);
-        var method = NamingRuleUtils.Localize(context.CultivateMethodId);
-        var lead = string.IsNullOrEmpty(primary)
-            ? profile.DescriptionFragment
-            : $"以{primary}行为本，{profile.DescriptionFragment}";
-        if (!string.IsNullOrEmpty(secondary)) lead += $"，兼纳{secondary}行";
-        var description = $"{lead}；循{method}行功";
+        var subject = new Referent(profile.id, original);
+        var plan = new ContentPlan();
+        void Tell(Meaning kind, string term, params object[] args) =>
+            plan.Add(new Evidence(subject, kind, term), Phrase.Term("Cultiway.Language.Method." + term, args), 80);
+        string primary = NamingRuleUtils.LocalizeElement(context.PrimaryElement);
+        string secondary = NamingRuleUtils.LocalizeElement(context.SecondaryElement);
+        if (original != null) Tell(Meaning.Relation, "Source", original);
+        if (string.IsNullOrEmpty(primary)) Tell(Meaning.Property, "Law", profile.DescriptionFragment);
+        else Tell(Meaning.Property, "Root", primary, profile.DescriptionFragment);
+        if (original == null && !string.IsNullOrEmpty(secondary)) Tell(Meaning.Property, "Second", secondary);
+        if (original == null) Tell(Meaning.Relation, "Practice", NamingRuleUtils.Localize(context.CultivateMethodId));
         var skills = ResolveSkillNames(skillPool);
-        if (skills.Length > 0) description += $"，可悟{string.Join("、", skills)}";
-        return description + "。";
-    }
-
-    private static string ComposeImprovedDescription(string originalName, CultibookRuleContext context,
-        CultibookRuleProfileAsset profile, IReadOnlyCollection<SkillPoolEntry> skillPool)
-    {
-        var primary = NamingRuleUtils.LocalizeElement(context.PrimaryElement);
-        var lead = string.IsNullOrEmpty(primary)
-            ? $"承续{originalName}法理，{profile.DescriptionFragment}"
-            : $"承续{originalName}法理，重炼{primary}行，{profile.DescriptionFragment}";
-        var skills = ResolveSkillNames(skillPool);
-        if (skills.Length > 0) lead += $"；法术传承以{string.Join("、", skills)}为要";
-        return lead + "。";
+        if (skills.Length > 0) Tell(Meaning.Ability, "Art", Words.Current.Names(skills));
+        return plan.Write(WritingStyle.Manual).Text;
     }
 
     private static string[] ResolveSkillNames(IEnumerable<SkillPoolEntry> skillPool)

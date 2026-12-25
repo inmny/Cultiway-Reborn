@@ -125,38 +125,9 @@ internal sealed partial class BookPage
             }
         }
         body.text = intro?.Opening ?? (page == null ? Text(mode + "Help") : ChapterText(page, edition, version));
-        FitReading(intro != null);
+        FitParagraph(body, 197, 11, intro != null);
         UiTooltip.Set(body.gameObject, title.text, intro?.Full ?? body.text);
         body.raycastTarget = true;
-    }
-
-    /// <summary>按真实字宽排卷首。先尝试略收右边距，避开孤立的标点，再考虑缩小字号。</summary>
-    private void FitReading(bool front)
-    {
-        const int width = 197;
-        var area = body.rectTransform;
-        body.resizeTextForBestFit = !front;
-        body.fontSize = 11;
-        area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
-        if (!front) return;
-        // Unity 的整词缩放常把连续的中文压到最小字号。沿用原版折行，只检查折行处。
-        int fallback = 0;
-        for (int size = 11; size >= 7; size--)
-        {
-            body.fontSize = size;
-            for (int inset = 0; inset <= 2 * size; inset += size)
-            {
-                area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width - inset);
-                if (body.preferredHeight > area.rect.height) break;
-                if (!Chinese || !body.cachedTextGeneratorForLayout.lines.Any(line =>
-                    line.startCharIdx > 0 && line.startCharIdx < body.text.Length &&
-                    "，。；、：！？）》".Contains(body.text[line.startCharIdx]))) return;
-                if (fallback == 0) fallback = size;
-            }
-            if (fallback > size) break;
-        }
-        area.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
-        body.fontSize = Math.Max(7, fallback);
     }
 
     /// <summary>细目保留数值、来源和逐篇变化，编者注与自动说明分开。</summary>
@@ -170,7 +141,7 @@ internal sealed partial class BookPage
                 edition.Original[part] == page.Key ? "Kept" : "Updated";
             text = Text(change) + " · " + text;
         }
-        string content = facts.Account ?? facts.Lead;
+        string content = facts.Body.Write(Core.Language.WritingStyle.Plain).Text;
         if (facts.Detail != null && !content.Contains(facts.Detail)) content += "\n" + facts.Detail;
         text += "\n" + content;
         if (edition != null)

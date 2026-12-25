@@ -2,7 +2,7 @@ using System;
 using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Linq;
-using Cultiway.Core.Chronicles;
+using Cultiway.Core.Language;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 
@@ -11,14 +11,14 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SkillReading
 {
     private const string Prefix = SpellV4Summary.Prefix;
-    private static bool Chinese => LocalizedTextManager.instance.language == "cz";
-    private static string Number(int value) => !Chinese ? value.ToString() : value == 2 ? "两" : Narrator.Number(value);
-    private static string Term(string key) => LMTools.GetOrFallback("Cultiway.Reading."+key, "");
+    private static bool Chinese => Words.Current.Chinese;
+    private static string Number(int value) => Words.Current.Count(value);
+    private static string Term(string key) => Words.Term("Cultiway.Reading." + key);
     private static string Say(string key, params object[] values) => string.Format(Term(key), values);
     private static string Details(string key) => LMTools.GetOrFallback(Prefix+key, Term("no"));
     private static string Title(string id) => id != null && SpellV4Catalog.TryGet(id,out var definition)
         ? LMTools.GetOrFallback(definition.Label,Term("no")) : Term("no");
-    private static string Join(IEnumerable<string> parts) => string.Join(Chinese ? "" : " ", parts.Where(p=>!string.IsNullOrEmpty(p)));
+    private static string Join(IEnumerable<string> parts) => Words.Current.Sentences(parts);
 
     /// <summary>主句优先解释会影响操作的时机。在起手前不能承诺任何一个受击者必定掉血。</summary>
     internal string Short => Describe(true);
@@ -67,7 +67,8 @@ internal sealed partial class SkillReading
             _ => Term(Facts.Gesture.ToString())
         };
         if (string.IsNullOrWhiteSpace(move)) move=null;
-        if (move!=null && Facts.Gesture!=SpellGesture.Barrage) return move;
+        if (move != null && Facts.Gesture != SpellGesture.Barrage)
+            return exact ? move : Words.Term("Cultiway.Reading." + Facts.Gesture + ".Purpose", move);
         bool Has(SpellEventKind effect) => (Facts.Results & effect)!=0;
         if (Facts.Reflects) return Term("ShieldReflect");
         if (Has(SpellEventKind.Braked)) return Term("Brake");
@@ -138,12 +139,12 @@ internal sealed partial class SkillReading
     {
         if (Facts == null) yield break;
         if (Facts.Source.HasValue) yield return Term(Facts.Source.Value.ToString());
-        var swarm=Design?.Swarm;
+        var swarm=formation;
         if (Facts.Formation?.Slots.Length>1)
         {
             string layout=Design?.Cadence?.Layout.ToString() ?? Facts.Layout;
             string from=swarm!=null ? Details("swarm."+swarm.From) : Details("layout."+layout);
-            if (layout is "Tempo" or "Pulse")
+            if (layout is "Tempo" or "Pulse" || from == Term("no"))
                 yield return Say("launch",Members(),WaveText);
             else yield return swarm!=null && swarm.From!=swarm.To
                 ? Say("arrayShift",Members(),from,Details("swarm."+swarm.To),WaveText)
@@ -221,14 +222,14 @@ internal sealed partial class SkillReading
 
     /// <summary>成阵后以全阵作主语，基础单体的命中限制另放在详读中。</summary>
     internal string Lead => Facts?.Formation?.Slots.Length>1 ? MovementText : Join(new[]{Short,MovementText});
-    internal string Body => Join(new[]{Lead,Continuation});
+    internal string Body => DescribeUse(exact: true).Write(WritingStyle.Plain).Text;
 
     internal string Mechanism
     {
         get
         {
             if (Facts?.Formation is not { } formation || formation.Slots.Length<=1) return "";
-            string detail=Design?.Swarm is { } swarm && swarm.Spacing>0 && Facts.Waves>1
+            string detail=this.formation is { } swarm && swarm.Spacing>0 && Facts.Waves>1
                 ? Say("detailBeat",Number(swarm.Wave),(swarm.Spacing*.001f).ToString("0.###")) : "";
             return Join(new[]{Short,detail});
         }
@@ -260,46 +261,5 @@ internal sealed partial class SkillReading
                 Facts.Source?.ToString(), Facts.Gesture.ToString(), Facts.Target, summary?.Follow,
                 summary?.FirstSpell == null ? null : Say("followKey",summary.FirstSpell));
         }
-    }
-
-    /// <summary>只描述有变化的部分。相同主式更改施放与接续时，保留条件的原始归属。</summary>
-    internal string Difference(SkillReading before)
-    {
-        if (before == null) return Body;
-        var changes = new List<string>();
-        void Compare(string a,string b,string label = null)
-        {
-            if (a == b) return;
-            string change = Say("changed",string.IsNullOrEmpty(a)?Term("no"):a,string.IsNullOrEmpty(b)?Term("no"):b);
-            changes.Add(label == null ? change : Say("colon",Term(label),change));
-        }
-        Compare(before.Name,Name);
-        if (Facts?.Formation!=null && before.Facts?.Formation!=null && before.Facts.Layout==Facts.Layout &&
-            before.Facts.Destination==Facts.Destination && before.Facts.Bond==Facts.Bond &&
-            before.Facts.Source==Facts.Source && before.Facts.Returns==Facts.Returns &&
-            before.Facts.Route==Facts.Route && before.Facts.Distributed==Facts.Distributed)
-        {
-            if (before.Facts.Count!=Facts.Count)
-                changes.Add(Say(before.Facts.Count<Facts.Count?"deltaCount":"deltaLess",before.Members(),Members()));
-            else Compare(before.Members(),Members());
-            if (before.Facts.Waves!=Facts.Waves) changes.Add(Say("deltaWave",WaveText));
-            Compare(before.Mechanism,Mechanism);
-        }
-        else Compare(before.MovementText,MovementText);
-        if (before.Design?.Affixes.Length > 0 || Design?.Affixes.Length > 0)
-        {
-            string Traits(SpellV4Design d) => string.Join(" · ",(d?.Affixes ?? [])
-                .Select(key => LMTools.GetOrFallback("Cultiway.SkillV4.Interaction."+key,"")));
-            Compare(Traits(before.Design),Traits(Design));
-        }
-        if (before.Continuation.Length==0 && Continuation.Length>0) changes.Add(Say("deltaAdd",Continuation));
-        else if (Continuation.Length==0 && before.Continuation.Length>0) changes.Add(Say("deltaRemove",before.Continuation));
-        else if (Design?.Follow!=null && Design.Follow==before.Design?.Follow && Design.DamageFrequency!=before.Design.DamageFrequency
-            && Design.Stages==null && before.Design.Stages==null)
-            changes.Add(Say("deltaGate",Condition(Design.On,Design.DamageFrequency,null),Title(Design.Follow)));
-        else Compare(before.Continuation,Continuation,"back");
-        if (Cost!=before.Cost) changes.Add(Say("deltaCost",before.Cost.ToString("0.##"),Cost.ToString("0.##")));
-        Compare(before.OnEffect ? Term("then") : Term("now"), OnEffect ? Term("then") : Term("now"));
-        return changes.Count == 0 ? Term("deltaSame") : string.Join(" / ",changes);
     }
 }
