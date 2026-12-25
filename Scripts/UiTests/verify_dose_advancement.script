@@ -1,0 +1,108 @@
+using Cultiway.Core.ControlledTasks;
+using System.Collections;
+using Cultiway.Core.Progression;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Const;
+using System.Collections.Generic;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+// 等新世界完成第一轮地格资源初始化，再预置灵气。
+Config.paused=false;
+await Frames(45);
+Config.paused=true;
+await Frames(16);
+
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
+var asm=typeof(ActorExtend).Assembly;
+Type T(string key)=>asm.GetType("Cultiway."+key,true);
+object Field(object o,string name)=>o.GetType().GetField(name,bf).GetValue(o);
+var course=T("Content.Crafting.ElixirCourse");
+var read=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(course);
+object Active(ActorExtend ae){object[] args={null};return (bool)read.Invoke(ae.E,args)?args[0]:null;}
+int Count(ActorExtend ae)=>Active(ae) is object state?((IList)Field(state,"Tracks")).Count:0;
+double Now()=>World.world.getCurWorldTime();
+var map=World.world;
+void Check(bool ok,string text){if(!ok)throw new Exception(text);}
+var tile=map.GetTile(80,72);tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+var evidence=new List<object>();
+int failure=0,success=0;
+for(int trial=0;trial<24&&(failure==0||success==0);trial++){
+ var actor=map.units.createNewUnit("human",tile,pAdultAge:true);
+ map.units.checkContainer();actor.addTrait("super_health");
+ var owner=actor.GetExtend();
+ owner.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{1,1,1,1,1,0,0,0});
+ Cultisyses.Xian.GrantToRealm(owner,XianLevels.XianBase);
+ var mat=SpecialItemUtils.StartBuild(ItemShapes.Lotus,Now()).AddComponent(new MaterialLot{
+   Units=1200,Activity=.95f,Conduction=.8f,Form="Extract",Structure=MaterialStructure.MoonSilk
+ }).AddComponent(ItemLevel.FromValue(6)).AddTag<TagIngredient>().Build();
+ owner.AddSpecialItem(mat);
+ var rules=new DosePart[]{
+    new DosePart{Action=DoseAction.Focus,Moment=EffectMoment.Attempt,Share=1,Count=1},
+    new DosePart{Action=DoseAction.Anchor,Moment=EffectMoment.Failure,Share=1,Count=1}};
+ var recipe=Cultiway.Content.Libraries.Manager.ElixirLibrary.GetOrAddDefinition(
+    ElixirRecipeBuilder.Build(new[]{mat},rules),out _);
+ var item=SpecialItemUtils.StartBuild(ItemShapes.Ball,Now()).AddComponent(new CraftingElixir{elixir_id=recipe.id}).AddTag<TagUncompleted>().Build();
+ recipe.Craft(owner,item,owner,new[]{mat});
+ Check(owner.TryConsumeElixir(item),"冲关药不可用");
+ object State()=>((IList)Field(Active(owner),"Tracks"))[0];
+ int Used(int i)=>(int)Field(((Array)Field(State(),"Progress")).GetValue(i),"Done");
+ for(int i=0;i<8;i++)Cultisyses.Xian.GrantNextMinor(owner);
+ actor.updateStats();
+ var maximum=actor.stats[BaseStatses.MaxWakan.id];
+ owner.GetCultisys<Xian>().wakan=maximum;
+ var query=Cultisyses.Xian.QueryProgression(owner);
+ Check(Used(0)==0&&Used(1)==0&&query.Kind==ProgressionKind.Major,"授予或查看消耗了药力");
+ // 两组人物分别预置较弱、较强的仙基。保留自然随机判定，不替换随机源或结果。
+ float basis=trial%2==0?.2f:12f;
+ owner.GetComponent<XianBase>().formation.strength=basis;
+ var result=Cultisyses.Xian.TryAdvanceNaturally(owner);
+ float left=owner.GetCultisys<Xian>().wakan;
+ if(result.Code==ProgressionResultCode.Failed){
+   Check(left>0&&left<maximum&&Count(owner)==0&&!owner.HasComponent<Jindan>(),"失败护持错误");
+   failure++;
+ }else{
+   Check(result.Changed&&owner.HasComponent<Jindan>()&&owner.GetComponent<Jindan>().strength>basis&&
+      Used(0)==1&&Used(1)==0,"结丹质量或剩余次数不符 "+result.Code);
+   success++;
+ }
+ evidence.Add(new{basis,code=result.Code.ToString(),maximum,left,active=Count(owner)});
+}
+return new{failure,success,evidence};

@@ -182,7 +182,7 @@ internal sealed partial class SubWorldSimulation
             }
             var member = actor.GetExtend();
             // 只使用已经随本人入界的药品。洞天内的工作由本地时钟唤醒。
-            if (ready && member.HasItem<Elixir>() && Autonomy.Medicine.TryUse(member))
+            if (ready && (member.HasItem<Elixir>() || member.HasComponent<Crafting.ElixirCourse>()) && Autonomy.Medicine.TryUse(member))
                 Testing.SimulationLab.Active?.Session.Add("goods.domain.consumed");
             float reserve = member.HasCultisys<Xian>()
                 ? member.GetCultisys<Xian>().wakan / Math.Max(1, WakanResourceService.ResolveMaximum(member)) : 1;

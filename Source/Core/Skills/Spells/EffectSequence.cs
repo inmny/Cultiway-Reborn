@@ -3,7 +3,7 @@ using System;
 namespace Cultiway.Core.Skills.Spells;
 
 /// <summary>一次有限释放的时机。受击使用已扣除的伤害，不在被盾挡住时反复出手。</summary>
-public enum EffectMoment { Timed, Hurt }
+public enum EffectMoment { Timed, Hurt, Attempt, Success, Failure, Lethal }
 
 /// <summary>后继只查同一份能力中已结束的前项。</summary>
 public enum EffectLink { Always, Changed, Unchanged }

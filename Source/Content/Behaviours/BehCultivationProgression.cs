@@ -12,7 +12,9 @@ public sealed class BehCultivationProgression : BehaviourActionActor
     /// <summary>执行角色注册顺序中的第一项可调度进阶，并在大境界成功时增加升级幸福度。</summary>
     public override BehResult execute(Actor pObject)
     {
-        var result = ProgressionService.TryAdvanceFirst(pObject.GetExtend());
+        var owner = pObject.GetExtend();
+        if (ProgressionService.CanScheduleAny(owner)) Autonomy.Medicine.TryUse(owner, ActorJobs.CultivationProgression.id);
+        var result = ProgressionService.TryAdvanceFirst(owner);
         if (result.Code == ProgressionResultCode.MajorAdvanced)
         {
             pObject.changeHappiness(HappinessAssets.LevelUp.id);

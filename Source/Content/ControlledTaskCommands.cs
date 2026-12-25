@@ -23,6 +23,8 @@ namespace Cultiway.Content;
 [Dependency(typeof(ActorTasks), typeof(ActorJobs), typeof(CultivateMethods), typeof(SectAffairs))]
 public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommandAsset, ControlledTaskCommands>
 {
+    /// <summary>直接选择一颗实物或一份余药。</summary>
+    public static ControlledTaskCommandAsset Medicine { get; private set; }
     public static ControlledTaskCommandAsset MoveToTile { get; private set; }
     public static ControlledTaskCommandAsset XianCultivate { get; private set; }
     public static ControlledTaskCommandAsset PlantCultivate { get; private set; }
@@ -68,6 +70,10 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 0,
             evaluate: EvaluateCultivationProgression,
             requiresConfirmation: true);
+        var medicine = new MedicineOrders();
+        Set(Medicine, ActorTasks.Medicine, "cultiway/icons/iconElixirCauldron", ControlledTaskCategory.Cultivation, 5,
+            evaluate: actor => AvailableWhen(actor, medicine.GetOptions(actor, MedicineOrders.Key, ControlledTaskInvocation.Empty).Count > 0,
+                MedicineOrders.Missing), requiresConfirmation: true, configurator: medicine);
         Set(XianCultivate, ActorTasks.DailyXianCultivate,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 10,
             evaluate: actor => EvaluateXianCultivation(actor, ActorJobs.XianCultivator.id));

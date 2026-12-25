@@ -1,8 +1,10 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Components;
+using Cultiway.Content.Crafting;
 using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
@@ -40,7 +42,11 @@ internal sealed class FinishedGoods
     internal static void Clear() => markets.Clear();
 
     /// <summary>丹方和成品共用同一用途。</summary>
-    internal static Goods Kind(ElixirAsset recipe) => recipe.effect_type switch
+    internal static Goods Kind(ElixirAsset recipe) =>
+        recipe.ExtendsLife || recipe.Weave?.Any(p => p.Action == DoseAction.Longevity) == true ? Goods.Longevity :
+        recipe.Weave?.Any(p => p.Action is DoseAction.Mend or DoseAction.Detox or DoseAction.ClearMind) == true ? Goods.Recovery :
+        recipe.Weave?.Any(p => p.Action is DoseAction.Wash or DoseAction.Temper or DoseAction.Focus or DoseAction.Conserve or DoseAction.Anchor) == true ? Goods.Growth :
+        recipe.effect_type switch
     {
         ElixirEffectType.Restore => Goods.Recovery,
         ElixirEffectType.StatusGain => recipe.ExtendsLife ? Goods.Longevity : Goods.Buff,
@@ -191,7 +197,8 @@ internal sealed class FinishedGoods
             var recipe = entry.Item1;
             if (recipe == null) continue;
             int value = market.Shortage(Kind(recipe));
-            if (value <= score || !recipe.QueryInventoryForIngredients(owner, out _)) continue;
+            if (value <= score || !recipe.QueryInventoryForIngredients(owner, out var batch) ||
+                !DosePlan.CanBrew(owner, batch, recipe)) continue;
             best = recipe;
             score = value;
         }
@@ -229,7 +236,7 @@ internal sealed class FinishedGoods
         if (item.HasComponent<Elixir>())
         {
             foreach (Entity held in owner.GetItems())
-                if (held.HasComponent<Elixir>() && Kind(held) == Kind(item)) return 0;
+                if (held.TryGetComponent(out Elixir other) && other.elixir_id == item.GetComponent<Elixir>().elixir_id) return 0;
             return Medicine.Value(owner, item, actor.ai.job?.id, true);
         }
         if (item.HasComponent<MagicScroll>()) return MagicScrollActiveAbilityProvider.CanCarry(owner) && !owner.HasItem<MagicScroll>() ? 40 : 0;

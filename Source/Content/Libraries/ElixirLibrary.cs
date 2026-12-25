@@ -74,7 +74,8 @@ public class ElixirLibrary : DynamicAssetLibrary<ElixirAsset>
 
         foreach (Entity entity in world.Query<Crafting.ElixirCourse>().Entities)
             if (!entity.Tags.HasAny(inactive))
-                _unusedRecipes.Remove(entity.GetComponent<Crafting.ElixirCourse>().Formula);
+                foreach (var track in entity.GetComponent<Crafting.ElixirCourse>().Tracks)
+                    _unusedRecipes.Remove(track.Formula);
         Autonomy.PopulationRegister.KeepPrescriptions(_unusedRecipes);
         if (_unusedRecipes.Count > 0) RemoveAll(_unusedRecipes);
     }

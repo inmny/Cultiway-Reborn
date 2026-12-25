@@ -11,6 +11,8 @@ namespace Cultiway.Content;
 
 public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 {
+    /// <summary>主动服药、运功和处置余药。</summary>
+    public static BehaviourTaskActor Medicine { get; private set; }
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
     public static BehaviourTaskActor DailyPlantXianCultivate   { get; private set; }
     public static BehaviourTaskActor DailyEnvironmentalCultivate { get; private set; }
@@ -92,6 +94,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         ControlledMoveToTile.addBeh(new BehGoToTileTarget());
         ControlledMoveToTile.setIcon("ui/icons/iconArrowDestination");
 
+        Medicine.addBeh(new Crafting.UseMedicine());
+        Medicine.setIcon("cultiway/icons/iconElixirCauldron");
         DailyXianCultivate.addBeh(new BehFindMeditationSite());
         DailyXianCultivate.addBeh(new BehMeditationShelter(true));
         DailyXianCultivate.addBeh(new BehXianCultivate());

@@ -667,7 +667,7 @@ bool Refer(object page)=>(bool)research.GetMethod("Refer",bf).Invoke(null,new ob
 var medicinePage=pages.Single(o=>Key(o,"Kind")=="Medicine");
 Check(Refer(medicinePage),"研究参考");
 var discovery=asm.GetType("Cultiway.Content.Crafting.ElixirDiscoveryService").GetMethod("TryDiscover",bf);
-object[] trial={master,new[]{Give(ItemShapes.Root,"药根")},null,null};
+object[] trial={master,new[]{Give(ItemShapes.Root,"药根")},null,null,null};
 Check((bool)discovery.Invoke(null,trial),"丹方推演 "+trial[3]);
 var next=PagesOf(owner).Single(o=>Key(o,"Kind")=="Medicine" && Key(o,"Id")!=formula.id);
 var records=asm.GetType("Cultiway.Core.Knowledge.KnowledgeRegistry");

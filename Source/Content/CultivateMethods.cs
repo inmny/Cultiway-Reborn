@@ -101,6 +101,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
         method.Execute(in context);
+        if (context.Trigger == CultivationTriggerKind.ActiveTick && context.ElapsedSeconds > 0)
+            Crafting.Refining.Try(actor, Crafting.RefiningMode.Meditate, elapsed: context.ElapsedSeconds);
         Skills.SkillStudy.NotifyCultivation(actor);
         return true;
     }

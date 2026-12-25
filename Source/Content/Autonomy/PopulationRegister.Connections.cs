@@ -19,6 +19,8 @@ internal static partial class PopulationRegister
         public double WakeAt;
         /// <summary>休眠期间仍有疗程引用的丹方。</summary>
         public string MedicineFormula;
+        /// <summary>第二丸起的额外引用，单丸沿用原字段。</summary>
+        public string[] OtherFormulas;
         /// <summary>慢速工序以日历日计期，药效仍按模拟秒到期。</summary>
         public double WorkDay;
         [Newtonsoft.Json.JsonIgnore] internal bool HasDeadline => WakeAt > 0 || WorkDay > 0;
@@ -208,10 +210,13 @@ internal static partial class PopulationRegister
     private static readonly DecisionSpace deadlines = new(), workDays = new();
 
     /// <summary>只保留正在用药的登记人口，不扫描整个人口册。</summary>
-    private static readonly Dictionary<long, string> prescriptions = new();
+    private static readonly Dictionary<long, string[]> prescriptions = new();
 
     /// <summary>人物收起期间，最后一丸已消耗也不能释放其仍在使用的操作。</summary>
-    internal static void KeepPrescriptions(HashSet<string> unused) => unused.ExceptWith(prescriptions.Values);
+    internal static void KeepPrescriptions(HashSet<string> unused)
+    {
+        foreach (var formulas in prescriptions.Values) unused.ExceptWith(formulas);
+    }
 
     private static void ClearDeadlines()
     {
@@ -232,7 +237,7 @@ internal static partial class PopulationRegister
         if (row.WakeAt > 0)
         {
             deadlines.Schedule(id, row.WakeAt);
-            if (row.MedicineFormula != null) prescriptions[id] = row.MedicineFormula;
+            if (row.MedicineFormula != null) prescriptions[id] = [row.MedicineFormula, .. row.OtherFormulas ?? []];
         }
         if (row.WorkDay > 0) workDays.Schedule(id, row.WorkDay);
     }
@@ -242,12 +247,14 @@ internal static partial class PopulationRegister
     {
         row.WakeAt = 0;
         row.MedicineFormula = null;
+        row.OtherFormulas = null;
         row.Progress = WorkClock.Capture(actor);
         row.WorkDay = row.Progress == null ? 0 : row.Progress.Since + row.Progress.Days;
         if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course))
         {
             row.WakeAt = course.NextAt;
-            row.MedicineFormula = course.Formula;
+            row.MedicineFormula = course.Tracks[0].Formula;
+            if (course.Tracks.Count > 1) row.OtherFormulas = course.Tracks.Skip(1).Select(t => t.Formula).ToArray();
         }
         if (Crafting.CraftSessionService.HasActiveCraft(actor))
         {

@@ -26,7 +26,8 @@ internal sealed class ElixirCourseSystem : BaseSystem, IWorldStateClearable
     internal ElixirCourseSystem()
     {
         SubWorldRuntime.StepCompleted += UpdateSpace;
-        SubWorldManager.PersonalClockShifted += ElixirCourse.Shift;
+        SubWorldManager.PersonalClockShifted += DoseTrack.Shift;
+        MedicineEvents.Attach();
         ActorExtend.DamageSettled += (owner, source, lost, _, _) =>
         {
             if (lost <= 0 || !owner.E.HasComponent<ElixirCourse>()) return;
@@ -42,6 +43,14 @@ internal sealed class ElixirCourseSystem : BaseSystem, IWorldStateClearable
         foreach (var entry in queues.Values) entry.Queue.Remove(id);
         hits.Remove(id);
         moving[id] = owner;
+    }
+
+    /// <summary>末丸结束时只取消本人的预约。</summary>
+    internal static void Unschedule(ActorExtend owner)
+    {
+        foreach (var slot in queues.Values) slot.Queue.Remove(owner.Base.id);
+        moving.Remove(owner.Base.id);
+        hits.Remove(owner.Base.id);
     }
 
     /// <summary>一次只预约下一次到期，不按层数建立事件。</summary>
@@ -106,17 +115,7 @@ internal sealed class ElixirCourseSystem : BaseSystem, IWorldStateClearable
         if (!owner.E.TryGetComponent(out ElixirCourse course) || !owner.Base.isAlive()) return;
         if (hurt)
             foreach (var slot in queues.Values) slot.Queue.Remove(owner.Base.id);
-        course.Advance(owner, ElixirCourse.Now(owner.Base), hurt, attacker);
-        if (course.Portions > 0)
-        {
-            owner.E.Set(course);
-            Schedule(owner, course.NextAt);
-        }
-        else
-        {
-            owner.E.RemoveComponent<ElixirCourse>();
-            course.Finish(owner.Base);
-        }
+        course.Settle(owner, hurt, attacker);
     }
 
     /// <summary>切图时释放人物和本地时钟引用。</summary>

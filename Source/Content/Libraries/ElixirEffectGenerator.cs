@@ -42,8 +42,8 @@ public static class ElixirEffectGenerator
 
     public static void GenerateElixirActions(ElixirAsset elixir)
     {
-        elixir.consumable_check_action = Crafting.ElixirCourse.CanTake;
-        elixir.effect_action = Crafting.ElixirCourse.Take;
+        elixir.consumable_check_action = Crafting.DoseTrack.CanTake;
+        elixir.effect_action = Crafting.DoseTrack.Take;
         var composition = ElixirEffectComposer.Compose(elixir);
         elixir.EffectKeys = string.Join("/", composition.Atoms.Select(atom => atom.id).OrderBy(id => id, StringComparer.Ordinal));
         elixir.name_key = string.IsNullOrWhiteSpace(elixir.Title) ? composition.Name : elixir.Title;
@@ -52,6 +52,8 @@ public static class ElixirEffectGenerator
         if (elixir.Weave != null && !elixir.Weave.Any(part => part.Action == Crafting.DoseAction.Formula))
         {
             // 只选了材料和原术时，不创建、展示或出售未选用的临时属性。
+            if (string.IsNullOrWhiteSpace(elixir.Title))
+                elixir.name_key = Crafting.DosePlan.Name(elixir.Weave, composition.Name);
             elixir.Bindings = [];
             elixir.effect_type = elixir.Weave.Any(part => part.Action is Crafting.DoseAction.Health or Crafting.DoseAction.Spirit)
                 ? ElixirEffectType.Restore : ElixirEffectType.StatusGain;
@@ -123,7 +125,7 @@ public static class ElixirEffectGenerator
                 binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
                 {
                     if (ApplyTraitGain(actor, traits)) return true;
-                    if (!ApplyAttributeGain(actor, fallbackAttributes, PotencyMultiplier(component.value))) return false;
+                    if (!Combat.LivingEffects.Grow(actor, fallbackAttributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
                     return true;
                 };
@@ -133,7 +135,7 @@ public static class ElixirEffectGenerator
                     GetDataGainStack(actor.Base, component.elixir_id) < 3;
                 binding.Apply = (ActorExtend actor, Entity _, ref Elixir component) =>
                 {
-                    if (!ApplyAttributeGain(actor, attributes, PotencyMultiplier(component.value))) return false;
+                    if (!Combat.LivingEffects.Grow(actor, attributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
                     return true;
                 };
@@ -165,19 +167,6 @@ public static class ElixirEffectGenerator
             .Where(id => !string.IsNullOrEmpty(id) && AssetManager.traits.has(id))
             .Distinct(StringComparer.Ordinal)
             .ToList();
-    }
-
-    private static bool ApplyAttributeGain(
-        ActorExtend actor,
-        IReadOnlyDictionary<string, float> attributes,
-        float multiplier)
-    {
-        if (attributes == null || attributes.Count == 0) return false;
-        ref var record = ref actor.GetOrAddComponent<PermanentStats>();
-        record.Stats ??= new BaseStats();
-        foreach (var entry in attributes) record.Stats[entry.Key] += entry.Value * multiplier;
-        actor.MarkCultiwayStatsDirty();
-        return true;
     }
 
     private static bool ApplyTraitGain(ActorExtend actor, IEnumerable<string> traits)

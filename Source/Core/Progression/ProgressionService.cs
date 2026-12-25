@@ -151,7 +151,9 @@ public static class ProgressionService
             return MapGateResult(transition, fromLevel, gate, challengeGate);
         }
 
-        return Execute(cultisys, actor, transition, ProgressionMode.Natural);
+        if (!NaturalAttempt.Needed(actor, cultisys)) return Execute(cultisys, actor, transition, ProgressionMode.Natural);
+        return new NaturalAttempt(actor, cultisys, transition.Kind)
+            .Run(() => Execute(cultisys, actor, transition, ProgressionMode.Natural));
     }
 
     /// <summary>跳过自然条件和消耗，授予指定体系当前主等级的下一项小境界进展。</summary>

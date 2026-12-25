@@ -85,7 +85,7 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
     }
 
     /// <summary>选项只来自已选部位与当前可封存的原术。定时层、受击层可混用。</summary>
-    private static Dictionary<string, DosePart> Options(Actor actor, Entity[] materials)
+    internal static Dictionary<string, DosePart> Options(Actor actor, Entity[] materials)
     {
         var options = new Dictionary<string, DosePart>();
         var lots = MaterialFacts.Record(materials).Inputs;
@@ -97,6 +97,8 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
                 options[action + ".slow"] = new DosePart { Action = action, Count = 3, Share = 1 };
             options[action + ".hurt"] = new DosePart { Action = action, Count = 1, Moment = EffectMoment.Hurt, Share = 1 };
         }
+        foreach (var part in MedicinePrinciples.Available(lots))
+            options[part.Action.ToString()] = part;
         if (lots.Any(l => l.Conductive))
             foreach (var port in StoredSpell.Known(actor.GetExtend()))
                 options[port.Spell.Id] = new DosePart { Action = DoseAction.Spell, Spell = port.Spell.Id,
@@ -175,7 +177,7 @@ internal sealed class ElixirDiscoveryCommandConfigurator : IControlledTaskComman
             };
             ElixirEffectComposition composition = ElixirEffectComposer.Compose(preview);
             return string.Format("Cultiway.ControlledTask.UI.ElixirDiscoveryPreview".Localize(),
-                composition.Name, definition.Ingredients.Length);
+                DosePlan.Name(definition.Weave, composition.Name), definition.Ingredients.Length);
         }
         catch
         {
@@ -225,7 +227,8 @@ internal static class ElixirDiscoveryService
     }
 
     /// <summary>共用实际试药、消耗和学习。研究者在成功后另行登记本次来源。</summary>
-    internal static bool Experiment(Actor actor, Entity[] materials, out ElixirAsset asset, out string reasonLocaleKey, string[] choices = null)
+    internal static bool Experiment(Actor actor, Entity[] materials, out ElixirAsset asset, out string reasonLocaleKey,
+        string[] choices = null, ElixirRecipeDefinition revision = null)
     {
         asset = null;
         reasonLocaleKey = string.Empty;
@@ -244,7 +247,7 @@ internal static class ElixirDiscoveryService
         ElixirRecipeDefinition definition;
         try
         {
-            definition = ElixirDiscoveryCommandConfigurator.Draft(actor, materials, choices);
+            definition = revision ?? ElixirDiscoveryCommandConfigurator.Draft(actor, materials, choices);
         }
         catch (Exception exception)
         {

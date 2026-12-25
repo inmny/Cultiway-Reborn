@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Cultiway.Content.Semantics;
+using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils;
@@ -83,6 +84,28 @@ public static class ElixirRecipeBuilder
             Signature = signature,
             AssetId = RuntimeAssetPrefix + HashSignature(signature),
             Title = title, Seed = seed, Principles = principles, Weave = weave?.ToArray()
+        };
+    }
+
+    /// <summary>改方只增补通过本次试料验证的层，原有来源、份额、先后条件和特殊操作不被替换。</summary>
+    internal static ElixirRecipeDefinition Revise(ActorExtend owner, Entity[] materials, ElixirAsset source,
+        Crafting.DosePart addition)
+    {
+        if (source.Principles == null || owner.GetMaster(source) <= 0 ||
+            !source.MatchIngredients(materials, out _)) return null;
+        var lots = MaterialFacts.Record(materials).Inputs;
+        float value = ElixirAsset.CalculateBatchPotency(materials);
+        var original = source.Weave ?? Crafting.DosePlan.Compile(owner, lots, source, value);
+        if (original.Any(p => p.Action == addition.Action)) return null;
+        if (source.Weave == null) addition.Share = Math.Max(.1f, original.Average(p => p.Share));
+        Crafting.DosePart[] next = [.. original, addition];
+        Crafting.DosePlan.Compile(owner, lots, source, value, next);
+        string signature = source.id + "|rev|" + Newtonsoft.Json.JsonConvert.SerializeObject(next);
+        return new ElixirRecipeDefinition
+        {
+            Context = source.recipe_context, Ingredients = source.ingredients, Signature = signature,
+            AssetId = RuntimeAssetPrefix + HashSignature(signature), Seed = source.composition_seed,
+            Principles = source.Principles, Weave = next, Title = Crafting.DosePlan.Name([addition], source.GetName())
         };
     }
 

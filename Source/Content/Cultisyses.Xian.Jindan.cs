@@ -101,7 +101,7 @@ public partial class Cultisyses
                                                         ref Xian component)
     {
         XianBase xianBase = actor.GetComponent<XianBase>();
-        float strength = xianBase.GetStrength();
+        float strength = xianBase.GetStrength() * NaturalAttempt.Factor(actor);
         if (RdUtils.NextNormal_0_6() > strength) return ProgressionResolution.Failure();
 
         CoreFormationSnapshot formation = CoreFormationComposer.ComposeJindan(actor, xianBase, strength);
@@ -154,7 +154,7 @@ public partial class Cultisyses
         Jindan jindan = actor.GetComponent<Jindan>();
         if (jindan.stage >= 10000) return ProgressionResolution.NoProgress();
 
-        float intelligence = actor.GetStat(S.intelligence);
+        float intelligence = actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor);
         if (Mathf.Abs(RdUtils.NextNormal_0_6()) * (jindan.stage + 1) >= intelligence)
             return ProgressionResolution.Failure();
         return ProgressionResolution.Success(new JindanRefinementPayload(

@@ -125,7 +125,16 @@ internal static class ActorProfileReader
             profile.Resource = CultisysDisplayLine.CreateProgress("Cultiway.CultisysTooltip.Resource.Wakan",
                 owner.GetCultisys<Xian>().wakan, owner.Base.stats[BaseStatses.MaxWakan.id]);
             if (owner.E.TryGetComponent(out Crafting.ElixirCourse dose))
-                profile.Facts.Add((new CultisysDisplayLine("Cultiway.Inspect.Dose", $"{dose.Progress.Sum(p => p.Done)} / {dose.Parts.Sum(p => p.Count)}"), null));
+                foreach (var track in dose.Tracks)
+                {
+                    var name = Libraries.Manager.ElixirLibrary.get(track.Formula)?.GetName() ?? "Cultiway.Inspect.Dose".Localize();
+                    string progress = $"{track.Progress.Sum(p => p.Done)} / {track.Parts.Sum(p => p.Count)}";
+                    string reaction = track.Interaction == 0 ? "" : $" · {track.Interaction:+0%;-0%}";
+                    profile.Facts.Add((new CultisysDisplayLine("Cultiway.Inspect.Dose", $"{name}  {progress}{reaction}"), null));
+                }
+            float waste = Crafting.Refining.Waste(actor);
+            if (waste > .001f)
+                profile.Facts.Add((new CultisysDisplayLine("Cultiway.Dose.Waste", $"{waste:0%}"), null));
             // 详情页按实际选中的身体读取。附体时避免跳到另一个人的灵根或功法。
             bool sameActor = owner.Base == actor;
             string root = owner.HasElementRoot() ? owner.GetElementRoot().Type.GetName(path) : null;

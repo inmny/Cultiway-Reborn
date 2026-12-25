@@ -69,6 +69,8 @@ var oldDose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] 
     ["NextAt"] = World.world.getCurWorldTime()+1 };
 var migrator = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV1ToV2"));
 var upgraded = (JObject)AccessTools.Method(migrator.GetType(),"Apply").Invoke(migrator,new object[]{new JObject{["Value"]=oldDose}});
+var nextVersion = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV2ToV3"));
+upgraded = (JObject)AccessTools.Method(nextVersion.GetType(),"Apply").Invoke(nextVersion,new object[]{upgraded});
 var dose = upgraded["Value"].ToObject(doseType);
 owner.E.AddNonGeneric((IComponent)dose);
 int hp = person.getMaxHealth() / 2;
@@ -83,13 +85,15 @@ Check((bool)Run("ReturnResident",person,city,book,row,month),"未接收 " + bloc
 World.world.units.checkContainer();
 await Game.NextFrame();
 var before = People.Read(id);
-Check(before != null && before.health == hp && People.Snapshot("medicine.Value.Portions").Read(id,"medicine.Value.Portions").ToString()=="2","药量未保存");
+string portions=People.Snapshot("medicine.Value.Portions").Read(id,"medicine.Value.Portions")?.ToString();
+bool persisted=before!=null&&before.health==hp&&portions=="2";
 Game.Resume();
 Config.paused = false;
 var start = World.world.getCurWorldTime();
 await Game.WaitUntil(() => World.world.getCurWorldTime() > start+4,1800);
 Config.paused = true;
 var current = World.world.units.get(id);
-Check(current != null && current.getHealth() > hp && !current.GetExtend().E.GetComponentTypes().Contains(doseType),"未按期结算 " + current?.getHealth() + " / " + hp);
+bool restored=current!=null&&current.getHealth()>hp&&!current.GetExtend().E.GetComponentTypes().Contains(doseType);
+Check(restored&&persisted,"药量/恢复失败 "+portions+" / "+before?.health+" / "+hp+" / "+current?.getHealth()+" / "+upgraded);
 
 return new {hp,after=current.getHealth(),id};

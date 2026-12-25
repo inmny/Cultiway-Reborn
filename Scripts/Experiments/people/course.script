@@ -20,6 +20,8 @@ var oldDose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] 
     ["NextAt"] = World.world.getCurWorldTime()+1 };
 var migrator = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV1ToV2"));
 var upgraded = (JObject)AccessTools.Method(migrator.GetType(),"Apply").Invoke(migrator,new object[]{new JObject{["Value"]=oldDose}});
+var nextVersion = Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Persistence.MedicineV2ToV3"));
+upgraded = (JObject)AccessTools.Method(nextVersion.GetType(),"Apply").Invoke(nextVersion,new object[]{upgraded});
 var dose = upgraded["Value"].ToObject(doseType);
 owner.E.AddNonGeneric((IComponent)dose);
 int hp = person.getMaxHealth() / 2;

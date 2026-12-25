@@ -14,7 +14,7 @@ using Friflo.Engine.ECS;
 namespace Cultiway.Content.Crafting;
 
 /// <summary>作用对应真实的资源、状态、丹方操作或原术。层位由起始时间、次数和触发决定。</summary>
-public enum DoseAction { Formula, Spirit, Health, ClearMind, Detox, Purify, Empower, Spell }
+public enum DoseAction { Formula, Spirit, Health, ClearMind, Detox, Purify, Empower, Spell, Focus, Conserve, Anchor, Temper, Wash, Mend, Longevity, Sustain }
 
 /// <summary>一段药性。丹方中的份额是相对权重，成品中是本丸确定的预算。</summary>
 public struct DosePart
@@ -55,12 +55,21 @@ internal static class DosePlan
         _ => DoseAction.Spirit
     };
 
+    /// <summary>指定配伍优先用实际生效的根本作用题名，避免采用已被替换的候选属性。</summary>
+    internal static string Name(DosePart[] parts, string fallback)
+    {
+        if (parts == null || parts.Length == 0) return fallback;
+        var chosen = parts.OrderByDescending(p => p.Action >= DoseAction.Spell).ThenByDescending(p => p.Share).First();
+        string stem = chosen.Spell == null ? ("Cultiway.Dose." + chosen.Action).Localize() : ArrayDrawing.SpellName(chosen.Spell);
+        return string.Format("Cultiway.Dose.Title".Localize(), stem);
+    }
+
     /// <summary>物品、书页与配伍选项读取真实时机。只在展示时生成文本。</summary>
     internal static string Describe(DosePart[] parts) => string.Join(" · ", parts.Select(p =>
     {
         string name = p.Action == DoseAction.Spell ? ArrayDrawing.SpellName(p.Spell) :
             ("Cultiway.Dose." + p.Action).Localize();
-        string timing = p.Moment == EffectMoment.Hurt ? "Hurt" : p.Start > 0 ? "Delay" : p.Count > 1 ? "Slow" : "Now";
+        string timing = p.Moment != EffectMoment.Timed ? p.Moment.ToString() : p.Start > 0 ? "Delay" : p.Count > 1 ? "Slow" : "Now";
         return string.Format(("Cultiway.Dose." + timing).Localize(), name, p.Count, p.Start);
     }));
 
@@ -99,7 +108,8 @@ internal static class DosePlan
     }
 
     /// <summary>开炉前和定型时用同一份能力检查。持有完整实物时才可提交。</summary>
-    private static DosePart[] Compile(ActorExtend maker, MaterialLot[] lots, ElixirAsset asset, float value)
+    internal static DosePart[] Compile(ActorExtend maker, MaterialLot[] lots, ElixirAsset asset, float value,
+        DosePart[] requested = null)
     {
         var profile = new ElixirProfile(lots);
         if (asset.Principles == null) return Original(asset, value, profile);
@@ -128,13 +138,21 @@ internal static class DosePlan
                 Start = pair.Key == DoseAction.Purify ? 1 : 0,
                 Count = pair.Key is DoseAction.Spirit or DoseAction.Health ? pulses : 1 });
         }
+        var deep = MedicinePrinciples.Available(lots).ToArray();
         // 已学术只在实际能传导的炉料上刻入。兼容性来自配方和部位，选择顺序可复现。
         float reserve = value;
         var spells = conductive ? StoredSpell.Known(maker).Where(p => p.Spell.Cost <= value * Capacity * .75f)
             .OrderByDescending(p => asset.recipe_context.GetSemanticScore(SpellV4Catalog.ResolveElement(p.Recipe)).Net)
             .ThenBy(p => p.Spell.Id, StringComparer.Ordinal).ToArray() : [];
-        var parts = asset.Weave?.ToArray() ?? available.ToArray();
-        if (asset.Weave == null && spells.Length > 0)
+        var layout = requested ?? asset.Weave;
+        var parts = layout?.ToArray() ?? available.ToArray();
+        if (layout == null && deep.Length > 0)
+        {
+            int limit = Math.Min(deep.Length, 1 + asset.recipe_context.quality_stage);
+            parts = [.. parts, .. deep.OrderBy(p => (uint)(asset.composition_seed ^ ((int)p.Action * 7919))).Take(limit)];
+        }
+        available.AddRange(deep);
+        if (layout == null && spells.Length > 0)
         {
             var port = spells[0];
             parts = [.. parts, new DosePart { Action = DoseAction.Spell, Spell = port.Spell.Id,
@@ -159,10 +177,11 @@ internal static class DosePlan
                 continue;
             }
             var act = part.Action;
+            var moment = part.Moment;
             int index = part.Binding;
             if (act is not (DoseAction.Health or DoseAction.Spirit or DoseAction.Formula) &&
                 (!used.Add(~(int)act) || part.Count > 1) ||
-                !available.Any(p => p.Action == act && (act != DoseAction.Formula || index == p.Binding)) ||
+                !available.Any(p => p.Action == act && (act != DoseAction.Formula || index == p.Binding) && (act < DoseAction.Focus || p.Moment == moment)) ||
                 act == DoseAction.Formula && (!used.Add(index) || part.Count != 1) || part.Share <= 0)
                 throw new ArgumentException("本炉缺少药性或重复使用一次性操作");
             direct.Add(i);
@@ -191,8 +210,10 @@ internal static class DosePlan
     internal static bool Valid(DosePart part, int index) => part.Count is >= 1 and <= 64 &&
         part.Start is >= 0 and <= 3600 && part.After >= 0 && part.After <= index &&
         part.Below is >= 0 and <= 1 && part.Share is >= 0 and <= float.MaxValue &&
-        part.Moment is EffectMoment.Timed or EffectMoment.Hurt &&
+        part.Moment is >= EffectMoment.Timed and <= EffectMoment.Lethal &&
         part.Link is >= EffectLink.Always and <= EffectLink.Unchanged &&
-        part.Action is >= DoseAction.Formula and <= DoseAction.Spell &&
-        (part.Action != DoseAction.Spell || !string.IsNullOrEmpty(part.Spell));
+        part.Action is >= DoseAction.Formula and <= DoseAction.Sustain &&
+        (part.Action != DoseAction.Spell || !string.IsNullOrEmpty(part.Spell)) &&
+        (part.Moment != EffectMoment.Lethal || part.Action == DoseAction.Sustain) &&
+        (part.Moment != EffectMoment.Attempt || part.Action == DoseAction.Focus);
 }

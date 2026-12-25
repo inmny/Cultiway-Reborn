@@ -64,7 +64,7 @@ internal static partial class Scholarship
         var recipe = Libraries.Manager.ElixirLibrary.get(page.Id);
         if (recipe == null) return null;
         var inputs = recipe.ingredients ?? [];
-        var effect = recipe.description_key;
+        var effect = recipe.Weave == null ? recipe.description_key : Crafting.DosePlan.Describe(recipe.Weave);
         if (!string.IsNullOrWhiteSpace(effect)) effect = LMTools.GetOrFallback(effect, effect).TrimEnd('。', '.');
         var result = new PageFacts(JoinNames(inputs.Select(i => i.GetName())))
         {

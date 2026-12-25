@@ -122,6 +122,8 @@ internal sealed partial class SubWorldSimulation
     {
         ActorExtend member = actor.GetExtend();
         if (!member.HasCultisys<Xian>()) return 0;
-        return WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
+        float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
+        if (received > 0) Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
+        return received;
     }
 }

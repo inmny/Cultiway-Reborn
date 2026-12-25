@@ -11,7 +11,7 @@ using strings;
 namespace Cultiway.Content.Autonomy;
 
 /// <summary>城库、宗门和个人均先核对正式服用资格，再按本次活动判断受益。</summary>
-internal static class Medicine
+internal static partial class Medicine
 {
     internal const string LastDose = "Cultiway.Medicine.LastDose";
 
@@ -20,22 +20,13 @@ internal static class Medicine
         actor.getAge() >= actor.stats[S.lifespan] * .8f;
 
     /// <summary>个人可接受一枚备用药。真正服用时必须有对应的活动。</summary>
-    internal static int Value(ActorExtend owner, Entity item, string job = null, bool stock = false)
+    internal static int Value(ActorExtend owner, Entity item, string job = null, bool stock = false) =>
+        Read(owner, item, job, stock).Score();
+
+    /// <summary>旧方和原有属性组继续读取实际生成的属性。</summary>
+    private static int BaseValue(ActorExtend owner, Entity item, Elixir pill, string job, bool stock)
     {
-        if (!item.IsAvailable() || !item.TryGetComponent(out Elixir pill) || owner.Base.isBaby() ||
-            owner.E.HasComponent<ElixirCourse>() || pill.Type == null ||
-            pill.Type.consumable_check_action?.Invoke(owner, item, ref pill) == false) return 0;
         var actor = owner.Base;
-        if (pill.Parts != null)
-        {
-            foreach (var part in pill.Parts)
-            {
-                if (part.Action == DoseAction.Health && actor.getHealth() < actor.getMaxHealth()) return 100;
-                if (part.Action == DoseAction.Spell && actor.has_attack_target && actor.isEnemyTargetAlive()) return 95;
-                if (part.Action == DoseAction.Spirit && owner.HasCultisys<Xian>() &&
-                    owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit()) return 75;
-            }
-        }
         if (pill.Type.effect_type == ElixirEffectType.Restore)
             return actor.getHealth() < actor.getMaxHealth() || new ElixirProfile(item).Kind is MedicineKind.Mind or MedicineKind.Marrow ? 100 : 75;
         if (pill.Type.effect_type == ElixirEffectType.DataGain) return 60;
@@ -63,23 +54,15 @@ internal static class Medicine
     /// <summary>只消耗真实获益的一丸，交给原有耐药和分段疗程处理。</summary>
     internal static bool TryUse(ActorExtend owner, string job = null)
     {
-        if (!Cultiway.Const.GeneralSettings.EnableElixirSystems || !owner.HasItem<Elixir>()) return false;
+        if (!Cultiway.Const.GeneralSettings.EnableElixirSystems) return false;
+        Refining.Consider(owner);
+        if (!owner.HasItem<Elixir>()) return false;
         Actor actor = owner.Base;
         actor.data.get(LastDose, out float last, float.NaN);
-        if (!float.IsNaN(last) && ElixirCourse.Now(actor) - last < 3 * WorldCalendar.DaySeconds) return false;
-        int score = 0;
-        Entity best = default;
-        var inventory = owner.E.GetRelations<InventoryRelation>();
-        for (int i = 0; i < inventory.Length; i++)
-        {
-            var item = inventory[i].item;
-            int value = Value(owner, item, job);
-            if (value <= score) continue;
-            best = item;
-            score = value;
-        }
+        if (!float.IsNaN(last) && DoseTrack.Now(actor) - last < 3 * WorldCalendar.DaySeconds) return false;
+        Entity best = Select(owner, job);
         if (best.IsNull || !owner.TryConsumeElixir(best)) return false;
-        actor.data.set(LastDose, (float)ElixirCourse.Now(actor));
+        actor.data.set(LastDose, (float)DoseTrack.Now(actor));
         return true;
     }
 }

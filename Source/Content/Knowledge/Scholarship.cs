@@ -74,6 +74,8 @@ internal static partial class Scholarship
         Binding = () => BookTypes.Elixirbook,
         Illustrate = (art, p) => art.Medicine(Libraries.Manager.ElixirLibrary.get(p.Id)),
         Combine = DevelopMedicine,
+        References = (_, page) => (Libraries.Manager.ElixirLibrary.get(page.Id)?.Weave ?? [])
+            .Where(part => part.Spell != null).Select(part => part.Spell).Distinct(),
         Known = (a, p) => Libraries.Manager.ElixirLibrary.get(p.Id) is { } medicine && a.GetMaster(medicine) > 0,
         Experiment = true,
         Sources = a => a.GetAllMaster<ElixirAsset>().Where(x => x.Item2 > 0).Select(x => MedicinePage(x.Item1, x.Item2)),

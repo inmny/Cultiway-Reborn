@@ -90,7 +90,7 @@ public partial class Cultisyses
         XianBase xianBase = actor.GetComponent<XianBase>();
         FoundationPart part = GetNextFoundationPart(ref xianBase);
         if (part == FoundationPart.None) return ProgressionResolution.NoProgress();
-        float quality = ResolveQiRefinementSample(actor).Quality;
+        float quality = Mathf.Clamp01(ResolveQiRefinementSample(actor).Quality * NaturalAttempt.Factor(actor));
         float value = ResolveFoundationValue(actor, part, quality);
         return ProgressionResolution.Success(new FoundationStepPayload(part, value, quality));
     }

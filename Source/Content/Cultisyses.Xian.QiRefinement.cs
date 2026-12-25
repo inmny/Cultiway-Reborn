@@ -64,7 +64,7 @@ public partial class Cultisyses
         CoreFormationComposer.RefineQi(
             actor,
             ref state,
-            sample.Quality,
+            Mathf.Clamp01(sample.Quality * NaturalAttempt.Factor(actor)),
             sample.Composition,
             sample.ElementSemantics);
         actor.MarkCultiwayStatsDirty();

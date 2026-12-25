@@ -65,7 +65,7 @@ public partial class Cultisyses
     {
         Yuanshen yuanshen = actor.GetComponent<Yuanshen>();
         if (yuanshen.stage >= MaximumYuanshenStage) return ProgressionResolution.NoProgress();
-        float intelligence = Mathf.Max(1f, actor.GetStat(S.intelligence));
+        float intelligence = Mathf.Max(1f, actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor));
         if (Mathf.Abs(RdUtils.NextNormal_0_6()) * (yuanshen.stage + 1) >= intelligence)
             return ProgressionResolution.Failure();
         return ProgressionResolution.Success();

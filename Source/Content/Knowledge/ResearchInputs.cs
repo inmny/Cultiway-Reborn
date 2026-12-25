@@ -160,9 +160,10 @@ internal static partial class Scholarship
     private static IEnumerable<Proposal> DevelopMedicine(ResearchInputs desk)
     {
         var owner = desk.Owner;
-        if (!GeneralSettings.EnableElixirSystems || desk.Reason != Motive.Shortage ||
-            owner.GetCultisys<Xian>().CurrLevel < Const.XianLevels.Jindan || CraftSessionService.HasActiveCraft(owner.Base) ||
-            FinishedGoods.Order(owner) != null) yield break;
+        if (!GeneralSettings.EnableElixirSystems || !owner.HasCultisys<Xian>() ||
+            owner.GetCultisys<Xian>().CurrLevel < Const.XianLevels.Jindan || CraftSessionService.HasActiveCraft(owner.Base)) yield break;
+        foreach (var proposal in ImproveMedicine(desk)) yield return proposal;
+        if (desk.Reason != Motive.Shortage || FinishedGoods.Order(owner) != null) yield break;
         var stock = DailyWork.ResearchStock(owner).Take(8).ToArray();
         var inputs = stock.Select(i => (item: i, references: Topics.Select(topic => topic.Record?.Invoke(i))
             .Where(p => p != null).ToArray())).Where(entry => entry.references.Length > 0).Take(2).ToArray();

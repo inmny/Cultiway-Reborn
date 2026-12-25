@@ -47,30 +47,47 @@ public sealed class YuanshenMindRecoverySystem
             float rate = (0.15f + soulRegen / maxSoul * 1.5f) * stageScale;
             rate *= YuanshenAnchorNetworkService.ResolveRecoveryMultiplier(actor);
             if (runtime.IsOutside) rate *= 0.5f;
-            float recovered = Mathf.Min(runtime.injury_locked_share, rate * elapsed);
-            if (recovered <= 0f) return;
-
-            runtime.injury_locked_share = Mathf.Max(0f, runtime.injury_locked_share - recovered);
-            runtime.main_soul_share += recovered;
-            if (soulCarrier != null)
-            {
-                ref YuanshenSoulCarrierState state = ref soulCarrier.GetExtend()
-                    .GetComponent<YuanshenSoulCarrierState>();
-                float allocated = Mathf.Max(0f, state.mind_share + state.locked_share);
-                state.mind_share += recovered;
-                state.locked_share = Mathf.Max(0f, state.locked_share - recovered);
-                float integrityGain = allocated > 0f
-                    ? state.maximum_integrity * recovered / allocated
-                    : 0f;
-                state.current_integrity = Mathf.Min(
-                    state.maximum_integrity,
-                    state.current_integrity + integrityGain);
-                YuanshenTravelService.SynchronizeCarrierHealth(soulCarrier, in state);
-            }
-            recoveredOwners.Add(actor);
+            if (Repair(ref runtime, soulCarrier, rate * elapsed) > 0)
+                recoveredOwners.Add(actor);
         });
         foreach (ActorExtend actor in recoveredOwners)
             YuanshenTravelService.NotifyMindStateChanged(actor);
+    }
+
+    /// <summary>术法与服药按自然恢复相同的份额上限修复，外出的命魂还须处于可恢复状态。</summary>
+    internal static float Restore(ActorExtend actor, float requested)
+    {
+        if (!actor.TryGetComponent(out YuanshenRuntimeState state) || state.injury_locked_share <= 0 ||
+            !CanRecover(actor, in state, out var carrier)) return 0;
+        float gained = Repair(ref actor.GetComponent<YuanshenRuntimeState>(), carrier, requested);
+        if (gained > 0) YuanshenTravelService.NotifyMindStateChanged(actor);
+        return gained;
+    }
+
+    /// <summary>锁定、主体、在外命魂同步同一份实收。</summary>
+    private static float Repair(ref YuanshenRuntimeState runtime, Actor soulCarrier, float requested)
+    {
+        float recovered = Mathf.Min(runtime.injury_locked_share, requested);
+        if (recovered <= 0f) return 0;
+
+        runtime.injury_locked_share = Mathf.Max(0f, runtime.injury_locked_share - recovered);
+        runtime.main_soul_share += recovered;
+        if (soulCarrier != null)
+        {
+            ref YuanshenSoulCarrierState state = ref soulCarrier.GetExtend()
+                .GetComponent<YuanshenSoulCarrierState>();
+            float allocated = Mathf.Max(0f, state.mind_share + state.locked_share);
+            state.mind_share += recovered;
+            state.locked_share = Mathf.Max(0f, state.locked_share - recovered);
+            float integrityGain = allocated > 0f
+                ? state.maximum_integrity * recovered / allocated
+                : 0f;
+            state.current_integrity = Mathf.Min(
+                state.maximum_integrity,
+                state.current_integrity + integrityGain);
+            YuanshenTravelService.SynchronizeCarrierHealth(soulCarrier, in state);
+        }
+        return recovered;
     }
 
     /// <summary>只有命魂在体，或外部节点停止任务后，才允许自然稳定创伤。</summary>

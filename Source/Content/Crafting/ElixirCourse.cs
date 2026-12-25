@@ -21,6 +21,8 @@ internal enum MedicineKind { Restore, Blood, Mind, Marrow, Storm }
 /// <summary>从实际投炉的各份药材取样。只有加工过的药材参与缓释，药方身份由原丹方管理。</summary>
 internal readonly struct ElixirProfile
 {
+    /// <summary>本炉实际寒热、带电等物性。</summary>
+    internal readonly MaterialStructure Structure;
     internal readonly float Impurity;
     internal readonly MedicineKind Kind;
     internal readonly float Strength;
@@ -67,6 +69,7 @@ internal readonly struct ElixirProfile
             if (input.Form is "Extract" or "Refined" or "Powder" or "Petals") Sustained = true;
             if (input.Form == "Refined" && input.Activity >= .5f && input.Units >= 20) Purifying = true;
         }
+        Structure = properties;
         bool clash = (properties & (MaterialStructure.Heat | MaterialStructure.Cold)) == (MaterialStructure.Heat | MaterialStructure.Cold);
         Impurity = units > 0 ? Mathf.Clamp01(impurity / units + (clash ? .25f : 0)) : 0;
         Strength = units > 0 ? Mathf.Clamp01((activity + strongest) / units) : 0;
@@ -84,7 +87,7 @@ internal struct DoseProgress
 }
 
 /// <summary>受击与时间共用一份已服记录，无需为每丸登记回调。</summary>
-internal struct ElixirCourse : IComponent
+internal sealed class DoseTrack
 {
     /// <summary>首剂史册序号，仅用于叙事。</summary>
     public long Dose;
@@ -92,6 +95,14 @@ internal struct ElixirCourse : IComponent
     public string Formula;
     /// <summary>实际主要药性。</summary>
     public MedicineKind Kind;
+    /// <summary>已服下的实际药性和本次配伍变化。</summary>
+    public MaterialStructure Structure;
+    /// <summary>药性相助或相冲的结果。</summary>
+    public float Interaction;
+    /// <summary>记录上一轮运功，限制同一时刻重复催动。</summary>
+    public double WorkedAt;
+    /// <summary>仅改变定时层的等效吸收时间，潜伏期限始终按个人时钟。</summary>
+    public double Acceleration;
     /// <summary>药力系数、杂质与实收。</summary>
     public float Potency, Impurity, Applied;
     /// <summary>开始时间与唯一的下次预约。</summary>
@@ -103,7 +114,7 @@ internal struct ElixirCourse : IComponent
     /// <summary>与每层一一对应的个人进度。</summary>
     public DoseProgress[] Progress;
 
-    private const string Waste = "cultiway.medicine.waste";
+    internal const string Waste = "cultiway.medicine.waste";
     private const string Prefix = "cultiway.medicine.";
 
     /// <summary>个人时间，不能借用其他地图的推进量。</summary>
@@ -117,7 +128,12 @@ internal struct ElixirCourse : IComponent
         ShiftKey(Waste + ".at");
         ShiftKey(Autonomy.Medicine.LastDose);
         if (!owner.E.TryGetComponent(out ElixirCourse course)) return;
-        course.Since += delta;
+        foreach (var track in course.Tracks)
+        {
+            track.Since += delta;
+            track.NextAt += delta;
+            track.WorkedAt += delta;
+        }
         course.NextAt += delta;
         owner.E.Set(course);
         ElixirCourseSystem.Rebind(owner);
@@ -130,7 +146,7 @@ internal struct ElixirCourse : IComponent
     }
 
     /// <summary>只在读取时折算自然代谢。</summary>
-    private static float Residue(Actor actor, string key)
+    internal static float Residue(Actor actor, string key)
     {
         actor.data.get(key, out float amount, 0f);
         actor.data.get(key + ".at", out float at, 0f);
@@ -138,7 +154,7 @@ internal struct ElixirCourse : IComponent
     }
 
     /// <summary>保存已折算代谢的现值和最后变动的当地时刻。</summary>
-    private static void Store(Actor actor, string key, float amount)
+    internal static void Store(Actor actor, string key, float amount)
     {
         actor.data.set(key, Mathf.Clamp01(amount));
         actor.data.set(key + ".at", (float)Now(actor));
@@ -147,7 +163,8 @@ internal struct ElixirCourse : IComponent
     /// <summary>检查任一独立作用能否接收，实际预付且有期限的潜伏层也可单独服用。</summary>
     internal static bool CanTake(ActorExtend owner, Entity item, ref Elixir pill)
     {
-        if (!(pill.value > 0 && pill.value <= float.MaxValue) || owner.E.HasComponent<ElixirCourse>()) return false;
+        if (!(pill.value > 0 && pill.value <= float.MaxValue)) return false;
+        if (owner.E.TryGetComponent(out ElixirCourse active) && !active.Allows(pill.elixir_id)) return false;
         var actor = owner.Base;
         var asset = pill.Type;
         var life = SpringHealCast.ReadLife(actor);
@@ -160,6 +177,12 @@ internal struct ElixirCourse : IComponent
             {
                 if (SpellV4Catalog.TryGet(part.Spell, out var spell) && StoredSpell.Accepts(SpellPort.For(spell)) &&
                     part.Share * DosePlan.Capacity >= spell.Cost * part.Count) return true;
+                continue;
+            }
+            if (part.Action >= DoseAction.Focus)
+            {
+                if (MedicinePrinciples.Accepts(owner, part.Action) &&
+                    (part.Action != DoseAction.Longevity || part.Share * 1.5f >= 1)) return true;
                 continue;
             }
             if (part.Moment == EffectMoment.Hurt && part.Action != DoseAction.Formula &&
@@ -188,21 +211,25 @@ internal struct ElixirCourse : IComponent
         bool metabolism = pill.Type.Principles != null || pill.Type.effect_type == ElixirEffectType.Restore && profile.Sustained;
         string tolerance = Prefix + profile.Kind;
         float previous = metabolism ? Residue(owner.Base, tolerance) : 0;
-        float strength = 1 - .55f * previous;
-        if (strength < 1)
+        owner.E.TryGetComponent(out ElixirCourse active);
+        var blend = active.Mix(profile);
+        float strength = (1 - .55f * previous) * blend.Efficiency;
+        if (strength != 1)
         {
             parts = (DosePart[])parts.Clone();
             for (int i = 0; i < parts.Length; i++)
                 if (parts[i].Action != DoseAction.Spell) parts[i].Share *= strength;
         }
-        var course = new ElixirCourse
+        var course = new DoseTrack
         {
             Formula = pill.elixir_id, Kind = profile.Kind, Parts = parts, Progress = new DoseProgress[parts.Length],
-            Potency = profile.Strength * strength, Since = Now(owner.Base), Impurity = metabolism ? profile.Impurity : 0
+            Structure = profile.Structure, Interaction = blend.Efficiency - 1,
+            Potency = profile.Strength * (pill.Type.Principles == null ? strength : 1), Since = Now(owner.Base),
+            WorkedAt = Now(owner.Base) - 1, Impurity = metabolism ? Mathf.Clamp01(profile.Impurity + blend.Waste) : 0
         };
         course.Advance(owner, course.Since, false, null);
         if (course.Applied <= 0 && (course.Portions == 0 || pill.Type.Principles == null ||
-            !Array.Exists(parts, part => part.Start > 0 || part.Moment == EffectMoment.Hurt))) return false;
+            !Array.Exists(parts, part => part.Start > 0 || part.Moment != EffectMoment.Timed))) return false;
         if (metabolism)
         {
             Store(owner.Base, tolerance, previous + .25f);
@@ -210,18 +237,48 @@ internal struct ElixirCourse : IComponent
         }
         if (course.Portions > 0)
         {
-            owner.E.AddComponent(course);
-            ElixirCourseSystem.Schedule(owner, course.NextAt);
+            active.Add(owner, course);
         }
         else if (metabolism) course.Finish(owner.Base);
+        if (blend.Waste > 0) Knowledge.Inquiry.Observe(owner, Knowledge.Motive.Shortage, 2);
         return true;
+    }
+
+    /// <summary>事件到达时核对时限、前序实收和条件。受击与进阶不能互相冒领。</summary>
+    internal bool Ready(int i, double now, EffectMoment moment, Actor actor)
+    {
+        var part = Parts[i];
+        int before = part.After - 1;
+        return part.Moment == moment && Progress[i].Done < part.Count &&
+            now >= Since + part.Start + Progress[i].Done && now < Deadline &&
+            (part.Below <= 0 || actor.getHealthRatio() <= part.Below) &&
+            (before < 0 || Progress[before].Done == Parts[before].Count &&
+                EffectSequence.Allows(part.Link, Progress[before].Applied));
+    }
+
+    /// <summary>潜伏期限上限随最晚一层推后。</summary>
+    internal double Deadline
+    {
+        get
+        {
+            double until = Since + 120;
+            foreach (var part in Parts) until = Math.Max(until, Since + part.Start + part.Count + 30);
+            return until;
+        }
+    }
+
+    /// <summary>确认单次实际改变。寿元、神魂和突破均不能重复支取。</summary>
+    internal void Commit(int i, float amount)
+    {
+        Progress[i].Done++;
+        Progress[i].Applied += amount;
+        Applied += amount;
     }
 
     /// <summary>所有层按到期时刻、原方顺序推进。同一击最多消耗各层一份，失去目标不扣潜伏份额。</summary>
     internal void Advance(ActorExtend owner, double now, bool hurt, Actor attacker)
     {
-        double until = Since + 120;
-        foreach (var part in Parts) until = Math.Max(until, Since + part.Start + part.Count + 30);
+        double until = Deadline;
         // 补算时在每个时间点交错推进各层，依赖项只在前序真正结束后检查。
         double step = NextAt == 0 ? Since : Math.Min(now, NextAt);
         while (true)
@@ -245,17 +302,16 @@ internal struct ElixirCourse : IComponent
                     }
                 }
                 double due = Since + part.Start + state.Done;
-                bool reactive = part.Moment == EffectMoment.Hurt;
+                bool reactive = part.Moment != EffectMoment.Timed;
+                if (!reactive) due -= Acceleration;
                 if (reactive && step >= until) { state.Done = part.Count; continue; }
-                if (due <= step && (!reactive || hurt && step == now))
+                if (due <= step && (!reactive || part.Moment == EffectMoment.Hurt && hurt && step == now))
                 {
                     float result = part.Below > 0 && owner.Base.getHealthRatio() > part.Below
                         ? 0 : Apply(owner, part, attacker);
                     if (result > 0 || !reactive)
                     {
-                        Applied += result;
-                        state.Applied += result;
-                        state.Done++;
+                        Commit(i, result);
                         changed = true;
                         continue;
                     }
@@ -316,7 +372,7 @@ internal struct ElixirCourse : IComponent
                 if (!CombatStatusEffects.ApplyStrongestStats(actor, StatusEffects.BattleBlessing, 8, Potency, actor, stats).Changed) return 0;
                 SpellInsights.Witness(actor, ThunderMightV4.Recipe, 1);
                 return 1;
-            default: return 0;
+            default: return MedicinePrinciples.Apply(owner, part.Action, amount);
         }
     }
 

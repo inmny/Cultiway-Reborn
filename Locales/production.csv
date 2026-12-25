@@ -287,3 +287,34 @@ Cultiway.Dose.Hurt,受伤时{0},{0} when hurt
 Cultiway.Dose.Slow,分{1}次{0},{0} in {1} doses
 Cultiway.Dose.Delay,{2}秒后{0},{0} after {2}s
 Cultiway.Dose.Now,立即{0},{0} on use
+Cultiway.Dose.Focus,凝元,Condensation
+Cultiway.Dose.Conserve,留真,Retain energy
+Cultiway.Dose.Anchor,固本,Protect reserves
+Cultiway.Dose.Temper,淬体,Body tempering
+Cultiway.Dose.Wash,洗髓,Root refinement
+Cultiway.Dose.Mend,养魂,Soul repair
+Cultiway.Dose.Longevity,延寿,Extend life
+Cultiway.Dose.Sustain,续命,Preserve life
+Cultiway.Dose.Attempt,冲关时{0},{0} during advancement
+Cultiway.Dose.Success,进阶后{0},{0} on success
+Cultiway.Dose.Failure,失败时{0},{0} on failure
+Cultiway.Dose.Lethal,濒死时{0},{0} on lethal damage
+Cultiway.Dose.Waste,丹毒积累,Medicine residue
+Cultiway.Dose.Title,{0}丹,{0} pill
+Cultiway.Book.ImproveMedicine,据《{0}》改方，补入{1},Revise {0} with {1}
+Cultiway.ControlledTask.Command.Medicine.Name,服药炼化,Take or refine medicine
+Cultiway.ControlledTask.Command.Medicine.Description,服下一丸或处置体内余药。,Take a pill or manage an active dose.
+Cultiway.Dose.Unavailable,没有适合服用或炼化的丹药,No suitable dose
+Cultiway.Dose.Choose,选择丹药与行功方式,Choose dose and method
+Cultiway.Dose.Choices,功行越急越易积毒，同一丹方须先炼完。,Rushing leaves more residue. Finish the same formula first.
+Cultiway.Dose.Take,服用,Take
+Cultiway.Dose.Meditate,运功,Refine
+Cultiway.Dose.Meditate.Detail,提前吸收少量定时药力。,Absorb some timed effects early.
+Cultiway.Dose.Force,催发,Force
+Cultiway.Dose.Force.Detail,立刻释放定时余量，会留下药渣并可能中毒。,Release timed doses now at risk of poisoning.
+Cultiway.Dose.Hold,压制,Suppress
+Cultiway.Dose.Hold.Detail,暂缓定时药力，最多延后五秒。,Delay timed effects by up to five seconds.
+Cultiway.Dose.Expel,排药,Expel
+Cultiway.Dose.Expel.Detail,放弃整丸余量，已经产生的药渣仍在。,Discard all remaining doses. Existing residue remains.
+Cultiway.Dose.Mix,配伍吸收 {0:+0%;-0%},Absorption {0:+0%;-0%}
+Cultiway.Dose.Danger,有丹毒风险,Poisoning risk
