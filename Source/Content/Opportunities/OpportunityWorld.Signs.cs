@@ -58,6 +58,9 @@ internal sealed partial class OpportunityWorld
         public float X, Y;
         public int Rank, Element, Seed, Detail, Count;
         public string Name, Identity;
+        /// <summary>与近身反馈配对的体系。阵眼、驻地等在事件时确有的端点单独保存。</summary>
+        public string SystemId;
+        public Crafting.InscribedNode[] Connections;
         public Icon Form;
         public PortraitRecord Face;
         public ArtifactAppearance? Item;
@@ -97,10 +100,24 @@ internal sealed partial class OpportunityWorld
         public int Strength, Voices;
         public bool Answered;
         [JsonIgnore] internal object Paint;
+        /// <summary>整场的世界跨度。参数随事件冻结，屏幕像素只影响取样密度。</summary>
+        [JsonIgnore] internal float Span => Radius * (.85f + .075f * Strength * Strength);
+        /// <summary>计入离开主体的真实驻地端点，仍裁去整个不可见场景。</summary>
+        internal float Reach
+        {
+            get
+            {
+                float bound = Span * 3;
+                if (Source.Connections != null) foreach (var n in Source.Connections)
+                    bound = Math.Max(bound, Math.Abs(n.x - Source.X) + Math.Abs(n.y - Source.Y) + 3);
+                return bound;
+            }
+        }
+
         internal float Phase(double now) => (float)Math.Max(0, Math.Min(1, (now - Start) / Duration));
         internal void Validate()
         {
-            if (Source == null || Source.Reason is < Change.Rise or > Change.Transform ||
+            if (Source == null || Strength is < 1 or > 5 || Source.Connections?.Length > 16 || Source.Reason is < Change.Rise or > Change.Transform ||
                 Source.Rank is < 1 or > 5 || !double.IsFinite(Start) || !float.IsFinite(Source.X) || !float.IsFinite(Source.Y) || Source.Element is < 0 or > 7 || Parts == null ||
                 Parts.Length is < 1 or > 8 || !(Duration > 0 && Duration <= 60 && Radius > 0 && Radius <= 80))
                 throw new InvalidDataException("异象来源或规模无效");

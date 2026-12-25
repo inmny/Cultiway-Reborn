@@ -1,0 +1,33 @@
+// 在触地点真实放置建筑，核对暂停缩放期间附着位置和判断。旧档对照图上不附加任何建筑。
+Call(manager,"FocusMainWorld");
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var smith=Human(ground,2,"明涧");
+var eventsType=events.GetType();
+object Choose(string tag,string value)=>Enum.Parse(eventsType.GetNestedType(tag,F),value);
+var plan=Call(events,"Witness",smith,Choose("Change","Create"),Choose("Icon","Relic"),3,0,Sword(smith));
+Check(plan!=null,"缺少造物异象");
+Put(plan,"Start",World.world.getCurWorldTime()-(float)Read(plan,"Duration")*.48d);
+var camera=MoveCamera.instance;
+camera.focusOn(new Vector3(ground.x,ground.y,0));camera.forceZoom(18);
+await Frames(15);
+await Game.WaitUntil(()=>Read(plan,"Paint")!=null,300);
+var view=Read(plan,"Paint");
+var surface=Read(view,"Ground");
+var at=((Array)Read(surface,"Samples")).Cast<object>()
+    .Select(x=>(Vector2Int)Read(x,"Cell")).Select(x=>World.world.GetTile(x.x,x.y))
+    .First(t=>t!=null&&t.Type.ground&&!t.Type.block&&!t.hasBuilding());
+var storage=World.world.buildings.addBuilding("stockpile",at,pCheckForBuild:false);
+Check(storage!=null,"未能放置建筑");
+await Frames(12);
+Check((int)Read(surface,"Structures")>0,"没有检测到场地建筑");
+var points=((Vector2[])Read(view,"Centers")).ToArray();
+float size=(float)Read(plan,"Span");
+double paid=Convert.ToDouble(Read(Read(events,"Evolution"),"Paid"));
+int count=0;
+foreach(int zoom in new[]{98,79,60,48,35,25,10,32,64,98}){
+    camera.forceZoom(zoom);await Frames(5);
+    Check(ReferenceEquals(view,Read(plan,"Paint"))&&points.SequenceEqual((Vector2[])Read(view,"Centers")),"缩放改位");
+    Check(storage.isAlive()&&paid==Convert.ToDouble(Read(Read(events,"Evolution"),"Paid")),"回放有副作用");
+    count++;
+}
+return new{count,size,parts=Read(Read(view,"Body"),"Count"),buildings=Read(surface,"Structures")};

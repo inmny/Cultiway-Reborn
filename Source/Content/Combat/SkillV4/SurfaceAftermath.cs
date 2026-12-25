@@ -117,7 +117,7 @@ internal static class SurfaceAftermath
     {
         int slot = 1 + (point.x - cell.x >= .5f ? 1 : 0) + (point.y - cell.y >= .5f ? 2 : 0);
         int seed = unchecked(cell.x * 7879 + cell.y * 941 + (int)(now * 12) * 9719 + slot * 37);
-        var motion = wet ? Motion.Splash : leaves ? Motion.Drift : dustOnly ? Motion.Dust : Motion.Chip;
+        var motion = Disturbance(wet, leaves, dustOnly);
         var ink = GroundInk(motion, road);
         layer.Add(cell, point, motion, ink, direction, power, seed, now, dustOnly ? .32f : .56f, slot);
     }
@@ -126,6 +126,13 @@ internal static class SurfaceAftermath
     internal static Ink Soil(bool road) => road
         ? new Ink("#493125", "#825d48", "#ba9577", "#e6caa9", "#d7b694", "#f6ddb8")
         : SpellSourceRuntime.Palette(Earth);
+
+    private static Motion Disturbance(bool wet, bool leaves, bool dustOnly) =>
+        wet ? Motion.Splash : leaves ? Motion.Drift : dustOnly ? Motion.Dust : Motion.Chip;
+
+    /// <summary>异象在各自的空间和相位绘制，不向主世界的余势字典登记第二次命中。</summary>
+    internal static Color ReflectedColor(bool wet, bool leaves, bool road) =>
+        PixelWorldCanvas.MarkColor(GroundInk(Disturbance(wet, leaves, true), road).Ridge);
 
     private static Ink GroundInk(Motion motion, bool road) => motion switch
     {

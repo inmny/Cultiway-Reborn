@@ -57,7 +57,17 @@ internal sealed partial class OpportunityWorld
         Icon form = style == 1 ? Icon.Seal : style == 2 ? Icon.Portrait : actor.HasCultisys<Yao>() ? Icon.Portrait :
             change.ToLevel >= 3 ? Icon.Portrait : actor.HasComponent<Jindan>() ? Icon.Pearl : Icon.Flower;
         int tier = style == 2 ? 1 + change.ToLevel / 2 : change.ToLevel;
-        Current.Witness(actor, Change.Rise, form, tier, style, default);
+        var sign = Current.Witness(actor, Change.Rise, form, tier, style, default);
+        if (sign != null) sign.Source.SystemId = change.Cultisys.id;
+    }
+
+    /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
+    internal bool HasFigure(long owner, string systemId)
+    {
+        foreach (var sign in Signs)
+            if (sign.Source.Owner == owner && sign.Source.SystemId == systemId && sign.Source.Reason == Change.Rise)
+                return true;
+        return false;
     }
 
     private static void Created(ProductionCompletedEvent completion)
@@ -302,9 +312,19 @@ internal sealed partial class OpportunityWorld
         line.Home = at.tile_id;
         var owner = actor?.GetExtend();
         line.Emblem ??= Freeze(Equipment(owner, default));
+        // 建筑从正式驻地清单取得。拆门前保存端点，之后不再持有建筑或人物引用。
+        var places = new List<InscribedNode>(16);
+        if (actor?.current_tile is { } loc && ModClass.I.SubWorldManager?.IsAway(actor) != true)
+            places.Add(new InscribedNode(loc.x, loc.y));
+        foreach (var hall in sect.buildings)
+        {
+            if (places.Count >= 16) break;
+            if (hall?.current_tile is { } tile) places.Add(new InscribedNode(tile.x, tile.y));
+        }
         var origin = new Origin
         {
             Owner = -sect.id,
+            Connections = places.ToArray(),
             Name = sect.name,
             Reason = reason,
             Form = Icon.Gate,

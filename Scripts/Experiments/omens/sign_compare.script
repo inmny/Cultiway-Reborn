@@ -1,0 +1,101 @@
+// 两个版本加载同一份原始世界。冻结模拟，每一帧由实机按同一个世界相位求值。
+string root=@"__FOLDER__", take="__TAKE__", filter="__FILTER__";
+var dir=System.IO.Path.Combine(root,take);
+System.IO.Directory.CreateDirectory(dir);
+var records=new List<object>();
+bool hidden=Config.ui_main_hidden;
+try{
+foreach(int i in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19,20}){
+    if(filter!=""&&!filter.Split(',').Contains(i.ToString()))continue;
+    string source=System.IO.Path.Combine(root,"saves",Math.Max(1,i).ToString());
+    await Load(source);
+    Config.paused=true;
+    Config.ui_main_hidden=true;
+    ScrollWindow.hideAllEvent(false);World.world.console.Hide();Tooltip.hideTooltipNow();
+    var signs=((IList)Read(events,"Signs")).Cast<object>().Where(s=>((long)Read(Read(s,"Source"),"Space")>0)==(i==20)).ToArray();
+    Check(signs.Length>0,"在途异象 "+i);
+    object sign=signs.Last(), src=Read(sign,"Source");
+    long id=(long)Read(src,"Space");
+    var xy=new Vector2(signs.Average(s=>(float)Read(Read(s,"Source"),"X")),signs.Average(s=>(float)Read(Read(s,"Source"),"Y")));
+    double now=World.world.getCurWorldTime();
+    if(id!=0){
+        Call(manager,"LocateHistory",id,(int)xy.x,(int)xy.y);
+        now=Convert.ToDouble(Read(Read(Call(manager,"Get",id),"Clock"),"LocalTime"));
+        xy+=((Rect)Call(manager,"WorldBounds",id)).min;
+    }else Call(manager,"FocusMainWorld");
+    float size=(float)Read(sign,"Radius");
+    var center=new Vector3(xy.x,xy.y+(i==0?3:size*.41f),0);
+    int count=i==0?200:96;
+    var camera=MoveCamera.instance;
+    float Zoom(float t){
+        if(i==0)return Mathf.Lerp(94,17,.5f-.5f*Mathf.Cos(2*Mathf.PI*t));
+        float close=i==19?28:Math.Max(10,size*1.23f);
+        // 大型异象允许近景超出画面，再拉开观察完整结构。
+        if(i==5||i==7||i==20)
+            return Mathf.Lerp(close, i==7?46:32, Mathf.SmoothStep(0,1,(t-.15f)*3));
+        if(i==4||i==8||i==13||i==14||i==19)return Mathf.Lerp(85,close,Mathf.SmoothStep(0,1,(t-.16f)*3));
+        return close;
+    }
+    camera.focusOn(center);camera.forceZoom(Zoom(0));await Frames(12);
+    Meteorite rock=null;
+    BaseEffect wind=null;
+    if(i==0){
+        var left=World.world.GetTile((int)xy.x-14,(int)xy.y);
+        var right=World.world.GetTile((int)xy.x+14,(int)xy.y);
+        rock=(Meteorite)EffectsLibrary.spawn("fx_meteorite",left,"meteorite");
+        wind=EffectsLibrary.spawnAtTile("fx_tornado",right,.56f);
+        Check(rock!=null&&wind!=null,"原版参照");
+        rock.current_position=new Vector2(0,6);
+        rock.update(0);
+        // 原版陨石会在暂停下继续更新。仅暂停这两件实机参照的控制器回调，保留原版显示和缩放。
+        typeof(BaseEffect).GetField("active",F).SetValue(rock,false);
+        typeof(BaseEffect).GetField("active",F).SetValue(wind,false);
+        wind.setScale(.56f);
+    }
+    var sample=new List<object>();
+    var cover=new HashSet<string>();
+    float maxDelta=0;
+    Vector2? fixedCenter=null;
+    bool modern=Read(sign,"Span")!=null;
+    for(int k=-3;k<count;k++){
+        float t=Mathf.Max(0,k)/(count-1f);
+        foreach(var s in signs) Put(s,"Start",now-(i==0?.54:t)*(float)Read(s,"Duration"));
+        camera.focusOn(center);
+        camera.forceZoom(Zoom(t));
+        await Game.NextFrame();
+        if(k<0)continue;
+        if(k%10==0||k==count-1){
+            float z=World.world.camera.orthographicSize;
+            var view=Read(sign,"Paint");
+            var points=view==null?null:(Vector2[])Read(view,"Centers");
+            var p=points==null?default(Vector2):points[0];
+            if(view!=null&&modern)
+            {
+                if(i==0)
+                {
+                    fixedCenter??=p;
+                    maxDelta=Math.Max(maxDelta,(p-fixedCenter.Value).magnitude);
+                    Check(maxDelta<.002f,"随相机挪动 "+maxDelta);
+                    Check(rock.mainSprite.activeInHierarchy&&wind.gameObject.activeInHierarchy,"参照失效");
+                }
+                var land=Read(view,"Ground");
+                if(land!=null)foreach(string key in new[]{"Wet","Leaves","Stone","Structures","Reached"})
+                    if((int)Read(land,key)>0)cover.Add(key);
+                Check((int)Read(Read(view,"Body"),"Count")>1,"缺少部件 "+i);
+            }
+            sample.Add(new{k,z,map=MapBox.isRenderMiniMap(),x=p.x,y=p.y,
+                meteor=rock==null?0:rock.mainSprite.transform.position.x,
+                tornado=wind==null?0:wind.transform.position.x});
+        }
+        Screen.Capture(System.IO.Path.Combine(dir,i+"-"+k.ToString("D3")+".png"));
+    }
+    await Frames(3);
+    if(i==0){
+        typeof(BaseEffect).GetField("active",F).SetValue(rock,true);
+        typeof(BaseEffect).GetField("active",F).SetValue(wind,true);
+    }
+    records.Add(new{i,count,size,maxDelta,cover=cover.ToArray(),seed=Read(src,"Seed"),space=id,forms=((Array)Read(sign,"Parts")).Cast<object>().Select(v=>Read(v,"Form").ToString()).ToArray(),sample});
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"shots.json"),Newtonsoft.Json.JsonConvert.SerializeObject(records));
+}
+}finally{Config.ui_main_hidden=hidden;}
+return new{take,scenes=records.Count};

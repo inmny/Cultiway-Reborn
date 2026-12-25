@@ -43,9 +43,24 @@ for(int i=1;i<=64;i++){
         foreach(string key in new[]{"Form","Layout","Count","Mount","Parent","Link","Size","Lag"})Check(Read(varied.GetValue(j),key).Equals(Read(basis.GetValue(j),key)),key);
     Put(s,"Parts",varied);Call(s,"Validate");
 }
+var compile=Inner("Passage").GetMethod("Compile",F);
+double Timeline(int seed)
+{
+    var program=(Array)compile.Invoke(null,new object[]{Plan(seed)});
+    double sum=0;
+    foreach(object step in program)
+    {
+        float start=(float)Read(step,"Begin"),ready=(float)Read(step,"Ready"),release=(float)Read(step,"Release"),end=(float)Read(step,"End");
+        Check(start>=0&&start<ready&&ready<release&&release<end&&end<=1,"时序");
+        sum+=start+ready+release+end;
+    }
+    return sum;
+}
+var times=Enumerable.Range(0,128).Select(Timeline).ToArray();
+await Task.Run(()=>Parallel.For(0,times.Length,k=>Check(Timeline(k)==times[k],"时序共享写入")));
 var bad=Plan(34);var child=bad.GetValue(1);Put(child,"Link",1);bad.SetValue(child,1);
 Put(s,"Parts",bad);
 bool rejected=false;
 try{Call(s,"Validate");}catch(TargetInvocationException err)when(err.InnerException is System.IO.InvalidDataException){rejected=true;}
 Check(rejected,"循环引用");signs.Clear();
-return new{stages="1–8",unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};
+return new{timelines=times.Length,unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};

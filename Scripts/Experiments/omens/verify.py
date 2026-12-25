@@ -12,8 +12,10 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "sign_compare": ("save",),
     "sign_plan": ("legacy",),
     "sign_growth": ("terrain",),
+    "sign_surface": ("terrain",),
     "sign_show": ("terrain","save"),
     "sign_links": ("save","legacy","door","fund"),
     "activity_handoff": ("save",),
@@ -197,12 +199,30 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     if args.recipe and args.case != 'sky_mixed':
         parser.error('--recipe 只适用于 sky_mixed')
-    if args.case == 'compare':
+    if args.case == "sign_compare":
+        snapshots = root / "saves"
+        if not snapshots.exists():
+            snapshots.mkdir()
+            for step in ("sign_show", "sign_links"):
+                code = script(step).replace('string captureFolder="";',
+                    'string captureFolder=@"' + str(snapshots).replace('"', '""') + '";')
+                entry = root / (step + ".script")
+                entry.write_text(code, encoding="utf8")
+                dev(args.name,"run",entry,"--timeout","360")
+        capture = root / "frames"
+        if capture.exists():
+            parser.error("该目录已有录像，请选择另一目录并复用 saves")
+        code = script("sign_compare").replace("__FOLDER__", str(root).replace('"', '""')).replace(
+            "__TAKE__", capture.name).replace("__FILTER__", "")
+        entry = root / "sign_compare.script"
+        entry.write_text(code, encoding="utf8")
+        dev(args.name,"run",entry,"--timeout","780")
+    elif args.case == 'compare':
         compare(root, args.name)
     elif args.case in ('prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

@@ -9,7 +9,7 @@ internal static class BreakthroughDrawing
 {
     /// <summary>先铺脚下的灵印，再画境界主体，最后加短暂的雷云和离场残光。</summary>
     internal static void Draw(MapSpriteEffects drawing, Actor actor, BreakthroughVisualDefinition def,
-        float t, int seed, float horizontalOffset)
+        float t, int seed, float horizontalOffset, bool attached = false)
     {
         float settle = Rise(t, 0f, .15f) * (1f - Rise(t, .72f, 1f));
         float energy = Mathf.Clamp01(.72f + def.ExtraIntensity * .24f);
@@ -24,21 +24,21 @@ internal static class BreakthroughDrawing
 
         drawing.Stamp(CultivationInk.RealmSeal(def.ToLevel), foot - Vector2.up * .13f,
             radius * Mathf.Lerp(2.2f, 1.3f, Rise(t, .08f, .46f)), WithAlpha(def.SecondaryColor, settle * .46f));
-        switch (def.ToLevel)
-        {
-            case XianLevels.XianBase:
-                Foundation(drawing, foot, radius, t, turn, primary, secondary);
-                break;
-            case XianLevels.Jindan:
-                Jindan(drawing, foot, above, radius, t, turn, primary, secondary, def.UseFunnel);
-                break;
-            case XianLevels.Yuanying:
-                Yuanying(drawing, foot, above, radius, t, turn, primary, secondary);
-                break;
-            default:
-                Huashen(drawing, foot, above, radius, t, turn, primary, secondary);
-                break;
-        }
+        if (!attached) switch (def.ToLevel)
+            {
+                case XianLevels.XianBase:
+                    Foundation(drawing, foot, radius, t, turn, primary, secondary);
+                    break;
+                case XianLevels.Jindan:
+                    Jindan(drawing, foot, above, radius, t, turn, primary, secondary, def.UseFunnel);
+                    break;
+                case XianLevels.Yuanying:
+                    Yuanying(drawing, foot, above, radius, t, turn, primary, secondary);
+                    break;
+                default:
+                    Huashen(drawing, foot, above, radius, t, turn, primary, secondary);
+                    break;
+            }
 
         float weather = PixelMotion.Noise(seed, 1);
         if (def.UseCloud && (def.ToLevel != XianLevels.Yuanying || weather < def.LightningChance + .3f))

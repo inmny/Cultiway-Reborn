@@ -17,6 +17,9 @@ internal sealed class SignArt
     private readonly PixelSurface page = new(Side, Side);
     private readonly Rgba32[] ink = new Rgba32[8];
     private readonly int mark;
+    /// <summary>主形体的可见像素归属。程序笔画与实物投影都进入这一张表。</summary>
+    private int[] owners;
+    private int stroke;
     private static readonly Color[] colors = {
         new(.92f,.76f,.43f), new(.16f,.87f,.63f), new(1,.61f,.14f), new(.51f,.38f,.98f),
         new(1,.32f,.07f), new(.22f,.79f,1), new(.28f,.45f,.54f), new(.32f,.48f,1),
@@ -40,10 +43,12 @@ internal sealed class SignArt
 
     private static Rgba32 Rgba(Color32 c) => new(c.r, c.g, c.b, c.a);
 
-    internal static PixelImage Make(Origin src, Figure part, bool principal)
+    internal static PixelImage Make(Origin src, Figure part, bool principal, out int[] parts, int pose = 0)
     {
         var art = new SignArt(src, part.Surface);
-        var original = art.Project(src, part.Form, principal);
+        var original = art.Project(src, part.Form, principal, pose);
+        if (principal && original == null) art.owners = new int[Side * Side];
+        parts = art.owners;
         // 原版小帧保留个人轮廓和衣色。裁掉透明边，用同材质的镂空纹章承托，避免硬放大数十倍。
         if (original != null && principal && original.Width < 40)
             original = art.Inlay(original);
@@ -102,17 +107,30 @@ internal sealed class SignArt
         return page.Capture();
     }
 
-    private PixelImage Project(Origin src, Icon form, bool principal)
+    private PixelImage Project(Origin src, Icon form, bool principal, int pose)
     {
         Color32[] pixels = null;
         NaturalModel model = null;
         if (form == Icon.Relic && src.Item is { } item && ArtifactAppearanceRenderer.TryGetMesh(item, out var mesh))
         {
             var catalog = ArtifactAppearanceCatalogLoader.Current;
-            pixels = ArtifactAppearanceRasterizer.Inspect(mesh, item, catalog.Templates[item.template_key], catalog, Side, 20, 8).Composite;
+            var buffer = principal ? new ArtifactAppearanceRasterizer.SemanticBuffer(Side) : null;
+            pixels = ArtifactAppearanceRasterizer.Inspect(mesh, item, catalog.Templates[item.template_key], catalog, Side, 20 + pose * 4, 8 + pose, buffer).Composite;
+            if (buffer != null)
+            {
+                var slots = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+                owners = new int[Side * Side];
+                for (int j = 0; j < owners.Length; j++)
+                {
+                    var slot = buffer.Slots[j];
+                    if (string.IsNullOrEmpty(slot)) continue;
+                    if (!slots.TryGetValue(slot, out int key)) slots.Add(slot, key = slots.Count + 1);
+                    owners[j] = key;
+                }
+            }
         }
         else if (form == Icon.Portrait && src.Dragon != 0)
-            model = new NaturalModel(src.Dragon & 65535, (src.Dragon >> 23) & 7, (src.Dragon >> 16) & 63, false, false);
+            model = new NaturalModel(src.Dragon & 65535, (src.Dragon >> 23) & 7, (src.Dragon >> 16) & 63, false, false, bend: pose * .19f);
         else if (form == Icon.Portrait && src.Face != null)
         {
             var face = src.Face;
@@ -122,7 +140,7 @@ internal sealed class SignArt
                 var atlas = Cultiway.UI.ActorPortraitStage.PaintPixels(face.Sex == ActorSex.Female, face.Skin, face.Shade, dye);
                 if (atlas != null)
                 {
-                    var rect = Cultiway.UI.ActorPortraitStage.PoseFrame(src.Style == 0 && src.Rank == 3 ? 16 : 0);
+                    var rect = Cultiway.UI.ActorPortraitStage.PoseFrame((src.Style == 0 && src.Rank == 3 ? 16 : 0) + pose);
                     var canvas = new PixelSurface(64, 56);
                     for (int y = 0; y < 56; y++)
                         for (int x = 0; x < 64; x++)
@@ -153,7 +171,13 @@ internal sealed class SignArt
                 if (pill.Cores.Length > 0) model = new NaturalModel(pill, true, false);
             }
         }
-        if (model != null) pixels = model.SamplePixels(new FormObservation(Side));
+        if (model != null)
+        {
+            var camera = new FormObservation(Side);
+            camera.Turn(pose * 2.5f, 0);
+            pixels = model.SamplePixels(camera);
+            if (principal) owners = camera.Owners;
+        }
         if (pixels == null) return null;
         for (int i = 0; i < pixels.Length; i++) if (pixels[i].a > 0) page.Set(i % Side, i / Side, Rgba(pixels[i]));
         return page.Capture();
@@ -165,7 +189,11 @@ internal sealed class SignArt
         int x = RoundToInt(p.x), y = RoundToInt(p.y);
         for (int i = -n; i <= n; i++)
             for (int j = -n; j <= n; j++)
-                if (i * i + j * j <= n * n) page.Set(x + i, y + j, ink[color]);
+                if (i * i + j * j <= n * n)
+                {
+                    page.Set(x + i, y + j, ink[color]);
+                    if (owners != null && (uint)(x + i) < Side && (uint)(y + j) < Side) owners[(y + j) * Side + x + i] = stroke;
+                }
     }
 
     private void Line(Vector2 a, Vector2 b, int n, int tone)
@@ -177,6 +205,7 @@ internal sealed class SignArt
     /// <summary>分瓣的外脊、阴面、亮面与金线随曲率一起收尖。</summary>
     private void Leaf(Vector2 a, Vector2 b, float width, float bend)
     {
+        stroke++;
         Vector2 axis = (b - a).normalized, side = new(-axis.y, axis.x);
         for (int i = 0; i <= 144; i++)
         {
@@ -273,6 +302,7 @@ internal sealed class SignArt
 
     private void Branch(Vector2 p, float a, float len, int depth, int salt)
     {
+        stroke++;
         Vector2 end = p + Ray(a) * len;
         Line(p, end, depth + 1, 0); Line(p, end, depth, 2); Line(p + Vector2.left * depth, end, 0, 6);
         if (depth > 0)
@@ -292,6 +322,7 @@ internal sealed class SignArt
     {
         for (int s = -1; s <= 1; s += 2)
         {
+            stroke++;
             int x = 64 + s * 29;
             Line(new(x, 14), new(x, 82), 5, 0);
             Line(new(x, 14), new(x, 82), 4, 2);
@@ -300,6 +331,7 @@ internal sealed class SignArt
                 Line(new(x - 8, 14 + i * 4), new(x + 8, 14 + i * 4), 1, i % 2 == 0 ? 6 : 3);
             for (int j = 0; j < 2; j++)
             {
+                stroke++;
                 int y = 72 + j * 21;
                 int r = 54 - 15 * j;
                 for (int i = 0; i <= r; i++)

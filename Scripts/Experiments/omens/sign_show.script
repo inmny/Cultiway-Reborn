@@ -1,5 +1,6 @@
 // 受控回执与实物投影。录制时用游戏本身的时钟推进，检查模式按相位停帧。
 bool recording=false;
+string captureFolder="";
 var type=T("OpportunityWorld");
 Type Inner(string key)=>type.GetNestedType(key,F);
 object Choice(string kind,string label)=>Enum.Parse(Inner(kind),label);
@@ -40,6 +41,13 @@ async Task Shot(string name,int index)
     if(recording&&selected.Length>0&&!selected.Contains(index)){ signs.Clear();return; }
     var s=signs[signs.Count-1];
     var group=signs.Cast<object>().ToArray();
+    if(captureFolder.Length>0)
+    {
+        var save=await Save();
+        System.IO.Directory.Move(save,System.IO.Path.Combine(captureFolder,index.ToString()));
+        signs.Clear();
+        return;
+    }
     var src=Read(s,"Source");
     var origin=new Vector2(group.Average(g=>(float)Read(Read(g,"Source"),"X")),
         group.Average(g=>(float)Read(Read(g,"Source"),"Y")));

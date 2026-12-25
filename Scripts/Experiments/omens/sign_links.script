@@ -1,5 +1,6 @@
 // 以正式遗府交接人物。主图与洞天各保留一场，检查当地时钟、视觉隔离与跨档支付。
 bool recording=false;
+string captureFolder="";
 var signs=(IList)Read(events,"Signs");
 signs.Clear();
 var type=T("OpportunityWorld");
@@ -56,6 +57,12 @@ long id=(long)Read(main,"Id"),second=(long)Read(local,"Id");
 string Encode(object x)=>Newtonsoft.Json.JsonConvert.SerializeObject(x);
 string plan=Encode(Read(main,"Parts"));
 var body=made.GetComponent<ArtifactAppearance>().GetCacheKey();
+if(captureFolder.Length>0)
+{
+    string copy=System.IO.Path.Combine(captureFolder,"20");
+    System.IO.Directory.Move(snapshot,copy);
+    snapshot=copy;
+}
 await Load(snapshot);
 signs=(IList)Read(events,"Signs");
 main=signs.Cast<object>().Single(x=>(long)Read(x,"Id")==id);

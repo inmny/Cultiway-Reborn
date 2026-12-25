@@ -90,10 +90,10 @@ internal static partial class OmenDrawing
         }
     }
 
-    /// <summary>远景只画区域、显露的门和正在移动的人。取镜头宽度调笔触，不取用角色或地块的新随机数。</summary>
+    /// <summary>远景只画区域、显露的门和正在移动的人。画稿只读地块和世界时钟。</summary>
     internal static void Horizon(MapSpriteEffects pen, OpportunityWorld world, float t)
     {
-        float scale = Mathf.Clamp(World.world.camera.orthographicSize / 36f, 1.25f, 4.5f);
+        const float scale = 1;
         var manager = ModClass.I.SubWorldManager;
         Landmarks(pen, pen, world, t, true);
         // 兴盛的学脉以两页金简记在真实授业地。仅在开宗和年度复核时重建目录。
@@ -160,15 +160,8 @@ internal static partial class OmenDrawing
             var pos = new Vector2(tile.x + .5f, tile.y + .5f);
             if (!SpatialVisualEffects.IsRelevant(pos, 64, true)) continue;
             Color tone = Color.Lerp(Gold, ElementColor(site.Element), .42f);
-            for (int j = 0; j < 3; j++)
-                Arc(pen, pos, scale * (4 + j * .4f), .63f, t * .6f + j * 2.0944f, 1.7f, 10, scale * 1.9f, Fade(tone, .85f));
-            var top = pos + Vector2.up * (6f + Mathf.Sin(t) * .5f) * scale;
-            for (int i = -2; i <= 2; i++)
-                pen.Add(Stream, (pos + top) * .5f + Vector2.right * scale * i * .39f,
-                    new Vector2(scale * (6.5f - Mathf.Abs(i)), scale * .61f), Fade(i == 0 ? Color.white : tone, .84f), Quaternion.Euler(0, 0, 90));
-            pen.Stamp(Star, top, scale * 4f, Gold);
-            if (site.HasItem && ArtifactAppearanceRenderer.GetWorldSprite(site.Treasure) is { } relic)
-                pen.Add(relic, top, scale * 4.6f / Mathf.Max(.01f, relic.bounds.size.magnitude), Color.white);
+            float age = (float)(World.world.getCurWorldTime() - site.Opening);
+            Bloom(pen, pen, pos, site, t, age, Mathf.Clamp01(((float)site.Charge - .6f) * 2.5f), false);
             foreach (var report in site.Reports)
             {
                 var person = World.world.units.get(report.Key);

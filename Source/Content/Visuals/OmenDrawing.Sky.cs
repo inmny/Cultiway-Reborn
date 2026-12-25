@@ -99,7 +99,7 @@ internal static partial class OmenDrawing
 
     private static void Landmarks(MapSpriteEffects low, MapSpriteEffects high, OpportunityWorld world, float t, bool map)
     {
-        float lens = map ? Mathf.Clamp(World.world.camera.orthographicSize / 38, 1, 5) : 1;
+        const float lens = 1;
         UnstableWorlds(low, high, world, t, lens, map);
         foreach (var lot in world.Finds)
         {

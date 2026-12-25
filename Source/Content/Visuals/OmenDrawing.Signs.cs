@@ -1,4 +1,6 @@
 using Cultiway.Core.Visuals;
+using Cultiway.Core.SubWorlds.Runtime;
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Visuals.WorldEffects;
 using PixelFx;
 using UnityEngine;
@@ -16,12 +18,20 @@ internal static partial class OmenDrawing
         internal readonly PixelImage[] Images;
         internal readonly Vector2[] Centers;
         internal readonly Figure[] Plan;
+        internal readonly Passage[] Timing;
+        internal readonly SignAssembly Body;
+        internal readonly SignTerrain Ground;
 
-        internal SignView(Figure[] plan)
+        internal SignView(Sign sign)
         {
+            var plan = sign.Parts;
+            Timing = Passage.Compile(plan);
+            Ground = new SignTerrain(sign);
             Plan = plan;
             Images = new PixelImage[plan.Length];
             Centers = new Vector2[plan.Length];
+            Images[0] = SignArt.Make(sign.Source, plan[0], true, out var owners);
+            Body = new SignAssembly(Images[0], owners, sign.Source, plan[0]);
         }
     }
 
@@ -33,6 +43,7 @@ internal static partial class OmenDrawing
         long focus = manager?.FocusedInstanceId ?? 0;
         double now = World.world.getCurWorldTime();
         Vector2 offset = default;
+        SubWorldGrid grid = null;
         if (focus != 0)
         {
             bool found = false;
@@ -40,6 +51,7 @@ internal static partial class OmenDrawing
                 if (space.InstanceId == focus)
                 {
                     found = true;
+                    grid = space.Grid;
                     offset = manager.WorldBounds(focus).min;
                     now = space.Clock.LocalTime;
                     break;
@@ -52,130 +64,73 @@ internal static partial class OmenDrawing
                 BreakthroughVisualManager.Instance?.Enabled == false) continue;
             var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
             float t = sign.Phase(now);
-            if (t <= 0 || t >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Radius * 3, map)) continue;
+            if (t <= 0 || t >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
             if (sign.Paint is not SignView view || view.Plan != sign.Parts)
-                sign.Paint = view = new SignView(sign.Parts);
-            PaintSign(floor, sky, light, sign, view, at, t, map);
+                sign.Paint = view = new SignView(sign);
+            PaintSign(floor, sky, light, sign, view, at, t, grid);
         }
     }
 
     private static void PaintSign(MapSpriteEffects floor, MapSpriteEffects sky, WorldIllumination light,
-        Sign sign, SignView view, Vector2 foot, float t, bool map)
+        Sign sign, SignView view, Vector2 foot, float t, SubWorldGrid grid)
     {
         float a = SmoothStep(0, 1, t * 7) * SmoothStep(0, 1, (1 - t) * 5);
-        float r = sign.Radius;
-        float overview = SmoothStep(0, 1, InverseLerp(28, 98, World.world.camera.orthographicSize));
-        float span = Lerp(r, Max(21, r * 1.36f), overview);
+        float span = sign.Span;
         var hue = SignArt.Tint(view.Plan.Length > 1 && view.Plan[0].Surface == Patina.Natural ? view.Plan[1].Surface : view.Plan[0].Surface);
         var glow = Color.Lerp(hue, Color.white, .5f);
-        light.Add(foot, Vector2.right, r, r * .72f, Color.white * .76f + hue * .59f, a * .83f);
-        floor.Add(Shade, foot, new Vector2(r * 1.4f, r * .56f), Fade(new Color(.08f, .045f, .13f), a * .7f), Quaternion.identity);
-        float wave = 1 - Pow(1 - t, 5);
-        for (int j = 0; j < 5; j++)
-        {
-            float start = j * 1.25664f;
-            Arc(floor, foot, r * wave * .85f, .43f, start, 1.14f, 8, map ? .26f : .085f, Fade(glow, a * (1 - t) * .75f));
-            if (!map) Arc(floor, foot, r * wave * .81f, .43f, start + .12f, .68f, 6, .045f, Fade(Gold, a * (1 - t)));
-        }
         for (int i = 0; i < view.Plan.Length; i++)
         {
             var part = view.Plan[i];
-            float u = Clamp01((t - part.Lag) / (1 - part.Lag));
-            float open = SmoothStep(0, 1, u * 3);
-            float lift = part.Motion switch
+            var beat = view.Timing[i];
+            if (i == 0)
             {
-                Gesture.Descend => 1.44f - .78f * open,
-                Gesture.Burst => .66f + .16f * Sin(PI * Clamp01(u * 4)),
-                Gesture.Fade => .73f - .45f * u * u,
-                Gesture.Rise => .28f + .47f * SmoothStep(0, 1, u * 1.72f),
-                _ => .65f
-            };
-            if (i == 0) view.Centers[i] = foot + Vector2.up * (span * lift);
-            else
-            {
-                var parent = view.Plan[part.Parent];
-                var pivot = view.Centers[part.Parent];
-                var dir = part.Mount switch
-                {
-                    Port.Tip or Port.Crown => Vector2.up,
-                    Port.Edge => i % 2 == 0 ? Vector2.right : Vector2.left,
-                    Port.Outlet => Vector2.down,
-                    _ => Vector2.zero
-                };
-                view.Centers[i] = pivot + dir * (parent.Size * span * .29f);
-                if (part.Link >= 0 && !map && u > 0)
-                    Filament(sky, view.Centers[part.Link], view.Centers[i], .06f, Fade(glow, a * .45f * open));
+                view.Centers[i] = foot + Vector2.up * (span * beat.Height(t));
+                continue;
             }
+            var pivot = view.Centers[part.Parent];
+            var parent = view.Plan[part.Parent];
+            var axis = part.Parent == 0 ? view.Body.Mount(part.Mount, i % 2 == 0 ? 1 : -1) :
+                part.Mount is Port.Tip or Port.Crown ? Vector2.up * .4f : Vector2.zero;
+            float built = view.Timing[part.Parent].Grow(t);
+            view.Centers[i] = pivot + axis * (parent.Size * span * built);
         }
-        Vector2 top = view.Centers[0];
-        sky.Stamp(Shade, top, span * 1.76f, Fade(hue, a * .52f));
-        for (int j = 0; j < 9; j++)
-        {
-            float s = Sin(j * 4.913f), k = Repeat(t * (1 + j % 3) + j * .341f, 1);
-            var p = Vector2.Lerp(foot, top, k) + Vector2.right * (s * span * (.06f + .39f * Sin(k * PI)));
-            Filament(sky, p, p + Vector2.up * span * .11f, map ? .21f : .06f, Fade(glow, a * .59f * Sin(k * PI)));
-        }
+        var top = view.Centers[0];
+        int detail = FormDetail.Native(new Bounds(foot, Vector3.one * span), World.world.camera);
+        float width0 = view.Plan[0].Size * span;
+        var principal = view.Timing[0];
+        float reveal = principal.Grow(t) * (1 - principal.Leave(t));
+        GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail);
+        sky.Stamp(Shade, top, width0 * 1.48f, Fade(hue, a * .42f * reveal));
         for (int i = view.Plan.Length - 1; i >= 0; i--)
         {
             var part = view.Plan[i];
             var center = view.Centers[i];
-            float u = Clamp01((t - part.Lag) / (1 - part.Lag));
-            if (u <= 0 || map && i > 2) continue;
-            var image = view.Images[i] ??= SignArt.Make(sign.Source, part, i == 0);
-            float open = SmoothStep(0, 1, u * 3.7f), dissolve = SmoothStep(0, 1, (u - .73f) * 3.71f);
-            float extent = part.Motion switch
-            {
-                Gesture.Open => .17f + .83f * open,
-                Gesture.Gather => 1.6f - .73f * open,
-                Gesture.Burst => .1f + .9f * (1 - Pow(1 - u, 11)) + .5f * dissolve,
-                Gesture.Fade => 1 - .32f * u,
-                _ => .8f + .2f * open
-            };
-            float alpha = a * SmoothStep(0, 1, u * 7) * (i == 0 ? .93f : i == 1 ? .9f : .74f);
-            float pulseScale = 1 + .026f * Sin(u * PI * 4);
-            float width = part.Size * span * (.32f + .68f * open) * (1 - .2f * dissolve) * pulseScale;
+            var beat = view.Timing[i];
+            float u = Clamp01((t - beat.Begin) / (beat.End - beat.Begin));
+            if (u <= 0 || u >= 1) continue;
+            float open = SmoothStep(0, 1, beat.Grow(t)), dissolve = beat.Leave(t);
             if (i == 0)
             {
-                if (image.Width < 40) width *= .36f;
-                if (part.Motion == Gesture.Fade)
-                {
-                    width *= 1 - .53f * u * u;
-                    alpha *= 1 - u * .7f;
-                }
-                var gleam = SmoothStep(0, 1, 1 - Abs(u - .31f) * 6);
-                // 边光透过物体外缘，主体只在原位吞吐，不参与环境漂移。
-                sky.Stamp(Shade, center, width * 1.37f, Fade(new Color(.09f, .06f, .17f), alpha * .69f));
-                sky.Stamp(image, center, width * 1.045f, Fade(hue, alpha * .52f));
-                sky.Stamp(image, center, width, Fade(Color.white, alpha));
-                float travel = part.Motion == Gesture.Gather ? 1 - u : u;
-                if (part.Motion == Gesture.Fade) travel = u * u;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    var start = center + Vector2.right * (side * width * .39f);
-                    var prev = start;
-                    for (int k = 1; k <= 22; k++)
-                    {
-                        float v = k / 22f;
-                        var end = Vector2.Lerp(start, foot, v) + new Vector2(side * span * .27f * Sin(v * PI), 0);
-                        float glimmer = Max(0, 1 - Abs(v - travel) * 6);
-                        Filament(sky, prev, end, (.003f + .013f * glimmer) * span, Fade(glow, alpha * (.23f + glimmer * .72f)));
-                        if (glimmer > .84f) sky.Stamp(Star, end, span * .09f, Fade(Gold, alpha));
-                        prev = end;
-                    }
-                }
-                Glint(sky, center + Vector2.up * width * .29f, glow, alpha * gleam, width * .44f);
-                // 只沿轮廓逸散，不改变主体坐标。
-                for (int k = 0; k < 14; k++)
-                {
-                    float age = Repeat(u * 2 + k * .38f, 1);
-                    float theta = k * 2.39996f;
-                    Vector2 start = center + Orbit(theta, width * .37f, .91f);
-                    Vector2 end = start + new Vector2(Cos(theta) * .17f, part.Motion == Gesture.Fade ? -.43f : .31f) * span * age;
-                    sky.Stamp(Star, end, span * .034f, Fade(glow, alpha * Sin(age * PI)));
-                }
+                view.Body.Draw(sky, center, foot, width0, beat, t, glow, a * .97f, detail < 2);
+                Glint(sky, center + view.Body.Crown * width0, glow,
+                    a * Pow(Max(0, 1 - Abs(t - beat.Ready) * 11), 2), width0 * .34f);
                 continue;
             }
-            int count = map ? Min(6, part.Count) : part.Count;
+            float alpha = a * open * (1 - dissolve) * (i == 1 ? .91f : .71f);
+            float width = part.Size * span * (.26f + .74f * open) * (1 - .6f * dissolve);
+            if (detail == 2 && width * World.world.camera.pixelHeight / (2 * World.world.camera.orthographicSize) < 1) continue;
+            var image = view.Images[i] ??= SignArt.Make(sign.Source, part, false, out _);
+            float extent = part.Motion switch
+            {
+                Gesture.Open => .13f + .87f * open,
+                Gesture.Gather => 1.5f - .67f * open,
+                Gesture.Burst => .1f + .9f * (1 - Pow(1 - u, 11)) + .5f * dissolve,
+                Gesture.Fade => 1 - .32f * u,
+                _ => .67f + .33f * open
+            };
+            if (part.Link >= 0 && detail < 2)
+                Filament(sky, view.Centers[part.Link], center, .067f, Fade(glow, alpha * .67f));
+            int count = part.Count;
             float radius = span * extent * (.45f + .09f * (i % 4));
             for (int j = 0; j < count; j++)
             {
@@ -198,22 +153,19 @@ internal static partial class OmenDrawing
                 float sweep = .11f * Sin(u * 7 + j * .45f);
                 float depth = Sin(u * PI * 2 + j * 2.4f);
                 var p = center + delta * radius * (1 + sweep);
-                if (Vector2.Distance(p, top) < span * .36f)
-                    p = top + (p - top).normalized * span * .36f;
+                if (part.Motion is Gesture.Open or Gesture.Burst)
+                    p = Vector2.Lerp(center, p, open);
+                if (part.Motion != Gesture.Fade && part.Motion != Gesture.Burst)
+                    p = Vector2.Lerp(p, foot, dissolve * dissolve);
                 float turn = part.Layout == Spread.Fan ? -x * 79 : part.Layout == Spread.Spiral ? angle * Rad2Deg - 90 : 0;
                 float size = width * (.88f + .19f * Cos(j * 4.1f)) * Min(1, 9f / count);
                 sky.Stamp(image, p, size, Fade(Color.white, alpha * (.8f + .18f * depth)), turn);
-                if (!map && i == 1)
+                if (detail < 2 && i == 1 && (open < 1 || dissolve > 0))
                 {
-                    Vector2 root = foot + new Vector2((p.x - foot.x) * .64f, span * .04f);
-                    Vector2 prev = root;
-                    for (int k = 1; k <= 14; k++)
-                    {
-                        float v = k / 14f;
-                        var next = Vector2.Lerp(root, p, v) + Vector2.right * (Sin(v * PI) * span * .07f * depth);
-                        Filament(sky, prev, next, span * .004f, Fade(glow, alpha * (.28f + .52f * Pow(Max(0, Cos(v * 5 - u * 16)), 5))));
-                        prev = next;
-                    }
+                    var source = part.Motion == Gesture.Gather ? p : foot;
+                    var target = part.Motion == Gesture.Gather ? top : p;
+                    var m = Vector2.Lerp(source, target, open);
+                    Filament(sky, m, Vector2.Lerp(source, target, Max(0, open - .17f)), .062f, Fade(glow, alpha));
                 }
                 if (part.Surface == Patina.Storm && j % 2 == 0)
                 {
@@ -229,16 +181,8 @@ internal static partial class OmenDrawing
                         from = to;
                     }
                 }
-                if (!map && (j + i) % 3 == 0) Glint(sky, p, glow, .57f * alpha, size * .48f);
+                if (detail < 2 && (j + i) % 3 == 0) Glint(sky, p, glow, .57f * alpha, size * .48f);
             }
-        }
-        if (map) return;
-        for (int j = 0; j < 18 + sign.Strength * 7; j++)
-        {
-            float step = Repeat(t * 1.7f + j * .623f, 1), angle = j * 2.4f;
-            var drift = Orbit(angle, span * (.36f + .5f * step), .42f);
-            var point = foot + drift + Vector2.up * (span * step * 1.05f);
-            sky.Stamp(Star, point, span * (.018f + .024f * Sin(j * 7.71f) * Sin(j * 7.71f)), Fade(j % 3 == 0 ? Gold : glow, a * Sin(PI * step)));
         }
     }
 }
