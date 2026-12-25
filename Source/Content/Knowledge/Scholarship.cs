@@ -157,14 +157,24 @@ internal static partial class Scholarship
         var reader = actor.GetExtend();
         if (!reader.HasCultisys<Xian>()) return 0;
         int learned = 0;
+        var acquired = new List<Chapter>();
         foreach (var page in Editions.Remaining(reader, book).ToArray())
         {
-            if (Topic(page)?.Study(reader, page) != true) continue;
+            var topic = Topic(page);
+            bool known = topic?.Known?.Invoke(reader, page) == true;
+            if (topic?.Study(reader, page) != true) continue;
+            if (!known) acquired.Add(page);
             learned++;
             if (reader.sect is { } sect && SectScripturePolicy.CanAccess(actor, book))
                 Tradition.Record(sect, page, actor.id, true);
         }
         if (learned > 0) Inquiry.Observe(reader, Motive.Reading, learned);
+        if (acquired.Count > 0)
+        {
+            // 学习在此之前已经结算。不能因为附带的记事失败重复交付。
+            try { BookVoices.Learned(actor, book, acquired.ToArray()); }
+            catch (Exception error) { ModClass.LogError(error.ToString()); }
+        }
         return learned;
     }
 
@@ -218,11 +228,15 @@ internal static partial class Scholarship
                 copies.Add(copy);
                 Topic(copy).Attach?.Invoke(record, copy);
             }
-            record.AddComponent(new Volume { Chapters = copies.ToArray(), Edition = edition });
+            var contents = copies.ToArray();
+            record.AddComponent(new Volume
+            {
+                Chapters = contents, Edition = edition, Imprint = BookVoices.Sign(actor, contents)
+            });
             // 原版功法提示和道统入口仍从单册书签读取功法。
             if (type == BookTypes.Cultibook) record.AddComponent(new Cultibook(pages[0].Id));
             record.AddComponent(ItemLevel.FromValue(copies.Max(p => p.Rank)));
-            book.data.name = pages.Count > 1 ? Format("Collection", pages[0].Title, pages.Count) : pages[0].Title;
+            book.data.name = BookVoices.Title(contents, edition);
             return book;
         }
         catch (Exception ex)

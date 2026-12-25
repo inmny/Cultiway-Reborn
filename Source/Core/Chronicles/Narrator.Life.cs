@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Cultiway.Core.Language;
 using static Cultiway.Core.Language.Han;
 
 namespace Cultiway.Core.Chronicles;
@@ -260,7 +261,8 @@ public sealed partial class Narrator
         if (entry.Role == Voice.Observer || f.Kind is "War" or "Peace")
         {
             order = Order.Date;
-            return Year(f.At.Year) + "，" + Clause(f, context.View, context.Style, false);
+            string date = joined ? "" : Year(f.At.Year) + "，";
+            return date + Clause(f, context.View, context.Style, false);
         }
         bool same = context.SameTopic(entry);
         if (sentence.Form == Shape.Loss)
@@ -297,15 +299,14 @@ public sealed partial class Narrator
         var context = new Discourse(view, style);
         var paragraphs = new List<Passage>();
         int remaining = 64;
-        var text = new StringBuilder();
-        var evidence = new List<Fact>();
+        var text = new PassageBuilder<Fact>();
         Fact pivot = null;
         int clauses = 0;
         void Finish()
         {
-            if (evidence.Count == 0) return;
+            if (text.Count == 0) return;
             string title = Heading(pivot, view);
-            var segment = new Passage(text.Append('。').ToString(), evidence.ToArray(), title);
+            var segment = new Passage(text.Finish(out var evidence, "。"), evidence, title);
             var paragraph = style == Prose.Life ? WithOrigin(segment, archive, view, ref remaining) : segment;
             paragraphs.Add(paragraph);
             if (paragraph.Origin != null)
@@ -314,8 +315,6 @@ public sealed partial class Narrator
                 context.RelativeTime = true;
                 context.NamedPlace = false;
             }
-            evidence.Clear();
-            text.Clear();
             clauses = 0;
             pivot = null;
         }
@@ -327,8 +326,13 @@ public sealed partial class Narrator
                 var sentence = style == Prose.Brief ? new Statement(rows, i, i + 1, view, Shape.Single) : Prepare(rows, i, view);
                 bool overview = sentence.Form is Shape.Growth or Shape.Conflict or Shape.Journey or Shape.Loss;
                 bool same = context.SameTopic(sentence.First);
-                if (clauses > 0 && (overview || !same || clauses >= 4 ||
-                    style != Prose.Brief && i == 0 && (text.Length > 54 || context.Previous.Last.Major ||
+                // 同一卷连续旁述同年、同地界的事，段首记年，换人仍写全名。
+                bool sharedDate = clauses > 0 && sentence.First.Role == Voice.Observer &&
+                    context.Previous.First.Role == Voice.Observer && context.Previous.Last.At.Year == rows[i].At.Year &&
+                    context.Previous.Last.At.Space == rows[i].At.Space && !string.IsNullOrEmpty(view) &&
+                    rows[i].Role("sect").Key == view && context.Previous.Last.Role("sect").Key == view;
+                if (clauses > 0 && (overview || !same && !sharedDate || clauses >= 4 ||
+                    !sharedDate && style != Prose.Brief && i == 0 && (text.Length > 54 || context.Previous.Last.Major ||
                     sentence.First.Source.At.Year - context.Previous.Last.At.Year > 24))) Finish();
                 var line = Render(sentence, context, clauses > 0, out var order, out bool named, out string word);
                 if (text.Length > 0 && text.Length + line.Length > 105)
@@ -336,14 +340,14 @@ public sealed partial class Narrator
                     Finish();
                     line = Render(sentence, context, false, out order, out named, out word);
                 }
-                if (text.Length > 0 && order != Order.Continue) text.Append('。');
-                text.Append(line);
+                text.Append(line, order == Order.Continue ? "" : "。", rows[i]);
                 context.Accept(sentence, order, named, line);
                 context.PreviousWord = verbs.TryGetValue(sentence.First.Source.Kind, out var terms) ? Array.LastIndexOf(terms, word) - 2 : -1;
+                int sentenceStart = i;
                 for (; i < sentence.End; i++)
                 {
                     if (pivot == null || HistoryOutline.Episode.Weight(rows[i]) >= HistoryOutline.Episode.Weight(pivot)) pivot = rows[i];
-                    evidence.Add(rows[i]);
+                    if (i != sentenceStart) text.Cite(rows[i]);
                 }
                 clauses++;
                 if (overview) Finish();

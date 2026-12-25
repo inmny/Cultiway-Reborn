@@ -77,3 +77,14 @@ Cultiway.Language.Dose.Mild,药性平和。,Its nature is mild.
 Cultiway.Language.Dose.Single,凝聚{0}。,Concentrates {0}.
 Cultiway.Language.Dose.Mix,兼取{0}。,Combines {0}.
 Cultiway.Language.Dose.Effects,{0}。,{0}.
+Cultiway.Sect.Role.None,未定,Undecided
+Cultiway.Sect.Role.NoGrade,无门阶,No rank
+Cultiway.Sect.Role.OuterDisciple,外门弟子,Outer disciple
+Cultiway.Sect.Role.InnerDisciple,内门弟子,Inner disciple
+Cultiway.Sect.Role.DirectDisciple,亲传弟子,Direct disciple
+Cultiway.Sect.Role.NoOffice,无职司,No office
+Cultiway.Sect.Role.Deacon,执事,Deacon
+Cultiway.Sect.Role.Elder,长老,Elder
+Cultiway.Sect.Role.Leader,掌门,Sect leader
+Cultiway.Sect.Role.NoTitle,无头衔,No title
+Cultiway.Sect.Role.Successor,衣钵传人,Successor

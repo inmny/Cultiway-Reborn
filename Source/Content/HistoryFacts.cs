@@ -124,6 +124,15 @@ internal static class HistoryFacts
             major: kind is "Found" or "Succeed" or "Family" or "JoinSect" or "Leave"));
     }
 
+    /// <summary>讲席确有受益者时记人数，不把在场者一概列作弟子。</summary>
+    internal static void Lecture(Actor lecturer, string key, string title, int count)
+    {
+        if (!CanWrite(lecturer) || count <= 0) return;
+        var parties = Context(lecturer);
+        parties.Add(new Witness("book:" + key, title, "work"));
+        WorldChronicle.Book.Append(new Fact(Stamp(lecturer), "Lecture", parties.ToArray(), value: count));
+    }
+
     internal static void Teaching(Actor author, string key, string name, string original, string previous)
     {
         if (!CanWrite(author)) return;

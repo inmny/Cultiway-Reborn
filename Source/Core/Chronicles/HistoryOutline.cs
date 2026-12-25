@@ -22,8 +22,8 @@ public sealed class HistoryOutline
         internal static int Weight(Fact fact) => (fact.Major ? 5 : 0) + (fact.Cause != 0 || fact.Links.Count > 0 ? 1 : 0) +
             (fact.Kind switch
             {
-                "Advance" or "Found" or "Family" or "Succeed" or "Improve" or "End" or "Peace" or "Death" => 4,
-                "Study" or "Compose" or "Forge" or "Repair" or "Recover" or "Inherit" => 2,
+                "Advance" or "Found" or "Family" or "Succeed" or "Improve" or "Revise" or "End" or "Peace" or "Death" => 4,
+                "Study" or "LearnVolume" or "Lecture" or "Publish" or "Annotate" or "Compose" or "Forge" or "Repair" or "Recover" or "Inherit" => 2,
                 _ => 0
             });
 

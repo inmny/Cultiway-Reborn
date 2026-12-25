@@ -82,3 +82,27 @@ Cultiway.Chronicle.Project,完成工程|完成工程|完成了一项公共工程
 Cultiway.Chronicle.Cleanse,祛除不利状态|祛除不利状态|解去身上一重不利状态,was cleansed
 Cultiway.Chronicle.Relief,伤情好转|伤势稍缓|伤势已有所好转,began to recover
 Cultiway.Chronicle.Loot,缴获|缴获|缴获,seized
+Cultiway.Chronicle.Publish,著书|著成|撰成|写成,published
+Cultiway.Chronicle.Revise,修书|修订|增订,revised
+Cultiway.Chronicle.Annotate,笺注|笺注|作注,annotated
+Cultiway.Chronicle.LearnVolume,研读|研读|习读|研习,studied
+Cultiway.Chronicle.Lecture,讲学|讲授|开讲,taught
+Cultiway.Chronicle.Publish.Line,{0}{5}《{1}》，共{3}篇,{0} published {1} ({3} chapters)
+Cultiway.Chronicle.Publish.Sect,门人{0}著《{1}》，凡{3}篇,{0} wrote {1} in {3} chapters
+Cultiway.Chronicle.Publish.Work,此书由{0}撰成，凡{3}篇,{0} wrote this volume of {3} chapters
+Cultiway.Chronicle.Revise.Line,{0}据《{2}》增订成《{1}》,{0} revised {2} as {1}
+Cultiway.Chronicle.Revise.Sect,{0}据《{2}》重订《{1}》,{0} revised {2} as {1}
+Cultiway.Chronicle.Annotate.Line,{0}为《{2}》作注，题为《{1}》,{0} annotated {2} under the title {1}
+Cultiway.Chronicle.Annotate.Sect,{0}为《{2}》作注，成《{1}》,{0} annotated {2} as {1}
+Cultiway.Chronicle.LearnVolume.Line,{0}{5}《{1}》，新习{3}篇,{0} learned {3} chapters from {1}
+Cultiway.Chronicle.LearnVolume.Sect,门人{0}读《{1}》，新习{3}篇,{0} learned {3} chapters from {1}
+Cultiway.Chronicle.LearnVolume.Work,{0}读此书，习得其中{3}篇,{0} learned {3} chapters from this volume
+Cultiway.Chronicle.Lecture.Line,{0}开讲《{1}》，有{3}人学有所获,{0} taught {1} to {3} learners
+Cultiway.Chronicle.Lecture.Sect,{0}在门中讲授《{1}》，有{3}人学有所获,{0} taught {1} to {3} members
+Cultiway.Chronicle.Found.Sect,{0}创立{4},{0} founded {4}
+Cultiway.Chronicle.JoinSect.Sect,{0}拜入本门,{0} joined the sect
+Cultiway.Chronicle.Leave.Sect,{0}离开本门,{0} left the sect
+Cultiway.Chronicle.Succeed.Sect,{0}接任掌门,{0} took over leadership
+Cultiway.WorldLog.SectScriptureContributed.Brief,$sect$ 藏经阁新收《$value$》，由 $actor$ 交存。,$actor$ deposited $value$ in the library of $sect$.
+Cultiway.WorldLog.SectLecture.Brief,$actor$ 在 $sect$ 开讲，$value$。,$actor$ lectured at $sect$ · $value$.
+Cultiway.WorldLog.LectureResult,讲授《{0}》，{1}人有所获,{0} with {1} learners

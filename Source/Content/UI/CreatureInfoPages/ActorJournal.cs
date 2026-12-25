@@ -93,6 +93,8 @@ internal static class ActorJournal
         if (fact.Lead.Key != person) return Atlas.WindowChronicle.EventTitle(fact, person);
         if (fact.Kind == "Wound" && fact.Id == 0) return string.Format(T("SevereWound"), fact.Value);
         if (fact.Kind == "Participate" && fact.Id == 0) return string.Format(T("Participation"), fact.Subject + " · " + fact.Value);
+        if (fact.Role("work") is { Key: { } key, Name: { Length: > 0 } work } && key.StartsWith("volume:", StringComparison.Ordinal))
+            return Atlas.WindowChronicle.EventTitle(fact, person) + " · " + work;
         string subject = fact.Kind switch
         {
             "Granted" or "Failed" or "Advance" => fact.Role("level").Name,

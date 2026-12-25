@@ -238,23 +238,12 @@ public static class ArtifactComposer
         string compositionKey)
     {
         var value = StableHash(compositionKey);
-        StringBuilder builder = new();
-        ArtifactAtomSelection[] nameAtoms = atoms
-            .OrderBy(atom => atom.Atom.category)
-            .ThenByDescending(atom => atom.Strength)
-            .ThenBy(atom => atom.Atom.id, StringComparer.Ordinal)
-            .Take(2)
-            .ToArray();
-        for (int i = 0; i < nameAtoms.Length; i++)
-        {
-            string stem = nameAtoms[i].Atom.PickNameStem(value + i * 37);
-            if (!string.IsNullOrEmpty(stem)) builder.Append(stem);
-        }
-
+        var words = atoms.OrderBy(atom => atom.Atom.category).ThenByDescending(atom => atom.Strength)
+            .ThenBy(atom => atom.Atom.id, StringComparer.Ordinal).Take(2)
+            .Select((atom, i) => atom.Atom.PickNameStem(value + i * 37)).Where(word => !string.IsNullOrEmpty(word))
+            .Distinct(StringComparer.Ordinal);
         var shapeName = shape.PickIngredientNameCandidate(value);
-        if (string.IsNullOrEmpty(shapeName)) shapeName = "器";
-        builder.Append(shapeName);
-        return builder.ToString();
+        return Core.Language.NameParts.Join(Enumerable.Append(words, string.IsNullOrEmpty(shapeName) ? "器" : shapeName).ToArray());
     }
 
     internal static ArtifactAppearance ComposeAppearance(

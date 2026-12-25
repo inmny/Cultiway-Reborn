@@ -15,7 +15,7 @@ internal sealed class ControlledScriptureWriteContext(string[] keys, string dest
 {
     internal readonly string[] Keys = keys;
     internal readonly string Destination = destination;
-    internal string Title, Note;
+    internal string Title, Note, Preface;
     internal long Parent;
     internal BookEdition Edition;
     public void OnOrderFinished(ControlledTaskOrderState state, string reasonLocaleKey) { }
@@ -63,7 +63,9 @@ internal sealed class ScriptureCommandConfigurator : IControlledTaskCommandConfi
         new(request.GetSelections(Source).ToArray(), request.GetSelections(Destination).SingleOrDefault())
         {
             Parent = long.TryParse(request.GetSelections("parent").FirstOrDefault(), out long id) ? id : 0,
-            Note = request.GetSelections("note").FirstOrDefault()
+            Note = request.GetSelections("note").FirstOrDefault(),
+            Preface = request.GetSelections("omitPreface").FirstOrDefault() == "yes" ? "" :
+                request.GetSelections("preface").FirstOrDefault()?.Trim() is { Length: > 0 } text ? text : null
         };
 }
 
@@ -74,7 +76,7 @@ internal static class ScriptureWritingService
     {
         chapters = null;
         shelf = SectScriptureContributionPlanner.Shelves(actor).FirstOrDefault(s => s.Id == context.Destination);
-        if (shelf == null || context.Keys.Length is 0 or > Scholarship.Limit ||
+        if (shelf == null || !Imprint.Allowed(context.Preface) || context.Keys.Length is 0 or > Scholarship.Limit ||
             context.Keys.Distinct().Count() != context.Keys.Length) return false;
         var sources = Scholarship.Sources(actor.GetExtend()).ToDictionary(p => p.Key);
         if (context.Keys.Any(k => string.IsNullOrEmpty(k) || !sources.ContainsKey(k))) return false;
@@ -87,12 +89,12 @@ internal static class ScriptureWritingService
     internal static bool TryWrite(Actor actor, ControlledScriptureWriteContext context, out string reason)
     {
         reason = "Cultiway.ControlledTask.Reason.SourceOrDestinationInvalid";
-        if (!Resolve(actor, context, out var shelf, out var chapters) || !Store(actor, shelf, chapters, context.Title, context.Edition)) return false;
+        if (!Resolve(actor, context, out var shelf, out var chapters) || !Store(actor, shelf, chapters, context.Title, context.Edition, context.Preface)) return false;
         reason = string.Empty;
         return true;
     }
 
-    internal static bool Store(Actor actor, Shelf shelf, Chapter[] pages, string title = null, BookEdition edition = null)
+    internal static bool Store(Actor actor, Shelf shelf, Chapter[] pages, string title = null, BookEdition edition = null, string preface = null)
     {
         if (!shelf.Accepts(pages, edition)) return false;
         if (edition != null) edition.Commentary = !pages.Any(shelf.Adds);
@@ -100,10 +102,17 @@ internal static class ScriptureWritingService
         if (book == null) return false;
         try
         {
-            if (title != null) book.data.name = title;
+            if (!string.IsNullOrWhiteSpace(title)) book.data.name = title;
+            Volume.Signature(book).Preface = preface;
             if (shelf.Destination.StoreBook(actor, book))
             {
-                foreach (var page in pages) KnowledgeRegistry.Register(page, null);
+                // 入藏已交付。记事异常不能再按废稿回收实物。
+                try
+                {
+                    foreach (var page in pages) KnowledgeRegistry.Register(page, null);
+                    BookVoices.Published(actor, book);
+                }
+                catch (Exception error) { ModClass.LogError(error.ToString()); }
                 return true;
             }
         }

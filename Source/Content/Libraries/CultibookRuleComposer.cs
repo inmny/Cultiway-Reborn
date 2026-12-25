@@ -806,7 +806,7 @@ public static class CultibookRuleComposer
         AddNameCandidate(candidates, $"{elementStem}{profileStem}{suffix}");
         AddNameCandidate(candidates, $"{profileStem}{elementStem}{suffix}");
         if (context.PrimaryElement < 0) AddNameCandidate(candidates, $"{profileStem}{suffix}");
-        return candidates.Count > 0 ? candidates[context.Seed % candidates.Count] : "归元功";
+        return NameParts.Pick(candidates, context.Seed, "归元功");
     }
 
     private static string ComposeImprovedName(string originalName, CultibookRuleContext context,
@@ -825,7 +825,7 @@ public static class CultibookRuleComposer
         var candidates = new List<string>();
         AddNameCandidate(candidates, $"{prefix}{core}{suffix}");
         AddNameCandidate(candidates, $"{core}真{suffix}");
-        return candidates.Count > 0 ? candidates[context.Seed % candidates.Count] : "归元真诀";
+        return NameParts.Pick(candidates, context.Seed, "归元真诀");
     }
 
     /// <summary>新著和改作从各自的修炼依据取词。只生成一次定稿，旧功法仍读原文。</summary>
@@ -911,23 +911,13 @@ public static class CultibookRuleComposer
     {
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
         var text = value.Trim().Replace(" ", string.Empty).Replace("（改进版）", string.Empty);
-        while (text.Contains("玄玄")) text = text.Replace("玄玄", "玄");
-        while (text.Contains("元元")) text = text.Replace("元元", "元");
-        while (text.Contains("真真")) text = text.Replace("真真", "真");
-        return text;
+        return NameParts.Collapse(text, "玄元真");
     }
 
     private static string TrimCultibookSuffix(string name)
     {
         var value = NormalizeCultibookName(name);
-        foreach (var suffix in new[] { "真解", "秘典", "功", "诀", "经", "典", "法" })
-        {
-            if (value.EndsWith(suffix, StringComparison.Ordinal))
-            {
-                return value.Substring(0, value.Length - suffix.Length);
-            }
-        }
-        return value;
+        return NameParts.Stem(value, "真解", "秘典", "功", "诀", "经", "典", "法");
     }
 
     private static bool HasStats(BaseStats stats)

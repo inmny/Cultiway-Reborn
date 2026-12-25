@@ -12,6 +12,8 @@ using NeoModLoader.General;
 using strings;
 using UnityEngine;
 
+using Cultiway.Core.Language;
+
 namespace Cultiway.Utils;
 
 internal static class NamingRuleUtils
@@ -224,35 +226,13 @@ internal static class NamingRuleUtils
         text = text.Replace("五灵", "");
         text = text.Replace("普通", "");
         text = text.Replace("修士", "");
-        while (text.Contains("灵灵")) text = text.Replace("灵灵", "灵");
-        while (text.Contains("玄玄")) text = text.Replace("玄玄", "玄");
+        text = NameParts.Collapse(text, "灵玄");
         return string.IsNullOrEmpty(text) ? "灵材" : text;
     }
 
-    internal static string LimitNameLength(string name, int maxLength)
-    {
-        if (string.IsNullOrEmpty(name)) return name;
-        return name.Length <= maxLength ? name : name.Substring(0, maxLength);
-    }
+    internal static string LimitNameLength(string name, int maxLength) => NameParts.Limit(name, maxLength);
 
-    internal static string Pick(int seed, params string[] values)
-    {
-        if (values == null || values.Length == 0) return string.Empty;
-        return values[Math.Abs(seed) % values.Length];
-    }
+    internal static string Pick(int seed, params string[] values) => NameParts.Pick(values, seed);
 
-    internal static int StableHash(string value)
-    {
-        unchecked
-        {
-            var hash = 2166136261u;
-            value ??= string.Empty;
-            for (var i = 0; i < value.Length; i++)
-            {
-                hash ^= value[i];
-                hash *= 16777619u;
-            }
-            return (int)(hash & 0x7fffffff);
-        }
-    }
+    internal static int StableHash(string value) => NameParts.Seed(value);
 }

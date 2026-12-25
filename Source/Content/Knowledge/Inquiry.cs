@@ -162,7 +162,7 @@ internal struct Inquiry : IComponent
         if (page == null || !shelf.Adds(page)) return false;
         var related = Required(actor, page, available).Where(p => p.Key != page.Key).Distinct().ToArray();
         if (related.Length >= Limit) return false;
-        return ScriptureWritingService.Store(actor.Base, shelf, [page, .. related], Format("Treatise", page.Title));
+        return ScriptureWritingService.Store(actor.Base, shelf, [page, .. related]);
     }
 }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 
 namespace Cultiway.Core.Language;
 
@@ -91,6 +90,20 @@ internal sealed class ContentPlan
         foreach (var entry in source.entries) Add(entry.Proof, entry.Phrase, entry.Weight, entry.Section + section);
     }
 
+    /// <summary>选取有依据的第一类材料，不拆开条件和结果。若某种资料不存在，按调用方给出的顺序后移。</summary>
+    internal ContentPlan Focus(params Meaning[] order)
+    {
+        var result = new ContentPlan();
+        foreach (var kind in order)
+        {
+            foreach (var row in entries)
+                if (row.Proof.Kind == kind && !string.IsNullOrEmpty(row.Phrase.Write(WritingStyle.Plain, false)))
+                    result.Add(row.Proof, row.Phrase, row.Weight, row.Section);
+            if (result.Count > 0) return result;
+        }
+        return this;
+    }
+
     /// <summary>先选材，后处理指代。短版放不下时只保留最高优先级事实的紧凑写法。</summary>
     internal LanguageResult Write(WritingStyle style, int budget = int.MaxValue)
     {
@@ -116,14 +129,13 @@ internal sealed class ContentPlan
         }
 
         // 省称只看实际写入的前句，跨段、同名异物和未入选的前句都不能作依据。
-        var result = new StringBuilder();
-        var used = new List<Evidence>();
+        var result = new PassageBuilder<Evidence>();
         int section = -1;
         int free = Math.Max(0, remaining);
         foreach (var i in selected.Keys.OrderBy(i => i))
         {
             var row = entries[i];
-            bool same = used.Count != 0 && row.Section == section && row.Proof.Subject.Same(used.Last().Subject);
+            bool same = result.Count != 0 && row.Section == section && row.Proof.Subject.Same(result.Last.Subject);
             string text = row.Phrase.Write(selected[i], same);
             if (same)
             {
@@ -131,15 +143,9 @@ internal sealed class ContentPlan
                 if (text.Length > complete.Length + free) text = complete;
                 free += complete.Length - text.Length;
             }
-            if (result.Length > 0)
-            {
-                if (section != row.Section) result.Append('\n');
-                else if (!words.Chinese) result.Append(' ');
-            }
-            result.Append(text);
+            result.Append(text, section != row.Section ? "\n" : words.Chinese ? "" : " ", row.Proof);
             section = row.Section;
-            used.Add(row.Proof);
         }
-        return new LanguageResult(result.ToString(), used.ToArray(), terms.ToArray());
+        return new LanguageResult(result.Finish(out var used), used, terms.ToArray());
     }
 }

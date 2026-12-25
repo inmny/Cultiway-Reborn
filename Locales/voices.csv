@@ -1,0 +1,81 @@
+key,cz,en
+Cultiway.Voice.Voices,书话,Voices
+Cultiway.Voice.Tab.Preface,序言,Preface
+Cultiway.Voice.Tab.Notes,心得,Notes
+Cultiway.Voice.Tab.Reviews,评点,Review
+Cultiway.Voice.Tab.Ask,问答,Ask
+Cultiway.Voice.Sect,宗志,Annals
+Cultiway.Voice.Back,返回,Back
+Cultiway.Voice.Edit,题写序言,Preface
+Cultiway.Voice.Automatic,自动作序,Generate
+Cultiway.Voice.Personal,亲笔作序,Write
+Cultiway.Voice.Omit,不作序,Omit
+Cultiway.Voice.Input,写下序言，最多九十六字,Your preface (up to 96 characters)
+Cultiway.Voice.Invalid,请填写序文，或选择自动作序、不作序。,Enter a preface or choose Generate or Omit.
+Cultiway.Voice.NoWords,此卷未留序文。,No preface survives in this copy.
+Cultiway.Voice.NoRecords,尚无读者留下研习这册书的记录。,There are no recorded readers of this copy yet.
+Cultiway.Voice.Unavailable,暂无可请教的同门。,No fellow member is available to answer.
+Cultiway.Voice.Author,{0}  自序,Preface by {0}
+Cultiway.Voice.Year,第 {0} 年,Year {0}
+Cultiway.Voice.Conversation,同门问答,Discussion
+Cultiway.Voice.ReadingNote,读书札记,Reading notes
+Cultiway.Voice.ReadingReview,后学评点,Reader commentary
+Cultiway.Voice.Simulation,据所学拟写 · 不记入史册,Simulated from study · not recorded
+Cultiway.Voice.AskPurpose,问大意,Main idea
+Cultiway.Voice.AskMore,问细节,Details
+Cultiway.Voice.Line,{0}「{1}」,{0} “{1}”
+Cultiway.Voice.Teacher,师父,Teacher
+Cultiway.Voice.Peer,道友,Fellow student
+Cultiway.Voice.EditedTitle,{0}·增订,{0} · Revised
+Cultiway.Voice.AnnotatedTitle,{0}·笺注,{0} · Annotated
+Cultiway.Voice.Guide,{0}详解,Guide to {0}
+Cultiway.Voice.Collection,{0}集解,Collected {0}
+Cultiway.Voice.Miscellany,{0}合编,A collection of {0}
+Cultiway.Voice.Write,今将{0}一法录于此卷。,I have set down the method of {0}.
+Cultiway.Voice.Write.Careful,论{0}，须将其中关节逐一说明。,To explain {0} I shall go through each essential point.
+Cultiway.Voice.Write.Bold,今以{0}为纲，立此一编。,I have built this work around {0}.
+Cultiway.Voice.Write.Modest,我所知有限，仅将{0}一法写在这里。,I offer what little I know of {0}.
+Cultiway.Voice.Write.Direct,本卷只说{0}。,This volume concerns {0}.
+Cultiway.Voice.Collect,平日所学颇杂，今将{0}诸法合为一编。,I have gathered these practices in a single book on {0}.
+Cultiway.Voice.Accompany,另附{0}篇，分别记下{1}之法。,I have included {0} accompanying chapters covering {1}.
+Cultiway.Voice.Revise,此次重订《{0}》，原文有可沿用之处，便不妄改。,In revising {0} I have made the changes set out here.
+Cultiway.Voice.Annotate,我读《{0}》，偶有所解，写在篇旁。旧文一字未改。,I have added notes to {0} and left the text intact.
+Cultiway.Voice.Closing,愿后来读者能循文而习。,I hope these words will guide the next reader.
+Cultiway.Voice.Closing.Careful,读时宜前后参看，切莫只记一端。,Read the parts together before drawing a conclusion.
+Cultiway.Voice.Closing.Bold,愿后来者由此再进一层，另开新法。,May later readers go further and devise new ways.
+Cultiway.Voice.Closing.Modest,未尽之处，还请同道指正。,I welcome corrections from fellow students.
+Cultiway.Voice.Closing.Direct,此中所记，可逐项核验。,Each point can be checked.
+Cultiway.Voice.Read,读过此书，新习{1}篇。我且记下{0}一篇的要处。,I learned {1} chapters. Here is the essential point of {0}.
+Cultiway.Voice.Read.Careful,此番新习{1}篇，先把{0}的要点记清。,I learned {1} chapters and noted the principles of {0}.
+Cultiway.Voice.Read.Bold,此番新学{1}篇。我想在{0}的基础上再作推演。,I learned {1} chapters. I want to explore {0} further.
+Cultiway.Voice.Read.Modest,这一回学了{1}篇。我先从{0}慢慢体会。,I learned {1} chapters. I shall take my time with {0}.
+Cultiway.Voice.Read.Direct,我新学了{1}篇。{0}一篇，所记如下。,I learned {1} chapters. My notes on {0} follow.
+Cultiway.Voice.Review,我读此卷，尤重{0}一篇。,Of the chapters I studied I would single out {0}.
+Cultiway.Voice.Review.Careful,我以为，读{0}须先看清它如何起效。,I would first examine how {0} works.
+Cultiway.Voice.Review.Bold,我看{0}一篇，尚有推演的余地。,For me the best starting point for further work is {0}.
+Cultiway.Voice.Review.Modest,就我读懂的部分而言，{0}最值得细读。,Of the parts I know I would read {0} again.
+Cultiway.Voice.Review.Direct,说到{0}，我只评书中明载的做法。,For {0} I will judge only what the text records.
+Cultiway.Voice.Consider,书中这一句尤须留意——{0},Consider this passage — {0}
+Cultiway.Voice.Advice,后学不妨从这一篇入手。,I would start with this chapter.
+Cultiway.Voice.Advice.Careful,要依样施行，还当逐条核对所需。,Check each requirement before trying it.
+Cultiway.Voice.Advice.Bold,倘能再进一层，便不枉此读。,It would be a pity to stop at imitation.
+Cultiway.Voice.Advice.Modest,这点浅见，聊供同门参看。,I offer this small observation to my peers.
+Cultiway.Voice.Advice.Direct,书中未载的，我不敢断言。,I make no claim beyond the text.
+Cultiway.Voice.Ask,{0}，可否讲讲{1}的要旨？,{0} — what is the main point of {1}?
+Cultiway.Voice.Ask.Modest,{0}，容我请教，{1}该从何处读起？,{0} — may I ask where to begin with {1}?
+Cultiway.Voice.Ask.Bold,{0}，我想在{1}上再下些功夫，敢问要旨何在？,{0} — what should I know before developing {1} further?
+Cultiway.Voice.Ask.Careful,{0}，读到{1}，哪一点最要紧？,{0} — what matters most in {1}?
+Cultiway.Voice.Ask.Direct,{0}，{1}有何用处？,{0} — what is {1} for?
+Cultiway.Voice.AskDetails,{0}，{1}这一篇，有哪些细目要记？,{0} — what details does {1} record?
+Cultiway.Voice.Answer,且看这一节。{0},Consider this passage. {0}
+Cultiway.Voice.Answer.Careful,先看其中关节。{0},Follow the steps in order. {0}
+Cultiway.Voice.Answer.Modest,依我浅见，可从此处着眼。{0},As I understand it you could begin here. {0}
+Cultiway.Voice.Answer.Bold,看准这一点，便好接着推演。{0},This will give you a starting point. {0}
+Cultiway.Voice.Answer.Direct,要处在这里。{0},Here is the point. {0}
+Cultiway.Voice.Details,书中所列如下。{0},The recorded details follow. {0}
+Cultiway.Voice.Motive.Reading,此法起于读书所得。,Reading prompted this work.
+Cultiway.Voice.Motive.Practice,此法由平日施术推求而来。,Practice prompted this work.
+Cultiway.Voice.Motive.Shortage,因配药时缺料，我才有此一番推求。,A shortage of ingredients led me to investigate.
+Cultiway.Voice.Motive.Exhaustion,施术时苦于灵力不继，我便另作推求。,A shortage of energy prompted my inquiry.
+Cultiway.Voice.Motive.Hurt,我因临敌受伤，起意推求此法。,A wound in battle prompted this work.
+Cultiway.Voice.Motive.Defended,见护面承击，我由此推求新法。,A blow against a ward prompted this work.

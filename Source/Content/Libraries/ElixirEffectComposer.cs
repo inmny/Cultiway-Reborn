@@ -152,6 +152,7 @@ public static class ElixirEffectComposer
     {
         if (seed % 3 == 1) return string.Empty;
         var element = GetDominantElement(recipe);
+        if (element?.naming_stems is { Length: > 0 } stems) return NameParts.Pick(stems, seed);
         if (element == SkillSemantics.Element.Iron) return NamingRuleUtils.Pick(seed, "庚金", "玄金", "金");
         if (element == SkillSemantics.Element.Wood) return NamingRuleUtils.Pick(seed, "青木", "生", "木");
         if (element == SkillSemantics.Element.Water) return NamingRuleUtils.Pick(seed, "玄水", "寒", "水");

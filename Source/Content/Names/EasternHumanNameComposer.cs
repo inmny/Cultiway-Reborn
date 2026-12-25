@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Utils;
+using Cultiway.Core.Language;
 
 namespace Cultiway.Content.Names;
 
@@ -53,13 +54,12 @@ internal static class EasternHumanNameComposer
     /// <summary>从词表中随机取一个词；词表为空或缺失返回 null。</summary>
     private static string Pick(List<string> pool, System.Random random = null)
     {
-        return pool is { Count: > 0 } ? pool[random?.Next(pool.Count) ?? Randy.randomInt(0, pool.Count)] : null;
+        return pool is { Count: > 0 } ? NameParts.Pick(pool, random?.Next(pool.Count) ?? Randy.randomInt(0, pool.Count)) : null;
     }
 
     /// <summary>拼接两段名字；任一段为 null 返回 null。</summary>
     private static string Join(string left, string right)
     {
-        if (left == null || right == null) return null;
-        return left + right;
+        return NameParts.Join(left, right);
     }
 }

@@ -135,6 +135,7 @@ internal sealed partial class BookPage : JournalSpread
         abandon.Text.text = Text("Abandon");
         primary = new Tab(Paper, "Primary", 458, 238, 119, 28, null, Submit);
         BuildReading();
+        BuildVoices();
         BuildStudies();
         primary.Button.gameObject.AddComponent<UiBoundPress>();
         secondary.Button.gameObject.AddComponent<UiBoundPress>();
@@ -202,6 +203,7 @@ internal sealed partial class BookPage : JournalSpread
 
     private void Select(int selected)
     {
+        view = View.Pages;
         preview = false;
         opening = mode == Mode.Library && kind == null;
         mapVisible = false;
@@ -252,6 +254,9 @@ internal sealed partial class BookPage : JournalSpread
         diagram.Button.gameObject.SetActive(false);
         directory.Button.gameObject.SetActive(false);
         proof.Button.gameObject.SetActive(false);
+        commentary.gameObject.SetActive(false);
+        voices.Button.gameObject.SetActive(false);
+        editPreface.Button.gameObject.SetActive(false);
         if (ShowStudies(row?.Study)) return;
         var page = row?.Chapters[part];
         var topic = Topic(page);
@@ -311,6 +316,7 @@ internal sealed partial class BookPage : JournalSpread
             draft.Count - originals.Length);
         UiTooltip.Set(notice.gameObject, title.text, notice.text);
         notice.raycastTarget = true;
+        ShowVoices(row);
     }
 
     /// <summary>读实际旗位与刻术画小图。画稿不参与阵法确认。</summary>
@@ -364,6 +370,7 @@ internal sealed partial class BookPage : JournalSpread
             if (!Editions.Available(person, Current.Book)) return;
             var known = new HashSet<string>(Sources(person.GetExtend()).Select(p => p.Key));
             if (Current.Chapters.Any(p => !known.Contains(p.Key))) { notice.text = Text("LearnFirst"); return; }
+            ClearPreface();
             parent = Current.Book.id;
             originals = Current.Chapters;
             draft.Clear();
@@ -411,6 +418,7 @@ internal sealed partial class BookPage : JournalSpread
 
     private void Abandon()
     {
+        ClearPreface();
         parent = 0;
         originals = [];
         draft.Clear();
@@ -424,6 +432,11 @@ internal sealed partial class BookPage : JournalSpread
         if (!Controlled) return;
         if (mode == Mode.Compose)
         {
+            if (draftMode == DraftMode.Personal && (string.IsNullOrWhiteSpace(personal.text) || !Imprint.Allowed(personal.text)))
+            {
+                notice.text = BookVoices.Term("Invalid");
+                return;
+            }
             var sources = Sources(person.GetExtend()).ToDictionary(p => p.Key);
             if (draft.Any(key => !sources.ContainsKey(key))) { notice.text = Text("LearnFirst"); return; }
             var chosen = draft.Select(key => sources[key]).ToArray();
@@ -455,6 +468,8 @@ internal sealed partial class BookPage : JournalSpread
         if (!Controlled || mode != Mode.Compose) return;
         StartOrder(ControlledTaskCommands.WriteBook, new()
         {
+            ["preface"] = [draftMode == DraftMode.Personal ? personal.text : ""],
+            ["omitPreface"] = [draftMode == DraftMode.Omit ? "yes" : "no"],
             ["title"] = [nameField.text], ["parent"] = [parent.ToString()], ["note"] = [comment.text],
             [ScriptureCommandConfigurator.Source] = draft.ToArray(),
             [ScriptureCommandConfigurator.Destination] = [destination]
@@ -489,6 +504,7 @@ internal sealed partial class BookPage : JournalSpread
         section = Section.Observation;
         focus = null;
         person = null;
+        ClearPreface();
         parent = 0;
         originals = [];
         comment.SetTextWithoutNotify("");

@@ -162,7 +162,9 @@ public static class WorldLogUtils
 
     public static void LogSectLecture(Sect sect, Actor lecturer, string cultibookName, int audienceCount)
     {
-        string value = audienceCount > 0 ? $"{cultibookName} x{audienceCount}" : cultibookName;
+        string value = audienceCount > 0
+            ? string.Format(Core.Language.Words.Term("Cultiway.WorldLog.LectureResult"), cultibookName,
+                Core.Language.Words.Current.Count(audienceCount)) : cultibookName;
         LogSect(WorldLogs.LogSectLecture, sect, lecturer, value);
     }
 

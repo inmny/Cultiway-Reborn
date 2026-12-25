@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Libraries;
 using Cultiway.Utils;
+using Cultiway.Core.Language;
 
 namespace Cultiway.Content.Sects;
 
@@ -35,38 +36,9 @@ internal static class SectNameComposer
             AddAtomCandidates(candidates, context, atoms[i], element);
         }
 
-        SectNameCandidate[] ranked = candidates
-            .GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
-            .Select(group => group.OrderByDescending(candidate => candidate.Score).First())
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
-            .ToArray();
-        if (ranked.Length == 0)
-        {
-            throw new InvalidOperationException($"宗门命名没有生成有效候选: signature={context.Signature}");
-        }
-
-        float bestScore = ranked[0].Score;
-        SectNameCandidate[] preferred = ranked
-            .Where(candidate => candidate.Score >= bestScore - 8f)
-            .Take(5)
-            .ToArray();
-        int start = PositiveMod(NamingRuleUtils.StableHash($"{context.Signature}|preferred"), preferred.Length);
-        List<SectNameCandidate> result = new(ranked.Length);
-        for (int i = 0; i < preferred.Length; i++)
-        {
-            result.Add(preferred[(start + i) % preferred.Length]);
-        }
-
-        HashSet<string> added = new(result.Select(candidate => candidate.Name), StringComparer.Ordinal);
-        for (int i = 0; i < ranked.Length; i++)
-        {
-            if (added.Add(ranked[i].Name))
-            {
-                result.Add(ranked[i]);
-            }
-        }
-        return result;
+        var ranked = NameParts.Rank(candidates, c => c.Name, c => c.Score, context.Signature + "|preferred");
+        if (ranked.Length == 0) throw new InvalidOperationException($"宗门命名没有生成有效候选: signature={context.Signature}");
+        return ranked;
     }
 
     internal static bool TryNormalizeCandidate(string rawName, out string name)
@@ -82,7 +54,7 @@ internal static class SectNameComposer
             break;
         }
         if (!hasValidEnding) return false;
-        if (HasAdjacentDuplicate(name)) return false;
+        if (NameParts.Collapse(name) != name) return false;
         return true;
     }
 
@@ -260,23 +232,9 @@ internal static class SectNameComposer
         return 70f;
     }
 
-    private static bool HasAdjacentDuplicate(string name)
-    {
-        for (int i = 1; i < name.Length; i++)
-        {
-            if (name[i] == name[i - 1]) return true;
-        }
-        return false;
-    }
-
     private static float TieBreak(string signature, string id)
     {
         return NamingRuleUtils.StableHash($"{signature}|{id}") % 1000 / 100000f;
-    }
-
-    private static int PositiveMod(int value, int divisor)
-    {
-        return (value & int.MaxValue) % divisor;
     }
 
     private sealed class ScoredAtom

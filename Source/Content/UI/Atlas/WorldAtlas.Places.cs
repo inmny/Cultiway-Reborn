@@ -309,6 +309,9 @@ internal sealed partial class WorldAtlas
                 Add(book.data.name, F("Read", book.data.times_read), choose: openDetail,
                     icon: Visuals.BookArt.Cover(book) ?? Icon("books/book_covers/" + book.data.path_cover), bookId: book.id);
             }
+            Add(Knowledge.BookVoices.Term("Sect"), sect.name, choose: () =>
+                WindowChronicle.Open(new Cultiway.Core.Chronicles.Witness("sect:" + sect.id, sect.name)),
+                icon: CivicArt.Icon("book"));
             SectHistory();
         }
     }

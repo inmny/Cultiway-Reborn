@@ -216,6 +216,7 @@ public sealed class SectLectureSession : ICoordinatedActivitySession
         }
         int taughtCount = SectLectureService.ApplyLecture(lecturer, sect, cultibook, audience);
         if (taughtCount <= 0) return 0;
+        HistoryFacts.Lecture(lecturer, cultibook.id, cultibook.Name, taughtCount);
 
         int contribution = SectTraitRules.GetAffairContributionReward(sect, SectAffairs.LectureCultibook);
         bool contributionApplied = sect.AddContribution(lecturer, contribution);

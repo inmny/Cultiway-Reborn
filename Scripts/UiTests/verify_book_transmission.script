@@ -46,7 +46,9 @@ await Frames(16);
 // __MIXED__ 换为 yes 时另走八类合订与研究资料存读。
 // __EVOLVE__ 换为 yes 时验证自主选题、著书、成派和反制。
 // __COVERS__ 换为 yes 时拍摄八类卷首、合卷、增订与笺注，核对书封、目录和读档。
-bool covers=string.Equals("__COVERS__","yes");
+// __VOICES__ 换为 yes 验证同一卷在成书、研习、增订和不同叙述视角下的表达。
+bool voices=string.Equals("__VOICES__","yes");
+bool covers=voices || string.Equals("__COVERS__","yes");
 bool evolve=string.Equals("__EVOLVE__","yes");
 var map=World.world;
 WorldCalendar.SetDaySeconds(.1f);
@@ -265,7 +267,7 @@ kingdom.setKing(master);city.setLeader(leader,true);
 var house=map.buildings.addBuilding("house_human_0",starting,pCheckForBuild:false);
 house.completeConstruction();house.setKingdom(kingdom);house.updatePosition();
 master.setHomeBuilding(house);student.setHomeBuilding(house);
-var sect=WorldboxGame.I.Sects.newObject();sect.Setup(master);sect.data.name="青衡宗";
+var sect=WorldboxGame.I.Sects.newObject();sect.Setup(master);if(!voices)sect.data.name="青衡宗";
 var campus=new SectResidencePlan{Tile=Tile(5,2)};
 campus.Zones.Add(campus.Tile.zone);SectResidencePlanner.ApplyResidencePlan(sect,master,campus);
 void Recruit(){
@@ -329,6 +331,148 @@ if (covers)
     object[] spells=PagesOf(owner).Where(p=>Key(p,"Kind")=="Spell").ToArray();
     object fire=spells.Single(p=>((Entity)p.GetType().GetField("Skill",bf).GetValue(p))
         .GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID=="v4.fireball");
+if (voices) return await Voices();
+    async Task<object> Voices()
+    {
+        // 只预置作者与弟子的特质、书稿和器物。入藏与研读取正式交付结果。
+        stage="史传与书话";
+        master.addTrait("wise"); student.addTrait("ambitious");
+        var first=Publish(null,"原稿",new[]{Page("Array")}.Concat(spells).ToArray());
+        var study=catalog.GetMethod("Study",bf);
+        int LearnBook(Book volume)=>(int)study.Invoke(null,new object[]{student,volume});
+        Check(LearnBook(first)==6,"新学六篇");
+        var army=Field(original,"Pattern");
+        var update=army.GetType().GetMethod("Copy",bf).Invoke(army,null);
+        update.GetType().GetField("Guard",bf).SetValue(update,true);
+        Check((bool)Run("FinalizePattern",owner,original,(int)Field(original,"Revision"),Field(original,"Work"),update,Page("Array")),"改良");
+        var changed=PagesOf(owner).First(p=>Key(p,"Kind")=="Array" && Key(p,"Id")!=Key(Page("Array"),"Id"));
+        var updated=Publish(null,"增订",new[]{changed}.Concat(spells).ToArray(),first,"此阵攻守共用储灵。");
+        Check(LearnBook(updated)==1&&LearnBook(updated)==0,"增订本只新学一篇");
+        var signed=ChooseDraft(new[]{Page("Plant")});
+        context.GetField("Preface",bf).SetValue(signed,"种此一藤，须记采收之日。来岁看它重生，再来补这一笔。");
+        Check(SubmitDraft(signed),"手写序文");
+        var autograph=map.books.get(sect.Scriptures.BookIds.Last());
+        var empty=ChooseDraft(new[]{Page("Medicine")});
+        context.GetField("Preface",bf).SetValue(empty,"");
+        Check(SubmitDraft(empty),"不作序");
+        var bare=map.books.get(sect.Scriptures.BookIds.Last());
+        var journalType=typeof(Cultiway.UI.WindowNewCreatureInfo);
+        var viewType=asm.GetType("Cultiway.Content.UI.CreatureInfoPages.BookPage");
+        object panel=null;
+        object FieldRead(object obj,string key)=>obj.GetType().GetField(key,bf).GetValue(obj);
+        string TextOf(string name)=>((UnityEngine.UI.Text)FieldRead(panel,name)).text;
+        void ClickTab(object tab)=>((UnityEngine.UI.Button)FieldRead(tab,"Button")).onClick.Invoke();
+        void TapVoice(string name)=>ClickTab(FieldRead(panel,name));
+        async Task Visit(Actor unit,string section){
+            ScrollWindow.hideAllEvent(false);await Frames(5);
+            Config.ui_main_hidden=false;SelectedUnit.select(unit);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(36);
+            journalType.GetMethod("VisitChapter",bf).Invoke(null,new object[]{section,null});
+            await Frames(12);
+            foreach(var popup in UnityEngine.Object.FindObjectsOfType<AchievementPopup>())popup.forceHide();
+            if(section=="BookPage")
+                panel=UnityEngine.Resources.FindObjectsOfTypeAll(viewType).Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+        }
+        async Task ChooseBook(Book volume)
+        {
+            var list=((System.Collections.IList)FieldRead(panel,"visible")).Cast<object>().ToList();
+            int slot=list.FindIndex(r=>FieldRead(r,"Book")==volume);
+            Check(slot>=0,"找不到 "+volume.data.name);
+            viewType.GetMethod("Select",bf).Invoke(panel,new object[]{slot});
+            TapVoice("voices");await Frames(4);
+        }
+        var recorded=new System.Collections.Generic.Dictionary<string,string>();
+        async Task Inspect(int i,string file)
+        {
+            ClickTab(((Array)FieldRead(panel,"readings")).GetValue(i));
+            await Frames(5);
+            string text=TextOf("prose");
+            Check(!string.IsNullOrWhiteSpace(text)&&!text.Contains("Cultiway."),file+" "+text);
+            recorded[file]=text;
+            await Still(file);
+        }
+        await Visit(student,"BookPage");
+        await ChooseBook(first);
+        await Inspect(0,"01-作者序言");
+        await Inspect(1,"02-研读心得");
+        await Inspect(2,"03-后学评点");
+        await Inspect(3,"04-同门问答");
+        Check(TextOf("prose").Contains(master.getName()),"问答缺作者 "+TextOf("prose"));
+        TapVoice("question");await Still("05-追问细节");
+        await ChooseBook(updated);
+        await Inspect(0,"06-增订自序");
+        await Inspect(1,"07-增订心得");
+        await ChooseBook(autograph);await Inspect(0,"08-手写序言");
+        await ChooseBook(bare);
+        string omitted=TextOf("prose");
+        Check(omitted.Contains("未留"),"省序失败 "+omitted);
+        TapVoice("sectHistory");await Frames(60);await Still("09-宗门记事");
+        await Visit(student,"Chronicle");await Frames(24);await Still("10-读者生平");
+        await Visit(master,"Chronicle");await Frames(24);
+        var life=UnityEngine.Resources.FindObjectsOfTypeAll(asm.GetType("Cultiway.Content.UI.CreatureInfoPages.LifeScroll"))
+            .Cast<UnityEngine.Component>().First(x=>x.gameObject.activeInHierarchy);
+        var timeline=(Cultiway.Core.Chronicles.Fact[])FieldRead(life,"facts");
+        int article=Array.FindIndex(timeline,f=>f.Kind=="Revise");
+        Check(article>=0,"作者生平未列出改订");
+        life.GetType().GetMethod("Select",bf).Invoke(life,new object[]{article});
+        await Frames(6);await Still("11-作者生平");
+        ScrollWindow.hideAllEvent(false);await Frames(8);
+        long authorId=master.id,learnerId=student.id,firstId=first.id,signedId=autograph.id,emptyId=bare.id;
+        var path=Path.Combine(output,"voices");Directory.CreateDirectory(path);
+        var ledger=Cultiway.Core.Chronicles.WorldChronicle.Book;
+        var events=ledger.Read("volume:"+firstId);
+        Check(events.Count(f=>f.Kind=="LearnVolume")==1,"阅读次数错误");
+        Check(ledger.Read("volume:"+updated.id).Count(f=>f.Kind=="LearnVolume")==1,"重复研读留下批语");
+        var snapshot=events.Select(f=>f.Id).ToArray();
+        var titleFor=asm.GetType("Cultiway.Content.Knowledge.BookVoices").GetMethod("Title",bf);
+        var volumeType=asm.GetType("Cultiway.Core.Knowledge.Volume");
+        var volumePages=volumeType.GetMethod("Contents",bf).Invoke(null,new object[]{first});
+        Check((string)titleFor.Invoke(null,new[]{volumePages,null})==first.data.name,"书名不稳定");
+        var announcement=new WorldLogMessage(WorldLogs.LogSectScriptureContributed,sect.name,master.getName(),first.data.name);
+        string line=WorldLogs.LogSectScriptureContributed.locale_id.Localize();
+        WorldLogs.LogSectScriptureContributed.text_replacer(announcement,ref line);
+        Check(line.Contains(sect.name)&&line.Contains(master.getName())&&line.Contains(first.data.name),"入藏通知 "+line);
+        recorded["入藏通知"]=line;
+        master.removeTrait("wise");student.removeTrait("ambitious");
+        SaveManager.saveWorldToDirectory(path);World.world.save_manager.loadWorld(path);
+        await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);Config.paused=true;
+        var reader=World.world.units.get(learnerId);
+        await Visit(reader,"BookPage");
+        await ChooseBook(World.world.books.get(firstId));
+        Check(recorded["01-作者序言"]==TextOf("prose"),"读回序文不同 "+TextOf("prose"));
+        ClickTab(((Array)FieldRead(panel,"readings")).GetValue(1));
+        Check(recorded["02-研读心得"]==TextOf("prose"),"读回心得不同 "+TextOf("prose"));
+        await ChooseBook(World.world.books.get(signedId));
+        Check(recorded["08-手写序言"]==TextOf("prose")&&TextOf("prose").Contains("来岁"),"亲笔序文未保存");
+        await ChooseBook(World.world.books.get(emptyId));Check(TextOf("prose")==omitted,"不作序未保存");
+        var restored=Cultiway.Core.Chronicles.WorldChronicle.Book.Read("volume:"+firstId);
+        Check(restored.Select(f=>f.Id).SequenceEqual(snapshot),"读档或打开页面新增记录");
+        ScrollWindow.hideAllEvent(false);await Frames(8);
+        var writer=World.world.units.get(authorId);
+        ControllableUnit.clear(false);ControllableUnit.setControllableCreature(writer);
+        await Visit(writer,"BookPage");
+        ClickTab(((Array)FieldRead(panel,"modes")).GetValue(0));
+        var entries=((System.Collections.IList)FieldRead(panel,"visible")).Cast<object>().ToList();
+        int slot=entries.FindIndex(item=>Key(((Array)FieldRead(item,"Chapters")).GetValue(0),"Kind")=="Plant");
+        Check(slot>=0,"书案缺灵植谱");
+        viewType.GetMethod("Select",bf).Invoke(panel,new object[]{slot});
+        TapVoice("secondary");TapVoice("proof");TapVoice("editPreface");await Frames(6);
+        await Still("12-题写序言");
+        var options=(Array)FieldRead(panel,"options");
+        ClickTab(options.GetValue(1));
+        ((UnityEngine.UI.InputField)FieldRead(panel,"personal")).text=recorded["08-手写序言"];
+        await Frames(3);Check(TextOf("prose")==recorded["08-手写序言"],"手写预览");
+        ClickTab(options.GetValue(2));Check(TextOf("prose")==omitted,"不作序预览");
+        TapVoice("back");
+        ScrollWindow.hideAllEvent(false);await Frames(8);ControllableUnit.clear(false);
+        LocalizedTextManager.instance.setLanguage("en");await Frames(5);
+        await Visit(reader,"BookPage");
+        await ChooseBook(World.world.books.get(firstId));
+        Check(TextOf("prose")!=recorded["01-作者序言"]&&!TextOf("prose").Contains("Cultiway."),"英文序文");
+        await ChooseBook(World.world.books.get(signedId));
+        Check(TextOf("prose")==recorded["08-手写序言"],"切换语言改写手稿");
+        ScrollWindow.hideAllEvent(false);await Frames(8);LocalizedTextManager.instance.setLanguage("cz");
+        return new{recorded, title=World.world.books.get(firstId).data.name, receipts=snapshot, restored=true};
+    }
     // 首版工艺只存工序与投入。去掉观察资料后仍须认回相同的做法。
     var processPage=Page("Process");
     var oldPlan=processPage.GetType().GetMethod("Copy",bf).Invoke(processPage,null);

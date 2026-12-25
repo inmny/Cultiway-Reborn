@@ -50,7 +50,7 @@ Cultiway.Book.Remove,移出书稿,Remove
 Cultiway.Book.Append,编入书稿,Add chapter
 Cultiway.Book.Read,研读此册,Study book
 Cultiway.Book.Publish,著书入藏 · {0} 篇,Publish · {0}
-Cultiway.Book.Name,输入书名，留空按首篇命名,Book title or leave blank
+Cultiway.Book.Name,输入书名，留空按卷中内容拟题,Book title or leave blank
 Cultiway.Book.Practice,按图实践,Use design
 Cultiway.Book.Observe,附体后可操作,Possess to act
 Cultiway.Book.Busy,本册刚被翻阅，稍后再读,Recently read

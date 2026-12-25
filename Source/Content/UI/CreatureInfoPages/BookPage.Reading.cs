@@ -115,7 +115,7 @@ internal sealed partial class BookPage
                 if (preview)
                 {
                     intro = manuscript;
-                    title.text = Say("PreviewName");
+                    title.text = string.IsNullOrWhiteSpace(nameField.text) ? BookVoices.Title(pages, change) : nameField.text;
                     drawing.gameObject.SetActive(true);
                     foreach (var image in strokes) image.enabled = false;
                     foreach (var symbol in symbols) symbol.enabled = false;

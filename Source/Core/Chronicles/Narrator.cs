@@ -28,6 +28,8 @@ public sealed partial class Narrator
 {
     private const string Prefix = "Cultiway.Chronicle.";
     private readonly Dictionary<string, string[]> verbs = new();
+    /// <summary>事件行文随词表冻结，写史时不查询当前世界、人物或译文。</summary>
+    private readonly Dictionary<string, string> frames = new();
     private readonly bool chinese;
     private static Narrator current;
     private static string locale;
@@ -49,8 +51,17 @@ public sealed partial class Narrator
         const string kinds = "Appear Born JoinMaster Study Graduate Failed Advance Granted Create JoinSect Found Succeed Leave End " +
             "Death Kill Wound Craft Forge Alchemy Borrow Claim Give Return Offer Damage Repair Inherit Improve Enter Exit " +
             "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
-            "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot";
-        foreach (string kind in kinds.Split(' ')) verbs.Add(kind, Words.Forms(Prefix + kind));
+            "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot " +
+            "Publish Revise Annotate LearnVolume Lecture";
+        foreach (string kind in kinds.Split(' '))
+        {
+            verbs.Add(kind, Words.Forms(Prefix + kind));
+            foreach (string form in new[] { ".Line", ".Sect", ".Work" })
+            {
+                string pattern = Words.Term(Prefix + kind + form);
+                if (pattern.Length > 0) frames.Add(kind + form, pattern);
+            }
+        }
     }
 
     /// <summary>用当前语言的动词查询事实类型，不同文风共享同一索引。</summary>
@@ -98,6 +109,13 @@ public sealed partial class Narrator
         string place = f.Role("place").Name;
         string teacher = f.Role("teacher").Name;
         string recipient = f.Role("recipient").Name;
+        // 对同一条记录选择当前卷所需的主语，身份一律按当时的对象键匹配。
+        string form = viewpoint != null && f.Role("sect").Key == viewpoint ? ".Sect" :
+            viewpoint != null && f.Role("work").Key == viewpoint ? ".Work" : ".Line";
+        if (frames.TryGetValue(f.Kind + form, out string pattern) ||
+            form != ".Line" && frames.TryGetValue(f.Kind + ".Line", out pattern))
+            return string.Format(pattern, name, obj.Trim('《', '》'), f.Role("original").Name?.Trim('《', '》'),
+                chinese ? Han.Amount(f.Value) : f.Value.ToString(), f.Role("sect").Name, verb).Trim();
         if (!chinese) return $"{subject} {verb} {obj}".Trim();
         if (viewpoint != null && viewpoint != f.Lead.Key)
         {
@@ -193,16 +211,23 @@ public sealed partial class Narrator
     {
         var sorted = events is Fact[] single && single.Length <= 1 ? single :
             events.OrderBy(f => f.At.Time).ThenBy(f => f.Id).ToArray();
+        if (style != Prose.Annals && viewpoint?.StartsWith("sect:", StringComparison.Ordinal) == true)
+        {
+            var matters = sorted.Where(f => f.Lead.Key == viewpoint || frames.ContainsKey(f.Kind + ".Sect")).ToArray();
+            if (matters.Length > 0) sorted = matters;
+        }
         if (style == Prose.Brief && !string.IsNullOrEmpty(viewpoint)) sorted = Highlights(sorted, viewpoint);
         if (chinese && style != Prose.Annals && !string.IsNullOrEmpty(viewpoint))
             return Life(sorted, viewpoint, style, archive);
         // 天下列表的游标严格按一条一行推进。编年始终保留全名、日期和动作。
         var passages = new Passage[sorted.Length];
+        var line = new PassageBuilder<Fact>();
         for (int i = 0; i < sorted.Length; i++)
         {
             var f = sorted[i];
             string date = chinese ? f.At.Year + "年，" : $"Year {f.At.Year} · ";
-            passages[i] = new Passage(date + Clause(f, viewpoint, style, false) + (chinese ? "。" : "."), new[] { f });
+            line.Append(date + Clause(f, viewpoint, style, false), "", f);
+            passages[i] = new Passage(line.Finish(out var proof, chinese ? "。" : "."), proof);
         }
         return passages;
     }

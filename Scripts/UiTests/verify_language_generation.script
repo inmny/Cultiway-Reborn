@@ -47,4 +47,12 @@ string Passage(string secondKey,int budget)
 }
 string joined=Passage("a",80), distinct=Passage("b",80), brief=Passage("a",8);
 if(joined==distinct||!distinct.EndsWith(brief)||brief.Contains("同名篇"))throw new Exception(joined+" / "+distinct+" / "+brief);
-return new{same,changed,terms,evidence=evidence.Length,action=Field("Text"),joined,distinct,brief};
+// 同名取高分，近选顺序不受输入先后干扰，分数较低的备用名仍可顺延。
+var rank=Lang("NameParts").GetMethod("Rank",flags).MakeGenericMethod(typeof(string));
+var pool=new[]{"青甲1","青乙8","青甲9","青丙0","青丁7"};
+string[] Rank(string[] input)=>(string[])rank.Invoke(null,new object[]{
+    input,(Func<string,string>)(x=>x.Substring(0,2)),(Func<string,float>)(x=>x[2]-'0'),"test"});
+var choices=Rank(pool);
+if(choices.Length!=4||!choices.Contains("青甲9")||choices.Last()!="青丙0"||
+    !choices.SequenceEqual(Rank(pool.Reverse().ToArray())))throw new Exception("拟名次序不稳定");
+return new{same,changed,terms,evidence=evidence.Length,action=Field("Text"),joined,distinct,brief,choices};

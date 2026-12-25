@@ -1,4 +1,5 @@
 using Cultiway.Abstract;
+using Cultiway.Core.Language;
 using NeoModLoader.General;
 
 namespace Cultiway.Content;
@@ -49,13 +50,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         LogCultisysLevelup.path_icon = "cultiway/icons/iconCultivation";
         LogCultisysLevelup.color = Toolbox.color_log_warning;
         LogCultisysLevelup.group = HistoryGroups.Cultivations.id;
-        LogCultisysLevelup.text_replacer = (WorldLogMessage message, ref string text) =>
-        {
-            text = message.special1;
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 2);
-            AssetManager.world_log_library.updateText(ref text, message, "$realm$", 3);
-        };
-
+        Bind(LogCultisysLevelup, null, "$actor$", "$realm$");
         SetupSectLog(LogSectFounded, "Cultiway.WorldLog.SectFounded", "cultiway/icons/iconSect", Toolbox.color_log_good);
         SetupSectLog(LogSectDomainOpened, "Cultiway.WorldLog.SectDomainOpened", "cultiway/icons/iconSect",
             Toolbox.color_log_good);
@@ -71,11 +66,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         LogDemonAscension.path_icon = "cultiway/icons/iconCultivation";
         LogDemonAscension.color = Toolbox.color_log_warning;
         LogDemonAscension.group = HistoryGroups.Cultivations.id;
-        LogDemonAscension.text_replacer = (WorldLogMessage message, ref string text) =>
-        {
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 1);
-            AssetManager.world_log_library.updateText(ref text, message, "$daemon$", 2);
-        };
+        Bind(LogDemonAscension, "$actor$", "$daemon$");
 
         SetupCultivationActorLog(LogBalefulWindTribulationStarted,
             "Cultiway.WorldLog.BalefulWindTribulationStarted", Toolbox.color_log_warning);
@@ -115,11 +106,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         asset.path_icon = iconPath;
         asset.color = color;
         asset.group = HistoryGroups.Cultivations.id;
-        asset.text_replacer = (WorldLogMessage message, ref string text) =>
-        {
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 1);
-            AssetManager.world_log_library.updateText(ref text, message, "$value$", 2);
-        };
+        Bind(asset, "$actor$", "$value$");
     }
 
     private static void SetupCultivationActorLog(WorldLogAsset asset, string localeId, UnityEngine.Color color)
@@ -128,8 +115,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         asset.path_icon = "cultiway/icons/element_root/entropy";
         asset.color = color;
         asset.group = HistoryGroups.Cultivations.id;
-        asset.text_replacer = (WorldLogMessage message, ref string text) =>
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 1);
+        Bind(asset, "$actor$");
     }
 
     private static void SetupPossessionLog(WorldLogAsset asset, string localeId, UnityEngine.Color color)
@@ -138,11 +124,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         asset.path_icon = "cultiway/icons/achievements/nascent_soul_formed";
         asset.color = color;
         asset.group = HistoryGroups.Cultivations.id;
-        asset.text_replacer = (WorldLogMessage message, ref string text) =>
-        {
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 1);
-            AssetManager.world_log_library.updateText(ref text, message, "$host$", 2);
-        };
+        Bind(asset, "$actor$", "$host$");
     }
 
     private static void SetupSectLog(WorldLogAsset asset, string localeId, string iconPath, UnityEngine.Color color)
@@ -151,11 +133,20 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         asset.path_icon = iconPath;
         asset.color = color;
         asset.group = HistoryGroups.Sects.id;
+        Bind(asset, "$sect$", "$actor$", "$value$");
+    }
+
+    /// <summary>原版负责颜色和定位。按已登记的角色套用通知短句，旧消息缺少短句时沿用原文。</summary>
+    private static void Bind(WorldLogAsset asset, params string[] roles)
+    {
         asset.text_replacer = (WorldLogMessage message, ref string text) =>
         {
-            AssetManager.world_log_library.updateText(ref text, message, "$sect$", 1);
-            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 2);
-            AssetManager.world_log_library.updateText(ref text, message, "$value$", 3);
+            string key = asset.locale_id;
+            if (roles[0] == null) text = message.special1;
+            var brief = Words.Term(key + ".Brief");
+            if (brief.Length > 0) text = brief;
+            for (int i = 0; i < roles.Length; i++)
+                if (roles[i] != null) AssetManager.world_log_library.updateText(ref text, message, roles[i], i + 1);
         };
     }
 }

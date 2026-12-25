@@ -30,11 +30,27 @@ internal sealed class Chapter
     }
 }
 
+/// <summary>成书时留下的署名信息。序文为空串表示作者选择不作序，缺省则按事实生成。</summary>
+internal sealed class Imprint
+{
+    public string Manner, Role, Motive, Preface;
+    public int Year;
+    internal const int Limit = 96;
+    internal static bool Allowed(string text) => text == null || text.Length <= Limit &&
+        !text.Any(c => char.IsControl(c) || c is '<' or '>');
+}
+
 /// <summary>顺序即目录。同一主题的更完整记录可以补入原有馆藏。</summary>
 internal struct Volume : IComponent
 {
     public Chapter[] Chapters;
     public BookEdition Edition;
+    public Imprint Imprint;
+
+    /// <summary>老书缺署名信息时不能用作者晚年身份补写早年序言。</summary>
+    internal static Imprint Signature(Book book) =>
+        book != null && !book.isRekt() && ModClass.I.BookExtendManager.Has(book) &&
+        ModClass.I.BookExtendManager.Get(book).E.TryGetComponent(out Volume volume) ? volume.Imprint : null;
 
     internal static BookEdition Printing(Book book) =>
         book != null && !book.isRekt() && ModClass.I.BookExtendManager.Has(book) &&

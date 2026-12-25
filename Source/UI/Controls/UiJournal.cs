@@ -177,7 +177,7 @@ internal sealed class UiJournal
                 if (body.preferredHeight > area.rect.height) break;
                 if (!Core.Language.Words.Current.Chinese || !body.cachedTextGeneratorForLayout.lines.Any(line =>
                     line.startCharIdx > 0 && line.startCharIdx < body.text.Length &&
-                    "，。；、：！？）》".Contains(body.text[line.startCharIdx]))) return;
+                    "，。；、：！？）》」』”’".Contains(body.text[line.startCharIdx]))) return;
                 if (fallback == 0) fallback = size;
             }
             if (fallback > size) break;

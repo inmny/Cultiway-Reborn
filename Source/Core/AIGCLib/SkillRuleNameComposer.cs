@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text;
+using Cultiway.Core.Language;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Core.Skills.Components;
@@ -439,7 +439,6 @@ internal static class SkillRuleNameComposer
             _ => -40f
         };
 
-        if (HasAdjacentDuplicate(name)) score -= 18f;
         if ((features & NameCandidateFeatures.PrimaryModifier) != 0) score += 18f;
         if ((features & NameCandidateFeatures.SecondaryModifier) != 0) score += 12f;
         if ((features & NameCandidateFeatures.Element) != 0) score += 4f;
@@ -450,39 +449,9 @@ internal static class SkillRuleNameComposer
         return score;
     }
 
-    private static bool HasAdjacentDuplicate(string name)
-    {
-        for (var i = 1; i < name.Length; i++)
-        {
-            if (name[i] == name[i - 1]) return true;
-        }
-
-        return false;
-    }
-
-    private static string PickCandidate(List<NameCandidate> candidates, SkillNamingContext context)
-    {
-        var distinct = candidates
-            .GroupBy(candidate => candidate.Name)
-            .Select(group => group.OrderByDescending(candidate => candidate.Score).First())
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
-            .ToArray();
-        if (distinct.Length == 0) return "法术";
-
-        var bestScore = distinct[0].Score;
-        var pool = distinct
-            .Where(candidate => candidate.Score >= bestScore - 8f)
-            .Take(5)
-            .ToArray();
-        var index = PositiveMod(NamingRuleUtils.StableHash($"{context.Signature}|name-candidate"), pool.Length);
-        return pool[index].Name;
-    }
-
-    private static int PositiveMod(int value, int divisor)
-    {
-        return (value & int.MaxValue) % divisor;
-    }
+    private static string PickCandidate(List<NameCandidate> candidates, SkillNamingContext context) =>
+        NameParts.Rank(candidates, item => item.Name, item => item.Score,
+            context.Signature + "|name-candidate").FirstOrDefault()?.Name ?? "法术";
 
     private static SkillNamingModifier CreateNamingModifier(IModifier modifier)
     {
@@ -579,24 +548,10 @@ internal static class SkillRuleNameComposer
     {
         name = NormalizeName(name);
         if (string.IsNullOrEmpty(name)) return "法术";
-        return name.Length <= MaxNameLength ? name : name.Substring(0, MaxNameLength);
+        return NameParts.Limit(name, MaxNameLength);
     }
 
-    private static string NormalizeName(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
-        var text = name.Trim();
-        text = text.Replace(" ", string.Empty);
-
-        var builder = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (i > 0 && text[i] == text[i - 1]) continue;
-            builder.Append(text[i]);
-        }
-
-        return builder.ToString();
-    }
+    private static string NormalizeName(string name) => NameParts.Collapse(name?.Replace(" ", ""));
 
     private static float TieBreak(string signature, string id)
     {

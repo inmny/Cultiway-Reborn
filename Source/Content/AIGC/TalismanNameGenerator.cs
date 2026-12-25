@@ -16,7 +16,7 @@ public class TalismanNameGenerator : PromptNameGenerator<TalismanNameGenerator>
 
     protected override string GetDefaultName(string[] param)
     {
-        return param[0] + "符";
+        return Core.Language.NameParts.Join(Core.Language.NameParts.Stem(param[0], "符"), "符");
     }
 
     [Hotfixable]
