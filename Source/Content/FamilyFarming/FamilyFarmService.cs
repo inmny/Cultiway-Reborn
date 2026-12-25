@@ -72,7 +72,7 @@ public static partial class FamilyFarmService
     }
 
     /// <summary>换世界后丢弃地块、人物和临时加工引用。</summary>
-    public static void Clear() { states.Clear(); works.Clear(); world = null; }
+    public static void Clear() { states.Clear(); works.Clear(); occupants.Clear(); world = null; }
 
     /// <summary>首次读取时从本村存档恢复索引。</summary>
     /// <param name="city">当前世界中的村庄。</param>
@@ -190,7 +190,8 @@ public static partial class FamilyFarmService
         foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray())
         {
             var actor = World.world.units.get(id);
-            if (actor == null) works.Remove(id);
+            if (actor == null) Forget(id);
+            else if (works[id].Expires < Core.WorldCalendar.Today) Release(actor);
             else if (!actor.isAlive() || actor.city != city || actor.ai.task != ActorTasks.FamilyFarmWork) Release(actor);
         }
         foreach (var actor in city.units)
@@ -235,7 +236,7 @@ public static partial class FamilyFarmService
     /// <param name="city">正在消亡的村庄。</param>
     public static void Remove(City city)
     {
-        foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray()) works.Remove(id);
+        foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray()) Forget(id);
         states.Remove(city.id);
     }
 }

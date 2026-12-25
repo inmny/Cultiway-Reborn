@@ -58,11 +58,14 @@ public static class FamilyCropCalendar
 
     /// <summary>成熟并到了对应月份才能收割，内城最后收获由退耕规则另行判断。</summary>
     /// <param name="crop">准备收割的作物。</param>
-    public static bool Ready(Building crop)
+    public static bool Ready(Building crop) => ReadyAt(crop, Date.getCurrentMonth());
+
+    /// <summary>已到场工作按可信完工月份复核，普通查询使用当前月份。</summary>
+    internal static bool ReadyAt(Building crop, int month)
     {
         if (crop?.asset.wheat != true || !crop.isUsable()) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return crop.component_wheat.isMaxLevel();
-        return (Season(crop) != 0 || crop.component_wheat.isMaxLevel()) && InSeason(crop, Date.getCurrentMonth());
+        return (Season(crop) != 0 || crop.component_wheat.isMaxLevel()) && InSeason(crop, month);
     }
     /// <summary>按月龄更新原版外观，不再使用原版每级五十秒的生长速度。</summary>
     /// <param name="crop">原版麦类建筑。</param>

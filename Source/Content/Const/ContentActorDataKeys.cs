@@ -5,13 +5,13 @@ namespace Cultiway.Content.Const;
 public static class ContentActorDataKeys
 {
     /// <summary>
-    /// 单次普通闭关修炼剩余时间
+    /// 普通与环境闭关共用的剩余天数
     /// </summary>
-    public const string CultivateTime_float = "cw.content.cultivate_time";
+    public const string CultivateDays = "cw.content.cultivate_days";
     /// <summary>
-    /// 魔法冥想单轮闭关剩余时间（秒）；-SecPerMonth 表示未开始
+    /// 魔法冥想单轮闭关剩余天数，零表示未开始
     /// </summary>
-    public const string MagicMeditateTime_float = "cw.content.magic_meditate_time";
+    public const string MagicMeditateDays = "cw.content.magic_meditate_days";
     /// <summary>
     /// 野外闭关修炼结束的世界时间
     /// </summary>

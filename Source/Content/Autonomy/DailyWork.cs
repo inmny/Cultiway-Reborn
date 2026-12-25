@@ -80,10 +80,10 @@ internal static partial class DailyWork
         }
         var plan = PersonalPlans.Main.Get(owner);
         if (detail == DecisionDetail.Scheduled)
-            plan.Reconsider = Core.Performance.SimulationTime.DiagnosticTime + 5 + actor.id % 7;
+            plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
-        bool reserved = turn % 5 is 0 or 2;
+        bool reserved = !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);

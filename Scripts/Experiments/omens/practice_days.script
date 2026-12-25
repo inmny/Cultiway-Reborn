@@ -1,0 +1,57 @@
+await Load(@"__SAMPLE__");
+var a=World.world.units.getSimpleList().First(person=>person.asset.civ && person.isAdult());
+var w=World.world;
+var clock=T("Autonomy.WorkClock");
+var step=new object();
+double Take(object work,double cap=30)=>(double)clock.GetMethod("TakeDays",F).Invoke(null,new object[]{a,work,cap});
+WorldCalendar.SetDaySeconds(.1f);
+double origin=w.getCurWorldTime();
+Check(Take(step)==0,"首拍");
+w.map_stats.world_time+=1;
+WorldCalendar.SetDaySeconds(.4f);
+w.map_stats.world_time+=4;
+double cross=WorldCalendar.MonthsSince(origin)*30;
+Check(Math.Abs(cross-20)<.001,"跨日长");
+Check(Math.Abs(Take(step)-20)<.001 && Take(step)==0,"同刻重复");
+w.map_stats.world_time+=8;
+Check(Take(new object())==0 && Take(step)==0,"重新到岗");
+w.map_stats.world_time+=4;
+Check(Take(step,2)==2,"超出余量");
+var info=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.ActorAI.ActivityProgress");
+var progress=Activator.CreateInstance(info,true);
+Put(progress,"Since",2d);Put(progress,"Days",30d);
+Check((double)Call(progress,"Completed",1d)==0 && (double)Call(progress,"Completed",8d)==6 &&
+    (double)Call(progress,"Completed",45d)==30,"活动截断");
+var e=Human(a.current_tile,0,"明远");
+var t=e.Base.current_tile;
+var gains=new List<float>();
+foreach(float len in new[]{.1f,.4f,6f})
+foreach(int n in new[]{1,2,4,12})
+{
+    WorldCalendar.SetDaySeconds(len);
+    e.GetCultisys<Xian>().wakan=0;
+    WorldWakanService.SetClean(t.tile_id,10000f);
+    for(int part=0;part<n;part++){
+        var ctx=new CultivationTriggerContext(e,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,30*len/n);
+        Check(CultivateMethods.TryDispatch(in ctx),"功法未执行");
+    }
+    gains.Add(e.GetCultisys<Xian>().wakan);
+}
+Check(gains.Min()>0 && gains.Max()<=1.02*gains.Min(),"分段差异 "+string.Join(",",gains));
+var plan=Activator.CreateInstance(T("Autonomy.PersonalPlan"),F,null,new object[]{a},null);
+Put(plan,"offered",1);
+Call(plan,"FinishRound",a,false);
+for(int i=0;i<20;i++){Put(plan,"offered",1);Call(plan,"FinishRound",a,false);}
+Check(!(bool)Read(plan,"TrainingDue"),"反复选工");
+w.map_stats.world_time+=121*WorldCalendar.DaySeconds;
+Check((bool)Read(plan,"TrainingDue"),"过期修炼");
+var user=a.GetExtend();
+if(a.asset.id=="human"){
+    T("Autonomy.PopulationRegister").GetMethod("GrantGift",F).Invoke(null,new object[]{a,33u});
+    Check(!user.HasCultisys<Xian>() && user.HasElementRoot(),"赐福越过体系");
+    if(!user.HasCultisys<Knight>()){
+        Check((bool)typeof(Cultisyses).GetMethod("AdmitXian",F).Invoke(null,new object[]{user,true}),"师传入道");
+        Check(!(bool)typeof(Cultisyses).GetMethod("AdmitXian",F).Invoke(null,new object[]{user,true}),"重复师传");
+    }
+}
+return new{cross,gains,trained=user.HasCultisys<Xian>(),first=1,last=6};

@@ -7,6 +7,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.FamilyFarming;
 using Cultiway.Content.VillageDuties;
 using Cultiway.Core;
+using Cultiway.Const;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Autonomy;
@@ -65,11 +66,13 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>计算只读取本批冻结的编号和数值，成员区间在提交阶段才允许改变。</summary>
-    private readonly struct Household(Cohort row, int year, int workAge)
+    private readonly struct Household(Cohort row, int year, int workAge, double today)
     {
         internal readonly int Age = year - row.Year, Adult = row.Adult, Life = row.Lifespan;
         internal readonly int People = row.People, Wounds = row.Wounds;
         internal readonly bool Fed = row.Shortfall == 0;
+        /// <summary>生育资格在主线程冻结，工作线程不读取世界日历。</summary>
+        internal readonly bool Rested = row.RecoveryDay <= today;
         internal readonly bool CanProvide = !WorldLawLibrary.world_law_hunger.isEnabled() ||
             row.Level >= SimGlobals.m.nutrition_cost_new_baby || World.world.subspecies.get(row.Subspecies)?.needs_food != true;
         internal readonly bool Occupied = row.HasDeadline || row.Invalid || row.PoisonTicks > 0;
@@ -89,7 +92,7 @@ internal static partial class PopulationRegister
         {
             if (row.Occupied) return;
             Labour = row.Eligible && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
-            Fertile = row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
+            Fertile = row.Rested && row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
             var births = new FortuneMembers(interval, row.Species, month, 1, seed, fortune);
             School = new FortuneMembers(128, row.Species, month, 2, seed, fortune);
@@ -117,7 +120,8 @@ internal static partial class PopulationRegister
         var output = new Work[input.Length];
         long month = book.Month;
         long seed = World.world.map_stats.life_dna;
-        for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year, workAge);
+        double today = Math.Min(WorldCalendar.Today, (month + 1d) * TimeScales.DaysPerMonth);
+        for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year, workAge, today);
         PersonBatch.Compute(input.Length, 128, lanes, (start, end) =>
         {
             for (int i = start; i < end; i++) output[i] = new Work(input[i], month, seed, fortune);
@@ -246,8 +250,13 @@ internal static partial class PopulationRegister
             var ordinary = new MemberSample(16, Mix(child.Subspecies, book.Month, 7));
             var newborn = child.Units[0];
             OpportunityWorld.Current.Newborn(city.getTile(), newborn.First, newborn.End, child.Subspecies,book.Month);
-            for (long id = newborn.First; id < newborn.End && (rarePlaces > 0 || places > 0); id++)
+            // 只抽取一段有界的显化候选，不能在没有空位或罕见资质时扫描亿人。
+            long length = newborn.End - newborn.First;
+            long budget = Math.Min(length, 4096L * rarePlaces + 32L * places);
+            long first = budget < length ? Mix(newborn.First, book.Month, 31) % length : 0;
+            for (long n = 0; n < budget && (rarePlaces > 0 || places > 0); n++)
             {
+                long id = newborn.First + (first + n) % length;
                 bool gifted = child.PersonalSeed(id) % 2048 == 0 ||
                     Core.Components.Qiyun.Potential(World.world.map_stats.life_dna,id) >= 180;
                 if (gifted ? rarePlaces == 0 : places == 0 || ordinary.Offset(id) != 0) continue;

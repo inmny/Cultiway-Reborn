@@ -1,10 +1,11 @@
 """同档对照。只观测正式批次，改动倍速与日长，不指定产量、出生或配对。"""
 import argparse
+import json
 from pathlib import Path
 from natural import trace, run
 
 
-def survey(text, multiplier, students=0, failure_year=0):
+def survey(text, multiplier, students=0, failure_year=0, activities=False):
     source = trace(text,students=students).replace('scale.multiplier = 150;', f'scale.multiplier = {multiplier};')
     source = source.replace('using Cultiway.Core;', '''using Cultiway.Core;
 using Cultiway.Content.FamilyFarming;
@@ -70,9 +71,52 @@ ExperimentSession session = null;''').replace('    Record();\n    var scene', ''
             }
             reportAt+=WorldCalendar.DaySeconds*360;'''.replace('__YEAR__',str(failure_year)))
         source=source.replace('new {portals,villages','new {stressed,portals,villages')
+    if activities:
+        source = source.replace('    Survey.subject=world.', """
+    var systems=typeof(Cultiway.Content.Cultisyses);
+    hooks.Patch(AccessTools.Method(systems,"ApplyQiCirculation"),postfix:Watch("Circulate"));
+    hooks.Patch(AccessTools.Method(systems,"CreateFoundationEmbryo"),postfix:Watch("Foundation"));
+    hooks.Patch(AccessTools.Method(typeof(City),"increaseMigrants"),prefix:Watch("Immigrant"));
+    hooks.Patch(AccessTools.Method(typeof(WorldBehaviourActions),"updateMigrants"),prefix:Watch("ImmigrationCheck"));
+    hooks.Patch(AccessTools.Method(typeof(BabyHelper),"babyMakingStart"),prefix:Watch("Expect"));
+    hooks.Patch(AccessTools.Method(typeof(BabyMaker),"makeBabyFromPregnancy"),prefix:Watch("Deliver"));
+    hooks.Patch(AccessTools.Method(typeof(BabyMaker),"makeBaby"),postfix:Watch("Born"));
+    var registry=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister");
+    hooks.Patch(AccessTools.Method(registry,"RecordBirths"),prefix:Watch("Enroll"));
+    hooks.Patch(AccessTools.Method(registry,"RecordDeaths"),prefix:Watch("Remove"));
+    Survey.subject=world.""")
     return source + '''
 public static class Survey
 {
+    // 只记录本次游戏中正式完成的事件，避免把年末存量、灵植和妖兽计入居民突破数。
+    static readonly Dictionary<long,double> pregnancies=new();
+    public static void Immigrant()=>Count(jobs,"migrants.arrived");
+    public static void ImmigrationCheck()=>Count(jobs,"migrants.draws");
+    public static void Circulate(ActorExtend __0){
+        if(__0.Base.asset.civ)Count(jobs,"civilian.circulate");
+    }
+    public static void Foundation(ActorExtend __0){
+        if(!__0.Base.asset.civ)return;
+        Count(jobs,"civilian.foundation");
+        Count(jobs,"civilian.foundation.age."+__0.Base.getAge());
+    }
+    public static void Expect(Actor __0){
+        if(__0.asset.civ)pregnancies[__0.id]=World.world.getCurWorldTime();
+    }
+    public static void Deliver(Actor __0){
+        if(!__0.asset.civ||!pregnancies.TryGetValue(__0.id,out var start))return;
+        Count(jobs,"gestation.days."+System.Math.Round(30*WorldCalendar.MonthsSince(start),2));
+        pregnancies.Remove(__0.id);
+    }
+    public static void Born(Actor __result){
+        if(__result?.asset?.civ==true)Count(jobs,"civilian.liveBirth");
+    }
+    public static void Enroll(int __0)=>Change("civilian.enrolledBirth",__0);
+    public static void Remove(int __0)=>Change("civilian.enrolledDeath",__0);
+    static void Change(string key,int amount){
+        jobs.TryGetValue(key,out var prior);
+        jobs[key]=checked(prior+amount);
+    }
     public static long subject;
     public static int decays,food;
     public static Dictionary<string,int> jobs=new(),deaths=new();
@@ -83,6 +127,7 @@ public static class Survey
     public static void Metabolism(Actor __instance){if(ExperimentSession.Current!=null&&__instance.id==subject)decays++;}
     public static void Death(Actor __instance,AttackType pType){
         if(ExperimentSession.Current==null||!__instance.asset.civ)return;
+        pregnancies.Remove(__instance.id);
         Count(deaths,pType.ToString());
         if(pType==AttackType.Other){
             var source=AccessTools.Field(typeof(Actor),"attackedBy").GetValue(__instance) as BaseSimObject;
@@ -103,6 +148,26 @@ public static class Survey
 '''
 
 
+def activity_summary(result):
+    """用实际发生的事件核对普查变化。保留未解释差额，不能把它并入出生。"""
+    run = result['run']
+    counts = result['jobs']
+    samples = run['samples']
+    start = int(samples[0]['values']['population'])
+    end = int(samples[-1]['values']['population'])
+    born = counts.get('civilian.liveBirth', 0) + counts.get('civilian.enrolledBirth', 0)
+    died = sum(result['deaths'].values()) + counts.get('civilian.enrolledDeath', 0)
+    immigrants = counts.get('migrants.arrived', 0)
+    picked = counts.get('Harvest', 0)
+    attempts = picked + counts.get('fail:Harvest', 0)
+    return dict(start=start, end=end, births=born, deaths=died, newcomers=immigrants,
+                unexplained=end - start - born - immigrants + died,
+                immigrationChecks=counts.get('migrants.draws', 0),
+                layers=counts.get('civilian.circulate', 0), foundations=counts.get('civilian.foundation', 0),
+                harvests=picked, attempts=attempts, harvestRate=picked / attempts if attempts else None,
+                milled=result['food'], steps=run['steps'], seconds=run['realSeconds'], p95=run['p95'])
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('sample', type=Path)
@@ -111,6 +176,7 @@ if __name__ == '__main__':
     cli.add_argument('multiplier', type=int)
     cli.add_argument('years', type=int)
     cli.add_argument('--name', default='default')
+    cli.add_argument('--activities', action='store_true', help='追踪居民周天、筑基、妊娠、出生与外来移民')
     cli.add_argument('--fixed', action='store_true')
     cli.add_argument('--students',type=int,default=0,help='额外受控条件，复用自然天象实验的初始修士')
     cli.add_argument('--failure-year',type=int,default=0,help='受控实验，指定年将动物最多的一处根空间健康降到百分之四')
@@ -120,7 +186,10 @@ if __name__ == '__main__':
     plan = dict(mode='prepared',seconds=args.years*360*args.day,daySeconds=args.day,timeout=3600,
                 sample=360*args.day,detail=2,save=True,largeStep=not args.fixed,fixedStep=args.fixed,
                 seed=66534,speed='x40')
-    result=run(plan,args.sample,args.output,args.name,setup=lambda s:survey(s,args.multiplier,args.students,args.failure_year))
+    result=run(plan,args.sample,args.output,args.name,setup=lambda s:survey(s,args.multiplier,args.students,args.failure_year,args.activities))
+    if args.activities:
+        (args.output / 'activities.json').write_text(
+            json.dumps(activity_summary(result), ensure_ascii=False, indent=2), encoding='utf8')
     (args.output/'conditions.txt').write_text(f"students={args.students}\nfailure_year={args.failure_year}\n",encoding='utf8')
     (args.output/'speed.txt').write_text(str(args.multiplier),encoding='utf8')
     print(result['closing'],result['run']['steps'],result['decays'],result['deaths'],result['food'],

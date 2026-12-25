@@ -151,7 +151,7 @@ internal static partial class PopulationRegister
             WorldLawLibrary.world_law_civ_migrants.isEnabled() && state.Hall > 0 && state.Storehouse > 0)
         {
             var origin = Local(home);
-            var row = origin.Residents.Find(r => r.People > 0 && !r.HasDeadline && r.PoisonTicks == 0 && r.Shortfall == 0 && r.Wounds == 0 && current / 12 + 1 - r.Year >= r.Adult);
+            var row = origin.Residents.Find(r => r.People > 0 && !r.HasDeadline && r.RecoveryDay <= WorldCalendar.Today && r.PoisonTicks == 0 && r.Shortfall == 0 && r.Wounds == 0 && current / 12 + 1 - r.Year >= r.Adult);
             if (row != null)
             {
                 int n = Math.Min(3, Math.Min(free, row.People));

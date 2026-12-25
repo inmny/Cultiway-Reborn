@@ -31,27 +31,28 @@ public class BehMagicMeditate : BehCityActor
         var max_spirit = pObject.stats[BaseStatses.MaxSpirit.id];
         var talent_multiplier = Mathf.Exp(ae.GetComponent<ValuableTalent>().DivineSense);
 
-        pObject.data.get(ContentActorDataKeys.MagicMeditateTime_float, out var time, -TimeScales.SecPerMonth);
+        pObject.data.get(ContentActorDataKeys.MagicMeditateDays, out var time, 0f);
 
         // 未开始本轮闭关：随机闭关时长 = (等级+1) × 随机(1~3) 月
-        if (time <= -TimeScales.SecPerMonth)
+        if (time <= 0f)
         {
             time = (magic.CurrLevel + 1)
                    * Randy.randomFloat(MagicSetting.MeditateSessionMinMonths, MagicSetting.MeditateSessionMaxMonths)
-                   * TimeScales.SecPerMonth;
+                   * TimeScales.DaysPerMonth;
         }
 
         if (time > 0)
         {
-            float elapsed = System.Math.Min(time, Autonomy.WorkClock.Take(pObject, this));
-            time -= elapsed;
+            float days = (float)Autonomy.WorkClock.TakeDays(pObject, this, time);
+            time -= days;
+            float elapsed = days * TimeScales.SecPerDay;
 
             // 主动冥想按精神力容量计算基础收益，先天神识只作为天赋乘子。
             float daily = max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier *
                           (pObject.isBaby() ? .35f : 1f) / 30f;
             if (magic.spirit < max_spirit)
             {
-                float gain = ActivityProgress.Gain(magic.spirit, max_spirit, daily, elapsed / TimeScales.SecPerDay);
+                float gain = ActivityProgress.Gain(magic.spirit, max_spirit * (pObject.isBaby() ? .8f : 1f), daily, days);
                 magic.spirit += gain;
                 if (gain > 0f)
                 {
@@ -68,16 +69,16 @@ public class BehMagicMeditate : BehCityActor
             if (magic.spirit >= max_spirit * (pObject.isBaby() ? .8f : 1f) - 0.1f)
             {
                 Autonomy.WorkClock.End(pObject);
-                pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, -TimeScales.SecPerMonth);
+                pObject.data.set(ContentActorDataKeys.MagicMeditateDays, 0f);
                 return BehResult.Continue;
             }
 
             if (time > 0f)
             {
-                pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, time);
+                pObject.data.set(ContentActorDataKeys.MagicMeditateDays, time);
                 float cap = max_spirit * (pObject.isBaby() ? .8f : 1f);
                 Autonomy.WorkClock.Track(pObject, "cultivation", nameof(Magic), nameof(Magic.spirit),
-                    ContentActorDataKeys.MagicMeditateTime_float, time, daily, cap);
+                    ContentActorDataKeys.MagicMeditateDays, time, daily, cap);
                 pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
@@ -85,7 +86,7 @@ public class BehMagicMeditate : BehCityActor
         }
 
         // 本轮闭关时长用尽，等待 job 循环开启下一轮随机闭关
-        pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, -TimeScales.SecPerMonth);
+        pObject.data.set(ContentActorDataKeys.MagicMeditateDays, 0f);
         Autonomy.WorkClock.End(pObject);
         ActorActions.EndActivity(pObject, ActorActionId.Meditate);
         return BehResult.Continue;

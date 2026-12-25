@@ -15,5 +15,8 @@ internal readonly struct CalendarInterval(double start, double end)
     }
 
     /// <summary>经过的实际日历天数。</summary>
+    /// <summary>仅取有效在岗区间与剩余工量的交集。暂停和倒时没有收益。</summary>
+    internal double Worked(double remaining) => Math.Min(Days, Math.Max(0, remaining));
+
     internal double Days => Math.Max(0, end - start);
 }

@@ -137,6 +137,9 @@ internal static partial class PopulationRegister
     {
         /// <summary>与原版状态管理器共用模拟秒截止时间，只有带计时状态的个人才分配。</summary>
         public Dictionary<string, double> Timers;
+        /// <summary>生育休整按世界日保存。仅从实体退回的个人有值。</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double RecoveryDay;
         /// <summary>下一次视觉脉冲相对到期时刻的偏移，切换世界时两者同步平移。</summary>
         public Dictionary<string, double> VisualOffsets;
     }
@@ -144,12 +147,18 @@ internal static partial class PopulationRegister
     /// <summary>重新归档时用本次状态替换旧票据，已解除的增益不会复发。</summary>
     private static void SaveTimers(Actor actor, Cohort row)
     {
+        row.RecoveryDay = 0;
         row.Timers = null;
         row.VisualOffsets = null;
         foreach (var status in actor.getStatuses())
         {
-            row.Timers ??= new();
             double remaining = status.getRemainingTime();
+            if (status.asset.id == "afterglow")
+            {
+                row.RecoveryDay = WorldCalendar.Today + remaining / WorldCalendar.DaySeconds;
+                continue;
+            }
+            row.Timers ??= new();
             row.Timers[status.asset.id] = World.world.getCurWorldTime() + remaining;
             if (status.asset.action == null) continue;
             row.VisualOffsets ??= new();
@@ -160,6 +169,8 @@ internal static partial class PopulationRegister
     /// <summary>只有仍然有效的状态才占用原版状态槽。</summary>
     private static void ResumeTimers(Actor actor, Cohort row)
     {
+        if (row.RecoveryDay > WorldCalendar.Today)
+            actor.addStatusEffect("afterglow", (float)((row.RecoveryDay - WorldCalendar.Today) * WorldCalendar.DaySeconds), false);
         if (row.Timers == null) return;
         double now = row.LocalTime;
         foreach (var pair in row.Timers)

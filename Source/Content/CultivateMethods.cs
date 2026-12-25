@@ -663,7 +663,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         RecordSettledPractice(in context, method, efficiency, requested, result);
     }
 
-    /// <summary>按实际地块和原兑换率结算；凝神只提高持续主动吐纳的每次抽取量。</summary>
+    /// <summary>按实际地块、经过时间和原兑换率结算，凝神只提高主动吐纳的速率。</summary>
     /// <param name="context">本次实际修炼触发。</param>
     /// <param name="efficiency">原功法和灵根的效率。</param>
     /// <param name="resource">本次使用的实际地块资源。</param>
@@ -689,6 +689,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             if (focus.TryGetComponent(out StatusOverwriteStats stats) && stats.stats != null)
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
+        // 标准与环境主动修炼均按每月六份吐纳折算。植物净化、战斗等触发仍沿用自己的计量。
+        if (active) baseline *= 6f * context.ElapsedSeconds / TimeScales.SecPerMonth;
         requested = baseline * (1f + bonus);
         // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
         if (Testing.SimulationLab.Active != null)

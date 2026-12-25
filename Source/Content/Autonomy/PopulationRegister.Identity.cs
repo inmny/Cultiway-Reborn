@@ -221,7 +221,7 @@ internal static partial class PopulationRegister
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
-        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan);
+        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan, person.Study >= 6);
         else if (!restored && person.Seed % 2048 == 0) GrantGift(member, person.Seed);
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
@@ -286,12 +286,15 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>只在有执行者接手后正式入道，已付净灵只转交一次。</summary>
-    private static void Initiate(Actor person, uint seed, float stored)
+    private static void Initiate(Actor person, uint seed, float stored, bool taught = false)
     {
         var owner = person.GetExtend();
         if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(Affinity(seed)));
-        if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+        if (taught) Cultisyses.AdmitXian(owner, true);
+        else Cultisyses.RecheckAvailableCultisyses(owner);
         owner.MarkCultiwayStatsDirty();
-        if (stored > 0) CultivationSettlementService.GainWakan(owner, stored);
+        if (stored <= 0) return;
+        if (owner.HasCultisys<Xian>()) CultivationSettlementService.GainWakan(owner, stored);
+        else if (person.current_tile != null) WorldWakanService.AddClean(person.current_tile.tile_id, stored);
     }
 }

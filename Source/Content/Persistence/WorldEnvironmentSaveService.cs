@@ -23,6 +23,7 @@ internal static class WorldEnvironmentSaveService
     internal static void Initialize()
     {
         var world = ModClass.I.WorldSaves.World;
+        Autonomy.FamilyCalendar.Register(world);
         FortuneWorld.Initialize(ModClass.I.WorldSaves);
         Core.Chronicles.WorldChronicle.Initialize(ModClass.I.WorldSaves);
         world.Register(new SaveSection<MapBox, WorldHistorySaveData>("world-history", "世界历史与灵气潮汐", 1,

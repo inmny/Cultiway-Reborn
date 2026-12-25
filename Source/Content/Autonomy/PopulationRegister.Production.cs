@@ -107,13 +107,13 @@ internal static partial class PopulationRegister
         {
             if (tile.zone != zone || !tile.Type.farm_field || tile.Type.block || !VillageDutyService.SafeWorkSite(city, tile)) continue;
             book.Fields++;
-            if (initial == 0 || tile.isTargeted() || book.Stores == 0 || !tile.isSameIsland(city.getTile())) continue;
+            if (initial == 0 || FamilyFarmService.FieldBusy(tile) || book.Stores == 0 || !tile.isSameIsland(city.getTile())) continue;
             if (tile.building is { } crop)
             {
                 if (!crop.asset.wheat || !crop.isUsable() || crop.current_tile != tile) continue;
                 int quantity = FamilyFarmService.Yield(crop);
                 area += quantity;
-                if (shifts <= 0 || quantity <= 0 || !FamilyFarmService.Harvestable(state, tile, crop)) continue;
+                if (shifts <= 0 || quantity <= 0 || !FamilyFarmService.Harvestable(state, tile, crop, month)) continue;
                 int space = (int)Math.Min(int.MaxValue, Math.Max(0, capacity - book.Grain - book.Flour));
                 int received = FamilyFarmService.Reap(crop, null, space, ref shifts);
                 if (received <= 0) continue;

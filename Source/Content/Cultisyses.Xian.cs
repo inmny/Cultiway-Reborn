@@ -214,13 +214,16 @@ public partial class Cultisyses
     }
 
     /// <summary>按仙道的种族、灵根和设置约束，为尚未修仙的角色接入仙道。</summary>
-    private static bool TryAcquireXian(ActorExtend ae)
+    private static bool TryAcquireXian(ActorExtend ae) => AdmitXian(ae, false);
+
+    /// <summary>已实际传授的道统可以跨种族入道，仍须有灵根且不能兼修骑士。</summary>
+    internal static bool AdmitXian(ActorExtend ae, bool taught)
     {
         if (ae.HasCultisys<Xian>() || !ae.HasElementRoot()) return false;
         if (ae.HasCultisys<Knight>()) return false; // 骑士与修仙互斥
-        if (!GetAvailableCultisysIds(ae).Contains(nameof(Xian))) return false;
+        if (!taught && !GetAvailableCultisysIds(ae).Contains(nameof(Xian))) return false;
         ElementRoot elementRoot = ae.GetElementRoot();
-        if (!ContentSetting.AllXian && elementRoot.Type == ModClass.L.ElementRootLibrary.Common) return false;
+        if (!taught && !ContentSetting.AllXian && elementRoot.Type == ModClass.L.ElementRootLibrary.Common) return false;
 
         ae.NewCultisys(Xian);
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Xian.id, ae, ref ae.GetCultisys<Xian>());

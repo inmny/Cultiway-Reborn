@@ -36,7 +36,7 @@ public static partial class FamilyFarmService
 
     internal static bool Sow(WorldTile tile, int units, int season = 0, int age = 0)
     {
-        if (units <= 0 || !tile.Type.farm_field || tile.hasBuilding() || tile.isOnFire()) return false;
+        if (units <= 0 || occupants.ContainsKey(Cell(tile)) || !tile.Type.farm_field || tile.hasBuilding() || tile.isOnFire()) return false;
         var crop = World.world.buildings.addBuilding("wheat", tile);
         if (crop == null) return false;
         FamilyCropCalendar.Register(crop, season, age);
@@ -71,7 +71,7 @@ public static partial class FamilyFarmService
     /// <summary>麦株只从这里核销。背包和城仓共用末批肥料、剩余容量和工次，不让半批消耗整株。</summary>
     internal static int Reap(Building crop, Actor worker, int limit, ref int shifts)
     {
-        if (crop?.asset.wheat != true || !crop.isUsable()) return 0;
+        if (crop?.asset.wheat != true || !crop.isUsable() || crop.current_tile == null || occupants.ContainsKey(Cell(crop.current_tile))) return 0;
         int bundle = Bundle(crop), available = Yield(crop);
         int amount = Crafting.Workload.Deliverable(available, limit, shifts, bundle);
         if (amount == 0) return 0;
@@ -87,13 +87,13 @@ public static partial class FamilyFarmService
     }
 
     /// <summary>统一检查收获资格。退耕田只允许最后一茬，仓储和背包均须实收。</summary>
-    internal static bool Harvestable(FarmState state, WorldTile tile, Building crop)
+    internal static bool Harvestable(FarmState state, WorldTile tile, Building crop, int month = 0)
     {
         if (crop?.asset.wheat != true || !crop.isUsable() || crop.current_tile != tile ||
             !crop.component_wheat.isMaxLevel() || Yield(crop) == 0) return false;
         int cell = Cell(tile);
         if (state.Data.Retiring.TryGetValue(cell, out long final)) return final == crop.id;
-        return FamilyCropCalendar.Ready(crop) && (!IsPrivate(state.City) ||
+        return FamilyCropCalendar.ReadyAt(crop, month == 0 ? Date.getCurrentMonth() : month) && (!IsPrivate(state.City) ||
             state.Land.ContainsKey(cell) && CanFarm(state, tile));
     }
 
@@ -169,7 +169,7 @@ public static partial class FamilyFarmService
         {
             var tile = Tile(cell); var crop = tile.building;
             if (tile.zone?.city != actor.city || crop?.asset.wheat != true || !crop.isUsable() ||
-                !tile.isSameIsland(actor.current_tile) || tile.isTargeted() && !tile.isTargetedBy(actor) ||
+                !tile.isSameIsland(actor.current_tile) || FieldBusy(tile, actor) ||
                 RailTrackRoutePlanner.IsReservedForTrack(tile)) continue;
             bool retired = state.Data.Retiring.TryGetValue(cell, out long id) && id == crop.id;
             if (harvest ? !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :

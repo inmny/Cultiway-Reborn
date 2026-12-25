@@ -1,0 +1,63 @@
+await Load(@"__SAMPLE__");
+var w=World.world;
+var a=w.units.getSimpleList().First(x=>x.asset.civ&&x.isAdult()&&x.getMaturationTimeMonths()>0 && !x.hasAnyStatusEffect());
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] v)=>registry.GetMethod(key,F).Invoke(null,v);
+var days=new List<float>();
+foreach(float len in new[]{.1f,.4f,6f}){
+    WorldCalendar.SetDaySeconds(len);
+    days.Add(a.getMaturationTimeSeconds()/len);
+}
+Check(days[0]>0 && days.Max()-days.Min()<.01,"物种孕期");
+WorldCalendar.SetDaySeconds(.1f);
+a.addAfterglowStatus();
+var rest=a.getStatusesDict()["afterglow"];
+double restDays=rest.getRemainingTime()/WorldCalendar.DaySeconds;
+Check(Math.Abs(restDays-30*a.asset.months_breeding_timeout)<.01,"生育休整");
+var entry=AssetManager.decisions_library.get("sexual_reproduction_try");
+a.setDecisionCooldown(entry);
+Check(a.isDecisionOnCooldown(entry.decision_index,entry.cooldown),"刚刚尝试");
+w.map_stats.world_time+=1;
+var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F),true);
+Record("SaveTimers",a,row);
+var json=Newtonsoft.Json.JsonConvert.SerializeObject(row);
+row=Newtonsoft.Json.JsonConvert.DeserializeObject(json,row.GetType());
+WorldCalendar.SetDaySeconds(.4f);
+Check(Math.Abs(rest.getRemainingTime()/.4-(restDays-10))<.01,"改历中的休整");
+var b=w.units.getSimpleList().First(x=>x!=a&&x.asset.civ&&x.isAdult()&&!x.hasAnyStatusEffect());
+Record("ResumeTimers",b,row);
+Check(Math.Abs(b.getStatusesDict()["afterglow"].getRemainingTime()-rest.getRemainingTime())<.01,"还原剩余天数");
+a.addStatusEffect("pregnant",a.getMaturationTimeSeconds());
+Check(!(bool)Record("TimersOnly",a),"妊娠不能交给只读计时器");
+WorldCalendar.SetDaySeconds(6);
+double after=a.getStatusesDict()["pregnant"].getRemainingTime()/6;
+Check(Math.Abs(after-days[0])<.01,"改历中的妊娠");
+w.map_stats.world_time+=6*(entry.cooldown*6+1);
+Check(!a.isDecisionOnCooldown(entry.decision_index,entry.cooldown),"日历冷却");
+var id=a.id;
+var due=a.getStatusesDict()["pregnant"].getRemainingTime();
+var saved=await Save();
+await Load(saved);
+var loaded=World.world.units.get(id);
+var status=loaded.getStatusesDict()["pregnant"];
+Check(Math.Abs(status.getRemainingTime()-due)<.01,"妊娠剩余时间未保存");
+Check(!loaded.hasStatus("afterglow")||loaded.getStatusesDict()["afterglow"].getRemainingTime()<=.001,"休整不应延长");
+var births=World.world.map_stats.creaturesBorn;
+World.world.map_stats.world_time+=due+1;
+World.world.statuses.checkLists();
+var paused=World.world.isPaused();
+Put(World.world,"_is_paused",false);
+Config.paused=false;
+try
+{
+    World.world.statuses.update(0f);
+    var delivered=World.world.map_stats.creaturesBorn-births;
+    World.world.statuses.update(0f);
+    Check(delivered>0&&World.world.map_stats.creaturesBorn-births==delivered,"读档后未分娩或重复分娩");
+    return new{first=10,last=12,days,restDays,after,due,delivered};
+}
+finally
+{
+    Config.paused=true;
+    Put(World.world,"_is_paused",paused);
+}
