@@ -104,7 +104,7 @@ internal abstract class InkProjectile(InkPattern pattern, SpellSkin skin) : Spel
         Vector2 at = InkPose.Project(volume.Centre);
         var pose = new InkPose(at, x, y, frame.Age, 1, frame.DetailScale, world.Seed + frame.Seed);
         if (!world.Paint(pattern, pose, skin.Color)) return;
-        world.Paint(skin.Texture, pose, skin.Color);
+        world.Paint(skin.Texture, pose, skin.Color, decoration: true);
         if (Config.shadows_active)
             world.Shade.Shadow(volume.Centre, volume.Half.y, volume.Half.x, .68f, volume.Forward);
     }

@@ -19,12 +19,17 @@ internal sealed partial class WorldSpellBrush
     private List<Echo> echoes;
 
     /// <summary>将本拍的局部坐标交给所属场地，施法源只负责确定出口。</summary>
-    internal bool Paint(InkPattern pattern, in InkPose pose, in Pigment color, float margin = .4f) =>
-        Cast.Batch?.Ink.Add(this, pattern, pose, color, margin) == true;
+    internal bool Paint(InkPattern pattern, in InkPose pose, in Pigment color, float margin = .4f, bool decoration = false) =>
+        Cast.Batch?.Ink.Add(this, pattern, pose, color, margin, decoration) == true;
+
+    /// <summary>本拍结算时距真实触点的秒数。</summary>
+    internal float FeedbackAge;
 
     /// <summary>按从接触开始的时间播放。跳过画面不影响真实寿命。</summary>
-    internal void After(InkPattern pattern, in InkPose pose, in Pigment color, float duration, float margin = 1f) =>
-        (echoes ??= new()).Add(new(pattern, pose, color, elapsed, duration, margin));
+    internal void After(InkPattern pattern, in InkPose pose, in Pigment color, float duration, float margin = 1f, float age = 0)
+    {
+        if (age < duration) (echoes ??= new()).Add(new(pattern, pose, color, elapsed - age, duration, margin));
+    }
 
     /// <summary>按当前时点还原持续中的余势，过期不补播。</summary>
     private void DrawEchoes()
@@ -46,20 +51,13 @@ internal sealed partial class WorldSpellBrush
         }
     }
 
-    /// <summary>以本地坐标和实际两轴裁剪。独立预览使用自己的窗口，不查主图镜头。</summary>
-    internal bool Visible(in InkPose pose, float margin, out float detail)
+    /// <summary>演武使用自己的画框。其它场地在主线程确认是否可见，再使用本拍固定的镜头。</summary>
+    internal bool Visible(SpellInkBatch batch, in InkPose pose, float margin, out float detail)
     {
         detail = 1f;
         if (canvas.IsPreview) return true;
-        if (root == null || !root.gameObject.activeInHierarchy) return false;
-        Camera camera = World.world.camera;
-        if (camera == null) return false;
-        Vector2 centre = (Vector2)camera.transform.position - (Cast.Local == null ? Vector2.zero : (Vector2)root.position);
-        float half = camera.orthographicSize;
-        float density = camera.pixelHeight / (2 * half);
-        detail = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 18, density));
-        return Mathf.Abs(pose.At.x - centre.x) <= half * camera.aspect + Mathf.Abs(pose.X.x) + Mathf.Abs(pose.Y.x) + Mathf.Abs(pose.Extrusion.x) + margin &&
-               Mathf.Abs(pose.At.y - centre.y) <= half + Mathf.Abs(pose.X.y) + Mathf.Abs(pose.Y.y) + Mathf.Abs(pose.Extrusion.y) + margin;
+        return root != null && root.gameObject.activeInHierarchy &&
+            batch.InView(pose, Cast.Local == null ? Vector2.zero : (Vector2)root.position, margin, out detail);
     }
 
     /// <summary>已有世界画布共用像素原点，三角形按原顺序写入，避免每个面临时建数组。</summary>

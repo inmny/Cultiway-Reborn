@@ -92,11 +92,11 @@ internal static partial class TalismanVfxManager
         }
 
         /// <summary>未释放的纸面缩回原来举纸的位置，可在后续真实准备时重新起势。</summary>
-        internal bool Withdraw()
+        internal bool Withdraw(double now)
         {
             if (phase != Phase.Preparing) return false;
             phase = Phase.Withdrawing;
-            changedAt = World.world.getCurWorldTime();
+            changedAt = now;
             return true;
         }
 
@@ -128,19 +128,15 @@ internal static partial class TalismanVfxManager
         }
 
         /// <summary>本地施术只交给当前窗口的画层，释放时点由首份真实出手决定。</summary>
-        internal void Sample(Vector3 foot, float progress, bool released, double now, List<PixelDraw> output, PixelWorldCanvas ground)
+        internal void LocateLocal(Vector3 foot, float height, Vector2 forward, float progress, bool released, double now)
         {
-            if (phase != Phase.Released)
-            {
-                preparation = Mathf.Clamp01(progress);
-                size = Scale;
-                direction = Vector3.right;
-                hand = foot + new Vector3(.32f, 0, .48f);
-                Raise(1f, released ? 1f : preparation);
-                phase = released ? Phase.Released : Phase.Preparing;
-                if (released) changedAt = now;
-            }
-            Draw(now, output, ground);
+            preparation = Mathf.Clamp01(progress);
+            size = Mathf.Clamp(height, .85f, 1.35f) * Scale;
+            direction = forward.sqrMagnitude > .0001f ? forward.normalized : Vector2.right;
+            hand = foot + direction * .32f + Vector3.forward * (.48f * height);
+            Raise(height, released ? 1f : preparation);
+            phase = released ? Phase.Released : Phase.Preparing;
+            if (released) changedAt = now;
         }
 
         internal void Reset() => phase = Phase.Hidden;

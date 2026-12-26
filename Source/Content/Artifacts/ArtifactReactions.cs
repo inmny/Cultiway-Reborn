@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
@@ -95,7 +96,7 @@ internal static class ArtifactReactions
         using (payment)
         {
             var spell = ArtifactPattern.Port(ability.pattern.Spell).Spell;
-            if (!StoredSpell.Release(entry.Carrier, entry.Target, spell.Id, spell.Cost, reaction: true)) return;
+            if (!StoredSpell.Release(entry.Carrier, entry.Target, spell.Id, spell.Cost, OutletMotion.Orbit, reaction: true)) return;
             payment?.Commit();
             ArtifactAbilityLifecycle.CommitEvent(asset, context, ability, ref runtime);
         }

@@ -62,7 +62,7 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
         .Where(i => (bool)Call(survey, "ClearPath", start, Call(root, "GetTileCenter", i)))
         .OrderByDescending(i => Vector3.Distance(start, (Vector3)Call(root, "GetTileCenter", i))).First();
     var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
-    var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+    var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static, null, new[] {typeof(ActorExtend), typeof(string)}, null);
     var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
     var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
     var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
@@ -127,6 +127,8 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
     var body = Call(scene, "FindPerson", lead.id);
     var opponent = Call(scene, "FindPerson", rival.id);
     Call(opponent, "Apply", "bound", Now(upper), 10d, 0f);
+    // 跨门时必须仍在门格。固定施术者的走位，出手、跨门和飞行仍走真实规则。
+    if (cross) Call(body, "Apply", "bound", Now(upper), 10d, 0f);
     var spells = (IList)Read(battle, "spells");
     if (mode == "cleanse")
     {

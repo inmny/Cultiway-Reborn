@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
@@ -29,7 +30,7 @@ internal static class StoredSpell
     }
 
     /// <summary>使用原术和真实格网，不把小世界人物停放的主图位置当作施法点。</summary>
-    internal static bool Release(Actor actor, Actor attacker, string id, float credit, bool reaction = false)
+    internal static bool Release(Actor actor, Actor attacker, string id, float credit, OutletMotion outlet, bool reaction = false)
     {
         if (!SpellV4Catalog.TryGet(id, out var spell) || credit < spell.Cost || spell.Ready?.Invoke(actor) == false) return false;
         var port = SpellPort.For(spell);
@@ -64,6 +65,7 @@ internal static class StoredSpell
                 () => actor.data == identity && actor.isAlive() && !worlds.IsAway(actor), range: spell.Range, allowDistant: true);
         }
         if (cast == null) return false;
+        cast.Outlet = outlet;
         cast.IsReaction = reaction;
         cast.BindPrepaid(credit, port.Recipe);
         return true;

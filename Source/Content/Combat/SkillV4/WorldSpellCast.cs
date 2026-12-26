@@ -134,6 +134,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>器物独立投送，与持有者手上的动作分开。</summary>
     internal void SetProjection(float scale, float range)
     {
+        Outlet = OutletMotion.Orbit;
         detached = true;
         LocalEffectScale = scale;
         projectileRange = range;
@@ -144,7 +145,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     {
         HasPrepaidSource = valid;
         projectileOutlet = () => outlet(elapsed, null);
-        if (draw) projectBody = age => outlet(age, brush.Shade);
+        if (draw) projectBody = age => movingOutlet = outlet(age, brush.Shade);
     }
     private bool interruptedWaves;
     /// <summary>由共同构造执行的招式只在收到实际结果后排入接续。</summary>
@@ -225,7 +226,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal Action ReleasePrepaidSource { get; set; }
     /// <summary>一张预付载体只跟随本次主术的首拍。</summary>
     internal TalismanVfxManager.Activation PrepaidVisual { get; set; }
-    private SpellInstance prepaidLead;
+
     private float elapsed, priorElapsed;
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
@@ -516,6 +517,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         using var measure = Core.Performance.FrameWorkTrace.Measure("combat", "spell.present");
         foreach (var part in runner.Parts)
             if (part.Sortie != null && !part.Ended) brush.DrawFormation(part, runner.Parts.Count > 24 ? 3 : 1);
+        PresentOutlet();
         runner.Draw(brush, SpellV4Decorations.Painters);
         if (Local == null && PixelFxExport.Recording)
         {
@@ -672,6 +674,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
+        PrepareOutlet(part);
         if (part.Step.Shape is ICombatTravel travel) brush.PrepareTravel(part, travel.Step);
         if (part.Recipe.Swarm != null) LockGroupAim(part);
         if (part.Recipe.Source != null) UpdateSourceAim(part);
@@ -682,15 +685,6 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
             return;
         }
-        if (PrepaidVisual is { } paper && !firstWaveReleased && !part.IsFollowUp)
-        {
-            if (prepaidLead == null || part.Step.Start < prepaidLead.Step.Start) prepaidLead = part;
-            float remaining = part.Step.Start + part.PausedSeconds - elapsed;
-            float window = Mathf.Min(part.Recipe.Preparation, TalismanVfxManager.PreparationWindow);
-            if (part == prepaidLead && window > 0f && remaining <= window &&
-                paper.Prepare(caster, part.Step.Forward, 1f - remaining / window))
-                ReportPaper("纸张举起", paper, part.Step.Forward);
-        }
         if (part.Recipe.Opening.Seconds > 0f && part.Step.LeadsWave && actionPart != part && !part.IsFollowUp &&
             !detached && PowerLevel == null && reflectionCount == 0 &&
             elapsed - part.PausedSeconds >= part.Step.Start - .12f && actionPart is not { Released: false })
@@ -699,7 +693,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             StartActorAction(part, needsControl: true);
         }
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && detached && projectileOutlet?.Invoke() is { } outlet)
+        {
+            movingOutlet = outlet;
             part.MoveOrigin(outlet, part.NominalForward);
+        }
         else if (part.Step.Shape is IWorldSpellLaunch launch)
         {
             var step = part.Step;
@@ -707,6 +704,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             // 画稿仍需起手回调。器物独立投送时，原术的握持点从实际出口计算，不能被人物手部覆盖。
             if (detached && !part.IsFollowUp && part.Recipe.Source == null && projectileOutlet?.Invoke() is { } mount)
             {
+                movingOutlet = mount;
                 var aim = new CastAim(mount, step.Aim, step.Forward, step.TargetId);
                 part.MoveOrigin(part.Recipe.Origin(aim, step.Aim), step.Forward, step.Aim, step.TargetId);
             }
@@ -915,10 +913,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         ReleaseOpeningGuard(part);
         pulses?.Remove(part.Step.Index);
         groundFields?.Remove(part.Step.Index);
-        if (part == prepaidLead)
+        if (part == outletLead)
         {
             if (!part.Released) WithdrawPrepaidVisual();
-            prepaidLead = null;
+            outletLead = null;
         }
         TimeStopV4.End(Fields.Stops, part);
         if (actionPart == part) FinishActorAction(part.Released, part.Frame.Age);
@@ -1259,8 +1257,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     private void WithdrawPrepaidVisual()
     {
-        if (PrepaidVisual is { } paper && paper.Withdraw())
-            ReportPaper("纸张收回", paper, prepaidLead?.Step.Forward ?? Vector2.zero);
+        if (PrepaidVisual is { } paper && paper.Withdraw(Now) && Local == null)
+            ReportPaper("纸张收回", paper, outletLead?.Step.Forward ?? Vector2.zero);
     }
 
     private void ReportPaper(string phase, TalismanVfxManager.Activation paper, Vector2 forward) =>
@@ -1285,7 +1283,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             if (result.Kind is SpellEventKind.Obstacle or SpellEventKind.Blocked) brush.NoteInteraction(result);
         }
-        else if (strike?.IsSecondary(part, result) != true) part.DrawFeedback(result, brush);
+        else if (strike?.IsSecondary(part, result) != true)
+        {
+            brush.FeedbackAge = (part.Recipe.Contact.Stop & result.Kind) == 0 ? 0 :
+                Mathf.Max(0, elapsed - part.PausedSeconds - part.Step.Start - part.Frame.Age);
+            part.DrawFeedback(result, brush);
+        }
         if (part.Step.Shape is ICombatTravel) brush.ObserveTravel(part, result);
         brush.ObserveImpact(part, result);
         if (result.Kind == SpellEventKind.Damage && result.Amount > 0f && !part.IsFollowUp && part.Recipe.CloseStrike)
@@ -1313,22 +1316,18 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             part.NotifyRelease = null;
             notifyFollow(result);
         }
-        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;
+        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp)
+        {
+            if (!firstWaveReleased) ReleaseOutlet(part);
+            firstWaveReleased = true;
+        }
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && (OnReleased != null || PrepaidVisual != null))
         {
             var notify = OnReleased;
             OnReleased = null;
             HasPrepaidSource = null;
-            try
-            {
-                if (PrepaidVisual is { } paper && Local == null)
-                {
-                    paper.Release(caster, part.Step.Forward);
-                    ReportPaper("纸张离手", paper, part.Step.Forward);
-                    PrepaidVisual = null;
-                }
-            }
-            finally { notify?.Invoke(part); }
+            if (Local == null) PrepaidVisual = null;
+            notify?.Invoke(part);
         }
         if (Local != null)
         {

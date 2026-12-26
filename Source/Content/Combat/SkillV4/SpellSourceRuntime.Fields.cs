@@ -39,7 +39,7 @@ internal sealed partial class SpellSourceRuntime
         var skin = SpellSkin.For(material);
         var pose = new InkPose(InkPose.Project(pulse.Contact), Vector2.right * .65f, Vector2.up * .46f,
             frame.Age, Sin(PI * Clamp01(frame.Progress)), frame.DetailScale, world.Seed + frame.Seed);
-        world.Paint(skin.Texture, pose, skin.Color);
+        world.Paint(skin.Texture, pose, skin.Color, decoration: true);
         if (((Vector2)frame.Position - (Vector2)pulse.Contact).sqrMagnitude > .04f)
             DrawStream(sheet, Pixel(frame.Position), point, ink, frame.Age);
     }

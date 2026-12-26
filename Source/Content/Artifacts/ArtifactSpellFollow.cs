@@ -58,6 +58,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     /// <summary>原件收势后仍接收已经发出的一轮法球的真实结果。</summary>
     internal void TrackProjectile(WorldSpellCast projectile, Action released = null)
     {
+        projectile.Outlet = OutletMotion.Orbit;
         projectile.OnPrimaryResult = (result, forward) =>
         {
             if (result.Kind == SpellEventKind.Released) released?.Invoke();

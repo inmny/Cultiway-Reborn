@@ -97,8 +97,6 @@ internal sealed class SpellRehearsal : IDisposable
     private SubWorldCombat.Fighter counterpart;
     private double finishedAt;
     private TalismanVfxManager.Activation paper;
-    /// <summary>封存纸张的显隐独立于所封法术的寿命。</summary>
-    private PixelWorldCanvas paperShadow;
     private float inscriptionScale = 1f;
     private readonly List<PixelDraw> foreground = new();
     internal void UseFigure(Sprite sprite)
@@ -390,6 +388,7 @@ internal sealed class SpellRehearsal : IDisposable
         primary = WorldSpellCast.StartLocal(Scene, caster, viewport.transform, recipe, aim, "primary", fields, paper != null, models);
         if (primary == null) return false;
         ObservePrimary();
+        primary.PrepaidVisual = paper;
         primary.LocalEffectScale = inscriptionScale;
         bool needsBarrier = recipe.Contact.Query == SpellEventKind.Obstacle &&
             (events & SpellEventKind.Blocked) != 0;
@@ -479,20 +478,9 @@ internal sealed class SpellRehearsal : IDisposable
                 finishedAt = Scene.Time;
         }
         foreground.Clear();
-        if (paper != null)
-        {
-            paperShadow ??= PixelWorldCanvas.ShadowPlane(viewport.transform, new Rect(0, 0, Scene.Grid.Width, Scene.Grid.Height));
-            paperShadow.Clear();
-            float window = Mathf.Min(recipe.Preparation, TalismanVfxManager.PreparationWindow);
-            float remaining = recipe.Preparation - (float)Scene.Time;
-            if (primary.HasReleased || remaining <= window && window > 0)
-                paper.Sample(Scene.Fighters[0].Foot, window > 0 ? 1 - remaining / window : 1,
-                    primary.HasReleased, Scene.Time, foreground, paperShadow);
-            paperShadow.PublishShadows();
-        }
         if (terrain != null) foreground.AddRange(terrain.Models.Draws);
         if (counter != null) foreground.AddRange(counter.Models.Draws);
-        if (primary != null) foreground.AddRange(primary.Models.Draws);
+        if (primary is { Ended: false }) foreground.AddRange(primary.Models.Draws);
         if (Artifact != null)
         {
             Artifact.Draw(Scene);
@@ -552,7 +540,6 @@ internal sealed class SpellRehearsal : IDisposable
         if (disposed) return;
         disposed = true;
         End();
-        paperShadow?.Dispose();
         Artifact?.Dispose();
         viewport.Release();
     }

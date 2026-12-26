@@ -80,18 +80,45 @@ foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.light
 // 拷贝配方做齐发压测，不改动目录里的原始配方。
 var wave = (SpellRecipe)typeof(SpellRecipe).GetMethod("Copy", flags)
     .Invoke(Read(catalog["v4.flame_breath"], "Item2"), new object[] { null });
-wave.Count = 12;
+wave.Count = 64;
 wave.Interval = 0;
+var pool = typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool", true);
+var workers = (Array)Read(pool.GetProperty("Instance", flags).GetValue(null), "workers");
 using (var crowd = (IDisposable)create.Invoke(null, new object[] { wave }))
+using (var other = (IDisposable)create.Invoke(null, new object[] { wave }))
 {
     var battle = Read(crowd, "Scene");
+    var parallel = Read(other, "Scene");
     var ink = Read(Read(battle, "Casts"), "Ink");
-    for (int i = 0; i < 90 && !(bool)Read(crowd, "Finished"); i++)
-        advance.Invoke(crowd, new object[] { .032f });
-    int peak = ((IList)Read(ink, "results")).Count;
-    if (peak <= 8 || ((IList)Read(ink, "targets")).Count != 0 || !(bool)Read(crowd, "Finished"))
-        throw new Exception("齐发没有触发分批或未正常清场 " + peak);
-    report.Add("同拍笔法 " + peak);
+    var second = Read(Read(parallel, "Casts"), "Ink");
+    ink.GetType().GetProperty("Verify", flags).SetValue(ink, true);
+    int peak = 0, marks = 0, checks = 0;
+    for (int i = 0; i < 160 && !(bool)Read(crowd, "Finished"); i++)
+    {
+        float step = i < 12 ? .02f : .08f;
+        var frozen = Read(parallel, "Time");
+        advance.Invoke(crowd, new object[] { step });
+        if (!Equals(frozen, Read(parallel, "Time"))) throw new Exception("另一场跟随推进");
+        if (i == 10)
+        {
+            advance.Invoke(other, new object[] { 0f });
+            if (!Equals(frozen, Read(parallel, "Time"))) throw new Exception("暂停仍在推进");
+        }
+        advance.Invoke(other, new object[] { step });
+        if (!Equals(Read(crowd, "FrameEvents"), Read(other, "FrameEvents")) ||
+            !Equals(Read(battle, "HealthLost"), Read(parallel, "HealthLost")) ||
+            !Equals(Read(ink, "LastMarks"), Read(second, "LastMarks"))) throw new Exception("两场不一致");
+        if ((int)Read(ink, "LastExtras") > (int)ink.GetType().GetField("ExtraMarks", flags).GetValue(null))
+            throw new Exception("额外笔画超限");
+        peak = Math.Max(peak, (int)Read(ink, "LastSamples"));
+        marks = Math.Max(marks, (int)Read(ink, "LastMarks"));
+        if ((bool)Read(ink, "Mismatch")) throw new Exception("串行与工作池笔画不一致");
+        checks = (int)Read(ink, "Compared");
+    }
+    if (peak <= 8 || ((IList)Read(ink, "targets")).Count != 0 || !(bool)Read(crowd, "Finished") ||
+        !(bool)Read(other, "Finished") || checks < peak || (int)Read(battle, "Released") != wave.Count)
+        throw new Exception($"齐发未完成 {peak} / {checks} / {Read(battle, "Released")}");
+    report.Add($"双场各 {wave.Count} 发，工作线程 {workers.Length}，同拍最多 {peak} 份、{marks} 笔，串行核对 {checks} 份");
 }
 // 中途关场时，已提交过的笔画缓冲、实际施放和场地引用都应归还。
 object interrupted;

@@ -1,8 +1,5 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.WaterPressCast;
@@ -15,9 +12,6 @@ internal static class WaterPressV4
 {
     /// <summary>原式从地影出现到开始垂落，再到实际落地的节拍。</summary>
     private const float FallTime = LandAt - GatherAt;
-
-    /// <summary>从准备阶段取得阵位原本的尺寸，画地影时去掉纯外观放大。</summary>
-    private static readonly ConditionalWeakTable<WorldSpellCast, Dictionary<int, SpellInstance>> parts = new();
 
     /// <summary>默认从阵位上方垂落一次。脚点事件与推移效果可以独立使用。</summary>
     internal static SpellRecipe Recipe { get; } = new(new PressShape())
@@ -41,7 +35,7 @@ internal static class WaterPressV4
 
     /// <summary>原式从各自的地面阵位正上方出手。</summary>
     private static Vector3 AboveSlot(in CastAim aim, Vector3 slot) =>
-        new(slot.x, slot.y, WaterPressDrawing.FallHeight);
+        new(slot.x, slot.y, 33f / (16f * .83f));
 
     /// <summary>水楔从配方指定的发端加速压向本份阵位。</summary>
     private static Vector3 FallToSlot(in CastStep step, float age)
@@ -95,20 +89,14 @@ internal static class WaterPressV4
     }
 
     /// <summary>让水楔尖端、实际触地范围和画法读取四代当前的阵位姿态。</summary>
-    private sealed class PressShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class PressShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IInkBody
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            parts.GetValue(cast, static _ => new())[part.Step.Index] = part;
-        }
-
         /// <summary>每份阵位在排阵和出手时都要有能承接水楔的地块。</summary>
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             AllowsGround(World.world, step.Aim, cast.Order.WorldScope, cast.WorldAbility);
 
-        /// <summary>保存阵位，供绘制读取实际范围和是否使用巨相画法。</summary>
-        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) =>
-            parts.GetValue(cast, static _ => new())[part.Step.Index] = part;
+        /// <summary>沿用排好的上空起点。保留发射规则，使器口重定位时仍从阵位正上方落下。</summary>
+        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) { }
 
         /// <summary>水楔体积从轨迹给出的尖端向上延伸，地面半径与落点选敌一致。</summary>
         public override SpellVolume Measure(in SpellFrame frame)
@@ -139,101 +127,39 @@ internal static class WaterPressV4
             return queries & ~SpellEventKind.Ground;
         }
 
-        /// <summary>在本阵位的预定落点画地影，巨相在蓄势时已可看见薄水脊。</summary>
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        /// <summary>从真实半径画出落点。形成和下落共用同一条旋流，尖端就是碰撞位置。</summary>
+        private void DrawFall(in SpellFrame frame, ISpellBrush brush, float formed)
         {
             if (brush is not WorldSpellBrush world) return;
-            SpellInstance part = Part(world, frame.Seed);
-            var point = new Vector3(frame.Aim.x, frame.Aim.y, frame.Position.z);
-            PressArt art = UseArt(world, part);
-            art.Fit(point, frame.Forward, part.Volume.Half.x, frame.Size);
-            art.Fall(0f, false, Mathf.InverseLerp(.04f, LandAt, frame.Progress * GatherAt));
+            var volume = Measure(frame);
+            float radius = volume.Half.x;
+            var skin = SpellSkin.For(SpellV4Decorations.Water);
+            int seed = world.Seed + frame.Seed;
+            var foot = (Vector2)frame.Aim;
+            world.Paint(InkPatterns.Footprint, new(foot, Vector2.right * radius, Vector2.up * radius * .64f,
+                frame.Age, formed, radius, seed), skin.Color);
+            if (formed <= .02f) return;
+            var down = Vector2.down * (volume.Half.z * WorldSpellBrush.HeightProjection * formed);
+            var centre = InkPose.Project(frame.Position) - down;
+            world.Paint(InkPatterns.Helix, new(centre, down, Vector2.right * (radius * formed),
+                frame.Age, 1, frame.DetailScale, seed), skin.Color);
         }
 
-        /// <summary>沿四代真正推进的高度和朝向绘制原水楔。</summary>
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world) return;
-            SpellInstance part = Part(world, frame.Seed);
-            PressArt art = UseArt(world, part);
-            art.Fit(frame.Position, frame.Forward, part.Volume.Half.x, frame.Size);
-            float progress = Mathf.Clamp01(frame.Progress);
-            art.Fall(progress, true, Mathf.InverseLerp(.04f, LandAt, GatherAt + progress * FallTime));
-        }
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
+            DrawFall(frame, brush, frame.Progress);
 
-        /// <summary>地面触点留下水花。巨相只在确认推抵后才画脚点水纹。</summary>
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) => DrawFall(frame, brush, 1);
+
+        /// <summary>触地溅水，推抵成功才在真实脚点起纹。快进时扣去已经过去的余势。</summary>
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world) return;
-            if (result.Kind == SpellEventKind.Arrived)
-            {
-                world.FindArt<PressArt>(frame.Seed)?.MarkArrival(result.Point);
-                return;
-            }
-            if (result.Kind != SpellEventKind.Ground) return;
-            SpellInstance part = Part(world, frame.Seed);
-            float late = (part.Recipe.Contact.Stop & SpellEventKind.Ground) != 0
-                ? Mathf.Max(0f, world.Clock - part.Step.Start - frame.Age)
-                : 0f;
-            if (late >= SplashTime) return;
-
-            PressArt art = world.FindArt<PressArt>(frame.Seed) ?? UseArt(world, part);
-            art.Fit(result.Point, frame.Forward, part.Volume.Half.x, frame.Size);
-            world.KeepArt(frame.Seed, SplashTime - late, age => art.Splash(age + late));
-        }
-
-        /// <summary>取得这个施放中属于该画层的阵位。</summary>
-        private static SpellInstance Part(WorldSpellBrush world, int seed) =>
-            parts.GetValue(world.Cast, static _ => new())[seed];
-
-        /// <summary>同一阵位从预警续用到收势，飞滴种子在每次施放和阵位间分开。</summary>
-        private static PressArt UseArt(WorldSpellBrush world, SpellInstance part)
-        {
-            int seed = part.Step.Index;
-            int castSeed = unchecked((int)world.Cast.Id - seed);
-            return world.UseArt(seed, root => new PressArt(root, castSeed, part.Recipe.ArtScale > 1f));
-        }
-    }
-
-    /// <summary>只把四代姿态交给原有的普通水楔或巨相画层。</summary>
-    private sealed class PressArt(Transform root, int seed, bool large) : IDisposable
-    {
-        /// <summary>一个阵位在整个施放期间采用同一种原画法。</summary>
-        private readonly WaterPressDrawing normal = large ? null : new(root, default, default, seed, Radius);
-        private readonly WaterPressGrandDrawing grand = large ? new(root, default, default, seed, Radius, default) : null;
-        private float scale;
-
-        /// <summary>以真实姿态放置画层，地影半径独立于水体的显示倍率。</summary>
-        internal void Fit(Vector3 tip, Vector2 forward, float radius, Vector3 size)
-        {
-            float width = GroundScale(size);
-            scale = Mathf.Max(width, size.z);
-            normal?.Fit(tip, forward, radius, width, size.z);
-            grand?.Fit(tip, forward, radius);
-        }
-
-        /// <summary>按两种原画法各自的节拍绘制正在成形的水楔。</summary>
-        internal void Fall(float progress, bool formed, float grandProgress)
-        {
-            normal?.Fall(progress, formed);
-            grand?.Fall(grandProgress, scale);
-        }
-
-        /// <summary>在实际落点播放原画法的余浪。</summary>
-        internal void Splash(float age)
-        {
-            normal?.Splash(age, SplashTime);
-            grand?.Splash(age, SplashTime, scale);
-        }
-
-        /// <summary>巨相沿用原式的推抵水纹。</summary>
-        internal void MarkArrival(Vector3 foot) => grand?.MarkArrival(foot);
-
-        /// <summary>归还该阵位的地面和空中画层。</summary>
-        public void Dispose()
-        {
-            normal?.Dispose();
-            grand?.Dispose();
+            if (brush is not WorldSpellBrush world || result.Kind is not (SpellEventKind.Ground or SpellEventKind.Arrived)) return;
+            bool ground = result.Kind == SpellEventKind.Ground;
+            var skin = SpellSkin.For(SpellV4Decorations.Water);
+            float radius = Measure(frame).Half.x;
+            world.After(ground ? skin.Scatter : InkPatterns.Pulse,
+                new(InkPose.Project(result.Point), frame.Forward, frame.Side, 0, 0, radius, world.Seed + frame.Seed),
+                skin.Color, ground ? SplashTime : .14f, radius + 1f, world.FeedbackAge);
         }
     }
 }

@@ -36,6 +36,20 @@ internal static partial class InkPatterns
         Glint(l, p.At, .17f * scale * p.Phase, ink, p.Phase);
     }
 
+    /// <summary>着地前保持地面轮廓不变，背面的水光沿实际边界汇拢。</summary>
+    internal static void Footprint(InkLines l, in InkPose p, in Pigment ink)
+    {
+        l.Spot(p.At, p.X.magnitude, ink.Edge, .32f + .24f * p.Phase, true, p.Y.magnitude / Max(.01f, p.X.magnitude));
+        int n = 12 + (int)(12 * l.Detail);
+        for (int i = 0; i < n; i++)
+        {
+            float a = 2 * PI * i / n;
+            float b = a + 5f / n;
+            l.Line(p.Point(Cos(a), Sin(a)), p.Point(Cos(b), Sin(b)), .095f,
+                i % 3 == 0 ? ink.Core : ink.Lit, .5f + .5f * p.Phase, true);
+        }
+    }
+
     /// <summary>短时触点波纹，交错亮段沿外沿传开。</summary>
     internal static void Pulse(InkLines l, in InkPose p, in Pigment ink)
     {

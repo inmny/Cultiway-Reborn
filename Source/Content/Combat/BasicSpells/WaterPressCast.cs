@@ -7,11 +7,6 @@ using static Cultiway.Content.Combat.BasicSpells.WaterPressEffects;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>在点选处垂直压下一块水，只在触地时沿施术来向推一名近处敌人。</summary>
-/// <param name="order">正式入口传来的点选和地块许可。</param>
-/// <param name="radiusScale">该阵位选择敌人的地面半径倍率。</param>
-/// <param name="appearance">水楔巨相外观和生长时间。</param>
-/// <param name="targets">阵位共用的已推过人物名单。</param>
-/// <param name="selectedId">寻敌词条为本阵位锁定的人物编号，普通点选为零。</param>
 internal static class WaterPressCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>

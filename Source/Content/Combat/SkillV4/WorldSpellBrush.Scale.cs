@@ -9,34 +9,27 @@ internal sealed partial class WorldSpellBrush : ISpellDetailBrush
     /// <summary>按配方的作用部位选取纹理挂点。独立提供精确截面的画法自行提交，保留既有身体和模型动作。</summary>
     public void PaintMaterial(in SpellFrame frame, SpellRecipe recipe, bool preparing)
     {
-        if (recipe.Material == null || recipe.Shape is IInkBody or FieldOperation || Cast?.Batch == null) return;
+        if (preparing || recipe.Material == null || recipe.Shape is IInkBody or FieldOperation || Cast?.Batch == null) return;
         var skin = SpellSkin.For(recipe.Material);
         int seed = Seed + frame.Seed;
         if (recipe.Extent == SpellExtent.Surface)
         {
             // 原有地表负责实际裁边。动态只从已确认地格采样，不扫描整片面积。
             var field = Ground(frame.Seed);
-            if (field == null || field.Active.Count == 0 || preparing) return;
+            if (field == null || field.Active.Count == 0) return;
             int stride = Mathf.Max(1, (field.Active.Count + 7) / 8);
             for (int i = 0; i < field.Active.Count; i += stride)
             {
                 var cell = field.Active[i].Cell;
                 Vector2 centre = (Vector2)cell + Vector2.one * .5f;
                 Paint(skin.Texture, new(centre, Vector2.right * .29f, Vector2.up * .18f,
-                    frame.Age, .68f, 1, seed + i), skin.Color);
+                    frame.Age, .68f, 1, seed + i), skin.Color, decoration: true);
             }
             return;
         }
 
-        // 准备阶段尚未形成完整法体，只在出口提示蓄力，不预演命中。
+        // 起手由共同的实际出口绘制，地表和法体只负责自己的结构。
         float size = Mathf.Clamp(Mathf.Sqrt(frame.DetailScale), .48f, 2.4f);
-        if (preparing)
-        {
-            if (frame.Progress > .06f && !Crowded(frame.Position, 5))
-                Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
-                    frame.Age, frame.Progress, size * .54f, seed), skin.Color, 1.1f);
-            return;
-        }
         var volume = recipe.Shape.Measure(frame);
         Vector2 centrePoint = InkPose.Project(volume.Centre);
         if (Crowded(volume.Centre, 8)) return;
@@ -67,6 +60,6 @@ internal sealed partial class WorldSpellBrush : ISpellDetailBrush
                 y = Vector2.up * Mathf.Min(2.5f, volume.Half.z * HeightProjection);
             if (x.sqrMagnitude + y.sqrMagnitude < .001f) return;
         }
-        Paint(skin.Texture, new(centrePoint, x, y, time, phase, size, seed), skin.Color);
+        Paint(skin.Texture, new(centrePoint, x, y, time, phase, size, seed), skin.Color, decoration: true);
     }
 }

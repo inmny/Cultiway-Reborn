@@ -28,7 +28,7 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default)
 {
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
@@ -46,6 +46,8 @@ internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, f
     internal readonly int Seed = seed;
     /// <summary>有厚度的立体端面从背面到正面的投影位移。</summary>
     internal readonly Vector2 Extrusion = extrusion;
+    /// <summary>出口运动由载体给出，不从术名推测。</summary>
+    internal readonly OutletMotion Motion = motion;
 
     /// <summary>地面与离地部分共用原版高度投影。</summary>
     internal static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z * WorldSpellBrush.HeightProjection);
@@ -101,8 +103,9 @@ internal sealed class InkLines
 internal sealed class SpellInkBatch
 {
     /// <summary>工作线程只接收这份输入和独占的输出。</summary>
-    private readonly struct Sample(InkPattern pattern, InkPose pose, Pigment color)
+    private readonly struct Sample(InkPattern pattern, InkPose pose, Pigment color, bool decoration)
     {
+        internal readonly bool Decoration = decoration;
         internal readonly InkPattern Pattern = pattern;
         internal readonly InkPose Pose = pose;
         internal readonly Pigment Color = color;
@@ -116,41 +119,118 @@ internal sealed class SpellInkBatch
 
     /// <summary>只统计同一世界、同一步、同一小区内的附加纹理。主体和真实预警不占用此额度。</summary>
     private readonly Dictionary<Vector2Int, int> density = new();
+    /// <summary>可裁减的纹理独立计数，镜头和细节等级不能改变接触余势的登记。</summary>
+    private readonly Dictionary<Vector2Int, int> textures = new();
 
     /// <summary>减少人群密处的装饰。结果不回写施放或人物。</summary>
-    internal bool Crowded(Vector3 point, int limit)
+    internal bool Crowded(Vector3 point, int limit) => Crowded(density, point, limit);
+
+    private static bool Crowded(Dictionary<Vector2Int, int> counts, Vector3 point, int limit)
     {
         var cell = Vector2Int.FloorToInt((Vector2)point / 5f);
-        density.TryGetValue(cell, out int load);
-        density[cell] = load + 1;
+        counts.TryGetValue(cell, out int load);
+        counts[cell] = load + 1;
         return load >= limit;
     }
 
     /// <summary>只有当前场地的画面可关闭，演武、主图和其它场地互不影响。</summary>
     internal bool Enabled = true;
 
-    /// <summary>在主线程裁掉镜头外的结构。高负载时先减纹理，主体始终保留。</summary>
-    internal bool Add(WorldSpellBrush target, InkPattern pattern, in InkPose pose, in Pigment color, float padding)
+    private Vector2 centre, half;
+    private float pixels;
+    private bool measured;
+    private int work, extras, omitted;
+
+    /// <summary>主线程每场每步至多读取一次相机，先按两轴和厚度剔除，再按投影像素分级。</summary>
+    internal bool InView(in InkPose p, Vector2 offset, float margin, out float detail)
     {
-        if (!Enabled || !target.Visible(pose, padding, out float detail)) return false;
+        detail = 0;
+        if (!measured)
+        {
+            measured = true;
+            var camera = World.world.camera;
+            if (camera != null && camera.orthographicSize > 0)
+            {
+                centre = camera.transform.position;
+                half = new Vector2(camera.aspect, 1) * camera.orthographicSize;
+                pixels = camera.pixelHeight / (2 * half.y);
+            }
+            else pixels = 0;
+        }
+        Vector2 d = p.At + offset - centre;
+        float x = Mathf.Abs(p.X.x) + Mathf.Abs(p.Y.x) + Mathf.Abs(p.Extrusion.x);
+        float y = Mathf.Abs(p.X.y) + Mathf.Abs(p.Y.y) + Mathf.Abs(p.Extrusion.y);
+        if (pixels <= 0 || Mathf.Abs(d.x) > half.x + x + margin || Mathf.Abs(d.y) > half.y + y + margin) return false;
+        float density = pixels * Mathf.Clamp(Mathf.Max(x, y), .35f, 1.4f);
+        detail = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 18, density));
+        return true;
+    }
+
+    /// <summary>附加纹理按本场独立限额提交，主体、预警和已确认的接触永不走此限额。</summary>
+    internal const int ExtraLimit = 64, ExtraMarks = 1536;
+    internal bool Add(WorldSpellBrush target, InkPattern pattern, in InkPose pose, in Pigment color, float padding, bool decoration)
+    {
+        if (!Enabled || !target.Visible(this, pose, padding, out float detail) ||
+            decoration && (detail <= .04f || extras >= ExtraLimit || Crowded(textures, pose.At, 10)))
+        {
+            omitted++;
+            return false;
+        }
+        if (decoration) extras++;
         int slot = samples.Count;
         if (results.Count == slot) results.Add(new InkLines());
         results[slot].Detail = detail;
-        samples.Add(new(pattern, pose, color));
+        // 大面积和多层交叠更早减掉碎屑。固定上限避免单个远射使全场失去纹理。
+        work += 1 + Mathf.Min(4, (int)((pose.X.sqrMagnitude + pose.Y.sqrMagnitude) * .16f));
+        samples.Add(new(pattern, pose, color, decoration));
         targets.Add(target);
         return true;
     }
 
-    /// <summary>按原始施放顺序归并，工作线程完成顺序不影响遮挡。</summary>
+    /// <summary>每场独立的上一步计数。演武核对时才额外进行一次串行采样。</summary>
+    internal int LastSamples, LastMarks, LastExtras, LastSkipped, Compared;
+    internal bool Verify { get; set; }
+    internal bool Mismatch { get; private set; }
+    private InkLines check;
+
+    /// <summary>按原始施放顺序归并。整组裁减装饰，不能只剩一半弧线。</summary>
     internal void Draw()
     {
+        LastSamples = samples.Count;
+        LastMarks = LastExtras = 0;
+        LastSkipped = omitted;
         if (samples.Count == 0) return;
-        // 紧张时按全场负载统一收减装饰，避免同一主体的各层因登记次序而差异过大。
-        float detail = Mathf.Clamp01(1.25f - samples.Count / 128f);
+        float detail = Mathf.Clamp01(1.25f - work / 176f);
         for (int i = 0; i < samples.Count; i++) results[i].Detail *= detail;
         SimulationRange.Run(samples.Count, 8, SampleAt);
         for (int i = 0; i < samples.Count; i++)
-            targets[i].Apply(results[i]);
+        {
+            var lines = results[i];
+            if (Verify && !Mismatch) Compare(samples[i], lines);
+            int count = lines.Marks.Count;
+            if (samples[i].Decoration)
+            {
+                if (LastExtras + count > ExtraMarks) { LastSkipped++; continue; }
+                LastExtras += count;
+            }
+            LastMarks += count;
+            targets[i].Apply(lines);
+        }
+    }
+
+    /// <summary>只在检查场启用。用同一输入逐笔核对坐标、色阶、粗细、透明度和画层。</summary>
+    private void Compare(in Sample sample, InkLines actual)
+    {
+        Mismatch = true;
+        check ??= new InkLines();
+        check.Marks.Clear();
+        check.Detail = actual.Detail;
+        sample.Pattern(check, sample.Pose, sample.Color);
+        if (check.Marks.Count != actual.Marks.Count) throw new InvalidOperationException("笔画数量不同");
+        for (int i = 0; i < check.Marks.Count; i++)
+            if (!check.Marks[i].Equals(actual.Marks[i])) throw new InvalidOperationException("笔画顺序或内容不同");
+        Mismatch = false;
+        Compared++;
     }
 
     /// <summary>工作池内不读取场地和画层。</summary>
@@ -165,9 +245,18 @@ internal sealed class SpellInkBatch
     {
         for (int i = 0; i < samples.Count; i++) results[i].Marks.Clear();
         density.Clear();
+        textures.Clear();
+        measured = false;
+        work = extras = omitted = 0;
         targets.Clear();
         samples.Clear();
-        if (closing) results.Clear();
+        if (closing)
+        {
+            results.Clear();
+            check = null;
+            Verify = Mismatch = false;
+            LastSamples = LastMarks = LastExtras = LastSkipped = Compared = 0;
+        }
         else if (results.Count > 128) results.RemoveRange(128, results.Count - 128);
     }
 }
