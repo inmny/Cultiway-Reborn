@@ -21,16 +21,82 @@ internal struct Riding : IComponent
     /// <summary>上次实际随行的场内时刻。马具只在接触时查验，换手不能继续借力。</summary>
     internal double Contact;
     internal double LastStep;
+    /// <summary>背部、上鞍起点和脚下运动只属于本次在场。距离决定步序，时间只决定惯性。</summary>
+    internal BackSupport Back;
+    internal double Start, TurnAt;
+    /// <summary>首次失衡时刻和是否正在卸力。小幅推挤不会直接切断骑乘。</summary>
+    private double shifted;
+    internal bool Unsteady;
+
+    /// <summary>两界共用。只容许短促、仍在鞍上的碰撞，绝不抵消原有推力或把远处坐骑拉回来。</summary>
+    internal bool Brace(bool pushed, float gapSquared, float lift, double now, Vector2 foot)
+    {
+        if (!pushed)
+        {
+            if (Unsteady && gapSquared > Allowance()) return false;
+            Unsteady = false;
+            return true;
+        }
+        if (!Unsteady)
+        {
+            shifted = now;
+            TurnAt = now;
+            Bank = Heading.x > 0 ? -1 : 1;
+            Unsteady = true;
+        }
+        Charge = Speed = 0;
+        Contact = now;
+        Previous = foot;
+        return now >= shifted && now - shifted <= .18f + .22f * Tack && gapSquared <= Allowance() &&
+            lift <= Back.Height * .5f;
+    }
+
+    /// <summary>按本体宽度和鞍具适配度限制滑离距离。</summary>
+    private readonly float Allowance()
+    {
+        float margin = Mathf.Clamp(Back.Span * .55f + Back.Width * .35f + .18f * Tack, .25f, .88f);
+        return margin * margin;
+    }
+    internal float Phase, Speed, Bank, Tack;
+    /// <summary>主世界和本地战场都按实际行程取自然步态。</summary>
+    internal readonly int StrideIndex(int count) => Mathf.Min(count - 1, (int)(Phase * count));
+
+    /// <summary>由骑手同一份移动记录派生动作和接触位置。无有效同行记录时回到步行。</summary>
+    internal readonly SeatPose Pose(double now, float height)
+    {
+        if (Companion == 0 || Back.Height <= 0 || now - Contact > .55 || now < Start) return default;
+        float settle = Mathf.SmoothStep(0, 1, (float)(now - Start) / .46f);
+        float run = Mathf.Clamp01(1 - (float)(now - LastStep) / .24f) * Speed;
+        float lean = Mathf.Clamp01(.62f * run + .38f * Charge / 4);
+        float sway = Bank * Mathf.Clamp01(1 - (float)(now - TurnAt) / .34f);
+        float rise = Back.Height + height * (.07f * Tack - .31f + .065f * Mathf.Sin(Phase * Mathf.PI * 4) * run);
+        rise = rise * settle + Mathf.Sin(settle * Mathf.PI) * height * .31f;
+        return new SeatPose(Mathf.Max(0, rise), height * .19f * lean, lean, sway, settle);
+    }
+
+    /// <summary>脚下位置仍用于寻路。武器、身体和受击共用这个世界内的偏移。</summary>
+    internal readonly Vector3 Offset(double now, float height) => Pose(now, height).Offset(Heading);
+
     /// <summary>只从两次真实脚点计算冲势。两界使用各自的单调时钟，跃迁和急转会卸力。</summary>
     internal void Move(Vector2 point, double now)
     {
         Vector2 step = point - Previous;
         Previous = point;
+        float elapsed = Mathf.Max(.001f, (float)(now - Contact));
         Contact = now;
         if (now - LastStep > .55 || now < LastStep || step.sqrMagnitude > 9) Charge = 0;
         if (step.sqrMagnitude <= .000001f || step.sqrMagnitude > 9) return;
-        if (Vector2.Dot(Heading, step.normalized) < .6f) Charge = 0;
-        Heading = step.normalized;
+        Vector2 direction = step.normalized;
+        if (Vector2.Dot(Heading, direction) < .6f)
+        {
+            Bank = Heading.x * direction.y - Heading.y * direction.x;
+            if (Heading != Vector2.zero && Mathf.Abs(Bank) < .1f) Bank = -Heading.x;
+            TurnAt = now;
+            Charge = 0;
+        }
+        Speed = Mathf.Lerp(Speed, Mathf.Clamp01(step.magnitude / (elapsed * Mathf.Max(Back.Step, .3f) * 3f)), .65f);
+        Phase = Mathf.Repeat(Phase + step.magnitude / Mathf.Max(Back.Step, .3f), 1f);
+        Heading = direction;
         Charge = Mathf.Min(5, Charge + step.magnitude);
         LastStep = now;
     }
@@ -38,7 +104,7 @@ internal struct Riding : IComponent
     /// <summary>正面近身碰撞只消费一次。装备按当前持有的加工成品计入。</summary>
     internal float Strike(ActorExtend actor, Vector2 offset, double now)
     {
-        if (Charge < 1 || now - LastStep > .55 || now < LastStep || offset.sqrMagnitude > 12 ||
+        if (Unsteady || Charge < 1 || now - LastStep > .55 || now < LastStep || offset.sqrMagnitude > 12 ||
             Vector2.Dot(Heading, offset.normalized) < .65f) return 1;
         float boost = Charge * (.08f + RidingSystem.Fit(actor) * .04f);
         Charge = 0;
@@ -51,6 +117,49 @@ internal struct Riding : IComponent
 internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 {
     private readonly List<Entity> ended = new();
+    /// <summary>主图正在同行的有限身份对。相机只查可见交集，不给登记人口增加字段。</summary>
+    internal static readonly Dictionary<long, long> Pairs = new();
+    /// <summary>反向索引用于压低坐骑头顶的重复标记，不扫描所有同行者。</summary>
+    private static readonly HashSet<long> carrying = new();
+    internal static bool Carrying(long id) => carrying.Contains(id);
+    /// <summary>正常下鞍只留下短暂的视觉收势，逻辑从解除当刻停止。</summary>
+    private static readonly Dictionary<long, (Riding Ride, double At)> leaving = new();
+    private readonly List<long> finished = new();
+
+    /// <summary>离开世界立即释放视觉和组合状态。</summary>
+    internal static void Clear()
+    {
+        Pairs.Clear();
+        carrying.Clear();
+        leaving.Clear();
+        Visuals.MountedArt.Clear();
+    }
+
+    /// <summary>读取当前同伴，已下鞍者只能在原地短暂收势。</summary>
+    internal static bool Read(Actor rider, double now, out Riding ride, out float off)
+    {
+        off = 0;
+        if (leaving.TryGetValue(rider.id, out var end))
+        {
+            off = Mathf.SmoothStep(0, 1, (float)(now - end.At) / .4f);
+            ride = end.Ride;
+            return off < 1;
+        }
+        ride = default;
+        return rider.TryGetExtend(out var owner) && owner.TryGetComponent(out ride);
+    }
+
+    /// <summary>正常解约允许翻身落地。被击飞、失去意识和换界直接归还。</summary>
+    internal static void StepDown(Actor person)
+    {
+        var actor = SpiritBond.IsKeeper(person) ? person : SpiritBond.Other(person);
+        if (actor == null || !Grounded(actor) || !actor.TryGetExtend(out var owner) ||
+            !owner.TryGetComponent(out Riding ride)) return;
+        Dismount(owner);
+        leaving[actor.id] = (ride, World.world.getCurWorldTime());
+        Pairs[actor.id] = ride.Companion;
+    }
+
     private const string Trust = "cw.bond.trust";
     /// <summary>随身鞍具只取最合适的一件，按实际余量与杂质决定稳定性。</summary>
     internal static float Fit(ActorExtend owner)
@@ -63,6 +172,23 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         return best;
     }
 
+    /// <summary>只在主世界动作采样时捕获当前乘坐位置，不在工作线程访问实体。</summary>
+    internal static Vector3 Offset(Actor actor, float height) =>
+        actor?.data != null && Pairs.Count > 0 && Pairs.ContainsKey(actor.id) && actor.TryGetExtend(out var owner) && owner.TryGetComponent(out Riding ride)
+            ? ride.Offset(World.world.getCurWorldTime(), height) : default;
+
+    /// <summary>支撑资格只在结伴时计算一次，信任和体型要求不依赖武器种类。</summary>
+    private static bool Begin(ActorExtend owner, Actor animal, Vector2 at, double now, out Riding ride)
+    {
+        ride = default;
+        animal.data.get(Trust, out int trust, 0);
+        if (trust < 2 || !BackSupport.Fit(owner.Base, animal, out var back)) return false;
+        ride = new Riding { Companion = animal.id, Previous = at,
+            Back = back, Start = now, Contact = now, Tack = Fit(owner),
+            Pace = Mathf.Clamp(animal.stats[S.speed] * (.1f + .02f * trust), 1, 15) };
+        return true;
+    }
+
     internal static void Depart(Actor person)
     {
         if (person?.data == null || !person.TryGetExtend(out var owner)) return;
@@ -73,7 +199,9 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 
     private static void Dismount(ActorExtend owner)
     {
+        carrying.Remove(owner.GetComponent<Riding>().Companion);
         owner.E.RemoveComponent<Riding>();
+        if (owner.Base?.data != null) Pairs.Remove(owner.Base.id);
         owner.MarkCultiwayStatsDirty();
     }
 
@@ -89,44 +217,59 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static bool Follow(Core.SubWorlds.Runtime.SubWorldCombat scene, Core.SubWorlds.Runtime.SubWorldCombat.Fighter pet)
     {
         var animal = pet.Person;
-        if (animal?.data == null || animal.isSapient() || pet.Weapon != null || pet.Forced || pet.Afflicted(scene.Time) ||
+        if (animal?.data == null || animal.isSapient() || pet.Weapon != null || pet.Afflicted(scene.Time) ||
             SpiritBond.Other(animal) is not { } keeper || !SpiritBond.IsKeeper(keeper) ||
-            !keeper.TryGetExtend(out var owner) || !owner.TryGetComponent(out Knight k) || k.level < 2 ||
-            scene.FindPerson(keeper.id) is not { Alive: true } rider || rider.Forced || rider.Afflicted(scene.Time) ||
-            rider.Foot.z > .1f || !rider.Allied(pet) || (pet.Foot - rider.Foot).sqrMagnitude > 4 ||
+            !keeper.TryGetExtend(out var owner) ||
+            scene.FindPerson(keeper.id) is not { Alive: true } rider || rider.Afflicted(scene.Time) ||
+            !rider.Allied(pet) || (pet.Foot - rider.Foot).sqrMagnitude > 4 ||
             animal.stats[S.size] < keeper.stats[S.size] * .8f) return false;
-        animal.data.get(Trust, out int trust, 0);
-        if (trust < 2) return false;
-        Vector3 seat = rider.Foot + Vector3.down * .32f;
-        if (!scene.Contains(seat) || !scene.ClearPath(pet.Foot, seat)) return false;
-        pet.Move(seat);
-        if ((pet.Foot - seat).sqrMagnitude >= .01f) return false;
+        Vector3 seat = rider.Foot;
         ref var ride = ref rider.Ride;
-        if (ride.Companion != animal.id || scene.Time - ride.Contact > .55)
-            ride = new Riding { Companion = animal.id, Previous = rider.Foot };
+        bool pushed = pet.Forced || rider.Forced;
+        if (!scene.Contains(seat) || !scene.ClearPath(pet.Foot, seat) ||
+            !pushed && (pet.Foot.z > .1f || seat.z > .1f))
+        {
+            ride = default;
+            return false;
+        }
+        if ((ride.Companion != animal.id || scene.Time - ride.Contact > .55) &&
+            (pushed || !Begin(owner, animal, rider.Foot, scene.Time, out ride))) return false;
+        if (!ride.Brace(pushed, (pet.Foot - seat).sqrMagnitude, Mathf.Max(pet.Foot.z, seat.z), scene.Time, seat))
+        {
+            ride = default;
+            return false;
+        }
+        if (pushed) return true;
+        pet.Move(seat);
+        if ((pet.Foot - seat).sqrMagnitude >= .01f) { ride = default; return false; }
         ride.Move(rider.Foot, scene.Time);
         return true;
     }
 
-    private static bool Grounded(Actor a) => a?.data != null && a.isAlive() && !a.isBaby() &&
-        !a.isFlying() && !a.isInMagnet() && !a.isInsideSomething() && !a.under_forces && !a.is_unconscious &&
+    private static bool Grounded(Actor a) => Supported(a) && !a.under_forces;
+
+    /// <summary>硬性失去支撑时立即落地。短促外力由鞍具和背部宽度决定能否稳住。</summary>
+    private static bool Supported(Actor a) => a?.data != null && a.isAlive() && !a.isBaby() &&
+        !a.isFlying() && !a.isInMagnet() && !a.isInsideSomething() && !a.is_unconscious &&
         a.current_tile != null && !a.current_tile.Type.liquid && !a.current_tile.Type.block &&
-        !a.current_tile.Type.lava && !a.isImmovable() && !CombatControl.BlocksMovement(a) &&
+        !a.current_tile.Type.lava && !a.isImmovable() && !CombatControl.Incapacitated(a) &&
         !ModClass.I.SubWorldManager.IsAway(a);
 
     internal static void TryMount(Actor keeper, Actor animal)
     {
         if (animal == null || !SpiritBond.IsKeeper(keeper) || SpiritBond.Other(keeper) != animal ||
-            !keeper.TryGetExtend(out var owner) || !owner.TryGetComponent(out Knight k) || k.level < 2 ||
+            !keeper.TryGetExtend(out var owner) || leaving.ContainsKey(keeper.id) ||
             owner.HasComponent<Riding>() || !Grounded(keeper) || !Grounded(animal) ||
             ControllableUnit.isControllingUnit(animal) || animal.has_attack_target ||
             (keeper.current_position - animal.current_position).sqrMagnitude > 4 ||
             animal.stats[S.size] < keeper.stats[S.size] * .8f) return;
-        animal.data.get(Trust, out int trust, 0);
-        if (trust < 2 || !KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(
-            animal.current_position, keeper.current_position)) return;
-        owner.E.AddComponent(new Riding { Companion = animal.id, Previous = keeper.current_position,
-            Pace = Mathf.Clamp(animal.stats[S.speed] * (.1f + .02f * trust), 1, 15) });
+        if (!KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(animal.current_position, keeper.current_position) ||
+            !Begin(owner, animal, keeper.current_position,
+                World.world.getCurWorldTime(), out var ride)) return;
+        owner.E.AddComponent(ride);
+        leaving.Remove(keeper.id);
+        Pairs[keeper.id] = animal.id;
+        carrying.Add(animal.id);
         owner.MarkCultiwayStatsDirty();
     }
 
@@ -134,22 +277,34 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     {
         ended.Clear();
         double now = World.world.getCurWorldTime();
+        finished.Clear();
+        foreach (var row in leaving)
+            if (now - row.Value.At >= .4 || now < row.Value.At) finished.Add(row.Key);
+        foreach (long id in finished) { leaving.Remove(id); Pairs.Remove(id); }
         Query.ForEachEntity((ref ActorBinder binder, ref Riding ride, Entity e) =>
         {
             var keeper = binder.Actor;
             var beast = World.world.units.get(ride.Companion);
-            if (!Grounded(keeper) || !Grounded(beast) || SpiritBond.Other(keeper) != beast ||
+            if (!Supported(keeper) || !Supported(beast) || SpiritBond.Other(keeper) != beast ||
                 ControllableUnit.isControllingUnit(beast) || (beast.current_position - keeper.current_position).sqrMagnitude > 9 ||
                 !KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(beast.current_position, keeper.current_position))
             {
                 ended.Add(e);
                 return;
             }
+            bool pushed = keeper.under_forces || beast.under_forces;
+            if (!ride.Brace(pushed, (keeper.current_position - beast.current_position).sqrMagnitude,
+                    Mathf.Max(keeper.position_height, beast.position_height), now, keeper.current_position))
+            {
+                ended.Add(e);
+                return;
+            }
+            if (pushed) return;
             ride.Move(keeper.current_position, now);
             beast.stopMovement();
             beast.skipBehaviour();
             beast.setCurrentTile(keeper.current_tile);
-            beast.current_position = keeper.current_position + Vector2.down * .32f;
+            beast.current_position = keeper.current_position;
             beast.flip = keeper.flip;
         });
         foreach (var e in ended)

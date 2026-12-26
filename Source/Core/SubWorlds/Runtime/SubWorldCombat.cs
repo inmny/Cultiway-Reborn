@@ -82,6 +82,9 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal Actor Person;
         /// <summary>仅在本场有效的同行和移动记录，随战场销毁。</summary>
         internal Content.Riding Ride;
+        /// <summary>本场上一次确认的承托位置，离开或受控时当场作废。</summary>
+        internal Vector3 SupportOffset => Ride.Offset(Ride.Contact, Height);
+
         internal bool Allied(Fighter other)
         {
             var left = Principal ?? this;

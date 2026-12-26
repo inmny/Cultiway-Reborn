@@ -93,6 +93,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(domains);
         ActorExtend.RegisterActionOnBeAttacked(domains.Request);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(domains.Clear);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(RidingSystem.Clear);
         ActorExtend.RegisterActionBeforeBeAttacked(RidingSystem.Charge);
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new SpiritVeinMonthlySystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreWakanSystem());

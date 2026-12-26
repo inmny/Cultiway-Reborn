@@ -319,7 +319,8 @@ public sealed partial class ActionSimulation : BaseSystem, ISkillBarrierBridge
         BodyFrame? frame = null;
         if (plan.Body != null)
         {
-            body = BodyActionBinding.TryCreate(caster.Base, plan.Body, direction, point, targetHeight);
+            Vector3 targetSupport = targetActor != null ? RidingSystem.Offset(targetActor, targetHeight) : default;
+            body = BodyActionBinding.TryCreate(caster.Base, plan.Body, direction, point + targetSupport, targetHeight);
             if (body == null) return false;
             body.WeaponInConstruction = plan.UsesHeldWeapon;
             frame = body.Frame(source, sourceHeight);

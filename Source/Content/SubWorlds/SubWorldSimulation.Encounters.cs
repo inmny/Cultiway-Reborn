@@ -395,6 +395,13 @@ internal sealed partial class SubWorldSimulation
                 WorldSpellCast.TickEffects(scene, body);
             }
             scene.Flush();
+            // 失去坐骑或离场不能沿用上次握点。使用本场时间，不读主世界停放位置。
+            foreach (var row in people.Values)
+                if (row.Body.Ride.Companion > 0 &&
+                    (scene.Time - row.Body.Ride.Contact > .55 || row.Body.Afflicted(scene.Time) ||
+                     scene.FindPerson(row.Body.Ride.Companion) is not { Alive: true } pet ||
+                     pet.Afflicted(scene.Time) || SpiritBond.Other(row.Actor) != pet.Person))
+                    row.Body.Ride = default;
             // 来招可能短于一次选敌间隔，每个本地步先处理已经观察到的交锋。
             foreach (var p in people.Values)
             {

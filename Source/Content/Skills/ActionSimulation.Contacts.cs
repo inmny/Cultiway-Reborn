@@ -48,7 +48,7 @@ public sealed partial class ActionSimulation
             if (!actorIndices.TryGetValue(pair.Key.Target, out int index)) continue;
             ActorMotion actor = actors[index];
             Sample(actor, clock, out Vector3 foot, out float height);
-            AbilityCapsule target = ActorHitBoundary.Create(foot, height, actor.Body?.BodyControlled == true ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero);
+            AbilityCapsule target = ActorHitBoundary.Create(foot, height, actor.Body?.BodyControlled == true ? actor.Body.Cast.BodyPose.Value.Torso : actor.Seat);
             foreach (AbilityCapsule shape in running.Before)
                 if (running.Cast.AffectsActors(shape.Node) &&
                     running.HitKey(shape.Node, actor.Id) == pair.Key && AbilityPairSweep.Find(shape, shape, target, target, out _, out _, out _))

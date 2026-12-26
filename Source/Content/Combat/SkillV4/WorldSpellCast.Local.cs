@@ -14,8 +14,12 @@ using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed partial class WorldSpellCast
+internal sealed partial class WorldSpellCast : ISpellBodySupport
 {
+    /// <summary>载体在本界的支撑点。器物和反射拥有自己的出口。</summary>
+    Vector3 ISpellBodySupport.SupportOffset => independent || reflectionCount != 0 || PowerLevel.HasValue ? default :
+        LocalCaster?.SupportOffset ?? (caster == null ? default : RidingSystem.Offset(caster, BodyHeight));
+
     /// <summary>由小世界直接持有的施放，独立于地图上的活动施放和时钟。</summary>
     internal SubWorldCombat Local { get; private set; }
     internal bool FacingRight => LocalCaster?.FacingRight ?? Caster?.flip ?? true;
@@ -291,7 +295,7 @@ internal sealed partial class WorldSpellCast
         bodies.Clear();
         foreach (var target in LocalTargets(centre, radius + 1f))
             if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, target.Height,
-                ActorHitBoundary.Create(target.Foot, target.Height, default)));
+                ActorHitBoundary.Create(target.Foot, target.Height, target.SupportOffset)));
     }
 
     /// <summary>地表法体与绘制共用当地地格。空洞不可落脚，湿地与熔岩不可作为干地。</summary>

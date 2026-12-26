@@ -58,7 +58,7 @@ public static class CombatTargeting
             float height = SpatialActorPose.Height(actor);
             Vector2 pos = actor.current_position;
             result.Add(new TargetBody(actor.id, height,
-                ActorHitBoundary.Create(new Vector3(pos.x, pos.y, actor.position_height), height, Vector3.zero)));
+                ActorHitBoundary.Create(new Vector3(pos.x, pos.y, actor.position_height), height, RidingSystem.Offset(actor, height))));
         }
     }
 

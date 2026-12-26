@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.Visuals;
 using Cultiway.Content.Combat;
 using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Core.Visuals.ActorActions;
@@ -29,6 +30,8 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
     /// <summary>地面影子和有高度的身体分别排序。</summary>
     private readonly MonoObjPool<SubWorldSpriteView> shadows;
     private readonly Dictionary<string, UnitVisualDefinition> definitions = new();
+    /// <summary>本场本帧被骑乘的实体由同一对画面提交。</summary>
+    private readonly HashSet<long> companions = new();
 
     internal SubWorldUnitRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
     {
@@ -62,6 +65,12 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
         shadows.ResetToStart();
         if (state.GameplayVisible)
         {
+            companions.Clear();
+            if (runtime.Combat?.Scene is { } battle)
+                foreach (var fighter in battle.Fighters)
+                    if (fighter.Alive && fighter.Ride.Companion > 0 && battle.Time - fighter.Ride.Contact <= .55 &&
+                        battle.FindPerson(fighter.Ride.Companion) is { Alive: true })
+                        companions.Add(fighter.Ride.Companion);
             bool drawShadows = World.world.quality_changer.shouldRenderUnitShadows();
             Query.ForEachEntity((ref Position position, ref SubWorldActor actor, ref SubWorldVisual visual,
                 ref SubWorldMovement movement, Entity _) =>
@@ -69,6 +78,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
                 Actor source = actor.SourceActorId > 0 ? World.world.units.get(actor.SourceActorId) : null;
+                if (source != null && companions.Contains(source.id)) return;
                 var body = runtime.Combat?.ReadBody(actor.LocalId);
                 DrawUnit(actor.LocalId, actor.ActorAssetId, source, body, position.value, movement,
                     movement.FacingRight, movement.NextTileIndex >= 0);
@@ -89,6 +99,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, facing) : facing;
                 ActorAsset asset = source?.asset;
                 Sprite sprite = null;
+                Sprite nativeFrame = null;
                 float size = source?.actor_scale ?? 0;
                 Vector2 grip = Vector2.zero;
                 if (source != null && source.asset.has_avatar_prefab)
@@ -112,6 +123,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     }
                     int frame = (int)(now * (walk ? definition.WalkSpeed : definition.IdleSpeed) % frames.Length);
                     var raw = frames[frame];
+                    nativeFrame = raw;
                     if (raw == null) return;
                     sprite = definition.ColorFrame(raw, source, runtime.Seed, local);
                     if (source != null && animation != null)
@@ -134,17 +146,27 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 Vector3 centre = Project(foot);
                 if (movement.Animation?.BeamFrame is { } beam)
                     Draw(beam, centre + Vector3.forward * .02f, new Vector2(size, size), 0, Color.white);
-                centre.x -= sign * pose.Reach * sprite.bounds.size.y * size;
+                MountedArt.Picture pair = default;
+                if (source != null && body != null && companions.Contains(body.Ride.Companion) &&
+                    runtime.Combat.Scene.FindPerson(body.Ride.Companion)?.Person is { } animal)
+                {
+                    Vector2? hand = body.Weapon == null ? null : (Vector2)(Project(body.Weapon.Hand) - centre);
+                    pair = MountedArt.Compose(source, animal, sprite, nativeFrame, animal.calculateMainSprite(),
+                        body.Ride, runtime.Combat.Scene.Time, right, pose, body.Motion == ActorActionId.Meditate, hand);
+                }
+                if (pair.Sprite == null) centre.x -= sign * pose.Reach * sprite.bounds.size.y * size;
                 Color color = body == null ? Color.white : now - body.LastHit < .13 ? new Color32(255, 132, 104, 255) :
                     now - body.LastHeal < .2 ? new Color32(175, 255, 177, 255) : body.Has("poison", now) ?
                         new Color32(185, 235, 128, 255) : body.Has("slow", now) ? new Color32(150, 218, 255, 255) : Color.white;
-                Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
+                if (pair.Sprite != null) Draw(pair.Sprite, centre, new Vector2(sign * size, size), 0, color);
+                else Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
                 var item = source?.getWeapon()?.getAsset();
                 if (item == null || !source.asset.use_tool_items ||
                     ((IHandRenderer)item).getSprites() is not { Length: > 0 }) return;
                 Sprite weapon = EquippedWeaponVisualService.ResolveSprite(source, item);
                 if (weapon == null) return;
                 Vector3 held = centre + Quaternion.Euler(0, 0, sign * pose.Lean) * new Vector3(sign * grip.x * size, grip.y * size);
+                if (pair.Sprite != null) held = centre + (Vector3)pair.Grip;
                 float angle = sign * (pose.Lean + pose.ItemAngle);
                 float scale = size;
                 if (body?.Weapon is { } active)

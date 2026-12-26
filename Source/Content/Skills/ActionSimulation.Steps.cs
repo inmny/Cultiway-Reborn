@@ -913,6 +913,7 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
             }
             if (movement.HasValue) running.Cast.SetBodyResponseDelay(movement.Value.ResponseDelay);
             BodySupportPose? support = movement?.Support;
+            if (running.BodyControlled) running.Body.SupportOffset = RidingSystem.Offset(running.Source, height);
             BodyFrame? body = running.BodyControlled ? running.Body.Frame(foot, height, support) : null;
             bool followsWeapon = body.HasValue && running.WeaponConstraint?.Active == true &&
                                  running.WeaponConstraint.Relation.Kind == BodyRelationKind.Deflect;
@@ -1430,9 +1431,9 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
                         Sample(actor, clock + step, out Vector3 endFoot, out float toHeight);
                         bool pose = actor.Body?.BodyControlled == true;
                         AbilityCapsule start = ActorHitBoundary.Create(startFoot, fromHeight,
-                            pose ? actor.Body.BeforeTorso : Vector3.zero);
+                            pose ? actor.Body.BeforeTorso : actor.Seat);
                         AbilityCapsule end = ActorHitBoundary.Create(endFoot, toHeight,
-                            pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero);
+                            pose ? actor.Body.Cast.BodyPose.Value.Torso : actor.Seat);
                         boundary = (contactEvaluation, startFoot, endFoot, start, end, AbilitySweepRange.FromAxes(start, end));
                     }
                     Vector3 fromFoot = boundary.StartFoot, toFoot = boundary.EndFoot;
@@ -2348,6 +2349,8 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
 
         /// <summary>真实前后体高。</summary>
         internal readonly float FromHeight, Height;
+        /// <summary>主线程采集一次，供并行包围范围和精确接触共同使用。</summary>
+        internal readonly Vector3 Seat;
         internal readonly MovementTurns.Trail Turns;
         private readonly float reach;
 
@@ -2387,7 +2390,8 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
         internal ActorMotion(Actor actor, long id, Vector3 from, Vector3 to, float fromHeight, float height,
             RunningCast body, MovementTurns.Trail turns = null)
         {
-            reach = Mathf.Max(height, fromHeight) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
+            Seat = RidingSystem.Offset(actor, height);
+            reach = Seat.magnitude + Mathf.Max(height, fromHeight) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
                 (body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
             Turns = turns;
             Actor = actor;

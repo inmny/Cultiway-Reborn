@@ -709,7 +709,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             {
                 movingOutlet = mount;
                 var aim = new CastAim(mount, step.Aim, step.Forward, step.TargetId);
-                part.MoveOrigin(part.Recipe.Origin(aim, step.Aim), step.Forward, step.Aim, step.TargetId);
+                part.MoveOrigin(part.Recipe.Origin(aim.InWorld(this), step.Aim), step.Forward, step.Aim, step.TargetId);
             }
         }
         else if (part.Recipe.Source == null && ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
@@ -718,7 +718,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             var aim = new CastAim(new Vector3(caster.current_position.x, caster.current_position.y, caster.position_height),
                 part.Step.Aim, part.Recipe.Opening.Seconds > 0f ? part.Step.CastForward : part.Step.Forward, part.Step.TargetId);
-            part.MoveOrigin(part.Recipe.Origin(aim, part.Step.Aim), aim.Forward);
+            part.MoveOrigin(part.Recipe.Origin(aim.InWorld(this), part.Step.Aim), aim.Forward);
         }
     }
 

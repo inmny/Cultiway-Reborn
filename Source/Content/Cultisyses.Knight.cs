@@ -31,10 +31,10 @@ public partial class Cultisyses
 
         ActorExtend.RegisterCachedStatsBuilder([Hotfixable](ae, stats) =>
         {
+            if (ae.TryGetComponent(out Riding ride)) stats[strings.S.speed] += ride.Pace;
             if (!ae.TryGetComponent(out Knight knight)) return;
             stats.mergeStats(Knight.LevelAccumBaseStats[knight.CurrLevel]);
             KnightGraduation.Apply(knight, stats);
-            if (ae.TryGetComponent(out Riding ride)) stats[strings.S.speed] += ride.Pace;
         });
 
         PatchWindowCreatureInfo.RegisterInfoDisplay((a, sb) =>
