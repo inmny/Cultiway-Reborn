@@ -66,10 +66,14 @@ public static class CultibookRuleComposer
         };
         try
         {
-            var context = CreateContext(creator, draft.id, null, null, primer);
+            // 入门选择只依赖本世界和实际人物，资产分配顺序不能决定抽样。
+            string key = primer ? $"primer.{World.world.map_stats.life_dna}" : draft.id;
+            var context = CreateContext(creator, key, null, null, primer);
             if (primer)
             {
-                draft.id = $"practice.{context.CultivateMethodId}.{context.PrimaryElement}.{context.SecondaryElement}";
+                // 同一元素搭配只保留少量底本。身份决定偏好，登记后复用完整篇章。
+                int edition = (int)(FortuneSample.Mix(World.world.map_stats.life_dna, creator.Base.id, context.Seed) % 4);
+                draft.id = $"practice.{context.CultivateMethodId}.{context.PrimaryElement}.{context.SecondaryElement}.{edition}";
                 var known = Manager.CultibookLibrary.get(draft.id);
                 if (known != null) return known;
                 context.Seed = NamingRuleUtils.StableHash(draft.id);
@@ -506,12 +510,17 @@ public static class CultibookRuleComposer
         foreach (var method in Manager.CultivateMethodLibrary.list)
         {
             if (!IsMethodAvailable(method, context.Creator)) continue;
-            if (primer && (!method.Handles(CultivationTriggerKind.ActiveTick) ||
-                method.EnvironmentRule != null &&
-                CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, method.EnvironmentRule) <= 0)) continue;
+            if (primer)
+            {
+                // 缺少活跃来源的事件法不作为首选；已参战、任职者可凭真实条件入门。
+                if (!method.Handles(CultivationTriggerKind.ActiveTick) &&
+                    PracticeQuote.Opportunity(context.Creator, method) <= 0) continue;
+                if (method.EnvironmentRule != null &&
+                    CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, method.EnvironmentRule) <= 0) continue;
+            }
             double score = ScoreMethod(method, context) + (method == preferred ? 2 : 0) + (method == current ? 1 : 0);
             if (score <= 0) continue;
-            double ticket = -Math.Log(1 - random.NextDouble()) / (score * score);
+            double ticket = -Math.Log(1 - random.NextDouble()) / score;
             if (ticket >= best) continue;
             best = ticket;
             selected = method;
@@ -535,7 +544,8 @@ public static class CultibookRuleComposer
     private static float ScoreMethod(CultivateMethodAsset method, CultibookRuleContext context)
     {
         var efficiency = Mathf.Max(0f, method.GetMethodMultiplier?.Invoke(context.Creator) ?? 1f);
-        return efficiency + Mathf.Max(0f, method.GetSelectionScore?.Invoke(context.Creator) ?? 0f);
+        return efficiency + Mathf.Max(0f, method.GetSelectionScore?.Invoke(context.Creator) ?? 0f) +
+            6 * PracticeQuote.Opportunity(context.Creator, method);
     }
 
     private static CultibookRuleProfileAsset SelectProfile(CultibookRuleContext context)

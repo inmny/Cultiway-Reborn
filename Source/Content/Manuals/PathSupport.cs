@@ -35,7 +35,11 @@ internal readonly struct PathSupport
         Missing = Math.Max(0, required - Depth);
         float known = Math.Min(1, Depth / (float)required);
         float stability = 1 / (1 + flow.Risk + notes.Strain / 100f);
-        Strength = (body + qi + mind) / 3 * (.4f + .6f * known) * stability;
+        // 早期专精有用，越过筑基后薄弱根基的影响逐步增加。没有篇章也不封死境界。
+        float breadth = Math.Clamp((required - 2) * .08f, 0, .32f);
+        float balance = Math.Min(body, Math.Min(qi, mind));
+        Strength = ((body + qi + mind) / 3 * (1 - breadth) + balance * breadth) *
+            (.4f + .6f * known) * stability;
         Shelter = .18f * (body + mind) * .5f * stability * known;
     }
 
@@ -46,19 +50,44 @@ internal readonly struct PathSupport
         if (xian.CurrLevel >= XianLevels.Yuanying) return true;
         if (!ManualTraining.TryFlow(owner, out var notes, out var flow) || flow.Risk > 0 ||
             notes.Current.Insight < 24 || notes.Current.Months < 36 || owner.GetMainCultibookMastery() < 100) return false;
-        return new PathSupport(owner).Missing > 0 || flow.Harmony > 0 || GrowthOutlook.Read(owner).Stalled;
+        return new PathSupport(owner).Missing > 0 || flow.Harmony > 0 || GrowthOutlook.Read(owner).Reconsider;
+    }
+
+    /// <summary>只为确实短缺的后篇和根基加分，不因收集到同一本书而叠加。</summary>
+    internal float Supplement(ActorExtend owner, CultibookAsset book)
+    {
+        if (book?.Pattern == null || owner.GetMainCultibook() == null || owner.GetMainCultibook() == book)
+            return 0;
+        float value = Missing > 0 && book.Pattern.Lines.Length > Depth ? .45f : 0;
+        float body = PracticeRoots.Weight(Roots.Body);
+        float breath = PracticeRoots.Weight(Roots.Breath);
+        float mind = PracticeRoots.Weight(Roots.Mind);
+        float strongest = Math.Max(body, Math.Max(breath, mind));
+        float coverage = 0;
+        foreach (var line in book.Pattern.Lines)
+        {
+            float evidence = line.Action switch
+            {
+                Discipline.Temper or Discipline.Guard => body,
+                Discipline.Insight or Discipline.Divide => mind,
+                Discipline.Condense or Discipline.Gather => breath,
+                _ => strongest
+            };
+            coverage = Math.Max(coverage, strongest - evidence);
+        }
+        return value + coverage * .5f;
     }
 
     /// <summary>对同一候选给求学、遗府和宗门一致的补短权重。</summary>
     internal static float Interest(ActorExtend owner, CultibookAsset candidate)
     {
         if (candidate?.Pattern == null || !owner.HasCultisys<Xian>()) return 0;
-        if (!ManualTraining.TryFlow(owner, out var notes, out var flow)) return .5f;
+        if (!ManualTraining.TryFlow(owner, out var notes, out _)) return .5f;
         var main = owner.GetMainCultibook();
         if (candidate == main)
             return notes.Current.Pages != 0 && notes.Current.Pages != (1 << main.Pattern.Lines.Length) - 1 ? 1 : 0;
         var need = new PathSupport(owner);
-        float val = need.Missing > 0 && candidate.Pattern.Lines.Length > flow.Levels ? .4f : 0;
+        float val = need.Supplement(owner, candidate);
         if (main.Pattern.Relation(candidate.Pattern) > 0) val += .25f;
         if (GrowthOutlook.Read(owner).Reconsider)
             val += Math.Max(0, GrowthOutlook.Fit(owner, candidate) - GrowthOutlook.Fit(owner, main));

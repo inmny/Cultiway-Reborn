@@ -1,0 +1,35 @@
+// 同档同人，预热后分别测正式方法的只读询价和选址。仅采计数和耗时，不执行吐纳。
+await Load(@"__SAMPLE__");
+var actor=World.world.units.get(18).GetExtend();
+var catalog=Cultiway.Content.Libraries.Manager.CultivateMethodLibrary.list;
+var kinds=catalog.Select(m=>new{id=m.id,active=m.Handles(CultivationTriggerKind.ActiveTick),environment=m.EnvironmentRule!=null,trigger=m.TriggerKinds.ToString()}).ToArray();
+actor.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{5f,1f,1f,1f,1f,0f,0f,0f});
+actor.GetCultisys<Xian>().level=0;
+actor.MarkCultiwayStatsDirty();actor.Base.setStatsDirty();actor.Base.updateStats();
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+CultibookAsset Book(CultivateMethodAsset m) {
+ var b=new CultibookAsset{Name="同源",id="trial."+m.id,FinalStats=new BaseStats(),ElementReq=new ElementRequirement{MinIron=1},CultivateMethodId=m.id,Lines=new byte[]{0,2,8}};
+ library.AddDynamic(b);actor.Master(b,30);return b;
+}
+var a=Book(CultivateMethods.GrassWoodNourishing);
+var b=Book(CultivateMethods.MountainStabilization);
+actor.SetMainCultibook(a);actor.AddMainCultibookMastery(30);
+var tile=actor.Base.current_tile;
+WorldWakanService.SetClean(tile.tile_id,500);
+var watch=new System.Diagnostics.Stopwatch();
+const int n=256;
+object Cost(string label, Func<double> invoke) {
+ double sum=0;
+ for(int i=0;i<16;i++)sum+=invoke();
+ var us=new List<double>();
+ for(int j=0;j<7;j++){
+  watch.Restart();
+  for(int i=0;i<n;i++)sum+=invoke();
+  watch.Stop();us.Add(watch.Elapsed.TotalMilliseconds*1000/n);
+ }
+ return new{label,us,median=us.OrderBy(x=>x).ElementAt(3),sum};
+}
+var costs=new[]{Cost("site",()=>CultivationEnvironmentService.ResolveSite(actor,a.GetCultivateMethod()).tile_id),
+ Cost("other",()=>actor.EvaluateCultibookValue(b)),Cost("current",()=>actor.EvaluateCultibookValue(a))};
+Check(WorldWakanService.GetClean(tile.tile_id)==500,"询价扣费");
+return new{kinds,tile=tile.tile_id,costs,n};

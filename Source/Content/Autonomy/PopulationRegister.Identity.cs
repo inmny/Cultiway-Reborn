@@ -35,6 +35,8 @@ internal static partial class PopulationRegister
         public int Study, Wounds;
         /// <summary>仅在分出永久学员编号后写入导师实际掌握的版本。</summary>
         public string LessonBook;
+        /// <summary>本人实际学到的深度，保留已经完成的课程，不借用末次代课人的掌握。</summary>
+        public float LessonDepth;
         /// <summary>地面控制结束时刻、下一笔毒伤和剩余次数。真实时间跨帧、跨存档保留。</summary>
         public double SlowedUntil, PoisonDue;
         public int PoisonTicks, PoisonDamage;
@@ -232,13 +234,10 @@ internal static partial class PopulationRegister
             pupil.HasCultisys<Xian>() && pupil.GetMainCultibook() == null &&
             Libraries.Manager.CultibookLibrary.get(person.LessonBook) is { Pattern: { } pattern } book)
         {
-            float reading = Math.Min(person.Study, 12);
-            pupil.SetMainCultibook(book);
-            pupil.AddMainCultibookMastery(reading);
-            pupil.Master(book, reading);
-            var notes = pupil.GetComponent<ActorCultibookState>().Notes ??= new ManualNotes();
-            notes.Receive(book.id, reading, true, pattern.Lines.Length, 1);
-            notes.Current.Months = reading;
+            float reading = person.LessonDepth > 0 ? person.LessonDepth : Math.Min(person.Study, 12);
+            if (Knowledge.Scholarship.ReceiveMethod(pupil, book, reading, null,
+                    book.GetCultivateMethod()?.CanCultivate?.Invoke(pupil) != false))
+                pupil.GetComponent<ActorCultibookState>().Notes.Find(book.id).Months = reading;
         }
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
@@ -296,11 +295,14 @@ internal static partial class PopulationRegister
         child.data.set(TermKey, Math.Max(through, month + 1));
     }
 
+    /// <summary>托管求学和正式生成灵根使用相同的出生资料。</summary>
+    private static int InnateElement(uint seed) => (int)(seed % 5);
+
     /// <summary>灵根沿用生来确定的元素，已吸收的灵力只转交一次。</summary>
     private static float[] Affinity(uint seed)
     {
         var affinity = new float[8];
-        affinity[seed % 5] = 1f + (seed >> 8) % 100 * .01f;
+        affinity[InnateElement(seed)] = 1f + (seed >> 8) % 100 * .01f;
         return affinity;
     }
 

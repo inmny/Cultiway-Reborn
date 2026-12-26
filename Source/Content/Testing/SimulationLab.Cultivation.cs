@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Content.Components;
@@ -8,6 +9,30 @@ namespace Cultiway.Content.Testing;
 
 public sealed partial class SimulationLab
 {
+    /// <summary>只在实验期间按真实到岗日数记账。按功法归组，不逐居民保留流水。</summary>
+    internal void PracticeTime(ActorExtend actor, CultivateMethodAsset used, double days, float gained, CultibookAsset operated)
+    {
+        if (days <= 0 || !actor.Base.asset.civ) return;
+        var main = actor.GetMainCultibook()?.GetCultivateMethod();
+        string kind = main == null ? "untrained" : operated != null && operated != actor.GetMainCultibook() ? "aid" : used == main ? "main" :
+            used == CultivateMethods.Standard ? "basic" : "aid";
+        Session.Add("training.days." + kind, days);
+        Session.Add("training.stage." + actor.GetCultisys<Xian>().CurrLevel, days);
+        Session.Add("training.used." + used.id, days);
+        Session.Add("training.earned." + used.id, gained);
+        if (main != null) Session.Add("training.plan." + main.id + "." + kind, days);
+        if (gained <= 0) Session.Add("training.empty", days);
+    }
+
+    /// <summary>起课只计一次。授课人和书分别记录，避免将课次当成学员人数。</summary>
+    internal void RecordLesson(long town, long teacher, string book, bool first)
+    {
+        Session.Add("lesson.paid");
+        if (!first) return;
+        Session.Add($"lesson.teacher.{town}.{teacher}");
+        Session.Add($"lesson.text.{town}.{book ?? "none"}");
+    }
+
     private readonly Dictionary<long, double> fractions = new();
 
     /// <summary>只对正在吸收的地块补足实验供给。按固定本底提高供应下限，避免每次结算复利放大。</summary>

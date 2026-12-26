@@ -353,3 +353,9 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 同档补充条件可用 `--students 18` 为样本里最先找到的十八名成年居民赋予金丹初始身份，或用 `--failure-year 36` 在指定年将一处动物最多的有门根空间健康降至 4%。之后由原有寿命流程决定封闭、撤离和回收。受控条件单独记录在 conditions.txt，结果中 stressed 为被干预的实例号，零表示没有找到目标。两类实验不能计为普通居民的自然长跑。
 
 [工时](omens/shifts.script)、[大人口段](omens/food_scale.script)、[崩塌迁移](omens/migration.script)与[订单选址](omens/expedition.script)使用 omens/verify.py 和同一份带聚落及奇观的样本。订单场景只预置门、角色和材料条件，不设置人物任务。对照需同时检查人物轨迹、两地实际剩余资源、原身份返还与收获回执。
+
+### 同档修行与传授对照
+
+各短测使用 [verify.py](omens/verify.py) 的场景入口。practice_cycle 比较不同日长，practice_clock 中途改历并打断，practice_sites 查地貌和竞争，practice_events 查特殊来源与职位，practice_specialty 查专长和失效线索。practice_school、practice_cost 和 manual_population 需要四城样本。实际过程与结果见[修行时间与传承生态](../../Doc/规划/机缘道统/修行时间与传承生态.md)。
+
+用 `python3 Scripts/Experiments/omens/compare_training.py 实验目录` 复算。目录结构按“种子 / 条件 / pre 或 post”组织，每侧保留 plan.json、observed.json、trace.csv、inputs.json 和 sizes.json。另有 opt 时单列复测，原有配对不被替换。cost.json 是正式资产触发目录和单次询价用时，存在时会再计算剔除纯事件法后的静修亲练率。若保留原始 world 和 sample-0，优先重算档案散列及大小。实验观测只随 SimulationLab 开启。

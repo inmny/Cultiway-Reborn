@@ -132,7 +132,7 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>已入学者优先。按编号归并候选，只保留每个成员段下一人，不为全城创建个人计划。</summary>
-    private static void Teach(City city, Census book, Work[] tasks, Actor tutor, int students, ref int available, ref int places)
+    private static void Teach(City city, Census book, Work[] tasks, Actor[] teachers, int students, ref int available, ref int places)
     {
         var candidates = new SortedSet<(bool Starting, long Id, int Row, long End)>();
         for (int i = 0; i < tasks.Length; i++)
@@ -161,14 +161,15 @@ internal static partial class PopulationRegister
                 if (offset < run.Length) candidates.Add((true, run.First + offset, i, run.End));
             }
         }
+        if (students <= 0 || candidates.Count == 0) return;
+        var school = new School(teachers);
         while (students > 0 && candidates.Count > 0)
         {
             var candidate = candidates.Min;
             if (candidate.Starting && available <= 0) break;
             candidates.Remove(candidate);
             var row = book.Residents[candidate.Row];
-            float paid = Combat.SkillV4.SpiritFlow.Take(tutor.current_tile.tile_id, 1f, surplus: false);
-            if (paid <= 0) break;
+            if (!school.Assign(row.PersonalSeed(candidate.Id), row.LessonBook, out var tutor, out float paid)) break;
             if (row.People > 1)
             {
                 row = row.TakePerson(candidate.Id);
@@ -183,11 +184,17 @@ internal static partial class PopulationRegister
                 if (next < candidate.End) candidates.Add((true, next, candidate.Row, candidate.End));
             }
             students--;
-            row.LessonBook ??= tutor.GetExtend().GetMainCultibook()?.id;
+            // 可代课传授通用功底，只有真正懂得此卷的导师能推进其篇章。
+            bool first = row.LessonBook == null;
+            if (first && tutor.Depth > 0) row.LessonBook = tutor.Book?.id;
+            if (row.LessonBook != null && tutor.Book?.id == row.LessonBook)
+                row.LessonDepth = Math.Max(row.LessonDepth, Math.Min(12, Math.Min(tutor.Depth, row.LessonDepth + 1)));
+            Testing.SimulationLab.Active?.RecordLesson(city.id, tutor.Teacher.id, row.LessonBook,
+                first && row.LessonBook != null);
             row.Study++;
             row.Wakan += paid;
             if (row.Study < 6 || row.Wakan < 4 || places <= 0) continue;
-            pendingAdmissions.Add((row, tutor));
+            pendingAdmissions.Add((row, row.LessonBook == tutor.Book?.id ? tutor.Teacher : null));
             places--;
         }
     }
@@ -237,19 +244,18 @@ internal static partial class PopulationRegister
         int beds = Beds(city);
         int room = safe && WorldLawLibrary.world_law_civ_babies.isEnabled() && labour >= 2 ?
             Math.Min(beds - OnRoll(city) - book.Count, labour / 2) : 0;
-        int students = 0;
-        Actor tutor = null;
+        List<Actor> teachers = null;
         foreach (var actor in city.units)
             if (actor.isAlive() && !actor.isBaby() && !ModClass.I.SubWorldManager.IsAway(actor) &&
                 actor.TryGetExtend(out var owner) && owner.HasCultisys<Xian>())
             {
-                tutor ??= actor;
-                students += 4;
+                (teachers ??= new List<Actor>()).Add(actor);
             }
         int available = Math.Max(0, PersonalQuota(city) - book.Studying);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
         var babies = Families(book, tasks, room, year);
-        Teach(city, book, tasks, tutor, safe ? students : 0, ref available, ref places);
+        Teach(city, book, tasks, teachers?.ToArray(), safe && teachers != null ? teachers.Count * School.Seats : 0,
+            ref available, ref places);
         if (babies.Count == 0) return;
         // 同年同源合并生活条件。父母编号按出生段保留，已分出的个人不再并回。
         var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();

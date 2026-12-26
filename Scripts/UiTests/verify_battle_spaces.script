@@ -69,6 +69,12 @@ Actor Place(bool pursuing)
     owner.GetCultisys<Xian>().wakan = 400;
     actor.setMana(0);
     Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    // 停放角色不能继续在主图练功，即便这时仍持有 Actor 和原站位。
+    var meditation = new Cultiway.Content.Libraries.CultivationTriggerContext(owner,
+        Cultiway.Content.Libraries.CultivationTriggerKind.ActiveTick,
+        Cultiway.Content.Libraries.CultivationActivityKind.Meditation, 3);
+    Check(!CultivateMethods.TryDispatch(in meditation) && owner.GetCultisys<Xian>().wakan == 400,
+        "跨界后仍能在主图吐纳");
     // 两方必须有实际的直射通路，随机门位的山墙不能影响跨层时钟对照。
     var terrain = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[]{root}, null);
     var origin = (Vector3)Call(root,"GetTileCenter",portal);

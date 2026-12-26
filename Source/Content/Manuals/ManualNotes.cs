@@ -52,6 +52,8 @@ public sealed class ManualNotes
     public double Since, LastReceipt;
     /// <summary>平滑入账和累计权重。</summary>
     public float Received, Days;
+    /// <summary>同一观察期内的实际坐定、替代运功和非静坐收入，均随日历淡出。</summary>
+    public float Sitting, Substitute, External;
     /// <summary>最近靠哪一种途径取得收益。</summary>
     public string Intake;
     /// <summary>上次转修尝试的日历日加一，避免在低谷反复散功。</summary>
@@ -86,7 +88,7 @@ public sealed class ManualNotes
         Current = null;
         if (Past != null && id != null && Past.TryGetValue(id, out Current)) Past.Remove(id);
         Since = LastReceipt = 0;
-        Received = Days = 0;
+        Received = Days = Sitting = Substitute = External = 0;
         Intake = null;
         Energy = 0;
         Aids = null;

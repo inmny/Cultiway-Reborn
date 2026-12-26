@@ -20,10 +20,11 @@ public static class CultivationEnvironmentService
     }
 
     /// <summary>统一有界候选，保留住宅、驻地和特殊可通行地形。</summary>
-    private static WorldTile Choose(ActorExtend actor, WorldTile home, CultivationEnvironmentRule rule, bool survey, out float quality)
+    private static WorldTile Choose(ActorExtend actor, WorldTile home, CultivationEnvironmentRule rule, bool survey, out float quality, CultibookAsset candidate = null)
     {
-        var book = actor.GetMainCultibook();
+        var book = candidate ?? actor.GetMainCultibook();
         int radius = CultivationField.Radius(actor);
+        var comparison = survey ? default : new PracticeQuote.Comparison(actor, book, radius, candidate == null);
         int residence = actor.sect?.data.ResidenceTileID ?? -1;
         WorldTile best = home;
         float bestScore = -1;
@@ -39,16 +40,23 @@ public static class CultivationEnvironmentService
             float score;
             if (survey)
             {
-                if (!IsCandidateUsable(actor,rule,tile)) return;
+                if (!IsCandidateUsable(actor, rule, tile)) return;
+                float match = rule.ResolveQuality(actor, tile);
+                if (match <= 0) return;
                 var resource = new CultivationResourceContext(actor,tile.x,tile.y,radius);
                 float available = rule.Resource.GetAvailable(in resource);
-                float match = rule.ResolveQuality(actor,tile);
-                if (match <= 0 || available <= 0) return;
+                if (available <= 0) return;
                 // 同一份资源换算与场地倍率，缺料与不当时的场所降低初学选中率。
                 score = match * Mathf.Clamp01(rule.GetMultiplier(actor,match)) *
                     Mathf.Clamp01(PracticeQuote.Demand(available,rule.ResourcePerWakan,1,1)/6);
             }
-            else score = PracticeQuote.At(actor,tile,book,radius).Score;
+            else
+            {
+                var quote = comparison.Evaluate(tile);
+                if (quote.Method == null) return;
+                score = quote.Score / (1 + CultivationField.Pressure(tile,
+                    quote.Method.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan, quote.Stock));
+            }
             found = Mathf.Max(found,score);
             if (tile == home) score *= 1.1f;
             if (tile.tile_id == residence) score *= 1.05f;
@@ -66,6 +74,7 @@ public static class CultivationEnvironmentService
             int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
             if (id >= 0) Consider(World.world.tiles_list[id]);
         }
+        if (rule != null) CultivationField.Explore(home.zone, Consider);
         quality = found;
         return best;
     }
@@ -82,13 +91,21 @@ public static class CultivationEnvironmentService
     /// <summary>取得角色当前方式的最佳附近地点；没有合格地点时回退到当前地块。</summary>
     public static WorldTile ResolveSite(ActorExtend actor, CultivateMethodAsset method)
     {
-        if (actor?.Base?.current_tile == null || method?.EnvironmentRule == null)
+        if (actor?.Base?.current_tile == null || method?.EnvironmentRule == null ||
+            ModClass.I.SubWorldManager?.IsAway(actor.Base) == true)
             return actor?.Base?.current_tile;
 
         return Choose(actor, actor.Base.current_tile, method.EnvironmentRule,false,out _);
     }
 
     /// <summary>为功法生成计算附近最佳环境质量，不改变角色当前寻路目标。</summary>
+    /// <summary>按同一批候选比较可达到的修行价值。仅在选书时使用，不参与实际付款。</summary>
+    internal static float Prospect(ActorExtend owner, CultibookAsset book)
+    {
+        Choose(owner, owner.Base.current_tile, book?.GetCultivateMethod()?.EnvironmentRule, false, out float result, book);
+        return result;
+    }
+
     public static float ResolveBestNearbyQuality(ActorExtend actor, CultivationEnvironmentRule rule)
     {
         if (actor?.Base?.current_tile == null || rule == null) return 0f;
@@ -98,7 +115,7 @@ public static class CultivationEnvironmentService
     }
 
     /// <summary>检查地块是否满足露天要求及该方式声明的移动和危险约束。</summary>
-    private static bool IsCandidateUsable(
+    internal static bool IsCandidateUsable(
         ActorExtend actor,
         CultivationEnvironmentRule rule,
         WorldTile tile)

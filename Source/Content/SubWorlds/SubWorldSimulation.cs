@@ -133,6 +133,7 @@ internal sealed partial class SubWorldSimulation
         float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
         if (received > 0)
         {
+            CultivateMethods.RecordExternal(member, CultivateMethods.Standard, received);
             // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
             if (member.GetMainCultibook() != null)
                 ManualTraining.Practice(member, received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6,

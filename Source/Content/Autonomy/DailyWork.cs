@@ -92,7 +92,9 @@ internal static partial class DailyWork
             plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
-        bool reserved = !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
+        var outlook = cultivator ? GrowthOutlook.Read(owner) : default;
+        var training = cultivator ? new TrainingPlan(actor, xian.CurrLevel, outlook) : default;
+        bool reserved = !training.Behind && !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);
@@ -133,11 +135,10 @@ internal static partial class DailyWork
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
                 if (maximum > 0 && (xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)))
                 {
-                    var outlook = GrowthOutlook.Read(owner);
                     var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
                     plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
-                        plan.Priorities.Train + (outlook.Urgent ? 16 : outlook.Stalled ? 8 : 0),
-                        train || outlook.Reconsider, goal);
+                        plan.Priorities.Train + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
+                        training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal);
                 }
                 Cultivation(owner, xian, plan, ref choice, out research);
             }
@@ -187,7 +188,8 @@ internal static partial class DailyWork
     {
         var actor = owner.Base;
         bool senior = xian.CurrLevel >= XianLevels.Yuanying;
-        bool seeking = new PathSupport(owner).Missing > 0 || GrowthOutlook.Read(owner).Reconsider;
+        bool seeking = owner.HasCultibook() && (new PathSupport(owner).Missing > 0 ||
+            GrowthOutlook.Read(owner).Reconsider);
         bool home = actor.hasHouse();
         if (GeneralSettings.EnableAMSystems)
         {
@@ -212,7 +214,7 @@ internal static partial class DailyWork
         if (GeneralSettings.EnableCultibookSystems)
         {
             if (SectPersonnelEvaluator.CanManageSectPersonnel(actor)) choice.Offer(ActorJobs.SectDuty.id, 43);
-            if (Randy.randomChance(SectTraitRules.GetSectStudyJobChance(sect)) && SectScriptureStudyPlanner.CanPlan(actor))
+            if ((seeking || Randy.randomChance(SectTraitRules.GetSectStudyJobChance(sect))) && SectScriptureStudyPlanner.CanPlan(actor))
                 choice.Offer(ActorJobs.SectStudy.id, seeking ? 66 : 52);
             if (Randy.randomChance(SectTraitRules.GetSectAffairJobChance(sect)) && SectAffairExecutionPolicy.CanExecuteAny(actor))
                 choice.Offer(ActorJobs.SectAffair.id, plan.Priorities.Service + 4);

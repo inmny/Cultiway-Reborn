@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Cultiway.Core;
+using Cultiway.Content.Libraries;
+
+namespace Cultiway.Content;
+
+/// <summary>沿用地块分区补足稀有地貌。只在主线程按需取样，不缓存个人倍率或余额。</summary>
+internal static partial class CultivationField
+{
+    /// <summary>只跟随活分区存活；每个八格见方的分区最多留一份地表摘要。</summary>
+    private static ConditionalWeakTable<TileZone, Survey> Surveys = new();
+
+    /// <summary>重建主图时原版可能复用分区对象，旧的取用压力随地图一起释放。</summary>
+    internal static void ClearSites() => Surveys = new();
+
+    /// <summary>地表通知只标脏，不在原版建图和火焰传播时扫描。</summary>
+    internal static void Invalidate(TileZone zone)
+    {
+        if (zone != null && Surveys.TryGetValue(zone, out var survey)) survey.Until = 0;
+    }
+
+    /// <summary>记录实际取用量，只用于估计后续竞争，不额外收费。</summary>
+    internal static void Draw(WorldTile tile, CultivationResourceAsset resource, float amount)
+    {
+        if (tile?.zone == null || amount <= 0) return;
+        var survey = Surveys.GetValue(tile.zone, static _ => new Survey());
+        double now = WorldCalendar.Today;
+        survey.Usage[resource] = (survey.Load(resource, now) + amount, now);
+    }
+
+    /// <summary>邻域共享资源，近期拥挤只影响择地，不影响已到场者的兑换率。</summary>
+    internal static float Pressure(WorldTile tile, CultivationResourceAsset resource, float stock) =>
+        tile.zone != null && Surveys.TryGetValue(tile.zone, out var place)
+            ? Math.Min(1, place.Load(resource, WorldCalendar.Today) / (100 + stock)) : 0;
+
+    /// <summary>每种地表只推荐一个落点，另补一处局部浊气集中点。入选后仍按实际规则复查。</summary>
+    private sealed class Survey
+    {
+        /// <summary>下一次重新采样的日历日。</summary>
+        internal double Until;
+        /// <summary>区域内的地表代表点及浊气集中点。</summary>
+        internal readonly List<WorldTile> Sites = new();
+        /// <summary>按资源种类分开保留实际使用量和时间。</summary>
+        internal readonly Dictionary<CultivationResourceAsset, (float Taken, double At)> Usage = new();
+
+        /// <summary>一月内的已取量随时间淡出。</summary>
+        internal float Load(CultivationResourceAsset resource, double now) =>
+            Usage.TryGetValue(resource, out var value) && now >= value.At ?
+                value.Taken * (float)Math.Exp((value.At - now) / 30) : 0;
+
+        /// <summary>使用真实地表分类与余额，有限期内复用结果。</summary>
+        internal void Refresh(TileZone zone, double day)
+        {
+            if (Until > day) return;
+            Until = day + 20 + zone.centerTile.tile_id % 11;
+            Sites.Clear();
+            var seen = new HashSet<(TileTypeBase, bool, bool, bool)>();
+            WorldTile peak = null;
+            float stock = 0;
+            foreach (var tile in zone.tiles)
+            {
+                if (tile?.Type == null) continue;
+                if (seen.Add((tile.Type, tile.isOnFire(), tile.isFrozen(), tile.hasBuilding()))) Sites.Add(tile);
+                float dirty = WorldWakanService.GetDirty(tile.tile_id);
+                if (dirty <= stock) continue;
+                peak = tile;
+                stock = dirty;
+            }
+            if (peak != null && !Sites.Contains(peak)) Sites.Add(peak);
+        }
+    }
+
+    /// <summary>对现有分区和相邻分区各读一次，绝不遍历全图。</summary>
+    internal static void Explore(TileZone zone, Action<WorldTile> inspect)
+    {
+        if (zone == null) return;
+        double day = WorldCalendar.Today;
+        void Visit(TileZone part)
+        {
+            if (part?.centerTile == null) return;
+            var survey = Surveys.GetValue(part, static _ => new Survey());
+            survey.Refresh(part, day);
+            foreach (var site in survey.Sites) inspect(site);
+        }
+        Visit(zone);
+        foreach (var neighbor in zone.neighbours_all) Visit(neighbor);
+    }
+}

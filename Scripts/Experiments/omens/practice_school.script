@@ -1,0 +1,33 @@
+// 同一城市三名导师。第一人枯竭，其他两人各付四次。第九次只能等到下一期。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var teachers=city.units.Where(a=>a.isAdult()&&a.isAlive()).OrderBy(a=>a.id).Take(3).ToArray();
+var site=city.getTile();
+var targets=new[]{CultivateMethods.Standard,CultivateMethods.GrassWoodNourishing,CultivateMethods.WaterMeditation};
+for(int i=0;i<3;i++){
+ var a=teachers[i];
+ a.setCurrentTilePosition(World.world.GetTile(site.x+2*i,site.y));
+ var e=a.GetExtend();
+ if(!e.HasCultisys<Xian>())e.NewCultisys(Cultisyses.Xian);
+ var b=CultibookRuleComposer.CreateDraft(e);
+ b.CultivateMethodId=targets[i].id;
+ Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(b);
+ e.Master(b,60);e.SetMainCultibook(b);e.AddMainCultibookMastery(60);
+ WorldWakanService.SetClean(a.current_tile.tile_id,i==0?0:100);
+}
+var school=T("Autonomy.PopulationRegister").GetNestedType("School",F);
+var room=Activator.CreateInstance(school,F,null,new object[]{teachers},null);
+var seats=new Dictionary<long,int>();
+for(uint i=0;i<9;i++){
+ object[] args={i,teachers[0].GetExtend().GetMainCultibook().id,null,null};
+ bool ok=(bool)school.GetMethod("Assign",F).Invoke(room,args);
+ Check(ok==(i<8),"席位 "+i);
+ if(!ok)break;
+ var a=(Actor)Read(args[2],"Teacher");
+ Check((float)args[3]==1&&a!=teachers[0],"枯竭仍能授课");
+ seats.TryGetValue(a.id,out int count);seats[a.id]=count+1;
+}
+Check(seats.Count==2&&seats.Values.All(x=>x==4),"单人代授");
+var stock=teachers.Select(t=>WorldWakanService.GetClean(t.current_tile.tile_id)).ToArray();
+Check(stock.SequenceEqual(new float[]{0,96,96}),"未从本人支付");
+return new{seats,stock};

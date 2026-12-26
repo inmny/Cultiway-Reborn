@@ -25,6 +25,13 @@ public class BehXianCultivate : BehCityActor
         ref var xian = ref owner.GetCultisys<Xian>();
         person.data.get(ContentActorDataKeys.CultivateDays, out float rest, 0f);
         if (rest <= 0) rest = (xian.CurrLevel + 1) * TimeScales.DaysPerMonth;
+        if (TrainingPlan.Unsafe(person) || ModClass.I.SubWorldManager?.IsAway(person) == true)
+        {
+            WorkClock.End(person);
+            ActorActions.EndActivity(person, ActorActionId.Meditate);
+            Testing.SimulationLab.Active?.Session.Add("training.interrupted");
+            return BehResult.Stop;
+        }
         float rate = Testing.SimulationLab.Rate("wait", person);
         float days = Math.Min(rest, (float)WorkClock.TakeDays(person, step, rest / rate) * rate);
         rest -= days;
@@ -32,12 +39,23 @@ public class BehXianCultivate : BehCityActor
         {
             var context = new CultivationTriggerContext(owner, CultivationTriggerKind.ActiveTick, activity,
                 days * TimeScales.SecPerDay, remainingActivitySeconds: rest * TimeScales.SecPerDay);
-            CultivateMethods.TryDispatch(in context);
+            float before = xian.wakan;
+            bool ran = CultivateMethods.TryDispatch(in context);
+            if (!person.isAlive()) return BehResult.Stop;
+            var plan = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
+            plan.Commit(person, days / rate);
+            if (ran && rest <= .0001f && xian.wakan > before && plan.Continue(days / rate) &&
+                !person.isHungry() && !TrainingPlan.Unsafe(person) &&
+                xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)
+            {
+                rest = TimeScales.DaysPerMonth;
+                Testing.SimulationLab.Active?.Session.Add("training.continued");
+            }
         }
         if (person.isAlive() && rest > .0001f && (xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f || ManualTraining.CanStudy(owner)))
         {
             person.data.set(ContentActorDataKeys.CultivateDays, rest);
-            float interval = Math.Min(1f, rest * TimeScales.SecPerDay) / rate;
+            float interval = Math.Min(5f, rest) * TimeScales.SecPerDay / rate;
             person.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(person, interval);
             ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
             return BehResult.RepeatStep;

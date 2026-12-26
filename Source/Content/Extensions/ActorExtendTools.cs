@@ -384,6 +384,11 @@ public static class ActorExtendTools
         }
         score += affinity * 10f;
         score += GrowthOutlook.Fit(ae, cultibook) * (GrowthOutlook.Read(ae).Reconsider ? 22f : 10f);
+        if (ae.HasCultisys<Xian>())
+        {
+            var support = new PathSupport(ae);
+            score += support.Supplement(ae, cultibook) * 6;
+        }
         
         return score;
     }
@@ -400,7 +405,7 @@ public static class ActorExtendTools
         var knownCultibooks = ae.GetAllMaster<CultibookAsset>();
         foreach (var (cultibook, mastery) in knownCultibooks)
         {
-            if (cultibook == null) continue;
+            if (cultibook == null || cultibook.GetCultivateMethod()?.CanCultivate?.Invoke(ae) == false) continue;
             if (mainCultibook != null && cultibook.id == mainCultibook.id) continue;
             
             // 检查境界要求

@@ -102,6 +102,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         PracticeQuote quote = default;
         if (sitting)
         {
+            if (ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return false;
             quote = PracticeQuote.At(actor, actor.Base.current_tile, cultibook, CultivationField.Radius(actor));
             method = quote.Method;
         }
@@ -473,10 +474,13 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         return 0.5f + similarity * 4f + strength * 2f;
     }
 
-    /// <summary>有自然植被生长能力的生物群系提供完整草木环境质量。</summary>
+    /// <summary>适生区提供基础生机，周围实际存活的植被补足浓度。</summary>
     private static float ResolveVegetationQuality(ActorExtend _, WorldTile tile)
     {
-        return tile.getBiome()?.grow_vegetation_auto == true ? 1f : 0f;
+        float vigor = tile.getBiome()?.grow_vegetation_auto == true ? .46f : 0;
+        foreach (var neighbor in tile.neighbours)
+            if (neighbor.building?.asset?.flora == true && neighbor.building.isUsable()) vigor += .2f;
+        return Math.Min(1, vigor);
     }
 
     /// <summary>按山峰、山地和丘陵岩地层级计算山岳环境质量。</summary>
@@ -564,6 +568,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         var rule = method.EnvironmentRule;
         var result = SettleMeditation(in context, efficiency, rule?.Resource ?? CultivationResources.WorldWakan,
             rule?.ResourcePerWakan ?? 1f, out float requested);
+        Testing.SimulationLab.Active?.PracticeTime(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay,
+            result.WakanGained, context.Plan.Book);
         GrowthOutlook.Record(context.Practitioner, method, result.WakanGained,
             context.ElapsedSeconds / TimeScales.SecPerDay);
         RecordSettledPractice(in context, method, efficiency, requested, result);
@@ -600,7 +606,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float rate = Mathf.Min(
             ThunderMaximumRate,
             ThunderBaseRate * strengthFactor * Mathf.Pow(similarity, 4f));
-        float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds);
+        // 原版一年六十秒，保留其每月暴露量。实际落雷仍按原版物理推进。
+        float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds / TimeScales.CalendarRatio);
         if (probability <= 0f || !Fortune.Chance(actor, FortuneUse.Practice, probability)) return;
 
         PatchLightning.ExecuteTrackedSkyLightning(
@@ -621,7 +628,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float damageRatio = Mathf.Clamp01(context.ActualDamage / context.ReferenceMaxHealth);
         float maximum = Mathf.Max(0f, actor.Base.stats[BaseStatses.MaxWakan.id]);
         float requested = maximum * ThunderWakanRewardRatio * damageRatio * efficiency.AptitudeMultiplier;
-        CultivationSettlementService.GainWakan(actor, requested);
+        float gain = CultivationSettlementService.GainWakan(actor, requested);
+        RecordExternal(actor, cultibook?.GetCultivateMethod(), gain);
 
         // 天雷淬体的事实不依赖当前灵气是否已满；一次等生命上限的有效雷伤折算为一月实践。
         RecordPractice(actor, ThunderTempering, damageRatio * efficiency.AptitudeMultiplier);
@@ -731,6 +739,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan,
             tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0);
+        if (active) CultivationField.Draw(tile, resource, result.ResourceSpent);
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)
@@ -754,7 +763,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             : BattleIncomingWakanRatio;
         float maximum = Mathf.Max(0f, actor.Base.stats[BaseStatses.MaxWakan.id]);
         float requested = maximum * gainRatio * damageRatio * threat * efficiency.FinalMultiplier;
-        CultivationSettlementService.GainWakan(actor, requested);
+        float gain = CultivationSettlementService.GainWakan(actor, requested);
+        RecordExternal(actor, cultibook?.GetCultivateMethod(), gain);
 
         // 一次对同战力目标造成其生命上限总量的实际伤害，折算为一月有效战斗修炼。
         float effectiveMonths = damageRatio * threat * efficiency.FinalMultiplier;
@@ -835,10 +845,12 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         CultivationSettlementResult settlement)
     {
         if (context.ElapsedSeconds <= 0f) return;
+        if (context.Trigger == CultivationTriggerKind.TimedTick)
+            RecordExternal(context.Practitioner, method, settlement.WakanGained);
         if (settlement.WakanGained <= 0f || requestedWakan <= 0f)
         {
             if (context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
-                ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method);
+                ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method, context.Plan.Book);
             return;
         }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
@@ -847,14 +859,22 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (context.Activity == CultivationActivityKind.PlantPurification)
             Crafting.PlantEvolution.Record(context.Practitioner.Base,
                 effectiveMonths * Testing.SimulationLab.Rate("growth", context.Practitioner.Base));
-        RecordPractice(context.Practitioner, method, effectiveMonths);
+        RecordPractice(context.Practitioner, method, effectiveMonths, context.Plan.Book);
+    }
+
+    /// <summary>非静坐只记录实得，不生成额外工时或二次入账。</summary>
+    internal static void RecordExternal(ActorExtend actor, CultivateMethodAsset method, float gained)
+    {
+        if (gained <= 0 || method == null) return;
+        GrowthOutlook.Record(actor, method, gained, 0);
+        Testing.SimulationLab.Active?.Session.Add("training.external." + method.id, gained);
     }
 
     /// <summary>把统一量纲的实践归入修炼方式，并冻结本次实践对应的元素暴露。</summary>
     private static void RecordPractice(
         ActorExtend actor,
         CultivateMethodAsset method,
-        float effectiveMonths)
+        float effectiveMonths, CultibookAsset operated = null)
     {
         if (actor == null || method == null || effectiveMonths <= 0f) return;
         ElementComposition? exposure = TryResolvePracticeExposure(method, out ElementComposition composition)
@@ -863,7 +883,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ref CultivationPracticeState state = ref actor.GetComponent<CultivationPracticeState>();
         float credit = effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base);
         state.Record(method.id, credit, exposure);
-        ManualTraining.Practice(actor, credit, method);
+        ManualTraining.Practice(actor, credit, method, operated);
         actor.MarkSemanticProfileDirty();
     }
 

@@ -27,7 +27,7 @@ int selected=0;
 for(int i=0;i<6;i++){
  var tasks=(Array)Record("Plan",ledger,year,true);
  selected=tasks.Cast<object>().Sum(s=>(int)Read(s,"Students"));
- Record("Teach",city,ledger,tasks,model,1,1,0);
+ Record("Teach",city,ledger,tasks,new[]{model},1,1,0);
 }
 watch.Stop();
 var data=(string)Record("Encode",ledger);

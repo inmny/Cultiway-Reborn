@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Cultiway.Content;
 
 /// <summary>吐纳与选址共用的有限采样。按境界预制同心层，先取脚下，再取近处。</summary>
-internal static class CultivationField
+internal static partial class CultivationField
 {
     private static readonly int[] Radii = { 1, 2, 4, 7, 12, 20 };
     private static readonly Vector2Int[][] Rings = BuildRings();
