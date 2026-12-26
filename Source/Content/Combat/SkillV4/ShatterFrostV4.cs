@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
@@ -27,14 +28,14 @@ internal static class ShatterFrostV4
     private static Vector3 AtFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
     private static float Reach(Vector3 size) => size.y / Mathf.Sqrt(size.x);
 
-    private sealed class FrostShape : SpellShape, ISceneBody, IWorldSpellLaunch
+    private sealed class FrostShape : SpellShape, IInkBody, ISpellShadowArt, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             Actor actor = cast.Caster;
-            FrostArt art = Art(cast.Visuals, part.Step.Index);
+            var wave = cast.StartMotion(part.Step.Index, new FrostWave(cast) { Axis = part.Step.Forward });
             ActorActionControl stance = null;
             if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtFoot)
             {
@@ -43,15 +44,13 @@ internal static class ShatterFrostV4
                 if (stance == null) return null;
                 actor.stopMovement();
                 if (actor.asset.can_flip && Mathf.Abs(part.Step.Forward.x) > .01f) actor.setFlip(part.Step.Forward.x > 0f);
-                art.Held = true;
             }
-            return new FrostControl(cast, part, art, stance, cast.Foot);
+            return new FrostControl(cast, part, wave, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            FrostArt art = Art(cast.Visuals, part.Step.Index);
-            art.Axis = part.Step.Forward;
+            cast.Motion<FrostWave>(part.Step.Index).Axis = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot)
                 part.MoveOrigin((Vector2)cast.Foot, part.Step.Forward);
         }
@@ -59,36 +58,49 @@ internal static class ShatterFrostV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.49f, .44f, .22f), frame.Size), frame.Forward, false);
 
+        private static readonly SpellSkin Skin = SpellSkin.For(SpellV4Decorations.Ice);
+
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Draw(frame, frame.Progress);
+            if (brush is WorldSpellBrush world)
+                world.Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    frame.Age, frame.Progress, frame.DetailScale, world.Seed + frame.Seed), Skin.Color);
         }
 
+        /// <summary>从真实碎面取前后两条边。脚下不可通行的部分不画冰，离体碎片只在收势出现。</summary>
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Draw(frame, .99f);
+            if (brush is not WorldSpellBrush world || world.Cast.Motion<FrostWave>(frame.Seed) is not { Planted: true } wave) return;
+            float t = Mathf.Clamp01(wave.Clock / FrontFor);
+            float spread = frame.Size.x, depth = Reach(frame.Size);
+            Vector2 axis = wave.Axis, side = Vector2.Perpendicular(axis);
+            int n = Mathf.Clamp(Mathf.CeilToInt(spread * 5), 5, 17);
+            for (int i = 0; i < n; i++)
+            {
+                float lane = (i + .5f) * 2f / n - 1;
+                Vector2 front = FacePoint(t, lane, 1), rear = FacePoint(t, lane, 0);
+                Vector2 tip = wave.Origin + axis * (front.x * depth) + side * (front.y * spread);
+                if (!wave.Open(tip)) continue;
+                Vector2 root = wave.Origin + axis * (rear.x * depth) + side * (rear.y * spread);
+                Vector2 lift = Vector2.up * (Top(t) + .11f * Mathf.Sin(i * 2.4f));
+                var pose = new InkPose((root + tip + lift) * .5f, (tip - root + lift) * .5f,
+                    side * (spread * .82f / n), wave.Clock, 1, spread, world.Seed + i);
+                world.Paint(InkPatterns.Shard, pose, Skin.Color);
+            }
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || result.Kind is not (SpellEventKind.Actor or SpellEventKind.Expired))
-                return;
-            FrostArt art = Art(world, frame.Seed);
-            if (!art.Planted) return;
-            if (result.Kind == SpellEventKind.Actor) art.Mark(frame, result.Point);
-            else
-            {
-                SpellFrame held = frame;
-                float finish = frame.DetailScale > 1f ? ShatterFrostGrandDrawing.FinishAfter : FinishAfter;
-                world.KeepArt(frame.Seed, finish - art.Clock, seconds => art.Draw(held, 1f, seconds));
-            }
+            if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world ||
+                world.Cast.Motion<FrostWave>(frame.Seed) is not { Planted: true } wave) return;
+            Vector2 tip = wave.Origin + wave.Axis * (FacePoint(1, 0, 1).x * Reach(frame.Size));
+            if (wave.Open(tip))
+                world.After(Skin.Scatter, new(tip, wave.Axis, frame.Side, 0, 0, frame.DetailScale,
+                    world.Seed + frame.Seed), Skin.Color, FinishAfter - RecoverAfter);
         }
-
-        private static FrostArt Art(WorldSpellBrush world, int index) => world.UseArt(index,
-            root => new FrostArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class FrostControl(WorldSpellCast cast, SpellInstance part, FrostArt art, ActorActionControl stance,
+    private sealed class FrostControl(WorldSpellCast cast, SpellInstance part, FrostWave wave, ActorActionControl stance,
         Vector2 foot) : IWorldSpellControl
     {
         public bool CanRelease() =>
@@ -99,30 +111,27 @@ internal static class ShatterFrostV4
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {
             if (next.LandedAge < 0f) return;
-            if (!art.Planted && (next.Position.z > .035f || !art.Open(next.Position)))
+            if (!wave.Planted && (next.Position.z > .035f || !wave.Open(next.Position)))
             {
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
                 return;
             }
-            art.Advance(next, contacts);
+            wave.Advance(next, contacts);
         }
 
         public void Dispose() => stance?.Dispose();
     }
 
-    private sealed class FrostArt(Transform root, WorldSpellCast cast, int seed) : IDisposable
+    private sealed class FrostWave(WorldSpellCast cast)
     {
         internal Vector2 Axis;
-        internal bool Held, Planted;
+        internal bool Planted;
         internal float Clock;
-        private Vector2 origin, previewAt;
+        internal Vector2 Origin => origin;
+        private Vector2 origin;
         private Vector2 Side => new(-Axis.y, Axis.x);
         private readonly HashSet<long> touched = new();
         private Dictionary<long, Vector3> previous = new(), current = new();
-        private ShatterFrostDrawing preview, drawing;
-        private ShatterFrostGrandDrawing grand;
-        private bool faded;
-
         internal bool Open(Vector2 point) => cast.Local is { } scene
             ? !scene.Wall(Vector2Int.FloorToInt(point)) && !scene.Wet(Vector2Int.FloorToInt(point))
             : IsLand(TileAt(World.world, point)) && cast.Allows(point);
@@ -133,10 +142,6 @@ internal static class ShatterFrostV4
             {
                 Planted = true;
                 origin = frame.Position;
-                preview?.Dispose();
-                preview = null;
-                grand?.Dispose();
-                grand = null;
             }
             if (Clock < FrontFor) Sweep(frame, contacts);
             Clock = frame.LandedAge;
@@ -171,57 +176,6 @@ internal static class ShatterFrostV4
         {
             Vector2 offset = (Vector2)point - origin;
             return new Vector3(Vector2.Dot(offset, Axis) / reach, Vector2.Dot(offset, Side) / spread, point.z);
-        }
-
-        internal void Mark(in SpellFrame frame, Vector3 point) =>
-            Use(frame).MarkContact(point, BreakAt + Clock);
-
-        internal void Draw(in SpellFrame frame, float charge, float after = 0f)
-        {
-            float size = frame.DetailScale;
-            if (!Planted)
-            {
-                Vector2 anchor = (Vector2)frame.Position + Vector2.up * frame.Position.z;
-                if (preview == null)
-                {
-                    previewAt = anchor;
-                    Vector3 hand = Held ? SpatialActorPose.Hand(cast.Caster, Axis, .60f) :
-                        (Vector3)(anchor + Axis * .60f) + Vector3.forward * .52f;
-                    preview = new ShatterFrostDrawing(root, anchor, Axis, Side, hand, seed, static _ => true,
-                        Reach(frame.ContactSize), frame.ContactSize.x);
-                }
-                preview.Offset(anchor - previewAt);
-                preview.Draw(charge * BreakAt, -1f);
-                if (Held && size > 1f)
-                {
-                    grand ??= new ShatterFrostGrandDrawing(root, anchor, Axis, Reach(frame.ContactSize),
-                        frame.ContactSize.x, Open, new SpellAppearance(size, 0f));
-                    grand.Draw(charge * BreakAt, -1f);
-                }
-                return;
-            }
-            float age = Clock + after;
-            if (age <= FinishAfter) Use(frame).Draw(BreakAt + age, age);
-            else if (!faded)
-            {
-                Use(frame).Draw(BreakAt + FinishAfter, FinishAfter);
-                faded = true;
-            }
-            if (size <= 1f) return;
-            grand ??= new ShatterFrostGrandDrawing(root, origin, Axis, Reach(frame.ContactSize), frame.ContactSize.x,
-                Open, new SpellAppearance(size, 0f));
-            grand.Draw(BreakAt + age, age);
-        }
-
-        private ShatterFrostDrawing Use(in SpellFrame frame) => drawing ??=
-            new ShatterFrostDrawing(root, origin, Axis, Side, origin, seed, Open, Reach(frame.ContactSize),
-                frame.ContactSize.x);
-
-        public void Dispose()
-        {
-            preview?.Dispose();
-            drawing?.Dispose();
-            grand?.Dispose();
         }
     }
 }

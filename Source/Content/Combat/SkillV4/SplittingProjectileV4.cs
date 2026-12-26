@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +18,8 @@ internal interface ISplitFlight
 }
 
 internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.Fragment piece = null)
-    : SpellShape, ISpellShadowArt, ISpellPartArt, IWorldSpellLaunch, ISceneContacts, ISplitFlight
+    : InkProjectile(InkPatterns.Shard, SpellSkin.For(isFrost ? SpellV4Decorations.Ice : SpellV4Decorations.Chaos)),
+        IWorldSpellLaunch, ISceneContacts, ISplitFlight
 {
     private static readonly TrajectoryRule FrostFlight = SpellTrajectories.Advance(SplitFrostCast.LeafSpeed);
     private static readonly TrajectoryRule ChaosFlight = SpellTrajectories.Advance(ChaosSplintersCast.MainSpeed);
@@ -63,8 +65,6 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
     private Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * Lead + Vector3.forward * .52f;
 
-    public void Bind(WorldSpellCast cast, SpellInstance part) => Art(cast.Visuals, part);
-
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
     {
         if (Mother && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
@@ -75,7 +75,6 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
             Vector3 position = SpatialActorPose.Foot(actor) + (Vector3)part.Step.Forward * Lead + Vector3.forward * rise;
             part.MoveOrigin(position, part.Step.Forward);
         }
-        Art(cast.Visuals, part);
     }
 
     private void Damage(SpellEffectContext context)
@@ -94,7 +93,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         Vector3 split = context.Result.Point;
         Vector2 forward = context.Result.DirectionOr(part.Step.Forward);
         Vector2 side = new(-forward.y, forward.x);
-        var family = Art(cast.Visuals, part).Family;
+        var family = Flight(cast, part).Family;
         Vector3 origin = part.Step.Origin - (Vector3)part.Step.Forward * Lead;
         var offset = BranchOrigin(part.Frame.ContactSize);
         float speed = frost ? SplitFrostCast.ShardSpeed : ChaosSplintersCast.ShardSpeed;
@@ -153,41 +152,19 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
     public override SpellVolume Measure(in SpellFrame frame) =>
         new(frame.Position, new Vector3(Radius(frame.Size), Half(frame.Size), Radius(frame.Size)), frame.Forward, true);
 
-    private Picture Art(WorldSpellBrush world, SpellInstance part) =>
-        world.UseArt(part.Step.Index, root => new Picture(root, world.Cast, part, this));
+    /// <summary>母片和分片共享一次伤害名单，各自维护物体上次的位置。</summary>
+    private Motion Flight(WorldSpellCast cast, SpellInstance part) =>
+        cast.Motion<Motion>(part.Step.Index) ?? cast.StartMotion(part.Step.Index, new Motion(cast, part, this));
 
     public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next, List<SpellContact> results)
     {
-        Art(cast.Visuals, part).Sweep(next, results);
+        Flight(cast, part).Sweep(next, results);
         return part.Queries & SpellEventKind.Blocked;
-    }
-
-    public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-    {
-        if (brush is WorldSpellBrush world)
-            world.ContinueArt<Picture>(frame.Seed)?.Draw(frame.Progress * Windup, false);
-    }
-
-    public override void Draw(in SpellFrame frame, ISpellBrush brush)
-    {
-        if (brush is WorldSpellBrush world)
-            world.ContinueArt<Picture>(frame.Seed)?.Draw((Mother ? Windup : 0f) + frame.Age, true);
-    }
-
-    public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-    {
-        if (brush is not WorldSpellBrush world || world.FindArt<Picture>(frame.Seed) is not { } art) return;
-        float at = (Mother ? Windup : 0f) + frame.Age;
-        bool ended = (result.Kind & (SpellEventKind.Split | SpellEventKind.Obstacle | SpellEventKind.Expired)) != 0 ||
-            frost && result.Kind == SpellEventKind.Actor;
-        art.Feedback(result, at, ended);
-        if (ended) world.KeepArt(frame.Seed, art.Linger, age => art.Draw(at + age, true));
     }
 
     internal sealed class Family
     {
         internal readonly HashSet<long> Damaged = new(), Touched = new();
-        internal bool GrandContact;
     }
 
     internal sealed class Fragment(int index, float half, float radius, Family family)
@@ -198,29 +175,15 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         internal Family Family { get; } = family;
     }
 
-    private sealed class Picture(Transform root, WorldSpellCast cast, SpellInstance part, SplittingProjectileV4 shape) : IDisposable
+    private sealed class Motion(WorldSpellCast cast, SpellInstance part, SplittingProjectileV4 shape)
     {
         internal Family Family { get; } = shape.fragment?.Family ?? new Family();
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly HashSet<long> none = new();
-        private readonly List<ChaosSplintersCast.Meeting> flashes = new();
-        private ChaosSplintersCast.Meeting? grandContact;
-        private SplitFrostDrawing iceDrawing;
-        private ChaosSplintersDrawing chaosDrawing;
-        private SplitFrostCast.Flight ice;
-        private ChaosSplintersCast.Flight crystal;
-        private ChaosSplintersCast.Flight[] crystals;
-        private bool split;
-        private float release => shape.Mother ? shape.Windup : 0f;
         private float half => shape.Half(part.Frame.ContactSize);
         private float radius => shape.Radius(part.Frame.ContactSize);
         private Vector2 Forward => part.Step.Forward;
-        internal float Linger => shape.frost
-            ? (part.Recipe.ArtScale > 1f ? SplitFrostDrawing.GrandBreakLife : SplitFrostDrawing.ShatterLife)
-            : (part.Recipe.ArtScale > 1f ? ChaosSplintersDrawing.GrandWake : ChaosSplintersDrawing.WakeLife);
-
-        private Vector3 At(float time) => part.PlannedAt(Mathf.Clamp(time - release, 0f, part.Duration));
         private bool Allowed(WorldTile tile) => tile != null && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
 
         private float Block(in AbilityCapsule first, in AbilityCapsule last, Vector2 heading, out Vector3 point)
@@ -282,83 +245,6 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
                 results.Add(new SpellContact(limit, new SpellEvent(SpellEventKind.Obstacle, blocker, direction: forward)));
             else if (shape.Mother && next.Progress >= 1f)
                 results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Split, next.Position, direction: forward)));
-        }
-
-        private void Open()
-        {
-            int index = shape.fragment?.Index ?? 0;
-            int seed = unchecked((int)cast.Id + part.Step.Index);
-            var look = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
-            if (shape.frost)
-            {
-                iceDrawing ??= new SplitFrostDrawing(root, new SpellAppearance(Mathf.Min(look.Target, 8f), look.Seconds), seed);
-                ice ??= new SplitFrostCast.Flight(index, part.Step.Origin, Forward, release, release + part.Duration, 0f, half, radius)
-                    { Route = At };
-            }
-            else
-            {
-                chaosDrawing ??= new ChaosSplintersDrawing(root, look, seed, 1, false);
-                crystal ??= new ChaosSplintersCast.Flight(index, part.Step.Origin, Forward, half * 2f, radius, 0f,
-                    release, release + part.Duration) { Route = At };
-                crystals ??= [crystal];
-            }
-        }
-
-        internal void Feedback(in SpellEvent result, float at, bool ended)
-        {
-            Open();
-            split |= result.Kind == SpellEventKind.Split;
-            EffectEventKind kind = result.Kind switch
-            {
-                SpellEventKind.Actor => EffectEventKind.Contact,
-                SpellEventKind.Obstacle => EffectEventKind.Clash,
-                _ => EffectEventKind.Recovering,
-            };
-            if (shape.frost)
-            {
-                if (!ended) return;
-                ice.Direction = result.DirectionOr(ice.Direction);
-                ice.EndAt = at;
-                if (!split) ice.Stop = new SplitFrostCast.Meeting(ice, at, result.Point, result.Target, kind);
-            }
-            else
-            {
-                if (result.Direction != Vector2.zero) crystal.Direction = result.Direction;
-                if (ended) crystal.EndAt = at;
-                if (kind is not (EffectEventKind.Contact or EffectEventKind.Clash)) return;
-                var meeting = new ChaosSplintersCast.Meeting(crystal, at, result.Point, result.Target, kind);
-                flashes.Add(meeting);
-                if (part.Recipe.ArtScale > 1f && result.Kind == SpellEventKind.Actor && !Family.GrandContact)
-                {
-                    Family.GrandContact = true;
-                    grandContact = meeting;
-                }
-            }
-        }
-
-        internal void Draw(float at, bool released)
-        {
-            Open();
-            Vector3 launch = part.Step.Origin;
-            Vector3 origin = launch - (Vector3)Forward * (shape.Mother ? shape.Lead : 0f);
-            if (shape.frost)
-            {
-                if (ice.Flying && released) ice.Direction = part.Frame.Forward;
-                iceDrawing.Draw(origin, launch, Forward, FrostScale(part.Frame.ContactSize), at,
-                    shape.Mother ? release + part.Duration : 0f, released ? ice : null, null, null, split);
-            }
-            else
-            {
-                if (float.IsPositiveInfinity(crystal.EndAt) && released) crystal.Direction = part.Frame.Forward;
-                chaosDrawing.Draw(origin, launch, Forward, at, release + part.Duration,
-                    released ? crystals : Array.Empty<ChaosSplintersCast.Flight>(), flashes, grandContact);
-            }
-        }
-
-        public void Dispose()
-        {
-            iceDrawing?.Dispose();
-            chaosDrawing?.Dispose();
         }
     }
 }

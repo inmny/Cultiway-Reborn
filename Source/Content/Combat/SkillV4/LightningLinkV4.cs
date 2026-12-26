@@ -63,7 +63,7 @@ internal static class LightningLinkV4
         }, new CastAim(hit.Point, foot, axis, id));
     }
 
-    private sealed class LinkShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts
+    private sealed class LinkShape : SpellShape, IInkBody, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

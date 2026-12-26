@@ -48,6 +48,19 @@ internal sealed partial class WorldSpellBrush
     internal void ObserveImpact(SpellInstance part, in SpellEvent result)
     {
         var kind = result.Kind;
+        // 瞬时附身术可能在一次推进内完成，没有可画的飞行帧。只在真正写入状态或恢复后表现。
+        if (kind is SpellEventKind.StatusApplied or SpellEventKind.StatusCleared or SpellEventKind.Healed
+            or SpellEventKind.ResourceRestored or SpellEventKind.Grown or SpellEventKind.Repaired)
+        {
+            if (part.Recipe.Material == null || part.Recipe.Shape is FieldOperation ||
+                part.Recipe.Extent == SpellExtent.Surface || Crowded(result.Point, 5)) return;
+            var skin = SpellSkin.For(part.Recipe.Material);
+            Vector2 foot = result.RecipientFoot ?? (Vector2)result.Point;
+            var pose = new InkPose(foot, Vector2.right * .46f, Vector2.up * .4f, 0, 0,
+                Mathf.Sqrt(part.Frame.DetailScale), Seed + part.Step.Index);
+            After(InkPatterns.Bloom, pose, skin.Color, .28f);
+            return;
+        }
         if (kind is not (SpellEventKind.Damage or SpellEventKind.Blocked or SpellEventKind.Obstacle or
             SpellEventKind.Actor or SpellEventKind.Ground or SpellEventKind.Arrived or SpellEventKind.Expired)) return;
         var recipe = part.Recipe;
@@ -132,22 +145,8 @@ internal sealed partial class WorldSpellBrush
             remnant: recipe.Shape as IFlightRemnant, size: frame.Size));
     }
 
-    /// <summary>近邻施放共用地图小区的装饰额度。实伤、预警和法体总是保留。</summary>
-    private static readonly Dictionary<Vector2Int, int> density = new();
-    private static int densityFrame;
-    private bool Crowded(Vector3 point, int limit)
-    {
-        if (Cast.Local != null) return false;
-        if (densityFrame != UnityEngine.Time.frameCount)
-        {
-            densityFrame = UnityEngine.Time.frameCount;
-            density.Clear();
-        }
-        var cell = Vector2Int.FloorToInt((Vector2)point / 5f);
-        density.TryGetValue(cell, out int load);
-        density[cell] = load + 1;
-        return load >= limit;
-    }
+    /// <summary>用本场时钟下的局部额度控制装饰密度。</summary>
+    private bool Crowded(Vector3 point, int limit) => Cast.Batch?.Ink.Crowded(point, limit) == true;
 
     private void AddImpact(in Impact impact)
     {
@@ -314,7 +313,7 @@ internal sealed partial class WorldSpellBrush
     {
         bool guard = hit.Art == ContactArt.Absorb;
         Vector3 axis = hit.Axis, side = Vector2.Perpendicular(hit.Axis);
-        float fade = 1f - t, flash = Clamp01(1.26f - 3.5f * t);
+        float flash = Clamp01(1.26f - 3.5f * t);
         Vector3 centre = hit.Point;
         if (flash > 0f)
         {
@@ -331,27 +330,10 @@ internal sealed partial class WorldSpellBrush
                 Line(centre - cut, centre + bend, .16f, ink.Wisp, flash);
             }
         }
-        bool solid = hit.Material is Ice or Earth or Metal;
-        float travel = (1f - fade * fade) * hit.Power;
-        int sparks = Crowded(centre, 4) ? 3 : 10;
-        for (int i = 0; i < sparks; i++)
-        {
-            float angle = i * 2.4f + hit.Seed;
-            float reach = 1.15f + .32f * (i % 5);
-            Vector3 ray = axis * (guard ? -.16f - .54f * Abs(Cos(angle)) : .52f + Cos(angle)) + side * Sin(angle);
-            Vector3 tip = centre + ray * (reach * travel);
-            tip.z += (solid ? 2.1f * t * (.74f - t) : t * .9f) * (i % 3);
-            Vector3 tail = tip - ray * (.57f * fade * hit.Power);
-            if (hit.Material == Lightning)
-            {
-                var kink = (tip + tail) * .5f + side * (.21f * fade);
-                Line(tail, kink, .10f, ink.Ridge, fade);
-                Line(kink, tip, .07f, ink.Flash, fade);
-                continue;
-            }
-            Line(tail, tip, solid ? .21f : .17f, ink.Belly, fade);
-            Line(tail, tip, .112f, ink.Wisp, fade);
-            Disc(tip, Vector2.one * (.09f * fade), (i & 1) == 0 ? ink.Flash : ink.Wisp, fade);
-        }
+        if (Crowded(centre, 4)) return;
+        var skin = SpellSkin.For(hit.Material);
+        var pose = new InkPose(InkPose.Project(centre), guard ? -hit.Axis : hit.Axis,
+            side, elapsed - hit.At, t, hit.Power, Seed + hit.Seed);
+        Paint(guard ? InkPatterns.Pulse : skin.Scatter, pose, skin.Color, 2f * hit.Power);
     }
 }

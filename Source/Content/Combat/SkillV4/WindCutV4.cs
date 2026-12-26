@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -14,7 +15,6 @@ internal static class WindCutV4
 {
     private const float Flight = RecoverAt - ReleaseAt;
     private const float EndAt = FinishAt - RecoverAt;
-    private static readonly ConditionalWeakTable<WorldSpellCast, Dictionary<int, EdgeState>> shapes = new();
 
     /// <summary>保留原低位推出、张刃和减速路径，触及人物后的效果可替换。</summary>
     internal static SpellRecipe Recipe { get; } = new(new BladeShape())
@@ -36,36 +36,22 @@ internal static class WindCutV4
         step.Origin + (Vector3)(step.Forward *
             (DistanceAt(Mathf.Min(RecoverAt, ReleaseAt + age)) - DistanceAt(ReleaseAt)));
 
-    /// <summary>保存本份锋线的时点，供旧风面读取走过的路径和上一步原版身体位置。</summary>
+    /// <summary>保存上一拍身体位置及已触及的人物。</summary>
     private sealed class EdgeState
     {
-        internal SpellInstance Part { get; set; }
-        internal Vector3 Size { get; set; }
         internal readonly Dictionary<long, AbilityCapsule> Previous = new();
         internal readonly HashSet<long> Touched = new();
         internal readonly List<CombatTargeting.TargetBody> Bodies = new();
 
-        internal Edge At(float visualClock)
-        {
-            float progress = Mathf.InverseLerp(ReleaseAt, RecoverAt, visualClock);
-            // 本拍直接用扫掠时的刃尖和朝向。尾迹才沿同一份编排回采历史位置。
-            var frame = Part.Frame;
-            if (Mathf.Abs(progress - frame.Progress) < .00001f)
-                return BuildEdge(frame.Position, frame.Forward, Size, visualClock);
-            float time = Part.Duration * progress;
-            Vector2 sweep = Part.PlannedAt(time + .002f) - Part.PlannedAt(time - .002f);
-            Vector2 facing = sweep.sqrMagnitude > 1e-8f ? sweep.normalized : frame.Forward;
-            return BuildEdge(Part.PlannedAt(time), facing, Size, visualClock);
-        }
     }
 
     /// <summary>使用原游戏身体边界及原三段风刃。</summary>
-    private sealed class BladeShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, ISpellPartArt
+    private sealed class BladeShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, IInkBody
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part) =>
-            State(cast, part.Step.Index).Part = part;
+        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) => State(cast, part.Step.Index);
 
-        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) => State(cast, part.Step.Index).Part = part;
+        private static EdgeState State(WorldSpellCast cast, int slot) =>
+            cast.Motion<EdgeState>(slot) ?? cast.StartMotion(slot, new EdgeState());
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
@@ -110,53 +96,35 @@ internal static class WindCutV4
             return new SpellVolume(bounds.center, bounds.extents, Vector2.up, false);
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) DrawAt(world, frame, ReleaseAt * frame.Progress);
-        }
+        private static float Clock(float progress) => ReleaseAt + Flight * Mathf.Clamp01(progress);
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) DrawAt(world, frame, Clock(frame.Progress));
-        }
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
+            Paint(brush, frame, ReleaseAt * frame.Progress, false);
+
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
+            Paint(brush, frame, Clock(frame.Progress), false);
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world) return;
-            WindCutDrawing art = Art(world, frame.Seed);
-            SpellFrame end = frame;
-            EdgeState state = State(world.Cast, frame.Seed);
-            state.Size = frame.Size;
-            Vector2 origin = state.Part.Step.Origin;
-            world.KeepArt(frame.Seed, EndAt, age =>
-                art.DrawFrame(RecoverAt + age, origin, end.Forward, end.Position.z, world.Cast.Facts,
-                    world.PictureTime, end.Position));
+            if (result.Kind == SpellEventKind.Expired) Paint(brush, frame, RecoverAt, true);
         }
 
-        private static float Clock(float progress) => ReleaseAt + Flight * Mathf.Clamp01(progress);
-
-        private static EdgeState State(WorldSpellCast world, int part)
+        /// <summary>逐段沿真实风刃取样，收势留在最后一段锋线。</summary>
+        private static void Paint(ISpellBrush brush, in SpellFrame frame, float clock, bool ending)
         {
-            var parts = shapes.GetValue(world, static _ => new());
-            if (!parts.TryGetValue(part, out EdgeState state)) parts.Add(part, state = new EdgeState());
-            return state;
-        }
-
-        private static void DrawAt(WorldSpellBrush world, in SpellFrame frame, float clock)
-        {
-            EdgeState state = State(world.Cast, frame.Seed);
-            state.Size = frame.Size;
-            Art(world, frame.Seed).DrawFrame(clock, state.Part.Step.Origin, frame.Forward, frame.Position.z,
-                world.Cast.Facts, world.PictureTime, frame.Position);
-        }
-
-        private static WindCutDrawing Art(WorldSpellBrush world, int part)
-        {
-            int seed = unchecked((int)world.Cast.Id - part);
-            string damage = $"V4 Damage · {part}", blocked = $"V4 Blocked · {part}";
-            return world.UseArt(part, root => new WindCutDrawing(root, seed, default,
-                world.Cast.Allows, State(world.Cast, part).At, static time => time,
-                fact => fact.Phase == damage || fact.Phase == blocked));
+            if (brush is not WorldSpellBrush world) return;
+            var edge = BuildEdge(frame.Position, frame.Forward, frame.Size, clock);
+            var ink = SpellSkin.For(SpellV4Decorations.Wind).Color;
+            for (int i = 0; i < 3; i++)
+            {
+                var segment = edge.Segment(i);
+                Vector2 a = InkPose.Project(segment.A), b = InkPose.Project(segment.B);
+                var pose = new InkPose(a, b - a, frame.Forward * segment.Radius, clock, 0,
+                    frame.DetailScale, world.Seed + frame.Seed);
+                if (ending) world.After(InkPatterns.Ribbon, pose, ink, EndAt);
+                else if (world.Paint(InkPatterns.Ribbon, pose, ink) && Config.shadows_active)
+                    world.Shade.ShadowEdge(segment.A, segment.B, segment.Radius, .42f, true);
+            }
         }
     }
 }

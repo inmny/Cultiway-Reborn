@@ -36,15 +36,10 @@ internal sealed partial class SpellSourceRuntime
         var sheet = world.FieldSheet;
         var ink = Palette(material);
         var point = Pixel(pulse.Contact);
-        float t = Clamp01(frame.Progress);
-        float fade = Sin(PI * t);
-        for (int i = 0; i < 6; i++)
-        {
-            var dir = Radial(i * PI / 3 + t * 1.7f);
-            var head = point + dir * (2 + 15 * (1 - t) * frame.DetailScale);
-            sheet.Bar(head, head + dir * 5, 2, ink.Ridge, fade);
-            sheet.Box(head.x, head.y, 2, 2, ink.Flash, fade);
-        }
+        var skin = SpellSkin.For(material);
+        var pose = new InkPose(InkPose.Project(pulse.Contact), Vector2.right * .65f, Vector2.up * .46f,
+            frame.Age, Sin(PI * Clamp01(frame.Progress)), frame.DetailScale, world.Seed + frame.Seed);
+        world.Paint(skin.Texture, pose, skin.Color);
         if (((Vector2)frame.Position - (Vector2)pulse.Contact).sqrMagnitude > .04f)
             DrawStream(sheet, Pixel(frame.Position), point, ink, frame.Age);
     }
@@ -64,21 +59,6 @@ internal sealed partial class SpellSourceRuntime
             DrawStream(sheet, Pixel(foot), Pixel(centre), Palette(SpellV4Decorations.Wood), age);
         }
         DrawIntakeCore(sheet, centre, 2.4f, fade, frame.Age);
-    }
-
-    /// <summary>画面范围从本次承伤的碰撞面读出。</summary>
-    internal static void DrawScreen(WorldSpellBrush world, in SpellFrame frame, SpellVolume volume, FieldPulse pulse)
-    {
-        var sheet = world.FieldSheet;
-        Vector2 half = frame.Side * volume.Half.x;
-        var a = (Vector2)frame.Position - half;
-        var b = (Vector2)frame.Position + half;
-        float shock = pulse == null ? 0 : Clamp01(1 - (frame.Age - pulse.Age) * 2);
-        float at = pulse == null ? .5f : Clamp01(Vector2.Dot((Vector2)pulse.Contact - a, b - a) / (b - a).sqrMagnitude);
-        float fade = 1 - SmoothStep(0, 1, InverseLerp(.91f, 1, frame.Progress));
-        DrawPane(sheet, sheet, a, b, volume.Half.z * 2, fade, at, shock, 0, frame.Age);
-        DrawEdge(sheet, Pixel(a), Pixel(b), Pixel(frame.Position - (Vector3)frame.Forward),
-            Palette(SpellV4Decorations.Water), fade, true, shock, frame.Age);
     }
 
     /// <summary>没有实物阵旗时，按本次施放提供的五个供力点画相生和归一。</summary>

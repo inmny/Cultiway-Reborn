@@ -35,6 +35,22 @@
 
 [实机验证脚本](../../Scripts/UiTests/verify_spell_ink.script)同时开两个演武场，逐拍比较开启与关闭新笔法时的事件、出手、扣血、移动和拦截，再检查符箓预付、齐发和中途关闭。主图录像另按同一场景、境界和世界秒比较，角色外观可随世界生成变化。
 
+### 旧术怎样接入
+
+[施放执行器](../../Source/Core/Skills/Spells/SpellRunner.cs)在准备和主体绘制时调用[材质画笔](../../Source/Content/Combat/SkillV4/WorldSpellBrush.Scale.cs)。[材质选择](../../Source/Content/Combat/SkillV4/SpellSkin.cs)从配方读取材质，沿用施法源的已有色阶，为同一材料配上表面纹理和接触散落两种运动。按作用部位决定挂点，同一配方交给阵位或符箓后不用重新登记画法。
+
+| 已有资料 | 取样方式 | 观察重点 |
+| --- | --- | --- |
+| 既有动作、分件模型、投射物 | 保留主体，用本拍半轴放置[材料纹理](../../Source/Content/Visuals/PixelFx/InkPatterns.Materials.cs)，准备时只点亮出口 | 看瞄点到落点、分片、飞行中断与恢复 |
+| 移动、近战、附身 | 身法取脚点与实际速度，受力锋面只在通过遮挡检查的边段展开，贴身控制在身体附近 | 快速转向后不留错误连线。瞬发状态按回执起落 |
+| 地表、场地作业 | 每拍最多抽八个已确认地格。地表的原绘制仍负责按格裁边。阵务只在实际交付后取落点 | 封闭地块、空目标不产生成功提示 |
+| 自行给出精确形体的术 | 用 `IInkBody` 标出已提交主体，避开重复外接体。复用[屏面](../../Source/Content/Visuals/PixelFx/InkPatterns.Panels.cs)与[立体形状](../../Source/Content/Visuals/PixelFx/InkPatterns.Bodies.cs) | 砂螺用锥尖和锥长，升棱用六个投影顶点。水、冰、灵力屏障共用真实地面挡线 |
+| 受击与退场 | [接触反馈](../../Source/Content/Combat/SkillV4/WorldSpellBrush.Impacts.cs)按受力方向、已确认的格挡、扣血或状态变化选画法 | 水珠、散叶、冰屑、火星的运动有区别，普通落空保留消散 |
+
+装饰密度归当前战场的本次推进，互不使用其他世界的相机帧号或人物编号。规模增加时，纹理数量有上限。没有按全人口逐人登记的画面任务。自带碰撞或控制资料的原画稿仍按原时序维护，不得仅为镜头裁剪而释放。关闭组合画法只影响新画笔，不会停掉已有主体动画。
+
+[目录验证](../../Scripts/UiTests/verify_spell_ink_catalog.script)按登记资料分出可演武和只在主图执行的配方。可演武的同一套输入开关新画笔逐拍对比，同时检查真实出手和收尾。[阵务验证](../../Scripts/UiTests/verify_spell_ink_fields.script)只在独立调试副本运行，分别准备有浊灵的地格、未成熟灵植、可解除的负面状态、未受控敌人、正在准备施法的敌人、有预留药材的未完成炉次。空放与未发生作用不能用来验收成功反馈。
+
 ## 从哪里取事件
 
 [四代施放](../../Source/Content/Combat/SkillV4/WorldSpellCast.cs)按真实法体和回执绘制。专属施放由 [PixelWorldCast](../../Source/Content/Visuals/PixelFx/PixelWorldCast.cs) 管理自己的画稿。构造动作、接触、延迟伤害和收尾由 [PixelFxPresentation](../../Source/Content/Visuals/PixelFx/PixelFxPresentation.cs) 对接。内置效果随源码编译，运行中的实例由[效果运行时](../../Source/Core/PixelFx/EffectRuntime.cs)管理。

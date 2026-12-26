@@ -149,7 +149,8 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class WaterVeilShape : SpellShape, ISpellShadowArt, IIndependentShape
+    private sealed class WaterVeilShape() : InkScreen(InkPatterns.Cascade,
+        SpellSkin.For(SpellV4Decorations.Water).Color, .24f), IIndependentShape
     {
         public override SpellVolume Measure(in SpellFrame frame)
         {
@@ -157,16 +158,5 @@ internal static class SpellV4Content
             half.z *= Mathf.Lerp(.12f, 1f, Mathf.Clamp01(frame.Age / .17f));
             return new SpellVolume(frame.Position + Vector3.forward * half.z, half, frame.Forward, false);
         }
-
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) world.PaintWater(frame, Measure(frame));
-        }
-
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) world.NoteWaterContact(frame.Seed, result);
-        }
     }
-
 }

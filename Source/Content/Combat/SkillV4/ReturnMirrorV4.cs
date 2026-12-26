@@ -25,7 +25,7 @@ internal static class ReturnMirrorV4
 
     private static Vector3 AtReach(in CastAim aim, Vector3 slot) => (Vector2)aim.Source + aim.Forward * Reach;
 
-    private sealed class MirrorShape : SpellShape, ISpellShadowArt, IWorldSpellContacts
+    private sealed class MirrorShape : SpellShape, IInkBody, ISpellShadowArt, IWorldSpellContacts
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position + Vector3.forward * Middle, Vector3.Scale(new Vector3(HalfWidth, Surface, HalfHeight),

@@ -63,7 +63,7 @@ internal static class RollingCobbleV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class CobbleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class CobbleShape : SpellShape, IInkBody, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

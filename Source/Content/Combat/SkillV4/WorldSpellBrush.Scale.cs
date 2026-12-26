@@ -1,59 +1,72 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
-using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed partial class WorldSpellBrush : ISpellDetailBrush
 {
-    /// <summary>按实际法体的表面和运动补画细节。贴地材质和护面由自己的裁边画稿处理。</summary>
-    public void PaintScale(in SpellFrame frame, in SpellVolume volume, SpellRecipe recipe)
+    /// <summary>按配方的作用部位选取纹理挂点。独立提供精确截面的画法自行提交，保留既有身体和模型动作。</summary>
+    public void PaintMaterial(in SpellFrame frame, SpellRecipe recipe, bool preparing)
     {
-        if (recipe.Extent is SpellExtent.Surface or SpellExtent.Guard || recipe.Material == null) return;
-        float strength = Mathf.SmoothStep(0f, 1f, (SpellScale.Horizontal(frame.Size) - 1.12f) / 1.8f);
-        if (strength < .01f || volume.Half.z < .055f) return;
-        var ink = SpellSourceRuntime.Palette(recipe.Material);
-        if (volume.Half.y > volume.Half.x * 3f && frame.Velocity.sqrMagnitude > .01f)
+        if (recipe.Material == null || recipe.Shape is IInkBody or FieldOperation || Cast?.Batch == null) return;
+        var skin = SpellSkin.For(recipe.Material);
+        int seed = Seed + frame.Seed;
+        if (recipe.Extent == SpellExtent.Surface)
         {
-            PaintRidge(frame, volume, ink, strength);
+            // 原有地表负责实际裁边。动态只从已确认地格采样，不扫描整片面积。
+            var field = Ground(frame.Seed);
+            if (field == null || field.Active.Count == 0 || preparing) return;
+            int stride = Mathf.Max(1, (field.Active.Count + 7) / 8);
+            for (int i = 0; i < field.Active.Count; i += stride)
+            {
+                var cell = field.Active[i].Cell;
+                Vector2 centre = (Vector2)cell + Vector2.one * .5f;
+                Paint(skin.Texture, new(centre, Vector2.right * .29f, Vector2.up * .18f,
+                    frame.Age, .68f, 1, seed + i), skin.Color);
+            }
             return;
         }
-        if (!volume.Round || volume.Half.x < .32f || volume.Half.z < volume.Half.x * .4f) return;
-        float radius = Mathf.Min(volume.Half.x, volume.Half.y);
-        int count = Mathf.Clamp(Mathf.CeilToInt(radius * 6f), 4, 22);
-        for (int i = 0; i < count; i++)
-        {
-            float offset = PixelMotion.Noise(frame.Seed, i + 123);
-            float t = Mathf.Repeat(frame.Age * (.8f + offset) + i * .618f, 1f);
-            float alpha = strength * Mathf.Sin(t * Mathf.PI);
-            float angle = offset * 6.28f + t * 1.7f;
-            float h = t * 1.6f - .8f;
-            Vector3 a = volume.Rim(angle, h, .96f);
-            Vector3 b = volume.Rim(angle + .28f, h + .1f, 1.02f);
-            ISpellBrush side = Mathf.Sin(angle) * frame.Forward.y + Mathf.Cos(angle) * frame.Side.y > 0f
-                ? BehindActors : this;
-            side.Line(a, b, .105f, ink.Ridge, alpha * .69f);
-            side.Line(Vector3.Lerp(a, b, .46f), b, .048f, ink.Flash, alpha);
-        }
-    }
 
-    /// <summary>在长条形法体的两侧镶入随离手时间点亮的短纹，方向跟随真实刃脊。</summary>
-    private void PaintRidge(in SpellFrame frame, in SpellVolume volume, SpellSourceRuntime.Ink ink, float strength)
-    {
-        Vector3 along = (Vector3)volume.Forward * volume.Half.y;
-        Vector3 across = (Vector3)frame.Side * volume.Half.x;
-        int count = Mathf.Clamp(Mathf.FloorToInt(volume.Half.y * 2f), 2, 12);
-        for (int i = 0; i < count; i++)
+        // 准备阶段尚未形成完整法体，只在出口提示蓄力，不预演命中。
+        float size = Mathf.Clamp(Mathf.Sqrt(frame.DetailScale), .48f, 2.4f);
+        if (preparing)
         {
-            float t = (i + .5f) / count;
-            Vector3 root = volume.Centre + along * (t * 1.28f - .64f);
-            float light = Mathf.Clamp01(1f - Mathf.Abs(t - Mathf.Repeat(frame.Age * 2f, 1f)) * 3f);
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                Vector3 edge = root + across * (sign * .76f) - along * (.46f / count);
-                Line(root, edge, .075f, ink.Deep, strength * .7f);
-                Line(root + along * .026f, edge, .044f, ink.Wisp, strength * (.33f + light * .67f));
-            }
+            if (frame.Progress > .06f && !Crowded(frame.Position, 5))
+                Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    frame.Age, frame.Progress, size * .54f, seed), skin.Color, 1.1f);
+            return;
         }
+        var volume = recipe.Shape.Measure(frame);
+        Vector2 centrePoint = InkPose.Project(volume.Centre);
+        if (Crowded(volume.Centre, 8)) return;
+        float time = frame.Age;
+        float phase = Mathf.Clamp01(time * 12 + .28f);
+        Vector2 x, y;
+        if (recipe.Shape is ISpellTravel)
+        {
+            // 跟实际脚点和当前速度，停步后不再拉长尾迹。
+            Vector2 velocity = frame.Velocity;
+            if (velocity.sqrMagnitude < .01f) return;
+            x = Vector2.ClampMagnitude(velocity * Mathf.Min(time, .033f), .69f);
+            centrePoint = InkPose.Project(frame.Position) - x;
+            y = Vector2.Perpendicular(x.normalized) * .21f;
+        }
+        else if (recipe.Extent == SpellExtent.Attached || recipe.WornProtection)
+        {
+            // 贴身表现要露出脸和脚，避免用搜索半径围住整片战场。
+            x = Vector2.right * Mathf.Clamp(volume.Half.x, .28f, .8f);
+            y = Vector2.up * Mathf.Clamp(volume.Half.z, .28f, .76f);
+        }
+        else
+        {
+            // 飞行、击打、定点术沿法体自身的长短轴取样。面积很大的形体保留原有裁边。
+            x = volume.Forward * Mathf.Min(2.5f, volume.Half.y);
+            y = Vector2.Perpendicular(volume.Forward) * Mathf.Min(2.5f, volume.Half.x);
+            if (volume.Half.z > volume.Half.x && !volume.Round && frame.Velocity.sqrMagnitude < .04f)
+                y = Vector2.up * Mathf.Min(2.5f, volume.Half.z * HeightProjection);
+            if (x.sqrMagnitude + y.sqrMagnitude < .001f) return;
+        }
+        Paint(skin.Texture, new(centrePoint, x, y, time, phase, size, seed), skin.Color);
     }
 }

@@ -908,6 +908,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        if (!cancelling && part.Released && part.Recipe.Shape is InkScreen screen)
+            screen.Withdraw(brush, part.Frame);
         EndMotion(part.Step.Index);
         if (warning?.Stage == part.Step.Index) FinishWarning(true);
         ReleaseOpeningGuard(part);

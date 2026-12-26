@@ -40,7 +40,7 @@ internal sealed partial class WorldSpellBrush
                 continue;
             }
             InkPose pose = echo.Pose;
-            Paint(echo.Pattern, new(pose.At, pose.X, pose.Y, age, age / echo.Duration, pose.Scale, pose.Seed),
+            Paint(echo.Pattern, new(pose.At, pose.X, pose.Y, pose.Time + age, age / echo.Duration, pose.Scale, pose.Seed, pose.Extrusion),
                 echo.Color, echo.Margin);
             i++;
         }
@@ -58,8 +58,8 @@ internal sealed partial class WorldSpellBrush
         float half = camera.orthographicSize;
         float density = camera.pixelHeight / (2 * half);
         detail = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 18, density));
-        return Mathf.Abs(pose.At.x - centre.x) <= half * camera.aspect + Mathf.Abs(pose.X.x) + Mathf.Abs(pose.Y.x) + margin &&
-               Mathf.Abs(pose.At.y - centre.y) <= half + Mathf.Abs(pose.X.y) + Mathf.Abs(pose.Y.y) + margin;
+        return Mathf.Abs(pose.At.x - centre.x) <= half * camera.aspect + Mathf.Abs(pose.X.x) + Mathf.Abs(pose.Y.x) + Mathf.Abs(pose.Extrusion.x) + margin &&
+               Mathf.Abs(pose.At.y - centre.y) <= half + Mathf.Abs(pose.X.y) + Mathf.Abs(pose.Y.y) + Mathf.Abs(pose.Extrusion.y) + margin;
     }
 
     /// <summary>已有世界画布共用像素原点，三角形按原顺序写入，避免每个面临时建数组。</summary>

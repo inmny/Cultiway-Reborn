@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -150,7 +151,7 @@ internal static class VenomMistV4
     }
 
     /// <summary>使用原有雾层，随四代形态更新位置、展幅和退场。</summary>
-    private sealed class MistShape : SpellShape
+    private sealed class MistShape : SpellShape, IInkBody
     {
         /// <summary>雾的范围取同一条前缘曲线，起手时从雾心开始。</summary>
         public override SpellVolume Measure(in SpellFrame frame)
@@ -159,47 +160,31 @@ internal static class VenomMistV4
             return new SpellVolume(frame.Position, new Vector3(front, front, .06f), frame.Forward, true);
         }
 
-        /// <summary>在实际出手点把薄雾缩拢成短蓄画面。</summary>
+        private static readonly SpellSkin Skin = SpellSkin.For(SpellV4Decorations.Poison);
+
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) GetArt(world, frame).Prepare(frame.Progress);
+            if (brush is WorldSpellBrush world)
+                world.Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    frame.Age, frame.Progress, frame.DetailScale, frame.Seed + world.Seed), Skin.Color);
         }
 
-        /// <summary>按四代当前的位置和尺寸画出扩散前缘。</summary>
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) GetArt(world, frame).Draw(frame.Age, Measure(frame).Half.x, 0f);
+            if (brush is WorldSpellBrush world) world.Paint(InkPatterns.Mist, Front(frame, world.Seed), Skin.Color);
         }
 
-        /// <summary>人物脚边的雾卷短暂亮起，扩散结束后续画原来的散雾。</summary>
+        private InkPose Front(in SpellFrame frame, int seed)
+        {
+            float r = Measure(frame).Half.x;
+            return new(InkPose.Project(frame.Position), Vector2.right * r, Vector2.up * r,
+                frame.Age, 0, frame.DetailScale, frame.Seed + seed);
+        }
+
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world) return;
-            if (result.Kind == SpellEventKind.Actor)
-            {
-                Vector2 outward = ((Vector2)result.Point - (Vector2)frame.Position).normalized;
-                world.FindArt<VenomMistDrawing>(frame.Seed)?.Touch(result.Point, outward, frame.Age);
-            }
-            else if (result.Kind == SpellEventKind.Expired)
-            {
-                VenomMistDrawing art = GetArt(world, frame);
-                float clock = frame.Age, front = Measure(frame).Half.x;
-                world.KeepArt(frame.Seed, FadeSeconds, age => art.Draw(clock + age, front, age / FadeSeconds));
-            }
-        }
-
-        /// <summary>同一阵位从聚雾到消退使用同一套雾层。</summary>
-        /// <param name="brush">掌管画层使用和退场的画笔。</param>
-        /// <param name="frame">要绘制的四代形态。</param>
-        private static VenomMistDrawing GetArt(WorldSpellBrush brush, in SpellFrame frame)
-        {
-            Vector2 centre = (Vector2)frame.Position + Vector2.up * (frame.Position.z * .83f);
-            int seed = frame.Seed;
-            float radius = FullRadius(frame.Size);
-            var art = brush.UseArt(seed, parent => new VenomMistDrawing(parent, centre, seed, radius, default,
-                SpreadSeconds));
-            art.MoveTo(centre);
-            return art;
+            if (brush is WorldSpellBrush world && result.Kind == SpellEventKind.Expired)
+                world.After(InkPatterns.Mist, Front(frame, world.Seed), Skin.Color, FadeSeconds);
         }
     }
 }

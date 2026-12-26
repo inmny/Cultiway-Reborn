@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
@@ -228,6 +229,7 @@ internal sealed partial class WorldSpellCast
             float advance = Clamp01(age / Travel), tail = Clamp01((age - Travel) / (Life - Travel));
             float fade = 1f - tail, edge = fade * fade;
             var ground = brush.BehindActors;
+            var skin = SpellSkin.For(source.Recipe.Material);
             Vector3 priorTip = default, inner = default, trailing = default;
             for (int i = 0; i < rays.Length; i++)
             {
@@ -258,8 +260,14 @@ internal sealed partial class WorldSpellCast
                         brush.Line(inner, back, .1f * weight, ink.Wisp, edge * .8f);
                         brush.Line(priorTip, tip, (.43f + gleam * .19f) * weight, ink.Ridge, edge);
                     }
-                    else if (motion != ActorActionId.Heavy)
-                        ground.Line(priorTip, tip, .51f * weight, ink.Face, .85f * edge);
+                    else if (motion == ActorActionId.Heavy)
+                    {
+                        var start = InkPose.Project(priorTip);
+                        var inward = -(Vector2)ray * Min(span, .86f);
+                        brush.Paint(InkPatterns.Breaker, new(start, InkPose.Project(tip) - start, inward,
+                            age, tail, reach, brush.Seed + i), skin.Color, 1.1f);
+                    }
+                    else ground.Line(priorTip, tip, .51f * weight, ink.Face, .85f * edge);
                     brush.Line(priorTip, tip, .21f * weight, ink.Wisp, edge);
                     brush.Line(priorTip, tip, .09f, ink.Flash, edge);
                     inner = back;
@@ -281,6 +289,7 @@ internal sealed partial class WorldSpellCast
                     brush.Disc(chip, new Vector2(.09f, .055f) * fade, ink.Flash, fade);
                     if (noise < .42f) continue;
                 }
+                if (motion == ActorActionId.Heavy) continue;
                 var trail = tip - ray * Min(span, (1.1f + .72f * noise) * fade);
                 var groundTip = new Vector3(tip.x, tip.y, .03f);
                 var split = groundTip - ray * Min(span, .64f + .3f * noise);
@@ -296,29 +305,13 @@ internal sealed partial class WorldSpellCast
                         brush.Line(trail, tip, .15f * fade, ink.Flash, edge);
                     }
                 }
-                if (motion == ActorActionId.Heavy)
-                {
-                    Vector3 joint = groundTip - ray * (span * .51f) + Vector3.forward * .04f;
-                    Vector3 bend = joint + new Vector3(-ray.y, ray.x, 0f) * (.31f * noise);
-                    Vector3 root = groundTip - ray * span;
-                    ground.Line(root, bend, .22f, ink.Deep, fade);
-                    ground.Line(bend, split, .16f, ink.Deep, fade);
-                    ground.Line(joint, split, .08f, ink.Wisp, edge);
-                    Vector3 stone = groundTip + Vector3.forward * ((1.3f + .6f * noise) * 4f * tail * fade);
-                    ground.Disc(groundTip, new Vector2(.46f, .25f), ink.Belly, .61f * fade);
-                    brush.Disc(stone, new Vector2(.16f, .21f) * fade, ink.Face, fade);
-                    brush.Line(stone, stone + Vector3.forward * (.15f * fade), .08f, ink.Ridge, fade);
-                }
-                else
-                {
-                    if (motion == ActorActionId.PalmPush) trail = Vector3.Lerp(origin, tip, .16f + .72f * tail);
-                    var mid = (tip + trail) * .5f + Vector3.forward * (.42f * noise * fade);
-                    ground.Line(trail, mid, .24f, ink.Face, .75f * fade);
-                    brush.Line(trail, mid, .07f, ink.Wisp, fade);
-                    brush.Line(mid, tip, .11f, ink.Ridge, fade);
-                    var spark = trail + Vector3.forward * (.36f + tail * (1.1f + noise));
-                    brush.Disc(spark, new Vector2(.08f, .14f) * fade, ink.Flash, fade);
-                }
+                if (motion == ActorActionId.PalmPush) trail = Vector3.Lerp(origin, tip, .16f + .72f * tail);
+                var mid = (tip + trail) * .5f + Vector3.forward * (.42f * noise * fade);
+                ground.Line(trail, mid, .24f, ink.Face, .75f * fade);
+                brush.Line(trail, mid, .07f, ink.Wisp, fade);
+                brush.Line(mid, tip, .11f, ink.Ridge, fade);
+                var spark = trail + Vector3.forward * (.36f + tail * (1.1f + noise));
+                brush.Disc(spark, new Vector2(.08f, .14f) * fade, ink.Flash, fade);
             }
         }
     }

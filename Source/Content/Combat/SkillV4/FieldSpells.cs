@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -205,7 +206,7 @@ internal static class SpiritScreen
 }
 
 /// <summary>可独立放置的单片护面。弹体按四代最近接触确认，余力耗尽随法体退出。</summary>
-internal sealed class ScreenShape : SpellShape, IFieldProjection, IWorldSpellContactFollow
+internal sealed class ScreenShape() : InkScreen(InkPatterns.Lattice, Pigment.Spirit, .22f), IFieldProjection, IWorldSpellContactFollow
 {
     public SpellDelivery Delivery => SpellDelivery.Site;
 
@@ -223,11 +224,5 @@ internal sealed class ScreenShape : SpellShape, IFieldProjection, IWorldSpellCon
         pulse.Age = effect.Part.Frame.Age;
         pulse.Delivered += effect.Result.Amount;
         pulse.Count++;
-    }
-
-    public override void Draw(in SpellFrame frame, ISpellBrush brush)
-    {
-        if (brush is WorldSpellBrush world)
-            SpellSourceRuntime.DrawScreen(world, frame, Measure(frame), world.Cast?.ReadPulse(frame.Seed));
     }
 }

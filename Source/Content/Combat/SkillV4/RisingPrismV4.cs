@@ -42,13 +42,8 @@ internal static class RisingPrismV4
 
     private static float Floor(Vector2 point) => CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
-    private sealed class PrismShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class PrismShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, IInkBody
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            cast.Visuals.UseArt(part.Step.Index, root => new PrismArt(root, cast, part));
-        }
-
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -60,8 +55,7 @@ internal static class RisingPrismV4
                 if (stance == null) return null;
                 cast.Caster.stopMovement();
             }
-            var art = cast.Visuals.UseArt(part.Step.Index, root => new PrismArt(root, cast, part));
-            return new PrismControl(cast, part, art, stance);
+            return new PrismControl(cast, part, stance);
         }
 
         private static bool UsesHand(SpellInstance part) =>
@@ -82,84 +76,57 @@ internal static class RisingPrismV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.24f, .53f, .30f), frame.Size), frame.Forward, false);
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world && world.ContinueArt<PrismArt>(frame.Seed) is { } art)
-                art.Draw(frame, true);
-        }
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, true);
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, false);
+
+        /// <summary>与扫掠共用棱柱六个顶点，洞天没有主图地形高度偏移。</summary>
+        private void Paint(in SpellFrame frame, ISpellBrush brush, bool gathering)
         {
-            if (brush is WorldSpellBrush world && world.ContinueArt<PrismArt>(frame.Seed) is { } art)
-                art.Draw(frame, false);
+            if (brush is not WorldSpellBrush world) return;
+            var control = world.Cast.Motion<PrismControl>(frame.Seed);
+            float size = control?.BodyScale ?? Mathf.Clamp(world.Cast.BodyHeight, .55f, 1.15f);
+            float growth = gathering ? .26f + .74f * frame.Progress : 1f;
+            var form = Form(frame, frame.Position, growth * size).Prism.Pose;
+            var a = InkPose.Project(form.Vertex(0));
+            var pose = new InkPose(a, InkPose.Project(form.Vertex(1)) - a, InkPose.Project(form.Vertex(2)) - a,
+                frame.Age, frame.Progress, frame.DetailScale, world.Seed + frame.Seed, InkPose.Project(form.Vertex(3)) - a);
+            if (world.Paint(InkPatterns.Prism, pose, SpellSkin.For(SpellV4Decorations.Ice).Color) && Config.shadows_active)
+                world.Shade.Shadow(frame.Position, Measure(frame).Half.y * growth, Measure(frame).Half.x * growth, .66f, frame.Forward);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0 ||
-                world.FindArt<PrismArt>(frame.Seed) is not { } art) return;
-            SpellFrame last = frame;
-            Vector3 point = result.Point;
-            bool shattered = result.Kind != SpellEventKind.Expired;
-            world.KeepArt(frame.Seed, art.FadeTime, age => art.End(last, point, age, shattered));
+            if (brush is WorldSpellBrush world && result.Kind == SpellEventKind.Expired)
+                world.After(InkPatterns.Shatter, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    0, 0, frame.DetailScale, world.Seed + frame.Seed), SpellSkin.For(SpellV4Decorations.Ice).Color, Fade);
         }
     }
 
-    private sealed class PrismControl(WorldSpellCast cast, SpellInstance part, PrismArt art, ActorActionControl stance)
-        : IWorldSpellControl
+    /// <summary>以当前中心和真实速度构成棱柱，作用尺寸只乘一次。</summary>
+    private static AbilityCapsule Form(in SpellFrame frame, Vector3 position, float size)
     {
-        public bool CanRelease() => (stance?.IsHeld != false) && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
-        {
-            if (next.Age >= Recovery) stance?.Dispose();
-            art.Sweep(part.Frame, next, contacts);
-        }
-
-        public void Dispose() => stance?.Dispose();
+        Vector3 axis = frame.Velocity.sqrMagnitude > .0001f ? frame.Velocity :
+            (Vector3)frame.Forward + Vector3.forward * .20f;
+        return Prism(position, axis, size * WorldSpellEffects.GroundScale(frame.ContactSize), frame.ContactSize.x);
     }
 
-    private sealed class PrismArt(Transform root, WorldSpellCast cast, SpellInstance part) : IDisposable
+    private sealed class PrismControl(WorldSpellCast cast, SpellInstance part, ActorActionControl stance) : IWorldSpellControl
     {
+        internal readonly float BodyScale = Mathf.Clamp(cast.BodyHeight, .55f, 1.15f);
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly HashSet<long> excluded = new();
         private readonly List<int> faces = new();
-        private readonly RisingPrismDrawing picture = new(root, unchecked((int)cast.Id + part.Step.Index),
-            part.Recipe.ArtScale > 1f);
-        private readonly float bodyScale = Mathf.Clamp(cast.BodyHeight, .55f, 1.15f);
-        private Vector3 rebound;
-        internal float FadeTime => part.Recipe.ArtScale > 1f ? GrandFade : Fade;
 
-        private AbilityCapsule Form(in SpellFrame frame, Vector3 position, float scale)
-        {
-            position.z += Floor(position);
-            Vector3 axis = frame.Velocity.sqrMagnitude > .0001f ? frame.Velocity :
-                (Vector3)part.Step.Forward + Vector3.forward * .20f;
-            return Prism(position, axis, bodyScale * WorldSpellEffects.GroundScale(frame.ContactSize) * scale,
-                frame.ContactSize.x);
-        }
+        public bool CanRelease() => stance?.IsHeld != false && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
-        private float DrawScale(float age)
+        public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {
-            if (part.Recipe.ArtScale <= 1f) return 1f;
-            float growth = part.Recipe.GrowthSeconds > 0f ? part.Recipe.GrowthSeconds : part.Duration;
-            return Mathf.Min(GrandLimit, new SpellAppearance(part.Recipe.ArtScale, growth).At(age, growth));
-        }
-
-        internal void Draw(in SpellFrame frame, bool gathering)
-        {
-            Vector3 anchor = frame.Position;
-            if (cast.Local == null && gathering && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
-                anchor = Hand(cast.Caster, part.Step.Forward, part.Step.Aim, bodyScale, frame.Progress);
-            AbilityCapsule form = Form(frame, anchor, gathering ? .26f + .74f * frame.Progress : DrawScale(frame.Age));
-            picture.Flight(form, Floor(anchor), frame.Forward, frame.Forward.y > .2f && (gathering || frame.Age < .08f),
-                part.Step.Origin, gathering ? part.Step.Aim : anchor, gathering ? Mathf.Clamp01(frame.Progress * 1.7f) : 1f);
-        }
-
-        internal void Sweep(in SpellFrame first, in SpellFrame next, List<SpellContact> contacts)
-        {
-            AbilityCapsule from = Form(first, first.Position, 1f), to = Form(next, next.Position, 1f);
+            if (next.Age >= Recovery) stance?.Dispose();
+            var first = part.Frame;
+            var from = Form(first, first.Position + Vector3.forward * Floor(first.Position), BodyScale);
+            var to = Form(next, next.Position + Vector3.forward * Floor(next.Position), BodyScale);
             Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
             CombatTargeting.CaptureBodies(next.Position, 3f, enemies, excluded, bodies);
@@ -170,7 +137,6 @@ internal static class RisingPrismV4
             {
                 Vector3 point = touch.Point;
                 point.z -= Floor(point);
-                rebound = touch.Target == 0 ? Vector3.Reflect(next.Velocity.normalized, touch.Normal) : next.Velocity.normalized;
                 contacts.Add(new SpellContact(touch.Fraction, new SpellEvent(
                     touch.Target == 0 ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, touch.Target,
                     direction: next.Forward)));
@@ -179,16 +145,6 @@ internal static class RisingPrismV4
             foreach (var body in bodies) previous[body.Id] = body.Boundary;
         }
 
-        internal void End(in SpellFrame frame, Vector3 point, float age, bool shattered)
-        {
-            AbilityCapsule form = Form(frame, frame.Position, DrawScale(frame.Age));
-            float floor = Floor(point);
-            point.z += floor;
-            Vector3 scatter = rebound.sqrMagnitude > .0001f ? rebound : frame.Velocity.normalized;
-            picture.End(form, point, floor, Floor(frame.Position), frame.Forward, scatter, part.Step.Origin,
-                age / FadeTime, shattered);
-        }
-
-        public void Dispose() => picture.Dispose();
+        public void Dispose() => stance?.Dispose();
     }
 }

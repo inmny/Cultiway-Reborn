@@ -28,7 +28,7 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default)
 {
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
@@ -44,6 +44,8 @@ internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, f
     internal readonly float Scale = scale;
     /// <summary>跨帧不变的实例种子。</summary>
     internal readonly int Seed = seed;
+    /// <summary>有厚度的立体端面从背面到正面的投影位移。</summary>
+    internal readonly Vector2 Extrusion = extrusion;
 
     /// <summary>地面与离地部分共用原版高度投影。</summary>
     internal static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z * WorldSpellBrush.HeightProjection);
@@ -112,6 +114,18 @@ internal sealed class SpellInkBatch
     /// <summary>只有主线程合并时才读取画层。</summary>
     private readonly List<WorldSpellBrush> targets = new();
 
+    /// <summary>只统计同一世界、同一步、同一小区内的附加纹理。主体和真实预警不占用此额度。</summary>
+    private readonly Dictionary<Vector2Int, int> density = new();
+
+    /// <summary>减少人群密处的装饰。结果不回写施放或人物。</summary>
+    internal bool Crowded(Vector3 point, int limit)
+    {
+        var cell = Vector2Int.FloorToInt((Vector2)point / 5f);
+        density.TryGetValue(cell, out int load);
+        density[cell] = load + 1;
+        return load >= limit;
+    }
+
     /// <summary>只有当前场地的画面可关闭，演武、主图和其它场地互不影响。</summary>
     internal bool Enabled = true;
 
@@ -150,6 +164,7 @@ internal sealed class SpellInkBatch
     internal void Reset(bool closing = false)
     {
         for (int i = 0; i < samples.Count; i++) results[i].Marks.Clear();
+        density.Clear();
         targets.Clear();
         samples.Clear();
         if (closing) results.Clear();

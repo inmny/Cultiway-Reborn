@@ -385,7 +385,11 @@ public sealed partial class SpellInstance
             age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
             movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing);
         Recipe.Shape.DrawPreparation(forming, brush);
-        if (brush is ISpellDetailBrush details) details.PaintShadow(forming, Recipe, forming.Progress);
+        if (brush is ISpellDetailBrush details)
+        {
+            details.PaintShadow(forming, Recipe, forming.Progress);
+            details.PaintMaterial(forming, Recipe, true);
+        }
     }
 
     public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
@@ -397,10 +401,9 @@ public sealed partial class SpellInstance
         Recipe.Shape.Draw(Frame, brush);
         var details = brush as ISpellDetailBrush;
         details?.PaintShadow(Frame, Recipe, 1f);
-        bool enlarged = details != null && SpellScale.Horizontal(Frame.Size) > 1.12f;
-        if (!enlarged && Traits.Count == 0) return;
+        details?.PaintMaterial(Frame, Recipe, false);
+        if (Traits.Count == 0) return;
         SpellVolume volume = Volume;
-        if (enlarged) details.PaintScale(Frame, volume, Recipe);
         foreach (string trait in Traits)
             if (decorations.TryGetValue(trait, out SpellDecoration decorate)) decorate(Frame, volume, brush);
     }

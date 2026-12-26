@@ -24,7 +24,7 @@ internal static class FlameBreathV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class BreathShape : SpellShape, ISceneBody, IWorldSpellLaunch
+    private sealed class BreathShape : SpellShape, IInkBody, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
