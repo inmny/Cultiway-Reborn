@@ -284,6 +284,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
         {
             ref var fighter = ref caster.GetCultisys<Knight>();
             fighter.practice.Record(fighter.level, 1);
+            fighter.breath.Exercise(technique);
         }
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
         // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。

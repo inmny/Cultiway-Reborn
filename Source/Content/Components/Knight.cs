@@ -12,6 +12,8 @@ public struct Knight : ICultisysComponent
 
     /// <summary>当前等级的修习经历。</summary>
     public Practice practice;
+    /// <summary>从战技和授业中形成的呼吸习惯。</summary>
+    public Breathing breath;
 
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Knight;

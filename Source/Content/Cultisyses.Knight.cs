@@ -56,6 +56,8 @@ public partial class Cultisyses
             actor.Base.stats[BaseStatses.MaxVigor.id],
             Knight.IconPath,
             "#F3961F"));
+        if (knight.breath.Exercises > 0)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Breath", $"{knight.breath.Tempo:P0} / {knight.breath.Guard:P0}"));
         if (knight.CurrLevel >= KnightSetting.BreakthroughSuccessChance.Length) return;
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Knight.SuccessChance",

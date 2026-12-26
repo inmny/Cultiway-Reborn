@@ -347,6 +347,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var runtime = target.RuntimeData;
         runtime.Origin = origin;
         runtime.WorldScope = target.WorldScope;
+        runtime.PreparationDelta = IsMagicRecipe(handle.Source) ? Preparation.Delay(caster, handle.Source) : 0;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
         if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe != null &&

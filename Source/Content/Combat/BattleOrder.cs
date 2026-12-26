@@ -90,6 +90,7 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
     {
         if (!Aim(actor, spell, out var aim)) return null;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        recipe = Preparation.Adjust(recipe, order.RuntimeData.PreparationDelta);
         var models = new LocalSpellModels { Actor = Source.Frame ?? Visuals.PixelFx.ActorProjection.Read(actor).Body,
             StrikeTier = WorldSpellCast.StrikeTier(actor.GetExtend()) };
         if (recipe.Source?.Kind == SpellSourceKind.Artifact) models.Snapshot(actor);

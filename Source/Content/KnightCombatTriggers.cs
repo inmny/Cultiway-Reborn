@@ -45,7 +45,7 @@ public static class KnightCombatTriggers
         if (knight.vigor >= recoveryLimit) return;
 
         float targetPower = target.GetPowerLevel() + 1f;
-        float gain = damage * KnightSetting.BasicAttackVigorGainRatio * targetPower;
+        float gain = damage * KnightSetting.BasicAttackVigorGainRatio * targetPower * knight.breath.Recovery(knight.level);
         knight.vigor = Mathf.Min(knight.vigor + gain, recoveryLimit);
     }
 
@@ -87,7 +87,7 @@ public static class KnightCombatTriggers
             ? attacker.a.GetExtend().GetPowerLevel() + 1
             : 1f;
 
-        var gain = damage * KnightSetting.BeAttackedVigorGainRatio * attackerPower;
+        var gain = damage * knight.breath.Recovery(knight.level, true) * KnightSetting.BeAttackedVigorGainRatio * attackerPower;
         gain = Mathf.Min(gain, maxVigor - knight.vigor);
         if (gain > 0f) knight.vigor += gain;
     }

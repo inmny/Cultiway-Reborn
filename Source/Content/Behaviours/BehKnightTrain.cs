@@ -29,7 +29,7 @@ public class BehKnightTrain : BehCityActor
             return BehResult.Stop;
         }
 
-        var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth;
+        var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth * knight.breath.Training(knight.level);
         if (knight.level < Cultisyses.Knight.MaxUnlockedLevel) knight.practice.Record(knight.level, 1);
         float before = knight.vigor;
         knight.vigor += Core.ActorAI.ActivityProgress.Gain(before, maxVigor, monthly_gain / 30f, 30);

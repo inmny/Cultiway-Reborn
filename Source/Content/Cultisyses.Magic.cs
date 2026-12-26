@@ -94,6 +94,8 @@ public partial class Cultisyses
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.MaxRing",
             string.Format("Cultiway.CultisysTooltip.Format.Ring".Localize(), GetMaxSpellRing(level))));
+        if (Preparation.Capacity(level) > 0)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Inscription", Preparation.Capacity(level).ToString()));
         int known = actor.E.GetRelations<MagicSpellKnowledgeRelation>().Length;
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.SpellCapacity",

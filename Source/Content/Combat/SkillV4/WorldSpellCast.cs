@@ -339,6 +339,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null,
         string scopeAbility = null, string scopeFollow = null, float arrangementRange = 0f)
     {
+        recipe = Preparation.Adjust(recipe, order.RuntimeData.PreparationDelta);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
         var scopedOrder = order;
         if (order.WorldScope is { } scope && scopeFollow != null)

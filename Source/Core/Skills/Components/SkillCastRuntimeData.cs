@@ -15,6 +15,9 @@ public struct SkillCastRuntimeData
     /// <summary>由上层行动设置的可选关联 ID，用于把完成事件精确对应到发起请求。</summary>
     public long CorrelationId;
 
+    /// <summary>本次主动施法的准备时间差，单位为秒。不要传给后续触发的招式。</summary>
+    internal float PreparationDelta;
+
     /// <summary>真正受理时的调用方式，不把脚本和玩家施放标成自主行为。</summary>
     public ActiveAbilityUseOrigin Origin;
 
