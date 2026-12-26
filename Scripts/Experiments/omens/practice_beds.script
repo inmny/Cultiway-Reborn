@@ -1,0 +1,46 @@
+// 用 verify_subworld_observation 留下的真实宗门和住处，隔离一次派遣，不预先移入人物。
+var path=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"subworld-observation-save");
+Check(System.IO.Directory.Exists(path),"缺少洞天迁驻样本");
+await Load(path);
+var rooms=((IEnumerable)Read(manager,"Worlds")).Cast<object>().ToArray();
+var room=rooms.Single(x=>Read(x,"Settlement")!=null);
+var state=Read(room,"Settlement");
+var sect=WorldboxGame.I.Sects.get((long)Read(room,"SectId"));
+Check((bool)Read(room,"HasSectOwner")&&rooms.Any(x=>!(bool)Read(x,"HasSectOwner")),"归属混淆");
+Check(((IList)Read(state,"Homes")).Count==1&&(int)Read(state,"Households")==0,"需要一个剩余名额");
+var gate=World.world.buildings.get((long)Read(room,"EntranceId"));
+var entrance=(WorldTile)manager.GetType().GetMethod("EntranceApproach",F).Invoke(null,new object[]{gate});
+var stories=Read(Cultiway.ModClass.I,"SubWorldStories");
+var supply=T("GrowthOutlook");
+var today=(double)supply.GetProperty("Today",F).GetValue(null);
+Actor NewMember(WorldTile tile,bool blocked){
+ var actor=World.world.units.createNewUnit("human",tile,pAdultAge:true);
+ var student=actor.GetExtend();
+ student.AddComponent(new Xian{level=XianLevels.XianBase});
+ Check(sect.JoinSect(actor),"未能入宗");
+ var book=CultibookRuleComposer.CreateDraft(student);
+ book.CultivateMethodId=CultivateMethods.Standard.id;
+ Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+ student.Master(book,40);student.SetMainCultibook(book);student.AddMainCultibookMastery(40);
+ actor.setStatsDirty();actor.updateStats();
+ var history=student.GetComponent<ActorCultibookState>().Notes??=new ManualNotes();
+ history.Active=book.id;history.Since=today-900;history.LastReceipt=today;
+ history.Received=blocked?1:9000;history.Days=720;history.Sitting=150;
+ var outlook=supply.GetMethod("Read",F).Invoke(null,new object[]{student});
+ Check((bool)Read(outlook,"NeedsSupply")==blocked,"未识别实际供给");
+ return actor;
+}
+var near=NewMember(entrance,false);
+var far=NewMember(entrance.neighbours.First(t=>t.Type.ground&&!t.Type.block&&t.isSameIsland(entrance)),true);
+// 同帧创建的成员必须先进入原版在世名册，和正常帧的出行检查顺序相同。
+World.world.units.checkContainer();
+World.world.units.prepareForMetaChecks();
+Check(sect.GetLivingMembers().Contains(far)&&sect.GetLivingMembers().Contains(near),"未登记到在世名单");
+Put(state,"SpringWakan",120f);
+foreach(var unit in new[]{near,far})
+ Check((bool)stories.GetType().GetMethod("CanTravel",F).Invoke(null,new object[]{manager,unit,entrance}),"无法竞争名额");
+Call(stories,"UpdateDomain",manager,room,sect);
+var dispatched=(IDictionary)Read(stories,"travelling");
+Check(dispatched.Contains(far.id)&&!dispatched.Contains(near.id),
+ "未优先派遣短缺者。派出 "+dispatched.Count+" 人，近 "+dispatched.Contains(near.id)+"，远 "+dispatched.Contains(far.id));
+return new{near=near.id,far=far.id,sect=sect.getID(),visiting=dispatched[far.id]};

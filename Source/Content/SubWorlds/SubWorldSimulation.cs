@@ -52,7 +52,6 @@ internal sealed partial class SubWorldSimulation
         OpportunityWorld.Current.Retire(worlds, time);
         OpportunityWorld.Current.Seek(time);
 
-        var domains = new Dictionary<long, SubWorldRuntime>();
         foreach (SubWorldRuntime runtime in worlds.Worlds.ToArray())
         {
             if (runtime.Evacuating) continue;
@@ -60,7 +59,6 @@ internal sealed partial class SubWorldSimulation
             if (runtime.Dormant && time < nextCreation) continue;
             if (runtime.Settlement != null)
             {
-                domains[runtime.SectId] = runtime;
                 UpdateDomain(worlds, runtime, WorldboxGame.I.Sects.get(runtime.SectId));
             }
             else if (runtime.Automatic && (runtime.Resources.Count > 0 || runtime.Connections?.Doors.Count > 0))
@@ -71,8 +69,15 @@ internal sealed partial class SubWorldSimulation
         OpportunityWorld.Current.OpenReady(worlds, time);
         if (!OpportunityWorld.Current.CanExpand(worlds, 96)) return;
         PopulateWorld(worlds);
+        var occupied = new HashSet<long>();
+        foreach (var room in worlds.Worlds)
+            if (room.HasSectOwner) occupied.Add(room.SectId);
         foreach (Sect sect in WorldboxGame.I.Sects)
-            if (!OpportunityWorld.Current.RestingSects.ContainsKey(sect.getID()) && !worlds.Worlds.Any(s => s.SectId == sect.getID()) && !domains.ContainsKey(sect.getID()) && !opening.Contains(sect.getID())) ConsiderOpening(worlds, sect);
+        {
+            long id = sect.getID();
+            if (!OpportunityWorld.Current.RestingSects.ContainsKey(id) && !occupied.Contains(id) && !opening.Contains(id))
+                ConsiderOpening(worlds, sect);
+        }
     }
 
     /// <summary>修士按差事走到门前，真正到场才进入小世界。</summary>

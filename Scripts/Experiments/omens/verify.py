@@ -29,6 +29,7 @@ CASES = {
     "practice_light": ("terrain","manual"),
     "practice_market": ("save",),
     "practice_aid": ("terrain","manual","save"),
+    "practice_beds": ("save",),
     "practice_specialty": ("terrain","manual"),
     "practice_school": ("save",),
     "practice_sites": ("terrain","manual"),

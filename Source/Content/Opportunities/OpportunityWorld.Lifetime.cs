@@ -104,7 +104,7 @@ internal sealed partial class OpportunityWorld
                 income = land == null ? 0 : land.Stock.Take(desired * .01) * 100;
                 if (room.Layer?.Parent > 0) income *= .78 + .3 * room.Layer.Fortification;
             }
-            if (staffed && cost > income && room.SectId != 0 && world.Sects.TryGetValue(room.SectId, out var sectPool))
+            if (staffed && cost > income && room.HasSectOwner && world.Sects.TryGetValue(room.SectId, out var sectPool))
                 income += sectPool.Withdraw((cost - income) * .02) * 50;
             if (staffed && room.Outpost?.Claimed == true) income += room.WithdrawClean(.006f) * 30;
             double strain = During(Epoch.Famine) ? .18 : 0;
@@ -212,12 +212,13 @@ internal sealed partial class OpportunityWorld
             if (site != null && (site.HasItem || !site.Closed) && (Finds.Count >= 64 || drop == null)) continue;
             var gate = room.EntranceId > 0 ? World.world.buildings.get(room.EntranceId) : null;
             bool remains = room.Resources.Values.Any(r => !r.Depleted);
+            bool hadOwner = room.HasSectOwner;
             int prior = manager.Count;
             if (!manager.Destroy(room.InstanceId)) continue;
             Evolution.Retired += prior - manager.Count;
             Evolution.Rescued += occupants.Length;
             Lifetimes.Remove(room.InstanceId);
-            if (room.SectId > 0) RestingSects[room.SectId] = month + 240;
+            if (hadOwner) RestingSects[room.SectId] = month + 240;
             if (room.Purpose == SubWorldPurpose.Ecology) EcologyAfter = month + 360;
             if (room.TemplateId == SubWorldTemplates.RuinedDaoGround.id) RuinsAfter = month + 360;
             if (gate != null && gate.isUsable()) gate.startDestroyBuilding();

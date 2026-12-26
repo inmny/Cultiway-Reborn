@@ -365,3 +365,5 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 [场景和口径](../../Doc/规划/机缘道统/修行目标与专长.md)沿用上面的脚本入口及四城样本。新增 practice_health 验证成功升阶时健康比例的交接，practice_horizon 检查满灵预期与境界剩余工作，practice_retry 区分错位和耗尽。practice_goal 分离相符经历与一般实践，practice_aid 检查实际运转的辅本、共同功底和读回，practice_light 核对分段日照与月相，practice_market 固定同一名居民对照供给请求与授业评分。只有独立副本可运行这些改变人物状态的用例。
 
 同档比较按月采集 hp、maxhp 和 regen，分别是实际生命、上限和当时面板的恢复属性。旧轨迹没有生命列时不要据此推断低血比例。compare_training.py 接受与 pre 和 post 同级的 mid，只用于单列中间版。window 使用首次可见的九层、筑基和结丹月份，缺席不推定死亡。matched 先在每个同条件配对内固定相同类别的主动专修时长，再汇总亲练比例。cost.json 中 after.kinds 提供实机方法目录，缺目录时不计算主动专长分组。
+
+practice_beds 需要先在独立环境中跑 [verify_subworld_observation](../WorldSaveTests/runtime/verify_subworld_observation.script)，保留输出目录下的 subworld-observation-save。该用例实际重载已迁驻宗门，控制一个床位和两名新成员，核对登记、出行资格与派遣对象。
