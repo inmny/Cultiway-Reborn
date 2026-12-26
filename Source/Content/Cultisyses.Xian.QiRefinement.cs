@@ -138,6 +138,13 @@ public partial class Cultisyses
         if (nextLayer % MinimumFoundationQiLayers == 0) benefit += QiRefinementMilestoneBenefit;
 
         float threshold = FurtherQiRefinementThreshold;
+        // 复练的时间成本和功法亲练的价值同时进入原来的边际判断。
+        if (progress.CycleYears > 0)
+        {
+            threshold += .08f * progress.CycleYears / (progress.CycleYears + 2);
+            if (progress.Mismatch) threshold += .025f;
+            threshold -= .02f * new PathSupport(actor).Strength;
+        }
         if (actor.Base.hasTrait(WorldboxGame.ActorTraits.Ambitious.id)) threshold -= 0.035f;
         float rationality = Mathf.Clamp(actor.Base.stats["personality_rationality"], -1f, 1f);
         threshold += rationality * 0.02f;

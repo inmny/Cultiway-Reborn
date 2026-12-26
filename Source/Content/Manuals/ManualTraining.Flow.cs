@@ -121,6 +121,22 @@ internal static partial class ManualTraining
             state.MainCultibook?.Pattern is not { } pattern || !person.HasCultisys<Xian>()) return;
         var notes = person.GetComponent<ActorCultibookState>().Notes ??= new ManualNotes();
         var study = notes.Open(state.MainCultibookId,state.MainMastery);
+        // 只参考发生前已持有的下一篇。事件修法已按实收计过掌握，不能再领一次。
+        int ceiling = 0;
+        float previous = study.Experience[(int)source];
+        if (source != PracticeEvent.Rest)
+        {
+            var goal = new PracticeGoal(state);
+            var method = state.MainCultibook.GetCultivateMethod();
+            bool channel = source switch
+            {
+                PracticeEvent.Strike => method.Handles(CultivationTriggerKind.DamageDealt),
+                PracticeEvent.Hurt => method.Handles(CultivationTriggerKind.DamageTaken) ||
+                    method.Handles(CultivationTriggerKind.HeavenlyLightningDamage),
+                _ => false
+            };
+            if (!channel && !goal.Missing && goal.Source == source) ceiling = goal.Threshold;
+        }
         // 按整月边界分段，批量结算和分次行功跨层时使用相同顺序。
         int segments = 0;
         while (credit > 0 && segments++ < 128)
@@ -131,6 +147,8 @@ internal static partial class ManualTraining
             credit -= amount;
         }
         if (credit > 0) Advance(person, state, pattern, study, notes, source, credit);
+        if (ceiling > 0)
+            Study(person, (int)(study.Experience[(int)source] * 2) - (int)(previous * 2), ceiling);
     }
 
     private static void Advance(ActorExtend person, ActorCultibookState state, ManualPattern pattern,

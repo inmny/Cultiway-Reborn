@@ -45,6 +45,24 @@ public partial class Cultisyses
     }
 
     /// <summary>统计已经完成的三花五气项目数量。</summary>
+    private const int FoundationParts = 8;
+
+    /// <summary>从已完成的实际成果推导仍要付多少轮，最后突破本身另计。</summary>
+    internal static int RemainingPractice(ActorExtend actor, int level)
+    {
+        return level switch
+        {
+            XianLevels.QiRefinement when actor.TryGetComponent(out QiRefinementState qi) =>
+                System.Math.Max(0, MinimumFoundationQiLayers - qi.CompletedLayers),
+            XianLevels.XianBase when actor.TryGetComponent(out XianBase value) =>
+                FoundationParts - CountFoundationParts(ref value),
+            XianLevels.Jindan when actor.TryGetComponent(out Jindan core) =>
+                System.Math.Max(0, YuanyingRequiredJindanStage - core.stage),
+            _ => 0
+        };
+    }
+
+    /// <summary>统计已经完成的三花五气项目数量。</summary>
     private static int CountFoundationParts(ref XianBase xianBase)
     {
         int count = 0;
@@ -72,15 +90,7 @@ public partial class Cultisyses
     /// <summary>检查三花与五气是否都已经写入非零筑基强度。</summary>
     private static bool IsFoundationComplete(ActorExtend actor)
     {
-        if (!actor.TryGetComponent(out XianBase xianBase)) return false;
-        return xianBase.jing != 0f
-               && xianBase.qi != 0f
-               && xianBase.shen != 0f
-               && xianBase.fire != 0f
-               && xianBase.wood != 0f
-               && xianBase.earth != 0f
-               && xianBase.iron != 0f
-               && xianBase.water != 0f;
+        return actor.TryGetComponent(out XianBase xianBase) && CountFoundationParts(ref xianBase) == FoundationParts;
     }
 
     /// <summary>按实修功底和灵根选择下一筑基项，并使用当前质量确定性直接结算。</summary>

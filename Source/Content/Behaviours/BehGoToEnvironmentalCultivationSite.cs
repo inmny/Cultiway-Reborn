@@ -26,6 +26,8 @@ public sealed class BehGoToEnvironmentalCultivationSite : BehaviourActionActor
             rule.WalkOnLava);
         if (result != ExecuteEvent.False) return BehResult.Continue;
 
+        Autonomy.WorkClock.Defer(pActor, typeof(Autonomy.TrainingPlan), Autonomy.WorkClock.Hold.Route,
+            pActor.beh_tile_target.tile_id, 30);
         pActor.beh_tile_target = pActor.current_tile;
         return BehResult.Continue;
     }

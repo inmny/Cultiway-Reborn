@@ -23,6 +23,8 @@ internal static partial class PopulationRegister
             internal readonly CultibookAsset Book = actor.GetExtend().GetMainCultibook();
             /// <summary>导师本人掌握的深度。</summary>
             internal readonly float Depth = actor.GetExtend().GetMainCultibookMastery();
+            /// <summary>每位导师每轮只读一次近期亲练情况，不逐学员读取人物。</summary>
+            private readonly float evidence = GrowthOutlook.Evidence(actor.GetExtend());
             /// <summary>本月还可以教的人数。</summary>
             internal int Left = Seats;
 
@@ -31,7 +33,7 @@ internal static partial class PopulationRegister
             {
                 if (Book == null || Depth <= 0) return 0;
                 if (prior != null) return prior == Book.id ? 8 : 0;
-                return 1 + Math.Min(1, Depth / 60) + Left * .12f +
+                return 1 + evidence + Math.Min(1, Depth / 60) + Left * .12f +
                     (Book.Pattern?.Element == InnateElement(seed) ? 1.5f : 0);
             }
         }

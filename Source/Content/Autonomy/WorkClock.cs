@@ -22,6 +22,41 @@ internal sealed class WorkClock
     private object action;
     private int generation;
 
+    /// <summary>最近一次工作受阻的原因。原任务的进度与重试条件互不覆盖。</summary>
+    internal enum Hold { None, Food, Injury, Battle, Movement, Away, Terrain, Supply, Route }
+
+    /// <summary>同一执行者同一工作的一次短期避让。跨图、跨界和对象复用后失效。</summary>
+    private (object Job, long Owner, int Map, int Tile, double Until, Hold Reason) blocked;
+
+    /// <summary>只有确实受阻才登记，重复选工不会延长旧期限。</summary>
+    internal static void Defer(Actor actor, object job, Hold reason, int tile, double days)
+    {
+        var clock = clocks.GetValue(actor, Create);
+        clock.blocked = (job, actor.id, Core.Performance.SimulationTime.Generation, tile,
+            WorldCalendar.Today + days, reason);
+        Testing.SimulationLab.Active?.Session.Add("work.blocked." + reason);
+    }
+
+    /// <summary>读取仍被阻挡的目标，允许其他工作和地点继续。</summary>
+    internal static Hold Blocked(Actor actor, object job, out int tile)
+    {
+        tile = -1;
+        if (!clocks.TryGetValue(actor, out var clock)) return Hold.None;
+        var state = clock.blocked;
+        if (state.Job != job || state.Owner != actor.id || state.Map != Core.Performance.SimulationTime.Generation ||
+            state.Until <= WorldCalendar.Today) return Hold.None;
+        tile = state.Tile;
+        return state.Reason;
+    }
+
+    /// <summary>离场时连同空间内的位置一起归还。</summary>
+    internal static void Depart(Actor actor)
+    {
+        if (!clocks.TryGetValue(actor, out var clock)) return;
+        clock.Reset();
+        clock.blocked = default;
+    }
+
     private WorkClock(Actor actor) => actor.ai.subscribeToTaskSwitch(Reset);
 
     /// <summary>不修改已经保存的剩余工作。</summary>

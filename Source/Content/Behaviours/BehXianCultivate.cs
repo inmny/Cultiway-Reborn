@@ -18,6 +18,19 @@ public class BehXianCultivate : BehCityActor
     [Hotfixable]
     public override BehResult execute(Actor pObject) => Meditate(pObject, this, CultivationActivityKind.Meditation);
 
+    /// <summary>归还当前姿态与计时权，保留本人已经投入的实际天数。</summary>
+    internal static BehResult Interrupt(Actor person, WorkClock.Hold reason)
+    {
+        WorkClock.End(person);
+        ActorActions.EndActivity(person, ActorActionId.Meditate);
+        if (reason is WorkClock.Hold.Supply or WorkClock.Hold.Terrain)
+            WorkClock.Defer(person, typeof(TrainingPlan), reason, person.current_tile?.tile_id ?? -1, 5);
+        var session = Testing.SimulationLab.Active?.Session;
+        session?.Add("training.interrupted");
+        session?.Add("training.stop." + reason);
+        return BehResult.Stop;
+    }
+
     /// <summary>剩余工量按天保存。只在功法入口换算成当前日长下的秒数。</summary>
     internal static BehResult Meditate(Actor person, object step, CultivationActivityKind activity)
     {
@@ -25,13 +38,8 @@ public class BehXianCultivate : BehCityActor
         ref var xian = ref owner.GetCultisys<Xian>();
         person.data.get(ContentActorDataKeys.CultivateDays, out float rest, 0f);
         if (rest <= 0) rest = (xian.CurrLevel + 1) * TimeScales.DaysPerMonth;
-        if (TrainingPlan.Unsafe(person) || ModClass.I.SubWorldManager?.IsAway(person) == true)
-        {
-            WorkClock.End(person);
-            ActorActions.EndActivity(person, ActorActionId.Meditate);
-            Testing.SimulationLab.Active?.Session.Add("training.interrupted");
-            return BehResult.Stop;
-        }
+        var reason = TrainingPlan.Barrier(person);
+        if (reason != WorkClock.Hold.None) return Interrupt(person, reason);
         float rate = Testing.SimulationLab.Rate("wait", person);
         float days = Math.Min(rest, (float)WorkClock.TakeDays(person, step, rest / rate) * rate);
         rest -= days;
@@ -44,6 +52,11 @@ public class BehXianCultivate : BehCityActor
             if (!person.isAlive()) return BehResult.Stop;
             var plan = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
             plan.Commit(person, days / rate);
+            if ((!ran || xian.wakan <= before) && before < person.stats[BaseStatses.MaxWakan.id] - .1f)
+            {
+                person.data.set(ContentActorDataKeys.CultivateDays, rest);
+                return Interrupt(person, WorkClock.Hold.Supply);
+            }
             if (ran && rest <= .0001f && xian.wakan > before && plan.Continue(days / rate) &&
                 !person.isHungry() && !TrainingPlan.Unsafe(person) &&
                 xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)

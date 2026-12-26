@@ -430,6 +430,13 @@ public static class ProgressionService
 
         if (mode == ProgressionMode.Natural)
             Apply(transition.SuccessCosts, actor, cultisys, resolution.Payload);
+        // 仅在真实升阶的提交边界交接。此前的扣费、渡劫伤势已计入当前生命。
+        var unit = actor.Base;
+        bool growing = mode != ProgressionMode.Synchronize && transition.Kind == ProgressionKind.Major &&
+            transition.TargetLevel > fromLevel && unit != null && unit.isAlive() && unit.getHealth() > 0;
+        if (growing) unit.updateStats();
+        int previousMaximum = growing ? unit.getMaxHealth() : 0;
+        var resources = growing ? ActorTransformationService.ResourceRatios.Capture(unit) : default;
         Apply(transition.Transformations, actor, cultisys, resolution.Payload);
 
         if (transition.Kind == ProgressionKind.Major)
@@ -445,6 +452,11 @@ public static class ProgressionService
         if (transition.Kind == ProgressionKind.Major)
         {
             actor.UpgradePowerLevel(cultisys.PowerLevels[toLevel]);
+            if (growing && toLevel > fromLevel && unit == actor.Base && unit.isAlive())
+            {
+                unit.updateStats();
+                resources.ExpandHealth(unit, previousMaximum);
+            }
         }
 
         if (mode != ProgressionMode.Synchronize)

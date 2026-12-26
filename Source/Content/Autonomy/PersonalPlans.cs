@@ -298,7 +298,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         if (actor != null)
         {
             ResidentActivity.Wake(actor);
-            WorkClock.End(actor);
+            WorkClock.Depart(actor);
         }
         records.Remove(id);
         Space.Remove(id);

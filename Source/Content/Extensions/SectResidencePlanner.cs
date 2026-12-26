@@ -65,7 +65,10 @@ public static class SectResidencePlanner
         TileZone originZone = origin?.zone;
         if (origin == null || originZone == null) return false;
 
-        var practice = founder.GetExtend().GetMainCultibook()?.Pattern;
+        var owner = founder.GetExtend();
+        var book = owner.GetMainCultibook();
+        var practice = book?.Pattern;
+        var rule = book?.GetCultivateMethod()?.EnvironmentRule;
         List<SectResidencePlan> plans = new();
         int radius = SectConst.ResidenceFoundingSearchZoneRadius;
         for (int x = originZone.x - radius; x <= originZone.x + radius; x++)
@@ -86,6 +89,19 @@ public static class SectResidencePlanner
                                 PracticeEvent.Teach => candidate.CityDistanceScore,
                                 _ => 0f
                             });
+                    if (rule != null)
+                    {
+                        float match = 0;
+                        foreach (var area in candidate.Zones)
+                        {
+                            var site = area.centerTile;
+                            if (!CultivationEnvironmentService.IsCandidateUsable(owner, rule, site)) continue;
+                            float quality = rule.ResolveQuality(owner, site);
+                            float rate = rule.MultiplierAt(owner, site, quality);
+                            match = Mathf.Max(match, Mathf.Clamp01(quality * rate));
+                        }
+                        candidate.TotalScore += .1f * candidate.WakanScore * match;
+                    }
                     plans.Add(candidate);
                 }
             }

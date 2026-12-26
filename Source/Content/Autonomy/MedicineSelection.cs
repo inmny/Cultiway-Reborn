@@ -54,7 +54,8 @@ internal static partial class Medicine
                 DoseAction.Spell or DoseAction.Empower or DoseAction.Sustain when battle => 100,
                 DoseAction.Focus or DoseAction.Conserve or DoseAction.Anchor when practice && seeking => 115,
                 DoseAction.Longevity when NearLifespan(actor) && MedicinePrinciples.Accepts(owner, part.Action) => 160,
-                DoseAction.Wash or DoseAction.Temper when practice && MedicinePrinciples.Accepts(owner, part.Action) => 65,
+                DoseAction.Wash or DoseAction.Temper when practice && MedicinePrinciples.Accepts(owner, part.Action) =>
+                    GrowthOutlook.Read(owner).NeedsSupply ? 88 : 65,
                 DoseAction.Spirit when practice && owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit() => 75,
                 DoseAction.Formula => BaseValue(owner, item, pill, job, stock),
                 _ => stock ? 20 : 0

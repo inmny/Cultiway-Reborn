@@ -46,8 +46,28 @@ internal readonly struct TrainingPlan
     /// <summary>只在已有进展时原地续期，不在空地上消耗整年。</summary>
     internal bool Continue(float current) => Behind && budget - worked - current >= TimeScales.DaysPerMonth;
 
-    /// <summary>紧急事件立即归还任务。保留此前确认的工量和实际剩余天数。</summary>
-    internal static bool Unsafe(Actor actor) => !actor.isAlive() || actor.needsFood() && actor.isStarving() ||
-        actor.under_forces || actor.has_attack_target && actor.isEnemyTargetAlive() ||
-        actor.getHealth() < actor.getMaxHealth() * .5f || actor.current_tile == null;
+    /// <summary>高危行动让位于脱险和恢复，不按状态持续时间反复预约闭关。</summary>
+    internal static WorkClock.Hold Barrier(Actor actor)
+    {
+        if (!actor.isAlive() || actor.current_tile == null || ModClass.I.SubWorldManager?.IsAway(actor) == true)
+            return WorkClock.Hold.Away;
+        if (actor.needsFood() && actor.isStarving()) return WorkClock.Hold.Food;
+        if (actor.has_attack_target && actor.isEnemyTargetAlive()) return WorkClock.Hold.Battle;
+        if (actor.under_forces) return WorkClock.Hold.Movement;
+        return actor.getHealth() < actor.getMaxHealth() * .5f ? WorkClock.Hold.Injury : WorkClock.Hold.None;
+    }
+
+    /// <summary>到场和日常安排使用同一人物条件。</summary>
+    internal static bool Unsafe(Actor actor) => Barrier(actor) != WorkClock.Hold.None;
+
+    /// <summary>最近枯竭或没有落点时短暂停留，换位置或重获供应后立即重新判断。</summary>
+    internal static bool Ready(Actor actor)
+    {
+        if (Unsafe(actor)) return false;
+        var reason = WorkClock.Blocked(actor, typeof(TrainingPlan), out int tile);
+        if (tile != actor.current_tile.tile_id) return true;
+        if (reason == WorkClock.Hold.Terrain) return false;
+        return reason != WorkClock.Hold.Supply || WorldWakanService.GetClean(tile) > 0 ||
+            WorldWakanService.GetDirty(tile) > 0;
+    }
 }

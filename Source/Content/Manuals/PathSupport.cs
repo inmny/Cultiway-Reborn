@@ -89,6 +89,16 @@ internal readonly struct PathSupport
         var need = new PathSupport(owner);
         float val = need.Supplement(owner, candidate);
         if (main.Pattern.Relation(candidate.Pattern) > 0) val += .25f;
+        var goal = new PracticeGoal(owner.GetComponent<ActorCultibookState>());
+        if (goal.Threshold > 0)
+        {
+            // 只取相符程度最高的一篇，长卷不因重复出现同一路经历占优。
+            float match = 0;
+            foreach (var line in candidate.Pattern.Lines)
+                if (line.Action == goal.Action)
+                    match = Math.Max(match, line.Source == goal.Source ? .25f : .1f);
+            val += match;
+        }
         if (GrowthOutlook.Read(owner).Reconsider)
             val += Math.Max(0, GrowthOutlook.Fit(owner, candidate) - GrowthOutlook.Fit(owner, main));
         return Math.Min(1, val);

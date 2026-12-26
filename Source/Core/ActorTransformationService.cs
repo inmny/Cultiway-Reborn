@@ -133,7 +133,8 @@ public static class ActorTransformationService
         }
     }
 
-    private readonly struct ResourceRatios
+    /// <summary>永久变更前后的资源比例。升阶只交接生命，其他资源仍按各体系实际消耗。</summary>
+    internal readonly struct ResourceRatios
     {
         private readonly float health;
         private readonly float mana;
@@ -168,6 +169,15 @@ public static class ActorTransformationService
             actor.setNutrition(Scale(nutrition, actor.getMaxNutrition()));
             actor.setHappiness(Mathf.RoundToInt(Mathf.Lerp(actor.getMinHappiness(), actor.getMaxHappiness(),
                 happiness)));
+        }
+
+        /// <summary>只承接新增的生命容量。交接期间实际遭受的损伤、治疗和死亡仍然有效。</summary>
+        internal void ExpandHealth(Actor actor, int previousMaximum)
+        {
+            int maximum = actor.getMaxHealth();
+            if (maximum <= previousMaximum || previousMaximum <= 0 || !actor.isAlive() || actor.getHealth() <= 0) return;
+            int added = Scale(health, maximum) - Scale(health, previousMaximum);
+            if (added > 0) actor.setHealth(Mathf.Min(maximum, actor.getHealth() + added));
         }
 
         private static float GetRatio(int value, int maximum)

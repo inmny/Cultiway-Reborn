@@ -94,7 +94,8 @@ internal static partial class DailyWork
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
         var outlook = cultivator ? GrowthOutlook.Read(owner) : default;
         var training = cultivator ? new TrainingPlan(actor, xian.CurrLevel, outlook) : default;
-        bool reserved = !training.Behind && !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
+        bool canTrain = cultivator && TrainingPlan.Ready(actor);
+        bool reserved = !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);
@@ -133,14 +134,14 @@ internal static partial class DailyWork
             {
                 var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
-                if (maximum > 0 && (xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)))
+                if (canTrain && maximum > 0 && (xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)))
                 {
                     var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
                     plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
                         plan.Priorities.Train + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
                         training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal);
                 }
-                Cultivation(owner, xian, plan, ref choice, out research);
+                Cultivation(owner, xian, plan, outlook, ref choice, out research);
             }
         }
         plan.FinishRound(actor, research);
@@ -184,17 +185,19 @@ internal static partial class DailyWork
     }
 
     /// <summary>选择能做的前置步骤。传承受阻时继续其他活动，等人物关系、地点或功法改变。</summary>
-    private static void Cultivation(ActorExtend owner, Xian xian, PersonalPlan plan, ref WorkChoice choice, out bool research)
+    private static void Cultivation(ActorExtend owner, Xian xian, PersonalPlan plan, GrowthOutlook outlook, ref WorkChoice choice, out bool research)
     {
         var actor = owner.Base;
         bool senior = xian.CurrLevel >= XianLevels.Yuanying;
-        bool seeking = owner.HasCultibook() && (new PathSupport(owner).Missing > 0 ||
-            GrowthOutlook.Read(owner).Reconsider);
+        var goal = owner.TryGetComponent(out ActorCultibookState study) ? new PracticeGoal(study) : default;
+        bool seeking = owner.HasCultibook() && (goal.Missing || outlook.Reconsider ||
+            new PathSupport(owner).Missing > 0 && goal.Value == 0);
+        bool teaching = goal.Threshold > 0 && goal.Source == PracticeEvent.Teach && !goal.Missing;
         bool home = actor.hasHouse();
         if (GeneralSettings.EnableAMSystems)
         {
             if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
-                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (int)(18 * (OpportunityWorld.Current.PracticeSupport(owner)?.Affinity(owner, FortuneUse.Study) ?? 0)));
+                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : teaching ? 51 : 42) + (int)(18 * (OpportunityWorld.Current.PracticeSupport(owner)?.Affinity(owner, FortuneUse.Study) ?? 0)));
             if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
                 choice.Offer(ActorJobs.ApprenticeDuty.id, seeking ? 55 : 37);
         }
@@ -215,7 +218,7 @@ internal static partial class DailyWork
         {
             if (SectPersonnelEvaluator.CanManageSectPersonnel(actor)) choice.Offer(ActorJobs.SectDuty.id, 43);
             if ((seeking || Randy.randomChance(SectTraitRules.GetSectStudyJobChance(sect))) && SectScriptureStudyPlanner.CanPlan(actor))
-                choice.Offer(ActorJobs.SectStudy.id, seeking ? 66 : 52);
+                choice.Offer(ActorJobs.SectStudy.id, goal.Missing ? 70 : seeking ? 66 : 52);
             if (Randy.randomChance(SectTraitRules.GetSectAffairJobChance(sect)) && SectAffairExecutionPolicy.CanExecuteAny(actor))
                 choice.Offer(ActorJobs.SectAffair.id, plan.Priorities.Service + 4);
         }

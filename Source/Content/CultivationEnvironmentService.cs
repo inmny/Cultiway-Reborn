@@ -1,3 +1,4 @@
+using Cultiway.Content.Autonomy;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
@@ -26,16 +27,21 @@ public static class CultivationEnvironmentService
         int radius = CultivationField.Radius(actor);
         var comparison = survey ? default : new PracticeQuote.Comparison(actor, book, radius, candidate == null);
         int residence = actor.sect?.data.ResidenceTileID ?? -1;
-        WorldTile best = home;
+        WorldTile best = null;
+        var paused = WorkClock.Blocked(actor.Base, typeof(TrainingPlan), out int failed);
         float bestScore = -1;
         float found = 0;
 
         void Consider(WorldTile tile)
         {
             if (tile == null || !IsCurrentOrAdjacentRegion(home, tile)) return;
-            if (tile != home && !CanMeditateOutside(actor.Base,tile) &&
-                (rule == null || !IsCandidateUsable(actor,rule,tile) ||
-                 tile.zone?.city?.kingdom != null && actor.Base.kingdom?.isEnemy(tile.zone.city.kingdom) == true)) return;
+            if (paused == WorkClock.Hold.Route && tile.tile_id == failed) return;
+            if (rule != null)
+            {
+                if (!CanUse(actor, rule, tile)) return;
+            }
+            else if (!CanMeditateOutside(actor.Base, tile) && (tile != home ||
+                actor.Base.getHomeBuilding()?.current_tile != tile || tile.isOnFire())) return;
             if (Vector2Int.Distance(home.pos,tile.pos) > SearchRadius) return;
             float score;
             if (survey)
@@ -47,7 +53,7 @@ public static class CultivationEnvironmentService
                 float available = rule.Resource.GetAvailable(in resource);
                 if (available <= 0) return;
                 // 同一份资源换算与场地倍率，缺料与不当时的场所降低初学选中率。
-                score = match * Mathf.Clamp01(rule.GetMultiplier(actor,match)) *
+                score = match * Mathf.Clamp01(rule.MultiplierAt(actor, tile, match)) *
                     Mathf.Clamp01(PracticeQuote.Demand(available,rule.ResourcePerWakan,1,1)/6);
             }
             else
@@ -74,9 +80,17 @@ public static class CultivationEnvironmentService
             int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
             if (id >= 0) Consider(World.world.tiles_list[id]);
         }
-        if (rule != null) CultivationField.Explore(home.zone, Consider);
+        if (rule != null || book?.GetCultivateMethod()?.EnvironmentRule != null)
+            CultivationField.Explore(home.zone, Consider, !survey && GrowthOutlook.Read(actor).Mismatch);
         quality = found;
         return best;
+    }
+
+    /// <summary>当前位置也需通过地形和归属检查。合法露天地点可以回退为基础吐纳。</summary>
+    internal static bool CanUse(ActorExtend actor, CultivationEnvironmentRule rule, WorldTile tile)
+    {
+        if (tile?.Type == null || tile.zone?.city?.kingdom?.isEnemy(actor.Base.kingdom) == true) return false;
+        return CanMeditateOutside(actor.Base, tile) || rule != null && IsCandidateUsable(actor, rule, tile);
     }
 
     internal static bool CanMeditateOutside(Actor actor, WorldTile tile)
@@ -88,7 +102,7 @@ public static class CultivationEnvironmentService
         return owner == null || actor.kingdom?.isEnemy(owner) != true;
     }
 
-    /// <summary>取得角色当前方式的最佳附近地点；没有合格地点时回退到当前地块。</summary>
+    /// <summary>取得可开工的地点；无合格落点时返回空。</summary>
     public static WorldTile ResolveSite(ActorExtend actor, CultivateMethodAsset method)
     {
         if (actor?.Base?.current_tile == null || method?.EnvironmentRule == null ||
@@ -98,7 +112,6 @@ public static class CultivationEnvironmentService
         return Choose(actor, actor.Base.current_tile, method.EnvironmentRule,false,out _);
     }
 
-    /// <summary>为功法生成计算附近最佳环境质量，不改变角色当前寻路目标。</summary>
     /// <summary>按同一批候选比较可达到的修行价值。仅在选书时使用，不参与实际付款。</summary>
     internal static float Prospect(ActorExtend owner, CultibookAsset book)
     {
@@ -106,6 +119,7 @@ public static class CultivationEnvironmentService
         return result;
     }
 
+    /// <summary>为功法生成计算附近最佳环境质量，不改变角色当前寻路目标。</summary>
     public static float ResolveBestNearbyQuality(ActorExtend actor, CultivationEnvironmentRule rule)
     {
         if (actor?.Base?.current_tile == null || rule == null) return 0f;
@@ -124,7 +138,7 @@ public static class CultivationEnvironmentService
         if (rule.PreferOutdoors && tile.hasBuilding()) return false;
         if (tile.IsWater() && !rule.WalkOnWater) return false;
         if (tile.Type.block && !rule.WalkOnBlocks) return false;
-        if (tile.Type.lava && actor.Base.asset.die_in_lava && !actor.Base.isImmuneToFire()) return false;
+        if (tile.Type.lava && (!rule.WalkOnLava || actor.Base.asset.die_in_lava && !actor.Base.isImmuneToFire())) return false;
         if (tile.Type.damage_units && !rule.AllowDamagingTerrain) return false;
         if (tile.isOnFire() && !actor.Base.isImmuneToFire() && !rule.AllowDamagingTerrain) return false;
         return true;

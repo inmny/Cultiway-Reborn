@@ -1,0 +1,19 @@
+// 同一本书，通用入门、实作和授课不能冒领彼此的证据。
+var book=Make("照炉",0,0,0x42,8);
+person.SetMainCultibook(book);
+person.AddMainCultibookMastery(40);
+engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new string[0],true});
+void Act(int index,float credit)=>engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.ToObject(T("PracticeEvent"),index),credit});
+Act(5,3);
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+var state=person.GetComponent<ActorCultibookState>();
+var goal=Activator.CreateInstance(T("PracticeGoal"),F,null,new object[]{state},null);
+float start=person.GetMainCultibookMastery();
+int cap=(int)Read(goal,"Threshold");
+Check(start==40&&cap>40&&(float)Read(goal,"Value")>0,"来源或门槛"+start+" "+cap);
+float balance=person.GetCultisys<Xian>().wakan;
+for(int i=0;i<40;i++)Act(4,.25f);
+var end=person.GetMainCultibookMastery();
+Check(end==cap&&balance==person.GetCultisys<Xian>().wakan,"跨篇或多领"+end);
+Check(notes.Current.Experience[4]==10&&notes.Current.Experience[5]==3,"重复");
+return new{start,cap,end,balance,notes.Current.Experience};

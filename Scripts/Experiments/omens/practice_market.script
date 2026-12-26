@@ -1,0 +1,39 @@
+// 同档同人，预热后分别测正式方法的只读询价和选址。仅采计数和耗时，不执行吐纳。
+await Load(@"__SAMPLE__");
+var actor=World.world.units.get(18).GetExtend();
+var catalog=Cultiway.Content.Libraries.Manager.CultivateMethodLibrary.list;
+var kinds=catalog.Select(m=>new{id=m.id,active=m.Handles(CultivationTriggerKind.ActiveTick),environment=m.EnvironmentRule!=null,trigger=m.TriggerKinds.ToString()}).ToArray();
+actor.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{5f,1f,1f,1f,1f,0f,0f,0f});
+actor.GetCultisys<Xian>().level=0;
+actor.MarkCultiwayStatsDirty();actor.Base.setStatsDirty();actor.Base.updateStats();
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+CultibookAsset Book(CultivateMethodAsset m) {
+ var b=new CultibookAsset{Name="同源",id="trial."+m.id,FinalStats=new BaseStats(),ElementReq=new ElementRequirement{MinIron=1},CultivateMethodId=m.id,Lines=new byte[]{0,2,8}};
+ library.AddDynamic(b);actor.Master(b,30);return b;
+}
+var a=Book(CultivateMethods.GrassWoodNourishing);
+var b=Book(CultivateMethods.MountainStabilization);
+actor.SetMainCultibook(a);actor.AddMainCultibookMastery(30);
+var city=actor.Base.city;
+var support=T("GrowthOutlook");
+var day=(double)support.GetProperty("Today",F).GetValue(null);
+var training=T("ManualTraining");
+training.GetMethod("Progress",F).Invoke(null,new object[]{actor,Enum.ToObject(T("PracticeEvent"),0),1f});
+var notes=actor.GetComponent<ActorCultibookState>().Notes;
+notes.Since=day-900;notes.LastReceipt=day;notes.Days=720;
+notes.Received=1;notes.External=0;notes.Sitting=150;notes.Substitute=150;
+actor.GetCultisys<Xian>().wakan=0;
+var system=T("Autonomy.FinishedGoods");
+int Count(){
+ var market=Activator.CreateInstance(system,true);
+ var none=Array.Empty<Friflo.Engine.ECS.Entity>();
+ Check((bool)system.GetMethod("Refresh",F).Invoke(market,new object[]{city,none,4000d}),"未复查城库");
+ return (int)Read(market,"shortages");
+}
+float Evidence()=>(float)support.GetMethod("Evidence",F).Invoke(null,new object[]{actor});
+int low=Count();float prior=Evidence();
+notes.Received=9000;notes.Substitute=0;
+int healthy=Count();float final=Evidence();
+Check(low==healthy+1&&final>prior,"供给或传授无变化 "+low+"/"+healthy+" "+prior+"/"+final);
+Check(actor.GetCultisys<Xian>().wakan==0,"评价预支");
+return new{low,healthy,prior,final};

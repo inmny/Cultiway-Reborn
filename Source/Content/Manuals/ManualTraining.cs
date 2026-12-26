@@ -44,7 +44,7 @@ internal static partial class ManualTraining
         }
         // 基础或兼修行功也有共同功底，主修的专长只按亲练计入。
         bool direct = method == book.GetCultivateMethod() && (operated == null || operated == book);
-        if (!direct) months *= .55f;
+
         ref var state = ref person.GetComponent<ActorCultibookState>();
         if (operated != null && operated != book && state.Notes is { } notes)
         {
@@ -53,13 +53,21 @@ internal static partial class ManualTraining
             var aid = notes.Find(operated.id);
             aid.Months = Math.Min(100000, aid.Months + months);
         }
+        if (!direct) months *= .55f;
         Progress(person, PracticeEvent.Rest, months);
         float before = state.AccumulatedTime;
         state.AccumulatedTime += months;
         int steps = (int)(state.AccumulatedTime * 2) - (int)(before * 2);
-        // 通用功底可支撑入门。专长深度还需要亲练或正式授业。
-        if (steps <= 0 || state.MainMastery >= 100 || !direct && state.MainMastery >= 40) return;
-        float next = Math.Min(direct ? 100 : 40, state.MainMastery + steps);
+        Study(person, steps, direct ? 100 : 40);
+    }
+
+    /// <summary>共同进度、亲练和相符经历共用掌握与知识交接，不能从这里取得灵力。</summary>
+    private static void Study(ActorExtend person, int steps, int ceiling)
+    {
+        ref var state = ref person.GetComponent<ActorCultibookState>();
+        if (steps <= 0 || state.MainMastery >= ceiling) return;
+        var book = state.MainCultibook;
+        float next = Math.Min(ceiling, state.MainMastery + steps);
         var study = state.Notes?.Current;
         if (study != null) study.Reading = Math.Max(study.Reading, Math.Min(next, 10 + study.Months * .85f));
         if (person.GetMaster(book) < next) person.Master(book, next);

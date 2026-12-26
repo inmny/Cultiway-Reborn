@@ -1,0 +1,29 @@
+// 先复查历史上满灵丢失余寿警告，再走正式选择。授予只用于准备指定层数。
+var forecast=T("GrowthOutlook").GetMethod("Predict",F);
+var notes=new ManualNotes{Since=1,LastReceipt=721,Days=720,Received=2};
+object Guess(float held,int missing)=>forecast.Invoke(null,new object[]{100f,held,notes,721d,1f,missing});
+var full=Guess(100,0);
+Check((bool)Read(Guess(90,0),"Urgent")&&(bool)Read(full,"Urgent")&&(bool)Read(full,"Stalled"),"满灵后警告消失");
+Check((float)Read(full,"Years")==0&&(float)Read(full,"CycleYears")==100&&(float)Read(Guess(100,8),"ToGate")==800,"重复扣一次或遗漏整轮");
+var book=Make("养真",0,0,2,5);
+var sys=Cultisyses.Xian;
+var results=new List<object>();
+foreach(int layers in new[]{9,18}){
+ var pupil=Human(ground,0,"林问");
+ pupil.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{4f,1f,1f,1f,1f,0f,0f,0f});
+ pupil.Master(book,50);pupil.SetMainCultibook(book);pupil.AddMainCultibookMastery(50);
+ for(int i=0;i<layers;i++)sys.GrantNextMinor(pupil);
+ pupil.MarkCultiwayStatsDirty();pupil.Base.setStatsDirty();pupil.Base.updateStats();
+ var day=(double)T("GrowthOutlook").GetProperty("Today",F).GetValue(null);
+ var history=pupil.GetComponent<ActorCultibookState>().Notes??=new ManualNotes();
+ history.Active=book.id;history.Since=day-900;history.LastReceipt=day;history.Days=720;history.Received=layers==9?1:400;
+ pupil.GetCultisys<Xian>().wakan=pupil.Base.stats[BaseStatses.MaxWakan.id];
+ sys.TryAdvanceNaturally(pupil);
+ Check(pupil.GetCultisys<Xian>().level==1&&pupil.GetComponent<QiRefinementState>().CompletedLayers==layers,"真实筑基失败 "+layers);
+ var debt=typeof(Cultisyses).GetMethod("RemainingPractice",F);
+ int Count()=>(int)debt.Invoke(null,new object[]{pupil,1});
+ Check(Count()==8,"重复计入筑基本身");
+ sys.GrantNextMinor(pupil);Check(Count()==7,"八项未递减");
+ results.Add(new{layers,remaining=Count()});
+}
+return new{results,reload=Read(full,"CycleYears")};

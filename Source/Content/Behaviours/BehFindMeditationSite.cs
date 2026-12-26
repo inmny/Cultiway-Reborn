@@ -14,6 +14,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
         WorldTile origin = home?.current_tile ?? actor.current_tile;
         if (origin == null) return BehResult.Stop;
         WorldTile target = CultivationEnvironmentService.ResolveMeditationSite(actor.GetExtend(), origin);
+        if (target == null) return BehXianCultivate.Interrupt(actor, Autonomy.WorkClock.Hold.Terrain);
         if (home == null || target != origin)
         {
             if (home == null && !CultivationEnvironmentService.CanMeditateOutside(actor, target))

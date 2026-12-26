@@ -359,3 +359,9 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 各短测使用 [verify.py](omens/verify.py) 的场景入口。practice_cycle 比较不同日长，practice_clock 中途改历并打断，practice_sites 查地貌和竞争，practice_events 查特殊来源与职位，practice_specialty 查专长和失效线索。practice_school、practice_cost 和 manual_population 需要四城样本。实际过程与结果见[修行时间与传承生态](../../Doc/规划/机缘道统/修行时间与传承生态.md)。
 
 用 `python3 Scripts/Experiments/omens/compare_training.py 实验目录` 复算。目录结构按“种子 / 条件 / pre 或 post”组织，每侧保留 plan.json、observed.json、trace.csv、inputs.json 和 sizes.json。另有 opt 时单列复测，原有配对不被替换。cost.json 是正式资产触发目录和单次询价用时，存在时会再计算剔除纯事件法后的静修亲练率。若保留原始 world 和 sample-0，优先重算档案散列及大小。实验观测只随 SimulationLab 开启。
+
+### 修行目标与专长
+
+[场景和口径](../../Doc/规划/机缘道统/修行目标与专长.md)沿用上面的脚本入口及四城样本。新增 practice_health 验证成功升阶时健康比例的交接，practice_horizon 检查满灵预期与境界剩余工作，practice_retry 区分错位和耗尽。practice_goal 分离相符经历与一般实践，practice_aid 检查实际运转的辅本、共同功底和读回，practice_light 核对分段日照与月相，practice_market 固定同一名居民对照供给请求与授业评分。只有独立副本可运行这些改变人物状态的用例。
+
+同档比较按月采集 hp、maxhp 和 regen，分别是实际生命、上限和当时面板的恢复属性。旧轨迹没有生命列时不要据此推断低血比例。compare_training.py 接受与 pre 和 post 同级的 mid，只用于单列中间版。window 使用首次可见的九层、筑基和结丹月份，缺席不推定死亡。matched 先在每个同条件配对内固定相同类别的主动专修时长，再汇总亲练比例。cost.json 中 after.kinds 提供实机方法目录，缺目录时不计算主动专长分组。

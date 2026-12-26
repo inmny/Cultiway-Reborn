@@ -8,6 +8,40 @@ using UnityEngine;
 
 namespace Cultiway.Content;
 
+/// <summary>一次选择所需的篇章和近期运转缺口。纯值可供并行比较，不存回人物。</summary>
+internal readonly struct PracticeGoal
+{
+    /// <summary>下一篇的真实来源与门槛，已读完时门槛为零。</summary>
+    internal readonly PracticeEvent Source;
+    /// <summary>当前缺口对应的作用。</summary>
+    internal readonly Discipline Action;
+    /// <summary>达到这一掌握度后不能再靠本篇经历提升。</summary>
+    internal readonly int Threshold;
+    /// <summary>尚未取得对应篇章。</summary>
+    internal readonly bool Missing;
+    /// <summary>有限的亲练价值，只参与取舍，不乘入实收。</summary>
+    internal readonly float Value;
+
+    internal PracticeGoal(ActorCultibookState state)
+    {
+        this = default;
+        var notes = state.Notes;
+        if (state.MainCultibook?.Pattern is not { } plan || notes?.Current is not { } study) return;
+        int depth = study.Depth(plan, state.MainMastery);
+        if (depth >= plan.Lines.Length) return;
+        var line = plan.Lines[depth];
+        Source = line.Source;
+        Action = line.Action;
+        Threshold = line.Threshold;
+        Missing = study.Pages != 0 && (study.Pages & 1 << depth) == 0;
+        float gap = Math.Max(0, Threshold - state.MainMastery);
+        float deficit = Math.Clamp(notes.Substitute / Math.Max(30, notes.Sitting), 0, 1);
+        float share = 1 - Math.Clamp(notes.External / Math.Max(1, notes.Received), 0, 1);
+        if (!Missing && gap > 0)
+            Value = (.12f + .18f * deficit * share + .15f / (1 + gap / 10));
+    }
+}
+
 /// <summary>比较同一人在同一时间内的净收益，只在实际开始时重新取数支付。</summary>
 internal readonly struct PracticeQuote
 {
@@ -31,7 +65,7 @@ internal readonly struct PracticeQuote
 
     /// <summary>场地读取留在本世界，有限资源按兑换率限制产出。</summary>
     private PracticeQuote(ActorExtend owner, WorldTile tile, CultivateMethodAsset method,
-        CultivationEfficiencyResult efficiency, int radius, CultibookAsset book = null, float benefit = 0, float? balance = null)
+        CultivationEfficiencyResult efficiency, int radius, float travel, CultibookAsset book = null, float benefit = 0, float? balance = null)
     {
         Book = book;
         Method = method;
@@ -41,9 +75,8 @@ internal readonly struct PracticeQuote
         float available = Stock = balance ?? (rule?.Resource ?? CultivationResources.WorldWakan).GetAvailable(in context);
         float cost = rule?.ResourcePerWakan ?? 1;
         Yield = cost > 0 ? Math.Min(available / cost, Demand(available, cost, efficiency.FinalMultiplier, 1)) : 0;
-        float distance = Vector2Int.Distance(owner.Base.current_tile.pos, tile.pos);
         float risk = tile.isOnFire() || tile.Type.damage_units ? .5f : 0;
-        Score = Yield * (1 + benefit) / (1 + distance * .035f + risk);
+        Score = Yield * (1 + benefit) / (1 + travel / 30 + risk);
     }
 
     /// <summary>允许比较专长与基础运转。辅助途径只取其已知方法，不复制主修收益。</summary>
@@ -96,13 +129,15 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>地块余额仅供当前候选共用，不提前扣除，也不复用其他地块的报价。</summary>
-        internal PracticeQuote Evaluate(WorldTile tile)
+        internal PracticeQuote Evaluate(WorldTile tile, float days = -1)
         {
-            var best = new PracticeQuote(owner, tile, CultivateMethods.Standard, basic, radius);
+            // 同一格只估一次路程。实际结算已在场，既不读移动任务也不增加时间。
+            float travel = tile == owner.Base.current_tile ? 0 : (float)Autonomy.PopulationRegister.TravelDays(owner.Base, tile, 0);
+            var best = new PracticeQuote(owner, tile, CultivateMethods.Standard, basic, radius, travel);
             float clean = best.Stock;
-            main.Select(ref best, owner, tile, radius, clean);
+            main.Select(ref best, owner, tile, radius, clean, days, travel);
             if (aids != null)
-                foreach (var aid in aids) aid.Select(ref best, owner, tile, radius, clean);
+                foreach (var aid in aids) aid.Select(ref best, owner, tile, radius, clean, days, travel);
             return best;
         }
     }
@@ -124,25 +159,29 @@ internal readonly struct PracticeQuote
         {
             this = default;
             var selected = volume.GetCultivateMethod();
-            if (selected == null || !selected.Handles(CultivationTriggerKind.ActiveTick)) return;
+            if (selected == null || !selected.Handles(CultivationTriggerKind.ActiveTick) ||
+                selected.CanCultivate?.Invoke(owner) == false) return;
             book = volume;
             method = selected;
             fraction = share;
             aptitude = CultivationEfficiencyResolver.AtRate(owner, book, 1);
             benefit = urgent ? 0 : .18f * (1 - Math.Clamp(owner.GetMaster(book) / 100, 0, 1));
+            if (!urgent && share == 1 && owner.TryGetComponent(out ActorCultibookState state) && state.MainCultibook == volume)
+                benefit += new PracticeGoal(state).Value;
             if (method.EnvironmentRule?.AfterSettlement != null) benefit -= (1 - owner.Base.getHealthRatio()) * .5f;
         }
 
         /// <summary>只读取当前落点的环境和可用余额，保留最合适的途径。</summary>
-        internal void Select(ref PracticeQuote best, ActorExtend owner, WorldTile tile, int radius, float clean)
+        internal void Select(ref PracticeQuote best, ActorExtend owner, WorldTile tile, int radius, float clean, float days, float travel)
         {
             if (method == null) return;
             var rule = method.EnvironmentRule;
-            float rate = rule == null ? 1 : rule.GetMultiplier(owner, rule.ResolveQuality(owner, tile));
+            if (rule != null && !CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile)) return;
+            float rate = rule == null ? 1 : rule.MultiplierAt(owner, tile, rule.ResolveQuality(owner, tile), days);
             var efficiency = new CultivationEfficiencyResult(aptitude.Intensity, aptitude.Purity,
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);
             float? stock = rule?.Resource == null || rule.Resource == CultivationResources.WorldWakan ? clean : null;
-            var value = new PracticeQuote(owner, tile, method, efficiency, radius, book, benefit, stock);
+            var value = new PracticeQuote(owner, tile, method, efficiency, radius, travel, book, benefit, stock);
             if (value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard) best = value;
         }
     }

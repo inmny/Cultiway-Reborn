@@ -1,0 +1,8 @@
+var light=typeof(CultivationEnvironmentRule).GetMethod("Illumination",F);
+float At(int sign,double end,double days)=>(float)light.Invoke(null,new object[]{sign,end,days});
+float full=At(-1,15,1),dark=At(-1,30,1),noon=At(1,.5,0),night=At(1,1,0);
+Check(full>dark&&noon>night,"日月无变化");
+var samples=new float[480];
+await Task.Run(()=>System.Threading.Tasks.Parallel.For(0,480,i=>samples[i]=At(-1,(i+1)/16d,1/16d)));
+Check(Math.Abs(samples.Average()-At(-1,30,30))<.0001,"批次漂移");
+return new{full,dark,noon,night,mean=samples.Average()};

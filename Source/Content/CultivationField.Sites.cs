@@ -73,7 +73,7 @@ internal static partial class CultivationField
     }
 
     /// <summary>对现有分区和相邻分区各读一次，绝不遍历全图。</summary>
-    internal static void Explore(TileZone zone, Action<WorldTile> inspect)
+    internal static void Explore(TileZone zone, Action<WorldTile> inspect, bool extend = false)
     {
         if (zone == null) return;
         double day = WorldCalendar.Today;
@@ -86,5 +86,11 @@ internal static partial class CultivationField
         }
         Visit(zone);
         foreach (var neighbor in zone.neighbours_all) Visit(neighbor);
+        if (!extend) return;
+        // 限于第二圈，仍经原距离、敌我、风险和到场校验。仅长期失配才分配。
+        var seen = new HashSet<TileZone>(zone.neighbours_all) { zone };
+        foreach (var near in zone.neighbours_all)
+            foreach (var other in near.neighbours_all)
+                if (seen.Add(other)) Visit(other);
     }
 }

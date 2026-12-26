@@ -31,6 +31,8 @@ internal sealed class FinishedGoods
     private double next;
     private int cursor;
     private int population;
+    /// <summary>已投入时间而缺供给的修士，按既有城库周期重算。</summary>
+    private int shortages;
 
     /// <summary>优先使用当前空间真实库存。人物只在资格复验时被解析。</summary>
     internal static FinishedGoods In(City city)
@@ -83,6 +85,7 @@ internal sealed class FinishedGoods
             Goods kind = Kind(item);
             if (kind != Goods.Count) stock[(int)kind]++;
         }
+        shortages = 0;
         LabourGroup workforce = default;
         foreach (var actor in city.units)
         {
@@ -100,6 +103,7 @@ internal sealed class FinishedGoods
             if (Medicine.NearLifespan(actor)) requests[(int)Goods.Longevity]++;
             bool practitioner = owner.HasCultisys<Xian>();
             bool mage = owner.HasCultisys<Magic>();
+            if (practitioner && !owner.HasItem<Elixir>() && GrowthOutlook.Read(owner).NeedsSupply) shortages++;
             if (actor.getHealth() < actor.getMaxHealth() || practitioner &&
                 owner.GetCultisys<Xian>().wakan < owner.GetWakanRestoreLimit()) requests[(int)Goods.Recovery]++;
             if (practitioner || mage || actor.isWarrior())
@@ -113,7 +117,7 @@ internal sealed class FinishedGoods
         population = workforce.Total;
         requests[(int)Goods.Recovery] += workforce.Group / 20;
         Testing.SimulationLab.Active?.Session.Add("goods.group.reviewed", workforce.Group);
-        requests[(int)Goods.Growth] = Math.Max(1, population / 10);
+        requests[(int)Goods.Growth] = Math.Max(1, population / 10) + shortages;
         return true;
     }
 
@@ -121,7 +125,8 @@ internal sealed class FinishedGoods
     internal int Shortage(Goods kind)
     {
         int reserve = 1 + population / 50;
-        int target = Math.Min(requests[(int)kind] + 1, reserve * 2);
+        int extra = kind == Goods.Growth ? Math.Min(reserve, shortages) : 0;
+        int target = Math.Min(requests[(int)kind] + 1, reserve * 2 + extra);
         return target - stock[(int)kind];
     }
 

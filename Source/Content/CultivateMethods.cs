@@ -103,7 +103,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (sitting)
         {
             if (ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return false;
-            quote = PracticeQuote.At(actor, actor.Base.current_tile, cultibook, CultivationField.Radius(actor));
+            quote = new PracticeQuote.Comparison(actor, cultibook, CultivationField.Radius(actor), true)
+                .Evaluate(actor.Base.current_tile, context.ElapsedSeconds / TimeScales.SecPerDay);
             method = quote.Method;
         }
         if (method == null || !method.Handles(context.Trigger) || method.Execute == null) return false;
@@ -290,7 +291,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             });
     }
 
-    /// <summary>配置日精炼形只在太阳时代高效的露天规则。</summary>
+    /// <summary>配置日精炼形在太阳时代增强的露天规则。</summary>
     private static void ConfigureSolarEssence()
     {
         ConfigureEnvironmentalMethod(
@@ -305,14 +306,15 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = SolarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,true) * ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
+                Light = 1,
+                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_sun") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
             });
     }
 
-    /// <summary>配置月华养神只在月亮时代高效的露天规则。</summary>
+    /// <summary>配置月华养神在月亮时代增强的露天规则。</summary>
     private static void ConfigureLunarEssence()
     {
         ConfigureEnvironmentalMethod(
@@ -327,7 +329,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = LunarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,false) * ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
+                Light = -1,
+                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_moon") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
@@ -527,10 +530,10 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         return tile.hasBuilding() ? 0f : 1f;
     }
 
-    /// <summary>返回目标时代 1.3 倍、其他时代 0.35 倍的动态倍率。</summary>
+    /// <summary>相合时代增强日月光照，其他时代仍有自然昼夜和月相。</summary>
     private static float ResolveEraMultiplier(string eraId)
     {
-        return IsCurrentEra(eraId) ? 1.3f : 0.35f;
+        return IsCurrentEra(eraId) ? 1.45f : 1f;
     }
 
     /// <summary>角色无法抵达露天地点时再施加一次 0.35 的室内回退系数。</summary>

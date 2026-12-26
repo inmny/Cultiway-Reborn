@@ -69,10 +69,38 @@ public sealed class CultivationEnvironmentRule
         return Math.Max(quality, strength) + .25f * strength;
     }
 
+    /// <summary>取日华为正、月华为负。零表示只使用原地表倍率。</summary>
+    internal int Light;
+
+    /// <summary>取时间段上的平均波幅，整日和整月不受结算时刻及调度粒度影响。</summary>
+    private static double Wave(double end, double duration, double period)
+    {
+        double span = Math.PI * Math.Max(0, duration) / period;
+        double angle = 2 * Math.PI * (end % period) / period - span;
+        return Math.Cos(angle) * (span < 1e-6 ? 1 : Math.Sin(span) / span);
+    }
+
+    /// <summary>日中最亮，月华另取三十日的盈亏。与时代、天气分开相乘。</summary>
+    internal static float Illumination(int light, double end, double days) =>
+        (float)(.91 - light * .34 * Wave(end, days, 1) - (light < 0 ? .18 * Wave(end, days, 30) : 0));
+
+    /// <summary>勘察按未来五日估算，结算只用真实经过的日数。天象取落点当前覆盖。</summary>
+    internal float MultiplierAt(ActorExtend actor, WorldTile tile, float quality, float days = -1)
+    {
+        float rate = GetMultiplier?.Invoke(actor, quality) ?? 1;
+        if (Light != 0)
+        {
+            var now = WorldCalendar.Today;
+            rate *= Illumination(Light, days < 0 ? now + 5 : now, days < 0 ? 5 : days)
+                * OpportunityWorld.Current.Radiance(actor.Base, tile, Light > 0);
+        }
+        return Math.Max(0, rate);
+    }
+
     /// <summary>按角色当前地块解析环境倍率。</summary>
     public float ResolveMultiplier(ActorExtend actor)
     {
         if (actor?.Base == null || GetMultiplier == null) return 1f;
-        return UnityEngine.Mathf.Max(0f, GetMultiplier(actor, ResolveQuality(actor, actor.Base.current_tile)));
+        return MultiplierAt(actor, actor.Base.current_tile, ResolveQuality(actor, actor.Base.current_tile), 0);
     }
 }

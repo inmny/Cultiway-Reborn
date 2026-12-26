@@ -13,7 +13,9 @@ public sealed class BehFindEnvironmentalCultivationSite : BehaviourActionActor
     {
         var actor = pActor.GetExtend();
         var method = actor.GetMainCultibook()?.GetCultivateMethod();
-        pActor.beh_tile_target = CultivationEnvironmentService.ResolveSite(actor, method) ?? pActor.current_tile;
+        pActor.beh_tile_target = CultivationEnvironmentService.ResolveSite(actor, method);
+        if (pActor.beh_tile_target == null)
+            return BehXianCultivate.Interrupt(pActor, Autonomy.WorkClock.Hold.Terrain);
         return BehResult.Continue;
     }
 }

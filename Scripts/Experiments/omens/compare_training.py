@@ -32,6 +32,31 @@ def lineage(counters, kind):
     return dict(first=heads, lead=ratio(top, heads), breadth=ratio(effective, heads), towns=cities)
 
 
+def milestones(records, years):
+    """每个观察窗单独截尾。消失者不推定死亡，首次实践只计本人经验实际增加。"""
+    result = Counter()
+    waits = []
+    for row in records.values():
+        for start, end, name in [('nine', 'base', 'toBase'), ('base', 'core', 'toCore')]:
+            if start not in row or row[start] > years - 20:
+                continue
+            result[name + 'Eligible'] += 1
+            if row.get(end, float('inf')) - row[start] <= 20:
+                result[name + 'Within'] += 1
+            elif row['last'] < row[start] + 19.9:
+                result[name + 'Lost'] += 1
+        if 'base' not in row or row['base'] > years - 5:
+            continue
+        result['follow'] += 1
+        if row.get('injured'):
+            result['underHalf'] += 1
+        if 'wait' in row:
+            waits.append(row['wait'])
+            if row['wait'] <= 1:
+                result['yearOne'] += 1
+    return result, waits
+
+
 def collect(root, measured):
     """实际运转按日累计，战斗与定时收益另计；炼气时间从全部月度记录重建。"""
     obs = read(root / 'observed.json')
@@ -50,11 +75,26 @@ def collect(root, measured):
     if abs(sum(sum(v.values()) for v in plans.values()) - sum(work.values()) + work['untrained']) > .01:
         raise ValueError('按主修归组的在岗时间不平 ' + str(root))
     last = {}
+    records = defaultdict(dict)
     stage_years = Counter()
     years = 0
     layers = 0
     with (root / 'trace.csv').open(encoding='utf-8') as stream:
         for row in csv.DictReader(stream):
+            item = records[row['id']]
+            t = float(row['time']) / (360 * obs['DaySeconds'])
+            item['last'] = t
+            if int(row['layers']) >= 9:
+                item.setdefault('nine', t)
+            if int(row['level']) >= 1:
+                if 'base' not in item:
+                    item.update(base=t, initial=float(row['exp']))
+                    if 'hp' in row:
+                        item['injured'] = 2 * float(row['hp']) < float(row['maxhp'])
+                if float(row['exp']) > item['initial']:
+                    item.setdefault('wait', t - item['base'])
+            if int(row['level']) >= 2:
+                item.setdefault('core', t)
             previous = last.get(row['id'])
             last[row['id']] = row
             if previous is None:
@@ -68,6 +108,8 @@ def collect(root, measured):
                 layers += max(0, int(row['layers']) - int(previous['layers']))
     if c.get('clock.months') != round(measured['years'] * 12):
         raise ValueError('月界不同 ' + str(root))
+    measured['window'], measured['waits'] = milestones(records, measured['years'])
+    measured['evidence'] = {k: v for k, v in c.items() if k.startswith(('training.', 'work.blocked.'))}
     measured['stageYears'] = stage_years
     measured['stageDays'] = {str(i): c.get(f'training.stage.{i}', 0) for i in range(5)}
     measured['built'] = {n: sum(row.get('growth.xian.build_foundation', 0) >= n
@@ -117,6 +159,9 @@ def summarize(samples, catalog=()):
                   medianP95=statistics.median(s['p95'] for s in samples), population=total('population'),
                   active=total('yearsQi'), switched=total('changed'), continued=total('continued'),
                   interrupted=total('interrupted'), recovered=total('recovered'), gc=total('gc'))
+    result['window'] = sum((Counter(x['window']) for x in samples), Counter())
+    waits = [w for x in samples for w in x['waits']]
+    result['medianWait'] = statistics.median(waits) if waits else None
     result['stageTime'] = {i: ratio(sum(x['stageDays'][i] for x in samples),
                                    sum(x['stageYears'][i] for x in samples)) for i in map(str, range(5))}
     for count in ['qualified', 'built']:
@@ -125,6 +170,12 @@ def summarize(samples, catalog=()):
         active = {m['id'].removeprefix('Cultiway.') for m in catalog if m['active']}
         timings = [values for name, values in paths.items() if name in active]
         result['activeMainRate'] = ratio(sum(x['primary'] for x in timings), sum(x['scheduled'] for x in timings))
+        # 去掉基础法、战斗和定时法。工作时间和实收量分别报，不能把兼修收益算给主修。
+        specialists = [p for key, p in paths.items() if key in active and key != 'Standard']
+        result['specialtyDays'] = sum(p['scheduled'] for p in specialists)
+        result['specialtyDirect'] = sum(p['primary'] for p in specialists)
+        result['specialtyRate'] = ratio(result['specialtyDirect'], result['specialtyDays'])
+        result['specialtyYield'] = sum(p['gained'] for p in specialists)
         result['activePracticed'] = sum(x['days'] > 0 for x in timings)
         result['activeMethods'] = len(active)
     for kind in ['teachers', 'texts']:
@@ -139,6 +190,7 @@ def matrix(root):
     """遍历种子、条件和改前改后三层目录。拒绝不同原档或重复条件。"""
     pairs = []
     optimized = []
+    interim = []
     seen = set()
     for folder in sorted(root.glob('*/*/pre')):
         pair = compare(folder, folder.parent / 'post')
@@ -152,6 +204,12 @@ def matrix(root):
             raise ValueError('重复条件或不同原档')
         seen.add(key)
         pairs.append(pair)
+        checkpoint = folder.parent / 'mid'
+        if checkpoint.exists():
+            partial = compare(folder, checkpoint)
+            if partial['before']['steps'] != partial['after']['steps']:
+                raise ValueError('中期模拟步数不同')
+            interim.append(collect(checkpoint, partial['after']))
         supplement = folder.parent / 'opt'
         if supplement.exists():
             alternative = compare(folder, supplement)
@@ -164,7 +222,20 @@ def matrix(root):
         groups[f"{p['daySeconds']}-{p['speed']}"].append(pair)
     groups['all'] = pairs
     catalog = read(root / 'cost.json')['after']['kinds'] if (root / 'cost.json').exists() else []
-    return dict(pairs=pairs, optimized=optimized, optimizedSummary=summarize(optimized, catalog) if optimized else None,
+    # 固定同一试验中同种功法两侧都有的在岗量，单列构成不同带来的分母变化。
+    active = {m['id'].removeprefix('Cultiway.') for m in catalog if m['active']} - {'Standard'}
+    common = prior = current = 0
+    for pair in pairs:
+        old, new = (pair[key]['plans'] for key in ('before', 'after'))
+        for method in sorted(old.keys() & new.keys() & active):
+            a, b = sum(old[method].values()), sum(new[method].values())
+            if min(a, b) <= 0:
+                continue
+            common += min(a, b)
+            prior += min(a, b) * old[method]['main'] / a
+            current += min(a, b) * new[method]['main'] / b
+    matched = dict(days=common, before=ratio(prior, common), after=ratio(current, common))
+    return dict(pairs=pairs, matched=matched, interim=interim, optimized=optimized, optimizedSummary=summarize(optimized, catalog) if optimized else None,
                 groups={k: {phase: summarize([p[phase] for p in group], catalog)
                                        for phase in ['before', 'after']} for k, group in groups.items()})
 
