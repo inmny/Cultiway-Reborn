@@ -148,7 +148,6 @@ public partial class ArtifactAbilities
     {
         var artifact = context.artifact;
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
-        float minimum = ability.GetNumber(StorePerTrigger) * context.effect_scale;
         float force = ability.GetNumber(ForceStrength) * context.effect_scale;
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
         var contact = new ArtifactAreaContact((source, target, result) =>
@@ -158,7 +157,7 @@ public partial class ArtifactAbilities
             result.Report(SpellEventKind.ResourceDrained, taken, ArtifactResultMark.Spirit);
             if (artifact.IsNull) return;
             ref var storage = ref artifact.GetComponent<ArtifactStorageState>();
-            float stored = ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, Mathf.Max(taken, minimum));
+            float stored = ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, taken);
             result.Report(SpellEventKind.ResourceRestored, stored, ArtifactResultMark.Store);
         }, damageFirst: false, force: -force);
         StartPaidArtifactArea(context, HeavenSwallowingGourd, ability, interval, "gourd_vortex", contact,

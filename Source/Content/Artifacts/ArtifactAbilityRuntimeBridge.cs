@@ -21,6 +21,11 @@ internal static class ArtifactAbilityRuntimeBridge
         ActorExtend.RegisterActionBeforeBeAttacked(BeforeBeAttacked);
         ActorExtend.RegisterActionOnDamageResolved(DamageResolved);
         ActorExtend.HealthLossConfirmed += HealthLost;
+        ActorExtend.DamageSettled += (target, attacker, lost, _, _) =>
+        {
+            if (lost > 0) ArtifactReactions.Offer(target, ArtifactRelease.Hurt, attacker as Actor);
+        };
+        Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += ArtifactReactions.Flush;
         ActorExtend.RegisterActionOnKill(Killed);
         ActorExtend.RegisterActionOnSkillCastCompleted(SkillCastCompleted);
         ActorExtend.RegisterActionOnDeath(actor => ArtifactAbilityLifecycle.InterruptController(actor.E));
@@ -95,6 +100,7 @@ internal static class ArtifactAbilityRuntimeBridge
         ActorExtend owner = AttackOwner(target, attacker, out SkillCasterContext context);
         if (owner == null || owner.E.GetRelations<EquippedArtifactRelation>().Length == 0) return;
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(in context);
+        ArtifactReactions.Offer(owner, ArtifactRelease.Strike, target);
         ArtifactAbilityDispatcher.Dispatch(owner.E, new ArtifactHealthDamageEvent
         {
             Target = target,
@@ -119,6 +125,7 @@ internal static class ArtifactAbilityRuntimeBridge
         SkillCasterContext context = SkillCasterContextService.Resolve(killer);
         ActorExtend controller = context.IsValid ? context.Owner : killer;
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(in context);
+        ArtifactReactions.Offer(controller, ArtifactRelease.Kill, null);
         ArtifactAbilityDispatcher.Dispatch(controller.E, new ArtifactKillEvent
         {
             Victim = victim,
@@ -132,6 +139,7 @@ internal static class ArtifactAbilityRuntimeBridge
         int emittedCount,
         SkillCastFundingSource fundingSource)
     {
+        if (emittedCount > 0) ArtifactReactions.Offer(caster, ArtifactRelease.Cast, null);
         ArtifactAbilityDispatcher.Dispatch(caster.E, new ArtifactSkillCastEvent
         {
             SkillContainer = skillContainer,

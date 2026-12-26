@@ -216,6 +216,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal Func<bool> EffectSource { get; set; }
     private bool effectSourceUsed;
     /// <summary>借用基础术的载体可以接收本次投射的真实结果和退场通知。</summary>
+    internal bool IsReaction;
     internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
     internal Action OnEnded { get; set; }
     /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
@@ -297,7 +298,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     }
 
     internal DamageOrigin OriginFor(SpellInstance part) =>
-        part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
+        IsReaction || part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
 
     internal void ReportFollowRejection(SpellEffectContext effect, string id, string reason, bool missingTarget = false)
     {
@@ -1227,6 +1228,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             Size = size,
             Allocated = true,
             Contact = contact,
+            BlastRadius = SpellV4Content.Fireball.BlastRadius,
             Effects = SpellV4Content.Fireball.Effects
         };
 

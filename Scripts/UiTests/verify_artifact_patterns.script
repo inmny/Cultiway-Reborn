@@ -1,0 +1,406 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Const;
+using System.Collections.Generic;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+using Friflo.Engine.ECS;
+using System.Collections;
+using Cultiway.UI;
+if(!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+var map=World.world;
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
+var asm=typeof(ActorExtend).Assembly;
+object Read(object obj,string name)=> obj.GetType().GetField(name,bf)?.GetValue(obj)??obj.GetType().GetProperty(name,bf)?.GetValue(obj);
+object Call(object obj,string name,params object[] args)=>obj.GetType().GetMethod(name,bf).Invoke(obj,args);
+Type FindType(string n)=>asm.GetType("Cultiway."+n,true);
+void Check(bool ok,string why){if(!ok)throw new Exception(why);}
+async Task Frames(int n){for(int i=0;i<n;i++)await Game.NextFrame();}
+var reports=new List<object>();
+string phase="准备";
+string output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"weave");
+bool film="__RECORD__"=="yes";
+// 逐件生成独立世界。__PICK__ 为 0 到 3，__RECORD__ 填 yes 保留游戏原帧。
+int pick=int.TryParse("__PICK__",out int which)?which:0;
+Check(pick>=0&&pick<4,"指定器物超出范围");
+var texture=film?new RenderTexture(960,540,24,RenderTextureFormat.ARGB32):null;
+var pixels=film?new Texture2D(960,540,TextureFormat.RGB24,false):null;
+var camera=map.camera;
+bool hidden=Config.ui_main_hidden;
+try{
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+Config.paused=false;
+Config.current_map_template="continent";
+var previous=map.map_stats;
+Randy.resetSeed(71202);
+map.generateNewMap();
+await Game.WaitUntil(()=>map.map_stats!=previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(),3600);
+await Frames(50);
+Config.paused=true;
+Config.ui_main_hidden=true;
+map.console.Hide();
+WorldTip.hideNow();Tooltip.hideTooltipNow();
+if(film)texture.Create();
+var manager=Read(Cultiway.ModClass.I,"SubWorldManager");
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var sites=((IEnumerable)Read(field,"Sites")).Cast<object>().ToArray();
+var worlds=((IEnumerable)Read(manager,"Worlds")).Cast<object>().ToArray();
+var learn=FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn",bf,null,new[]{typeof(ActorExtend),typeof(string)},null);
+var forge=FindType("Content.Crafting.CraftSessionService").GetMethod("TryForge",bf);
+var facts=FindType("Content.Semantics.MaterialFacts");
+var stats=new BaseStats{["DivineSense"]=50000f,[BaseStatses.MaxWakan.id]=5000f};
+stats.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.PatternScene")??Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.PatternScene").SetStats(stats).SetDuration(10000).Build();
+{
+ int index=pick;
+ string title=new[]{"斩仙飞刀","阴阳宝镜","吞天葫芦","五行灵珠"}[index];
+ phase=title;
+ var site=sites[0];
+ var root=worlds.Single(w=>(long)Read(w,"EntranceId")== (long)Read(site,"Entrance"));
+ var layer=Read(root,"Layer");
+ var clock=Read(root,"Clock");
+ Call(clock,"SetPaused",true);
+ var instance=Read(root,"InstanceId");
+ var origin=(Transform)Call(manager,"EffectOrigin",instance);
+ Call(manager,"FocusMainWorld");
+ int home=42+index*43,offset=52;if(Math.Abs(map.tiles_list[(int)Read(site,"Tile")].y-offset)<15)offset=140;
+ for(int y=-11;y<=11;y++)for(int x=-17;x<=17;x++){
+    var tile=map.GetTile(home+x,offset+y);
+    if(tile.building!=null)tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+    WorldWakanService.SetClean(WorldWakanService.GetTileId(home+x,offset+y),50);
+ }
+ Actor Person(int dx,string id){
+    var tile=map.GetTile(home+dx,offset);
+    var person=map.units.createNewUnit(id,tile,pAdultAge:true);
+    map.units.checkContainer();
+    person.addTrait("super_health");
+    var ae=person.GetExtend();
+    if(!ae.HasCultisys<Xian>())ae.NewCultisys(Cultisyses.Xian);
+    ae.GetCultisys<Xian>().level=4;
+    if(!ae.HasElementRoot())ae.AddComponent(new ElementRoot(new float[]{1,1,1,1,1,0,0,0}));
+    ae.SetPowerLevel(4f);
+    ae.MarkCultiwayStatsDirty();
+    CombatStatusEffects.ApplyStatus(person,hold,10000,person);
+    person.cancelAllBeh();person.attack_timer=999;person.stopMovement();person.stopForce();
+    person.current_position=new Vector2(tile.x+.5f,tile.y+.5f);
+    person.setCurrentTile(tile);person.updatePos();person.updateStats();person.setHealth(person.getMaxHealth());
+    ae.GetCultisys<Xian>().wakan=3500;
+    foreach(var skill in ((IEnumerable<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder",bf).Invoke(ae,null)).ToArray())Cultiway.Core.Skills.SkillOwnershipService.Forget(ae,skill);
+    return person;
+ }
+ var actor=Person(-3,"human");
+ actor.setName("沈青玄");
+ var owner=actor.GetExtend();
+ var items=new List<Entity>();
+ var folder=Path.Combine(output,index.ToString());
+ Directory.CreateDirectory(folder);
+ var rows=new List<object>();
+ var notes=new List<object>();
+ var cameraPoint=(Vector2)actor.current_position+Vector2.up;
+ float zoom=4.7f;
+ int frame=0;
+ Actor enemy=null;
+ object scene=null,lead=null,rival=null;
+ bool local=false;
+ double Now()=>local?(double)Read(clock,"LocalTime"):map.getCurWorldTime();
+ float Power()=>items.Sum(i=>ArtifactStorageOperations.GetAmount(i.GetComponent<ArtifactStorageState>(),ArtifactStorageOperations.AbsorbedPower));
+ void Aim(){
+   camera.transform.position=new Vector3(cameraPoint.x,cameraPoint.y,camera.transform.position.z);
+   MoveCamera.instance.forceZoom(zoom);camera.orthographicSize=zoom;map.setZoomOrthographic(zoom);
+ }
+ void Mark(string label){phase=title+" · "+label;notes.Add(new{frame,phase,t=Now()});}
+void Capture(){
+ var old=camera.targetTexture;
+ var active=RenderTexture.active;
+ try{
+ camera.targetTexture=texture;
+ camera.Render();
+ RenderTexture.active=texture;
+ pixels.ReadPixels(new Rect(0,0,960,540),0,0);
+ pixels.Apply();
+ File.WriteAllBytes(Path.Combine(folder,frame.ToString("D5")+".jpg"),pixels.EncodeToJPG(96));
+ }finally{camera.targetTexture=old;RenderTexture.active=active;}
+}
+ async Task Play(double seconds,bool still=false){
+   var start=Now();
+   var next=start;
+   for(int n=0;n<510;n++){
+     if(local){
+       // 和场内能力回归共用固定步，保留双方实物、真实时钟、缴费与接触，仅手动排出双方指令。
+       var batch=Read(scene,"Casts");
+       Call(clock,"SetPaused",false);
+       Call(clock,"Accumulate",.042f,false);
+       while((bool)Read(clock,"HasPendingTick")){
+          Call(clock,"CompleteTick");
+          Call(scene,"Flush");
+          Call(batch,"AdvanceTo",Now());
+       }
+       Call(clock,"SetPaused",true);
+     }
+     Aim();await Game.NextFrame();
+     if(!still&&Now()<next)continue;
+     next=Now()+.038;
+     if(film)Capture();
+     rows.Add(new{frame,t=Now(),phase,self=actor.getHealth(),life=enemy?.getHealth(),charge=Power(),mana=owner.GetCultisys<Xian>().wakan,local});
+     frame++;
+     if(still?n>=(film?(int)(seconds*18):1):Now()>=start+seconds)return;
+   }
+   throw new Exception("时间未推进"+phase);
+ }
+ async Task Forge(string name,ArtifactShapeAsset shape,params ArtifactPattern[] patterns){
+    foreach(var spell in patterns.SelectMany(p=>new[]{p.Spell,p.Follow}).Where(s=>s!=null).Distinct())
+       learn.Invoke(null,new object[]{owner,spell});
+    Entity Give(ItemShapeAsset part,string label,int element){
+        var lot=(MaterialLot)facts.GetMethod("Harvest",bf).Invoke(null,new object[]{part,title,null});
+        var e=new float[8];e[element]=1;
+        var ingredient=SpecialItemUtils.StartBuild(part,Now(),actor.getName(),1000000,"human").AddComponent(new Friflo.Engine.ECS.EntityName(label))
+          .AddComponent(ItemLevel.FromValue(30)).AddComponent(new ElementRoot(e)).AddTag<TagIngredient>().AddComponent(lot).Build();
+        owner.AddSpecialItem(ingredient);return ingredient;
+    }
+    var ores=new[]{Give(ItemShapes.Eye,"灵眼",7),Give(ItemShapes.Stone,"玄石",6),Give(ItemShapes.Crystal,"灵晶",3)};
+    var result=ArtifactComposer.Compose(ores,owner,patterns,shape);
+    if(items.Count==0){
+        bool blocked=false;
+        try{ArtifactComposer.Compose(ores,owner,new[]{Art("water_surge")},shape);}
+        catch(ArgumentException){blocked=true;}
+        Check(blocked&&ores.All(o=>!o.IsNull),"未学术式或占料校验失败");
+    }
+    var view=ArtifactBlueprintCodec.FromComposeResult(result);
+    var saved=JsonConvert.DeserializeObject<ArtifactBlueprint>(JsonConvert.SerializeObject(view));
+    Check(saved.AbilitySet.abilities.Length==patterns.Length && saved.AbilitySet.abilities.All(a=>a.pattern!=null),"神通存读");
+    view=saved;
+    view.Name=name;
+    var arts=result.AbilitySet.abilities.Select(a=>Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary.get(a.ability_id).GetName()+"  "+Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary.get(a.ability_id).GetDescription(a)).ToArray();
+    reports.Add(new{name,arts});
+    Mark("铭刻 · "+name);
+    if(film&&items.Count==0){
+        Config.ui_main_hidden=false;
+        File.WriteAllText(Path.Combine(folder,"view.json"),JsonConvert.SerializeObject(view));
+        WindowBaibaoForge.OpenCopy(view);
+        await Frames(26);
+        var editor=typeof(WindowBaibaoForge).GetField("instance",bf).GetValue(null);
+        var page=typeof(WindowBaibaoForge).GetNestedType("EditorPage",bf);
+        Call(editor,"SelectPage",Enum.Parse(page,"Ability"));
+        await Frames(14);
+        Screen.Capture(Path.Combine(folder,"forge.png"));
+        await Frames(4);
+        Call(editor,"CompleteExit");await Frames(26);ScrollWindow.hideAllEvent(false);await Frames(15);Game.Resume();
+        Config.ui_main_hidden=true;Config.paused=true;
+    }
+    object[] args={actor,ores,0L,shape,patterns,null,null};
+    Check((bool)forge.Invoke(null,args),"未开炉 "+args[6]);
+    var item=(Entity)args[5];
+    item.GetComponent<Friflo.Engine.ECS.EntityName>().value=name;
+    actor.setTask(ActorTasks.CraftArtifact.id,pForceAction:true);
+    var refine=new BehCraftArtifact();
+    for(int i=0;i<6&&item.HasComponent<CraftingArtifact>();i++){
+        item.GetComponent<Cultiway.Content.Components.CraftSession>().ready_day=0;
+        refine.execute(actor);
+        Mark(item.HasComponent<CraftingArtifact>()?"炼制 · "+name:"成器 · "+name);
+        Config.paused=false;
+        await Play(index==3?.16:.42);
+        Config.paused=true;
+    }
+    Check(item.HasComponent<Artifact>()&&ores.All(o=>o.IsNull),"成器失败");
+    items.Add(item);
+    Check(owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.ForcedOperating,priority:100),"装备失败");
+    ArtifactLoadoutPlanner.Refresh(owner,false,0);
+    typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize",bf).Invoke(null,new object[]{item});
+    Mark("装备 · "+name);
+    Config.paused=false;await Play(index==3?.24:1.1);Config.paused=true;
+ }
+ ArtifactPattern Art(string id,ArtifactRelease use=ArtifactRelease.Command)=>new ArtifactPattern{Spell="v4."+id,Release=use};
+ if(index==0){
+    var design=Newtonsoft.Json.Linq.JObject.FromObject(new{Rules=3,Basis="v4.returning_disc",Affixes=new[]{"return_sweep"}}).ToObject(FindType("Content.Combat.SkillV4.SpellV4Design"));
+    FindType("Content.Combat.SkillV4.SpellV4Creations").GetMethod("Restore",bf).Invoke(null,new object[]{design});
+    await Forge(title,ItemShapes.Gourd,Art("armor_fade"),new ArtifactPattern{Spell=(string)Call(design,"Identity"),On=SpellEventKind.Damage,Follow="v4.spirit_blade"});
+ }
+ if(index==1)await Forge(title,ItemShapes.Mirror,new ArtifactPattern{Spell="v4.return_mirror",Capture=true},Art("fireball",ArtifactRelease.Stored));
+ if(index==2)await Forge(title,ItemShapes.Gourd,new ArtifactPattern{Template=ArtifactAbilities.HeavenSwallowingGourd.id},new ArtifactPattern{Template=ArtifactAbilities.FiveEssenceOutpouring.id});
+ if(index==3){
+   var names=new[]{"金","水","木","火","土"};
+   var ids=new[]{"ricochet_needle","water_orb","bouncing_seed","fireball","lob_stone"};
+   for(int i=0;i<5;i++){
+      var art=Art(ids[i],ArtifactRelease.Reserve);
+      if(i==0)await Forge(names[i]+"灵珠",ItemShapes.Pearl,art,Art("fivefold_ray",ArtifactRelease.Circle));
+      else await Forge(names[i]+"灵珠",ItemShapes.Pearl,art);
+   }
+ }
+ reports.Add(new{frame,title,level=items[0].GetComponent<ItemLevel>().Stage});
+ var handles=new List<ActiveAbilityHandle>();
+ string Place()=>local?"洞天":"主世界";
+ ActiveAbilityTarget Order(bool reverse){
+    if(!local){
+       Actor opposite=reverse?actor:enemy;
+       return new ActiveAbilityTarget(opposite,opposite.current_position);
+    }
+    var request=Activator.CreateInstance(FindType("Content.Combat.BattleOrder"),bf,null,new[]{scene,reverse?rival:lead,reverse?lead:rival,origin},null);
+    return (ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget),bf,null,new object[]{request,default(Cultiway.Core.Skills.Components.SkillCastRuntimeData)},null);
+ }
+ bool Use(int node,int slot,string label,bool reverse=false){
+    var caster=reverse?enemy:actor;
+    var ae=caster.GetExtend();
+    caster.attack_timer=0;
+    handles.Clear();
+    ActiveAbilityService.Collect(ae,handles);
+    var name=reverse?"v4.fireball":items[node].GetComponent<ArtifactAbilitySet>().abilities[slot].instance_id;
+    var handle=handles.FirstOrDefault(h=>h.EntryId==name&&(reverse||h.Source==items[node]));
+    var order=Order(reverse);
+    if(local){
+        var space=Read(order,"Space");
+        var item=items[node];
+        var ar=item.GetComponent<ArtifactAbilityRuntime>();
+        reports.Add(new{now=Now(),valid=Call(space,"Valid",caster),active=Read(ar.abilities[slot],"Acting"),
+            cooldown=ar.abilities[slot].cooldown_until,lease=item.HasComponent<Cultiway.Core.Skills.Components.SkillExecutionBodyLease>(),
+            from=Read(lead,"Foot").ToString(),to=Read(rival,"Foot").ToString(),power=Power()});
+    }
+    float before=Power();
+    Mark(Place()+" · "+label);
+    bool ok=!handle.Source.IsNull&&ActiveAbilityService.TryUse(ae,handle,order,ActiveAbilityUseOrigin.Script);
+    reports.Add(new{phase,ok,name,before,after=Power(),hp=enemy.getHealth(),caster=actor.getHealth(),energy=ae.GetCultisys<Xian>().wakan,
+     slots=ok?null:string.Join(",",handles.Select(h=>h.EntryId)),distance=local?Vector3.Distance((Vector3)Read(lead,"Foot"),(Vector3)Read(rival,"Foot")):Vector2.Distance(actor.current_position,enemy.current_position)});
+    Check(ok,"正式出手被拒 "+phase);
+    return ok;
+ }
+ async Task Battle(){
+    owner.GetCultisys<Xian>().wakan=3500;enemy.GetExtend().GetCultisys<Xian>().wakan=3500;
+    int life=enemy.getHealth();
+    Mark(Place()+" · 祭起");
+    Aim();await Frames(4);
+    if(!local)Config.paused=false;
+    if(index==0){
+        Use(0,0,"锁敌破甲");
+        await Play(1.36);
+        Use(0,1,"回旋斩击");
+        await Play(2.6);
+    }else if(index==1){
+        Use(0,0,"立镜");
+        await Play(.06);
+        Use(0,0,"迎击火球",true);
+        await Play(3.4);
+        Check(Power()>0,"没有确认反射");
+        Use(0,1,"放出蓄能");await Play(2.4);
+    }else if(index==2){
+        Use(0,0,"摄取灵气");
+        await Play(2.9);
+        var recalled=ArtifactAbilityLifecycle.Recall(items[0],items[0].GetComponent<ArtifactAbilitySet>().abilities[0].instance_id);
+        reports.Add(new{phase,recalled,lease=items[0].HasComponent<Cultiway.Core.Skills.Components.SkillExecutionBodyLease>()});
+        Check(recalled,"召回失败");
+        await Play(.65);
+        Use(0,1,"五炁倾泻");
+        await Play(2.4);
+    }else{
+        var names=new[]{"金","水","木","火","土"};
+        handles.Clear();
+        ActiveAbilityService.Collect(owner,handles);
+        var group=handles.Single(h=>h.Source==items[0]&&h.EntryId==items[0].GetComponent<ArtifactAbilitySet>().abilities[1].instance_id);
+        var before=Power();
+        Check(!ActiveAbilityService.CanUse(owner,group,Order(false))&&before==Power(),"供能不足时不应合阵");
+        for(int i=0;i<5;i++){
+          Use(i,0,names[i]+"灵珠");
+          await Play(.47);
+        }
+        await Play(.7);
+        float full=Power();
+        Use(0,1,"五行合阵");
+        Check(Math.Abs(full-Power()-28)<.01,"合阵扣费不一致");
+        await Play(6.2);
+    }
+    Config.paused=true;Call(clock,"SetPaused",true);
+    reports.Add(new{phase,damage=life-enemy.getHealth(),power=Power(),alive=actor.isAlive(),frame});
+    Check(actor.isAlive()&&life>enemy.getHealth(),"没有实伤");
+ }
+ int dx=index==1?3:index==3?0:1;
+ if("__DRY__"=="yes"&&index==2){
+    enemy=map.units.createNewUnit("wolf",map.GetTile(home+dx,offset),pAdultAge:true);
+    map.units.checkContainer();enemy.addTrait("super_health");enemy.updateStats();enemy.setHealth(enemy.getMaxHealth());
+    CombatStatusEffects.ApplyStatus(enemy,hold,10000,enemy);
+    Check(!enemy.GetExtend().HasCultisys<Xian>(),"预置目标已有修为");
+    actor.addAggro(enemy);enemy.addAggro(actor);
+    int previousHealth=enemy.getHealth();
+    Config.paused=false;
+    Use(0,0,"空储量验证");
+    await Play(1.5);
+    Config.paused=true;
+    Check(previousHealth>enemy.getHealth()&&Power()==0,"未命中或无灵增储");
+    return new{passed=true,previousHealth,life=enemy.getHealth(),charge=Power()};
+ }
+ enemy=Person(dx,"orc");
+ actor.addAggro(enemy);enemy.addAggro(actor);
+ learn.Invoke(null,new object[]{enemy.GetExtend(),"v4.fireball"});
+ cameraPoint=(actor.current_position+enemy.current_position)*.5f+Vector2.up;
+ zoom=index==3?6.2f:5.4f;
+ await Battle();
+ // 换场前等法宝按原时钟收势，保持同件实物、同一份库存。
+ Config.paused=false;
+ double begin=Now();await Game.WaitUntil(()=>Now()>begin+5,900); Config.paused=true;
+ var movement=FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+ var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+ var add=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+ var visitors=(IDictionary)Read(manager,"visitors");
+ int width=(int)Read(Read(root,"Grid"),"Width");
+ int gate=(int)Read(((IList)Read(layer,"Doors"))[0],"Tile");
+ var cells=((IEnumerable)Call(root,"ReachableGround",gate,32)).Cast<int>().ToList();
+ var safe=new HashSet<int>(cells);
+ int center=cells.Where(c=>c%width>=3&&c%width+3<width&&Enumerable.Range(-3,7).All(x=>safe.Contains(c+x)))
+   .OrderByDescending(c=>Enumerable.Range(-8,17).Sum(x=>Enumerable.Range(-3,7).Count(y=>safe.Contains(c+x+y*width)))).First();
+ void Enter(Actor person,int x){
+    var tile=center+x;
+    person.setHealth(person.getMaxHealth());
+    person.GetExtend().GetCultisys<Xian>().wakan=0;
+    var anchor=map.tiles_list[(int)Read(site,"Tile")];var doorway=map.GetTile(anchor.x,anchor.y-1);
+    person.current_position=new Vector2(doorway.x+.5f,doorway.y+.5f);person.setCurrentTile(doorway);person.updatePos();
+    Check((bool)Call(manager,"TryEnter",instance,person),"进门失败");
+    var resident=(Entity)Read(visitors[person.id],"Local");
+    resident.GetComponent<Cultiway.Core.Components.Position>().value=(Vector3)Call(root,"GetTileCenter",tile);
+    object[] args={null};get.Invoke(resident,args);movement.GetField("CurrentTileIndex",bf).SetValue(args[0],tile);add.Invoke(resident,args);
+    ((IDictionary)Read(layer,"Arrival"))[person.id]=(double)Read(clock,"LocalTime")+80;
+ }
+ Enter(actor,-3);Enter(enemy,dx);
+ actor.addAggro(enemy);enemy.addAggro(actor);
+ Call(clock,"SetPaused",false);
+ layer.GetType().GetField("NextEncounter",bf).SetValue(layer,0d);
+ FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents",bf).Invoke(null,new[]{manager,root});
+ Call(clock,"SetPaused",true);
+ scene=Read(Read(root,"Combat"),"scene");
+ lead=Call(scene,"FindPerson",actor.id);rival=Call(scene,"FindPerson",enemy.id);
+ local=true;
+ var point=((Vector3)Read(lead,"Foot")+(Vector3)Read(rival,"Foot"))*.5f;
+ Call(manager,"LocateHistory",instance,(int)point.x,(int)point.y);
+ cameraPoint=(Vector2)origin.TransformPoint(point)+Vector2.up;
+ await Frames(8);
+ double main=map.getCurWorldTime();
+ await Battle();
+ Check(map.getCurWorldTime()==main,"主图暂停错误");
+ File.WriteAllText(Path.Combine(folder,"log.json"),JsonConvert.SerializeObject(new{title,notes,rows,reports}));
+}
+return new{passed=true,reports};
+}catch(Exception e){return new{passed=false,reports,phase,error=e.ToString()};}
+finally{Config.paused=true;Config.ui_main_hidden=hidden;if(film){texture.Release();UnityEngine.Object.Destroy(texture);UnityEngine.Object.Destroy(pixels);}}

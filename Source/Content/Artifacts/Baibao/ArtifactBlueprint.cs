@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Components;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -44,6 +45,39 @@ public sealed class ArtifactBlueprint
     public ArtifactControlProfile ControlProfile;
     public ArtifactAppearance Appearance;
     public ArtifactAbilitySet AbilitySet;
+
+    /// <summary>跨世界携带的自创神通，先保存依赖再保存主术。固定术式和旧蓝图不增加资料。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    internal SpellV4Design[] Engravings;
+
+    internal static SpellV4Design[] Freeze(ArtifactAbilitySet set)
+    {
+        List<SpellV4Design> records = null;
+        void Include(string id)
+        {
+            if (SpellV4Creations.DesignOf(id) is not { } design) return;
+            records ??= new();
+            if (records.Contains(design)) return;
+            Include(design.Follow);
+            if (design.Stages != null)
+                foreach (var stage in design.Stages) Include(stage.Spell);
+            records.Add(design);
+        }
+        foreach (var ability in set.abilities)
+        {
+            Include(ability.pattern?.Spell);
+            Include(ability.pattern?.Follow);
+        }
+        return records?.ToArray();
+    }
+
+    /// <summary>只在带入世界的边界安装缺失的正式成品，查看目录不改变人物所学。</summary>
+    internal void InstallSpells()
+    {
+        if (Engravings == null) return;
+        foreach (var design in Engravings)
+            if (SpellV4Creations.Find(design.Identity()) == null) SpellV4Creations.Restore(design);
+    }
     public List<ArtifactBlueprintExtensionData> Extensions = new();
     public ArtifactBlueprintOriginKind OriginKind;
     public long SourceActorId;
@@ -67,6 +101,7 @@ public sealed class ArtifactBlueprint
             ControlProfile = ControlProfile,
             Appearance = ArtifactBlueprintData.Clone(Appearance),
             AbilitySet = ArtifactBlueprintData.Clone(AbilitySet),
+            Engravings = Engravings?.ToArray(),
             Extensions = Extensions.Select(extension => new ArtifactBlueprintExtensionData
             {
                 ExtensionId = extension.ExtensionId,
@@ -155,6 +190,7 @@ internal static class ArtifactBlueprintData
             {
                 instance_id = ability.instance_id,
                 ability_id = ability.ability_id,
+                pattern = ability.pattern?.Copy(),
                 parameters = ability.parameters?.ToArray() ?? [],
                 initial_state = ability.initial_state?.ToArray() ?? [],
             };

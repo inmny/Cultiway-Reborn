@@ -199,7 +199,7 @@ public static partial class ArtifactAbilityLifecycle
         {
             ArtifactAbilityInstance otherAbility = abilitySet.abilities[i];
             if (otherAbility.instance_id == abilityInstanceId ||
-                runtime.abilities[i].activity_kind == ArtifactAbilityActivityKind.None) continue;
+                !runtime.abilities[i].Acting) continue;
 
             ArtifactAbilityAsset otherAsset = Libraries.Manager.ArtifactAbilityLibrary.get(otherAbility.ability_id);
             if (otherAsset.active_use != null) return true;
@@ -281,8 +281,13 @@ public static partial class ArtifactAbilityLifecycle
         ArtifactAbilityRuntime runtime = artifact.GetComponent<ArtifactAbilityRuntime>();
         for (int i = 0; i < abilitySet.abilities.Length; i++)
         {
-            if (abilitySet.abilities[i].instance_id != abilityInstanceId ||
-                runtime.abilities[i].activity_kind == ArtifactAbilityActivityKind.None) continue;
+            if (abilitySet.abilities[i].instance_id != abilityInstanceId) continue;
+            if (runtime.abilities[i].scene_activity is { } local)
+            {
+                local.Dispose();
+                return true;
+            }
+            if (runtime.abilities[i].activity_kind == ArtifactAbilityActivityKind.None) continue;
 
             ArtifactAbilityInstance ability = abilitySet.abilities[i];
             ArtifactAbilityAsset asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
@@ -369,11 +374,18 @@ public static partial class ArtifactAbilityLifecycle
         {
             ArtifactAbilityInstance ability = abilitySet.abilities[i];
             ArtifactAbilityAsset asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
+            // 冷却只查截止时刻，绝大部分待命器物不构建施放上下文。
+            ref var entry = ref runtime.abilities[i];
+            var profile = asset.lifecycle;
+            if (entry.lifecycle_initialized && entry.activity_kind == ArtifactAbilityActivityKind.None &&
+                (entry.next_charge_at <= 0d || now < entry.next_charge_at) &&
+                (profile.tick_requires_activity || profile.tick_interval <= 0 || now < entry.next_tick_at ||
+                 !MeetsState(state, profile.tick_minimum_state))) continue;
             ArtifactAbilityExecutionContext context = CreateActivityContext(
                 controller,
                 artifact,
                 state,
-                in runtime.abilities[i]);
+                in entry);
             Advance(asset, context, ability, ref runtime.abilities[i], now);
         }
 

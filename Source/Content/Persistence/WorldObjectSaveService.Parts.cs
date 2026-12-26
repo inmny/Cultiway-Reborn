@@ -79,7 +79,18 @@ internal static partial class WorldObjectSaveService
         Component<ArtifactAtomData>("artifact.atoms");
         Component<ArtifactMaterialData>("artifact.materials");
         Component<ArtifactAppearance>("artifact.appearance");
-        Component<ArtifactAbilitySet>("artifact.abilities", value => { foreach (var ability in value.abilities) Require(Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id) != null, "法宝能力已移除"); });
+        Component<ArtifactAbilitySet>("artifact.abilities", value =>
+        {
+            foreach (var ability in value.abilities)
+            {
+                var asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
+                Require(asset != null, "法宝能力已移除");
+                if (ability.pattern == null && asset != ArtifactAbilities.Inscription) continue;
+                asset.ValidateInstance(ability);
+                if (ability.pattern.Spell != null) Artifacts.ArtifactPattern.Port(ability.pattern.Spell);
+                if (ability.pattern.Follow != null) Artifacts.ArtifactPattern.Port(ability.pattern.Follow);
+            }
+        });
         Component<ArtifactControlProfile>("artifact.control");
         Component<ArtifactAttunement>("artifact.attunement");
         Component<ArtifactStorageState>("artifact.storage");

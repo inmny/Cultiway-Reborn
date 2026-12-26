@@ -1,0 +1,63 @@
+// 预置高品阶材料组逐项试配，检验旧能力和共用神通结构，不模拟战斗。
+using System;
+using System.Reflection;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using Cultiway.Core.Skills.Spells;
+using Newtonsoft.Json;
+using UnityEngine;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("仅用于独立环境");
+Config.paused=true;
+var flags=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+var atoms=typeof(ArtifactAtoms).GetProperties(flags).Where(p=>p.PropertyType==typeof(ArtifactAtomAsset))
+ .Select(p=>(ArtifactAtomAsset)p.GetValue(null)).ToArray();
+var templates=typeof(ArtifactAbilities).GetProperties(flags).Where(p=>p.PropertyType==typeof(ArtifactAbilityAsset))
+ .Select(p=>(ArtifactAbilityAsset)p.GetValue(null)).Where(a=>a.ScoreRecipe!=null).ToList();
+var names=new List<string>();
+int active=0;
+foreach(var shape in atoms.Where(a=>a.artifact_shape!=null)){
+ var parts=atoms.Where(a=>a.artifact_shape==null||a==shape).Select(a=>new ArtifactAtomEntry{atom_id=a.id,strength=3}).ToArray();
+ foreach(var template in templates.ToArray()){
+   var choice=new ArtifactPattern{Template=template.id};
+   var design=new ArtifactDesignRequest{Shape=shape.artifact_shape,Level=ItemLevel.FromValue(35),AtomEntries=parts,Patterns=new[]{choice}};
+   ArtifactComposeResult result;
+   try{result=ArtifactComposer.ComposeDesign(design);}catch(ArgumentException){continue;}
+   var first=ArtifactBlueprintCodec.FromComposeResult(result);
+   choice.Template="draft";
+   var copy=JsonConvert.DeserializeObject<ArtifactBlueprint>(JsonConvert.SerializeObject(first));
+   var entry=copy.AbilitySet.abilities.Single();
+   if(entry.pattern.Template!=template.id||entry.ability_id!=template.id||result.AbilityRuntime.abilities.Length!=1)
+       throw new Exception("参数或成品被改写");
+   var error=BaibaoPavilionService.Instance.Validate(copy);
+   if(error!=null)throw new Exception(template.id+" "+error);
+   if(template.active_use!=null)active++;
+   names.Add(template.GetName());
+   templates.Remove(template);
+ }
+ if(templates.Count==0)break;
+ await Game.NextFrame();
+}
+bool Refuse(ArtifactPattern[] choices){
+ try{ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{Shape=ItemShapes.Gourd,Level=ItemLevel.FromValue(0),Patterns=choices});return false;}
+ catch(ArgumentException){return true;}
+}
+var absent=Refuse(new[]{new ArtifactPattern{Spell="absent"}});
+var excessive=Refuse(Enumerable.Range(0,6).Select(i=>new ArtifactPattern{Spell="v4.fireball"}).ToArray());
+var bad=Refuse(new[]{new ArtifactPattern{Spell="v4.fireball",On=SpellEventKind.Healed,Follow="v4.lightning"}});
+var match=typeof(ArtifactPattern).GetMethod("Match",flags);
+var parallel=new bool[128];
+Parallel.For(0,parallel.Length,i=>{
+    var order=(int[])match.Invoke(null,new object[]{new[]{3,1,4,8,16},5});
+    parallel[i]=order!=null&&order.SequenceEqual(new[]{1,0,2,3,4})&&
+       match.Invoke(null,new object[]{new[]{1,1,4,8,16},5})==null;
+});
+return new {passed=names.Count>=44&&active>=27&&templates.Count==0&&absent&&excessive&&bad&&parallel.All(v=>v),
+ count=names.Count,active,skipped=templates.Select(t=>t.id).ToArray(),absent,excessive,bad,consistent=parallel.Count(v=>v)};

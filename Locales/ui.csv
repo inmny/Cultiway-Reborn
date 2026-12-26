@@ -1235,7 +1235,7 @@ Cultiway.Baibao.UI.Detail.AutoName,名称随器形与 atom 组合稳定生成。
 Cultiway.Baibao.UI.Detail.CustomName,当前使用手动输入的名称。
 Cultiway.Baibao.UI.Detail.AutoAppearance,模板、变体以及主体、饰面与灵光配色由组合稳定生成。
 Cultiway.Baibao.UI.Detail.CustomAppearance,当前外观由编辑器显式指定。
-Cultiway.Baibao.UI.Detail.AbilityDerived,能力由器形、atom 与品质推导，请在组合页调整来源。
+Cultiway.Baibao.UI.Detail.AbilityDerived,可调整材料或铭刻法术。
 Cultiway.Baibao.UI.Ability.Active,主动能力
 Cultiway.Baibao.UI.Ability.Passive,被动能力
 Cultiway.Baibao.UI.Overview.Identity,法宝身份
@@ -1284,7 +1284,7 @@ Cultiway.Baibao.UI.Tooltip.ColorScheme,选择该颜色职责使用的配色方�
 Cultiway.Baibao.UI.Tooltip.Tab.Basic,选择器形、品阶与命名方式。
 Cultiway.Baibao.UI.Tooltip.Tab.Composition,自由增减 atom 并调整每个 atom 的强度。
 Cultiway.Baibao.UI.Tooltip.Tab.Appearance,选择模板、各模块变体以及整件法宝的分层配色。
-Cultiway.Baibao.UI.Tooltip.Tab.Ability,检查由当前组合推导出的主动与被动能力。
+Cultiway.Baibao.UI.Tooltip.Tab.Ability,选择材料神通、铭刻术式并安排接续。
 Cultiway.Baibao.UI.Tooltip.Tab.Overview,汇总蓝图结构并显示保存校验结果。
 Cultiway.Baibao.UI.AtomCategory.Shape,器形
 Cultiway.Baibao.UI.AtomCategory.Shape.Description,器形构件决定法宝的基础实体与能力方向；当前器形始终保留一个匹配构件。

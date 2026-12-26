@@ -26,7 +26,7 @@ public static class ArtifactAbilityComposer
         ArtifactRecipeContext recipe,
         ArtifactShapeAsset shape,
         ArtifactAtomSelection[] atoms,
-        string compositionKey)
+        string compositionKey, ArtifactPattern[] choices = null)
     {
         ArtifactAbilityComposeContext context = new()
         {
@@ -50,6 +50,33 @@ public static class ArtifactAbilityComposer
         List<ArtifactAbilityInstance> abilities = new(candidates.Count);
         float capacity = ResolveManifestationCapacity(context);
         float spent = 0f;
+        if (choices is { Length: > 0 })
+        {
+            // 显式选择也受材料、互斥与总承载约束。设计失败不交付部分成品。
+            foreach (var choice in choices)
+            {
+                var asset = choice.Template == null ? ArtifactAbilities.Inscription :
+                    candidates.FirstOrDefault(c => c.Ability.id == choice.Template).Ability;
+                if (asset == null || choice.Template != null && selectedAssets.Contains(asset) ||
+                    Conflicts(asset, selectedGroups, selectedSemantics, selectedAssets))
+                    throw new ArgumentException(NeoModLoader.General.LM.Get("Cultiway.Weave.Conflict") + choice.Template);
+                var instance = choice.Build(asset, context, abilities.Count, out float extra);
+                spent += ResolveManifestationCost(asset) + extra;
+                if (spent > capacity)
+                    throw new ArgumentException(NeoModLoader.General.LM.Get("Cultiway.Weave.Full") + $"{spent:0.00} / {capacity:0.00}");
+                Add(asset, instance);
+            }
+            candidates.Clear();
+        }
+
+        void Add(ArtifactAbilityAsset asset, ArtifactAbilityInstance instance)
+        {
+            abilities.Add(instance);
+            selectedAssets.Add(asset);
+            if (!asset.exclusivity.IsEmpty) selectedGroups.Add(asset.exclusivity);
+            selectedSemantics.UnionWith(CollectSemantics(asset));
+        }
+
         while (candidates.Count > 0)
         {
             candidates.RemoveAll(candidate => Conflicts(
@@ -74,11 +101,9 @@ public static class ArtifactAbilityComposer
                 continue;
             }
 
-            abilities.Add(ability.ComposeInstance(context));
-            selectedAssets.Add(ability);
+            var template = new ArtifactPattern { Template = ability.id };
+            Add(ability, template.Build(ability, context, abilities.Count, out _, derived: true));
             spent += cost;
-            if (!ability.exclusivity.IsEmpty) selectedGroups.Add(ability.exclusivity);
-            selectedSemantics.UnionWith(CollectSemantics(ability));
         }
 
         ArtifactAbilitySet abilitySet = new() { abilities = abilities.ToArray() };

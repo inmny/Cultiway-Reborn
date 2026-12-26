@@ -1,0 +1,102 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Const;
+using System.Collections.Generic;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+using Friflo.Engine.ECS;
+// 独立游戏内检查护主、托管交接和保存恢复。没有外部世界输入。
+var bf=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("只在测试世界运行");
+var game=World.world;
+Game.Resume();ScrollWindow.hideAllEvent(false);Config.paused=true;
+var tile=game.tiles_list.First(t=>t.x>20&&t.y>20&&t.Type.ground&&t.neighbours.All(n=>n.Type.ground&&!n.Type.block));
+var actor=game.units.createNewUnit("human",tile,pAdultAge:true);
+var foe=game.units.createNewUnit("wolf",game.GetTile(tile.x+1,tile.y),pAdultAge:true);
+game.units.checkContainer();
+actor.addTrait("super_health");
+var owner=actor.GetExtend();
+if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=4;
+owner.SetPowerLevel(4);
+owner.MarkCultiwayStatsDirty();actor.updateStats();
+actor.setHealth(actor.getMaxHealth());
+owner.GetCultisys<Xian>().wakan=900;
+actor.addAggro(foe);foe.addAggro(actor);
+var design=ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{
+ Shape=ItemShapes.Mirror,Level=ItemLevel.FromValue(9),Name="守真鉴",
+ Patterns=new[]{new ArtifactPattern{Spell="v4.fireball",Release=ArtifactRelease.Hurt},
+ new ArtifactPattern{Spell="v4.water_orb",Release=ArtifactRelease.Reserve}}});
+var saved=ArtifactBlueprintCodec.FromComposeResult(design);
+var item=ArtifactBlueprintCodec.Materialize(saved,actor.getName());
+owner.AddSpecialItem(item);
+if(!owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.ForcedOperating,priority:80))throw new Exception("未佩戴");
+ArtifactLoadoutPlanner.Refresh(owner,false,0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize",bf).Invoke(null,new object[]{item});
+var now=game.getCurWorldTime();
+int lost=0;
+for(int i=0;i<8&&lost==0;i++){
+ var hit=(Cultiway.Core.Combat.DamageSettlement)typeof(ActorExtend).GetMethod("ResolveHit",bf).Invoke(owner,
+  new object[]{12f,ElementComposition.Static.Iron,foe,AttackType.Other,true,(float?)owner.GetPowerLevel(),null,null,false,false});
+ lost=hit.HealthLost;
+}
+Config.paused=false;
+await Game.WaitUntil(()=>game.getCurWorldTime()>now+.31,240);
+Config.paused=true;
+double cooldown=item.GetComponent<ArtifactAbilityRuntime>().abilities[0].cooldown_until;
+float charge=ArtifactStorageOperations.Store(ref item.GetComponent<ArtifactStorageState>(),ArtifactStorageOperations.AbsorbedPower,4);
+var transfer=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService").GetMethod("Transfer",bf);
+var archive=Cultiway.ModClass.I.W.CreateEntity();
+transfer.Invoke(null,new object[]{owner.E,archive});
+Config.paused=false;
+await Game.WaitUntil(()=>game.getCurWorldTime()>now+.53,240);
+Config.paused=true;
+bool detached=!item.GetComponent<ArtifactAbilityRuntime>().attached;
+transfer.Invoke(null,new object[]{archive,owner.E});
+archive.DeleteEntity();
+Config.paused=false;
+await Game.WaitUntil(()=>game.getCurWorldTime()>now+.82,240);
+Config.paused=true;
+bool attached=item.GetComponent<ArtifactAbilityRuntime>().attached;
+long id=actor.id;
+float before=ArtifactStorageOperations.GetAmount(item.GetComponent<ArtifactStorageState>(),ArtifactStorageOperations.AbsorbedPower);
+var directory=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+var old=game.map_stats;
+game.save_manager.loadWorld(directory);
+await Game.WaitUntil(()=>game.map_stats!=old&&!SmoothLoader.isLoading()&&WorldboxGame.I.SpiritVeins.IsReady,3600);
+Config.paused=true;
+var target=game.units.get(id).GetExtend().GetItems().Single(e=>e.HasName&&e.Name.value=="守真鉴");
+var read=target.GetComponent<ArtifactAbilitySet>().abilities;
+var left=target.GetComponent<ArtifactAbilityRuntime>().abilities[0].cooldown_until;
+float after=ArtifactStorageOperations.GetAmount(target.GetComponent<ArtifactStorageState>(),ArtifactStorageOperations.AbsorbedPower);
+return new{passed=lost>0&&cooldown>now&&detached&&attached&&left==cooldown&&before==after&&charge==4&&
+ read[0].pattern.Release==ArtifactRelease.Hurt&&read[1].pattern.Spell=="v4.water_orb"&&!Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup,
+ charge,before,after,lost,triggered=cooldown>now,detached,attached,cooldown,left,
+ recovered=before==after&&charge==4,
+ pattern=read[0].pattern.Release.ToString(),spell=read[1].pattern.Spell,report=Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup};

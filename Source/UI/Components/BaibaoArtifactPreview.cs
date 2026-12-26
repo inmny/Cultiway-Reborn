@@ -70,7 +70,7 @@ internal sealed class BaibaoArtifactPreview
     {
         plan = blueprint;
         caption.text = BaibaoPresentation.GetShapeName(plan) + " · " + plan.Level.GetName();
-        string names = string.Join(" · ", (plan.AbilitySet.abilities ?? []).Select(a => BaibaoPresentation.GetAbilityName(a.ability_id)));
+        string names = string.Join(" · ", (plan.AbilitySet.abilities ?? []).Select(a => BaibaoPresentation.GetAbilityName(a)));
         effects.text = string.IsNullOrEmpty(names) ? "Cultiway.Baibao.UI.State.NoAbility".Localize() : names;
         UiTooltip.Set(effects.gameObject, plan.Name, effects.text,
             string.Format("Cultiway.Baibao.UI.Format.InspectorMetrics".Localize(), plan.MaterialData.ingredient_count,

@@ -60,20 +60,26 @@ public sealed class ArtifactDesignRequest
     public ItemLevel Level;
     public ArtifactAtomAsset[] Atoms = [];
     public ArtifactAtomEntry[] AtomEntries = [];
+    /// <summary>留空时按材料自动选取。</summary>
+    public ArtifactPattern[] Patterns;
     public ArtifactAppearance? AppearanceOverride;
     public string Name;
 }
 
 public static class ArtifactComposer
 {
-    public static ArtifactComposeResult Compose(IReadOnlyList<Entity> ingredients)
+    public static ArtifactComposeResult Compose(IReadOnlyList<Entity> ingredients) => Compose(ingredients, null, null);
+
+    /// <summary>实际占料的工序与百宝阁共用推演，工序还要核验炼制者的学识。</summary>
+    public static ArtifactComposeResult Compose(IReadOnlyList<Entity> ingredients, Core.ActorExtend artisan, ArtifactPattern[] choices, ArtifactShapeAsset mold = null)
     {
+        if (choices is { Length: > 0 }) ArtifactPattern.RequireKnown(artisan, choices);
         ArtifactRecipeContext context = ArtifactMaterialSemantics.Build(ingredients);
-        ArtifactShapeAsset shape = ResolveShape(context);
+        ArtifactShapeAsset shape = mold ?? ResolveShape(context);
         ArtifactAtomSelection[] atoms = SelectAtoms(context, shape);
         ArtifactMaterialSemantics.ApplyAtoms(context, atoms);
         string compositionKey = BuildCompositionKey("recipe", context, shape, atoms);
-        return ComposeResolved(context, shape, atoms, compositionKey, null, null);
+        return ComposeResolved(context, shape, atoms, compositionKey, null, null, choices);
     }
 
     /// <summary>
@@ -87,7 +93,7 @@ public static class ArtifactComposer
         ArtifactMaterialSemantics.ApplyAtoms(context, normalizedAtoms);
         string compositionKey = BuildCompositionKey("design", context, design.Shape, normalizedAtoms);
         return ComposeResolved(context, design.Shape, normalizedAtoms, compositionKey, design.Name,
-            design.AppearanceOverride);
+            design.AppearanceOverride, design.Patterns);
     }
 
     private static ArtifactAtomSelection[] ResolveDesignAtoms(ArtifactDesignRequest design, float defaultStrength)
@@ -149,9 +155,9 @@ public static class ArtifactComposer
         ArtifactAtomSelection[] atoms,
         string compositionKey,
         string explicitName,
-        ArtifactAppearance? appearanceOverride)
+        ArtifactAppearance? appearanceOverride, ArtifactPattern[] choices)
     {
-        ArtifactAbilityComposition abilities = ArtifactAbilityComposer.Compose(context, shape, atoms, compositionKey);
+        ArtifactAbilityComposition abilities = ArtifactAbilityComposer.Compose(context, shape, atoms, compositionKey, choices);
         return new ArtifactComposeResult
         {
             Shape = shape,

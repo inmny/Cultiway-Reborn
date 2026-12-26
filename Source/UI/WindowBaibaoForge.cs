@@ -21,7 +21,7 @@ using static Cultiway.UI.UiJournalEditor;
 namespace Cultiway.UI;
 
 /// <summary>以蓝图草稿驱动的多页法宝编辑器。</summary>
-public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
+public sealed partial class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 {
     private enum ExitMode
     {
@@ -125,6 +125,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
         _nameInput.onEndEdit.AddListener(ApplyCustomName);
         _nameMode = new UiJournal.Tab(editor.Journal.Details, "NameMode", 245, 7, 108, 26, UiIcons.Edit, ToggleNameMode).Button;
         UiTooltip.Set(_nameMode.gameObject, "Cultiway.Baibao.UI.Tooltip.NameMode.Title", "Cultiway.Baibao.UI.Tooltip.NameMode");
+        patternMenu = editor.Journal.Menu(context);
         _draftState = editor.State;
         inspection = JournalInspection.Build(editor.Journal);
         _preview = new BaibaoArtifactPreview(editor.Stage, inspection);
@@ -183,6 +184,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     public override void OnNormalDisable()
     {
+        patternMenu.Clear();
         inspection.Close();
         _atomPicker.Hide();
         _preview.Clear();
@@ -199,6 +201,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
     private void ReleaseDraft()
     {
         _resumeAfterClose = false;
+        patternMenu.Clear();
         _undo.Clear();
         _redo.Clear();
         _rowPool.Clear();
@@ -597,6 +600,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
     private void BuildAbilityPage()
     {
         ArtifactAbilityInstance[] abilities = _draft.Blueprint.AbilitySet.abilities ?? [];
+        PatternControls();
         if (abilities.Length == 0)
         {
             _rowPool.GetNext().Setup("Cultiway.Baibao.UI.State.NoAbility".Localize(),
@@ -610,13 +614,16 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             ArtifactAbilityInstance instance = abilities[i];
             ArtifactAbilityAsset asset = Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary
                 .get(instance.ability_id);
-            string type = asset?.active_use == null
+            int index = i;
+            string type = asset?.active_use == null || instance.pattern?.Reactive == true
                 ? "Cultiway.Baibao.UI.Ability.Passive".Localize()
                 : "Cultiway.Baibao.UI.Ability.Active".Localize();
             string description = BaibaoPresentation.GetAbilityDescription(instance);
-            _rowPool.GetNext().Setup(BaibaoPresentation.GetAbilityName(instance.ability_id),
-                string.IsNullOrWhiteSpace(description) ? type : $"{type}  ·  {description}",
-                string.Empty, BaibaoUiIcons.Ability, false, false, null,
+            string summary = instance.pattern?.Spell == null ? string.IsNullOrWhiteSpace(description) ? type : $"{type}  ·  {description}" :
+                instance.pattern.Describe();
+            _rowPool.GetNext().Setup(BaibaoPresentation.GetAbilityName(instance),
+                summary,
+                Weave("Edit"), UiIcons.Edit, false, true, () => EditPattern(index),
                 SpriteTextureLoader.getSprite(BaibaoUiIcons.Ability));
         }
     }
@@ -641,7 +648,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
                 blueprint.Appearance.parts?.Length ?? 0), string.Empty, BaibaoUiIcons.Appearance, false, false, null,
             SpriteTextureLoader.getSprite(BaibaoUiIcons.Appearance));
         string abilities = string.Join("、", (blueprint.AbilitySet.abilities ?? [])
-            .Select(ability => BaibaoPresentation.GetAbilityName(ability.ability_id)));
+            .Select(ability => BaibaoPresentation.GetAbilityName(ability)));
         _rowPool.GetNext().Setup("Cultiway.Baibao.UI.Overview.Abilities".Localize(),
             string.IsNullOrEmpty(abilities) ? "Cultiway.Baibao.UI.State.None".Localize() : abilities,
             string.Empty, BaibaoUiIcons.Ability, false, false, null,
@@ -725,6 +732,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             AtomEntries = previous.AtomData.entries ?? [],
             Name = _draft.AutoName ? null : previous.Name,
             AppearanceOverride = _draft.AutoAppearance ? null : previous.Appearance,
+            Patterns = previous.AbilitySet.abilities?.Where(a => a.pattern != null).Select(a => a.pattern).ToArray(),
         });
         ArtifactBlueprint next = ArtifactBlueprintCodec.FromComposeResult(result);
         ArtifactBlueprint metadata = previous.DeepClone();

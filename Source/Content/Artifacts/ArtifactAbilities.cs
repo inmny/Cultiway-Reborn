@@ -70,6 +70,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
 
     protected override void OnInit()
     {
+        ConfigureInscription();
         ConfigureFlyingSwordAttack();
         ConfigureDingAlchemyAssist();
         ConfigureGuardianWard();

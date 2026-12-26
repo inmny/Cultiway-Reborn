@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -33,6 +34,9 @@ internal sealed class ControlledElixirCraftContext : IControlledTaskExecutionCon
 internal sealed class ControlledArtifactCraftContext : IControlledTaskExecutionContext
 {
     public Entity[] Materials { get; }
+
+    internal ArtifactShapeAsset Mold;
+    internal ArtifactPattern[] Patterns;
 
     public ControlledArtifactCraftContext(Entity[] materials)
     {
@@ -133,6 +137,10 @@ internal sealed class ArtifactCraftCommandConfigurator : IControlledTaskCommandC
                 "Cultiway.ControlledTask.Parameter.Materials",
                 "Cultiway.ControlledTask.Parameter.Materials.Description",
                 ControlledTaskParameterLayout.ItemGrid),
+            new ControlledTaskParameterDefinition("mold", ControlledTaskParameterMode.SingleChoice, false,
+                0, 1, "Cultiway.Weave.Mold", "Cultiway.Weave.Shape"),
+            new ControlledTaskParameterDefinition("arts", ControlledTaskParameterMode.MultipleChoice, false,
+                0, 32, "Cultiway.Weave.Name", "Cultiway.Weave.Hint"),
         };
 
     public IReadOnlyList<ControlledTaskParameterDefinition> Parameters => ParameterDefinitions;
@@ -142,7 +150,16 @@ internal sealed class ArtifactCraftCommandConfigurator : IControlledTaskCommandC
         string parameterKey,
         ControlledTaskInvocation invocation)
     {
-        if (actor == null || actor.isRekt() || parameterKey != MaterialsParameter)
+        if (actor == null || actor.isRekt()) return Array.Empty<ControlledTaskOption>();
+        if (parameterKey == "mold")
+            return Libraries.Manager.ArtifactAtomLibrary.All.Where(a => a.artifact_shape != null)
+                .Select(a => a.artifact_shape).Distinct().Select(shape => new ControlledTaskOption(shape.id,
+                    shape.ingredient_name_candidates.FirstOrDefault() ?? shape.id.Localize(), "Cultiway.Weave.Shape".Localize())).ToArray();
+        if (parameterKey == "arts" && TryResolveMaterials(actor, invocation.GetSelections(MaterialsParameter), out var selected))
+            return Choices(actor, selected, Mold(invocation)).Select(pair => new ControlledTaskOption(pair.Key,
+                pair.Value.Template == null ? pair.Value.Describe() :
+                Libraries.Manager.ArtifactAbilityLibrary.get(pair.Value.Template).GetName(), "Cultiway.Weave.Hint".Localize())).ToArray();
+        if (parameterKey != MaterialsParameter)
             return Array.Empty<ControlledTaskOption>();
         var result = new List<ControlledTaskOption>();
         foreach (Entity item in actor.GetExtend().GetItems().OrderBy(entity => entity.Id))
@@ -171,7 +188,8 @@ internal sealed class ArtifactCraftCommandConfigurator : IControlledTaskCommandC
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.MaterialsUnavailable");
         try
         {
-            ArtifactComposeResult result = ArtifactComposer.Compose(materials);
+            ArtifactComposeResult result = ArtifactComposer.Compose(materials, actor.GetExtend(),
+                Resolve(actor, materials, invocation), Mold(invocation));
             return result?.Shape != null
                 ? ControlledTaskAvailability.Available
                 : ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.MaterialsInvalid");
@@ -188,7 +206,48 @@ internal sealed class ArtifactCraftCommandConfigurator : IControlledTaskCommandC
         if (!availability.Enabled) throw new InvalidOperationException(availability.ReasonLocaleKey);
         if (!TryResolveMaterials(actor, invocation.GetSelections(MaterialsParameter), out Entity[] materials))
             throw new InvalidOperationException("Selected artifact materials disappeared.");
-        return new ControlledArtifactCraftContext(materials);
+        return new ControlledArtifactCraftContext(materials)
+        {
+            Mold = Mold(invocation),
+            Patterns = Resolve(actor, materials, invocation)
+        };
+    }
+
+    private static ArtifactShapeAsset Mold(ControlledTaskInvocation invocation)
+    {
+        var id = invocation.GetSelections("mold").FirstOrDefault();
+        return id == null ? null : ModClass.L.ItemShapeLibrary.get(id) as ArtifactShapeAsset ??
+            throw new ArgumentException("器形不存在");
+    }
+
+    private static Dictionary<string, ArtifactPattern> Choices(Actor actor, Entity[] materials, ArtifactShapeAsset mold)
+    {
+        var owner = actor.GetExtend();
+        var result = ArtifactComposer.Compose(materials, owner, null, mold);
+        var choices = new Dictionary<string, ArtifactPattern>();
+        foreach (var ability in result.AbilitySet.abilities)
+            choices[ability.ability_id] = new ArtifactPattern { Template = ability.ability_id };
+        foreach (var id in LearnedSpellV4Abilities.ReadRecipes(owner).OrderBy(s => s, StringComparer.Ordinal))
+        {
+            if (!SpellV4Catalog.TryGet(id, out var spell)) continue;
+            var port = SpellPort.For(spell);
+            if (port.ArtifactOutlet)
+                foreach (var use in new[] { ArtifactRelease.Command, ArtifactRelease.Reserve, ArtifactRelease.Stored, ArtifactRelease.Circle })
+                    choices[use + "." + id] = new ArtifactPattern { Spell = id, Release = use,
+                        Capture = port.Recipe.Reflects || port.Recipe.Contact.Barrier > 0 };
+            foreach (var use in new[] { ArtifactRelease.Hurt, ArtifactRelease.Strike, ArtifactRelease.Kill, ArtifactRelease.Cast })
+                if (ArtifactPattern.Accepts(port, use))
+                    choices[use + "." + id] = new ArtifactPattern { Spell = id, Release = use };
+        }
+        return choices;
+    }
+
+    private static ArtifactPattern[] Resolve(Actor actor, Entity[] materials, ControlledTaskInvocation invocation)
+    {
+        var ids = invocation.GetSelections("arts");
+        if (ids.Count == 0) return null;
+        var choices = Choices(actor, materials, Mold(invocation));
+        return ids.Select(id => choices[id]).ToArray();
     }
 
     internal static bool TryResolveMaterials(Actor actor, IReadOnlyList<string> values, out Entity[] materials)
@@ -288,7 +347,12 @@ internal static class CraftSessionService
     }
 
     internal static bool TryBeginArtifact(Actor actor, IReadOnlyList<Entity> ingredients, long orderId,
-        out Entity craftingItem, out string reasonLocaleKey)
+        out Entity craftingItem, out string reasonLocaleKey) =>
+        TryForge(actor, ingredients, orderId, null, null, out craftingItem, out reasonLocaleKey);
+
+    /// <summary>材料和所学在正式占料前复核一次，半成品保存已确定的全部神通。</summary>
+    internal static bool TryForge(Actor actor, IReadOnlyList<Entity> ingredients, long orderId,
+        ArtifactShapeAsset mold, ArtifactPattern[] patterns, out Entity craftingItem, out string reasonLocaleKey)
     {
         craftingItem = default;
         reasonLocaleKey = string.Empty;
@@ -306,7 +370,7 @@ internal static class CraftSessionService
         ArtifactComposeResult result;
         try
         {
-            result = ArtifactComposer.Compose(ingredients);
+            result = ArtifactComposer.Compose(ingredients, actor.GetExtend(), patterns, mold);
         }
         catch (Exception exception)
         {

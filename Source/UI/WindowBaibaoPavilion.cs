@@ -289,7 +289,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
                 return true;
         }
         return (blueprint.AbilitySet.abilities ?? []).Any(ability =>
-            Contains(BaibaoPresentation.GetAbilityName(ability.ability_id), search));
+            Contains(BaibaoPresentation.GetAbilityName(ability), search));
     }
 
     private static bool Contains(string value, string search)
