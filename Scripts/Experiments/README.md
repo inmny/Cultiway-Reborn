@@ -367,3 +367,9 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 同档比较按月采集 hp、maxhp 和 regen，分别是实际生命、上限和当时面板的恢复属性。旧轨迹没有生命列时不要据此推断低血比例。compare_training.py 接受与 pre 和 post 同级的 mid，只用于单列中间版。window 使用首次可见的九层、筑基和结丹月份，缺席不推定死亡。matched 先在每个同条件配对内固定相同类别的主动专修时长，再汇总亲练比例。cost.json 中 after.kinds 提供实机方法目录，缺目录时不计算主动专长分组。
 
 practice_beds 需要先在独立环境中跑 [verify_subworld_observation](../WorldSaveTests/runtime/verify_subworld_observation.script)，保留输出目录下的 subworld-observation-save。该用例实际重载已迁驻宗门，控制一个床位和两名新成员，核对登记、出行资格与派遣对象。
+
+### 修行环境与持续活动
+
+[完整实验口径](../../Doc/规划/机缘道统/修行环境与持续活动.md)沿用四城样本。practice_entry 记录选址、抵达、首笔和分来源收支，practice_clock 核对班次、打断与改历，practice_stay 检查个人地点的生命周期，practice_shore 查邻接水体、地形变化和 512 份并行计算，practice_value 比较同一段行程在短修、长修及库存不足时的取舍，practice_exchange 核对邻格资源与自身残余。practice_beds 在原有派遣测试后追加了本地灵泉和主图隔离测试。practice_days 每组还原同一层次、掌握、札记，避免中途自动创法改变控制变量。
+
+把实验设置 traceStart 打开可输出文明人物的起点和行动等待。需要重放的配对组只在独立输入目录提供 paired-start.json，内容为基线实测的待配对人物数组，每项有 id、tile_id 与 timer_action。重放时位置、身份和等待合法性必须通过。若只选择七名修士，双方都要以同一名单导出 start.json，不能一侧用全体居民、另一侧用修士。compare_training.py 在新实验中同时核对起点、在岗、实收、月份及步数。旧实验缺少的首笔与到场字段保留为空。

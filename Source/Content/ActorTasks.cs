@@ -165,8 +165,6 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyPlantXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
         DailyEnvironmentalCultivate.addBeh(new BehFindEnvironmentalCultivationSite());
-        DailyEnvironmentalCultivate.addBeh(new BehTravelByConstruction());
-        DailyEnvironmentalCultivate.addBeh(new BehGoToEnvironmentalCultivationSite());
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());
         DailyEnvironmentalCultivate.setIcon("cultiway/icons/iconCultivation");
 

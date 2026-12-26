@@ -18,7 +18,28 @@ internal static partial class CultivationField
     /// <summary>地表通知只标脏，不在原版建图和火焰传播时扫描。</summary>
     internal static void Invalidate(TileZone zone)
     {
-        if (zone != null && Surveys.TryGetValue(zone, out var survey)) survey.Until = 0;
+        if (zone == null || !Surveys.TryGetValue(zone, out var survey)) return;
+        survey.Until = 0;
+        survey.Values?.Clear();
+    }
+
+    /// <summary>同班次勘察共用局部地貌，不缓存余额、天气、人物和各类正式交割。</summary>
+    internal static float Preview(WorldTile tile, SiteAspect part)
+    {
+        if (tile.zone == null) return Quality(tile, part);
+        var sample = Surveys.GetValue(tile.zone, static _ => new Survey());
+        double today = WorldCalendar.Today;
+        var values = sample.Values ??= new();
+        if (today >= sample.Expires || today < sample.Expires - WorldCalendar.ShiftDays)
+        {
+            values.Clear();
+            sample.Expires = today + WorldCalendar.ShiftDays;
+        }
+        var key = (tile.tile_id, part);
+        if (values.TryGetValue(key, out var read)) return read;
+        float value = Quality(tile, part);
+        if (values.Count < 128) values.Add(key, value);
+        return value;
     }
 
     /// <summary>记录实际取用量，只用于估计后续竞争，不额外收费。</summary>
@@ -40,6 +61,9 @@ internal static partial class CultivationField
     {
         /// <summary>下一次重新采样的日历日。</summary>
         internal double Until;
+        /// <summary>每个用过的分区最多保留 128 项，过期后复用存储。</summary>
+        internal Dictionary<(int, SiteAspect), float> Values;
+        internal double Expires;
         /// <summary>区域内的地表代表点及浊气集中点。</summary>
         internal readonly List<WorldTile> Sites = new();
         /// <summary>按资源种类分开保留实际使用量和时间。</summary>
@@ -57,12 +81,27 @@ internal static partial class CultivationField
             Until = day + 20 + zone.centerTile.tile_id % 11;
             Sites.Clear();
             var seen = new HashSet<(TileTypeBase, bool, bool, bool)>();
+            // 每类来源首次遇到时补一个相邻安全落脚点。各途径共用这一份地区摘要。
+            SiteAspect found = 0;
             WorldTile peak = null;
             float stock = 0;
             foreach (var tile in zone.tiles)
             {
                 if (tile?.Type == null) continue;
                 if (seen.Add((tile.Type, tile.isOnFire(), tile.isFrozen(), tile.hasBuilding()))) Sites.Add(tile);
+                for (int bit = 1; bit <= (int)SiteAspect.Cold; bit <<= 1)
+                {
+                    var part = (SiteAspect)bit;
+                    if ((found & part) != 0 || Source(tile, part) <= .5f) continue;
+                    foreach (var edge in tile.neighbours)
+                    {
+                        if (edge?.Type == null || !edge.Type.ground || edge.Type.block || edge.hasBuilding() ||
+                            edge.Type.damage_units || edge.isOnFire()) continue;
+                        if (!Sites.Contains(edge)) Sites.Add(edge);
+                        found |= part;
+                        break;
+                    }
+                }
                 float dirty = WorldWakanService.GetDirty(tile.tile_id);
                 if (dirty <= stock) continue;
                 peak = tile;

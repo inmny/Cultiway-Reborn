@@ -86,7 +86,7 @@ internal sealed class PersonalPlan
     internal int StudyWait => Wait((int)GrowthPath.Research);
 
     /// <summary>每个可行目标独立参选。越接近突破，越值得连续完成。</summary>
-    internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train, GrowthPreparation preparation = default)
+    internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train, GrowthPreparation preparation = default, bool overdue = false)
     {
         if (string.IsNullOrEmpty(job)) return;
         int index = (int)path;
@@ -96,7 +96,7 @@ internal sealed class PersonalPlan
         if (!train && wait < 2 && finish < 16 && !preparation.Priority) return;
         value += (int)(preparation.Support * 24);
         choice.Offer(job, value + (train ? 10 : -6) + wait * 6 + finish,
-            preparation.Preparing || wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
+            preparation.Preparing || overdue || wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
     }
 
     /// <summary>只累计确实能做的工作，选中尚未获得收益时继续保留。</summary>

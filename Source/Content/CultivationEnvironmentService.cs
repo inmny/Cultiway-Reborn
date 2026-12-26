@@ -2,6 +2,7 @@ using Cultiway.Content.Autonomy;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
+using Cultiway.Core.Pathfinding;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -25,7 +26,12 @@ public static class CultivationEnvironmentService
     {
         var book = candidate ?? actor.GetMainCultibook();
         int radius = CultivationField.Radius(actor);
+        float stay = survey ? PracticeQuote.Duration(actor, GrowthOutlook.Read(actor)) : 0;
+        var trip = new PopulationRegister.TripEstimate(actor.Base);
         var comparison = survey ? default : new PracticeQuote.Comparison(actor, book, radius, candidate == null);
+        // 每次勘察只捕获一次人物通行能力。当前位置只作能力快照的起点。
+        var access = rule == null ? null : PathRequest.CreateMainWorld(actor.Base, home, rule.WalkOnWater,
+            rule.WalkOnBlocks, rule.WalkOnLava, 0);
         int residence = actor.sect?.data.ResidenceTileID ?? -1;
         WorldTile best = null;
         var paused = WorkClock.Blocked(actor.Base, typeof(TrainingPlan), out int failed);
@@ -34,32 +40,29 @@ public static class CultivationEnvironmentService
 
         void Consider(WorldTile tile)
         {
-            if (tile == null || !IsCurrentOrAdjacentRegion(home, tile)) return;
+            if (tile == null || (tile.pos - home.pos).sqrMagnitude > SearchRadius * SearchRadius) return;
             if (paused == WorkClock.Hold.Route && tile.tile_id == failed) return;
             if (rule != null)
             {
                 if (!CanUse(actor, rule, tile)) return;
+                if (tile != actor.Base.current_tile &&
+                    !PortalAwarePathGenerator.CanEnterTarget(access, PathTileSnapshot.Capture(tile))) return;
             }
             else if (!CanMeditateOutside(actor.Base, tile) && (tile != home ||
                 actor.Base.getHomeBuilding()?.current_tile != tile || tile.isOnFire())) return;
-            if (Vector2Int.Distance(home.pos,tile.pos) > SearchRadius) return;
+            float travel = (float)trip.Days(tile.pos);
             float score;
             if (survey)
             {
-                if (!IsCandidateUsable(actor, rule, tile)) return;
-                float match = rule.ResolveQuality(actor, tile);
-                if (match <= 0) return;
-                var resource = new CultivationResourceContext(actor,tile.x,tile.y,radius);
-                float available = rule.Resource.GetAvailable(in resource);
-                if (available <= 0) return;
-                // 同一份资源换算与场地倍率，缺料与不当时的场所降低初学选中率。
-                score = match * Mathf.Clamp01(rule.MultiplierAt(actor, tile, match)) *
-                    Mathf.Clamp01(PracticeQuote.Demand(available,rule.ResourcePerWakan,1,1)/6);
+                score = Support(actor, rule, tile, radius, stay,
+                    travel);
+                if (score <= 0) return;
             }
             else
             {
-                var quote = comparison.Evaluate(tile);
-                if (quote.Method == null) return;
+                var quote = comparison.Evaluate(tile, travel: travel);
+                // 基础回退保证在岗者可维持修炼，但不能冒充一本尚未改修的书的收益。
+                if (quote.Method == null || candidate != null && quote.Book != candidate) return;
                 score = quote.Score / (1 + CultivationField.Pressure(tile,
                     quote.Method.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan, quote.Stock));
             }
@@ -71,6 +74,11 @@ public static class CultivationEnvironmentService
             best = tile;
         }
 
+        if (!survey && candidate == null)
+        {
+            int saved = WorkClock.Recall(actor.Base, book?.GetCultivateMethod());
+            if ((uint)saved < (uint)WorldWakanService.TileCount) Consider(World.world.tiles_list[saved]);
+        }
         Consider(home);
         if (home != actor.Base.current_tile) Consider(actor.Base.current_tile);
         if (residence >= 0 && residence < WorldWakanService.TileCount) Consider(World.world.tiles_list[residence]);
@@ -84,6 +92,25 @@ public static class CultivationEnvironmentService
             CultivationField.Explore(home.zone, Consider, !survey && GrowthOutlook.Read(actor).Mismatch);
         quality = found;
         return best;
+    }
+
+    /// <summary>勘察、授业及驻地比较只读已知地块。基础法没有地形门槛，不给额外的地利分。</summary>
+    internal static float Support(ActorExtend actor, CultivationEnvironmentRule rule, WorldTile tile, int radius,
+        float stay, float travel = 0)
+    {
+        if (rule?.Resource == null || !IsCandidateUsable(actor, rule, tile)) return 0;
+        var resource = new CultivationResourceContext(actor, tile.x, tile.y, radius);
+        float available = rule.Resource.GetAvailable(in resource);
+        if (available <= 0) return 0;
+        float match = rule.AtStock(actor, tile, available, true);
+        if (match <= 0) return 0;
+        float price = rule.Price(match, 0, rule.Load?.Invoke(actor) ?? 0);
+        float rate = rule.MultiplierAt(actor, tile, match);
+        float capacity = PracticeQuote.Value(available, price,
+            PracticeQuote.Demand(available, price, rate, 1), stay, travel,
+            tile.isOnFire() || tile.Type.damage_units ? .5f : 0);
+        return match * Mathf.Clamp01(capacity / 6) /
+            (1 + CultivationField.Pressure(tile, rule.Resource, available));
     }
 
     /// <summary>当前位置也需通过地形和归属检查。合法露天地点可以回退为基础吐纳。</summary>
@@ -143,14 +170,4 @@ public static class CultivationEnvironmentService
         if (tile.isOnFire() && !actor.Base.isImmuneToFire() && !rule.AllowDamagingTerrain) return false;
         return true;
     }
-
-    /// <summary>限制搜索在当前地理区域和直接相邻区域内。</summary>
-    private static bool IsCurrentOrAdjacentRegion(WorldTile origin, WorldTile candidate)
-    {
-        MapRegion originRegion = origin.region;
-        MapRegion candidateRegion = candidate.region;
-        if (originRegion == null || candidateRegion == null || originRegion == candidateRegion) return true;
-        return originRegion.neighbours.Contains(candidateRegion);
-    }
-
 }

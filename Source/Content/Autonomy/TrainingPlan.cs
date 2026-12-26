@@ -7,12 +7,19 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>个人今年预留的修行时间。只在选择工作和实际闭关时读取，意向不发放收益。</summary>
 internal readonly struct TrainingPlan
 {
+    /// <summary>同一班次内稳定，保留五班中的两个普通岗位机会。</summary>
+    internal static bool Routine(long id, double today) =>
+        ((long)Math.Floor(today / WorldCalendar.ShiftDays) + id) % 5 is 0 or 2;
+
     /// <summary>按本人错开的年度编号，避免全城元旦一起闭关。</summary>
     private readonly int year;
     /// <summary>本人本年已经坐定的日数，包含到场后发现缺灵的时间。</summary>
     private readonly float worked;
     /// <summary>按身份、境界与寿命估计的年度投入。</summary>
     private readonly float budget;
+    /// <summary>按本人本年的真实投入推算本次可持续的日数，只用于安排，不预支收入。</summary>
+    internal float Horizon => Math.Clamp(budget - worked, TimeScales.DaysPerMonth, 3 * TimeScales.DaysPerMonth);
+
     /// <summary>本月是否倾向主动闭关。</summary>
     internal readonly bool Wants;
     /// <summary>已经明显落后于年度计划。</summary>
@@ -29,7 +36,8 @@ internal readonly struct TrainingPlan
         bool devoted = actor.hasTrait(ActorTraits.Cultivator.id);
         budget = Math.Min(270, (devoted ? 150 : 60) + 24 * level + (outlook.Urgent ? 90 : 0));
         double due = budget * (today / 360 - year);
-        Behind = due - worked >= 20;
+        // 给出发与准备用一个班次的提前量。越过月界仍须通过目标竞争。
+        Behind = due - worked >= 20 - WorldCalendar.ShiftDays;
         var choice = new FortuneSample(World.world.map_stats.life_dna, 0, actor.id,
             (long)(today / TimeScales.DaysPerMonth), 0x534954, 0);
         Wants = Behind || worked < budget && choice.Unit() < (devoted ? .8 : .25);
@@ -44,7 +52,7 @@ internal readonly struct TrainingPlan
     }
 
     /// <summary>只在已有进展时原地续期，不在空地上消耗整年。</summary>
-    internal bool Continue(float current) => Behind && budget - worked - current >= TimeScales.DaysPerMonth;
+    internal bool Continue(float current) => Wants && budget - worked - current >= TimeScales.DaysPerMonth;
 
     /// <summary>高危行动让位于脱险和恢复，不按状态持续时间反复预约闭关。</summary>
     internal static WorkClock.Hold Barrier(Actor actor)

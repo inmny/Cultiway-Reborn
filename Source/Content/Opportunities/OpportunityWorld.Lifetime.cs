@@ -212,9 +212,17 @@ internal sealed partial class OpportunityWorld
             if (site != null && (site.HasItem || !site.Closed) && (Finds.Count >= 64 || drop == null)) continue;
             var gate = room.EntranceId > 0 ? World.world.buildings.get(room.EntranceId) : null;
             bool remains = room.Resources.Values.Any(r => !r.Depleted);
+            // 只有直接连到主图的实例才向锚点归还剩余的本地灵源。销毁失败或重试不发放。
+            float remaining = room.Layer?.Parent > 0 ? 0 :
+                Math.Max(0, room.Settlement?.SpringWakan ?? room.Layer?.Available ?? 0);
             bool hadOwner = room.HasSectOwner;
             int prior = manager.Count;
             if (!manager.Destroy(room.InstanceId)) continue;
+            if (remaining > 0 && ground != null)
+            {
+                var returned = Combat.SkillV4.SpiritFlow.Deposit(ground.tile_id, remaining, 1);
+                Core.Testing.ExperimentSession.Current?.Add("training.retired", returned.Dirty);
+            }
             Evolution.Retired += prior - manager.Count;
             Evolution.Rescued += occupants.Length;
             Lifetimes.Remove(room.InstanceId);

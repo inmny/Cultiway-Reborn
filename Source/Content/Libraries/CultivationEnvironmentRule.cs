@@ -25,6 +25,8 @@ public sealed class CultivationEnvironmentRule
 
     /// <summary>返回地块的 0..1 环境质量；零表示只能作为无合适地点时的回退位置。</summary>
     public CultivationTileQualityResolver GetTileQuality;
+    /// <summary>足下与邻域提供的地貌特征。多个特征等权合参，独立于落脚许可。</summary>
+    internal SiteAspect Landscape;
 
     /// <summary>可借用的天然条件，在同一次选址和到场结算中读取。</summary>
     internal SpiritVeins.SiteBenefit? Benefit;
@@ -37,6 +39,36 @@ public sealed class CultivationEnvironmentRule
 
     /// <summary>获得一点灵气需要消耗的资源量；浊气使用全局折算率。</summary>
     public float ResourcePerWakan = 1f;
+
+    /// <summary>有限资源浓度达到半饱和所需的余额。零表示品质不依赖库存。</summary>
+    internal float Concentration;
+
+    /// <summary>有副产物的来源按人物承受情况限制折价。</summary>
+    internal Func<ActorExtend, float> Load;
+
+    /// <summary>把整个实际采集范围的浓度与地表品质结合，不能把地表当库存。</summary>
+    internal float AtStock(ActorExtend actor, WorldTile tile, float stock, bool preview = false)
+    {
+        float quality = Landscape == 0 ? 0 : preview ? CultivationField.Preview(tile, Landscape) :
+            CultivationField.Quality(tile, Landscape);
+        if (GetTileQuality != null) quality = Math.Max(quality, Math.Clamp(GetTileQuality(actor, tile), 0, 1));
+        if (Concentration > 0 && stock > 0) quality = Math.Max(quality, stock / (stock + Concentration));
+        if (Benefit is not { } benefit) return quality;
+        float strength = SpiritVeins.WonderField.Strength(tile, benefit);
+        return Math.Max(quality, strength) + .25f * strength;
+    }
+
+    /// <summary>成本只折减基础损耗，最少保留原损耗的十分之一。数值变化不累乘上次报价。</summary>
+    internal static float Conversion(float price, float quality, float mastery, float pressure)
+    {
+        if (price <= 1) return price;
+        float usable = Math.Clamp(quality, 0, 1) * (.75f + .25f * Math.Clamp(mastery / 100, 0, 1)) *
+            (1 - Math.Clamp(pressure, 0, 1));
+        return 1 + (price - 1) * (1 - .9f * usable);
+    }
+
+    internal float Price(float quality, float mastery, float pressure) => Concentration > 0
+        ? Conversion(ResourcePerWakan, quality, mastery, pressure) : ResourcePerWakan;
 
     /// <summary>资源结算后执行的风险、残留物或其他临时效果。</summary>
     public CultivationEnvironmentTickAction AfterSettlement;
@@ -62,11 +94,10 @@ public sealed class CultivationEnvironmentRule
     /// <summary>基础环境归一化到 0..1，匹配的奇观可把质量额外提高至 1.25。</summary>
     public float ResolveQuality(ActorExtend actor, WorldTile tile)
     {
-        if (tile == null || GetTileQuality == null) return 0f;
-        float quality = UnityEngine.Mathf.Clamp01(GetTileQuality(actor, tile));
-        if (Benefit is not { } benefit) return quality;
-        float strength = SpiritVeins.WonderField.Strength(tile, benefit);
-        return Math.Max(quality, strength) + .25f * strength;
+        if (tile?.Type == null) return 0;
+        if (Concentration <= 0 || Resource == null) return AtStock(actor, tile, 0);
+        var context = new CultivationResourceContext(actor, tile.x, tile.y, CultivationField.Radius(actor));
+        return AtStock(actor, tile, Resource.GetAvailable(in context));
     }
 
     /// <summary>取日华为正、月华为负。零表示只使用原地表倍率。</summary>

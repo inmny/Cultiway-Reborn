@@ -510,15 +510,16 @@ public static class CultibookRuleComposer
         foreach (var method in Manager.CultivateMethodLibrary.list)
         {
             if (!IsMethodAvailable(method, context.Creator)) continue;
+            var rule = method.EnvironmentRule;
+            float quality = rule == null ? 1 : CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, rule);
             if (primer)
             {
                 // 缺少活跃来源的事件法不作为首选；已参战、任职者可凭真实条件入门。
                 if (!method.Handles(CultivationTriggerKind.ActiveTick) &&
                     PracticeQuote.Opportunity(context.Creator, method) <= 0) continue;
-                if (method.EnvironmentRule != null &&
-                    CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, method.EnvironmentRule) <= 0) continue;
+                if (quality <= 0) continue;
             }
-            double score = ScoreMethod(method, context) + (method == preferred ? 2 : 0) + (method == current ? 1 : 0);
+            double score = ScoreMethod(method, context, quality) + (method == preferred ? 2 : 0) + (method == current ? 1 : 0);
             if (score <= 0) continue;
             double ticket = -Math.Log(1 - random.NextDouble()) / score;
             if (ticket >= best) continue;
@@ -541,8 +542,12 @@ public static class CultibookRuleComposer
         return method.CanCultivate == null || method.CanCultivate(creator);
     }
 
-    private static float ScoreMethod(CultivateMethodAsset method, CultibookRuleContext context)
+    private static float ScoreMethod(CultivateMethodAsset method, CultibookRuleContext context, float quality)
     {
+        // 初学时不假设已掌握本书。保留罕见来源的机会，低供给地区不再和优质修炼地等价。
+        if (method.EnvironmentRule is { } rule && method.TriggerKinds == CultivationTriggerKind.ActiveTick)
+            return CultivateMethods.ResolveEnvironmentalSelectionScore(context.Creator, rule, quality) *
+                (.15f + .85f * Mathf.Clamp01(quality));
         var efficiency = Mathf.Max(0f, method.GetMethodMultiplier?.Invoke(context.Creator) ?? 1f);
         return efficiency + Mathf.Max(0f, method.GetSelectionScore?.Invoke(context.Creator) ?? 0f) +
             6 * PracticeQuote.Opportunity(context.Creator, method);

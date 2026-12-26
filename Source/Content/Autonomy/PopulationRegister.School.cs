@@ -24,7 +24,17 @@ internal static partial class PopulationRegister
             /// <summary>导师本人掌握的深度。</summary>
             internal readonly float Depth = actor.GetExtend().GetMainCultibookMastery();
             /// <summary>每位导师每轮只读一次近期亲练情况，不逐学员读取人物。</summary>
-            private readonly float evidence = GrowthOutlook.Evidence(actor.GetExtend());
+            private readonly float evidence = LocalSupply(actor);
+
+            /// <summary>本地教学同时参考导师亲练和当下课址，只在导师登记时读取地块。</summary>
+            private static float LocalSupply(Actor teacher)
+            {
+                var person = teacher.GetExtend();
+                var rule = person.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule;
+                if (!person.HasCultisys<Components.Xian>() || ModClass.I.SubWorldManager?.IsAway(teacher) == true) return 0;
+                return GrowthOutlook.Evidence(person) + .35f * CultivationEnvironmentService.Support(
+                    person, rule, teacher.current_tile, CultivationField.Radius(person), 30);
+            }
             /// <summary>本月还可以教的人数。</summary>
             internal int Left = Seats;
 

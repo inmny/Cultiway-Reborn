@@ -21,6 +21,26 @@ internal sealed class WorkClock
     private long identity;
     private object action;
     private int generation;
+    /// <summary>出发前已经尝试过快捷移动，下一次接续同一行程。任务结束立即释放。</summary>
+    private int prepared = -1;
+
+    internal static void Prepare(Actor actor, int tile)
+    {
+        var clock = clocks.GetValue(actor, Create);
+        clock.identity = actor.id;
+        clock.generation = Core.Performance.SimulationTime.Generation;
+        clock.action = null;
+        clock.prepared = tile;
+    }
+
+    internal static bool TakePrepared(Actor actor)
+    {
+        if (!clocks.TryGetValue(actor, out var clock) || clock.prepared < 0) return false;
+        int tile = clock.prepared;
+        clock.prepared = -1;
+        return clock.identity == actor.id && clock.generation == Core.Performance.SimulationTime.Generation &&
+            actor.beh_tile_target?.tile_id == tile;
+    }
 
     /// <summary>最近一次工作受阻的原因。原任务的进度与重试条件互不覆盖。</summary>
     internal enum Hold { None, Food, Injury, Battle, Movement, Away, Terrain, Supply, Route }
@@ -32,6 +52,7 @@ internal sealed class WorkClock
     internal static void Defer(Actor actor, object job, Hold reason, int tile, double days)
     {
         var clock = clocks.GetValue(actor, Create);
+        if (clock.preferred.Tile == tile) clock.preferred = default;
         clock.blocked = (job, actor.id, Core.Performance.SimulationTime.Generation, tile,
             WorldCalendar.Today + days, reason);
         Testing.SimulationLab.Active?.Session.Add("work.blocked." + reason);
@@ -49,12 +70,34 @@ internal sealed class WorkClock
         return state.Reason;
     }
 
+    /// <summary>一名活动者只保留最近确认收入的一个地点。不持有地块或人物的强引用。</summary>
+    private (object Kind, long Owner, int Map, int Tile, double Time) preferred;
+
+    /// <summary>只有真实交割可以更新成功地点。</summary>
+    internal static void Remember(Actor actor, object kind)
+    {
+        if (actor.current_tile == null || kind == null) return;
+        clocks.GetValue(actor, Create).preferred = (kind, actor.id, Core.Performance.SimulationTime.Generation,
+            actor.current_tile.tile_id, WorldCalendar.Today);
+    }
+
+    /// <summary>跨界和退避期间不得复用原线索，候选仍需复核现场。</summary>
+    internal static int Recall(Actor actor, object kind)
+    {
+        if (kind == null || !clocks.TryGetValue(actor, out var clock)) return -1;
+        var point = clock.preferred;
+        if (point.Kind != kind || point.Owner != actor.id || point.Map != Core.Performance.SimulationTime.Generation) return -1;
+        double age = WorldCalendar.Today - point.Time;
+        return age >= 0 && age < 360 ? point.Tile : -1;
+    }
+
     /// <summary>离场时连同空间内的位置一起归还。</summary>
     internal static void Depart(Actor actor)
     {
         if (!clocks.TryGetValue(actor, out var clock)) return;
         clock.Reset();
         clock.blocked = default;
+        clock.preferred = default;
     }
 
     private WorkClock(Actor actor) => actor.ai.subscribeToTaskSwitch(Reset);
@@ -65,6 +108,7 @@ internal sealed class WorkClock
     private void Reset()
     {
         action = null;
+        prepared = -1;
         progress = null;
     }
 

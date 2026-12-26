@@ -2,6 +2,9 @@
 var unit=person.Base;
 person.GetCultisys<Xian>().level=0;person.MarkCultiwayStatsDirty();unit.setStatsDirty();unit.updateStats();
 var plan=T("Autonomy.TrainingPlan");
+var routine=plan.GetMethod("Routine",F);
+bool Reserved(double d)=>(bool)routine.Invoke(null,new object[]{unit.id,d});
+Check(Enumerable.Range(0,5).Count(i=>Reserved(i*3.75))==2&&Reserved(.25)==Reserved(3),"轮值不同步");
 var outlook=Activator.CreateInstance(T("GrowthOutlook"));
 object Intent()=>Activator.CreateInstance(plan,F,null,new object[]{unit,0,outlook},null);
 WorldCalendar.SetDaySeconds(.1f);

@@ -64,7 +64,12 @@ public static class TileTools
     /// </summary>
     public static bool IsWater(this WorldTile tile)
     {
-        var terrainId = tile.main_type.id;
+        return IsWaterTerrain(tile.main_type.id);
+    }
+
+    /// <summary>主图与本地格网共用同一原版水域分类。</summary>
+    internal static bool IsWaterTerrain(string terrainId)
+    {
         return terrainId == ST.deep_ocean || 
                terrainId == ST.close_ocean || 
                terrainId == ST.shallow_waters;

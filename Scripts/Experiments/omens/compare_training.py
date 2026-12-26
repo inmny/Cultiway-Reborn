@@ -109,6 +109,16 @@ def collect(root, measured):
     if c.get('clock.months') != round(measured['years'] * 12):
         raise ValueError('月界不同 ' + str(root))
     measured['window'], measured['waits'] = milestones(records, measured['years'])
+    measured['journeys'] = {name: c.get('training.' + name, 0) for name in
+                            ('depart', 'arrive', 'approach', 'first', 'latency')}
+    for field in ('productive', 'income'):
+        prefix = 'training.' + field + '.'
+        measured[field] = {k[len(prefix):]: v for k, v in c.items() if k.startswith(prefix)}
+    if measured['productive']:
+        if abs(sum(measured['productive'].values()) + c.get('training.empty', 0) - sum(work.values())) > .01:
+            raise ValueError('实收日和空等日不平 ' + str(root))
+        if abs(sum(measured['income'].values()) - sum(gains.values())) > .01:
+            raise ValueError('各途径收入与主辅修账不平 ' + str(root))
     measured['evidence'] = {k: v for k, v in c.items() if k.startswith(('training.', 'work.blocked.'))}
     measured['stageYears'] = stage_years
     measured['stageDays'] = {str(i): c.get(f'training.stage.{i}', 0) for i in range(5)}
@@ -159,6 +169,11 @@ def summarize(samples, catalog=()):
                   medianP95=statistics.median(s['p95'] for s in samples), population=total('population'),
                   active=total('yearsQi'), switched=total('changed'), continued=total('continued'),
                   interrupted=total('interrupted'), recovered=total('recovered'), gc=total('gc'))
+    journey = sum((Counter(x['journeys']) for x in samples), Counter())
+    result['firstDays'] = ratio(journey['latency'], journey['first'])
+    result['approachDays'] = ratio(journey['approach'], journey['arrive'])
+    result['perHundredDays'] = ratio(100 * total('layers'), total('daysQi'))
+    result['mainIncome'] = sum(x['income'].get('main', 0) for x in samples) if any(x['income'] for x in samples) else None
     result['window'] = sum((Counter(x['window']) for x in samples), Counter())
     waits = [w for x in samples for w in x['waits']]
     result['medianWait'] = statistics.median(waits) if waits else None
@@ -186,6 +201,19 @@ def summarize(samples, catalog=()):
     return result
 
 
+def check_pair(folder, name):
+    """旧实验两侧都未记录初始化时仍能复算。新实验必须等身份、等脚点、等初始等待。"""
+    target = folder.parent / name
+    pair = compare(folder, target)
+    if (folder / 'start.json').exists() or (target / 'start.json').exists():
+        initial = read(folder / 'start.json')
+        if not initial or initial != read(target / 'start.json'):
+            raise ValueError('配对人物初始位置或等待不同 ' + str(target))
+    if pair['before']['steps'] != pair['after']['steps']:
+        raise ValueError('同参数模拟步数不同 ' + str(target))
+    return pair
+
+
 def matrix(root):
     """遍历种子、条件和改前改后三层目录。拒绝不同原档或重复条件。"""
     pairs = []
@@ -193,11 +221,9 @@ def matrix(root):
     interim = []
     seen = set()
     for folder in sorted(root.glob('*/*/pre')):
-        pair = compare(folder, folder.parent / 'post')
+        pair = check_pair(folder, 'post')
         for phase, rel in [('before', 'pre'), ('after', 'post')]:
             collect(folder.parent / rel, pair[phase])
-        if pair['before']['steps'] != pair['after']['steps']:
-            raise ValueError('同参数模拟步数不同 ' + str(folder))
         plan = pair['before']['plan']
         key = (plan['seed'], plan['daySeconds'], plan['speed'])
         if key in seen or pairs and pairs[0]['before']['inputs'] != pair['before']['inputs']:
@@ -206,13 +232,13 @@ def matrix(root):
         pairs.append(pair)
         checkpoint = folder.parent / 'mid'
         if checkpoint.exists():
-            partial = compare(folder, checkpoint)
+            partial = check_pair(folder, 'mid')
             if partial['before']['steps'] != partial['after']['steps']:
                 raise ValueError('中期模拟步数不同')
             interim.append(collect(checkpoint, partial['after']))
         supplement = folder.parent / 'opt'
         if supplement.exists():
-            alternative = compare(folder, supplement)
+            alternative = check_pair(folder, 'opt')
             optimized.append(collect(supplement, alternative['after']))
     if not pairs:
         raise ValueError('没有成对的输入')

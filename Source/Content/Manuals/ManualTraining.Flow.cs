@@ -110,7 +110,7 @@ internal static partial class ManualTraining
     }
 
     internal static float Efficiency(ActorExtend person) =>
-        person.TryGetComponent(out ActorCultibookState state) && state.Notes != null &&
+        person.TryGetComponent(out ActorCultibookState state) &&
         state.MainCultibook?.Pattern != null && person.HasCultisys<Xian>()
             ? new ManualFlow(person,state.MainCultibook,state).Intensity : 1;
 

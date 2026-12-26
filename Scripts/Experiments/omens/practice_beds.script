@@ -43,4 +43,32 @@ Call(stories,"UpdateDomain",manager,room,sect);
 var dispatched=(IDictionary)Read(stories,"travelling");
 Check(dispatched.Contains(far.id)&&!dispatched.Contains(near.id),
  "未优先派遣短缺者。派出 "+dispatched.Count+" 人，近 "+dispatched.Contains(near.id)+"，远 "+dispatched.Contains(far.id));
-return new{near=near.id,far=far.id,sect=sect.getID(),visiting=dispatched[far.id]};
+// 在已入境的掌门脚下暂置当地水域。仅调用灵泉收款端，主图同号格不得扣款。
+var leader=World.world.units.get((long)Read(state,"Founder"));
+var owner=leader.GetExtend();
+var visitors=(IDictionary)Read(manager,"visitors");
+var local=(Entity)Read(visitors[leader.id],"Local");
+var movement=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+object[] values={null};get.Invoke(local,values);
+int index=(int)Read(values[0],"CurrentTileIndex");
+var grid=Read(room,"Grid");
+var original=Call(grid,"GetTile",index);
+var water=Activator.CreateInstance(original.GetType());
+Put(water,"MainAssetId",TileLibrary.shallow_waters.id);
+var book=CultibookRuleComposer.CreateDraft(owner);book.CultivateMethodId=CultivateMethods.WaterMeditation.id;
+book.Lines=new byte[]{0,1,2};
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+owner.Master(book,40);owner.SetMainCultibook(book);owner.AddMainCultibookMastery(40);
+var groundId=leader.current_tile.tile_id;
+float clean=WorldWakanService.GetClean(groundId);
+owner.GetCultisys<Xian>().wakan=0;
+float receipt=0;
+try{
+ Call(grid,"SetTile",index,water);
+ receipt=(float)stories.GetType().GetMethod("Cultivate",F).Invoke(null,new object[]{leader,10f});
+ var notes=owner.GetComponent<ActorCultibookState>().Notes;
+ Check(receipt>0&&receipt<=10&&notes.Intake==book.CultivateMethodId&&notes.Current.Months>0,"洞内未练本门");
+ Check(WorldWakanService.GetClean(groundId)==clean,"误扣主图库存");
+}finally{Call(grid,"SetTile",index,original);}
+return new{near=near.id,far=far.id,sect=sect.getID(),visiting=dispatched[far.id],receipt,clean};

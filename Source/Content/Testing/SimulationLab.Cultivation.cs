@@ -9,6 +9,44 @@ namespace Cultiway.Content.Testing;
 
 public sealed partial class SimulationLab
 {
+    /// <summary>仅实验跟踪从选址到首笔实收。弱引用不延长人物寿命，复用对象时重新核对身份。</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Actor, Arrival> trips = new();
+
+    private sealed class Arrival
+    {
+        internal long Owner;
+        internal double Started;
+        internal bool Waiting, Reached;
+    }
+
+    /// <summary>实际开始选址才登记。任务重选不会将上次路程计入新的工作。</summary>
+    internal void DepartForWork(Actor unit)
+    {
+        var visit = trips.GetValue(unit, static _ => new Arrival());
+        visit.Owner = unit.id;
+        visit.Started = WorldCalendar.Today;
+        visit.Waiting = true;
+        visit.Reached = false;
+        Session.Add("training.depart");
+    }
+
+    /// <summary>抵达与实际收入各记录一次，便于分离准备耗时。</summary>
+    internal void ArriveAtWork(Actor unit, bool paid = false)
+    {
+        if (!trips.TryGetValue(unit, out var visit) || visit.Owner != unit.id || !visit.Waiting) return;
+        double elapsed = Math.Max(0, WorldCalendar.Today - visit.Started);
+        if (!visit.Reached)
+        {
+            visit.Reached = true;
+            Session.Add("training.arrive");
+            Session.Add("training.approach", elapsed);
+        }
+        if (!paid) return;
+        visit.Waiting = false;
+        Session.Add("training.first");
+        Session.Add("training.latency", elapsed);
+    }
+
     /// <summary>只在实验期间按真实到岗日数记账。按功法归组，不逐居民保留流水。</summary>
     internal void PracticeTime(ActorExtend actor, CultivateMethodAsset used, double days, float gained, CultibookAsset operated)
     {
@@ -22,6 +60,12 @@ public sealed partial class SimulationLab
         Session.Add("training.earned." + used.id, gained);
         if (main != null) Session.Add("training.plan." + main.id + "." + kind, days);
         if (gained <= 0) Session.Add("training.empty", days);
+        else
+        {
+            ArriveAtWork(actor.Base, true);
+            Session.Add("training.productive." + kind, days);
+            Session.Add("training.income." + kind, gained);
+        }
     }
 
     /// <summary>起课只计一次。授课人和书分别记录，避免将课次当成学员人数。</summary>

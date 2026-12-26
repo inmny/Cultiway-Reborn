@@ -1,6 +1,7 @@
 using System;
 using ai.behaviours;
 using Cultiway.Const;
+using Cultiway.Core;
 using Cultiway.Content.Autonomy;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
@@ -37,9 +38,14 @@ public class BehXianCultivate : BehCityActor
         var owner = person.GetExtend();
         ref var xian = ref owner.GetCultisys<Xian>();
         person.data.get(ContentActorDataKeys.CultivateDays, out float rest, 0f);
-        if (rest <= 0) rest = (xian.CurrLevel + 1) * TimeScales.DaysPerMonth;
+        if (rest <= 0)
+        {
+            var schedule = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
+            rest = Math.Min(schedule.Horizon, (xian.CurrLevel + 1) * TimeScales.DaysPerMonth);
+        }
         var reason = TrainingPlan.Barrier(person);
         if (reason != WorkClock.Hold.None) return Interrupt(person, reason);
+        Testing.SimulationLab.Active?.ArriveAtWork(person);
         float rate = Testing.SimulationLab.Rate("wait", person);
         float days = Math.Min(rest, (float)WorkClock.TakeDays(person, step, rest / rate) * rate);
         rest -= days;
@@ -68,7 +74,11 @@ public class BehXianCultivate : BehCityActor
         if (person.isAlive() && rest > .0001f && (xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f || ManualTraining.CanStudy(owner)))
         {
             person.data.set(ContentActorDataKeys.CultivateDays, rest);
-            float interval = Math.Min(5f, rest) * TimeScales.SecPerDay / rate;
+            // 对齐原日历班次。到期仍以真实经过时间核算，最后一段不超过剩余天数。
+            double today = WorldCalendar.Today;
+            double until = (Math.Floor(today / WorldCalendar.ShiftDays) + 1) * WorldCalendar.ShiftDays - today;
+            if (until < .001) until += WorldCalendar.ShiftDays;
+            float interval = (float)Math.Min(until, rest / rate) * TimeScales.SecPerDay;
             person.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(person, interval);
             ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
             return BehResult.RepeatStep;

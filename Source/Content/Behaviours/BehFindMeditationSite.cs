@@ -9,6 +9,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
 {
     public override BehResult execute(Actor actor)
     {
+        Testing.SimulationLab.Active?.DepartForWork(actor);
         Building home = actor.getHomeBuilding();
         if (home != null && !home.isUsable()) home = null;
         WorldTile origin = home?.current_tile ?? actor.current_tile;
@@ -53,6 +54,7 @@ internal sealed class BehMeditationShelter : BehCityActor
 
     public override BehResult execute(Actor actor)
     {
+        Testing.SimulationLab.Active?.DepartForWork(actor);
         if (actor.beh_building_target is { } home)
             return home.isUsable() && (!enter || !home.current_tile.isOnFire()) ? action.execute(actor) : BehResult.Stop;
         if (enter && !CultivationEnvironmentService.CanMeditateOutside(actor, actor.current_tile)) return BehResult.Stop;

@@ -135,14 +135,33 @@ internal sealed partial class SubWorldSimulation
     {
         ActorExtend member = actor.GetExtend();
         if (!member.HasCultisys<Xian>()) return 0;
+        var method = CultivateMethods.Standard;
+        var main = member.GetMainCultibook()?.GetCultivateMethod();
+        var worlds = ModClass.I.SubWorldManager;
+        float rate = 1;
+        // 泉水只承担可由净灵驱动且无额外地表作用的途径。没有当地来源时照常走基础法。
+        if (main?.EnvironmentRule is { } rule && rule.Landscape != 0 &&
+            rule.Resource == CultivationResources.WorldWakan && rule.AfterSettlement == null &&
+            worlds.TryGetVisitor(actor.id, out long id, out long local) && worlds.TryGet(id, out var room) &&
+            room.TryGetActor(local, out var body))
+        {
+            int tile = body.GetComponent<SubWorldMovement>().CurrentTileIndex;
+            float quality = CultivationField.LocalQuality(room.Grid, tile, rule.Landscape);
+            float strength = rule.GetMultiplier(member, quality);
+            if (strength >= 1)
+            {
+                method = main;
+                rate = strength;
+            }
+        }
         float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
         if (received > 0)
         {
-            CultivateMethods.RecordExternal(member, CultivateMethods.Standard, received);
+            CultivateMethods.RecordExternal(member, method, received);
             // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
             if (member.GetMainCultibook() != null)
-                ManualTraining.Practice(member, received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6,
-                    CultivateMethods.Standard);
+                ManualTraining.Practice(member, received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6 * rate,
+                    method);
             Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
         }
         return received;

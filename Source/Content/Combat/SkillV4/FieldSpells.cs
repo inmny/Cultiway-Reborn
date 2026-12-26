@@ -121,7 +121,11 @@ internal static class SpiritFlow
     {
         if (cell < 0 || amount <= 0) return default;
         float dirty = amount * Mathf.Clamp01(dirtyRatio);
-        return (WorldWakanService.AddClean(cell, amount - dirty), dirty > 0 ? WorldWakanService.AddDirty(cell, dirty) : 0);
+        float pure = WorldWakanService.AddClean(cell, amount - dirty);
+        float haze = dirty > 0 ? WorldWakanService.AddDirty(cell, dirty) : 0;
+        if (haze >= CultivationResources.DeathDirtyWakanYield / 4 && cell < WorldWakanService.TileCount)
+            CultivationField.Invalidate(World.world.tiles_list[cell]?.zone);
+        return (pure, haze);
     }
 
     internal static float Take(int cell, float limit, bool surplus = true)

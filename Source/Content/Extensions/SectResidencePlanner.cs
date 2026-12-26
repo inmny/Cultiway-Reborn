@@ -69,6 +69,7 @@ public static class SectResidencePlanner
         var book = owner.GetMainCultibook();
         var practice = book?.Pattern;
         var rule = book?.GetCultivateMethod()?.EnvironmentRule;
+        int reach = rule != null && owner.HasCultisys<Components.Xian>() ? CultivationField.Radius(owner) : 0;
         List<SectResidencePlan> plans = new();
         int radius = SectConst.ResidenceFoundingSearchZoneRadius;
         for (int x = originZone.x - radius; x <= originZone.x + radius; x++)
@@ -95,10 +96,7 @@ public static class SectResidencePlanner
                         foreach (var area in candidate.Zones)
                         {
                             var site = area.centerTile;
-                            if (!CultivationEnvironmentService.IsCandidateUsable(owner, rule, site)) continue;
-                            float quality = rule.ResolveQuality(owner, site);
-                            float rate = rule.MultiplierAt(owner, site, quality);
-                            match = Mathf.Max(match, Mathf.Clamp01(quality * rate));
+                            match = Mathf.Max(match, CultivationEnvironmentService.Support(owner, rule, site, reach, 90));
                         }
                         candidate.TotalScore += .1f * candidate.WakanScore * match;
                     }
