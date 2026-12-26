@@ -36,6 +36,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob MagicSpellResearcher { get; private set; }
     /// <summary>补齐同城生产所需材料。</summary>
     public static ActorJob DeliverMaterials { get; private set; }
+    /// <summary>换工时短暂外出寻材，不替换职业。</summary>
+    public static ActorJob PotionSearch { get; private set; }
     public static ActorJob HerbCollector { get; private set; }
     public static ActorJob ElixirCrafter { get; private set; }
     public static ActorJob ElixirFinder { get; private set; }
@@ -155,6 +157,9 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 
         DeliverMaterials.addTask(ActorTasks.DeliverMaterials.id);
         DeliverMaterials.addTask(ActorTasks.EndJob.id);
+        PotionSearch.addTask(ActorTasks.PotionSearch.id);
+        PotionSearch.addTask(ActorTasks.EndJob.id);
+
         HerbCollector.addTask(ActorTasks.RandomMove.id);
         HerbCollector.addTask(ActorTasks.LookForHerbs.id);
         HerbCollector.addTask(ActorTasks.EndJob.id);

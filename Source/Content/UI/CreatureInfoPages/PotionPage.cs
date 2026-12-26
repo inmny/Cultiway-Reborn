@@ -1,4 +1,5 @@
 using Cultiway.Content.ExternalPotions;
+using Cultiway.Content.Systems.Render;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;
 using UnityEngine;
@@ -12,7 +13,11 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private Actor actor;
     private long identity;
     private Text summary;
-    private Button choose, grant;
+    private Button choose, grant, brew, deposit;
+    /// <summary>按下时核对刚才看到的药瓶，避免其他人取走成品后改扣主材。</summary>
+    private PotionItem displayedBottle;
+    /// <summary>这一次交仓操作明确指定的随身实物。</summary>
+    private PotionItem shownItem;
     private Pathway selected;
     private int shownRank;
     private float refreshAt;
@@ -25,10 +30,15 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         var view = page.gameObject.AddComponent<PotionPage>();
         var root = UiLayout.Create(page.transform, "Potions", false, 240, 200, UiTheme.Current.Metrics.SpacingMd);
         view.summary = UiElements.CreateText(root.transform, "Summary", "", 240, 112, 8, TextAnchor.UpperLeft);
-        view.choose = UiElements.CreateIconTextButton(root.transform, "Path", UiIcons.Info, "", 185,
-            UiTheme.Current.Metrics.ControlMedium, view.Cycle);
-        view.grant = UiElements.CreateIconTextButton(root.transform, "Grant", UiIcons.Info, "", 185,
-            UiTheme.Current.Metrics.ControlMedium, view.Give);
+        var metrics = UiTheme.Current.Metrics;
+        var row = UiLayout.Create(root.transform, "Supplies", true, 240, metrics.ControlMedium, metrics.SpacingMd);
+        view.choose = UiElements.CreateButton(row.transform, "Path", "", 116, metrics.ControlMedium, view.Cycle);
+        view.deposit = UiElements.CreateIconTextButton(row.transform, "Deposit", PotionDropRenderSystem.Crystal,
+            T("Deposit"), 112, metrics.ControlMedium, view.Store);
+        row = UiLayout.Create(root.transform, "Medicine", true, 240, metrics.ControlMedium, metrics.SpacingMd);
+        view.brew = UiElements.CreateIconTextButton(row.transform, "Brew", PotionDropRenderSystem.Flask,
+            T("Brew"), 92, metrics.ControlMedium, view.Prepare);
+        view.grant = UiElements.CreateButton(row.transform, "Grant", "", 136, metrics.ControlMedium, view.Give);
     }
 
     /// <summary>同一人的刷新保留未确认的选择。</summary>
@@ -60,7 +70,22 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 
     private void Give()
     {
-        if (Bound) PotionWorld.Drink(actor, selected, shownRank, gift: true);
+        if (Bound && displayedBottle == PotionWorld.Book.Ready(actor.id, actor.city?.id ?? 0, selected, shownRank))
+            PotionWorld.Drink(actor, selected, shownRank, gift: true);
+        Refresh();
+    }
+
+    /// <summary>只制药，不自动服下。</summary>
+    private void Prepare()
+    {
+        if (Bound) PotionWorld.Brew(actor, selected, shownRank, keep: true);
+        Refresh();
+    }
+
+    /// <summary>每次只交还当前展示的一件物品。</summary>
+    private void Store()
+    {
+        if (Bound) PotionWorld.Deposit(actor, shownItem);
         Refresh();
     }
 
@@ -75,10 +100,17 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         string path = T(selected.ToString());
         choose.interactable = p == null;
         UiElements.SetButtonLabel(choose, path + "  " + T(p == null ? "Choose" : "Fixed"));
+        var book = PotionWorld.Book;
+        long city = actor.city?.id ?? 0;
+        displayedBottle = book.Ready(actor.id, city, selected, shownRank);
+        shownItem = book.Held(actor.id, selected, shownRank, true) ?? book.Held(actor.id, selected, shownRank, false);
+        if (shownItem == null && book.Packs.TryGetValue(actor.id, out var bag)) shownItem = bag[0];
+        deposit.interactable = shownItem != null && city > 0 && PotionWorld.Present(actor);
+        brew.interactable = shownRank >= PotionLedger.Last && PotionWorld.CanBrew(actor, selected, shownRank);
         grant.interactable = block == null;
         string drug = shownRank < PotionLedger.Last ? "" : T(selected.ToString() + shownRank + ".Name");
         UiElements.SetButtonLabel(grant, shownRank < PotionLedger.Last ? T("Limit") :
-            string.Format(T("Grant"), shownRank, drug));
+            string.Format(T(displayedBottle == null ? "Grant" : "Drink"), shownRank, drug));
         string text = p == null ? T("Start") : string.Format(T("State"), p.Rank,
             T(selected.ToString() + p.Rank + ".Name"), p.Digestion, (int)p.Balance(PotionWorld.Now), p.Capacity);
         if (p == null) text += "\n" + T(selected + "9") + "  " + T(selected + "9.Help");
@@ -92,11 +124,17 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             var (first, second) = PotionFormula.For(actor, selected, shownRank);
             int stock = PotionWorld.Book.Stock(actor.city?.id ?? 0, selected, shownRank);
             text += "\n" + string.Format(T("Stock"), drug, stock);
-            if (stock == 0) text += "\n" + T(selected + ".Source");
+            if (displayedBottle != null) text += "  " + T(displayedBottle == shownItem ? "Held" : "Shelf") + displayedBottle.Serial;
+            else if (!book.HasMaterial(actor.id, city, selected, shownRank)) text += "\n" + T(selected + ".Source");
             text += "\n" + Supply(first) + "  " + Supply(second) + "  " +
                     T(PotionFormula.HasWater(actor) ? "Water" : "Dry");
         }
-        if (block != "Limit") text += "\n" + T(block ?? "Available");
+        if (shownItem != null)
+        {
+            var name = T(((Pathway)(shownItem.Key / 10)).ToString() + shownItem.Key % 10 + ".Name");
+            text += "\n" + string.Format(T("Pack"), name, T(shownItem.Bottled ? "Bottle" : "Material"), shownItem.Serial);
+        }
+        if (block != "Limit") text += "\n" + T(block ?? (displayedBottle == null ? "Available" : "DrinkHint"));
         summary.text = text;
     }
 
@@ -106,6 +144,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         actor = null;
         identity = 0;
         summary.text = "";
-        choose.interactable = grant.interactable = false;
+        shownItem = displayedBottle = null;
+        choose.interactable = grant.interactable = brew.interactable = deposit.interactable = false;
     }
 }

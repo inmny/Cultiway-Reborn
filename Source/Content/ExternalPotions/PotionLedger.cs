@@ -51,7 +51,7 @@ internal sealed class Drinker
 }
 
 /// <summary>每个世界独有的魔药账本。每一阶独立编号，未取出的份数只记录上界。</summary>
-internal sealed class PotionLedger
+internal sealed partial class PotionLedger
 {
     /// <summary>首批开放到序列七。</summary>
     internal const int Last = 7;
@@ -94,15 +94,26 @@ internal sealed class PotionLedger
     /// <summary>只有实际发现时才入库。先回收散落原件，再从未现世的该阶份额中取出。</summary>
     internal bool Discover(long city, Pathway path, int rank)
     {
-        if (city <= 0 || rank < Last || rank > 9 || (uint)path > (uint)Pathway.Miracle) return false;
+        if (city <= 0 || !Issue(path, rank, out int serial)) return false;
+        Bin(city, Key(path, rank)).Add(serial);
+        return true;
+    }
+
+    /// <summary>只允许已开放途径和阶位的原件进入世界。</summary>
+    private static bool Valid(Pathway path, int rank) => rank >= Last && rank <= 9 && (uint)path <= (uint)Pathway.Miracle;
+
+    /// <summary>从无坐标的旧遗物或未出现份额中取一份，不从地图、城仓或背包远程抽取。</summary>
+    private bool Issue(Pathway path, int rank, out int serial)
+    {
+        serial = 0;
+        if (!Valid(path, rank)) return false;
         int key = Key(path, rank);
-        if (Relics.TryGetValue(key, out var items) && items.Count > 0)
-            Bin(city, key).Add(Take(items));
+        if (Relics.TryGetValue(key, out var items) && items.Count > 0) serial = Take(items);
         else
         {
             Issued.TryGetValue(key, out int total);
             if (total >= Limits[rank]) return false;
-            Bin(city, key).Add(Issued[key] = total + 1);
+            serial = Issued[key] = total + 1;
         }
         return true;
     }
@@ -110,7 +121,9 @@ internal sealed class PotionLedger
     /// <summary>一次贸易最多转交一份当地有结余、对方没有的主材。</summary>
     internal bool Trade(long from, long to)
     {
-        if (from == to || to <= 0 || !Stores.TryGetValue(from, out var store)) return false;
+        if (from == to || to <= 0) return false;
+        if (TradeBottle(from, to)) return true;
+        if (!Stores.TryGetValue(from, out var store)) return false;
         foreach (var pair in store)
         {
             if (pair.Value.Count < 2 || Stores.TryGetValue(to, out var dest) &&
@@ -121,38 +134,24 @@ internal sealed class PotionLedger
         return false;
     }
 
-    /// <summary>城镇消亡后主材重新散落，原编号不回退。</summary>
-    internal void Scatter(long city)
+    /// <summary>撤城时药瓶与主材一起留在城址，旧存档中没有落点的材料才退回散落池。</summary>
+    internal void Scatter(long city, int tile = -1)
     {
+        if (Shelves.TryGetValue(city, out var bottles))
+        {
+            if (tile >= 0) Bag(Ground, tile).AddRange(bottles);
+            else foreach (var item in bottles) Bin(0, item.Key).Add(item.Serial);
+            Shelves.Remove(city);
+        }
         if (!Stores.TryGetValue(city, out var store)) return;
         foreach (var pair in store)
-            if (pair.Value.Count > 0) Bin(0, pair.Key).AddRange(pair.Value);
-        Stores.Remove(city);
-    }
-
-    /// <summary>调制和赐药只能消费本城现货。所有资格核对完毕后才转移原件。</summary>
-    internal bool Drink(long id, long city, Pathway path, int rank, double now)
-    {
-        if (id <= 0 || city <= 0 || rank < Last || rank > 9 || (uint)path > (uint)Pathway.Miracle ||
-            Stock(city, path, rank) == 0) return false;
-        if (!People.TryGetValue(id, out var person))
         {
-            if (rank != 9) return false;
-            People.Add(id, person = new Drinker { Path = path, Updated = now });
+            if (pair.Value.Count == 0) continue;
+            if (tile < 0) Bin(0, pair.Key).AddRange(pair.Value);
+            else foreach (int serial in pair.Value)
+                Bag(Ground, tile).Add(new PotionItem { Key = pair.Key, Serial = serial });
         }
-        else if (person.Path != path || person.Digestion < 100 || person.Rank - 1 != rank) return false;
-        person.Traits.Add(Take(Stores[city][Key(path, rank)]));
-        person.Digestion = 0;
-        return true;
-    }
-
-    /// <summary>真死时将各阶原件交给获胜方或散落。重复结算没有收益。</summary>
-    internal void Release(long id, long city)
-    {
-        if (!People.TryGetValue(id, out var person)) return;
-        People.Remove(id);
-        for (int i = 0; i < person.Traits.Count; i++)
-            Bin(city, Key(person.Path, 9 - i)).Add(person.Traits[i]);
+        Stores.Remove(city);
     }
 
     /// <summary>读档时核对每件原件的编号、持有者与各阶余量。</summary>
@@ -187,6 +186,7 @@ internal sealed class PotionLedger
                 foreach (int serial in pair.Value) Check(pair.Key, serial);
             }
         }
+        ValidateItems(Check);
         foreach (var pair in People)
         {
             var p = pair.Value;

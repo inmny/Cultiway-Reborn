@@ -60,6 +60,11 @@ internal static partial class DailyWork
             session?.Record("job." + job, actor.id);
             return;
         }
+        if (ExternalPotions.PotionSearch.Select(actor))
+        {
+            job = ActorJobs.PotionSearch.id;
+            return;
+        }
         var owner = actor.GetExtend();
         bool cultivator = owner.TryGetComponent(out Xian xian);
         bool magic = owner.HasCultisys<Magic>();

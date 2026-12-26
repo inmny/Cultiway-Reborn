@@ -11,6 +11,8 @@ namespace Cultiway.Content;
 
 public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 {
+    /// <summary>寻访本城可见的药材与遗物。</summary>
+    public static BehaviourTaskActor PotionSearch { get; private set; }
     /// <summary>主动服药、运功和处置余药。</summary>
     public static BehaviourTaskActor Medicine { get; private set; }
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
@@ -97,6 +99,11 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 
         ControlledMoveToTile.addBeh(new BehGoToTileTarget());
         ControlledMoveToTile.setIcon("ui/icons/iconArrowDestination");
+
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(false));
+        PotionSearch.addBeh(new BehGoToTileTarget());
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(true));
+        PotionSearch.setIcon("cultiway/icons/artifact_atoms/crystal");
 
         Medicine.addBeh(new Crafting.UseMedicine());
         Medicine.setIcon("cultiway/icons/iconElixirCauldron");

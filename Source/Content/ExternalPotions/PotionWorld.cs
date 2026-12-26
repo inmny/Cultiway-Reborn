@@ -17,6 +17,8 @@ internal static class PotionWorld
     internal static PotionLedger Book { get; private set; } = new();
     /// <summary>轮流检查在场人物，换图或读档时重建。</summary>
     private static readonly Queue<long> roster = new();
+    /// <summary>首次调制和服用可能在同一轮发生，人物只排一次。</summary>
+    private static readonly HashSet<long> queued = new();
     /// <summary>技能、冷却和恢复共用模拟秒。</summary>
     internal static double Now => World.world.getCurWorldTime();
 
@@ -24,8 +26,9 @@ internal static class PotionWorld
     internal static void Initialize()
     {
         var saves = ModClass.I.WorldSaves;
-        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 2,
-            _ => Book, (_, book) => Reset(book), book => book.Validate(), new[] { new AddStores() }) { BeforeActors = true });
+        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 3,
+            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems() }) { BeforeActors = true });
+        saves.WorldRestored += PotionSources.Restore;
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
@@ -44,12 +47,37 @@ internal static class PotionWorld
         }
     }
 
-    /// <summary>只登记实际服药者，不因恢复而重新服药。</summary>
+    /// <summary>二版的未服主材仍在原城仓。背包、药架与掉落均从空开始。</summary>
+    private sealed class AddItems : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 2;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data)
+        {
+            data[nameof(PotionLedger.Packs)] = new JObject();
+            data[nameof(PotionLedger.Shelves)] = new JObject();
+            data[nameof(PotionLedger.Ground)] = new JObject();
+            return data;
+        }
+    }
+
+    /// <summary>登记有晋升或服用需求的人。</summary>
+    private static void Track(long id)
+    {
+        if (queued.Add(id)) roster.Enqueue(id);
+    }
+
+    /// <summary>读档只恢复待办和归属，不重复调制。</summary>
     private static void Reset(PotionLedger book)
     {
         Book = book;
         roster.Clear();
-        foreach (var entry in book.People) roster.Enqueue(entry.Key);
+        queued.Clear();
+        PotionSearch.Clear();
+        foreach (long id in book.People.Keys) Track(id);
+        foreach (var pair in book.Packs)
+            if (pair.Value.Exists(item => item.Pending)) Track(pair.Key);
     }
 
     /// <summary>仅按名册实际归属判断，不要求创建人物扩展。</summary>
@@ -73,26 +101,54 @@ internal static class PotionWorld
         if (rank != (p?.Rank ?? 10) - 1) return "Wrong";
         if (rank < PotionLedger.Last) return "Limit";
         if (p != null && p.Digestion < 100) return "Learning";
+        if (Book.Held(actor.id, path, rank, true) != null) return null;
         if (actor.city?.isAlive() != true) return "NoCity";
-        return Book.Stock(actor.city.id, path, rank) > 0 ? null : "Empty";
+        long city = actor.city.id;
+        return Book.Ready(actor.id, city, path, rank) != null || Book.HasMaterial(actor.id, city, path, rank)
+            ? null : "Empty";
     }
 
-    /// <summary>赐药可免辅料和取水。无论来自哪个入口，最后都要转移一件本城的同阶原件。</summary>
+    /// <summary>核对调制条件，玩家可以留瓶或存入本城交给其他居民。</summary>
+    internal static bool CanBrew(Actor actor, Pathway path, int rank)
+    {
+        if (Block(actor, path, rank) != null || actor.city?.isAlive() != true ||
+            Book.Held(actor.id, path, rank, true) != null || !Book.HasMaterial(actor.id, actor.city.id, path, rank)) return false;
+        var (first, second) = PotionFormula.For(actor, path, rank);
+        return PotionFormula.HasWater(actor) && first.Available(actor) >= first.Count &&
+               second.Available(actor) >= second.Count;
+    }
+
+    /// <summary>先逐项核对，成功装瓶才扣辅料。留瓶不会让尚未服药的人入门。</summary>
+    internal static bool Brew(Actor actor, Pathway path, int rank, bool keep)
+    {
+        if (!CanBrew(actor, path, rank) || !Book.Brew(actor.id, actor.city.id, path, rank, keep)) return false;
+        var (first, second) = PotionFormula.For(actor, path, rank);
+        first.Spend(actor);
+        second.Spend(actor);
+        if (!keep) Track(actor.id);
+        return true;
+    }
+
+    /// <summary>优先使用已有成品。仅明确赐药才能免辅料现调现喝，居民自行调制后下一轮再服用。</summary>
     internal static bool Drink(Actor actor, Pathway path, int rank, bool gift)
     {
         if (Block(actor, path, rank) != null) return false;
-        var (first, second) = PotionFormula.For(actor, path, rank);
-        if (!gift && (!PotionFormula.HasWater(actor) || first.Available(actor) < first.Count ||
-            second.Available(actor) < second.Count)) return false;
-        if (!Book.Drink(actor.id, actor.city.id, path, rank, Now)) return false;
-        if (!gift)
+        long city = actor.city?.id ?? 0;
+        var bottle = Book.Ready(actor.id, city, path, rank);
+        if (bottle == null)
         {
-            first.Spend(actor);
-            second.Spend(actor);
+            if (!gift) return Brew(actor, path, rank, keep: false);
+            if (!Book.Brew(actor.id, city, path, rank, false)) return false;
         }
-        if (rank == 9) roster.Enqueue(actor.id);
+        else if (!gift && bottle.Keep) return false;
+        if (!Book.Drink(actor.id, city, path, rank, Now)) return false;
+        Track(actor.id);
         return true;
     }
+
+    /// <summary>玩家只交回本人持有且仍在显示的那件物品。</summary>
+    internal static bool Deposit(Actor actor, PotionItem item) => Present(actor) &&
+        actor.city?.isAlive() == true && Book.Deposit(actor.id, actor.city.id, item);
 
     /// <summary>只接受本人播种或实际收获。批量生产不替任何人消化。</summary>
     internal static void Farm(Actor actor, string harvest = null)
@@ -126,14 +182,14 @@ internal static class PotionWorld
         var p = Get(actor);
         if (p == null)
         {
-            if (actor.id % 32 != 0) return;
+            if (actor.id % 32 != 0 || Book.Packs.ContainsKey(actor.id)) return;
         }
         else if (p.Path != path.Value || p.Digestion < 100 || p.Rank <= PotionLedger.Last) return;
         Drink(actor, path.Value, (p?.Rank ?? 10) - 1, gift: false);
     }
 
     /// <summary>附体、战斗和睡眠时不自动调制或施放技能。</summary>
-    private static bool AvailableForWork(Actor actor) => !ControllableUnit.isControllingUnit(actor) &&
+    internal static bool AvailableForWork(Actor actor) => !ControllableUnit.isControllingUnit(actor) &&
         !actor.isFighting() && !actor.has_attack_target &&
         !actor.hasStatus("sleeping") && !actor.hasStatus("stunned");
 
@@ -144,17 +200,30 @@ internal static class PotionWorld
     internal static void Update()
     {
         if (!Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
+        PotionSearch.PickUpNearby();
         int count = Math.Min(16, roster.Count);
         for (int i = 0; i < count; i++)
         {
             long id = roster.Dequeue();
-            if (!Book.People.TryGetValue(id, out var p)) continue;
-            roster.Enqueue(id);
+            queued.Remove(id);
+            if (!Book.People.TryGetValue(id, out var p))
+            {
+                if (!Book.Packs.TryGetValue(id, out var pack)) continue;
+                var pending = pack.Find(item => item.Pending);
+                if (pending == null) continue;
+                Track(id);
+                Actor rookie = World.world.units.get(id);
+                if (Present(rookie) && AvailableForWork(rookie) && !rookie.isStarving())
+                    Drink(rookie, (Pathway)(pending.Key / 10), 9, gift: false);
+                continue;
+            }
+            Track(id);
             bool advance = p.Digestion == 100 && p.Rank > PotionLedger.Last;
             if (!advance && (!NeedsWork(p) || p.Next > Now)) continue;
             Actor actor = World.world.units.get(id);
             if (!Present(actor) || !AvailableForWork(actor)) continue;
-            if (advance && !actor.isStarving() && actor.city != null && Book.Stock(actor.city.id, p.Path, p.Rank - 1) > 0)
+            if (advance && !actor.isStarving() && (Book.HasMaterial(id, actor.city?.id ?? 0, p.Path, p.Rank - 1) ||
+                Book.Ready(id, actor.city?.id ?? 0, p.Path, p.Rank - 1) != null))
                 Drink(actor, p.Path, p.Rank - 1, gift: false);
             if (NeedsWork(p) && p.Next <= Now) PotionAbilities.Work(actor, p);
         }

@@ -180,6 +180,7 @@ internal class Manager
         ModClass.I.GeneralRenderSystems.Add(new ArtifactManifestationSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactSectManifestationSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactWorldRenderSystem());
+        ModClass.I.GeneralRenderSystems.Add(new PotionDropRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactAbilityVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new RenderStatusAnimationSystem());
         ModClass.I.GeneralRenderSystems.Add(new Combat.CombatSpatialVisualSystem(ModClass.I.W));

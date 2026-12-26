@@ -23,7 +23,17 @@ Cultiway.Potion.Demon.Source,采邪恶甜菜、沙漠浆果，猎杀恶魔、邪
 Cultiway.Potion.Chaos.Source,采蘑菇、石料，猎杀骷髅、肿瘤怪、蘑菇怪
 Cultiway.Potion.Miracle.Source,采椰子、柠檬，猎杀白法师、幽灵
 Cultiway.Potion.Limit,本阶段最高为序列 7
-Cultiway.Potion.Available,可赐药，消耗本城主材，免辅料和取水。
+Cultiway.Potion.Available,赐药优先用随身主材，免辅料和取水。
+Cultiway.Potion.Brew,调制留存
+Cultiway.Potion.Deposit,交给本城
+Cultiway.Potion.Drink,服用序列 {0} · {1}
+Cultiway.Potion.Held,随身成药 #
+Cultiway.Potion.Shelf,城仓成药 #
+Cultiway.Potion.Pack,可交仓 · {0}{1} #{2}
+Cultiway.Potion.Material,特性
+Cultiway.Potion.Bottle,魔药
+Cultiway.Potion.DrinkHint,直接服用现有药瓶，不再扣材料。
+Task.Unit.Cultiway.PotionSearch,寻找非凡材料
 Cultiway.Potion.Absent,需要成年、清醒并在场的居民。
 Cultiway.Potion.Conflict,已有其他修行体系或途径，无法服用。
 Cultiway.Potion.Wrong,只能逐阶晋升。

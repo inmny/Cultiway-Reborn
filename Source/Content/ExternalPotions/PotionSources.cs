@@ -6,11 +6,19 @@ namespace Cultiway.Content.ExternalPotions;
 /// <summary>只在游戏已确认击杀、遗迹采集、城际交货时转交主材。</summary>
 internal static class PotionSources
 {
-    /// <summary>已服药者只析出本人原件。没有文明击杀者时原件散落，等待以后发现。</summary>
-    internal static void Death(Actor victim)
+    /// <summary>旧档中的在世生物首次绑定一次，已携带主材的生物沿用原编号。</summary>
+    internal static void Restore()
     {
-        bool drinker = PotionWorld.Has(victim);
-        Pathway? path = victim.asset.id switch
+        foreach (var actor in World.world.units.getSimpleList()) Born(actor);
+        foreach (int tile in PotionWorld.Book.Ground.Keys) PotionSearch.Mark(tile);
+    }
+
+    /// <summary>符合条件的特殊生物在出生时领取原件。没有剩余特性就不携带。</summary>
+    internal static void Born(Actor actor)
+    {
+        if (!GeneralSettings.EnableSkillSystems || actor?.data == null || !actor.isAlive() || actor.asset.civ ||
+            PotionWorld.Book.Packs.ContainsKey(actor.id)) return;
+        Pathway? path = actor.asset.id switch
         {
             "druid" or "fairy" => Pathway.Life,
             "dragon" or "zombie_dragon" => Pathway.Beast,
@@ -20,13 +28,23 @@ internal static class PotionSources
             "white_mage" or "ghost" => Pathway.Miracle,
             _ => null
         };
-        if (!drinker && (!path.HasValue || !GeneralSettings.EnableSkillSystems)) return;
+        if (path.HasValue) PotionWorld.Book.Carry(actor.id, path.Value, Rank());
+    }
+
+    /// <summary>同一地点只结算一次。近身的击杀者优先收取，远程攻击不会隔空取走遗物。</summary>
+    internal static void Death(Actor victim)
+    {
+        var book = PotionWorld.Book;
+        if (!book.People.ContainsKey(victim.id) && !book.Packs.ContainsKey(victim.id)) return;
+        var tile = victim.current_tile;
+        if (ModClass.I.SubWorldManager?.IsAway(victim) == true) tile = null;
+        if (tile != null && !PotionSearch.Safe(tile))
+            tile = System.Array.Find(tile.neighboursAll, PotionSearch.Safe) ?? tile;
+        book.Drop(victim.id, tile?.tile_id ?? -1);
+        if (tile == null) return;
         var source = victim.attackedBy;
-        var killer = !source.isRekt() && source.isActor() ? source.a : null;
-        long city = killer != null && killer != victim && killer.isAlive() && killer.asset.civ &&
-                    killer.city?.isAlive() == true ? killer.city.id : 0;
-        if (drinker) PotionWorld.Book.Release(victim.id, city);
-        else if (city > 0) Find(city, path.Value);
+        if (!source.isRekt() && source.isActor() && source.a != victim && PotionSearch.Collect(source.a, tile)) return;
+        PotionSearch.Mark(tile.tile_id);
     }
 
     /// <summary>仅限遗迹节点交付了实物的那次收获，普通资源和进出传送门不触发。</summary>
@@ -35,14 +53,14 @@ internal static class PotionSources
         if (!GeneralSettings.EnableSkillSystems || ModClass.I.WorldSaves.Restoring ||
             actor.city?.isAlive() != true || !actor.asset.civ) return;
         var path = PotionWorld.Get(actor)?.Path ?? (Pathway)Randy.randomInt(0, (int)Pathway.Miracle + 1);
-        Find(actor.city.id, path);
+        PotionWorld.Book.Discover(actor.city.id, path, Rank());
     }
 
     /// <summary>狩猎和遗迹优先发现低阶主材，目标阶找不到原件时不复制。</summary>
-    private static void Find(long city, Pathway path)
+    private static int Rank()
     {
         int roll = Randy.randomInt(0, 6);
-        PotionWorld.Book.Discover(city, path, roll < 3 ? 9 : roll < 5 ? 8 : 7);
+        return roll < 3 ? 9 : roll < 5 ? 8 : 7;
     }
 
     /// <summary>有实际交货的商路才调剂主材，保留出货城最后一份。</summary>

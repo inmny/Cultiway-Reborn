@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace Cultiway.Content.ExternalPotions;
+
+/// <summary>一件随身或地面物品。主材装入药瓶后沿用原来的途径、序列与编号。</summary>
+internal sealed class PotionItem
+{
+    /// <summary>十位代表途径，个位代表序列。</summary>
+    public int Key;
+    /// <summary>该途径、该阶的原件编号。</summary>
+    public int Serial;
+    /// <summary>是否已用辅料调成药剂。</summary>
+    public bool Bottled;
+    /// <summary>由玩家留在本人手中的药瓶不自动服用。</summary>
+    public bool Keep;
+    /// <summary>仅本人自行调制、尚未服用的入门药瓶在读档时恢复待办，拾来的瓶子不会替人选路。</summary>
+    public bool Pending;
+}
+
+/// <summary>物品在背包、城仓、地面和体内间移动，每次先检查原归属。</summary>
+internal sealed partial class PotionLedger
+{
+    /// <summary>个人药袋，特殊生物也用它携带主材。</summary>
+    public Dictionary<long, List<PotionItem>> Packs = new();
+    /// <summary>已入库的成品瓶，主材仍使用原有分仓。</summary>
+    public Dictionary<long, List<PotionItem>> Shelves = new();
+    /// <summary>主世界地块编号对应一处可拾取的遗物。</summary>
+    public Dictionary<int, List<PotionItem>> Ground = new();
+
+    /// <summary>只在收到实物时建袋。</summary>
+    private static List<PotionItem> Bag<T>(Dictionary<T, List<PotionItem>> bags, T owner)
+    {
+        if (!bags.TryGetValue(owner, out var list)) bags.Add(owner, list = new());
+        return list;
+    }
+
+    /// <summary>移交整件物品，清除空袋。</summary>
+    private static void Remove(Dictionary<long, List<PotionItem>> bags, long owner, PotionItem item)
+    {
+        var bag = bags[owner];
+        bag.Remove(item);
+        if (bag.Count == 0) bags.Remove(owner);
+    }
+
+    /// <summary>寻找一份指定的材料或成药，不取得他人背包里的物品。</summary>
+    private static PotionItem Find(Dictionary<long, List<PotionItem>> bags, long owner, int key, bool bottle)
+    {
+        if (bags.TryGetValue(owner, out var bag))
+            foreach (var item in bag)
+                if (item.Key == key && item.Bottled == bottle) return item;
+        return null;
+    }
+
+    /// <summary>本人携带的实物。</summary>
+    internal PotionItem Held(long id, Pathway path, int rank, bool bottle) =>
+        Find(Packs, id, Key(path, rank), bottle);
+
+    /// <summary>优先服用本人药瓶，其次取本城成品。</summary>
+    internal PotionItem Ready(long id, long city, Pathway path, int rank) =>
+        Held(id, path, rank, true) ?? Find(Shelves, city, Key(path, rank), true);
+
+    /// <summary>先从本人药袋中取材，再考虑城仓。</summary>
+    internal bool HasMaterial(long id, long city, Pathway path, int rank) =>
+        Held(id, path, rank, false) != null || Stock(city, path, rank) > 0;
+
+    /// <summary>随生物首次出现的原件与采集共用份额，不在死亡时补发。</summary>
+    internal bool Carry(long id, Pathway path, int rank)
+    {
+        if (id <= 0 || Packs.ContainsKey(id) || People.ContainsKey(id) || !Issue(path, rank, out int serial)) return false;
+        Bag(Packs, id).Add(new PotionItem { Key = Key(path, rank), Serial = serial });
+        return true;
+    }
+
+    /// <summary>成功后只改变实物形态，不授予能力，也不锁定途径。</summary>
+    internal bool Brew(long id, long city, Pathway path, int rank, bool keep)
+    {
+        if (id <= 0 || city <= 0 || !Valid(path, rank) || Held(id, path, rank, true) != null) return false;
+        var item = Held(id, path, rank, false);
+        if (item == null)
+        {
+            if (Stock(city, path, rank) == 0) return false;
+            int key = Key(path, rank);
+            item = new PotionItem { Key = key, Serial = Take(Stores[city][key]) };
+            Bag(Packs, id).Add(item);
+        }
+        item.Bottled = true;
+        item.Keep = keep;
+        item.Pending = !keep && rank == 9;
+        return true;
+    }
+
+    /// <summary>只认已经存在的成品，复核逐阶晋升，重复请求不会扣第二瓶。</summary>
+    internal bool Drink(long id, long city, Pathway path, int rank, double now)
+    {
+        if (id <= 0 || !Valid(path, rank)) return false;
+        var bottle = Ready(id, city, path, rank);
+        if (bottle == null) return false;
+        if (!People.TryGetValue(id, out var person))
+        {
+            if (rank != 9) return false;
+            People.Add(id, person = new Drinker { Path = path, Updated = now });
+        }
+        else if (person.Path != path || person.Digestion < 100 || person.Rank - 1 != rank) return false;
+        if (Held(id, path, rank, true) == bottle) Remove(Packs, id, bottle);
+        else Remove(Shelves, city, bottle);
+        if (rank == 9 && Packs.TryGetValue(id, out var others))
+            foreach (var item in others) item.Pending = false;
+        person.Traits.Add(bottle.Serial);
+        person.Digestion = 0;
+        return true;
+    }
+
+    /// <summary>把一件随身物品交给本城，允许其他合格居民领用。</summary>
+    internal bool Deposit(long id, long city, PotionItem item)
+    {
+        if (city <= 0 || item == null || !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
+        Remove(Packs, id, item);
+        item.Keep = item.Pending = false;
+        if (item.Bottled) Bag(Shelves, city).Add(item);
+        else Bin(city, item.Key).Add(item.Serial);
+        return true;
+    }
+
+    /// <summary>优先调剂重复的成品，每种至少留一瓶。</summary>
+    private bool TradeBottle(long from, long to)
+    {
+        if (!Shelves.TryGetValue(from, out var bottles) || bottles.Count < 2) return false;
+        var seen = new HashSet<int>();
+        foreach (var item in bottles)
+        {
+            if (seen.Add(item.Key) || Find(Shelves, to, item.Key, true) != null) continue;
+            Remove(Shelves, from, item);
+            Bag(Shelves, to).Add(item);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>死亡时原地留下随身物品和每阶特性。没有主世界落点的原件进入散落池。</summary>
+    internal void Drop(long id, int tile)
+    {
+        void Place(PotionItem item)
+        {
+            item.Keep = item.Pending = false;
+            if (tile >= 0) Bag(Ground, tile).Add(item);
+            else Bin(0, item.Key).Add(item.Serial);
+        }
+        if (Packs.TryGetValue(id, out var pack))
+        {
+            Packs.Remove(id);
+            foreach (var item in pack) Place(item);
+        }
+        if (!People.TryGetValue(id, out var person)) return;
+        People.Remove(id);
+        for (int i = 0; i < person.Traits.Count; i++)
+            Place(new PotionItem { Key = Key(person.Path, 9 - i), Serial = person.Traits[i] });
+    }
+
+    /// <summary>同一堆遗物只能被一人拾取，药瓶不拆开。</summary>
+    internal bool PickUp(long id, int tile)
+    {
+        if (id <= 0 || !Ground.TryGetValue(tile, out var pile)) return false;
+        Ground.Remove(tile);
+        Bag(Packs, id).AddRange(pile);
+        return true;
+    }
+
+    /// <summary>所有随身、仓储和地面实物必须通过同一份原件唯一性检查。</summary>
+    private void ValidateItems(Action<int, int> check)
+    {
+        if (Packs == null || Shelves == null || Ground == null) throw new InvalidDataException("魔药物品记录缺失");
+        void Inspect(long owner, List<PotionItem> bag, bool shelf, bool personal)
+        {
+            if (owner <= 0 || bag == null || bag.Count == 0) throw new InvalidDataException("魔药物品归属异常");
+            foreach (var item in bag)
+            {
+                if (item == null || shelf && !item.Bottled ||
+                    (item.Keep || item.Pending) && (!personal || !item.Bottled) ||
+                    item.Pending && (item.Keep || item.Key % 10 != 9))
+                    throw new InvalidDataException("魔药形态异常");
+                check(item.Key, item.Serial);
+            }
+        }
+        foreach (var pair in Packs) Inspect(pair.Key, pair.Value, false, true);
+        foreach (var pair in Shelves) Inspect(pair.Key, pair.Value, true, false);
+        foreach (var pair in Ground) Inspect((long)pair.Key + 1, pair.Value, false, false);
+    }
+}
