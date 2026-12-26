@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Performance;
+using Cultiway.Core.Visuals.WorldEffects;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals.PixelFx;
@@ -19,6 +20,8 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 
     /// <summary>同一色阶可用于实体、表面、流线和接触。</summary>
     internal static readonly Pigment
+        Steel = new("#242041", "#413a89", "#7973ec", "#b8ccff", "#fffdf2", "#9be3ff"),
+        Jade = new("#103256", "#105589", "#169cbd", "#5ff4e0", "#f2fff9", "#a3ffff"),
         Rock = new("#362a33", "#55404a", "#896051", "#b9845b", "#f2c58b", "#d7a678"),
         Bronze = new("#39243a", "#763f35", "#ad622d", "#f6b642", "#fff5b0", "#ffda62"),
         Glass = new("#174259", "#176683", "#3597aa", "#81ede5", "#edfff8", "#cefff8"),
@@ -74,6 +77,18 @@ internal sealed class InkLines
         internal readonly float Alpha = alpha;
         internal readonly float Width = width;
         internal readonly bool Rear = rear;
+
+        /// <summary>在游戏线程将世界笔画投到指定画布，法术和兵器共用同一像素尺度。</summary>
+        /// <param name="layer">所属场地的前景或背层。</param>
+        /// <param name="corner">画布左上角在场内的位置。</param>
+        /// <param name="density">每格像素数。</param>
+        internal void Draw(PixelWorldCanvas layer, Vector2 corner, float density)
+        {
+            Vector2 Pixel(Vector2 point) => new((point.x - corner.x) * density, (corner.y - point.y) * density);
+            if (Width == 0) layer.Disc(Pixel(A), B.x * density, B.y * density, Color, Alpha);
+            else if (Width > 0) layer.Bar(Pixel(A), Pixel(B), Width * density * .5f, Color, Alpha);
+            else layer.Triangle(Pixel(A), Pixel(B), Pixel(C), Color, Alpha);
+        }
     }
 
     /// <summary>仅当前工作片段可写。</summary>
@@ -101,6 +116,15 @@ internal sealed class InkLines
     }
 }
 
+/// <summary>画层归各自的施放，取景和提交只在游戏线程执行。</summary>
+internal interface IInkTarget
+{
+    /// <summary>取本场画框内的细节比例。</summary>
+    bool Visible(SpellInkBatch batch, in InkPose pose, float margin, out float detail);
+    /// <summary>按原提交顺序画出已经汇合的笔画。</summary>
+    void Apply(InkLines lines);
+}
+
 /// <summary>每个战场各自收集可见画稿。小批直接算，大批用现有工作池。提交前已汇合，禁止跨世界留队。</summary>
 internal sealed class SpellInkBatch
 {
@@ -117,7 +141,7 @@ internal sealed class SpellInkBatch
     /// <summary>前一拍已提交的笔画空间，按同场峰值复用。</summary>
     private readonly List<InkLines> results = new();
     /// <summary>只有主线程合并时才读取画层。</summary>
-    private readonly List<WorldSpellBrush> targets = new();
+    private readonly List<IInkTarget> targets = new();
 
     /// <summary>只统计同一世界、同一步、同一小区内的附加纹理。主体和真实预警不占用此额度。</summary>
     private readonly Dictionary<Vector2Int, int> density = new();
@@ -147,7 +171,7 @@ internal sealed class SpellInkBatch
 
     /// <summary>附加纹理按本场独立限额提交，主体、预警和已确认的接触永不走此限额。</summary>
     internal const int ExtraLimit = 64, ExtraMarks = 1536;
-    internal bool Add(WorldSpellBrush target, InkPattern pattern, in InkPose pose, in Pigment color, float padding, bool decoration)
+    internal bool Add(IInkTarget target, InkPattern pattern, in InkPose pose, in Pigment color, float padding, bool decoration)
     {
         if (!Enabled || !target.Visible(this, pose, padding, out float detail) ||
             decoration && (detail <= .04f || extras >= ExtraLimit || Crowded(textures, pose.At, 10)))

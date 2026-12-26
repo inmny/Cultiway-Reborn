@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed partial class WorldSpellBrush
+internal sealed partial class WorldSpellBrush : IInkTarget
 {
     /// <summary>只记一拍已确认的触点。不持有原始人物或世界对象。</summary>
     private readonly struct Echo(InkPattern pattern, InkPose pose, Pigment color, float at, float duration, float margin)
@@ -72,7 +72,7 @@ internal sealed partial class WorldSpellBrush
     }
 
     /// <summary>演武使用自己的画框。其它场地在主线程确认是否可见，再使用本拍固定的镜头。</summary>
-    internal bool Visible(SpellInkBatch batch, in InkPose pose, float margin, out float detail)
+    public bool Visible(SpellInkBatch batch, in InkPose pose, float margin, out float detail)
     {
         detail = 1f;
         if (canvas.IsPreview) return true;
@@ -81,19 +81,11 @@ internal sealed partial class WorldSpellBrush
     }
 
     /// <summary>已有世界画布共用像素原点，三角形按原顺序写入，避免每个面临时建数组。</summary>
-    internal void Apply(InkLines lines)
+    void IInkTarget.Apply(InkLines lines)
     {
         if (Cast.Ended) return;
-        foreach (var mark in lines.Marks)
-        {
-            var layer = mark.Rear ? RearSurface : canvas;
-            Vector2 a = Pixel(mark.A);
-            if (mark.Width == 0)
-                layer.Disc(a, mark.B.x * Density, mark.B.y * Density, mark.Color, mark.Alpha);
-            else if (mark.Width > 0)
-                layer.Bar(a, Pixel(mark.B), mark.Width * Density * .5f, mark.Color, mark.Alpha);
-            else layer.Triangle(a, Pixel(mark.B), Pixel(mark.C), mark.Color, mark.Alpha);
-        }
+        Vector2 corner = new(worldArea.xMin, worldArea.yMax);
+        foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? RearSurface : canvas, corner, Density);
         behind?.Surface.Publish();
     }
 }

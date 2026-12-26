@@ -1396,8 +1396,8 @@ internal static partial class MartialActions
                         new() { At = 0.07f, Point = [0, 0, 0] },
                         new() { At = 0.173f, Point = [0.15f, 0, 0] },
                         new() { At = 0.245f, Point = [0.19f, 0, 0] },
-                        new() { At = 0.34f, Point = [0.39f, 0, 0] },
-                        new() { At = 0.46f, Point = [0.61f, 0, 0] },
+                        new() { At = 0.34f, Point = [0.275f, 0, 0] },
+                        new() { At = 0.46f, Point = [0.58f, 0, 0] },
                         new() { At = 0.59f, Point = [0.75f, 0, 0] },
                         new() { At = 0.69f, Point = [0.83f, 0, 0] }
                     ]
@@ -1414,16 +1414,16 @@ internal static partial class MartialActions
                 new() {
                     Id = "chase",
                     At = 0.34f,
-                    Hand = [0.2f, 0.07f, 0.57f],
-                    Rotation = [-2, 0, 0],
+                    Hand = [0.115f, 0.07f, 0.57f],
+                    Rotation = [-9, 0, 0],
                     Support = new() { Rise = 0.55f }
                 },
-                new() { At = 0.41f, Hand = [0.48f, 0.035f, 0.58f], Rotation = [5, 0, 0], Support = new() { Rise = 0.86f } },
+                new() { At = 0.41f, Hand = [0.48f, 0.035f, 0.58f], Rotation = [-16, 0, 0], Support = new() { Rise = 0.94f } },
                 new() {
                     Id = "thrust",
                     At = 0.505f,
                     Hand = [0.51f, 0.04f, 0.61f],
-                    Rotation = [15, 0, 0],
+                    Rotation = [1, 0, 0],
                     Support = new() { Rise = 0.77f }
                 },
                 new() { At = 0.59f, Hand = [0.32f, 0.07f, 0.68f], Rotation = [42, 0, 0], Support = new() { Rise = 0.58f } },
@@ -1449,7 +1449,8 @@ internal static partial class MartialActions
                     Impact = new() {
                         Targets = SkillUseTargetRelation.Hostile,
                         DamageScale = 0.27f,
-                        Impulse = [4.1f, 0, 7.2f],
+                        // 先向上挑，留出追枪时的横向接触距离。
+                        Impulse = [2.15f, 0, 5.5f],
                         ForceAfterDamage = true,
                         StaggerSeconds = 0.18f,
                         SelectedTargetOnly = true

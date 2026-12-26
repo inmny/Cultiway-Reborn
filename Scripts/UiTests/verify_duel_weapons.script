@@ -14,6 +14,7 @@ Config.paused = true;
 const BindingFlags all = BindingFlags.Static|BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
 var api=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellRehearsal");
 var results=new List<object>();
+object Read(object obj,string key) => obj.GetType().GetField(key,all)?.GetValue(obj) ?? obj.GetType().GetProperty(key,all)?.GetValue(obj);
 var designType=api.Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design");
 var compile=api.Assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellV4").GetMethod("Compile",all);
 foreach (string group in new[]{"spear","sword","shield","axe","hammer","bow"})
@@ -41,12 +42,20 @@ foreach (var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
     var footProperty = participants[1].GetType().GetProperty("Foot", all);
     Vector3 TargetFoot() => (Vector3)footProperty.GetValue(participants[1]);
     Vector3 initial = TargetFoot();
+    var ink = Read(Read(scene,"Casts"),"Ink");
+    // 大批笔画在工作池内计算。调试时用相同输入再串行画一次，逐笔核对。
+    ink.GetType().GetProperty("Verify",all).SetValue(ink,true);
+    int[] Health() => participants.Cast<object>().Select(x => (int)Read(x,"Health")).ToArray();
+    int beats = 0, last = Health()[1];
     float peak = 0;
     bool testedSide = false;
     int Stat(string field) => (int)scene.GetType().GetField(field,all).GetValue(scene);
     for(int i=0;i<320 && !(bool)api.GetProperty("Finished",all).GetValue(session);i++)
     {
         step.Invoke(session,new object[]{.034f});
+        int hpNow = (int)Read(participants[1],"Health");
+        if (hpNow < last) beats++;
+        last = hpNow;
         peak = Mathf.Max(peak, TargetFoot().z);
         if (guard && !testedSide)
         {
@@ -79,12 +88,25 @@ foreach (var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
             (bool)facing.GetValue(people[0]) || !(bool)facing.GetValue(people[1]) || !mirrored)
             throw new Exception("贯阵刺穿过目标后，收枪和两人朝向未同步");
     }
+    var health = Health();
+    if ((bool)Read(ink,"Mismatch") || group is "sword" or "spear" && (int)Read(ink,"Compared") == 0)
+        throw new Exception(technique.id + " 兵锋缺失或并行笔画与串行不同");
+    string key = technique.id.Split('.').Last();
+    if (key is "CounterStance" or "SpearDeflect" or "AxeParry" or "HammerIntercept" or "ShieldRiposte" &&
+        (block != 1 || health[0] != 120)) throw new Exception(technique.id + " 演武未实际挡下来击");
+    if (key is "LegendaryFlurry" or "SpearBlossom" && beats != 3)
+        throw new Exception(technique.id + " 三拍未完整命中");
+    if (key == "SpearPursuit" && (beats != 2 || peak <= .1f))
+        throw new Exception("上挑和空刺未先后命中");
+    if (key == "BowPierce" && (health.Length != 4 || health[2] >= health[3] || health[3] >= health[1] || health[1] >= 120))
+        throw new Exception("贯穿未依次伤到近、中、远三个目标并逐次衰减");
     var shift = TargetFoot() - initial;
     if (technique.id.EndsWith("AxeHook") && shift.x >= -.1f) throw new Exception("钩拉没有把对手拉回");
     if (technique.id.EndsWith("AxeRise") && (peak <= .1f || Mathf.Abs(shift.z) > .001f))
         throw new Exception("上挑没有完成起落");
     if (technique.id.EndsWith("HammerSweep") && Mathf.Abs(shift.y) < .1f) throw new Exception("横扫丢失侧向受力");
-    results.Add(new { group, technique.id, follow, guard, hp, applied, moved, block, next = Stat("FollowUps"),
+    results.Add(new { group, technique.id, beats, hpAfter = health, compared = Read(ink,"Compared"),
+        follow, guard, hp, applied, moved, block, next = Stat("FollowUps"),
         peak, dx = shift.x, dy = shift.y, dz = shift.z });
 }
 if (results.Count == 0) throw new Exception("战技目录为空");

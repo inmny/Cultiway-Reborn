@@ -44,9 +44,8 @@ internal static class PatchKnightArrowFollows
         internal readonly ConstructionWorldScope Scope = scope;
         internal readonly GetHitEvent Damage = CombatDamageEffects.PrepareEffect(source, source.stats[strings.S.damage] * power,
             ElementComposition.Static.Iron, attackType: AttackType.Weapon);
-        internal readonly long[] Struck = flight == KnightArrowFlight.Pierce ? new long[3] : null;
-        internal bool SweepsBodies => Flight is KnightArrowFlight.Pierce or KnightArrowFlight.Rain;
-        internal int Contacts;
+        internal ArrowContacts Hits = new(flight);
+        internal bool SweepsBodies => Hits.Sweeps;
         internal bool Touched;
     }
 
@@ -182,7 +181,7 @@ internal static class PatchKnightArrowFollows
     {
         last = default;
         if ((to - from).sqrMagnitude < .00001f ||
-            arrow.Flight == KnightArrowFlight.Rain && (to.z > 1.05f || from.z < to.z)) return false;
+            !arrow.Hits.CanTouch(from, to)) return false;
         var enemies = new CombatTargeting.CastEnemies(arrow.Source, projectile.kingdom);
         var a = new AbilityCapsule(0, from, from, .14f, null);
         var b = new AbilityCapsule(0, to, to, .14f, null);
@@ -190,7 +189,7 @@ internal static class PatchKnightArrowFollows
         foreach (Actor enemy in CombatTargeting.CandidateChunks((from + to) * .5f, Vector2.Distance(from, to) * .5f + 1.5f))
         {
             if (!enemies.Matches(enemy) || enemy.hasStatus("dodge") ||
-                arrow.Struck != null && Array.IndexOf(arrow.Struck, enemy.id) >= 0) continue;
+                !arrow.Hits.Accepts(enemy.id)) continue;
             Vector3 foot = enemy.current_position;
             foot.z = enemy.position_height;
             var body = ActorHitBoundary.Create(foot, SpatialActorPose.Height(enemy), Vector3.zero);
@@ -204,17 +203,13 @@ internal static class PatchKnightArrowFollows
         });
         foreach (var (enemy, fraction) in candidates)
         {
-            if (arrow.Struck != null && Array.IndexOf(arrow.Struck, enemy.id) >= 0) continue;
+            if (!arrow.Hits.Accepts(enemy.id)) continue;
             Vector3 point = Vector3.Lerp(from, to, fraction);
             var actor = enemy;
             ActorData identity = actor.data;
-            if (!CombatDamageEffects.QueueContact(arrow.Damage, actor.id, point, 1f - .24f * arrow.Contacts,
+            if (!CombatDamageEffects.QueueContact(arrow.Damage, actor.id, point, arrow.Hits.Scale,
                     result => ConfirmHit(arrow, actor, identity, point, result))) continue;
-            if (arrow.Struck != null)
-            {
-                arrow.Struck[arrow.Contacts++] = actor.id;
-                if (arrow.Contacts < arrow.Struck.Length) continue;
-            }
+            if (!arrow.Hits.StopsAt(actor.id)) continue;
             last = point;
             return true;
         }
@@ -258,6 +253,15 @@ internal static class PatchKnightArrowFollows
     }
 
     private enum ArrowFlash { Release, Hit, Guard, Ground }
+
+    /// <summary>落箭在各场地提前标出同一个地面落点。</summary>
+    /// <param name="brush">所属画层。</param><param name="landing">实际落点。</param><param name="direction">飞行方向。</param>
+    internal static void DrawLanding(WorldSpellBrush brush, Vector3 landing, Vector2 direction)
+    {
+        Vector3 across = new(-direction.y, direction.x, 0f);
+        brush.Line(landing - across * .21f, landing + across * .21f, .07f, "#72483A", .70f);
+        brush.Line(landing - (Vector3)direction * .16f, landing + (Vector3)direction * .16f, .035f, "#F0C77A", .85f);
+    }
 
     /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
     internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector2 direction, KnightArrowFlight flight, bool strong,
@@ -343,13 +347,7 @@ internal static class PatchKnightArrowFollows
                 Vector2 direction = projectile.getTargetVector() - projectile.getStartVector();
                 if (direction.sqrMagnitude < .0001f) direction = arrow.Forward;
                 else direction.Normalize();
-                if (arrow.Flight == KnightArrowFlight.Rain)
-                {
-                    Vector3 landing = projectile.getTargetVector();
-                    Vector3 across = new(-direction.y, direction.x, 0f);
-                    brush.Line(landing - across * .21f, landing + across * .21f, .07f, "#72483A", .70f);
-                    brush.Line(landing - (Vector3)direction * .16f, landing + (Vector3)direction * .16f, .035f, "#F0C77A", .85f);
-                }
+                if (arrow.Flight == KnightArrowFlight.Rain) DrawLanding(brush, projectile.getTargetVector(), direction);
                 DrawWake(brush, point, direction, arrow.Flight, arrow.Strong, nativeArrow: true);
                 if (tags is not { Length: > 0 }) continue;
                 var frame = new SpellFrame(point, direction, Vector3.one,

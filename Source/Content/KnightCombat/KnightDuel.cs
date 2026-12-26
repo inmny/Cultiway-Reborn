@@ -36,6 +36,10 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     private AbilityPredictionPaths paths;
     private BodyLocomotion movement;
     private readonly HashSet<(int Group, long Target)> triggered = new();
+    /// <summary>练习对手只送一次来招。无护面的近战按原版迎击规则判断。</summary>
+    private bool testStrike;
+    /// <summary>挑起确认只随本次动作存活。</summary>
+    private bool checkedLift, lifted;
     private Vector3 incoming;
     private float lastTime;
     /// <summary>整次动作的可用护面。只有最终选中的接触才消耗。</summary>
@@ -125,7 +129,10 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         started = scene.Time;
         cancelled = false;
         direction = performer == null ? Vector3.right : (target.Foot - performer.Foot).normalized;
-        testFlight = performer == null && plan.Body.Guard.Enabled;
+        checkedLift = lifted = false;
+        bool defend = performer == null && plan.Body.Guard.Enabled;
+        testFlight = defend && WeaponCombatProfile.For(group).Intercept && !plan.Body.HasAttackStages;
+        testStrike = defend && !testFlight;
         released = 0;
         arrows.Clear();
         if (technique?.ActiveUse.Flight != null || testFlight)
@@ -140,6 +147,12 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         caster = performer ?? scene.Add(start, true);
         enemy = target ?? scene.Add(self ? start + Vector3.right * 1.25f : aim, false);
         if (shield) enemy.Shield = 35f;
+        // 穿透演武把对手排在同一箭路上。实际战斗只使用场中原有的人。
+        if (performer == null && !shield && technique?.ActiveUse.Flight is { } flight)
+        {
+            int count = ArrowContacts.Limit(flight);
+            for (int i = 1; i < count; i++) scene.Add(Vector3.Lerp(start, aim, (i + .5f) / (count + .5f)), false);
+        }
         binding ??= new BodyActionBinding(body, direction, aim, Height);
         action = NewAction();
         movement = Movement(scene);
@@ -148,7 +161,8 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         arena = scene;
         Clock = started;
         scene.Casts.Constructions.Add(this);
-        if (performer == null && !self && technique?.ActiveUse.Flight == null && !testFlight) enemy.Move(FindOpponent(scene));
+        if (testStrike) enemy.Move(start + direction * Mathf.Min(distance, 1.36f));
+        else if (performer == null && !self && technique?.ActiveUse.Flight == null && !testFlight) enemy.Move(FindOpponent(scene));
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
         stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
         stroke.OpenLocal(root, start, scene);
@@ -193,7 +207,13 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         return true;
     }
 
-    public float Boundary(float remaining) => action.Finished ? remaining : action.NextStep(remaining);
+    public float Boundary(float remaining)
+    {
+        if (action.Finished) return remaining;
+        float step = ActionSimulation.CheckRequiredLift(action, movement, remaining, ref checkedLift,
+            lifted && arena.Owns(enemy) && enemy.Alive);
+        return action.NextStep(step);
+    }
 
     private AbilityStep PoseStep(AbilityCast cast, BodyLocomotion.Pose move, float seconds)
     {
@@ -228,6 +248,9 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         var feet = Movement(scene);
         Vector3 best = aim;
         float score = float.MaxValue;
+        // 只在打开演武时采集连招的各拍触点。优先选几拍都能碰到的站位。
+        var samples = plan.Body.StageCount > 1 && plan.Body.RequireLiftAt <= 0
+            ? new List<(int Stage, AbilityCapsule Shape, Vector3 Point)>() : null;
         while (!probe.Finished && probe.Age < plan.Lifetime)
         {
             float dt = probe.NextStep(1f / 60);
@@ -241,16 +264,24 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
                 if (Vector2.Distance(centre, start) < .7f) centre += Vector2.right * Mathf.Min(node.Radius * .6f, .85f);
                 return centre;
             }
+            // 后段依赖前段挑起时，只能在第一段找靶位，不能直接把人摆在空刺终点。
+            if (plan.Body.RequireLiftAt > 0 && probe.Age >= plan.Body.RequireLiftAt) break;
             if (probe.Phase != AbilityCastPhase.Active || probe.BodyStage < 0 || !probe.AffectsActors(-1) ||
                 probe.BodyPose is not { } pose) continue;
             after.Clear();
             ActionSimulation.CollectBodyContacts(binding, probe, after, true);
             foreach (var shape in after)
             {
+                if (plan.Body.RequireLiftAt > 0)
+                {
+                    var body = ActorHitBoundary.Create(aim, enemy.Height, default);
+                    if (AbilityPairSweep.Find(shape, shape, body, body, out _, out _, out _)) return aim;
+                }
                 Vector3 centre = (shape.A + shape.B) * .5f;
                 if (centre.z < -shape.Radius || centre.z > Height + shape.Radius) continue;
                 centre.z = 0;
                 if (Vector2.Distance(start, centre) < .7f) continue;
+                samples?.Add((probe.BodyStage, shape, centre));
                 float cost = (centre - aim).sqrMagnitude;
                 if (score <= cost) continue;
                 best = centre;
@@ -258,6 +289,26 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             }
         }
         after.Clear();
+        if (samples == null) return best;
+        int most = 0;
+        foreach (var candidate in samples)
+        {
+            if (candidate.Stage > 0) break;
+            var body = ActorHitBoundary.Create(candidate.Point, enemy.Height, default);
+            int count = 0, prior = -1;
+            foreach (var sample in samples)
+            {
+                if (sample.Stage == prior ||
+                    !AbilityPairSweep.Find(sample.Shape, sample.Shape, body, body, out _, out _, out _)) continue;
+                prior = sample.Stage;
+                count++;
+            }
+            float cost = (candidate.Point - aim).sqrMagnitude;
+            if (count < most || count == most && cost >= score) continue;
+            best = candidate.Point;
+            most = count;
+            score = cost;
+        }
         return best;
     }
 
@@ -281,7 +332,8 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (target.Weapon is { } guard && guard.Clock == Clock && guard.guardRemaining > 0 && guard.ValidSource &&
                 guard.action.BodyContactEnabled && guard.action.Role(-1) == ConstructionContactRole.Barrier)
                 Clash(batch, guard);
-            Contact(batch, target, from, until);
+            if (!action.Impact(-1).SelectedTargetOnly || target == enemy)
+                Contact(batch, target, from, until);
         }
     }
 
@@ -317,7 +369,17 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
 
     public void CollectFlights(double now)
     {
-        if (bow == null || arena.FrozenAt(caster)) return;
+        if (arena.FrozenAt(caster)) return;
+        if (testStrike && action.Age >= plan.Body.ActiveFrom + .025f)
+        {
+            testStrike = false;
+            float force = 8f;
+            if (ActionSimulation.FacesStrike(action, binding, enemy.Foot - caster.Foot, direction,
+                    WeaponCombatProfile.For(group).Intercept, true))
+                force -= Block(arena, enemy.Id, Tip, force, caster.WeaponResult);
+            if (force > 0) WorldSpellCast.Strike(arena, enemy, caster, force, ElementComposition.Static.Iron, caster.Foot);
+        }
+        if (bow == null) return;
         float time = (float)(now - started);
         if (testFlight) Receive(arena, time);
         else Fly(arena, time, caster.WeaponResult);
@@ -443,7 +505,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         ActionSimulation.RespondToBodyResult(action, movement, guardRemaining <= 0f
             ? BodyActionResult.Blocked : BodyActionResult.Contact);
         scene.Intercepts++;
-        stroke.HitLocal(point, action.Age, action.BodyStage, true);
+        stroke.HitLocal(point, direction, action.Age, action.BodyStage, true, guardRemaining <= 0);
         report?.Invoke(new SpellEvent(SpellEventKind.Blocked, point, attacker, spent, direction,
             SpellSubject.Actor, guardHeld: spent >= force));
         return spent;
@@ -519,7 +581,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (spent <= 0) return;
             action.ConfirmClash(-1, point, spent);
             action.ReduceBodyStrike(stage, Mathf.Max(0, force - spent) / force);
-            stroke.HitLocal(point, action.Age, stage, true);
+            stroke.HitLocal(point, direction, action.Age, stage, true, spent >= force);
             if (spent >= force && !ActionSimulation.RespondToBodyResult(action, movement, BodyActionResult.Blocked))
                 action.ExhaustBodyStage();
         }, ContactTimeline.Order.Surface);
@@ -583,9 +645,14 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         {
             var touch = new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: direction, ground: area);
             report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, result, target.Foot));
-            stroke.HitLocal(point, action.Age, stage, result.HealthLost == 0 && result.ShieldAbsorbed > 0);
         }
         Respond(arena, target, impact, result, origin, strength, Clock, report);
+        if (result.HealthLost > 0 || result.ShieldAbsorbed > 0)
+        {
+            bool armor = target.Person == null ? target.Has(KnightTechniqueStatuses.ArmorBreak.id, arena.Time) :
+                CombatStatusEffects.HasStatus(target.Person, KnightTechniqueStatuses.ArmorBreak, caster.Person);
+            stroke.HitLocal(point, direction, action.Age, stage, result.HealthLost == 0, armor: armor);
+        }
     }
 
     /// <summary>部件和手持部位按同一接触结果施加状态与受力，不让挡实触发实伤后的击退。</summary>
@@ -625,6 +692,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
                     ? ActionSimulation.AcceptedImpulse(target.Person, caster.Person, force, caster.Power)
                     : force * response;
                 target.Impulse(when, change, impact.SlideSeconds);
+                if (target == enemy && change.z > .04f) lifted = true;
             }
         }
         if (impact.Knockback is { HasEffect: true } push)

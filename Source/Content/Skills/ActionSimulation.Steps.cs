@@ -1038,14 +1038,21 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
     /// <summary>在实际接触处理之后、起跳之前确认是否还可以跟上被挑起的目标。</summary>
     private static float CheckRequiredLift(RunningCast running, float step)
     {
-        if (!running.BodyControlled || running.CheckedTargetLift || running.Cast.Plan.Body.RequireLiftAt <= 0f)
-            return step;
-        float remains = running.Cast.Plan.Body.RequireLiftAt - running.Cast.Age;
+        if (!running.BodyControlled) return step;
+        return CheckRequiredLift(running.Cast, running.Movement, step, ref running.CheckedTargetLift,
+            running.ConfirmedTargetLift && running.Target?.data?.id == running.TargetId && running.Target.isAlive());
+    }
+
+    /// <summary>各场地在同一时点消费挑起回执。落空或目标已离场时只走收势。</summary>
+    /// <param name="cast">本次动作。</param><param name="movement">已执行的脚步。</param>
+    /// <param name="step">当前步长。</param><param name="checkedLift">是否已确认。</param><param name="lifted">原敌是否被挑起且仍在场。</param>
+    internal static float CheckRequiredLift(AbilityCast cast, BodyLocomotion movement, float step, ref bool checkedLift, bool lifted)
+    {
+        if (checkedLift || cast.Plan.Body.RequireLiftAt <= 0f) return step;
+        float remains = cast.Plan.Body.RequireLiftAt - cast.Age;
         if (remains > .000005f) return Mathf.Min(step, remains);
-        running.CheckedTargetLift = true;
-        if ((!running.ConfirmedTargetLift || running.Target?.data?.id != running.TargetId ||
-             !running.Target.isAlive()) && !running.Cast.BodyResult.HasValue)
-            RespondToBodyResult(running, BodyActionResult.Missed);
+        checkedLift = true;
+        if (!lifted && !cast.BodyResult.HasValue) RespondToBodyResult(cast, movement, BodyActionResult.Missed);
         return step;
     }
 
