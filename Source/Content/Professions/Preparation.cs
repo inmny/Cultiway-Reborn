@@ -32,7 +32,8 @@ internal static class Preparation
         }
         int ring = MagicSpellProfile.ResolveReadOnly(skill)?.Ring ?? 0;
         bool inscribed = rank < Capacity(mage.level) && current.TotalCastCount > 0;
-        return (inscribed ? -.12f : .12f + ring * .025f) - (circuit ? .08f : 0f);
+        return (inscribed ? -.12f : .12f + ring * .025f) - (circuit ? .08f : 0f)
+            - Armament.Read(actor.Base, Armament.Focus) * .0008f;
     }
 
     /// <summary>只调整当次起手。法阵成形、兵器动作和锁定窗口仍保留各自下限。</summary>

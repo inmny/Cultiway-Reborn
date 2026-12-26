@@ -21,6 +21,7 @@ internal static class Experience
             !MagicKnowledgeService.Contains(owner, skill)) return false;
         ref var note = ref owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
         note.Effective++;
+        if (MagicStaffTools.HasEquippedStaff(owner.Base)) Armament.Train(owner.Base, Armament.Focus);
         note.ImprovementProgress += 1f;
         return true;
     }
@@ -40,6 +41,7 @@ internal static class Experience
         if (fighter.confidence <= 0) fighter.signature = technique.id;
         fighter.confidence = Math.Min(12, fighter.confidence + (fighter.signature == technique.id ? 1 : -1));
         fighter.practice.Record(fighter.level, .5f);
+        Armament.Train(owner.Base, Armament.Form);
     }
 
     internal static bool Familiar(Knight fighter, KnightTechniqueAsset technique) =>

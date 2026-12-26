@@ -53,6 +53,19 @@ internal static class SpiritBond
     }
 
     /// <summary>按同一活动空间的实际距离结契，主图与小世界共用支付和双方记录。</summary>
+    private static bool Eligible(ActorExtend owner) => owner.HasCultisys<Xian>() ||
+        owner.TryGetComponent(out Knight knight) && knight.level >= 2;
+
+    private static bool Feed(ActorExtend owner, float amount)
+    {
+        if (owner.HasCultisys<Xian>()) return WakanResourceService.TrySpend(owner, amount);
+        if (!Eligible(owner)) return false;
+        ref var knight = ref owner.GetCultisys<Knight>();
+        if (knight.vigor < amount) return false;
+        knight.vigor -= amount;
+        return true;
+    }
+
     internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
     {
         if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
@@ -62,14 +75,15 @@ internal static class SpiritBond
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();
         var pet = beast.GetExtend();
-        if (!source.HasCultisys<Xian>() || !pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
+        if (!Eligible(source) || !pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
             YaoNirvanaService.CapturePhase(pet).HasValue || source.GetPowerLevel() < pet.GetPowerLevel() ||
-            !WakanResourceService.TrySpend(source, 3f)) return false;
+            !Feed(source, 3f)) return false;
         YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 3f);
         keeper.data.set(Partner, beast.id);
         keeper.data.set(Keeper, true);
         beast.data.set(Partner, keeper.id);
         beast.data.set(Keeper, false);
+        beast.data.set("cw.bond.trust", 0);
         beast.data.set(Month, WorldCalendar.MonthIndex(World.world.getCurWorldTime()));
         beast.data.set(Missed, 0);
         beast.data.set(Candidate, 0L);
@@ -115,7 +129,7 @@ internal static class SpiritBond
         }
         if (IsKeeper(beast) || !Present(keeper)) return;
         if (SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
-            SkillTargetRelationResolver.HasHostileRelation(beast, keeper) || !keeper.GetExtend().HasCultisys<Xian>())
+            SkillTargetRelationResolver.HasHostileRelation(beast, keeper) || !Eligible(keeper.GetExtend()))
         {
             Release(beast);
             return;
@@ -133,15 +147,18 @@ internal static class SpiritBond
         {
             beast.data.set(Month, month);
             beast.data.get(Missed, out int missed, 0);
-            if (WakanResourceService.TrySpend(keeper.GetExtend(), 2f))
+            if (Feed(keeper.GetExtend(), 2f))
             {
                 YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
                 missed = 0;
+                RidingSystem.Fed(keeper, beast);
             }
             else missed++;
             beast.data.set(Missed, missed);
             if (missed >= 2) { Release(beast); return; }
         }
+        RidingSystem.TryMount(keeper, beast);
+        if (keeper.GetExtend().HasComponent<Riding>()) return;
         Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
         if (beast.has_attack_target || enemy == null || ModClass.I.SubWorldManager.IsAway(enemy) ||
             !SkillTargetRelationResolver.IsHostile(keeper, enemy) || !Defend(keeper, beast, enemy)) return;
@@ -186,7 +203,7 @@ internal static class SpiritBond
         CombatTargeting.ForEachActor(beast, beast.current_position, 6, CombatTargeting.TargetDisposition.Any, actor =>
         {
             if (actor == beast || !Present(actor) || !actor.isSapient() || actor.has_attack_target || Other(actor) != null ||
-                !actor.TryGetExtend(out var owner) || !owner.HasCultisys<Xian>() ||
+                !actor.TryGetExtend(out var owner) || !Eligible(owner) ||
                 SkillTargetRelationResolver.HasHostileRelation(actor, beast)) return;
             float distance = (actor.current_position - beast.current_position).sqrMagnitude;
             if (distance >= best) return;

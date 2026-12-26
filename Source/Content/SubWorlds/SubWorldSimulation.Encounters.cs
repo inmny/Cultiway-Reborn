@@ -149,6 +149,7 @@ internal sealed partial class SubWorldSimulation
                 }
             }
             internal WorldSpellCast Follow;
+            internal bool Mounted;
             internal void Report(SpellEvent result)
             {
                 Chain?.Report(result);
@@ -399,6 +400,14 @@ internal sealed partial class SubWorldSimulation
             {
                 if (!p.Body.Alive) continue;
                 if (p.FixedCast != null && !p.FixedCast.Holds(p.Body)) p.FixedCast = null;
+                if (RidingSystem.Follow(scene, p.Body))
+                {
+                    p.Pending = -1;
+                    p.Target = 0;
+                    p.Mounted = true;
+                    continue;
+                }
+                p.Mounted = false;
                 p.Reacting = Respond(p);
                 if (!p.Reacting && p.Pending >= 0) Walk(p);
             }
@@ -417,7 +426,7 @@ internal sealed partial class SubWorldSimulation
                     if (destination >= 0) occupied.Add(destination);
                 }
                 foreach (var participant in people.Values)
-                    if (participant.Body.Alive) Collect(participant);
+                    if (participant.Body.Alive && !participant.Mounted) Collect(participant);
                 if (results.Length < requests.Count) Array.Resize(ref results, Mathf.NextPowerOfTwo(requests.Count));
                 space.Tasks.ComputeRanges(requests.Count, (start, end) =>
                 {

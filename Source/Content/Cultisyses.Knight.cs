@@ -32,6 +32,7 @@ public partial class Cultisyses
         {
             if (!ae.TryGetComponent(out Knight knight)) return;
             stats.mergeStats(Knight.LevelAccumBaseStats[knight.CurrLevel]);
+            if (ae.TryGetComponent(out Riding ride)) stats[strings.S.speed] += ride.Pace;
         });
 
         PatchWindowCreatureInfo.RegisterInfoDisplay((a, sb) =>
@@ -48,6 +49,8 @@ public partial class Cultisyses
     {
         ref var knight = ref actor.GetCultisys<Knight>();
         Society.Order.Describe(actor, lines);
+        if (actor.TryGetComponent(out Riding ride) && World.world.units.get(ride.Companion) is { } animal)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Riding", animal.getName()));
         if (knight.level < Knight.MaxUnlockedLevel)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
                 $"{knight.practice.Earned(knight.level):0.#} / {Practice.Required(knight.level)}"));
