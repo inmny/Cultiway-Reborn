@@ -1,5 +1,3 @@
-using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Content.Crafting;
 using Cultiway.Core.Visuals.WorldEffects;
 using PixelFx;
 using UnityEngine;
@@ -11,57 +9,6 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed partial class SpellSourceRuntime
 {
-    /// <summary>旗首显示已注入的材质。金刃、水涡、青叶、赤焰与岩峰共用同一明暗层次。</summary>
-    private static void Aspect(PixelWorldCanvas c, Vector2 p, string material, Ink ink, float r, float time)
-    {
-        if (r < .5f) return;
-        c.Disc(p, r * 1.15f, r * 1.15f, ink.Deep, .21f);
-        c.Disc(p, r * .86f, r * .86f, ink.Face, .26f);
-        for (int j = 0; j < 3; j++)
-        {
-            float a = j * PI * 2 / 3 + time;
-            var head = Radial(a);
-            var edge = Radial(a + 1.72f);
-            Sweep(c, p + head * r, p + edge * r, -.35f * r, 1.6f, ink, .87f, time);
-        }
-        if (material == Earth)
-        {
-            for (int i = -1; i <= 1; i++)
-                EarthSpikeDrawing.Slab(c, p + new Vector2(i * .42f, .49f) * r,
-                    r * .69f, r * (i == 0 ? 1.36f : .86f), i * r * .21f, 0, 1);
-            return;
-        }
-        if (material == Water)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                var dir = Radial(i * 2 * PI / 3 - time * 2);
-                Sweep(c, p + dir * r * .76f, p, r * .43f, r * .25f, ink, 1, time);
-            }
-            c.Disc(p, r * .18f, r * .18f, ink.Flash, .96f);
-            return;
-        }
-        for (int n = -1; n <= 1; n++)
-        {
-            bool blade = material == Metal;
-            bool flame = material == Fire;
-            float lean = flame ? .24f * Sin(time * 7 + n) : 0;
-            var axis = new Vector2(n * (blade ? .42f : .87f) + lean, -1).normalized;
-            var side = Vector2.Perpendicular(axis);
-            var root = p + Vector2.up * r * .47f;
-            float length = r * (1.32f - Abs(n) * .37f + lean);
-            float width = (blade ? .146f : .247f) * r;
-            var shoulder = root + axis * length * .36f;
-            var tip = root + axis * length;
-            c.Poly(ink.Deep, 1, root, shoulder + side * (width + 2), tip, shoulder - side * (width + 2));
-            c.Poly(ink.Face, 1, root, shoulder + side * width, tip, shoulder - side * width);
-            c.Poly(ink.Ridge, 1, root, shoulder - side * width, tip);
-            c.Bar(root, tip, 1, ink.Wisp);
-            if (blade) c.Bar(shoulder - side * width * 1.42f, shoulder + side * width * 1.42f, 1, ink.Flash);
-            if (flame) Shard(c, shoulder, axis * r * .37f, side * width * .54f, ink.Flash, .93f);
-        }
-    }
-
     /// <summary>光口由几段随供力收紧的弧构成，中间留给施术者和光锋。</summary>
     private static void Corona(PixelWorldCanvas c, Vector2 p, Vector2 axis, float r, float light, float time)
     {
@@ -80,7 +27,7 @@ internal sealed partial class SpellSourceRuntime
     }
 
     /// <summary>合光保留各行的辨识色。金取银白，土取琥珀，木取青绿，避免亮面同时泛黄。</summary>
-    private static Ink Radiance(string material) => material switch
+    internal static Ink Radiance(string material) => material switch
     {
         Metal => new("#313249", "#606581", "#8994c5", "#c0d2fa", "#e6f7ff", "#ffffff"),
         Water => new("#182857", "#144d93", "#2677d1", "#44cee9", "#97ffff", "#e4ffff"),
@@ -163,13 +110,8 @@ internal sealed partial class SpellSourceRuntime
         for (int i = 0; i < count; i++)
         {
             var ink = Radiance(colors[i]);
-            float phase = 2 * PI * i / count;
             if (t < .28f)
-            {
-                float fading = 1 - t / .28f;
-                var stamp = Vector2.Lerp(Pixel(points[0]), Pixel(points[i + 1]), .79f);
-                Sweep(floor, stamp, from, Min(23, (stamp - from).magnitude * .41f), 3 * fading, ink, fading, phase);
-            }
+                FeedRay(floor, Pixel(points[0]), Pixel(points[i + 1]), from, ink, i, 1, 1 - t / .28f);
             // 五行按相生次序到达，向两侧交错铺开，防止中间一行始终藏在亮芯下。
             float band = (i % 2 == 0 ? -1 : 1) * (1 - i / (float)count);
             Strand(floor, sky, from, span, side, r, band, t, alpha, ink);

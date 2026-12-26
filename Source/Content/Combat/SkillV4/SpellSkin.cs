@@ -8,6 +8,13 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>这种形体自行把精确的边界交给公共笔法，无需再从外接体推一次。</summary>
 internal interface IInkBody { }
 
+/// <summary>复合材质可以指定起手色。只影响载体的聚力与离手光，不参与元素计算。</summary>
+internal interface IOpeningInk
+{
+    /// <summary>由配方的第一股力量决定。</summary>
+    Pigment OpeningColor { get; }
+}
+
 /// <summary>材质选择色阶与动态。主体、地表、身法、接触都读取该份选择。</summary>
 internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern scatter)
 {
@@ -18,11 +25,14 @@ internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern
     /// <summary>材质受到冲击时的运动。</summary>
     internal readonly InkPattern Scatter = scatter;
 
+    /// <summary>起手和离手使用同一色阶，单一材质沿用法体本色。</summary>
+    internal static Pigment Opening(SpellRecipe recipe) =>
+        recipe.Shape is IOpeningInk opening ? opening.OpeningColor : For(recipe.Material).Color;
+
     /// <summary>沿用施法源已有的色阶，只有物性不同的组合需要另外指定笔法。</summary>
     internal static SpellSkin For(string material)
     {
-        var s = SpellSourceRuntime.Palette(material);
-        var pigment = new Pigment(s.Deep, s.Belly, s.Face, s.Ridge, s.Flash, s.Wisp);
+        var pigment = SpellSourceRuntime.Palette(material).Pigment;
         return material switch
         {
             Ice => new(pigment, InkPatterns.Cleavage, InkPatterns.Shatter),

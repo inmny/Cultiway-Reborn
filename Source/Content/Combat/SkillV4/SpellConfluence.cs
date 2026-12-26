@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
@@ -72,8 +73,11 @@ internal class SpellConfluence
 }
 
 /// <summary>单个出口按拍分配本次已付费用。土行锁定后，人物仍有一段离开光路的时间。</summary>
-internal sealed class ConfluenceShape : SpellShape, IFieldProjection, IWorldSpellDirectionalFollow
+internal sealed class ConfluenceShape : SpellShape, IFieldProjection, IWorldSpellDirectionalFollow, IInkBody, IOpeningInk
 {
+    /// <summary>首行起势沿用合束时的同一色阶。其余各行等实际供力后才出现。</summary>
+    public Pigment OpeningColor => SpellSourceRuntime.Radiance(SpellConfluence.Cycle[0]).Pigment;
+
     public SpellDelivery Delivery => SpellDelivery.Directed;
 
     public override SpellVolume Measure(in SpellFrame frame) =>

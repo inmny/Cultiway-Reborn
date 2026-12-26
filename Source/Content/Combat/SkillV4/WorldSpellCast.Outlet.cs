@@ -63,7 +63,7 @@ internal sealed partial class WorldSpellCast
         PosePaper(part, 1, true);
         if (part.Recipe.Material == null) return;
         releasedPose = OutletPose(part, 1);
-        releasedColor = SpellSkin.For(part.Recipe.Material).Color;
+        releasedColor = SpellSkin.Opening(part.Recipe);
         releasedAt = Now;
     }
 
@@ -79,7 +79,7 @@ internal sealed partial class WorldSpellCast
                 float progress = Mathf.Clamp01(1 - remaining / window);
                 PosePaper(part, progress, false);
                 if (part.Recipe.Material != null)
-                    brush.Paint(InkPatterns.Outlet, OutletPose(part, progress), SpellSkin.For(part.Recipe.Material).Color, 1.5f, decoration: true);
+                    brush.Paint(InkPatterns.Outlet, OutletPose(part, progress), SpellSkin.Opening(part.Recipe), 1.5f, decoration: true);
             }
         }
         if (Local != null && PrepaidVisual is { } paper && !paper.Draw(Local.Time, Models.Draws, brush.Shade) && firstWaveReleased)
