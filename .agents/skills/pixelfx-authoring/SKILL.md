@@ -1,6 +1,6 @@
 ---
 name: pixelfx-authoring
-description: 为 Cultiway 设计 WorldBox 法术与战技，扩展基础术的词条、巨相与法术接续，制作像素动作和特效，接入、验证及录制原版实战。
+description: 为 Cultiway 设计 WorldBox 法术与战技，扩展基础术的词条、巨相与法术接续，组合材质与像素动画、诊断特效质感和遮挡，接入、验证及录制原版实战。
 ---
 
 # 设计招式与像素特效
@@ -11,7 +11,7 @@ Cultiway 用 C# 定义招式和画稿，由世界特效着色器在原版 WorldB
 
 - **设计招式、变体或成长**时读[招式设计](references/spell-design.md)，明确用途、动作、各阶段的真实作用和可组合条件。用户只要讨论时，停在方案和待决定的取舍。
 - **让已有基础术支持词条、巨相或跨术接续**时读[基础术扩展](references/basic-spell-extension.md)。先查实际作用和可确认的结果，再选能复用的编排、结算和画法。
-- **制作或修改外观**时读[C# 像素动画](references/pixel-animation.md)。开工前看参考的连续动作，在原版人物旁定像素大小、材质和运动。看片时逐项复核同类画面的差距。
+- **制作或修改外观**时读[C# 像素动画](references/pixel-animation.md)。先对照[质感与规模](references/pixel-animation.md#质感与规模)找出问题落在哪一层。复用现有材质和笔法，在原版人物旁复核连续动作、遮挡和粒度。
 - **正式接入、运行时扩展或交付实录**时读[接入与验收](references/integration.md)。从正式施放入口取真实时点和位置，按本次改动验证，并从游戏内导出。
 
 ## 每次都要守住的约定
