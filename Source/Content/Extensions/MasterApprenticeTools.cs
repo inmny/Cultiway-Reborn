@@ -52,6 +52,8 @@ public static class MasterApprenticeTools
     public static bool CanRecruit(this ActorExtend master, ActorExtend apprentice, MasterApprenticeTypeAsset type = null)
     {
         type ??= MasterApprenticeTypes.Nominal;
+        if (apprentice != null && ProfessionalMentor(master, apprentice))
+            return !apprentice.HasMaster() && apprentice.Base.isAlive() && CanRecruitForSectContext(master, apprentice);
         if (!master.CanRecruit()) return false;
         if (apprentice == null || apprentice.Base == null || apprentice.Base.isRekt()) return false;
         if (apprentice.HasMaster()) return false;
@@ -62,18 +64,31 @@ public static class MasterApprenticeTools
     /// <summary>
     /// 获取最大弟子数量
     /// </summary>
+    private static bool ProfessionalMentor(ActorExtend master, ActorExtend pupil)
+    {
+        if (master == pupil || master.GetMaster() == pupil.Base ||
+            master.TryGetComponent(out MasterApprenticeState state) && state.ApprenticeCount >= master.GetMaxApprenticeCount()) return false;
+        return Senior(nameof(Knight)) || Senior(nameof(Magic));
+        bool Senior(string path)
+        {
+            int rank = Knowledge.Scholarship.RankIn(master, path), junior = Knowledge.Scholarship.RankIn(pupil, path);
+            return rank >= 3 && junior >= 0 && rank > junior;
+        }
+    }
+
     public static int GetMaxApprenticeCount(this ActorExtend ae)
     {
-        if (!ae.HasCultisys<Xian>()) return 0;
+        int professional = System.Math.Max(Knowledge.Scholarship.RankIn(ae, nameof(Knight)), Knowledge.Scholarship.RankIn(ae, nameof(Magic)));
+        if (!ae.HasCultisys<Xian>()) return professional < 3 ? 0 : professional;
         ref var xian = ref ae.GetCultisys<Xian>();
         
-        return xian.level switch
+        return System.Math.Max(professional >= 3 ? professional : 0, xian.level switch
         {
             >= XianLevels.Yuanying => 10,
             >= XianLevels.Jindan => 5,
             >= XianLevels.XianBase => 2,
             _ => 0
-        };
+        });
     }
     
     /// <summary>

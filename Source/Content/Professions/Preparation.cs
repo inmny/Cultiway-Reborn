@@ -62,6 +62,6 @@ public struct Breathing
     }
 
     internal readonly float Recovery(int level, bool hit = false) =>
-        level < 1 || Exercises == 0 ? 1 : 1 + .3f * (hit ? Guard : Tempo);
-    internal readonly float Training(int level) => level < 1 || Exercises == 0 ? 1 : 1 + .2f * (1 - Tempo);
+        level < 1 || Exercises == 0 && Tempo == 0 && Guard == 0 ? 1 : 1 + .3f * (hit ? Guard : Tempo);
+    internal readonly float Training(int level) => level < 1 || Exercises == 0 && Tempo == 0 && Guard == 0 ? 1 : 1 + .2f * (1 - Tempo);
 }

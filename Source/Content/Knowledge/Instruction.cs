@@ -23,7 +23,7 @@ internal static partial class Scholarship
     /// <summary>交流前和交付时分别确认身份、门规和正式知识来源。</summary>
     internal static bool Shareable(ActorExtend teacher, ActorExtend student, Chapter page)
     {
-        if (teacher == null || student == null || teacher == student || !student.HasCultisys<Xian>() ||
+        if (teacher == null || student == null || teacher == student || !Qualified(student, page) ||
             page == null || Topic(page) == null) return false;
         if (teacher.sect != null && (teacher.sect != student.sect ||
             !SectScripturePolicy.MayRead(student.Base, ItemLevel.FromValue(page.Rank).Stage))) return false;
@@ -35,7 +35,7 @@ internal static partial class Scholarship
     internal static bool Receive(ActorExtend student, Chapter page, ActorExtend teacher, Lesson mode)
     {
         var subject = Topic(page);
-        if (subject == null || !student.HasCultisys<Xian>()) return false;
+        if (subject == null || !Qualified(student, page)) return false;
         if (mode != Lesson.Reading)
         {
             if (teacher == null || teacher == student || !Valid(page)) return false;
@@ -46,6 +46,9 @@ internal static partial class Scholarship
         }
         bool changed = subject == Method ? LearnMethod(student, page, teacher, mode) : subject.Study(student, page);
         if (!changed) return false;
+        string path = PathOf(page);
+        Credit(student, path, 2);
+        Credit(teacher, path, 1);
         if (mode == Lesson.Tuition)
         {
             MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);

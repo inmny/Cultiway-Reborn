@@ -129,6 +129,9 @@ internal static partial class DailyWork
                         mage.spirit / maximum, 51, train);
                 MagicWork(owner, ref choice);
             }
+            if (!cultivator && personal && GeneralSettings.EnableCultibookSystems && actor.hasCity() &&
+                actor.city.hasBookSlots() && (actor.hasTrait(ActorTraits.OpenSource) || turn % 7 == 0))
+                choice.Offer(ActorJobs.BookWriter.id, 38);
             if (cultivator)
             {
                 var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;

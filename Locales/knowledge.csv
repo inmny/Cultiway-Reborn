@@ -7,6 +7,9 @@ Cultiway.Profile.Books,典籍,Books
 Cultiway.Book.Method,功法,Cultivation
 Cultiway.Book.Medicine,丹方,Alchemy
 Cultiway.Book.Spell,术法,Spells
+Cultiway.Book.Breath,呼吸法,Breathing
+Cultiway.Book.BreathTitle,行气谱·疾{0}守{1},Breathing {0} and {1}
+Cultiway.Book.BreathDetail,十息中疾行占{0}分，守势占{1}分。反复操练会改变此节律。,Tempo {0}/10 and guard {1}/10. Practice changes both.
 Cultiway.Book.Array,阵图,Arrays
 Cultiway.Book.Forge,器谱,Forging
 Cultiway.Book.Seal,符谱,Seals
