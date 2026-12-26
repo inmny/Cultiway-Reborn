@@ -280,6 +280,11 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             : UseConstruction(context, construction, origin, payment, container.Id, variant);
         if (!started) return false;
         if (!payment.IsCommitted) payment.Commit();
+        if (caster.HasCultisys<Knight>())
+        {
+            ref var fighter = ref caster.GetCultisys<Knight>();
+            fighter.practice.Record(fighter.level, 1);
+        }
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
         // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。
         var receipt = target.RuntimeData;

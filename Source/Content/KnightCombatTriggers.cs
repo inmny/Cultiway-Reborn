@@ -39,6 +39,7 @@ public static class KnightCombatTriggers
             !source.HasCultisys<Knight>()) return;
 
         ref Knight knight = ref source.GetCultisys<Knight>();
+        if (damage > 0) knight.practice.Record(knight.level, .25f);
         float maxVigor = source.Base.stats[BaseStatses.MaxVigor.id];
         float recoveryLimit = maxVigor * KnightSetting.BasicAttackVigorRecoveryLimitRatio;
         if (knight.vigor >= recoveryLimit) return;

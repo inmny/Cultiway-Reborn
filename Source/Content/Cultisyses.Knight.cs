@@ -21,8 +21,6 @@ public partial class Cultisyses
     {
         Knight = (CultisysAsset<Knight>)Add(new CultisysAsset<Knight>(nameof(Knight), KnightSetting.LevelNumber,
             new Knight(), CreateKnightProgressionProfile()));
-        // 骑士与仙道采用相同的主境界战力编号，上限随仙道已实现的突破路径确定。
-        Knight.MaxUnlockedLevel = System.Math.Min(Knight.LevelNumber - 1, Xian.GetHighestGrantableRealm(0));
         Knight.IconPath = "cultiway/icons/iconKnight";
         ProgressionService.Register(Knight);
         Knight.DisplayDetailProvider = AppendKnightDisplayDetails;
@@ -49,6 +47,9 @@ public partial class Cultisyses
     private static void AppendKnightDisplayDetails(ActorExtend actor, ICollection<CultisysDisplayLine> lines)
     {
         ref var knight = ref actor.GetCultisys<Knight>();
+        if (knight.level < Knight.MaxUnlockedLevel)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
+                $"{knight.practice.Earned(knight.level):0.#} / {Practice.Required(knight.level)}"));
         lines.Add(CultisysDisplayLine.CreateProgress(
             "Cultiway.CultisysTooltip.Resource.Vigor",
             knight.vigor,
@@ -99,6 +100,8 @@ public partial class Cultisyses
             };
             transition.Require("Cultiway.Check.FullVigor", RequireFullVigor);
             // 成功与失败都清空斗气：成功后进入下一级重新积累，失败则重攒。
+            transition.Require("Cultiway.Check.Practice",
+                (ActorExtend actor, CultisysAsset<Knight> asset, ref Knight state) => state.practice.Check(state.CurrLevel));
             transition.SuccessCosts.Add(ConsumeVigorAfterBreakthrough);
             transition.FailureEffects.Add(ConsumeVigorAfterBreakthrough);
             profile.AddRealm(new RealmProgressionAsset<Knight>(level)
@@ -158,5 +161,6 @@ public partial class Cultisyses
                                                       ref Knight component, object payload)
     {
         component.vigor = 0f;
+        if (component.level != component.practice.Stage) component.practice = default;
     }
 }

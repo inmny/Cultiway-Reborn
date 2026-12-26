@@ -46,6 +46,12 @@ public class BehMagicMeditate : BehCityActor
         {
             float days = (float)Autonomy.WorkClock.TakeDays(pObject, this, time);
             time -= days;
+            if (max_spirit > 0 && magic.level < Cultisyses.Magic.MaxUnlockedLevel)
+            {
+                magic.practice.Record(magic.level, days / TimeScales.DaysPerMonth);
+                if (days > 0 && magic.spirit >= max_spirit - .1f)
+                    Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Magic);
+            }
             float elapsed = days * TimeScales.SecPerDay;
 
             // 主动冥想按精神力容量计算基础收益，先天神识只作为天赋乘子。
@@ -67,7 +73,8 @@ public class BehMagicMeditate : BehCityActor
             }
 
             // 资源积累和进阶结算分离；满值后退出，让工作选择器调度统一进阶任务。
-            if (magic.spirit >= max_spirit * (pObject.isBaby() ? .8f : 1f) - 0.1f)
+            if ((pObject.isBaby() || magic.practice.Ready(magic.level)) &&
+                magic.spirit >= max_spirit * (pObject.isBaby() ? .8f : 1f) - 0.1f)
             {
                 Autonomy.WorkClock.End(pObject);
                 pObject.data.set(ContentActorDataKeys.MagicMeditateDays, 0f);
@@ -80,7 +87,7 @@ public class BehMagicMeditate : BehCityActor
                 float cap = max_spirit * (pObject.isBaby() ? .8f : 1f);
                 Autonomy.WorkClock.Track(pObject, "cultivation", nameof(Magic), nameof(Magic.spirit),
                     ContentActorDataKeys.MagicMeditateDays, time, daily, cap);
-                float interval = ActivityProgress.WakeAfter(time, TimeScales.SecPerDay, TickInterval, cap - magic.spirit, daily);
+                float interval = ActivityProgress.WakeAfter(time, TimeScales.SecPerDay, TickInterval, magic.spirit >= cap - .1f ? daily * time : cap - magic.spirit, daily);
                 pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, interval);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
                 return BehResult.RepeatStep;

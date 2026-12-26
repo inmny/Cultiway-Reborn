@@ -41,6 +41,8 @@ public static class MagicSpellProgressionService
         var now = GetWorldTime();
         ref var knowledge = ref actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(trackedContainer);
         knowledge.TotalCastCount++;
+        ref var mage = ref actor.GetCultisys<Magic>();
+        mage.practice.Record(mage.level, 1);
         knowledge.ImprovementProgress += Testing.SimulationLab.Rate("study", actor.Base);
         knowledge.LastUsedWorldTime = now;
     }
@@ -103,7 +105,12 @@ public static class MagicSpellProgressionService
         var source = readySpells.GetRandom();
         if (!TryResolveReadySpell(actor, source, now, out _, out var knowledge, out var threshold))
             return false;
-        if (TryGenerateAndPublish(actor, source, knowledge, threshold, now)) return true;
+        if (TryGenerateAndPublish(actor, source, knowledge, threshold, now))
+        {
+            ref var mage = ref actor.GetCultisys<Magic>();
+            mage.practice.Record(mage.level, 6);
+            return true;
+        }
 
         // 失败不消耗使用积累，只设置下一次允许执行研究任务的时间。
         if (actor.OwnsLearnedSkill(source) && MagicKnowledgeService.Ensure(actor, source))

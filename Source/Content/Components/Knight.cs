@@ -10,6 +10,9 @@ public struct Knight : ICultisysComponent
     public int   level;
     public float vigor;
 
+    /// <summary>当前等级的修习经历。</summary>
+    public Practice practice;
+
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Knight;
 

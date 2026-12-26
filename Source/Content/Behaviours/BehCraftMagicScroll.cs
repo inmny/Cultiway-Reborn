@@ -75,6 +75,11 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         {
             actor.AddSpecialItem(scroll);
         }
+        if (actor.HasCultisys<Magic>())
+        {
+            ref var mage = ref actor.GetCultisys<Magic>();
+            mage.practice.Record(mage.level, 2);
+        }
         Testing.SimulationLab.Active?.Finished(scroll, pObject, "scroll");
         Testing.SimulationLab.Active?.Session.Record("made.scroll", pObject.id, scroll.Pid);
         Crafting.Workload.Complete(pObject, "scroll");

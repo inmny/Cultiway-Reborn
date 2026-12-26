@@ -38,8 +38,6 @@ public partial class Cultisyses
     {
         Magic = (CultisysAsset<Magic>)Add(new CultisysAsset<Magic>(nameof(Magic), MagicSetting.LevelNumber,
             new Magic(), CreateMagicProgressionProfile()));
-        // 魔法与仙道采用相同的主境界战力编号，只开放仙道已有完整突破路径的部分。
-        Magic.MaxUnlockedLevel = System.Math.Min(Magic.LevelNumber - 1, Xian.GetHighestGrantableRealm(0));
         Magic.IconPath = "cultiway/icons/iconMagic";
         ProgressionService.Register(Magic);
         Magic.DisplayDetailProvider = AppendMagicDisplayDetails;
@@ -69,6 +67,9 @@ public partial class Cultisyses
     private static void AppendMagicDisplayDetails(ActorExtend actor, ICollection<CultisysDisplayLine> lines)
     {
         ref var magic = ref actor.GetCultisys<Magic>();
+        if (magic.level < Magic.MaxUnlockedLevel)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
+                $"{magic.practice.Earned(magic.level):0.#} / {Practice.Required(magic.level)}"));
         int level = magic.CurrLevel;
         if (actor.HasElementRoot())
         {
@@ -186,6 +187,8 @@ public partial class Cultisyses
                 ResolveGrant = ResolveMagicBreakthrough
             };
             transition.Require("Cultiway.Check.FullSpirit", RequireFullSpirit);
+            transition.Require("Cultiway.Check.Practice",
+                (ActorExtend actor, CultisysAsset<Magic> asset, ref Magic state) => state.practice.Check(state.CurrLevel));
             transition.SuccessCosts.Add(ConsumeSpiritAfterBreakthrough);
             profile.AddRealm(new RealmProgressionAsset<Magic>(level)
             {
@@ -236,6 +239,7 @@ public partial class Cultisyses
                                                        ref Magic component, object payload)
     {
         component.spirit = 0f;
+        if (component.level != component.practice.Stage) component.practice = default;
     }
 
     /// <summary>
