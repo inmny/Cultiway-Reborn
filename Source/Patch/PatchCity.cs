@@ -15,6 +15,32 @@ internal static class PatchCity
         public List<TileZone> Zones;
     }
 
+    /// <summary>给中立村庄派发入城任务前，沿用村庄的资格检查。</summary>
+    public static void SpecialPatch()
+    {
+        var decision = AssetManager.decisions_library.get("check_join_city");
+        var originalCheck = decision.action_check_launch;
+        decision.action_check_launch = actor =>
+        {
+            var city = actor.current_zone?.city;
+            return (city == null || !city.isNeutral() || city.isPossibleToJoin(actor)) && originalCheck(actor);
+        };
+    }
+
+    /// <summary>接管中立村庄的单位须已有文明国家，或拥有可用于建国的文明模板。</summary>
+    /// <param name="__instance">单位准备加入的村庄。</param>
+    /// <param name="pActor">准备入城的单位。</param>
+    /// <param name="__result">原版给出的入城资格。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(City), nameof(City.isPossibleToJoin))]
+    private static void CheckNeutralCityAdmission(City __instance, Actor pActor, ref bool __result)
+    {
+        if (!__result || !__instance.isNeutral()) return;
+        var current = pActor.kingdom?.asset;
+        var civilization = pActor.asset?.kingdom_id_civilization;
+        __result = current != null && (current.civ ||
+            (!string.IsNullOrEmpty(civilization) && AssetManager.kingdoms.get(civilization)?.civ == true));
+    }
+
     [HarmonyPrefix, HarmonyPatch(typeof(City), nameof(City.Dispose))]
     private static void Dispose_prefix(City __instance)
     {

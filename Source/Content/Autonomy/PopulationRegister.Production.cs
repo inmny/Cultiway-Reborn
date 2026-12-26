@@ -1,3 +1,5 @@
+using System.Linq;
+using Cultiway.Core;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.FamilyFarming;
@@ -11,7 +13,24 @@ internal static partial class PopulationRegister
     internal static double StoredGrain(City city) => Local(city).Grain;
     internal static bool HasGrain(City city) => StoredGrain(city) >= 1;
 
-    /// <summary>家庭留在本地的成员继续持有原田契。只遍历存储段，不展开成员。</summary>
+    /// <summary>按住宅区块汇总托管家庭。只遍历存储段，不展开成员。</summary>
+    internal static void CountByBlock(City city, Dictionary<int, Administration.DistrictBlock> blocks)
+    {
+        if (blocks.Count == 0) return;
+        var center = city.getTile()?.zone?.id ?? -1;
+        if (!blocks.TryGetValue(center, out var first)) first = blocks.Values.OrderBy(b => b.Id).First();
+        int year = WorldCalendar.Year(World.world.getCurWorldTime());
+        foreach (var row in Local(city).Residents)
+        {
+            if (row.People <= 0) continue;
+            if (!blocks.TryGetValue(row.Domicile - 1, out var block)) block = first;
+            block.Residents += row.People;
+            block.Delegated += row.People;
+            if (year - row.Year >= row.Adult) block.Adults += row.People;
+        }
+    }
+
+    /// <summary>保留托管家庭的田契。</summary>
     internal static void IncludeOwners(City city, HashSet<long> owners)
     {
         foreach (var row in Local(city).Residents)
@@ -165,11 +184,16 @@ internal static partial class PopulationRegister
                 int quantity = FamilyFarmService.Yield(crop);
                 area += quantity;
                 if (shifts <= 0 || quantity <= 0 || !FamilyFarmService.Harvestable(state, tile, crop, month)) continue;
-                int space = (int)Math.Min(int.MaxValue, Math.Max(0, capacity - book.Grain - book.Flour));
+                string product = FamilyFarmService.Product(city, crop);
+                if (product == null) continue;
+                int space = product is FamilyFarmService.RawGrainId or "wheat"
+                    ? (int)Math.Min(int.MaxValue, Math.Max(0, capacity - book.Grain - book.Flour))
+                    : SettlementStock.Room(city, product);
                 int received = FamilyFarmService.Reap(crop, null, space, ref shifts);
                 if (received <= 0) continue;
-                if (FamilyFarmService.HarvestResource(city) == "wheat") book.Flour += received;
-                else book.Grain += received;
+                if (product == "wheat") book.Flour += received;
+                else if (product == FamilyFarmService.RawGrainId) book.Grain += received;
+                else SettlementStock.Deposit(city, product, received);
                 area -= Math.Min(quantity, received);
                 book.Reaped += received;
                 book.Harvested += received;

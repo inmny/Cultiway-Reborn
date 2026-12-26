@@ -1,0 +1,77 @@
+// 双城改为两个国家。第二国的旅行者进入第一国，在原地图上检查接触和共享视野。
+await Load(@"__SOURCE__");
+var world=World.world;
+var cities=world.cities.list.OrderBy(c=>c.id).Take(2).ToArray();
+var first=cities[0];var second=cities[1];
+var a=first.kingdom;
+var founder=second.units.First(p=>p.isAdult() && p.isAlive() && !p.isKing());
+var b=world.kingdoms.makeNewCivKingdom(founder,pLog:false);
+second.joinAnotherKingdom(b);
+world.kingdoms.checkLists();
+b.setCapital(second);
+world.units.checkContainer();
+world.kingdoms.beginChecksCities();
+AccessTools.Method(typeof(MapBox),"checkDirtyUnits").Invoke(world,null);
+var type=registry.Assembly.GetType("Cultiway.Content.Exploration.SightSystem",true);
+var system=Activator.CreateInstance(type,true);
+object Call(string method,params object[] args)=>AccessTools.Method(type,method).Invoke(system,args);
+object Field(object value,string key)=>AccessTools.Field(value.GetType(),key).GetValue(value);
+HashSet<int> Live(object map)=>(HashSet<int>)Field(map,"Visible");
+void Sample(double add)=>Call("Sample",world.getCurWorldTime()+add);
+// 预置空闲行动计时，角色仍通过正式资格筛选。
+foreach(var p in first.units) if(p.isAlive() && p.isAdult() && !p.isKing()) p.timer_action=0;
+Sample(0);
+var one=Call("For",a);var two=Call("For",b);
+Check(!(bool)Call("Known",a,b) && !(bool)Call("CanStartTrade",a,b),"未见面就已接触");
+var local=first.getTile();var remote=second.getTile();int remoteId=remote.zone.id;
+Check(!Live(one).Contains(remoteId) && Live(two).Contains(remoteId),$"两国可见范围异常 {Live(one).Count} {Live(two).Count} {Live(one).Contains(remoteId)} {a.units.Count} {b.units.Count}");
+var scout=Field(one,"Expedition");
+long explorer=(long)Field(scout,"Scout");
+Check(explorer>0 && world.units.get(explorer)?.ai.job==ActorJobs.Survey,"未派出实际探索者");
+var agent=world.units.createNewUnit(founder.asset.id,local,pSubspecies:founder.subspecies,pAdultAge:true,pSpawnWithItems:false);
+agent.joinKingdom(b);
+world.units.checkContainer();
+world.kingdoms.beginChecksCities();
+AccessTools.Method(typeof(MapBox),"checkDirtyUnits").Invoke(world,null);
+// 暂停期间原版人员清单尚未刷新，补登记刚生成的旅行者。
+if(!b.units.Contains(agent)) b.listUnit(agent);
+Sample(2);
+Check((bool)Call("Known",a,b) && (bool)Call("Known",b,a) && (bool)Call("CanStartTrade",a,b),"旅行者抵达后未建立接触和贸易资格");
+world.alliances.forceAlliance(a,b);
+world.alliances.checkLists();
+var policy=Cultiway.Content.KingdomPolicies.KingdomPolicyService.Get(b).Copy();
+policy.Set(Cultiway.Content.KingdomPolicies.KingdomPolicyCard.OpenBorders,true);
+Check(Cultiway.Content.KingdomPolicies.KingdomPolicyService.Apply(b,policy),"开启共享");
+Sample(4);
+Check(Live(one).Contains(remoteId),"未收到盟友视野");
+policy.Set(Cultiway.Content.KingdomPolicies.KingdomPolicyCard.OpenBorders,false);
+Check(Cultiway.Content.KingdomPolicies.KingdomPolicyService.Apply(b,policy),"关闭共享");
+Sample(6);
+Check(!Live(one).Contains(remoteId) && ((byte[])Field(one,"Terrain"))[remoteId]!=0,"关停共享应仅保留地形");
+var fog=registry.Assembly.GetType("Cultiway.Content.MapModeVisuals.WarFogRenderer",true);
+var view=Activator.CreateInstance(fog,true);
+bool Seen(WorldTile tile)=>(bool)AccessTools.Method(fog,"CanSee").Invoke(null,new object[]{tile});
+try
+{
+    AccessTools.Method(fog,"Select").Invoke(view,new object[]{a});
+    AccessTools.Method(fog,"Update").Invoke(view,new object[]{0f});
+    var hidden=AccessTools.Method(fog,"HiddenAt");
+    Check((bool)hidden.Invoke(null,new object[]{b,remote}) && !(bool)hidden.Invoke(null,new object[]{a,remote}),
+        "现场与托管人物应共用遮蔽规则");
+    Check(Seen(local) && !Seen(remote),"图层未区分直接视野与记忆");
+}
+finally {AccessTools.Method(fog,"ClearWorld").Invoke(view,null);}
+Check(Seen(remote),"退出图层未恢复可见性");
+long aid=a.id,bid=b.id;
+int explored=(int)Field(one,"Explored");
+var folder=Path.Combine(@"__FOLDER__","explore-save");
+Directory.CreateDirectory(folder);
+SaveManager.saveWorldToDirectory(folder);
+await Load(folder);
+a=World.world.kingdoms.get(aid);b=World.world.kingdoms.get(bid);
+var stored=Call("For",a);
+Check(((byte[])Field(stored,"Terrain"))[remoteId]!=0 && (bool)Call("CanStartTrade",a,b),"读档丢失探索和接触记录");
+await Load(@"__SOURCE__");
+var reset=Call("For",World.world.kingdoms.get(aid));
+Check(!ReferenceEquals(stored,reset) && !((HashSet<long>)Field(reset,"Contacts")).Contains(bid),"同号国家跨图串档");
+return new{explorer,explored,shared=true,withdrawn=true,reloaded=true,cleared=true};

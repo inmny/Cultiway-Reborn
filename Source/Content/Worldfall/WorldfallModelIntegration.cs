@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using Cultiway.Abstract;
 using Cultiway.Const;
+using Cultiway.Content.Const;
+using Cultiway.Content.Extensions;
 using FirstPerson.Core;
 using HarmonyLib;
 using NeoModLoader.General;
@@ -25,6 +27,8 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     private static readonly Dictionary<string, MeshModel> CustomModels = new(StringComparer.Ordinal);
     /// <summary>单位资产和身体模型的对应关系。</summary>
     private static readonly Dictionary<string, string> ActorFamilies = new(StringComparer.Ordinal);
+    /// <summary>同一套服饰共用一个模型名，避免每帧为每位东人拼接字符串。</summary>
+    private static readonly Dictionary<(string style, string role, bool female), string> EasternFamilies = new();
     /// <summary>建筑资产和模型的对应关系。</summary>
     private static readonly Dictionary<string, string> BuildingFamilies = new(StringComparer.Ordinal);
     /// <summary>船只资产和模型的对应关系。</summary>
@@ -68,15 +72,21 @@ public sealed partial class WorldfallModelIntegration : ICanInit
         MethodInfo boat = Find(models, "BoatFamily", typeof(Actor));
         MethodInfo plant = Find(models, "PlantFamily", typeof(BuildingAsset));
         MethodInfo tree = AccessTools.Method(models, "TreeFamily", [typeof(string), typeof(int)]);
-        if (get == null || building == null || person == null || creature == null || boat == null || plant == null || tree == null || scale == null || position == null || addCreature == null)
+        MethodInfo roofColor = assembly.GetType("FirstPerson.Royal") is { } royal
+            ? AccessTools.Method(royal, "ColorOf", [typeof(Kingdom)]) : null;
+        if (roofColor == null || roofColor.ReturnType != typeof(Color) || !roofColor.IsStatic ||
+            get == null || building == null || person == null || creature == null || boat == null || plant == null || tree == null || scale == null || position == null || addCreature == null)
         {
             ModClass.LogWarning("Worldfall 模型入口与 1.0.0 约定不符；未启用修仙专属网格。");
             return;
         }
+        BuildingVisualSettings.SetHallWallColor(
+            ModClass.I.GetConfig()["BuildingVisualSettings"]["SECT_HALL_WALL_COLOR"].TextVal);
         ModelHarmony = new Harmony("inmny.cultiway.worldfall.models");
         GodViewActive = assembly.GetType("FirstPerson.GodView").GetField("Active", BindingFlags.Public | BindingFlags.Static);
         BuildingModelScale = AccessTools.Field(scale.GetParameters()[0].ParameterType, "ModelScale");
         BuildingKingdomColor = AccessTools.Field(scale.GetParameters()[0].ParameterType, "KingdomColor");
+        NativeRoofColor = (Func<Kingdom, Color>)roofColor.CreateDelegate(typeof(Func<Kingdom, Color>));
         MethodInfo figure = AccessTools.Method(people, "Figure");
         PersonPalette = AccessTools.Field(figure.ReturnType, "Palette");
         OriginalPersonSprites = AccessTools.Field(typeof(FirstPerson.WorldBoxMod), "_sprites");
@@ -101,11 +111,16 @@ public sealed partial class WorldfallModelIntegration : ICanInit
                 postfix: Postfix(nameof(UseRiceGroundMaterial)));
             WorldfallLeafCards.Install(collector, ModelHarmony, ReadLeafCardSprite);
             WorldfallGroundPits.Install(collector, ModelHarmony, CustomModels);
-            WorldfallBuildingFoundations.Install(collector, ModelHarmony);
+            WorldfallBuildingFoundations.Install(collector, ModelHarmony, CustomModels);
+            WorldfallSectHallInterior.Install(assembly, ModelHarmony, CustomModels);
             PrepareBuildingPalettes();
             ModelHarmony.Patch(get, postfix: Postfix(nameof(ProvideCustomModel)));
             ModelHarmony.Patch(building, postfix: Postfix(nameof(SelectBuildingFamily)));
             ModelHarmony.Patch(person, postfix: Postfix(nameof(SelectPersonFamily)));
+            // 原生人物缓存只比较种族、性别和变异皮肤，升任首领或切换文化不会使它失效。
+            var familyOf = AccessTools.Method(people, "FamilyOf");
+            if (familyOf != null)
+                ModelHarmony.Patch(familyOf, prefix: Postfix(nameof(SelectCurrentOutfit)));
             ModelHarmony.Patch(creature, postfix: Postfix(nameof(SelectCreatureFamily)));
             ModelHarmony.Patch(boat, postfix: Postfix(nameof(SelectBoatFamily)));
             ModelHarmony.Patch(plant, postfix: Postfix(nameof(SelectPlantFamily)));
@@ -249,6 +264,7 @@ public sealed partial class WorldfallModelIntegration : ICanInit
                 if (!CustomModels.TryGetValue(name, out MeshModel model)) continue;
                 if (model.Info("kingdom_slots") == null)
                     WorldfallMeshes.SetInfo(model, "kingdom_slots=" + slots);
+                PrepareBuildingAccentSlots(pair.Key, model);
                 if (!name.StartsWith("site_", StringComparison.Ordinal) && !name.StartsWith("ruin_", StringComparison.Ordinal)) continue;
                 // 文明建筑文件已经分别绘制施工和熄灯配色，不用完整建筑覆盖。
                 if (model.Info("cultiway_frame") != null) continue;
@@ -312,43 +328,35 @@ public sealed partial class WorldfallModelIntegration : ICanInit
             BuildingFamilies.TryGetValue(asset.id, out string family)) __result = family;
     }
 
-    /// <summary>只替换明确标出的国家色槽，木墙、木柱、金饰和灰石保持各自颜色。</summary>
-    /// <param name="model">当前建筑或施工模型。</param><param name="kingdom">实际所属国家的主色。</param><param name="__result">与 Blender 材质槽顺序一致的颜色。</param>
+    /// <summary>用外观文件标出的颜色槽绘制屋顶主色。</summary>
+    /// <param name="model">当前建筑或施工模型。</param><param name="kingdom">所属国家或宗门传来的屋顶主色。</param><param name="__result">与 Blender 材质槽顺序一致的颜色。</param>
     private static void UseBuildingPalette(MeshModel model, uint kingdom, ref uint[] __result)
     {
         if (model.Info("cultiway_building") != "1") return;
         __result = (uint[])model.SlotColor.Clone();
-        foreach (string name in model.Info("kingdom_slots").Split(','))
-        {
-            int slot = model.SlotIndex(name);
-            if (slot < 0) continue;
-            float shade = name switch { "roof_dark" => 0.51f, "banner" => 0f, _ => 0.13f };
-            __result[slot] = TerrainCache.Lerp(kingdom, TerrainCache.Rgb(30, 30, 30), shade);
-        }
+        PaintRoofSlots(model, kingdom, __result);
     }
 
-    /// <summary>宗门建筑优先用所在城市或宗门所属城市的国家色，避免固定野生王国或随机屋顶色。</summary>
+    /// <summary>按建筑归属提供屋顶主色，沿用渲染器的屋瓦色阶。</summary>
     /// <param name="nb">原生建筑记录。</param><param name="b">正在绘制的自有建筑。</param><param name="__result">实际归属提供的主色。</param>
     private static void UseBuildingKingdom(object nb, Building b, ref uint __result)
     {
         if (!BuildingFamilies.ContainsKey(b.asset.id)) return;
-        Kingdom kingdom = b.kingdom;
-        if (kingdom?.isCiv() != true && (b.isRuin() || b.isAbandoned()) && (uint)BuildingKingdomColor.GetValue(nb) != 0) return;
-        if (b.asset.kingdom == KingdomAssets.SectBuildings.id && kingdom?.isCiv() != true)
+        if (b.asset.IsSectBuilding())
         {
-            City city = b.city;
-            if (city == null)
-            {
-                b.data.get(BuildingDataKeys.SectID_Long, out long sectId, -1);
-                city = WorldboxGame.I.Sects.get(sectId)?.GetHomeCity();
-            }
-            kingdom = city?.kingdom ?? kingdom;
+            ColorAsset colors = BuildingSect(b)?.getColor();
+            if (colors == null) return;
+            __result = PackRoofColor(colors.getColorMain());
         }
-        if (kingdom == null) return;
-        ColorAsset colors = kingdom.getColor();
-        colors.initColor();
-        Color32 color = colors.k_color_0;
-        __result = TerrainCache.Rgb(color.r, color.g, color.b);
+        else
+        {
+            // 原生已为直接归属国家的建筑取色，只有城市归属时补上同一原生取色。
+            if (b.kingdom?.isCiv() == true) return;
+            if ((b.isRuin() || b.isAbandoned()) && (uint)BuildingKingdomColor.GetValue(nb) != 0) return;
+            Kingdom kingdom = BuildingCivilKingdom(b);
+            if (kingdom == null) return;
+            __result = PackRoofColor(NativeRoofColor(kingdom));
+        }
         BuildingKingdomColor.SetValue(nb, __result);
     }
 
@@ -430,12 +438,56 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     {
         if (BuildingFamilies.TryGetValue(id, out string family)) __result = family;
     }
-    /// <summary>保持人物种族映射，并选择男女和战士服装。</summary>
+    /// <summary>东人按原贴图的文化编号选择衣冠和发型，身份或文化变化后立即换装。</summary>
+    /// <param name="actor">正在绘制的东人。</param>
+    /// <param name="family">通用东人模型名。</param>
+    private static string EasternPersonFamily(Actor actor, string family)
+    {
+        int index = -1;
+        if (actor.culture != null && actor.hasCultureTrait(CultureTraits.CultureSkin.id))
+            actor.culture.data.get(ContentCultureDataKeys.SkinID_int, out index, -1);
+        if (index < 0 && actor.hasSubspecies()) index = actor.subspecies.data.skin_id;
+        if (!EasternHumanSkinStyles.TryGetKey(index, out string style)) style = "1";
+        string role = actor.isKing() ? "_king" : actor.isCityLeader() ? "_leader" :
+            actor.isProfession(UnitProfession.Warrior) ? "_warrior" : "";
+        bool female = actor.isSexFemale();
+        var key = (style, role, female);
+        if (EasternFamilies.TryGetValue(key, out string name)) return name;
+        name = family + (style == "1" ? "" : "_" + style) + role + (female ? "_fem" : "");
+        EasternFamilies.Add(key, name);
+        return name;
+    }
+
+    /// <summary>这两族的衣冠随身份变化，其余人物继续使用原生缓存。</summary>
+    /// <param name="a">当前人物。</param>
+    /// <param name="__result">本次显示的模型族。</param>
+    /// <returns>是否继续从原生缓存读取。</returns>
+    private static bool SelectCurrentOutfit(Actor a, ref string __result)
+    {
+        if (a?.asset == null || a.asset != Actors.EasternHuman && a.asset != Actors.Gui) return true;
+        SelectPersonFamily(a, ref __result);
+        return __result == null;
+    }
+
+    /// <summary>选择人物的种族、衣冠、职业和男女外观，继续使用原生动作。</summary>
     /// <param name="a">当前人物。</param>
     /// <param name="__result">模型族。</param>
     private static void SelectPersonFamily(Actor a, ref string __result)
     {
         if (a?.asset == null || !ActorFamilies.TryGetValue(a.asset.id, out string name) || !a.asset.is_humanoid) return;
+        if (a.asset == Actors.EasternHuman)
+        {
+            __result = EasternPersonFamily(a, name);
+            return;
+        }
+        if (a.asset == Actors.Gui)
+        {
+            bool female = a.isSexFemale();
+            __result = a.isProfession(UnitProfession.Warrior)
+                ? (female ? "person_cultiway_gui_warrior_fem" : "person_cultiway_gui_warrior")
+                : (female ? "person_cultiway_gui_fem" : name);
+            return;
+        }
         if (a.isProfession(UnitProfession.Warrior)) name += "_warrior";
         if (a.isSexFemale()) name += "_fem";
         __result = name;

@@ -14,12 +14,21 @@ internal static class WorldfallGroundPits
 {
     /// <summary>模型文件明确登记的坑口内外半径和坑底，使用模型自身尺寸。</summary>
     private static readonly Dictionary<MeshModel, (float Inner, float Radius, float Floor)> Shapes = new();
-    /// <summary>当前可见坑口，尺寸已经换算成地图坐标。</summary>
-    private static List<(float X, float Y, float Inner, float Radius, float Floor)> Pits = new();
-    /// <summary>复用下一帧列表，避免每帧为建筑建立新对象。</summary>
-    private static List<(float X, float Y, float Inner, float Radius, float Floor)> NextPits = new();
-    /// <summary>这些坑口所在的原生地表缓存，只读取其地形数据。</summary>
-    private static TerrainCache PitTerrain;
+    /// <summary>一起交给地表绘制线程的地图和坑口，发布后只读。</summary>
+    /// <param name="terrain">坑口所属的地图。</param>
+    /// <param name="areas">坑口在地图上的位置、半径和坑底高度。</param>
+    private sealed class VisiblePits(TerrainCache terrain, (float X, float Y, float Inner, float Radius, float Floor)[] areas)
+    {
+        /// <summary>坑口所属的地图。</summary>
+        public readonly TerrainCache Terrain = terrain;
+        /// <summary>本次绘制可以使用的所有坑口。</summary>
+        public readonly (float X, float Y, float Inner, float Radius, float Floor)[] Areas = areas;
+    }
+
+    /// <summary>绘制线程每次读取同一份地图和坑口，避免切换世界时混用数据。</summary>
+    private static volatile VisiblePits Current = new(null, []);
+    /// <summary>主线程复用的收集列表，仅在坑口变化时复制给绘制线程。</summary>
+    private static readonly List<(float X, float Y, float Inner, float Radius, float Floor)> NextPits = new();
     /// <summary>场景本帧实际绘制的网格。</summary>
     private static FieldInfo SceneMeshes;
     /// <summary>本帧地表花草和远景植被贴片。</summary>
@@ -28,8 +37,6 @@ internal static class WorldfallGroundPits
     private static FieldInfo SceneTagged;
     /// <summary>原生采样器持有的地表缓存。</summary>
     private static FieldInfo SamplerCache;
-    /// <summary>上传显卡之前的地表副本。</summary>
-    private static FieldInfo PackedTerrain;
     /// <summary>通知原生渲染器重新上传指定范围。</summary>
     private static MethodInfo MarkChanged;
 
@@ -48,16 +55,23 @@ internal static class WorldfallGroundPits
                 float.Parse(model.Info("pit_floor"), CultureInfo.InvariantCulture)));
         }
         if (Shapes.Count == 0) return;
+        Type gpuTerrain = collector.Assembly.GetType("FirstPerson.Gpu.GpuTerrain");
+        MethodInfo packInto = gpuTerrain?.GetMethod("PackInto", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+            null, [typeof(TerrainCache), typeof(int), typeof(int), typeof(int), typeof(int), typeof(uint[]),
+                typeof(bool), typeof(bool), typeof(int), typeof(int), typeof(int)], null);
+        if (packInto == null)
+        {
+            ModClass.LogWarning("Worldfall 地表绘制接口不匹配，已跳过三维坑口显示。");
+            return;
+        }
         SceneMeshes = AccessTools.Field(collector, "Meshes");
         SceneBillboards = AccessTools.Field(collector, "Billboards");
         SceneTagged = AccessTools.Field(collector, "Tagged");
         SamplerCache = AccessTools.Field(collector.Assembly.GetType("FirstPerson.WorldSampler"), "Cache");
-        Type gpuTerrain = collector.Assembly.GetType("FirstPerson.Gpu.GpuTerrain", true);
-        PackedTerrain = AccessTools.Field(gpuTerrain, "_packed");
         MarkChanged = AccessTools.Method(typeof(TerrainCache), "MarkChanged");
         harmony.Patch(AccessTools.Method(collector, "Collect"),
             postfix: new HarmonyMethod(AccessTools.Method(typeof(WorldfallGroundPits), nameof(CollectPits))));
-        harmony.Patch(AccessTools.Method(gpuTerrain, "Pack", [typeof(TerrainCache), typeof(int), typeof(int), typeof(int), typeof(int)]),
+        harmony.Patch(packInto,
             postfix: new HarmonyMethod(AccessTools.Method(typeof(WorldfallGroundPits), nameof(ExposePits))));
     }
 
@@ -79,7 +93,7 @@ internal static class WorldfallGroundPits
     internal static void HidePitVegetation(List<MeshInstance> meshes, List<Billboard> billboards,
         List<BaseSimObject> tagged)
     {
-        if (Pits.Count == 0) return;
+        if (Current.Areas.Length == 0) return;
         meshes.RemoveAll(mesh => IsVegetation(tagged, mesh.Tag) && InPit(mesh.Position.X, mesh.Position.Y));
         billboards.RemoveAll(bill => (IsVegetation(tagged, bill.Tag) ||
             bill.Tag < 0 && bill.Kind == BillboardKind.Cross) && InPit(bill.X, bill.Y));
@@ -99,7 +113,7 @@ internal static class WorldfallGroundPits
     /// <returns>是否需要隐藏仍留在旧地表高度的植物。</returns>
     private static bool InPit(float x, float y)
     {
-        foreach (var pit in Pits)
+        foreach (var pit in Current.Areas)
         {
             float dx = x - pit.X, dy = y - pit.Y;
             if (dx * dx + dy * dy < pit.Radius * pit.Radius) return true;
@@ -120,17 +134,18 @@ internal static class WorldfallGroundPits
             NextPits.Add((mesh.Position.X, mesh.Position.Y, shape.Inner * scale,
                 shape.Radius * scale, mesh.Position.Z + shape.Floor * scale - 0.1f));
         }
-        if (ReferenceEquals(PitTerrain, land) && Pits.SequenceEqual(NextPits)) return;
-        if (PitTerrain != null) DirtyPits(PitTerrain, Pits);
-        DirtyPits(land, NextPits);
-        PitTerrain = land;
-        (Pits, NextPits) = (NextPits, Pits);
+        VisiblePits previous = Current;
+        if (ReferenceEquals(previous.Terrain, land) && NextPits.SequenceEqual(previous.Areas)) return;
+        VisiblePits next = new(land, NextPits.ToArray());
+        Current = next;
+        if (previous.Terrain != null) DirtyPits(previous.Terrain, previous.Areas);
+        DirtyPits(land, next.Areas);
     }
 
     /// <summary>只标记坑缘附近的上传范围，建筑消失后原生打包会恢复原表面。</summary>
     /// <param name="land">需要刷新显示的地表。</param>
     /// <param name="pits">变化之前或之后的坑口。</param>
-    private static void DirtyPits(TerrainCache land, List<(float X, float Y, float Inner, float Radius, float Floor)> pits)
+    private static void DirtyPits(TerrainCache land, (float X, float Y, float Inner, float Radius, float Floor)[] pits)
     {
         foreach (var pit in pits)
         {
@@ -143,28 +158,22 @@ internal static class WorldfallGroundPits
     }
 
     /// <summary>在原生打包完成、显卡上传之前压低坑口内的地表副本。</summary>
-    /// <param name="__instance">持有上传数组的原生显卡地表。</param>
     /// <param name="land">原生地表数据。</param>
     /// <param name="x0">本次上传范围的左边界。</param>
     /// <param name="y0">本次上传范围的前边界。</param>
     /// <param name="x1">本次上传范围的右边界，不含此列。</param>
     /// <param name="y1">本次上传范围的后边界，不含此行。</param>
-    private static void ExposePits(object __instance, TerrainCache land, int x0, int y0, int x1, int y1)
+    /// <param name="p">这次会被上传的地表数据，可能只包含地图的一部分。</param>
+    /// <param name="px0">上传数组左边第一格的地图横坐标。</param>
+    /// <param name="py0">上传数组前边第一格的地图纵坐标。</param>
+    /// <param name="pw">上传数组每行的格数，负值表示使用地图宽度。</param>
+    private static unsafe void ExposePits(TerrainCache land, int x0, int y0, int x1, int y1,
+        uint[] p, int px0, int py0, int pw)
     {
-        if (!ReferenceEquals(PitTerrain, land) || Pits.Count == 0) return;
-        ApplyPits((uint[])PackedTerrain.GetValue(__instance), land.Width, x0, y0, x1, y1);
-    }
-
-    /// <summary>只改两项显示高度；颜色、材质、水域标记及原始高度数组全部沿用。</summary>
-    /// <param name="packed">原生打包出的显卡上传副本。</param>
-    /// <param name="width">地表每行的格数。</param>
-    /// <param name="x0">上传左边界。</param>
-    /// <param name="y0">上传前边界。</param>
-    /// <param name="x1">上传右边界，不含此列。</param>
-    /// <param name="y1">上传后边界，不含此行。</param>
-    internal static unsafe void ApplyPits(uint[] packed, int width, int x0, int y0, int x1, int y1)
-    {
-        foreach (var pit in Pits)
+        VisiblePits visible = Current;
+        if (!ReferenceEquals(visible.Terrain, land) || visible.Areas.Length == 0) return;
+        int width = pw < 0 ? land.Width : pw;
+        foreach (var pit in visible.Areas)
         {
             int left = Math.Max(x0, (int)Math.Floor(pit.X - pit.Radius));
             int front = Math.Max(y0, (int)Math.Floor(pit.Y - pit.Radius));
@@ -178,13 +187,13 @@ internal static class WorldfallGroundPits
                 if (distance >= pit.Radius) continue;
                 float amount = Math.Max(0f, (distance - pit.Inner) / (pit.Radius - pit.Inner));
                 amount = 1f - amount * amount * (3f - 2f * amount);
-                int index = (y * width + x) * 4;
+                int index = ((y - py0) * width + x - px0) * 4;
                 for (int field = 0; field < 2; field++)
                 {
-                    uint bits = packed[index + field];
+                    uint bits = p[index + field];
                     float height = *(float*)&bits;
                     height += (Math.Min(height, pit.Floor) - height) * amount;
-                    packed[index + field] = *(uint*)&height;
+                    p[index + field] = *(uint*)&height;
                 }
             }
         }

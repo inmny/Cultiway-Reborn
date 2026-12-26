@@ -4,85 +4,140 @@ using System.Reflection;
 using System.Reflection.Emit;
 using ai.behaviours;
 using Cultiway.Content;
+using Cultiway.Content.Administration;
 using HarmonyLib;
 using strings;
-using UnityEngine;
 
 namespace Cultiway.Patch;
 
-/// <summary>
-/// 「厅火之邑」城市布局的建筑聚集锚点补丁。
-/// 原版 CityBehBuild.tryToBuildInZones 以 City.getTile()(= 篝火)为锚点，
-/// 每次建造挑选离锚点最近的可用格，使城市从篝火向外填充。
-/// 这里把该锚点调用改写为 GetClusteringCenter：拥有「厅火之邑」文化且已修建
-/// 村庄大厅(type_hall)时改为围绕大厅，否则回退原版篝火。
-/// 仅影响建筑排布的聚集中心，城市扩张/寻路/外交等仍沿用篝火锚点。
-/// </summary>
+/// <summary>安排村庄的篝火与住宅选址，并处理厅火之邑的其他建筑布局。</summary>
 internal static class PatchCityBehBuild
 {
     private static City hallHearthPlacementCity;
     private static BuildingAsset hallHearthPlacementAsset;
     private static int hallHearthMinimumPlacementTier = -1;
-    private static WallShapeHelper.WallComputationContext hallHearthWallContext;
+    private static Plots.WallPlacement hallHearthWalls;
 
+    /// <summary>普通住宅升级轮次可以挑选同房型的外围旧屋，按原版顺序安排其他建筑。</summary>
+    /// <param name="codes">原版建造轮次的指令。</param>
     [HarmonyTranspiler, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.buildTick))]
-    private static IEnumerable<CodeInstruction> buildTick_house_upgrade_transpiler(IEnumerable<CodeInstruction> codes)
+    private static IEnumerable<CodeInstruction> ReplaceUpgradeOrder(IEnumerable<CodeInstruction> codes)
     {
         var list = codes.ToList();
-        MethodInfo getBuildingList = AccessTools.Method(typeof(City), nameof(City.getBuildingListOfID));
-        MethodInfo selector = AccessTools.Method(typeof(PatchCityBehBuild), nameof(SelectBuildingForUpgrade));
-
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (!list[i].Calls(getBuildingList)) continue;
-            for (int j = i + 1; j < list.Count; j++)
-            {
-                if (list[j].operand is not MethodInfo method || method.Name != "GetRandom") continue;
-                list.Insert(j, new CodeInstruction(OpCodes.Ldarg_0));
-                list[j + 1].opcode = OpCodes.Call;
-                list[j + 1].operand = selector;
-                return list;
-            }
-        }
-
-        ModClass.LogWarningConcurrent("[CityBuild] transpiler: 未找到民房升级随机选择点，中心优先升级未生效");
+        var original = AccessTools.Method(typeof(CityBehBuild), nameof(CityBehBuild.upgradeBuilding));
+        var replacement = AccessTools.Method(typeof(PatchCityBehBuild), nameof(UpgradeFromOrder));
+        var call = list.Find(instruction => instruction.Calls(original));
+        if (call != null) call.operand = replacement;
+        else ModClass.LogWarningConcurrent("[CityBuild] 未找到村庄自动升级入口");
         return list;
     }
 
-    private static Building SelectBuildingForUpgrade(List<Building> buildings, City city)
+    /// <summary>保留建造令选中的房型，住宅可用同房型的外围房做回迁。</summary>
+    /// <param name="building">本轮建造令选中的旧建筑。</param>
+    /// <param name="city">安排升级的村庄。</param>
+    private static bool UpgradeFromOrder(Building building, City city) =>
+        building.asset.type == S_BuildingType.type_house
+            ? HouseRenewal.Upgrade(city, building, chooseFromOrder: true)
+            : CityBehBuild.upgradeBuilding(building, city);
+
+    /// <summary>村庄的住宅升级改为拆旧建新，材料由重建项目统一结算。</summary>
+    /// <param name="pCity">决定改建的村庄。</param>
+    /// <param name="pBuilding">选中的旧房。</param>
+    /// <param name="__result">是否已开工。</param>
+    [HarmonyPrefix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.upgradeBuilding))]
+    private static bool UpgradeHouse(City pCity, Building pBuilding, ref bool __result)
     {
-        if (buildings == null || buildings.Count == 0) return null;
-        if (buildings[0]?.asset?.type != S_BuildingType.type_house) return buildings.GetRandom();
+        if (pBuilding.asset.type != S_BuildingType.type_house) return true;
+        __result = HouseRenewal.Upgrade(pCity, pBuilding);
+        return false;
+    }
 
-        BuildingAsset targetAsset = buildings[0].asset?.upgrade_to == null
-            ? null
-            : AssetManager.buildings.get(buildings[0].asset.upgrade_to);
-        if (!Plots.UsesHallHearthPlacement(city, targetAsset))
-            return buildings.GetRandom();
-        var wallContext = WallShapeHelper.CreateContext(city);
+    /// <summary>上次未能开工的重建，在正常城建轮次重新检查原址与备选土地。</summary>
+    /// <param name="pCity">正在安排建设的村庄。</param>
+    /// <param name="__result">是否启动了建设。</param>
+    [HarmonyPrefix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.buildTick))]
+    private static bool ResumeHouseRenewal(City pCity, ref bool __result)
+    {
+        if (HouseRenewal.Resume(pCity) == null) return true;
+        __result = true;
+        return false;
+    }
 
-        int minimumTier = 2;
-        foreach (Building building in buildings)
+    /// <summary>正常建造轮次无项目开工时，才考虑同级迁建。</summary>
+    /// <param name="pCity">刚结束本轮建造检查的村庄。</param>
+    /// <param name="__result">本轮是否已有建设项目开工。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.buildTick))]
+    private static void MoveFinishedHouse(City pCity, ref bool __result)
+    {
+        if (!__result) __result = HouseRenewal.TryMoveFinishedHouse(pCity);
+    }
+
+    /// <summary>新房落成时完成原住户与旧房的交接。</summary>
+    /// <param name="__instance">刚完成施工的建筑。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(Building), nameof(Building.completeConstruction))]
+    private static void FinishHouseMove(Building __instance)
+    {
+        if (__instance.asset.type == S_BuildingType.type_house) HouseRenewal.FinishMove(__instance);
+    }
+
+    /// <summary>缺少专用施工图的满级住宅沿用原版施工图，迁建和读档都能继续正常施工。</summary>
+    /// <param name="__instance">刚加载贴图的建筑房型。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(BuildingAsset), nameof(BuildingAsset.loadBuildingSprites))]
+    private static void ReuseHouseConstructionSprite(BuildingAsset __instance)
+    {
+        if (__instance.type != S_BuildingType.type_house ||
+            !__instance.has_sprite_construction && HouseRenewal.NextHouse(__instance) != null) return;
+        if (__instance.building_sprites.construction == null)
         {
-            if (!PatchBuilding.CanClearUpgradeFootprint(building)) continue;
-            int tier = Plots.GetHallHearthPlacementTier(city, targetAsset, building.current_tile, wallContext);
-            if (tier >= 0 && tier < minimumTier) minimumTier = tier;
+            var standardHouse = AssetManager.buildings.get(SB.house_human_0);
+            if (standardHouse != __instance)
+            {
+                standardHouse.checkSpritesAreLoaded();
+                __instance.building_sprites.construction = standardHouse.building_sprites.construction;
+            }
         }
+        __instance.has_sprite_construction = __instance.building_sprites.construction != null;
+    }
 
-        Building selected = null;
-        float selectedDistance = float.MaxValue;
-        foreach (Building building in buildings)
-        {
-            if (!PatchBuilding.CanClearUpgradeFootprint(building)) continue;
-            if (Plots.GetHallHearthPlacementTier(city, targetAsset, building.current_tile, wallContext) != minimumTier)
-                continue;
-            Vector2 position = building.current_tile.pos;
-            float distance = (position - city.city_center).sqrMagnitude;
-            if (distance >= selectedDistance) continue;
-            selected = building;
-            selectedDistance = distance;
-        }
-        return selected;
+    /// <summary>基础住宅按中心优先选址，高级住宅统一由拆旧产生的专用名额安排。</summary>
+    /// <param name="pBuildAsset">村庄正在检查的建造令。</param>
+    /// <param name="pCity">准备建设的村庄。</param>
+    /// <param name="__result">原版是否允许下达建造令。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.canUseBuildAsset))]
+    private static void FilterUnfundedHouseOrder(BuildOrder pBuildAsset, City pCity, ref bool __result)
+    {
+        if (__result && !pBuildAsset.upgrade && HouseRenewal.NeedsPermit(pCity, pBuildAsset.getBuildingAsset(pCity)))
+            __result = false;
+    }
+
+    /// <summary>用新房造价检查升级令，旧房的材料无需重新准备。</summary>
+    /// <param name="pBuildAsset">村庄正在检查的建造令。</param>
+    /// <param name="pCity">准备建设的村庄。</param>
+    /// <param name="__result">村庄是否有材料。</param>
+    [HarmonyPrefix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.hasResourcesForBuildAsset))]
+    private static bool CheckHouseRenewalCost(BuildOrder pBuildAsset, City pCity, ref bool __result)
+    {
+        if (!pBuildAsset.upgrade) return true;
+        var previous = pBuildAsset.getBuildingAsset(pCity);
+        if (previous.type != S_BuildingType.type_house) return true;
+        var next = HouseRenewal.NextHouse(previous);
+        __result = next != null && pCity.hasEnoughResourcesFor(next.cost);
+        return false;
+    }
+
+    /// <summary>住宅统一用本村的选址规则，高级住宅仍以拆旧名额开工。</summary>
+    /// <param name="pCity">准备建设的村庄。</param>
+    /// <param name="pBuildingAsset">申请直接建造的房型。</param>
+    /// <param name="__result">成功开工的新房。</param>
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.tryToBuild))]
+    private static bool BuildHouseOrder(City pCity, BuildingAsset pBuildingAsset, ref Building __result)
+    {
+        if (!DistrictConstruction.Allowed(pCity, pBuildingAsset)) return false;
+        if (pBuildingAsset.type != S_BuildingType.type_house) return true;
+        __result = HouseRenewal.NeedsPermit(pCity, pBuildingAsset)
+            ? HouseRenewal.Resume(pCity, pBuildingAsset)
+            : HouseRenewal.BuildNew(pCity, pBuildingAsset);
+        return false;
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(City), nameof(City.hasSpecialTownPlans))]
@@ -92,6 +147,23 @@ internal static class PatchCityBehBuild
                                || !__instance.culture.hasTrait(CultureTraits.HallHearthId)) return true;
         __result = false;
         return false;
+    }
+
+    /// <summary>厅火之邑选址时为建筑的整块占地留出一圈空地。</summary>
+    /// <param name="pTile">候选建筑的中心格。</param>
+    /// <param name="pNewBuildingAsset">准备建造的建筑。</param>
+    /// <param name="pCity">准备建造的城市。</param>
+    /// <param name="pType">本次检查是否用于新建。</param>
+    /// <param name="__result">原版完整占地检查的结果。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(BuildingManager), nameof(BuildingManager.canBuildFrom))]
+    private static void CheckHallHearthSpacing(WorldTile pTile, BuildingAsset pNewBuildingAsset,
+        City pCity, BuildPlacingType pType, ref bool __result)
+    {
+        if (__result && pType == BuildPlacingType.New && pCity != null && pNewBuildingAsset.city_building &&
+            !pNewBuildingAsset.flora)
+            __result = DistrictConstruction.Fits(pCity, pNewBuildingAsset, pTile);
+        if (__result && pType == BuildPlacingType.New && !pNewBuildingAsset.flora && Plots.HasHallHearth(pCity))
+            __result = CityBuildingSpacing.Fits(pTile, pNewBuildingAsset);
     }
 
     /// <summary>只在本次建造需要筛选城墙内外层级时计算，避免选址查询反复扫描全城。</summary>
@@ -106,8 +178,7 @@ internal static class PatchCityBehBuild
         if (!__result || pCity == null || pAsset == null || pTile == null
             || hallHearthMinimumPlacementTier < 0
             || pCity != hallHearthPlacementCity || pAsset != hallHearthPlacementAsset) return;
-        int tier = Plots.GetHallHearthPlacementTier(pCity, pAsset, pTile, hallHearthWallContext);
-        if (tier >= 0) __result = tier == hallHearthMinimumPlacementTier;
+        __result = hallHearthWalls.Area(pTile, pAsset.fundament) == hallHearthMinimumPlacementTier;
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.tryToBuild))]
@@ -116,9 +187,10 @@ internal static class PatchCityBehBuild
         hallHearthPlacementCity = pCity;
         hallHearthPlacementAsset = pBuildingAsset;
         hallHearthMinimumPlacementTier = -1;
-        hallHearthWallContext = null;
-        if (!Plots.UsesHallHearthPlacement(pCity, pBuildingAsset)) return;
-        hallHearthWallContext = WallShapeHelper.CreateContext(pCity);
+        hallHearthWalls = null;
+        if (pBuildingAsset.type is S_BuildingType.type_house or S_BuildingType.type_bonfire ||
+            !Plots.UsesHallHearthPlacement(pCity, pBuildingAsset)) return;
+        hallHearthWalls = Plots.GetWallPlacement(pCity);
         if (!pBuildingAsset.build_prefer_replace_house) return;
 
         var possibleZones = new List<TileZone>();
@@ -131,8 +203,8 @@ internal static class PatchCityBehBuild
             WorldTile tile = building.current_tile;
             if (!tile.canBuildOn(pBuildingAsset)
                 || !BehaviourActionBase<City>.world.buildings.canBuildFrom(tile, pBuildingAsset, pCity)) continue;
-            int tier = Plots.GetHallHearthPlacementTier(pCity, pBuildingAsset, tile, hallHearthWallContext);
-            if (tier >= 0 && tier < hallHearthMinimumPlacementTier)
+            int tier = hallHearthWalls.Area(tile, pBuildingAsset.fundament);
+            if (tier < hallHearthMinimumPlacementTier)
                 hallHearthMinimumPlacementTier = tier;
         }
     }
@@ -142,12 +214,13 @@ internal static class PatchCityBehBuild
         List<TileZone> pList, BuildingAsset pBuildingAsset, City pCity,
         bool pForceCenterZone, ref WorldTile __result)
     {
-        if (pCity != hallHearthPlacementCity || pBuildingAsset != hallHearthPlacementAsset)
+        if (pBuildingAsset.type == S_BuildingType.type_bonfire)
+        {
+            __result = FindBonfireSite(pCity, pBuildingAsset, pList);
+            return false;
+        }
+        if (hallHearthWalls == null || pCity != hallHearthPlacementCity || pBuildingAsset != hallHearthPlacementAsset)
             return true;
-
-        int unrestricted = Plots.GetHallHearthPlacementTier(
-            pCity, pBuildingAsset, pCity?.getTile(), hallHearthWallContext);
-        if (unrestricted < 0) return true;
 
         IEnumerable<TileZone> placementZones = pForceCenterZone ? pList : pCity.zones;
         int minimumTier = FindMinimumPlacementTier(placementZones, pBuildingAsset, pCity);
@@ -165,8 +238,7 @@ internal static class PatchCityBehBuild
                 if (candidate == null || !candidate.canBuildOn(pBuildingAsset)
                     || !BehaviourActionBase<City>.world.buildings.canBuildFrom(candidate, pBuildingAsset, pCity)) continue;
 
-                int tier = Plots.GetHallHearthPlacementTier(
-                    pCity, pBuildingAsset, candidate, hallHearthWallContext);
+                int tier = hallHearthWalls.Area(candidate, pBuildingAsset.fundament);
                 if (tier != minimumTier) continue;
                 int distance = center == null ? 0 : Toolbox.SquaredDistTile(center, candidate);
                 if (distance >= selectedDistance) continue;
@@ -179,6 +251,51 @@ internal static class PatchCityBehBuild
         return false;
     }
 
+    /// <summary>按本村各领地区块的平均位置，选最近的合规篝火地基。</summary>
+    /// <param name="city">准备修建篝火的村庄。</param>
+    /// <param name="asset">本轮使用的篝火样式。</param>
+    /// <param name="zones">原版建造令允许选址的区块。</param>
+    private static WorldTile FindBonfireSite(City city, BuildingAsset asset, List<TileZone> zones)
+    {
+        if (zones.Count == 0) return null;
+        double centerX = city.zones.Average(zone => (double)zone.centerTile.x);
+        double centerY = city.zones.Average(zone => (double)zone.centerTile.y);
+        var state = DistrictConstruction.Active(city);
+        var served = state == null ? null : DistrictConstruction.Served(city, state, asset.type);
+        // 相邻独立村也要留出间距，每轮选址只收集一次邻城篝火。
+        var neighbours = state == null ? null : World.world.cities.list
+            .Where(c => c != city && c.isAlive() && c.hasBuildingType(asset.type, false))
+            .SelectMany(c => c.getBuildingListOfType(asset.type))
+            .Where(b => b.isUsable() && b.current_tile != null).Select(b => b.current_tile).ToList();
+        double bestDistance = double.PositiveInfinity;
+        WorldTile selected = null;
+        foreach (var zone in zones)
+        {
+            if (state != null && state.Local.Owners.Count > 0)
+            {
+                if (!state.Local.Owners.TryGetValue(zone.id, out var village)) continue;
+                var manager = state.Districts.Manager(village);
+                if (served.Contains(manager.Id)) continue;
+                var center = World.world.zone_calculator.getZoneByID(manager.Center).centerTile;
+                centerX = center.x;
+                centerY = center.y;
+            }
+            foreach (var tile in zone.tiles)
+            {
+                double dx = tile.x - centerX;
+                double dy = tile.y - centerY;
+                double distance = dx * dx + dy * dy;
+                if (distance >= bestDistance || state != null &&
+                    (!DistrictConstruction.FireFits(city, state, tile) ||
+                     neighbours.Any(t => !AdministrationRules.FarEnough(tile.x - t.x, tile.y - t.y))) ||
+                    !CityBehBuild.isGoodTileForBuilding(tile, asset, city)) continue;
+                bestDistance = distance;
+                selected = tile;
+            }
+        }
+        return selected;
+    }
+
     private static int FindMinimumPlacementTier(
         IEnumerable<TileZone> zones, BuildingAsset buildingAsset, City city)
     {
@@ -189,9 +306,7 @@ internal static class PatchCityBehBuild
             {
                 if (!candidate.canBuildOn(buildingAsset)
                     || !BehaviourActionBase<City>.world.buildings.canBuildFrom(candidate, buildingAsset, city)) continue;
-                int candidateTier = Plots.GetHallHearthPlacementTier(
-                    city, buildingAsset, candidate, hallHearthWallContext);
-                if (candidateTier < 0) return -1;
+                int candidateTier = hallHearthWalls.Area(candidate, buildingAsset.fundament);
                 if (candidateTier == 0) return 0;
                 if (candidateTier < minimumTier) minimumTier = candidateTier;
             }
@@ -199,14 +314,26 @@ internal static class PatchCityBehBuild
         return minimumTier;
     }
 
+    /// <summary>普通选址找不到落点时，允许首座大厅腾退本村已有建筑。</summary>
+    /// <param name="pCity">准备建设的村庄。</param>
+    /// <param name="pBuildingAsset">本轮建造令选中的建筑。</param>
+    /// <param name="__result">已开工的建筑，原版找不到地基时为空。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.tryToBuild))]
-    private static void tryToBuild_hall_hearth_postfix()
+    private static void tryToBuild_hall_hearth_postfix(City pCity, BuildingAsset pBuildingAsset, ref Building __result)
     {
         hallHearthPlacementCity = null;
         hallHearthPlacementAsset = null;
         hallHearthMinimumPlacementTier = -1;
-        hallHearthWallContext = null;
+        hallHearthWalls = null;
+        if (__result == null && pBuildingAsset.type == S_BuildingType.type_hall &&
+            DistrictConstruction.Allowed(pCity, pBuildingAsset))
+            __result = HallConstruction.BuildAfterClearance(pCity, pBuildingAsset);
     }
+
+    /// <summary>让篝火直接进入领土中心选址，略过随手挑一栋民房的位置。</summary>
+    /// <param name="pAsset">准备建造的建筑。</param>
+    [HarmonyPrefix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.getOnHouseTile))]
+    private static bool ChooseBonfireInTerritory(BuildingAsset pAsset) => pAsset.type != S_BuildingType.type_bonfire;
 
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.getOnHouseTile))]
     private static void getOnHouseTile_hall_hearth_postfix(
@@ -215,7 +342,7 @@ internal static class PatchCityBehBuild
         if (__result == null || hallHearthMinimumPlacementTier < 0
             || pCity != hallHearthPlacementCity || pAsset != hallHearthPlacementAsset) return;
 
-        int tier = Plots.GetHallHearthPlacementTier(pCity, pAsset, __result, hallHearthWallContext);
+        int tier = hallHearthWalls.Area(__result, pAsset.fundament);
         if (tier != hallHearthMinimumPlacementTier) __result = null;
     }
 

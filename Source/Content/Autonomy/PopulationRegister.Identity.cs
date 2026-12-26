@@ -24,6 +24,8 @@ internal static partial class PopulationRegister
     {
         /// <summary>原家庭、父母和传承氏族的稳定编号。</summary>
         public long Home, Parent, Other, Clan;
+        /// <summary>托管前的住宅区块编号加一。零表示旧档或还未分配住宅。</summary>
+        public int Domicile;
         /// <summary>具名居民的原籍和个人序号。</summary>
         public long Origin, Person;
         /// <summary>已取得原版姓名、外貌的独立居民，按原版存档结构挂起。附属物和师承另由世界物件段接管。</summary>
@@ -185,6 +187,7 @@ internal static partial class PopulationRegister
         if (member == null) return null;
         member.joinCity(city);
         var person = row.TakePerson(id);
+        Administration.DistrictSettlement.RestoreHome(city, id, person.Domicile);
         Pages.Detach(id);
         // 随行口粮在入城时只交还一次，避免连同旧票据再次归档。
         census.Flour += person.Rations / 4;

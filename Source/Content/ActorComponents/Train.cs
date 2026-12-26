@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Railways;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Core;
 using NeoModLoader.utils;
 using strings;
@@ -134,6 +135,7 @@ public sealed class Train : BaseActorComponent
         float before = distance;
         float next = Mathf.Min(track.Count - 1 + TrainLength, distance + TrainConfig.TrackSpeed * elapsed);
         IsBlocked = false;
+        if (CrossesWagon(distance, next)) return;
         for (int i = Math.Max(0, Mathf.FloorToInt(distance - TrainLength));
              i <= Math.Min(track.Count - 1, Mathf.CeilToInt(next)); i++)
         {
@@ -150,6 +152,18 @@ public sealed class Train : BaseActorComponent
         ApplyMovementEffects(before);
     }
 
+    /// <summary>大步长时逐格检查车头或倒行车尾扫过的道口，已进入的马车先驶离。</summary>
+    /// <param name="from">车头或车尾原来的位置。</param>
+    /// <param name="to">本轮计划到达的位置。</param>
+    private bool CrossesWagon(float from, float to)
+    {
+        int first = Math.Max(0, Mathf.FloorToInt(Mathf.Min(from, to)));
+        int last = Math.Min(track.Count - 1, Mathf.CeilToInt(Mathf.Max(from, to) + SectionLength / 2));
+        for (int i = first; i <= last; i++)
+            if (WagonTransportSystem.CrossingInUse(track[i])) return true;
+        return false;
+    }
+
     /// <summary>沿原轨道倒退回始发站，车厢位置连续，不把进度套到新线路。</summary>
     /// <param name="elapsed">本轮模拟时长。</param>
     internal void Retreat(float elapsed)
@@ -157,6 +171,7 @@ public sealed class Train : BaseActorComponent
         float before = distance;
         float next = Mathf.Max(0f, distance - TrainConfig.TrackSpeed * elapsed);
         IsBlocked = false;
+        if (CrossesWagon(distance - TrainLength, next - TrainLength)) return;
         for (int i = Math.Max(0, Mathf.FloorToInt(next - TrainLength));
              i <= Math.Min(track.Count - 1, Mathf.FloorToInt(distance)); i++)
         {

@@ -247,14 +247,14 @@ public class GeoRegionManager : MetaSystemManager<GeoRegion, GeoRegionData>
         }
     }
 
-    /// <summary>判断地区是否已不属于当前归属表，且没有旧读操作仍需访问它。</summary>
+    /// <summary>归属表公布后才回收无地块地区，初始化中的地区和旧读操作使用的地区继续保留。</summary>
     internal bool CanRecycleRegion(GeoRegion region)
     {
         if (region == null) return false;
         lock (membershipGate)
         {
             if (leaseProtectedRetiredRegions.Contains(region)) return false;
-            return membership == null || membership.GetTileCount(region) == 0;
+            return membership != null && membership.GetTileCount(region) == 0;
         }
     }
 

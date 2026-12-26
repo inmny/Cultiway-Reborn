@@ -134,10 +134,19 @@ public sealed partial class WindowVillageDuties
         if (plot == null) return;
         farmFamily = long.MinValue;
         ChooseFarm(plot.Owner);
+        var crop = tile.building;
+        if (crop?.asset.wheat == true && FamilyFarmService.Product(City, crop) != null)
+        {
+            selectedCrop = crop.id;
+            Refresh();
+        }
     }
+
+    private long selectedCrop;
 
     private void ChooseFarm(long key)
     {
+        selectedCrop = 0;
         selectedFarm = key;
         Refresh();
     }
@@ -158,7 +167,7 @@ public sealed partial class WindowVillageDuties
 
     private static void BindGrain(CivicFlow flow, City city)
     {
-        int carried = city.units.Sum(a => a.inventory.getResource(FamilyFarmService.RawGrainId));
+        int carried = FamilyFarmService.Reserve(city).InTransit;
         flow.Set(0, FamilyFarmContent.RawGrain.getSpriteIcon(), CivicArt.F("Raw", city.getResourcesAmount(FamilyFarmService.RawGrainId) + (long)Autonomy.PopulationRegister.StoredGrain(city)));
         flow.Set(1, "cart", CivicArt.F("Carried", carried));
         var mill = city.getBuildingOfType("type_windmill");
@@ -242,6 +251,11 @@ public sealed partial class WindowVillageDuties
             farmDetail.text = F("Farm.Row", farmers?.Count ?? 0, usable, cultivated) + "\n" +
                 (actions?.Length > 0 ? string.Join(" · ", actions.Select(g => T("Farm.Action." + g.Key) + " " + g.Count())) : T("Farm.State." + reason));
         }
+        if (selectedCrop > 0 && World.world.buildings.get(selectedCrop) is { } plant && plant.isUsable() &&
+            plant.current_tile?.zone?.city == city && state.Land.TryGetValue(plant.current_tile.tile_id, out var field) &&
+            field.Owner == selectedFarm && FamilyFarmService.Product(city, plant) is { } product)
+            farmDetail.text = F("CropDetail", Railways.WindowRailwayInfo.ResourceName(product),
+                FamilyFarmService.Yield(plant), T(FamilyCropCalendar.Ready(plant) ? "Ripe" : "Growing"));
         locateFarm.Text.text = T("Locate");
         locateFarm.Select(false, target != null);
         viewFamily.Text.text = T("Farm.Family");

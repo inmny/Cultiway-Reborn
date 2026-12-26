@@ -21,7 +21,8 @@ public readonly struct PathTraversalProfile
         float waterDamagePerSecond,
         float staminaRegenPerSecond,
         float powerLevel,
-        bool hasXianCultisys)
+        bool hasXianCultisys,
+        bool usesRoads = true)
     {
         IgnoresBlocks = ignoresBlocks;
         DiesOnBlocks = diesOnBlocks;
@@ -41,12 +42,13 @@ public readonly struct PathTraversalProfile
         StaminaRegenPerSecond = staminaRegenPerSecond;
         PowerLevel = powerLevel;
         HasXianCultisys = hasXianCultisys;
+        UsesRoads = usesRoads;
     }
 
     /// <summary>同一人物再次提交时，移动能力和耗费依据也可能改变。</summary>
     internal bool SameCosts(PathTraversalProfile other)
     {
-        return IgnoresBlocks == other.IgnoresBlocks && DiesOnBlocks == other.DiesOnBlocks &&
+        return UsesRoads == other.UsesRoads && IgnoresBlocks == other.IgnoresBlocks && DiesOnBlocks == other.DiesOnBlocks &&
                IsBoat == other.IsBoat && IsWaterCreature == other.IsWaterCreature &&
                IsFlying == other.IsFlying && IsFireImmune == other.IsFireImmune &&
                IsDamagedByOcean == other.IsDamagedByOcean && HasFastSwimming == other.HasFastSwimming &&
@@ -98,4 +100,6 @@ public readonly struct PathTraversalProfile
     public float StaminaRegenPerSecond { get; }
     public float PowerLevel { get; }
     public bool HasXianCultisys { get; }
+    /// <summary>这次行走可以使用道路倍率。</summary>
+    internal bool UsesRoads { get; }
 }

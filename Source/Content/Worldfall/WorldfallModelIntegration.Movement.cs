@@ -145,6 +145,13 @@ public sealed partial class WorldfallModelIntegration
     /// <param name="__result">是否成功画出身体。</param>
     private static void FinishCreatureFrame(List<MeshInstance> meshes, Actor a, int tag, int __state, bool __result)
     {
+        if (__result && a.asset == Actors.Wagon)
+        {
+            for (int i = __state; i < meshes.Count; i++)
+                if (meshes[i].Model?.Info("cultiway_asset") == a.asset.id)
+                    DrawWagonLoad(meshes[i], a);
+            return;
+        }
         if (__result && !drawingCreatureFigure && creatureMovements.TryGetValue(a, out CreatureMovement state))
             for (int i = __state; i < meshes.Count; i++)
             {

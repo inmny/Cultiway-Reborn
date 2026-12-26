@@ -68,3 +68,5 @@ Task.Unit.Cultiway.TacticalCombat.Action.Attack,攻击目标
 Task.Unit.Cultiway.TacticalCombat.Action.Defend,构筑防御
 Task.Unit.Cultiway.TacticalCombat.Action.Control,控制敌人
 Task.Unit.Cultiway.TacticalCombat.Action.Support,施以支援
+Task.Unit.Cultiway.Survey,探索未知区域
+Task.Unit.Cultiway.SettleDistrict,举家前往新村

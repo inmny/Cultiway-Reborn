@@ -240,17 +240,19 @@ internal static class PatchAboutFly
         list.InsertRange(insert_idx, [
             new(OpCodes.Ldloc_3),
             new(OpCodes.Ldarg_0),
-            new(OpCodes.Call, AccessTools.Method(typeof(PatchAboutFly), nameof(get_fly_speed_mod))),
+            new(OpCodes.Call, AccessTools.Method(typeof(PatchAboutFly), nameof(GetTravelMultiplier))),
             new(OpCodes.Mul),
             new(OpCodes.Stloc_3)
         ]);
         return list;
     }
 
-    private static float get_fly_speed_mod(Actor actor)
+    /// <summary>用对应的速度修正行走或飞行。</summary>
+    /// <param name="actor">本轮计算速度的单位。</param>
+    private static float GetTravelMultiplier(Actor actor)
     {
         return actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag)
             ? ArtifactVehicleService.ResolveFlightSpeedMultiplier(actor, ContentSetting.FlySpeedMod)
-            : 1f;
+            : Cultiway.Core.Pathfinding.RoadTravelSpeed.MovementModifier(actor);
     }
 }

@@ -41,6 +41,7 @@ internal static class WaterConnectivityUpdater
         {
             _dirty = false;
             Components.Clear();
+            Channels = new BridgeWaterways();
         }
     }
 
@@ -65,8 +66,14 @@ internal static class WaterConnectivityUpdater
         Rebuild(map);
     }
 
+    /// <summary>船只选目的地和港口计算航线共用同一份桥下水道。</summary>
+    internal static BridgeWaterways Channels { get; private set; } = new();
+
     private static void Rebuild(MapBox map)
     {
+        // 即使还没有港口，河中的船也需要能游到桥的另一侧。
+        var channels = BridgeWaterways.Build(RoadTravelSpeed.Underpasses());
+        Channels = channels;
         var portals = PortalRegistry.Instance.Snapshot(PortalLibrary.Dock);
         if (portals.Count == 0)
         {
@@ -122,6 +129,8 @@ internal static class WaterConnectivityUpdater
             while (queue.Count > 0)
             {
                 var cur = queue.Dequeue();
+                if (channels.Exits(cur) is { } connected)
+                    foreach (var water in connected) Visit(water);
                 var neighbours = cur.neighbours;
                 if (neighbours == null)
                 {
@@ -142,15 +151,15 @@ internal static class WaterConnectivityUpdater
                         continue;
                     }
 
-                    if (Components.TryAdd(nb, compId))
-                    {
-                        queue.Enqueue(nb);
-                    }
-                    else if (Components.TryGetValue(nb, out var otherComp) && otherComp != compId)
-                    {
-                        componentEdges.Add((compId, otherComp));
-                    }
+                    Visit(nb);
                 }
+            }
+
+            void Visit(MapRegion region)
+            {
+                if (Components.TryAdd(region, compId)) queue.Enqueue(region);
+                else if (Components.TryGetValue(region, out var otherComp) && otherComp != compId)
+                    componentEdges.Add((compId, otherComp));
             }
 
             portalToComp[portal.Id] = compId;

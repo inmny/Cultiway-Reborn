@@ -25,7 +25,11 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob CultivationProgression { get; private set; }
     /// <summary>角色自然换工作时认领并执行一个所属组织的常规集体工程。</summary>
     public static ActorJob CollectiveProject { get; private set; }
-    /// <summary>角色接受自愿邀请后持续执行的通用协调行动工作。</summary>
+    /// <summary>从探索前沿选择未查明的方向。</summary>
+    public static ActorJob Survey { get; private set; }
+    /// <summary>家庭按实际路线迁往新驻地。</summary>
+    public static ActorJob SettleDistrict { get; private set; }
+    /// <summary>多人协作任务。</summary>
     public static ActorJob CoordinatedActivity { get; private set; }
     public static ActorJob MagicWebResearcher  { get; private set; }
     public static ActorJob MagicScrollStudent  { get; private set; }
@@ -124,6 +128,10 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         ActorJobSelectionRegistry.RegisterOffer(CollectiveProject.id, 55,
             actor => CollectiveProjectService.HasAssignableProject(actor.GetExtend(), false), TrySelectCollectiveProjectJob);
 
+        Survey.addTask(ActorTasks.Survey.id);
+        Survey.addTask(ActorTasks.EndJob.id);
+        SettleDistrict.addTask(ActorTasks.SettleDistrict.id);
+        SettleDistrict.addTask(ActorTasks.EndJob.id);
         CoordinatedActivity.addTask(ActorTasks.CoordinatedActivity.id);
         CoordinatedActivity.addTask(ActorTasks.EndJob.id);
         CoordinatedActivityService.ConfigureRoutineJob(

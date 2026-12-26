@@ -1,6 +1,16 @@
 {
     "GeneralSettings": [
         {
+            "Id": "DEFAULT_DISTRICTS",
+            "Type": "SWITCH",
+            "BoolVal": false
+        },
+        {
+            "Id": "DEFAULT_OPEN_BORDERS",
+            "Type": "SWITCH",
+            "BoolVal": false
+        },
+        {
             "Id": "LIMIT_PLANT_NATURAL_SPAWN",
             "Type": "SWITCH",
             "BoolVal": false,
@@ -151,6 +161,14 @@
             "Id": "ALL_RENDER",
             "Type": "SWITCH",
             "BoolVal": false
+        }
+    ],
+    "BuildingVisualSettings": [
+        {
+            "Id": "SECT_HALL_WALL_COLOR",
+            "Type": "TEXT",
+            "TextVal": "#FFFFFF",
+            "Callback": "Cultiway.Const.BuildingVisualSettings:SetHallWallColor"
         }
     ],
     "RealmVisualSettings": [

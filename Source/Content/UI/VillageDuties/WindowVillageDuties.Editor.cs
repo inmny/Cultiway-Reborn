@@ -238,7 +238,7 @@ public sealed partial class WindowVillageDuties
             if (!int.TryParse(pair.Value.text, out int target) || target < 0) return false;
             policy.OccupationTargets.Add(pair.Key, target);
         }
-        return policy.IsValid();
+        return ReadAdministration(policy.Administration) && policy.IsValid();
     }
 
     /// <summary>在应用之前展示每村容量和全国预计转为后备人数。</summary>
@@ -262,7 +262,7 @@ public sealed partial class WindowVillageDuties
         feedback.color = valid ? UiTheme.Current.Ink.Muted : UiTheme.Current.Ink.Health;
         if (!valid)
         {
-            feedback.text = T("InvalidPolicy");
+            feedback.text = T(page == 6 ? "InvalidDistrict" : "InvalidPolicy");
             if (page == 2 && armyPage == 0) formationCaption.text = T("InvalidFormation");
             return;
         }
@@ -272,6 +272,7 @@ public sealed partial class WindowVillageDuties
             proposed.Capacity != data.Policy.Capacity ? F("CapacityPreview", data.Policy.Capacity, proposed.Capacity, released) :
             F("LocalCapacity", City.kingdom.cities.Count, proposed.Capacity);
         if (page != 2) feedback.text = CivicArt.F("VillageScope", City.name);
+        if (page >= 6) feedback.text = gazetteMessage ?? T(page == 6 ? "DistrictScope" : page == 7 ? "SightScope" : "TransitScope");
         if (page == 1) feedback.text = CivicArt.T("Override");
         if (page == 5)
         {
@@ -304,7 +305,26 @@ public sealed partial class WindowVillageDuties
         var city = City;
         if (city == null || city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
         if (!ReadFarmDraft(out int width, out int height, out int maxArea) ||
-            !ReadDraft(out var policy) || !VillageMilitaryService.Apply(city, policy)) return;
+            !ReadDraft(out var policy)) return;
+        var current = VillageMilitaryService.GetKingdomPolicy(city.kingdom);
+        if (!SameRules(current.Administration, policy.Administration))
+        {
+            string report = PlanDistricts(city, policy, out bool blocked);
+            if (blocked) { feedback.text = report; return; }
+            ConfirmChange(F("ReviewRule", city.kingdom.name, report), () =>
+            {
+                if (ReferenceEquals(current, VillageMilitaryService.GetKingdomPolicy(city.kingdom)) &&
+                    !BlockedPlan(city, policy)) Commit(city, policy, width, height, maxArea);
+                else gazetteMessage = T("Stale");
+            });
+            return;
+        }
+        Commit(city, policy, width, height, maxArea);
+    }
+
+    private void Commit(City city, VillageDutyPolicy policy, int width, int height, int maxArea)
+    {
+        if (!VillageMilitaryService.Apply(city, policy)) return;
         FamilyFarming.FamilyFarmService.Apply(city, width, height, maxArea);
         if (armyNameChanged) VillageMilitaryService.RenameArmy(city, armyName.text);
         ReloadDraft();
@@ -312,16 +332,30 @@ public sealed partial class WindowVillageDuties
         feedback.color = UiTheme.Current.Ink.Jade;
     }
 
+    private UiWindowFrame modalFrame;
+
+    /// <summary>短确认、任命清单和名称输入沿用同一个弹层，正文按当前语言收放。</summary>
+    private void OpenModal()
+    {
+        float height = Mathf.Clamp(modalText.preferredHeight + 10, 42, 132);
+        float total = height + (modalInput.gameObject.activeSelf ? 68 : 34);
+        UiLayout.SetSize(modalText.transform, 360, height);
+        UiLayout.SetSize(modalText.transform.parent, 360, total);
+        modalFrame.ResizeContent(360, total);
+        modal.Show();
+    }
+
     /// <summary>共用安全区内的名称编辑与任命预览，不改变原版窗口返回行为。</summary>
     private void BuildModal()
     {
-        var frame = UiWindowFrame.CreateContentSize(BackgroundTransform, "VillageModal", 360, 194, UiTheme.Current.Metrics.SpacingLg);
+        var frame = modalFrame = UiWindowFrame.CreateContentSize(BackgroundTransform, "VillageModal", 360, 194, UiTheme.Current.Metrics.SpacingLg);
         var body = UiLayout.Create(frame.Content, "Body", false, 360, 194, 6);
-        modalText = UiElements.CreateText(body.transform, "Explanation", "", 360, 120, 7, TextAnchor.UpperLeft);
+        modalText = UiElements.CreateText(body.transform, "Explanation", "", 360, 120, 11, TextAnchor.UpperLeft);
+        modalText.horizontalOverflow = HorizontalWrapMode.Wrap;
         modalInput = UiElements.CreateInput(body.transform, "Name", "", T("UnitName"), 360, 28);
         modalInput.characterLimit = 40; modalInput.textComponent.supportRichText = false;
         var actions = UiLayout.Create(body.transform, "Actions", true, 360, 24, 6);
-        Button(actions.transform, "Confirm", 176, () => { modalAction?.Invoke(); modal.Hide(); Refresh(); });
+        Button(actions.transform, "Confirm", 176, () => { var action = modalAction; modalAction = null; modal.Hide(); action?.Invoke(); Refresh(); });
         Button(actions.transform, "Close", 176, () => modal.Hide());
         modal = new UiModal(frame.Root.gameObject, owner);
     }
@@ -334,7 +368,7 @@ public sealed partial class WindowVillageDuties
         long boundCity = cityId;
         modalText.text = T("RenameHint"); modalInput.gameObject.SetActive(true); modalInput.SetTextWithoutNotify(name);
         modalAction = () => { if (cityId == boundCity && City != null) VillageMilitaryService.Rename(City, id, modalInput.text); };
-        modal.Show();
+        OpenModal();
     }
 
     /// <summary>先展示同一排名规则计算的任命变化，再由玩家提交。</summary>
@@ -354,6 +388,6 @@ public sealed partial class WindowVillageDuties
             VillageMilitaryService.ElectCommanders(City, VillageMilitaryService.Get(City), true);
             VillageMilitaryService.Save(City);
         };
-        modal.Show();
+        OpenModal();
     }
 }

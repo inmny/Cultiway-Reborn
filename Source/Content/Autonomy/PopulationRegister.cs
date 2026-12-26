@@ -184,7 +184,7 @@ internal static partial class PopulationRegister
             row = new Cohort { Species = parent.asset.id, Subspecies = species, Year = year,
                 Nutrition = SimGlobals.m.nutrition_start_level_baby,
                 Adult = Math.Max(1, (int)Math.Ceiling(parent.subspecies.age_adult)),
-                Lifespan = Math.Max(1, (int)parent.stats[strings.S.lifespan]), Home = home, Parent = parent.id, Other = partner.id };
+                Lifespan = Math.Max(1, (int)parent.stats[strings.S.lifespan]), Home = home, Domicile = Administration.DistrictSettlement.Address(parent), Parent = parent.id, Other = partner.id };
             if (individual) Name(census, city, row);
             census.Residents.Add(row);
         }
@@ -507,6 +507,7 @@ internal static partial class PopulationRegister
         if (!actor.TryGetExtend(out var extension) || WorldObjectSaveService.BlockedBy(extension) != null) return false;
         row.Nutrition = actor.getNutrition();
         row.Shortfall = actor.isStarving() ? Math.Max(1, row.Shortfall) : 0;
+        row.Domicile = Administration.DistrictSettlement.Address(actor);
         CaptureLinks(actor, row);
         SaveTimers(actor, row);
         row.Immortal = actor.hasTrait("immortal") || actor.stats[strings.S.lifespan] <= 0;

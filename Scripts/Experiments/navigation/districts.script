@@ -1,0 +1,86 @@
+// 双城测试档中预置一批托管户籍，走正式的国家政策、行政更新和存档。
+await Load(@"__SOURCE__");
+var world=World.world;
+var city=world.cities.list.OrderByDescending(c=>c.zones.Count).First();
+var state=Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city);
+var policy=state.Policy.Copy();
+var ruler=city.kingdom;
+Check(!policy.Administration.Enabled,"默认不应开启");
+policy.Administration.Enabled=true;
+policy.Administration.Village=2;
+policy.Administration.VillageMaximum=6;
+var model=city.units.First(a=>a.isAlive() && a.subspecies!=null);
+double now=world.getCurWorldTime();
+int anchor=city.getTile().zone.id;
+var household=new JObject
+{
+    ["Species"]=model.asset.id,["Subspecies"]=model.subspecies.id,
+    ["Year"]=WorldCalendar.Year(now)-26,["Adult"]=15,["Lifespan"]=100,["Home"]=81234,
+    ["People"]=50000,["Domicile"]=anchor+1
+};
+var ledger=new JObject { ["Residents"]=new JArray(household),["Month"]=(long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now}) };
+city.data.set("Cultiway.Residents.V1",ledger.ToString());
+Run("Clear");
+int count=(int)Run("Count",city);
+Check(count==50000,"托管人数 "+count);
+int live=city.units.Count;
+// 模拟已有两处聚落的旧城，保留真实区块、居民与城仓。
+var distant=city.zones.Where(z=>z.city==city && z.centerTile.Type.ground && z.id!=anchor)
+    .OrderByDescending(z=>Toolbox.SquaredDistTile(city.getTile(),z.centerTile)).First();
+var found=AccessTools.Method(state.Districts.GetType(),"Found");
+found.Invoke(state.Districts,new object[]{anchor,"东乡",0});
+found.Invoke(state.Districts,new object[]{distant.id,"西乡",1});
+Check(Cultiway.Content.VillageMilitary.VillageMilitaryService.Apply(city,policy),"启用行政制度");
+Cultiway.Content.VillageMilitary.VillageMilitaryService.Reconcile(city);
+var map=state.Districts;
+object Field(object value,string key)=>AccessTools.Field(value.GetType(),key).GetValue(value);
+var local=Field(state,"Local");
+var population=(Dictionary<int,int>)Field(local,"Population");
+var homes=(Dictionary<int,int>)Field(local,"Housing");
+var members=map.Areas.Where(a=>a.Level==0).SelectMany(a=>a.Parts).ToArray();
+Check(members.Length>0 && members.Distinct().Count()==members.Length && members.Contains(anchor),"行政边界遗漏或重复");
+int registered=map.Areas.Where(v=>v.Level==0).Sum(v=>population.TryGetValue(v.Id,out int n)?n:0);
+Check(registered==count+map.Homes.Count && population.Values.Max()>=count && city.units.Count==live,
+    $"居民统计不守恒 {registered} vs {count}+{map.Homes.Count}");
+Check(homes.Values.Sum()>=registered,"住房未计入托管家庭");
+Check(map.Guards.Count==2 && map.Guards.Values.All(i=>state.Squads.Any(s=>s.Id==i)),"守备名册未与现有小队绑定");
+var duty=typeof(Cultiway.Content.VillageMilitary.VillageMilitaryActivities);
+var select=AccessTools.Method(duty,"SelectTarget");
+int patrols=0;
+foreach(var squad in state.Squads)
+{
+    squad.Routine=1;
+    var site=(WorldTile)select.Invoke(null,new object[]{city,squad,model,false});
+    Check(site!=null && map.Areas.Any(v=>v.Level==0 && v.Parts.Contains(site.zone.id) && map.Guards[v.Id]==squad.Id),
+        "驻军巡逻离开本队守区");
+    patrols++;
+}
+var overlay=registry.Assembly.GetType("Cultiway.Content.Territories.TerritoryMapOverlay",true);
+AccessTools.Method(overlay,"PublishDistricts").Invoke(null,null);
+var color=new object[]{city.getTile(),new UnityEngine.Color32()};
+AccessTools.Method(overlay,"RenderDistricts").Invoke(null,color);
+Check(((UnityEngine.Color32)color[1]).a>0,"没有行政底图");
+var edit=AccessTools.Method(local.GetType(),"Edit");
+Check((bool)edit.Invoke(null,new object[]{city,state,anchor,0,0}) &&
+    !(bool)edit.Invoke(null,new object[]{city,state,anchor,2,1}),"锁定区块仍能改属");
+int assigned=map.Guards.Count,territory=members.Length;
+long cityId=city.id;
+var folder=Path.Combine(@"__FOLDER__","district-save");
+Directory.CreateDirectory(folder);
+SaveManager.saveWorldToDirectory(folder);
+await Load(folder);
+city=World.world.cities.get(cityId);
+state=Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city);
+Check(state.Policy.Administration.Enabled && state.Districts.Guards.Count==assigned && state.Districts.Locked.Contains(anchor) && (int)Run("Count",city)==count,"读档后驻军或人口丢失");
+policy=state.Policy.Copy();
+int wood=city.getResourcesAmount("wood");
+long[] warehouses=city.stockpiles.Select(b=>b.id).OrderBy(id=>id).ToArray();
+policy.Administration.Enabled=false;
+Check(Cultiway.Content.VillageMilitary.VillageMilitaryService.Apply(city,policy),"关闭制度");
+Cultiway.Content.VillageMilitary.VillageMilitaryService.Reconcile(city);
+Check(state.Districts.Guards.Count==0 && state.Districts.Areas.Count>0 && (int)Run("Count",city)==count,"停用时丢失行政记录或重复计人");
+Check(city.isAlive() && city.id==cityId && city.getResourcesAmount("wood")==wood &&
+    warehouses.SequenceEqual(city.stockpiles.Select(b=>b.id).OrderBy(id=>id)),"停用时丢失城仓");
+await Load(@"__SOURCE__");
+Check(!Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(World.world.cities.get(cityId)).Policy.Administration.Enabled,"换世界残留");
+return new{territory,patrols,assigned,count,registered,live,reloaded=true,disabled=true};

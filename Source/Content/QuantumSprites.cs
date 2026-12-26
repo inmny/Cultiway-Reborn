@@ -20,6 +20,10 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
     [CloneSource("draw_units")]
     public static QuantumSpriteAsset Residents { get; private set; }
 
+    /// <summary>随马车渲染车斗里的货物和乘客。</summary>
+    [CloneSource("draw_units")]
+    public static QuantumSpriteAsset WagonLoad { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
 
     protected override void OnInit()
@@ -38,6 +42,9 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
 
 
         SkavenLeaderBanners.draw_call = new QuantumSpriteUpdater(SkavenLeaderBannerVfx.Draw);
+
+        WagonLoad.draw_call = WagonLoadVisual.Draw;
+        WagonLoad.default_amount = 0;
     }
 
     protected override void PostInit(QuantumSpriteAsset asset)

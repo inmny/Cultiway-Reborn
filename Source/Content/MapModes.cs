@@ -20,10 +20,27 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
     /// <summary>玩家绘制的地区边界、名称与当前选区。</summary>
     public static CustomMapModeAsset Territories { get; private set; }
 
+    /// <summary>按指定国家的直接视野和记忆显示遮蔽。</summary>
+    public static CustomMapModeAsset WarFog { get; private set; }
+    /// <summary>行政层级沿用现有地图的多档选择。</summary>
+    public static CustomMapModeAsset Districts { get; private set; }
+
     protected override bool AutoRegisterAssets() => false;
 
     protected override void OnInit()    
     {
+        WarFog = Add(new CustomMapModeAsset
+        {
+            id = nameof(WarFog), icon_path = "ui/icons/actor_traits/iconEagleEye",
+            toggle_name = "cultiway_war_fog_layer", renderer_factory = _ => new WarFogRenderer()
+        });
+        Districts = Add(new CustomMapModeAsset
+        {
+            id = "administrative_districts", icon_path = "ui/icons/iconCityZones",
+            toggle_name = "cultiway_district_layer", max_value = 2,
+            locale_options_ids = new[] { "Cultiway.District.Village", "Cultiway.District.Town", "Cultiway.District.County" },
+            publish = TerritoryMapOverlay.PublishDistricts, kernel_func = TerritoryMapOverlay.RenderDistricts
+        });
         Territories = Add(new CustomMapModeAsset
         {
             id = "custom_territories", icon_path = "ui/icons/iconCityZones",

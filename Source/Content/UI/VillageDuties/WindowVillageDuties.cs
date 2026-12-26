@@ -34,7 +34,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>当前页签。</summary>
     private int page;
     /// <summary>每页固定容器。</summary>
-    private readonly GameObject[] pages = new GameObject[6];
+    private readonly GameObject[] pages = new GameObject[9];
     /// <summary>村庄与车站共用的卷首和目录。</summary>
     private CivicBook book;
     /// <summary>页面共享的原版滚动区域。</summary>
@@ -53,7 +53,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private readonly UiJournal.Tab[] shortcuts = new UiJournal.Tab[5];
     private Text summary, villageState;
     private Image leader;
-    private readonly string[] chapterNames = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
+    private readonly string[] chapterNames = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms", "Districts", "Exploration", "Transit" };
     /// <summary>待应用配置与人数预览。</summary>
     private Text feedback;
     /// <summary>统一提交按钮。</summary>
@@ -131,7 +131,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         {
             instance.page = selectedPage;
             instance.farmFamily = long.MinValue;
-            instance.selectedFarm = long.MinValue;
+            instance.selectedFarm = long.MinValue; instance.selectedCrop = 0;
             instance.editFarm = false;
             instance.peoplePage = instance.farmPage = 0;
             instance.scroll.verticalNormalizedPosition = 1;
@@ -165,7 +165,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         var context = UiWindowContext.Bind(BackgroundTransform);
         var m = UiTheme.Current.Metrics;
         string[] icons = { CivicArt.CityIcon, CivicArt.Folder + "calendar", CivicArt.Army, CivicArt.People,
-            CivicArt.Folder + "build", CivicArt.Grain };
+            CivicArt.Folder + "build", CivicArt.Grain, CivicArt.Folder + "town", UiIcons.World, CivicArt.Folder + "cart" };
         book = new CivicBook(context, "VillageDuties", "Tab", icons, i => T(chapterNames[i]), SelectPage,
             () => WorldAtlas.FromEditor(WorldAtlas.Layer.Village, cityId),
             () => { if (City is { } city) WindowKingdomPolicies.Open(city.kingdom, city); });
@@ -174,11 +174,11 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         scroll = pane.ScrollRect;
         for (int i = 0; i < pages.Length; i++)
         {
-            pages[i] = i is 0 or 1 or 2 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
+            pages[i] = i is 0 or 1 or 2 or >= 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
                 UiLayout.Create(pane.Content, "Page" + i, false, 520, 200, m.SpacingSm, TextAnchor.UpperCenter);
         }
         UiInkVolume.Scope((RectTransform)pages[2].transform, UiPresentations.Knight);
-        BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
+        BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms(); BuildGazette();
         feedback = UiJournal.Label(book.Footer, "Feedback", 4, 0, 419, 30, 10, UiJournal.Style.Muted);
         var cancel = Button(book.Footer, "Cancel", 106, ReloadDraft);
         UiJournal.Place((RectTransform)cancel.transform, 429, 1, 106, 28);
@@ -221,7 +221,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>切换页面保留草稿并回到该页顶部。</summary>
     /// <param name="selected">需要显示的页面序号。</param>
     private void SelectPage(int selected)
-    { page = selected; peoplePage = 0; farmPage = 0; Refresh(); scroll.verticalNormalizedPosition = 1; }
+    { gazetteMessage = null; page = selected; peoplePage = 0; farmPage = 0; Refresh(); scroll.verticalNormalizedPosition = 1; }
 
     /// <summary>取消未提交修改，重新绑定当前村庄设置。</summary>
     private void ReloadDraft()
@@ -244,6 +244,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         var farm = FamilyFarming.FamilyFarmService.Get(city);
         farmFields[0].SetTextWithoutNotify(farm.Width.ToString()); farmFields[1].SetTextWithoutNotify(farm.Height.ToString());
         farmFields[2].SetTextWithoutNotify(farm.MaxArea.ToString());
+        BindGazette();
         binding = false; Refresh();
     }
 
@@ -274,6 +275,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         else CloseSearch();
         if (page == 4) RefreshOccupations(city, data);
         if (page == 5) RefreshFarms(city);
+        if (page >= 6) ShowGazette(city, data);
         RefreshPreview();
         LayoutRebuilder.MarkLayoutForRebuild(scroll.content);
     }
@@ -285,10 +287,11 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (instance == null) return;
         instance.CloseSearch();
         instance.search?.SetTextWithoutNotify("");
+        instance.ClearGazette(); instance.options?.Clear();
         instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
         instance.farmFamily = long.MinValue;
-        instance.selectedFarm = long.MinValue;
+        instance.selectedFarm = long.MinValue; instance.selectedCrop = 0;
         if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 
@@ -299,7 +302,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         memberSearch = null;
     }
 
-    private void OnDisable() { CloseSearch(); modal?.Hide(); options?.Hide(); }
+    private void OnDisable() { CloseSearch(); modal?.Hide(); modalAction = null; options?.Clear(); }
 
     /// <summary>窗口销毁时解除静态绑定。</summary>
     private void OnDestroy() { if (instance == this) instance = null; }

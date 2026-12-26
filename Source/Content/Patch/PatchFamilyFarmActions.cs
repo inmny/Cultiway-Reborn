@@ -1,7 +1,6 @@
 using ai.behaviours;
 using Cultiway.Content.FamilyFarming;
 using HarmonyLib;
-using Cultiway.Content.KingdomPolicies;
 
 namespace Cultiway.Content.Patch;
 
@@ -59,17 +58,17 @@ internal static class PatchFamilyFarmActions
     [HarmonyPrefix, HarmonyPatch(typeof(BehPlantCrops), nameof(BehPlantCrops.execute))]
     private static bool PlantCrop(Actor pActor, ref BehResult __result)
     {
-        if ((!KingdomPolicyService.Has(pActor.city, KingdomPolicyCard.SeasonalFarming) ||
-             FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) != 0) && FamilyFarmService.CanUseTarget(pActor, pActor.beh_tile_target)) return true;
-        __result = BehResult.Stop; return false;
+        var tile = pActor.beh_tile_target;
+        bool planted = FamilyFarmService.CanUseTarget(pActor, tile) &&
+            FamilyFarmService.Plant(FamilyFarmService.State(pActor.city), tile, Date.getCurrentMonth(), 1);
+        if (planted)
+        {
+            pActor.addLoot(SimGlobals.m.coins_for_planting);
+            MusicBox.playSound("event:/SFX/CIVILIZATIONS/PlantCrops", tile, pGameViewOnly: true);
+        }
+        __result = planted ? BehResult.Continue : BehResult.Stop;
+        return false;
     }
-
-    /// <summary>原版播种入口同样在成功后记录实际播种时刻。</summary>
-    /// <param name="pActor">完成播种的农民。</param>
-    /// <param name="__result">原版播种结果。</param>
-    [HarmonyPostfix, HarmonyPatch(typeof(BehPlantCrops), nameof(BehPlantCrops.execute))]
-    private static void RecordSowing(Actor pActor, BehResult __result)
-    { if (__result == BehResult.Continue) FamilyCropCalendar.Register(pActor.beh_tile_target?.building); }
 
     /// <summary>原版施肥同样消耗一份肥料增加单株收成，并继续核对作息、家庭与退耕。</summary>
     /// <param name="pActor">准备施肥的人物。</param>
@@ -109,8 +108,9 @@ internal static class PatchFamilyFarmActions
     [HarmonyPrefix, HarmonyPatch(typeof(BehCityActorFindStorageWheat), nameof(BehCityActorFindStorageWheat.execute))]
     private static bool Store(Actor pActor, ref BehResult __result)
     {
-        if (pActor.inventory.getResource(FamilyFarmService.RawGrainId) == 0) return true;
-        var storage = FamilyFarmService.FindGrainStorage(pActor);
+        string resource = FamilyCropCatalog.CarriedResource(pActor);
+        if (resource == null) return true;
+        var storage = FamilyFarmService.FindCropStorage(pActor, resource);
         if (storage != null) pActor.beh_building_target = storage;
         __result = storage == null ? BehResult.Stop : BehResult.Continue; return false;
     }

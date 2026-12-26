@@ -115,6 +115,7 @@ internal static partial class PopulationRegister
             var body = fallen[i];
             float age = (float)(now - body.Time);
             if (age > 1.5f) { fallen.RemoveAt(i); continue; }
+            if (!MapModeVisuals.WarFogRenderer.CanSee(World.world.GetTile((int)body.Point.x, (int)body.Point.y))) continue;
             float fall = Mathf.SmoothStep(0, 1, age * 4);
             var pos = (Vector3)body.Point + new Vector3(.22f * body.Facing * fall, .1f, -.02f);
             Part(asset, body.Frame, pos, -body.Size * body.Facing, body.Size, -86 * body.Facing * fall,
@@ -134,7 +135,8 @@ internal static partial class PopulationRegister
             var district = Locate(city, now);
             foreach (var walk in district.Routes)
             {
-                if (walk.Inside || !walk.Tile.zone.visible || walk.Row.People <= 0) continue;
+                if (walk.Inside || !walk.Tile.zone.visible || walk.Row.People <= 0 ||
+                    MapModeVisuals.WarFogRenderer.HiddenAt(city.kingdom, walk.Tile)) continue;
                 Vector2 delta = walk.Position - centre;
                 if (Mathf.Abs(delta.x) > width + 2 || Mathf.Abs(delta.y) > height + 2) continue;
                 if (walk.LastDraw == frame || (walk.LastDraw >= frame - 1) != (pass == 0)) continue;

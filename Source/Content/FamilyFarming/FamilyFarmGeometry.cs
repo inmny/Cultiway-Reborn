@@ -33,6 +33,8 @@ internal static class FamilyFarmGeometry
     {
         var result = new List<FamilyFarmPlot>();
         var used = new HashSet<int>(removed);
+        var original = plot.Original ?? new FamilyFarmRectangle { Id = plot.Id, X = plot.X, Y = plot.Y,
+            Width = plot.Width, Height = plot.Height };
         for (int y = plot.Y; y < plot.Y + plot.Height; y++)
         for (int x = plot.X; x < plot.X + plot.Width; x++)
         {
@@ -46,7 +48,7 @@ internal static class FamilyFarmGeometry
                 if (!complete) break;
                 h++;
             }
-            var part = new FamilyFarmPlot { Owner = plot.Owner, X = x, Y = y, Width = w, Height = h };
+            var part = new FamilyFarmPlot { Owner = plot.Owner, X = x, Y = y, Width = w, Height = h, Original = original };
             foreach (int cell in part.Cells()) used.Add(cell);
             result.Add(part);
         }

@@ -26,6 +26,9 @@ public static class ContentCityDataKeys
     public const string CityWallOuterHX_int = "cw.content.city.wall_outer_hx";
     public const string CityWallOuterHY_int = "cw.content.city.wall_outer_hy";
 
+    /// <summary>建成时的墙线格号，预留的城门不在其中。</summary>
+    public const string CityWallFootprint_string = "cw.content.city.wall_footprint";
+
     /// <summary>城市当前是否有由本模组生成的护城河。</summary>
     public const string CityMoatActive_int = "cw.content.city.moat_active";
 

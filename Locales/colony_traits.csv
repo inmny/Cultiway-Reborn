@@ -1,0 +1,4 @@
+key,cz,en
+culture_trait_Cultiway.DistantFrontier,遥远边陲,Distant Frontier
+culture_trait_Cultiway.DistantFrontier_info,从任意现有村庄的领地边界向外数，前10个区块都不可选址。,Colony sites must be at least 11 zones from every existing village's territory.
+culture_trait_Cultiway.DistantFrontier_info_2,沿上下左右相邻的区块计数，同岛和跨岛殖民均适用。,Counts steps between adjacent zones on land and across water.

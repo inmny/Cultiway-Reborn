@@ -16,11 +16,19 @@ public static partial class FamilyFarmService
     /// <summary>家庭农务总是使用新任务，公有制只借该任务完成原粮运输与加工。</summary>
     /// <param name="actor">原版农民。</param>
     public static bool NeedsFamilyTask(Actor actor) => actor.city != null && (IsPrivate(actor.city) ||
-        actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0 || actor.city.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city));
+        FamilyCropCatalog.CarriedResource(actor) != null || actor.city.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city));
 
     /// <summary>关闭原粮制度后直接获得麦粮；已存在的原粮仍能按原流程加工。</summary>
     /// <param name="city">实际采收人物的村庄。</param>
     public static string HarvestResource(City city) => KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) ? RawGrainId : "wheat";
+
+    /// <summary>收割前确定入库物，避免作物移除后丢失品种。</summary>
+    /// <param name="city">交割城市。</param><param name="crop">真实植株。</param>
+    internal static string Product(City city, Building crop)
+    {
+        var id = FamilyCropCatalog.Product(crop);
+        return id == RawGrainId ? HarvestResource(city) : id;
+    }
 
     /// <summary>复种面积写在原版作物上，建筑损毁、被收割或被占领时跟随同一株作物。</summary>
     private const string StandsKey = "cw.farm.stands";
@@ -31,13 +39,17 @@ public static partial class FamilyFarmService
         if (IsPrivate(state.City) && (!state.Land.ContainsKey(Cell(tile)) || !CanFarm(state, tile))) return false;
         int season = FarmSeasonRules.SowingSeason(month);
         return (!KingdomPolicyService.Has(state.City, KingdomPolicyCard.SeasonalFarming) || season != 0) &&
-               Sow(tile, units, season);
+               SowCrop(tile, units, season, 0, FamilyCropCatalog.SelectBuilding(tile, month));
     }
 
-    internal static bool Sow(WorldTile tile, int units, int season = 0, int age = 0)
+    internal static bool Sow(WorldTile tile, int units, int season = 0, int age = 0) =>
+        SowCrop(tile, units, season, age, "wheat");
+
+    /// <summary>旧档中的未落地麦田继续种麦，新工次按选定品种落地。</summary>
+    private static bool SowCrop(WorldTile tile, int units, int season, int age, string building)
     {
         if (units <= 0 || occupants.ContainsKey(Cell(tile)) || !tile.Type.farm_field || tile.hasBuilding() || tile.isOnFire()) return false;
-        var crop = World.world.buildings.addBuilding("wheat", tile);
+        var crop = World.world.buildings.addBuilding(building, tile);
         if (crop == null) return false;
         FamilyCropCalendar.Register(crop, season, age);
         if (units > 1) crop.data.set(StandsKey, checked(units * Bundle(crop)));
@@ -56,7 +68,7 @@ public static partial class FamilyFarmService
     {
         int total = 0;
         foreach (var resource in crop.asset.resources_given)
-            if (resource.id is RawGrainId or "wheat") total += resource.amount;
+            if (resource.id == FamilyCropCatalog.Product(crop)) total += resource.amount;
         return total;
     }
 
@@ -100,10 +112,12 @@ public static partial class FamilyFarmService
     /// <summary>单次收割占一个工次，未收完的部分继续随地块保存。</summary>
     internal static bool HarvestGrain(Actor actor, Building crop)
     {
+        var product = Product(actor.city, crop);
+        if (product == null) return false;
         int shifts = 1;
         int amount = Reap(crop, actor, int.MaxValue, ref shifts);
         if (amount == 0) return false;
-        actor.addToInventory(HarvestResource(actor.city), amount);
+        actor.addToInventory(product, amount);
         Core.Testing.ExperimentSession.Current?.Add("farm.carried", amount);
         return true;
     }
@@ -117,7 +131,11 @@ public static partial class FamilyFarmService
         var state = State(city);
         state.NextEstimate = 0;
         bool becamePrivate = !previous.Has(KingdomPolicyCard.PrivateFarms) && next.Has(KingdomPolicyCard.PrivateFarms);
-        if (!next.Has(KingdomPolicyCard.PrivateFarms)) foreach (var plot in state.Data.Plots) plot.Owner = 0;
+        if (!next.Has(KingdomPolicyCard.PrivateFarms))
+        {
+            foreach (var plot in state.Data.Plots) plot.Owner = 0;
+            state.Data.Relocating.Clear();
+        }
         if (becamePrivate || previous.Has(KingdomPolicyCard.SeasonalFarming) != next.Has(KingdomPolicyCard.SeasonalFarming))
         {
             foreach (var crop in city.zones.SelectMany(z => z.buildings_all).Where(b => b.asset.wheat && b.isUsable()).Distinct())
@@ -130,10 +148,11 @@ public static partial class FamilyFarmService
                     if (!state.Data.Grounds.ContainsKey(cell)) state.Data.Grounds.Add(cell, null);
                 }
                 if (!next.Has(KingdomPolicyCard.SeasonalFarming))
-                    crop.data.grow_time = Math.Max(crop.data.grow_time, crop.component_wheat._current_level * crop.asset.growth_time);
+                    if (crop.component_wheat != null)
+                        crop.data.grow_time = Math.Max(crop.data.grow_time, crop.component_wheat._current_level * crop.asset.growth_time);
             }
         }
-        state.NextExpansion.Clear(); state.Sites = null; state.InnerDirty = true; Save(city);
+        state.NextExpansion.Clear(); state.Sites.Clear(); state.InnerDirty = true; Save(city);
     }
 
     /// <summary>公有制仍用原版风车缓存，只补入切换前仍在田里的作物。</summary>
@@ -146,7 +165,7 @@ public static partial class FamilyFarmService
             var tile = Tile(cell);
             if (tile.zone?.city != city || tile.building?.asset.wheat != true || !tile.building.isUsable()) continue;
             city.calculated_crops.Add(tile);
-            if (tile.building.component_wheat.isMaxLevel()) city.calculated_grown_wheat.Add(tile);
+            if (tile.building.component_wheat != null && tile.building.component_wheat.isMaxLevel()) city.calculated_grown_wheat.Add(tile);
         }
         foreach (var tile in city.calculated_grown_wheat.ToArray())
             if (!state.Data.Retiring.ContainsKey(Cell(tile)) && !FamilyCropCalendar.Ready(tile.building)) city.calculated_grown_wheat.Remove(tile);
@@ -164,7 +183,9 @@ public static partial class FamilyFarmService
         var state = State(actor.city);
         var cells = (harvest ? actor.city.calculated_grown_wheat : actor.city.calculated_crops).Select(Cell);
         if (harvest) cells = cells.Concat(state.Data.Retiring.Keys);
+        var office = Administration.DistrictSettlement.Home(actor, out var local);
         WorldTile best = null; int distance = int.MaxValue;
+        bool foundLocal = false;
         foreach (int cell in cells.Distinct())
         {
             var tile = Tile(cell); var crop = tile.building;
@@ -172,11 +193,12 @@ public static partial class FamilyFarmService
                 !tile.isSameIsland(actor.current_tile) || FieldBusy(tile, actor) ||
                 RailTrackRoutePlanner.IsReservedForTrack(tile)) continue;
             bool retired = state.Data.Retiring.TryGetValue(cell, out long id) && id == crop.id;
-            if (harvest ? !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :
+            if (harvest ? crop.component_wheat == null || !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :
                 retired || !FamilyCropFertilizer.CanFertilize(crop)) continue;
             int value = Toolbox.SquaredDistTile(actor.current_tile, tile);
-            if (value >= distance) continue;
-            distance = value; best = tile;
+            bool nearby = office != null && local.Offices.TryGetValue(tile.zone.id, out var owner) && owner == office;
+            if (!nearby && foundLocal || nearby == foundLocal && value >= distance) continue;
+            foundLocal = nearby; distance = value; best = tile;
         }
         return best;
     }

@@ -41,18 +41,19 @@ internal static class SettlementStock
         return store.getResourcesAmount(resource) - before;
     }
 
-    /// <summary>矿体等一次性来源必须有足够的真实货位才能动工。</summary>
-    internal static bool CanDeposit(City city, string resource, int wanted)
+    /// <summary>按交割时同一份货位上限预检，满仓的田保留原有产量。</summary>
+    /// <param name="city">所属城市。</param><param name="resource">实际资源。</param>
+    internal static int Room(City city, string resource)
     {
         int limit = AssetManager.resources.get(resource).maximum;
+        long room = 0;
         foreach (var store in city.stockpiles)
-        {
-            if (!store.isUsable()) continue;
-            wanted -= Math.Max(0, limit - store.getResourcesAmount(resource));
-            if (wanted <= 0) return true;
-        }
-        return false;
+            if (store.isUsable()) room += Math.Max(0, limit - store.getResourcesAmount(resource));
+        return (int)Math.Min(int.MaxValue, room);
     }
+
+    /// <summary>矿体等一次性来源必须有足够的真实货位才能动工。</summary>
+    internal static bool CanDeposit(City city, string resource, int wanted) => Room(city, resource) >= wanted;
 
     /// <summary>多个货仓共享一个申请，满仓保留余货。</summary>
     internal static int Deposit(City city, string resource, int wanted)

@@ -10,6 +10,16 @@ namespace Cultiway.Content.VillageMilitary;
 [Serializable]
 public sealed class VillageMilitaryData
 {
+    /// <summary>随本城保存的地界、户籍、驻地和守备关系。</summary>
+    public Administration.DistrictMap Districts = new();
+    /// <summary>未启用过行政的旧城市不必写入空的辖区表。</summary>
+    public bool ShouldSerializeDistricts() => Districts.Areas.Count > 0;
+    /// <summary>运行中的辖区索引和警情。</summary>
+    [JsonIgnore] internal readonly Administration.DistrictRuntime Local = new();
+    /// <summary>已完成安全交接的地方驻军名单。</summary>
+    [JsonIgnore] internal bool DistrictArmy => Policy.Administration.Enabled && Districts.Guards.Count > 0;
+    /// <summary>只有实际存在的小队才占兵额。</summary>
+    [JsonIgnore] internal long Capacity => DistrictArmy ? (long)Squads.Count * Policy.SquadSize : Policy.Capacity;
     /// <summary>本村月份和已应用的国家编制快照，保留旧槽位直到安全重编。</summary>
     public VillageDutyPolicy Policy = new();
     /// <summary>交战或运输结束后提交的编制草稿。</summary>
@@ -72,6 +82,8 @@ public sealed class VillageBattalion
 [Serializable]
 public sealed class VillageSquad
 {
+    /// <summary>本城地方警情目标，独立于国家进军命令。</summary>
+    [JsonIgnore] internal WorldTile Response;
     /// <summary>稳定编号。</summary>
     public int Id;
     /// <summary>所属营编号。</summary>

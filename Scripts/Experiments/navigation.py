@@ -7,12 +7,18 @@ from run import HERE, ROOT, dev, digest, read, write
 
 
 SCENES = ('urban-1', 'urban-2', 'worlds', 'routes', 'people', 'rail', 'battle', 'train',
-          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water', 'terrain', 'exposure')
+          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water', 'terrain', 'exposure', 'settlement',
+          'districts', 'exploration')
 FIXTURES = ROOT / 'Scripts/WorldSaveTests/Fixtures'
 
 
 def source_for(scene):
     """复用现有实验的地图装载、原版批次、铁路读档和碰撞断言。"""
+    if scene == 'civic':
+        imports = ('using UnityEngine; using UnityEngine.UI; using UnityEngine.EventSystems; '
+                   'using Cultiway.Content.UI.VillageDuties; using Cultiway.Content.KingdomPolicies; '
+                   'using Cultiway.Content.VillageMilitary;\n')
+        return imports + read(HERE / 'population_world.script') + '\n' + read(HERE / 'navigation/civic.script')
     if scene == 'train':
         script = read(ROOT / 'Scripts/WorldSaveTests/runtime/verify_transport_world_save.script')
         return script.replace('__FIXTURE__', str(FIXTURES / 'train-format-1'))
@@ -133,7 +139,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--source', type=Path, help='复用已有双城档，省略时只生成一次')
     parser.add_argument('--name', default='default')
-    parser.add_argument('--cases', nargs='+', choices=SCENES, default=SCENES)
+    parser.add_argument('--cases', nargs='+', choices=SCENES + ('civic',), default=SCENES)
     parser.add_argument('--baseline', action='store_true', help='保留旧版未达结果用于对照')
     parser.add_argument('--game-root', type=Path, help='使用指定工作树已启动的独立游戏，实验脚本仍来自本目录')
     args = parser.parse_args()

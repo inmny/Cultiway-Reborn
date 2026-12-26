@@ -425,7 +425,8 @@ internal static partial class PopulationRegister
                 district = Locate(city, now);
             foreach (var route in district.Routes)
             {
-                if (route.Inside || pixels[route.Tile.tile_id].a != 0) continue;
+                if (route.Inside || pixels[route.Tile.tile_id].a != 0 ||
+                    MapModeVisuals.WarFogRenderer.HiddenAt(city.kingdom, route.Tile)) continue;
                 var color = paint;
                 if (Zones.showClanZones())
                 {

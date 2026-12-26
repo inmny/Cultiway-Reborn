@@ -96,7 +96,7 @@ internal static class WorldfallModelCatalog
     {
         Dictionary<string, WorldfallBody> result = new(StringComparer.Ordinal);
         Add(WorldfallBody.Tree, "AcaciaTreants BanyanTreants CoconutTreants OakTreants SycamoreTreants DeathTreants FireTreants");
-        Add(WorldfallBody.Quadruped, "BloodBeast Sphinx FairyFox QiLin NineColoredDeer WhiteTiger Deer Horse Panda Pig WildBoar Lion Tiger FleshHoundKhorne BloodcrusherKhorne SlaaneshSeeker SlaaneshFiend Hellflayer GriffinKnight");
+        Add(WorldfallBody.Quadruped, "BloodBeast Sphinx FairyFox QiLin NineColoredDeer WhiteTiger Deer Horse Wagon Panda Pig WildBoar Lion Tiger FleshHoundKhorne BloodcrusherKhorne SlaaneshSeeker SlaaneshFiend Hellflayer GriffinKnight");
         Add(WorldfallBody.Bird, "FengHuang JinWu ZhuQue Rooster Eagle Mallard Pterodactyl");
         Add(WorldfallBody.LongDragon, "QingLong");
         Add(WorldfallBody.WingedDragon, "FireWyvern Ossaurus");

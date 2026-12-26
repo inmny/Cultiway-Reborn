@@ -28,6 +28,7 @@ public static partial class VillageMilitaryService
         if (kingdomPolicies.TryGetValue(kingdom.id, out var policy)) return policy;
         kingdom.data.get(KingdomPolicySaveKey, out string json, null);
         policy = json == null ? new KingdomMilitaryPolicy() : JsonConvert.DeserializeObject<KingdomMilitaryPolicy>(json);
+        if (json == null) policy.Administration.Enabled = ModClass.I.GetConfig()["GeneralSettings"]["DEFAULT_DISTRICTS"].BoolVal;
         if (policy == null || !policy.IsValid()) throw new InvalidDataException("国家军事编制设置无效。");
         kingdomPolicies.Add(kingdom.id, policy);
         return policy;
@@ -78,6 +79,7 @@ public static partial class VillageMilitaryService
             state.PendingPolicy = null;
         }
         else state.PendingPolicy = target;
+        state.Local.Month = -1;
         state.PolicySource = shared;
         state.NextUpdate = 0;
     }

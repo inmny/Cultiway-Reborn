@@ -1,10 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Cultiway.Abstract;
-using Cultiway.Utils;
 using Friflo.Engine.ECS.Systems;
 using UnityEngine;
 
@@ -98,7 +96,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                 if (zone.city != node.City) continue;
                 foreach (WorldTile tile in zone.tiles)
                 {
-                    if (tile.Type.road && CanTraverse(tile, node.Country)
+                    if (CitySurfaceSystem.IsCenter(tile) && CanTraverse(tile, node.Country)
                         && tile.region?.island == node.Anchor.region?.island) node.Roads.Add(tile);
                 }
                 scanned += zone.tiles.Length;
@@ -115,6 +113,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             var queue = new Queue<VillageNode>();
             var roadQueue = new Queue<WorldTile>();
             var visitedRoads = new HashSet<WorldTile>();
+            var previous = new Dictionary<WorldTile, WorldTile>();
             connected.Add(capital);
             queue.Enqueue(capital);
             while (queue.Count > 0)
@@ -122,7 +121,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                 VillageNode current = queue.Dequeue();
                 foreach (WorldTile road in current.Roads)
                 {
-                    if (visitedRoads.Add(road)) roadQueue.Enqueue(road);
+                    if (visitedRoads.Add(road)) { roadQueue.Enqueue(road); previous[road] = null; }
                     if (++scanned < ScanTilesPerFrame) continue;
                     scanned = 0;
                     yield return null;
@@ -132,15 +131,21 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                 {
                     WorldTile road = roadQueue.Dequeue();
                     City owner = road.zone.city;
-                    if (owner != null && villageByCity.TryGetValue(owner, out VillageNode neighbour)
+                    if (owner != null && CitySurfaceSystem.IsCenter(road) && villageByCity.TryGetValue(owner, out VillageNode neighbour)
                         && neighbour.Country == capital.Country
                         && road.region?.island == neighbour.Anchor.region?.island && connected.Add(neighbour))
-                        queue.Enqueue(neighbour);
-                    foreach (WorldTile next in road.neighboursAll)
                     {
-                        if (next.Type.road && CanTraverse(next, capital.Country)
+                        queue.Enqueue(neighbour);
+                        var line = new List<WorldTile>();
+                        for (var t = road; t != null; t = previous[t]) line.Add(t);
+                        var origin = line[line.Count - 1].zone.city;
+                        if (origin != null && origin != owner) IntercityRoads.Remember(owner, origin, line, discovered: true);
+                    }
+                    foreach (WorldTile next in road.neighbours)
+                    {
+                        if (RoadConstruction.IsRoad(next) && CanTraverse(next, capital.Country)
                             && next.region?.island == capital.Anchor.region?.island && visitedRoads.Add(next))
-                            roadQueue.Enqueue(next);
+                        { roadQueue.Enqueue(next); previous[next] = road; }
                     }
                     if (++scanned < ScanTilesPerFrame) continue;
                     scanned = 0;
@@ -159,7 +164,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             foreach (VillageNode target in connected)
             {
                 if (candidate.Country != target.Country || candidate.Anchor.region?.island == null
-                    || candidate.Anchor.region.island != target.Anchor.region?.island
+                    || target.Anchor.region?.island == null
                     || failedPairs.Contains(Pair(candidate.City, target.City))) continue;
                 int distance = Toolbox.SquaredDistTile(candidate.Anchor, target.Anchor);
                 if (distance >= bestDistance) continue;
@@ -172,29 +177,31 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
         if (from == null) yield break;
 
         City originalCapital = from.Country.capital;
-        var search = new RoadSearch(from.Anchor, to.Anchor, from.Country);
-        while (!search.Finished)
+        var path = new List<WorldTile>();
+        var startBuilding = to.Anchor.building;
+        var endBuilding = from.Anchor.building;
+        var start = startBuilding == null ? to.Anchor : RoadConstruction.Entrance(startBuilding, from.Anchor, endBuilding);
+        var endTile = endBuilding == null ? from.Anchor : RoadConstruction.Entrance(endBuilding, to.Anchor, startBuilding);
+        var grade = CitySurfaceSystem.BridgeFor(from.City, to.City);
+        bool CanBuild(WorldTile tile) => (CanTraverse(tile, from.Country) || RoadBridge.CanSpan(tile, grade) &&
+            CanCrossTerritory(tile, from.Country)) &&
+            !RoadConstruction.CoversDestination(tile, startBuilding) && !RoadConstruction.CoversDestination(tile, endBuilding);
+        if (start != null && endTile != null)
         {
-            if (!CanContinue(from, to, originalCapital)) yield break;
-            search.Advance();
-            yield return null;
+            foreach (object _ in IntercityRoads.Plan(start, endTile, path, CanBuild))
+            {
+                if (!CanContinue(from, to, originalCapital)) yield break;
+                yield return null;
+            }
         }
-        if (!search.Found)
+        if (path.Count == 0 || !path.TrueForAll(CanBuild) ||
+            !RoadBridge.BuildRoute(path, CitySurfaceSystem.BridgeFor(from.City, to.City)))
         {
             failedPairs.Add(Pair(from.City, to.City));
             yield break;
         }
 
-        // 回溯也分帧；从已经接通的一端向新村庄铺路，不额外复制全图数据。
-        var path = new List<WorldTile>();
-        WorldTile step = to.Anchor;
-        while (true)
-        {
-            path.Add(step);
-            if (step == from.Anchor) break;
-            step = world.tiles_list[search.Previous[step.tile_id]];
-            if (path.Count % 256 == 0) yield return null;
-        }
+        // 从已经接通的一端向新村庄分批铺路。
         for (int i = 0; i < path.Count;)
         {
             if (!CanContinue(from, to, originalCapital)) yield break;
@@ -202,12 +209,13 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             for (; i < end; i++)
             {
                 WorldTile tile = path[i];
-                if (!CanTraverse(tile, from.Country)) yield break;
-                if (tile.Type.road || tile.building != null && !tile.building.asset.flora) continue;
-                MapAction.createRoadTile(tile);
+                if (!CanBuild(tile) || tile.Type.liquid) yield break;
+                if (!RoadConstruction.IsRoad(tile) || tile.building != null) MapAction.createRoadTile(tile);
             }
             yield return null;
         }
+        if (CanContinue(from, to, originalCapital) && path.All(RoadConstruction.IsRoad))
+            IntercityRoads.Remember(from.City, to.City, path);
         nextScan = 0f;
     }
 
@@ -218,15 +226,16 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
         var countries = new HashSet<Kingdom>();
         foreach (City city in world.cities.list)
         {
-            if (HasOfficialRoads(city) && city.kingdom?.capital != null
-                && city.getBuildingOfType("type_hall") != null) countries.Add(city.kingdom);
+            if (HasOfficialRoads(city) && city.kingdom?.capital != null && Anchor(city) != null)
+                countries.Add(city.kingdom);
         }
         var result = new List<VillageNode>();
         foreach (City city in world.cities.list)
         {
             if (!city.isAlive() || !countries.Contains(city.kingdom)) continue;
             WorldTile anchor = Anchor(city);
-            if (anchor != null && CanTraverse(anchor, city.kingdom))
+            // 大厅用于定位村庄，真正的路从地基外的入口开始。
+            if (RoadConstruction.HasRoadGround(anchor) && CanCrossTerritory(anchor, city.kingdom))
                 result.Add(new VillageNode(city, anchor));
         }
         return result;
@@ -238,13 +247,14 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
     private static WorldTile Anchor(City city)
     {
         return city.getBuildingOfType("type_hall")?.current_tile
+               ?? WagonTransportSystem.AdministrativeStop(city)?.current_tile
                ?? (city.kingdom?.capital == city ? city.getTile() : null);
     }
 
     /// <summary>确认城市仍有官道文化。</summary>
     /// <param name="city">需要检查的村庄。</param>
     /// <returns>城市存活且文化选中官道时返回真。</returns>
-    private static bool HasOfficialRoads(City city)
+    internal static bool HasOfficialRoads(City city)
     {
         return city.isAlive() && city.hasCulture() && city.culture.hasTrait(CultureTraits.OfficialRoadsId);
     }
@@ -261,19 +271,19 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                && from.Country.capital == capital && Anchor(from.City) == from.Anchor && Anchor(to.City) == to.Anchor;
     }
 
-    /// <summary>只使用安全陆地；保护山体、水域、城墙、农田和外国建筑。</summary>
+    /// <summary>官道可清除本国及无主陆地的占道物，经过外国时只走已有路面或空地。</summary>
     /// <param name="tile">待经过的地块。</param>
     /// <param name="country">修路的国家。</param>
-    /// <returns>可以经过并铺路时返回真；本国建筑仅作为村庄内部的步行连接。</returns>
-    private static bool CanTraverse(WorldTile tile, Kingdom country)
-    {
-        var ground = tile?.main_type;
-        var surface = tile?.Type;
-        return ground != null && surface != null && ground.ground && !ground.liquid && !ground.block
-               && !ground.mountains && !ground.summit && !ground.lava && !surface.block && !surface.liquid
-               && !surface.damage_units && tile.top_type?.farm_field != true
-               && (tile.building == null || tile.building.asset.flora || tile.building.city?.kingdom == country);
-    }
+    /// <returns>该格允许施工时为真。</returns>
+    internal static bool CanTraverse(WorldTile tile, Kingdom country) =>
+        (RoadConstruction.CanLay(tile) || RoadBridge.IsDeck(tile) && !tile.isOnFire()) && CanCrossTerritory(tile, country);
+
+    /// <summary>按地格归属判断能否经过，外国领地只允许使用普通空地和可让路的植被。</summary>
+    /// <param name="tile">已通过地形检查的地格。</param>
+    /// <param name="country">修路的国家。</param>
+    private static bool CanCrossTerritory(WorldTile tile, Kingdom country) =>
+        tile.zone.city?.kingdom == null || tile.zone.city.kingdom == country ||
+        !tile.Type.wall && !tile.Type.farm_field && (tile.building == null || tile.building.asset.flora && !tile.building.asset.wheat);
 
     /// <summary>统一失败连接的两端顺序。</summary>
     /// <param name="a">一端村庄。</param>
@@ -302,75 +312,5 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             Country = city.kingdom;
             Anchor = anchor;
         }
-    }
-
-    /// <summary>按小批量展开地块，使用现有队列寻找连续陆路。</summary>
-    private sealed class RoadSearch
-    {
-        /// <summary>目标大厅。</summary>
-        private readonly WorldTile target;
-        /// <summary>修路国家。</summary>
-        private readonly Kingdom country;
-        /// <summary>已经找到的最小行进代价。</summary>
-        private readonly Dictionary<int, int> costs = new();
-        /// <summary>等待搜索的地块，优先继续较短路线。</summary>
-        private readonly PriorityQueuePreview<(WorldTile tile, int cost, int estimate)> open;
-        /// <summary>回溯整条道路所需的前一格。</summary>
-        internal readonly Dictionary<int, int> Previous = new();
-        /// <summary>是否已经完成搜索。</summary>
-        internal bool Finished;
-        /// <summary>是否找到目标。</summary>
-        internal bool Found;
-
-        /// <summary>从源大厅开始，优先复用已有道路。</summary>
-        /// <param name="start">源大厅。</param>
-        /// <param name="target">目标大厅。</param>
-        /// <param name="country">修路国家。</param>
-        internal RoadSearch(WorldTile start, WorldTile target, Kingdom country)
-        {
-            this.target = target;
-            this.country = country;
-            var comparer = Comparer<(WorldTile tile, int cost, int estimate)>.Create((a, b) =>
-            {
-                int order = a.estimate.CompareTo(b.estimate);
-                return order != 0 ? order : a.tile.tile_id.CompareTo(b.tile.tile_id);
-            });
-            open = new PriorityQueuePreview<(WorldTile tile, int cost, int estimate)>(256, comparer);
-            costs[start.tile_id] = 0;
-            open.Enqueue((start, 0, Distance(start, target)));
-        }
-
-        /// <summary>每帧最多展开二百五十六格，同时把搜索耗时限制在约两毫秒内。</summary>
-        internal void Advance()
-        {
-            long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500;
-            for (int expanded = 0; expanded < 256 && open.Count > 0; expanded++)
-            {
-                if (Stopwatch.GetTimestamp() >= deadline) return;
-                var current = open.Dequeue();
-                if (current.cost != costs[current.tile.tile_id]) continue;
-                if (current.tile == target)
-                {
-                    Finished = Found = true;
-                    return;
-                }
-                foreach (WorldTile next in current.tile.neighbours)
-                {
-                    if (!CanTraverse(next, country)) continue;
-                    int cost = current.cost + (next.Type.road ? 1 : 4);
-                    if (costs.TryGetValue(next.tile_id, out int previous) && cost >= previous) continue;
-                    costs[next.tile_id] = cost;
-                    Previous[next.tile_id] = current.tile.tile_id;
-                    open.Enqueue((next, cost, cost + Distance(next, target)));
-                }
-            }
-            if (open.Count == 0) Finished = true;
-        }
-
-        /// <summary>计算不会高估最短行进代价的四向距离。</summary>
-        /// <param name="a">起点。</param>
-        /// <param name="b">终点。</param>
-        /// <returns>横向距离与纵向距离之和。</returns>
-        private static int Distance(WorldTile a, WorldTile b) => Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y);
     }
 }

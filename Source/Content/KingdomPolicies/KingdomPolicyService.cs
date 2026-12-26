@@ -29,7 +29,10 @@ public static class KingdomPolicyService
         if (policies.TryGetValue(kingdom.id, out var data)) return data;
         kingdom.data.get(SaveKey, out string json, null);
         data = json == null ? new KingdomPolicyData() : JsonConvert.DeserializeObject<KingdomPolicyData>(json);
+        if (json == null && ModClass.I.GetConfig()["GeneralSettings"]["DEFAULT_OPEN_BORDERS"].BoolVal)
+            data.Set(KingdomPolicyCard.OpenBorders, true);
         if (data == null || !data.IsValid()) throw new InvalidDataException("国家政策存档无效。");
+        data.InitializeLogistics();
         policies.Add(kingdom.id, data); return data;
     }
 
@@ -37,6 +40,11 @@ public static class KingdomPolicyService
     /// <param name="city">需要执行制度的村庄。</param>
     /// <param name="card">需要检查的卡片。</param>
     public static bool Has(City city, KingdomPolicyCard card) => Get(city?.kingdom).Has(card);
+
+    /// <summary>只有开启政策的国家才接受新的马车和铁路运输。</summary>
+    /// <param name="kingdom">车辆或城市归属的国家。</param>
+    internal static bool AllowsLogistics(Kingdom kingdom) =>
+        kingdom != null && kingdom.isAlive() && Get(kingdom).Has(KingdomPolicyCard.CityLogistics);
 
     /// <summary>作物采用当前所在地的制度。</summary>
     /// <param name="crop">原版作物建筑。</param>
@@ -59,6 +67,11 @@ public static class KingdomPolicyService
             VillageMilitaryService.Invalidate(city);
             CityBehCheckFarms.check(city);
             city.getLoyalty(pForceRecalc: true);
+        }
+        if (previous.Has(KingdomPolicyCard.CityLogistics) != data.Has(KingdomPolicyCard.CityLogistics))
+        {
+            TrainTrackRepairSystem.RequestRebuild();
+            Systems.Logic.WagonTransportSystem.RequestRefresh();
         }
         return true;
     }

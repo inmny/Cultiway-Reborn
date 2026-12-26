@@ -66,13 +66,30 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
                 if (household == plot.Owner) Mark(box);
             }
         }
+        Landmarks();
+        if (city != null)
+        {
+            ShowStreets(city);
+            int people = 0;
+            foreach (var actor in city.units)
+                if (ShowActor(actor) && ++people == 48) break;
+        }
+        HideSpare();
+    }
+
+    /// <summary>按实际建筑使用相同的贴图和锚点。大图只在可见范围内采样，不展开整张世界。</summary>
+    private void Landmarks(bool overview = false, Func<WorldTile, bool> permits = null)
+    {
+        if (overview && scale < 1) return;
         // 由远至近摆放，避免前排被后排覆盖。
         for (int y = bottom + rows - 1; y >= bottom; y--)
         for (int x = left; x < left + columns; x++)
         {
             var tile = World.world.GetTile(x, y);
-            var building = tile?.building;
+            if (tile == null || permits != null && !permits(tile)) continue;
+            var building = tile.building;
             if (building == null || building.current_tile != tile) continue;
+            if (overview && (building.asset.wheat || building.asset.flora && scale < 3 || used >= 160)) continue;
             // 密集农田保留地表上的作物阶段，近处再叠加实际麦苗帧。
             if (building.asset.wheat && (columns > 36 || used >= 128)) continue;
             if (building.asset.flora && (used > 88 || columns > 56)) continue;
@@ -85,17 +102,10 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
             }
             if (sprite == null) continue;
             float w = building.asset.wheat ? scale : scale * Mathf.Clamp(sprite.rect.width / 8f, 1, 10);
+            if (overview) w = Mathf.Clamp(w, building.asset.flora ? 5 : 9, building.asset.flora ? 12 : 22);
             float h = w * sprite.rect.height / sprite.rect.width;
             Stamp(sprite, x + .5f, y + .5f, w, h, sprite.pivot.y / sprite.rect.height);
         }
-        if (city != null)
-        {
-            ShowStreets(city);
-            int people = 0;
-            foreach (var actor in city.units)
-                if (ShowActor(actor) && ++people == 48) break;
-        }
-        HideSpare();
     }
 
     /// <summary>观察区与大图光框共用边界，靠近地图边缘时留空，中心仍然对准同一格。</summary>
@@ -181,19 +191,79 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     /// <summary>铁路中心和轨道使用同一投影。</summary>
     internal void Route(IEnumerable<int> path, Color tint) => ink.Path(path, tint);
 
+    /// <summary>按可见画幅采样。探索、行政和交通共用等比例投影、标记和地块点击。</summary>
+    /// <param name="area">需要完整容纳的地块范围。</param>
+    /// <param name="sample">该图层允许展示的地面颜色。</param>
+    internal void Chart(RectInt area, Func<WorldTile, Color> sample,
+        Func<WorldTile, bool> permits = null, Func<TileZone, int> region = null)
+    {
+        int width = (int)size.x, height = (int)size.y;
+        scale = Mathf.Min(size.x / area.width, size.y / area.height);
+        columns = Mathf.CeilToInt(size.x / scale);
+        rows = Mathf.CeilToInt(size.y / scale);
+        left = Mathf.RoundToInt(area.center.x - size.x / (2 * scale));
+        bottom = Mathf.RoundToInt(area.center.y - size.y / (2 * scale));
+        used = marks = 0;
+        ink.Begin();
+        ink.ProjectLocal(new Vector2(left, bottom), scale);
+        EnsureTexture(width, height);
+        for (int y = 0; y < height; y++)
+        {
+            int worldY = bottom + Mathf.FloorToInt((y + .5f) / scale);
+            int prior = int.MinValue;
+            int regionId = 0;
+            bool lower = false, upper = false;
+            Color32 color = default;
+            for (int x = 0; x < width; x++)
+            {
+                int worldX = left + Mathf.FloorToInt((x + .5f) / scale);
+                bool border = false;
+                if (worldX != prior)
+                {
+                    var tile = World.world.GetTile(worldX, worldY);
+                    color = tile == null ? Style.Dusk : sample(tile);
+                    if (region != null)
+                    {
+                        int current = tile == null ? 0 : region(tile.zone);
+                        border = x > 0 && current != regionId;
+                        regionId = current;
+                        lower = current != 0 && worldY % Config.CITY_ZONE_SIZE == 0 &&
+                            region(tile.zone.zone_down) != current && Mathf.FloorToInt((y - .5f) / scale) != worldY - bottom;
+                        upper = current != 0 && worldY % Config.CITY_ZONE_SIZE == Config.CITY_ZONE_SIZE - 1 &&
+                            region(tile.zone.zone_up) != current && Mathf.FloorToInt((y + 1.5f) / scale) != worldY - bottom;
+                    }
+                    color.a = 255;
+                    prior = worldX;
+                }
+                uint noise = unchecked((uint)(worldX * 73856093 ^ worldY * 19349663 ^ (x / 2 * 7919 + y / 2 * 7001)));
+                noise = unchecked(noise * 1664525u + 1013904223u);
+                Color pixel = (Color)color * (.91f + (noise >> 28) * .012f);
+                pixel.a = 1;
+                pixels[y * width + x] = border || lower || upper ? (Color)new Color32(255, 223, 145, 255) : pixel;
+            }
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        Landmarks(true, permits);
+        HideSpare();
+    }
+
+    /// <summary>在同一投影上复用地物图标和选中框。</summary>
+    internal void Pin(WorldTile tile, Sprite sprite, int width, bool selected = false)
+    {
+        if (tile == null || tile.x < left || tile.x >= left + columns || tile.y < bottom || tile.y >= bottom + rows) return;
+        if (sprite != null) Stamp(sprite, tile.x + .5f, tile.y + .5f, width, width, .5f);
+        if (!selected) return;
+        float span = (width + 6) / scale;
+        Mark(new Rect(tile.x + .5f - span / 2, tile.y + .5f - span / 2, span, span));
+    }
+
     private void Terrain(FamilyFarmData farms, bool terrainOnly)
     {
         nextTerrain = Time.unscaledTime + 1;
         const int resolution = 4;
         int width = columns * resolution, height = rows * resolution;
-        if (texture == null || texture.width != width || texture.height != height)
-        {
-            if (texture != null) Destroy(texture);
-            texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
-                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Cultiway.CivicMap" };
-            ground.texture = texture;
-            pixels = new Color32[width * height];
-        }
+        EnsureTexture(width, height);
         for (int y = 0; y < rows; y++)
         for (int x = 0; x < columns; x++)
         {
@@ -223,6 +293,18 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         }
         texture.SetPixels32(pixels);
         texture.Apply(false, false);
+    }
+
+    private void EnsureTexture(int width, int height)
+    {
+        if (texture == null || texture.width != width || texture.height != height)
+        {
+            if (texture != null) Destroy(texture);
+            texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Cultiway.CivicMap" };
+            ground.texture = texture;
+            pixels = new Color32[width * height];
+        }
     }
 
     private void Stamp(Sprite sprite, float x, float y, float w, float h, float pivot)
@@ -257,7 +339,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData data)
     {
-        if (scale <= 0 || data.button != PointerEventData.InputButton.Left || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+        if (data.dragging || scale <= 0 || data.button != PointerEventData.InputButton.Left || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 ground.rectTransform, data.position, data.pressEventCamera, out var local)) return;
         Vector2 pos = (local + size / 2) / scale;
         var tile = World.world.GetTile(left + Mathf.FloorToInt(pos.x), bottom + Mathf.FloorToInt(pos.y));

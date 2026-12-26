@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Cultiway.Content.KingdomPolicies;
 using Cultiway.Core.BuildingComponents;
 using Cultiway.Core.Pathfinding;
 
@@ -30,10 +31,20 @@ internal static class RailwayPassengerRules
     internal static bool CanRequest(Actor actor, Portal start, Portal target)
         => actor != null && actor.isAlive() && actor.hasCity() && actor.isSapient() &&
            !actor.is_inside_boat && !actor.isFighting() && !ControllableUnit.isControllingUnit(actor) &&
+           KingdomPolicyService.AllowsLogistics(actor.kingdom) &&
+           KingdomPolicyService.AllowsLogistics(start.building.kingdom) &&
+           KingdomPolicyService.AllowsLogistics(target.building.kingdom) &&
            RailTrackRoutePlanner.HasPermission(actor.kingdom, start.building.kingdom) &&
            RailTrackRoutePlanner.HasPermission(actor.kingdom, target.building.kingdom) &&
            !float.IsPositiveInfinity(TrainTransportSystem.Instance.EstimatePickup(start.building.id, actor.kingdom.id)) &&
            (actor.army == null || (start.building.kingdom == actor.kingdom && target.building.kingdom == actor.kingdom));
+
+    /// <summary>车队及沿途办理上下客的城市均须允许新客运。</summary>
+    /// <param name="country">运营车队的国家编号。</param>
+    /// <param name="request">待办客运的站序。</param>
+    internal static bool AllowsNewPassengers(long country, PortalRequest request) =>
+        KingdomPolicyService.AllowsLogistics(World.world.kingdoms.get(country)) &&
+        request.Portals.All(stop => KingdomPolicyService.AllowsLogistics(stop.PortalBuilding?.kingdom));
 
     /// <summary>同国且同一军令批次才能合并。</summary>
     /// <param name="actor">候车者。</param>

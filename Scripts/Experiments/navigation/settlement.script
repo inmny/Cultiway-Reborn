@@ -1,0 +1,155 @@
+// 双城样本上走真实的桥梁、地格快照与农务入口。改动只落在测试副本。
+await Load(@"__SOURCE__");
+var map = World.world;
+Type TypeOf(string name) => registry.Assembly.GetType("Cultiway." + name, true);
+var bridge = TypeOf("Content.RoadBridge");
+var grade = TypeOf("Content.BridgeGrade");
+var road = TypeOf("Core.Pathfinding.RoadTravelSpeed");
+var tileInfo = TypeOf("Core.Pathfinding.PathTileSnapshot");
+var readTile = AccessTools.Method(tileInfo, "Capture", new[]{typeof(WorldTile)});
+object Invoke(Type type, string method, params object[] args) => AccessTools.Method(type, method).Invoke(null, args);
+WorldTile Tile(int x,int y) => map.GetTileSimple(x,y);
+var widths = new List<int>();
+foreach (var material in Enum.GetValues(grade))
+{
+    int span = Convert.ToInt32(material);
+    int width = (int)Invoke(bridge,"Width",material);
+    WorldTile at = Tile(60,64);
+    for (int y=53;y<=75;y++)
+    for (int x=57;x<=80;x++)
+    {
+        var tile=Tile(x,y);
+        if (tile.hasBuilding()) tile.building.removeBuildingFinal();
+        tile.setTileTypes(x >= 60 && x < 60 + span + 1 ? TileLibrary.shallow_waters : TileLibrary.soil_low,null,true);
+    }
+    Check(!(bool)Invoke(bridge,"Paint",at,material),"超出跨度却建桥");
+    for(int y=53;y<=75;y++) Tile(60+span,y).setTileTypes(TileLibrary.soil_low,null,true);
+    Check((bool)Invoke(bridge,"Paint",at,material),"缺桥 "+material);
+    int rows=0;
+    for (int y=60;y<=68;y++)
+    {
+        if (!(bool)Invoke(bridge,"IsDeck",Tile(60,y))) continue;
+        rows++;
+        for(int x=60;x<60+span;x++)
+        {
+            var tile=Tile(x,y);
+            var snap=readTile.Invoke(null,new object[]{tile});
+            Check((bool)Invoke(road,"Underpass",tile) && (bool)AccessTools.Property(tileInfo,"IsRoad").GetValue(snap) &&
+                (bool)AccessTools.Property(tileInfo,"Navigable").GetValue(snap),"桥上行人与桥下船道");
+        }
+    }
+    Check(rows==width,"桥宽 "+material);
+    widths.Add(rows);
+    Check((bool)Invoke(bridge,"Erase",at,null) && at.Type.ocean && !(bool)Invoke(road,"Underpass",at),"拆桥恢复水面");
+}
+
+var farm = TypeOf("Content.FamilyFarming.FamilyFarmService");
+var catalog = TypeOf("Content.FamilyFarming.FamilyCropCatalog");
+var crops = AssetManager.buildings.list.Where(b=>b.id.StartsWith("Cultiway.Crop.")).ToArray();
+Check(crops.Length==10 && crops.All(c=>c.wheat && c.resources_given.Count==1 && c.atlas_asset!=null),"作物登记数与图集 "+crops.Length);
+var city=map.cities.list.OrderByDescending(c=>c.units.Count).First();
+var worker=city.units.First(a=>a.isAlive() && a.isAdult());
+var tiles=city.zones.SelectMany(z=>z.tiles).Where(t=>t.zone?.city==city && !t.hasBuilding() && !t.isTargeted()
+    && !t.isOnFire() && t.Type.can_be_farm && (t.tile_id&1)==1).Take(3).ToArray();
+Check(tiles.Length==3,"缺少农田");
+var state=Invoke(farm,"State",city);
+var policy=Cultiway.Content.KingdomPolicies.KingdomPolicyService.Get(city.kingdom);
+var original=policy.Cards;
+policy.Set(Cultiway.Content.KingdomPolicies.KingdomPolicyCard.PublicFarms,true);
+var results=new List<object>();
+foreach(var tile in tiles.Take(2))
+{
+    foreach(var near in tile.neighboursAll)
+        near.setTileTypes(TileLibrary.soil_low,TopTileLibrary.desert_low,true);
+    tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.field,true);
+    string selected=(string)Invoke(catalog,"SelectBuilding",tile,3);
+    Check(selected=="Cultiway.Crop.desert_berries","沙漠作物 "+selected);
+    Check((bool)Invoke(farm,"Plant",state,tile,3,3),"播种");
+    var crop=tile.building;
+    string product=(string)Invoke(farm,"Product",city,crop);
+    Check(product=="desert_berries","品种变为原粮");
+    int initialYield=(int)Invoke(farm,"Yield",crop);
+    object[] blocked={crop,null,0,1};
+    Check((int)Invoke(farm,"Reap",blocked)==0 && (int)blocked[3]==1 && (int)Invoke(farm,"Yield",crop)==initialYield,"满仓不应耗工");
+    object[] partial={crop,worker,1,1};
+    int first=(int)Invoke(farm,"Reap",partial);
+    object[] rest={crop,null,8,8};
+    int last=(int)Invoke(farm,"Reap",rest);
+    Check(first==1 && first+last==initialYield,"交替收割数量不守恒");
+    results.Add(new{product,first,last});
+}
+
+policy.Cards=original;
+// 用同一时间入口模拟外部时钟接管与归还。存档只写到本次验收专用目录。
+var clock=WorldCalendar.ExternalTimeScale;
+var stats=map.map_stats;
+double origin=stats.world_time;
+double date=WorldCalendar.DayAt(origin);
+try
+{
+    WorldCalendar.SetDaySeconds(6f);
+    WorldCalendar.ExternalTimeScale=()=>2f;
+    WorldCalendar.AdvanceTime(stats,30f);
+    Check(WorldCalendar.DaySeconds==5 && Math.Abs(WorldCalendar.DayAt(stats.world_time)-date-12)<1e-5,"外部日长");
+    WorldCalendar.ExternalTimeScale=()=>null;
+    WorldCalendar.AdvanceTime(stats,6f);
+    Check(WorldCalendar.DaySeconds==6 && Math.Abs(WorldCalendar.DayAt(stats.world_time)-date-13)<1e-5,"日历归还");
+}
+finally { WorldCalendar.ExternalTimeScale=clock; }
+var site=tiles[2];
+site.setTileTypes(TileLibrary.soil_low,TopTileLibrary.field,true);
+Check((bool)Invoke(farm,"SowCrop",site,3,1,5,"Cultiway.Crop.desert_berries"),"存档前播种");
+int xSite=site.x,ySite=site.y;
+// 建设征用最后一块田，保留末茬与原户的迁田资格。
+var land=Cultiway.Content.FamilyFarming.FamilyFarmService.Get(city);
+long owner=Cultiway.Content.FamilyFarming.FamilyFarmService.OwnerOf(worker);
+var plot=new Cultiway.Content.FamilyFarming.FamilyFarmPlot{Id=land.NextId++,X=xSite,Y=ySite,Width=1,Height=1,Owner=owner};
+land.Plots.Add(plot);
+int cell=plot.Cells().Single();
+var cells=(Dictionary<int,Cultiway.Content.FamilyFarming.FamilyFarmPlot>)AccessTools.Field(state.GetType(),"Land").GetValue(state);
+cells.Add(cell,plot);
+Invoke(farm,"ReleaseForConstruction",state,plot.Id);
+Check(!cells.ContainsKey(cell) && land.Retiring[cell]==site.building.id && land.Relocating.Contains(owner),"占地退耕");
+Cultiway.Content.FamilyFarming.FamilyFarmService.Save(city);
+double then=stats.world_time;
+string archive=Path.Combine(@"__FOLDER__","settlement-save");
+Directory.CreateDirectory(archive);
+map.buildings.checkContainer();
+SaveManager.saveWorldToDirectory(archive);
+await Load(archive);
+Check(World.world.GetTileSimple(xSite,ySite).building?.asset.id=="Cultiway.Crop.desert_berries","作物读档");
+var restored=Cultiway.Content.FamilyFarming.FamilyFarmService.Get(World.world.GetTileSimple(xSite,ySite).zone.city);
+Check(restored.ConstructionCropOwners[cell]==owner && restored.Relocating.Contains(owner),"迁田归属读档");
+Check(Math.Abs(WorldCalendar.DayAt(then)-date-13)<1e-5,"日历历史读档");
+// 双城各预置一座仓库，直接调用车辆装卸入口检查收发两端与余货。
+var flag=DebugConfig.isOn(DebugOption.CityInfiniteResources);
+try
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+    var pair=World.world.cities.list.OrderByDescending(c=>c.units.Count).Take(2).ToArray();
+    foreach(var town in pair)
+    {
+        if(town.stockpiles.Any(b=>b.isUsable())) continue;
+        var place=town.zones.SelectMany(z=>z.tiles).First(t=>t.zone?.city==town && t.Type.ground &&
+            !t.hasBuilding() && !t.Type.block && t.neighboursAll.All(n=>!n.hasBuilding()));
+        Check(World.world.buildings.addBuilding("stockpile",place,pCheckForBuild:false)!=null,"预置仓库");
+    }
+    World.world.buildings.checkContainer();
+    Config.paused=false;
+    await Game.WaitUntil(()=>pair.All(t=>t.stockpiles.Any(b=>b.isUsable())),600);
+    Config.paused=true;
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1800);
+    var source=pair[0];var dest=pair[1];
+    var wagon=World.world.units.createNewUnit(Actors.Wagon.id,source.getTile(),pSpawnWithItems:false,pAdultAge:true);
+    var service=TypeOf("Content.Systems.Logic.WagonTransportSystem");
+    dest.takeResource("wood",dest.getResourcesAmount("wood"));
+    source.stockpiles.First(b=>b.isUsable()).addResources("wood",80);
+    source._storage_version++;
+    int before=source.getResourcesAmount("wood"),after=dest.getResourcesAmount("wood");
+    Invoke(service,"LoadCargo",wagon,source,dest);
+    int loaded=wagon.inventory.getResource("wood");
+    Check(loaded>0 && loaded<=12 && source.getResourcesAmount("wood")==before-loaded,"装车 "+loaded+" 库存 "+before+" 对端 "+after);
+    Invoke(service,"UnloadCargo",wagon,dest);
+    Check(wagon.inventory.getResource("wood")==0 && dest.getResourcesAmount("wood")==after+loaded,"实际到货");
+    return new{widths,crops=crops.Length,results,elapsedDays=13,reloaded=true,loaded};
+} finally { DebugConfig.setOption(DebugOption.CityInfiniteResources,flag); }

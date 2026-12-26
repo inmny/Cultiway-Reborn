@@ -160,7 +160,8 @@ internal static class PatchFramePriorityScheduler
         pendingAutoSave = true;
     }
 
-    private static bool IsWorldInitializationPending()
+    /// <summary>地区或灵脉仍在准备时暂缓游戏模拟，也用于同步外部时钟监测。</summary>
+    internal static bool IsWorldInitializationPending()
     {
         return ModClass.I?.TileExtendManager?.IsWorldInitializationPending == true ||
                WorldGeneratedPartitionGeoRegionsEventSystem.BlocksSimulation ||

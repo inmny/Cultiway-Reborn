@@ -1,18 +1,19 @@
-using System;
 using System.Collections.Generic;
-using Cultiway.Core.Pathfinding;
-using Cultiway.Utils;
 
 namespace Cultiway.Content.Railways;
 
 /// <summary>在现有导航地形上选择四向连续的合法陆地铁路。</summary>
 internal static class RailTrackRoutePlanner
 {
-    /// <summary>两国均允许通行才可共同建设和运营。</summary>
+    /// <summary>铁路更愿意多走几格平地，以减少反复上下坡。</summary>
+    private const int SlopeCost = 10;
+
+    /// <summary>现存的两个国家均允许通行时才可共同建设和运营。</summary>
     /// <param name="a">一方国家。</param>
     /// <param name="b">另一方国家。</param>
     internal static bool HasPermission(Kingdom a, Kingdom b)
-        => a != null && b != null && (a == b ||
+        => a?.asset != null && a.data != null && a.isAlive() &&
+           b?.asset != null && b.data != null && b.isAlive() && (a == b ||
             (!a.isEnemy(b) && !b.isEnemy(a) && a.isOpinionTowardsKingdomGood(b) && b.isOpinionTowardsKingdomGood(a)));
 
     /// <summary>检查安全陆地；不把飞行、游泳或破墙能力用于工程。</summary>
@@ -25,7 +26,8 @@ internal static class RailTrackRoutePlanner
     /// <summary>普通草皮可以被工程覆盖；农田和其他专用表层仍保留。</summary>
     /// <param name="surface">当前地表。</param>
     internal static bool IsBuildableSurface(TopTileType surface)
-        => surface == null || surface == TopTileTypes.TrainTrack || surface.road || surface.wall ||
+        => surface == null || surface == TopTileTypes.TrainTrack || surface == TopTileTypes.ConcreteGround ||
+           surface.road || surface.wall ||
            (surface.is_biome && !surface.farm_field);
 
     /// <summary>规划允许在安全陆地上拆墙；运行中的列车仍必须使用已经清好的轨道。</summary>
@@ -71,7 +73,9 @@ internal static class RailTrackRoutePlanner
         {
             if (x == 0 && y == 0) continue;
             var building = World.world.GetTile(tile.x + x, tile.y + y)?.building;
-            if (building == null || building == a || building == b || building.asset.flora) continue;
+            // 邻格的矿石和树木不占建筑间距。只有实际压在轨道上的自然物才会被清除。
+            if (building == null || building == a || building == b || building.asset.flora ||
+                building.asset.type is "type_mineral" or "type_tree") continue;
             if (building == tile.building && CanClearBuilding(building)) continue;
             if (building.asset == Buildings.TrainStation && building.isNormal() &&
                 tile.y == RailwayStationService.TrackAnchor(building).y) continue;
@@ -93,17 +97,25 @@ internal static class RailTrackRoutePlanner
     /// <param name="b">终站。</param>
     internal static bool CanBuild(WorldTile tile, Building a, Building b)
     {
-        if (!IsConstructionGround(tile)) return false;
-        if (tile.building != null && tile.building != a && tile.building != b && !CanClearBuilding(tile.building)) return false;
-        // 车站从左右侧接入，整段站内轨道保持在建筑上下居中的同一行。
-        if ((tile.building == a && !RailwayStationService.IsTrackRow(tile, a)) ||
-            (tile.building == b && !RailwayStationService.IsTrackRow(tile, b))) return false;
-        if (!IsBuildableSurface(tile.top_type)) return false;
+        if (!IsConstructionGround(tile) || !CanUseRailSurface(tile, a, b)) return false;
         var owner = tile.zone?.city?.kingdom;
         return owner == null || (HasPermission(a.kingdom, owner) && HasPermission(b.kingdom, owner));
     }
 
-    /// <summary>先读取现有导航数据，再按工程代价找路，最后回溯完整路径。</summary>
+    /// <summary>检查轨道占地和进站位置，供施工及已铺区间检查共用。</summary>
+    /// <param name="tile">线路经过的地块。</param>
+    /// <param name="a">起站。</param>
+    /// <param name="b">终站。</param>
+    internal static bool CanUseRailSurface(WorldTile tile, Building a, Building b)
+    {
+        if (tile.building != null && tile.building != a && tile.building != b && !CanClearBuilding(tile.building)) return false;
+        // 车站从左右侧接入，整段站内轨道保持在建筑上下居中的同一行。
+        if ((tile.building == a && !RailwayStationService.IsTrackRow(tile, a)) ||
+            (tile.building == b && !RailwayStationService.IsTrackRow(tile, b))) return false;
+        return IsBuildableSurface(tile.top_type);
+    }
+
+    /// <summary>按地形平台规划四向轨道，同时保留车站左右侧的接轨规则。</summary>
     /// <param name="a">起站，路径包含其站内端点。</param>
     /// <param name="b">终站，路径包含其站内端点。</param>
     /// <returns>没有合法陆路时返回空列表。</returns>
@@ -111,51 +123,16 @@ internal static class RailTrackRoutePlanner
     {
         var result = new List<WorldTile>();
         if (a == null || b == null || !HasPermission(a.kingdom, b.kingdom)) return result;
-        PathNavigationGridService.FlushDirty();
-        var grid = PathNavigationGridService.Current;
         var start = RailwayStationService.TrackAnchor(a);
         var target = RailwayStationService.TrackAnchor(b);
-        if (!CanBuildWithClearance(start, a, b) || !CanBuildWithClearance(target, a, b)) return result;
-
-        var costs = new Dictionary<int, int> { [start.tile_id] = 0 };
-        var previous = new Dictionary<int, int>();
-        var comparer = Comparer<(WorldTile tile, int cost, int estimate)>.Create((x, y) =>
-        {
-            int order = x.estimate.CompareTo(y.estimate);
-            return order != 0 ? order : x.tile.tile_id.CompareTo(y.tile.tile_id);
-        });
-        var open = new PriorityQueuePreview<(WorldTile tile, int cost, int estimate)>(256, comparer);
-        open.Enqueue((start, 0, grid.ManhattanDistance(start.tile_id, target.tile_id)));
-        while (open.Count > 0)
-        {
-            var current = open.Dequeue();
-            if (current.cost != costs[current.tile.tile_id]) continue;
-            if (current.tile == target)
-            {
-                int id = target.tile_id;
-                result.Add(target);
-                while (id != start.tile_id)
-                {
-                    id = previous[id];
-                    result.Add(World.world.tiles_list[id]);
-                }
-                result.Reverse();
-                return result;
-            }
-            foreach (var next in current.tile.neighbours)
-            {
-                if (next == null || !CanBuildWithClearance(next, a, b)) continue;
-                int step = next.building == a || next.building == b || next.top_type == TopTileTypes.TrainTrack
-                    ? 1 : next.Type.road ? 3 : 4;
-                if (next.top_type?.wall == true || next.building != null && next.building != a && next.building != b)
-                    step += 8;
-                int cost = current.cost + step;
-                if (costs.TryGetValue(next.tile_id, out int old) && cost >= old) continue;
-                costs[next.tile_id] = cost;
-                previous[next.tile_id] = current.tile.tile_id;
-                open.Enqueue((next, cost, cost + grid.ManhattanDistance(next.tile_id, target.tile_id)));
-            }
-        }
+        foreach (object _ in ElevationRoutePlanner.Plan(start, target, result,
+                     tile => CanBuildWithClearance(tile, a, b), SlopeCost, canStep: CanStep)) { }
         return result;
     }
+
+    /// <summary>轨道从站台左右侧接入，站外可以四向转弯。</summary>
+    /// <param name="from">当前轨道格。</param>
+    /// <param name="to">下一个轨道格。</param>
+    private static bool CanStep(WorldTile from, WorldTile to)
+        => from.y == to.y || (from.building?.asset != Buildings.TrainStation && to.building?.asset != Buildings.TrainStation);
 }
