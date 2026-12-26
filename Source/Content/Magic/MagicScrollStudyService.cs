@@ -245,7 +245,8 @@ public static class MagicScrollStudyService
 
     private static bool CanStartStudy(ActorExtend actor)
     {
-        return actor != null && !actor.Base.isRekt() && actor.HasCultisys<Magic>() && actor.HasElementRoot();
+        return actor != null && !actor.Base.isRekt() && actor.HasCultisys<Magic>() && actor.HasElementRoot() &&
+            !MagicSpellProgressionService.Trial(actor, out _);
     }
 
     private static bool OwnsScroll(ActorExtend actor, Entity scroll)

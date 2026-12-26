@@ -101,6 +101,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
 
     internal static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
     {
+        if (MagicSpellProgressionService.Draft(actor, skill)) return false;
         if (!ConsumableSpellSnapshot.Supports(skill, mana: true)) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;
         if (!skill.HasComponent<SkillCastParameters>()) return false;

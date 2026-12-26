@@ -47,6 +47,7 @@ public static class MagicWebStudyPlanner
     {
         if (actor == null || !actor.HasCultisys<Magic>()) return false;
         if (MagicWebManager.Instance == null) return false;
+        if (MagicSpellProgressionService.Trial(actor, out _)) return false;
         if (!actor.TryGetComponent(out MagicStudyState state)) return true;
         return GetWorldTime() >= state.NextStudyWorldTime;
     }
@@ -155,6 +156,7 @@ public static class MagicWebStudyPlanner
         affinity = 0f;
         difficulty = 0f;
         if (actor == null || state.Candidate.IsNull || !actor.HasElementRoot()) return false;
+        if (MagicSpellProgressionService.Trial(actor, out _)) return false;
         if (!MagicAutonomyRules.IsAutonomousStudyCandidate(state.Candidate)) return false;
         var manager = MagicWebManager.Instance;
         if (manager == null || !manager.CanRead(actor, state.Candidate) ||

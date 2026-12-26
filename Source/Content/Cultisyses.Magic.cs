@@ -98,6 +98,8 @@ public partial class Cultisyses
             string.Format("Cultiway.CultisysTooltip.Format.Ring".Localize(), GetMaxSpellRing(level))));
         if (Preparation.Capacity(level) > 0)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Inscription", Preparation.Capacity(level).ToString()));
+        if (Armament.Read(actor.Base, Armament.Focus) is > 0 and var focus)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Armament", $"{focus}/100"));
         if (!string.IsNullOrEmpty(magic.core))
             foreach (var entry in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
             {
@@ -105,10 +107,13 @@ public partial class Cultisyses
                 lines.Add(new CultisysDisplayLine("Cultiway.Check.Core", Knowledge.Scholarship.SpellPage(entry.SkillContainer).Title));
                 break;
             }
+        if (MagicSpellProgressionService.Trial(actor, out var trial))
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Trial", Knowledge.Scholarship.SpellPage(trial.SkillContainer).Title +
+                $" {trial.Effective}/{trial.TotalCastCount}"));
         int known = actor.E.GetRelations<MagicSpellKnowledgeRelation>().Length;
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.SpellCapacity",
-            $"{known} / {GetKnownSpellCapacity(level)}"));
+            $"{known - (trial.TrialOf != null ? 1 : 0)} / {GetKnownSpellCapacity(level)}"));
     }
 
     private static void SetupMagicDisplayStyle()
@@ -210,7 +215,7 @@ public partial class Cultisyses
     }
 
     /// <summary>按魔法体系的种族与灵根约束，为尚未成为魔法师的角色接入魔法体系。</summary>
-    private static bool TryAcquireMagic(ActorExtend ae)
+    internal static bool TryAcquireMagic(ActorExtend ae)
     {
         if (ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
         if (!GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;

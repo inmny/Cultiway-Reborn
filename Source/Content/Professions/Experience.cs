@@ -15,14 +15,15 @@ internal static class Experience
         SpellEventKind.StatusApplied | SpellEventKind.TileChanged | SpellEventKind.Grown | SpellEventKind.ResourceRestored |
         SpellEventKind.Reflected | SpellEventKind.Repaired | SpellEventKind.Pulled | SpellEventKind.StatusCleared;
 
-    internal static bool Observe(ActorExtend owner, Entity skill, SpellEvent fact)
+    internal static bool Observe(ActorExtend owner, Entity skill, SpellEvent fact, long staffId)
     {
-        if ((fact.Kind & Evidence) == 0 || skill.IsNull || !owner.Base.isAlive() ||
+        if ((fact.Kind & Evidence) == 0 || fact.Kind is SpellEventKind.Damage or SpellEventKind.Healed &&
+            fact.Amount <= 0 || skill.IsNull || owner.Base?.data == null || !owner.Base.isAlive() ||
             !MagicKnowledgeService.Contains(owner, skill)) return false;
         ref var note = ref owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
         note.Effective++;
-        if (owner.HasCultisys<Magic>()) PersonalCore.Observe(owner, skill, note.Effective);
-        if (MagicStaffTools.HasEquippedStaff(owner.Base)) Armament.Train(owner.Base, Armament.Focus);
+        if (note.TrialOf == null && owner.HasCultisys<Magic>()) PersonalCore.Observe(owner, skill, note.Effective);
+        if (staffId > 0 && owner.Base.getWeapon()?.data?.id == staffId) Armament.Train(owner.Base, Armament.Focus);
         note.ImprovementProgress += 1f;
         return true;
     }
@@ -31,6 +32,7 @@ internal static class Experience
     {
         if (!MagicKnowledgeService.Contains(owner, skill)) return 0;
         var note = owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
+        if (note.TrialOf != null) return 6;
         return note.Effective == 0 ? 0 : (int)Math.Min(4, note.Effective * 4 / Math.Max(1, note.TotalCastCount));
     }
 

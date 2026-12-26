@@ -100,9 +100,10 @@ internal static partial class Scholarship
         Illustrate = (art, p) => { if (!p.Skill.IsNull) art.Spell(SpellId(p.Skill)); },
         Combine = DevelopSpell,
         Known = (a, p) => SkillOwnershipService.Knows(a, p.Id),
-        Sources = a => a.GetLearnedSkillsInOrder().Where(Transferable).Select(SpellPage),
+        Sources = a => a.GetLearnedSkillsInOrder().Where(s => Transferable(s) && !MagicSpellProgressionService.Draft(a, s)).Select(SpellPage),
         Study = LearnAbility,
-        Score = (a, p, b) => Transferable(p.Skill) ? SectScriptureStudyPlanner.SpellScore(a, p.Skill, b) : 0,
+        Score = (a, p, b) => !Transferable(p.Skill) || !Qualified(a, p) || Knows(a, p) ? 0 :
+            PathOf(p) == nameof(Xian) ? SectScriptureStudyPlanner.SpellScore(a, p.Skill, b) : 150,
         Attach = (b, p) => b.E.AddRelation(new SkillMasterRelation { SkillContainer = p.Skill }),
         Legacy = b => b.E.TryGetComponent(out Skillbook old) && !old.SkillContainer.IsNull
             ? SpellPage(old.SkillContainer) : null,

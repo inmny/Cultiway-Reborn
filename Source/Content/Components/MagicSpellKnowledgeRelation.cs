@@ -27,6 +27,8 @@ public struct MagicSpellKnowledgeRelation : ILinkRelation
     public long TotalCastCount;
     /// <summary>本版本曾产生实际作用的序列数。</summary>
     public long Effective;
+    /// <summary>试用中保留原作的稳定签名。试用结束前不写入书架或公开魔网。</summary>
+    public string TrialOf;
 
     /// <summary>尚未用于改进的使用积累；一次有效施法序列增加一点。</summary>
     public float ImprovementProgress;

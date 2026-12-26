@@ -322,12 +322,19 @@ async Task<ActiveAbilityHandle> QueueUpgrade(ActorExtend owner, string source, F
         if (first == null || (string)Field(first, "Item2") != source) continue;
         var variation = Design(Field(first, "Item1"));
         object cadence = Field(variation, "Cadence");
-        if (cadence == null || !match(cadence)) continue;
+        // 创法先研究已有接续的触发频率。让人物真正学完该方向后再查节拍候选。
+        bool timing = cadence != null && match(cadence);
+        if (!timing && Equals(Field(variation, "DamageFrequency"), Field(Design(Find(source)), "DamageFrequency"))) continue;
         Check((bool)typeof(SkillStudy).GetMethod("TryQueueSpellCreation", Flags)
             .Invoke(null, new object[] { owner, seed }), "送入修士正常创法队列");
         typeof(SkillStudy).GetMethod("ProcessCreation", Flags).Invoke(null, null);
         string refined = Identity(variation);
         var handle = Handle(owner, refined, false);
+        if (!timing)
+        {
+            request = creations.GetMethod("Capture", Flags).Invoke(null, new object[] { owner, owner.GetCultisys<Xian>().CurrLevel, false });
+            continue;
+        }
         object previous = Design(Find(source));
         Check((string)Field(previous, "Basis") == (string)Field(variation, "Basis") &&
             (string)Field(previous, "Follow") == (string)Field(variation, "Follow") &&
@@ -453,6 +460,13 @@ Check(published.Success && MagicWebManager.Instance.Learn(mage, published.Contai
     "魔法师通过魔网掌握原编排");
 for (int i = 0; i < 80; i++)
     MagicSpellProgressionService.RecordCompletedCast(mage, published.Container, 1, SkillCastFundingSource.CasterResources);
+Check(MagicSpellProgressionService.TryImproveAndPublish(mage), "先产生个人试稿");
+var proofSkill = MagicSpellProgressionService.CurrentTrial(mage);
+Check(!proofSkill.IsNull && !MagicSpellProgressionService.TryImproveAndPublish(mage), "没有实效不能发表");
+// 此处只验研究链，预置一次使用与生效回执。实际施放由本脚本的战斗段另验。
+MagicSpellProgressionService.RecordCompletedCast(mage, proofSkill, 1, SkillCastFundingSource.CasterResources);
+typeof(Cultisyses).Assembly.GetType("Cultiway.Content.Experience", true).GetMethod("Observe", Flags)
+    .Invoke(null, new object[] { mage, proofSkill, new SpellEvent(SpellEventKind.Healed, Vector3.zero, 0, 1), 0L });
 Check(MagicSpellProgressionService.TryImproveAndPublish(mage), "魔网在相同消耗下也认可有效的节拍改进");
 var learned = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(mage, learned);

@@ -53,7 +53,8 @@ internal static partial class Scholarship
         if (path == nameof(Knight)) return page.Skill.IsNull ? level >= 1 :
             Technique(page.Skill) is { } technique && level >= technique.MinimumKnightLevel;
         if (path != nameof(Magic)) return true;
-        return MagicSpellProfile.ResolveReadOnly(page.Skill) is { } profile &&
+        return MagicAutonomyRules.IsAutonomousStudyCandidate(page.Skill) &&
+            MagicSpellProfile.ResolveReadOnly(page.Skill) is { } profile &&
             profile.Ring <= Cultisyses.GetMaxSpellRing(level) &&
             (Knows(owner, page) || owner.E.GetRelations<MagicSpellKnowledgeRelation>().Length < Cultisyses.GetKnownSpellCapacity(level));
     }

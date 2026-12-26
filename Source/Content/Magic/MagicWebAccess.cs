@@ -35,7 +35,7 @@ public sealed partial class MagicWebManager
         foreach (var learned in owner.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
             var skill = learned.SkillContainer;
-            if (skill.IsNull || learned.TotalCastCount <= 0) continue;
+            if (skill.IsNull || learned.TrialOf != null || learned.TotalCastCount <= 0) continue;
             if (!Instance.TryGetEntry(skill, out var entry) &&
                 (!Instance.TryFindBySignature(SkillContainerSignature.Build(skill), out var canonical) ||
                  !Instance.TryGetEntry(canonical, out entry))) continue;

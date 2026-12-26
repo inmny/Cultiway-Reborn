@@ -23,7 +23,7 @@ internal static class Preparation
         foreach (var other in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
             if (other.SkillContainer == skill) { after = true; continue; }
-            if (other.SkillContainer.IsNull) continue;
+            if (other.SkillContainer.IsNull || other.TrialOf != null) continue;
             if (other.TotalCastCount > current.TotalCastCount || other.TotalCastCount == current.TotalCastCount &&
                 (other.LearnedWorldTime < current.LearnedWorldTime ||
                  other.LearnedWorldTime == current.LearnedWorldTime && !after)) rank++;
@@ -33,7 +33,7 @@ internal static class Preparation
         var profile = MagicSpellProfile.ResolveReadOnly(skill);
         int ring = profile?.Ring ?? 0;
         if (PersonalCore.Applies(mage, profile)) return -.23f - (circuit ? .08f : 0f);
-        bool inscribed = rank < Capacity(mage.level) && current.TotalCastCount > 0;
+        bool inscribed = current.TrialOf == null && rank < Capacity(mage.level) && current.TotalCastCount > 0;
         return (inscribed ? -.12f : .12f + ring * .025f) - (circuit ? .08f : 0f)
             - Armament.Read(actor.Base, Armament.Focus) * .0008f;
     }

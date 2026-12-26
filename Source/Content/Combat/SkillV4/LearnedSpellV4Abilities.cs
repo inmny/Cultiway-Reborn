@@ -402,7 +402,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         if (IsMagicRecipe(skill))
         {
             bool observed = false;
-            cast.OnPrimaryResult += (fact, _) => observed = observed || Experience.Observe(caster, skill, fact);
+            long staffId = MagicStaffTools.HasEquippedStaff(caster.Base) ? caster.Base.getWeapon().data.id : 0;
+            cast.OnPrimaryResult += (fact, _) => observed = observed || Experience.Observe(caster, skill, fact, staffId);
         }
         bool spent = spell.PayOnEffect || payment?.HasSpend == true;
         if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);

@@ -6,6 +6,7 @@ namespace Cultiway.Content;
 /// <summary>随修炼组件存储的本阶有效练习月数。授予、降阶或旧档缺字段时从零开始。</summary>
 public struct Practice
 {
+    /// <summary>积累对应等级，切换等级不会借用旧进度。</summary>
     public int Stage;
     public float Months;
 
