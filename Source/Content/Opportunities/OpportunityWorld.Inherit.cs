@@ -129,13 +129,7 @@ internal sealed partial class OpportunityWorld
         if (book != null && site.Mastery > 0 && person.GetMaster(book) < Math.Min(50, site.Mastery * .5f))
         {
             float mastery = Math.Min(50, site.Mastery * .5f);
-            if (person.GetMainCultibook() == null)
-            {
-                person.SetMainCultibook(book);
-                person.AddMainCultibookMastery(mastery);
-            }
-            person.Master(book, mastery);
-            learned = true;
+            learned |= Knowledge.Scholarship.ReceiveMethod(person,book,mastery,null,person.GetMainCultibook() == null);
         }
         return learned;
     }

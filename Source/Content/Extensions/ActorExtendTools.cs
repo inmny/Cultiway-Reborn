@@ -200,6 +200,7 @@ public static class ActorExtendTools
         var oldCultibook = stateRef.MainCultibook;
 
         // 计算转修成功率
+        if (stateRef.Notes != null) stateRef.Notes.Changed = GrowthOutlook.Today;
         float successRate = CalculateSwitchSuccessRate(ae, newCultibook);
 
         if (!Fortune.Chance(ae, FortuneUse.Study, successRate))
@@ -382,6 +383,7 @@ public static class ActorExtendTools
             affinity = ElementRootAffinityResolver.Resolve(ae.GetElementRoot(), cultibook).Combined;
         }
         score += affinity * 10f;
+        score += GrowthOutlook.Fit(ae, cultibook) * (GrowthOutlook.Read(ae).Reconsider ? 22f : 10f);
         
         return score;
     }
@@ -434,8 +436,8 @@ public static class ActorExtendTools
         CultibookAsset bestCultibook = null;
         float bestScore = currentScore;
         
-        // 需要显著提升（至少15%）才值得转修
-        float minImprovement = currentScore * 1.15f;
+        // 日常转修保留差额，长期低效时降低换修门槛
+        float minImprovement = currentScore + Math.Max(1, currentScore * (GrowthOutlook.Read(ae).Reconsider ? .05f : .15f));
         
         foreach (var cultibook in availableCultibooks)
         {

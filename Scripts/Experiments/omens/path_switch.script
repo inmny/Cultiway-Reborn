@@ -1,0 +1,33 @@
+// 同人比较无书与三种途径，资格满足后让真实转修行为自主选书。
+person.GetCultisys<Xian>().level=0;
+var tile=person.Base.current_tile;
+WorldWakanService.SetClean(tile.tile_id,8000);
+var quote=T("PracticeQuote").GetMethod("At",F);
+float Yield(CultibookAsset asset,bool aids=false)=>Convert.ToSingle(Read(quote.Invoke(null,new object[]{person,tile,asset,1,aids}),"Yield"));
+float plain=Yield(null);
+CultibookAsset Write(CultivateMethodAsset method,int rank){
+ var asset=CultibookRuleComposer.CreateDraft(person);
+ asset.MinLevel=0;asset.MaxLevel=10;
+ asset.Level=ItemLevel.FromValue(rank);
+ asset.CultivateMethodId=method.id;
+ asset.Lines=new byte[]{0,1,6};asset.ElementReq=new ElementRequirement{MinIron=1};
+ library.AddDynamic(asset);
+ person.Master(asset,100);
+ return asset;
+}
+var standard=Write(CultivateMethods.Standard,30);
+var low=Write(CultivateMethods.DesolateDevouring,1);
+person.SetMainCultibook(low);person.AddMainCultibookMastery(100);
+engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.ToObject(T("PracticeEvent"),0),6f});
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+var day=(double)T("GrowthOutlook").GetProperty("Today",F).GetValue(null);
+notes.Since=day-900;notes.LastReceipt=day;notes.Days=720;notes.Received=2;
+person.GetCultisys<Xian>().wakan=1;
+float specialised=Yield(low),withHelper=Yield(low,true);
+bool eligible=new Cultiway.Content.Behaviours.Conditions.CondCanSwitchCultibook().check(person.Base);
+Check(eligible&&person.SelectBestCultibookToSwitch()==standard,"没有识别低效候选");
+new BehSwitchCultibook().execute(person.Base);
+bool switched=person.GetMainCultibook()==standard;
+Check(notes.Changed>0 && !new Cultiway.Content.Behaviours.Conditions.CondCanSwitchCultibook().check(person.Base),"转修无冷却");
+Check(plain>0&&specialised>0&&withHelper>=specialised,"兼修比较");
+return new{plain,specialised,withHelper,eligible,switched,remaining=person.GetCultisys<Xian>().wakan};

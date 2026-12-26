@@ -46,6 +46,17 @@ public sealed class ManualNotes
     public float Energy, Strain;
     public bool Chosen;
     public int Bursts;
+    /// <summary>长期功底归本人，和各本掌握度、可花费蓄气分开。</summary>
+    public PracticeRoots Roots;
+    /// <summary>当前一段修行的起点、结算日和实际入账。使用连续日历，按两年平滑。</summary>
+    public double Since, LastReceipt;
+    /// <summary>平滑入账和累计权重。</summary>
+    public float Received, Days;
+    /// <summary>最近靠哪一种途径取得收益。</summary>
+    public string Intake;
+    /// <summary>上次转修尝试的日历日加一，避免在低谷反复散功。</summary>
+    public double Changed;
+
 
     /// <summary>主修与旧本都按本人所见的篇章约束传授和兼修。</summary>
     internal ManualStudy Find(string id)
@@ -74,6 +85,9 @@ public sealed class ManualNotes
         Active = id;
         Current = null;
         if (Past != null && id != null && Past.TryGetValue(id, out Current)) Past.Remove(id);
+        Since = LastReceipt = 0;
+        Received = Days = 0;
+        Intake = null;
         Energy = 0;
         Aids = null;
         Chosen = false;

@@ -1,0 +1,44 @@
+// 禁用随机天气影响的时钟推进。强制供给只用于比较支付和无资源分支。
+var quote=T("PracticeQuote");
+var demand=quote.GetMethod("Demand",F);
+float Calc(float a,float price,float rate)=>(float)demand.Invoke(null,new object[]{a,price,rate,1f});
+var jobs=Enumerable.Range(0,512).Select(i=>Calc(i,9,1.6f)).ToArray();
+await Task.Run(()=>Parallel.For(0,512,i=>Check(jobs[i]==Calc(i,9,1.6f),"重放")));
+Check(Calc(0,1,2)==0 && Calc(900,9,1)==Calc(100,1,1),"换算");
+WorldCalendar.SetDaySeconds(.1f);
+person.GetCultisys<Xian>().level=0;
+var dark=CultibookRuleComposer.CreateDraft(person);
+dark.CultivateMethodId=CultivateMethods.DesolateDevouring.id;library.AddDynamic(dark);
+person.Master(dark,20);person.SetMainCultibook(dark);person.AddMainCultibookMastery(20);
+var tile=person.Base.current_tile;
+object Offer(CultibookAsset b)=>quote.GetMethod("At",F).Invoke(null,new object[]{person,tile,b,1,false});
+void Clear(){
+ for(int x=-3;x<=3;x++)for(int y=-3;y<=3;y++){
+  var at=World.world.GetTile(tile.x+x,tile.y+y);
+  WorldWakanService.SetClean(at.tile_id,0);WorldWakanService.SetDirty(at.tile_id,0);
+ }
+ person.GetCultisys<Xian>().wakan=0;
+}
+float Sit(){
+ var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,3);
+ Check(CultivateMethods.TryDispatch(in ctx),"修炼入口");
+ return person.GetCultisys<Xian>().wakan;
+}
+Clear();
+Check((float)Read(Offer(dark),"Yield")==0 && Sit()==0,"空地");
+WorldWakanService.SetClean(tile.tile_id,500);
+var plain=Offer(dark);
+Check(Read(plain,"Method")==CultivateMethods.Standard&&WorldWakanService.GetClean(tile.tile_id)==500,"基础或预扣");
+float intake=Sit();
+Check(intake>0&&WorldWakanService.GetClean(tile.tile_id)<500,"实扣");
+Clear();
+WorldWakanService.SetDirty(tile.tile_id,900);
+var special=Offer(dark);
+var other=Sit();
+Check(Read(special,"Method")==CultivateMethods.DesolateDevouring&&other>0&&WorldWakanService.GetDirty(tile.tile_id)<900,"专长");
+Clear();
+var dest=World.world.GetTile(tile.x+4,tile.y);
+WorldWakanService.SetClean(dest.tile_id,8000);
+var choice=CultivationEnvironmentService.ResolveSite(person,dark.GetCultivateMethod());
+Check(choice!=tile,"不换地");
+return new{jobs=jobs.Length,intake,other,choice=choice.tile_id};

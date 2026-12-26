@@ -12,47 +12,61 @@ public static class CultivationEnvironmentService
     /// <summary>环境修炼不会驱使角色进行远距离朝圣的最大搜索半径。</summary>
     public const int SearchRadius = 20;
 
-    /// <summary>家中仍有得吸时优先在家。只在一次日常任务开始时评价周边的有限候选。</summary>
+    /// <summary>只在日常任务开始时比较周边有限地点，住宅有小幅优先权。</summary>
     internal static WorldTile ResolveMeditationSite(ActorExtend actor, WorldTile home)
     {
         if (!actor.HasCultisys<Components.Xian>()) return home;
+        return Choose(actor,home,null,false,out _);
+    }
+
+    /// <summary>统一有界候选，保留住宅、驻地和特殊可通行地形。</summary>
+    private static WorldTile Choose(ActorExtend actor, WorldTile home, CultivationEnvironmentRule rule, bool survey, out float quality)
+    {
+        var book = actor.GetMainCultibook();
         int radius = CultivationField.Radius(actor);
-        float stock = CultivationField.Sample(home.x, home.y, radius, false);
-        if (!home.isOnFire() && stock >= 1f) return home;
-        var veins = WorldboxGame.I?.SpiritVeins;
         int residence = actor.sect?.data.ResidenceTileID ?? -1;
         WorldTile best = home;
-        float bestScore = home.isOnFire() ? -1 : Mathf.Log10(1 + stock) + .35f;
-        var rule = actor.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule;
+        float bestScore = -1;
+        float found = 0;
 
         void Consider(WorldTile tile)
         {
-            if (!CanMeditateOutside(actor.Base, tile) || !IsCurrentOrAdjacentRegion(home, tile)) return;
-            float distance = Vector2Int.Distance(home.pos, tile.pos);
-            if (distance > SearchRadius) return;
-            float available = CultivationField.Sample(tile.x, tile.y, radius, false);
-            if (available < 1) return;
-            float quality = rule?.ResolveQuality(actor, tile) ?? 1;
-            if (quality <= 0) return;
-            float match = actor.HasElementRoot() ? veins?.GetElementMatchBonus(tile.tile_id, actor.GetElementRoot()) ?? 0 : 0;
-            float lasting = veins?.GetLongTermSupplyScore(tile.tile_id) ?? 0;
-            float score = Mathf.Log10(1 + available) * quality * (1 + match) + Mathf.Min(1, lasting * .2f)
-                - distance * .045f - tile.countUnits() * .25f;
-            if (residence >= 0 && residence < WorldWakanService.TileCount &&
-                tile.zone == World.world.tiles_list[residence].zone) score += .3f;
+            if (tile == null || !IsCurrentOrAdjacentRegion(home, tile)) return;
+            if (tile != home && !CanMeditateOutside(actor.Base,tile) &&
+                (rule == null || !IsCandidateUsable(actor,rule,tile) ||
+                 tile.zone?.city?.kingdom != null && actor.Base.kingdom?.isEnemy(tile.zone.city.kingdom) == true)) return;
+            if (Vector2Int.Distance(home.pos,tile.pos) > SearchRadius) return;
+            float score;
+            if (survey)
+            {
+                if (!IsCandidateUsable(actor,rule,tile)) return;
+                var resource = new CultivationResourceContext(actor,tile.x,tile.y,radius);
+                float available = rule.Resource.GetAvailable(in resource);
+                float match = rule.ResolveQuality(actor,tile);
+                if (match <= 0 || available <= 0) return;
+                // 同一份资源换算与场地倍率，缺料与不当时的场所降低初学选中率。
+                score = match * Mathf.Clamp01(rule.GetMultiplier(actor,match)) *
+                    Mathf.Clamp01(PracticeQuote.Demand(available,rule.ResourcePerWakan,1,1)/6);
+            }
+            else score = PracticeQuote.At(actor,tile,book,radius).Score;
+            found = Mathf.Max(found,score);
+            if (tile == home) score *= 1.1f;
+            if (tile.tile_id == residence) score *= 1.05f;
             if (score <= bestScore) return;
             bestScore = score;
             best = tile;
         }
 
-        Consider(actor.Base.current_tile);
+        Consider(home);
+        if (home != actor.Base.current_tile) Consider(actor.Base.current_tile);
         if (residence >= 0 && residence < WorldWakanService.TileCount) Consider(World.world.tiles_list[residence]);
-        for (int r = 2; r <= 16; r *= 2)
+        for (int r = 1; r <= 16; r *= 2)
         foreach (var offset in CultivationField.Ring(r))
         {
             int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
             if (id >= 0) Consider(World.world.tiles_list[id]);
         }
+        quality = found;
         return best;
     }
 
@@ -71,53 +85,16 @@ public static class CultivationEnvironmentService
         if (actor?.Base?.current_tile == null || method?.EnvironmentRule == null)
             return actor?.Base?.current_tile;
 
-        WorldTile best = FindBestSite(actor, method.EnvironmentRule, out _);
-        return best ?? actor.Base.current_tile;
+        return Choose(actor, actor.Base.current_tile, method.EnvironmentRule,false,out _);
     }
 
     /// <summary>为功法生成计算附近最佳环境质量，不改变角色当前寻路目标。</summary>
     public static float ResolveBestNearbyQuality(ActorExtend actor, CultivationEnvironmentRule rule)
     {
         if (actor?.Base?.current_tile == null || rule == null) return 0f;
-        FindBestSite(actor, rule, out float quality);
+        if (!actor.HasCultisys<Components.Xian>() || ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return 0;
+        Choose(actor,actor.Base.current_tile,rule,true,out float quality);
         return quality;
-    }
-
-    /// <summary>在半径内按环境质量优先、距离次优的规则选择地点。</summary>
-    private static WorldTile FindBestSite(
-        ActorExtend actor,
-        CultivationEnvironmentRule rule,
-        out float bestQuality)
-    {
-        WorldTile origin = actor.Base.current_tile;
-        WorldTile best = null;
-        bestQuality = 0f;
-        float bestScore = float.MinValue;
-        int radiusSquared = SearchRadius * SearchRadius;
-
-        for (var dx = -SearchRadius; dx <= SearchRadius; dx++)
-        for (var dy = -SearchRadius; dy <= SearchRadius; dy++)
-        {
-            int distanceSquared = dx * dx + dy * dy;
-            if (distanceSquared > radiusSquared) continue;
-            int x = origin.x + dx;
-            int y = origin.y + dy;
-            if (x < 0 || y < 0 || x >= MapBox.width || y >= MapBox.height) continue;
-
-            WorldTile candidate = World.world.GetTileSimple(x, y);
-            if (!IsCandidateUsable(actor, rule, candidate) || !IsCurrentOrAdjacentRegion(origin, candidate))
-                continue;
-
-            float quality = rule.ResolveQuality(actor, candidate);
-            if (quality <= 0f) continue;
-            float score = quality * 10f - Mathf.Sqrt(distanceSquared) * 0.1f;
-            if (score <= bestScore) continue;
-            best = candidate;
-            bestQuality = quality;
-            bestScore = score;
-        }
-
-        return best;
     }
 
     /// <summary>检查地块是否满足露天要求及该方式声明的移动和危险约束。</summary>

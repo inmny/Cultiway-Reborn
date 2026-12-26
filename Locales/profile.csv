@@ -547,3 +547,9 @@ Cultiway.Manual.Mend,回气疗伤,Heal
 Cultiway.Manual.Reach,延展术域,Reach
 Cultiway.Manual.Insight,推演参悟,Insight
 Cultiway.Manual.Effect,{0} · 耗蓄气 {1:0.#},{0} · Reserve {1:0.#}
+Cultiway.Manual.Plan,{0} · {1} · {2},{0} · {1} · {2}
+Cultiway.Manual.Await,观察中,Observing
+Cultiway.Manual.Stall,实收偏低，宜换地,Low yield · Relocate
+Cultiway.Manual.Time,约 {0:0.#} 年蓄满,Full in ~{0:0.#} y
+Cultiway.Manual.Gap,支撑差 {0} 层,Short by {0}
+Cultiway.Manual.Stable,根基可用,Supported

@@ -1,0 +1,24 @@
+// 只给低阶修士一份短本。让其阅读另一本并观察对真实遗府的偏好。
+person.GetCultisys<Xian>().level=1;
+var shortBook=Make("简篇",2,0,2);
+person.SetMainCultibook(shortBook);person.AddMainCultibookMastery(100);
+var support=T("PathSupport");
+bool Eligible()=>(bool)support.GetMethod("CanRevise",F).Invoke(null,new object[]{person});
+Check(!Eligible(),"刚拿到满掌握就能改良");
+engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.ToObject(T("PracticeEvent"),0),100f});
+Check(Eligible(),"功底足够仍不能增订");
+var addition=Make("合参",0,0,1,3,5,9);person.DeMaster(addition);
+Put(site,"Shares",1);Put(site,"Mastery",80f);
+double Interest()=>Convert.ToDouble(Read(Call(events,"Interest",site,person),"Study"));
+Put(site,"Book",shortBook.id);double priorScore=Interest();
+Put(site,"Book",addition.id);double actual=Interest();
+Check(actual>priorScore,"遗府评分未提高 "+priorScore+" "+actual);
+var teach=events.GetType().GetMethod("Teach",F);
+Check((bool)teach.Invoke(null,new object[]{site,person}),"没有遗府交接");
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+Check(notes.Aids.Contains(addition.id)&&notes.Past[addition.id].Pages>0,"补篇或自动兼修");
+var revision=CultibookRuleComposer.CreateImprovedDraft(shortBook,person);
+var count=revision.Lines.Length;
+Check(count>shortBook.Lines.Length,"增订不改变篇幅");
+revision.OnDelete();
+return new{priorScore,actual,count,notes.Current.Months,notes.Current.Insight,aids=notes.Aids.Length,pages=notes.Past[addition.id].Pages};

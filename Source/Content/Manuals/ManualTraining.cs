@@ -42,7 +42,8 @@ internal static partial class ManualTraining
             Testing.SimulationLab.Active?.Session.Add("manual.first");
             return;
         }
-        if (method != book.GetCultivateMethod()) return;
+        // 基础或兼修行功也有共同功底，主修的专长只按亲练计入。
+        if (method != book.GetCultivateMethod()) months *= .7f;
         ref var state = ref person.GetComponent<ActorCultibookState>();
         Progress(person, PracticeEvent.Rest, months);
         float before = state.AccumulatedTime;

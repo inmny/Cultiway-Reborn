@@ -132,6 +132,7 @@ public static class SectScriptureStudyPlanner
 
         if (score <= 0f) return 0f;
 
+        score += 90 * PathSupport.Interest(ae, cultibook);
         if (sect != null && sect.GetDoctrineCultibook() == cultibook)
         {
             score += 120f;

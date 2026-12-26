@@ -131,9 +131,14 @@ internal static partial class DailyWork
             {
                 var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
-                if ((xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)) && (method.CanCultivate?.Invoke(owner) ?? true))
-                    plan.OfferTraining(ref choice, GrowthPath.Xian, method.GetBehaviourJobId?.Invoke(owner),
-                        xian.wakan / maximum, plan.Priorities.Train, train, goal);
+                if (maximum > 0 && (xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)))
+                {
+                    var outlook = GrowthOutlook.Read(owner);
+                    var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
+                    plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
+                        plan.Priorities.Train + (outlook.Urgent ? 16 : outlook.Stalled ? 8 : 0),
+                        train || outlook.Reconsider, goal);
+                }
                 Cultivation(owner, xian, plan, ref choice, out research);
             }
         }
@@ -182,17 +187,18 @@ internal static partial class DailyWork
     {
         var actor = owner.Base;
         bool senior = xian.CurrLevel >= XianLevels.Yuanying;
+        bool seeking = new PathSupport(owner).Missing > 0 || GrowthOutlook.Read(owner).Reconsider;
         bool home = actor.hasHouse();
         if (GeneralSettings.EnableAMSystems)
         {
             if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
                 choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (int)(18 * (OpportunityWorld.Current.PracticeSupport(owner)?.Affinity(owner, FortuneUse.Study) ?? 0)));
             if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
-                choice.Offer(ActorJobs.ApprenticeDuty.id, 37);
+                choice.Offer(ActorJobs.ApprenticeDuty.id, seeking ? 55 : 37);
         }
-        if (senior && GeneralSettings.EnableCultibookSystems && (home || !owner.HasCultibook() && Workshop.Site(actor, out _) != null) &&
+        if ((senior || owner.HasCultibook() && PathSupport.CanRevise(owner)) && GeneralSettings.EnableCultibookSystems && (home || !owner.HasCultibook() && Workshop.Site(actor, out _) != null) &&
             (!owner.HasCultibook() || new CondCanImproveCultibook().check(actor)))
-            choice.Offer(ActorJobs.CultibookResearcher.id, plan.Founding == FoundingStep.Study ? 57 : 42);
+            choice.Offer(ActorJobs.CultibookResearcher.id, plan.Founding == FoundingStep.Study || seeking ? 57 : 42);
         if (home && (owner.HasCultibook() || new CondHasSkill().check(actor) || owner.HasMaster<Libraries.ElixirAsset>() ||
             owner.HasComponent<Core.Knowledge.StudyNotes>() || owner.GetItems().Any(Knowledge.Scholarship.CanRecord)))
             choice.Offer(ActorJobs.BookWriter.id, actor.hasTrait(ActorTraits.OpenSource) ? 46 : 28);
@@ -207,7 +213,7 @@ internal static partial class DailyWork
         {
             if (SectPersonnelEvaluator.CanManageSectPersonnel(actor)) choice.Offer(ActorJobs.SectDuty.id, 43);
             if (Randy.randomChance(SectTraitRules.GetSectStudyJobChance(sect)) && SectScriptureStudyPlanner.CanPlan(actor))
-                choice.Offer(ActorJobs.SectStudy.id, 52);
+                choice.Offer(ActorJobs.SectStudy.id, seeking ? 66 : 52);
             if (Randy.randomChance(SectTraitRules.GetSectAffairJobChance(sect)) && SectAffairExecutionPolicy.CanExecuteAny(actor))
                 choice.Offer(ActorJobs.SectAffair.id, plan.Priorities.Service + 4);
         }

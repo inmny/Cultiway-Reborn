@@ -89,8 +89,11 @@ internal static partial class ManualTraining
         if (notes.Chosen) return;
         notes.Aids ??= Array.Empty<string>();
         var ids = Array.Empty<string>();
+        // 曾经合适的搭配可能在转修、失去知识后失效。按当前供给与互补重新排序。
+        SetAids(owner,ids,false);
         foreach (var pair in owner.GetAllMaster<CultibookAsset>().Where(x => x.Item1 != main && x.Item2 > 0)
-                     .OrderByDescending(x => x.Item2).ThenBy(x => x.Item1.id,StringComparer.Ordinal))
+                     .OrderByDescending(x => GrowthOutlook.Fit(owner,x.Item1) + x.Item2 * .01f +
+                         main.Pattern.Relation(x.Item1.Pattern) * .5f).ThenBy(x => x.Item1.id,StringComparer.Ordinal))
         {
             var next = ids.Append(pair.Item1.id).ToArray();
             if (SetAids(owner,next,false)) ids = next;
@@ -135,6 +138,7 @@ internal static partial class ManualTraining
         float old = study.Months;
         study.Months = Math.Min(100000, old + useful);
         study.Experience[(int)source] += useful;
+        notes.Roots.Add(source, useful, flow);
         float gain = useful * (source == PracticeEvent.Rest ? .22f : .65f);
         for (int i=0; i<flow.Levels; i++)
             if (pattern.Lines[i].Source == source) gain += useful * .15f;
@@ -155,12 +159,13 @@ internal static partial class ManualTraining
         }
         if ((int)old == (int)study.Months) return;
         if (study.Pages != 0 && flow.Levels < pattern.Lines.Length &&
-            (study.Pages & 1 << flow.Levels) == 0 && study.Insight >= 8 + flow.Levels * 4)
+            (study.Pages & 1 << flow.Levels) == 0 && study.Insight >= 8 + flow.Levels * 4 - Math.Min(4, 2 * flow.Harmony))
         {
             study.Pages |= 1 << flow.Levels;
             study.Insight -= 4;
+            person.MarkSemanticProfileDirty();
         }
-        if (notes.Strain < 30 && !notes.Chosen && (notes.Aids == null || (int)old / 12 != (int)study.Months / 12))
+        if (notes.Strain < 30 && !notes.Chosen && ModClass.I.SubWorldManager?.IsAway(person.Base) != true && (notes.Aids == null || (int)old / 12 != (int)study.Months / 12))
             Consider(person, state.MainCultibook, notes);
     }
 }

@@ -85,7 +85,7 @@ internal static class ClanLineage
                 (relative.current_position - steward.current_position).sqrMagnitude > 64 ||
                 !SkillTargetRelationResolver.IsFriendly(steward, relative)) continue;
             var student = relative.GetExtend();
-            if (!student.HasCultisys<Xian>() || student.GetMaster(book) > 0 || student.GetMainCultibook() != null) continue;
+            if (!student.HasCultisys<Xian>() || student.GetMaster(book) > 0 || student.GetMainCultibook() != null && PathSupport.Interest(student,book) <= 0) continue;
             if (!student.HasMaster() && !master.TryRecruit(student)) continue;
             if (student.GetMaster() != steward || !master.TeachCultibook(student, book)) continue;
             if (Successor(clan) == null) clan.data.set(Heir, relative.id);

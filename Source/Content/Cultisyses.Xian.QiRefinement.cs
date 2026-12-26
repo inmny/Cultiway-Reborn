@@ -128,6 +128,9 @@ public partial class Cultisyses
     {
         int completed = actor.GetComponent<QiRefinementState>().CompletedLayers;
         if (completed < MinimumFoundationQiLayers) return true;
+        // 余寿紧迫或长期低效时，优先取得已经具备资格的道基。
+        var progress = GrowthOutlook.Read(actor);
+        if (progress.Urgent || progress.Stalled || completed >= MinimumFoundationQiLayers * 2) return false;
 
         QiRefinementSample sample = ResolveQiRefinementSample(actor);
         int nextLayer = completed + 1;
@@ -200,6 +203,8 @@ public partial class Cultisyses
                         efficiency.Purity * 0.25f +
                         efficiency.MainCultibookAffinity * 0.30f +
                         methodQuality * 0.15f;
+        var roots = PracticeRoots.Read(actor);
+        quality += (1 - quality) * .15f * PracticeRoots.Weight(roots.Breath + roots.Mind + roots.Body);
         if (ManualTraining.TryFlow(actor, out _, out var flow) && flow.Has(Discipline.Temper))
             quality = Mathf.Clamp01(quality + .08f * (1f - quality));
         ResolveQiRefinementElementEvidence(

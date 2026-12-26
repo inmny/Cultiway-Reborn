@@ -576,7 +576,7 @@ public partial class Cultisyses
     private static ProgressionResolution ResolveNaturalRefinement(ActorExtend actor, int stage,
         Func<float, object> reward = null, float minimum = 0)
     {
-        float ability = Math.Max(minimum, actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor));
+        float ability = Math.Max(minimum, new PathSupport(actor).Refine(actor.GetStat(S.intelligence)) * NaturalAttempt.Factor(actor));
         var attempt = new Fortune(actor, FortuneUse.Practice);
         bool passed = attempt.NormalGate(ability / (stage + 1d), true, out bool changed);
         var result = passed

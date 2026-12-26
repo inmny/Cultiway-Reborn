@@ -134,6 +134,14 @@ internal sealed class ManualLeaf
         toggle.Text.text = T(main ? "Main" : active ? "Remove" : "Add");
         toggle.Select(active,!main && usable && exists);
         auto.Select(notes?.Chosen != true,usable);
-        status.text = T(flow.Risk > .125f ? "Warning" : active ? "Together" : "Hint");
+        if (!usable) { status.text = T("Hint"); return; }
+        var forecast = GrowthOutlook.Read(owner);
+        var support = new PathSupport(owner);
+        var use = notes?.Intake == null ? null : Libraries.Manager.CultivateMethodLibrary.get(notes.Intake);
+        status.text = !main ? T(active ? "Together" : "Hint") : flow.Risk > .125f ? T("Warning") :
+            T("Plan",use == null ? T("Await") : use.id.Localize(),
+              forecast.Stalled ? T("Stall") : forecast.Years < 0 ? T("Await") : T("Time",forecast.Years),
+              support.Missing > 0 ? T("Gap",support.Missing) : T("Stable"));
+        Fit(status,8);
     }
 }

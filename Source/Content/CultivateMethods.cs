@@ -97,10 +97,23 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (actor?.Base == null || !actor.Base.isAlive()) return false;
         CultibookAsset cultibook = actor.GetMainCultibook();
         CultivateMethodAsset method = cultibook?.GetCultivateMethod() ?? Standard;
+        bool sitting = context.Trigger == CultivationTriggerKind.ActiveTick &&
+            context.Activity is CultivationActivityKind.Meditation or CultivationActivityKind.EnvironmentalMeditation;
+        PracticeQuote quote = default;
+        if (sitting)
+        {
+            quote = PracticeQuote.At(actor, actor.Base.current_tile, cultibook, CultivationField.Radius(actor));
+            method = quote.Method;
+        }
         if (method == null || !method.Handles(context.Trigger) || method.Execute == null) return false;
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
-        method.Execute(in context);
+        if (sitting)
+        {
+            var selected = new CultivationTriggerContext(in context,quote);
+            method.Execute(in selected);
+        }
+        else method.Execute(in context);
         if (context.Trigger == CultivationTriggerKind.ActiveTick && context.ElapsedSeconds > 0)
             Crafting.Refining.Try(actor, Crafting.RefiningMode.Meditate, elapsed: context.ElapsedSeconds);
         Skills.SkillStudy.NotifyCultivation(actor);
@@ -538,16 +551,26 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     private static void ExecuteEnvironmentalCultivation(in CultivationTriggerContext context)
     {
         ActorExtend actor = context.Practitioner;
-        CultibookAsset cultibook = actor.GetMainCultibook();
-        CultivateMethodAsset method = cultibook.GetCultivateMethod();
-        CultivationEnvironmentRule rule = method.EnvironmentRule;
-        CultivationEfficiencyResult efficiency = CultivationEfficiencyResolver.Resolve(actor, cultibook, method);
-        CultivationSettlementResult result = SettleMeditation(in context, efficiency, rule.Resource,
-            rule.ResourcePerWakan, out float requested);
+        var book = actor.GetMainCultibook();
+        var method = context.Plan.Method ?? book.GetCultivateMethod();
+        Meditate(in context, method, context.Plan.Method != null
+            ? context.Plan.Efficiency : CultivationEfficiencyResolver.Resolve(actor, book, method));
+    }
 
-        float quality = rule.ResolveQuality(actor, actor.Base.current_tile);
+    /// <summary>执行一次选定的途径，支取一次，按实际途径记录实践和环境代价。</summary>
+    private static void Meditate(in CultivationTriggerContext context, CultivateMethodAsset method,
+        CultivationEfficiencyResult efficiency)
+    {
+        var rule = method.EnvironmentRule;
+        var result = SettleMeditation(in context, efficiency, rule?.Resource ?? CultivationResources.WorldWakan,
+            rule?.ResourcePerWakan ?? 1f, out float requested);
+        GrowthOutlook.Record(context.Practitioner, method, result.WakanGained,
+            context.ElapsedSeconds / TimeScales.SecPerDay);
         RecordSettledPractice(in context, method, efficiency, requested, result);
-        rule.AfterSettlement?.Invoke(in context, quality, result);
+        if (result.WakanGained <= 0) return;
+        var actor = context.Practitioner;
+        rule?.AfterSettlement?.Invoke(in context, rule.ResolveQuality(actor,actor.Base.current_tile),result);
+        if (method.Handles(CultivationTriggerKind.HeavenlyLightningDamage)) TrySummonHeavenlyLightning(in context);
     }
 
     /// <summary>普通吐纳固定按一倍方式倍率结算，并在主动修炼时按灵根资质尝试引来天雷。</summary>
@@ -561,7 +584,6 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
 
         ExecuteEnvironmentalCultivation(in context);
-        TrySummonHeavenlyLightning(in context);
     }
 
     /// <summary>按灵根综合强度和雷元素八维相似度计算泊松引雷概率，并生成真实原版天雷。</summary>
@@ -653,6 +675,11 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     [Hotfixable]
     private static void ExecuteActiveMeditation(in CultivationTriggerContext context)
     {
+        if (context.Plan.Method != null)
+        {
+            Meditate(in context,context.Plan.Method,context.Plan.Efficiency);
+            return;
+        }
         ActorExtend actor = context.Practitioner;
         CultibookAsset cultibook = actor.GetMainCultibook();
         CultivateMethodAsset method = cultibook?.GetCultivateMethod() ?? Standard;
@@ -680,7 +707,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (Testing.SimulationLab.Active != null)
             Testing.SimulationLab.Active.Supply(actor.Base, resource);
         float available = resource.GetAvailable(in resourceContext);
-        float baseline = Mathf.Log10(available / resourcePerWakan + 1f) * efficiency.FinalMultiplier;
+
         bool active = context.Trigger == CultivationTriggerKind.ActiveTick &&
             context.Activity is CultivationActivityKind.Meditation or CultivationActivityKind.EnvironmentalMeditation;
         float bonus = 0f;
@@ -692,7 +719,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
         // 标准与环境主动修炼均按每月六份吐纳折算。植物净化、战斗等触发仍沿用自己的计量。
-        if (active) baseline *= 6f * context.ElapsedSeconds / TimeScales.SecPerMonth;
+        float baseline = PracticeQuote.Demand(available, resourcePerWakan, efficiency.FinalMultiplier,
+            active ? context.ElapsedSeconds / TimeScales.SecPerMonth : 1f / 6);
         requested = baseline * (1f + bonus);
         // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
         if (Testing.SimulationLab.Active != null)

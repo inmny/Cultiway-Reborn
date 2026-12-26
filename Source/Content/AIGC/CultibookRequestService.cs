@@ -77,7 +77,7 @@ internal static class CultibookRequestService
         ControlledTaskAvailability common = EvaluateCommon(actor);
         if (!common.Enabled) return common;
         ActorExtend extend = actor.GetExtend();
-        if (!extend.TryGetComponent(out Xian xian) || xian.CurrLevel < XianLevels.Yuanying)
+        if (!PathSupport.CanRevise(extend))
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.RequiresYuanying");
         CultibookAsset main = extend.GetMainCultibook();
         if (main == null)

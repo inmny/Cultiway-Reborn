@@ -177,7 +177,6 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         CultibookResearcher.addTask(ActorTasks.ImproveCultibook.id);
         CultibookResearcher.addCondition(new CondCanImproveCultibook());
         CultibookResearcher.addCondition(new CondHasCultibook());
-        CultibookResearcher.addCondition(new CondHasYuanying());
         CultibookResearcher.addTask(ActorTasks.CreateCultibook.id);
         CultibookResearcher.addCondition(new CondHasCultibook(), false);
         CultibookResearcher.addCondition(new CondHasYuanying());

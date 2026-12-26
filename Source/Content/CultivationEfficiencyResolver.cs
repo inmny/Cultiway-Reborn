@@ -74,6 +74,12 @@ public static class CultivationEfficiencyResolver
         CultivateMethodAsset method)
     {
         var methodMultiplier = Mathf.Max(0f, method?.GetMethodMultiplier?.Invoke(actor) ?? 1f);
+        return AtRate(actor, cultibook, methodMultiplier);
+    }
+
+    /// <summary>候选场地和实际吐纳使用相同的灵根换算，倍率来自指定地点。</summary>
+    internal static CultivationEfficiencyResult AtRate(ActorExtend actor, CultibookAsset cultibook, float methodMultiplier)
+    {
         if (!actor.HasElementRoot())
             return new CultivationEfficiencyResult(0f, 0f, NeutralAffinity, 1f, methodMultiplier);
 

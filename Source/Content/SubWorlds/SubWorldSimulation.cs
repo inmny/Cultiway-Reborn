@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Extensions;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Components;
@@ -130,7 +131,14 @@ internal sealed partial class SubWorldSimulation
         ActorExtend member = actor.GetExtend();
         if (!member.HasCultisys<Xian>()) return 0;
         float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
-        if (received > 0) Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
+        if (received > 0)
+        {
+            // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
+            if (member.GetMainCultibook() != null)
+                ManualTraining.Practice(member, received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6,
+                    CultivateMethods.Standard);
+            Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
+        }
         return received;
     }
 }

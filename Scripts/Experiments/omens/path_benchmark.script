@@ -1,0 +1,42 @@
+// 对照 44aaac18b 可执行同一脚本。固定参试者、根、场地、一次一月，逐次独立补给；不修改正式结算。
+await Load(@"__SAMPLE__");
+Randy.resetSeed(82417);
+var person=World.world.units.get(18).GetExtend();
+person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{5f,1f,1f,1f,1f,0f,0f,0f});
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+person.GetCultisys<Xian>().level=0;
+person.MarkCultiwayStatsDirty();
+person.Base.setStatsDirty();person.Base.updateStats();
+WorldCalendar.SetDaySeconds(.1f);
+var era=World.world.era_manager;
+var priorAge=era.getCurrentAge();
+var tile=person.Base.current_tile;
+for(int dx=-3;dx<=3;dx++)for(int dy=-3;dy<=3;dy++){
+ var neighbor=World.world.GetTile(tile.x+dx,tile.y+dy);
+ WorldWakanService.SetClean(neighbor.tile_id,0);
+ WorldWakanService.SetDirty(neighbor.tile_id,0);
+}
+var rows=new List<object>();
+try{
+ int seq=0;
+ foreach(var candidate in new[]{CultivateMethods.Standard,CultivateMethods.SolarEssence,CultivateMethods.LunarEssence,CultivateMethods.DesolateDevouring}){
+  foreach(string age in new[]{"age_sun","age_moon"}){
+   Put(era,"_current_age",AssetManager.era_library.get(age));
+   foreach(float dirty in new[]{0f,9f,9000f}){
+    var volume=new CultibookAsset{Name="同本",id="case."+(seq++),FinalStats=new BaseStats(),ElementReq=new ElementRequirement{MinIron=1},CultivateMethodId=candidate.id,Lines=new byte[]{0,1,3}};
+    library.AddDynamic(volume);person.Master(volume,5);person.SetMainCultibook(volume);person.AddMainCultibookMastery(5);
+    var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,3);
+    person.GetCultisys<Xian>().wakan=0;
+    WorldWakanService.SetClean(tile.tile_id,500);
+    WorldWakanService.SetDirty(tile.tile_id,dirty);
+    Check(CultivateMethods.TryDispatch(in ctx),"正式入口拒绝");
+    float gain=person.GetCultisys<Xian>().wakan;
+    float fromClean=500-WorldWakanService.GetClean(tile.tile_id);
+    float fromDirty=dirty-WorldWakanService.GetDirty(tile.tile_id);
+    Check(fromClean>=0&&fromDirty>=0&&!(fromClean>0&&fromDirty>0),"多付");
+    rows.Add(new{tile=tile.tile_id,method=candidate.id,age,dirty,gain,fromClean,fromDirty});
+   }
+  }
+ }
+}finally{Put(era,"_current_age",priorAge);}
+return rows;

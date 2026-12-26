@@ -19,10 +19,13 @@ public class CondCanSwitchCultibook : BehaviourActorCondition
         var mainCultibook = ae.GetMainCultibook();
         if (mainCultibook == null) return false;
         
+        if (ae.TryGetComponent(out ActorCultibookState state) && state.Notes?.Changed is > 0 &&
+            GrowthOutlook.Today - state.Notes.Changed < 360) return false;
         // 必须有可用的转修功法
         var bestCultibook = ae.SelectBestCultibookToSwitch();
         if (bestCultibook == null) return false;
         
+        if (GrowthOutlook.Read(ae).Reconsider) return true;
         // 检查是否有足够的灵力（转修失败会损失灵力）
         if (ae.HasCultisys<Xian>())
         {

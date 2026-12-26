@@ -1,0 +1,44 @@
+// 只预置实修方向并在每次正式判定前补充灵力，记录真实层数和每项完成顺序。
+var volume=Make("同源",0,0,1,8);
+var rows=new List<object>();
+var starts=new HashSet<string>();
+var ids=new List<long>();
+var pick=typeof(Cultisyses).GetMethod("GetNextFoundationPart",F);
+foreach(string topic in new[]{"Rest","Hurt","Cast","Strike","Make","Teach"}){
+ var pupil=Human(ground,0,topic);
+ pupil.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{3f,1f,1f,1f,1f,0f,0f,0f});
+ pupil.Master(volume,100);pupil.SetMainCultibook(volume);pupil.AddMainCultibookMastery(100);
+ pupil.Base.setStatsDirty();pupil.Base.updateStats();
+ ids.Add(pupil.Base.id);
+ var method=engine.GetMethod("Progress",F);
+ method.Invoke(null,new object[]{pupil,Enum.Parse(T("PracticeEvent"),topic),66f});
+ var notes=pupil.GetComponent<ActorCultibookState>().Notes;
+ var roots=Read(notes,"Roots");
+ var xian=Cultisyses.Xian;
+ void Step(){
+  pupil.GetCultisys<Xian>().wakan=pupil.Base.stats[BaseStatses.MaxWakan.id];
+  xian.TryAdvanceNaturally(pupil);
+ }
+ for(int i=0;i<25 && xian.GetCurrentLevel(pupil)==0;i++)Step();
+ Check(xian.GetCurrentLevel(pupil)==1,"未筑基 "+topic);
+ int layers=pupil.GetComponent<QiRefinementState>().CompletedLayers;
+ Check(layers>=9&&layers<=18,"凝气次数");
+ var parts=new List<string>();
+ for(int n=0;n<8;n++){
+  var part=pick.Invoke(null,new object[]{pupil,pupil.GetComponent<XianBase>()}).ToString();
+  Check(part!="None"&&!parts.Contains(part),"重复筑基 "+part);
+  parts.Add(part);Step();
+ }
+ var finished=pupil.GetComponent<XianBase>();
+ Check(pick.Invoke(null,new object[]{pupil,finished}).ToString()=="None","八项未齐");
+ starts.Add(parts[0]);
+ rows.Add(new{topic,roots,layers,parts,strength=finished.GetStrength()});
+}
+Check(starts.Count>=3,"三花无差别");
+var file=await Save();await Load(file);
+foreach(long id in ids){
+ var ext=World.world.units.get(id).GetExtend();
+ var roots=Read(ext.GetComponent<ActorCultibookState>().Notes,"Roots");
+ Check((float)Read(roots,"Body")+(float)Read(roots,"Breath")+(float)Read(roots,"Mind")>50,"根基遗失");
+}
+return rows;

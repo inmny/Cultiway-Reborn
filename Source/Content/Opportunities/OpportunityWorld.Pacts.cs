@@ -105,7 +105,7 @@ internal sealed partial class OpportunityWorld
             if (site.Heir == a.id) weapon *= .18;
         }
         if (reckless) weapon *= 1.6;
-        return new Bargain(a.id, weapon, site.Shares > 1 ? weapon : newKnowledge ? 1.3 : 0,
+        return new Bargain(a.id, weapon, site.Shares > 1 ? weapon : newKnowledge ? 1.3 + PathSupport.Interest(actor,book) : 0,
             health * (1 + LearnedSpellV4Abilities.StudyLevel(actor)), .2 + Reputation.GetValueOrDefault(a.id) * .12, reckless);
     }
 

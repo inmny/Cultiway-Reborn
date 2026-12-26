@@ -18,7 +18,7 @@ public class CondCanImproveCultibook : BehaviourActorCondition
         
         // 必须完全掌握（100%）
         float mastery = ae.GetMainCultibookMastery();
-        if (mastery < 100f) return false;
+        if (mastery < 100f || !PathSupport.CanRevise(ae)) return false;
         
         // 仙级最高，无法继续改进
         if (mainCultibook.Level.Stage >= 3 && mainCultibook.Level.Level >= 8) return false;
