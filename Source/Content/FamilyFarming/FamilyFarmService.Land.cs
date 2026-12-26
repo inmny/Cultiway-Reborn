@@ -13,16 +13,40 @@ public static partial class FamilyFarmService
     /// <param name="state">本村土地索引。</param>
     /// <param name="tile">待检查地格。</param>
     internal static bool CanFarm(FarmState state, WorldTile tile) => tile != null && tile.zone?.city == state.City &&
-        (tile.Type.can_be_farm || tile.Type.farm_field) && !tile.Type.road && !tile.Type.block &&
-        !tile.isTemporaryFrozen() && !IsInner(state, tile) && !state.Data.Retiring.ContainsKey(Cell(tile)) &&
-        !RailTrackRoutePlanner.IsReservedForTrack(tile) &&
+        Arable(tile) && !IsInner(state, tile) && !state.Data.Retiring.ContainsKey(Cell(tile)) &&
+        !RailTrackRoutePlanner.IsReservedForTrack(tile);
+
+    /// <summary>尚未入境的候选地也能检查土质和障碍，实际分田时再核对归属。</summary>
+    private static bool Arable(WorldTile tile) =>
+        (tile.Type.can_be_farm || tile.Type.farm_field) && !tile.Type.road && !tile.Type.block && !tile.isTemporaryFrozen() &&
         (!tile.hasBuilding() || tile.building.asset.wheat || tile.building.canRemoveForFarms());
+
+    /// <summary>扩地优先挑能放下一户田的区块。大于一个区块的田先找成片可耕地。</summary>
+    internal static bool FitsFarm(TileZone zone, FamilyFarmData data)
+    {
+        int size = Config.CITY_ZONE_SIZE;
+        int width = Math.Min(data.Width, size), height = Math.Min(data.Height, size);
+        foreach (var (x, y) in FamilyFarmSites.InZone(zone.x * size, zone.y * size, width, height))
+        {
+            bool free = true;
+            for (int i = x; free && i < x + width; i++)
+            for (int j = y; j < y + height; j++)
+            {
+                var tile = World.world.GetTile(i, j);
+                if (tile != null && Arable(tile) && !RailTrackRoutePlanner.IsReservedForTrack(tile)) continue;
+                free = false;
+                break;
+            }
+            if (free) return true;
+        }
+        return false;
+    }
 
     /// <summary>检查完整矩形及四周一格间隔，已有本户田块必须完整包含才能合并。</summary>
     /// <param name="state">村庄土地索引。</param>
     /// <param name="plot">准备申请的矩形。</param>
     /// <param name="origin">实际开工位置。</param>
-    private static bool CanReserve(FarmState state, FamilyFarmPlot plot, WorldTile origin)
+    private static bool CanReserve(FarmState state, FamilyFarmPlot plot, WorldTile origin, Administration.District office, Administration.DistrictRuntime local)
     {
         var overlaps = new HashSet<FamilyFarmPlot>();
         var neighbors = new HashSet<FamilyFarmPlot>();
@@ -32,6 +56,8 @@ public static partial class FamilyFarmService
             var tile = World.world.GetTile(x, y);
             if (tile == null) return false;
             bool inside = x >= plot.X && x < plot.X + plot.Width && y >= plot.Y && y < plot.Y + plot.Height;
+            if (inside && office != null && (!local.Offices.TryGetValue(tile.zone.id, out var owner) ||
+                owner != office)) return false;
             if (inside && (!CanFarm(state, tile) || !tile.isSameIsland(origin))) return false;
             if (!state.Land.TryGetValue(Cell(tile), out var other)) continue;
             if (other.Owner != plot.Owner) return false;
@@ -76,22 +102,39 @@ public static partial class FamilyFarmService
 
     /// <summary>城区变化时重排候选，其他时候全村共用由近到远的进度。</summary>
     /// <param name="state">本村土地索引。</param>
-    private static FamilyFarmSites Sites(FarmState state)
+    private static FamilyFarmSites Sites(FarmState state, Actor actor) =>
+        Sites(state, Administration.DistrictSettlement.Home(actor, out _));
+
+    private static FamilyFarmSites Sites(FarmState state, Administration.District office)
     {
-        var inner = Plots.GetInnerBounds(state.City);
+        int id = office?.Id ?? 0;
+        var center = office == null ? null : World.world.zone_calculator.getZoneByID(office.Center).centerTile;
+        var inner = office == null || office.Level == 2 ? Plots.GetInnerBounds(state.City) : null;
         var bounds = inner.HasValue ? (inner.Value.cx, inner.Value.cy, inner.Value.hx, inner.Value.hy) :
-            ((int)state.City.city_center.x, (int)state.City.city_center.y, 3, 3);
-        if (state.Sites == null || state.Sites.Bounds != bounds) state.Sites = new FamilyFarmSites(bounds);
-        return state.Sites;
+            (center?.x ?? (int)state.City.city_center.x, center?.y ?? (int)state.City.city_center.y, 3, 3);
+        if (!state.Sites.TryGetValue(id, out var sites) || sites.Bounds != bounds)
+            state.Sites[id] = sites = new FamilyFarmSites(bounds);
+        return sites;
+    }
+
+    /// <summary>分村或迁居后原有作物保留到收获，下一次播种再用新驻地附近的田。</summary>
+    private static bool LocalPlot(Actor actor, FamilyFarmPlot plot)
+    {
+        var office = Administration.DistrictSettlement.Home(actor, out var local);
+        return LocalPlot(office, local, plot);
+    }
+
+    private static bool LocalPlot(Administration.District office, Administration.DistrictRuntime local, FamilyFarmPlot plot)
+    {
+        return office == null || plot.Cells().All(c => local.Offices.TryGetValue(Tile(c).zone.id, out var v) && v == office);
     }
 
     /// <summary>远处旧田收完后归还土地；仍有作物的矩形等待最后一轮收获。</summary>
     /// <param name="state">本村土地索引。</param>
     /// <param name="owner">正在整理田地的家庭。</param>
-    private static void ReleaseDistantPlots(FarmState state, long owner)
+    private static void ReleaseDistantPlots(FarmState state, long owner, Administration.District office, Administration.DistrictRuntime local, FamilyFarmSites sites)
     {
-        var sites = Sites(state);
-        foreach (var plot in state.Data.Plots.Where(p => p.Owner == owner && !sites.Contains(p)).ToArray())
+        foreach (var plot in state.Data.Plots.Where(p => p.Owner == owner && (!sites.Contains(p) || !LocalPlot(office, local, p))).ToArray())
         {
             if (plot.Cells().Any(c => Tile(c).building?.asset.wheat == true)) continue;
             state.Data.Plots.Remove(plot);
@@ -105,7 +148,7 @@ public static partial class FamilyFarmService
     /// <param name="owner">实际农户编号。</param>
     /// <param name="farmers">本户参加农业的人物。</param>
     /// <param name="origin">农户出发点。</param>
-    internal static void EnsureLand(FarmState state, long owner, int farmers, WorldTile origin)
+    internal static void EnsureLand(FarmState state, long owner, int farmers, WorldTile origin, Actor actor = null, int domicile = 0)
     {
         if (state.Data.ConstructionCropOwners.ContainsValue(owner))
         {
@@ -115,8 +158,9 @@ public static partial class FamilyFarmService
         double now = World.world.getCurWorldTime();
         if (state.NextExpansion.TryGetValue(owner, out double next) && next > now) return;
         state.NextExpansion[owner] = now + Math.Min(5, Cultiway.Const.TimeScales.SecPerMonth);
-        ReleaseDistantPlots(state, owner);
-        var sites = Sites(state);
+        var office = Administration.DistrictSettlement.Farm(state.City, domicile, actor, out var local);
+        var sites = Sites(state, office);
+        ReleaseDistantPlots(state, owner, office, local, sites);
         int area = state.Data.Plots.Where(p => p.Owner == owner).Sum(p => p.Area);
         var size = FamilyFarmGeometry.Size(state.Data, farmers);
         int desired = size.width * size.height;
@@ -126,7 +170,8 @@ public static partial class FamilyFarmService
         {
             foreach (var plot in state.Data.Plots.Where(p => p.Owner == 0 && sites.Contains(p)).OrderBy(sites.Distance))
             {
-                if (area + plot.Area > desired || !Tile(plot.Cells().First()).isSameIsland(origin)) continue;
+                if (area + plot.Area > desired || !LocalPlot(office, local, plot) ||
+                    !Tile(plot.Cells().First()).isSameIsland(origin)) continue;
                 plot.Owner = owner; area += plot.Area;
                 if (area >= desired) { state.Reasons.Remove(owner); return; }
             }
@@ -143,18 +188,25 @@ public static partial class FamilyFarmService
         {
             var expanded = new FamilyFarmPlot { Owner = owner, X = old.X, Y = old.Y,
                 Width = size.width, Height = size.height };
-            if (sites.Contains(expanded) && CanReserve(state, expanded, origin))
+            if (sites.Contains(expanded) && CanReserve(state, expanded, origin, office, local))
             {
                 AddPlot(state, expanded); state.Reasons.Remove(owner); return;
             }
         }
         int remaining = desired - area;
         int w = Math.Min(size.width, remaining), h = Math.Min(size.height, Math.Max(1, remaining / w));
-        foreach (var position in sites.Next(w, h))
+        var positions = sites.Next(w, h);
+        if (office != null)
+        {
+            var parts = local.FarmZones[office.Id];
+            positions = positions.Concat(sites.LocalSites(parts, w, h));
+        }
+        foreach (var position in positions)
         {
             var plot = new FamilyFarmPlot { Owner = owner, X = position.x, Y = position.y, Width = w, Height = h };
+            if (!sites.Contains(plot)) continue;
             if (relocating && plot.Cells().Any(state.Land.ContainsKey)) continue;
-            if (!CanReserve(state, plot, origin)) continue;
+            if (!CanReserve(state, plot, origin, office, local)) continue;
             if (area + plot.Area >= desired) state.Data.Relocating.Remove(owner);
             AddPlot(state, plot); state.Reasons.Remove(owner); return;
         }
@@ -164,7 +216,7 @@ public static partial class FamilyFarmService
             foreach (var position in sites.Next(1, 1))
             {
                 var plot = new FamilyFarmPlot { Owner = owner, X = position.x, Y = position.y, Width = 1, Height = 1 };
-                if (!CanReserve(state, plot, origin)) continue;
+                if (!CanReserve(state, plot, origin, office, local)) continue;
                 AddPlot(state, plot);
                 state.Reasons.Remove(owner);
                 return;
@@ -245,7 +297,7 @@ public static partial class FamilyFarmService
             state.Reasons[part.Owner] = state.Data.ConstructionCropOwners.ContainsValue(part.Owner)
                 ? "ConstructionHarvest" : "HousingRelocation";
         }
-        state.Sites?.Reset();
+        foreach (var sites in state.Sites.Values) sites.Reset();
     }
 
     /// <summary>每轮检查至多四块田，建筑重叠时整块退耕，其他失效地格按原范围处理。</summary>
@@ -278,7 +330,7 @@ public static partial class FamilyFarmService
                 RetireCell(state, cell);
             }
             if (removed.Count == 0) continue;
-            state.Sites?.Reset();
+            foreach (var sites in state.Sites.Values) sites.Reset();
             state.Data.Plots.Remove(plot);
             foreach (int cell in plot.Cells()) state.Land.Remove(cell);
             var parts = FamilyFarmGeometry.Split(plot, removed);

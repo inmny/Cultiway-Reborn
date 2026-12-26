@@ -32,12 +32,17 @@ public static partial class VillageMilitaryService
     {
         if (initialized) return;
         initialized = true;
+        Administration.DistrictGrowth.Init();
         VillageMilitaryActivities.Init();
         ModClass.I.GeneralLogicSystems.Add(new UpdateSystem());
     }
 
-    /// <summary>首次访问村庄时恢复唯一一份保存数据。</summary>
-    /// <param name="city">当前世界中的村庄。</param>
+    /// <summary>仅查询当前世界已有的辖区和名册，不在选址或绘图时创建城市。</summary>
+    /// <param name="id">当前城市的稳定编号。</param>
+    internal static VillageMilitaryData FindCachedState(long id) =>
+        world == World.world?.map_stats && states.TryGetValue(id, out var data) ? data : null;
+
+    /// <summary>按当前世界与城市编号恢复名册。</summary>
     public static VillageMilitaryData Get(City city)
     {
         EnsureWorld();
@@ -49,7 +54,8 @@ public static partial class VillageMilitaryService
         city.data.get(SaveKey, out string json, null);
         state = json == null ? new VillageMilitaryData() : JsonConvert.DeserializeObject<VillageMilitaryData>(json);
         if (state?.Policy == null || !state.Policy.IsValid() || state.PendingPolicy != null && !state.PendingPolicy.IsValid() ||
-            state.Squads == null || state.Battalions == null || state.Reserves == null || state.Occupations == null || state.NextId < 1)
+            state.Districts?.Areas == null || state.Districts.Homes == null || state.Districts.Guards == null ||
+            state.Districts.Locked == null || state.Squads == null || state.Battalions == null || state.Reserves == null || state.Occupations == null || state.NextId < 1)
             throw new InvalidDataException("村庄作息或军事编制存档无效。");
         var ids = new HashSet<int>();
         foreach (var battalion in state.Battalions)
@@ -150,6 +156,8 @@ public static partial class VillageMilitaryService
     {
         var state = Get(city);
         state.NextUpdate = World.world.getCurWorldTime() + 1d;
+        state.Local.Update(city, state);
+        state.Local.Growth.Dispatch(city);
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization))
         {
             if (state.Memberships.Count > 0)
@@ -186,8 +194,15 @@ public static partial class VillageMilitaryService
             { squad.Members.Remove(id); state.Memberships.Remove(id); state.AppointmentsDirty = true; state.FormationDirty = true; }
         }
         state.Reserves.RemoveWhere(id => World.world.units.get(id) is not { } a || !a.isAlive() || a.city != city || a.isWarrior());
-        if (state.Reorganize && active.All(VillageDutyService.CanChangeAssignment)) RebuildLayout(state);
-        if (active.Count > state.Policy.Capacity || active.Any(a => !state.Memberships.ContainsKey(a.id)))
+        if (state.Reorganize && active.All(VillageDutyService.CanChangeAssignment))
+        {
+            RebuildLayout(state);
+            state.Districts.Guards.Clear();
+            state.Local.Month = -1;
+            state.Local.Update(city, state);
+        }
+        if (!state.Reorganize) state.Local.Bind(city, state, active);
+        if (active.Count > state.Capacity || active.Any(a => !state.Memberships.ContainsKey(a.id)))
             active.Sort((a, b) =>
             {
                 int retained = state.Memberships.ContainsKey(b.id).CompareTo(state.Memberships.ContainsKey(a.id));
@@ -196,7 +211,7 @@ public static partial class VillageMilitaryService
         int count = 0;
         foreach (var actor in active)
         {
-            if (++count > state.Policy.Capacity)
+            if (++count > state.Capacity)
             {
                 if (changes < PersonnelBudget && VillageDutyService.CanChangeAssignment(actor))
                 { ReleaseToReserve(city, state, actor); changes++; }
@@ -213,7 +228,7 @@ public static partial class VillageMilitaryService
             }
             if (actor.army != city.army || state.Memberships.ContainsKey(actor.id)) continue;
             if (changes >= PersonnelBudget) continue;
-            var target = FindVacancy(state);
+            var target = FindVacancy(state, actor);
             if (target == null) continue;
             int slot = 0;
             while (target.Members.ContainsValue(slot)) slot++;
@@ -221,7 +236,7 @@ public static partial class VillageMilitaryService
             state.Reserves.Remove(actor.id); state.AppointmentsDirty = true; state.FormationDirty = true;
             changes++;
         }
-        if (changes < PersonnelBudget) TryRecruit(city, state);
+        if (changes < PersonnelBudget) TryRecruit(city, state, active.Count);
         if (state.AppointmentsDirty) ElectCommanders(city, state, false);
         VillageOccupationService.Reconcile(city, state);
         UpdateCivilianDuty(city, state);
@@ -247,8 +262,9 @@ public static partial class VillageMilitaryService
 
     /// <summary>只按实际需求创建一个下级单位，不预建全部空营空队。</summary>
     /// <param name="state">需要补入一名成员的村庄记录。</param>
-    private static VillageSquad FindVacancy(VillageMilitaryData state)
+    private static VillageSquad FindVacancy(VillageMilitaryData state, Actor actor)
     {
+        if (state.DistrictArmy) return state.Local.Vacancy(state, actor);
         var existing = state.Squads.FirstOrDefault(s => s.Members.Count < state.Policy.SquadSize);
         if (existing != null) return existing;
         var battalion = state.Battalions.FirstOrDefault(b => state.Squads.Count(s => s.BattalionId == b.Id) < state.Policy.SquadsPerBattalion);

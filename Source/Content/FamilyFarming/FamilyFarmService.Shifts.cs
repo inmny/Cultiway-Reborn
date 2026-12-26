@@ -80,7 +80,7 @@ public static partial class FamilyFarmService
                 (worker.citizen_job != null || VillageDutyService.Classify(worker) != VillageResidentKind.Worker)) return;
             if (!ledger.Crew.Add(worker.id)) return;
             if (owned && allocated++ < 2 && state.Land.Count < 4 * limit)
-                EnsureLand(state, OwnerOf(worker), 1, worker.current_tile);
+                EnsureLand(state, OwnerOf(worker), 1, worker.current_tile, worker);
         }
         foreach (var farmers in state.Farmers.Values)
         {

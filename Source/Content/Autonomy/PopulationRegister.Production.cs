@@ -1,3 +1,5 @@
+using System.Linq;
+using Cultiway.Core;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.FamilyFarming;
@@ -11,7 +13,24 @@ internal static partial class PopulationRegister
     internal static double StoredGrain(City city) => Local(city).Grain;
     internal static bool HasGrain(City city) => StoredGrain(city) >= 1;
 
-    /// <summary>家庭留在本地的成员继续持有原田契。只遍历存储段，不展开成员。</summary>
+    /// <summary>按住宅区块汇总托管家庭。只遍历存储段，不展开成员。</summary>
+    internal static void CountByBlock(City city, Dictionary<int, Administration.DistrictBlock> blocks)
+    {
+        if (blocks.Count == 0) return;
+        var center = city.getTile()?.zone?.id ?? -1;
+        if (!blocks.TryGetValue(center, out var first)) first = blocks.Values.OrderBy(b => b.Id).First();
+        int year = WorldCalendar.Year(World.world.getCurWorldTime());
+        foreach (var row in Local(city).Residents)
+        {
+            if (row.People <= 0) continue;
+            if (!blocks.TryGetValue(row.Domicile - 1, out var block)) block = first;
+            block.Residents += row.People;
+            block.Delegated += row.People;
+            if (year - row.Year >= row.Adult) block.Adults += row.People;
+        }
+    }
+
+    /// <summary>保留托管家庭的田契。</summary>
     internal static void IncludeOwners(City city, HashSet<long> owners)
     {
         foreach (var row in Local(city).Residents)

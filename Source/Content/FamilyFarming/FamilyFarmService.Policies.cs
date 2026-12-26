@@ -152,7 +152,7 @@ public static partial class FamilyFarmService
                         crop.data.grow_time = Math.Max(crop.data.grow_time, crop.component_wheat._current_level * crop.asset.growth_time);
             }
         }
-        state.NextExpansion.Clear(); state.Sites = null; state.InnerDirty = true; Save(city);
+        state.NextExpansion.Clear(); state.Sites.Clear(); state.InnerDirty = true; Save(city);
     }
 
     /// <summary>公有制仍用原版风车缓存，只补入切换前仍在田里的作物。</summary>
@@ -183,7 +183,9 @@ public static partial class FamilyFarmService
         var state = State(actor.city);
         var cells = (harvest ? actor.city.calculated_grown_wheat : actor.city.calculated_crops).Select(Cell);
         if (harvest) cells = cells.Concat(state.Data.Retiring.Keys);
+        var office = Administration.DistrictSettlement.Home(actor, out var local);
         WorldTile best = null; int distance = int.MaxValue;
+        bool foundLocal = false;
         foreach (int cell in cells.Distinct())
         {
             var tile = Tile(cell); var crop = tile.building;
@@ -194,8 +196,9 @@ public static partial class FamilyFarmService
             if (harvest ? crop.component_wheat == null || !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :
                 retired || !FamilyCropFertilizer.CanFertilize(crop)) continue;
             int value = Toolbox.SquaredDistTile(actor.current_tile, tile);
-            if (value >= distance) continue;
-            distance = value; best = tile;
+            bool nearby = office != null && local.Offices.TryGetValue(tile.zone.id, out var owner) && owner == office;
+            if (!nearby && foundLocal || nearby == foundLocal && value >= distance) continue;
+            foundLocal = nearby; distance = value; best = tile;
         }
         return best;
     }

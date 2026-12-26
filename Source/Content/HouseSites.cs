@@ -15,6 +15,8 @@ internal sealed class HouseSites
     private readonly City city;
     /// <summary>优先围绕已完工大厅，没有大厅时用篝火。</summary>
     private readonly WorldTile center;
+    /// <summary>村镇使用自己的聚落中心，县城才按城墙内外排序。</summary>
+    private readonly bool useWallArea, localPlan;
     /// <summary>本轮共用的城墙范围。</summary>
     private readonly Plots.WallPlacement walls;
     /// <summary>本轮共用的主街和专用道路检查。</summary>
@@ -41,10 +43,14 @@ internal sealed class HouseSites
 
     /// <summary>为本轮工作读取一次大厅、城墙和道路。</summary>
     /// <param name="city">正在安排建设的村庄。</param>
-    internal HouseSites(City city)
+    /// <param name="localCenter">本次安排新住宅的村中心。</param>
+    /// <param name="useWallArea">是否优先安排在城墙内。</param>
+    internal HouseSites(City city, WorldTile localCenter = null, bool useWallArea = true)
     {
         this.city = city;
-        center = city.getBuildingOfType(S_BuildingType.type_hall)?.current_tile ??
+        this.useWallArea = useWallArea;
+        localPlan = localCenter != null && city.hasCulture() && !Plots.HasHallHearth(city);
+        center = localCenter ?? city.getBuildingOfType(S_BuildingType.type_hall)?.current_tile ??
                  city.getBuildingOfType(S_BuildingType.type_bonfire)?.current_tile ?? city.getTile();
         walls = Plots.GetWallPlacement(city);
         access = new BuildingUpgradeRoads(city);
@@ -55,7 +61,7 @@ internal sealed class HouseSites
     /// <param name="footprint">住宅的全部占地。</param>
     internal int Area(WorldTile tile, BuildingFundament footprint)
     {
-        if (walls != null) return walls.Area(tile, footprint);
+        if (useWallArea && walls != null) return walls.Area(tile, footprint);
         if (center == null) return 0;
         int dx = Math.Max(Math.Abs(tile.x - footprint.left - center.x), Math.Abs(tile.x + footprint.right - center.x));
         int dy = Math.Max(Math.Abs(tile.y - footprint.bottom - center.y), Math.Abs(tile.y + footprint.top - center.y));
@@ -72,17 +78,35 @@ internal sealed class HouseSites
     internal Site Find(BuildingAsset asset, IEnumerable<TileZone> zones, WorldTile origin = null,
         Building retiring = null, bool isUpgrade = false, int maximumArea = 2)
     {
-        var bestRank = (area: maximumArea + 1, moved: true, removed: int.MaxValue,
+        var farmland = !isUpgrade && origin == null && Administration.DistrictGrowth.Active(city) != null &&
+            FamilyFarming.FamilyFarmService.IsPrivate(city) ? FamilyFarming.FamilyFarmService.State(city).Land : null;
+        var bestRank = (farm: true, area: maximumArea + 1, moved: true, removed: int.MaxValue,
             distance: double.MaxValue, id: int.MaxValue);
         WorldTile bestTile = null;
         var bestRoads = new List<(WorldTile tile, TopTileType surface)>();
         var bestRemovals = new List<Building>();
         var clearance = isUpgrade ? new BuildingUpgradeClearance(asset) : null;
+        var home = origin == null ? null : Administration.DistrictConstruction.Active(city)?.Districts.At(origin.zone.id);
         if (origin != null) Consider(origin);
-        if (bestRank.area == 0 && !bestRank.moved) return new Site(bestTile, bestRoads, bestRemovals);
-        foreach (var zone in zones)
-        foreach (var tile in zone.tiles)
-            if (tile != origin) Consider(tile);
+        if (!bestRank.moved && (localPlan || bestRank.area == 0)) return new Site(bestTile, bestRoads, bestRemovals);
+        // 复用原版文化的区块图案、格内位置和分散特性。厅火之邑仍按本地中心密集填充。
+        bool patterned = localPlan && city.hasSpecialTownPlans();
+        bool spread = localPlan && city.culture.hasTrait("buildings_spread");
+        var placement = localPlan ? city.getTilePlacementFromZone() : CityLayoutTilePlacement.Random;
+        foreach (var zone in spread ? zones.LoopRandom() : zones)
+        {
+            if (home != null && !home.Parts.Contains(zone.id)) continue;
+            if (patterned && !city.planAllowsToPlaceBuildingInZone(zone, center.zone)) continue;
+            if (localPlan)
+            {
+                var candidate = CityBehBuild.getTileBasedOnLayout(placement, zone, asset, city);
+                if (candidate != null && candidate != origin) Consider(candidate);
+                if (spread && bestTile != null && !bestRank.farm) break;
+                continue;
+            }
+            foreach (var tile in zone.tiles)
+                if (tile != origin) Consider(tile);
+        }
         return bestTile == null ? null : new Site(bestTile, bestRoads, bestRemovals);
 
         void Consider(WorldTile tile)
@@ -90,14 +114,23 @@ internal sealed class HouseSites
             if (tile.zone.city != city || !MayOccupy(tile.building, retiring, clearance)) return;
             int area = Area(tile, asset.fundament);
             bool moved = tile != origin;
-            if (area > bestRank.area || area > maximumArea || area == bestRank.area && !bestRank.moved && moved)
+            if (area > maximumArea || !bestRank.farm && (area > bestRank.area ||
+                area == bestRank.area && !bestRank.moved && moved))
                 return;
             // 先按最有利的临街情况筛掉过远地块，再检查周围道路和整块地基。
             double distance = center == null ? 0 : Math.Sqrt(Toolbox.SquaredDistTile(center, tile));
-            var rank = (area, moved, removed: 0, distance: distance - CityStreetPlanner.LocalStreetBonus, id: tile.tile_id);
+            var rank = (farm: false, area, moved, removed: 0, distance: distance - CityStreetPlanner.LocalStreetBonus, id: tile.tile_id);
             if (rank.CompareTo(bestRank) >= 0) return;
             rank.distance = distance + CityStreetPlanner.HouseRoadAdjustment(tile, asset.fundament, city);
             if (rank.CompareTo(bestRank) >= 0 || !Fits(tile, asset, retiring, clearance)) return;
+            // 新建住宅先用不占田的位置。没有其他合法地基时保留原有收割、迁田流程。
+            if (farmland?.Count > 0)
+            {
+                var f = asset.fundament;
+                for (int y = tile.y - f.bottom; y <= tile.y + f.top && !rank.farm; y++)
+                for (int x = tile.x - f.left; x <= tile.x + f.right; x++)
+                    if (farmland.ContainsKey(y * MapBox.width + x)) { rank.farm = true; break; }
+            }
             rank.removed = obstacles.Count;
             if (rank.CompareTo(bestRank) >= 0) return;
             bestRank = rank;

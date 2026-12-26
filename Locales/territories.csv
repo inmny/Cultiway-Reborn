@@ -31,3 +31,10 @@ Cultiway.Territories.Cancel,取消,Cancel
 Cultiway.Territories.Renamed,地区名称已改为“{0}”。,Region renamed to {0}.
 Cultiway.UI.WindowRegionName Title,编辑地区名称,Rename region
 Cultiway.UI.WindowRegionName Title Description,修改地区名称并保存到当前世界。,Edit a region name and save it with the world.
+cultiway_war_fog_layer,战争迷雾,Fog of war
+cultiway_war_fog_layer_description,点击领土选择观察国。按住 Shift 点击未知区可指定探索方向。,Click land to observe a kingdom. Shift-click unknown land to guide exploration.
+cultiway_district_layer,行政区划,Administrative districts
+cultiway_district_layer_description,按村、镇、县查看已启用行政区划的国家。,View village and town or county borders where administration is enabled.
+Cultiway.District.Village,村,Village
+Cultiway.District.Town,镇,Town
+Cultiway.District.County,县,County

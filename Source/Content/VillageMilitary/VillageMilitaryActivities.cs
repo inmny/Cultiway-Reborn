@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.VillageMilitary;
 
 /// <summary>村庄小队的例行勤务、整军命令与固定方格阵列，战斗群组继续使用原版 Army。</summary>
-public static class VillageMilitaryActivities
+public static partial class VillageMilitaryActivities
 {
     /// <summary>村庄小队协调群组编号。</summary>
     public const string ProviderId = "cultiway.village.squad";
@@ -76,13 +76,13 @@ public static class VillageMilitaryActivities
     /// <param name="actor">本次尝试参加的人物。</param>
     /// <param name="city">所属村庄。</param>
     /// <param name="ordered">是否执行明确军令或紧急防卫。</param>
-    private static bool Eligible(Actor actor, City city, bool ordered) => actor != null && actor.city == city &&
+    private static bool Eligible(Actor actor, City city, bool ordered, WorldTile response = null) => actor != null && ModClass.I.SubWorldManager?.IsAway(actor) != true && actor.city == city &&
         actor.army == city.army && VillageDutyService.CanPerformMilitaryDuty(actor, ordered) &&
         !actor.is_inside_boat && !actor.isInsideSomething() && !actor.isHungry() &&
         !ControllableUnit.isControllingUnit(actor) && !ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
         Cultiway.Core.Pathfinding.PortalManager.GetRequest(actor) == null && actor.ai.task?.flag_boat_related != true &&
-        (!ordered || MilitaryTarget(city)?.isSameIsland(actor.current_tile) == true);
+        (!ordered || (response ?? MilitaryTarget(city))?.isSameIsland(actor.current_tile) == true);
 
     /// <summary>配置与现有协调工作对应的长期席位。</summary>
     /// <param name="id">行动定义编号。</param>
@@ -103,14 +103,16 @@ public static class VillageMilitaryActivities
     /// <param name="data">该村现有编制。</param>
     public static void Update(City city, VillageMilitaryData data)
     {
-        bool ordered = IsOrdered(city);
+        bool national = National(city, data);
+        Respond(city, data, national);
         double now = World.world.getCurWorldTime();
         // 新建或迁移中的城可能先收到警报，随后才得到中心地块。
-        int target = ordered ? MilitaryTarget(city)?.tile_id ?? -1 : -1;
+        int target = national ? MilitaryTarget(city)?.tile_id ?? -1 : -1;
         if (target != data.MilitaryTarget) { data.MilitaryTarget = target; data.OrderRevision++; }
         foreach (var squad in data.Squads)
         {
-            var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Eligible(a, city, ordered)).ToList();
+            bool ordered = national || squad.Response != null;
+            var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Eligible(a, city, ordered, squad.Response)).ToList();
             var leader = members.FirstOrDefault(a => a.id == squad.Commander);
             if (leader == null) { members.Sort(MilitaryMeritService.Compare); leader = members.FirstOrDefault(); }
             if (leader == null) { VillageMilitaryService.Cancel(squad); continue; }
@@ -154,24 +156,46 @@ public static class VillageMilitaryActivities
     {
         if (ordered)
         {
-            return MilitaryTarget(city);
+            return squad.Response ?? MilitaryTarget(city);
         }
+        var state = VillageMilitaryService.FindCachedState(city.id);
+        bool guarded = state?.DistrictArmy == true;
+        bool Assigned(WorldTile point) => !guarded ||
+            point?.zone != null && state.Local.Owners.TryGetValue(point.zone.id, out var village) &&
+            state.Districts.Guards.TryGetValue(village.Id, out int id) && id == squad.Id;
         var center = city.getTile() ?? leader.current_tile;
+        // 巡逻以本队守区为起点。联防时轮换驻地，不把所有小队派往同一个城心。
+        if (guarded && squad.Routine != 0)
+        {
+            int seen = 0;
+            foreach (var pair in state.Districts.Guards)
+            {
+                if (pair.Value != squad.Id || state.Districts.Get(pair.Key) is not { } area ||
+                    area.Parts.Count == 0 || Randy.randomInt(0, ++seen) != 0) continue;
+                int zoneId = squad.Routine == 1 ? area.Parts[Randy.randomInt(0, area.Parts.Count)] : area.Center;
+                var zone = World.world.zone_calculator.getZoneByID(zoneId);
+                if (zone?.city == city) center = zone.centerTile;
+            }
+        }
         if (squad.Routine == 0)
         {
             var barracks = city.buildings.Where(b => b.asset.type == "type_barracks" && b.isUsable() &&
-                !b.isUnderConstruction() && !b.isAbandoned() && b.current_tile.isSameIsland(leader.current_tile))
+                !b.isUnderConstruction() && !b.isAbandoned() && Assigned(b.current_tile) && b.current_tile.isSameIsland(leader.current_tile))
                 .OrderBy(b => Toolbox.SquaredDistTile(leader.current_tile, b.current_tile)).FirstOrDefault();
             if (barracks == null) return null;
             center = barracks.current_tile;
         }
-        int radius = !ordered && squad.Routine == 1 ? 18 : 8;
+        int radius = guarded ? Config.CITY_ZONE_SIZE / 2 : squad.Routine == 1 ? 18 : 8;
         for (int i = 0; i < 16; i++)
         {
             var tile = World.world.GetTile(center.x + Randy.randomInt(-radius, radius + 1), center.y + Randy.randomInt(-radius, radius + 1));
-            if (tile != null && tile.zone?.city == city && RailTrackRoutePlanner.IsSafeGround(tile) &&
+            if (tile != null && tile.zone?.city == city && Assigned(tile) && RailTrackRoutePlanner.IsSafeGround(tile) &&
                 (tile.building == null || tile.building.asset.flora) && tile.isSameIsland(leader.current_tile)) return tile;
         }
+        if (guarded && center.zone?.city == city && Assigned(center))
+            foreach (var tile in center.zone.tiles)
+                if (RailTrackRoutePlanner.IsSafeGround(tile) && (tile.building == null || tile.building.asset.flora) &&
+                    tile.isSameIsland(leader.current_tile)) return tile;
         return squad.Routine == 0 ? null : leader.current_tile;
     }
 
@@ -228,17 +252,17 @@ public static class VillageMilitaryActivities
         {
             if (!Resolve(cityId, squadId, out var city, out var squad)) return;
             foreach (long id in squad.Members.Keys)
-                if (World.world.units.get(id) is { } a && Eligible(a, city, squad.Ordered)) output.Add(new CoordinationCandidate(a, 0));
+                if (World.world.units.get(id) is { } a && Eligible(a, city, squad.Ordered, squad.Response)) output.Add(new CoordinationCandidate(a, 0));
         }
         /// <inheritdoc />
         public bool IsParticipantValid(in CoordinatedActivityView activity, in CoordinationParticipantView participant, Actor actor)
-            => Resolve(cityId, squadId, out var city, out var squad) && squad.Members.ContainsKey(actor.id) && Eligible(actor, city, squad.Ordered);
+            => Resolve(cityId, squadId, out var city, out var squad) && squad.Members.ContainsKey(actor.id) && Eligible(actor, city, squad.Ordered, squad.Response);
         /// <inheritdoc />
         public void OnStageChanged(in CoordinationUpdateContext context) => Refresh(context.Controller);
         /// <inheritdoc />
         public CoordinationSessionResult Update(in CoordinationUpdateContext context)
         {
-            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != IsOrdered(city) ||
+            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != (squad.Response != null || National(city, VillageMilitaryService.Get(city))) ||
                 squad.OrderRevision != VillageMilitaryService.Get(city).OrderRevision ||
                 !squad.Ordered && (!VillageDutyService.IsWorkMonth(city) || context.Now >= squad.NextRoutine)) return CoordinationSessionResult.Complete;
             Refresh(context.Controller);
@@ -279,7 +303,7 @@ public static class VillageMilitaryActivities
             var leader = World.world.units.get(squad.DutyLeader);
             if (leader == null || !leader.isAlive()) return;
             var data = VillageMilitaryService.Get(city);
-            var armyLeader = squad.Ordered ? city.army?.getCaptain() : null;
+            var armyLeader = squad.Ordered && squad.Response == null ? city.army?.getCaptain() : null;
             var anchor = armyLeader != null && Eligible(armyLeader, city, true) ? armyLeader : leader;
             var target = World.world.tiles_list[squad.TargetTile];
             if (!squad.Ordered && squad.Routine == 1 && Toolbox.SquaredDistTile(leader.current_tile, target) < 4)
@@ -287,9 +311,9 @@ public static class VillageMilitaryActivities
             Vector2 direction = (Vector2)target.posV3 - anchor.current_position;
             if (direction.sqrMagnitude > 2)
             {
-                if (squad.Ordered) data.ArmyHeading = direction; else squad.Heading = direction;
+                if (armyLeader != null) data.ArmyHeading = direction; else squad.Heading = direction;
             }
-            Vector2 heading = squad.Ordered ? data.ArmyHeading : squad.Heading;
+            Vector2 heading = armyLeader != null ? data.ArmyHeading : squad.Heading;
             int leaderSlot = squad.Members.TryGetValue(leader.id, out int value) ? value : 0;
             var occupied = new HashSet<int>();
             foreach (var p in controller.View.Participants)

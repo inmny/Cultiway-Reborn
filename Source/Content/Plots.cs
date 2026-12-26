@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ai.behaviours;
 using Cultiway.Abstract;
+using Cultiway.Content.Administration;
 using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
@@ -505,8 +506,10 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <param name="plan">共同规划的水面和道路。</param>
     private static void BuildStoneWallMoat(City city, (HashSet<WorldTile> water, HashSet<WorldTile> roads) plan)
     {
+        var state = DistrictConstruction.Active(city);
         foreach (var tile in plan.roads)
         {
+            if (!DistrictConstruction.WallZone(state, tile.zone)) continue;
             if (tile.IsWater())
                 MapAction.terraformMain(tile, TileLibrary.soil_low, TerraformLibrary.water_fill);
             if (!RoadConstruction.IsRoad(tile)) MapAction.createRoadTile(tile);
@@ -514,6 +517,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         }
         foreach (var tile in plan.water)
         {
+            if (!DistrictConstruction.WallZone(state, tile.zone)) continue;
             if (tile.Type != TileLibrary.shallow_waters && !RoadConstruction.IsRoad(tile))
                 MapAction.terraformMain(tile, TileLibrary.shallow_waters, TerraformLibrary.water_fill);
         }
@@ -824,14 +828,23 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <param name="stage">已建成的城墙阶段。</param>
     private static void ReviewOldWalls(City city, int stage)
     {
-        // 有护城河的城墙按开挖前的地形修筑，在下次城墙工程清除护城河后再重算。
-        if (IsMoatActive(city)) return;
         var recorded = GetWallFootprint(city);
         if (recorded.Count == 0) return;
 
         float now = UnityEngine.Time.realtimeSinceStartup;
         if (nextWallReview.TryGetValue(city.id, out float next) && now < next) return;
         nextWallReview[city.id] = now + WallReviewInterval;
+        // 只处理本城筑墙工程留下的墙线，避免旧县治在外围村庄留下城墙。
+        var state = DistrictConstruction.Active(city);
+        if (state != null && state.Local.Owners.Count > 0 && recorded.Any(id =>
+            (uint)id < (uint)World.world.tiles_list.Length && World.world.tiles_list[id] is { } t &&
+            t.zone?.city == city && t.top_type?.wall == true && !DistrictConstruction.WallZone(state, t.zone)))
+        {
+            ClearCityWalls(city);
+            return;
+        }
+        // 有护城河时不按开挖后的岸线判断残墙。
+        if (IsMoatActive(city)) return;
         if (GetInnerBounds(city) is not { } inner) return;
 
         var context = WallShapeHelper.CreateContext(city);
@@ -1004,6 +1017,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
 
     private static void PlaceTower(WorldTile tile, BuildingAsset asset)
     {
+        if (!Administration.DistrictConstruction.Fits(tile.zone.city, asset, tile)) return;
         if (!CityBuildingSpacing.Fits(tile, asset, wallTower: true)) return;
         var tower = World.world.buildings.addBuilding(asset, tile);
         if (tower != null)
@@ -1049,7 +1063,8 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <returns>选择了城墙结构时返回真。</returns>
     private static bool HasCityWalls(City city)
     {
-        return city != null && city.hasCulture() && city.culture.hasTrait(CultureTraits.CityWallsId);
+        return city != null && city.hasCulture() && city.culture.hasTrait(CultureTraits.CityWallsId)
+               && DistrictConstruction.CanWall(city);
     }
 
     /// <summary>判断城市文化是否选择了护城河结构。</summary>
@@ -1057,7 +1072,8 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <returns>选择了护城河时返回真。</returns>
     private static bool HasMoat(City city)
     {
-        return city != null && city.hasCulture() && city.culture.hasTrait(CultureTraits.MoatId);
+        return city != null && city.hasCulture() && city.culture.hasTrait(CultureTraits.MoatId)
+               && DistrictConstruction.CanWall(city);
     }
 
     /// <summary>按当前城墙阶段返回本次发起所需的大厅等级。</summary>
@@ -1208,9 +1224,16 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     public static void TryScheduleHumanWall(City city)
     {
         if (city?.data == null) return;
+        if (DistrictConstruction.Active(city) is { } state && state.Local.Owners.Count == 0) return;
+        if (!DistrictConstruction.CanWall(city))
+        {
+            if (GetWallStage(city) > WALL_STAGE_NONE || IsMoatActive(city)) ClearCityWalls(city);
+            return;
+        }
         TryUpdateCityMoat(city);
         int stage = GetWallStage(city);
         if (stage > WALL_STAGE_NONE) ReviewOldWalls(city, stage);
+        if (stage != GetWallStage(city)) return;
         if (!UsesTimedWallSchedule(city) || stage >= WALL_STAGE_FORTRESS) return;
 
         Actor initiator = city.leader;
@@ -1421,6 +1444,11 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <summary>篝火（城市核心）是否在内墙 bounds 矩形内。用于检测"篝火迁到新区域"以触发城墙重置。</summary>
     private static bool BonfireInBounds(City city, WallShapeHelper.Bounds b)
     {
+        if (DistrictConstruction.Active(city)?.Districts.Root() is { Level: 2 } county)
+        {
+            var center = World.world.zone_calculator.getZoneByID(county.Center).centerTile;
+            return System.Math.Abs(center.x - b.cx) <= b.hx && System.Math.Abs(center.y - b.cy) <= b.hy;
+        }
         var bonfire = city?.getBuildingOfType("type_bonfire");
         if (bonfire?.current_tile == null) return false;
         var t = bonfire.current_tile;

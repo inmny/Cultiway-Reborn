@@ -152,7 +152,7 @@ internal static partial class PopulationRegister
             {
                 Nutrition = SimGlobals.m.nutrition_start_level_baby,
                 Year = year, Adult = lineage.Adult, Lifespan = lineage.Lifespan, Species = lineage.Species,
-                Subspecies = lineage.Subspecies, Clan = lineage.Clan, Home = lineage.Home > 0 ? lineage.Home : 0,
+                Subspecies = lineage.Subspecies, Clan = lineage.Clan, Domicile = lineage.Domicile, Home = lineage.Home > 0 ? lineage.Home : 0,
                 Forms = form == null ? null : new[] { form }, Seed = Mix(father, mother, book.Month) | 1u
             };
             child.Grow(count);

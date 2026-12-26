@@ -47,7 +47,48 @@ internal static class TerritoryMapOverlay
     /// <param name="color">输出填色或边线颜色。</param>
     internal static void Render(WorldTile tile, ref Color32 color)
     {
-        Snapshot view = Volatile.Read(ref snapshot);
+        Paint(Volatile.Read(ref snapshot), tile, ref color);
+    }
+
+    private static Snapshot districts = new(0);
+    private static int publishedLevel = -1;
+    private static float nextCheck;
+
+    /// <summary>仅在当前图层可见时，把行政归属转成与手绘地区相同的不可变快照。</summary>
+    internal static bool PublishDistricts()
+    {
+        int level = AssetManager.options_library.get(MapModes.Districts.toggle_name).data.intVal;
+        if (publishedLevel == level && Time.unscaledTime < nextCheck) return false;
+        var view = new Snapshot(World.world.zone_calculator.zones.Count);
+        int id = 0;
+        foreach (var city in World.world.cities.list)
+        {
+            var data = VillageMilitary.VillageMilitaryService.FindCachedState(city.id);
+            if (data?.Policy.Administration.Enabled != true || data.Local.Month < 0 || !city.isAlive()) continue;
+            foreach (var region in data.Districts.MapRegions(city.name, level))
+            {
+                var tint = palette[id++ % palette.Length];
+                foreach (var village in region.villages)
+                foreach (int block in village.Parts)
+                {
+                    if ((uint)block >= (uint)view.Ids.Length || World.world.zone_calculator.getZoneByID(block).city != city) continue;
+                    view.Ids[block] = id;
+                    view.Colors[block] = tint;
+                }
+            }
+        }
+        publishedLevel = level;
+        nextCheck = Time.unscaledTime + 2f;
+        Volatile.Write(ref districts, view);
+        return true;
+    }
+
+    /// <summary>行政区和手绘地区各自持有颜色，共用绘制规则。</summary>
+    internal static void RenderDistricts(WorldTile tile, ref Color32 color) =>
+        Paint(Volatile.Read(ref districts), tile, ref color);
+
+    private static void Paint(Snapshot view, WorldTile tile, ref Color32 color)
+    {
         TileZone zone = tile.zone;
         if ((uint)zone.id >= (uint)view.Ids.Length || view.Ids[zone.id] == 0)
         {
@@ -71,6 +112,8 @@ internal static class TerritoryMapOverlay
     /// <summary>换世界后立即移除旧颜色。</summary>
     internal static void Clear()
     {
+        publishedLevel = -1;
+        Volatile.Write(ref districts, new Snapshot(0));
         Volatile.Write(ref snapshot, new Snapshot(0));
         Revision++;
     }

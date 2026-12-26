@@ -251,7 +251,8 @@ internal static partial class PopulationRegister
         if (actor.hasPlot() || actor.citizen_job != null) return Hold.Job;
         if (KeepsRole(actor)) return Hold.Role;
         if (WorldObjectSaveService.BlockedBy(extension) != null) return Hold.Record;
-        if (Interrupted(actor, archiving: true) || ActorActionControl.IsBusy(actor.id) || ModClass.I.SubWorldManager?.IsAway(actor) == true ||
+        if (Interrupted(actor, archiving: true) || Administration.DistrictGrowth.IsChief(actor) ||
+            actor.ai.job == ActorJobs.Survey || actor.ai.job == ActorJobs.SettleDistrict || ActorActionControl.IsBusy(actor.id) || ModClass.I.SubWorldManager?.IsAway(actor) == true ||
             actor.isInsideSomething() && (!actor.is_inside_building || actor.inside_building?.asset.housing_slots <= 0)) return Hold.Busy;
         actor.data.get(OriginKey, out long original, 0L);
         if (original != 0 && city.id != original)

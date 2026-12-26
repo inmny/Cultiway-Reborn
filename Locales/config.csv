@@ -53,3 +53,7 @@ AURA_ENABLED,启用光晕效果
 PARTICLE_ENABLED,启用元素粒子效果
 INDICATOR_ENABLED,启用境界标识
 BREAKTHROUGH_VISUAL_ENABLED,启用突破异象
+DEFAULT_DISTRICTS,默认启用县镇村
+DEFAULT_DISTRICTS Description,首次读取未指定军制的国家时启用行政分区。已单独设置的国家沿用存档。切换后重新载入世界生效。
+DEFAULT_OPEN_BORDERS,默认开放边境
+DEFAULT_OPEN_BORDERS Description,首次读取未指定政策的国家时向已接触的友方分享本国直接视野。切换后重新载入世界生效。

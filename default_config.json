@@ -1,6 +1,16 @@
 {
     "GeneralSettings": [
         {
+            "Id": "DEFAULT_DISTRICTS",
+            "Type": "SWITCH",
+            "BoolVal": false
+        },
+        {
+            "Id": "DEFAULT_OPEN_BORDERS",
+            "Type": "SWITCH",
+            "BoolVal": false
+        },
+        {
             "Id": "LIMIT_PLANT_NATURAL_SPAWN",
             "Type": "SWITCH",
             "BoolVal": false,

@@ -72,7 +72,8 @@ public static class VillageDutyService
     /// <summary>抢收可取消非生活类室内事务，仍保留战斗、运输和玩家命令。</summary>
     /// <param name="actor">准备返岗的人物。</param>
     /// <param name="allowInsideBuilding">仅供抢收召回室内制作等非生活事务，其他入口仍等待人物出屋。</param>
-    public static bool CanChangeAssignment(Actor actor, bool allowInsideBuilding) => actor.isAlive() && !actor.isFighting() &&
+    public static bool CanChangeAssignment(Actor actor, bool allowInsideBuilding) => actor.isAlive() &&
+        ModClass.I.SubWorldManager?.IsAway(actor) != true && !actor.isFighting() &&
         !Core.ActorAI.MainWorldActorTasks.Instance.Owns(actor) &&
         !actor.is_inside_boat && (allowInsideBuilding || !actor.isInsideSomething()) && !ControllableUnit.isControllingUnit(actor) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&

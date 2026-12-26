@@ -7,7 +7,8 @@ from run import HERE, ROOT, dev, digest, read, write
 
 
 SCENES = ('urban-1', 'urban-2', 'worlds', 'routes', 'people', 'rail', 'battle', 'train',
-          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water', 'terrain', 'exposure', 'settlement')
+          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water', 'terrain', 'exposure', 'settlement',
+          'districts', 'exploration')
 FIXTURES = ROOT / 'Scripts/WorldSaveTests/Fixtures'
 
 

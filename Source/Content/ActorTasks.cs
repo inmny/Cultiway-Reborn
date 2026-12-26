@@ -28,7 +28,11 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor ExecuteCollectiveProject  { get; private set; }
     /// <summary>认领并执行能够抢占普通工作的应急集体工程。</summary>
     public static BehaviourTaskActor ExecuteEmergencyCollectiveProject { get; private set; }
-    /// <summary>执行角色已经接受的通用多人协调行动。</summary>
+    /// <summary>从探索前沿选择未查明的方向。</summary>
+    public static BehaviourTaskActor Survey { get; private set; }
+    /// <summary>家庭按实际路线迁往新驻地。</summary>
+    public static BehaviourTaskActor SettleDistrict { get; private set; }
+    /// <summary>多人协作任务。</summary>
     public static BehaviourTaskActor CoordinatedActivity { get; private set; }
     public static BehaviourTaskActor StudyMagicWeb             { get; private set; }
     public static BehaviourTaskActor StudyMagicScroll          { get; private set; }
@@ -138,6 +142,12 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         ExecuteEmergencyCollectiveProject.addBeh(new BehEndJob());
         ExecuteEmergencyCollectiveProject.setIcon("ui/Icons/iconWarning");
 
+        Survey.addBeh(new Exploration.BehSurvey());
+        Survey.addBeh(new BehEndJob());
+        Survey.setIcon("ui/Icons/iconShowTasks");
+        SettleDistrict.addBeh(new Administration.BehSettleDistrict());
+        SettleDistrict.addBeh(new BehEndJob());
+        SettleDistrict.setIcon("ui/Icons/iconShowTasks");
         CoordinatedActivity.addBeh(new BehCoordinatedActivity());
         CoordinatedActivity.addBeh(new BehEndJob());
         CoordinatedActivity.setIcon("ui/Icons/iconShowTasks");

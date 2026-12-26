@@ -30,10 +30,11 @@ internal static class PatchBuilding
         }
 
         var atlas = __instance.asset.atlas_asset;
-        if (atlas == null || atlas._dictionary_sprites == null || atlas._atlas == null || atlas._atlas.texture == null)
+        // 首次染色或清空图集后，原版会在 checkBounds 中创建第一张纹理。
+        if (atlas == null || atlas._dictionary_sprites == null || atlas._atlas == null ||
+            (atlas._atlas.textures.Count > 0 && atlas._atlas.texture == null))
         {
             __result = pMainSprite;
-            __instance.last_main_sprite = pMainSprite;
             return false;
         }
 
@@ -145,7 +146,8 @@ internal static class PatchBuilding
     /// <param name="building">需要检查的建筑。</param>
     private static void ClearWallsIfBonfire(Building building)
     {
-        if (building?.asset?.type == "type_bonfire" && building.city != null)
+        if (building?.asset?.type == "type_bonfire" && building.city != null &&
+            Cultiway.Content.Administration.DistrictConstruction.Active(building.city) == null)
             Plots.ClearCityWalls(building.city);
     }
 
@@ -181,6 +183,11 @@ internal static class PatchBuilding
         if (!__instance.asset.city_building || city == null || !__instance.canBeUpgraded()) return true;
         var target = AssetManager.buildings.get(__instance.asset.upgrade_to);
         if (target == null) return true;
+        if (!Cultiway.Content.Administration.DistrictConstruction.Allowed(city, target))
+        {
+            __result = false;
+            return false;
+        }
 
         var origin = __instance.current_tile;
         var site = origin;
@@ -273,6 +280,7 @@ internal static class PatchBuilding
         BuildingUpgradeClearance clearance, HashSet<Building> obstacles = null)
     {
         var city = upgrading.city;
+        if (!Cultiway.Content.Administration.DistrictConstruction.Fits(city, target, anchor)) return false;
         bool hall = target.type == S_BuildingType.type_hall;
         bool moving = anchor != upgrading.current_tile;
         bool resized = !HasSameFootprint(upgrading.asset, target);

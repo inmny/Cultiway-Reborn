@@ -74,6 +74,7 @@ internal static class IntercityRoads
     internal static IEnumerable<(City from, City to, int[] tiles)> OfficialRoutes()
     {
         Bind();
+        foreach (var route in WagonTransportSystem.TradeRoutes(local: true)) yield return route;
         foreach (var pair in corridors.ToArray())
             if (World.world.cities.get(pair.Key) is { } from && World.world.cities.get(pair.Value.Destination) is { } to)
                 yield return (from, to, pair.Value.Tiles);

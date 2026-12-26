@@ -86,6 +86,7 @@ internal static class RailwayTradeService
         => World.world.buildings.getSimpleList().Where(b => b.asset == Buildings.TrainStation && b.isNormal() &&
             b.city != null && b.city != home.city && KingdomPolicyService.AllowsLogistics(b.kingdom) &&
             RailTrackRoutePlanner.HasPermission(home.kingdom, b.kingdom) &&
+            Exploration.SightSystem.CanStartTrade(home.kingdom, b.kingdom) &&
             RailwayRouteService.Find(home.id, b.id, country, false, length) != null &&
             RailwayRouteService.Find(b.id, home.id, country, false, length) != null);
 

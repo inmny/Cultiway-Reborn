@@ -14,6 +14,39 @@ internal sealed class FamilyFarmSites
     /// <summary>不同田块尺寸各自的候选与进度，供全村家庭共用。</summary>
     private readonly Dictionary<(int width, int height), Search> searches = new();
 
+    /// <summary>在一个区块内居中或贴边摆放整田，保持农户指定的长宽。</summary>
+    internal static IEnumerable<(int x, int y)> InZone(int x, int y, int width, int height)
+    {
+        int dx = Config.CITY_ZONE_SIZE - width, dy = Config.CITY_ZONE_SIZE - height;
+        if (dx < 0 || dy < 0) yield break;
+        for (int i = 0; i <= dx; i++)
+        for (int j = 0; j <= dy; j++)
+            yield return (x + i, y + j);
+    }
+
+    /// <summary>常规田网落空时，轮流检查最多四个本地区块。地格间隔仍由原来的整田检查决定。</summary>
+    internal IEnumerable<(int x, int y)> LocalSites(List<int> parts, int width, int height)
+    {
+        if (width > Config.CITY_ZONE_SIZE || height > Config.CITY_ZONE_SIZE) yield break;
+        var search = ForSize(width, height);
+        int budget = 16;
+        for (int i = 0; i < Math.Min(4, parts.Count); i++)
+        {
+            if (search.Zone >= parts.Count) search.Zone = 0;
+            var zone = World.world.zone_calculator.getZoneByID(parts[search.Zone]);
+            int index = 0;
+            foreach (var position in InZone(zone.x * Config.CITY_ZONE_SIZE, zone.y * Config.CITY_ZONE_SIZE, width, height))
+            {
+                if (index++ < search.Offset) continue;
+                if (budget-- == 0) yield break;
+                search.Offset = index;
+                yield return position;
+            }
+            search.Offset = 0;
+            search.Zone++;
+        }
+    }
+
     /// <summary>一种尺寸的有序候选，不保存到世界存档。</summary>
     private sealed class Search
     {
@@ -21,6 +54,8 @@ internal sealed class FamilyFarmSites
         internal List<(int x, int y)> Positions;
         /// <summary>下一次继续检查的位置。</summary>
         internal int Cursor;
+        /// <summary>当前检查的本地区块和区块内位置。</summary>
+        internal int Zone, Offset;
     }
 
     /// <summary>建立当前城区的找地进度。</summary>
@@ -39,16 +74,21 @@ internal sealed class FamilyFarmSites
         Math.Max(Bounds.cx - Bounds.hx - (plot.X + plot.Width - 1), plot.X - Bounds.cx - Bounds.hx),
         Math.Max(Bounds.cy - Bounds.hy - (plot.Y + plot.Height - 1), plot.Y - Bounds.cy - Bounds.hy)));
 
-    /// <summary>每次最多检查十六个候选，随后从原位置继续，不重复从城心扫描。</summary>
-    /// <param name="width">本次田块宽度。</param>
-    /// <param name="height">本次田块高度。</param>
-    internal IEnumerable<(int x, int y)> Next(int width, int height)
+    /// <summary>田网和本地区块按相同尺寸分别记录进度。</summary>
+    private Search ForSize(int width, int height)
     {
         if (!searches.TryGetValue((width, height), out var search))
         {
             search = new Search { Positions = Arrange(width, height) };
             searches.Add((width, height), search);
         }
+        return search;
+    }
+
+    /// <summary>每次最多检查十六个候选，随后从原位置继续，不重复从城心扫描。</summary>
+    internal IEnumerable<(int x, int y)> Next(int width, int height)
+    {
+        var search = ForSize(width, height);
         for (int n = 0, count = Math.Min(16, search.Positions.Count); n < count; n++)
         {
             if (search.Cursor >= search.Positions.Count) search.Cursor = 0;
@@ -57,7 +97,7 @@ internal sealed class FamilyFarmSites
     }
 
     /// <summary>旧田释放后优先重新利用靠近城区的空位。</summary>
-    internal void Reset() { foreach (var search in searches.Values) search.Cursor = 0; }
+    internal void Reset() { foreach (var search in searches.Values) search.Cursor = search.Zone = search.Offset = 0; }
 
     /// <summary>矩形宽高各加一格作为排列步长，再按城区距离排列。</summary>
     /// <param name="width">田块宽度。</param>

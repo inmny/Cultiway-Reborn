@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using ai.behaviours;
 using Cultiway.Content;
+using Cultiway.Content.Administration;
 using HarmonyLib;
 using strings;
 
@@ -131,6 +132,7 @@ internal static class PatchCityBehBuild
     [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.tryToBuild))]
     private static bool BuildHouseOrder(City pCity, BuildingAsset pBuildingAsset, ref Building __result)
     {
+        if (!DistrictConstruction.Allowed(pCity, pBuildingAsset)) return false;
         if (pBuildingAsset.type != S_BuildingType.type_house) return true;
         __result = HouseRenewal.NeedsPermit(pCity, pBuildingAsset)
             ? HouseRenewal.Resume(pCity, pBuildingAsset)
@@ -157,6 +159,9 @@ internal static class PatchCityBehBuild
     private static void CheckHallHearthSpacing(WorldTile pTile, BuildingAsset pNewBuildingAsset,
         City pCity, BuildPlacingType pType, ref bool __result)
     {
+        if (__result && pType == BuildPlacingType.New && pCity != null && pNewBuildingAsset.city_building &&
+            !pNewBuildingAsset.flora)
+            __result = DistrictConstruction.Fits(pCity, pNewBuildingAsset, pTile);
         if (__result && pType == BuildPlacingType.New && !pNewBuildingAsset.flora && Plots.HasHallHearth(pCity))
             __result = CityBuildingSpacing.Fits(pTile, pNewBuildingAsset);
     }
@@ -255,17 +260,38 @@ internal static class PatchCityBehBuild
         if (zones.Count == 0) return null;
         double centerX = city.zones.Average(zone => (double)zone.centerTile.x);
         double centerY = city.zones.Average(zone => (double)zone.centerTile.y);
+        var state = DistrictConstruction.Active(city);
+        var served = state == null ? null : DistrictConstruction.Served(city, state, asset.type);
+        // 相邻独立村也要留出间距，每轮选址只收集一次邻城篝火。
+        var neighbours = state == null ? null : World.world.cities.list
+            .Where(c => c != city && c.isAlive() && c.hasBuildingType(asset.type, false))
+            .SelectMany(c => c.getBuildingListOfType(asset.type))
+            .Where(b => b.isUsable() && b.current_tile != null).Select(b => b.current_tile).ToList();
         double bestDistance = double.PositiveInfinity;
         WorldTile selected = null;
         foreach (var zone in zones)
-        foreach (var tile in zone.tiles)
         {
-            double dx = tile.x - centerX;
-            double dy = tile.y - centerY;
-            double distance = dx * dx + dy * dy;
-            if (distance >= bestDistance || !CityBehBuild.isGoodTileForBuilding(tile, asset, city)) continue;
-            bestDistance = distance;
-            selected = tile;
+            if (state != null && state.Local.Owners.Count > 0)
+            {
+                if (!state.Local.Owners.TryGetValue(zone.id, out var village)) continue;
+                var manager = state.Districts.Manager(village);
+                if (served.Contains(manager.Id)) continue;
+                var center = World.world.zone_calculator.getZoneByID(manager.Center).centerTile;
+                centerX = center.x;
+                centerY = center.y;
+            }
+            foreach (var tile in zone.tiles)
+            {
+                double dx = tile.x - centerX;
+                double dy = tile.y - centerY;
+                double distance = dx * dx + dy * dy;
+                if (distance >= bestDistance || state != null &&
+                    (!DistrictConstruction.FireFits(city, state, tile) ||
+                     neighbours.Any(t => !AdministrationRules.FarEnough(tile.x - t.x, tile.y - t.y))) ||
+                    !CityBehBuild.isGoodTileForBuilding(tile, asset, city)) continue;
+                bestDistance = distance;
+                selected = tile;
+            }
         }
         return selected;
     }
@@ -299,7 +325,8 @@ internal static class PatchCityBehBuild
         hallHearthPlacementAsset = null;
         hallHearthMinimumPlacementTier = -1;
         hallHearthWalls = null;
-        if (__result == null && pBuildingAsset.type == S_BuildingType.type_hall)
+        if (__result == null && pBuildingAsset.type == S_BuildingType.type_hall &&
+            DistrictConstruction.Allowed(pCity, pBuildingAsset))
             __result = HallConstruction.BuildAfterClearance(pCity, pBuildingAsset);
     }
 

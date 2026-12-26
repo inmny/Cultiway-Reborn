@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Administration;
 using Cultiway.Content.Territories;
 using HarmonyLib;
 using strings;
@@ -85,7 +86,20 @@ internal static class PatchTerritories
     [HarmonyPrefix, HarmonyPatch(typeof(CityManager), nameof(CityManager.canStartNewCityCivilizationHere))]
     private static bool FirstCivilization(Actor pActor, ref bool __result)
     {
-        if (!Config.game_loaded || Config.worldLoading || TerritoryService.Get(pActor.current_tile.zone) == null) return true;
+        if (!Config.game_loaded || Config.worldLoading) return true;
+        if (TerritoryService.Get(pActor.current_tile.zone) == null)
+        {
+            // 原版在建村检查中会把脚下土地直接送给第一个同岛邻城。已分区时仍拒绝贴邻建村，留给负责人举旗。
+            foreach (var neighbour in pActor.current_tile.zone.neighbours)
+            {
+                var city = neighbour.city;
+                if (city?.getTile() is not { } tile || !tile.isSameIsland(pActor.current_tile)) continue;
+                if (DistrictGrowth.Active(city) == null) return true;
+                __result = false;
+                return false;
+            }
+            return true;
+        }
         __result = TerritoryService.CanFound(pActor.current_tile.zone)
                    && !pActor.kingdom.asset.is_forced_by_trait && pActor.canBuildNewCity()
                    && AssetManager.kingdoms.get(pActor.asset.kingdom_id_civilization)?.civ == true;

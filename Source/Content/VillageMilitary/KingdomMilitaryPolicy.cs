@@ -7,6 +7,8 @@ namespace Cultiway.Content.VillageMilitary;
 [Serializable]
 public class KingdomMilitaryPolicy
 {
+    /// <summary>辖区、守区编制和防卫授权，独立于原版城界。</summary>
+    public Administration.AdministrationRules Administration = new();
     /// <summary>第一层名称。</summary>
     public string SquadName = "";
     /// <summary>第二层名称。</summary>
@@ -43,6 +45,7 @@ public class KingdomMilitaryPolicy
     /// <param name="source">需要采用的国家编制。</param>
     public void CopyOrganizationFrom(KingdomMilitaryPolicy source)
     {
+        Administration = source.Administration.Copy();
         SquadName = source.SquadName; BattalionName = source.BattalionName; ArmyName = source.ArmyName;
         SquadLeaderTitle = source.SquadLeaderTitle; BattalionLeaderTitle = source.BattalionLeaderTitle;
         ArmyLeaderTitle = source.ArmyLeaderTitle; SquadSize = source.SquadSize;
@@ -59,6 +62,7 @@ public class KingdomMilitaryPolicy
     /// <summary>仅在用户提交和存档读入边界检查配置。</summary>
     public virtual bool IsValid()
     {
+        if (Administration == null || !Administration.Valid()) return false;
         if (SquadSize < 1 || SquadsPerBattalion < 1 || BattalionsPerArmy < 1 ||
             FormationColumns < 0 || FormationColumns > SquadSize) return false;
         // 原版人数使用整数；先限制前两项乘积，避免第三项乘入时溢出。

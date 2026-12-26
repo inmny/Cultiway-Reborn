@@ -222,7 +222,7 @@ internal static partial class PopulationRegister
                 if (tasks[index].Labour == 0) continue;
                 var family = book.Residents[index];
                 long owner = family.Home != 0 ? family.Home : -family.IdAt(0);
-                FamilyFarmService.EnsureLand(state, owner, tasks[index].Labour, city.getTile());
+                FamilyFarmService.EnsureLand(state, owner, tasks[index].Labour, city.getTile(), domicile: family.Domicile);
                 break;
             }
         }

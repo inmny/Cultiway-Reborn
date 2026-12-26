@@ -29,6 +29,8 @@ public static class KingdomPolicyService
         if (policies.TryGetValue(kingdom.id, out var data)) return data;
         kingdom.data.get(SaveKey, out string json, null);
         data = json == null ? new KingdomPolicyData() : JsonConvert.DeserializeObject<KingdomPolicyData>(json);
+        if (json == null && ModClass.I.GetConfig()["GeneralSettings"]["DEFAULT_OPEN_BORDERS"].BoolVal)
+            data.Set(KingdomPolicyCard.OpenBorders, true);
         if (data == null || !data.IsValid()) throw new InvalidDataException("国家政策存档无效。");
         data.InitializeLogistics();
         policies.Add(kingdom.id, data); return data;

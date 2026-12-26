@@ -94,6 +94,7 @@ internal class Manager
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new KnightAcquisitionSystem());
         ModClass.I.GeneralLogicSystems.Add(new WakanSpreadSystem());
         ModClass.I.GeneralLogicSystems.Add(new WorldWakanDisplaySystem());
+        ModClass.I.GeneralLogicSystems.Add(new Exploration.SightSystem());
         ModClass.I.GeneralLogicSystems.Add(new OfficialRoadSystem());
         ModClass.I.GeneralLogicSystems.Add(new CitySurfaceSystem());
         ModClass.I.GeneralLogicSystems.Add(new CityStreetSystem());
