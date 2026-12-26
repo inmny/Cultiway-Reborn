@@ -220,6 +220,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal bool IsReaction;
     internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
     internal Action OnEnded { get; set; }
+    /// <summary>需要持续供能的来源按本场经过时间付费。</summary>
+    internal Func<float, bool> Sustain;
     /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
     internal Func<bool> HasPrepaidSource { get; set; }
     /// <summary>施放结束时归还尚未消耗的纸张。</summary>
@@ -474,7 +476,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     protected override void Advance(float elapsed)
     {
-        if (order.WorldScope?.IsValid() == false || detached && !firstWaveReleased && HasPrepaidSource?.Invoke() == false)
+        if (Sustain?.Invoke(elapsed) == false || order.WorldScope?.IsValid() == false || detached && !firstWaveReleased && HasPrepaidSource?.Invoke() == false)
         {
             Cancel();
             return;

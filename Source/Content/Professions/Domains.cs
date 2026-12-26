@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Core;
+using Cultiway.Core.Combat;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS.Systems;
+using UnityEngine;
+
+namespace Cultiway.Content;
+
+/// <summary>高阶防御领域。受击时只排队，避开伤害回调中的法体集合修改。排队不付费。</summary>
+internal sealed class Domains : BaseSystem
+{
+    private readonly Queue<(long Person, long Opponent, long Space, double Time)> pending = new();
+    private readonly HashSet<long> queued = new();
+    private const string Next = "cw.domain.after";
+
+    internal void Clear() { pending.Clear(); queued.Clear(); }
+
+    private static long Space(Actor actor) =>
+        ModClass.I.SubWorldManager.TryGetVisitor(actor.id, out long key, out _) ? key : 0;
+
+    /// <summary>两种供能都可用时选择已形成核心且资源足够的一方。</summary>
+    private static string Channel(ActorExtend actor, out float strength)
+    {
+        strength = 1;
+        if (actor.TryGetComponent(out Magic mage) && mage.level >= 7 && !string.IsNullOrEmpty(mage.core) &&
+            actor.Base.getMana() > 0)
+        {
+            strength = 1 + (mage.level - 6) * .35f;
+            return SkillCastResources.Mana.id;
+        }
+        if (actor.TryGetComponent(out Knight k) && k.level >= 8 && k.confidence >= 2 && !k.oath.Broken)
+        {
+            strength = k.oath.Strength + .4f * (k.level - 7);
+            return SkillCastResources.Vigor.id;
+        }
+        return null;
+    }
+
+    internal void Request(ActorExtend person, BaseSimObject source, float damage)
+    {
+        if (damage <= 0 || source is not Actor other || person.Base == other || pending.Count >= 128 ||
+            Channel(person, out _) == null || queued.Contains(person.Base.id)) return;
+        var actor = person.Base;
+        actor.data.get(Next, out float after, 0);
+        double now = World.world.getCurWorldTime();
+        if (now < after || Space(actor) != Space(other)) return;
+        queued.Add(actor.id);
+        pending.Enqueue((actor.id, other.id, Space(actor), now));
+    }
+
+    protected override void OnUpdateGroup()
+    {
+        double now = World.world.getCurWorldTime();
+        for (int i = 0; i < 16 && pending.Count > 0; i++)
+        {
+            var task = pending.Dequeue();
+            queued.Remove(task.Person);
+            if (now - task.Time > 1) continue;
+            var actor = World.world.units.get(task.Person);
+            var enemy = World.world.units.get(task.Opponent);
+            if (actor?.data == null || !actor.isAlive() || enemy?.data == null || !enemy.isAlive() ||
+                !actor.TryGetExtend(out var owner) || Space(actor) != task.Space || Space(enemy) != task.Space ||
+                CombatControl.BlocksCast(actor)) continue;
+            actor.data.get(Next, out float after, 0);
+            if (now >= after && Open(owner, enemy)) actor.data.set(Next, (float)(now + 12));
+        }
+    }
+
+    /// <summary>选择能独立落地、有承力上限的护面。各空间只提供自己的脚点和投送方式。</summary>
+    internal static bool Open(ActorExtend owner, Actor enemy)
+    {
+        var actor = owner.Base;
+        string channel = Channel(owner, out float strength);
+        if (channel == null || enemy == null || !actor.isAlive() || !enemy.isAlive() ||
+            CombatControl.BlocksCast(actor) || actor == enemy) return false;
+        var worlds = ModClass.I.SubWorldManager;
+        bool local = worlds.Locate(actor, out var space, out var from);
+        var scene = local ? space.Combat?.Scene : null;
+        var body = scene?.FindPerson(actor.id);
+        var target = scene?.FindPerson(enemy.id);
+        if (local && (body is not { Alive: true } || target is not { Alive: true } || body.Allied(target)) ||
+            !local && (worlds.IsAway(actor) || worlds.IsAway(enemy))) return false;
+        if (!local) from = SpatialActorPose.Foot(actor);
+        else from = body.Foot;
+        Vector2 heading = (Vector2)((local ? target.Foot : SpatialActorPose.Foot(enemy)) - from);
+        if (heading.sqrMagnitude < .0001f) return false;
+        heading.Normalize();
+        Vector3 point = from + (Vector3)heading * .85f;
+        if (local && (!scene.Contains(point) || !scene.ClearPath(from, point))) return false;
+
+        foreach (var (spell, basis) in SpellV4Catalog.Recipes)
+        {
+            if (basis.Shape is not IFieldProjection { Delivery: SpellDelivery.Site } || basis.Contact.Barrier <= 0 ||
+                spell.Cost <= 0 || spell.PayOnEffect || !SpellPort.InScene(basis) || spell.Ready?.Invoke(actor) == false) continue;
+            var order = new ActiveAbilityTarget(null, point);
+            if (!local && !spell.CanAim(actor, order)) continue;
+            using var bill = ConstructionResources.TryBegin(owner, channel, spell.Cost * strength);
+            if (bill == null) return false;
+            var field = basis.Copy();
+            field.Size *= strength;
+            field.ConstructedBarrier = basis.Contact.Barrier * strength;
+            field.Duration *= strength;
+            var identity = actor.data;
+            bool Present() => actor.data == identity && actor.isAlive() && !CombatControl.BlocksCast(actor) &&
+                (local ? scene != null && !scene.Closed && body.Alive && scene.FindPerson(actor.id) == body &&
+                    worlds.TryGetVisitor(actor.id, out var id, out _) && id == space.InstanceId &&
+                    (body.Foot - from).sqrMagnitude <= 64 : !worlds.IsAway(actor) &&
+                    (SpatialActorPose.Foot(actor) - from).sqrMagnitude <= 64);
+            var cast = local ? WorldSpellCast.StartLocal(scene, body, worlds.EffectOrigin(space.InstanceId),
+                field, new CastAim(from, point, heading), spell.Id, scene.Casts.Fields, true) :
+                WorldSpellCast.Project(spell.Id, field, actor, from, order, spell.Id, Present);
+            if (cast == null) return false;
+            bill.Commit();
+            int paid = 0;
+            cast.Sustain = age =>
+            {
+                if (!Present()) return false;
+                int due = Mathf.FloorToInt(age) - paid;
+                if (due <= 0) return true;
+                using var upkeep = ConstructionResources.TryBegin(owner, channel, due * strength);
+                if (upkeep == null) return false;
+                upkeep.Commit();
+                paid += due;
+                return true;
+            };
+            return true;
+        }
+        return false;
+    }
+}

@@ -89,6 +89,10 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
         ModClass.I.GeneralLogicSystems.Add(new RidingSystem());
+        var domains = new Domains();
+        ModClass.I.GeneralLogicSystems.Add(domains);
+        ActorExtend.RegisterActionOnBeAttacked(domains.Request);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(domains.Clear);
         ActorExtend.RegisterActionBeforeBeAttacked(RidingSystem.Charge);
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new SpiritVeinMonthlySystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreWakanSystem());

@@ -81,6 +81,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         public long PublisherActorId;
         public string PublisherName;
         public bool IsDefault;
+        public bool Legacy;
     }
 
     private readonly Dictionary<string, Entity> _containersBySignature = new(StringComparer.Ordinal);
@@ -108,7 +109,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     internal List<Persistence.MagicWebSaveEntry> CaptureWorldSave(Func<Entity, string> reference)
         => _entriesByEntityId.Values.Select(entry => new Persistence.MagicWebSaveEntry
         {
-            Skill = reference(entry.Container), IsDefault = entry.IsDefault,
+            Skill = reference(entry.Container), IsDefault = entry.IsDefault, Legacy = entry.Legacy,
             PublisherActorId = entry.PublisherActorId, PublisherName = entry.PublisherName,
             PublishedAt = entry.PublishedWorldTime, AccessedAt = entry.LastAccessWorldTime
         }).ToList();
@@ -132,6 +133,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
                 _defaultsSeeded |= record.IsDefault;
                 Entry entry = _entriesByEntityId[result.Container.Id];
                 entry.PublisherActorId = record.PublisherActorId;
+                entry.Legacy = record.Legacy;
                 entry.PublisherName = record.PublisherName;
                 entry.PublishedWorldTime = record.PublishedAt;
                 entry.LastAccessWorldTime = record.AccessedAt;
@@ -446,6 +448,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
             Profile = profile,
             LastAccessWorldTime = now,
             PublishedWorldTime = now,
+            Legacy = publisher != null && publisher.TryGetComponent(out Magic author) && author.level >= 9,
             PublisherActorId = !isDefault && !publisherActor.isRekt() ? publisherActor.data.id : -1L,
             PublisherName = !isDefault && !publisherActor.isRekt() ? publisherActor.getName() : string.Empty,
             IsDefault = isDefault
@@ -470,7 +473,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     {
         var expiration = MagicSetting.MagicWebExpirationYears * TimeScales.SecPerYear;
         var expired = _entriesByEntityId.Values
-            .Where(entry => !entry.IsDefault && now - entry.LastAccessWorldTime >= expiration)
+            .Where(entry => !entry.IsDefault && !entry.Legacy && now - entry.LastAccessWorldTime >= expiration)
             .ToArray();
 
         foreach (var entry in expired)
