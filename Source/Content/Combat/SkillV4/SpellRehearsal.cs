@@ -408,9 +408,20 @@ internal sealed class SpellRehearsal : IDisposable
         float height = Mathf.Max(recipe.Source?.Height ?? 0f, recipe.Origin(aim.InWorld(primary), target).z + size.z * 3f);
         float width = Mathf.Max(14f, (reach + 5f) * 2f, height * 1.5f + 5f);
         if (recipe.Count > 1) width = Mathf.Max(width, 18f);
+        // 贯穿术可以越过指定目标。取景包含出口后方的供力点与最大射程，不改变实际选点。
+        Vector2 framing = centre;
+        if (recipe.Shape is IFieldProjection { Delivery: SpellDelivery.Directed })
+        {
+            float behind = Mathf.Max(reach, recipe.Radius);
+            float forward = Mathf.Max(distance, recipe.Range);
+            framing = (Vector2)aim.Source + aim.Forward * ((forward - behind) * .5f);
+            width = Mathf.Max(width, forward + behind + 4f);
+        }
         Vector2 span = new(width, width / 1.2f);
+        // 大范围贴地术给下沿留出完整半径，向上抬镜不能将脚下的预警挤出画面。
+        float lift = Mathf.Min(Mathf.Max(height * .29f, width * .20f), Mathf.Max(0, span.y * .5f - reach - .65f));
         strikeCentre = centre;
-        sceneView = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .20f) - span * .5f, span);
+        sceneView = new Rect(framing + Vector2.up * lift - span * .5f, span);
         return true;
     }
 

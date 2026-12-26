@@ -64,10 +64,13 @@ internal sealed partial class SpellSourceRuntime
             {
                 float reach = focus.Locked || paid > i ? 1 : Clamp01((paid + progress - i + .22f) * 2.5f);
                 if (reach > 0)
-                    Sweep(floor, foot, Vector2.Lerp(foot, other, reach), 12, 3 + 5 * current,
+                    Sweep(floor, foot, Vector2.Lerp(foot, other, reach), 10, 1.4f + 2.4f * current,
                         ink, ready, clock * 2 + i);
             }
-            float size = SmoothStep(0, 1, charged) * (20 + 10 * current + 4 * glow);
+            // 旗首不压住阵眼，锁定后随光流一起回收。
+            float spacing = (source - centre).magnitude;
+            float size = SmoothStep(0, 1, charged) * Min(spacing * .42f, 13 + 5 * current + 2 * glow) *
+                (1 - .63f * closing);
             floor.Disc(source, size * 1.1f, size * .44f, ink.Deep, .58f * charged);
             // 临近交接时，五种材质从自己的旗首汇向同一个发光点。
             float join = focus.Locked ? closing : current * .62f;
@@ -75,7 +78,7 @@ internal sealed partial class SpellSourceRuntime
             {
                 var endpoint = focus.Locked ? start : aim;
                 var lead = Vector2.Lerp(raised, endpoint, SmoothStep(0, 1, Clamp01(join * 1.65f)));
-                Sweep(sky, raised, lead, 21 + 20 * join, 4 + 7 * join, ink, join, clock * 3 + i);
+                Sweep(floor, raised, lead, Min(26, spacing * .45f), 1.5f + 2.2f * join, ink, join, clock * 3 + i);
             }
             Aspect(sky, raised, colors[i - 1], ink, size, clock + i);
         }
@@ -95,9 +98,9 @@ internal sealed partial class SpellSourceRuntime
                 var head = Vector2.Lerp(start, end, thrust);
                 var tail = Vector2.Lerp(start, head, progress * .65f);
                 var shoulder = Vector2.Lerp(tail, head, .22f);
-                var shoulderWidth = across * (half * .75f);
-                sky.Poly(gold.Deep, shine, tail, shoulder - shoulderWidth, head, shoulder + shoulderWidth);
-                sky.Poly(gold.Ridge, shine, tail, shoulder - shoulderWidth * .72f, head, shoulder + shoulderWidth * .32f);
+                var shoulderWidth = across * (half * .46f);
+                floor.Poly(gold.Deep, shine, tail, shoulder - shoulderWidth, head, shoulder + shoulderWidth);
+                floor.Poly(gold.Ridge, shine, tail, shoulder - shoulderWidth * .72f, head, shoulder + shoulderWidth * .32f);
                 sky.Bar(shoulder, head, 2, gold.Flash, shine);
                 Shard(sky, head, across * 24, axis * 3, gold.Wisp, shine);
             }
@@ -117,7 +120,7 @@ internal sealed partial class SpellSourceRuntime
                         float fire = (focus.Locked ? 1 - closing : Clamp01(progress * 2.3f - u)) * (.55f + .45f * grain);
                         var branch = offset + across * sign * (8 * Sin(26 * u + clock * 1.3f));
                         var anchor = Vector2.Lerp(from, to, u) + new Vector2(branch.x, -branch.y) / Density;
-                        Art.Flame(sky, anchor, .68f * fire, (1.25f + 1.39f * grain) * fire, sign * .37f,
+                        Art.Flame(floor, anchor, .53f * fire, (.77f + 1.11f * grain) * fire, sign * .37f,
                             clock + grain * 3, fire, WorldSpellBrush.Density);
                     }
                 }
@@ -131,13 +134,13 @@ internal sealed partial class SpellSourceRuntime
                     float h = SmoothStep(0, 1, Clamp01(5 * closing - u * 3));
                     if (h <= 0) continue;
                     var rock = edge + axis * (span * u) + across * (sign * 9);
-                    EarthSpikeDrawing.Slab(floor, rock, 19, h * (20 + 13 * PixelMotion.Noise(k, sign + 7)),
+                    EarthSpikeDrawing.Slab(floor, rock, Min(14, span / 18), h * (12 + 8 * PixelMotion.Noise(k, sign + 7)),
                         sign * 6, .25f, h);
                 }
             }
         }
         if (paid == 2) Whirlpool(floor, aim, radius * Density, progress, clock);
-        if (focus.Locked) Corona(sky, start, axis, half * (1.45f - .73f * closing), closing, clock);
+        if (focus.Locked) Corona(sky, start, axis, half * (1.03f - .77f * closing), closing, clock);
     }
 
     /// <summary>一道有厚薄变化的弧光，亮沿只在光头经过时短暂露白。</summary>

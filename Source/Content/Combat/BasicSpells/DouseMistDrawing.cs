@@ -18,7 +18,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
     private const float Turn = 2f * PI;
 
     /// <summary>地面预警、泡沫和离地水幕、蒸汽分开画。</summary>
-    private readonly PixelWorldCanvas ground, air;
+    private readonly PixelWorldCanvas ground, sheet, air;
 
     /// <summary>固定落点、画布像素中心及本次水花的种子。</summary>
     private Vector2 centre;
@@ -49,9 +49,12 @@ internal sealed partial class DouseMistDrawing : IDisposable
         middle = new Vector2(side * .5f, side * .5f);
         ground = new PixelWorldCanvas(parent, "息火 · 脚下水面", RenderSortingLayerNames.Objects_4, -95,
             side, side, Density);
+        sheet = new PixelWorldCanvas(parent, "息火 · 水幕", RenderSortingLayerNames.Objects_4, -82,
+            side, side, Density);
         air = new PixelWorldCanvas(parent, "息火 · 水幕与蒸汽", RenderSortingLayerNames.EffectsTop_5, 1,
             side, side, Density);
         ground.Place(centre, false);
+        sheet.Place(centre, false);
         air.Place(centre, false);
     }
 
@@ -62,7 +65,9 @@ internal sealed partial class DouseMistDrawing : IDisposable
         widthScale = width;
         ground.Place(point, false);
         ground.SetWorldScale(width);
+        sheet.Place(point + Vector2.up * lift, false);
         air.Place(point + Vector2.up * lift, false);
+        sheet.SetWorldScale(width, height);
         air.SetWorldScale(width, height);
     }
 
@@ -73,6 +78,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
     internal void Draw(float drop, float after, IReadOnlyList<Vector2> extinguished)
     {
         ground.Clear();
+        sheet.Clear();
         air.Clear();
         if (IsGrand)
         {
@@ -104,6 +110,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
                 DrawSteam((extinguished[index] - centre) / widthScale, index, after);
         }
         ground.Publish();
+        sheet.Publish();
         air.Publish();
     }
 
@@ -140,6 +147,12 @@ internal sealed partial class DouseMistDrawing : IDisposable
         FillSheet(reach * .96f, depth, height, drop, "#438eac", opacity);
         FillSheet(reach * .75f, depth, height + .04f, drop, "#68c2d2", .83f * opacity);
 
+        // 人物前方只留下翻动的水唇与破碎的反光。
+        for (int i = 0; i < rim.Length; i++)
+        {
+            float shine = Sin(i * .78f + drop * 7);
+            if (shine > .16f) air.Bar(rim[i], rim[(i + 1) % rim.Length], .67f, "#c2fff4", shine * opacity);
+        }
         for (int gleam = 0; gleam < 6; gleam++)
         {
             float angle = (gleam + .22f * PixelMotion.Noise(seed, gleam)) * Turn / 6f;
@@ -168,7 +181,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
             edge.y *= depth;
             rim[sample] = PixelAt(edge, height);
         }
-        air.Poly(colour, opacity, rim);
+        sheet.Poly(colour, opacity, rim);
     }
 
     /// <summary>一圈错开起落的短水花从水幕边缘散出并落回地面。</summary>
@@ -228,6 +241,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
     public void Dispose()
     {
         ground.Dispose();
+        sheet.Dispose();
         air.Dispose();
     }
 }

@@ -28,7 +28,7 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false)
 {
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
@@ -48,6 +48,8 @@ internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, f
     internal readonly Vector2 Extrusion = extrusion;
     /// <summary>出口运动由载体给出，不从术名推测。</summary>
     internal readonly OutletMotion Motion = motion;
+    /// <summary>绕身法体经过人物背面时，主体与尾迹一起退到后层。</summary>
+    internal readonly bool Behind = behind;
 
     /// <summary>地面与离地部分共用原版高度投影。</summary>
     internal static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z * WorldSpellBrush.HeightProjection);

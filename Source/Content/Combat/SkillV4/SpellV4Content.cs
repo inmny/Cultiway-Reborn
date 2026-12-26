@@ -127,25 +127,49 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class FireballShape : SpellShape, ISpellShadowArt, IIndependentShape
+    private sealed class FireballShape : SpellShape, ISpellShadowArt, IIndependentShape, IInkBody
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.47f, .47f, .48f), frame.Size), frame.Forward, true);
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) => DrawHeat(frame, brush, false);
+
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) => DrawHeat(frame, brush, true);
+
+        /// <summary>前缘取实际火核，尾长取本拍速度。成环和下落也使用相同的画笔。</summary>
+        private void DrawHeat(in SpellFrame frame, ISpellBrush brush, bool preparing)
         {
-            if (brush is WorldSpellBrush world) world.PaintFlyingFire(frame, Measure(frame).Half.x);
+            if (brush is not WorldSpellBrush world) return;
+            var volume = Measure(frame);
+            var at = InkPose.Project(volume.Centre);
+            var velocity = InkPose.Project(frame.Velocity);
+            var axis = velocity.sqrMagnitude < .01f ? frame.Forward : velocity.normalized;
+            float form = !preparing ? 1 : Mathf.SmoothStep(.12f, 1, frame.Progress);
+            float r = Mathf.Max(.08f, volume.Half.x * form);
+            int seed = world.Seed + frame.Seed;
+            if (preparing)
+                world.Paint(InkPatterns.Gather, new(at, axis, frame.Side, frame.Age, frame.Progress, r, seed),
+                    Pigment.Flame, decoration: true);
+            float run = preparing ? 0 : Mathf.Min(velocity.magnitude * Mathf.Min(frame.Age, .35f), 3.45f * r);
+            float compression = Mathf.Lerp(.94f, .72f, Mathf.Clamp01(run / r));
+            world.Paint(InkPatterns.Comet, new(at, axis * r, Vector2.Perpendicular(axis) * (r * compression),
+                frame.Age, run / r, r, seed, (Vector2)frame.Position - at, behind: frame.Behind),
+                Pigment.Flame, run + r);
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) world.PaintGather(frame, Measure(frame).Half.x);
-        }
-
+        /// <summary>真实命中从碰撞处外翻，受阻仅留冲散的火屑。保留既有收势时间。</summary>
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world && !world.PenetrationContact)
-                world.NoteFireImpact(frame, result, frame.ImpactRadius(BlastRadius), Measure(frame).Half.x);
+            if (brush is not WorldSpellBrush world || world.PenetrationContact ||
+                result.Kind is not (SpellEventKind.Ground or SpellEventKind.Actor or SpellEventKind.Blocked or SpellEventKind.Obstacle)) return;
+            bool burst = (result.Kind & Impact) != 0;
+            float radius = burst ? frame.ImpactRadius(BlastRadius) : Measure(frame).Half.x;
+            var at = InkPose.Project(result.Point);
+            bool vertical = frame.Velocity.z < -((Vector2)frame.Velocity).magnitude;
+            var pose = new InkPose(at, vertical ? Vector2.zero : frame.Forward, frame.Side, 0, 0,
+                radius, world.Seed + frame.Seed, (Vector2)result.Point - at);
+            world.After(burst ? InkPatterns.Flashover : InkPatterns.Sparks, pose,
+                result.Kind == SpellEventKind.Obstacle ? Pigment.Rock : Pigment.Flame, .53f, radius + 1f);
         }
     }
 

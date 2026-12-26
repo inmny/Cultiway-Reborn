@@ -28,7 +28,7 @@ var report = new List<string>();
 var time = World.world.getCurWorldTime();
 var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
 int before = live.Count;
-foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath" })
+foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath", "v4.fireball", "v4.fivefold_ray" })
 {
     // 同时开两个局部场地，分别开启和关闭画面。每一步都查施放与受力，检查跨场误投。
     var recipe = (SpellRecipe)Read(catalog[id], "Item2");
@@ -75,6 +75,56 @@ foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.light
         report.Add("符箓 " + id + " " + Result(local));
     }
     await Game.NextFrame();
+}
+
+// 同一拍分别提交完整画面与单独地面，空中飞砂不能改写脚下砂扇的多边形。
+using (var test = (IDisposable)create.Invoke(null, new[] { Read(catalog["v4.sand_spray"], "Item2") }))
+{
+    var viewport = Read(test, "viewport");
+    var draw = viewport.GetType().GetMethod("Draw", flags);
+    var ground = (RenderTexture)Read(test, "Ground");
+    var pixels = new Texture2D(ground.width, ground.height, TextureFormat.RGBA32, false);
+    var original = RenderTexture.active;
+    try
+    {
+        Color32[] Snapshot()
+        {
+            RenderTexture.active = ground;
+            pixels.ReadPixels(new Rect(0, 0, ground.width, ground.height), 0, 0, false);
+            RenderTexture.active = original;
+            return pixels.GetPixels32();
+        }
+        for (int i = 0; i < 6; i++) advance.Invoke(test, new object[] { .055f });
+        var view = Read(test, "View");
+        draw.Invoke(viewport, new[] { view, Read(test, "foreground"), null });
+        var complete = Snapshot();
+        var layers = (IList)Read(viewport, "layers");
+        var saved = layers.Cast<object>().ToArray();
+        int objects = (int)Read(viewport, "objects");
+        try
+        {
+            layers.Clear();
+            foreach (var entry in saved)
+            {
+                int layer = (int)Read(entry, "Item2");
+                if (layer < objects || layer == objects && (int)Read(entry, "Item3") < 0) layers.Add(entry);
+            }
+            draw.Invoke(viewport, new[] { view, null, null });
+            if (!complete.Any(pixel => pixel.a > 0) || !complete.SequenceEqual(Snapshot()))
+                throw new Exception("前景覆盖了地面画稿或地面为空");
+            report.Add("前后画层分开提交，砂扇轮廓一致");
+        }
+        finally
+        {
+            layers.Clear();
+            foreach (var entry in saved) layers.Add(entry);
+        }
+    }
+    finally
+    {
+        RenderTexture.active = original;
+        UnityEngine.Object.Destroy(pixels);
+    }
 }
 
 // 拷贝配方做齐发压测，不改动目录里的原始配方。

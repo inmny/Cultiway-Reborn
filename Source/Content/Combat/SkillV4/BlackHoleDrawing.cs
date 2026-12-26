@@ -48,13 +48,13 @@ internal sealed class BlackHoleDrawing(int seed) : IDisposable
         DrawEdge(brush, centre, radius, fade, preparing);
         if (preparing)
         {
-            DrawCore(brush, centre, core * (.20f + .36f * frame.Progress), spin, fade * .61f, 0f);
+            DrawCore(brush.BehindActors, centre, core * (.20f + .36f * frame.Progress), spin, fade * .61f, 0f);
             return;
         }
 
         float wave = Mathf.Clamp01((brush.Clock - pulseAt) / WaveTime);
         DrawArms(brush, centre, radius, core, spin, wave, fade);
-        DrawCore(brush, centre, core, spin, fade, Mathf.Sin(wave * Mathf.PI) * wave);
+        DrawCore(brush.BehindActors, centre, core, spin, fade, Mathf.Sin(wave * Mathf.PI) * wave);
         DrawMarks(brush);
     }
 
@@ -75,9 +75,9 @@ internal sealed class BlackHoleDrawing(int seed) : IDisposable
             if (!GroundCoverageV4.Clear(brush.Cast, centre, tip)) continue;
             Vector3 start = At(centre, radius, angle);
             Vector3 end = At(centre, radius, angle + step);
-            brush.Line(start, end, .16f, Shade, fade * .82f);
+            brush.BehindActors.Line(start, end, .16f, Shade, fade * .82f);
             if (part % 5 < 3)
-                brush.Line(start, end, .08f, preparing ? Spark : Material, fade * (preparing ? .84f : .59f));
+                brush.BehindActors.Line(start, end, .08f, preparing ? Spark : Material, fade * (preparing ? .84f : .59f));
         }
     }
 
@@ -106,11 +106,11 @@ internal sealed class BlackHoleDrawing(int seed) : IDisposable
                 if (GroundCoverageV4.Clear(brush.Cast, centre, (previous + next) * .5f))
                 {
                     float width = Mathf.Lerp(.14f, .59f, progress) * (1f - arm * .12f);
-                    brush.Line(previous, next, width, Shade, fade * .91f);
-                    brush.Line(previous, next, width * .57f, Rim, fade * (.60f + progress * .36f));
+                    brush.BehindActors.Line(previous, next, width, Shade, fade * .91f);
+                    brush.BehindActors.Line(previous, next, width * .57f, Rim, fade * (.60f + progress * .36f));
                     float front = wave < 1f ? Mathf.Clamp01(1f - Mathf.Abs(progress - wave) * 6f) : 0f;
                     if (front > 0f)
-                        brush.Line(previous, next, width * .40f, Material, fade * front);
+                        brush.BehindActors.Line(previous, next, width * .40f, Material, fade * front);
                 }
                 previous = next;
             }
@@ -124,7 +124,7 @@ internal sealed class BlackHoleDrawing(int seed) : IDisposable
     /// <param name="spin">这一帧的旋转角度。</param>
     /// <param name="fade">当前整体亮度。</param>
     /// <param name="pressure">亮段接近中心时的压亮量。</param>
-    private static void DrawCore(WorldSpellBrush brush, Vector3 centre, float core, float spin, float fade,
+    private static void DrawCore(ISpellBrush brush, Vector3 centre, float core, float spin, float fade,
         float pressure)
     {
         brush.Disc(centre, Vector2.one * core, Rim, fade * .67f);
@@ -178,9 +178,9 @@ internal sealed class BlackHoleDrawing(int seed) : IDisposable
     /// <param name="age">结束后经过的时间。</param>
     internal void Collapse(WorldSpellBrush brush, Vector3 centre, float core, float age)
     {
-        if (!GroundCoverageV4.OpenGround(GroundCoverageV4.At(centre))) return;
+        if (!GroundCoverageV4.Clear(brush.Cast, centre, centre)) return;
         float remaining = Mathf.Clamp01(1f - age / TailTime);
-        DrawCore(brush, centre, core * remaining, -age * 4f, remaining, 0f);
+        DrawCore(brush.BehindActors, centre, core * remaining, -age * 4f, remaining, 0f);
         DrawMarks(brush);
     }
 

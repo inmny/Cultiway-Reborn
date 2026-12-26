@@ -11,20 +11,20 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed partial class WorldSpellBrush
 {
-    private PixelWorldCanvas fieldSheet;
+    private PixelWorldCanvas fieldSheet, fieldFloor;
 
-    /// <summary>共享阵纹的画稿单位，按当前法体的像素密度发布。随本场画笔回收。</summary>
-    internal PixelWorldCanvas FieldSheet
+    /// <summary>法术与驻阵共用相同的坐标、像素密度和前后画层。只为实际需要的层创建画布。</summary>
+    internal PixelWorldCanvas FieldSheet => fieldSheet ??= FieldCanvas(false);
+    internal PixelWorldCanvas FieldFloor => fieldFloor ??= FieldCanvas(true);
+
+    private PixelWorldCanvas FieldCanvas(bool rear)
     {
-        get
-        {
-            if (fieldSheet != null) return fieldSheet;
-            Rect area = ArtifactCombatDrawing.Sheet;
-            fieldSheet = new PixelWorldCanvas(root, "术式 · 场域", RenderSortingLayerNames.EffectsTop_5,
-                10, CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density);
-            fieldSheet.Place(area.center, false);
-            return fieldSheet;
-        }
+        Rect area = ArtifactCombatDrawing.Sheet;
+        var layer = new PixelWorldCanvas(root, rear ? "术式 · 地纹" : "术式 · 场域",
+            rear ? RenderSortingLayerNames.Objects_4 : RenderSortingLayerNames.EffectsTop_5,
+            rear ? -90 : 10, CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density);
+        layer.Place(area.center, false);
+        return layer;
     }
 }
 
@@ -66,9 +66,9 @@ internal sealed partial class SpellSourceRuntime
     {
         var sheet = world.FieldSheet;
         if (!pulse.Fired)
-            DrawWeave(sheet, sheet, pulse.Focus, pulse.Points, SpellConfluence.Cycle, pulse.Count,
+            DrawWeave(world.FieldFloor, sheet, pulse.Focus, pulse.Points, SpellConfluence.Cycle, pulse.Count,
                 frame.Aim, pulse.Start, pulse.End, 5, frame.Age, frame.Age);
-        else DrawRay(sheet, sheet, pulse.Points, SpellConfluence.Cycle, pulse.Count, pulse.Start, pulse.End,
+        else DrawRay(world.FieldFloor, sheet, pulse.Points, SpellConfluence.Cycle, pulse.Count, pulse.Start, pulse.End,
             pulse.Focus.Width, (frame.Age - pulse.Age) / 1.36f);
     }
 }
