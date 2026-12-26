@@ -20,7 +20,7 @@ public struct Fellowship
 }
 
 /// <summary>由现有日程推动的职业组织。只有本国活跃成员在本地办理入会、迁驻与继任。</summary>
-internal sealed class Society(string path)
+internal sealed partial class Society(string path)
 {
     internal static readonly Society Academy = new(nameof(Magic)), Order = new(nameof(Knight));
     internal static Society For(string field) => field == nameof(Magic) ? Academy : field == nameof(Knight) ? Order : null;
@@ -95,7 +95,7 @@ internal sealed class Society(string path)
         int rank = Scholarship.RankIn(owner, path);
         if (rank < 0) return;
         var roll = Roll(owner);
-        long quarter = 1 + WorldCalendar.MonthIndex(World.world.getCurWorldTime()) / 3;
+        long quarter = Quarter;
         if (roll.Reviewed == quarter && roll.Nation == country.id && roll.Generation == Number(country, charter)) return;
         int generation = Number(country, charter);
         if (generation > 0 && Seat(country) == null)
@@ -126,6 +126,10 @@ internal sealed class Society(string path)
             roll = new Fellowship { Nation = country.id, Generation = generation };
         roll.Reviewed = quarter;
         Roll(owner) = roll;
+        if (Seat(country) == actor.city) Register(actor.city, generation);
+        if (actor.current_tile?.zone?.city == actor.city)
+            Council(owner, quarter);
+
         if (actor.id != Key(country, head))
         {
             var rival = Candidate(country, deputy);
@@ -137,19 +141,28 @@ internal sealed class Society(string path)
     /// <summary>真实授课、入藏和任务产生贡献。调动国家后不能动用原驻地公产。</summary>
     internal void Contribute(ActorExtend owner, int amount)
     {
-        if (Office(owner) == null || ModClass.I.SubWorldManager.IsAway(owner.Base) || owner.Base.city?.kingdom != owner.Base.kingdom) return;
+        if (amount <= 0 || Office(owner) == null || ModClass.I.SubWorldManager.IsAway(owner.Base) || owner.Base.city?.kingdom != owner.Base.kingdom) return;
         ref var roll = ref Roll(owner);
         roll.Merit = Math.Min(10000, roll.Merit + amount);
         var country = owner.Base.kingdom;
-        country.data.set(reserve, Math.Min(1000, Number(country, reserve) + amount));
+        City local = owner.Base.city;
+        if (Seat(country) == local)
+            country.data.set(reserve, Math.Min(1000, Number(country, reserve) + amount));
+        else if (owner.Base.current_tile?.zone?.city == local && roll.Merit >= 2 &&
+                 Scholarship.RankIn(owner, path) >= 2)
+            Found(owner, local, amount);
+        else return;
+        long quarter = Quarter;
+        local.data.set(standing, Math.Min(1000, Support(local, quarter) + amount));
+        local.data.set(review, quarter);
     }
 
     /// <summary>用已有驻地和首席选出实际授课人，避免在城市月结再次扫描全体。</summary>
     internal Actor Instructor(City city)
     {
         var country = city.kingdom;
-        if (country?.data == null || Seat(country) != city) return null;
-        var teacher = Candidate(country, head)?.Base;
+        if (country?.data == null) return null;
+        var teacher = Seat(country) == city ? Candidate(country, head)?.Base : Principal(city)?.Base;
         return teacher?.current_tile?.zone?.city == city && !teacher.isBaby() &&
             !teacher.has_attack_target && !ModClass.I.SubWorldManager.IsAway(teacher) ? teacher : null;
     }
@@ -170,7 +183,14 @@ internal sealed class Society(string path)
     internal bool Spend(City city)
     {
         var country = city?.kingdom;
-        if (country?.data == null || Seat(country) != city) return false;
+        if (country?.data == null) return false;
+        if (Seat(country) != city)
+        {
+            int stores = Local(city, reserve);
+            if (stores <= 0 || Principal(city) == null) return false;
+            city.data.set(reserve, stores - 1);
+            return true;
+        }
         int stock = Number(country, reserve);
         if (stock <= 0) return false;
         country.data.set(reserve, stock - 1);
@@ -182,7 +202,7 @@ internal sealed class Society(string path)
     {
         var actor = owner.Base;
         var country = actor.kingdom;
-        if (Office(owner) == null || Seat(country) != actor.city || actor.current_tile?.zone?.city != actor.city ||
+        if (Office(owner) == null || actor.city?.kingdom != country || actor.current_tile?.zone?.city != actor.city ||
             ModClass.I.SubWorldManager.IsAway(actor)) return;
         if (!Spend(actor.city)) return;
         Scholarship.Credit(owner, path, 1);
@@ -201,9 +221,9 @@ internal sealed class Society(string path)
     internal bool Supports(Actor actor)
     {
         var country = actor.kingdom;
-        return country?.data != null && actor.city != null && actor.city == Seat(country) &&
-            Number(country, reserve) > 0 && Candidate(country, head) != null &&
-            !ModClass.I.SubWorldManager.IsAway(actor);
+        if (country?.data == null || actor.city?.kingdom != country || ModClass.I.SubWorldManager.IsAway(actor)) return false;
+        return actor.city == Seat(country) ? Number(country, reserve) > 0 && Candidate(country, head) != null :
+            Local(actor.city, reserve) > 0 && Principal(actor.city) != null;
     }
 
     internal static void Vocation(ActorExtend owner, ICollection<CultisysDisplayLine> lines)
@@ -223,6 +243,9 @@ internal sealed class Society(string path)
     internal void Describe(ActorExtend owner, ICollection<CultisysDisplayLine> lines)
     {
         if (Office(owner) is not { } role) return;
+        if (owner.Base.city is { } local && Principal(local) is { } chief)
+            lines.Add(new CultisysDisplayLine("Cultiway.Society.Branch",
+                $"{local.name} · {chief.Base.getName()} · {Support(local, Quarter)}"));
         var country = owner.Base.kingdom;
         country.data.get(focus, out string branch, "");
         lines.Add(new CultisysDisplayLine(label, $"{Seat(country).name} · {("Cultiway.Society.Role" + role.authority).Localize()} · {Roll(owner).Merit}"));

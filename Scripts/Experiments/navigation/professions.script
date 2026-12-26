@@ -131,9 +131,12 @@ try
     var id = teacher.Base.id;
     var cityId = teacher.GetCultisys<Knight>().school.Nation;
     var dir=Path.Combine(@"__FOLDER__", "professional-save");
+    Require((bool)Invoke("Preparation","Toggle",teacher,entry.Container) &&
+        (int)Invoke("Preparation","Pinned",teacher)==1,"手工固定正式模型");
     SaveManager.saveWorldToDirectory(dir);
     await Load(dir);
     var restored = World.world.units.get(id).GetExtend();
+    Require((int)Invoke("Preparation","Pinned",restored)==1,"换档恢复指定铭刻");
     Require(restored.GetCultisys<Knight>().oath.Promise!=Commitment.Duty.None &&
         restored.GetCultisys<Knight>().school.Nation == cityId && restored.GetCultisys<Magic>().level==7 &&
         Call(Society("Order"),"Office",restored)!=null, "换档恢复誓言和职务");
@@ -154,6 +157,8 @@ try
     var trial=MagicSpellProgressionService.CurrentTrial(restored);
     Require(!trial.IsNull && web.Count==old.Length &&
         !MagicSpellProgressionService.TryImproveAndPublish(restored),"试稿尚未生效不能公开");
+    Require(!(bool)Invoke("Preparation","Toggle",restored,trial) &&
+        (int)Invoke("Preparation","Pinned",restored)==1,"试稿不得抢占铭刻位");
     // 先走撤稿分支，再恢复相同的试稿输入走成功分支。
     var trialSave = Path.Combine(@"__FOLDER__", "trial-save");
     SaveManager.saveWorldToDirectory(trialSave);
@@ -175,6 +180,7 @@ try
         MagicSpellProgressionService.TryImproveAndPublish(restored),"见效后评审发表");
     var revised=web.Query(new MagicWebQuery{MaxResults=web.Count}).FirstOrDefault(x=>!old.Contains(x.Signature));
     Require(revised!=null,"沿已有法术族产生新版本");
+    Require((int)Invoke("Preparation","Pinned",restored)==1,"发表后保留指定铭刻总数");
     bool MayRead()=>(bool)Call(web,"CanRead",learner,revised.Container);
     Require(MayRead(),"本地公开成果可见");
     var manager = AccessTools.Property(typeof(Cultiway.ModClass),"SubWorldManager").GetValue(Cultiway.ModClass.I);

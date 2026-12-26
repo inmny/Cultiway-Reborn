@@ -211,6 +211,7 @@ internal class Manager
         Core.Progression.ProgressionLifecycle.RegisterCommitted(Extensions.MasterApprenticeTools.Graduation);
         Core.SubWorlds.SubWorldManager.Arrived += MagicWebManager.Arrived;
         Core.SubWorlds.SubWorldManager.Arrived += RidingSystem.Depart;
+        Core.SubWorlds.SubWorldManager.PersonalClockShifted += Domains.Shift;
         KnightForge.Init();
         YuanyingPossessionService.Init();
         Train.Init();

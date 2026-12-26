@@ -35,12 +35,11 @@ public static class KnightCombatTriggers
     {
         if (attackType != AttackType.Weapon || DamageResolutionContext.IsReaction ||
             DamageResolutionContext.CurrentSourceScopeId != 0 || attacker?.isActor() != true ||
-            attacker == target.Base || !attacker.a.TryGetExtend(out ActorExtend source) ||
-            !source.HasCultisys<Knight>()) return;
-
+            attacker == target.Base || damage <= 0 || !attacker.a.TryGetExtend(out ActorExtend source)) return;
+        Commitment.Record(source, target);
+        if (!source.HasCultisys<Knight>()) return;
         ref Knight knight = ref source.GetCultisys<Knight>();
-        if (damage > 0) knight.oath.Strike(source.Base, target.Base);
-        if (damage > 0) knight.practice.Record(knight.level, .25f);
+        knight.practice.Record(knight.level, .25f);
         float maxVigor = source.Base.stats[BaseStatses.MaxVigor.id];
         float recoveryLimit = maxVigor * KnightSetting.BasicAttackVigorRecoveryLimitRatio;
         if (knight.vigor >= recoveryLimit) return;

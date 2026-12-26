@@ -80,6 +80,8 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal string Species;
         /// <summary>正式战斗按当前空间中的双方关系判断。演武场使用初始分组。</summary>
         internal Actor Person;
+        /// <summary>仅在本场有效的同行和移动记录，随战场销毁。</summary>
+        internal Content.Riding Ride;
         internal bool Allied(Fighter other)
         {
             var left = Principal ?? this;

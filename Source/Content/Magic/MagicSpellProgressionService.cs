@@ -260,6 +260,7 @@ public static class MagicSpellProgressionService
             Source = MagicSpellKnowledgeSource.SelfCreated,
             TotalCastCount = knowledge.TotalCastCount + trial.TotalCastCount,
             Effective = trial.Effective,
+            Pinned = knowledge.Pinned,
             ImprovementProgress = Mathf.Max(0f, knowledge.ImprovementProgress - threshold),
             ImprovementCount = knowledge.ImprovementCount + 1,
             LastUsedWorldTime = trial.LastUsedWorldTime,

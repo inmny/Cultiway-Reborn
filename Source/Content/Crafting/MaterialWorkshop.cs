@@ -68,6 +68,9 @@ internal static partial class MaterialWorkshop
             yield return Step("Paper", ItemShapes.Silk, Writable, 6, .75f);
             yield return Step("Cloth", ItemShapes.Silk, MaterialStructure.Cloth | Writable | (lot.Structure & MoonSilk), 8, .9f);
         }
+        // 织物制具要保留完整经纬，散线和碎料不能直接当鞍。
+        if (lot.Supports(MaterialStructure.Cloth, 16))
+            yield return Step("Harness", ItemShapes.Silk, Harness | (lot.Structure & MoonSilk), 15, .9f);
         if (lot.Form is "Whole" or "Cut" or "Tempered" or "Grown" && (lot.Structure & (Mineral | Grain)) != 0)
             yield return Step("Carved", shape, lot.Structure | Carved | Writable, 14, .95f);
         if ((lot.Structure & Living) != 0 && lot.Form == "Whole" && (shape == ItemShapes.Lotus || shape == ItemShapes.Flower))

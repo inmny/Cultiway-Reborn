@@ -18,7 +18,33 @@ internal struct Riding : IComponent
     internal long Companion;
     internal Vector2 Previous, Heading;
     internal float Pace, Charge;
+    /// <summary>上次实际随行的场内时刻。马具只在接触时查验，换手不能继续借力。</summary>
+    internal double Contact;
     internal double LastStep;
+    /// <summary>只从两次真实脚点计算冲势。两界使用各自的单调时钟，跃迁和急转会卸力。</summary>
+    internal void Move(Vector2 point, double now)
+    {
+        Vector2 step = point - Previous;
+        Previous = point;
+        Contact = now;
+        if (now - LastStep > .55 || now < LastStep || step.sqrMagnitude > 9) Charge = 0;
+        if (step.sqrMagnitude <= .000001f || step.sqrMagnitude > 9) return;
+        if (Vector2.Dot(Heading, step.normalized) < .6f) Charge = 0;
+        Heading = step.normalized;
+        Charge = Mathf.Min(5, Charge + step.magnitude);
+        LastStep = now;
+    }
+
+    /// <summary>正面近身碰撞只消费一次。装备按当前持有的加工成品计入。</summary>
+    internal float Strike(ActorExtend actor, Vector2 offset, double now)
+    {
+        if (Charge < 1 || now - LastStep > .55 || now < LastStep || offset.sqrMagnitude > 12 ||
+            Vector2.Dot(Heading, offset.normalized) < .65f) return 1;
+        float boost = Charge * (.08f + RidingSystem.Fit(actor) * .04f);
+        Charge = 0;
+        return 1 + boost;
+    }
+
 }
 
 /// <summary>骑士负责寻路，契约兽提供脚力。只轮转已经上马的人，双方仍有自己的碰撞、生命和死亡。</summary>
@@ -26,6 +52,17 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 {
     private readonly List<Entity> ended = new();
     private const string Trust = "cw.bond.trust";
+    /// <summary>随身鞍具只取最合适的一件，按实际余量与杂质决定稳定性。</summary>
+    internal static float Fit(ActorExtend owner)
+    {
+        float best = 0;
+        foreach (var item in owner.GetItems())
+            if (item.TryGetComponent(out MaterialLot part) && part.Supports(MaterialStructure.Harness) &&
+                Crafting.MaterialWorkshop.Available(item))
+                best = Mathf.Max(best, Mathf.Clamp01(part.Units / 60f) * Mathf.Clamp01(1 - part.Impurity));
+        return best;
+    }
+
     internal static void Depart(Actor person)
     {
         if (person?.data == null || !person.TryGetExtend(out var owner)) return;
@@ -63,7 +100,12 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         Vector3 seat = rider.Foot + Vector3.down * .32f;
         if (!scene.Contains(seat) || !scene.ClearPath(pet.Foot, seat)) return false;
         pet.Move(seat);
-        return (pet.Foot - seat).sqrMagnitude < .01f;
+        if ((pet.Foot - seat).sqrMagnitude >= .01f) return false;
+        ref var ride = ref rider.Ride;
+        if (ride.Companion != animal.id || scene.Time - ride.Contact > .55)
+            ride = new Riding { Companion = animal.id, Previous = rider.Foot };
+        ride.Move(rider.Foot, scene.Time);
+        return true;
     }
 
     private static bool Grounded(Actor a) => a?.data != null && a.isAlive() && !a.isBaby() &&
@@ -103,16 +145,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
                 ended.Add(e);
                 return;
             }
-            Vector2 step = keeper.current_position - ride.Previous;
-            ride.Previous = keeper.current_position;
-            if (step.sqrMagnitude > .000001f)
-            {
-                if (Vector2.Dot(ride.Heading, step.normalized) < .6f) ride.Charge = 0;
-                ride.Heading = step.normalized;
-                ride.Charge = Mathf.Min(5, ride.Charge + step.magnitude);
-                ride.LastStep = now;
-            }
-            else if (now - ride.LastStep > .55) ride.Charge = 0;
+            ride.Move(keeper.current_position, now);
             beast.stopMovement();
             beast.skipBehaviour();
             beast.setCurrentTile(keeper.current_tile);
@@ -131,15 +164,27 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static void Charge(ActorExtend target, BaseSimObject source, ref ElementComposition elements,
         ref AttackType kind, ref float damage, ref bool ignore)
     {
-        if (damage <= 0 || kind != AttackType.Weapon || source is not Actor rider ||
-            !rider.TryGetExtend(out var owner) || !owner.HasComponent<Riding>() || !Grounded(rider) ||
-            !Grounded(target.Base) || DamageResolutionContext.IsReaction) return;
+        if (damage <= 0 || kind != AttackType.Weapon || DamageResolutionContext.IsReaction ||
+            source is not Actor rider || !rider.TryGetExtend(out var owner) || !owner.HasCultisys<Knight>()) return;
+        var worlds = ModClass.I.SubWorldManager;
+        if (worlds.Locate(rider, out var space, out _))
+        {
+            var scene = space.Combat?.Scene;
+            if (scene?.FindPerson(rider.id) is not { Alive: true } body || body.Ride.Companion <= 0 ||
+                scene.FindPerson(target.Base.id) is not { Alive: true } victim || body.Allied(victim) ||
+                body.Forced || body.Afflicted(scene.Time) || body.Foot.z > .1f || victim.Foot.z > .1f ||
+                SpiritBond.Other(rider)?.id != body.Ride.Companion ||
+                scene.FindPerson(body.Ride.Companion) is not { Alive: true } mount || mount.Forced ||
+                mount.Afflicted(scene.Time) || (mount.Foot - body.Foot).sqrMagnitude > 4 ||
+                scene.Time - body.Ride.Contact > .55) return;
+            damage *= body.Ride.Strike(owner, victim.Foot - body.Foot, scene.Time);
+            return;
+        }
+        if (!owner.HasComponent<Riding>() || !Grounded(rider) || !Grounded(target.Base)) return;
         ref var ride = ref owner.GetComponent<Riding>();
-        Vector2 offset = target.Base.current_position - rider.current_position;
-        if (offset.sqrMagnitude > 12 || Vector2.Dot(ride.Heading, offset.normalized) < .65f ||
-            ride.Charge < 1 || SpiritBond.Other(rider) is not { } mount || mount.id != ride.Companion || !Grounded(mount)) return;
-        damage *= 1 + ride.Charge * .08f;
-        ride.Charge = 0;
+        if (SpiritBond.Other(rider) is not { } beast || beast.id != ride.Companion || !Grounded(beast) ||
+            (beast.current_position - rider.current_position).sqrMagnitude > 9) return;
+        damage *= ride.Strike(owner, target.Base.current_position - rider.current_position, World.world.getCurWorldTime());
     }
 }
 

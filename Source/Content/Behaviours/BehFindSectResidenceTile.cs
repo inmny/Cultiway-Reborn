@@ -29,6 +29,14 @@ public class BehFindSectResidenceTile : BehaviourActionActor
             return BehResult.Stop;
         }
 
+        if (Core.ControlledTasks.ControlledTaskOrderService.TryGetExecutionContext(pActor.id, out Sects.StudySelection.Choice selected) &&
+            Sects.StudySelection.Local(pActor, World.world.books.get(selected.Id)))
+        {
+            pActor.beh_tile_target = pActor.city.getTile();
+            pActor.beh_building_target = null;
+            return pActor.beh_tile_target == null ? BehResult.Stop : BehResult.Continue;
+        }
+
         Sect sect = pActor.GetExtend().sect;
         if (sect == null || sect.isRekt())
         {

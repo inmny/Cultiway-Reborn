@@ -27,6 +27,8 @@ public struct MagicSpellKnowledgeRelation : ILinkRelation
     public long TotalCastCount;
     /// <summary>本版本曾产生实际作用的序列数。</summary>
     public long Effective;
+    /// <summary>人物手动选择保留的铭刻。未指定的位置按实际使用排序。</summary>
+    public bool Pinned;
     /// <summary>试用中保留原作的稳定签名。试用结束前不写入书架或公开魔网。</summary>
     public string TrialOf;
 

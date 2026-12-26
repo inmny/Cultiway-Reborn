@@ -1,3 +1,6 @@
+using Friflo.Engine.ECS;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core.Skills.Components;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
@@ -25,12 +28,22 @@ internal sealed class Domains : BaseSystem
     private static long Space(Actor actor) =>
         ModClass.I.SubWorldManager.TryGetVisitor(actor.id, out long key, out _) ? key : 0;
 
+    /// <summary>准备和领域冷却跟随所在世界。跨界时按人物时钟换算剩余时间。</summary>
+    private static double Now(Actor actor) => ModClass.I.SubWorldManager.Locate(actor, out var space, out _)
+        ? space.Clock.LocalTime : World.world.getCurWorldTime();
+
+    internal static void Shift(ActorExtend actor, double offset)
+    {
+        actor.Base.data.get(Next, out float after, 0);
+        if (after > 0) actor.Base.data.set(Next, (float)Math.Max(0, after + offset));
+    }
+
     /// <summary>两种供能都可用时选择已形成核心且资源足够的一方。</summary>
-    private static string Channel(ActorExtend actor, out float strength)
+    private static string Channel(ActorExtend actor, out float strength, bool alternate = false)
     {
         strength = 1;
-        if (actor.TryGetComponent(out Magic mage) && mage.level >= 7 && !string.IsNullOrEmpty(mage.core) &&
-            actor.Base.getMana() >= 16)
+        if (!alternate && actor.TryGetComponent(out Magic mage) && mage.level >= 7 && !string.IsNullOrEmpty(mage.core) &&
+            actor.Base.getMana() > 0)
         {
             strength = 1 + (mage.level - 6) * .35f;
             return SkillCastResources.Mana.id;
@@ -49,7 +62,7 @@ internal sealed class Domains : BaseSystem
             Channel(person, out _) == null || queued.Contains(person.Base.id)) return;
         var actor = person.Base;
         actor.data.get(Next, out float after, 0);
-        double now = World.world.getCurWorldTime();
+        double now = Now(actor);
         if (now < after || Space(actor) != Space(other)) return;
         queued.Add(actor.id);
         pending.Enqueue((actor.id, other.id, Space(actor), now));
@@ -57,20 +70,55 @@ internal sealed class Domains : BaseSystem
 
     protected override void OnUpdateGroup()
     {
-        double now = World.world.getCurWorldTime();
         for (int i = 0; i < 16 && pending.Count > 0; i++)
         {
             var task = pending.Dequeue();
             queued.Remove(task.Person);
-            if (now - task.Time > 1) continue;
             var actor = World.world.units.get(task.Person);
             var enemy = World.world.units.get(task.Opponent);
             if (actor?.data == null || !actor.isAlive() || enemy?.data == null || !enemy.isAlive() ||
                 !actor.TryGetExtend(out var owner) || Space(actor) != task.Space || Space(enemy) != task.Space ||
                 CombatControl.BlocksCast(actor)) continue;
+            double now = Now(actor);
+            if (now < task.Time || now - task.Time > 1) continue;
             actor.data.get(Next, out float after, 0);
             if (now >= after && Open(owner, enemy)) actor.data.set(Next, (float)(now + 12));
         }
+    }
+
+    /// <summary>优先复用本人已验证的持续地面作用。未掌握合适模型时才使用公共护面。</summary>
+    private static IEnumerable<(BasicSpellDefinition, SpellRecipe)> Options(ActorExtend owner, string channel, float strength)
+    {
+        if (channel == SkillCastResources.Mana.id)
+        {
+            var mage = owner.GetCultisys<Magic>();
+            long best = 0;
+            BasicSpellDefinition choice = null;
+            SpellRecipe model = null;
+            foreach (var entry in owner.E.GetRelations<MagicSpellKnowledgeRelation>())
+            {
+                var skill = entry.SkillContainer;
+                if (skill.IsNull || entry.TrialOf != null || entry.Effective == 0 ||
+                    !owner.OwnsLearnedSkill(skill) || !skill.TryGetComponent(out SkillContainer container) ||
+                    !SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell)) continue;
+                var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+                if (recipe?.Shape is not GroundAreaV4.AreaShape site || recipe.Count != 1 ||
+                    recipe.Arrangement != null || recipe.Source != null || recipe.Companions != null ||
+                    recipe.HasEffectPayment || !SpellPort.For(spell).Fits(SpellNeed.None) ||
+                    !MagicAutonomyRules.IsAutonomousStudyCandidate(skill)) continue;
+                long weight = Math.Min(100, entry.Effective) + (entry.Pinned ? 100 : 0) +
+                    (PersonalCore.Applies(mage, MagicSpellProfile.ResolveReadOnly(skill)) ? 250 : 0);
+                if (site.Friendly && owner.Base.getHealthRatio() < .55f) weight += 500;
+                if (weight <= best || !ConstructionResources.CanPay(owner, channel, spell.Cost * strength)) continue;
+                best = weight;
+                choice = spell;
+                model = recipe;
+            }
+            if (choice != null) yield return (choice, model);
+        }
+        foreach (var (spell, basis) in SpellV4Catalog.Recipes)
+            if (basis.Shape is IFieldProjection { Delivery: SpellDelivery.Site } && basis.Contact.Barrier > 0)
+                yield return (spell, basis);
     }
 
     /// <summary>选择能独立落地、有承力上限的护面。各空间只提供自己的脚点和投送方式。</summary>
@@ -95,48 +143,64 @@ internal sealed class Domains : BaseSystem
         Vector3 point = from + (Vector3)heading * .85f;
         if (local && (!scene.Contains(point) || !scene.ClearPath(from, point))) return false;
 
-        foreach (var (spell, basis) in SpellV4Catalog.Recipes)
+        if (Project(channel, strength)) return true;
+        if (channel != SkillCastResources.Mana.id) return false;
+        string reserve = Channel(owner, out float vigor, true);
+        return reserve != null && Project(reserve, vigor);
+
+        bool Project(string resource, float scale)
         {
-            if (basis.Shape is not IFieldProjection { Delivery: SpellDelivery.Site } || basis.Contact.Barrier <= 0 ||
-                spell.Cost <= 0 || spell.PayOnEffect || !SpellPort.InScene(basis) || spell.Ready?.Invoke(actor) == false) continue;
-            var order = new ActiveAbilityTarget(null, point);
-            if (!local && !spell.CanAim(actor, order)) continue;
-            using var bill = ConstructionResources.TryBegin(owner, channel, spell.Cost * strength);
-            if (bill == null) return false;
-            var field = basis.Copy();
-            // 发力方向相同但布置方式不同。方阵侧重护住正面，魔力分散布在外围。
-            bool surround = channel == SkillCastResources.Mana.id;
-            field.Count = surround ? 4 : 2;
-            field.Layout = surround ? SpellLayout.Ring : SpellLayout.Line;
-            field.Spacing = surround ? 1.8f : 3.2f;
-            field.Size *= strength / Mathf.Sqrt(field.Count);
-            field.ConstructedBarrier = basis.Contact.Barrier * strength / field.Count;
-            field.Duration *= strength;
-            var identity = actor.data;
-            bool Present() => actor.data == identity && actor.isAlive() && !CombatControl.BlocksCast(actor) &&
-                (local ? scene != null && !scene.Closed && body.Alive && scene.FindPerson(actor.id) == body &&
-                    worlds.TryGetVisitor(actor.id, out var id, out _) && id == space.InstanceId &&
-                    (body.Foot - from).sqrMagnitude <= 64 : !worlds.IsAway(actor) &&
-                    (SpatialActorPose.Foot(actor) - from).sqrMagnitude <= 64);
-            var cast = local ? WorldSpellCast.StartLocal(scene, body, worlds.EffectOrigin(space.InstanceId),
-                field, new CastAim(from, point, heading), spell.Id, scene.Casts.Fields, true) :
-                WorldSpellCast.Project(spell.Id, field, actor, from, order, spell.Id, Present);
-            if (cast == null) return false;
-            bill.Commit();
-            int paid = 0;
-            cast.Sustain = age =>
+            foreach (var (spell, basis) in Options(owner, resource, scale))
             {
-                if (!Present()) return false;
-                int due = Mathf.FloorToInt(age) - paid;
-                if (due <= 0) return true;
-                using var upkeep = ConstructionResources.TryBegin(owner, channel, due * strength);
-                if (upkeep == null) return false;
-                upkeep.Commit();
-                paid += due;
+                if (spell.Cost <= 0 || spell.PayOnEffect || !SpellPort.InScene(basis) || spell.Ready?.Invoke(actor) == false) continue;
+                bool ground = basis.Shape is GroundAreaV4.AreaShape;
+                point = from + (Vector3)heading * (ground ? .2f : .85f);
+                var order = new ActiveAbilityTarget(null, point);
+                if (!local && !spell.CanAim(actor, order)) continue;
+                using var bill = ConstructionResources.TryBegin(owner, resource, spell.Cost * scale);
+                if (bill == null) continue;
+                var field = basis.Copy();
+                if (ground)
+                {
+                    field.Size *= Mathf.Min(2.4f, scale);
+                    field.Duration *= Mathf.Sqrt(scale);
+                }
+                else
+                {
+                    bool surround = resource == SkillCastResources.Mana.id;
+                    field.Count = surround ? 4 : 2;
+                    field.Layout = surround ? SpellLayout.Ring : SpellLayout.Line;
+                    field.Spacing = surround ? 1.8f : 3.2f;
+                    field.Size *= scale / Mathf.Sqrt(field.Count);
+                    field.ConstructedBarrier = basis.Contact.Barrier * scale / field.Count;
+                    field.Duration *= scale;
+                }
+                var identity = actor.data;
+                bool Present() => actor.data == identity && actor.isAlive() && !CombatControl.BlocksCast(actor) &&
+                    (local ? scene != null && !scene.Closed && body.Alive && scene.FindPerson(actor.id) == body &&
+                        worlds.TryGetVisitor(actor.id, out var id, out _) && id == space.InstanceId &&
+                        (body.Foot - from).sqrMagnitude <= 64 : !worlds.IsAway(actor) &&
+                        (SpatialActorPose.Foot(actor) - from).sqrMagnitude <= 64);
+                var cast = local ? WorldSpellCast.StartLocal(scene, body, worlds.EffectOrigin(space.InstanceId),
+                    field, new CastAim(from, point, heading), spell.Id, scene.Casts.Fields, true) :
+                    WorldSpellCast.Project(spell.Id, field, actor, from, order, spell.Id, Present);
+                if (cast == null) return false;
+                bill.Commit();
+                int paid = 0;
+                cast.Sustain = age =>
+                {
+                    if (!Present()) return false;
+                    int due = Mathf.FloorToInt(age) - paid;
+                    if (due <= 0) return true;
+                    using var upkeep = ConstructionResources.TryBegin(owner, resource, due * scale);
+                    if (upkeep == null) return false;
+                    upkeep.Commit();
+                    paid += due;
+                    return true;
+                };
                 return true;
-            };
-            return true;
+            }
+            return false;
         }
-        return false;
     }
 }

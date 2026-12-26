@@ -318,3 +318,4 @@ Cultiway.Dose.Expel,排药,Expel
 Cultiway.Dose.Expel.Detail,放弃整丸余量，已经产生的药渣仍在。,Discard all remaining doses. Existing residue remains.
 Cultiway.Dose.Mix,配伍吸收 {0:+0%;-0%},Absorption {0:+0%;-0%}
 Cultiway.Dose.Danger,有丹毒风险,Poisoning risk
+Cultiway.Inspect.Material.Harness,鞍具,Riding tack

@@ -532,3 +532,18 @@ Cultiway.Check.Armament,兵器积累,Weapon practice
 Cultiway.Check.Trial,试稿·见效与出手,Trial results and casts
 Cultiway.Society.Vocation,兼修方向,Combined practice
 Cultiway.Society.VocationName,{0}·{1},{0} · {1}
+Cultiway.Study.Depth0,见闻,Heard
+Cultiway.Study.Depth1,理解,Understood
+Cultiway.Study.Depth2,掌握,Learned
+Cultiway.Study.Depth3,熟练,Practiced
+Cultiway.Study.Depth4,铭刻,Imprinted
+Cultiway.Study.Depth5,精通,Mastered
+Cultiway.Study.Depth6,创新,Innovated
+Cultiway.Inspect.Depth,所学,Mastery
+Cultiway.Inspect.Outcomes,见效 / 出手,Results / casts
+Cultiway.Inspect.Slots,铭刻位,Pins
+Cultiway.Inspect.Pin,固定铭刻,Pin
+Cultiway.Inspect.Unpin,恢复自动,Auto
+Cultiway.Society.Branch,分支与声望,Chapter standing
+Cultiway.Oath.Honor,荣誉,Honor
+Cultiway.Oath.Justice,公正,Justice

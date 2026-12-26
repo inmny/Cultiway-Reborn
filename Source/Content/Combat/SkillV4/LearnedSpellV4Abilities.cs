@@ -139,7 +139,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
 
     /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
-        !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
+        !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
+            SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: true });
 
     internal static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);

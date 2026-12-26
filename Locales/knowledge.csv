@@ -16,7 +16,8 @@ Cultiway.Book.Seal,符谱,Seals
 Cultiway.Book.Plant,灵植,Plants
 Cultiway.Book.Process,工艺,Crafts
 Cultiway.Book.Compose,著书,Write
-Cultiway.Book.Library,藏经阁,Library
+Cultiway.Book.Library,藏书,Library
+Cultiway.Book.Local,{0} · 本城借阅,{0} · City library
 Cultiway.Book.Learned,所学图谱,Designs
 Cultiway.Book.StudyNotes,已研读 · 按图实践,Learned designs
 Cultiway.Book.ComposeHelp,先将选中的条目编入书稿,Select a topic to add

@@ -21,18 +21,45 @@ internal sealed class StudySelection : IControlledTaskCommandConfigurator
     ];
 
     public IReadOnlyList<ControlledTaskOption> GetOptions(Actor actor, string parameterKey, ControlledTaskInvocation invocation) =>
-        actor.GetExtend().sect?.Scriptures.Shelf().Where(book => CanStudy(actor, book))
+        Shelves(actor).Where(book => CanStudy(actor, book))
             .Select(book => new ControlledTaskOption(book.id.ToString(), book.data.name,
-                Scholarship.Format("Price", SectScripturePolicy.GetReadCost(actor, book)), "ui/icons/iconBooks")).ToArray() ?? [];
+                Price(actor, book), "ui/icons/iconBooks")).ToArray();
+
+    // 本城书可点名借阅。宗门自主选书仍按原评分，学院与骑士团自主授课仍消耗教储。
+    internal static IEnumerable<Book> Shelves(Actor actor, string kind = null)
+    {
+        if (actor == null || actor.isRekt() || !actor.isAlive() || !Scholarship.Student(actor.GetExtend())) yield break;
+        if (actor.GetExtend().sect is { } sect && !sect.isRekt())
+            foreach (var book in sect.Scriptures.Shelf(kind).Reverse()) yield return book;
+        if (!actor.hasCity() || actor.city.kingdom != actor.kingdom || ModClass.I.SubWorldManager.IsAway(actor)) yield break;
+        foreach (long id in actor.city.getBooks())
+            if (World.world.books.get(id) is { } book && !book.isRekt() && !SectScripturePolicy.CanAccess(actor, book))
+                yield return book;
+    }
+
+    internal static bool Local(Actor actor, Book book) =>
+        actor.hasCity() && actor.city.kingdom == actor.kingdom && !ModClass.I.SubWorldManager.IsAway(actor) &&
+        book != null && !book.isRekt() && actor.city.getBooks().Contains(book.id) && !SectScripturePolicy.CanAccess(actor, book);
+
+    internal static int Cost(Actor actor, Book book) => Local(actor, book) ? 0 : SectScripturePolicy.GetReadCost(actor, book);
+
+    internal static string Price(Actor actor, Book book) => Local(actor, book) ?
+        Scholarship.Format("Local", actor.city.name) : Scholarship.Format("Price", Cost(actor, book));
 
     internal static bool CanStudy(Actor actor, Book book) => actor != null && !actor.isRekt() && actor.isAlive() &&
-        actor.hasCity() && actor.GetExtend().HasCultisys<Components.Xian>() && SectScriptureStudyPlanner.CanReadBook(actor, book) &&
+        actor.hasCity() && Scholarship.Student(actor.GetExtend()) &&
+        SectScriptureStudyPlanner.CanReadBook(actor, book, Local(actor, book)) &&
         SectScriptureStudyPlanner.GetStudyScore(actor, actor.GetExtend(), actor.GetExtend().sect, book) > 0;
+
+    private static Book LocalChoice(Actor actor) => Shelves(actor).FirstOrDefault(b => Local(actor, b) && CanStudy(actor, b));
+
+    internal static bool Available(Actor actor) => SectScriptureStudyPlanner.CanPlan(actor) || LocalChoice(actor) != null;
 
     public ControlledTaskAvailability Validate(Actor actor, ControlledTaskInvocation invocation) =>
         !invocation.HasSelections(Key) || long.TryParse(invocation.GetSelections(Key)[0], out var id) &&
         CanStudy(actor, World.world.books.get(id)) ? ControlledTaskAvailability.Available :
             ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.CannotStudySectScripture");
     public IControlledTaskExecutionContext Prepare(Actor actor, ControlledTaskInvocation invocation) =>
-        invocation.HasSelections(Key) ? new Choice(long.Parse(invocation.GetSelections(Key)[0])) : null;
+        invocation.HasSelections(Key) ? new Choice(long.Parse(invocation.GetSelections(Key)[0])) :
+        !SectScriptureStudyPlanner.CanPlan(actor) && LocalChoice(actor) is { } local ? new Choice(local.id) : null;
 }

@@ -43,7 +43,7 @@ internal static class ActorJournal
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, "Kin", _ => true,
             KinScroll.Setup, KinScroll.Show, _ => T("Kin"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(BookPage),
-            a => a.GetExtend().HasCultisys<Components.Xian>(), BookPage.Setup, BookPage.Show, _ => T("Books"), CreaturePageLayout.Spread);
+            a => Knowledge.Scholarship.Student(a.GetExtend()), BookPage.Setup, BookPage.Show, _ => T("Books"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Combat, "Abilities", _ => true,
             ActorJournalPage.Setup, Abilities, _ => T("Abilities"));
     }

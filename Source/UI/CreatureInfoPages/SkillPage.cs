@@ -156,6 +156,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
         Inspection.SelectSpell(item, () =>
         {
             Inspection.ShowSkill(item.Skill, item.Origin);
+            if (item.Origin == null && actor?.data != null) Inspection.Study(actor.GetExtend(), item.Skill);
         });
     }
 

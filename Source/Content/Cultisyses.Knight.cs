@@ -51,6 +51,8 @@ public partial class Cultisyses
     {
         ref var knight = ref actor.GetCultisys<Knight>();
         Society.Order.Describe(actor, lines);
+        if (RidingSystem.Fit(actor) is > 0 and var fit)
+            lines.Add(new CultisysDisplayLine("Cultiway.Inspect.Material.Harness", $"{fit:P0}"));
         if (actor.TryGetComponent(out Riding ride) && World.world.units.get(ride.Companion) is { } animal)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Riding", animal.getName()));
         if (knight.level < Knight.MaxUnlockedLevel)
@@ -67,9 +69,9 @@ public partial class Cultisyses
             var pledge = knight.oath;
             var values = System.Enum.GetValues(typeof(Commitment.Duty));
             var duties = values.Cast<Commitment.Duty>().Where(
-                x => x != Commitment.Duty.None && (pledge.Promise & x) != 0);
+                x => x != Commitment.Duty.None && ((pledge.Broken ? pledge.Breach : pledge.Promise) & x) != 0);
             lines.Add(new CultisysDisplayLine("Cultiway.Oath.Label", pledge.Broken
-                ? string.Format("Cultiway.Oath.Broken".Localize(), pledge.Reparation)
+                ? string.Join(" · ", duties.Select(x => ("Cultiway.Oath." + x).Localize())) + " " + string.Format("Cultiway.Oath.Broken".Localize(), pledge.Reparation)
                 : string.Join(" · ", duties.Select(x => ("Cultiway.Oath." + x).Localize())) + $" {pledge.Resolve}/12"));
         }
         if (Armament.Read(actor.Base, Armament.Form) is > 0 and var form)

@@ -12,28 +12,58 @@ internal static class Preparation
 {
     internal static int Capacity(int level) => level < 2 ? 0 : level - 1;
 
-    /// <summary>熟练度优先，平手时按学习时间和原有关系顺序。相邻施法可以借用另一模型的回路。</summary>
-    internal static float Delay(ActorExtend actor, Entity skill)
+    /// <summary>只接受当前本人掌握的正式模型，不自动挤走已经指定的其他位置。</summary>
+    internal static bool Toggle(ActorExtend actor, Entity skill)
     {
-        if (!actor.TryGetComponent(out Magic mage) || !MagicKnowledgeService.Contains(actor, skill)) return 0;
-        var current = actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
+        if (!actor.TryGetComponent(out Magic mage) || !actor.Base.isAlive() || skill.IsNull ||
+            !actor.OwnsLearnedSkill(skill) || !MagicKnowledgeService.Contains(actor, skill)) return false;
+        ref var mark = ref actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
+        if (mark.TrialOf != null) return false;
+        if (mark.Pinned) { mark.Pinned = false; return true; }
+        if (Pinned(actor) >= Capacity(mage.level)) return false;
+        mark.Pinned = true;
+        return true;
+    }
+
+    /// <summary>手动位与自动位共享容量。</summary>
+    internal static int Pinned(ActorExtend owner)
+    {
+        int count = 0;
+        foreach (var note in owner.E.GetRelations<MagicSpellKnowledgeRelation>())
+            if (!note.SkillContainer.IsNull && note.TrialOf == null && note.Pinned) ++count;
+        return count;
+    }
+
+    /// <summary>释法和人物志只使用这一份排序。固定、次数、学习时间和关系顺序依次破同分。</summary>
+    internal static bool Inscribed(ActorExtend actor, Magic mage, MagicSpellKnowledgeRelation current, out bool circuit)
+    {
         int rank = 0;
-        bool after = false, circuit = false;
+        bool after = false;
+        circuit = false;
         double now = World.world.map_stats.world_time;
         foreach (var other in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
-            if (other.SkillContainer == skill) { after = true; continue; }
+            if (other.SkillContainer == current.SkillContainer) { after = true; continue; }
             if (other.SkillContainer.IsNull || other.TrialOf != null) continue;
-            if (other.TotalCastCount > current.TotalCastCount || other.TotalCastCount == current.TotalCastCount &&
+            if (other.Pinned != current.Pinned ? other.Pinned :
+                other.TotalCastCount > current.TotalCastCount || other.TotalCastCount == current.TotalCastCount &&
                 (other.LearnedWorldTime < current.LearnedWorldTime ||
                  other.LearnedWorldTime == current.LearnedWorldTime && !after)) rank++;
             double elapsed = now - other.LastUsedWorldTime;
             if (mage.level >= 3 && other.TotalCastCount > 0 && elapsed >= 0 && elapsed <= 3) circuit = true;
         }
+        return current.TrialOf == null && rank < Capacity(mage.level) && (current.Pinned || current.TotalCastCount > 0);
+    }
+
+    /// <summary>相邻施法可以借用另一模型的回路。</summary>
+    internal static float Delay(ActorExtend actor, Entity skill)
+    {
+        if (!actor.TryGetComponent(out Magic mage) || !MagicKnowledgeService.Contains(actor, skill)) return 0;
+        var current = actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
+        bool inscribed = Inscribed(actor, mage, current, out bool circuit);
         var profile = MagicSpellProfile.ResolveReadOnly(skill);
         int ring = profile?.Ring ?? 0;
         if (PersonalCore.Applies(mage, profile)) return -.23f - (circuit ? .08f : 0f);
-        bool inscribed = current.TrialOf == null && rank < Capacity(mage.level) && current.TotalCastCount > 0;
         return (inscribed ? -.12f : .12f + ring * .025f) - (circuit ? .08f : 0f)
             - Armament.Read(actor.Base, Armament.Focus) * .0008f;
     }
