@@ -476,7 +476,7 @@ internal static partial class PopulationRegister
     {
         return actor.isFavorite() || actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() ||
             actor.hasFamily() && actor.family.units.Count <= 1 || actor.hasClan() && (actor.clan.units.Count <= 1 || actor.clan.getChief() == actor) ||
-            actor.GetExtend().HasCultisys<Yao>();
+            ExternalPotions.PotionWorld.Has(actor) || actor.GetExtend().HasCultisys<Yao>();
     }
 
     /// <summary>临时补员可以归组，独立居民只在没有外部关系和工作时保存原身份。</summary>

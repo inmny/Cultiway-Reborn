@@ -82,6 +82,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
 
             if (!ae.HasCultisys<Xian>())
             {
+                if (ExternalPotions.PotionWorld.Has(a)) return false;
                 ae.NewCultisys(Cultisyses.Xian);
                 ae.MarkCultiwayStatsDirty();
                 return true;

@@ -44,7 +44,7 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
 
             var ae = actor.GetExtend();
             // 与修仙互斥；已是骑士则跳过
-            if (ae.HasCultisys<Xian>() || ae.HasCultisys<Knight>()) return;
+            if (ExternalPotions.PotionWorld.Has(actor) || ae.HasCultisys<Xian>() || ae.HasCultisys<Knight>()) return;
             // 种族白名单（仅人/兽人/矮人/精灵）
             if (!Cultisyses.GetAvailableCultisysIds(ae).Contains(nameof(Cultisyses.Knight))) return;
             if (!Fortune.Chance(ae, FortuneUse.Study, KnightSetting.AcquisitionChancePerMonth)) return;

@@ -244,7 +244,7 @@ internal static partial class PopulationRegister
         if (city.isInDanger() || actor.current_tile?.zone == null || actor.current_tile.isOnFire() ||
             actor.isInAir() || actor.isFighting() || actor.has_attack_target || actor.under_forces || actor.isInMagnet()) return Hold.Danger;
         if (Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id)) return Hold.Busy;
-        if (!TimersOnly(actor)) return Hold.State;
+        if (!TimersOnly(actor) || ExternalPotions.PotionWorld.Has(actor)) return Hold.State;
         if (!actor.inventory.isEmpty() || actor.isCarryingResources()) return Hold.Goods;
         if (!actor.TryGetExtend(out var extension)) return Hold.Record;
         if (actor.isStarving() || actor.data.health < actor.getMaxHealth() && !extension.E.HasComponent<Crafting.ElixirCourse>()) return Hold.Health;

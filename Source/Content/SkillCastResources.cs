@@ -28,6 +28,9 @@ public sealed class SkillCastResources : ExtendLibrary<SkillCastResourceAsset, S
     /// <summary>妖兽的妖力施法资源通道。</summary>
     public static SkillCastResourceAsset YaoPower { get; private set; }
 
+    /// <summary>灵性只属于服药者，不借用修仙、魔法或骑士余额。</summary>
+    public static SkillCastResourceAsset Spirituality { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.SkillCastResource";
 
@@ -60,6 +63,15 @@ public sealed class SkillCastResources : ExtendLibrary<SkillCastResourceAsset, S
                 (caster, demand) => Mathf.Ceil(Mathf.Max(0f, demand)))
             .ConfigureSpending((caster, amount) => caster.Base.data.stamina -= (int)amount)
             .ConfigureRecovery(caster => caster.Base.getMaxStamina(), true);
+        Spirituality.Configure(c => ExternalPotions.PotionWorld.Has(c.Base),
+                c => ExternalPotions.PotionWorld.Get(c.Base).Balance(ExternalPotions.PotionWorld.Now),
+                (c, amount) =>
+                {
+                    var p = ExternalPotions.PotionWorld.Get(c.Base);
+                    p.Spirit = Math.Max(0, Math.Min(p.Capacity, amount));
+                    p.Updated = ExternalPotions.PotionWorld.Now;
+                }, (_, demand) => Mathf.Ceil(Mathf.Max(0, demand)))
+            .ConfigureRecovery(c => ExternalPotions.PotionWorld.Get(c.Base).Capacity);
         YaoPower.Configure(HasYaoPower, ReadYaoPower, WriteYaoPower, QuoteYaoPower)
             .ConfigureSpending((caster, amount) =>
                 YaoResourceService.Spend(caster, ref caster.GetCultisys<Yao>(), (float)amount))

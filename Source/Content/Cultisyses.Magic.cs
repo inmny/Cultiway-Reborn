@@ -198,7 +198,7 @@ public partial class Cultisyses
     /// <summary>按魔法体系的种族与灵根约束，为尚未成为魔法师的角色接入魔法体系。</summary>
     private static bool TryAcquireMagic(ActorExtend ae)
     {
-        if (ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
+        if (ExternalPotions.PotionWorld.Has(ae.Base) || ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
         if (!GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;
 
         ae.NewCultisys(Magic);

@@ -219,7 +219,7 @@ public partial class Cultisyses
     /// <summary>已实际传授的道统可以跨种族入道，仍须有灵根且不能兼修骑士。</summary>
     internal static bool AdmitXian(ActorExtend ae, bool taught)
     {
-        if (ae.HasCultisys<Xian>() || !ae.HasElementRoot()) return false;
+        if (ExternalPotions.PotionWorld.Has(ae.Base) || ae.HasCultisys<Xian>() || !ae.HasElementRoot()) return false;
         if (ae.HasCultisys<Knight>()) return false; // 骑士与修仙互斥
         if (!taught && !GetAvailableCultisysIds(ae).Contains(nameof(Xian))) return false;
         ElementRoot elementRoot = ae.GetElementRoot();

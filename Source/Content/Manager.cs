@@ -69,6 +69,7 @@ internal class Manager
         // Content 的语义扩展已经全部注册，此时统一解析别名、父级和蕴含关系。
         ModClass.L.SemanticLibrary.LinkAndValidate();
         Persistence.WorldSaveContent.Initialize();
+        ExternalPotions.PotionWorld.Initialize();
         CombatWorldService.Initialize();
         Combat.BattleSpellScale.Initialize();
         Core.SubWorlds.SubWorldManager.PersonalClockShifted += Artifacts.ArtifactProjection.ShiftCooldowns;
@@ -136,6 +137,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new YuanshenMindRecoverySystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenBodyRecoverySystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenAnchorValidationSystem());
+        ModClass.I.GeneralLogicSystems.Add(new PotionWorkSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenAdvancedNodeSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenAnchorTransitSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenAvatarPreparationSystem());

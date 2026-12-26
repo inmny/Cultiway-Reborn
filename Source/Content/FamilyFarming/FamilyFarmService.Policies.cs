@@ -118,6 +118,7 @@ public static partial class FamilyFarmService
         int amount = Reap(crop, actor, int.MaxValue, ref shifts);
         if (amount == 0) return false;
         actor.addToInventory(product, amount);
+        ExternalPotions.PotionWorld.Farm(actor, product);
         Core.Testing.ExperimentSession.Current?.Add("farm.carried", amount);
         return true;
     }

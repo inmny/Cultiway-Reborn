@@ -356,6 +356,7 @@ public static partial class FamilyFarmService
                 MapAction.terraformTop(tile, TopTileLibrary.field); actor.addLoot(SimGlobals.m.coins_for_field); break;
             case FarmAction.Plant:
                 if (!Plant(state, tile, month, 1)) return false;
+                ExternalPotions.PotionWorld.Farm(actor);
                 actor.addLoot(SimGlobals.m.coins_for_planting); break;
             case FarmAction.Harvest:
                 if (!Harvestable(state, tile, building, month) ||

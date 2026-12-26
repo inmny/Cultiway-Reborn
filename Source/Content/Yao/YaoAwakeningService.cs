@@ -81,7 +81,7 @@ public static class YaoAwakeningService
     public static bool MeetsAwakeningThresholds(ActorExtend actor, ref YaoAwakeningPotential potential)
     {
         if (actor?.Base == null || actor.Base.isRekt()) return false;
-        if (actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
+        if (ExternalPotions.PotionWorld.Has(actor.Base) || actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
             actor.HasCultisys<Knight>() || actor.HasCultisys<Magic>())
             return false;
 
@@ -125,7 +125,7 @@ public static class YaoAwakeningService
     public static bool TryAwakenByRain(ActorExtend actor)
     {
         if (actor?.Base == null || actor.Base.isRekt()) return false;
-        if (actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
+        if (ExternalPotions.PotionWorld.Has(actor.Base) || actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
             actor.HasCultisys<Knight>() || actor.HasCultisys<Magic>())
             return false;
 
