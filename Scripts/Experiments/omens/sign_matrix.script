@@ -25,6 +25,7 @@ foreach(int index in new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,
     double now=space==0?World.world.getCurWorldTime():Convert.ToDouble(Read(Read(Call(manager,"Get",space),"Clock"),"LocalTime"));
     foreach(var s in group)Put(s,"Paint",null);
     object[] parameters={floor,air,light,events,false};
+    object[] firstViews=null;
     double[] times=new double[96];long[] alloc=new long[2];
     for(int k=0;k<96;k++){
         foreach(var s in group)Put(s,"Start",now-(float)Read(s,"Duration")*((k%48)+.5)/48);
@@ -33,6 +34,8 @@ foreach(int index in new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,
         timer.Restart();brush.Invoke(null,parameters);timer.Stop();
         times[k]=timer.Elapsed.TotalMilliseconds;
         alloc[k/48]+=Bytes()-before;
+        if(k==0)firstViews=group.Select(s=>Read(s,"Paint")).ToArray();
+        else if(k==95)Check(group.Select(s=>Read(s,"Paint")).Zip(firstViews,(a,b)=>ReferenceEquals(a,b)).All(same=>same),"重复建立投影 "+index);
     }
     Check(group.All(s=>Read(s,"Paint")!=null),"缺少画稿 "+index);
     var cold=times.Take(48).OrderBy(t=>t).ToArray();

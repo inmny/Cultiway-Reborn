@@ -46,7 +46,7 @@ for(int i=1;i<=64;i++){
 var compile=Inner("Passage").GetMethod("Compile",F);
 double Timeline(int seed)
 {
-    var program=(Array)compile.Invoke(null,new object[]{Plan(seed)});
+    var program=(Array)compile.Invoke(null,new object[]{Plan(seed),rich});
     double sum=0;
     foreach(object step in program)
     {
@@ -56,6 +56,19 @@ double Timeline(int seed)
     }
     return sum;
 }
+// 同一份图只改变结局，成形姿态不应决定是否崩落。
+int endings=0;
+foreach(var reason in Enum.GetValues(Inner("Change"))){
+    var origin=Origin(903,4);
+    Put(origin,"Reason",reason);
+    var parts=(Array)compose.Invoke(null,new object[]{origin,4,4,0,null});
+    var beat=((Array)compile.Invoke(null,new object[]{parts,origin})).GetValue(0);
+    var exit=Read(beat,"Exit").ToString();
+    Check((exit=="Collapse")==(reason.ToString()=="Fall"),"正常异象坠落 "+reason);
+    if(exit=="Mist"||exit=="Dim"||exit=="Light")
+        Check(Math.Abs((float)Call(beat,"Height",.72f)-(float)Call(beat,"Height",.91f))<.0001f,"额外下沉");
+    endings++;
+}
 var times=Enumerable.Range(0,128).Select(Timeline).ToArray();
 await Task.Run(()=>Parallel.For(0,times.Length,k=>Check(Timeline(k)==times[k],"时序共享写入")));
 var bad=Plan(34);var child=bad.GetValue(1);Put(child,"Link",1);bad.SetValue(child,1);
@@ -63,4 +76,4 @@ Put(s,"Parts",bad);
 bool rejected=false;
 try{Call(s,"Validate");}catch(TargetInvocationException err)when(err.InnerException is System.IO.InvalidDataException){rejected=true;}
 Check(rejected,"循环引用");signs.Clear();
-return new{timelines=times.Length,unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};
+return new{endings,timelines=times.Length,unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};

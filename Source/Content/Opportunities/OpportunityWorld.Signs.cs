@@ -63,9 +63,19 @@ internal sealed partial class OpportunityWorld
         public Crafting.InscribedNode[] Connections;
         public Icon Form;
         public PortraitRecord Face;
+        /// <summary>仅保留握法、甲胄和已经确认的近亲端点，不持有现场人物。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Grip;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Armored;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public long[] Kin;
         public ArtifactAppearance? Item;
         public float Wood, Rock, Wet, Heat, Spirit;
         public int Style, Dragon, Pattern;
+        /// <summary>本次能力的主次贡献及从上一境界继承的精炼程度。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Aspect Primary, Secondary;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int Lineage;
+        /// <summary>无详细资料时使用当时的材质和主元素。</summary>
+        internal Aspect Direction => Primary != Aspect.None ? Primary :
+            MaterialAspect(Ink) is { } fromMaterial && fromMaterial != Aspect.None ? fromMaterial : NativeAspect(Element);
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int NaturalCode, Growth;
         public Crafting.InscribedNode[] Nodes;
         public MaterialLot[] Materials;
@@ -84,6 +94,12 @@ internal sealed partial class OpportunityWorld
         public Icon Form;
         public Patina Surface;
         public Gesture Motion;
+        /// <summary>装配和时序使用同一份部件职责。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Role Duty;
+        /// <summary>沿用通用件时携带的造型方向。为空时完全按原构造投影。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public Aspect Accent;
+        /// <summary>保留组装时指定的形体、表面、布局和动作锁。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public byte Locks;
         public Spread Layout;
         public Port Mount;
         public int Parent, Link, Count;
@@ -105,14 +121,33 @@ internal sealed partial class OpportunityWorld
         [JsonIgnore] private Passage[] timing;
         [JsonIgnore] private Figure[] compiled;
         internal SignTerrain Field => terrain ??= new SignTerrain(this);
+        /// <summary>旧档只在显示时补职责。保留原始存档图和结算波次。</summary>
+        [JsonIgnore] private Figure[] display;
+        internal Figure[] Drawing
+        {
+            get
+            {
+                if (compiled != Parts)
+                {
+                    compiled = Parts;
+                    timing = null;
+                    display = Parts;
+                    if (Source.Reason == Change.Rise)
+                    {
+                        display = (Figure[])Parts.Clone();
+                        Arrangement.Assign(Source, display, Parts[0].Locks);
+                    }
+                }
+                return display;
+            }
+        }
+
         internal Passage[] Timeline
         {
             get
             {
-                if (compiled == Parts) return timing;
-                timing = Passage.Compile(Parts);
-                compiled = Parts;
-                return timing;
+                var drawing = Drawing;
+                return timing ??= Passage.Compile(drawing, Source);
             }
         }
         /// <summary>下次需提交的波次及累计回执。绘制与重复读档都不改变它。</summary>
@@ -144,7 +179,7 @@ internal sealed partial class OpportunityWorld
             for (int i = 0; i < Parts.Length; i++)
             {
                 var part = Parts[i];
-                if (part.Form is <= Icon.Auto or > Icon.Plume || part.Layout is < Spread.Single or > Spread.Branch ||
+                if (part.Accent > Aspect.Metal || part.Duty > Role.Witness || part.Form is <= Icon.Auto or > Icon.Plume || part.Layout is < Spread.Single or > Spread.Branch ||
                     part.Motion is < Gesture.Rise or > Gesture.Fade || part.Surface is < Patina.Natural or > Patina.Spirit ||
                     part.Count is < 1 or > 32 || !(part.Size > 0 && part.Size <= 2 && part.Lag >= 0 && part.Lag < 1) ||
                     part.Parent < -1 || part.Parent >= i || part.Link < -1 || part.Link >= i ||
@@ -159,6 +194,94 @@ internal sealed partial class OpportunityWorld
     internal static class Arrangement
     {
         private static readonly Patina[] tones = { Patina.Gilt, Patina.Jade, Patina.Frost, Patina.Ember, Patina.Natural, Patina.Astral, Patina.Storm, Patina.Ink };
+
+        /// <summary>职责只规定需要的结构，能力倾向独立选择材料、形状、排布，保留已锁定维度。</summary>
+        internal static void Assign(Origin source, Figure[] plan, int locks)
+        {
+            if (source.Reason != Change.Rise || plan.Length == 0) return;
+            bool self = source.Style == 0 && source.Dragon == 0;
+            bool birth = self && source.Rank == 3 && source.Form == Icon.Portrait;
+            bool root = self && source.Rank == 1;
+
+            plan[0].Duty = Role.Core;
+            if ((locks & 2) == 0 && plan[0].Form is Icon.Pearl or Icon.Flower or Icon.Seal)
+                plan[0].Surface = Tone(source.Direction,plan[0].Surface);
+            for (int i = 1; i < plan.Length; i++)
+            {
+                ref var f = ref plan[i];
+                var direction = i == 2 ? source.Secondary : source.Direction;
+                bool layer = i == plan.Length - 1;
+                if (!layer && (i > 2 || direction == Aspect.None)) continue;
+                f.Duty = layer ? root ? Role.Foundation :
+                    birth ? Role.Shell : Role.Mantle : Role.Conduit;
+                if ((locks & 1) == 0)
+                {
+                    if (!layer) f.Accent = direction;
+                    f.Form = direction switch
+                    {
+                        Aspect.Metal when source.Item.HasValue => Icon.Relic,
+                        Aspect.Blade => source.Item.HasValue ? Icon.Relic : Icon.Shard,
+                        Aspect.Growth => Icon.Tree,
+                        Aspect.Stone => Icon.Peak,
+                        Aspect.Current or Aspect.Vessel => Icon.Pearl,
+                        Aspect.Flame or Aspect.Spirit => Icon.Plume,
+                        Aspect.Storm => Icon.Star,
+                        Aspect.Circle => Icon.Seal,
+                        Aspect.Body => Icon.Scale,
+                        _ => Icon.Shard
+                    };
+                    if (layer) f.Form = f.Duty switch
+                    {
+                        Role.Shell => Icon.Pearl, Role.Foundation => Icon.Peak,
+                        _ => source.Style == 2 ? Icon.Wing : Icon.Seal
+                    };
+                }
+                if ((locks & 2) == 0) f.Surface = Tone(direction, f.Surface);
+                if ((locks & 4) == 0)
+                {
+                    f.Parent = 0;
+                    f.Mount = Port.Center;
+                    f.Link = -1;
+                    f.Layout = layer ? f.Duty == Role.Foundation ? Spread.Ridge : Spread.Ring :
+                        direction switch
+                        {
+                            Aspect.Blade or Aspect.Flame => Spread.Fan,
+                            Aspect.Growth or Aspect.Storm => Spread.Branch,
+                            Aspect.Stone => Spread.Ridge,
+                            Aspect.Current or Aspect.Spirit => Spread.Spiral,
+                            Aspect.Frost => Spread.Crown, _ => Spread.Ring
+                        };
+                    f.Size = layer ? .19f : i == 1 ? .48f : .26f;
+                    f.Count = layer && f.Duty == Role.Shell ? 2 : Math.Clamp(3 + source.Rank + source.Lineage / 3, 4, 10);
+                }
+                if (!layer && (locks & 4) == 0)
+                {
+                    if (direction is Aspect.Body or Aspect.Forge) f.Count = 2;
+                    else if (direction is Aspect.Vessel or Aspect.Growth) f.Count = 3;
+                    if (direction == Aspect.Blade) f.Size *= 1.41f;
+                }
+                if ((locks & 8) == 0 && layer) f.Motion = Gesture.Open;
+                if (layer && (locks & 4) == 0)
+                {
+                    f.Lag = 0;
+                    f.Link = -1;
+                    if (f.Duty == Role.Foundation) { f.Size = 1.25f; f.Count = 1; }
+                    if (f.Duty == Role.Shell) f.Size = 1.12f;
+                }
+            }
+            // 变更父件形体后，只有其真实提供的挂点可用于后续挂接。
+            for (int i = 1; i < plan.Length; i++)
+                if ((Provides(plan[plan[i].Parent].Form) & plan[i].Mount) == 0) plan[i].Mount = Port.Center;
+        }
+
+        /// <summary>方向只确定倾向，未指定时沿用原有表面。</summary>
+        internal static Patina Tone(Aspect shape, Patina fallback) => shape switch
+        {
+            Aspect.Storm => Patina.Storm, Aspect.Growth => Patina.Jade,
+            Aspect.Current or Aspect.Frost => Patina.Frost, Aspect.Flame => Patina.Ember,
+            Aspect.Circle or Aspect.Spirit => Patina.Astral, Aspect.Body => Patina.Blood,
+            Aspect.Blade or Aspect.Forge or Aspect.Metal => Patina.Gilt, _ => fallback
+        };
 
         internal static Figure[] Compose(Origin source, int seed, int tier, int locks = 0, Figure[] prior = null)
         {
@@ -246,7 +369,8 @@ internal sealed partial class OpportunityWorld
                 if (locked && (locks & 8) != 0) action = prior[i].Motion;
                 plan[i] = new Figure
                 {
-                    Form = shape,
+                    Form = shape, Locks = (byte)(locks & 15),
+                    Duty = main ? Role.Core : i <= 2 ? Role.Conduit : Role.Ornament,
                     Mount = mount,
                     Parent = parent,
                     Link = i > 1 && Pick(2) == 0 ? Pick(i) : -1,
@@ -271,6 +395,8 @@ internal sealed partial class OpportunityWorld
                     next.Mount = main || (Provides(plan[old.Parent].Form) & old.Mount) != 0 ? old.Mount : Port.Center;
                 }
             }
+            // 交割仍用原始部件。外观安排在 Drawing 独立编译，避免取向改变地表取样或结算。
+
             return plan;
         }
     }

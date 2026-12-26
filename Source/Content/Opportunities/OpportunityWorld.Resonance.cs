@@ -170,6 +170,7 @@ internal sealed partial class OpportunityWorld
             src.Detail += body.Organs.Count;
             if (body.BodyPlanId == "yao.dragon") src.Dragon = OrganMaterial.BodyCode(owner, body);
         }
+        if (reason == Change.Rise) Attune(src, owner);
         src.Detail += src.Count;
         src.Seed = (int)FortuneSample.Mix(actor.id, src.Cause + src.Detail, (long)(now * 12));
         return CommitSign(src, now);

@@ -121,6 +121,20 @@ internal sealed partial class FormGrowth
         }
     }
 
+    /// <summary>对连续生成的一组部件施加同一枢轴动作。握把与器身共用变换，CPU 和显卡读同一份关节。</summary>
+    internal void Swing(int first, int end, Vector3 pivot, Quaternion turn)
+    {
+        if (first >= end || path == Path.Extend) return;
+        int from = owners[first], to = owners[end - 1];
+        for (int i = from; i <= to; i++)
+        {
+            var joint = joints[i];
+            var arm = joint.Bounds.center - pivot;
+            joint.Offset = turn * (arm + joint.Offset) - arm;
+            joint.Turn = turn * joint.Turn;
+        }
+    }
+
     internal void Select(int index) => current = joints[owners[index]];
 
     /// <summary>法线随关节转动，柔性脊线在原始空间弯曲，纹坐标仍属原表面。</summary>

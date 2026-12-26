@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
+using Cultiway.Content.Visuals;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -163,9 +164,8 @@ internal static partial class HealingRainCast
     private static void DrawFallingDrop(PixelWorldCanvas ground, PixelWorldCanvas back, PixelWorldCanvas front,
         in RainDrop drop, float progress)
     {
-        float height = drop.Height * (1f - progress * (.28f + .72f * progress));
-        Vector2 point = AirOrigin + new Vector2(drop.Offset.x - drop.Drift * (1f - progress),
-            -drop.Offset.y - height) * Density;
+        var arc = Precipitation.Of(OpportunityWorld.Matter.Water).Above(progress, drop.Height, -drop.Drift);
+        Vector2 point = AirOrigin + new Vector2(drop.Offset.x + arc.x, -drop.Offset.y - arc.y) * Density;
         int headX = RoundToInt(point.x), headY = RoundToInt(point.y);
         int length = RoundToInt(Lerp(3f, drop.Large ? 8f : 6f, progress));
         float opacity = Lerp(.64f, 1f, InverseLerp(0f, .20f, progress));
@@ -208,7 +208,7 @@ internal static partial class HealingRainCast
                 ground.Box(point.x, point.y - 1f, 1, 1, Glint, opacity);
         }
 
-        float wing = 4f * progress * (1f - progress);
+        float wing = Precipitation.Rebound(progress);
         ground.Box(left.x + .5f, left.y - wing * (drop.Large ? 2.8f : 1.8f), 1, 1, Aqua, opacity);
         ground.Box(right.x - .7f, right.y - wing * 1.85f, 1, 1, Water, opacity);
     }

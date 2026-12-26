@@ -5,6 +5,9 @@ namespace Cultiway.Content;
 
 internal sealed partial class OpportunityWorld
 {
+    /// <summary>只按事件的实际结局选择退场，不从成形姿态推断物品是否损毁。</summary>
+    internal enum Departure { Light, Return, Ascend, Settle, Mist, Dim, Collapse }
+
     /// <summary>纯数值的部件时序。挂点和连线两端都到达后才点亮后续部件。</summary>
     internal readonly struct Passage
     {
@@ -13,20 +16,34 @@ internal sealed partial class OpportunityWorld
         /// <summary>运动只表达方向和聚散，形体与材质独立选择。</summary>
         internal readonly Gesture Motion;
 
-        private Passage(float start, float ready, float release, float end, Gesture motion)
+        /// <summary>显示退场独立于结算波次。</summary>
+        internal readonly Departure Exit;
+
+        private Passage(float start, float ready, float release, float end, Gesture motion, Departure exit)
         {
-            Begin = start; Ready = ready; Release = release; End = end; Motion = motion;
+            Begin = start; Ready = ready; Release = release; End = end; Motion = motion; Exit = exit;
         }
 
         /// <summary>先按拓扑次序求部件起点，再将回收错开。分段结果不读画面或随机流。</summary>
-        internal static Passage[] Compile(Figure[] parts)
+        internal static Passage[] Compile(Figure[] parts, Origin source)
         {
+            var exit = source.Reason switch
+            {
+                Change.Fall => Departure.Collapse,
+                Change.Decline => Departure.Dim,
+                Change.Found or Change.Flourish => Departure.Mist,
+                Change.Inherit => Departure.Ascend,
+                Change.Create when source.Nodes != null => Departure.Settle,
+                Change.Create => Departure.Return,
+                Change.Rise when source.Rank >= 4 => Departure.Ascend,
+                _ => Departure.Light
+            };
             var result = new Passage[parts.Length];
             for (int i = 0; i < parts.Length; i++)
             {
                 var part = parts[i];
                 float start = .045f + part.Lag * .72f;
-                if (part.Parent >= 0)
+                if (part.Parent >= 0 && part.Duty is not (Role.Shell or Role.Foundation))
                 {
                     var parent = result[part.Parent];
                     float delay = part.Mount is Port.Tip or Port.Crown ? .61f : .29f;
@@ -34,7 +51,7 @@ internal sealed partial class OpportunityWorld
                 }
                 if (part.Link >= 0) start = Math.Max(start, result[part.Link].Begin + .045f);
                 start = Math.Min(.59f, start);
-                bool collapse = part.Motion == Gesture.Fade;
+                bool collapse = exit == Departure.Collapse;
                 float duration = part.Motion switch
                 {
                     Gesture.Fade => .14f,
@@ -42,9 +59,10 @@ internal sealed partial class OpportunityWorld
                     Gesture.Gather => .44f,
                     _ => .37f
                 };
+                if (part.Duty == Role.Shell) duration = .235f;
                 float ready = Math.Min(.69f, start + duration * (i == 0 ? 1 : .67f));
                 float release = Math.Max(ready + .045f, (collapse ? .39f : .744f) - part.Lag * .28f);
-                result[i] = new Passage(start, ready, release, .966f - part.Lag * .26f, part.Motion);
+                result[i] = new Passage(start, ready, release, .966f - part.Lag * .26f, part.Motion, exit);
             }
             return result;
         }
@@ -65,7 +83,14 @@ internal sealed partial class OpportunityWorld
                 Gesture.Rise => .07f + .56f * rise,
                 _ => .19f + .37f * rise
             };
-            return lift * (1 - .83f * exit * exit);
+            float ease = exit * exit * (3 - 2 * exit);
+            return Exit switch
+            {
+                Departure.Collapse => lift * (1 - .83f * exit * exit),
+                Departure.Settle or Departure.Return => lift * (1 - ease),
+                Departure.Ascend => lift + .56f * ease,
+                _ => lift
+            };
         }
     }
 }

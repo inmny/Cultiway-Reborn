@@ -284,6 +284,7 @@ internal static partial class OmenDrawing
     {
         var kind = step.Material;
         var asset = WorldboxGame.Drops.WeatherDrop(kind);
+        var fall = Precipitation.Of(kind);
         var frames = asset.cached_sprites;
         if (frames == null || frames.Length == 0) frames = asset.cached_sprites = SpriteTextureLoader.getSpriteList(asset.path_texture);
         bool honey = kind == Matter.Nectar;
@@ -314,49 +315,91 @@ internal static partial class OmenDrawing
                     if (parent.Action == Act.Split) power *= Clamp01(fed);
                 }
             }
+            bool ice = kind == Matter.Ice;
+            // 远景保留整片雨脚和发射源，近景只补小滴的细部，世界高度不变。
             float span = Clamp(sky.Radius * .161f, 6, 16);
-            if (!SpatialVisualEffects.IsRelevant(foot, span + 11, true)) continue;
-            var wind = new Vector2(.22f + .17f * Sin(t * .64f + i), 1);
+            if (!SpatialVisualEffects.IsRelevant(foot, span + 13, true)) continue;
+            float slope = honey ? .16f : .27f + .1f * Sin(t * .64f + i);
             if (!honey)
-                air.Add(Shade, foot + wind * 4, new Vector2(span, 14), Fade(tint, power * .16f), Quaternion.identity);
-            int count = RoundToInt((honey ? 12 : 38) * step.Scale);
-            for (int k = 0; k < count; k++)
+                air.Add(Shade, foot + new Vector2(slope*4,4), new Vector2(span,13),
+                    Fade(tint,power*(ice?.12f:.17f)), Quaternion.identity);
+            // 大尺度轮廓来自成束的雨列，随云胞行进。下端逐渐收细，避免画成一块雾板。
+            int streams = honey ? 2 : ice ? 3 : 5;
+            for(int band=0;band<streams;band++)
             {
-                int seed = sky.Seed + i * 911 + k;
-                float angle = PixelMotion.Noise(seed, 1) * 2 * PI;
-                float radius = Sqrt(PixelMotion.Noise(seed, 2)) * span * .68f;
-                float h = 7 + PixelMotion.Noise(seed, 3) * 3;
-                float u = Repeat(PixelMotion.Noise(seed, 4) - t * asset.falling_speed * 7.5f / h, 1);
-                var at = foot + Orbit(angle, radius, .68f);
-                if (!SpatialVisualEffects.IsRelevant(at, 11, true)) continue;
-                var tile = World.world.GetTile(FloorToInt(at.x), FloorToInt(at.y));
-                if (tile == null) continue;
-                float roof = tile.hasBuilding() ? 1.55f : 0;
-                Vector2 land = at + Vector2.up * roof;
-                Vector2 pos = land + wind * (u * (h - roof));
-                float alpha = power * Clamp01((1 - u) * 6);
-                if (kind == Matter.Water)
-                    Filament(air, pos, pos + wind * (.69f + PixelMotion.Noise(seed, 5)), .124f, Fade(tint, alpha));
-                if (frames.Length > 0)
-                    air.Add(frames[(seed & int.MaxValue) % frames.Length], pos, asset.default_scale * (honey ? 1.3f : 1), Fade(tint, alpha));
+                int grain = sky.Seed+i*83+band;
+                float beat = Repeat(t * asset.falling_speed * .39f + PixelMotion.Noise(grain,7),1);
+                var baseAt=foot + new Vector2((band+.5f-streams*.5f)*span/streams,Sin(grain%313)*2);
+                float high=8+3*PixelMotion.Noise(grain,3);
+                var p=baseAt+fall.Above(beat,high,slope*high,grain%113);
+                var q=baseAt+fall.Above(Max(0,beat-.22f),high,slope*high,grain%113);
+                float shine=power*Sin(PI*beat);
                 if (honey)
                 {
-                    air.Stamp(Shade, pos, 1.68f, Fade(tint, alpha * .7f));
-                    air.Stamp(Drop, pos, .49f, Fade(Gold, alpha));
-                    Filament(air, pos, pos + wind * .66f, .11f, Fade(tint, alpha));
+                    air.Stamp(Shade,p,3.1f,Fade(Gold,shine*.63f));
+                    air.Stamp(Star,p,.96f,Fade(Color.white,shine));
                 }
-                if (u > .17f) continue;
-                float splash = 1 - u / .17f;
-                if (honey)
+                else if (ice)
+                    air.Stamp(CrystalDrop,p,1.16f,Fade(tint,shine),beat*215+grain%89);
+                else Filament(air,q,p,.32f,Fade(tint,shine*.48f));
+            }
+            int count = RoundToInt(fall.Density * step.Scale);
+            for(int k=0;k<count;k++)
+            {
+                int seed=sky.Seed+i*911+k;
+                float angle=PixelMotion.Noise(seed,1)*2*PI;
+                float radius=Sqrt(PixelMotion.Noise(seed,2))*span*.68f;
+                var at=foot+Orbit(angle,radius,.68f);
+                if (!SpatialVisualEffects.IsRelevant(at,12,true)) continue;
+                var tile=World.world.GetTile(FloorToInt(at.x),FloorToInt(at.y));
+                if(tile==null) continue;
+                bool roof=tile.hasBuilding();
+                float h=8+PixelMotion.Noise(seed,3)*3-(roof?1.55f:0);
+                Vector2 land=at+Vector2.up*(roof?1.55f:0);
+                float age=Repeat(t*asset.falling_speed*7.5f/h+PixelMotion.Noise(seed,4),1);
+                float descent=age/(1-fall.Splash);
+                float alpha=power*Clamp01(age*8);
+                if(descent<1)
                 {
-                    for (int piece = 0; piece < 3; piece++)
-                        air.Stamp(Star, land + Orbit(piece * 2.1f, splash * .84f, .55f) + Vector2.up * (1.57f * splash * (1 - splash)),
-                            .32f, Fade(Gold, alpha * (1 - splash)));
+                    Vector2 pos=land+fall.Above(descent,h,h*slope,seed%149);
+                    var tail=land+fall.Above(Max(0,descent-.13f*fall.Tail),h,h*slope,seed%149);
+                    if(!ice)Filament(air,pos,tail,honey?.146f:.099f,Fade(tint,alpha));
+                    float spin=seed%181+descent*235;
+                    if(ice)
+                    {
+                        air.Stamp(CrystalDrop,pos,.68f,Fade(tint,alpha),spin);
+                        if (Cos(spin*.07f)>.91f) air.Stamp(Star,pos,.97f,Fade(Color.white,alpha*.88f));
+                    }
+                    else if(honey)
+                    {
+                        float w=.73f+.25f*Sin(descent*PI);
+                        air.Stamp(Shade,pos,2.32f*w,Fade(tint,alpha*.61f));
+                        air.Stamp(Drop,pos,.82f*w,Fade(Gold,alpha));
+                        air.Stamp(Pill,pos+new Vector2(-.068f,.065f),.22f,Fade(Color.white,alpha));
+                    }
+                    else if(frames.Length>0)
+                        air.Add(frames[(seed&int.MaxValue)%frames.Length],pos,asset.default_scale,Fade(tint,alpha));
+                    continue;
                 }
-                else (roof > 0 ? air : ground).Add(ThreadInk, land, new Vector2(.63f, .13f), Fade(Color.white, alpha * (1 - splash)), Quaternion.identity);
+                float uHit=Clamp01((age+fall.Splash-1)/fall.Splash);
+                float strength=alpha*(1-uHit);
+                var surfaceLayer=roof?air:ground;
+                if (honey)
+                    surfaceLayer.Stamp(Shade,land,1+2*uHit,Fade(Gold,strength*.72f));
+                else surfaceLayer.Add(ThreadInk,land,new Vector2(.36f+.78f*uHit,.14f),Fade(tint,strength),Quaternion.identity);
+                if(ice || honey || k%4==0)
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var bit=land+new Vector2(side*uHit*(ice?.94f:.56f),Precipitation.Rebound(uHit)*(honey?.56f:ice?.82f:.29f));
+                        air.Stamp(ice?CrystalDrop:honey?Star:Pill,bit,ice?.37f:honey?.26f:.14f,
+                            Fade(tint,strength),side*uHit*118);
+                    }
             }
         }
     }
+
+    /// <summary>冰粒用两条切面和一侧高光，旋转时仍有区别于圆露的尖角。</summary>
+    private static readonly PixelImage CrystalDrop = Ink("....4....","...343...","..34432..",".3444322.","344443221",".2343321.","..23321..","...231...","....2....");
 
     /// <summary>只跟随原版正在运动的主滴，不用另一个计时器估算它的高度。</summary>
     private static void Drops(MapSpriteEffects air, OpportunityWorld world)
@@ -367,10 +410,20 @@ internal static partial class OmenDrawing
             Vector2 position = row.Body.transform.position;
             if (!SpatialVisualEffects.IsRelevant(position, 3, true)) continue;
             Color hue = row.Material == Matter.Nectar ? Gold : Silver;
+            var fall = Precipitation.Of(row.Material);
+            var at = row.Source.Landing(row.Number);
+            if (row.Material == Matter.Ice)
+                air.Stamp(CrystalDrop,position,.98f,Color.white,position.y*35);
+            groundShadow(air,at,hue,position);
+            static void groundShadow(MapSpriteEffects canvas, Vector2 p, Color tone, Vector2 head)
+            {
+                float contact=Clamp01(1-(head-p).magnitude*.18f);
+                if(contact>0)canvas.Stamp(Shade,p,1.64f,Fade(tone,contact*.51f));
+            }
             var sprite = row.Body.GetComponent<SpriteRenderer>().sprite;
             if (sprite != null) air.Add(sprite, position, .21f, Color.white);
             air.Stamp(Shade, position, 1.96f, Fade(hue, .57f));
-            Filament(air, position, position + Vector2.up * 1.35f, .16f, hue);
+            Filament(air, position, position + Vector2.up * fall.Tail, .16f, hue);
         }
     }
 
@@ -518,6 +571,19 @@ internal static partial class OmenDrawing
             float age = (float)(now - hit.Time);
             if (age < 0 || age > 1.25f) continue;
             var p = hit.Foot;
+            if (hit.Source.Plan.Rain >= 0 && hit.Source.Sends(hit.Ordinal,Act.Pour) && age < .59f)
+            {
+                var substance = hit.Source.Plan[hit.Source.Plan.Rain].Material;
+                float life = age / .59f;
+                var tint = substance == Matter.Nectar ? Gold : Silver;
+                Arc(ground,p,.32f+life*1.84f,.43f,.48f,5.67f,16,.10f,Fade(tint,1-life));
+                if (substance == Matter.Ice)
+                    for(int chip=0;chip<5;chip++)
+                    {
+                        var point = p+Orbit(chip*2.4f,life*1.65f,.55f)+Vector2.up*Precipitation.Rebound(life);
+                        air.Stamp(CrystalDrop,point,.46f,Fade(tint,1-life),chip*31+life*240);
+                    }
+            }
             if ((hit.Result & (Trace.Quenched | Trace.Fed)) != 0)
             {
                 bool steam = (hit.Result & Trace.Quenched) != 0;

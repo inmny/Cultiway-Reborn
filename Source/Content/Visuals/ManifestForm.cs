@@ -35,7 +35,7 @@ internal sealed class ManifestForm
     /// <summary>仅外观完全相同的投影可复用。不可变成品以完整构造键区分，个人、阵盘和药芯归各自场次。</summary>
     internal static ManifestForm Resolve(OpportunityWorld world, Origin src, Figure part, bool main, List<System.Action> jobs)
     {
-        if (part.Form == Icon.Portrait || main && src.Materials != null || src.NaturalCode != 0)
+        if (part.Duty is Role.Shell or Role.Foundation or Role.Conduit || part.Form == Icon.Portrait || main && src.Materials != null || src.NaturalCode != 0)
             return new ManifestForm(src, part, main, jobs);
         string material = part.Form == Icon.Relic ? src.Item?.GetCacheKey() : null;
         var key = (material, part.Form, part.Surface, part.Motion, material == null ? Pattern(src) : 0, main);
@@ -96,9 +96,26 @@ internal sealed class ManifestForm
         // 人物图集与器物目录只能在调用线程取得。工作项只持有冻结的几何输入。
         int body = src.Dragon;
         dragon = form == Icon.Portrait && body != 0;
-        if (form == Icon.Portrait && !dragon && src.Face != null) person = Portrait(src);
+        bool embodied = form == Icon.Portrait && !dragon && src.Face != null &&
+            (src.Face.Species == strings.SA.human || src.Face.Species == Actors.EasternHuman.id) &&
+            (src.Style == 2 || !src.Face.Scholar);
+        if (form == Icon.Portrait && !dragon && !embodied && src.Face != null) person = Portrait(src);
         System.Func<NaturalModel> build = null;
-        if (dragon)
+        if (part.Duty is Role.Shell or Role.Foundation)
+        {
+            var tint = Tint(part.Surface);
+            build = () => new NaturalModel(part.Duty, Pattern(src), tint);
+        }
+        else if (embodied)
+        {
+            path = FormGrowth.Path.Assemble;
+            var face = src.Face;
+            var colorAsset = ColorAsset.getExistingColorAsset(face.Dye ?? "");
+            Color dye = colorAsset?.getColorMainSecond() ?? Tint(part.Surface);
+            var grip = src.Grip ?? (string.IsNullOrEmpty(face.Weapon) ? null : AssetManager.items.get(face.Weapon)?.group_id);
+            build = () => new NaturalModel(face, src.Armored, grip, dye, !main);
+        }
+        else if (dragon)
             build = () => new NaturalModel(body & 65535, (body >> 23) & 7, (body >> 16) & 63, false, !main);
         else if (main && src.Materials?.Length > 0)
         {
@@ -124,7 +141,7 @@ internal sealed class ManifestForm
         var color = Tint(part.Surface);
         void Prepare()
         {
-            model ??= build == null ? new NaturalModel(form, pattern, color, !main) : build();
+            model ??= build == null ? new NaturalModel(form, pattern, color, !main, part.Accent) : build();
             rig = model.Rig();
             if (accelerated && jobs != null) geometry = model.Projection(rig);
         }
@@ -172,7 +189,7 @@ internal sealed class ManifestForm
         float build = beat.Grow(phase), dissolve = beat.Leave(phase);
         if (build <= 0 || dissolve >= 1) { current = default; return -1; }
         int turn = steps == 6 ? 0 : RoundToInt(8 * Sin(PI * InverseLerp(beat.Ready, beat.Release, phase)));
-        int k = build < 1 ? Min(steps - 1, (int)(build * steps)) : dissolve > 0 ?
+        int k = build < 1 ? Min(steps - 1, (int)(build * steps)) : beat.Exit == Departure.Collapse && dissolve > 0 ?
             steps + 9 + Min(steps - 1, (int)(dissolve * steps)) : steps + turn;
         current = frames[k];
         if (current.Tile is { Valid: true } tile)
@@ -191,6 +208,7 @@ internal sealed class ManifestForm
         int turn = k >= steps && k < steps + 9 ? k - steps : 0;
         rig.Pose(path, k < steps ? (k + .5f) / steps : 1, k > steps + 8 ? (k - steps - 8.5f) / steps : 0,
                 dragon ? turn * .12f : 0);
+        model?.PoseGrip(rig, turn / 8f);
         if (accelerated)
         {
             FormLens lens;

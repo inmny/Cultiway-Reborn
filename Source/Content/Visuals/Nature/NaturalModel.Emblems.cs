@@ -8,13 +8,11 @@ namespace Cultiway.Content.Visuals.Nature;
 internal sealed partial class NaturalModel
 {
     /// <summary>抽象结构也用灵物的曲面和纹饰。参数只描述形体，不读取触发事件。</summary>
-    internal NaturalModel(Icon form, int key, Color tint, bool miniature)
+    internal NaturalModel(Icon form, int key, Color tint, bool miniature, Aspect accent = Aspect.None)
     {
         small = miniature;
         distant = miniature;
-        static int Rgb(Color32 c) => c.r << 16 | c.g << 8 | c.b;
-        var silk = FormPalette.Ramp(0x0c1025, Rgb(Color.Lerp(new Color(.13f, .08f, .2f), tint, .4f)),
-            Rgb(tint * .86f), Rgb(Color.Lerp(tint, Color.white, .44f)), 0xfcffec);
+        var silk = SurfaceRamp(tint);
         int rays = 5 + (key & 3);
 
         // 以中心路径与横截面放样。两侧合拢处分别成为花瓣、羽轴和晶尖。
@@ -62,6 +60,88 @@ internal sealed partial class NaturalModel
             Fork(end, angle * .77f + .48f + (key % 5) * .07f, extent * .74f, depth - 1);
             Fork(end, angle * .72f - .67f, extent * .8f, depth - 1);
         }
+
+        // 部件可以单独带锋刃、导电枝、锻头或曲流。不读取境界、技能编号或人物。
+        bool shaped = true;
+        switch (accent)
+        {
+            case Aspect.Blade:
+                var guard = new Vector3(0,-.44f,0);
+                Beam(new Vector3(0,-.93f,0),guard,.063f,Ink);
+                for (int m=0;m<4;m++)
+                    Beam(guard-Vector3.up*(.13f*m+.04f),guard-Vector3.up*(.13f*m+.08f),.075f,Gold);
+                part++;
+                Surface(6,12,(u,t)=>guard+Vector3.up*(t*1.6f)+
+                    new Vector3(.13f*Cos(u*Tau),0,.062f*Sin(u*Tau))*(1-Pow(t,8)),Silver,Pattern.Prism);
+                Beam(guard+Vector3.forward*.06f,new Vector3(0,.84f,.06f),.019f,silk);
+                for (int side=-1;side<=1;side+=2)
+                    Blade(guard,guard+new Vector3(.38f*side,.15f,0),.112f,.046f,Gold,true);
+                Bud(guard+Vector3.forward*.09f,.088f,.094f,silk);
+                break;
+            case Aspect.Storm:
+                for(int n=0;n<3;n++)
+                {
+                    var axis=Quaternion.AngleAxis(n*120,Vector3.forward);
+                    Vector3 p=Vector3.zero;
+                    for(int k=0;k<4;k++)
+                    {
+                        var tip=axis*new Vector3((k%2==0?1:-1)*.15f,.215f*(k+1),.04f*k);
+                        Beam(p,tip,.069f-k*.01f,k%2==0?Pearl:silk);
+                        p=tip;
+                    }
+                }
+                Bud(Vector3.zero,.21f,.19f,silk,true);
+                break;
+            case Aspect.Current:
+            case Aspect.Flame:
+            case Aspect.Spirit:
+                for(int k=0;k<3;k++)
+                {
+                    float lane=k-1;
+                    part++;
+                    Surface(8,18,(u,t)=>
+                    {
+                        float a=t*Tau+lane;
+                        float w=(lane==0?.23f:.11f)*Sin(PI*Pow(t,.72f));
+                        float sway=accent==Aspect.Current?.36f:.139f;
+                        return new Vector3(.29f*lane+Sin(a)*sway+w*Cos(Tau*u),
+                            -1+t*(2-.45f*Abs(lane)),.12f*Cos(a)+w*Sin(Tau*u));
+                    },k==0?Pearl:silk,Pattern.Petal);
+                }
+                if (accent==Aspect.Spirit) Bud(Vector3.down*.3f,.33f,.4f,Silver);
+                break;
+            case Aspect.Vessel:
+                for (int n=0;n<3;n++)
+                {
+                    part++;
+                    float a=n*Tau/3;
+                    Bud(new Vector3(.33f*Sin(a),.33f*Cos(a),0),.29f,.29f,Jewels[(n+key%5)%6],true);
+                }
+                OrbitBand(.76f,.061f,-17,Gold);
+                break;
+            case Aspect.Forge:
+                Beam(new Vector3(0,-.93f,0),Vector3.up*.66f,.08f,Wood);
+                for(int n=-1;n<=1;n++)
+                {
+                    part++;
+                    var cap=new Vector3(n*.41f,.36f,0);
+                    Surface(8,7,(u,t)=>cap+new Vector3(.46f*(t-.5f),.30f*Sin(Tau*u),.29f*Cos(Tau*u)),n==0?Gold:Silver);
+                    if(n!=0)Bud(cap+Vector3.right*(n*.19f),.1f,.31f,silk);
+                }
+                break;
+            case Aspect.Body:
+                for (int m=0;m<4;m++)
+                {
+                    part++;
+                    Bud(new Vector3((m-1.5f)*.264f,.24f,.02f),.188f,.39f-m*.021f,silk);
+                }
+                Bud(new Vector3(0,-.2f,0),.52f,.37f,silk,true);
+                Bud(new Vector3(.3f,0,.25f),.34f,.19f,Gold);
+                Beam(Vector3.down*.43f,Vector3.down*.67f,.39f,Gold);
+                break;
+            default: shaped=false;break;
+        }
+        if (shaped) { Fit(-8,-8); return; }
 
         switch (form)
         {

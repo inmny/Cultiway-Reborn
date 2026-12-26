@@ -33,6 +33,8 @@ CASES = {
     "sign_compare": ("save",),
     "sign_plan": ("legacy",),
     "sign_growth": ("terrain",),
+    "sign_profile": ("terrain",),
+    "sign_directions": ("save",),
     "sign_load": ("save",),
     "sign_frames": ("save",),
     "sign_stress": ("save",),
@@ -194,6 +196,11 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
                 if digest(local) != digest(saved):
                     raise ValueError('回读样本复制时发生变化')
                 text = text.replace('__' + label.upper() + '__', str(local).replace('"', '""'))
+        if key == 'sign_directions':
+            film = output / 'directions'
+            if film.exists():
+                raise FileExistsError(film)
+            text = text.replace('__FILM__',str(film.resolve()).replace('"','""'))
         if '__SAMPLE__' in text:
             local = directory / 'input'
             shutil.copytree(sample, local)
@@ -268,10 +275,10 @@ def main():
         dev(args.name,"run",entry,"--timeout","780")
     elif args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_directions','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_directions','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

@@ -29,7 +29,7 @@ internal static partial class OmenDrawing
 
         internal SignView(OpportunityWorld world, Sign sign, List<System.Action> jobs)
         {
-            var plan = sign.Parts;
+            var plan = sign.Drawing;
             Timing = sign.Timeline;
             Ground = sign.Field;
             Plan = plan;
@@ -120,7 +120,7 @@ internal static partial class OmenDrawing
         // 新出现的多个实例可共同分派结构计算，装配面、贴图和显卡提交保持在游戏线程。
         foreach (var sign in world.Signs)
         {
-            if (sign.Paint is SignView known && known.Plan == sign.Parts) continue;
+            if (sign.Paint is SignView known && known.Plan == sign.Drawing) continue;
             if (sign.Source.Space != focus || sign.Source.Reason == Change.Rise &&
                 BreakthroughVisualManager.Instance?.Enabled == false) continue;
             var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
@@ -167,6 +167,8 @@ internal static partial class OmenDrawing
         float width0 = view.Plan[0].Size * span;
         var principal = view.Timing[0];
         float reveal = principal.Grow(t) * (1 - principal.Leave(t));
+        if (sign.Source.Kin is { Length: > 0 } heirs && sign.Source.Space == 0 && reveal > 0)
+            Lineage(floor, sky, heirs, foot, span, glow, t, reveal);
         GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail);
         sky.Stamp(Shade, top, width0 * 1.48f, Fade(hue, a * .42f * reveal));
         for (int i = view.Plan.Length - 1; i >= 0; i--)
@@ -177,9 +179,31 @@ internal static partial class OmenDrawing
             float u = Clamp01((t - beat.Begin) / (beat.End - beat.Begin));
             if (u <= 0 || u >= 1) continue;
             float open = SmoothStep(0, 1, beat.Grow(t)), dissolve = beat.Leave(t);
+            if (part.Duty is Role.Shell or Role.Foundation)
+            {
+                Vessel(floor, sky, view.Models[i],part.Duty,foot,top,part.Size*span,t,a*open*(1-dissolve),u);
+                continue;
+            }
+            if (part.Duty == Role.Conduit && sign.Source.Reason == Change.Rise)
+            {
+                Channel(sky,view.Models[i],sign.Source,part,foot,top,span,t,i,a*open*(1-dissolve)*.94f,detail);
+                continue;
+            }
             if (i == 0)
             {
-                view.Body.Draw(sky, center, width0, t, Fade(Color.white, a * .97f));
+                float close = SmoothStep(0, 1, dissolve);
+                bool returns = beat.Exit is Departure.Return or Departure.Settle;
+                float scale = returns ? 1 - close * (beat.Exit == Departure.Return ? .91f : .62f) : 1;
+                if (view.Plan[view.Plan.Length - 1].Duty == Role.Shell)
+                    scale *= SmoothStep(0,1,(t-.29f)*3.4f);
+                if (sign.Source.Form == Icon.Pearl && sign.Source.Reason == Change.Rise)
+                    scale *= .58f+.42f*SmoothStep(0,1,(t-.16f)*2.7f);
+                float intact = beat.Exit == Departure.Collapse ? 1 : 1 - close * close;
+                Color lightColor = beat.Exit == Departure.Dim ? Color.Lerp(Color.white, new Color(.25f,.28f,.32f), close) :
+                    Color.Lerp(Color.white, glow, close * .48f);
+                view.Body.Draw(sky, center, width0 * scale, t, Fade(lightColor, a * intact * .97f));
+                if (dissolve > 0 && beat.Exit != Departure.Collapse && beat.Exit != Departure.Dim)
+                    Afterglow(sky, top, foot, width0, glow, beat.Exit, dissolve, sign.Source.Seed, detail);
                 Glint(sky, center + view.Body.Crown * width0, glow,
                     a * Pow(Max(0, 1 - Abs(t - beat.Ready) * 11), 2), width0 * .34f);
                 continue;
@@ -216,13 +240,13 @@ internal static partial class OmenDrawing
                 };
                 if (part.Motion == Gesture.Descend) delta.y += 1 - open;
                 if (part.Motion == Gesture.Rise) delta.y -= .52f * (1 - open);
-                if (part.Motion == Gesture.Fade) delta.y -= u * u * .57f;
+                if (beat.Exit == Departure.Collapse) delta.y -= u * u * .57f;
                 float sweep = .11f * Sin(u * 7 + j * .45f);
                 float depth = Sin(u * PI * 2 + j * 2.4f);
                 var p = center + delta * radius * (1 + sweep);
                 if (part.Motion is Gesture.Open or Gesture.Burst)
                     p = Vector2.Lerp(center, p, open);
-                if (part.Motion != Gesture.Fade && part.Motion != Gesture.Burst)
+                if (beat.Exit is Departure.Return or Departure.Settle)
                     p = Vector2.Lerp(p, foot, dissolve * dissolve);
                 float turn = part.Layout == Spread.Fan ? -x * 79 : part.Layout == Spread.Spiral ? angle * Rad2Deg - 90 : 0;
                 float size = width * (.88f + .19f * Cos(j * 4.1f)) * Min(1, 9f / count);
@@ -235,21 +259,53 @@ internal static partial class OmenDrawing
                     Filament(sky, m, Vector2.Lerp(source, target, Max(0, open - .17f)), .062f, Fade(glow, alpha));
                 }
                 if (part.Surface == Patina.Storm && j % 2 == 0)
-                {
-                    var from = Vector2.Lerp(top, p, .17f);
-                    float pulse = Pow(Max(0, Sin(u * 37 + j * 3.11f)), 4);
-                    var side = new Vector2(-delta.y, delta.x);
-                    for (int b = 1; b <= 8; b++)
-                    {
-                        var to = Vector2.Lerp(top, p, .17f + b * .10375f) +
-                            side * (b == 8 ? 0 : span * .048f * Sin(140 * b + j + Floor(u * 14)));
-                        Filament(sky, from, to, .17f, Fade(Silver, pulse * alpha));
-                        Filament(sky, from, to, .058f, Fade(Color.white, pulse * alpha));
-                        from = to;
-                    }
-                }
+                    Conduct(sky,Vector2.Lerp(top,p,.17f),p,Aspect.Storm,u,j,span,Silver,alpha,detail<2);
                 if (detail < 2 && (j + i) % 3 == 0) Glint(sky, p, glow, .57f * alpha, size * .48f);
             }
+        }
+    }
+
+    /// <summary>结构始终完整。余光归入实物、沿门楼散成云气，或随灵影上升。</summary>
+    private static void Afterglow(MapSpriteEffects sky, Vector2 top, Vector2 foot, float span, Color hue,
+        Departure exit, float t, int seed, int detail)
+    {
+        float pulse = Sin(t * PI);
+        bool mist = exit == Departure.Mist;
+        bool bind = exit is Departure.Return or Departure.Settle;
+        int count = detail == 2 ? 7 : mist ? 19 : 28;
+        for (int j = 0; j < count; j++)
+        {
+            float w = PixelMotion.Noise(seed, j + 1);
+            float u = Clamp01((t - .28f * w) / .72f);
+            float angle = j * 2.39996f + (bind ? u * 2 : u * .55f);
+            var offset = Orbit(angle, span * (.22f + .31f * w), mist ? .32f : .77f);
+            var p = bind ? Vector2.Lerp(top + offset, foot, u) :
+                top + offset * (1 + .34f * u) + Vector2.up * (u - .36f) * span * (mist ? .72f : .44f);
+            float alpha = Sin(PI * u) * (.45f + .42f * w);
+            sky.Stamp(Shade, p, span * (mist ? .48f : .125f), Fade(hue, alpha * (mist ? .42f : .57f)));
+            if (!mist || j % 3 == 0) sky.Stamp(Star, p, span * (.025f + .045f * w), Fade(Color.white, alpha));
+        }
+        if (bind) sky.Stamp(Shade, foot, span * (.55f + .4f * t), Fade(hue, pulse * .9f));
+    }
+
+    /// <summary>只连接当时在场且当前仍在同一世界的直系后人。远处仅表现传承方向。</summary>
+    private static void Lineage(MapSpriteEffects floor, MapSpriteEffects sky, long[] heirs, Vector2 foot,
+        float span, Color glow, float time, float alpha)
+    {
+        foreach (long id in heirs)
+        {
+            var child = World.world.units.get(id);
+            if (child?.data == null || !child.isAlive() || ModClass.I.SubWorldManager.IsAway(child)) continue;
+            var end = child.current_position;
+            var delta = (Vector2)end - foot;
+            bool reaches = delta.sqrMagnitude < span * span * 4;
+            var edge = foot + Vector2.ClampMagnitude(delta, span * 2);
+            float phase = SmoothStep(0, 1, (time - .32f) * 3);
+            var front = Vector2.Lerp(foot, edge, phase);
+            Filament(floor, foot, front, .094f, Fade(glow, alpha * .63f));
+            sky.Stamp(Star, front, span * .065f, Fade(glow, alpha));
+            if (reaches && phase >= .98f)
+                floor.Stamp(RealmSeal(2), edge, 3.4f, Fade(glow, alpha));
         }
     }
 }
