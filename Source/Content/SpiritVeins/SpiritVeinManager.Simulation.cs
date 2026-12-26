@@ -10,6 +10,7 @@ public sealed partial class SpiritVeinManager
     /// <summary>同一张地图重复使用的供给缓冲。</summary>
     private float[] incoming = Array.Empty<float>(), limits = Array.Empty<float>(), budgets = Array.Empty<float>(), needs = Array.Empty<float>();
     private SupplyWeights[] totals = Array.Empty<SupplyWeights>(), weights = Array.Empty<SupplyWeights>();
+    private readonly FieldDemand demand = new();
     private bool[] covered = Array.Empty<bool>();
 
     /// <summary>缓冲只归当前地图持有，脉段重排或地图改变时按需调整。</summary>
@@ -127,18 +128,22 @@ public sealed partial class SpiritVeinManager
             limits[section.Id] = limit;
             available += limit;
         }
+        demand.Resize(fieldTileIds.Length);
         for (int i = 0; i < fieldTileIds.Length; i++)
         {
             int id = fieldTileIds[i];
-            float deficit = ResolveDynamicTarget(id) - WorldWakanService.GetClean(id);
-            if (deficit <= .001f) continue;
-            needs[i] = deficit;
-            var weight = new SupplyWeights
-            {
-                Base = Mathf.Sqrt(deficit),
-                Used = Mathf.Sqrt(Mathf.Min(deficit, WorldWakanService.RecentConsumption(id))),
-                Focus = field.GroundByTile[id] >= 0 ? Mathf.Sqrt(deficit) * field.Convergence[id] : 0
-            };
+            demand.Input[i] = new Vector4(ResolveDynamicTarget(id), WorldWakanService.GetClean(id),
+                WorldWakanService.RecentConsumption(id), field.GroundByTile[id] >= 0 ? field.Convergence[id] : 0);
+        }
+        bool gpu = demand.Calculate();
+        Core.Testing.ExperimentSession.Current?.Add(gpu ? "vein.gpu" : "vein.cpu");
+        for (int i = 0; i < fieldTileIds.Length; i++)
+        {
+            var row = demand.Output[i];
+            if (row.w <= 0) continue;
+            int id = fieldTileIds[i];
+            needs[i] = row.w;
+            var weight = new SupplyWeights { Base = row.x, Used = row.y, Focus = row.z };
             weights[i] = weight;
             int main = field.SectionByTile[id], guest = field.SecondarySectionByTile[id];
             if ((uint)main < totals.Length) totals[main].Include(weight, field.FieldStrength[id]);
@@ -189,7 +194,7 @@ public sealed partial class SpiritVeinManager
         float requested)
     {
         if (section == null || requested <= 0f || (uint)section.Id >= (uint)budgets.Length) return 0f;
-        float spend = Mathf.Min(requested, budgets[section.Id], section.CurrentAmount);
+        float spend = Mathf.Min(requested, Mathf.Min(budgets[section.Id], section.CurrentAmount));
         if (spend <= 0f) return 0f;
         float dirtyRatio = section.Purity < 0.4f ? Mathf.Clamp01((0.4f - section.Purity) * 0.35f) : 0f;
         float dirtyAdded = WorldWakanService.AddDirty(tileId, spend * dirtyRatio);

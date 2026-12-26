@@ -120,7 +120,14 @@ public static partial class FamilyFarmService
         if (carrying)
         {
             var storage = FindGrainStorage(actor);
-            if (storage == null) { state.Reasons[owner] = "WaitingMill"; return false; }
+            if (storage == null)
+            {
+                if (!Delegated(actor) && actor.canWork() && VillageDutyService.SafeWorkSite(actor.city, actor.current_tile) &&
+                    !actor.city.storages.Any(b => UsableStorage(b, actor)))
+                    return Claim(actor, actor.current_tile, FarmAction.Mill, null);
+                state.Reasons[owner] = "WaitingMill";
+                return false;
+            }
             return Claim(actor, storage.current_tile, FarmAction.Deliver, storage);
         }
         if (!IsPrivate(actor.city)) return regular && TryMilling(actor);
@@ -256,13 +263,7 @@ public static partial class FamilyFarmService
     /// <summary>按地面直达下界、任务步速和实际调度粒度预估。最终以真实到达为准。</summary>
     private static double EstimateDays(Actor actor, WorldTile tile)
     {
-        double step = Core.Performance.SimulationTime.LogicSeconds;
-        double distance = Math.Max(0, Math.Sqrt(Toolbox.SquaredDistTile(actor.current_tile, tile)) - 2);
-        double speed = Math.Max(1, actor.stats["speed"] * (actor.ai.task?.speed_multiplier ?? 1f))
-                       * .4 * SimGlobals.m.unit_speed_multiplier;
-        double travel = distance / Math.Max(.01, speed);
-        double seconds = distance == 0 ? 0 : step > 0 ? (Math.Ceiling(travel / step) + 1) * step : travel;
-        return Math.Max(Crafting.Workload.ShiftDays, seconds / Core.WorldCalendar.DaySeconds);
+        return Math.Max(Crafting.Workload.ShiftDays, Autonomy.PopulationRegister.TravelDays(actor, tile, 2));
     }
 
     /// <summary>出发时已符合农时，预计完工时仍须在同一季。不能预借下一季。</summary>
@@ -362,6 +363,11 @@ public static partial class FamilyFarmService
                 if (carried <= 0) return false;
                 actor.takeFromInventory(delivered, carried); break;
             case FarmAction.Mill:
+                if (work.BuildingId == 0)
+                {
+                    if (Delegated(actor) || Autonomy.PopulationRegister.HandOver(actor.city, actor, 1) <= 0) return false;
+                    break;
+                }
                 if (!UsableStorage(building, actor)) return false;
                 if (MillGrain(building, MillingRate(building)) <= 0) return false;
                 break;

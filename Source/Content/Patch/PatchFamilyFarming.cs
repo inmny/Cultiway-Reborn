@@ -31,6 +31,7 @@ internal static class PatchFamilyFarming
         var step = Steps.GetOrCreateValue(__instance.map_stats);
         step.Due = __instance.isPaused() ? 0 : WorldCalendar.Interval(__instance.getCurWorldTime(), pElapsed)
             .Due(FamilyFarmService.DaysPerMeal);
+        if (step.Due > 0) Autonomy.ResidentActivity.ResumeDue(__instance.getCurWorldTime(), true);
         return false;
     }
 
@@ -74,7 +75,7 @@ internal static class PatchFamilyFarming
         if (!pDoStarvationDamage || __instance.city == null || __instance.subspecies == null ||
             __instance.current_tile == null || !__instance.needsFood() || Combat.SkillV4.TimeStopV4.StopsActor(__instance) ||
             ModClass.I.SubWorldManager.IsAway(__instance)) return;
-        bool hungry = __instance.isHungry() || __instance.getNutrition() <= __instance.subspecies.getMetabolicRate() * 4;
+        bool hungry = Autonomy.PopulationRegister.NeedsMeal(__instance);
         if (__instance.current_tile.zone?.city == __instance.city)
         {
             if (hungry) Autonomy.PopulationRegister.Relieve(__instance);

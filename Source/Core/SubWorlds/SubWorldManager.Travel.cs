@@ -142,7 +142,10 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>位于入口附近的真实人物进入小世界。</summary>
-    internal bool TryEnter(long instanceId, Actor actor)
+    internal bool TryEnter(long instanceId, Actor actor) => AdmitVisitor(instanceId, actor, null);
+
+    /// <summary>复核通过后，在原场地确认出发费用，再创建客身并移交人物。拒绝入场不确认。</summary>
+    internal bool AdmitVisitor(long instanceId, Actor actor, Action accepted)
     {
         if (actor?.data == null || !actor.isAlive() || actor.batch == null || actor.current_tile == null ||
             actor.isInsideSomething() || actor.isInMagnet() || IsAway(actor) ||
@@ -165,6 +168,7 @@ internal sealed partial class SubWorldManager
         if (!actor.asset.has_sprite_renderer) return false;
         float speed = Mathf.Max(0.5f, actor.stats["speed"] * PathfindingConfig.Default.WalkSpeedScale);
         WorldTile origin = actor.current_tile;
+        accepted?.Invoke();
         Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
             new SubWorldMovement(speed, tile), sourceActorId: id);
         bool following = MoveCamera.isCameraFollowingUnit(actor);

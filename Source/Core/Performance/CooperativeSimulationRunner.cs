@@ -60,7 +60,8 @@ internal sealed class CooperativeSimulationRunner
 
     private readonly CooperativeBatchRunner<BatchActors, Actor> actorRunner =
         new("vanilla.actors", new CooperativeActorPostRunner());
-    private readonly CooperativeBatchRunner<BatchBuildings, Building> buildingRunner = new("vanilla.buildings");
+    private readonly CooperativeBatchRunner<BatchBuildings, Building> buildingRunner = new("vanilla.buildings",
+        display: batch => batch.c_main, localAfterPrepare: batch => batch.c_scale);
     private readonly CooperativeWorldMaintenanceRunner maintenanceRunner = new();
     private readonly List<MapLayer> mapLayers = new();
     private readonly List<BaseModule> mapModules = new();

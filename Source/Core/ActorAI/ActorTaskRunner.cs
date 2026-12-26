@@ -51,6 +51,8 @@ internal sealed class ActorTaskRunner
     internal int ParallelThreshold { get; set; }
     private long sequence;
     private bool advancing;
+    /// <summary>本空间下次需要查看有序队列的时刻。取消可以提前唤醒，不能推迟其他任务。</summary>
+    private double nextWake = double.PositiveInfinity;
     private double now;
 
     /// <summary>任务结束后通知所在世界继续处理归还、轮休等行为。</summary>
@@ -94,6 +96,10 @@ internal sealed class ActorTaskRunner
 
     /// <summary>是否正在处理角色的任务。</summary>
     internal bool Owns(long actor) => orders.ContainsKey(actor);
+
+    /// <summary>状态与行程检查使用同一份在途计划。</summary>
+    internal bool Serves(long actor, TaskNeed need) =>
+        orders.TryGetValue(actor, out var order) && order.Plan.Serves(need);
 
     /// <summary>核对角色正执行的任务定义。</summary>
     internal bool IsRunning(long actor, ActorTaskPlan plan) =>
@@ -158,16 +164,21 @@ internal sealed class ActorTaskRunner
     internal void Tick(double time)
     {
         if (advancing) return;
+        now = time;
+        if (time < nextWake) return;
         advancing = true;
         try
         {
-            now = time;
             // 到场、占位和交付可同拍衔接。移动及值守仍需真实回执，由统一预算限制回调重派。
             int remaining = inputs.Length;
             for (int wave = 0; wave < 8 && remaining > 0 && ready.Count > 0 && ready.Min.At <= time; wave++)
                 remaining -= AdvanceReady(time, remaining);
         }
-        finally { advancing = false; }
+        finally
+        {
+            nextWake = ready.Count == 0 ? double.PositiveInfinity : ready.Min.At;
+            advancing = false;
+        }
     }
 
     private int AdvanceReady(double time, int budget)
@@ -244,6 +255,7 @@ internal sealed class ActorTaskRunner
             items.MoveNext();
             End(items.Current, ActorTaskResult.Cancelled);
         }
+        nextWake = double.PositiveInfinity;
         now = 0;
         LastResult = default;
     }
@@ -397,6 +409,7 @@ internal sealed class ActorTaskRunner
         if (order.Scheduled.HasValue) ready.Remove(order.Scheduled.Value);
         var wake = new Wake(at, order.Priority, order.Actor);
         ready.Add(wake);
+        nextWake = Math.Min(nextWake, at);
         order.Scheduled = wake;
     }
 

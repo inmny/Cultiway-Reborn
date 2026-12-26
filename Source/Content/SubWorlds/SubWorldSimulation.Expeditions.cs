@@ -116,7 +116,7 @@ internal sealed partial class SubWorldSimulation
             var actor = World.world.units.get(report.Key);
             if (actor?.data == null || !CanTravel(manager, actor, point) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
                 !actor.TryGetExtend(out var person) || !LearnedSpellV4Abilities.Available(person)) continue;
-            OpportunityWorld.Current.InviteAt(site, actor, point, now, candidate =>
+            OpportunityWorld.Current.InviteAt(site, actor, point, now, (candidate, accepted) =>
             {
                 if (space.Evacuating || space.Clock.IsPaused || manager.Get(site.Space) != space ||
                     gate == null || !gate.isUsable() || travelling.ContainsKey(candidate.id) ||
@@ -124,6 +124,7 @@ internal sealed partial class SubWorldSimulation
                     travelling.Values.Count(v => v == site.Space) + manager.GetVisitors(space).Count(v => !space.Animals.ContainsKey(v.Local)) >= 10)
                     return false;
                 if (!SendVisitor(manager, space, candidate, point)) return false;
+                accepted?.Invoke();
                 site.Travelling.Add(candidate.id);
                 site.Reports[candidate.id] = SimulationTime.Now + 12;
                 return true;

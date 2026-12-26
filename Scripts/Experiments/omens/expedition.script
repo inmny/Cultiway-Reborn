@@ -34,6 +34,13 @@ var connect=T("SubWorlds.SubWorldSimulation").GetMethod("ConnectRifts",F);
 connect.Invoke(null,new object[]{manager,(Func<object,bool>)(w=>w==a||w==b),(Action<object>)(w=>{})});
 Check(((IDictionary)Read(Read(a,"Connections"),"Reports")).Contains(who),"入口未传播");
 string fork=await Save();
+// 同一个入口的近身受理必须先在原世界支付，再登记访客。拒绝时不能消费候选。
+long sequence=Qiyun.Read(member,out _).Sequence;
+var pay=(Action)Call(new Fortune(member,FortuneUse.Discovery),"Payment",false);
+Check(!(bool)Call(manager,"AdmitVisitor",-1L,member.Base,pay)&&Qiyun.Read(member,out _).Sequence==sequence,
+    "未受理的入口消耗了机会");
+Check((bool)Call(manager,"AdmitVisitor",first,member.Base,pay)&&Qiyun.Read(member,out _).Sequence==sequence+1&&
+    ((IDictionary)Read(manager,"visitors")).Contains(who),"入场结算未在原场地完成");
 var samples=new List<object>();
 foreach(bool remote in new[]{false,true}){
     await Load(fork);

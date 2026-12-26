@@ -24,7 +24,13 @@ internal sealed class ActivityProgress
     internal static float Gain(float value, float maximum, float daily, double days) =>
         Math.Max(0, Math.Min(maximum - value, (float)(daily * Math.Max(0, days))));
 
-    /// <summary>查询不会修改进度。每次都从同一交接点积分，重复打开详情没有额外收益。</summary>
+    /// <summary>速率固定的工序最多等待到完工、达到容量或下一次复核。中断和战斗仍可提前唤醒。</summary>
+    internal static float WakeAfter(float remaining, float daySeconds, float ceiling, float deficit, float perDay)
+    {
+        float work = perDay > 0 ? Math.Min(remaining, Math.Max(0, deficit) / perDay) : remaining;
+        return Math.Min(ceiling, Math.Max(0, work) * daySeconds);
+    }
+
     /// <summary>存档投影和交回实体使用相同的日历区间。</summary>
     internal double Completed(double today) => new CalendarInterval(Since, today).Worked(Days);
 

@@ -93,6 +93,7 @@ public static partial class FamilyFarmService
         double reserveGrain = Autonomy.PopulationRegister.AvailableFlour(city);
         double deficit = (double)need / meal - reserveGrain, peak = Math.Max(0, deficit);
         int workers = WorkCapacity(city, hands) + Autonomy.PopulationRegister.Adults(city);
+        if (throughput == 0 && !city.isInDanger()) throughput = workers;
         for (int i = 0; i < state.Harvest.Length; i++)
         {
             deficit += monthly;

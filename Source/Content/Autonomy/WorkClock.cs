@@ -56,10 +56,6 @@ internal sealed class WorkClock
         clock.identity == actor.id && clock.generation == Core.Performance.SimulationTime.Generation && actor.ai.task?.id == clock.progress?.Task
         ? clock.progress?.Snapshot() : null;
 
-    /// <summary>按日历变更历史换算有效时长，再用当前日长交给已有收益公式。</summary>
-    internal static float Take(Actor actor, object step) =>
-        (float)(TakeDays(actor, step, double.MaxValue) * TimeScales.SecPerDay);
-
     /// <summary>记录本次到岗时刻，在同一人物和任务内只消费一次日历区间。</summary>
     internal static double TakeDays(Actor actor, object step, double remaining)
     {
@@ -137,7 +133,7 @@ internal sealed class WorkshopTime(string kind, float days, ActorActionId postur
             WorkClock.End(actor);
             return BehResult.Continue;
         }
-        actor.timer_action = Math.Min(2, remaining * TimeScales.SecPerDay / rate);
+        actor.timer_action = ActivityProgress.WakeAfter(remaining, TimeScales.SecPerDay, 2, remaining, rate);
         ActorActions.Play(actor, posture, ActorActionSource.Activity, duration: actor.timer_action + .1f);
         return BehResult.RepeatStep;
     }

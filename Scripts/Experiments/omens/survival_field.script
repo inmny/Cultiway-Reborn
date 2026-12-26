@@ -1,0 +1,52 @@
+// 等输入比较权重，不用硬件时明确返回 false。真实脉段另核销一次。
+await Load(@"__SAMPLE__");
+var type=T("SpiritVeins.FieldDemand");
+using var batch=(IDisposable)Activator.CreateInstance(type,true);
+const int n=131073;
+Call(batch,"Resize",n);
+var rows=(Vector4[])Read(batch,"Input");
+var rng=new System.Random(1793);
+for(int i=0;i<n;i++)rows[i]=new Vector4((float)rng.NextDouble()*100,(float)rng.NextDouble()*80,
+    (float)rng.NextDouble()*125,(float)rng.NextDouble());
+var watch=System.Diagnostics.Stopwatch.StartNew();
+Call(batch,"Calculate",false);
+var cpu=((Vector4[])Read(batch,"Output")).ToArray();
+bool gpu=(bool)Call(batch,"Calculate",true);
+double Measure(bool device){
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    for(int j=0;j<8;j++){
+        if(device)Call(batch,"Calculate",true);
+        else Call(batch,"Compute",0,n);
+    }
+    return timer.Elapsed.TotalMilliseconds/8;
+}
+double serial=Measure(false);
+var workers=new List<double>();
+for(int j=0;j<8;j++){
+    watch.Restart();
+    Call(batch,"Calculate",false);
+    workers.Add(watch.Elapsed.TotalMilliseconds);
+}
+double gpuMs=gpu?Measure(true):0;
+var output=(Vector4[])Read(batch,"Output");
+float delta=0;
+for(int i=0;i<n;i++){
+    var row=rows[i];
+    float deficit=row.x-row.y;
+    var expected=deficit>.001f?new Vector4(Mathf.Sqrt(deficit),Mathf.Sqrt(Mathf.Min(deficit,row.z)),
+        Mathf.Sqrt(deficit)*row.w,deficit):Vector4.zero;
+    delta=Mathf.Max(delta,(cpu[i]-expected).magnitude,(output[i]-expected).magnitude);
+}
+Check(delta<.0001,"供灵需求差异 "+delta);
+var veins=WorldboxGame.I.SpiritVeins;
+var tiles=(int[])Read(veins,"fieldTileIds");
+Check(tiles.Length>0,"初档没有脉域");
+foreach(int id in tiles){WorldWakanService.SetClean(id,0);WorldWakanService.SetDirty(id,0);}
+double Balance()=>veins.Sections.Sum(x=>(double)x.CurrentAmount);
+double before=Balance();
+Call(veins,"SupplyField");
+double debit=before-Balance();
+double credit=tiles.Sum(id=>(double)WorldWakanService.GetClean(id)+WorldWakanService.GetDirty(id));
+double recorded=(double)Read(Read(events,"Evolution"),"Output");
+Check(credit>0&&Math.Abs(debit-credit)<Math.Max(.1,credit*.0001)&&Math.Abs(recorded-credit)<.001*credit,"账实不符 "+debit+"/"+credit+"/"+recorded);
+return new{device=SystemInfo.graphicsDeviceName,gpu,n,serial,workers,gpuMs,delta,count=tiles.Length,debit,credit,recorded};

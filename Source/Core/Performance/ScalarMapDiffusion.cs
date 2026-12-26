@@ -109,8 +109,10 @@ internal sealed class ScalarMapDiffusion : IDisposable
         cost = cost == 0 ? elapsed : .75 * cost + .25 * elapsed;
     }
 
-    private bool TryDispatch(float[] front)
+    /// <summary>地图计算共用一次资源定位。展示环境及不具备计算能力的设备使用 CPU。</summary>
+    internal static ComputeShader FieldShader()
     {
+        if (unavailable) return null;
         if (shader == null)
         {
             string platform = Application.platform switch
@@ -124,7 +126,7 @@ internal sealed class ScalarMapDiffusion : IDisposable
                 SystemInfo.graphicsDeviceName.Contains("llvmpipe"))
             {
                 unavailable = true;
-                return false;
+                return null;
             }
             string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "AssetBundles", "cultiway_fields_" + platform);
             var bundle = AssetBundle.LoadFromFile(path);
@@ -133,6 +135,12 @@ internal sealed class ScalarMapDiffusion : IDisposable
             finally { bundle.Unload(false); }
             if (shader == null || !shader.HasKernel("Diffuse")) throw new InvalidDataException("缺少扩散内核");
         }
+        return shader;
+    }
+
+    private bool TryDispatch(float[] front)
+    {
+        if (FieldShader() == null) return false;
         int kernel = shader.FindKernel("Diffuse");
         buffer ??= new ComputeBuffer(front.Length, sizeof(float));
         buffer.SetData(front);

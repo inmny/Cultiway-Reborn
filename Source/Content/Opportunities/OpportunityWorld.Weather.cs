@@ -94,7 +94,7 @@ internal sealed partial class OpportunityWorld
             }
             if (aim == null || !aim.Type.ground || aim.Type.block || aim.Type.damage_units || aim.isOnFire() ||
                 !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, aim)) continue;
-            if (!MainWorldActorTasks.Instance.TryJourney(actor, aim, !danger, _ => { })) continue;
+            if (!MainWorldActorTasks.Instance.Travel(actor, aim, danger ? ActorTaskPlan.Evacuate : ActorTaskPlan.PrepareAtSite, _ => { })) continue;
             if (danger) Evolution.Escapes++; else Evolution.Visits++;
             if (sky?.Receipt != null)
             {

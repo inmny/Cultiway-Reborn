@@ -1,0 +1,36 @@
+// 只跑隔离容器的准备与外观并行段，不重放正式地图施工和受击。
+await Load(@"__SAMPLE__");
+var map=World.world;
+var objects=map.tiles_list.Where(t=>t.hasBuilding()).Select(t=>t.building).Distinct().Take(2).ToArray();
+var loop=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner",true);
+var instance=loop.GetProperty("Instance",F).GetValue(null);
+await Game.WaitUntil(()=>(bool)Read(instance,"IsAtCycleBoundary"),3600);
+var batch=new BatchBuildings();
+var proto=Read(instance,"buildingRunner");
+var test=Activator.CreateInstance(proto.GetType(),F,null,new object[]{"check",null,Read(proto,"display"),Read(proto,"localAfterPrepare")},null);
+var visible=typeof(Building).GetField("is_visible",F);
+var prior=objects.Select(b=>visible.GetValue(b)).ToArray();
+int Run(){
+    Call(test,"Start",map.buildings.getJobManager(),new[]{batch},0f,map.parallel_options,null);
+    Check((bool)Read(test,"fusePreparation"),"没有合并独立批内工作");
+    int groups=0;
+    while((bool)Call(test,"TryRunNextParallelJobGroup"))groups++;
+    Call(test,"Abort");
+    return groups;
+}
+try{
+    batch.c_main.Add(objects[0]);
+    var first=Run();
+    var repeated=Run();
+    batch.c_main.Add(objects[1]);
+    var dirty=Run();
+    await Frames(2);
+    var next=Run();
+    Check(first==dirty&&first==next&&repeated+1==first,"显示刷新失效 "+first+"/"+repeated+"/"+dirty+"/"+next);
+    var work=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.ActorAI.ActivityProgress",true);
+    float Delay(float days,float rate)=>(float)work.GetMethod("WakeAfter",F).Invoke(null,new object[]{days,.1f,1f,6f,rate});
+    Check(Math.Abs(Delay(20,3)-.2f)<.0001 && Math.Abs(Delay(1,0)-.1f)<.0001,"工时和容量唤醒");
+    return new{first,repeated,dirty,next};
+}finally{
+    for(int i=0;i<objects.Length;i++)visible.SetValue(objects[i],prior[i]);
+}

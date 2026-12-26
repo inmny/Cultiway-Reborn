@@ -241,7 +241,7 @@ internal sealed partial class SubWorldSimulation
         // 先读当地见闻，再与本人已有承诺、返程风险及材料需求比较。
         long month = FortuneWorld.Current.Month;
         var reports = runtime.Connections?.Reports;
-        bool Enter(Actor candidate)
+        bool Enter(Actor candidate, Action accepted)
         {
             if (worlds.Get(runtime.InstanceId) != runtime || runtime.Evacuating || runtime.Clock.IsPaused ||
                 gate == null || !gate.isUsable() || travelling.ContainsValue(runtime.InstanceId) ||
@@ -256,12 +256,13 @@ internal sealed partial class SubWorldSimulation
             }
             if (Distance(candidate.current_tile, point) <= 1)
             {
-                if (!worlds.TryEnter(runtime.InstanceId, candidate) ||
+                if (!worlds.AdmitVisitor(runtime.InstanceId, candidate, accepted) ||
                     !worlds.TryGetVisitor(candidate.id, out _, out long local)) return false;
                 Gather(local);
                 return true;
             }
             if (!SendVisitor(worlds, runtime, candidate, point, Gather)) return false;
+            accepted?.Invoke();
             OpportunityWorld.Current.Evolution.Departures++;
             return true;
         }

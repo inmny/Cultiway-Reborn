@@ -28,6 +28,7 @@ internal sealed class FamilyFarmContent : ICanInit
         // 城市建设沿用原版占地检查，农田地表不再阻挡房屋和公共建筑。
         TopTileLibrary.field.can_build_on = true;
         // 饥饿依然扣血。只有原版即将因无粮而清空工作时，才让已认领的农活继续。
+        Core.ActorAI.MainWorldActorTasks.Instance.Provision = Autonomy.PopulationRegister.PrepareTravel;
         StatusAsset starving = AssetManager.status.get("starving");
         WorldAction seekFood = starving.action;
         starving.action = (target, tile) =>
@@ -36,7 +37,9 @@ internal sealed class FamilyFarmContent : ICanInit
             {
                 // 状态可能在进食后继续存在。只让真实饥饿请求接管，保留原版伤害和求食。
                 if (!actor.needsFood() || !actor.isStarving() || FamilyFarmService.KeepWorkingForFood(actor)) return false;
-                Core.ActorAI.MainWorldActorTasks.Instance.Cancel(actor);
+                var tasks = Core.ActorAI.MainWorldActorTasks.Instance;
+                if (!tasks.CanSeekFood(actor)) return false;
+                tasks.Cancel(actor);
             }
             return seekFood(target, tile);
         };

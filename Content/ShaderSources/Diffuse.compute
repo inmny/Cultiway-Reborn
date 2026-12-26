@@ -21,3 +21,20 @@ void Diffuse(uint3 id : SV_DispatchThreadID)
     _Values[index] = a - flow;
     _Values[index + _Stride] = b + flow;
 }
+
+// 同一批只读地块快照。权重是建议，实际付款仍按脉段顺序在世界线程提交。
+#pragma kernel SupplyDemand
+StructuredBuffer<float4> _Demand;
+RWStructuredBuffer<float4> _Weights;
+int _Count;
+
+[numthreads(128,1,1)]
+void SupplyDemand(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.x + id.y * 65535u * 128u;
+    if (i >= (uint)_Count) return;
+    float4 s = _Demand[i];
+    float need = s.x - s.y;
+    float root = sqrt(max(0, need));
+    _Weights[i] = need > 0.001 ? float4(root, sqrt(max(0, min(need,s.z))), root * s.w, need) : 0;
+}

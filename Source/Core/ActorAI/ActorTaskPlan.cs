@@ -14,6 +14,10 @@ internal readonly struct ActorTaskRule(ActorTaskAction action, bool needsTarget,
     internal readonly int Next = next;
 }
 
+/// <summary>正在解决的需要。中断来源与行动目标相同时，让当前行动完成。</summary>
+[Flags]
+internal enum TaskNeed : byte { None = 0, Food = 1, Safety = 2 }
+
 /// <summary>固定的任务步骤定义。所有角色共享定义，各自保存当前步骤和等待时间。</summary>
 internal sealed class ActorTaskPlan
 {
@@ -34,6 +38,10 @@ internal sealed class ActorTaskPlan
     }
     /// <summary>动作顺序，可由时长和结束规则不同的任务共用。</summary>
     private readonly ActorTaskRule[] rules;
+    /// <summary>任务解决的需要，普通委托默认不阻止求生接管。</summary>
+    internal TaskNeed Meets { get; private set; }
+    /// <summary>决定紧急需求能否打断当前计划。</summary>
+    internal bool Serves(TaskNeed need) => (Meets & need) != 0;
     internal string Id { get; }
     internal double UseSeconds { get; }
 
@@ -63,6 +71,10 @@ internal sealed class ActorTaskPlan
     /// <summary>动物去指定格子，停留由下一轮活动的时间决定。</summary>
     internal static ActorTaskPlan Roam { get; } = new("roam", 0, Withdraw.rules);
 
+    /// <summary>前往实际补给点，沿用普通移动的到达和取消回执。</summary>
+    internal static ActorTaskPlan Supply { get; } = new("supply", 0, Withdraw.rules) { Meets = TaskNeed.Food };
+    /// <summary>紧急撤离不因饥饿原地滞留，抵达后重新评估进食。</summary>
+    internal static ActorTaskPlan Evacuate { get; } = new("evacuate", 0, Withdraw.rules) { Meets = TaskNeed.Safety };
     /// <summary>修士到场后停下来运功。</summary>
     internal static ActorTaskPlan PrepareAtSite { get; } = new("prepare_at_site", 4,
         new(ActorTaskAction.Travel, false, 1),

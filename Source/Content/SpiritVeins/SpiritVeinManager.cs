@@ -126,6 +126,7 @@ public sealed partial class SpiritVeinManager : CoreSystemManager<SpiritVein, Sp
         terrain = null;
         field = null;
         fieldTileIds = Array.Empty<int>();
+        demand.Resize(0);
         worldSeedId = -1;
         width = 0;
         height = 0;
@@ -195,6 +196,7 @@ public sealed partial class SpiritVeinManager : CoreSystemManager<SpiritVein, Sp
         if (field == null)
         {
             fieldTileIds = Array.Empty<int>();
+        demand.Resize(0);
             return;
         }
         var ids = new List<int>();

@@ -30,19 +30,30 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
 
     /// <summary>让人物自行走到现场，开辟时到场后还需运功。回调只记录结果。</summary>
     internal bool TryJourney(Actor actor, WorldTile destination, bool prepare, Action<ActorTaskResult> finished,
+        Func<bool> reached = null, Func<bool> valid = null) =>
+        Travel(actor, destination, prepare ? ActorTaskPlan.PrepareAtSite : ActorTaskPlan.Roam, finished, reached, valid);
+
+    /// <summary>饥饿不能中断求食或紧急撤离。其他任务仍向生存让位。</summary>
+    internal bool CanSeekFood(Actor actor) => !runner.Serves(actor.id, TaskNeed.Food | TaskNeed.Safety);
+
+    /// <summary>由玩法提供出行前检查，核心调度不读取物资和饮食配置。</summary>
+    internal Func<Actor, WorldTile, ActorTaskPlan, bool> Provision { get; set; }
+
+    /// <summary>共用行程的移动权、失效检查、战斗暂停和完成通知。</summary>
+    internal bool Travel(Actor actor, WorldTile destination, ActorTaskPlan plan, Action<ActorTaskResult> finished,
         Func<bool> reached = null, Func<bool> valid = null)
     {
         if (destination == null || actor?.data == null || !actor.isAlive() || actor.isInsideSomething() ||
             actor.isInMagnet() || ControllableUnit.isControllingUnit(actor) ||
-            !runner.TryStart(prepare ? ActorTaskPlan.PrepareAtSite : ActorTaskPlan.Roam,
-                actor.getID(), TileIndex(destination))) return false;
+            runner.Owns(actor.id) || Provision?.Invoke(actor, destination, plan) == false ||
+            !runner.TryStart(plan, actor.getID(), TileIndex(destination))) return false;
         long id = actor.id;
         int tile = TileIndex(destination);
         TravelState Check()
         {
             if (actor?.data?.id != id || !actor.isAlive() || ControllableUnit.isControllingUnit(actor) ||
                 ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _) ||
-                actor.isStarving() && actor.needsFood() || valid?.Invoke() == false) return TravelState.Release;
+                actor.isStarving() && actor.needsFood() && CanSeekFood(actor) || valid?.Invoke() == false) return TravelState.Release;
             if (actor.has_attack_target || actor.isFighting() || Combat.CombatControl.BlocksMovement(actor) ||
                 Combat.Tactical.CombatWorldService.IsEngaged(actor)) return TravelState.Pause;
             return (reached?.Invoke() ?? PathGoal.Reached(actor, tile)) ? TravelState.Reached : TravelState.Travel;

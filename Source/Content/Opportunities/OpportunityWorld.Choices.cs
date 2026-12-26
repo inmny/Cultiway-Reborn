@@ -30,7 +30,7 @@ internal sealed partial class OpportunityWorld
         internal int Tile;
         internal long Informant;
         internal double Known, Until, Retry;
-        internal Func<Actor, bool> Enter;
+        internal Func<Actor, Action, bool> Enter;
         internal (long Lot, long Site, long Space) Key => (Lot?.Id ?? 0, Estate?.Id ?? 0, Passage);
     }
 
@@ -63,13 +63,13 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>把入口报告放入同一候选集，延续原有过门、撤离和访客队列。</summary>
-    internal void InviteAt(Site site, Actor actor, WorldTile point, double now, Func<Actor, bool> enter)
+    internal void InviteAt(Site site, Actor actor, WorldTile point, double now, Func<Actor, Action, bool> enter)
     {
         Hear(actor.id, new Lead { Estate = site, Known = now, Until = now + 12, Tile = point.tile_id, Enter = enter });
     }
 
     /// <summary>入口已有的探索和采集估值也要与个人工作同轮比较。</summary>
-    internal void PassageOffer(long space, Actor actor, WorldTile gate, int value, Func<Actor, bool> visit)
+    internal void PassageOffer(long space, Actor actor, WorldTile gate, int value, Func<Actor, Action, bool> visit)
     {
         double now = SimulationTime.Now;
         Hear(actor.id, new Lead { Passage = space, Known = now, Until = now + 8, Tile = gate.tile_id,
@@ -140,7 +140,7 @@ internal sealed partial class OpportunityWorld
     internal bool Consider(Actor actor, WorkChoice choice)
     {
         if (actor?.data == null || !leads.TryGetValue(actor.id, out var offers) || choice.Tier != WorkTier.Routine ||
-            actor.current_tile == null || !actor.isAlive() || actor.isStarving() || actor.has_attack_target ||
+            actor.current_tile == null || !actor.isAlive() || ModClass.I.SubWorldManager.IsAway(actor) || actor.isStarving() || actor.has_attack_target ||
             actor.isTask("store_resources") || actor.ai.task == ActorTasks.FamilyFarmWork ||
             !VillageDuties.VillageDutyService.CanChangeAssignment(actor) ||
             actor.city?.isInDanger() == true || sides.ContainsKey(actor.id) ||
@@ -218,11 +218,11 @@ internal sealed partial class OpportunityWorld
         choice.Offer("opportunity", highest);
         if (choice.Selected != "opportunity") return false;
         best.Retry = now + 10;
-        bool sent = best.Lot is { } lot ? Visit(lot, actor) : best.Enter(actor);
+        bool sent = best.Lot is { } lot ? Visit(lot, actor) : best.Enter(actor, payment);
         Testing.SimulationLab.Active?.Session.Add(sent ? "omen.started" : "omen.refused");
         if (sent)
         {
-            payment?.Invoke();
+            if (best.Lot != null) payment?.Invoke();
             if (payment != null) Testing.SimulationLab.Active?.Session.Add("omen.choice");
             best.Retry = now + 18;
             if (best.Lot != null) best.Until = Math.Max(best.Until, now + 36);

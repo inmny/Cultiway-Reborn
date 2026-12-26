@@ -71,7 +71,8 @@ internal static partial class PopulationRegister
     /// <summary>短日历下，已经在城里的断粮居民也能领取本地实际余粮。</summary>
     internal static void Relieve(Actor actor)
     {
-        if (!WorldLawLibrary.world_law_hunger.isEnabled() || !actor.needsFood()) return;
+        if (!WorldLawLibrary.world_law_hunger.isEnabled() || !actor.needsFood() || !actor.isAlive() ||
+            actor.city == null || actor.current_tile?.zone?.city != actor.city || ModClass.I.SubWorldManager.IsAway(actor)) return;
         var book = Local(actor.city);
         double amount = Serve(actor.city, book, actor.subspecies, 1);
         int nutrition = (int)Math.Floor(amount * WheatValue + 1e-7);
@@ -83,24 +84,6 @@ internal static partial class PopulationRegister
         // 重复获得饱食只会续时，旧的饥饿回调仍可能取消工作。按即将到来的本次代谢复核。
         actor.finishStatusEffect("starving");
         actor.justAte();
-    }
-
-    /// <summary>外出的居民先吃自带口粮。尚无食物且能够自主行动时才发起一次回村寻路。</summary>
-    internal static void SeekMeal(Actor actor)
-    {
-        var city = actor.city;
-        if (actor.inventory.getResource("wheat") > 0 && actor.subspecies.getAllowedFoodByDiet().Contains("wheat"))
-        {
-            actor.takeFromInventory("wheat", 1);
-            actor.addNutritionFromEating((int)WheatValue, pSetJustAte: true);
-            return;
-        }
-        var runner = Core.ActorAI.MainWorldActorTasks.Instance;
-        if (runner.Owns(actor) || actor.isWarrior() || actor.has_attack_target ||
-            !VillageDutyService.CanChangeAssignment(actor) || city.getTile() is not { } home ||
-            !actor.current_tile.isSameIsland(home) || !city.hasSuitableFood(actor.subspecies) && Local(city).Flour < 1) return;
-        // 不从远处扣仓。抵达同一城市的有效地格后由下一次代谢或原版进食认领。
-        runner.TryJourney(actor, home, false, _ => { });
     }
 
     /// <summary>空床、粮食缺口和就业共同决定扩建与迁居。保留一季准备时间。</summary>

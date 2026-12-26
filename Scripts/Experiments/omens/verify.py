@@ -13,6 +13,11 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "survival_rest": ("save",),
+    "survival_batches": ("save",),
+    "survival_field": ("save",),
+    "survival_farm": ("save",),
+    "survival_orders": ("save",),
     "growth_retry": ("save",),
     "growth_clock": ("save",),
     "growth_aid": ("save",),
@@ -263,10 +268,10 @@ def main():
         dev(args.name,"run",entry,"--timeout","780")
     elif args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
+    elif args.case in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','prepare','sky_watch','sky_population','food_scale','practice_days','farm_days','family_days','activity_handoff','migration','expedition','shifts','sky_camera','sky_study','sky_cast','sky_mixed') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('survival_rest','survival_batches','survival_field','survival_farm','survival_orders','growth_retry','growth_clock','growth_aid','fate_orders','fate_mandate','fate_workshop','sign_load','sign_frames','sign_geometry','sign_pixels','sign_stress','sign_matrix','sign_compare','prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_watch', 'sky_population', 'food_scale', 'practice_days', 'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_study', 'sky_cast', 'sky_mixed', 'sky_budget', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference, args.recipe)
 
 

@@ -29,7 +29,8 @@ public class BehMagicMeditate : BehCityActor
         var ae = pObject.GetExtend();
         ref var magic = ref ae.GetCultisys<Magic>();
         var max_spirit = pObject.stats[BaseStatses.MaxSpirit.id];
-        var talent_multiplier = Mathf.Exp(ae.GetComponent<ValuableTalent>().DivineSense);
+        // 读档或切层后可能只有体系而没有先天神识。无天赋者按基础速率冥想。
+        float talent_multiplier = ae.TryGetComponent(out ValuableTalent talent) ? Mathf.Exp(talent.DivineSense) : 1f;
 
         pObject.data.get(ContentActorDataKeys.MagicMeditateDays, out var time, 0f);
 
@@ -79,8 +80,9 @@ public class BehMagicMeditate : BehCityActor
                 float cap = max_spirit * (pObject.isBaby() ? .8f : 1f);
                 Autonomy.WorkClock.Track(pObject, "cultivation", nameof(Magic), nameof(Magic.spirit),
                     ContentActorDataKeys.MagicMeditateDays, time, daily, cap);
-                pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval);
-                ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
+                float interval = ActivityProgress.WakeAfter(time, TimeScales.SecPerDay, TickInterval, cap - magic.spirit, daily);
+                pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, interval);
+                ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
                 return BehResult.RepeatStep;
             }
         }

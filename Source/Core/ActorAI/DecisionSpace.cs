@@ -10,6 +10,8 @@ internal sealed class DecisionSpace
     private readonly SortedSet<(double Time, long Actor)> due = new();
     /// <summary>用于改期和离场撤销。</summary>
     private readonly Dictionary<long, double> appointments = new();
+    /// <summary>未到期时无需反复沿红黑树查找首项。</summary>
+    private double nextReview = double.PositiveInfinity;
     /// <summary>清场后旧的计算结果失效。</summary>
     internal int Generation { get; private set; }
     /// <summary>按本地时钟安排重查。保留较早的一次。</summary>
@@ -22,6 +24,7 @@ internal sealed class DecisionSpace
         }
         appointments[actor] = when;
         due.Add((when, actor));
+        nextReview = Math.Min(nextReview, when);
     }
 
     /// <summary>首次进入时登记，已有安排保持原到期时间。</summary>
@@ -34,8 +37,12 @@ internal sealed class DecisionSpace
     internal bool Take(double now, out long actor)
     {
         actor = 0;
-        if (due.Count == 0 || due.Min.Time > now) return false;
-        actor = due.Min.Actor;
+        if (now < nextReview) return false;
+        if (due.Count == 0) { nextReview = double.PositiveInfinity; return false; }
+        var first = due.Min;
+        nextReview = first.Time;
+        if (nextReview > now) return false;
+        actor = first.Actor;
         Remove(actor);
         return true;
     }
@@ -52,6 +59,7 @@ internal sealed class DecisionSpace
     internal void Clear()
     {
         Generation++;
+        nextReview = double.PositiveInfinity;
         due.Clear();
         appointments.Clear();
     }

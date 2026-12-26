@@ -47,9 +47,52 @@ internal static partial class PopulationRegister
         return local + bulk;
     }
 
+    /// <summary>一人一个麦束的临时周转量，合计不超过一座基础仓房。已有存量不因减员消失。</summary>
+    private static int CarrySpace(City city) =>
+        FamilyFarmService.BundleSize * Math.Clamp(Residents(city), 1, 128 / FamilyFarmService.BundleSize);
+
+    /// <summary>在手交付或手磨共用一处核销。已经加工的粮食只转交，原粮每工次处理一份。</summary>
+    internal static int HandOver(City city, Actor worker, int shifts)
+    {
+        var book = Local(city);
+        if (shifts <= 0 || city.isInDanger()) return 0;
+        bool raw = worker == null || worker.inventory.getResource(FamilyFarmService.RawGrainId) > 0;
+        int count;
+        if (worker == null)
+        {
+            count = (int)Math.Min(shifts, book.Grain);
+            book.Grain -= count;
+        }
+        else
+        {
+            if (worker.city != city || !VillageDutyService.SafeWorkSite(city, worker.current_tile)) return 0;
+            string id = raw ? FamilyFarmService.RawGrainId : "wheat";
+            int free = (int)Math.Max(0, CarrySpace(city) - book.Grain - book.Flour);
+            count = Math.Min(free, Math.Min(worker.inventory.getResource(id), raw ? shifts : FamilyFarmService.BundleSize));
+            if (count > 0) worker.takeFromInventory(id, count);
+        }
+        if (count <= 0) return 0;
+        book.Flour += count;
+        book.Dirty = true;
+        if (raw)
+        {
+            book.Milled += count;
+            book.HandGround += count;
+            Core.Testing.ExperimentSession.Current?.Add("farm.portableMill", count);
+        }
+        return count;
+    }
+
     /// <summary>一次工序只按实际交付量计工。工位已被现场农民认领时保留到动作结束。</summary>
     private static void Grind(City city, Census book, bool powered, ref int shifts)
     {
+        if (!powered && book.Stores == 0)
+        {
+            int amount = HandOver(city, null, shifts);
+            shifts -= amount;
+            book.Processed += amount;
+            return;
+        }
         foreach (var store in city.storages)
         {
             if (shifts <= 0) return;
@@ -94,10 +137,18 @@ internal static partial class PopulationRegister
             Grind(city, book, false, ref shifts);
         }
         bool processed = shifts != initial;
+        // 从本月已经应征的真实工次中划拨一个工月，保留一半给田间与救济。未开工不得扣工。
+        if (book.Stores == 0 && shifts >= 2 * ShiftsPerMonth && book.Month == Core.WorldCalendar.MonthIndex(World.world.getCurWorldTime()) &&
+            !city.isInDanger() && city.under_construction_building is { } site &&
+            VillageDutyService.SafeWorkSite(city, site.current_tile) && AdvanceSite(city, site, 1))
+        {
+            shifts -= ShiftsPerMonth;
+            Core.Testing.ExperimentSession.Current?.Add("farm.siteMonth");
+        }
         bool seasonal = KingdomPolicyService.Has(city, KingdomPolicyCard.SeasonalFarming);
         int month = (int)(book.Month % 12) + 1;
         bool sow = !seasonal || FarmSeasonRules.SowingSeason(month) != 0;
-        long capacity = Capacity(book, book.Stores);
+        long capacity = book.Stores == 0 ? CarrySpace(city) : Capacity(book, book.Stores);
         // 在途货物不抵本城需求。即便实体仓很满，也给扩建仓留下三个月的救济周转空间。
         double stocked = Math.Min(SettlementStock.Available(city, "wheat"), Math.Max(0, target - need * 3));
         long area = 0;
@@ -107,7 +158,7 @@ internal static partial class PopulationRegister
         {
             if (tile.zone != zone || !tile.Type.farm_field || tile.Type.block || !VillageDutyService.SafeWorkSite(city, tile)) continue;
             book.Fields++;
-            if (initial == 0 || FamilyFarmService.FieldBusy(tile) || book.Stores == 0 || !tile.isSameIsland(city.getTile())) continue;
+            if (initial == 0 || FamilyFarmService.FieldBusy(tile) || !tile.isSameIsland(city.getTile())) continue;
             if (tile.building is { } crop)
             {
                 if (!crop.asset.wheat || !crop.isUsable() || crop.current_tile != tile) continue;
@@ -146,7 +197,7 @@ internal static partial class PopulationRegister
             shifts -= batch;
             Core.Testing.ExperimentSession.Current?.Add("farm.sown", batch);
         }
-        if (book.Stores > 0 && !processed)
+        if (!processed)
         {
             // 先保障当地成粮，剩余工时才能投入扩建。手磨不依赖建成风车。
             Grind(city, book, true, ref shifts);
@@ -167,7 +218,7 @@ internal static partial class PopulationRegister
             }
         }
         // 开垦也从同一余额支付。不能把一整月未用的委托名额丢弃或再次派给别的岗位。
-        if (!city.isInDanger() && book.Stores > 0 && book.Fields < Math.Max(2, target / FamilyFarmService.BundleSize))
+        if (!city.isInDanger() && book.Fields < Math.Max(2, target / FamilyFarmService.BundleSize))
         {
             int plots = FamilyFarmService.ExtendFields(state, Math.Min(ShiftsPerMonth, shifts / ShiftsPerMonth));
             shifts -= plots * ShiftsPerMonth;
