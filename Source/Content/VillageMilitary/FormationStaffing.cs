@@ -7,6 +7,19 @@ namespace Cultiway.Content.VillageMilitary;
 /// <summary>国家应用阵图后，在原版征兵资格和军制上限内分配实际成员。</summary>
 internal static class FormationStaffing
 {
+    /// <summary>按本队阵图领取兵种，避免整军时跨村重新分配驻军。</summary>
+    internal static void AssignLocalRoles(VillageMilitaryData data)
+    {
+        var template = data.Policy.CustomFormation;
+        if (template == null) return;
+        foreach (var row in template.Bind(data.Squads))
+        {
+            var slots = row.team.Layers[0].Ordered().ToArray();
+            foreach (var member in row.squad.Members)
+                if (member.Value < slots.Length && data.Posts.TryGetValue(member.Key, out var post))
+                    post.PlannedKind = slots[member.Value].Kind;
+        }
+    }
     /// <summary>补员只查看现有人数后的一队，避免为尚不存在的大军分配整份名册。</summary>
     internal static HashSet<int> Vacancies(VillageMilitaryData data, int active)
     {

@@ -6,6 +6,7 @@ function Read-FormationClass([string]$file) {
     return ($source.Split('namespace Cultiway.Content.VillageMilitary;')[-1] -replace '\[JsonIgnore\]', '')
 }
 $roster = (Read-FormationClass 'MilitaryRoster').Split('internal static class MilitaryRoster')[0]
+$rules = (Get-Content -Raw -LiteralPath "$root/../Administration/AdministrationRules.cs").Split('namespace Cultiway.Content.Administration;')[-1]
 $source = @'
 using System;
 using System.Linq;
@@ -211,7 +212,7 @@ public static class FormationChecks
     }
 }
 '@
-Add-Type -TypeDefinition $source
+Add-Type -TypeDefinition ($source.Replace('Administration.AdministrationRules','AdministrationRules') + [Environment]::NewLine + $rules.Substring(0,$rules.IndexOf('/// <summary>独立于原版城市')))
 $sample = [Cultiway.Tests.CustomFormations.FormationChecks]::Sample()
 $json = [Newtonsoft.Json.JsonConvert]::SerializeObject($sample)
 $loaded = [Newtonsoft.Json.JsonConvert]::DeserializeObject($json, $sample.GetType())

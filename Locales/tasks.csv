@@ -11,6 +11,7 @@ Task.Unit.Cultiway.ExecuteCollectiveProject,执行集体工程
 Task.Unit.Cultiway.ExecuteEmergencyCollectiveProject,处理应急工程
 Task.Unit.Cultiway.CoordinatedActivity,参与协调行动
 Task.Unit.Cultiway.Survey,探索未知区域
+Task.Unit.Cultiway.SettleDistrict,举家前往新村
 Task.Unit.Cultiway.StudyMagicWeb,研究魔网
 Task.Unit.Cultiway.StudyMagicScroll,研读魔法卷轴
 Task.Unit.Cultiway.ImproveMagicSpell,研究法术改进

@@ -214,7 +214,9 @@ public class CustomMapModeLibrary : AssetLibrary<CustomMapModeAsset>
         tip.textOnClick = asset.toggle_name;
         tip.textOnClickDescription = asset.toggle_name + "_description";
         tip.text_description_2 = "hotkey_tip_zone_switch";
-        tip.type = asset.uses_meta_layer_button && asset.max_value > 0 ? "tip_zone_mode" : "normal";
+        // 原版分区提示会直接读取对应的元数据。纯绘制图层没有这条记录。
+        tip.type = asset.uses_meta_layer_button && asset.max_value > 0 &&
+            asset.redirect_map_mode != MetaTypeExtend.None ? "tip_zone_mode" : "normal";
         tip.showOnClick = false;
         button.gameObject.SetActive(true);
         button.checkToggleIcon();

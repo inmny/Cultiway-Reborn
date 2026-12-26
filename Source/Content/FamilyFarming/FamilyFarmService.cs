@@ -45,8 +45,8 @@ public static partial class FamilyFarmService
         internal int TileCursor;
         /// <summary>下次允许扩大田地的世界时间。</summary>
         internal readonly Dictionary<long, double> NextExpansion = new();
-        /// <summary>全村共用的城区周边矩形候选和找地进度。</summary>
-        internal FamilyFarmSites Sites;
+        /// <summary>各驻地分别从本地找田，未划界的原版城市使用零号。</summary>
+        internal readonly Dictionary<int, FamilyFarmSites> Sites = new();
         /// <summary>内城和领地发生变化后重新建立范围。</summary>
         internal bool InnerDirty = true;
         /// <summary>本帧已经核对过内城记录。</summary>
@@ -111,7 +111,7 @@ public static partial class FamilyFarmService
     {
         if (!FamilyFarmData.ValidSettings(width, height, maxArea)) return false;
         var state = State(city); state.Data.Width = width; state.Data.Height = height; state.Data.MaxArea = maxArea;
-        state.NextExpansion.Clear(); state.PlotCursor = 0; state.Sites = null; Save(city); return true;
+        state.NextExpansion.Clear(); state.PlotCursor = 0; state.Sites.Clear(); Save(city); return true;
     }
 
     /// <summary>有原版家庭时复用其编号，否则采用负数人物编号形成单人农户。</summary>

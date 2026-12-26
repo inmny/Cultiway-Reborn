@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Utils.Extension;
+using Cultiway.Content.Administration;
 using UnityEngine;
 
 namespace Cultiway.Content;
@@ -40,7 +41,10 @@ public static class WallShapeHelper
         {
             City = city;
             var land = GetCityLand(city);
-            CoreLand = GetCoreLand(land, city.getTile());
+            var state = DistrictConstruction.Active(city);
+            var center = state?.Districts.Root() is { Level: 2 } county
+                ? World.world.zone_calculator.getZoneByID(county.Center).centerTile : city.getTile();
+            CoreLand = GetCoreLand(land, center);
             TerritoryLand = CoreLand.Count == land.Count ? CoreLand : land;
         }
     }
@@ -93,6 +97,7 @@ public static class WallShapeHelper
     public static Bounds? GetBuildingsBounds(City city, bool ignoreRemoteUtilities = false)
     {
         if (city == null || city.buildings.Count == 0) return null;
+        var state = DistrictConstruction.Active(city);
         WorldTile center = null;
         if (ignoreRemoteUtilities)
             center = city.getBuildingOfType("type_hall")?.current_tile
@@ -104,6 +109,7 @@ public static class WallShapeHelper
         {
             var t = b.current_tile;
             if (t == null || b.asset == null || b.asset.docks) continue;
+            if (!DistrictConstruction.WallZone(state, t.zone)) continue;
             if (ignoreRemoteUtilities && IsRemoteUtility(b, center)) continue;
             var footprint = b.asset.fundament;
             minX = Math.Min(minX, t.x - footprint.left);
@@ -129,13 +135,14 @@ public static class WallShapeHelper
     public static Bounds? GetMajorBuildingsBounds(City city)
     {
         if (city == null) return null;
+        var state = DistrictConstruction.Active(city);
         int minX = int.MaxValue;
         int maxX = int.MinValue;
         int minY = int.MaxValue;
         int maxY = int.MinValue;
         foreach (var building in city.buildings)
         {
-            if (!IsMajorBuilding(building)) continue;
+            if (!IsMajorBuilding(building) || !DistrictConstruction.WallZone(state, building.current_tile.zone)) continue;
             var tile = building.current_tile;
             minX = Math.Min(minX, tile.x);
             maxX = Math.Max(maxX, tile.x);
@@ -651,9 +658,10 @@ public static class WallShapeHelper
     private static HashSet<long> GetCityLand(City city)
     {
         var result = new HashSet<long>();
+        var state = DistrictConstruction.Active(city);
         foreach (var zone in city.zones)
         {
-            if (zone == null || zone.city != city) continue;
+            if (zone == null || zone.city != city || !DistrictConstruction.WallZone(state, zone)) continue;
             foreach (var tile in zone.tiles)
             {
                 if (IsPassableLand(tile)) result.Add(TileKey(tile.x, tile.y));

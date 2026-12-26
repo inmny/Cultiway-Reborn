@@ -60,6 +60,7 @@ public class Manager : ICanInit
     {
         Instance = this;
         Cultiway.UI.Manager.InsertMapLayerButton(MapModes.WarFog, "kingdom_layer");
+        Cultiway.UI.Manager.InsertMapLayerButton(MapModes.Districts, "city_layer");
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
         PatchMapBox.RegisterActionOnClearWorld(WindowRegionName.ClearWorldState);

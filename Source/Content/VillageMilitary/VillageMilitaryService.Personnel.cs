@@ -15,10 +15,10 @@ public static partial class VillageMilitaryService
     public static bool CanRecruit(City city, Actor actor)
     {
         if (!Config.game_loaded || SmoothLoader.isLoading()) return true;
-        if (!actor.isAdult()) return false;
+        if (!actor.isAdult() || Administration.DistrictGrowth.IsChief(actor)) return false;
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization)) return true;
         var state = Get(city);
-        return actor.id == state.RecruitCandidate && city.status.warriors_current < state.Policy.Capacity &&
+        return actor.id == state.RecruitCandidate && city.status.warriors_current < state.Capacity &&
                (VillageDutyService.IsWorkMonth(city) || VillageDutyService.HasEmergency(city));
     }
 
@@ -46,17 +46,20 @@ public static partial class VillageMilitaryService
     /// <param name="state">本村编制与后备名单。</param>
     private static void TryRecruit(City city, VillageMilitaryData state, List<Actor> active)
     {
-        if (city.status.warriors_current >= state.Policy.Capacity || city.isArmyFull() || city._timer_warrior > 0 ||
+        if (city.status.warriors_current >= state.Capacity || active.Count >= state.Capacity || city.isArmyFull() || city._timer_warrior > 0 ||
             !WorldLawLibrary.world_law_civ_army.isEnabled() || !city.hasEnoughFoodForArmy() ||
             city.getResourcesAmount("gold") <= 10 || city.isGettingCaptured() ||
             !VillageDutyService.IsWorkMonth(city) && !VillageDutyService.HasEmergency(city)) return;
         var demand = FormationStaffing.Vacancies(state, active.Count);
         if (demand != null && demand.Count == 0) return;
         var candidates = city.units.Where(a => VillageDutyService.IsResident(a) && !a.isWarrior() &&
-            !a.isKing() && !a.isCityLeader() && a.isAdult() && VillageDutyService.CanChangeAssignment(a)).ToList();
+            !a.isKing() && !a.isCityLeader() && a.isAdult() && !Administration.DistrictGrowth.IsChief(a) &&
+            VillageDutyService.CanChangeAssignment(a)).ToList();
         var scores = demand == null ? null : candidates.ToDictionary(a => a.id, a => FormationStaffing.Priority(a, demand));
+        var local = state.DistrictArmy ? state.Local.RecruitPriorities(state, candidates) : null;
         candidates.Sort((a, b) =>
         {
+            if (local != null && local[a.id] != local[b.id]) return local[a.id].CompareTo(local[b.id]);
             if (scores != null && scores[a.id] != scores[b.id]) return scores[b.id].CompareTo(scores[a.id]);
             int reserve = state.Reserves.Contains(b.id).CompareTo(state.Reserves.Contains(a.id));
             return reserve != 0 ? reserve : MilitaryMeritService.Compare(a, b);
@@ -75,7 +78,7 @@ public static partial class VillageMilitaryService
             state.Reserves.Remove(actor.id);
             if (!city.hasArmy()) World.world.armies.newArmy(actor, city);
             else actor.setArmy(city.army);
-            var squad = FindVacancy(state);
+            var squad = FindVacancy(state, actor);
             if (squad != null)
             {
                 int slot = 0; while (squad.Members.ContainsValue(slot)) slot++;

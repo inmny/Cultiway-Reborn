@@ -120,7 +120,8 @@ public static partial class VillageMilitaryActivities
     /// <param name="data">该村现有编制。</param>
     public static void Update(City city, VillageMilitaryData data)
     {
-        bool nationalOrder = IsOrdered(city);
+        bool nationalOrder = National(city, data);
+        Respond(city, data, nationalOrder);
         var destinationTile = nationalOrder ? MilitaryTarget(city) : null;
         int target = destinationTile?.tile_id ?? -1;
         if (target != data.MilitaryTarget)
@@ -135,7 +136,7 @@ public static partial class VillageMilitaryActivities
         {
             bool manual = squad.Battle.Manual;
             if (assembling && !manual) continue;
-            bool ordered = manual || nationalOrder;
+            bool ordered = manual || nationalOrder || squad.Response != null;
             var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Available(a, city, squad, ordered)).ToList();
             var leader = members.FirstOrDefault(a => a.id == squad.Commander);
             if (leader == null) { members.Sort(MilitaryMeritService.Compare); leader = members.FirstOrDefault(); }
@@ -148,7 +149,7 @@ public static partial class VillageMilitaryActivities
             squad.NextRoutine = 0;
             if (!ordered && squad.Routine < 0) squad.Routine = (int)((squad.Id + city.id) % 3);
             var destination = manual ? World.world.tiles_list[squad.Battle.Positions[leader.id][0]] :
-                ordered ? destinationTile : data.DutySites.Select(city, squad, leader);
+                ordered ? squad.Response ?? destinationTile : data.DutySites.Select(city, squad, leader);
             squad.TargetTile = destination?.tile_id ?? leader.current_tile.tile_id;
             var initial = members.Select(a => new CoordinationInitialParticipant(a, MemberRole)).ToArray();
             if (CoordinatedActivityService.TryStart(ordered ? military : routine,
@@ -163,7 +164,7 @@ public static partial class VillageMilitaryActivities
     /// <summary>手令按个人目标检查所在岛屿，避免受国家进攻目标干扰。</summary>
     private static bool Available(Actor actor, City city, VillageSquad squad, bool ordered)
     {
-        if (!squad.Battle.Manual) return Eligible(actor, city, ordered);
+        if (!squad.Battle.Manual) return Eligible(actor, city, ordered, squad.Response);
         return actor != null && squad.Battle.Positions.TryGetValue(actor.id, out var cells) &&
                Eligible(actor, city, true, World.world.tiles_list[cells[0]]);
     }
@@ -247,7 +248,7 @@ public static partial class VillageMilitaryActivities
         /// <inheritdoc />
         public CoordinationSessionResult Update(in CoordinationUpdateContext context)
         {
-            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != (squad.Battle.Manual || IsOrdered(city)) ||
+            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != (squad.Battle.Manual || squad.Response != null || National(city, VillageMilitaryService.Get(city))) ||
                 squad.OrderRevision != VillageMilitaryService.Get(city).OrderRevision ||
                 !squad.Ordered && !VillageDutyService.IsWorkMonth(city)) return CoordinationSessionResult.Complete;
             if (squad.Battle.Contact is { } contact && !contact.Active(city, context.Now))
@@ -309,7 +310,7 @@ public static partial class VillageMilitaryActivities
             patrolStops ??= new List<WorldTile>();
             patrolStops.Add(target);
             var next = VillageMilitaryService.Get(city).DutySites.NextPatrol(city, leader.current_tile, patrolStops);
-            if (next != null) squad.TargetTile = next.tile_id;
+            if (next != null && DutySites.InGuardArea(city, squad, next)) squad.TargetTile = next.tile_id;
             patrolArrival = -1;
             return false;
         }
@@ -337,7 +338,7 @@ public static partial class VillageMilitaryActivities
             var leader = World.world.units.get(squad.DutyLeader);
             if (leader == null || !leader.isAlive()) return;
             var data = VillageMilitaryService.Get(city);
-            var armyLeader = squad.Ordered ? city.army?.getCaptain() : null;
+            var armyLeader = squad.Ordered && squad.Response == null ? city.army?.getCaptain() : null;
             if (armyLeader != null && data.Memberships.TryGetValue(armyLeader.id, out var owner) && owner.Battle.Manual)
                 armyLeader = null;
             var anchor = armyLeader != null && Eligible(armyLeader, city, true) ? armyLeader : leader;
@@ -345,9 +346,9 @@ public static partial class VillageMilitaryActivities
             Vector2 direction = (Vector2)target.posV3 - anchor.current_position;
             if (direction.sqrMagnitude > 2)
             {
-                if (squad.Ordered) data.ArmyHeading = direction; else squad.Heading = direction;
+                if (squad.Ordered && squad.Response == null) data.ArmyHeading = direction; else squad.Heading = direction;
             }
-            Vector2 heading = squad.Ordered ? data.ArmyHeading : squad.Heading;
+            Vector2 heading = squad.Ordered && squad.Response == null ? data.ArmyHeading : squad.Heading;
             int leaderSlot = squad.Members.TryGetValue(leader.id, out int value) ? value : 0;
             var occupied = new HashSet<int> { anchor.current_tile.tile_id };
             foreach (var p in controller.View.Participants)

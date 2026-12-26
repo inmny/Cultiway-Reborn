@@ -185,7 +185,7 @@ public sealed partial class WindowVillageDuties
             if (!int.TryParse(pair.Value.text, out int target) || target < 0) return false;
             policy.OccupationTargets.Add(pair.Key, target);
         }
-        return policy.IsValid();
+        return ReadAdministration(policy.Administration) && policy.IsValid();
     }
 
     /// <summary>在应用之前展示每村容量和全国预计转为后备人数。</summary>
@@ -197,7 +197,16 @@ public sealed partial class WindowVillageDuties
         bool valid = ReadDraft(out var proposed);
         apply.interactable = valid;
         feedback.color = valid ? UiTheme.Current.Palette.MutedText : UiTheme.Current.Palette.Error;
-        if (!valid) { feedback.text = T("InvalidPolicy"); return; }
+        if (!valid)
+        {
+            feedback.text = T(page == 7 && !ReadAdministration(draft.Administration.Copy()) ? "Admin.Invalid" : "InvalidPolicy");
+            return;
+        }
+        if (page == 7)
+        {
+            feedback.text = T("Admin.Scope");
+            return;
+        }
         var data = VillageMilitaryService.Get(City);
         long released = City.kingdom.cities.Sum(c => Math.Max(0L, c.status.warriors_current - proposed.Capacity));
         feedback.text = data.PendingPolicy != null ? T("PendingReorganization") : F("CapacityPreview", data.Policy.Capacity,
@@ -220,8 +229,15 @@ public sealed partial class WindowVillageDuties
     {
         var city = City;
         if (city == null || city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
-        if (!ReadFarmDraft(out int width, out int height, out int maxArea) ||
-            !ReadDraft(out var policy) || !VillageMilitaryService.Apply(city, policy)) return;
+        if (!ReadFarmDraft(out int width, out int height, out int maxArea) || !ReadDraft(out var policy)) return;
+        if (CheckAdministration(city, policy)) return;
+        CommitDraft(city, policy, width, height, maxArea);
+    }
+
+    /// <summary>只有已通过制度预览的草稿才能提交。</summary>
+    private void CommitDraft(City city, VillageDutyPolicy policy, int width, int height, int maxArea)
+    {
+        if (city != City || city.kingdom?.id != draftKingdomId || !VillageMilitaryService.Apply(city, policy)) return;
         FamilyFarming.FamilyFarmService.Apply(city, width, height, maxArea);
         if (armyNameChanged) VillageMilitaryService.RenameArmy(city, armyName.text);
         ReloadDraft();

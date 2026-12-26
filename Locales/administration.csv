@@ -1,0 +1,54 @@
+key,cz,en
+Cultiway.Village.Admin.Title,行政制度,Administration
+cultiway_district_layer,三级行政图层,Administrative districts
+cultiway_district_layer_description,依次查看村域、镇域和县域。仅显示已启用行政制度且已成立的辖区。,Cycle through villages then towns and counties. Only established districts in participating kingdoms are shown.
+Cultiway.District.Village,村域,Villages
+Cultiway.District.Town,镇域,Towns
+Cultiway.District.County,县域,Counties
+Cultiway.Village.Admin.Enable,本国启用,Enable
+Cultiway.Village.Admin.DirectTown,直辖镇,Directly administered town
+Cultiway.Village.Admin.Direct,县直辖村,Direct counties
+Cultiway.Village.Admin.Flat,小队直属团,Direct squads
+Cultiway.Village.Admin.Joint,邻村联防,Joint defence
+Cultiway.Village.Admin.Level0,村后缀,Village
+Cultiway.Village.Admin.Level1,镇后缀,Town
+Cultiway.Village.Admin.Level2,县后缀,County
+Cultiway.Village.Admin.Empty,留空不加,None
+Cultiway.Village.Admin.Default,恢复后缀,Reset suffixes
+Cultiway.Village.Admin.Minimum,村下限（块）,Min. zones
+Cultiway.Village.Admin.Maximum,村上限（块）,Max. zones
+Cultiway.Village.Admin.Distance,殖民距离（块）,Colony distance
+Cultiway.Village.Admin.Headman,村长 {0}　领导力 {1},Village head {0} · Leadership {1}
+Cultiway.Village.Admin.Mayor,镇长 {0}　领导力 {1}　村域 {2}/{3},Mayor {0} · Leadership {1} · Villages {2}/{3}
+Cultiway.Village.Admin.Magistrate,县长 {0}　领导力 {1}　下辖 {2}/{3},Magistrate {0} · Leadership {1} · Districts {2}/{3}
+Cultiway.Village.Admin.Invalid,村上下限和殖民距离须为正整数，上限不能低于下限。后缀最多 12 字且不能含尖括号。,Enter positive zone limits and distance. Maximum must be at least minimum. Suffixes allow 12 characters without angle brackets.
+Cultiway.Village.Admin.MilitaryLimit,部分聚落超出军制名额，行政照常升格，驻军待扩大编制后重编。,Some garrisons need more slots. Districts can still advance.
+Cultiway.Village.Admin.Preview,预览全国变化,Preview changes
+Cultiway.Village.Admin.Hint,达下限后派家庭从边界外出建村。接壤两村成镇、两镇成县。含驻地在内可管两处，每 5 点领导力多管一处。,Families settle beyond the border at the minimum size. Adjacent pairs form towns or counties. Capacity includes the seat and grows by one per 5 leadership.
+Cultiway.Village.Admin.Layer,查看驻地,Seat
+Cultiway.Village.Admin.Layer0,村级驻地,Village seat
+Cultiway.Village.Admin.Layer1,镇级驻地,Town seat
+Cultiway.Village.Admin.Layer2,县级驻地,County seat
+Cultiway.Village.Admin.Lock,锁定区块,Lock zone
+Cultiway.Village.Admin.Unlock,解锁区块,Unlock zone
+Cultiway.Village.Admin.Transfer,划给邻村,Transfer zone
+Cultiway.Village.Admin.Move,整村调镇,Transfer village
+Cultiway.Village.Admin.Legend,点选区块查看户籍和驻军。黄框为选中区块，白点为中心，黑点为已锁定，斜纹为本级驻地。调界确认后立即生效并锁定所选区块。制度设置需点应用。,Select a zone. Yellow marks selection. White marks centers. Black marks locks. Stripes mark the seat. Confirmed transfers lock the selected zone immediately. Apply policy changes separately.
+Cultiway.Village.Admin.Scope,按国家保存。启用或改编前会先预览。旧编制等待安全交接。,Applies to this kingdom after review. Units reorganize when safe.
+Cultiway.Village.Admin.Authority,警情受理权限,First responder
+Cultiway.Village.Admin.Defence0,村先处理，逐级上报,Village first
+Cultiway.Village.Admin.Defence1,上一级先处理,Parent first
+Cultiway.Village.Admin.Defence2,最高一级统一调动,Central command
+Cultiway.Village.Admin.Rejected,无法调界。请检查驻地、锁定、连通性、村面积上下限及下辖数量。,Check seats and locks. Maintain connectivity and respect village area limits and minimum district counts.
+Cultiway.Village.Admin.ConfirmLock,确认切换此区块的锁定状态？此操作立即生效。,Change the lock on this zone immediately?
+Cultiway.Village.Admin.ConfirmMove,确认调整到{0}？本次调界立即生效，相关住户和驻军归属将重新核对。,Transfer to {0} now? Households and garrisons will be checked.
+Cultiway.Village.Admin.Wait,启用后点击应用。恢复游戏运行后生成实际分区。部队调动另需开启分级军制。,Enable and apply then resume play. Military assignments also require army organization.
+Cultiway.Village.Admin.Details,有效区块 {0} / {1}　户籍 {2} 人\n守备 {3} 队 · {4} 人\n驻地占地 {5} · 下辖 {6},Zones {0} / {1} · Residents {2}\nGuard {3} squads · {4} troops\nSeat units {5} · Subdivisions {6}
+Cultiway.Village.Admin.Alert0,警情 · 村队处置,Alert · Village
+Cultiway.Village.Admin.Alert1,警情 · 镇内协调,Alert · Town
+Cultiway.Village.Admin.Alert2,警情 · 县级协调,Alert · County
+Cultiway.Village.Admin.Peace,暂无地方警情,No local alert
+Cultiway.Village.Admin.Conflict,锁定边界或军制名额与当前规则冲突，请解锁或调整编制。,Boundary lock or unit limit conflict. Unlock or adjust capacity.
+Cultiway.Village.Admin.PreviewText,预计全境共 {0} 村、{1} 镇、{2} 县，设 {3} 队。超过编制 {4} 人，安全归队后转后备。\n称谓示例　{5} · {6} · {7},Preview · {0} villages / {1} towns / {2} counties / {3} squads. Excess {4} soldiers return to reserve when safe.\nNames · {5} / {6} / {7}
+Cultiway.Village.Admin.Confirm,确定将这套制度应用于本国全部聚落？,Apply these rules to all settlements in this kingdom?
+Cultiway.Village.Admin.PreviewOnly,此次仅预览，点击应用后才会提交。,Preview only. Use Apply to commit.

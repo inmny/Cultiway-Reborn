@@ -160,6 +160,18 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
             }
         }
 
+        // 主路选线只会覆盖大厅能够连到的桥。城市等级提升后，旧支路上的桥也要同步换材，
+        // 否则陆路已经变成石路或柏油路，跨河段仍会留下木桥。
+        int bridgeScanned = 0;
+        foreach (var bridge in World.world.tiles_list.Where(tile => RoadBridge.IsDeck(tile)).ToArray())
+        {
+            int level = LevelInCity(bridge.zone?.city);
+            if (level < BrickHallLevel) continue;
+            var grade = level >= AsphaltHallLevel ? BridgeGrade.Steel : BridgeGrade.Stone;
+            RoadBridge.Upgrade(bridge, grade);
+            if (++bridgeScanned % TilesPerFrame == 0) yield return null;
+        }
+
         int LevelInCity(City city)
         {
             if (city?.isAlive() != true || !halls.TryGetValue(city, out long hallId)) return 0;

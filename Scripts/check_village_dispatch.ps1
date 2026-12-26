@@ -30,7 +30,7 @@ class Building {
 class Asset { public string type,id; public bool flora,is_fireman; }
 class Surface { public bool wall; }
 class TopTileTypes { public static Surface TrainTrack = new(); }
-class TileZone { public City city; public WorldTile[] tiles; public WorldTile centerTile; public int fires; }
+class TileZone { public int id; public City city; public WorldTile[] tiles; public WorldTile centerTile; public int fires; }
 class City {
     public long id=1;
     public int population_adults=100;
@@ -61,6 +61,8 @@ class Actor {
     public void setTask(string id)=>task=new Asset{id=id,is_fireman=true};
 }
 class World {
+    public World zone_calculator=>this;
+    public TileZone getZoneByID(int id)=>tiles_list[id].zone;
     public static World world=new();
     public World units=>this;
     public Actor get(long id)=>city.units.Single(a=>a.id==id);
@@ -80,6 +82,14 @@ class CitySurfaceSystem { public static bool IsCenter(WorldTile t)=>t.x==66; }
 class RailTrackRoutePlanner { public static bool IsSafeGround(WorldTile t)=>true; }
 class Randy { public static int randomInt(int a,int b)=>0; }
 class VillageMilitaryData {
+    public bool DistrictArmy;
+    public VillageMilitaryData Local=>this;
+    public VillageMilitaryData Districts=>this;
+    public int Id, Center;
+    public List<int> Parts = new();
+    public Dictionary<int,int> Guards = new();
+    public Dictionary<int,VillageMilitaryData> Owners = new();
+    public VillageMilitaryData Get(int id)=>Owners[id];
     public DutySites DutySites = new();
     public VillageFireResponse FireResponse;
     public Dictionary<long,VillageSquad> Memberships = new();

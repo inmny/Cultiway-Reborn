@@ -29,6 +29,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob CoordinatedActivity { get; private set; }
     /// <summary>前往国家尚未探明的边界。</summary>
     public static ActorJob Survey { get; private set; }
+    /// <summary>全家步行前往新村址。</summary>
+    public static ActorJob SettleDistrict { get; private set; }
     public static ActorJob MagicWebResearcher  { get; private set; }
     public static ActorJob MagicScrollStudent  { get; private set; }
     public static ActorJob MagicSpellResearcher { get; private set; }
@@ -123,6 +125,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 
         Survey.addTask(ActorTasks.Survey.id);
         Survey.addTask(ActorTasks.EndJob.id);
+        SettleDistrict.addTask(ActorTasks.SettleDistrict.id);
+        SettleDistrict.addTask(ActorTasks.EndJob.id);
         CoordinatedActivity.addTask(ActorTasks.CoordinatedActivity.id);
         CoordinatedActivity.addTask(ActorTasks.EndJob.id);
         CoordinatedActivityService.ConfigureRoutineJob(

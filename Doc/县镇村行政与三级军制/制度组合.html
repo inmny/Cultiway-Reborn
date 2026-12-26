@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>江陵 · 制度组合</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e8;color:#203f3c;font:15px/1.6 "Microsoft YaHei",sans-serif}main{margin:24px auto;width:min(1000px,94%)}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:2px solid #245450;padding-bottom:14px}h1,h2,p{margin:0}h1{font:bold 30px/1.35 SimSun,serif;letter-spacing:2px}h2{font-size:18px}small,.note{color:#506461;font-size:13px}a{color:#185e55}button,select{font:inherit;color:inherit;border:1px solid #a8b7ab;background:#fffef8;border-radius:6px;padding:6px 10px;cursor:pointer}article{min-width:0;background:#fffef9;border:1px solid #d7d7c9;border-radius:10px;padding:18px;margin-top:16px}
+section,.settings{display:grid;gap:14px;grid-template-columns:1fr 1fr}.settings{grid-template-columns:repeat(4,1fr);margin:14px 0}select{width:100%;display:block;margin-top:4px}#summary{font-size:18px;font-weight:bold;border-top:1px solid #d7d7c9;padding-top:12px}#map{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0}#map button{background:var(--tone);border:0;padding:12px 2px;font-weight:bold}#map button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #af501c}#map small{display:block;color:#253c39;font-weight:400}input{width:100%;accent-color:#175e51}#log{padding-left:1.5em}#log li{margin-bottom:8px}#outcome{background:#f7edd6;border-left:3px solid #be732f;padding:10px}#balance{margin-top:12px}#home{color:#965124}label{min-width:0}
+@media(max-width:760px){section{display:block}.settings{grid-template-columns:1fr 1fr}article{padding:12px}select{padding:6px 1px;font-size:14px}h1{font-size:25px}#map button{font-size:14px}}
+</style>
+<main>
+<header><div><small>修仙［重制］　/　制度设计</small><h1>江陵 · 制度组合</h1></div><a href="分区推演.html">返回驻地与后缀推演</a></header>
+<article>
+<div class="row"><h2>同一片土地，不同的管理方式</h2><button id="reset">恢复默认</button></div>
+<p class="note">固定 180 个区块、9 个村、22 名现役。改变一项规则，观察哪些辖区、部队和调动步骤随之改变。</p>
+<div class="settings">
+<label>行政层级<select id="civil"><option value="town">县 › 镇 › 村</option><option value="direct">县 › 村</option></select></label>
+<label>军事编制<select id="army"><option value="battalion">团 › 营 › 队</option><option value="flat">团 › 队</option></select></label>
+<label>辖区与部队<select id="service"><option value="single">一村一队</option><option value="joint">相邻两村联防</option></select></label>
+<label>防卫职责<select id="duty"><option value="local">村先处理</option><option value="parent">上一级先处理</option><option value="county">县统一调动</option></select></label>
+</div>
+<div id="summary" aria-live="polite"></div><p id="binding" class="note"></p>
+</article>
+<section><article><h2>点选事发村</h2><div id="map"></div><p id="home"></p><p class="note" id="legend"></p>
+<p id="balance" class="note"></p></article>
+<article><div class="row"><h2>警情处置</h2><label for="need" id="demand"></label></div><input id="need" type="range" min="1" max="30" value="5" aria-label="所需兵力">
+<ol id="log"></ol><p id="outcome" aria-live="polite"></p>
+<p class="note" style="margin-top:14px">示例假设各队均可调动，优先派本地队，整队增援。实际还需判断战力、守备和道路。调整防卫职责时，农田仍由村管理，仓库仍由县统筹。</p></article></section>
+<p class="note" style="margin:14px 0">离线方案推演 · 不读写游戏 · 两个示例页分别操作，不共享设置。</p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const villages=['江陵','柳溪','河口','石桥','青田','东渡','南埠','稻香','竹里'];
+const towns=[{name:'江陵镇',ids:[0,1,3]},{name:'东渡镇',ids:[5,2,4]},{name:'南埠镇',ids:[6,7,8]}];
+const county={name:'江陵县',ids:[0,1,2,5,4,3,6,7,8]};
+const colors=['#a8d3ba','#edce91','#a6ccde'];
+const troops=[3,3,2,2,2,3,3,2,2];
+let focusId=0;
+function configure(){
+ const regions=el('civil').value==='town'?towns:[county];
+ const size=el('service').value==='joint'?2:1;
+ const teams=[];
+ for(const region of regions){
+  for(let i=0;i<region.ids.length;i+=size){
+   const ids=region.ids.slice(i,i+size);
+   teams.push({id:teams.length+1,ids,people:ids.reduce((s,v)=>s+troops[v],0)})
+  }
+ }
+ const hasBattalion=el('army').value==='battalion';
+ const battalions=hasBattalion?(regions.length===1?Math.ceil(teams.length/3):regions.length):0;
+ teams.forEach((t,i)=>t.battalion=hasBattalion?(regions.length===1?Math.floor(i/3):regions.findIndex(r=>r.ids.includes(t.ids[0])))+1:0);
+ return {regions,teams,battalions}
+}
+function dispatch(regions,teams,site,need,duty){
+ const local={name:villages[site]+'村',ids:[site]};
+ const town=regions.find(r=>r.ids.includes(site));
+ const path=town===county?[local,county]:[local,town,county];
+ const steps=duty==='county'?[county]:path.slice(duty==='parent'?1:0);
+ const sent=new Set(),log=[];
+ let total=0;
+ for(const step of steps){
+  const added=[];
+  for(const scope of path.slice(0,path.indexOf(step)+1)){
+   for(const team of teams){
+    if(total>=need)break;
+    if(sent.has(team.id)||!team.ids.some(i=>scope.ids.includes(i)))continue;
+    sent.add(team.id);total+=team.people;
+    added.push(team.id+'队（'+team.people+' 人）')
+   }
+  }
+  log.push(step.name+'调动 '+added.join('、')+'，累计 '+total+' 人。'+(total<need&&step!==county?'仍缺 '+(need-total)+' 人，继续上报。':''));
+  if(total>=need)break
+ }
+ return {sent,log,total}
+}
+function render(){
+ const {regions,teams,battalions}=configure(),need=+el('need').value;
+ const {sent,log,total}=dispatch(regions,teams,focusId,need,el('duty').value);
+ const town=regions.find(r=>r.ids.includes(focusId)),home=teams.find(t=>t.ids.includes(focusId));
+ el('summary').textContent='1 县 · '+(regions.length===1?'直辖 ':'3 镇 · ')+'9 村　/　1 团 · '+(battalions?battalions+' 营 · ':'')+teams.length+' 队';
+ el('binding').textContent=battalions?(regions.length===1?'县直接辖村，每 3 队编为一营，末营保留空位。':'每镇对应一个营。'):'各队直接隶属县团，行政调动权限单独设置。';
+ el('map').replaceChildren();
+ villages.forEach((name,i)=>{
+  const button=document.createElement('button'),line=document.createElement('small');
+  const t=teams.find(x=>x.ids.includes(i));
+  button.style.setProperty('--tone',colors[regions.findIndex(r=>r.ids.includes(i))]);
+  button.setAttribute('aria-pressed',String(i===focusId));
+  button.textContent=name+'村';
+  line.textContent=(t.battalion?t.battalion+'营 · ':'')+t.id+'队';
+  button.append(line);button.onclick=()=>{focusId=i;render();el('map').children[i].focus({preventScroll:true})};
+  el('map').append(button)
+ });
+ el('home').textContent=town.name+' › '+villages[focusId]+'村　'+home.id+'队共 '+home.people+' 人，负责'+home.ids.map(i=>villages[i]+'村').join('、')+'。';
+ el('legend').textContent=(regions.length===1?'九村均由县直接管理。':'同底色属于同一镇。')+'队号相同表示共用一队，全程只计一次。';
+ el('balance').textContent='全县 22 名现役，'+teams.length*10+' 个编制位置，空缺 '+(teams.length*10-22)+' 人。';
+ el('demand').textContent='需要 '+need+' 人';
+ el('log').replaceChildren();
+ for(const message of log){const li=document.createElement('li');li.textContent=message;el('log').append(li)}
+ el('outcome').textContent='已调 '+sent.size+' 队，共 '+total+' 人。'+(total>=need?'兵力足够，停止加派。':'全县仍缺 '+(need-total)+' 人，维持警报。')
+}
+for(const id of ['civil','army','service','duty','need'])el(id).oninput=render;
+el('reset').onclick=()=>{for(const id of ['civil','army','service','duty'])el(id).selectedIndex=0;el('need').value=5;focusId=0;render()};
+render()
+</script></html>

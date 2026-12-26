@@ -59,7 +59,7 @@ internal static class HouseRenewal
         var zones = new List<TileZone>();
         CityBehBuild.fillPossibleZones(asset, city, zones);
         if (zones.Count == 0) return null;
-        var site = new HouseSites(city).Find(asset, zones);
+        var site = Administration.DistrictConstruction.FindHome(city, asset, zones);
         return site == null ? null : BuildAt(city, asset, site);
     }
 
@@ -73,9 +73,9 @@ internal static class HouseRenewal
         var target = NextHouse(old.asset);
         if (target == null || !city.hasEnoughResourcesFor(target.cost)) return false;
 
-        var sites = new HouseSites(city);
+        var sites = Administration.DistrictConstruction.RenewalSites(city, old.current_tile);
         HouseSites.Site site = null;
-        if (chooseFromOrder)
+        if (chooseFromOrder && Administration.DistrictConstruction.Active(city) == null)
         {
             var eligible = city.getBuildingListOfID(old.asset.id).Where(b => CanUpgrade(city, b)).ToArray();
             var outer = eligible.Where(b => sites.Area(b.current_tile, b.asset.fundament) != 0)
@@ -131,7 +131,7 @@ internal static class HouseRenewal
         if (target == null || requested != null && requested != target || !city.hasEnoughResourcesFor(target.cost))
             return null;
         var origin = World.world.tiles_list[permit.Origin];
-        var site = new HouseSites(city).Find(target, city.zones, origin, isUpgrade: true);
+        var site = Administration.DistrictConstruction.RenewalSites(city, origin).Find(target, city.zones, origin, isUpgrade: true);
         return site == null ? null : Rebuild(city, target, permit, site);
     }
 
@@ -185,6 +185,8 @@ internal static class HouseRenewal
     /// <param name="city">准备回填中心的村庄。</param>
     internal static bool TryMoveFinishedHouse(City city)
     {
+        // 分村后的外围住宅服务当地居民，不再统一迁回原版城市中心。
+        if (Administration.DistrictConstruction.Active(city) != null) return false;
         var homes = city.getBuildingListOfType(S_BuildingType.type_house);
         if (homes == null || city.units.Count == 0 || Pending(city) != null || IsBuilding(city) ||
             city.isGettingCaptured() || city.isInDanger() || city.isCityUnderDangerFire()) return false;

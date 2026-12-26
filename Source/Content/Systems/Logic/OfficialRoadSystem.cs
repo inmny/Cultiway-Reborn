@@ -226,8 +226,8 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
         var countries = new HashSet<Kingdom>();
         foreach (City city in world.cities.list)
         {
-            if (HasOfficialRoads(city) && city.kingdom?.capital != null
-                && city.getBuildingOfType("type_hall") != null) countries.Add(city.kingdom);
+            if (HasOfficialRoads(city) && city.kingdom?.capital != null && Anchor(city) != null)
+                countries.Add(city.kingdom);
         }
         var result = new List<VillageNode>();
         foreach (City city in world.cities.list)
@@ -247,13 +247,14 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
     private static WorldTile Anchor(City city)
     {
         return city.getBuildingOfType("type_hall")?.current_tile
+               ?? WagonTransportSystem.AdministrativeStop(city)?.current_tile
                ?? (city.kingdom?.capital == city ? city.getTile() : null);
     }
 
     /// <summary>确认城市仍有官道文化。</summary>
     /// <param name="city">需要检查的村庄。</param>
     /// <returns>城市存活且文化选中官道时返回真。</returns>
-    private static bool HasOfficialRoads(City city)
+    internal static bool HasOfficialRoads(City city)
     {
         return city.isAlive() && city.hasCulture() && city.culture.hasTrait(CultureTraits.OfficialRoadsId);
     }

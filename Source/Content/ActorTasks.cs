@@ -31,6 +31,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor CoordinatedActivity { get; private set; }
     /// <summary>由实际居民步行探查周边地形。</summary>
     public static BehaviourTaskActor Survey { get; private set; }
+    /// <summary>抵达村址前不改变户籍。</summary>
+    public static BehaviourTaskActor SettleDistrict { get; private set; }
     public static BehaviourTaskActor StudyMagicWeb             { get; private set; }
     public static BehaviourTaskActor StudyMagicScroll          { get; private set; }
     public static BehaviourTaskActor ImproveMagicSpell         { get; private set; }
@@ -136,6 +138,9 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         Survey.addBeh(new Exploration.BehSurvey());
         Survey.addBeh(new BehEndJob());
         Survey.setIcon("ui/Icons/iconShowTasks");
+        SettleDistrict.addBeh(new Administration.BehSettleDistrict());
+        SettleDistrict.addBeh(new BehEndJob());
+        SettleDistrict.setIcon("ui/Icons/iconShowTasks");
         CoordinatedActivity.addBeh(new BehCoordinatedActivity());
         CoordinatedActivity.addBeh(new BehEndJob());
         CoordinatedActivity.setIcon("ui/Icons/iconShowTasks");

@@ -19,6 +19,8 @@ $fixture = @'
         public long Vehicle, YieldTo;
         public Actor Wagon = new();
         public City Home = new(), Other = new();
+        public City Start => Home;
+        public City End => Other;
         public int[] Tiles;
         public int Position;
         public bool Outbound, InTransit = true, NeedsRepair = false, Opened, Returning, ReviewAtStop;
@@ -35,7 +37,7 @@ $fixture = @'
     private static void Pave(WorldTile t) { if (t.zone!=null) throw new Exception("撤离时仍在铺路"); }
     private static void RequestRefresh() { }
     private static void ReleasePassengers(Actor a) { a.unloaded++; }
-    private static void UnloadCargo(Actor a, City c) { a.receiver=c; }
+    private static void Deliver(Route route, Actor a, City c, City stop) { a.receiver=c; }
 
     private static readonly Dictionary<int, WorldTile> tiles = new();
     internal static WorldTile At(int x, int y) => tiles.TryGetValue(x + 1000 * y, out var tile) ? tile : null;

@@ -35,9 +35,9 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>当前页签。</summary>
     private int page;
     /// <summary>每页固定容器。</summary>
-    private readonly GameObject[] pages = new GameObject[7];
+    private readonly GameObject[] pages = new GameObject[8];
     /// <summary>页签按钮。</summary>
-    private readonly Button[] tabButtons = new Button[7];
+    private readonly Button[] tabButtons = new Button[8];
     /// <summary>互斥页签状态。</summary>
     private UiSegmentedTabs tabs;
     /// <summary>页面共享的原版滚动区域。</summary>
@@ -158,7 +158,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             () => { var city = City; if (city != null) WindowKingdomPolicies.Open(city.kingdom, city); });
         var bar = UiLayout.Create(root.transform, "Tabs", true, 560, m.ControlSmall, m.SpacingSm);
         tabs = new UiSegmentedTabs();
-        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms", "WarMap" };
+        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms", "WarMap", "Admin.Title" };
         for (int i = 0; i < keys.Length; i++)
         {
             int index = i;
@@ -172,6 +172,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         for (int i = 0; i < pages.Length; i++) pages[i] = UiLayout.Create(pane.Content, "Page" + i, false, 500, 200, m.SpacingSm);
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
         BuildWarMap();
+        BuildAdministration();
         var footer = UiLayout.Create(root.transform, "Actions", true, 560, m.ControlMedium, m.SpacingSm);
         apply = Button(footer.transform, "Apply", 92, ApplyDraft);
         Button(footer.transform, "Cancel", 92, ReloadDraft);
@@ -234,6 +235,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         draft = data.Policy.Copy();
         draft.CopyOrganizationFrom(VillageMilitaryService.GetKingdomPolicy(city.kingdom));
         draftKingdomId = city.kingdom.id; binding = true;
+        BindAdministration();
         string[] values = { draft.SquadName, draft.BattalionName, draft.ArmyName, draft.SquadLeaderTitle,
             draft.BattalionLeaderTitle, draft.ArmyLeaderTitle, draft.SquadSize.ToString(), draft.SquadsPerBattalion.ToString(),
             draft.BattalionsPerArmy.ToString(), draft.FormationColumns.ToString() };
@@ -259,7 +261,9 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
         formationEditor?.ShowCounts();
         foreach (var item in translated) item.text.text = T(item.key);
-        heading.text = city.name + " · " + T("Title"); tabs.SetSelected(page);
+        var current = VillageMilitaryService.FindCachedState(city.id);
+        string title = current?.Policy.Administration.Enabled == true ? current.Districts.Label(city.name) : city.name;
+        heading.text = title + " · " + T("Title"); tabs.SetSelected(page);
         policies.GetComponentInChildren<Text>().text = WindowKingdomPolicies.T("Title");
         for (int i = 0; i < pages.Length; i++) pages[i].SetActive(i == page);
         apply.transform.parent.gameObject.SetActive(page != 6);
@@ -276,6 +280,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (page == 3) RefreshPeople(city, data);
         if (page == 4) RefreshOccupations(city, data);
         if (page == 5) RefreshFarms(city);
+        if (page == 7) RefreshAdministration(city, data);
         RefreshPreview();
         LayoutRebuilder.MarkLayoutForRebuild(scroll.content);
     }
@@ -290,6 +295,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
         instance.farmRows?.Clear(); instance.farmFamily = long.MinValue;
         instance.chart?.Release();
+        instance.districtChart?.Release();
         if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 

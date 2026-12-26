@@ -218,7 +218,8 @@ internal static class MilitaryRoster
         {
             AssignDuties(data, style);
             foreach (var post in data.Posts.Values) post.PlannedKind = 0;
-            if (data.Policy.CustomFormation != null) FormationStaffing.Arrange(data);
+            if (data.DistrictArmy) FormationStaffing.AssignLocalRoles(data);
+            else if (data.Policy.CustomFormation != null) FormationStaffing.Arrange(data);
             else GroupSpecialists(data);
             data.BattleOffsets.Clear();
             data.DutyPending = false;

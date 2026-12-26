@@ -98,7 +98,7 @@ internal sealed class Survey
         {
             if (cursor >= country.units.Count) cursor = 0;
             var a = country.units[cursor++];
-            if (a?.kingdom != country || !Free(a) || a.timer_action > 0 ||
+            if (a?.kingdom != country || !Free(a) || a.timer_action > 0 || Administration.DistrictGrowth.IsChief(a) ||
                 VillageDutyService.Classify(a) != VillageResidentKind.Worker) continue;
             Target = Choose(a, map, now);
             if (Target == null) return;

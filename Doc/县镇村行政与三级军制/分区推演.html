@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>江陵 · 县镇村分区推演</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e8;color:#203f3c;font:15px/1.6 "Microsoft YaHei",sans-serif}main{margin:26px auto;width:min(1060px,94%)}header,.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:2px solid #245450;padding-bottom:15px}h1,h2,p{margin:0}h1{font: bold 32px/1.35 SimSun,serif;letter-spacing:2px}h2{font-size:18px}small,.note{color:#506461;font-size:13px}button,input{font:inherit;color:inherit}button{border:1px solid #a8b7ab;background:#fffef8;border-radius:6px;padding:7px 14px;cursor:pointer}button[aria-pressed=true]{background:#164940;color:white}button:focus-visible{outline:3px solid #c06932;outline-offset:2px}.bar{margin:18px 0}section{display:grid;grid-template-columns:1.06fr 1fr;gap:18px}article,aside{padding:20px;background:#fffef9;border:1px solid #d7d7c9;border-radius:10px}#map{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#204842;border:3px solid #204842;border-radius:5px;overflow:hidden;margin:14px 0}.plot{border:0;position:relative;border-radius:0;background-color:var(--t);aspect-ratio:1.2;display:grid;place-content:center;padding:0;background-image:linear-gradient(90deg,transparent 49.4%,#ffffff9c 49.4% 50.6%,transparent 50.6%),linear-gradient(transparent 49.4%,#ffffff9c 49.4% 50.6%,transparent 50.6%)}.plot:hover{filter:brightness(1.04)}.plot[aria-pressed=true]{background-color:var(--t);color:#143733;box-shadow:inset 0 0 0 4px #b65025}.plot span{display:block;background:#fffcf1ed;border-radius:4px;padding:3px 7px;font-weight:bold}.plot small{font-weight:400;color:#29403b}#map.town{grid-template-columns:repeat(2,1fr);width:78%;background:#f1eee5}#map.single{grid-template-columns:1fr;width:45%}#map.single .plot{aspect-ratio:1.4}#towns{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}.dot{display:inline-block;width:12px;height:12px;background:var(--t);margin:0 5px 0 0}.stat{font-size:23px;font-weight:bold;margin:6px 0}input{accent-color:#155c4e}input[type=range]{width:100%}label{cursor:pointer}.split{border-top:1px solid #d7d7c9;margin:15px 0;padding-top:15px}.slots{display:flex;gap:5px;margin:12px 0}.slots i{height:20px;border:1px solid #bfc7bc;background:#eeeee6;flex:1;border-radius:2px}.slots .filled{background:#267160;border-color:#267160}.tip{background:#f7edd6;padding:11px 14px;border-left:3px solid #be732f;margin-top:12px;font-size:14px}.bar div{display:flex;gap:6px;flex-wrap:wrap}.foot{margin-top:16px}.foot input{width:65px;padding:4px;border:1px solid #b8bbb2;border-radius:4px}.foot label{font-size:14px}#verdict{font-weight:bold;margin-top:10px}.note{margin-top:9px}#place{color:#904220} @media(max-width:720px){section{grid-template-columns:1fr}article,aside{padding:14px}h1{font-size:26px}.plot{aspect-ratio:1}button{padding:6px 9px}.plot span{font-size:13px}main{margin:12px auto}}
+#settings{margin:15px 0;padding:12px 16px}#settings input{width:7em}
+select{font:inherit;color:inherit;background:#fff;border:1px solid #a8b7ab;border-radius:4px;padding:4px}
+main{overflow-wrap:anywhere}.plot,article,aside{min-width:0}.plot{width:100%;isolation:isolate;grid-template-columns:minmax(0,1fr);justify-items:center}
+.plot.seat:before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,#214f4c50 0 3px,transparent 3px 9px);pointer-events:none}
+.plot.half:before{bottom:50%}.plot.quarter:before{bottom:50%;right:50%}
+.plot span{max-width:95%}.seatLabel{font-weight:bold;color:#20594d}#response{margin-top:6px}
+</style>
+<main>
+<header><div><small>修仙［重制］　/　行政与军制设计</small><h1>江陵 · 行政与驻防推演</h1></div><div><a href="制度组合.html">试配不同制度 →</a><br><small>交互示例 · 虚构分区与兵力 · 不读写游戏</small></div></header>
+<article id="settings" class="foot"><div class="row"><h2>行政后缀</h2>
+<label>村级 <input id="sv" value="村" maxlength="8"></label>
+<label>镇级 <input id="st" value="镇" maxlength="8"></label>
+<label>县级 <input id="sc" value="县" maxlength="8"></label>
+<button id="defaults">恢复后缀</button></div>
+<p class="note">可输入多字或留空。试试“里、乡、郡”。示例仅在当前页面生效。</p></article>
+<div class="bar"><div id="tabs"><button>独立村 · 20 块</button><button>独立镇 · 60 块</button><button>县 · 180 块</button></div><button id="reset">恢复示例</button></div>
+<section><article><div class="row"><h2 id="title"></h2><small>点击村名查看驻军</small></div><div class="row note"><label>查看驻地 <select id="level"><option value="2">县治</option><option value="1">镇治</option><option value="0">村治</option></select></label>
+<label>发展阶段 <select id="growth"><option value="0">初建</option><option value="1">扩建</option><option value="2">连片</option></select></label></div>
+<p id="seat" class="note seatLabel"></p>
+<div id="map"></div><div id="towns"></div><p class="note">斜纹标出所选层级的驻地，★ 标出该驻地中心所在村，橙框标出事发村。每村 20 块，每块 8×8 格，同底色为同一镇。</p><p class="note">切换发展阶段模拟聚落连片。驻地扩展保留村镇和驻军，点击其他村可查看当地驻地及警情。</p></article>
+<aside><small id="org"></small><div class="stat" id="summary"></div>
+<label for="soldiers">可供编队的现役人数</label><input type="range" min="0" max="100" id="soldiers">
+<p class="note" id="capacity"></p>
+<div class="split"><h2 id="place"></h2><p id="sub"></p><div class="slots" id="dots"></div><p id="team"></p></div>
+<div class="split"><div class="row"><label for="need">地方警情 · 所需兵力</label><strong id="demand"></strong></div>
+<input type="range" id="need" min="1" max="100" value="5">
+<div class="tip" aria-live="polite"><strong id="order"></strong><p id="response"></p></div>
+<p class="note">假设各队均可及时到场，每人战力相同，整队出动。实战还要考虑士气、守备和路程。</p></div><p class="note">按镇轮流给各村补第一人，再均衡补缺。实际分配先保留老队员，再按本村、同镇、同县依次补员。外村补员不迁户。</p>
+</aside></section>
+<article class="foot"><div class="row"><h2>试算村级最低面积</h2><label>村 <input id="v" type="number" min="20" value="20"></label><span>两村成镇，两个镇成县</span></div>
+<p id="verdict" aria-live="polite"></p><p class="note">仅检查当前示例能否按新门槛成立，不自动改画边界。正式晋级还需聚落和通路，并受军制的下辖数量上限约束。最低面积不等于固定面积。</p></article>
+</main>
+<script>
+const el=id=>document.getElementById(id),tabs=[...el('tabs').children],names=['江陵','柳溪','河口','石桥','青田','东渡','南埠','稻香','竹里'],town=['江陵','东渡','南埠'],colors=['#a8d3ba','#edce91','#a6ccde'],groups=[[0,1,3],[5,2,4],[6,7,8]],order=[0,5,6,1,2,7,3,4,8];
+
+const suffix=['sv','st','sc'].map(el);
+const seats=[[0,1,3],[5,4,2],[6,7,8]];
+const place=(level,i=0)=>(level===0?names[i]:level===1?town[i]:'江陵')+suffix[level].value.trim();
+let stage=2,choice=0;
+function view(s){
+ stage=s;choice=0;el('soldiers').value=[6,14,22][s];
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s)));
+ for(const opt of el('level').options)opt.disabled=+opt.value>s;
+ el('level').value=String(s);
+ draw()
+}
+function residence(group){
+ const level=+el('level').value, growth=+el('growth').value;
+ const unit=level===2?[0,1,2].slice(0,growth+1):level===1?seats[group].slice(0,growth+1):[choice];
+ const members=level===2?unit.flatMap(j=>groups[j]):unit;
+ const blocks=level===0?[5,10,20][growth]:members.length*20;
+ const label=level===2?place(2):level===1?place(1,group):place(0,choice);
+ const detail=level===0?'': ' · '+unit.map(i=>place(level-1,i)).join('、');
+ el('seat').textContent=label+'驻地 '+blocks+' / '+[20,60,180][level]+' 块'+detail;
+ return {members,center:members[0],size:blocks===5?' quarter':blocks===10?' half':''}
+}
+function respond(ids,g,count){
+ const need=+el('need').value, home=g(choice);
+ el('demand').textContent=need+' 人';
+ const pools=[[choice],ids.filter(i=>i!==choice&&g(i)===home),ids.filter(i=>g(i)!==home)];
+ const path=[],sent=[];
+ let total=0;
+ for(let level=0;level<=stage && total<need;level++){
+  const area=level===0?place(0,choice):level===1?place(1,home):place(2);
+  for(const i of pools[level]){
+   const n=count(i);
+   if(!n)continue;
+   sent.push(place(0,i)+' '+n+' 人');
+   total+=n;
+   if(total>=need)break;
+  }
+  path.push(area+'（累计 '+total+' 人）')
+ }
+ el('order').textContent=path.join(' → ');
+ el('response').textContent=(sent.length?'出动 '+sent.join('、'):'暂无可派小队')+'。'+
+  (total<need?'仍缺 '+(need-total)+' 人，维持警报。':['本村处理。','镇内增援即可。','由县跨镇增援。'][path.length-1])
+}
+function draw(){
+ const ids=stage===0?[0]:stage===1?[0,1,3]:[0,1,2,3,4,5,6,7,8], seq=order.filter(i=>ids.includes(i)), cap=10*ids.length,s=+el('soldiers').value,n=Math.min(s,cap),count=i=>Math.floor(n/ids.length)+(seq.indexOf(i)<n%ids.length?1:0),g=i=>groups.findIndex(list=>list.includes(i)),sum=j=>groups[j].filter(i=>ids.includes(i)).reduce((a,i)=>a+count(i),0);
+
+ const {members,center,size}=residence(g(choice));
+ el('title').textContent=place(stage)+' · '+ids.length*20+' 个区块';
+ el('map').className=stage===0?'single':stage===1?'town':'';
+ el('map').replaceChildren();
+ for(const i of ids){
+  const b=document.createElement('button'),tag=document.createElement('span'),num=document.createElement('small');
+  b.className='plot'+(members.includes(i)?' seat'+size:'');
+  b.style.setProperty('--t',colors[g(i)]);
+  b.setAttribute('aria-pressed',String(choice===i));
+  tag.textContent=(i===center?'★ ':'')+place(0,i);
+  num.textContent=count(i)+' / 10 人';
+  tag.append(document.createElement('br'),num);b.append(tag);
+  b.onclick=()=>{choice=i;draw();el('map').children[ids.indexOf(i)].focus({preventScroll:true})};
+  el('map').append(b)
+ }
+ el('towns').replaceChildren();
+ if(stage===0)el('towns').textContent='独立村直接管理本队';
+ else for(let j=0;j<(stage===1?1:3);j++){
+  const item=document.createElement('span'),dot=document.createElement('i');
+  dot.className='dot';dot.style.setProperty('--t',colors[j]);
+  item.append(dot,place(1,j)+' · '+sum(j)+' 人');el('towns').append(item)
+ }
+ el('org').textContent=['1 队','1 营 · 3 队','1 团 · 3 营 · 9 队'][stage]+'　/　每队 10 人，含队长';
+ el('summary').textContent='在编 '+n+' 人　空缺 '+(cap-n)+' 人';
+ el('capacity').textContent='可编 '+s+' 人，编制上限 '+cap+' 人。'+(s>cap?'超额 '+(s-cap)+' 人待安全转后备。':'缺员不额外征走居民。');
+
+ el('place').textContent=place(0,choice)+'小队';
+ el('sub').textContent=[place(0,choice)+'队',place(1,g(choice))+'营',place(2)+'团'].slice(0,stage+1).reverse().join(' → ');
+ el('dots').innerHTML=Array.from({length:10},(_,j)=>'<i class="'+(j<count(choice)?'filled':'')+'"></i>').join('');
+ el('team').textContent='在编 '+count(choice)+' 人，待补 '+(10-count(choice))+' 人。'+(count(choice)===0?'保留队号，暂不出动。':'');
+
+ respond(ids,g,count);verify()
+}
+function verify(){const v=+el('v').value;el('verdict').textContent=!Number.isSafeInteger(v)||v<20?'村级最低面积需为不小于 20 的整数。':v>20?'每村还差 '+(v-20)+' 块，暂不能按此方案分村。':'当前分区符合要求。镇、县只看直属下级数量。'}
+function defaults(){suffix.forEach((x,i)=>x.value=['村','镇','县'][i])}
+tabs.forEach((b,i)=>b.onclick=()=>view(i));
+for(const input of [...suffix,el('soldiers'),el('level'),el('growth'),el('need')])input.oninput=draw;
+el('v').oninput=verify;
+el('defaults').onclick=()=>{defaults();draw()};
+el('reset').onclick=()=>{
+ el('v').value=20;
+ defaults();el('growth').value='0';el('need').value=5;view(2)
+};
+view(2)
+</script></html>

@@ -54,7 +54,7 @@ public sealed partial class WagonTransportSystem
         int total = 0;
         foreach (var route in instance.routes.Values)
         {
-            if (!route.InTransit || route.NeedsRepair || (route.Outbound ? route.Destination : route.Origin) != city) continue;
+            if (route.Local || !route.InTransit || route.NeedsRepair || (route.Outbound ? route.Destination : route.Origin) != city) continue;
             var wagon = route.Wagon;
             if (wagon?.isAlive() != true || !wagon.inventory.hasResources()) continue;
             foreach (var cargo in wagon.inventory.getResources())

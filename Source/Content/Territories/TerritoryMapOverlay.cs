@@ -47,7 +47,12 @@ internal static class TerritoryMapOverlay
     /// <param name="color">输出填色或边线颜色。</param>
     internal static void Render(WorldTile tile, ref Color32 color)
     {
-        Snapshot view = Volatile.Read(ref snapshot);
+        Paint(Volatile.Read(ref snapshot), tile, ref color);
+    }
+
+    /// <summary>手绘地区和行政辖区共用边线算法，图层各自持有独立的颜色表。</summary>
+    internal static void Paint(Snapshot view, WorldTile tile, ref Color32 color)
+    {
         TileZone zone = tile.zone;
         if ((uint)zone.id >= (uint)view.Ids.Length || view.Ids[zone.id] == 0)
         {
@@ -56,17 +61,23 @@ internal static class TerritoryMapOverlay
         }
         int id = view.Ids[zone.id];
         color = view.Colors[zone.id];
-        if (tile.x % 8 == 0 && RegionId(view, zone.zone_left) != id
-            || tile.x % 8 == 7 && RegionId(view, zone.zone_right) != id
-            || tile.y % 8 == 0 && RegionId(view, zone.zone_down) != id
-            || tile.y % 8 == 7 && RegionId(view, zone.zone_up) != id) color.a = 230;
-    }
+        if (tile.x % 8 == 0 && IsBorder(zone.zone_left, tile.y)
+            || tile.x % 8 == 7 && IsBorder(zone.zone_right, tile.y)
+            || tile.y % 8 == 0 && IsBorder(zone.zone_down, tile.x)
+            || tile.y % 8 == 7 && IsBorder(zone.zone_up, tile.x))
+        {
+            if (view.Borders == null) color.a = 230;
+            else color = view.Borders[zone.id];
+        }
 
-    /// <summary>地图边缘不存在相邻格子，按未划定区域处理。</summary>
-    /// <param name="view">本次绘制的快照。</param>
-    /// <param name="zone">相邻格子。</param>
-    /// <returns>区域编号或零。</returns>
-    private static int RegionId(Snapshot view, TileZone zone) => zone == null ? 0 : view.Ids[zone.id];
+        // 两边沿同一世界坐标画两格、空两格，横竖转角只要有一条实线就保留。
+        bool IsBorder(TileZone other, int along)
+        {
+            if (other == null || (uint)other.id >= (uint)view.Ids.Length) return true;
+            if (view.Ids[other.id] == id) return false;
+            return view.Kingdoms == null || view.Kingdoms[other.id] != view.Kingdoms[zone.id] || (along & 3) < 2;
+        }
+    }
 
     /// <summary>换世界后立即移除旧颜色。</summary>
     internal static void Clear()
@@ -76,14 +87,25 @@ internal static class TerritoryMapOverlay
     }
 
     /// <summary>一起发布区域编号和颜色，避免渲染读到编辑中的数据。</summary>
-    private sealed class Snapshot
+    internal sealed class Snapshot
     {
         /// <summary>按格子编号排列的区域编号。</summary>
         internal readonly int[] Ids;
         /// <summary>按格子编号排列的填色。</summary>
         internal readonly Color32[] Colors;
+        /// <summary>仅行政图层记录国家编号和国界颜色，避免同色国家之间出现虚线。</summary>
+        internal readonly long[] Kingdoms;
+        internal readonly Color32[] Borders;
         /// <summary>分配本世界的格子显示数据。</summary>
         /// <param name="count">格子数量。</param>
-        internal Snapshot(int count) { Ids = new int[count]; Colors = new Color32[count]; }
+        /// <param name="administrative">是否需要区分国界与内部边界。</param>
+        internal Snapshot(int count, bool administrative = false)
+        {
+            Ids = new int[count];
+            Colors = new Color32[count];
+            if (!administrative) return;
+            Kingdoms = new long[count];
+            Borders = new Color32[count];
+        }
     }
 }

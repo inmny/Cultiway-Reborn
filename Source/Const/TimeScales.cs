@@ -9,8 +9,8 @@ public static class TimeScales
     public const int DaysPerMonth = 30;
     /// <summary>每年十二个月。</summary>
     public const int MonthsPerYear = 12;
-    /// <summary>未配置世界默认六秒一天。</summary>
-    public const float DefaultSecPerDay = 6f;
+    /// <summary>未设置日长的世界在一倍速下每天所需的模拟秒数。</summary>
+    public const float DefaultSecPerDay = 2f;
     /// <summary>当前世界一倍速下每天所需的模拟秒。</summary>
     public static float SecPerDay => Cultiway.Core.WorldCalendar.ActiveDaySeconds;
     /// <summary>一小时所需的模拟秒。</summary>

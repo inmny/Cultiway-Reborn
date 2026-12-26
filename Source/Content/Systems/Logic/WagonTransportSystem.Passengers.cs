@@ -22,8 +22,9 @@ public sealed partial class WagonTransportSystem
         var stops = new Dictionary<Building, List<PortalConnection>>();
         foreach (var route in routes.Values.Where(candidate => candidate.Serving))
         {
-            var from = Stop(route.Home);
-            var to = Stop(route.Other);
+            var from = route.Start;
+            var to = route.End;
+            if (from == null || to == null) continue;
             if (!stops.TryGetValue(from, out var outward)) stops[from] = outward = new List<PortalConnection>();
             if (!stops.TryGetValue(to, out var inward)) stops[to] = inward = new List<PortalConnection>();
             long country = route.Home.kingdom.id;
@@ -50,11 +51,20 @@ public sealed partial class WagonTransportSystem
     /// <summary>本国普通旅客可以搭乘仍在营业的商路。</summary>
     internal static bool CanRequest(Actor passenger, Portal from, Portal to)
     {
-        var origin = from?.building?.city;
-        var target = to?.building?.city;
-        var route = instance?.ActiveRoute(origin, target);
-        return route != null && Stop(origin) == from.building && Stop(target) == to.building &&
+        var route = instance?.StationRoute(from?.building, to?.building);
+        return route != null &&
                CanRide(passenger, route.Home.kingdom);
+    }
+
+    /// <summary>同一原版城市可以有多个站点，候车时必须匹配实际起终点。</summary>
+    private Route StationRoute(Building from, Building to)
+    {
+        if (from?.city == null || to?.city == null || from == to) return null;
+        if (from.city != to.city)
+            return Stop(from.city) == from && Stop(to.city) == to ? ActiveRoute(from.city, to.city) : null;
+        if (!CanUseCity(from.city)) return null;
+        if (routes.TryGetValue(~from.id, out var route) && route.Serving && route.End == to) return route;
+        return routes.TryGetValue(~to.id, out route) && route.Serving && route.End == from ? route : null;
     }
 
     /// <summary>原版入口处理城际出行时，有可用商路才交给支持马车的寻路。</summary>
@@ -63,10 +73,12 @@ public sealed partial class WagonTransportSystem
         var start = passenger?.current_tile;
         var from = start?.zone?.city;
         var to = target?.zone?.city;
-        if (from == null || to == null || from == to ||
+        if (from == null || to == null ||
             Math.Abs(start.x - target.x) + Math.Abs(start.y - target.y) <= PathfindingConfig.Default.ShortRangeTiles)
             return false;
 
+        if (from == to)
+            return instance != null && instance.districtCities.Contains(from.id) && CanRide(passenger, from.kingdom);
         var route = instance?.ActiveRoute(from, to);
         return route != null && CanRide(passenger, route.Home.kingdom);
     }
@@ -107,9 +119,8 @@ public sealed partial class WagonTransportSystem
         {
             var pickup = request.Portals[0];
             var dropoff = request.Portals[1];
-            var route = ActiveRoute(pickup.PortalBuilding.city, dropoff.PortalBuilding.city);
-            bool available = route != null && pickup.PortalBuilding == Stop(pickup.PortalBuilding.city) &&
-                             dropoff.PortalBuilding == Stop(dropoff.PortalBuilding.city);
+            var route = StationRoute(pickup.PortalBuilding, dropoff.PortalBuilding);
+            bool available = route != null;
             foreach (var passenger in pickup.ToLoad.ToArray())
             {
                 bool stillWaiting = IsWaiting(passenger, request);
@@ -123,16 +134,16 @@ public sealed partial class WagonTransportSystem
     }
 
     /// <summary>判断停靠点另一侧是否已有旅客等待接送。</summary>
-    private static bool HasWaiting(City from, City to, List<PortalRequest> waiting) =>
+    private static bool HasWaiting(Building from, Building to, List<PortalRequest> waiting) =>
         waiting.Any(request => Matches(request, from, to) && request.Portals[0].ToLoad.Any(p => IsWaiting(p, request)));
 
     /// <summary>匹配候车请求所使用的两个篝火与乘车方向。</summary>
-    private static bool Matches(PortalRequest request, City from, City to) =>
-        !request.IsCompleted() && request.Portals[0].PortalBuilding == Stop(from) &&
-        request.Portals[1].PortalBuilding == Stop(to);
+    private static bool Matches(PortalRequest request, Building from, Building to) =>
+        !request.IsCompleted() && request.Portals[0].PortalBuilding == from &&
+        request.Portals[1].PortalBuilding == to;
 
     /// <summary>只装载实际抵达、仍在等车的旅客，原版承载关系负责保存乘客位置。</summary>
-    private static bool TryBoard(Actor wagon, City from, City to, List<PortalRequest> waiting)
+    private static bool TryBoard(Actor wagon, Building from, Building to, List<PortalRequest> waiting)
     {
         var carrier = wagon.getSimpleComponent<Boat>();
         foreach (var request in waiting)

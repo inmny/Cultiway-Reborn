@@ -192,6 +192,8 @@ public sealed partial class WindowVillageDuties
             string military = data.Memberships.TryGetValue(actor.id, out var squad) ? SquadName(data, squad) :
                 data.Reserves.Contains(actor.id) ? T("ReserveFree") : T("None");
             string detail = T("Kind." + person.kind) + " · " + F("MeritValue", MilitaryMeritService.Get(actor)) + " · " + military;
+            if (data.Policy.Administration.Enabled && data.Districts.Homes.TryGetValue(actor.id, out int home) &&
+                data.Districts.Get(home) is { } area) detail = data.Districts.Label(city.name, data.Districts.Manager(area), true) + " · " + detail;
             if (MilitaryRoster.Post(actor) is { } post) detail += " · " + T("Branch." + post.Branch);
             if (data.Occupations.TryGetValue(actor.id, out string occupation)) detail += " · " + OccupationName(occupation);
             peopleRows.GetNext().Bind(actor.getName(), detail + "\n" + TaskText(actor), T("Inspect"), () => Inspect(actor),

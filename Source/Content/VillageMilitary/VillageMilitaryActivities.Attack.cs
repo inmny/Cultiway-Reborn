@@ -64,6 +64,8 @@ public static partial class VillageMilitaryActivities
             (CoordinatedActivityService.IsAssignedTo(actor.id, data.AttackAssemblyId) ||
              (squad.Ordered || routineMovement) && CoordinatedActivityService.IsAssignedTo(actor.id, squad.ActivityId))) return false;
 
+        if (id == "city_walking_to_danger_zone" && data?.DistrictArmy == true &&
+            data.Memberships.ContainsKey(actor.id) && !National(city, data)) return false;
         if (id is "check_if_stuck_on_small_land" or "city_walking_to_danger_zone") return true;
         if (id is "warrior_army_leader_move_to_attack_target" or "warrior_army_follow_leader" or "check_warrior_transport")
             if (MustWaitForAttackAssembly(actor)) return false;

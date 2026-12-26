@@ -92,6 +92,8 @@ public static partial class VillageMilitaryActivities
             int x = 0, y = 0;
             foreach (var team in data.Squads)
             {
+                if (data.DistrictArmy && !National(scout.city, data) && data.Memberships.TryGetValue(scout.id, out var own) &&
+                    team != own && (own.Response == null || own.Response != team.Response)) continue;
                 if (team.Battle.Manual || team.Battle.Routed || team.Battle.Contact?.Active(scout.city, now) == true)
                     continue;
                 int before = nearby.Count;

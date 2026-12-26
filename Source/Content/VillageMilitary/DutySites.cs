@@ -59,8 +59,21 @@ internal sealed class DutySites
     /// <param name="leader">本次带队者。</param>
     internal WorldTile Select(City city, VillageSquad squad, Actor leader)
     {
-        Refresh(city);
         var here = leader.current_tile;
+        var state = VillageMilitaryService.FindCachedState(city.id);
+        if (state?.DistrictArmy == true)
+        {
+            foreach (var entry in state.Districts.Guards)
+            {
+                if (entry.Value != squad.Id || state.Districts.Get(entry.Key) is not { } village) continue;
+                var grid = World.world.zone_calculator;
+                int index = squad.Routine == 1 ? patrolIndex++ % village.Parts.Count : -1;
+                var zone = grid.getZoneByID(index < 0 ? village.Center : village.Parts[index]);
+                foreach (var tile in zone.tiles)
+                    if (CanStand(city, tile, here) && InGuardArea(city, squad, tile)) return tile;
+            }
+        }
+        Refresh(city);
         WorldTile camp = null;
         foreach (var site in camps)
             if (site.isSameIsland(here) && (camp == null ||
@@ -136,6 +149,14 @@ internal sealed class DutySites
             bestScore = score;
         }
         return best;
+    }
+
+    /// <summary>地方巡逻只在本队的守区内续选下一站。</summary>
+    internal static bool InGuardArea(City city, VillageSquad team, WorldTile tile)
+    {
+        var data = VillageMilitaryService.FindCachedState(city.id);
+        return data?.DistrictArmy != true || data.Local.Owners.TryGetValue(tile.zone.id, out var v) &&
+            data.Districts.Guards.TryGetValue(v.Id, out int id) && id == team.Id;
     }
 
     /// <summary>执勤点必须在本村同岛的安全地面，避开城墙、铁轨和建筑。</summary>

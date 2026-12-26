@@ -20,11 +20,20 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
     public static CustomMapModeAsset Railway { get; private set; }
     /// <summary>玩家绘制的地区边界、名称与当前选区。</summary>
     public static CustomMapModeAsset Territories { get; private set; }
+    /// <summary>从村镇图层旁依次查看村、镇、县的实际辖区。</summary>
+    public static CustomMapModeAsset Districts { get; private set; }
 
     protected override bool AutoRegisterAssets() => false;
 
     protected override void OnInit()    
     {
+        Districts = Add(new CustomMapModeAsset
+        {
+            id = "administrative_districts", icon_path = "ui/icons/iconBorderBrush",
+            toggle_name = "cultiway_district_layer", uses_meta_layer_button = true, max_value = 2,
+            locale_options_ids = new[] { "Cultiway.District.Village", "Cultiway.District.Town", "Cultiway.District.County" },
+            kernel_func = DistrictOverlay.Render
+        });
         Territories = Add(new CustomMapModeAsset
         {
             id = "custom_territories", icon_path = "ui/icons/iconCityZones",

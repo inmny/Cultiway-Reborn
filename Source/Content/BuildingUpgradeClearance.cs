@@ -15,6 +15,8 @@ internal sealed class BuildingUpgradeClearance(BuildingAsset target)
     /// <param name="city">正在扩建的村庄。</param>
     /// <param name="obstacle">占用新地基的建筑。</param>
     internal bool CanRemove(City city, Building obstacle) =>
+        !(obstacle.asset.type == S_BuildingType.type_bonfire &&
+            (obstacle.resources != null || Administration.DistrictConstruction.Active(city) != null)) &&
         obstacle.city == city && (target.type == S_BuildingType.type_hall || IsNatural(obstacle.asset) ||
             obstacle.asset.type == S_BuildingType.type_house && Level(obstacle.asset) < Level(target));
 

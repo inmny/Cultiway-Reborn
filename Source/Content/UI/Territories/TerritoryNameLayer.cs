@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Content.Territories;
+using Cultiway.Content.MapModeVisuals;
 using Cultiway.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,7 +25,11 @@ public sealed class TerritoryNameLayer : MonoBehaviour
     private string defaultName;
 
     /// <summary>随内容界面初始化一次。</summary>
-    internal static void Initialize() => instance = CanvasMain.instance.canvas_ui.gameObject.AddComponent<TerritoryNameLayer>();
+    internal static void Initialize()
+    {
+        instance = CanvasMain.instance.canvas_ui.gameObject.AddComponent<TerritoryNameLayer>();
+        DistrictOverlay.BindNameplates();
+    }
 
     /// <summary>创建地图名称容器，延后到有地区时获取原版文字模板。</summary>
     private void Awake()
@@ -38,8 +43,9 @@ public sealed class TerritoryNameLayer : MonoBehaviour
     /// <summary>只在当前地区图层显示；形状和名称变化时重算位置，平时仅跟随镜头。</summary>
     private void LateUpdate()
     {
-        bool visible = Config.game_loaded && !Config.worldLoading
-                       && ModClass.I.CustomMapModeManager.CurrMapMode == MapModes.Territories;
+        var mode = Config.game_loaded && !Config.worldLoading ? ModClass.I.CustomMapModeManager.CurrMapMode : null;
+        DistrictOverlay.Refresh(mode != null && mode == MapModes.Districts);
+        bool visible = mode != null && mode == MapModes.Territories;
         root.gameObject.SetActive(visible);
         if (!visible) return;
         string format = LocalizedTextManager.getText("Cultiway.Territories.DefaultName");
@@ -84,8 +90,14 @@ public sealed class TerritoryNameLayer : MonoBehaviour
                 anchor = point;
                 best = distance;
             }
+            AddLabel(TerritoryService.GetName(region), anchor);
+        }
+        labels.ClearUnsed();
+
+        void AddLabel(string name, Vector3 anchor)
+        {
             Text label = labels.GetNext();
-            label.text = TerritoryService.GetName(region);
+            label.text = name;
             label.supportRichText = false;
             label.raycastTarget = false;
             label.alignment = TextAnchor.MiddleCenter;
@@ -98,7 +110,6 @@ public sealed class TerritoryNameLayer : MonoBehaviour
             label.resizeTextMaxSize = 8;
             entries.Add((label, anchor + new Vector3(0, 4)));
         }
-        labels.ClearUnsed();
     }
 
     /// <summary>原版文字下还带有收藏星标；地区只保留文字，不复制单位附属图标。</summary>
@@ -111,6 +122,7 @@ public sealed class TerritoryNameLayer : MonoBehaviour
     /// <summary>换世界时立即清除旧名称和位置。</summary>
     internal static void ClearWorldState()
     {
+        DistrictOverlay.Clear();
         if (instance == null) return;
         instance.labels?.Clear();
         instance.entries.Clear();

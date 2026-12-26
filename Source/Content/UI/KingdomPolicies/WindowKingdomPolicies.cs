@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Const;
 using Cultiway.Content.KingdomPolicies;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Core;
@@ -122,7 +123,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         loyaltySummary = UiElements.CreateText(content.transform, "LoyaltySummary", "", 500, m.ControlSmall, 7, TextAnchor.MiddleLeft);
         var time = UiLayout.Create(content.transform, "DayLength", true, 500, m.ControlMedium, m.SpacingSm);
         dayLabel = UiElements.CreateText(time.transform, "Label", "", 300, m.ControlMedium, 8, TextAnchor.MiddleLeft);
-        daySeconds = UiElements.CreateInput(time.transform, "Seconds", "", "6", 120, m.ControlMedium);
+        daySeconds = UiElements.CreateInput(time.transform, "Seconds", "",
+            TimeScales.DefaultSecPerDay.ToString(CultureInfo.InvariantCulture), 120, m.ControlMedium);
         daySeconds.contentType = InputField.ContentType.DecimalNumber; daySeconds.characterLimit = 12;
         daySeconds.onValueChanged.AddListener(_ => { if (!binding) { feedbackKey = "Unsaved"; Refresh(); } });
         dayHint = UiElements.CreateText(content.transform, "DayHint", "", 500, 28, 7, TextAnchor.UpperLeft);
@@ -270,7 +272,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         }
         heading.text = valid ? kingdom.name + " · " + T("Title") : T("InvalidKingdom");
         if (!valid) return;
-        scope.text = T("Scope"); dayLabel.text = T("DayLength"); dayHint.text = T("DayHint");
+        scope.text = T("Scope"); dayLabel.text = T("DayLength");
+        dayHint.text = string.Format(T("DayHint"), TimeScales.DefaultSecPerDay);
         loyaltySummary.text = string.Format(T("LoyaltySummary"), Signed(KingdomPolicyService.Get(kingdom).LoyaltyTotal), Signed(draft.LoyaltyTotal));
         schoolAgeLabel.text = T("SchoolAdmissionAge");
         cityChoice.GetComponentInChildren<Text>().text = T("City") + ": " + (SelectedCity?.name ?? T("NoCity"));

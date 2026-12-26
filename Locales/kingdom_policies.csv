@@ -5,7 +5,7 @@ Cultiway.Policies.Open,查看与设置,View and configure
 Cultiway.Policies.Scope,政策对本国所有村庄生效。公有制与私有制二选一；家庭经营的收获仍进入村庄仓库。,Policies apply to all villages in this nation. Choose one land system; family harvests still enter village stores.
 Cultiway.Policies.ScopeHint,同步会覆盖各国政策和入学年龄，保留各村参数和世界日长。,Sync replaces policies and school age. Village settings and day length stay unchanged.
 Cultiway.Policies.DayLength,一天实际用时（秒）,Seconds per day
-Cultiway.Policies.DayHint,全世界共用；默认6秒。范围0.1–86400秒；按1倍速计算并随暂停及倍速变化。一天12时；改动保留日期与年龄。,Shared by the whole world. Default: 6 seconds; range: 0.1–86400 at 1×. Follows game speed and pause. Each day has 12 hours; dates and ages are preserved.
+Cultiway.Policies.DayHint,全世界共用，默认每天{0}秒。1倍速下可设为0.1–86400秒，随暂停和倍速变化。一天12时，调整后保留日期与年龄。,The world shares a default of {0} seconds per day. Set 0.1–86400 seconds at 1×. Follows game speed and pause. Each day has 12 hours. Dates and ages are preserved.
 Cultiway.Policies.Configure,参数,Details
 Cultiway.Policies.ChooseCity,选择参数所属村庄,Choose a village for local settings
 Cultiway.Policies.City,参数村庄,Village
@@ -52,7 +52,7 @@ Cultiway.Policies.ConstructionPriority.Description,允许建筑使用农田地�
 Cultiway.Policies.Education.Name,儿童教育,Children's education
 Cultiway.Policies.HomelessRelief.Name,流浪救助,Homeless relief
 Cultiway.Policies.HomelessRelief.Description,允许无住房的本国居民到本城空置住宅内睡觉；仅临时借宿且不改变住房归属。没有可用空房时仍露宿。默认关闭。,Homeless residents may sleep in empty homes in their own town. Temporary shelter does not change home ownership. Without an available home they sleep outdoors. Disabled by default.
-Cultiway.Policies.Education.Description,适龄孩童空闲时进入本村图书馆阅读城市藏书。童工任务优先；书籍和功法沿用原有学习效果与资格。默认关闭。,Eligible children read town books inside a local library when idle. Work comes first. Books and cultivation manuals keep their existing effects and requirements. Disabled by default.
+Cultiway.Policies.Education.Description,适龄孩童空闲时进入本村图书馆阅读城市藏书。童工任务优先，书籍和功法沿用原有学习效果与资格。默认开启。,Eligible children read town books inside a local library when idle. Work comes first. Books and cultivation manuals keep their existing effects and requirements. Enabled by default.
 Cultiway.Policies.CityLogistics.Name,城市物流,City logistics
 Cultiway.Policies.CityLogistics.Description,开放马车与铁路客货运输。关闭后停止接单，已出发行程继续收尾。,"Enables passenger and freight service by wagon and rail. Trips already underway finish when the policy is disabled."
 Cultiway.Policies.OpenBorders.Name,开放边境,Open borders

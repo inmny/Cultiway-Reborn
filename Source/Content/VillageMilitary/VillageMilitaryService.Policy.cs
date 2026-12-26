@@ -91,6 +91,7 @@ public static partial class VillageMilitaryService
     {
         var shared = GetKingdomPolicy(city.kingdom);
         if (ReferenceEquals(state.PolicySource, shared)) return;
+        state.Local.Month = -1;
         var target = state.Policy.Copy();
         target.CopyOrganizationFrom(shared);
         state.DutyPending = true;

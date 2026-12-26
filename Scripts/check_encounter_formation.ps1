@@ -73,6 +73,7 @@ class VillageMilitaryService {
 enum CombatDirective { Attack,Retreat }
 enum SquadDuty { Line,Mobile,Ranged,Special }
 class VillageSquad {
+    public WorldTile Response;
     public Dictionary<long,int> Members=new();
     public Dictionary<long,int[]> Positions=new();
     public long DutyLeader;
@@ -84,6 +85,7 @@ class VillageSquad {
     public VillageMilitaryActivities.Encounter Contact;
 }
 class VillageMilitaryData {
+    public bool DistrictArmy;
     public Dictionary<long,VillageSquad> Memberships=new();
     public List<VillageSquad> Squads=new();
     public Dictionary<long,VillageMilitaryData> Posts=new();
@@ -94,6 +96,7 @@ class VillageMilitaryData {
 }
 class CustomBattleGrid { public static void Pack(params object[] args)=>throw new Exception(); }
 public static partial class VillageMilitaryActivities {
+    static bool National(City city,VillageMilitaryData data)=>false;
     static bool retreat;
     static bool TryGetExplicitOrder(City city,out (CombatDirective directive,long t) order){
         order=(CombatDirective.Retreat,0); return retreat;

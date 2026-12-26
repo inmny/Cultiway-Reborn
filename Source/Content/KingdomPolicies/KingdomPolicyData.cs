@@ -41,11 +41,11 @@ public enum KingdomPolicyCard
 /// <summary>随国家保存的一套政策，不重复保存村庄的具体定员与田块。</summary>
 public sealed class KingdomPolicyData
 {
-    /// <summary>童工、教育、流浪救助与开放边境由玩家主动开启。</summary>
-    public KingdomPolicyCard Cards = KingdomPolicyCard.PrivateFarms | KingdomPolicyCard.WorkCalendar |
+    /// <summary>默认采用家庭农田，开启童工与教育，关闭流浪救助和开放边境。</summary>
+    public KingdomPolicyCard Cards = KingdomPolicyCard.PrivateFarms | KingdomPolicyCard.ChildLabor | KingdomPolicyCard.WorkCalendar |
         KingdomPolicyCard.OccupationPlanning | KingdomPolicyCard.ArmyOrganization | KingdomPolicyCard.SeasonalFarming |
         KingdomPolicyCard.GrainMilling | KingdomPolicyCard.FertilizerYield | KingdomPolicyCard.ConstructionPriority |
-        KingdomPolicyCard.CityLogistics;
+        KingdomPolicyCard.Education | KingdomPolicyCard.CityLogistics;
 
     /// <summary>记录存档是否已包含城市物流卡，区别从未设置和主动关停。</summary>
     [JsonProperty] private bool logisticsConfigured;
