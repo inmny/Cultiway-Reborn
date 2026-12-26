@@ -38,6 +38,7 @@ public static class CultivationEnvironmentService
         float bestScore = -1;
         float found = 0;
 
+        int inspected = 0;
         void Consider(WorldTile tile)
         {
             if (tile == null || (tile.pos - home.pos).sqrMagnitude > SearchRadius * SearchRadius) return;
@@ -50,6 +51,7 @@ public static class CultivationEnvironmentService
             }
             else if (!CanMeditateOutside(actor.Base, tile) && (tile != home ||
                 actor.Base.getHomeBuilding()?.current_tile != tile || tile.isOnFire())) return;
+            inspected++;
             float travel = (float)trip.Days(tile.pos);
             float score;
             if (survey)
@@ -90,6 +92,11 @@ public static class CultivationEnvironmentService
         }
         if (rule != null || book?.GetCultivateMethod()?.EnvironmentRule != null)
             CultivationField.Explore(home.zone, Consider, !survey && GrowthOutlook.Read(actor).Mismatch);
+        if (Testing.SimulationLab.Active is { } lab)
+        {
+            lab.Session.Add("survey.points", inspected);
+            lab.Session.Add(candidate != null ? "survey.book" : survey ? "survey.source" : "survey.site");
+        }
         quality = found;
         return best;
     }

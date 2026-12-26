@@ -20,6 +20,7 @@ CASES = {
     "survival_orders": ("save",),
     "study_calendar": ("terrain","save"),
     "practice_cycle": ("terrain","manual"),
+    "practice_session": ("save",),
     "practice_entry": ("terrain","manual"),
     "practice_stay": ("terrain","manual"),
     "practice_shore": ("terrain","manual"),

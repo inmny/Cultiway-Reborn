@@ -32,7 +32,7 @@ public sealed class BehFindEnvironmentalCultivationSite : BehaviourActionActor
                 return BehResult.RepeatStep;
             }
         }
-        if (pActor.beh_tile_target == pActor.current_tile) return BehResult.Continue;
+        if (pActor.beh_tile_target == pActor.current_tile) return WorkClock.Prepared(pActor, this);
 
         var destination = pActor.beh_tile_target;
         ExecuteEvent result = pActor.goTo(

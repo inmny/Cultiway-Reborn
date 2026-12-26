@@ -75,11 +75,9 @@ public class BehXianCultivate : BehCityActor
         {
             person.data.set(ContentActorDataKeys.CultivateDays, rest);
             // 对齐原日历班次。到期仍以真实经过时间核算，最后一段不超过剩余天数。
-            double today = WorldCalendar.Today;
-            double until = (Math.Floor(today / WorldCalendar.ShiftDays) + 1) * WorldCalendar.ShiftDays - today;
-            if (until < .001) until += WorldCalendar.ShiftDays;
-            float interval = (float)Math.Min(until, rest / rate) * TimeScales.SecPerDay;
-            person.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(person, interval);
+            float interval = WorkClock.NextInterval(WorldCalendar.Today, rest / rate);
+            // 原版等到倒计时严格为负才执行，边界值少量向内取整。
+            person.timer_action = Math.Max(0, interval - .00001f);
             ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
             return BehResult.RepeatStep;
         }

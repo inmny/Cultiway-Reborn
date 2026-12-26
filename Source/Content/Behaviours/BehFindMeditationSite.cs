@@ -1,5 +1,6 @@
 using ai;
 using ai.behaviours;
+using Cultiway.Content.Autonomy;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Behaviours;
@@ -28,7 +29,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
             if (target == actor.current_tile || actor.goTo(target) != ExecuteEvent.False)
             {
                 Core.Testing.ExperimentSession.Current?.Add("site.outside");
-                return BehResult.Continue;
+                return target == actor.current_tile ? WorkClock.Prepared(actor, this) : BehResult.Continue;
             }
             Core.Testing.ExperimentSession.Current?.Add("site.fallback");
         }
@@ -54,11 +55,10 @@ internal sealed class BehMeditationShelter : BehCityActor
 
     public override BehResult execute(Actor actor)
     {
-        Testing.SimulationLab.Active?.DepartForWork(actor);
         if (actor.beh_building_target is { } home)
             return home.isUsable() && (!enter || !home.current_tile.isOnFire()) ? action.execute(actor) : BehResult.Stop;
         if (enter && !CultivationEnvironmentService.CanMeditateOutside(actor, actor.current_tile)) return BehResult.Stop;
         actor.beh_tile_target = null;
-        return BehResult.Continue;
+        return enter ? WorkClock.Prepared(actor, this) : BehResult.Continue;
     }
 }

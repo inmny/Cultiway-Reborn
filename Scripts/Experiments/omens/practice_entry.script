@@ -17,5 +17,11 @@ using(var session=lab.Session){
  double Get(string name)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))["training."+name]);
  Check(Get("arrive")==1&&Get("first")==1&&Math.Abs(Get("latency")-15)<.01,"重复到场或未计时");
  Check(Math.Abs(Get("productive.main")-10)<.01&&Get("income.main")>0,"未核对实收");
+ var shelter = Activator.CreateInstance(T("Behaviours.BehMeditationShelter"),F,null,new object[]{false},null);
+ unit.beh_building_target=null;
+ Call(shelter,"execute",unit);
+ Check(Get("depart")==1,"离开住宅误记出发");
+ Call(lab,"DepartForWork",unit);Call(lab,"DepartForWork",unit);
+ Check(Get("replacedOnWay")==1&&Get("depart")==3,"重选没有单列");
  return new{arrival=Get("approach"),first=Get("latency"),days=Get("productive.main"),gain=Get("income.main")};
 }

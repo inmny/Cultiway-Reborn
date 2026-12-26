@@ -23,6 +23,8 @@ public sealed partial class SimulationLab
     internal void DepartForWork(Actor unit)
     {
         var visit = trips.GetValue(unit, static _ => new Arrival());
+        if (visit.Owner == unit.id && visit.Waiting)
+            Session.Add(visit.Reached ? "training.replacedAtSite" : "training.replacedOnWay");
         visit.Owner = unit.id;
         visit.Started = WorldCalendar.Today;
         visit.Waiting = true;

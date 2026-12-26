@@ -202,7 +202,12 @@ internal readonly struct PracticeQuote
         {
             if (method == null) return;
             var rule = method.EnvironmentRule;
-            if (rule != null && !CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile)) return;
+            bool trace = days > 0 && fraction == 1 && Testing.SimulationLab.Active != null && rule != null;
+            if (rule != null && !CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile))
+            {
+                if (trace) Testing.SimulationLab.Active.Session.Add("decision.terrain." + method.id, days);
+                return;
+            }
             var pool = rule?.Resource ?? CultivationResources.WorldWakan;
             var position = new CultivationResourceContext(owner, tile.x, tile.y, radius);
             float balance = pool == CultivationResources.WorldWakan ? clean : pool.GetAvailable(in position);
@@ -212,7 +217,15 @@ internal readonly struct PracticeQuote
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);
             var value = new PracticeQuote(owner, tile, method, efficiency, radius, travel, span, book, benefit,
                 balance, rule?.Price(quality, mastery, load) ?? 1);
-            if (value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard) best = value;
+            bool wins = value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;
+            if (trace)
+            {
+                string reason = balance <= 0 ? "empty" : wins ? "preferred" : rate <= 0 ? "inactive" :
+                    balance < value.Price * PracticeQuote.Demand(balance, value.Price, efficiency.FinalMultiplier, 1)
+                        ? "limited" : "outbid";
+                Testing.SimulationLab.Active.Session.Add("decision." + reason + "." + method.id, days);
+            }
+            if (wins) best = value;
         }
     }
 

@@ -24,6 +24,8 @@ internal readonly struct TrainingPlan
     internal readonly bool Wants;
     /// <summary>已经明显落后于年度计划。</summary>
     internal readonly bool Behind;
+    /// <summary>依年度预算与已完成日数推算下个应开工日。错峰年度跨界时重新判断。</summary>
+    internal readonly double ReviewDay;
 
     /// <summary>使用同一日历意向，反复换工不刷新随机机会。只有下次实际工作才写回。</summary>
     internal TrainingPlan(Actor actor, int level, GrowthOutlook outlook)
@@ -37,7 +39,10 @@ internal readonly struct TrainingPlan
         budget = Math.Min(270, (devoted ? 150 : 60) + 24 * level + (outlook.Urgent ? 90 : 0));
         double due = budget * (today / 360 - year);
         // 给出发与准备用一个班次的提前量。越过月界仍须通过目标竞争。
-        Behind = due - worked >= 20 - WorldCalendar.ShiftDays;
+        double lead = TimeScales.DaysPerMonth / 2d;
+        double gap = worked + lead - due;
+        Behind = gap <= 0;
+        ReviewDay = WorldCalendar.Today + Math.Max(0, Math.Min(360 - (today - year * 360d), gap * 360 / budget));
         var choice = new FortuneSample(World.world.map_stats.life_dna, 0, actor.id,
             (long)(today / TimeScales.DaysPerMonth), 0x534954, 0);
         Wants = Behind || worked < budget && choice.Unit() < (devoted ? .8 : .25);

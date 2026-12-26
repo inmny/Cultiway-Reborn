@@ -62,6 +62,8 @@ internal sealed class PersonalPlan
     internal int Turn;
     /// <summary>离屏人物下次需要完整评估的本地时刻。库存变化会提前唤醒。</summary>
     internal double Reconsider;
+    /// <summary>预约只催促重新竞争。出行、在制工作和控制权仍在原调度器。</summary>
+    internal double ReviewDay = double.PositiveInfinity;
     /// <summary>最近一次计划的岗位和效用，用于定向调查和避免反复选择同一份长工。</summary>
     internal string RecentJob;
     /// <summary>同一工作近期连续尝试的次数。</summary>
@@ -236,7 +238,7 @@ internal sealed partial class PersonalPlans : BaseSystem
 
     /// <summary>离屏只推迟昂贵的工作评估。紧急响应、履约、已就绪的长期目标不等待。</summary>
     internal bool Deferred(Actor actor) => records.TryGetValue(actor.id, out var plan) &&
-        plan.Founding != FoundingStep.Found && plan.Reconsider > WorldCalendar.Today && !plan.TrainingDue;
+        plan.Founding != FoundingStep.Found && plan.Reconsider > WorldCalendar.Today && plan.ReviewDay > WorldCalendar.Today && !plan.TrainingDue;
 
     /// <summary>在安全的工作边界更新目标。</summary>
     internal PersonalPlan Get(ActorExtend owner)
@@ -247,7 +249,14 @@ internal sealed partial class PersonalPlans : BaseSystem
         plan.Consider(owner, now);
         // 在途工作和受击由原版照常更新。离屏只降低下轮长期目标评估频率。
         double days = LabourGroup.Detail(owner.Base, true) == DecisionDetail.Scheduled ? 20 : 10;
-        Space.Schedule(id, now + (days + id % 31 / 6d) * WorldCalendar.DaySeconds);
+        days += id % 31 / 6d;
+        if (owner.TryGetComponent(out Xian student))
+        {
+            var appointment = new TrainingPlan(owner.Base, student.CurrLevel, GrowthOutlook.Read(owner));
+            plan.ReviewDay = appointment.ReviewDay;
+            days = Math.Min(days, Math.Max(WorldCalendar.ShiftDays, plan.ReviewDay - WorldCalendar.Today));
+        }
+        Space.Schedule(id, now + days * WorldCalendar.DaySeconds);
         return plan;
     }
 
@@ -275,6 +284,18 @@ internal sealed partial class PersonalPlans : BaseSystem
                 !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _))
                 Medicine.TryUse(owner, actor.ai.job?.id);
             var plan = Get(owner);
+            // 只让空闲的随机工作在任务之间交回仲裁，不能清除未完成的行为、预约或冷却。
+            if (plan.ReviewDay <= WorldCalendar.Today && actor.ai.task == null && actor.ai.job?.random == true &&
+                actor.city != null && !actor.city.isInDanger() && !actor.isInsideSomething() && !actor.is_moving &&
+                !actor.isCarryingResources() && !actor.isWarrior() && !actor.isHungry() && !actor.isBaby() &&
+                !ControllableUnit.isControllingUnit(actor) && !MainWorldActorTasks.Instance.Owns(actor) &&
+                !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _) &&
+                !Core.Coordination.CoordinatedActivityService.Main.Occupied(id) && !SupplyOrders.Assigned(id) &&
+                TrainingPlan.Ready(actor))
+            {
+                actor.endJob();
+                Testing.SimulationLab.Active?.Session.Add("training.review");
+            }
             batch.Inputs[count++] = plan.Snapshot(owner);
         }
         if (count == 0) return;

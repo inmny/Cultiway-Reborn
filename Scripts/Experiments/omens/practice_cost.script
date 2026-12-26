@@ -32,4 +32,9 @@ object Cost(string label, Func<double> invoke) {
 var costs=new[]{Cost("site",()=>CultivationEnvironmentService.ResolveSite(actor,a.GetCultivateMethod()).tile_id),
  Cost("other",()=>actor.EvaluateCultibookValue(b)),Cost("current",()=>actor.EvaluateCultibookValue(a))};
 Check(WorldWakanService.GetClean(tile.tile_id)==500,"询价扣费");
-return new{kinds,tile=tile.tile_id,costs,n};
+var books=catalog.Where(m=>m.Handles(CultivationTriggerKind.ActiveTick))
+ .Select(m=>m==a.GetCultivateMethod()?a:m==b.GetCultivateMethod()?b:Book(m)).Take(10).ToArray();
+Check(books.Length==10,"十种主动法");
+double Separate()=>books.Sum(volume=>(double)actor.EvaluateCultibookValue(volume));
+var separate=Cost("ten",Separate);
+return new{kinds,tile=tile.tile_id,costs,n,separate};

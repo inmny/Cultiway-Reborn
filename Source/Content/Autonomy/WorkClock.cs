@@ -17,6 +17,25 @@ namespace Cultiway.Content.Autonomy;
 internal sealed class WorkClock
 {
     private static readonly ConditionalWeakTable<Actor, WorkClock> clocks = new();
+    /// <summary>仅用于已完成的无耗时准备。原版 ImmediateRun 自身不推进序号，每次交接必须严格前进。</summary>
+    internal static BehResult Prepared(Actor actor, BehaviourActionActor completed)
+    {
+        var ai = actor.ai;
+        if (ai?.task == null || ai.action != completed || actor.is_moving || actor.timer_action > 0 ||
+            ai.action_index < 0 || ai.action_index + 1 >= ai.task.list.Count) return BehResult.Continue;
+        ai.action_index++;
+        return BehResult.ImmediateRun;
+    }
+
+    /// <summary>同一日历班次内的剩余天数。用绝对边界约束下次执行，不再重复扣掉已经过去的时间。</summary>
+    internal static float NextInterval(double today, double remaining)
+    {
+        double shift = WorldCalendar.ShiftDays;
+        double until = (Math.Floor(today / shift) + 1) * shift - today;
+        if (until < .001) until += shift;
+        return (float)(Math.Min(until, remaining) * WorldCalendar.DaySeconds);
+    }
+
     private double last;
     private long identity;
     private object action;

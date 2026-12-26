@@ -25,6 +25,8 @@ internal sealed class ScalarMapDiffusion : IDisposable
     private double gpuCost, cpuCost;
     private int dispatchCount;
     private double sentAt;
+    /// <summary>同一快照上依次完成的扩散轮数，未发布前全部留在待办量中。</summary>
+    private int passes;
     internal double Elapsed;
 
     internal ScalarMapDiffusion(int width, int height)
@@ -66,18 +68,21 @@ internal sealed class ScalarMapDiffusion : IDisposable
                 }
                 (front, back) = (back, front);
                 published = true;
-                Elapsed -= Interval;
+                Elapsed -= passes * Interval;
                 var session = ExperimentSession.Current;
                 session?.Add(gpu ? "spread.gpu" : "spread.cpu");
                 session?.Add("spread.clamped", correction);
                 session?.Add("spread.merged", changes.Count);
-                session?.Add("spread.latency", Elapsed + Interval - sentAt);
+                session?.Add("spread.latency", Elapsed + passes * Interval - sentAt);
+                session?.Add("spread.passes", passes);
             }
             changes.Clear();
         }
         if (Elapsed + 1e-6 < Interval) return published;
         Elapsed = Math.Max(Elapsed, Interval);
         back ??= new float[front.Length];
+        // 限制单次在途工作，不跳过余下周期。保存时按发布前的库存及完整欠量重启。
+        passes = (int)Math.Min(8, Math.Floor((Elapsed + 1e-6) / Interval));
         sentAt = Elapsed;
         ready = false;
         pending = true;
@@ -147,6 +152,7 @@ internal sealed class ScalarMapDiffusion : IDisposable
         shader.SetBuffer(kernel, "_Values", buffer);
         shader.SetInt("_Width", width);
         shader.SetInt("_Height", height);
+        for (int pass = 0; pass < passes; pass++)
         for (int axis = 0; axis < 2; axis++)
         {
             shader.SetInt("_Stride", axis == 0 ? 1 : width);
@@ -192,23 +198,29 @@ internal sealed class ScalarMapDiffusion : IDisposable
     {
         try
         {
-            // 横向各行独立，纵向各列独立。每一条内部保留奇偶交换的原顺序。
-            int lanes = back.Length >= 262144 ? 4 : 1;
-            ActorAI.PersonBatch.Compute(height, 64, lanes, (begin, end) =>
-            {
-                for (int row = begin * width; row < end * width; row += width)
-                for (int offset = 0; offset < 2; offset++)
-                for (int i = row + offset; i < row + width - 1; i += 2) Exchange(i, i + 1);
-            });
-            ActorAI.PersonBatch.Compute(width, 128, lanes, (begin, end) =>
-            {
-                for (int offset = 0; offset < 2; offset++)
-                for (int row = offset * width; row < back.Length - width; row += 2 * width)
-                for (int i = row + begin; i < row + end; i++) Exchange(i, i + width);
-            });
+            for (int pass = 0; pass < passes; pass++) ExchangePlane();
         }
         catch (Exception error) { failure = error; }
         finally { ready = true; }
+    }
+
+    /// <summary>一轮先水平再竖直。不同范围的取值不会互相覆盖。</summary>
+    private void ExchangePlane()
+    {
+        // 横向各行独立，纵向各列独立。每一条内部保留奇偶交换的原顺序。
+        int lanes = back.Length >= 262144 ? 4 : 1;
+        ActorAI.PersonBatch.Compute(height, 64, lanes, (begin, end) =>
+        {
+            for (int row = begin * width; row < end * width; row += width)
+            for (int offset = 0; offset < 2; offset++)
+            for (int i = row + offset; i < row + width - 1; i += 2) Exchange(i, i + 1);
+        });
+        ActorAI.PersonBatch.Compute(width, 128, lanes, (begin, end) =>
+        {
+            for (int offset = 0; offset < 2; offset++)
+            for (int row = offset * width; row < back.Length - width; row += 2 * width)
+            for (int i = row + begin; i < row + end; i++) Exchange(i, i + width);
+        });
     }
 
     private void Exchange(int a, int b)

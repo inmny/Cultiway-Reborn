@@ -39,6 +39,13 @@ public static partial class WorldWakanService
         dirtyField = mapWidth > 0 ? new ScalarMapDiffusion(mapWidth, mapHeight) : null;
     }
 
+    /// <summary>两张场按同一日历月推进。沿用旧档的 10.24 单位一轮，保留未发布的轮数和相位。</summary>
+    internal static void DiffuseDays(double days, bool clean)
+    {
+        float delta = (float)(days * (ScalarMapDiffusion.Interval / Cultiway.Const.TimeScales.DaysPerMonth));
+        Diffuse(delta, clean);
+    }
+
     /// <summary>净灵与浊气各自发布。关闭净灵扩散时暂停该层计时，浊气照常运行。</summary>
     internal static void Diffuse(float delta, bool clean)
     {
