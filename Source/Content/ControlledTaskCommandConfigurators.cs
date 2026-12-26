@@ -107,6 +107,8 @@ internal static class ScriptureWritingService
             if (shelf.Destination.StoreBook(actor, book))
             {
                 // 入藏已交付。记事异常不能再按废稿回收实物。
+                foreach (var path in pages.Select(Scholarship.PathOf).Distinct())
+                    Society.For(path)?.Contribute(actor.GetExtend(), 3);
                 try
                 {
                     foreach (var page in pages) KnowledgeRegistry.Register(page, null);

@@ -47,6 +47,7 @@ public partial class Cultisyses
     private static void AppendKnightDisplayDetails(ActorExtend actor, ICollection<CultisysDisplayLine> lines)
     {
         ref var knight = ref actor.GetCultisys<Knight>();
+        Society.Order.Describe(actor, lines);
         if (knight.level < Knight.MaxUnlockedLevel)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
                 $"{knight.practice.Earned(knight.level):0.#} / {Practice.Required(knight.level)}"));

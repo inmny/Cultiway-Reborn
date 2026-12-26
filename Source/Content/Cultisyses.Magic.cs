@@ -67,6 +67,7 @@ public partial class Cultisyses
     private static void AppendMagicDisplayDetails(ActorExtend actor, ICollection<CultisysDisplayLine> lines)
     {
         ref var magic = ref actor.GetCultisys<Magic>();
+        Society.Academy.Describe(actor, lines);
         if (magic.level < Magic.MaxUnlockedLevel)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
                 $"{magic.practice.Earned(magic.level):0.#} / {Practice.Required(magic.level)}"));

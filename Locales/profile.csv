@@ -512,3 +512,10 @@ Cultiway.Profile.PracticeReady,可冲关,Ready
 Cultiway.Profile.PracticeMissing,尚缺灵气 {0:0.#},Energy needed {0:0.#}
 Cultiway.Profile.PracticeWaiting,静候关隘,Awaiting conditions
 Cultiway.Profile.PracticeCosts,{0} · 吐纳受助 {1:0.##},{0} · Training aid {1:0.##}
+
+Cultiway.Society.Magic,法师学院,Academy
+Cultiway.Society.Knight,骑士团,Order
+Cultiway.Society.Role0,成员,Member
+Cultiway.Society.Role1,教习,Tutor
+Cultiway.Society.Role2,首席,Head
+Cultiway.Society.Focus,开创所学,Founding tradition

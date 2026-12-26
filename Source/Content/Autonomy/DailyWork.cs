@@ -91,6 +91,8 @@ internal static partial class DailyWork
         if (detail == DecisionDetail.Scheduled)
             plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
+        if (magic) Society.Academy.Visit(owner);
+        if (knight) Society.Order.Visit(owner);
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
         bool reserved = !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)

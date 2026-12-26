@@ -25,6 +25,7 @@ internal static partial class Scholarship
     {
         if (teacher == null || student == null || teacher == student || !Qualified(student, page) ||
             page == null || Topic(page) == null) return false;
+        if (Society.For(PathOf(page))?.MayTeach(teacher, student) == true) return true;
         if (teacher.sect != null && (teacher.sect != student.sect ||
             !SectScripturePolicy.MayRead(student.Base, ItemLevel.FromValue(page.Rank).Stage))) return false;
         return teacher.sect != null || student.GetMaster() == teacher.Base ||
@@ -49,6 +50,7 @@ internal static partial class Scholarship
         string path = PathOf(page);
         Credit(student, path, 2);
         Credit(teacher, path, 1);
+        if (teacher != null) Society.For(path)?.Contribute(teacher, 1);
         if (mode == Lesson.Tuition)
         {
             MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);

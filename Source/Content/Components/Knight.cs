@@ -12,6 +12,8 @@ public struct Knight : ICultisysComponent
 
     /// <summary>当前等级的修习经历。</summary>
     public Practice practice;
+    /// <summary>所属职业组织的个人记录。</summary>
+    public Fellowship school;
     /// <summary>从战技和授业中形成的呼吸习惯。</summary>
     public Breathing breath;
     /// <summary>代表招式的稳定编号与近期实战的支持程度。</summary>

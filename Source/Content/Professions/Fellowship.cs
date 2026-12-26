@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Content.Knowledge;
+using Cultiway.Core;
+using Cultiway.Core.Knowledge;
+using Cultiway.Core.Libraries;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content;
+
+/// <summary>个人保存入会时的国家与届次。总部和公产只在国家存一份。</summary>
+public struct Fellowship
+{
+    public long Nation;
+    public int Generation, Merit;
+    public long Reviewed;
+}
+
+/// <summary>由现有日程推动的职业组织。只有本国活跃成员在本地办理入会、迁驻与继任。</summary>
+internal sealed class Society(string path)
+{
+    internal static readonly Society Academy = new(nameof(Magic)), Order = new(nameof(Knight));
+    internal static Society For(string field) => field == nameof(Magic) ? Academy : field == nameof(Knight) ? Order : null;
+
+    private readonly string seat = "cw.seat." + path, head = "cw.head." + path, deputy = "cw.deputy." + path,
+        charter = "cw.charter." + path, reserve = "cw.reserve." + path, focus = "cw.focus." + path;
+    private readonly string label = "Cultiway.Society." + path;
+
+    private static class Offices
+    {
+        internal static readonly SectRoleAsset Member = new() { permissionIds = [SectPermissions.ReadBasicScripture.id] };
+        internal static readonly SectRoleAsset Tutor = new() { authority = 1, permissionIds =
+            [SectPermissions.ReadBasicScripture.id, SectPermissions.TeachSectCultibook.id, SectPermissions.WriteScripture.id] };
+        internal static readonly SectRoleAsset Chair = new() { authority = 2, permissionIds =
+            [.. Tutor.permissionIds, SectPermissions.ManageSect.id] };
+    }
+
+    private ref Fellowship Roll(ActorExtend actor)
+    {
+        if (this == Academy) return ref actor.GetCultisys<Magic>().school;
+        return ref actor.GetCultisys<Knight>().school;
+    }
+
+    private static long Key(Kingdom country, string name)
+    {
+        country.data.get(name, out long result, 0L);
+        return result;
+    }
+    private static int Number(Kingdom country, string name)
+    {
+        country.data.get(name, out int result, 0);
+        return result;
+    }
+    private City Seat(Kingdom country)
+    {
+        var city = World.world.cities.get(Key(country, seat));
+        return city != null && city.isAlive() && city.kingdom == country ? city : null;
+    }
+
+    /// <summary>校验具体组织的届次。即使同属一个国家，学院权限也不能带进骑士团。</summary>
+    internal SectRoleAsset Office(ActorExtend actor)
+    {
+        var country = actor?.Base?.kingdom;
+        if (country?.data == null || Scholarship.RankIn(actor, path) < 0) return null;
+        var roll = Roll(actor);
+        if (roll.Nation <= 0 || roll.Nation != country.id || roll.Generation != Number(country, charter) || Seat(country) == null) return null;
+        if (Key(country, head) == actor.Base.id) return Offices.Chair;
+        return Scholarship.RankIn(actor, path) >= 2 && roll.Merit >= 2 ? Offices.Tutor : Offices.Member;
+    }
+
+    internal bool MayTeach(ActorExtend teacher, ActorExtend student) => teacher.Base.kingdom == student.Base.kingdom &&
+        Office(teacher)?.HasPermission(SectPermissions.TeachSectCultibook) == true &&
+        Office(student)?.HasPermission(SectPermissions.ReadBasicScripture) == true;
+
+    private ActorExtend Candidate(Kingdom country, string key)
+    {
+        var id = Key(country, key);
+        var actor = id > 0 ? World.world.units.get(id) : null;
+        return actor?.kingdom == country && actor.isAlive() && actor.TryGetExtend(out var owner) &&
+            Office(owner) != null ? owner : null;
+    }
+
+    /// <summary>最多每人每季一次。只检查两名职员和一个现有驻地，不遍历国民。</summary>
+    internal void Visit(ActorExtend owner)
+    {
+        var actor = owner.Base;
+        var country = actor.kingdom;
+        if (country?.data == null || actor.city == null || actor.city.kingdom != country || actor.isBaby() ||
+            ModClass.I.SubWorldManager.IsAway(actor)) return;
+        int rank = Scholarship.RankIn(owner, path);
+        if (rank < 0) return;
+        var roll = Roll(owner);
+        long quarter = 1 + WorldCalendar.MonthIndex(World.world.getCurWorldTime()) / 3;
+        if (roll.Reviewed == quarter && roll.Nation == country.id) return;
+        int generation = Number(country, charter);
+        if (generation > 0 && Seat(country) == null) country.data.set(seat, actor.city.id);
+        var chief = Candidate(country, head);
+        if (chief == null)
+        {
+            var next = Candidate(country, deputy);
+            if (next == null && roll.Nation == country.id && roll.Generation == generation) next = owner;
+            if (next == null)
+            {
+                if (rank < 2) return;
+                next = owner;
+                country.data.set(charter, ++generation);
+                country.data.set(seat, actor.city.id);
+                country.data.set(reserve, 0);
+                country.data.set(focus, Scholarship.SourcesIncludingObjects(owner, false)
+                    .FirstOrDefault(p => Scholarship.PathOf(p) == path)?.Title ?? "");
+            }
+            country.data.set(head, next.Base.id);
+            country.data.set(deputy, 0L);
+        }
+
+        if (roll.Nation != country.id || roll.Generation != generation)
+            roll = new Fellowship { Nation = country.id, Generation = generation };
+        roll.Reviewed = quarter;
+        Roll(owner) = roll;
+        if (actor.id != Key(country, head))
+        {
+            var rival = Candidate(country, deputy);
+            if (rival == null || roll.Merit + rank > Roll(rival).Merit + Scholarship.RankIn(rival, path))
+                country.data.set(deputy, actor.id);
+        }
+    }
+
+    /// <summary>真实授课、入藏和任务产生贡献。调动国家后不能动用原驻地公产。</summary>
+    internal void Contribute(ActorExtend owner, int amount)
+    {
+        if (Office(owner) == null || ModClass.I.SubWorldManager.IsAway(owner.Base)) return;
+        ref var roll = ref Roll(owner);
+        roll.Merit = Math.Min(10000, roll.Merit + amount);
+        var country = owner.Base.kingdom;
+        country.data.set(reserve, Math.Min(1000, Number(country, reserve) + amount));
+    }
+
+    /// <summary>实际操练或冥想时消耗一份教学储备。本地已有藏书才会提供额外课程。</summary>
+    internal void Lesson(ActorExtend owner)
+    {
+        var actor = owner.Base;
+        var country = actor.kingdom;
+        if (Office(owner) == null || Seat(country) != actor.city || actor.current_tile?.zone?.city != actor.city ||
+            ModClass.I.SubWorldManager.IsAway(actor)) return;
+        int stock = Number(country, reserve);
+        if (stock <= 0) return;
+        country.data.set(reserve, stock - 1);
+        Scholarship.Credit(owner, path, 1);
+        if (!Cultiway.Const.GeneralSettings.EnableCultibookSystems) return;
+        foreach (long id in actor.city.getBooks().Take(8))
+        {
+            var book = World.world.books.get(id);
+            if (book?.data == null || !(actor.hasTag("can_read_any_book") ||
+                actor.hasLanguage() && actor.language.id == book.data.language_id)) continue;
+            foreach (var page in Editions.Remaining(owner, book))
+                if (Scholarship.PathOf(page) == path && Scholarship.Receive(owner, page, null, Knowledge.Lesson.Reading)) return;
+        }
+    }
+
+    internal void Describe(ActorExtend owner, ICollection<CultisysDisplayLine> lines)
+    {
+        if (Office(owner) is not { } role) return;
+        var country = owner.Base.kingdom;
+        country.data.get(focus, out string branch, "");
+        lines.Add(new CultisysDisplayLine(label, $"{Seat(country).name} · {("Cultiway.Society.Role" + role.authority).Localize()} · {Roll(owner).Merit}"));
+        if (!string.IsNullOrEmpty(branch)) lines.Add(new CultisysDisplayLine("Cultiway.Society.Focus", branch));
+    }
+}

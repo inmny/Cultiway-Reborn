@@ -40,6 +40,7 @@ public class BehKnightTrain : BehCityActor
             CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
         }
 
+        Society.Order.Lesson(ae);
         var skillSystemsEnabled = GeneralSettings.EnableSkillSystems;
         var weaponResolved = KnightTechniqueAccessService.TryResolveWeapon(
             ae, out Item weapon, out EquipmentAsset weaponAsset);

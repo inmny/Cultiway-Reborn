@@ -10,6 +10,8 @@ public struct Magic : ICultisysComponent
     public float spirit;
     /// <summary>当前等级的修习经历。</summary>
     public Practice practice;
+    /// <summary>所属职业组织的个人记录。</summary>
+    public Fellowship school;
 
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Magic;
