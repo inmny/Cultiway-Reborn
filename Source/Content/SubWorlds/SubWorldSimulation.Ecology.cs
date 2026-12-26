@@ -23,9 +23,7 @@ internal sealed partial class SubWorldSimulation
         float area = 0;
         for (int i = 0; i < plan.Parts.Length; i++)
         {
-            var climate = new WonderEnvironment(plan.Composition, i);
-            float radius = plan.Parts[i].Radius * (size / 2 - 4);
-            float beds = radius * radius / 18f * (.45f + climate.Growth + .35f * climate.Water);
+            float beds = global::Cultiway.Content.SubWorlds.Habitat.Capacity(plan, i);
             area += beds;
             forage[i] = Mathf.Min(beds * 3, forage[i] + beds * .11f);
         }
@@ -49,9 +47,10 @@ internal sealed partial class SubWorldSimulation
             if (activity.AgeMonths == 24) layer.Matured++;
             if (activity.RestMonths > 0) activity.RestMonths--;
             activity.Nutrition -= .052f + .12f * poison;
-            float portion = Mathf.Min(hunter ? .044f : .095f, Mathf.Min(forage[i], 1 - activity.Nutrition));
+            int cost = global::Cultiway.Content.SubWorlds.Habitat.Cost(asset);
+            float portion = Mathf.Min(hunter ? .044f : .095f, Mathf.Min(forage[i] / cost, 1 - activity.Nutrition));
             activity.Nutrition += portion;
-            forage[i] -= portion;
+            forage[i] -= portion * cost;
             if (hunter && activity.Nutrition < .6f && activity.AgeMonths >= 24)
             {
                 foreach (var prey in animals)
@@ -122,12 +121,15 @@ internal sealed partial class SubWorldSimulation
     {
         var layer = space.Layer;
         if (layer.Months % 12 != 0) return;
+        int occupied = 0;
         var pool = new List<(SubWorldActor Resident, SubWorldAnimalActivity Life, int Tile)>();
         foreach (var pair in space.Animals.OrderBy(p => RegionLayout.Fork(space.Seed ^ layer.Months, p.Value.Home)).ThenBy(p=>p.Key))
         {
             var life = pair.Value;
-            if (life.RestMonths > 0 || life.AgeMonths < 24 || !space.TryGetActor(pair.Key, out var entity)) continue;
+            if (!space.TryGetActor(pair.Key, out var entity)) continue;
             var resident = entity.GetComponent<SubWorldActor>();
+            occupied += global::Cultiway.Content.SubWorlds.Habitat.Cost(AssetManager.actor_library.get(resident.ActorAssetId));
+            if (life.RestMonths > 0 || life.AgeMonths < 24) continue;
             if (resident.SourceActorId > 0)
             {
                 var actor = World.world.units.get(resident.SourceActorId);
@@ -156,11 +158,13 @@ internal sealed partial class SubWorldSimulation
             if (choice < 0) { layer.Unpaired++; continue; }
             var mate = pool[choice];
             layer.PairAttempts++;
-            if (space.Animals.Count >= layer.Capacity) { layer.TooFull++; break; }
+            int cost = global::Cultiway.Content.SubWorlds.Habitat.Cost(AssetManager.actor_library.get(a.Resident.ActorAssetId));
+            if (occupied + cost > layer.Capacity) { layer.TooFull++; continue; }
             if (!manager.Offspring(space, a.Tile, a.Resident, mate.Resident)) continue;
             a.Life.RestMonths = mate.Life.RestMonths = 24;
             a.Life.Nutrition -= .28f;
             mate.Life.Nutrition -= .28f;
+            occupied += cost;
             layer.Births++;
         }
     }

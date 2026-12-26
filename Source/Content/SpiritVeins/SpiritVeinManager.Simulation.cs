@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Core.Components;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -6,14 +7,29 @@ namespace Cultiway.Content.SpiritVeins;
 
 public sealed partial class SpiritVeinManager
 {
-    /// <summary>每月让灵气沿脉节下行，再由主次脉节共同供养脉域并结算局部污染。</summary>
+    /// <summary>同一张地图重复使用的供给缓冲。</summary>
+    private float[] incoming = Array.Empty<float>(), limits = Array.Empty<float>(), budgets = Array.Empty<float>(), needs = Array.Empty<float>();
+    private SupplyWeights[] totals = Array.Empty<SupplyWeights>(), weights = Array.Empty<SupplyWeights>();
+    private readonly FieldDemand demand = new();
+    private bool[] covered = Array.Empty<bool>();
+
+    /// <summary>缓冲只归当前地图持有，脉段重排或地图改变时按需调整。</summary>
+    private static void Reset<T>(ref T[] buffer, int length)
+    {
+        if (buffer.Length != length) buffer = new T[length];
+        else Array.Clear(buffer, 0, length);
+    }
+
+    /// <summary>依次处理源头、调拨、供给、消费与污染。</summary>
     internal void UpdateMonth()
     {
         if (!IsReady || !WorldWakanService.IsInitialized) return;
-        float tide = ResolveTideMultiplier();
+        var climate = OpportunityWorld.Current;
+        float tide = climate.BeginSupply();
         RecoverSections(tide);
-        TransferBetweenSections(tide);
-        SupplyField(tide);
+        TransferBetweenSections();
+        SupplyField();
+        climate.CloseSupply();
         WorldWakanService.CloseConsumptionMonth();
         UpdateSectionPollution();
         PropagatePollutionDownstream();
@@ -29,26 +45,27 @@ public sealed partial class SpiritVeinManager
         for (int i = 0; i < sections.Count; i++)
         {
             SpiritVeinSection section = sections[i];
-            float recovery = section.MonthlyRecovery * tide * Mathf.Lerp(0.22f, 1f, section.Purity);
+            float recovery = section.MonthlyRecovery * tide * OpportunityWorld.Current.LocalRecovery(section.CenterTileId) * Mathf.Lerp(0.22f, 1f, section.Purity);
             if (section.Kind == VeinSectionKind.SourceDomain) recovery *= 1.18f;
             float before = section.CurrentAmount;
             section.CurrentAmount = Mathf.Min(section.Capacity, before + recovery);
+            OpportunityWorld.Current.AccountRecovery(section.CenterTileId, section.MonthlyRecovery, section.CurrentAmount - before);
             Core.Testing.ExperimentSession.Current?.Add("vein.recovered", section.CurrentAmount - before);
         }
     }
 
-    private void TransferBetweenSections(float tide)
+    private void TransferBetweenSections()
     {
         int maximumId = 0;
         for (int i = 0; i < sections.Count; i++) maximumId = Mathf.Max(maximumId, sections[i].Id);
-        var incoming = new float[maximumId + 1];
+        Reset(ref incoming, maximumId + 1);
         for (int i = 0; i < sections.Count; i++)
         {
             SpiritVeinSection source = sections[i];
             if (source.DownstreamSectionIds.Length == 0 || source.CurrentAmount <= 0f) continue;
             float available = Mathf.Min(
                 source.CurrentAmount * 0.18f,
-                source.MonthlyTransfer * tide * Mathf.Lerp(0.08f, 1f, source.Patency));
+                source.MonthlyTransfer * Mathf.Lerp(0.08f, 1f, source.Patency));
             if (available <= 0f) continue;
             float each = available / source.DownstreamSectionIds.Length;
             float transferred = 0f;
@@ -95,43 +112,48 @@ public sealed partial class SpiritVeinManager
         }
     }
 
-    private void SupplyField(float tide)
+    private void SupplyField()
     {
         if (fieldTileIds.Length == 0) return;
         int maximumId = 0;
         foreach (var section in sections) maximumId = Mathf.Max(maximumId, section.Id);
-        var limits = new float[maximumId + 1];
-        var totals = new SupplyWeights[limits.Length];
-        var weights = new SupplyWeights[fieldTileIds.Length];
-        var needs = new float[fieldTileIds.Length];
+        Reset(ref limits, maximumId + 1);
+        Reset(ref totals, limits.Length);
+        Reset(ref weights, fieldTileIds.Length);
+        Reset(ref needs, fieldTileIds.Length);
         double available = 0;
         foreach (var section in sections)
         {
-            float limit = Mathf.Min(section.CurrentAmount, section.EffectiveSupply * tide);
+            float limit = Mathf.Min(section.CurrentAmount, section.EffectiveSupply);
             limits[section.Id] = limit;
             available += limit;
         }
+        demand.Resize(fieldTileIds.Length);
         for (int i = 0; i < fieldTileIds.Length; i++)
         {
             int id = fieldTileIds[i];
-            float deficit = ResolveDynamicTarget(id) - WorldWakanService.GetClean(id);
-            if (deficit <= .001f) continue;
-            needs[i] = deficit;
-            var weight = new SupplyWeights
-            {
-                Base = Mathf.Sqrt(deficit),
-                Used = Mathf.Sqrt(Mathf.Min(deficit, WorldWakanService.RecentConsumption(id))),
-                Focus = field.GroundByTile[id] >= 0 ? Mathf.Sqrt(deficit) * field.Convergence[id] : 0
-            };
+            demand.Input[i] = new Vector4(ResolveDynamicTarget(id), WorldWakanService.GetClean(id),
+                WorldWakanService.RecentConsumption(id), field.GroundByTile[id] >= 0 ? field.Convergence[id] : 0);
+        }
+        bool gpu = demand.Calculate();
+        Core.Testing.ExperimentSession.Current?.Add(gpu ? "vein.gpu" : "vein.cpu");
+        for (int i = 0; i < fieldTileIds.Length; i++)
+        {
+            var row = demand.Output[i];
+            if (row.w <= 0) continue;
+            int id = fieldTileIds[i];
+            needs[i] = row.w;
+            var weight = new SupplyWeights { Base = row.x, Used = row.y, Focus = row.z };
             weights[i] = weight;
             int main = field.SectionByTile[id], guest = field.SecondarySectionByTile[id];
             if ((uint)main < totals.Length) totals[main].Include(weight, field.FieldStrength[id]);
             if ((uint)guest < totals.Length) totals[guest].Include(weight, field.SecondaryStrength[id] * .38f);
         }
-        var budgets = (float[])limits.Clone();
+        if (budgets.Length != limits.Length) budgets = new float[limits.Length];
+        Array.Copy(limits, budgets, limits.Length);
         int start = supplyCursor % fieldTileIds.Length;
         int reached = 0;
-        var covered = new bool[fieldTileIds.Length];
+        Reset(ref covered, fieldTileIds.Length);
         double supplied = 0;
         // 第一轮保留每格份额。第二轮按轮转游标回收超过目标浓度的份额，允许客脉补差。
         for (int pass = 0; pass < 2; pass++)
@@ -157,6 +179,7 @@ public sealed partial class SpiritVeinManager
                 reached++;
             }
         }
+        OpportunityWorld.Current.Evolution.Output = supplied;
         var session = Core.Testing.ExperimentSession.Current;
         session?.Add("vein.budget", available);
         session?.Add("vein.supplied", supplied);
@@ -171,7 +194,7 @@ public sealed partial class SpiritVeinManager
         float requested)
     {
         if (section == null || requested <= 0f || (uint)section.Id >= (uint)budgets.Length) return 0f;
-        float spend = Mathf.Min(requested, budgets[section.Id], section.CurrentAmount);
+        float spend = Mathf.Min(requested, Mathf.Min(budgets[section.Id], section.CurrentAmount));
         if (spend <= 0f) return 0f;
         float dirtyRatio = section.Purity < 0.4f ? Mathf.Clamp01((0.4f - section.Purity) * 0.35f) : 0f;
         var (cleanAdded, dirtyAdded) = Combat.SkillV4.SpiritFlow.Deposit(tileId, spend, dirtyRatio);
@@ -250,7 +273,8 @@ public sealed partial class SpiritVeinManager
                 1,
                 Mathf.Min(48, section.TileIds.Length));
             int stride = Mathf.Max(1, section.TileIds.Length / sampleCount);
-            int offset = section.Id % stride;
+            // 轮换抽样位置，避免每月对相同的少数地块净化，周围污染长期不动。
+            int offset = (int)((section.Id + FortuneWorld.Current.Month) % stride);
             float clean = 0f;
             float dirty = 0f;
             int actualSamples = 0;
@@ -276,19 +300,20 @@ public sealed partial class SpiritVeinManager
             {
                 float recovery = section.Kind == VeinSectionKind.Outlet ? 0.006f : 0.0035f;
                 section.Purity = Mathf.Clamp01(section.Purity + recovery / sensitivity);
-                if (dirty > 0f && section.CurrentAmount > section.Capacity * 0.2f)
-                {
-                    float cleanBudget = Mathf.Min(section.MonthlyRecovery * 0.08f, section.CurrentAmount * 0.01f);
-                    float each = cleanBudget / actualSamples;
-                    float removed = 0f;
-                    for (int sample = 0; sample < sampleCount; sample++)
-                    {
-                        int index = Mathf.Min(section.TileIds.Length - 1, offset + sample * stride);
-                        removed += Combat.SkillV4.SpiritFlow.Cleanse(section.TileIds[index], each);
-                    }
-                    section.CurrentAmount = Mathf.Max(0f, section.CurrentAmount - removed);
-                }
             }
+            // 浊气深重时仍可用积蓄缓慢净化。扣实际移除量，保留枯脉的最低储备。
+            float spare = section.CurrentAmount - section.Capacity * .2f;
+            if (dirty <= 0 || spare <= 0) continue;
+            float cleanBudget = Mathf.Min(section.MonthlyRecovery * (pressure > .1f ? .018f : .08f), spare);
+            float each = cleanBudget / actualSamples;
+            float removed = 0;
+            for (int sample = 0; sample < sampleCount; sample++)
+            {
+                int index = Mathf.Min(section.TileIds.Length - 1, offset + sample * stride);
+                removed += Combat.SkillV4.SpiritFlow.Cleanse(section.TileIds[index], each);
+            }
+            section.CurrentAmount -= removed;
+            OpportunityWorld.Current.Evolution.Purified += removed;
         }
     }
 
@@ -371,10 +396,4 @@ public sealed partial class SpiritVeinManager
         }
     }
 
-    private static float ResolveTideMultiplier()
-    {
-        Entity worldRecord = ModClass.I?.WorldRecord?.E ?? default;
-        if (worldRecord.IsNull || !worldRecord.HasComponent<WakanTideStatus>()) return 1f;
-        return worldRecord.GetComponent<WakanTideStatus>().rise ? 1.25f : 0.75f;
-    }
 }

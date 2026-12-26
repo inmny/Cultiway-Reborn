@@ -1,0 +1,67 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+Config.paused = true;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+var sample = @"__SAMPLE__";
+if (!string.IsNullOrEmpty(sample))
+{
+    World.world.save_manager.loadWorld(sample);
+    await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+}
+WorldCalendar.SetDaySeconds(.2f);
+Config.setWorldSpeed("x40",false);
+var at=World.world.getCurWorldTime();
+Config.paused=false;
+await Game.WaitUntil(()=>World.world.getCurWorldTime()-at>150,3600);
+Config.paused=true;
+var f=Cultiway.Content.FortuneWorld.Current;
+var sky=f.Heaven.Stock.Value;
+Check(sky>0 && f.Month>=20,"6 天运");
+long month=f.Month;
+double frozen=World.world.getCurWorldTime();
+for(int j=0;j<5;j++)await Game.NextFrame();
+Check(f.Month==month && frozen==World.world.getCurWorldTime(),"6 停表");
+var pools=f.Sections.Values.Concat(f.Country.Values).ToArray();
+Check(f.Country.Count>0 && f.Sections.Count>0 && pools.All(p=>p.Stock.Value>=0&&p.Stock.Value<=p.Stock.Capacity),"7 地运");
+var city=World.world.cities.list.First(c=>c.isAlive() && c.units.Count>0);
+Check(f.Cities.ContainsKey(city.id)&&f.Nations.ContainsKey(city.kingdom.id),"8 组织");
+Check(f.Sects.Count>0,"8 宗门未登记");
+var king=city.kingdom.king;
+if(king!=null)
+{
+    var source=(Cultiway.Content.FortuneWorld.Pool)HarmonyLib.AccessTools.Method(f.GetType(),"Government").Invoke(f,new object[]{king});
+    int gold=city.amount_gold;
+    Check(source!=null,"国王不在辖区");
+    double floor=source.Stock.Capacity*.2;
+    // 可能在测试时已自然用完当月份额。明确模拟新一月，然后检查上限和留存。
+    source.Drawn=0;
+    double before=source.Stock.Value;
+    double paid=source.Withdraw(1000);
+    Check(before>0 && Math.Abs(before-source.Stock.Value-paid)<.0001 && source.Withdraw(1)==0 &&
+        city.amount_gold==gold && source.Stock.Value>=Math.Min(floor,before)-.0001,"8 国运独立");
+    var probe=new Cultiway.Content.FortuneWorld.Pool { Stock=new FortuneBalance{Value=80,Capacity=100} };
+    Check(probe.Withdraw(20)==10 && probe.Withdraw(1)==0,"8 月份限额");
+}
+var a=city.units.First(u=>u.isAlive()).GetExtend();
+var b=city.units.First(u=>u.isAlive() && u!=a.Base).GetExtend();
+var state=Qiyun.Read(a,out var max);
+var request=new Cultiway.Content.Fortune(a,Cultiway.Content.FortuneUse.Study);
+double chance=request.Probability(.5);
+Check(chance>.5 && chance==request.Probability(.5) && state.Sequence==Qiyun.Read(a,out _).Sequence,"9 只读");
+for(int i=0;i<100;i++)Cultiway.Content.Fortune.Chance(a,Cultiway.Content.FortuneUse.Study,.5);
+var after=Qiyun.Read(a,out _);
+Check(after.Value>=0 && after.Value<state.Value && after.Spent<=max*.1+4,"9 预算");
+var start=Qiyun.Read(b,out _).Sequence;
+for(int i=0;i<40;i++)Cultiway.Content.Fortune.Chance(a,Cultiway.Content.FortuneUse.Contest,.4,b);
+Check(Qiyun.Read(b,out _).Sequence-start==40 && Qiyun.Read(a,out _).Sequence-state.Sequence==140,"10 对抗");
+return new {month,sky,land=f.Sections.Count,areas=f.Country.Count,cities=f.Cities.Count,nations=f.Nations.Count,sects=f.Sects.Count,
+    chance,spent=after.Spent,f.Turned,f.Returned};

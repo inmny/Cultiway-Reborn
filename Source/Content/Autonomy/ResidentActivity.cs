@@ -64,6 +64,7 @@ internal static class ResidentActivity
         {
             waiting.add(actor);
             resting.Add(actor.id, rest);
+            next = Math.Min(next, rest.Until);
         }
         catch
         {
@@ -94,11 +95,18 @@ internal static class ResidentActivity
     {
         if (now < next || World.world?.cities == null) return;
         next = now + .25;
+        ResumeDue(now, false);
+        ReviewCity(now);
+    }
+
+    /// <summary>代谢之前归还需要进食的等待者。仍用原版批次统一扣除，不额外进食或补算。</summary>
+    internal static void ResumeDue(double now, bool meal)
+    {
         due.Clear();
         foreach (var entry in resting)
         {
             Rest rest = entry.Value;
-            if (rest.Person.data != rest.Identity || now >= rest.Until || rest.Home != rest.Person.city || !Safe(rest.Person))
+            if (rest.Person.data != rest.Identity || now >= rest.Until || meal && rest.Person.needsFood() || rest.Home != rest.Person.city || !Safe(rest.Person))
                 due.Add(entry.Key);
         }
         foreach (long id in due)
@@ -107,6 +115,11 @@ internal static class ResidentActivity
             if (rest.Person.data != rest.Identity) resting.Remove(id);
             else Wake(rest.Person);
         }
+    }
+
+    /// <summary>每轮只扫描一城的候选。代谢唤醒不会增加派工或转层次数。</summary>
+    private static void ReviewCity(double now)
+    {
         PopulationRegister.AdvanceVisits(now);
         PopulationRegister.Schedule(now);
         PopulationRegister.DrainReady(now);

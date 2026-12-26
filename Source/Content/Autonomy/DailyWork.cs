@@ -23,6 +23,7 @@ internal static partial class DailyWork
         if (actor?.data == null || !actor.isAlive() || !actor.isSapient() ||
             ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
             MainWorldActorTasks.Instance.Owns(actor) || ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return;
+        if (actor.TryReadExtend(out var retiring) && actor.isAdult()) OpportunityWorld.Current.Deposit(retiring, true);
         var session = Testing.SimulationLab.Active?.Session;
         session?.Record("ai.request", actor.id);
         if (actor.TryGetExtend(out var user) && !actor.isBaby() &&
@@ -65,7 +66,9 @@ internal static partial class DailyWork
         bool knight = owner.HasCultisys<Knight>() || Skills.ActionSimulation.HasPracticeConstruction(owner);
         bool personal = cultivator || magic || knight;
         var detail = LabourGroup.Detail(actor, personal);
-        if ((!personal || detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor)) &&
+        var goal = cultivator ? GrowthPreparation.Read(owner, xian) : default;
+        bool deferred = personal && !goal.Priority && detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor);
+        if ((!personal || deferred) &&
             Interaction.Meetings.Choose(Core.Coordination.CoordinatedActivityService.Main, actor, new WorkChoice(actor.id, 0)))
         {
             job = ActorJobs.CoordinatedActivity.id;
@@ -78,7 +81,7 @@ internal static partial class DailyWork
             ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
             return;
         }
-        if (detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor))
+        if (deferred)
         {
             session?.Add("ai.deferred");
             ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
@@ -86,10 +89,10 @@ internal static partial class DailyWork
         }
         var plan = PersonalPlans.Main.Get(owner);
         if (detail == DecisionDetail.Scheduled)
-            plan.Reconsider = Core.Performance.SimulationTime.DiagnosticTime + 5 + actor.id % 7;
+            plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
-        bool reserved = turn % 5 is 0 or 2;
+        bool reserved = !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);
@@ -130,7 +133,7 @@ internal static partial class DailyWork
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
                 if (xian.wakan < maximum - .1f && (method.CanCultivate?.Invoke(owner) ?? true))
                     plan.OfferTraining(ref choice, GrowthPath.Xian, method.GetBehaviourJobId?.Invoke(owner),
-                        xian.wakan / maximum, plan.Priorities.Train, train);
+                        xian.wakan / maximum, plan.Priorities.Train, train, goal);
                 Cultivation(owner, xian, plan, ref choice, out research);
             }
         }
@@ -183,7 +186,7 @@ internal static partial class DailyWork
         if (GeneralSettings.EnableAMSystems)
         {
             if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
-                choice.Offer(ActorJobs.MasterDuty.id, plan.Founding == FoundingStep.Recruit ? 58 : 42);
+                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (int)(18 * (OpportunityWorld.Current.PracticeSupport(owner)?.Affinity(owner, FortuneUse.Study) ?? 0)));
             if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
                 choice.Offer(ActorJobs.ApprenticeDuty.id, 37);
         }

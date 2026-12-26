@@ -18,8 +18,10 @@ internal sealed partial class NaturalModel
     /// <param name="detached">只展示剩余角冠。</param>
     /// <param name="small">降低小图曲面密度。</param>
     /// <param name="distant">沿用远景采样。</param>
-    internal NaturalModel(int seed, int rank, int damage, bool detached, bool small, bool distant = false)
+    /// <param name="bend">当地姿态对脊线的侧向舒展，零保持原有观察姿态。</param>
+    internal NaturalModel(int seed, int rank, int damage, bool detached, bool small, bool distant = false, float bend = 0)
     {
+        flex = bend;
         this.small = small;
         this.distant = distant;
         bool fragment = (damage & 64) != 0;
@@ -198,7 +200,11 @@ internal sealed partial class NaturalModel
     ];
 
     /// <summary>相邻节之间平滑插值，肢体和鳞列都在同一条脊线上定位。</summary>
-    private static Vector3 DragonPath(float along)
+    private Vector3 DragonPath(float along) => Spine(along, flex);
+
+    /// <summary>躯干、肢体和鳞列共用的脊线形变。</summary>
+    private readonly float flex;
+    private static Vector3 Spine(float along, float bend)
     {
         float position = along * (DragonSpine.Length - 1);
         int index = FloorToInt(position);
@@ -208,7 +214,7 @@ internal sealed partial class NaturalModel
         var current = Joint(0);
         var next = Joint(1);
         var after = Joint(2);
-        return current + .5f * step * (next - before + step * (2 * before - 5 * current + 4 * next - after +
+        return new Vector3(.32f * Sin(10 * along + 1.1f), .12f * Cos(9 * along), .24f * Sin(5 * along)) * bend + current + .5f * step * (next - before + step * (2 * before - 5 * current + 4 * next - after +
             step * (3 * (current - next) + after - before))) +
             new Vector3(.083f * Sin(10 * along), (.05f + .135f * along) * Sin(11 * along), .12f * Sin(9 * along));
     }
@@ -222,10 +228,10 @@ internal sealed partial class NaturalModel
         private readonly Vector3 flank;
         private readonly float width;
 
-        internal DragonRing(float along)
+        internal DragonRing(float along, float bend)
         {
-            Point = DragonPath(along);
-            Axis = (DragonPath(Min(1, along + .002f)) - DragonPath(Max(0, along - .002f))).normalized;
+            Point = Spine(along, bend);
+            Axis = (Spine(Min(1, along + .002f), bend) - Spine(Max(0, along - .002f), bend)).normalized;
             Back = new Vector3(-Axis.y, Axis.x, 0).normalized;
             flank = Vector3.Cross(Axis, Back);
             width = .336f * Pow(Max(0, 1 - along * along), .72f) + .015f;
@@ -240,10 +246,10 @@ internal sealed partial class NaturalModel
     {
         int rows = distant ? 18 : small ? 28 : 48;
         int bands = distant ? 7 : small ? 9 : 13;
-        var ring = new DragonRing(0);
+        var ring = new DragonRing(0, flex);
         Surface(small ? 16 : 28, rows * (distant ? 4 : 2), (around, along) =>
         {
-            if (around == 0) ring = new DragonRing(along);
+            if (around == 0) ring = new DragonRing(along, flex);
             return ring.At(Tau * around, .962f);
         }, Leaves[0]);
         part = 3;
@@ -252,9 +258,9 @@ internal sealed partial class NaturalModel
         for (int row = 0; row < rows; row++)
         {
             float along = row / (float)rows;
-            var start = new DragonRing(along);
-            var middle = new DragonRing((row + .52f) / rows);
-            var end = new DragonRing((row + 1f) / rows);
+            var start = new DragonRing(along, flex);
+            var middle = new DragonRing((row + .52f) / rows, flex);
+            var end = new DragonRing((row + 1f) / rows, flex);
             for (int strip = -3; strip < 3; strip++)
             {
                 float angle = PI + strip * .21f;
@@ -265,7 +271,7 @@ internal sealed partial class NaturalModel
                     paint, Pattern.Stone, end.At(angle));
             }
             if (row == 0 || row == rows - 1) continue;
-            var overlap = new DragonRing((row + 1.27f) / rows);
+            var overlap = new DragonRing((row + 1.27f) / rows, flex);
             for (int band = 0; band < bands; band++)
             {
                 float angle = (band - (bands - 1) * .5f + (row % 2 == 0 ? .25f : -.25f)) * bandWidth;
@@ -285,7 +291,7 @@ internal sealed partial class NaturalModel
         for (int index = 1; index <= 40; index += distant ? 3 : small ? 2 : 1)
         {
             float along = index / 41f;
-            var spine = new DragonRing(along);
+            var spine = new DragonRing(along, flex);
             var basePoint = spine.At(0, .84f);
             float height = .1f + .22f * (1 - along) + .07f * Sin(index * 5);
             DragonTube(length => basePoint + spine.Back * (height * length) + spine.Axis * (.26f * length * length),
@@ -373,28 +379,28 @@ internal sealed partial class NaturalModel
     private void DragonLimbs()
     {
         for (int side = -1; side <= 1; side += 2)
-        for (int pair = 0; pair < 2; pair++)
-        {
-            bool front = pair == 0;
-            var root = DragonPath(front ? .106f : .61f);
-            var elbow = root + new Vector3(front ? .35f : .24f, front ? -.46f : -.32f, .57f * side);
-            var paw = root + new Vector3(front ? -.06f : -.27f, front ? -1.06f : -.56f, .73f * side);
-            DragonTube(length => Vector3.Lerp(root, elbow, length), .165f, .114f, 2, Emerald);
-            DragonOval(elbow, .129f, .129f, .129f, Emerald);
-            DragonTube(length => Vector3.Lerp(elbow, paw, length), .116f, .074f, 3, Emerald);
-            Stem(Vector3.Lerp(elbow, paw, .72f), Vector3.Lerp(elbow, paw, .84f), .093f, Gold);
-            DragonOval(paw, .136f, .087f, .104f, Emerald);
-            for (int digit = -1; digit <= 1; digit++)
+            for (int pair = 0; pair < 2; pair++)
             {
-                DragonTube(length => paw + new Vector3(-.22f * length,
-                    digit * .131f * length - .14f * length * length, .075f * length * side),
-                    .052f, .002f, small ? 2 : 4, DragonIvory);
-                if (distant) continue;
-                var start = elbow + Vector3.up * ((digit + 1) * .067f);
-                var sweep = new Vector3(.275f + digit * .055f, .1f + digit * .048f, .07f * side);
-                DragonTube(length => start + sweep * length, .058f, .002f, 2, DragonFrost);
+                bool front = pair == 0;
+                var root = DragonPath(front ? .106f : .61f);
+                var elbow = root + new Vector3(front ? .35f : .24f, front ? -.46f : -.32f, .57f * side);
+                var paw = root + new Vector3(front ? -.06f : -.27f, front ? -1.06f : -.56f, .73f * side);
+                DragonTube(length => Vector3.Lerp(root, elbow, length), .165f, .114f, 2, Emerald);
+                DragonOval(elbow, .129f, .129f, .129f, Emerald);
+                DragonTube(length => Vector3.Lerp(elbow, paw, length), .116f, .074f, 3, Emerald);
+                Stem(Vector3.Lerp(elbow, paw, .72f), Vector3.Lerp(elbow, paw, .84f), .093f, Gold);
+                DragonOval(paw, .136f, .087f, .104f, Emerald);
+                for (int digit = -1; digit <= 1; digit++)
+                {
+                    DragonTube(length => paw + new Vector3(-.22f * length,
+                        digit * .131f * length - .14f * length * length, .075f * length * side),
+                        .052f, .002f, small ? 2 : 4, DragonIvory);
+                    if (distant) continue;
+                    var start = elbow + Vector3.up * ((digit + 1) * .067f);
+                    var sweep = new Vector3(.275f + digit * .055f, .1f + digit * .048f, .07f * side);
+                    DragonTube(length => start + sweep * length, .058f, .002f, 2, DragonFrost);
+                }
             }
-        }
     }
 
     /// <summary>翼根沿肩后上扬，长飞羽与短覆羽交叠。受损处仅保留断轴和短羽。</summary>

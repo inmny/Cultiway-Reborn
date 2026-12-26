@@ -57,7 +57,7 @@ internal static class ActorChronicle
             _ => null
         };
         WorldChronicle.Book.Append(new Fact(WorldChronicle.Stamp(actor), kind, parties.ToArray(), subject, rank,
-            process, major: kind is "Advance" or "Granted" or "Create" or "JoinMaster" or "Graduate", reason: reason));
+            process, major: kind is "Advance" or "Granted" or "Create" or "JoinMaster" or "Graduate" or "Mandate" or "Relic" or "Succession", reason: reason));
     }
 
     /// <summary>恢复数据时没有新突破，正式进阶提交会注明自然突破或直接授予。</summary>

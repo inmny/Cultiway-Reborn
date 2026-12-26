@@ -1,0 +1,22 @@
+// 在同一版本往返保存来自不同分支的真实世界。保留输入原件并验证人物、城镇和个人机会序号。
+await Load(@"__SAMPLE__");
+string[] Census()
+{
+    return World.world.units.getSimpleList().Where(a => a.isAlive() && a.asset.civ)
+        .OrderBy(a => a.id).Select(a =>
+        {
+            var person = a.GetExtend();
+            long sequence = person.TryGetComponent(out Cultiway.Core.Components.Qiyun q) ? q.Sequence : 0;
+            int level = person.TryGetComponent(out Xian xian) ? xian.level : -1;
+            return $"{a.id}/{level}/{sequence}";
+        }).ToArray();
+}
+var before = Census();
+var towns = World.world.cities.list.Select(c => c.id).OrderBy(id => id).ToArray();
+int count = sites.Count;
+var path = await Save();
+await Load(path);
+Check(before.SequenceEqual(Census()), "人口、境界或气运序号发生变化");
+Check(towns.SequenceEqual(World.world.cities.list.Select(c => c.id).OrderBy(id => id)), "城镇发生变化");
+Check(sites.Count == count, "机缘数量变化");
+return new {population=before.Length, cities=towns.Length, sites=count};

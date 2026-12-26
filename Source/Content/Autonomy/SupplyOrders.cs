@@ -79,6 +79,20 @@ internal static class SupplyOrders
         return false;
     }
 
+    /// <summary>先按类别估价，到场获得真实材料后再执行配方匹配。</summary>
+    internal static int MaterialInterest(Actor actor, bool mineral)
+    {
+        if (actor.city == null || !towns.TryGetValue(actor.city.id, out var needs)) return 0;
+        int interest = 0;
+        foreach (var need in needs)
+            if (need.Expires > SimulationTime.DiagnosticTime && (mineral ? need.Forging : need.Formula))
+            {
+                if (need.Buyer == actor.id) return 44;
+                interest = 16;
+            }
+        return interest;
+    }
+
     /// <summary>已满足的需求和离场人物在下一次匹配时移除。</summary>
     internal static void Request(ActorExtend owner, bool formula, bool forging)
     {
@@ -241,6 +255,7 @@ internal static class SupplyOrders
         owner.AddSpecialItem(order.Goods);
         Core.InventoryLifecycle.Commit(actor, order.Goods, actor == buyer ? "Collect" : "Give",
             actor == buyer ? null : buyer, order.Request.Receipt);
+        if (actor != buyer) OpportunityWorld.Current.Contribute(actor.GetExtend(), FortuneUse.Craft);
         bool material = order.Request.Formula || order.Request.Forging;
         if (order.Goods.HasComponent<Artifact>()) Artifacts.ArtifactLoadoutPlanner.Refresh(owner, true, 0);
         if (order.Goods.HasComponent<Elixir>()) Medicine.TryUse(owner);

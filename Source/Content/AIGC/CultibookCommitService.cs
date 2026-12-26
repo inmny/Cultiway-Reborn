@@ -79,7 +79,7 @@ internal static class CultibookCommitService
 
             float intelligence = extend.GetStat(S.intelligence);
             float successRate = Mathf.Clamp(0.5f + intelligence / 10f * 0.01f, 0.5f, 0.9f);
-            if (!Randy.randomChance(successRate))
+            if (!Fortune.Chance(extend, FortuneUse.Study, successRate))
                 return CultibookCommitResult.Failed(
                     "Cultiway.ControlledTask.Reason.CultibookImprovementFailed");
         }

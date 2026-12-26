@@ -252,7 +252,7 @@ internal static class CoreFormationEffectHandlers
         bool empowered = effect.Definition.rank >= 2 &&
                          !CoreFormationStateService.Find(owner, effect).IsNull;
         if (!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) ||
-            !empowered && !Roll(effect) ||
+            !empowered && !Roll(effect, owner) ||
             !Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage)) return;
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, empowered ? 1f : effect.Definition.cooldown);
     }
@@ -347,7 +347,7 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt &&
             evt.Kind != CoreFormationEffectEventKind.DamageTaken || evt.IsReaction ||
-            !SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) || !Roll(effect)) return;
+            !SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) || !Roll(effect, owner)) return;
         owner.TryGetComponent(out FormationDragonMomentum momentum);
         string effectId = effect.Definition.id;
         if (!string.Equals(momentum.EffectId, effectId, StringComparison.Ordinal))
@@ -371,7 +371,7 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind != CoreFormationEffectEventKind.FinalDamageIncoming ||
             !SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) ||
-            evt.Damage < owner.Base.data.health || !Roll(effect)) return;
+            evt.Damage < owner.Base.data.health || !Roll(effect, owner, FortuneUse.Survival)) return;
         float leaveRatio = effect.Definition.rank >= 2 ? 0.3f : 0.1f;
         float leaveHealth = Mathf.Max(MinimumHealth, Mathf.Ceil(owner.Base.stats[S.health] * leaveRatio));
         if (owner.Base.data.health < leaveHealth)
@@ -429,16 +429,16 @@ internal static class CoreFormationEffectHandlers
 
     /// <summary>只检查概率和普通内部冷却，尚未消费。</summary>
     private static bool Eligible(in CoreFormationResolvedEffect effect, ActorExtend owner) =>
-        SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) && Roll(effect);
+        SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) && Roll(effect, owner);
 
     /// <summary>只在成功受理后提交本族冷却。</summary>
     private static void Commit(in CoreFormationResolvedEffect effect, ActorExtend owner) =>
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
 
     /// <summary>只执行效果概率判定，不修改任何运行时计时器。</summary>
-    private static bool Roll(in CoreFormationResolvedEffect effect)
+    private static bool Roll(in CoreFormationResolvedEffect effect, ActorExtend owner, FortuneUse use = FortuneUse.Reaction)
     {
-        return effect.ProcChance >= 1f || Randy.randomChance(effect.ProcChance);
+        return effect.ProcChance >= 1f || Fortune.Chance(owner, use, effect.ProcChance);
     }
 
     /// <summary>安全地把事件关联对象解析为仍然有效的角色。</summary>

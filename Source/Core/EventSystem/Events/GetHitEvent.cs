@@ -6,6 +6,8 @@ namespace Cultiway.Core.EventSystem.Events;
 
 public struct GetHitEvent
 {
+    /// <summary>同一实际出手的所有延迟命中共享。与伤害来源编号分开。</summary>
+    internal FortuneAction Opportunity;
     public long TargetID;
     public float Damage;
     public ElementComposition Element;

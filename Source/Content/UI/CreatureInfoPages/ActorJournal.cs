@@ -38,6 +38,8 @@ internal static class ActorJournal
         sources["Cultiway.Profile.Sect"] = (nameof(SectPage), "Cultiway.Profile.Sect");
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Life, "Chronicle", _ => true,
             LifeScroll.Setup, LifeScroll.Show, _ => T("Chronicle"), CreaturePageLayout.Spread);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Life, "Fortune", _ => true,
+            ActorJournalPage.Setup, Luck, _ => T("Fortune"));
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, "Kin", _ => true,
             KinScroll.Setup, KinScroll.Show, _ => T("Kin"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(BookPage),
@@ -115,6 +117,63 @@ internal static class ActorJournal
     }
 
     /// <summary>已学容器包含暂未装备对应兵器的战技。装备与其他来源再由统一能力入口补齐。</summary>
+    /// <summary>仅在翻到此页时读取本地账户。点击前重新核对当前人物和真实可用余额。</summary>
+    private static void Luck(CreatureInfoPage page, Actor actor)
+    {
+        var list = ActorJournalPage.Begin(page, T("Fortune"));
+        var owner = actor.GetExtend();
+        var q = Qiyun.Read(owner, out float cap);
+        var fate = new Fortune(owner, FortuneUse.Blessing);
+        const string seal = "artifact_atoms/fortune_vein_core";
+        string last = q.LastPurpose == 0 ? T("FortuneNone") :
+            string.Format(T("FortuneChange"), q.LastYear, T("Fortune" + (FortuneUse)q.LastPurpose), -q.LastCost);
+        list.Add(Icon(seal), $"{T("Fortune")}  {q.Value:0.#} / {cap:0.#}",
+            string.Format(T("FortuneBorn"), q.MaxValue, q.Burden));
+        list.Add(Icon("iconWakan"), T("FortuneSources"), string.Format(T("FortuneSourceValues"),
+            fate.SkyRatio, fate.LandRatio, fate.SocietyRatio));
+        if (OpportunityWorld.Current.Chosen.TryGetValue(actor.id,out var destiny))
+            list.Add(Icon("iconCultivation"), T("Mandate") + " · " + (destiny.Source ?? T("MandateBorn")),
+                string.Format(T("MandateRoute"), T("Fortune" + (destiny.Direction == 0 ? FortuneUse.Study : destiny.Direction)),
+                    destiny.Credit, Math.Max(0, destiny.Until - FortuneWorld.Current.Month)));
+        else list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
+        var id = actor.id;
+        string action = q.Blessed ? "FortuneUsed" : q.Value >= cap ? "FortuneFull" :
+            fate.LandRatio <= 0 ? "FortuneDry" : "FortuneOffer";
+        list.Add(Icon("iconSect"), T("FortuneAsk"), T(action), action != "FortuneOffer" ? null : () =>
+        {
+            if (!page.gameObject.activeInHierarchy || !actor.isAlive() || actor.id != id || SelectedUnit.unit != actor) return;
+            Fortune.Bless(owner);
+            Luck(page,actor);
+        });
+        if (destiny != null)
+        {
+            list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
+            list.Add(Icon(seal), T("MandateWork"), string.Format(T("MandateWorkDetail"), destiny.Service,
+                destiny.Advances, destiny.Invested));
+            if (owner.TryGetComponent(out Components.Xian cultivation))
+            {
+                var plan = Autonomy.GrowthPreparation.Read(owner, cultivation);
+                if (plan.Next.Available)
+                {
+                    string stage = plan.Next.CanAttempt ? T("PracticeReady") :
+                        plan.Deficit > .1f ? string.Format(T("PracticeMissing"), plan.Deficit) : T("PracticeWaiting");
+                    list.Add(Icon("iconWakan"), T("PracticePlan"), string.Format(T("PracticeCosts"), stage, destiny.TrainingSpent));
+                }
+            }
+        }
+        else if (OpportunityWorld.Current.Nominees.TryGetValue(id, out var offer))
+            list.Add(Icon(seal), T("MandateCandidate"), string.Format(T("MandateCandidateDetail"),
+                T("Fortune" + offer.Work), offer.Service));
+        else
+        {
+            actor.data.get("Cultiway.Service", out int service, 0);
+            if (service > 0) list.Add(Icon(seal), T("MandateDeeds"), string.Format(T("MandateDeedsDetail"), service));
+        }
+        foreach (var clue in OpportunityWorld.Current.Messages(actor))
+            list.Add(Icon("iconWakan"), T("FortuneTrail"), clue);
+        list.Render();
+    }
+
     private static void Abilities(CreatureInfoPage page, Actor actor)
     {
         var list = ActorJournalPage.Begin(page, T("NoSpells"));

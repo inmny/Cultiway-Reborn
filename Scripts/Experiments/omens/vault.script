@@ -1,0 +1,29 @@
+var source=(long)Read(site,"Id");
+var input=await Save();
+await Load(input);
+site=sites[source];
+Check(site!=null&&(bool)Read(site,"HasItem")&&(long)Read(site,"Space")==0,"沉睡遗物");
+
+var timing=System.Diagnostics.Stopwatch.StartNew();
+long begin=fortune.Month;
+for (int i=0;i<4800 && (double)Read(site,"Charge")<1;i++)
+{
+    // 单独推月度供给，计量孕育时间，不改世界年龄。
+    fortune.Month++;
+    var land=fortune.Land((WorldTile)Read(site,"Ground"));
+    land.Stock.Value=land.Stock.Capacity*.30;
+    Call(events,"Month",fortune);
+}
+long months=fortune.Month-begin;
+double ms=timing.Elapsed.TotalMilliseconds;
+Check((double)Read(site,"Charge")==1,"未成熟");
+fortune.Month=begin;
+Call(events,"OpenReady",manager,World.world.getCurWorldTime());
+Check((bool)Read(site,"Published"),"未显露");
+var storage=await Save();
+var gate=(long)Read(site,"Gate");
+await Load(storage);
+site=sites[source];
+Check((bool)Read(site,"HasItem") && (long)Read(site,"Gate")==gate && (bool)Read(site,"Published"),"读回机缘 "+Newtonsoft.Json.JsonConvert.SerializeObject(site)+" / "+Read(site,"HasItem"));
+Check((long)Read(Call(manager,"Get",Read(site,"Space")),"EntranceId")==gate,"读回入口");
+return new{input,storage,months,ms,gate,source};

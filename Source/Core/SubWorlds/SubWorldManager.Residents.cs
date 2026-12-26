@@ -95,7 +95,7 @@ internal sealed partial class SubWorldManager
         else
         {
             visitor.Runtime.RemoveActor(visitor.Local);
-            visitors.Remove(id);
+            if (visitors.Remove(id) && acceptingOperations) VisitorDeparted?.Invoke(visitor.Runtime.InstanceId,id);
         }
     }
 }

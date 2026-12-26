@@ -102,10 +102,12 @@ public partial class Cultisyses
     {
         XianBase xianBase = actor.GetComponent<XianBase>();
         float strength = xianBase.GetStrength() * NaturalAttempt.Factor(actor);
-        if (RdUtils.NextNormal_0_6() > strength) return ProgressionResolution.Failure();
+        var attempt = new Fortune(actor, FortuneUse.Breakthrough);
+        if (!attempt.NormalGate(strength, false, out bool changed))
+            return ProgressionResolution.Failure().OnAttempt(attempt.Payment(changed));
 
         CoreFormationSnapshot formation = CoreFormationComposer.ComposeJindan(actor, xianBase, strength);
-        return ProgressionResolution.Success(new JindanPayload(xianBase, formation, strength));
+        return ProgressionResolution.Success(new JindanPayload(xianBase, formation, strength)).OnAttempt(attempt.Payment(changed));
     }
 
     /// <summary>直接结丹时先补齐筑基，再按同一组合规则生成金丹快照。</summary>
@@ -154,11 +156,8 @@ public partial class Cultisyses
         Jindan jindan = actor.GetComponent<Jindan>();
         if (jindan.stage >= 10000) return ProgressionResolution.NoProgress();
 
-        float intelligence = actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor);
-        if (Mathf.Abs(RdUtils.NextNormal_0_6()) * (jindan.stage + 1) >= intelligence)
-            return ProgressionResolution.Failure();
-        return ProgressionResolution.Success(new JindanRefinementPayload(
-            1f + 0.2f * Randy.randomFloat(intelligence / (10f + intelligence), 1f)));
+        return ResolveNaturalRefinement(actor, jindan.stage,
+            static quality => new JindanRefinementPayload(1f + .2f * quality));
     }
 
     /// <summary>直接授予一次固定 1.2 倍的金丹淬炼；达到一万层后返回无进展。</summary>

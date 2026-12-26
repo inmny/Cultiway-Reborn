@@ -6,6 +6,7 @@ using Cultiway.Core;
 using Cultiway.Content.Crafting;
 using Cultiway.Content.YaoBeasts;
 using Cultiway.Core.ActorAI;
+using Cultiway.Core.ControlledTasks;
 using Cultiway.Core.SubWorlds;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -21,16 +22,17 @@ internal sealed partial class SubWorldSimulation
     {
         int x = MapBox.width / 2;
         int y = MapBox.height / 2;
-        if (!worlds.Worlds.Any(world => world.Automatic && world.Purpose == SubWorldPurpose.Ecology))
+        if (FortuneWorld.Current.Month>=OpportunityWorld.Current.EcologyAfter && !worlds.Worlds.Any(world => world.Automatic && world.Purpose == SubWorldPurpose.Ecology))
         {
             worlds.Create(SubWorldTemplates.NaturalWorld.id, new SubWorldAnchor(x, y), SiteSeed(17),
                 new SubWorldCreationParameters(48, 48), SubWorldPurpose.Ecology, automatic: true);
         }
-        if (worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
+        if (FortuneWorld.Current.Month<OpportunityWorld.Current.RuinsAfter || worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
             world.Purpose == SubWorldPurpose.Ruins)) return;
 
-        BuildingAsset asset = AssetManager.buildings.get("statue");
         var random = new Random(SiteSeed(29));
+        var profiles = SpiritVeins.WonderField.Profiles;
+        var asset = profiles[random.Next(profiles.Length)].Gate();
         // 有宗门时优先选其附近，初始空世界则在可步行的大陆上生成固定入口。
         WorldTile nearby = WorldboxGame.I.Sects.Select(sect => sect.GetResidenceTile())
             .FirstOrDefault(tile => tile != null);
@@ -58,6 +60,19 @@ internal sealed partial class SubWorldSimulation
         return true;
     }
 
+    /// <summary>只在自动门址补充自然阵营。兼顾旧档城建石像，已有归属的门不改色。</summary>
+    internal static bool ValidateEntrance(Building door)
+    {
+        if (door == null || !door.isUsable()) return false;
+        if (door.kingdom == null && door.city == null)
+        {
+            var nature = World.world.kingdoms_wild.get(strings.SK.nature);
+            if (nature == null) return false;
+            door.setKingdom(nature);
+        }
+        return door.kingdom != null;
+    }
+
     /// <summary>先放门基，再绑定可进入的空间。开辟失败时撤回门基。</summary>
     internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, BuildingAsset gate, string template,
         Core.SubWorlds.Generation.RegionLayout layout = null)
@@ -69,6 +84,7 @@ internal sealed partial class SubWorldSimulation
         bool bound = false;
         try
         {
+            if (!ValidateEntrance(entrance)) return 0;
             id = worlds.Create(template, new SubWorldAnchor(point.x, point.y),
                 seed, layout == null ? null : new SubWorldCreationParameters(layout.Size, layout.Size) { Layout = layout },
                 purpose: SubWorldPurpose.Ruins, automatic: true);
@@ -88,7 +104,7 @@ internal sealed partial class SubWorldSimulation
     /// <summary>同行者沿本人实际走过的门换层。未到达或封路时继续受当地通行约束。</summary>
     private static bool Accompany(SubWorldManager worlds, SubWorldRuntime space, Actor actor, long local)
     {
-        if (space.Layer == null || !actor.TryGetExtend(out var owner)) return false;
+        if (space.Connections == null || !actor.TryGetExtend(out var owner)) return false;
         long keeper;
         if (owner.TryGetComponent(out DeviceCarrier link) && !link.Source.IsNull &&
             link.Source.TryGetComponent(out InscribedDevice device) && device.Carrier == actor.id)
@@ -107,7 +123,7 @@ internal sealed partial class SubWorldSimulation
                 space.Tasks.TryStart(ActorTaskPlan.Roam, local, aim);
             return true;
         }
-        var door = space.Layer.Doors.FirstOrDefault(d => d.Destination == destination && !d.Sealed);
+        var door = space.Connections.Doors.FirstOrDefault(d => d.Destination == destination && !d.Sealed);
         if (door == null) return false;
         if (tile == door.Tile) return worlds.Cross(actor.id, door);
         return space.Tasks.TryStart(ActorTaskPlan.Roam, local, door.Tile);
@@ -115,9 +131,15 @@ internal sealed partial class SubWorldSimulation
 
     /// <summary>一次由一名附近的筑基修士去已知资源点，采完走原路返回。</summary>
     /// <summary>按所在地步长检查追击到达，避免主地图暂停或资源采尽时错过门。</summary>
-    internal static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
+    internal static void AfterTick(SubWorldManager worlds, SubWorldRuntime runtime)
     {
-        var layer = runtime.Layer;
+        FortuneWorld.Current.AdvanceLocal(runtime);
+        AdvancePursuit(worlds, runtime);
+    }
+
+    private static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
+    {
+        var layer = runtime.Connections;
         if (layer == null || layer.Following.Count == 0) return;
         foreach (var pair in layer.Following.ToArray())
         {
@@ -137,7 +159,7 @@ internal sealed partial class SubWorldSimulation
                 {
                     layer.Pursued++;
                     var destination = worlds.Get(current);
-                    destination.Layer.NextEncounter = 0;
+                    destination.Battle.NextEncounter = 0;
                     MeetResidents(worlds, destination);
                     continue;
                 }
@@ -151,6 +173,14 @@ internal sealed partial class SubWorldSimulation
     {
         CheckOutpost(runtime);
         if (runtime.Clock.IsPaused) return;
+        var claim = OpportunityWorld.Current.Active(runtime.InstanceId);
+        if(claim?.Closed==true)
+        {
+            OpportunityWorld.Current.Pursue(claim,worlds,runtime);
+            if (claim.DroppedAt>=0 && claim.Raider==0) Invite(worlds,runtime,claim);
+            return;
+        }
+        claim?.Present.Clear();
         bool occupied = false;
         foreach (var visitor in worlds.GetVisitors(runtime).ToArray())
         {
@@ -186,6 +216,7 @@ internal sealed partial class SubWorldSimulation
                 if (!runtime.Tasks.IsRunning(visitor.Local, ActorTaskPlan.Withdraw)) runtime.TryWithdraw(visitor.Local);
                 continue;
             }
+            if (claim != null && Approach(claim, runtime, visitor.Actor, visitor.Local)) continue;
             if (runtime.Layer != null && runtime.Layer.InterruptedHarvest.Remove(visitor.Actor.id, out int resource) &&
                 runtime.TryGather(visitor.Local, resource)) continue;
             if (runtime.WithdrawalFailures.ContainsKey(visitor.Local))
@@ -198,53 +229,62 @@ internal sealed partial class SubWorldSimulation
                 !ContinueBuilding(runtime, visitor.Actor, visitor.Local))
                 runtime.TryWithdraw(visitor.Local);
         }
+        if (claim != null)
+        {
+            ResolveVisits(worlds,runtime,claim);
+            return;
+        }
         if (runtime.Layer?.Parent > 0 || occupied || travelling.ContainsValue(runtime.InstanceId) || runtime.Clock.IsPaused) return;
         var gate = World.world.buildings.get(runtime.EntranceId);
         WorldTile point = SubWorldManager.EntranceApproach(gate);
         if (point == null || !gate.isUsable()) return;
-        // 先筛选来得及出发的访客，再按其所在城市的需求与实际通路选材。
-        if (runtime.Resources.Count == 0 || runtime.Layer == null && runtime.Resources.Values.All(resource => resource.Depleted)) return;
-        Actor best = null;
-        int distance = 17;
-        var candidates = runtime.TemplateId == SubWorldTemplates.RuinedDaoGround.id
-            ? WorldboxGame.I.Sects.SelectMany(sect => sect.GetLivingMembers())
-            : Finder.getUnitsFromChunk(point, 2, distance);
+        // 先读当地见闻，再与本人已有承诺、返程风险及材料需求比较。
+        long month = FortuneWorld.Current.Month;
+        var reports = runtime.Connections?.Reports;
+        bool Enter(Actor candidate, Action accepted)
+        {
+            if (worlds.Get(runtime.InstanceId) != runtime || runtime.Evacuating || runtime.Clock.IsPaused ||
+                gate == null || !gate.isUsable() || travelling.ContainsValue(runtime.InstanceId) ||
+                worlds.GetVisitors(runtime).Any(v => !runtime.Animals.ContainsKey(v.Local)) ||
+                !candidate.TryReadExtend(out var owner) || !owner.HasCultisys<Xian>() ||
+                owner.GetCultisys<Xian>().CurrLevel < XianLevels.XianBase) return false;
+            void Gather(long local)
+            {
+                OpportunityWorld.Current.Evolution.Expeditions++;
+                if (ContinueBuilding(runtime, candidate, local)) return;
+                if (!ContinueVisit(worlds, runtime, candidate, local)) runtime.TryWithdraw(local);
+            }
+            if (Distance(candidate.current_tile, point) <= 1)
+            {
+                if (!worlds.AdmitVisitor(runtime.InstanceId, candidate, accepted) ||
+                    !worlds.TryGetVisitor(candidate.id, out _, out long local)) return false;
+                Gather(local);
+                return true;
+            }
+            if (!SendVisitor(worlds, runtime, candidate, point, Gather)) return false;
+            accepted?.Invoke();
+            OpportunityWorld.Current.Evolution.Departures++;
+            return true;
+        }
+        var nearby = Finder.getUnitsFromChunk(point, 2, 17).Where(a => a?.asset.civ == true);
+        var candidates = reports == null || reports.Count == 0 ? nearby :
+            nearby.Concat(reports.Where(x => x.Value > month).Select(x => World.world.units.get(x.Key))).Distinct();
         foreach (Actor actor in candidates)
         {
-            if (actor.current_tile == null || travelling.ContainsKey(actor.id)) continue;
+            if (actor?.current_tile == null || travelling.ContainsKey(actor.id) || !CanTravel(worlds, actor, point) ||
+                ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _)) continue;
             int range = Distance(actor.current_tile, point);
-            if (range > distance || range == distance && best != null && actor.getID() > best.getID() ||
-                !CanTravel(worlds, actor, point)) continue;
-            var cultivator = actor.GetExtend();
-            if (!cultivator.HasCultisys<Xian>() || cultivator.GetCultisys<Xian>().CurrLevel < XianLevels.XianBase)
-                continue;
-            best = actor;
-            distance = range;
+            bool informed = reports != null && reports.TryGetValue(actor.id, out long end) && end > month;
+            if (range > (informed ? Core.Pathfinding.PathfindingConfig.Default.LongRangeTiles : 17) || !actor.TryReadExtend(out var cultivator) ||
+                !cultivator.HasCultisys<Xian>() || cultivator.GetCultisys<Xian>().CurrLevel < XianLevels.XianBase) continue;
+            var route = Choose(worlds, runtime, actor, true, range);
+            int value = route.Value;
+            if (value == int.MinValue && runtime.Layer?.Doors.Any(d => !d.Sealed && d.Destination == 0) == true)
+                value = 36;
+            if (value <= 0) continue;
+            if (actor.isHungry() || actor.getHealthRatio() < .5f) continue;
+            OpportunityWorld.Current.PassageOffer(runtime.InstanceId, actor, point,
+                value + (informed ? 18 : 0), Enter);
         }
-        if (best == null) return;
-        bool minerals = best.city != null && Autonomy.SupplyOrders.WantsMaterial(best.city.id, true);
-        bool herbs = best.city != null && Autonomy.SupplyOrders.WantsMaterial(best.city.id, false);
-        int target = 0, fewestSteps = int.MaxValue;
-        foreach (var pair in runtime.Resources)
-        {
-            var node = pair.Value;
-            if (node.Depleted || runtime.Tasks.GetClaimOwner(pair.Key) != 0) continue;
-            var form = new Crafting.NaturalForm(node.Form);
-            int cost = node.EntrySteps;
-            if (form.Valid && (form.Ore ? minerals : herbs)) cost /= 3;
-            if (cost > fewestSteps || cost == fewestSteps && pair.Key >= target) continue;
-            target = pair.Key;
-            fewestSteps = cost;
-        }
-        if (target == 0 && runtime.Layer?.Doors.Any(d => !d.Sealed) != true) return;
-        void Gather(long local)
-        {
-            if (ContinueBuilding(runtime, best, local)) return;
-            if (target == 0 ? !Descend(runtime, local) : !runtime.TryGather(local, target)) runtime.TryWithdraw(local);
-        }
-        // 已在门前的访客可直接交接，避免重新寻路期间原版行为把人带离门口。
-        if (distance > 1) SendVisitor(worlds, runtime, best, point, Gather);
-        else if (worlds.TryEnter(runtime.InstanceId, best) && worlds.TryGetVisitor(best.getID(), out _, out long local))
-            Gather(local);
     }
 }

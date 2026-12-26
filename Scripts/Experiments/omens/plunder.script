@@ -1,0 +1,160 @@
+// 预置同场、工时和需求，领取顺序取气运，是否开战与失守走正式行为。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+Config.setWorldSpeed("x1",false);
+var stats=Read(events,"Evolution");
+bool filming=false;
+bool wounded=false;
+bool retreat=false;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"plunder-"+Guid.NewGuid().ToString("N"));
+var times=new List<float>();
+var samples=new List<object>();
+float beginning=Time.unscaledTime;
+if(filming) System.IO.Directory.CreateDirectory(dir);
+void Focus()
+{
+    if(!filming)return;
+    World.world.console.Hide();
+    ScrollWindow.hideAllEvent(false);
+    Tooltip.hideTooltipNow();
+    Call(manager,"FocusMainWorld");
+    MoveCamera.instance.focusOn(new Vector3(ground.x+.5f,ground.y+.5f,0));
+    MoveCamera.instance.forceZoom(8.5f);
+}
+async Task Capture()
+{
+    var elapsed=Time.unscaledTime-beginning;
+    if(filming&&(times.Count==0||elapsed-times.Last()>=.038f))
+    {
+        Screen.Capture(System.IO.Path.Combine(dir,times.Count.ToString("D5")+".png"));
+        times.Add(elapsed);
+    }
+    await Game.NextFrame();
+}
+async Task Wait(float seconds)
+{
+    if(!filming)return;
+    float until=Time.unscaledTime+seconds;
+    do {await Capture();} while(Time.unscaledTime<until);
+}
+
+Cultiway.Content.Testing.ExperimentScene.Landscape(new Newtonsoft.Json.Linq.JArray(
+    Newtonsoft.Json.Linq.JObject.FromObject(new{area=new[]{ground.x-12,ground.y-12,ground.x+12,ground.y+12},grass=true})));
+var a=Human(ground,2,"程彦");
+var b=Human(World.world.GetTile(ground.x+1,ground.y),2,"云丘");
+var group=new[]{a,b};
+foreach(var participant in group)
+{
+    var actor=participant.Base;
+    actor.setProfession(UnitProfession.Warrior);
+    Learn(participant,"v4.ice_lance");
+    Learn(participant,"v4.fireball");
+    actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("sword_iron"),pActor:actor),actor);
+}
+Config.paused=false;await Frames(12);Config.paused=true;
+for(int index=0;index<group.Length;index++)
+{
+    var actor=group[index].Base;
+    var loc=World.world.GetTile(ground.x+index,ground.y);
+    // 新生时仍会分配性格。等人物首次更新结束后再设置双方的测试偏好。
+    actor.removeTrait("pacifist");
+    actor.removeTrait("honest");
+    actor.addTrait("greedy");
+    actor.addTrait("deceitful");
+    actor.cancelAllBeh();actor.clearAttackTarget();actor.stopMovement();
+    actor.current_position=new Vector2(loc.x+.5f,loc.y+.5f);
+    actor.setCurrentTile(loc);actor.updatePos();
+}
+if(wounded)foreach(var person in group) person.Base.setHealth(Math.Max(1,person.Base.getMaxHealth()*45/100));
+var type=T("OpportunityWorld").GetNestedType("Prize",F);
+object Place(string key)
+{
+    var f=Call(events,"SeedTreasure",ground,Enum.Parse(type,key),2,67);
+    WorldWakanService.SetClean(ground.tile_id,30);
+    for(int j=0;j<13;j++)Call(events,"Nourish",fortune);
+    Check((bool)Read(f,"Ripe"),"成熟");
+    foreach(var e in group)((IDictionary)Read(f,"Helpers"))[e.Base.id]=3;
+    return f;
+}
+Focus();
+await Frames(12);
+var fruit=Place("Fruit");
+await Wait(1.2f);
+double Now()=>World.world.getCurWorldTime();
+Call(events,"Seek",Now());
+int pacts=(int)Read(stats,"Bargains");
+int shared=times.Count;
+await Wait(1.3f);
+Check(pacts==1 && group.All(e=>e.GetItems().Any(i=>i.HasComponent<MaterialLot>())),"合采 "+pacts+" "+Read(fruit,"Left")+" "+string.Join(",",group.Select(z=>z.Base.id+"-"+z.Base.isAdult()+"-"+z.Base.current_tile.tile_id+"-"+z.GetItems().Count()))+" "+string.Join(",",Finder.getUnitsFromChunk(ground,2,23).Select(z=>z.id)));
+Call(events,"Nourish",fortune);
+var vein=Call(events,"SeedTreasure",World.world.GetTile(ground.x,ground.y+1),Enum.Parse(type,"Stone"),4,31);
+var deposit=(WorldTile)Read(vein,"Ground");
+WorldWakanService.SetClean(deposit.tile_id,30);
+for(int j=0;j<12;j++)Call(events,"Nourish",fortune);
+foreach(var e in group)((IDictionary)Read(vein,"Helpers"))[e.Base.id]=3;
+int ready=times.Count;
+await Wait(1.3f);
+Call(events,"Seek",Now());
+var clash=sites.Values.Cast<object>().SingleOrDefault(s=>(long)Read(s,"Lot")>0);
+Check(clash!=null,"未受理争夺 "+Read(vein,"Left")+" "+string.Join(",",group.Select(e=>e.Base.id+" "+e.Base.hasTrait("greedy")+" "+e.Base.hasTrait("pacifist")+" "+e.Base.getHealth()+" "+e.Base.current_tile.tile_id+" "+e.Base.has_attack_target)));
+long id=(long)Read(clash,"Id");
+long holder=(long)Read(clash,"Keeper"),challenger=(long)Read(clash,"Raider");
+int Relation()=> (int)T("OpportunityWorld").GetMethod("Relation",F).Invoke(null,new object[]{holder,challenger});
+var piece=(Entity)Read(clash,"Carried");
+string batch=piece.GetComponent<MaterialLot>().Batch;
+Check(challenger>0&&Relation()==-1&&piece.Tags.Has<TagOccupied>(),"受理");
+if(retreat)
+{
+    var owner=World.world.units.get(holder);
+    var away=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&t.region!=null&&
+        Math.Abs(t.x-deposit.x)+Math.Abs(t.y-deposit.y)>27);
+    owner.current_position=new Vector2(away.x+.5f,away.y+.5f);
+    owner.setCurrentTile(away);owner.updatePos();
+    Call(events,"Seek",Now()+1);
+    Check(Relation()==0&&!sites.Contains(id)&&!piece.Tags.Has<TagOccupied>()&&owner.GetExtend().GetItems().Contains(piece),"带走");
+    return new{holder,challenger,batch,relation=Relation(),owned=true};
+}
+if(!filming){
+var save=await Save();
+await Load(save);
+stats=Read(events,"Evolution");
+clash=sites[id];
+piece=(Entity)Read(clash,"Carried");
+Check(Relation()==-1&&!piece.IsNull&&piece.Tags.Has<TagOccupied>()&&piece.GetComponent<MaterialLot>().Batch==batch,"重载");
+}
+int opening=times.Count;
+double start=Now();
+await Wait(.6f);
+Config.setWorldSpeed("x1",false);
+Config.paused=false;
+int safety=0;
+double end=24;
+int hits=-1;int drops=-1;
+while(Now()-start<end && safety++<6000)
+{
+    if(!sites.Contains(id))end=Math.Min(end,Now()-start+(filming?1.7:.001));
+    if(filming)
+    {
+        var p=World.world.units.get(holder);
+        var q=World.world.units.get(challenger);
+        if(p!=null&&q!=null&&p.isAlive()&&q.isAlive())
+        {
+            var midpoint=(p.current_position+q.current_position)*.5f;
+            MoveCamera.instance.focusOn(new Vector3(midpoint.x,midpoint.y,0));
+            MoveCamera.instance.forceZoom(Math.Max(8.5f,Vector2.Distance(p.current_position,q.current_position)*.65f+4));
+        }
+    }
+    if(hits!=(int)Read(stats,"Blows")||drops!=(int)Read(stats,"Dropped"))
+    {
+        hits=(int)Read(stats,"Blows");drops=(int)Read(stats,"Dropped");
+        samples.Add(new{time=Now()-start,frame=times.Count,hits,drops});
+    }
+    await Capture();
+}
+await Wait(.9f);
+Config.paused=true;
+var owners=piece.IsNull?Array.Empty<long>():new[]{holder,challenger}.Where(k=>World.world.units.get(k)?.GetExtend().GetItems().Contains(piece)==true).ToArray();
+if(filming)System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{shared,ready,opening,times,samples}));
+var result=new{pacts,holder,challenger,batch,owners,previousAlive=World.world.units.get(holder)?.isAlive()==true,takerAlive=World.world.units.get(challenger)?.isAlive()==true,hits=Read(stats,"Blows"),drops=Read(stats,"Dropped"),loot=Read(stats,"Captured"),relation=Relation(),elapsed=Now()-start,locked=!piece.IsNull&&piece.Tags.Has<TagOccupied>()};
+if(filming)return new{result,dir,opening,frames=times.Count,shared,ready,samples};
+Check(result.relation==0&&owners.Length==1&&!result.locked&&(int)result.hits>0,Newtonsoft.Json.JsonConvert.SerializeObject(result));
+return result;

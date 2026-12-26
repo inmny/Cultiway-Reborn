@@ -1,0 +1,29 @@
+var list=(IList)Read(events,"Skies");
+var stats=Read(events,"Evolution");
+var report=new List<object>();
+foreach(string material in new[]{"Water","Nectar","Ice"})
+{
+    string json="{Key:'Trial',Parts:[{Action:'Split',From:-1,Scale:1},{Action:'Arc',From:0,Scale:1},{Action:'Scatter',From:0,Scale:1},{Action:'Pour',Material:'"+material+"',From:0,Scale:1}]}";
+    object Decode(string text)=>Newtonsoft.Json.JsonConvert.DeserializeObject(text,T("OpportunityWorld+Sky"));
+    var sky=Decode(json);
+    Put(sky,"Tile",ground.tile_id);
+    Put(sky,"Start",100d);
+    Put(sky,"Composition",T("OpportunityWorld+Weave").GetMethod("Compile",F).Invoke(null,new object[]{Read(sky,"Plan"),3,8,16,467u}));
+    var copy=Decode(Newtonsoft.Json.JsonConvert.SerializeObject(sky));
+    int mask=material=="Water"?69:material=="Ice"?4:321;
+    for(int i=0;i<24;i++){
+        Check((Vector2)Call(sky,"Landing",i)==(Vector2)Call(copy,"Landing",i),"回读");
+        Check(Convert.ToInt32(Call(copy,"EffectsAt",i))==(128|(i%3==0?1040:i%3==1?40:mask)),"分流");
+        foreach(var action in new[]{"Arc","Scatter","Pour"}){
+            var expected=new[]{"Arc","Scatter","Pour"}[i%3];
+            Check((bool)Call(copy,"Sends",i,Enum.Parse(T("OpportunityWorld+Act"),action))==(expected==action),"发射分支");
+        }
+    }
+    int prior=(int)Read(stats,"Delivered");
+    list.Add(copy);
+    Call(events,"AdvanceSky",103d);
+    int count=(int)Read(stats,"Delivered")-prior;
+    Check(count==24&&list.Count==0,"单次预算");
+    report.Add(new{material,count});
+}
+return report;

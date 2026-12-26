@@ -17,6 +17,8 @@ public static partial class FamilyFarmService
     public const string SaveKey = "cw.family.farms";
     /// <summary>必须经过加工的不可食用原粮。</summary>
     public const string RawGrainId = "Cultiway.RawGrain";
+    /// <summary>每个标准收割工次的基础产量。</summary>
+    internal const int BundleSize = 4;
     /// <summary>本世界已访问的村庄。</summary>
     private static readonly Dictionary<long, FarmState> states = new();
     /// <summary>运行缓存所属的原版世界。</summary>
@@ -70,7 +72,7 @@ public static partial class FamilyFarmService
     }
 
     /// <summary>换世界后丢弃地块、人物和临时加工引用。</summary>
-    public static void Clear() { states.Clear(); works.Clear(); world = null; }
+    public static void Clear() { states.Clear(); works.Clear(); occupants.Clear(); world = null; }
 
     /// <summary>首次读取时从本村存档恢复索引。</summary>
     /// <param name="city">当前世界中的村庄。</param>
@@ -81,7 +83,7 @@ public static partial class FamilyFarmService
         city.data.get(SaveKey, out string json, null);
         var data = json == null ? new FamilyFarmData() : JsonConvert.DeserializeObject<FamilyFarmData>(json);
         if (data == null || !FamilyFarmData.ValidSettings(data.Width, data.Height, data.MaxArea) ||
-            data.Plots == null || data.Grounds == null || data.Retiring == null || data.NextId < 1)
+            data.Crew == null || data.Shifts == null || data.Plots == null || data.Grounds == null || data.Retiring == null || data.NextId < 1)
             throw new InvalidDataException("家庭农田存档无效。");
         state = new FarmState { City = city, Data = data };
         foreach (var plot in data.Plots)
@@ -188,7 +190,8 @@ public static partial class FamilyFarmService
         foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray())
         {
             var actor = World.world.units.get(id);
-            if (actor == null) works.Remove(id);
+            if (actor == null) Forget(id);
+            else if (works[id].Expires < Core.WorldCalendar.Today) Release(actor);
             else if (!actor.isAlive() || actor.city != city || actor.ai.task != ActorTasks.FamilyFarmWork) Release(actor);
         }
         foreach (var actor in city.units)
@@ -233,7 +236,7 @@ public static partial class FamilyFarmService
     /// <param name="city">正在消亡的村庄。</param>
     public static void Remove(City city)
     {
-        foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray()) works.Remove(id);
+        foreach (long id in works.Where(p => p.Value.CityId == city.id).Select(p => p.Key).ToArray()) Forget(id);
         states.Remove(city.id);
     }
 }

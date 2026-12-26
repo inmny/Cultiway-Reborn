@@ -241,6 +241,38 @@ internal sealed partial class SubWorldManager
     internal bool Destroy(long instanceId)
     {
         if (!runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+        if (acceptingOperations && !CanReturnTree(runtime,new HashSet<long>())) return false;
+        return ReleaseTree(runtime);
+    }
+
+    /// <summary>先检查整支的落脚点，防止删掉第一层后才得知第二层无法安置。</summary>
+    private bool CanReturnTree(SubWorldRuntime root, HashSet<long> seen)
+    {
+        if (!seen.Add(root.InstanceId))return false;
+        foreach(var visitor in visitors.Values)
+            if(visitor.Runtime==root && GetLanding(visitor)==null)return false;
+        foreach(var child in runtimes.Values)
+            if(child.Layer?.Parent==root.InstanceId && Alternate(child,root.InstanceId)==null &&
+                !CanReturnTree(child,seen))return false;
+        return true;
+    }
+
+    private SubWorldPassage Alternate(SubWorldRuntime child,long owner)=>
+        child.Layer.Doors.Find(d=>d.Ascending&&!d.Sealed&&d.Destination!=owner &&
+            runtimes.TryGetValue(d.Destination,out var next)&&next.Layer?.Parent==0&&!next.Evacuating &&
+            World.world.buildings.get(next.EntranceId)?.isUsable()==true);
+
+    /// <summary>只迁移共享节点自己的后代。原根下的其他分支仍归原根处理。</summary>
+    private void AnchorBranch(SubWorldRuntime node,SubWorldAnchor anchor)
+    {
+        node.Anchor=anchor;
+        foreach(var child in runtimes.Values)
+            if(child.Layer?.Parent==node.InstanceId)AnchorBranch(child,anchor);
+    }
+
+    private bool ReleaseTree(SubWorldRuntime runtime)
+    {
+        long instanceId=runtime.InstanceId;
         if (acceptingOperations && runtime.Layer != null)
         {
             var children = new List<long>();
@@ -250,28 +282,28 @@ internal sealed partial class SubWorldManager
             {
                 // 两座奇观共用的下层仍有入口时，连同供养归属交给幸存的一端。
                 var space = runtimes[child];
-                var fallback = space.Layer.Doors.Find(d => d.Ascending && !d.Sealed && d.Destination != instanceId &&
-                    runtimes.TryGetValue(d.Destination, out var next) && next.Layer?.Parent == 0 &&
-                    World.world.buildings.get(next.EntranceId)?.isUsable() == true);
+                var fallback = Alternate(space,instanceId);
                 if (fallback == null)
                 {
-                    if (!Destroy(child)) return false;
+                    // 已通过整支落脚点预检，继承本次撤离，原生动物沿用同一安置规则。
+                    if (runtime.Evacuating) space.Evacuating = true;
+                    if (!ReleaseTree(space)) return false;
                     continue;
                 }
                 space.Layer.Parent = fallback.Destination;
                 var host = runtimes[fallback.Destination];
-                foreach (var item in runtimes.Values)
-                    if (item.Layer?.Parent > 0 && item.Anchor.X == runtime.Anchor.X && item.Anchor.Y == runtime.Anchor.Y)
-                        item.Anchor = host.Anchor;
+                AnchorBranch(space,host.Anchor);
             }
         }
         if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
-        if (acceptingOperations && runtime.Layer != null)
+        if (acceptingOperations && runtime.Connections != null)
             foreach (var item in runtimes.Values)
             {
-                if (item.Layer == null) continue;
-                item.Layer.Doors.RemoveAll(d => d.Destination == instanceId);
-                if (item.Layer.Neighbour == instanceId) item.Layer.Neighbour = 0;
+                if (item == runtime || item.Connections == null) continue;
+                foreach (var d in item.Connections.Doors)
+                    if (d.Horizontal && d.Destination == instanceId) Content.OpportunityWorld.Current.Evolution.ClosedLinks++;
+                item.Connections.Doors.RemoveAll(d => d.Destination == instanceId);
+                if (item.Layer?.Neighbour == instanceId) item.Layer.Neighbour = 0;
             }
         if (acceptingOperations) Content.Autonomy.PopulationRegister.DepartDomain(runtime);
         worldViews[instanceId].Destroy();
@@ -301,6 +333,9 @@ internal sealed partial class SubWorldManager
         tickOrder.Clear();
         foreach (SubWorldRuntime runtime in runtimes.Values)
         {
+            if(FocusedInstanceId==runtime.InstanceId || runtime.Combat!=null ||
+                runtime.CommandQueue.Count!=0||runtime.MoveCommandQueue.Count!=0)
+                runtime.Quiet=runtime.Dormant=false;
             runtime.Update(unscaledDeltaTime, parentPaused);
             if (runtime.Clock.HasPendingTick) tickOrder.Add(runtime);
         }
@@ -329,7 +364,7 @@ internal sealed partial class SubWorldManager
                 else runtime.RunTick();
                 if (runtime.AllowsVisitors && visitors.Count > 0 && runtime.Combat == null && runtime.Clock.LocalTime >= runtime.Battle.NextEncounter)
                     Content.SubWorlds.SubWorldSimulation.MeetResidents(this, runtime);
-                Content.SubWorlds.SubWorldSimulation.AdvancePursuit(this, runtime);
+                Content.SubWorlds.SubWorldSimulation.AfterTick(this, runtime);
                 ProcessWithdrawals(runtime);
                 again |= runtime.Clock.HasPendingTick && round + 1 < runtime.Clock.Profile.max_ticks_per_frame;
             }

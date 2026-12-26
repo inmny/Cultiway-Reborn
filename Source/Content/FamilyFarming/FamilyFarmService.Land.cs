@@ -279,7 +279,7 @@ public static partial class FamilyFarmService
         foreach (var tile in plots.ToArray())
         {
             if (done >= limit) break;
-            if (tile == null || tile.Type.farm_field || !tile.Type.can_be_farm || tile.hasBuilding() || tile.isTargeted() ||
+            if (tile == null || tile.Type.farm_field || !tile.Type.can_be_farm || tile.hasBuilding() || FieldBusy(tile) ||
                 !CanFarm(state, tile) || !VillageDutyService.SafeWorkSite(city, tile) || !tile.isSameIsland(city.getTile())) continue;
             MapAction.terraformTop(tile, TopTileLibrary.field);
             if (tile.Type.farm_field) done++;

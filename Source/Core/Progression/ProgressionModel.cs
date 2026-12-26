@@ -222,15 +222,20 @@ public readonly struct ProgressionResolution
     /// <param name="state">判定状态。</param>
     /// <param name="payload">传给后续效果列表的只读判定数据。</param>
     /// <param name="reason">可选的稳定原因键。</param>
-    public ProgressionResolution(ProgressionResolutionState state, object payload = null, string reason = null)
+    public ProgressionResolution(ProgressionResolutionState state, object payload = null, string reason = null, Action settle = null)
     {
         State = state;
         Payload = payload;
         Reason = reason;
+        Settle = settle;
     }
 
     /// <summary>本次判定成功、失败或无进展。</summary>
     public ProgressionResolutionState State { get; }
+
+    /// <summary>仅正式自然尝试兑现判定。查询、授予、同步与无进展不提交。</summary>
+    internal Action Settle { get; }
+    internal ProgressionResolution OnAttempt(Action settle) => new(State, Payload, Reason, settle);
 
     /// <summary>供消耗、结构变换、奖励或失败效果使用的判定数据；没有数据时为 null。</summary>
     public object Payload { get; }
@@ -296,6 +301,10 @@ public readonly struct ProgressionQuery
 
     /// <summary>即时条件、准备阶段和挑战阶段合并后的首个未满足结果。</summary>
     public ProgressionGateResult Gate { get; }
+
+    /// <summary>可进入正式尝试或开始长期准备。观察、计划和执行共用此判断。</summary>
+    public bool CanAttempt => Available && Approaching &&
+        Gate.State is ProgressionGateState.Satisfied or ProgressionGateState.NeedsStart;
 
     /// <summary>创建一份没有候选过渡的查询结果。</summary>
     public static ProgressionQuery None(int currentLevel = -1) =>

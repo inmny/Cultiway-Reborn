@@ -1,0 +1,102 @@
+// 同一存档、人物和地点。只替换正常授境后用于成像的修行语义。事件仍走正式的晋升订阅。
+await Load(@"__SAMPLE__");
+var dir=@"__FILM__";
+bool record=dir.Length>0;
+if(record)System.IO.Directory.CreateDirectory(dir);
+var signs=(IList)Read(events,"Signs");
+var land=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.hasBuilding())
+    .OrderBy(t=>Math.Abs(t.x-121)+Math.Abs(t.y-108)).First();
+Call(manager,"FocusMainWorld");
+Randy.resetSeed(48117);
+var unit=Human(land,0,"照临");
+unit.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{4f,0f,0f,0f,0f,0f,0f,0f});
+var rows=new List<object>();
+var path=Cultiway.Content.Semantics.CultivationSemantics.Path.Sword;
+var arc=Cultiway.Core.Semantics.SkillSemantics.Element.Lightning;
+var trails=new[]{path,arc,Cultiway.Core.Semantics.SkillSemantics.Element.Wood,
+ Cultiway.Content.Semantics.CultivationSemantics.Form.Array,Cultiway.Core.Semantics.SkillSemantics.Element.Fire,
+ Cultiway.Core.Semantics.SkillSemantics.Element.Water,Cultiway.Core.Semantics.SkillSemantics.Element.Earth,
+ Cultiway.Content.Semantics.CultivationSemantics.Craft.Alchemy,Cultiway.Content.Semantics.CultivationSemantics.Craft.Refinement,
+ Cultiway.Content.Semantics.CultivationSemantics.Form.Body,Cultiway.Content.Semantics.CultivationSemantics.Theme.Soul,path};
+bool old=Config.ui_main_hidden;
+try{
+    Config.ui_main_hidden=true;
+    ScrollWindow.hideAllEvent(false);
+    World.world.console.Hide();Tooltip.hideTooltipNow();
+    async Task Film(ActorExtend owner,int step,int code,bool knight=false)
+    {
+        signs.Clear();
+        var change=new Cultiway.Core.Progression.ProgressionCommittedEvent(owner,knight?Cultisyses.Knight:Cultisyses.Xian,
+            "trial",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,step-1,step);
+        typeof(Cultiway.Core.Progression.ProgressionLifecycle).GetMethod("PublishCommitted",F).Invoke(null,new object[]{change});
+        Check(signs.Count==1,"缺少回执 "+code);
+        object sign=signs[0],src=Read(sign,"Source");
+        var parts=(Array)(Read(sign,"Drawing")??Read(sign,"Parts"));
+        var names=parts.Cast<object>().Select(x=>Read(x,"Form").ToString()).ToArray();
+        if (Read(src,"Primary")!=null)
+        {
+            string[] expected={"Blade","Storm","Growth","Circle","Flame","Current","Stone","Vessel","Forge","Body","Spirit","Blade"};
+            if (!knight) {
+                Check(Read(src,"Primary").ToString()==expected[code%100],"主方向 "+code);
+                if (code==211) Check(Read(src,"Secondary").ToString()=="Storm","复合方向");
+                if(step==1||step==3)Check(Read(parts.GetValue(parts.Length-1),"Duty").ToString()==
+                    (step==1?"Foundation":"Shell"),"承托与外壳");
+            } else {
+                if(code==500)Check(Read(src,"Grip")==null,"空手不造武器");
+                else Check((string)Read(src,"Grip")==owner.Base.getWeaponAsset().group_id,"握持类型");
+                if(code==501)Check(((long[])Read(src,"Kin")).Length==1,"血脉端点");
+            }
+        }
+        var eye=MoveCamera.instance;
+        float span=(float)Read(sign,"Span");
+        float x=(float)Read(src,"X"),y=(float)Read(src,"Y");
+        eye.focusOn(new Vector3(x,y+.48f*span,0));eye.forceZoom(Math.Max(10,span*1.24f));
+        await Frames(6);
+        int n=record?90:6;
+        for(int j=0;j<n;j++){
+            Put(sign,"Start",World.world.getCurWorldTime()-(float)Read(sign,"Duration")*j/(double)(n-1));
+            await Game.NextFrame();
+            if(record)Screen.Capture(System.IO.Path.Combine(dir,code+"-"+j.ToString("D3")+".png"));
+        }
+        rows.Add(new{code,x,y,span,names,primary=Read(src,"Primary")?.ToString(),secondary=Read(src,"Secondary")?.ToString(),
+            grip=Read(src,"Grip"),kin=(Read(src,"Kin")as long[])?.Length,n});
+    }
+    for(int level=1;level<=4;level++){
+        Cultisyses.Xian.GrantToRealm(unit,level);
+        for(int i=0;i<trails.Length;i++){
+            if(level!=2&&i>3)continue;
+            var terms=new[]{new Cultiway.Core.Semantics.SemanticContribution(trails[i],8),
+                new Cultiway.Core.Semantics.SemanticContribution(arc,i==11?6:0)};
+            if(level==1)unit.GetComponent<XianBase>().formation.semantics=terms;
+            if(level==2)unit.GetComponent<Jindan>().formation.semantics=terms;
+            if(level==3)unit.GetComponent<Yuanying>().formation.semantics=terms;
+            if(level==4)unit.GetComponent<Yuanshen>().formation.semantics=terms;
+            await Film(unit,level,level*100+i);
+        }
+    }
+    int index=500;
+    foreach(string group in new[]{"","sword","spear","shield","bow","hammer","axe"}){
+        var actor=World.world.units.createNewUnit("human",land,pAdultAge:true,pSpawnWithItems:false);
+        World.world.units.checkContainer();
+        var knight=actor.GetExtend();
+        if(!knight.HasCultisys<Knight>())knight.NewCultisys(Cultisyses.Knight);
+        Cultisyses.Knight.GrantToRealm(knight,Cultisyses.Knight.GetHighestGrantableRealm(0));
+        // 始祖回执专项。只给试验人物预置 9 级，不更改正式解锁上限。
+        knight.GetCultisys<Knight>().level=9;
+        if(group!=""){
+            var weapon=AssetManager.items.list.FirstOrDefault(z=>z.group_id==group&&z.equipment_type==EquipmentType.Weapon);
+            if(weapon==null){index++;continue;}
+            actor.equipment.setItem(World.world.items.generateItem(weapon,pActor:actor),actor);
+        }
+        if(index==501){
+            var child=World.world.units.createNewUnit("human",land.neighbours[0],pAdultAge:true,pSpawnWithItems:false);
+            child.setParent1(actor);World.world.units.checkContainer();
+            Config.paused=false;Game.Resume();
+            await Game.WaitUntil(()=>Finder.getUnitsFromChunk(actor.current_tile,2,36).Take(128).Any(a=>a==child),600);
+            Config.paused=true;
+        }
+        await Film(knight,9,index++,true);
+    }
+    await Frames(3);
+}finally{Config.ui_main_hidden=old;}
+return rows;

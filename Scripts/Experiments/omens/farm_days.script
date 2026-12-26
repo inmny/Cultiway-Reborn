@@ -1,0 +1,48 @@
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(c=>c.units.Count).First();
+var service=T("FamilyFarming.FamilyFarmService");
+object Step(string k,params object[] v)=>service.GetMethod(k,F).Invoke(null,v);
+var state=Step("State",city);
+var actor=city.units.First(a=>a.isAlive()&&a.isAdult());
+var other=city.units.First(a=>a.isAlive()&&a!=actor);
+var tiles=city.zones.SelectMany(z=>z.tiles).Where(t=>t.zone?.city==city && !t.hasBuilding() && !t.isTargeted()
+    && !t.isOnFire() && t.Type.can_be_farm).Take(2).ToList();
+Check(tiles.Count==2,"需要两块空田");
+var till=Enum.Parse(service.GetNestedType("FarmAction",F),"Till");
+var at=tiles[0];
+Check((bool)Step("Claim",actor,at,till,null),"首次领工");
+actor.clearTileTarget();
+Check((bool)Step("FieldBusy",at,null)&&!(bool)Step("Claim",other,at,till,null),"工作独占");
+Step("Release",actor);
+Check(!(bool)Step("FieldBusy",at,null),"取消释放");
+var estimates=new List<double>();
+foreach(var len in new[]{.1f,.4f,6f}){
+    WorldCalendar.SetDaySeconds(len);
+    double close=(double)Step("EstimateDays",actor,actor.current_tile);
+    double far=(double)Step("EstimateDays",actor,at);
+    Check(close==3.75 && far>=close,"工期");
+    estimates.Add(far);
+}
+var totals=new List<int>();
+foreach(var tile in tiles){
+    MapAction.terraformTop(tile,TopTileLibrary.field);
+    Check((bool)Step("Sow",tile,8,1,5),"准备八份作物");
+    var crop=tile.building;
+    int initial=(int)Step("Yield",crop);
+    int sum=0;
+    if(totals.Count==0){
+        for(int i=0;i<8;i++){
+            object[] call={crop,actor,int.MaxValue,1};
+            sum+=(int)Step("Reap",call);
+            Check((int)call[3]==0,"现场工次");
+        }
+    }else{
+        object[] call={crop,null,int.MaxValue,8};
+        sum=(int)Step("Reap",call);
+        Check((int)call[3]==0,"批量工次");
+    }
+    Check(sum>0&&sum==initial,"实收守恒");
+    totals.Add(sum);
+}
+Check(totals[0]==totals[1],"同工同产");
+return new{first=7,last=9,estimates,totals};

@@ -6,7 +6,10 @@ using Cultiway.Const;
 namespace Cultiway.Core.ActorAI;
 
 /// <summary>动作在所属世界的执行反馈。</summary>
-internal enum ActorMoveResult : byte { Arrived, Failed }
+internal enum ActorMoveResult : byte { Arrived, Failed, Interrupted, Yielded }
+
+/// <summary>所属世界在移动、开始工作和交割时复核同一份行程。</summary>
+internal enum TravelState : byte { Travel, Reached, Pause, Release }
 
 /// <summary>世界读写集中在逻辑线程。并行计算只收到从这里摘出的值。</summary>
 internal interface IActorTaskWorld
@@ -47,6 +50,9 @@ internal sealed class ActorTaskRunner
     /// <summary>实机对照可临时切换。正常仅对足够大的搜索批次分派后台计算。</summary>
     internal int ParallelThreshold { get; set; }
     private long sequence;
+    private bool advancing;
+    /// <summary>本空间下次需要查看有序队列的时刻。取消可以提前唤醒，不能推迟其他任务。</summary>
+    private double nextWake = double.PositiveInfinity;
     private double now;
 
     /// <summary>任务结束后通知所在世界继续处理归还、轮休等行为。</summary>
@@ -91,6 +97,10 @@ internal sealed class ActorTaskRunner
     /// <summary>是否正在处理角色的任务。</summary>
     internal bool Owns(long actor) => orders.ContainsKey(actor);
 
+    /// <summary>状态与行程检查使用同一份在途计划。</summary>
+    internal bool Serves(long actor, TaskNeed need) =>
+        orders.TryGetValue(actor, out var order) && order.Plan.Serves(need);
+
     /// <summary>核对角色正执行的任务定义。</summary>
     internal bool IsRunning(long actor, ActorTaskPlan plan) =>
         orders.TryGetValue(actor, out Order order) && order.Plan == plan;
@@ -103,12 +113,24 @@ internal sealed class ActorTaskRunner
     /// <summary>查询岗位当前占用者，空时返回零。</summary>
     internal long GetClaimOwner(long target) => claims.TryGetValue(target, out long owner) ? owner : 0;
 
+    internal void WatchTravel(long actor, Func<TravelState> review) => orders[actor].Review = review;
+
     /// <summary>接收已签发的移动结果，忽略已经取消的旧动作。</summary>
     internal void PostMove(long actor, long version, ActorMoveResult result)
     {
         if (!orders.TryGetValue(actor, out Order order) || order.Version != version || !order.AwaitingMove) return;
         order.AwaitingMove = false;
-        if (result == ActorMoveResult.Failed)
+        if (result == ActorMoveResult.Yielded)
+        {
+            End(order, ActorTaskResult.Cancelled);
+            return;
+        }
+        if (result == ActorMoveResult.Interrupted && order.Review != null)
+        {
+            Schedule(order, now + .5);
+            return;
+        }
+        if (result != ActorMoveResult.Arrived)
         {
             End(order, ActorTaskResult.MoveFailed);
             return;
@@ -141,9 +163,28 @@ internal sealed class ActorTaskRunner
     /// <summary>按逻辑时间收集已就绪任务，分块并行计算，再应用本轮结果。</summary>
     internal void Tick(double time)
     {
+        if (advancing) return;
         now = time;
+        if (time < nextWake) return;
+        advancing = true;
+        try
+        {
+            // 到场、占位和交付可同拍衔接。移动及值守仍需真实回执，由统一预算限制回调重派。
+            int remaining = inputs.Length;
+            for (int wave = 0; wave < 8 && remaining > 0 && ready.Count > 0 && ready.Min.At <= time; wave++)
+                remaining -= AdvanceReady(time, remaining);
+        }
+        finally
+        {
+            nextWake = ready.Count == 0 ? double.PositiveInfinity : ready.Min.At;
+            advancing = false;
+        }
+    }
+
+    private int AdvanceReady(double time, int budget)
+    {
         int count = 0;
-        while (count < inputs.Length && ready.Count > 0)
+        while (count < budget && ready.Count > 0)
         {
             Wake wake = ready.Min;
             if (wake.At > time) break;
@@ -166,6 +207,7 @@ internal sealed class ActorTaskRunner
             if (orders.TryGetValue(input.Actor, out Order order) && order.Version == input.Version)
                 Commit(order, input.Tile, results[i]);
         }
+        return count;
     }
 
     /// <summary>共用同一组线程额度和分块方式计算独立角色的建议。</summary>
@@ -213,6 +255,7 @@ internal sealed class ActorTaskRunner
             items.MoveNext();
             End(items.Current, ActorTaskResult.Cancelled);
         }
+        nextWake = double.PositiveInfinity;
         now = 0;
         LastResult = default;
     }
@@ -230,6 +273,41 @@ internal sealed class ActorTaskRunner
     /// <summary>唯一可以执行动作并写入共享占用的位置。</summary>
     private void Commit(Order order, int tile, ActorTaskAction? action)
     {
+        if (order.Review != null && action.HasValue)
+        {
+            var state = order.Review();
+            if (state == TravelState.Release)
+            {
+                End(order, ActorTaskResult.Cancelled);
+                return;
+            }
+            if (state == TravelState.Pause)
+            {
+                // 放弃未完成工时。只有恢复原地工作后才重新计满一次，不挪用其他任务的时间。
+                if (order.ResumeUntil == 0) order.ResumeUntil = now + 24;
+                if (now >= order.ResumeUntil) { End(order, ActorTaskResult.Cancelled); return; }
+                order.Step = 0;
+                Schedule(order, now + .75);
+                return;
+            }
+            if (order.ResumeUntil > 0)
+            {
+                Testing.ExperimentSession.Current?.Add("move.resumed");
+                order.ResumeUntil = 0;
+            }
+            if (state == TravelState.Travel && action != ActorTaskAction.Travel)
+            {
+                if (++order.Reapproaches > 2) { End(order, ActorTaskResult.TargetUnavailable); return; }
+                order.Step = 0;
+                action = ActorTaskAction.Travel;
+            }
+            if (state == TravelState.Reached && action == ActorTaskAction.Travel)
+            {
+                order.Step = order.Plan[order.Step].Next;
+                Schedule(order, now);
+                return;
+            }
+        }
         switch (action)
         {
             case ActorTaskAction.Claim:
@@ -264,7 +342,7 @@ internal sealed class ActorTaskRunner
                 break;
             case ActorTaskAction.Use:
                 int useTileIndex = order.Plan[order.Step].NeedsTarget ? tile : (int)order.Target;
-                if (!world.TryGetActorTile(order.Actor, out int current) || current != useTileIndex)
+                if (order.Review == null && (!world.TryGetActorTile(order.Actor, out int current) || current != useTileIndex))
                 {
                     End(order, ActorTaskResult.TargetUnavailable);
                     return;
@@ -331,6 +409,7 @@ internal sealed class ActorTaskRunner
         if (order.Scheduled.HasValue) ready.Remove(order.Scheduled.Value);
         var wake = new Wake(at, order.Priority, order.Actor);
         ready.Add(wake);
+        nextWake = Math.Min(nextWake, at);
         order.Scheduled = wake;
     }
 
@@ -346,6 +425,9 @@ internal sealed class ActorTaskRunner
         internal int Step;
         internal Wake? Scheduled;
         internal bool AwaitingMove;
+        internal Func<TravelState> Review;
+        internal double ResumeUntil;
+        internal int Reapproaches;
     }
 
     /// <summary>到期时间相同时先考虑优先级，再按角色编号裁决。</summary>

@@ -5,7 +5,7 @@ namespace Cultiway.Core.Performance;
 
 /// <summary>
 /// 为跨帧模拟阶段恢复本轮时间环境。固定步模式会额外还原一倍速配置，
-/// 原版大步模式则保留当前速度资源，让子系统获得与原版一致的倍率上下文。
+/// 大步保留原版速度资源的呈现选项，执行倍率按本轮实际时长折算。
 /// </summary>
 internal static class SimulationStepContext
 {
@@ -35,10 +35,11 @@ internal static class SimulationStepContext
         map.delta_time = PerformanceSettings.FixedSimulationStepSeconds;
         map.fixed_delta_time = PerformanceSettings.FixedSimulationStepSeconds;
         map._is_paused = paused;
+        // 当前动作读取本轮已获准的时间，不能再乘玩家申请的 ticks。
+        timeScale.multiplier = simulationElapsed / PerformanceSettings.FixedSimulationStepSeconds;
+        timeScale.ticks = 1;
         if (normalizeTimeScale)
         {
-            timeScale.multiplier = 1f;
-            timeScale.ticks = 1;
             timeScale.conway_ticks = 1;
             timeScale.sonic = false;
         }

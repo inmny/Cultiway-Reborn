@@ -1,0 +1,20 @@
+// 用原版的行为倒计时和空动作观测抽签节拍，避免真正制造灾害。
+using System;
+using Cultiway.Core;
+using UnityEngine;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception();
+Config.paused=true;
+var original=WorldCalendar.DaySeconds;
+int draws=0,updates=0,arrivals=0;
+try{
+    var hazard=new WorldBehaviour(new WorldBehaviourAsset{id="disasters",interval=80,interval_random=0,stop_when_world_on_pause=false,action=()=>draws++});
+    var immigration=new WorldBehaviour(new WorldBehaviourAsset{id="migrants",interval=80,interval_random=0,stop_when_world_on_pause=false,action=()=>arrivals++});
+    var ordinary=new WorldBehaviour(new WorldBehaviourAsset{id="survey",interval=80,interval_random=0,stop_when_world_on_pause=false,action=()=>updates++});
+    foreach(float day in new[]{.1f,6f,.4f}){
+        WorldCalendar.SetDaySeconds(day);
+        for(int n=0;n<17;n++){hazard.update(30*day);immigration.update(30*day);}
+        for(int n=0;n<8;n++)ordinary.update(10);
+    }
+    if(draws!=3||updates!=3||arrivals!=3)throw new Exception("日历与普通时钟混用 "+draws+"/"+updates);
+    return new{draws,updates,arrivals};
+}finally{WorldCalendar.SetDaySeconds(original);}

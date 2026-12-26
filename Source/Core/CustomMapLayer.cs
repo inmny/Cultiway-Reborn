@@ -178,6 +178,7 @@ public class CustomMapLayer : MapLayer
             return;
         }
 
+        if (mapMode.publish?.Invoke() == true) SetAllDirty();
         ModClass.I.CustomMapModeManager.UpdateInteractionState(mapMode);
         ModClass.I.CustomMapModeManager.UpdateInteractionAnimation(mapMode);
 

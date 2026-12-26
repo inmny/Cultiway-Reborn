@@ -1,0 +1,249 @@
+// 受控回执与实物投影。录制时用游戏本身的时钟推进，检查模式按相位停帧。
+bool recording=false;
+string captureFolder="";
+var type=T("OpportunityWorld");
+Type Inner(string key)=>type.GetNestedType(key,F);
+object Choice(string kind,string label)=>Enum.Parse(Inner(kind),label);
+var signs=(IList)Read(events,"Signs");
+signs.Clear();
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+int[] selected=Array.Empty<int>();
+var previousHidden=Config.ui_main_hidden;
+if(recording)Config.ui_main_hidden=true;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"signs-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var frames=new List<float>();
+var marks=new List<object>();
+var focus=MoveCamera.instance;
+Config.setWorldSpeed("x1",false);
+Config.paused=true;
+Call(manager,"FocusMainWorld");
+WorldTile Meadow(int dx,int dy)=>World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.hasBuilding()&&!t.Type.mountains&&!t.Type.rocks&&
+    t.neighbours.All(n=>n.Type.ground&&!n.Type.block&&!n.hasBuilding())).OrderBy(t=>Math.Abs(t.x-ground.x-dx)+Math.Abs(t.y-ground.y-dy)).First();
+var smith=Human(ground,3,"沈青玄");
+var sword=Sword(smith);
+Check(smith.EquipArtifact(sword,locked:true,mode:ArtifactEquipMode.Standby,priority:100),"佩器");
+var compose=Inner("Arrangement").GetMethod("Compose",F);
+void Rise(ActorExtend who,int level,int style=0)
+{
+    var evt=new Cultiway.Core.Progression.ProgressionCommittedEvent(who,style==1?Cultisyses.Magic:style==2?Cultisyses.Knight:Cultisyses.Xian,
+        "trial",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,level-1,level);
+    typeof(Cultiway.Core.Progression.ProgressionLifecycle).GetMethod("PublishCommitted",F).Invoke(null,new object[]{evt});
+}
+void Made(Entity item){
+    var evt=new Cultiway.Content.Events.ProductionCompletedEvent(smith,"craft",null,item,ItemLevel.FromValue(27),1);
+    T("Events.ProductionLifecycle").GetMethod("PublishCompleted",F).Invoke(null,new object[]{evt});
+}
+async Task Shot(string name,int index)
+{
+    Check(signs.Count>0,"没有回执 "+name);
+    if(recording)Config.ui_main_hidden=true;
+    if(recording&&selected.Length>0&&!selected.Contains(index)){ signs.Clear();return; }
+    var s=signs[signs.Count-1];
+    var group=signs.Cast<object>().ToArray();
+    if(captureFolder.Length>0)
+    {
+        var save=await Save();
+        System.IO.Directory.Move(save,System.IO.Path.Combine(captureFolder,index.ToString()));
+        signs.Clear();
+        return;
+    }
+    var src=Read(s,"Source");
+    var origin=new Vector2(group.Average(g=>(float)Read(Read(g,"Source"),"X")),
+        group.Average(g=>(float)Read(Read(g,"Source"),"Y")));
+    float span=(float)Read(s,"Radius");
+    float duration=(float)Read(s,"Duration");
+    var plan=(Array)Read(s,"Parts");
+    Call(s,"Validate");
+    var forms=plan.Cast<object>().Select(x=>Read(x,"Form").ToString()).ToArray();
+    float close=Math.Max(9,span*1.11f);
+    if(index==19) close=24;
+    void Camera(float zoom){
+        focus.focusOn(new Vector3(origin.x,origin.y+span*.42f,0));
+        focus.forceZoom(zoom);
+    }
+    bool far=index%3==1||index==12||index==14||index==8;
+    Camera(far?94:close);
+    World.world.console.Hide();Tooltip.hideTooltipNow();
+    await Frames(12);
+    int start=frames.Count;
+    float epoch=Time.unscaledTime;
+    if(recording)
+    {
+        Config.paused=false;
+        while(signs.Contains(s)&&Time.unscaledTime-epoch<duration*1.35f){
+            float u=(float)Call(s,"Phase",World.world.getCurWorldTime());
+            if(far)Camera(Mathf.Lerp(94,close,Mathf.SmoothStep(0,1,(u-.34f)*4)));
+            float t=Time.unscaledTime;
+            if(frames.Count==start||t-frames.Last()>=.039f){
+                Screen.Capture(System.IO.Path.Combine(dir,frames.Count.ToString("D5")+".png"));
+                frames.Add(t);
+            }
+            await Game.NextFrame();
+        }
+        Config.paused=true;
+    }
+    else
+    {
+        foreach(float t in new[]{.19f,.48f,.77f}){
+            Put(s,"Start",World.world.getCurWorldTime()-duration*(double)t);
+            Camera(t<.2f?94:close);
+            Put(s,"Paint",null);
+            await Frames(12);
+            Check(MapBox.isRenderMiniMap()==(t<.2f),"视角 "+name+" "+t+" zoom "+World.world.camera.orthographicSize);
+            Check(Read(s,"Paint")!=null,"视野内无画稿 "+name);
+            Screen.Capture(System.IO.Path.Combine(dir,index.ToString("D2")+"-"+(int)(t*100)+".png"));
+            await Frames(2);
+        }
+    }
+    marks.Add(new{index,name,start,end=frames.Count,sky=group.Max(g=>(long)Read(g,"SkyId")),forms,rank=Read(s,"Strength"),source=Read(src,"Reason").ToString(),
+        x=origin.x,y=origin.y,dragon=Read(src,"Dragon"),materials=((Array)Read(src,"Materials"))?.Length??0});
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"times.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{frames,marks}));
+    signs.Clear();
+}
+ActorExtend Cultivate(WorldTile loc,string name,int root,int rank){
+    var hero=Human(loc,0,name);
+    var traits=new float[8]; traits[root]=4;
+    hero.GetOrAddComponent<ElementRoot>()=new ElementRoot(traits);
+    Cultisyses.Xian.GrantToRealm(hero,rank);
+    return hero;
+}
+var first=Cultivate(Meadow(-35,22),"叶棠",1,1);
+Rise(first,1);
+await Shot("筑基",1);
+var blade=Cultivate(Meadow(3,-33),"谢青崖",0,2);
+Check(blade.EquipArtifact(Sword(blade),locked:true,mode:ArtifactEquipMode.Standby,priority:100),"佩剑");
+Rise(blade,2);
+await Shot("剑修",2);
+var storm=Cultivate(Meadow(-23,-19),"殷照野",6,2);
+Learn(storm,"v4.thunder_might");
+storm.GetOrAddComponent<Jindan>().formation.representative_skill_id="v4.thunder_might";
+Rise(storm,2);
+await Shot("雷修",3);
+var wood=Cultivate(Meadow(21,20),"青桐",1,3);
+Rise(wood,3);
+await Shot("元婴",4);
+var elder=Cultivate(Meadow(35,-18),"白鹤真人",2,4);
+Rise(elder,4);
+await Shot("化神",5);
+var wizard=Human(Meadow(-2,18),0,"星渊");
+if(!wizard.HasCultisys<Magic>())wizard.NewCultisys(Cultisyses.Magic);
+
+wizard.Base.setStatsDirty();wizard.Base.updateStats();
+wizard.GetCultisys<Magic>().spirit=wizard.Base.stats[BaseStatses.MaxSpirit.id];
+var result=Cultisyses.Magic.TryAdvanceNaturally(wizard);
+Check(result.Changed,"魔法晋升 "+result.Reason);
+await Shot("魔法",6);
+var knightBody=World.world.units.createNewUnit("human",Meadow(-20,13),pAdultAge:true);
+World.world.units.checkContainer();
+knightBody.setName("银盾");
+var knight=knightBody.GetExtend();
+if(!knight.HasCultisys<Knight>())knight.NewCultisys(Cultisyses.Knight);
+// 始祖身份由骑士进阶授予。演示最强档的回执不改变正式等级上限。
+Cultisyses.Knight.GrantToRealm(knight,Cultisyses.Knight.GetHighestGrantableRealm(0));
+Rise(knight,9,2);
+await Shot("骑士",7);
+Made(sword);
+await Shot("仙剑",8);
+var design=ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{Shape=ItemShapes.Seal,Atoms=new[]{ArtifactAtoms.CommandSeal,ArtifactAtoms.EarthCore,ArtifactAtoms.MountainPattern,ArtifactAtoms.MagneticIron,ArtifactAtoms.ResonantBronze},Level=ItemLevel.FromValue(27),Name="镇岳"});
+var stamp=ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design),smith.Base.getName());
+smith.AddSpecialItem(stamp);
+Made(stamp);
+await Shot("山河印",9);
+var owner=Human(Meadow(-13,-8),3,"丹阳");
+var actor=owner.Base;
+// 三味入炉，观察剖面与打开的两瓣丹衣。
+var raw = Give(owner,ItemShapes.Lotus, "寒玉莲");
+var blood = Give(owner,ItemShapes.Blood, "妖血", "yao.heart.warbeast");
+var bud = Give(owner,ItemShapes.Herb, "茶芽", "tea.bud");
+var batch = new[]
+{
+    raw,
+    blood,
+    bud
+};
+var recipe = Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(batch);
+var pill = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime(), actor.getName()).AddComponent(new CraftingElixir { elixir_id = recipe.id }).AddTag<TagUncompleted>().Build();
+recipe.Craft(owner, pill, owner, batch);
+Check(pill.HasComponent<Elixir>() && batch.All(i => i.IsNull), "炼制失败");
+Check(signs.Count>0&&Read(Read(signs[0],"Source"),"Materials")!=null,"丹芯缺失");
+await Shot("丹成",10);
+var artisan=Human(Meadow(6,8),2,"墨阵");
+Deploy(artisan,signs);
+await Shot("布阵",11);
+var animal=World.world.units.createNewUnit("snake",Meadow(-22,0),pAdultAge:true);
+World.world.units.checkContainer();
+animal.setName("沧渊蛟");
+var beast=animal.GetExtend();
+Check(YaoAwakeningService.TryAwakenByRain(beast),"开灵");
+await Shot("启灵",12);
+Check(YaoFormPlanService.TryCreateTrueForm(beast,"yao.dragon","yao.dragon.base",
+    new YaoOrganRecord{SlotId=YaoContent.Slots.Surface,OrganId="yao.scale.jiaolong",Rank=2,Origin=YaoOrganOrigin.GodEdited},
+    new YaoOrganRecord{SlotId=YaoContent.Slots.Head,OrganId="yao.horn.thunder",Rank=2,Origin=YaoOrganOrigin.GodEdited}),"化蛟");
+Check(signs.Count>0&&(int)Read(Read(signs[0],"Source"),"Dragon")!=0,"形态回执");
+await Shot("化蛟",13);
+var founder=Human(Meadow(-34,4),3,"明渊");
+var sect=WorldboxGame.I.Sects.newObject();
+sect.Setup(founder.Base);
+if(sect.GetResidenceTile()==null)sect.data.ResidenceTileID=founder.Base.current_tile.tile_id;
+await Shot("开山",14);
+for (int i=0;i<14;i++) sect.JoinSect(Human(founder.Base.current_tile,1,"弟子"+i).Base);
+Config.paused=false;
+await Game.WaitUntil(()=>sect.countUnits()>=12,360);
+Config.paused=true;
+WorldboxGame.I.Sects.beginChecksUnits();
+Check(sect.countUnits()>=12,"门人未入册 "+sect.countUnits());
+for(int i=0;i<3;i++){
+    Put(events,"SignMonth",-100L);Call(events,"AdvanceSigns");
+}
+await Shot("兴盛",15);
+Check(sect.LeaveSect(founder.Base)&&sect.GetLeaderActor()!=null,"传位");
+await Shot("传承",151);
+sect.triggerOnRemoveObject();WorldboxGame.I.Sects.removeObject(sect);
+await Shot("覆灭",16);
+
+// 锁定结构后换材质和动作。跨地域比较始终保留同一颗种子。
+var pair=Meadow(23,-30);
+object Proposal(int seed,WorldTile tile,ActorExtend witness=null){
+    var origin=Activator.CreateInstance(Inner("Origin"));
+    Put(origin,"Form",Choice("Icon",witness==null?"Flower":"Seal"));
+    Put(origin,"Name","青莲");
+    Put(origin,"Owner",(witness??first).Base.id);
+    Put(origin,"Rank",3); Put(origin,"Element",witness==null?1:3);
+    Put(origin,"Seed",seed);
+    Put(origin,"X",tile.x+.5f); Put(origin,"Y",tile.y+.5f);
+    return Call(events,"Show",origin,World.world.getCurWorldTime());
+}
+var flower=Proposal(771,pair);
+var original=(Array)Read(flower,"Parts");
+await Shot("青莲原形",17);
+var frost=Proposal(771,pair);
+var ice=(Array)compose.Invoke(null,new object[]{Read(frost,"Source"),400,3,5,original});
+for(int i=0;i<ice.Length;i++){
+    object part=ice.GetValue(i);
+    Put(part,"Surface",Choice("Patina",i%2==0?"Frost":"Astral"));
+    Put(part,"Motion",Choice("Gesture","Gather"));
+    ice.SetValue(part,i);
+}
+Put(frost,"Parts",ice);
+await Shot("锁定形体",171);
+var b=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&t.tile_id%27==0&&t.x>25&&t.y>25&&t.x<MapBox.width-25&&t.y<MapBox.height-25)
+    .Select(t=>new{tile=t,basin=Call(events,"InspectSky",t,fortune)}).OrderByDescending(o=>Convert.ToDouble(Read(o.basin,"Water"))).First();
+var delta=Proposal(771,b.tile);
+Check(!Read(Read(delta,"Source"),"Wet").Equals(Read(Read(flower,"Source"),"Wet")),"水陆差异");
+await Shot("沿岸",18);
+var trends=Read(events,"Evolution");
+Put(trends,"Charge",2d);Put(trends,"LastSky",-200L);
+fortune.Heaven.Drawn=0;
+fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+fortune.Land(pair).Stock.Value=fortune.Land(pair).Stock.Capacity;
+Proposal(451,pair);
+var secondSite=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&
+    Math.Abs(t.x-pair.x)>=16&&Math.Abs(t.x-pair.x)<=26&&Math.Abs(t.y-pair.y)<8)
+    .OrderBy(t=>Math.Abs(t.x-pair.x-21)+Math.Abs(t.y-pair.y)).First();
+fortune.Land(secondSite).Stock.Value=fortune.Land(secondSite).Stock.Capacity;
+Proposal(452,secondSite,blade);
+Check(signs.Count==2,"同屏");
+await Shot("同地响应",19);
+Config.ui_main_hidden=previousHidden;
+return new{dir,marks};

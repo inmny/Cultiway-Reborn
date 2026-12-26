@@ -1,0 +1,78 @@
+// 在同一个入口给两岸放置真实的矿体与药材。只改变城市需求，不指定人物的路线或任务。
+await Load(@"__SAMPLE__");
+WorldCalendar.SetDaySeconds(6);
+var roots=((IEnumerable)Read(manager,"Worlds")).Cast<object>().Where(w=>Read(w,"Layer")!=null&&
+    (long)Read(w,"EntranceId")>0&&((IDictionary)Read(w,"Resources")).Count>0).OrderBy(w=>(long)Read(w,"InstanceId")).ToArray();
+Check(roots.Length>=2,"样本缺少两个可用空间");
+var a=roots[0];var b=roots[1];
+long first=(long)Read(a,"InstanceId"),second=(long)Read(b,"InstanceId");
+var tile=World.world.buildings.get((long)Read(a,"EntranceId")).current_tile;
+var member=Human(World.world.GetTile(tile.x,tile.y-1),XianLevels.Jindan,"闻溪");
+member.Base.joinCity(World.world.cities.list.First());
+long who=member.Base.id;
+IEnumerable<object> Nodes(object space)=>((IDictionary)Read(space,"Resources")).Values.Cast<object>();
+int Left(object space)=>Nodes(space).Count(x=>!(bool)Read(x,"Depleted"));
+var make=T("Crafting.NaturalForm").GetMethod("Create",F);
+void Prepare(object space,bool mineral){
+    foreach(var node in Nodes(space)){
+        Put(node,"Form",Read(make.Invoke(null,new object[]{mineral,1,1,1,1,1,1}),"Code"));
+        Put(node,"RelicNode",0);
+        Put(node,"Depleted",false);
+    }
+}
+Prepare(a,false);Prepare(b,true);
+// 新人物到下个区块批次才可被感知。暂时停用入口，避免在分支前接单。
+var clock=Read(a,"Clock");
+Call(clock,"SetPaused",true);
+Config.paused=false;
+Game.Resume();
+await Game.WaitUntil(()=>Finder.getUnitsFromChunk(tile,3,30).Any(x=>x.id==who),600);
+Config.paused=true;
+Call(clock,"SetPaused",false);
+Check(Finder.getUnitsFromChunk(tile,3,30).Contains(member.Base),"角色未进入地表区块");
+var connect=T("SubWorlds.SubWorldSimulation").GetMethod("ConnectRifts",F);
+connect.Invoke(null,new object[]{manager,(Func<object,bool>)(w=>w==a||w==b),(Action<object>)(w=>{})});
+Check(((IDictionary)Read(Read(a,"Connections"),"Reports")).Contains(who),"入口未传播");
+string fork=await Save();
+// 同一个入口的近身受理必须先在原世界支付，再登记访客。拒绝时不能消费候选。
+long sequence=Qiyun.Read(member,out _).Sequence;
+var pay=(Action)Call(new Fortune(member,FortuneUse.Discovery),"Payment",false);
+Check(!(bool)Call(manager,"AdmitVisitor",-1L,member.Base,pay)&&Qiyun.Read(member,out _).Sequence==sequence,
+    "未受理的入口消耗了机会");
+Check((bool)Call(manager,"AdmitVisitor",first,member.Base,pay)&&Qiyun.Read(member,out _).Sequence==sequence+1&&
+    ((IDictionary)Read(manager,"visitors")).Contains(who),"入场结算未在原场地完成");
+var samples=new List<object>();
+foreach(bool remote in new[]{false,true}){
+    await Load(fork);
+    a=Call(manager,"Get",first);b=Call(manager,"Get",second);
+    int near=Left(a),far=Left(b);
+    var ev=Read(events,"Evolution");
+    int imports=(int)Read(ev,"Imports");
+    var actor=World.world.units.get(who);
+    var support=Activator.CreateInstance(T("OpportunityWorld").GetNestedType("Destiny",F),true);
+    Put(support,"Credit",2d);Put(support,"Until",fortune.Month+120);
+    ((IDictionary)Read(events,"Chosen"))[who]=support;
+    Check(Call(events,"PracticeSupport",actor.GetExtend())!=null,"出门前权益不可用");
+    T("Autonomy.SupplyOrders").GetMethod("Request",F).Invoke(null,new object[]{actor.GetExtend(),!remote,remote});
+    var visitors=(IDictionary)Read(manager,"visitors");
+    double start=World.world.getCurWorldTime();
+    var trace=new List<long>();
+    Game.Resume();Config.paused=false;
+    for(int i=0;i<3600;i++){
+        await Game.NextFrame();
+        if(visitors.Contains(who)){
+            Check(Call(events,"PracticeSupport",actor.GetExtend())==null,"离场仍可动用主图支援");
+            long id=(long)Read(Read(visitors[who],"Runtime"),"InstanceId");
+            if(trace.Count==0||trace.Last()!=id)trace.Add(id);
+        }else if(trace.Count>0)break;
+        if(World.world.getCurWorldTime()-start>=48)break;
+    }
+    Config.paused=true;
+    Check(Call(events,"PracticeSupport",actor.GetExtend())!=null,"返乡后权益未恢复");
+    int imported=(int)Read(ev,"Imports")-imports;
+    samples.Add(new{remote,near,far,trace,imported,here=Left(a),there=Left(b),back=!visitors.Contains(who)});
+    Check(trace.Count>0&&trace[0]==first&&!visitors.Contains(who)&&actor.isAlive(),"未完成往返 "+Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+    Check(remote?trace.Contains(second)&&imported==1&&Left(b)==far-1:!trace.Contains(second)&&Left(a)==near-1,
+        "采集地点不符合需求 "+Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+}
+return Newtonsoft.Json.JsonConvert.SerializeObject(samples);

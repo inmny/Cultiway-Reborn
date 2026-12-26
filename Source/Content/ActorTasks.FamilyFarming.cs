@@ -17,8 +17,6 @@ public partial class ActorTasks
         FamilyFarmWork.cancellable_by_reproduction = true;
         FamilyFarmWork.setIcon("ui/Icons/citizen_jobs/iconCitizenJobFarmer");
         FamilyFarmWork.addBeh(new BehPrepareFamilyFarm());
-        FamilyFarmWork.addBeh(new BehGoToFamilyFarm());
-        for (int n = 0; n < 2; n++) FamilyFarmWork.addBeh(new BehAnimateFamilyFarm());
         FamilyFarmWork.addBeh(new BehCompleteFamilyFarm());
     }
 }

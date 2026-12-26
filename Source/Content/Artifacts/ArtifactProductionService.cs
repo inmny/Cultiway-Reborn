@@ -35,17 +35,35 @@ public static class ArtifactProductionService
         Entity product)
     {
         ArtifactProductionResultEvent evt = new(producer, process, recipe, product);
+        using var scope = new FortuneAction.Binding(evt.Action);
         ArtifactAbilityDispatcher.Dispatch(producer.E, evt);
         return evt;
     }
 
+    /// <summary>已知最终品级区间后才决定精制。满品、负溢出及无差异配方不申请偏转。</summary>
+    internal static ItemLevel Grade(ArtifactProductionResultEvent result, int value)
+    {
+        var initial = ItemLevel.FromValue(value);
+        var improved = ItemLevel.FromValue(value + 1);
+        if ((int)initial == (int)improved) return initial;
+        using var scope = new FortuneAction.Binding(result.Action);
+        return Fortune.Chance(result.Producer, FortuneUse.Craft, .1) ? improved : initial;
+    }
+
+    /// <summary>批次产量使用与品质同一份额度。</summary>
+    internal static int BatchOutput(ArtifactProductionResultEvent result)
+    {
+        using var scope = new FortuneAction.Binding(result.Action);
+        return ResolveOutputCount(result.Producer, result.YieldMultiplier);
+    }
+
     /// <summary>把连续产量倍率解析为本次实际产出数；小数部分按概率产生额外一件。</summary>
-    public static int ResolveOutputCount(float yieldMultiplier)
+    public static int ResolveOutputCount(ActorExtend producer, float yieldMultiplier)
     {
         float normalized = Mathf.Clamp(yieldMultiplier, 1f, 16f);
         int count = Mathf.FloorToInt(normalized);
         float remainder = normalized - count;
-        return remainder > 0f && Randy.randomChance(remainder) ? count + 1 : count;
+        return remainder > 0f && Fortune.Chance(producer, FortuneUse.Craft, remainder) ? count + 1 : count;
     }
 
     /// <summary>复制已定型成品，并修复实体自引用组件。</summary>

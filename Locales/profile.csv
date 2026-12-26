@@ -460,3 +460,51 @@ Cultiway.Inspect.RecoverDevice,取回器物,Recover device
 Cultiway.Inspect.LeaveBody,原地值守 · 同阵营可取,Stand guard for faction
 Cultiway.Inspect.NearBody,机架四格内,Within 4 tiles
 Cultiway.Inspect.NearCore,阵眼四格内,Within 4 tiles
+
+cultiway_fortune_layer,望气,Fortune
+cultiway_fortune_layer_description,青为平野地运，金为灵脉，紫为城运。越亮越充盈。,Jade shows land · gold shows veins · violet shows towns. Brighter means fuller.
+Cultiway.Profile.Fortune,气运,Fortune
+Cultiway.Profile.FortuneBorn,命数 {0:0} · 厄运 {1:0.#},Potential {0:0} · Burden {1:0.#}
+Cultiway.Profile.FortuneSources,天地与庇护,Local reserves
+Cultiway.Profile.FortuneSourceValues,天 {0:0%} · 地 {1:0%} · 人 {2:0%},Sky {0:0%} · Land {1:0%} · Group {2:0%}
+Cultiway.Profile.FortuneLast,近来运程,Last turn
+Cultiway.Profile.FortuneNone,尚无转折,None recorded
+Cultiway.Profile.FortuneChange,{0}年 · {1} · {2:+0.#;-0.#;0},Y{0} · {1} · {2:+0.#;-0.#;0}
+Cultiway.Profile.FortuneAsk,借地祈福,Seek a blessing
+Cultiway.Profile.FortuneOffer,每月一次 · 最多借取十点地运,Once a month · up to 10 local points
+Cultiway.Profile.FortunePractice,修行,Practice
+Cultiway.Profile.FortuneBreakthrough,破境,Breakthrough
+Cultiway.Profile.FortuneStudy,悟道,Study
+Cultiway.Profile.FortuneCraft,制作,Crafting
+Cultiway.Profile.FortuneDefense,交锋,Combat
+Cultiway.Profile.FortuneSurvival,避劫,Survival
+Cultiway.Profile.FortuneContest,争机,Contest
+Cultiway.Profile.FortuneInherit,认主,Recognition
+Cultiway.Profile.Mandate,天命,Mandate
+Cultiway.Profile.MandateBorn,应运而生,Born under an omen
+Cultiway.Profile.MandateDetail,天地余泽 {0:0.#} · 余 {1} 月,Favor {0:0.#} · {1} months left
+Cultiway.Profile.FortuneBlood,血脉,Bloodline
+Cultiway.Profile.FortuneGrowth,繁育,Growth
+Cultiway.Profile.FortuneDiscovery,发现,Discovery
+Cultiway.Profile.FortuneBlessing,祈福,Blessing
+Cultiway.Profile.FortuneUsed,已祈福 · 一个月后可再借,Blessed · available next month
+Cultiway.Profile.FortuneFull,气运已满,Fortune is full
+Cultiway.Profile.FortuneDry,当地暂无可借地运,No reserve here
+
+Cultiway.Profile.MandateRoute,{0} · 余泽 {1:0.#} · {2}月,{0} · Favor {1:0.#} · {2}mo
+Cultiway.Profile.MandateWork,应命,Service
+Cultiway.Profile.MandateWorkDetail,功绩 {0} · 晋境 {1} · 受助 {2:0.#},Merit {0} · Rises {1} · Aid {2:0.#}
+Cultiway.Profile.MandateCandidate,应运待选,Under consideration
+Cultiway.Profile.MandateCandidateDetail,{0} · 功绩 {1},{0} · Merit {1}
+Cultiway.Profile.MandateDeeds,乡里功绩,Local merit
+Cultiway.Profile.MandateDeedsDetail,上次记功时累计 {0},Merit at last review {0}
+Cultiway.Profile.FortuneTrail,机缘 · 传信与距离,Clues · source and range
+Cultiway.Profile.FortuneSeen,亲见,Seen
+Cultiway.Profile.FortuneHeard,听闻,Reported
+Cultiway.Profile.FortuneGate,异界入口,Passage
+Cultiway.Profile.FortuneReaction,应变,Reaction
+Cultiway.Profile.PracticePlan,修行筹备,Practice
+Cultiway.Profile.PracticeReady,可冲关,Ready
+Cultiway.Profile.PracticeMissing,尚缺灵气 {0:0.#},Energy needed {0:0.#}
+Cultiway.Profile.PracticeWaiting,静候关隘,Awaiting conditions
+Cultiway.Profile.PracticeCosts,{0} · 吐纳受助 {1:0.##},{0} · Training aid {1:0.##}

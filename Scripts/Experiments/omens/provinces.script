@@ -1,0 +1,60 @@
+// 同一生成模板下保存四种独立起点，全程不写时代标志。
+var rows=new List<object>();
+foreach(string group in new[]{"a","b","c","d"})
+{
+    var previous=World.world.map_stats;
+    Config.customMapSize="small";
+    Config.current_map_template="continent";
+    Randy.resetSeed(41731);
+    Config.paused=false;
+    World.world.generateNewMap();
+    await Game.WaitUntil(()=>World.world.map_stats!=previous&&!SmoothLoader.isLoading()&&WorldboxGame.I.SpiritVeins.IsReady,3600);
+    await Frames(30);
+    Config.paused=true;
+    events=T("OpportunityWorld").GetProperty("Current",F).GetValue(null);
+    fortune=FortuneWorld.Current;
+    manager=Read(Cultiway.ModClass.I,"SubWorldManager");
+    var tiles=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.hasBuilding()&&!t.Type.mountains&&!t.Type.rocks&&t.zone.city==null)
+        .OrderBy(t=>Math.Abs(t.x-MapBox.width/2)+Math.Abs(t.y-MapBox.height/2)).ToArray();
+    var start=tiles.First(t=>t.neighbours.All(n=>n.Type.ground&&!n.Type.block));
+    var scene=new Cultiway.Content.Testing.ExperimentScene();
+    int masters=group=="b"?20:group=="c"?12:group=="d"?6:1;
+    var groups=new Newtonsoft.Json.Linq.JArray();
+    groups.Add(Newtonsoft.Json.Linq.JObject.FromObject(new{name="修士",count=masters,city="new",x=start.x,y=start.y,realm=group=="a"?1:3,book=true}));
+    groups.Add(Newtonsoft.Json.Linq.JObject.FromObject(new{name="乡民",count=32-masters,city=masters==1?"修士":"修士1",x=start.x,y=start.y}));
+    scene.Populate(groups);
+    World.world.units.checkContainer();
+    var people=scene.People.Values.Select(id=>World.world.units.get(id)).ToArray();
+    if(group=="c"){
+        for(int i=0;i<2;i++){
+            var sect=WorldboxGame.I.Sects.newObject();
+            sect.Setup(people[i*6]);
+            for(int j=1;j<6;j++)people[i*6+j].GetExtend().SetSect(sect);
+        }
+        WorldboxGame.I.Sects.checkLists();
+        var legal=T("SubWorlds.SubWorldSimulation").GetMethod("CanOpenNaturalSite",F);
+        for(int i=0;i<3;i++){
+            var loc=tiles.Skip(i*120).First(t=>(bool)legal.Invoke(null,new object[]{manager,t,Cultiway.Content.Buildings.CloudSpring}));
+            var master=Human(loc,3,"旧主"+i);
+            master.Base.stats[strings.S.lifespan]=1;
+            Sword(master);
+            var site=Call(events,"Deposit",master,true);
+            Call(master.Base,"die",false,AttackType.Age,true,false);
+            Put(site,"Charge",1d);
+            Call(events,"OpenReady",manager,World.world.getCurWorldTime());
+        }
+    }
+    if(group=="d"){
+        foreach(var s in WorldboxGame.I.SpiritVeins.Sections)
+        {
+            s.GetType().GetProperty("CurrentAmount",F).SetValue(s,s.Capacity*.04f);
+            s.GetType().GetProperty("Purity",F).SetValue(s,.14f);
+            s.GetType().GetProperty("Patency",F).SetValue(s,.28f);
+        }
+        foreach(var tile in tiles){WorldWakanService.WithdrawClean(tile.tile_id,10000);WorldWakanService.AddDirty(tile.tile_id,25);}
+        for(int i=0;i<24;i++)Call(Human(tiles[i*4],1,"战殁"+i).Base,"die",false,AttackType.Age,true,false);
+    }
+    await Frames(5);
+    rows.Add(new{group,masters,size=MapBox.width,veins=WorldboxGame.I.SpiritVeins.Sections.Count,rooms=Read(Read(Cultiway.ModClass.I,"SubWorldManager"),"Count"),input=await Save()});
+}
+return rows;

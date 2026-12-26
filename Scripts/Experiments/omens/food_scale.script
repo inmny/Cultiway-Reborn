@@ -1,0 +1,44 @@
+// 名册沿用 sky_population 同档的构造方式，只比较本地供给核算。禁用后台写入和真实补员。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+int actors=World.world.units.Count;
+var model=city.units.First(a=>a.isAlive()&&a.subspecies!=null);
+var now=World.world.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var results=new List<object>();
+foreach(var (size,groups) in new[]{(100,1),(100000000,1),(100000000,512)})
+{
+    var residents=Enumerable.Range(0,groups).Select(i=>new{People=size/groups+(i<size%groups?1:0),Year=WorldCalendar.Year(now)-28-i%8,Subspecies=model.subspecies.id,Species=model.asset.id,Lifespan=150,Adult=15,Nutrition=100d}).ToArray();
+    city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Residents=residents,Month=month}));
+    Record("Clear");
+    var ledger=Record("Local",city);
+    Check((int)Record("Count",city)==size,"城册载入");
+    double goal=(double)Record("MonthlyFood",city);
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    for(int i=0;i<1000;i++)Record("MonthlyFood",city);
+    watch.Stop();
+    int year=WorldCalendar.Year(now);
+    var serial=(Array)Record("Plan",ledger,year,false);
+    var planning=System.Diagnostics.Stopwatch.StartNew();
+    var parallel=(Array)Record("Plan",ledger,year,true);
+    planning.Stop();
+    Check(serial.Length==parallel.Length&&serial.Length==groups,"展开了同质人口段");
+    for(int i=0;i<groups;i++)
+    foreach(string k in new[]{"Labour","Students","Births"})
+        Check(Equals(Read(serial.GetValue(i),k),Read(parallel.GetValue(i),k)),"串并行不一致 "+k);
+    int labour=parallel.Cast<object>().Sum(row=>(int)Read(row,"Labour"));
+    Check(labour==size,"成年劳动人数");
+    Record("Feed",null,ledger);
+    var packed=(string)Record("Encode",ledger);
+    var restored=Record("Decode",packed);
+    var population=((IList)Read(restored,"Residents")).Cast<object>().Sum(r=>(int)Read(r,"People"));
+    Check(population==size,"人数回读");
+    int bytes=System.Text.Encoding.UTF8.GetByteCount(packed);
+    var row=((IList)Read(ledger,"Residents"))[0];
+    var after=Convert.ToDouble(Read(row,"Nutrition"));
+    Check(after==100-4*model.subspecies.getMetabolicRate()&&World.world.units.Count==actors,"四次代谢或错误显化");
+    results.Add(new{size,groups,planMs=planning.Elapsed.TotalMilliseconds,goal,after,actors,labour,bytes,ms=watch.Elapsed.TotalMilliseconds});
+}
+return results;

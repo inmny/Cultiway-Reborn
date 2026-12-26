@@ -1,0 +1,49 @@
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+CultibookAsset Copy(string title,int index)=>library.AddDynamic(new CultibookAsset{Name=title,FinalStats=new BaseStats(),id="volume."+master.Base.id+"."+index});
+var root=Copy("澄江录",1);
+var fork=Copy("沧浪剑谱",2);
+var child=Copy("听潮诀",3);
+var author=Human(ground,2,"关望川");
+void Revise(CultibookAsset book,CultibookAsset parent)
+{
+    author.Master(book,100);
+    T("HistoryFacts").GetMethod("Teaching",F).Invoke(null,new object[]{author.Base,book.id,book.Name,parent?.id,parent?.Name});
+}
+Revise(root,null);Revise(fork,root);Revise(child,fork);
+var editions=(IDictionary)Read(events,"Editions");
+var branch=editions[child.id];
+Check((int)Read(branch,"Depth")==2&&(string)Read(branch,"Parent")==fork.id&&(string)Read(branch,"Root")==root.id,"祖源");
+double Score()=>Convert.ToDouble(Call(events,"Affinity",ground,child.id));
+var initial=Score();
+for(int i=0;i<5;i++){
+    var student=Human(ground,1,"弟子"+i);
+    student.Master(child,25);
+    var same=Score();student.Master(child,25);
+    Check(Score()==same,"重复教学");
+    student.DeMaster(child);
+}
+var influence=Score();
+Check(influence>initial&&((Array)Read(events,"Beacons")).Length>0,"学派兴盛");
+Put(site,"Book",child.id);Put(site,"Mastery",80f);
+author.DeMaster(child);
+library.RecycleUnknownAssets();
+Check(library.get(child.id)==child,"本子仍在");
+fortune.Month+=361;Call(events,"Month",fortune);
+Check((bool)Read(branch,"Quiet")&&Score()==0,"沉寂");
+var heir=Human(World.world.GetTile(door.x,door.y-1),2,"陆遥");
+var visitors=(IDictionary)Read(manager,"visitors");
+Check((bool)Call(manager,"TryEnter",(long)Read(site,"Space"),heir.Base),"入府");
+var body=(Entity)Read(visitors[heir.Base.id],"Local");
+body.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",(int)Read(site,"Core"));
+((IDictionary)Read(site,"Effort"))[heir.Base.id]=5d;
+((IList)Read(site,"Present")).Add(heir);
+Call(events,"Resolve",site);
+var mastery=heir.GetMaster(child);
+Check(mastery==40&&!(bool)Read(branch,"Quiet"),"复兴 "+mastery);
+long actor=heir.Base.id;
+var samples=await Save();await Load(samples);
+editions=(IDictionary)Read(events,"Editions");
+branch=editions[child.id];
+Check((string)Read(branch,"Root")==root.id&&(int)Read(branch,"Depth")==2&&!(bool)Read(branch,"Quiet"),"读档");
+Check(World.world.units.get(actor).GetExtend().GetMaster(library.get(child.id))==40,"重载功法");
+return new {initial,influence,mastery,depth=Read(branch,"Depth"),root=Read(branch,"Root"),samples};

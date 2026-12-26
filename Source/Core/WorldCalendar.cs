@@ -10,6 +10,11 @@ namespace Cultiway.Core;
 /// <summary>按每次日长调整的实际生效时刻累计日期，保留已有年龄和作物月龄。</summary>
 public static class WorldCalendar
 {
+    /// <summary>每月可安排的标准工次。日历结算和世界推进共用同一上界。</summary>
+    internal const int ShiftsPerMonth = 8;
+    /// <summary>一个标准工次占用的日数。</summary>
+    internal const double ShiftDays = 30d / ShiftsPerMonth;
+
     /// <summary>最初启用日历的历史时刻。</summary>
     public const string StartKey = "cw.calendar.start";
     /// <summary>曾采用每日一百二十秒的历史时刻。</summary>
@@ -136,10 +141,23 @@ public static class WorldCalendar
 
     /// <summary>把原始时刻换算为当前日长下的日历秒。</summary>
     /// <param name="timestamp">原始世界时间戳。</param>
-    public static double CalendarTime(double timestamp) { Load(); return DaysAt(timestamp) * DaySeconds; }
+    public static double CalendarTime(double timestamp) => DayAt(timestamp) * DaySeconds;
+
+    /// <summary>在已记录的日长分段中换算连续日期，允许使用本步内的实际接触时刻。</summary>
+    /// <param name="timestamp">世界秒。</param>
+    public static double DayAt(double timestamp) { Load(); return DaysAt(timestamp); }
 
     /// <summary>从日长历史取得连续日期，供可跨日长与读档的工序排期。</summary>
-    internal static double Today => CalendarTime(World.world.getCurWorldTime()) / DaySeconds;
+    internal static double Today => DayAt(World.world.getCurWorldTime());
+
+    /// <summary>使用同一份分段日历计算本次推进的起止日，读档时由存储的世界时间恢复相位。</summary>
+    /// <param name="start">推进前的世界秒。</param>
+    /// <param name="elapsed">本次经过的模拟秒。</param>
+    internal static CalendarInterval Interval(double start, double elapsed)
+    {
+        Load();
+        return new CalendarInterval(DaysAt(start), DaysAt(start + elapsed));
+    }
 
     /// <summary>跨越日长调整的连续月份编号，按存档时间直接恢复月结相位。</summary>
     internal static long MonthIndex(double timestamp)

@@ -1,0 +1,23 @@
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+
+var service=T("FamilyFarming.FamilyFarmService");
+object Step(string method,params object[] values)=>service.GetMethod(method,F).Invoke(null,values);
+var state=Step("State",city);
+var data=(Cultiway.Content.FamilyFarming.FamilyFarmData)Read(state,"Data");
+data.Crew.Clear();data.Shifts.Clear();
+var ids=city.units.Take(3).Select(x=>x.id).OrderBy(x=>x).ToArray();
+foreach(var id in ids)data.Crew.Add(id);
+Step("SettleCrew",state,10L);
+Check(data.Crew.SetEquals(ids.Take(1))&&data.Shifts.Count==2&&data.Shifts[ids[0]]==8&&data.Shifts[ids[1]]==2,"整工和余工");
+Step("SettleCrew",state,0L);
+Check(data.Shifts.Count==2&&data.Shifts[ids[0]]==8,"重复结算");
+var clock=T("Crafting.Workload");
+double days=(double)clock.GetField("ShiftDays",F).GetRawConstantValue();
+Check(days*8==30,"月工次");
+var season=T("FamilyFarming.FarmSeasonRules");
+bool Ripe(int m)=>(bool)season.GetMethod("CanHarvest",F).Invoke(null,new object[]{2,7d,m});
+Check(Ripe(5)&&Ripe(6)&&!Ripe(7),"季节窗口");
+var restored=Newtonsoft.Json.JsonConvert.DeserializeObject<Cultiway.Content.FamilyFarming.FamilyFarmData>(Newtonsoft.Json.JsonConvert.SerializeObject(data));
+Check(restored.Shifts[ids[1]]==2&&restored.Crew.Count==1,"交接");
+return new{days,workers=ids.Length,used=data.Shifts.Values.Sum(),free=ids.Length*8-data.Shifts.Values.Sum()};

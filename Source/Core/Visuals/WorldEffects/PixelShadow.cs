@@ -34,6 +34,14 @@ internal readonly struct PixelShadow
         across = Vector2.Perpendicular(axis) * (2f * (width + blur));
     }
 
+    /// <summary>交给已有的贴图批次时沿用同一投影、柔边与高度衰减。</summary>
+    internal (PixelImage Image, Vector2 Centre, Vector2 Size, Quaternion Rotation, Color Tint) Project() =>
+        (Masks[(int)outline], foot, new Vector2(along.magnitude, across.magnitude),
+         Quaternion.Euler(0,0,Mathf.Atan2(along.y,along.x)*Mathf.Rad2Deg), Ink(opacity));
+
+    /// <summary>保留原版冷色阴影。</summary>
+    private static Color Ink(float alpha) => new(.075f,.09f,.14f,alpha);
+
     /// <summary>在本场相机裁切之后才写四边形，重合的多发法体共用一处明暗预算。</summary>
     internal void Submit(PixelWorldBatch batch, Rect view, Vector2 offset)
     {
@@ -43,7 +51,7 @@ internal readonly struct PixelShadow
         if (point.x + x < view.xMin || point.y + y < view.yMin || point.x - x > view.xMax || point.y - y > view.yMax) return;
         float alpha = batch.ShadowOpacity(point, opacity);
         if (alpha < .01f) return;
-        batch.Image(Masks[(int)outline], point, along, across, new Color(.075f, .09f, .14f, alpha), false);
+        batch.Image(Masks[(int)outline], point, along, across, Ink(alpha), false);
     }
 
     /// <summary>沿长轴取刃柄、护手、尖端或云腹，保留三层像素过渡。</summary>

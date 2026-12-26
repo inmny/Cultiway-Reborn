@@ -8,6 +8,19 @@ namespace Cultiway.Content.Patch;
 /// <summary>正常睡眠回本人住房，救助政策允许无房居民借宿空房。</summary>
 internal static class PatchVillageSleep
 {
+    /// <summary>原版生活行为寻找空地时先查本人附近。没有安全位置才交还原版。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(BehFindTile), nameof(BehFindTile.execute))]
+    private static bool Nearby(Actor pActor, TileFinderType ____type, ref BehResult __result)
+    {
+        if (____type != TileFinderType.FreeTile || !VillageDutyService.IsResident(pActor) ||
+            pActor.current_tile?.zone?.city != pActor.city) return true;
+        var chosen = VillageHomeService.NearbyGround(pActor);
+        if (chosen == null) return true;
+        pActor.beh_tile_target = chosen;
+        __result = BehResult.Continue;
+        return false;
+    }
+
     /// <summary>睡觉决策不再要求人物已经处于本城边界内。</summary>
     /// <param name="__instance">原版睡觉地点选择。</param>
     /// <param name="pObject">准备睡觉的居民。</param>

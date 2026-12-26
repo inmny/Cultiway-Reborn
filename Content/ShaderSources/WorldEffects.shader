@@ -1,5 +1,6 @@
 Shader "Cultiway/WorldEffects"
 {
+    Properties { [HideInInspector] _FormAtlas ("Form atlas", 2D) = "black" {} }
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "DisableBatching" = "True" }
@@ -35,6 +36,7 @@ Shader "Cultiway/WorldEffects"
             StructuredBuffer<float2> _EffectsPoints;
             StructuredBuffer<float4> _EffectsCuts;
             StructuredBuffer<uint> _EffectsPixels;
+            Texture2D<float4> _FormAtlas;
             float _EffectsLinearColor;
             float4 _EffectsTint;
 
@@ -152,6 +154,12 @@ Shader "Cultiway/WorldEffects"
                 if (kind == 20u) return WaterCurrent(pixel, shape);
                 if (kind == 21u) return BasicSpellInk(pixel, shape);
                 if (kind == 22u && hasGroundGrid) return GroundHazardInk(pixel, shape, groundPoint, groundEdge, groundDensity);
+                if (kind == 26u)
+                {
+                    uint2 p=(uint2)clamp(floor(input.pixel),0.0,shape.anchor.xy-1.0);
+                    float4 color=_FormAtlas.Load(int3(p+(uint2)shape.anchor.zw,0));
+                    return Paint(color.rgb*shape.paint.rgb,color.a*shape.paint.a);
+                }
                 if (kind == 24u)
                 {
                     uint2 sampleAt = (uint2)clamp(floor(input.pixel), 0.0, shape.anchor.xy - 1.0);

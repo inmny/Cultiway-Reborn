@@ -91,7 +91,7 @@ public static class YaoOrganCandidateService
         float successChance = Mathf.Clamp01(
             0.55f + yaoRef.MutationTolerance * 0.4f + yaoRef.BodyStability / 400f - memoryPenalty);
 
-        if (Randy.randomFloat(0f, 1f) <= successChance)
+        if (Fortune.Chance(actor, FortuneUse.Blood, successChance))
         {
             bool refined = YaoFormPlanService.TryReplaceOrgan(
                 actor, YaoFormIds.TrueForm, candidate.SlotId, candidate.OrganId, candidate.Rank,

@@ -1,0 +1,104 @@
+// 整件构造经不同显示姿态后保留原装配。独立旧归属算法作为测试参照，不进入游戏。
+string root=@"__SAMPLE__";
+var batch=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.Forms.FormDrawBatch+Projection",true);
+object Stat(string k)=>batch.GetField(k,F)?.GetValue(null)??batch.GetProperty(k,F)?.GetValue(null);
+var manifest=T("Visuals.ManifestForm");
+var rows=new List<object>();
+object prior=null;
+int capacity=0, fallback=0;
+foreach(int index in new[]{8,9,10,11,13,14,20}){
+    await Load(System.IO.Path.Combine(root,index.ToString()));
+    if(prior!=null) Check(!(bool)Read(prior,"Valid"),"换图仍引用旧图集");
+    var sign=((IList)Read(events,"Signs")).Cast<object>().First(x=>((long)Read(Read(x,"Source"),"Space")>0)==(index==20));
+    var src=Read(sign,"Source");
+    Put(sign,"Start",1e16);
+    object Make()=>Activator.CreateInstance(manifest,F,null,new object[]{src,((Array)Read(sign,"Parts")).GetValue(0),true},null);
+    var view=Make();
+    var rig=Read(view,"rig");
+    var mesh=Read(view,"mesh");
+    var surface=Read(view,"model");
+    int corners=0;
+    var ids=new Dictionary<object,int>();
+    var owners=(int[])Read(rig,"owners");
+    var baseline=new List<Vector3>();
+    var check=Read(rig,"bounds");
+    Bounds box=default;
+    void Track(int n,object key,Vector3 position){
+        if(!ids.TryGetValue(key,out int value))ids[key]=value=ids.Count;
+        Check(owners[n]==value,"部位归属 "+index);
+        if(corners++==0)box=new Bounds(position,Vector3.zero);
+        box.Encapsulate(position);
+    }
+    var points=new List<Vector3[]>();
+    if(mesh!=null){
+        int n=0;
+        foreach(object face in (Array)Read(mesh,"Faces")){
+            var p=(Vector3[])Read(face,"Points");
+            points.Add(p);
+            baseline.AddRange(p);
+            foreach(var v in p)Track(n,Read(face,"Slot")??"",v);
+            n++;
+        }
+    }else{
+        var vertices=(IList)Read(surface,"vertices");
+        foreach(object v in vertices)baseline.Add((Vector3)Read(v,"Position"));
+        foreach(object face in (IList)Read(surface,"faces")){
+            var owner=Read(face,"Owner");
+            foreach(string k in new[]{"A","B","C"}){
+                int v=(int)Read(face,k);
+                Track(v,owner,baseline[v]);
+            }
+        }
+    }
+    var actual=(Bounds)check;
+    Check(Vector3.Distance(box.min,actual.min)<.001f&&Vector3.Distance(box.max,actual.max)<.001f,"范围偏差");
+    var timer=new System.Diagnostics.Stopwatch();
+    var costs=new List<double>();
+    for(int j=0;j<9;j++){
+        timer.Restart();var copy=Make();timer.Stop();costs.Add(timer.Elapsed.TotalMilliseconds);
+    }
+    costs.Sort();
+    var times=new List<double>();
+    for(int j=0;j<9;j++){
+        timer.Restart();
+        if(mesh!=null)rig.GetType().GetMethods(F).Single(x=>x.IsStatic&&x.Name=="Bind").Invoke(null,new[]{mesh});
+        else Call(surface,"Rig");
+        timer.Stop();times.Add(timer.Elapsed.TotalMilliseconds);
+    }
+    times.Sort();
+    int uploads=(int)Stat("Uploads");
+    foreach(int k in new[]{0,7,16,19,24,33,40}){
+        Call(view,"Project",k);
+        prior=Read(view,"Image");
+        Check((bool)Read(prior,"Valid"),"图集未就绪");
+    }
+    Check((int)Stat("Uploads")==uploads+1,"同件反复上传");
+    if(mesh!=null)Check(baseline.SequenceEqual(points.SelectMany(a=>a)),"原装配被修改");
+    else Check(baseline.SequenceEqual(((IList)Read(surface,"vertices")).Cast<object>().Select(a=>(Vector3)Read(a,"Position"))),"原顶点被修改");
+    var cached=Read(view,"Image");
+    var timing=((Array)Read(sign,"Timeline")).GetValue(0);
+    float ready=(float)Read(timing,"Ready");
+    int pass=(int)Stat("Passes");
+    for(int j=0;j<10;j++)Check((int)Call(view,"Select",timing,ready)==-1,"稳定态未命中");
+    Check(pass==(int)Stat("Passes"),"暂停重复绘制");
+    if(index==8){
+        // 在同一帧内强制用尽全部可写格，不能覆盖已提交的格。下一帧应当又能走显卡。
+        capacity=((Array)Stat("pages")).Length;
+        int misses=(int)Stat("Misses");
+        for(int j=0;j<capacity;j++)Call(view,"Project",8);
+        fallback=(int)Stat("Misses")-misses;
+        Check(fallback>0&&(bool)Read(cached,"Valid")&&Read(Read(view,"Image"),"pixels")!=null,"同帧图集满时没有完整后备");
+        await Game.NextFrame();
+        int after=(int)Stat("Passes");
+        Call(view,"Project",16);
+        Check((int)Stat("Passes")==after+1,"图集回收后没有恢复显卡投影");
+    }
+    rows.Add(new{index,corners,count=owners.Length,groups=ids.Count,build=costs[4],bind=times[4],bytes=Stat("ResidentBytes")});
+}
+// 访客档同时保留主图另一场异象。此处模拟所有场次退场。
+((IList)Read(events,"Signs")).Clear();
+await Frames(8);
+Check((int)Stat("Live")==0,"退场仍占网格");
+await Frames(125);
+Check((long)Stat("TextureBytes")==0,"闲置图集未释放");
+return new{capacity,fallback,rows=Newtonsoft.Json.JsonConvert.SerializeObject(rows),resident=Stat("ResidentBytes"),atlas=Stat("TextureBytes"),misses=Stat("Misses")};

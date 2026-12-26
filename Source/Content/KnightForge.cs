@@ -22,11 +22,14 @@ namespace Cultiway.Content;
 /// </summary>
 public static class KnightForge
 {
+    /// <summary>雷击窗口沿用原状态的显示，不能和生育休整共用身份与时钟。</summary>
+    private const string Strike = "Cultiway.KnightForge.Strike";
     private const float StrikeWindowSeconds = 3f;
 
     /// <summary>注册雷击状态和最终伤害钩子。在 Manager.Init 中、KnightBloodline.Init 之后调用。</summary>
     public static void Init()
     {
+        AssetManager.status.clone(Strike, "afterglow");
         PatchLightning.RegisterActionBeforeSkyLightningDamage(OnSkyLightning);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Survival, OnFinalDamage);
     }
@@ -48,7 +51,7 @@ public static class KnightForge
             if (ae.GetCultisys<Knight>().CurrLevel < KnightSetting.LevelNumber - 1) continue;
             if (!actor.hasCity()) continue;
 
-            actor.addStatusEffect("afterglow", StrikeWindowSeconds, pColorEffect: false);
+            actor.addStatusEffect(Strike, StrikeWindowSeconds, pColorEffect: false);
         }
     }
 
@@ -62,7 +65,7 @@ public static class KnightForge
         ref float damage)
     {
         Actor actor = ae.Base;
-        if (!actor.hasStatus("afterglow")) return;
+        if (!actor.hasStatus(Strike)) return;
         if (!ae.HasCultisys<Knight>()) return;
         if (ae.GetCultisys<Knight>().CurrLevel < KnightSetting.LevelNumber - 1) return;
         if (!actor.hasCity() || actor.city.isRekt()) return;
@@ -79,7 +82,7 @@ public static class KnightForge
         actor.addStatusEffect("stunned", recoveryDuration, pColorEffect: false);
         actor.makeWait(recoveryDuration);
         actor.updateStats();
-        actor.finishStatusEffect("afterglow");
+        actor.finishStatusEffect(Strike);
         damage = 0f;
 
         ModClass.LogInfo($"Knight {actor.data.id} survived sky lightning and was reforged in place.");

@@ -25,8 +25,9 @@ public class BehCraftTalisman : BehaviourActionActor
         if (actor == null || actor.Base.isRekt() || !actor.HasCultisys<Xian>()) return false;
 
         ref var xian = ref actor.GetCultisys<Xian>();
+        float available = Autonomy.GrowthPreparation.Discretionary(actor, xian);
         foreach (var skill in actor.GetLearnedSkillsInOrder())
-            if (CanEngrave(actor, skill, xian.wakan)) return true;
+            if (CanEngrave(actor, skill, available)) return true;
         return false;
     }
 
@@ -38,11 +39,12 @@ public class BehCraftTalisman : BehaviourActionActor
         ref var xian = ref ae.GetCultisys<Xian>();
         string prepared = pObject.ai.task == ActorTasks.CraftTalisman
             ? Autonomy.WorkshopTime.PreparedSpell(pObject, "seal") : "";
+        float available = Autonomy.GrowthPreparation.Discretionary(ae, xian);
         using var candidates = new ListPool<Entity>();
         foreach (var skill in ae.GetLearnedSkillsInOrder())
         {
             if (!string.IsNullOrEmpty(prepared) && skill.GetComponent<SkillContainer>().SkillEntityAssetID != prepared) continue;
-            if (CanEngrave(ae, skill, xian.wakan)) candidates.Add(skill);
+            if (CanEngrave(ae, skill, available)) candidates.Add(skill);
         }
         if (!candidates.Any()) return BehResult.Stop;
 
@@ -88,16 +90,13 @@ public class BehCraftTalisman : BehaviourActionActor
             ArtifactProductionProcesses.TalismanCrafting,
             engravedSkill,
             item);
-        if (result.QualityBonus != 0)
-        {
-            if (item.TryGetComponent(out ItemLevel level))
-                item.GetComponent<ItemLevel>() = ItemLevel.FromValue(level + result.QualityBonus);
-            else
-                item.AddComponent(ItemLevel.FromValue(result.QualityBonus));
-        }
+        bool graded = item.TryGetComponent(out ItemLevel level);
+        var grade = ArtifactProductionService.Grade(result, level + result.QualityBonus);
+        if (graded) item.GetComponent<ItemLevel>() = grade;
+        else if ((int)grade != 0) item.AddComponent(grade);
         Crafting.MaterialWorkshop.Inscribe(ae, item);
         int outputCount = item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
-            ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier),
+            ArtifactProductionService.BatchOutput(result),
             1 + Mathf.FloorToInt(xian.wakan / wakan_to_take));
         if (outputCount > 1) WakanResourceService.Spend(ae, ref xian, (outputCount - 1) * wakan_to_take);
         IHasInventory receiver = pObject.city != null && Randy.randomChance(0.6f)

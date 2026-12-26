@@ -1,4 +1,5 @@
 // 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using Qiyun = Cultiway.Core.Components.Qiyun;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -89,7 +90,15 @@ Actor Place(bool pursuing, CoreFormationAtomAsset atom)
     actor.setHealth(actor.getMaxHealth());
     owner.GetCultisys<Xian>().wakan = 400;
     actor.setMana(0);
+    var fortune = Qiyun.Read(owner, out var capacity);
+    fortune.Value = capacity * .4f;
+    fortune.Burden = 7;
+    fortune.Sequence = 193;
+    owner.E.GetComponent<Qiyun>() = fortune;
     Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    var arrived = Qiyun.Read(owner, out _);
+    Check(arrived.Value == fortune.Value && arrived.Sequence == 193 && arrived.Burden == 7,
+        "穿门不能重新授予个人气运");
     // 两方必须有实际的直射通路，随机门位的山墙不能影响跨层时钟对照。
     var terrain = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[]{root}, null);
     var origin = (Vector3)Call(root,"GetTileCenter",portal);
@@ -133,6 +142,11 @@ async Task WaitHere(double dt)
     await Game.WaitUntil(() => Now(upper) >= end, 3200);
 }
 await WaitHere(1.2);
+var localFortune = FortuneWorld.Current.Spaces[(long)Read(root, "InstanceId")];
+double localBefore = localFortune.Land.Stock.Value;
+double blessing = Fortune.Bless(role);
+Check(blessing > 0 && Math.Abs(localBefore - blessing - localFortune.Land.Stock.Value) < .001 &&
+    Fortune.Bless(role) == 0, "洞天祈福必须只从当地取用一次");
 float stored = Reserve();
 Check(stored > 0 && Math.Abs(100 - stored - (float)Read(layer, "Available")) < .005f,
     "当地储备没有对应当地扣款 " + stored + " 余量 " + Read(layer, "Available"));
@@ -140,6 +154,18 @@ Check(WorldWakanService.GetClean(tileId) == 100f, "误扣主图入口的灵气")
 var enemy = Place(true, CoreFormationAtoms.StructureCondensed);
 // 修士同时持有储备与剑气。换金丹后重新取得正式效果。
 Grant(visitor, CoreFormationAtoms.PathSword, CoreFormationAtoms.PathReservoir);
+// 对照的是跨界命中和结算。用正式概率选择能触发剑气的起始序号，避免把一次未抽中误报为跨界失效。
+// 不修改概率、技能、冷却、目标或战斗结果。仍须在时限内由角色自主出手并造成实际扣血。
+var effects = new List<CoreFormationResolvedEffect>();
+CoreFormationEffectResolver.Resolve(role, effects);
+var chance = effects.Single(e => e.Definition.family_id == CoreFormationEffectFamilies.Sword).ProcChance;
+var bias = new Fortune(role, FortuneUse.Reaction).Influence;
+var trial = Qiyun.Read(role, out _);
+var instanceId = (long)Read(root, "InstanceId");
+bool CanTrigger(long n) => new FortuneSample(World.world.map_stats.life_dna, instanceId, visitor.id,
+    n, (int)FortuneUse.Reaction, bias).Chance(chance, out _);
+trial.Sequence += Enumerable.Range(0, 4096).First(n => CanTrigger(trial.Sequence + n) && CanTrigger(trial.Sequence + n + 1));
+role.E.GetComponent<Qiyun>() = trial;
 Engage(visitor, enemy);
 var seen = new int[2];
 var hook = typeof(ActorExtend).GetField("DamageSettled", Flags | BindingFlags.Static);
@@ -156,7 +182,7 @@ try
 {
     var world = World.world.getCurWorldTime();
     await WaitHere(13);
-    Check(world == World.world.getCurWorldTime() && seen.All(n => n > 0), "主图停走时，追击和凝元均应在当地实扣 " + string.Join("/", seen));
+    Check(world == World.world.getCurWorldTime() && seen.All(n => n > 0), "主图停走时，追击和凝元均应在当地实扣 " + string.Join("/", seen)+" 概率 "+chance+" 序号 "+trial.Sequence+" → "+role.GetComponent<Qiyun>().Sequence);
     Call(upper, "SetPaused", true);
     // 主世界保留两种敌我关系，任何一方的越界爆发都能暴露。
     Actor Bystander(Actor exemplar)
@@ -183,12 +209,17 @@ try
     var before = Health();
     var local = Now(upper);
     float frozen = Reserve();
+    double pausedLand = localFortune.Land.Stock.Value;
+    var pausedFortune = Qiyun.Read(role, out _);
     Config.paused = false;
     await Game.WaitUntil(() => World.world.getCurWorldTime() > world + 2, 800);
     Config.paused = true;
+    var unchanged = Qiyun.Read(role, out _);
+    Check(pausedLand == localFortune.Land.Stock.Value && pausedFortune.Value == unchanged.Value &&
+        pausedFortune.Sequence == unchanged.Sequence, "停表时不得从主图收运");
     Check(local == Now(upper) && frozen == Reserve(), "暂停的内景仍然在储灵");
     Check(before.SequenceEqual(Health()), "恢复主图后，访客或留守者发生跨界扣血");
-    return new { sword = seen[0], charge = seen[1], stored, frozen, before, after = Health() };
+    return new { chance, trial.Sequence, blessing, pausedLand, sword = seen[0], charge = seen[1], stored, frozen, before, after = Health() };
 }
 finally
 {

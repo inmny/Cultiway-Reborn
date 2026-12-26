@@ -29,6 +29,7 @@ public static class SectScriptureStudyService
             return false;
         }
 
+        plan.OnPaid?.Invoke();
         plan.Book.readIt();
         actor.beh_book_target = plan.Book;
         Sect sect = actor.GetExtend().sect;

@@ -14,7 +14,7 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     private readonly ActorTaskRunner runner;
     private readonly Dictionary<long, (long Version, int Tile, long Submission)> moves = new();
     /// <summary>主世界差事等待完成的通知。</summary>
-    private readonly Dictionary<long, Action<ActorTaskResult>> journeys = new();
+    private readonly Dictionary<long, (Action<ActorTaskResult> Finish, Func<TravelState> Check)> journeys = new();
     private readonly List<long> poll = new();
 
     private MainWorldActorTasks()
@@ -24,18 +24,42 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         {
             if (!journeys.TryGetValue(actor, out var finished)) return;
             journeys.Remove(actor);
-            finished(result);
+            finished.Finish(result);
         };
     }
 
     /// <summary>让人物自行走到现场，开辟时到场后还需运功。回调只记录结果。</summary>
-    internal bool TryJourney(Actor actor, WorldTile destination, bool prepare, Action<ActorTaskResult> finished)
+    internal bool TryJourney(Actor actor, WorldTile destination, bool prepare, Action<ActorTaskResult> finished,
+        Func<bool> reached = null, Func<bool> valid = null) =>
+        Travel(actor, destination, prepare ? ActorTaskPlan.PrepareAtSite : ActorTaskPlan.Roam, finished, reached, valid);
+
+    /// <summary>饥饿不能中断求食或紧急撤离。其他任务仍向生存让位。</summary>
+    internal bool CanSeekFood(Actor actor) => !runner.Serves(actor.id, TaskNeed.Food | TaskNeed.Safety);
+
+    /// <summary>由玩法提供出行前检查，核心调度不读取物资和饮食配置。</summary>
+    internal Func<Actor, WorldTile, ActorTaskPlan, bool> Provision { get; set; }
+
+    /// <summary>共用行程的移动权、失效检查、战斗暂停和完成通知。</summary>
+    internal bool Travel(Actor actor, WorldTile destination, ActorTaskPlan plan, Action<ActorTaskResult> finished,
+        Func<bool> reached = null, Func<bool> valid = null)
     {
         if (destination == null || actor?.data == null || !actor.isAlive() || actor.isInsideSomething() ||
             actor.isInMagnet() || ControllableUnit.isControllingUnit(actor) ||
-            !runner.TryStart(prepare ? ActorTaskPlan.PrepareAtSite : ActorTaskPlan.Roam,
-                actor.getID(), TileIndex(destination))) return false;
-        journeys.Add(actor.getID(), finished);
+            runner.Owns(actor.id) || Provision?.Invoke(actor, destination, plan) == false ||
+            !runner.TryStart(plan, actor.getID(), TileIndex(destination))) return false;
+        long id = actor.id;
+        int tile = TileIndex(destination);
+        TravelState Check()
+        {
+            if (actor?.data?.id != id || !actor.isAlive() || ControllableUnit.isControllingUnit(actor) ||
+                ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _) ||
+                actor.isStarving() && actor.needsFood() && CanSeekFood(actor) || valid?.Invoke() == false) return TravelState.Release;
+            if (actor.has_attack_target || actor.isFighting() || Combat.CombatControl.BlocksMovement(actor) ||
+                Combat.Tactical.CombatWorldService.IsEngaged(actor)) return TravelState.Pause;
+            return (reached?.Invoke() ?? PathGoal.Reached(actor, tile)) ? TravelState.Reached : TravelState.Travel;
+        }
+        journeys.Add(id, (finished, Check));
+        runner.WatchTravel(id, Check);
         actor.cancelAllBeh();
         PathFinder.Instance.Cancel(actor);
         actor.stopMovement();
@@ -97,11 +121,29 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
             bool alive = actor != null && actor.isAlive() && !ControllableUnit.isControllingUnit(actor);
             bool superseded = alive && PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out long token) &&
                               token != request.Submission;
+            if (journeys.TryGetValue(id, out var journey))
+            {
+                var state = journey.Check();
+                if (superseded || state != TravelState.Travel)
+                {
+                    bool pause = state == TravelState.Pause;
+                    bool reached = !superseded && state == TravelState.Reached;
+                    Testing.ExperimentSession.Current?.Add(pause ? "move.interrupted" :
+                        reached ? "move.arrived" : superseded ? "move.replaced" : "move.yielded");
+                    if (superseded) moves.Remove(id);
+                    else StopMove(id);
+                    runner.PostMove(id, request.Version, pause ? ActorMoveResult.Interrupted :
+                        reached ? ActorMoveResult.Arrived : ActorMoveResult.Yielded);
+                    continue;
+                }
+            }
             if (alive && !superseded && !actor.is_moving && actor.tile_target != null) actor.updatePathMovement();
             bool arrived = alive && !superseded && !actor.is_moving &&
-                           PathGoal.Reached(actor, request.Tile);
+                           (journey.Check != null ? journey.Check() == TravelState.Reached : PathGoal.Reached(actor, request.Tile));
             if (alive && !superseded && !arrived && (actor.tile_target != null || actor.isUsingPath() || actor.is_moving)) continue;
             moves.Remove(id);
+            Testing.ExperimentSession.Current?.Add(!alive ? "move.actorUnavailable" :
+                superseded ? "move.replaced" : arrived ? "move.arrived" : "move.stopped");
             runner.PostMove(id, request.Version, arrived ? ActorMoveResult.Arrived : ActorMoveResult.Failed);
         }
         runner.Tick(time);
@@ -149,7 +191,11 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         Actor actor = World.world.units.get(id);
         if (actor == null || (uint)tile >= (uint)(MapBox.width * MapBox.height)) return false;
         WorldTile point = World.world.GetTileSimple(tile % MapBox.width, tile / MapBox.width);
-        if (actor.goTo(point) != ExecuteEvent.True) return false;
+        if (actor.goTo(point) != ExecuteEvent.True)
+        {
+            Testing.ExperimentSession.Current?.Add("move.rejected");
+            return false;
+        }
         PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out long token);
         moves[id] = (version, tile, token);
         return true;

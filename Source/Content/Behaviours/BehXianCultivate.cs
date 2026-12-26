@@ -1,52 +1,50 @@
-using Cultiway.Core.Visuals.ActorActions;
+using System;
 using ai.behaviours;
 using Cultiway.Const;
+using Cultiway.Content.Autonomy;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
 
 namespace Cultiway.Content.Behaviours;
 
+/// <summary>各类闭关共用有效在岗日和结束动作，功法决定能否修炼及消耗。</summary>
 public class BehXianCultivate : BehCityActor
 {
-    private const float TickInterval = 1f;
-
+    /// <summary>执行标准吐纳。</summary>
     [Hotfixable]
-    public override BehResult execute(Actor pObject)
+    public override BehResult execute(Actor pObject) => Meditate(pObject, this, CultivationActivityKind.Meditation);
+
+    /// <summary>剩余工量按天保存。只在功法入口换算成当前日长下的秒数。</summary>
+    internal static BehResult Meditate(Actor person, object step, CultivationActivityKind activity)
     {
-        pObject.data.get(ContentActorDataKeys.CultivateTime_float, out var time, -TimeScales.SecPerMonth);
-
-        var actor_extend = pObject.GetExtend();
-        ref var xian = ref actor_extend.GetCultisys<Xian>();
-        if (time <= -TimeScales.SecPerMonth)
+        var owner = person.GetExtend();
+        ref var xian = ref owner.GetCultisys<Xian>();
+        person.data.get(ContentActorDataKeys.CultivateDays, out float rest, 0f);
+        if (rest <= 0) rest = (xian.CurrLevel + 1) * TimeScales.DaysPerMonth;
+        float rate = Testing.SimulationLab.Rate("wait", person);
+        float days = Math.Min(rest, (float)WorkClock.TakeDays(person, step, rest / rate) * rate);
+        rest -= days;
+        if (days > 0)
         {
-            time = (xian.CurrLevel + 1) * TimeScales.SecPerMonth;
+            var context = new CultivationTriggerContext(owner, CultivationTriggerKind.ActiveTick, activity,
+                days * TimeScales.SecPerDay, remainingActivitySeconds: rest * TimeScales.SecPerDay);
+            CultivateMethods.TryDispatch(in context);
         }
-
-        if (time > 0)
+        if (person.isAlive() && rest > .0001f && xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)
         {
-            float elapsed = System.Math.Min(time, Autonomy.WorkClock.Take(pObject, this) * Testing.SimulationLab.Rate("wait", pObject));
-            time -= elapsed;
-
-            var context = new Libraries.CultivationTriggerContext(
-                actor_extend,
-                Libraries.CultivationTriggerKind.ActiveTick,
-                Libraries.CultivationActivityKind.Meditation,
-                elapsed, remainingActivitySeconds: time);
-            if (elapsed > 0) CultivateMethods.TryDispatch(in context);
-            if (xian.wakan < pObject.stats[BaseStatses.MaxWakan.id] && time > 0f)
-            {
-                pObject.data.set(ContentActorDataKeys.CultivateTime_float, time);
-                pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval / Testing.SimulationLab.Rate("wait", pObject));
-                ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
-                return BehResult.RepeatStep;
-            }
+            person.data.set(ContentActorDataKeys.CultivateDays, rest);
+            float interval = Math.Min(1f, rest * TimeScales.SecPerDay) / rate;
+            person.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(person, interval);
+            ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
+            return BehResult.RepeatStep;
         }
-
-        pObject.data.set(ContentActorDataKeys.CultivateTime_float, -TimeScales.SecPerMonth);
-        Autonomy.WorkClock.End(pObject);
-        ActorActions.EndActivity(pObject, ActorActionId.Meditate);
+        person.data.set(ContentActorDataKeys.CultivateDays, 0f);
+        WorkClock.End(person);
+        ActorActions.EndActivity(person, ActorActionId.Meditate);
         return BehResult.Continue;
     }
 }

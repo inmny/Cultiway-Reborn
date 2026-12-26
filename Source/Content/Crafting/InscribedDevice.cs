@@ -292,6 +292,9 @@ internal static partial class InscribedDevices
         device.StartDeployment();
         item.AddComponent(device);
         if (consume) stock.DeleteEntity();
+        if (!extending && !mobile && device.Deployment == 1)
+            OpportunityWorld.Current.Witness(owner, OpportunityWorld.Change.Create,
+                OpportunityWorld.Icon.Seal, 2, 0, item);
         return true;
     }
 
@@ -401,6 +404,11 @@ internal static partial class InscribedDevices
         float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
         float taken = scene == null ? SpiritFlow.Take(WorldWakanService.GetTileId(node.x, node.y), demand, surplus: false) :
             scene.WithdrawClean(point, demand);
+        Receive(ref device, index, now, taken, efficiency);
+    }
+
+    internal static void Receive(ref InscribedDevice device, int index, double now, float taken, float efficiency)
+    {
         if (taken <= 0) return;
         device.Charge = Mathf.Min(device.Capacity, device.Charge + taken * efficiency);
         device.Dissipated += taken * (1f - efficiency);

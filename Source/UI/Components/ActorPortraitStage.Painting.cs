@@ -89,6 +89,17 @@ internal sealed partial class ActorPortraitStage
     /// <summary>故人与在场人物用同一图集、肤色和衣染，贴图由当前页面持有。</summary>
     internal static Texture2D Paint(bool female, int phenotypeIndex, int shade, Color dye)
     {
+        var pixels = PaintPixels(female,phenotypeIndex,shade,dye);
+        if (pixels == null) return null;
+        var texture = new Texture2D(512, 224, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    /// <summary>卷内整幅或世界中单帧投影共用衣染，不为单帧上传临时纹理。</summary>
+    internal static Color32[] PaintPixels(bool female, int phenotypeIndex, int shade, Color dye)
+    {
         var figure = UiResources.GetSprite(UiInk.Folder + (female ? "scholar_f" : "scholar_m"));
         var phenotype = AssetManager.phenotype_library.getAssetByPhenotypeIndex(phenotypeIndex);
         if (figure == null || phenotype == null) return null;
@@ -107,10 +118,7 @@ internal sealed partial class ActorPortraitStage
             if (tone is 0x217374 or 0x6ba295 or 0x154758 or 0x85bcb3)
                 pixels[i] = Color32.Lerp(pixel, dye, .34f);
         }
-        var texture = new Texture2D(512, 224, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        return texture;
+        return pixels;
     }
 
     /// <summary>修炼页展示静坐姿态，离开时恢复站立。</summary>

@@ -1,0 +1,34 @@
+// 模拟终档遗失的建筑引用。只动本场测试门号，保留真实空间、月结、地块与撤离流程。
+await Load(await Save());
+var worlds=((IEnumerable)Read(manager,"Worlds")).Cast<object>().ToList();
+var home=worlds.First(w=>(bool)Read(w,"Automatic")&&(long)Read(w,"EntranceId")>0&&
+    World.world.buildings.get((long)Read(w,"EntranceId"))?.isAlive()==true&&Read(w,"Settlement")==null);
+var id=(long)Read(home,"InstanceId");
+var key=home.GetType().GetProperty("EntranceId",F);
+long original=(long)key.GetValue(home);
+var live=(IDictionary)Read(events,"Lifetimes");
+void Tick(){
+    fortune.Month++;
+    Call(events,"Maintain",fortune,manager);
+}
+Tick();
+key.SetValue(home,long.MaxValue);
+Tick();Tick();
+Check(!(bool)Read(home,"Evacuating"),"短暂失联即撤离");
+key.SetValue(home,original);
+Tick();
+Check((int)Read(live[id],"MissingMonths")==0,"恢复后仍累加");
+key.SetValue(home,long.MaxValue);
+Tick();Tick();Tick();
+Check((bool)Read(home,"Evacuating"),"失联未停用");
+long deadline=(long)Read(live[id],"Deadline");
+Check(deadline==fortune.Month+12,"撤离期限错误");
+fortune.Month=deadline;
+int residents=((IDictionary)Read(home,"Animals")).Count;
+int migrated=(int)Read(Read(events,"Evolution"),"Migrated");
+for(int batch=0;batch<=residents/4;batch++)
+    Call(events,"Retire",manager,100010d+batch*2);
+int travelled=(int)Read(Read(events,"Evolution"),"Migrated")-migrated;
+Check(travelled>=residents,"原生动物丢失");
+Check(!live.Contains(id)&&!((IEnumerable)Read(manager,"Worlds")).Cast<object>().Contains(home),"门址失效未回收");
+return new{residents,travelled,id,original,months=3,grace=12,retired=true};

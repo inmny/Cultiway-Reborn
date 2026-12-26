@@ -1,0 +1,29 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+Config.paused = true;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+string folder=@"__SAMPLE__";
+var prior=World.world.map_stats;
+World.world.save_manager.loadWorld(folder);
+await Game.WaitUntil(()=>prior!=World.world.map_stats && !SmoothLoader.isLoading(),3600);
+Config.paused=true;
+var report=Cultiway.ModClass.I.WorldSaves.LastReport;
+Check(!report.RequiresBackup && report.Skipped.Count==0,"存档有跳过记录 "+string.Join("/",report.Skipped));
+var world=Cultiway.Content.FortuneWorld.Current;
+var units=World.world.units.getSimpleList().Where(a=>a.isAlive() && a.CheckExtend()).ToArray();
+var balances=units.Select(a=>a.GetExtend()).Where(a=>a.TryGetComponent(out Qiyun q) && q.MaxValue>0).ToArray();
+int Size(object x)=>System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(x));
+int people=balances.Sum(a=>Size(a.E.GetComponent<Qiyun>()));
+var samples=balances.Where(a=>a.Base.id>=15 && a.Base.id<=62).Select(a=>new{a.Base.id,q=a.E.GetComponent<Qiyun>()}).ToArray();
+Check(world.Heaven.Stock.Capacity>0 && world.Month>0 && balances.Length>0,"未加载气运");
+return new{world.Month,world.Turned,world.Returned,nodes=world.Sections.Count,worldBytes=Size(world),
+    people,active=balances.Length,units=units.Length,samples=Newtonsoft.Json.JsonConvert.SerializeObject(samples)};

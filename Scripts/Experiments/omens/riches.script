@@ -1,0 +1,39 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var type=T("OpportunityWorld").GetNestedType("Prize",F);
+var sitesAt=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.hasBuilding()&&t.region!=null).Take(10).ToArray();
+var rows=new List<object>();
+var bench=T("Crafting.MaterialWorkshop");
+int i=0;
+foreach(var kind in Enum.GetValues(type).Cast<object>().Skip(1))
+{
+    var tile=sitesAt[i++];
+    var f=Call(events,"SeedTreasure",tile,kind,i,50+i);
+    Check(f!=null,"新生");
+    var one=Human(tile,2,"采玉");
+    var two=Human(tile,1,"问药");
+    var helpers=(IDictionary)Read(f,"Helpers");
+    helpers[one.Base.id]=3;helpers[two.Base.id]=2;
+    Check(!(bool)Call(events,"Claim",f,one.Base),"未熟");
+    WorldWakanService.SetClean(tile.tile_id,30);
+    for(int j=0;j<13;j++)Call(events,"Nourish",fortune);
+    int count=(int)Read(f,"Left");
+    Check((bool)Read(f,"Ripe")&&(bool)Call(events,"Claim",f,one.Base),"13～17 采收 "+kind);
+    Check(!(bool)Call(events,"Claim",f,one.Base),"重复领取");
+    if(count>1)Check((bool)Call(events,"Claim",f,two.Base),"18 分配");
+    else Check(!(bool)Call(events,"Claim",f,two.Base),"独占");
+    var piece=one.GetItems().Single(x=>x.HasComponent<MaterialLot>());
+    var lot=piece.GetComponent<MaterialLot>();
+    Check(lot.NaturalCode==(int)Read(f,"Code")&&lot.Units==100,"构造");
+    var demand=T("OpportunityWorld").GetMethod("Needs",F);
+    Check(!(bool)demand.Invoke(null,new[]{(object)one,f}),"重复采集抑制");
+    var options=((IEnumerable)bench.GetMethod("Options",F).Invoke(null,new object[]{piece})).Cast<object>().ToArray();
+    Check(options.Length>0,"工序 "+kind);
+    string op=(string)Read(options[0],"Form");
+    object[] args={one.Base,piece,op,null};
+    Check((bool)bench.GetMethod("TryProcess",F).Invoke(null,args),"加工 "+kind+"/"+op);
+    Check((bool)demand.Invoke(null,new[]{(object)one,f}),"加工后恢复需求");
+    var output=((Entity)args[3]).GetComponent<MaterialLot>();
+    Check(output.Units>0&&output.Parent==lot.Batch,"来源");
+    rows.Add(new{kind=kind.ToString(),count,lot.NaturalCode,op,output.Units});
+}
+return rows;

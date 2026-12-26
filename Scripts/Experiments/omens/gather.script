@@ -1,0 +1,66 @@
+async Task Journal(Actor actor)
+{
+    SelectedUnit.select(actor);
+    Cultiway.UI.WindowNewCreatureInfo.Show();
+    await Frames(30);
+    var info=(Cultiway.UI.WindowNewCreatureInfo)HarmonyLib.AccessTools.Field(typeof(Cultiway.UI.WindowNewCreatureInfo),"_instance").GetValue(null);
+    HarmonyLib.AccessTools.Method(info.GetType(),"SelectSection").Invoke(info,new object[]{Cultiway.UI.CreatureInfoSection.Life,"Fortune"});
+    await Frames(20);
+    var labels=info.GetComponentsInChildren<UnityEngine.UI.Text>().Select(t=>t.text).ToArray();
+    Check(labels.Any(l=>l.StartsWith("天命")),string.Join("/",labels));
+    await Shot("heir");
+}
+var candidates=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&t.region!=null&&!t.hasBuilding()&&t.isSameIsland(door)).OrderBy(t=>Math.Abs(t.x-door.x)+Math.Abs(t.y-door.y)).ToArray();
+WorldTile Near(int dx,int dy=0)=>candidates.OrderBy(t=>Math.Abs(t.x-door.x-dx)+Math.Abs(t.y-door.y-dy)).First();
+var cast=new[]{Human(Near(-4),1,"江迟"),Human(Near(-27),2,"明月道人"),Human(Near(5),2,"长风子"),Human(Near(0,6),2,"方云"),Human(Near(0,-4),1,"陈澜"),Human(Near(4,3),1,"林青")};
+cast[0].E.AddRelation(new MasterApprenticeRelation{Master=cast[1].E,ApprenticeTime=(float)World.world.getCurWorldTime()});
+foreach(int index in new[]{2,3}){
+    var org=WorldboxGame.I.Sects.newObject();
+    org.Setup(cast[index].Base);
+    org.data.name=index==2?"听风阁":"紫云门";
+    cast[index+2].SetSect(org);
+}
+foreach(var e in cast){
+    var q=Qiyun.Read(e,out var cap);
+    q.Value=e==cast[0]?cap:0;
+    q.Burden=0;
+    e.E.GetComponent<Qiyun>()=q;
+}
+int max=0;
+var seen=new HashSet<long>();
+var known=(IDictionary)Read(site,"Reports");
+var visits=(IDictionary)Read(site,"Visits");
+long id=(long)Read(site,"Id");
+double start=World.world.getCurWorldTime();
+var marks=new List<string>();
+var core=(int)Read(site,"Core");
+var grid=Read(space,"Grid");
+int x=(int)Call(grid,"GetX",core),y=(int)Call(grid,"GetY",core);
+var work=(IDictionary)Read(site,"Effort");
+Config.paused=false;
+for(int j=0;j<3200 && !(bool)Read(site,"Closed");j++){
+    if(j%8==0){
+        int count=0;
+        foreach(var e in cast)
+            if((bool)Call(manager,"IsAway",e.Base)){count++;seen.Add(e.Base.id);}
+        if(count>max){max=count;marks.Add(count+"@"+(World.world.getCurWorldTime()-start).ToString("F1"));}
+    }
+    if(World.world.getCurWorldTime()-start>90)break;
+    await Game.NextFrame();
+}
+Config.paused=true;
+var result=new{max,entered=seen.ToArray(),participants=Read(site,"Participants"),reversals=Read(site,"Reversals"),heir=Read(site,"Heir"),keeper=Read(site,"Keeper"),reached=work.Count,visits=visits.Count,known=known.Count,teacher=known.Contains(cast[1].Base.id),progress=Read(site,"Progress"),marks};
+var details=Newtonsoft.Json.JsonConvert.SerializeObject(result);
+Check(known.Contains(cast[1].Base.id)&&known.Contains(cast[0].Base.id),"师徒 "+details);
+Check(max>=2 && seen.Any(i=>i==cast[2].Base.id||i==cast[4].Base.id) && seen.Any(i=>i==cast[3].Base.id||i==cast[5].Base.id),"多人 "+details);
+Check((bool)Read(site,"Closed")&&(int)Read(site,"Participants")>=2 && cast.Count(a=>a.GetItems().Contains(sword))==1 && (long)Read(site,"Heir")!=0,"争宝 "+details);
+var inheritor=World.world.units.get((long)Read(site,"Heir"));
+var chosen=(IDictionary)Read(events,"Chosen");
+Check(chosen.Contains(inheritor.id),"继承人未得到天命 "+fortune.Heaven.Full+" "+fortune.Land(door).Full);
+var fate=chosen[inheritor.id];
+var facts=Cultiway.Core.Chronicles.WorldChronicle.Book.Read(Cultiway.Core.Chronicles.WorldChronicle.Person(inheritor.id));
+Check(facts.Any(f=>f.Kind=="Succession") && facts.Any(f=>f.Kind=="Mandate"),"史册");
+await Journal(inheritor);
+ScrollWindow.hideAllEvent(false);
+await Frames(24);
+return new{result,credit=Read(fate,"Credit")};

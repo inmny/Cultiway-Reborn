@@ -34,7 +34,7 @@ internal struct FormDrawItem
 }
 
 /// <summary>按网格、表面、地表及通道合批，整帧一次上传，显式提交实例。</summary>
-internal sealed class FormDrawBatch
+internal sealed partial class FormDrawBatch
 {
     /// <summary>实例参数、骨架、批次起点及共同深度的着色器入口。</summary>
     private static readonly int Instances = Shader.PropertyToID("_FormInstances"), Poses = Shader.PropertyToID("_FormPoses"),

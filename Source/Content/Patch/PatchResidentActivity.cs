@@ -1,5 +1,6 @@
 using Cultiway.Content.Autonomy;
 using HarmonyLib;
+using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Patch;
 
@@ -45,7 +46,7 @@ internal static class PatchResidentActivity
         Actor other = pActor.lover;
         pActor.birthEvent();
         float chance = .5f;
-        for (int i = 0; i < (int)pActor.stats["birth_rate"] && Randy.randomChance(chance); i++)
+        for (int i = 0; i < (int)pActor.stats["birth_rate"] && Fortune.Chance(pActor.GetExtend(), FortuneUse.Growth, chance); i++)
         {
             if (!PopulationRegister.TryBirth(pActor, other)) BabyMaker.makeBaby(pActor, other, pAddToFamily: true);
             chance *= .85f;

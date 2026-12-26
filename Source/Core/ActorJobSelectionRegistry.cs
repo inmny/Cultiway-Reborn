@@ -25,12 +25,16 @@ public static class ActorJobSelectionRegistry
         offers.Add((id, value, ready, accept));
     }
 
+    /// <summary>世界提供的限时行动。直接认领移动权，不把目标物件编码为岗位编号。</summary>
+    internal static System.Func<Actor, ActorAI.WorkChoice, bool> TryJourney;
+
     /// <summary>暂存原本可行的工作，认领遇到竞争时可回到原选择。</summary>
     internal static bool TryAcceptOffer(Actor actor, ActorAI.WorkChoice choice, ref string jobId)
     {
         if (choice.Tier > ActorAI.WorkTier.Routine) return false;
         foreach (var entry in offers)
             if (entry.Ready(actor)) choice.Offer(entry.Id, entry.Value);
+        if (TryJourney?.Invoke(actor, choice) == true) return true;
         foreach (var entry in offers)
             if (entry.Id == choice.Selected) return entry.Accept(actor, ref jobId);
         return false;

@@ -120,6 +120,7 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 
         CollectiveProject.addTask(ActorTasks.ExecuteCollectiveProject.id);
         CollectiveProject.addTask(ActorTasks.EndJob.id);
+        ActorJobSelectionRegistry.TryJourney = static (actor, choice) => OpportunityWorld.Current.Consider(actor, choice);
         ActorJobSelectionRegistry.RegisterOffer(CollectiveProject.id, 55,
             actor => CollectiveProjectService.HasAssignableProject(actor.GetExtend(), false), TrySelectCollectiveProjectJob);
 

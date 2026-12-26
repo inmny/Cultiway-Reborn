@@ -1,0 +1,37 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+var stats=Read(events,"Evolution");
+var results=new List<object>();
+for(int index=0;index<12;index++)
+{
+    var rule=forms.GetValue(index);
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    Check((bool)Call(events,"Launch",rule,ground,fortune),"启动");
+    var sky=skies[skies.Count-1];
+    float radius=(float)Read(sky,"Radius");
+    int count=(int)Read(sky,"Count");
+    var anchor=(Vector2)Read(sky,"Anchor");
+    var start=(Vector2)Call(sky,"Center",0f);
+    var end=(Vector2)Call(sky,"Center",1f);
+    bool moves=index==0||index==2||index==7||index==8;
+    float distance=Vector2.Distance(start,end);
+    Check(moves?distance>0:start==anchor&&end==anchor,"空间锚点 "+Read(rule,"Key"));
+    int prior=(int)Read(stats,"Delivered");
+    int n=(int)Read(rule,"Months");
+    int covered=0;
+    for(int i=0;i<count;i++)
+    {
+        float u=(i+.5f)/count;
+        var p=(Vector2)Call(sky,"Point",i);
+        if((float)Call(sky,"Strength",u,p)>0)covered++;
+    }
+    Check(covered==count,"范围");
+    var t=(double)Read(sky,"Start")+n;
+    Call(events,"AdvanceSky",t);
+    Check((int)Read(stats,"Delivered")-prior==count&&(int)Read(sky,"Pulses")==3*n,"漏结算");
+    results.Add(new{key=Read(rule,"Key"),radius,count,covered,distance});
+}
+return new{results,evade=Read(stats,"Escapes"),seek=Read(stats,"Visits")};

@@ -43,9 +43,30 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
     public static WorldLogAsset LogYaoTailLife { get; private set; }
     public static WorldLogAsset LogYaoBirthResolved { get; private set; }
 
+    public static WorldLogAsset LogPhenomenon { get; private set; }
+    public static WorldLogAsset LogExpedition { get; private set; }
+    public static WorldLogAsset LogTeaching { get; private set; }
+
+    private static void SetupNews(WorldLogAsset asset, HistoryGroupAsset group, UnityEngine.Color color)
+    {
+        asset.group = group.id;
+        asset.path_icon = group.icon_path;
+        asset.locale_id = "Cultiway.WorldLog.News";
+        asset.color = color;
+        asset.text_replacer = (WorldLogMessage message, ref string text) =>
+        {
+            text = Core.Chronicles.Narrator.Phenomenon(message.special1);
+            AssetManager.world_log_library.updateText(ref text, message, "$actor$", 2);
+            AssetManager.world_log_library.updateText(ref text, message, "$place$", 3);
+        };
+    }
+
     protected override bool AutoRegisterAssets() => true;
     protected override void OnInit()
     {
+        SetupNews(LogPhenomenon,HistoryGroups.Phenomena,Toolbox.color_log_warning);
+        SetupNews(LogExpedition,HistoryGroups.Expeditions,Toolbox.color_log_good);
+        SetupNews(LogTeaching,HistoryGroups.Teachings,Toolbox.color_log_neutral);
         LogCultisysLevelup.locale_id = "Cultiway";
         LogCultisysLevelup.path_icon = "cultiway/icons/iconCultivation";
         LogCultisysLevelup.color = Toolbox.color_log_warning;

@@ -24,7 +24,7 @@ internal static class CharacterSaveService
         {
             ElementRoot = rootValues,
             DivineSense = actor.E.TryGetComponent(out ValuableTalent talent) ? talent.DivineSense : null,
-            Qiyun = Read<Qiyun>(actor), PowerLevel = Read<PowerLevel>(actor),
+            Qiyun = Qiyun.Capture(actor), PowerLevel = Read<PowerLevel>(actor),
             PermanentStats = actor.E.TryGetComponent(out PermanentStats stats)
                 ? stats.Stats.getList().ToDictionary(item => item.id, item => item.value) : null
         };
@@ -35,7 +35,7 @@ internal static class CharacterSaveService
     {
         Put<ElementRoot>(actor, data.ElementRoot == null ? null : new ElementRoot(data.ElementRoot));
         Put<ValuableTalent>(actor, data.DivineSense.HasValue ? new ValuableTalent(data.DivineSense.Value) : null);
-        Put(actor, data.Qiyun);
+        actor.E.AddComponent(data.Qiyun ?? default(Qiyun));
         Put(actor, data.PowerLevel);
         if (data.PermanentStats != null)
         {
@@ -55,7 +55,9 @@ internal static class CharacterSaveService
         if (data.DivineSense.HasValue && (!Finite(data.DivineSense.Value) || data.DivineSense.Value < 0))
             throw new InvalidDataException("先天资质数值无效");
         if (data.PowerLevel.HasValue && !Finite(data.PowerLevel.Value.value) ||
-            data.Qiyun.HasValue && (!Finite(data.Qiyun.Value.Value) || !Finite(data.Qiyun.Value.MaxValue)))
+            data.Qiyun.HasValue && (!Finite(data.Qiyun.Value.Value) || !Finite(data.Qiyun.Value.MaxValue) ||
+                !Finite(data.Qiyun.Value.Burden) || !Finite(data.Qiyun.Value.Spent) ||
+                double.IsNaN(data.Qiyun.Value.Settled) || double.IsInfinity(data.Qiyun.Value.Settled)))
             throw new InvalidDataException("力量层次或气运数值无效");
         if (data.PermanentStats != null)
             foreach (var item in data.PermanentStats)

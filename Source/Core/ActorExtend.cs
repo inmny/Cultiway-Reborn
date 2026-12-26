@@ -62,12 +62,14 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
             _master_items.Add(typeof(T), dict);
         }
 
-        if (!dict.ContainsKey(item))
+        if (!dict.TryGetValue(item, out float previous))
         {
             item.Current++;
         }
 
         dict[item] = value;
+        if (item is Content.Libraries.CultibookAsset teaching)
+            OpportunityWorld.Current.Study(Base, teaching, previous, value);
     }
 
     public void DeMaster<T>(T item) where T : Asset, IDeleteWhenUnknown
@@ -611,7 +613,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
         if (E.TryGetComponent(out Qiyun qiyun))
         {
-            _cached_cultiway_stats[nameof(WorldboxGame.BaseStats.MaxQiyun)] += qiyun.MaxValue;
+            _cached_cultiway_stats[nameof(WorldboxGame.BaseStats.MaxQiyun)] += qiyun.MaxValue > 0
+                ? qiyun.MaxValue : Qiyun.Potential(World.world.map_stats.life_dna, e.GetComponent<ActorBinder>().ID);
         }
 
         if (E.TryGetComponent(out PermanentStats permanent_stats))
@@ -806,6 +809,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
                 continue;
             }
 
+            // 借用者阵亡后由宗门收回，击杀者不能先取得他人的产权。
+            if (item.HasComponent<SectTreasureLoan>() || item.GetIncomingLinks<SectTreasureRelation>().Entities.Any()) continue;
             AddSpecialItem(item);
             InventoryLifecycle.Commit(Base, item, "Loot", dead_unit);
         }

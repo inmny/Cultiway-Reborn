@@ -27,7 +27,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
     {
         var manager = BreakthroughVisualManager.Instance;
         bool draw = manager.Enabled && MapBox.isRenderGameplay();
-        float delta = Tick.deltaTime > 0f ? Tick.deltaTime : Time.deltaTime;
+        float delta = Mathf.Max(0f, Tick.deltaTime);
         drawing.Begin();
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
@@ -53,7 +53,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 CommandBuffer.RemoveComponent<CultivationBreakthroughState>(entity.Id);
                 return;
             }
-            if (!draw || !actor.is_visible || actor.isInsideSomething()) return;
+            if (!draw || !actor.is_visible || actor.isInsideSomething() || ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
 
             float spacing = Mathf.Max(1.15f, actor.actor_scale * 7f);
             for (int i = 0; i < cues.Count; i++)
@@ -63,8 +63,9 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 float offset = (i - (cues.Count - 1) * .5f) * spacing;
                 float progress = Mathf.Clamp01(1f - cue.Remaining / manager.GetDuration(system, cue.Level));
                 var xian = manager.GetXianDefinition(system, cue.Level);
-                if (xian != null) BreakthroughDrawing.Draw(drawing, actor, xian, progress, cue.Seed, offset);
-                else CultivationBreakthroughDrawing.Draw(drawing, actor, entity, system, cue, progress, offset);
+                bool attached = OpportunityWorld.Current.HasFigure(actor.id, cue.SystemId);
+                if (xian != null) BreakthroughDrawing.Draw(drawing, actor, xian, progress, cue.Seed, offset, attached);
+                else CultivationBreakthroughDrawing.Draw(drawing, actor, entity, system, cue, progress, offset, attached);
             }
         });
         CommandBuffer.Playback();

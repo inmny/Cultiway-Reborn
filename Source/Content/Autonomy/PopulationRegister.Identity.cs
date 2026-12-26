@@ -68,16 +68,7 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>固定散列，不读取原版随机序列，不随线程和镜头改变。</summary>
-    private static uint Mix(long owner, long time, long index)
-    {
-        unchecked
-        {
-            ulong n = (ulong)owner * 0x9E3779B97F4A7C15UL + (ulong)time * 0xBF58476D1CE4E5B9UL + (ulong)index;
-            n = (n ^ (n >> 30)) * 0xBF58476D1CE4E5B9UL;
-            n = (n ^ (n >> 27)) * 0x94D049BB133111EBUL;
-            return (uint)(n ^ (n >> 31));
-        }
-    }
+    private static uint Mix(long owner, long time, long index) => FortuneSample.Mix(owner, time, index);
 
     /// <summary>补齐旧档缺少的外貌种子并重建计数。</summary>
     private static void Recount(Census book, long city)
@@ -116,6 +107,8 @@ internal static partial class PopulationRegister
 
     /// <summary>在调度边界统一分配，避免每次出生遍历所有城市。</summary>
     private static long registered;
+    /// <summary>主图调度边界的最近一次实际居民数，含分段人口。</summary>
+    internal static long CensusTotal => registered;
     private static int townCount;
     private static int OnRoll(City city)
     {
@@ -230,7 +223,7 @@ internal static partial class PopulationRegister
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
-        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan);
+        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan, person.Study >= 6);
         else if (!restored && person.Seed % 2048 == 0) GrantGift(member, person.Seed);
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
@@ -253,6 +246,8 @@ internal static partial class PopulationRegister
     {
         if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
         nativeBorn++;
+        OpportunityWorld.Current.Newborn(child.city.getTile(), child.id,
+            child.subspecies?.id ?? 0, FortuneWorld.Current.Month, (int)Math.Ceiling((double)(child.subspecies?.age_adult ?? 1)));
         if (Core.Chronicles.WorldChronicle.CanWrite(child))
         {
             var family = Core.Chronicles.WorldChronicle.Context(child);
@@ -269,7 +264,9 @@ internal static partial class PopulationRegister
     {
         var site = parent.current_tile;
         int odds = 1 + (parent.hasClan() ? 1 : 0) + (site != null && WorldWakanService.GetClean(site.tile_id) > 100 ? 1 : 0);
-        return seed % 2048 < odds;
+        double p = odds / 2048d;
+        var opportunity = new Fortune(parent.GetExtend(), FortuneUse.Blood);
+        return (seed % 2048 + .5) / 2048d < opportunity.Probability(p);
     }
 
     private static void GrantGift(Actor child, uint seed)
@@ -293,12 +290,15 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>只在有执行者接手后正式入道，已付净灵只转交一次。</summary>
-    private static void Initiate(Actor person, uint seed, float stored)
+    private static void Initiate(Actor person, uint seed, float stored, bool taught = false)
     {
         var owner = person.GetExtend();
         if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(Affinity(seed)));
-        if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+        if (taught) Cultisyses.AdmitXian(owner, true);
+        else Cultisyses.RecheckAvailableCultisyses(owner);
         owner.MarkCultiwayStatsDirty();
-        if (stored > 0) CultivationSettlementService.GainWakan(owner, stored);
+        if (stored <= 0) return;
+        if (owner.HasCultisys<Xian>()) CultivationSettlementService.GainWakan(owner, stored);
+        else if (person.current_tile != null) WorldWakanService.AddClean(person.current_tile.tile_id, stored);
     }
 }

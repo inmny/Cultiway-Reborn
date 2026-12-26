@@ -291,7 +291,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = SolarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
+                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,true) * ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_sun") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
@@ -313,7 +313,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = LunarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
+                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,false) * ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_moon") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
@@ -579,7 +579,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ThunderMaximumRate,
             ThunderBaseRate * strengthFactor * Mathf.Pow(similarity, 4f));
         float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds);
-        if (probability <= 0f || !Randy.randomChance(probability)) return;
+        if (probability <= 0f || !Fortune.Chance(actor, FortuneUse.Practice, probability)) return;
 
         PatchLightning.ExecuteTrackedSkyLightning(
             actor.Base.data.id,
@@ -665,7 +665,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         RecordSettledPractice(in context, method, efficiency, requested, result);
     }
 
-    /// <summary>按实际地块和原兑换率结算；凝神只提高持续主动吐纳的每次抽取量。</summary>
+    /// <summary>按实际地块、经过时间和原兑换率结算，凝神只提高主动吐纳的速率。</summary>
     /// <param name="context">本次实际修炼触发。</param>
     /// <param name="efficiency">原功法和灵根的效率。</param>
     /// <param name="resource">本次使用的实际地块资源。</param>
@@ -691,6 +691,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             if (focus.TryGetComponent(out StatusOverwriteStats stats) && stats.stats != null)
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
+        // 标准与环境主动修炼均按每月六份吐纳折算。植物净化、战斗等触发仍沿用自己的计量。
+        if (active) baseline *= 6f * context.ElapsedSeconds / TimeScales.SecPerMonth;
         requested = baseline * (1f + bonus);
         // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
         if (Testing.SimulationLab.Active != null)
@@ -699,7 +701,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             requested *= factor;
             resourcePerWakan /= factor;
         }
-        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan, tile.x, tile.y, resourceContext.Radius);
+        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan,
+            tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0);
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)

@@ -10,6 +10,20 @@ internal readonly struct WonderEnvironment
     /// <summary>热量用正负号区分地火与寒气，其他数值归一化。</summary>
     internal readonly float Heat, Water, Light, Wind, Growth, Mineral, Storm, Poison, Stability, Lift, Spirit;
 
+    /// <summary>天然边界和地貌需要分开评价。相容的水源、岩层或悬浮支撑能提供部分承载。</summary>
+    internal float Support(TileTypeBase tile, WonderField.Profile profile)
+    {
+        if (tile.lava) return Mathf.Clamp01(Heat);
+        if (tile.ground && !tile.damage_units) return 1;
+        if (tile.liquid)
+        {
+            float wet = Mathf.Max(Mathf.Max(Water, Growth), profile.Forest > 0 ? .62f : 0);
+            return Mathf.Clamp01(Mathf.Max(Lift, wet * (1 - Mathf.Max(0, Heat))));
+        }
+        if (tile.rocks || tile.mountains) return Mathf.Max(Mineral, Lift);
+        return 0;
+    }
+
     /// <summary>按分区查询环境，供内外景、植株和工艺共用。</summary>
     internal WonderEnvironment(RegionComposition plan, int region, float dirty = 0)
     {

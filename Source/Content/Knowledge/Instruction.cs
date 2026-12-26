@@ -46,7 +46,11 @@ internal static partial class Scholarship
         }
         bool changed = subject == Method ? LearnMethod(student, page, teacher, mode) : subject.Study(student, page);
         if (!changed) return false;
-        if (mode == Lesson.Tuition) MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
+        if (mode == Lesson.Tuition)
+        {
+            MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
+            OpportunityWorld.Current.Contribute(teacher, FortuneUse.Study);
+        }
         if (mode is Lesson.Guidance or Lesson.Tuition)
             ActorChronicle.Add(student.Base, "Study", page.Id, page.Title, person: teacher.Base);
         return true;

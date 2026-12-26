@@ -73,6 +73,7 @@ public static class VillageDutyService
     /// <param name="actor">准备返岗的人物。</param>
     /// <param name="allowInsideBuilding">仅供抢收召回室内制作等非生活事务，其他入口仍等待人物出屋。</param>
     public static bool CanChangeAssignment(Actor actor, bool allowInsideBuilding) => actor.isAlive() && !actor.isFighting() &&
+        !Core.ActorAI.MainWorldActorTasks.Instance.Owns(actor) &&
         !actor.is_inside_boat && (allowInsideBuilding || !actor.isInsideSomething()) && !ControllableUnit.isControllingUnit(actor) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
         Cultiway.Core.Pathfinding.PortalManager.GetRequest(actor) == null && actor.ai.task?.flag_boat_related != true &&

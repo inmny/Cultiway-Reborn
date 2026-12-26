@@ -1,0 +1,59 @@
+// 只在验证时回读图集。与运行时 CPU 后备在同一相位比较完整原图、轮廓和挂点。
+string directory=@"__SAMPLE__";
+var projection=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.Forms.FormDrawBatch+Projection",true);
+var manifest=T("Visuals.ManifestForm");
+object Stat(string key)=>projection.GetField(key,F)?.GetValue(null)??projection.GetProperty(key,F)?.GetValue(null);
+var control=projection.GetField("Disabled",F);
+var samples=new List<object>();
+string folder=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pixels");
+System.IO.Directory.CreateDirectory(folder);
+try{
+foreach(int index in new[]{8,9,10,13,11,14,1,2,3,4,5,6,7,12,15,151,16,17,171,18,19,20}){
+    await Load(System.IO.Path.Combine(directory,index.ToString()));
+    var sig=((IList)Read(events,"Signs")).Cast<object>().First(s=>((long)Read(Read(s,"Source"),"Space")!=0)==(index==20));
+    var src=Read(sig,"Source");
+    var part=((Array)Read(sig,"Parts")).GetValue(0);
+    Put(sig,"Start",1e15);
+    object Make(bool disable){
+        control.SetValue(null,disable);
+        return Activator.CreateInstance(manifest,F,null,new object[]{src,part,true},null);
+    }
+    var cpu=Make(true);var gpu=Make(false);
+    Check((bool)Read(gpu,"accelerated"),"显卡通道不可用 "+SystemInfo.graphicsDeviceName);
+    int geometry=(int)Read(gpu,"Count");
+    foreach(int phase in new[]{8,16,22,32}){
+        Call(cpu,"Project",phase);Call(gpu,"Project",phase);
+        var tile=Read(gpu,"Image");
+        var atlas=(RenderTexture)Stat("Atlas");
+        var prior=RenderTexture.active;
+        int side=(int)Read(tile,"Size");
+        var picture=new Texture2D(side,side,TextureFormat.RGBA32,false,true);
+        try{
+            RenderTexture.active=atlas;
+            picture.ReadPixels(new Rect((int)Read(tile,"X"),(int)Read(tile,"Y"),side,side),0,0,false);
+            picture.Apply(false);
+            var measured=picture.GetPixels32();
+            var expected=(uint[])Read(Read(cpu,"Image"),"pixels");
+            int union=0,together=0;long error=0;
+            for(int i=0;i<expected.Length;i++){
+                uint c=expected[i];var p=measured[i];bool a=c>>24>100,b=p.a>100;
+                if(a||b)union++;
+                if(a&&b){
+                    together++;error+=Math.Abs((int)(c&255)-p.r)+Math.Abs((int)(c>>8&255)-p.g)+Math.Abs((int)(c>>16&255)-p.b);
+                }
+                measured[i]=new Color32((byte)c,(byte)(c>>8),(byte)(c>>16),(byte)(c>>24));
+            }
+            float delta=0;
+            foreach(string key in new[]{"Tip","Crown"})delta=Math.Max(delta,Vector2.Distance((Vector2)Read(cpu,key),(Vector2)Read(gpu,key)));
+            Check(union>0&&together>.97*union&&delta<.002f,"画面或挂点偏差 "+index+"/"+phase+" "+together+"/"+union+" "+delta);
+            Check(error<=3L*together*14,"色差 "+index+"/"+phase);
+            var prefix=System.IO.Path.Combine(folder,index+"-"+phase);
+            System.IO.File.WriteAllBytes(prefix+"-gpu.png",picture.EncodeToPNG());
+            picture.SetPixels32(measured);picture.Apply();
+            System.IO.File.WriteAllBytes(prefix+"-cpu.png",picture.EncodeToPNG());
+            samples.Add(new{index,phase,geometry,union,together,iou=together/(double)Math.Max(1,union),error=error/(double)Math.Max(1,3*together),delta});
+        }finally{RenderTexture.active=prior;UnityEngine.Object.Destroy(picture);}
+    }
+}
+}finally{control.SetValue(null,false);}
+return new{samples=Newtonsoft.Json.JsonConvert.SerializeObject(samples),folder,passes=Stat("Passes"),miss=Stat("Misses"),uploads=Stat("Uploads"),device=SystemInfo.graphicsDeviceName};

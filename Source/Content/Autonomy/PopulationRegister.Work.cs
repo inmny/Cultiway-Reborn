@@ -90,7 +90,7 @@ internal static partial class PopulationRegister
         if (a.Units.Count != 1 || b.Units.Count != 1 || a.Units[0].End != b.Units[0].First ||
             a.Identity != null || b.Identity != null || a.Sections != null || b.Sections != null ||
             a.Person != 0 || b.Person != 0 || a.Origin != 0 || b.Origin != 0 || a.Ancestry != null || b.Ancestry != null ||
-            a.Timers != null || b.Timers != null || a.ArchivedAt.HasValue || b.ArchivedAt.HasValue || a.Clock != b.Clock ||
+            a.RecoveryDay != b.RecoveryDay || a.Timers != null || b.Timers != null || a.ArchivedAt.HasValue || b.ArchivedAt.HasValue || a.Clock != b.Clock ||
             a.SectId > 0 || b.SectId > 0 || a.Spouse != 0 || b.Spouse != 0 || a.Partner != 0 || b.Partner != 0 ||
             a.Children != 0 || b.Children != 0 || a.HasDeadline || b.HasDeadline || a.Wounds != 0 || b.Wounds != 0 ||
             a.PoisonTicks != 0 || b.PoisonTicks != 0 || a.SlowedUntil != 0 || b.SlowedUntil != 0 ||

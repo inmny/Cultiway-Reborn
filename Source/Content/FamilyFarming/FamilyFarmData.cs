@@ -6,6 +6,14 @@ namespace Cultiway.Content.FamilyFarming;
 /// <summary>一个村庄的家庭田块设置与经营记录，作物和粮食仍用原版存档。</summary>
 public sealed class FamilyFarmData
 {
+    /// <summary>本次已结工的日历月份。旧档下次月结重新排班。</summary>
+    public long ServiceMonth = -1;
+    /// <summary>当前月是否已结过批次，先到的个人工次不阻止全城结算。</summary>
+    public bool Settled;
+    /// <summary>当前月委托田庄完成劳动的在场人员编号。仅为当月实际参加者留位。</summary>
+    public HashSet<long> Crew = new();
+    /// <summary>月内只记录实际使用工次的活动人物。整月已付清的编号保留在 Crew。</summary>
+    public Dictionary<long, int> Shifts = new();
     /// <summary>一名农民起步田块的宽度。</summary>
     public int Width = 6;
     /// <summary>一名农民起步田块的高度。</summary>

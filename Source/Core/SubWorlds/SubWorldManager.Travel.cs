@@ -1,3 +1,4 @@
+using System.Linq;
 using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
@@ -99,10 +100,15 @@ internal sealed partial class SubWorldManager
     /// <summary>随身物件按同一时差换算截止时刻。读档恢复本地记录时不重复换算。</summary>
     internal static event Action<ActorExtend, double> PersonalClockShifted;
 
+    /// <summary>人物离开原空间并更新访客表后，通知依赖同场资格的服务。</summary>
+    internal static event Action<long,long> VisitorDeparted;
+
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
-    private static void ShiftPersonal(Actor actor, double delta)
+    private static void ShiftPersonal(Actor actor, double delta, double destination)
     {
         if (!actor.TryGetExtend(out var owner)) return;
+        if (owner.TryGetComponent(out Qiyun luck) && luck.MaxValue > 0)
+            owner.E.GetComponent<Qiyun>().Settled += Qiyun.Month(destination) - Qiyun.Month(destination - delta);
         owner.Balance = owner.Balance?.Shift(delta);
         owner.Protection?.Shift(delta);
         PersonalClockShifted?.Invoke(owner, delta);
@@ -136,11 +142,14 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>位于入口附近的真实人物进入小世界。</summary>
-    internal bool TryEnter(long instanceId, Actor actor)
+    internal bool TryEnter(long instanceId, Actor actor) => AdmitVisitor(instanceId, actor, null);
+
+    /// <summary>复核通过后，在原场地确认出发费用，再创建客身并移交人物。拒绝入场不确认。</summary>
+    internal bool AdmitVisitor(long instanceId, Actor actor, Action accepted)
     {
         if (actor?.data == null || !actor.isAlive() || actor.batch == null || actor.current_tile == null ||
             actor.isInsideSomething() || actor.isInMagnet() || IsAway(actor) ||
-            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || !runtime.AllowsVisitors ||
+            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || runtime.Evacuating || !runtime.AllowsVisitors ||
             !runtime.AllowsMember(actor)) return false;
         Building entrance = World.world.buildings.get(runtime.EntranceId);
         if (entrance == null || !entrance.isUsable()) return false;
@@ -159,10 +168,11 @@ internal sealed partial class SubWorldManager
         if (!actor.asset.has_sprite_renderer) return false;
         float speed = Mathf.Max(0.5f, actor.stats["speed"] * PathfindingConfig.Default.WalkSpeedScale);
         WorldTile origin = actor.current_tile;
+        accepted?.Invoke();
         Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
             new SubWorldMovement(speed, tile), sourceActorId: id);
         bool following = MoveCamera.isCameraFollowingUnit(actor);
-        ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime());
+        ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime(), runtime.Clock.LocalTime);
         Coordination.CoordinatedActivityService.Main.Depart(id);
         Suspend(runtime, actor, local, origin.x, origin.y);
         Chronicles.WorldChronicle.Travel(actor, "Enter");
@@ -278,6 +288,7 @@ internal sealed partial class SubWorldManager
         actor.is_visible = false;
         World.world.units.getJobManager().removeObject(actor, actor.batch);
         parked.add(actor);
+        runtime.Dormant=runtime.Quiet=false;
         visitors.Add(actor.getID(), new Visitor(runtime, actor, local, x, y));
         if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, true);
     }
@@ -287,14 +298,30 @@ internal sealed partial class SubWorldManager
     {
         if (visitors.Count == 0) return true;
         var returns = new List<(Visitor Visitor, WorldTile Landing)>();
+        var reserved = new HashSet<int>();
         foreach (Visitor visitor in visitors.Values)
         {
             if (visitor.Runtime != runtime) continue;
             WorldTile landing = GetLanding(visitor);
             if (!clearing && landing == null) return false;
+            if (!clearing && runtime.Evacuating && Native(visitor) &&
+                !Content.YaoBeasts.SpiritBond.Bound(visitor.Actor))
+                landing = HabitatLanding(visitor.Actor, landing, reserved);
             returns.Add((visitor, landing));
         }
-        foreach (var item in returns) Return(item.Visitor, item.Landing);
+        // 先回主人，同行灵兽在主人已落地时再选位置。只在全体预检成功之后提交。
+        foreach (var item in returns.OrderBy(x => !clearing && !Content.YaoBeasts.SpiritBond.IsKeeper(x.Visitor.Actor)))
+        {
+            var actor = item.Visitor.Actor;
+            var landing = item.Landing;
+            bool migrating = !clearing && runtime.Evacuating && Native(item.Visitor);
+            if (migrating && !Content.YaoBeasts.SpiritBond.IsKeeper(actor) &&
+                Content.YaoBeasts.SpiritBond.Other(actor) is { current_tile: { } point } keeper && !IsAway(keeper))
+                landing = FindGround(point.x, point.y) ?? landing;
+            Return(item.Visitor, landing);
+            if (migrating)
+                Content.OpportunityWorld.Current.ArriveWild(actor, landing);
+        }
         return true;
     }
 
@@ -319,7 +346,7 @@ internal sealed partial class SubWorldManager
         {
             if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius) continue;
             WorldTile tile = World.world.GetTile(x + dx, y + dy);
-            if (tile != null && tile.Type.ground && !tile.Type.block && !tile.Type.damage_units) return tile;
+            if (tile != null && tile.Type.ground && !tile.Type.block && !tile.Type.damage_units && !tile.isOnFire()) return tile;
         }
         return null;
     }
@@ -330,8 +357,9 @@ internal sealed partial class SubWorldManager
         if (acceptingOperations && landing != null && visitor.Valid && visitor.Actor.isAlive())
             Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit");
         if (!visitors.Remove(visitor.Identity)) return;
+        if (acceptingOperations) VisitorDeparted?.Invoke(visitor.Runtime.InstanceId,visitor.Identity);
         if (visitor.Valid && SimulationTime.IsBound)
-            ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime);
+            ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime, World.world.getCurWorldTime());
         var action = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;
         if (!visitor.Local.IsNull)
         {

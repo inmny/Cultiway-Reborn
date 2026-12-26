@@ -188,14 +188,14 @@ internal sealed partial class SubWorldSimulation
                 p.Target = 0;
                 space.CancelTask(p.Local);
                 if (!space.Tasks.TryStart(Core.ActorAI.ActorTaskPlan.Roam, p.Local, door.Tile)) continue;
-                space.Layer.Following[p.Actor.id] = new SubWorldLayer.Pursuit
+                space.Battle.Following[p.Actor.id] = new SubWorldConnections.Pursuit
                 {
                     Tile = door.Tile, Target = target.Actor.id, Destination = destination.InstanceId,
                     Until = scene.Time + 12
                 };
                 // 被追者先离开门槛，避免自动返程与追兵在同一帧反向穿门。
-                if (destination.Layer.Arrival.ContainsKey(target.Actor.id)) continue;
-                destination.Layer.Arrival[target.Actor.id] = destination.Clock.LocalTime + 10;
+                if (destination.Battle.Arrival.ContainsKey(target.Actor.id)) continue;
+                destination.Battle.Arrival[target.Actor.id] = destination.Clock.LocalTime + 10;
                 if (!manager.TryGetVisitor(target.Actor.id, out _, out long arrived)) continue;
                 var exits = destination.ReachableGround(door.Arrival, 4);
                 if (exits.Count > 1) destination.Tasks.TryStart(Core.ActorAI.ActorTaskPlan.Roam, arrived, exits[^1]);
@@ -348,7 +348,10 @@ internal sealed partial class SubWorldSimulation
             layer.Absorbed += result.ShieldAbsorbed;
             layer.Wounds += result.HealthLost;
             if (space.Layer != null && result.HealthLost > 0 && source?.Person != null)
+            {
                 Assault(space, source.Person, actor, victim.Foot, result.HealthLost);
+                OpportunityWorld.Current.Contact(space,source.Person,actor,result.HealthLost);
+            }
             if (result.HealthLost > 0 && victim.Health == 0 && source?.Person?.data != null &&
                 manager.TryGetVisitor(source.Person.id, out long instance, out long local) && instance == space.InstanceId &&
                 space.Animals.TryGetValue(local, out var winner) &&
@@ -499,10 +502,10 @@ internal sealed partial class SubWorldSimulation
             foreach (var enemy in scene.Fighters)
                 if (enemy.Principal != null && enemy.Alive && !body.Allied(enemy) && (body.Foot - enemy.Foot).sqrMagnitude <= 400)
                     enemies.Add(enemy.Snapshot(enemies.Count, -enemy.Id, body, scene));
-
-            if (space.Layer?.Following.ContainsKey(p.Actor.id) == true || enemies.Count == 0)
+            body.Opponent = null;
+            if (space.Connections?.Following.ContainsKey(p.Actor.id) == true || enemies.Count == 0)
             {
-                if (p.Target != 0 && space.Layer?.Following.ContainsKey(p.Actor.id) != true) space.CancelTask(p.Local);
+                if (p.Target != 0 && space.Connections?.Following.ContainsKey(p.Actor.id) != true) space.CancelTask(p.Local);
                 p.Target = 0;
                 p.Pending = -1;
                 body.Opponent = null;

@@ -1,0 +1,67 @@
+bool temptation=__TEMPT__;
+var tile=World.world.GetTile(door.x,door.y-1);
+var a=Human(tile,2,"江迟");var b=Human(tile,2,"方云");
+var both=new[]{a,b};
+var visitors=(IDictionary)Read(manager,"visitors");
+var occupied=(IDictionary)Read(site,"Visits");
+var effort=(IDictionary)Read(site,"Effort");
+var here=(IList)Read(site,"Present");
+long scope=(long)Read(site,"Space");
+int core=(int)Read(site,"Core");
+var maps=(IDictionary)Read(events,"Reputation");
+foreach (var e in both)
+{
+    e.Base.removeTrait("greedy");e.Base.removeTrait("deceitful");e.Base.removeTrait("pacifist");e.Base.removeTrait("honest");
+    Check((bool)Call(manager,"TryEnter",scope,e.Base),"入内");
+    var body=(Entity)Read(visitors[e.Base.id],"Local");
+    body.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",core);
+    occupied[e.Base.id]=0d;effort[e.Base.id]=4d;here.Add(e);
+    Call(events,"Negotiate",site,e);
+}
+var deals=(IList)Read(site,"Agreements");
+Check(deals.Count==1,"9 协商 "+deals.Count);
+var pact=deals[0];
+var bearer=both.First(e=>e.Base.id==(long)Read(pact,"Bearer"));
+var reader=both.First(e=>e!=bearer);
+Check(reader.Base.id==(long)Read(pact,"Reader"),"10 分工");
+var relation=T("OpportunityWorld").GetMethod("Relation",F);
+int Side()=> (int)relation.Invoke(null,new object[]{a.Base.id,b.Base.id});
+Check(Side()==1&&!Cultiway.Core.Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(a.Base,b.Base),"11,12 临时队伍");
+if(temptation) reader.Base.addTrait("deceitful");
+Call(events,"Resolve",site);
+Check((long)Read(site,"Heir")==reader.Base.id&&bearer.GetItems().Contains(sword),"15 分配");
+if(temptation)
+{
+    Check((long)Read(site,"Raider")==reader.Base.id && Side()==-1,"13 临时敌意 "+Read(site,"Raider"));
+    Check((long)Read(pact,"Defector")==reader.Base.id&&(int)maps[reader.Base.id]<0,"16 背盟");
+    Call(events,"Contact",space,reader.Base,bearer.Base,bearer.Base.getMaxHealth()/3);
+    Check((bool)Read(site,"HasItem") && !bearer.GetItems().Contains(sword),"脱手");
+    if (__LATE__)
+    {
+        var late=Human(tile,2,"余声");
+        Check((bool)Call(manager,"TryEnter",scope,late.Base),"迟到者");
+        var body=(Entity)Read(visitors[late.Base.id],"Local");
+        int at=(int)Read(site,"DroppedAt");
+        body.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",at);
+        Check(!(bool)Call(events,"PickUp",site,space,late.Base),"未散场不得旁取");
+        var nearby=(Entity)Read(visitors[reader.Base.id],"Local");
+        nearby.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",at)+new Vector3(4,0,0);
+        Put(site,"ChaseUntil",-1d);
+        Call(events,"Pursue",site,manager,space);
+        Check(Side()==0 && (long)Read(site,"Raider")==0,"追逐超时");
+        Call(events,"Pursue",site,manager,space);
+        Check(late.GetItems().Contains(sword)&&(long)Read(site,"TakenBy")==late.Base.id&&(bool)Read(site,"Finished"),"迟到者取得无主原件");
+    }
+    else
+    {
+        var body=(Entity)Read(visitors[reader.Base.id],"Local");
+        int at=(int)Read(site,"DroppedAt");
+        body.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",at);
+        Check((bool)Call(events,"PickUp",site,space,reader.Base)&&reader.GetItems().Contains(sword)&&
+            !(bool)Call(events,"PickUp",site,space,bearer.Base),"14 拾取排他");
+    }
+    Call(events,"Finish",site);
+}
+else Check((bool)Read(pact,"Settled")&&(int)maps[reader.Base.id]>0,"15 兑现");
+Check(Side()==0,"关系清理");
+return new {reader=reader.Base.id,bearer=bearer.Base.id,temptation,broken=Read(pact,"Defector"),credit=maps[reader.Base.id],controlled=Read(site,"TakenBy")};

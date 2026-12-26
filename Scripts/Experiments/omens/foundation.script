@@ -1,0 +1,17 @@
+// 阶段 2、3。用纯值快照并发核算，工作线程不接触人物、地图和库存。
+using System;
+using System.Threading.Tasks;
+using HarmonyLib;
+using Cultiway.Core;
+var assembly=typeof(WorldCalendar).Assembly;
+var capacity=(Func<long,long,int,int,int>)AccessTools.Method(assembly.GetType("Cultiway.Content.Crafting.Workload"),"Deliverable").CreateDelegate(typeof(Func<long,long,int,int,int>));
+var score=(Func<int,int,int,long,int>)AccessTools.Method(assembly.GetType("Cultiway.Core.ActorAI.WorkChoice"),"NetValue").CreateDelegate(typeof(Func<int,int,int,long,int>));
+await Task.Run(()=>Parallel.For(0,8192,i=>{
+    if(capacity(100000000,1000000000,800000000,4)!=100000000||
+       capacity(6,2,3,4)!=2||capacity(18,15,2,4)!=8||capacity(6,8,0,4)!=0)
+        throw new Exception("容量或工时溢出");
+    if(score(40,20,5,20)!=int.MinValue||score(40,20,5,21)!=15||
+       score(40,20,5,25)<=score(20,10,0,25)||score(0,0,0,100)>0)
+        throw new Exception("目的地效用与时限");
+}));
+return new{parallel=8192,large=capacity(100000000,1000000000,800000000,4)};

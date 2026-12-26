@@ -37,7 +37,10 @@ Config.paused=true;
 await Frames(16);
 // 同一流程分别选固定阵器和移动机架，原主人死亡后从存档恢复。
 bool mobile = "__MOBILE__" == "true";
-int home = mobile ? 272 : 88, offset = mobile ? 160 : 103;
+// 存读后地图尺寸可能随前一个用例改变，给整片试验田留足边界。
+if (MapBox.width < 74 || MapBox.height < 50) throw new Exception("测试地形不足");
+int home = Math.Min(mobile ? 272 : 88, MapBox.width - 37);
+int offset = Math.Min(mobile ? 160 : 103, MapBox.height - 25);
 var starting = World.world.GetTileSimple(home, offset);
 for (int y = offset-24; y <= offset+24; y++)
     for (int x = home-36; x <= home+36; x++)
@@ -162,7 +165,10 @@ Check(faction.isEnemy(enemy.kingdom) && faction == ally.kingdom, "测试阵营�
 int Rev()=>(int)Field(array,"Revision");
 int Shots()=>(int)Field(array,"Released");
 int cell=WorldWakanService.GetTileId(home,offset);
-WorldWakanService.SetClean(cell,0);
+// 诊断无灵时连同相邻供给一起隔离，避免自然扩散从周围补入。
+for (int y = offset-12; y <= offset+12; y++)
+    for (int x = home-12; x <= home+12; x++)
+        WorldWakanService.SetClean(WorldWakanService.GetTileId(x,y),0);
 Check(!(bool)Run("Detach",owner,array,Rev()+1),"过期指令");
 var part=Stock();
 object Kind(string name,string key)=>Enum.Parse(asm.GetType("Cultiway.Content.Crafting."+name),key);
@@ -215,7 +221,7 @@ async Task Advance(double sec){
  Config.paused=true;
 }
 await Advance(1.6);
-Check(Shots()==0,"无灵仍施法");
+Check(Shots()==0,"无灵仍施法，地块余量 "+WorldWakanService.GetClean(cell)+" 储能 "+Field(array,"Charge"));
 var directory=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"independent");
 Directory.CreateDirectory(directory);
 SaveManager.saveWorldToDirectory(directory);

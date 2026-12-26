@@ -57,18 +57,10 @@ public static class SectScriptureStudyPlanner
         if (candidates.Count == 0) return false;
 
         candidates.Sort((left, right) => right.Score.CompareTo(left.Score));
-        Book book = PickWeighted(candidates);
-        float pickedScore = 0f;
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            if (candidates[i].Book != book) continue;
-
-            pickedScore = candidates[i].Score;
-            break;
-        }
-
-        int cost = SectScripturePolicy.GetReadCost(actor, book);
-        plan = new SectScriptureStudyPlan(book, cost, pickedScore, candidates.Count);
+        int count = Mathf.Min(SectConst.ScriptureStudyTopCandidateCount, candidates.Count);
+        var picked = Fortune.Choose(actorExtend, candidates, count, static candidate => candidate.Score, out var commit);
+        int cost = SectScripturePolicy.GetReadCost(actor, picked.Book);
+        plan = new SectScriptureStudyPlan(picked.Book, cost, picked.Score, candidates.Count, commit);
         return true;
     }
 
@@ -155,6 +147,7 @@ public static class SectScriptureStudyPlanner
             score = ApplyCultibookLevelFit(score, cultibook, xian.CurrLevel);
         }
 
+        if (score > 0) score += OpportunityWorld.Current.Affinity(ae.Base.current_tile, cultibook.id);
         return score + (int)cultibook.Level * 3f;
     }
 
@@ -227,27 +220,6 @@ public static class SectScriptureStudyPlanner
         if (!bookExtend.HasComponent<ItemLevel>()) return 0;
 
         return bookExtend.GetComponent<ItemLevel>();
-    }
-
-    private static Book PickWeighted(List<StudyCandidate> candidates)
-    {
-        int count = Mathf.Min(SectConst.ScriptureStudyTopCandidateCount, candidates.Count);
-        float totalWeight = 0f;
-        for (int i = 0; i < count; i++)
-        {
-            totalWeight += candidates[i].Score;
-        }
-
-        if (totalWeight <= 0f) return candidates[0].Book;
-
-        float roll = Randy.randomFloat(0f, totalWeight);
-        for (int i = 0; i < count; i++)
-        {
-            roll -= candidates[i].Score;
-            if (roll <= 0f) return candidates[i].Book;
-        }
-
-        return candidates[count - 1].Book;
     }
 
     private readonly struct StudyCandidate

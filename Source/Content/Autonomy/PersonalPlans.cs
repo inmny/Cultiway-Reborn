@@ -8,6 +8,7 @@ using Cultiway.Content.Extensions;
 using Cultiway.Core;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.Performance;
+using Cultiway.Core.Progression;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
@@ -19,6 +20,38 @@ internal enum FoundingStep { None, Study, Recruit, Site, Found }
 
 /// <summary>各自保留尚未兑现的成长机会。</summary>
 internal enum GrowthPath { Xian, Magic, Knight, Research }
+
+/// <summary>一次换工所需的成长事实。从当事人已有进阶规则推导，不另存一份境界。</summary>
+internal readonly struct GrowthPreparation
+{
+    internal readonly ProgressionQuery Next;
+    internal readonly float Deficit;
+    internal readonly float Support;
+    internal bool Preparing => Next.Approaching && Next.Available &&
+        Next.Gate.State is not (ProgressionGateState.Blocked or ProgressionGateState.InProgress);
+    internal bool Priority => Preparing || Support > 0 && Deficit > 0;
+
+    internal GrowthPreparation(ProgressionQuery next, float deficit, float support)
+    {
+        Next = next;
+        Deficit = Math.Max(0, deficit);
+        Support = Next.Available ? support : 0;
+    }
+
+    /// <summary>仅在修士换工、主动支付或查看人物时查询。</summary>
+    internal static GrowthPreparation Read(ActorExtend owner, in Xian xian)
+    {
+        float maximum = owner.Base.stats[BaseStatses.MaxWakan.id];
+        if (maximum <= 0) return default;
+        var next = Cultisyses.Xian.QueryProgression(owner);
+        var help = OpportunityWorld.Current.PracticeSupport(owner);
+        return new GrowthPreparation(next, maximum - xian.wakan, help?.Affinity(owner, FortuneUse.Practice) ?? 0);
+    }
+
+    /// <summary>只约束可以推迟的生产，不改变战斗、伤病、挑战的实际可用资源。</summary>
+    internal static float Discretionary(ActorExtend owner, in Xian xian) =>
+        Read(owner, xian).Preparing ? 0 : xian.wakan;
+}
 
 /// <summary>本次入场以来的事实。稳定意愿和未兑现的机会随原版人物存读。</summary>
 internal sealed class PersonalPlan
@@ -35,29 +68,44 @@ internal sealed class PersonalPlan
     internal int Repeats;
     private static readonly string[] Keys = { "Cultiway.AI.TrainingWait", "Cultiway.AI.MagicWait",
         "Cultiway.AI.KnightWait", "Cultiway.AI.ResearchWait" };
-    private readonly int[] missed = new int[Keys.Length];
+    /// <summary>待办第一次可行的日历日。用加一编码保留第零天。</summary>
+    private readonly int[] waitingSince = new int[Keys.Length];
+    private static readonly string[] Dates = Array.ConvertAll(Keys, key => key + ".Day");
     private int offered;
-    internal int StudyWait => missed[(int)GrowthPath.Research];
+
+    /// <summary>等待每满一个月上升一级。当天多次选工作不会增加权重。</summary>
+    private int Wait(int index)
+    {
+        int first = waitingSince[index];
+        return first == 0 ? 0 : Math.Min(6, Math.Max(0, (1 + (int)WorldCalendar.Today - first) / TimeScales.DaysPerMonth));
+    }
+
+    /// <summary>长期没能修炼的人可在保留轮次参加目标竞争。</summary>
+    internal bool TrainingDue => Wait((int)GrowthPath.Xian) >= 4 ||
+        Wait((int)GrowthPath.Magic) >= 4 || Wait((int)GrowthPath.Knight) >= 4;
+    internal int StudyWait => Wait((int)GrowthPath.Research);
 
     /// <summary>每个可行目标独立参选。越接近突破，越值得连续完成。</summary>
-    internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train)
+    internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train, GrowthPreparation preparation = default)
     {
         if (string.IsNullOrEmpty(job)) return;
         int index = (int)path;
         offered |= 1 << index;
-        int wait = missed[index];
+        int wait = Wait(index);
         int finish = (int)(Math.Max(0, Math.Min(1, (ratio - .6f) / .4f)) * 32);
-        if (!train && wait < 2 && finish < 16) return;
+        if (!train && wait < 2 && finish < 16 && !preparation.Priority) return;
+        value += (int)(preparation.Support * 24);
         choice.Offer(job, value + (train ? 10 : -6) + wait * 6 + finish,
-            wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
+            preparation.Preparing || wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
     }
 
     /// <summary>只累计确实能做的工作，选中尚未获得收益时继续保留。</summary>
     internal void FinishRound(Actor actor, bool research)
     {
         if (research) offered |= 1 << (int)GrowthPath.Research;
-        for (int i = 0; i < missed.Length; i++)
-            if ((offered & (1 << i)) != 0 && missed[i] < 6) actor.data.set(Keys[i], ++missed[i]);
+        for (int i = 0; i < waitingSince.Length; i++)
+            if ((offered & (1 << i)) != 0 && waitingSince[i] == 0)
+                actor.data.set(Dates[i], waitingSince[i] = 1 + (int)WorldCalendar.Today);
         offered = 0;
     }
 
@@ -65,9 +113,9 @@ internal sealed class PersonalPlan
     internal void Advanced(Actor actor, GrowthPath path)
     {
         int i = (int)path;
-        if (missed[i] == 0) return;
-        missed[i] = 0;
-        actor.data.set(Keys[i], 0);
+        if (waitingSince[i] == 0) return;
+        waitingSince[i] = 0;
+        actor.data.set(Dates[i], 0);
     }
 
     /// <summary>最近一轮到期评价的结果。</summary>
@@ -137,7 +185,7 @@ internal sealed class PersonalPlan
     {
         actor.data.get(Desire, out WantsSect, false);
         actor.data.get(Missed, out Passed, 0);
-        for (int i = 0; i < Keys.Length; i++) actor.data.get(Keys[i], out missed[i], 0);
+        for (int i = 0; i < Keys.Length; i++) actor.data.get(Dates[i], out waitingSince[i], 0);
         Priorities = Snapshot(actor.GetExtend()).Evaluate();
     }
 
@@ -188,7 +236,7 @@ internal sealed partial class PersonalPlans : BaseSystem
 
     /// <summary>离屏只推迟昂贵的工作评估。紧急响应、履约、已就绪的长期目标不等待。</summary>
     internal bool Deferred(Actor actor) => records.TryGetValue(actor.id, out var plan) &&
-        plan.Founding != FoundingStep.Found && plan.Reconsider > SimulationTime.DiagnosticTime;
+        plan.Founding != FoundingStep.Found && plan.Reconsider > WorldCalendar.Today && !plan.TrainingDue;
 
     /// <summary>在安全的工作边界更新目标。</summary>
     internal PersonalPlan Get(ActorExtend owner)
@@ -198,8 +246,8 @@ internal sealed partial class PersonalPlans : BaseSystem
         double now = SimulationTime.DiagnosticTime;
         plan.Consider(owner, now);
         // 在途工作和受击由原版照常更新。离屏只降低下轮长期目标评估频率。
-        double interval = LabourGroup.Detail(owner.Base, true) == DecisionDetail.Scheduled ? 120 : 60;
-        Space.Schedule(id, now + interval + id % 31);
+        double days = LabourGroup.Detail(owner.Base, true) == DecisionDetail.Scheduled ? 20 : 10;
+        Space.Schedule(id, now + (days + id % 31 / 6d) * WorldCalendar.DaySeconds);
         return plan;
     }
 

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Cultiway.Const;
 
@@ -22,6 +24,36 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
     private readonly string phasePrefix;
     private readonly ICooperativeBatchPostRunner<TBatch, TObject> postRunner;
     private readonly Action<int> runCurrentParallelJob;
+    /// <summary>显示容器每帧只刷新一次。容器增删和换图强制刷新，不合并时间相关的动画回调。</summary>
+    private sealed class ViewStamp
+    {
+        internal int Frame = -1, Generation;
+        internal bool Refresh;
+    }
+    private readonly Func<TBatch, ObjectContainer<TObject>> display;
+    private readonly Func<TBatch, ObjectContainer<TObject>> localAfterPrepare;
+    private readonly ConditionalWeakTable<TBatch, ViewStamp> stamps = new();
+    private readonly Dictionary<(RunnerStage, int, int), string> labels = new();
+    private readonly Dictionary<int, double> unitCosts = new();
+    private bool fusePreparation;
+    private int viewIndex = -1;
+
+    /// <summary>按同类工作最近的串行毫秒数决定是否值得唤醒工作线程。定期用小批量重新取样。</summary>
+    private void Dispatch()
+    {
+        if (activeParallelBatchCount == 0) return;
+        unitCosts.TryGetValue(parallelJobIndex, out double cost);
+        if (activeParallelBatchCount > 1 && cost * activeParallelBatchCount >= .12 &&
+            (SimulationTime.Generation + UnityEngine.Time.frameCount) % 64 != 0)
+        {
+            SimulationWorkerPool.Instance.RunIndexed(0, activeParallelBatchCount, runCurrentParallelJob);
+            return;
+        }
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < activeParallelBatchCount; i++) RunCurrentParallelJob(i);
+        double sample = (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency / activeParallelBatchCount;
+        unitCosts[parallelJobIndex] = cost == 0 ? sample : cost * .75 + sample * .25;
+    }
     private int[] activeParallelBatchIndices = Array.Empty<int>();
     private JobManagerBase<TBatch, TObject> manager;
     private RunnerStage stage;
@@ -36,10 +68,14 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
 
     public CooperativeBatchRunner(
         string phasePrefix,
-        ICooperativeBatchPostRunner<TBatch, TObject> postRunner = null)
+        ICooperativeBatchPostRunner<TBatch, TObject> postRunner = null,
+        Func<TBatch, ObjectContainer<TObject>> display = null,
+        Func<TBatch, ObjectContainer<TObject>> localAfterPrepare = null)
     {
         this.phasePrefix = phasePrefix;
         this.postRunner = postRunner;
+        this.display = display;
+        this.localAfterPrepare = localAfterPrepare;
         runCurrentParallelJob = RunCurrentParallelJob;
     }
 
@@ -85,6 +121,25 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
         }
 
         collectJobBenchmarks = SimulationTickBenchmark.IsCapturing;
+        fusePreparation = false;
+        viewIndex = -1;
+        if (parallelEnabled && display != null && batches.Count > 0)
+        {
+            var first = batches[0];
+            var jobs = first.jobs_parallel;
+            var view = display(first);
+            for (int i = 0; i < jobs.Count; i++)
+                if (view != null && ReferenceEquals(jobs[i].container, view)) viewIndex = i;
+            fusePreparation = !collectJobBenchmarks && localAfterPrepare != null && jobs.Count > 1 &&
+                jobs[0].id == "prepare" && ReferenceEquals(jobs[1].container, localAfterPrepare(first));
+            int frame = UnityEngine.Time.frameCount;
+            foreach (var batch in batches)
+            {
+                var stamp = stamps.GetOrCreateValue(batch);
+                stamp.Refresh = stamp.Frame != frame || stamp.Generation != SimulationTime.Generation ||
+                    display(batch).isDirtyContainer();
+            }
+        }
         if (collectJobBenchmarks)
         {
             manager.clearJobBenchmarks();
@@ -122,11 +177,10 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
                 if (nextJobIndex < jobCount)
                 {
                     Job<TObject> job = batches[0].jobs_parallel[nextJobIndex];
-                    return phasePrefix +
-                           ".parallel." +
-                           job.id +
-                           ".batch_group." +
-                           nextBatchIndex;
+                    var key = (stage, nextJobIndex, nextBatchIndex);
+                    if (!labels.TryGetValue(key, out string label))
+                        labels[key] = label = phasePrefix + ".parallel." + job.id + ".batch_group." + nextBatchIndex;
+                    return label;
                 }
             }
             else if (batchIndex < batches.Count)
@@ -147,11 +201,10 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
             int nextBatchIndex = FindNextMainThreadBatchIndex(stage);
             if (nextBatchIndex >= 0)
             {
-                return phasePrefix +
-                       "." +
-                       stage.ToString().ToLowerInvariant() +
-                       ".batch." +
-                       nextBatchIndex;
+                var key = (stage, -1, nextBatchIndex);
+                if (!labels.TryGetValue(key, out string label))
+                    labels[key] = label = phasePrefix + (stage == RunnerStage.Pre ? ".pre.batch." : ".post.batch.") + nextBatchIndex;
+                return label;
             }
 
             return stage == RunnerStage.Pre
@@ -159,7 +212,10 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
                 : phasePrefix + ".finish";
         }
 
-        return phasePrefix + "." + stage.ToString().ToLowerInvariant();
+        var phase = (stage, -1, -1);
+        if (!labels.TryGetValue(phase, out string text))
+            labels[phase] = text = phasePrefix + "." + stage.ToString().ToLowerInvariant();
+        return text;
     }
 
     public bool Step()
@@ -311,20 +367,17 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
                 }
             }
 
-            if (activeParallelBatchCount > 1)
+            if (activeParallelBatchCount == 0) continue;
+            Dispatch();
+            if (parallelJobIndex == viewIndex)
             {
-                // 同一 job 的 batch 由长驻 worker 动态领取；返回后才进入下一 job，
-                // 因而保留原版 job 顺序与跨 job 屏障。
-                SimulationWorkerPool.Instance.RunIndexed(
-                    0,
-                    activeParallelBatchCount,
-                    runCurrentParallelJob);
+                for (int i = 0; i < activeParallelBatchCount; i++)
+                {
+                    var stamp = stamps.GetOrCreateValue(batches[activeParallelBatchIndices[i]]);
+                    stamp.Frame = UnityEngine.Time.frameCount;
+                    stamp.Generation = SimulationTime.Generation;
+                }
             }
-            else if (activeParallelBatchCount == 1)
-            {
-                RunParallelJob(activeParallelBatchIndices[0], parallelJobIndex);
-            }
-
             return true;
         }
 
@@ -333,6 +386,8 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
 
     private bool HasParallelJobWork(int batchListIndex, int jobListIndex)
     {
+        if (fusePreparation && jobListIndex == 1) return false;
+        if (jobListIndex == viewIndex && !stamps.GetOrCreateValue(batches[batchListIndex]).Refresh) return false;
         Job<TObject> job = batches[batchListIndex].jobs_parallel[jobListIndex];
         ObjectContainer<TObject> container = job.container;
         return container == null ||
@@ -372,9 +427,14 @@ internal sealed class CooperativeBatchRunner<TBatch, TObject> where TBatch : Bat
 
     private void RunCurrentParallelJob(int activeBatchIndex)
     {
-        RunParallelJob(
-            activeParallelBatchIndices[activeBatchIndex],
-            parallelJobIndex);
+        int index = activeParallelBatchIndices[activeBatchIndex];
+        RunParallelJob(index, parallelJobIndex);
+        // 仅融合已声明为批内独立的第一道操作。它仍更新全部实际动画、结束通知和移除列表。
+        if (fusePreparation && parallelJobIndex == 0)
+        {
+            var container = batches[index].jobs_parallel[1].container;
+            if (container.Count > 0 || container.isDirtyContainer()) RunParallelJob(index, 1);
+        }
     }
 
     private static List<Job<TObject>> GetJobs(TBatch batch, RunnerStage jobStage)

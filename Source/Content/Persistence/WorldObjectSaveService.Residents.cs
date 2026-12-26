@@ -26,6 +26,17 @@ internal static partial class WorldObjectSaveService
     }
 
     private static readonly Dictionary<long, Entity> dormant = new();
+    /// <summary>回收候选排除托管人物仍然掌握的定义。只查已有实体锚点。</summary>
+    internal static void RetainKnowledge(HashSet<string> unused)
+    {
+        foreach (var holder in dormant.Values)
+        {
+            if (unused.Count == 0) break;
+            if (!holder.IsNull && holder.GetComponent<Custodian>().Knowledge?.Cultibooks is { } books)
+                foreach (string key in books.Keys) unused.Remove(key);
+        }
+    }
+
     internal static Entity Holder(long id) => dormant.TryGetValue(id, out var entity) ? entity : default;
 
     internal static long PersonId(Entity entity) => entity.TryGetComponent(out ActorBinder actor) ? actor.ID :

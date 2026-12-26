@@ -1,0 +1,40 @@
+// 在正式世界锁住日历，核对一次完整准入对各子系统和帧外速度设置的影响。
+await Load(@"__SAMPLE__");
+var core=typeof(ActorExtend).Assembly;
+var loop=core.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var scheduler=loop.GetProperty("Instance",F).GetValue(null);
+var envelope=core.GetType("Cultiway.Core.Performance.SimulationStepContext").GetMethod("Run",F);
+var world=World.world;
+var asset=Config.time_scale_asset;
+var clock=typeof(WorldCalendar).GetMethod("Interval",F);
+double before=world.getCurWorldTime();
+await Frames(10);
+Check(world.getCurWorldTime()==before && (bool)Read(scheduler,"IsAtCycleBoundary"),"暂停时推进");
+var prior=asset.multiplier;
+int ticks=asset.ticks;
+var results=new List<object>();
+foreach(float day in new[]{.1f,.4f,6f}){
+    WorldCalendar.SetDaySeconds(day);
+    foreach(var (speed,big) in new[]{(40f,true),(150f,true),(150f,false)}){
+        float step=(float)loop.GetMethod("Interval",F).Invoke(null,new object[]{speed,big,day});
+        Check(step<=day*3.750001f && (big||step==.02f),"工次上界");
+        Action observe=()=>{
+            Check(Math.Abs(Config.time_scale_asset.multiplier*.02f-step)<.0001f&&
+                Config.time_scale_asset.ticks==1 && world.elapsed==step,"子系统再次放大步长");
+        };
+        envelope.Invoke(null,new object[]{world,false,step,!big,asset,observe});
+        Check(Config.time_scale_asset==asset&&asset.ticks==ticks&&asset.multiplier==prior,"速度未恢复");
+        int meals=0;
+        double elapsed=0, duration=30d*day;
+        while(elapsed<duration){
+            double block=Math.Min(duration-elapsed,step);
+            var interval=clock.Invoke(null,new object[]{before+elapsed,block});
+            int due=(int)Call(interval,"Due",7.5d);
+            Check(due<=1,"一次跨多餐");
+            meals+=due; elapsed+=block;
+        }
+        Check(meals==4,"月度餐次 "+day+" "+meals);
+        results.Add(new{day,speed,big,step,meals});
+    }
+}
+return new{before,results};

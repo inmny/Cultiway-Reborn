@@ -1,0 +1,79 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var type=T("OpportunityWorld");
+Type Inner(string key)=>type.GetNestedType(key,F);
+object Choice(string kind,string label)=>Enum.Parse(Inner(kind),label);
+var signs=(IList)Read(events,"Signs");
+signs.Clear();
+object Origin(int id,int rank){
+    var src=Activator.CreateInstance(Inner("Origin"));
+    Put(src,"Rank",rank);Put(src,"Seed",id);Put(src,"Owner",(long)id);
+    Put(src,"X",ground.x+.5f);Put(src,"Y",ground.y+.5f);
+    Put(src,"Form",Choice("Icon","Pearl"));Put(src,"Name","试炼");
+    return src;
+}
+double now=World.world.getCurWorldTime();
+Check(Call(events,"Show",Origin(1,0),now)==null,"零强度");
+var one=Origin(1,2);
+var s=Call(events,"Show",one,now);
+Check(s!=null&&Call(events,"Show",Origin(1,2),now)==null,"重复提交");
+Check(Call(events,"Show",Origin(2,2),now)==null&&(int)Read(s,"Voices")==1,"合流");
+var smith=Human(ground,2,"沈青玄");
+var weapon=Sword(smith);
+var forged=Call(events,"Witness",smith,Choice("Change","Create"),Choice("Icon","Relic"),3,0,weapon);
+var shape=(ArtifactAppearance)Read(Read(forged,"Source"),"Item");
+var actual=weapon.GetComponent<ArtifactAppearance>();
+Check(shape.GetCacheKey()==actual.GetCacheKey()&&!ReferenceEquals(shape.parts,actual.parts),"器身没有冻结");
+var rich=Origin(3,4);
+Put(rich,"Spirit",1f);Put(rich,"Heat",1f);
+Check((float)Call(rich,"Merit",0)>(float)Call(one,"Merit",0),"响应评价");
+for(int i=3;i<100;i++)Call(events,"Show",Origin(i,4),now);
+Check(signs.Count==3,"局部上限");
+var compose=Inner("Arrangement").GetMethod("Compose",F);
+Array Plan(int seed,int locks=0,Array prior=null)=>(Array)compose.Invoke(null,new object[]{rich,seed,4,locks,prior});
+string Describe(Array parts)=>Newtonsoft.Json.JsonConvert.SerializeObject(parts);
+var basis=Plan(0);
+var reference=Enumerable.Range(0,128).Select(k=>Describe(Plan(k))).ToArray();
+var parallel=new string[128];
+await Task.Run(()=>Parallel.For(0,128,k=>parallel[k]=Describe(Plan(k))));
+Check(reference.SequenceEqual(parallel)&&reference.Distinct().Count()>60,"并行或差异");
+for(int i=1;i<=64;i++){
+    var varied=Plan(i,1|4,basis);
+    Check(basis.Length==varied.Length,"层数");
+    for(int j=0;j<basis.Length;j++)
+        foreach(string key in new[]{"Form","Layout","Count","Mount","Parent","Link","Size","Lag"})Check(Read(varied.GetValue(j),key).Equals(Read(basis.GetValue(j),key)),key);
+    Put(s,"Parts",varied);Call(s,"Validate");
+}
+var compile=Inner("Passage").GetMethod("Compile",F);
+double Timeline(int seed)
+{
+    var program=(Array)compile.Invoke(null,new object[]{Plan(seed),rich});
+    double sum=0;
+    foreach(object step in program)
+    {
+        float start=(float)Read(step,"Begin"),ready=(float)Read(step,"Ready"),release=(float)Read(step,"Release"),end=(float)Read(step,"End");
+        Check(start>=0&&start<ready&&ready<release&&release<end&&end<=1,"时序");
+        sum+=start+ready+release+end;
+    }
+    return sum;
+}
+// 同一份图只改变结局，成形姿态不应决定是否崩落。
+int endings=0;
+foreach(var reason in Enum.GetValues(Inner("Change"))){
+    var origin=Origin(903,4);
+    Put(origin,"Reason",reason);
+    var parts=(Array)compose.Invoke(null,new object[]{origin,4,4,0,null});
+    var beat=((Array)compile.Invoke(null,new object[]{parts,origin})).GetValue(0);
+    var exit=Read(beat,"Exit").ToString();
+    Check((exit=="Collapse")==(reason.ToString()=="Fall"),"正常异象坠落 "+reason);
+    if(exit=="Mist"||exit=="Dim"||exit=="Light")
+        Check(Math.Abs((float)Call(beat,"Height",.72f)-(float)Call(beat,"Height",.91f))<.0001f,"额外下沉");
+    endings++;
+}
+var times=Enumerable.Range(0,128).Select(Timeline).ToArray();
+await Task.Run(()=>Parallel.For(0,times.Length,k=>Check(Timeline(k)==times[k],"时序共享写入")));
+var bad=Plan(34);var child=bad.GetValue(1);Put(child,"Link",1);bad.SetValue(child,1);
+Put(s,"Parts",bad);
+bool rejected=false;
+try{Call(s,"Validate");}catch(TargetInvocationException err)when(err.InnerException is System.IO.InvalidDataException){rejected=true;}
+Check(rejected,"循环引用");signs.Clear();
+return new{endings,timelines=times.Length,unique=reference.Distinct().Count(),locked=64,template=shape.template_key,rejected};

@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using Cultiway.Core;
 using System.Linq;
 using ai.behaviours;
 using Cultiway.Content.FamilyFarming;
@@ -10,33 +14,74 @@ namespace Cultiway.Content.Patch;
 /// <summary>替换原版风车半径农田入口，并在保存和作物生长时应用家庭田地规则。</summary>
 internal static class PatchFamilyFarming
 {
-    /// <summary>只调整基础代谢计时，保留原版全员分批结算、世界法则和剩余倒计时。</summary>
+    /// <summary>主世界本次逻辑步到期的轮数，按存档对象隔离，批次分帧时仍保持不变。</summary>
+    private sealed class NutritionStep
+    {
+        /// <summary>同一轮供所有人物批次读取。</summary>
+        internal int Due;
+    }
+
+    /// <summary>仅在主线程的代谢准备与批次后处理访问。换图不保留对旧地图的强引用。</summary>
+    private static readonly ConditionalWeakTable<MapStats, NutritionStep> Steps = new();
+
+    /// <summary>逻辑步开始前一次性发布轮数。原版渲染帧末不再负责清算营养。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.updateTimerNutrition))]
-    private static void NutritionClock(MapBox __instance, ref float pElapsed)
+    private static bool NutritionClock(MapBox __instance, float pElapsed)
     {
-        if (pElapsed <= 0 || __instance.isPaused()) return;
-        var clock = nutrition.GetOrCreateValue(__instance.map_stats);
-        float elapsed = pElapsed * SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
-        pElapsed = elapsed + clock.Carry;
-        // 原版每一批最多结算一回，保留跨过触发点的余量供下一批追赶。
-        clock.Carry = System.Math.Max(0, pElapsed - System.Math.Max(0, __instance.timer_nutrition_decay));
+        var step = Steps.GetOrCreateValue(__instance.map_stats);
+        step.Due = __instance.isPaused() ? 0 : WorldCalendar.Interval(__instance.getCurWorldTime(), pElapsed)
+            .Due(FamilyFarmService.DaysPerMeal);
+        if (step.Due > 0) Autonomy.ResidentActivity.ResumeDue(__instance.getCurWorldTime(), true);
+        return false;
     }
 
-    /// <summary>随地图资料一起失效的原版代谢余量。</summary>
-    private sealed class NutritionClockState
+    /// <summary>沿用原版批次、睡眠、食性、世界法则和伤害入口，仅替换到期判定和单次调用。</summary>
+    [HarmonyTranspiler, HarmonyPatch(typeof(BatchActors), "updateNutritionDecay")]
+    private static IEnumerable<CodeInstruction> Meals(IEnumerable<CodeInstruction> instructions)
     {
-        /// <summary>还未交给原版批次的时间。</summary>
-        internal float Carry;
+        var timer = AccessTools.Field(typeof(MapBox), "timer_nutrition_decay");
+        var consume = AccessTools.Method(typeof(Actor), nameof(Actor.updateNutritionDecay));
+        foreach (var op in instructions)
+        {
+            if (op.LoadsField(timer))
+            {
+                op.opcode = OpCodes.Call;
+                op.operand = AccessTools.Method(typeof(PatchFamilyFarming), nameof(TimeLeft));
+            }
+            else if (op.Calls(consume))
+            {
+                op.opcode = OpCodes.Call;
+                op.operand = AccessTools.Method(typeof(PatchFamilyFarming), nameof(Consume));
+            }
+            yield return op;
+        }
     }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, NutritionClockState> nutrition = new();
 
-    /// <summary>在城内且即将断粮时由本地余粮救济，避免短日历来不及走到仓库。</summary>
-    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.updateNutritionDecay))]
+    /// <summary>原版批次以正值跳过整批。</summary>
+    private static float TimeLeft(MapBox map) => Steps.TryGetValue(map.map_stats, out var step) && step.Due > 0 ? 0 : 1;
+
+    /// <summary>跨多轮时在每次扣除前重查生命和实际可领取的粮食。原版死亡不再继续追扣。</summary>
+    private static void Consume(Actor actor, bool damage)
+    {
+        if (!Steps.TryGetValue(World.world.map_stats, out var step)) return;
+        for (int i = 0; i < step.Due && actor.isAlive() && actor.hasHealth(); i++)
+            actor.updateNutritionDecay(damage);
+    }
+
+    /// <summary>按本城实际库存提前供餐。外出、时停与跨界角色不能远程提取。</summary>
+    [HarmonyPrefix, HarmonyPriority(Priority.Last), HarmonyPatch(typeof(Actor), nameof(Actor.updateNutritionDecay))]
     private static void Relief(Actor __instance, bool pDoStarvationDamage)
     {
-        if (!pDoStarvationDamage || __instance.city == null || __instance.current_tile?.zone?.city != __instance.city ||
-            __instance.subspecies == null || __instance.getNutrition() > __instance.subspecies.getMetabolicRate()) return;
-        Autonomy.PopulationRegister.Relieve(__instance);
+        if (!pDoStarvationDamage || __instance.city == null || __instance.subspecies == null ||
+            __instance.current_tile == null || !__instance.needsFood() || Combat.SkillV4.TimeStopV4.StopsActor(__instance) ||
+            ModClass.I.SubWorldManager.IsAway(__instance)) return;
+        bool hungry = Autonomy.PopulationRegister.NeedsMeal(__instance);
+        if (__instance.current_tile.zone?.city == __instance.city)
+        {
+            if (hungry) Autonomy.PopulationRegister.Relieve(__instance);
+            return;
+        }
+        if (hungry) Autonomy.PopulationRegister.SeekMeal(__instance);
     }
 
     /// <summary>全村缓存来自家庭田块，不再执行围绕风车的原版扫描。</summary>
@@ -129,19 +174,41 @@ internal static class PatchFamilyFarming
             }
     }
 
-    /// <summary>原粮积压且没有风车时，优先选择已经通过原版材料和技术条件的风车建设。</summary>
+    /// <summary>缺少任何仓房时，短日历下至多等一餐再复核一次。仍由原版判断能否开工、选址和实际施工。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.execute))]
+    private static void ReviewStorage(City pCity)
+    {
+        if (pCity.storages.Count == 0 && pCity.timer_build > 0)
+            pCity.timer_build = System.Math.Min(pCity.timer_build, FamilyFarmService.NutritionInterval);
+    }
+
+    /// <summary>先取得收粮和手磨的实物落点，再根据积压和缺口添置高产能工位。</summary>
     /// <param name="pCity">原版正在决定建设内容的村庄。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.calcPossibleBuildings))]
-    private static void PrioritizeMill(City pCity)
+    private static void PrioritizeStorage(City pCity)
     {
+        var choices = CityBehBuild._possible_buildings;
+        if (choices.Count < 2) return;
+        // 使用原版建造队列的随机选单。首仓提高权重，不能落址时也保留其他建筑的建设机会。
+        if (pCity.storages.Count == 0)
+        {
+            int count = choices.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = choices[i];
+                if (entry.upgrade || !entry.getBuildingAsset(pCity).storage) continue;
+                for (int j = 0; j < count; j++) choices.Add(entry);
+            }
+            return;
+        }
         if (pCity.countBuildingsType("type_windmill", false) > 0) return;
         var reserve = FamilyFarmService.Reserve(pCity);
         bool incomingHarvest = reserve.Shortage && reserve.Crops > 0 &&
             KingdomPolicies.KingdomPolicyService.Has(pCity, KingdomPolicies.KingdomPolicyCard.GrainMilling);
         if (!incomingHarvest && !Autonomy.PopulationRegister.HasGrain(pCity) && reserve.InTransit == 0 && pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0) return;
-        var mill = CityBehBuild._possible_buildings.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
+        var mill = choices.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
         if (mill == null) return;
-        CityBehBuild._possible_buildings.Clear(); CityBehBuild._possible_buildings.Add(mill);
+        choices.Clear(); choices.Add(mill);
     }
 
     /// <summary>在原版家庭详情中进入该家庭成员实际居住村庄的农田页。</summary>

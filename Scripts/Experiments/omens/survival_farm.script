@@ -1,0 +1,32 @@
+// 正式无仓村，真实背包与农务账。同一个交付不能同时占用现场与委托工时。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.First();
+Check(!city.storages.Any(b=>b.isUsable()&&!b.isUnderConstruction()),"样本已有仓房");
+var person=city.units.First(a=>a.isAlive()&&a.isAdult()&&!a.isWarrior()&&
+    !a.isInsideSomething()&&a.current_tile.zone?.city==city&&a.canWork());
+var register=T("Autonomy.PopulationRegister");
+var farms=T("FamilyFarming.FamilyFarmService");
+var book=register.GetMethod("Local",F).Invoke(null,new object[]{city});
+int Process(Actor worker,int shifts)=>(int)register.GetMethod("HandOver",F).Invoke(null,new object[]{city,worker,shifts});
+var raw=(string)farms.GetField("RawGrainId",F).GetRawConstantValue();
+person.addToInventory(raw,2);
+var method=farms.GetMethod("Claim",F);
+var mill=Enum.Parse(farms.GetNestedType("FarmAction",F),"Mill");
+bool Finish()=>(bool)farms.GetMethod("Complete",F).Invoke(null,new object[]{person});
+Check((bool)method.Invoke(null,new object[]{person,person.current_tile,mill,null}),"无仓工位");
+Check(!Finish(),"预支");
+World.world.map_stats.world_time+=4*WorldCalendar.DaySeconds;
+Check(Finish()&&!Finish()&&person.inventory.getResource(raw)==1,"重复交付或原料错误");
+Put(book,"Grain",3d);
+Check(Process(null,2)==2&&Process(null,2)==1&&Process(null,2)==0,"批量原粮");
+Check((double)Read(book,"Flour")==4 &&(double)Read(book,"HandGround")==4,"手工守恒");
+var target=World.world.tiles_list.First(t=>t.zone?.city==city&&!t.isOnFire()&&t.Type.ground&&!t.hasBuilding());
+var order=AssetManager.city_build_orders.get(city.getActorAsset().build_order_template_id).list.First(x=>!x.upgrade&&x.getBuildingAsset(city).storage);
+var site=city.storages.FirstOrDefault(b=>b.isUnderConstruction())??World.world.buildings.addBuilding(order.getBuildingAsset(city),target);
+if(!site.isUnderConstruction())site.setUnderConstruction();city.under_construction_building=site;
+bool Help(int amount)=>(bool)register.GetMethod("AdvanceSite",F).Invoke(null,new object[]{city,site,amount});
+int Progress()=>(int)Call(site,"getConstructionProgress");
+int old=Progress();
+Check(!Help(0)&&Help(1)&&Progress()==old+1,"交工核销");
+Check(Help(site.asset.construction_progress_needed)&&city.under_construction_building==null&&!Help(1),"完工再入");
+return new{hand=Read(book,"HandGround"),stock=Read(book,"Flour"),site=site.asset.id,completed=true};

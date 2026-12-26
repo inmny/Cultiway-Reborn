@@ -70,13 +70,11 @@ public sealed partial class ActionSimulation
                     !AbilityPairSweep.Find(form, form, body, body, out _, out _, out _)) continue;
                 foreach (var focus in preview.Impact(form.Node).Statuses)
                 {
-                    float tick = context.ElapsedSeconds;
-                    int ticks = Math.Min(Mathf.CeilToInt(context.RemainingActivitySeconds / tick),
-                        Mathf.CeilToInt(focus.Duration / tick) - 1);
-                    float unassisted = baseline * ticks;
+                    float covered = Math.Min(context.RemainingActivitySeconds, focus.Duration);
+                    float unassisted = baseline * (covered / context.ElapsedSeconds);
                     float extra = Mathf.Min(limit, unassisted * (1f + Mathf.Clamp01(focus.Stats[BaseStatses.MeditationFocus.id]))) -
                                   Mathf.Min(limit, unassisted);
-                    if (ticks > 0 && extra > cost + .001f) useful = true;
+                    if (covered > 0 && extra > cost + .001f) useful = true;
                 }
                 if (useful) break;
             }

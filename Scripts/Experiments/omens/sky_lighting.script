@@ -1,0 +1,59 @@
+// 三种天象在同一张地图上叠加，暂停、缩放、恢复和换图均走正式显示系统。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+Config.setWorldSpeed("x1",false);
+Call(manager,"FocusMainWorld");
+WorldCalendar.SetDaySeconds(.1f);
+foreach (var index in new[]{2,8,5})
+{
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    Check((bool)Call(events,"Launch",forms.GetValue(index),ground,fortune),"启动");
+}
+var focus=MoveCamera.instance;
+focus.focusOn(new Vector3(ground.x+.5f,ground.y+.5f,0));
+focus.forceZoom(19);
+var first=skies[0];
+var at=(double)Read(first,"Start");
+Check(Math.Abs((double)Call(first,"SecondsUntil",0,at)-.1875)<.0001,"短日历预警");
+WorldCalendar.SetDaySeconds(6f);
+Check(Math.Abs((double)Call(first,"SecondsUntil",0,at)-11.25)<.001,"常规日历预警");
+WorldCalendar.SetDaySeconds(.1f);
+Config.paused=false;
+await Game.WaitUntil(()=>(float)Read(first,"Phase")>.26f,1500);
+Config.paused=true;
+await Frames(6);
+MeshRenderer Active()
+{
+    var rows=Resources.FindObjectsOfTypeAll<MeshRenderer>().Where(x=>x.name=="世界受光").ToArray();
+    Check(rows.Count(x=>x.enabled)==1,"受光层 "+rows.Length+"，场数 "+skies.Count+"，相位 "+Read(first,"Phase")+"，时间 "+World.world.getCurWorldTime()+"，地图 "+MapBox.isRenderMiniMap());
+    return rows.Single(x=>x.enabled);
+}
+var mesh=Active();
+int hits=(int)Read(first,"Hits");
+var map=(Texture2D)mesh.sharedMaterial.mainTexture;
+var original=map.GetPixels32();
+Check(original.Any(c=>c.r<78)&&original.Any(c=>c.r>=85),"明暗");
+Check(map.width<=320 && map.height<=320,"光图上限");
+focus.forceZoom(98);
+await Frames(16);
+Check(MapBox.isRenderMiniMap()&&Active()==mesh&&mesh.sortingLayerName=="MapOverlay","地图层");
+Check(hits==(int)Read(first,"Hits")&&original.SequenceEqual(map.GetPixels32()),"暂停缩放改动光场或结算");
+focus.forceZoom(16);
+await Frames(10);
+Check(Active()==mesh&&mesh.sortingLayerName=="EffectsTop","近景复用");
+Config.paused=false;
+await Game.WaitUntil(()=>skies.Count==0,2000);
+await Frames(100);
+Config.paused=true;
+Check(!mesh.enabled,"残留受光");
+var previous=World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(()=>World.world.map_stats!=previous&&!SmoothLoader.isLoading()&&WorldboxGame.I.SpiritVeins.IsReady,3600);
+await Frames(10);
+var next=T("OpportunityWorld").GetProperty("Current",F).GetValue(null);
+Check(next!=events&&mesh==null&&map==null,"跨世界残留");
+Check(((Array)Read(next,"Contacts")).Cast<object>().All(x=>Read(x,"Rule")==null),"跨世界回执");
+return new{hits,samples=original.Length,switched=true};

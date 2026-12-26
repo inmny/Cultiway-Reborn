@@ -90,13 +90,13 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
             QualityBonus = productionResult.QualityBonus
         };
         ArtifactAbilityDispatcher.Dispatch(ae.E, result);
-        int outputCount = ArtifactProductionService.ResolveOutputCount(productionResult.YieldMultiplier);
+        int outputCount = ArtifactProductionService.BatchOutput(productionResult);
         // 分丸共享同一炉总药力，成品逐丸记录剂量，品阶也按单丸计算。
         ref var finished = ref craftingElixir.GetComponent<Elixir>();
         finished.value /= outputCount;
         finished.Parts = Crafting.DosePlan.Brew(ae, craftingElixir, this, finished.value);
         int potencyLevel = Mathf.FloorToInt(Mathf.Log10(Mathf.Max(0f, finished.value) + 1f));
-        var level = ItemLevel.FromValue(ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
+        var level = ArtifactProductionService.Grade(productionResult, ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
         string finalName = GetName();
 
         // 从销毁材料开始即进入不可逆提交区；此后的附加通知不得把已提交成品重新判为失败。

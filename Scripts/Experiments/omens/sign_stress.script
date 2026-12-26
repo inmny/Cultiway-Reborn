@@ -1,0 +1,113 @@
+// 试验配料与法宝联验相同。首次输出外观快照，另一个版本逐件重放。
+string root=@"__SAMPLE__";
+var report=new List<object>();
+bool actual=false;
+string recording="";
+if(recording.Length>0)System.IO.Directory.CreateDirectory(recording);
+var gpu=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.Forms.FormDrawBatch+Projection");
+int Stat(string key)=>gpu==null?0:Convert.ToInt32(gpu.GetField(key,F)?.GetValue(null)??gpu.GetProperty(key,F)?.GetValue(null));
+string designs=System.IO.Path.Combine(root,"appearances.json");
+foreach(var test in new[]{"artifacts","dragons","pills","phases","zoom"}){
+    int count=test=="dragons"||test=="pills"?8:24;
+    await Load(System.IO.Path.Combine(root,test=="dragons"?"13":test=="pills"?"10":"8"));
+    var appearances=new List<ArtifactAppearance>();
+    if(test=="artifacts"){
+        if(System.IO.File.Exists(designs))appearances=Newtonsoft.Json.JsonConvert.DeserializeObject<List<ArtifactAppearance>>(System.IO.File.ReadAllText(designs));
+        else{
+            var recipes=new[]{
+        (ItemShapes.Bell, new[] { ArtifactAtoms.PurifyingBell, ArtifactAtoms.ResonantBronze, ArtifactAtoms.ResonanceRings, ArtifactAtoms.SoulJade }),
+        (ItemShapes.Bell, new[] { ArtifactAtoms.PurifyingBell, ArtifactAtoms.Iron }),
+        (ItemShapes.Seal, new[] { ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze }),
+        (ItemShapes.Seal, new[] { ArtifactAtoms.PrisonSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron }),
+        (ItemShapes.Banner, new[] { ArtifactAtoms.SoulBanner, ArtifactAtoms.SoulJade, ArtifactAtoms.CommandRunes, ArtifactAtoms.EarthCore, ArtifactAtoms.WorldWood }),
+        (ItemShapes.Banner, new[] { ArtifactAtoms.SoulBanner, ArtifactAtoms.SoulCore, ArtifactAtoms.SoulJade, ArtifactAtoms.WorldWood, ArtifactAtoms.SoulBindingScript }),
+        (ItemShapes.Mirror, new[] { ArtifactAtoms.SoulMirror, ArtifactAtoms.MoonWater, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang }),
+        (ItemShapes.Mirror, new[] { ArtifactAtoms.VoidMirror, ArtifactAtoms.SoulJade, ArtifactAtoms.SoulCore, ArtifactAtoms.SoulBindingScript }),
+        (ItemShapes.Gourd, new[] { ArtifactAtoms.DevouringGourd, ArtifactAtoms.DevouringVortex, ArtifactAtoms.SunfireGlass, ArtifactAtoms.SoulJade }),
+        (ItemShapes.Fan, new[] { ArtifactAtoms.TempestFan, ArtifactAtoms.SunfireGlass, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang }),
+        (ItemShapes.Tower, new[] { ArtifactAtoms.PrisonTower, ArtifactAtoms.EarthCore, ArtifactAtoms.FrostJade, ArtifactAtoms.GuardianHalo }),
+        (ItemShapes.Tower, new[] { ArtifactAtoms.RealmTower, ArtifactAtoms.FrostJade, ArtifactAtoms.EarthCore, ArtifactAtoms.LayeredRealmMark }),
+        (ItemShapes.Tower, new[] { ArtifactAtoms.RealmTower, ArtifactAtoms.SpatialCrystal, ArtifactAtoms.VoidSailCore, ArtifactAtoms.CloudRidingScript }),
+        (ItemShapes.Ding, new[] { ArtifactAtoms.SpiritDing, ArtifactAtoms.SunfireGlass, ArtifactAtoms.VoidStone, ArtifactAtoms.DevouringVortex, ArtifactAtoms.TransformationPattern }),
+        (ItemShapes.Ding, new[] { ArtifactAtoms.SpiritDing, ArtifactAtoms.VoidStone, ArtifactAtoms.SpatialCrystal, ArtifactAtoms.DevouringVortex }),
+        (ItemShapes.Pearl, new[] { ArtifactAtoms.ElementPearl, ArtifactAtoms.SunfireGlass, ArtifactAtoms.StarlightMarrow, ArtifactAtoms.TransformationPattern })
+            };
+            var keys=new HashSet<string>();
+            for(int n=0;n<128&&appearances.Count<count;n++){
+                var spec=recipes[n%recipes.Length];
+                var design=ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{Shape=spec.Item1,Atoms=spec.Item2,Level=ItemLevel.FromValue(27+n%10),Name="试器"+n});
+                var item=ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design),"试器");
+                if(!item.IsNull&&item.TryGetComponent(out ArtifactAppearance appearance)&&keys.Add(appearance.GetCacheKey()))appearances.Add(appearance);
+            }
+            Check(appearances.Count==count,"不同构造不足 "+appearances.Count);
+            System.IO.File.WriteAllText(designs,Newtonsoft.Json.JsonConvert.SerializeObject(appearances));
+        }
+        Check(appearances.Select(a=>a.GetCacheKey()).Distinct().Count()==count,"构造重复");
+    }
+var signs=(IList)Read(events,"Signs");
+var principal=signs[0];
+var source=Read(principal,"Source");
+var focus=MoveCamera.instance;
+Call(manager,"FocusMainWorld");
+var x=(float)Read(source,"X");var y=(float)Read(source,"Y");
+focus.focusOn(new Vector3(x,y+5,0));focus.forceZoom(count==8?34:42);await Frames(16);
+var brush=T("Visuals.OmenDrawing").GetMethod("DrawSigns",F);
+var layers=brush.GetParameters();
+object Make(int k,params object[] args)=>Activator.CreateInstance(layers[k].ParameterType,F,null,args,null);
+var floor=Make(0,1,false,true);var air=Make(1,-1,false,false);var light=Make(2);
+object[] parameters={floor,air,light,events,false};
+var lights=(IList)Read(light,"lights");
+var reset=floor.GetType().GetMethod("Begin",F);
+var timer=new System.Diagnostics.Stopwatch();
+
+double now=World.world.getCurWorldTime();
+string json=Newtonsoft.Json.JsonConvert.SerializeObject(principal);
+    signs.Clear();
+    for(int j=0;j<count;j++){
+        var clone=Newtonsoft.Json.JsonConvert.DeserializeObject(json,principal.GetType());
+        Put(clone,"Id",(long)j+1);var a=Read(clone,"Source");
+        int columns=count==8?4:6;
+        Put(a,"X",x+(j%columns-(columns-1)*.5f)*(count==8?19f:13f));
+        Put(a,"Y",y+(j/columns-(count/columns-1)*.5f)*(count==8?18f:11f));
+        if(test=="artifacts")Put(a,"Item",appearances[j]);
+        if(test=="dragons")Put(a,"Dragon",((int)Read(a,"Dragon") & ~65535)|(2117*j+77));
+        if(test=="pills"){
+            Put(a,"Impurity",j*.1f);
+            var doses=(MaterialLot[])Read(a,"Materials");
+            doses[0].Units+=j*3;
+            Put(a,"Sustained",j%2==1);
+        }
+        signs.Add(clone);
+    }
+    void Prepare(float phase){
+        for(int j=0;j<count;j++){
+            var q=signs[j];
+            Put(q,"Start",now-(float)Read(q,"Duration")*((phase+(test=="phases"?j/(float)count:0))%1d));
+        }
+        reset.Invoke(floor,null);reset.Invoke(air,null);lights.Clear();
+    }
+
+    int begin=Stat("Passes"),drops=Stat("Misses"),upload=Stat("Uploads"),bytes=Stat("PoseBytes"),peak=0;
+    var times=new List<double>();var elapsed=new List<double>();
+    if(recording.Length>0){World.world.console.Hide();Tooltip.hideTooltipNow();}
+    double lap=Time.realtimeSinceStartupAsDouble;
+    for(int k=0;k<96;k++){
+        float phase=((k%48)+.5f)/48;
+        if(test=="zoom")focus.forceZoom(62+29*Mathf.Cos(phase*2*Mathf.PI));
+        Prepare(phase);
+        timer.Restart();if(!actual)brush.Invoke(null,parameters);timer.Stop();
+        times.Add(timer.Elapsed.TotalMilliseconds);
+        await Game.NextFrame();
+        double tick=Time.realtimeSinceStartupAsDouble;
+        elapsed.Add((tick-lap)*1000);lap=tick;
+        peak=Math.Max(peak,Stat("ResidentBytes"));
+        if(recording.Length>0&&k<48)Screen.Capture(System.IO.Path.Combine(recording,test+"-"+k.ToString("D3")+".png"));
+    }
+    Check(Stat("Misses")==drops,"意外后备 "+test);
+    Check(signs.Cast<object>().All(v=>Read(v,"Paint")!=null),"视野遗漏 "+test);
+    if(gpu!=null)Check(Stat("Passes")>begin,"压力试验未走显卡通道 "+test);
+    double P95(IEnumerable<double> sample)=>sample.OrderBy(a=>a).ElementAt(45);
+    report.Add(new{test,count,actual,passes=Stat("Passes")-begin,drops=Stat("Misses")-drops,mesh=Stat("Uploads")-upload,poseBytes=Stat("PoseBytes")-bytes,peak,
+        frameMs=elapsed.Take(48).Average(),frameMax=elapsed.Take(48).Max(),cold=times.Take(48).Sum(),hot=times.Skip(48).Average(),p95=P95(times.Take(48)),frame95=P95(elapsed.Take(48)),frameHot=P95(elapsed.Skip(48))});
+}
+return report;

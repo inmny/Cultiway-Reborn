@@ -27,7 +27,7 @@ owner.SetPowerLevel(5f);
 Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
 Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
 // 对比只改变站位。测试人物的下一次领悟留到两场交锋之后。
-owner.E.AddComponent(new SkillStudyState { NextOpportunity = World.world.getCurWorldTime() + 90d });
+owner.E.AddComponent(new SkillStudyState { NextOpportunityDay = Cultiway.Core.WorldCalendar.DayAt(World.world.getCurWorldTime() + 90d) });
 Item held = Equip(hero, itemId);
 var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.LiveComboVeteran." + weapon) ??
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.LiveComboVeteran." + weapon)

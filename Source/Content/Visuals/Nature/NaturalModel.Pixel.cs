@@ -48,7 +48,34 @@ internal sealed partial class NaturalModel
         return colors;
     }
 
-    private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera)
+    /// <summary>只在需要演化时建立部位索引，普通图鉴和战斗不持有姿态缓存。</summary>
+    internal FormGrowth Rig()
+    {
+        var rig = new FormGrowth(vertices.Count);
+        // 一个曲面内的三角形共用顶点。沿用原面顺序以保持关节的生成次序。
+        var bound = new bool[vertices.Count];
+        void Bind(int i, int owner)
+        {
+            if (bound[i]) return;
+            bound[i] = true;
+            rig.Bind(i, owner, vertices[i].Position);
+        }
+        foreach (var face in faces)
+        {
+            Bind(face.A, face.Owner);
+            Bind(face.B, face.Owner);
+            Bind(face.C, face.Owner);
+        }
+        return rig.Seal();
+    }
+
+    internal Color32[] Evolve(int width, float yaw, FormGrowth rig)
+    {
+        Rasterize(width, yaw, 0, false, null, rig);
+        return colors;
+    }
+
+    private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera, FormGrowth rig = null)
     {
         size = width;
         screen ??= new Sample[vertices.Count];
@@ -63,12 +90,21 @@ internal sealed partial class NaturalModel
         for (int i = 0; i < vertices.Count; i++)
         {
             var v = vertices[i];
-            var point = rotation * (v.Position - center + (opened ? v.Offset : Vector3.zero));
-            var n = rotation * v.Normal;
+            var local = v.Position;
+            var normal = v.Normal;
+            float heat = 0;
+            if (rig != null)
+            {
+                rig.Select(i);
+                local = rig.Move(local, ref normal, out heat);
+            }
+            var point = rotation * (local - center + (opened ? v.Offset : Vector3.zero));
+            rig?.Track(point / span);
+            var n = rotation * normal;
             if (n.z < 0) n = -n;
             float value = .34f + .41f * (-.54f * n.x + .76f * n.y + .37f * n.z) + .2f * Pow(1 - n.z, 3);
             value += .36f * Pow(Max(0, -.33f * n.x + .49f * n.y + .805f * n.z), 22);
-            screen[i] = new Sample(origin + new Vector3(point.x * scale, point.y * scale, point.z), v.Uv, value);
+            screen[i] = new Sample(origin + new Vector3(point.x * scale, point.y * scale, point.z), v.Uv, value + heat);
         }
         if (camera != null) System.Array.Clear(camera.Owners, 0, colors.Length);
         foreach (var face in faces) Draw(face, camera?.Owners);

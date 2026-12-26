@@ -57,7 +57,7 @@ internal static class PixelWorldSharedLayers
 
     /// <summary>让既有像素素材和招式笔画进入同一个前层。</summary>
     internal static void SetImages(ref Layer current, Transform root, Shader shader,
-        IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder)
+        IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder, bool map = false, bool ground = false)
     {
         if (images.Count == 0 || shader == null)
         {
@@ -69,7 +69,8 @@ internal static class PixelWorldSharedLayers
         }
         if (current == null)
         {
-            current = FindOrCreate(root, shader, RenderSortingLayerNames.EffectsTop_5, order);
+            current = FindOrCreate(root, shader, map ? RenderSortingLayerNames.MapOverlay_6 :
+                ground ? RenderSortingLayerNames.EffectsBack_3 : RenderSortingLayerNames.EffectsTop_5, order);
             current.ImageGroups.Add(images);
         }
         current.Dirty = true;
@@ -150,7 +151,8 @@ internal static class PixelWorldSharedLayers
         Vector2 center = Project(pose.Position) - new Vector2(0f, pose.NativeGround);
         Vector2 span = new(Mathf.Abs(right.x) + Mathf.Abs(up.x), Mathf.Abs(right.y) + Mathf.Abs(up.y));
         if (!view.Overlaps(new Rect(center - span * .5f, span))) return;
-        batch.Image(pose.Model.Image, center, right, up, pose.Tint, pose.Additive);
+        if(pose.Model.Tile is { } tile)batch.Projected(tile,center,right,up,pose.Tint);
+        else batch.Image(pose.Model.Image, center, right, up, pose.Tint, pose.Additive);
     }
 
     /// <summary>离地高度加到原版画面的纵向位置。</summary>

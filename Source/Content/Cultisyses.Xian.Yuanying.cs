@@ -149,11 +149,8 @@ public partial class Cultisyses
     {
         Yuanying yuanying = actor.GetComponent<Yuanying>();
         if (yuanying.stage >= MaximumYuanyingStage) return ProgressionResolution.NoProgress();
-        float intelligence = actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor);
-        if (Mathf.Abs(RdUtils.NextNormal_0_6()) * (yuanying.stage + 1) >= intelligence)
-            return ProgressionResolution.Failure();
-        return ProgressionResolution.Success(new YuanyingRefinementPayload(
-            1f + 0.15f * Randy.randomFloat(intelligence / (10f + intelligence), 1f)));
+        return ResolveNaturalRefinement(actor, yuanying.stage,
+            static quality => new YuanyingRefinementPayload(1f + .15f * quality));
     }
 
     private static ProgressionResolution ResolveGrantedYuanyingRefinement(

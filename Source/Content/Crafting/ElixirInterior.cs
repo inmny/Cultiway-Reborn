@@ -23,12 +23,12 @@ internal sealed class ElixirInterior
 
     internal static ElixirInterior Read(Entity item) => item.HasComponent<Elixir>() &&
         item.TryGetComponent(out CraftIngredients batch) && batch.Inputs is { Length: > 0 }
-            ? new ElixirInterior(item, batch.Inputs) : null;
+            ? new ElixirInterior(new ElixirProfile(item), batch.Inputs) : null;
 
-    private ElixirInterior(Entity item, MaterialLot[] inputs)
+    internal ElixirInterior(ElixirProfile profile, MaterialLot[] inputs)
     {
         Inputs = inputs;
-        Dose = new ElixirProfile(item);
+        Dose = profile;
         var groups = inputs.GroupBy(lot => ElixirProfile.Property(lot, out _))
             .Select(group => new
             {

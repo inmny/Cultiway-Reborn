@@ -12,7 +12,7 @@ internal static class CultivationBreakthroughDrawing
 {
     /// <summary>先铺脚下的纹样，再按体系表演主体，在末尾用相应材质收势。</summary>
     internal static void Draw(MapSpriteEffects drawing, Actor actor, Entity entity, BaseCultisysAsset system,
-        in CultivationBreakthroughCue cue, float time, float horizontalOffset)
+        in CultivationBreakthroughCue cue, float time, float horizontalOffset, bool attached = false)
     {
         var profile = CultivationVisualProfile.For(system);
         int tier = CultivationVisualProfile.Tier(system, cue.Level);
@@ -28,18 +28,18 @@ internal static class CultivationBreakthroughDrawing
         drawing.Stamp(CultivationInk.RealmSeal(tier), foot - Vector2.up * .10f, radius * (1.5f + growth * .45f),
             WithAlpha(dark, strength * .68f));
 
-        switch (profile.Drawing)
-        {
-            case CultivationVisualProfile.Form.Knight:
-                TemperVigor(drawing, foot, above, radius, growth, release, dark, shine);
-                break;
-            case CultivationVisualProfile.Form.Yao:
-                RefineBody(drawing, entity, cue.Level, foot, above, radius, growth, release, dark, shine);
-                break;
-            default:
-                AssembleSigil(drawing, profile.Emblem, foot, above, radius, growth, release, tier, time, dark, shine);
-                break;
-        }
+        if (!attached) switch (profile.Drawing)
+            {
+                case CultivationVisualProfile.Form.Knight:
+                    TemperVigor(drawing, foot, above, radius, growth, release, dark, shine);
+                    break;
+                case CultivationVisualProfile.Form.Yao:
+                    RefineBody(drawing, entity, cue.Level, foot, above, radius, growth, release, dark, shine);
+                    break;
+                default:
+                    AssembleSigil(drawing, profile.Emblem, foot, above, radius, growth, release, tier, time, dark, shine);
+                    break;
+            }
 
         // 让碎光在大形建立之后才飞出，速度、方位与出现先后固定在本次种子上。
         for (int i = 0; i < 5 + tier * 2; i++)

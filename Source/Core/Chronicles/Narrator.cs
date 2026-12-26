@@ -26,6 +26,16 @@ public sealed class Passage(string text, Fact[] evidence, string heading = null,
 /// <summary>先冻结本地化词汇。编排和写作只用纯数据，无需当前世界或联网。</summary>
 public sealed partial class Narrator
 {
+    /// <summary>世界消息和史册保留部位键，按查看时的语言组织同一场异象。</summary>
+    internal static string Phenomenon(string name)
+    {
+        const string prefix = "Cultiway.News.Sky";
+        if (name == null || !name.StartsWith("Sky/", StringComparison.Ordinal)) return ("Cultiway.News." + name).Localize();
+        var tokens = name.Substring(4).Split(new[] {'/'}, StringSplitOptions.RemoveEmptyEntries);
+        var pieces = tokens.Select(t => (prefix + "." + t).Localize());
+        return prefix.Localize().Replace("$parts$", string.Join((prefix + ".Join").Localize(), pieces));
+    }
+
     private const string Prefix = "Cultiway.Chronicle.";
     private readonly Dictionary<string, string[]> verbs = new();
     /// <summary>事件行文随词表冻结，写史时不查询当前世界、人物或译文。</summary>
@@ -139,6 +149,20 @@ public sealed partial class Narrator
         }
         string where = includePlace && style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
+        if (f.Kind=="Lineage")
+            return ("Cultiway.News."+f.Subject).Localize().Replace("$place$", f.Role("work").Name).Replace("$actor$",name);
+        if (f.Kind=="Phenomenon") return Phenomenon(f.Subject).Replace("$actor$",name);
+        if (f.Kind=="Pact") return name + where + "与同道订下分宝之约";
+        if (f.Kind=="Breach") return name + where + "为夺宝而背盟";
+        if (f.Kind=="Raid") return name + where + "出手截夺遗宝";
+        if (f.Kind=="Spoils") return name + where + "取走了易手的遗宝";
+        if (f.Kind=="Reveal") return f.Subject + "留下的洞府重现于世";
+        if (f.Kind=="Mandate") return name + where + "得天地眷顾";
+        if (f.Kind=="Relic") return name + where + "取得" + f.Subject + "留下的法宝";
+        if (f.Kind=="Succession") return name + where + "承了" + f.Subject + "的衣钵";
+        if (f.Kind is "Fortune" or "IllFortune")
+            return name + where + (f.Kind == "Fortune" ? "转危为安" : "遭逢厄运") +
+                "（" + ("Cultiway.Profile.Fortune" + f.Subject).Localize() + "）";
         if (f.Kind == "Request") return name + where + "求取" + (f.Subject switch
         {
             "Herb" => "药材", "Metal" => "炼器材料", _ => "炼制所需的材料"

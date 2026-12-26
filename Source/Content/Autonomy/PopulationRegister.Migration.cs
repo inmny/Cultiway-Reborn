@@ -9,6 +9,19 @@ namespace Cultiway.Content.Autonomy;
 
 internal static partial class PopulationRegister
 {
+    /// <summary>本地和援建均只能对实际开工且仍属本城的项目交付劳动。</summary>
+    private static bool AdvanceSite(City city, Building site, int months)
+    {
+        if (site == null || months <= 0 || !site.isAlive() || !site.isUnderConstruction() ||
+            !VillageDuties.VillageDutyService.SafeWorkSite(city, site.current_tile)) return false;
+        if (site.updateBuild(months))
+        {
+            if (city.under_construction_building == site) city.under_construction_building = null;
+            city.setStatusDirty();
+        }
+        return true;
+    }
+
     /// <summary>沿用流民在册与保存逻辑。出发后只在途中计人口，返航或到站才交回一座城市。</summary>
     private sealed partial class Census
     {
@@ -147,14 +160,9 @@ internal static partial class PopulationRegister
                     break;
                 }
             }
-            if (site == null || !site.isUnderConstruction() || site.current_tile?.zone?.city != city) continue;
+            if (!AdvanceSite(city, site, 4)) continue;
             target.Assisted = book.Month;
             book.Jobs += 4;
-            if (site.updateBuild(4))
-            {
-                city.under_construction_building = null;
-                city.setStatusDirty();
-            }
             break;
         }
     }

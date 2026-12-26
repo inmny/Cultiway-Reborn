@@ -37,8 +37,8 @@ public enum SkillStudyOrigin
 /// <summary>随人物保存的创法等待及未完成请求，不保存人物对象或编译缓存。</summary>
 public struct SkillStudyState : IComponent
 {
-    /// <summary>下一次普通修炼可以获得创法机会的世界时点。</summary>
-    public double NextOpportunity;
+    /// <summary>下一次普通修炼可以获得创法机会的连续日期。</summary>
+    public double NextOpportunityDay;
 
     /// <summary>已经获得的机会序号，用于固定下一次选择及创作输入。</summary>
     public int Sequence;
@@ -91,7 +91,8 @@ public static partial class SkillStudy
         ModClass.I.WorldSaves.Actors.Register(new SaveSection<ActorExtend, CreationSave>("skill_study", "领悟请求",
             1, actor => actor.E.TryGetComponent(out SkillStudyState state) ? new CreationSave
             {
-                Remaining = Math.Max(0, state.NextOpportunity - ActionSimulation.LogicTime),
+                // 存档仍传剩余秒数。按整月比例恢复，避免小数日长的舍入误差超过一月。
+                Remaining = Math.Max(0, state.NextOpportunityDay - WorldCalendar.Today) / TimeScales.DaysPerMonth * TimeScales.SecPerMonth,
                 Sequence = state.Sequence, Origin = state.Origin, Seed = state.Seed,
                 Lesson = state.Pending ? state.Lesson : null, Spell = state.Pending ? state.Spell : null, Basis = state.Pending && state.Basis,
                 LastAbility = state.LastAbility, LastFailure = state.LastFailure
@@ -100,7 +101,8 @@ public static partial class SkillStudy
             {
                 var state = new SkillStudyState
                 {
-                    NextOpportunity = ActionSimulation.LogicTime + data.Remaining, Sequence = data.Sequence,
+                    NextOpportunityDay = WorldCalendar.Today + data.Remaining / TimeScales.SecPerMonth * TimeScales.DaysPerMonth,
+                    Sequence = data.Sequence,
                     Origin = data.Origin, Seed = data.Seed, LastAbility = data.LastAbility, LastFailure = data.LastFailure,
                     Lesson = data.Lesson, Spell = data.Spell, Pending = data.Spell != null, Basis = data.Basis
                 };
@@ -148,7 +150,8 @@ public static partial class SkillStudy
     {
         if (!GeneralSettings.EnableSkillSystems || actor?.Base?.data == null || !actor.Base.isAlive()) return;
         actor.E.TryGetComponent(out SkillStudyState state);
-        if (!breakthrough && ActionSimulation.LogicTime < state.NextOpportunity || state.Sequence == int.MaxValue) return;
+        double day = WorldCalendar.DayAt(ActionSimulation.LogicTime);
+        if (!breakthrough && day < state.NextOpportunityDay || state.Sequence == int.MaxValue) return;
 
         bool xianReady = actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2;
         bool yaoReady = actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2;
@@ -157,7 +160,7 @@ public static partial class SkillStudy
         bool casterReady = technique == null && (xianReady || yaoReady);
         if (state.Pending || !(casterReady || knightReady || canStudyBook)) return;
         state.Sequence++;
-        state.NextOpportunity = ActionSimulation.LogicTime + TimeScales.SecPerMonth;
+        state.NextOpportunityDay = day + TimeScales.DaysPerMonth;
         var random = new Random(unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663));
         // 保持修炼和突破原有总机会。练招只推演实际施展的招式。
         double chance = (breakthrough ? .25d : .015d) * (xianReady && casterReady ? 1.25d : 1d);

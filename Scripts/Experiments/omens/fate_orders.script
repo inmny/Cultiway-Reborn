@@ -1,0 +1,42 @@
+// 使用正式村民与仓库。时钟停住时逐步执行已登记的行程，避免用随机敌人决定是否发生短暂控制。
+await Load(@"__SAMPLE__");
+var core=typeof(ActorExtend).Assembly;
+var tasks=core.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks").GetProperty("Instance",F).GetValue(null);
+var a=World.world.cities.list.First().units.First(x=>x.isAlive()&&x.isAdult()&&!x.isInsideSomething()&&x.needsFood());
+a.addNutritionFromEating(100,true);
+var origin=a.current_tile;
+bool Ready()=>Cultiway.Content.VillageDuties.VillageDutyService.CanChangeAssignment(a);
+bool Own()=> (bool)Call(tasks,"Owns",a);
+var resultType=core.GetType("Cultiway.Core.ActorAI.ActorTaskResult");
+var receiver=typeof(OrderChecks<>).MakeGenericType(resultType);
+var done=Delegate.CreateDelegate(typeof(Action<>).MakeGenericType(resultType),receiver.GetMethod("Capture"));
+string Last()=>(string)receiver.GetField("Result").GetValue(null);
+bool Claim()=> (bool)Call(tasks,"TryJourney",a,origin,true,done,null,null);
+Check(Ready()&&!Own()&&Claim()&&!Ready()&&!Claim(),"改派或重复任务");
+var action=AssetManager.status.get("starving").action;
+action(a,origin);
+Check(Own(),"状态滞后误取消");
+var sim=core.GetType("Cultiway.Core.Performance.SimulationTime");
+var now=(double)sim.GetProperty("Now",F).GetValue(null);
+var force=typeof(Actor).GetField("under_forces",F);
+var previous=force.GetValue(a);
+try {
+    force.SetValue(a,true);
+    Call(tasks,"Tick",now);
+    Call(tasks,"Tick",now+5);
+    Check(Own()&&!Ready(),"短暂受击时丢失任务");
+} finally {force.SetValue(a,previous);}
+// 解除控制后，同拍接续已到达的准备。重复调用不能消耗未经过的四秒。
+Call(tasks,"Tick",now+6);
+Call(tasks,"Tick",now+6);
+Call(tasks,"Tick",now+9.99);
+Check(Own(),"未等满准备时间");
+Call(tasks,"Tick",now+10);
+Check(!Own()&&Ready()&&Last()=="Completed","恢复后没有完成");
+Check(Claim(),"复领失败");
+a.setNutrition(0);
+action(a,origin);
+Check(!Own()&&Last()=="Cancelled","饥饿未获让位");
+return new{a.id,protectedJob=true,restored=true,starving=a.isStarving()};
+
+public static class OrderChecks<T>{public static string Result; public static void Capture(T result)=>Result=result.ToString();}

@@ -19,10 +19,10 @@ internal static class SpatialVisualEffects
 
     /// <summary>仅用于省略不可见装饰，不参与作用范围和命中。</summary>
     /// <param name="position">作用位置。</param><param name="radius">装饰外缘。</param>
-    internal static bool IsRelevant(Vector3 position, float radius = 0f)
+    internal static bool IsRelevant(Vector3 position, float radius = 0f, bool includeMap = false)
     {
         if (HasSpatialView) return Vector2.Distance(position, eye) <= reach + radius;
-        if (!MapBox.isRenderGameplay()) return false;
+        if (!includeMap && !MapBox.isRenderGameplay()) return false;
         Camera camera = World.world.camera;
         Vector3 p = camera.WorldToViewportPoint(new Vector3(position.x, position.y + position.z));
         float margin = radius / Mathf.Max(1f, camera.orthographicSize) + .05f;

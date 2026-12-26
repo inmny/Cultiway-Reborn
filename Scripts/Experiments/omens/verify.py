@@ -1,0 +1,304 @@
+"""独立游戏内组装机缘场景。准备与对照只读取输入副本。"""
+import argparse
+import base64
+import json
+import hashlib
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from run import read, write, dev, digest, run
+
+CASES = {
+    "survival_rest": ("save",),
+    "survival_batches": ("save",),
+    "survival_field": ("save",),
+    "survival_farm": ("save",),
+    "survival_orders": ("save",),
+    "study_calendar": ("terrain","save"),
+    "integration_save": ("save",),
+    "growth_retry": ("save",),
+    "growth_clock": ("save",),
+    "growth_aid": ("save",),
+    "fate_orders": ("save",),
+    "fate_workshop": ("save",),
+    "fate_mandate": ("save",),
+    "fate_seats": ("terrain",),
+    "fate_leads": ("terrain",),
+    "fate_depart": ("terrain",),
+    "fate_actions": ("terrain",),
+    "fate_impact": ("terrain",),
+    "fate_journal": ("terrain",),
+    "sign_compare": ("save",),
+    "sign_plan": ("legacy",),
+    "sign_growth": ("terrain",),
+    "sign_profile": ("terrain",),
+    "sign_directions": ("save",),
+    "sign_load": ("save",),
+    "sign_frames": ("save",),
+    "sign_stress": ("save",),
+    "sign_pixels": ("save",),
+    "sign_geometry": ("save",),
+    "sign_matrix": ("save",),
+    "sign_endpoints": ("terrain","sign_craft"),
+    "sign_field": ("terrain",),
+    "sign_exchange": ("terrain","save"),
+    "sign_surface": ("terrain",),
+    "sign_show": ("terrain","save","sign_craft"),
+    "sign_links": ("save","legacy","door","fund"),
+    "activity_handoff": ("save",),
+    "practice_days": ("save",),
+    "farm_days": ("save",),
+    "family_days": ("save",),
+    "provinces": ("save",),
+    "journeys": ("legacy",),
+    "rush": ("legacy",),
+    "sky_reel": ("legacy",),
+    "sky_camera": ("save",),
+    "sky_watch": ("save",),
+    "sky_population": ("save",),
+    "food_scale": ("save",),
+    "expedition": ("save",),
+    "migration": ("save",),
+    "shifts": ("save",),
+    "sky_study": ("save",),
+    "sky_cast": ("save",),
+    "sky_mixed": ("save", "score"),
+    "sky_score": ("save", "legacy", "score"),
+    "sky_lighting": ("legacy",),
+    "sky_budget": ("legacy",),
+    "basins": ("save","legacy"),
+    "fronts": ("legacy",),
+    "weave": ("legacy",),
+    "sky_regions": ("legacy",),
+    "gates": (),
+    "lost_gate": ("save",),
+    "genesis": ("legacy",),
+    "imprint": ("legacy","save"),
+    "weathering": ("legacy",),
+    "plunder": ("save","legacy"),
+    "retreat": ("save","legacy"),
+    "hunt_reel": ("save","legacy"),
+    "wounded_reel": ("save","legacy"),
+    "seasons": ("save",),
+    "firmament": ("legacy",),
+    "riches": ("legacy",),
+    "cycle": ("legacy",),
+    "decay": ("save", "legacy", "door", "fund"),
+    "age_space": ("legacy", "door", "fund"),
+    "spaces": ("legacy",),
+    "coalition": ("save", "legacy", "door", "fund"),
+    "witness": ("legacy", "door"),
+    "accord": ("legacy", "door", "fund"),
+    "betray": ("legacy", "door", "fund"),
+    "late": ("legacy", "door", "fund"),
+    "currents": ("legacy",),
+    "lineage": ("save", "legacy", "door", "fund"),
+    "origins": (),
+    "opening": ("legacy", "door"),
+    "vault": ("save", "legacy"),
+    "rumor": ("legacy", "door"),
+    "contest": ("legacy", "door", "fund"),
+    "gather": ("legacy", "door", "fund"),
+    "destiny": ("save",),
+    "prepare": ("save",),
+    "reload": ("save",),
+    "epochs_reload": ("save",),
+}
+
+
+def script(key, recipe=None):
+    conflict = key in ('betray', 'late')
+    base = {
+        'fate_depart': 'fate_leads',
+        'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
+        'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
+        'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
+    }.get(key, key)
+    body = read(HERE / (base + '.script'))
+    for flag, selected in (
+        ('switchWorld', key == 'fate_depart'),
+        ('study', key == 'sky_study'),
+        ('filming', key in ('hunt_reel', 'wounded_reel')),
+        ('compete', key == 'rush'),
+        ('retreat', key == 'retreat'),
+        ('wounded', key == 'wounded_reel'),
+    ):
+        if selected:
+            body = body.replace(f'bool {flag}=false;', f'bool {flag}=true;')
+    if key == 'sign_frames':
+        body = body.replace('bool actual=false;', 'bool actual=true;')
+    if key in ('sky_cast', 'sky_mixed'):
+        body = body.replace('bool study=false;', 'bool study=true;')
+        body = body.replace('float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.36f,age));',
+                            'float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.54f,.83f,age));')
+        body = body.replace('index==4?80:64', '72')
+        if key == 'sky_mixed':
+            body = body.replace('int[] selection=study ? new[]{2,1,3,9,4,0,10,7,6,8,5,11} : new[]{2,8,5,0,1,3,4,6,7,9,10,11};',
+                'int[] selection=pages.Select(page=>Array.FindIndex(forms.Cast<object>().ToArray(),'
+                'rule=>(string)Read(rule,"Key")==page["source"].ToObject<string>())).ToArray();\n'
+                'Check(selection.All(i=>i>=0),"未知的天象来源");')
+            body = body.replace('// __REFERENCE__', 'Call(sky,"Compose",variants[results.Count]);\n    // __REFERENCE__')
+            body = body.replace('new{key,size,landed', 'new{key=key+results.Count,size,landed')
+            body = body.replace('foreach(int index in selection)', 'var law=WorldLawLibrary.world_law_disasters_nature;\n'
+                'bool prior=law.isEnabled();\ntry{foreach(int index in selection)')
+            body = body.replace('    var rule=forms.GetValue(index);',
+                '    law.toggle(pages[results.Count]["disasters"]?.ToObject<bool>()??prior);\n    var rule=forms.GetValue(index);')
+            body = body.replace('await Frames(6);', '}finally{law.toggle(prior);}\nawait Frames(6);')
+    parts = (read(HERE / (part + '.inc')) for group in ('people', *CASES[key]) for part in (("terrain","legacy") if group=="legacy" else (group,)))
+    prefix = ''.join(parts)
+    if 'score' in CASES[key]:
+        raw = read(recipe or HERE / 'sky-mixes.json')
+        pages = json.loads(raw)
+        if not isinstance(pages, list) or not 1 <= len(pages) <= 24:
+            raise ValueError('每份天象试拍文件需要 1 至 24 组配方')
+        prefix = prefix.replace('__SCORE__', base64.b64encode(raw.encode('utf8')).decode('ascii'))
+    return prefix + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
+
+
+def input_hashes(root):
+    """单份存档或多场重放。多场还需核对冻结的外观配方。"""
+    if (root / 'map.wbox').is_file():
+        return {'map.wbox': digest(root)}
+    hashes = {}
+    for file in root.glob('*/map.wbox'):
+        key = file.parent.name
+        hashes[key] = digest(file.parent)
+        if hashes[key] != json.loads(read(file.parent / 'sample.json'))['sha256']:
+            raise ValueError(f'重放样本 {key} 与生成时不同')
+    if not hashes:
+        raise ValueError(f'{root} 缺少重放存档')
+    recipes = root / 'appearances.json'
+    if recipes.is_file():
+        hashes[recipes.name] = hashlib.sha256(recipes.read_bytes()).hexdigest()
+    return hashes
+
+
+def exercise(key, output, name, sample=None, reference=None, recipe=None):
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        directory = Path(tmp)
+        text = script(key, recipe)
+        if key in ('sky_camera', 'sky_study', 'sky_cast', 'sky_mixed') and reference:
+            baseline = json.loads(read(reference))
+            radii = {item['key']: float(item['size']) for item in baseline['results']}
+            if len(radii) != 12 or any(not 0 < value < 100000 for value in radii.values()):
+                raise ValueError('请提供同存档的十二场 sky_camera.json')
+            choices = ','.join(f'{json.dumps(k)}=>{v!r}f' for k, v in radii.items())
+            text = text.replace('// __REFERENCE__',
+                'float fixedRadius=key switch {' + choices + ',_=>throw new Exception(key)};\n'
+                '    Put(sky,"Extent",fixedRadius);')
+        if key in ('reload','epochs_reload'):
+            for label in (('sleep', 'awake') if key == 'reload' else ('before','after')):
+                saved = output / label / 'sample-0'
+                local = directory / label
+                shutil.copytree(saved, local)
+                if digest(local) != digest(saved):
+                    raise ValueError('回读样本复制时发生变化')
+                text = text.replace('__' + label.upper() + '__', str(local).replace('"', '""'))
+        if key == 'sign_directions':
+            film = output / 'directions'
+            if film.exists():
+                raise FileExistsError(film)
+            text = text.replace('__FILM__',str(film.resolve()).replace('"','""'))
+        if '__SAMPLE__' in text:
+            local = directory / 'input'
+            shutil.copytree(sample, local)
+            if input_hashes(local) != input_hashes(sample):
+                raise ValueError('样本复制时发生变化')
+            text = text.replace('__SAMPLE__', str(local).replace('"', '""'))
+        source = directory / 'verify.script'
+        source.write_text(text, encoding='utf8')
+        result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
+        write(output / (key + '.json'), result)
+        if key == 'prepare':
+            shutil.copytree(result['input'], output / 'base')
+
+
+def compare(root, name):
+    # 产生唯一的区别。对照组保留封存状态，实验组允许已有的同一处遗藏自行成熟。
+    site = int(json.loads(read(root / 'prepare.json'))['site'])
+    groups = []
+    for label in ('sleep', 'awake'):
+        def setup(text):
+            return text.replace('    // __PREPARED_SETUP__', f'''
+    var type=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.OpportunityWorld");
+    var omens=AccessTools.Property(type,"Current").GetValue(null);
+    var sites=(System.Collections.IDictionary)AccessTools.Field(type,"Sites").GetValue(omens);
+    object origin=sites[{site}L];
+    if(origin==null)throw new Exception("未找到遗址");
+    if ({str(label == 'sleep').lower()})AccessTools.Field(origin.GetType(),"Prepared").SetValue(origin,true);''').replace('    // __PREPARED_PROBE__', '''
+    var summary=Newtonsoft.Json.JsonConvert.SerializeObject(new{origin,sites=sites.Count,patrons=((System.Collections.IDictionary)AccessTools.Field(type,"Chosen").GetValue(omens)).Count,regions=((System.Collections.IDictionary)AccessTools.Field(type,"Regions").GetValue(omens)).Count});''').replace('/*__PREPARED_FIELDS__*/', 'summary,')
+        plan = dict(mode='prepared', seconds=3600, daySeconds=.1, timeout=1200, sample=36, detail=2,
+                    save=True, seed=82417, speed='x40')
+        result = run(plan, root/'base', root/label, name, setup=setup)
+        groups.append(result)
+    previous, current = groups
+    if (previous['source']['sha256'] != current['source']['sha256'] or
+            previous['run']['samples'][0]['values'] != current['run']['samples'][0]['values'] or
+            previous['run']['steps'] != current['run']['steps']):
+        raise ValueError('输入样本、初始普查或逻辑步数不一致')
+    if json.loads(previous['summary'])['origin']['Published']:
+        raise ValueError('对照组提前显露')
+
+
+# 需要外部存档的实验都从批量检查中排除。单独录制与前后相依的实验另行调度。
+WITH_SAMPLE = {
+    'survival_rest', 'survival_batches', 'survival_field', 'survival_farm', 'survival_orders',
+    'integration_save', 'growth_retry', 'growth_clock', 'growth_aid', 'fate_orders', 'fate_mandate',
+    'fate_workshop', 'sign_directions', 'sign_load', 'sign_frames', 'sign_geometry', 'sign_pixels',
+    'sign_stress', 'sign_matrix', 'prepare', 'sky_watch', 'sky_population', 'food_scale', 'practice_days',
+    'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_camera',
+    'sky_study', 'sky_cast', 'sky_mixed'
+}
+MANUAL = WITH_SAMPLE | {
+    'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
+    'wounded_reel', 'rush'
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case', choices=[*CASES, 'compare', 'check'])
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--sample', type=Path)
+    parser.add_argument('--name', default='default')
+    parser.add_argument('--recipe', type=Path, help='sky_mixed 的组合文件，默认 sky-mixes.json')
+    parser.add_argument('--reference', type=Path, help='sky_camera 沿用同一存档改前实测的各场半径')
+    args = parser.parse_args()
+    root = args.output.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    if args.recipe and args.case != 'sky_mixed':
+        parser.error('--recipe 只适用于 sky_mixed')
+    if args.case == "sign_compare":
+        snapshots = root / "saves"
+        if not snapshots.exists():
+            snapshots.mkdir()
+            for step in ("sign_show", "sign_links"):
+                code = script(step).replace('string captureFolder="";',
+                    'string captureFolder=@"' + str(snapshots).replace('"', '""') + '";')
+                entry = root / (step + ".script")
+                entry.write_text(code, encoding="utf8")
+                dev(args.name,"run",entry,"--timeout","360")
+        capture = root / "frames"
+        if capture.exists():
+            parser.error("该目录已有录像，请选择另一目录并复用 saves")
+        code = script("sign_compare").replace("__FOLDER__", str(root).replace('"', '""')).replace(
+            "__TAKE__", capture.name).replace("__FILTER__", "")
+        entry = root / "sign_compare.script"
+        entry.write_text(code, encoding="utf8")
+        dev(args.name,"run",entry,"--timeout","780")
+    elif args.case == 'compare':
+        compare(root, args.name)
+    elif args.case in WITH_SAMPLE and args.sample is None:
+        parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
+    else:
+        cases = (k for k in CASES if k not in MANUAL) if args.case == 'check' else [args.case]
+        for case in cases:
+            exercise(case, root, args.name, args.sample, args.reference, args.recipe)
+
+
+if __name__ == '__main__':
+    main()

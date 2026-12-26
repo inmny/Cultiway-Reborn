@@ -1,0 +1,42 @@
+// 无先天天赋的原版成人在两次代谢之间托管，必须在下一次代谢前归还同一实体。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(c=>c.units.Count).First();
+var rest=T("Autonomy.ResidentActivity");
+object Rest(string method,params object[] args)=>rest.GetMethod(method,F).Invoke(null,args);
+var at=World.world.getCurWorldTime();
+var waiting=rest.GetField("resting",F);
+var pending=(IDictionary)waiting.GetValue(null);
+Actor actor=null;
+foreach(var a in city.units.ToArray()){
+    if(!a.isAlive()||!a.isAdult()||!a.needsFood()||a.isWarrior()||a.hasAnyStatusEffect()||a.isCarryingResources())continue;
+    a.cancelAllBeh();a.stopMovement();a.stopForce();a.finishScale();
+    a.setHealth(a.getMaxHealth());a.addNutritionFromEating(100,true);a.attack_timer=0;
+    a.timer_action=3;
+    a.current_tile.zone.visible=false;
+    if(!(bool)Rest("TryRest",a,at))continue;
+    actor=a;break;
+}
+Check(actor!=null,"无可休息居民");
+long id=actor.id;
+var identity=actor.data;
+Rest("ResumeDue",at,false);
+Check(pending.Contains(id),"等待提前结束");
+Rest("ResumeDue",at,true);
+Rest("ResumeDue",at,true);
+Check(!pending.Contains(id)&&actor.data==identity&&actor.timer_action==3,"代谢未唤醒或重复扣工");
+var user=actor.GetExtend();
+if(!user.HasCultisys<Cultiway.Content.Components.Magic>())user.NewCultisys(Cultisyses.Magic);
+if(user.HasComponent<ValuableTalent>())user.E.RemoveComponent<ValuableTalent>();
+user.GetCultisys<Cultiway.Content.Components.Magic>().spirit=0;
+actor.setStatsDirty();actor.updateStats();
+actor.setTask(ActorTasks.DailyMagicMeditate.id,pForceAction:true);
+var step=new BehMagicMeditate();
+step.execute(actor);
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds;
+step.execute(actor);
+float received=user.GetCultisys<Cultiway.Content.Components.Magic>().spirit;
+Check(received>0&&!user.HasComponent<ValuableTalent>(),"无神识加成时没有正常冥想");
+var elapsed=user.GetCultisys<Cultiway.Content.Components.Magic>().spirit;
+step.execute(actor);
+Check(user.GetCultisys<Cultiway.Content.Components.Magic>().spirit==elapsed,"同一时刻重复收益");
+return new{id,received,once=true};

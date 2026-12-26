@@ -24,15 +24,23 @@ internal sealed class FamilyFarmContent : ICanInit
         if (RawGrain.gameplay_sprites == null)
             RawGrain.gameplay_sprites = SpriteTextureLoader.getSpriteList(RawGrain.full_sprite_path);
         var crop = AssetManager.buildings.get("wheat");
-        crop.resources_given.Clear(); crop.addResource(FamilyFarmService.RawGrainId, 4);
+        crop.resources_given.Clear(); crop.addResource(FamilyFarmService.RawGrainId, FamilyFarmService.BundleSize);
         // 城市建设沿用原版占地检查，农田地表不再阻挡房屋和公共建筑。
         TopTileLibrary.field.can_build_on = true;
         // 饥饿依然扣血。只有原版即将因无粮而清空工作时，才让已认领的农活继续。
+        Core.ActorAI.MainWorldActorTasks.Instance.Provision = Autonomy.PopulationRegister.PrepareTravel;
         StatusAsset starving = AssetManager.status.get("starving");
         WorldAction seekFood = starving.action;
         starving.action = (target, tile) =>
         {
-            if (target is Actor actor && FamilyFarmService.KeepWorkingForFood(actor)) return false;
+            if (target is Actor actor)
+            {
+                // 状态可能在进食后继续存在。只让真实饥饿请求接管，保留原版伤害和求食。
+                if (!actor.needsFood() || !actor.isStarving() || FamilyFarmService.KeepWorkingForFood(actor)) return false;
+                var tasks = Core.ActorAI.MainWorldActorTasks.Instance;
+                if (!tasks.CanSeekFood(actor)) return false;
+                tasks.Cancel(actor);
+            }
             return seekFood(target, tile);
         };
         var farmer = AssetManager.job_actor.get("farmer");

@@ -1,0 +1,54 @@
+// 同一世界同一镜头记录整帧状况。主线程的分配包含原版和测量脚本，不能解读为单个绘制函数的耗时。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+WorldCalendar.SetDaySeconds(6);
+Config.setWorldSpeed("x1",false);
+Call(manager,"FocusMainWorld");
+var at=World.world.tiles_list.Where(t=>t.Type.ground && t.x>=35&&t.y>=35&&t.x<MapBox.width-35&&t.y<MapBox.height-35)
+    .OrderBy(t=>Math.Abs(t.x-ground.x)+Math.Abs(t.y-ground.y))
+    .First(t=>Enumerable.Range(-26,53).All(x=>Enumerable.Range(-26,53).All(y=>!World.world.GetTile(t.x+x,t.y+y).Type.liquid)));
+MoveCamera.instance.focusOn(new Vector3(at.x,at.y,0));
+MoveCamera.instance.forceZoom(69);
+var metrics=new List<object>();
+var counter=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread");
+long Bytes()=>counter==null?-1:(long)counter.Invoke(null,null);
+void StartOne(int index)
+{
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(at).Stock.Value=fortune.Land(at).Stock.Capacity;
+    Check((bool)Call(events,"Launch",forms.GetValue(index),at,fortune),"预算场景受理");
+    var sky=skies[skies.Count-1];
+    // 中段只预置相位，跳过的落点仍由世界推进统一结算。
+    Put(sky,"Start",(double)Read(sky,"Start")-(int)Read(forms.GetValue(index),"Months")*.48);
+    Put(sky,"Angle",.26f);
+}
+async Task Sample()
+{
+    Config.paused=false;
+    await Frames(45);
+    var dt=new float[120];
+    int peak=0;
+    long before=Bytes();
+    for(int i=0;i<dt.Length;i++)
+    {
+        await Game.NextFrame();
+        dt[i]=Time.unscaledDeltaTime*1000;
+        peak=Math.Max(peak,World.world.drop_manager.getActiveIndex());
+    }
+    var allocated=Bytes()-before;
+    Config.paused=true;
+    Array.Sort(dt);
+    var bytes=System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(skies));
+    metrics.Add(new{active=skies.Count,median=dt[60],p95=dt[113],peak,perFrame=counter==null?-1:allocated/dt.Length,bytes});
+}
+await Sample();
+StartOne(3);
+await Sample();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"dry.png");
+Screen.Capture(dir);await Frames(4);
+StartOne(8);StartOne(6);
+await Sample();
+Check(skies.Count==3 && MapBox.isRenderMiniMap(),"同步出现三场");
+return new{metrics,dir,at.x,at.y};

@@ -1,0 +1,48 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var center=Human(ground,2,"庾川");
+var nearby=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&t.isSameIsland(ground)).OrderBy(t=>Math.Abs(Math.Abs(t.x-ground.x)+Math.Abs(t.y-ground.y)-9)).First();
+var animal=World.world.units.createNewUnit("wolf",nearby,pAdultAge:true);
+World.world.units.checkContainer();
+Config.paused=false;await Frames(6);Config.paused=true;
+animal.cancelAllBeh();animal.clearAttackTarget();
+var wild=animal.GetExtend();
+Check(wild.HasCultisys<Yao>() || Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(wild),"启灵");
+Call(events,"Record",center,false,25);
+var regions=(IDictionary)Read(events,"Regions");
+var tide=regions[(ground.x>>5)|((ground.y>>5)<<16)];
+Put(tide,"Wild",23d);Put(tide,"Loss",25d);
+double Sum()=>regions.Values.Cast<object>().Sum(x=>(double)Read(x,"Bloom")+(double)Read(x,"Wild")+(double)Read(x,"Loss"));
+var before=Sum();
+for(long i=0;i<48&&regions.Count<=1;i++)Call(events,"Flow",i);
+double after=Sum();
+Check(regions.Count>1&&Math.Abs(after-before)<.00001,"守恒与传播 "+regions.Count);
+var type=T("OpportunityWorld");
+var entry=type.GetNestedType("Transfer",F);
+var batch=Array.CreateInstance(entry,512);
+for(int i=0;i<batch.Length;i++)batch.SetValue(Activator.CreateInstance(entry,F,null,new object[]{1d*i,6d,15d,.5d},null),i);
+Array Compute(bool parallel)=>(Array)type.GetMethod("Compute",F).Invoke(null,new object[]{batch,parallel});
+var serial=Compute(false);
+var multi=await Task.Run(()=>Compute(true));
+Check(serial.Cast<object>().SequenceEqual(multi.Cast<object>()),"异步分段");
+WorldWakanService.SetClean(ground.tile_id,50);
+WorldWakanService.SetDirty(ground.tile_id,0);
+fortune.Month++;
+Call(events,"Month",fortune);
+var flags=Read(tide,"Active").ToString();
+var dirty=WorldWakanService.GetDirty(ground.tile_id);
+var migrating=(int)Read(tide,"Migrants");
+Check(dirty>0&&flags.Contains("Loss")&&flags.Contains("Wild")&&flags.Contains("Bloom")&&migrating>0,"起潮 "+flags+"/"+dirty+"/"+migrating+" visible "+Finder.getUnitsFromChunk(ground,2,30).Contains(animal)+" pos "+animal.current_tile.x+" vs "+ground.x+" y "+animal.current_tile.y+" vs "+ground.y+" yao "+wild.HasCultisys<Yao>()+" "+wild.HasComponent<YaoAwakeningPotential>());
+Put(tide,"Bloom",0d);Put(tide,"Loss",0d);Put(tide,"Wild",0d);
+for(int i=0;i<14;i++){
+    fortune.Land(ground).Stock.Value=0;
+    fortune.Month++;
+    Call(events,"Month",fortune);
+}
+Check(Read(tide,"Active").ToString()=="Drought"&&(double)Read(tide,"Scar")==0,"退潮与枯竭 "+Read(tide,"Active"));
+for(int i=0;i<8;i++){
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    fortune.Month++;
+    Call(events,"Month",fortune);
+}
+Check(Read(tide,"Active").ToString()=="None","地脉恢复");
+return new{before,after,batch=batch.Length,regions=regions.Count,flags,dirty,migrating};

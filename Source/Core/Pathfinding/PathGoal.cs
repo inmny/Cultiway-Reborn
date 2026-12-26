@@ -3,6 +3,15 @@ namespace Cultiway.Core.Pathfinding;
 /// <summary>用实际脚点检查落位。原版在起步时就可能提前发布下一格。</summary>
 internal static class PathGoal
 {
+    /// <summary>按人物已走到的地块核对四邻交互距离，不能用已经预告的下一格。</summary>
+    internal static bool WithinSteps(Actor actor, int tile, int steps)
+    {
+        if (actor == null || (uint)tile >= (uint)(MapBox.width * MapBox.height)) return false;
+        var p = actor.current_position;
+        return System.Math.Abs(UnityEngine.Mathf.FloorToInt(p.x) - tile % MapBox.width) +
+               System.Math.Abs(UnityEngine.Mathf.FloorToInt(p.y) - tile / MapBox.width) <= steps;
+    }
+
     internal static bool Reached(Actor actor, int tile, float range = 0f)
     {
         if (actor == null || (uint)tile >= (uint)(MapBox.width * MapBox.height)) return false;

@@ -1,0 +1,28 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var data=Read(events,"Evolution");
+var history=new List<string>();
+double Step(float fullness,int months)
+{
+    foreach(var section in WorldboxGame.I.SpiritVeins.Sections)
+    {
+        section.GetType().GetProperty("CurrentAmount",F).SetValue(section,section.Capacity*fullness);
+        section.GetType().GetProperty("Purity",F).SetValue(section,1f);
+    }
+    foreach(var pool in fortune.Country.Values.Concat(fortune.Sections.Values).Append(fortune.Heaven))
+        pool.Stock.Value=pool.Stock.Capacity*fullness;
+    for(int step=0;step<months;step++)
+    {
+        fortune.Month++;
+        Call(events,"Seasons",fortune);
+        string label=Read(data,"Age").ToString();
+        if(history.LastOrDefault()!=label)history.Add(label);
+    }
+    return (double)Read(data,"Abundance");
+}
+double plentiful=Step(1,132);
+double lean=Step(.02f,132);
+Check(Read(data,"Age").ToString().Contains("Famine")&&lean<.16,"衰退");
+double restored=Step(.93f,84);
+Check(!Read(data,"Age").ToString().Contains("Famine")&&history.Any(e=>e.Contains("Renewal"))&&
+    history.Any(e=>e.Contains("Decline"))&&restored>.75,"复苏");
+return new{plentiful,lean,restored,history};

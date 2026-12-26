@@ -1,0 +1,67 @@
+// 给实际人物两处近邻线索和一次已完成的供给。比较被否决和正式接受时的序号。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var owner=Human(ground,3,"沈青玄");
+var actor=owner.Base;
+actor.addNutritionFromEating(100,true);
+var near=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&
+    t.isSameIsland(ground)&&Math.Abs(t.x-ground.x)+Math.Abs(t.y-ground.y)==6).Take(2).ToArray();
+var kind=T("OpportunityWorld").GetNestedType("Prize",F);
+var lots=near.Select(tile=>Call(events,"SeedTreasure",tile,Enum.Parse(kind,"Stone"),2,47)).ToArray();
+foreach(var tile in near)WorldWakanService.SetClean(tile.tile_id,50);
+for(int j=0;j<13;j++)Call(events,"Nourish",fortune);
+var core=typeof(ActorExtend).Assembly;
+var now=(double)core.GetType("Cultiway.Core.Performance.SimulationTime").GetProperty("Now",F).GetValue(null);
+foreach(var lot in lots)Call(events,"Notice",lot,owner,now);
+var type=core.GetType("Cultiway.Core.ActorAI.WorkChoice");
+object Choice()=>Activator.CreateInstance(type,F,null,new object[]{actor.id,0,null,0},null);
+var job=Choice();
+Call(job,"Offer","other",1000,Enum.Parse(core.GetType("Cultiway.Core.ActorAI.WorkTier"),"Routine"));
+long Index()=>Qiyun.Read(owner,out _).Sequence;
+long initial=Index();
+Check(!(bool)Call(events,"Consider",actor,job)&&Index()==initial,"未接受的选择扣费");
+Check((bool)Call(events,"Consider",actor,Choice())&&Index()==initial+1,"双路线只接受一次");
+int inFlight=lots.Count(x=>((HashSet<long>)Read(x,"Travelling")).Contains(actor.id));
+Check(inFlight==1,"重复占用");
+var managerType=core.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks");
+Call(managerType.GetProperty("Instance",F).GetValue(null),"Cancel",actor);
+var age=Read(events,"Evolution");
+Put(age,"Age",Enum.Parse(Read(age,"Age").GetType(),"Famine"));
+var local=fortune.Land(ground);
+local.Stock.Value=local.Stock.Capacity;
+fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+Call(events,"Contribute",owner,FortuneUse.Craft);
+var window=typeof(Cultiway.UI.WindowNewCreatureInfo);
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+SelectedUnit.clear();SelectedUnit.select(actor);
+Cultiway.UI.WindowNewCreatureInfo.Show();
+await Frames(50);
+var view=(Cultiway.UI.WindowNewCreatureInfo)window.GetField("_instance",F).GetValue(null);
+async Task Inspect(string expected,string shot){
+    long before=Index();
+    window.GetMethod("VisitChapter",F).Invoke(null,new object[]{"Fortune",null});
+    await Frames(24);
+    if(expected=="应运待选"){
+        var pager=view.GetComponentsInChildren<MonoBehaviour>().First(x=>x!=null&&x.GetType().Name=="ActorJournalPage");
+        Call(pager,"Render",4);
+        await Frames(6);
+    }
+    var labels=view.GetComponentsInChildren<UnityEngine.UI.Text>().Select(t=>t.text).ToArray();
+    Check(labels.Any(s=>s.Contains(expected)),string.Join("|",labels).Substring(0,Math.Min(230,string.Join("|",labels).Length)));
+    Check(before==Index(),"只读页面改变序号");
+    Tooltip.hideTooltipNow();
+    Screen.Capture(shot+".png");await Frames(5);
+}
+await Inspect("应运待选","candidate");
+for(int i=0;i<60&&!((IDictionary)Read(events,"Chosen")).Contains(actor.id);i++){
+    fortune.Month++;
+    Call(events,"Contribute",owner,FortuneUse.Craft);
+    Call(events,"ReviewSponsors",fortune);
+}
+Check(((IDictionary)Read(events,"Chosen")).Contains(actor.id),"缺少支持");
+Call(events,"Sustain",owner,true);
+window.GetMethod("VisitChapter",F).Invoke(null,new object[]{"Chronicle",null});
+await Frames(12);
+await Inspect("天命","mandate");
+ScrollWindow.hideAllEvent(false);
+return new{initial,inFlight,sequence=Index(),actor.id};

@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Visuals;
 
 /// <summary>已经投影到原版地图的贴图和小粒子，保留原有的遮挡顺序。</summary>
-internal sealed class MapSpriteEffects(int order)
+internal sealed class MapSpriteEffects(int order, bool map = false, bool ground = false)
 {
     /// <summary>可重复使用的同层画稿。</summary>
     private readonly List<SpatialVisualMeshInstance> sprites = new();
@@ -44,6 +44,13 @@ internal sealed class MapSpriteEffects(int order)
             degrees == 0f ? Quaternion.identity : Quaternion.Euler(0f, 0f, degrees));
     }
 
+    /// <summary>投影后的模型仍走原像素图所在画层，保留与人物、光流的先后顺序。</summary>
+    internal void Stamp(Core.Visuals.Forms.FormTile tile, Vector2 position, float width, Color tint, float degrees)
+    {
+        sprites.Add(new SpatialVisualMeshInstance(tile.Quad, position, Quaternion.Euler(0, 0, degrees),
+            new Vector3(width, width, 1), tint, additive: false));
+    }
+
     /// <summary>清空这一帧的画稿，保留可以复用的画层。</summary>
     internal void Begin() => sprites.Clear();
 
@@ -52,7 +59,7 @@ internal sealed class MapSpriteEffects(int order)
     {
         Shader shader = sprites.Count == 0 ? null : PixelWorldBatch.SupportedShader();
         Transform root = shader == null ? null : PixelWorldCast.WorldEffectRoot(World.world);
-        PixelWorldSharedLayers.SetImages(ref layer, root, shader, sprites, order);
+        PixelWorldSharedLayers.SetImages(ref layer, root, shader, sprites, order, map, ground);
     }
 
     /// <summary>世界切换时归还自己的画层。</summary>

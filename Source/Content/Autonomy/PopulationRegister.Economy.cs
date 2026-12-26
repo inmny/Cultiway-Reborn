@@ -71,7 +71,8 @@ internal static partial class PopulationRegister
     /// <summary>短日历下，已经在城里的断粮居民也能领取本地实际余粮。</summary>
     internal static void Relieve(Actor actor)
     {
-        if (!WorldLawLibrary.world_law_hunger.isEnabled() || !actor.needsFood()) return;
+        if (!WorldLawLibrary.world_law_hunger.isEnabled() || !actor.needsFood() || !actor.isAlive() ||
+            actor.city == null || actor.current_tile?.zone?.city != actor.city || ModClass.I.SubWorldManager.IsAway(actor)) return;
         var book = Local(actor.city);
         double amount = Serve(actor.city, book, actor.subspecies, 1);
         int nutrition = (int)Math.Floor(amount * WheatValue + 1e-7);

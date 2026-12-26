@@ -1,0 +1,23 @@
+// 独立副本中的一次正式施法额度、环境来源、月界与成品边界。
+var owner=Human(ground,2,"周问川");
+var q=Qiyun.Read(owner,out var cap);
+q.Value=cap;q.Spent=q.GuardSpent=0;q.Hazards=0;owner.E.GetComponent<Qiyun>()=q;
+var deflect=typeof(Fortune).GetMethod("Deflect",F);
+bool Hit(float amount,AttackType kind)=> (bool)deflect.Invoke(null,new object[]{owner,.5d,amount,kind,true});
+double before=fortune.Turned;
+int neutral=0;
+for(int j=0;j<256;j++) if(Hit(.6f,AttackType.Starvation))neutral++;
+Check(neutral>0&&neutral<256&&fortune.Turned==before&&owner.E.GetComponent<Qiyun>().Spent==0,"小数伤害改写结果");
+for(int j=0;j<2048;j++) Hit(12,AttackType.Fire);
+Check(fortune.Turned==before+1,"同月重复环境");
+for(int j=0;j<2048;j++) Hit(12,AttackType.Poison);
+Check(fortune.Turned==before+2,"新来源");
+var paid=owner.E.GetComponent<Qiyun>();
+Check(paid.GuardSpent>0&&paid.Spent<=cap*.025+.0001,"防御额度");
+paid.Advance(paid.Settled+1,cap);
+Check(paid.GuardSpent==0&&paid.Hazards==0,"跨月未恢复");
+var output=new Cultiway.Content.Events.ArtifactProductionResultEvent(owner,"test",null,default);
+var grade=typeof(ArtifactProductionService).GetMethod("Grade",F);
+long seq=owner.E.GetComponent<Qiyun>().Sequence;
+Check((int)(ItemLevel)grade.Invoke(null,new object[]{output,35})==35&&owner.E.GetComponent<Qiyun>().Sequence==seq,"满品重复付费");
+return new{neutral,paid=fortune.Turned-before,cap};

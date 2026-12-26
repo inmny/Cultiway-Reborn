@@ -287,8 +287,14 @@ internal static partial class WorldObjectSaveService
             if (entity.HasComponent<YuanshenNodeState>()) YuanshenNodeLockService.RegisterNode(entity);
         }
         // 旧册的技能可能靠后恢复，等全部物件和引用就绪后再转成目录。
-        foreach (var entity in Loaded.Values)
-            if (!entity.IsNull && entity.TryGetComponent(out BookBinder binder)) Content.Knowledge.Scholarship.Upgrade(binder.BE);
+        foreach (var item in Loaded.Values)
+            if (!item.IsNull)
+            {
+                if (item.TryGetComponent(out BookBinder binder)) Content.Knowledge.Scholarship.Upgrade(binder.BE);
+                if (item.TryGetComponent(out RelicSeal seal)) OpportunityWorld.Current.Connect(item, seal);
+                if (item.TryGetComponent(out RelicOrigin origin) && OpportunityWorld.Current.Sites.TryGetValue(origin.Site,out var site))
+                    site.Carried=item;
+            }
         foreach (var sect in WorldboxGame.I.Sects.list) sect.Scriptures.RefreshStats();
         RemoveUnsupportedSpiritAvatars();
         MagicWebManager.Instance.RestoreWorldSave(pendingLoad.MagicWeb, Resolve, Report);

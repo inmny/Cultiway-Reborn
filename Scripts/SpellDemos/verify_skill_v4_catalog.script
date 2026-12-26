@@ -1991,6 +1991,20 @@ try
         int veilsFromActor = cast.Facts.Count(release => release.Phase.StartsWith("V4 Released") &&
             !rootReleases.Contains(release) && actorContacts.Any(hit => Vector2.Distance(hit.Point, release.Point) < .08f));
         var healedContacts = cast.Facts.Where(fact => fact.Phase.StartsWith("V4 Healed")).ToArray();
+        bool RainContacts()
+        {
+            if (grounds.Length != 1) return false;
+            var radiusField = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.BasicSpells.HealingRainCast")
+                .GetField("Radius", BindingFlags.NonPublic | BindingFlags.Static);
+            var scale = cast.Facts.Where(hit => hit.Phase == "V4 Scale · 0").Select(hit => hit.Strength).DefaultIfEmpty(1).Last();
+            var radius = (float)radiusField.GetRawConstantValue() * scale;
+            bool includesCaster = Vector2.Distance(grounds[0].Point, source) <= radius;
+            return rootActorContacts.Length == (includesCaster ? 2 : 1) &&
+                rootActorContacts.Count(contact => contact.Target == target.id) == 1 &&
+                rootActorContacts.Any(contact => contact.Target == caster.id) == includesCaster &&
+                rootActorContacts.All(contact => Vector2.Distance(grounds[0].Point,contact.Point) <= radius + .001f);
+        }
+
         var nudges = nudgeFeather ? cast.Facts.Where(fact => fact.Phase.StartsWith("V4 Arrived")).ToArray()
             : Array.Empty<PixelWorldFact>();
         int followedNudge = nudgeFeather ? cast.Facts.Count(release => release.Phase.StartsWith("V4 Released") &&
@@ -2232,7 +2246,8 @@ try
             "searPoison" => trapVictims == sample.parts && burnedTargets.Count == 0 &&
                 poisonTargets.Count == sample.parts && rootReleases.All(release => release.Height > 5f),
             "searVeil" => trapVictims == sample.parts && burnedTargets.Count == sample.parts && followedWeakness == sample.parts,
-            "rain" => healed > 0f && trapVictims == 1 && recoveries == 1,
+            // 实际倍率足够大时，满血施术人也在雨区内。严查接触集合，只有受伤同伴得到恢复。
+            "rain" => RainContacts() && healed > 0f && recoveries == 1 && healedContacts[0].Target == target.id,
             "rainHealedVeil" => healed > 0f && trapVictims == sample.parts && recoveries == sample.parts &&
                 veilsFromHealing == sample.parts,
             "rainTouchVeil" => healed == 0f && recoveries == 0 && trapVictims == sample.parts && followedTrap == sample.parts,

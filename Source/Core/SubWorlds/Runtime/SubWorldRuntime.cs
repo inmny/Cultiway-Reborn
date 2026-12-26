@@ -38,6 +38,8 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>自然空间原有存档继承战斗字段，其他可进入空间按需分配。</summary>
     internal SubWorldBattle IndependentBattle;
+    /// <summary>只读查询不为无门空间分配额外记录。</summary>
+    internal SubWorldConnections Connections => Layer ?? IndependentBattle;
     internal SubWorldBattle Battle => Layer ?? (IndependentBattle ??= new SubWorldBattle());
     internal ISubWorldEncounter Combat;
     internal Action AfterStep;
@@ -214,6 +216,14 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>地图或实体结构每次变更后递增的版本号。</summary>
     internal long Revision { get; private set; }
+    /// <summary>退场只准出不准进。回读后由生命周期恢复。</summary>
+    internal bool Evacuating;
+    /// <summary>无人空间暂缓运行。月结仍生效，醒来时不追补空闲帧。</summary>
+    internal bool Dormant;
+    /// <summary>无访客时每四帧合并通知一次，保留原来的固定步长。</summary>
+    internal bool Quiet;
+    private float idleElapsed;
+    private int idleFrames;
 
     /// <summary>terrain 数据成功变更的版本号。</summary>
     internal long MapRevision { get; private set; }
@@ -244,7 +254,14 @@ internal sealed partial class SubWorldRuntime
             throw new ArgumentOutOfRangeException(nameof(unscaledDeltaTime));
         if (State != SubWorldRuntimeState.Running) return;
         ProcessCommands();
-        Clock.Accumulate(unscaledDeltaTime, parentPaused);
+        if (Dormant && !Clock.HasPendingTick) { idleElapsed=0;idleFrames=0;return; }
+        if (Quiet && !parentPaused && !Clock.IsPaused && ++idleFrames<4)
+        {
+            idleElapsed+=unscaledDeltaTime;
+            return;
+        }
+        Clock.Accumulate(unscaledDeltaTime+idleElapsed, parentPaused);
+        idleElapsed=0;idleFrames=0;
     }
 
     private bool BlocksGround(int tile) => Buildings.TryGetAtTile(tile, out _) ||

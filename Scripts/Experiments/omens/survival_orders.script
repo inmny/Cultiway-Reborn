@@ -1,0 +1,46 @@
+// 使用原城的两名居民和仅一份城册成粮。移动到边界只是布置到场信号，长跑另测自然步行。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.First();
+var people=city.units.Where(a=>a.isAlive()&&a.isAdult()&&!a.isWarrior()&&!a.isInsideSomething()&&
+    a.needsFood()&&a.subspecies.getAllowedFoodByDiet().Contains("wheat")).Take(2).ToArray();
+var home=city.getTile();
+var outside=World.world.tiles_list.First(t=>t.zone?.city==null&&t.Type.ground&&!t.Type.block&&t.isSameIsland(home));
+var registry=T("Autonomy.PopulationRegister");
+object Act(string key,params object[] parameters)=>registry.GetMethod(key,F).Invoke(null,parameters);
+var book=Act("Local",city);
+var core=typeof(ActorExtend).Assembly;
+var tasks=core.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks").GetProperty("Instance",F).GetValue(null);
+bool Own(Actor a)=>(bool)Call(tasks,"Owns",a);
+var now=(double)core.GetType("Cultiway.Core.Performance.SimulationTime").GetProperty("Now",F).GetValue(null);
+Check(city.countFoodTotal()==0 && people.Length==2,"需要无粮开局");
+Put(book,"Flour",1d);
+foreach(var a in people){
+    a.setCurrentTilePosition(outside);
+    a.setNutrition(0);
+    Act("SeekMeal",a);
+    Check(Own(a),"求食未受理 "+a.id);
+    AssetManager.status.get("starving").action(a,outside);
+    Check(Own(a),"饥饿取消了求食");
+    a.setCurrentTilePosition(home);
+}
+Call(tasks,"Tick",now);
+Call(tasks,"Tick",now);
+Check(people.All(a=>!Own(a))&&people.Count(a=>a.getNutrition()>0)==1,"末份成粮重领或漏领");
+Check((double)Read(book,"Flour")<.001,"未核销");
+var hungry=people.First(a=>a.getNutrition()==0);
+var field=T("VillageDuties.VillageHomeService").GetMethod("NearbyGround",F);
+var at=(WorldTile)field.Invoke(null,new object[]{hungry});
+Check(at!=null&&at.zone.city==city&&at.isSameIsland(home)&&!at.isOnFire()&&!at.hasBuilding(),"近处空地");
+var easy=(int)Act("FoodBudget",15d,1,4,10);
+var hard=(int)Act("FoodBudget",30d,2,4,10);
+Check(easy==0&&hard==1,"代谢预算");
+WorldCalendar.SetDaySeconds(.1f);
+var quick=(double)Act("TravelDays",hungry,outside,0);
+WorldCalendar.SetDaySeconds(.4f);
+var normal=(double)Act("TravelDays",hungry,outside,0);
+Check(quick>0&&Math.Abs(quick/normal-4)<.001,"路程日历");
+hungry.addToInventory("wheat",1);
+hungry.setCurrentTilePosition(outside);
+Act("SeekMeal",hungry);
+Check(hungry.getNutrition()>0&&hungry.inventory.getResource("wheat")==0&&!Own(hungry),"随身进食");
+return new{people=people.Length,easy,hard,quick,normal,received=1};

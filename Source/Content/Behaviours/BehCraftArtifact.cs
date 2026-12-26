@@ -63,11 +63,8 @@ public class BehCraftArtifact : BehCityActor
                     ArtifactProductionProcesses.ArtifactRefining,
                     materialData,
                     craftingItem);
-                if (result.QualityBonus != 0)
-                {
-                    ref ItemLevel level = ref craftingItem.GetComponent<ItemLevel>();
-                    level = ItemLevel.FromValue(level + result.QualityBonus);
-                }
+                ref ItemLevel level = ref craftingItem.GetComponent<ItemLevel>();
+                level = ArtifactProductionService.Grade(result, level + result.QualityBonus);
 
                 var ingredientArray = new Entity[ingredients.Length];
                 for (int i = 0; i < ingredients.Length; i++) ingredientArray[i] = ingredients[i].item;
@@ -81,7 +78,7 @@ public class BehCraftArtifact : BehCityActor
                     craftingItem.GetComponent<ItemLevel>() * 10 * TimeScales.SecPerYear;
                 // 带有唯一完整器官的部件只能安装到一件成品上。
                 int outputCount = craftingItem.HasComponent<ArtifactInlay>() || materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
-                    ? 1 : ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier);
+                    ? 1 : ArtifactProductionService.BatchOutput(result);
                 for (int i = 1; i < outputCount; i++)
                 {
                     Entity clone = ArtifactProductionService.CloneProduct(craftingItem);

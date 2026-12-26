@@ -113,6 +113,7 @@ public static class YaoAwakeningService
         actor.E.RemoveComponent<YaoAwakeningPotential>();
 
         YaoWorldLog.Awakened(actor, actor.Base.asset.id);
+        OpportunityWorld.Current.Awakening(actor);
         Testing.SimulationLab.Active?.Session.Record("yao.awakened", actor.Base.id);
         return true;
     }
@@ -143,6 +144,7 @@ public static class YaoAwakeningService
         }
 
         YaoWorldLog.Awakened(actor, actor.Base.asset.id);
+        OpportunityWorld.Current.Awakening(actor);
         return true;
     }
 }

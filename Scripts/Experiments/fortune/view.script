@@ -1,0 +1,68 @@
+using Cultiway.Content;
+using Cultiway.Core.Chronicles;
+using Cultiway.UI;
+using UnityEngine.UI;
+using HarmonyLib;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+Config.paused = true;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+var town=World.world.cities.list.First(t=>t.units.Count>=2);
+var actor=town.units.First(a=>a.isAlive());
+var owner=actor.GetExtend();
+LocalizedTextManager.instance.setLanguage("cz");
+var field=FortuneWorld.Current;
+var land=field.Land(actor.current_tile);
+Check(land!=null && land.Stock.Value>0,"地运未准备");
+var q=Qiyun.Read(owner,out float cap);
+q.Value=cap*.4f; q.Burden=0;q.Spent=0;q.Blessed=false;q.LastPurpose=0;
+owner.E.GetComponent<Qiyun>()=q;
+for(int i=0;i<512 && q.LastPurpose!=(int)FortuneUse.Survival;i++)
+{
+    Fortune.Chance(owner,FortuneUse.Survival,.35);
+    q=Qiyun.Read(owner,out _);
+}
+var events=WorldChronicle.Book.Read(WorldChronicle.Person(actor.id));
+Check(events.Any(a=>a.Kind=="Fortune"),"重要转机未留史");
+var power=AssetManager.powers.get(MapModes.FortuneLayer.toggle_name);
+Check(power!=null,"未挂地图");
+power.toggle_action(power.id);
+async Task Frames(int n=15){for(int j=0;j<n;j++)await Game.NextFrame();}
+await Frames(40);
+var color=default(Color32);
+MapModes.FortuneLayer.kernel_func(actor.current_tile,ref color);
+Check(color.a>0,"地图为空");
+if (World.world.console!=null) World.world.console.Hide();
+Screen.Capture("fortune-map.png");
+await Frames(4);
+power.toggle_action(power.id);
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(30);
+var info=(WindowNewCreatureInfo)AccessTools.Field(typeof(WindowNewCreatureInfo),"_instance").GetValue(null);
+AccessTools.Method(typeof(WindowNewCreatureInfo),"SelectSection").Invoke(info,new object[]{CreatureInfoSection.Life,"Fortune"});
+await Frames(22);
+var labels=info.GetComponentsInChildren<Text>().Select(t=>t.text).ToArray();
+Check(labels.Contains("借地祈福"),string.Join("/",labels));
+var ask=info.GetComponentsInChildren<Button>().First(b=>b.name=="JournalEntry" && b.GetComponentsInChildren<Text>().Any(t=>t.text=="借地祈福"));
+double before=land.Stock.Value;
+float previous=Qiyun.Read(owner,out _).Value;
+ask.onClick.Invoke();
+await Frames();
+var paid=before-land.Stock.Value;
+Check(paid>0 && Math.Abs(previous+paid-Qiyun.Read(owner,out _).Value)<.001 && Fortune.Bless(owner)==0,"祈福支付 "+paid);
+Check(info.GetComponentsInChildren<Text>().Any(t=>t.text.Contains("已祈福")),"领取后仍可操作");
+Screen.Capture("fortune-journal.png");
+await Frames(5);
+ScrollWindow.hideAllEvent(false);
+await Frames();
+return new { id=actor.id, color=color.ToString(), paid,history=events.Count(x=>x.Kind=="Fortune"),labels };

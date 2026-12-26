@@ -91,7 +91,7 @@ public static class MasterApprenticeTools
         
         // 计算成功率
         float successRate = CalculateRecruitSuccessRate(master, apprentice);
-        if (!Randy.randomChance(successRate)) return false;
+        if (!Fortune.Chance(apprentice, FortuneUse.Study, successRate)) return false;
         
         // 建立关系
         apprentice.E.AddRelation(new MasterApprenticeRelation

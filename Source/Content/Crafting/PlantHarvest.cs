@@ -199,8 +199,8 @@ internal static class PlantHarvest
             plant.data.get("cultiway.plant.spread", out float next, 0f);
             if (SimulationTime.Now < next || plant.id % 5 != 0 || !SideAvailable(plant)) return;
             plant.data.set("cultiway.plant.spread", (float)SimulationTime.Now + TimeScales.SecPerYear);
-            int year = (int)(SimulationTime.Now / TimeScales.SecPerYear);
-            if ((plant.id + year) % 7 != 0) return;
+            int year = WorldCalendar.Year(SimulationTime.Now);
+            if (!Fortune.Chance(plant.GetExtend(), FortuneUse.Growth, 1d / 7)) return;
             int dx = (year & 1) == 0 ? 4 : -4;
             var bed = World.world.GetTile(tile.x + dx, tile.y + (int)(plant.id % 7) - 3);
             if (bed != null && WorldWakanService.GetClean(bed) > 0 && Seed(bed, kind.Part, $"{MapBox.current_world_seed_id}/{plant.id}/{year}", kind.Form))

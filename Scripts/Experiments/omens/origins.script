@@ -1,0 +1,34 @@
+var tile=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&t.neighbours.All(x=>x.Type.ground));
+var master=Human(tile,3,"温长庚");
+Learn(master,"v4.ice_lance");
+var loan=Sword(master);
+loan.AddComponent(new SectTreasureLoan{SectId=9203,BorrowerActorId=master.Base.id});
+var sword=Sword(master);
+master.Base.stats[strings.S.lifespan]=1;
+var site=Call(events,"Deposit",master,true);
+Check(site!=null && (bool)Read(site,"Prepared") && master.GetItems().Contains(loan) && !master.GetItems().Contains(sword),"1 生前封存与借物");
+loan.RemoveComponent<SectTreasureLoan>();
+var rival=Human(tile,2,"杜春");
+rival.NewKillAction(master.Base,null);
+Check(rival.GetItems().Contains(loan)&&!rival.GetItems().Contains(sword),"1 战利品");
+int count=sites.Count;
+Call(events,"Deposit",master,false);
+Check(!(bool)Read(site,"Prepared") && sites.Count==count && (long)Read(site,"Space")==0,"2 沉寂");
+Check(Read(site,"Spell")!=null,"3 所学");
+var land=fortune.Land(tile);
+Check(land!=null,"地运");
+land.Stock.Value=land.Stock.Capacity;
+Call(events,"Month",fortune);
+double gain=(double)Read(site,"Charge");
+Check(gain>0 && land.Stock.Value<land.Stock.Capacity,"4 守恒");
+var rows=new[]{new FortuneBid(3,0,1),new FortuneBid(2,1,-.8),new FortuneBid(1,1,1)};
+int change=0;
+for(int i=0;i<2000;i++){
+    var a=FortuneBid.Rank(rows,10,2,i,7);
+    Array.Reverse(rows);
+    var b=FortuneBid.Rank(rows,10,2,i,7);
+    Check(a==b && a.Selected!=3,"5 重排与资格");
+    if(a.Selected!=a.Neutral)change++;
+}
+Check(change>0,"5 偏转");
+return new{gain,change,count,spell=Read(site,"Spell")};

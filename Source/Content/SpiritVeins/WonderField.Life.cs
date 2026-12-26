@@ -39,13 +39,15 @@ internal sealed partial class WonderField
             float limit = 6 * upkeep;
             if (plan.Composition != null)
                 limit += plan.Composition.Nodes.Sum(n => n.Kind == RegionSource.Crystal ? n.Integrity * upkeep * 3 : 0);
-            int intact = 0;
-            foreach (var part in plan.Parts)
+            float intact = 0;
+            for (int i = 0; i < plan.Parts.Length; i++)
             {
+                var part = plan.Parts[i];
                 var cell = World.world.GetTile(center.x + Mathf.RoundToInt(part.X * plan.Radius),
                     center.y + Mathf.RoundToInt(part.Y * plan.Radius));
-                if (cell == null || !cell.Type.ground || cell.Type.damage_units || cell.isOnFire()) continue;
-                intact++;
+                if (cell == null || cell.isOnFire()) continue;
+                var climate = plan.Composition == null ? default : new WonderEnvironment(plan.Composition, i);
+                intact += climate.Support(cell.Type, Profiles[part.Surface]);
             }
             float capacity = intact / (float)plan.Parts.Length;
             float wanted = Mathf.Clamp(limit - site.Reserve, 0, upkeep * 2.5f * capacity);

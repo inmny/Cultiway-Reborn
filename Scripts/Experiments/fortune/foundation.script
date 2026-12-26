@@ -1,0 +1,49 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+Config.paused = true;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+long seed = World.world.map_stats.life_dna;
+FortuneSample Pick(int i, double strength = .8, long space = 1) => new(seed,space,99,i,1,strength);
+var values = new double[100000];
+var job = Task.Run(() => Parallel.For(0,values.Length,i => values[i]=Pick(i).Unit()));
+while (!job.IsCompleted) await Game.NextFrame();
+job.GetAwaiter().GetResult();
+Check(values.Select((v,i)=>v==Pick(i).Unit()).All(v=>v) && Pick(0).Unit()!=Pick(0,.8,2).Unit(),"2 线程或场地");
+int ok=0, original=0;
+double error=0, before=0, normal=0;
+double[] w={.6,.3,.09,.01,0},scores={.1,.4,.9,1,1};
+int[] n=new int[w.Length];
+for(int i=0;i<values.Length;i++)
+{
+    var roll=Pick(i);
+    if (roll.Chance(.3,out _)) ok++;
+    if (Pick(i,0).Chance(.3,out _)) original++;
+    error+=Math.Abs(.5-roll.Range(0,1,.5,.5,out _));
+    before+=Math.Abs(.5-roll.Unit());
+    normal+=roll.Normal(0,6);
+    n[Pick(i,1).Choose(w,scores,out _)]++;
+}
+Check(Math.Abs(ok-46800)<650 && Math.Abs(original-30000)<650 && error<before &&
+    Math.Abs(normal)<10000 && n[4]==0 && Math.Abs(n[0]-49740)<650 && !Pick(0).Chance(0,out _) &&
+    Pick(0,-1).Chance(1,out _) && Pick(0,-1).Probability(.3)<.3,"3 分布");
+var source=new FortuneBalance{Capacity=10,Value=7};
+var sink=new FortuneBalance{Capacity=5};
+Check(source.Give(ref sink,8)==5 && source.Value==2 && source.Take(8)==2 && source.Take(1)==0,"4 储量");
+var a=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground),pAdultAge:true);
+World.world.units.checkContainer();
+var owner=a.GetExtend();
+a.setStatsDirty(); a.updateStats();
+var q=Qiyun.Read(owner,out float limit);
+Check(q.MaxValue==Qiyun.Potential(seed,a.id) && limit>0 && q.Value>0,"5 先天命数");
+q.Value=0;q.Burden=20;q.Advance(q.Settled+12,limit);
+Check(Math.Abs(q.Value-.5*limit)<.01 && q.Burden==8,"5 恢复");
+return new { threads=values.Length,ok,original,n,normal,error,before,limit,q.Value };

@@ -13,6 +13,8 @@ public sealed class ArtifactProductionResultEvent
     public int QualityBonus { get; set; }
     public float YieldMultiplier { get; set; } = 1f;
     internal ArtifactProductionFeedback Feedback;
+    /// <summary>品质与产量只申请一次有代价的转机。</summary>
+    internal readonly FortuneAction Action = new();
 
     public ArtifactProductionResultEvent(
         ActorExtend producer,

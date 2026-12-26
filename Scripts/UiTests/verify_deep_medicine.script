@@ -89,14 +89,14 @@ var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.CarrierFilm") ??
 try{
  Config.ui_main_hidden=true;
  map.console.Hide();WorldTip.hideNow();Tooltip.hideTooltipNow();
- for(int index=0;index<5;index++){
+ for(int index=0;index<(film?5:10);index++){
  if(pick>=0&&index!=pick)continue;
  Config.paused=true;
  string folder=Path.Combine(output,index.ToString());
  Directory.CreateDirectory(folder);
  var rows=new List<object>();var notes=new List<string>();
  int frame=0;
- int x0=38+(index%2)*68,y0=34+(index/2)*54;
+ int x0=38+(index%2)*68,y0=34+(index%5/2)*54;
  var centre=new Vector2(x0+.5f,y0+1.55f);
  float zoom=2.9f;
  double next=0,zero=Now();
@@ -177,6 +177,46 @@ try{
  void Take(Entity pill){Check(owner.TryConsumeElixir(pill)&&pill.IsNull,"未能服下 "+pill.Id);}
  bool Auto(ActorExtend ext,string job)=>(bool)T("Content.Autonomy.Medicine").GetMethod("TryUse",bf).Invoke(null,new object[]{ext,job});
  Aim();await Frames(4);
+ // 组合回归只挑选已知判定序号。正式突破、扣药、扣运和成丹仍走游戏入口。
+ if(index>=5){
+  bool assisted=index>=7, lucky=index==6||index==8, adverse=index==9;
+  Cultisyses.Xian.GrantToRealm(owner,XianLevels.XianBase);
+  actor.setStatsDirty();actor.updateStats();
+  var basis=(XianBase)typeof(Cultisyses).GetMethod("CompleteFoundationForGrant",bf).Invoke(null,new object[]{owner});
+  basis.formation.strength=3;
+  owner.GetOrAddComponent<XianBase>()=basis;
+  owner.GetCultisys<Xian>().wakan=0;
+  float strength=basis.GetStrength();
+  if(assisted){
+   var aid=Brew("凝基散",Give(owner,null,0),Part(DoseAction.Focus,EffectMoment.Attempt));
+   strength*=1+Math.Min(.5f,aid.GetComponent<Elixir>().Parts.Single().Share*.035f);
+   Take(aid);
+  }
+  var initialLuck=Qiyun.Read(owner,out float max);
+  var reserve=new Qiyun{Value=lucky?max:0,MaxValue=max,Burden=adverse?100:0,Settled=initialLuck.Settled};
+  bool chosen=false;
+  for(int n=0;n<4096;n++){
+   reserve.Sequence=n;
+   owner.GetOrAddComponent<Qiyun>()=reserve;
+   var roll=new Fortune(owner,FortuneUse.Breakthrough);
+   bool pass=roll.NormalGate(strength,false,out bool changed);
+   if(changed!=(lucky||adverse)||pass!=(index!=5&&!adverse))continue;
+   if(index==7&&roll.NormalGate(basis.GetStrength(),false,out _))continue;
+   chosen=true;break;
+  }
+  Check(chosen,"未找到对照样本 "+strength+" "+max);
+  int count=assisted?1:0;
+  Check(!Cultisyses.Xian.TryAdvanceNaturally(owner).Changed&&Count(owner)==count,"未获资格就消耗");
+  WakanResourceService.Gain(owner,ref owner.GetCultisys<Xian>(),actor.stats[BaseStatses.MaxWakan.id]);
+  Cultisyses.Xian.QueryProgression(owner);
+  Check(owner.GetComponent<Qiyun>().Sequence==reserve.Sequence&&Count(owner)==count,"预览扣费");
+  var result=Cultisyses.Xian.TryAdvanceNaturally(owner);
+  var cost=owner.GetComponent<Qiyun>();
+  notes.Add($"结丹 {result.Code} 强度 {strength:F3} 序号 {reserve.Sequence}→{cost.Sequence} 气运 {cost.LastCost} 余药 {Count(owner)}");
+  Check(result.Code==(index==5||adverse?ProgressionResultCode.Failed:ProgressionResultCode.MajorAdvanced),"结果 "+notes.Last());
+  Check(cost.Sequence==reserve.Sequence+1&&cost.LastCost==(lucky?24:adverse?-24:0)&&Count(owner)==0,"扣费 "+notes.Last());
+  if(result.Changed)Check(Math.Abs(owner.GetComponent<Jindan>().strength-strength)<.0001f,"成丹强度丢失");
+ }
  if(index==0){
   Cultisyses.Xian.GrantToRealm(owner,XianLevels.XianBase);
   actor.setStatsDirty();actor.updateStats();actor.setHealth(actor.getMaxHealth());

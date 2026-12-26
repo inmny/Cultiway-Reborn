@@ -130,7 +130,10 @@ var slow=(Array)Field(tracks[0],"Progress");var fast=(Array)Field(tracks[1],"Pro
 int slowDone=(int)Field(slow.GetValue(0),"Done"),fastDone=(int)Field(fast.GetValue(0),"Done");
 Check(slowDone==1&&fastDone>=2,"错过预约 "+slowDone+" / "+fastDone);
 Check(Execute("Expel."+formula1)&&Count(owner)==1&&Execute("Expel."+formula2)&&Count(owner)==0,"排出错误");
+// 读回后的自然恢复和先前疗程都可能补满生命，批量选药需要确实有伤。
+person.setHealth(person.getMaxHealth()-100);
+int hurt=person.getHealth();
 for(int i=0;i<32;i++)Give("试药"+i,DoseAction.Health,"vine.sap",1);
 var selected=(bool)T("Content.Autonomy.Medicine").GetMethod("TryUse",bf).Invoke(null,new object[]{owner,null});
-Check(selected,"批量择药失败");
+Check(selected && person.getHealth()>hurt,"批量择药未实际回复 "+hurt+" → "+person.getHealth());
 return new{mix,due,restored,slowDone,fastDone,selected};

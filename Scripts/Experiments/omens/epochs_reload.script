@@ -1,0 +1,35 @@
+var samples=new[]{@"__BEFORE__",@"__AFTER__"};
+var rows=new List<object>();
+foreach(var folder in samples)
+{
+    var last=events;
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    await Load(folder);
+    watch.Stop();
+    Check(!ReferenceEquals(last,events),"世界状态复用");
+    var instance=((IEnumerable)Read(manager,"Worlds")).Cast<object>().ToArray();
+    var keys=instance.Select(v=>(long)Read(v,"InstanceId")).ToArray();
+    var lives=(IDictionary)Read(events,"Lifetimes");
+    var find=(IList)Read(events,"Finds");
+    var sky=(IList)Read(events,"Skies");
+    var state=Read(events,"Evolution");
+    Check(keys.Distinct().Count()==keys.Length,"重复世界");
+    foreach(var room in instance){
+        var layer=Read(room,"Layer"); if(layer==null)continue;
+        long parent=(long)Read(layer,"Parent");
+        Check(parent==0||keys.Contains(parent),"孤立层");
+        foreach(object link in (IList)Read(layer,"Doors")){
+            var target=(long)Read(link,"Destination");
+            Check(target<=0||keys.Contains(target),"通道悬空");
+        }
+    }
+    foreach(object lot in find){
+        long estate=(long)Read(lot,"Estate");
+        Check(estate==0||sites.Contains(estate),"遗失来源");
+    }
+    if(folder==samples[1])Check((int)Read(state,"Emerged")>0&&lives.Count>0,"千年进度丢失");
+    rows.Add(new{year=WorldCalendar.Year(World.world.getCurWorldTime()),keys,ms=watch.Elapsed.TotalMilliseconds,
+        lives=lives.Count,candidates=find.Count,active=sky.Count,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count,
+        retired=Read(state,"Retired"),events=Read(state,"Emerged")});
+}
+return rows;

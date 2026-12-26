@@ -1,0 +1,42 @@
+// 两个批次交替进场。只在武备试验中补原料、跳过等待与清理已计数的成品。
+await Load(@"__SAMPLE__");
+var actors=World.world.cities.list.First().units.Where(a=>a.isAdult()&&a.isAlive()).Take(2).ToArray();
+var service=T("Crafting.CraftSessionService");
+var recipeSource=T("Testing.ExperimentScene").GetMethod("Give",F);
+var alchemy=service.GetMethod("TryBeginElixir",F);
+var forging=service.GetMethod("TryBeginArtifact",F);
+var production=new int[2];
+var levels=new long[2];
+var start=fortune.Turned;
+string formula=null;
+for(int i=0;i<10000;i++)
+{
+    int slot=i%2;
+    bool brew=slot==0;
+    var actor=actors[slot];var who=actor.GetExtend();
+    var q=Qiyun.Read(who,out float cap);
+    q.Value=cap;q.Spent=0;who.E.GetComponent<Qiyun>()=q;
+    Entity GivePart(string name)=>(Entity)recipeSource.Invoke(null,new object[]{who,name,5});
+    var items=brew ? new[]{GivePart("Herb"),GivePart("Root")} : new[]{GivePart("Stone"),GivePart("Crystal")};
+    if(brew&&formula==null){
+        var recipe=Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(items);
+        who.Master(recipe,1);formula=recipe.id;
+    }
+    actor.setTask(brew?ActorTasks.CraftElixir.id:ActorTasks.CraftArtifact.id,pForceAction:true);
+    var args=new object[]{actor,brew?(object)formula:items,0L,null,null};
+    Check((bool)(brew?alchemy:forging).Invoke(null,args),"工序拒绝 "+i+" "+args[4]);
+    var product=(Entity)args[3];
+    int count=product.GetRelations<CraftOccupyingRelation>().Length;
+    for(int j=0;j<=count&&!product.IsNull&&product.HasComponent<CraftSession>();j++){
+        product.GetComponent<CraftSession>().ready_day=0;
+        if(brew)new BehCraftElixir().execute(actor);else new BehCraftArtifact().execute(actor);
+    }
+    Check(!product.IsNull&&items.All(x=>x.IsNull)&&(brew?product.HasComponent<Elixir>():product.HasComponent<Artifact>()),"未真实交付 "+i);
+    levels[slot]+=(int)product.GetComponent<ItemLevel>();
+    production[slot]++;
+    if(brew)actor.city.GetExtend().ExtractSpecialItem(product);
+    else {if(who.IsArtifactEquipped(product))who.UnequipArtifact(product,true);who.ExtractSpecialItem(product);}
+    product.DeleteEntity();
+    if(i%20==19)await Game.NextFrame();
+}
+return new{production,levels,changed=fortune.Turned-start};

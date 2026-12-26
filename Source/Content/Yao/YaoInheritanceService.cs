@@ -30,8 +30,8 @@ public static class YaoInheritanceService
 
         // 合并主血脉与隐性血脉，并重新归一纯度。
         YaoGenome childGenome = MergeGenomes(payload);
-        bool latentIsAwakened = Randy.randomFloat(0f, 1f) <
-                                ResolveAwakenedOffspringChance(parent1, parent2, childGenome);
+        bool latentIsAwakened = Fortune.Chance(child.GetExtend(), FortuneUse.Blood,
+            ResolveAwakenedOffspringChance(parent1, parent2, childGenome));
 
         if (latentIsAwakened)
         {

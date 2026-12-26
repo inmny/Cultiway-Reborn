@@ -102,9 +102,7 @@ public static class ProgressionService
     internal static bool CanSchedule<T>(CultisysAsset<T> cultisys, ActorExtend actor)
         where T : struct, ICultisysComponent
     {
-        var query = Query(cultisys, actor);
-        if (!query.Available || !query.Approaching) return false;
-        return query.Gate.State is ProgressionGateState.Satisfied or ProgressionGateState.NeedsStart;
+        return Query(cultisys, actor).CanAttempt;
     }
 
     /// <summary>
@@ -410,6 +408,8 @@ public static class ProgressionService
             ref var resolvingComponent = ref actor.GetCultisys<T>();
             resolution = resolver(actor, cultisys, ref resolvingComponent);
         }
+        if (mode == ProgressionMode.Natural && resolution.State != ProgressionResolutionState.NoProgress)
+            resolution.Settle?.Invoke();
         switch (resolution.State)
         {
             case ProgressionResolutionState.Failure:

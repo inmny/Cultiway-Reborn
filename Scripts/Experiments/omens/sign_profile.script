@@ -1,0 +1,32 @@
+// 保持同一个修士、同一地点和主色。只改本次正式进阶回执之前的构造语义。
+var person=Human(ground,0,"照临");
+person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{4f,0f,0f,0f,0f,0f,0f,0f});
+var signs=(IList)Read(events,"Signs");
+var samples=new List<object>();
+var blade=Cultiway.Content.Semantics.CultivationSemantics.Path.Sword;
+var thunder=Cultiway.Core.Semantics.SkillSemantics.Element.Lightning;
+foreach(int level in new[]{2,3,4}){
+    Cultisyses.Xian.GrantToRealm(person,level);
+    foreach(bool mixed in new[]{false,true}){
+        signs.Clear();
+        var terms=new[]{new Cultiway.Core.Semantics.SemanticContribution(blade,6),
+            new Cultiway.Core.Semantics.SemanticContribution(thunder,mixed?5:0)};
+        if(level==2)person.GetComponent<Jindan>().formation.semantics=terms;
+        if(level==3)person.GetComponent<Yuanying>().formation.semantics=terms;
+        if(level==4)person.GetComponent<Yuanshen>().formation.semantics=terms;
+        var change=new Cultiway.Core.Progression.ProgressionCommittedEvent(person,Cultisyses.Xian,
+            "trial",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,level-1,level);
+        typeof(Cultiway.Core.Progression.ProgressionLifecycle).GetMethod("PublishCommitted",F).Invoke(null,new object[]{change});
+        Check(signs.Count==1,"单一突破 "+level);
+        object source=Read(signs[0],"Source");
+        var parts=(Array)Read(signs[0],"Drawing");
+        var primary=Read(source,"Primary").ToString();
+        var secondary=Read(source,"Secondary").ToString();
+        Check(primary=="Blade"&&(!mixed||secondary=="Storm"),"方向 "+level+" "+primary+" "+secondary);
+        Call(signs[0],"Validate");
+        var duties=parts.Cast<object>().Select(p=>Read(p,"Duty").ToString()).ToArray();
+        Check(duties[0]=="Core"&&duties.Contains("Conduit"),"职责");
+        samples.Add(new{level,primary,secondary,duties});
+    }
+}
+return samples;

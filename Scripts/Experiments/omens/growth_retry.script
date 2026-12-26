@@ -1,0 +1,23 @@
+// 使用含真实金丹的修士初档。只在暂停的控制场把智力设为零，令淬炼判定必败。
+await Load(@"__SAMPLE__");
+var actor=World.world.units.getSimpleList().First(a=>a.isAlive()&&a.asset.civ&&
+    a.GetExtend().HasComponent<Jindan>()&&a.GetExtend().GetCultisys<Xian>().level==XianLevels.Jindan);
+var user=actor.GetExtend();
+var max=actor.stats[BaseStatses.MaxWakan.id];
+user.GetCultisys<Xian>().wakan=max;
+float intelligence=actor.stats[strings.S.intelligence];
+var result=default(Cultiway.Core.Progression.ProgressionResult);
+try{
+    actor.stats[strings.S.intelligence]=0;
+    result=Cultisyses.Xian.TryAdvanceNaturally(user);
+}finally{actor.stats[strings.S.intelligence]=intelligence;}
+Check(result.Code==Cultiway.Core.Progression.ProgressionResultCode.Failed&&user.GetCultisys<Xian>().wakan==0,"原有失败代价 "+result.Code);
+var attempt=Cultisyses.Xian.QueryProgression(user);
+Check(!attempt.CanAttempt && !attempt.Approaching,"失去储备后仍尝试");
+WorldWakanService.SetClean(actor.current_tile.tile_id,10000f);
+var ctx=new CultivationTriggerContext(user,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,WorldCalendar.DaySeconds);
+CultivateMethods.TryDispatch(in ctx);
+var available=(float)T("Autonomy.GrowthPreparation").GetMethod("Discretionary",F)
+    .Invoke(null,new object[]{user,user.GetCultisys<Xian>()});
+Check(available>0&&available==user.GetCultisys<Xian>().wakan,"恢复时仍有预留或没有实际吸收");
+return new{actor.id,result.TransitionId,max,available};

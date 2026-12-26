@@ -1,0 +1,86 @@
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+Config.paused = true;
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+var ground=World.world.tiles_list.First(t=>t.main_type.ground && !t.Type.block);
+ActorExtend Human()
+{
+    var actor=World.world.units.createNewUnit("human",ground,pAdultAge:true,pSpawnWithItems:false);
+    World.world.units.checkContainer();
+    return actor.GetExtend();
+}
+var a=Human();
+if (!a.HasCultisys<Knight>()) a.NewCultisys(Cultisyses.Knight);
+var method=typeof(Cultiway.Core.Progression.ProgressionService).GetMethod("TryAdvanceNaturally",
+    System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).MakeGenericMethod(typeof(Knight));
+int level=Cultisyses.Knight.MaxUnlockedLevel-1;
+int attempts=0, passed=0, neutral=0, reversals=0;
+for (int i=0;i<256;i++)
+{
+    a.GetCultisys<Knight>().level=level;
+    a.MarkCultiwayStatsDirty(); a.Base.setStatsDirty();a.Base.updateStats();
+    a.GetCultisys<Knight>().vigor=100000;
+    var q=Qiyun.Read(a,out var max);
+    q.Value=max; q.Burden=0;q.Spent=0;q.LastCost=0;
+    a.E.GetComponent<Qiyun>()=q;
+    // 与正式入口使用相同随机分位，只将影响强度置零。核对每次改变的方向和扣账。
+    var raw=new FortuneSample(World.world.map_stats.life_dna,0,a.Base.id,q.Sequence,(int)FortuneUse.Breakthrough,0);
+    var chances=typeof(Cultisyses).Assembly.GetType("Cultiway.Content.Const.KnightSetting",true)
+        .GetField("BreakthroughSuccessChance",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+    bool ordinary=raw.Chance(((float[])chances.GetValue(null))[level],out _);
+    if (ordinary) neutral++;
+    var result=method.Invoke(null,new object[]{Cultisyses.Knight,a});
+    var final=Qiyun.Read(a,out _); if(final.Sequence==q.Sequence)throw new Exception(Newtonsoft.Json.JsonConvert.SerializeObject(result));
+    if(final.Sequence==q.Sequence+1)attempts++;
+    if(a.GetCultisys<Knight>().level>level)passed++;
+    Check(!ordinary || a.GetCultisys<Knight>().level>level,"正向偏好翻坏了原成功");
+    Check((final.LastCost>0)==(!ordinary && a.GetCultisys<Knight>().level>level),"付款与翻转不符");
+    if(final.LastCost>0)reversals++;
+}
+Check(attempts==256 && reversals>0 && passed>0 && passed<256,$"11 突破 {attempts} {passed} {reversals}");
+var b=Human();
+var state=Qiyun.Read(b,out float cap);
+state.Value=cap;state.Spent=0;b.E.GetComponent<Qiyun>()=state;
+for(int i=0;i<2000;i++) Fortune.Chance(b,FortuneUse.Defense,.35);
+var post=Qiyun.Read(b,out _);
+Check(post.Spent<=cap*.1+.001 && post.Sequence-state.Sequence==2000,"12 高频上限");
+float spent = post.Spent;
+var empty=post;
+empty.Value=0;
+b.E.GetComponent<Qiyun>()=empty;
+Check(new Fortune(b,FortuneUse.Study).Probability(.3)==.3,"空余额透支");
+empty.Burden=90;
+b.E.GetComponent<Qiyun>()=empty;
+Check(new Fortune(b,FortuneUse.Study).Probability(.3)<.3,"厄运方向");
+post.Spent=0;
+post.Value=cap;
+b.E.GetComponent<Qiyun>()=post;
+int additional=0;
+for (int i=0;i<1000;i++)
+{
+    int value=ArtifactProductionService.ResolveOutputCount(b,1.25f);
+    Check(value==1 || value==2,"13 非法产量");
+    additional+=value-1;
+}
+Check(additional>180 && additional<320 && ArtifactProductionService.ResolveOutputCount(b,20)==16,"13 余数增产");
+var s=new Cultiway.Core.ActorAI.FortuneMembers(128,13,551,2,199,.1);
+long first=6000000000L;int count=s.Count(first,100000000);
+var work=Task.Run(()=>Enumerable.Range(0,1000).AsParallel().Sum(i=>s.Count(first+i*100000,100000)));
+while(!work.IsCompleted)await Game.NextFrame();
+int direct=0;
+for(long id=first;id<first+100000;id++)if(s.Offset(id)==0)direct++;
+Check(work.Result==count && direct==s.Count(first,100000),"14 并行拆分");
+return new {level,attempts,neutral,passed,reversals,spent,cap,additional,count,direct};

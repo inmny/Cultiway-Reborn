@@ -35,7 +35,7 @@ internal sealed class WorkClock
 
     /// <summary>已开始的匀速工作在最后一次实际收益之后才能托管。换任务自动撤销本次输入。</summary>
     internal static void Track(Actor actor, string section, string component, string field, string remainingKey,
-        float seconds, float daily, float maximum)
+        float days, float daily, float maximum)
     {
         if (!clocks.TryGetValue(actor, out var clock) || clock.action == null || actor.ai.task == null) return;
         var work = clock.progress ??= new ActivityProgress();
@@ -45,7 +45,8 @@ internal sealed class WorkClock
         work.Task = actor.ai.task.id;
         work.RemainingKey = remainingKey;
         work.Since = WorldCalendar.Today;
-        work.Days = seconds / TimeScales.SecPerDay;
+        work.Days = days;
+        work.CalendarDays = true;
         work.Daily = daily;
         work.Maximum = maximum;
     }
@@ -55,14 +56,14 @@ internal sealed class WorkClock
         clock.identity == actor.id && clock.generation == Core.Performance.SimulationTime.Generation && actor.ai.task?.id == clock.progress?.Task
         ? clock.progress?.Snapshot() : null;
 
-    /// <summary>按日历变更历史换算有效时长，再用当前日长交给已有收益公式。</summary>
-    internal static float Take(Actor actor, object step)
+    /// <summary>记录本次到岗时刻，在同一人物和任务内只消费一次日历区间。</summary>
+    internal static double TakeDays(Actor actor, object step, double remaining)
     {
         WorkClock clock = clocks.GetValue(actor, Create);
         double now = World.world.getCurWorldTime();
         int map = Core.Performance.SimulationTime.Generation;
-        float elapsed = clock.identity == actor.id && clock.action == step && clock.generation == map && now > clock.last
-            ? (float)(WorldCalendar.MonthsSince(clock.last) * TimeScales.SecPerMonth) : 0;
+        double elapsed = clock.identity == actor.id && clock.action == step && clock.generation == map && now > clock.last
+            ? WorldCalendar.Interval(clock.last, now - clock.last).Worked(remaining) : 0;
         if (clock.identity != actor.id || clock.generation != map || clock.action != step) clock.progress = null;
         clock.identity = actor.id;
         clock.action = step;
@@ -124,15 +125,15 @@ internal sealed class WorkshopTime(string kind, float days, ActorActionId postur
             remaining = days * complexity / skill;
             Testing.SimulationLab.Active?.Session.Record("work.start." + kind, actor.id);
         }
-        float elapsed = WorkClock.Take(actor, this) * Testing.SimulationLab.Rate("work", actor);
-        remaining = Math.Max(0, remaining - elapsed / TimeScales.SecPerDay);
+        float rate = Testing.SimulationLab.Rate("work", actor);
+        remaining = Math.Max(0, remaining - (float)WorkClock.TakeDays(actor, this, remaining / rate) * rate);
         actor.data.set(key, remaining);
         if (remaining <= 0)
         {
             WorkClock.End(actor);
             return BehResult.Continue;
         }
-        actor.timer_action = Math.Min(2, remaining * TimeScales.SecPerDay / Testing.SimulationLab.Rate("work", actor));
+        actor.timer_action = ActivityProgress.WakeAfter(remaining, TimeScales.SecPerDay, 2, remaining, rate);
         ActorActions.Play(actor, posture, ActorActionSource.Activity, duration: actor.timer_action + .1f);
         return BehResult.RepeatStep;
     }

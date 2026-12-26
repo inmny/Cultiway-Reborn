@@ -39,6 +39,14 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
             CultivationVisualProfile.For(system)));
     }
 
+    /// <summary>真实转机或祈福成功才升起金色灵流。</summary>
+    internal static void ShowFortune(Actor actor)
+    {
+        if (!actor.is_visible || actor.isInsideSomething() || RealmVisualManager.Instance?.VisualEnabled != true ||
+            ModClass.I.SubWorldManager.IsAway(actor)) return;
+        Pulses.Add(new Pulse(actor.current_position, 1.65f, 1.3f, default, PulseKind.Fortune));
+    }
+
     /// <summary>最后一股煞风结算以后才显示退云与碎光。</summary>
     internal static void ShowTribulationEnd(Actor actor, float size) =>
         Pulses.Add(new Pulse(actor.current_position, size * 5.3f, 1.95f, default, PulseKind.Tribulation));
@@ -99,6 +107,17 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                         BreakthroughDrawing.WithAlpha(CultivationInk.ElementColor(i), alpha), angle * 20f);
                 }
                 break;
+            case PulseKind.Fortune:
+                var gold = new Color(1f,.82f,.35f,alpha);
+                ground.Stamp(CultivationInk.RealmSeal(2), at, radius * (2f - step), gold);
+                for (int j = 0; j < 5; j++)
+                {
+                    float angle = j * Mathf.PI * .4f + step * 1.7f;
+                    var mote = at + CultivationInk.Orbit(angle, radius * (1 - step), .43f);
+                    mote.y += progress * .8f;
+                    ground.Stamp(CultivationInk.Stream, mote, radius * .37f, gold, angle * Mathf.Rad2Deg);
+                }
+                break;
             case PulseKind.Tribulation:
                 ground.Stamp(CultivationInk.RealmSeal(4), at, radius * (1.2f + step * 2.2f), new Color(.76f, .91f, .99f, alpha));
                 for (int i = 0; i < 7; i++)
@@ -135,7 +154,7 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     }
 
     /// <summary>共享画层上各自拥有短演出的三种修炼事件。</summary>
-    private enum PulseKind { Practice, Tribulation, Root }
+    private enum PulseKind { Practice, Tribulation, Root, Fortune }
 
     /// <summary>只保存作画所需的落点和实际应用的灵根组成。</summary>
     private readonly struct Pulse

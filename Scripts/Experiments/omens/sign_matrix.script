@@ -1,0 +1,45 @@
+// 用 sign_compare 的输入存档。每次载入独立世界，禁用截图，按相同相位取正式绘制准备开销。
+string directory=@"__SAMPLE__";
+var brush=T("Visuals.OmenDrawing").GetMethod("DrawSigns",F);
+var layers=brush.GetParameters();
+object Make(int k,params object[] args)=>Activator.CreateInstance(layers[k].ParameterType,F,null,args,null);
+var floor=Make(0,1,false,true);var air=Make(1,-1,false,false);var light=Make(2);
+var lights=(IList)Read(light,"lights");
+var reset=floor.GetType().GetMethod("Begin",F);
+var timer=new System.Diagnostics.Stopwatch();
+var counter=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread");
+long Bytes()=>counter==null?0:(long)counter.Invoke(null,null);
+var rows=new List<object>();
+foreach(int index in new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,151,16,17,171,18,19,20}){
+    await Load(System.IO.Path.Combine(directory,index.ToString()));
+    Call(manager,"FocusMainWorld");
+    var group=((IList)Read(events,"Signs")).Cast<object>().Where(s=>((long)Read(Read(s,"Source"),"Space")!=0)==(index==20)).ToArray();
+    var source=Read(group[0],"Source");
+    long space=(long)Read(source,"Space");
+    var x=(float)Read(source,"X");var y=(float)Read(source,"Y");
+    if(space==0)MoveCamera.instance.focusOn(new Vector3(x,y+5,0));
+    else Call(manager,"LocateHistory",space,(int)x,(int)y);
+    MoveCamera.instance.forceZoom(28);
+    foreach(var s in group)Put(s,"Start",double.MaxValue);
+    await Frames(8);
+    double now=space==0?World.world.getCurWorldTime():Convert.ToDouble(Read(Read(Call(manager,"Get",space),"Clock"),"LocalTime"));
+    foreach(var s in group)Put(s,"Paint",null);
+    object[] parameters={floor,air,light,events,false};
+    object[] firstViews=null;
+    double[] times=new double[96];long[] alloc=new long[2];
+    for(int k=0;k<96;k++){
+        foreach(var s in group)Put(s,"Start",now-(float)Read(s,"Duration")*((k%48)+.5)/48);
+        reset.Invoke(floor,null);reset.Invoke(air,null);lights.Clear();
+        long before=Bytes();
+        timer.Restart();brush.Invoke(null,parameters);timer.Stop();
+        times[k]=timer.Elapsed.TotalMilliseconds;
+        alloc[k/48]+=Bytes()-before;
+        if(k==0)firstViews=group.Select(s=>Read(s,"Paint")).ToArray();
+        else if(k==95)Check(group.Select(s=>Read(s,"Paint")).Zip(firstViews,(a,b)=>ReferenceEquals(a,b)).All(same=>same),"重复建立投影 "+index);
+    }
+    Check(group.All(s=>Read(s,"Paint")!=null),"缺少画稿 "+index);
+    var cold=times.Take(48).OrderBy(t=>t).ToArray();
+    var warm=times.Skip(48).OrderBy(t=>t).ToArray();
+    rows.Add(new{index,count=group.Length,seed=Read(source,"Seed"),cold=cold.Sum(),p95=cold[45],hot=warm.Average(),hotP95=warm[45],alloc});
+}
+return rows;
