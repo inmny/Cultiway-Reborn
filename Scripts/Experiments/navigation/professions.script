@@ -125,6 +125,19 @@ try
     Invoke("RidingSystem","Fed",teacher.Base,pet);
     var mounted = typeof(ActorExtend).GetMethods().First(f=>f.Name=="HasComponent" && f.IsGenericMethod && f.GetParameters().Length==0).MakeGenericMethod(Kind("Riding"));
     Require((bool)mounted.Invoke(teacher,null),"真实坐骑上马");
+    // 使用现场骑乘数据的副本模拟同一击的不同推距，不提前改变真实骑手。
+    var seatType=Kind("Riding");
+    var fetch=teacher.E.GetType().GetMethods().Single(m=>m.Name=="TryGetComponent" &&
+        m.IsGenericMethod && m.GetParameters().Length==1).MakeGenericMethod(seatType);
+    object[] captured={null};
+    Require((bool)fetch.Invoke(teacher.E,captured),"取得当前坐姿");
+    var seat=captured[0];
+    double seatTime=World.world.getCurWorldTime();
+    bool Brace(bool pushed,float gap,double elapsed) =>
+        (bool)Call(seat,"Brace",pushed,gap*gap,0f,seatTime+elapsed,teacher.Base.current_position);
+    Require(Brace(true,.07f,0) && Brace(false,.07f,.08),"轻推后仍能稳住");
+    Require(!Brace(true,2f,.2) && !Brace(true,.07f,.9),"远离鞍座或持续受力应失衡");
+
     Invoke("YaoBeasts.SpiritBond","Release",teacher.Base);
     Require(!(bool)mounted.Invoke(teacher,null) && Invoke("YaoBeasts.SpiritBond","Other",pet)==null,"解契立刻落马并清理双方");
     long pupilId = pupil.Base.id;
@@ -199,6 +212,11 @@ try
     var mana=restored.Base.getMana();
     Require((bool)Call(manager,"TryEnter",worldId,restored.Base) && MayRead() &&
         restored.Base.getMana()<mana,"本人过界并实际支付转录");
+    var testActor=World.world.units.getSimpleList().First(a=>a.isAlive() && a!=learner.Base && a!=restored.Base).GetExtend();
+    testActor.E.RemoveComponent<CultivationPracticeState>();
+    var simple=AccessTools.Property(Kind("CultivateMethods"),"Standard").GetValue(null);
+    Invoke("CultivateMethods","RecordPractice",testActor,simple,1f);
+    Require(testActor.E.TryGetComponent(out CultivationPracticeState history) && history.methods?.Length==1,"缺失的修炼记录可在首次收益时补齐");
     return new {ok=true,checks,cold,ready,cityId};
 }
 catch(Exception e){return new {ok=false,checks,error=e.ToString()};}

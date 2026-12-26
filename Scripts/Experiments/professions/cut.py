@@ -7,6 +7,16 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "ride-ox": ("牛 · 乘坐", [(0, .52)]),
+    "ride-horse": ("马 · 乘坐", [(0, .52)]),
+    "ride-tiger": ("白虎 · 乘坐", [(0, .52)]),
+    "fight-ox": ("牛 · 骑剑", [(0, .62)], 1),
+    "fight-horse": ("马 · 骑枪", [(0, .78)], 1),
+    "fight-tiger": ("白虎 · 骑射", [(0, .79)], 1),
+    "casting-horse": ("马 · 施法", [(0, .9)]),
+    "duel-horse": ("战马 · 遭遇战", [(0, .81)]),
+    "duel-ox": ("牛 · 遭遇战", [(0, .81)]),
+    "duel-tiger": ("白虎 · 遭遇战", [(0, .81)]),
     "growth": ("两条修行路", [(0, .88)]),
     "study": ("常备模型", [(0, .88)]),
     "research": ("试稿与发表", [(0, .88), (2, .55), (4, .88)]),
@@ -49,7 +59,12 @@ def shot(folder, name, work):
     movie = Path(result["folder"]) / "battle.mp4"
     length = float(subprocess.check_output(["ffprobe", "-loglevel", "error", "-show_entries",
         "format=duration", "-of", "csv=p=0", movie]))
-    marks = result["marks"]
+    marks = []
+    for mark in result["marks"]:
+        # 同一画面里受伤、失衡相继发生时只保留最后一个状态，避免空白片段。
+        if marks and mark["at"] - marks[-1]["at"] < .08:
+            marks.pop()
+        marks.append(mark)
     marks[0]["at"] = 0
     starts = [m["at"] for m in marks] + [length]
     parts, captions = [], []
@@ -68,11 +83,12 @@ def shot(folder, name, work):
             parts.append(f"[0:v]trim=start={s}:end={e},setpts=(PTS-STARTPTS)*{speed},"
                          f"crop=trunc(iw*{width}/2)*2:trunc(ih*{width}/2)*2,"
                          f"scale=1536:818:flags=neighbor,setsar=1,fps=30[v{len(parts)}]")
-        note(a + offset, b + offset, m["title"], m["line"])
+        title = "洞天入口" if name == "inside" and i == 0 else m["title"]
+        note(a + offset, b + offset, title, m["line"])
         segment(a, b)
         if i in replay:
             segment(a, b, 2)
-            note(b + offset, 2*b - a + offset, "冲锋回放", "半速回看  ·  蓄势、接触与收势")
+            note(b + offset, 2*b - a + offset, "动作回放", "半速回看  ·  蓄势、出手与收势")
             offset += b - a
 
     (work / "text.ass").write_text(style + "".join(captions))
@@ -115,6 +131,15 @@ if __name__ == "__main__":
         ("03-誓言与骑战", "oath cavalry inside"),
         ("04-领域与遗产", "domain legacy"),
     ]
+    collection = "魔法与骑士-实机合集"
+    if "--mounted" in sys.argv[3:]:
+        groups = [
+            ("01-牛与骑剑", "ride-ox fight-ox duel-ox"),
+            ("02-马与骑枪施法", "ride-horse fight-horse casting-horse duel-horse"),
+            ("03-白虎与骑射", "ride-tiger fight-tiger duel-tiger"),
+            ("04-洞天骑战", "inside"),
+        ]
+        collection = "骑乘与骑战-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []
@@ -122,4 +147,4 @@ if __name__ == "__main__":
             paths = [shot(folder, name, work) for name in names.split()]
             join(work, paths, destination / (title + ".mp4"))
             all_shots.extend(paths)
-        join(work, all_shots, destination / "魔法与骑士-实机合集.mp4")
+        join(work, all_shots, destination / (collection + ".mp4"))
