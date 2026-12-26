@@ -43,6 +43,7 @@ public static partial class WorldWakanService
     internal static void DiffuseDays(double days, bool clean)
     {
         float delta = (float)(days * (ScalarMapDiffusion.Interval / Cultiway.Const.TimeScales.DaysPerMonth));
+        Core.Testing.ExperimentSession.Current?.Add("spread.due", (clean ? 2 : 1) * days / Cultiway.Const.TimeScales.DaysPerMonth);
         Diffuse(delta, clean);
     }
 

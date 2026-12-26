@@ -103,6 +103,7 @@ public static class SectScriptureStudyPlanner
         var sect = ae.sect;
         if (cultibook == null) return 0f;
 
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
         CultibookAsset mainCultibook = ae.GetMainCultibook();
         float score = 0f;
         if (mainCultibook == cultibook)
@@ -123,7 +124,7 @@ public static class SectScriptureStudyPlanner
                 score = 120f + SectConst.ScriptureStudyKnownCultibookCap - knownMastery;
             }
 
-            float valueDelta = ae.EvaluateCultibookValue(cultibook) - ae.EvaluateCultibookValue(mainCultibook);
+            float valueDelta = ae.EvaluateCultibookValue(cultibook, survey) - ae.EvaluateCultibookValue(mainCultibook, survey);
             if (valueDelta > 0f)
             {
                 score += 80f + valueDelta * 4f;
@@ -132,7 +133,7 @@ public static class SectScriptureStudyPlanner
 
         if (score <= 0f) return 0f;
 
-        score += 90 * PathSupport.Interest(ae, cultibook);
+        score += 90 * PathSupport.Interest(ae, cultibook, survey);
         if (sect != null && sect.GetDoctrineCultibook() == cultibook)
         {
             score += 120f;
@@ -190,6 +191,7 @@ public static class SectScriptureStudyPlanner
     {
         levelRequirement = 0;
 
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
         CultibookAsset mainCultibook = ae.GetMainCultibook();
         if (mainCultibook?.SkillPool == null) return false;
 

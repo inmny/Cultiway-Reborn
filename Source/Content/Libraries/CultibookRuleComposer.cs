@@ -507,11 +507,13 @@ public static class CultibookRuleComposer
         var random = new System.Random(context.Seed);
         double best = double.PositiveInfinity;
         var selected = CultivateMethods.Standard;
+        using var survey = CultivationEnvironmentService.Survey.For(context.Creator);
         foreach (var method in Manager.CultivateMethodLibrary.list)
         {
             if (!IsMethodAvailable(method, context.Creator)) continue;
             var rule = method.EnvironmentRule;
-            float quality = rule == null ? 1 : CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, rule);
+            float quality = rule == null ? 1 : 0;
+            if (rule != null && survey != null) survey.Choose(rule, true, out quality);
             if (primer)
             {
                 // 缺少活跃来源的事件法不作为首选；已参战、任职者可凭真实条件入门。

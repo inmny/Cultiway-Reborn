@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Content.Autonomy;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
@@ -21,100 +23,258 @@ public static class CultivationEnvironmentService
         return Choose(actor,home,null,false,out _);
     }
 
-    /// <summary>统一有界候选，保留住宅、驻地和特殊可通行地形。</summary>
-    private static WorldTile Choose(ActorExtend actor, WorldTile home, CultivationEnvironmentRule rule, bool survey, out float quality, CultibookAsset candidate = null)
+    /// <summary>正式择地的单次调查。创法和比较多本书也可以对同一份调查提问。</summary>
+    private static WorldTile Choose(ActorExtend actor, WorldTile home, CultivationEnvironmentRule rule,
+        bool survey, out float quality, CultibookAsset candidate = null)
     {
-        var book = candidate ?? actor.GetMainCultibook();
-        int radius = CultivationField.Radius(actor);
-        float stay = survey ? PracticeQuote.Duration(actor, GrowthOutlook.Read(actor)) : 0;
-        var trip = new PopulationRegister.TripEstimate(actor.Base);
-        var comparison = survey ? default : new PracticeQuote.Comparison(actor, book, radius, candidate == null);
-        // 每次勘察只捕获一次人物通行能力。当前位置只作能力快照的起点。
-        var access = rule == null ? null : PathRequest.CreateMainWorld(actor.Base, home, rule.WalkOnWater,
-            rule.WalkOnBlocks, rule.WalkOnLava, 0);
-        int residence = actor.sect?.data.ResidenceTileID ?? -1;
-        WorldTile best = null;
-        var paused = WorkClock.Blocked(actor.Base, typeof(TrainingPlan), out int failed);
-        float bestScore = -1;
-        float found = 0;
-
-        int inspected = 0;
-        void Consider(WorldTile tile)
-        {
-            if (tile == null || (tile.pos - home.pos).sqrMagnitude > SearchRadius * SearchRadius) return;
-            if (paused == WorkClock.Hold.Route && tile.tile_id == failed) return;
-            if (rule != null)
-            {
-                if (!CanUse(actor, rule, tile)) return;
-                if (tile != actor.Base.current_tile &&
-                    !PortalAwarePathGenerator.CanEnterTarget(access, PathTileSnapshot.Capture(tile))) return;
-            }
-            else if (!CanMeditateOutside(actor.Base, tile) && (tile != home ||
-                actor.Base.getHomeBuilding()?.current_tile != tile || tile.isOnFire())) return;
-            inspected++;
-            float travel = (float)trip.Days(tile.pos);
-            float score;
-            if (survey)
-            {
-                score = Support(actor, rule, tile, radius, stay,
-                    travel);
-                if (score <= 0) return;
-            }
-            else
-            {
-                var quote = comparison.Evaluate(tile, travel: travel);
-                // 基础回退保证在岗者可维持修炼，但不能冒充一本尚未改修的书的收益。
-                if (quote.Method == null || candidate != null && quote.Book != candidate) return;
-                score = quote.Score / (1 + CultivationField.Pressure(tile,
-                    quote.Method.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan, quote.Stock));
-            }
-            found = Mathf.Max(found,score);
-            if (tile == home) score *= 1.1f;
-            if (tile.tile_id == residence) score *= 1.05f;
-            if (score <= bestScore) return;
-            bestScore = score;
-            best = tile;
-        }
-
-        if (!survey && candidate == null)
-        {
-            int saved = WorkClock.Recall(actor.Base, book?.GetCultivateMethod());
-            if ((uint)saved < (uint)WorldWakanService.TileCount) Consider(World.world.tiles_list[saved]);
-        }
-        Consider(home);
-        if (home != actor.Base.current_tile) Consider(actor.Base.current_tile);
-        if (residence >= 0 && residence < WorldWakanService.TileCount) Consider(World.world.tiles_list[residence]);
-        for (int r = 1; r <= 16; r *= 2)
-        foreach (var offset in CultivationField.Ring(r))
-        {
-            int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
-            if (id >= 0) Consider(World.world.tiles_list[id]);
-        }
-        if (rule != null || book?.GetCultivateMethod()?.EnvironmentRule != null)
-            CultivationField.Explore(home.zone, Consider, !survey && GrowthOutlook.Read(actor).Mismatch);
-        if (Testing.SimulationLab.Active is { } lab)
-        {
-            lab.Session.Add("survey.points", inspected);
-            lab.Session.Add(candidate != null ? "survey.book" : survey ? "survey.source" : "survey.site");
-        }
-        quality = found;
-        return best;
+        using var batch = Survey.Open(actor, home);
+        return batch.Choose(rule, survey, out quality, candidate);
     }
+
+    /// <summary>只服务于当前世界线程的一次只读决策。归还时清掉人物、地块和通行资料。</summary>
+    internal sealed class Survey : IDisposable
+    {
+        /// <summary>只留一份空缓冲，嵌套调用各自借用。</summary>
+        [ThreadStatic] private static Survey spare;
+        private readonly HashSet<int> seen = new();
+        private readonly PortalAwarePathGenerator.EntryTest[] access = new PortalAwarePathGenerator.EntryTest[8];
+        private Point[] points = new Point[96];
+        private int count, ordinary, residence, excluded;
+        private readonly List<(CultivationResourceAsset Source, WorldTile Tile)> peaks = new();
+        private readonly Dictionary<CultivationResourceAsset, (int Start, int End)> extra = new();
+        private int common;
+        private bool extended;
+        /// <summary>本次已评价的版本。修改人物或库存后必须关闭此次调查。</summary>
+        private readonly Dictionary<CultibookAsset, float> fits = new();
+        /// <summary>本次决策中原地基础吐纳的对照值。</summary>
+        private PracticeQuote? original;
+
+        /// <summary>非本地角色不借用主图地块。</summary>
+        internal static Survey For(ActorExtend actor) =>
+            actor?.Base?.current_tile != null && actor.HasCultisys<Components.Xian>() &&
+            ModClass.I.SubWorldManager?.IsAway(actor.Base) != true ? Open(actor, actor.Base.current_tile) : null;
+
+        /// <summary>只比较本书本身与原地基础吐纳。重复查阅不会重新遍历地块。</summary>
+        internal float Fit(CultibookAsset book)
+        {
+            if (book == null) return 0;
+            if (fits.TryGetValue(book, out float cached)) return cached;
+            var method = book.GetCultivateMethod();
+            if (method?.CanCultivate?.Invoke(Owner) == false) return -.5f;
+            float basic = (original ??= PracticeQuote.At(Owner, home, null, Radius, false)).Score;
+            Choose(method?.EnvironmentRule, false, out float projected, book);
+            float value = Math.Clamp((projected - basic) / Math.Max(1, basic) +
+                PracticeQuote.Opportunity(Owner, method), -.5f, 1);
+            fits.Add(book, value);
+            return value;
+        }
+
+        private WorldTile home;
+        private PopulationRegister.TripEstimate trip;
+        internal ActorExtend Owner { get; private set; }
+        internal GrowthOutlook Outlook { get; private set; }
+        internal int Radius { get; private set; }
+
+        /// <summary>通行结果按三项移动许可位分开。地形和敌我仍按当次用途检查。</summary>
+        private struct Point
+        {
+            internal WorldTile Tile;
+            internal float Days;
+            internal int Checked, Allowed;
+            internal PracticeQuote.Supply Supply;
+        }
+
+        /// <summary>不提前探察周边。没有候选书或无须出行时不会访问地区目录。</summary>
+        internal static Survey Open(ActorExtend owner, WorldTile center)
+        {
+            var batch = spare ?? new Survey();
+            spare = null;
+            batch.Owner = owner;
+            batch.home = center;
+            batch.trip = new PopulationRegister.TripEstimate(owner.Base);
+            batch.residence = owner.sect?.data.ResidenceTileID ?? -1;
+            batch.Radius = CultivationField.Radius(owner);
+            batch.Outlook = GrowthOutlook.Read(owner);
+            batch.excluded = WorkClock.Blocked(owner.Base, typeof(TrainingPlan), out int failed) == WorkClock.Hold.Route ? failed : -1;
+            return batch;
+        }
+
+        /// <summary>相同地块只入列一次，保留原先的先后顺序。</summary>
+        private void Add(WorldTile tile)
+        {
+            if (tile == null || tile.tile_id == excluded ||
+                (tile.pos - home.pos).sqrMagnitude > SearchRadius * SearchRadius || !seen.Add(tile.tile_id)) return;
+            if (count == points.Length) Array.Resize(ref points, count * 2);
+            points[count++] = new Point { Tile = tile, Days = (float)trip.Days(tile.pos) };
+        }
+
+        /// <summary>普通候选与地貌补充共享前缀，不让前一份问题改变后一份的搜索范围。</summary>
+        private int Collect(bool landscape, bool acting, CultivationResourceAsset source, out int from)
+        {
+            if (ordinary == 0)
+            {
+                if (acting)
+                {
+                    int saved = WorkClock.Recall(Owner.Base, Owner.GetMainCultibook()?.GetCultivateMethod());
+                    if ((uint)saved < (uint)WorldWakanService.TileCount) Add(World.world.tiles_list[saved]);
+                }
+                Add(home);
+                Add(Owner.Base.current_tile);
+                if ((uint)residence < (uint)WorldWakanService.TileCount) Add(World.world.tiles_list[residence]);
+                for (int r = 1; r <= 16; r *= 2)
+                foreach (var offset in CultivationField.Ring(r))
+                {
+                    int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
+                    if (id >= 0) Add(World.world.tiles_list[id]);
+                }
+                ordinary = count;
+            }
+            if (landscape && !extended)
+            {
+                CultivationField.Explore(home.zone, Add, Outlook.Mismatch, (resource,tile) => peaks.Add((resource,tile)));
+                extended = true;
+                common = count;
+            }
+            from = 0;
+            if (!landscape || source?.Local == null) return landscape ? common : ordinary;
+            if (!extra.TryGetValue(source, out var range))
+            {
+                int start = count;
+                foreach (var hint in peaks)
+                {
+                    if (hint.Source != source) continue;
+                    var tile = hint.Tile;
+                    Add(tile);
+                    if (source.Local(tile.tile_id) < source.Signal) continue;
+                    // 源头即使燃烧或被建筑遮住，邻近的安全位置仍能接触同一资源。
+                    foreach (var neighbor in tile.neighboursAll)
+                        if (neighbor?.Type != null && neighbor.Type.ground && !neighbor.Type.damage_units &&
+                            !neighbor.Type.block && !neighbor.hasBuilding() && !neighbor.isOnFire()) Add(neighbor);
+                }
+                range = (start, count);
+                extra.Add(source, range);
+                // 不同来源的补充候选允许落在同一个位置，不能相互遮蔽。
+                for (int i = start; i < count; i++) seen.Remove(points[i].Tile.tile_id);
+            }
+            from = range.Start;
+            return range.End;
+        }
+
+        /// <summary>按同一角色能力复用通行预估，最终仍由真实移动决定能否抵达。</summary>
+        private bool CanVisit(ref Point point, CultivationEnvironmentRule rule)
+        {
+            var tile = point.Tile;
+            if (rule == null)
+                return CanMeditateOutside(Owner.Base, tile) ||
+                    tile == home && Owner.Base.getHomeBuilding()?.current_tile == tile && !tile.isOnFire();
+            if (!CanUse(Owner, rule, tile)) return false;
+            return true;
+        }
+
+        /// <summary>仅可能成为最佳位置时才核对精确通行代价。</summary>
+        private bool CanReach(ref Point point, CultivationEnvironmentRule rule, int mask)
+        {
+            var tile = point.Tile;
+            if (rule == null || tile == Owner.Base.current_tile) return true;
+            int bit = 1 << mask;
+            if ((point.Checked & bit) == 0)
+            {
+                point.Checked |= bit;
+                var test = access[mask] ??= new PortalAwarePathGenerator.EntryTest(PathRequest.CreateMainWorld(
+                    Owner.Base, home, rule.WalkOnWater, rule.WalkOnBlocks, rule.WalkOnLava, 0));
+                if (test.Allows(PathTileSnapshot.Capture(tile))) point.Allowed |= bit;
+            }
+            return (point.Allowed & bit) != 0;
+        }
+
+        /// <summary>按实际入场、候选书或资源调查计算。只读，不在此扣费。</summary>
+        internal WorldTile Choose(CultivationEnvironmentRule rule, bool survey, out float quality, CultibookAsset candidate = null)
+        {
+            var book = candidate ?? Owner.GetMainCultibook();
+            int size = Collect(rule != null || book?.GetCultivateMethod()?.EnvironmentRule != null,
+                !survey && candidate == null, rule?.Resource, out int from);
+            var comparison = survey ? default : new PracticeQuote.Comparison(Owner, book, Radius, candidate == null, Outlook);
+            float stay = survey ? PracticeQuote.Duration(Owner, Outlook) : 0;
+            int mask = rule == null ? 0 : (rule.WalkOnWater ? 1 : 0) | (rule.WalkOnBlocks ? 2 : 0) | (rule.WalkOnLava ? 4 : 0);
+            WorldTile best = null;
+            float bestScore = -1;
+            quality = 0;
+            int inspected = 0;
+            for (int i = 0; i < size; i++)
+            {
+                if (i >= common && i < from) { i = from - 1; continue; }
+                ref var point = ref points[i];
+                if (!CanVisit(ref point, rule)) continue;
+                inspected++;
+                var tile = point.Tile;
+                float preference = (tile == home ? 1.1f : 1f) * (tile.tile_id == residence ? 1.05f : 1f);
+                float score;
+                if (survey)
+                {
+                    if (rule?.Resource == null) continue;
+                    float stock = point.Supply.Read(Owner, tile, Radius, rule.Resource);
+                    score = Support(Owner, rule, tile, Radius, stay, point.Days, stock);
+                    if (score <= 0) continue;
+                }
+                else
+                {
+                    if (!comparison.CanImprove(tile, ref point.Supply, point.Days,
+                            Math.Min(quality, bestScore / preference))) continue;
+                    var quote = comparison.Evaluate(tile, ref point.Supply, -1, point.Days);
+                    if (quote.Method == null || candidate != null && quote.Book != candidate) continue;
+                    if (quote.Score <= quality && quote.Score * preference <= bestScore) continue;
+                    score = quote.Score / (1 + CultivationField.Pressure(tile,
+                        quote.Method.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan, quote.Stock));
+                }
+                if (score <= quality && score * preference <= bestScore || !CanReach(ref point, rule, mask)) continue;
+                quality = Math.Max(quality, score);
+                score *= preference;
+                if (score <= bestScore) continue;
+                bestScore = score;
+                best = tile;
+            }
+            if (Testing.SimulationLab.Active is { } lab)
+            {
+                lab.Session.Add("survey.points", inspected);
+                lab.Session.Add(candidate != null ? "survey.book" : survey ? "survey.source" : "survey.site");
+            }
+            return best;
+        }
+
+        /// <summary>销毁本次调查，不保留地图或人物引用。</summary>
+        public void Dispose()
+        {
+            Array.Clear(points, 0, count);
+            Array.Clear(access, 0, access.Length);
+            seen.Clear();
+            fits.Clear();
+            extra.Clear();
+            peaks.Clear();
+            common = 0;
+            original = null;
+            home = null;
+            Owner = null;
+            ordinary = count = 0;
+            extended = false;
+            spare = this;
+        }
+    }
+
 
     /// <summary>勘察、授业及驻地比较只读已知地块。基础法没有地形门槛，不给额外的地利分。</summary>
     internal static float Support(ActorExtend actor, CultivationEnvironmentRule rule, WorldTile tile, int radius,
-        float stay, float travel = 0)
+        float stay, float travel = 0, float? stock = null)
     {
         if (rule?.Resource == null || !IsCandidateUsable(actor, rule, tile)) return 0;
         var resource = new CultivationResourceContext(actor, tile.x, tile.y, radius);
-        float available = rule.Resource.GetAvailable(in resource);
+        float available = stock ?? rule.Resource.GetAvailable(in resource);
         if (available <= 0) return 0;
         float match = rule.AtStock(actor, tile, available, true);
         if (match <= 0) return 0;
         float price = rule.Price(match, 0, rule.Load?.Invoke(actor) ?? 0);
         float rate = rule.MultiplierAt(actor, tile, match);
         float capacity = PracticeQuote.Value(available, price,
-            PracticeQuote.Demand(available, price, rate, 1), stay, travel,
+            PracticeQuote.Flow(available, price, rate, 1, rule.Concentration > 0), stay, travel,
             tile.isOnFire() || tile.Type.damage_units ? .5f : 0);
         return match * Mathf.Clamp01(capacity / 6) /
             (1 + CultivationField.Pressure(tile, rule.Resource, available));
@@ -124,7 +284,7 @@ public static class CultivationEnvironmentService
     internal static bool CanUse(ActorExtend actor, CultivationEnvironmentRule rule, WorldTile tile)
     {
         if (tile?.Type == null || tile.zone?.city?.kingdom?.isEnemy(actor.Base.kingdom) == true) return false;
-        return CanMeditateOutside(actor.Base, tile) || rule != null && IsCandidateUsable(actor, rule, tile);
+        return rule != null && IsCandidateUsable(actor, rule, tile) || CanMeditateOutside(actor.Base, tile);
     }
 
     internal static bool CanMeditateOutside(Actor actor, WorldTile tile)

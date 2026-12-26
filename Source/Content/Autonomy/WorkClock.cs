@@ -1,3 +1,4 @@
+using Cultiway.Content.Extensions;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Behaviours;
@@ -8,6 +9,7 @@ using System.Runtime.CompilerServices;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Core;
+using Cultiway.Content.Libraries;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.Visuals.ActorActions;
 
@@ -34,6 +36,24 @@ internal sealed class WorkClock
         double until = (Math.Floor(today / shift) + 1) * shift - today;
         if (until < .001) until += shift;
         return (float)(Math.Min(until, remaining) * WorldCalendar.DaySeconds);
+    }
+
+    /// <summary>只借给同一模拟时刻紧接着执行的行为，跨拍、换主修或换世界均重新评估。</summary>
+    private (long Owner, int Map, double At, CultibookAsset Main, CultibookAsset Choice) proposal;
+
+    internal static void Propose(Actor actor, CultibookAsset main, CultibookAsset choice) =>
+        clocks.GetValue(actor, Create).proposal = (actor.id, Core.Performance.SimulationTime.Generation,
+            Core.Performance.SimulationTime.DiagnosticTime, main, choice);
+
+    /// <summary>同拍只复核资格。任何条件变化都回到原转修入口。</summary>
+    internal static CultibookAsset TakeProposal(ActorExtend owner)
+    {
+        if (!clocks.TryGetValue(owner.Base, out var clock)) return null;
+        var offer = clock.proposal;
+        clock.proposal = default;
+        return offer.Choice != null && offer.Owner == owner.Base.id && offer.Map == Core.Performance.SimulationTime.Generation &&
+            offer.At == Core.Performance.SimulationTime.DiagnosticTime && owner.GetMainCultibook() == offer.Main &&
+            owner.GetAvailableCultibooksForSwitch().Contains(offer.Choice) ? offer.Choice : null;
     }
 
     private double last;
@@ -117,6 +137,7 @@ internal sealed class WorkClock
         clock.Reset();
         clock.blocked = default;
         clock.preferred = default;
+        clock.proposal = default;
     }
 
     private WorkClock(Actor actor) => actor.ai.subscribeToTaskSwitch(Reset);

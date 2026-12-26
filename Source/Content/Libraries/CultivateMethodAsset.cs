@@ -84,9 +84,10 @@ public readonly struct CultivationTriggerContext
     internal PracticeQuote Plan { get; }
 
     /// <summary>复制实际触发条件和场地方案。</summary>
-    internal CultivationTriggerContext(in CultivationTriggerContext input, PracticeQuote quote)
+    internal CultivationTriggerContext(in CultivationTriggerContext input, PracticeQuote quote, float seconds)
     {
         this = input;
+        ElapsedSeconds = seconds;
         Plan = quote;
     }
 

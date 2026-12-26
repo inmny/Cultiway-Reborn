@@ -1,0 +1,46 @@
+// 在同一演练场依次模拟缺料、争用、恢复和交战。只有正式入口可以记账。
+var u=person.Base;
+var book=Make("汲煞",0,0,2,8);
+book.CultivateMethodId=CultivateMethods.DesolateDevouring.id;
+WorldCalendar.SetDaySeconds(.1f);
+for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
+ var t=World.world.GetTile(ground.x+x,ground.y+y);
+ if(t!=null){WorldWakanService.SetClean(t.tile_id,0);WorldWakanService.SetDirty(t.tile_id,0);}
+}
+var visitors=new List<ActorExtend>{person};
+for(int i=1;i<32;i++)visitors.Add(Human(ground,0,"行者"+i));
+foreach(var member in visitors){
+ var unit=member.Base;unit.cancelAllBeh();unit.finishScale();unit.stopMovement();unit.stopForce();
+ member.Master(book,40);member.SetMainCultibook(book);member.AddMainCultibookMastery(40);
+ member.GetCultisys<Xian>().wakan=0;
+ unit.setHealth(unit.getMaxHealth());unit.setNutrition(unit.getMaxNutrition());
+}
+float Total()=>visitors.Sum(h=>h.GetCultisys<Xian>().wakan+CultivationResources.GetPersonalDirtyWakan(h));
+int Run(float amount){
+ WorldWakanService.SetDirty(ground.tile_id,amount);
+ int earned=0;
+ float prior=Total();
+ foreach(var member in visitors){
+  float before=member.GetCultisys<Xian>().wakan;
+  var ctx=new CultivationTriggerContext(member,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,.375f);
+  Check(CultivateMethods.TryDispatch(in ctx),"调度失败");
+  if(member.GetCultisys<Xian>().wakan>before)earned++;
+ }
+ float left=WorldWakanService.GetDirty(ground.tile_id);
+ Check(Total()-prior+left<=amount+.01f&&left>=0,"领取超过当时供给");
+ return earned;
+}
+int none=Run(0),few=Run(50),many=Run(40000);
+Check(none==0 && few>0 && few<visitors.Count && many==visitors.Count,"竞争或恢复失败 "+none+"/"+few+"/"+many);
+var beforeFight=Total();
+var meditate=new BehEnvironmentalCultivate();
+var enemy=World.world.units.createNewUnit("wolf",ground.neighbours[0],pAdultAge:true);
+World.world.units.checkContainer();
+for(int step=0;step<16;step++){
+ u.clearAttackTarget();meditate.execute(u);
+ u.addAggro(enemy);u.setAttackTarget(enemy);
+ World.world.map_stats.world_time+=.375;
+ Check(meditate.execute(u)==ai.behaviours.BehResult.Stop,"受敌未暂停");
+}
+Check(Total()==beforeFight,"交战期间领取收益");
+return new{none,few,many,beforeFight,interrupts=16};

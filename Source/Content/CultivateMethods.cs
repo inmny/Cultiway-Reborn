@@ -112,8 +112,20 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
         if (sitting)
         {
-            var selected = new CultivationTriggerContext(in context,quote);
+            float first = Math.Min(context.ElapsedSeconds, quote.FirstDays * TimeScales.SecPerDay);
+            float remaining = context.ElapsedSeconds - first;
+            if (remaining < .00001f) { first = context.ElapsedSeconds; remaining = 0; }
+            var selected = new CultivationTriggerContext(in context, quote, first);
             method.Execute(in selected);
+            if (remaining > 0 && actor.Base.isAlive() && !Autonomy.TrainingPlan.Unsafe(actor.Base))
+            {
+                // 第二段必须重读现场。只允许原地吐纳，不递归调度，不重复触发炼器或技能研究。
+                var plain = new PracticeQuote.Comparison(actor, cultibook, CultivationField.Radius(actor), false)
+                    .Basic(actor.Base.current_tile, remaining / TimeScales.SecPerDay);
+                var rest = new CultivationTriggerContext(in context, plain, remaining);
+                plain.Method.Execute(in rest);
+                Testing.SimulationLab.Active?.Session.Add("segments.remainder", remaining / TimeScales.SecPerDay);
+            }
         }
         else method.Execute(in context);
         if (context.Trigger == CultivationTriggerKind.ActiveTick && context.ElapsedSeconds > 0)
@@ -284,13 +296,14 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = DesolateTarget,
                 GetTileQuality = (_, tile) => DesolateBiomeIds.Contains(tile.getBiome()?.id ?? string.Empty) ? .8f : 0,
-                Concentration = CultivationResources.DeathDirtyWakanYield / 4,
+                Concentration = CultivationResources.TileDirtyWakan.Signal,
                 Load = owner => CultivationResources.GetPersonalDirtyWakan(owner) /
                     Mathf.Max(1, CultivationResources.GetPersonalDirtyWakanCapacity(owner)),
                 GetMultiplier = (_, quality) => .5f + 1.35f * quality,
                 Resource = CultivationResources.TileDirtyWakan,
                 ResourcePerWakan = ContentSetting.DirtyWakanToWakanRatio,
-                AfterSettlement = ApplyDesolateResidue
+                Reserve = CultivationResources.PersonalDirtyWakan,
+                Retain = DesolateDirtyWakanResidueRatio
             });
     }
 
@@ -526,8 +539,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     {
         var rule = method.EnvironmentRule;
         var price = context.Plan.Method == method ? context.Plan.Price : rule?.ResourcePerWakan ?? 1f;
-        var result = SettleMeditation(in context, efficiency, rule?.Resource ?? CultivationResources.WorldWakan,
-            price, out float requested);
+        var resource = context.Plan.Source ?? rule?.Resource ?? CultivationResources.WorldWakan;
+        var result = SettleMeditation(in context, efficiency, resource, price, out float requested);
         Testing.SimulationLab.Active?.PracticeTime(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay,
             result.WakanGained, context.Plan.Book);
         GrowthOutlook.Record(context.Practitioner, method, result.WakanGained,
@@ -537,6 +550,17 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         var actor = context.Practitioner;
         if (actor.Base.asset.civ && method == actor.GetMainCultibook()?.GetCultivateMethod())
             Autonomy.WorkClock.Remember(actor.Base, method);
+        if (rule?.Reserve is { } reserve)
+        {
+            if (resource == reserve)
+                Testing.SimulationLab.Active?.Session.Add("segments.refined", result.ResourceSpent);
+            else if (reserve.Store != null)
+            {
+                float retained = reserve.Store(actor, Math.Min(result.ResourceSpent * Math.Clamp(rule.Retain, 0, 1),
+                    Math.Max(0, result.ResourceSpent - result.WakanGained)));
+                Testing.SimulationLab.Active?.Session.Add("segments.held", retained);
+            }
+        }
         rule?.AfterSettlement?.Invoke(in context, rule.ResolveQuality(actor,actor.Base.current_tile),result);
         if (method.Handles(CultivationTriggerKind.HeavenlyLightningDamage)) TrySummonHeavenlyLightning(in context);
     }
@@ -617,18 +641,6 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ElementComposition.Static.Ice);
     }
 
-    /// <summary>把荒煞吞元实际消耗浊气的固定比例留存在角色体内。</summary>
-    private static void ApplyDesolateResidue(
-        in CultivationTriggerContext context,
-        float _,
-        CultivationSettlementResult settlement)
-    {
-        CultivationResources.AddPersonalDirtyWakan(
-            context.Practitioner,
-            Mathf.Min(settlement.ResourceSpent * DesolateDirtyWakanResidueRatio,
-                Mathf.Max(0, settlement.ResourceSpent - settlement.WakanGained)));
-    }
-
     /// <summary>把逐月危险按本次经过时间折算后送入统一元素伤害结算。</summary>
     private static void ApplyEnvironmentalDamage(
         in CultivationTriggerContext context,
@@ -690,8 +702,10 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
         // 标准与环境主动修炼均按每月六份吐纳折算。植物净化、战斗等触发仍沿用自己的计量。
-        float baseline = PracticeQuote.Demand(available, resourcePerWakan, efficiency.FinalMultiplier,
-            active ? context.ElapsedSeconds / TimeScales.SecPerMonth : 1f / 6);
+        var rule = context.Plan.Method?.EnvironmentRule;
+        float baseline = PracticeQuote.Flow(available, resourcePerWakan, efficiency.FinalMultiplier,
+            active ? context.ElapsedSeconds / TimeScales.SecPerMonth : 1f / 6,
+            rule?.Concentration > 0 && resource == rule.Resource);
         requested = baseline * (1f + bonus);
         // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
         if (Testing.SimulationLab.Active != null)

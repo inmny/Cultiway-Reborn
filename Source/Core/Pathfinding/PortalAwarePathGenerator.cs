@@ -571,12 +571,21 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
     }
 
     /// <summary>指令选点按同一套通行与暴露规则复核，排除仅进入目标一格就足以致命的情况。</summary>
-    internal static bool CanEnterTarget(PathRequest request, PathTileSnapshot tile)
+    internal static bool CanEnterTarget(PathRequest request, PathTileSnapshot tile) =>
+        new EntryTest(request).Allows(tile);
+
+    /// <summary>一份移动能力可以比较多个目的格，沿用路径搜索的实际首步估价。</summary>
+    internal sealed class EntryTest(PathRequest request)
     {
-        if (!request.Access.Allows(tile)) return false;
-        var profile = MovementProfile.Build(request, PathfindingConfig.Default);
-        var entry = EstimateTraversal(tile, false, DecideMethod(tile, profile), TraversalState.Start(profile), profile);
-        return entry.HealthCost < profile.CurrentHealth;
+        private readonly MovementProfile profile = MovementProfile.Build(request, PathfindingConfig.Default);
+
+        /// <summary>禁止进入或者首次落脚就会耗尽生命时拒绝。</summary>
+        internal bool Allows(PathTileSnapshot tile)
+        {
+            if (!request.Access.Allows(tile)) return false;
+            var entry = EstimateTraversal(tile, false, DecideMethod(tile, profile), TraversalState.Start(profile), profile);
+            return entry.HealthCost < profile.CurrentHealth;
+        }
     }
 
     private static TraversalEstimate EstimateTraversal(PathTileSnapshot to, bool diagonal,

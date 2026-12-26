@@ -42,6 +42,10 @@ public sealed class CultivationEnvironmentRule
 
     /// <summary>有限资源浓度达到半饱和所需的余额。零表示品质不依赖库存。</summary>
     internal float Concentration;
+    /// <summary>可从损耗中截留的个人来源。下次有空才允许重新炼化。</summary>
+    internal CultivationResourceAsset Reserve;
+    /// <summary>只按实际扣除和实际入账之间的差额留存。</summary>
+    internal float Retain;
 
     /// <summary>有副产物的来源按人物承受情况限制折价。</summary>
     internal Func<ActorExtend, float> Load;

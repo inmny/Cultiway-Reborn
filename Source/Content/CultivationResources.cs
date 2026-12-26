@@ -39,12 +39,15 @@ public sealed class CultivationResources
 
         TileDirtyWakan.DisplayNameKey = "Cultiway.Cultivation.Resource.TileDirtyWakan";
         TileDirtyWakan.IconPath = "cultiway/icons/iconWakan";
+        TileDirtyWakan.Local = WorldWakanService.GetDirty;
+        TileDirtyWakan.Signal = DeathDirtyWakanYield / 4;
         TileDirtyWakan.GetAvailable = GetTileDirtyWakan;
         TileDirtyWakan.WithdrawUpTo = WithdrawTileDirtyWakan;
 
         PersonalDirtyWakan.DisplayNameKey = "Cultiway.Cultivation.Resource.PersonalDirtyWakan";
         PersonalDirtyWakan.IconPath = "cultiway/icons/iconWakan";
         PersonalDirtyWakan.GetAvailable = ReadPersonalDirtyWakan;
+        PersonalDirtyWakan.Store = AddPersonalDirtyWakan;
         PersonalDirtyWakan.GetCapacity = ReadPersonalDirtyWakanCapacity;
         PersonalDirtyWakan.WithdrawUpTo = WithdrawPersonalDirtyWakan;
 

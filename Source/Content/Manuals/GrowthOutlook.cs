@@ -115,15 +115,7 @@ internal readonly struct GrowthOutlook
     /// <summary>用同一人物比较附近可用的候选，不把当前兼修算进候选。</summary>
     internal static float Fit(ActorExtend actor, CultibookAsset candidate)
     {
-        if (actor?.Base?.current_tile == null || !actor.HasCultisys<Xian>() || candidate == null ||
-            ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return 0;
-        int radius = CultivationField.Radius(actor);
-        var tile = actor.Base.current_tile;
-        var basic = PracticeQuote.At(actor, tile, null, radius, false);
-        float projected = CultivationEnvironmentService.Prospect(actor, candidate);
-        var method = candidate.GetCultivateMethod();
-        if (method?.CanCultivate?.Invoke(actor) == false) return -.5f;
-        return Math.Clamp((projected - basic.Score) / Math.Max(1, basic.Score) +
-            PracticeQuote.Opportunity(actor, method), -.5f, 1);
+        using var survey = CultivationEnvironmentService.Survey.For(actor);
+        return survey?.Fit(candidate) ?? 0;
     }
 }

@@ -1,0 +1,23 @@
+// 同一人物只允许同拍取一次选书提议。未转修时，候选的试算不能吃到原来兼修的加成。
+var one=Make("旧本",0,0,2,8);var two=Make("新本",0,0,2,8);var aid=Make("旁证",0,0,3,8);
+two.CultivateMethodId=CultivateMethods.MountainStabilization.id;
+one.MinLevel=two.MinLevel=0;one.MaxLevel=two.MaxLevel=10;
+person.SetMainCultibook(one);
+person.AddMainCultibookMastery(80);
+var clock=T("Autonomy.WorkClock");
+void SaveOffer()=>clock.GetMethod("Propose",F).Invoke(null,new object[]{person.Base,one,two});
+object Take()=>clock.GetMethod("TakeProposal",F).Invoke(null,new object[]{person});
+SaveOffer();Check(Take()==two&&Take()==null,"同拍提议被重复使用或失效");
+float Score()=>person.EvaluateCultibookValue(two);
+var before=Score();
+var notes=person.GetComponent<ActorCultibookState>().Notes??=new ManualNotes();
+notes.Aids=new[]{aid.id};
+var estimate=typeof(CultivationEfficiencyResolver).GetMethod("AtRate",F);
+float Project()=>((CultivationEfficiencyResult)estimate.Invoke(null,new object[]{person,two,1f,null})).FinalMultiplier;
+var withAid=Project();
+notes.Aids=null;
+var withoutAid=Project();
+Check(withAid==withoutAid&&person.GetMainCultibook()==one,"候选继承旧辅修或改写主修");
+SaveOffer();person.SetMainCultibook(aid);
+Check(Take()==null,"改换主修后仍接受旧提议");
+return new{before,withAid,withoutAid};

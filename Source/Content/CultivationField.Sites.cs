@@ -23,6 +23,27 @@ internal static partial class CultivationField
         survey.Values?.Clear();
     }
 
+    /// <summary>一次真实的大额入地才唤起地区调查。每个分区、来源只保留一个高点。</summary>
+    internal static void Signal(CultivationResourceAsset source, int tile, float amount)
+    {
+        if (source?.Local == null || amount < source.Signal || World.world?.tiles_list is not { } cells ||
+            (uint)tile >= (uint)cells.Length || cells[tile]?.zone is not { } zone) return;
+        var record = Surveys.GetValue(zone, static _ => new Survey());
+        record.Notice(source, cells[tile]);
+        record.Until = 0;
+    }
+
+    /// <summary>换工时只查询已经发现且仍有库存的附近线索，不触发全图搜索。</summary>
+    internal static bool Nearby(WorldTile origin, CultivationResourceAsset source)
+    {
+        if (origin?.zone == null || source?.Local == null) return false;
+        bool Known(TileZone zone) => zone != null && Surveys.TryGetValue(zone, out var record) &&
+            record.Peaks.TryGetValue(source, out var tile) && source.Local(tile.tile_id) >= source.Signal;
+        if (Known(origin.zone)) return true;
+        foreach (var neighbor in origin.zone.neighbours_all) if (Known(neighbor)) return true;
+        return false;
+    }
+
     /// <summary>同班次勘察共用局部地貌，不缓存余额、天气、人物和各类正式交割。</summary>
     internal static float Preview(WorldTile tile, SiteAspect part)
     {
@@ -69,6 +90,16 @@ internal static partial class CultivationField
         /// <summary>按资源种类分开保留实际使用量和时间。</summary>
         internal readonly Dictionary<CultivationResourceAsset, (float Taken, double At)> Usage = new();
 
+        internal readonly Dictionary<CultivationResourceAsset, WorldTile> Peaks = new();
+
+        /// <summary>候选只作线索，实到时库存及脚点会复验。</summary>
+        internal void Notice(CultivationResourceAsset source, WorldTile tile)
+        {
+            float value = source.Local(tile.tile_id);
+            if (value > 0 && (!Peaks.TryGetValue(source, out var old) || value > source.Local(old.tile_id)))
+                Peaks[source] = tile;
+        }
+
         /// <summary>一月内的已取量随时间淡出。</summary>
         internal float Load(CultivationResourceAsset resource, double now) =>
             Usage.TryGetValue(resource, out var value) && now >= value.At ?
@@ -83,8 +114,7 @@ internal static partial class CultivationField
             var seen = new HashSet<(TileTypeBase, bool, bool, bool)>();
             // 每类来源首次遇到时补一个相邻安全落脚点。各途径共用这一份地区摘要。
             SiteAspect found = 0;
-            WorldTile peak = null;
-            float stock = 0;
+            Peaks.Clear();
             foreach (var tile in zone.tiles)
             {
                 if (tile?.Type == null) continue;
@@ -102,17 +132,17 @@ internal static partial class CultivationField
                         break;
                     }
                 }
-                float dirty = WorldWakanService.GetDirty(tile.tile_id);
-                if (dirty <= stock) continue;
-                peak = tile;
-                stock = dirty;
             }
-            if (peak != null && !Sites.Contains(peak)) Sites.Add(peak);
+            foreach (var resource in Libraries.Manager.CultivationResourceLibrary.list)
+            {
+                if (resource.Local == null) continue;
+                foreach (var tile in zone.tiles) if (tile?.Type != null) Notice(resource, tile);
+            }
         }
     }
 
     /// <summary>对现有分区和相邻分区各读一次，绝不遍历全图。</summary>
-    internal static void Explore(TileZone zone, Action<WorldTile> inspect, bool extend = false)
+    internal static void Explore(TileZone zone, Action<WorldTile> inspect, bool extend = false, Action<CultivationResourceAsset, WorldTile> peak = null)
     {
         if (zone == null) return;
         double day = WorldCalendar.Today;
@@ -122,6 +152,8 @@ internal static partial class CultivationField
             var survey = Surveys.GetValue(part, static _ => new Survey());
             survey.Refresh(part, day);
             foreach (var site in survey.Sites) inspect(site);
+            if (peak != null)
+                foreach (var item in survey.Peaks) peak(item.Key, item.Value);
         }
         Visit(zone);
         foreach (var neighbor in zone.neighbours_all) Visit(neighbor);

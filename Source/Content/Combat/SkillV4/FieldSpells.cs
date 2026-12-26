@@ -123,8 +123,6 @@ internal static class SpiritFlow
         float dirty = amount * Mathf.Clamp01(dirtyRatio);
         float pure = WorldWakanService.AddClean(cell, amount - dirty);
         float haze = dirty > 0 ? WorldWakanService.AddDirty(cell, dirty) : 0;
-        if (haze >= CultivationResources.DeathDirtyWakanYield / 4 && cell < WorldWakanService.TileCount)
-            CultivationField.Invalidate(World.world.tiles_list[cell]?.zone);
         return (pure, haze);
     }
 

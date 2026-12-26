@@ -19,14 +19,17 @@ internal readonly struct ManualFlow
     {
         var plan = book.Pattern;
         var notes = state.Notes;
-        var study = notes?.Current;
-        Levels = study?.Depth(plan, state.MainMastery) ?? 1;
+        // 预演转修按正式 Switch 的规则，只恢复这本书自己的旧篇，不带走当前的辅修组合。
+        bool switching = state.MainCultibookId != book.id;
+        float mastery = switching ? ActorExtendTools.TransferMastery(owner.GetMaster(book)) : state.MainMastery;
+        var study = switching ? notes?.Find(book.id) : notes?.Current;
+        Levels = study?.Depth(plan, mastery) ?? 1;
         Capacity = 14 + 7 * Math.Max(0, owner.GetCultisys<Xian>().CurrLevel) +
-            (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(state.MainMastery / 10);
+            (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(mastery / 10);
         Load = (plan.Burden + 1) / 2;
         int mask = 0, shared = 0, collisions = 0;
         for (int i = 0; i < Levels; i++) mask |= 1 << (int)plan.Lines[i].Action;
-        if (notes?.Aids != null)
+        if (!switching && notes?.Aids != null)
             foreach (var id in notes.Aids)
             {
                 var aid = Libraries.Manager.CultibookLibrary.get(id);
@@ -91,10 +94,11 @@ internal static partial class ManualTraining
         var ids = Array.Empty<string>();
         // 曾经合适的搭配可能在转修、失去知识后失效。按当前供给与互补重新排序。
         SetAids(owner,ids,false);
+        using var survey = CultivationEnvironmentService.Survey.For(owner);
         var support = new PathSupport(owner);
         foreach (var pair in owner.GetAllMaster<CultibookAsset>().Where(x => x.Item1 != main && x.Item2 > 0 &&
                      x.Item1?.GetCultivateMethod()?.CanCultivate?.Invoke(owner) != false)
-                     .OrderByDescending(x => GrowthOutlook.Fit(owner,x.Item1) + x.Item2 * .01f +
+                     .OrderByDescending(x => (survey?.Fit(x.Item1) ?? 0) + x.Item2 * .01f +
                          main.Pattern.Relation(x.Item1.Pattern) * .5f + support.Supplement(owner, x.Item1)).ThenBy(x => x.Item1.id,StringComparer.Ordinal))
         {
             var next = ids.Append(pair.Item1.id).ToArray();

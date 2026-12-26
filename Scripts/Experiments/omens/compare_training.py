@@ -77,12 +77,18 @@ def collect(root, measured):
     last = {}
     records = defaultdict(dict)
     stage_years = Counter()
+    # 月度抽样反映当时挂着的任务，不能当作实收天数。
+    initial_ids = set()
+    cohort = Counter()
+    assignments = Counter()
     years = 0
     layers = 0
     with (root / 'trace.csv').open(encoding='utf-8') as stream:
         for row in csv.DictReader(stream):
             item = records[row['id']]
             t = float(row['time']) / (360 * obs['DaySeconds'])
+            if t == 0:
+                initial_ids.add(row['id'])
             item['last'] = t
             if int(row['layers']) >= 9:
                 item.setdefault('nine', t)
@@ -105,7 +111,14 @@ def collect(root, measured):
                 if previous['level'] != '0':
                     continue
                 years += days / 360
-                layers += max(0, int(row['layers']) - int(previous['layers']))
+                delta = max(0, int(row['layers']) - int(previous['layers']))
+                layers += delta
+                if t <= 10 and row['id'] in initial_ids:
+                    cohort['layers'] += delta
+                    cohort['days'] += days
+                assignments[previous.get('task', 'unknown')] += 1
+    measured['cohort'] = cohort
+    measured['tasks'] = assignments
     if c.get('clock.months') != round(measured['years'] * 12):
         raise ValueError('月界不同 ' + str(root))
     measured['window'], measured['waits'] = milestones(records, measured['years'])
@@ -120,6 +133,12 @@ def collect(root, measured):
         if abs(sum(measured['income'].values()) - sum(gains.values())) > .01:
             raise ValueError('各途径收入与主辅修账不平 ' + str(root))
     measured['evidence'] = {k: v for k, v in c.items() if k.startswith(('training.', 'work.blocked.'))}
+    measured['decisions'] = {k.removeprefix('decision.'): v for k, v in c.items() if k.startswith('decision.')}
+    measured['activity'] = {k: v for k, v in c.items()
+                            if k.startswith(('spread.', 'segments.', 'survey.'))}
+    if measured['journeys']['first'] > measured['journeys']['arrive'] or (
+            measured['journeys']['arrive'] > measured['journeys']['depart']):
+        raise ValueError('首收、抵达与出发记录不符 ' + str(root))
     measured['stageYears'] = stage_years
     measured['stageDays'] = {str(i): c.get(f'training.stage.{i}', 0) for i in range(5)}
     measured['built'] = {n: sum(row.get('growth.xian.build_foundation', 0) >= n
@@ -170,6 +189,13 @@ def summarize(samples, catalog=()):
                   active=total('yearsQi'), switched=total('changed'), continued=total('continued'),
                   interrupted=total('interrupted'), recovered=total('recovered'), gc=total('gc'))
     journey = sum((Counter(x['journeys']) for x in samples), Counter())
+    cohort = sum((Counter(x['cohort']) for x in samples), Counter())
+    result['initialYears'] = cohort['days'] / 360
+    result['initialDecade'] = ratio(3600 * cohort['layers'], cohort['days'])
+    result['tasks'] = sum((Counter(x['tasks']) for x in samples), Counter())
+    result['journeys'] = journey
+    result['activity'] = sum((Counter(x['activity']) for x in samples), Counter())
+    result['decisions'] = sum((Counter(x['decisions']) for x in samples), Counter())
     result['firstDays'] = ratio(journey['latency'], journey['first'])
     result['approachDays'] = ratio(journey['approach'], journey['arrive'])
     result['perHundredDays'] = ratio(100 * total('layers'), total('daysQi'))
@@ -214,6 +240,30 @@ def check_pair(folder, name):
     return pair
 
 
+def calendars(pairs, side):
+    """同种子同倍速，按两档日历都有的功法及其较少一侧人年加权。只用相邻同书记录。"""
+    groups = defaultdict(dict)
+    for pair in pairs:
+        data = pair[side]
+        p = data['plan']
+        groups[p['seed'], p['speed']][p['daySeconds']] = data['methods']
+    days = sorted({day for group in groups.values() for day in group})
+    if len(days) != 2:
+        return None
+    head = tail = exposure = 0
+    for group in groups.values():
+        if len(group) != 2:
+            continue
+        a, b = (group[key] for key in days)
+        for method in sorted((a.keys() & b.keys()) - {'None'}):
+            shared = min(a[method]['years'], b[method]['years'])
+            if shared > 0:
+                exposure += shared
+                head += shared * a[method]['perDecade']
+                tail += shared * b[method]['perDecade']
+    return dict(days=days, years=exposure, short=ratio(head, exposure), long=ratio(tail, exposure))
+
+
 def matrix(root):
     """遍历种子、条件和改前改后三层目录。拒绝不同原档或重复条件。"""
     pairs = []
@@ -250,6 +300,7 @@ def matrix(root):
     catalog = read(root / 'cost.json')['after']['kinds'] if (root / 'cost.json').exists() else []
     # 固定同一试验中同种功法两侧都有的在岗量，单列构成不同带来的分母变化。
     active = {m['id'].removeprefix('Cultiway.') for m in catalog if m['active']} - {'Standard'}
+    weighted = defaultdict(Counter)
     common = prior = current = 0
     for pair in pairs:
         old, new = (pair[key]['plans'] for key in ('before', 'after'))
@@ -257,11 +308,23 @@ def matrix(root):
             a, b = sum(old[method].values()), sum(new[method].values())
             if min(a, b) <= 0:
                 continue
+            row = weighted[method]
+            row['days'] += min(a, b)
+            row['pairs'] += 1
+            row['before'] += min(a, b) * old[method]['main'] / a
+            row['after'] += min(a, b) * new[method]['main'] / b
             common += min(a, b)
             prior += min(a, b) * old[method]['main'] / a
             current += min(a, b) * new[method]['main'] / b
-    matched = dict(days=common, before=ratio(prior, common), after=ratio(current, common))
-    return dict(pairs=pairs, matched=matched, interim=interim, optimized=optimized, optimizedSummary=summarize(optimized, catalog) if optimized else None,
+    for row in weighted.values():
+        for side in ('before', 'after'):
+            row[side] /= row['days']
+    matched = dict(days=common, before=ratio(prior, common), after=ratio(current, common), methods=weighted)
+    for pair in pairs:
+        key = str(pair['before']['plan']['daySeconds'])
+        groups[key].append(pair)
+    return dict(pairs=pairs, calendars={side: calendars(pairs, side) for side in ('before', 'after')},
+                matched=matched, interim=interim, optimized=optimized, optimizedSummary=summarize(optimized, catalog) if optimized else None,
                 groups={k: {phase: summarize([p[phase] for p in group], catalog)
                                        for phase in ['before', 'after']} for k, group in groups.items()})
 

@@ -24,6 +24,8 @@ internal sealed class ScalarMapDiffusion : IDisposable
     // 每张地图场分别学习上传与复制成本，偶尔重试以适应负载变化。
     private double gpuCost, cpuCost;
     private int dispatchCount;
+    /// <summary>回读等待超过一个扩散间隔时，按积压暂让给后台 CPU。每张场独立试探恢复。</summary>
+    private int retryGpu;
     private double sentAt;
     /// <summary>同一快照上依次完成的扩散轮数，未发布前全部留在待办量中。</summary>
     private int passes;
@@ -68,6 +70,9 @@ internal sealed class ScalarMapDiffusion : IDisposable
                 }
                 (front, back) = (back, front);
                 published = true;
+                double delayed = (Elapsed - sentAt) / Interval;
+                if (gpu && delayed > 1)
+                    retryGpu = dispatchCount + (int)Math.Min(512, Math.Ceiling(delayed) * 16);
                 Elapsed -= passes * Interval;
                 var session = ExperimentSession.Current;
                 session?.Add(gpu ? "spread.gpu" : "spread.cpu");
@@ -89,7 +94,7 @@ internal sealed class ScalarMapDiffusion : IDisposable
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         int turn = dispatchCount++ % 32;
         bool preferGpu = turn == 0 || turn > 1 && (gpuCost <= cpuCost * 1.15 || cpuCost == 0);
-        if (preferGpu && front.Length >= 65536 && width > 1 && !unavailable)
+        if (preferGpu && dispatchCount >= retryGpu && front.Length >= 65536 && width > 1 && !unavailable)
         {
             try
             {

@@ -68,7 +68,7 @@ python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rat
 
 [双场开销](benchmark_diffusion.script)在独立游戏暂停时运行。分别测量自动选择与后台 CPU，报告实际设备、发起和轮询发布耗时、等待帧数。
 
-在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为世界秒。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
+在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为旧档扩散量（10.24 表示一轮）。另按 spread.passes 与 spread.due 核对实际发布的累计轮数和日历需求。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
 
 ## 同档验证人物自主决策
 
@@ -373,3 +373,17 @@ practice_beds 需要先在独立环境中跑 [verify_subworld_observation](../Wo
 [完整实验口径](../../Doc/规划/机缘道统/修行环境与持续活动.md)沿用四城样本。practice_entry 记录选址、抵达、首笔和分来源收支，practice_clock 核对班次、打断与改历，practice_stay 检查个人地点的生命周期，practice_shore 查邻接水体、地形变化和 512 份并行计算，practice_value 比较同一段行程在短修、长修及库存不足时的取舍，practice_exchange 核对邻格资源与自身残余。practice_beds 在原有派遣测试后追加了本地灵泉和主图隔离测试。practice_days 每组还原同一层次、掌握、札记，避免中途自动创法改变控制变量。
 
 把实验设置 traceStart 打开可输出文明人物的起点和行动等待。需要重放的配对组只在独立输入目录提供 paired-start.json，内容为基线实测的待配对人物数组，每项有 id、tile_id 与 timer_action。重放时位置、身份和等待合法性必须通过。若只选择七名修士，双方都要以同一名单导出 start.json，不能一侧用全体居民、另一侧用修士。compare_training.py 在新实验中同时核对起点、在岗、实收、月份及步数。旧实验缺少的首笔与到场字段保留为空。
+
+### 活动时间与资源利用
+
+参见[实施记录与验收口径](../../Doc/规划/机缘道统/活动时间与资源利用.md)。沿用上面的三层目录和 compare_training.py。前三批冻结的短、长两局放入对应条件的 mid，正式基线与终版为 pre、post。两端实际身份、脚点、等待或总步数不同会拒绝配对。日历对照同时给出初始人物前十年、相同功法按共同在岗日、同种子同倍速按相同修法共同炼气人年加权的结果。比较新旧实验时注意旧记录的住宅进出会重开行程。任务抽样含准备、行走和在岗，不能代替训练日回执。
+
+新增可通过 omens/verify.py 组装的独立用例如下。
+
+- practice_session 从四城档 18 号的原版活动入口执行完整同地任务，三档日长用同一起点比较。
+- practice_proposal 核对转修建议只取一次、主修改变后失效、新书不继承旧兼修收益。
+- practice_cost 计单个落点选择、当前与候选书评价、十种主动途径逐本与批量评价并核对分数。
+- practice_seek 验证入地线索、危险高点附近的寻访、真实支付和线索消退。practice_segments 核对同地分段、个人余量及重复提款。
+- practice_pressure 在 32 人共享同一片区域时依次检查空缺、有限库存、供给恢复及多次受敌中断。
+
+decision 统计当前主修与基础比较的第一轮选择，后续兼修和分段会改变实际入账。segments 统计余时、留存和再炼化。survey 统计只读评价，不把预估当作扣款。spread.due 和 spread.passes 合计净、浊两张场，前者为累计应处理量，后者为已交回轮数，允许期末存在尚未发布的在途工作。

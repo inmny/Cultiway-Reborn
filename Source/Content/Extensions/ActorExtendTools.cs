@@ -181,6 +181,9 @@ public static class ActorExtendTools
         ae.MarkCultiwayStatsDirty();
     }
 
+    /// <summary>转修预估和正式入门共用已知掌握程度。</summary>
+    internal static float TransferMastery(float known) => Math.Max(0, known * .8f);
+
     /// <summary>
     /// 转修功法（将新功法设为主修）
     /// </summary>
@@ -227,7 +230,7 @@ public static class ActorExtendTools
         stateRef.MainCultibookId = newCultibook.id;
         // 如果有了解程度，部分转化为主修掌握程度
         var knownMastery = ae.GetMaster(newCultibook);
-        stateRef.MainMastery = knownMastery > 0 ? knownMastery * 0.8f : 0;
+        stateRef.MainMastery = TransferMastery(knownMastery);
         stateRef.AccumulatedTime = 0;
         stateRef.SkillProgress = null;
         stateRef.Notes?.Switch(stateRef.MainCultibookId);
@@ -364,6 +367,21 @@ public static class ActorExtendTools
     /// <returns>评分值，越高越好</returns>
     public static float EvaluateCultibookValue(this ActorExtend ae, CultibookAsset cultibook)
     {
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
+        return ae.EvaluateCultibookValue(cultibook, survey);
+    }
+
+    /// <summary>成批比较的每个元素与单本走同一条规则。调用方提供结果空间。</summary>
+    internal static void EvaluateBooks(ActorExtend owner, CultibookAsset[] books, float[] scores)
+    {
+        using var survey = CultivationEnvironmentService.Survey.For(owner);
+        for (int i = 0; i < books.Length; i++) scores[i] = owner.EvaluateCultibookValue(books[i], survey);
+    }
+
+    /// <summary>只在同一次决策内共用调查，避免借用旧的环境价值。</summary>
+    internal static float EvaluateCultibookValue(this ActorExtend ae, CultibookAsset cultibook,
+        CultivationEnvironmentService.Survey survey)
+    {
         if (cultibook == null) return 0f;
         
         float score = 0f;
@@ -383,7 +401,7 @@ public static class ActorExtendTools
             affinity = ElementRootAffinityResolver.Resolve(ae.GetElementRoot(), cultibook).Combined;
         }
         score += affinity * 10f;
-        score += GrowthOutlook.Fit(ae, cultibook) * (GrowthOutlook.Read(ae).Reconsider ? 22f : 10f);
+        if (survey != null) score += survey.Fit(cultibook) * (survey.Outlook.Reconsider ? 22f : 10f);
         if (ae.HasCultisys<Xian>())
         {
             var support = new PathSupport(ae);
@@ -436,7 +454,8 @@ public static class ActorExtendTools
         if (availableCultibooks.Count == 0) return null;
         
         var mainCultibook = ae.GetMainCultibook();
-        var currentScore = mainCultibook != null ? ae.EvaluateCultibookValue(mainCultibook) : 0f;
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
+        var currentScore = mainCultibook != null ? ae.EvaluateCultibookValue(mainCultibook, survey) : 0f;
         
         CultibookAsset bestCultibook = null;
         float bestScore = currentScore;
@@ -446,7 +465,7 @@ public static class ActorExtendTools
         
         foreach (var cultibook in availableCultibooks)
         {
-            float score = ae.EvaluateCultibookValue(cultibook);
+            float score = ae.EvaluateCultibookValue(cultibook, survey);
             
             // 如果新功法评分明显更高，考虑转修
             if (score > bestScore && score >= minImprovement)

@@ -37,4 +37,11 @@ var books=catalog.Where(m=>m.Handles(CultivationTriggerKind.ActiveTick))
 Check(books.Length==10,"十种主动法");
 double Separate()=>books.Sum(volume=>(double)actor.EvaluateCultibookValue(volume));
 var separate=Cost("ten",Separate);
-return new{kinds,tile=tile.tile_id,costs,n,separate};
+var evaluate=(Action<ActorExtend,CultibookAsset[],float[]>)typeof(ActorExtendTools).GetMethod("EvaluateBooks",F)
+ .CreateDelegate(typeof(Action<ActorExtend,CultibookAsset[],float[]>));
+var scores=new float[books.Length];
+double Batch(){evaluate(actor,books,scores);return scores.Sum(x=>(double)x);}
+var together=Cost("batch",Batch);
+for(int i=0;i<books.Length;i++) Check(Math.Abs(scores[i]-actor.EvaluateCultibookValue(books[i]))<.0001,"批量评价不一致 "+books[i].id);
+Check(actor.GetMainCultibook()==a&&WorldWakanService.GetClean(tile.tile_id)==500,"候选污染主修或预扣余额");
+return new{kinds,tile=tile.tile_id,costs,n,separate,together,scores};

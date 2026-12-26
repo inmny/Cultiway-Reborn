@@ -96,7 +96,9 @@ internal static partial class DailyWork
         var training = cultivator ? new TrainingPlan(actor, xian.CurrLevel, outlook) : default;
         bool canTrain = cultivator && TrainingPlan.Ready(actor);
         // 普通工作按日历轮值。同一天反复请求岗位不会多掷一次机会。
-        bool reserved = !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue &&
+        bool nearby = canTrain && CultivationField.Nearby(actor.current_tile,
+            owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule?.Resource);
+        bool reserved = !nearby && !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue &&
             TrainingPlan.Routine(actor.id, Core.WorldCalendar.Today);
         if (cultivator)
         {
@@ -141,7 +143,7 @@ internal static partial class DailyWork
                     var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
                     plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
                         plan.Priorities.Train + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
-                        training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind);
+                        nearby || training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind);
                 }
                 Cultivation(owner, xian, plan, outlook, ref choice, out research);
             }

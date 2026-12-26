@@ -119,6 +119,15 @@ public static partial class WorldWakanService
         return x >= 0 && x < width && y >= 0 && y < height ? y * width + x : -1;
     }
 
+    /// <summary>仅供本世界线程的一次同步取样，禁止保留到扩散发布后。</summary>
+    internal readonly struct FieldView(float[] values)
+    {
+        /// <summary>仅接受同一张地图内已通过边界检查的格号。</summary>
+        internal float this[int tile] => values[tile];
+    }
+
+    internal static FieldView CurrentField(bool dirty) => new(dirty ? dirtyValues : cleanValues);
+
     public static float GetClean(int tileId)
     {
         return IsValidTileId(tileId) ? Mathf.Max(0f, cleanValues[tileId]) : 0f;
@@ -203,6 +212,7 @@ public static partial class WorldWakanService
         if (actual <= 0f) return 0f;
         dirtyValues[tileId] = current + actual;
         dirtyField.Changed(tileId, actual);
+        CultivationField.Signal(CultivationResources.TileDirtyWakan, tileId, actual);
         displayPending = true;
         return actual;
     }

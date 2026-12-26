@@ -79,7 +79,7 @@ internal readonly struct PathSupport
     }
 
     /// <summary>对同一候选给求学、遗府和宗门一致的补短权重。</summary>
-    internal static float Interest(ActorExtend owner, CultibookAsset candidate)
+    internal static float Interest(ActorExtend owner, CultibookAsset candidate, CultivationEnvironmentService.Survey batch = null)
     {
         if (candidate?.Pattern == null || !owner.HasCultisys<Xian>()) return 0;
         if (!ManualTraining.TryFlow(owner, out var notes, out _)) return .5f;
@@ -100,7 +100,11 @@ internal readonly struct PathSupport
             val += match;
         }
         if (GrowthOutlook.Read(owner).Reconsider)
-            val += Math.Max(0, GrowthOutlook.Fit(owner, candidate) - GrowthOutlook.Fit(owner, main));
+        {
+            using var local = batch == null ? CultivationEnvironmentService.Survey.For(owner) : null;
+            var survey = batch ?? local;
+            if (survey != null) val += Math.Max(0, survey.Fit(candidate) - survey.Fit(main));
+        }
         return Math.Min(1, val);
     }
 
