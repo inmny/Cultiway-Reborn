@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals.ActorActions;
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -26,7 +27,7 @@ internal static class FrostFanV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class FanShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody, ISpellPartArt, ISceneSweep
+    private sealed class FanShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody, ISpellPartArt, ISceneSweep, IInkBody
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -83,14 +84,19 @@ internal static class FrostFanV4
                 return;
             FanArt art = Art(world, frame.Seed);
             if (!art.Planted) return;
-            FrostFanDrawing picture = art.Drawing(frame);
             if (result.Kind == SpellEventKind.Actor)
-                picture.MarkContact(result.Point, Mathf.Min(FrontUntil, ReleaseAt + Mathf.Max(0f, frame.LandedAge)));
-            else world.KeepArt(frame.Seed, picture.Finish - art.Clock, age => picture.Draw(art.Clock + age));
+            {
+                var pose = new InkPose(InkPose.Project(result.Point), frame.Forward * .36f, frame.Side,
+                    0, 0, .48f, world.Seed + frame.Seed);
+                world.After(InkPatterns.Shatter, pose, SpellSkin.For(SpellV4Decorations.Ice).Color, .21f, 1.5f);
+                return;
+            }
+            FrostFanDrawing picture = art.Drawing(frame);
+            world.KeepArt(frame.Seed, picture.Finish - art.Clock, age => picture.Draw(art.Clock + age));
         }
 
         private static FanArt Art(WorldSpellBrush world, int index) => world.UseArt(index,
-            root => new FanArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
+            _ => new FanArt(world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
     private sealed class FanControl(WorldSpellCast cast, SpellInstance part, FanArt art, ActorActionControl stance)
@@ -115,7 +121,7 @@ internal static class FrostFanV4
         public void Dispose() => stance?.Dispose();
     }
 
-    private sealed class FanArt(Transform root, WorldSpellCast cast, int seed) : IDisposable
+    private sealed class FanArt(WorldSpellCast cast, int seed) : IDisposable
     {
         internal Vector2 Forward;
         internal bool Planted;
@@ -198,8 +204,8 @@ internal static class FrostFanV4
         }
 
         private FrostFanDrawing Make(Vector2 point, in SpellFrame frame, Func<Vector2, bool> allows) =>
-            new(root, point, Forward, Side, seed, allows, WorldSpellEffects.GroundScale(frame.ContactSize),
-                new SpellAppearance(frame.DetailScale, 0f));
+            new(cast.Visuals, point, Forward, Side, seed, allows, WorldSpellEffects.GroundScale(frame.ContactSize),
+                frame.DetailScale);
 
         public void Dispose()
         {

@@ -114,15 +114,7 @@ internal static class RollingCobbleV4
         {
             if (brush is not WorldSpellBrush world) return;
             float distance = world.Cast.Motion<RollMotion>(frame.Seed)?.Distance ?? Speed * frame.Age;
-            float radius = Mathf.Min(distance, Measure(frame).Half.x);
-            if (radius <= .01f) return;
-            var pose = new InkPose(InkPose.Project(frame.Position) + Vector2.up * radius * WorldSpellBrush.HeightProjection,
-                Vector2.right * radius, Vector2.up * radius, frame.Age,
-                distance / radius * (frame.Forward.x < 0 ? -1 : 1), frame.DetailScale, world.Seed + frame.Seed);
-            if (!world.Paint(InkPatterns.Facets, pose, Pigment.Rock, radius + 1f)) return;
-            if (Config.shadows_active) world.Shade.Shadow(frame.Position, radius, radius * .56f);
-            world.Paint(InkPatterns.Wake, new(InkPose.Project(frame.Position), -frame.Forward, frame.Side,
-                frame.Age, 0, radius, pose.Seed), Pigment.Rock, radius + 1f);
+            world.RollingRock(frame, distance, Measure(frame).Half.x, InkPatterns.Facets);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)

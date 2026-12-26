@@ -29,7 +29,8 @@ var time = World.world.getCurWorldTime();
 var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
 int before = live.Count;
 var motionCases = new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath",
-    "v4.fireball", "v4.fivefold_ray", "v4.bent_volt", "v4.crawling_bolt" };
+    "v4.fireball", "v4.fivefold_ray", "v4.bent_volt", "v4.crawling_bolt",
+    "v4.rolling_stone", "v4.frost_fan", "v4.blizzard_vortex" };
 var statusCases = new[] { "v4.thunder_knock", "v4.tailwind" };
 foreach (string id in motionCases.Concat(statusCases))
 {
