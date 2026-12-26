@@ -1,0 +1,59 @@
+Config.setWorldSpeed("x1",false);
+for(int x=-22;x<=22;x++)for(int y=-12;y<=12;y++){
+ var tile=World.world.GetTile(home+x,offset+y);
+ if(tile==null)continue;
+ if(tile.building!=null)tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera=World.world.camera;
+void View(float zoom){
+ camera.transform.position=new Vector3(home+.5f,offset+1.7f,camera.transform.position.z);
+ MoveCamera.instance.forceZoom(zoom);camera.orthographicSize=zoom;World.world.setZoomOrthographic(zoom);
+ World.world.console.Hide();Config.ui_main_hidden=true;
+}
+void Do(string topic,float amount)=>engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.Parse(T("PracticeEvent"),topic),amount});
+var book=Make("分光剑典",0,0,51,24,36);
+person.SetMainCultibook(book);person.AddMainCultibookMastery(100);
+actor.addTrait("super_health");actor.updateStats();actor.setHealth(actor.getMaxHealth());
+for(int i=0;i<6;i++)Do("Rest",10);
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+var swarm=new List<Actor>();
+var start=new List<Vector2>();
+var hooks=typeof(ActorExtend).GetField("DamageSettled",F);
+var prior=(Delegate)hooks.GetValue(null);
+var hits=new HashSet<long>();
+int applied=0,suffered=0;
+Action<ActorExtend,BaseSimObject,float,ElementComposition,AttackType> note=(victim,attacker,lost,element,kind)=>{
+ if(lost<=0)return;
+ if(attacker==actor && swarm.Contains(victim.Base)){hits.Add(victim.Base.id);applied++;}
+ if(victim.Base==actor)suffered++;
+};
+void PlaceUnit(Actor unit,int x,int y){
+ var tile=World.world.GetTile(home+x,offset+y);
+ unit.setCurrentTile(tile);unit.current_position=new Vector2(tile.x+.5f,tile.y+.5f);unit.updatePos();
+ unit.cancelAllBeh();unit.attack_timer=0;
+}
+PlaceUnit(actor,-6,0);
+for(int i=0;i<100;i++){
+ var opponent=World.world.units.createNewUnit("orc",ground,pAdultAge:true);
+ PlaceUnit(opponent,2+i%10,i/10-5);
+ opponent.addAggro(actor);actor.addAggro(opponent);opponent.setAttackTarget(actor);
+ swarm.Add(opponent);start.Add(opponent.current_position);
+}
+World.world.units.checkContainer();actor.setAttackTarget(swarm[55]);View(12);await Frames(20);
+person.GetCultisys<Xian>().wakan=500;
+var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(person,handles);
+var h=handles.First(x=>x.EntryId==id);
+hooks.SetValue(null,Delegate.Combine(prior,note));
+try{
+ await Take("一敌百",1.5f);
+ bool ok=ActiveAbilityService.TryUse(person,h,new ActiveAbilityTarget(null,swarm[55].current_position),ActiveAbilityUseOrigin.Script);
+ Check(ok,"开局技未受理");
+ Config.paused=false;
+ await Take("迎击",10);
+ Config.paused=true;
+}finally{hooks.SetValue(null,prior);}
+var moved=swarm.Where((a,i)=>a.isAlive()&&(a.current_position-start[i]).sqrMagnitude>1).Count();
+Config.ui_main_hidden=false;
+Check(moved>0 && hits.Count>0 && applied>=hits.Count,"无人移动或没有实伤");
+return new{path,count=times.Count,hurt=hits.Count,applied,suffered,moved,survivors=swarm.Count(a=>a.isAlive()),notes.Current.Experience};

@@ -1,0 +1,30 @@
+var book=Make("分光",0,0,51,5,8);
+var actors=new[]{person,Human(ground,4,"石晏"),Human(ground,4,"唐晓")};
+var samples=new List<object>();
+int n=0;
+foreach(var who in actors){
+ var root=new float[8];root[n++]=5;
+ who.GetOrAddComponent<ElementRoot>()=new ElementRoot(root);
+ who.SetMainCultibook(book);who.AddMainCultibookMastery(100);who.Master(book,100);
+ who.MarkCultiwayStatsDirty();who.Base.setStatsDirty();who.Base.updateStats();
+ var def=T("Combat.SkillV4.SpellV4Catalog");
+ var project=engine.GetNestedType("Invocation",F).GetMethod("Project",F);
+ var arena=T("Combat.SkillV4.SpellRehearsal");
+ var recipe=def.GetMethod("RecipeFor",F).Invoke(null,new object[]{"v4.spirit_blade"});
+ object[] info={"v4.spirit_blade",null};
+ def.GetMethod("TryGet",F).Invoke(null,info);
+ for(int i=0;i<6;i++)engine.GetMethod("Progress",F).Invoke(null,new object[]{who,Enum.ToObject(T("PracticeEvent"),n),10f});
+ var state=who.GetComponent<ActorCultibookState>().Notes;
+ float before=state.Energy;
+ object[] args1={who.Base,info[1],recipe,0f,0f};
+ var computed=project.Invoke(null,args1);
+ Check((int)Read(computed,"Count")==4&&(int)Read(recipe,"Count")==1&&before==state.Energy,"试算污染");
+ using var duel=(IDisposable)arena.GetMethod("TryCreate",F).Invoke(null,new object[]{computed});
+ arena.GetMethod("Snapshot",F).Invoke(duel,new object[]{who.Base,null});
+ for(int i=0;i<350&&!(bool)Read(duel,"Finished");i++)Call(duel,"Advance",.034f);
+ var field=Read(duel,"Scene");
+ var shots=(int)Read(field,"Released");
+ Check((bool)Read(duel,"Finished")&&shots>=4&&state.Energy==before,"演武未完成或扣能 "+shots);
+ samples.Add(new{n,shots,before,lost=Read(field,"HealthLost"),path=Call(state.Current,"Direction").ToString()});
+}
+return samples;

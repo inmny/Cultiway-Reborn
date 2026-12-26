@@ -806,7 +806,13 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float requestedWakan,
         CultivationSettlementResult settlement)
     {
-        if (context.ElapsedSeconds <= 0f || requestedWakan <= 0f || settlement.WakanGained <= 0f) return;
+        if (context.ElapsedSeconds <= 0f) return;
+        if (settlement.WakanGained <= 0f || requestedWakan <= 0f)
+        {
+            if (context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
+                ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method);
+            return;
+        }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
@@ -827,7 +833,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ? composition
             : null;
         ref CultivationPracticeState state = ref actor.GetComponent<CultivationPracticeState>();
-        state.Record(method.id, effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base), exposure);
+        float credit = effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base);
+        state.Record(method.id, credit, exposure);
+        ManualTraining.Practice(actor, credit, method);
         actor.MarkSemanticProfileDirty();
     }
 

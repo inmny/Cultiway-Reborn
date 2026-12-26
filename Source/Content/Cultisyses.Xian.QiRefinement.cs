@@ -200,6 +200,8 @@ public partial class Cultisyses
                         efficiency.Purity * 0.25f +
                         efficiency.MainCultibookAffinity * 0.30f +
                         methodQuality * 0.15f;
+        if (ManualTraining.TryFlow(actor, out _, out var flow) && flow.Has(Discipline.Temper))
+            quality = Mathf.Clamp01(quality + .08f * (1f - quality));
         ResolveQiRefinementElementEvidence(
             actor,
             cultibook,

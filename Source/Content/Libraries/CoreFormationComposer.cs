@@ -78,6 +78,8 @@ internal sealed class CoreFormationContext
 
         mainCultibook = actor?.GetMainCultibook();
         mainMastery = actor == null ? 0f : Mathf.Clamp01(actor.GetMainCultibookMastery() / 100f);
+        if (ManualTraining.TryFlow(actor, out _, out var flow))
+            mainMastery *= .75f + .25f * flow.Levels / mainCultibook.Pattern.Lines.Length;
         semanticProfile = actor?.GetSemanticProfile();
 
         var actorId = actor?.Base?.asset?.id ?? string.Empty;

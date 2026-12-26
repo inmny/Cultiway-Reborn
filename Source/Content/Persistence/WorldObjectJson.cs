@@ -111,7 +111,7 @@ internal sealed class WorldObjectJson : JsonConverter
                 serializer.Serialize(writer, new CultibookProgress
                 {
                     Id = state.MainCultibookId, Mastery = state.MainMastery,
-                    Time = state.AccumulatedTime, Skills = progress
+                    Time = state.AccumulatedTime, Notes = state.Notes, Skills = progress
                 });
                 return;
         }
@@ -208,7 +208,7 @@ internal sealed class WorldObjectJson : JsonConverter
                 throw new InvalidDataException($"主修功法已移除：{record.Id}");
             var state = new ActorCultibookState
             {
-                MainCultibookId = record.Id, MainMastery = record.Mastery, AccumulatedTime = record.Time,
+                MainCultibookId = record.Id, MainMastery = record.Mastery, AccumulatedTime = record.Time, Notes = record.Notes,
                 SkillProgress = new Dictionary<int, float>(),
             };
             foreach (var entry in record.Skills) state.SkillProgress[resolve(entry.Key).Id] = entry.Value;
@@ -259,6 +259,7 @@ internal sealed class WorldObjectJson : JsonConverter
         public float Mastery;
         /// <summary>累计时间。</summary>
         public float Time;
+        public ManualNotes Notes;
         /// <summary>各法术领悟进度。</summary>
         public Dictionary<string, float> Skills = new();
 

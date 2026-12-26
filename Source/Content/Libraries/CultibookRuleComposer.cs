@@ -53,7 +53,12 @@ public static class CultibookRuleComposer
     private const int MaxCultibookNameLength = 8;
     private const int MaxCultivationLevel = 20;
 
-    public static CultibookAsset CreateDraft(ActorExtend creator)
+    public static CultibookAsset CreateDraft(ActorExtend creator) => Compose(creator, false);
+
+    /// <summary>将实际吐纳经历整理为简短口诀。相同方法和元素的入门者共用定义。</summary>
+    internal static CultibookAsset Primer(ActorExtend creator) => Compose(creator, true);
+
+    private static CultibookAsset Compose(ActorExtend creator, bool primer)
     {
         var draft = new CultibookAsset
         {
@@ -61,7 +66,15 @@ public static class CultibookRuleComposer
         };
         try
         {
-            var context = CreateContext(creator, draft.id, null, null);
+            var context = CreateContext(creator, draft.id, null, null, primer);
+            if (primer)
+            {
+                draft.id = $"practice.{context.CultivateMethodId}.{context.PrimaryElement}.{context.SecondaryElement}";
+                var known = Manager.CultibookLibrary.get(draft.id);
+                if (known != null) return known;
+                context.Seed = NamingRuleUtils.StableHash(draft.id);
+                context.CreatorLevel = 0;
+            }
             var profile = SelectProfile(context);
             ComposeLevelRange(context, profile, out var minLevel, out var maxLevel);
 
@@ -71,14 +84,15 @@ public static class CultibookRuleComposer
             draft.MinLevel = minLevel;
             draft.MaxLevel = maxLevel;
             draft.CultivateMethodId = context.CultivateMethodId;
-            draft.SkillPool = ComposeSkillPool(context, profile, minLevel, maxLevel);
+            if (!primer) draft.SkillPool = ComposeSkillPool(context, profile, minLevel, maxLevel);
+            else { draft.MinLevel = 0; draft.Primer = true; }
             draft.Level = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Name = ComposeName(context, profile, draft.Level);
             draft.Description = ComposeDescription(context, profile, draft.SkillPool);
             draft.ConflictConditions = Array.Empty<SemanticQueryExpression>();
             draft.SynergyConditions = Array.Empty<SemanticQueryExpression>();
             draft.Semantics = ComposeSemantics(draft);
-            return draft;
+            return ManualPattern.Compose(creator, draft, null);
         }
         catch
         {
@@ -119,7 +133,7 @@ public static class CultibookRuleComposer
             draft.SynergyConditions = original.SynergyConditions?.ToArray() ??
                                       Array.Empty<SemanticQueryExpression>();
             draft.Semantics = ComposeSemantics(draft);
-            return draft;
+            return ManualPattern.Compose(creator, draft, original);
         }
         catch
         {
@@ -208,7 +222,7 @@ public static class CultibookRuleComposer
         draft.SynergyConditions ??= original?.SynergyConditions?.ToArray() ??
                                     Array.Empty<SemanticQueryExpression>();
         draft.Semantics = ComposeSemantics(draft);
-        return draft;
+        return ManualPattern.Compose(creator, draft, original);
     }
 
     /// <summary>
@@ -350,7 +364,7 @@ public static class CultibookRuleComposer
     }
 
     private static CultibookRuleContext CreateContext(ActorExtend creator, string seedKey,
-        string preferredMethodId, CultibookAsset original)
+        string preferredMethodId, CultibookAsset original, bool primer = false)
     {
         var actorId = creator?.Base?.data?.id ?? 0;
         var context = new CultibookRuleContext
@@ -363,7 +377,7 @@ public static class CultibookRuleComposer
         ApplyRootEvidence(context);
         ApplySkillEvidence(context);
         ApplyOriginalEvidence(context, original);
-        context.CultivateMethodId = DetermineCultivateMethodId(context, preferredMethodId);
+        context.CultivateMethodId = DetermineCultivateMethodId(context, preferredMethodId, primer);
         ApplyMethodElementBias(context);
         ResolveElements(context);
         ResolveStatBias(context);
@@ -479,26 +493,30 @@ public static class CultibookRuleComposer
         context.ArmorBias = armor / total;
     }
 
-    private static string DetermineCultivateMethodId(CultibookRuleContext context, string preferredMethodId)
+    private static string DetermineCultivateMethodId(CultibookRuleContext context, string preferredMethodId, bool primer)
     {
         var preferred = ResolveAvailableMethod(preferredMethodId, context.Creator);
         var mainMethod = context.Creator?.GetMainCultibook()?.CultivateMethodId;
         var current = ResolveAvailableMethod(mainMethod, context.Creator);
 
-        var candidates = Manager.CultivateMethodLibrary.list
-            .Where(method => IsMethodAvailable(method, context.Creator))
-            .Select(method => new
-            {
-                Method = method,
-                Score = ScoreMethod(method, context)
-                        + (method == preferred ? 2f : 0f)
-                        + (method == current ? 1f : 0f)
-                        + TieBreak(context.Seed, method.id)
-            })
-            .OrderByDescending(entry => entry.Score)
-            .ThenBy(entry => entry.Method.id, StringComparer.Ordinal)
-            .ToArray();
-        return candidates.Length > 0 ? candidates[0].Method.id : CultivateMethods.Standard.id;
+        // 按实际适配度加权而非永远取最大。入门口诀必须能在附近主动练习。
+        var random = new System.Random(context.Seed);
+        double best = double.PositiveInfinity;
+        var selected = CultivateMethods.Standard;
+        foreach (var method in Manager.CultivateMethodLibrary.list)
+        {
+            if (!IsMethodAvailable(method, context.Creator)) continue;
+            if (primer && (!method.Handles(CultivationTriggerKind.ActiveTick) ||
+                method.EnvironmentRule != null &&
+                CultivationEnvironmentService.ResolveBestNearbyQuality(context.Creator, method.EnvironmentRule) <= 0)) continue;
+            double score = ScoreMethod(method, context) + (method == preferred ? 2 : 0) + (method == current ? 1 : 0);
+            if (score <= 0) continue;
+            double ticket = -Math.Log(1 - random.NextDouble()) / (score * score);
+            if (ticket >= best) continue;
+            best = ticket;
+            selected = method;
+        }
+        return selected.id;
     }
 
     private static CultivateMethodAsset ResolveAvailableMethod(string methodId, ActorExtend creator)

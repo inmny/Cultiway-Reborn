@@ -34,7 +34,7 @@ public class BehXianCultivate : BehCityActor
                 days * TimeScales.SecPerDay, remainingActivitySeconds: rest * TimeScales.SecPerDay);
             CultivateMethods.TryDispatch(in context);
         }
-        if (person.isAlive() && rest > .0001f && xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)
+        if (person.isAlive() && rest > .0001f && (xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f || ManualTraining.CanStudy(owner)))
         {
             person.data.set(ContentActorDataKeys.CultivateDays, rest);
             float interval = Math.Min(1f, rest * TimeScales.SecPerDay) / rate;

@@ -1,0 +1,34 @@
+var map=World.world;
+var founder=Human(ground,4,"陆清云");
+var heir=Human(World.world.GetTile(ground.x+1,ground.y),2,"陆微");
+var reader=Human(World.world.GetTile(ground.x,ground.y+1),1,"叶旋");
+var master=founder.Base;
+master.data.age_overgrowth+=68;
+var kingdom=map.kingdoms.makeNewCivKingdom(master);
+master.setCulture(map.cultures.newCulture(master,true));master.joinLanguage(map.languages.newLanguage(master,true));
+kingdom.setUnitMetas(master);
+map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(master,ground.zone);master.joinCity(city);kingdom.setCapital(city);
+foreach(var student in new[]{heir.Base,reader.Base}){
+ student.joinKingdom(kingdom);student.setCulture(master.culture);student.joinLanguage(master.language);student.joinCity(city);
+}
+map.cities.checkLists();map.kingdoms.checkLists();
+var clan=map.clans.newClan(master,true);
+heir.Base.setClan(clan);
+map.clans.checkLists();map.units.prepareForMetaChecks();map.clans.parallelDirtyUnitsCheck();map.cities.parallelDirtyUnitsCheck();
+heir.E.AddRelation(new MasterApprenticeRelation{Master=founder.E,Intimacy=60,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+var volume=CultibookRuleComposer.CreateDraft(founder);
+volume.CultivateMethodId=CultivateMethods.Standard.id;
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(volume);
+founder.Master(volume,100);founder.SetMainCultibook(volume);founder.AddMainCultibookMastery(100);
+var family=T("Autonomy.ClanLineage");
+family.GetMethod("Visit",F).Invoke(null,new object[]{master});
+bool site=SectResidencePlanner.TryFindFoundingSite(master,out var campus);
+var sect=WorldboxGame.I.Sects.newObject();sect.Setup(master);
+Check(sect.JoinSect(reader.Base),"入宗");
+var teaching=T("Knowledge.Scholarship");
+var page=teaching.GetMethod("MethodPage",F).Invoke(null,new object[]{volume,100f});
+bool lecture=(bool)teaching.GetMethod("Receive",F).Invoke(null,new object[]{reader,page,founder,Enum.Parse(T("Knowledge.Lesson"),"Lecture")});
+Check(lecture&&reader.GetMaster(volume)>0&&sect.GetDoctrineCultibook()==volume&&sect.Scriptures.Count>0,"讲道或道藏");
+Check(heir.GetMaster(volume)>0 && site,"未确定传人或选址");
+return new{clan=clan.units.Count,steward=((Actor)family.GetMethod("Steward",F).Invoke(null,new object[]{clan}))?.id,master.id,heritage=heir.GetMaster(volume),lecture=reader.GetMaster(volume),site,total=campus?.TotalScore,books=sect.Scriptures.Count};

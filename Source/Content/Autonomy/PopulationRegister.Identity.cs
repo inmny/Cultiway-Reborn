@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Extensions;
 using System.Linq;
 using Cultiway.Content.Components;
 using Cultiway.Core;
@@ -32,6 +33,8 @@ internal static partial class PopulationRegister
         public uint Seed;
         /// <summary>已投入的教育月数、修行实收与伤势。</summary>
         public int Study, Wounds;
+        /// <summary>仅在分出永久学员编号后写入导师实际掌握的版本。</summary>
+        public string LessonBook;
         /// <summary>地面控制结束时刻、下一笔毒伤和剩余次数。真实时间跨帧、跨存档保留。</summary>
         public double SlowedUntil, PoisonDue;
         public int PoisonTicks, PoisonDamage;
@@ -225,6 +228,18 @@ internal static partial class PopulationRegister
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
         if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan, person.Study >= 6);
         else if (!restored && person.Seed % 2048 == 0) GrantGift(member, person.Seed);
+        if (!restored && person.LessonBook != null && member.GetExtend() is { } pupil &&
+            pupil.HasCultisys<Xian>() && pupil.GetMainCultibook() == null &&
+            Libraries.Manager.CultibookLibrary.get(person.LessonBook) is { Pattern: { } pattern } book)
+        {
+            float reading = Math.Min(person.Study, 12);
+            pupil.SetMainCultibook(book);
+            pupil.AddMainCultibookMastery(reading);
+            pupil.Master(book, reading);
+            var notes = pupil.GetComponent<ActorCultibookState>().Notes ??= new ManualNotes();
+            notes.Receive(book.id, reading, true, pattern.Lines.Length, 1);
+            notes.Current.Months = reading;
+        }
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
         member.setStatsDirty();

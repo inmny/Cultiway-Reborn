@@ -131,7 +131,7 @@ internal static partial class DailyWork
             {
                 var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
-                if (xian.wakan < maximum - .1f && (method.CanCultivate?.Invoke(owner) ?? true))
+                if ((xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)) && (method.CanCultivate?.Invoke(owner) ?? true))
                     plan.OfferTraining(ref choice, GrowthPath.Xian, method.GetBehaviourJobId?.Invoke(owner),
                         xian.wakan / maximum, plan.Priorities.Train, train, goal);
                 Cultivation(owner, xian, plan, ref choice, out research);

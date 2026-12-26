@@ -39,7 +39,7 @@ internal static class BattleSpellScale
     }
 
     /// <summary>按原成长的面积份额折算一份法体的线性尺度。</summary>
-    internal static float Capacity(ActorExtend actor) => Mathf.Sqrt(Resolve(actor));
+    internal static float Capacity(ActorExtend actor) => Mathf.Sqrt(Resolve(actor)) * ManualTraining.Reach(actor);
 
     /// <summary>已封存的法术仅用储存的功力。</summary>
     internal static float SealedCapacity(float power) => Mathf.Sqrt(Mathf.Lerp(1f, 6.4f, Mathf.Clamp01(power / 8f)));

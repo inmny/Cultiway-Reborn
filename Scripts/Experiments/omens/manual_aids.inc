@@ -1,0 +1,18 @@
+var basis=Make("寒泉",2,0,2,3,5);
+var compatible=Make("金息",0,0,4,8);
+var fire=Make("炎脉",3,0,4,1);
+var bridge=Make("两仪",0,0,6,7);
+person.SetMainCultibook(basis);person.AddMainCultibookMastery(100);
+void Do(string value,float amount)=>engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.Parse(T("PracticeEvent"),value),amount});
+bool Equip(params string[] keys)=>(bool)engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,keys,true});
+int Val(string key)=>(int)Read(Activator.CreateInstance(T("ManualFlow"),F,null,new object[]{person,basis,person.GetComponent<ActorCultibookState>()},null),key);
+Check(Equip()&&Val("Levels")==1,"未练全开");
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+notes.Current.Pages=1;
+for(int i=0;i<20;i++)Do("Strike",3);
+Check(Val("Levels")==4&&notes.Current.Pages==15,"未补全残卷");
+Check(Equip(compatible.id)&&Val("Harmony")==1&&Val("Clash")==0,"相生");
+Check(!Equip(fire.id,fire.id)&&Equip(fire.id)&&Val("Clash")==1,"相克");
+for(int j=0;j<8;j++)Do("Rest",10);
+Check(notes.Bursts>0&&notes.Aids==null,"过载没有停运");
+Check(Equip(fire.id,bridge.id)&&Val("Clash")==0,"未调和");

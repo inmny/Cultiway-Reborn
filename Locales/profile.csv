@@ -508,3 +508,42 @@ Cultiway.Profile.PracticeReady,可冲关,Ready
 Cultiway.Profile.PracticeMissing,尚缺灵气 {0:0.#},Energy needed {0:0.#}
 Cultiway.Profile.PracticeWaiting,静候关隘,Awaiting conditions
 Cultiway.Profile.PracticeCosts,{0} · 吐纳受助 {1:0.##},{0} · Training aid {1:0.##}
+Cultiway.Manual.Main,主修,Main
+Cultiway.Manual.Root,主修 · {0},Main · {0}
+Cultiway.Manual.Side,参阅 · {0},Study · {0}
+Cultiway.Manual.Empty,未定主修,No main practice
+Cultiway.Manual.Practice,掌握 {0:0.#}　历练 {1:0.#} 月　感悟 {2:0.#},Study {0:0.#} · {1:0.#} mo · Insight {2:0.#}
+Cultiway.Manual.Flow,蓄气 {0:0.#}　承载 {1}/{2}　紊乱 {3:0}/100,Qi {0:0.#} · Load {1}/{2} · Strain {3:0}/100
+Cultiway.Manual.Layer,第 {0} 层　 {1}　·　{2}　　 {3},{0}   {1} · {2}    {3}
+Cultiway.Manual.Lost,缺篇,Missing
+Cultiway.Manual.Need,需掌握 {0},Study {0}
+Cultiway.Manual.Study,待参悟,Practice
+Cultiway.Manual.Live,运转中,Active
+Cultiway.Manual.Known,已读,Read
+Cultiway.Manual.Result,主修 {0} 层　相生 {1}　冲突 {2},Depth {0} · Affinity {1} · Clash {2}
+Cultiway.Manual.Auto,自选,Auto
+Cultiway.Manual.Remove,停修,Stop
+Cultiway.Manual.Add,兼修,Add
+Cultiway.Manual.Earlier,上卷,First
+Cultiway.Manual.Later,下卷,Last
+Cultiway.Manual.Hint,翻阅读过的功法，可选作辅修。,Browse learned manuals to add a practice.
+Cultiway.Manual.Together,兼修共享蓄气，同类作用只生效一次。,Reserve shared · Identical effects do not stack.
+Cultiway.Manual.Warning,运转不稳，紊乱达八成时会中断兼修。,High strain interrupts practice at 80.
+Cultiway.Manual.Refuse,承载不足或尚未掌握。,Not enough capacity or study.
+Cultiway.Manual.Rest,行功,Practice
+Cultiway.Manual.Strike,击敌,Strike
+Cultiway.Manual.Hurt,受创,Injury
+Cultiway.Manual.Cast,施术,Cast
+Cultiway.Manual.Make,造物,Craft
+Cultiway.Manual.Teach,授业,Teach
+Cultiway.Manual.Breathe,吐纳周天,Breathe
+Cultiway.Manual.Gather,聚灵蓄气,Gather
+Cultiway.Manual.Condense,凝气增势,Focus
+Cultiway.Manual.Divide,分光并发,Split
+Cultiway.Manual.Guard,护体卸力,Guard
+Cultiway.Manual.Temper,淬炼真气,Temper
+Cultiway.Manual.Balance,调和异气,Balance
+Cultiway.Manual.Mend,回气疗伤,Heal
+Cultiway.Manual.Reach,延展术域,Reach
+Cultiway.Manual.Insight,推演参悟,Insight
+Cultiway.Manual.Effect,{0} · 耗蓄气 {1:0.#},{0} · Reserve {1:0.#}

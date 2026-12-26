@@ -15,6 +15,7 @@ public sealed class CultibookPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private const float ContentWidth = 234f;
 
     private Actor actor;
+    private ManualLeaf leaf;
     private ScrollRect scroll;
     private RectTransform content;
     private GameObject mainSection;
@@ -34,7 +35,9 @@ public sealed class CultibookPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     public static void Setup(CreatureInfoPage page)
     {
         CultibookPage component = page.gameObject.AddComponent<CultibookPage>();
-        component.Build(page.transform);
+        var panel = UiJournal.Block(page.transform, "Ledger", 19, 43, 246, 214, Color.clear);
+        component.Build(panel.transform);
+        component.leaf = new ManualLeaf(page.transform);
     }
 
     /// <summary>绑定当前人物并刷新整页只读快照。</summary>
@@ -135,6 +138,7 @@ public sealed class CultibookPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         if (actor == null) return;
 
         CultibookPageModel model = CultibookPagePresentation.Build(actor.GetExtend());
+        leaf.Show(actor.GetExtend());
         mainSection.SetActive(true);
         mainRow.gameObject.SetActive(model.Main != null);
         mainEmpty.SetVisible(model.Main == null);
@@ -164,12 +168,14 @@ public sealed class CultibookPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         for (var i = 0; i < model.KnownCultibooks.Count; i++)
             knownPool.GetNext().Setup(model.KnownCultibooks[i], model.Actor);
 
+        UiInkVolume.BindPage(content);
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(content);
     }
 
     public void ClearWorldBinding()
     {
+        leaf.Clear();
         actor = null;
         mainRow.ClearWorldBinding();
         practicePool.Clear();
@@ -184,7 +190,7 @@ public sealed class CultibookPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         currentMethod = UiElements.CreateText(row.transform, "Method", string.Empty, 144f, 22f, 6);
         totalPractice = UiElements.CreateText(row.transform, "Total", string.Empty, 88f, 22f, 6,
             TextAnchor.MiddleRight, FontStyle.Bold);
-        currentMethod.color = UiTheme.Current.Palette.MutedText;
+        currentMethod.color = UiJournal.Style.Ivory;
         CultibookSummaryRow.ConfigureBestFit(currentMethod, 4, 6);
         CultibookSummaryRow.ConfigureBestFit(totalPractice, 4, 6);
     }

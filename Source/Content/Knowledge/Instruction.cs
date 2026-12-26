@@ -50,6 +50,7 @@ internal static partial class Scholarship
         {
             MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
             OpportunityWorld.Current.Contribute(teacher, FortuneUse.Study);
+            ManualTraining.Progress(teacher, PracticeEvent.Teach, .25f);
         }
         if (mode is Lesson.Guidance or Lesson.Tuition)
             ActorChronicle.Add(student.Base, "Study", page.Id, page.Title, person: teacher.Base);
@@ -79,6 +80,16 @@ internal static partial class Scholarship
         if (adopt) student.SetMainCultibook(method);
         if (main) student.AddMainCultibookMastery(next - student.GetMainCultibookMastery());
         student.Master(method, next);
+        if (method.Pattern is { } pattern)
+        {
+            var notes = student.GetOrAddComponent<ActorCultibookState>().Notes ??= new ManualNotes();
+            int n = pattern.Lines.Length;
+            int pages = (1 << System.Math.Min(n, 1 + (int)(Mathf.Clamp(next, 0, 100) * n / 100))) - 1;
+            if (teacher != null && teacher.TryGetComponent(out ActorCultibookState taught) &&
+                taught.Notes?.Find(method.id) is { Pages: > 0 } study)
+                pages &= study.Pages;
+            notes.Receive(method.id, next, main, n, pages);
+        }
         return true;
     }
 }

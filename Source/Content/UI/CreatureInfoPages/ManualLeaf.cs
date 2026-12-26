@@ -1,0 +1,139 @@
+using System;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.UI;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+
+namespace Cultiway.Content.UI.CreatureInfoPages;
+
+/// <summary>画卷右页。只读同一版编排和本人的读书记录，切换仅通过正式修炼入口。</summary>
+internal sealed class ManualLeaf
+{
+    private readonly Text heading, practice, burden, outcome, bookName, status;
+    private readonly Text[] lines = new Text[5];
+    private readonly Tab toggle, previous, next, auto, browse, more;
+    private ActorExtend owner;
+    private CultibookAsset[] books;
+    private int index, start;
+
+    private static string T(string id, params object[] args) =>
+        string.Format(("Cultiway.Manual." + id).Localize(), args);
+
+    internal ManualLeaf(Transform host)
+    {
+        heading = Label(host,"Volume",279,10,219,25,16,Style.Gold);
+        browse = new Tab(host,"Inspect",502,12,76,22,null,() => { index = 0; Update(); });
+        browse.Text.text = T("Main");
+        practice = Label(host,"Practice",279,37,303,19,11,Style.Ivory);
+        burden = Label(host,"Capacity",279,56,301,18,11,Style.Jade);
+        Rule(host,279,77,300);
+        for (int i=0; i<lines.Length; i++)
+            lines[i] = Label(host,"Layer"+i,279,81+i*19,298,19,11,Style.Ivory);
+        outcome = Label(host,"Result",279,177,234,22,11,Style.Gold);
+        more = new Tab(host,"MoreLayers",516,177,62,21,null,() => { start = start == 0 ? 5 : 0; Draw(); });
+        Rule(host,279,202,300);
+        previous = new Tab(host,"PreviousBook",279,208,25,24,null,() => Browse(-1));
+        bookName = Label(host,"BookName",305,209,122,23,12,Style.Ivory,TextAnchor.MiddleCenter);
+        next = new Tab(host,"NextBook",428,208,25,24,null,() => Browse(1));
+        toggle = new Tab(host,"Companion",457,208,64,24,null,Toggle);
+        auto = new Tab(host,"Auto",525,208,54,24,null,Automatic);
+        previous.Text.text = "‹";
+        next.Text.text = "›";
+        auto.Text.text = T("Auto");
+        status = Label(host,"Notice",279,236,300,25,11,Style.Jade);
+    }
+
+    internal void Clear()
+    {
+        owner = null;
+        books = null;
+    }
+
+    internal void Show(ActorExtend person)
+    {
+        var main = person.GetMainCultibook();
+        books = person.GetAllMaster<CultibookAsset>().Where(p=>p.Item2>0 && p.Item1!=main)
+            .OrderByDescending(p=>p.Item2).Select(p=>p.Item1).Prepend(main)
+            .Where(b=>b?.Pattern!=null).ToArray();
+        if (owner != person || index >= books.Length) index = 0;
+        owner = person;
+        Update();
+    }
+
+    private void Browse(int delta)
+    {
+        index = (index + delta + books.Length) % books.Length;
+        Update();
+    }
+
+    private void Update()
+    {
+        start = 0;
+        Draw();
+    }
+
+    private void Automatic()
+    {
+        ManualTraining.Auto(owner);
+        Draw();
+    }
+
+    private void Toggle()
+    {
+        var current = books[index];
+        var ids = owner.GetComponent<ActorCultibookState>().Notes?.Aids ?? Array.Empty<string>();
+        if (ManualTraining.SetAids(owner, ids.Contains(current.id)
+            ? ids.Where(x=>x!=current.id).ToArray() : ids.Append(current.id).ToArray(), true)) Draw();
+        else status.text = T("Refuse");
+    }
+
+    private void Draw()
+    {
+        owner.TryGetComponent(out ActorCultibookState state);
+        var notes = state.Notes;
+        bool usable = state.MainCultibook?.Pattern != null && owner.HasCultisys<Xian>();
+        bool exists = books.Length != 0;
+        var book = exists ? books[index] : null;
+        bool main = usable && book == state.MainCultibook;
+        bool active = exists && notes?.Aids?.Contains(book.id) == true;
+        var plan = book?.Pattern;
+        var study = exists ? notes?.Find(book.id) : null;
+        float read = main ? state.MainMastery : exists ? owner.GetMaster(book) : 0;
+        int depth = main ? study?.Depth(plan,read) ?? 1 : 0;
+        var flow = usable ? new ManualFlow(owner,state.MainCultibook,state) : default;
+        heading.text = exists ? T(main ? "Root" : "Side",book.Name) : T("Empty");
+        practice.text = T("Practice",read,study?.Months ?? 0,study?.Insight ?? 0);
+        burden.text = T("Flow",notes?.Energy ?? 0,flow.Load,flow.Capacity,notes?.Strain ?? 0);
+        for(int i=0; i<lines.Length; i++)
+        {
+            int n = i + start;
+            Text row = lines[i];
+            if (plan == null || n >= plan.Lines.Length) { row.text = ""; continue; }
+            var line = plan.Lines[n];
+            bool missing = study is { Pages: > 0 } && (study.Pages & 1 << n) == 0;
+            bool ready = !missing && (main ? n < depth : read >= line.Threshold);
+            row.text = T("Layer",n+1,T(line.Source.ToString()),T(line.Action.ToString()),
+                missing ? T("Lost") : !ready ? read < line.Threshold ? T("Need",line.Threshold) :
+                T("Study") : T(main || active && flow.Has(line.Action) ? "Live" : "Known"));
+            row.color = ready ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
+        }
+        outcome.text = T("Result",flow.Levels,flow.Harmony,flow.Clash);
+        more.Button.gameObject.SetActive(plan?.Lines.Length > 5);
+        more.Text.text = T(start == 0 ? "Later" : "Earlier");
+        more.Select(false);
+        previous.Select(false,books.Length>1);
+        next.Select(false,books.Length>1);
+        bookName.text = book?.Name ?? "—";
+        browse.Select(main,usable);
+        toggle.Text.text = T(main ? "Main" : active ? "Remove" : "Add");
+        toggle.Select(active,!main && usable && exists);
+        auto.Select(notes?.Chosen != true,usable);
+        status.text = T(flow.Risk > .125f ? "Warning" : active ? "Together" : "Hint");
+    }
+}

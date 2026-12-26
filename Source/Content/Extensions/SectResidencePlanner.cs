@@ -65,6 +65,7 @@ public static class SectResidencePlanner
         TileZone originZone = origin?.zone;
         if (origin == null || originZone == null) return false;
 
+        var practice = founder.GetExtend().GetMainCultibook()?.Pattern;
         List<SectResidencePlan> plans = new();
         int radius = SectConst.ResidenceFoundingSearchZoneRadius;
         for (int x = originZone.x - radius; x <= originZone.x + radius; x++)
@@ -75,6 +76,16 @@ public static class SectResidencePlanner
                 SectResidencePlan candidate = CreatePlan(sect, strategy, zone);
                 if (candidate != null && candidate.TotalScore >= SectConst.ResidenceMinSiteScore)
                 {
+                    // 只在合法驻地间择优。静修偏好灵地，生产偏好可建地，传授偏好交通。
+                    if (practice != null)
+                        foreach (var line in practice.Lines)
+                            candidate.TotalScore += .035f * (line.Source switch
+                            {
+                                PracticeEvent.Rest => candidate.WakanScore,
+                                PracticeEvent.Make => candidate.BuildSpaceScore,
+                                PracticeEvent.Teach => candidate.CityDistanceScore,
+                                _ => 0f
+                            });
                     plans.Add(candidate);
                 }
             }

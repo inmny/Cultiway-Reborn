@@ -183,6 +183,7 @@ internal static partial class PopulationRegister
                 if (next < candidate.End) candidates.Add((true, next, candidate.Row, candidate.End));
             }
             students--;
+            row.LessonBook ??= tutor.GetExtend().GetMainCultibook()?.id;
             row.Study++;
             row.Wakan += paid;
             if (row.Study < 6 || row.Wakan < 4 || places <= 0) continue;

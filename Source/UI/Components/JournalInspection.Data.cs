@@ -219,6 +219,9 @@ internal sealed partial class JournalInspection
         if (definition.Radius > 0) Add(T("Radius"), string.Format(T("Tiles"), definition.Radius));
         if (recipe != null)
         {
+            recipe = Content.ManualTraining.Invocation.Project(performer, definition, recipe, out float factor, out float spent);
+            if (spent > 0) Add("Cultiway.Manual.Main".Localize(),
+                string.Format("Cultiway.Manual.Effect".Localize(),performer.GetExtend().GetMainCultibook()?.Name,spent));
             if (recipe.Preparation > 0) Add(T("Windup"), string.Format(T("Seconds"), recipe.Preparation));
             if (recipe.Count > 1) Add(T("Count"), recipe.Count.ToString());
             var design = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
@@ -231,6 +234,7 @@ internal sealed partial class JournalInspection
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
             Add(T("MayFollow"), reading.Continuation);
             spell = SpellRehearsal.TryCreate(recipe);
+            if (spell != null) spell.ManualFactor = factor;
             spell?.Snapshot(performer);
             arenaActor = performer;
         }

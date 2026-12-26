@@ -109,6 +109,8 @@ internal sealed class SpellRehearsal : IDisposable
     private Action<SubWorldCombat.Fighter> configure;
     /// <summary>取景和实际演武沿用同一次人物快照。</summary>
     private float capacity = 1f;
+    /// <summary>只有从本人所学进入的演武使用这次试算。重播沿用同一份快照。</summary>
+    internal float ManualFactor { get; set; } = 1f;
 
     /// <summary>只复制数值，后续重播不再读取或持有原人物的装备和组件。</summary>
     internal void Snapshot(Actor actor, float? paidPower = null)
@@ -119,7 +121,7 @@ internal sealed class SpellRehearsal : IDisposable
         models.StrikeTier = paidPower.HasValue ? 0 : WorldSpellCast.StrikeTier(owner);
         int maximum = Mathf.Max(1, actor.getMaxHealth());
         float power = owner.GetPowerLevel();
-        capacity = paidPower.HasValue ? BattleSpellScale.SealedCapacity(paidPower.Value) : BattleSpellScale.Capacity(owner);
+        capacity = paidPower.HasValue ? BattleSpellScale.SealedCapacity(paidPower.Value) : BattleSpellScale.Capacity(owner) * ManualFactor;
         float[] armor = (float[])owner.s_armor.Clone();
         float[] mastery = new float[ElementIndex.Count];
         for (int i = 0; i < mastery.Length; i++) mastery[i] = actor.stats[WorldboxGame.BaseStats.MasterStats[i]];

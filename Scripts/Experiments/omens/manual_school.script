@@ -1,0 +1,23 @@
+var draft=CultibookRuleComposer.CreateImprovedDraft(basis,person);
+Check(draft.Lines.Length>basis.Lines.Length && draft.Lines[1]==21,"真实交锋未影响改良 "+string.Join("-",draft.Lines));
+var pages=draft.Lines;
+draft.Name="寒泉续篇";library.AddDynamic(draft);
+person.Master(draft,100);person.SetMainCultibook(draft);person.AddMainCultibookMastery(100);
+for(int i=0;i<5;i++)Do("Teach",8);
+var teaching=T("Knowledge.Scholarship");
+var text=teaching.GetMethod("MethodPage",F).Invoke(null,new object[]{draft,100f});
+var records=new List<object>();
+foreach(var topic in new[]{"Strike","Make","Hurt"}){
+ var pupil=Human(World.world.GetTile(ground.x+1,ground.y),2,topic);
+ pupil.E.AddRelation(new MasterApprenticeRelation{Master=person.E,Intimacy=40,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+ bool Pass()=>(bool)teaching.GetMethod("Receive",F).Invoke(null,new object[]{pupil,text,person,Enum.Parse(T("Knowledge.Lesson"),"Tuition")});
+ Check(Pass()&&pupil.GetMainCultibook()==draft,"师承");
+ var study=pupil.GetComponent<ActorCultibookState>().Notes.Current;
+ var before=study.Pages;
+ for(int i=0;i<8;i++)engine.GetMethod("Progress",F).Invoke(null,new object[]{pupil,Enum.Parse(T("PracticeEvent"),topic),5f});
+ var next=CultibookRuleComposer.CreateImprovedDraft(draft,pupil);
+ Check(next.Lines[1]>>4==Convert.ToInt32(Enum.Parse(T("PracticeEvent"),topic)),"分支"+topic);
+ records.Add(new{topic,before,study.Pages,study.Reading,path=next.Lines[1]});
+ next.OnDelete();
+}
+return new{pages,records};

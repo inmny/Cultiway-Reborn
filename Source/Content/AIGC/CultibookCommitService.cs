@@ -127,6 +127,7 @@ internal static class CultibookCommitService
             if (!stored)
                 throw new InvalidOperationException("Cultibook destination rejected the book.");
 
+            var reference = ManualPattern.Reference(extend, original);
             extend.Master(registered, 100f);
             actorMastered = true;
             extend.SetMainCultibook(registered);
@@ -134,7 +135,9 @@ internal static class CultibookCommitService
             bookExtend.Master(registered, 100f);
             HistoryFacts.Teaching(actor, registered.id, registered.Name, original?.id, original?.Name);
             Knowledge.ResearchService.Complete(extend, Knowledge.Scholarship.MethodPage(registered, 100),
-                original == null ? [] : [Knowledge.Scholarship.MethodPage(original, 100)]);
+                original == null ? [] : reference == null ? [Knowledge.Scholarship.MethodPage(original, 100)] :
+                    [Knowledge.Scholarship.MethodPage(original, 100),
+                     Knowledge.Scholarship.MethodPage(reference, extend.GetMaster(reference))]);
             return CultibookCommitResult.Succeeded(registered);
         }
         catch (Exception exception)

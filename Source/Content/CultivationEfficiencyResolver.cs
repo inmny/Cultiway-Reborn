@@ -80,7 +80,7 @@ public static class CultivationEfficiencyResolver
         ref var root = ref actor.GetElementRoot();
         var affinity = ElementRootAffinityResolver.Resolve(root, cultibook?.ElementReq,
             cultibook?.Semantics).Combined;
-        return Resolve(root, affinity, methodMultiplier);
+        return Resolve(root, affinity, methodMultiplier * ManualTraining.Efficiency(actor));
     }
 
     /// <summary>

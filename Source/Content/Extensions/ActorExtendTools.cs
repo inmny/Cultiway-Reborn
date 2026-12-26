@@ -149,7 +149,8 @@ public static class ActorExtendTools
         stateRef.MainCultibookId = cultibook.id;
         stateRef.MainMastery = 0;
         stateRef.AccumulatedTime = 0;
-        stateRef.InitSkillProgress();
+        stateRef.SkillProgress = null;
+        stateRef.Notes?.Switch(stateRef.MainCultibookId);
         
         // 管理定时修炼标记
         UpdateTimedCultivationTag(ae, cultibook);
@@ -227,7 +228,8 @@ public static class ActorExtendTools
         var knownMastery = ae.GetMaster(newCultibook);
         stateRef.MainMastery = knownMastery > 0 ? knownMastery * 0.8f : 0;
         stateRef.AccumulatedTime = 0;
-        stateRef.InitSkillProgress();
+        stateRef.SkillProgress = null;
+        stateRef.Notes?.Switch(stateRef.MainCultibookId);
         
         // 管理定时修炼标记
         UpdateTimedCultivationTag(ae, newCultibook);
@@ -304,11 +306,18 @@ public static class ActorExtendTools
         state.InitSkillProgress();
         int level = LearnedSpellV4Abilities.StudyLevel(ae);
         var known = LearnedSpellV4Abilities.KnownRecipes(ae);
+        int pages = state.Notes?.Find(book.id)?.Pages ?? 0;
         foreach (var entry in book.SkillPool)
         {
             if (entry == null || entry.SkillContainer.IsNull ||
                 !entry.SkillContainer.TryGetComponent(out SkillContainer skill) ||
                 state.MainMastery < entry.MasteryThreshold || level < entry.LevelRequirement) continue;
+
+            if (pages != 0 && book.Pattern is { } plan)
+            {
+                int layer = (int)Math.Ceiling(entry.MasteryThreshold * (plan.Lines.Length - 1) / 100f);
+                if ((pages & 1 << layer) == 0) continue;
+            }
 
             string id = skill.SkillEntityAssetID;
             if (ActionLessons.Contains(id))
@@ -489,7 +498,8 @@ public static class ActorExtendTools
             stateRef.MainCultibookId = improvedCultibook.id;
             stateRef.MainMastery = 100f;
             stateRef.AccumulatedTime = 0;
-            stateRef.InitSkillProgress();
+            stateRef.SkillProgress = null;
+            stateRef.Notes?.Switch(stateRef.MainCultibookId);
             
             UpdateTimedCultivationTag(ae, improvedCultibook);
             ae.MarkCultiwayStatsDirty();
