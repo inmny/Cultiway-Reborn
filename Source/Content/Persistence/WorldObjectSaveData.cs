@@ -82,6 +82,10 @@ internal sealed class MagicWebSaveEntry
     public bool IsDefault;
     /// <summary>圣者本人已发表的长期遗产。</summary>
     public bool Legacy;
+    /// <summary>旧档未记录节点时保留公开范围。</summary>
+    public long[] Nodes;
+    public long Academy;
+    public int Generation;
     /// <summary>发布者编号。</summary>
     public long PublisherActorId;
     /// <summary>发布者姓名。</summary>

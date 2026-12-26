@@ -288,6 +288,12 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         }
         bool usedCommonExecution = pending.RunningCasts != null || pending.Payload.TileWork != null;
         if (!usedCommonExecution) pending.Payload.ConfirmedWorldChange = null;
+        if (pending.Payload.ConfirmedWorldChange == true && World.world.units.get(actorId) is { } worker &&
+            worker.TryGetExtend(out var owner))
+        {
+            Society.Academy.Contribute(owner, 2);
+            Knowledge.Scholarship.Credit(owner, nameof(Components.Magic), 2);
+        }
         if (pending.Payload.ConfirmedWorldChange == false)
             CollectiveProjectService.TryFailExecution(pending.ProjectId, pending.ExecutionToken, true);
         else

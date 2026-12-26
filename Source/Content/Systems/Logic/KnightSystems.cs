@@ -47,7 +47,10 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
             if (ae.HasCultisys<Xian>() || ae.HasCultisys<Knight>()) return;
             // 种族白名单（仅人/兽人/矮人/精灵）
             if (!Cultisyses.GetAvailableCultisysIds(ae).Contains(nameof(Cultisyses.Knight))) return;
-            if (!Fortune.Chance(ae, FortuneUse.Study, KnightSetting.AcquisitionChancePerMonth)) return;
+            float chance = KnightSetting.AcquisitionChancePerMonth;
+            if (Society.Order.Supports(actor) && KingdomPolicies.KingdomPolicyService.Has(actor.city,
+                KingdomPolicies.KingdomPolicyCard.ArmyOrganization)) chance *= 1.5f;
+            if (!Fortune.Chance(ae, FortuneUse.Study, chance)) return;
 
             _candidates.Add(actor);
         }));

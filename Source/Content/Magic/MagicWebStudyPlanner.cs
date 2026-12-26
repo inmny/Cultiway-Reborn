@@ -94,6 +94,7 @@ public static class MagicWebStudyPlanner
 
         var query = new MagicWebQuery
         {
+            Reader = actor,
             MaxRing = maxRing,
             MaxResults = MagicSetting.MagicStudyQueryLimit,
             SelectionSeed = unchecked(actor.E.Id * 397 ^
@@ -156,7 +157,7 @@ public static class MagicWebStudyPlanner
         if (actor == null || state.Candidate.IsNull || !actor.HasElementRoot()) return false;
         if (!MagicAutonomyRules.IsAutonomousStudyCandidate(state.Candidate)) return false;
         var manager = MagicWebManager.Instance;
-        if (manager == null || !manager.Contains(state.Candidate) ||
+        if (manager == null || !manager.CanRead(actor, state.Candidate) ||
             !manager.TryGetProfile(state.Candidate, out profile)) return false;
         if (!state.Replacement.IsNull && !actor.OwnsLearnedSkill(state.Replacement)) return false;
 

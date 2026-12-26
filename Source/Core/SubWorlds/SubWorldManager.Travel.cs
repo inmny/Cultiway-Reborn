@@ -101,6 +101,7 @@ internal sealed partial class SubWorldManager
     internal static event Action<ActorExtend, double> PersonalClockShifted;
 
     /// <summary>人物离开原空间并更新访客表后，通知依赖同场资格的服务。</summary>
+    internal static event Action<Actor> Arrived;
     internal static event Action<long,long> VisitorDeparted;
 
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
@@ -176,6 +177,7 @@ internal sealed partial class SubWorldManager
         Coordination.CoordinatedActivityService.Main.Depart(id);
         Suspend(runtime, actor, local, origin.x, origin.y);
         Chronicles.WorldChronicle.Travel(actor, "Enter");
+        Arrived?.Invoke(actor);
         runtime.GateRippleAt = runtime.Clock.LocalTime;
         if (following)
         {
@@ -205,6 +207,7 @@ internal sealed partial class SubWorldManager
         if (landing == null) return false;
         visitor.Runtime.GateRippleAt = visitor.Runtime.Clock.LocalTime;
         Return(visitor, landing);
+        if (!IsAway(visitor.Actor)) Arrived?.Invoke(visitor.Actor);
         return true;
     }
 

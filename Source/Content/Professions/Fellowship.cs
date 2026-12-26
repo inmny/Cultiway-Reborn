@@ -1,3 +1,4 @@
+using Friflo.Engine.ECS;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -156,6 +157,29 @@ internal sealed class Society(string path)
                 actor.hasLanguage() && actor.language.id == book.data.language_id)) continue;
             foreach (var page in Editions.Remaining(owner, book))
                 if (Scholarship.PathOf(page) == path && Scholarship.Receive(owner, page, null, Knowledge.Lesson.Reading)) return;
+        }
+    }
+
+    /// <summary>王国只在实际驻地且有可用教习和公产时支持当地兵役。</summary>
+    internal bool Supports(Actor actor)
+    {
+        var country = actor.kingdom;
+        return country?.data != null && actor.city != null && actor.city == Seat(country) &&
+            Number(country, reserve) > 0 && Candidate(country, head) != null &&
+            !ModClass.I.SubWorldManager.IsAway(actor);
+    }
+
+    internal static void Vocation(ActorExtend owner, ICollection<CultisysDisplayLine> lines)
+    {
+        if (!owner.TryGetComponent(out Knight knight) || knight.confidence < 1 ||
+            !KnightCombat.KnightTechniqueCatalog.TryGet(knight.signature, out var art)) return;
+        foreach (var use in owner.E.GetRelations<MagicSpellKnowledgeRelation>())
+        {
+            if (use.SkillContainer.IsNull || use.Effective == 0) continue;
+            lines.Add(new CultisysDisplayLine("Cultiway.Society.Vocation",
+                string.Format("Cultiway.Society.VocationName".Localize(), Scholarship.SpellPage(use.SkillContainer).Title,
+                    art.Style.ResolveName())));
+            break;
         }
     }
 
