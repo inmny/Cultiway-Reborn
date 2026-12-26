@@ -1,0 +1,66 @@
+    var away=cities[1];
+    Check(away.kingdom==town.kingdom,"两城应同属一国");
+    var country=town.kingdom;
+    Actor Teach(City city,string name)
+    {
+        var person=city.units.First(a=>a.isAlive()&&!a.isBaby()&&a.kingdom==country);
+        person.setName(name);
+        person.setCurrentTilePosition(city.getTile());
+        Rank(person,5,-1); Equip(person,"white_staff");
+        return person;
+    }
+    var principal=Teach(town,"阿尔文");
+    var scholar=Teach(away,"塞蕾娜");
+    var a=principal.GetExtend(); var b=scholar.GetExtend();
+    var oldArt=Learn(a,"v4.fireball");var newArt=Learn(b,"v4.frost_bank");
+    Observed(a,oldArt,SpellEventKind.Damage,6);Observed(b,newArt,SpellEventKind.StatusApplied,9);
+    var school=Society("Academy");
+    country.data.set("cw.charter.Magic",0);country.data.set("cw.head.Magic",0L);country.data.set("cw.deputy.Magic",0L);
+    a.GetCultisys<Magic>().school=default;b.GetCultisys<Magic>().school=default;
+    Call(school,"Visit",a);Call(school,"Visit",b);
+    long HQ(){country.data.get("cw.seat.Magic",out long cityId,0L);return cityId;}
+    int Stock(){country.data.get("cw.reserve.Magic",out int n,0);return n;}
+    Check(HQ()==town.id,"学院没有创立");
+    Call(school,"Contribute",a,2);
+    async Task Inspect(Actor person,string marker)
+    {
+        await Show(person);
+        ButtonOf("Path").onClick.Invoke();await Frames(6);
+        for(int i=0;i<3;i++)
+        {
+            var lines=info.GetComponentsInChildren<Text>(false).Select(t=>t.text).ToList();
+            if(lines.Any(text=>text.Contains(marker)))return;
+            var next=info.GetComponentsInChildren<Button>(false).FirstOrDefault(x=>x.name=="NextDetail"&&x.interactable);
+            if(next==null)break;
+            next.onClick.Invoke();await Frames(3);
+        }
+    }
+    Clean();Aim(town.getTile().x,town.getTile().y,12);await Frames(9);
+    Begin();
+    Mark("学院立足","预置同国两城与两名法师 · 总部设于 "+town.name);
+    await Hold(1.75);
+    Restore();await Inspect(principal,"法师学院");
+    Mark("开创所学","创始人 "+principal.getName()+" · 总部教学储备 "+Stock());
+    await Hold(2.4);
+    await Hide();Clean();
+    Aim(away.getTile().x,away.getTile().y,11);await Frames(6);
+    Mark("外地开课",away.name+" 的教习积累贡献 · 预置授课和入藏回执");
+    Call(school,"Contribute",b,4);Call(school,"Contribute",b,6);
+    Check(Call(school,"Principal",away)!=null,"未设立地方分支");
+    int support=0;away.data.get("cw.standing.Magic",out support,0);
+    await Hold(1.8);
+    Restore();await Inspect(scholar,"分支与声望");
+    long quarter=b.GetCultisys<Magic>().school.Reviewed;
+    Call(school,"Council",b,quarter+1);
+    Check(HQ()==town.id,"一次领先不应迁驻");
+    Mark("第一季评定","分支声望 "+support+" · 首次领先，总部仍在 "+town.name);
+    await Hold(2.7);await Hide();
+    Call(school,"Council",b,quarter+2);
+    Check(HQ()==away.id && Stock()==8 && Call(school,"Principal",town)!=null,"迁驻或储备移交异常");
+    await Inspect(scholar,"法师学院");
+    Mark("连续两季领先","加速至下一季评定 · 新总部 "+away.name+"，迁驻后储备 "+Stock());
+    await Hold(2.9);await Hide();
+    await Inspect(principal,"分支与声望");
+    Mark("原址保留分支","原首席留在 "+town.name+" · 个人模型和当地储备继续保留");
+    Check(a.GetCultisys<Magic>().core!=null && (bool)Call(school,"Spend",town),"原址公产或所学丢失");
+    await Hold(2.8);

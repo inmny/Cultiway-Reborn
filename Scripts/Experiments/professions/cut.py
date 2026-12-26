@@ -1,0 +1,125 @@
+"""给实机捕获加镜头、章节和下方说明。保留正常播放速度，冲锋额外附带慢放。"""
+from pathlib import Path
+import json
+import subprocess
+import sys
+import tempfile
+
+# 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
+scenes = {
+    "growth": ("两条修行路", [(0, .88)]),
+    "study": ("常备模型", [(0, .88)]),
+    "research": ("试稿与发表", [(0, .88), (2, .55), (4, .88)]),
+    "passage": ("携术入界", [(0, .88), (1, .50), (3, .88)]),
+    "books": ("著书传习", [(0, .88)]),
+    "admissions": ("人口册授业", [(0, .88)]),
+    "council": ("分院迁驻", [(0, .88)]),
+    "oath": ("誓言与责任", [(0, .88), (1, .52), (2, .88), (3, .52), (4, .88), (7, .52), (8, .88), (9, .52), (10, .88)]),
+    "cavalry": ("主世界骑战", [(0, .45)], 2),
+    "inside": ("洞天骑战", [(0, .45), (4, 1)], 2),
+    "domain": ("模型与领域", [(0, 1)]),
+    "legacy": ("驻地遗产", [(0, .68)]),
+}
+
+style = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1536
+PlayResY: 944
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Title,Noto Sans CJK SC,46,&H00E9F5FF,&H0,&H0,&H0,-1,0,0,0,100,100,1,0,1,0,0,4,0,0,0,1
+Style: Detail,Noto Sans CJK SC,38,&H00E2E9EC,&H0,&H0,&H0,0,0,0,0,100,100,0,0,1,0,0,4,0,0,0,1
+Style: Series,Noto Sans CJK SC,29,&H008AC6E9,&H0,&H0,&H0,-1,0,0,0,100,100,2,0,1,0,0,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def clock(t):
+    h, rest = divmod(round(t * 100), 360000)
+    m, rest = divmod(rest, 6000)
+    return f"{h}:{m:02d}:{rest / 100:05.2f}"
+
+
+def shot(folder, name, work):
+    label, widths, *replay = scenes[name]
+    result = json.loads((folder / f"{name}.json").read_text())
+    assert result["ok"], name
+    movie = Path(result["folder"]) / "battle.mp4"
+    length = float(subprocess.check_output(["ffprobe", "-loglevel", "error", "-show_entries",
+        "format=duration", "-of", "csv=p=0", movie]))
+    marks = result["marks"]
+    marks[0]["at"] = 0
+    starts = [m["at"] for m in marks] + [length]
+    parts, captions = [], []
+    offset = 0
+
+    def note(start, end, title, line):
+        for kind, x, y, text in (("Series", 48, 851, "魔法与骑士  /  " + label),
+                                ("Title", 48, 901, title), ("Detail", 440, 880, line)):
+            text = text.replace("{", "（").replace("}", "）")
+            captions.append(f"Dialogue: 0,{clock(start)},{clock(end)},{kind},,0,0,0,,{{\\pos({x},{y})}}{text}\n")
+
+    for i, m in enumerate(marks):
+        a, b = starts[i:i + 2]
+        width = [w for j, w in widths if j <= i][-1]
+        def segment(s, e, speed=1):
+            parts.append(f"[0:v]trim=start={s}:end={e},setpts=(PTS-STARTPTS)*{speed},"
+                         f"crop=trunc(iw*{width}/2)*2:trunc(ih*{width}/2)*2,"
+                         f"scale=1536:818:flags=neighbor,setsar=1,fps=30[v{len(parts)}]")
+        note(a + offset, b + offset, m["title"], m["line"])
+        segment(a, b)
+        if i in replay:
+            segment(a, b, 2)
+            note(b + offset, 2*b - a + offset, "冲锋回放", "半速回看  ·  蓄势、接触与收势")
+            offset += b - a
+
+    (work / "text.ass").write_text(style + "".join(captions))
+    streams = "".join(f"[v{i}]" for i in range(len(parts)))
+    parts.append(f"{streams}concat=n={len(parts)}:v=1:a=0,pad=1536:944:0:0:color=0x101c26,"
+                 "drawbox=x=0:y=818:w=iw:h=3:c=0x5ba99b:t=fill,"
+                 "drawbox=x=398:y=846:w=2:h=68:c=0x486070:t=fill,ass=text.ass[out]")
+    out = work / f"{name}.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-filter_complex_threads", "3",
+        "-i", movie, "-filter_complex", ";".join(parts), "-map", "[out]", "-c:v", "libx264",
+        "-pix_fmt", "yuv420p", "-threads", "5", "-crf", "16", "-preset", "veryfast",
+        "-r", "30", "-movflags", "+faststart", out], cwd=work, check=True)
+    print(name, round(length + offset, 1), flush=True)
+    return out
+
+
+def join(work, paths, out):
+    (work / "pieces.txt").write_text("".join(f"file '{p.name}'\n" for p in paths))
+    markers = [";FFMETADATA1"]
+    start = 0
+    for path in paths:
+        length = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+            "format=duration", "-of", "csv=p=0", path]))
+        end = start + round(length * 1000)
+        markers += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={start}", f"END={end}",
+                    "title=" + scenes[path.stem][0]]
+        start = end
+    (work / "chapters.txt").write_text("\n".join(markers) + "\n")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", "pieces.txt",
+        "-f", "ffmetadata", "-i", "chapters.txt", "-map", "0:v:0", "-map_chapters", "1",
+        "-c", "copy", "-movflags", "+faststart", out], cwd=work, check=True)
+
+
+if __name__ == "__main__":
+    folder, destination = [Path(p).resolve() for p in sys.argv[1:3]]
+    destination.mkdir(parents=True, exist_ok=True)
+    groups = [
+        ("01-模型与魔网", "growth study research passage"),
+        ("02-传承与学院", "books admissions council"),
+        ("03-誓言与骑战", "oath cavalry inside"),
+        ("04-领域与遗产", "domain legacy"),
+    ]
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        work = Path(tmp)
+        all_shots = []
+        for title, names in groups:
+            paths = [shot(folder, name, work) for name in names.split()]
+            join(work, paths, destination / (title + ".mp4"))
+            all_shots.extend(paths)
+        join(work, all_shots, destination / "魔法与骑士-实机合集.mp4")

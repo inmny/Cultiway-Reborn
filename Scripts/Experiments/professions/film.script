@@ -1,0 +1,176 @@
+var marks = new List<object>();
+string folder = null;
+float stamp = 0;
+var hud=new List<Canvas>();
+void Clean()
+{
+    foreach(var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
+        if(c.enabled){c.enabled=false;hud.Add(c);}
+}
+void Restore()
+{
+    foreach(var c in hud) if(c!=null)c.enabled=true;
+    hud.Clear();
+}
+try
+{
+    var asm = typeof(Cultisyses).Assembly;
+    Type Kind(string name) => asm.GetType("Cultiway.Content." + name,true);
+    object Invoke(string name,string fn,params object[] args)=>AccessTools.Method(Kind(name),fn).Invoke(null,args);
+    object Read(object value,string key) => value.GetType().GetField(key,AccessTools.all)?.GetValue(value) ??
+        value.GetType().GetProperty(key,AccessTools.all)?.GetValue(value);
+    object Call(object value,string fn,params object[] args)=>AccessTools.Method(value.GetType(),fn).Invoke(value,args);
+    object Society(string name)=>AccessTools.Field(Kind("Society"),name).GetValue(null);
+    object Component(Entity entity,string name)
+    {
+        var type=Kind(name);
+        var method=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent" && m.IsGenericMethod && m.GetParameters().Length==1);
+        object[] args={null};
+        return (bool)method.MakeGenericMethod(type).Invoke(entity,args)?args[0]:null;
+    }
+    async Task Frames(int n=3){for(int i=0;i<n;i++)await Game.NextFrame();}
+    async Task Hold(double duration)
+    {
+        double until=Time.realtimeSinceStartupAsDouble+duration;
+        await Game.WaitUntil(()=>Time.realtimeSinceStartupAsDouble>=until,1400);
+    }
+    async Task Play(double seconds)
+    {
+        Config.paused=false;
+        var until=World.world.getCurWorldTime()+seconds;
+        await Game.WaitUntil(()=>World.world.getCurWorldTime()>=until,1500);
+        Config.paused=true;
+    }
+    void Mark(string title,string line)
+    {
+        marks.Add(new {at=Time.realtimeSinceStartup-stamp,title,line,world=World.world.getCurWorldTime()});
+    }
+    void Begin()
+    {
+        stamp=Time.realtimeSinceStartup;
+        folder=PixelFxExport.Begin("__CASE__",59,24,@"__FOLDER__/film");
+    }
+    await Load(@"__SOURCE__");
+    Config.setWorldSpeed("x1",false);
+    LocalizedTextManager.instance.setLanguage("cz");
+    ScrollWindow.hideAllEvent(false);
+    World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow();
+    Config.ui_main_hidden=true;
+    await Frames(7);
+    var map=World.world;
+    var cities=map.cities.list.Where(c=>c.isAlive()).OrderByDescending(c=>c.units.Count).ToArray();
+    var town=cities[0];
+    WorldTile Tile(int x,int y)=>map.GetTileSimple(x,y);
+    void Aim(float x,float y,float zoom)
+    {
+        var cam=map.camera;
+        cam.transform.position=new Vector3(x,y,cam.transform.position.z);
+        MoveCamera.instance.forceZoom(zoom);
+        cam.orthographicSize=zoom;
+        map.setZoomOrthographic(zoom);
+    }
+    void Plain(int x,int y,int width=18,int height=12)
+    {
+        for(int j=y-height;j<=y+height;++j)
+        for(int i=x-width;i<=x+width;++i)
+        {
+            var tile=Tile(i,j);
+            if(tile.building!=null)tile.building.removeBuildingFinal();
+            tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+        }
+    }
+    void Stand(Actor unit,int x,int y)
+    {
+        unit.cancelAllBeh();unit.clearAttackTarget();unit.stopMovement();unit.stopForce();
+        unit.setCurrentTilePosition(Tile(x,y));unit.updatePos();
+    }
+    Actor Person(string name,int x,int y,string species="human")
+    {
+        var actor=map.units.createNewUnit(species,Tile(x,y),pAdultAge:true,pSpawnWithItems:false);
+        actor.setName(name);actor.addTrait("super_health");
+        map.units.checkContainer();actor.finishScale(); Stand(actor,x,y);
+        actor.updateStats();return actor;
+    }
+    void Equip(Actor actor,string id)
+    {
+        if(actor.hasWeapon())actor.equipment.weapon.takeAwayItem();
+        if(id!=null)actor.equipment.setItem(map.items.generateItem(AssetManager.items.get(id),pTries:0,pActor:actor),actor);
+        actor.setStatsDirty();actor.updateStats();
+    }
+    void Rank(Actor actor,int mage,int knight)
+    {
+        var ae=actor.GetExtend();
+        if(ae.HasCultisys<Xian>())ae.E.RemoveComponent<Xian>();
+        if(mage>=0)
+        {
+            if(!ae.HasCultisys<Magic>())ae.NewCultisys(Cultisyses.Magic);
+            Cultisyses.Magic.GrantToRealm(ae,mage);
+        }
+        else if(ae.HasCultisys<Magic>())ae.E.RemoveComponent<Magic>();
+        if(knight>=0)
+        {
+            if(!ae.HasCultisys<Knight>())ae.NewCultisys(Cultisyses.Knight);
+            Cultisyses.Knight.GrantToRealm(ae,knight);
+        }
+        else if(ae.HasCultisys<Knight>())ae.E.RemoveComponent<Knight>();
+        ae.MarkCultiwayStatsDirty();actor.updateStats();actor.setMana(actor.getMaxMana());
+        if(knight>=0)ae.GetCultisys<Knight>().vigor=actor.stats[BaseStatses.MaxVigor.id];
+    }
+    Entity Learn(ActorExtend ae,string id)
+    {
+        var skill=(Entity)Invoke("Combat.SkillV4.LearnedSpellV4Abilities","CreateMagicRecipe",id,ae.Base);
+        Check(SkillOwnershipService.Learn(ae,skill)==SkillOwnershipResult.Added,"学习 "+id);
+        MagicKnowledgeService.Synchronize(ae);
+        return skill;
+    }
+    void Observed(ActorExtend ae,Entity skill,SpellEventKind kind,int count)
+    {
+        for(int i=0;i<count;i++)
+        {
+            MagicSpellProgressionService.RecordCompletedCast(ae,skill,1,SkillCastFundingSource.CasterResources);
+            Invoke("Experience","Observe",ae,skill,new SpellEvent(kind,ae.Base.current_position,0,1),0L);
+        }
+    }
+    object workshop(string method,params object[] args)=>Invoke("Crafting.MaterialWorkshop",method,args);
+    Entity Material(ActorExtend who,string name,ItemShapeAsset shape,MaterialLot lot)
+    {
+        var material=SpecialItemUtils.StartBuild(shape,map.getCurWorldTime(),who.Base.getName())
+            .AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new EntityName(name)).Build();
+        who.AddSpecialItem(material);
+        return material;
+    }
+    var holdStats=new BaseStats();holdStats.addTag("frozen_ai");
+    var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ApprenticesFilm") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ApprenticesFilm").SetStats(holdStats).SetDuration(500f).Build();
+    void Freeze(Actor a)
+    {
+        CombatStatusEffects.ApplyStatus(a,hold,500f,a);
+        a.cancelAllBeh();a.attack_timer=999;a.stopMovement();a.stopForce();a.updateStats();
+    }
+    WindowNewCreatureInfo info=null;
+    Button ButtonOf(string key)=>info.GetComponentsInChildren<Button>(false).First(b=>b.name==key);
+    async Task Show(Actor actor)
+    {
+        Config.ui_main_hidden=false;
+        SelectedUnit.select(actor);WindowNewCreatureInfo.Show();await Frames(19);
+        info=(WindowNewCreatureInfo)AccessTools.Field(typeof(WindowNewCreatureInfo),"_instance").GetValue(null);
+    }
+    async Task Hide()
+    {
+        ScrollWindow.hideAllEvent(false);await Frames(16);Config.ui_main_hidden=true;
+    }
+    var worlds=AccessTools.Property(typeof(Cultiway.ModClass),"SubWorldManager").GetValue(Cultiway.ModClass.I);
+    //__ACTION__
+    PixelFxExport.End();
+    Restore();
+    await Game.WaitUntil(()=>!PixelFxExport.Recording,3000);
+    Check(PixelFxExport.LastError==null,PixelFxExport.LastError);
+    return new{ok=true,folder,marks};
+}
+catch(Exception ex)
+{
+    Restore();
+    if(PixelFxExport.Recording)PixelFxExport.End();
+    await Game.WaitUntil(()=>!PixelFxExport.Recording,3000);
+    return new {ok=false,folder,marks,error=ex.ToString()};
+}
