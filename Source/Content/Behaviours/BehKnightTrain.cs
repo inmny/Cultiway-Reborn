@@ -41,7 +41,7 @@ public class BehKnightTrain : BehCityActor
             CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
         }
 
-        Society.Order.Lesson(ae);
+        bool training = knight.vigor < maxVigor - 0.1f;
         var skillSystemsEnabled = GeneralSettings.EnableSkillSystems;
         var weaponResolved = KnightTechniqueAccessService.TryResolveWeapon(
             ae, out Item weapon, out EquipmentAsset weaponAsset);
@@ -51,12 +51,15 @@ public class BehKnightTrain : BehCityActor
             foreach (var style in KnightStyles.TrainingStyles)
             {
                 if (!style.MatchesEquipment(ae, weapon, weaponAsset)) continue;
+                if (knight.level >= 1 && knight.breath.Exercises == 0 && knight.breath.Tempo == 0 && knight.breath.Guard == 0)
+                    foreach (var form in KnightTechniqueCatalog.GetByStyle(style))
+                        if (form.MinimumKnightLevel <= knight.level) knight.breath.Exercise(form);
                 KnightStyleMasteryService.Master(ae, style);
                 KnightTechniqueSkills.LearnStyle(ae, style);
             }
         }
 
-        var result = knight.vigor < maxVigor - 0.1f ? BehResult.RestartTask : BehResult.Continue;
-        return result;
+        Society.Order.Lesson(ae);
+        return training ? BehResult.RestartTask : BehResult.Continue;
     }
 }

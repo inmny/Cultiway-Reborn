@@ -52,8 +52,6 @@ public static class MasterApprenticeTools
     public static bool CanRecruit(this ActorExtend master, ActorExtend apprentice, MasterApprenticeTypeAsset type = null)
     {
         type ??= MasterApprenticeTypes.Nominal;
-        if (apprentice != null && ProfessionalMentor(master, apprentice))
-            return !apprentice.HasMaster() && apprentice.Base.isAlive() && CanRecruitForSectContext(master, apprentice);
         if (!master.CanRecruit()) return false;
         if (apprentice == null || apprentice.Base == null || apprentice.Base.isRekt()) return false;
         if (apprentice.HasMaster()) return false;
@@ -61,21 +59,25 @@ public static class MasterApprenticeTools
         return CanRecruitForSectContext(master, apprentice);
     }
     
-    /// <summary>
-    /// 获取最大弟子数量
-    /// </summary>
-    private static bool ProfessionalMentor(ActorExtend master, ActorExtend pupil)
+    /// <summary>仅限同一体系实际授课后的拜师机会，不能借另一体系绕过收徒要求。</summary>
+    private static bool ProfessionalMentor(ActorExtend master, ActorExtend pupil, string path)
     {
-        if (master == pupil || master.GetMaster() == pupil.Base ||
+        if (master == pupil || pupil.HasMaster() || master.GetMaster() == pupil.Base ||
             master.TryGetComponent(out MasterApprenticeState state) && state.ApprenticeCount >= master.GetMaxApprenticeCount()) return false;
-        return Senior(nameof(Knight)) || Senior(nameof(Magic));
-        bool Senior(string path)
-        {
-            int rank = Knowledge.Scholarship.RankIn(master, path), junior = Knowledge.Scholarship.RankIn(pupil, path);
-            return rank >= 3 && junior >= 0 && rank > junior;
-        }
+        int rank = Knowledge.Scholarship.RankIn(master, path), junior = Knowledge.Scholarship.RankIn(pupil, path);
+        return rank >= 3 && junior >= 0 && rank > junior && CanRecruitForSectContext(master, pupil);
     }
 
+    /// <summary>职业师承追上本门老师时出师。授予不会代替自然成长。</summary>
+    internal static void Graduation(Core.Progression.ProgressionCommittedEvent promotion)
+    {
+        var pupil = promotion.Actor;
+        if (promotion.Mode != Core.Progression.ProgressionMode.Natural || promotion.ToLevel <= promotion.FromLevel ||
+            !pupil.HasMaster() || pupil.GetMasterRelation().Discipline != promotion.Cultisys.id) return;
+        pupil.TryGraduate();
+    }
+
+    /// <summary>沿用一份师徒名额。</summary>
     public static int GetMaxApprenticeCount(this ActorExtend ae)
     {
         int professional = System.Math.Max(Knowledge.Scholarship.RankIn(ae, nameof(Knight)), Knowledge.Scholarship.RankIn(ae, nameof(Magic)));
@@ -97,8 +99,13 @@ public static class MasterApprenticeTools
     [Hotfixable]
     public static bool TryRecruit(this ActorExtend master, ActorExtend apprentice, MasterApprenticeTypeAsset type = null)
     {
+        return Recruit(master, apprentice, type, null);
+    }
+
+    internal static bool Recruit(ActorExtend master, ActorExtend apprentice, MasterApprenticeTypeAsset type, string path)
+    {
         type ??= MasterApprenticeTypes.Nominal;
-        if (!master.CanRecruit(apprentice, type))
+        if (path == null ? !master.CanRecruit(apprentice, type) : !ProfessionalMentor(master, apprentice, path))
         {
             SectVerifyLog.Log("RecruitApprenticeBlocked", $"master={SectVerifyLog.Actor(master.Base)} apprentice={SectVerifyLog.Actor(apprentice?.Base)} relation={SectVerifyLog.Relation(type)} reason=not_qualified masterSect={SectVerifyLog.Sect(master.sect)} apprenticeSect={SectVerifyLog.Sect(apprentice?.sect)}");
             return false;
@@ -112,6 +119,7 @@ public static class MasterApprenticeTools
         apprentice.E.AddRelation(new MasterApprenticeRelation
         {
             Master = master.E,
+            Discipline = path,
             RelationTypeId = type.id,
             Intimacy = 0,
             ApprenticeTime = (float)World.world.getCurWorldTime(),
@@ -186,16 +194,18 @@ public static class MasterApprenticeTools
         // 检查出师条件
         // 1. 境界达到师傅境界
         // 2. 或功法掌握达到100%
-        bool canGraduate = false;
+        bool canGraduate = relation.Discipline != null &&
+            Knowledge.Scholarship.RankIn(ae, relation.Discipline) >= 0 &&
+            Knowledge.Scholarship.RankIn(ae, relation.Discipline) >= Knowledge.Scholarship.RankIn(master.GetExtend(), relation.Discipline);
         
-        if (ae.HasCultisys<Xian>() && master.GetExtend().HasCultisys<Xian>())
+        if (relation.Discipline == null && ae.HasCultisys<Xian>() && master.GetExtend().HasCultisys<Xian>())
         {
             ref var apprenticeXian = ref ae.GetCultisys<Xian>();
             ref var masterXian = ref master.GetExtend().GetCultisys<Xian>();
             canGraduate = apprenticeXian.level >= masterXian.level;
         }
         
-        if (!canGraduate)
+        if (relation.Discipline == null && !canGraduate)
         {
             canGraduate = ae.GetMainCultibookMastery() >= 100;
         }

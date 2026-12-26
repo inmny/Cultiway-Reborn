@@ -208,7 +208,9 @@ internal class Manager
         VillageMilitary.VillageMilitaryService.Init();
         KnightCombatTriggers.Init();
         KnightBloodline.Init();
+        Core.Progression.ProgressionLifecycle.RegisterCommitted(Extensions.MasterApprenticeTools.Graduation);
         Core.SubWorlds.SubWorldManager.Arrived += MagicWebManager.Arrived;
+        Core.SubWorlds.SubWorldManager.Arrived += RidingSystem.Depart;
         KnightForge.Init();
         YuanyingPossessionService.Init();
         Train.Init();

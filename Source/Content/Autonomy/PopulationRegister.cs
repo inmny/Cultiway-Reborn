@@ -463,7 +463,7 @@ internal static partial class PopulationRegister
         var tile = city.getTile();
         if (tile == null || !tile.Type.ground || tile.isOnFire() || tile.Type.block) return false;
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
-        var row = census.Residents.Find(r => r.People > 0 && r.Wounds == 0 && r.Wakan == 0 && year - r.Year >= r.Adult && year - r.Year < r.Lifespan);
+        var row = census.Residents.Find(r => r.People > 0 && r.Wounds == 0 && r.Wakan == 0 && r.Study == 0 && year - r.Year >= r.Adult && year - r.Year < r.Lifespan);
         if (row == null || AssetManager.actor_library.get(row.Species) == null) return false;
         return Admit(city, census, row, tile, Activation.Employment) != null;
     }
@@ -523,6 +523,11 @@ internal static partial class PopulationRegister
         finally { actor.data.set(RecordKey, ticket); }
         row.Sections = null;
         row.Wakan = 0;
+        if (row.Discipline != null && row.Study >= 6)
+        {
+            row.Study = 0;
+            row.Discipline = null;
+        }
         row.ArchivedAt = World.world.getCurWorldTime();
         ScheduleReturn(actor, row);
         try { WorldObjectSaveService.Suspend(extension); }

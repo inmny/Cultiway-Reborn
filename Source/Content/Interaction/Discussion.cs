@@ -160,7 +160,7 @@ internal sealed class Discussion(Host host, Actor a, Actor b, Intent purpose, Ch
             Result = changed ? known ? "Improved" : "Learned" : "Heard";
             if (changed && !disciple && PathOf(page) != nameof(Components.Xian) &&
                 RankIn(Teacher.GetExtend(), PathOf(page)) >= 3 && !person.HasMaster())
-                Teacher.GetExtend().TryRecruit(person);
+                MasterApprenticeTools.Recruit(Teacher.GetExtend(), person, null, PathOf(page));
 
         }
         person.E.AddComponent(memory);

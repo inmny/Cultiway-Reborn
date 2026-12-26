@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Content.Components;
-using Cultiway.Content.KnightCombat;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Friflo.Engine.ECS;

@@ -26,6 +26,20 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 {
     private readonly List<Entity> ended = new();
     private const string Trust = "cw.bond.trust";
+    internal static void Depart(Actor person)
+    {
+        if (person?.data == null || !person.TryGetExtend(out var owner)) return;
+        if (owner.HasComponent<Riding>()) Dismount(owner);
+        if (SpiritBond.Other(person) is { } peer && peer.TryGetExtend(out var partner) && partner.HasComponent<Riding>())
+            Dismount(partner);
+    }
+
+    private static void Dismount(ActorExtend owner)
+    {
+        owner.E.RemoveComponent<Riding>();
+        owner.MarkCultiwayStatsDirty();
+    }
+
 
     internal static void Fed(Actor keeper, Actor animal)
     {
@@ -107,8 +121,8 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         });
         foreach (var e in ended)
         {
-            e.RemoveComponent<Riding>();
-            e.GetComponent<ActorBinder>().Actor?.GetExtend().MarkCultiwayStatsDirty();
+            if (e.GetComponent<ActorBinder>().Actor is { } person) Dismount(person.GetExtend());
+            else e.RemoveComponent<Riding>();
         }
         ended.Clear();
     }
@@ -123,7 +137,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         ref var ride = ref owner.GetComponent<Riding>();
         Vector2 offset = target.Base.current_position - rider.current_position;
         if (offset.sqrMagnitude > 12 || Vector2.Dot(ride.Heading, offset.normalized) < .65f ||
-            ride.Charge < 1 || SpiritBond.Other(rider)?.id != ride.Companion) return;
+            ride.Charge < 1 || SpiritBond.Other(rider) is not { } mount || mount.id != ride.Companion || !Grounded(mount)) return;
         damage *= 1 + ride.Charge * .08f;
         ride.Charge = 0;
     }

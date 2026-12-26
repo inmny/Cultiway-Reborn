@@ -30,7 +30,7 @@ internal sealed class Domains : BaseSystem
     {
         strength = 1;
         if (actor.TryGetComponent(out Magic mage) && mage.level >= 7 && !string.IsNullOrEmpty(mage.core) &&
-            actor.Base.getMana() > 0)
+            actor.Base.getMana() >= 16)
         {
             strength = 1 + (mage.level - 6) * .35f;
             return SkillCastResources.Mana.id;
@@ -104,8 +104,13 @@ internal sealed class Domains : BaseSystem
             using var bill = ConstructionResources.TryBegin(owner, channel, spell.Cost * strength);
             if (bill == null) return false;
             var field = basis.Copy();
-            field.Size *= strength;
-            field.ConstructedBarrier = basis.Contact.Barrier * strength;
+            // 发力方向相同但布置方式不同。方阵侧重护住正面，魔力分散布在外围。
+            bool surround = channel == SkillCastResources.Mana.id;
+            field.Count = surround ? 4 : 2;
+            field.Layout = surround ? SpellLayout.Ring : SpellLayout.Line;
+            field.Spacing = surround ? 1.8f : 3.2f;
+            field.Size *= strength / Mathf.Sqrt(field.Count);
+            field.ConstructedBarrier = basis.Contact.Barrier * strength / field.Count;
             field.Duration *= strength;
             var identity = actor.data;
             bool Present() => actor.data == identity && actor.isAlive() && !CombatControl.BlocksCast(actor) &&

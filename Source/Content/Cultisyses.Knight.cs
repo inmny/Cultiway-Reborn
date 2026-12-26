@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
@@ -32,6 +33,7 @@ public partial class Cultisyses
         {
             if (!ae.TryGetComponent(out Knight knight)) return;
             stats.mergeStats(Knight.LevelAccumBaseStats[knight.CurrLevel]);
+            KnightGraduation.Apply(knight, stats);
             if (ae.TryGetComponent(out Riding ride)) stats[strings.S.speed] += ride.Pace;
         });
 
@@ -64,12 +66,14 @@ public partial class Cultisyses
         {
             var pledge = knight.oath;
             var values = System.Enum.GetValues(typeof(Commitment.Duty));
-            var duties = System.Linq.Enumerable.Where(System.Linq.Enumerable.Cast<Commitment.Duty>(values),
+            var duties = values.Cast<Commitment.Duty>().Where(
                 x => x != Commitment.Duty.None && (pledge.Promise & x) != 0);
             lines.Add(new CultisysDisplayLine("Cultiway.Oath.Label", pledge.Broken
                 ? string.Format("Cultiway.Oath.Broken".Localize(), pledge.Reparation)
-                : string.Join(" · ", System.Linq.Enumerable.Select(duties, x => ("Cultiway.Oath." + x).Localize())) + $" {pledge.Resolve}/12"));
+                : string.Join(" · ", duties.Select(x => ("Cultiway.Oath." + x).Localize())) + $" {pledge.Resolve}/12"));
         }
+        if (Armament.Read(actor.Base, Armament.Form) is > 0 and var form)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Armament", $"{form}/100"));
         if (knight.confidence > 0 && KnightCombat.KnightTechniqueCatalog.TryGet(knight.signature, out var signature))
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Signature", signature.ResolveName()));
         if (knight.breath.Exercises > 0)
@@ -134,6 +138,16 @@ public partial class Cultisyses
     private static bool TryAcquireKnight(ActorExtend ae)
     {
         return false;
+    }
+
+    /// <summary>个人服役和团训结业共用实际觉醒入口，不可跨越种族或仙道互斥。</summary>
+    internal static bool AwakenKnight(ActorExtend owner)
+    {
+        if (owner.HasCultisys<Xian>() || owner.HasCultisys<Knight>() ||
+            !GetAvailableCultisysIds(owner).Contains(nameof(Knight))) return false;
+        owner.NewCultisys(Knight);
+        ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Knight.id, owner, ref owner.GetCultisys<Knight>());
+        return true;
     }
 
     /// <summary>斗气达到预突破比例时认为接近突破（供调度查询）。</summary>

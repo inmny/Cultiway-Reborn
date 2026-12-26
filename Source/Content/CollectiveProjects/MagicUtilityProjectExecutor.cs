@@ -291,6 +291,7 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         if (pending.Payload.ConfirmedWorldChange == true && World.world.units.get(actorId) is { } worker &&
             worker.TryGetExtend(out var owner))
         {
+            Society.Academy.Supply(owner);
             Society.Academy.Contribute(owner, 2);
             Knowledge.Scholarship.Credit(owner, nameof(Components.Magic), 2);
         }

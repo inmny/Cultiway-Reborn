@@ -16,6 +16,8 @@ public struct MasterApprenticeRelation : ILinkRelation
     /// 关系类型资产 id
     /// </summary>
     public string RelationTypeId;
+    /// <summary>结成师承时实际传授的体系，旧式师承沿用原来的出师条件。</summary>
+    public string Discipline;
     
     /// <summary>
     /// 亲密度 (0-100)

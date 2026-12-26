@@ -132,14 +132,32 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>已入学者优先。按编号归并候选，只保留每个成员段下一人，不为全城创建个人计划。</summary>
-    private static void Teach(City city, Census book, Work[] tasks, Actor tutor, int students, ref int available, ref int places)
+    private static void Teach(City city, Census book, Work[] tasks, Actor tutor, int students, ref int available, ref int places, bool safe)
     {
+        if (!safe) students = 0;
+        // 沿用同一份按编号归并的候选。每个驻地每月最多接两人，不挤占已经结业的人。
+        var offerings = new List<(Society School, Actor Teacher, int Seats)>(3);
+        if (students > 0) offerings.Add((null, tutor, students));
+        void Offer(Society school)
+        {
+            if (school.Instructor(city) is { } lecturer)
+            {
+                offerings.Add((school, lecturer, 2));
+                students += 2;
+            }
+        }
+        if (safe)
+        {
+            Offer(Society.Academy);
+            Offer(Society.Order);
+        }
+        int year = WorldCalendar.Year(World.world.getCurWorldTime());
         var candidates = new SortedSet<(bool Starting, long Id, int Row, long End)>();
         for (int i = 0; i < tasks.Length; i++)
         {
             var row = book.Residents[i];
             if (row.Wounds > 0 && row.Shortfall == 0 && row.Level > 0) row.Wounds = Math.Max(0, row.Wounds - 15);
-            if (students <= 0 || row.HasDeadline || row.Shortfall > 0 || row.Wounds > 0 || row.Identity != null) continue;
+            if (students <= 0 || row.HasDeadline || row.Shortfall > 0 || row.Wounds > 0 || row.Identity != null && row.Discipline == null) continue;
             if (row.Study > 0 || row.Wakan > 0)
             {
                 candidates.Add((false, row.IdAt(0), i, 0));
@@ -167,8 +185,33 @@ internal static partial class PopulationRegister
             if (candidate.Starting && available <= 0) break;
             candidates.Remove(candidate);
             var row = book.Residents[candidate.Row];
-            float paid = Combat.SkillV4.SpiritFlow.Take(tutor.current_tile.tile_id, 1f, surplus: false);
-            if (paid <= 0) break;
+            if (row.Study >= 6 && places == 0 && (row.Discipline != null || row.Wakan >= 4)) continue;
+            Actor teacher = null;
+            float paid = 0;
+            string study = row.Discipline;
+            for (int j = 0; j < offerings.Count; j++)
+            {
+                int index = (int)(((ulong)candidate.Id + (uint)j) % (uint)offerings.Count);
+                var (school, instructor, seats) = offerings[index];
+                if (seats == 0 || !candidate.Starting && school?.Discipline != row.Discipline) continue;
+                if (school != null)
+                {
+                    var species = AssetManager.actor_library.get(row.Species);
+                    if (species == null || !species.GetExtend<ActorAssetExtend>().available_cultisys_ids.Contains(school.Discipline) ||
+                        school == Society.Order && year - row.Year < row.Adult) continue;
+                    if (row.Study < 6 && !school.Spend(city)) continue;
+                    study = school.Discipline;
+                }
+                else
+                {
+                    paid = Combat.SkillV4.SpiritFlow.Take(instructor.current_tile.tile_id, 1f, surplus: false);
+                    if (paid <= 0) continue;
+                }
+                offerings[index] = (school, instructor, seats - 1);
+                teacher = instructor;
+                break;
+            }
+            if (teacher == null) continue;
             if (row.People > 1)
             {
                 row = row.TakePerson(candidate.Id);
@@ -183,10 +226,11 @@ internal static partial class PopulationRegister
                 if (next < candidate.End) candidates.Add((true, next, candidate.Row, candidate.End));
             }
             students--;
-            row.Study++;
+            row.Discipline = study;
+            if (study == null || row.Study < 6) row.Study++;
             row.Wakan += paid;
-            if (row.Study < 6 || row.Wakan < 4 || places <= 0) continue;
-            pendingAdmissions.Add((row, tutor));
+            if (row.Study < 6 || study == null && row.Wakan < 4 || places <= 0) continue;
+            pendingAdmissions.Add((row, teacher));
             places--;
         }
     }
@@ -248,7 +292,7 @@ internal static partial class PopulationRegister
         int available = Math.Max(0, PersonalQuota(city) - book.Studying);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
         var babies = Families(book, tasks, room, year);
-        Teach(city, book, tasks, tutor, safe ? students : 0, ref available, ref places);
+        Teach(city, book, tasks, tutor, students, ref available, ref places, safe);
         if (babies.Count == 0) return;
         // 同年同源合并生活条件。父母编号按出生段保留，已分出的个人不再并回。
         var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();
@@ -328,7 +372,13 @@ internal static partial class PopulationRegister
         {
             Actor pupil = Admit(city, book, admission.Person, admission.Tutor?.current_tile ?? city.getTile(), Activation.Permanent, defer: true);
             if (pupil == null || admission.Tutor == null) continue;
-            admission.Tutor.GetExtend().TryRecruit(pupil.GetExtend());
+            if (admission.Person.Discipline is { } path)
+            {
+                if (Knowledge.Scholarship.RankIn(pupil.GetExtend(), path) < 0) continue;
+                Society.For(path)?.Visit(pupil.GetExtend());
+                MasterApprenticeTools.Recruit(admission.Tutor.GetExtend(), pupil.GetExtend(), null, path);
+            }
+            else admission.Tutor.GetExtend().TryRecruit(pupil.GetExtend());
             book.Graduated++;
         }
         pendingAdmissions.Clear();

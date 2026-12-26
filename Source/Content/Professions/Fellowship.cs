@@ -56,7 +56,9 @@ internal sealed class Society(string path)
     }
     private City Seat(Kingdom country)
     {
-        var city = World.world.cities.get(Key(country, seat));
+        var id = Key(country, seat);
+        if (id <= 0) return null;
+        var city = World.world.cities.get(id);
         return city != null && city.isAlive() && city.kingdom == country ? city : null;
     }
 
@@ -88,15 +90,19 @@ internal sealed class Society(string path)
     {
         var actor = owner.Base;
         var country = actor.kingdom;
-        if (country?.data == null || actor.city == null || actor.city.kingdom != country || actor.isBaby() ||
+        if (country?.data == null || actor.city == null || actor.city.kingdom != country || actor.isBaby() || !actor.isAlive() ||
             ModClass.I.SubWorldManager.IsAway(actor)) return;
         int rank = Scholarship.RankIn(owner, path);
         if (rank < 0) return;
         var roll = Roll(owner);
         long quarter = 1 + WorldCalendar.MonthIndex(World.world.getCurWorldTime()) / 3;
-        if (roll.Reviewed == quarter && roll.Nation == country.id) return;
+        if (roll.Reviewed == quarter && roll.Nation == country.id && roll.Generation == Number(country, charter)) return;
         int generation = Number(country, charter);
-        if (generation > 0 && Seat(country) == null) country.data.set(seat, actor.city.id);
+        if (generation > 0 && Seat(country) == null)
+        {
+            country.data.set(seat, actor.city.id);
+            country.data.set(reserve, 0);
+        }
         var chief = Candidate(country, head);
         if (chief == null)
         {
@@ -131,11 +137,44 @@ internal sealed class Society(string path)
     /// <summary>真实授课、入藏和任务产生贡献。调动国家后不能动用原驻地公产。</summary>
     internal void Contribute(ActorExtend owner, int amount)
     {
-        if (Office(owner) == null || ModClass.I.SubWorldManager.IsAway(owner.Base)) return;
+        if (Office(owner) == null || ModClass.I.SubWorldManager.IsAway(owner.Base) || owner.Base.city?.kingdom != owner.Base.kingdom) return;
         ref var roll = ref Roll(owner);
         roll.Merit = Math.Min(10000, roll.Merit + amount);
         var country = owner.Base.kingdom;
         country.data.set(reserve, Math.Min(1000, Number(country, reserve) + amount));
+    }
+
+    /// <summary>用已有驻地和首席选出实际授课人，避免在城市月结再次扫描全体。</summary>
+    internal Actor Instructor(City city)
+    {
+        var country = city.kingdom;
+        if (country?.data == null || Seat(country) != city) return null;
+        var teacher = Candidate(country, head)?.Base;
+        return teacher?.current_tile?.zone?.city == city && !teacher.isBaby() &&
+            !teacher.has_attack_target && !ModClass.I.SubWorldManager.IsAway(teacher) ? teacher : null;
+    }
+
+    /// <summary>参与本地公共工程的高阶成员可借用驻地储备。只补给已验明发生改变的工程。</summary>
+    internal void Supply(ActorExtend owner)
+    {
+        var actor = owner.Base;
+        if (Scholarship.RankIn(owner, path) < 6 || Office(owner) == null ||
+            actor.current_tile?.zone?.city != actor.city || actor.getMana() >= actor.getMaxMana() ||
+            ModClass.I.SubWorldManager.IsAway(actor) || !Spend(actor.city)) return;
+        actor.restoreMana(Math.Max(1, actor.getMaxMana() / 20));
+    }
+
+    internal string Discipline => path;
+
+    /// <summary>一份教学资源只由一堂课消费。</summary>
+    internal bool Spend(City city)
+    {
+        var country = city?.kingdom;
+        if (country?.data == null || Seat(country) != city) return false;
+        int stock = Number(country, reserve);
+        if (stock <= 0) return false;
+        country.data.set(reserve, stock - 1);
+        return true;
     }
 
     /// <summary>实际操练或冥想时消耗一份教学储备。本地已有藏书才会提供额外课程。</summary>
@@ -145,9 +184,7 @@ internal sealed class Society(string path)
         var country = actor.kingdom;
         if (Office(owner) == null || Seat(country) != actor.city || actor.current_tile?.zone?.city != actor.city ||
             ModClass.I.SubWorldManager.IsAway(actor)) return;
-        int stock = Number(country, reserve);
-        if (stock <= 0) return;
-        country.data.set(reserve, stock - 1);
+        if (!Spend(actor.city)) return;
         Scholarship.Credit(owner, path, 1);
         if (!Cultiway.Const.GeneralSettings.EnableCultibookSystems) return;
         foreach (long id in actor.city.getBooks().Take(8))

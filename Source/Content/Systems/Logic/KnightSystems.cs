@@ -58,9 +58,7 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
         // 结构性变更必须在 query 循环外执行
         for (int i = 0; i < _candidates.Count; i++)
         {
-            var ae = _candidates[i].GetExtend();
-            ae.NewCultisys(Cultisyses.Knight);
-            ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Cultisyses.Knight.id, ae, ref ae.GetCultisys<Knight>());
+            Cultisyses.AwakenKnight(_candidates[i].GetExtend());
         }
         _candidates.Clear();
     }

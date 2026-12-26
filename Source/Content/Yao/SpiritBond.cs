@@ -52,7 +52,7 @@ internal static class SpiritBond
         return BindNearby(keeper, beast, (keeper.current_position - beast.current_position).sqrMagnitude);
     }
 
-    /// <summary>按同一活动空间的实际距离结契，主图与小世界共用支付和双方记录。</summary>
+    /// <summary>具备持续供养能力的人可以尝试结契。</summary>
     private static bool Eligible(ActorExtend owner) => owner.HasCultisys<Xian>() ||
         owner.TryGetComponent(out Knight knight) && knight.level >= 2;
 
@@ -96,6 +96,7 @@ internal static class SpiritBond
     internal static void Release(Actor actor)
     {
         if (actor?.data == null || Id(actor) == 0) return;
+        RidingSystem.Depart(actor);
         Autonomy.People.Relationship(actor, Id(actor), IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper", true);
         var other = World.world.units.get(Id(actor));
         if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);

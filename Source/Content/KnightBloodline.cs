@@ -29,13 +29,13 @@ public static class KnightBloodline
         ActorExtend.RegisterCachedStatsBuilder(ApplyBloodlineBonus);
     }
 
-    /// <summary>骑士突破到 9 级 → 备份血脉 + 触发毕业钩子。</summary>
+    /// <summary>骑士突破到 9 级 → 备份血脉并刷新始祖身体。</summary>
     private static void OnKnightCommitted(ProgressionCommittedEvent evt)
     {
         if (evt.Cultisys != Cultisyses.Knight || evt.Kind != ProgressionKind.Major) return;
         if (evt.ToLevel != KnightSetting.LevelNumber - 1) return; // 到 9 级
         SnapshotAncestor(evt.Actor);
-        KnightGraduation.OnGraduated(evt.Actor); // 毕业钩子（当前空操作，未来接"转入其他体系"）
+        evt.Actor.MarkCultiwayStatsDirty();
     }
 
     private static void SnapshotAncestor(ActorExtend ae)
