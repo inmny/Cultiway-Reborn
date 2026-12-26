@@ -119,7 +119,7 @@ public sealed partial class AbilityMaterial
     private string VisualMatterSurface => followMatter ? Matter.EditedSurface : Matter.Surface;
 
     /// <summary>流层使用主体部件，与它的显示分组选择同一表面。</summary>
-    internal string VisualSurface => Form.Description.Parts.Length == 0 ? SurfaceOverride :
+    internal string VisualSurface =>
         Form.SelectPartSurface(0, SurfaceOverride, VisualMatterSurface, followMatter);
 
     /// <summary>可选显示染色。</summary>
