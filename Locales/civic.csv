@@ -91,3 +91,10 @@ Cultiway.Civic.Duty,轮值人数,Duty roster
 Cultiway.Civic.Sites,地物,Local sites
 Cultiway.Civic.Gather,采集点,Gathering sites
 Cultiway.Civic.Town,村庄 · {0}  ▾,Village · {0}  ▾
+Cultiway.Civic.CityLogistics.Steps,余粮建材|车马调运|到站入仓,Stock|Transport|Delivery
+Cultiway.Civic.CityLogistics.Summary,先留足本地口粮，马车与铁路共用余货和在途清单。,Keep local reserves first. Wagons and trains share supply and transit records.
+Cultiway.Civic.OpenBorders.Steps,本国视野|盟友共享|记入舆图,Sight|Share|Chart
+Cultiway.Civic.OpenBorders.Summary,只分享本国亲见的区域。停止共享后，友方仍保留地形记忆。,Share direct sight only. Friends remember surveyed land when sharing ends.
+Cultiway.Civic.Contacts,已接触 {0} 国,{0} contacts
+Cultiway.Civic.StateConstructionHarvest,收完迁田,Last harvest
+Cultiway.Civic.StateHousingRelocation,迁田中,Relocating

@@ -272,6 +272,9 @@ public sealed partial class WindowRailwayInfo : AbstractWideWindow<WindowRailway
                 Add(shipment.Actor.getName(), CityName(shipment.Freight.SourceCity) + " → " + CityName(shipment.Freight.TargetCity) +
                     "\n" + T("FreightState." + shipment.Freight.State), open: () => Open(shipment.Actor), icon: shipment.Body.SectionFrame(0, 0));
         if (page != 3) return;
+        if (station.city is { } origin)
+            Add(T("Logistics"), T("ManageLinks"), open: () => VillageDuties.WindowVillageDuties.Open(origin, 8),
+                icon: CivicArt.Icon("cart"));
         routePreview.Bind(links);
         long country = station.kingdom?.id ?? 0;
         var targets = World.world.buildings.getSimpleList().Where(b => b.asset == Buildings.TrainStation && b != station && b.isNormal())
@@ -287,7 +290,7 @@ public sealed partial class WindowRailwayInfo : AbstractWideWindow<WindowRailway
             int occupied = RailwayFleetService.Vehicles.Count(v => v.Station == 0 && v.Body.Track.Any(t => inside.Contains(t.tile_id)));
             var bad = link.Tiles.Select(id => World.world.tiles_list[id]).FirstOrDefault(t => !ActorComponents.Train.IsTrackTile(t));
             if (link.State is RailwayLinkState.Repairing or RailwayLinkState.Damaged or RailwayLinkState.Construction)
-                Add(CivicArt.T("Works"), CivicArt.F("WorkDone", link.Cursor, link.Tiles.Length, link.Laid, link.Paid),
+                Add(CivicArt.T("Works"), CivicArt.F("WorkDone", link.Cursor, link.Tiles.Length, link.Laid, link.Paid) + "\n" + F("Paid", link.Paid, link.Budget),
                     bad == null ? null : () => Locate(bad), state: UiControlState.Warning, icon: CivicArt.Icon("build"));
             Add(StationName(a) + " ↔ " + StationName(b), T(link.PlayerDrawn ? "DrawnLine" : "CityLine") + " · " + F("LineValue", T("Line." + link.State), Reason(link.Reason),
                     Math.Max(0, link.Tiles.Length - 1), Seconds((link.Tiles.Length - 1) / TrainConfig.TrackSpeed),

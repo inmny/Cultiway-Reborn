@@ -42,7 +42,9 @@ public sealed class VillageMilitaryPage : MonoBehaviour, IWorldBoundCreatureInfo
             data.Reserves.Contains(actor.id) ? WindowVillageDuties.T("ReserveFree") : WindowVillageDuties.T("None");
         string duty = kind is VillageResidentKind.Manager or VillageResidentKind.Special ? WindowVillageDuties.T("CalendarExempt") :
             WindowVillageDuties.T(VillageDutyService.IsWorkMonth(actor.city) ? "Work" : "Rest");
-        component.summary.text = actor.getName() + "\n" + actor.city.name + "\n\n" +
+        var home = Administration.DistrictSettlement.Home(actor, out _);
+        string residence = home == null ? actor.city.name : data.Districts.Label(actor.city.name, home);
+        component.summary.text = actor.getName() + "\n" + residence + "\n\n" +
             WindowVillageDuties.T("Kind." + kind) + " · " + duty + "\n" +
             WindowVillageDuties.F("MeritValue", MilitaryMeritService.Get(actor)) + "\n" + status + "\n" + WindowVillageDuties.TaskText(actor);
         UiElements.SetButtonLabel(component.open, WindowVillageDuties.T("Title"));

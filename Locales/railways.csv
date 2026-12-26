@@ -159,3 +159,14 @@ cultiway_draw_rails,绘制铁路,Draw railway
 cultiway_draw_rails_description,按住拖动绘制单格铁路。允许拆城墙、平房、植物、树木和矿石，避开水面、山体、农田与重要建筑。从两站左右侧上下居中处连接即可运营；城市造车仍需资源。,Hold and drag to draw track. Walls and basic houses and natural obstacles may be cleared. Avoid water and mountains and farms and major buildings. Join the stations from either side at their vertical midpoint. Cities still pay to build trains.
 cultiway_erase_rails,擦除铁路,Erase railway
 cultiway_erase_rails_description,只擦除铁轨，保留地面与建筑；经过该处的线路撤销，列车等待安全返站。重新绘制或由城市再次连接后恢复运营。,Erase track while preserving terrain and buildings. Affected lines are revoked and trains seek a safe return. Redraw or ask the city to reconnect to resume service.
+Cultiway.Railways.Logistics,城乡交通,Transit
+Cultiway.Railways.ManageLinks,查看商路、架桥，或请城主筹划新线路。,Inspect routes and build bridges or propose a new line.
+Cultiway.Railways.Paid,工程用料已付 {0} / {1} 份,Construction paid {0} / {1}
+cultiway_bridge_Wood,木桥,Wooden bridge
+cultiway_bridge_Stone,石桥,Stone bridge
+cultiway_bridge_Steel,钢桥,Steel bridge
+cultiway_bridge_0,拆桥,Remove bridge
+cultiway_bridge_Wood_description,点选两岸之间的水面。最长四格，桥宽一格。,Click water between two banks. Span 4 and width 1.
+cultiway_bridge_Stone_description,点选两岸之间的水面。最长八格，桥宽两格。,Click water between two banks. Span 8 and width 2.
+cultiway_bridge_Steel_description,点选两岸之间的水面。最长十六格，桥宽三格。,Click water between two banks. Span 16 and width 3.
+cultiway_bridge_0_description,点击桥面拆除整座桥并恢复水面。,Click a bridge to remove it and restore the water.

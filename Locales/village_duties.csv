@@ -147,3 +147,120 @@ Cultiway.Village.Studying,门生 · {0} 人,Students · {0}
 Cultiway.Village.ResidentDetail,{0} 岁 · 编号 {1}\n所在位置 {2} / {3},Age {0} · No. {1}\nLocation {2} / {3}
 Cultiway.Village.Street,查看其中一人 · {0} 岁\n所在位置 {1} / {2},Inspect resident · Age {0}\nLocation {1} / {2}
 Task.Unit.Cultiway.ResidentErrand,处理家务,Household errands
+Cultiway.Village.Districts,辖区,Districts
+Cultiway.Village.Exploration,探索,Survey
+Cultiway.Village.Transit,交通,Transit
+Cultiway.Village.DistrictScope,辖区随本城保存，制度在全国生效。,Boundaries belong to this city. Rules apply nationwide.
+Cultiway.Village.SightScope,点击暗处选择探索方向，亮色为当前视野。,Pick unexplored land to guide scouts. Bright areas are visible.
+Cultiway.Village.TransitScope,点选商路查看车辆和货物。,Select a route to inspect its wagons and cargo.
+Cultiway.Village.NoChoices,当前没有可选目标。,No targets available.
+Cultiway.Village.Stale,对象或制度已变化，请重新核对。,The target or rules changed. Review again.
+Cultiway.Village.Boundaries,辖区制度,Local government
+Cultiway.Village.Defence,警情由谁先受理,First response
+Cultiway.Village.LocalRule,县镇村行政,Districts
+Cultiway.Village.Direct,县直辖村,Direct rule
+Cultiway.Village.Flat,跳过营级,Skip battalions
+Cultiway.Village.Joint,邻村联防,Joint defence
+Cultiway.Village.MinLand,村域下限,Min. land
+Cultiway.Village.MaxLand,村域上限,Max. land
+Cultiway.Village.NewRange,拓村间距,Spacing
+Cultiway.Village.VillageSuffix,村级后缀,Village
+Cultiway.Village.TownSuffix,镇级后缀,Town
+Cultiway.Village.CountySuffix,县级后缀,County
+Cultiway.Village.Authority0,本村,Village
+Cultiway.Village.Authority1,上级,Parent
+Cultiway.Village.Authority2,全县,County
+Cultiway.Village.BackToDistrict,返回{0}地界,Return to {0}
+Cultiway.Village.Forecast,试算辖区和驻军,Preview districts and guards
+Cultiway.Village.RuleHint,面积和间距按区块计算。每块至少有 32 格可用陆地才计入村域。试算不会调动居民。,Area and spacing use blocks. Land needs 32 usable tiles per block. Preview moves no one.
+Cultiway.Village.InvalidDistrict,请核对面积上下限、间距与地名后缀。,Check area limits and spacing and suffixes.
+Cultiway.Village.SuspendRule,停用后解除守区绑定，保留原有地界、户籍和城仓。,Suspend guard bindings while keeping districts and residents and stores.
+Cultiway.Village.NoLand,本城暂时没有可分配的地块。,No land available.
+Cultiway.Village.LockedConflict,新划分会改变已锁定的区块，请先解锁。,Unlock affected blocks before redrawing.
+Cultiway.Village.UnitConflict,编制容量不足，请先调整军制。,Increase army capacity before applying.
+Cultiway.Village.Projection,{0}预计设 {1} 村 · {2} 镇 · {3} 县。驻军 {4} 队，村域 {5} 至 {6} 块。警情先交{7}。,{0} · {1} villages · {2} towns · {3} counties · {4} squads. Land {5}–{6}. Response {7}.
+Cultiway.Village.ReviewRule,确认将制度颁行至{0}？本次也会保存其他村务草稿。 {1},Apply to {0} and save pending village edits? {1}
+Cultiway.Village.AreaCount,{0} 村  ·  {1} 区块,{0} villages · {1} blocks
+Cultiway.Village.Dormant,行政未启用,Inactive
+Cultiway.Village.BoundaryHint,金框为选中区块，点地图可查看和调界。,Select a block to inspect or reassign it.
+Cultiway.Village.EnableHint,当前按原城管理，可在辖区制度中启用分区。,Enable districts in local government.
+Cultiway.Village.SingleCity,全城直管,City administration
+Cultiway.Village.Locals,在籍  {0:N0} 人,{0:N0} residents
+Cultiway.Village.LocalLand,辖地  {0} 区块,{0} blocks
+Cultiway.Village.Officer,主事  {0},Officer · {0}
+Cultiway.Village.GuardPost,驻军  第 {0} 队   警情 {1},Squad {0} · {1} alerts
+Cultiway.Village.NoPost,尚未划定守区,No guard assigned
+Cultiway.Village.Manage,辖区制度,Local government
+Cultiway.Village.ChangeBoundary,调整或锁定地界,Adjust or lock borders
+Cultiway.Village.BrowseDistrict,查找村镇,Find settlement
+Cultiway.Village.ConfirmBoundary,区块 {0} 现属{1}。确认执行「{2}」？此操作即刻生效。,Block {0} belongs to {1}. Apply “{2}” now?
+Cultiway.Village.Seal,锁定本区块,Lock block
+Cultiway.Village.Unseal,解锁本区块,Unlock block
+Cultiway.Village.MoveZone,区块划归{0},Assign block to {0}
+Cultiway.Village.MoveHome,整村划归{0},Move village to {0}
+Cultiway.Village.ChangeDenied,调界未生效，请检查驻地、接壤和面积限制。,Check seats and contiguity and area limits.
+Cultiway.Village.CountryMap,{0}舆图,{0} · Survey
+Cultiway.Village.Explored,已探明  {0:0.#}%,{0:0.#}% explored
+Cultiway.Village.FogLegend,亮色为亲见或共享，灰色为记忆，暗色为未知。,Bright · visible. Grey · memory. Dark · unknown.
+Cultiway.Village.SightAt,{0}  ·  {1}，{2},{0} · {1} / {2}
+Cultiway.Village.Visible,当前可见,Visible
+Cultiway.Village.Remember,地形记忆,Remembered
+Cultiway.Village.Unknown,尚未探明,Unknown
+Cultiway.Village.Scouting,探路人  {0},Scout · {0}
+Cultiway.Village.Resting,待命,Idle
+Cultiway.Village.Seen,可见 {0} 块   已知 {1} 块,Visible {0} · known {1}
+Cultiway.Village.FocusAt,探索方向  {0},Priority · {0}
+Cultiway.Village.Diplomacy,接触 {0} 国   {1},{0} contacts · {1}
+Cultiway.Village.Shared,开放边境,Open
+Cultiway.Village.Closed,边境关闭,Closed
+Cultiway.Village.Prioritize,优先探索此处,Prioritize this block
+Cultiway.Village.CancelFocus,恢复自主探索,Resume exploration
+Cultiway.Village.Relations,已接触的国家,Known nations
+Cultiway.Village.AtWar,交战,At war
+Cultiway.Village.Allied,同盟,Allied
+Cultiway.Village.Acquainted,已接触,Known
+Cultiway.Village.OutOfSight,已建立联系，当前看不到对方领土。,In contact but no land visible.
+Cultiway.Village.FocusSet,已标记方向，探路人会从可达边缘前往。,The scout will approach from the reachable frontier.
+Cultiway.Village.FocusCleared,已恢复自主探索。,Automatic exploration resumed.
+Cultiway.Village.Roads,{0}交通图,{0} · Transit
+Cultiway.Village.Routes,商路  {0} 条,{0} routes
+Cultiway.Village.CitySupply,本城运输,City supplies
+Cultiway.Village.InternalRoute,辖区商路,Local route
+Cultiway.Village.RoadLegend,金线为所选商路，碧线为其他商路。,Gold · selected. Jade · other routes.
+Cultiway.Village.NoLogistics,城市物流已关闭，国策中可重新启用。,Enable logistics in national policies.
+Cultiway.Village.Station,车站已建成,Station ready
+Cultiway.Village.NoStation,暂无可用车站,No station
+Cultiway.Village.NoCart,暂无通行商路,No trade routes
+Cultiway.Village.Cart,{0}  ·  全程 {1} 格,{0} · {1} tiles
+Cultiway.Village.Repair,等候修路,Repair
+Cultiway.Village.OnWay,马车在途,En route
+Cultiway.Village.Waiting,停靠待发,Waiting
+Cultiway.Village.Food,存粮 {0}  ·  马车在途 {1},Food {0} · incoming {1}
+Cultiway.Village.Manifest,车上 {0} 人  ·  货物 {1} 份,{0} riders · {1} cargo
+Cultiway.Village.ChooseLine,选择商路,Select route
+Cultiway.Village.RailLinks,车站与铁路立项,Station and proposals
+Cultiway.Village.RoadTools,架桥与铺轨工具,Bridges and tracks
+Cultiway.Village.Route,{0} · {1} 格,{0} · {1} tiles
+Cultiway.Village.StationDetails,查看车站与线路,Stations and lines
+Cultiway.Village.Propose,请城主筹建铁路,Propose a rail link
+Cultiway.Village.Bridge,{0}桥 · 跨 {1} 宽 {2},{0} · span {1} width {2}
+Cultiway.Village.MaterialWood,木,Wood
+Cultiway.Village.MaterialStone,石,Stone
+Cultiway.Village.MaterialSteel,钢,Steel
+Cultiway.Village.RemoveBridge,拆桥,Remove bridge
+Cultiway.Village.Track,铺轨,Lay track
+Cultiway.Village.RemoveTrack,拆轨,Erase track
+Cultiway.Village.CheckTrack,请城主筹建 {0} 至 {1} 的铁路？每新增八格消耗木石和普通金属各一份，同国两城分担，缺料时暂停。,Propose a railway from {0} to {1}? Eight tiles cost one wood and one stone and one metal. Work waits for supplies.
+Cultiway.Village.Proposed,城主已开始筹划铁路。,The city leader is planning the railway.
+Cultiway.Village.BlockHint,区块 {0}，{1}  ·  {2}  ·  {3},Block {0} / {1} · {2} · {3}
+Cultiway.Village.Sealed,已锁定,Locked
+Cultiway.Village.Adjustable,可调界,Editable
+Cultiway.Village.BoundarySaved,辖区调整已保存。,District changes saved.
+Cultiway.Village.PendingMap,恢复运行后会按本城地界重新统计。,Resume to update boundaries.
+Cultiway.Village.Surveying,待划界,Pending
+Cultiway.Village.NoLines,商路开通后可在地图上点选查看。,Select a route once one opens.
+Cultiway.Village.RailPlan,铁路谋划 · 至{0}  {1}%,Planning to {0} · {1}%
+Cultiway.Village.CropDetail,{0}  ·  {1} 份  ·  {2},{0} · {1} units · {2}
+Cultiway.Village.Ripe,可收获,Ripe
+Cultiway.Village.Growing,生长中,Growing
+Cultiway.Village.NeedStation,请先在本城建成车站，再请城主发起铁路谋划。,Finish the station before proposing a railway.

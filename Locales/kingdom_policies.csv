@@ -56,3 +56,4 @@ Cultiway.Policies.Revise,返回修订,Revise
 Cultiway.Policies.Changed,现行国策已变更 · 请重新拟定,Policies changed. Draft again.
 Cultiway.Policies.OpenBorders.Name,开放边境,Open borders
 Cultiway.Policies.OpenBorders.Description,向盟友和已接触且相互友好的国家共享本国实时视野，不转发他国视野。交战或关闭后停止共享，保留已探索的地形。,Share direct sight with allies and known friendly nations. No relaying. War or closure ends sharing but explored land stays known.
+Cultiway.Policies.CityLogistics.Description,城市可派出马车和火车运送旅客、口粮和建材。关闭后不再安排新班次。,Allow wagons and trains to carry passengers and supplies. Turning this off stops new departures.

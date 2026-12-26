@@ -152,6 +152,33 @@ internal sealed class DistrictRuntime
         return map;
     }
 
+    /// <summary>列出当前行政索引中有资格接收的邻村和上级。正式执行时重新检查连接与兵额。</summary>
+    internal static IEnumerable<(District target, int operation)> Targets(VillageMilitaryData state, int block)
+    {
+        var map = state.Districts;
+        if (!state.Policy.Administration.Enabled || map.Locked.Contains(block) ||
+            !state.Local.Owners.TryGetValue(block, out var from) || map.Manager(from) != from) yield break;
+        foreach (var to in map.Areas)
+        {
+            if (to == from || to.Level > 1 || map.Manager(to) != to) continue;
+            int operation = to.Level == 0 ? 1 : 2;
+            if (Eligible(map, state.Local.Blocks, block, from, to, operation)) yield return (to, operation);
+        }
+    }
+
+    /// <summary>菜单和最终提交共用接收地、面积和负责人限制。</summary>
+    private static bool Eligible(DistrictMap map, Dictionary<int, DistrictBlock> blocks, int block,
+        District from, District to, int operation)
+    {
+        var source = operation == 1 ? from : map.Get(from.Parent);
+        if (source == null || source == to || source.Level != to.Level || source.Parent != to.Parent ||
+            operation == 1 && (blocks[block].Fire || from.Center == block || !blocks[block].Neighbours.Any(to.Parts.Contains) ||
+                blocks[block].Effective && to.Parts.Count(i => blocks[i].Effective) >= map.Applied.VillageMaximum) ||
+            operation == 2 && (source.Level != 1 || from.Parts.Contains(source.Center) || from.Parts.Any(map.Locked.Contains) ||
+                source.Parts.Count <= AdministrationRules.MinimumChildren || to.Parts.Count >= to.Capacity || to.Chief == 0)) return false;
+        return true;
+    }
+
     /// <summary>玩家选中的地块可锁定、转村或连同整个村调镇，提交前检查中心、面积和连接。</summary>
     internal static bool Edit(City city, VillageMilitaryData state, int block, int target, int operation)
     {
@@ -174,11 +201,7 @@ internal sealed class DistrictRuntime
         if (!new HashSet<int>(blocks.Keys).SetEquals(LandIds())) return false;
         var source = operation == 1 ? from : map.Get(from.Parent);
         int unit = operation == 1 ? block : from.Id;
-        if (source == null || source == to || source.Level != to.Level || source.Parent != to.Parent ||
-            operation == 1 && (blocks[block].Fire || from.Center == block || !blocks[block].Neighbours.Any(to.Parts.Contains) ||
-                blocks[block].Effective && to.Parts.Count(i => blocks[i].Effective) >= map.Applied.VillageMaximum) ||
-            operation == 2 && (source.Level != 1 || from.Parts.Contains(source.Center) || from.Parts.Any(map.Locked.Contains) ||
-                source.Parts.Count <= AdministrationRules.MinimumChildren || to.Parts.Count >= to.Capacity || to.Chief == 0)) return false;
+        if (!Eligible(map, blocks, block, from, to, operation)) return false;
         source.Parts.Remove(unit);
         to.Parts.Add(unit);
         if (operation == 2) from.Parent = to.Id;

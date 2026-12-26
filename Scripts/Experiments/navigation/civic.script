@@ -1,0 +1,183 @@
+// 仅供开发副本。使用导航双城档预置河流、石桥、四个村址、地名和旧视野。
+// 加速运行供两城自动规划商路。读档后走实际卷册、触点、草稿、核阅和政策入口。
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=5){ for(int i=0;i<n;i++) await Game.NextFrame(); }
+async Task Hide(){
+    await Frames(4);
+    if(ScrollWindow.getCurrentWindow() is {} current){current.clickHide(); await Frames(37);}
+}
+async Task Shot(string key,int n=10){
+    await Frames(n);
+    Screen.Capture(key+".png");
+    await Frames(4);
+}
+object Field(object value,string key)=>AccessTools.Field(value.GetType(),key).GetValue(value);
+object Invoke(object value,string name,params object[] args)=>AccessTools.Method(value.GetType(),name).Invoke(value,args);
+var trace=new List<string>();
+async Task Click(string key){
+    var button=ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().First(b=>b.name==key);
+    Check(button.interactable,"禁用 "+key);
+    var r=(RectTransform)button.transform;
+    var canvas=CanvasMain.instance.canvas_ui;
+    var pos=RectTransformUtility.WorldToScreenPoint(canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null:canvas.worldCamera,r.TransformPoint(r.rect.center));
+    var input=new PointerEventData(EventSystem.current){position=pos,pressPosition=pos,button=PointerEventData.InputButton.Left,eligibleForClick=true};
+    var hits=new List<RaycastResult>();
+    EventSystem.current.RaycastAll(input,hits);
+    Check(hits.Count>0 && hits[0].gameObject.GetComponentInParent<Button>()==button,key+" 被遮挡 "+string.Join("/",hits.Take(3).Select(h=>h.gameObject.name)));
+    ExecuteEvents.Execute(button.gameObject,input,ExecuteEvents.pointerDownHandler);
+    await Frames(2);
+    ExecuteEvents.Execute(button.gameObject,input,ExecuteEvents.pointerUpHandler);
+    ExecuteEvents.Execute(button.gameObject,input,ExecuteEvents.pointerClickHandler);
+    trace.Add(key);
+    await Frames(10);
+}
+await Hide();
+
+var unlimited=DebugConfig.isOn(DebugOption.CityInfiniteResources);
+try
+{
+    await Load(@"__SOURCE__");
+    var world=World.world;
+    var city=world.cities.list.OrderBy(c=>c.id).First();
+    var other=world.cities.list.First(c=>c!=city);
+    city.data.name="青溪";other.data.name="白石";city.kingdom.data.name="南陵国";
+    Randy.resetSeed(193);
+    var random=new System.Random(121);
+    foreach(var tile in world.tiles_list)
+    {
+        if(tile.hasBuilding() || tile.Type.road) continue;
+        int x=tile.x, y=tile.y;
+        double river=52+6*Math.Sin((x-51)/12d)+2*Math.Cos(x/8d);
+        double dist=Math.Abs(y-river);
+        double high=Math.Sin(.085*x+.03*y)+Math.Sin(.132*y-.02*x)+Math.Cos(.28*x-.21*y)*.28+random.NextDouble()*.28;
+        if(dist<3 || x<10+Math.Cos(y*.16)*5 || y>106+Math.Sin(x*.17)*7 || x>111+Math.Sin(y*.17)*9)
+        {
+            tile.setTileTypes(dist<1 || x<5 || y>110 || x>115?TileLibrary.close_ocean:TileLibrary.shallow_waters,null,true);
+            continue;
+        }
+        if(dist<4){tile.setTileTypes(TileLibrary.sand,null,true);continue;}
+        if(high>1.45 && tile.zone.city==null){tile.setTileTypes(high>1.85?TileLibrary.mountains:TileLibrary.hills,null,true);continue;}
+        if(high<.15) tile.setTileTypes(TileLibrary.soil_high,TopTileLibrary.grass_high,true);
+        if(high<.25 && random.NextDouble()<.13 && tile.zone.city==null)
+            world.buildings.addBuilding("tree_green_"+random.Next(1,4),tile,pCheckForBuild:false);
+    }
+    for(int x=47;x<=52;x++)
+    for(int y=42;y<=62;y++){
+        var t=world.GetTileSimple(x,y);
+        if(t.hasBuilding() && t.building.asset.flora)t.building.removeBuildingFinal();
+        t.setTileTypes(y>=50 && y<56?TileLibrary.shallow_waters:TileLibrary.soil_low,y>=50 && y<56?null:TopTileLibrary.grass_low,true);
+    }
+    var bridge=registry.Assembly.GetType("Cultiway.Content.RoadBridge");
+    var grade=registry.Assembly.GetType("Cultiway.Content.BridgeGrade");
+    var built=AccessTools.Method(bridge,"Paint").Invoke(null,new object[]{world.GetTileSimple(49,53),Enum.Parse(grade,"Stone")});
+    Check((bool)built,"石桥未建成");
+    foreach(var z in world.zone_calculator.zones.Where(z=>z.x>=5&&z.x<=11&&z.y>=8&&z.y<=11&&z.city==null).ToArray()) city.addZone(z);
+    foreach(var c in new[]{city,other}){
+        if(!c.stockpiles.Any(b=>b.isUsable())){
+            var p=c.zones.SelectMany(z=>z.tiles).First(t=>t.zone.city==c&&t.Type.ground&&!t.hasBuilding()&&t.neighboursAll.All(n=>!n.hasBuilding()));
+            world.buildings.addBuilding("stockpile",p,pCheckForBuild:false);
+        }
+    }
+    world.buildings.checkContainer();
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,true);
+    Config.paused=false;
+    Config.setWorldSpeed("x5",false);
+    double began=world.getCurWorldTime();
+    await Game.WaitUntil(()=>world.getCurWorldTime()>began+13,1500);
+    Config.paused=true;
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),2000);
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+    foreach(var c in new[]{city,other}){
+        var b=c.stockpiles.FirstOrDefault(v=>v.isUsable());
+        if(b!=null){b.addResources("wood",57);b.addResources("gold",25);b.addResources("wheat",88);c._storage_version++;}
+    }
+    var f=Path.Combine(@"__FOLDER__","land");
+    Directory.CreateDirectory(f);
+    SaveManager.saveWorldToDirectory(f);
+ }
+finally {DebugConfig.setOption(DebugOption.CityInfiniteResources,unlimited);Config.paused=true;}
+{
+    await Load(@"__FOLDER__/land");
+    var world=World.world;
+    var city=world.cities.list.OrderBy(c=>c.id).First();
+    var state=VillageMilitaryService.Get(city);
+    var policy=state.Policy.Copy();
+    policy.Administration.Enabled=true;
+    policy.Administration.Village=3;policy.Administration.VillageMaximum=12;
+    var map=state.Districts;
+    var found=AccessTools.Method(map.GetType(),"Found");
+    int founded=0;
+    foreach(var item in new[]{(7,9,"青溪"),(5,11,"竹里"),(10,11,"松冈"),(10,8,"临江")}){
+        var z=world.GetTileSimple(item.Item1*8+4,item.Item2*8+4).zone;
+        if(z.city==city){found.Invoke(map,new object[]{z.id,item.Item3,founded==0?0:1});founded++;}
+    }
+    VillageMilitaryService.Apply(city,policy);
+    VillageMilitaryService.Reconcile(city);
+    var towns=map.Areas.Where(a=>a.Level==1).OrderBy(a=>a.Center).ToArray();
+    for(int i=0;i<towns.Length;i++)towns[i].Name=i==0?"云津":"松泉";
+    var system=Activator.CreateInstance(registry.Assembly.GetType("Cultiway.Content.Exploration.SightSystem"),true);
+    Invoke(system,"Sample",world.getCurWorldTime()+10);
+    var war=Invoke(system,"For",city.kingdom);
+    foreach(var zone in world.zone_calculator.zones)if(zone.x>0&&zone.y>0&&Math.Pow(zone.x-7,2)+Math.Pow(zone.y-8,2)<44)Invoke(war,"Observe",zone);
+    Invoke(system,"Sample",world.getCurWorldTime()+15);
+    WindowVillageDuties.Open(city,6);
+    await Frames(40);
+    var village=AccessTools.Field(typeof(WindowVillageDuties),"instance").GetValue(null);
+    var panel=Field(village,"districts");
+    var atlas=(MonoBehaviour)Field(panel,"Map");
+    var r=(RectTransform)atlas.transform;
+    var canvas=CanvasMain.instance.canvas_ui;
+    var camera=canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null:canvas.worldCamera;
+    void Point(Vector2 point,bool drag){
+        var pos=RectTransformUtility.WorldToScreenPoint(camera,r.TransformPoint(point));
+        var input=new PointerEventData(EventSystem.current){position=pos,pressPosition=pos,dragging=drag,eligibleForClick=!drag};
+        var hits=new List<RaycastResult>();EventSystem.current.RaycastAll(input,hits);
+        Check(hits.Count>0 && hits[0].gameObject==atlas.gameObject,"地图遮挡");
+        input.pointerPressRaycast=hits[0];
+        ExecuteEvents.Execute(atlas.gameObject,input,ExecuteEvents.pointerClickHandler);
+    }
+    await Shot("home");
+    var before=(int)Field(village,"blockId");
+    Point(new Vector2(83,49),true);
+    Check((int)Field(village,"blockId")==before,"拖动错误改选");
+    Point(new Vector2(83,49),false);
+    Check((int)Field(village,"blockId")!=before,"点击未选中");
+    await Shot("district");
+    await Click("Action0");
+    await Click("Calculate");
+    await Shot("rules");
+    await Click("Authority1");
+    await Click("Apply");await Shot("confirm");
+    Check((int)state.Policy.Administration.Defence==0,"核阅前已修改");
+    await Click("Close");
+    Check((int)state.Policy.Administration.Defence==0,"撤销失败");
+    await Click("Apply");
+    await Click("Confirm");
+    Check((int)state.Policy.Administration.Defence==1,"提交未生效");
+    await Click("Tab8");
+    var routes=registry.Assembly.GetType("Cultiway.Content.Systems.Logic.WagonTransportSystem");
+    var lines=(System.Collections.IEnumerable)AccessTools.Method(routes,"Inspect").Invoke(null,new object[]{city});
+    Check(lines.Cast<object>().Any(),"暂停读档未恢复商路");
+    await Shot("transit");
+    await Click("Action2");await Shot("tools");
+    await Hide();
+    WindowVillageDuties.Open(city,7);await Frames(40);
+    var chart=(MonoBehaviour)Field(Field(village,"discovery"),"Map");
+    atlas=chart;r=(RectTransform)chart.transform;
+    Point(new Vector2(67,39),false);
+    await Shot("sight");
+    await Click("Action0");
+    Check((int)Field(war,"Focus")== (int)Field(village,"surveyId"),"优先方向未写入");
+    await Click("Action1");
+    Check((int)Field(war,"Focus")==-1,"探索撤销失败");
+    await Click("Related");await Frames(40);
+    await Click("CityLogistics");await Shot("logistics");
+    await Click("Off");await Click("OpenBorders");await Shot("borders");
+    await Click("On");await Click("Apply");await Shot("review");
+    await Click("Issue");
+    var live=KingdomPolicyService.Get(city.kingdom);
+    Check(live.Has(KingdomPolicyCard.OpenBorders)&&!live.Has(KingdomPolicyCard.CityLogistics),"国策未落地");
+    await Hide();
+    Check(!ScrollWindow.isWindowActive(),"关闭后仍有窗口占用输入");
+    return new{trace,guards=map.Guards.Count,worldActive=!ScrollWindow.isWindowActive()};
+}

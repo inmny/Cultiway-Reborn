@@ -59,11 +59,13 @@ internal sealed class CivicBook
         Related = new Tab(root, "Related", 520, 5, 142, 28, null, related);
         Rule(root, 0, 42, Width);
         Block(root, "Divider", 105, 55, 1, 246, Style.Divider);
+        // 短目录保留原有留白，长目录等分可用高度。
+        float step = Mathf.Min(39, 248f / icons.Length);
         chapters = new Tab[icons.Length];
         for (int i = 0; i < icons.Length; i++)
         {
             int chapter = i;
-            chapters[i] = new Tab(root, prefix + i, 0, 57 + 39 * i, 98, 32, icons[i], () =>
+            chapters[i] = new Tab(root, prefix + i, 0, 54 + step * i, 98, Mathf.Min(32, step - 2), icons[i], () =>
             {
                 select(chapter);
                 UiInkVolume.Turn(Pane.Root);

@@ -20,6 +20,19 @@ public partial class GodPowers
     private static PowerButton railwayEraseButton;
 
     /// <summary>使用已有世界工具分区及原版图标，不新增平行工具栏。</summary>
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower WoodBridge { get; private set; }
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower StoneBridge { get; private set; }
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower SteelBridge { get; private set; }
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower EraseBridge { get; private set; }
+
+    /// <summary>卷册选择与原版世界工具栏共用同一组神力和桥梁规则。</summary>
+    private static readonly System.Collections.Generic.Dictionary<BridgeGrade, PowerButton> bridges = new();
+    internal static void SelectBridge(BridgeGrade material) => bridges[material].clickButton();
+
     private static void SetupRailwayPowers()
     {
         ConfigureRailwayPower(DrawRailway, "cultiway_draw_rails", "iconBoat", RailwayManualTrackService.Paint);
@@ -30,6 +43,21 @@ public partial class GodPowers
             SpriteTextureLoader.getSprite(UiIcons.Delete));
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1800,
             "world.railway.paint", paint, erase);
+
+        PowerButton Bridge(GodPower power, BridgeGrade grade, string icon)
+        {
+            ConfigureRailwayPower(power, "cultiway_bridge_" + grade, icon, grade == 0 ? RoadBridge.Erase :
+                (tile, _) => RoadBridge.Paint(tile, grade));
+            power.draw_lines = false;
+            return bridges[grade] = PowerButtonCreator.CreateGodPowerButton(power.id,
+                SpriteTextureLoader.getSprite("ui/icons/" + icon));
+        }
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1810,
+            "world.bridge.basic", Bridge(WoodBridge, BridgeGrade.Wood, "iconResWood"),
+            Bridge(StoneBridge, BridgeGrade.Stone, "iconResStone"));
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1820,
+            "world.bridge.advanced", Bridge(SteelBridge, BridgeGrade.Steel, "iconResCommonMetals"),
+            Bridge(EraseBridge, 0, "iconDemolish"));
     }
 
     /// <summary>详情页入口沿用原版神力的选择、光标和取消行为。</summary>

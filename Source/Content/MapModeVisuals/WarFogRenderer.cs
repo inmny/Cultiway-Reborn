@@ -17,6 +17,8 @@ internal sealed class WarFogRenderer : ICustomMapModeRenderer
         internal readonly System.Collections.Generic.HashSet<int> Visible = new(map.Visible);
     }
     private static volatile Frame viewer;
+    /// <summary>沿用地图工具的触点归属，忽略从窗口起笔或拖动镜头的操作。</summary>
+    private readonly Cultiway.UI.UiMapTool selection = new();
     private Kingdom country;
     private WarMap sight;
     private MapStats world;
@@ -66,9 +68,11 @@ internal sealed class WarFogRenderer : ICustomMapModeRenderer
     {
         if (visible)
         {
+            selection.Begin(null);
             Select(SelectedMetas.selected_kingdom ?? SelectedMetas.selected_city?.kingdom);
             return;
         }
+        selection.Finish();
         if (viewer != null)
         {
             viewer = null;
@@ -84,7 +88,7 @@ internal sealed class WarFogRenderer : ICustomMapModeRenderer
     public void Update(float elapsed)
     {
         // 复用地图输入，窗口上的操作和拖动镜头不切换观察对象。
-        if (Input.GetMouseButtonUp(0) && !MoveCamera.camera_drag_activated && !World.world.isOverUI() &&
+        if (selection.Poll() && Input.GetMouseButtonUp(0) &&
             !Zones.isPowerForcedMapModeEnabled() && World.world.getMouseTilePosCachedFrame()?.zone is { } zoneAtMouse)
         {
             if (world == World.world.map_stats && country != null && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))

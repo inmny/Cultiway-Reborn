@@ -100,7 +100,9 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new CityStreetSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTransportSystem());
-        ModClass.I.GeneralLogicSystems.Add(new WagonTransportSystem());
+        var wagons = new WagonTransportSystem();
+        ModClass.I.GeneralLogicSystems.Add(wagons);
+        ModClass.I.WorldSaves.WorldRestored += wagons.LoadRoutes;
         ModClass.I.GeneralLogicSystems.Add(new TeleportArraySystem());
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.InscribedDevices.Absorb);
         Cultiway.Patch.PatchLightning.RegisterActionBeforeSkyLightningDamage(Crafting.MineralDeposits.Charge);

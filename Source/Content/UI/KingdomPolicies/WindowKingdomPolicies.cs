@@ -58,7 +58,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         (Card.ConstructionPriority, "build", 5, "town"), (Card.Education, "book", 6, "book"),
         (Card.ChildLabor, "fruit", 7, "store"), (Card.HomelessRelief, "home", 8, "home"),
         (Card.WorkCalendar, "calendar", 9, "clock"), (Card.OccupationPlanning, "people", 10, "build"),
-        (Card.ArmyOrganization, "banner", 11, "banner")
+        (Card.ArmyOrganization, "banner", 11, "banner"),
+        (Card.CityLogistics, "cart", 5, "store"), (Card.OpenBorders, "guard", 11, "town")
     };
 
     public static void Open(Kingdom kingdom, City city = null)
@@ -102,7 +103,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         map = new Tab(host, "Map", 1, 304, 96, 25, UiIcons.World,
             () => WorldAtlas.FromEditor(WorldAtlas.Layer.Kingdom, kingdomId));
         Rule(host, 0, 32, 264);
-        float y = 36;
+        float y = 35;
+        float line = (298 - y - 3 * 16) / entries.Length;
         foreach (var entry in entries)
         {
             var card = entry.card;
@@ -112,15 +114,15 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             {
                 groups.Add((Label(host, "Group", 2, y, 126, 17, 10, Style.Gold), group));
                 Block(host, "Line", 89, y + 8, 175, 1, UiTheme.Current.Ink.Divider);
-                y += 17;
+                y += 16;
             }
-            var row = Art(host, card.ToString(), 0, y, 264, 19, UiResources.LitLeaf);
+            var row = Art(host, card.ToString(), 0, y, 264, line, UiResources.LitLeaf);
             Action(row, () => { selected = card; notice = null; Refresh(); UiInkVolume.Turn(body); });
-            Art(row.transform, "Symbol", 10, 1, 17, 17, ArtBook.Folder + entry.icon);
-            var name = Label(row.transform, "Name", 34, 0, 150, 19, 10, Style.Ivory);
-            var mark = Label(row.transform, "State", 185, 0, 67, 19, 9, Style.Jade, TextAnchor.MiddleRight);
+            Art(row.transform, "Symbol", 10, 0, 16, 16, ArtBook.Folder + entry.icon);
+            var name = Label(row.transform, "Name", 34, 0, 150, line, 10, Style.Ivory);
+            var mark = Label(row.transform, "State", 185, 0, 67, line, 9, Style.Jade, TextAnchor.MiddleRight);
             rows.Add(card, (row, name, mark));
-            y += 19;
+            y += line;
         }
         body = ArtBook.Panel(host, "Policy", 267, 298);
         chapter = UiInkVolume.Scope(body, default);
@@ -179,6 +181,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         if (city == null || !city.isAlive() || city.kingdom != Kingdom) { Refresh(); return; }
         int page = selected switch
         {
+            Card.CityLogistics => 8, Card.OpenBorders => 7,
             Card.WorkCalendar => 1, Card.ArmyOrganization => 2, Card.OccupationPlanning => 4,
             Card.Education or Card.ChildLabor or Card.HomelessRelief => 3, _ => 5
         };
@@ -224,7 +227,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         Refresh();
     }
 
-    /// <summary>固定十一行，核阅界面按实际修改数居中收拢。</summary>
+    /// <summary>按政策目录分配行，核阅界面按实际修改数居中收拢。</summary>
     private void BuildReview(RectTransform paper, CanvasGroup owner)
     {
         var cover = Block(paper, "Review", 0, 0, paper.rect.width, paper.rect.height, Style.Dusk);
@@ -233,7 +236,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         reviewTitle = Label(page, "Title", 18, 10, 290, 23, 14, Style.Ivory);
         Rule(page, 18, 36, 290);
         for (int i = 0; i < entries.Length; i++)
-            changeset.Add(Label(page, "Change", 18, 40 + i * 18, 290, 18, 10, Style.Ivory));
+            changeset.Add(Label(page, "Change", 18, 40 + i * 16, 290, 16, 10, Style.Ivory));
         reviewEffect = Label(page, "Loyalty", 18, 0, 290, 22, 10, Style.Gold);
         revise = new Tab(page, "Revise", 0, 0, 118, 26, null, CloseReview);
         issue = new Tab(page, "Issue", 0, 0, 118, 26, null, ApplyDraft);
@@ -248,7 +251,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         original = KingdomPolicyService.Get(Kingdom).Copy();
         signedDraft = draft.Copy();
         signedDraft.SchoolAdmissionAge = age;
-        float bottom = 42 + modified.Count * 18;
+        float bottom = 42 + modified.Count * 16;
         var page = (RectTransform)reviewTitle.transform.parent;
         Place(page, 157, (WindowSize.y - bottom - 66) / 2, 326, bottom + 66);
         reviewTitle.text = Kingdom.name + " · " + T("Review");
@@ -372,7 +375,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         ageRow.gameObject.SetActive(selected == Card.Education);
         schoolAgeLabel.text = T("SchoolAdmissionAge");
         effect.enabled = selected != Card.Education;
-        effect.text = selected == Card.GrainMilling ? ArtBook.F("Mills", cities.Sum(c => c.countBuildingsType("type_windmill")),
+        effect.text = selected == Card.OpenBorders ? ArtBook.F("Contacts", Exploration.SightSystem.For(country).Contacts.Count) :
+            selected == Card.GrainMilling ? ArtBook.F("Mills", cities.Sum(c => c.countBuildingsType("type_windmill")),
             cities.Count(c => !c.hasBuildingType("type_windmill")), cities.Sum(c => (long)c.getResourcesAmount(FamilyFarmService.RawGrainId))) :
             KingdomPolicyData.LoyaltyImpact(selected) != 0 ? string.Format(T("LoyaltyEffect"), KingdomPolicyData.LoyaltyImpact(selected)) :
             ArtBook.F("Residents", cities.Sum(c => (long)Cultiway.Content.Autonomy.PopulationRegister.Residents(c)));

@@ -126,6 +126,18 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
                 yield return (home, other, route.Tiles);
     }
 
+    /// <summary>按当前选中城市枚举实际商路，不在读取期间启动调度或复算路线。</summary>
+    /// <param name="city">发车、到站或本地转运城市。</param>
+    internal static IEnumerable<(long key, City from, City to, int[] path, Actor vehicle, bool repair, bool moving)> Inspect(City city)
+    {
+        if (instance == null || instance.map != World.world.map_stats || city == null) yield break;
+        foreach (var line in instance.routes.Values)
+        {
+            if (line.Origin != city.id && line.Destination != city.id || line.Home == null || line.Other == null) continue;
+            yield return (line.Key, line.Home, line.Other, line.Tiles, line.Wagon, line.NeedsRepair, line.InTransit);
+        }
+    }
+
     /// <summary>切换世界时释放选线和站点引用。</summary>
     public void ClearWorldState()
     {
@@ -180,7 +192,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     }
 
     /// <summary>从本世界城市数据恢复路线和车辆引用。</summary>
-    private void LoadRoutes()
+    internal void LoadRoutes()
     {
         ClearWorldState();
         map = World.world.map_stats;
