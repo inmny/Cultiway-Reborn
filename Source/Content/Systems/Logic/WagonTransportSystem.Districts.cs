@@ -179,6 +179,7 @@ public sealed partial class WagonTransportSystem
                 city._storage_version++;
             }
         }
-        UnloadCargo(wagon, city);
+        if (UnloadCargo(wagon, city) && route.InTransit && !route.Local && !route.Returning)
+            ExternalPotions.PotionSources.Trade(route.Outbound ? route.Origin : route.Destination, city.id);
     }
 }

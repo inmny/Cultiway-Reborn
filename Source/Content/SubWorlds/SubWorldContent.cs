@@ -207,6 +207,7 @@ internal static class SubWorldContent
             piece.AddComponent(new EntityName(IngredientNameGenerator.GenerateDefaultName(piece)));
             actor.GetExtend().AddSpecialItem(piece);
             Autonomy.SupplyOrders.Offer(actor, piece);
+            ExternalPotions.PotionSources.Explore(actor);
             return true;
         }
         var form = new Crafting.NaturalForm(resource.Form);

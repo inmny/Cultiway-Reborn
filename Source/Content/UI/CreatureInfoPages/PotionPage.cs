@@ -54,9 +54,13 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         Refresh();
     }
 
+    /// <summary>同时展示本人背包和本城仓库能够支付的总量。</summary>
+    private string Supply(PotionSupply item) => string.Format(T("Supply"),
+        AssetManager.resources.get(item.Resource).getTranslatedName(), item.Available(actor), item.Count);
+
     private void Give()
     {
-        if (Bound) PotionWorld.Drink(actor, selected, shownRank);
+        if (Bound) PotionWorld.Drink(actor, selected, shownRank, gift: true);
         Refresh();
     }
 
@@ -83,7 +87,15 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             string key = selected.ToString() + rank;
             text += "\n" + T(key) + " · " + PotionAbilities.Cost(p, rank) + "  " + T(key + ".Help");
         }
-        if (drug.Length > 0) text += "\n" + string.Format(T("Stock"), drug, PotionWorld.Book.Remaining(selected, shownRank));
+        if (drug.Length > 0)
+        {
+            var (first, second) = PotionFormula.For(actor, selected, shownRank);
+            int stock = PotionWorld.Book.Stock(actor.city?.id ?? 0, selected, shownRank);
+            text += "\n" + string.Format(T("Stock"), drug, stock);
+            if (stock == 0) text += "\n" + T(selected + ".Source");
+            text += "\n" + Supply(first) + "  " + Supply(second) + "  " +
+                    T(PotionFormula.HasWater(actor) ? "Water" : "Dry");
+        }
         if (block != "Limit") text += "\n" + T(block ?? "Available");
         summary.text = text;
     }

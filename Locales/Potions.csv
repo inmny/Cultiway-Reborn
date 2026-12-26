@@ -11,14 +11,24 @@ Cultiway.Potion.Fixed,已锁定
 Cultiway.Potion.Grant,赐予序列 {0} · {1}
 Cultiway.Potion.Start,服药后锁定途径，不能兼修其他体系。
 Cultiway.Potion.State,序列 {0}  {1}    消化 {2}%    灵性 {3}/{4}
-Cultiway.Potion.Stock,{0}  ·  世界剩余 {1} 份
+Cultiway.Potion.Stock,主材 · {0}特性  本城 {1}/1
+Cultiway.Potion.Supply,{0} {1}/{2}
+Cultiway.Potion.Water,水源可用
+Cultiway.Potion.Dry,缺水井或邻水地
+Cultiway.Potion.NoCity,先加入城镇才可使用本城主材。
+Cultiway.Potion.Life.Source,采粮、草药或蜂蜜，猎杀德鲁伊、仙子
+Cultiway.Potion.Beast.Source,采浆果、香蕉，猎杀龙或僵尸龙
+Cultiway.Potion.Calamity.Source,采辣椒、雪黄瓜，猎杀冷冻人、火元素
+Cultiway.Potion.Demon.Source,采邪恶甜菜、沙漠浆果，猎杀恶魔、邪法师
+Cultiway.Potion.Chaos.Source,采蘑菇、石料，猎杀骷髅、肿瘤怪、蘑菇怪
+Cultiway.Potion.Miracle.Source,采椰子、柠檬，猎杀白法师、幽灵
 Cultiway.Potion.Limit,本阶段最高为序列 7
-Cultiway.Potion.Available,可赐药，立即服用并消耗一份特性。
+Cultiway.Potion.Available,可赐药，消耗本城主材，免辅料和取水。
 Cultiway.Potion.Absent,需要成年、清醒并在场的居民。
 Cultiway.Potion.Conflict,已有其他修行体系或途径，无法服用。
 Cultiway.Potion.Wrong,只能逐阶晋升。
-Cultiway.Potion.Learning,首行技能生效推进消化，每日最多三次。
-Cultiway.Potion.Empty,该序列特性已经用尽。
+Cultiway.Potion.Learning,先消化至100%，每日最多三次有效扮演。
+Cultiway.Potion.Empty,本城缺主材，也可探索遗迹或通过商路取得。
 Cultiway.Potion.Life9.Name,耕种者
 Cultiway.Potion.Life9,催生
 Cultiway.Potion.Life9.Help,为本城作物催生，播种收获也有效
