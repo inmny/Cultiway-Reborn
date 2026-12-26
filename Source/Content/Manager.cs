@@ -212,7 +212,11 @@ internal class Manager
         KnightBloodline.Init();
         Core.Progression.ProgressionLifecycle.RegisterCommitted(Extensions.MasterApprenticeTools.Graduation);
         Core.SubWorlds.SubWorldManager.Arrived += MagicWebManager.Arrived;
-        Core.SubWorlds.SubWorldManager.Arrived += RidingSystem.Depart;
+        Core.SubWorlds.SubWorldManager.Arrived += RidingParty.Arrived;
+        Core.SubWorlds.SubWorldManager.VisitorDeparted += LocalRides.Leave;
+        Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += LocalRides.Step;
+        ModClass.I.WorldSaves.WorldRestored += RidingParty.Restore;
+        Core.SubWorlds.SubWorldManager.PersonalClockShifted += RidingPractice.Shift;
         Core.SubWorlds.SubWorldManager.PersonalClockShifted += Domains.Shift;
         KnightForge.Init();
         YuanyingPossessionService.Init();

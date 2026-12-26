@@ -143,6 +143,14 @@ internal static class PatchAboutFly
         return true;
     }
 
+    /// <summary>原版每拍先清除行为标记。并行行为开始时只读承载身份，阻止坐骑另行觅食、睡觉和寻路。
+    /// 外力、伤害与状态更新仍由原版处理，骑手的交战请求由同行系统提交。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.b1_checkUnderForce))]
+    private static void Carrying(Actor __instance)
+    {
+        if (__instance.data != null && RidingSystem.Carrying(__instance.id)) __instance.skipBehaviour();
+    }
+
     [HarmonyTranspiler, HarmonyPatch(typeof(Actor), nameof(Actor.b1_checkUnderForce))]
     private static IEnumerable<CodeInstruction> b1_checkUnderForce_transpiler(IEnumerable<CodeInstruction> codes)
     {

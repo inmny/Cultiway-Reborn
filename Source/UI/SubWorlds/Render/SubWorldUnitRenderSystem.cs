@@ -78,7 +78,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
                 Actor source = actor.SourceActorId > 0 ? World.world.units.get(actor.SourceActorId) : null;
-                if (source != null && companions.Contains(source.id)) return;
+                if (source != null && (companions.Contains(source.id) || Content.LocalRides.Carrying(runtime, source.id))) return;
                 var body = runtime.Combat?.ReadBody(actor.LocalId);
                 DrawUnit(actor.LocalId, actor.ActorAssetId, source, body, position.value, movement,
                     movement.FacingRight, movement.NextTileIndex >= 0);
@@ -147,18 +147,24 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (movement.Animation?.BeamFrame is { } beam)
                     Draw(beam, centre + Vector3.forward * .02f, new Vector2(size, size), 0, Color.white);
                 MountedArt.Picture pair = default;
-                if (source != null && body != null && companions.Contains(body.Ride.Companion) &&
-                    runtime.Combat.Scene.FindPerson(body.Ride.Companion)?.Person is { } animal)
+                if (source != null && Content.LocalRides.Passenger(runtime, source.id, out var seat))
+                    centre = Project(foot + seat);
+                Content.Riding ride = body?.Ride ?? default;
+                if (source != null && ride.Companion == 0) Content.LocalRides.Read(runtime, source.id, out ride);
+                if (source != null && ride.Companion > 0 && World.world.units.get(ride.Companion) is { } animal &&
+                    (companions.Contains(ride.Companion) || Content.LocalRides.Carrying(runtime, ride.Companion)))
                 {
-                    Vector2? hand = body.Weapon == null ? null : (Vector2)(Project(body.Weapon.Hand) - centre) - Vector2.up * body.Ride.Clearance;
+                    Vector2? hand = body?.Weapon == null ? null : (Vector2)(Project(body.Weapon.Hand) - centre) - Vector2.up * ride.Clearance;
+                    right = ride.Facing(now, right);
+                    sign = right ? -1 : 1;
                     pair = MountedArt.Compose(source, animal, sprite, nativeFrame, animal.calculateMainSprite(),
-                        body.Ride, runtime.Combat.Scene.Time, right, pose, body.Motion == ActorActionId.Meditate, hand);
+                        ride, now, right, pose, body?.Motion == ActorActionId.Meditate, hand);
                 }
                 if (pair.Sprite == null) centre.x -= sign * pose.Reach * sprite.bounds.size.y * size;
                 Color color = body == null ? Color.white : now - body.LastHit < .13 ? new Color32(255, 132, 104, 255) :
                     now - body.LastHeal < .2 ? new Color32(175, 255, 177, 255) : body.Has("poison", now) ?
                         new Color32(185, 235, 128, 255) : body.Has("slow", now) ? new Color32(150, 218, 255, 255) : Color.white;
-                if (pair.Sprite != null) centre.y += body.Ride.Motion.Altitude;
+                if (pair.Sprite != null) centre.y += ride.Clearance;
                 if (pair.Sprite != null) Draw(pair.Sprite, centre, new Vector2(sign * size, size), 0, color);
                 else Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
                 var item = source?.getWeapon()?.getAsset();

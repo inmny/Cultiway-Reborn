@@ -40,6 +40,25 @@ try
     var census=Run("Local",city);
     var original=World.world.units.getSimpleList().Count;
     var timer=System.Diagnostics.Stopwatch.StartNew();
+    // 固定同一批一亿人，逐月更换年龄和日期。只比较规划结果，不把预测的出生与死亡写回。
+    var dateField=AccessTools.Field(census.GetType(),"Month");
+    long first=(long)dateField.GetValue(census);
+    int comparisons=0;
+    Run("Recount",census,city.id);
+    for(int step=0;step<120;step++)
+    {
+        dateField.SetValue(census,first+step);
+        var one=(Array)Run("PlanRanges",census,year+step/12,1);
+        var many=(Array)Run("PlanRanges",census,year+step/12,4);
+        Check(one.Length==many.Length && one.Length==256,"分组数量改变");
+        for(int group=0;group<one.Length;group++)
+        {
+            Check(one.GetValue(group).Equals(many.GetValue(group)),"规划不一致 "+step+"/"+group);
+            comparisons++;
+        }
+    }
+    dateField.SetValue(census,first);
+    Check(World.world.units.getSimpleList().Count==original,"后台计算意外展开人口");
     for(int month=0;month<6;month++)
     {
         Run("Recount",census,city.id);
@@ -61,7 +80,7 @@ try
     int apprentices=expanded.Count(x=>x.GetExtend().HasCultisys<Magic>() || x.GetExtend().HasCultisys<Knight>());
     Check(remaining+expanded.Length==100000000 && expanded.Length==2 && apprentices==2,
         "人数或职业交接错误 "+remaining+"/"+expanded.Length+"/"+apprentices+" 在读 "+Read(census,"Studying"));
-    return new {ok=true,remaining,apprentices,elapsed=timer.Elapsed.TotalMilliseconds,
+    return new {ok=true,remaining,apprentices,comparisons,elapsed=timer.Elapsed.TotalMilliseconds,
         schools=expanded.Select(x=>new{mage=x.GetExtend().HasCultisys<Magic>(),knight=x.GetExtend().HasCultisys<Knight>()}).ToArray()};
 }
 catch(Exception e){return new {ok=false,error=e.ToString()};}

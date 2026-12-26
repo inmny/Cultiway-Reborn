@@ -155,7 +155,10 @@ public static class ArtifactVehicleService
     }
 
     /// <summary>将一个近旁友方实体加入当前载具，供玩家交互、AI 和剧情能力共用。</summary>
-    public static bool TryBoard(Actor driver, Actor passenger)
+    public static bool TryBoard(Actor driver, Actor passenger) => BoardAt(driver, passenger, -1);
+
+    /// <summary>重聚时只可回到原座位，常规登乘则取空座。</summary>
+    internal static bool BoardAt(Actor driver, Actor passenger, int requested)
     {
         int capacity = Seats(driver);
         if (capacity <= 0 || passenger?.data == null || !passenger.isAlive()) return false;
@@ -168,7 +171,7 @@ public static class ArtifactVehicleService
 
         if (!CanBoard(driver, passenger)) return false;
         Entity driverEntity = driver.GetExtend().E;
-        int seatIndex = ResolveFreeSeat(driverEntity, capacity);
+        int seatIndex = ResolveFreeSeat(driverEntity, capacity, requested);
         if (seatIndex < 0) return false;
 
         driverEntity.AddRelation(new ArtifactVehiclePassengerRelation { passenger = passengerEntity });
@@ -179,6 +182,8 @@ public static class ArtifactVehicleService
             was_flying = passenger.isFlying(),
             riding = driverEntity.HasComponent<Riding>(),
         });
+        if (driverEntity.TryGetComponent(out Riding ride))
+            RidingParty.Remember(driver, passenger, ride.Companion, seatIndex);
         passenger.stopMovement();
         PathFinder.Instance.Cancel(passenger);
         UpdatePassengerPose(passenger, driver, seatIndex);
@@ -200,6 +205,7 @@ public static class ArtifactVehicleService
             binder.Actor.setFlying(state.was_flying || binder.Actor.asset.flying);
             if (state.riding)
             {
+                RidingParty.Forget(binder.Actor);
                 if (!binder.Actor.under_forces) binder.Actor.position_height = 0;
             }
             else
@@ -223,11 +229,11 @@ public static class ArtifactVehicleService
         float lift = .12f;
         if (driver.TryGetExtend(out var owner) && owner.TryGetComponent(out Riding ride) && seatIndex < ride.Back.Capacity)
         {
-            var point = ride.Back.Seat(ride.Motion.Frame, seatIndex);
-            bool right = ride.Facing(World.world.getCurWorldTime(), driver.flip);
-            offset = new Vector2(right ? -point.x : point.x, -.025f);
-            lift = point.y - ride.Back.Pixel * .5f;
-            passenger.flip = right;
+            double now = World.world.getCurWorldTime();
+            var point = ride.SeatOffset(seatIndex, now, driver.flip);
+            offset = point;
+            lift = point.z;
+            passenger.flip = ride.Facing(now, driver.flip);
         }
         passenger.stopMovement();
         passenger.setCurrentTile(driver.current_tile);
@@ -257,7 +263,7 @@ public static class ArtifactVehicleService
         return driver.GetExtend().E.GetRelations<ArtifactVehiclePassengerRelation>().Length;
     }
 
-    private static int ResolveFreeSeat(Entity driver, int capacity)
+    private static int ResolveFreeSeat(Entity driver, int capacity, int requested)
     {
         bool[] occupied = new bool[capacity];
         var relations = driver.GetRelations<ArtifactVehiclePassengerRelation>();
@@ -268,6 +274,7 @@ public static class ArtifactVehicleService
                 !passenger.TryGetComponent(out ArtifactVehiclePassenger state)) continue;
             if (state.seat_index >= 0 && state.seat_index < occupied.Length) occupied[state.seat_index] = true;
         }
+        if (requested >= 0) return requested < capacity && !occupied[requested] ? requested : -1;
         for (int i = 0; i < occupied.Length; i++)
         {
             if (!occupied[i]) return i;

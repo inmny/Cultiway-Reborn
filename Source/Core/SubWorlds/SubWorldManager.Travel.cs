@@ -246,6 +246,13 @@ internal sealed partial class SubWorldManager
         return true;
     }
 
+    /// <summary>全部世界恢复完成后一次枚举有效访客，避免按世界重复扫描。</summary>
+    internal IEnumerable<Actor> Visitors()
+    {
+        foreach (var guest in visitors.Values)
+            if (guest.Valid) yield return guest.Actor;
+    }
+
     /// <summary>列出这个世界内的原人物和本地编号，供宗门和遗迹续派差事。</summary>
     internal IEnumerable<(Actor Actor, long Local)> GetVisitors(SubWorldRuntime runtime)
     {

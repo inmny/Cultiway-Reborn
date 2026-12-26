@@ -1,5 +1,7 @@
     Plain(86,42);
-    var rider=Person("赫伦",84,42);
+    // 让前后两座都在门的两格准入范围内，朝向改变时也保留余量。
+    int entryX="__CASE__".EndsWith("-crew")?86:84;
+    var rider=Person("赫伦",entryX,42);
     var owner=rider.GetExtend();
     Rank(rider,-1,8);
     var beast=Person("踏风",85,42,__SPECIES__); Rank(beast,-1,-1);
@@ -9,6 +11,13 @@
     Check((bool)Invoke("YaoBeasts.SpiritBond","TryBind",rider,beast),"结契");
     Invoke("RidingSystem","Fed",rider,beast);
     Invoke("RidingSystem","Fed",rider,beast);
+    Actor companion=null;
+    if("__CASE__".EndsWith("-crew"))
+    {
+        companion=Person("同行",entryX,43);
+        Rank(companion,-1,-1);companion.setKingdom(rider.kingdom);
+        Check((bool)Invoke("Artifacts.ArtifactVehicleService","TryBoard",rider,companion),"初始副座");
+    }
     //__TEACH__
     var enemy=Person("守卫",87,42,"orc");
     enemy.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
@@ -21,10 +30,14 @@
     //__CAVE__
     Aim(86,42.5f,3);
     Clean();await Frames(6);
-    Begin();
-    Mark("同一对骑乘者","入口与站位预置 · 契约、装备和体力跟随人物过界");
-    await Hold(1.5);
+    if(companion==null)
+    {
+        Begin();
+        Mark("同一对骑乘者","入口与站位预置 · 契约、装备和体力跟随人物过界");
+        await Hold(1.5);
+    }
     Join(rider,16*32+13);Join(beast,16*32+12);Join(enemy,16*32+19);Join(mage,18*32+14);
+    if(companion!=null)Join(companion,17*32+13);
     rider.addAggro(enemy);enemy.addAggro(rider);
     mage.addAggro(enemy);
     var battle=Read(space,"Battle");

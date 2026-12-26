@@ -84,7 +84,9 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal Content.Riding Ride;
         /// <summary>本场上一次确认的承托位置，离开或受控时当场作废。</summary>
         internal Vector3 SupportOffset => Driver is { Alive: true } driver && driver.Ride.Companion == Person?.data?.id
-            ? Vector3.forward * driver.Ride.Clearance : Ride.Offset(Ride.Contact, Height);
+            ? Vector3.forward * driver.Ride.Clearance : PassengerOffset + Ride.Offset(Ride.Contact, Height);
+        /// <summary>由本场搭载关系提供的相对偏移，不改变寻路坐标。</summary>
+        internal Vector3 PassengerOffset;
         /// <summary>只在同场骑乘期间借用驾驶者的离地高度，前后两具身体各自受击。</summary>
         internal Fighter Driver;
 

@@ -408,6 +408,16 @@ internal sealed partial class SubWorldSimulation
                 if (!p.Body.Alive) continue;
                 if (p.FixedCast != null && !p.FixedCast.Holds(p.Body)) p.FixedCast = null;
                 p.Body.Driver = null;
+                p.Body.PassengerOffset = default;
+                if (!p.Body.Forced && !p.Body.LostSupport(scene.Time) &&
+                    LocalRides.Passenger(space, p.Actor.id, out var seat))
+                {
+                    p.Body.PassengerOffset = seat;
+                    p.Pending = -1;
+                    p.Target = 0;
+                    p.Mounted = true;
+                    continue;
+                }
                 if (RidingSystem.Follow(scene, p.Body))
                 {
                     p.Pending = -1;

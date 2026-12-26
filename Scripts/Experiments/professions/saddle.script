@@ -35,7 +35,10 @@
         await Game.WaitUntil(()=>{Focus();return map.getCurWorldTime()>=until;},1200);
         Config.paused=true;
     }
-    Config.setWorldSpeed("x5",false);await Play(9);Config.setWorldSpeed("x1",false);
+    if(!"__CASE__".StartsWith("cross-"))
+    {
+        Config.setWorldSpeed("x5",false);await Play(9);Config.setWorldSpeed("x1",false);
+    }
     Stand(rider,83,42);Stand(beast,85,42);
     AccessTools.Field(typeof(Actor),"flip").SetValue(rider,true);AccessTools.Field(typeof(Actor),"flip").SetValue(beast,true);
     async Task Pause(double span)

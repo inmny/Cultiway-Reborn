@@ -123,6 +123,19 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         landed.Clear();
     }
 
+    /// <summary>本地随行者停止自身寻路，使用领队已提交的脚点和当前格。</summary>
+    internal void FollowPosition(long local, Entity member, Entity driver)
+    {
+        if (Tasks.Owns(local)) CancelTask(local);
+        ref var move = ref member.GetComponent<SubWorldMovement>();
+        if (move.TargetTileIndex >= 0 || move.NextTileIndex >= 0) movementSystem.Stop(member);
+        ref var lead = ref driver.GetComponent<SubWorldMovement>();
+        move.CurrentTileIndex = lead.CurrentTileIndex;
+        move.FacingRight = lead.FacingRight;
+        member.GetComponent<Position>().value = driver.GetComponent<Position>().value;
+    }
+
+    /// <summary>本场的实际成员，按本地编号索引。</summary>
     private readonly Dictionary<long, Entity> actors = new();
     private readonly Dictionary<long, (long Version, int Target)> taskMoves = new();
     /// <summary>存档保留人物编号进度。</summary>

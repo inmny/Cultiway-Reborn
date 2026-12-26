@@ -7,6 +7,10 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "drill": ("牛马 · 营队合练", [(0, .97), (2, .7)]),
+    "cross-dragon": ("青龙 · 原班过界", [(0, .88)]),
+    "cross-shell": ("玄武 · 原班过界", [(0, .74)]),
+    "patrol-dragon-crew": ("青龙 · 洞天合战", [(0, .94)]),
     "balance-horse": ("战马 · 稳身与落马", [(0, .70)], 3),
     "tandem-ox-bite": ("牛 · 合击", [(0, .65)]),
     "tandem-tiger-bite": ("白虎 · 扑击", [(0, .62)]),
@@ -157,6 +161,13 @@ if __name__ == "__main__":
             ("03-双人御龙与浮渡", "voyage-dragon tandem-dragon voyage-shell"),
         ]
         collection = "骑乘协同与御龙-实机合集"
+    if "--company" in sys.argv[3:]:
+        groups = [
+            ("01-牛马合练", "drill"),
+            ("02-青龙过界与合战", "cross-dragon patrol-dragon-crew"),
+            ("03-玄武过界", "cross-shell"),
+        ]
+        collection = "驯养军制与跨界编队-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

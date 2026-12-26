@@ -73,19 +73,39 @@ internal struct Riding : IComponent
         float severity = gapSquared / limit + lift / Mathf.Max(.3f, Back.Height);
         // 擦碰只清除冲势。承托点仍近且未腾空时，不能单凭受力标记持续就判定落马。
         return now >= shifted && gapSquared <= limit && lift <= Mathf.Max(.45f, Back.Height * .65f) &&
-            (severity < .38f || now - shifted <= .32 + .38 * Tack);
+            (severity < .38f || now - shifted <= .32 + .38 * Tack + .15 * Training);
     }
 
     /// <summary>按本体宽度和鞍具适配度限制滑离距离。</summary>
     private readonly float Allowance()
     {
-        float margin = Mathf.Clamp(Back.Span * .62f + Back.Width * .44f + .28f * Tack, .42f, 1.25f);
+        float margin = Mathf.Clamp(Back.Span * .62f + Back.Width * .44f + .28f * Tack, .42f, 1.25f) * (1 + .25f * Training);
         return margin * margin;
     }
+    /// <summary>在场时读取驯养程度，改变稳身余量和急转后的恢复。</summary>
+    internal float Training;
+    /// <summary>只计实际走过的路程，换界、离座、跳点不继承。</summary>
+    private float travelled;
+
+    /// <summary>一次行程至多结算一次。没有体力时不积压下次奖励。</summary>
+    internal bool FinishLeg()
+    {
+        if (travelled < 18 || Training >= 1) return false;
+        travelled = 0;
+        return true;
+    }
+
     internal float Phase, Speed, Bank, Tack;
     /// <summary>移动时取同一拍的真实行进方向，静止时才看人物转身。</summary>
     internal readonly bool Facing(double now, bool fallback) =>
         Speed > 0 && now - LastStep < .24 && Mathf.Abs(Heading.x) > .15f ? Heading.x > 0 : fallback;
+    /// <summary>原世界和本地战场从同一动作帧取副座位置。</summary>
+    internal readonly Vector3 SeatOffset(int seat, double now, bool facing)
+    {
+        var point = Back.Seat(Motion.Frame, seat);
+        return new Vector3(Facing(now, facing) ? -point.x : point.x, -.025f, Clearance + point.y - Back.Pixel * .5f);
+    }
+
     /// <summary>主世界和本地战场都按实际行程取自然步态。</summary>
     internal readonly int StrideIndex(int count) => Mathf.Min(count - 1, (int)(Phase * count));
 
@@ -119,6 +139,7 @@ internal struct Riding : IComponent
             return;
         }
         Vector2 direction = step.normalized;
+        travelled += step.magnitude;
         if (Vector2.Dot(Heading, direction) < .6f)
         {
             Bank = Heading.x * direction.y - Heading.y * direction.x;
@@ -129,7 +150,7 @@ internal struct Riding : IComponent
         Speed = Mathf.Lerp(Speed, Mathf.Clamp01(step.magnitude / (elapsed * Mathf.Max(Back.Step, .3f) * 3f)), .65f);
         Phase = Mathf.Repeat(Phase + step.magnitude / Mathf.Max(Back.Step, .3f), 1f);
         Heading = direction;
-        Charge = Mathf.Min(5, Charge + step.magnitude);
+        Charge = Mathf.Min(5, Charge + step.magnitude * (1 + .2f * Training));
         LastStep = now;
     }
 
@@ -149,6 +170,8 @@ internal struct Riding : IComponent
 internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 {
     private readonly List<Entity> ended = new();
+    /// <summary>只在完成实际行程时提交，遍历期间不改变人物属性或库存。</summary>
+    private readonly List<Actor> practice = new();
     /// <summary>在实体遍历之后提交施法和实际伤害，避免组件增删使引用失效。</summary>
     private readonly List<(Actor Driver, Actor Animal)> assists = new();
     /// <summary>并行原版下落只读身份令牌，不访问主线程的配对表和身体结构。</summary>
@@ -180,8 +203,8 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     /// <summary>主图正在同行的有限身份对。相机只查可见交集，不给登记人口增加字段。</summary>
     internal static readonly Dictionary<long, long> Pairs = new();
     /// <summary>反向索引用于压低坐骑头顶的重复标记，不扫描所有同行者。</summary>
-    private static readonly HashSet<long> carrying = new();
-    internal static bool Carrying(long id) => carrying.Contains(id);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> carrying = new();
+    internal static bool Carrying(long id) => carrying.ContainsKey(id);
     /// <summary>正常下鞍只留下短暂的视觉收势，逻辑从解除当刻停止。</summary>
     private static readonly Dictionary<long, (Riding Ride, double At)> leaving = new();
     private readonly List<long> finished = new();
@@ -189,6 +212,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     /// <summary>离开世界立即释放视觉和组合状态。</summary>
     internal static void Clear()
     {
+        RidingParty.Clear();
         Pairs.Clear();
         lifted = new();
         carrying.Clear();
@@ -239,13 +263,13 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             ? ride.Offset(World.world.getCurWorldTime(), height) : default;
 
     /// <summary>支撑资格只在结伴时计算一次，信任和体型要求不依赖武器种类。</summary>
-    private static bool Begin(ActorExtend owner, Actor animal, Vector2 at, double now, out Riding ride)
+    internal static bool Begin(ActorExtend owner, Actor animal, Vector2 at, double now, out Riding ride)
     {
         ride = default;
         animal.data.get(Trust, out int trust, 0);
         if (trust < 2 || !BackSupport.Fit(owner.Base, animal, out var back)) return false;
         ride = new Riding { Companion = animal.id, Previous = at,
-            Back = back, Start = now, Contact = now, Tack = Fit(owner),
+            Back = back, Start = now, Contact = now, Tack = Fit(owner), Training = RidingPractice.Count(animal) / 60f,
             Pace = Mathf.Clamp(animal.stats[S.speed] * (.1f + .02f * trust), 1, 15) };
         return true;
     }
@@ -263,7 +287,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     private static void Dismount(ActorExtend owner)
     {
         long id = owner.GetComponent<Riding>().Companion;
-        carrying.Remove(id);
+        carrying.TryRemove(id, out _);
         Elevate(owner.Base, 0);
         Elevate(World.world.units.get(id), 0);
         ArtifactVehicleService.DisembarkAll(owner.E);
@@ -336,19 +360,28 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         if (!KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(animal.current_position, keeper.current_position) ||
             !Begin(owner, animal, keeper.current_position,
                 World.world.getCurWorldTime(), out var ride)) return;
+        animal.cancelAllBeh();
+        animal.stopMovement();
+        Core.Pathfinding.PathFinder.Instance.Cancel(animal);
         owner.E.AddComponent(ride);
         leaving.Remove(keeper.id);
         Pairs[keeper.id] = animal.id;
-        carrying.Add(animal.id);
-        if (ride.Back.Capacity > 0) ArtifactVehicleService.BoardNearbyPassengers(keeper);
+        carrying.TryAdd(animal.id, 0);
+        if (ride.Back.Capacity > 0)
+        {
+            RidingParty.Board(keeper, ride);
+            ArtifactVehicleService.BoardNearbyPassengers(keeper);
+        }
         owner.MarkCultiwayStatsDirty();
     }
 
     protected override void OnUpdate()
     {
         ended.Clear();
+        practice.Clear();
         assists.Clear();
         double now = World.world.getCurWorldTime();
+        RidingParty.Resume(now);
         finished.Clear();
         foreach (var row in leaving)
             if (now - row.Value.At >= .4 || now < row.Value.At) finished.Add(row.Key);
@@ -375,6 +408,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             }
             if (pushed) return;
             ride.Move(keeper.current_position, now);
+            if (!keeper.has_attack_target && ride.FinishLeg()) practice.Add(keeper);
             float range = keeper.attack_target is Actor enemy && enemy.isAlive() ?
                 Vector2.Distance(enemy.current_position, keeper.current_position) : -1;
             ride.Motion.Advance(ride.Back, now, ride.Speed > .05f, range,
@@ -390,7 +424,6 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
                 assists.Add((keeper, beast));
             }
             beast.stopMovement();
-            beast.skipBehaviour();
             beast.setCurrentTile(keeper.current_tile);
             beast.current_position = keeper.current_position;
             beast.flip = keeper.flip;
@@ -401,6 +434,8 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             else e.RemoveComponent<Riding>();
         }
         ended.Clear();
+        foreach (var driver in practice) RidingPractice.Train(driver);
+        practice.Clear();
         foreach (var pair in assists) CompanionAction.Assist(pair.Driver, pair.Animal, now);
         assists.Clear();
     }
