@@ -29,8 +29,12 @@ internal static class MagicSpellImprovementPlanner
             spell.Design.Follow == previous.Follow && spell.Design.On == previous.On &&
             spell.Design.DamageFrequency == previous.DamageFrequency;
 
+        var use = actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(source);
+        bool inaccurate = use.TotalCastCount >= 3 && use.Effective * 2 < use.TotalCastCount;
+        // 经常落空时先尝试覆盖范围较大的合法结构，再比较代价。
         foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
-            .OrderByDescending(candidate => RefinesExisting(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
+            .OrderByDescending(candidate => inaccurate ? candidate.Spell.Recipe.Radius : 0f)
+            .ThenByDescending(candidate => RefinesExisting(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
         {
             if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||
                 !SpellV4Creations.TryRegister(spell, out bool registered)) continue;

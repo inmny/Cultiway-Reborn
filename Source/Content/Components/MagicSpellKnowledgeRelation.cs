@@ -25,6 +25,8 @@ public struct MagicSpellKnowledgeRelation : ILinkRelation
 
     /// <summary>该法术族累计完成的施法序列数量，改进后继续继承。</summary>
     public long TotalCastCount;
+    /// <summary>本版本曾产生实际作用的序列数。</summary>
+    public long Effective;
 
     /// <summary>尚未用于改进的使用积累；一次有效施法序列增加一点。</summary>
     public float ImprovementProgress;

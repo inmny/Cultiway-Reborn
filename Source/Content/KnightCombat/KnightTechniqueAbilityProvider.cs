@@ -168,6 +168,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             (profile.UseCondition?.Invoke(context) ?? true) == false ||
             profile.ResolveAiWeight == null) return 0;
         int weight = profile.ResolveAiWeight(context);
+        if (weight > 0 && caster.TryGetComponent(out Knight fighter) && Experience.Familiar(fighter, technique)) weight++;
         return Mathf.Clamp(weight > 0 && Variant(handle) != null ? weight + 1 : weight, 0, 10);
     }
 

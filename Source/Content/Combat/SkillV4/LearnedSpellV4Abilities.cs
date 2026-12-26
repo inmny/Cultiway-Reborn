@@ -399,6 +399,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var cast = start();
         if (cast == null) return null;
         cast.FundingResource = resource;
+        if (IsMagicRecipe(skill))
+        {
+            bool observed = false;
+            cast.OnPrimaryResult += (fact, _) => observed = observed || Experience.Observe(caster, skill, fact);
+        }
         bool spent = spell.PayOnEffect || payment?.HasSpend == true;
         if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);
         else cast.OnReleased = Confirm;
@@ -456,6 +461,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
         int weight = spell.AiWeight(caster.Base, target);
         if (weight <= 0) return 0;
+        if (IsMagicRecipe(handle.Source)) weight += Experience.Preference(caster, handle.Source);
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
         {
