@@ -35,40 +35,67 @@ internal static class ReturnMirrorV4
             List<SpellContact> contacts)
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
-            MirrorArt art = Art(cast.Visuals, next);
-            if (!art.Raised && !art.Raise(next, part.Step.Forward, part.Recipe.ArtScale, part.Recipe.GrowthSeconds))
+            int slot = part.Step.Index;
+            var state = cast.Motion<MirrorMotion>(slot) ?? cast.StartMotion(slot,
+                new MirrorMotion(cast, WorldSpellEffects.GroundScale(next.ContactSize)));
+            if (!state.Raised && !state.Raise(next, part.Step.Forward))
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
-            art.Deliver(contacts);
+            state.Deliver(contacts);
             return SpellEventKind.None;
         }
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame).Draw(frame);
+            if (brush is not WorldSpellBrush world) return;
+            var state = world.Cast.Motion<MirrorMotion>(frame.Seed);
+            float size = state?.Size ?? WorldSpellEffects.GroundScale(frame.ContactSize);
+            float age = state == null ? frame.Age : (float)(world.PictureTime - state.Opened);
+            float fall = state is { Closed: >= 0 } ? (float)(world.PictureTime - state.Closed) :
+                world.Cast.Local != null ? age - Lifetime : -1f;
+            float rise = Mathf.SmoothStep(0, 1, age / RiseTime(size));
+            float remaining = 1f - Mathf.Clamp01(fall / Tail);
+            if (remaining <= 0f) return;
+            // 主图构造绕仪镜底座翻立，洞天挡面按本地法体的半轴定位。
+            var volume = Measure(frame);
+            bool local = world.Cast.Local != null;
+            float height = local ? volume.Centre.z : Lift + (Middle - Lift) * size;
+            Vector2 centre = (Vector2)frame.Position + Vector2.up * (height * rise * WorldSpellBrush.HeightProjection);
+            Vector2 across = frame.Side * (local ? volume.Half.x : HalfWidth * size);
+            Vector2 up = Vector2.up * ((local ? volume.Half.z : HalfHeight * size) * WorldSpellBrush.HeightProjection);
+            var pose = new InkPose(centre, across, up * rise, age, remaining, size, world.Seed + frame.Seed);
+            if (!world.Paint(InkPatterns.Film, pose, Pigment.Glass)) return;
+            world.Paint(InkPatterns.Rim, pose, Pigment.Bronze);
+            if (Config.shadows_active) world.Shade.Shadow(frame.Position, across.magnitude, .16f, remaining * .55f, frame.Side);
         }
 
-        private static MirrorArt Art(WorldSpellBrush world, in SpellFrame frame)
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            int seed = frame.Seed;
-            float scale = WorldSpellEffects.GroundScale(frame.ContactSize);
-            return world.UseArt(seed, root => new MirrorArt(root, world.Cast, seed, scale));
+            if (brush is not WorldSpellBrush world ||
+                result.Kind is not (SpellEventKind.Intercepted or SpellEventKind.Reflected)) return;
+            var pose = new InkPose(InkPose.Project(result.Point), result.DirectionOr(frame.Forward), default,
+                0, 0, frame.DetailScale, world.Seed + frame.Seed);
+            world.After(InkPatterns.Pulse, pose, Pigment.Glass, Tail);
+            if (result.Kind == SpellEventKind.Reflected)
+                world.After(InkPatterns.Sparks, pose, Pigment.Bronze, Tail);
         }
     }
 
-    private sealed class MirrorArt(Transform root, WorldSpellCast cast, int seed, float size) : IWorldSpellSurface
+    /// <summary>跟踪已建立的真实截面及订阅，开启、拦截、归还都不依赖可见性。</summary>
+    private sealed class MirrorMotion(WorldSpellCast cast, float size) : IWorldSpellSurface
     {
         private readonly List<SpellContact> pending = new();
-        private readonly List<(Vector3 Point, Vector3 Velocity, float At)> reflected = new(1);
         private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
-        private ReturnMirrorDrawing picture;
+        internal float Size => size;
+        internal double Opened => opened;
+        internal double Closed => closed;
         private Vector2 centre, facing;
         private long barrier;
         private double opened, closed = -1d;
         internal bool Raised => barrier != 0;
         public bool IsPresent => Raised && closed < 0d;
 
-        internal bool Raise(in SpellFrame frame, Vector2 axis, float visual, float growth)
+        internal bool Raise(in SpellFrame frame, Vector2 axis)
         {
             centre = frame.Position;
             facing = axis;
@@ -79,9 +106,6 @@ internal static class ReturnMirrorV4
             float rise = RiseTime(size);
             if (!ActionSimulation.StartReturnMirror(cast.Caster, target, centre, facing, size, rise,
                     out barrier, out opened, allowMultiple: true)) return false;
-            picture ??= new ReturnMirrorDrawing(root, centre, facing, unchecked((int)cast.Id + seed), size, rise,
-                new SpellAppearance(visual, growth));
-            picture.Place(centre, facing);
             ActionSimulation.ActionConfirmed += Observe;
             ActionSimulation.ReflectionConfirmed += ReflectConstruction;
             WorldSpellCast.FireReflected += ReflectFire;
@@ -98,7 +122,6 @@ internal static class ReturnMirrorV4
             else if (fact.Kind == AbilityActionEventKind.Contact && fact.ContactKind == AbilityActionContactKind.Ability)
             {
                 Vector3 point = ActionSimulation.ReturnMirrorContactPoint(fact.Point);
-                picture.Strike(point, fact.Age);
                 Vector2 side = Vector2.Dot((Vector2)point - centre, facing) < 0f ? -facing : facing;
                 pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Intercepted, point, amount: 1f, direction: side)));
             }
@@ -114,7 +137,6 @@ internal static class ReturnMirrorV4
         private void ReflectFire(long id, Vector3 point, Vector3 velocity, double now, long previousOwner, float force)
         {
             if (id != barrier || closed >= 0d) return;
-            reflected.Add((point, velocity.normalized, (float)(now - opened)));
             pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Reflected, point, previousOwner, force,
                 ((Vector2)velocity).normalized)));
             closed = now;
@@ -127,28 +149,12 @@ internal static class ReturnMirrorV4
             pending.Clear();
         }
 
-        internal void Draw(in SpellFrame frame)
-        {
-            if (!Raised)
-            {
-                Vector2 seen = (Vector2)frame.Position + Vector2.up * frame.Position.z;
-                picture ??= new ReturnMirrorDrawing(root, seen, frame.Forward, unchecked((int)cast.Id + seed),
-                    size, RiseTime(size), new SpellAppearance(frame.DetailScale, 0f));
-                picture.Place(seen, frame.Forward);
-                picture.Draw(cast.Local == null ? Mathf.Lerp(.014f, .068f, frame.Progress) : frame.Age, -1f, reflected);
-                return;
-            }
-            double now = World.world.getCurWorldTime();
-            picture.Draw((float)(now - opened), closed < 0d ? -1f : (float)(now - closed), reflected);
-        }
-
         public void Dispose()
         {
             ActionSimulation.ActionConfirmed -= Observe;
             ActionSimulation.ReflectionConfirmed -= ReflectConstruction;
             WorldSpellCast.FireReflected -= ReflectFire;
             if (IsPresent) ActionSimulation.Cancel(barrier);
-            picture?.Dispose();
         }
     }
 }

@@ -168,7 +168,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         return null;
     }
     protected override bool HoldsCaster => reflectionCount == 0 && !detached;
-    protected override bool SurvivesSource => independent || brush?.HasLiveSurface == true;
+    protected override bool SurvivesSource => independent || MaintainsSurface() || brush?.HasLiveSurface == true;
     /// <summary>无主出口不占人物身份。放行前看实物，离手后沿用释放时的阵营、位置和功力。</summary>
     private bool independent;
     private Vector3 anchor;
@@ -908,6 +908,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        EndMotion(part.Step.Index);
         if (warning?.Stage == part.Step.Index) FinishWarning(true);
         ReleaseOpeningGuard(part);
         pulses?.Remove(part.Step.Index);
