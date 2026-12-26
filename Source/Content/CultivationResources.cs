@@ -40,7 +40,10 @@ public sealed class CultivationResources
         TileDirtyWakan.DisplayNameKey = "Cultiway.Cultivation.Resource.TileDirtyWakan";
         TileDirtyWakan.IconPath = "cultiway/icons/iconWakan";
         TileDirtyWakan.Local = WorldWakanService.GetDirty;
+        TileDirtyWakan.Coverage = tile => CultivationField.Sample(tile.x, tile.y, 1, true);
         TileDirtyWakan.Signal = DeathDirtyWakanYield / 4;
+        TileDirtyWakan.RetainedShare = .8f;
+        TileDirtyWakan.HalfLifeDays = 180;
         TileDirtyWakan.GetAvailable = GetTileDirtyWakan;
         TileDirtyWakan.WithdrawUpTo = WithdrawTileDirtyWakan;
 
@@ -121,7 +124,8 @@ public sealed class CultivationResources
     /// <summary>为通用资源展示读取角色个人浊气容量。</summary>
     private static float ReadPersonalDirtyWakanCapacity(in CultivationResourceContext context)
     {
-        return GetPersonalDirtyWakanCapacity(context.Actor);
+        return context.Actor != null && context.Actor.HasComponent<CultivationResourceState>()
+            ? GetPersonalDirtyWakanCapacity(context.Actor) : 0;
     }
 
     /// <summary>从角色个人浊气缓存中扣除资源。</summary>

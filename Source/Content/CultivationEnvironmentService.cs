@@ -145,7 +145,7 @@ public static class CultivationEnvironmentService
                     if (hint.Source != source) continue;
                     var tile = hint.Tile;
                     Add(tile);
-                    if (source.Local(tile.tile_id) < source.Signal) continue;
+                    if (!CultivationField.Useful(source, tile)) continue;
                     // 源头即使燃烧或被建筑遮住，邻近的安全位置仍能接触同一资源。
                     foreach (var neighbor in tile.neighboursAll)
                         if (neighbor?.Type != null && neighbor.Type.ground && !neighbor.Type.damage_units &&
@@ -268,6 +268,7 @@ public static class CultivationEnvironmentService
         if (rule?.Resource == null || !IsCandidateUsable(actor, rule, tile)) return 0;
         var resource = new CultivationResourceContext(actor, tile.x, tile.y, radius);
         float available = stock ?? rule.Resource.GetAvailable(in resource);
+        available = CultivationField.Expected(rule.Resource, available, travel);
         if (available <= 0) return 0;
         float match = rule.AtStock(actor, tile, available, true);
         if (match <= 0) return 0;

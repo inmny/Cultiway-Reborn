@@ -1,0 +1,52 @@
+// 同档改动初始条件。两年短测只验证活性、非负库存与交接顺序，不与百年样本混算。
+var rows=new List<object>();
+foreach(string variant in new[]{"peace","war","crowd","scarce"}){
+ await Load(@"__SAMPLE__");
+ WorldCalendar.SetDaySeconds(.1f);
+ Randy.resetSeed(82417);
+ var w=World.world;
+ var city=w.cities.list.OrderByDescending(x=>x.units.Count).First();
+ var people=w.units.getSimpleList().Where(a=>a.asset.civ&&a.isAlive()).ToArray();
+ int before=people.Length;
+ if(variant=="peace"){
+  WorldLawLibrary.world_law_diplomacy.toggle(false);
+  WorldLawLibrary.world_law_disasters_nature.toggle(false);
+  WorldLawLibrary.world_law_peaceful_monsters.toggle(true);
+ }
+ if(variant=="war"){
+  var realms=people.Select(x=>x.kingdom).Where(x=>x!=null).Distinct().OrderBy(x=>x.id).ToArray();
+  Check(realms.Length>=2,"未取得两国");
+  Check(w.wars.newWar(realms[0],realms[1],WarTypeLibrary.normal)!=null,"宣战失败");
+ }
+ if(variant=="crowd"){
+  var elder=city.units.First(x=>x.isAlive());
+  for(int i=0;i<160;i++){
+   var actor=w.units.createNewUnit("human",city.getTile(),pAdultAge:true);
+   actor.joinKingdom(elder.kingdom);actor.setCulture(elder.culture);actor.joinLanguage(elder.language);actor.joinCity(city);
+  }
+  w.units.checkContainer();
+ }
+ if(variant=="scarce"){
+  for(int i=0;i<WorldWakanService.TileCount;i++){
+   WorldWakanService.SetClean(i,0);
+   WorldWakanService.SetDirty(i,0);
+  }
+ }
+ int start=w.units.getSimpleList().Count(a=>a.asset.civ&&a.isAlive());
+ Config.setWorldSpeed("x40",false);
+ var plan=new Newtonsoft.Json.Linq.JObject{["seconds"]=72,["sample"]=3};
+ using(var session=Cultiway.Content.Testing.SimulationLab.Begin(plan).Session){
+  Game.Resume();Config.paused=false;
+  await Game.WaitUntil(()=>session.Result!=null,18000);
+  Config.paused=true;
+  Check(session.Elapsed>=72,"提前中止 "+variant);
+  double Get(string key)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))[key]);
+  double accepted=Get("activity.accept"),depart=Get("activity.depart"),arrive=Get("activity.arrive"),first=Get("activity.first");
+  Check(first<=arrive&&arrive<=depart&&depart<=accepted,"预约回执倒置");
+  float clean=WorldWakanService.GetCleanStatistics().Sum,dirty=WorldWakanService.GetDirtyStatistics().Sum;
+  Check(clean>=0&&dirty>=0&&float.IsFinite(clean+dirty),"场余额越界");
+  rows.Add(new{variant,before,start,live=w.units.getSimpleList().Count(a=>a.asset.civ&&a.isAlive()),
+    accepted,depart,arrive,first,clean,dirty,all=Get("training.first"),session.Elapsed});
+ }
+}
+return rows;

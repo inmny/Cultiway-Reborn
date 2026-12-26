@@ -46,6 +46,19 @@ public sealed class CultivationEnvironmentRule
     internal CultivationResourceAsset Reserve;
     /// <summary>只按实际扣除和实际入账之间的差额留存。</summary>
     internal float Retain;
+    /// <summary>短时采集的每日原料上限、入袋率和储备辅助运转最多占用的在岗份额。</summary>
+    internal float GatherPerDay, Recovery, ProcessingShare;
+
+    /// <summary>报价与最终扣取共用上界。采集只在安全、有成批来源且仍有空间时值得停留。</summary>
+    internal float Collectible(ActorExtend owner, float stock, float days)
+    {
+        if (Resource?.Local == null || stock < Resource.Signal || GatherPerDay <= 0 ||
+            Reserve?.Store == null || Reserve.GetCapacity == null || Reserve.GetAvailable == null ||
+            Recovery <= 0 || Recovery > 1 || Resource == Reserve) return 0;
+        var context = new CultivationResourceContext(owner);
+        float room = Reserve.GetCapacity(in context) - Reserve.GetAvailable(in context);
+        return Math.Max(0, Math.Min(Math.Min(stock, room / Recovery), GatherPerDay * (float)Math.Min(days, WorldCalendar.ShiftDays)));
+    }
 
     /// <summary>有副产物的来源按人物承受情况限制折价。</summary>
     internal Func<ActorExtend, float> Load;

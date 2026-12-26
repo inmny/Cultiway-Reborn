@@ -17,6 +17,45 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>只在人物自然换工时仲裁。移动、付费、合作与产出继续由实际工作负责。</summary>
 internal static partial class DailyWork
 {
+    /// <summary>只在原版准备分配自由行为的时刻交接。已在进行的行为、移动与承诺不可抢占。</summary>
+    internal static bool TryAppointment(Actor actor)
+    {
+        if (actor?.data == null || !actor.isAlive() || !actor.isSapient() || actor.ai.task != null ||
+            actor.ai.job == null || !PersonalPlans.Main.Waiting(actor, out var plan)) return false;
+        var session = Testing.SimulationLab.Active?.Session;
+        session?.Add("activity.window");
+        if (actor.city == null || actor.city.isInDanger() || actor.isHungry() || actor.isBaby() ||
+            actor.isWarrior() || actor.isCarryingResources() || actor.isInsideSomething() || actor.is_moving ||
+            actor.isUsingPath() || actor.isInAir() || actor.isFighting() || actor.under_forces ||
+            actor.has_attack_target || actor.isStatsDirty() || actor.timer_action > 0 ||
+            actor.getHealth() < actor.getMaxHealth() * .5f || ControllableUnit.isControllingUnit(actor) ||
+            Core.Visuals.ActorActions.ActorActionControl.IsBusy(actor.id) ||
+            MainWorldActorTasks.Instance.Owns(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
+            Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id) || SupplyOrders.Assigned(actor.id) ||
+            ModClass.I.SubWorldManager?.IsAway(actor) == true)
+        {
+            session?.Add("activity.protected");
+            return false;
+        }
+        // 到期只取得一次提名机会。原有选择器仍检查紧急任务、研习、生产及城务。
+        plan.Retry = WorldCalendar.Today + WorldCalendar.ShiftDays;
+        plan.Reconsider = 0;
+        string selected = null;
+        session?.Add("activity.review");
+        Select(actor, ref selected);
+        if (selected == null || AssetManager.job_actor.get(selected) == null)
+        {
+            session?.Add("activity.deferred");
+            return false;
+        }
+        actor.ai.setJob(selected);
+        Testing.SimulationLab.Active?.Booking(actor, selected);
+        session?.Add("activity.accept");
+        session?.Add("activity.job." + selected);
+        return true;
+    }
+
+
     /// <summary>先挡住直接控制和已在执行的旅程，再处理承诺和可自由选择的活动。</summary>
     internal static void Select(Actor actor, ref string job)
     {
@@ -25,6 +64,7 @@ internal static partial class DailyWork
             MainWorldActorTasks.Instance.Owns(actor) || ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return;
         if (actor.TryReadExtend(out var retiring) && actor.isAdult()) OpportunityWorld.Current.Deposit(retiring, true);
         var session = Testing.SimulationLab.Active?.Session;
+        Testing.SimulationLab.Active?.Booking(actor, null);
         session?.Record("ai.request", actor.id);
         if (actor.TryGetExtend(out var user) && !actor.isBaby() &&
             (actor.getHealth() < actor.getMaxHealth() || actor.has_attack_target)) Medicine.TryUse(user);
@@ -67,7 +107,8 @@ internal static partial class DailyWork
         bool personal = cultivator || magic || knight;
         var detail = LabourGroup.Detail(actor, personal);
         var goal = cultivator ? GrowthPreparation.Read(owner, xian) : default;
-        bool deferred = personal && !goal.Priority && detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor);
+        bool deferred = personal && !goal.Priority && detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor)
+            && !PersonalPlans.Main.Waiting(actor, out _);
         if ((!personal || deferred) &&
             Interaction.Meetings.Choose(Core.Coordination.CoordinatedActivityService.Main, actor, new WorkChoice(actor.id, 0)))
         {
@@ -98,7 +139,9 @@ internal static partial class DailyWork
         // 普通工作按日历轮值。同一天反复请求岗位不会多掷一次机会。
         bool nearby = canTrain && CultivationField.Nearby(actor.current_tile,
             owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule?.Resource);
-        bool reserved = !nearby && !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue &&
+        if (nearby) session?.Add("ecology.nearby");
+        if (canTrain && plan.Waiting(WorldCalendar.Today)) session?.Add("activity.eligible");
+        bool reserved = !nearby && !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue && plan.StudyWait < 4 &&
             TrainingPlan.Routine(actor.id, Core.WorldCalendar.Today);
         if (cultivator)
         {
@@ -132,7 +175,7 @@ internal static partial class DailyWork
                 if (mage.spirit < maximum - .1f && mage.CurrLevel < Cultisyses.Magic.MaxUnlockedLevel)
                     plan.OfferTraining(ref choice, GrowthPath.Magic, ActorJobs.MagicCultivator.id,
                         mage.spirit / maximum, 51, train);
-                MagicWork(owner, ref choice);
+                research = MagicWork(owner, plan, ref choice);
             }
             if (cultivator)
             {
@@ -142,10 +185,11 @@ internal static partial class DailyWork
                 {
                     var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
                     plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
-                        plan.Priorities.Train + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
-                        nearby || training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind);
+                        plan.Priorities.Train + (nearby ? 12 : 0) + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
+                        nearby || training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind || nearby);
                 }
-                Cultivation(owner, xian, plan, outlook, ref choice, out research);
+                Cultivation(owner, xian, plan, outlook, ref choice, out bool inquiry);
+                research |= inquiry;
             }
         }
         plan.FinishRound(actor, research);
@@ -180,12 +224,16 @@ internal static partial class DailyWork
     }
 
     /// <summary>魔网学习和卷轴共用实际研究与封存资格。</summary>
-    private static void MagicWork(ActorExtend owner, ref WorkChoice choice)
+    private static bool MagicWork(ActorExtend owner, PersonalPlan plan, ref WorkChoice choice)
     {
-        if (MagicScrollStudyService.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicScrollStudent.id, 48);
-        if (MagicWebStudyPlanner.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicWebResearcher.id, 48);
+        bool scroll = MagicScrollStudyService.ShouldStudy(owner);
+        bool web = MagicWebStudyPlanner.ShouldStudy(owner);
+        var tier = plan.StudyWait >= 4 ? WorkTier.Goal : WorkTier.Routine;
+        if (scroll) choice.Offer(ActorJobs.MagicScrollStudent.id, 48 + 4 * plan.StudyWait, tier);
+        if (web) choice.Offer(ActorJobs.MagicWebResearcher.id, 48 + 4 * plan.StudyWait, tier);
         if (MagicSpellProgressionService.ShouldImprove(owner)) choice.Offer(ActorJobs.MagicSpellResearcher.id, 47);
         if (FinishedGoods.In(owner.Base.city).Shortage(Goods.Scroll) > 0 && BehCraftMagicScroll.CanCraft(owner)) choice.Offer(ActorJobs.MagicScrollCrafter.id, 32);
+        return web || scroll;
     }
 
     /// <summary>选择能做的前置步骤。传承受阻时继续其他活动，等人物关系、地点或功法改变。</summary>

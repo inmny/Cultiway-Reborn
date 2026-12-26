@@ -262,9 +262,12 @@ internal static class PatchActor
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.b6_0_updateDecision))]
     private static bool b6_0_updateDecision_prefix(Actor __instance)
     {
-        if (Content.Autonomy.PopulationRegister.OnErrand(__instance)) return false;
-        return !CombatWorldService.ShouldTakeOver(__instance) ||
-               !CombatWorldService.IsEngaged(__instance);
+        if (Content.Autonomy.PopulationRegister.OnErrand(__instance) ||
+            CombatWorldService.ShouldTakeOver(__instance) && CombatWorldService.IsEngaged(__instance)) return false;
+        // 保持原版跳过条件，不在受控、暂停或不能行动时替人物另选任务。
+        if (__instance._update_done || __instance._beh_skip || __instance.is_unconscious ||
+            __instance._has_status_possessed || !__instance.asset.has_ai_system) return true;
+        return !Content.Autonomy.DailyWork.TryAppointment(__instance);
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.b3_findEnemyTarget))]

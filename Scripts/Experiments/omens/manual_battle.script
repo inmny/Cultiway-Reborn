@@ -25,7 +25,7 @@ foreach(byte code in new byte[]{1,2,3}){
  double t=World.world.getCurWorldTime();await Game.WaitUntil(()=>World.world.getCurWorldTime()>t+4,900);
  Config.paused=true;
  int left=enemy.getHealth();enemy.setHealth(0);
- Check(ok && mana>0 && paid==(code==1?0:6) && notes.Current.Experience[1]>0 && notes.Current.Experience[3]>0,"正式施术或命中缺失 "+code);
+ Check(ok && mana>0 && paid==(code==1?0:6) && notes.Current.Experience[1]>0 && notes.Current.Experience[3]>0,"正式施术或命中缺失 "+code+" ok="+ok+" mana="+mana+" paid="+paid+" hp="+hp+" left="+left+" exp="+string.Join(",",notes.Current.Experience));
  rows.Add(new{code,ok,paid,mana,hp,left,notes.Current.Experience});
 }
 return rows;

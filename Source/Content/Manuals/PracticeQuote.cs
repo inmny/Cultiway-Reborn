@@ -115,6 +115,13 @@ internal readonly struct PracticeQuote
                  (stay * (1 + risk) + Math.Max(0, travel));
     }
 
+    /// <summary>只换算选址价值，保留途径及来源，供竞争、可达和风险复核。</summary>
+    private PracticeQuote(in PracticeQuote original, float score)
+    {
+        this = original;
+        Score = score;
+    }
+
     /// <summary>允许比较专长与基础运转。辅助途径只取其已知方法，不复制主修收益。</summary>
     internal static PracticeQuote At(ActorExtend owner, WorldTile tile, CultibookAsset book, int radius,
         bool companions = true)
@@ -280,13 +287,22 @@ internal readonly struct PracticeQuote
                 return;
             }
             var pool = rule?.Resource ?? CultivationResources.WorldWakan;
-            float balance = supply.Read(owner, tile, radius, pool);
+            float balance = CultivationField.Expected(pool, supply.Read(owner, tile, radius, pool), travel);
             float quality = rule?.AtStock(owner, tile, balance, days < 0) ?? 0;
             float rate = rule?.MultiplierAt(owner, tile, quality, days) ?? 1;
             var efficiency = new CultivationEfficiencyResult(aptitude.Intensity, aptitude.Purity,
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);
             var value = new PracticeQuote(tile, method, efficiency, travel, span, book, benefit, balance,
                 rule?.Price(quality, mastery, load) ?? 1, pool, in plain);
+            // 短差只估一次净入袋折算值，扣除采集工时和去程。真正到场重新检查。
+            if (days < 0 && rule?.GatherPerDay > 0 && !tile.isOnFire() && !tile.Type.damage_units)
+            {
+                float work = (float)WorldCalendar.ShiftDays;
+                float raw = rule.Collectible(owner, balance, work);
+                float carrying = 30 * raw * rule.Recovery / (rule.ResourcePerWakan * (work + travel));
+                if (carrying > value.Score && carrying > best.Score)
+                    best = new PracticeQuote(in value, carrying);
+            }
             // 储备随身携带，不作为外出选址的理由。转换从旧余额支付，不能当拍重复回收。
             if (days > 0 && rule?.Reserve is { } reserve && reserve != pool)
             {
@@ -296,6 +312,15 @@ internal readonly struct PracticeQuote
                     var stored = new PracticeQuote(tile, method, aptitude, 0, span, book, benefit, held,
                         rule.ResourcePerWakan, reserve, in plain);
                     if (stored.Score > value.Score) value = stored;
+                    // 储备无法在整段竞争中胜出时，允许主修占用一小段处理旧料。剩余时间仍按基础法付款。
+                    if (fraction == 1 && best.Method == CultivateMethods.Standard && value.Score <= best.Score &&
+                        rule.ProcessingShare > 0 && stored.Yield > 0 && stored.FirstDays > .0001f)
+                    {
+                        float window = span * Math.Clamp(rule.ProcessingShare, 0, 1);
+                        best = new PracticeQuote(tile, method, aptitude, 0, window, book, benefit, held,
+                            rule.ResourcePerWakan, reserve, in plain);
+                        return;
+                    }
                 }
             }
             bool wins = value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;

@@ -179,7 +179,7 @@ internal static class WorldEnvironmentSaveService
             Diffusion = WorldWakanService.CaptureDiffusion(),
             Width = WorldWakanService.Width, Height = WorldWakanService.Height,
             Clean = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetClean(index)).ToArray(),
-            Dirty = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetDirty(index)).ToArray()
+            Dirty = Enumerable.Range(0, WorldWakanService.TileCount).Select(WorldWakanService.Mobile).ToArray()
         };
 
     /// <summary>整张资源图核对成功后一次替换。</summary>

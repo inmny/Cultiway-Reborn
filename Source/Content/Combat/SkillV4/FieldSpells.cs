@@ -122,7 +122,7 @@ internal static class SpiritFlow
         if (cell < 0 || amount <= 0) return default;
         float dirty = amount * Mathf.Clamp01(dirtyRatio);
         float pure = WorldWakanService.AddClean(cell, amount - dirty);
-        float haze = dirty > 0 ? WorldWakanService.AddDirty(cell, dirty) : 0;
+        float haze = dirty > 0 ? WorldWakanService.Receive(cell, dirty, true) : 0;
         return (pure, haze);
     }
 

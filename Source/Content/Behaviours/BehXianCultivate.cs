@@ -6,6 +6,7 @@ using Cultiway.Content.Autonomy;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Extensions;
 using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
@@ -48,6 +49,16 @@ public class BehXianCultivate : BehCityActor
         Testing.SimulationLab.Active?.ArriveAtWork(person);
         float rate = Testing.SimulationLab.Rate("wait", person);
         float days = Math.Min(rest, (float)WorkClock.TakeDays(person, step, rest / rate) * rate);
+        // 每次外出最多短收一班。只有第一段有工时且现场仍有料才交割，下一拍再使用旧库存。
+        if (days > 0 && activity == CultivationActivityKind.EnvironmentalMeditation &&
+            WorkClock.BeginWork(person) && CultivationSettlementService.Gather(owner,
+                owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule, days / rate))
+        {
+            person.data.set(ContentActorDataKeys.CultivateDays, rest);
+            person.timer_action = WorkClock.NextInterval(WorldCalendar.Today, rest / rate);
+            ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: person.timer_action + .02f);
+            return BehResult.RepeatStep;
+        }
         rest -= days;
         if (days > 0)
         {
@@ -57,7 +68,8 @@ public class BehXianCultivate : BehCityActor
             bool ran = CultivateMethods.TryDispatch(in context);
             if (!person.isAlive()) return BehResult.Stop;
             var plan = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
-            plan.Commit(person, days / rate);
+            if (ran && (xian.wakan > before || ManualTraining.CanStudy(owner)))
+                plan.Commit(person, days / rate);
             if ((!ran || xian.wakan <= before) && before < person.stats[BaseStatses.MaxWakan.id] - .1f)
             {
                 person.data.set(ContentActorDataKeys.CultivateDays, rest);

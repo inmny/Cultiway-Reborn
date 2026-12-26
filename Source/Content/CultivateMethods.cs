@@ -303,6 +303,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 Resource = CultivationResources.TileDirtyWakan,
                 ResourcePerWakan = ContentSetting.DirtyWakanToWakanRatio,
                 Reserve = CultivationResources.PersonalDirtyWakan,
+                GatherPerDay = CultivationResources.TileDirtyWakan.Signal / (float)WorldCalendar.ShiftDays,
+                Recovery = .85f,
+                ProcessingShare = .2f,
                 Retain = DesolateDirtyWakanResidueRatio
             });
     }

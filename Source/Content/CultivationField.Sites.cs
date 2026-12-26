@@ -23,6 +23,17 @@ internal static partial class CultivationField
         survey.Values?.Clear();
     }
 
+    /// <summary>保守按入门可及圈判断能否开工，远程询价按来源声明的半衰期折损。只作估计。</summary>
+    internal static float Expected(CultivationResourceAsset source, float stock, float travel) =>
+        travel > 0 && source?.HalfLifeDays > 0 ? stock * (float)Math.Pow(.5, travel / source.HalfLifeDays) : stock;
+
+    internal static bool Useful(CultivationResourceAsset source, WorldTile tile)
+    {
+        if (source?.Local == null || tile == null) return false;
+        if (source.Local(tile.tile_id) >= source.Signal) return true;
+        return source.Coverage != null && source.Coverage(tile) >= source.Signal;
+    }
+
     /// <summary>一次真实的大额入地才唤起地区调查。每个分区、来源只保留一个高点。</summary>
     internal static void Signal(CultivationResourceAsset source, int tile, float amount)
     {
@@ -30,6 +41,7 @@ internal static partial class CultivationField
             (uint)tile >= (uint)cells.Length || cells[tile]?.zone is not { } zone) return;
         var record = Surveys.GetValue(zone, static _ => new Survey());
         record.Notice(source, cells[tile]);
+        Core.Testing.ExperimentSession.Current?.Add("ecology.notice");
         record.Until = 0;
     }
 
@@ -38,7 +50,7 @@ internal static partial class CultivationField
     {
         if (origin?.zone == null || source?.Local == null) return false;
         bool Known(TileZone zone) => zone != null && Surveys.TryGetValue(zone, out var record) &&
-            record.Peaks.TryGetValue(source, out var tile) && source.Local(tile.tile_id) >= source.Signal;
+            record.Peaks.TryGetValue(source, out var tile) && Useful(source, tile);
         if (Known(origin.zone)) return true;
         foreach (var neighbor in origin.zone.neighbours_all) if (Known(neighbor)) return true;
         return false;

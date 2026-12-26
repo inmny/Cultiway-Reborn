@@ -387,3 +387,9 @@ practice_beds 需要先在独立环境中跑 [verify_subworld_observation](../Wo
 - practice_pressure 在 32 人共享同一片区域时依次检查空缺、有限库存、供给恢复及多次受敌中断。
 
 decision 统计当前主修与基础比较的第一轮选择，后续兼修和分段会改变实际入账。segments 统计余时、留存和再炼化。survey 统计只读评价，不把预估当作扣款。spread.due 和 spread.passes 合计净、浊两张场，前者为累计应处理量，后者为已交回轮数，允许期末存在尚未发布的在途工作。
+
+### 活动预约与稀有资源
+
+用 [阶段表和口径](../../Doc/规划/机缘道统/活动预约与稀有资源.md) 对照 omens/verify.py 注册的 practice_boundary、practice_booking、practice_demand、practice_work、practice_hint、practice_source、practice_carry 和 practice_stress 等实机用例。依赖初始存档的用例使用同一个四城七人样本。practice_beds 先在同一独立游戏里运行 Scripts/WorldSaveTests/runtime/verify_subworld_observation.script，读取它留下的迁驻样本。
+
+百年结果按种子、条件序号、版本存放。pre 和 post 必须配对，mid 和 opt 是两次冻结的独立样本。运行 `python3 Scripts/Experiments/omens/compare_training.py <数据根目录>` 检查开局、时长、模拟步数、工日、途径、回执和随身收支，输出按日历、功法和阶段的汇总。activity.due 为复查次数，同一个人能进入多次。activity.accept 包含其他工种。只有同人、同一份工作后续的开工、到场、首收才计入 activity.depart、activity.arrive、activity.first。旧版没有观察的字段应标为未采集。

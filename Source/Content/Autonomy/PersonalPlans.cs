@@ -64,6 +64,12 @@ internal sealed class PersonalPlan
     internal double Reconsider;
     /// <summary>预约只催促重新竞争。出行、在制工作和控制权仍在原调度器。</summary>
     internal double ReviewDay = double.PositiveInfinity;
+    /// <summary>一次自由交接尝试失败后，等待下一班而非每个行为拍重试。</summary>
+    internal double Retry;
+    internal bool Waiting(double now) => now >= Retry && (now >= ReviewDay || TrainingDue || StudyWait >= 4);
+    /// <summary>只记录尚在关注的来源，不保留场景地块或人物引用。附近余额本轮必复查。</summary>
+    internal Libraries.CultivationResourceAsset Interest;
+
     /// <summary>最近一次计划的岗位和效用，用于定向调查和避免反复选择同一份长工。</summary>
     internal string RecentJob;
     /// <summary>同一工作近期连续尝试的次数。</summary>
@@ -238,7 +244,19 @@ internal sealed partial class PersonalPlans : BaseSystem
 
     /// <summary>离屏只推迟昂贵的工作评估。紧急响应、履约、已就绪的长期目标不等待。</summary>
     internal bool Deferred(Actor actor) => records.TryGetValue(actor.id, out var plan) &&
-        plan.Founding != FoundingStep.Found && plan.Reconsider > WorldCalendar.Today && plan.ReviewDay > WorldCalendar.Today && !plan.TrainingDue;
+        plan.Founding != FoundingStep.Found && plan.Reconsider > WorldCalendar.Today && !plan.Waiting(WorldCalendar.Today);
+
+    /// <summary>由真实的自由决策入口检查，无需轮询人物的任务是否刚好为空。</summary>
+    internal bool Waiting(Actor actor, out PersonalPlan plan)
+    {
+        if (!records.TryGetValue(actor.id, out plan)) return false;
+        double today = WorldCalendar.Today;
+        if (today < plan.Retry) return false;
+        if (plan.Waiting(today)) return true;
+        if (plan.Interest == null || !CultivationField.Nearby(actor.current_tile, plan.Interest)) return false;
+        Testing.SimulationLab.Active?.Session.Add("ecology.awaken");
+        return true;
+    }
 
     /// <summary>在安全的工作边界更新目标。</summary>
     internal PersonalPlan Get(ActorExtend owner)
@@ -253,6 +271,9 @@ internal sealed partial class PersonalPlans : BaseSystem
         if (owner.TryGetComponent(out Xian student))
         {
             var appointment = new TrainingPlan(owner.Base, student.CurrLevel, GrowthOutlook.Read(owner));
+            appointment.Enroll(owner.Base);
+            var source = owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule?.Resource;
+            plan.Interest = source?.Local == null ? null : source;
             plan.ReviewDay = appointment.ReviewDay;
             days = Math.Min(days, Math.Max(WorldCalendar.ShiftDays, plan.ReviewDay - WorldCalendar.Today));
         }
@@ -284,18 +305,8 @@ internal sealed partial class PersonalPlans : BaseSystem
                 !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _))
                 Medicine.TryUse(owner, actor.ai.job?.id);
             var plan = Get(owner);
-            // 只让空闲的随机工作在任务之间交回仲裁，不能清除未完成的行为、预约或冷却。
-            if (plan.ReviewDay <= WorldCalendar.Today && actor.ai.task == null && actor.ai.job?.random == true &&
-                actor.city != null && !actor.city.isInDanger() && !actor.isInsideSomething() && !actor.is_moving &&
-                !actor.isCarryingResources() && !actor.isWarrior() && !actor.isHungry() && !actor.isBaby() &&
-                !ControllableUnit.isControllingUnit(actor) && !MainWorldActorTasks.Instance.Owns(actor) &&
-                !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _) &&
-                !Core.Coordination.CoordinatedActivityService.Main.Occupied(id) && !SupplyOrders.Assigned(id) &&
-                TrainingPlan.Ready(actor))
-            {
-                actor.endJob();
-                Testing.SimulationLab.Active?.Session.Add("training.review");
-            }
+            if (plan.ReviewDay <= WorldCalendar.Today)
+                Testing.SimulationLab.Active?.Session.Add("activity.due");
             batch.Inputs[count++] = plan.Snapshot(owner);
         }
         if (count == 0) return;
@@ -304,6 +315,12 @@ internal sealed partial class PersonalPlans : BaseSystem
         for (int i = 0; i < count; i++)
             if (records.TryGetValue(batch.Inputs[i].Actor, out var plan)) plan.Priorities = batch.Results[i];
         Testing.SimulationLab.Active?.Session.Add(parallel ? "ai.parallel" : "ai.local", count);
+    }
+
+    /// <summary>上一次清偿后立即撤回过期的通知，不重复向同一人派已完成的工量。</summary>
+    internal void Reschedule(Actor actor, double next)
+    {
+        if (records.TryGetValue(actor.id, out var plan)) plan.ReviewDay = next;
     }
 
     /// <summary>正式收益回执不会为未入场人物创建计划。</summary>

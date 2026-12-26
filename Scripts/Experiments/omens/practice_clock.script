@@ -15,7 +15,11 @@ var step=new BehXianCultivate();
 person.GetCultisys<Xian>().wakan=0;
 var tile=unit.current_tile;
 WorldWakanService.SetClean(tile.tile_id,10000);
-for(int i=0;i<12&&!(bool)Read(Intent(),"Behind");i++)World.world.map_stats.world_time+=3;
+// 先登记一次，再真实经过两个个人年，给后面的续修留出充分的未完成工量。
+Call(Intent(),"Enroll",unit);
+World.world.map_stats.world_time+=72;
+while(((double)T("GrowthOutlook").GetProperty("Today",F).GetValue(null)+unit.id)%360>325)
+ World.world.map_stats.world_time+=1;
 var a=Intent();
 Check((bool)Read(a,"Behind")&&(bool)Read(a,"Wants"),"未积累意向");
 Check(Enumerable.Range(0,16).All(_=>(bool)Read(Intent(),"Wants")),"重复换工重抽");

@@ -1,0 +1,31 @@
+// 直接调用岗位中注册的热身步骤，建筑为实机已有可用建筑，不替代其后的战技和受击结算。
+await Load(@"__SAMPLE__");
+var u=World.world.units.get(18);
+u.cancelAllBeh();u.stopMovement();u.finishScale();u.stopForce();
+u.beh_building_target=World.world.tiles_list.First(t=>t.hasBuilding()&&t.building.isUsable()&&t.building.asset.city_building).building;
+var stroke=ActorTasks.DailyKnightTrain.list.Single(b=>b.GetType()==T("Autonomy.CalendarExercise"));
+var wait=Activator.CreateInstance(T("Autonomy.CalendarWait"),F,null,new object[]{30f,30f},null);
+var clock=T("Autonomy.WorkClock");
+var study=clock.GetMethod("Study",F);
+var rows=new List<object>();
+foreach(float day in new[]{.1f,.2f,6f}){
+ WorldCalendar.SetDaySeconds(day);
+ Check(stroke.execute(u)==ai.behaviours.BehResult.RepeatStep,"未开始操练");
+ World.world.map_stats.world_time+=15*day;
+ Check(stroke.execute(u)==ai.behaviours.BehResult.RepeatStep,"提前完成");
+ WorldCalendar.SetDaySeconds(.2f);
+ World.world.map_stats.world_time+=3.0001;
+ Check(stroke.execute(u)==ai.behaviours.BehResult.Continue,"切换日长后未完成");
+ Check((ai.behaviours.BehResult)Call(wait,"execute",u)==ai.behaviours.BehResult.RepeatStep,"未开始读经");
+ World.world.map_stats.world_time+=6.0001;
+ Check((ai.behaviours.BehResult)Call(wait,"execute",u)==ai.behaviours.BehResult.Continue,"读经未按月");
+ object[] argsStudy={u,new object(),6f,.2f,1f};
+ Check((float)study.Invoke(null,argsStudy)==0,"提前领取");
+ World.world.map_stats.world_time+=2;
+ WorldCalendar.SetDaySeconds(day);
+ World.world.map_stats.world_time+=10*day;
+ float gain=(float)study.Invoke(null,argsStudy),remaining=(float)argsStudy[2]/day;
+ Check(Math.Abs(gain-20)<.01&&Math.Abs(remaining-10)<.01,"研习交割 "+gain+" "+remaining);
+ rows.Add(new{day,gain,remaining});
+}
+return rows;

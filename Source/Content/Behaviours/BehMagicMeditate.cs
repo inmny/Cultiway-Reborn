@@ -80,7 +80,7 @@ public class BehMagicMeditate : BehCityActor
                 float cap = max_spirit * (pObject.isBaby() ? .8f : 1f);
                 Autonomy.WorkClock.Track(pObject, "cultivation", nameof(Magic), nameof(Magic.spirit),
                     ContentActorDataKeys.MagicMeditateDays, time, daily, cap);
-                float interval = ActivityProgress.WakeAfter(time, TimeScales.SecPerDay, TickInterval, cap - magic.spirit, daily);
+                float interval = Autonomy.WorkClock.Wake(time, TickInterval, cap - magic.spirit, daily);
                 pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, interval);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: interval + .02f);
                 return BehResult.RepeatStep;

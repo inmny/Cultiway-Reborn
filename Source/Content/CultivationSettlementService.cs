@@ -30,6 +30,28 @@ public readonly struct CultivationSettlementResult
 /// <summary>修炼资源扣除和灵气写入的统一结算入口。</summary>
 public static class CultivationSettlementService
 {
+    /// <summary>从当前站位采集。只转成随身原料，采集工日不能同时吐纳或增长熟练度。</summary>
+    internal static bool Gather(ActorExtend owner, CultivationEnvironmentRule rule, float days)
+    {
+        if (rule?.GatherPerDay is not > 0 || days <= 0 || Autonomy.TrainingPlan.Unsafe(owner.Base)) return false;
+        var tile = owner.Base.current_tile;
+        if (tile.isOnFire() || tile.Type.damage_units || !CultivationEnvironmentService.CanUse(owner, rule, tile)) return false;
+        var context = new CultivationResourceContext(owner, tile.x, tile.y, CultivationField.Radius(owner));
+        var source = rule.Resource;
+        if (source?.GetAvailable == null || source.WithdrawUpTo == null) return false;
+        float request = rule.Collectible(owner, source.GetAvailable(in context), days);
+        if (request <= 0) return false;
+        float paid = source.WithdrawUpTo(in context, request);
+        if (paid <= 0) return false;
+        float stored = rule.Reserve.Store(owner, paid * rule.Recovery);
+        CultivationField.Draw(tile, source, paid);
+        var session = Core.Testing.ExperimentSession.Current;
+        session?.Add("segments.harvest", paid);
+        session?.Add("segments.carried", stored);
+        session?.Add("segments.collectDays", days);
+        return true;
+    }
+
     /// <summary>是否输出修炼结算调试记录；默认关闭。</summary>
     public static bool EnableDebugTracing { get; set; }
 

@@ -135,10 +135,19 @@ def collect(root, measured):
     measured['evidence'] = {k: v for k, v in c.items() if k.startswith(('training.', 'work.blocked.'))}
     measured['decisions'] = {k.removeprefix('decision.'): v for k, v in c.items() if k.startswith('decision.')}
     measured['activity'] = {k: v for k, v in c.items()
-                            if k.startswith(('spread.', 'segments.', 'survey.'))}
+                            if k.startswith(('spread.', 'segments.', 'survey.', 'ecology.', 'activity.'))}
     if measured['journeys']['first'] > measured['journeys']['arrive'] or (
             measured['journeys']['arrive'] > measured['journeys']['depart']):
         raise ValueError('首收、抵达与出发记录不符 ' + str(root))
+    # 到期为复查次数，同一人可多次到期。仅核对同一次交接中有明确先后的事件。
+    sequence = ('review', 'accept', 'depart', 'arrive', 'first')
+    progress = [c.get('activity.' + name, 0) for name in sequence]
+    if progress != sorted(progress, reverse=True):
+        raise ValueError('预约结算顺序不符 ' + str(root))
+    if c.get('activity.review', 0) != c.get('activity.accept', 0) + c.get('activity.deferred', 0):
+        raise ValueError('预约仲裁缺去向 ' + str(root))
+    if c.get('segments.carried', 0) > c.get('segments.harvest', 0) + .001:
+        raise ValueError('携带超出采集量 ' + str(root))
     measured['stageYears'] = stage_years
     measured['stageDays'] = {str(i): c.get(f'training.stage.{i}', 0) for i in range(5)}
     measured['built'] = {n: sum(row.get('growth.xian.build_foundation', 0) >= n
@@ -194,7 +203,13 @@ def summarize(samples, catalog=()):
     result['initialDecade'] = ratio(3600 * cohort['layers'], cohort['days'])
     result['tasks'] = sum((Counter(x['tasks']) for x in samples), Counter())
     result['journeys'] = journey
+    years = sum(sum(x['stageYears'].values()) for x in samples)
+    result['observedYears'] = years
+    result['perCentury'] = {name: ratio(100 * journey[name], years) for name in ('depart', 'arrive', 'first')}
     result['activity'] = sum((Counter(x['activity']) for x in samples), Counter())
+    result['stageFirst'] = {key: ratio(100 * result['activity']['activity.receipts.' + key],
+                                      sum(x['stageYears'][key] for x in samples))
+                            for key in map(str, range(5)) if any('activity.receipts.' + key in x['activity'] for x in samples)}
     result['decisions'] = sum((Counter(x['decisions']) for x in samples), Counter())
     result['firstDays'] = ratio(journey['latency'], journey['first'])
     result['approachDays'] = ratio(journey['approach'], journey['arrive'])

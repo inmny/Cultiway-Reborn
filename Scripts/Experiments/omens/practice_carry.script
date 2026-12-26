@@ -1,0 +1,39 @@
+var b=Make("纳元",0,0,2,8);
+var special=CultivateMethods.DesolateDevouring;
+b.CultivateMethodId=special.id;person.SetMainCultibook(b);person.AddMainCultibookMastery(50);
+var tile=person.Base.current_tile;
+for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
+ var p=World.world.GetTile(tile.x+x,tile.y+y);if(p==null)continue;
+ WorldWakanService.SetDirty(p.tile_id,0);WorldWakanService.SetClean(p.tile_id,0);
+}
+var actor=person.Base;
+actor.finishScale();actor.cancelAllBeh();actor.stopMovement();actor.stopForce();
+actor.setHealth(actor.getMaxHealth());actor.setNutrition(actor.getMaxNutrition());
+person.GetCultisys<Xian>().wakan=0;
+WorldCalendar.SetDaySeconds(.1f);
+WorldWakanService.AddDirty(tile.tile_id,100);
+WorldWakanService.SetClean(tile.tile_id,3000);
+var step=new BehEnvironmentalCultivate();
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ float Stock()=>CultivationResources.GetPersonalDirtyWakan(person);
+ double Count(string key)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))[key]);
+ step.execute(actor);
+ Check(Stock()==0,"提前入账");
+ World.world.map_stats.world_time+=.375;
+ step.execute(actor);
+ var bag=Stock();
+ var left=WorldWakanService.GetDirty(tile.tile_id);
+ Check(Math.Abs(bag-21.25f)<.001&&Math.Abs(left-75)<.001&&person.GetCultisys<Xian>().wakan==0,"重复领取 "+bag+"/"+left);
+ step.execute(actor);
+ Check(Stock()==bag,"同拍重复");
+ WorldWakanService.SetDirty(tile.tile_id,0);
+ World.world.map_stats.world_time+=.375;
+ step.execute(actor);
+ var main=Count("training.days.main");
+ var rest=Count("training.days.basic");
+ var paid=Count("segments.refined");
+ var gain=person.GetCultisys<Xian>().wakan;
+ Check(main>0&&rest>0&&Math.Abs(rest+main-3.75)<.001&&gain>0&&paid>0&&Math.Abs(bag-Stock()-paid)<.001,"储备未处理 "+main+"/"+rest+"/"+paid+"/"+gain);
+ return new{bag,left,main,rest,paid,gain};
+}

@@ -38,6 +38,23 @@ internal sealed class WorkClock
         return (float)(Math.Min(until, remaining) * WorldCalendar.DaySeconds);
     }
 
+    /// <summary>取班次、容量和动作复核中最早的一项。不会把等待本身计作工作。</summary>
+    internal static float Wake(float remaining, float ceiling, float deficit, float rate) =>
+        ActivityProgress.WakeAfter(remaining, WorldCalendar.DaySeconds,
+            Math.Min(ceiling, NextInterval(WorldCalendar.Today, remaining)), deficit, rate);
+
+    /// <summary>魔网和实体卷轴的同一段研读。旧档剩余秒数首次按当前日长转换，后续保留工日。</summary>
+    internal static float Study(Actor actor, object step, ref float seconds, ref float previousDay, float daily)
+    {
+        float remaining = seconds / (previousDay > 0 ? previousDay : WorldCalendar.DaySeconds);
+        float spent = (float)TakeDays(actor, step, remaining);
+        previousDay = WorldCalendar.DaySeconds;
+        seconds = Math.Max(0, remaining - spent) * previousDay;
+        float gained = spent * daily;
+        if (gained > 0) PersonalPlans.Main.Advanced(actor, GrowthPath.Research);
+        return gained;
+    }
+
     /// <summary>只借给同一模拟时刻紧接着执行的行为，跨拍、换主修或换世界均重新评估。</summary>
     private (long Owner, int Map, double At, CultibookAsset Main, CultibookAsset Choice) proposal;
 
@@ -144,6 +161,28 @@ internal sealed class WorkClock
 
     /// <summary>不修改已经保存的剩余工作。</summary>
     private ActivityProgress progress;
+    private bool worked;
+    private float remaining;
+
+    /// <summary>按工日推进一次持续动作。只在首次进入时决定期限，下一段仍由原动作负责实际表演。</summary>
+    internal static float Remaining(Actor actor, object step, float min, float max)
+    {
+        var clock = clocks.GetValue(actor, Create);
+        bool entered = clock.action != step || clock.identity != actor.id || clock.generation != Core.Performance.SimulationTime.Generation;
+        if (entered) clock.remaining = min == max ? min : Randy.randomFloat(min, max);
+        clock.remaining -= (float)TakeDays(actor, step, clock.remaining);
+        if (clock.remaining > .0001f) return clock.remaining;
+        End(actor);
+        return 0;
+    }
+
+    /// <summary>首个实际工作区间，重复唤醒、原地续修不重复启动准备工序。</summary>
+    internal static bool BeginWork(Actor actor)
+    {
+        if (!clocks.TryGetValue(actor, out var clock) || clock.worked) return false;
+        clock.worked = true;
+        return true;
+    }
 
     private void Reset()
     {
@@ -183,7 +222,11 @@ internal sealed class WorkClock
         int map = Core.Performance.SimulationTime.Generation;
         double elapsed = clock.identity == actor.id && clock.action == step && clock.generation == map && now > clock.last
             ? WorldCalendar.Interval(clock.last, now - clock.last).Worked(remaining) : 0;
-        if (clock.identity != actor.id || clock.generation != map || clock.action != step) clock.progress = null;
+        if (clock.identity != actor.id || clock.generation != map || clock.action != step)
+        {
+            clock.progress = null;
+            clock.worked = false;
+        }
         clock.identity = actor.id;
         clock.action = step;
         clock.generation = map;
@@ -197,6 +240,42 @@ internal sealed class WorkClock
     internal static void End(Actor actor)
     {
         if (clocks.TryGetValue(actor, out var clock)) clock.Reset();
+    }
+}
+
+/// <summary>按在岗天数等待。月长可以在动作途中改变。</summary>
+internal sealed class CalendarWait : BehaviourActionActor
+{
+    private readonly float min, max;
+
+    internal CalendarWait(float minimum, float maximum)
+    {
+        min = minimum;
+        max = maximum;
+        land_if_hovering = true;
+    }
+
+    public override BehResult execute(Actor actor)
+    {
+        float days = WorkClock.Remaining(actor, this, min, max);
+        if (days <= 0) return BehResult.Continue;
+        actor.timer_action = WorkClock.NextInterval(WorldCalendar.Today, days);
+        return BehResult.RepeatStep;
+    }
+}
+
+/// <summary>保留原版动作的目标校验、表现和节奏，按实际在岗时间结束。后续战技单独收势。</summary>
+internal sealed class CalendarExercise(AngleAnimationTarget target, float duration)
+    : BehAngleAnimation(target, null, 1, 40, true, true)
+{
+    public override BehResult execute(Actor actor)
+    {
+        float days = WorkClock.Remaining(actor, this, duration, duration);
+        if (days <= 0) return BehResult.Continue;
+        var result = base.execute(actor);
+        if (result != BehResult.Continue) return result;
+        actor.timer_action = Math.Min(actor.timer_action, WorkClock.NextInterval(WorldCalendar.Today, days));
+        return BehResult.RepeatStep;
     }
 }
 
@@ -252,7 +331,7 @@ internal sealed class WorkshopTime(string kind, float days, ActorActionId postur
             WorkClock.End(actor);
             return BehResult.Continue;
         }
-        actor.timer_action = ActivityProgress.WakeAfter(remaining, TimeScales.SecPerDay, 2, remaining, rate);
+        actor.timer_action = WorkClock.Wake(remaining / rate, 2, remaining, rate);
         ActorActions.Play(actor, posture, ActorActionSource.Activity, duration: actor.timer_action + .1f);
         return BehResult.RepeatStep;
     }

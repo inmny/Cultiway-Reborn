@@ -1,3 +1,4 @@
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Extensions;
@@ -16,7 +17,21 @@ public sealed partial class SimulationLab
     {
         internal long Owner;
         internal double Started;
-        internal bool Waiting, Reached;
+        internal bool Waiting, Reached, Reserved;
+        internal string Offer;
+    }
+
+    /// <summary>只将同一人物下一份同岗位行程归于本次预约。自然重新选岗会撤销未到岗标记。</summary>
+    internal void Booking(Actor unit, string offer)
+    {
+        if (!trips.TryGetValue(unit, out var visit))
+        {
+            if (offer == null) return;
+            visit = trips.GetValue(unit, static _ => new Arrival());
+        }
+        if (visit.Owner != unit.id) visit.Waiting = false;
+        visit.Owner = unit.id;
+        visit.Offer = offer;
     }
 
     /// <summary>实际开始选址才登记。任务重选不会将上次路程计入新的工作。</summary>
@@ -25,11 +40,16 @@ public sealed partial class SimulationLab
         var visit = trips.GetValue(unit, static _ => new Arrival());
         if (visit.Owner == unit.id && visit.Waiting)
             Session.Add(visit.Reached ? "training.replacedAtSite" : "training.replacedOnWay");
+        visit.Reserved = visit.Owner == unit.id && visit.Offer != null && visit.Offer == unit.ai.job?.id;
+        visit.Offer = null;
+        if (visit.Reserved) Session.Add("activity.depart");
         visit.Owner = unit.id;
         visit.Started = WorldCalendar.Today;
         visit.Waiting = true;
         visit.Reached = false;
         Session.Add("training.depart");
+        if (unit.asset.civ && unit.TryReadExtend(out var owner) && owner.TryGetComponent(out Xian current))
+            Session.Add("activity.starts." + current.CurrLevel);
     }
 
     /// <summary>抵达与实际收入各记录一次，便于分离准备耗时。</summary>
@@ -40,12 +60,16 @@ public sealed partial class SimulationLab
         if (!visit.Reached)
         {
             visit.Reached = true;
+            if (visit.Reserved) Session.Add("activity.arrive");
             Session.Add("training.arrive");
             Session.Add("training.approach", elapsed);
         }
         if (!paid) return;
         visit.Waiting = false;
+        if (visit.Reserved) Session.Add("activity.first");
         Session.Add("training.first");
+        if (unit.asset.civ && unit.TryReadExtend(out var owner) && owner.TryGetComponent(out Xian current))
+            Session.Add("activity.receipts." + current.CurrLevel);
         Session.Add("training.latency", elapsed);
     }
 
