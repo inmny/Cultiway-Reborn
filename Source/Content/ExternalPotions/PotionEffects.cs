@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Cultiway.Core.Combat;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.FamilyFarming;
@@ -10,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.ExternalPotions;
 
 /// <summary>首批魔药使用现有作物、状态和伤害规则，以实际变化作为消化依据。</summary>
-internal static class PotionEffects
+internal static partial class PotionEffects
 {
     private const string GrowthMark = "cw.potion.grown";
 
@@ -44,6 +45,8 @@ internal static class PotionEffects
                 other.getHealth() > 0 && other.getHealth() * 2L < other.getMaxHealth() &&
                 (actor.current_position - other.current_position).sqrMagnitude >= 9 &&
                 SkillTargetRelationResolver.IsFriendly(actor, other);
+        if (key is "Life3" or "Life1" or "Life0" or "Miracle0")
+            return SkillTargetRelationResolver.IsFriendly(actor, other) && other.getHealth() < other.getMaxHealth();
         if (key is "Life8" or "Life7")
             return SkillTargetRelationResolver.IsFriendly(actor, other) && NeedsCare(other, key == "Life8" ? 8 : 7);
         if (!SkillTargetRelationResolver.IsHostile(actor, other)) return false;
@@ -82,7 +85,9 @@ internal static class PotionEffects
     private static int Hit(Actor actor, Actor other, int power)
     {
         int before = other.getHealth();
-        other.getHit(power, true, AttackType.Other, actor, false);
+        // 只同步本次命中的目标，伤害仍经过护盾、闪避、减伤和免疫。
+        using (DamageResolutionContext.Enter(DamageOrigin.Primary, immediateTarget: other.id))
+            other.getHit(power, true, AttackType.Other, actor, false);
         return other.isRekt() ? before : Math.Max(0, before - Math.Max(0, other.getHealth()));
     }
 
@@ -96,6 +101,7 @@ internal static class PotionEffects
             .Where(t => !shotgun || Vector2.Dot(direction, (t.current_position - actor.current_position).normalized) >= 0.8f)
             .Take(shotgun ? 4 : 2).ToArray();
         bool wind = key == "Calamity8", spread = wind && other.hasStatus("burning");
+        if (key == "Chaos9") EffectsLibrary.spawnAtTile("fx_explosion_small", other.current_tile, .7f);
         bool changed = Hit(actor, other, power) > 0;
         if (wind && PotionWorld.Present(other)) changed |= other.addStatusEffect("slowness", 3f);
         if ((wind || shotgun) && changed && PotionWorld.Present(other))
@@ -133,11 +139,16 @@ internal static class PotionEffects
                 if (other.hasStatus("burning")) { other.finishStatusEffect("burning"); return true; }
                 return SpellOperations.Heal(other, power * 3) > 0;
             case "Beast9":
-                if (Hit(actor, other, power) == 0) return false;
+                bool stolen = PotionForms.Steal(actor, other);
+                if (Hit(actor, other, power) == 0 && !stolen) return false;
+                if (stolen && PotionWorld.Get(actor) is { } thief) thief.HiddenUntil = PotionWorld.Now + 2;
                 if (PotionWorld.Present(actor)) actor.addStatusEffect("caffeinated", 4f);
                 return true;
             case "Beast8": return other.addStatusEffect("poisoned", 6f);
-            case "Beast7": return Hit(actor, other, other.hasStatus("poisoned") ? power * 2 : power) > 0;
+            case "Beast7":
+                if (Hit(actor, other, other.hasStatus("poisoned") ? power * 2 : power) == 0) return false;
+                if (PotionWorld.Present(actor)) actor.addStatusEffect("dodge", 2f);
+                return true;
             case "Calamity9":
             case "Calamity7":
                 bool hit = Hit(actor, other, power) > 0;
@@ -150,16 +161,21 @@ internal static class PotionEffects
                 if (Hit(actor, other, power) == 0) return false;
                 if (PotionWorld.Present(other)) other.addStatusEffect("cursed", 5f);
                 return true;
-            case "Demon8": return Hit(actor, other, other.hasStatus("cursed") ? power * 2 : power + 5) > 0;
+            case "Demon8":
+                actor.addForce(0, 0, 1f);
+                return Hit(actor, other, other.hasStatus("cursed") ? power * 2 : power + 5) > 0;
             case "Demon7": return other.addStatusEffect("stunned", 3f);
             case "Chaos7":
                 int damage = Hit(actor, other, power + 8);
+                if (damage > 0 && PotionWorld.Present(actor) && PotionWorld.Present(other)) Guard(actor, other, "zombie");
                 if (damage > 1 && PotionWorld.Present(actor)) SpellOperations.Heal(actor, damage / 2);
                 return damage > 0;
-            case "Miracle9": return other.addStatusEffect("stunned", 5f);
+            case "Miracle9":
+                if (other.attack_target == actor) other.clearAttackTarget();
+                return other.addStatusEffect("stunned", 5f);
             case "Miracle8": return StealYear(actor, other);
             case "Miracle7": return Skills.ActionSimulation.RescueAlly(actor, other);
-            default: return false;
+            default: return Advanced(actor, other, key, power);
         }
     }
 }

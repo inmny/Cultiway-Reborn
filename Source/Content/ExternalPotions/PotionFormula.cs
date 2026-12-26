@@ -50,6 +50,12 @@ internal static class PotionFormula
             (Pathway.Miracle, 9) => (new("coconut", 1), new("berries", 1)),
             (Pathway.Miracle, 8) => (new("lemons", 2), new("herbs", 2)),
             (Pathway.Miracle, 7) => (new("lemons", 3), new("honey", 1)),
+            (Pathway.Life, >= 1 and <= 6) => (new("herbs", 9 - rank), new("honey", (8 - rank) / 2)),
+            (Pathway.Beast, >= 1 and <= 6) => (new("meat", 9 - rank), new("berries", 8 - rank)),
+            (Pathway.Calamity, >= 1 and <= 6) => (new("peppers", 9 - rank), new("stone", 8 - rank)),
+            (Pathway.Demon, >= 1 and <= 6) => (new("meat", 9 - rank), new("evil_beets", 8 - rank)),
+            (Pathway.Chaos, >= 1 and <= 6) => (new("stone", 10 - rank), new("common_metals", (8 - rank) / 2)),
+            (Pathway.Miracle, >= 1 and <= 6) => (new("lemons", 9 - rank), new("honey", (8 - rank) / 2)),
             _ => throw new System.ArgumentOutOfRangeException(nameof(rank))
         };
     }

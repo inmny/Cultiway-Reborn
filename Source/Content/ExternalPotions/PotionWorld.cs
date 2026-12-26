@@ -26,12 +26,26 @@ internal static class PotionWorld
     internal static void Initialize()
     {
         var saves = ModClass.I.WorldSaves;
-        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 3,
-            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems() }) { BeforeActors = true });
+        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 4,
+            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices() }) { BeforeActors = true });
         saves.WorldRestored += PotionSources.Restore;
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
+    }
+
+    /// <summary>旧人物均从九起步，没有预留特性和仪式投入。</summary>
+    private sealed class AddOffices : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 3;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data)
+        {
+            if (data["People"] is JObject people)
+                foreach (var pair in people.Properties()) pair.Value["First"] = 9;
+            return data;
+        }
     }
 
     /// <summary>旧档保留已服用原件与散落遗物。没有城市可凭空补领库存。</summary>
@@ -63,7 +77,7 @@ internal static class PotionWorld
     }
 
     /// <summary>登记有晋升或服用需求的人。</summary>
-    private static void Track(long id)
+    internal static void Track(long id)
     {
         if (queued.Add(id)) roster.Enqueue(id);
     }
@@ -75,6 +89,8 @@ internal static class PotionWorld
         roster.Clear();
         queued.Clear();
         PotionSearch.Clear();
+        PotionAffinity.Cursor = 0;
+        PotionHeist.Plans.Clear();
         foreach (long id in book.People.Keys) Track(id);
         foreach (var pair in book.Packs)
             if (pair.Value.Exists(item => item.Pending)) Track(pair.Key);
@@ -97,6 +113,7 @@ internal static class PotionWorld
         if (!Present(actor) || actor.hasStatus("sleeping") || actor.hasStatus("stunned") || !actor.asset.civ || actor.isBaby()) return "Absent";
         if (Cultisyses.HasAnyCultisys(actor.GetExtend())) return "Conflict";
         var p = Get(actor);
+        if (p == null && PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return "Weak";
         if (p != null && p.Path != path) return "Conflict";
         if (rank != (p?.Rank ?? 10) - 1) return "Wrong";
         if (rank < PotionLedger.Last) return "Limit";
@@ -143,6 +160,8 @@ internal static class PotionWorld
         else if (!gift && bottle.Keep) return false;
         if (!Book.Drink(actor.id, city, path, rank, Now)) return false;
         Track(actor.id);
+        actor.setStatsDirty();
+        if (rank == 1) Book.Manifest(actor.id, path);
         return true;
     }
 
@@ -177,12 +196,17 @@ internal static class PotionWorld
         if (!path.HasValue || !Cultiway.Const.GeneralSettings.EnableSkillSystems || !Present(actor) ||
             actor.city?.isAlive() != true || !actor.asset.civ || ModClass.I.WorldSaves.Restoring) return;
         int roll = Randy.randomInt(0, 128);
-        if (roll < 13) Book.Discover(actor.city.id, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7);
-        if (!AvailableForWork(actor) || actor.isStarving()) return;
         var p = Get(actor);
+        bool found = p != null && p.Path == path.Value && p.Digestion == 100 &&
+            p.Rank is >= 1 and <= 7 && roll < Math.Max(1, p.Rank - 1) &&
+            Book.Discover(actor.city.id, p.Path, Math.Max(1, p.Rank - 1));
+        if (!found && roll < 13) Book.Discover(actor.city.id, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7);
+        if (!AvailableForWork(actor) || actor.isStarving()) return;
         if (p == null)
         {
-            if (actor.id % 32 != 0 || Book.Packs.ContainsKey(actor.id)) return;
+            if (PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return;
+            PotionAffinity.Choose(actor);
+            return;
         }
         else if (p.Path != path.Value || p.Digestion < 100 || p.Rank <= PotionLedger.Last) return;
         Drink(actor, path.Value, (p?.Rank ?? 10) - 1, gift: false);
@@ -200,7 +224,24 @@ internal static class PotionWorld
     internal static void Update()
     {
         if (!Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
+        if (Book.Guards.Count > 0)
+        {
+            var remove = new List<long>();
+            foreach (var pair in Book.Guards)
+            {
+                var guard = World.world.units.get(pair.Value.Unit);
+                if (guard == null || !guard.isAlive() || pair.Value.Until <= Now || !Book.People.ContainsKey(pair.Key))
+                    remove.Add(pair.Key);
+            }
+            foreach (long owner in remove)
+            {
+                var guard = World.world.units.get(Book.Guards[owner].Unit);
+                Book.Guards.Remove(owner);
+                if (Present(guard)) guard.die(pDestroy: true, pCountDeath: false, pLogFavorite: false);
+            }
+        }
         PotionSearch.PickUpNearby();
+        PotionAffinity.Visit();
         int count = Math.Min(16, roster.Count);
         for (int i = 0; i < count; i++)
         {
@@ -218,10 +259,12 @@ internal static class PotionWorld
                 continue;
             }
             Track(id);
+            Actor actor = World.world.units.get(id);
+            if (!Present(actor) || actor.isBaby()) continue;
+            if (p.Rank <= 6) PotionRites.Tick(actor, p);
             bool advance = p.Digestion == 100 && p.Rank > PotionLedger.Last;
             if (!advance && (!NeedsWork(p) || p.Next > Now)) continue;
-            Actor actor = World.world.units.get(id);
-            if (!Present(actor) || !AvailableForWork(actor)) continue;
+            if (!AvailableForWork(actor)) continue;
             if (advance && !actor.isStarving() && (Book.HasMaterial(id, actor.city?.id ?? 0, p.Path, p.Rank - 1) ||
                 Book.Ready(id, actor.city?.id ?? 0, p.Path, p.Rank - 1) != null))
                 Drink(actor, p.Path, p.Rank - 1, gift: false);

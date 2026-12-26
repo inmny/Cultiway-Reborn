@@ -8,14 +8,16 @@ namespace Cultiway.Content.ExternalPotions;
 internal enum Pathway { Life, Beast, Calamity, Demon, Chaos, Miracle }
 
 /// <summary>实际入体的各阶特性、个人消化和灵性。</summary>
-internal sealed class Drinker
+internal sealed partial class Drinker
 {
     /// <summary>首瓶锁定的途径。</summary>
     public Pathway Path;
-    /// <summary>从序列九开始逐阶记入原件编号。</summary>
+    /// <summary>从首次服用或出生继承的阶位开始逐阶记入原件编号。</summary>
     public List<int> Traits = new();
     /// <summary>现有阶位，序列零不通过普通服药取得。</summary>
-    public int Rank => 10 - Traits.Count;
+    public int Rank => Divine ? 0 : First + 1 - Traits.Count;
+    /// <summary>天生继承者只从出生获得的阶位开始，不补发此前的特性。</summary>
+    public int First = 9;
     /// <summary>当前阶消化百分数。</summary>
     public int Digestion;
     /// <summary>当天有效扮演次数。</summary>
@@ -40,7 +42,7 @@ internal sealed class Drinker
         if (day != Day) { Actions = 0; Day = day; }
         if (Actions >= 3) return;
         Actions++;
-        Digestion = Math.Min(100, Digestion + 20);
+        Digestion = Math.Min(100, Digestion + (rank >= 7 ? 20 : rank >= 4 ? 10 : 5));
     }
 
     /// <summary>按经过的模拟时间恢复，查看面板不写入人物。</summary>
@@ -53,10 +55,10 @@ internal sealed class Drinker
 /// <summary>每个世界独有的魔药账本。每一阶独立编号，未取出的份数只记录上界。</summary>
 internal sealed partial class PotionLedger
 {
-    /// <summary>首批开放到序列七。</summary>
-    internal const int Last = 7;
+    /// <summary>序列一为最后一种可调制的魔药，零仅作为唯一性编号。</summary>
+    internal const int Last = 1;
     /// <summary>各阶独立总量，零为神位。</summary>
-    private static readonly int[] Limits = { 0, 3, 9, 27, 81, 243, 729, 2187, 6561, 19683 };
+    private static readonly int[] Limits = { 1, 3, 9, 27, 81, 243, 729, 2187, 6561, 19683 };
     /// <summary>以永久人物编号查持有者。</summary>
     public Dictionary<long, Drinker> People = new();
     /// <summary>各途径各阶已经现世的最大编号。</summary>
@@ -94,7 +96,7 @@ internal sealed partial class PotionLedger
     /// <summary>只有实际发现时才入库。先回收散落原件，再从未现世的该阶份额中取出。</summary>
     internal bool Discover(long city, Pathway path, int rank)
     {
-        if (city <= 0 || !Issue(path, rank, out int serial)) return false;
+        if (city <= 0 || !Valid(path, rank) || !Issue(path, rank, out int serial)) return false;
         Bin(city, Key(path, rank)).Add(serial);
         return true;
     }
@@ -106,7 +108,7 @@ internal sealed partial class PotionLedger
     private bool Issue(Pathway path, int rank, out int serial)
     {
         serial = 0;
-        if (!Valid(path, rank)) return false;
+        if (!Valid(path, rank) && !(rank == 0 && (uint)path <= 5)) return false;
         int key = Key(path, rank);
         if (Relics.TryGetValue(key, out var items) && items.Count > 0) serial = Take(items);
         else
@@ -163,7 +165,7 @@ internal sealed partial class PotionLedger
         foreach (var pair in Issued)
         {
             int rank = pair.Key % 10;
-            if (pair.Key < 0 || pair.Key > 59 || rank < Last || pair.Value < 1 || pair.Value > Limits[rank])
+            if (pair.Key < 0 || pair.Key > 59 || pair.Value < 1 || pair.Value > Limits[rank])
                 throw new InvalidDataException("魔药阶位或总量异常");
             total += pair.Value;
         }
@@ -190,16 +192,17 @@ internal sealed partial class PotionLedger
         foreach (var pair in People)
         {
             var p = pair.Value;
-            if (pair.Key <= 0 || p?.Traits == null || p.Rank < Last || p.Rank > 9 || (uint)p.Path > 5 ||
+            if (pair.Key <= 0 || p?.Traits == null || p.Rank < 0 || p.Rank > 9 || p.First < 2 || p.First > 9 || p.Traits.Count == 0 || p.Traits.Count > p.First || (uint)p.Path > 5 ||
                 p.Digestion < 0 || p.Digestion > 100 || !(p.Spirit >= 0 && p.Spirit <= p.Capacity) ||
                 p.Actions < 0 || p.Actions > 3 || p.Ready == null)
                 throw new InvalidDataException("魔药人物记录异常");
             if (!(p.Updated >= 0 && p.Updated < double.MaxValue && p.Next >= 0 && p.Next < double.MaxValue))
                 throw new InvalidDataException("魔药计时异常");
             foreach (var entry in p.Ready)
-                if (entry.Key < p.Rank || entry.Key > 9 || !(entry.Value >= 0 && entry.Value < double.MaxValue))
+                if (entry.Key < p.Rank || entry.Key > p.First || !(entry.Value >= 0 && entry.Value < double.MaxValue))
                     throw new InvalidDataException("魔药冷却异常");
-            for (int i = 0; i < p.Traits.Count; i++) Check(Key(p.Path, 9 - i), p.Traits[i]);
+            for (int i = 0; i < p.Traits.Count; i++) Check(Key(p.Path, p.First - i), p.Traits[i]);
+            ValidateOffice(p, Check);
         }
         if (total != seen.Count) throw new InvalidDataException("魔药特性缺失");
     }

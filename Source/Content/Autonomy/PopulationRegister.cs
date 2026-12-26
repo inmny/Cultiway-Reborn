@@ -144,6 +144,7 @@ internal static partial class PopulationRegister
     /// <summary>原版已决定生育后才申请名额。仅同城同亚种、仍有住房时可用。</summary>
     internal static bool TryBirth(Actor parent, Actor partner, bool immediate = false)
     {
+        if (ExternalPotions.PotionAffinity.FullBirth(parent) || ExternalPotions.PotionAffinity.FullBirth(partner)) return false;
         var city = parent?.city;
         if (!WorldLawLibrary.world_law_civ_babies.isEnabled() || city == null || !city.isAlive() || OnRoll(city) < ActiveQuota(city) || city.isInDanger() ||
             !Ordinary(parent) || !Ordinary(partner) || partner.city != city ||

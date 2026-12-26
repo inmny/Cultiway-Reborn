@@ -68,7 +68,7 @@ internal sealed partial class PotionLedger
     /// <summary>随生物首次出现的原件与采集共用份额，不在死亡时补发。</summary>
     internal bool Carry(long id, Pathway path, int rank)
     {
-        if (id <= 0 || Packs.ContainsKey(id) || People.ContainsKey(id) || !Issue(path, rank, out int serial)) return false;
+        if (id <= 0 || !Valid(path, rank) || Packs.ContainsKey(id) || People.ContainsKey(id) || !Issue(path, rank, out int serial)) return false;
         Bag(Packs, id).Add(new PotionItem { Key = Key(path, rank), Serial = serial });
         return true;
     }
@@ -109,6 +109,7 @@ internal sealed partial class PotionLedger
             foreach (var item in others) item.Pending = false;
         person.Traits.Add(bottle.Serial);
         person.Digestion = 0;
+        person.Actions = 0;
         return true;
     }
 
@@ -155,7 +156,9 @@ internal sealed partial class PotionLedger
         if (!People.TryGetValue(id, out var person)) return;
         People.Remove(id);
         for (int i = 0; i < person.Traits.Count; i++)
-            Place(new PotionItem { Key = Key(person.Path, 9 - i), Serial = person.Traits[i] });
+            Place(new PotionItem { Key = Key(person.Path, person.First - i), Serial = person.Traits[i] });
+        foreach (var item in person.Reserve) Place(item);
+        foreach (var item in person.Pledged) Place(item);
     }
 
     /// <summary>同一堆遗物只能被一人拾取，药瓶不拆开。</summary>
@@ -176,7 +179,7 @@ internal sealed partial class PotionLedger
             if (owner <= 0 || bag == null || bag.Count == 0) throw new InvalidDataException("魔药物品归属异常");
             foreach (var item in bag)
             {
-                if (item == null || shelf && !item.Bottled ||
+                if (item == null || item.Bottled && item.Key % 10 == 0 || shelf && !item.Bottled ||
                     (item.Keep || item.Pending) && (!personal || !item.Bottled) ||
                     item.Pending && (item.Keep || item.Key % 10 != 9))
                     throw new InvalidDataException("魔药形态异常");

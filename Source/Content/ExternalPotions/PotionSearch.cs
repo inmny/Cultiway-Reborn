@@ -60,6 +60,9 @@ internal static class PotionSearch
             actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
         var book = PotionWorld.Book;
         if (!book.PickUp(actor.id, tile.tile_id)) return false;
+        if (!PotionWorld.Has(actor) && PotionAffinity.Strength(actor) >= PotionAffinity.Threshold &&
+            PotionWorld.AvailableForWork(actor) && !actor.isStarving() && Randy.randomChance(.35f))
+            PotionAffinity.Choose(actor);
         ReturnGoods(actor);
         return true;
     }
@@ -71,11 +74,13 @@ internal static class PotionSearch
         if (actor.city == null || actor.current_tile?.zone?.city != actor.city ||
             !book.Packs.TryGetValue(actor.id, out var bag)) return;
         var p = PotionWorld.Get(actor);
-        int next = p == null ? -1 : (int)p.Path * 10 + p.Rank - 1;
+        int next = p == null || p.Rank <= 1 ? -1 : (int)p.Path * 10 + p.Rank - 1;
         for (int i = bag.Count - 1; i >= 0; i--)
         {
             var item = bag[i];
             if (item.Keep || item.Pending ||
+                p != null && p.Rank <= 1 && item.Key % 10 <= 1 &&
+                item.Key / 10 == (int)(p.Divine ? p.Partner : p.Path) ||
                 item.Key == next && book.Held(actor.id, p.Path, p.Rank - 1, item.Bottled) == item) continue;
             book.Deposit(actor.id, actor.city.id, item);
         }
@@ -105,23 +110,23 @@ internal static class PotionSearch
         }
     }
 
-    /// <summary>危险时期不占用人员，自动入门沿用原先的人物意向筛选。换工时小概率安排，避免影响日常生产。</summary>
+    /// <summary>危险时期不占用人员，首次入门检查灵性强度。换工时小概率安排，避免影响日常生产。</summary>
     internal static bool Select(Actor actor)
     {
         if (!GeneralSettings.EnableSkillSystems || !actor.asset.civ || actor.kingdom == null) return false;
         var p = PotionWorld.Get(actor);
         bool carrying = PotionWorld.Book.Packs.ContainsKey(actor.id);
-        if (!carrying && p == null && actor.id % 32 != 0) return false;
+        if (!carrying && p == null && PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return false;
         if (!PotionWorld.Present(actor) || !PotionWorld.AvailableForWork(actor)) return false;
         if (carrying) ReturnGoods(actor);
         if (actor.city?.isAlive() != true || actor.isWarrior() || actor.isBaby() || actor.isStarving() ||
             goals.ContainsKey(actor.id)) return false;
-        if (p == null ? actor.id % 32 != 0 : p.Digestion < 100 || p.Rank <= PotionLedger.Last) return false;
+        if (p == null ? PotionAffinity.Strength(actor) < PotionAffinity.Threshold : p.Digestion < 100 || p.Pillar || p.Active) return false;
         if (!Randy.randomChance(.25f) || actor.city.isInDanger() ||
             p == null && (Cultisyses.HasAnyCultisys(actor.GetExtend()) || PotionWorld.Book.Packs.ContainsKey(actor.id))) return false;
-        int rank = (p?.Rank ?? 10) - 1;
+        int rank = Math.Max(1, (p?.Rank ?? 10) - 1);
         var book = PotionWorld.Book;
-        if (p != null && book.Ready(actor.id, actor.city.id, p.Path, rank) != null) return false;
+        if (p != null && p.Rank > 1 && book.Ready(actor.id, actor.city.id, p.Path, rank) != null) return false;
         var target = Find(actor, p, rank);
         if (target == null) return false;
         int id = target.tile_id;
@@ -141,7 +146,11 @@ internal static class PotionSearch
         double now = PotionWorld.Now;
         bool Free(WorldTile tile) => Safe(tile) && tile.zone?.city == actor.city && tile.isSameIsland(origin) &&
             sight.Visible.Contains(tile.zone.id) && (!claims.TryGetValue(tile.tile_id, out var claim) || claim.until <= now);
-        bool need = p == null || !book.HasMaterial(actor.id, actor.city.id, p.Path, rank);
+        bool seekingRelic = p != null && p.Rank <= 1;
+        var wanted = p?.Divine == true ? p.Partner : p?.Path;
+        bool need = p == null || seekingRelic || !book.HasMaterial(actor.id, actor.city.id, p.Path, rank);
+        bool needAuthority = seekingRelic && book.Available(actor.id, actor.city.id, wanted.Value, 0) == 0;
+        bool needRank = !seekingRelic || book.Available(actor.id, actor.city.id, wanted.Value, 1) < (p.Divine ? 1 : 2);
         string first = null, second = null;
         if (!need)
         {
@@ -159,9 +168,12 @@ internal static class PotionSearch
                 var tile = World.world.GetTile(x, y);
                 if (tile == null || !book.Ground.TryGetValue(tile.tile_id, out var pile) || !Free(tile)) continue;
                 foreach (var item in pile)
-                    if (item.Key % 10 == rank && (p == null || item.Key / 10 == (int)p.Path)) return tile;
+                    if ((!wanted.HasValue || item.Key / 10 == (int)wanted.Value) &&
+                        (needRank && item.Key % 10 == rank || needAuthority && item.Key % 10 == 0)) return tile;
             }
         }
+        // 神权只从原件取得，真神不会为了配对神权反复采集自己的材料。
+        if (!needRank || p?.Divine == true) return null;
         // 复用城市的分类索引，限制本轮查看的区块数。
         int budget = 24;
         WorldTile closest = null;

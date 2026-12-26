@@ -32,7 +32,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     {
         var p = PotionWorld.Get(caster?.Base);
         if (p == null || !Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
-        for (int rank = p.Rank; rank <= 9; rank++)
+        for (int rank = p.Rank; rank <= p.First; rank++)
             output.Add(new ActiveAbilityHandle(Id, caster.E, p.Path.ToString() + rank));
     }
 
@@ -40,40 +40,43 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     private static int Rank(ActorExtend caster, ActiveAbilityHandle h, out Drinker p)
     {
         p = PotionWorld.Get(caster?.Base);
-        if (p == null || h.ProviderId != Provider || h.Source != caster.E || string.IsNullOrEmpty(h.EntryId)) return 0;
+        if (p == null || h.ProviderId != Provider || h.Source != caster.E || string.IsNullOrEmpty(h.EntryId)) return -1;
         int rank = h.EntryId[h.EntryId.Length - 1] - '0';
-        return rank >= p.Rank && rank <= 9 && h.EntryId == p.Path.ToString() + rank ? rank : 0;
+        return rank >= p.Rank && rank <= p.First && h.EntryId == p.Path.ToString() + rank ? rank : -1;
     }
 
     /// <summary>完全消化后少花四点灵性。</summary>
     internal static int Cost(Drinker p, int rank) => 16 + (9 - rank) * 4 - p.Mastery(rank) / 25;
 
+    /// <summary>友方救助和战斗共用目标条件。</summary>
+    internal static bool Friendly(string key) => key is "Life9" or "Life8" or "Life7" or "Life3" or "Life1" or "Life0" or "Miracle7" or "Miracle0";
+
     /// <inheritdoc/>
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle h) =>
-        Rank(caster, h, out var p) == 0 ? ActiveAbilityChannel.None :
-        p.Path == Pathway.Life || h.EntryId == "Miracle7" ? ActiveAbilityChannel.World : ActiveAbilityChannel.Combat;
+        Rank(caster, h, out var p) < 0 ? ActiveAbilityChannel.None :
+        Friendly(h.EntryId) ? ActiveAbilityChannel.World : ActiveAbilityChannel.Combat;
 
     /// <inheritdoc/>
     public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle h) =>
         new(GetChannels(caster, h), h.EntryId == "Life9" ? ActiveAbilityTargetMode.Point : ActiveAbilityTargetMode.Object,
             ActiveAbilityActivationMode.Instant, ActiveAbilityCastMobility.Mobile,
             h.EntryId == "Life9" ? SkillUseTargetRelation.WorldTile :
-            h.EntryId is "Life8" or "Life7" or "Miracle7" ? SkillUseTargetRelation.Friendly : SkillUseTargetRelation.Hostile);
+            Friendly(h.EntryId) ? SkillUseTargetRelation.Friendly : SkillUseTargetRelation.Hostile);
 
     /// <inheritdoc/>
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle h)
     {
         int rank = Rank(caster, h, out var p);
         return new ActiveAbilityDescriptor(("Cultiway.Potion." + h.EntryId).Localize(),
-            SpriteTextureLoader.getSprite("cultiway/icons/" + (rank == 0 ? "iconElixirCauldron" :
-                Icons[(int)p.Path * 3 + 9 - rank])), Execution(caster, h));
+            SpriteTextureLoader.getSprite("cultiway/icons/" + (rank < 0 ? "iconElixirCauldron" :
+                Icons[rank >= 7 ? (int)p.Path * 3 + 9 - rank : (rank * 2 + (int)p.Path + 4) % Icons.Length])), Execution(caster, h));
     }
 
     /// <inheritdoc/>
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle h)
     {
         int rank = Rank(caster, h, out var p);
-        if (rank == 0 || !Cultiway.Const.GeneralSettings.EnableSkillSystems || !PotionWorld.Present(caster.Base))
+        if (rank < 0 || !Cultiway.Const.GeneralSettings.EnableSkillSystems || !PotionWorld.Present(caster.Base))
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         p.Ready.TryGetValue(rank, out double ready);
         double now = PotionWorld.Now, delay = Math.Max(ready, p.Next) - now;
@@ -105,7 +108,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle h, BaseSimObject target)
     {
         int rank = Rank(caster, h, out var p);
-        if (rank == 0 || p.Path == Pathway.Life || h.EntryId == "Miracle7") return default;
+        if (rank < 0 || Friendly(h.EntryId)) return default;
         return new ActiveAbilityTacticalProfile(1, 0, 0, 0, 18 + p.Mastery(rank) / 10, Cost(p, rank),
             ResolveEffectRadius(caster, h) > 0 ? 2 : 1);
     }
@@ -125,13 +128,14 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         int rank = Rank(caster, h, out var p);
         double now = PotionWorld.Now, before = p.Next;
         p.Next = now + 1;
-        if (!PotionEffects.Apply(caster.Base, h.EntryId, target, 18 + p.Mastery(rank) / 10))
+        if (!PotionEffects.Apply(caster.Base, h.EntryId, target, 18 + p.Mastery(rank) / 10 + Math.Max(0, 7 - rank) * 7 + (p.Pillar ? 50 : 0)))
         {
             p.Next = before;
             return false;
         }
         if (PotionWorld.Get(caster.Base) != p) return true;
         SkillCastResources.Spirituality.SpendAmount(caster, Cost(p, rank));
+        PotionForms.Cast(p, rank);
         p.Ready[rank] = now + 6 + (9 - rank) * 2;
         p.Performed(rank, (int)WorldCalendar.Today);
         return true;
@@ -142,11 +146,12 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     {
         var caster = actor.GetExtend();
         bool rescue = p.Path == Pathway.Miracle;
-        for (int rank = p.Rank; rank <= (rescue ? 7 : 9); rank++)
+        for (int rank = p.Rank; rank <= Math.Min(p.First, rescue ? 7 : 9); rank++)
         {
             p.Ready.TryGetValue(rank, out double ready);
             if (ready > PotionWorld.Now || p.Balance(PotionWorld.Now) < Cost(p, rank)) continue;
             var handle = new ActiveAbilityHandle(Provider, caster.E, p.Path.ToString() + rank);
+            if (!Friendly(handle.EntryId)) continue;
             if (rank != 9)
             {
                 Actor patient = null;
