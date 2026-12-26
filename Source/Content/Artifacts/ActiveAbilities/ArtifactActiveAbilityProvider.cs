@@ -26,7 +26,7 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
 
     /// <summary>从能力定义取得实际投送能力，未提供相应形体的器物不在异地尝试启动。</summary>
     public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
-        TryResolve(caster, handle, out var entry) && entry.Asset.active_use?.Spatial == true;
+        TryResolve(caster, handle, out var entry) && entry.Asset.active_use?.Spatial == true && entry.Ability.pattern?.InScene() != false;
 
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {
@@ -40,7 +40,7 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
             {
                 ArtifactAbilityInstance ability = abilitySet.abilities[j];
                 ArtifactAbilityAsset asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
-                if (asset?.active_use == null ||
+                if (asset?.active_use == null || ability.pattern?.Reactive == true ||
                     !YuanshenNodeCastingService.CanUseArtifactFromFocusedNode(caster, asset.use_profile) ||
                     !ArtifactAbilityLifecycle.MeetsState(
                         relation.state,
@@ -80,7 +80,8 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
         ResolvedAbility resolved = Resolve(caster, handle);
         Entity artifact = handle.Source;
         string artifactName = artifact.HasName ? artifact.Name.value : artifact.GetComponent<ItemShape>().Type.id;
-        string name = $"{resolved.Asset.GetName()} · {artifactName}";
+        string label = resolved.Ability.pattern?.Spell != null ? resolved.Ability.pattern.Describe() : resolved.Asset.GetName();
+        string name = $"{label} · {artifactName}";
         ItemShapeAsset shape = artifact.GetComponent<ItemShape>().Type;
         Sprite icon = shape.GetIcon?.Invoke(artifact);
         return new ActiveAbilityDescriptor(name, icon, Rules(resolved));

@@ -109,6 +109,21 @@ internal static class FlameBreathCast {
     internal static AbilityCapsule TongueAt(int index, float at, Vector3 mouth, Vector2 forward, float wingSpread,
         float size)
     {
+        var tongue = Tongues[index];
+        var (reach, spread, depth) = TongueAxes(index, at, forward, wingSpread, size);
+        Matrix4x4 frame = Matrix4x4.identity;
+        frame.SetColumn(0, reach);
+        frame.SetColumn(1, Vector3.forward * depth);
+        frame.SetColumn(2, spread);
+        frame.SetColumn(3, new Vector4(mouth.x, mouth.y, mouth.z, 1f));
+        Vector3 centre = mouth + reach * .55f + spread * (index == 2 ? 0f : .32f);
+        return new AbilityCapsule(0, centre, centre, 0f, null, prism: new AbilityPrism(tongue.Outline, frame));
+    }
+
+    /// <summary>同一时点只用这一条曲线确定喷流的长度、侧向展开和厚度。</summary>
+    internal static (Vector3 Reach, Vector3 Spread, float Depth) TongueAxes(int index, float at, Vector2 forward,
+        float wingSpread, float size)
+    {
         int next = 1;
         while (next < Motion.Length - 1 && at > Motion[next].Time) next++;
         var before = Motion[next - 1];
@@ -129,12 +144,6 @@ internal static class FlameBreathCast {
             Vector3.forward * (tongue.Lift * Mathf.Lerp(before.Curl, after.Curl, progress))) * size;
         Vector3 spread = (Vector3)side * (width * Mathf.Lerp(before.Spread, after.Spread, progress) * size);
         float depth = Mathf.Lerp(before.Depth, after.Depth, progress) * size;
-        Matrix4x4 frame = Matrix4x4.identity;
-        frame.SetColumn(0, reach);
-        frame.SetColumn(1, Vector3.forward * depth);
-        frame.SetColumn(2, spread);
-        frame.SetColumn(3, new Vector4(mouth.x, mouth.y, mouth.z, 1f));
-        Vector3 centre = mouth + reach * .55f + spread * (index == 2 ? 0f : .32f);
-        return new AbilityCapsule(0, centre, centre, 0f, null, prism: new AbilityPrism(tongue.Outline, frame));
+        return (reach, spread, depth);
     }
 }

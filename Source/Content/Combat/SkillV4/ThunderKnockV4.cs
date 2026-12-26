@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
-using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.ThunderKnockCast;
@@ -42,8 +43,11 @@ internal static class ThunderKnockV4
             context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, touch.Target, applied.Remaining, touch.Direction));
     }
 
-    private sealed class KnockShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class KnockShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IInkBody, IOpeningInk
     {
+        /// <summary>铜雷从聚力到退弧沿用同一色阶。</summary>
+        public Pigment OpeningColor => Pigment.Bronze;
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Direction = part.Step.Forward;
@@ -90,7 +94,7 @@ internal static class ThunderKnockV4
             Vector3 point = result.Point;
             var ending = result.Kind == SpellEventKind.Actor ? ThunderKnockDrawing.Ending.Contact :
                 result.Kind == SpellEventKind.Obstacle ? ThunderKnockDrawing.Ending.Blocked : ThunderKnockDrawing.Ending.Spent;
-            float duration = frame.DetailScale > 1f ? ThunderKnockGrandDrawing.Fade : ThunderKnockDrawing.Life;
+            float duration = ThunderKnockDrawing.Life + .46f * InkPatterns.Expansion(frame.DetailScale);
             world.KeepArt(frame.Seed, duration, age => art.Settle(stopped, point, ending, age, duration));
         }
 
@@ -107,7 +111,6 @@ internal static class ThunderKnockV4
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> before = new();
         private ThunderKnockDrawing drawing;
-        private ThunderKnockGrandDrawing grand;
 
         internal bool Open(Vector2 point) => cast.DryFoot(point, true);
         private bool Visible(Vector2 point) => !Placed || Open(point);
@@ -168,37 +171,43 @@ internal static class ThunderKnockV4
             return true;
         }
 
+        private ThunderKnockDrawing Drawing => drawing ??= new ThunderKnockDrawing(root, Direction, Visible);
+
         internal void Draw(in SpellFrame frame, float charge)
         {
-            Use(frame);
             float spread = frame.ContactSize.x, form = Placed ? Form(clock) : 0f;
             Vector3 face = Placed ? (Vector3)(origin + Direction * (Speed * clock)) + Vector3.forward * EdgeHeight :
                 frame.Position + Vector3.forward * EdgeHeight;
             Vector2 foot = Placed ? origin : frame.Position;
-            drawing.Travel(foot, face, EdgeSpan * spread * form, EdgeRadius * form, charge, clock, spread);
-            if (Placed) grand?.Draw(foot, face, Mathf.Max(.08f, (EdgeSpan * spread + EdgeRadius) * form), ReleaseAt + clock, 0f);
+            Drawing.Travel(foot, face, EdgeSpan * spread * form, EdgeRadius * form, charge, clock, spread);
+            if (Placed) Edge(face, (EdgeSpan * spread + EdgeRadius) * form, frame, clock, 0);
         }
 
         internal void Settle(in SpellFrame frame, Vector3 point, ThunderKnockDrawing.Ending ending, float after, float duration)
         {
-            Use(frame);
             float spread = frame.ContactSize.x;
-            drawing.Finish(point, ending, Mathf.Clamp01(after / ThunderKnockDrawing.Life), spread);
-            grand?.Draw(origin, point, (EdgeSpan * spread + EdgeRadius) * Form(clock), ReleaseAt + clock + after,
-                after / duration);
+            Drawing.Finish(point, ending, Mathf.Clamp01(after / ThunderKnockDrawing.Life), spread);
+            float phase = after / duration;
+            float width = (EdgeSpan * spread + EdgeRadius) * Form(clock);
+            float recoil = ending == ThunderKnockDrawing.Ending.Spent ? .75f : .48f;
+            Edge(point - (Vector3)Direction * (recoil * phase), width * (1 - phase), frame, clock + after, phase);
         }
 
-        private void Use(in SpellFrame frame)
+        /// <summary>沿真实横向前缘放电。两端的支流只往来路折回。</summary>
+        /// <param name="face">前缘或实际止点。</param>
+        /// <param name="span">当前半宽。</param>
+        /// <param name="frame">阵位与本拍材质尺寸。</param>
+        /// <param name="time">出手后的时间。</param>
+        /// <param name="phase">退弧进度。</param>
+        private void Edge(Vector3 face, float span, in SpellFrame frame, float time, float phase)
         {
-            drawing ??= new ThunderKnockDrawing(root, Direction, Visible);
-            float visual = frame.DetailScale;
-            if (visual > 1f) grand ??= new ThunderKnockGrandDrawing(root, Direction, Visible, new SpellAppearance(visual, 0f));
+            Vector2 side = Vector2.Perpendicular(Direction) * span;
+            Vector2 at = InkPose.Project(face);
+            var world = cast.Visuals;
+            world.Paint(InkPatterns.Discharge, new(at - side, side * 2, -Direction, time, phase,
+                frame.DetailScale, world.Seed + frame.Seed), Pigment.Bronze, 1.8f);
         }
 
-        public void Dispose()
-        {
-            drawing?.Dispose();
-            grand?.Dispose();
-        }
+        public void Dispose() => drawing?.Dispose();
     }
 }

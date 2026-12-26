@@ -357,31 +357,22 @@ try
                 if (accepted && !attacked &&
                     (move.Mode is "guard" or "cover" or "flip" or "backguard" or "guardlink" or "hammerguard") && now >= useAt + defendAt)
                 {
-                    if (shield || axe || hammer)
+                    var pending = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
+                        .First(value => (long)Field(value, "Id") == start.First(s => s.SourceId == hero.id).CastId);
+                    float beforeGuard = (float)Field(pending, "BodyGuardRemaining");
+                    // 固定来击时点，仍让原版武器伤害入口进行结算。
+                    incoming.addAggro(hero);
+                    var hit = new Cultiway.Core.EventSystem.Events.GetHitEvent
                     {
-                        var pending = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
-                            .First(value => (long)Field(value, "Id") == start.First(s => s.SourceId == hero.id).CastId);
-                        float beforeGuard = (float)Field(pending, "BodyGuardRemaining");
-                        // 固定来击时点，仍让原版武器伤害入口进行结算。
-                        incoming.addAggro(hero);
-                        var hit = new Cultiway.Core.EventSystem.Events.GetHitEvent
-                        {
-                            TargetID = hero.id, Damage = 28f, AttackType = AttackType.Weapon, IgnoreDamageReduction = true,
-                            AttackerPowerLevel = hero.GetExtend().GetDefensePowerLevel(owner.GetPowerLevel(), 28f)
-                        };
-                        hit.BindAttacker(incoming);
-                        var method = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
-                        incomingLost = Convert.ToSingle(Field(method.Invoke(null, new object[] { hit }), "HealthLost"));
-                        guardSpent = beforeGuard - (float)Field(pending, "BodyGuardRemaining");
-                        // 原版可能先判来击无效。补一次来击仍以扣血或盾的实际承力为准。
-                        attacked = ++attackAttempts >= 2 || guardSpent > 0f || incomingLost > 0f;
-                    }
-                    else
-                    {
-                        target.attack_timer = 0f;
-                        attacked = target.tryToAttack(hero);
-                        target.attack_timer = 999f;
-                    }
+                        TargetID = hero.id, Damage = 28f, AttackType = AttackType.Weapon, IgnoreDamageReduction = true,
+                        AttackerPowerLevel = hero.GetExtend().GetDefensePowerLevel(owner.GetPowerLevel(), 28f)
+                    };
+                    hit.BindAttacker(incoming);
+                    var method = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
+                    incomingLost = Convert.ToSingle(Field(method.Invoke(null, new object[] { hit }), "HealthLost"));
+                    guardSpent = beforeGuard - (float)Field(pending, "BodyGuardRemaining");
+                    // 原版可能先判来击无效。补一次来击仍以扣血或兵器的实际承力为准。
+                    attacked = ++attackAttempts >= 2 || guardSpent > 0f || incomingLost > 0f;
                 }
                 Vector2 foot = hero.current_position;
                 var started = start.FirstOrDefault(value => value.SourceId == hero.id && value.AbilityId == handle.EntryId);
@@ -431,7 +422,7 @@ try
             new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, hit.StaggerSeconds, lift = hit.VelocityChange.z }).ToArray();
         var visual = video == null ? null : Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
         bool guarded = visual?.Any(e => (string)e["Marker"] ==
-            (sword ? "SwordParry" : axe ? "AxeParry" : hammer ? "HammerParry" : "ShieldCatch")) == true;
+            (sword ? "SwordParry" : axe ? "AxeParry" : hammer ? "HammerParry" : shield ? "ShieldCatch" : "SpearParry")) == true;
         var link = visual?.FirstOrDefault(e => (string)e["Marker"] == "KnightLink " + handle.EntryId);
         bool usedGuard = link != null && visual.Any(e => (long)e["Cast"] == (long)link["Cast"] &&
             ((string)e["Marker"])?.StartsWith("KnightOpening ") == true && ((string)e["Marker"]).Contains("Guard"));
@@ -462,7 +453,7 @@ try
 
         bool switchOutcome(string mode) => mode switch
         {
-            "guard" => guarded && (!(shield || axe) || guardSpent > 0f && incomingLost == 0f),
+            "guard" => guarded && guardSpent > 0f && incomingLost == 0f,
             "guardlink" => guarded && guardSpent > 0f && incomingLost == 0f && usedGuard,
             "arc" when axe => hits.Any(h => h.ForceApplied) && furthest > 1.25f,
             "pull" => hits.Any(h => h.ForceApplied) && dragged > .20f && furthest > 1f,

@@ -12,7 +12,8 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
 {
     private readonly List<(PixelWorldCanvas Canvas, int Layer, int Order)> layers = new();
     private readonly PixelPreviewTerrain terrain = new();
-    private PixelWorldBatch batch;
+    /// <summary>两次提交各自保留网格和形状缓冲。前景更新时，显卡可能仍在读取脚下的图形。</summary>
+    private PixelWorldBatch floor, air;
     private CommandBuffer commands;
     private int objects;
     /// <summary>卷册以插图作为底画，全地貌模式显示演武地图。</summary>
@@ -32,7 +33,9 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
         viewport.Ground = new RenderTexture(viewport.Image) { filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
         viewport.objects = SortingLayer.GetLayerValueFromID(SortingLayer.NameToID(RenderSortingLayerNames.Objects_4));
         viewport.commands = new CommandBuffer { name = "卷册法术演示" };
-        viewport.batch = new PixelWorldBatch(PixelWorldBatch.SupportedShader(), "卷册法术");
+        var shader = PixelWorldBatch.SupportedShader();
+        viewport.floor = new PixelWorldBatch(shader, "卷册法术 · 地面");
+        viewport.air = new PixelWorldBatch(shader, "卷册法术 · 空中");
         return viewport;
     }
 
@@ -48,33 +51,33 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
     internal void Draw(Rect view, IReadOnlyList<PixelDraw> foreground = null, SubWorldCombat scene = null)
     {
         // 分开提交，人物由界面绘在地表和空中效果之间。
-        batch.Begin();
+        floor.Begin();
         int split = 0;
         while (split < layers.Count)
         {
             var layer = layers[split];
             if (layer.Layer > objects || layer.Layer == objects && layer.Order >= 0) break;
-            layer.Canvas.Submit(batch, view);
+            layer.Canvas.Submit(floor, view);
             split++;
         }
-        Publish(Ground, view, scene);
-        batch.Begin();
-        for (int index = split; index < layers.Count; index++) layers[index].Canvas.Submit(batch, view);
+        Publish(floor, Ground, view, scene);
+        air.Begin();
+        for (int index = split; index < layers.Count; index++) layers[index].Canvas.Submit(air, view);
         if (foreground != null)
         {
             foreach (var image in foreground)
             {
                 var color = image.Tint;
                 if (color.A == 0 || image.Image == null) continue;
-                batch.Image(image.Image, Project(image.Position), Project(image.Right), Project(image.Up),
+                air.Image(image.Image, Project(image.Position), Project(image.Right), Project(image.Up),
                     new Color32(color.R, color.G, color.B, color.A), image.Light);
             }
         }
         static Vector3 Project(System.Numerics.Vector3 point) => new(point.X, point.Y + point.Z * .83f, 0);
-        Publish(Image, view);
+        Publish(air, Image, view);
     }
 
-    private void Publish(RenderTexture target, Rect view, SubWorldCombat scene = null)
+    private void Publish(PixelWorldBatch batch, RenderTexture target, Rect view, SubWorldCombat scene = null)
     {
         commands.Clear();
         commands.SetRenderTarget(target);
@@ -93,7 +96,8 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
     internal void Release()
     {
         terrain.Release();
-        batch.Dispose();
+        floor.Dispose();
+        air.Dispose();
         commands.Release();
         Ground.Release();
         Destroy(Ground);

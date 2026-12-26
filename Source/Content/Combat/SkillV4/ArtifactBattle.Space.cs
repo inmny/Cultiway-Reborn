@@ -59,7 +59,14 @@ internal sealed partial class ArtifactBattle
             battle.context = new ArtifactAbilityExecutionContext(source, battle);
             battle.borrowed = ConstructedArtifactCarrier.TryAcquire(order.Source.Person.GetExtend(), source.artifact, parked: true);
             if (battle.borrowed == null) return false;
+            // 占用绑定到原能力，召回不依赖主图的活动计时。
+            var slots = source.artifact.GetComponent<ArtifactAbilityRuntime>().abilities;
+            int index = Array.FindIndex(slots, a => a.instance_id == instance.instance_id);
+            if (index < 0 || slots[index].Acting) return false;
             battle.Start(order.Scene, false, order);
+            battle.entries = slots;
+            battle.entryIndex = index;
+            slots[index].scene_activity = battle;
             order.Source.Leaving += battle.Dispose;
             order.ReadyAt = order.Scene.Time + battle.Preparation;
             order.Scene.Casts.Enroll(battle.Advance, () => battle.Finished || battle.disposed, battle);
@@ -131,12 +138,7 @@ internal sealed partial class ArtifactBattle
         if (holder.Has(key, Time)) return false;
         if (borrowed != null)
         {
-            var runtime = context.artifact.GetComponent<ArtifactAbilityRuntime>();
-            int index = Array.FindIndex(runtime.abilities, a => a.instance_id == ability.instance_id);
-            if (index < 0 || runtime.abilities[index].Acting) return false;
-            entries = runtime.abilities;
-            entryIndex = index;
-            entries[index].scene_activity = this;
+            if (entries == null || entries[entryIndex].scene_activity != this) return false;
             holder.Person.GetExtend().MarkCultiwayStatsDirty();
         }
         sustained = key;
@@ -165,7 +167,7 @@ internal sealed partial class ArtifactBattle
         if (entries != null && entries[entryIndex].scene_activity == this)
         {
             entries[entryIndex].scene_activity = null;
-            if (holder.Person?.data != null) holder.Person.GetExtend().MarkCultiwayStatsDirty();
+            if (holder?.Person?.data != null) holder.Person.GetExtend().MarkCultiwayStatsDirty();
         }
         entries = null;
         if (sustained != null) holder.Clear(sustained, Time);

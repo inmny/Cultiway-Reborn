@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.Visuals.WorldEffects;
 using PixelFx;
@@ -13,7 +14,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>独立于人物和法体寿命的地表余势。每个活跃小区共用一张像素画布。</summary>
 internal static class SurfaceAftermath
 {
-    private const int Span = 12, Density = 14, Padding = 3, Size = (Span + Padding * 2) * Density;
+    private const int Span = 12, Density = (int)WorldSpellBrush.Density, Padding = 3, Size = (Span + Padding * 2) * Density;
     private static readonly Dictionary<Vector2Int, Patch> patches = new();
     private static readonly List<Vector2Int> retired = new();
     private static double next;
@@ -22,10 +23,12 @@ internal static class SurfaceAftermath
     private enum Motion { Ember, Discharge, Steam, Splash, Chip, Drift, Dust }
 
     /// <summary>每个采样点保留触地时的方向和强度，动画按世界时间独立收势。</summary>
-    private readonly struct Mark(Vector2 point, Motion motion, Ink palette, Vector2 axis, float strength, int seed, double start, float life)
+    private readonly struct Mark(Vector2 point, Motion motion, Pigment palette, Vector2 axis, float strength, int seed, double start, float life, InkPattern pattern)
     {
+        /// <summary>法术地表按接触时的材质重画。普通足迹和扬尘使用所在地表。</summary>
+        internal readonly InkPattern Pattern = pattern;
         internal readonly Motion Kind = motion;
-        internal readonly Ink Palette = palette;
+        internal readonly Pigment Palette = palette;
         internal readonly Vector2 Point = point, Axis = axis;
         internal readonly float Strength = strength, Life = life;
         internal readonly double Start = start;
@@ -37,26 +40,41 @@ internal static class SurfaceAftermath
     {
         internal readonly Dictionary<(Vector2Int Cell, int Slot), Mark> Marks = new();
         private readonly List<(Vector2Int Cell, int Slot)> expired = new();
+        /// <summary>每个活跃地块共用一份暂存笔画。</summary>
+        private GroundInkStamp stamp;
 
-        internal void Add(Vector2Int cell, Vector2 point, Motion motion, Ink ink, Vector2 direction,
-            float power, int seed, double now, float duration, int slot = 0)
+        internal void Add(Vector2Int cell, Vector2 point, Motion motion, Pigment ink, Vector2 direction,
+            float power, int seed, double now, float duration, int slot = 0, InkPattern pattern = null)
         {
             var key = (cell, slot);
             if (Marks.TryGetValue(key, out var last) && now - last.Start < .24 && last.Strength >= power) return;
             var axis = direction.sqrMagnitude > .001f ? direction.normalized : Vector2.right;
             float life = duration * (.72f + .28f * PixelMotion.Noise(seed, 1));
-            Marks[key] = new(point, motion, ink, new(axis.x, -axis.y), power, seed, now, life);
+            Marks[key] = new(point, motion, ink, axis, power, seed, now, life, pattern);
         }
 
-        internal void Draw(PixelWorldCanvas canvas, Vector2 centre, float halfSize, float density, double now)
+        internal void Draw(PixelWorldCanvas canvas, Vector2 centre, float halfSize, float density, double now, float detail = 1f)
         {
             foreach (var pair in Marks)
             {
                 var mark = pair.Value;
                 float age = (float)(now - mark.Start);
                 if (age >= mark.Life) { expired.Add(pair.Key); continue; }
+                // 远景只裁去装饰，隐藏的笔画仍按原来的世界时钟过期。
+                if (detail <= .02f || PixelMotion.Noise(mark.Seed, 12) > detail) continue;
                 Vector2 offset = (mark.Point - centre) * density;
-                Paint(canvas, new Vector2(halfSize + offset.x, halfSize - offset.y), mark, age / mark.Life);
+                Vector2 pixel = new(halfSize + offset.x, halfSize - offset.y);
+                if (mark.Pattern == null)
+                {
+                    Paint(canvas, pixel, mark, age / mark.Life);
+                    continue;
+                }
+                float force = Clamp(Sqrt(mark.Strength), .48f, 1.38f);
+                Vector2 axis = mark.Axis * (.43f * force);
+                var pose = new InkPose(default, axis, Vector2.Perpendicular(axis) * .65f,
+                    age, age / mark.Life, force, mark.Seed);
+                (stamp ??= new GroundInkStamp()).Draw(canvas, pixel, density, mark.Pattern, pose, mark.Palette,
+                    Min(.76f, force), Min(.72f * detail, 24f / Marks.Count));
             }
             foreach (var key in expired) Marks.Remove(key);
             expired.Clear();
@@ -68,11 +86,13 @@ internal static class SurfaceAftermath
         internal readonly Layer Layer = new();
         internal readonly PixelWorldCanvas Canvas = new(World.world.transform, "地表余势", RenderSortingLayerNames.Objects_4, -124, Size, Size, Density);
 
-        internal void Draw(double now)
+        internal void Draw(double now, ref SpellInkView view)
         {
             var centre = (Vector2)origin + Vector2.one * (Span * .5f);
             Canvas.Clear();
-            Layer.Draw(Canvas, centre, Size * .5f, Density, now);
+            var area = new InkPose(centre, Vector2.right, Vector2.up, 0, 0, 1, 0);
+            view.InView(area, default, Span * .5f + Padding, out float detail);
+            Layer.Draw(Canvas, centre, Size * .5f, Density, now, detail);
             if (Layer.Marks.Count == 0) return;
             Canvas.Place(centre, false);
             Canvas.Publish();
@@ -119,7 +139,7 @@ internal static class SurfaceAftermath
         int seed = unchecked(cell.x * 7879 + cell.y * 941 + (int)(now * 12) * 9719 + slot * 37);
         var motion = Disturbance(wet, leaves, dustOnly);
         var ink = GroundInk(motion, road);
-        layer.Add(cell, point, motion, ink, direction, power, seed, now, dustOnly ? .32f : .56f, slot);
+        layer.Add(cell, point, motion, ink.Pigment, direction, power, seed, now, dustOnly ? .32f : .56f, slot);
     }
 
     /// <summary>破口与抛起的碎土都沿用触地时的颜色。</summary>
@@ -168,18 +188,18 @@ internal static class SurfaceAftermath
         double now = World.world.getCurWorldTime();
         int seed = unchecked(tile.x * 7879 + tile.y * 941 + (int)(now * 12) * 9719);
         if (PixelMotion.Noise(seed, 0) >= density * Clamp(power, .45f, 1.2f)) return;
-        var color = motion switch
+        // 在触地时固定材质和画法。地面变化后，已抛出的碎屑仍按原来的路径退去。
+        var (pattern, color) = SpellSkin.Ground(material, wet);
+        if (motion == Motion.Drift)
         {
-            Motion.Steam => Ice,
-            Motion.Splash when material != Lightning => Water,
-            Motion.Drift when leaves => Wood,
-            _ => material,
-        };
-        var ink = motion == Motion.Chip && material == Earth
-            ? Soil(tile.top_type == TopTileLibrary.road) : SpellSourceRuntime.Palette(color);
+            pattern = null;
+            if (leaves) color = GroundInk(motion, false).Pigment;
+        }
+        else if (!wet && material == Earth && tile.top_type == TopTileLibrary.road)
+            color = Soil(true).Pigment;
         Vector2 point = (Vector2)GroundCoverageV4.Centre(tile) +
-            new Vector2(PixelMotion.Noise(seed, 2) - .5f, PixelMotion.Noise(seed, 3) - .5f) * (10f / Density);
-        At(tile.pos).Add(tile.pos, point, motion, ink, direction, power, seed, now, duration);
+            new Vector2(PixelMotion.Noise(seed, 2) - .5f, PixelMotion.Noise(seed, 3) - .5f) * .72f;
+        At(tile.pos).Add(tile.pos, point, motion, color, direction, power, seed, now, duration, pattern: pattern);
     }
 
     internal static void Clear()
@@ -194,9 +214,10 @@ internal static class SurfaceAftermath
     {
         if (patches.Count == 0 || now < next) return;
         next = now + .045;
+        SpellInkView view = default;
         foreach (var pair in patches)
         {
-            pair.Value.Draw(now);
+            pair.Value.Draw(now, ref view);
             if (pair.Value.Layer.Marks.Count != 0) continue;
             pair.Value.Canvas.Dispose();
             retired.Add(pair.Key);
@@ -205,12 +226,12 @@ internal static class SurfaceAftermath
         retired.Clear();
     }
 
-    /// <summary>从格内错开的触点起动。轻的灰烬随热气上浮，水珠和石屑先飞出再落回地面。</summary>
+    /// <summary>脚步或刃缘扰动的水珠、石屑和叶片沿用触地时的底色。</summary>
     private static void Paint(PixelWorldCanvas canvas, Vector2 origin, in Mark mark, float age)
     {
         int seed = mark.Seed;
         var ink = mark.Palette;
-        var axis = mark.Axis;
+        Vector2 axis = new(mark.Axis.x, -mark.Axis.y);
         var side = Vector2.Perpendicular(axis);
         float force = Clamp(Sqrt(mark.Strength), .48f, 1.38f);
         float fade = Clamp01((1f - age) * 1.7f) * Min(1f, force);
@@ -221,38 +242,32 @@ internal static class SurfaceAftermath
             // 脚下压出短暂暗面，两缕浮尘向行进反方向散开，踏步越大拖尾越长。
             float trail = (3f + drift * 6f) * mark.Strength;
             var tail = origin + axis * trail;
-            canvas.Bar(origin, tail, 2.8f * force, ink.Deep, fade * (1f - drift) * .65f);
+            canvas.Bar(origin, tail, 2.8f * force, ink.Edge, fade * (1f - drift) * .65f);
             for (int i = -1; i <= 1; i += 2)
             {
                 var offset = side * (i * (1.1f + drift * 2.8f) * force);
-                canvas.Bar(basePoint + offset, tail + offset * 1.38f, 1.34f * force, ink.Flash, fade * .60f);
+                canvas.Bar(basePoint + offset, tail + offset * 1.38f, 1.34f * force, ink.Core, fade * .60f);
             }
         }
-        if (mark.Kind is Motion.Steam or Motion.Chip or Motion.Ember or Motion.Dust)
+        if (mark.Kind is Motion.Chip or Motion.Dust)
         {
-            bool steam = mark.Kind == Motion.Steam;
             float size = (1.6f + 3.8f * drift) * force;
-            Vector2 puff = basePoint - Vector2.up * (drift * (steam ? 12f : 5f));
-            bool soil = mark.Kind is Motion.Dust or Motion.Chip;
-            float opacity = (1f - age) * fade * (steam ? .58f : soil ? .44f : .27f);
-            if (soil)
-            {
-                var shadow = basePoint + Vector2.up * (size * .28f);
-                canvas.Disc(shadow, size * 1.13f, size * .43f, ink.Deep, opacity * .54f);
-            }
-            canvas.Disc(puff, size, size * .68f, steam ? ink.Face : soil ? ink.Wisp : "#b89c7a", opacity);
+            Vector2 puff = basePoint - Vector2.up * (drift * 5f);
+            float opacity = (1f - age) * fade * .44f;
+            var shadow = basePoint + Vector2.up * (size * .28f);
+            canvas.Disc(shadow, size * 1.13f, size * .43f, ink.Edge, opacity * .54f);
+            canvas.Disc(puff, size, size * .68f, ink.Fleck, opacity);
             canvas.Disc(puff + side * (size * .48f) - Vector2.up * (size * .44f),
-                size * .71f, size * .56f, steam ? ink.Flash : soil ? "#fff1cf" : "#ead7af", opacity);
-            if (steam || mark.Kind == Motion.Dust) return;
+                size * .71f, size * .56f, "#fff1cf", opacity);
+            if (mark.Kind == Motion.Dust) return;
         }
         if (mark.Kind == Motion.Splash)
         {
             float breadth = 1f + drift * 4f;
-            canvas.Disc(origin, breadth, 1.2f, ink.Face, fade * .46f);
-            canvas.Disc(origin - Vector2.up * .65f, breadth * .68f, .65f, ink.Wisp, fade * .85f);
+            canvas.Disc(origin, breadth, 1.2f, ink.Mid, fade * .46f);
+            canvas.Disc(origin - Vector2.up * .65f, breadth * .68f, .65f, ink.Fleck, fade * .85f);
         }
-        int count = mark.Kind == Motion.Discharge ? 1 : 2;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < 2; i++)
         {
             float grain = PixelMotion.Noise(seed, 4 + i);
             float delay = .18f * i + .1f * grain;
@@ -270,33 +285,17 @@ internal static class SurfaceAftermath
                 if (solid)
                 {
                     size *= 1f + .24f * force;
-                    canvas.Disc(foot, size * 1.3f, .65f, ink.Deep, .34f * fade);
-                    canvas.Disc(point + Vector2.up * size * .35f, size, size * .74f, ink.Deep, fade * .84f);
+                    canvas.Disc(foot, size * 1.3f, .65f, ink.Edge, .34f * fade);
+                    canvas.Disc(point + Vector2.up * size * .35f, size, size * .74f, ink.Edge, fade * .84f);
                 }
-                canvas.Disc(point, size, size * .81f, solid ? ink.Belly : ink.Face, fade);
-                canvas.Disc(point - Vector2.up * size * .55f, .69f * size, .58f * size, solid ? ink.Ridge : ink.Flash, fade);
-                continue;
-            }
-            if (mark.Kind == Motion.Discharge)
-            {
-                // 电火在触点附近跳两次，第二次只留一粒冷光。
-                float pulse = Max(0f, 1f - Abs(t - .21f) * 4.5f) + .58f * Max(0f, 1f - Abs(t - .64f) * 6f);
-                canvas.Disc(foot, 2.7f, 1.6f, ink.Face, pulse * .54f);
-                canvas.Disc(foot, 1.05f, .92f, ink.Flash, pulse);
+                canvas.Disc(point, size, size * .81f, solid ? ink.Base : ink.Mid, fade);
+                canvas.Disc(point - Vector2.up * size * .55f, .69f * size, .58f * size, solid ? ink.Lit : ink.Core, fade);
                 continue;
             }
             float sway = Sin(t * 6f + grain * 5f);
             var mote = basePoint + new Vector2(sway * travel * 3f + sideways * 7f, -lift * travel);
-            if (mark.Kind == Motion.Ember)
-            {
-                canvas.Disc(mote, size * 1.75f, size * 1.55f, ink.Face, fade * .65f);
-                canvas.Disc(mote, size * .72f, size, t < .52f ? ink.Wisp : ink.Ridge, fade);
-            }
-            else
-            {
-                canvas.Disc(mote, size * (1f + Abs(sway)), size * .78f, ink.Face, fade);
-                canvas.Disc(mote + Vector2.right * sway, size * .8f, size * .48f, ink.Wisp, fade);
-            }
+            canvas.Disc(mote, size * (1f + Abs(sway)), size * .78f, ink.Mid, fade);
+            canvas.Disc(mote + Vector2.right * sway, size * .8f, size * .48f, ink.Fleck, fade);
         }
     }
 }

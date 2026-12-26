@@ -23,6 +23,7 @@ public static class ArtifactBlueprintCodec
             MaterialData = ArtifactBlueprintData.Describe(artifact.GetComponent<ArtifactMaterialData>()),
             ControlProfile = artifact.GetComponent<ArtifactControlProfile>(),
             Appearance = ArtifactBlueprintData.Clone(artifact.GetComponent<ArtifactAppearance>()),
+            Engravings = ArtifactBlueprint.Freeze(artifact.GetComponent<ArtifactAbilitySet>()),
             AbilitySet = ArtifactBlueprintData.Clone(artifact.GetComponent<ArtifactAbilitySet>()),
             OriginKind = ArtifactBlueprintOriginKind.Archived,
             SourceActorId = sourceActor.data.id,
@@ -53,6 +54,7 @@ public static class ArtifactBlueprintCodec
             MaterialData = ArtifactBlueprintData.Describe(result.MaterialData),
             ControlProfile = result.ToControlProfile(),
             Appearance = ArtifactBlueprintData.Clone(result.Appearance),
+            Engravings = ArtifactBlueprint.Freeze(result.AbilitySet),
             AbilitySet = ArtifactBlueprintData.Clone(result.AbilitySet),
             OriginKind = ArtifactBlueprintOriginKind.Forged,
         };
@@ -61,6 +63,7 @@ public static class ArtifactBlueprintCodec
     public static Entity Materialize(ArtifactBlueprint blueprint, string creatorName)
     {
         ArtifactShapeAsset shape = (ArtifactShapeAsset)ModClass.L.ItemShapeLibrary.get(blueprint.ShapeId);
+        blueprint.InstallSpells();
         ArtifactAbilitySet abilitySet = ArtifactBlueprintData.Clone(blueprint.AbilitySet);
         Entity artifact = SpecialItemUtils
             .StartBuild(shape, World.world.getCurWorldTime(), creatorName)

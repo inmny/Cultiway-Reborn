@@ -8,10 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>从施术者身侧送出一枚火星，到达点选格心后尝试一次原版点火。</summary>
-/// <param name="order">正式世界点选给出的目标和许可。</param>
-/// <param name="carryEmber">首格冒火后，是否再向来向前方的一格送出一枚余星。</param>
-/// <param name="appearance">巨相的大小和成形时间。</param>
-internal static partial class KindleSparkCast
+internal static class KindleSparkCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.KindleSpark", "element_root/fire",

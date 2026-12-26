@@ -48,7 +48,7 @@ internal interface ISpellDetailBrush
     void PaintShadow(in SpellFrame frame, SpellRecipe recipe, float formed);
 
     /// <summary>共用当前帧的真实姿态、结构和材质。</summary>
-    void PaintScale(in SpellFrame frame, in SpellVolume volume, SpellRecipe recipe);
+    void PaintMaterial(in SpellFrame frame, SpellRecipe recipe, bool preparing);
 }
 
 /// <summary>基础法术只定义空间形状以及各尺寸各阶段的画法。</summary>

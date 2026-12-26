@@ -644,7 +644,7 @@ internal sealed partial class JournalInspection
                 play = () => Demonstrate(ability, owner, frequency);
                 demonstrate ??= play;
             }
-            Add(BaibaoPresentation.GetAbilityName(ability.ability_id), BaibaoPresentation.GetAbilityDescription(ability), play);
+            Add(BaibaoPresentation.GetAbilityName(ability), BaibaoPresentation.GetAbilityDescription(ability), play);
         }
     }
 
@@ -657,7 +657,7 @@ internal sealed partial class JournalInspection
         if (spell == null) { RestoreModel(); return; }
         arenaActor = owner;
         itemKind ??= subtitle.text;
-        subtitle.text = BaibaoPresentation.GetAbilityName(ability.ability_id);
+        subtitle.text = BaibaoPresentation.GetAbilityName(ability);
         int row = lines.FindIndex(line => line.Key == subtitle.text);
         if (row >= 0) ShowPage(row / keys.Length * keys.Length);
         if (browsing) catalogTitle.Text.text = title.text + " · " + subtitle.text;

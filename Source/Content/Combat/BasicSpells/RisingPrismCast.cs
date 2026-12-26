@@ -31,9 +31,6 @@ internal static partial class RisingPrismCast
     /// <summary>基础冰伤，以及起手、回正、飞行扫掠和收尾的秒数。</summary>
     internal const float BaseDamage = 20f, Windup = .135f, Recovery = .12f, SweepStep = .018f, Fade = .32f;
 
-    /// <summary>本招的巨相上限与碎面收势时长。</summary>
-    internal const float GrandLimit = 7.2f, GrandFade = .68f;
-
     /// <summary>局部侧视的三角轮廓，沿横向加厚。画面与接触共用这些角点。</summary>
     private static readonly Vector2[] Outline = { new(-.50f, -.14f), new(.52f, -.045f), new(-.19f, .29f) };
 

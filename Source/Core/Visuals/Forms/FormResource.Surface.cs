@@ -19,6 +19,8 @@ public sealed partial class FormResource
     internal string SelectPartSurface(int part, string surface, string matterSurface, bool followMatter)
     {
         if (surface != null) return surface;
+        // 动态地表由流体网格提供唯一的面，空挂点没有可读取的预制部件。
+        if (part == 0 && PartCount == 0) return matterSurface;
         FormPartDescription piece = Description.Parts[part];
         if (matterSurface == null || MaterialFamily(piece.Surface) == matterSurface) return piece.Surface;
         bool replace = HasMatterParts ? piece.UseMatterSurface : followMatter &&

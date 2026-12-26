@@ -20,6 +20,13 @@ public static partial class ArtifactAbilityLifecycle
     private static readonly List<PendingDeployment> PendingDeployments = new();
     private static readonly List<PendingDeploymentRelease> PendingDeploymentReleases = new();
 
+    /// <summary>换图时丢弃未提交的器身变更。</summary>
+    internal static void ClearPending()
+    {
+        PendingDeployments.Clear();
+        PendingDeploymentReleases.Clear();
+    }
+
     /// <summary>
     /// 将法器本体部署到指定世界位置。部署不创建常驻技能实体，结束后法器恢复装备跟随。
     /// </summary>

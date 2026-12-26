@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
@@ -748,6 +749,7 @@ internal static partial class InscribedDevices
     private static void TrackShot(Entity item, InscribedDevice device, int outletIndex, BasicSpellDefinition spell,
         WorldSpellCast shot, Func<bool> canRelease, SubWorldCombat scene = null, bool response = false)
     {
+        shot.Outlet = device.Mobile ? OutletMotion.Hinge : OutletMotion.Socket;
         pending[item] = shot;
         bool paid = false;
         if (!response && (device.Pattern?.Steps > 0 || device.Pattern?.Responses != null))

@@ -1,5 +1,6 @@
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
@@ -227,32 +228,32 @@ internal static class ElementalStormsV4
             rear.Line(frame.Position, axis, reach * .32f, "#752b30", .87f * strength);
             // 远侧暗焰先画，近侧亮焰再压住暗面。人物前面只留疏朗的飞火。
             for (int side = 0; side < 2; side++)
-            for (int band = 0; band < 2; band++)
-            {
-                Vector3 previous = frame.Position;
-                for (int i = 1; i <= 24; i++)
+                for (int band = 0; band < 2; band++)
                 {
-                    float rise = i / 24f;
-                    float angle = turn + band * Mathf.PI + rise * 8.6f;
-                    float spread = reach * Mathf.Lerp(.11f, .69f, rise) * strength;
-                    Vector2 radial = Unit(angle);
-                    Vector3 point = frame.Position + lean * (rise * rise) + (Vector3)(radial * spread) +
-                        Vector3.forward * (height * rise);
-                    bool near = radial.y < 0f;
-                    if (near == (side == 1))
+                    Vector3 previous = frame.Position;
+                    for (int i = 1; i <= 24; i++)
                     {
-                        float width = reach * (.105f + .10f * rise) * (1f - .82f * Mathf.InverseLerp(.8f, 1f, rise));
-                        rear.Line(previous, point, width * 1.48f, "#812831", .90f * strength);
-                        rear.Line(previous, point, width, near ? "#ff873b" : "#bc4840", strength);
-                        if (radial.y < -.25f)
+                        float rise = i / 24f;
+                        float angle = turn + band * Mathf.PI + rise * 8.6f;
+                        float spread = reach * Mathf.Lerp(.11f, .69f, rise) * strength;
+                        Vector2 radial = Unit(angle);
+                        Vector3 point = frame.Position + lean * (rise * rise) + (Vector3)(radial * spread) +
+                            Vector3.forward * (height * rise);
+                        bool near = radial.y < 0f;
+                        if (near == (side == 1))
                         {
-                            Vector3 rim = Vector3.forward * (width * .22f);
-                            rear.Line(previous + rim, point + rim, width * .32f, "#ffe297", strength * (.72f + .28f * beat));
+                            float width = reach * (.105f + .10f * rise) * (1f - .82f * Mathf.InverseLerp(.8f, 1f, rise));
+                            rear.Line(previous, point, width * 1.48f, "#812831", .90f * strength);
+                            rear.Line(previous, point, width, near ? "#ff873b" : "#bc4840", strength);
+                            if (radial.y < -.25f)
+                            {
+                                Vector3 rim = Vector3.forward * (width * .22f);
+                                rear.Line(previous + rim, point + rim, width * .32f, "#ffe297", strength * (.72f + .28f * beat));
+                            }
                         }
+                        previous = point;
                     }
-                    previous = point;
                 }
-            }
             for (int i = 0; i < 10; i++)
             {
                 float age = Mathf.Repeat(frame.Age * 1.45f + i * .31f, 1f);
@@ -266,41 +267,21 @@ internal static class ElementalStormsV4
         }
     }
 
-    /// <summary>冰雪涡贴地横卷，三道雪浪从暗蓝的近地层扫出冰棱。</summary>
-    private sealed class IceShape() : DriftingShape(IceRadius, IceInterval, "#8bdaf2")
+    /// <summary>厚雪随真实范围移动，前景只掠过飞晶。边界继续读取本拍的实际半径。</summary>
+    private sealed class IceShape() : DriftingShape(IceRadius, IceInterval, "#8bdaf2"), IInkBody
     {
-        /// <summary>画由窄到宽的雪浪与外侧飞起的碎冰。</summary>
-        /// <param name="frame">当前风暴形态。</param>
-        /// <param name="brush">世界像素画笔。</param>
-        /// <param name="reach">可见风暴半径。</param>
-        /// <param name="strength">成形或消散的程度。</param>
-        /// <param name="beat">实际作用时的亮度。</param>
+        /// <summary>卷流与每次作用的亮拍共用本场时钟。</summary>
+        /// <param name="frame">风暴位置与经过的时间。</param>
+        /// <param name="brush">本场画笔。</param>
+        /// <param name="reach">本拍主体半径。</param>
+        /// <param name="strength">起势与消散强度。</param>
+        /// <param name="beat">实际作用的亮拍。</param>
         protected override void DrawBody(in SpellFrame frame, ISpellBrush brush, float reach, float strength, float beat)
         {
-            float spread = reach * Mathf.Lerp(.35f, 1f, strength);
-            float turn = frame.Age * 4.2f + frame.Seed;
-            float height = frame.Size.z * strength;
-            brush.Disc(frame.Position, new Vector2(.47f, .30f) * spread, "#354e75", .8f * strength);
-            for (int band = 0; band < 3; band++)
-            {
-                Vector3 previous = frame.Position + Vector3.forward * (.4f * height);
-                for (int i = 1; i <= 12; i++)
-                {
-                    float sweep = i / 12f;
-                    float angle = turn + band * 2.0944f + sweep * 2.2f;
-                    Vector3 point = frame.Position + (Vector3)(Unit(angle) * (.94f * spread * sweep)) +
-                        Vector3.forward * (height * Mathf.Lerp(.20f, .78f, sweep * sweep));
-                    float width = reach * (.05f + .24f * Mathf.Sin(sweep * Mathf.PI));
-                    brush.Line(previous, point, width * 1.28f, "#354e75", strength);
-                    brush.Line(previous, point, width, "#87c7e2", strength);
-                    if (i >= 6)
-                        brush.Line(previous, point, width * .46f, "#e2f5ff", strength * (.66f + .34f * beat));
-                    previous = point;
-                }
-                Vector3 shard = previous + (Vector3)(Unit(turn + band * 2.0944f + 2.2f) * (.08f * reach)) +
-                    Vector3.forward * (.42f * height);
-                brush.Line(previous, shard, .15f, "#b6eeff", strength);
-            }
+            if (brush is not WorldSpellBrush world) return;
+            var pose = new InkPose(InkPose.Project(frame.Position), Vector2.right * reach, Vector2.up * reach,
+                frame.Age, strength * (.91f + .09f * beat), frame.DetailScale, world.Seed + frame.Seed);
+            world.Paint(InkPatterns.Flurry, pose, SpellSkin.For(SpellV4Decorations.Ice).Color, 1.3f);
         }
     }
 }

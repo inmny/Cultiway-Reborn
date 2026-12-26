@@ -1,5 +1,3 @@
-using System;
-using Cultiway.Const;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
@@ -8,7 +6,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>引火的飞星与地面火苗复用原画法，地火仍由正式地块入口点着。</summary>
+/// <summary>引火沿真实路径拖出火星，地火仍由正式地块入口点着。</summary>
 internal static class KindleSparkV4
 {
     internal static SpellRecipe Recipe { get; } = Build();
@@ -18,17 +16,7 @@ internal static class KindleSparkV4
         SpellRecipe ground = TileWorkV4.Build(0f, TileOperationV4.Ignite,
             new SparkShape(), Origin, Fly, .20f + .024f * KindleSparkCast.Range);
         ground.DurationByStep = Travel;
-        ground.ContactEvents = [.. ground.ContactEvents, new(SpellEventKind.Released, StartDrawing, SpellRepeat.OncePerPart)];
         return ground;
-    }
-
-    private static void StartDrawing(SpellEffectContext context)
-    {
-        var world = (WorldSpellCast)context.World;
-        SpellInstance part = context.Part;
-        CastStep step = part.Step;
-        int seed = unchecked((int)world.Id - step.Index);
-        world.Visuals.UseArt(step.Index, root => new SparkArt(root, seed, part.Duration, part.PlannedAt));
     }
 
     private static Vector3 Origin(in CastAim aim, Vector3 slot)
@@ -51,7 +39,7 @@ internal static class KindleSparkV4
         return point;
     }
 
-    private sealed class SparkShape : SpellShape, IWorldSpellLaunch
+    private sealed class SparkShape : SpellShape, IWorldSpellLaunch, IInkBody
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
@@ -67,66 +55,34 @@ internal static class KindleSparkV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.07f, .07f, .07f), frame.Forward, false);
 
-        /// <summary>候发点直接画在阵位上，点燃地块仍只在真实落地回执后显示。</summary>
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (!frame.MovingPreparation) return;
-            Vector2 size = new Vector2(.14f, .18f) * frame.Size.x * frame.Progress;
-            brush.Disc(frame.Position, size, "#74291d");
-            brush.Disc(frame.Position, size * .74f, "#ff8b35");
-            brush.Disc(frame.Position, size * .43f, "#fff3b0");
+            if (frame.MovingPreparation && brush is WorldSpellBrush world)
+                world.Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    frame.Age, frame.Progress, frame.DetailScale * .4f, world.Seed + frame.Seed), Pigment.Flame);
         }
 
+        /// <summary>用速度的投影限定尾长，短行程不把尾巴拖到起点后方。</summary>
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || world.ContinueArt<SparkArt>(frame.Seed) is not { } art) return;
-            art.Size(frame.Size);
-            art.Draw(frame.Age);
+            if (brush is not WorldSpellBrush world) return;
+            Vector2 head = InkPose.Project(frame.Position);
+            Vector2 tail = Vector2.ClampMagnitude(InkPose.Project(frame.Velocity) * Mathf.Min(.054f, frame.Age),
+                .72f * Mathf.Sqrt(frame.DetailScale));
+            world.Paint(InkPatterns.Plume, new(head, -tail, frame.Side * (.12f * frame.DetailScale),
+                frame.Age, 0, frame.DetailScale, world.Seed + frame.Seed), Pigment.Flame);
         }
 
+        /// <summary>落到地格不等于点着。只有点燃回执可以在实际格心留下余烬。</summary>
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (result.Kind != SpellEventKind.Ignited || brush is not WorldSpellBrush world ||
-                world.FindArt<SparkArt>(frame.Seed) is not { } art) return;
-            Vector3 point = result.Point;
-            Vector2 direction = result.DirectionOr(frame.Forward);
-            art.Size(frame.Size);
-            world.KeepArt(frame.Seed, KindleSparkCast.IgnitionDuration, age => art.Ignite(point, direction, age));
-        }
-    }
-
-    private sealed class SparkArt(Transform root, int seed, float duration, Func<float, Vector3> trajectory) : IDisposable
-    {
-        private readonly PixelWorldCanvas air = new(root, "引火 · 火星", RenderSortingLayerNames.EffectsTop_5, 1,
-            KindleSparkCast.AirSize, KindleSparkCast.AirSize, KindleSparkCast.Density);
-        private PixelWorldCanvas ground;
-        private Vector3 size = Vector3.one;
-
-        internal void Size(Vector3 value)
-        {
-            size = value;
-            air.SetWorldScale(value.x, value.y);
-        }
-
-        internal void Draw(float age)
-        {
-            KindleSparkCast.PaintFlight(air, seed, age / duration, progress => trajectory(progress * duration));
-        }
-
-        internal void Ignite(Vector3 point, Vector2 direction, float age)
-        {
-            ground ??= new PixelWorldCanvas(root, "引火 · 贴地亮斑", RenderSortingLayerNames.Objects_4, -95,
-                KindleSparkCast.GroundSize, KindleSparkCast.GroundSize, KindleSparkCast.Density);
-            ground.SetWorldScale(size.x, size.y);
-            ground.Place(point, false);
-            air.Place(point, false);
-            KindleSparkCast.PaintIgnition(ground, air, seed, direction, age);
-        }
-
-        public void Dispose()
-        {
-            ground?.Dispose();
-            air.Dispose();
+            if (result.Kind != SpellEventKind.Ignited || brush is not WorldSpellBrush world) return;
+            var at = InkPose.Project(result.Point);
+            float scale = Mathf.Sqrt(frame.DetailScale);
+            var pose = new InkPose(at, Vector2.up * scale, Vector2.right * (.32f * scale),
+                0, 0, scale, world.Seed + frame.Seed);
+            world.After(InkPatterns.Plume, pose, Pigment.Flame, KindleSparkCast.IgnitionDuration);
+            world.After(InkPatterns.Sparks, pose, Pigment.Flame, KindleSparkCast.IgnitionDuration);
         }
     }
 }

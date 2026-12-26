@@ -57,6 +57,8 @@ internal sealed class CombatCastBatch
     private readonly List<(Action Advance, Func<bool> Done, IDisposable Owner)> actions = new();
     internal void Enroll(Action advance, Func<bool> done, IDisposable owner = null) => actions.Add((advance, done, owner));
     internal bool HasOwners => actions.Exists(static entry => entry.Owner != null);
+    /// <summary>按本场时间收集只读画稿，工作池只计算本次推进的可见部分。</summary>
+    internal readonly SpellInkBatch Ink = new();
     private bool advancing;
     private int generation;
 
@@ -121,10 +123,16 @@ internal sealed class CombatCastBatch
                 try { cast.PublishPart(); }
                 catch (Exception error) { UnityEngine.Debug.LogException(error); }
             }
-            if (entered == generation) last = now;
+            if (entered == generation)
+            {
+                last = now;
+                try { Ink.Draw(); }
+                catch (Exception error) { UnityEngine.Debug.LogException(error); }
+            }
         }
         finally
         {
+            Ink.Reset();
             Timeline.Discard();
             scheduled.Clear();
             advancing = false;
@@ -135,6 +143,7 @@ internal sealed class CombatCastBatch
     internal void Clear()
     {
         generation++;
+        Ink.Reset(true);
         while (actions.Count > 0)
         {
             int index = actions.Count - 1;

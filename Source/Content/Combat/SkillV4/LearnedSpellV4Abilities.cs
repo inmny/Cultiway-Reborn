@@ -171,12 +171,16 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     internal static bool IsRecipe(string id) => assets.ContainsKey(id);
 
     /// <summary>记录人物已掌握的四代配方编号。</summary>
-    internal static HashSet<string> KnownRecipes(ActorExtend actor, bool? mana = null)
+    internal static HashSet<string> KnownRecipes(ActorExtend actor, bool? mana = null) => ReadRecipes(actor, mana, false);
+
+    /// <summary>炼制时额外检查本人能否提供力量。</summary>
+    internal static HashSet<string> ReadRecipes(ActorExtend actor, bool? mana = null, bool requireSource = true)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (Entity skill in actor.GetLearnedSkillsInOrder())
             if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) &&
-                execution.ProviderId == Provider && (mana == null || mana == IsMagicRecipe(skill)))
+                execution.ProviderId == Provider && (!requireSource || HasSource(actor, skill)) &&
+                (mana == null || mana == IsMagicRecipe(skill)))
                 known.Add(execution.EntryId);
         return known;
     }

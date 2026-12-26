@@ -122,6 +122,11 @@ internal static class BaibaoPresentation
         return $"Cultiway.Baibao.UI.AtomCategory.{category}".Localize();
     }
 
+    /// <summary>同一物件可以铭刻多份不同的术式，标题取该项的原术名称。</summary>
+    public static string GetAbilityName(ArtifactAbilityInstance instance) =>
+        instance.pattern?.Spell is { } id ? Content.Combat.SkillV4.SkillReading.Spell(id)?.Name ?? id :
+            GetAbilityName(instance.ability_id);
+
     public static string GetAbilityName(string abilityId)
     {
         ArtifactAbilityAsset ability = Content.Libraries.Manager.ArtifactAbilityLibrary.get(abilityId);

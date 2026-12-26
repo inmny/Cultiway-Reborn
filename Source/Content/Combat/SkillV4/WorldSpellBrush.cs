@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using PixelFx;
@@ -22,7 +21,6 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     internal const float HeightProjection = .83f;
     /// <summary>四代法体和常驻阵图在地图上共用的每格像素数。</summary>
     internal const float Density = 12f;
-    private const float WaterRise = .17f, WaterDrain = .24f;
     private readonly Transform root;
     internal Transform Root => root;
     private readonly Rect worldArea;
@@ -53,14 +51,11 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f) =>
             Surface.Bar(owner.Pixel(from), owner.Pixel(to), width * Density * .5f, color, alpha);
     }
-    private readonly Dictionary<int, VeilPicture> veils = new();
     private readonly Dictionary<int, PartPicture> pictures = new();
     private readonly List<int> retired = new();
-    private readonly List<FireBurst> bursts = new();
     private readonly List<(Vector3 Point, float Until)> wet = new();
     private readonly Dictionary<GroundSurfaceStyle, GroundSurfaceV4> ground = new();
     private readonly List<GroundSurfaceStyle> dry = new();
-    private FireballDrawing fire;
     private float elapsed;
     private readonly List<(SpellEvent Event, float At)> interactions = new();
     internal bool PenetrationContact { get; set; }
@@ -133,7 +128,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         canvas.Place(worldArea.center, false);
     }
 
-    internal bool HasAftermath => traces is { Count: > 0 } || bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
+    internal bool HasAftermath => echoes is { Count: > 0 } || traces is { Count: > 0 } || pictures.Count != 0 || wet.Count != 0 ||
         Cast?.StrikeVisible == true || impacts.Count != 0 || interactions.Count != 0 || Cast?.Sources?.Active == true;
     internal bool HasLiveSurface
     {
@@ -181,17 +176,11 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     {
         elapsed = time;
         canvas.Clear();
+        fieldFloor?.Clear();
         fieldSheet?.Clear();
         shade?.Clear();
         behind?.Surface.Clear();
-        fire?.Begin();
     }
-
-    private FireballDrawing Fire() =>
-        fire ??= new FireballDrawing(root, FireballPath.Straight, default, default, 1f, worldArea: worldArea);
-
-    private static bool DescendsSteeply(in SpellFrame frame) =>
-        frame.Velocity.z < -((Vector2)frame.Velocity).magnitude && frame.Velocity.z < -.1f;
 
     void ISpellGroupBrush.DrawRemnant(Vector2 point, string material, int seed, Vector3? destination, float progress)
     {
@@ -229,67 +218,12 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         layer.Disc(head, Vector2.one * .105f, "#fffbed");
     }
 
-    internal void PaintGather(in SpellFrame frame, float radius)
-    {
-        if (!frame.MovingPreparation || frame.Progress < .21f)
-        {
-            Fire().Gather(frame.Position, frame.Forward, radius,
-                frame.MovingPreparation ? frame.Progress / .32f : frame.Progress, frame.Age);
-            return;
-        }
-        Fire().Orb(frame.Position, frame.Forward, frame.Velocity, radius * Mathf.Lerp(.68f, 1f, frame.Progress),
-            frame.Age, frame.Seed, frame.InRing ? FireballPath.Orbit : FireballPath.Straight, frame.Behind);
-    }
-
-    internal void PaintFlyingFire(in SpellFrame frame, float radius) =>
-        Fire().Orb(frame.Position, frame.Forward, frame.Velocity, radius, frame.Age, frame.Seed,
-            DescendsSteeply(frame) ? FireballPath.Rain : FireballPath.Straight);
-
-    internal void NoteFireImpact(in SpellFrame frame, in SpellEvent result, float blastRadius, float orbRadius)
-    {
-        var kind = result.Kind switch
-        {
-            SpellEventKind.Actor or SpellEventKind.Ground => FireballCast.BurstKind.Fire,
-            SpellEventKind.Blocked => FireballCast.BurstKind.Shield,
-            SpellEventKind.Obstacle => FireballCast.BurstKind.Ash,
-            _ => (FireballCast.BurstKind?)null,
-        };
-        if (!kind.HasValue) return;
-        bool meteoric = result.Kind == SpellEventKind.Ground && DescendsSteeply(frame);
-        float radius = kind == FireballCast.BurstKind.Fire ? blastRadius : orbRadius;
-        bursts.Add(new FireBurst(result.Point, frame.Forward, frame.Seed, elapsed, radius, kind.Value, meteoric));
-    }
-
-    internal void PaintWater(in SpellFrame frame, in SpellVolume volume)
-    {
-        if (!veils.TryGetValue(frame.Seed, out VeilPicture water))
-            veils.Add(frame.Seed, water = new VeilPicture());
-        float reach = volume.Reach + volume.Half.z * 2f + .5f;
-        if (water.Extent < reach)
-        {
-            water.Art?.Dispose();
-            water.Extent = Mathf.Max(5f, reach * 1.5f);
-            water.Art = new WaterVeilDrawing(root, frame.Position, frame.Forward, frame.Seed, WaterRise,
-                default, water.Extent);
-        }
-        water.Frame = frame;
-        water.Half = volume.Half;
-        water.Active = true;
-    }
-
-    internal void NoteWaterContact(int seed, in SpellEvent result)
-    {
-        if (result.Kind != SpellEventKind.Intercepted || !veils.TryGetValue(seed, out VeilPicture water)) return;
-        water.Contact = result.Point;
-        water.ContactAt = elapsed;
-    }
-
     internal void PaintWetSurface(Vector3 point, float duration) => wet.Add((point, elapsed + duration));
 
     internal GroundSurfaceV4 GroundSurface(GroundSurfaceStyle style)
     {
         if (!ground.TryGetValue(style, out GroundSurfaceV4 surface))
-            ground.Add(style, surface = new GroundSurfaceV4(root, worldArea, Density, style));
+            ground.Add(style, surface = new GroundSurfaceV4(this, worldArea, Density, style));
         return surface;
     }
 
@@ -297,6 +231,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     {
         Cast?.Sources?.Draw(canvas, Pixel, Density, Seed, elapsed);
         DrawInteractions();
+        DrawEchoes();
         DrawTravel();
         Cast?.DrawStrike();
         DrawImpacts();
@@ -321,37 +256,6 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         }
         foreach (GroundSurfaceStyle style in dry) ground.Remove(style);
         dry.Clear();
-        for (int index = bursts.Count - 1; index >= 0; index--)
-        {
-            FireBurst burst = bursts[index];
-            float age = elapsed - burst.At;
-            if (age >= .53f)
-            {
-                bursts.RemoveAt(index);
-                continue;
-            }
-            float front = burst.Radius * Mathf.Clamp(age / .10f, .13f, 1f);
-            Fire().Impact(burst.Point, burst.Forward, burst.Radius, front, age, burst.Seed, burst.Kind, 0f, 1f,
-                burst.SteepFall);
-        }
-        fire?.Publish();
-        foreach (var entry in veils)
-        {
-            VeilPicture water = entry.Value;
-            if (!water.Active && water.DrainAt < 0f) water.DrainAt = elapsed;
-            float falling = water.DrainAt < 0f ? -1f : elapsed - water.DrainAt;
-            if (falling >= WaterDrain)
-            {
-                water.Art.Dispose();
-                retired.Add(entry.Key);
-                continue;
-            }
-            water.Art.DrawFitted(water.Frame.Position, water.Frame.Forward, water.Half, water.Frame.Age, falling,
-                water.Contact, elapsed - water.ContactAt);
-            water.Active = false;
-        }
-        foreach (int seed in retired) veils.Remove(seed);
-        retired.Clear();
         foreach (var entry in pictures)
         {
             PartPicture picture = entry.Value;
@@ -377,6 +281,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         behind?.Surface.Publish();
         if (Cast?.Local?.Runtime != null) canvas.Figures = Cast.Models.Draws;
         canvas.Publish();
+        fieldFloor?.PublishGeometry(ArtifactCombatDrawing.Density);
         fieldSheet?.PublishGeometry(ArtifactCombatDrawing.Density);
     }
 
@@ -391,35 +296,13 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
 
     public void Dispose()
     {
-        foreach (VeilPicture water in veils.Values) water.Art.Dispose();
         foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
-        fire?.Dispose();
         shade?.Dispose();
         behind?.Surface.Dispose();
         canvas.Dispose();
+        fieldFloor?.Dispose();
         fieldSheet?.Dispose();
-    }
-
-    private readonly struct FireBurst(Vector3 point, Vector2 forward, int seed, float at, float radius,
-        FireballCast.BurstKind kind, bool steepFall)
-    {
-        internal readonly Vector3 Point = point;
-        internal readonly Vector2 Forward = forward;
-        internal readonly int Seed = seed;
-        internal readonly float At = at, Radius = radius;
-        internal readonly FireballCast.BurstKind Kind = kind;
-        internal readonly bool SteepFall = steepFall;
-    }
-
-    private sealed class VeilPicture
-    {
-        internal WaterVeilDrawing Art;
-        internal SpellFrame Frame;
-        internal Vector3 Half;
-        internal Vector3? Contact;
-        internal float Extent, ContactAt, DrainAt = -1f;
-        internal bool Active;
     }
 
     private sealed class PartPicture(IDisposable art)

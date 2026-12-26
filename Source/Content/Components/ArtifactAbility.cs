@@ -57,6 +57,9 @@ public struct ArtifactAbilityInstance
 {
     public string instance_id;
     public string ability_id;
+    /// <summary>缺省时沿用原有材料自然推演的参数，旧物件不重抽。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public ArtifactPattern pattern;
     public ArtifactAbilityValue[] parameters = [];
     public ArtifactAbilityValue[] initial_state = [];
 

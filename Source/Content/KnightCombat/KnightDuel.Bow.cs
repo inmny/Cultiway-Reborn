@@ -17,6 +17,7 @@ internal sealed partial class KnightDuel
     {
         internal readonly float Start = start, Duration = duration, Power = power;
         internal readonly KnightArrowFlight Kind = kind;
+        internal ArrowContacts Hits = new(kind);
         internal readonly bool Strong = strong;
         private readonly Vector3 origin = from;
         internal Vector3 Last = from;
@@ -51,16 +52,24 @@ internal sealed partial class KnightDuel
             Vector3 point = flight.At(t);
             Vector2 forward = ((Vector2)(point - flight.Last)).normalized;
             PatchKnightArrowFollows.DrawWake(bow, point, forward, flight.Kind, flight.Strong);
+            if (flight.Kind == KnightArrowFlight.Rain)
+                PatchKnightArrowFollows.DrawLanding(bow, flight.At(flight.Duration), forward);
             float damage = Strength * flight.Power;
-            SceneFlight.Sweep(scene, caster, flight.Last, point, .09f, damage, i, (victim, hit) =>
+            SceneFlight.Sweep(scene, caster, flight.Last, point, flight.Hits.Sweeps ? .14f : .09f, damage, i,
+                (_, _) => arrows.Remove(flight), touchesBodies: flight.Hits.CanTouch(flight.Last, point), stopsAtBody: Hit);
+
+            bool Hit(SubWorldCombat.Fighter victim, Vector3 hit)
             {
-                arrows.Remove(flight);
-                if (victim == null) return;
-                var result = Equipped ? WorldSpellCast.Strike(scene, caster, victim, damage, ElementComposition.Static.Iron, hit)
-                    : WorldSpellCast.ResolveLocal(scene, victim, damage, ElementComposition.Static.Iron, caster.Power, hit, caster);
+                if (!flight.Hits.Accepts(victim.Id)) return false;
+                float amount = damage * flight.Hits.Scale;
+                bool stop = flight.Hits.StopsAt(victim.Id);
+                if (stop) arrows.Remove(flight);
+                var result = Equipped ? WorldSpellCast.Strike(scene, caster, victim, amount, ElementComposition.Static.Iron, hit)
+                    : WorldSpellCast.ResolveLocal(scene, victim, amount, ElementComposition.Static.Iron, caster.Power, hit, caster);
                 var touch = new SpellEvent(SpellEventKind.Actor, hit, victim.Id, direction: forward);
                 report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, victim.Foot));
-            });
+                return stop;
+            }
             if (t >= flight.Duration) arrows.RemoveAt(i);
             else flight.Last = point;
         }

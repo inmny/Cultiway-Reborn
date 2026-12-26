@@ -25,7 +25,7 @@ public class BehFindArtifactToCraft : BehCityActor
                 return BehResult.Continue;
             }
 
-            if (CraftSessionService.TryBeginArtifact(actor, context.Materials, orderId,
+            if (CraftSessionService.TryForge(actor, context.Materials, orderId, context.Mold, context.Patterns,
                     out _, out string reasonLocaleKey))
                 ControlledTaskOrderService.MarkExecutionCommitted(actor, true);
             else

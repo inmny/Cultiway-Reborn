@@ -1,4 +1,4 @@
-using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.Spells;
@@ -10,6 +10,8 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static class RollingCobbleV4
 {
+    /// <summary>推移结束后留给碎石落地的秒数。</summary>
+    private const float DebrisTime = .34f;
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Interrupted;
     private static readonly HashSet<long> noExclusions = new();
 
@@ -37,9 +39,9 @@ internal static class RollingCobbleV4
             return;
         }
         var cast = (WorldSpellCast)context.World;
-        CobbleArt art = cast.Visuals.FindArt<CobbleArt>(context.Part.Step.Index);
+        RollMotion motion = cast.Motion<RollMotion>(context.Part.Step.Index);
         Vector3 foot = context.Part.Frame.Position;
-        if (foot.z <= FootTolerance && art.CanRoll(foot))
+        if (foot.z <= FootTolerance && motion.CanRoll(foot))
             context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)foot,
                 direction: context.Part.Frame.Forward));
     }
@@ -50,9 +52,9 @@ internal static class RollingCobbleV4
         var target = new SpellOperations.Recipient(cast, context.Result.Target);
         if (!target.Alive) return;
         Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
-        var art = cast.Visuals.FindArt<CobbleArt>(context.Part.Step.Index);
-        float distance = target.Body != null ? PushDistance : PushReach(World.world, art.Scope, target.Person, axis);
-        if (distance > 0) SpellOperations.Slide(context, target, axis, distance, SlideTime, float.Epsilon, RollingCobbleDrawing.DebrisTime);
+        var motion = cast.Motion<RollMotion>(context.Part.Step.Index);
+        float distance = target.Body != null ? PushDistance : PushReach(World.world, motion.Scope, target.Person, axis);
+        if (distance > 0) SpellOperations.Slide(context, target, axis, distance, SlideTime, float.Epsilon, DebrisTime);
     }
 
     private static AbilityCapsule Stone(Vector3 foot, float radius)
@@ -61,11 +63,10 @@ internal static class RollingCobbleV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class CobbleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class CobbleShape : SpellShape, IInkBody, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index);
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromGround)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
@@ -73,33 +74,33 @@ internal static class RollingCobbleV4
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
         {
-            CobbleArt art = Art(cast.Visuals, part.Step.Index);
+            var motion = cast.Motion<RollMotion>(part.Step.Index) ?? cast.StartMotion(part.Step.Index, new RollMotion(cast));
             SpellFrame previous = part.Frame;
             if (previous.Age == 0f && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromGround &&
-                (!Grounded(cast.Caster) || cast.Caster.under_forces || !art.CanRoll(previous.Position)))
+                (!Grounded(cast.Caster) || cast.Caster.under_forces || !motion.CanRoll(previous.Position)))
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, previous.Position)));
                 return SpellEventKind.None;
             }
             Vector3 from = previous.Position, to = next.Position;
-            float length = Vector3.Distance(from, to), start = art.Distance, finish = start + length;
+            float length = Vector3.Distance(from, to), start = motion.Distance, finish = start + length;
             float peak = Radius * next.Size.x;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             CombatTargeting.CaptureBodies((from + to) * .5f, length * .5f + peak + 2f, enemies,
-                noExclusions, art.Bodies);
+                noExclusions, motion.Bodies);
             AbilityCapsule first = Stone(from, Mathf.Min(start, Radius * previous.Size.x));
             AbilityCapsule last = Stone(to, Mathf.Min(finish, peak));
             if (start < peak && peak < finish)
             {
                 float at = (peak - start) / length;
                 AbilityCapsule formed = Stone(Vector3.Lerp(from, to, at), peak);
-                art.Sweep(first, formed, next.Forward, 0f, at, contacts);
-                if (contacts.Count == 0) art.Sweep(formed, last, next.Forward, at, 1f, contacts);
+                motion.Sweep(first, formed, next.Forward, 0f, at, contacts);
+                if (contacts.Count == 0) motion.Sweep(formed, last, next.Forward, at, 1f, contacts);
             }
-            else art.Sweep(first, last, next.Forward, 0f, 1f, contacts);
-            art.Distance = contacts.Count == 0 ? finish : start + length * contacts[0].Fraction;
-            art.Before.Clear();
-            foreach (var body in art.Bodies) art.Before[body.Id] = body.Boundary;
+            else motion.Sweep(first, last, next.Forward, 0f, 1f, contacts);
+            motion.Distance = contacts.Count == 0 ? finish : start + length * contacts[0].Fraction;
+            motion.Before.Clear();
+            foreach (var body in motion.Bodies) motion.Before[body.Id] = body.Boundary;
             return SpellEventKind.None;
         }
 
@@ -111,32 +112,31 @@ internal static class RollingCobbleV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Draw(frame);
+            if (brush is not WorldSpellBrush world) return;
+            float distance = world.Cast.Motion<RollMotion>(frame.Seed)?.Distance ?? Speed * frame.Age;
+            world.RollingRock(frame, distance, Measure(frame).Half.x, InkPatterns.Facets);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world ||
                 result.Kind is not (SpellEventKind.Actor or SpellEventKind.Obstacle or SpellEventKind.Expired)) return;
-            CobbleArt art = Art(world, frame.Seed);
-            SpellFrame stopped = frame;
-            Vector3 point = result.Point;
-            world.KeepArt(frame.Seed, RollingCobbleDrawing.DebrisTime, age => art.Draw(stopped, age, point));
+            var pose = new InkPose(InkPose.Project(result.Point), frame.Forward, frame.Side,
+                0, 0, frame.DetailScale, world.Seed + frame.Seed);
+            world.After(InkPatterns.Shatter, pose, Pigment.Rock, DebrisTime, frame.DetailScale);
+            if (result.Kind != SpellEventKind.Expired)
+                world.After(InkPatterns.Sparks, pose, Pigment.Bronze, .13f);
         }
-
-        private static CobbleArt Art(WorldSpellBrush world, int index) => world.UseArt(index,
-            root => new CobbleArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class CobbleArt(Transform root, WorldSpellCast owner, int seed) : IDisposable
+    /// <summary>扫过的距离、身体和地表许可只属于本次滚动。</summary>
+    private sealed class RollMotion(WorldSpellCast owner)
     {
         internal readonly ConstructionWorldScope Scope = owner.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(owner.WorldAbility, tile)) : null;
         internal readonly List<CombatTargeting.TargetBody> Bodies = new();
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
         internal float Distance;
-        private RollingCobbleDrawing drawing;
-        private float visual;
 
         internal bool CanRoll(Vector2 point) => owner.Local != null ? !owner.Local.Wall(Vector2Int.FloorToInt(point)) : IsDry(TileAt(World.world, point), Scope);
 
@@ -155,21 +155,5 @@ internal static class RollingCobbleV4
                     new SpellEvent(SpellEventKind.Obstacle, wall, direction: forward)));
         }
 
-        internal void Draw(in SpellFrame frame, float age = -1f, Vector3 contact = default)
-        {
-            float scale = frame.DetailScale;
-            if (drawing == null || Mathf.Abs(scale - visual) > .025f)
-            {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new RollingCobbleDrawing(root, seed, new SpellAppearance(scale, 0f), CanRoll);
-            }
-            float radius = Radius * frame.ContactSize.x;
-            if (owner.Local != null) Distance = Vector2.Distance(owner.Foot, frame.Position);
-            drawing.Draw(frame.Position, frame.Forward, Mathf.Min(radius, Distance), Distance, radius,
-                ReleaseAt + frame.Age, age, contact);
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

@@ -22,8 +22,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private const float Density = 16f;
     private const int Size = 192;
     /// <summary>盾缘和飞屑用更密的像素。同样覆盖起点附近十二格。</summary>
-    private float CanvasDensity => weapon == "shield" ? 24f : Density;
-    private int CanvasSize => weapon == "shield" ? 288 : Size;
+    private float CanvasDensity => weapon == "shield" ? 24f : HasEdge ? WorldSpellBrush.Density : Density;
+    private int CanvasSize => weapon == "shield" ? 288 : HasEdge ? (int)(12 * WorldSpellBrush.Density) : Size;
     private const string Edge = "#FFF1D4";
     private readonly (string Dark, string Body, string Light) colors = weaponName switch
     {
@@ -99,6 +99,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         {
             stroke.Report(stroke.weapon == "sword"
                 ? stroke.maneuver == KnightManeuver.Guard ? "SwordParry" : "SwordBlocked"
+                : stroke.weapon == "spear" ? opposed ? "SpearBlocked" : "SpearParry"
                 : stroke.weapon == "axe" ? opposed ? "AxeBlocked" : exhausted ? "AxeYield" : "AxeParry"
                 : stroke.weapon == "hammer" ? opposed ? "HammerBlocked" : exhausted ? "HammerYield" : "HammerParry"
                 : stroke.weapon == "shield" && opposed ? "ShieldOpposed"
@@ -173,18 +174,20 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         OpenCanvas(root, start);
     }
 
-    internal void HitLocal(Vector3 point, float age, int stage, bool guard) =>
-        sparks.Add((point, Vector2.right, age, guard, false, stage, false, 0, default));
+    internal void HitLocal(Vector3 point, Vector2 direction, float age, int stage, bool guard, bool exhausted = false, bool armor = false)
+    {
+        if (sparks.Count < 8) sparks.Add((point, direction, age, guard, armor, stage, exhausted, 0, default));
+    }
 
     internal void DrawLocal(AbilityCast action, BodyActionBinding binding, Vector3 position, float time)
     {
         if (Ended) return;
         localFoot = position;
-        if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && action.Phase == AbilityCastPhase.Active)
+        if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && !action.Finished)
         {
             var matrix = action.Plan.Body.HeldWeaponMatrix(pose);
             if (binding.StrokePoint(matrix, pose.Hand, action.Age) is { } tip)
-                SampleWeapon(pose.Hand, tip, binding.Direction, time, action.BodyStage, matrix, true);
+                ReadPose(action, pose.Hand, tip, binding.Direction, time, matrix);
         }
         readEnd = action.Finished;
         Advance(time);
@@ -192,6 +195,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
 
     private void OpenCanvas(Transform root, Vector2 start)
     {
+        canvasRoot = root;
         origin = foot = start;
         air = Own(new PixelWorldCanvas(root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, CanvasSize, CanvasSize, CanvasDensity));
         ground = Own(new PixelWorldCanvas(root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, CanvasSize, CanvasSize, CanvasDensity));
@@ -202,7 +206,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>最新样点取正式动作。上一段余势先淡下去，结束后回收两层。</summary>
     protected override void Advance(float elapsed)
     {
-        float linger = weapon == "spear" ? SpearTrailLife : weapon == "sword" ? SwordTrailLife : weapon == "shield"
+        float linger = HasEdge ? EdgeLife : weapon == "shield"
             ? ShieldTrailLife : weapon == "axe" ? AxeTrailLife : weapon == "hammer" ? HammerTrailLife : maneuver switch
         {
             KnightManeuver.Sweep => .235f, KnightManeuver.Charge => .25f, KnightManeuver.Skyfall => .21f,
@@ -253,8 +257,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         }
         if (landAge is >= 0f and < ImpactLife) DrawGroundImpact(landAge);
         preview?.Draw(ground, origin, CanvasSize * .5f, CanvasDensity);
-        if (weapon == "spear") DrawSpear(elapsed, linger);
-        else if (weapon == "sword") DrawSword(elapsed, linger);
+        if (HasEdge) DrawEdge(elapsed, linger);
         else if (weapon == "shield") DrawShield(elapsed, linger);
         else if (weapon == "axe") DrawAxe(elapsed, linger);
         else if (weapon == "hammer") DrawHammer(elapsed, linger);
@@ -266,16 +269,9 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         void ReadWeapon()
         {
             if (!ActionSimulation.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
-                    out bool released, out bool active, out int stage, out var weaponPose))
+                    out var action, out var weaponPose))
                 readEnd = true;
-            else if (active || released && (maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall ||
-                         weapon == "shield" && maneuver is KnightManeuver.Cover or KnightManeuver.Counter or KnightManeuver.Bash ||
-                         weapon == "axe" && maneuver == KnightManeuver.Pull ||
-                         maneuver == KnightManeuver.Lift && stage > 0))
-            {
-                SampleWeapon(hand, tip, direction, elapsed, stage, weaponPose, active);
-            }
-            else previousGroundSample = null;
+            else ReadPose(action, hand, tip, direction, elapsed, weaponPose);
         }
     }
 
@@ -367,6 +363,11 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         foreach (var spark in sparks)
         {
             float age = (float)(now - spark.At);
+            if (HasEdge)
+            {
+                DrawEdgeContact(spark.Point, spark.Forward, age, spark.Stage, spark.Guard, spark.Armor);
+                continue;
+            }
             Vector2 center = Pixel(spark.Point);
             Vector2 forward = CanvasDirection(spark.Forward);
             Vector2 side = new(-forward.y, forward.x);
@@ -385,37 +386,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 DrawHammerContact(center, forward, age, spark.Guard, spark.Stage);
                 continue;
             }
-            float life = Mathf.Clamp01(1f - age / .26f);
-            if (age < .115f)
-            {
-                float width = spark.Guard ? 6.3f : maneuver switch
-                {
-                    KnightManeuver.RushStop => 7.5f,
-                    KnightManeuver.CloseSweep or KnightManeuver.Turn => 5.25f,
-                    KnightManeuver.Lift => spark.Stage > 0 ? 6.4f : 3.2f,
-                    _ => weapon == "hammer" ? 4.3f : 3.4f
-                };
-                Vector2 spread = (spark.Guard || weapon == "hammer" || weapon == "sword" &&
-                    maneuver is not (KnightManeuver.Point or KnightManeuver.Advance) ||
-                    maneuver is KnightManeuver.RushStop or KnightManeuver.CloseSweep ? side : forward) * width * life;
-                if (weapon == "spear")
-                {
-                    air.Bar(center - spread, center + spread, 3.5f * life, colors.Dark, .9f * life);
-                    air.Bar(center - side * 3.3f * life, center + side * 3.3f * life, 1f, colors.Light, life);
-                }
-                air.Bar(center - spread, center + spread, (weapon == "spear" ? 1.9f : 2.6f) * life, colors.Body, life);
-                air.Bar(center - spread * .66f, center + spread * .66f, 1.10f, Edge, life);
-            }
-            for (int i = -2; i <= 2; i++)
-            {
-                Vector2 drift = side * (i * (spark.Guard ? 1.6f : .85f)) + forward * (spark.Guard ? -.65f : 1.2f);
-                Vector2 end = center + drift * (.95f + age * 27f) + Vector2.down * (age * (13f - i * i));
-                if (spark.Armor && i % 2 == 0)
-                    air.Disc(end, 1.45f * life + .45f, .82f * life + .3f, "#EBC778", life);
-                else
-                    air.Bar(Vector2.Lerp(center, end, .68f), end, .7f + .85f * life, i % 2 == 0 ? colors.Light : Edge, life);
-            }
         }
     }
-
 }

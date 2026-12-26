@@ -33,9 +33,6 @@ internal static partial class BentVoltCast
     /// <summary>推进雷头真实参与接触的半径。</summary>
     internal const float Radius = .16f;
 
-    /// <summary>区别空走末端、挡面和首个触到的人物。</summary>
-    internal enum Ending { Empty, Blocked, Enemy }
-
     /// <summary>核对点选在地图内、施放距离内且有作用许可。</summary>
     /// <param name="source">实际施术者。</param>
     /// <param name="target">地面点选和场内许可。</param>

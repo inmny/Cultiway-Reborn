@@ -1,0 +1,104 @@
+// 在独立环境导出演武帧。留空时检查全部，填入配方编号可以只重录选中的条目。
+using System;
+using System.IO;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只允许在独立世界运行");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+Type Find(string name) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object o, string key) => o.GetType().GetField(key, flags)?.GetValue(o) ??
+    o.GetType().GetProperty(key, flags)?.GetValue(o);
+var catalog = (IEnumerable)Find("SpellV4Catalog").GetProperty("Recipes", flags).GetValue(null);
+var rehearsal = Find("SpellRehearsal");
+var create = rehearsal.GetMethod("TryCreate", flags);
+var advance = rehearsal.GetMethod("Advance", flags);
+var classify = Find("SpellPort").GetMethod("InScene", flags);
+
+var select = new HashSet<string> { };
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ink-review");
+Directory.CreateDirectory(folder);
+var rows = new List<string>();
+var field = new List<string>();
+var failed = new List<string>();
+var name = Find("SkillReading").GetMethod("Spell", flags);
+var image = new Texture2D(384, 320, TextureFormat.RGBA32, false);
+var original = RenderTexture.active;
+void Capture(object session, string layer, string file)
+{
+    try
+    {
+        RenderTexture.active = (RenderTexture)Read(session, layer);
+        image.ReadPixels(new Rect(0, 0, 384, 320), 0, 0, false);
+        File.WriteAllBytes(Path.Combine(folder, file), image.EncodeToPNG());
+    }
+    finally { RenderTexture.active = original; }
+}
+try
+{
+    int number = 0;
+    foreach (var entry in catalog.Cast<object>().ToArray())
+    {
+        string id = (string)Read(Read(entry, "Item1"), "Id");
+        if (select.Count > 0 && !select.Contains(id)) continue;
+        var recipe = (SpellRecipe)Read(entry, "Item2");
+        if (!(bool)classify.Invoke(null, new object[] { recipe })) { field.Add(id); continue; }
+        try
+        {
+            using var session = (IDisposable)create.Invoke(null, new object[] { recipe });
+            if (session == null) throw new Exception("未受理");
+            var scene = Read(session, "Scene");
+            var batch = Read(Read(scene, "Casts"), "Ink");
+            var viewport = Read(session, "viewport");
+            var draw = viewport.GetType().GetMethod("Draw", flags);
+            string title = (string)Read(name.Invoke(null, new object[] { id, null }), "Name");
+            int count = 0, peak = 0, extra = 0;
+            var frames = new List<object>();
+            for (int tick = 0; tick < 350 && !(bool)Read(session, "Finished"); tick++)
+            {
+                advance.Invoke(session, new object[] { .055f });
+                peak = Math.Max(peak, (int)Read(batch, "LastMarks"));
+                extra = Math.Max(extra, (int)Read(batch, "LastExtras"));
+                var events = (SpellEventKind)Read(session, "FrameEvents");
+                bool contact = (events & (SpellEventKind.Damage | SpellEventKind.Actor | SpellEventKind.Ground |
+                    SpellEventKind.Healed | SpellEventKind.StatusApplied | SpellEventKind.Intercepted)) != 0;
+                if (count >= 20 || tick > 3 && !contact && (events & SpellEventKind.Released) == 0 &&
+                    tick % (tick < 24 ? 4 : 12) != 0) continue;
+                var view = (Rect)Read(session, "View");
+                // 相同前后画层，跳过底图。只测实际笔画，地形不计入覆盖面积。
+                draw.Invoke(viewport, new object[] { view, Read(session, "foreground"), null });
+                string file = number + "-" + count++;
+                Capture(session, "Ground", file + "b.png");
+                Capture(session, "Image", file + "a.png");
+                var bodies = new List<int[]>();
+                foreach (var actor in (IEnumerable)Read(scene, "Fighters"))
+                {
+                    var foot = (Vector3)Read(actor, "Foot");
+                    float unit = 384 / view.width;
+                    var p = ((Vector2)foot - view.min + Vector2.up * foot.z * .83f) * unit;
+                    bodies.Add(new[] { (int)p.x, 320 - (int)p.y, (int)((float)Read(actor, "Height") * .83f * unit) });
+                }
+                frames.Add(new { file, time = Read(scene, "Time"), bodies, contact,
+                    released = (int)Read(scene, "Released") > 0, events = events.ToString() });
+            }
+            if (!(bool)Read(session, "Finished") || (int)Read(scene, "Released") == 0) throw new Exception("未完成");
+            rows.Add(Newtonsoft.Json.JsonConvert.SerializeObject(new { id, title, material = (string)Read(recipe, "Material"), peak, extra, frames }));
+        }
+        catch (Exception ex) { failed.Add(id + " " + ex.GetBaseException().Message); }
+        if (++number % 4 == 0) await Game.NextFrame();
+    }
+    File.WriteAllLines(Path.Combine(folder, "index.jsonl"), rows);
+    return new { folder, done = rows.Count, failed, field };
+}
+finally { UnityEngine.Object.Destroy(image); }

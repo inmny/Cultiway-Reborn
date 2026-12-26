@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 
@@ -19,27 +20,20 @@ internal sealed partial class GroundSurfaceV4
         internal readonly bool Preparing = preparing;
     }
 
-    /// <summary>真实结算的位置、时点和结果。</summary>
-    private readonly struct GroundHit(Vector2 point, Vector2 direction, float at, SpellEventKind kind)
-    {
-        internal readonly Vector2 Point = point;
-        internal readonly Vector2 Direction = direction;
-        internal readonly float At = at;
-        internal readonly SpellEventKind Kind = kind;
-    }
+    /// <summary>每块地表只用一个临时取样缓冲。</summary>
+    private readonly GroundInkStamp stamp = new();
 
     /// <summary>本帧各区域、已生效地格和可暂存的短反馈。</summary>
     private readonly List<MaterialArea> materialAreas = new();
     private readonly HashSet<Vector2Int> activeMaterialCells = new();
-    private readonly Dictionary<long, GroundHit> groundHits = new();
+    private readonly Dictionary<long, (Vector2 Point, float At)> groundHits = new();
     private readonly List<long> finishedHits = new();
-    private readonly Vector2[] triangle = new Vector2[3];
 
     /// <summary>同一次施放中同一人物的实际反馈共用一个位置和起始时点。</summary>
     /// <param name="result">已经确认的结算和脚点。</param>
     /// <param name="clock">当前施放用的世界时钟。</param>
     internal void NoteHit(in SpellEvent result, float clock) =>
-        groundHits[result.Target] = new(result.Point, result.Direction, clock, result.Kind);
+        groundHits[result.Target] = (result.RecipientFoot ?? (Vector2)result.Point, clock);
 
     /// <summary>先绘制裁剪过的底，再补材质、各阵位动势和实际人物反馈。</summary>
     /// <param name="clock">当前施放的世界时钟。</param>
@@ -49,10 +43,12 @@ internal sealed partial class GroundSurfaceV4
         switch (style)
         {
             case GroundSurfaceStyle.Lightning: DrawLightningWetTiles(); break;
-            case GroundSurfaceStyle.Frost: DrawFrostTiles(); break;
+            case GroundSurfaceStyle.Frost:
+            case GroundSurfaceStyle.Ember:
+            case GroundSurfaceStyle.Mud:
+                DrawDeposits(clock);
+                break;
             case GroundSurfaceStyle.Spring: DrawSpringLeaves(); break;
-            case GroundSurfaceStyle.Ember: DrawEmberTiles(clock); break;
-            case GroundSurfaceStyle.Mud: DrawMudTiles(clock); break;
         }
         foreach (MaterialArea area in materialAreas)
         {
@@ -79,33 +75,37 @@ internal sealed partial class GroundSurfaceV4
         DrawMaterialHits(clock);
     }
 
-    /// <summary>霜片和细裂固定在世界格子上，随扩张自然露出。</summary>
-    private void DrawFrostTiles()
+    /// <summary>地面底色仍覆盖实际作用格。局部材质从地格稳定取样，在边缘减淡并错开起落。</summary>
+    /// <param name="clock">本次施放的场地时钟。</param>
+    private void DrawDeposits(float clock)
     {
+        var (pattern, color) = style switch
+        {
+            GroundSurfaceStyle.Mud => ((InkPattern)InkPatterns.Silt, Pigment.Rock),
+            GroundSurfaceStyle.Frost => SpellSkin.Ground(SpellV4Decorations.Ice, false),
+            _ => SpellSkin.Ground(SpellV4Decorations.Fire, false)
+        };
+        var batch = brush.Cast.Batch?.Ink;
+        Vector2 centre = ((Vector2)low + high + Vector2.one) * .5f;
+        var sample = new InkPose(centre, Vector2.right, Vector2.up, clock, 0, 1, 0);
+        if (batch == null || !batch.Enabled || !brush.Visible(batch, sample, (high - low).magnitude * .5f + 1,
+                out float detail)) return;
+        detail *= Mathf.Min(1, 48f / Mathf.Max(1, activeMaterialCells.Count));
+        if (detail <= .02f) return;
         foreach (Vector2Int cell in activeMaterialCells)
         {
             int seed = unchecked(cell.x * 17389 ^ cell.y * 374761);
-            float pattern = PixelMotion.Noise(seed, 1);
-            Vector2 middle = (Vector2)cell + Vector2.one * .5f;
-            float strength = MaterialOpacity(cell, middle);
-            Vector2 split = middle + new Vector2(.11f, .19f) * (pattern - .5f);
-            Vector2 corner = middle - Vector2.one * .5f;
-            GroundTriangle(corner, split, corner + Vector2.right, "#5daace", strength * .64f);
-            GroundTriangle(corner + Vector2.up, split, corner + Vector2.one, "#97ccdb", strength * .36f);
-            if (pattern < .20f) continue;
-            Vector2 root = (Vector2)cell + new Vector2(.37f + PixelMotion.Noise(seed, 2) * .25f, .29f + pattern * .20f);
-            float opacity = MaterialOpacity(cell, root);
-            float side = PixelMotion.Noise(seed, 3) < .5f ? -1f : 1f;
-            Vector2 left = root + new Vector2(-.35f, -.10f);
-            Vector2 right = root + new Vector2(.34f, .02f);
-            Vector2 tip = root + new Vector2(.16f * side, .18f + .17f * pattern);
-            GroundTriangle(left, right, tip, "#395975", opacity * .93f);
-            GroundTriangle(left + new Vector2(.045f, .03f), tip, root + new Vector2(.05f, -.032f), "#8fcfe6", opacity);
-            Line(root, tip, .077f, "#d6f0f8", opacity * .91f);
-            if (pattern < .58f) continue;
-            Vector2 crack = left + new Vector2(-.16f, -.12f);
-            Line(left + Vector2.up * .038f, crack, .074f, "#28485c", opacity * .84f);
-            Line(crack, crack + new Vector2(-.13f, .026f), .063f, "#6dacc5", opacity);
+            float grain = PixelMotion.Noise(seed, 1);
+            if (grain > detail) continue;
+            Vector2 at = (Vector2)cell + new Vector2(.16f + .68f * PixelMotion.Noise(seed, 2),
+                .17f + .66f * PixelMotion.Noise(seed, 3));
+            float opacity = MaterialOpacity(cell, at);
+            if (opacity <= .01f) continue;
+            float angle = (PixelMotion.Noise(seed, 4) - .5f) * 1.84f;
+            Vector2 axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (.36f + .56f * PixelMotion.Noise(seed, 5));
+            Vector2 side = Vector2.Perpendicular(axis) * (.46f + .4f * grain);
+            stamp.Draw(canvas, Pixel(at), density, pattern, new(default, axis, side, clock, 0, 1, seed),
+                color, opacity, detail);
         }
     }
 
@@ -219,26 +219,22 @@ internal sealed partial class GroundSurfaceV4
     {
         foreach (var entry in groundHits)
         {
-            float progress = (clock - entry.Value.At) / (style == GroundSurfaceStyle.Lightning ? .21f : .34f);
+            float progress = (clock - entry.Value.At) / .34f;
             if (progress >= 1f)
             {
                 finishedHits.Add(entry.Key);
                 continue;
             }
             Vector2 foot = entry.Value.Point;
-            if (style is GroundSurfaceStyle.Ember or GroundSurfaceStyle.Mud or GroundSurfaceStyle.Lightning)
-            {
-                DrawImpact(foot, entry.Value.Direction, progress, entry.Value.Kind == SpellEventKind.Blocked);
-                continue;
-            }
             float fade = 1f - progress;
             Vector2 span = new(.29f + .34f * progress, .09f + .19f * progress);
-            if (style == GroundSurfaceStyle.Frost)
+            if (style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud)
             {
-                GroundTriangle(foot - span, foot - new Vector2(.14f, .14f), foot + new Vector2(-.45f, .26f * fade),
-                    "#a2e0f6", fade);
-                GroundTriangle(foot + new Vector2(.11f, -.18f), foot + new Vector2(span.x, -span.y),
-                    foot + new Vector2(.43f, .35f * fade), "#e1f7ff", fade);
+                var pose = new InkPose(default, Vector2.right * span.x, Vector2.up * span.y,
+                    progress * .34f, progress, 1, (int)entry.Key);
+                bool ice = style == GroundSurfaceStyle.Frost;
+                stamp.Draw(canvas, Pixel(foot), density, ice ? InkPatterns.Splinters : InkPatterns.Ripples, pose,
+                    ice ? SpellSkin.For(SpellV4Decorations.Ice).Color : Pigment.Rock, fade, .4f);
                 continue;
             }
             var splash = new SpellVolume(foot, new Vector3(span.x, span.y, 0f), Vector2.right, true);
@@ -248,14 +244,5 @@ internal sealed partial class GroundSurfaceV4
         }
         foreach (long id in finishedHits) groundHits.Remove(id);
         finishedHits.Clear();
-    }
-
-    /// <summary>将一片会受地格遮挡的实色三角提交到共用画布。</summary>
-    private void GroundTriangle(Vector2 a, Vector2 b, Vector2 c, string color, float opacity)
-    {
-        triangle[0] = Pixel(a);
-        triangle[1] = Pixel(b);
-        triangle[2] = Pixel(c);
-        canvas.Poly(color, opacity, triangle);
     }
 }

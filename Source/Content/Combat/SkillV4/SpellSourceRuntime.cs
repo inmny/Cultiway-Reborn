@@ -17,6 +17,9 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     internal readonly struct Ink(string deep, string belly, string face, string ridge, string wisp, string flash)
     {
         internal readonly string Deep = deep, Belly = belly, Face = face, Ridge = ridge, Wisp = wisp, Flash = flash;
+
+        /// <summary>出口和法体画笔共用施法源的明暗层次。</summary>
+        internal Pigment Pigment => new(Deep, Belly, Face, Ridge, Flash, Wisp);
     }
 
     /// <summary>较薄的上沿及片状云丝，断面比主体小，便于出现和散去。</summary>

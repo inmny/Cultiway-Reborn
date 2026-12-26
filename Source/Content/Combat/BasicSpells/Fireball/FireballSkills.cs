@@ -12,9 +12,6 @@ namespace Cultiway.Content.Combat.BasicSpells.Fireball;
 [Flags]
 internal enum FireballResearch { None = 0, DenseCore = 1, QuickGather = 2, NarrowBlast = 4, HardOrbit = 8 }
 
-/// <summary>火球原画稿使用的火核运动样式。</summary>
-internal enum FireballPath { Straight, Arc, Pierce, Rain, Orbit, Charged, Sun }
-
 /// <summary>实际施放积累的掌握程度与恢复时间。</summary>
 internal struct FireballStudy : IComponent
 {

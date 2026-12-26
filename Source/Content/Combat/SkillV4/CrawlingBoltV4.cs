@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.CrawlingBoltCast;
 
@@ -25,7 +26,7 @@ internal static class CrawlingBoltV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IInkBody
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
@@ -67,10 +68,11 @@ internal static class CrawlingBoltV4
             BoltArt art = Art(world, frame.Seed);
             if (result.Kind is SpellEventKind.Damage or SpellEventKind.Blocked)
                 art.Flashes.Add((result.Point, result.Direction, art.Clock, result.Kind == SpellEventKind.Damage));
-            if (result.Kind is SpellEventKind.Arrived or SpellEventKind.Obstacle)
+            if (result.Kind is SpellEventKind.Arrived or SpellEventKind.Obstacle or SpellEventKind.Expired)
             {
                 SpellFrame stopped = frame;
-                float keep = frame.DetailScale > 1f ? CrawlingBoltDrawing.GrandTrailLife : TrailLife;
+                if (!art.Placed) return;
+                float keep = CrawlingBoltDrawing.Trail(frame.DetailScale);
                 world.KeepArt(frame.Seed, keep, age => art.Draw(stopped, age));
             }
         }
@@ -153,11 +155,12 @@ internal static class CrawlingBoltV4
 
         internal void Draw(in SpellFrame frame, float after = 0f)
         {
-            drawing ??= new CrawlingBoltDrawing(root, Open, seed, frame.ContactSize.y,
-                new SpellAppearance(frame.DetailScale, 0f));
-            drawing.Draw(path, Placed ? origin : frame.Position, Forward,
-                Placed ? Clock + after : Mathf.Min(frame.Age, ReleaseAt), stopAt, Placed, Flashes,
-                Placed ? 0f : frame.Position.z);
+            // 自然到期时最后一次扫掠可能未走完全程。只让画面退光，不改写判定时钟。
+            float head = stopAt < 0 ? Clock : stopAt;
+            drawing ??= new CrawlingBoltDrawing(root, Open, seed, frame.ContactSize.y);
+            drawing.Draw(cast.Visuals, path, Placed ? origin : frame.Position, Forward,
+                Placed ? Clock + after : Mathf.Min(frame.Age, ReleaseAt), head, Placed, Flashes,
+                frame.DetailScale, Placed ? 0f : frame.Position.z);
         }
 
         public void Dispose() => drawing?.Dispose();

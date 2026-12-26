@@ -86,6 +86,12 @@ internal sealed class SpellPort
         return Recipe.Source != null || SpellV4Catalog.DeliveryFor(Spell, Recipe) != SpellDelivery.None;
     }
 
+    /// <summary>器身固定朝向、付款一次。真实镜面也可由器身展开，保留其相对原点。</summary>
+    internal bool ArtifactOutlet => Recipe != null && Needs == SpellNeed.None && !Spell.PayOnEffect &&
+        Spell.Cost > 0 && Spell.Range > 0 && Spell.TargetMode != ActiveAbilityTargetMode.Self &&
+        Spell.Ready == null && Spell.PrepareTarget == null && !Spell.PrepareWithAim &&
+        (Fits(SpellNeed.None) || Recipe.Shape is IWorldSpellReturningProjectile || Recipe.Reflects || Recipe.ConstructedBarrier > 0 || Recipe.Contact.Barrier > 0);
+
     /// <summary>可交给实物的封存术。援助必须能真正改变目标或地面。</summary>
     internal bool Mounted => Fits(SpellNeed.SinglePayment | SpellNeed.Station, Spell?.Role == BasicSpellRole.Support
         ? SpellEventKind.Healed | SpellEventKind.StatusCleared | SpellEventKind.Grown | SpellEventKind.Repaired |

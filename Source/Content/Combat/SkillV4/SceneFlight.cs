@@ -10,12 +10,13 @@ using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>沿当地投射物的运动段求交。每段最多交付一个有效挡点、墙面或受击者。</summary>
+/// <summary>沿当地投射物的运动段求交。按时序处理穿透，墙面与有效拦截始终截断剩余接触。</summary>
 internal static class SceneFlight
 {
     internal static void Sweep(SubWorldCombat scene, Fighter source, Vector3 from, Vector3 to, float radius,
         float force, int member, Action<Fighter, Vector3> stop, ArtifactFlightGeometry blade = default,
-        float size = 0f, float behind = 0f, Fighter selected = null)
+        float size = 0f, float behind = 0f, Fighter selected = null, bool touchesBodies = true,
+        Func<Fighter, Vector3, bool> stopsAtBody = null)
     {
         if (from == to) return;
         var timeline = scene.Casts.Timeline;
@@ -42,6 +43,7 @@ internal static class SceneFlight
         }
         foreach (var target in scene.Fighters)
         {
+            if (!touchesBodies) break;
             if (selected != null && selected != target || !target.Alive || target.Allied(source)) continue;
             var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
             bool fixedTarget = scene.Runtime == null && target.Principal == null;
@@ -62,8 +64,12 @@ internal static class SceneFlight
             timeline.Schedule(At(at), ContactTimeline.Order.Contact, source.Id, member, () =>
             {
                 if (settled || !scene.Owns(target) || !target.Alive || target.Allied(source)) return;
-                settled = true;
-                stop(target, point);
+                if (stopsAtBody != null) settled = stopsAtBody(target, point);
+                else
+                {
+                    settled = true;
+                    stop(target, point);
+                }
             });
         }
         float wall = scene.FirstWall(new SpellFlightSegment(from, to), radius);

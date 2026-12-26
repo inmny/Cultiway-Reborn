@@ -196,15 +196,15 @@ internal sealed class SandSprayDrawing : IDisposable
         ground.Poly(Shadow, .28f * opacity, outline);
         Vector2 lift = Vector2.down * (height * Density);
         for (int vertex = 0; vertex < outline.Length; vertex++) outline[vertex] += lift;
-        material.Poly(Rim, opacity, outline);
+        ground.Poly(Rim, opacity, outline);
 
-        material.Poly(Sand, opacity, Mark(back + .17f * span, angle - .10f * width) + lift,
+        ground.Poly(Sand, opacity, Mark(back + .17f * span, angle - .10f * width) + lift,
             Mark(front - .48f * span, angle - .68f * width) + lift, Mark(front - .15f * span, angle - .49f * width) + lift,
             Mark(front - (notch + .04f) * span, angle + (tilt - .23f) * width) + lift,
             Mark(front - .08f * span, angle + tilt * width) + lift, Mark(front - .28f * span, angle + .53f * width) + lift,
             Mark(front - .55f * span, angle + .39f * width) + lift);
 
-        material.Poly(index is 0 or 4 ? Glint : Light, opacity, Mark(front - .66f * span, angle - .32f * width) + lift,
+        ground.Poly(index is 0 or 4 ? Glint : Light, opacity, Mark(front - .66f * span, angle - .32f * width) + lift,
             Mark(front - .42f * span, angle - .57f * width) + lift,
             Mark(front - (notch + .14f) * span, angle + (tilt - .12f) * width) + lift,
             Mark(front - .49f * span, angle + .21f * width) + lift, Mark(front - .59f * span, angle - .12f * width) + lift);

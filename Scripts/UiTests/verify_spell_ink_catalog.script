@@ -1,0 +1,81 @@
+// 每个目录配方独占演武场。阵务只在真实场地受理，另行准备地块、炉次和人物。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只允许在独立世界运行");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+Type Find(string name) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object o, string key) => o.GetType().GetField(key, flags)?.GetValue(o) ??
+    o.GetType().GetProperty(key, flags)?.GetValue(o);
+var catalog = (IEnumerable)Find("SpellV4Catalog").GetProperty("Recipes", flags).GetValue(null);
+var rehearsal = Find("SpellRehearsal");
+var create = rehearsal.GetMethod("TryCreate", flags);
+var advance = rehearsal.GetMethod("Advance", flags);
+var classify = Find("SpellPort").GetMethod("InScene", flags);
+var results = new List<string>();
+var field = new List<string>();
+var failed = new List<string>();
+var noPaint = new List<string>();
+string Summary(object scene) => string.Join("/", new[] { "Released", "HealthLost", "HealthRestored", "Moves",
+    "Intercepts", "Absorbed", "Changes", "Applications", "FollowUps" }.Select(key => Read(scene, key)));
+var materials = new HashSet<string>();
+var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var main = World.world.getCurWorldTime();
+int started = live.Count;
+foreach (object entry in catalog.Cast<object>().ToArray())
+{
+    string id = (string)Read(Read(entry, "Item1"), "Id");
+    var recipe = (SpellRecipe)Read(entry, "Item2");
+    string material = (string)Read(recipe, "Material");
+    if (string.IsNullOrEmpty(material)) throw new Exception(id + " 缺少材质");
+    materials.Add(material);
+    if (!(bool)classify.Invoke(null, new object[] { recipe }))
+    {
+        field.Add(id);
+        continue;
+    }
+    try
+    {
+        using var session = (IDisposable)create.Invoke(null, new object[] { recipe });
+        if (session == null) throw new Exception("未受理");
+        var scene = Read(session, "Scene");
+        var queue = Read(Read(scene, "Casts"), "Ink");
+        // 用相同输入单独运行一次无材质笔画的场地，避免把两个场地的事件共用起来。
+        using var other = (IDisposable)create.Invoke(null, new object[] { recipe });
+        var silent = Read(other, "Scene");
+        var disabled = Read(Read(silent, "Casts"), "Ink");
+        disabled.GetType().GetField("Enabled", flags).SetValue(disabled, false);
+        for (int tick = 0; tick < 350 && !(bool)Read(session, "Finished"); tick++)
+        {
+            advance.Invoke(session, new object[] { .055f });
+            advance.Invoke(other, new object[] { .055f });
+            if (!Equals(Read(session, "FrameEvents"), Read(other, "FrameEvents")) ||
+                !Equals(Read(session, "Finished"), Read(other, "Finished")))
+                throw new Exception("开关画面后事件或结束时点出现差异，步数 " + tick);
+        }
+        if (Summary(scene) != Summary(silent) || ((IList)Read(disabled, "results")).Count != 0)
+            throw new Exception("开关画面后结果不同 " + Summary(scene) + " / " + Summary(silent));
+        if (!(bool)Read(session, "Painted") || (int)Read(scene, "Released") == 0 || !(bool)Read(session, "Finished"))
+            throw new Exception("未绘制、未出手或未收势");
+        if (((IList)Read(queue, "targets")).Count != 0) throw new Exception("本拍仍有待交付的画面");
+        if (((IList)Read(queue, "results")).Count == 0) noPaint.Add(id);
+        results.Add(id);
+    }
+    catch (Exception e) { failed.Add(id + " " + e.GetBaseException().Message); }
+    if ((results.Count + failed.Count) % 5 == 0) await Game.NextFrame();
+}
+if (main != World.world.getCurWorldTime() || live.Count != started) throw new Exception("影响了主世界");
+return new { passed = results.Count > 0 && failed.Count == 0 && noPaint.Count == 0,
+    done = results.Count, materials, field, failed, noPaint };

@@ -7,12 +7,14 @@ using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.LightningLinkCast;
-using static Cultiway.Content.Combat.BasicSpells.LightningLinkDrawing;
+using Cultiway.Core.Visuals.Forms;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal static class LightningLinkV4
 {
+    /// <summary>保留真实放电后的反应与接续窗口，单位为世界秒。</summary>
+    private const float Recovery = .64f;
     private static readonly LinkShape shape = new();
     internal static SpellRecipe Recipe { get; } = new(shape)
     {
@@ -20,7 +22,7 @@ internal static class LightningLinkV4
         Trajectory = SpellTrajectories.ToAim(.01f),
         Windup = ChargeTime,
         Duration = .01f,
-        AfterTravel = GrandArcTime + .08f,
+        AfterTravel = Recovery,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         Effects = [
             WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Lightning),
@@ -53,7 +55,7 @@ internal static class LightningLinkV4
             Trajectory = SpellTrajectories.ToAim(.01f),
             Windup = JumpDelay,
             Duration = .01f,
-            AfterTravel = GrandArcTime + .08f,
+            AfterTravel = Recovery,
             Allocated = true,
             GrowthSeconds = context.Part.Recipe.GrowthSeconds,
             Contact = Recipe.Contact,
@@ -61,15 +63,8 @@ internal static class LightningLinkV4
         }, new CastAim(hit.Point, foot, axis, id));
     }
 
-    private sealed class LinkShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class LinkShape : SpellShape, IInkBody, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
-            art.Launch = part.Step.Origin;
-            art.Jump = part.IsFollowUp;
-        }
-
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)Hand)
@@ -85,13 +80,11 @@ internal static class LightningLinkV4
                     if (facing.sqrMagnitude > .0001f) axis = facing.normalized;
                 }
                 Vector3 hand = SpatialActorPose.Hand(actor, axis, SpatialActorPose.Height(actor) * .34f);
-                float time = cast.Visuals.Clock - (part.Step.Start - part.Recipe.Windup);
+                float time = cast.FormationTime - (part.Step.Start - part.Recipe.Windup);
                 bool released = time >= part.Recipe.Windup;
-                part.MoveOrigin(hand + BodyShift(actor, axis, time, released ? time : -1f), axis, aim);
+                part.MoveOrigin(hand + (Vector3)axis * (SpatialActorPose.Height(actor) *
+                    (released ? .19f : -Mathf.SmoothStep(0f, .16f, time / ChargeTime))), axis, aim);
             }
-            LinkArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
-            art.Launch = part.Step.Origin;
-            art.Jump = part.IsFollowUp;
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -101,11 +94,10 @@ internal static class LightningLinkV4
             List<SpellContact> contacts)
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
-            LinkArt art = Art(cast.Visuals, next.Seed, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
-            if (art.Spent) return SpellEventKind.None;
-            art.Spent = true;
-            float reach = (art.Jump ? JumpRange : LightningLinkCast.Range) * WorldSpellEffects.GroundScale(next.ContactSize);
-            Vector2 origin = art.Jump ? art.Launch : cast.Foot;
+            if (cast.Motion<Discharge>(next.Seed) != null) return SpellEventKind.None;
+            var arc = cast.StartMotion(next.Seed, new Discharge(part.Step.Origin, part.IsFollowUp));
+            float reach = (arc.Jump ? JumpRange : LightningLinkCast.Range) * WorldSpellEffects.GroundScale(next.ContactSize);
+            Vector2 origin = arc.Jump ? arc.Launch : cast.Foot;
             var step = part.Step;
             Vector2 tip = next.Position;
             var target = cast.Opponents(origin, reach, step.TargetId)
@@ -114,54 +106,41 @@ internal static class LightningLinkV4
                 .ThenBy(actor => ((Vector2)actor.Foot - tip).sqrMagnitude).ThenBy(actor => actor.Id).FirstOrDefault();
             if (target.Id == 0) return SpellEventKind.None;
             Vector3 spot = target.Foot + Vector3.forward * (.54f * target.Height);
-            Vector2 direction = ((Vector2)(spot - art.Launch)).normalized;
+            Vector2 direction = ((Vector2)(spot - arc.Launch)).normalized;
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, spot, target.Id, direction: direction)));
             return SpellEventKind.None;
         }
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world && world.FindArt<LinkArt>(frame.Seed) is { Jump: false } art)
-                art.Picture.DrawCharge(frame.Position, frame.Forward, frame.Progress * ChargeTime, -1f, false);
+            if (brush is WorldSpellBrush world)
+                world.Paint(InkPatterns.Gather, new(InkPose.Project(frame.Position), frame.Forward, frame.Side,
+                    frame.Age, frame.Progress, frame.DetailScale, world.Seed + frame.Seed), Pigment.Arc);
         }
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world) return;
-            LinkArt art = world.ContinueArt<LinkArt>(frame.Seed);
-            if (art == null) return;
-            if (!art.Jump)
-                art.Picture.DrawCharge(frame.Position, frame.Forward, frame.Age, 0f, art.Arc != null);
-            if (art.Arc != null) art.Picture.DrawArc(art.Arc, world.Clock);
-        }
+        /// <summary>没有持续实体。电路只由确认触点产生。</summary>
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) { }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || world.FindArt<LinkArt>(frame.Seed) is not { } art) return;
+            if (brush is not WorldSpellBrush world ||
+                world.Cast.Motion<Discharge>(frame.Seed) is not { } arc) return;
+            Vector2 start = InkPose.Project(arc.Launch), end = InkPose.Project(result.Point);
+            Vector2 path = end - start;
+            int seed = world.Seed + frame.Seed;
             if (result.Kind == SpellEventKind.Actor)
-            {
-                art.Arc = new Discharge(art.Launch, result.Point, result.Target, world.Clock, art.Jump);
-                art.Picture.CreateArc(art.Arc);
-            }
-            else if (result.Kind is SpellEventKind.Damage or SpellEventKind.Blocked && art.Arc is { } arc)
-            {
-                arc.ImpactAt = world.Clock;
-                arc.Hurt = result.Kind == SpellEventKind.Damage;
-            }
+                world.After(InkPatterns.Branch, new(start, path, Vector2.Perpendicular(path.normalized),
+                    0, 0, frame.DetailScale, seed), Pigment.Arc, .31f, 1.8f);
+            if (result.Kind is SpellEventKind.Damage or SpellEventKind.Blocked)
+                world.After(InkPatterns.Sparks, new(end, path.normalized, default, 0, 0, frame.DetailScale, seed),
+                    result.Kind == SpellEventKind.Damage ? Pigment.Arc : Pigment.Spirit, .19f);
         }
-
-        private static LinkArt Art(WorldSpellBrush world, int seed, float scale, float grow) =>
-            world.UseArt(seed, root => new LinkArt(new LightningLinkDrawing(root, unchecked((int)world.Cast.Id + seed),
-                new SpellAppearance(scale, grow))));
     }
 
-    private sealed class LinkArt(LightningLinkDrawing picture) : IDisposable
+    /// <summary>本段已尝试放电，记录正式出口，落空也不重试。</summary>
+    private sealed class Discharge(Vector3 launch, bool jump)
     {
-        internal readonly LightningLinkDrawing Picture = picture;
-        internal Vector3 Launch;
-        internal bool Jump { get; set; }
-        internal bool Spent;
-        internal Discharge Arc;
-        public void Dispose() => Picture.Dispose();
+        internal readonly Vector3 Launch = launch;
+        internal readonly bool Jump = jump;
     }
 }

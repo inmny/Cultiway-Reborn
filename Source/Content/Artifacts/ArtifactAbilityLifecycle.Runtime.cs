@@ -159,6 +159,7 @@ public static partial class ArtifactAbilityLifecycle
                 EndActivity(asset, context, ability, ref runtime.abilities[i], reason, true);
             }
 
+            runtime.abilities[i].scene_activity?.Dispose();
             asset.lifecycle.OnDetached?.Invoke(context, ability, ref runtime.abilities[i]);
         }
 

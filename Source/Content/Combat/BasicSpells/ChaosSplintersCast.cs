@@ -68,48 +68,4 @@ internal static partial class ChaosSplintersCast
         }
         return nearest;
     }
-
-    /// <summary>一块实体的固定直线、大小和出现时点。</summary>
-    /// <param name="index">母晶为零，三个碎晶依次为一至三。</param>
-    /// <param name="start">首次出现的实际中心。</param>
-    /// <param name="direction">固定的飞行方向。</param>
-    /// <param name="length">尖端到后缘的全长。</param>
-    /// <param name="radius">扫掠和绘制共用的半宽。</param>
-    /// <param name="speed">每世界秒飞过的地块数。</param>
-    /// <param name="startAt">出现时点。</param>
-    /// <param name="reachAt">无遮挡时飞完的时点。</param>
-    internal sealed class Flight(int index, Vector3 start, Vector2 direction, float length, float radius,
-        float speed, float startAt, float reachAt)
-    {
-        /// <summary>飞行的顺序、方向、外形和时间窗口。</summary>
-        internal readonly int Index = index;
-        internal Vector2 Direction = direction;
-        internal Func<float, Vector3> Route;
-        internal readonly float Length = length, Radius = radius, StartAt = startAt, ReachAt = reachAt;
-
-        /// <summary>撞墙、到头或裂开后记录实际停止时点。</summary>
-        internal float EndAt = float.PositiveInfinity;
-
-        /// <summary>沿固定方向取晶体中心。</summary>
-        /// <param name="at">施放内的时点。</param>
-        internal Vector3 At(float at) => Route?.Invoke(at) ?? start + (Vector3)(Direction * ((at - StartAt) * speed));
-    }
-
-    /// <summary>同一小段飞行中确认的触敌、撞墙或飞止。</summary>
-    /// <param name="flight">发生结果的晶体。</param>
-    /// <param name="at">第一次接触或飞尽的时点。</param>
-    /// <param name="point">实际相交的位置，飞尽时取尖端。</param>
-    /// <param name="target">碰到的人物编号。</param>
-    /// <param name="kind">事件类别。</param>
-    internal readonly struct Meeting(Flight flight, float at, Vector3 point, long target, EffectEventKind kind)
-    {
-        /// <summary>实际触点所属的晶体、相交时间和位置。</summary>
-        internal readonly Flight Flight = flight;
-        internal readonly float At = at;
-        internal readonly Vector3 Point = point;
-
-        /// <summary>本次事件的类别，以及碰到的人物编号。</summary>
-        internal readonly long Target = target;
-        internal readonly EffectEventKind Kind = kind;
-    }
 }

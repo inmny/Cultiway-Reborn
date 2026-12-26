@@ -51,11 +51,11 @@ internal sealed partial class DouseMistDrawing
             Vector2 backEnd = PixelAt(b + new Vector2(0f, .68f + .19f * Sin(right * 8f)), top + depth * .14f);
             Vector2 foot = PixelAt(a * 1.04f + new Vector2(0f, -.34f), bottom);
             Vector2 toe = PixelAt(b * 1.04f + new Vector2(0f, -.34f), bottom);
-            air.Poly("#193148", opacity, back, backEnd, toe, foot);
-            air.Poly(fold % 3 == 0 ? "#276887" : "#397e9a", opacity, crest, lip, toe, foot);
-            air.Poly("#659fb4", .93f * opacity, crest, lip, Vector2.Lerp(lip, toe, .55f),
+            sheet.Poly("#193148", opacity, back, backEnd, toe, foot);
+            sheet.Poly(fold % 3 == 0 ? "#276887" : "#397e9a", opacity, crest, lip, toe, foot);
+            sheet.Poly("#659fb4", .93f * opacity, crest, lip, Vector2.Lerp(lip, toe, .55f),
                 Vector2.Lerp(crest, foot, .74f));
-            air.Poly("#97d3dc", opacity, back, backEnd, lip, crest);
+            sheet.Poly("#97d3dc", opacity, back, backEnd, lip, crest);
             air.Bar(back, backEnd, 2.9f, "#1e3d58", opacity);
             air.Bar(back + Vector2.down, backEnd + Vector2.down, 1.65f, "#ecfff3", opacity);
             float slip = Repeat(phase * 1.12f + fold * .31f, 1f);

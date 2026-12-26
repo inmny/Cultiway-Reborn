@@ -57,7 +57,7 @@ public partial class ArtifactAbilities
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
             Projection = ProjectFire,
-            TryUse = StartArtifactFireball
+            TryUse = LaunchProjection
         });
     }
 
@@ -69,13 +69,13 @@ public partial class ArtifactAbilities
             ability.GetNumber(DamageMultiplier) / recipe.Count)];
     }
 
-    private static bool StartArtifactFireball(ArtifactAbilityExecutionContext context, ArtifactAbilityInstance ability,
+    private static bool LaunchProjection(ArtifactAbilityExecutionContext context, ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime, in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin)
     {
         Vector3 position = ControllerPosition(context);
         Vector2 aim = TargetPosition(target);
         Vector2 direction = (aim - (Vector2)position).normalized;
-        var plan = ProjectFire(ability)[0];
+        var plan = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id).active_use.Projection(ability)[0];
         Vector3? Outlet() => ArtifactManifestationTools.TryResolveSpatialBodyAnchor(context.artifact,
             ArtifactBodyAnchorRef.ForwardTip, out var tip) ? tip :
             ControllerPosition(context) + (Vector3)(direction * .65f) + Vector3.forward * .46f;

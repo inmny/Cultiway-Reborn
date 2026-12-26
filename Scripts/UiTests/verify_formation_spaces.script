@@ -47,7 +47,7 @@ var layer = Read(root, "Layer");
 var gate = ((IList)Read(layer, "Doors"))[0];
 int portal = (int)Read(gate, "Tile");
 var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
-var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static, null, new[] { typeof(ActorExtend), typeof(string) }, null);
 var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
 var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
 var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);

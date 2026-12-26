@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -61,14 +62,11 @@ internal static class VenomDartV4
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
     }
 
-    private sealed class DartShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class DartShape() : InkProjectile(InkPatterns.Shard, SpellSkin.For(SpellV4Decorations.Poison)),
+        IWorldSpellLaunch, IWorldSpellContacts
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part) =>
-            Art(cast.Visuals, part.Step.Index).Part = part;
-
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index).Part = part;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromHand)
                 part.MoveOrigin(LaunchCentre(cast.Caster, part.Step.Forward), part.Step.Forward);
         }
@@ -136,64 +134,5 @@ internal static class VenomDartV4
             Vector3 half = new(HeadRadius * frame.Size.x, DartLength * .5f * frame.Size.y, HeadRadius * frame.Size.z);
             return new SpellVolume(frame.Position - (Vector3)(frame.Forward * half.y), half, frame.Forward, false);
         }
-
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
-            DrawFlight(frame, brush, ReleaseAt * frame.Progress, false);
-
-        public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
-            DrawFlight(frame, brush, ReleaseAt + frame.Age, true);
-
-        private static void DrawFlight(in SpellFrame frame, ISpellBrush brush, float clock, bool released)
-        {
-            if (brush is not WorldSpellBrush world) return;
-            DartArt art = Art(world, frame.Seed);
-            art.Use(frame).Draw(clock, frame.Position, art.Part.Step.Origin, frame.Forward, FlightEnd.Flying,
-                0f, default, released, frame.ContactSize.x);
-        }
-
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0 ||
-                result.Kind == SpellEventKind.Blocked && result.Target != 0) return;
-            DartArt art = Art(world, frame.Seed);
-            VenomDartDrawing drawing = art.Use(frame);
-            FlightEnd end = result.Kind switch
-            {
-                SpellEventKind.Actor => FlightEnd.Enemy,
-                SpellEventKind.Blocked or SpellEventKind.Obstacle => FlightEnd.Blocked,
-                _ => FlightEnd.Missed,
-            };
-            Vector3 point = result.Point, origin = art.Part.Step.Origin, normal = (Vector3)result.Direction;
-            Vector2 forward = frame.Forward;
-            float scale = frame.ContactSize.x, clock = ReleaseAt + frame.Age;
-            float fade = frame.DetailScale > 1f ? VenomDartDrawing.GrandFade :
-                end == FlightEnd.Enemy ? CueTime + .06f : end == FlightEnd.Blocked ? ImpactTime : MissTime;
-            world.KeepArt(frame.Seed, fade,
-                age => drawing.Draw(clock + age, point, origin, forward, end, clock, normal, true, scale));
-        }
-
-        private static DartArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new DartArt(root));
-    }
-
-    private sealed class DartArt(Transform root) : IDisposable
-    {
-        internal SpellInstance Part;
-        private float visual;
-        private VenomDartDrawing drawing;
-
-        internal VenomDartDrawing Use(in SpellFrame frame)
-        {
-            float scale = frame.DetailScale;
-            if (drawing == null || Mathf.Abs(scale - visual) > .025f)
-            {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new VenomDartDrawing(root, new SpellAppearance(scale, 0f));
-            }
-            return drawing;
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

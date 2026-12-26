@@ -13,6 +13,35 @@ namespace Cultiway.Content.KnightCombat;
 /// <summary>实际离弦后的箭路及碰实反馈。</summary>
 internal enum KnightArrowFlight { Light, Heavy, Fan, Pierce, Dive, Rain }
 
+/// <summary>每支箭独享命中记录。两种场地按相同的距离顺序结算穿透和衰减。</summary>
+internal struct ArrowContacts(KnightArrowFlight kind)
+{
+    /// <summary>沿线分别可以确认几个目标。</summary>
+    internal static int Limit(KnightArrowFlight flight) => flight == KnightArrowFlight.Pierce ? 3 : 1;
+    /// <summary>只有能继续飞的箭需要记住前面的目标。</summary>
+    private readonly long[] struck = Limit(kind) > 1 ? new long[Limit(kind)] : null;
+    /// <summary>已经受理的目标数。</summary>
+    private int count;
+    /// <summary>本次实际命中的威力比例。</summary>
+    internal float Scale => 1f - .24f * count;
+    /// <summary>贯穿与落雨使用同一套扫掠半径。</summary>
+    internal bool Sweeps => kind is KnightArrowFlight.Pierce or KnightArrowFlight.Rain;
+    /// <summary>落箭接近地面且向下时才接触人物。墙面和防御始终参与。</summary>
+    /// <param name="from">前一位置。</param><param name="to">本次位置。</param>
+    internal bool CanTouch(Vector3 from, Vector3 to) => kind != KnightArrowFlight.Rain || to.z <= 1.05f && from.z >= to.z;
+    /// <summary>本箭尚未经过的人物。</summary>
+    /// <param name="id">本场人物编号。</param>
+    internal bool Accepts(long id) => struck == null || count < struck.Length && Array.IndexOf(struck, id, 0, count) < 0;
+    /// <summary>命中受理后记下一人，返回是否应在此停止。</summary>
+    /// <param name="id">受击者编号。</param>
+    internal bool StopsAt(long id)
+    {
+        if (struck == null) return true;
+        struck[count++] = id;
+        return count == struck.Length;
+    }
+}
+
 internal static partial class KnightWeaponTechniques
 {
     /// <summary>各招沿自己的脚路走到松弦时点，同时保留原装备和支付入口。</summary>

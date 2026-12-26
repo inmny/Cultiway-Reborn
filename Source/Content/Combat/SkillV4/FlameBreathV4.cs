@@ -24,7 +24,7 @@ internal static class FlameBreathV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class BreathShape : SpellShape, ISceneBody, IWorldSpellLaunch
+    private sealed class BreathShape : SpellShape, IInkBody, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
@@ -40,9 +40,7 @@ internal static class FlameBreathV4
                 actor.stopMovement();
             }
             float elevation = Mathf.Clamp(cast.BodyHeight * .73f, .20f, 1.25f);
-            BreathArt art = cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index,
-                part.Step.Forward, elevation, part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
-            return new BreathControl(cast, part, art, stance, cast.Foot);
+            return new BreathControl(cast, part, part.Step.Forward, elevation, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
@@ -62,14 +60,43 @@ internal static class FlameBreathV4
 
         private static void Paint(in SpellFrame frame, ISpellBrush brush, float age)
         {
-            if (brush is WorldSpellBrush world && world.ContinueArt<BreathArt>(frame.Seed) is { } art)
-                art.Draw(frame, age);
+            if (brush is not WorldSpellBrush world ||
+                world.Cast.Motion<BreathControl>(frame.Seed) is not { } flow) return;
+            Vector2 mouth = InkPose.Project(flow.Mouth(frame.Position));
+            int seed = world.Seed + frame.Seed;
+            float size = WorldSpellEffects.GroundScale(frame.ContactSize);
+            if (age < ReleaseAt)
+            {
+                world.Paint(InkPatterns.Gather, new(mouth, flow.Axis, frame.Side,
+                    age, age / ReleaseAt, size, seed), Pigment.Flame);
+                return;
+            }
+            float fade = Mathf.InverseLerp(CoolAt, FinishAt, age);
+            for (int i = 0; i < Tongues.Length; i++)
+            {
+                var (reach, spread, depth) = TongueAxes(i, age, flow.Axis, 1f, size);
+                var outline = Tongues[i].Outline;
+                // 按棱柱尖端和中段的截面取样，避免用外接框替代实际扫过的扇面。
+                Vector2 path = InkPose.Project(reach * outline[3].x + spread * outline[3].y);
+                Vector2 side = InkPose.Project(spread * ((outline[4].y - outline[2].y) * .5f));
+                var pose = new InkPose(mouth, path, side, age - ReleaseAt, fade, size, seed + i * 191);
+                world.Paint(InkPatterns.Plume, pose, Pigment.Flame, .45f + depth);
+            }
+        }
+
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        {
+            if (brush is WorldSpellBrush world && result.Kind == SpellEventKind.Damage)
+                world.After(InkPatterns.Sparks, new(InkPose.Project(result.Point), frame.Forward, frame.Side,
+                    0, 0, frame.DetailScale, world.Seed + frame.Seed), Pigment.Flame, .18f);
         }
     }
 
-    private sealed class BreathControl(WorldSpellCast cast, SpellInstance part, BreathArt art, ActorActionControl stance,
-        Vector3 atStart) : IWorldSpellControl
+    /// <summary>身体控制器持有火舌上一拍的扫掠和去重资料，关掉画面仍然正常结算。</summary>
+    private sealed class BreathControl(WorldSpellCast cast, SpellInstance part, Vector2 axis, float elevation,
+        ActorActionControl stance, Vector3 atStart) : IWorldSpellControl
     {
+        internal Vector2 Axis => axis;
         private bool SameFoot => stance == null || stance.IsHeld &&
             (cast.Foot - atStart).sqrMagnitude <= .0225f;
 
@@ -85,33 +112,21 @@ internal static class FlameBreathV4
                 return;
             }
             if (age >= BodyUntil) stance?.Dispose();
-            art.Sweep(next, age, contacts);
+            Sweep(next, age, contacts);
         }
 
         public void Dispose() => stance?.Dispose();
-    }
 
-    private sealed class BreathArt(Transform root, WorldSpellCast cast, int seed, Vector2 axis, float elevation,
-        float visualScale, float growth) : IDisposable
-    {
-        private readonly FlameBreathDrawing picture = new(root, cast.Id + seed, new SpellAppearance(visualScale, growth),
-            cast.Allows);
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly HashSet<long> touched = new();
         private readonly (AbilityCapsule Before, AbilityCapsule After, Bounds Bounds)[] sweeps =
             new (AbilityCapsule, AbilityCapsule, Bounds)[Tongues.Length];
-        private readonly List<(long Target, float Time, Vector3 Point)> hits = new(), sparks = new();
+        private readonly List<(long Target, float Time, Vector3 Point)> hits = new();
         private float time = ReleaseAt;
 
-        private Vector3 Mouth(Vector3 foot) =>
+        internal Vector3 Mouth(Vector3 foot) =>
             foot + (Vector3)(axis * MouthOffset) + Vector3.forward * elevation;
-
-        internal void Draw(in SpellFrame frame, float age)
-        {
-            picture.Place(Mouth(frame.Position), frame.Position, axis, 1f, WorldSpellEffects.GroundScale(frame.ContactSize));
-            picture.Draw(age, sparks);
-        }
 
         internal void Sweep(in SpellFrame frame, float age, List<SpellContact> contacts)
         {
@@ -128,7 +143,6 @@ internal static class FlameBreathV4
                 foreach (var hit in hits)
                 {
                     touched.Add(hit.Target);
-                    sparks.Add(hit);
                     Vector2 outward = ((Vector2)(hit.Point - mouth)).normalized;
                     contacts.Add(new SpellContact(Mathf.InverseLerp(time, age, hit.Time),
                         new SpellEvent(SpellEventKind.Actor, hit.Point, hit.Target,
@@ -140,7 +154,5 @@ internal static class FlameBreathV4
                 if (!touched.Contains(body.Id)) previous[body.Id] = body.Boundary;
             time = age;
         }
-
-        public void Dispose() => picture.Dispose();
     }
 }

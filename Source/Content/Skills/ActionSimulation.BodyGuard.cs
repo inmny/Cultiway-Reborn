@@ -86,6 +86,17 @@ public sealed partial class ActionSimulation
         return true;
     }
 
+    /// <summary>没有空间碰撞面的来击，共用真实守势、距离和迎击方向。</summary>
+    /// <param name="cast">防守动作。</param><param name="body">实际持物。</param><param name="incoming">来敌相对位置。</param>
+    /// <param name="forward">起手朝向。</param><param name="shield">是否以盾面承力。</param><param name="melee">是否近战来击。</param>
+    internal static bool FacesStrike(AbilityCast cast, BodyActionBinding body, Vector2 incoming, Vector2 forward, bool shield, bool melee)
+    {
+        if (!cast.BodyContactEnabled || cast.Role(-1) != ConstructionContactRole.Barrier ||
+            cast.BodyPose is not BodyPose pose || !shield && (!melee || incoming.sqrMagnitude > 6.25f)) return false;
+        Vector2 facing = shield ? (Vector2)body.GuardNormal(pose) : forward;
+        return Vector2.Dot(incoming.normalized, facing.normalized) >= cast.Plan.Body.Guard.MinimumDot;
+    }
+
     /// <summary>原版近战没有空间来袭面时，用有效时段里的盾、枪杆或剑刃接住正面的一击。</summary>
     internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)
     {
@@ -97,10 +108,8 @@ public sealed partial class ActionSimulation
             value.Cast.Role(-1) == ConstructionContactRole.Barrier && value.Body.IsWeaponCurrent(defender));
         if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
         Vector2 direction = source.current_position - defender.current_position;
-        if (group != "shield" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
-            direction.sqrMagnitude > 6.25f)) return;
-        Vector2 facing = group == "shield" ? guard.Body.GuardNormal(pose) : guard.Direction;
-        if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
+        if (!FacesStrike(guard.Cast, guard.Body, direction, guard.Direction, group == "shield",
+                source.isActor() && source.a.getWeaponAsset()?.group_id != "bow")) return;
         float before = guard.BodyGuardRemaining;
         float spent = Mathf.Min(damage, before);
         guard.BodyGuardRemaining -= spent;

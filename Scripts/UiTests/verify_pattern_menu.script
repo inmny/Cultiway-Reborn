@@ -1,0 +1,92 @@
+// 用同批次实际蓝图进入编辑器，移除末项后从菜单重组。脚本驱动按钮，不写入玩家收藏。
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.UI;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Components;
+using Cultiway.Core.Skills.Spells;
+using Newtonsoft.Json;
+using NeoModLoader.General;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("仅供调试");
+var bf=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
+object Read(object obj,string key)=>obj.GetType().GetField(key,bf)?.GetValue(obj)??obj.GetType().GetProperty(key,bf)?.GetValue(obj);
+object Call(object obj,string name,params object[] args)=>obj.GetType().GetMethod(name,bf).Invoke(obj,args);
+async Task Wait(int frames){for(int f=0;f<frames;f++)await Game.NextFrame();}
+Game.Resume();Config.paused=true;Config.ui_main_hidden=false;
+ScrollWindow.hideAllEvent(false);
+await Wait(15);
+var folder=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"weave");
+var reports=new List<string>();
+for(int i=0;i<4;i++){
+ var root=Path.Combine(folder,i.ToString());
+ if(!File.Exists(Path.Combine(root,"view.json")))continue;
+ var view=JsonConvert.DeserializeObject<ArtifactBlueprint>(File.ReadAllText(Path.Combine(root,"view.json")));
+ Call(view,"InstallSpells");
+ var plan=view.AbilitySet.abilities[1];
+ var pattern=plan.pattern;
+ WindowBaibaoForge.OpenCopy(view);
+ await Wait(28);
+ var forge=typeof(WindowBaibaoForge).GetField("instance",bf).GetValue(null);
+ var page=typeof(WindowBaibaoForge).GetNestedType("EditorPage",bf);
+ int frame=0;
+ async Task Film(int n){
+    for(int j=0;j<n;j++){
+        Screen.Capture(Path.Combine(root,"menu"+frame.ToString("D3")+".png"));
+        frame++; await Game.NextFrame();
+    }
+ }
+ try{
+   Call(forge,"SelectPage",Enum.Parse(page,"Ability"));await Wait(6);
+   var menu=Read(forge,"patternMenu");
+   async Task Choose(string label,bool search=false){
+     await Wait(4);
+     if(search){((InputField)Read(menu,"_search")).text=label;await Wait(4);}
+     var options=(IList)Read(menu,"_options");
+     int row=Enumerable.Range(0,options.Count).First(k=>((string)Read(options[k],"Label")).StartsWith(label,StringComparison.Ordinal));
+     var button=((Component)forge).GetComponentsInChildren<Button>(false).FirstOrDefault(b=>b.name=="Option"+row);
+     if(button==null)throw new Exception("找不到可见选项 "+label);
+     await Film(9);
+     button.onClick.Invoke();await Wait(4);
+   }
+   string Text(string key)=>LM.Get("Cultiway.Weave."+key);
+   string Name(ArtifactAbilityInstance ability)=>(string)typeof(WindowBaibaoForge).Assembly.GetType("Cultiway.UI.BaibaoPresentation").GetMethod("GetAbilityName",bf,null,new[]{typeof(ArtifactAbilityInstance)},null).Invoke(null,new object[]{ability});
+   Call(forge,"EditPattern",1);await Wait(3);
+   var opts=(IList)Read(menu,"_options");
+   var remove=(Action)Read(opts[0],"Select");
+   Call(menu,"Hide");
+   remove();
+   await Wait(5);
+   await Film(7);
+   Call(forge,"EditPattern",-1);
+   await Choose(Text(pattern.Template==null?pattern.Release.ToString():"Natural"));
+   string primary=Name(plan);
+   if(pattern.Spell!=null){
+      var port=typeof(ArtifactPattern).GetMethod("Port",bf).Invoke(null,new object[]{pattern.Spell});
+      primary+=" · "+Convert.ToSingle(Read(Read(port,"Spell"),"Cost")).ToString("0.#");
+   }
+   await Choose(primary,true);
+   if(pattern.Follow!=null){
+      Call(forge,"EditPattern",1);
+      await Choose(Text(pattern.On.ToString()));
+      await Choose(Name(new ArtifactAbilityInstance{pattern=new ArtifactPattern{Spell=pattern.Follow}}),true);
+   }
+   await Wait(6);
+   var current=(ArtifactBlueprint)Read(Read(forge,"_draft"),"Blueprint");
+   var after=current.AbilitySet.abilities;
+   if(after.Length!=2 || JsonConvert.SerializeObject(after[1].pattern)!=JsonConvert.SerializeObject(pattern))throw new Exception("重组不一致");
+   await Film(4);
+   Screen.Capture(Path.Combine(root,"complete.png"));await Wait(4);
+   reports.Add(view.Name+" "+frame);
+ }catch(Exception e){reports.Add(i+" "+e.Message);}
+ finally{Call(forge,"CompleteExit");}
+ await Wait(26);ScrollWindow.hideAllEvent(false);await Wait(12);
+}
+return new{passed=reports.Count==4&&reports.All(s=>!char.IsDigit(s[0])),reports};

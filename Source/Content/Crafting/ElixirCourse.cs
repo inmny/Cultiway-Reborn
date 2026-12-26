@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Libraries;
 using System;
 using Cultiway.Content.Combat;
@@ -347,7 +348,7 @@ internal sealed class DoseTrack
                 var binding = asset.Bindings[part.Binding];
                 return binding.Check(owner, default, ref dose) && binding.Apply(owner, default, ref dose) ? 1 : 0;
             case DoseAction.Spell:
-                return StoredSpell.Release(actor, attacker, part.Spell, amount * DosePlan.Capacity) ? 1 : 0;
+                return StoredSpell.Release(actor, attacker, part.Spell, amount * DosePlan.Capacity, OutletMotion.Inner) ? 1 : 0;
             case DoseAction.Spirit:
                 if (!owner.HasCultisys<Xian>()) return 0;
                 float room = owner.GetWakanRestoreLimit() - owner.GetCultisys<Xian>().wakan;

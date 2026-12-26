@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -15,7 +16,6 @@ internal static class SandSpindleV4
     private const float FormTime = FormAt - ReleaseAt;
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Arrived |
         SpellEventKind.Interrupted;
-    private static readonly ConditionalWeakTable<SpellInstance, Flight> flights = new();
     private static readonly HashSet<long> noExclusions = new();
 
     internal static SpellRecipe Recipe { get; } = new(new SpindleShape())
@@ -64,14 +64,13 @@ internal static class SandSpindleV4
         }
     }
 
-    private sealed class SpindleShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class SpindleShape() : InkProjectile(InkPatterns.Helix, SpellSkin.For(SpellV4Decorations.Earth)), IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            SpindleArt art = Art(cast.Visuals, part.Step.Index);
-            art.UsesHand = !part.IsFollowUp && !part.Recipe.FormsRing && part.Recipe.Opening.Seconds <= 0f &&
+            bool usesHand = !part.IsFollowUp && !part.Recipe.FormsRing && part.Recipe.Opening.Seconds <= 0f &&
                 part.Recipe.Source == null && part.Recipe.Origin == (OriginRule)AtHand;
-            if (!art.UsesHand) return;
+            if (!usesHand) return;
             Vector2 delta = (Vector2)part.Step.Aim - cast.Caster.current_position;
             Vector2 forward = delta.sqrMagnitude > .000001f ? delta.normalized : part.Step.Forward;
             part.MoveOrigin(HandAt(cast.Caster, forward, ReleaseAt), forward);
@@ -80,7 +79,7 @@ internal static class SandSpindleV4
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
         {
-            Flight flight = flights.GetValue(part, static _ => new());
+            var flight = cast.Motion<Flight>(part.Step.Index) ?? cast.StartMotion(part.Step.Index, new Flight());
             SpellFrame previous = part.Frame;
             if (previous.Age == 0f && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
             {
@@ -133,58 +132,5 @@ internal static class SandSpindleV4
                 SandSpindlePose.Depth * pose.Size);
             return new SpellVolume(pose.Tip - (Vector3)(frame.Forward * half.y), half, frame.Forward, false);
         }
-
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world) return;
-            SpindleArt art = Art(world, frame.Seed);
-            Vector3 point = art.UsesHand
-                ? HandAt(world.Cast.Caster, frame.Forward, frame.Progress * ReleaseAt) : frame.Position;
-            art.Use(frame).Gather(point, frame.Forward, frame.Progress);
-        }
-
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Use(frame).Fly(Pose(frame, frame.ContactSize), frame.Forward, frame.Age);
-        }
-
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0 ||
-                result.Kind == SpellEventKind.Interrupted) return;
-            SandSpindleDrawing drawing = Art(world, frame.Seed).Use(frame);
-            var pose = Pose(frame, frame.ContactSize);
-            Vector2 forward = frame.Forward;
-            Vector2 rebound = result.Kind == SpellEventKind.Obstacle ? result.Direction : Vector2.zero;
-            Vector3 point = result.Point;
-            float duration = frame.DetailScale > 1f ? .62f : DebrisTime;
-            float impact = ReleaseAt + frame.Age;
-            world.KeepArt(frame.Seed, duration, age => drawing.Break(pose, point, forward, rebound, age, duration, impact));
-        }
-
-        private static SpindleArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new SpindleArt(root, unchecked((int)world.Cast.Id - index)));
-    }
-
-    private sealed class SpindleArt(Transform root, int seed) : IDisposable
-    {
-        internal bool UsesHand;
-        private SandSpindleDrawing drawing;
-        private float visual;
-
-        internal SandSpindleDrawing Use(in SpellFrame frame)
-        {
-            float scale = frame.DetailScale;
-            if (drawing == null || Mathf.Abs(visual - scale) > .025f)
-            {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new SandSpindleDrawing(root, seed, new SpellAppearance(scale, 0f));
-            }
-            return drawing;
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

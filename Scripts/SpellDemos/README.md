@@ -56,6 +56,19 @@ PY
 
 输出位于该次 `CULTIWAY_DEV_OUTPUT` 的 `skill-v4-catalog`。核对返回的实际场景数、结果、帧时刻与事件。比较画面时统一地图、角色、站位、镜头和速度。模板会布置测试角色，长期自主使用率另由[自然运行调查](../../Doc/规划/化神阶段/第1阶段-世界长跑.md)测量。
 
+## 法术画面目录
+
+在独立环境已启动的工作树中运行。先由游戏导出同一场地的空中和地面画层，再把返回的 `folder` 目录传给整理脚本。需要 Pillow 和中文字体，其他系统用 `--font` 指定字体文件。需要保留结果时把 `--output` 指向游戏环境以外的目录。
+
+```bash
+python3 .agents/skills/develop/scripts/dev.py run Scripts/SpellDemos/review_spell_ink.script --timeout 600
+python3 Scripts/SpellDemos/review_spell_ink.py "$folder" --output "$HOME/Videos/Cultiway-法术目录"
+```
+
+[导出脚本](review_spell_ink.script)默认逐一开演武场，在准备、出手、接触和收势期间每术最多取二十帧。需要筛选时复制脚本，填写 `select`。任务类的六种场地术需要地块、人物或炉次，另跑 [阵务实机检查](../UiTests/verify_spell_ink_fields.script)。[整理脚本](review_spell_ink.py)按时间排出代表帧，浅色点标记人物脚下，表格记录遮挡、空画面、过大过小、接触后缺少反馈和绘制量。重复接触和短暂遮挡可能是设计需要。采样笔数只统计组合画笔，不含原画稿与模型。
+
+[双场压测](../UiTests/verify_spell_ink.script)使用同一份齐发配方，检查暂停与加速、并行与串行笔画、结算结果和关场回收。[目录验证](../UiTests/verify_spell_ink_catalog.script)另行比较启用与关闭组合画笔时的实际事件。[飞行存档](../UiTests/verify_battle_flights.script)覆盖跨门、远端和阵位的离手恢复。
+
 ## 清单与专项工具
 
 ```bash

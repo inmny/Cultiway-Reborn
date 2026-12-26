@@ -489,6 +489,15 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         Draw(new Stroke(Mark.Landscape, new Vector4(at.x, at.y, reach.x, reach.y), color, opacity,
             new Vector4(time, kind, phase)));
 
+    /// <summary>写入三个已有的像素点，不为切面构造临时数组。</summary>
+    internal void Triangle(Vector2 a, Vector2 b, Vector2 c, string color, float alpha)
+    {
+        strokes.Add(new Stroke(Mark.Polygon, new Vector4(points.Count, 3), color, alpha));
+        points.Add(a);
+        points.Add(b);
+        points.Add(c);
+    }
+
     public void Poly(string color, float alpha, params Vector2[] outline) =>
         Poly(color, alpha, (IReadOnlyList<Vector2>)outline);
 

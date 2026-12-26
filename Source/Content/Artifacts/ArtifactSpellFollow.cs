@@ -21,7 +21,7 @@ using UnityEngine;
 namespace Cultiway.Content.Artifacts;
 
 /// <summary>一次主动运器共用的接续额度。器身、伤害及回收仍归原执行器管理。</summary>
-internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecutionContext context, ActiveAbilityTarget order)
+internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecutionContext context, ActiveAbilityTarget order, ArtifactPattern pattern)
 {
     private readonly ActorExtend owner = context.controller.GetComponent<ActorBinder>().AE;
     private readonly ActorData identity = context.controller.GetComponent<ActorBinder>().Actor.data;
@@ -58,10 +58,21 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     /// <summary>原件收势后仍接收已经发出的一轮法球的真实结果。</summary>
     internal void TrackProjectile(WorldSpellCast projectile, Action released = null)
     {
+        projectile.Outlet = OutletMotion.Orbit;
         projectile.OnPrimaryResult = (result, forward) =>
         {
             if (result.Kind == SpellEventKind.Released) released?.Invoke();
-            else if (Accepts(result)) Submit(result, forward);
+            else if (IsValid())
+            {
+                if (pattern?.Capture == true && result.Amount > 0 &&
+                    result.Kind == (ArtifactPattern.Port(pattern.Spell).Recipe.Reflects ? SpellEventKind.Reflected : SpellEventKind.Intercepted))
+                    ArtifactStorageOperations.Store(ref context.artifact.GetComponent<ArtifactStorageState>(),
+                        ArtifactStorageOperations.AbsorbedPower, result.Amount * .5f);
+                if (!Accepts(result)) return;
+                if (pattern?.Spell != null && order.Space == null)
+                    SpellInsights.Observe(owner.Base, SpellV4Catalog.FamilyOf(pattern.Spell));
+                Submit(result, forward);
+            }
         };
         projectiles++;
         projectile.OnEnded += () =>
@@ -158,6 +169,28 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     {
         var result = effect.Result;
         ((WorldSpellCast)effect.World).OriginArtifact = context.artifact;
+        // 刻入的后招归实物所有，不再从主人所学中另外挑一次后招。
+        if (pattern?.Follow != null)
+        {
+            if (pattern.On != result.Kind) return false;
+            var next = ArtifactPattern.Port(pattern.Follow);
+            var link = SpellV4Catalog.ResultFollow(pattern.Follow, result.Kind);
+            if (link == null) return false;
+            bool ground = link.NeedsGround(next.Recipe);
+            if (ground ? pointOnly || !allowArea || !result.Ground.HasValue ||
+                    transferred.Exists(p => p.SameArea(result.Ground.Value)) : !allowPoint) return false;
+            if (!link.TryCast(effect, next.Recipe, next.Spell, null, hits, payOnSchedule: true,
+                resource: SkillCastResources.Wakan.id, onReleased: release =>
+                {
+                    drawing?.Follow(result, release);
+                    showFollow?.Invoke(result, release);
+                    if (order.Space == null && pattern.Spell != null)
+                        SpellInsights.Link(owner.Base, pattern.Spell, result.Kind, pattern.Follow);
+                })) return false;
+            if (ground) transferred.Add(result.Ground.Value);
+            return true;
+        }
+        if (pattern?.Spell != null) return false;
         var candidates = Candidates(owner);
         var item = context.artifact;
         bool connected = item.TryGetComponent(out ArtifactInlay inlay) && inlay.Connected;

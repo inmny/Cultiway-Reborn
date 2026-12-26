@@ -406,7 +406,10 @@ public class ArtifactAbilityAsset : Asset
 
     public string GetDescription(ArtifactAbilityInstance ability)
     {
-        return DescribeInstance?.Invoke(ability) ?? string.Empty;
+        string notes = ability.pattern?.Describe();
+        string original = DescribeInstance?.Invoke(ability);
+        return string.IsNullOrEmpty(notes) ? original ?? string.Empty :
+            string.IsNullOrEmpty(original) ? notes : original + " · " + notes;
     }
 
     public ArtifactAbilityAsset Activate(ArtifactActiveAbilityProfile profile)
@@ -504,6 +507,7 @@ public class ArtifactAbilityAsset : Asset
             active_use.HasSupply?.Invoke(context, ability) == false) return false;
         if (target.Space is { } space)
         {
+            if (ability.pattern is { } plan && !plan.InScene()) return false;
             float range = active_use.ResolveRange?.Invoke(context, ability) ?? 0f;
             if (!active_use.Spatial || !space.Valid(context.ResolveCarrierActor())) return false;
             if (active_use.target_mode != ActiveAbilityTargetMode.Self && Vector2.Distance(space.Source.Foot, space.Target.Foot) > range)
@@ -530,7 +534,7 @@ public class ArtifactAbilityAsset : Asset
             orderRuntime.Origin = origin;
             orderRuntime.WorldScope = target.WorldScope;
             var order = target.WithRuntime(orderRuntime);
-            var follow = new ArtifactSpellFollow(id, context, order);
+            var follow = new ArtifactSpellFollow(id, context, order, ability.pattern);
             var executionContext = new ArtifactAbilityExecutionContext(context, follow);
             bool launched = target.Space == null
                 ? active_use.TryUse(executionContext, ability, ref runtime, target, origin)
@@ -538,6 +542,11 @@ public class ArtifactAbilityAsset : Asset
                     ? ArtifactProjection.Launch(active_use.Projection(ability), executionContext, order, ability.ability_id)
                     : Combat.SkillV4.ArtifactBattle.Launch(executionContext, ability, target.Space);
             if (!launched)
+            {
+                follow.Cancel();
+                return false;
+            }
+            if (ability.pattern is { Spell: not null } pattern && !ArtifactAbilities.Supply(context, pattern, true))
             {
                 follow.Cancel();
                 return false;
@@ -585,6 +594,11 @@ public class ArtifactAbilityAsset : Asset
 
     internal void ValidateInstance(ArtifactAbilityInstance ability)
     {
+        if (ability.pattern is { Version: not 1 }) throw new InvalidOperationException(LM.Get("Cultiway.Weave.Invalid"));
+        if (this == ArtifactAbilities.Inscription ? string.IsNullOrEmpty(ability.pattern?.Spell) ||
+            ability.pattern.Template != null : ability.pattern != null &&
+            (ability.pattern.Template != id || ability.pattern.Spell != null))
+            throw new InvalidOperationException(LM.Get("Cultiway.Weave.Invalid"));
         ValidateValues(ability.parameters ?? [], parameter_schema, "参数");
         ValidateValues(ability.initial_state ?? [], state_schema, "运行状态");
     }

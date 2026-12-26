@@ -12,7 +12,7 @@ internal sealed class FirePillarDrawing(Transform root, int seed) : IDisposable
 {
     private const int Density = 12;
     private const string Rust = "#96242A", Orange = "#FF791B", Honey = "#FFE989", White = "#FFFAD7";
-    private PixelWorldCanvas ground, air;
+    private PixelWorldCanvas ground, air, sparks;
     private int detail;
     private float Unit => Density * detail;
     private Vector2 Foot => Vector2.one * (2f * Unit);
@@ -47,13 +47,20 @@ internal sealed class FirePillarDrawing(Transform root, int seed) : IDisposable
         Heat((.62f + .38f * rise) * (1f - SmoothStep(0f, 1f, age / .48f)), elapsed);
         ground.Publish();
 
-        air ??= new PixelWorldCanvas(root, "炎柱 · 喷焰", RenderSortingLayerNames.EffectsTop_5, 1,
+        air ??= new PixelWorldCanvas(root, "炎柱 · 喷焰", RenderSortingLayerNames.Objects_4, -85,
             4 * Density * detail, 5 * Density * detail, Density);
-        air.Place(point + Vector2.up * (1.5f * heightScale), (seed & 1) != 0);
+        sparks ??= new PixelWorldCanvas(root, "炎柱 · 飞火", RenderSortingLayerNames.EffectsTop_5, 1,
+            4 * Density * detail, 5 * Density * detail, Density);
+        var centre = point + Vector2.up * (1.5f * heightScale);
+        air.Place(centre, (seed & 1) != 0);
+        sparks.Place(centre, (seed & 1) != 0);
         air.SetWorldScale(scale / detail, heightScale / detail);
+        sparks.SetWorldScale(scale / detail, heightScale / detail);
         air.Clear(FirePillarFlame.At(elapsed, detail));
+        sparks.Clear();
         Embers(elapsed, scale);
         air.Publish();
+        sparks.Publish();
     }
 
     private void Heat(float intensity, float time)
@@ -84,8 +91,8 @@ internal sealed class FirePillarDrawing(Transform root, int seed) : IDisposable
             Vector2 at = new((2f + x) * Unit, (4f - y) * Unit);
             float fade = 1f - InverseLerp(.53f, 1f, t);
             Vector2 trail = high ? new Vector2(-side * .42f, 1f) : new Vector2(-side, 1.6f - 3.2f * t);
-            air.Bar(at, at + trail * (pixel * (2.3f + speed) * fade), pixel * .6f, t < .5f ? Orange : Rust, fade);
-            air.Box(at.x, at.y, pixel, pixel, t < .27f ? White : t < .62f ? Honey : Orange, fade);
+            sparks.Bar(at, at + trail * (pixel * (2.3f + speed) * fade), pixel * .6f, t < .5f ? Orange : Rust, fade);
+            sparks.Box(at.x, at.y, pixel, pixel, t < .27f ? White : t < .62f ? Honey : Orange, fade);
         }
     }
 
@@ -93,5 +100,6 @@ internal sealed class FirePillarDrawing(Transform root, int seed) : IDisposable
     {
         ground?.Dispose();
         air?.Dispose();
+        sparks?.Dispose();
     }
 }

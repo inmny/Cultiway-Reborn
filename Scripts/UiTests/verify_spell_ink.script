@@ -1,0 +1,193 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只在独立环境验证");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object obj, string key) => obj.GetType().GetField(key, flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, flags)?.GetValue(obj);
+var api = Find("SpellRehearsal");
+var create = api.GetMethod("TryCreate", flags);
+var advance = api.GetMethod("Advance", flags);
+var entries = (IEnumerable)Find("SpellV4Catalog").GetProperty("Recipes", flags).GetValue(null);
+var catalog = entries.Cast<object>().ToDictionary(row => (string)Read(Read(row, "Item1"), "Id"));
+var paperType = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Visuals.TalismanVfxManager+Activation", true);
+var report = new List<string>();
+var time = World.world.getCurWorldTime();
+var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+int before = live.Count;
+var motionCases = new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath",
+    "v4.fireball", "v4.fivefold_ray", "v4.bent_volt", "v4.crawling_bolt",
+    "v4.rolling_stone", "v4.frost_fan", "v4.blizzard_vortex",
+    "v4.ice_lance", "v4.lob_stone", "v4.water_orb", "v4.ember_trail" };
+var statusCases = new[] { "v4.thunder_knock", "v4.tailwind", "v4.frost_bank", "v4.mud_pool" };
+foreach (string id in motionCases.Concat(statusCases))
+{
+    // 同时开两个局部场地，分别开启和关闭画面。每一步都查施放与受力，检查跨场误投。
+    var recipe = (SpellRecipe)Read(catalog[id], "Item2");
+    IDisposable Open() => (IDisposable)create.Invoke(null, new object[] { recipe }) ?? throw new Exception(id);
+    using var first = Open();
+    using var second = Open();
+    var a = Read(first, "Scene");
+    var b = Read(second, "Scene");
+    object Ink(object scene) => Read(Read(scene, "Casts"), "Ink");
+    if (ReferenceEquals(Ink(a), Ink(b))) throw new Exception("两个场地共用了画面队列");
+    Ink(b).GetType().GetField("Enabled", flags).SetValue(Ink(b), false);
+    string Result(object scene) => string.Join("/", new[] { "Released", "HealthLost", "Moves", "Intercepts", "Absorbed" }
+        .Select(key => Read(scene, key).ToString()));
+    string Events(IDisposable session) => Read(session, "FrameEvents").ToString();
+    for (int i = 0; i < 220 && !(bool)Read(first, "Finished"); i++)
+    {
+        var frozen = Read(b, "Time");
+        advance.Invoke(first, new object[] { .032f });
+        if (!Equals(frozen, Read(b, "Time"))) throw new Exception("未推进的场地发生改变");
+        advance.Invoke(second, new object[] { .032f });
+        if (Result(a) != Result(b) || Events(first) != Events(second))
+            throw new Exception(id + " 第 " + i + " 拍结算出现差异 " + Events(first) + " / " + Events(second));
+    }
+    if (!(bool)Read(first, "Finished") || !(bool)Read(second, "Finished") || !(bool)Read(first, "Painted") ||
+        (int)Read(a, "Released") < 1) throw new Exception(id + " 未完成");
+    bool acted = statusCases.Contains(id)
+        ? ((SpellEventKind)Read(first, "Events") & SpellEventKind.StatusApplied) != 0
+        : (int)Read(a, "HealthLost") + (int)Read(a, "Moves") + (int)Read(a, "Intercepts") > 0;
+    if (!acted)
+        throw new Exception(id + " 未产生作用");
+    if (((IList)Read(Ink(a), "results")).Count == 0 || ((IList)Read(Ink(b), "results")).Count != 0)
+        throw new Exception(id + " 开关没有隔离画面");
+    report.Add(id + " " + Result(a) + " " + Read(first, "Events"));
+
+    // 纸面挂点和预付出手沿用正式演武入口，检查原配方允许封存后再试。
+    var port = Find("SpellPort").GetMethod("For", flags).Invoke(null, new[] { Read(catalog[id], "Item1") });
+    if ((bool)Read(port, "Prepay"))
+    {
+        using var sealedScene = Open();
+        var page = Activator.CreateInstance(paperType, flags, null, new object[] { id, 37, false, Color.yellow, 1f }, null);
+        api.GetMethod("Seal", flags).Invoke(sealedScene, new object[] { page, 1f });
+        for (int i = 0; i < 220 && !(bool)Read(sealedScene, "Finished"); i++)
+            advance.Invoke(sealedScene, new object[] { .032f });
+        var local = Read(sealedScene, "Scene");
+        if ((int)Read(local, "UsedItems") == 0 || !(bool)Read(sealedScene, "Finished"))
+            throw new Exception(id + " 封存施放没有结束");
+        report.Add("符箓 " + id + " " + Result(local));
+    }
+    await Game.NextFrame();
+}
+
+// 同一拍分别提交完整画面与单独地面，空中飞砂不能改写脚下砂扇的多边形。
+using (var test = (IDisposable)create.Invoke(null, new[] { Read(catalog["v4.sand_spray"], "Item2") }))
+{
+    var viewport = Read(test, "viewport");
+    var draw = viewport.GetType().GetMethod("Draw", flags);
+    var ground = (RenderTexture)Read(test, "Ground");
+    var pixels = new Texture2D(ground.width, ground.height, TextureFormat.RGBA32, false);
+    var original = RenderTexture.active;
+    try
+    {
+        Color32[] Snapshot()
+        {
+            RenderTexture.active = ground;
+            pixels.ReadPixels(new Rect(0, 0, ground.width, ground.height), 0, 0, false);
+            RenderTexture.active = original;
+            return pixels.GetPixels32();
+        }
+        for (int i = 0; i < 6; i++) advance.Invoke(test, new object[] { .055f });
+        var view = Read(test, "View");
+        draw.Invoke(viewport, new[] { view, Read(test, "foreground"), null });
+        var complete = Snapshot();
+        var layers = (IList)Read(viewport, "layers");
+        var saved = layers.Cast<object>().ToArray();
+        int objects = (int)Read(viewport, "objects");
+        try
+        {
+            layers.Clear();
+            foreach (var entry in saved)
+            {
+                int layer = (int)Read(entry, "Item2");
+                if (layer < objects || layer == objects && (int)Read(entry, "Item3") < 0) layers.Add(entry);
+            }
+            draw.Invoke(viewport, new[] { view, null, null });
+            if (!complete.Any(pixel => pixel.a > 0) || !complete.SequenceEqual(Snapshot()))
+                throw new Exception("前景覆盖了地面画稿或地面为空");
+            report.Add("前后画层分开提交，砂扇轮廓一致");
+        }
+        finally
+        {
+            layers.Clear();
+            foreach (var entry in saved) layers.Add(entry);
+        }
+    }
+    finally
+    {
+        RenderTexture.active = original;
+        UnityEngine.Object.Destroy(pixels);
+    }
+}
+
+// 拷贝配方做齐发压测，不改动目录里的原始配方。
+var wave = (SpellRecipe)typeof(SpellRecipe).GetMethod("Copy", flags)
+    .Invoke(Read(catalog["v4.flame_breath"], "Item2"), new object[] { null });
+wave.Count = 64;
+wave.Interval = 0;
+var pool = typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool", true);
+var workers = (Array)Read(pool.GetProperty("Instance", flags).GetValue(null), "workers");
+using (var crowd = (IDisposable)create.Invoke(null, new object[] { wave }))
+using (var other = (IDisposable)create.Invoke(null, new object[] { wave }))
+{
+    var battle = Read(crowd, "Scene");
+    var parallel = Read(other, "Scene");
+    var ink = Read(Read(battle, "Casts"), "Ink");
+    var second = Read(Read(parallel, "Casts"), "Ink");
+    ink.GetType().GetProperty("Verify", flags).SetValue(ink, true);
+    int peak = 0, marks = 0, checks = 0;
+    for (int i = 0; i < 160 && !(bool)Read(crowd, "Finished"); i++)
+    {
+        float step = i < 12 ? .02f : .08f;
+        var frozen = Read(parallel, "Time");
+        advance.Invoke(crowd, new object[] { step });
+        if (!Equals(frozen, Read(parallel, "Time"))) throw new Exception("另一场跟随推进");
+        if (i == 10)
+        {
+            advance.Invoke(other, new object[] { 0f });
+            if (!Equals(frozen, Read(parallel, "Time"))) throw new Exception("暂停仍在推进");
+        }
+        advance.Invoke(other, new object[] { step });
+        if (!Equals(Read(crowd, "FrameEvents"), Read(other, "FrameEvents")) ||
+            !Equals(Read(battle, "HealthLost"), Read(parallel, "HealthLost")) ||
+            !Equals(Read(ink, "LastMarks"), Read(second, "LastMarks"))) throw new Exception("两场不一致");
+        if ((int)Read(ink, "LastExtras") > (int)ink.GetType().GetField("ExtraMarks", flags).GetValue(null))
+            throw new Exception("额外笔画超限");
+        peak = Math.Max(peak, (int)Read(ink, "LastSamples"));
+        marks = Math.Max(marks, (int)Read(ink, "LastMarks"));
+        if ((bool)Read(ink, "Mismatch")) throw new Exception("串行与工作池笔画不一致");
+        checks = (int)Read(ink, "Compared");
+    }
+    if (peak <= 8 || ((IList)Read(ink, "targets")).Count != 0 || !(bool)Read(crowd, "Finished") ||
+        !(bool)Read(other, "Finished") || checks < peak || (int)Read(battle, "Released") != wave.Count)
+        throw new Exception($"齐发未完成 {peak} / {checks} / {Read(battle, "Released")}");
+    report.Add($"双场各 {wave.Count} 发，工作线程 {workers.Length}，同拍最多 {peak} 份、{marks} 笔，串行核对 {checks} 份");
+}
+// 中途关场时，已提交过的笔画缓冲、实际施放和场地引用都应归还。
+object interrupted;
+using (var scene = (IDisposable)create.Invoke(null, new object[] { wave }))
+{
+    interrupted = Read(scene, "Scene");
+    for (int i = 0; i < 8; i++) advance.Invoke(scene, new object[] { .032f });
+}
+var closed = Read(interrupted, "Casts");
+if (!(bool)Read(interrupted, "Closed") || ((IList)Read(closed, "Active")).Count != 0 ||
+    ((IList)Read(Read(closed, "Ink"), "results")).Count != 0)
+    throw new Exception("关场后仍有活动施放或绘制缓冲");
+if (time != World.world.getCurWorldTime() || before != live.Count) throw new Exception("影响了主世界");
+return report;

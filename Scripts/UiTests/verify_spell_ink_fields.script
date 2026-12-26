@@ -1,0 +1,195 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Combat;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Combat;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Const;
+using System.Collections.Generic;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+// 仅在独立副本的空白试验地预置人物、材料和地块。实际效果必须经正式施放确认。
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Game.Resume();
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var map = World.world;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+var asm = typeof(ActorExtend).Assembly;
+var learn = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn",
+    flags, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var frozen = new BaseStats();
+frozen.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.FieldTrial") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.FieldTrial").SetStats(frozen).SetDuration(10000).Build();
+var observations = new List<string>();
+
+ActiveAbilityHandle Prepare(Actor actor, string spell)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 3;
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    owner.GetCultisys<Xian>().wakan = 1000;
+    if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+    var skills = (IEnumerable<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", flags).Invoke(owner, null);
+    foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+    learn.Invoke(null, new object[] { owner, spell });
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    actor.attack_timer = 0;
+    return handles.First(h => h.EntryId == spell);
+}
+
+void BeginBrew(Actor actor)
+{
+    var owner = actor.GetExtend();
+    var design = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = ItemShapes.Ding,
+        Atoms = new[] { ArtifactAtoms.SpiritDing, ArtifactAtoms.SpiritGatheringPattern, ArtifactAtoms.WorldWood },
+        Level = new ItemLevel { Stage = 3, Level = 8 }, Name = "炼丹炉"
+    }));
+    var ding = ArtifactBlueprintCodec.Materialize(design, actor.getName());
+    owner.AddSpecialItem(ding);
+    if (!owner.EquipArtifact(ding, locked: true, mode: ArtifactEquipMode.Standby, priority: 100))
+        throw new Exception("未装备丹炉");
+    owner.SetArtifactEquipMode(ding, ArtifactEquipMode.ForcedOperating);
+    var harvest = asm.GetType("Cultiway.Content.Semantics.MaterialFacts").GetMethod("Harvest", flags);
+    Entity Stock(ItemShapeAsset shape, string label, string part, int units)
+    {
+        var lot = (MaterialLot)harvest.Invoke(null, new object[] { shape, "试炉", part });
+        lot.Units = units;
+        var stock = SpecialItemUtils.StartBuild(shape, map.getCurWorldTime(), actor.getName(), 1000000, "human")
+            .AddComponent(new Friflo.Engine.ECS.EntityName(label)).AddComponent(ItemLevel.FromValue(5))
+            .AddTag<TagIngredient>().AddComponent(lot).Build();
+        owner.AddSpecialItem(stock);
+        return stock;
+    }
+    var stock = new[] { Stock(ItemShapes.Lotus, "寒玉莲", null, 1800), Stock(ItemShapes.Vine, "灵藤汁", "vine.sap", 1600) };
+    var dose = new[] { new DosePart { Action = DoseAction.Health, Count = 1, Share = 2 },
+        new DosePart { Action = DoseAction.Spirit, Count = 3, Share = 5 },
+        new DosePart { Action = DoseAction.Health, Count = 2, Share = 3, Start = 1 } };
+    var draft = ElixirRecipeBuilder.Build(stock, dose, "试炉");
+    var recipe = Cultiway.Content.Libraries.Manager.ElixirLibrary.GetOrAddDefinition(draft, out bool created);
+    owner.Master(recipe, 1f);
+    actor.setTask(ActorTasks.CraftElixir.id, pForceAction: true);
+    object[] inputs = { actor, recipe.id, 0L, default(Entity), null };
+    var start = asm.GetType("Cultiway.Content.Crafting.CraftSessionService").GetMethod("TryBeginElixir", flags);
+    if (!(bool)start.Invoke(null, inputs)) throw new Exception("开炉失败 " + inputs[4]);
+}
+
+var cases = new[] { ("cleanse_miasma", "ResourceDrained"), ("nurture", "Grown"), ("first_aid", "StatusCleared"),
+    ("bewilder", "StatusApplied"), ("break_cast", "StatusApplied"), ("stoke", "ResourceRestored") };
+int rate = Time.captureFramerate;
+bool paused = Config.paused;
+try
+{
+    Time.captureFramerate = 30;
+    Config.paused = false;
+    for (int i = 0; i < 45; i++) await Game.NextFrame();
+    Config.paused = true;
+    for (int i = 0; i < cases.Length; i++)
+    {
+        var (name, expected) = cases[i];
+        int x = (2 * (i % 3) + 1) * MapBox.width / 6;
+        int y = (2 * (i / 3) + 1) * MapBox.height / 4;
+        for (int row = y - 10; row <= y + 10; row++)
+        for (int col = x - 10; col <= x + 10; col++)
+        {
+            var tile = map.GetTile(col, row);
+            if (tile.building != null) tile.building.removeBuildingFinal();
+            tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        }
+        Actor Place(string kind, int column)
+        {
+            var tile = map.GetTile(column, y);
+            var person = map.units.createNewUnit(kind, tile, pAdultAge: true);
+            map.units.checkContainer();
+            CombatStatusEffects.ApplyStatus(person, hold, 10000f, person);
+            person.cancelAllBeh();
+            person.attack_timer = 999;
+            person.stopMovement();
+            person.stopForce();
+            person.current_position = new Vector2(column + .5f, y + .5f);
+            person.setCurrentTile(tile);
+            person.updatePos();
+            person.updateStats();
+            person.setHealth(person.getMaxHealth());
+            return person;
+        }
+        var actor = Place("human", x - 3);
+        var handle = Prepare(actor, "v4." + name);
+        Actor rival = null;
+        ActiveAbilityHandle counter = default;
+        if (name == "cleanse_miasma") WorldWakanService.SetDirty(WorldWakanService.GetTileId(x, y), 12);
+        if (name == "nurture")
+        {
+            var plant = map.units.createNewUnit(Actors.Plant.id, map.GetTile(x, y), pAdultAge: true);
+            map.units.checkContainer();
+            plant.data.set("cultiway.nature.1", 0);
+            plant.data.set("cultiway.plant.variety", "grass.leaf");
+            plant.data.set("cultiway.lotus.bloom", 0f);
+            plant.data.set("cultiway.lotus.regrow", 0f);
+        }
+        if (name == "first_aid")
+            CombatStatusEffects.ApplyStatus(actor, Cultiway.Content.StatusEffects.Poison, 6f, actor);
+        if (name == "bewilder" || name == "break_cast")
+        {
+            rival = Place("wolf", x);
+            actor.addAggro(rival);
+            rival.addAggro(actor);
+            if (name == "break_cast") counter = Prepare(rival, "v4.spirit_screen");
+        }
+        if (name == "stoke") BeginBrew(actor);
+        var centre = name == "first_aid" || name == "stoke" ? actor.current_position : new Vector2(x + .5f, y + .5f);
+        map.camera.transform.position = new Vector3(x, y, map.camera.transform.position.z);
+        MoveCamera.instance.forceZoom(5f);
+        for (int j = 0; j < 3; j++) await Game.NextFrame();
+        if (!ActiveAbilityService.TryUse(actor.GetExtend(), handle, new ActiveAbilityTarget(null, centre), ActiveAbilityUseOrigin.Script))
+            throw new Exception(name + " 未受理");
+        var instance = casts.Last(c => c.Definition == handle.EntryId);
+        double start = map.getCurWorldTime();
+        Config.paused = false;
+        bool sent = false;
+        for (int j = 0; j < 150 && map.getCurWorldTime() < start + 1.35; j++)
+        {
+            await Game.NextFrame();
+            if (!sent && name == "break_cast" && map.getCurWorldTime() > start + .17)
+                sent = ActiveAbilityService.TryUse(rival.GetExtend(), counter, new ActiveAbilityTarget(null, actor.current_position),
+                    ActiveAbilityUseOrigin.Script);
+        }
+        Config.paused = true;
+        if (!instance.Facts.Any(f => f.Phase.StartsWith("V4 " + expected))) throw new Exception(name + " 缺少 " + expected);
+        observations.Add(name + " " + expected);
+    }
+}
+finally
+{
+    Config.paused = paused;
+    Time.captureFramerate = rate;
+}
+return observations;
