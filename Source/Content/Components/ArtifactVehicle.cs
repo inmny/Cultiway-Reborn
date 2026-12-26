@@ -31,4 +31,6 @@ public struct ArtifactVehiclePassenger : IComponent
     public Entity driver;
     public int seat_index;
     public bool was_flying;
+    /// <summary>由生物背部提供支撑，不能接管外力。</summary>
+    public bool riding;
 }

@@ -1,5 +1,6 @@
 """共用独立游戏副本，先以 navigation.py 生成双城档，再逐段记录游戏画面。"""
 from pathlib import Path
+from textwrap import indent
 import sys
 import json
 
@@ -11,13 +12,23 @@ def record(output, name):
     common = read(here/'scene.script') + '\n' + read(here.parent/'population_world.script')
     template, _, setup = name.partition('-')
     animal, _, equipment = setup.partition('-')
-    action = read(here / (template + '.script')).replace('    //__CAVE__', read(here / 'cave.script').rstrip())
+    action = read(here / (template + '.script'))
+    if '//__ENTRANCE__' in action:
+        animal = animal or 'ox'
+        action = action.replace('    //__ENTRANCE__',read(here / 'entrance.script').rstrip())
+        if template == 'inside':
+            action = action.replace('    //__TEACH__','')
+    action = action.replace('    //__CAVE__', read(here / 'cave.script').rstrip())
+    if '//__TEACH__' in action:
+        pad = "            " if template == 'tandem' else "    "
+        action = action.replace(pad+"//__TEACH__", indent(read(here / 'teach.script').rstrip(), pad[4:]))
     if "//__SADDLE__" in action:
-        from textwrap import indent
         action = action.replace("        //__SADDLE__", indent(read(here / "saddle.script").rstrip(), "    "))
     if animal:
         choices = {'ox': '"cow"', 'horse': 'Cultiway.Content.Actors.Horse.id',
-                   'tiger': 'Cultiway.Content.Actors.WhiteTiger.id'}
+                   'tiger': 'Cultiway.Content.Actors.WhiteTiger.id', 'dragon': 'Cultiway.Content.Actors.QingLong.id',
+                   'wyvern': 'Cultiway.Content.Actors.FireWyvern.id', 'shell': 'Cultiway.Content.Actors.XuanWu.id',
+                   'eagle': 'Cultiway.Content.Actors.Eagle.id'}
         action = action.replace('__SPECIES__', choices[animal])
     # 物种与武器是独立的镜头参数。运行时没有物种与姿势、武器的对应表。
     action = action.replace("__AWAKEN__", "false" if template == "ride" and animal in ("horse", "ox") else "true")

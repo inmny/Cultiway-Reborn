@@ -1,0 +1,79 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=5;
+        //__SADDLE__
+        // 预热期间可能长出一棵树，取景前再清出双方交手的空地。
+        Plain(89,42,14,8);
+        bool wizard=!"__CASE__".EndsWith("-bite");
+        if(wizard)
+        {
+            //__TEACH__
+        }
+        Equip(rider,wizard?"bow_iron":"sword_iron");
+        var style=wizard?KnightStyles.Bowman:KnightStyles.Duelist;
+        KnightStyleMasteryService.Master(owner,style);
+        KnightTechniqueSkills.LearnStyle(owner,style);
+        Stand(rider,83,42);Stand(beast,84,42);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        object Seat()=>Component(owner.E,"Riding");
+        Check(Seat()!=null,"未登乘 "+rider.current_position+" "+beast.current_position+" 契约 "+(Bond("Other",rider)==beast)+
+            " 站稳 "+Invoke("RidingSystem","Grounded",rider)+" "+Invoke("RidingSystem","Grounded",beast)+
+            " 体型 "+rider.stats["size"]+" "+beast.stats["size"]+" 兽敌意 "+beast.has_attack_target);
+        rider.setStatsDirty();rider.updateStats();
+        beast.setStatsDirty();beast.updateStats();
+        var pet=beast.GetExtend();
+        float Power()=>pet.GetCultisys<Yao>().yao_power;
+        owner.GetCultisys<Knight>().vigor=rider.stats[BaseStatses.MaxVigor.id];
+        rider.setHealth(rider.getMaxHealth());beast.setHealth(beast.getMaxHealth());
+        bool wide="__CASE__".Contains("-wyvern");
+        zoom=wide?10f:wizard?4.6f:3.25f;rise=wide?2.1f:wizard?1.3f:.73f;
+        track=wide?-1f:wizard?1.5f:.35f;
+        await Pause(.4);Begin();
+        Mark("并肩迎敌",wizard?"预置骑射、坐骑火球术与妖力 · 固定守兵":"预置剑术与契约 · 坐骑用自身近战，守兵固定");
+        await RunFor(.55);
+        int x0=rider.current_tile.x;
+        rider.cancelAllBeh();rider.moveTo(Tile(x0+6,42));
+        await RunFor(1.7);
+        Check(Seat()!=null,"前进脱离");
+        int gap=wizard?6:1;
+        var foe=Person("守兵",rider.current_tile.x+gap,rider.current_tile.y,"orc");
+        foe.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+        if(!wizard)Rank(foe,-1,5);
+        Freeze(foe);
+        foe.setHealth(foe.getMaxHealth());
+        float mana=Power();int hp=foe.getHealth(),lowest=hp,strokes=0,spells=0;
+        rider.stopMovement();
+        rider.attack_timer=0;beast.attack_timer=0;
+        rider.addAggro(foe);rider.setAttackTarget(foe);
+        if(!wide)track=gap*.42f;
+        Mark("锁定敌人","脚本指定目标和骑手首招 · 坐骑自己选招");
+        await Pause(1.4);
+        var handles=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner,handles);
+        var move=handles.First(h=>h.EntryId==(wizard?KnightTechniques.BowQuick:KnightTechniques.CommittedStrike).id);
+        bool used=ActiveAbilityService.TryUse(owner,move,new ActiveAbilityTarget(foe,foe.GetSimPos()),ActiveAbilityUseOrigin.Script);
+        double until=map.getCurWorldTime()+5;
+        float peak=rider.position_height;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{
+            Focus();
+            lowest=Math.Min(lowest,foe.getHealth());
+            if(Seat()==null || !foe.isAlive())return true;
+            peak=Mathf.Max(peak,rider.position_height);
+            int a=(int)Read(Seat(),"Attacks"),b=(int)Read(Seat(),"Spells");
+            if(strokes+spells==0 && a+b>0)
+                Mark(b>0?"坐骑施法":"坐骑扑击","坐骑自主出招 · 当前离地 "+rider.position_height.ToString("F1")+" 格");
+            strokes=a;spells=b;
+            return map.getCurWorldTime()>=until;
+        },1100);
+        Config.paused=true;
+        int damage=hp-lowest;
+        Check(used && Seat()!=null && (wizard?spells:strokes)>0 && damage>0,"未能协同 "+(Seat()!=null)+" "+strokes+" "+spells+" "+damage+" 起始 "+hp+" 终止 "+foe.getHealth()+" 高 "+peak+" 出招 "+used+" 妖力 "+mana+" → "+Power()+" 距 "+(rider.current_position-foe.current_position).magnitude+" 目标 "+rider.has_attack_target);
+        Mark("战况",(wizard?"坐骑施法 "+spells+" 次":"坐骑近战 "+strokes+" 次")+" · 对手生命 "+hp+" → 最低 "+lowest);
+        await Pause(2);
+    }
+    finally {realm.SetValue(oldRealm);}

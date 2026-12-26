@@ -23,7 +23,7 @@ internal static class MountedArt
 
     /// <summary>同一自然帧、尺寸、支点和动作共用合成图，不以个人身份建立贴图库。</summary>
     private record struct Key(Sprite Beast, Sprite Rider, int Scale, int Lean, int Lift, int Hip,
-        int Hand, int Wrist, int Leg, bool Tack, bool Rest, int Reach);
+        int Hand, int Wrist, int Leg, bool Tack, bool Rest, int Reach, bool Stand, int Baseline, int Cut, int Jab);
 
     /// <summary>只在主线程接触原帧和合成帧。相机本轮持有的图延后到下一帧回收。</summary>
     private static readonly Dictionary<Key, Sprite> cache = new();
@@ -57,8 +57,7 @@ internal static class MountedArt
                 ride.Companion != beast.id || !rider.isAlive() || !beast.isAlive()) continue;
             ActorActions.TryRead(rider, now, out var action);
             var pose = action?.Pose(now) ?? new ActorActionPose(0, 1, 1);
-            bool right = ride.Speed > 0 && now - ride.LastStep < .24 && Mathf.Abs(ride.Heading.x) > .15f ?
-                ride.Heading.x > 0 : data.flip_x_states[i];
+            bool right = ride.Facing(now, data.flip_x_states[i]);
             Vector2? hand = null;
             if (ActionSimulation.TryGetBodyPose(rider.id, out var motion))
             {
@@ -123,6 +122,11 @@ internal static class MountedArt
     {
         var animation = animal.animation_container;
         if (animation == null) return natural;
+        if (ride.Back.Track != null)
+        {
+            int index = ride.Motion.Frame;
+            return index == 0 ? animation.idle.frames[0] : animation.walking.frames[index - 1];
+        }
         var frames = now - ride.LastStep < .24 && ride.Speed > 0 && animation.has_walking
             ? animation.walking?.frames : animation.idle?.frames;
         if (frames == null || frames.Length == 0) return natural;
@@ -147,8 +151,13 @@ internal static class MountedArt
         var seat = ride.Pose(now, SpatialActorPose.Height(owner));
         float sit = seat.Aboard * (1 - off);
         float ratio = animal.actor_scale / mount.pixelsPerUnit / pixel;
-        var back = BackSupport.Measure(animal, mount);
-        int high = Mathf.RoundToInt((back.Top > 0 ? (back.Top - mount.pivot.y) * ratio : ride.Back.Height / pixel));
+        var points = ride.Back.Track?.Frames[ride.Motion.Frame];
+        int baseline = points == null ? Mathf.RoundToInt(mount.pivot.y) : (int)mount.rect.height - points[2];
+        int cut = points == null ? 0 : (int)mount.rect.height - points[3];
+        var back = points == null ? BackSupport.Measure(animal, mount) :
+            new BackSupport.Profile(points[0], (int)mount.rect.height - points[1], ride.Back.Track.Span,
+                ride.Back.Track.Depth, Mathf.Max(0, points[0] - ride.Back.Track.Span / 2));
+        int high = Mathf.RoundToInt((back.Top > 0 ? (back.Top - baseline) * ratio : ride.Back.Height / pixel));
         int distance = Mathf.RoundToInt(Mathf.Max(6, ride.Back.Span / pixel) * (1 - sit));
         int hip = Mathf.RoundToInt((high + (ride.Tack > 0 ? 1 : 0)) * sit + 2 * (1 - sit) + 2 * Mathf.Sin(sit * Mathf.PI));
         int sway = Mathf.RoundToInt(Mathf.Clamp(action.Lean / 12f + action.Reach * 3f + seat.Fold * 3f + seat.Balance * 2, -3, 5));
@@ -159,8 +168,18 @@ internal static class MountedArt
         int hand = held.HasValue ? Mathf.RoundToInt(sign * held.Value.x / pixel) : distance - 3 - sway;
         int wrist = held.HasValue ? Mathf.RoundToInt(held.Value.y / pixel) :
             hip + 2 - lift + Mathf.Clamp(Mathf.RoundToInt(action.ItemAngle / 26f), -2, 3);
+        bool stand = ride.Standing && !rest && sit >= .95f;
+        if (stand)
+        {
+            // 站姿以靴底贴背，不再叠加坐鞍厚度。
+            hip = high + 2;
+            if (!held.HasValue) wrist = hip + 2 - lift;
+        }
+        float beat = (float)(now - ride.LastAid);
+        int jab = ride.Attacks + ride.Spells > 0 && beat >= 0 && beat < .36f
+            ? Mathf.RoundToInt(2 * Mathf.Sin(beat * Mathf.PI / .36f)) : 0;
         var key = new Key(mount, person, Mathf.RoundToInt(100 * ratio), sway, lift, hip, hand, wrist,
-            spread, ride.Tack > 0, rest, distance);
+            spread, ride.Tack > 0, rest, distance, stand, baseline, cut, jab);
         if (!cache.TryGetValue(key, out Sprite sprite))
         {
             sprite = Paint(owner, raw, back, key);
@@ -184,9 +203,11 @@ internal static class MountedArt
         float scale = k.Scale / 100f;
         int bw = Mathf.RoundToInt(beast.rect.width), bh = Mathf.RoundToInt(beast.rect.height);
         int pw = Mathf.RoundToInt(person.rect.width), ph = Mathf.RoundToInt(person.rect.height);
-        int half = Mathf.Max(14, Mathf.CeilToInt(bw * scale) + 3, pw + 6);
-        int rows = Mathf.Max(k.Hip + ph + 6, Mathf.CeilToInt(bh * scale) + 6);
-        if (half > 128 || rows > 192 || scale <= 0) return null;
+        int mountX = back.Seat > 0 ? back.Seat : bw / 2;
+        int half = Mathf.Max(14, Mathf.Max(Mathf.CeilToInt(Mathf.Max(mountX, bw - mountX) * scale) + 4, pw + 6));
+        int bottom = Mathf.Max(1, Mathf.CeilToInt((k.Baseline - k.Cut) * scale) + 1);
+        int rows = bottom + Mathf.Max(k.Hip + ph + 6, Mathf.CeilToInt((bh - k.Baseline) * scale) + 6);
+        if (half > 256 || rows > 320 || scale <= 0) return null;
         var body = Pixels(beast);
         var clothes = Pixels(person);
         if (body.Length != bw * bh || clothes.Length != pw * ph) return null;
@@ -194,8 +215,8 @@ internal static class MountedArt
         var canvas = new Color32[stride * rows];
         void Dot(int x, int y, Color32 color)
         {
-            if (x >= -half && x < half && y >= -1 && y < rows - 1 && color.a > 48)
-                canvas[(y + 1) * stride + x + half] = color;
+            if (x >= -half && x < half && y >= -bottom && y < rows - bottom && color.a > 48)
+                canvas[(y + bottom) * stride + x + half] = color;
         }
         void Line(int x, int y, int endX, int endY, Color32 ink)
         {
@@ -228,19 +249,23 @@ internal static class MountedArt
         }
         int seat = back.Seat > 0 ? back.Seat : bw / 2;
         int neck = Mathf.RoundToInt((back.Neck - seat) * scale);
-        int top = Mathf.RoundToInt((back.Top - beast.pivot.y) * scale);
+        int top = Mathf.RoundToInt((back.Top - k.Baseline) * scale);
         // 远侧腿从兽腹后经过。
-        Line(side - 1, hip, side - 2, hip - 2, trouser);
-        Dot(side - 2, hip - 3, boot);
+        if (!k.Stand)
+        {
+            Line(side - 1, hip, side - 2, hip - 2, trouser);
+            Dot(side - 2, hip - 3, boot);
+        }
         int length = Mathf.RoundToInt(bw * scale), height = Mathf.RoundToInt(bh * scale);
         for (int y = 0; y < height; y++)
         for (int x = 0; x < length; x++)
         {
             int i = Mathf.Min(bw - 1, (int)((x + .5f) / scale));
             int j = Mathf.Min(bh - 1, (int)((y + .5f) / scale));
-            Dot(x - Mathf.RoundToInt(seat * scale), y - Mathf.RoundToInt(beast.pivot.y * scale), body[j * bw + i]);
+            if (j < k.Cut) continue;
+            Dot(x - Mathf.RoundToInt(seat * scale) - k.Jab, y - Mathf.RoundToInt(k.Baseline * scale), body[j * bw + i]);
         }
-        if (k.Tack)
+        if (k.Tack && !k.Stand)
         {
             Line(-2, top, 2, top, leather);
             Line(-2, top - 1, 2, top - 1, edge);
@@ -265,21 +290,32 @@ internal static class MountedArt
             Dot(cx, cy, clothes[y * pw + x]);
         }
         // 近侧大腿、回折的小腿和靴子遮在鞍前。
-        int knee = side - (k.Rest ? 2 : Math.Max(1, k.Leg - k.Lean / 3));
-        int sole = hip - (k.Rest ? 1 : Math.Min(4, 2 + k.Leg));
-        int toe = k.Rest ? side + 1 : side + Math.Max(0, k.Lean / 3);
-        Line(side + 1, hip - 1, knee, hip - 2, edge);
-        Line(knee - 1, hip - 1, toe - 1, sole, edge);
-        Line(side + 1, hip, knee, hip - 1, trouser);
-        Line(knee, hip - 1, toe, sole, trouser);
-        Line(toe, sole, toe - 1, sole, boot);
-        if (k.Tack && !k.Rest && side == 0) Dot(toe, sole - 1, brass);
+        if (k.Stand)
+        {
+            for (int leg = -1; leg <= 1; leg += 2)
+            {
+                Line(side, hip, side + leg, hip - 2, trouser);
+                Line(side + leg, hip - 2, side + leg - 1, hip - 2, boot);
+            }
+        }
+        else
+        {
+            int knee = side - (k.Rest ? 2 : Math.Max(1, k.Leg - k.Lean / 3));
+            int sole = hip - (k.Rest ? 1 : Math.Min(4, 2 + k.Leg));
+            int toe = k.Rest ? side + 1 : side + Math.Max(0, k.Lean / 3);
+            Line(side + 1, hip - 1, knee, hip - 2, edge);
+            Line(knee - 1, hip - 1, toe - 1, sole, edge);
+            Line(side + 1, hip, knee, hip - 1, trouser);
+            Line(knee, hip - 1, toe, sole, trouser);
+            Line(toe, sole, toe - 1, sole, boot);
+            if (k.Tack && !k.Rest && side == 0) Dot(toe, sole - 1, brass);
+        }
         int shoulder = side - k.Lean / 2;
         int upper = hip + 2 - k.Lift / 2;
         int hand = k.Rest ? side - 1 : k.Hand, wrist = k.Rest ? hip + 1 : k.Wrist;
-        if (k.Tack && side == 0 && !k.Rest)
+        if (k.Tack && side == 0 && !k.Rest && !k.Stand)
         {
-            int jaw = Mathf.Min(neck, -Mathf.RoundToInt(seat * scale * .73f));
+            int jaw = Mathf.Max(-9, Mathf.Min(neck, -Mathf.RoundToInt(seat * scale * .73f)));
             Line(jaw, top - 1, shoulder - 2, hip + 1, leather);
             Dot(jaw, top - 1, brass);
         }
@@ -297,7 +333,7 @@ internal static class MountedArt
             { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.SetPixels32(canvas);
         texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, stride, rows), new Vector2(.5f, 1f / rows),
+        return Sprite.Create(texture, new Rect(0, 0, stride, rows), new Vector2(.5f, (float)bottom / rows),
             person.pixelsPerUnit, 0, SpriteMeshType.FullRect);
     }
 }

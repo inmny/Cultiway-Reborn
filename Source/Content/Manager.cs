@@ -87,8 +87,9 @@ internal class Manager
         Autonomy.PopulationRegister.BindStatistics();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
-        ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
+        // 先提交本拍的朝向、承托帧和高度，再安放各个座位。
         ModClass.I.GeneralLogicSystems.Add(new RidingSystem());
+        ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
         var domains = new Domains();
         ModClass.I.GeneralLogicSystems.Add(domains);
         ActorExtend.RegisterActionOnBeAttacked(domains.Request);

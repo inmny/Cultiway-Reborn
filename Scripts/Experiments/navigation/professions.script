@@ -136,7 +136,9 @@ try
     bool Brace(bool pushed,float gap,double elapsed) =>
         (bool)Call(seat,"Brace",pushed,gap*gap,0f,seatTime+elapsed,teacher.Base.current_position);
     Require(Brace(true,.07f,0) && Brace(false,.07f,.08),"轻推后仍能稳住");
-    Require(!Brace(true,2f,.2) && !Brace(true,.07f,.9),"远离鞍座或持续受力应失衡");
+    float edge=(float)Math.Sqrt((float)Call(seat,"Allowance"))*.85f;
+    Require(Brace(true,.07f,.2) && Brace(true,.07f,1.1),"鞍内持续擦碰不应落马");
+    Require(!Brace(true,edge,1.2) && !Brace(true,2f,1.3),"持续逼近边缘或远离鞍座时失衡");
 
     Invoke("YaoBeasts.SpiritBond","Release",teacher.Base);
     Require(!(bool)mounted.Invoke(teacher,null) && Invoke("YaoBeasts.SpiritBond","Other",pet)==null,"解契立刻落马并清理双方");

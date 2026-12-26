@@ -13,7 +13,7 @@ internal static class KnightTechniqueRuntimeService
 {
     public static bool CanAct(ActorExtend caster, bool allowOwnedStance = false)
     {
-        return caster != null && !caster.Base.isRekt() && !caster.Base.isFlying() &&
+        return caster != null && !caster.Base.isRekt() && (!caster.Base.isFlying() || RidingSystem.HasSeat(caster.Base)) &&
                (allowOwnedStance || !ActorActionControl.IsBusy(caster.Base.id)) &&
                !caster.Base.stats.hasTag("frozen_ai") && !Core.Combat.CombatControl.BlocksMovement(caster.Base);
     }
@@ -42,7 +42,7 @@ internal static class KnightTechniqueRuntimeService
     {
         if (target == null || target.isRekt() || target == caster.Base ||
             !caster.Base.canAttackTarget(target) || target.current_tile == null ||
-            target.isActor() && target.a.isFlying()) return false;
+            target.isActor() && target.a.isFlying() && !RidingSystem.HasSeat(caster.Base)) return false;
         float distance = Vector2.Distance(caster.Base.current_position + footworkLead, target.current_position);
         float targetSize = Mathf.Max(0f, target.stats[S.size]);
         return distance >= minimumRange && distance <= maximumRange + targetSize;

@@ -155,7 +155,7 @@ internal sealed partial class BodyActionBinding
         if (SkillCasterContextService.Resolve(actor).Kind != SkillCarrierKind.Physical) return "PreviewBodyPhysical";
         // 双腿已经承担夹持和支撑，不能同时发出独立踢击或要求指定的多足落点。
         if ((action.Part.IsLeg || action.HasNamedSupportMotion) && actor.HasComponent<Riding>()) return "PreviewBodyStance";
-        if (body.isFlying() || action.HasSupportMotion && body.under_forces) return "PreviewBodyStance";
+        if (body.isFlying() && !RidingSystem.HasSeat(body) || action.HasSupportMotion && body.under_forces) return "PreviewBodyStance";
         if ((action.Part.IsJoint || action.Part.IsOrgan && action.HasNamedSupportMotion) &&
             (body.isAffectedByLiquid() || body.position_height != 0f && !ActionSimulation.OnSurface(body)))
             return "PreviewBodyStance";
@@ -340,7 +340,7 @@ internal sealed partial class BodyActionBinding
                 problem = "PreviewBodyNamedFeet";
             return problem == null ? new BodyActionBinding(actor, action, direction, targetFoot, targetHeight, null) { Joint = joint } : null;
         }
-        if (action.HasSupportMotion && actor.position_height != 0f && !ActionSimulation.OnSurface(actor))
+        if (action.HasSupportMotion && actor.position_height != 0f && !RidingSystem.HasSeat(actor) && !ActionSimulation.OnSurface(actor))
         {
             problem = "PreviewBodyStance";
             return null;

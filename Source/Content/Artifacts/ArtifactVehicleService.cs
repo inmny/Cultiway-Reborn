@@ -94,9 +94,9 @@ public static class ArtifactVehicleService
 
     private static void ClearFlightRelation(Entity owner, bool disembarkPassengers = true)
     {
-        if (disembarkPassengers) DisembarkAll(owner);
         var relations = owner.GetRelations<ArtifactVehicleRelation>();
         if (relations.Length == 0) return;
+        if (disembarkPassengers && !owner.HasComponent<Riding>()) DisembarkAll(owner);
         Entity[] artifacts = new Entity[relations.Length];
         for (int i = 0; i < relations.Length; i++) artifacts[i] = relations[i].artifact;
         for (int i = 0; i < artifacts.Length; i++)
@@ -105,11 +105,21 @@ public static class ArtifactVehicleService
         }
     }
 
+    /// <summary>普通座位与法器共用登乘、去重和释放。容量不包括驾驭者。</summary>
+    internal static int Seats(Actor driver)
+    {
+        if (driver == null || !driver.isAlive() || ModClass.I.SubWorldManager.IsAway(driver)) return 0;
+        if (driver.TryGetExtend(out var owner) && owner.TryGetComponent(out Riding ride))
+            return ride.Back.Capacity;
+        return driver.data.hasFlag(ContentActorDataKeys.IsFlying_flag) && TryResolve(driver, out var vehicle)
+            ? vehicle.passenger_capacity : 0;
+    }
+
     /// <summary>按当前载具容量搭载近旁同伴，返回本次新增乘员数。</summary>
     public static int BoardNearbyPassengers(Actor driver)
     {
-        if (!driver.data.hasFlag(ContentActorDataKeys.IsFlying_flag) ||
-            !TryResolve(driver, out ArtifactVehicleCandidate vehicle)) return 0;
+        int capacity = Seats(driver);
+        if (capacity == 0) return 0;
 
         using ListPool<Actor> candidates = new();
         if (driver.hasArmy() && driver.army.getCaptain() == driver)
@@ -137,7 +147,7 @@ public static class ArtifactVehicleService
         });
 
         int boarded = 0;
-        for (int i = 0; i < candidates.Count && CountPassengers(driver) < vehicle.passenger_capacity; i++)
+        for (int i = 0; i < candidates.Count && CountPassengers(driver) < capacity; i++)
         {
             if (TryBoard(driver, candidates[i])) boarded++;
         }
@@ -147,9 +157,8 @@ public static class ArtifactVehicleService
     /// <summary>将一个近旁友方实体加入当前载具，供玩家交互、AI 和剧情能力共用。</summary>
     public static bool TryBoard(Actor driver, Actor passenger)
     {
-        if (!CanBoard(driver, passenger) ||
-            !driver.data.hasFlag(ContentActorDataKeys.IsFlying_flag) ||
-            !TryResolve(driver, out ArtifactVehicleCandidate vehicle)) return false;
+        int capacity = Seats(driver);
+        if (capacity <= 0 || passenger?.data == null || !passenger.isAlive()) return false;
 
         Entity passengerEntity = passenger.GetExtend().E;
         if (passengerEntity.TryGetComponent(out ArtifactVehiclePassenger existing))
@@ -157,8 +166,9 @@ public static class ArtifactVehicleService
             return existing.driver == driver.GetExtend().E;
         }
 
+        if (!CanBoard(driver, passenger)) return false;
         Entity driverEntity = driver.GetExtend().E;
-        int seatIndex = ResolveFreeSeat(driverEntity, vehicle.passenger_capacity);
+        int seatIndex = ResolveFreeSeat(driverEntity, capacity);
         if (seatIndex < 0) return false;
 
         driverEntity.AddRelation(new ArtifactVehiclePassengerRelation { passenger = passengerEntity });
@@ -167,6 +177,7 @@ public static class ArtifactVehicleService
             driver = driverEntity,
             seat_index = seatIndex,
             was_flying = passenger.isFlying(),
+            riding = driverEntity.HasComponent<Riding>(),
         });
         passenger.stopMovement();
         PathFinder.Instance.Cancel(passenger);
@@ -187,8 +198,15 @@ public static class ArtifactVehicleService
         if (passengerEntity.TryGetComponent(out ActorBinder binder) && binder.Actor != null)
         {
             binder.Actor.setFlying(state.was_flying || binder.Actor.asset.flying);
-            binder.Actor.velocity = Vector3.zero;
-            binder.Actor.under_forces = false;
+            if (state.riding)
+            {
+                if (!binder.Actor.under_forces) binder.Actor.position_height = 0;
+            }
+            else
+            {
+                binder.Actor.velocity = Vector3.zero;
+                binder.Actor.under_forces = false;
+            }
         }
         passengerEntity.RemoveComponent<ArtifactVehiclePassenger>();
     }
@@ -202,10 +220,19 @@ public static class ArtifactVehicleService
         float angle = (-90f + seatIndex * 137.5f) * Mathf.Deg2Rad;
         float radius = 0.38f + seatIndex / 4 * 0.16f;
         Vector2 offset = new(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
+        float lift = .12f;
+        if (driver.TryGetExtend(out var owner) && owner.TryGetComponent(out Riding ride) && seatIndex < ride.Back.Capacity)
+        {
+            var point = ride.Back.Seat(ride.Motion.Frame, seatIndex);
+            bool right = ride.Facing(World.world.getCurWorldTime(), driver.flip);
+            offset = new Vector2(right ? -point.x : point.x, -.025f);
+            lift = point.y - ride.Back.Pixel * .5f;
+            passenger.flip = right;
+        }
         passenger.stopMovement();
         passenger.setCurrentTile(driver.current_tile);
         passenger.current_position = driver.current_position + offset;
-        passenger.position_height = driver.position_height + 0.12f;
+        passenger.position_height = driver.position_height + lift;
         passenger.velocity = Vector3.zero;
         passenger.under_forces = false;
         passenger.setFlying(true);
@@ -217,6 +244,10 @@ public static class ArtifactVehicleService
         if (passenger == null || passenger == driver || !passenger.isAlive() ||
             passenger.kingdom != driver.kingdom || passenger.isInsideSomething() ||
             passenger.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return false;
+        if (ModClass.I.SubWorldManager.IsAway(passenger) || passenger.under_forces || passenger.is_unconscious ||
+            RidingSystem.Carrying(passenger.id) || RidingSystem.Pairs.ContainsKey(passenger.id)) return false;
+        if (RidingSystem.Pairs.ContainsKey(driver.id) && (!passenger.isSapient() || passenger.isBaby() ||
+            passenger.has_attack_target || passenger.isFlying() || driver.under_forces)) return false;
         float distance = Toolbox.SquaredDistVec2Float(driver.current_position, passenger.current_position);
         return distance <= BoardingRadius * BoardingRadius;
     }
@@ -272,7 +303,7 @@ public static class ArtifactVehicleService
         for (int i = capacity; i < passengers.Count; i++) Disembark(passengers[i]);
     }
 
-    private static void DisembarkAll(Entity driver)
+    internal static void DisembarkAll(Entity driver)
     {
         var relations = driver.GetRelations<ArtifactVehiclePassengerRelation>();
         Entity[] passengers = new Entity[relations.Length];

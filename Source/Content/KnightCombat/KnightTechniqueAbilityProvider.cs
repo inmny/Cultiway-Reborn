@@ -433,7 +433,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                 caster.Base,
                 target,
                 requestedTarget.AttackKingdom)) return false;
-        if (target?.isActor() == true && target != caster.Base && target.a.isFlying()) return false;
+        if (target?.isActor() == true && target != caster.Base && target.a.isFlying() && !RidingSystem.HasSeat(caster.Base)) return false;
         Vector3 position = target?.GetSimPos() ?? requestedTarget.Position;
         var normalized = new ActiveAbilityTarget(
             target,

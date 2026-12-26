@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Cultiway.Content.Artifacts;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.YaoBeasts;
@@ -23,6 +25,26 @@ internal struct Riding : IComponent
     internal double LastStep;
     /// <summary>背部、上鞍起点和脚下运动只属于本次在场。距离决定步序，时间只决定惯性。</summary>
     internal BackSupport Back;
+    /// <summary>所在空间的水面、飞行和同行出手记录。不进入登记人口。</summary>
+    internal SeatMotion Motion;
+    internal double NextAid, LastAid;
+    internal int Attacks, Spells;
+
+    /// <summary>只有实际受理后才记录一次协同。</summary>
+    internal void Aided(double now, bool magic)
+    {
+        if (magic) Spells++; else Attacks++;
+        LastAid = now;
+        NextAid = now + (magic ? 1.65 : .75);
+    }
+
+    /// <summary>站稳宽背后可以直立。高速、俯冲及失衡时压低重心。</summary>
+    internal readonly bool Standing => Back.Track?.Standing == true && !Unsteady &&
+        (Speed < .86f || Motion.Altitude > Back.Track.Flight * .8f);
+    internal readonly float Deck => Back.Seat(Motion.Frame).y;
+    internal readonly float Clearance => Motion.Local ? Motion.Altitude : 0;
+    internal readonly bool Waterborne => Back.Track?.Float == true || Back.Track?.Flight > 0;
+
     internal double Start, TurnAt;
     /// <summary>首次失衡时刻和是否正在卸力。小幅推挤不会直接切断骑乘。</summary>
     private double shifted;
@@ -33,7 +55,7 @@ internal struct Riding : IComponent
     {
         if (!pushed)
         {
-            if (Unsteady && gapSquared > Allowance()) return false;
+            if (Unsteady && (gapSquared > Allowance() || lift > Mathf.Max(.6f, Back.Height))) return false;
             Unsteady = false;
             return true;
         }
@@ -47,17 +69,23 @@ internal struct Riding : IComponent
         Charge = Speed = 0;
         Contact = now;
         Previous = foot;
-        return now >= shifted && now - shifted <= .18f + .22f * Tack && gapSquared <= Allowance() &&
-            lift <= Back.Height * .5f;
+        float limit = Allowance();
+        float severity = gapSquared / limit + lift / Mathf.Max(.3f, Back.Height);
+        // 擦碰只清除冲势。承托点仍近且未腾空时，不能单凭受力标记持续就判定落马。
+        return now >= shifted && gapSquared <= limit && lift <= Mathf.Max(.45f, Back.Height * .65f) &&
+            (severity < .38f || now - shifted <= .32 + .38 * Tack);
     }
 
     /// <summary>按本体宽度和鞍具适配度限制滑离距离。</summary>
     private readonly float Allowance()
     {
-        float margin = Mathf.Clamp(Back.Span * .55f + Back.Width * .35f + .18f * Tack, .25f, .88f);
+        float margin = Mathf.Clamp(Back.Span * .62f + Back.Width * .44f + .28f * Tack, .42f, 1.25f);
         return margin * margin;
     }
     internal float Phase, Speed, Bank, Tack;
+    /// <summary>移动时取同一拍的真实行进方向，静止时才看人物转身。</summary>
+    internal readonly bool Facing(double now, bool fallback) =>
+        Speed > 0 && now - LastStep < .24 && Mathf.Abs(Heading.x) > .15f ? Heading.x > 0 : fallback;
     /// <summary>主世界和本地战场都按实际行程取自然步态。</summary>
     internal readonly int StrideIndex(int count) => Mathf.Min(count - 1, (int)(Phase * count));
 
@@ -69,9 +97,9 @@ internal struct Riding : IComponent
         float run = Mathf.Clamp01(1 - (float)(now - LastStep) / .24f) * Speed;
         float lean = Mathf.Clamp01(.62f * run + .38f * Charge / 4);
         float sway = Bank * Mathf.Clamp01(1 - (float)(now - TurnAt) / .34f);
-        float rise = Back.Height + height * (.07f * Tack - .31f + .065f * Mathf.Sin(Phase * Mathf.PI * 4) * run);
+        float rise = Deck + height * (Standing ? 0 : .07f * Tack - .31f + .065f * Mathf.Sin(Phase * Mathf.PI * 4) * run);
         rise = rise * settle + Mathf.Sin(settle * Mathf.PI) * height * .31f;
-        return new SeatPose(Mathf.Max(0, rise), height * .19f * lean, lean, sway, settle);
+        return new SeatPose(Clearance + Mathf.Max(0, rise), height * .19f * lean, lean, sway, settle);
     }
 
     /// <summary>脚下位置仍用于寻路。武器、身体和受击共用这个世界内的偏移。</summary>
@@ -85,7 +113,11 @@ internal struct Riding : IComponent
         float elapsed = Mathf.Max(.001f, (float)(now - Contact));
         Contact = now;
         if (now - LastStep > .55 || now < LastStep || step.sqrMagnitude > 9) Charge = 0;
-        if (step.sqrMagnitude <= .000001f || step.sqrMagnitude > 9) return;
+        if (step.sqrMagnitude <= .000001f || step.sqrMagnitude > 9)
+        {
+            Speed = Mathf.MoveTowards(Speed, 0, elapsed * 5);
+            return;
+        }
         Vector2 direction = step.normalized;
         if (Vector2.Dot(Heading, direction) < .6f)
         {
@@ -117,6 +149,34 @@ internal struct Riding : IComponent
 internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 {
     private readonly List<Entity> ended = new();
+    /// <summary>在实体遍历之后提交施法和实际伤害，避免组件增删使引用失效。</summary>
+    private readonly List<(Actor Driver, Actor Animal)> assists = new();
+    /// <summary>并行原版下落只读身份令牌，不访问主线程的配对表和身体结构。</summary>
+    private static ConditionalWeakTable<ActorData, object> lifted = new();
+    private static readonly object token = new(), driverToken = new();
+    internal static bool HoldsHeight(Actor actor) => actor?.data is { } key && lifted.TryGetValue(key, out _);
+    /// <summary>乘员只有实际落座才可在空中使用上身动作。普通飞行仍检查原限制。</summary>
+    internal static bool HasSeat(Actor actor) => actor?.data is { } key &&
+        lifted.TryGetValue(key, out var value) && value == driverToken;
+
+
+    /// <summary>骑乘不借用御器或腾云标记，恢复时只归还本次接管的高度。</summary>
+    private static void Elevate(Actor actor, float altitude, bool driver = false)
+    {
+        if (actor?.data == null) return;
+        if (altitude > 0)
+        {
+            if (!HoldsHeight(actor)) lifted.Add(actor.data, driver ? driverToken : token);
+            if (!actor.isFlying()) actor.setFlying(true);
+            actor.position_height = altitude;
+        }
+        else if (lifted.Remove(actor.data))
+        {
+            actor.setFlying(actor.asset.flying);
+            if (!actor.under_forces) actor.position_height = 0;
+        }
+    }
+
     /// <summary>主图正在同行的有限身份对。相机只查可见交集，不给登记人口增加字段。</summary>
     internal static readonly Dictionary<long, long> Pairs = new();
     /// <summary>反向索引用于压低坐骑头顶的重复标记，不扫描所有同行者。</summary>
@@ -130,6 +190,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static void Clear()
     {
         Pairs.Clear();
+        lifted = new();
         carrying.Clear();
         leaving.Clear();
         Visuals.MountedArt.Clear();
@@ -153,7 +214,7 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static void StepDown(Actor person)
     {
         var actor = SpiritBond.IsKeeper(person) ? person : SpiritBond.Other(person);
-        if (actor == null || !Grounded(actor) || !actor.TryGetExtend(out var owner) ||
+        if (actor == null || HoldsHeight(actor) || !Grounded(actor) || !actor.TryGetExtend(out var owner) ||
             !owner.TryGetComponent(out Riding ride)) return;
         Dismount(owner);
         leaving[actor.id] = (ride, World.world.getCurWorldTime());
@@ -189,9 +250,11 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         return true;
     }
 
+    /// <summary>任一乘员过界时先交还座位，场内不能继续引用原世界的驾驶者。</summary>
     internal static void Depart(Actor person)
     {
         if (person?.data == null || !person.TryGetExtend(out var owner)) return;
+        if (owner.HasComponent<ArtifactVehiclePassenger>()) ArtifactVehicleService.Disembark(owner.E);
         if (owner.HasComponent<Riding>()) Dismount(owner);
         if (SpiritBond.Other(person) is { } peer && peer.TryGetExtend(out var partner) && partner.HasComponent<Riding>())
             Dismount(partner);
@@ -199,7 +262,11 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 
     private static void Dismount(ActorExtend owner)
     {
-        carrying.Remove(owner.GetComponent<Riding>().Companion);
+        long id = owner.GetComponent<Riding>().Companion;
+        carrying.Remove(id);
+        Elevate(owner.Base, 0);
+        Elevate(World.world.units.get(id), 0);
+        ArtifactVehicleService.DisembarkAll(owner.E);
         owner.E.RemoveComponent<Riding>();
         if (owner.Base?.data != null) Pairs.Remove(owner.Base.id);
         owner.MarkCultiwayStatsDirty();
@@ -217,10 +284,10 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static bool Follow(Core.SubWorlds.Runtime.SubWorldCombat scene, Core.SubWorlds.Runtime.SubWorldCombat.Fighter pet)
     {
         var animal = pet.Person;
-        if (animal?.data == null || animal.isSapient() || pet.Weapon != null || pet.Afflicted(scene.Time) ||
+        if (animal?.data == null || animal.isSapient() || pet.Weapon != null || pet.LostSupport(scene.Time) ||
             SpiritBond.Other(animal) is not { } keeper || !SpiritBond.IsKeeper(keeper) ||
             !keeper.TryGetExtend(out var owner) ||
-            scene.FindPerson(keeper.id) is not { Alive: true } rider || rider.Afflicted(scene.Time) ||
+            scene.FindPerson(keeper.id) is not { Alive: true } rider || rider.LostSupport(scene.Time) ||
             !rider.Allied(pet) || (pet.Foot - rider.Foot).sqrMagnitude > 4 ||
             animal.stats[S.size] < keeper.stats[S.size] * .8f) return false;
         Vector3 seat = rider.Foot;
@@ -239,27 +306,30 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             ride = default;
             return false;
         }
+        pet.Driver = rider;
         if (pushed) return true;
         pet.Move(seat);
         if ((pet.Foot - seat).sqrMagnitude >= .01f) { ride = default; return false; }
         ride.Move(rider.Foot, scene.Time);
+        float range = rider.Opponent is { Alive: true } target ? Vector2.Distance(target.Foot, rider.Foot) : -1;
+        ride.Motion.Advance(ride.Back, scene.Time, ride.Speed > .05f, range, scene.Wet(Vector2Int.FloorToInt(rider.Foot)), true);
         return true;
     }
 
-    private static bool Grounded(Actor a) => Supported(a) && !a.under_forces;
+    private static bool Grounded(Actor a) => Supported(a) && !a.under_forces && !a.current_tile.Type.liquid;
 
     /// <summary>硬性失去支撑时立即落地。短促外力由鞍具和背部宽度决定能否稳住。</summary>
     private static bool Supported(Actor a) => a?.data != null && a.isAlive() && !a.isBaby() &&
-        !a.isFlying() && !a.isInMagnet() && !a.isInsideSomething() && !a.is_unconscious &&
-        a.current_tile != null && !a.current_tile.Type.liquid && !a.current_tile.Type.block &&
-        !a.current_tile.Type.lava && !a.isImmovable() && !CombatControl.Incapacitated(a) &&
+        (!a.isFlying() || HoldsHeight(a)) && !a.isInMagnet() && !a.isInsideSomething() && !a.is_unconscious &&
+        a.current_tile != null && !a.current_tile.Type.block &&
+        !a.current_tile.Type.lava && !a.isImmovable() && !CombatControl.CannotHoldOn(a) &&
         !ModClass.I.SubWorldManager.IsAway(a);
 
     internal static void TryMount(Actor keeper, Actor animal)
     {
         if (animal == null || !SpiritBond.IsKeeper(keeper) || SpiritBond.Other(keeper) != animal ||
             !keeper.TryGetExtend(out var owner) || leaving.ContainsKey(keeper.id) ||
-            owner.HasComponent<Riding>() || !Grounded(keeper) || !Grounded(animal) ||
+            owner.HasComponent<Riding>() || owner.HasComponent<ArtifactVehiclePassenger>() || !Grounded(keeper) || !Grounded(animal) ||
             ControllableUnit.isControllingUnit(animal) || animal.has_attack_target ||
             (keeper.current_position - animal.current_position).sqrMagnitude > 4 ||
             animal.stats[S.size] < keeper.stats[S.size] * .8f) return;
@@ -270,12 +340,14 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
         leaving.Remove(keeper.id);
         Pairs[keeper.id] = animal.id;
         carrying.Add(animal.id);
+        if (ride.Back.Capacity > 0) ArtifactVehicleService.BoardNearbyPassengers(keeper);
         owner.MarkCultiwayStatsDirty();
     }
 
     protected override void OnUpdate()
     {
         ended.Clear();
+        assists.Clear();
         double now = World.world.getCurWorldTime();
         finished.Clear();
         foreach (var row in leaving)
@@ -287,20 +359,36 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             var beast = World.world.units.get(ride.Companion);
             if (!Supported(keeper) || !Supported(beast) || SpiritBond.Other(keeper) != beast ||
                 ControllableUnit.isControllingUnit(beast) || (beast.current_position - keeper.current_position).sqrMagnitude > 9 ||
-                !KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(beast.current_position, keeper.current_position))
+                (!ride.Waterborne && !KnightCombat.KnightTechniqueRuntimeService.IsStraightPathClear(
+                    beast.current_position, keeper.current_position)))
             {
                 ended.Add(e);
                 return;
             }
             bool pushed = keeper.under_forces || beast.under_forces;
             if (!ride.Brace(pushed, (keeper.current_position - beast.current_position).sqrMagnitude,
-                    Mathf.Max(keeper.position_height, beast.position_height), now, keeper.current_position))
+                    Mathf.Max(0, Mathf.Max(keeper.position_height, beast.position_height) - ride.Motion.Altitude),
+                    now, keeper.current_position))
             {
                 ended.Add(e);
                 return;
             }
             if (pushed) return;
             ride.Move(keeper.current_position, now);
+            float range = keeper.attack_target is Actor enemy && enemy.isAlive() ?
+                Vector2.Distance(enemy.current_position, keeper.current_position) : -1;
+            ride.Motion.Advance(ride.Back, now, ride.Speed > .05f, range,
+                keeper.current_tile.Type.liquid, false);
+            if (ride.Waterborne)
+            {
+                Elevate(keeper, ride.Motion.Altitude, true);
+                Elevate(beast, ride.Motion.Altitude);
+            }
+            if (now >= ride.NextAid && keeper.has_attack_target)
+            {
+                ride.NextAid = now + .3;
+                assists.Add((keeper, beast));
+            }
             beast.stopMovement();
             beast.skipBehaviour();
             beast.setCurrentTile(keeper.current_tile);
@@ -313,6 +401,8 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
             else e.RemoveComponent<Riding>();
         }
         ended.Clear();
+        foreach (var pair in assists) CompanionAction.Assist(pair.Driver, pair.Animal, now);
+        assists.Clear();
     }
 
     /// <summary>沿冲势的第一次近身武器接触消耗距离积累。转弯、停住、受控或离地都不能蓄力。</summary>

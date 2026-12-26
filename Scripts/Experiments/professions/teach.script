@@ -1,0 +1,4 @@
+    var art=(Entity)Invoke("Combat.SkillV4.LearnedSpellV4Abilities","CreateLearnable","v4.fireball",beast,false);
+    Check(SkillOwnershipService.Learn(beast.GetExtend(),art)==SkillOwnershipResult.Added,"妖兽习得术式");
+    var pupil=beast.GetExtend();
+    YaoResourceService.Set(pupil,ref pupil.GetCultisys<Yao>(),YaoResourceService.ResolveMaximum(pupil));

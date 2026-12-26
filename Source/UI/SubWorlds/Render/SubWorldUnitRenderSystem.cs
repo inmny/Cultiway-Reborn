@@ -150,7 +150,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (source != null && body != null && companions.Contains(body.Ride.Companion) &&
                     runtime.Combat.Scene.FindPerson(body.Ride.Companion)?.Person is { } animal)
                 {
-                    Vector2? hand = body.Weapon == null ? null : (Vector2)(Project(body.Weapon.Hand) - centre);
+                    Vector2? hand = body.Weapon == null ? null : (Vector2)(Project(body.Weapon.Hand) - centre) - Vector2.up * body.Ride.Clearance;
                     pair = MountedArt.Compose(source, animal, sprite, nativeFrame, animal.calculateMainSprite(),
                         body.Ride, runtime.Combat.Scene.Time, right, pose, body.Motion == ActorActionId.Meditate, hand);
                 }
@@ -158,6 +158,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 Color color = body == null ? Color.white : now - body.LastHit < .13 ? new Color32(255, 132, 104, 255) :
                     now - body.LastHeal < .2 ? new Color32(175, 255, 177, 255) : body.Has("poison", now) ?
                         new Color32(185, 235, 128, 255) : body.Has("slow", now) ? new Color32(150, 218, 255, 255) : Color.white;
+                if (pair.Sprite != null) centre.y += body.Ride.Motion.Altitude;
                 if (pair.Sprite != null) Draw(pair.Sprite, centre, new Vector2(sign * size, size), 0, color);
                 else Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
                 var item = source?.getWeapon()?.getAsset();

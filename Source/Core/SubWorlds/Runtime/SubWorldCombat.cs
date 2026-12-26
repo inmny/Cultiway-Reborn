@@ -83,7 +83,10 @@ internal sealed class SubWorldCombat : IFlightSurface
         /// <summary>仅在本场有效的同行和移动记录，随战场销毁。</summary>
         internal Content.Riding Ride;
         /// <summary>本场上一次确认的承托位置，离开或受控时当场作废。</summary>
-        internal Vector3 SupportOffset => Ride.Offset(Ride.Contact, Height);
+        internal Vector3 SupportOffset => Driver is { Alive: true } driver && driver.Ride.Companion == Person?.data?.id
+            ? Vector3.forward * driver.Ride.Clearance : Ride.Offset(Ride.Contact, Height);
+        /// <summary>只在同场骑乘期间借用驾驶者的离地高度，前后两具身体各自受击。</summary>
+        internal Fighter Driver;
 
         internal bool Allied(Fighter other)
         {
@@ -109,8 +112,11 @@ internal sealed class SubWorldCombat : IFlightSurface
             Leaving?.Invoke();
             Leaving = null;
         }
-        internal bool Afflicted(double now) => Person?.data != null && CombatControl.Incapacitated(Person) ||
-            Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now) ||
+        internal bool Afflicted(double now) => LostSupport(now) || Person?.data != null && CombatControl.Incapacitated(Person) ||
+            Has("stagger", now) || Has("bound", now);
+
+        /// <summary>定身限制移动，踉跄打断动作，只有重控才强制离座。</summary>
+        internal bool LostSupport(double now) => Person?.data != null && CombatControl.CannotHoldOn(Person) || Has("time", now) || Has("sleeping", now) ||
             Has("stunned", now) || Has("frozen", now) || Has("petrified", now);
         internal bool HasEffects(double now) => statuses.Values.Any(s => !s.Removed && s.Until > now);
         internal bool PendingPulse(double now) => statuses.Values.Any(s => s.Damage > 0 && s.Next <= s.Until && s.Until >= now);

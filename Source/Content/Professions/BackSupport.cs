@@ -7,10 +7,25 @@ using UnityEngine;
 namespace Cultiway.Content;
 
 /// <summary>承托面的尺寸来自身体自然帧，使用地面格为单位。只有选取身体时读取原图。</summary>
-internal readonly struct BackSupport(float height, float span, float width, float step)
+internal readonly struct BackSupport(float height, float span, float width, float step, SeatTrack track = null, float pixel = 0)
 {
     /// <summary>背高、可坐长度、躯干厚度和一步的距离。</summary>
     internal readonly float Height = height, Span = span, Width = width, Step = step;
+    /// <summary>有活动脊背或多个座位时以制作表为准。</summary>
+    internal readonly SeatTrack Track = track;
+    internal readonly float Pixel = pixel;
+
+    /// <summary>乘客数量不含驭者。</summary>
+    internal int Capacity => Track == null ? 0 : (Track.Frames[0].Length - 4) / 2;
+    /// <summary>主座与副座共享同一帧和同一背线。</summary>
+    internal Vector2 Seat(int frame, int passenger = -1)
+    {
+        if (Track == null) return new Vector2(0, Height);
+        var row = Track.Frames[frame];
+        int i = passenger < 0 ? 0 : 4 + 2 * passenger;
+        return new Vector2(row[i] - row[0], row[2] - row[i + 1]) * Pixel;
+    }
+
     /// <summary>同一原图只测量一次。换世界时与姿态画布一起回收。</summary>
     private static readonly Dictionary<Sprite, Profile> profiles = new();
 
@@ -64,8 +79,16 @@ internal readonly struct BackSupport(float height, float span, float width, floa
         var frames = beast.animation_container?.idle?.frames;
         if (frames == null || frames.Length == 0 || frames[0] == null) return false;
         var image = frames[0];
-        var back = Measure(beast, image);
         float pixel = beast.actor_scale / image.pixelsPerUnit;
+        if (SeatTrack.Read(beast) is { } track)
+        {
+            if (!track.Matches(beast.animation_container) || track.Span * pixel < keeper.actor_scale * 2.5f) return false;
+            int[] row = track.Frames[0];
+            support = new BackSupport((row[2] - row[1]) * pixel, track.Span * pixel, track.Depth * pixel,
+                image.rect.width * pixel * .6f, track, pixel);
+            return true;
+        }
+        var back = Measure(beast, image);
         float rise = (back.Top - image.pivot.y) * pixel;
         float run = back.Length * pixel;
         float deep = back.Depth * pixel;
@@ -75,7 +98,7 @@ internal readonly struct BackSupport(float height, float span, float width, floa
     }
 
     /// <summary>世界退出后不保留原图引用。</summary>
-    internal static void Clear() => profiles.Clear();
+    internal static void Clear() { profiles.Clear(); SeatTrack.Clear(); }
 }
 
 /// <summary>给定在场时间和已经提交的运动，求骑手骨盆和重心。离屏战斗不访问贴图。</summary>

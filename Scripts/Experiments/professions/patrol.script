@@ -1,0 +1,32 @@
+    //__ENTRANCE__
+    var bounds=(Rect)Call(worlds,"WorldBounds",id);
+    MoveCamera.instance.focusOn(bounds.center);
+    void Focus()=>Aim(bounds.center.x,bounds.center.y+1.25f,3.85f);
+    Focus();
+    await Frames(8);
+    Check((bool)Invoke("RidingSystem","Follow",scene,pet),"同场重建骑乘");
+    Check(Component(owner.E,"Riding")==null,"入界后主图仍在同行");
+    var parked=rider.current_position;
+    Mark("洞天重聚","洞天重新落位 · 守卫短暂定身，法师同场");
+    double ready=Time.realtimeSinceStartupAsDouble+1.5;
+    await Game.WaitUntil(()=>{Focus();return Time.realtimeSinceStartupAsDouble>=ready;},200);
+    Mark("场内协同","预置敌意和坐骑所学妖术 · 两者自行选择战斗动作");
+    Call(time,"SetPaused",false);
+    Config.paused=false;
+    float peak=0;
+    int casts=0,hp=enemy.getHealth(),low=hp;
+    double until=(double)Read(time,"LocalTime")+6;
+    await Game.WaitUntil(()=>{
+        Focus();
+        var ride=Read(from,"Ride");
+        peak=Math.Max(peak,(float)Read(Read(ride,"Motion"),"Altitude"));
+        casts=Math.Max(casts,(int)Read(ride,"Spells"));
+        low=Math.Min(low,enemy.getHealth());
+        return !enemy.isAlive() || (double)Read(time,"LocalTime")>=until;
+    },1000);
+    Config.paused=true;
+    Check((parked-rider.current_position).sqrMagnitude<.01f,"主图位置变化");
+    Mark("本地战况","离地最高 "+peak.ToString("0.0")+" 格 · 坐骑施法 "+casts+" 次 · 主图停放位置未变");
+    Check(peak>0 && casts>0 && hp>low,"洞天协同 "+peak+" "+casts+" "+hp+" "+low);
+    ready=Time.realtimeSinceStartupAsDouble+2.1;
+    await Game.WaitUntil(()=>{Focus();return Time.realtimeSinceStartupAsDouble>=ready;},200);

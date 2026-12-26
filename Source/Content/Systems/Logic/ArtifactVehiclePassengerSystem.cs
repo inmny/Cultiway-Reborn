@@ -29,8 +29,11 @@ public sealed class ArtifactVehiclePassengerSystem : QuerySystem<ActorBinder, Ar
 
             Actor driver = driverBinder.Actor;
             if (driver == null || !driver.isAlive() ||
-                !driver.data.hasFlag(ContentActorDataKeys.IsFlying_flag) ||
-                driver.GetExtend().E.GetRelations<ArtifactVehicleRelation>().Length == 0)
+                ModClass.I.SubWorldManager.IsAway(actor) || ModClass.I.SubWorldManager.IsAway(driver) ||
+                (passenger.riding ? actor.under_forces || actor.is_unconscious || actor.kingdom != driver.kingdom ||
+                    !passenger.driver.TryGetComponent(out Riding ride) || passenger.seat_index >= ride.Back.Capacity :
+                    !driver.data.hasFlag(ContentActorDataKeys.IsFlying_flag) ||
+                    passenger.driver.GetRelations<ArtifactVehicleRelation>().Length == 0))
             {
                 disembark.Add(entity);
                 return;

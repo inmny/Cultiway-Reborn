@@ -112,6 +112,7 @@ internal static class PatchAboutFly
             goal.Type.block || goal.Type.lava || goal.isOnFire() && !actor.isImmuneToFire())
             return MovementMethod.Walk;
 
+        if (actor.GetExtend().HasComponent<Riding>()) return MovementMethod.Walk;
         if (actor.GetExtend().TryGetComponent(out Xian xian) && xian.CurrLevel >= XianSetting.TransportLevel)
             return MovementMethod.Transport;
         return CanStartCultiwayFlight(actor) ? MovementMethod.Flight : MovementMethod.Walk;
@@ -120,6 +121,8 @@ internal static class PatchAboutFly
     public static bool CanStartCultiwayFlight(Actor actor)
     {
         if (actor == null || !actor.isAlive()) return false;
+        if (RidingSystem.HoldsHeight(actor) || actor.TryGetExtend(out var person) &&
+            (person.HasComponent<Riding>() || person.HasComponent<ArtifactVehiclePassenger>())) return false;
         if (ArtifactVehicleService.TryResolve(actor, out _)) return true;
         var ae = actor.GetExtend();
         if (!ae.TryGetComponent(out Xian xian)) return false;
@@ -185,6 +188,7 @@ internal static class PatchAboutFly
     /// <param name="elapsed">本次人物更新经过的世界秒数。</param>
     private static bool HandleSpecialFall(Actor actor, float elapsed)
     {
+        if (!actor.under_forces && RidingSystem.HoldsHeight(actor)) return true;
         if (!actor.under_forces && Combat.CombatFlight.Active(actor)) return true;
         if (!actor.under_forces && ActorActionControl.ControlsHeight(actor.id) ||
             Cultiway.Content.Skills.ConstructedActorImpulse.UpdateSurface(actor) ||

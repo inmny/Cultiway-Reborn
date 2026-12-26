@@ -7,6 +7,16 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "balance-horse": ("战马 · 稳身与落马", [(0, .70)], 3),
+    "tandem-ox-bite": ("牛 · 合击", [(0, .65)]),
+    "tandem-tiger-bite": ("白虎 · 扑击", [(0, .62)]),
+    "tandem-horse": ("灵马 · 骑射", [(0, .79)]),
+    "tandem-eagle": ("鹰 · 迎击", [(0, .8)]),
+    "tandem-wyvern": ("飞龙 · 空战", [(0, 1)]),
+    "tandem-dragon": ("青龙 · 协同", [(0, .96)]),
+    "voyage-dragon": ("青龙 · 双人御龙", [(0, .99)]),
+    "voyage-shell": ("玄武 · 双人浮渡", [(0, .77)]),
+    "patrol-eagle": ("鹰 · 洞天", [(0, .8), (1, .94)]),
     "ride-ox": ("牛 · 乘坐", [(0, .52)]),
     "ride-horse": ("马 · 乘坐", [(0, .52)]),
     "ride-tiger": ("白虎 · 乘坐", [(0, .52)]),
@@ -88,7 +98,7 @@ def shot(folder, name, work):
         segment(a, b)
         if i in replay:
             segment(a, b, 2)
-            note(b + offset, 2*b - a + offset, "动作回放", "半速回看  ·  蓄势、出手与收势")
+            note(b + offset, 2*b - a + offset, "动作回放", "半速回看  ·  " + title)
             offset += b - a
 
     (work / "text.ass").write_text(style + "".join(captions))
@@ -140,6 +150,13 @@ if __name__ == "__main__":
             ("04-洞天骑战", "inside"),
         ]
         collection = "骑乘与骑战-实机合集"
+    if "--sky" in sys.argv[3:]:
+        groups = [
+            ("01-并肩作战", "tandem-tiger-bite tandem-ox-bite tandem-horse duel-horse balance-horse"),
+            ("02-飞行骑战", "tandem-eagle tandem-wyvern patrol-eagle"),
+            ("03-双人御龙与浮渡", "voyage-dragon tandem-dragon voyage-shell"),
+        ]
+        collection = "骑乘协同与御龙-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

@@ -21,13 +21,13 @@
     Check((bool)Bond("TryBind",rider,beast),"契约 "+species+" "+beast.isSapient()+" "+beast.GetExtend().GetPowerLevel());
     rider.attack_timer=999;
     beast.attack_timer=999;
-    float track=.7f,zoom=2.8f;
+    float track=.7f,zoom=2.8f,rise=.74f;
     Clean();
     // 不把脚本授阶的全屏天地异象叠在乘坐动作上。
     var events=AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null);
     ((IList)Read(events,"Signs")).Clear();
-    if ("__CASE__".IndexOf("duel-",StringComparison.Ordinal)!=0) Freeze(beast);
-    void Focus()=>Aim(rider.current_position.x+track,rider.current_position.y+.74f,zoom);
+    if ("__CASE__".StartsWith("ride-") || "__CASE__".StartsWith("casting-") || "__CASE__".StartsWith("fight-")) Freeze(beast);
+    void Focus()=>Aim(rider.current_position.x+track,rider.current_position.y+rise+rider.position_height*.68f,zoom);
     async Task RunFor(double sec)
     {
         Config.paused=false;
