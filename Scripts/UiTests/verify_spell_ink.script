@@ -28,7 +28,10 @@ var report = new List<string>();
 var time = World.world.getCurWorldTime();
 var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
 int before = live.Count;
-foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath", "v4.fireball", "v4.fivefold_ray" })
+var motionCases = new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath",
+    "v4.fireball", "v4.fivefold_ray", "v4.bent_volt", "v4.crawling_bolt" };
+var statusCases = new[] { "v4.thunder_knock", "v4.tailwind" };
+foreach (string id in motionCases.Concat(statusCases))
 {
     // 同时开两个局部场地，分别开启和关闭画面。每一步都查施放与受力，检查跨场误投。
     var recipe = (SpellRecipe)Read(catalog[id], "Item2");
@@ -54,7 +57,10 @@ foreach (string id in new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.light
     }
     if (!(bool)Read(first, "Finished") || !(bool)Read(second, "Finished") || !(bool)Read(first, "Painted") ||
         (int)Read(a, "Released") < 1) throw new Exception(id + " 未完成");
-    if ((int)Read(a, "HealthLost") + (int)Read(a, "Moves") + (int)Read(a, "Intercepts") == 0)
+    bool acted = statusCases.Contains(id)
+        ? ((SpellEventKind)Read(first, "Events") & SpellEventKind.StatusApplied) != 0
+        : (int)Read(a, "HealthLost") + (int)Read(a, "Moves") + (int)Read(a, "Intercepts") > 0;
+    if (!acted)
         throw new Exception(id + " 未产生作用");
     if (((IList)Read(Ink(a), "results")).Count == 0 || ((IList)Read(Ink(b), "results")).Count != 0)
         throw new Exception(id + " 开关没有隔离画面");

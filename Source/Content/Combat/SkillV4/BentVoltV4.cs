@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.BentVoltCast;
 
@@ -26,7 +27,7 @@ internal static class BentVoltV4
 
     private static Vector3 FromShoulder(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .50f;
 
-    private sealed class BentShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class BentShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IInkBody
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             UpdateLaunch(cast, part);
@@ -77,21 +78,21 @@ internal static class BentVoltV4
         {
             if (brush is not WorldSpellBrush world || (result.Kind & Stops) == 0) return;
             BentArt art = Art(world, frame.Seed);
-            BentVoltDrawing drawing = art.Use(frame);
-            Ending ending = result.Kind == SpellEventKind.Actor ? Ending.Enemy :
-                result.Kind == SpellEventKind.Obstacle ? Ending.Blocked : Ending.Empty;
-            Vector3 point = result.Point;
-            Vector2 direction = result.DirectionOr(frame.Forward);
-            float fade = frame.DetailScale > 1f ? BentVoltDrawing.GrandFade : Fade;
-            world.KeepArt(frame.Seed, fade, age =>
-                drawing.Finish(art.Path, art.Distance, point, direction, art.Distance / Speed, age, ending));
+            SpellFrame stopped = frame;
+            float fade = Fade + .48f * InkPatterns.Expansion(frame.DetailScale);
+            world.KeepArt(frame.Seed, fade, age => art.Trail(art.Path, art.Distance, stopped, age, fade));
+            if (result.Kind == SpellEventKind.Arrived) return;
+            Vector2 head = InkPose.Project(art.Path.At(art.Distance));
+            Vector2 point = InkPose.Project(result.Point);
+            world.After(InkPatterns.Discharge, new(head, point - head, default, 0, 0, frame.DetailScale,
+                world.Seed + frame.Seed), Pigment.Arc, .14f);
         }
 
         private static BentArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new BentArt(root, world.Cast));
+            world.UseArt(index, _ => new BentArt(world.Cast));
     }
 
-    private sealed class BentArt(Transform root, WorldSpellCast owner) : IDisposable
+    private sealed class BentArt(WorldSpellCast owner) : IDisposable
     {
         internal SpellInstance Part;
         internal readonly BentVoltPath Path = new();
@@ -102,9 +103,6 @@ internal static class BentVoltV4
         private readonly Dictionary<long, AbilityCapsule> before = new();
         private readonly ConstructionWorldScope scope = owner.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(owner.WorldAbility, tile)) : null;
-        private BentVoltDrawing drawing;
-        private float visual;
-
         internal bool NativePath => !Part.IsFollowUp && Part.Recipe.Origin == (OriginRule)FromShoulder &&
             Part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still;
 
@@ -193,31 +191,56 @@ internal static class BentVoltV4
                 limit = Mathf.Lerp(line.Marks[leg], line.Marks[leg + 1], block.Fraction);
                 break;
             }
-            Use(frame).Preview(line, limit, frame.Progress);
+            // 挡点之前的地面折线只作预告，放电从实际出手位置开始。
+            var floor = cast.Visuals.BehindActors;
+            for (int i = 0; i < BentVoltPath.LegCount && line.Marks[i] < limit; i++)
+            {
+                Vector2 start = line.Knots[i], end = line.At(Mathf.Min(limit, line.Marks[i + 1]));
+                floor.Line(start, end, .14f, Pigment.Arc.Edge, .64f);
+                floor.Line(start, Vector2.Lerp(start, end, Mathf.Clamp01(frame.Progress * 4 - i)),
+                    .08f, Pigment.Arc.Lit, .85f);
+            }
+            floor.Disc((Vector2)line.At(limit), Vector2.one * .11f, Pigment.Arc.Core, frame.Progress);
         }
 
         internal void Draw(in SpellFrame frame)
         {
-            if (Placed) Use(frame).Travel(Path, Distance, Mathf.Max(0f, frame.LandedAge));
+            if (Placed) Trail(Path, Distance, frame, 0, Fade);
             else
             {
                 preview.Set(frame.Position - (Vector3)(frame.Forward * .63f), frame.Forward, .63f);
-                Use(frame).Travel(preview, preview.Length, frame.Age);
+                Trail(preview, preview.Length, frame, 0, Fade);
             }
         }
 
-        internal BentVoltDrawing Use(in SpellFrame frame)
+        /// <summary>沿已走过的折段逐段退光，前端始终停在真实拐点或接触前沿。</summary>
+        /// <param name="path">实际折线。</param>
+        /// <param name="distance">已走路程。</param>
+        /// <param name="frame">本拍尺寸和种子。</param>
+        /// <param name="after">停止后经过的时间。</param>
+        /// <param name="life">最后一段电弧的寿命。</param>
+        internal void Trail(BentVoltPath path, float distance, in SpellFrame frame, float after, float life)
         {
+            var world = owner.Visuals;
             float scale = frame.DetailScale;
-            if (drawing == null || Mathf.Abs(scale - visual) > .025f)
+            float time = distance / Speed + after;
+            for (int i = 0; i < BentVoltPath.LegCount && path.Marks[i] < distance; i++)
             {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new BentVoltDrawing(root, new SpellAppearance(scale, 0f));
+                float end = Mathf.Min(distance, path.Marks[i + 1]);
+                float phase = after / life + (distance - end) / (3.7f + 4 * InkPatterns.Expansion(scale));
+                if (phase >= 1) continue;
+                Vector2 start = InkPose.Project(path.Knots[i]);
+                world.Paint(InkPatterns.Discharge, new(start, InkPose.Project(path.At(end)) - start, default,
+                    time, phase, scale, world.Seed + frame.Seed + i), Pigment.Arc, 1.8f);
             }
-            return drawing;
+            if (after > 0 || distance <= 0) return;
+            Vector3 tip = path.At(distance);
+            Vector3 tail = path.At(Mathf.Max(0, distance - .36f));
+            world.Line(tail, tip, .33f, Pigment.Arc.Mid);
+            world.Line(tail, tip, .18f, Pigment.Arc.Core);
+            world.Disc(tip, Vector2.one * .14f, Pigment.Arc.Core);
         }
 
-        public void Dispose() => drawing?.Dispose();
+        public void Dispose() { }
     }
 }

@@ -49,13 +49,20 @@ internal static class TailwindCast
     /// <summary>接续在脚风收完后仍可等一小段时间，让实际步伐赶上。</summary>
     internal const float FollowupWindow = .85f;
 
-    internal static void ReadStep(Actor actor, float time, ref Vector2 previousFoot, ref Vector2 stepDirection,
+    /// <summary>主图与局部场地共用步向记忆，强制位移不拉出疾行尾风。</summary>
+    /// <param name="foot">本场实际脚点。</param>
+    /// <param name="forced">是否处于外力移动中。</param>
+    /// <param name="time">本场经过秒数。</param>
+    /// <param name="previousFoot">上次脚点。</param>
+    /// <param name="stepDirection">最近步向。</param>
+    /// <param name="stepAt">最近一步的时刻。</param>
+    /// <param name="stepDistance">同向累计步长。</param>
+    internal static void ReadStep(Vector2 foot, bool forced, float time, ref Vector2 previousFoot, ref Vector2 stepDirection,
         ref float stepAt, ref float stepDistance)
     {
-        Vector2 foot = actor.current_position;
         Vector2 step = foot - previousFoot;
         previousFoot = foot;
-        if (step.sqrMagnitude < .000001f || actor.under_forces) return;
+        if (step.sqrMagnitude < .000001f || forced) return;
 
         Vector2 direction = step.normalized;
         if (time - stepAt >= StepMemory || Vector2.Dot(stepDirection, direction) < .5f)

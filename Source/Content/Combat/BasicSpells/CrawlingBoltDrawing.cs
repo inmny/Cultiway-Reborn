@@ -1,29 +1,24 @@
-using System;
 using System.Collections.Generic;
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.Visuals.Forms;
-using PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.CrawlingBoltCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal static partial class CrawlingBoltCast
-{
-    private const float Recovery = .16f;
-
-}
-
-internal sealed partial class CrawlingBoltDrawing : IDisposable
+/// <summary>地表负责真实宽度和地格裁切，游弧跟随同一段已扫过的路线。</summary>
+internal sealed class CrawlingBoltDrawing : IDisposable
 {
     /// <summary>每格十二像素，画布能容纳完整路线和脚边的小亮点。</summary>
-    private const int Density = 12;
+    private const float Density = WorldSpellBrush.Density;
     private readonly int canvasSize;
 
-    /// <summary>短促压亮、脚边触点回暗和施术者回正的世界秒数。</summary>
-    internal const float FlashLife = .092f, GrandTrailLife = 1.16f, GrandFlashLife = .28f;
+    /// <summary>放大时让已走过的电路多留几拍。</summary>
+    /// <param name="scale">本拍的尺寸倍率。</param>
+    internal static float Trail(float scale) => TrailLife + .52f * InkPatterns.Expansion(scale);
 
     /// <summary>地面画布及其左下世界坐标。真实接触闪光也留在这一层。</summary>
     private readonly PixelWorldCanvas canvas;
@@ -31,21 +26,16 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
     private readonly List<Vector2> strokeData = new();
     private Rect strokeBounds;
     private readonly Func<Vector2, bool> open;
-    private readonly SpellAppearance appearance;
     private readonly int seed;
-    private bool Grand => appearance.Target > 1f;
 
     /// <summary>沿用原版地表画层的顺序，由人物和地形遮住其背后的线光。</summary>
-    internal CrawlingBoltDrawing(Transform root, Func<Vector2, bool> open, int seed, float reachScale,
-        SpellAppearance appearance)
+    internal CrawlingBoltDrawing(Transform root, Func<Vector2, bool> open, int seed, float reachScale)
     {
         this.open = open;
         this.seed = seed;
-        this.appearance = appearance;
-        canvasSize = Grand ? 264 : reachScale > 1f ? 180 : 104;
+        canvasSize = CeilToInt(CrawlingBoltCast.Range * Max(1f, reachScale) * Density * .5f + 16) * 2;
         canvas = new PixelWorldCanvas(root, "流雷 · 贴地折线", RenderSortingLayerNames.Objects_4,
             -108, canvasSize, canvasSize, Density);
-        if (Grand) CreateGrandDrawing(root);
     }
 
     /// <summary>把画布贴在原版地图像素格上，避免前沿移动时整张画布跟着抖。</summary>
@@ -58,12 +48,12 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
     }
 
     /// <summary>只重画已经走过的折段，从压亮的新线过渡到断开的旧折点。</summary>
-    internal void Draw(CrawlingBoltPath path, Vector2 origin, Vector2 forward, float time, float stopAt,
+    internal void Draw(WorldSpellBrush brush, CrawlingBoltPath path, Vector2 origin, Vector2 forward, float time, float headAt,
         bool released, IReadOnlyList<(Vector3 Point, Vector2 Direction, float At, bool Hurt)> flashes,
-        float height = 0f)
+        float scale, float height)
     {
-        float trailLife = Grand ? GrandTrailLife : TrailLife;
-        float flashLife = Grand ? GrandFlashLife : FlashLife;
+        float trailLife = Trail(scale);
+        float flashLife = .092f + .14f * InkPatterns.Expansion(scale);
         canvas.Clear();
         strokeData.Clear();
         if (!released)
@@ -76,7 +66,6 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
         }
         else
         {
-            float headAt = stopAt < 0f ? time : stopAt;
             PlaceDrawing(path.Centre);
             for (int index = 0; index < CrawlingBoltPath.Segments; index++)
             {
@@ -87,6 +76,8 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
                 var first = path.Sample(index, from);
                 var last = path.Sample(index, to);
                 PaintStroke(first.Point, last.Point, first.Width, last.Width, index, from, to, knotStart, knotEnd);
+                brush.Paint(InkPatterns.Discharge, new(first.Point, last.Point - first.Point, default,
+                    time, Clamp01((time - to) / trailLife), scale, seed + index, behind: true), Pigment.Arc, 1.8f);
             }
             foreach (var flash in flashes)
             {
@@ -105,7 +96,6 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
                 new Vector4(trailLife, flashLife), data: strokeData);
         }
         canvas.Publish();
-        if (Grand && released) DrawGrand(path, time, stopAt, flashes);
     }
 
     /// <summary>逐像素铺开两端圆、沿路变宽的色带，光外缘使用与扫掠相同的半宽。</summary>
@@ -143,10 +133,5 @@ internal sealed partial class CrawlingBoltDrawing : IDisposable
         strokeData.Add(new Vector2(index, 0f));
     }
 
-    public void Dispose()
-    {
-        canvas.Dispose();
-        trench?.Dispose();
-        ridge?.Dispose();
-    }
+    public void Dispose() => canvas.Dispose();
 }

@@ -1,9 +1,8 @@
 using System;
-using System.Collections;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Spells;
-using Friflo.Engine.ECS;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.TailwindCast;
 
@@ -70,7 +69,7 @@ internal static class TailwindV4
         });
     }
 
-    private sealed class WindShape : SpellShape, ISceneLaunch
+    private sealed class WindShape : SpellShape, ISceneLaunch, IInkBody
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -98,57 +97,57 @@ internal static class TailwindV4
             Vector3 point = result.Point;
             SpellFrame stopped = frame;
             WindArt art = Art(world, frame.Seed);
-            if (identity != null) art.Start(receiver, point);
-            float duration = !applied ? EmptyTime : frame.Size.z > 1f ? TailwindDrawing.GrandWakeTime : ReleaseTime;
+            if (applied) art.Start(point);
+            float duration = !applied ? EmptyTime : ReleaseTime + .23f + .98f * InkPatterns.Expansion(frame.Size.z);
             world.KeepArt(frame.Seed, duration, age =>
             {
                 Actor body = identity != null && receiver.data == identity && receiver.isAlive() ? receiver : null;
-                art.Draw(stopped, body, local is { Alive: true } ? local.Foot : point, GatherTime + age, age, applied);
+                if (applied && body == null && local is not { Alive: true }) return;
+                Vector3 foot = body != null ? SpatialActorPose.Foot(body) : local is { Alive: true } ? local.Foot : point;
+                art.Draw(stopped, foot, age, age / duration, applied, body?.under_forces == true || foot.z > .01f);
             });
         }
 
         private static void DrawAt(in SpellFrame frame, ISpellBrush brush, float time)
         {
             if (brush is not WorldSpellBrush world) return;
-            Actor caster = world.Cast.Local == null ? world.Cast.Caster : null;
-            Actor body = (world.Cast.Foot - frame.Position).sqrMagnitude < .04f ? caster : null;
-            Art(world, frame.Seed).Draw(frame, body, frame.Position, time, 0f, false);
+            Art(world, frame.Seed).Draw(frame, frame.Position, time, 0, false, false);
         }
 
-        private static WindArt Art(WorldSpellBrush world, int index) => world.UseArt(index, root => new WindArt(root));
+        private static WindArt Art(WorldSpellBrush world, int index) => world.UseArt(index, _ => new WindArt(world));
     }
 
-    private sealed class WindArt(Transform root) : IDisposable
+    /// <summary>本次受术者的脚步，由所属场地读取。画笔只接收已经确认的位移。</summary>
+    private sealed class WindArt(WorldSpellBrush world) : IDisposable
     {
-        private TailwindDrawing drawing;
-        private float size, bodyHeight, stepAt = -1f, stepDistance;
-        private bool right;
+        /// <summary>最近一段同向步伐的时点和距离。</summary>
+        private float stepAt = -1f, stepDistance;
+        /// <summary>上一拍脚点和当前步向。</summary>
         private Vector2 previous, stepDirection;
 
-        internal void Start(Actor actor, Vector2 foot)
+        /// <summary>从实际受术处开始，转施不连回施术者。</summary>
+        /// <param name="foot">接触时的脚点。</param>
+        internal void Start(Vector2 foot) => previous = foot;
+
+        /// <summary>聚风时收小风圈，成功后按步向舒展，空收时只退去原有气流。</summary>
+        /// <param name="frame">本次施放的尺寸和种子。</param>
+        /// <param name="point">受术位置。</param>
+        /// <param name="time">当前阶段时间。</param>
+        /// <param name="phase">收势比例。</param>
+        /// <param name="applied">是否确认加速。</param>
+        /// <param name="forced">是否脱离正常脚步。</param>
+        internal void Draw(in SpellFrame frame, Vector3 point, float time, float phase, bool applied, bool forced)
         {
-            previous = foot;
-            right = actor.flip;
+            if (applied) ReadStep(point, forced, time, ref previous, ref stepDirection, ref stepAt, ref stepDistance);
+            float step = 1 - Mathf.InverseLerp(.025f, StepMemory, time - stepAt);
+            float scale = frame.Size.z;
+            float radius = applied ? 1.15f + 2.65f * InkPatterns.Expansion(scale) :
+                Mathf.Lerp(1.35f, .85f, time / GatherTime);
+            world.Paint(InkPatterns.Slipstream, new(InkPose.Project(point), Vector2.right * radius,
+                Vector2.up * (radius * .4f), time, phase, scale, world.Seed + frame.Seed,
+                stepDirection * (stepDistance * step)), SpellSkin.For(SpellV4Decorations.Wind).Color, 2);
         }
 
-        internal void Draw(in SpellFrame frame, Actor model, Vector3 point, float time, float age, bool applied)
-        {
-            float height = model == null ? 1f : SpatialActorPose.Height(model);
-            if (drawing == null || Mathf.Abs(size - frame.Size.z) > .025f || Mathf.Abs(height - bodyHeight) > .025f)
-            {
-                drawing?.Dispose();
-                size = frame.Size.z;
-                bodyHeight = height;
-                right = model?.flip ?? right;
-                drawing = new TailwindDrawing(root, new SpellAppearance(size, 0f), height, right);
-            }
-            Vector3 foot = model == null ? point : SpatialActorPose.Foot(model);
-            if (model != null && applied) ReadStep(model, time, ref previous, ref stepDirection, ref stepAt, ref stepDistance);
-            drawing.DrawWind(foot, time, age, applied, stepDirection, time - stepAt, stepDistance);
-            if (applied && drawing.HasGrandWake)
-                drawing.DrawGrandWake(point, frame.Forward, age);
-        }
-
-        public void Dispose() => drawing?.Dispose();
+        public void Dispose() { }
     }
 }
