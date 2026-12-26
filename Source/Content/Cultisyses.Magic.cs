@@ -97,6 +97,13 @@ public partial class Cultisyses
             string.Format("Cultiway.CultisysTooltip.Format.Ring".Localize(), GetMaxSpellRing(level))));
         if (Preparation.Capacity(level) > 0)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Inscription", Preparation.Capacity(level).ToString()));
+        if (!string.IsNullOrEmpty(magic.core))
+            foreach (var entry in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
+            {
+                if (entry.SkillContainer.IsNull || !PersonalCore.Applies(magic, MagicSpellProfile.ResolveReadOnly(entry.SkillContainer))) continue;
+                lines.Add(new CultisysDisplayLine("Cultiway.Check.Core", Knowledge.Scholarship.SpellPage(entry.SkillContainer).Title));
+                break;
+            }
         int known = actor.E.GetRelations<MagicSpellKnowledgeRelation>().Length;
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.SpellCapacity",

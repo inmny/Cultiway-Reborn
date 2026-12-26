@@ -520,3 +520,11 @@ Cultiway.Society.Role0,成员,Member
 Cultiway.Society.Role1,教习,Tutor
 Cultiway.Society.Role2,首席,Head
 Cultiway.Society.Focus,开创所学,Founding tradition
+Cultiway.Oath.Label,誓言与意志,Oath and resolve
+Cultiway.Oath.Broken,背誓·重修 {0}/6,Atonement {0}/6
+Cultiway.Oath.Loyalty,忠诚,Loyalty
+Cultiway.Oath.Protect,守护,Protection
+Cultiway.Oath.Courage,无畏,Courage
+Cultiway.Oath.Avenge,复仇,Vengeance
+Cultiway.Oath.Conquer,征服,Conquest
+Cultiway.Check.Core,核心模型,Core model

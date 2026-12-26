@@ -288,7 +288,8 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             fighter.breath.Exercise(technique);
         }
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container),
-            technique.Cooldown * (1 - Armament.Read(caster.Base, Armament.Form) * .0015f));
+            technique.Cooldown * (caster.TryGetComponent(out Knight trained) ? PersonalCore.Tempo(trained, technique) : 1f)
+            * (1 - Armament.Read(caster.Base, Armament.Form) * .0015f));
         // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。
         var receipt = target.RuntimeData;
         receipt.Origin = origin;

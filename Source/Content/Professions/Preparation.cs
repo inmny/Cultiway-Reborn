@@ -30,7 +30,9 @@ internal static class Preparation
             double elapsed = now - other.LastUsedWorldTime;
             if (mage.level >= 3 && other.TotalCastCount > 0 && elapsed >= 0 && elapsed <= 3) circuit = true;
         }
-        int ring = MagicSpellProfile.ResolveReadOnly(skill)?.Ring ?? 0;
+        var profile = MagicSpellProfile.ResolveReadOnly(skill);
+        int ring = profile?.Ring ?? 0;
+        if (PersonalCore.Applies(mage, profile)) return -.23f - (circuit ? .08f : 0f);
         bool inscribed = rank < Capacity(mage.level) && current.TotalCastCount > 0;
         return (inscribed ? -.12f : .12f + ring * .025f) - (circuit ? .08f : 0f)
             - Armament.Read(actor.Base, Armament.Focus) * .0008f;

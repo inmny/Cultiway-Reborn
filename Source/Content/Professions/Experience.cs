@@ -21,6 +21,7 @@ internal static class Experience
             !MagicKnowledgeService.Contains(owner, skill)) return false;
         ref var note = ref owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
         note.Effective++;
+        if (owner.HasCultisys<Magic>()) PersonalCore.Observe(owner, skill, note.Effective);
         if (MagicStaffTools.HasEquippedStaff(owner.Base)) Armament.Train(owner.Base, Armament.Focus);
         note.ImprovementProgress += 1f;
         return true;

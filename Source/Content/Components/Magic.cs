@@ -12,6 +12,9 @@ public struct Magic : ICultisysComponent
     public Practice practice;
     /// <summary>所属职业组织的个人记录。</summary>
     public Fellowship school;
+    /// <summary>个人核心模型的法术族和见效次数。</summary>
+    public string core;
+    public long mastery;
 
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Magic;

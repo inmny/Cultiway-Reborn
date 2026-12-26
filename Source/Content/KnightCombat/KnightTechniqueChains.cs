@@ -213,6 +213,8 @@ internal static class KnightTechniqueChains
         if ((state.Results & decisive) == 0 && (result & decisive) != 0 &&
             state.Performer?.isAlive() == true && state.Performer.TryGetExtend(out var owner) && state.Technique != null)
         {
+            if ((result & Result.Guard) != 0 && owner.HasCultisys<Knight>())
+                owner.GetCultisys<Knight>().oath.Witness(Commitment.Duty.Protect);
             Experience.Confirm(owner, state.Technique);
             if (state.LocalVariant != null && state.Performer.getWeaponAsset() is { } weapon &&
                 ReferenceEquals(state.Performer.getWeapon(), state.Weapon))

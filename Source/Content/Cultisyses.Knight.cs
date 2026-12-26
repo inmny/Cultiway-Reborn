@@ -60,6 +60,16 @@ public partial class Cultisyses
             actor.Base.stats[BaseStatses.MaxVigor.id],
             Knight.IconPath,
             "#F3961F"));
+        if (knight.oath.Promise != Commitment.Duty.None)
+        {
+            var pledge = knight.oath;
+            var values = System.Enum.GetValues(typeof(Commitment.Duty));
+            var duties = System.Linq.Enumerable.Where(System.Linq.Enumerable.Cast<Commitment.Duty>(values),
+                x => x != Commitment.Duty.None && (pledge.Promise & x) != 0);
+            lines.Add(new CultisysDisplayLine("Cultiway.Oath.Label", pledge.Broken
+                ? string.Format("Cultiway.Oath.Broken".Localize(), pledge.Reparation)
+                : string.Join(" · ", System.Linq.Enumerable.Select(duties, x => ("Cultiway.Oath." + x).Localize())) + $" {pledge.Resolve}/12"));
+        }
         if (knight.confidence > 0 && KnightCombat.KnightTechniqueCatalog.TryGet(knight.signature, out var signature))
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Signature", signature.ResolveName()));
         if (knight.breath.Exercises > 0)
