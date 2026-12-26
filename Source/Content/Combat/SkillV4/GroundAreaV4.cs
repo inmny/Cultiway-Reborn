@@ -321,8 +321,7 @@ internal static class GroundAreaV4
         {
             if (brush is not WorldSpellBrush world) return;
             if ((style, result.Kind) is (GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud, SpellEventKind.StatusApplied) or
-                (GroundSurfaceStyle.Spring, SpellEventKind.Healed) or
-                (GroundSurfaceStyle.Ember or GroundSurfaceStyle.Lightning, SpellEventKind.Damage or SpellEventKind.Blocked))
+                (GroundSurfaceStyle.Spring, SpellEventKind.Healed))
                 world.GroundSurface(style).NoteHit(result, world.Clock);
             if (style == GroundSurfaceStyle.Poison && result.Kind == SpellEventKind.StatusApplied &&
                 world.Ground(frame.Seed) is { } field)

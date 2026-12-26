@@ -223,7 +223,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     internal GroundSurfaceV4 GroundSurface(GroundSurfaceStyle style)
     {
         if (!ground.TryGetValue(style, out GroundSurfaceV4 surface))
-            ground.Add(style, surface = new GroundSurfaceV4(root, worldArea, Density, style));
+            ground.Add(style, surface = new GroundSurfaceV4(this, worldArea, Density, style));
         return surface;
     }
 

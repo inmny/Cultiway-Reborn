@@ -138,35 +138,12 @@ internal sealed class SpellInkBatch
     /// <summary>只有当前场地的画面可关闭，演武、主图和其它场地互不影响。</summary>
     internal bool Enabled = true;
 
-    private Vector2 centre, half;
-    private float pixels;
-    private bool measured;
+    private SpellInkView view;
     private int work, extras, omitted;
 
-    /// <summary>主线程每场每步至多读取一次相机，先按两轴和厚度剔除，再按投影像素分级。</summary>
-    internal bool InView(in InkPose p, Vector2 offset, float margin, out float detail)
-    {
-        detail = 0;
-        if (!measured)
-        {
-            measured = true;
-            var camera = World.world.camera;
-            if (camera != null && camera.orthographicSize > 0)
-            {
-                centre = camera.transform.position;
-                half = new Vector2(camera.aspect, 1) * camera.orthographicSize;
-                pixels = camera.pixelHeight / (2 * half.y);
-            }
-            else pixels = 0;
-        }
-        Vector2 d = p.At + offset - centre;
-        float x = Mathf.Abs(p.X.x) + Mathf.Abs(p.Y.x) + Mathf.Abs(p.Extrusion.x);
-        float y = Mathf.Abs(p.X.y) + Mathf.Abs(p.Y.y) + Mathf.Abs(p.Extrusion.y);
-        if (pixels <= 0 || Mathf.Abs(d.x) > half.x + x + margin || Mathf.Abs(d.y) > half.y + y + margin) return false;
-        float density = pixels * Mathf.Clamp(Mathf.Max(x, y), .35f, 1.4f);
-        detail = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 18, density));
-        return true;
-    }
+    /// <summary>本场所有笔画共用同一拍的相机。</summary>
+    internal bool InView(in InkPose p, Vector2 offset, float margin, out float detail) =>
+        view.InView(p, offset, margin, out detail);
 
     /// <summary>附加纹理按本场独立限额提交，主体、预警和已确认的接触永不走此限额。</summary>
     internal const int ExtraLimit = 64, ExtraMarks = 1536;
@@ -248,7 +225,7 @@ internal sealed class SpellInkBatch
         for (int i = 0; i < samples.Count; i++) results[i].Marks.Clear();
         density.Clear();
         textures.Clear();
-        measured = false;
+        view = default;
         work = extras = omitted = 0;
         targets.Clear();
         samples.Clear();
@@ -260,5 +237,42 @@ internal sealed class SpellInkBatch
             LastSamples = LastMarks = LastExtras = LastSkipped = Compared = 0;
         }
         else if (results.Count > 128) results.RemoveRange(128, results.Count - 128);
+    }
+}
+
+/// <summary>一场一拍内的画面范围，随本拍结束释放。独立地表也按同样规则裁减细节。</summary>
+internal struct SpellInkView
+{
+    private Vector2 centre, half;
+    private float pixels;
+    private bool measured;
+
+    /// <summary>在主线程读取一次相机，按投影范围和像素尺寸决定可见程度。</summary>
+    /// <param name="p">画面中心和三条投影轴。</param>
+    /// <param name="offset">场地在主图的偏移。</param>
+    /// <param name="margin">额外覆盖的范围。</param>
+    /// <param name="detail">本次纹理密度。</param>
+    internal bool InView(in InkPose p, Vector2 offset, float margin, out float detail)
+    {
+        detail = 0;
+        if (!measured)
+        {
+            measured = true;
+            var camera = World.world.camera;
+            if (camera != null && camera.orthographicSize > 0)
+            {
+                centre = camera.transform.position;
+                half = new Vector2(camera.aspect, 1) * camera.orthographicSize;
+                pixels = camera.pixelHeight / (2 * half.y);
+            }
+            else pixels = 0;
+        }
+        Vector2 d = p.At + offset - centre;
+        float x = Mathf.Abs(p.X.x) + Mathf.Abs(p.Y.x) + Mathf.Abs(p.Extrusion.x);
+        float y = Mathf.Abs(p.X.y) + Mathf.Abs(p.Y.y) + Mathf.Abs(p.Extrusion.y);
+        if (pixels <= 0 || Mathf.Abs(d.x) > half.x + x + margin || Mathf.Abs(d.y) > half.y + y + margin) return false;
+        float density = pixels * Mathf.Clamp(Mathf.Max(x, y), .35f, 1.4f);
+        detail = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 18, density));
+        return true;
     }
 }

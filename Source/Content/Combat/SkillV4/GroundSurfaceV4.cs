@@ -12,6 +12,8 @@ internal enum GroundSurfaceStyle { Lightning, Frost, Spring, Ember, Mud, Wet, Po
 /// <summary>同次施放的同种地面材料共用一片覆盖，纹理只显示在有效格内。</summary>
 internal sealed partial class GroundSurfaceV4 : IDisposable
 {
+    /// <summary>按所属场景裁减附加纹理，不修改实际覆盖的地格。</summary>
+    private readonly WorldSpellBrush brush;
     private readonly Rect world;
     private readonly float density;
     private readonly GroundSurfaceStyle style;
@@ -39,12 +41,13 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
     private float InnerRadius => Mathf.Min(roundInner > 0f ? roundInner + .045f : 0f,
         Mathf.Min(OuterRadii.x, OuterRadii.y) - .12f);
 
-    internal GroundSurfaceV4(Transform root, Rect world, float density, GroundSurfaceStyle style)
+    internal GroundSurfaceV4(WorldSpellBrush brush, Rect world, float density, GroundSurfaceStyle style)
     {
+        this.brush = brush;
         this.world = world;
         this.density = density;
         this.style = style;
-        canvas = new PixelWorldCanvas(root, "地面区域", RenderSortingLayerNames.Objects_4, -102,
+        canvas = new PixelWorldCanvas(brush.Root, "地面区域", RenderSortingLayerNames.Objects_4, -102,
             Mathf.RoundToInt(world.width * density), Mathf.RoundToInt(world.height * density), density);
         canvas.Place(world.center, false);
     }

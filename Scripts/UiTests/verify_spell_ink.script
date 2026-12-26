@@ -30,8 +30,9 @@ var live = (IList)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null
 int before = live.Count;
 var motionCases = new[] { "v4.return_mirror", "v4.rolling_cobble", "v4.lightning_link", "v4.flame_breath",
     "v4.fireball", "v4.fivefold_ray", "v4.bent_volt", "v4.crawling_bolt",
-    "v4.rolling_stone", "v4.frost_fan", "v4.blizzard_vortex" };
-var statusCases = new[] { "v4.thunder_knock", "v4.tailwind" };
+    "v4.rolling_stone", "v4.frost_fan", "v4.blizzard_vortex",
+    "v4.ice_lance", "v4.lob_stone", "v4.water_orb", "v4.ember_trail" };
+var statusCases = new[] { "v4.thunder_knock", "v4.tailwind", "v4.frost_bank", "v4.mud_pool" };
 foreach (string id in motionCases.Concat(statusCases))
 {
     // 同时开两个局部场地，分别开启和关闭画面。每一步都查施放与受力，检查跨场误投。

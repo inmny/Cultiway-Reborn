@@ -16,7 +16,7 @@ internal interface IOpeningInk
 }
 
 /// <summary>材质选择色阶与动态。主体、地表、身法、接触都读取该份选择。</summary>
-internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern scatter)
+internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern scatter, InkPattern strike = null, InkPattern trace = null)
 {
     /// <summary>不改变实际元素和接续条件。</summary>
     internal readonly Pigment Color = color;
@@ -24,6 +24,22 @@ internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern
     internal readonly InkPattern Texture = texture;
     /// <summary>材质受到冲击时的运动。</summary>
     internal readonly InkPattern Scatter = scatter;
+
+    /// <summary>确认命中时的材质动作，未单独指定时沿用原有散开方式。</summary>
+    internal readonly InkPattern Strike = strike ?? scatter;
+    /// <summary>短时地面痕迹。没有地面沉积的材质可以留空。</summary>
+    internal readonly InkPattern Trace = trace;
+
+    /// <summary>按触地时的地表选画法。水面受热冒汽，导电时保留电色。</summary>
+    /// <param name="material">实际来物材质。</param>
+    /// <param name="wet">触点是否有水。</param>
+    internal static (InkPattern Pattern, Pigment Color) Ground(string material, bool wet)
+    {
+        var skin = For(material);
+        if (!wet) return (skin.Trace, skin.Color);
+        if (material == Fire) return (InkPatterns.Steam, For(Ice).Color);
+        return (InkPatterns.Ripples, material == Lightning ? skin.Color : For(Water).Color);
+    }
 
     /// <summary>起手和离手使用同一色阶，单一材质沿用法体本色。</summary>
     internal static Pigment Opening(SpellRecipe recipe) =>
@@ -35,15 +51,15 @@ internal readonly struct SpellSkin(Pigment color, InkPattern texture, InkPattern
         var pigment = SpellSourceRuntime.Palette(material).Pigment;
         return material switch
         {
-            Ice => new(pigment, InkPatterns.Cleavage, InkPatterns.Shatter),
-            Water => new(pigment, InkPatterns.Current, InkPatterns.Splash),
+            Ice => new(pigment, InkPatterns.Cleavage, InkPatterns.Shatter, InkPatterns.Splinters, InkPatterns.Rime),
+            Water => new(pigment, InkPatterns.Current, InkPatterns.Splash, trace: InkPatterns.Ripples),
             Wood => new(pigment, InkPatterns.Foliage, InkPatterns.Leaves),
-            Poison => new(pigment, InkPatterns.Bubbles, InkPatterns.Splash),
-            Earth => new(pigment, InkPatterns.Grit, InkPatterns.Shatter),
+            Poison => new(pigment, InkPatterns.Bubbles, InkPatterns.Splash, trace: InkPatterns.Ripples),
+            Earth => new(pigment, InkPatterns.Grit, InkPatterns.Shatter, InkPatterns.Crushed, InkPatterns.Fracture),
             Wind => new(pigment, InkPatterns.Current, InkPatterns.Gust),
-            Metal => new(pigment, InkPatterns.Cleavage, InkPatterns.Sparks),
-            Lightning => new(Pigment.Arc, InkPatterns.Charge, InkPatterns.Sparks),
-            Fire => new(Pigment.Flame, InkPatterns.Cinders, InkPatterns.Sparks),
+            Metal => new(pigment, InkPatterns.Cleavage, InkPatterns.Sparks, trace: InkPatterns.Fracture),
+            Lightning => new(Pigment.Arc, InkPatterns.Charge, InkPatterns.Sparks, InkPatterns.Forks, InkPatterns.Fracture),
+            Fire => new(Pigment.Flame, InkPatterns.Cinders, InkPatterns.Sparks, InkPatterns.Flare, InkPatterns.Coals),
             Yin or Chaos => new(pigment, InkPatterns.Bubbles, InkPatterns.Gust),
             _ => new(pigment, InkPatterns.Charge, InkPatterns.Pulse)
         };
