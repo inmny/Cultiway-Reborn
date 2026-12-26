@@ -26,8 +26,12 @@ public sealed class FamilyFarmData
     public List<FamilyFarmPlot> Plots = new();
     /// <summary>开垦前的地表编号，空值表示裸地。</summary>
     public Dictionary<int, string> Grounds = new();
-    /// <summary>退耕地格与允许最后收获的那一株成熟作物编号。</summary>
+    /// <summary>退耕地格与允许最后收获的当前作物编号。</summary>
     public Dictionary<int, long> Retiring = new();
+    /// <summary>因建筑占地等待最后一轮收割的作物地格及其原农户。</summary>
+    public Dictionary<int, long> ConstructionCropOwners = new();
+    /// <summary>原田被建筑占用、仍在等待另行开垦的农户。</summary>
+    public HashSet<long> Relocating = new();
 
     /// <summary>验证玩家输入的田块尺寸和家庭面积上限。</summary>
     /// <param name="width">起步宽度。</param>
@@ -37,13 +41,11 @@ public sealed class FamilyFarmData
         width is >= 1 and <= 12 && height is >= 1 and <= 12 && maxArea >= width * height && maxArea <= 144;
 }
 
-/// <summary>由一个家庭或单人农户经营的完整矩形。</summary>
-public sealed class FamilyFarmPlot
+/// <summary>一块田在地图上的完整范围和村内编号。</summary>
+public class FamilyFarmRectangle
 {
     /// <summary>村内唯一田块编号。</summary>
     public int Id;
-    /// <summary>家庭编号；负数为未成家的个人编号，零为无主田。</summary>
-    public long Owner;
     /// <summary>矩形左下角横坐标。</summary>
     public int X;
     /// <summary>矩形左下角纵坐标。</summary>
@@ -61,4 +63,17 @@ public sealed class FamilyFarmPlot
         for (int y = Y; y < Y + Height; y++)
         for (int x = X; x < X + Width; x++) yield return x + y * MapBox.width;
     }
+}
+
+/// <summary>由一个家庭或单人农户经营的矩形，分割后仍记得原田范围。</summary>
+public sealed class FamilyFarmPlot : FamilyFarmRectangle
+{
+    /// <summary>家庭编号，负数为未成家的个人编号，零为无主田。</summary>
+    public long Owner;
+    /// <summary>第一次分割前的完整田块，未分割的田以自身为准。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public FamilyFarmRectangle Original;
+
+    /// <summary>检查建筑是否占用原田时使用的范围。</summary>
+    [JsonIgnore] public FamilyFarmRectangle Footprint => Original ?? this;
 }

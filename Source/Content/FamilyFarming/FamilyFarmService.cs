@@ -29,6 +29,8 @@ public static partial class FamilyFarmService
     {
         /// <summary>按距今月数分组的未来一年收成。</summary>
         internal readonly int[] Harvest = new int[12];
+        /// <summary>直接食用的收成独立估算，避免重复占用磨坊。</summary>
+        internal readonly int[] Fresh = new int[12];
         /// <summary>下次重算粮食需求的时间。</summary>
         internal double NextEstimate;
         /// <summary>上次计算时的日长。</summary>
@@ -83,13 +85,17 @@ public static partial class FamilyFarmService
         city.data.get(SaveKey, out string json, null);
         var data = json == null ? new FamilyFarmData() : JsonConvert.DeserializeObject<FamilyFarmData>(json);
         if (data == null || !FamilyFarmData.ValidSettings(data.Width, data.Height, data.MaxArea) ||
-            data.Crew == null || data.Shifts == null || data.Plots == null || data.Grounds == null || data.Retiring == null || data.NextId < 1)
+            data.Crew == null || data.Shifts == null || data.Plots == null || data.Grounds == null || data.Retiring == null || data.Relocating == null ||
+            data.ConstructionCropOwners == null || data.NextId < 1)
             throw new InvalidDataException("家庭农田存档无效。");
         state = new FarmState { City = city, Data = data };
         foreach (var plot in data.Plots)
         {
-            if (plot.Width is < 1 or > 12 || plot.Height is < 1 or > 12 || plot.X < 0 || plot.Y < 0 ||
-                plot.X + plot.Width > MapBox.width || plot.Y + plot.Height > MapBox.height)
+            var original = plot.Footprint;
+            if (original.Width is < 1 or > 12 || original.Height is < 1 or > 12 || original.X < 0 || original.Y < 0 ||
+                original.X > MapBox.width - original.Width || original.Y > MapBox.height - original.Height ||
+                plot.Width < 1 || plot.Height < 1 || plot.X < original.X || plot.Y < original.Y ||
+                plot.X > original.X + original.Width - plot.Width || plot.Y > original.Y + original.Height - plot.Height)
                 throw new InvalidDataException("家庭田块范围无效。");
             foreach (int cell in plot.Cells()) state.Land.Add(cell, plot);
         }
@@ -198,8 +204,18 @@ public static partial class FamilyFarmService
         {
             if (!VillageDutyService.IsResident(actor) || actor.city != city) continue;
             long owner = OwnerOf(actor); present.Add(owner);
-            if (owner > 0 && personalPlots.Contains(-actor.id))
-                foreach (var plot in state.Data.Plots.Where(p => p.Owner == -actor.id)) plot.Owner = owner;
+            if (owner > 0)
+            {
+                if (personalPlots.Contains(-actor.id))
+                    foreach (var plot in state.Data.Plots.Where(p => p.Owner == -actor.id)) plot.Owner = owner;
+                if (state.Data.Relocating.Remove(-actor.id))
+                {
+                    state.Data.Relocating.Add(owner);
+                    var waiting = state.Data.ConstructionCropOwners;
+                    foreach (int cell in waiting.Where(pair => pair.Value == -actor.id).Select(pair => pair.Key).ToArray())
+                        waiting[cell] = owner;
+                }
+            }
             bool farming = actor.citizen_job == CitizenJobLibrary.farmer ||
                 !actor.isWarrior() && VillageDutyService.Classify(actor) == VillageResidentKind.Worker &&
                 occupations.TryGetValue(actor.id, out string role) && role == "farmer";
@@ -207,13 +223,16 @@ public static partial class FamilyFarmService
             if (!farmers.TryGetValue(owner, out var members)) farmers.Add(owner, members = new List<Actor>());
             members.Add(actor);
         }
-        if (state.Data.Plots.Count > 0) Autonomy.PopulationRegister.IncludeOwners(city, present);
+        // 最后一块地被占用后，离屏家庭仍保有迁田资格。
+        if (state.Data.Plots.Count > 0 || state.Data.Relocating.Count > 0)
+            Autonomy.PopulationRegister.IncludeOwners(city, present);
         if (state.NextExpansion.Count > 128)
         {
             double now = World.world.getCurWorldTime();
             foreach (var pair in state.NextExpansion.Where(p => p.Value <= now).ToArray()) state.NextExpansion.Remove(pair.Key);
         }
         state.Farmers = farmers;
+        state.Data.Relocating.RemoveWhere(owner => !present.Contains(owner));
         foreach (var plot in state.Data.Plots) if (plot.Owner != 0 && !present.Contains(plot.Owner)) plot.Owner = 0;
         foreach (long owner in state.Reasons.Keys.Where(o => !present.Contains(o)).ToArray()) state.Reasons.Remove(owner);
         // 覆盖和退耕按有限田块、地格数量分批处理。

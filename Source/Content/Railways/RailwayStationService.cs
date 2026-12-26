@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ai.behaviours;
+using Cultiway.Utils;
 
 namespace Cultiway.Content.Railways;
 
@@ -14,6 +15,9 @@ internal static class RailwayStationService
     internal static readonly ConstructionCost StationCost = new(40, 20, 5, 20);
     /// <summary>当前30像素高、0.25倍缩放的车站，上下中点落在锚点上方第4格。</summary>
     private const int TrackHeightOffset = 4;
+    /// <summary>优先检查靠近城内起步点的地块。</summary>
+    private static readonly IComparer<(WorldTile Tile, int Distance)> PassengerSearchOrder =
+        Comparer<(WorldTile Tile, int Distance)>.Create((left, right) => left.Distance.CompareTo(right.Distance));
 
     /// <summary>城市本身具备建站人口、资源且没有车站。</summary>
     /// <param name="city">提出建设的城市。</param>
@@ -106,7 +110,7 @@ internal static class RailwayStationService
         var centerZone = city.getTile()?.zone;
         var footprint = new HashSet<WorldTile>();
         // 先排除原本就走不到的站口，再检查新车站占地是否会堵住通路。
-        var townReachable = ReachTown(city, footprint);
+        var townReachable = ReachTown(city);
         foreach (var zone in zones)
         {
             if (city.hasSpecialTownPlans() && !city.planAllowsToPlaceBuildingInZone(zone, centerZone)) continue;
@@ -160,38 +164,71 @@ internal static class RailwayStationService
         var candidates = footprint.SelectMany(t => t.neighbours).Distinct()
             .Where(t => t != null && !footprint.Contains(t) && (t.building == null || t.building.asset.flora) &&
                         RailTrackRoutePlanner.IsSafeGround(t) && t.top_type != TopTileTypes.TrainTrack &&
-                        t.y != anchor.y + TrackHeightOffset &&
-                        (townReachable == null || townReachable.Contains(t))).ToArray();
-        if (candidates.Length == 0) return null;
-        var reachable = city == null ? null : ReachTown(city, footprint);
-        return candidates
+                        t.y != anchor.y + TrackHeightOffset && (townReachable == null || townReachable.Contains(t)))
             .OrderByDescending(t => t.Type.road)
-            .ThenBy(t => Math.Abs(t.x - anchor.x) + Math.Abs(t.y - anchor.y)).ThenBy(t => t.tile_id)
-            .FirstOrDefault(t => reachable == null || reachable.Contains(t));
+            .ThenBy(t => TileDistance(t, anchor)).ThenBy(t => t.tile_id).ToArray();
+        if (candidates.Length == 0 || city == null) return candidates.FirstOrDefault();
+
+        var seeds = new HashSet<WorldTile>(GetTownSeeds(city, out var center)
+            .Where(t => CanWalkInTown(t, city) && !footprint.Contains(t)));
+        if (seeds.Count == 0) return null;
+
+        // 按原顺序试站口，找到能通往城内的站口就结束。走不通的一片地块不用再查第二次。
+        var visited = new HashSet<WorldTile>();
+        var open = new PriorityQueuePreview<(WorldTile Tile, int Distance)>(32, PassengerSearchOrder);
+        foreach (var candidate in candidates)
+        {
+            if (!CanWalkInTown(candidate, city) || !visited.Add(candidate)) continue;
+            open.Enqueue((candidate, TileDistance(candidate, center)));
+            while (open.Count > 0)
+            {
+                var tile = open.Dequeue().Tile;
+                if (seeds.Contains(tile)) return candidate;
+                foreach (var next in tile.neighbours)
+                    if (CanWalkInTown(next, city) && !footprint.Contains(next) && visited.Add(next))
+                        open.Enqueue((next, TileDistance(next, center)));
+            }
+        }
+        return null;
     }
 
-    /// <summary>按居民的安全陆地通行规则检查城内连通，车站的新占地单独阻挡。</summary>
-    /// <param name="city">车站所属城市。</param>
-    /// <param name="footprint">新车站将要占用的格子。</param>
-    private static HashSet<WorldTile> ReachTown(City city, HashSet<WorldTile> footprint)
+    /// <summary>选址前检查城内所有可步行到达的格子，供多个候选新站共用。</summary>
+    /// <param name="city">准备新建车站的城市。</param>
+    private static HashSet<WorldTile> ReachTown(City city)
     {
         var reached = new HashSet<WorldTile>();
         var queue = new Queue<WorldTile>();
+        foreach (var tile in GetTownSeeds(city, out _))
+            if (CanWalkInTown(tile, city) && reached.Add(tile)) queue.Enqueue(tile);
+        while (queue.Count > 0)
+            foreach (var tile in queue.Dequeue().neighbours)
+                if (CanWalkInTown(tile, city) && reached.Add(tile)) queue.Enqueue(tile);
+        return reached;
+    }
+
+    /// <summary>从篝火、大厅或其他城内建筑的外围起步。</summary>
+    /// <param name="city">车站所属城市。</param>
+    /// <param name="center">用来指引检查方向的城内位置。</param>
+    private static IEnumerable<WorldTile> GetTownSeeds(City city, out WorldTile center)
+    {
         // 原版可能把车站或大型建筑选作城市中心，必须从既有建筑外围起步。
         var anchor = city.buildings.Where(b => b.asset != Buildings.TrainStation && b.isNormal() &&
                 b.asset.city_building && !b.asset.docks)
             .OrderByDescending(b => b.asset.type == "type_bonfire")
             .ThenByDescending(b => b.asset.type == "type_hall").ThenBy(b => b.id).FirstOrDefault();
-        var seeds = anchor == null ? city.getTile().neighbours : anchor.tiles.SelectMany(t => t.neighbours);
-        foreach (var tile in seeds)
-            if (CanWalk(tile) && reached.Add(tile)) queue.Enqueue(tile);
-        while (queue.Count > 0)
-            foreach (var tile in queue.Dequeue().neighbours)
-                if (CanWalk(tile) && reached.Add(tile)) queue.Enqueue(tile);
-        return reached;
-
-        // 居民寻路不把普通建筑占地当墙；只拦地形障碍和本次车站占地，避免密集城区被误判成孤岛。
-        bool CanWalk(WorldTile tile) => tile != null && tile.zone?.city == city && !footprint.Contains(tile) &&
-                                        RailTrackRoutePlanner.IsSafeGround(tile);
+        center = anchor?.current_tile ?? city.getTile();
+        return anchor == null ? center.neighbours : anchor.tiles.SelectMany(t => t.neighbours);
     }
+
+    /// <summary>按居民的安全陆地通行规则检查，普通建筑占地不视作墙。</summary>
+    /// <param name="tile">要检查的格子。</param>
+    /// <param name="city">允许步行的城市。</param>
+    private static bool CanWalkInTown(WorldTile tile, City city)
+        => tile?.zone?.city == city && RailTrackRoutePlanner.IsSafeGround(tile);
+
+    /// <summary>计算横向和纵向相隔的总格数。</summary>
+    /// <param name="from">起始格。</param>
+    /// <param name="to">目标格。</param>
+    private static int TileDistance(WorldTile from, WorldTile to)
+        => Math.Abs(from.x - to.x) + Math.Abs(from.y - to.y);
 }

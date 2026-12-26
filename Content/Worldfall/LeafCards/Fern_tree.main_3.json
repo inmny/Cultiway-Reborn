@@ -5,1161 +5,1026 @@
   "Levels": {
     "Near": [
       {
-        "Name": "main_3-蓝绿上叶0-0",
+        "Name": "蓝绿铁树羽叶-0-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.066496,
-        "Y": 0.047009,
-        "Z": 1.074165,
-        "Width": 0.19044,
-        "Height": 0.948416,
-        "Angle": 0.0,
+        "Image": "cycad_teal",
+        "X": -0.049812,
+        "Y": 0.078948,
+        "Z": 1.597208,
+        "Width": 0.209427,
+        "Height": 0.202634,
+        "Angle": 1.57,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶1-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.201552,
-        "Y": 0.105221,
-        "Z": 1.073618,
-        "Width": 0.446653,
-        "Height": 0.784586,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶2-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.174678,
-        "Y": -0.136977,
-        "Z": 1.073472,
-        "Width": 0.390711,
-        "Height": 0.82855,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶3-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.352264,
-        "Y": -0.114823,
-        "Z": 1.076502,
-        "Width": 0.766055,
-        "Height": 0.627353,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶4-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.343035,
-        "Y": 0.132304,
-        "Z": 1.077564,
-        "Width": 0.746459,
-        "Height": 0.585522,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶5-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.245481,
-        "Y": -0.1925,
-        "Z": 1.061315,
-        "Width": 0.553538,
-        "Height": 0.265031,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶6-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.258231,
-        "Y": 0.173961,
-        "Z": 1.061413,
-        "Width": 0.572174,
-        "Height": 0.267428,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶7-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.028862,
-        "Y": -0.234925,
-        "Z": 1.065176,
-        "Width": 0.194262,
-        "Height": 0.649501,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶8-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.323875,
-        "Y": 0.09174,
-        "Z": 0.479903,
-        "Width": 0.702245,
-        "Height": 0.726534,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶8",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶9-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.305796,
-        "Y": -0.16552,
-        "Z": 0.521337,
-        "Width": 0.676927,
-        "Height": 0.646894,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶9",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶10-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.177527,
-        "Y": -0.220411,
-        "Z": 0.389566,
-        "Width": 0.402007,
-        "Height": 0.735647,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶10",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶11-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.158788,
-        "Y": 0.160472,
-        "Z": 0.570074,
-        "Width": 0.353342,
-        "Height": 0.547271,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11",
-        "Segment": 0
-      },
-      {
-        "Name": "蓝绿上叶0·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.07887,
-        "Y": 0.004372,
-        "Z": 1.074636,
-        "Width": 0.184727,
-        "Height": 0.929448,
-        "Angle": 0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶0",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶1·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.111428,
-        "Y": 0.190324,
-        "Z": 1.0741,
-        "Width": 0.433253,
-        "Height": 0.768894,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶1",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶2·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.214134,
-        "Y": -0.02257,
-        "Z": 1.073957,
-        "Width": 0.37899,
-        "Height": 0.811979,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶2",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶3·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.348666,
-        "Y": 0.087138,
-        "Z": 1.076926,
-        "Width": 0.743073,
-        "Height": 0.614806,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶3",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶4·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.213749,
-        "Y": 0.285481,
-        "Z": 1.077967,
-        "Width": 0.724065,
-        "Height": 0.573812,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶4",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶5·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.300931,
-        "Y": -0.031719,
-        "Z": 1.062043,
-        "Width": 0.536932,
-        "Height": 0.25973,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶5",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶6·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.12259,
-        "Y": 0.276021,
-        "Z": 1.062139,
-        "Width": 0.555009,
-        "Height": 0.262079,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶6",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶7·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.174224,
-        "Y": -0.126643,
-        "Z": 1.066478,
-        "Width": 0.176778,
-        "Height": 0.623521,
-        "Angle": 3.961592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶7",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶11·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.205348,
-        "Y": -0.006024,
-        "Z": 0.59118,
-        "Width": 0.321541,
-        "Height": 0.52538,
-        "Angle": 2.3215926535897933,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶11",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶0·内层加密0-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.028509,
-        "Y": 0.061284,
-        "Z": 1.076991,
-        "Width": 0.158065,
-        "Height": 0.834606,
-        "Angle": -0.52,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·内层加密0",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶0",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.049812,
+          0.078948,
+          1.621525
         ]
       },
       {
-        "Name": "蓝绿上叶1·内层加密1-0",
+        "Name": "蓝绿铁树羽叶-0-小羽片1",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.190986,
-        "Y": 0.000217,
-        "Z": 1.076751,
-        "Width": 0.375189,
-        "Height": 0.68259,
+        "Image": "cycad_teal",
+        "X": -0.101111,
+        "Y": 0.161002,
+        "Z": 1.893815,
+        "Width": 0.209427,
+        "Height": 0.202634,
+        "Angle": 2.3,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.101111,
+          0.161002,
+          1.918131
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-1-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.174438,
+        "Y": 0.020207,
+        "Z": 1.292765,
+        "Width": 0.224253,
+        "Height": 0.21698,
+        "Angle": -0.2,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.174438,
+          0.020207,
+          1.318802
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-1-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.436086,
+        "Y": 0.018042,
+        "Z": 1.419371,
+        "Width": 0.224253,
+        "Height": 0.21698,
+        "Angle": 0.53,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.436086,
+          0.018042,
+          1.445409
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-2-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.203538,
+        "Y": -0.015448,
+        "Z": 1.349759,
+        "Width": 0.24464,
+        "Height": 0.236706,
+        "Angle": 2.95,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.203538,
+          -0.015448,
+          1.378163
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-2-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.46016,
+        "Y": -0.066483,
+        "Z": 1.508179,
+        "Width": 0.24464,
+        "Height": 0.236706,
+        "Angle": 3.68,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.46016,
+          -0.066483,
+          1.536584
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-3-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.048583,
+        "Y": -0.172503,
+        "Z": 1.343358,
+        "Width": 0.2502,
+        "Height": 0.242085,
+        "Angle": 4.33,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.048583,
+          -0.172503,
+          1.372409
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-3-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.09833,
+        "Y": -0.433306,
+        "Z": 1.489081,
+        "Width": 0.2502,
+        "Height": 0.242085,
+        "Angle": 5.06,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.09833,
+          -0.433306,
+          1.518132
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-4-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.116479,
+        "Y": 0.093394,
+        "Z": 1.481827,
+        "Width": 0.242787,
+        "Height": 0.234912,
+        "Angle": 2.09,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.116479,
+          0.093394,
+          1.510017
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-4-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.257749,
+        "Y": 0.19304,
+        "Z": 1.7116,
+        "Width": 0.242787,
+        "Height": 0.234912,
+        "Angle": 2.82,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.257749,
+          0.19304,
+          1.739789
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-5-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.036546,
+        "Y": 0.177451,
+        "Z": 1.39782,
+        "Width": 0.23352,
+        "Height": 0.225946,
+        "Angle": 1.05,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.036546,
+          0.177451,
+          1.424934
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-5-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.113591,
+        "Y": 0.394895,
+        "Z": 1.57444,
+        "Width": 0.23352,
+        "Height": 0.225946,
+        "Angle": 1.78,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.113591,
+          0.394895,
+          1.601554
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-6-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.074867,
+        "Y": -0.060213,
+        "Z": 1.466164,
+        "Width": 0.20572,
+        "Height": 0.199048,
+        "Angle": 5.16,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.074867,
+          -0.060213,
+          1.49005
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-6-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.203257,
+        "Y": -0.164103,
+        "Z": 1.687295,
+        "Width": 0.20572,
+        "Height": 0.199048,
+        "Angle": 5.89,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.203257,
+          -0.164103,
+          1.711181
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-7-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.064996,
+        "Y": 0.061312,
+        "Z": 1.563578,
+        "Width": 0.17236,
+        "Height": 0.16677,
+        "Angle": 0.36,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.064996,
+          0.061312,
+          1.583591
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-7-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.179154,
+        "Y": 0.116647,
+        "Z": 1.821109,
+        "Width": 0.17236,
+        "Height": 0.16677,
+        "Angle": 1.09,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.179154,
+          0.116647,
+          1.841121
+        ]
+      },
+      {
+        "Name": "铁树老叶-0-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.170279,
+        "Y": 0.040509,
+        "Z": 1.037777,
+        "Width": 0.237227,
+        "Height": 0.229533,
+        "Angle": -0.25,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.170279,
+          0.040509,
+          1.065321
+        ]
+      },
+      {
+        "Name": "铁树老叶-0-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.425551,
+        "Y": 0.076513,
+        "Z": 1.038052,
+        "Width": 0.237227,
+        "Height": 0.229533,
         "Angle": 0.48,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·内层加密1",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶1",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.425551,
+          0.076513,
+          1.065596
         ]
       },
       {
-        "Name": "蓝绿上叶3·内层加密2-0",
+        "Name": "铁树老叶-1-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.294095,
-        "Y": 0.036925,
-        "Z": 1.078623,
-        "Width": 0.612844,
-        "Height": 0.564618,
-        "Angle": -0.44,
+        "Image": "cycad_ochre",
+        "X": -0.195884,
+        "Y": 0.045922,
+        "Z": 1.038211,
+        "Width": 0.23908,
+        "Height": 0.231326,
+        "Angle": 2.78,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3·内层加密2",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶3",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.195884,
+          0.045922,
+          1.06597
         ]
       },
       {
-        "Name": "蓝绿上叶4·内层加密3-0",
+        "Name": "铁树老叶-1-小羽片1",
         "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.198913,
-        "Y": 0.216673,
-        "Z": 1.079579,
-        "Width": 0.597167,
-        "Height": 0.52697,
-        "Angle": 3.601592653589793,
+        "Image": "cycad_ochre",
+        "X": -0.442145,
+        "Y": 0.089322,
+        "Z": 1.031418,
+        "Width": 0.23908,
+        "Height": 0.231326,
+        "Angle": 3.51,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4·内层加密3",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶4",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.442145,
+          0.089322,
+          1.059177
+        ]
+      },
+      {
+        "Name": "铁树老叶-2-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.049147,
+        "Y": -0.143668,
+        "Z": 1.015174,
+        "Width": 0.207573,
+        "Height": 0.200841,
+        "Angle": 4.13,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.049147,
+          -0.143668,
+          1.039275
+        ]
+      },
+      {
+        "Name": "铁树老叶-2-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.089631,
+        "Y": -0.366889,
+        "Z": 0.997644,
+        "Width": 0.207573,
+        "Height": 0.200841,
+        "Angle": 4.86,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.089631,
+          -0.366889,
+          1.021745
+        ]
+      },
+      {
+        "Name": "铁树老叶-3-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.001056,
+        "Y": 0.188073,
+        "Z": 1.020818,
+        "Width": 0.203867,
+        "Height": 0.197255,
+        "Angle": 1.28,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.001056,
+          0.188073,
+          1.044489
+        ]
+      },
+      {
+        "Name": "铁树老叶-3-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.024603,
+        "Y": 0.421242,
+        "Z": 1.021876,
+        "Width": 0.203867,
+        "Height": 0.197255,
+        "Angle": 2.01,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.024603,
+          0.421242,
+          1.045547
+        ]
+      },
+      {
+        "Name": "铁树老叶-4-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.131045,
+        "Y": 0.11136,
+        "Z": 1.025128,
+        "Width": 0.176067,
+        "Height": 0.170356,
+        "Angle": 2.07,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.131045,
+          0.11136,
+          1.04557
+        ]
+      },
+      {
+        "Name": "铁树老叶-4-小羽片1",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.292363,
+        "Y": 0.235712,
+        "Z": 1.014405,
+        "Width": 0.176067,
+        "Height": 0.170356,
+        "Angle": 2.8,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.292363,
+          0.235712,
+          1.034848
         ]
       }
     ],
     "Middle": [
       {
-        "Name": "main_3-蓝绿上叶0-0",
+        "Name": "蓝绿铁树羽叶-0-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.06732,
-        "Y": 0.047108,
-        "Z": 1.074165,
-        "Width": 0.18939,
-        "Height": 0.948416,
-        "Angle": 0.0,
+        "Image": "cycad_teal",
+        "X": -0.078596,
+        "Y": 0.124396,
+        "Z": 1.785579,
+        "Width": 0.211715,
+        "Height": 0.204848,
+        "Angle": 1.57,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶1-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.201898,
-        "Y": 0.105221,
-        "Z": 1.073618,
-        "Width": 0.447393,
-        "Height": 0.784586,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶2-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.174181,
-        "Y": -0.136977,
-        "Z": 1.073472,
-        "Width": 0.389647,
-        "Height": 0.82855,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶3-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.352264,
-        "Y": -0.114728,
-        "Z": 1.076502,
-        "Width": 0.766055,
-        "Height": 0.627353,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶4-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.343035,
-        "Y": 0.132304,
-        "Z": 1.077564,
-        "Width": 0.746459,
-        "Height": 0.585522,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶5-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.245481,
-        "Y": -0.1925,
-        "Z": 1.063813,
-        "Width": 0.553538,
-        "Height": 0.258375,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶6-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.258231,
-        "Y": 0.173961,
-        "Z": 1.063933,
-        "Width": 0.572174,
-        "Height": 0.261314,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶7-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.029938,
-        "Y": -0.234925,
-        "Z": 1.065176,
-        "Width": 0.19196,
-        "Height": 0.649501,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶8-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.323859,
-        "Y": 0.09174,
-        "Z": 0.480165,
-        "Width": 0.702211,
-        "Height": 0.715521,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶8",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶9-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.305796,
-        "Y": -0.16552,
-        "Z": 0.52136,
-        "Width": 0.676927,
-        "Height": 0.645925,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶9",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶10-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.175786,
-        "Y": -0.220411,
-        "Z": 0.389566,
-        "Width": 0.398281,
-        "Height": 0.735647,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶10",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶11-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.156777,
-        "Y": 0.160472,
-        "Z": 0.570074,
-        "Width": 0.349039,
-        "Height": 0.547271,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11",
-        "Segment": 0
-      },
-      {
-        "Name": "蓝绿上叶0·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.079599,
-        "Y": 0.004028,
-        "Z": 1.074636,
-        "Width": 0.183708,
-        "Height": 0.929448,
-        "Angle": 0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶0",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶1·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.111712,
-        "Y": 0.190503,
-        "Z": 1.0741,
-        "Width": 0.433971,
-        "Height": 0.768894,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶1",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶2·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.213726,
-        "Y": -0.022826,
-        "Z": 1.073957,
-        "Width": 0.377958,
-        "Height": 0.811979,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶2",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶3·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.348617,
-        "Y": 0.087216,
-        "Z": 1.076926,
-        "Width": 0.743073,
-        "Height": 0.614806,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶3",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶4·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.213749,
-        "Y": 0.285481,
-        "Z": 1.077967,
-        "Width": 0.724065,
-        "Height": 0.573812,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶4",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶5·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.300931,
-        "Y": -0.031719,
-        "Z": 1.064491,
-        "Width": 0.536932,
-        "Height": 0.253208,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶5",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶6·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.12259,
-        "Y": 0.276021,
-        "Z": 1.064609,
-        "Width": 0.555009,
-        "Height": 0.256088,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶6",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶7·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.174892,
-        "Y": -0.125927,
-        "Z": 1.066478,
-        "Width": 0.174684,
-        "Height": 0.623521,
-        "Angle": 3.961592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶7",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶11·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.204099,
-        "Y": -0.004686,
-        "Z": 0.59118,
-        "Width": 0.317625,
-        "Height": 0.52538,
-        "Angle": 2.3215926535897933,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶11",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶0·内层加密0-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.029062,
-        "Y": 0.061695,
-        "Z": 1.076991,
-        "Width": 0.157194,
-        "Height": 0.834606,
-        "Angle": -0.52,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·内层加密0",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶0",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.078596,
+          0.124396,
+          1.810161
         ]
       },
       {
-        "Name": "蓝绿上叶1·内层加密1-0",
+        "Name": "蓝绿铁树羽叶-1-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.191244,
-        "Y": 8.2e-05,
-        "Z": 1.076751,
-        "Width": 0.37581,
-        "Height": 0.68259,
-        "Angle": 0.48,
+        "Image": "cycad_teal",
+        "X": 0.318835,
+        "Y": 0.01893,
+        "Z": 1.386209,
+        "Width": 0.226703,
+        "Height": 0.219351,
+        "Angle": -0.2,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·内层加密1",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶1",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.318835,
+          0.01893,
+          1.412531
         ]
       },
       {
-        "Name": "蓝绿上叶3·内层加密2-0",
+        "Name": "蓝绿铁树羽叶-2-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.294063,
-        "Y": 0.036994,
-        "Z": 1.078623,
-        "Width": 0.612844,
-        "Height": 0.564618,
-        "Angle": -0.44,
+        "Image": "cycad_teal",
+        "X": -0.345456,
+        "Y": -0.043722,
+        "Z": 1.461465,
+        "Width": 0.247313,
+        "Height": 0.239292,
+        "Angle": 2.95,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3·内层加密2",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶3",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.345456,
+          -0.043722,
+          1.49018
         ]
       },
       {
-        "Name": "蓝绿上叶4·内层加密3-0",
+        "Name": "蓝绿铁树羽叶-3-小羽片0",
         "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.198913,
-        "Y": 0.216673,
-        "Z": 1.079579,
-        "Width": 0.597167,
-        "Height": 0.52697,
-        "Angle": 3.601592653589793,
+        "Image": "cycad_teal",
+        "X": -0.076517,
+        "Y": -0.31636,
+        "Z": 1.451246,
+        "Width": 0.252934,
+        "Height": 0.24473,
+        "Angle": 4.33,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4·内层加密3",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶4",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.076517,
+          -0.31636,
+          1.480614
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-4-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.194889,
+        "Y": 0.148441,
+        "Z": 1.634303,
+        "Width": 0.245439,
+        "Height": 0.237479,
+        "Angle": 2.09,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.194889,
+          0.148441,
+          1.6628
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-5-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.079201,
+        "Y": 0.297711,
+        "Z": 1.522494,
+        "Width": 0.236071,
+        "Height": 0.228415,
+        "Angle": 1.05,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.079201,
+          0.297711,
+          1.549903
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-6-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.145822,
+        "Y": -0.117226,
+        "Z": 1.612972,
+        "Width": 0.207968,
+        "Height": 0.201223,
+        "Angle": 5.16,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.145822,
+          -0.117226,
+          1.637118
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-7-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.128052,
+        "Y": 0.091862,
+        "Z": 1.736334,
+        "Width": 0.174243,
+        "Height": 0.168592,
+        "Angle": 0.36,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.128052,
+          0.091862,
+          1.756565
+        ]
+      },
+      {
+        "Name": "铁树老叶-0-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.311117,
+        "Y": 0.060876,
+        "Z": 1.070758,
+        "Width": 0.239819,
+        "Height": 0.232041,
+        "Angle": -0.25,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.311117,
+          0.060876,
+          1.098602
+        ]
+      },
+      {
+        "Name": "铁树老叶-1-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.332085,
+        "Y": 0.070374,
+        "Z": 1.069816,
+        "Width": 0.241692,
+        "Height": 0.233853,
+        "Angle": 2.78,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.332085,
+          0.070374,
+          1.097878
+        ]
+      },
+      {
+        "Name": "铁树老叶-2-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.071421,
+        "Y": -0.266869,
+        "Z": 1.039352,
+        "Width": 0.209841,
+        "Height": 0.203036,
+        "Angle": 4.13,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.071421,
+          -0.266869,
+          1.063716
+        ]
+      },
+      {
+        "Name": "铁树老叶-3-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.013221,
+        "Y": 0.317083,
+        "Z": 1.049957,
+        "Width": 0.206094,
+        "Height": 0.19941,
+        "Angle": 1.28,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.013221,
+          0.317083,
+          1.073886
+        ]
+      },
+      {
+        "Name": "铁树老叶-4-小羽片0",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.220534,
+        "Y": 0.180059,
+        "Z": 1.052013,
+        "Width": 0.17799,
+        "Height": 0.172218,
+        "Angle": 2.07,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.220534,
+          0.180059,
+          1.072679
         ]
       }
     ],
     "Far": [
       {
-        "Name": "main_3-蓝绿上叶0-0",
+        "Name": "蓝绿铁树羽叶-0-远叶",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.066037,
-        "Y": 0.049665,
-        "Z": 1.074165,
-        "Width": 0.156123,
-        "Height": 0.948416,
-        "Angle": 0.0,
+        "Image": "cycad_teal",
+        "X": -0.070102,
+        "Y": 0.110553,
+        "Z": 1.778352,
+        "Width": 0.156338,
+        "Height": 0.165534,
+        "Angle": 1.86,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶1-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.191262,
-        "Y": 0.105221,
-        "Z": 1.073618,
-        "Width": 0.424631,
-        "Height": 0.784586,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶2-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.167513,
-        "Y": -0.136977,
-        "Z": 1.073472,
-        "Width": 0.375378,
-        "Height": 0.82855,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶3-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.352264,
-        "Y": -0.111719,
-        "Z": 1.076502,
-        "Width": 0.766055,
-        "Height": 0.627353,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶4-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.343035,
-        "Y": 0.132304,
-        "Z": 1.077564,
-        "Width": 0.746459,
-        "Height": 0.585522,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶5-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.245481,
-        "Y": -0.1925,
-        "Z": 1.082832,
-        "Width": 0.553538,
-        "Height": 0.223017,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-蓝绿上叶6-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.258231,
-        "Y": 0.173961,
-        "Z": 1.082849,
-        "Width": 0.572174,
-        "Height": 0.223284,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶7-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.029938,
-        "Y": -0.234925,
-        "Z": 1.065176,
-        "Width": 0.19196,
-        "Height": 0.649501,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶8-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.323859,
-        "Y": 0.09174,
-        "Z": 0.480356,
-        "Width": 0.702211,
-        "Height": 0.707533,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶8",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶9-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.305796,
-        "Y": -0.16552,
-        "Z": 0.522268,
-        "Width": 0.676927,
-        "Height": 0.607803,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶9",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶10-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": -0.173948,
-        "Y": -0.220411,
-        "Z": 0.389566,
-        "Width": 0.394346,
-        "Height": 0.735647,
-        "Angle": 0.0,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶10",
-        "Segment": 0
-      },
-      {
-        "Name": "main_3-黄褐老叶11-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.152604,
-        "Y": 0.160472,
-        "Z": 0.570074,
-        "Width": 0.340108,
-        "Height": 0.547271,
-        "Angle": 3.141592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11",
-        "Segment": 0
-      },
-      {
-        "Name": "蓝绿上叶0·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.079862,
-        "Y": 0.006791,
-        "Z": 1.074636,
-        "Width": 0.151439,
-        "Height": 0.929448,
-        "Angle": 0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶0",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶1·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.102971,
-        "Y": 0.185022,
-        "Z": 1.0741,
-        "Width": 0.411892,
-        "Height": 0.768894,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶1",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶2·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": 0.208246,
-        "Y": -0.026262,
-        "Z": 1.073957,
-        "Width": 0.364117,
-        "Height": 0.811979,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶2·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶2",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶3·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.347067,
-        "Y": 0.089689,
-        "Z": 1.076926,
-        "Width": 0.743073,
-        "Height": 0.614806,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶3·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶3",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶4·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.213749,
-        "Y": 0.285481,
-        "Z": 1.077967,
-        "Width": 0.724065,
-        "Height": 0.573812,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶4·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶4",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶5·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": -0.300931,
-        "Y": -0.031719,
-        "Z": 1.08313,
-        "Width": 0.536932,
-        "Height": 0.218557,
-        "Angle": -0.56,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶5·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶5",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶6·前后新叶-0",
-        "Kind": "Cross",
-        "Image": "blue_fan",
-        "X": 0.12259,
-        "Y": 0.276021,
-        "Z": 1.083146,
-        "Width": 0.555009,
-        "Height": 0.218818,
-        "Angle": 3.701592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶6·前后新叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "蓝绿上叶6",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶7·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.174892,
-        "Y": -0.125927,
-        "Z": 1.066478,
-        "Width": 0.174684,
-        "Height": 0.623521,
-        "Angle": 3.961592653589793,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶7·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶7",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "黄褐老叶11·低层老叶-0",
-        "Kind": "Cross",
-        "Image": "yellow_old",
-        "X": 0.201509,
-        "Y": -0.00191,
-        "Z": 0.59118,
-        "Width": 0.309498,
-        "Height": 0.52538,
-        "Angle": 2.3215926535897933,
-        "Alpha": 0,
-        "PrimaryLeaf": "黄褐老叶11·低层老叶",
-        "Segment": 0,
-        "OriginalPrimaryLeaf": "黄褐老叶11",
-        "BotanicalAdditionalFrond": true
-      },
-      {
-        "Name": "蓝绿上叶0·内层加密0-0",
-        "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.027083,
-        "Y": 0.063008,
-        "Z": 1.076991,
-        "Width": 0.129582,
-        "Height": 0.834606,
-        "Angle": -0.52,
-        "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶0·内层加密0",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶0",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.070102,
+          0.110553,
+          1.798216
         ]
       },
       {
-        "Name": "蓝绿上叶1·内层加密1-0",
+        "Name": "蓝绿铁树羽叶-1-远叶",
         "Kind": "Cross",
-        "Image": "blue_up",
-        "X": -0.183319,
-        "Y": 0.004208,
-        "Z": 1.076751,
-        "Width": 0.35669,
-        "Height": 0.68259,
-        "Angle": 0.48,
+        "Image": "cycad_teal",
+        "X": 0.274483,
+        "Y": 0.019257,
+        "Z": 1.398063,
+        "Width": 0.167406,
+        "Height": 0.177253,
+        "Angle": 0.09,
         "Alpha": 0,
-        "PrimaryLeaf": "蓝绿上叶1·内层加密1",
-        "Segment": 0,
-        "DensityAddition": true,
-        "DensitySourcePrimaryLeaf": "蓝绿上叶1",
-        "DensityAnchor": [
-          0.0,
-          0.0,
-          1.097715
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.274483,
+          0.019257,
+          1.419334
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-3-远叶",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": -0.068288,
+        "Y": -0.27212,
+        "Z": 1.466777,
+        "Width": 0.186775,
+        "Height": 0.197762,
+        "Angle": 4.62,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.068288,
+          -0.27212,
+          1.490508
+        ]
+      },
+      {
+        "Name": "蓝绿铁树羽叶-6-远叶",
+        "Kind": "Cross",
+        "Image": "cycad_teal",
+        "X": 0.124105,
+        "Y": -0.099478,
+        "Z": 1.614762,
+        "Width": 0.153571,
+        "Height": 0.162604,
+        "Angle": 5.45,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.124105,
+          -0.099478,
+          1.634274
+        ]
+      },
+      {
+        "Name": "铁树老叶-0-远叶",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.267828,
+        "Y": 0.054985,
+        "Z": 1.111501,
+        "Width": 0.177091,
+        "Height": 0.187508,
+        "Angle": 0.04,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.267828,
+          0.054985,
+          1.134002
+        ]
+      },
+      {
+        "Name": "铁树老叶-1-远叶",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": -0.290464,
+        "Y": 0.06323,
+        "Z": 1.114898,
+        "Width": 0.178474,
+        "Height": 0.188973,
+        "Angle": 3.07,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          -0.290464,
+          0.06323,
+          1.137575
+        ]
+      },
+      {
+        "Name": "铁树老叶-3-远叶",
+        "Kind": "Cross",
+        "Image": "cycad_ochre",
+        "X": 0.008925,
+        "Y": 0.277695,
+        "Z": 1.083955,
+        "Width": 0.152187,
+        "Height": 0.161139,
+        "Angle": 1.57,
+        "Alpha": 0,
+        "Shadow": false,
+        "RootUv": [
+          0.5,
+          0.12
+        ],
+        "Anchor": [
+          0.008925,
+          0.277695,
+          1.103292
         ]
       }
     ]
   },
-  "NativeAlphaZeroMeansOpaque": true,
   "Textures": {
-    "blue_fan": "cultiway/worldfall/leaf_cards/fern/runtime/blue_fan-256",
-    "blue_up": "cultiway/worldfall/leaf_cards/fern/runtime/blue_up-256",
-    "yellow_old": "cultiway/worldfall/leaf_cards/fern/runtime/yellow_old-256"
-  }
+    "cycad_ochre": "cultiway/worldfall/leaf_cards/fern/volumetric-v1/cycad_ochre",
+    "cycad_teal": "cultiway/worldfall/leaf_cards/fern/volumetric-v1/cycad_teal"
+  },
+  "NativeAlphaZeroMeansOpaque": true
 }

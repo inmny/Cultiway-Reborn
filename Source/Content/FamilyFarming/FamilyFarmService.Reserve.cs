@@ -60,7 +60,9 @@ public static partial class FamilyFarmService
             if (actor.city != city || !actor.isAlive()) continue;
             if (actor.canWork() && !actor.isWarrior() && !actor.isFighting() && !ModClass.I.SubWorldManager.IsAway(actor))
                 hands++;
-            transit += actor.inventory.getResource(RawGrainId) + actor.inventory.getResource("wheat");
+            if (actor.inventory.hasResources())
+                foreach (var cargo in actor.inventory.getResources())
+                    if (FamilyCropCatalog.IsFarmResource(cargo.Key)) transit += cargo.Value.amount;
             if (!actor.needsFood() || actor.isEgg()) continue;
             population++;
             metabolism += actor.subspecies.getMetabolicRate();
@@ -69,6 +71,7 @@ public static partial class FamilyFarmService
         }
         // 下次只有少数麦子能收时，仍需为后续月份存粮。每个地块只计一株。
         Array.Clear(state.Harvest, 0, state.Harvest.Length);
+        Array.Clear(state.Fresh, 0, state.Fresh.Length);
         bool seasonal = KingdomPolicyService.Has(city, KingdomPolicyCard.SeasonalFarming);
         int month = Date.getCurrentMonth();
         state.StandingCrops = 0;
@@ -78,7 +81,9 @@ public static partial class FamilyFarmService
             if (!building.asset.wheat || building.current_tile.zone != zone || !building.isUsable()) continue;
             int wait = FamilyCropCalendar.MonthsToHarvest(building, seasonal, month);
             if (wait >= state.Harvest.Length) continue;
-            state.Harvest[wait] += Yield(building);
+            string product = FamilyCropCatalog.Product(building);
+            if (product == RawGrainId) state.Harvest[wait] += Yield(building);
+            else if (product != null && AssetManager.resources.get(product).food) state.Fresh[wait] += Yield(building);
             state.StandingCrops++;
         }
         // 每月先扣需求，下一月再计可能到仓的麦粮。加工受实际工位和在途工作限制。
@@ -103,6 +108,9 @@ public static partial class FamilyFarmService
                 ? Crafting.Workload.Throughput(int.MaxValue, workers, 1) : 0;
             int reaped = (int)Math.Min(state.Harvest[i], (long)shifts * BundleSize);
             shifts -= (int)Math.Ceiling((double)reaped / BundleSize);
+            int fresh = Math.Min(state.Fresh[i], shifts);
+            shifts -= fresh;
+            deficit -= fresh;
             if (milling) pending += reaped;
             else deficit -= reaped;
             double processed = Math.Min(pending, Math.Min(shifts, throughput * Autonomy.PopulationRegister.ShiftsPerMonth));

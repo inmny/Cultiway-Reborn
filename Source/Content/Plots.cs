@@ -1,3 +1,4 @@
+using Cultiway.Content.Systems.Logic;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -137,32 +138,11 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         BuildTrainTrack.can_be_done_by_king = false;
         BuildTrainTrack.can_be_done_by_leader = true;
         BuildTrainTrack.requires_diplomacy = false;
-        BuildTrainTrack.check_is_possible = a => a.hasCity() &&
-            !World.world.plots.isPlotTypeAlreadyRunning(a, BuildTrainTrack) && GetTrainTrackTargets(a.city).Count > 0;
+        BuildTrainTrack.check_is_possible = a => Railways.RailwayProposal.Find(a, false, out _) == null;
         BuildTrainTrack.check_can_be_forced = BuildTrainTrack.check_is_possible;
-        BuildTrainTrack.try_to_start_advanced = (a, asset, force) =>
-        {
-            var target = GetTrainTrackTargets(a.city).FirstOrDefault();
-            if (target == null || target.leader.isRekt()) return false;
-            var plot = World.world.plots.newPlot(a, asset, force);
-            if (plot == null || !plot.checkInitiatorAndTargets()) return false;
-            target.leader.setPlot(plot);
-            return true;
-        };
-        BuildTrainTrack.check_should_continue = a => a.hasCity() &&
-            a.plot.units.All(p => p.hasCity() && p == p.city.leader &&
-                p.city.hasBuildingType(Buildings.TrainStation.type) &&
-                Railways.RailTrackRoutePlanner.HasPermission(a.kingdom, p.kingdom));
-        BuildTrainTrack.action = a =>
-        {
-            var participants = a.plot.units.ToArray();
-            var target = participants.FirstOrDefault(p => p != a)?.city;
-            var source = a.city;
-            foreach (var participant in participants) participant.leavePlot();
-            return target != null && TrainTrackRepairSystem.StartConstruction(
-                source.getBuildingOfType(Buildings.TrainStation.type),
-                target.getBuildingOfType(Buildings.TrainStation.type), source);
-        };
+        BuildTrainTrack.try_to_start_advanced = Railways.RailwayProposal.Start;
+        BuildTrainTrack.check_should_continue = Railways.RailwayProposal.CanContinue;
+        BuildTrainTrack.action = Railways.RailwayProposal.Finish;
 
         // 召唤恶魔：单位依据自身特质，有几率召唤对应的混沌魔塔、扭转纪元，化身为对应大魔，并把同村凡人(无灵根)化为该系列随机恶魔
         SetupDemonSummonPlot(SummonKhorne,   "cultiway/icons/Khorne",
@@ -184,24 +164,6 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
 
         // 修建城墙：城市领袖/国王在城市达到一定规模后自主谋划，围绕城市筑一圈城墙
         SetupBuildCityWallPlot(BuildCityWall, "cultiway/icons/Tower");
-    }
-
-    /// <summary>仅选择尚无工程或运营通路的最近许可邻站。</summary>
-    /// <param name="city">提出铺轨的城市。</param>
-    private static List<City> GetTrainTrackTargets(City city)
-    {
-        var source = city.getBuildingOfType(Buildings.TrainStation.type);
-        if (source == null || !source.isNormal()) return new List<City>();
-        var interrupted = new HashSet<long>(TrainTrackRepairSystem.InterruptedNeighbours(source.id));
-        return city.neighbours_cities.Concat(interrupted.Select(id => World.world.buildings.get(id)?.city)
-                .Where(c => c != null)).Distinct().Where(c =>
-                Railways.RailTrackRoutePlanner.HasPermission(city.kingdom, c.kingdom) &&
-                c.getBuildingOfType(Buildings.TrainStation.type) is { } station && station.isNormal() &&
-                !TrainTrackRepairSystem.HasProjectOrConnection(source.id, station.id))
-            .OrderBy(c => !interrupted.Contains(c.getBuildingOfType(Buildings.TrainStation.type).id))
-            .ThenBy(c => Toolbox.SquaredDistTile(source.current_tile,
-                c.getBuildingOfType(Buildings.TrainStation.type).current_tile))
-            .ThenBy(c => c.id).Take(1).ToList();
     }
 
     /// <summary>
@@ -375,6 +337,15 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     private const float WALL_REBUILD_RATIO  = 0.3f; // 现存城墙低于完整圈的 30% 视为"被摧毁"，允许重修
     private const int   WALL_TOWER_INTERVAL = 10;   // 大于 0 时在双层石墙生成箭塔
 
+    /// <summary>当前地图各城市记录的墙线，供修路时按格查询。</summary>
+    private static readonly Dictionary<long, HashSet<int>> wallFootprints = new();
+    /// <summary>已读墙线所属的地图。</summary>
+    private static MapStats wallFootprintMap;
+    /// <summary>各城下次核对旧墙是否仍挡着陆路的实际游戏时刻。</summary>
+    private static readonly Dictionary<long, float> nextWallReview = new();
+    /// <summary>旧墙检查间隔，单位为现实秒。</summary>
+    private const float WallReviewInterval = 60f;
+
     /// <summary>城墙外侧与护城河之间保留的地块宽度。</summary>
     private const int MOAT_DISTANCE = 2;
 
@@ -415,15 +386,18 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         plot.requires_diplomacy    = false;
         plot.money_cost            = 40;
 
-        // 可行：有城 + 规模达标 + 大厅等级达标 + 可推进阶段(未满 或 已满但被摧毁) + 没有同类 plot 在跑
+        plot.check_can_be_forced = a => a.hasCity()
+                                        && HasCityWalls(a.city)
+                                        && a.city.zones.Count >= WALL_MIN_ZONES
+                                        && HasRequiredHallLevel(a.city)
+                                        && CanInitiateWallUpgrade(a.city)
+                                        && CanAdvanceWallStage(a.city)
+                                        && !World.world.plots.isPlotTypeAlreadyRunning(a, plot);
+        // 城市定时发起和人物自行发起都检查同一个年份。
         plot.check_is_possible = a => a.hasCity()
-                                     && HasCityWalls(a.city)
-                                     && a.city.zones.Count >= WALL_MIN_ZONES
-                                     && HasRequiredHallLevel(a.city)
-                                     && CanInitiateWallUpgrade(a.city)
-                                     && CanAdvanceWallStage(a.city)
-                                     && !World.world.plots.isPlotTypeAlreadyRunning(a, plot);
-        plot.check_can_be_forced   = plot.check_is_possible;
+                                     && (!UsesTimedWallSchedule(a.city) || Date.getCurrentYear() - 1 >= GetScheduleYear(a.city))
+                                     && plot.check_can_be_forced(a);
+        plot.try_to_start_advanced = StartCityWallPlot;
         plot.check_should_continue = a => a.hasCity()
                                           && HasCityWalls(a.city)
                                           && a.city.zones.Count >= WALL_MIN_ZONES
@@ -456,45 +430,49 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
             if (stage == WALL_STAGE_NONE)
             {
                 // 初次：内墙 = 木墙（宽1，无箭塔）
-                PlaceWallRing(a, inner.Value, 1, TopTileLibrary.wall_wild, 0, wallContext);
-                EnsureWallCoreReachable(city, wallContext, inner.Value, 1, inner.Value, 1);
+                var walls = PlaceWallRing(a, inner.Value, 1, TopTileLibrary.wall_wild, 0, wallContext);
+                var gates = EnsureWallCoreReachable(city, wallContext, inner.Value, 1, inner.Value, 1);
+                RecordWallFootprint(city, walls, gates);
                 SetWallStage(city, WALL_STAGE_INNER);
+                return true;
             }
-            else if (stage == WALL_STAGE_INNER)
+
+            // 城墙工程先拆要重修的旧墙，再为同批的新墙和护城河预留通道。
+            bool fortress = stage >= WALL_STAGE_BOTH;
+            bool buildOuter = fortress || city.isCapitalCity();
+            int outerWidth = fortress ? 2 : 1;
+            RemoveRecordedWalls(city);
+            RecordWallFootprint(city, Array.Empty<WorldTile>(), Array.Empty<WorldTile>());
+            RemoveWallRing(inner.Value, city, wallContext);
+            RemoveWallTypeInBounds(inner.Value, TopTileLibrary.wall_wild);
+            if (buildOuter && GetOuterBounds(city) is { } oldOuter)
             {
-                // 二次：所有城市升级石质内墙；只有首都同时修建木质外墙
-                RemoveWallRing(inner.Value, city, wallContext);
-                RemoveWallTypeInBounds(inner.Value, TopTileLibrary.wall_wild);
-                PlaceWallRing(a, inner.Value, 2, TopTileLibrary.wall_order, WALL_TOWER_INTERVAL, wallContext);
-                if (city.isCapitalCity())
-                {
-                    ReplaceOuterWall(a, outer.Value, 1, TopTileLibrary.wall_wild, 0, wallContext);
-                    EnsureWallCoreReachable(city, wallContext, inner.Value, 2, outer.Value, 1);
-                }
-                else
-                {
-                    EnsureWallCoreReachable(city, wallContext, inner.Value, 2, inner.Value, 2);
-                }
-                SetWallStage(city, WALL_STAGE_BOTH);
+                RemoveWallRing(oldOuter, city, wallContext);
+                if (fortress) RemoveWallTypeInBounds(oldOuter, TopTileLibrary.wall_wild);
             }
-            else
+            var moatPlan = HasMoat(city)
+                ? PlanStoneWallMoat(city, wallContext, inner.Value, 2, buildOuter ? outer : null, outerWidth, fortress)
+                : default;
+            var rebuiltWalls = PlaceWallRing(a, inner.Value, 2, TopTileLibrary.wall_order, WALL_TOWER_INTERVAL,
+                wallContext, moatPlan);
+            if (buildOuter)
             {
-                // 三次(stage 2→3) 或 被毁重建(stage 3)：内墙石墙宽2 + 外墙石墙宽2（拆旧外墙再建）
-                RemoveWallRing(inner.Value, city, wallContext);
-                RemoveWallTypeInBounds(inner.Value, TopTileLibrary.wall_wild);
-                PlaceWallRing(a, inner.Value, 2, TopTileLibrary.wall_order, WALL_TOWER_INTERVAL, wallContext);
-                ReplaceOuterWall(a, outer.Value, 2, TopTileLibrary.wall_order, WALL_TOWER_INTERVAL, wallContext);
-                EnsureWallCoreReachable(city, wallContext, inner.Value, 2, outer.Value, 2);
-                SetWallStage(city, WALL_STAGE_FORTRESS);
+                rebuiltWalls.AddRange(PlaceWallRing(a, outer.Value, outerWidth,
+                    fortress ? TopTileLibrary.wall_order : TopTileLibrary.wall_wild,
+                    fortress ? WALL_TOWER_INTERVAL : 0, wallContext, moatPlan));
+                SetOuterBounds(city, outer.Value);
             }
-            TryUpdateCityMoat(city);
+            var openedGates = EnsureWallCoreReachable(city, wallContext, inner.Value, 2, buildOuter ? outer.Value : inner.Value,
+                buildOuter ? outerWidth : 2);
+            RecordWallFootprint(city, rebuiltWalls, openedGates);
+            SetWallStage(city, fortress ? WALL_STAGE_FORTRESS : WALL_STAGE_BOTH);
+            if (moatPlan.water != null) BuildStoneWallMoat(city, moatPlan);
             return true;
         };
     }
 
     /// <summary>
-    /// 在石质城墙之外挖出护城河，并从每个城门向外铺设两格宽道路。
-    /// 处理顺序为：读取完整墙线与门洞、计算道路、挖河、铺路。
+    /// 以同一批内门为起点，为两道墙及护城河预留贯通的道路。
     /// </summary>
     /// <param name="city">城墙所属城市。</param>
     /// <param name="context">本次修墙使用的地形计算上下文。</param>
@@ -502,38 +480,44 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <param name="wallWidth">当前石质城墙宽度。</param>
     /// <param name="roadTargetBounds">道路必须抵达并穿过的外墙范围；没有外墙时留空。</param>
     /// <param name="roadTargetWidth">目标外墙宽度。</param>
-    private static void PlaceStoneWallMoat(City city, WallShapeHelper.WallComputationContext context,
-                                           WallShapeHelper.Bounds bounds, int wallWidth,
-                                           WallShapeHelper.Bounds? roadTargetBounds = null,
-                                           int roadTargetWidth = 0)
+    /// <param name="hasOuterMoat">外墙是否已经达到需要挖河的阶段。</param>
+    private static (HashSet<WorldTile> water, HashSet<WorldTile> roads) PlanStoneWallMoat(
+        City city, WallShapeHelper.WallComputationContext context, WallShapeHelper.Bounds bounds, int wallWidth,
+        WallShapeHelper.Bounds? roadTargetBounds = null, int roadTargetWidth = 0, bool hasOuterMoat = false)
     {
-        var fullRing = WallShapeHelper.ComputeWallRing(bounds, wallWidth, context, false);
-        var carvedRing = WallShapeHelper.ComputeWallRing(bounds, wallWidth, context);
-        if (fullRing.Count == 0) return;
-
-        var carvedTiles = new HashSet<WorldTile>(carvedRing);
-        var gateTiles = new HashSet<WorldTile>();
-        foreach (var tile in fullRing)
-        {
-            if (!carvedTiles.Contains(tile)) gateTiles.Add(tile);
-        }
-
-        var roadTiles = BuildGateRoads(gateTiles, bounds, roadTargetBounds, roadTargetWidth);
+        var gateTiles = new HashSet<WorldTile>(WallShapeHelper.ComputeWallRing(bounds, wallWidth, context, false,
+            omitWaterfront: true));
+        gateTiles.ExceptWith(WallShapeHelper.ComputeWallRing(bounds, wallWidth, context, omitWaterfront: true));
         var moatTiles = CollectMoatTiles(bounds, wallWidth, context);
-        moatTiles.ExceptWith(roadTiles);
+        if (hasOuterMoat && roadTargetBounds is { } outer)
+            moatTiles.UnionWith(CollectMoatTiles(outer, roadTargetWidth, context));
+        var crossings = new HashSet<WorldTile>(moatTiles);
+        if (roadTargetBounds is { } target)
+            crossings.UnionWith(WallShapeHelper.ComputeWallRing(target, roadTargetWidth, context, false,
+                omitWaterfront: true));
+        var roads = BuildGateRoads(city, gateTiles, bounds, wallWidth, crossings, moatTiles);
+        moatTiles.ExceptWith(roads);
+        return (moatTiles, roads);
+    }
 
-        foreach (var tile in moatTiles)
-        {
-            if (tile.Type != TileLibrary.shallow_waters)
-                MapAction.terraformMain(tile, TileLibrary.shallow_waters, TerraformLibrary.water_fill);
-        }
-
-        foreach (var tile in roadTiles)
+    /// <summary>先铺通预留的陆路，再挖两道护城河。</summary>
+    /// <param name="city">护城河所属城市。</param>
+    /// <param name="plan">共同规划的水面和道路。</param>
+    private static void BuildStoneWallMoat(City city, (HashSet<WorldTile> water, HashSet<WorldTile> roads) plan)
+    {
+        foreach (var tile in plan.roads)
         {
             if (tile.IsWater())
                 MapAction.terraformMain(tile, TileLibrary.soil_low, TerraformLibrary.water_fill);
-            if (tile.top_type != TopTileLibrary.road) MapAction.createRoadTile(tile);
+            if (!RoadConstruction.IsRoad(tile)) MapAction.createRoadTile(tile);
+            if (RoadConstruction.HasRoadBed(tile)) CityStreetSystem.KeepGateRoad(tile);
         }
+        foreach (var tile in plan.water)
+        {
+            if (tile.Type != TileLibrary.shallow_waters && !RoadConstruction.IsRoad(tile))
+                MapAction.terraformMain(tile, TileLibrary.shallow_waters, TerraformLibrary.water_fill);
+        }
+        SetMoatActive(city, true);
     }
 
     /// <summary>收集城墙外空两格后、宽三格的护城河地块。</summary>
@@ -580,15 +564,15 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     }
 
     /// <summary>把各处门洞分组，并从门洞向外生成两格宽的道路地块。</summary>
+    /// <param name="city">施工城市。</param>
     /// <param name="gateTiles">完整墙线中被门洞裁掉的地块。</param>
     /// <param name="bounds">外墙范围，用于判断道路向外延伸的方向。</param>
-    /// <param name="roadTargetBounds">道路必须抵达并穿过的外墙范围。</param>
-    /// <param name="roadTargetWidth">目标外墙宽度。</param>
+    /// <param name="wallWidth">起点处墙体宽度。</param>
+    /// <param name="crossings">道路需要穿过的外墙和水面。</param>
+    /// <param name="moat">允许抬高为陆路的护城河位置。</param>
     /// <returns>需要铺成道路的地块。</returns>
-    private static HashSet<WorldTile> BuildGateRoads(HashSet<WorldTile> gateTiles,
-                                                     WallShapeHelper.Bounds bounds,
-                                                     WallShapeHelper.Bounds? roadTargetBounds,
-                                                     int roadTargetWidth)
+    private static HashSet<WorldTile> BuildGateRoads(City city, HashSet<WorldTile> gateTiles,
+        WallShapeHelper.Bounds bounds, int wallWidth, HashSet<WorldTile> crossings, HashSet<WorldTile> moat)
     {
         var roads = new HashSet<WorldTile>();
         var remaining = new HashSet<WorldTile>(gateTiles);
@@ -608,23 +592,22 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                     if (neighbour != null && remaining.Remove(neighbour)) queue.Enqueue(neighbour);
                 }
             }
-            AddGateRoad(component, bounds, roadTargetBounds, roadTargetWidth, roads);
+            AddGateRoad(city, component, bounds, wallWidth, crossings, moat, roads);
         }
         return roads;
     }
 
-    /// <summary>从一处门洞的外缘选取两条并排路线，向内外延伸并接入原有道路。</summary>
+    /// <summary>沿门洞两侧一起向外越过最后一道障碍，再向内接回城区。</summary>
+    /// <param name="city">施工城市。</param>
     /// <param name="gate">同一处门洞包含的墙线地块。</param>
-    /// <param name="bounds">外墙范围。</param>
-    /// <param name="roadTargetBounds">道路必须抵达并穿过的外墙范围。</param>
-    /// <param name="roadTargetWidth">目标外墙宽度。</param>
+    /// <param name="bounds">起点所在城墙范围。</param>
+    /// <param name="wallWidth">起点处墙体宽度。</param>
+    /// <param name="crossings">本次需要连续穿过的墙线和河面。</param>
+    /// <param name="moat">允许抬高为陆路的护城河位置。</param>
     /// <param name="roads">接收道路地块的集合。</param>
-    private static void AddGateRoad(List<WorldTile> gate, WallShapeHelper.Bounds bounds,
-                                    WallShapeHelper.Bounds? roadTargetBounds, int roadTargetWidth,
-                                    HashSet<WorldTile> roads)
+    private static void AddGateRoad(City city, List<WorldTile> gate, WallShapeHelper.Bounds bounds,
+        int wallWidth, HashSet<WorldTile> crossings, HashSet<WorldTile> moat, HashSet<WorldTile> roads)
     {
-        if (gate.Count == 0) return;
-
         int averageX = (int)Math.Round(gate.Average(tile => tile.x));
         int averageY = (int)Math.Round(gate.Average(tile => tile.y));
         int offsetX = averageX - bounds.cx;
@@ -633,57 +616,64 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         int directionY = directionX == 0 ? Math.Sign(offsetY) : 0;
         if (directionX == 0 && directionY == 0) return;
 
-        int outerProjection = gate.Max(tile => tile.x * directionX + tile.y * directionY);
-        var edge = gate.Where(tile => tile.x * directionX + tile.y * directionY == outerProjection)
-                       .OrderBy(tile => tile.x * directionY - tile.y * directionX)
-                       .ToList();
-        if (edge.Count == 0) return;
+        int Along(WorldTile tile) => tile.x * directionX + tile.y * directionY;
+        int Across(WorldTile tile) => tile.x * directionY - tile.y * directionX;
+        int outerProjection = gate.Max(Along);
+        var edge = gate.Where(tile => Along(tile) == outerProjection).OrderBy(Across).ToList();
 
         int start = Math.Max(0, (edge.Count - GATE_ROAD_WIDTH) / 2);
-        int laneCount = Math.Min(GATE_ROAD_WIDTH, edge.Count);
-        int roadLength = MOAT_DISTANCE + MOAT_WIDTH + 1;
-        for (int lane = 0; lane < laneCount; lane++)
+        var lanes = edge.Skip(start).Take(GATE_ROAD_WIDTH).ToArray();
+        if (lanes.Length > 1 && Across(lanes[1]) != Across(lanes[0]) + 1)
+            lanes = new[] { lanes[0] };
+        int firstLane = Across(lanes[0]);
+        int lastLane = Across(lanes[lanes.Length - 1]);
+        int required = MOAT_DISTANCE + MOAT_WIDTH + 1;
+        foreach (var tile in crossings)
         {
-            var origin = edge[start + lane];
-            if (IsMountainTerrain(origin)) continue;
-            roads.Add(origin);
+            int lane = Across(tile);
+            if (lane >= firstLane && lane <= lastLane)
+                required = Math.Max(required, Along(tile) - outerProjection + 1);
+        }
 
-            int requiredOutwardLength = roadLength;
-            if (roadTargetBounds != null)
+        // 先规划必经路段。遇到无法施工的位置时不铺一条只通到河中间的路。
+        var route = new List<WorldTile>();
+        var row = new WorldTile[lanes.Length];
+        for (int step = 0; step <= Math.Max(required, GATE_ROAD_CONNECTION_DISTANCE); step++)
+        {
+            if (!AddRoadRow(step, out bool joinsRoad))
             {
-                var target = roadTargetBounds.Value;
-                int targetRadius = directionX != 0 ? target.hx : target.hy;
-                int targetProjection = target.cx * directionX + target.cy * directionY
-                                       + targetRadius + Math.Max(0, roadTargetWidth - 1);
-                int originProjection = origin.x * directionX + origin.y * directionY;
-                requiredOutwardLength = Math.Max(requiredOutwardLength,
-                                                 targetProjection - originProjection + 1);
+                if (step <= required) return;
+                break;
             }
-            int outwardLimit = Math.Max(GATE_ROAD_CONNECTION_DISTANCE, requiredOutwardLength);
+            if (step >= required && joinsRoad) break;
+        }
 
-            // 首都的内墙道路至少穿过外墙；抵达外墙前即使遇到旧路也不能提前停止。
-            for (int step = 1; step <= outwardLimit; step++)
+        for (int step = 1; step <= GATE_ROAD_CONNECTION_DISTANCE; step++)
+        {
+            if (!AddRoadRow(-step, out bool joinsRoad))
             {
-                int x = origin.x + directionX * step;
-                int y = origin.y + directionY * step;
-                if (x < 0 || y < 0 || x >= MapBox.width || y >= MapBox.height) break;
-                var tile = World.world.GetTileSimple(x, y);
-                if (IsMountainTerrain(tile)) break;
-                roads.Add(tile);
-                if (step >= requiredOutwardLength && tile.Type?.road == true) break;
+                if (step <= wallWidth) return;
+                break;
             }
+            if (step >= wallWidth && joinsRoad) break;
+        }
+        roads.UnionWith(route);
 
-            // 向内接回原有城区道路，避免挖河后墙内外区域断开。
-            for (int step = 1; step <= GATE_ROAD_CONNECTION_DISTANCE; step++)
+        bool AddRoadRow(int step, out bool joinsRoad)
+        {
+            joinsRoad = false;
+            for (int lane = 0; lane < lanes.Length; lane++)
             {
-                int x = origin.x - directionX * step;
-                int y = origin.y - directionY * step;
-                if (x < 0 || y < 0 || x >= MapBox.width || y >= MapBox.height) break;
-                var tile = World.world.GetTileSimple(x, y);
-                if (IsMountainTerrain(tile)) break;
-                roads.Add(tile);
-                if (tile.Type?.road == true) break;
+                var origin = lanes[lane];
+                var tile = World.world.GetTile(origin.x + directionX * step, origin.y + directionY * step);
+                if (tile == null || tile.zone?.city is { } owner && owner != city ||
+                    !RoadConstruction.CanLay(tile) && !(moat.Contains(tile) && tile.IsWater() && !tile.isTemporaryFrozen()))
+                    return false;
+                row[lane] = tile;
+                joinsRoad |= RoadConstruction.HasRoadBed(tile);
             }
+            route.AddRange(row);
+            return true;
         }
     }
 
@@ -698,41 +688,51 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <summary>该 tile 是否为本城市领土内的可通行陆地。城墙与箭塔都只在此范围内生成。</summary>
     private static bool InTerritory(WorldTile tile, City city)
     {
-        var type = tile?.Type;
-        return tile?.zone != null && tile.zone.city == city && !tile.IsWater()
-                                  && type != null && !type.mountains && !type.summit;
+        return tile?.zone?.city == city && WallShapeHelper.IsPassableLand(tile);
     }
 
     /// <summary>
-    /// 沿目标范围与城市陆地交集的内缘放置闭合城墙（不拆除建筑、不改变城市 zones）。
-    /// <b>只在本城市领土内的可通行陆地生成</b>，边缘随城市边界和水岸弯折，不要求保持矩形。
-    /// <b>箭塔只在两格宽石墙(wall_order)的内侧圈生成：四角与出入口优先，其余每隔一个区块一座</b>。
+    /// 沿城市领土的陆地边缘放置城墙，直接拆除压在墙线上的建筑。
+    /// 两格宽石墙阶段在轮廓附近另选箭塔位置，沿岸和孤岛也可以设塔。
     /// </summary>
-    private static void PlaceWallRing(Actor actor, WallShapeHelper.Bounds b, int width, TopTileType wall,
-                                      int towerInterval, WallShapeHelper.WallComputationContext context = null)
+    private static List<WorldTile> PlaceWallRing(Actor actor, WallShapeHelper.Bounds b, int width, TopTileType wall,
+                                      int towerInterval, WallShapeHelper.WallComputationContext context = null,
+                                      (HashSet<WorldTile> water, HashSet<WorldTile> roads) moatPlan = default)
     {
         var city = actor.city;
         context ??= WallShapeHelper.CreateContext(city);
-        var ring = WallShapeHelper.ComputeWallRing(b, width, context);
+        var ring = WallShapeHelper.ComputeWallRingForConstruction(b, width, context, moatPlan.roads);
+        ring.RemoveAll(tile => !InTerritory(tile, city) || RoadConstruction.IsRoad(tile));
         foreach (var tile in ring)
         {
-            if (!InTerritory(tile, city)) continue; // 领土外不建墙
-            // 直接设置城墙 top_tile；不用 MapAction.terraformTop（它会摧毁路径建筑，导致城市 zone 被放弃），
-            // 也不主动拆除建筑——城墙与现有建筑共存，不影响城市 zones
+            tile.building?.startDestroyBuilding();
             if (tile.top_type != wall) tile.setTopTileType(wall);
         }
 
-        // 箭塔只在"两格宽石墙(wall_order)"的内侧圈生成
+        // 从可铺墙的完整轮廓找出城门，再从包含岸边和孤岛的轮廓独立选塔。
         if (towerInterval > 0 && width >= 2 && wall == TopTileLibrary.wall_order)
         {
-            string tower_id = GetWatchTowerId(city);
-            var inner = WallShapeHelper.ComputeWallRing(b, 1, context); // 内侧圈
-            var uncarvedInner = WallShapeHelper.ComputeWallRing(b, 1, context, false);
-            PlaceWallTowers(city, b, inner, uncarvedInner, tower_id);
+            var passages = new HashSet<WorldTile>(WallShapeHelper.ComputeWallRing(b, width, context, false,
+                omitWaterfront: true));
+            passages.ExceptWith(ring);
+            if (moatPlan.roads != null) passages.UnionWith(moatPlan.roads);
+
+            var tower = AssetManager.buildings.get(GetWatchTowerId(city));
+            var towerSites = WallShapeHelper.ComputeWallRing(b, width, context, false, includeDetachedLand: true);
+            towerSites.RemoveAll(tile => !FitsWallTower(tile, city, tower, passages, moatPlan.water));
+            PlaceWallTowers(city, b, towerSites, passages, tower);
         }
+        return ring;
     }
 
-    private static void EnsureWallCoreReachable(City city, WallShapeHelper.WallComputationContext context,
+    /// <summary>补开通道，移除通道上的墙塔，并返回腾出的地块。</summary>
+    /// <param name="city">城墙所属村庄。</param>
+    /// <param name="context">修墙时的地图形状。</param>
+    /// <param name="inner">内墙范围。</param>
+    /// <param name="innerWidth">内墙厚度。</param>
+    /// <param name="outer">外墙范围。</param>
+    /// <param name="outerWidth">外墙厚度。</param>
+    private static List<WorldTile> EnsureWallCoreReachable(City city, WallShapeHelper.WallComputationContext context,
                                                 WallShapeHelper.Bounds inner, int innerWidth,
                                                 WallShapeHelper.Bounds outer, int outerWidth)
     {
@@ -745,16 +745,149 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                 towers.Add(tower);
         }
         foreach (var tower in towers) tower.startRemove();
+        return cleared;
     }
 
+    /// <summary>换地图时重新读取墙线，避免其他地图的格号影响当前城门。</summary>
+    private static void BindWallFootprints()
+    {
+        var map = World.world.map_stats;
+        if (wallFootprintMap == map) return;
+        wallFootprintMap = map;
+        wallFootprints.Clear();
+        nextWallReview.Clear();
+    }
+
+    /// <summary>保留本次应有墙体的位置，正常城门与补开的门洞都可继续修路。</summary>
+    /// <param name="city">刚建墙或撤除墙线的村庄。</param>
+    /// <param name="walls">这次施工放下的墙格。</param>
+    /// <param name="gates">为保证进出另外打开的门洞。</param>
+    private static void RecordWallFootprint(City city, IEnumerable<WorldTile> walls, IEnumerable<WorldTile> gates)
+    {
+        BindWallFootprints();
+        var ids = new HashSet<int>(walls.Select(tile => tile.tile_id));
+        ids.ExceptWith(gates.Select(tile => tile.tile_id));
+        SaveWallFootprint(city, ids);
+        nextWallReview[city.id] = UnityEngine.Time.realtimeSinceStartup + WallReviewInterval;
+    }
+
+    /// <summary>把应当保留的墙线同步到寻路占地记录和村庄存档。</summary>
+    /// <param name="city">墙体所属村庄。</param>
+    /// <param name="ids">仍应保留的墙格编号。</param>
+    private static void SaveWallFootprint(City city, HashSet<int> ids)
+    {
+        wallFootprints[city.id] = ids;
+        if (ids.Count == 0) city.data.removeString(ContentCityDataKeys.CityWallFootprint_string);
+        else city.data.set(ContentCityDataKeys.CityWallFootprint_string, string.Join(",", ids));
+    }
+
+    /// <summary>判断地格原本是否预留给城墙。缺口修复时仍按原定城门通行。</summary>
+    /// <param name="tile">道路准备经过的格子。</param>
+    internal static bool IsReservedWallTile(WorldTile tile)
+    {
+        var city = tile.zone?.city;
+        return city?.data != null && GetWallFootprint(city).Contains(tile.tile_id);
+    }
+
+    /// <summary>读取这座城市上一次施工记录的墙格。</summary>
+    /// <param name="city">墙体所属的城市。</param>
+    internal static HashSet<int> GetWallFootprint(City city)
+    {
+        BindWallFootprints();
+        if (!wallFootprints.TryGetValue(city.id, out var ids))
+        {
+            ids = new HashSet<int>();
+            city.data.get(ContentCityDataKeys.CityWallFootprint_string, out string saved, null);
+            if (!string.IsNullOrEmpty(saved))
+                foreach (string entry in saved.Split(','))
+                    if (int.TryParse(entry, out int id)) ids.Add(id);
+            wallFootprints.Add(city.id, ids);
+        }
+        return ids;
+    }
+
+    /// <summary>重建时按施工记录拆除旧墙，地形变化后留下的孤岛残墙也会被清理。</summary>
+    /// <param name="city">重建城墙的城市。</param>
+    private static void RemoveRecordedWalls(City city)
+    {
+        var tiles = World.world.tiles_list;
+        foreach (int id in GetWallFootprint(city))
+        {
+            if ((uint)id >= (uint)tiles.Length) continue;
+            var tile = tiles[id];
+            if (tile?.zone?.city == city && tile.top_type?.wall == true) tile.setTopTileType(null);
+        }
+    }
+
+    /// <summary>低频清理失去陆路作用的残墙，释放已经作废的墙线占地。</summary>
+    /// <param name="city">需要检查墙线的村庄。</param>
+    /// <param name="stage">已建成的城墙阶段。</param>
+    private static void ReviewOldWalls(City city, int stage)
+    {
+        // 有护城河的城墙按开挖前的地形修筑，在下次城墙工程清除护城河后再重算。
+        if (IsMoatActive(city)) return;
+        var recorded = GetWallFootprint(city);
+        if (recorded.Count == 0) return;
+
+        float now = UnityEngine.Time.realtimeSinceStartup;
+        if (nextWallReview.TryGetValue(city.id, out float next) && now < next) return;
+        nextWallReview[city.id] = now + WallReviewInterval;
+        if (GetInnerBounds(city) is not { } inner) return;
+
+        var context = WallShapeHelper.CreateContext(city);
+        var outline = new HashSet<int>();
+        var supported = new HashSet<int>();
+        AddSupportedWallTiles(inner, stage >= WALL_STAGE_BOTH ? 2 : 1);
+        if (stage >= WALL_STAGE_BOTH && GetOuterBounds(city) is { } outer)
+            AddSupportedWallTiles(outer, stage >= WALL_STAGE_FORTRESS ? 2 : 1);
+
+        var tiles = World.world.tiles_list;
+        var obsolete = recorded.Where(IsObsolete).ToArray();
+        if (obsolete.Length == 0) return;
+        recorded.ExceptWith(obsolete);
+        SaveWallFootprint(city, recorded);
+        foreach (int id in obsolete)
+        {
+            if ((uint)id >= (uint)tiles.Length) continue;
+            var tile = tiles[id];
+            if (tile?.zone?.city == city && tile.top_type?.wall == true) tile.setTopTileType(null);
+        }
+
+        void AddSupportedWallTiles(WallShapeHelper.Bounds bounds, int width)
+        {
+            foreach (var tile in WallShapeHelper.ComputeWallRing(bounds, width, context, false))
+                outline.Add(tile.tile_id);
+            foreach (var tile in WallShapeHelper.ComputeWallRing(bounds, width, context, false, omitWaterfront: true))
+                supported.Add(tile.tile_id);
+        }
+
+        bool IsObsolete(int id)
+        {
+            if (supported.Contains(id)) return false;
+            if ((uint)id >= (uint)tiles.Length) return true;
+            var tile = tiles[id];
+            if (tile?.zone?.city != city || tile.top_type?.wall != true) return true;
+
+            // 领地扩张后，原来连续的陆地城墙仍可保留。当前岸线、断开的陆地和贴着屏障的残墙才需要清理。
+            return outline.Contains(id) || !context.CoreLand.Contains((long)tile.y * MapBox.width + tile.x) ||
+                   tile.neighbours.Any(neighbour => !WallShapeHelper.IsPassableLand(neighbour));
+        }
+    }
+
+    /// <summary>按四角、城门附近、普通区块的顺序选址建塔。</summary>
+    /// <param name="city">建塔的城市。</param>
+    /// <param name="b">决定四角和区块选址顺序的城墙范围。</param>
+    /// <param name="ring">箭塔占地合适的候选地块。</param>
+    /// <param name="passages">需要留空的城门和通道。</param>
+    /// <param name="tower">本城种族对应的箭塔。</param>
     private static void PlaceWallTowers(City city, WallShapeHelper.Bounds b, List<WorldTile> ring,
-                                        List<WorldTile> uncarvedRing, string towerId)
+                                        HashSet<WorldTile> passages, BuildingAsset tower)
     {
         var selected = new HashSet<WorldTile>();
-        PlaceCornerTower(city, ring, towerId, b.cx - b.hx, b.cy - b.hy, -1, -1, selected);
-        PlaceCornerTower(city, ring, towerId, b.cx - b.hx, b.cy + b.hy, -1, 1, selected);
-        PlaceCornerTower(city, ring, towerId, b.cx + b.hx, b.cy + b.hy, 1, 1, selected);
-        PlaceCornerTower(city, ring, towerId, b.cx + b.hx, b.cy - b.hy, 1, -1, selected);
+        PlaceCornerTower(ring, tower, b.cx - b.hx, b.cy - b.hy, -1, -1, selected);
+        PlaceCornerTower(ring, tower, b.cx - b.hx, b.cy + b.hy, -1, 1, selected);
+        PlaceCornerTower(ring, tower, b.cx + b.hx, b.cy + b.hy, 1, 1, selected);
+        PlaceCornerTower(ring, tower, b.cx + b.hx, b.cy - b.hy, 1, -1, selected);
 
         var occupiedZones = new HashSet<TileZone>();
         foreach (var tile in selected)
@@ -767,13 +900,11 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                 occupiedZones.Add(building.current_tile.zone);
         }
 
-        var passages = new HashSet<WorldTile>(uncarvedRing);
-        passages.ExceptWith(ring);
         var passageCandidates = new Dictionary<TileZone, WorldTile>();
         foreach (var tile in ring)
         {
             var zone = tile?.zone;
-            if (!CanPlaceWallTower(tile, city) || selected.Contains(tile) || occupiedZones.Contains(zone)) continue;
+            if (tile.building != null || selected.Contains(tile) || occupiedZones.Contains(zone)) continue;
             int distance = DistanceToPassage(tile, passages);
             if (distance > 2) continue;
             if (!passageCandidates.TryGetValue(zone, out var current)
@@ -782,7 +913,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         }
         foreach (var pair in passageCandidates)
         {
-            PlaceTower(pair.Value, towerId);
+            PlaceTower(pair.Value, tower);
             occupiedZones.Add(pair.Key);
         }
 
@@ -790,7 +921,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         foreach (var tile in ring)
         {
             var zone = tile?.zone;
-            if (!CanPlaceWallTower(tile, city) || selected.Contains(tile) || occupiedZones.Contains(zone)) continue;
+            if (tile.building != null || selected.Contains(tile) || occupiedZones.Contains(zone)) continue;
             if (!zoneCandidates.TryGetValue(zone, out var current)
                 || SquaredDistance(tile, zone.centerTile) < SquaredDistance(current, zone.centerTile))
                 zoneCandidates[zone] = tile;
@@ -798,10 +929,10 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         var ordinaryCandidates = new List<WorldTile>(zoneCandidates.Values);
         ordinaryCandidates.Sort((first, second) =>
             Math.Atan2(first.y - b.cy, first.x - b.cx).CompareTo(Math.Atan2(second.y - b.cy, second.x - b.cx)));
-        for (int i = 0; i < ordinaryCandidates.Count; i += 2) PlaceTower(ordinaryCandidates[i], towerId);
+        for (int i = 0; i < ordinaryCandidates.Count; i += 2) PlaceTower(ordinaryCandidates[i], tower);
     }
 
-    private static void PlaceCornerTower(City city, List<WorldTile> ring, string towerId,
+    private static void PlaceCornerTower(List<WorldTile> ring, BuildingAsset tower,
                                          int targetX, int targetY, int directionX, int directionY,
                                          HashSet<WorldTile> selected)
     {
@@ -809,7 +940,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         int bestDistance = int.MaxValue;
         foreach (var tile in ring)
         {
-            if (tile == null || selected.Contains(tile) || !CanUseCornerTile(tile, city)) continue;
+            if (selected.Contains(tile) || (tile.building != null && tile.building.asset?.type != "type_watch_tower")) continue;
             if ((tile.x - targetX) * directionX > 0 || (tile.y - targetY) * directionY > 0) continue;
             int distance = SquaredDistance(tile, targetX, targetY);
             if (distance >= bestDistance) continue;
@@ -818,18 +949,28 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         }
         if (best == null) return;
         selected.Add(best);
-        if (best.building?.asset?.type != "type_watch_tower") PlaceTower(best, towerId);
+        if (best.building == null) PlaceTower(best, tower);
     }
 
-    private static bool CanUseCornerTile(WorldTile tile, City city)
+    /// <summary>箭塔落脚处需要是本城陆地，塔基可以贴岸，并避开道路和城门。</summary>
+    /// <param name="anchor">箭塔的中心格。</param>
+    /// <param name="city">箭塔所属的城市。</param>
+    /// <param name="tower">要建造的塔型。</param>
+    /// <param name="passages">需要留空的城门和通道。</param>
+    /// <param name="moatWater">同批施工中将被挖成护城河的地块。</param>
+    private static bool FitsWallTower(WorldTile anchor, City city, BuildingAsset tower, HashSet<WorldTile> passages,
+        HashSet<WorldTile> moatWater)
     {
-        return InTerritory(tile, city)
-               && (tile.building == null || tile.building.asset?.type == "type_watch_tower");
-    }
-
-    private static bool CanPlaceWallTower(WorldTile tile, City city)
-    {
-        return tile?.zone != null && InTerritory(tile, city) && tile.building == null;
+        if (!InTerritory(anchor, city)) return false;
+        var footprint = tower.fundament;
+        for (int y = anchor.y - footprint.bottom; y <= anchor.y + footprint.top; y++)
+        for (int x = anchor.x - footprint.left; x <= anchor.x + footprint.right; x++)
+        {
+            var tile = World.world.GetTile(x, y);
+            if (tile == null || RoadConstruction.IsRoad(tile) || passages.Contains(tile) ||
+                moatWater?.Contains(tile) == true) return false;
+        }
+        return true;
     }
 
     private static int DistanceToPassage(WorldTile tile, HashSet<WorldTile> passages)
@@ -861,9 +1002,10 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         return dx * dx + dy * dy;
     }
 
-    private static void PlaceTower(WorldTile tile, string towerId)
+    private static void PlaceTower(WorldTile tile, BuildingAsset asset)
     {
-        var tower = World.world.buildings.addBuilding(towerId, tile);
+        if (!CityBuildingSpacing.Fits(tile, asset, wallTower: true)) return;
+        var tower = World.world.buildings.addBuilding(asset, tile);
         if (tower != null)
             ModClass.LogInfo($"Place tower(id: {tower.data.id}), its kingdom: null?{tower.kingdom==null}, id?{tower.kingdom?.id}, asset:{tower.kingdom?.asset.id}");
     }
@@ -895,7 +1037,9 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         return city != null && (GetWallStage(city) <= WALL_STAGE_INNER || city.isCapitalCity());
     }
 
-    private static bool HasHallHearth(City city)
+    /// <summary>判断城市是否采用厅火之邑布局。</summary>
+    /// <param name="city">准备选址的城市。</param>
+    internal static bool HasHallHearth(City city)
     {
         return city != null && city.hasCulture() && city.culture.hasTrait(CultureTraits.HallHearthId);
     }
@@ -933,40 +1077,46 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         return hall.asset.upgrade_level >= requiredLevel;
     }
 
-    /// <summary>返回厅火之邑建筑候选位置的层级：0=内墙，1=外墙，2=墙外，-1=不受限制。</summary>
-    internal static int GetHallHearthPlacementTier(
-        City city, BuildingAsset asset, WorldTile tile, WallShapeHelper.WallComputationContext context = null)
+    /// <summary>同一轮选址共用实际城墙范围，无内墙时由调用方按村庄中心排序。</summary>
+    /// <param name="city">正在选址的村庄。</param>
+    internal static WallPlacement GetWallPlacement(City city)
     {
-        if (tile == null || !UsesHallHearthPlacement(city, asset)) return -1;
-
         var inner = GetInnerBounds(city);
-        var outer = GetOuterBounds(city);
+        if (!inner.HasValue) return null;
         int stage = GetWallStage(city);
-        int innerWidth = stage >= WALL_STAGE_BOTH ? 2 : 1;
-        int outerWidth = stage >= WALL_STAGE_FORTRESS ? 2 : 1;
-        context ??= WallShapeHelper.CreateContext(city);
+        return new WallPlacement(inner.Value, GetOuterBounds(city), stage >= WALL_STAGE_BOTH ? 2 : 1,
+            stage >= WALL_STAGE_FORTRESS ? 2 : 1, WallShapeHelper.CreateContext(city));
+    }
 
-        int startX = tile.x - asset.fundament.left;
-        int startY = tile.y - asset.fundament.bottom;
-        int width = asset.fundament.left + asset.fundament.right + 1;
-        int height = asset.fundament.bottom + asset.fundament.top + 1;
-        bool inInner = true;
-        bool inOuter = outer != null;
-        for (int x = 0; x < width; x++)
+    /// <summary>为一轮建筑选址保留内外两道城墙及其计算结果。</summary>
+    /// <param name="inner">内城墙范围。</param>
+    /// <param name="outer">外城墙范围。</param>
+    /// <param name="innerWidth">内城墙宽度。</param>
+    /// <param name="outerWidth">外城墙宽度。</param>
+    /// <param name="context">计算实际墙线时共用的村庄地形。</param>
+    internal sealed class WallPlacement(WallShapeHelper.Bounds inner, WallShapeHelper.Bounds? outer,
+        int innerWidth, int outerWidth, WallShapeHelper.WallComputationContext context)
+    {
+        /// <summary>用整块地基分辨内城、外城和墙外，分别返回 0、1、2。</summary>
+        /// <param name="anchor">候选建筑的中心格。</param>
+        /// <param name="footprint">候选房型的实际地基。</param>
+        internal int Area(WorldTile anchor, BuildingFundament footprint)
         {
-            for (int y = 0; y < height; y++)
+            int left = anchor.x - footprint.left, right = anchor.x + footprint.right;
+            int bottom = anchor.y - footprint.bottom, top = anchor.y + footprint.top;
+            if (Fits(inner, innerWidth)) return 0;
+            return outer is { } outside && Fits(outside, outerWidth) ? 1 : 2;
+
+            bool Fits(WallShapeHelper.Bounds bounds, int width)
             {
-                int currentX = startX + x;
-                int currentY = startY + y;
-                if (!WallShapeHelper.IsInsideWall(inner.Value, innerWidth, context, currentX, currentY))
-                    inInner = false;
-                if (outer != null
-                    && !WallShapeHelper.IsInsideWall(outer.Value, outerWidth, context, currentX, currentY))
-                    inOuter = false;
+                if (left < bounds.cx - bounds.hx || right > bounds.cx + bounds.hx ||
+                    bottom < bounds.cy - bounds.hy || top > bounds.cy + bounds.hy) return false;
+                for (int y = bottom; y <= top; y++)
+                for (int x = left; x <= right; x++)
+                    if (!WallShapeHelper.IsInsideWall(bounds, width, context, x, y)) return false;
+                return true;
             }
         }
-        if (inInner) return 0;
-        return inOuter ? 1 : 2;
     }
 
     /// <summary>先判断建筑是否需要按城墙内外选址，避免为不受限制的建筑扫描全城地形。</summary>
@@ -1025,6 +1175,30 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         city.data.set(ContentCityDataKeys.CityWallScheduleYear_int, year);
     }
 
+    /// <summary>判断本村是否采用人类与东方人族的城墙调度间隔。</summary>
+    /// <param name="city">所属村庄。</param>
+    private static bool UsesTimedWallSchedule(City city) =>
+        city.data.original_actor_asset is HUMAN_ID or EASTERN_HUMAN_ID;
+
+    /// <summary>发起城墙谋划，并在成功用掉本轮发起机会后记录下次年份。</summary>
+    /// <param name="initiator">发起城墙谋划的人物。</param>
+    /// <param name="asset">城墙谋划定义。</param>
+    /// <param name="forced">原版发起入口是否免除个人谋划花费。</param>
+    private static bool StartCityWallPlot(Actor initiator, PlotAsset asset, bool forced)
+    {
+        var plot = World.world.plots.newPlot(initiator, asset, forced);
+        if (plot == null || !plot.checkInitiatorAndTargets()) return false;
+
+        var city = initiator.city;
+        // 玩家提前指定谋划时，沿用原来排定的自动发起年份。
+        if (UsesTimedWallSchedule(city))
+        {
+            int year = Date.getCurrentYear() - 1;
+            if (year >= GetScheduleYear(city)) SetScheduleYear(city, year + WALL_SCHEDULE_INTERVAL_YEARS);
+        }
+        return true;
+    }
+
     /// <summary>
     /// 人类与东方人族城墙修筑调度。大厅 0、1、2 级分别允许第一、二、三次修筑，
     /// 且两次修筑至少间隔 <see cref="WALL_SCHEDULE_INTERVAL_YEARS"/> 年。
@@ -1035,28 +1209,13 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     {
         if (city?.data == null) return;
         TryUpdateCityMoat(city);
-        string race = city.data.original_actor_asset;
-        if (race != HUMAN_ID && race != EASTERN_HUMAN_ID) return;
-        if (!HasCityWalls(city)) return;
-        if (!city.hasBuildingType("type_hall")) return;
         int stage = GetWallStage(city);
-        if (stage >= WALL_STAGE_FORTRESS) return;
-        // 非首都可进行不修外墙的第二次升级；第三次升级及最终重建仅限首都
-        if (!CanInitiateWallUpgrade(city)) return;
-        if (!HasRequiredHallLevel(city)) return;
+        if (stage > WALL_STAGE_NONE) ReviewOldWalls(city, stage);
+        if (!UsesTimedWallSchedule(city) || stage >= WALL_STAGE_FORTRESS) return;
 
         Actor initiator = city.leader;
-        if (initiator == null || initiator.isRekt()) return;
-        if (World.world.plots.isPlotTypeAlreadyRunning(initiator, BuildCityWall)) return;
-
-        int now_year = Date.getCurrentYear() - 1;
-        if (now_year < GetScheduleYear(city)) return;
-
-        var plot = World.world.plots.newPlot(initiator, BuildCityWall, true);
-        if (plot == null || !plot.checkInitiatorAndTargets()) return;
-
-        initiator.setPlot(plot);
-        SetScheduleYear(city, now_year + WALL_SCHEDULE_INTERVAL_YEARS);
+        if (initiator == null || initiator.isRekt() || !BuildCityWall.check_is_possible(initiator)) return;
+        World.world.plots.tryStartPlot(initiator, BuildCityWall);
     }
 
     /// <summary>
@@ -1082,12 +1241,9 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
 
             var context = WallShapeHelper.CreateContext(city);
             var outer = GetOuterBounds(city);
-            PlaceStoneWallMoat(city, context, inner.Value, 2,
-                               city.isCapitalCity() ? outer : null,
-                               stage >= WALL_STAGE_FORTRESS ? 2 : 1);
-            if (stage >= WALL_STAGE_FORTRESS && outer != null)
-                PlaceStoneWallMoat(city, context, outer.Value, 2);
-            SetMoatActive(city, true);
+            var plan = PlanStoneWallMoat(city, context, inner.Value, 2, outer,
+                stage >= WALL_STAGE_FORTRESS ? 2 : 1, stage >= WALL_STAGE_FORTRESS);
+            BuildStoneWallMoat(city, plan);
             return;
         }
 
@@ -1114,9 +1270,8 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         };
         if (IsMoatActive(city)) FillDestroyedCityMoats(city);
         var moatContext = WallShapeHelper.CreateContext(city);
-        PlaceStoneWallMoat(city, moatContext, desired, 1);
+        BuildStoneWallMoat(city, PlanStoneWallMoat(city, moatContext, desired, 1));
         SetStandaloneMoatBounds(city, desired);
-        SetMoatActive(city, true);
         city.data.set(ContentCityDataKeys.CityMoatHallLevel_int, level);
     }
 
@@ -1128,11 +1283,13 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     {
         if (city?.data == null) return;
         FillDestroyedCityMoats(city);
+        RemoveRecordedWalls(city);
         var context = WallShapeHelper.CreateContext(city);
         var inner = GetInnerBounds(city);
         if (inner != null) RemoveWallRing(inner.Value, city, context);
         var outer = GetOuterBounds(city);
         if (outer != null) RemoveWallRing(outer.Value, city, context);
+        RecordWallFootprint(city, Array.Empty<WorldTile>(), Array.Empty<WorldTile>());
         SetInnerBounds(city, default);
         SetOuterBounds(city, default);
         SetWallStage(city, WALL_STAGE_NONE);
@@ -1282,19 +1439,6 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         };
     }
 
-    /// <summary>替换外墙：先拆除上一轮记录的旧外墙，再按新 bounds 建外墙，并记录新 bounds。</summary>
-    private static void ReplaceOuterWall(Actor actor, WallShapeHelper.Bounds b, int width, TopTileType wall,
-                                         int towerInterval, WallShapeHelper.WallComputationContext context = null)
-    {
-        var city = actor.city;
-        var old = GetOuterBounds(city);
-        if (old != null) RemoveWallRing(old.Value, city, context); // 拆除旧外墙（2 圈覆盖宽1/宽2）
-        if (old != null && wall == TopTileLibrary.wall_order)
-            RemoveWallTypeInBounds(old.Value, TopTileLibrary.wall_wild);
-        PlaceWallRing(actor, b, width, wall, towerInterval, context);
-        SetOuterBounds(city, b); // 记录新外墙 bounds
-    }
-
     /// <summary>清理记录范围内指定类型的旧墙。用于轮廓随领土变化后无法按当前边界重算出的残墙。</summary>
     private static void RemoveWallTypeInBounds(WallShapeHelper.Bounds b, TopTileType wall)
     {
@@ -1317,7 +1461,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                                        WallShapeHelper.WallComputationContext context = null)
     {
         context ??= WallShapeHelper.CreateContext(city);
-        var currentRing = WallShapeHelper.ComputeWallRing(b, 2, context, false);
+        var currentRing = WallShapeHelper.ComputeWallRing(b, 2, context, false, includeDetachedLand: true);
         var legacyRing = WallShapeHelper.ComputeWallRing(b, 2);
         var towers = new HashSet<Building>();
         CollectWallTowers(currentRing, city, towers);

@@ -165,11 +165,16 @@ internal static partial class PopulationRegister
                 int quantity = FamilyFarmService.Yield(crop);
                 area += quantity;
                 if (shifts <= 0 || quantity <= 0 || !FamilyFarmService.Harvestable(state, tile, crop, month)) continue;
-                int space = (int)Math.Min(int.MaxValue, Math.Max(0, capacity - book.Grain - book.Flour));
+                string product = FamilyFarmService.Product(city, crop);
+                if (product == null) continue;
+                int space = product is FamilyFarmService.RawGrainId or "wheat"
+                    ? (int)Math.Min(int.MaxValue, Math.Max(0, capacity - book.Grain - book.Flour))
+                    : SettlementStock.Room(city, product);
                 int received = FamilyFarmService.Reap(crop, null, space, ref shifts);
                 if (received <= 0) continue;
-                if (FamilyFarmService.HarvestResource(city) == "wheat") book.Flour += received;
-                else book.Grain += received;
+                if (product == "wheat") book.Flour += received;
+                else if (product == FamilyFarmService.RawGrainId) book.Grain += received;
+                else SettlementStock.Deposit(city, product, received);
                 area -= Math.Min(quantity, received);
                 book.Reaped += received;
                 book.Harvested += received;

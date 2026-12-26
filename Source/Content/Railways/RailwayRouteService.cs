@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Content.KingdomPolicies;
 using Cultiway.Core.BuildingComponents;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Utils.Extension;
@@ -29,20 +30,24 @@ internal static class RailwayRouteService
     internal static List<PortalConnection> BuildConnections(long origin)
     {
         var result = new List<PortalConnection>();
+        if (!stations.TryGetValue(origin, out var source) || !KingdomPolicyService.AllowsLogistics(source.kingdom))
+            return result;
         var countries = RailwayFleetService.Vehicles.Where(v => v.Body.PassengerCapacity > 0 &&
             v.Country > 0 && v.Mode != RailwayVehicleMode.Stopped && v.Mode != RailwayVehicleMode.Repairing &&
             v.Actor.getHealth() >= v.Actor.getMaxHealth() * .8f).Select(v => v.Country).Distinct().ToArray();
         foreach (long country in countries)
         {
+            var owner = World.world.kingdoms.get(country);
+            if (!KingdomPolicyService.AllowsLogistics(owner)) continue;
             float wait = TrainTransportSystem.Instance.EstimatePickup(origin, country);
             if (float.IsPositiveInfinity(wait)) continue;
             float length = RailwayFleetService.PassengerLength(country);
             foreach (bool military in new[] { false, true })
-            foreach (long target in stations.Keys.Where(id => id != origin).OrderBy(id => id))
             {
-                var route = Find(origin, target, country, military, length);
-                if (route == null) continue;
-                result.Add(new PortalConnection(target, route.Time + wait, country, military ? 2 : 1));
+                if (!AllowedStation(source, owner, military, forService: true)) continue;
+                foreach (var route in Search(origin, null, owner, military, length, forService: true).OrderBy(p => p.Key))
+                    if (route.Key != origin)
+                        result.Add(new PortalConnection(route.Key, route.Value + wait, country, military ? 2 : 1));
             }
         }
         return result;
@@ -81,9 +86,11 @@ internal static class RailwayRouteService
     /// <param name="target">下车站。</param>
     /// <param name="passenger">请求人。</param>
     internal static IReadOnlyList<Portal> GetRoute(Portal start, Portal target, Actor passenger)
-        => Find(start.building.id, target.building.id, passenger.kingdom.id, passenger.army != null,
-            RailwayFleetService.PassengerLength(passenger.kingdom.id))?.Stops.Select(id =>
-                World.world.buildings.get(id).GetBuildingComponent<Portal>()).ToArray();
+    {
+        var route = Find(start.building.id, target.building.id, passenger.kingdom.id, passenger.army != null,
+            RailwayFleetService.PassengerLength(passenger.kingdom.id), forService: true);
+        return route?.Stops.Select(id => stations[id].GetBuildingComponent<Portal>()).ToArray();
+    }
 
     /// <summary>找到满足实际车长、国家和军队规则的完整路线。</summary>
     /// <param name="origin">真实始发站。</param>
@@ -91,44 +98,68 @@ internal static class RailwayRouteService
     /// <param name="country">车队所属国家。</param>
     /// <param name="military">是否承运军队。</param>
     /// <param name="length">实际车长。</param>
-    internal static RailwayRoute Find(long origin, long target, long country, bool military, float length)
+    /// <param name="forService">新客运只使用开放的站点，在途车辆仍可按原路线抵达。</param>
+    internal static RailwayRoute Find(long origin, long target, long country, bool military, float length,
+        bool forService = false)
     {
-        if (!stations.ContainsKey(origin) || !stations.ContainsKey(target)) return null;
+        if (!stations.TryGetValue(origin, out var source) || !stations.TryGetValue(target, out var destination)) return null;
         var owner = World.world.kingdoms.get(country);
-        if (owner == null || !Allowed(stations[origin]) || !Allowed(stations[target])) return null;
+        if (owner == null || (forService && !KingdomPolicyService.AllowsLogistics(owner)) ||
+            !AllowedStation(source, owner, military, forService) || !AllowedStation(destination, owner, military, forService)) return null;
         if (origin == target) return new RailwayRoute { Stops = new[] { origin }, Time = 0 };
-        var costs = new Dictionary<long, float> { [origin] = 0 };
         var previous = new Dictionary<long, long>();
+        var costs = Search(origin, target, owner, military, length, forService, previous);
+        if (!costs.TryGetValue(target, out float time)) return null;
+        var path = new List<long> { target };
+        while (target != origin) { target = previous[target]; path.Add(target); }
+        path.Reverse();
+        return new RailwayRoute { Stops = path.ToArray(), Time = time };
+    }
+
+    /// <summary>共用最短时间搜索，刷新服务时一次得出起站到所有可达站的耗时。</summary>
+    /// <param name="origin">起站。</param>
+    /// <param name="target">需要提前结束的目标站，查所有站时留空。</param>
+    /// <param name="owner">列车归属国家。</param>
+    /// <param name="military">是否按运兵许可查路。</param>
+    /// <param name="length">整列车的长度。</param>
+    /// <param name="forService">是否只使用开放客运的车站。</param>
+    /// <param name="previous">需要还原停站顺序时记录每站的前一站。</param>
+    private static Dictionary<long, float> Search(long origin, long? target, Kingdom owner, bool military, float length,
+        bool forService, Dictionary<long, long> previous = null)
+    {
+        var costs = new Dictionary<long, float> { [origin] = 0 };
         var open = new HashSet<long> { origin };
         var visited = new HashSet<long>();
         while (open.Count > 0)
         {
             long current = open.OrderBy(id => costs[id]).ThenBy(id => id).First();
             open.Remove(current);
-            if (current == target)
-            {
-                var path = new List<long> { target };
-                while (current != origin) { current = previous[current]; path.Add(current); }
-                path.Reverse();
-                return new RailwayRoute { Stops = path.ToArray(), Time = costs[target] };
-            }
+            if (current == target) break;
             visited.Add(current);
             foreach (var connection in direct[current].OrderBy(c => c.TargetId))
             {
                 long next = connection.TargetId;
-                if (visited.Contains(next) || !Allowed(stations[next]) ||
-                    !TrainTrackRepairSystem.CanUseInterval(current, next, country, military, length)) continue;
+                if (visited.Contains(next) || !AllowedStation(stations[next], owner, military, forService) ||
+                    !TrainTrackRepairSystem.CanUseInterval(current, next, owner.id, military, length)) continue;
                 float time = costs[current] + connection.TravelTime + length / TrainConfig.TrackSpeed +
                              (current == origin ? 0 : TrainConfig.StopBaseWait);
                 if (costs.TryGetValue(next, out float old) && old <= time) continue;
-                costs[next] = time; previous[next] = current; open.Add(next);
+                costs[next] = time;
+                if (previous != null) previous[next] = current;
+                open.Add(next);
             }
         }
-        return null;
-
-        bool Allowed(Building station) => military ? station.kingdom == owner :
-            RailTrackRoutePlanner.HasPermission(owner, station.kingdom);
+        return costs;
     }
+
+    /// <summary>根据列车归属和用途核对本站通行与客运政策。</summary>
+    /// <param name="station">需要核对的车站。</param>
+    /// <param name="owner">列车归属国家。</param>
+    /// <param name="military">是否按运兵许可查路。</param>
+    /// <param name="forService">是否检查本站的客运政策。</param>
+    private static bool AllowedStation(Building station, Kingdom owner, bool military, bool forService)
+        => (!forService || KingdomPolicyService.AllowsLogistics(station.kingdom)) &&
+           (military ? station.kingdom == owner : RailTrackRoutePlanner.HasPermission(owner, station.kingdom));
 
     /// <summary>清除旧世界或旧网络引用。</summary>
     internal static void Clear() { direct.Clear(); stations.Clear(); }

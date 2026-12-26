@@ -93,8 +93,19 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             ? config.RegionCorridorLookaheadTiles : config.SegmentTargetSteps;
         if (request.RegionLimit > 0 && request.RegionLimit < horizon / 4)
             horizon = request.RegionLimit * 4;
-        if (TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
-                horizon, out PathStep[] straightSteps, out int straightEnd))
+        // 附近有快路才比较到同一终点的时间。受限搜索失败时保留已经验证的直线。
+        bool straight = TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
+                horizon, out PathStep[] straightSteps, out int straightEnd);
+        float directTime = 0;
+        if (straight && straightEnd == objectiveTileId && request.Profile.UsesRoads &&
+            grid.HasNearbyRoad(request.StartTileId, objectiveTileId))
+        {
+            foreach (var step in straightSteps) directTime += step.Estimate.TimeSeconds;
+        }
+        if (straight && directTime <= Heuristic(grid, request.StartTileId, objectiveTileId, profile) + .001f)
+            return Direct(0);
+
+        PathGenerationResult Direct(int expanded)
         {
             bool reachedObjective = straightEnd == objectiveTileId;
             if (usePortal && reachedObjective)
@@ -102,12 +113,12 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 straightSteps = AppendPortal(straightSteps, portal);
                 straightEnd = portal.Exit.TileId;
                 return BuildSuccess(straightSteps, false, straightEnd, profile,
-                    kind: PathGenerationKind.Portal);
+                    expanded, PathGenerationKind.Portal);
             }
 
             bool reachedTarget = !usePortal && straightEnd == request.TargetTileId;
             return BuildSuccess(straightSteps, reachedTarget, straightEnd, profile,
-                kind: PathGenerationKind.StraightLine);
+                expanded, PathGenerationKind.StraightLine);
         }
 
         int fieldWork = 0;
@@ -151,10 +162,12 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             maxNodes = Math.Min(maxNodes, request.SearchRules.MaxExpandedNodes);
         }
 
+        if (straight) maxNodes = Math.Min(maxNodes, config.MaxNodesShort);
         SearchWorkspace workspace = workspaces.Value;
         LocalPathResult local = TryBuildLocalPath(request, request.StartTileId, objectiveTileId, grid, profile,
             maxNodes, heuristicWeight, corridor, workspace, token);
         int totalExpandedNodes = fieldWork + local.ExpandedNodes;
+        if (straight && (!local.IsSuccess || directTime + .001f < local.Cost)) return Direct(totalExpandedNodes);
         if (!local.IsSuccess && corridor != null)
         {
             RegionCorridor widened = corridor.Expand();
@@ -1278,6 +1291,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         private PathfindingConfig Config { get; }
         internal bool IgnoreBlocks { get; private set; }
         internal bool DieOnBlocks { get; private set; }
+        internal bool UsesRoads { get; private set; }
         internal bool IsBoat { get; private set; }
         internal bool IsWaterCreature { get; private set; }
         internal bool IsFlying { get; private set; }
@@ -1321,6 +1335,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             {
                 IgnoreBlocks = request.ActorIgnoresBlocks,
                 DieOnBlocks = request.ActorDiesOnBlocks,
+                UsesRoads = request.Profile.UsesRoads,
                 IsBoat = request.ActorIsBoat,
                 IsWaterCreature = request.ActorIsWaterCreature,
                 IsFlying = request.ActorIsFlying,
@@ -1391,7 +1406,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
             if (tile.HasType && !IsFlying && !IsWaterCreature && method == MovementMethod.Walk)
             {
-                speed = Ground.Speed(baseWalkSpeed, tile.WalkMultiplier, tile.Adaptation);
+                speed = Ground.Speed(baseWalkSpeed, tile.IsRoad && !UsesRoads ? 1f : tile.WalkMultiplier, tile.Adaptation);
             }
 
             if (tile.Lava && !IsFlying && !IsWaterCreature)

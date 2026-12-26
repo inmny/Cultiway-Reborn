@@ -153,6 +153,14 @@
             "BoolVal": false
         }
     ],
+    "BuildingVisualSettings": [
+        {
+            "Id": "SECT_HALL_WALL_COLOR",
+            "Type": "TEXT",
+            "TextVal": "#FFFFFF",
+            "Callback": "Cultiway.Const.BuildingVisualSettings:SetHallWallColor"
+        }
+    ],
     "RealmVisualSettings": [
         {
             "Id": "REALM_VISUAL_ENABLED",

@@ -24,6 +24,27 @@ public sealed class TrainTransportSystem : BaseSystem, IWorldStateClearable
     /// <summary>记录当前调度实例。</summary>
     public TrainTransportSystem() => Instance = this;
 
+    /// <summary>只在列车即将到达或车尾尚未离开时关闭道口，倒行时将预警范围移到车尾。</summary>
+    /// <param name="tile">马车即将横穿的道口。</param>
+    internal static bool CrossingClosed(WorldTile tile)
+    {
+        if (Instance == null || !RailwayTrackOccupancy.IsOccupied(tile)) return false;
+        // 留出一秒半通过时间和半节车身余量，不用整段铁路的占用时间代替等候时间。
+        float approach = TrainConfig.TrackSpeed * 1.5f;
+        foreach (var ride in Instance.rides.Values)
+        {
+            if (ride.AtStation || !ride.Actor.isAlive()) continue;
+            var body = ride.Body;
+            int first = Math.Max(0, (int)Math.Floor(body.Distance - body.TrainLength -
+                (ride.Returning ? approach : 0)));
+            int last = Math.Min(body.Track.Count - 1, (int)Math.Ceiling(body.Distance +
+                ActorComponents.Train.SectionLength / 2 + (ride.Returning ? 0 : approach)));
+            for (int i = first; i <= last; i++)
+                if (body.Track[i] == tile) return true;
+        }
+        return false;
+    }
+
     /// <summary>一辆既有车辆正在执行的具体行程。</summary>
     private sealed class RideState
     {
@@ -109,7 +130,8 @@ public sealed class TrainTransportSystem : BaseSystem, IWorldStateClearable
         {
             long country = RailwayPassengerRules.Country(request);
             long origin = request.Portals[0].PortalBuilding.id;
-            if (!IsStationAlive(request.Portals[0])) { CancelWaitingRequest(request); continue; }
+            if (!IsStationAlive(request.Portals[0]) || !RailwayPassengerRules.AllowsNewPassengers(country, request))
+            { CancelWaitingRequest(request); continue; }
             if (RailwayFleetService.Vehicles.Any(v => v.Country == country &&
                 v.Mode == RailwayVehicleMode.Pickup && v.Destination == origin)) continue;
             bool military = RailwayPassengerRules.IsMilitary(request);
@@ -240,11 +262,12 @@ public sealed class TrainTransportSystem : BaseSystem, IWorldStateClearable
             Finish(state, PortalCompletionReason.Unavailable);
             return;
         }
-        JoinCompatibleWaiting(state);
+        bool canBoard = RailwayPassengerRules.AllowsNewPassengers(vehicle.Country, request);
+        if (canBoard) JoinCompatibleWaiting(state);
         foreach (var passenger in portal.ToLoad.OrderBy(p =>
                  { p.data.get(RailwayPassengerRules.QueueKey, out long order, long.MaxValue); return order; }).ToArray())
         {
-            if (!passenger.isAlive() || !RailwayPassengerRules.IsCommandCurrent(passenger) ||
+            if (!canBoard || !passenger.isAlive() || !RailwayPassengerRules.IsCommandCurrent(passenger) ||
                 passenger.kingdom.id != vehicle.Country)
             { TrainPassengerService.CancelWaiting(passenger, request); continue; }
             if (Toolbox.SquaredDistTile(passenger.current_tile, portal.PortalTile) <= 4 &&

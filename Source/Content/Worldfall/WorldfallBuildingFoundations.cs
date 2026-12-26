@@ -10,23 +10,33 @@ using UnityEngine;
 
 namespace Cultiway.Content.Worldfall;
 
-/// <summary>按地面中位高度放置建筑，沿实际底面补齐地基，并在入口铺设石阶。</summary>
+/// <summary>按地形水平放置建筑，沿实际底面补齐地基，并在入口铺设石阶。</summary>
 internal static partial class WorldfallBuildingFoundations
 {
-    /// <summary>建筑最低处与地面中位高度之间保留的实际距离。</summary>
+    /// <summary>模型落地基准与所选地面高度之间保留的距离。</summary>
     internal const float GroundClearance = 0.06f;
     /// <summary>原生建筑放置时会减去的固定距离。</summary>
     private const float NativeGroundInset = 0.05f;
     /// <summary>地基实例跟随原生建筑绘制记录回收，不保留已移除的建筑。</summary>
     private static readonly ConditionalWeakTable<object, Foundation> Foundations = new();
+    /// <summary>同一政厅外观的各档模型和建造状态共用完工近模的真实底座。</summary>
+    private static readonly Dictionary<(string Asset, string Style), MeshModel> HallGroundModels = new();
     /// <summary>本帧原生地表。</summary>
     private static FieldInfo SceneTerrain;
     /// <summary>本帧实际绘制的网格列表。</summary>
     private static FieldInfo SceneMeshes;
+    /// <summary>透过内模门窗画室外时被隐藏的建筑。</summary>
+    private static FieldInfo SceneHiddenBuilding;
     /// <summary>已经选好距离档和颜色的建筑主体。</summary>
     private static FieldInfo BuildingMesh;
     /// <summary>与原生主体使用同一纵向中心偏移。</summary>
     private static FieldInfo BuildingCenterOffset;
+    /// <summary>从原生绘制记录找到要参加碰撞的建筑。</summary>
+    private static FieldInfo BuildingOwner;
+    /// <summary>原生用主体占地判断碰撞距离，附加石阶要按它实际铺出去的范围计算。</summary>
+    private static FieldInfo SceneWantsCollider;
+    private static FieldInfo SceneEyeX;
+    private static FieldInfo SceneEyeY;
 
     /// <summary>每座建筑复用绘制实例和采样数组，只在底形或所需深度变化时重建网格。</summary>
     private sealed class Foundation
@@ -35,6 +45,7 @@ internal static partial class WorldfallBuildingFoundations
         internal readonly MeshInstance Mesh = new();
         /// <summary>入口的石阶。</summary>
         internal readonly List<MeshInstance> Stairs = new();
+        internal readonly List<MeshInstance> ActiveStairs = new();
         /// <summary>地面高度采样，排序时复用。</summary>
         internal readonly List<float> Samples = new();
         /// <summary>沿用底座主要材质的颜色。</summary>
@@ -54,22 +65,53 @@ internal static partial class WorldfallBuildingFoundations
     /// <summary>在原生高度用于主体、碰撞和地板之前修正同一个高度变量。</summary>
     /// <param name="collector">核对过版本的场景收集器类型。</param>
     /// <param name="harmony">现有的模型补丁组。</param>
-    internal static void Install(Type collector, Harmony harmony)
+    /// <param name="models">已加载的内外模型。</param>
+    internal static void Install(Type collector, Harmony harmony, IReadOnlyDictionary<string, MeshModel> models)
     {
+        CacheHallGroundModels(models.Values);
         MethodInfo draw = AccessTools.Method(collector, "DrawBuildingModel");
         SceneTerrain = AccessTools.Field(collector, "_terrain");
         SceneMeshes = AccessTools.Field(collector, "Meshes");
+        SceneHiddenBuilding = AccessTools.Field(collector, "SkipBuilding");
+        SceneWantsCollider = AccessTools.Field(collector, "_wantCollider");
+        SceneEyeX = AccessTools.Field(collector, "_eyeX");
+        SceneEyeY = AccessTools.Field(collector, "_eyeY");
         BuildingMesh = AccessTools.Field(draw.GetParameters()[0].ParameterType, "Mesh");
         BuildingCenterOffset = AccessTools.Field(draw.GetParameters()[0].ParameterType, "CenterOffset");
+        BuildingOwner = AccessTools.Field(draw.GetParameters()[0].ParameterType, "Building");
         HarmonyMethod fix = new(AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(UseRaisedGround)));
         harmony.Patch(draw, transpiler: fix);
         harmony.Patch(AccessTools.Method(collector, "DrawSite"), transpiler: fix);
+        Type floors = collector.Assembly.GetType("FirstPerson.BuildingFloors");
+        harmony.Patch(AccessTools.Method(floors, "Register"), prefix: new HarmonyMethod(
+            AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(RegisterHallWalkModel))));
+        harmony.Patch(AccessTools.Method(collector, "SolidModel"), prefix: new HarmonyMethod(
+            AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(UseHallFootprint))));
+        Type colliders = collector.Assembly.GetType("FirstPerson.Colliders");
+        harmony.Patch(AccessTools.Method(colliders, "CellOf"), postfix: new HarmonyMethod(
+            AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(UseHallFootprintCell))));
+    }
+
+    /// <summary>按外观选定同一份底座，距离或建造状态变化时采用同一地面基准。</summary>
+    /// <param name="models">已经载入的各套外观。</param>
+    private static void CacheHallGroundModels(IEnumerable<MeshModel> models)
+    {
+        HallGroundModels.Clear();
+        foreach (MeshModel model in models)
+        {
+            string asset = model.Info("cultiway_asset"), style = model.Info("cultiway_style");
+            if (WorldfallSectHallInterior.IsEasternHallAsset(asset) && model.Info("cultiway_frame") == "main_0" &&
+                model.Info("cultiway_building") == "1" && !model.Name.EndsWith("_m", StringComparison.Ordinal) &&
+                !model.Name.EndsWith("_f", StringComparison.Ordinal))
+                HallGroundModels[(asset, style)] = model;
+        }
     }
 
     /// <summary>在第一次放置主体前改写原高度变量，后续地板、碰撞和特效自然共用新高度。</summary>
     /// <param name="instructions">实际渲染器方法的原始指令。</param>
-    /// <returns>只增加一次地基处理调用的指令。</returns>
-    private static IEnumerable<CodeInstruction> UseRaisedGround(IEnumerable<CodeInstruction> instructions)
+    /// <param name="__originalMethod">区分按建筑距离启用碰撞的正式模型与工地预览。</param>
+    /// <returns>接入地基和石阶后的原生绘制指令。</returns>
+    private static IEnumerable<CodeInstruction> UseRaisedGround(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
         List<CodeInstruction> code = new(instructions);
         int place = code.FindIndex(i => i.operand is MethodInfo method &&
@@ -93,6 +135,13 @@ internal static partial class WorldfallBuildingFoundations
             new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Ldarg_3),
             new CodeInstruction(OpCodes.Ldarg_S, (byte)5), new CodeInstruction(code[subtract + 1]),
             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(RaiseGround)))]);
+        if (__originalMethod.Name == "DrawBuildingModel")
+        {
+            int collider = code.FindIndex(i => i.opcode == OpCodes.Ldfld && Equals(i.operand, SceneWantsCollider));
+            if (collider < 0) throw new InvalidOperationException("找不到 Worldfall 建筑的原生碰撞距离判断。");
+            code.InsertRange(collider + 1, [new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Call,
+                AccessTools.Method(typeof(WorldfallBuildingFoundations), nameof(UseHallStairCollider)))]);
+        }
         return code;
     }
 
@@ -118,7 +167,7 @@ internal static partial class WorldfallBuildingFoundations
         model.Info("kind") != "docks" && !asset.id.StartsWith("docks_", StringComparison.Ordinal) &&
         !asset.id.StartsWith("fishing_docks_", StringComparison.Ordinal);
 
-    /// <summary>先取得实际底形，再用覆盖地面的中位高度修正主体，并保存本次附件放置数据。</summary>
+    /// <summary>取得实际底形和地面高度，保存主体与地基的放置数据。</summary>
     /// <param name="ground">原生方法中随后用于所有放置的高度。</param>
     /// <param name="collector">当前场景收集器。</param>
     /// <param name="nb">当前建筑的原生绘制记录。</param>
@@ -138,30 +187,39 @@ internal static partial class WorldfallBuildingFoundations
         BuildingFundament footprint = building.asset.fundament;
         float width = footprint.width;
         float x = position.x, y = position.y + (float)BuildingCenterOffset.GetValue(nb);
-        float halfX = Math.Max(Math.Abs(shape.Min.X), Math.Abs(shape.Max.X)) * width;
-        float halfY = Math.Max(Math.Abs(shape.Min.Y), Math.Abs(shape.Max.Y)) * width;
         // 原生放置还会额外旋转九十度，地形范围和地基都必须沿用同一实际朝向。
         float angle = heading + (float)Math.PI * 0.5f;
-        float cosine = Math.Abs((float)Math.Cos(angle)), sine = Math.Abs((float)Math.Sin(angle));
-        float reachX = halfX * cosine + halfY * sine;
-        float reachY = halfX * sine + halfY * cosine;
         TerrainCache terrain = (TerrainCache)SceneTerrain.GetValue(collector);
-        TerrainRange(terrain, x - reachX, y - reachY, x + reachX, y + reachY,
-            foundation.Samples, out float low, out float median);
-        ground = median + GroundClearance - body.Model.Min.Z * width + NativeGroundInset;
+        if (HallGroundModels.TryGetValue((building.asset.id, body.Model.Info("cultiway_style")), out MeshModel hall))
+            ground = TownHallGround(terrain, ShapeOf(hall), x, y, width, angle, out foundation.Low);
+        else
+        {
+            float halfX = Math.Max(-shape.Min.X, shape.Max.X) * width;
+            float halfY = Math.Max(-shape.Min.Y, shape.Max.Y) * width;
+            float cosine = Math.Abs((float)Math.Cos(angle)), sine = Math.Abs((float)Math.Sin(angle));
+            float reachX = halfX * cosine + halfY * sine;
+            float reachY = halfX * sine + halfY * cosine;
+            TerrainRange(terrain, x - reachX, y - reachY, x + reachX, y + reachY,
+                foundation.Samples, out foundation.Low, out float median);
+            ground = median + GroundClearance - shape.GroundZ * width + NativeGroundInset;
+            if (building.asset == Buildings.SectHall && WorldfallSectHallInterior.HallSill(body.Model) is Vec3 sill &&
+                foundation.Samples[foundation.Samples.Count - 1] > ground - NativeGroundInset + sill.Z * width - GroundClearance)
+                ground = ClearHallPlatform(ground, terrain, shape, x, y, width, angle, sill.Z);
+        }
         foundation.Prepared = shape;
-        foundation.Low = low;
         foundation.Tag = tag;
     }
 
-    /// <summary>主体放置后生成附件，直接复用其变换，确保圆弧、缺口、偏心和镜像全部贴合。</summary>
+    /// <summary>主体放置后设置木构及墙色，并沿主体变换接上地基和入口石阶。</summary>
     /// <param name="collector">当前场景收集器。</param>
     /// <param name="nb">刚刚完成放置的建筑记录。</param>
     /// <param name="building">实际建筑。</param>
     private static void FinishFoundation(object collector, object nb, Building building)
     {
-        if (!Foundations.TryGetValue(nb, out Foundation foundation) || foundation.Prepared == null) return;
         MeshInstance body = (MeshInstance)BuildingMesh.GetValue(nb);
+        WorldfallModelIntegration.ApplyBuildingColors(building, body);
+        WorldfallSectHallInterior.NoteDoor(building, body);
+        if (!Foundations.TryGetValue(nb, out Foundation foundation) || foundation.Prepared == null) return;
         FootingShape shape = foundation.Prepared;
         foundation.Prepared = null;
         float width = building.asset.fundament.width;
@@ -169,6 +227,8 @@ internal static partial class WorldfallBuildingFoundations
         if (foundation.Shape != shape || bottom < foundation.Bottom)
         {
             foundation.Mesh.Model = CreateFoundation(shape, bottom);
+            if (foundation.Shape != shape)
+                foreach (MeshInstance stairs in foundation.Stairs) stairs.Model = null;
             foundation.Shape = shape;
             foundation.Bottom = bottom;
         }
@@ -183,8 +243,23 @@ internal static partial class WorldfallBuildingFoundations
         mesh.ShadowOnly = body.ShadowOnly;
         mesh.Tag = foundation.Tag;
         List<MeshInstance> meshes = (List<MeshInstance>)SceneMeshes.GetValue(collector);
-        meshes.Add(mesh);
-        AddStairs(foundation, body, width, (TerrainCache)SceneTerrain.GetValue(collector), meshes);
+        TerrainCache terrain = (TerrainCache)SceneTerrain.GetValue(collector);
+        // 从内模看向门外时，门阶留在外景中，整座外模的地基和柱脚随主体一起隐藏。
+        if (!WorldfallSectHallInterior.IsEasternHallAsset(building.asset.id) ||
+            !ReferenceEquals(SceneHiddenBuilding.GetValue(collector), building))
+        {
+            meshes.Add(mesh);
+            WorldfallTownHallSupports.Extend(body, terrain, meshes, foundation.Tag);
+        }
+        AddStairs(foundation, body, width, terrain, meshes, building);
+        if (UsesStairCollision(body.Model))
+        {
+            HallWalk walk = HallWalks.GetValue(building, static _ => new HallWalk());
+            walk.Body = body;
+            walk.Stairs = foundation.ActiveStairs;
+            walk.NearStairs = NearHallStairs(walk.Stairs, (float)SceneEyeX.GetValue(collector), (float)SceneEyeY.GetValue(collector));
+            if (body.ShadowOnly && walk.NearStairs) meshes.AddRange(walk.Stairs);
+        }
     }
 
     /// <summary>读取整个底座范围并取中位数，少量高点不会把整座建筑抬到最高点。</summary>

@@ -15,7 +15,7 @@ public static class FamilyCropFertilizer
 
     /// <summary>仅未成熟、尚未施肥且仍可用的小麦接受肥料。</summary>
     /// <param name="crop">待施肥的作物。</param>
-    public static bool CanFertilize(Building crop) => crop?.asset.wheat == true && crop.isUsable() &&
+    public static bool CanFertilize(Building crop) => crop?.asset.wheat == true && crop.component_wheat != null && crop.isUsable() &&
         !crop.component_wheat.isMaxLevel() && (KingdomPolicyService.Has(crop, KingdomPolicyCard.FertilizerYield)
             ? !IsFertilized(crop) : !KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming) || FamilyCropCalendar.Season(crop) == 0);
 
@@ -44,9 +44,9 @@ public static class FamilyCropFertilizer
     /// <param name="actor">实际获得收成的人物。</param>
     public static void AddHarvestBonus(Building crop, Actor actor)
     {
-        if (actor == null || crop.asset.wheat != true || !crop.isUsable() ||
+        if (actor == null || crop?.asset.wheat != true || crop.component_wheat == null || !crop.isUsable() ||
             !crop.component_wheat.isMaxLevel() || !IsFertilized(crop)) return;
-        int extra = CollectBonus(crop);
-        actor.addToInventory(FamilyFarmService.HarvestResource(actor.city), extra);
+        var product = FamilyFarmService.Product(actor.city, crop);
+        if (product != null) actor.addToInventory(product, CollectBonus(crop));
     }
 }

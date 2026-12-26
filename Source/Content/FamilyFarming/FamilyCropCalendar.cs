@@ -63,7 +63,7 @@ public static class FamilyCropCalendar
     /// <summary>已到场工作按可信完工月份复核，普通查询使用当前月份。</summary>
     internal static bool ReadyAt(Building crop, int month)
     {
-        if (crop?.asset.wheat != true || !crop.isUsable()) return false;
+        if (crop?.asset.wheat != true || crop.component_wheat == null || !crop.isUsable()) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return crop.component_wheat.isMaxLevel();
         return (Season(crop) != 0 || crop.component_wheat.isMaxLevel()) && InSeason(crop, month);
     }
@@ -71,6 +71,7 @@ public static class FamilyCropCalendar
     /// <param name="crop">原版麦类建筑。</param>
     public static bool Update(Building crop)
     {
+        if (crop?.component_wheat == null) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return true;
         int season = Season(crop);
         if (season == 0) return true;

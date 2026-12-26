@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Content.KingdomPolicies;
 using Cultiway.Core.BuildingComponents;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Performance;
@@ -33,6 +34,7 @@ internal static class RailwayTradeService
                     vehicle.Home, RailwayVehicleMode.Trade);
                 continue;
             }
+            if (!KingdomPolicyService.AllowsLogistics(home.kingdom)) continue;
             if (HasWaitingDemand(vehicle) || SimulationTime.Now < vehicle.TradeAvailable || vehicle.Actor.inventory.hasResources()) continue;
             if (vehicle.Station != vehicle.Home)
             {
@@ -60,7 +62,8 @@ internal static class RailwayTradeService
     private static void EnsureCargoCapacity()
     {
         foreach (var home in World.world.buildings.getSimpleList().Where(b =>
-                     b.asset == Buildings.TrainStation && b.isNormal() && b.city != null))
+                     b.asset == Buildings.TrainStation && b.isNormal() && b.city != null &&
+                     KingdomPolicyService.AllowsLogistics(b.kingdom)))
         {
             var passenger = RailwayFleetService.Vehicles.FirstOrDefault(v => v.Home == home.id &&
                 v.Country == home.kingdom.id && v.Body.PassengerCapacity > 0 &&
@@ -81,7 +84,8 @@ internal static class RailwayTradeService
     /// <param name="length">实际整列长度。</param>
     private static IEnumerable<Building> Targets(Building home, long country, float length)
         => World.world.buildings.getSimpleList().Where(b => b.asset == Buildings.TrainStation && b.isNormal() &&
-            b.city != null && b.city != home.city && RailTrackRoutePlanner.HasPermission(home.kingdom, b.kingdom) &&
+            b.city != null && b.city != home.city && KingdomPolicyService.AllowsLogistics(b.kingdom) &&
+            RailTrackRoutePlanner.HasPermission(home.kingdom, b.kingdom) &&
             RailwayRouteService.Find(home.id, b.id, country, false, length) != null &&
             RailwayRouteService.Find(b.id, home.id, country, false, length) != null);
 

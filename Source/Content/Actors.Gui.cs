@@ -55,6 +55,8 @@ public partial class Actors
         // 鬼族仅有一套 king/leader 皮肤（无 king_/leader_ 变体目录），保留 skin_king/skin_leader 为 null，
         // 由原版默认路径 base+"king"/base+"leader" 直接命中对应目录（PatchAboutCultureSkin 在 null 时回退默认路径）。
         Gui.texture_id = Gui.id;
+        // 幼年贴图已包含头部，不需要额外加载独立头部。
+        Gui.render_heads_for_babies = false;
         Gui.texture_asset = new ActorTextureSubAsset($"actors/species/civs/{Gui.id}/", true)
         {
             render_heads_for_children = false

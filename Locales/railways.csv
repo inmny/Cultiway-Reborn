@@ -86,6 +86,11 @@ Cultiway.Railways.NextOccupied,等待下一段区间放行,Waiting for the next 
 Cultiway.Railways.Repairing,列车维修中,Train under repair
 Cultiway.Railways.NoPermission,无通行许可,No passage permission
 Cultiway.Railways.TerrainBlocked,地形或建筑阻挡,Blocked by terrain or buildings
+Cultiway.Railways.TrackLeader,请由城主发起铁路连接,Select a city leader to propose a rail link
+Cultiway.Railways.TrackBusy,城主正在谋划或对方城主暂不可用,A leader is busy or unavailable
+Cultiway.Railways.TrackNeighbour,邻城没有已建成的车站,No neighbouring city has a completed station
+Cultiway.Railways.TrackExists,已有通路或在建工程，缺料工程补齐后会自动继续,Already linked or under construction. Work resumes when supplies arrive.
+Cultiway.Railways.TrackLost,城主变更或退出，铁路谋划已取消,Rail proposal cancelled after a leader changed or withdrew
 Cultiway.Railways.NoResources,建设资源不足,Insufficient construction resources
 Cultiway.Railways.StationGone,端点车站已失效,Endpoint station unavailable
 Cultiway.Railways.Revoked,工程已撤销,Construction revoked

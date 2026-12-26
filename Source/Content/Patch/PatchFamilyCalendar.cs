@@ -22,14 +22,14 @@ internal static class PatchFamilyCalendar
     }
 
     /// <summary>日长切换前冻结当前换算率。</summary>
-    [HarmonyPrefix, HarmonyPatch(typeof(WorldCalendar), nameof(WorldCalendar.SetDaySeconds))]
+    [HarmonyPrefix, HarmonyPatch(typeof(WorldCalendar), nameof(WorldCalendar.Record))]
     private static void BeforeChange(out float __state) => __state = WorldCalendar.DaySeconds;
 
     /// <summary>只在改历时遍历已生效状态。按剩余日数换算，不重新触发获得事件。</summary>
-    [HarmonyPostfix, HarmonyPatch(typeof(WorldCalendar), nameof(WorldCalendar.SetDaySeconds))]
-    private static void Rebase(float __state, bool __result)
+    [HarmonyPostfix, HarmonyPatch(typeof(WorldCalendar), nameof(WorldCalendar.Record))]
+    private static void Rebase(float __state)
     {
-        if (!__result || WorldCalendar.DaySeconds == __state) return;
+        if (WorldCalendar.DaySeconds == __state) return;
         double scale = WorldCalendar.DaySeconds / (double)__state;
         foreach (var status in World.world.statuses)
         {

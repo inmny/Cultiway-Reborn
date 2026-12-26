@@ -23,7 +23,7 @@ internal readonly struct PathAccess
         if (!tile.Exists || !tile.HasType) return false;
         if ((tile.Flags & PathTileFlags.AirOnly) != 0) return fly;
         if (tile.Block && (!blocks || safe && !fly)) return false;
-        if (boat) return (tile.Flags & PathTileFlags.Navigable) != 0 && !tile.Lava && !tile.Block;
+        if (boat) return tile.Navigable && !tile.Lava && !tile.Block;
         if (tile.Lava && !lava) return false;
         if (!safe && !strict) return true;
         return (!tile.IsOnFire || immune) && !tile.DamageUnits && (!tile.Liquid || water);

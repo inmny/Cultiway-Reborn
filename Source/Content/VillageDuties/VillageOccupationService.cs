@@ -53,13 +53,18 @@ public static partial class VillageOccupationService
                 voluntary[actor.citizen_job] = count + 1;
             }
         }
-        var targets = VillageWorkforcePlanner.Create(city, workers, VillageMilitaryService.Get(city).Policy.OccupationTargets);
+        var assigned = VillageMilitaryService.Get(city).Policy.OccupationTargets;
+        var targets = VillageWorkforcePlanner.Create(city, workers, assigned);
         plans[city.id] = targets;
         foreach (var job in Jobs)
         {
             voluntary.TryGetValue(job, out int extra);
             temporary.TryGetValue(job, out int helpers);
             int slots = (int)Math.Min(int.MaxValue, (long)targets[job.id] + extra + helpers);
+            // 开村时可能只有管理者和特殊居民。篝火完工后收回临时岗位，保留玩家指定的名额。
+            if (job == CitizenJobLibrary.builder && slots == 0 && !assigned.ContainsKey(job.id) &&
+                city.under_construction_building?.asset?.type == strings.S_BuildingType.type_bonfire &&
+                city.hasBuildingToBuild()) slots = 1;
             int previous = city.jobs.countCurrentJobs(job);
             city.jobs.jobs[job] = slots;
             city.jobs._total_tasks = (int)Math.Min(int.MaxValue, Math.Max(0L, (long)city.jobs._total_tasks + slots - previous));

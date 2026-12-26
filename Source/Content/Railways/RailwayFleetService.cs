@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Content.KingdomPolicies;
 using Cultiway.Core.Performance;
 
 namespace Cultiway.Content.Railways;
@@ -64,7 +65,7 @@ internal static class RailwayFleetService
                     parked.Body.Cars.Concat(new[] { TrainCarKind.Passenger, TrainCarKind.Passenger }).ToArray())) continue;
             TryBuild(station, new[] { TrainCarKind.Passenger, TrainCarKind.Passenger });
         }
-        TrainTrackRepairSystem.RequestRebuild();
+        TrainTrackRepairSystem.RequestWaitingTimeRefresh();
     }
 
     /// <summary>行程推进后检查返站能力；到期先由原版死亡入口下客并清理行程，再播放无伤害爆炸。</summary>
@@ -93,7 +94,7 @@ internal static class RailwayFleetService
     /// <param name="cars">不含火车头的实际编组。</param>
     internal static RailwayVehicle TryBuild(Building home, IReadOnlyList<TrainCarKind> cars)
     {
-        if (home == null || !ValidHome(home, home.kingdom?.id ?? 0) ||
+        if (home == null || !KingdomPolicyService.AllowsLogistics(home.kingdom) || !ValidHome(home, home.kingdom?.id ?? 0) ||
             !HasSlots(home.id, cars) || !Fits(home.id, cars.Count)) return null;
         var depot = Depot(home.id);
         if (SimulationTime.Now < depot.nextBuild) return null;
@@ -240,9 +241,12 @@ internal static class RailwayFleetService
     internal static void SetMode(RailwayVehicle vehicle, RailwayVehicleMode mode)
     {
         if (vehicle.Mode == mode) return;
+        bool unavailable = vehicle.Mode is RailwayVehicleMode.Stopped or RailwayVehicleMode.Repairing;
         vehicle.Mode = mode;
         if (mode == RailwayVehicleMode.Repairing) RailwayLog.Record("Repair", vehicle.Actor, vehicle.Station);
-        TrainTrackRepairSystem.RequestRebuild();
+        if (unavailable != (mode is RailwayVehicleMode.Stopped or RailwayVehicleMode.Repairing))
+            TrainTrackRepairSystem.RequestRebuild();
+        else TrainTrackRepairSystem.RequestWaitingTimeRefresh();
     }
 
     /// <summary>实际毁车后释放名额；正常行程完成不调用此入口。</summary>

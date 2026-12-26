@@ -5,16 +5,40 @@
   "Levels": {
     "Near": [
       {
-        "Name": "main_1-right_upright",
-        "OriginalFeature": "right_upright",
-        "X": 0.03754900023341179,
-        "Y": -0.0022724999580532312,
-        "Z": 0.04157529477500915,
-        "Width": 0.070697515625,
-        "Height": 0.1086044072265625,
-        "Angle": 0.0,
-        "Image": "main_1-right_upright512",
-        "PivotX": 0.5,
+        "Name": "右侧高簇",
+        "Image": "short-tips",
+        "X": 0.023,
+        "Y": 0.005,
+        "Z": 0.001,
+        "Width": 0.102,
+        "Height": 0.149,
+        "Angle": 0.27,
+        "Kind": "Cross",
+        "Alpha": 0,
+        "Shadow": false
+      },
+      {
+        "Name": "左侧低簇",
+        "Image": "short-edge",
+        "X": -0.021,
+        "Y": 0.003,
+        "Z": 0,
+        "Width": 0.104,
+        "Height": 0.092,
+        "Angle": -0.35,
+        "Kind": "Cross",
+        "Alpha": 0,
+        "Shadow": false
+      },
+      {
+        "Name": "前缘小簇",
+        "Image": "short-edge",
+        "X": 0.011,
+        "Y": -0.016,
+        "Z": 0,
+        "Width": 0.079,
+        "Height": 0.113,
+        "Angle": 1.12,
         "Kind": "Cross",
         "Alpha": 0,
         "Shadow": false
@@ -22,16 +46,27 @@
     ],
     "Middle": [
       {
-        "Name": "main_1-right_upright",
-        "OriginalFeature": "right_upright",
-        "X": 0.03754900023341179,
-        "Y": -0.0022724999580532312,
-        "Z": 0.04157529477500915,
-        "Width": 0.070697515625,
-        "Height": 0.1086044072265625,
-        "Angle": 0.0,
-        "Image": "main_1-right_upright512",
-        "PivotX": 0.5,
+        "Name": "右侧高簇",
+        "Image": "short-tips",
+        "X": 0.023,
+        "Y": 0.005,
+        "Z": 0.001,
+        "Width": 0.102,
+        "Height": 0.149,
+        "Angle": 0.27,
+        "Kind": "Cross",
+        "Alpha": 0,
+        "Shadow": false
+      },
+      {
+        "Name": "左侧低簇",
+        "Image": "short-edge",
+        "X": -0.021,
+        "Y": 0.003,
+        "Z": 0,
+        "Width": 0.104,
+        "Height": 0.092,
+        "Angle": -0.35,
         "Kind": "Cross",
         "Alpha": 0,
         "Shadow": false
@@ -39,25 +74,36 @@
     ],
     "Far": [
       {
-        "Name": "main_1-right_upright",
-        "OriginalFeature": "right_upright",
-        "X": 0.03754900023341179,
-        "Y": -0.0022724999580532312,
-        "Z": 0.04157529477500915,
-        "Width": 0.070697515625,
-        "Height": 0.1086044072265625,
-        "Angle": 0.0,
-        "Image": "main_1-right_upright256",
-        "PivotX": 0.5,
+        "Name": "右侧高簇",
+        "Image": "short-tips",
+        "X": 0.023,
+        "Y": 0.005,
+        "Z": 0.001,
+        "Width": 0.102,
+        "Height": 0.149,
+        "Angle": 0.27,
+        "Kind": "Cross",
+        "Alpha": 0,
+        "Shadow": false
+      },
+      {
+        "Name": "左侧低簇",
+        "Image": "short-edge",
+        "X": -0.021,
+        "Y": 0.003,
+        "Z": 0,
+        "Width": 0.104,
+        "Height": 0.092,
+        "Angle": -0.35,
         "Kind": "Cross",
         "Alpha": 0,
         "Shadow": false
       }
     ]
   },
-  "NativeAlphaZeroMeansOpaque": true,
   "Textures": {
-    "main_1-right_upright256": "cultiway/worldfall/leaf_cards/flora/oak/main_1-right_upright-256",
-    "main_1-right_upright512": "cultiway/worldfall/leaf_cards/flora/oak/main_1-right_upright-512"
-  }
+    "short-edge": "cultiway/worldfall/leaf_cards/flora/oak/grass-cards-v1/short-edge",
+    "short-tips": "cultiway/worldfall/leaf_cards/flora/oak/grass-cards-v1/short-tips"
+  },
+  "NativeAlphaZeroMeansOpaque": true
 }

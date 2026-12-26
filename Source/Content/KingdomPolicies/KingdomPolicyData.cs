@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Newtonsoft.Json;
 
 namespace Cultiway.Content.KingdomPolicies;
 
@@ -30,16 +31,30 @@ public enum KingdomPolicyCard
     /// <summary>适龄孩童空闲时到图书馆阅读。</summary>
     Education = 1024,
     /// <summary>无住房居民可以在本城空房临时过夜。</summary>
-    HomelessRelief = 2048
+    HomelessRelief = 2048,
+    /// <summary>允许城市使用马车和铁路办理客运与货运。</summary>
+    CityLogistics = 4096
 }
 
 /// <summary>随国家保存的一套政策，不重复保存村庄的具体定员与田块。</summary>
 public sealed class KingdomPolicyData
 {
-    /// <summary>现有制度默认启用，童工、教育与流浪救助由玩家主动开启。</summary>
+    /// <summary>童工、教育与流浪救助由玩家主动开启。</summary>
     public KingdomPolicyCard Cards = KingdomPolicyCard.PrivateFarms | KingdomPolicyCard.WorkCalendar |
         KingdomPolicyCard.OccupationPlanning | KingdomPolicyCard.ArmyOrganization | KingdomPolicyCard.SeasonalFarming |
-        KingdomPolicyCard.GrainMilling | KingdomPolicyCard.FertilizerYield | KingdomPolicyCard.ConstructionPriority;
+        KingdomPolicyCard.GrainMilling | KingdomPolicyCard.FertilizerYield | KingdomPolicyCard.ConstructionPriority |
+        KingdomPolicyCard.CityLogistics;
+
+    /// <summary>记录存档是否已包含城市物流卡，区别从未设置和主动关停。</summary>
+    [JsonProperty] private bool logisticsConfigured;
+
+    /// <summary>第一次读取在物流卡加入前保存的国家时，延续已有的城市运输。</summary>
+    internal void InitializeLogistics()
+    {
+        if (logisticsConfigured) return;
+        Cards |= KingdomPolicyCard.CityLogistics;
+        logisticsConfigured = true;
+    }
 
     /// <summary>本国儿童入学年龄；成年后不再自动安排儿童课程。</summary>
     public int SchoolAdmissionAge = 6;
@@ -50,6 +65,7 @@ public sealed class KingdomPolicyData
         KingdomPolicyCard.ChildLabor => -10,
         KingdomPolicyCard.HomelessRelief => -5,
         KingdomPolicyCard.Education => 10,
+        KingdomPolicyCard.CityLogistics => 5,
         _ => 0
     };
 
@@ -72,12 +88,13 @@ public sealed class KingdomPolicyData
             Cards &= ~(KingdomPolicyCard.PublicFarms | KingdomPolicyCard.PrivateFarms);
         }
         if (enabled) Cards |= card; else Cards &= ~card;
+        if (card == KingdomPolicyCard.CityLogistics) logisticsConfigured = true;
     }
 
     /// <summary>输入边界只允许已定义卡片和一种产权。</summary>
-    public bool IsValid() => ((int)Cards & ~4095) == 0 && SchoolAdmissionAge is >= 1 and <= 100 &&
+    public bool IsValid() => ((int)Cards & ~8191) == 0 && SchoolAdmissionAge is >= 1 and <= 100 &&
         Has(KingdomPolicyCard.PublicFarms) != Has(KingdomPolicyCard.PrivateFarms);
 
     /// <summary>创建独立编辑草稿。</summary>
-    public KingdomPolicyData Copy() => new() { Cards = Cards, SchoolAdmissionAge = SchoolAdmissionAge };
+    public KingdomPolicyData Copy() => new() { Cards = Cards, SchoolAdmissionAge = SchoolAdmissionAge, logisticsConfigured = true };
 }
