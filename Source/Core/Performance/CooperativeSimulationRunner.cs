@@ -71,7 +71,7 @@ internal sealed class CooperativeSimulationRunner
     private float cycleElapsed;
     private bool cyclePaused;
     private bool cycleUsesVanillaLargeStep;
-    private int simulationPassesRemaining;
+    private float lastInterval;
     private int listIndex;
     private double admissionCredits;
     private float lastRequestedSpeed = -1f;
@@ -205,7 +205,7 @@ internal sealed class CooperativeSimulationRunner
         stage = SimulationStage.Idle;
         listIndex = 0;
         admissionCredits = 0.0;
-        simulationPassesRemaining = 0;
+        lastInterval = 0;
         cycleUsesVanillaLargeStep = false;
         ownsCultiwayCycle = false;
         advancingGameDelayedActions = false;
@@ -237,18 +237,7 @@ internal sealed class CooperativeSimulationRunner
         cyclePaused = map.isPaused();
         cycleUsesVanillaLargeStep = PerformanceSettings.EnableVanillaLargeSimulationStep;
         cycleTimeScale = Config.time_scale_asset;
-        if (cycleUsesVanillaLargeStep)
-        {
-            cycleElapsed = PerformanceSettings.FixedSimulationStepSeconds *
-                           Math.Max(0f, cycleTimeScale.multiplier);
-            simulationPassesRemaining = Math.Max(1, cycleTimeScale.ticks);
-        }
-        else
-        {
-            cycleElapsed = PerformanceSettings.FixedSimulationStepSeconds;
-            simulationPassesRemaining = 1;
-        }
-
+        cycleElapsed = lastInterval;
         StartSimulationPass();
     }
 
@@ -565,10 +554,7 @@ internal sealed class CooperativeSimulationRunner
                 break;
             case SimulationStage.Era:
                 world.era_manager.update(cycleElapsed);
-                // 原版会先完成本帧全部 ticks，再执行一次帧级延迟动作和 Mod 逻辑。
-                Advance(cycleUsesVanillaLargeStep && simulationPassesRemaining > 1
-                    ? SimulationStage.Complete
-                    : SimulationStage.DelayedActions);
+                Advance(SimulationStage.DelayedActions);
                 break;
             case SimulationStage.CultiwayStart:
                 CultiwayLogicScheduler logicScheduler = ModClass.I.LogicScheduler;
@@ -622,13 +608,6 @@ internal sealed class CooperativeSimulationRunner
         logicalTicksCompleted++;
         FramePriorityGovernor.RecordVanillaCycleCompleted();
 
-        simulationPassesRemaining--;
-        if (simulationPassesRemaining > 0)
-        {
-            StartSimulationPass();
-            return;
-        }
-
         world = null;
         cycleTimeScale = null;
         stage = SimulationStage.Idle;
@@ -643,16 +622,25 @@ internal sealed class CooperativeSimulationRunner
         stage = nextStage;
     }
 
+    /// <summary>倍率决定每秒申请的时间。单轮不能跨过一整个工次，低速和固定步保持原精度。</summary>
+    internal static float Interval(float speed, bool large, float daySeconds)
+    {
+        const float step = PerformanceSettings.FixedSimulationStepSeconds;
+        return large ? Math.Min(step * speed, (float)(daySeconds * WorldCalendar.ShiftDays)) : step;
+    }
+
     private void PrepareAdmissionCredits(MapBox map, bool allowNewCycles)
     {
         WorldTimeScaleAsset timeScale = Config.time_scale_asset;
         bool largeStepMode = PerformanceSettings.EnableVanillaLargeSimulationStep;
         float nextRequestedSpeed = Math.Max(0f, timeScale.multiplier) * Math.Max(1, timeScale.ticks);
-        if (creditGeneration != SimulationTime.Generation || !ReferenceEquals(timeScale, lastTimeScaleAsset) ||
+        float interval = Interval(nextRequestedSpeed, largeStepMode, WorldCalendar.DaySeconds);
+        if (lastInterval != interval || creditGeneration != SimulationTime.Generation || !ReferenceEquals(timeScale, lastTimeScaleAsset) ||
             largeStepMode != lastLargeStepMode ||
             Math.Abs(nextRequestedSpeed - lastRequestedSpeed) > 0.001f)
         {
             admissionCredits = 0.0;
+            lastInterval = interval;
             creditGeneration = SimulationTime.Generation;
             lastTimeScaleAsset = timeScale;
             lastLargeStepMode = largeStepMode;
@@ -672,11 +660,7 @@ internal sealed class CooperativeSimulationRunner
         // 同一渲染帧可能有多个调用者续跑，不能重复记入这一帧的时间。
         if (creditFrame == UnityEngine.Time.frameCount) return;
         creditFrame = UnityEngine.Time.frameCount;
-        // 额度只是“允许开始”的节奏许可，不代表已经创建的逻辑 tick。
-        // 大步模式的一份额度会按原版 ticks 连续执行多轮放大时间步，
-        // 固定步模式的一份额度仍只代表一个 0.02 秒完整 tick。
-        double admissionRate = PerformanceSettings.BaseSimulationTicksPerSecond *
-                               (largeStepMode ? 1.0 : requestedSpeed);
+        double admissionRate = requestedSpeed / (double)lastInterval;
         // 最多保留一秒的目标额度，既允许低帧率下一帧启动足量工作，
         // 又避免性能不足时形成必须无限追赶的长期债务。
         double capacity = Math.Max(1.0, admissionRate);

@@ -42,6 +42,10 @@ foreach(bool remote in new[]{false,true}){
     var ev=Read(events,"Evolution");
     int imports=(int)Read(ev,"Imports");
     var actor=World.world.units.get(who);
+    var support=Activator.CreateInstance(T("OpportunityWorld").GetNestedType("Destiny",F),true);
+    Put(support,"Credit",2d);Put(support,"Until",fortune.Month+120);
+    ((IDictionary)Read(events,"Chosen"))[who]=support;
+    Check(Call(events,"PracticeSupport",actor.GetExtend())!=null,"出门前权益不可用");
     T("Autonomy.SupplyOrders").GetMethod("Request",F).Invoke(null,new object[]{actor.GetExtend(),!remote,remote});
     var visitors=(IDictionary)Read(manager,"visitors");
     double start=World.world.getCurWorldTime();
@@ -50,12 +54,14 @@ foreach(bool remote in new[]{false,true}){
     for(int i=0;i<3600;i++){
         await Game.NextFrame();
         if(visitors.Contains(who)){
+            Check(Call(events,"PracticeSupport",actor.GetExtend())==null,"离场仍可动用主图支援");
             long id=(long)Read(Read(visitors[who],"Runtime"),"InstanceId");
             if(trace.Count==0||trace.Last()!=id)trace.Add(id);
         }else if(trace.Count>0)break;
         if(World.world.getCurWorldTime()-start>=48)break;
     }
     Config.paused=true;
+    Check(Call(events,"PracticeSupport",actor.GetExtend())!=null,"返乡后权益未恢复");
     int imported=(int)Read(ev,"Imports")-imports;
     samples.Add(new{remote,near,far,trace,imported,here=Left(a),there=Left(b),back=!visitors.Contains(who)});
     Check(trace.Count>0&&trace[0]==first&&!visitors.Contains(who)&&actor.isAlive(),"未完成往返 "+Newtonsoft.Json.JsonConvert.SerializeObject(samples));

@@ -102,9 +102,7 @@ public static class ProgressionService
     internal static bool CanSchedule<T>(CultisysAsset<T> cultisys, ActorExtend actor)
         where T : struct, ICultisysComponent
     {
-        var query = Query(cultisys, actor);
-        if (!query.Available || !query.Approaching) return false;
-        return query.Gate.State is ProgressionGateState.Satisfied or ProgressionGateState.NeedsStart;
+        return Query(cultisys, actor).CanAttempt;
     }
 
     /// <summary>

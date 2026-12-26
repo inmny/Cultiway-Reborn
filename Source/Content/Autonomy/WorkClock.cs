@@ -129,15 +129,15 @@ internal sealed class WorkshopTime(string kind, float days, ActorActionId postur
             remaining = days * complexity / skill;
             Testing.SimulationLab.Active?.Session.Record("work.start." + kind, actor.id);
         }
-        float elapsed = WorkClock.Take(actor, this) * Testing.SimulationLab.Rate("work", actor);
-        remaining = Math.Max(0, remaining - elapsed / TimeScales.SecPerDay);
+        float rate = Testing.SimulationLab.Rate("work", actor);
+        remaining = Math.Max(0, remaining - (float)WorkClock.TakeDays(actor, this, remaining / rate) * rate);
         actor.data.set(key, remaining);
         if (remaining <= 0)
         {
             WorkClock.End(actor);
             return BehResult.Continue;
         }
-        actor.timer_action = Math.Min(2, remaining * TimeScales.SecPerDay / Testing.SimulationLab.Rate("work", actor));
+        actor.timer_action = Math.Min(2, remaining * TimeScales.SecPerDay / rate);
         ActorActions.Play(actor, posture, ActorActionSource.Activity, duration: actor.timer_action + .1f);
         return BehResult.RepeatStep;
     }

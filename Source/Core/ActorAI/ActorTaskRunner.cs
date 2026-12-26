@@ -50,6 +50,7 @@ internal sealed class ActorTaskRunner
     /// <summary>实机对照可临时切换。正常仅对足够大的搜索批次分派后台计算。</summary>
     internal int ParallelThreshold { get; set; }
     private long sequence;
+    private bool advancing;
     private double now;
 
     /// <summary>任务结束后通知所在世界继续处理归还、轮休等行为。</summary>
@@ -156,9 +157,23 @@ internal sealed class ActorTaskRunner
     /// <summary>按逻辑时间收集已就绪任务，分块并行计算，再应用本轮结果。</summary>
     internal void Tick(double time)
     {
-        now = time;
+        if (advancing) return;
+        advancing = true;
+        try
+        {
+            now = time;
+            // 到场、占位和交付可同拍衔接。移动及值守仍需真实回执，由统一预算限制回调重派。
+            int remaining = inputs.Length;
+            for (int wave = 0; wave < 8 && remaining > 0 && ready.Count > 0 && ready.Min.At <= time; wave++)
+                remaining -= AdvanceReady(time, remaining);
+        }
+        finally { advancing = false; }
+    }
+
+    private int AdvanceReady(double time, int budget)
+    {
         int count = 0;
-        while (count < inputs.Length && ready.Count > 0)
+        while (count < budget && ready.Count > 0)
         {
             Wake wake = ready.Min;
             if (wake.At > time) break;
@@ -181,6 +196,7 @@ internal sealed class ActorTaskRunner
             if (orders.TryGetValue(input.Actor, out Order order) && order.Version == input.Version)
                 Commit(order, input.Tile, results[i]);
         }
+        return count;
     }
 
     /// <summary>共用同一组线程额度和分块方式计算独立角色的建议。</summary>

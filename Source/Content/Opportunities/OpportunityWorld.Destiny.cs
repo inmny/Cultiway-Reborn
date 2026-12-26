@@ -22,10 +22,46 @@ internal sealed partial class OpportunityWorld
         /// <summary>真实晋级次数、开始受助后的累计支出。继承时重置个人记录。</summary>
         public int Advances;
         public double Invested;
+        /// <summary>其中已兑现的吐纳资助。与随机偏转分账，同用本人的余额。</summary>
+        public double TrainingSpent;
+        /// <summary>授助方向与灵根契合度。破境所需的吐纳也属于本人的准备。</summary>
+        internal float Affinity(ActorExtend actor, FortuneUse purpose)
+        {
+            bool aligned = purpose == Direction || purpose == FortuneUse.Practice && Direction == FortuneUse.Breakthrough;
+            return (aligned ? 1f : .65f) * (OpportunityWorld.Element(actor) == Element ? 1f : .6f);
+        }
+
+        /// <summary>只有发生真实收益后才核销。</summary>
+        internal double Pay(double cost, FortuneUse purpose)
+        {
+            double paid = Math.Clamp(cost, 0, Math.Max(0, Credit));
+            Credit -= paid;
+            Invested += paid;
+            Core.Testing.ExperimentSession.Current?.Add("omen.invested." + purpose, paid);
+            return paid;
+        }
+
+        /// <summary>有供给且实际在岗时，改善兑换效率。上限同时受实收、天数和现有余额约束。</summary>
+        internal float Extra(ActorExtend owner, float intake, float maximum, float days)
+        {
+            float rate = Affinity(owner, FortuneUse.Practice);
+            return Math.Min(intake * 1.5f * rate, maximum * Math.Min(days / 100f, (float)(Credit * .5)));
+        }
+
         public long Maturity, LastHelp = -1;
     }
 
     public Dictionary<long, Destiny> Chosen = new();
+
+    /// <summary>检查当前世界的在册权益。跨界后不再借用主图地脉或赞助。</summary>
+    internal Destiny PracticeSupport(ActorExtend person)
+    {
+        Actor actor = person.Base;
+        if (!Chosen.TryGetValue(actor.id, out var support) || support.Credit <= 0 ||
+            support.Until <= FortuneWorld.Current.Month || !actor.isAlive() ||
+            ModClass.I.SubWorldManager?.IsAway(actor) == true) return null;
+        return support;
+    }
 
     /// <summary>地域和活跃聚落共同限制席位。大名册只提高容量，不会立即创建人物。</summary>
     private static int PatronLimit => Math.Clamp(16 + FortuneWorld.Current.Country.Count +
@@ -191,6 +227,7 @@ internal sealed partial class OpportunityWorld
         Nominees.Remove(successor.Base.id);
         fate.Advances = 0;
         fate.Invested = 0;
+        fate.TrainingSpent = 0;
         fate.Service = 0;
         fate.Maturity = 0;
         Testing.SimulationLab.Active?.Session.Add("omen.inherited");

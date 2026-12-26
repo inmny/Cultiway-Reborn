@@ -12,7 +12,7 @@ namespace Cultiway.Content.Crafting;
 internal static class Workload
 {
     /// <summary>按一月可投入的完整工次核算工人和工位。实际行动包含在途时间。</summary>
-    internal const int MonthlyShifts = 8;
+    internal const int MonthlyShifts = WorldCalendar.ShiftsPerMonth;
 
     /// <summary>按供给、可用容量与预算中的最小值交割。只读数值，可在工作线程处理人口段。</summary>
     internal static int Deliverable(long supply, long room, int shifts, int rate)
@@ -22,7 +22,7 @@ internal static class Workload
     }
 
     /// <summary>一个工次对应的日历天数。行动与批次共用同一折算。</summary>
-    internal const double ShiftDays = 30d / MonthlyShifts;
+    internal const double ShiftDays = WorldCalendar.ShiftDays;
 
     internal static int Throughput(int shifts, int places, int rate) =>
         Deliverable((long)places * MonthlyShifts * rate, int.MaxValue, shifts, rate);

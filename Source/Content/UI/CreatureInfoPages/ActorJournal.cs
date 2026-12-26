@@ -146,6 +146,16 @@ internal static class ActorJournal
             list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
             list.Add(Icon(seal), T("MandateWork"), string.Format(T("MandateWorkDetail"), destiny.Service,
                 destiny.Advances, destiny.Invested));
+            if (owner.TryGetComponent(out Components.Xian cultivation))
+            {
+                var plan = Autonomy.GrowthPreparation.Read(owner, cultivation);
+                if (plan.Next.Available)
+                {
+                    string stage = plan.Next.CanAttempt ? T("PracticeReady") :
+                        plan.Deficit > .1f ? string.Format(T("PracticeMissing"), plan.Deficit) : T("PracticeWaiting");
+                    list.Add(Icon("iconWakan"), T("PracticePlan"), string.Format(T("PracticeCosts"), stage, destiny.TrainingSpent));
+                }
+            }
         }
         else if (OpportunityWorld.Current.Nominees.TryGetValue(id, out var offer))
             list.Add(Icon(seal), T("MandateCandidate"), string.Format(T("MandateCandidateDetail"),

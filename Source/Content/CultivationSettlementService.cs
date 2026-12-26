@@ -41,7 +41,8 @@ public static class CultivationSettlementService
         float resourcePerWakan,
         int tileX = -1,
         int tileY = -1,
-        int radius = 0)
+        int radius = 0,
+        float trainingDays = 0)
     {
         if (actor == null || resource?.WithdrawUpTo == null || requestedWakan <= 0f || resourcePerWakan <= 0f ||
             !actor.HasCultisys<Xian>()) return default;
@@ -67,7 +68,18 @@ public static class CultivationSettlementService
         var resourceContext = new CultivationResourceContext(actor, tileX, tileY, radius);
         float resourceRequest = outputRequest * resourcePerWakan;
         float spent = Mathf.Clamp(resource.WithdrawUpTo(in resourceContext, resourceRequest), 0f, resourceRequest);
-        float gained = WakanResourceService.Gain(actor, ref xian, spent / resourcePerWakan);
+        float intake = spent / resourcePerWakan;
+        var support = trainingDays > 0 && intake > 0 && intake < outputCapacity
+            ? OpportunityWorld.Current.PracticeSupport(actor) : null;
+        float bonus = support?.Extra(actor, intake, maximum, trainingDays) ?? 0;
+        // 合并为一次写入。满灵截断、资源枯竭或没有额外入账时不支付。
+        float gained = WakanResourceService.Gain(actor, ref xian, intake + bonus);
+        if (bonus > 0 && gained > intake)
+        {
+            float extra = Math.Min(bonus, gained - intake);
+            support.TrainingSpent += support.Pay(2d * extra / maximum, FortuneUse.Practice);
+            Core.Testing.ExperimentSession.Current?.Add("omen.trainingGain", extra);
+        }
         if (ReferenceEquals(resource, CultivationResources.WorldWakan) && actor.Base.asset.civ &&
             actor.Base.current_tile != null && ModClass.I.SubWorldManager?.IsAway(actor.Base) != true)
             OpportunityWorld.Current.PracticeAt(actor.Base.current_tile, resourceRequest, spent);

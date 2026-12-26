@@ -72,7 +72,8 @@ internal static partial class DailyWork
             ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
             return;
         }
-        if (detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor))
+        var goal = cultivator ? GrowthPreparation.Read(owner, xian) : default;
+        if (!goal.Priority && detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor))
         {
             session?.Add("ai.deferred");
             ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
@@ -83,7 +84,7 @@ internal static partial class DailyWork
             plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
-        bool reserved = !plan.TrainingDue && turn % 5 is 0 or 2;
+        bool reserved = !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);
@@ -123,7 +124,7 @@ internal static partial class DailyWork
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
                 if (xian.wakan < maximum - .1f && (method.CanCultivate?.Invoke(owner) ?? true))
                     plan.OfferTraining(ref choice, GrowthPath.Xian, method.GetBehaviourJobId?.Invoke(owner),
-                        xian.wakan / maximum, plan.Priorities.Train, train);
+                        xian.wakan / maximum, plan.Priorities.Train, train, goal);
                 Cultivation(owner, xian, plan, ref choice, out research);
             }
         }
@@ -170,7 +171,7 @@ internal static partial class DailyWork
         if (GeneralSettings.EnableAMSystems)
         {
             if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
-                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (OpportunityWorld.Current.Chosen.ContainsKey(actor.id)?18:0));
+                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (int)(18 * (OpportunityWorld.Current.PracticeSupport(owner)?.Affinity(owner, FortuneUse.Study) ?? 0)));
             if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
                 choice.Offer(ActorJobs.ApprenticeDuty.id, 37);
         }

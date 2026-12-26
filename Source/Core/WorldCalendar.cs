@@ -10,6 +10,11 @@ namespace Cultiway.Core;
 /// <summary>按每次日长调整的实际生效时刻累计日期，保留已有年龄和作物月龄。</summary>
 public static class WorldCalendar
 {
+    /// <summary>每月可安排的标准工次。日历结算和世界推进共用同一上界。</summary>
+    internal const int ShiftsPerMonth = 8;
+    /// <summary>一个标准工次占用的日数。</summary>
+    internal const double ShiftDays = 30d / ShiftsPerMonth;
+
     /// <summary>最初启用日历的历史时刻。</summary>
     public const string StartKey = "cw.calendar.start";
     /// <summary>曾采用每日一百二十秒的历史时刻。</summary>

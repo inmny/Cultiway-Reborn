@@ -26,7 +26,12 @@ try {
     Call(tasks,"Tick",now+5);
     Check(Own()&&!Ready(),"短暂受击时丢失任务");
 } finally {force.SetValue(a,previous);}
-for(int i=6;i<=13;i++)Call(tasks,"Tick",now+i);
+// 解除控制后，同拍接续已到达的准备。重复调用不能消耗未经过的四秒。
+Call(tasks,"Tick",now+6);
+Call(tasks,"Tick",now+6);
+Call(tasks,"Tick",now+9.99);
+Check(Own(),"未等满准备时间");
+Call(tasks,"Tick",now+10);
 Check(!Own()&&Ready()&&Last()=="Completed","恢复后没有完成");
 Check(Claim(),"复领失败");
 a.setNutrition(0);

@@ -302,6 +302,10 @@ public readonly struct ProgressionQuery
     /// <summary>即时条件、准备阶段和挑战阶段合并后的首个未满足结果。</summary>
     public ProgressionGateResult Gate { get; }
 
+    /// <summary>可进入正式尝试或开始长期准备。观察、计划和执行共用此判断。</summary>
+    public bool CanAttempt => Available && Approaching &&
+        Gate.State is ProgressionGateState.Satisfied or ProgressionGateState.NeedsStart;
+
     /// <summary>创建一份没有候选过渡的查询结果。</summary>
     public static ProgressionQuery None(int currentLevel = -1) =>
         new(false, null, ProgressionKind.Major, currentLevel, currentLevel, false,

@@ -699,7 +699,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             requested *= factor;
             resourcePerWakan /= factor;
         }
-        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan, tile.x, tile.y, resourceContext.Radius);
+        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan,
+            tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0);
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)

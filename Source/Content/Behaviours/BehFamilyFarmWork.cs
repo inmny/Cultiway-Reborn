@@ -8,7 +8,10 @@ namespace Cultiway.Content.Behaviours;
 public sealed class BehPrepareFamilyFarm : BehCityActor
 {
     /// <inheritdoc />
-    public override BehResult execute(Actor pActor)
+    public override BehResult execute(Actor pActor) => Begin(pActor);
+
+    /// <summary>首次上工和连续工作走同一套认领、到场和计时规则。</summary>
+    internal static BehResult Begin(Actor pActor)
     {
         if (FamilyFarmService.Prepare(pActor))
         {
@@ -25,7 +28,7 @@ public sealed class BehPrepareFamilyFarm : BehCityActor
             return BehResult.Continue;
         }
         if (VillageDuties.VillageOccupationService.TrySeasonalSupport(pActor)) return BehResult.Continue;
-        pActor.timer_action = 2; return BehResult.Stop;
+        pActor.timer_action = System.Math.Min(2f, (float)(Core.WorldCalendar.ShiftDays * Core.WorldCalendar.DaySeconds)); return BehResult.Stop;
     }
 }
 
@@ -46,6 +49,9 @@ public sealed class BehCompleteFamilyFarm : BehCityActor
         }
         if (FamilyFarmService.OnSite(pActor)) pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
         if (!FamilyFarmService.Complete(pActor)) return BehResult.Stop;
-        return needs.execute(pActor) == BehResult.Continue ? BehResult.RestartTask : BehResult.Stop;
+        if (needs.execute(pActor) != BehResult.Continue) return BehResult.Stop;
+        // 原版 RestartTask 要到下一轮才重新领取工单。此处只接工，绝不提前执行下一次交付。
+        pActor.ai.restarts++;
+        return BehPrepareFamilyFarm.Begin(pActor) == BehResult.Continue ? BehResult.RepeatStep : BehResult.Stop;
     }
 }

@@ -173,19 +173,41 @@ internal static class PatchFamilyFarming
             }
     }
 
-    /// <summary>原粮积压且没有风车时，优先选择已经通过原版材料和技术条件的风车建设。</summary>
+    /// <summary>缺少任何仓房时，短日历下至多等一餐再复核一次。仍由原版判断能否开工、选址和实际施工。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.execute))]
+    private static void ReviewStorage(City pCity)
+    {
+        if (pCity.storages.Count == 0 && pCity.timer_build > 0)
+            pCity.timer_build = System.Math.Min(pCity.timer_build, FamilyFarmService.NutritionInterval);
+    }
+
+    /// <summary>先取得收粮和手磨的实物落点，再根据积压和缺口添置高产能工位。</summary>
     /// <param name="pCity">原版正在决定建设内容的村庄。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.calcPossibleBuildings))]
-    private static void PrioritizeMill(City pCity)
+    private static void PrioritizeStorage(City pCity)
     {
+        var choices = CityBehBuild._possible_buildings;
+        if (choices.Count < 2) return;
+        // 使用原版建造队列的随机选单。首仓提高权重，不能落址时也保留其他建筑的建设机会。
+        if (pCity.storages.Count == 0)
+        {
+            int count = choices.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = choices[i];
+                if (entry.upgrade || !entry.getBuildingAsset(pCity).storage) continue;
+                for (int j = 0; j < count; j++) choices.Add(entry);
+            }
+            return;
+        }
         if (pCity.countBuildingsType("type_windmill", false) > 0) return;
         var reserve = FamilyFarmService.Reserve(pCity);
         bool incomingHarvest = reserve.Shortage && reserve.Crops > 0 &&
             KingdomPolicies.KingdomPolicyService.Has(pCity, KingdomPolicies.KingdomPolicyCard.GrainMilling);
         if (!incomingHarvest && !Autonomy.PopulationRegister.HasGrain(pCity) && reserve.InTransit == 0 && pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0) return;
-        var mill = CityBehBuild._possible_buildings.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
+        var mill = choices.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
         if (mill == null) return;
-        CityBehBuild._possible_buildings.Clear(); CityBehBuild._possible_buildings.Add(mill);
+        choices.Clear(); choices.Add(mill);
     }
 
     /// <summary>在原版家庭详情中进入该家庭成员实际居住村庄的农田页。</summary>

@@ -496,3 +496,8 @@ Cultiway.Profile.FortuneSeen,亲见,Seen
 Cultiway.Profile.FortuneHeard,听闻,Reported
 Cultiway.Profile.FortuneGate,异界入口,Passage
 Cultiway.Profile.FortuneReaction,应变,Reaction
+Cultiway.Profile.PracticePlan,修行筹备,Practice
+Cultiway.Profile.PracticeReady,可冲关,Ready
+Cultiway.Profile.PracticeMissing,尚缺灵气 {0:0.#},Energy needed {0:0.#}
+Cultiway.Profile.PracticeWaiting,静候关隘,Awaiting conditions
+Cultiway.Profile.PracticeCosts,{0} · 吐纳受助 {1:0.##},{0} · Training aid {1:0.##}

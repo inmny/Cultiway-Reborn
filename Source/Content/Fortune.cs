@@ -140,10 +140,10 @@ public readonly struct Fortune
         if (space == 0) luck += OpportunityWorld.Current.Resonance(actor, kind);
         patron = null;
         if (kind is FortuneUse.Study or FortuneUse.Discovery or FortuneUse.Breakthrough or FortuneUse.Practice or FortuneUse.Growth or FortuneUse.Craft &&
-            OpportunityWorld.Current.Chosen.TryGetValue(person,out var fate) && fate.Credit>0 && fate.Until>world.Month)
+            space == 0 && OpportunityWorld.Current.PracticeSupport(actor) is { } fate)
         {
             patron = fate;
-            luck += Math.Min(.32, fate.Credit*.04) * (kind == fate.Direction ? 1 : .65) * (OpportunityWorld.Element(actor)==fate.Element ? 1 : .6);
+            luck += Math.Min(.32, fate.Credit*.04) * fate.Affinity(actor, kind);
         }
         double budget = Math.Min(personal.Value, Math.Max(0, .10 * Capacity - personal.Spent));
         if (kind is FortuneUse.Defense or FortuneUse.Reaction)
@@ -276,11 +276,7 @@ public readonly struct Fortune
             if (land != null) help += land.Stock.Take(cost * Environment);
             if (patron!=null)
             {
-                double extra = Math.Min(patron.Credit,(cost-help)*.45);
-                patron.Credit -= extra;
-                patron.Invested += extra;
-                experiment?.Add("omen.invested." + use, extra);
-                help += extra;
+                help += patron.Pay((cost - help) * .45, use);
             }
             result.Value = Math.Max(0, result.Value - (float)(cost - help));
             result.Spent += cost;
