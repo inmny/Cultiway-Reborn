@@ -59,6 +59,9 @@ internal sealed partial class PotionLedger
     internal const int Last = 1;
     /// <summary>各阶独立总量，零为神位。</summary>
     private static readonly int[] Limits = { 1, 3, 9, 27, 81, 243, 729, 2187, 6561, 19683 };
+    /// <summary>各途径共用同一套数量上限，序列零对应唯一性。</summary>
+    internal static int Limit(int rank) => Limits[rank];
+
     /// <summary>以永久人物编号查持有者。</summary>
     public Dictionary<long, Drinker> People = new();
     /// <summary>各途径各阶已经现世的最大编号。</summary>

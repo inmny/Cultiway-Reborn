@@ -68,7 +68,7 @@ foreach (int grade in new[]{0,18,25,35})
     actor.GetExtend().AddSpecialItem(herb);
 }
 const string materials="cultiway:materials", talismans="cultiway:talismans", scrolls="cultiway:scrolls";
-foreach (string key in new[]{"realm","magic","knight","book_grade"})
+foreach (string key in new[]{"realm","magic","knight","book_grade","sequence"})
     Check(new[]{RankingOperator.AtLeast,RankingOperator.AtMost}.All(op =>
         ((IEnumerable<RankingOperator>)Get(Field("godtools:actors","cultiway:"+key),"Operators")).Contains(op)),"无法按境界或主修品阶筛选 "+key);
 foreach (var board in new[]{materials,talismans,scrolls,"cultiway:artifacts","cultiway:cultibooks"})
@@ -112,6 +112,20 @@ var window=WindowRankings.Instance;
 var names=new[]{"功法榜","魔网法术榜","地区榜","法宝榜","材料榜","符箓榜","卷轴榜"};
 var side=window.GetComponentsInChildren<ScrollRect>().Single(t=>t.name=="RankingNavigation");
 Check(side.GetComponentsInChildren<Button>().Select(t=>t.name).Where(names.Contains).SequenceEqual(names),"七张榜单未全部列出");
+// 魔药统计按实际去向核对原件。独立世界没有非凡者时仍应列出全部阶位。
+var potionNames = new[]{"非凡者榜","魔药途径统计","魔药特性统计"};
+Check(side.GetComponentsInChildren<Button>().Select(t=>t.name).Where(potionNames.Contains).SequenceEqual(potionNames),"魔药榜单未全部列出");
+const string paths="cultiway:potion_paths", stocks="cultiway:potion_stocks", people="cultiway:beyonders";
+var byPath=Rows(paths).ToArray();
+var byStock=Rows(stocks).ToArray();
+Check(byPath.Length==6 && byStock.Length==60,"魔药途径或特性数量异常");
+Check(byPath.Sum(row=>Read(row,paths,"people").Number.Value)==Rows(people).Count(),"非凡者重复统计或遗漏");
+foreach(var row in byStock)
+{
+    var accounted=new[]{"discoverable","raw","bottles","dropped","consumed","reserves","pledged"}
+        .Sum(field=>Read(row,stocks,field).Number.Value);
+    Check(accounted==Read(row,stocks,"quota").Number,"魔药特性去向与世界总量不符");
+}
 // 点击魔网条目时四代法术不应要求旧编辑器的动画或命中配置。
 side.GetComponentsInChildren<Button>().Single(b=>b.name==names[1]).onClick.Invoke();
 await Game.NextFrame();
