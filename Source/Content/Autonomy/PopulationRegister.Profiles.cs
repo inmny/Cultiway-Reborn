@@ -96,7 +96,7 @@ internal static partial class PopulationRegister
             if (row.CurrentSections() is { } timed && !ReferenceEquals(row.Contents(), timed))
                 basis = SaveSectionRegistry<ActorExtend>.Pack(timed, ModClass.I.GetDeclaration().Version);
             if (basis != null) data.set(WorldSaveCoordinator.ActorDataKey, basis);
-            if (row.Wakan > 0 || seed % 2048 == 0)
+            if (row.Wakan > 0 || row.Discipline == nameof(Components.Magic) && row.Study >= 6 || seed % 2048 == 0)
             {
                 var talent = new CharacterSaveData { ElementRoot = Affinity(seed) };
                 var packed = ModClass.I.WorldSaves.Actors.PackSection("character", talent, ModClass.I.GetDeclaration().Version);

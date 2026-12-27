@@ -1,0 +1,49 @@
+    Plain(84,42,25,15);
+    string species=__SPECIES__;
+    var rider=Person("青衡",83,42);
+    var owner=rider.GetExtend();
+    Rank(rider,mageRank,knightRank);
+    Equip(rider,null);
+    var beast=Person("逐风",85,42,species);
+    Rank(beast,-1,-1);
+    beast.setKingdom(rider.kingdom);
+    bool awaken=__AWAKEN__;
+    if(awaken && !beast.GetExtend().HasCultisys<Yao>())Check(YaoAwakeningService.TryAwakenByRain(beast.GetExtend()),"启灵");
+    beast.updateStats();beast.clearAttackTarget();rider.clearAttackTarget();
+    object Bond(string method,params object[] a)=>Invoke("YaoBeasts.SpiritBond",method,a);
+    if(!awaken)
+    {
+        Check(!beast.GetExtend().HasCultisys<Yao>(),"普通坐骑不预置启灵");
+        Check(!(bool)Bond("TryBind",rider,beast),"没有鞍具不能带走普通走兽");
+    }
+    var cloth=Material(owner,"织物",ItemShapes.Silk,new MaterialLot{Units=84,Form="Cloth",Structure=MaterialStructure.Cloth,Rank=3,Part="fibre"});
+    Check((bool)workshop("TryProcess",rider,cloth,"Harness",null),"制鞍");
+    Check((bool)Bond("TryBind",rider,beast),"契约 "+species+" "+beast.isSapient()+" "+beast.GetExtend().GetPowerLevel());
+    rider.attack_timer=999;
+    beast.attack_timer=999;
+    float track=.7f,zoom=2.8f,rise=.74f;
+    Clean();
+    // 不把脚本授阶的全屏天地异象叠在乘坐动作上。
+    var events=AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null);
+    ((IList)Read(events,"Signs")).Clear();
+    if ("__CASE__".StartsWith("ride-") || "__CASE__".StartsWith("casting-") || "__CASE__".StartsWith("fight-")) Freeze(beast);
+    void Focus()=>Aim(rider.current_position.x+track,rider.current_position.y+rise+rider.position_height*.68f,zoom);
+    async Task RunFor(double sec)
+    {
+        Config.paused=false;
+        double until=map.getCurWorldTime()+sec;
+        await Game.WaitUntil(()=>{Focus();return map.getCurWorldTime()>=until;},1200);
+        Config.paused=true;
+    }
+    if(!"__CASE__".StartsWith("cross-"))
+    {
+        Config.setWorldSpeed("x5",false);await Play(9);Config.setWorldSpeed("x1",false);
+    }
+    Stand(rider,83,42);Stand(beast,85,42);
+    AccessTools.Field(typeof(Actor),"flip").SetValue(rider,true);AccessTools.Field(typeof(Actor),"flip").SetValue(beast,true);
+    async Task Pause(double span)
+    {
+        double until=Time.realtimeSinceStartupAsDouble+span;
+        await Game.WaitUntil(()=>{Focus();return Time.realtimeSinceStartupAsDouble>=until;},1200);
+    }
+    await Pause(.4);

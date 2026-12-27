@@ -120,6 +120,8 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>主世界入口使用的原版建筑编号。</summary>
     internal long EntranceId { get; set; }
+    /// <summary>固定空间不分配运输记录。</summary>
+    internal MovingPort Port { get; set; }
 
     /// <summary>实例当前的生命周期状态。</summary>
     internal SubWorldRuntimeState State { get; private set; }

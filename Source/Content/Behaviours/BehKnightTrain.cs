@@ -29,16 +29,20 @@ public class BehKnightTrain : BehCityActor
             return BehResult.Stop;
         }
 
-        var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth;
+        var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth * knight.breath.Training(knight.level);
+        if (knight.level < Cultisyses.Knight.MaxUnlockedLevel) knight.practice.Record(knight.level, 1);
         float before = knight.vigor;
+        Commitment.Settle(ae);
+        knight.oath.Train(ae, knight);
         knight.vigor += Core.ActorAI.ActivityProgress.Gain(before, maxVigor, monthly_gain / 30f, 30);
+        Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Knight);
         if (knight.vigor > before)
         {
-            Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Knight);
             Testing.SimulationLab.Active?.Progress(pObject, "knight.gain", knight.vigor - before);
             CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
         }
 
+        bool training = knight.vigor < maxVigor - 0.1f;
         var skillSystemsEnabled = GeneralSettings.EnableSkillSystems;
         var weaponResolved = KnightTechniqueAccessService.TryResolveWeapon(
             ae, out Item weapon, out EquipmentAsset weaponAsset);
@@ -48,12 +52,16 @@ public class BehKnightTrain : BehCityActor
             foreach (var style in KnightStyles.TrainingStyles)
             {
                 if (!style.MatchesEquipment(ae, weapon, weaponAsset)) continue;
+                if (knight.level >= 1 && knight.breath.Exercises == 0 && knight.breath.Tempo == 0 && knight.breath.Guard == 0)
+                    foreach (var form in KnightTechniqueCatalog.GetByStyle(style))
+                        if (form.MinimumKnightLevel <= knight.level) knight.breath.Exercise(form);
                 KnightStyleMasteryService.Master(ae, style);
                 KnightTechniqueSkills.LearnStyle(ae, style);
             }
         }
 
-        var result = knight.vigor < maxVigor - 0.1f ? BehResult.RestartTask : BehResult.Continue;
-        return result;
+        if (skillSystemsEnabled && weaponResolved) Vigor.Practice(ae);
+        Society.Order.Lesson(ae);
+        return training ? BehResult.RestartTask : BehResult.Continue;
     }
 }

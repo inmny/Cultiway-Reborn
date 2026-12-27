@@ -91,6 +91,8 @@ internal static partial class DailyWork
         if (detail == DecisionDetail.Scheduled)
             plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
         int turn = ++plan.Turn;
+        if (magic) Society.Academy.Visit(owner);
+        if (knight) Society.Order.Visit(owner);
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
         bool reserved = !goal.Preparing && !plan.TrainingDue && turn % 5 is 0 or 2;
         if (cultivator)
@@ -116,17 +118,22 @@ internal static partial class DailyWork
             {
                 float vigor = owner.TryGetComponent(out Knight fighter)
                     ? fighter.vigor / Math.Max(1, actor.stats[BaseStatses.MaxVigor.id]) : 0;
-                plan.OfferTraining(ref choice, GrowthPath.Knight, ActorJobs.KnightCultivator.id, vigor, 51, train);
+                if (fighter.level < Cultisyses.Knight.MaxUnlockedLevel || vigor < .999f)
+                    plan.OfferTraining(ref choice, GrowthPath.Knight, ActorJobs.KnightCultivator.id, vigor, 51, train);
             }
             if (magic)
             {
                 ref var mage = ref owner.GetCultisys<Magic>();
                 float maximum = actor.stats[BaseStatses.MaxSpirit.id];
-                if (mage.spirit < maximum - .1f && mage.CurrLevel < Cultisyses.Magic.MaxUnlockedLevel)
+                if (maximum > 0 && (mage.spirit < maximum - .1f || !mage.practice.Ready(mage.level)) &&
+                    mage.CurrLevel < Cultisyses.Magic.MaxUnlockedLevel)
                     plan.OfferTraining(ref choice, GrowthPath.Magic, ActorJobs.MagicCultivator.id,
                         mage.spirit / maximum, 51, train);
                 MagicWork(owner, ref choice);
             }
+            if (!cultivator && personal && GeneralSettings.EnableCultibookSystems && actor.hasCity() &&
+                actor.city.hasBookSlots() && (actor.hasTrait(ActorTraits.OpenSource) || turn % 7 == 0))
+                choice.Offer(ActorJobs.BookWriter.id, 38);
             if (cultivator)
             {
                 var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;

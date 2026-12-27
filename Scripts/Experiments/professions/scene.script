@@ -1,0 +1,22 @@
+using Cultiway.Content.VillageMilitary;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.YaoBeasts;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using Cultiway.Core.Libraries;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.UI;
+using Cultiway.Utils;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using UnityEngine.UI;
+using System.Reflection;
+using System.Collections;
+using Newtonsoft.Json;
+// 共用 population_world.script 的读档和边界等待。只在隔离副本中布景。

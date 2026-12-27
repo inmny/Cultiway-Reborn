@@ -6,6 +6,7 @@ using Cultiway.Content.VillageDuties;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.ControlledTasks;
 using Cultiway.Core.Coordination;
+using Cultiway.Utils.Extension;
 using UnityEngine;
 
 namespace Cultiway.Content.VillageMilitary;
@@ -78,6 +79,7 @@ public static partial class VillageMilitaryActivities
     /// <param name="ordered">是否执行明确军令或紧急防卫。</param>
     private static bool Eligible(Actor actor, City city, bool ordered, WorldTile response = null) => actor != null && ModClass.I.SubWorldManager?.IsAway(actor) != true && actor.city == city &&
         actor.army == city.army && VillageDutyService.CanPerformMilitaryDuty(actor, ordered) &&
+        !(actor.TryGetExtend(out var owner) && owner.HasComponent<Components.ArtifactVehiclePassenger>()) &&
         !actor.is_inside_boat && !actor.isInsideSomething() && !actor.isHungry() &&
         !ControllableUnit.isControllingUnit(actor) && !ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
@@ -277,7 +279,12 @@ public static partial class VillageMilitaryActivities
                     {
                         if (!p.Ready || World.world.units.get(p.ActorId) is not { } actor || actor.isFighting() ||
                             actor.is_moving || !VillageDutyService.CanPerformMilitaryDuty(actor, false)) continue;
-                        if (experience) actor.addExperience(1);
+                        if (experience)
+                        {
+                            actor.addExperience(1);
+                            YaoBeasts.SpiritBond.VisitKeeper(actor);
+                            RidingPractice.Train(actor);
+                        }
                         if (animate) actor.punchTargetAnimation((Vector3)actor.current_position + new Vector3(squad.Heading.x, squad.Heading.y));
                     }
             }
@@ -315,6 +322,9 @@ public static partial class VillageMilitaryActivities
             }
             Vector2 heading = armyLeader != null ? data.ArmyHeading : squad.Heading;
             int leaderSlot = squad.Members.TryGetValue(leader.id, out int value) ? value : 0;
+            int pitch = RidingPractice.Spacing(anchor, VillageRectangularFormationPlanner.Spacing);
+            foreach (var participant in controller.View.Participants)
+                pitch = RidingPractice.Spacing(World.world.units.get(participant.ActorId), pitch);
             var occupied = new HashSet<int>();
             foreach (var p in controller.View.Participants)
             {
@@ -332,7 +342,7 @@ public static partial class VillageMilitaryActivities
                     var offset = squad.Ordered && anchor == armyLeader
                         ? VillageRectangularFormationPlanner.ArmyOffset(data, squad, actor, anchor.id)
                         : actor == leader ? Vector2Int.zero : VillageRectangularFormationPlanner.MemberOffset(data.Policy, squad.Members[actor.id], leaderSlot);
-                    offset = VillageRectangularFormationPlanner.Orient(offset, heading);
+                    offset = VillageRectangularFormationPlanner.Project(offset, heading, pitch);
                     offset = SafeOffset(anchor, offset, occupied);
                     controller.SetDomainReady(actor.id, true);
                     controller.SetPlacement(actor.id, CoordinationPlacementOrder.FollowActor(anchor.id, offset, 1f, 1.5f, true));

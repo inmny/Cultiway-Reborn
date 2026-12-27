@@ -24,6 +24,14 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
     [CloneSource("draw_units")]
     public static QuantumSpriteAsset WagonLoad { get; private set; }
 
+    /// <summary>跟随可移动入口的外景和供能状态。</summary>
+    [CloneSource("draw_units")]
+    public static QuantumSpriteAsset PortView { get; private set; }
+
+    /// <summary>露天建筑可供动物和居民行走的底层。</summary>
+    [CloneSource("draw_buildings")]
+    public static QuantumSpriteAsset BuildingFloors { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
 
     protected override void OnInit()
@@ -45,6 +53,16 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
 
         WagonLoad.draw_call = WagonLoadVisual.Draw;
         WagonLoad.default_amount = 0;
+
+        PortView.default_amount = 0;
+        PortView.create_object = (_, sprite) =>
+            sprite.sprite_renderer.sortingLayerName = Cultiway.Const.RenderSortingLayerNames.EffectsTop_5;
+        PortView.draw_call = WorksView.Draw;
+
+        BuildingFloors.default_amount = 0;
+        BuildingFloors.create_object = (_, sprite) =>
+            sprite.sprite_renderer.sortingLayerName = Cultiway.Const.RenderSortingLayerNames.EffectsBack_3;
+        BuildingFloors.draw_call = BuildingGround.Draw;
     }
 
     protected override void PostInit(QuantumSpriteAsset asset)

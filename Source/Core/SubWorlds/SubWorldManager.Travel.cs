@@ -101,6 +101,7 @@ internal sealed partial class SubWorldManager
     internal static event Action<ActorExtend, double> PersonalClockShifted;
 
     /// <summary>人物离开原空间并更新访客表后，通知依赖同场资格的服务。</summary>
+    internal static event Action<Actor> Arrived;
     internal static event Action<long,long> VisitorDeparted;
 
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
@@ -152,7 +153,7 @@ internal sealed partial class SubWorldManager
             !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || runtime.Evacuating || !runtime.AllowsVisitors ||
             !runtime.AllowsMember(actor)) return false;
         Building entrance = World.world.buildings.get(runtime.EntranceId);
-        if (entrance == null || !entrance.isUsable()) return false;
+        if (runtime.Port?.Moving == true || entrance == null || !entrance.isUsable()) return false;
         WorldTile point = entrance.current_tile;
         if (point == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
             Math.Abs(actor.current_tile.y - point.y) > 2 ||
@@ -160,7 +161,7 @@ internal sealed partial class SubWorldManager
             !runtime.Navigation.IsTerrainPassable(tile)) return false;
 
         CooperativeSimulationRunner.Instance.DrainToBoundary();
-        if (!actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
+        if (runtime.EntranceId != entrance.id || !actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
             !runtime.AllowsMember(actor) ||
             actor.current_tile == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
             Math.Abs(actor.current_tile.y - point.y) > 2) return false;
@@ -176,6 +177,7 @@ internal sealed partial class SubWorldManager
         Coordination.CoordinatedActivityService.Main.Depart(id);
         Suspend(runtime, actor, local, origin.x, origin.y);
         Chronicles.WorldChronicle.Travel(actor, "Enter");
+        Arrived?.Invoke(actor);
         runtime.GateRippleAt = runtime.Clock.LocalTime;
         if (following)
         {
@@ -189,7 +191,7 @@ internal sealed partial class SubWorldManager
     internal bool TryLeave(long id)
     {
         if (!visitors.TryGetValue(id, out Visitor visitor) ||
-            !visitor.Runtime.TryExitTile(id, out int exit) ||
+            visitor.Runtime.Port?.Moving == true || !visitor.Runtime.TryExitTile(id, out int exit) ||
             visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (visitor.Runtime.Layer is { Parent: > 0 })
@@ -205,6 +207,7 @@ internal sealed partial class SubWorldManager
         if (landing == null) return false;
         visitor.Runtime.GateRippleAt = visitor.Runtime.Clock.LocalTime;
         Return(visitor, landing);
+        if (!IsAway(visitor.Actor)) Arrived?.Invoke(visitor.Actor);
         return true;
     }
 
@@ -241,6 +244,13 @@ internal sealed partial class SubWorldManager
         instance = visitor.Runtime.InstanceId;
         local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
         return true;
+    }
+
+    /// <summary>全部世界恢复完成后一次枚举有效访客，避免按世界重复扫描。</summary>
+    internal IEnumerable<Actor> Visitors()
+    {
+        foreach (var guest in visitors.Values)
+            if (guest.Valid) yield return guest.Actor;
     }
 
     /// <summary>列出这个世界内的原人物和本地编号，供宗门和遗迹续派差事。</summary>

@@ -61,6 +61,8 @@ public sealed class SubWorldTemplates : ExtendLibrary<SubWorldTemplateAsset, Sub
     /// <summary>残破古修道场模板。</summary>
     public static SubWorldTemplateAsset RuinedDaoGround { get; private set; }
 
+    public static SubWorldTemplateAsset Haven { get; private set; }
+
     /// <summary>由化神修士开辟的云台洞天。</summary>
     public static SubWorldTemplateAsset CloudTerrace { get; private set; }
 
@@ -77,6 +79,14 @@ public sealed class SubWorldTemplates : ExtendLibrary<SubWorldTemplateAsset, Sub
     protected override void ActionAfterCreation(PropertyInfo property, SubWorldTemplateAsset asset)
     {
         asset.clock_profile_id = SubWorldClockProfileLibrary.StandardId;
+        if (property.Name == nameof(Haven))
+        {
+            asset.width = asset.height = SettlementGenerator.Size;
+            asset.generator_id = SubWorldGenerators.Settlement.id;
+            asset.visual_profile_id = SubWorldVisualProfileLibrary.StandardId;
+            asset.display_name_key = asset.id;
+            return;
+        }
         if (property.Name is nameof(SkyPeaks) or nameof(WorldTree) or nameof(EmberGorge))
         {
             asset.ruin_layout = true;

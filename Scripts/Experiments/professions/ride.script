@@ -1,0 +1,62 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=__AWAKEN__ ? 3 : -1;
+        //__SADDLE__
+        // 只在上鞍和冥想示范时暂停自行找工作的行为，起步前归还。
+        CombatStatusEffects.ApplyStatus(rider,hold,2.65f,rider);
+        rider.updateStats();
+        Begin();
+        Mark("准备上鞍",awaken?"预置三级骑士和启灵兽 · 工坊制鞍后结契":"普通人与未启灵的走兽 · 预置织物，工坊制鞍后结伴");
+        await Pause(1.65);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Check(Component(owner.E,"Riding")==null,"信任不足却获准骑乘");
+        Invoke("RidingSystem","Fed",rider,beast);
+        object Seat()=>Component(owner.E,"Riding");
+        Check(Seat()!=null,"没有获得有效的背部支撑 "+species);
+        rider.setStatsDirty();rider.updateStats();
+        Mark("翻身上鞍","预置两次照料记录 · 按实际背线调整落座和屈膝位置");
+        await RunFor(.81);
+        Check(Seat()!=null,"中途失去支撑");
+        await Pause(1.55);
+        var actions=asm.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions");
+        void Pose(string name,float duration)
+        {
+            var method=AccessTools.Method(actions,"Play");var args=method.GetParameters();
+            method.Invoke(null,new object[]{rider,Enum.Parse(args[1].ParameterType,name),Enum.Parse(args[2].ParameterType,"Activity"),Vector2.right,duration});
+        }
+        Mark("盘坐调息","调用人物冥想动作 · 保留坐骑的支撑和呼吸");
+        Pose("Meditate",2f);await RunFor(2.2);
+        Mark("起步与伏骑","指定前方目的地 · 步序和冲势取自实际移动");
+        rider.cancelAllBeh();int goal=Math.Min(106,rider.current_tile.x+9);rider.moveTo(Tile(goal,rider.current_tile.y));
+        float start=rider.current_position.x;
+        double end=map.getCurWorldTime()+3;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{
+            Focus();
+            if(!rider.is_moving && rider.current_position.x<goal-.2f)rider.moveTo(Tile(goal,rider.current_tile.y));
+            return rider.current_position.x>goal-.15f || map.getCurWorldTime()>=end;
+        },500);
+        Config.paused=true;
+        float distance=rider.current_position.x-start;
+        Check(Seat()!=null,"移动后脱离 "+distance+" "+rider.current_position+" "+beast.current_position+" "+(Bond("Other",rider)!=null)+" "+Invoke("RidingSystem","Grounded",rider)+" "+Invoke("RidingSystem","Grounded",beast));
+        Mark("转向","前进 "+distance.ToString("F1")+" 格 · 调头后重新积蓄冲势");
+        rider.stopMovement();
+        rider.moveTo(Tile(Math.Max(65,rider.current_tile.x-6),rider.current_tile.y));
+        await RunFor(1.45);
+        Check(Seat()!=null,"转弯失去支撑");
+        Mark("勒停","回到安坐 · 停步后冲势归零");
+        rider.stopMovement();await RunFor(.7);await Pause(.9);
+        Check(Seat()!=null,"停步失去支撑");
+        Mark("翻身落地","解除契约 · 骑手和坐骑恢复各自的行动");
+        Bond("Release",rider);
+        Check(Seat()==null,"释放后仍有冲势");
+        await RunFor(.34);
+        rider.moveTo(Tile((int)rider.current_position.x+3,rider.current_tile.y));
+        await RunFor(.76);
+        await Pause(1);
+        Check(distance>1,"没有移动 "+distance);
+    }
+    finally {realm.SetValue(oldRealm);}

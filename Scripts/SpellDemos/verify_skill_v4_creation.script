@@ -329,6 +329,13 @@ Check(published.Success && MagicWebManager.Instance.Learn(mage, published.Contai
     "魔法师掌握魔网基础术");
 var researchable = Skills(mage).Single();
 for (int use = 0; use < 80; use++) MagicSpellProgressionService.RecordCompletedCast(mage, researchable, 1, SkillCastFundingSource.CasterResources);
+Check(MagicSpellProgressionService.TryImproveAndPublish(mage), "先产生个人试稿");
+var proofSkill = MagicSpellProgressionService.CurrentTrial(mage);
+Check(!proofSkill.IsNull && !MagicSpellProgressionService.TryImproveAndPublish(mage), "没有实效不能发表");
+// 此处只验研究链，预置一次使用与生效回执。实际施放由本脚本的战斗段另验。
+MagicSpellProgressionService.RecordCompletedCast(mage, proofSkill, 1, SkillCastFundingSource.CasterResources);
+typeof(Cultisyses).Assembly.GetType("Cultiway.Content.Experience", true).GetMethod("Observe", F)
+    .Invoke(null, new object[] { mage, proofSkill, new SpellEvent(SpellEventKind.Damage, Vector3.zero, 0, 1), 0L });
 Check(MagicSpellProgressionService.TryImproveAndPublish(mage), "魔网由已学火球推演并公开变式");
 var magic = Handle(mage, null);
 Check(magic.EntryId.StartsWith("v4.created.") && MagicSpellProfile.Resolve(magic.Source).FamilySignature == "v4.fireball",

@@ -1,0 +1,58 @@
+    //__LAB__
+    var knight=Fighter("燃锋",83,42,6,6);
+    var owner=knight.GetExtend();
+    owner.GetCultisys<Knight>().breath.Exercises=8;
+    owner.GetCultisys<Knight>().breath.Guard=.85f;
+    owner.GetCultisys<Knight>().breath.Tempo=.7f;
+    var foe=Foe(85);
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    centre=new Vector2(84.5f,43);lens=3.2f;
+    float Pool()=>owner.GetCultisys<Knight>().vigor;
+    void Hit(Actor a,Actor b)
+    {
+        var cut=new ElementComposition(iron:1f);
+        b.GetExtend().GetHit(90,ref cut,a,AttackType.Weapon);
+    }
+    try
+    {
+        ControllableUnit.setControllableCreature(knight);
+        await Still(.4);Begin();
+        Mark("强化","预置六级骑士和呼吸熟练度 · 指定武器接触，斗气随之发力");
+        await Still(1);
+        float startingVigor=Pool();
+        Hit(knight,foe);
+        Check(Pool()<startingVigor,"强化 "+startingVigor+" "+Pool());
+        await RunFor(.93);
+        Reset(knight,83);Reset(foe,85);
+        Mark("护体","指定对手从正面反击 · 护体按来向与守势吸收冲击");
+        await Still(.7);
+        startingVigor=Pool();
+        for(int i=0;i<6 && Pool()>=startingVigor;i++)Hit(foe,knight);
+        Check(Pool()<startingVigor,"护体 "+startingVigor+" "+Pool());
+        await RunFor(1.4);
+        string first=KnightTechniques.CommittedStrike.id;
+        Mark("原招","同一把剑，先看原本的蓄势重击");
+        await Strike(knight,foe,first,3.3);
+        var second=Foe(91);
+        centre=new Vector2(87,43.35f);lens=4.75f;
+        foreach(var part in new[]{("v4.spirit_blade","凝锋剑气"),("v4.lightning_lane","雷脉"),("v4.fireball","火球")})
+        {
+            Learn(owner,part.Item1);
+            string move=(string)Invoke("Vigor","Weave",owner,first,part.Item1,SpellEventKind.Damage);
+            Check(move!=null,"组合 "+part.Item1);
+            Reset(second,91);
+            Mark(part.Item2,"脚本传授"+part.Item2+" · 重击首次造成伤害后引出后招");
+            startingVigor=Pool();int hp=foe.getHealth();
+            await Strike(knight,foe,move,3.4);
+            Check(Pool()<startingVigor && foe.getHealth()<hp,"后招 "+part.Item1+" "+Pool());
+        }
+        Reset(foe,70);Reset(second,71);Reset(knight,86);
+        var challenger=Foe(90);
+        centre=new Vector2(88,43);lens=3.55f;
+        Check(owner.GetCultisys<Knight>().confidence>=2,"专长");
+        Mark("凝形","在新的对练者前方布置斗气屏障 · 承力和持续时间有限");
+        Check((bool)Invoke("Domains","Open",owner,challenger),"屏障 "+owner.GetCultisys<Knight>().confidence);
+        await RunFor(2.6);
+    }
+    finally{ControllableUnit.clear(false);realm.SetValue(oldRealm);}

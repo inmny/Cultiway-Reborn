@@ -83,7 +83,9 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
             float zoomScale = state.KeepLocalDetail ? 1f : quality.getTweenBuildingsValue();
             bool drawShadows = quality.shouldRenderBuildingShadows();
             // 宗门殿阁用原版的调色标记画屋瓦，洞天使用青蓝瓦，房舍自带的颜色照常显示。
-            ColorAsset domainColor = runtime.Settlement == null && runtime.Outpost == null ? null : AssetManager.kingdom_colors_library.get("navy");
+            ColorAsset domainColor = runtime.Port != null
+                ? World.world.kingdoms.getCivOrWildViaID(runtime.Port.Owner)?.getColor()
+                : runtime.Settlement == null && runtime.Outpost == null ? null : AssetManager.kingdom_colors_library.get("navy");
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
             {

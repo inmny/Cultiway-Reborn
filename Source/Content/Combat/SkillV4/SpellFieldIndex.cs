@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
-internal sealed class SpellFieldIndex
+internal sealed partial class SpellFieldIndex
 {
     /// <summary>随地面法域一起归属当前场地的时间区域。</summary>
     internal readonly TimeStopV4.Areas Stops = new();
@@ -51,7 +51,7 @@ internal sealed class SpellFieldIndex
         {
             if (!entry.Active || !entry.Field.HasCellAt(foot)) continue;
             float value = entry.CostFor(actor);
-            if (value > 0f) return value;
+            if (value > 0f) return Cover(actor,foot)==null ? value : value*.55f;
             cost = Mathf.Min(cost, value);
         }
         return cost;
@@ -278,6 +278,7 @@ internal sealed class SpellFieldIndex
             foreach (var entry in entries) entry.Removed = true;
         casts.Clear();
         blocks.Clear();
+        screens.Clear();
         previousFeet.Clear();
         currentFeet.Clear();
         sampledAt = double.NegativeInfinity;

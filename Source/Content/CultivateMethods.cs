@@ -826,7 +826,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ElementComposition? exposure = TryResolvePracticeExposure(method, out ElementComposition composition)
             ? composition
             : null;
-        ref CultivationPracticeState state = ref actor.GetComponent<CultivationPracticeState>();
+        // 旧人物可能先进入冥想，再补齐修炼记录。仅在确有收益时创建。
+        ref CultivationPracticeState state = ref actor.GetOrAddComponent<CultivationPracticeState>();
         state.Record(method.id, effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base), exposure);
         actor.MarkSemanticProfileDirty();
     }

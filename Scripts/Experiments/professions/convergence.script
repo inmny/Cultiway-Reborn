@@ -1,0 +1,39 @@
+    //__LAB__
+    var leader=Fighter("晓星",86,41,-1,9);
+    var east=Fighter("青萍",85,42,-1,6);
+    var west=Fighter("赤霞",86,43,-1,6);
+    var enemy=Foe(87);
+    foreach(var a in new[]{leader,east,west})a.setKingdom(town.kingdom);
+    Learn(leader.GetExtend(),"v4.fireball");
+    //__CAVE__
+    Join(leader,16*32+12);Join(east,18*32+11);Join(west,14*32+11);Join(enemy,16*32+20);
+    foreach(var a in new[]{leader,east,west}){a.addAggro(enemy);enemy.addAggro(a);}
+    var battle=Read(space,"Battle");
+    Call(time,"SetPaused",false);
+    AccessTools.Field(battle.GetType(),"NextEncounter").SetValue(battle,0d);
+    Invoke("SubWorlds.SubWorldSimulation","MeetResidents",worlds,space);
+    Call(time,"SetPaused",true);
+    var encounter=Read(space,"Combat");
+    var scene=Read(encounter,"scene");
+    object Body(Actor a)=>Call(scene,"FindPerson",a.id);
+    Check(Body(leader)!=null&&Body(enemy)!=null&&Body(west)!=null&&Body(east)!=null,"到场");
+    Call(Body(enemy),"Apply","bound",(double)Read(time,"LocalTime"),5d,0f);
+    Call(worlds,"Focus",id);
+    var bounds=(Rect)Call(worlds,"WorldBounds",id);
+    MoveCamera.instance.focusOn(bounds.center);
+    centre=bounds.center+Vector2.up*.8f;lens=5.5f;await Still(.47);
+    var parked=leader.current_position;
+    Begin();
+    Mark("进入洞天","预置当地阵位和守卫 · 同一套行动在本地战场重新招集");
+    await Still(1.6);
+    var plan=Invoke("Concord","Start",leader,enemy,"v4.fireball");
+    Check(plan!=null,"本地召集 "+Read(Body(leader),"Foot")+" "+Read(Body(east),"Foot"));
+    Call(time,"SetPaused",false);
+    double end=(double)Read(time,"LocalTime")+4.25;
+    Config.paused=false;
+    await Game.WaitUntil(()=>{Focus();return (double)Read(time,"LocalTime")>=end;},1400);
+    Config.paused=true;
+    Check(parked==leader.current_position,"主世界位移");
+    Mark("本地结算","送达 "+Read(plan,"Delivered")+" 份 · 施法 "+Read(plan,"Released")+" 次，主图停放位置未变");
+    Check((int)Read(plan,"Released")==1 && (int)Read(plan,"Hits")==1,"当地 "+Read(plan,"Result")+" "+Read(plan,"Delivered")+" "+Read(plan,"Hits"));
+    await Still(1.7);

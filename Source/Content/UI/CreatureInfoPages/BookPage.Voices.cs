@@ -127,7 +127,7 @@ internal sealed partial class BookPage
         nameField.gameObject.SetActive(false);
         byline.gameObject.SetActive(true);
         back.Text.text = Term("Back");
-        sectHistory.Button.gameObject.SetActive(library);
+        sectHistory.Button.gameObject.SetActive(library && person.GetExtend().sect is { } order && !order.isRekt());
         sectHistory.Text.text = Term("Sect");
         for (int i = 0; i < readings.Length; i++)
         {

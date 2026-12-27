@@ -21,7 +21,8 @@ namespace Cultiway.Content.Knowledge;
 /// <summary>知识只提供来源、学习和实际用途。收藏、收费、抄写、排序和界面共用。</summary>
 internal sealed class Subject(string key)
 {
-    internal readonly string Key = key, Icon = "cultiway/icons/books/" + key;
+    internal readonly string Key = key;
+    internal string Icon = "cultiway/icons/books/" + key;
     /// <summary>只在界面取图时读取本章定稿，选题和战斗不生成贴图。</summary>
     internal Action<Visuals.BookArt, Chapter> Illustrate;
     internal string Name => Scholarship.Text(Key);
@@ -99,16 +100,17 @@ internal static partial class Scholarship
         Illustrate = (art, p) => { if (!p.Skill.IsNull) art.Spell(SpellId(p.Skill)); },
         Combine = DevelopSpell,
         Known = (a, p) => SkillOwnershipService.Knows(a, p.Id),
-        Sources = a => a.GetLearnedSkillsInOrder().Where(Transferable).Select(SpellPage),
-        Study = (a, p) => Transferable(p.Skill) && SkillOwnershipService.Learn(a, p.Skill, clone: true) == SkillOwnershipResult.Added,
-        Score = (a, p, b) => Transferable(p.Skill) ? SectScriptureStudyPlanner.SpellScore(a, p.Skill, b) : 0,
+        Sources = a => a.GetLearnedSkillsInOrder().Where(s => Transferable(s) && !MagicSpellProgressionService.Draft(a, s)).Select(SpellPage),
+        Study = LearnAbility,
+        Score = (a, p, b) => !Transferable(p.Skill) || !Qualified(a, p) || Knows(a, p) ? 0 :
+            PathOf(p) == nameof(Xian) ? SectScriptureStudyPlanner.SpellScore(a, p.Skill, b) : 150,
         Attach = (b, p) => b.E.AddRelation(new SkillMasterRelation { SkillContainer = p.Skill }),
         Legacy = b => b.E.TryGetComponent(out Skillbook old) && !old.SkillContainer.IsNull
             ? SpellPage(old.SkillContainer) : null,
         Read = ReadSpell
     };
 
-    internal static readonly Subject[] Topics = [Method, Spell, Medicine, .. Designs()];
+    internal static readonly Subject[] Topics = [Method, Spell, Medicine, BreathTopic(), TraditionTopic("Theory", false), TraditionTopic("Routine", true), .. Designs()];
     private static readonly Dictionary<string, Subject> topics = Topics.ToDictionary(s => s.Key);
     internal static Subject Topic(Chapter page) => page?.Kind != null && topics.TryGetValue(page.Kind, out var topic) ? topic : null;
     /// <summary>读档先验证目录，再由各玩法检查结构。缺失的配方不能进入复现操作。</summary>
@@ -139,7 +141,7 @@ internal static partial class Scholarship
     internal static int Study(Actor actor, Book book)
     {
         var reader = actor.GetExtend();
-        if (!reader.HasCultisys<Xian>()) return 0;
+        if (!Student(reader)) return 0;
         int learned = 0;
         var acquired = new List<Chapter>();
         foreach (var page in Editions.Remaining(reader, book).ToArray())
@@ -173,7 +175,7 @@ internal static partial class Scholarship
         {
             if (topic.Sources == null) continue;
             foreach (var page in topic.Sources(actor))
-                if (seen.Add(page.Key)) yield return page;
+                if (RankIn(actor, PathOf(page)) >= 0 && seen.Add(page.Key)) yield return page;
         }
         foreach (var page in StudyNotes.Read(actor))
             if (Topic(page) != null && seen.Add(page.Key)) yield return page;

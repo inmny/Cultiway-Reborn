@@ -148,8 +148,7 @@ internal static class ResidentActivity
             }
             ClanLineage.Visit(member);
         }
-        if (member?.data != null && YaoBeasts.SpiritBond.Other(member) is { } beast && YaoBeasts.SpiritBond.IsKeeper(member))
-            YaoBeasts.SpiritBond.Visit(beast);
+        YaoBeasts.SpiritBond.VisitKeeper(member);
         if (city.units.Count < 80 || city.isInDanger()) return;
         for (int n = 0; n < 32; n++)
         {

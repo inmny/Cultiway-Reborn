@@ -41,6 +41,8 @@ public static class MagicSpellProgressionService
         var now = GetWorldTime();
         ref var knowledge = ref actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(trackedContainer);
         knowledge.TotalCastCount++;
+        ref var mage = ref actor.GetCultisys<Magic>();
+        mage.practice.Record(mage.level, 1);
         knowledge.ImprovementProgress += Testing.SimulationLab.Rate("study", actor.Base);
         knowledge.LastUsedWorldTime = now;
     }
@@ -53,6 +55,7 @@ public static class MagicSpellProgressionService
         if (!CanImprove(actor)) return false;
         MagicKnowledgeService.Synchronize(actor);
 
+        if (Trial(actor, out var draft)) return Due(draft);
         var now = GetWorldTime();
         foreach (var relation in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
@@ -68,6 +71,7 @@ public static class MagicSpellProgressionService
     {
         if (!CanImprove(actor)) return false;
 
+        if (Trial(actor, out var draft)) return Due(draft);
         var now = GetWorldTime();
         foreach (var knowledge in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
@@ -84,7 +88,7 @@ public static class MagicSpellProgressionService
     }
 
     /// <summary>
-    /// 从所有达到使用阈值的法术中选择一个，在当前研究任务中尝试改进并上传魔网。
+    /// 每次研究只进行一步，先提出试稿，后续任务按实效验收并发表。
     /// </summary>
     public static bool TryImproveAndPublish(ActorExtend actor)
     {
@@ -92,6 +96,7 @@ public static class MagicSpellProgressionService
         MagicKnowledgeService.Synchronize(actor);
 
         var now = GetWorldTime();
+        if (Trial(actor, out var draft)) return Due(draft) && Review(actor, draft, now);
         using var readySpells = new ListPool<Entity>();
         foreach (var relation in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
         {
@@ -101,9 +106,9 @@ public static class MagicSpellProgressionService
         if (!readySpells.Any()) return false;
 
         var source = readySpells.GetRandom();
-        if (!TryResolveReadySpell(actor, source, now, out _, out var knowledge, out var threshold))
+        if (!TryResolveReadySpell(actor, source, now, out _, out var knowledge, out _))
             return false;
-        if (TryGenerateAndPublish(actor, source, knowledge, threshold, now)) return true;
+        if (BeginTrial(actor, source, knowledge)) return true;
 
         // 失败不消耗使用积累，只设置下一次允许执行研究任务的时间。
         if (actor.OwnsLearnedSkill(source) && MagicKnowledgeService.Ensure(actor, source))
@@ -158,10 +163,9 @@ public static class MagicSpellProgressionService
     }
 
     /// <summary>
-    /// 生成一个合法改进版本、上传魔网取得规范容器，并替换施法者当前掌握的源版本。
+    /// 新稿只占一个临时试用位。正式知识和原作都保留到验收。
     /// </summary>
-    private static bool TryGenerateAndPublish(ActorExtend actor, Entity source,
-        MagicSpellKnowledgeRelation knowledge, float threshold, double now)
+    private static bool BeginTrial(ActorExtend actor, Entity source, MagicSpellKnowledgeRelation knowledge)
     {
         // 当前魔法等级决定候选允许达到的最高环位，避免改进出施法者无法理解的版本。
         ref var magic = ref actor.GetCultisys<Magic>();
@@ -173,46 +177,93 @@ public static class MagicSpellProgressionService
         string candidateId = candidate.GetComponent<SkillContainer>().SkillEntityAssetID;
         // 若施法者已经掌握结构完全相同的其他技能，则该候选不能替换源技能。
         var candidateSignature = SkillContainerSignature.Build(candidate);
-        if (HasOwnedDuplicate(actor, source, candidateSignature))
+        if (candidateSignature == SkillContainerSignature.Build(source) || HasOwnedDuplicate(actor, source, candidateSignature))
         {
             SpellV4Creations.Discard(candidate, candidateId, templateAdded);
             return false;
         }
 
-        // 先交给魔网进行全世界结构去重；新增时候选成为规范容器，重复时改用已有规范容器。
+        if (SkillOwnershipService.Learn(actor, candidate) != SkillOwnershipResult.Added)
+        {
+            SpellV4Creations.Discard(candidate, candidateId, templateAdded);
+            return false;
+        }
+        actor.E.AddRelation(new MagicSpellKnowledgeRelation
+        {
+            SkillContainer = candidate, LearnedWorldTime = GetWorldTime(),
+            Source = MagicSpellKnowledgeSource.SelfCreated, TrialOf = SkillContainerSignature.Build(source)
+        });
+        return true;
+    }
+
+    /// <summary>取得正在试用的真实术式，演武和人物说明可据此识别试稿。</summary>
+    public static Entity CurrentTrial(ActorExtend actor) =>
+        actor != null && Trial(actor, out var draft) ? draft.SkillContainer : default;
+
+    internal static bool Trial(ActorExtend actor, out MagicSpellKnowledgeRelation trial)
+    {
+        foreach (var note in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
+            if (note.TrialOf != null && !note.SkillContainer.IsNull && actor.OwnsLearnedSkill(note.SkillContainer))
+            {
+                trial = note;
+                return true;
+            }
+        trial = default;
+        return false;
+    }
+
+    internal static bool Draft(ActorExtend actor, Entity skill) =>
+        MagicKnowledgeService.Contains(actor, skill) &&
+        actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill).TrialOf != null;
+
+    private static bool Due(MagicSpellKnowledgeRelation trial) => trial.Effective > 0 || trial.TotalCastCount >= 3 ||
+        GetWorldTime() - trial.LearnedWorldTime >= 2 * TimeScales.SecPerYear;
+
+    /// <summary>由日程在出手之后验收。多次落空、超时或失去原作时撤回试稿，不改动原作。</summary>
+    private static bool Review(ActorExtend actor, MagicSpellKnowledgeRelation trial, double now)
+    {
+        var candidate = trial.SkillContainer;
+        Entity source = default;
+        foreach (var note in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
+            if (note.TrialOf == null && !note.SkillContainer.IsNull &&
+                SkillContainerSignature.Build(note.SkillContainer) == trial.TrialOf)
+            {
+                source = note.SkillContainer;
+                break;
+            }
         var manager = MagicWebManager.Instance;
-        var publish = manager?.TryPublish(candidate, actor) ??
-                      new MagicWebPublishResult(MagicWebPublishStatus.Unavailable);
-        if (!publish.Success)
+        var profile = MagicSpellProfile.ResolveReadOnly(candidate);
+        if (source.IsNull || trial.Effective <= 0 || manager == null || profile == null ||
+            profile.Ring > Cultisyses.GetMaxSpellRing(actor.GetCultisys<Magic>().level) ||
+            !TryResolveReadySpell(actor, source, now, out _, out var knowledge, out var threshold))
         {
-            SpellV4Creations.Discard(candidate, candidateId, templateAdded);
+            SkillOwnershipService.Forget(actor, candidate);
+            actor.E.RemoveRelation<MagicSpellKnowledgeRelation>(candidate);
+            if (!source.IsNull)
+                actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(source).NextImprovementAttemptWorldTime =
+                    now + MagicSetting.MagicSpellImprovementRetryYears * TimeScales.SecPerYear;
             return false;
         }
-
+        var publish = manager.TryPublish(candidate, actor);
+        if (!publish.Success) return false;
         var canonical = publish.Container;
-        if (publish.Status == MagicWebPublishStatus.Duplicate)
-        {
-            // 重复候选未被魔网接管，后续替换直接使用魔网返回的规范容器。
-            SkillBlueprintCompiler.Recycle(candidate);
-        }
-
-        // 上传成功后原子替换施法者的 SkillMasterRelation；失败时不修改旧知识关系。
         var basis = Knowledge.Scholarship.SpellPage(source);
-        var replace = SkillOwnershipService.Replace(actor, source, canonical);
-        if (replace != SkillOwnershipResult.Replaced) return false;
-        Knowledge.ResearchService.Complete(actor, Knowledge.Scholarship.SpellPage(canonical), basis);
-
-        // 将累计使用、剩余进度和改进代数迁移到新版本，并把来源标记为自行改进。
+        if (canonical != candidate && SkillOwnershipService.Replace(actor, candidate, canonical) != SkillOwnershipResult.Replaced)
+            return false;
+        if (SkillOwnershipService.Forget(actor, source) != SkillOwnershipResult.Forgotten) return false;
+        actor.E.RemoveRelation<MagicSpellKnowledgeRelation>(candidate);
         actor.E.RemoveRelation<MagicSpellKnowledgeRelation>(source);
         actor.E.AddRelation(new MagicSpellKnowledgeRelation
         {
             SkillContainer = canonical,
             LearnedWorldTime = now,
             Source = MagicSpellKnowledgeSource.SelfCreated,
-            TotalCastCount = knowledge.TotalCastCount,
+            TotalCastCount = knowledge.TotalCastCount + trial.TotalCastCount,
+            Effective = trial.Effective,
+            Pinned = knowledge.Pinned,
             ImprovementProgress = Mathf.Max(0f, knowledge.ImprovementProgress - threshold),
             ImprovementCount = knowledge.ImprovementCount + 1,
-            LastUsedWorldTime = knowledge.LastUsedWorldTime,
+            LastUsedWorldTime = trial.LastUsedWorldTime,
             LastImprovedWorldTime = now,
             NextImprovementAttemptWorldTime = now +
                                               MagicSetting.MagicSpellImprovementRetryYears *
@@ -220,6 +271,10 @@ public static class MagicSpellProgressionService
         });
         // 本次上传和采用都属于明确访问，刷新动态魔网条目的存活时间。
         manager.Touch(canonical);
+        actor.GetCultisys<Magic>().research?.Published(actor, canonical.GetComponent<SkillContainer>().SkillEntityAssetID);
+        Knowledge.Scholarship.Credit(actor, nameof(Magic), 6);
+        Society.Academy.Contribute(actor, 3);
+        Knowledge.ResearchService.Complete(actor, Knowledge.Scholarship.SpellPage(canonical), basis);
         ModClass.LogInfo($"[{actor}] 改进并上传法术: {source.Id} -> {canonical.Id} ({publish.Status})");
         return true;
     }

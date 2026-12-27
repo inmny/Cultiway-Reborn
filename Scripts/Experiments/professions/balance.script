@@ -1,0 +1,48 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=4;
+        //__SADDLE__
+        Stand(rider,83,42);Stand(beast,84,42);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        bool Mounted()=>Component(owner.E,"Riding")!=null;
+        Check(Mounted(),"未能上鞍");
+        Freeze(rider);Freeze(beast);
+        await RunFor(.7);
+        zoom=2.9f;track=0;rise=1.1f;
+        await Pause(.3);Begin();
+        Mark("鞍上平衡","预置骑乘并暂停自主行为 · 两次用游戏原生推力受击");
+        await Pause(1.8);
+        float peak=0,gap=0;
+        async Task Push(float speed,float lift)
+        {
+            rider.addForce(speed,0,lift);
+            Check((bool)Read(rider,"under_forces"),"未受到外力");
+            double end=map.getCurWorldTime()+1.45;
+            peak=gap=0;
+            Config.paused=false;
+            await Game.WaitUntil(()=>{
+                peak=Mathf.Max(peak,rider.position_height);
+                gap=Mathf.Max(gap,Vector2.Distance(rider.current_position,beast.current_position));
+                var centre=(rider.current_position+beast.current_position)*.5f;
+                Aim(centre.x,centre.y+rise,zoom);
+                return map.getCurWorldTime()>=end;
+            },420);
+            Config.paused=true;
+            track=(beast.current_position.x-rider.current_position.x)*.5f;
+        }
+        Mark("轻推","骑手短暂受力 · 观察鞍座能否继续支撑");
+        await Push(2.5f,.25f);
+        Check(Mounted() && peak>0,"轻推未能稳住 "+peak+" "+gap);
+        Mark("稳住","最高抬升 "+peak.ToString("F2")+" 格 · 仍在座上");
+        await Pause(1.6);
+        Mark("重击","加大推力和抛高 · 完整保留原有位移");
+        await Push(4f,1.12f);
+        Check(!Mounted() && Bond("Other",rider)==beast,"重击未正确落马 "+peak+" "+gap);
+        Mark("落马","最高抬升 "+peak.ToString("F2")+" 格 · 离座后仍保留契约");
+        await Pause(2);
+    }
+    finally {realm.SetValue(oldRealm);}

@@ -1,0 +1,42 @@
+    //__LAB__
+    var mage=Fighter("主法",82,42,-1,9);
+    var target=Foe(89);
+    var guests=new List<Actor>();
+    mage.setKingdom(town.kingdom);Freeze(mage);
+    mage.addAggro(target);target.addAggro(mage);target.setAttackTarget(mage);
+    var fire=Learn(mage.GetExtend(),"v4.fireball");
+    for(int j=0;j<4;j++)
+    {
+        var helper=Fighter("接力",81,39+j*2,-1,6);
+        helper.setKingdom(mage.kingdom);Freeze(helper);
+        guests.Add(helper);
+    }
+    await Still(.52);
+    var plan=Invoke("Concord","Start",mage,target,"v4.fireball");
+    Check(plan!=null,"合作");
+    Check(Invoke("Concord","Start",mage,target,"v4.fireball")==null,"重复占位");
+    var team=(IList)Read(plan,"team");
+    var depart=(Actor)team[1];
+    await RunFor(.58);
+    Reset(depart,71,32);
+    await RunFor(.7);
+    Check((int)Read(plan,"Substitutions")==1&&team.Count==4&&!(bool)Invoke("Concord","Occupied",depart),"候补");
+    int delivered=(int)Read(plan,"Delivered");
+    Check(delivered==12 && (int)Read(plan,"Released")==0,"阶段扣费 "+delivered);
+    Mark("一人离场","候补实际到位，两拍已交 "+delivered+" 份");
+    var ids=guests.Select(a=>a.id).ToArray();
+    int[] balances=guests.Select(a=>a.getMana()).ToArray();
+    long mid=mage.id;
+    long victim=target.id;
+    int health=target.getHealth();
+    string slot=Path.Combine(@"__FOLDER__","relay-stage");
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+    SaveManager.saveWorldToDirectory(slot);
+    await Load(slot);
+    for(int j=0;j<ids.Length;j++)
+    {
+        var after=World.world.units.get(ids[j]);
+        Check(after.getMana()==balances[j]&&!(bool)Invoke("Concord","Occupied",after),"重读 "+j+" "+after.getMana()+"/"+balances[j]);
+    }
+    Check(!(bool)Invoke("Concord","Occupied",World.world.units.get(mid))&&World.world.units.get(victim).getHealth()==health,"重放");
+    Mark("读档","未释放的短仪式中止，已付魔力保留，占位清空");

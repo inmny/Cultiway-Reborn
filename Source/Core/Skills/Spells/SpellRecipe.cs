@@ -451,13 +451,21 @@ public static class RecipeComposer
         value.x > 0f && value.y > 0f && value.z > 0f && NonNegative(value.x + value.y + value.z);
 }
 
+/// <summary>身体发动的招式按承托高度抬升，指定地块和独立器物保持自己的坐标。</summary>
+internal interface ISpellBodySupport
+{
+    /// <summary>相对寻路脚点的实际身体偏移。</summary>
+    Vector3 SupportOffset { get; }
+}
+
 /// <summary>可在不同形态之间自由组合的起点。</summary>
 public static class SpellOrigins
 {
     public static Vector3 AtSlot(in CastAim aim, Vector3 slot) => slot;
     public static Vector3 AtSource(in CastAim aim, Vector3 slot) => aim.Source;
     public static OriginRule AboveSource(float height) =>
-        (in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * height;
+        (in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * height +
+            (aim.World is ISpellBodySupport body ? body.SupportOffset : default);
     public static OriginRule AboveSlot(float height) => (in CastAim aim, Vector3 slot) => slot + Vector3.forward * height;
 }
 

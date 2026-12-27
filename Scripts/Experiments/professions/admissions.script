@@ -1,0 +1,77 @@
+    var societies=registry.Assembly.GetType("Cultiway.Content.Society",true);
+    var city=World.world.cities.list.OrderByDescending(c=>c.units.Count).First();
+    var teachers=city.units.Where(a=>a.isAlive() && !a.isBaby() && a.subspecies!=null &&
+        a.kingdom==city.kingdom && Cultisyses.GetAvailableCultisysIds(a.GetExtend()).Contains("Magic") &&
+        Cultisyses.GetAvailableCultisysIds(a.GetExtend()).Contains("Knight")).Take(2).ToArray();
+    Check(teachers.Length==2,"样本缺少两条路线都能学习的文明种族");
+    for(int i=0;i<2;i++)
+    {
+        var teacher=teachers[i];
+        var owner=teacher.GetExtend();
+        teacher.setCurrentTilePosition(city.getTile());
+        teacher.clearAttackTarget();
+        if (owner.HasCultisys<Xian>()) owner.E.RemoveComponent<Xian>();
+        string path=i==0?"Magic":"Knight";
+        if(i==0) Cultisyses.Magic.GrantToRealm(owner,4);
+        else Cultisyses.Knight.GrantToRealm(owner,4);
+        var school=AccessTools.Field(societies,i==0?"Academy":"Order").GetValue(null);
+        AccessTools.Method(societies,"Visit").Invoke(school,new object[]{owner});
+        city.kingdom.data.set("cw.seat."+path,city.id);
+        city.kingdom.data.set("cw.head."+path,teacher.id);
+        city.kingdom.data.set("cw.reserve."+path,24);
+        Check(AccessTools.Method(societies,"Instructor").Invoke(school,new object[]{city})==teacher,"驻地没有教师 "+path);
+    }
+    double now=World.world.getCurWorldTime();
+    int year=WorldCalendar.Year(now);
+    var groups=new JArray();
+    for(int i=0;i<256;i++)
+        groups.Add(new JObject{["Species"]=teachers[0].asset.id,["Subspecies"]=teachers[0].subspecies.id,
+            ["Year"]=year-25,["Adult"]=16,["Lifespan"]=110,["Home"]=-1000-i,
+            ["People"]=390625,["Rations"]=12000000});
+    city.data.set("Cultiway.Residents.V1",new JObject{["Residents"]=groups,["Flour"]=50000000,
+        ["Month"]=(long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now})}.ToString());
+    Run("Clear");
+    var census=Run("Local",city);
+    var original=World.world.units.getSimpleList().Count;
+    Clean();Aim(city.getTile().x,city.getTile().y,14);await Frames(8);
+    Begin();
+    Mark("人口册招生","预置一亿登记人口，分成 256 组 · 驻地各有一名法师和骑士教习");
+    await Hold(2.8);
+    for(int month=0;month<6;month++)
+    {
+        Run("Recount",census,city.id);
+        var serial=(Array)Run("PlanRanges",census,year,1);
+        var concurrent=(Array)Run("PlanRanges",census,year,4);
+        for(int i=0;i<serial.Length;i++)
+            Check((int)Read(serial.GetValue(i),"Students")== (int)Read(concurrent.GetValue(i),"Students"),"候选不一致");
+        // 留四个个人学习位，每轮最多两人可以转入实体。
+        object[] args={city,census,concurrent,null,0,4-(int)Read(census,"Studying"),2,true};
+        Run("Teach",args);
+        Run("AdmitPupils",city,census);
+        if(month<5) Check(World.world.units.getSimpleList().Count==original,"未结业过早生成实体");
+        if(month==0 || month==4)
+        {
+            Mark("第 "+(month+1)+" 期","只推进教学月结 · 在读 "+Read(census,"Studying")+" 人，单路和四路候选数逐组相同");
+            await Hold(2.3);
+        }
+        var mf=AccessTools.Field(census.GetType(),"Month");
+        mf.SetValue(census,(long)mf.GetValue(census)+1);
+    }
+    Run("Recount",census,city.id);
+    int remaining=(int)Read(census,"Count");
+    var expanded=((System.Collections.IEnumerable)Read(census,"Pending")).Cast<Actor>().ToArray();
+    int apprentices=expanded.Count(x=>x.GetExtend().HasCultisys<Magic>() || x.GetExtend().HasCultisys<Knight>());
+    Check(remaining+expanded.Length==100000000 && expanded.Length==2 && apprentices==2,
+        "人数或职业交接错误 "+remaining+"/"+expanded.Length+"/"+apprentices+" 在读 "+Read(census,"Studying"));
+
+    Check(expanded.Count(a=>a.GetExtend().HasCultisys<Magic>())==1 && expanded.Count(a=>a.GetExtend().HasCultisys<Knight>())==1,"应各有一名学员");
+    Restore();
+    foreach(var novice in expanded)
+    {
+        await Show(novice);
+        ButtonOf("Path").onClick.Invoke();await Frames(5);
+        bool mage=novice.GetExtend().HasCultisys<Magic>();
+        Mark(mage?"法师学徒":"见习骑士","第六期结业 · 仅展开 "+expanded.Length+" 人，册中仍有 "+remaining.ToString("N0")+" 人");
+        await Hold(3.2);
+        await Hide();
+    }

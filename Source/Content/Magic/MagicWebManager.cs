@@ -48,6 +48,7 @@ public sealed class MagicWebQuery
     public int MaxRing = 12;
     public int MaxResults = MagicSetting.MagicStudyQueryLimit;
     public int SelectionSeed;
+    internal ActorExtend Reader;
 }
 
 public sealed class MagicWebEntryView
@@ -68,7 +69,7 @@ public sealed class MagicWebEntryView
 /// 被收录的法术容器视为不可变对象；改进法术必须先克隆，再上传新容器。
 /// </summary>
 [Dependency(typeof(SkillCastResources), typeof(LearnedSpellV4Abilities))]
-public sealed class MagicWebManager : ICanInit, ICanReload
+public sealed partial class MagicWebManager : ICanInit, ICanReload
 {
     private sealed class Entry
     {
@@ -81,13 +82,18 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         public long PublisherActorId;
         public string PublisherName;
         public bool IsDefault;
+        public bool Legacy;
+        /// <summary>旧档未记录节点时保留公开范围。</summary>
+        public long[] Nodes;
+        public long Academy;
+        public int Generation;
     }
 
     private readonly Dictionary<string, Entity> _containersBySignature = new(StringComparer.Ordinal);
     private readonly Dictionary<SemanticAsset, HashSet<Entity>> _containersBySemantic = new();
     private readonly Dictionary<int, Entry> _entriesByEntityId = new();
-    private readonly HashSet<Entity>[] _containersByRing = Enumerable.Range(0, 13)
-        .Select(_ => new HashSet<Entity>()).ToArray();
+    private readonly List<Entity>[] _containersByRing = Enumerable.Range(0, 13)
+        .Select(_ => new List<Entity>()).ToArray();
 
     private Entity _magicWebEntity;
     private bool _defaultsSeeded;
@@ -108,7 +114,8 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     internal List<Persistence.MagicWebSaveEntry> CaptureWorldSave(Func<Entity, string> reference)
         => _entriesByEntityId.Values.Select(entry => new Persistence.MagicWebSaveEntry
         {
-            Skill = reference(entry.Container), IsDefault = entry.IsDefault,
+            Skill = reference(entry.Container), IsDefault = entry.IsDefault, Legacy = entry.Legacy,
+            Nodes = entry.Nodes, Academy = entry.Academy, Generation = entry.Generation,
             PublisherActorId = entry.PublisherActorId, PublisherName = entry.PublisherName,
             PublishedAt = entry.PublishedWorldTime, AccessedAt = entry.LastAccessWorldTime
         }).ToList();
@@ -132,6 +139,10 @@ public sealed class MagicWebManager : ICanInit, ICanReload
                 _defaultsSeeded |= record.IsDefault;
                 Entry entry = _entriesByEntityId[result.Container.Id];
                 entry.PublisherActorId = record.PublisherActorId;
+                entry.Legacy = record.Legacy;
+                entry.Nodes = record.Nodes;
+                entry.Academy = record.Academy;
+                entry.Generation = record.Generation;
                 entry.PublisherName = record.PublisherName;
                 entry.PublishedWorldTime = record.PublishedAt;
                 entry.LastAccessWorldTime = record.AccessedAt;
@@ -221,12 +232,12 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         if (query == null || query.MaxResults <= 0) return Array.Empty<MagicWebEntryView>();
 
         var maxRing = Math.Clamp(query.MaxRing, 0, 12);
-        HashSet<Entity> candidates = null;
+        HashSet<Entity> candidates = query.Reader == null ? null : Sample(maxRing, query.SelectionSeed);
         foreach (var semantic in query.RequiredSemantics)
         {
             if (!_containersBySemantic.TryGetValue(semantic, out var matched))
                 return Array.Empty<MagicWebEntryView>();
-            if (candidates == null || matched.Count < candidates.Count) candidates = matched;
+            if (query.Reader == null && (candidates == null || matched.Count < candidates.Count)) candidates = matched;
         }
 
         HashSet<Entity> ownedCandidates = null;
@@ -254,6 +265,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         {
             if (!TryGetEntry(container, out var entry)) continue;
             if (entry.Profile.Ring > maxRing) continue;
+            if (query.Reader != null && !Readable(query.Reader, entry)) continue;
             if (query.RequiredSemantics.Any(semantic => !entry.Semantics.Contains(semantic))) continue;
             if (query.AnySemantics.Count > 0 && !query.AnySemantics.Any(entry.Semantics.Contains)) continue;
             if (query.ExcludedSemantics.Any(entry.Semantics.Contains)) continue;
@@ -332,7 +344,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     public SkillOwnershipResult Learn(ActorExtend learner, Entity container)
     {
         if (learner == null || !learner.HasCultisys<Magic>()) return SkillOwnershipResult.Invalid;
-        if (!TryGetEntry(container, out _)) return SkillOwnershipResult.Invalid;
+        if (!CanRead(learner, container)) return SkillOwnershipResult.Invalid;
 
         var result = SkillOwnershipService.Learn(learner, container);
         if (result is SkillOwnershipResult.Added or SkillOwnershipResult.Duplicate) Touch(container);
@@ -446,10 +458,22 @@ public sealed class MagicWebManager : ICanInit, ICanReload
             Profile = profile,
             LastAccessWorldTime = now,
             PublishedWorldTime = now,
+            Legacy = publisher != null && publisher.TryGetComponent(out Magic author) && author.level >= 9,
             PublisherActorId = !isDefault && !publisherActor.isRekt() ? publisherActor.data.id : -1L,
             PublisherName = !isDefault && !publisherActor.isRekt() ? publisherActor.getName() : string.Empty,
             IsDefault = isDefault
         };
+        if (!isDefault && publisherActor?.data != null)
+        {
+            entry.Nodes = [Node(publisherActor)];
+            if (!entry.Legacy && profile.Ring > 2 && !publisherActor.hasTrait(ActorTraits.OpenSource) &&
+                Society.Academy.Office(publisher) != null)
+            {
+                var school = publisher.GetCultisys<Magic>().school;
+                entry.Academy = school.Nation;
+                entry.Generation = school.Generation;
+            }
+        }
         _entriesByEntityId[container.Id] = entry;
         _containersBySignature[signature] = container;
         _containersByRing[profile.Ring].Add(container);
@@ -470,7 +494,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     {
         var expiration = MagicSetting.MagicWebExpirationYears * TimeScales.SecPerYear;
         var expired = _entriesByEntityId.Values
-            .Where(entry => !entry.IsDefault && now - entry.LastAccessWorldTime >= expiration)
+            .Where(entry => !entry.IsDefault && !entry.Legacy && now - entry.LastAccessWorldTime >= expiration)
             .ToArray();
 
         foreach (var entry in expired)

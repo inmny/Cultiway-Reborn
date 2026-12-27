@@ -66,6 +66,9 @@ namespace Cultiway.Patch
                 return false;
             }
 
+            if (Content.RidingSystem.Pairs.ContainsKey(__instance.id) &&
+                __instance.GetExtend().TryGetComponent(out Content.Riding ride) && ride.Waterborne)
+                pPathOnWater = true;
             long validateStartedAt = measurement.StartSegment();
             bool canAcceptRequest = PathFinder.Instance.CanAcceptRequest(__instance, pTile, out _);
             measurement.CompleteSegment(GoToTraceSegment.Validate, validateStartedAt);

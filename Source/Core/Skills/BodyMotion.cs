@@ -177,6 +177,9 @@ public readonly struct BodyFrame
 {
     /// <summary>真实脚下位置。</summary>
     public readonly Vector3 Foot;
+    /// <summary>外部承托带来的身体位移。脚下仍按地形移动，双手和肩膀共同随支点移动。</summary>
+    internal readonly Vector3 SupportOffset;
+
 
     /// <summary>受理时锁定的水平朝向。</summary>
     public readonly Vector3 Forward;
@@ -254,9 +257,10 @@ public readonly struct BodyFrame
         Vector3? aimForward = null, BodyHeadFit nativeHead = null, BodyOrganFrame? organ = null,
         float aimDistance = -1f, BodySupportPose? support = null, BodyHandConstraint? handConstraint = null,
         BodyPoseConstraint? poseConstraint = null, Vector3 aimOffset = default, BodyJointFrame joint = null,
-        BodyFit supportFit = null)
+        BodyFit supportFit = null, Vector3 supportOffset = default)
     {
         Foot = foot;
+        SupportOffset = supportOffset;
         Forward = forward;
         AimForward = aimForward ?? forward;
         Height = height;
@@ -281,19 +285,19 @@ public readonly struct BodyFrame
     /// <param name="constraint">本步连接或解除后的渐变。</param>
     public BodyFrame WithHandConstraint(BodyHandConstraint? constraint) => new(Foot, Forward, Height, Shoulder,
         UpperLength, LowerLength, BendSide, AimHeight, Fit, AimForward, NativeHead, Organ, AimDistance, Support,
-        constraint, PoseConstraint, AimOffset, Joint, SupportFit);
+        constraint, PoseConstraint, AimOffset, Joint, SupportFit, SupportOffset);
 
     /// <summary>保留真实接触姿态，仍使用当前脚下与骨长；外部搬移不能被旧姿态掩盖。</summary>
     /// <param name="constraint">本步维持或解除后的归还。</param>
     public BodyFrame WithPoseConstraint(BodyPoseConstraint? constraint) => new(Foot, Forward, Height, Shoulder,
         UpperLength, LowerLength, BendSide, AimHeight, Fit, AimForward, NativeHead, Organ, AimDistance, Support,
-        HandConstraint, constraint, AimOffset, Joint, SupportFit);
+        HandConstraint, constraint, AimOffset, Joint, SupportFit, SupportOffset);
 
     /// <summary>带动已经取得的目标时保留抓住时的相对瞄准，不再反向追逐原世界点抵消自身移动。</summary>
     /// <param name="reference">实际抓住时的完整身体输入。</param>
     internal BodyFrame WithRelativeAim(in BodyFrame reference) => new(Foot, Forward, Height, Shoulder,
         UpperLength, LowerLength, BendSide, reference.AimHeight, Fit, AimForward, NativeHead, Organ,
-        reference.AimDistance, Support, HandConstraint, PoseConstraint, AimOffset, Joint, SupportFit);
+        reference.AimDistance, Support, HandConstraint, PoseConstraint, AimOffset, Joint, SupportFit, SupportOffset);
 
     /// <summary>整身转向仍保留同一世界足底，瞄准与实际身体共同转动。</summary>
     /// <param name="angle">相对起势的转角。</param>
@@ -310,7 +314,7 @@ public readonly struct BodyFrame
 
         return new BodyFrame(Foot, rotation * Forward, Height, Shoulder, UpperLength, LowerLength, BendSide,
             AimHeight, Fit, rotation * AimForward, NativeHead, Organ, AimDistance, support, HandConstraint,
-            PoseConstraint, AimOffset, Joint, SupportFit);
+            PoseConstraint, AimOffset, Joint, SupportFit, SupportOffset);
     }
 }
 
@@ -1172,7 +1176,7 @@ public sealed partial class CompiledBodyAction
         }
 
         Vector3 ToWorld(Vector3 value) => forward * value.x + side * value.y + Vector3.forward * value.z;
-        Vector3 offset = ToWorld(torso) * frame.Height;
+        Vector3 offset = ToWorld(torso) * frame.Height + frame.SupportOffset;
         BodyLegPose? supportLeft = null, supportRight = null;
         if (HasSupportMotion)
         {
@@ -1222,9 +1226,12 @@ public sealed partial class CompiledBodyAction
 
         Vector3 shoulderLocal = Quaternion.AngleAxis(turn, Vector3.forward) * ToWorld(frame.Shoulder);
         Vector3 shoulder = frame.Foot + offset + shoulderLocal * frame.Height;
-        Vector3 desired = frame.Foot +
+        Vector3 desired = frame.Foot + frame.SupportOffset +
                           (aimForward * local.x + aimSide * local.y + Vector3.forward * local.z) * frame.Height;
-        desired += (Vector3.forward * (frame.AimHeight - weaponAim.y * frame.Height) -
+        // 支撑抬得过高时，手腕只下压到可达位置。剩余高差由真实持物绕腕俯转。
+        float drop = frame.SupportOffset.z > 0 && WeaponForm != null && !frame.HandConstraint.HasValue
+            ? Mathf.Max(0, -frame.AimHeight - .3f * frame.Height) : 0;
+        desired += (Vector3.forward * (frame.AimHeight + drop - weaponAim.y * frame.Height) -
                     aimSide * (weaponAim.x * frame.Height)) * aim;
         if (Part.Contact == BodyContactPart.Hand) desired += frame.AimOffset * aim;
         float recoil = 0f;
@@ -1245,6 +1252,12 @@ public sealed partial class CompiledBodyAction
             desired = shoulder + requested / requestedMagnitude * Mathf.Max(0f, requestedLength - recoil);
         Quaternion rotation = Quaternion.LookRotation(aimForward, Vector3.forward) *
                               Quaternion.Euler(Curve(a.Rotation, b.Rotation, va.Rotation, vb.Rotation, span, t));
+        if (drop > 0)
+        {
+            float reach = Vector3.Dot(rotation * (WeaponContactPoint + gripSlideOffset * gripSlide), aimForward) * frame.Height;
+            if (reach > .1f * frame.Height)
+                rotation = Quaternion.AngleAxis(-Mathf.Min(35, Mathf.Atan2(drop, reach) * Mathf.Rad2Deg) * aim, aimSide) * rotation;
+        }
         if (frame.HandConstraint.HasValue) desired = frame.HandConstraint.Value.Hand(desired, rotation);
         Vector3 pole = side * frame.BendSide - Vector3.forward * .2f;
         Vector3 previousDirection = forward;

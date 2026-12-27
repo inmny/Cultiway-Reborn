@@ -15,8 +15,11 @@ public static partial class CombatControl
     internal static double LocalTime(Actor actor) => ModClass.I?.SubWorldManager?.TimeOf(actor) ?? World.world.getCurWorldTime();
 
     /// <summary>原生昏迷、模组身体控制和能力封锁分开。定身本身只影响步行。</summary>
-    internal static bool Incapacitated(Actor actor) => actor.is_unconscious || actor.hasStatusStunned() ||
-        actor.stats.hasTag(ActorControlTags.Staggered) || actor.stats.hasTag(ActorControlTags.Disabled);
+    internal static bool Incapacitated(Actor actor) => CannotHoldOn(actor) || actor.stats.hasTag(ActorControlTags.Staggered);
+
+    /// <summary>短暂踉跄仍能抓住支撑，但不能借此提前恢复出招。</summary>
+    internal static bool CannotHoldOn(Actor actor) => actor.is_unconscious || actor.hasStatusStunned() ||
+        actor.stats.hasTag(ActorControlTags.Disabled);
 
     /// <summary>所有待发入口共用失控和禁法检查。</summary>
     internal static bool BlocksCast(Actor actor) => Incapacitated(actor) || actor.stats.hasTag(ActorControlTags.Silenced);

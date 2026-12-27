@@ -48,6 +48,7 @@ internal sealed class SubWorldInstanceSaveData
     public int AnchorY;
     /// <summary>主世界中绑定的入口建筑编号。</summary>
     public long Entrance;
+    public Runtime.MovingPort Port;
     /// <summary>实际修改后的地块。</summary>
     public SubWorldMapData Map;
     /// <summary>命名出生点。</summary>

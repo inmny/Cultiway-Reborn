@@ -50,6 +50,7 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
                     Actor actor = binder.Actor;
                     if (actor == null || !actor.isAlive() || !actor.is_visible || actor.isInsideSomething()) return;
 
+                    if (RidingSystem.Carrying(actor.id)) return;
                     owned.Clear();
                     foreach (var system in ProgressionService.RegisteredCultisyses)
                     {
@@ -64,6 +65,8 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
                     float scale = Mathf.Max(actor.actor_scale, .08f);
                     float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * scale;
                     float moment = time + (actor.data.id & 255) * .17f;
+                    float rise = entity.TryGetComponent(out Riding ride) ? ride.Back.Height : 0;
+
                     var cues = BreakthroughVisualManager.Instance.Enabled &&
                         entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
                     int rootDetail = 0;
@@ -79,12 +82,12 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
                         if (drawIndicators)
                         {
                             Vector2 at = foot + Vector2.right * ((i - (owned.Count - 1) * .5f) * spacing);
-                            DrawIndicator(entity, mark, at, height, moment + i * .7f, breaking);
+                            DrawIndicator(entity, mark, at + Vector2.up * rise, height, moment + i * .7f, breaking);
                         }
                         rootDetail = Mathf.Max(rootDetail, mark.Definition.BaseParticleCount);
                     }
                     if (drawRoots && entity.TryGetComponent(out ElementRoot root))
-                        DrawRoots(root, rootDetail, foot, height, moment);
+                        DrawRoots(root, rootDetail, foot, height + rise, moment);
                 });
         }
         aura.Publish();

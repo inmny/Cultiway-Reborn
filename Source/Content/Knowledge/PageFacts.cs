@@ -40,6 +40,9 @@ internal sealed class PageFacts(string detail)
     {
         var facts = Topic(page)?.Read?.Invoke(page) ??
             new PageFacts(Format("Depth", page.Depth)).Tell(Meaning.Property, "Record", 90, page.Title);
+        // 新门类若只提供了一段行法，卷首也沿用这段有来源的文字。
+        if (facts.Body.Count == 0 && !string.IsNullOrWhiteSpace(facts.Detail))
+            facts.Tell(Meaning.Ability, "Original", 90, facts.Detail);
         var subject = new Referent(page.Key, page.Title);
         facts.Body.Bind(subject);
         return facts;

@@ -1,0 +1,62 @@
+    //__PASTURE__
+        var hand=Person("驯养人",x-4,y-3);hand.setKingdom(city.kingdom);hand.joinCity(city);
+        Rank(hand,-1,5);hand.setStamina(1000);
+        var father=Person("踏青",x-2,y-3,"cow");
+        var mother=Person("晴川",x+2,y-3,"cow");
+        father.data.sex=ActorSex.Male;mother.data.sex=ActorSex.Female;
+        foreach(var a in new[]{father,mother})
+        {
+            a.setKingdom(city.kingdom);
+            Rank(a,-1,-1);a.setNutrition(1000);a.setStamina(1000);
+            a.data.age_overgrowth+=6;Call(a,"calcAgeStates");a.updateStats();a.setHealth(a.getMaxHealth());
+            Check((bool)Invoke("Pasture","Admit",barn,a),"入栏 "+a.city+" "+a.isAdult());
+        }
+        Aim(x+.5f,y+4.25f,8.7f);await Frames(4);
+        bool Inside(Actor a)=>(bool)Invoke("Pasture","Inside",barn,a);
+        string Where(Actor a)=>a.current_position+" 栏心 "+x+","+y+" 移动 "+a.is_moving+" 路径 "+Call(a,"isUsingPath");
+        Mark("从栏门进场","双亲从场外出发 · 两侧各有一个落脚点");
+        await Watch(5.35,4.25f,8.7f);
+        Check(Inside(father)&&Inside(mother),"未进栏 "+Where(father)+" "+Where(mother));
+        Aim(x+.5f,y+6.15f,7.55f);
+        Mark("双亲选育","预置两头无亲缘的成年牛 · 校验体况、亲缘、食物和繁殖资格");
+        await Watch(1.9,6.15f,7.55f);
+        Stand(hand,x-3,y-3);
+        var calf=(Actor)Invoke("Pasture","Breed",barn,hand);
+        Check(calf!=null,"选育 "+father.canBreed()+" "+mother.canBreed()+" "+father.isRelatedTo(mother)+" "+father.subspecies.needs_mate+" "+BabyHelper.canMakeBabies(father)+" "+BabyHelper.isMetaLimitsReached(father)+" "+father.isHerbivore()+" "+((IList)Invoke("Pasture","Herd",barn)).Count);
+        map.units.checkContainer();
+        Check(Inside(calf),"幼体落点 "+Where(calf));
+        Check(calf.getParents().Contains(father)&&calf.getParents().Contains(mother),"亲缘");
+        Mark("幼体出生","原版出生与遗传 · 第 "+calf.data.generation+" 代，未成年不可领用 · 五倍速等待出生恢复");
+        await Watch(.8,6.15f,7.55f);
+        Stand(hand,x-3,y-3);
+        Check(!(bool)Invoke("Pasture","Dispatch",barn,hand,calf),"提前调拨");
+        Config.setWorldSpeed("x5",false);await Watch(12.5,6.15f,7.55f);Config.setWorldSpeed("x1",false);Stand(hand,x-3,y-3);
+        calf.data.age_overgrowth+=16;Call(calf,"calcAgeStates");calf.clearSprites();calf.finishScale();calf.setStatsDirty();calf.updateStats();calf.setNutrition(1000);
+        calf.setHealth(calf.getMaxHealth());calf.setStamina(1000);calf.setKingdom(city.kingdom);
+        hand.setStamina(1000);
+        Mark("成长与训练","脚本快进幼体年龄 · 消耗实际饲料和体力，训练记录独立于双亲");
+        Check((bool)Invoke("Pasture","Tend",barn,hand,calf),"训练失败 "+calf.isAdult()+" "+calf.isAlive()+" "+Where(calf)+" "+Where(hand)+" "+Invoke("Pasture","Local",calf)+" "+Invoke("Pasture","Local",hand)+" "+Invoke("Pasture","Resident",barn,calf)+" "+hand.hasCity());
+        Check((int)Invoke("RidingPractice","Count",calf)>0,"未取得训练 "+calf.getAge()+" "+calf.isAdult()+" "+calf.getStamina()+" "+calf.isHungry()+" "+calf.getHealthRatio()+" "+hand.getStamina()+" "+Invoke("Pasture","Mature",calf)+" "+calf.hasStatusStunned()+" "+calf.isBaby()+" "+Read(calf,"is_unconscious"));
+        await Watch(1.65,6.15f,7.55f);
+        Check(Inside(calf)&&Inside(father)&&Inside(mother),"出界 "+Where(calf));
+        Stand(hand,x,y-3);Freeze(hand);
+        var cloth=Material(hand.GetExtend(),"丝织物",ItemShapes.Silk,new MaterialLot{Units=84,Form="Cloth",Structure=MaterialStructure.Cloth,Rank=3,Part="fibre"});
+        Check((bool)workshop("TryProcess",hand,cloth,"Harness",null),"鞍具");
+        Call(hand,"setProfession",UnitProfession.Warrior,true);
+        if(city.army==null)map.armies.newArmy(hand,city);
+        hand.setArmy(city.army);
+        Mark("制鞍与预订","工坊制鞍，驯养人编入军中 · 先预订，再验收");
+        Check(!(bool)Invoke("Pasture","Dispatch",barn,hand,calf) && (long)Invoke("Pasture","Reserved",calf)==hand.id,"预订");
+        Aim(x+.5f,y+4.25f,8.7f);
+        await Watch(3.25,4.25f,8.7f);
+        Check(!Inside(calf),"仍在栏内 "+Where(calf));
+        bool Claimed()=>ReferenceEquals(Invoke("YaoBeasts.SpiritBond","Other",hand),calf);
+        Check(Claimed() || (bool)Invoke("Pasture","Dispatch",barn,hand,calf),"调拨 "+Where(calf)+" "+Where(hand)+" "+hand.hasArmy()+" "+hand.isAlive()+" "+hand.is_unconscious+" "+Invoke("Pasture","Local",hand)+" "+Invoke("Pasture","Local",calf)+" "+Invoke("Pasture","Mature",calf)+" "+Invoke("YaoBeasts.SpiritBond","Bound",hand)+" "+Invoke("YaoBeasts.SpiritBond","Bound",calf)+" "+Invoke("Pasture","Reserved",calf));
+        Check(!(bool)Invoke("Pasture","Dispatch",barn,hand,calf),"重复调拨");
+        Invoke("RidingSystem","Fed",hand,calf);Invoke("RidingSystem","Fed",hand,calf);
+        Invoke("RidingSystem","TryMount",hand,calf);
+        Check(Component(hand.GetExtend().E,"Riding")!=null,"上鞍");
+        Mark("领用与上鞍","领用人等在栏门外 · 预置两次照料，幼牛成年后由同一个体入役");
+        Aim(x+.5f,y+4.25f,8.7f);await Watch(2.4,4.25f,8.7f);
+    }
+    finally { Config.setWorldSpeed("x1",false); realm.SetValue(oldRealm); }

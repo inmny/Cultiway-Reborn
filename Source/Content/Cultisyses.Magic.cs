@@ -38,8 +38,6 @@ public partial class Cultisyses
     {
         Magic = (CultisysAsset<Magic>)Add(new CultisysAsset<Magic>(nameof(Magic), MagicSetting.LevelNumber,
             new Magic(), CreateMagicProgressionProfile()));
-        // 魔法与仙道采用相同的主境界战力编号，只开放仙道已有完整突破路径的部分。
-        Magic.MaxUnlockedLevel = System.Math.Min(Magic.LevelNumber - 1, Xian.GetHighestGrantableRealm(0));
         Magic.IconPath = "cultiway/icons/iconMagic";
         ProgressionService.Register(Magic);
         Magic.DisplayDetailProvider = AppendMagicDisplayDetails;
@@ -69,6 +67,12 @@ public partial class Cultisyses
     private static void AppendMagicDisplayDetails(ActorExtend actor, ICollection<CultisysDisplayLine> lines)
     {
         ref var magic = ref actor.GetCultisys<Magic>();
+        Society.Academy.Describe(actor, lines);
+        Knowledge.Scholarship.Describe(actor.GetCultisys<Magic>().research, false, lines);
+        Society.Vocation(actor, lines);
+        if (magic.level < Magic.MaxUnlockedLevel)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",
+                $"{magic.practice.Earned(magic.level):0.#} / {Practice.Required(magic.level)}"));
         int level = magic.CurrLevel;
         if (actor.HasElementRoot())
         {
@@ -93,10 +97,24 @@ public partial class Cultisyses
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.MaxRing",
             string.Format("Cultiway.CultisysTooltip.Format.Ring".Localize(), GetMaxSpellRing(level))));
+        if (Preparation.Capacity(level) > 0)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Inscription", Preparation.Capacity(level).ToString()));
+        if (Armament.Read(actor.Base, Armament.Focus) is > 0 and var focus)
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Armament", $"{focus}/100"));
+        if (!string.IsNullOrEmpty(magic.core))
+            foreach (var entry in actor.E.GetRelations<MagicSpellKnowledgeRelation>())
+            {
+                if (entry.SkillContainer.IsNull || !PersonalCore.Applies(magic, MagicSpellProfile.ResolveReadOnly(entry.SkillContainer))) continue;
+                lines.Add(new CultisysDisplayLine("Cultiway.Check.Core", Knowledge.Scholarship.SpellPage(entry.SkillContainer).Title));
+                break;
+            }
+        if (MagicSpellProgressionService.Trial(actor, out var trial))
+            lines.Add(new CultisysDisplayLine("Cultiway.Check.Trial", Knowledge.Scholarship.SpellPage(trial.SkillContainer).Title +
+                $" {trial.Effective}/{trial.TotalCastCount}"));
         int known = actor.E.GetRelations<MagicSpellKnowledgeRelation>().Length;
         lines.Add(new CultisysDisplayLine(
             "Cultiway.CultisysTooltip.Magic.SpellCapacity",
-            $"{known} / {GetKnownSpellCapacity(level)}"));
+            $"{known - (trial.TrialOf != null ? 1 : 0)} / {GetKnownSpellCapacity(level)}"));
     }
 
     private static void SetupMagicDisplayStyle()
@@ -186,6 +204,8 @@ public partial class Cultisyses
                 ResolveGrant = ResolveMagicBreakthrough
             };
             transition.Require("Cultiway.Check.FullSpirit", RequireFullSpirit);
+            transition.Require("Cultiway.Check.Practice",
+                (ActorExtend actor, CultisysAsset<Magic> asset, ref Magic state) => state.practice.Check(state.CurrLevel));
             transition.SuccessCosts.Add(ConsumeSpiritAfterBreakthrough);
             profile.AddRealm(new RealmProgressionAsset<Magic>(level)
             {
@@ -196,7 +216,7 @@ public partial class Cultisyses
     }
 
     /// <summary>按魔法体系的种族与灵根约束，为尚未成为魔法师的角色接入魔法体系。</summary>
-    private static bool TryAcquireMagic(ActorExtend ae)
+    internal static bool TryAcquireMagic(ActorExtend ae)
     {
         if (ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
         if (!GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;
@@ -236,6 +256,7 @@ public partial class Cultisyses
                                                        ref Magic component, object payload)
     {
         component.spirit = 0f;
+        if (component.level != component.practice.Stage) component.practice = default;
     }
 
     /// <summary>

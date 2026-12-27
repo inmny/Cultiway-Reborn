@@ -19,6 +19,10 @@ internal sealed partial class BodyActionBinding
     /// <summary>可选身体接入在主线程采集固定比例，不依赖当前是否打开其镜头。</summary>
     internal static Func<Actor, bool, BodyFit> FitProvider;
 
+    /// <summary>场内已采样的乘坐位置，动作计算不再访问人物或图片。</summary>
+    internal Vector3 SupportOffset;
+
+
     /// <summary>可选身体显示接回普通移动时，继承实际终点与整身朝向；只在主线程调用。</summary>
     internal static Action<Actor, Vector3> FacingReleased;
 
@@ -149,7 +153,9 @@ internal sealed partial class BodyActionBinding
     {
         Actor body = actor.Base;
         if (SkillCasterContextService.Resolve(actor).Kind != SkillCarrierKind.Physical) return "PreviewBodyPhysical";
-        if (body.isFlying() || action.HasSupportMotion && body.under_forces) return "PreviewBodyStance";
+        // 双腿已经承担夹持和支撑，不能同时发出独立踢击或要求指定的多足落点。
+        if ((action.Part.IsLeg || action.HasNamedSupportMotion) && actor.HasComponent<Riding>()) return "PreviewBodyStance";
+        if (body.isFlying() && !RidingSystem.HasSeat(body) || action.HasSupportMotion && body.under_forces) return "PreviewBodyStance";
         if ((action.Part.IsJoint || action.Part.IsOrgan && action.HasNamedSupportMotion) &&
             (body.isAffectedByLiquid() || body.position_height != 0f && !ActionSimulation.OnSurface(body)))
             return "PreviewBodyStance";
@@ -253,6 +259,7 @@ internal sealed partial class BodyActionBinding
     {
         this.action = action;
         sourceAsset = actor.asset;
+        SupportOffset = RidingSystem.Offset(actor, SpatialActorPose.Height(actor));
         sourceAppearance = action.Part.IsHead ? actor.animation_container : null;
         this.fit = fit;
         this.supportFit = supportFit;
@@ -333,7 +340,7 @@ internal sealed partial class BodyActionBinding
                 problem = "PreviewBodyNamedFeet";
             return problem == null ? new BodyActionBinding(actor, action, direction, targetFoot, targetHeight, null) { Joint = joint } : null;
         }
-        if (action.HasSupportMotion && actor.position_height != 0f && !ActionSimulation.OnSurface(actor))
+        if (action.HasSupportMotion && actor.position_height != 0f && !RidingSystem.HasSeat(actor) && !ActionSimulation.OnSurface(actor))
         {
             problem = "PreviewBodyStance";
             return null;
@@ -427,10 +434,10 @@ internal sealed partial class BodyActionBinding
         }
         return new BodyFrame(foot, Facing, height, new Vector3(0, side * CompiledBodyAction.ShoulderSide, .62f),
             height * CompiledBodyAction.UpperArm, height * CompiledBodyAction.LowerArm, side,
-            Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, aim, nativeHead,
+            Mathf.Clamp(aimHeight - foot.z - SupportOffset.z - height * .62f, -height * .3f - SupportOffset.z, height * .3f), fit, aim, nativeHead,
             mountedOrgan ?? Organ?.Frame(Direction), Vector2.Distance(aimPoint, foot), support, aimOffset: aimOffset,
             joint: support?.Joint ?? Joint?.Frame(foot, Quaternion.AngleAxis(support?.Heading ?? 0f, Vector3.forward) * Facing,
-                CombatTerrain.BodyTerrain, support), supportFit: supportFit);
+                CombatTerrain.BodyTerrain, support), supportFit: supportFit, supportOffset: SupportOffset);
     }
 
     /// <summary>读取正式头图及其在身体帧中的实际位置，头部未提供时不造一个替代球体。</summary>

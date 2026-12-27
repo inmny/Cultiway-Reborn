@@ -73,7 +73,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     internal bool BeginLesson(BattleOrder order)
     {
         binding = BodyActionBinding.TryCreate(order.Source.Person, plan.Body,
-            (order.Target.Foot - order.Source.Foot).normalized, order.Target.Foot, order.Target.Height);
+            (order.Target.Foot - order.Source.Foot).normalized, order.Target.Foot + order.Target.SupportOffset, order.Target.Height);
         if (binding == null) return false;
         Start(order.Scene, false, order.Source, order.Target);
         order.Source.Animate(Motion, order.Scene.Time, Preparation);
@@ -103,7 +103,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             !arena.ClearPath(caster.Foot, enemy.Foot)) return;
         int index = observedStage++;
         var stage = body.Stages[index];
-        var receiver = ActorHitBoundary.Create(enemy.Foot, enemy.Height, default);
+        var receiver = ActorHitBoundary.Create(enemy.Foot, enemy.Height, enemy.SupportOffset);
         var path = ActionSimulation.ExchangePath(body, binding, movement, caster.Foot, Height, null, index, receiver);
         if (path == null) return;
         if (observationId == 0) observationId = arena.NextCast();
@@ -153,7 +153,8 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             int count = ArrowContacts.Limit(flight);
             for (int i = 1; i < count; i++) scene.Add(Vector3.Lerp(start, aim, (i + .5f) / (count + .5f)), false);
         }
-        binding ??= new BodyActionBinding(body, direction, aim, Height);
+        binding ??= new BodyActionBinding(body, direction, aim + enemy.SupportOffset, enemy.Height);
+        binding.SupportOffset = caster.SupportOffset;
         action = NewAction();
         movement = Movement(scene);
         held = caster.Person?.getWeapon();
@@ -218,6 +219,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     private AbilityStep PoseStep(AbilityCast cast, BodyLocomotion.Pose move, float seconds)
     {
         cast.SetBodyResponseDelay(move.ResponseDelay);
+        binding.SupportOffset = caster.SupportOffset;
         var frame = binding.Frame(move.Root, Height, move.Support);
         var input = new AbilityInputs(move.Root, aim, direction, Height);
         return new AbilityStep(cast, input, frame, aim, seconds);
@@ -274,7 +276,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             {
                 if (plan.Body.RequireLiftAt > 0)
                 {
-                    var body = ActorHitBoundary.Create(aim, enemy.Height, default);
+                    var body = ActorHitBoundary.Create(aim, enemy.Height, enemy.SupportOffset);
                     if (AbilityPairSweep.Find(shape, shape, body, body, out _, out _, out _)) return aim;
                 }
                 Vector3 centre = (shape.A + shape.B) * .5f;
@@ -294,7 +296,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         foreach (var candidate in samples)
         {
             if (candidate.Stage > 0) break;
-            var body = ActorHitBoundary.Create(candidate.Point, enemy.Height, default);
+            var body = ActorHitBoundary.Create(candidate.Point, enemy.Height, enemy.SupportOffset);
             int count = 0, prior = -1;
             foreach (var sample in samples)
             {
@@ -540,7 +542,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             float t = 1f - (float)(arena.Time - at) / arena.Clock.Profile.fixed_step;
             point = Vector3.Lerp(target.PreviousFoot, point, t);
         }
-        return ActorHitBoundary.Create(point, target.Height, Vector3.zero);
+        return ActorHitBoundary.Create(point, target.Height, target.SupportOffset);
     }
 
     /// <summary>双方姿态都已采集后再比较持物。护面抢在身体之前接触才会扣除这一段的余力。</summary>

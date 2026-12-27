@@ -87,7 +87,18 @@ internal class Manager
         Autonomy.PopulationRegister.BindStatistics();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
+        // 先提交本拍的朝向、承托帧和高度，再安放各个座位。
+        ModClass.I.GeneralLogicSystems.Add(new RidingSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
+        var domains = new Domains();
+        Core.Combat.Tactical.CombatWorldService.Coordinating = Concord.Occupied;
+        ModClass.I.GeneralLogicSystems.Add(domains);
+        ActorExtend.RegisterActionOnBeAttacked(domains.Request);
+        ActorExtend.RegisterActionOnBeAttacked(Concord.Offer);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(domains.Clear);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(RidingSystem.Clear);
+        ActorExtend.RegisterActionBeforeBeAttacked(RidingSystem.Charge);
+        ActorExtend.RegisterActionBeforeBeAttacked(Vigor.Contact);
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new SpiritVeinMonthlySystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreWakanSystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreMagicResourceSystem());
@@ -172,6 +183,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new KnightTechniqueStatusSystem());
         ModClass.I.GeneralRenderSystems.Add(new BreakthroughVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new CloudRenderSystem());
+        ModClass.I.GeneralRenderSystems.Add(new VigorArt());
         ModClass.I.GeneralRenderSystems.Add(new RealmDisplayRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new CultivationPulseRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new SpiritVeinWorldSignSystem());
@@ -202,6 +214,15 @@ internal class Manager
         VillageMilitary.VillageMilitaryService.Init();
         KnightCombatTriggers.Init();
         KnightBloodline.Init();
+        Core.Progression.ProgressionLifecycle.RegisterCommitted(Extensions.MasterApprenticeTools.Graduation);
+        Core.SubWorlds.SubWorldManager.Arrived += MagicWebManager.Arrived;
+        Core.SubWorlds.SubWorldManager.Arrived += RidingParty.Arrived;
+        Core.SubWorlds.SubWorldManager.Arrived += Lineage.Depart;
+        Core.SubWorlds.SubWorldManager.VisitorDeparted += LocalRides.Leave;
+        Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += LocalRides.Step;
+        ModClass.I.WorldSaves.WorldRestored += RidingParty.Restore;
+        Core.SubWorlds.SubWorldManager.PersonalClockShifted += RidingPractice.Shift;
+        Core.SubWorlds.SubWorldManager.PersonalClockShifted += Domains.Shift;
         KnightForge.Init();
         YuanyingPossessionService.Init();
         Train.Init();

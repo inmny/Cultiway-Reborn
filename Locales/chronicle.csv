@@ -111,6 +111,10 @@ Cultiway.Chronicle.Converse.Line,{0}与{6}谈及《{1}》,{0} discussed {1} with
 Cultiway.Chronicle.Seal,封存|封存|封存,sealed
 Cultiway.Chronicle.Relic,取得遗宝|受赠遗宝|得遗宝,claimed a relic
 Cultiway.Chronicle.Succession,承袭道统|承袭道统|承其衣钵,inherited a teaching
+Cultiway.Chronicle.ProvenCraft,复现|首次复现|掌握了塔坊工法,reproduced a design
+Cultiway.Chronicle.LostCraft,失传|断传|失去了当地传承,lost the tradition
+Cultiway.Chronicle.RestoredCraft,复兴|重现|恢复了工法传承,restored a tradition
+Cultiway.Chronicle.ChangedCraft,分化|改制|发展出新的工艺,developed a craft
 Cultiway.Chronicle.Mandate,应运|应运|得天地眷顾,received a mandate
 Cultiway.Chronicle.Reveal,遗府显露|遗府显露|遗府重现,an estate surfaced
 Cultiway.Chronicle.Fortune,逢吉|逢吉|得遇转机,found good fortune

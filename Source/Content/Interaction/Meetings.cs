@@ -129,7 +129,7 @@ internal static class Meetings
         if (note.Partner != 0) return 90;
         if (note.After > host.CurrentTime) return 0;
         var owner = actor.GetExtend();
-        if (owner.HasCultisys<Xian>())
+        if (Student(owner))
         {
             if (Inquiry.Pending(actor, out _) != Motive.None) return 76;
             if (owner.HasMaster() || owner.E.GetIncomingLinks<MasterApprenticeRelation>().Count != 0) return 64;
@@ -164,7 +164,7 @@ internal static class Meetings
     {
         var owner = actor.GetExtend();
         yield return owner.GetMaster();
-        if (owner.HasCultisys<Xian>())
+        if (Student(owner))
             foreach (var pupil in owner.GetApprentices().Take(5)) yield return pupil.Base;
         if (host.Space != null)
         {
@@ -182,7 +182,7 @@ internal static class Meetings
     /// <summary>只抽取有限条已学知识。实物必须先经过正式研习才能口授。</summary>
     internal static IEnumerable<Chapter> Lessons(ActorExtend owner)
     {
-        if (!owner.HasCultisys<Xian>()) yield break;
+        if (!Student(owner)) yield break;
         if (owner.GetMainCultibook() is { } main && owner.GetMainCultibookMastery() > 0)
             yield return MethodPage(main, owner.GetMainCultibookMastery());
         foreach (var page in SourcesIncludingObjects(owner, false)) yield return page;
@@ -218,7 +218,7 @@ internal static class Meetings
                 state.TeachWillingness < 30 && (actor.id + peer.id + (long)host.CurrentTime) % 100 >= state.TeachWillingness) continue;
             int distance = (int)(host.Foot(peer) - host.Foot(actor)).magnitude;
             if (distance > (pupil || master || fellow ? 40 : 10)) continue;
-            var theirs = own.Length > 0 || self.HasCultisys<Xian>() ? Lessons(other).Take(16).ToArray() : [];
+            var theirs = own.Length > 0 || Student(self) ? Lessons(other).Take(16).ToArray() : [];
             var give = pupil ? Extra(self, other, own) : null;
             if (pupil && give == null)
                 give = own.FirstOrDefault(p => Topic(p) == Method && Shareable(self, other, p) &&

@@ -35,16 +35,18 @@ public static class KnightCombatTriggers
     {
         if (attackType != AttackType.Weapon || DamageResolutionContext.IsReaction ||
             DamageResolutionContext.CurrentSourceScopeId != 0 || attacker?.isActor() != true ||
-            attacker == target.Base || !attacker.a.TryGetExtend(out ActorExtend source) ||
-            !source.HasCultisys<Knight>()) return;
-
+            attacker == target.Base || damage <= 0 || !attacker.a.TryGetExtend(out ActorExtend source)) return;
+        Commitment.Record(source, target);
+        if (!source.HasCultisys<Knight>()) return;
+        Vigor.Drain(source, target, damage);
         ref Knight knight = ref source.GetCultisys<Knight>();
+        knight.practice.Record(knight.level, .25f);
         float maxVigor = source.Base.stats[BaseStatses.MaxVigor.id];
         float recoveryLimit = maxVigor * KnightSetting.BasicAttackVigorRecoveryLimitRatio;
         if (knight.vigor >= recoveryLimit) return;
 
         float targetPower = target.GetPowerLevel() + 1f;
-        float gain = damage * KnightSetting.BasicAttackVigorGainRatio * targetPower;
+        float gain = damage * KnightSetting.BasicAttackVigorGainRatio * targetPower * knight.breath.Recovery(knight.level) * knight.oath.Strength;
         knight.vigor = Mathf.Min(knight.vigor + gain, recoveryLimit);
     }
 
@@ -65,6 +67,11 @@ public static class KnightCombatTriggers
 
         // 弱敌不给斗气（防刷弱怪）
         if (victimPower < killerPower * KnightSetting.WeakFoePowerRatio) return;
+        if (victim.id == knight.oath.Adversary) knight.oath.Witness(Commitment.Duty.Avenge);
+        if (victimPower >= killerPower) knight.oath.Witness(Commitment.Duty.Courage);
+        if (killer.Base.kingdom?.id == knight.oath.Realm) knight.oath.Witness(Commitment.Duty.Loyalty);
+        knight.oath.Witness(Commitment.Duty.Conquer);
+        Society.Order.Contribute(killer, 1);
 
         var ratio = Mathf.Min(victimPower / killerPower, 2f);
         var gain = maxVigor * KnightSetting.KillVigorGainRatio * ratio;
@@ -79,6 +86,8 @@ public static class KnightCombatTriggers
         if (!victim.HasCultisys<Knight>()) return;
 
         ref var knight = ref victim.GetCultisys<Knight>();
+        if (damage > 0 && attacker is Actor enemy && enemy != victim.Base && knight.oath.Promise == Commitment.Duty.None)
+            knight.oath.Adversary = enemy.id;
         var maxVigor = victim.Base.stats[BaseStatses.MaxVigor.id];
         if (maxVigor <= 0f) return;
 
@@ -86,7 +95,7 @@ public static class KnightCombatTriggers
             ? attacker.a.GetExtend().GetPowerLevel() + 1
             : 1f;
 
-        var gain = damage * KnightSetting.BeAttackedVigorGainRatio * attackerPower;
+        var gain = damage * knight.breath.Recovery(knight.level, true) * KnightSetting.BeAttackedVigorGainRatio * attackerPower;
         gain = Mathf.Min(gain, maxVigor - knight.vigor);
         if (gain > 0f) knight.vigor += gain;
     }

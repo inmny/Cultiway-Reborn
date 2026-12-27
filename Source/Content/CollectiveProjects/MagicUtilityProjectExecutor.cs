@@ -160,6 +160,17 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
             runtimeData: new SkillCastRuntimeData { CorrelationId = executionToken },
             worldScope: worldScope);
 
+        if (learnedSkill && payload.PlannedRadius>=3 && Concord.Assist(actor,prepared.Ability,executionTarget,
+            () =>
+            {
+                lock (Sync)
+                {
+                    if (!PendingByActor.TryGetValue(actorId,out var task) || task!=pending) return;
+                    PendingByActor.Remove(actorId);
+                }
+                CollectiveProjectService.TryFailExecution(projectId,executionToken,true);
+            })) return true;
+
         if (ActiveAbilityService.TryUse(
                 actor,
                 prepared.Ability,
@@ -288,6 +299,13 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         }
         bool usedCommonExecution = pending.RunningCasts != null || pending.Payload.TileWork != null;
         if (!usedCommonExecution) pending.Payload.ConfirmedWorldChange = null;
+        if (pending.Payload.ConfirmedWorldChange == true && World.world.units.get(actorId) is { } worker &&
+            worker.TryGetExtend(out var owner))
+        {
+            Society.Academy.Supply(owner);
+            Society.Academy.Contribute(owner, 2);
+            Knowledge.Scholarship.Credit(owner, nameof(Components.Magic), 2);
+        }
         if (pending.Payload.ConfirmedWorldChange == false)
             CollectiveProjectService.TryFailExecution(pending.ProjectId, pending.ExecutionToken, true);
         else

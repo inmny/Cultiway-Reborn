@@ -149,6 +149,7 @@ internal sealed partial class SubWorldSimulation
                 }
             }
             internal WorldSpellCast Follow;
+            internal bool Mounted;
             internal void Report(SpellEvent result)
             {
                 Chain?.Report(result);
@@ -394,11 +395,55 @@ internal sealed partial class SubWorldSimulation
                 WorldSpellCast.TickEffects(scene, body);
             }
             scene.Flush();
+            // 失去坐骑或离场不能沿用上次握点。使用本场时间，不读主世界停放位置。
+            foreach (var row in people.Values)
+                if (row.Body.Ride.Companion > 0 &&
+                    (scene.Time - row.Body.Ride.Contact > .55 || row.Body.LostSupport(scene.Time) ||
+                     scene.FindPerson(row.Body.Ride.Companion) is not { Alive: true } pet ||
+                     pet.LostSupport(scene.Time) || SpiritBond.Other(row.Actor) != pet.Person))
+                    row.Body.Ride = default;
             // 来招可能短于一次选敌间隔，每个本地步先处理已经观察到的交锋。
             foreach (var p in people.Values)
             {
                 if (!p.Body.Alive) continue;
                 if (p.FixedCast != null && !p.FixedCast.Holds(p.Body)) p.FixedCast = null;
+                p.Body.Driver = null;
+                p.Body.PassengerOffset = default;
+                if (!p.Body.Forced && !p.Body.LostSupport(scene.Time) &&
+                    LocalRides.Passenger(space, p.Actor.id, out var seat))
+                {
+                    p.Body.PassengerOffset = seat;
+                    p.Pending = -1;
+                    p.Target = 0;
+                    p.Mounted = true;
+                    continue;
+                }
+                if (RidingSystem.Follow(scene, p.Body))
+                {
+                    p.Pending = -1;
+                    p.Target = 0;
+                    p.Mounted = true;
+                    if (p.Body.Driver is { } driver &&
+                        driver.Opponent is { Alive: true, Person: not null } enemy && !p.Body.Allied(enemy) &&
+                        !driver.Ride.Unsteady && scene.Time >= driver.Ride.NextAid && scene.Time >= p.Next && !Busy(p))
+                    {
+                        p.Body.Opponent = enemy;
+                        driver.Ride.NextAid = scene.Time + .3;
+                        Gather(p, enemy);
+                        bool cast = false;
+                        float distance = Vector2.Distance(p.Body.Foot, enemy.Foot);
+                        foreach (var option in options)
+                            if (CompanionAction.Allows(option, distance) && Use(p, enemy, option))
+                            {
+                                cast = true;
+                                break;
+                            }
+                        if (cast || p.Strike.Begin(scene, p.Body, enemy, out p.Next))
+                            driver.Ride.Aided(scene.Time, cast);
+                    }
+                    continue;
+                }
+                p.Mounted = false;
                 p.Reacting = Respond(p);
                 if (!p.Reacting && p.Pending >= 0) Walk(p);
             }
@@ -417,7 +462,7 @@ internal sealed partial class SubWorldSimulation
                     if (destination >= 0) occupied.Add(destination);
                 }
                 foreach (var participant in people.Values)
-                    if (participant.Body.Alive) Collect(participant);
+                    if (participant.Body.Alive && !participant.Mounted) Collect(participant);
                 if (results.Length < requests.Count) Array.Resize(ref results, Mathf.NextPowerOfTwo(requests.Count));
                 space.Tasks.ComputeRanges(requests.Count, (start, end) =>
                 {
@@ -640,6 +685,7 @@ internal sealed partial class SubWorldSimulation
         /// <summary>并行规划汇合后按原采样顺序复验距离和敌意再提交。</summary>
         private void Execute(Participant p, CombatPlan plan, Fighter target)
         {
+            if (Concord.Occupied(p.Actor)) return;
             var actor = p.Actor;
             var body = p.Body;
             if (body.Afflicted(scene.Time) || body.Allied(target)) return;
@@ -673,7 +719,8 @@ internal sealed partial class SubWorldSimulation
         private readonly List<ActiveAbilityHandle> handles = new();
         private readonly List<CombatActionCandidate> options = new();
 
-        private void CaptureActions(Participant p, CombatPlanningSnapshot input, Fighter target)
+        /// <summary>包含正在承载同伴的战斗者，统一核对场地、冷却和现有落点。</summary>
+        private void Gather(Participant p, Fighter target)
         {
             var owner = p.Actor.GetExtend();
             handles.Clear();
@@ -701,6 +748,12 @@ internal sealed partial class SubWorldSimulation
                     ActiveAbilityService.ResolveEffectRadius(owner, handle), 12, true, 0,
                     descriptor.TargetMode == ActiveAbilityTargetMode.Point, descriptor.CloseStrike));
             }
+        }
+
+        private void CaptureActions(Participant p, CombatPlanningSnapshot input, Fighter target)
+        {
+            Gather(p, target);
+            var owner = p.Actor.GetExtend();
             input.Revision = ++p.Revision;
             input.CommittedTargetId = p.Target;
             input.HighFidelity = true;

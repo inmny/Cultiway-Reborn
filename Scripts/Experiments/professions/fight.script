@@ -1,0 +1,62 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=6,knightRank=8;
+        //__SADDLE__
+        Equip(rider,"__WEAPON__");
+        var style=KnightStyles.__STYLE__;
+        var art=KnightTechniques.__ATTACK__;
+        KnightStyleMasteryService.Master(owner,style);
+        KnightTechniqueSkills.LearnStyle(owner,style);
+        rider.clearAttackTarget();
+        rider.attack_timer=999;
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        bool Mounted()=>Component(owner.E,"Riding")!=null;
+        Check(Mounted(),"未能骑乘 "+species);
+        rider.setStatsDirty();rider.updateStats();
+        owner.GetCultisys<Knight>().vigor=rider.stats[BaseStatses.MaxVigor.id];
+        await RunFor(.65);
+        Actor Target(int gap)
+        {
+            var target=Person("靶手",rider.current_tile.x+gap,rider.current_tile.y,"orc");
+            target.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+            Freeze(target);
+            target.setHealth(target.getMaxHealth());
+            rider.addAggro(target);target.addAggro(rider);
+            return target;
+        }
+        int gap=__GAP__;
+        var foe=Target(gap);
+        var handles=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner,handles);
+        var move=handles.First(h=>h.EntryId==art.id);
+        var aim=new ActiveAbilityTarget(foe,foe.GetSimPos());
+        track=gap*.45f;zoom=Mathf.Max(2.8f,gap*.6f);
+        await Pause(.4);
+        int hp=foe.getHealth();
+        Begin();
+        Mark("骑战起势","预置武器与流派 · 对手固定位置，使用正式战技入口");
+        await Pause(1.8);
+        AccessTools.Field(typeof(Actor),"flip").SetValue(rider,true);
+        var start=rider.current_position;
+        Mark("__TITLE__","实际消耗斗气 · 同一身体支点驱动持械和接触");
+        Check(ActiveAbilityService.TryUse(owner,move,aim,ActiveAbilityUseOrigin.Script),"出招失败 "+move.EntryId+" "+rider.current_position+" "+foe.current_position+" "+rider.getWeaponAsset()?.id);
+        double until=map.getCurWorldTime()+2.3;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{
+            Aim(start.x+gap*.46f,start.y+.7f,zoom);
+            return map.getCurWorldTime()>=until;
+        },500);
+        Config.paused=true;
+        int lost=hp-foe.getHealth();
+        float moved=Vector2.Distance(rider.current_position,start);
+        Check(Mounted(),"战技期间失去坐骑 "+lost+" "+moved);
+        Check(lost>0,"未命中 "+move.EntryId+" "+moved+" "+foe.getHealth());
+        Mark("接触结算","对手损失 "+lost+" 生命 · 骑手位移 "+moved.ToString("0.0")+" 格");
+        track=start.x+gap*.46f-rider.current_position.x;
+        await Pause(1.9);
+    }
+    finally { realm.SetValue(oldRealm); }

@@ -1,0 +1,91 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+    var city=cities.First(c=>c.hasBookSlots() && c.units.Any(a=>a.isAlive()&&a.hasLanguage()&&a.hasCulture()));
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+    var probes=map.tiles_list.Where(t=>t.zone?.city==city && !t.hasBuilding() && t.Type.ground)
+        .OrderByDescending(t=>Math.Abs(t.x-city.getTile().x)).ToList();
+    if(city.getRandomStockpile()==null)
+    {
+        var store=map.buildings.addBuilding("stockpile",probes.Last(),pCheckForBuild:false);
+        map.buildings.checkContainer();await Play(2);
+    }
+    var origin=probes.Where(t=>t.x>12&&t.x<115&&t.y>10&&t.y<110).First(t=>
+        Enumerable.Range(-5,10).All(dx=>Enumerable.Range(-1,6).All(dy=>Tile(t.x+dx,t.y+dy).zone?.city==city &&
+        Tile(t.x+dx,t.y+dy).building?.asset.id!="stockpile" && !(Tile(t.x+dx,t.y+dy).building?.asset.book_slots>0))));
+    int x=origin.x,y=origin.y;
+    for(int j=-7;j<15;j++)for(int i=-11;i<12;i++)
+    {
+        var patch=Tile(x+i,y+j);
+        patch.stopFire();patch.building?.stopFire();if(patch.building?.asset.id=="stockpile"||patch.building?.asset.book_slots>0)continue;
+        if(patch.building!=null && (j<6 || patch.building.asset.flora))patch.building.removeBuildingFinal();
+        patch.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+    }
+    foreach(string kind in new[]{"wood","stone","wheat","berries"})city.addResourcesToRandomStockpile(kind,84);
+    ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+    var state=VillageMilitaryService.Get(city);
+    state.NextUpdate=map.getCurWorldTime()+1000;
+    var pair=city.units.Where(a=>a.isAlive()&&!a.isBaby()&&a.kingdom==city.kingdom)
+        .OrderByDescending(a=>a.hasLanguage()&&a.hasCulture()).Take(2).ToArray();
+    var writer=pair[0];Check(writer.hasLanguage()&&writer.hasCulture(),"作者缺少语言或文化");var novice=pair[1];
+    writer.setName("维岚");novice.setName("艾莉");
+    novice.setLanguage(writer.language);
+    Stand(writer,x-1,y-2);Stand(novice,x+2,y-2);
+    Rank(writer,9,-1);Rank(novice,6,-1);
+    Equip(writer,"white_staff");Equip(novice,"white_staff");
+    Freeze(writer);Freeze(novice);
+    async Task Report(City report)
+    {
+        Restore();
+        Config.ui_main_hidden=false;
+        SelectedMetas.selected_city=report;
+        ScrollWindow.showWindow("city");
+        await Frames(18);
+        var panel=UnityEngine.Object.FindObjectOfType<CityWindow>();
+        if(panel!=null)
+        {
+            var label=panel.GetComponentsInChildren<Text>(false).FirstOrDefault(t=>t.text=="魔导塔坊");
+            var scroll=label?.GetComponentInParent<ScrollRect>();
+            if(scroll!=null)
+            {
+                Canvas.ForceUpdateCanvases();
+                float span=scroll.content.rect.height-scroll.viewport.rect.height;
+                if(span>0)scroll.verticalNormalizedPosition+=
+                    (scroll.viewport.InverseTransformPoint(label.transform.position).y-scroll.viewport.rect.center.y)/span;
+            }
+        }
+        await Frames(5);
+    }
+    var teacher=writer.GetExtend();
+    var formula=Learn(teacher,"v4.fireball");
+    Observed(teacher,formula,SpellEventKind.Damage,25);
+    var material=Material(teacher,"古木",ItemShapes.Stone,new MaterialLot{
+        Units=100,Form="Whole",Structure=MaterialStructure.Grain,Rank=4,Part="sample"});
+    var tower=(Building)Invoke("Works","Build",city,origin);
+    Check(tower!=null,"造塔 "+city.getResourcesAmount("wood")+"/"+city.getResourcesAmount("stone"));
+    map.buildings.checkContainer();
+    var plant=Read(state,"Industry");
+    void Set(object obj,string field,object val)=>AccessTools.Field(obj.GetType(),field).SetValue(obj,val);
+    int Value(string field)=>(int)Read(plant,field);
+    void Cycle(bool survey=false)
+    {
+        if(survey)city.data.set("cw.works.survey",-1L);
+        Set(plant,"Next",0d);
+        Invoke("Works","Visit",city,state);
+    }
+    float cx=x,cy=y+4.2f,lens=8.1f;
+    async Task Watch(double seconds)
+    {
+        double end=map.getCurWorldTime()+seconds;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{Aim(cx,cy,lens);return map.getCurWorldTime()>=end;},1800);
+        Config.paused=true;
+    }
+    Clean();Aim(cx,cy,lens);await Watch(1.8);
+    Check(tower.isNormal(),"塔未完工");
+    Stand(writer,x-1,y-2); Stand(novice,x+2,y-2);
+    if(novice.id<writer.id) Stand(novice,x+11,y-1);
+    Cycle(true);
+    Check((long)Read(plant,"Pilot")==writer.id,"操作员 "+Read(plant,"Pilot")+" / "+writer.id+" / "+novice.id);
+    Check(Value("Store")>0,"注能 "+writer.getMana()+" / "+Read(plant,"Etching"));

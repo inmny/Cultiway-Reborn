@@ -52,9 +52,63 @@ internal static class SpiritBond
         return BindNearby(keeper, beast, (keeper.current_position - beast.current_position).sqrMagnitude);
     }
 
-    /// <summary>按同一活动空间的实际距离结契，主图与小世界共用支付和双方记录。</summary>
+    /// <summary>具备持续供养能力的人可以尝试结契。</summary>
+    private static bool Eligible(ActorExtend owner) => owner.HasCultisys<Xian>() ||
+        owner.TryGetComponent(out Knight knight) && knight.level >= 2;
+
+    private static bool Feed(ActorExtend owner, float amount)
+    {
+        if (owner.HasCultisys<Xian>()) return WakanResourceService.TrySpend(owner, amount);
+        if (!Eligible(owner)) return false;
+        ref var knight = ref owner.GetCultisys<Knight>();
+        if (knight.vigor < amount) return false;
+        knight.vigor -= amount;
+        return true;
+    }
+
+    /// <summary>未启灵的成年走兽可以借鞍具同行。不会为此添加妖修体系，也不开放借兽施法。</summary>
+    private static bool PackAnimal(Actor beast) => !beast.isSapient() && !beast.isBaby() &&
+        !beast.asset.is_humanoid && !beast.asset.is_boat && !beast.asset.flying && !beast.hasWeapon() &&
+        !beast.isWaterCreature() && (beast.asset.default_animal || beast.asset.source_meat ||
+            beast.isHerbivore() || !string.IsNullOrEmpty(beast.asset.kingdom_id_wild) &&
+            AssetManager.kingdoms.get(beast.asset.kingdom_id_wild)?.list_tags.Contains(nameof(KingdomAssets.Herbivore)) == true);
+
+    /// <summary>沿用城市原有的单人轮转。只给带鞍且尚无伙伴的人找近邻，同一只兽须再次相遇。</summary>
+    internal static void VisitKeeper(Actor keeper)
+    {
+        if (keeper?.data == null) return;
+        if (Other(keeper) is { } animal)
+        {
+            if (IsKeeper(keeper)) Visit(animal);
+            return;
+        }
+        if (!Present(keeper) || keeper.has_attack_target || !keeper.isSapient() ||
+            !keeper.TryGetExtend(out var owner) || RidingSystem.Fit(owner) <= 0 || Bound(keeper)) return;
+        double now = World.world.getCurWorldTime();
+        keeper.data.get(Encounter, out float time, -1f);
+        if (time >= 0 && WorldCalendar.MonthsSince(time) < 1d / 30) return;
+        Actor nearest = null;
+        float best = 36.01f;
+        CombatTargeting.ForEachActor(keeper, keeper.current_position, 6, CombatTargeting.TargetDisposition.Any, candidate =>
+        {
+            if (!Present(candidate) || candidate.has_attack_target || candidate.city != null || !PackAnimal(candidate) ||
+                Pasture.HomeOf(candidate) > 0 || Bound(candidate) || candidate.TryGetExtend(out var pet) && pet.HasCultisys<Yao>() ||
+                SkillTargetRelationResolver.HasHostileRelation(keeper, candidate) ||
+                SkillTargetRelationResolver.HasHostileRelation(candidate, keeper)) return;
+            float square = (candidate.current_position - keeper.current_position).sqrMagnitude;
+            if (square >= best || !BackSupport.Fit(keeper, candidate, out _)) return;
+            best = square;
+            nearest = candidate;
+        });
+        keeper.data.get(Candidate, out long last, 0);
+        keeper.data.set(Encounter, (float)now);
+        keeper.data.set(Candidate, nearest?.id ?? 0L);
+        if (nearest != null && nearest.id == last && WorldCalendar.MonthsSince(time) <= 1) TryBind(keeper, nearest);
+    }
+
     internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
     {
+        if (Pasture.Reserved(beast) is >0 and var buyer && buyer!=keeper.id) return false;
         if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
             !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
             Bound(beast) || distanceSquared > 36 ||
@@ -62,14 +116,20 @@ internal static class SpiritBond
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();
         var pet = beast.GetExtend();
-        if (!source.HasCultisys<Xian>() || !pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
-            YaoNirvanaService.CapturePhase(pet).HasValue || source.GetPowerLevel() < pet.GetPowerLevel() ||
-            !WakanResourceService.TrySpend(source, 3f)) return false;
-        YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 3f);
+        if (pet.HasCultisys<Yao>())
+        {
+            if (!Eligible(source) || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
+                YaoNirvanaService.CapturePhase(pet).HasValue || source.GetPowerLevel() < pet.GetPowerLevel() ||
+                !Feed(source, 3f)) return false;
+            YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 3f);
+        }
+        else if (!PackAnimal(beast) || RidingSystem.Fit(source) <= 0 || !BackSupport.Fit(keeper, beast, out _))
+            return false;
         keeper.data.set(Partner, beast.id);
         keeper.data.set(Keeper, true);
         beast.data.set(Partner, keeper.id);
         beast.data.set(Keeper, false);
+        beast.data.set("cw.bond.trust", 0);
         beast.data.set(Month, WorldCalendar.MonthIndex(World.world.getCurWorldTime()));
         beast.data.set(Missed, 0);
         beast.data.set(Candidate, 0L);
@@ -82,6 +142,8 @@ internal static class SpiritBond
     internal static void Release(Actor actor)
     {
         if (actor?.data == null || Id(actor) == 0) return;
+        RidingSystem.StepDown(actor);
+        RidingSystem.Depart(actor);
         Autonomy.People.Relationship(actor, Id(actor), IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper", true);
         var other = World.world.units.get(Id(actor));
         if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);
@@ -104,18 +166,20 @@ internal static class SpiritBond
     /// <summary>在妖兽日常选择和城镇轮转时处理。相隔一日再次相遇才可结契。</summary>
     internal static void Visit(Actor beast)
     {
-        if (!Present(beast) || !beast.TryGetExtend(out var pet) || !pet.HasCultisys<Yao>() ||
+        if (!Present(beast) || !beast.TryGetExtend(out var pet) ||
             pet.HasComponent<YaoTribulation>() || YaoNirvanaService.CapturePhase(pet).HasValue) return;
+        bool spirit = pet.HasCultisys<Yao>();
         Actor keeper = Other(beast);
         if (keeper == null)
         {
             if (Bound(beast) || beast.has_attack_target || beast.isSapient() || beast.city != null) return;
-            Seek(beast);
+            if (spirit) Seek(beast);
             return;
         }
         if (IsKeeper(beast) || !Present(keeper)) return;
         if (SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
-            SkillTargetRelationResolver.HasHostileRelation(beast, keeper) || !keeper.GetExtend().HasCultisys<Xian>())
+            SkillTargetRelationResolver.HasHostileRelation(beast, keeper) ||
+            (spirit ? !Eligible(keeper.GetExtend()) : RidingSystem.Fit(keeper.GetExtend()) <= 0))
         {
             Release(beast);
             return;
@@ -133,15 +197,18 @@ internal static class SpiritBond
         {
             beast.data.set(Month, month);
             beast.data.get(Missed, out int missed, 0);
-            if (WakanResourceService.TrySpend(keeper.GetExtend(), 2f))
+            if (!spirit || Feed(keeper.GetExtend(), 2f))
             {
-                YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
+                if (spirit) YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
                 missed = 0;
+                RidingSystem.Fed(keeper, beast);
             }
             else missed++;
             beast.data.set(Missed, missed);
             if (missed >= 2) { Release(beast); return; }
         }
+        RidingSystem.TryMount(keeper, beast);
+        if (!spirit || keeper.GetExtend().HasComponent<Riding>()) return;
         Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
         if (beast.has_attack_target || enemy == null || ModClass.I.SubWorldManager.IsAway(enemy) ||
             !SkillTargetRelationResolver.IsHostile(keeper, enemy) || !Defend(keeper, beast, enemy)) return;
@@ -186,7 +253,7 @@ internal static class SpiritBond
         CombatTargeting.ForEachActor(beast, beast.current_position, 6, CombatTargeting.TargetDisposition.Any, actor =>
         {
             if (actor == beast || !Present(actor) || !actor.isSapient() || actor.has_attack_target || Other(actor) != null ||
-                !actor.TryGetExtend(out var owner) || !owner.HasCultisys<Xian>() ||
+                !actor.TryGetExtend(out var owner) || !Eligible(owner) ||
                 SkillTargetRelationResolver.HasHostileRelation(actor, beast)) return;
             float distance = (actor.current_position - beast.current_position).sqrMagnitude;
             if (distance >= best) return;

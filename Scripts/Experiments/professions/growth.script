@@ -1,0 +1,64 @@
+    var pair=town.units.Where(a=>a.isAlive()&&!a.isBaby()&&a.kingdom==town.kingdom).Take(2).ToArray();
+    var mage=pair[0];var knight=pair[1];
+    mage.setName("伊芙");knight.setName("克雷");
+    Rank(mage,0,-1);Rank(knight,-1,0);
+    var reader=mage.GetExtend();var cadet=knight.GetExtend();
+    reader.GetCultisys<Magic>()=new Magic();
+    cadet.GetCultisys<Knight>()=new Knight();
+    Equip(mage,"white_staff");Equip(knight,"spear_iron");
+    mage.setStatsDirty();mage.updateStats();knight.setStatsDirty();knight.updateStats();
+    var study=new BehMagicMeditate();
+    var drill=new BehKnightTrain();
+    int months=0,failed=0,graduated=0,ordained=0;
+    study.execute(mage);
+    int M()=>reader.GetCultisys<Magic>().level;
+    int K()=>cadet.GetCultisys<Knight>().level;
+    async Task PathPage(Actor person)
+    {
+        await Show(person);
+        ButtonOf("Path").onClick.Invoke();
+        await Frames(4);
+    }
+    await PathPage(mage);
+    Begin();
+    Mark("从零阶开始","两名成年居民 · 只加速在岗冥想和持枪训练，不推进生老病死");
+    await Hold(2.8);await Hide();
+    foreach(int stage in new[]{2,5,9})
+    {
+        while((K()<stage || M()<stage) && months<720)
+        {
+            months++;
+            map.map_stats.world_time+=Cultiway.Const.TimeScales.SecPerMonth;
+            if(M()<9)
+            {
+                study.execute(mage);
+                if(Cultisyses.Magic.TryAdvanceNaturally(reader).Changed)
+                {
+                    mage.setStatsDirty();mage.updateStats();graduated=months;
+                    Check(reader.GetCultisys<Magic>().practice.Earned(M())==0,"精神力突破后继承修习");
+                }
+            }
+            if(K()<9)
+            {
+                drill.execute(knight);
+                float before=cadet.GetCultisys<Knight>().vigor;
+                if(Cultisyses.Knight.TryAdvanceNaturally(cadet).Changed)
+                {
+                    knight.setStatsDirty();knight.updateStats();ordained=months;
+                    Check(cadet.GetCultisys<Knight>().practice.Earned(K())==0,"骑士突破后继承修习");
+                }
+                else if(before>0 && cadet.GetCultisys<Knight>().vigor==0)
+                {
+                    failed++;
+                    Check(cadet.GetCultisys<Knight>().practice.Ready(K()),"失败清空了经历");
+                }
+            }
+        }
+        Check(months<720,"未达 "+stage+"，法师 "+M()+" 骑士 "+K()+" 精神 "+reader.GetCultisys<Magic>().spirit+" 斗气 "+cadet.GetCultisys<Knight>().vigor);
+        await PathPage(mage);
+        Mark("第 "+months+" 个月","加速结算 · 法师达到 "+M()+" 阶，最近一次突破在第 "+graduated+" 月");
+        await Hold(2.6);await Hide();
+        await PathPage(knight);
+        Mark("同期骑士","第 "+ordained+" 月升至 "+K()+" 阶 · 累计失败 "+failed+" 次，失败保留本阶经历");
+        await Hold(2.6);await Hide();
+    }

@@ -45,9 +45,9 @@ internal static class SceneFlight
         {
             if (!touchesBodies) break;
             if (selected != null && selected != target || !target.Alive || target.Allied(source)) continue;
-            var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
+            var body = ActorHitBoundary.Create(target.Foot, target.Height, target.SupportOffset);
             bool fixedTarget = scene.Runtime == null && target.Principal == null;
-            var previous = fixedTarget ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);
+            var previous = fixedTarget ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, target.SupportOffset);
             float at;
             Vector3 point;
             if (blade.Blade != null)

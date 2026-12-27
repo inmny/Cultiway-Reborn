@@ -139,7 +139,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
 
     /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
-        !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
+        !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
+            SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: true });
 
     internal static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
@@ -313,7 +314,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null ||
-            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
+            Concord.Holding(caster.Base) || PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
             !SkillCastRequirements.Check(caster, handle.Source, SkillCastFundingSource.CasterResources))
             return new(ActiveAbilityControlBlockReason.Unavailable);
         string resource = CostResource(handle.Source);
@@ -347,6 +348,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var runtime = target.RuntimeData;
         runtime.Origin = origin;
         runtime.WorldScope = target.WorldScope;
+        runtime.PreparationDelta = IsMagicRecipe(handle.Source) ? Preparation.Delay(caster, handle.Source) : 0;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
         if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe != null &&
@@ -398,6 +400,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var cast = start();
         if (cast == null) return null;
         cast.FundingResource = resource;
+        if (IsMagicRecipe(skill))
+        {
+            Lineage.Track(caster, skill, cast, spell.Id, recipe);
+            Concord.Observe(caster.Base, cast);
+        }
         bool spent = spell.PayOnEffect || payment?.HasSpend == true;
         if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);
         else cast.OnReleased = Confirm;
@@ -407,6 +414,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         void Confirm(SpellInstance part)
         {
             if (present?.Invoke() == false) return;
+            cast.ReleasedForStudy = true;
             released?.Invoke();
             NotifyRelease(caster, skill, runtime, part, spent);
         }
@@ -455,6 +463,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
         int weight = spell.AiWeight(caster.Base, target);
         if (weight <= 0) return 0;
+        if (IsMagicRecipe(handle.Source)) weight += Experience.Preference(caster, handle.Source);
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
         {

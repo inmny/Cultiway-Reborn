@@ -1,0 +1,44 @@
+    //__ENTRANCE__
+    var origin=(Transform)Call(worlds,"EffectOrigin",id);
+    var bounds=(Rect)Call(worlds,"WorldBounds",id);
+    MoveCamera.instance.focusOn(bounds.center);Aim(bounds.center.x,bounds.center.y+0.5f,2.15f);
+    await Frames(8);
+    Check((bool)Invoke("RidingSystem","Follow",scene,pet),"在场协同");
+    Equip(rider,"spear_iron");
+    KnightStyleMasteryService.Master(owner,KnightStyles.Lancer);
+    KnightTechniqueSkills.LearnStyle(owner,KnightStyles.Lancer);
+    var moves=new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner,moves);
+    var charge=moves.Single(h=>h.EntryId==KnightTechniques.FormationCharge.id);
+    var order=Activator.CreateInstance(Kind("Combat.BattleOrder"),AccessTools.all,null,new[]{scene,from,to,origin},null);
+    var aim=(ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget),AccessTools.all,null,
+        new object[]{order,default(Cultiway.Core.Skills.Components.SkillCastRuntimeData)},null);
+    Mark("洞天重聚","按本地脚点重新上马 · 主世界停放坐标不参与冲锋");
+    await Hold(1.4);
+    Vector3 start=(Vector3)Read(from,"Foot");
+    var parked=rider.current_position;
+    int hp=enemy.getHealth();
+    Check(ActiveAbilityService.TryUse(owner,charge,aim,ActiveAbilityUseOrigin.Script),"洞天拒绝战技 "+start+" "+Read(to,"Foot"));
+    Mark("洞天冲锋","守卫预置定身 · 骑手与坐骑沿真实路径冲锋");
+    Call(time,"SetPaused",false);
+    Config.paused=false;
+    float peak=0;
+    double until=(double)Read(time,"LocalTime")+1.7;
+    await Game.WaitUntil(()=>{
+        peak=Math.Max(peak,(float)Read(Read(from,"Ride"),"Charge"));
+        return (double)Read(time,"LocalTime")>=until;
+    },800);
+    Config.paused=true;
+    float moved=Vector3.Distance(start,(Vector3)Read(from,"Foot"));
+    int lost=hp-enemy.getHealth();
+    Check((parked-rider.current_position).sqrMagnitude<.01f,"主图位置变化");
+    Mark("实测接触","前进 "+moved.ToString("0.0")+" 格 · 峰值冲势 "+peak.ToString("0.0")+" · 对手失去 "+lost+" 生命");
+    await Hold(1.5);
+    Aim(bounds.center.x+3,bounds.center.y,7.8f);
+    var ground=Learn(visitor,"v4.frost_bank");
+    Observed(visitor,ground,SpellEventKind.StatusApplied,5);
+    mage.setMana(mage.getMaxMana());
+    Check((bool)Invoke("Domains","Open",visitor,enemy),"场内法域未展开");
+    Mark("同场支援","法师从洞天中的实际位置展开寒涡 · 预置核心经历");
+    await Play(4.8);
+    Check(moved>1 && peak>0 && lost>0,"没有积累冲势");

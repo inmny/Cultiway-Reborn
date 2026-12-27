@@ -1,0 +1,86 @@
+// 同一亿登记人口，预置两位教习和教学储备。先对照一条与四条执行通道，再用正式月结的授课和出册入口。
+// 这里只推进教学，不推进整城六个月的出生、饥荒与死亡。
+try
+{
+    await Load(@"__SOURCE__");
+    object Read(object obj,string name) => AccessTools.Field(obj.GetType(),name).GetValue(obj);
+    var societies=registry.Assembly.GetType("Cultiway.Content.Society",true);
+    var city=World.world.cities.list.OrderByDescending(c=>c.units.Count).First();
+    var teachers=city.units.Where(a=>a.isAlive() && !a.isBaby() && a.subspecies!=null &&
+        a.kingdom==city.kingdom && Cultisyses.GetAvailableCultisysIds(a.GetExtend()).Contains("Magic") &&
+        Cultisyses.GetAvailableCultisysIds(a.GetExtend()).Contains("Knight")).Take(2).ToArray();
+    Check(teachers.Length==2,"样本缺少两条路线都能学习的文明种族");
+    for(int i=0;i<2;i++)
+    {
+        var teacher=teachers[i];
+        var owner=teacher.GetExtend();
+        teacher.setCurrentTilePosition(city.getTile());
+        teacher.clearAttackTarget();
+        if (owner.HasCultisys<Xian>()) owner.E.RemoveComponent<Xian>();
+        string path=i==0?"Magic":"Knight";
+        if(i==0) Cultisyses.Magic.GrantToRealm(owner,4);
+        else Cultisyses.Knight.GrantToRealm(owner,4);
+        var school=AccessTools.Field(societies,i==0?"Academy":"Order").GetValue(null);
+        AccessTools.Method(societies,"Visit").Invoke(school,new object[]{owner});
+        city.kingdom.data.set("cw.seat."+path,city.id);
+        city.kingdom.data.set("cw.head."+path,teacher.id);
+        city.kingdom.data.set("cw.reserve."+path,24);
+        Check(AccessTools.Method(societies,"Instructor").Invoke(school,new object[]{city})==teacher,"驻地没有教师 "+path);
+    }
+    double now=World.world.getCurWorldTime();
+    int year=WorldCalendar.Year(now);
+    var groups=new JArray();
+    for(int i=0;i<256;i++)
+        groups.Add(new JObject{["Species"]=teachers[0].asset.id,["Subspecies"]=teachers[0].subspecies.id,
+            ["Year"]=year-25,["Adult"]=16,["Lifespan"]=110,["Home"]=-1000-i,
+            ["People"]=390625,["Rations"]=12000000});
+    city.data.set("Cultiway.Residents.V1",new JObject{["Residents"]=groups,["Flour"]=50000000,
+        ["Month"]=(long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now})}.ToString());
+    Run("Clear");
+    var census=Run("Local",city);
+    var original=World.world.units.getSimpleList().Count;
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    // 固定同一批一亿人，逐月更换年龄和日期。只比较规划结果，不把预测的出生与死亡写回。
+    var dateField=AccessTools.Field(census.GetType(),"Month");
+    long first=(long)dateField.GetValue(census);
+    int comparisons=0;
+    Run("Recount",census,city.id);
+    for(int step=0;step<120;step++)
+    {
+        dateField.SetValue(census,first+step);
+        var one=(Array)Run("PlanRanges",census,year+step/12,1);
+        var many=(Array)Run("PlanRanges",census,year+step/12,4);
+        Check(one.Length==many.Length && one.Length==256,"分组数量改变");
+        for(int group=0;group<one.Length;group++)
+        {
+            Check(one.GetValue(group).Equals(many.GetValue(group)),"规划不一致 "+step+"/"+group);
+            comparisons++;
+        }
+    }
+    dateField.SetValue(census,first);
+    Check(World.world.units.getSimpleList().Count==original,"后台计算意外展开人口");
+    for(int month=0;month<6;month++)
+    {
+        Run("Recount",census,city.id);
+        var serial=(Array)Run("PlanRanges",census,year,1);
+        var concurrent=(Array)Run("PlanRanges",census,year,4);
+        for(int i=0;i<serial.Length;i++)
+            Check((int)Read(serial.GetValue(i),"Students")== (int)Read(concurrent.GetValue(i),"Students"),"候选不一致");
+        // 留四个个人学习位，每轮最多两人可以转入实体。
+        object[] args={city,census,concurrent,null,0,4-(int)Read(census,"Studying"),2,true};
+        Run("Teach",args);
+        Run("AdmitPupils",city,census);
+        if(month<5) Check(World.world.units.getSimpleList().Count==original,"未结业过早生成实体");
+        var mf=AccessTools.Field(census.GetType(),"Month");
+        mf.SetValue(census,(long)mf.GetValue(census)+1);
+    }
+    Run("Recount",census,city.id);
+    int remaining=(int)Read(census,"Count");
+    var expanded=((System.Collections.IEnumerable)Read(census,"Pending")).Cast<Actor>().ToArray();
+    int apprentices=expanded.Count(x=>x.GetExtend().HasCultisys<Magic>() || x.GetExtend().HasCultisys<Knight>());
+    Check(remaining+expanded.Length==100000000 && expanded.Length==2 && apprentices==2,
+        "人数或职业交接错误 "+remaining+"/"+expanded.Length+"/"+apprentices+" 在读 "+Read(census,"Studying"));
+    return new {ok=true,remaining,apprentices,comparisons,elapsed=timer.Elapsed.TotalMilliseconds,
+        schools=expanded.Select(x=>new{mage=x.GetExtend().HasCultisys<Magic>(),knight=x.GetExtend().HasCultisys<Knight>()}).ToArray()};
+}
+catch(Exception e){return new {ok=false,error=e.ToString()};}

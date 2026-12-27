@@ -75,6 +75,11 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         {
             actor.AddSpecialItem(scroll);
         }
+        if (actor.HasCultisys<Magic>())
+        {
+            ref var mage = ref actor.GetCultisys<Magic>();
+            mage.practice.Record(mage.level, 2);
+        }
         Testing.SimulationLab.Active?.Finished(scroll, pObject, "scroll");
         Testing.SimulationLab.Active?.Session.Record("made.scroll", pObject.id, scroll.Pid);
         Crafting.Workload.Complete(pObject, "scroll");
@@ -96,6 +101,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
 
     internal static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
     {
+        if (MagicSpellProgressionService.Draft(actor, skill)) return false;
         if (!ConsumableSpellSnapshot.Supports(skill, mana: true)) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;
         if (!skill.HasComponent<SkillCastParameters>()) return false;

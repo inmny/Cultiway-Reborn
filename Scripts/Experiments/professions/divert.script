@@ -1,0 +1,16 @@
+    //__VOYAGE__
+    var clock=Read(space,"Clock");
+    Call(clock,"SetPaused",true);
+    Check(!Fly()&&Freight(-2,true)==0,"局部暂停仍可装卸或起飞");
+    Call(clock,"SetPaused",false);
+    Begin();
+    Mark("重载启程","同一座城 · 加速补能与装货，船上实载 11 木");
+    Check(Fly(),"拒绝起飞");
+    await Watch(4.15);
+    Set(port,"Fuel",6);
+    Mark("储能骤降","脚本模拟供能损失 · 切入应急着陆");
+    await Watch(4.8);
+    Check((int)Read(port,"Emergencies")==1 && (long)Read(space,"EntranceId")==dock.id,"未回到始发港 "+JsonConvert.SerializeObject(port));
+    Mark("返航","就近回到始发港 · 原乘客与两舱货物一并撤回");
+    await Watch(3.2);
+    Check((int)Read(port,"Left")==0&&(int)Read(port,"Right")==0 && Freight(-5,true)==0,"重复卸货");

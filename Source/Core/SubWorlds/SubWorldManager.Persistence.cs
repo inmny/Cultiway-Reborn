@@ -30,7 +30,7 @@ internal sealed partial class SubWorldManager
                 HabitatStage = runtime.HabitatStage,
                 DutyPosts = runtime.DutyPosts.OrderBy(id => id).ToList(),
                 Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => pair.Value.Copy()),
-                AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Map = runtime.MapData,
+                AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Port = runtime.Port?.Copy(), Map = runtime.MapData,
                 LastActorId = runtime.LastActorId,
                 SpawnPoints = runtime.SpawnPoints.CaptureWorldSave(), NextObjectId = runtime.LocalObjectIds.NextValue
             };
@@ -118,6 +118,12 @@ internal sealed partial class SubWorldManager
             record.Map.Tiles?.Length != checked(record.Map.Width * record.Map.Height) || record.LocalTime < 0 || record.Tick < 0 ||
             !clock.AllowsLocalSpeed(record.Speed) || !clock.AllowsLocalSpeed(record.RunningSpeed) || record.NextObjectId <= 0)
             throw new InvalidDataException("小世界地图、时钟或配置无效");
+        if (record.Port is { } port && (port.Origin<=0 || port.Destination<0 ||
+            port.Moving!=(record.Entrance==0) || !port.Moving && port.Origin!=record.Entrance ||
+            port.Owner<=0 || port.Fuel<0 || port.Hull is <0 or >100 || port.Left is <0 or >32 || port.Right is <0 or >32 ||
+            (port.Left+port.Right>0)!=!string.IsNullOrEmpty(port.Goods) ||
+            float.IsNaN(port.X+port.Y+port.Height+port.Tilt) || float.IsInfinity(port.X+port.Y+port.Height+port.Tilt)))
+            throw new InvalidDataException("移动入口与货舱记录不一致");
         int count = record.Map.Tiles.Length;
         var connections = record.Layer ?? record.Battle;
         if (connections != null && (connections.Doors == null || connections.Doors.Any(d => d == null ||
@@ -150,7 +156,7 @@ internal sealed partial class SubWorldManager
         var runtime = new SubWorldRuntime(record.Id, template, record.Seed,
             new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner)
         {
-            Layer = record.Layer, IndependentBattle = record.Battle, EntranceId = record.Entrance, LastActorId = record.LastActorId,
+            Layer = record.Layer, IndependentBattle = record.Battle, EntranceId = record.Entrance, Port = record.Port?.Copy(), LastActorId = record.LastActorId,
             Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
             Automatic = record.Automatic, Settlement = record.Settlement, Outpost = record.Outpost,
             HabitatStage = record.HabitatStage, CultivateAtSpring = cultivate,

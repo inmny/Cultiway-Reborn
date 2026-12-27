@@ -1,0 +1,42 @@
+    //__LAB__
+    ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+    var left=Fighter("前锋",83,45,6);
+    var right=Fighter("后卫",83,39,6);
+    var mage=Fighter("凝霜",89,42,-1,9);
+    var wild=map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+    mage.setKingdom(wild);
+    var spell=Learn(mage.GetExtend(),"v4.frost_bank");
+    foreach(var a in new[]{left,right})
+    {
+        a.setKingdom(town.kingdom);Freeze(a);
+        a.GetExtend().GetCultisys<Knight>().confidence=4;
+        a.GetExtend().GetCultisys<Knight>().breath.Guard=.9f;
+        a.addAggro(mage);mage.addAggro(a);
+    }
+    centre=new Vector2(85.8f,43.1f);lens=7.2f;
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    int Held(Actor a){a.data.get("cw.domain.held",out int n,0);return n;}
+    try
+    {
+        ControllableUnit.setControllableCreature(mage);
+        await Still(.45);Begin();
+        Mark("分段护域","预置两名骑士和敌方法师 · 上下两段各自承担维持费用");
+        await Still(1.35);
+        foreach(var a in new[]{left,right})Check((bool)Invoke("Domains","Open",a.GetExtend(),mage),"护域");
+        await RunFor(.56);
+        Mark("寒涡压境","脚本指定寒涡覆盖两侧 · 实体护面不清除地表");
+        Check(ActiveAbilityService.TryUse(mage.GetExtend(),Move(mage,"v4.frost_bank"),
+            new ActiveAbilityTarget(null,new Vector2(83.5f,42.5f)),ActiveAbilityUseOrigin.Script),"寒涡");
+        await RunFor(.24);
+        Mark("截断供能","脚本耗尽下方骑士的斗气 · 上方继续维持");
+        right.GetExtend().GetCultisys<Knight>().vigor=0;
+        await RunFor(1.29);
+        Mark("局部交锋","上方挡下 "+Held(left)+" 次入域压制 · 下方挡下 "+Held(right)+" 次");
+        Check(Held(left)>0 && Held(right)==0,"未能拦截 "+Held(right)+" "+left.current_position);
+        await RunFor(1.22);
+        Mark("撤出原地","人员退到后方 · 寒涡自行收势");
+        Reset(left,78,44);Reset(right,78,40);centre=new Vector2(83.5f,43);
+        await RunFor(1.85);
+    }
+    finally{ControllableUnit.clear(false);realm.SetValue(oldRealm);}

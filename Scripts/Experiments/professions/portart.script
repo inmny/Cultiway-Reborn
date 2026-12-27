@@ -1,0 +1,56 @@
+    //__WORKS__
+    // 固定两个建筑的间距与机位，保留人物、原版建筑及王国换色供比例对照。
+    var asset=Cultiway.Content.Buildings.Berth;
+    var berth=Tile(x-12,y-1);
+    for(int j=-1;j<=1;j++)for(int i=-2;i<=1;i++)
+    {
+        var ground=Tile(berth.x+i,berth.y+j);
+        if(ground.building!=null && ground.building.asset.id!="stockpile" && ground.building.asset.book_slots==0)
+            ground.building.removeBuildingFinal();
+        ground.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+    }
+    Check((bool)Invoke("Works","Site",city,berth,asset),"泊位布景");
+    for(int i=-8;i<=8;i++)for(int j=2;j<=17;j++)
+    {
+        var tile=Tile(berth.x+i,berth.y+j);
+        if(tile.building!=null && tile.building!=tower && tile.building.asset.id!="stockpile" && tile.building.asset.book_slots==0)
+            tile.building.removeBuildingFinal();
+    }
+    for(int j=0;j<12;j++){writer.setMana(writer.getMaxMana());Cycle(j==0);}
+    void Shot(float u,float v,float z)
+    {
+        cx=u;cy=v;lens=z;Aim(cx,cy,lens);
+    }
+    Shot(x,y+6,9.8f);await Frames(7);
+    Begin();
+    Mark("魔导塔坊","预置法师与材料 · 城仓支付建材，塔坊已注能");
+    await Hold(2.4);
+    long id=(long)Call(plant,"Launch",berth);
+    Check(id>0,"开辟 "+JsonConvert.SerializeObject(plant)+" 地块 "+Invoke("Works","Site",city,berth,asset));
+    map.buildings.checkContainer();
+    Shot((x+berth.x)*.5f,berth.y+7,11.8f);
+    Mark("浮空聚落","塔坊、泊位与岛台 · "+x+" / "+y+" · "+berth.x+" / "+berth.y);
+    await Watch(2.7);
+    var space=Call(worlds,"Get",id);
+    var port=Read(space,"Port");
+    Set(port,"Next",100d);
+    var other=(Building)Invoke("Works","Construct",city,Tile(berth.x,berth.y-5),asset,4,2);
+    if(other==null)
+    {
+        var target=(WorldTile)Invoke("Works","Plot",city,asset,berth,12);
+        other=(Building)Invoke("Works","Construct",city,target,asset,4,2);
+    }
+    Check(other!=null,"缺少第二泊位");
+    map.buildings.checkContainer();
+    Shot(berth.x,berth.y+8,10);await Watch(.8);
+    Stand(writer,berth.x,berth.y-1);
+    Check((bool)Call(worlds,"TryEnter",id,writer),"登船");
+    Mark("平台升空","法师已登船 · 离港时露出泊位");
+    Check((bool)Invoke("SubWorlds.SubWorldSimulation","Depart",space,other),"起飞");
+    Shot(berth.x,berth.y+10,12.4f);await Watch(4.55);
+    Shot(berth.x,berth.y+1.2f,4);await Frames(4);
+    Mark("泊位","升空后原有的交通口关闭");
+    await Hold(2.4);
+    await Watch(.28);
+    Mark("泊位近景","桥面保留可进出空间");
+    await Hold(1.5);

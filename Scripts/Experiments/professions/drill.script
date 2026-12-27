@@ -1,0 +1,83 @@
+    var city=cities.OrderBy(c=>c.getTile().x).First();
+    int x=city.getTile().x,y=city.getTile().y;
+    var camp=map.tiles_list.Where(t=>t.zone?.city==city && !t.hasBuilding() && t.main_type==TileLibrary.soil_low)
+        .OrderBy(t=>Math.Abs(t.x-x-5)+Math.Abs(t.y-y-4)).First();
+    var building=map.buildings.addBuilding("barracks_human",camp,pCheckForBuild:false);
+    map.buildings.checkContainer();
+    Clean();
+    Config.setWorldSpeed("x5",false);await Play(6);Config.setWorldSpeed("x1",false);
+    x=83;y=42;
+    Plain(x,y,19,10);
+    var formation=VillageMilitaryService.Get(city);
+    formation.Policy.WorkMonths=4095;
+    formation.Policy.FormationColumns=2;
+    formation.NextUpdate=map.getCurWorldTime()+60;
+    var squad=new VillageSquad{Id=formation.NextId++,Routine=2};
+    formation.Squads.Add(squad);
+    var riders=new List<Actor>();
+    var partners=new List<Actor>();
+    foreach(var species in new[]{Cultiway.Content.Actors.Horse.id,"cow",Cultiway.Content.Actors.Horse.id})
+    {
+        int i=riders.Count;
+        var driver=Person("骑兵"+i,x-8,y+i*3-3);
+        driver.setKingdom(city.kingdom);driver.joinCity(city);
+        Rank(driver,-1,-1);
+        Call(driver,"setProfession",UnitProfession.Warrior,true);
+        if(city.army==null)map.armies.newArmy(driver,city);
+        driver.setArmy(city.army);
+        driver.setNutrition(1000);driver.setStamina(1000);
+        var mount=Person("伙伴"+i,x-7,y+i*3-3,species);
+        Rank(mount,-1,-1);
+        mount.setKingdom(city.kingdom);
+        mount.setNutrition(1000);mount.setStamina(1000);
+        var cloth=Material(driver.GetExtend(),"织物",ItemShapes.Silk,new MaterialLot{Units=84,Form="Cloth",Structure=MaterialStructure.Cloth,Rank=3,Part="fibre"});
+        Check((bool)workshop("TryProcess",driver,cloth,"Harness",null),"制鞍");
+        Check((bool)Invoke("YaoBeasts.SpiritBond","TryBind",driver,mount),"普通结伴 "+i);
+        squad.Members.Add(driver.id,i);
+        formation.Memberships[driver.id]=squad;
+        riders.Add(driver);partners.Add(mount);
+    }
+    squad.Commander=riders[0].id;
+    int Seats()=>riders.Count(a=>Component(a.GetExtend().E,"Riding")!=null);
+    int Lessons()=>partners.Sum(a=>(int)Invoke("RidingPractice","Count",a));
+    void Lens()
+    {
+        var mid=riders.Aggregate(Vector2.zero,(s,a)=>s+a.current_position)/riders.Count;
+        Aim(mid.x,mid.y+.75f,Mathf.Max(4.35f,riders.Max(a=>Vector2.Distance(a.current_position,mid))*.88f+1.4f));
+    }
+    async Task StopFor(float duration)
+    {
+        double end=Time.realtimeSinceStartupAsDouble+duration;
+        await Game.WaitUntil(()=>{Lens();return Time.realtimeSinceStartupAsDouble>=end;},500);
+    }
+    await StopFor(.45f);
+    Begin();
+    Mark("集结","预置军籍、兵营、演练场和三组人兽 · 用工坊鞍具结伴");
+    await StopFor(1.9f);
+    for(int round=0;round<2;round++)
+    {
+        for(int i=0;i<riders.Count;i++)Invoke("RidingSystem","Fed",riders[i],partners[i]);
+        if(round==0)Check(Seats()==0,"一次照料不应登乘");
+    }
+    Mark("信任与上鞍","预置两次照料 · 由同一支队伍的军令安排位置");
+    Check(Seats()==3,"未全部上鞍 "+Seats());
+    VillageMilitaryActivities.Update(city,formation);
+    squad.TargetTile=Tile(x+3,y).tile_id;
+    Check(squad.ActivityId>0 && squad.Routine==0,"未得到正式操练 "+squad.ActivityId+" "+squad.Routine+" "+city.buildings.Count(b=>b.asset.type=="type_barracks"));
+    await StopFor(1f);
+    Config.paused=false;
+    double start=map.getCurWorldTime();
+    bool trained=false;
+    await Game.WaitUntil(()=>{
+        Lens();
+        if(!trained && Lessons()>0)
+        {
+            trained=true;
+            Mark("到位合练","按实际到场者结算 · 同时消耗骑手和坐骑体力");
+        }
+        return map.getCurWorldTime()-start>17 || Lessons()>=6;
+    },1500);
+    Config.paused=true;
+    Check(Lessons()>0 && Seats()==3,"无合练 "+Lessons()+" "+string.Join(",",partners.Select(a=>a.current_position+" "+a.getStamina()+" "+(Invoke("YaoBeasts.SpiritBond","Other",a)!=null)))+" "+Seats()+" "+squad.ActivityId+" "+string.Join(",",riders.Select(a=>a.current_position+" "+a.getStamina()+" "+a.isWarrior())));
+    Mark("合练结果","仍在座 "+Seats()+" 组 · 本轮累计获得 "+Lessons()+" 次有效练习");
+    await StopFor(2.1f);

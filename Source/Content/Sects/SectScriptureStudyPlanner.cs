@@ -71,19 +71,19 @@ public static class SectScriptureStudyPlanner
         if (!actor.hasLanguage() && !actor.hasTag("can_read_any_book")) return false;
 
         ActorExtend ae = actor.GetExtend();
-        if (!ae.HasCultisys<Xian>()) return false;
+        if (!Knowledge.Scholarship.Student(ae)) return false;
 
         Sect sect = ae.sect;
         return sect != null && !sect.isRekt() && sect.Scriptures.Count > 0;
     }
 
-    internal static bool CanReadBook(Actor actor, Book book)
+    internal static bool CanReadBook(Actor actor, Book book, bool local = false)
     {
         if (book == null || book.isRekt()) return false;
         if (!book.isReadyToBeRead()) return false;
         if (!actor.hasTag("can_read_any_book") && (!actor.hasLanguage() || book.data.language_id != actor.language.id)) return false;
 
-        return SectScripturePolicy.CanAccess(actor, book)
+        return local || SectScripturePolicy.CanAccess(actor, book)
                && SectScripturePolicy.CanAffordRead(actor, book);
     }
 
@@ -92,6 +92,7 @@ public static class SectScriptureStudyPlanner
         float score = 0;
         foreach (var page in Knowledge.Editions.Remaining(ae, book))
         {
+            if (!Knowledge.Scholarship.Qualified(ae, page)) continue;
             float interest = Knowledge.Scholarship.Topic(page)?.Score(ae, page, book.GetExtend()) ?? 0;
             if (interest > 0) score = Mathf.Max(score, interest + Core.Knowledge.Tradition.Preference(sect, page.Key));
         }

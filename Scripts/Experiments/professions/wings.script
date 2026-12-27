@@ -1,0 +1,38 @@
+    //__LAB__
+    var knight=Fighter("逐日",80,42,8);
+    var owner=knight.GetExtend();
+    owner.GetCultisys<Knight>().breath.Exercises=8;
+    var foe=Foe(91);
+    centre=new Vector2(85.5f,44.4f);lens=4.65f;
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+        ControllableUnit.setControllableCreature(knight);
+        await Still(.45);Begin();
+        foreach(bool full in new[]{true,false})
+        {
+            Reset(knight,80);Reset(foe,91);
+            Mark(full?"化翼":"断供",full?"预置高阶骑士与呼吸训练 · 指定向前飞行九格":"同一出发点与目标 · 起飞后脚本耗尽剩余斗气");
+            await Still(1.3);
+            knight.addAggro(foe);knight.setAttackTarget(foe);
+            float startingVigor=owner.GetCultisys<Knight>().vigor;
+            Vector2 start=knight.current_position;
+            Check((bool)Invoke("Combat.CombatFlight","Launch",knight,start+Vector2.right*9),"不能起飞");
+            if(!full)owner.GetCultisys<Knight>().vigor=0;
+            float peak=0;
+            Config.paused=false;
+            await Game.WaitUntil(()=>{
+                peak=Mathf.Max(peak,knight.position_height);
+                Focus();return !(bool)Invoke("Combat.CombatFlight","Active",knight);
+            },700);
+            Config.paused=true;
+            float distance=(knight.current_position-start).magnitude;
+            Mark(full?"落地":"滑降","最高 "+peak.ToString("F1")+" 格 · 前进 "+distance.ToString("F1")+" 格");
+            Check(peak>1 && (full?distance>8.8f:distance<8.8f && distance>3) &&
+                knight.position_height<.05f && startingVigor>owner.GetCultisys<Knight>().vigor,
+                "飞行 "+peak+" "+distance+" "+knight.position_height+" "+knight.has_attack_target+" "+owner.GetCultisys<Knight>().vigor);
+            await Still(1.5);
+        }
+    }
+    finally{ControllableUnit.clear(false);realm.SetValue(oldRealm);}

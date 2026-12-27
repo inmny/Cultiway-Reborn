@@ -36,7 +36,7 @@ internal struct SceneMelee
         body.Animate(ActorActionId.Unarmed, scene.Time, .36f);
         At = scene.Time + .14;
         Target = target.Id;
-        var aim = offset + Vector3.forward * (.5f * (target.Height - body.Height));
+        var aim = offset + target.SupportOffset - body.SupportOffset + Vector3.forward * (.5f * (target.Height - body.Height));
         Aim = aim.sqrMagnitude > .0001f ? aim.normalized : Vector3.right;
         return true;
     }
@@ -50,12 +50,12 @@ internal struct SceneMelee
         Fighter target = scene.Find(Target);
         Target = 0;
         if (target is not { Alive: true } || owner.Allied(target)) return;
-        var start = owner.Foot + Vector3.forward * (.5f * owner.Height);
+        var start = owner.Foot + owner.SupportOffset + Vector3.forward * (.5f * owner.Height);
         var end = start + Aim * Reach(owner, target);
         var tip = new AbilityCapsule(0, start, start, .12f, null);
         var finish = new AbilityCapsule(0, end, end, .12f, null);
-        var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
-        var previous = ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);
+        var body = ActorHitBoundary.Create(target.Foot, target.Height, target.SupportOffset);
+        var previous = ActorHitBoundary.Create(target.PreviousFoot, target.Height, target.SupportOffset);
         if (!AbilityPairSweep.Find(tip, finish, previous, body, out float fraction, out var point, out _)) return;
         float wall = scene.FirstWall(new SpellFlightSegment(start, end), .12f);
         if (wall <= fraction) return;

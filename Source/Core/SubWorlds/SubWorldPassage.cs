@@ -178,6 +178,7 @@ internal sealed partial class SubWorldManager
         ShiftPersonal(visitor.Actor, shift, destination.Clock.LocalTime);
         Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit", departure);
         Chronicles.WorldChronicle.Travel(visitor.Actor, "Enter");
+        Arrived?.Invoke(visitor.Actor);
         if (destination.Battle.Balance.TryGetValue(person, out var transferred))
             visitor.Actor.GetExtend().Balance = transferred;
         if (arrived.Animation != null)

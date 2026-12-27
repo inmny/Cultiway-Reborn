@@ -1,0 +1,112 @@
+    Plain(85,42,20,13);
+    Clean();
+    Vector2 centre=new Vector2(85,43);
+    float lens=3.7f;
+    void Focus()=>Aim(centre.x,centre.y,lens);
+    async Task RunFor(double duration)
+    {
+        double end=map.getCurWorldTime()+duration;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{Focus();return map.getCurWorldTime()>=end;},1800);
+        Config.paused=true;
+    }
+    async Task Still(double duration)
+    {
+        double end=Time.realtimeSinceStartupAsDouble+duration;
+        await Game.WaitUntil(()=>{Focus();return Time.realtimeSinceStartupAsDouble>=end;},700);
+    }
+    Actor Foe(int x=89,int y=42)
+    {
+        var enemy=Person("对练者",x,y,"orc");
+        enemy.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+        Rank(enemy,-1,-1);Equip(enemy,null);
+        Freeze(enemy);enemy.setHealth(enemy.getMaxHealth());
+        return enemy;
+    }
+    void Reset(Actor a,int x,int y=42)
+    {
+        Stand(a,x,y);
+        AccessTools.Field(typeof(Actor),"flip").SetValue(a,true);
+        a.attack_timer=999;
+    }
+    Actor Fighter(string name,int x,int y,int level=6,int magic=-1)
+    {
+        var a=Person(name,x,y);Rank(a,magic,level);
+        Equip(a,level>=0?"sword_iron":"white_staff");
+        var ae=a.GetExtend();
+        if(level>=0)
+        {
+            KnightStyleMasteryService.Master(ae,KnightStyles.Duelist);
+            KnightTechniqueSkills.LearnStyle(ae,KnightStyles.Duelist);
+            ae.GetCultisys<Knight>().vigor=a.stats[BaseStatses.MaxVigor.id];
+        }
+        Reset(a,x,y);
+        a.setMana(a.getMaxMana());
+        return a;
+    }
+    object Notes(Actor a,bool martial)=>martial?Read(a.GetExtend().GetCultisys<Knight>(),"training"):Read(a.GetExtend().GetCultisys<Magic>(),"research");
+    string Facts(Actor a,bool martial)
+    {
+        var notes=Notes(a,martial);
+        if(notes==null)return "无";
+        return string.Join(" / ",((IList)Read(notes,"Recent")).Cast<object>().Select(p=>Read(p,"Rule")+" "+Read(p,"Condition")+" "+Read(p,"Hits")+"/"+Read(p,"Total")+" "+Read(p,"Cost")+" "+Read(p,"Yield")))+" 成书 "+((IList)Read(notes,"Methods")).Count+" "+Read(notes,"School")+" "+Read(notes,"Branch");
+    }
+    async Task ReloadEvidence(Actor student,bool martial)
+    {
+        long who=student.id;
+        string facts=Facts(student,martial);
+        PixelFxExport.End();Restore();
+        await Game.WaitUntil(()=>!PixelFxExport.Recording,3000);
+        await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+        var slot=Path.Combine(@"__FOLDER__","proof-__CASE__");
+        SaveManager.saveWorldToDirectory(slot);
+        await Load(slot);
+        var restored=World.world.units.get(who);
+        Check(restored?.isAlive()==true && facts==Facts(restored,martial),"重读前 "+facts+" 重读后 "+(restored==null?"无":Facts(restored,martial)));
+    }
+    object Page(Actor a,string kind)=>((IEnumerable)Invoke("Knowledge.Scholarship","Sources",a.GetExtend())).Cast<object>().First(p=>(string)Read(p,"Kind")==kind);
+    void Recruit(Actor a,Actor b,string path)
+    {
+        for(int i=0;i<12;i++)
+            if((bool)Invoke("Extensions.MasterApprenticeTools","Recruit",a.GetExtend(),b.GetExtend(),null,path))return;
+        Check(false,"收徒 "+path);
+    }
+    void Teach(Actor a,Actor b,object page)
+    {
+        a.addTrait(Cultiway.Content.ActorTraits.OpenSource);
+        var mode=Enum.Parse(Kind("Knowledge.Lesson"),"Tuition");
+        Check((bool)Invoke("Knowledge.Scholarship","Receive",b.GetExtend(),page,a.GetExtend(),mode),"传授 "+Read(page,"Kind"));
+    }
+    async Task Detail(Actor actor,string label)
+    {
+        Restore();await Show(actor);
+        ButtonOf("Path").onClick.Invoke();await Frames(6);
+        for(int i=0;i<6;i++)
+        {
+            if(info.GetComponentsInChildren<Text>(false).Any(t=>t.text.Contains(label)))return;
+            var next=info.GetComponentsInChildren<Button>(false).FirstOrDefault(x=>x.name=="NextDetail"&&x.interactable);
+            if(next==null)break;
+            next.onClick.Invoke();await Frames(3);
+        }
+    }
+    ActiveAbilityHandle Move(Actor a,string id)
+    {
+        var list=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(a.GetExtend(),list);
+        return list.First(m=>m.EntryId==id);
+    }
+    async Task Strike(Actor a,Actor b,string id,double wait=1.6)
+    {
+        Reset(a,83);Reset(b,85);
+        a.addAggro(b);b.addAggro(a);
+        var move=Move(a,id);
+        var control=ActiveAbilityService.ResolveControlState(a.GetExtend(),move);
+        if(control.CooldownRemaining>0)
+        {
+            await RunFor(control.CooldownRemaining+.18f);
+            Reset(a,83);Reset(b,85);
+            a.addAggro(b);b.addAggro(a);
+        }
+        Check(ActiveAbilityService.TryUse(a.GetExtend(),move,new ActiveAbilityTarget(b,b.GetSimPos()),ActiveAbilityUseOrigin.Script),"招式 "+id+" "+a.getWeaponAsset()?.id+" "+ActiveAbilityService.ResolveControlState(a.GetExtend(),move).BlockReason);
+        await RunFor(wait);
+    }

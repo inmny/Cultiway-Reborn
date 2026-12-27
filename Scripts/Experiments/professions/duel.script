@@ -1,0 +1,59 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=5;
+        //__SADDLE__
+        Stand(rider,83,42);Stand(beast,84,42);
+        Equip(rider,"__WEAPON__");
+        KnightStyleMasteryService.Master(owner,KnightStyles.__STYLE__);
+        KnightTechniqueSkills.LearnStyle(owner,KnightStyles.__STYLE__);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        bool Seated()=>Component(owner.E,"Riding")!=null;
+        Check(Seated(),"未获支撑");
+        rider.setStatsDirty();rider.updateStats();
+        await RunFor(.7);
+        int gap=__GAP__;
+        var rival=Person("斥候",rider.current_tile.x+gap,rider.current_tile.y,"orc");
+        rival.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+        Rank(rival,-1,4);
+        Equip(rival,"sword_iron");
+        KnightStyleMasteryService.Master(rival.GetExtend(),KnightStyles.Duelist);
+        KnightTechniqueSkills.LearnStyle(rival.GetExtend(),KnightStyles.Duelist);
+        foreach(var a in new[]{rider,rival})
+        {
+            a.setHealth(a.getMaxHealth());a.attack_timer=0;
+            a.GetExtend().GetCultisys<Knight>().vigor=a.stats[BaseStatses.MaxVigor.id];
+        }
+        int a0=rider.getHealth(),b0=rival.getHealth();
+        double now=map.getCurWorldTime();
+        track=gap*.5f;zoom=3.8f;
+        await Pause(.4);
+        Begin();
+        Mark("遭遇战","预置五阶骑手和四阶剑士 · 双方自由移动、自主选招");
+        await Pause(2);
+        rider.addAggro(rival);rival.addAggro(rider);
+        rider.setAttackTarget(rival);rival.setAttackTarget(rider);
+        Mark("迎敌","脚本指定初始敌意，交战过程交给游戏");
+        Config.paused=false;
+        bool fell=false,hit=false;
+        await Game.WaitUntil(()=>{
+            if(!rival.isAlive()||!rider.isAlive())return true;
+            var centre=(rider.current_position+rival.current_position)*.5f;
+            Aim(centre.x,centre.y+.7f,Mathf.Max(3.8f,Vector2.Distance(rider.current_position,rival.current_position)*.52f));
+            if(!hit && (rider.getHealth()<a0||rival.getHealth()<b0))
+            {
+                hit=true;
+                Mark("交锋","首次受伤 · 骑手 "+rider.getHealth()+" 生命，剑士 "+rival.getHealth()+" 生命");
+            }
+            if(!fell && !Seated()){fell=true;Mark("失去支撑","骑手脱离坐骑，后续按各自行动结算");}
+            return map.getCurWorldTime()-now>10;
+        },1250);
+        Config.paused=true;
+        Mark("本轮战况","骑手 "+a0+" → "+rider.getHealth()+" 生命 · 剑士 "+b0+" → "+rival.getHealth()+" 生命");
+        track=0;await Pause(2.1);
+        Check(hit||!rival.isAlive()||!rider.isAlive(),"未交手");
+    }
+    finally {realm.SetValue(oldRealm);}

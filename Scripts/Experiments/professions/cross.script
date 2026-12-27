@@ -1,0 +1,89 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=5;
+        //__SADDLE__
+        Stand(rider,85,42);Stand(beast,84,42);
+        foreach(var member in new[]{rider,beast}) { member.setNutrition(1000);member.setStamina(1000); }
+        int Lessons()=>(int)Invoke("RidingPractice","Count",beast);
+        int before=Lessons();
+        var guest=Person("同袍",85,43);
+        guest.setKingdom(rider.kingdom);
+        Rank(guest,-1,-1);
+        //__CAVE__
+        object Seat()=>Component(owner.E,"Riding");
+        bool Boarded()=>Component(guest.GetExtend().E,"Components.ArtifactVehiclePassenger")!=null;
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Check(Seat()!=null && (bool)Invoke("Artifacts.ArtifactVehicleService","TryBoard",rider,guest),"主图首次登乘 "+(Seat()!=null)+" "+Invoke("RidingSystem","Grounded",rider)+" "+Invoke("RidingSystem","Grounded",beast)+" "+(Bond("Other",rider)==beast)+" 睡眠 "+beast.hasStatus("sleeping"));
+        zoom=4.4f;rise=1.3f;track=0;
+        await RunFor(.65);
+        Check(Boarded(),"入界前副座");
+        Begin();
+        Mark("主图集结","预置契约、两次照料与同行者 · 仅首次指定登乘");
+        await Pause(2.1);
+        void Enter(Actor a)=>Check((bool)Call(worlds,"TryEnter",id,a),"进门 "+a.getName()+" "+a.current_position);
+        Enter(guest);
+        Check(!Boarded() && Seat()!=null,"副座离场未释放");
+        Mark("同袍先行","副座已释放 · 驾驭者和坐骑留在主世界");
+        await Pause(1.9);
+        Enter(rider);
+        Check(Seat()==null,"主座仍占用");
+        Call(worlds,"Focus",id);
+        var bounds=(Rect)Call(worlds,"WorldBounds",id);
+        var lower=bounds.min;
+        Entity Local(Actor a)=>(Entity)Read(visits[a.id],"Local");
+        Vector3 Foot(Actor a)=>Local(a).GetComponent<Position>().value;
+        bool Seated()=> (bool)Invoke("LocalRides","Read",space,rider.id,null);
+        bool InBack()=> (bool)Invoke("LocalRides","Passenger",space,guest.id,Vector3.zero);
+        double Now()=>(double)Read(time,"LocalTime");
+        Call(time,"SetPaused",false);
+        async Task LocalRun(double seconds, Func<bool> done=null)
+        {
+            double until=Now()+seconds;
+            Config.paused=false;
+            await Game.WaitUntil(()=>{
+                var at=Foot(rider);
+                Aim(lower.x+at.x,lower.y+at.y+1.55f,4.7f);
+                return Now()>=until || done!=null && done();
+            },1600);
+            Config.paused=true;
+        }
+        Mark("两人候乘","按通道逐人进入 · 坐骑尚未到达，不借用主图位置");
+        await LocalRun(.25);
+        double ready=Time.realtimeSinceStartupAsDouble+1.45;
+        await Game.WaitUntil(()=>{
+            var at=Foot(rider);
+            Aim(lower.x+at.x,lower.y+at.y+.85f,3.6f);
+            return Time.realtimeSinceStartupAsDouble>=ready;
+        },350);
+        Check(!Seated() && !InBack(),"坐骑缺席误上座");
+        Enter(beast);
+        Mark("重聚","坐骑最后入场 · 游戏自行复核同伴、距离与副座");
+        await LocalRun(2);
+        Check(Seated() && InBack(),"洞天登乘 "+Seated()+" "+InBack()+" "+Foot(rider)+" "+Foot(guest)+" "+Foot(beast));
+        var mover=Read(space,"movementSystem");
+        int exit=16*32+30;
+        Call(mover,"StartMove",Local(rider),exit);
+        Mark("穿行洞天","只给骑手指定出口 · 同行者跟随本地脚点和座位");
+        await LocalRun(24,()=>Foot(rider).x>=30.42f);
+        Check(Seated() && InBack() && Foot(rider).x>=30.4f,"未到达 "+Foot(rider)+" "+Foot(guest)+" "+Seated()+" "+InBack());
+        Check(Lessons()>before,"穿行后未积累训练 "+rider.getStamina()+" "+beast.getStamina());
+        Mark("行进磨合","洞天本地累计练习 "+(Lessons()-before)+" 次 · 体力由人兽各自支付");
+        await LocalRun(1.6);
+        Mark("先后返程","按各自出口资格离开 · 不把旧世界的冲势带回主图");
+        foreach(var a in new[]{guest,beast,rider})
+            Check((bool)Call(worlds,"TryLeave",a.id),"未离开 "+a.getName()+" "+a.current_position);
+        Call(worlds,"FocusMainWorld");
+        await RunFor(1.7);
+        Check(Seat()!=null && Boarded(),"返程 "+(Seat()!=null)+" "+Boarded()+" "+rider.current_position+" "+guest.current_position+" "+beast.current_position);
+        Mark("原班归队","主副座自动恢复 · 洞天座位清空，保留驯养经历");
+        Check(!Seated() && !InBack() && Lessons()>before,"旧场残留或训练丢失");
+        await Pause(2.3);
+        Bond("Release",rider);
+        await RunFor(.65);
+        Check(!Boarded() && Seat()==null,"解除后仍有成员");
+    }
+    finally {realm.SetValue(oldRealm);}

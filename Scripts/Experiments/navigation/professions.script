@@ -1,0 +1,224 @@
+// 双城试验档。在独立副本里预置经历和境界，随后调用正式突破、写书、传授和存读档入口。
+var checks = new List<string>();
+void Require(bool ok, string name)
+{
+    Check(ok, name);
+    checks.Add(name);
+}
+try
+{
+    await Load(@"__SOURCE__");
+    var asm = typeof(Cultisyses).Assembly;
+    Type Kind(string name) => asm.GetType("Cultiway.Content." + name, true);
+    object Invoke(string type, string method, params object[] args) =>
+        AccessTools.Method(Kind(type), method).Invoke(null, args);
+    object Society(string path) => AccessTools.Field(Kind("Society"), path).GetValue(null);
+    object Call(object source, string method, params object[] args) => AccessTools.Method(source.GetType(),method).Invoke(source,args);
+    var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+    var residents = city.units.Where(a => a.isAlive() && !a.isBaby() && a.kingdom == city.kingdom).Take(5).ToArray();
+    var teacher = residents[0].GetExtend();
+    var pupil = residents[1].GetExtend();
+    foreach(var owner in new[]{teacher,pupil})
+    {
+        if (owner.HasCultisys<Xian>()) owner.E.RemoveComponent<Xian>();
+        if (!owner.HasCultisys<Magic>()) owner.NewCultisys(Cultisyses.Magic);
+        if (!owner.HasCultisys<Knight>()) owner.NewCultisys(Cultisyses.Knight);
+        owner.GetCultisys<Magic>() = new Magic();
+        owner.GetCultisys<Knight>() = new Knight();
+        owner.MarkCultiwayStatsDirty();
+        owner.Base.updateStats();
+    }
+    var m = Cultisyses.Magic;
+    var k = Cultisyses.Knight;
+    Require(m.GetHighestGrantableRealm(0)==9 && k.GetHighestGrantableRealm(0)==9, "双线最高可达九级");
+    teacher.GetCultisys<Magic>().spirit = teacher.Base.stats[BaseStatses.MaxSpirit.id];
+    Require(!m.TryAdvanceNaturally(teacher).Changed && teacher.GetCultisys<Magic>().spirit>0, "缺练习时不扣精神");
+    teacher.GetCultisys<Magic>().practice.Record(0, 100);
+    Require(m.TryAdvanceNaturally(teacher).Changed && teacher.GetCultisys<Magic>().level==1 &&
+        teacher.GetCultisys<Magic>().spirit==0, "实付突破");
+    k.GrantToRealm(teacher,8);
+    m.GrantToRealm(teacher,7);
+    k.GrantToRealm(pupil,2);
+    m.GrantToRealm(pupil,3);
+    foreach(var owner in new[]{teacher,pupil})
+    {
+        owner.MarkCultiwayStatsDirty();
+        owner.Base.updateStats();
+        Call(Society("Academy"),"Visit",owner);
+        Call(Society("Order"),"Visit",owner);
+    }
+    Require(teacher.GetCultisys<Magic>().level==7 && teacher.GetCultisys<Knight>().level==8, "独立授予兼修");
+    Require(Call(Society("Academy"),"Office",teacher)!=null && Call(Society("Order"),"Office",teacher)!=null, "同国两组织");
+    teacher.GetCultisys<Knight>().breath = new Breathing {Tempo=.7f,Guard=.5f,Exercises=7};
+    teacher.GetCultisys<Knight>().vigor = teacher.Base.stats[BaseStatses.MaxVigor.id];
+    new Cultiway.Content.Behaviours.BehKnightTrain().execute(teacher.Base);
+    Require(teacher.GetCultisys<Knight>().oath.Promise != Commitment.Duty.None, "训练立誓");
+    var entry = MagicWebManager.Instance.Query(new MagicWebQuery{MaxRing=2,MaxResults=10}).First(v=>(bool)Invoke("MagicAutonomyRules","IsAutonomousStudyCandidate",v.Container));
+    MagicWebManager.Instance.Learn(teacher,entry.Container);
+    MagicKnowledgeService.Synchronize(teacher);
+    float Delay() => (float)Invoke("Preparation","Delay",teacher,entry.Container);
+    float cold = Delay();
+    MagicSpellProgressionService.RecordCompletedCast(teacher,entry.Container,3,Cultiway.Core.Skills.SkillCastFundingSource.Prepaid);
+    Require(cold == Delay(), "卷轴不增加铭刻");
+    MagicSpellProgressionService.RecordCompletedCast(teacher,entry.Container,3,Cultiway.Core.Skills.SkillCastFundingSource.CasterResources);
+    float ready = Delay();
+    Require(ready < cold, "铭刻缩短准备");
+    var sources = ((System.Collections.IEnumerable)Invoke("Knowledge.Scholarship","Sources",teacher)).Cast<object>().ToArray();
+    var page = sources.First(x => (string)AccessTools.Field(x.GetType(),"Kind").GetValue(x)=="Breath");
+    var pages = Array.CreateInstance(page.GetType(),1);
+    pages.SetValue(page,0);
+    var book = (Book)Invoke("Knowledge.Scholarship","Write",teacher.Base,pages,null);
+    Require(book!=null && (int)Invoke("Knowledge.Scholarship","Study",pupil.Base,book)==1 &&
+        Math.Abs(pupil.GetCultisys<Knight>().breath.Tempo-.7f)<.001, "著书与实际学习");
+    Require((int)Invoke("Knowledge.Scholarship","Study",pupil.Base,book)==0, "重复阅读不重复获益");
+    Require(!(bool)Call(Society("Order"),"MayTeach",pupil,teacher), "普通成员没有教习权限");
+    var spell = Invoke("Knowledge.Scholarship","SpellPage",entry.Container);
+    var method = Enum.Parse(Kind("Knowledge.Lesson"),"Guidance");
+    Call(Society("Academy"),"Contribute",teacher,3);
+    Require((bool)Invoke("Knowledge.Scholarship","Receive",pupil,spell,teacher,method), "同院面授魔法");
+    var art = Cultiway.Content.KnightCombat.KnightTechniqueCatalog.All.First(x=>x.MinimumKnightLevel==0);
+    Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(teacher,art.Style);
+    Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(teacher,art.Style);
+    var written = ((System.Collections.IEnumerable)Invoke("Knowledge.Scholarship","Sources",teacher)).Cast<object>()
+        .Where(p=>(string)Invoke("Knowledge.Scholarship","PathOf",p)=="Knight" && (string)AccessTools.Field(p.GetType(),"Kind").GetValue(p)=="Spell").ToArray();
+    Require(written.Length>0,"战技谱来自实学");
+    Require(written.Any(p=>(bool)Invoke("Knowledge.Scholarship","Receive",pupil,p,teacher,method)),"同团面授战技");
+    Invoke("Experience","Confirm",teacher,art);
+    Invoke("Experience","Confirm",teacher,art);
+    var current = teacher.GetCultisys<Knight>().school;
+    city.kingdom.data.set("cw.head.Knight", -1L);
+    city.kingdom.data.set("cw.deputy.Knight", teacher.Base.id);
+    teacher.GetCultisys<Knight>().school.Reviewed = 0;
+    Call(Society("Order"),"Visit",teacher);
+    city.kingdom.data.get("cw.head.Knight",out long successor,0L);
+    Require(successor==teacher.Base.id && current.Generation==teacher.GetCultisys<Knight>().school.Generation, "原届内继任");
+    city.kingdom.data.set("cw.seat.Knight",-1L);
+    Require(Call(Society("Order"),"Office",teacher)==null,"原驻地失效立即停权");
+    teacher.GetCultisys<Knight>().school.Reviewed=0;
+    Call(Society("Order"),"Visit",teacher);
+    Require(Call(Society("Order"),"Office",teacher)!=null, "重新迁驻后恢复");
+    var opponent = World.world.cities.list.First(c=>c!=city).units.First(a=>a.isAlive());
+    opponent.setCurrentTilePosition(teacher.Base.current_tile);
+    opponent.current_position+=UnityEngine.Vector2.right;
+    float vigor = teacher.GetCultisys<Knight>().vigor;
+    bool field = (bool)Invoke("Domains","Open",teacher,opponent);
+    Require(field && teacher.GetCultisys<Knight>().vigor<vigor,"展开实际护面并支付斗气");
+    teacher.GetCultisys<Knight>().vigor = 0;
+    Require(!(bool)Invoke("Domains","Open",teacher,opponent),"余额不足不能展开");
+    teacher.GetCultisys<Knight>().vigor = 40;
+    var pet = World.world.units.createNewUnit("cow",teacher.Base.current_tile,pAdultAge:true,pSpawnWithItems:false);
+    World.world.units.checkContainer();
+    var animal = pet.GetExtend();
+    animal.E.RemoveComponent<Xian>();
+    animal.E.RemoveComponent<Knight>();
+    animal.E.RemoveComponent<Magic>();
+    Require(Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(animal),"活体启灵");
+    pet.finishScale();
+    pet.updateStats();
+    pet.clearAttackTarget();
+    pet.stopForce();
+    teacher.Base.clearAttackTarget();
+    teacher.Base.stopForce();
+    Require((bool)Invoke("YaoBeasts.SpiritBond","TryBind",teacher.Base,pet) &&
+        !(bool)Invoke("YaoBeasts.SpiritBond","TryBind",teacher.Base,pet) && teacher.GetCultisys<Knight>().vigor==37, "双向契约且不重复付费");
+    Invoke("RidingSystem","Fed",teacher.Base,pet);
+    Invoke("RidingSystem","Fed",teacher.Base,pet);
+    var mounted = typeof(ActorExtend).GetMethods().First(f=>f.Name=="HasComponent" && f.IsGenericMethod && f.GetParameters().Length==0).MakeGenericMethod(Kind("Riding"));
+    Require((bool)mounted.Invoke(teacher,null),"真实坐骑上马");
+    // 使用现场骑乘数据的副本模拟同一击的不同推距，不提前改变真实骑手。
+    var seatType=Kind("Riding");
+    var fetch=teacher.E.GetType().GetMethods().Single(m=>m.Name=="TryGetComponent" &&
+        m.IsGenericMethod && m.GetParameters().Length==1).MakeGenericMethod(seatType);
+    object[] captured={null};
+    Require((bool)fetch.Invoke(teacher.E,captured),"取得当前坐姿");
+    var seat=captured[0];
+    double seatTime=World.world.getCurWorldTime();
+    bool Brace(bool pushed,float gap,double elapsed) =>
+        (bool)Call(seat,"Brace",pushed,gap*gap,0f,seatTime+elapsed,teacher.Base.current_position);
+    Require(Brace(true,.07f,0) && Brace(false,.07f,.08),"轻推后仍能稳住");
+    float edge=(float)Math.Sqrt((float)Call(seat,"Allowance"))*.85f;
+    Require(Brace(true,.07f,.2) && Brace(true,.07f,1.1),"鞍内持续擦碰不应落马");
+    Require(!Brace(true,edge,1.2) && !Brace(true,2f,1.3),"持续逼近边缘或远离鞍座时失衡");
+
+    Invoke("YaoBeasts.SpiritBond","Release",teacher.Base);
+    Require(!(bool)mounted.Invoke(teacher,null) && Invoke("YaoBeasts.SpiritBond","Other",pet)==null,"解契立刻落马并清理双方");
+    long pupilId = pupil.Base.id;
+    var id = teacher.Base.id;
+    var cityId = teacher.GetCultisys<Knight>().school.Nation;
+    var dir=Path.Combine(@"__FOLDER__", "professional-save");
+    Require((bool)Invoke("Preparation","Toggle",teacher,entry.Container) &&
+        (int)Invoke("Preparation","Pinned",teacher)==1,"手工固定正式模型");
+    SaveManager.saveWorldToDirectory(dir);
+    await Load(dir);
+    var restored = World.world.units.get(id).GetExtend();
+    Require((int)Invoke("Preparation","Pinned",restored)==1,"换档恢复指定铭刻");
+    Require(restored.GetCultisys<Knight>().oath.Promise!=Commitment.Duty.None &&
+        restored.GetCultisys<Knight>().school.Nation == cityId && restored.GetCultisys<Magic>().level==7 &&
+        Call(Society("Order"),"Office",restored)!=null, "换档恢复誓言和职务");
+    // 双城档里的两个真实演员通过正式入口进入同一洞天。研究进度通过调用出手回执预置。
+    var learner=World.world.units.get(pupilId).GetExtend();
+    var web=MagicWebManager.Instance;
+    m.GrantToRealm(restored,9);
+    restored.Base.updateStats();
+    restored.Base.setMana(restored.Base.getMaxMana());
+    var old=web.Query(new MagicWebQuery{MaxResults=web.Count}).Select(x=>x.Signature).ToArray();
+    foreach(var option in web.Query(new MagicWebQuery{MaxResults=web.Count,MaxRing=3}).Where(v=>v.IsDefault).Take(12))
+    {
+        web.Learn(restored,option.Container);
+        MagicKnowledgeService.Synchronize(restored);
+        for(int j=0;j<80;j++) MagicSpellProgressionService.RecordCompletedCast(restored,option.Container,1,Cultiway.Core.Skills.SkillCastFundingSource.CasterResources);
+        if(MagicSpellProgressionService.TryImproveAndPublish(restored)) break;
+    }
+    var trial=MagicSpellProgressionService.CurrentTrial(restored);
+    Require(!trial.IsNull && web.Count==old.Length &&
+        !MagicSpellProgressionService.TryImproveAndPublish(restored),"试稿尚未生效不能公开");
+    Require(!(bool)Invoke("Preparation","Toggle",restored,trial) &&
+        (int)Invoke("Preparation","Pinned",restored)==1,"试稿不得抢占铭刻位");
+    // 先走撤稿分支，再恢复相同的试稿输入走成功分支。
+    var trialSave = Path.Combine(@"__FOLDER__", "trial-save");
+    SaveManager.saveWorldToDirectory(trialSave);
+    for(int attempt=0;attempt<3;attempt++)
+        MagicSpellProgressionService.RecordCompletedCast(restored,trial,1,Cultiway.Core.Skills.SkillCastFundingSource.CasterResources);
+    Require(!MagicSpellProgressionService.TryImproveAndPublish(restored) &&
+        MagicSpellProgressionService.CurrentTrial(restored).IsNull && web.Count==old.Length,"连续落空撤稿");
+    await Load(trialSave);
+    restored = World.world.units.get(id).GetExtend();
+    learner = World.world.units.get(pupilId).GetExtend();
+    trial = MagicSpellProgressionService.CurrentTrial(restored);
+    web = MagicWebManager.Instance;
+    Require(!trial.IsNull && web.Count==old.Length,"读档保留试稿与原作");
+    // 仅预置一条战果，走与命中回调相同的计数、评审和公开入口。
+    MagicSpellProgressionService.RecordCompletedCast(restored,trial,1,Cultiway.Core.Skills.SkillCastFundingSource.CasterResources);
+    var receipt=new Cultiway.Core.Skills.Spells.SpellEvent(Cultiway.Core.Skills.Spells.SpellEventKind.Damage,
+        UnityEngine.Vector3.zero,0,1);
+    Require((bool)Invoke("Experience","Observe",restored,trial,receipt,0L) &&
+        MagicSpellProgressionService.TryImproveAndPublish(restored),"见效后评审发表");
+    var revised=web.Query(new MagicWebQuery{MaxResults=web.Count}).FirstOrDefault(x=>!old.Contains(x.Signature));
+    Require(revised!=null,"沿已有法术族产生新版本");
+    Require((int)Invoke("Preparation","Pinned",restored)==1,"发表后保留指定铭刻总数");
+    bool MayRead()=>(bool)Call(web,"CanRead",learner,revised.Container);
+    Require(MayRead(),"本地公开成果可见");
+    var manager = AccessTools.Property(typeof(Cultiway.ModClass),"SubWorldManager").GetValue(Cultiway.ModClass.I);
+    var sandbox = Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+    string template = (string)AccessTools.Field(manager.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
+    long worldId=(long)Call(manager,"CreateFromWorld",template,32,32,null,sandbox,0L);
+    for (int y=20;y<34;y++)
+    for (int x=20;x<34;x++) World.world.GetTileSimple(x,y).setTileTypes("soil_low",null);
+    var point=World.world.GetTileSimple(22,25);
+    var door=World.world.buildings.addBuilding("statue",point);
+    Require(door!=null && (bool)Call(manager,"TrySetEntrance",worldId,door),"实际通道");
+    restored.Base.setCurrentTilePosition(point);
+    learner.Base.setCurrentTilePosition(point);
+    Require((bool)Call(manager,"TryEnter",worldId,learner.Base),"读者过界");
+    Require(!MayRead(),"另一界尚无新版本");
+    var mana=restored.Base.getMana();
+    Require((bool)Call(manager,"TryEnter",worldId,restored.Base) && MayRead() &&
+        restored.Base.getMana()<mana,"本人过界并实际支付转录");
+    var testActor=World.world.units.getSimpleList().First(a=>a.isAlive() && a!=learner.Base && a!=restored.Base).GetExtend();
+    testActor.E.RemoveComponent<CultivationPracticeState>();
+    var simple=AccessTools.Property(Kind("CultivateMethods"),"Standard").GetValue(null);
+    Invoke("CultivateMethods","RecordPractice",testActor,simple,1f);
+    Require(testActor.E.TryGetComponent(out CultivationPracticeState history) && history.methods?.Length==1,"缺失的修炼记录可在首次收益时补齐");
+    return new {ok=true,checks,cold,ready,cityId};
+}
+catch(Exception e){return new {ok=false,checks,error=e.ToString()};}

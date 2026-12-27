@@ -109,6 +109,8 @@ internal static class ScriptureWritingService
                 // 入藏已交付。记事异常不能再按废稿回收实物。
                 try
                 {
+                    foreach (var path in pages.Select(Scholarship.PathOf).Distinct())
+                        Society.For(path)?.Contribute(actor.GetExtend(), 3);
                     foreach (var page in pages) KnowledgeRegistry.Register(page, null);
                     BookVoices.Published(actor, book);
                 }

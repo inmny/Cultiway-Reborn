@@ -158,6 +158,8 @@ public static partial class VillageMilitaryService
         state.NextUpdate = World.world.getCurWorldTime() + 1d;
         state.Local.Update(city, state);
         state.Local.Growth.Dispatch(city);
+        Pasture.Visit(city,state);
+        Works.Visit(city, state);
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization))
         {
             if (state.Memberships.Count > 0)

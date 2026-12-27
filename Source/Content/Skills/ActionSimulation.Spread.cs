@@ -92,7 +92,7 @@ public sealed partial class ActionSimulation
                     }
                     else
                     {
-                        var body = ActorHitBoundary.Create(foot, height, candidate.Body?.Cast.BodyPose?.Torso ?? Vector3.zero);
+                        var body = ActorHitBoundary.Create(foot, height, candidate.Body?.Cast.BodyPose?.Torso ?? candidate.Seat);
                         if (!AbilityPairSweep.Find(shape, shape, body, body, out _, out _, out _)) continue;
                     }
                     ApplyContactOutcome(running, node, candidate.Actor, candidate.Id, spread.Outcome, center, strength, out _);

@@ -53,6 +53,8 @@ def verify(scene, value):
     """移动失败和诊断一并落盘，不能把脚本正常返回当作到达。"""
     if isinstance(value, dict) and ('error' in value or value.get('passed') is False):
         return False
+    if scene in ('professions', 'students'):
+        return value.get('ok') is True
     if scene == 'terrain':
         if len(value) != 27 or any(not row['reached'] for row in value):
             return False
@@ -139,7 +141,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--source', type=Path, help='复用已有双城档，省略时只生成一次')
     parser.add_argument('--name', default='default')
-    parser.add_argument('--cases', nargs='+', choices=SCENES + ('civic',), default=SCENES)
+    parser.add_argument('--cases', nargs='+', choices=SCENES + ('civic', 'professions', 'students'), default=SCENES)
     parser.add_argument('--baseline', action='store_true', help='保留旧版未达结果用于对照')
     parser.add_argument('--game-root', type=Path, help='使用指定工作树已启动的独立游戏，实验脚本仍来自本目录')
     args = parser.parse_args()

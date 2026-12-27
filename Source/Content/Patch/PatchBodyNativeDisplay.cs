@@ -45,7 +45,7 @@ internal static class PatchBodyNativeDisplay
             if (!data.has_normal_render[i]) continue;
             SpriteRenderer renderer = pictures[index++].sprite_renderer;
             Actor actor = manager.visible_units.array[i];
-            if (renderer.sprite == null || !ActionSimulation.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
+            if (renderer.sprite == null || MountedArt.Drawn(actor.id) || !ActionSimulation.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 continue;
             Color tint = renderer.color;
             tint.a = actor.color.a;

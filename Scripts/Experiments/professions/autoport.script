@@ -1,0 +1,63 @@
+    //__SEED__
+    float originalDay=WorldCalendar.DaySeconds;
+    try
+    {
+        Clean();
+        var hub=cities.OrderBy(c=>c.getTile().x).First();
+        float cx=hub.getTile().x,cy=hub.getTile().y,lens=18f;
+        Aim(cx,cy,lens);await Frames(7);
+        Check(WorldCalendar.SetDaySeconds(.1f),"调整日长");
+        Config.setWorldSpeed("x10",false);
+        Begin();
+        Mark("自主发展","预置法师、术式、原料与城仓 · 每日 0.1 秒，十倍速");
+        await Hold(1.8);
+        double start=map.getCurWorldTime();
+        Config.paused=false;
+        long tower=0,side=0;
+        int stage=0;
+        double last=0;
+        await Game.WaitUntil(()=>
+        {
+            double now=map.getCurWorldTime()-start;
+            foreach(var c in cities)
+            {
+                if(!c.isAlive())continue;
+                var plant=Read(VillageMilitaryService.Get(c),"Industry");
+                if(plant==null)continue;
+                long bid=(long)Read(plant,"Tower");
+                if(bid<=0 || stage>0 && tower!=bid)continue;
+                var b=map.buildings.get(bid);
+                if(b==null||!b.isNormal())continue;
+                if(stage==0)
+                {
+                    tower=bid;side=c.id;
+                    cx=b.current_tile.x;cy=b.current_tile.y+4;lens=14;
+                    Mark("自行选址","城市自行寻找空地、扣除建材并选任工匠");
+                    stage++;last=now;
+                }
+                if(stage==1 && now>last+17 && Read(plant,"Etching")!=null)
+                {
+                    Mark("完成校验","已有储能 "+Read(plant,"Store")+" 份 · 累计交付 "+Read(plant,"Products")+" 批");
+                    stage++;last=now;
+                }
+                if(stage==2 && now>last+19 && (long)Read(plant,"Room")>0)
+                {
+                    var space=Call(worlds,"Get",(long)Read(plant,"Room"));
+                    var port=Read(space,"Port");
+                    cx=(cx+(float)Read(port,"X"))*.5f;cy=(cy+(float)Read(port,"Y")+10)*.5f;
+                    lens=16;
+                    Mark("自动建港","由城市自行开辟内部空间 · 平台现有动力 "+Read(port,"Fuel")+" 份");
+                    stage++;last=now;
+                }
+            }
+            Aim(cx,cy,lens);
+            return stage==3 && now>last+67 || now>270 || Time.realtimeSinceStartup-stamp>44;
+        },4500);
+        Config.paused=true;
+        Check(stage==3,"当前自然进度 "+stage+" 城 "+side);
+        await Hold(1.1);
+    }
+    finally
+    {
+        Config.paused=true;Config.setWorldSpeed("x1",false);WorldCalendar.SetDaySeconds(originalDay);
+    }

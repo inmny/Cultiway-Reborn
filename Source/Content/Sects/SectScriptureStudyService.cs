@@ -14,8 +14,9 @@ public static class SectScriptureStudyService
         if (Core.ControlledTasks.ControlledTaskOrderService.TryTakeExecutionContext(actor.id, out StudySelection.Choice selection))
         {
             var book = World.world.books.get(selection.Id);
-            if (!StudySelection.CanStudy(actor, book)) return false;
-            plan = new SectScriptureStudyPlan(book, SectScripturePolicy.GetReadCost(actor, book), 1, 1);
+            if (!StudySelection.CanStudy(actor, book) ||
+                StudySelection.Local(actor, book) && actor.current_tile?.zone?.city != actor.city) return false;
+            plan = new SectScriptureStudyPlan(book, StudySelection.Cost(actor, book), 1, 1);
         }
         else if (!SectScriptureStudyPlanner.TryCreatePlan(actor, out plan))
         {
@@ -23,7 +24,7 @@ public static class SectScriptureStudyService
             return false;
         }
 
-        if (!actor.TrySpendSectContribution(plan.Cost))
+        if (plan.Cost > 0 && !actor.TrySpendSectContribution(plan.Cost))
         {
             SectVerifyLog.Log("StudyScriptureTask", $"actor={SectVerifyLog.Actor(actor)} book={SectVerifyLog.Book(plan.Book)} cost={plan.Cost} available={actor.GetAvailableSectContribution()} result=false reason=not_enough_contribution");
             return false;

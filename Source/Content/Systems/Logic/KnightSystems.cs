@@ -47,7 +47,10 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
             if (ae.HasCultisys<Xian>() || ae.HasCultisys<Knight>()) return;
             // 种族白名单（仅人/兽人/矮人/精灵）
             if (!Cultisyses.GetAvailableCultisysIds(ae).Contains(nameof(Cultisyses.Knight))) return;
-            if (!Fortune.Chance(ae, FortuneUse.Study, KnightSetting.AcquisitionChancePerMonth)) return;
+            float chance = KnightSetting.AcquisitionChancePerMonth;
+            if (Society.Order.Supports(actor) && KingdomPolicies.KingdomPolicyService.Has(actor.city,
+                KingdomPolicies.KingdomPolicyCard.ArmyOrganization)) chance *= 1.5f;
+            if (!Fortune.Chance(ae, FortuneUse.Study, chance)) return;
 
             _candidates.Add(actor);
         }));
@@ -55,9 +58,7 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
         // 结构性变更必须在 query 循环外执行
         for (int i = 0; i < _candidates.Count; i++)
         {
-            var ae = _candidates[i].GetExtend();
-            ae.NewCultisys(Cultisyses.Knight);
-            ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Cultisyses.Knight.id, ae, ref ae.GetCultisys<Knight>());
+            Cultisyses.AwakenKnight(_candidates[i].GetExtend());
         }
         _candidates.Clear();
     }

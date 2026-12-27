@@ -61,9 +61,26 @@ internal sealed partial class SubWorldSimulation
         /// <summary>接招与常规出手共用一次正式请求，只有受理成功才改变动作和历史。</summary>
         private bool Use(Participant p, Fighter target, CombatActionCandidate candidate, Fighter help = null)
         {
-            var handle = (ActiveAbilityHandle)candidate.Payload;
+            return UseHandle(p, target, (ActiveAbilityHandle)candidate.Payload, default, candidate, help);
+        }
+
+        /// <summary>协同出手也由当前战场接管招式、动画与冷却。</summary>
+        internal bool Combined(Actor actor, Actor enemy, ActiveAbilityHandle handle,
+            Core.Skills.Components.SkillCastRuntimeData runtime)
+        {
+            var target=scene.FindPerson(enemy.id);
+            if (target==null || !manager.TryGetVisitor(actor.id,out var world,out var local) ||
+                world!=space.InstanceId || !people.TryGetValue(local,out var p) ||
+                p.Actor!=actor || Busy(p) || p.Next>scene.Time) return false;
+            return UseHandle(p,target,handle,runtime,null,null);
+        }
+
+        /// <summary>把能力受理后的动作、收势和下一拍交回当前战场。</summary>
+        private bool UseHandle(Participant p, Fighter target, ActiveAbilityHandle handle,
+            Core.Skills.Components.SkillCastRuntimeData runtime, CombatActionCandidate candidate,Fighter help)
+        {
             var site = new BattleOrder(scene, p.Body, target, manager.EffectOrigin(space.InstanceId)) { Help = help };
-            if (!ActiveAbilityService.TryUse(p.Actor.GetExtend(), handle, new ActiveAbilityTarget(site, default),
+            if (!ActiveAbilityService.TryUse(p.Actor.GetExtend(), handle, new ActiveAbilityTarget(site, runtime),
                     ActiveAbilityUseOrigin.Autonomous)) return false;
             p.Follow = site.Follow;
             if (p.Weapon != null && handle.ProviderId == KnightTechniqueAbilityProvider.ProviderId)
@@ -74,9 +91,12 @@ internal sealed partial class SubWorldSimulation
             }
             else p.Chain = null;
             p.Next = site.ReadyAt;
-            p.Mind.Techniques.Record(candidate.Key, scene.Time);
-            p.Mind.SpellLastStartedAt[candidate.Key] = scene.Time;
-            if (candidate.Profile.MovementMode != CombatActionMovementMode.Mobile || p.Weapon != null)
+            if (candidate!=null)
+            {
+                p.Mind.Techniques.Record(candidate.Key, scene.Time);
+                p.Mind.SpellLastStartedAt[candidate.Key] = scene.Time;
+            }
+            if (candidate==null || candidate.Profile.MovementMode != CombatActionMovementMode.Mobile || p.Weapon != null)
             {
                 p.FixedCast = site.Cast;
                 p.Mind.MovementPausedUntil = site.ReadyAt;
@@ -164,13 +184,13 @@ internal sealed partial class SubWorldSimulation
             float distance = Vector2.Distance(from, goal);
             if (distance < 1.3f || plan.ClosingForStrike && plan.PositioningProfile is { } strike &&
                 Vector2.Distance(from, target.Foot) <= strike.MaxRange && fields.CostAt(p.Actor, from) <= 0) return false;
-            if (distance >= 5.2f && scene.Time >= p.Mind.NextFlightAt && CombatFlight.Eligible(p.Actor))
+            if (distance >= 5.2f && p.Body.Ride.Companion == 0 && scene.Time >= p.Mind.NextFlightAt && CombatFlight.Eligible(p.Actor))
             {
                 var delta = Vector2.ClampMagnitude(goal - from, 11f);
                 if (CombatTravel.Open(scene, from, from + delta, StepKind.Wind) &&
-                    WakanResourceService.TrySpend(p.Actor.GetExtend(), CombatFlight.Cost(delta.magnitude)))
+                    CombatFlight.BeginLift(p.Actor, delta.magnitude) is { } power)
                 {
-                    p.Flight = new Flight(from, from + delta, scene.Time, plan);
+                    p.Flight = new Flight(from, from + delta, scene.Time, plan, power);
                     space.CancelTask(p.Local);
                     p.Mind.NextFlightAt = scene.Time + 3.5;
                     p.Mind.NextFootworkAt = scene.Time + .85;
@@ -203,11 +223,12 @@ internal sealed partial class SubWorldSimulation
         }
 
         /// <summary>当地时钟上的一段掠行，途中只在首次越过出手点时尝试一次移动施法。</summary>
-        private sealed class Flight(Vector2 start, Vector2 goal, double at, CombatPlan plan)
+        private sealed class Flight(Vector2 start, Vector2 goal, double at, CombatPlan plan, CombatFlight.Lift lift)
         {
             internal readonly Vector2 From = start, To = goal;
             internal double Start = at;
-            internal readonly float Duration = CombatFlight.Duration(Vector2.Distance(start, goal));
+            internal readonly CombatFlight.Lift Lift = lift;
+            internal float Duration => Lift.Seconds;
             internal readonly CombatPlan Plan = plan;
             internal bool Tried;
         }
@@ -219,11 +240,12 @@ internal sealed partial class SubWorldSimulation
             var body = p.Body;
             if (scene.FrozenAt(body)) { flight.Start += space.Clock.Profile.fixed_step; return true; }
             float t = Mathf.Clamp01((float)(scene.Time - flight.Start) / flight.Duration);
-            Vector3 next = CombatFlight.Sample(flight.From, flight.To, t, flight.Duration);
+            Vector3 next = flight.Lift.Point(p.Actor, flight.From, flight.To, t, body.Opponent is { } foe ? (Vector2)foe.Foot : null);
             if (TargetOf(p.Local) is not { } target || body.Allied(target) || body.Forced ||
                 CombatControl.BlocksMovement(p.Actor) || !CombatTravel.Open(scene, body.Foot, next, StepKind.Wind))
             {
                 p.Flight = null;
+                if (flight.Lift.Wings) VigorArt.Land(p.Actor);
                 if (!body.Forced) body.Move((Vector2)body.Foot);
                 return false;
             }

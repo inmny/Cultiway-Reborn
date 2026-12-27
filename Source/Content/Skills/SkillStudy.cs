@@ -164,6 +164,7 @@ public static partial class SkillStudy
         var random = new Random(unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663));
         // 保持修炼和突破原有总机会。练招只推演实际施展的招式。
         double chance = (breakthrough ? .25d : .015d) * (xianReady && casterReady ? 1.25d : 1d);
+        if (knightReady && Experience.Familiar(actor.GetCultisys<Knight>(), technique)) chance *= 2;
         if (random.NextDouble() < chance && (casterReady || knightReady))
         {
             state.Origin = knightReady ? SkillStudyOrigin.KnightPractice : breakthrough

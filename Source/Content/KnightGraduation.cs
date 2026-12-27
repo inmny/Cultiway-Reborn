@@ -1,15 +1,17 @@
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
 using Cultiway.Core;
+using strings;
 
 namespace Cultiway.Content;
 
-/// <summary>
-/// 骑士 9 级毕业钩子：修到 9 级（成为血脉始祖）时的扩展点。
-/// 当前为空操作占位；未来用于"9 级后转入其他体系"（保留 vs 让位、目标体系待那些体系动工再定）。
-/// </summary>
+/// <summary>始祖身体的持久变化由等级决定，重算或读档不会再加一次。</summary>
 public static class KnightGraduation
 {
-    public static void OnGraduated(ActorExtend ae)
+    internal static void Apply(in Knight knight, BaseStats stats)
     {
-        // TODO: 未来实现"9 级后转入其他体系"。当前为占位空操作。
+        if (knight.level != KnightSetting.LevelNumber - 1) return;
+        // 只改变本人寿限。后裔传承仍由血脉服务按代数裁减。
+        stats[S.lifespan] += 60;
     }
 }

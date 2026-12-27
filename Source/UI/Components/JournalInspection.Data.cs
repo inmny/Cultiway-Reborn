@@ -123,6 +123,37 @@ internal sealed partial class JournalInspection
         Browse();
     }
 
+    internal void Study(ActorExtend owner, Entity skill)
+    {
+        if (skill.IsNull || !owner.OwnsLearnedSkill(skill)) return;
+        var page = Content.Knowledge.Scholarship.SpellPage(skill);
+        if (Content.Knowledge.Scholarship.PathOf(page) == nameof(Xian)) return;
+        if (owner.TryGetComponent(out Magic mage) && Content.MagicKnowledgeService.Contains(owner, skill))
+        {
+            var note = owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
+            int capacity = Content.Preparation.Capacity(mage.level);
+            int pinned = Content.Preparation.Pinned(owner);
+            if (note.TrialOf == null && capacity > 0)
+            {
+                bool can = note.Pinned || pinned < capacity;
+                string command = T(note.Pinned ? "Unpin" : can ? "Pin" : "Full");
+                lines.Insert(0, (T("Slots"), $"{pinned}/{capacity} · {command}", can ? Change : null));
+            }
+            lines.Insert(0, (T("Outcomes"), $"{note.Effective} / {note.TotalCastCount}", null));
+        }
+        lines.Insert(0, (T("Depth"), Content.Knowledge.Scholarship.Depth(owner, page), null));
+        ShowPage(0);
+
+        void Change()
+        {
+            if (owner.Base == null || owner.Base != WindowNewCreatureInfo.ViewedActor ||
+                !Content.Preparation.Toggle(owner, skill)) return;
+            ShowSkill(skill);
+            Study(owner, skill);
+        }
+    }
+
+    /// <summary>显示所选正式术式。</summary>
     internal void ShowSkill(Entity entity, string origin = null)
     {
         if (entity.IsNull || !entity.TryGetComponent(out SkillContainer skill)) return;

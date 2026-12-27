@@ -232,6 +232,11 @@ Cultiway.Check.NinefoldYuanying,元婴九转,Ninth cycle
 Cultiway.Check.Yuanshen,元神,Spirit
 Cultiway.Check.FullVigor,斗气充盈,Full vigor
 Cultiway.Check.FullSpirit,精神充盈,Full spirit
+Cultiway.Check.Practice,本阶修习,Practice
+Cultiway.Check.Inscription,精神海铭刻位,Inscription slots
+Cultiway.Check.Breath,呼吸快慢与守势,Tempo and guard
+Cultiway.Check.Signature,代表招式,Signature
+Cultiway.Check.Riding,坐骑,Mount
 Cultiway.Check.YaoPowerNearlyFull,妖力充盈,Full beast energy
 Cultiway.Check.BodyStabilityAbove,妖躯稳定,Stability
 Cultiway.Check.NoPendingDigestion,精华消化,Digestion
@@ -508,3 +513,42 @@ Cultiway.Profile.PracticeReady,可冲关,Ready
 Cultiway.Profile.PracticeMissing,尚缺灵气 {0:0.#},Energy needed {0:0.#}
 Cultiway.Profile.PracticeWaiting,静候关隘,Awaiting conditions
 Cultiway.Profile.PracticeCosts,{0} · 吐纳受助 {1:0.##},{0} · Training aid {1:0.##}
+
+Cultiway.Society.Magic,法师学院,Academy
+Cultiway.Society.Knight,骑士团,Order
+Cultiway.Society.Role0,成员,Member
+Cultiway.Society.Role1,教习,Tutor
+Cultiway.Society.Role2,首席,Head
+Cultiway.Society.Focus,开创所学,Founding tradition
+Cultiway.Oath.Label,誓言与意志,Oath and resolve
+Cultiway.Oath.Broken,背誓·重修 {0}/6,Atonement {0}/6
+Cultiway.Oath.Loyalty,忠诚,Loyalty
+Cultiway.Oath.Protect,守护,Protection
+Cultiway.Oath.Courage,无畏,Courage
+Cultiway.Oath.Avenge,复仇,Vengeance
+Cultiway.Oath.Conquer,征服,Conquest
+Cultiway.Check.Core,核心模型,Core model
+Cultiway.Check.Armament,兵器积累,Weapon practice
+Cultiway.Check.Trial,试稿·见效与出手,Trial results and casts
+Cultiway.Society.Vocation,兼修方向,Combined practice
+Cultiway.Society.VocationName,{0}·{1},{0} · {1}
+Cultiway.Study.Depth0,见闻,Heard
+Cultiway.Study.Depth1,理解,Understood
+Cultiway.Study.Depth2,掌握,Learned
+Cultiway.Study.Depth3,熟练,Practiced
+Cultiway.Study.Depth4,铭刻,Imprinted
+Cultiway.Study.Depth5,精通,Mastered
+Cultiway.Study.Depth6,创新,Innovated
+Cultiway.Inspect.Depth,所学,Mastery
+Cultiway.Inspect.Outcomes,见效 / 出手,Results / casts
+Cultiway.Inspect.Slots,铭刻位,Pins
+Cultiway.Inspect.Pin,固定铭刻,Pin
+Cultiway.Inspect.Unpin,恢复自动,Auto
+Cultiway.Society.Branch,分支与声望,Chapter standing
+Cultiway.Oath.Honor,荣誉,Honor
+Cultiway.Oath.Justice,公正,Justice
+Cultiway.Oath.Debt,赎罪与信任,Restitution
+Cultiway.Oath.Balance,{0} · 待偿 {1} · 已偿 {2},{0} · Owed {1} · Repaid {2}
+Cultiway.Oath.Fallen,堕落,Fallen
+Cultiway.Oath.Clear,已恢复,Restored
+Cultiway.Oath.Owing,待修复,Unresolved

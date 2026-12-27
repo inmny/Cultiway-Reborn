@@ -51,7 +51,7 @@ internal sealed partial class WorldSpellCast
         else if (motion == OutletMotion.Inner) point = Foot + Vector3.forward * (.48f * BodyHeight);
         else if (Local == null && caster != null)
             point = SpatialActorPose.Hand(caster, axis, BodyHeight * .48f);
-        else point = Foot + (Vector3)axis * .32f + Vector3.forward * (.48f * BodyHeight);
+        else point = Foot + (LocalCaster?.SupportOffset ?? default) + (Vector3)axis * .32f + Vector3.forward * (.48f * BodyHeight);
         float scale = Mathf.Clamp(Mathf.Sqrt(part.Frame.DetailScale), .74f, 1.36f);
         return new(InkPose.Project(point), axis, Vector2.Perpendicular(axis), 0, phase, scale, brush.Seed, motion: motion);
     }

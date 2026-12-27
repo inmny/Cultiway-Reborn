@@ -39,6 +39,8 @@ internal static class KnightTechniqueChains
     {
         /// <summary>正在跟踪的施放、底招和那一刻的真实兵器。</summary>
         internal long Cast;
+        internal Actor Performer;
+        internal string LocalVariant;
         internal KnightTechniqueAsset Technique;
         internal Item Weapon;
         /// <summary>起手脚点、出手方向和收势时确认的步法方向。</summary>
@@ -146,7 +148,9 @@ internal static class KnightTechniqueChains
             return;
         }
         var state = opportunities.GetValue(actor.data, static _ => new Opportunity());
+        CloseObservation(state);
         state.Cast = fact.CastId;
+        state.Performer = actor;
         state.Technique = technique;
         state.Weapon = actor.getWeapon();
         state.Start = actor.current_position;
@@ -203,9 +207,31 @@ internal static class KnightTechniqueChains
         Finish(actor, state, fact.WorldTime);
     }
 
+    private const Result Decisive = Result.Guard | Result.Hit | Result.Stagger | Result.Moved | Result.Arrived;
+
+    /// <summary>下一次出手封存前一招。等迟到的弹道回执，未见效的后招也进入分母。</summary>
+    private static void CloseObservation(Opportunity state)
+    {
+        if (state.Technique == null || state.Performer?.isAlive() != true || !state.Performer.TryGetExtend(out var owner)) return;
+        if (state.Cancelled) Lineage.Depart(state.Performer);
+        else if ((state.Results & Decisive) == 0) Lineage.Stroke(owner, state.Technique, 0);
+    }
+
     /// <summary>一个结果可影响几个目标。保留少量实际对象，供追击或换敌时使用。</summary>
     private static void Confirm(Opportunity state, Result result, long target, double time)
     {
+        const Result decisive = Decisive;
+        if ((state.Results & decisive) == 0 && (result & decisive) != 0 &&
+            state.Performer?.isAlive() == true && state.Performer.TryGetExtend(out var owner) && state.Technique != null)
+        {
+            if ((result & Result.Guard) != 0 && owner.HasCultisys<Knight>())
+                owner.GetCultisys<Knight>().oath.Witness(Commitment.Duty.Protect);
+            Experience.Confirm(owner, state.Technique);
+            Lineage.Stroke(owner, state.Technique, (int)(result & decisive));
+            if (state.LocalVariant != null && state.Performer.getWeaponAsset() is { } weapon &&
+                ReferenceEquals(state.Performer.getWeapon(), state.Weapon))
+                SkillStudy.NotifyKnightPractice(owner, state.Technique, weapon.group_id, SpellV4Creations.Find(state.LocalVariant));
+        }
         state.Results |= result;
         state.ResultAt = Math.Max(state.ResultAt, time);
         if (target <= 0) return;
@@ -552,6 +578,7 @@ internal static class KnightTechniqueChains
             {
                 if (target.Distance < use.Min || target.Distance > range + (linked ? .50f : .10f)) continue;
                 float score = Score(actor, state, target, near, use, linked) + (choice.Variant ? .09f : 0f);
+                if (linked && score > 0) score += Lineage.Prefer(caster, state.Technique.id, (int)state.Results, choice.Technique.id);
                 if (score <= 0f) continue;
                 // 只在原来合法的候选中调权。受压时向空侧脱身，敌人真失衡时争取追击。
                 if (balance < .45f && use.Motion is KnightManeuver.Withdraw or KnightManeuver.Guard or
@@ -652,7 +679,10 @@ internal static class KnightTechniqueChains
             state.Links = linked ? state.Links + 1 : 0;
             linked = false;
             state.Weapon = actor.getWeapon();
+            CloseObservation(state);
             state.Technique = Resolve(handle.EntryId);
+            state.Performer = actor;
+            state.LocalVariant = handle.EntryId;
             state.Finish = double.PositiveInfinity;
             state.Start = from;
             state.Travel = ((Vector2)target.Foot - from).normalized;
@@ -717,6 +747,7 @@ internal static class KnightTechniqueChains
                 var use = technique.ActiveUse.Maneuver;
                 if (current.Distance < use.Min || current.Distance > use.Range) continue;
                 float score = Score(actor, state, current, near, use, true, target.Opponent != null && target.Opponent != body);
+                if (score > 0) score += Lineage.Prefer(actor.GetExtend(), state.Technique.id, (int)state.Results, technique.id);
                 if (score <= best) continue;
                 best = score;
                 selected = action.Candidate;

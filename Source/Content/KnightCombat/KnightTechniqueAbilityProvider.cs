@@ -89,7 +89,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueAccessService.TryResolveCurrentWeapon(caster, technique, out _, out _) ||
-            !KnightTechniqueRuntimeService.CanAct(caster, anticipating))
+            Concord.Holding(caster.Base) || !KnightTechniqueRuntimeService.CanAct(caster, anticipating))
         {
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }
@@ -168,6 +168,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             (profile.UseCondition?.Invoke(context) ?? true) == false ||
             profile.ResolveAiWeight == null) return 0;
         int weight = profile.ResolveAiWeight(context);
+        if (weight > 0 && caster.TryGetComponent(out Knight fighter) && Experience.Familiar(fighter, technique)) weight++;
         return Mathf.Clamp(weight > 0 && Variant(handle) != null ? weight + 1 : weight, 0, 10);
     }
 
@@ -280,7 +281,17 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             : UseConstruction(context, construction, origin, payment, container.Id, variant);
         if (!started) return false;
         if (!payment.IsCommitted) payment.Commit();
-        SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
+        if (caster.HasCultisys<Knight>())
+        {
+            ref var fighter = ref caster.GetCultisys<Knight>();
+            fighter.practice.Record(fighter.level, 1);
+            fighter.breath.Exercise(technique);
+            if (variant?.Design.Follow != null) VigorArt.Show(caster.Base, Vigor.Use.Aspect, .8f);
+            else if (fighter.level >= 3) VigorArt.Show(caster.Base, Vigor.Use.Edge, .48f);
+        }
+        SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container),
+            technique.Cooldown * (caster.TryGetComponent(out Knight trained) ? PersonalCore.Tempo(trained, technique) : 1f)
+            * (1 - Armament.Read(caster.Base, Armament.Form) * .0015f));
         // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。
         var receipt = target.RuntimeData;
         receipt.Origin = origin;
@@ -424,7 +435,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
                 caster.Base,
                 target,
                 requestedTarget.AttackKingdom)) return false;
-        if (target?.isActor() == true && target != caster.Base && target.a.isFlying()) return false;
+        if (target?.isActor() == true && target != caster.Base && target.a.isFlying() && !RidingSystem.HasSeat(caster.Base)) return false;
         Vector3 position = target?.GetSimPos() ?? requestedTarget.Position;
         var normalized = new ActiveAbilityTarget(
             target,

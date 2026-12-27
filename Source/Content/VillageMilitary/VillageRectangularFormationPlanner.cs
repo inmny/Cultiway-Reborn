@@ -11,6 +11,10 @@ public static class VillageRectangularFormationPlanner
     /// <summary>横纵格点间隔均为两个地图地块。</summary>
     public const int Spacing = 2;
 
+    /// <summary>保持原有槽位和朝向，按同一队伍所需的步距展开。</summary>
+    public static Vector2Int Project(Vector2Int offset, Vector2 heading, int pitch) =>
+        Orient(Vector2Int.RoundToInt((Vector2)offset * (Math.Max(Spacing, pitch) / (float)Spacing)), heading);
+
     /// <summary>编制中的普通成员矩形列数，不随日常伤亡变化。</summary>
     /// <param name="policy">当前小队编制。</param>
     public static int Columns(VillageDutyPolicy policy) => policy.FormationColumns > 0

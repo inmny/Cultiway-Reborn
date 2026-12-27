@@ -146,7 +146,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             requiresConfirmation: true);
         Set(StudySectScripture, ActorTasks.StudySectScripture,
             "ui/icons/iconBooks", ControlledTaskCategory.Research, 0,
-            evaluate: actor => AvailableWhen(actor, SectScriptureStudyPlanner.CanPlan(actor),
+            evaluate: actor => AvailableWhen(actor, StudySelection.Available(actor),
                 "Cultiway.ControlledTask.Reason.CannotStudySectScripture"),
             requiresConfirmation: true, configurator: new StudySelection());
         Set(DoSectChore, ActorTasks.DoSectChore,

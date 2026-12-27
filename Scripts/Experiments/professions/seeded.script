@@ -1,0 +1,17 @@
+    // 与原档对照。仅在观察前补充启动条件，不调用城市工程、任免、交割、历史或航行命令。
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+    foreach(var village in cities)
+    {
+        var founder=village.units.First(a=>a.isAlive()&&a.isAdult()&&!a.isBaby()&&a.kingdom==village.kingdom);
+        Rank(founder,7,-1);Equip(founder,"white_staff");
+        var scholar=founder.GetExtend();
+        Learn(scholar,"v4.fireball");
+        Material(scholar,"亚麻",ItemShapes.Silk,new MaterialLot{
+            Units=92,Form="Whole",Structure=MaterialStructure.Fibre,Rank=3,Part="sample"});
+        var spot=map.tiles_list.First(t=>t.zone?.city==village&&!t.hasBuilding()&&t.Type.ground);
+        if(village.getRandomStockpile()==null) map.buildings.addBuilding("stockpile",spot,pCheckForBuild:false);
+    }
+    map.buildings.checkContainer();await Play(2);
+    foreach(var village in cities)
+        foreach(var res in new[]{"wood","stone","wheat"})village.addResourcesToRandomStockpile(res,60);
+    //__YEARS__

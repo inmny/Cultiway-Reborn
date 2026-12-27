@@ -178,13 +178,13 @@ internal sealed partial class BookPage : JournalSpread
         }
         else if (mode == Mode.Library)
         {
-            if (actor.sect is { } sect && !sect.isRekt())
-                foreach (var book in sect.Scriptures.Shelf(kind).Reverse())
-                {
-                    var pages = Volume.Contents(book).Where(p => Topic(p) != null).ToArray();
-                    if (pages.Length > 0 && (Match(book.data.name) || Match(book.data.author_name) || pages.Any(Visible)))
-                        visible.Add(new Row(book.data.name, pages, book));
-                }
+            foreach (var book in StudySelection.Shelves(person, kind))
+            {
+                var pages = Volume.Contents(book).Where(p => Topic(p) != null).ToArray();
+                if (pages.Any(p => kind == null || p.Kind == kind) &&
+                    (Match(book.data.name) || Match(book.data.author_name) || pages.Any(Visible)))
+                    visible.Add(new Row(book.data.name, pages, book));
+            }
         }
         else
         {
@@ -265,11 +265,14 @@ internal sealed partial class BookPage : JournalSpread
         title.text = row?.Title ?? Text("Empty");
         nameField.gameObject.SetActive(mode == Mode.Compose && Controlled);
         byline.gameObject.SetActive(!nameField.gameObject.activeSelf);
-        byline.text = mode == Mode.Library && row != null ? Format("Author", row.Book.data.author_name, actor.sect.name) :
+        byline.text = mode == Mode.Library && row != null ? Format("Author", row.Book.data.author_name,
+            StudySelection.Local(person, row.Book) ? person.city.name : actor.sect?.name) :
             mode == Mode.Compose ? Format("Draft", draft.Count, Limit) : Text("StudyNotes");
         var edition = Volume.Printing(row?.Book);
         var version = KnowledgeRegistry.Find(page?.Key);
         DisplayText(row, page, edition, version);
+        if (page != null && PathOf(page) != nameof(Components.Xian) && byline.gameObject.activeSelf)
+            byline.text = Depth(actor, page) + " · " + byline.text;
         bool writing = mode == Mode.Compose;
         trail.Button.gameObject.SetActive(!writing && version != null);
         trail.Button.GetComponent<UiBoundPress>().Bind(row);
@@ -303,13 +306,13 @@ internal sealed partial class BookPage : JournalSpread
         secondary.Button.GetComponent<UiBoundPress>().Bind(row);
         notice.text = !Controlled ? Text("Observe") : missing ?? "";
         if (Controlled && mode == Mode.Library && row != null)
-            notice.text = ready ? Format("Price", SectScripturePolicy.GetReadCost(person, row.Book)) :
+            notice.text = ready ? StudySelection.Price(person, row.Book) :
                 !row.Book.isReadyToBeRead() ? Text("Busy") :
                 SectScriptureStudyPlanner.GetStudyScore(person, actor, actor.sect, row.Book) <= 0 ? Text("Known") : Text("Restricted");
         if (Controlled && writing) notice.text = draft.Count == 0 ? Text("ComposeHelp") : draftLead;
         if (Controlled && edition != null && ready)
             notice.text = Format("Delta", Editions.Remaining(actor, row.Book).Count(), row.Chapters.Length,
-                SectScripturePolicy.GetReadCost(person, row.Book));
+                StudySelection.Cost(person, row.Book));
         if (Controlled && writing && studying && !editing)
             notice.text = Format("Working", project.Title);
         if (editing) notice.text = Format("Summary", draft.Take(originals.Length).Where((key, i) => key != originals[i].Key).Count(),

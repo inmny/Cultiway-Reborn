@@ -1,0 +1,27 @@
+    var passage=map.buildings.addBuilding("statue",Tile(86,42));
+    var sandbox=Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+    string test=(string)AccessTools.Field(worlds.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
+    long id=(long)Call(worlds,"CreateFromWorld",test,32,32,null,sandbox,0L);
+    var space=Call(worlds,"Get",id);
+    Check((bool)Call(worlds,"TrySetEntrance",id,passage),"洞天入口");
+    var time=Read(space,"Clock");
+    Call(time,"SetPaused",true);
+    var grid=Read(space,"Grid");
+    var tileType=asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+    for(int x=3;x<29;x++) for(int y=6;y<26;y++)
+        Call(grid,"SetTile",y*32+x,Activator.CreateInstance(tileType,new object[]{"soil_low","grass_low"}));
+    Call(space,"PublishTerrain");
+    var visits=(IDictionary)Read(worlds,"visitors");
+    var motion=asm.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+    var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent" && m.GetParameters().Length==1).MakeGenericMethod(motion);
+    var put=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent" && m.IsGenericMethod && m.GetParameters().Length==1).MakeGenericMethod(motion);
+    void Join(Actor who,int start)
+    {
+        Check((bool)Call(worlds,"TryEnter",id,who),"入场失败 "+who.getName());
+        Entity e=(Entity)Read(visits[who.id],"Local");
+        e.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",start);
+        object[] values={null};
+        get.Invoke(e,values);
+        AccessTools.Field(motion,"CurrentTileIndex").SetValue(values[0],start);
+        put.Invoke(e,values);
+    }

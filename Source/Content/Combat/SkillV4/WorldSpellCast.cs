@@ -219,7 +219,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>借用基础术的载体可以接收本次投射的真实结果和退场通知。</summary>
     internal bool IsReaction;
     internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
+    /// <summary>区分准备中断与真实离手后的落空。</summary>
+    internal bool ReleasedForStudy;
     internal Action OnEnded { get; set; }
+    /// <summary>需要持续供能的来源按本场经过时间付费。</summary>
+    internal Func<float, bool> Sustain;
     /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
     internal Func<bool> HasPrepaidSource { get; set; }
     /// <summary>施放结束时归还尚未消耗的纸张。</summary>
@@ -339,6 +343,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null,
         string scopeAbility = null, string scopeFollow = null, float arrangementRange = 0f)
     {
+        recipe = Preparation.Adjust(recipe, order.RuntimeData.PreparationDelta);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
         var scopedOrder = order;
         if (order.WorldScope is { } scope && scopeFollow != null)
@@ -473,7 +478,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     protected override void Advance(float elapsed)
     {
-        if (order.WorldScope?.IsValid() == false || detached && !firstWaveReleased && HasPrepaidSource?.Invoke() == false)
+        if (Sustain?.Invoke(elapsed) == false || order.WorldScope?.IsValid() == false || detached && !firstWaveReleased && HasPrepaidSource?.Invoke() == false)
         {
             Cancel();
             return;
@@ -706,7 +711,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             {
                 movingOutlet = mount;
                 var aim = new CastAim(mount, step.Aim, step.Forward, step.TargetId);
-                part.MoveOrigin(part.Recipe.Origin(aim, step.Aim), step.Forward, step.Aim, step.TargetId);
+                part.MoveOrigin(part.Recipe.Origin(aim.InWorld(this), step.Aim), step.Forward, step.Aim, step.TargetId);
             }
         }
         else if (part.Recipe.Source == null && ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
@@ -715,7 +720,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             var aim = new CastAim(new Vector3(caster.current_position.x, caster.current_position.y, caster.position_height),
                 part.Step.Aim, part.Recipe.Opening.Seconds > 0f ? part.Step.CastForward : part.Step.Forward, part.Step.TargetId);
-            part.MoveOrigin(part.Recipe.Origin(aim, part.Step.Aim), aim.Forward);
+            part.MoveOrigin(part.Recipe.Origin(aim.InWorld(this), part.Step.Aim), aim.Forward);
         }
     }
 

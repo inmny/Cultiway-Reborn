@@ -1,6 +1,10 @@
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.Content.VillageDuties;
+using System.Linq;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.VillageMilitary;
+using Cultiway.Utils.Extension;
 using HarmonyLib;
 
 namespace Cultiway.Content.Patch;
@@ -28,6 +32,34 @@ internal static class PatchVillageDutyInfo
         if (city == null) return;
         var row = __instance.showStatRow("Cultiway.Village.Title", WindowVillageDuties.T("Open"), pIconPath: "iconArmy");
         row.on_click_value = () => WindowVillageDuties.Open(city);
+        var works = VillageMilitaryService.FindCachedState(city.id)?.Industry;
+        if (works == null) return;
+        if (works.Tower>0 && World.world.buildings.get(works.Tower)?.isNormal()==true)
+        {
+            string state = works.Wear>=60 ? "Broken" : works.Store==0 ? "Stopped" : "Charge";
+            __instance.showStatRow("Cultiway.Village.Works",WindowVillageDuties.F(state,works.Store,works.Products),pIconPath:"iconVillages");
+        }
+        foreach (var art in works.Arts.OrderByDescending(a=>a.Work==works.Etching)
+                     .ThenByDescending(a=>a.Last).Take(3))
+        {
+            if (!SpellV4Catalog.TryGet(art.Work,out var spell)) continue;
+            string progress = art.Keepers==0 && art.Book>0 ? "Archived" :
+                art.Lost ? art.Trials>0 ? "Testing" : "Missing" : art.Uncertain && art.Keepers==0 ? "UnknownCraft" :
+                art.Returns>0 ? "Recovered" : art.Equipped ? "Equipped" : "Known";
+            __instance.showStatRow("Cultiway.Village.Tradition",spell.Label.Localize()+" · "+WindowVillageDuties.T(progress));
+        }
+        if (works.Room<=0) return;
+        var worlds = ModClass.I.SubWorldManager;
+        var space = worlds.Worlds.FirstOrDefault(w=>w.InstanceId==works.Room);
+        if (space?.Port is not { } port || port.Owner!=city.kingdom?.id) return;
+        var flight = __instance.showStatRow("Cultiway.Village.Haven",
+            WindowVillageDuties.F(port.Moving ? "Aloft" : "Docked",port.Fuel,port.Left+port.Right),pIconPath:"iconBoat");
+        flight.on_click_value = () =>
+        {
+            if (worlds!=ModClass.I.SubWorldManager || !worlds.Worlds.Contains(space)) return;
+            ScrollWindow.hideAllEvent(false);
+            worlds.Focus(space.InstanceId);
+        };
     }
 
     /// <summary>原版军队页面回到所属村庄的唯一军队编制。</summary>

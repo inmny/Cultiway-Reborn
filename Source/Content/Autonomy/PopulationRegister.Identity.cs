@@ -34,6 +34,8 @@ internal static partial class PopulationRegister
         public uint Seed;
         /// <summary>已投入的教育月数、修行实收与伤势。</summary>
         public int Study, Wounds;
+        /// <summary>只给候选人记所学。旧档的净灵课程没有职业标记。</summary>
+        public string Discipline;
         /// <summary>地面控制结束时刻、下一笔毒伤和剩余次数。真实时间跨帧、跨存档保留。</summary>
         public double SlowedUntil, PoisonDue;
         public int PoisonTicks, PoisonDamage;
@@ -226,7 +228,20 @@ internal static partial class PopulationRegister
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
-        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan, person.Study >= 6);
+        if (person.Discipline != null && person.Study >= 6)
+        {
+            var owner = member.GetExtend();
+            if (person.Discipline == nameof(Magic))
+            {
+                if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(Affinity(person.Seed)));
+                Cultisyses.TryAcquireMagic(owner);
+            }
+            if (person.Discipline == nameof(Knight)) Cultisyses.AwakenKnight(owner);
+            if (Knowledge.Scholarship.RankIn(owner, person.Discipline) == 0)
+                Knowledge.Scholarship.Credit(owner, person.Discipline, person.Study);
+            owner.MarkCultiwayStatsDirty();
+        }
+        else if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan, person.Study >= 6);
         else if (!restored && person.Seed % 2048 == 0) GrantGift(member, person.Seed);
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。

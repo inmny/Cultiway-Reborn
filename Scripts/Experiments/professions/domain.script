@@ -1,0 +1,48 @@
+    Plain(41,34);
+    var mage=Person("希尔",38,34);
+    var owner=mage.GetExtend();
+    Rank(mage,8,-1);Equip(mage,"white_staff");
+    var targets=new List<Actor>();
+    foreach(var pt in new[]{(41,34),(42,36),(43,33),(40,32),(39,36)})
+    {
+        var enemy=Person("围攻者",pt.Item1,pt.Item2,"orc");
+        enemy.addAggro(mage); mage.addAggro(enemy);
+        Freeze(enemy);
+        targets.Add(enemy);
+    }
+    Freeze(mage);
+    var frost=Learn(owner,"v4.frost_bank");
+    var lane=Learn(owner,"v4.lightning_lane");
+    var pool=Learn(owner,"v4.poison_pool");
+    Aim(39.5f,34.2f,8.8f);
+    Clean();
+    await Frames(9);
+    var chosen=new List<string>();
+    Begin();
+    foreach(var shot in new[]{(frost,SpellEventKind.StatusApplied,"寒涡","霜面从脚下铺开，覆盖范围内判定迟滞"),
+        (lane,SpellEventKind.Damage,"雷径","沿施术方向分段落雷，逐次结算命中"),
+        (pool,SpellEventKind.StatusApplied,"毒沼","毒雾以踏入区域的人物为目标")})
+    {
+        int count=4+chosen.Count*3;
+        Observed(owner,shot.Item1,shot.Item2,count);
+        var profile=MagicSpellProfile.ResolveReadOnly(shot.Item1);
+        Check(owner.GetCultisys<Magic>().core==profile.FamilySignature,"核心选取失败 "+shot.Item3);
+        var key=profile.FamilySignature;
+        chosen.Add(key);
+        mage.setMana(mage.getMaxMana());
+        int before=mage.getMana();
+        Check((bool)Invoke("Domains","Open",owner,targets[0]),"未能展开 "+shot.Item3+" "+before);
+        int start=mage.getMana();
+        Mark(shot.Item3+"领域","固定同一机位和对手 · 预设核心经历，起手扣除 "+(before-start)+" 魔力");
+        await Play(1.55);
+        Mark("持续供能",shot.Item4+" · 当前魔力 "+mage.getMana());
+        await Play(3.2);
+        Check(start<before && mage.getMana()<start,"未支付维持消耗");
+    }
+    mage.setMana(mage.getMaxMana());
+    Check((bool)Invoke("Domains","Open",owner,targets[0]),"断供前未展开");
+    Mark("断供测试","同一施术者再次展开领域");
+    await Play(.95);
+    mage.setMana(0);
+    Mark("魔力耗尽","脚本清空魔力，下一次付费失败后结束领域");
+    await Play(1.85);

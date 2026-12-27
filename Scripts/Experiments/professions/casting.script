@@ -1,0 +1,40 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=6,knightRank=4;
+        //__SADDLE__
+        Equip(rider,"white_staff");
+        var spell=Learn(owner,"v4.fireball");
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Check(Component(owner.E,"Riding")!=null,"没有上马");
+        rider.attack_timer=999;
+        await RunFor(.8);
+        var opponent=Person("敌兵",90,42,"orc");
+        opponent.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+        Freeze(opponent);
+        opponent.setHealth(opponent.getMaxHealth());
+        var moves=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner,moves);
+        var shot=moves.Single(h=>h.Source==spell);
+        var aim=new ActiveAbilityTarget(null,opponent.current_position);
+        int hp=opponent.getHealth();
+        rider.setMana(rider.getMaxMana());rider.attack_timer=999;
+        int mana=rider.getMana();
+        track=2.9f;zoom=3.9f;
+        await Pause(.4);
+        Begin();
+        Mark("鞍上施法","预置兼修者和固定对手 · 从实际所学选取火球术");
+        await Pause(1.7);
+        Check(ActiveAbilityService.TryUse(owner,shot,aim,ActiveAbilityUseOrigin.Script),"施法被拒");
+        Mark("抬手出招","法术从身体所在高度发出 · 目标仍在地面");
+        await RunFor(3.9);
+        int lost=hp-opponent.getHealth();
+        var result=owner.E.GetRelation<MagicSpellKnowledgeRelation,Entity>(spell);
+        Mark("法术命中","魔力减少 "+(mana-rider.getMana())+" · 对手损失 "+lost+" 生命");
+        Check(lost>0 && result.Effective>0 && Component(owner.E,"Riding")!=null,"法术或坐骑未通过 "+lost+" "+result.Effective);
+        await Pause(2.1);
+    }
+    finally {realm.SetValue(oldRealm);}

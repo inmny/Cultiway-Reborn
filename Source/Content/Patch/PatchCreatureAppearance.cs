@@ -43,6 +43,7 @@ public static class PatchCreatureAppearance
                 data.main_sprite_colored[i], data.main_sprites[i]);
             if (sampling) ActorProjection.Observe(actor, data, i);
         }
+        MountedArt.Main(__instance);
     }
 
     /// <summary>装备及器官共用最终合成入口，不在绘制中创建身体或改变穿戴。</summary>

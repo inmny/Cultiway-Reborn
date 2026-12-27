@@ -1,0 +1,116 @@
+    // 门前与出口的站位由脚本设置，分批进出、存档恢复、座位和身份走正式入口。
+    Plain(86,42);
+    var sandbox=Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+    string test=(string)AccessTools.Field(worlds.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
+    var gates=new List<long>();
+    for(int n=0;n<2;n++)
+    {
+        long id=(long)Call(worlds,"CreateFromWorld",test,32,32,null,sandbox,0L);
+        var door=map.buildings.addBuilding("statue",Tile(84+4*n,42),pCheckForBuild:false);
+        Check((bool)Call(worlds,"TrySetEntrance",id,door),"入口 "+n);
+        gates.Add(id);
+    }
+    object Area(long id)=>Call(worlds,"Get",id);
+    object Clock(long id)=>Read(Area(id),"Clock");
+    var teams=new List<long[]>();
+    for(int n=0;n<6;n++)
+    {
+        var driver=Person("领队",86,42);
+        var beast=Person("坐骑",86,43,__SPECIES__);
+        var guest=Person("同行",86,41);
+        Rank(driver,-1,6);Rank(beast,-1,-1);Rank(guest,-1,-1);
+        beast.setKingdom(driver.kingdom);guest.setKingdom(driver.kingdom);
+        Check(YaoAwakeningService.TryAwakenByRain(beast.GetExtend()),"启灵");
+        beast.updateStats();beast.clearAttackTarget();driver.clearAttackTarget();
+        Check((bool)Invoke("YaoBeasts.SpiritBond","TryBind",driver,beast),"结伴 "+n);
+        for(int k=0;k<2;k++)Invoke("RidingSystem","Fed",driver,beast);
+        Check((bool)Invoke("Artifacts.ArtifactVehicleService","TryBoard",driver,guest),"副座 "+n);
+        teams.Add(new[]{driver.id,beast.id,guest.id});
+    }
+    var movement=asm.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+    var fetch=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent" && m.GetParameters().Length==1).MakeGenericMethod(movement);
+    var put=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent" && m.IsGenericMethod && m.GetParameters().Length==1).MakeGenericMethod(movement);
+    Actor Unit(long who)=>World.world.units.get(who);
+    void AtExit(long id,long who)
+    {
+        var visitor=((IDictionary)Read(worlds,"visitors"))[who];
+        Entity e=(Entity)Read(visitor,"Local");
+        object[] values={null};fetch.Invoke(e,values);
+        int tile=16*32+30;
+        e.GetComponent<Position>().value=(Vector3)Call(Area(id),"GetTileCenter",tile);
+        AccessTools.Field(movement,"CurrentTileIndex").SetValue(values[0],tile);
+        put.Invoke(e,values);
+    }
+    void CheckSeats(int turn)
+    {
+        for(int i=0;i<teams.Count;i++)
+        {
+            var t=teams[i];
+            for(int j=0;j<2;j++)
+            {
+                var area=Area(gates[j]);
+                var here=j==((i+turn)%2);
+                Check((bool)Invoke("LocalRides","Read",area,t[0],null)==here &&
+                    (bool)Invoke("LocalRides","Passenger",area,t[2],Vector3.zero)==here,"归属错误 "+turn+" "+i+" "+j);
+            }
+            Check(Component(Unit(t[0]).GetExtend().E,"Riding")==null,"主图重复上座");
+        }
+    }
+    Config.setWorldSpeed("x5",false);
+    for(int turn=0;turn<20;turn++)
+    {
+        for(int i=0;i<teams.Count;i++)
+        {
+            var t=teams[i];
+            long id=gates[(i+turn)%2];
+            for(int k=0;k<3;k++)
+            {
+                var a=Unit(t[(turn+k)%3]);
+                Stand(a,86,42);
+                if(!(bool)Call(worlds,"TryEnter",id,a))
+                {
+                    var destination=Area(id);
+                    var entrance=destination==null?null:World.world.buildings.get((long)Read(destination,"EntranceId"));
+                    Check(false,"进入失败 "+turn+" "+i+" "+k+" alive "+a.isAlive()+" tile "+a.current_tile.x+" / "+a.current_tile.y+" away "+Call(worlds,"IsAway",a)+" 门 "+entrance?.current_tile?.x+" usable "+entrance?.isUsable()+" inside "+Call(a,"isInsideSomething")+" 离界 "+Read(destination,"Evacuating"));
+                }
+            }
+        }
+        Call(Clock(gates[0]),"SetPaused",true);
+        Call(Clock(gates[1]),"SetPaused",false);
+        double start=(double)Read(Clock(gates[0]),"LocalTime");
+        await Play(.45);
+        Check((double)Read(Clock(gates[0]),"LocalTime")==start,"暂停世界越步");
+        Call(Clock(gates[0]),"SetPaused",false);
+        await Play(.65);
+        CheckSeats(turn);
+        if(turn==2)
+        {
+            await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+            string slot=Path.Combine(@"__FOLDER__","ride-save");
+            SaveManager.saveWorldToDirectory(slot);
+            await Load(slot);
+            worlds=AccessTools.Property(typeof(Cultiway.ModClass),"SubWorldManager").GetValue(Cultiway.ModClass.I);
+            Config.setWorldSpeed("x5",false);
+            await Play(1.2);
+            CheckSeats(turn);
+            Mark("读档","两个世界均恢复原乘员");
+        }
+        for(int i=0;i<teams.Count;i++)
+        {
+            var t=teams[i];
+            long id=gates[(i+turn)%2];
+            for(int k=0;k<3;k++)
+            {
+                long who=t[(turn+k)%3];
+                AtExit(id,who);
+                Check((bool)Call(worlds,"TryLeave",who),"离开失败 "+turn+" "+i+" "+k);
+            }
+            Check(!(bool)Invoke("LocalRides","Read",Area(id),t[0],null) &&
+                !(bool)Invoke("LocalRides","Passenger",Area(id),t[2],Vector3.zero),"旧座位残留");
+        }
+        await Play(.65);
+        foreach(var t in teams)
+            Check(Component(Unit(t[0]).GetExtend().E,"Riding")!=null &&
+                Component(Unit(t[2]).GetExtend().E,"Components.ArtifactVehiclePassenger")!=null,"主图恢复 "+turn+" "+t[0]);
+    }
+    Mark("跨界","六组三人 · 双世界交替往返二十轮");

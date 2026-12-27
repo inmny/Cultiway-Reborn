@@ -1,0 +1,46 @@
+    //__LAB__
+    var home=map.tiles_list.First(t=>t.zone_city==town && t.x>=16 && t.y>=10 && t.x<110 && t.y<116 && t.Type.ground&&!t.hasBuilding());
+    int x=home.x,y=home.y;
+    var mage=Fighter("执令",x,y,-1,9);
+    var enemy=Foe(x+5,y);
+    var assistants=new List<Actor>();
+    for(int i=0;i<4;i++)
+    {
+        var a=Fighter("接力者",x-2-i%2,y+i*2-3,-1,6);
+        a.setKingdom(town.kingdom);Freeze(a);assistants.Add(a);
+    }
+    mage.setKingdom(town.kingdom);mage.joinCity(town);Freeze(mage);
+    enemy.addAggro(mage);enemy.setAttackTarget(mage);
+    var formation=VillageMilitaryService.Get(town);
+    formation.NextUpdate=map.getCurWorldTime()+60;
+    string art="v4.lightning_lane";
+    Learn(mage.GetExtend(),art);
+    centre=new Vector2(x+2,y+.8f);lens=6.95f;
+    await Still(.48);Begin();
+    int mana=mage.getMana();
+    Check(Invoke("Concord","Start",mage,enemy,art)==null&&mage.getMana()==mana,"禁令未生效");
+    mage.data.get("cw.concord.refused",out string refused,"");
+    Check(refused==art,"不属于险术 "+refused);
+    Mark("城内受限","四人合施雷脉触及规模限制 · 无军籍的发起者被拒，未扣魔力");
+    await Still(2.1);
+    Call(mage,"setProfession",UnitProfession.Warrior,true);
+    if(town.army==null)map.armies.newArmy(mage,town);
+    mage.setArmy(town.army);
+    var squad=new VillageSquad{Id=formation.NextId++};
+    var battalion=new VillageBattalion{Id=formation.NextId++,Commander=mage.id};
+    squad.BattalionId=battalion.Id;
+    formation.Battalions.Add(battalion);formation.Squads.Add(squad);
+    squad.Members.Add(mage.id,0);squad.Commander=mage.id;formation.Memberships[mage.id]=squad;
+    mage.setMana(mage.getMaxMana());mage.addAggro(enemy);mage.setAttackTarget(enemy);
+    var plan=Invoke("Concord","Start",mage,enemy,art);
+    Check(plan!=null && (bool)Read(plan,"Restricted"),"授权失败");
+    Mark("编入军队","脚本安排军籍与阵位 · 同一术式按五个节拍引导");
+    await RunFor(.71);
+    var group=(IList)Read(plan,"team");
+    var departing=(Actor)group[1];
+    Reset(departing,x-14,y);
+    Mark("候补接续","脚本撤出一人 · 剩余候补按距离补位并支付后续费用");
+    await RunFor(2.43);
+    Mark("雷脉释放","五拍实际送达 "+Read(plan,"Delivered")+" 份 · 补位 "+Read(plan,"Substitutions")+" 次");
+    await RunFor(3.42);
+    Check((int)Read(plan,"Released")==1 && (int)Read(plan,"Substitutions")==1,"合施 "+Read(plan,"Result")+" "+Read(plan,"Substitutions"));

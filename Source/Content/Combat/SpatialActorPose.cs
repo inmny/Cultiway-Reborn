@@ -38,7 +38,7 @@ internal static class SpatialActorPose
     {
         float height = Height(actor);
         Vector3 side = Vector3.Cross(direction, Vector3.forward);
-        return Foot(actor) + direction * extension + side * height * 0.12f +
+        return Foot(actor) + RidingSystem.Offset(actor, height) + direction * extension + side * height * 0.12f +
                Vector3.forward * height * 0.6f;
     }
 }

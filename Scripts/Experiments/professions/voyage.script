@@ -1,0 +1,69 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;
+    realm.SetValue(false);
+    try
+    {
+        int mageRank=-1,knightRank=4;
+        //__SADDLE__
+        Stand(rider,83,42);Stand(beast,84,42);
+        var guest=Person("随行",83,43);
+        guest.setKingdom(rider.kingdom);
+        Rank(guest,-1,-1);
+        object Seat()=>Component(owner.E,"Riding");
+        object Motion()=>Read(Seat(),"Motion");
+        bool OnBoard()=>Component(guest.GetExtend().E,"Components.ArtifactVehiclePassenger")!=null;
+        string State()=>rider.current_position+" "+beast.current_position+" 座位 "+(Seat()!=null)+" "+OnBoard()+
+            " 契约 "+(Bond("Other",rider)!=null)+" 支撑 "+Invoke("RidingSystem","Supported",rider)+" "+Invoke("RidingSystem","Supported",beast)+
+            " 受力 "+Read(rider,"under_forces")+" "+Read(beast,"under_forces");
+        for(int j=32;j<=52;j++)
+        for(int i=88;i<=94;i++) Tile(i,j).setTileTypes(TileLibrary.shallow_waters,null);
+        zoom=4.3f;rise=1.35f;track=.1f;
+        await Pause(.4);Begin();
+        Mark("结伴","预置契约、照料和河道 · 同行者在一旁等候");
+        await Pause(1.1);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Invoke("RidingSystem","Fed",rider,beast);
+        Check(Seat()!=null,"未登乘");
+        rider.stopMovement();
+        await RunFor(.6);
+        Check((bool)Invoke("Artifacts.ArtifactVehicleService","TryBoard",rider,guest),"未登副座 "+Read(Seat(),"Back")+" "+guest.current_position);
+        Mark("一前一后","用同一套载具规则登上副座 · 两人独立跟随背部动作");
+        await RunFor(.5);await Pause(1);
+        Check(OnBoard(),"副座已脱离");
+        var extra=Person("候补",83,43);
+        extra.setKingdom(rider.kingdom);Freeze(extra);
+        Check(!(bool)Invoke("Artifacts.ArtifactVehicleService","TryBoard",rider,extra),"座位已满");
+        rider.cancelAllBeh();rider.moveTo(Tile(101,42));
+        Mark("越过河岸","只指定对岸目的地 · 按承载能力自行腾空或浮渡");
+        double end=map.getCurWorldTime()+12;
+        float peak=0;
+        bool crossed=false;
+        Config.paused=false;
+        await Game.WaitUntil(()=>{
+            Focus();
+            if(Seat()==null || !OnBoard())return true;
+            peak=Mathf.Max(peak,rider.position_height);
+            if(!crossed && rider.current_tile.x>=89 && rider.current_tile.x<=94)
+            {
+                crossed=true;
+                Mark("渡河",(bool)Read(Motion(),"Water")?"贴水浮行":"飞越水面");
+            }
+            if(!rider.is_moving && rider.current_position.x<100)rider.moveTo(Tile(101,42));
+            return rider.current_position.x>=100 || map.getCurWorldTime()>=end;
+        },1200);
+        Config.paused=true;
+        Check(Seat()!=null && OnBoard() && crossed && rider.current_position.x>=99,"渡河异常 "+State());
+        rider.stopMovement();rider.cancelAllBeh();
+        Mark("收势","最高离地 "+peak.ToString("F2")+" 格 · 到岸后停步");
+        Config.paused=false;
+        end=map.getCurWorldTime()+4;
+        await Game.WaitUntil(()=>{Focus();rider.stopMovement();return Seat()==null || map.getCurWorldTime()>=end;},600);
+        Config.paused=true;
+        Check(Seat()!=null && OnBoard() && rider.position_height<.05f,"着陆时异常 "+State());
+        Mark("抵达","落稳后解除契约 · 检查两个座位一并释放");
+        await Pause(1);
+        Bond("Release",rider);await RunFor(.9);
+        Check(!OnBoard() && Seat()==null,"仍然占座");
+        await Pause(1);
+    }
+    finally {realm.SetValue(oldRealm);}

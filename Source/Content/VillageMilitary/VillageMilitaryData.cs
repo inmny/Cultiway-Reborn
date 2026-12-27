@@ -10,6 +10,8 @@ namespace Cultiway.Content.VillageMilitary;
 [Serializable]
 public sealed class VillageMilitaryData
 {
+    /// <summary>首次开工后才保存城内工程与技艺沿革。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] internal Works Industry;
     /// <summary>随本城保存的地界、户籍、驻地和守备关系。</summary>
     public Administration.DistrictMap Districts = new();
     /// <summary>未启用过行政的旧城市不必写入空的辖区表。</summary>

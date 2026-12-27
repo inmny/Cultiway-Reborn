@@ -1,0 +1,48 @@
+    var city=cities.FirstOrDefault(c=>c.hasBookSlots());
+    Check(city!=null,"没有可用的书架");
+    var pair=city.units.Where(a=>a.isAlive()&&!a.isBaby()&&a.kingdom==city.kingdom)
+        .OrderByDescending(a=>a.hasLanguage()&&a.hasCulture()).Take(2).ToArray();
+    var writer=pair[0];var novice=pair[1];
+    Check(writer.hasLanguage()&&writer.hasCulture(),"教习没有语言或文化");novice.setLanguage(writer.language);
+    writer.setName("艾兰");novice.setName("雷恩");
+    foreach(var person in pair)person.setCurrentTilePosition(city.getTile());
+    Rank(writer,5,5);Rank(novice,-1,2);
+    var teacher=writer.GetExtend();var pupil=novice.GetExtend();
+    teacher.GetCultisys<Knight>().breath=new Breathing{Tempo=.7f,Guard=.5f,Exercises=14};
+    pupil.GetCultisys<Knight>().breath=default;
+    Call(Society("Order"),"Visit",teacher);Call(Society("Order"),"Visit",pupil);
+    var sources=((IEnumerable)Invoke("Knowledge.Scholarship","Sources",teacher)).Cast<object>();
+    var page=sources.First(x=>(string)Read(x,"Kind")=="Breath");
+    var pages=Array.CreateInstance(page.GetType(),1);
+    pages.SetValue(page,0);
+    var shelves=((IEnumerable)Invoke("Sects.SectScriptureContributionPlanner","Shelves",writer)).Cast<object>();
+    var shelf=shelves.First(x=>(string)Read(x,"Id")=="city:"+city.id);
+    async Task Library(Actor visitor)
+    {
+        await Show(visitor);
+        AccessTools.Method(typeof(WindowNewCreatureInfo),"VisitChapter").Invoke(null,new object[]{"BookPage",null});
+        await Frames(8);
+        ButtonOf("Library");
+    }
+    await Show(writer);
+    Begin();
+    Mark("兼修教习","预置法师兼骑士 · 未修仙，训练记录为十四次");
+    ButtonOf("Path").onClick.Invoke();await Hold(2.8);await Hide();
+    Check((bool)Invoke("ScriptureWritingService","Store",writer,shelf,pages,"步息与守势",null,null),"入藏失败");
+    var book=city.getBooks().Select(id=>map.books.get(id)).First(b=>b.data.name=="步息与守势");
+    await Library(writer);
+    Check((bool)Invoke("Knowledge.Scholarship","Knows",teacher,page) &&
+        !(bool)Invoke("Sects.StudySelection","CanStudy",writer,book),"作者未认出自己的行法");
+    Mark("著书入藏","《"+book.data.name+"》存入 "+city.name+" 的实物书架");
+    await Hold(3.2);await Hide();
+    await Library(novice);
+    Mark("骑士研读","无宗门的骑士从本城借阅 · 只传节奏和守势");
+    Check((bool)Invoke("Sects.StudySelection","CanStudy",novice,book),"不可研读 "+book.isReadyToBeRead()+" "+city.id+" "+novice.city.id);
+    await Hold(3.2);
+    Check((int)Invoke("Knowledge.Scholarship","Study",novice,book)==1,"研读无结果");
+    var learned=pupil.GetCultisys<Knight>().breath;
+    Check(Math.Abs(learned.Tempo-.7f)<.001 && learned.Exercises==0,"误传训练量");
+    Check(!(bool)Invoke("Sects.StudySelection","CanStudy",novice,book),"重复阅读");
+    ButtonOf("Library").onClick.Invoke();await Frames(4);
+    Mark("学得其法","加速至读毕 · 节律 "+learned.Tempo.ToString("F1")+"，守势 "+learned.Guard.ToString("F1")+" · 个人操练仍为零次");
+    await Hold(3.4);
