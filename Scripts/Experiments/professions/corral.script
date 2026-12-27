@@ -21,13 +21,13 @@
             }
             return true;
         }
-        var tile=probes.FirstOrDefault(t=>t.x>11&&t.x<116&&t.y>9&&t.y<114&&Room(t));
+        var tile=probes.FirstOrDefault(t=>t.x>11&&t.x<116&&t.y>9&&t.y<113&&Room(t));
         Check(tile!=null,"缺少原版地块 "+probes.Count);
-        for(int j=-4;j<11;j++)for(int i=-6;i<6;i++)
+        for(int j=-4;j<16;j++)for(int i=-8;i<=8;i++)
         {
             var patch=Tile(tile.x+i,tile.y+j);
             if(patch.building?.asset.id=="stockpile") continue;
-            if(patch.building!=null && (j<6 || patch.building.asset.flora))patch.building.removeBuildingFinal();
+            if(patch.building!=null)patch.building.removeBuildingFinal();
             patch.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
         }
         Check((bool)Invoke("Pasture","Site",city,tile),"选址不合格");
@@ -40,14 +40,14 @@
         ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
         foreach(string kind in new[]{"wood","stone","wheat","berries","herbs"})city.addResourcesToRandomStockpile(kind,32);
         int timber=city.getResourcesAmount("wood");
-        Clean();Aim(x+.5f,y+3.5f,7.35f);await Frames(7);__CAPTURE__
+        Clean();Aim(x+.5f,y+4.4f,8.6f);await Frames(7);__CAPTURE__
         Mark("水草与仓储","预置水源和城市库存 · 原版地块与可用木石共同决定选址");
         await Hold(1.25);
         var barn=(Building)Invoke("Pasture","Build",city,tile);
         Check(barn!=null,"造场 "+timber+" "+city.getResourcesAmount("stone")+" "+Invoke("Pasture","Water",city,tile));
         map.buildings.checkContainer();
         Mark("建成牧场","实际消耗 "+(timber-city.getResourcesAmount("wood"))+" 木、4 石 · 手绘建筑跟随王国颜色");
-        await Watch(1.7,3.5f,7.35f);
+        await Watch(1.7,4.4f,8.6f);
         Check(barn.isNormal(),"未完成施工");
         var formation=VillageMilitaryService.Get(city);
         formation.NextUpdate=map.getCurWorldTime()+100;

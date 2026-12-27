@@ -1,48 +1,9 @@
-"""塔坊、浮岛与交通口的逐点原稿。每个字母占一像素，句点留给下层。"""
-from pathlib import Path
+"""塔坊、浮岛与交通口的逐点原稿。"""
+from PIL import ImageDraw
 
-from PIL import Image, ImageColor, ImageDraw
+from building_pixels import Art, CITIES, ROOT
 
-ROOT = Path(__file__).resolve().parents[3] / "GameResources"
-CITIES = ROOT / "buildings/civ_general"
 PARTS = ROOT / "cultiway/buildings/works"
-PARTS.mkdir(parents=True, exist_ok=True)
-
-# 屋瓦 a～d 是王国换色位。深檐和水晶使用固定色，防止暗色旗帜吞掉结构。
-INK = {}
-for keys, shades in [
-    ("#K", "241c2a 38293a"),
-    ("ABCD", "522e28 884531 b96838 e39a50"),
-    ("gGYI", "9d5421 ed9726 ffda64 fff4bb"),
-    ("xXtslp", "43374b 695566 9c7f77 cca887 edd197 fff1c5"),
-    ("rRTV", "7c3030 b74527 e76c39 f7a358"),
-    ("Uuvw", "182241 2c4071 3866af 69aeec"),
-    ("abcd", "580058 a700a7 de00de ff00ff"),
-    ("nmefF", "223530 395c32 668726 9ec92e d5e758"),
-    ("oOqQW", "12435a 107486 0dbec9 40f4e0 d6ffff"),
-]:
-    INK.update(zip(keys, (ImageColor.getrgb("#" + v) for v in shades.split()), strict=True))
-
-
-class Art:
-    def __init__(self, w, h):
-        self.image = Image.new("RGBA", (w, h))
-
-    def put(self, left, top, rows, *, mirror=False):
-        lines = rows.strip().split()
-        width = max(map(len, lines))
-        for j, row in enumerate(lines):
-            for i, ch in enumerate(row):
-                if ch == ".":
-                    continue
-                x = left + (width - 1 - i if mirror else i)
-                y = top + j
-                assert 0 <= x < self.image.width and 0 <= y < self.image.height, (x, y, row)
-                self.image.putpixel((x, y), INK[ch])
-
-    def save(self, path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.image.save(path)
 
 
 def workshop():
@@ -664,56 +625,37 @@ def island():
 
 
 def pier():
-    art = Art(23, 19)
-    # 栈桥上窄下宽，两根后柱挂灯，前面的绳栏在台阶处断开。
-    art.put(1, 7, """
-        ...KACCCCCCCCCCCAK
-        ..KABDDDDDCDDDDCBAK
-        ..XBCBBBBBBBBBBBBAX
-        ..BDDDCDDCDDDDDCDCB
-        .KBBBBAABBBBBBABBBB#
-        .ADDDCDDDDDCCDDDDCA
-        .KABBBABBBBBBABABAK
-        .BDDDDDDDDDDDDDDDCB
-        .KBAAAAAKKKAAAAAABK
-        .XAKxxAKxxxKAKxxKAX
+    # 后排桩缩进一格。三道旧板、前沿下的暗梁和低台阶分出水平面与立面。
+    art = Art(19, 11)
+    art.put(1, 2, """
+        .iLkkkkkkhkkhkkj
+        .jhhhhhjjhhhhhhj
+        ikkkkkLkkkkhkkkhi
+        jhhjhhhhhhhhjhhji
+        hLkkkkkkhkkkkLkhi
+        jhhjjhhhhjhhhhjji
+        iBAAABAAABAAAABAi
+        .K###KhkkkhK###K
+        .....ijjjjji
     """)
-    lantern = """
-        ..gGGg
-        .gYAAAg
-        .GA...g
-        .gA..gYg
-        .BA.KOqOK
-        gYIgKQWqK
-        YYYG.OQO
-        ADDg..Y
-        GDBA.GG
-        sDBIgG
-        .BAK
-        .BAK
-        .BAK
-    """
-    art.put(1, 0, lantern)
-    art.put(13, 0, lantern, mirror=True)
+    # 原木切面和铁箍，盘缆只留在一侧。
     post = """
-        .gYg
-        gYIYG
-        YYYGG
-        ADBBA
-        YGGgGg..g
-        .CBA.gYGA
-        .CBK...CB
-        plsX...BK
-        ttxX...Ax
+        .kk
+        jLhj
+        A231
+        11X1
+        .ji
     """
-    art.put(0, 10, post)
-    art.put(14, 10, post, mirror=True)
-    art.put(7, 14, """
-        gYBBBBBYg
-        ABplllsBA
-        AsstsstsA
-        XplplllsX
-        tsstssttt
+    for x, y in [(1, 0), (14, 0), (0, 5), (15, 5)]:
+        art.put(x, y, post)
+    art.put(10, 2, """
+        .iLLhi
+        jkAAhk
+        ikLkji
+        .iAihi
+        ...kj
+        ...hj
+        ...ji
     """)
     return art
 
@@ -772,7 +714,7 @@ def broken_pier():
 def draw():
     for name, main, ruin, icon in [
         ("Conduit", workshop(), rubble(), "aGbbabb. cldcbbcs ltslstag lllAssst"),
-        ("Berth", pier(), broken_pier(), "qDDq CllC"),
+        ("Berth", pier(), broken_pier(), "XhhX jkkj"),
     ]:
         path = CITIES / ("Cultiway." + name)
         main.save(path / "main_0.png")

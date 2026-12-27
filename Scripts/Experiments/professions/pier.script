@@ -1,0 +1,15 @@
+    //__WORKS__
+    // 在塔坊前的空地单独观察交通口，不让岛台遮住桥面。
+    var asset=Cultiway.Content.Buildings.Berth;
+    var berth=map.tiles_list.Where(t=>t.zone?.city==city && t.y<y-2 && t.y>=y-6 &&
+        Math.Abs(t.x-x)<10 && (bool)Invoke("Works","Site",city,t,asset))
+        .OrderBy(t=>Math.Abs(t.x-x)+Math.Abs(y-t.y-5)).First();
+    var dock=(Building)Invoke("Works","Construct",city,berth,asset,4,2);
+    Check(dock!=null,"缺少泊位");
+    map.buildings.checkContainer();
+    cx=berth.x;cy=berth.y+1.15f;lens=3.8f;
+    await Watch(2);
+    Check(dock.isNormal(),"未完工");
+    Begin();
+    Mark("木栈台","预置城仓与地块，四木二石建成");
+    await Watch(1.8);

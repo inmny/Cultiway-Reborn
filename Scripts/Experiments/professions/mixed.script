@@ -2,7 +2,7 @@
         var herd=new List<Actor>();
         bool Inside(Actor a)=>(bool)Invoke("Pasture","Inside",barn,a);
         string Location(Actor a)=>a.asset.id+":"+((Vector2)a.current_position-(Vector2)tile.posV3).ToString("F1");
-        Aim(x+.5f,y+3.35f,7.65f);
+        Aim(x+.5f,y+4.4f,8.6f);
         Mark("进场","预置两头牛、两匹马 · 共用栏门和寻路");
         foreach(string kind in new[]{"cow",Cultiway.Content.Actors.Horse.id,"cow",Cultiway.Content.Actors.Horse.id})
         {
@@ -12,12 +12,21 @@
             herd.Add(one);
             await Play(.51);
         }
-        await Watch(4.6,3.35f,7.65f);
-        Aim(x+.5f,y+4.8f,6.25f);
+        await Watch(4.6,4.4f,8.6f);
+        Aim(x+.5f,y+6.15f,7.55f);
         Check(herd.All(Inside),"分栏 "+string.Join(" | ",herd.Select(Location)));
         Mark("同栏活动","两头牛与两匹马均已进场 · 原速观察");
-        await Watch(5.4,4.8f,6.25f);
+        await Watch(5.4,6.15f,7.55f);
         Check(herd.All(Inside),"游荡出栏 "+string.Join(" | ",herd.Select(Location)));
-        await Watch(1.2,4.8f,6.25f);
+        // 仅在独立布景的近景镜头清理背后刚建的房舍，保留动物、栏位和地表。
+        for(int j=6;j<=15;j++)for(int i=-8;i<=8;i++)
+        {
+            var behind=Tile(x+i,y+j).building;
+            if(behind!=null && behind!=barn) behind.removeBuildingFinal();
+        }
+        Mark("牧场近景","预置空地 · 观察栏内活动与前后遮挡");
+        await Watch(1.6,6.15f,7.55f);
+        Check(herd.All(Inside),"近景住客出栏");
+        await Hold(1.2);
     }
     finally { Config.setWorldSpeed("x1",false); realm.SetValue(oldRealm); }
