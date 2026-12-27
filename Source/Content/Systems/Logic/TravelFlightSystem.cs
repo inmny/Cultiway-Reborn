@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using Cultiway.Abstract;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Const;
+using Cultiway.Content.Patch;
+using Cultiway.Core.Performance;
+using Friflo.Engine.ECS.Systems;
+using UnityEngine;
+using strings;
+
+namespace Cultiway.Content.Systems.Logic;
+
+/// <summary>主地图远行共用一份在飞名单。人物失去原职业或卸下法器后仍能收回高度。</summary>
+internal sealed class TravelFlightSystem : BaseSystem, IWorldStateClearable
+{
+    /// <summary>保持人物编号和引用的对应关系。角色池换人后旧记录直接作废。</summary>
+    internal sealed class Trip(Actor actor, double now)
+    {
+        internal readonly Actor Person = actor;
+        internal readonly long Id = actor.id;
+        internal double Last = now;
+        internal float Speed;
+        /// <summary>只按真实水平位移取向。单纯升降、传送和原地悬停不产生风迹。</summary>
+        private Vector2 previous = actor.current_position;
+        internal Vector2 Forward { get; private set; }
+        internal double MovedAt { get; private set; } = double.NegativeInfinity;
+
+        internal void Sample(double time)
+        {
+            Vector2 delta = Person.current_position - previous;
+            previous = Person.current_position;
+            if (delta.sqrMagnitude < .000001f) return;
+            if (delta.sqrMagnitude > 4f)
+            {
+                MovedAt = double.NegativeInfinity;
+                return;
+            }
+            Forward = delta.normalized;
+            MovedAt = time;
+        }
+    }
+
+    /// <summary>只在逻辑提交点修改。快照允许停飞同时释放载具和乘员。</summary>
+    private static readonly Dictionary<long, Trip> Active = new();
+    /// <summary>呈现阶段只访问正在远行的人物。</summary>
+    internal static Dictionary<long, Trip>.ValueCollection Travellers => Active.Values;
+    private readonly List<Trip> batch = new();
+
+    /// <summary>登记开始时刻，不把开始前的一轮时间计入飞行。</summary>
+    internal static void Start(Actor actor) => Active[actor.id] = new Trip(actor, World.world.getCurWorldTime());
+
+    /// <summary>失去飞行权时撤销后续更新。</summary>
+    internal static void Forget(Actor actor) => Active.Remove(actor.id);
+
+    /// <summary>过门后由到达世界的运动系统决定高度。</summary>
+    internal static void Arrived(Actor actor)
+    {
+        if (actor?.data != null && actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag))
+            PatchAboutFly.StopCultiwayFlight(actor, true);
+    }
+
+    /// <summary>仅在恢复时检查一次已显化的人物，旧档中的孤立飞行标记也要收回。</summary>
+    internal static void Restore()
+    {
+        Active.Clear();
+        foreach (var actor in World.world.units.units_only_alive)
+        {
+            if (actor.data == null || !actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) continue;
+            if (ModClass.I.SubWorldManager.IsAway(actor) || !PatchAboutFly.CanStartCultiwayFlight(actor) ||
+                !Continuing(actor))
+                PatchAboutFly.StopCultiwayFlight(actor, true);
+            else
+            {
+                actor.setFlying(true);
+                Start(actor);
+            }
+        }
+    }
+
+    /// <summary>手动悬停须仍有控制权。自动远行只随正在使用的路径继续。</summary>
+    private static bool Continuing(Actor actor) =>
+        actor.data.hasFlag(ContentActorDataKeys.ManualControlledFlight_flag)
+            ? actor.hasStatus(S_Status.possessed) && ControllableUnit.isControllingUnit(actor)
+            : !actor.has_attack_target && !actor.isJustAttacked() && (actor.is_moving || actor.isFollowingLocalPath());
+
+    /// <summary>只用主地图已经推进的时间，起步和接近落点时平滑改变高度。</summary>
+    protected override void OnUpdateGroup()
+    {
+        base.OnUpdateGroup();
+        if (Active.Count == 0 || !SimulationTime.IsBound || World.world.isPaused()) return;
+        double now = World.world.getCurWorldTime();
+        batch.AddRange(Active.Values);
+        foreach (var trip in batch)
+        {
+            var actor = trip.Person;
+            if (!Active.TryGetValue(trip.Id, out var current) || current != trip) continue;
+            if (actor?.data?.id != trip.Id || !actor.isAlive() ||
+                !actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag))
+            {
+                Active.Remove(trip.Id);
+                continue;
+            }
+            if (ModClass.I.SubWorldManager.IsAway(actor) || !PatchAboutFly.CanStartCultiwayFlight(actor))
+            {
+                PatchAboutFly.StopCultiwayFlight(actor, true);
+                continue;
+            }
+            float dt = (float)(now - trip.Last);
+            if (dt <= 0) continue;
+            if (!Continuing(actor))
+            {
+                PatchAboutFly.StopCultiwayFlight(actor, false);
+                continue;
+            }
+            trip.Last = now;
+            trip.Sample(now);
+            ArtifactVehicleService.SyncFlightRelation(actor);
+            if (PatchAboutFly.HeightReserved(actor)) continue;
+            float height = ContentSetting.FlyHeight;
+            if (actor.tile_target is { } target && !actor.data.hasFlag(ContentActorDataKeys.ManualControlledFlight_flag))
+                height = Mathf.Min(height, Vector2.Distance(actor.current_position, target.posV3));
+            actor.position_height = Mathf.SmoothDamp(actor.position_height, height, ref trip.Speed, .48f, 12f, dt);
+        }
+        batch.Clear();
+    }
+
+    /// <summary>不把旧地图中的活动和引用带到新地图。</summary>
+    void IWorldStateClearable.ClearWorldState()
+    {
+        Active.Clear();
+        batch.Clear();
+    }
+}

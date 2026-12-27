@@ -42,7 +42,18 @@
     Call(space,"PublishTerrain");
     Stand(pupil,x+4,y-3);
     Stand(third,x-1,y-3);
+    var tether=Invoke("Visuals.EffectAnchor","Person",pupil.id);
+    bool Projects(long which)
+    {
+        object[] probe={which,Vector2.zero,Vector2.zero};
+        return (bool)Call(tether,"Project",probe);
+    }
+    Equip(pupil,"sword_iron");
+    Check((bool)Invoke("Patch.PatchAboutFly","StartCultiwayFlight",pupil),"入界前起飞");
     Check((bool)Call(worlds,"TryEnter",id,pupil),"跨界");
+    Check(!pupil.data.hasFlag("cw.content.is_flying") && !pupil.isFlying() &&
+        pupil.position_height==0 && !Projects(0L),"过界后主图飞行或端点仍在");
+    Mark("跨界","旅客停飞，主图不再追踪留在原地的旧身体");
     var branch=R("Branch",guild,third,pupil,null,id);
     Check(branch!=null && !(bool)R("Donate",guild,Hub(guild),pupil,1),"不得跨界支取");
     pupil.addMoney(4);

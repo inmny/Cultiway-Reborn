@@ -172,7 +172,7 @@ internal sealed partial class SubWorldSimulation
             if (index < 0) continue;
             Actor actor = residents[index].Actor;
             runtime.Decisions.Schedule(local, localTime + 1);
-            if (runtime.Tasks.Owns(local) || runtime.Activities.Occupied(actor.id)) continue;
+            if (runtime.Tasks.Owns(local) || runtime.Activities.Occupied(actor.id) || runtime.Activities.HandingOver(actor)) continue;
             var choice = new WorkChoice(local, (int)localTime);
             int home = 0;
             if (ready && !state.MovedIn.Contains(local))

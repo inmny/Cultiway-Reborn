@@ -178,6 +178,11 @@ public sealed partial class CoordinatedActivityService
     {
         if (actor.isRekt() || string.IsNullOrEmpty(routineJobId) || string.IsNullOrEmpty(routineTaskId))
             return false;
+        if (HandingOver(actor))
+        {
+            jobId = routineJobId;
+            return true;
+        }
         long actorId = actor.getID();
         if (ActorAssignments.TryGetValue(actorId, out ParticipantAssignment assignment))
         {
@@ -280,6 +285,7 @@ public sealed partial class CoordinatedActivityService
     /// </summary>
     public CoordinationParticipantResult TickParticipantHere(Actor actor)
     {
+        if (HandingOver(actor)) return CoordinationParticipantResult.Continue;
         if (actor.isRekt() ||
             !ActorAssignments.TryGetValue(actor.getID(), out ParticipantAssignment assignment) ||
             !Activities.TryGetValue(assignment.ActivityId, out ActivityRecord record) ||
@@ -418,6 +424,7 @@ public sealed partial class CoordinatedActivityService
     /// <summary>主线程有界推进脏行动与到期心跳。</summary>
     internal void Update()
     {
+        for (int i = 0; i < UpdateBudget && handovers.Take(CurrentTime, out _); i++) { }
         var processed = 0;
         int dirtyCount = DirtyActivities.Count;
         while (processed < UpdateBudget && dirtyCount-- > 0)
@@ -689,6 +696,7 @@ public sealed partial class CoordinatedActivityService
             if (role.MaximumCount > 0 && count > role.MaximumCount) return false;
             roleCounts[role.Id] = count;
 
+            if (definition.HandoverSeconds > 0 && HandingOver(actor)) return false;
             if (!ActorAssignments.TryGetValue(actor.getID(), out ParticipantAssignment assignment) ||
                 !Activities.TryGetValue(assignment.ActivityId, out ActivityRecord existing))
                 continue;
@@ -746,6 +754,7 @@ public sealed partial class CoordinatedActivityService
         participant.ExecutionActivated = !participant.AwaitingTaskSwitch &&
                                          IsExecutingParticipant(participant, actor);
         record.Participants.Add(actorId, participant);
+        handovers.Remove(actorId);
         ActorAssignments[actorId] = new ParticipantAssignment(record.Id);
         RemoveInvitationsForActor(actorId);
         MarkDirty(record.Id);
@@ -781,7 +790,7 @@ public sealed partial class CoordinatedActivityService
     /// <summary>自愿行动只接纳当前没有战斗职责或即时战斗状态的角色。</summary>
     private bool CanAcceptVoluntaryParticipation(Actor actor)
     {
-        if (!Present(actor)) return false;
+        if (!Present(actor) || HandingOver(actor)) return false;
         if (Space != null) return LocalFree(actor);
         if (actor.has_attack_target || actor.ai.task?.in_combat == true)
             return false;
@@ -1242,7 +1251,13 @@ public sealed partial class CoordinatedActivityService
         record.StageStartedAt = CurrentTime;
 
         using var actorIds = new ListPool<long>(record.Participants.Keys);
-        for (var i = 0; i < actorIds.Count; i++) RemoveParticipant(record, actorIds[i]);
+        for (var i = 0; i < actorIds.Count; i++)
+        {
+            long id = actorIds[i];
+            if (reason == CoordinatedActivityEndReason.Completed && record.Definition.HandoverSeconds > 0)
+                handovers.Schedule(id, record.StageStartedAt + record.Definition.HandoverSeconds);
+            RemoveParticipant(record, id);
+        }
         RemoveInvitationsForActivity(record);
         Activities.Remove(record.Id);
         ActivitiesByKey.Remove(new ActivityKey(record.Definition.id, record.Group));
@@ -1355,6 +1370,7 @@ public sealed partial class CoordinatedActivityService
         foreach (var activity in Activities.Values)
             if (activity.Session is IDisposable disposable) disposable.Dispose();
         Opportunities.Clear();
+        handovers.Clear();
         Activities.Clear();
         ActivitiesByKey.Clear();
         ActorAssignments.Clear();

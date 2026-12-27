@@ -49,14 +49,32 @@ internal static partial class OmenDrawing
             for (int i = 0; i < network.Length; i++)
             {
                 var end = foot + new Vector2(network[i].x + .5f - sign.Source.X, network[i].y + .5f - sign.Source.Y);
+                var binding = sign.Source.Anchors?[i] ?? default;
+                if (!binding.Project(sign.Source.Space, end, out end)) continue;
                 var ray = end - foot;
                 float f = Clamp01((t - i * .013f) * 2.25f);
                 if (ray.sqrMagnitude < 1 || f <= 0) continue;
                 var here = Vector2.Lerp(foot, end, inward ? 1 - f : f);
                 var start = inward ? end : foot;
-                Filament(ground, start, here, .11f, Fade(lit, energy * .78f));
-                Glint(air, here, lit, energy * (1 - f), 1.85f);
-                if (f > .94f) ground.Stamp(RealmSeal(sign.Strength), end, 2.6f, Fade(tone, energy * .63f));
+                // 远处只在两端应和，长线不横穿整个近景。
+                bool attached = binding.Kind != EffectAnchor.Target.Ground;
+                float reach = Max(4, sign.Span * 1.5f);
+                if (!attached || ray.sqrMagnitude <= reach * reach)
+                {
+                    Filament(ground, start, here, .11f, Fade(lit, energy * .78f));
+                    Glint(air, here, lit, energy * (1 - f), 1.85f);
+                }
+                if (f <= .94f) continue;
+                float opacity = energy * (1 - SmoothStep(0, 1, (t - .5f) * 3));
+                if (binding.Kind == EffectAnchor.Target.Person)
+                {
+                    air.Stamp(Star, end + Vector2.up * .12f, .46f, Fade(lit, opacity));
+                    Arc(air, end, .48f, .38f, t * 6, 2.7f, 6, .13f, Fade(lit, opacity));
+                }
+                else if (binding.Kind == EffectAnchor.Target.Structure)
+                    ground.Stamp(RealmSeal(sign.Strength), end, 2.6f, Fade(tone, energy * .63f));
+                else
+                    Arc(ground, end, 1.2f, .46f, .4f, 4.4f, 16, .18f, Fade(tone, opacity * .66f));
             }
         }
         view.Wet = view.Leaves = view.Stone = view.Structures = view.Reached = 0;

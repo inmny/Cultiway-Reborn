@@ -85,8 +85,9 @@ internal class Manager
         Knowledge.Inquiry.Attach();
         new Patch.Manager().Init();
         Autonomy.PopulationRegister.BindStatistics();
-        ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
-        ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
+        ModClass.I.GeneralLogicSystems.Add(new TravelFlightSystem());
+        ModClass.I.WorldSaves.WorldRestored += TravelFlightSystem.Restore;
+        Core.SubWorlds.SubWorldManager.Arrived += TravelFlightSystem.Arrived;
         // 先提交本拍的朝向、承托帧和高度，再安放各个座位。
         ModClass.I.GeneralLogicSystems.Add(new RidingSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());

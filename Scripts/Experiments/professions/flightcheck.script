@@ -1,0 +1,42 @@
+    //__UNIONS__
+    stamp=Time.realtimeSinceStartup;
+    bool Air(Actor a)=>a.data.hasFlag("cw.content.is_flying");
+    void StartFlight(Actor a)
+    {
+        var ext=a.GetExtend();
+        ext.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,0f,1f,0f,0f,0f,0f,0f});
+        Cultisyses.Xian.GrantToRealm(ext,Cultiway.Content.Const.XianLevels.Yuanying);
+        Check((bool)Invoke("Patch.PatchAboutFly","StartCultiwayFlight",a),"缺少飞行资格");
+    }
+    StartFlight(dean);
+    StartFlight(pupil);
+    // 对照组走正式换装入口。实验组模拟直接撤销组件的旧存档和外部模组。
+    dean.GetExtend().E.RemoveComponent<Xian>();
+    Rank(pupil,-1,7);
+    Stand(pupil,x+2,y-2);
+    double frozen=map.getCurWorldTime();
+    await Frames(25);
+    Check(Math.Abs(frozen-map.getCurWorldTime())<1e-6 && dean.position_height==0 &&
+        pupil.position_height==0 && !Air(pupil),"暂停时升高或换装后残留");
+    Mark("暂停","保留旧飞行标记与正常换装，暂停二十五帧后均为零高度");
+    await Play(.6);
+    Check(!Air(dean) && !Air(pupil) && !dean.isFlying() && dean.position_height==0 && pupil.position_height==0,"未收回旧身份");
+    Mark("恢复","下一逻辑轮自动收回缺少飞行来源的旧标记");
+    var flyer=third;
+    Stand(flyer,x,y-2);
+    var adept=flyer.GetExtend();
+    adept.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,0f,1f,0f,0f,0f,0f,0f});
+    Cultisyses.Xian.GrantToRealm(adept,Cultiway.Content.Const.XianLevels.Yuanying);
+    var target=Tile(x>50?x-23:x+23,y-2);
+    target.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+    flyer.goTo(target);
+    await Play(.38);
+    float altitude=flyer.position_height;
+    Check(Air(flyer)&&altitude>0 && altitude<8,"合法远行未平滑起飞 "+altitude+" "+flyer.ai.task?.id);
+    await Frames(25);
+    Check(Math.Abs(flyer.position_height-altitude)<.001f,"暂停未保持高度");
+    Mark("远行","通用寻路实际起飞，高度 "+altitude.ToString("F2")+"，暂停二十五帧不再变化");
+    flyer.stopMovement();
+    await Play(.54);
+    Check(!Air(flyer) && !flyer.isFlying(),"路径结束未落地");
+    Mark("落地","路径中止，归还高度控制");

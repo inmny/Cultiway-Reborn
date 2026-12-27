@@ -6,11 +6,13 @@ using Cultiway.Core.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Systems.Logic;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using NeoModLoader.api.attributes;
-using strings;
 using UnityEngine;
+using strings;
 
 namespace Cultiway.Content.Systems.Render;
 
@@ -22,61 +24,109 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
     /// <summary>飞行云朵与御剑素材共用世界覆盖层。</summary>
     private readonly MapSpriteEffects drawing = new(0);
 
-    void IWorldStateClearable.ClearWorldState() => drawing.Clear();
+    /// <summary>一次位移只画一道风迹，载具使用实际器身中心，其他飞行使用人物脚点。</summary>
+    internal readonly struct Wake(long actor, Vector3 anchor, Vector2 direction, float size, float fade, bool cloud)
+    {
+        internal readonly long ActorId = actor;
+        internal readonly Vector3 Anchor = anchor;
+        internal readonly Vector2 Direction = direction;
+        internal readonly Vector2 Tail = (Vector2)anchor - direction * size;
+        internal readonly float Span = size, Fade = fade;
+        internal readonly bool Cloud = cloud;
+    }
 
+    /// <summary>只保存本帧提交的画笔参数，不保留人物引用。</summary>
+    internal static readonly List<Wake> Wakes = new();
+
+    void IWorldStateClearable.ClearWorldState()
+    {
+        Wakes.Clear();
+        drawing.Clear();
+    }
+
+    /// <summary>用相同的身体挂点绘制远行和战斗载体。移动尾流由真实位移驱动。</summary>
     [Hotfixable]
     protected override void OnUpdate()
     {
         drawing.Begin();
+        Wakes.Clear();
         if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
         {
-            float time = (float)(World.world.getCurWorldTime() % 4096d);
-            Query.ForEachEntity([Hotfixable](ref ActorBinder actor_binder, ref Xian xian, Entity e) =>
+            double now = World.world.getCurWorldTime();
+            foreach (var trip in TravelFlightSystem.Travellers)
             {
-                Actor a = actor_binder.Actor;
-                if (a == null || !a.isAlive()) return;
-                if (!a.is_visible || a.isInsideSomething()) return;
-                bool battle = Combat.CombatFlight.Active(a);
-                if (!battle && !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
-                float scale = GetFlyVisualScale(a);
-                Vector2 position = a.cur_transform_position;
-                float sideDirection = a.flip ? 1f : -1f;
-                float phase = time * 2.4f + (a.data.id & 31) * .51f;
-                bool ridingCloud = !a.hasWeapon() || !battle && xian.CurrLevel >= XianSetting.CloudFlyLevel;
-                DrawWake(position, scale, phase, sideDirection, ridingCloud);
-                if (ridingCloud)
+                Actor actor = trip.Person;
+                if (actor?.data?.id != trip.Id || !actor.isAlive() || !actor.TryReadExtend(out var owner) ||
+                    !EffectAnchor.Person(trip.Id).Project(0, default, out var foot)) continue;
+                float fade = 1 - Mathf.SmoothStep(0, 1, (float)(now - trip.MovedAt) / .22f);
+                var vehicles = owner.E.GetRelations<ArtifactVehicleRelation>();
+                if (vehicles.Length > 0)
                 {
-                    drawing.Stamp(CultivationInk.Cloud, position - Vector2.up * (scale * 1.45f), 14f * scale,
-                        new Color(.85f, .95f, 1f, .98f));
-                    return;
+                    var item = vehicles[0].artifact;
+                    if (fade > 0 && !item.IsNull && ArtifactAppearanceRenderer.TryGetSpatialPose(item, out var pose))
+                    {
+                        float size = item.GetComponent<ArtifactManifestation>().world_size;
+                        Wakes.Add(new Wake(trip.Id, pose.Position, trip.Forward, Mathf.Clamp(size, 1, 4), fade, true));
+                    }
+                    continue;
                 }
-
-                Sprite weapon = ItemRendering.getItemMainSpriteFrame(a.getWeaponAsset());
-                if (weapon == null) return;
-                bool horizontal = weapon.rect.width >= weapon.rect.height;
-                bool flip = horizontal ? a.flip : !a.flip;
-                int side = flip ? -1 : 1;
-                float offset = horizontal ? .5f * weapon.rect.width - weapon.pivot.x :
-                    .5f * weapon.rect.height - weapon.pivot.y;
-                position.x += offset * scale * side;
-                drawing.Add(weapon, position, battle ? scale * 1.7f : scale, Color.white, flip, horizontal ? 0f : 90f * side);
+                if (!owner.TryGetComponent(out Xian xian)) continue;
+                float scale = GetFlyVisualScale(actor);
+                bool cloud = !actor.hasWeapon() || xian.CurrLevel >= XianSetting.CloudFlyLevel;
+                DrawSupport(actor, foot, scale, cloud, false);
+                if (fade > 0)
+                    Wakes.Add(new Wake(trip.Id, new Vector3(foot.x, foot.y - actor.position_height,
+                        actor.position_height), trip.Forward, scale * 16, fade, cloud));
+            }
+            Query.ForEachEntity([Hotfixable](ref ActorBinder binder, ref Xian _, Entity e) =>
+            {
+                var actor = binder.Actor;
+                if (actor?.data == null || !Combat.CombatFlight.Direction(actor, out var facing) ||
+                    !EffectAnchor.Person(actor.id).Project(0, default, out var foot)) return;
+                float scale = GetFlyVisualScale(actor);
+                bool cloud = !actor.hasWeapon();
+                DrawSupport(actor, foot, scale, cloud, true);
+                if (facing != Vector2.zero) Wakes.Add(new Wake(actor.id, foot, facing, scale * 16, 1, cloud));
             });
+            foreach (var wake in Wakes) DrawWake(wake, (float)(now % 4096d));
         }
-
         drawing.Publish();
     }
 
-    /// <summary>脚下的云尾逐股散开，御剑则只沿剑身留下细光。</summary>
-    private void DrawWake(Vector2 position, float scale, float phase, float side, bool cloud)
+    /// <summary>战斗与远行共用脚下的云或真实兵器。</summary>
+    private void DrawSupport(Actor actor, Vector2 foot, float scale, bool cloud, bool battle)
     {
+        if (cloud)
+        {
+            drawing.Stamp(CultivationInk.Cloud, foot - Vector2.up * (scale * 1.45f), 14f * scale,
+                new Color(.85f, .95f, 1f, .98f));
+            return;
+        }
+        Sprite weapon = ItemRendering.getItemMainSpriteFrame(actor.getWeaponAsset());
+        if (weapon == null) return;
+        bool horizontal = weapon.rect.width >= weapon.rect.height;
+        bool flip = horizontal ? actor.flip : !actor.flip;
+        int side = flip ? -1 : 1;
+        float offset = horizontal ? .5f * weapon.rect.width - weapon.pivot.x :
+            .5f * weapon.rect.height - weapon.pivot.y;
+        foot.x += offset * scale * side;
+        drawing.Add(weapon, foot, battle ? scale * 1.7f : scale, Color.white, flip, horizontal ? 0f : 90f * side);
+    }
+
+    /// <summary>方向跟随水平行程，高度只参与屏幕投影。</summary>
+    private void DrawWake(in Wake wake, float time)
+    {
+        float phase = time * 2.4f + (wake.ActorId & 31) * .51f;
+        float angle = Mathf.Atan2(wake.Direction.y, wake.Direction.x) * Mathf.Rad2Deg;
         for (int i = 2; i >= 0; i--)
         {
             float drift = Mathf.Repeat(phase * .45f + i / 3f, 1f);
-            Vector2 offset = new(side * scale * (4f + 12f * drift), -scale * (1.6f + drift * 2f));
-            float width = scale * (cloud ? 4.8f + drift * 2.4f : 4.4f - drift * 1.8f);
-            Color tint = new(.64f, .89f, 1f, (1f - drift) * (cloud ? .63f : .85f));
-            drawing.Stamp(cloud ? CultivationInk.Cloud : CultivationInk.Stream, position + offset, width, tint,
-                cloud ? 0f : side * 9f);
+            Vector2 at = Vector2.Lerp(wake.Anchor, wake.Tail, .25f + .75f * drift);
+            at.y += wake.Anchor.z - wake.Span * (.1f + drift * .125f);
+            float width = wake.Span * (wake.Cloud ? .3f + drift * .15f : .275f - drift * .1125f);
+            Color tint = new(.64f, .89f, 1f, wake.Fade * (1f - drift) * (wake.Cloud ? .63f : .85f));
+            drawing.Stamp(wake.Cloud ? CultivationInk.Cloud : CultivationInk.Stream, at, width, tint,
+                wake.Cloud ? 0f : angle - 9f);
         }
     }
 

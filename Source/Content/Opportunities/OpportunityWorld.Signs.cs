@@ -61,6 +61,8 @@ internal sealed partial class OpportunityWorld
         /// <summary>与近身反馈配对的体系。阵眼、驻地等在事件时确有的端点单独保存。</summary>
         public string SystemId;
         public Crafting.InscribedNode[] Connections;
+        /// <summary>与地块按序对应，只控制画面，旧档保留固定地点。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Visuals.EffectAnchor[] Anchors;
         public Icon Form;
         public PortraitRecord Face;
         /// <summary>仅保留握法、甲胄和已经确认的近亲端点，不持有现场人物。</summary>
@@ -172,7 +174,8 @@ internal sealed partial class OpportunityWorld
         internal float Phase(double now) => (float)Math.Max(0, Math.Min(1, (now - Start) / Duration));
         internal void Validate()
         {
-            if (Step is < 0 or > 5 || Budget != null && !Budget.Valid || Source == null || Source.Growth is < 0 or > 7 || Strength is < 1 or > 5 || Source.Connections?.Length > 16 || Source.Reason is < Change.Rise or > Change.Transform ||
+            if (Step is < 0 or > 5 || Budget != null && !Budget.Valid || Source == null || Source.Growth is < 0 or > 7 || Strength is < 1 or > 5 || Source.Connections?.Length > 16 ||
+                Source.Anchors != null && Source.Anchors.Length != Source.Connections?.Length || Source.Reason is < Change.Rise or > Change.Transform ||
                 Source.Rank is < 1 or > 5 || !double.IsFinite(Start) || !float.IsFinite(Source.X) || !float.IsFinite(Source.Y) || Source.Element is < 0 or > 7 || Parts == null ||
                 Parts.Length is < 1 or > 8 || !(Duration > 0 && Duration <= 60 && Radius > 0 && Radius <= 80))
                 throw new InvalidDataException("异象来源或规模无效");

@@ -9,6 +9,7 @@
     Begin();Mark("冒险者集结","预置委托人、冒险者和城仓 · 公会自有两金");
     Raise(guild);await View(1.6);
     Stand(third,x+3,y-1);Stand(dean,x-4,y-2);Stand(pupil,x-3,y-3);
+    dean.makeWait(45f);
     var deal=R("Sign",customer,Hub(customer),third,guild,Hub(guild),dean,Purpose("Trade"),6,"wood",120d);
     Check(deal!=null && Num(Hub(customer),"Gold")==2,"托管未成功");
     await Report(guild,8,"委托上架","双方在场签约 · 先从委托所账户托管六金");
@@ -17,7 +18,7 @@
     await WorkUntil(guild,"Deliveries",1);
     Check(Num(Hub(guild),"Gold")==7 && (int)Call(Hub(customer),"Amount","wood")==1,"交割不平");
     await Report(guild,4,"结算","两金本金加六金货款，支付一金后余七金");
-    var passage=map.buildings.addBuilding("statue",Tile(x+4,y-2));
+    var passage=map.buildings.addBuilding("statue",Tile(x-4,y-2));
     map.buildings.checkContainer();
     var sandbox=Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
     string test=(string)AccessTools.Field(worlds.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
@@ -29,9 +30,10 @@
     for(int u=3;u<29;u++) for(int v=6;v<26;v++)
         Call(grid,"SetTile",v*32+u,Activator.CreateInstance(tileType,new object[]{"soil_low","grass_low"}));
     Call(space,"PublishTerrain");
-    Stand(dean,x-3,y-2);Stand(pupil,x-4,y-2);
+    Mark("交货收尾","收尾结束才可出发 · 预置小世界及入口");
+    await Handover(pupil);
     Schedule(guild,dean,"Explore",pupil,null,-1,id);
-    Mark("异界远征","预置入口和小世界 · 成员自行前往入口并穿越");
+    Mark("异界远征","艾琳从交货处启程，步行穿过会馆前的入口");
     await WorkUntil(guild,"Journeys",1);
     var branch=R("Branch",guild,dean,pupil,null,id);
     Check(branch!=null,"分支设立");

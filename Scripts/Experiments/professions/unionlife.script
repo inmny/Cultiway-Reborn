@@ -8,10 +8,18 @@
     var pact=R("Sign",patrons,Hub(patrons),dean,free,Hub(free),pupil,Purpose("Trade"),6,"stone",100d);
     Check(pact!=null,"签约");
     Set(Hub(free),"Next",0d);
-    await Play(22);
+    var deadline=map.getCurWorldTime()+22;
+    while(Num(Hub(free),"Deliveries")==0 && map.getCurWorldTime()<deadline)await Play(.5);
+
     Check(Num(Hub(free),"Deliveries")==1 && (int)Call(Hub(patrons),"Amount","stone")==1 &&
-        Num(Hub(free),"Gold")==11,"自主交割 "+JsonConvert.SerializeObject(free));
+        Num(Hub(free),"Gold")==11,"自主交割 "+pupil.ai.job?.id+" "+pupil.ai.task?.id+" "+pupil.current_position+" "+pupil.tile_target?.tile_id+
+        " 等待 "+pupil.timer_action+" 无意识 "+pupil.is_unconscious+" 冻结 "+pupil.is_ai_frozen+
+        " "+JsonConvert.SerializeObject(Call(host,"GetDebugSnapshotsHere"))+" "+JsonConvert.SerializeObject(Hub(free)));
     Mark("自主接单","仅签约，地方评估自行派员、交割一石并结算");
+    var courier=Finishing(pupil)?pupil:third;
+    Check(Finishing(courier) && !(bool)R("Available",free,Hub(free),courier),"收尾可被改派");
+    await Handover(courier);
+    Mark("日程交接","验收后不接受重复派工，交接到期后释放");
     var secondTown=cities.First(t=>t!=city);
     var destination=secondTown.getTile();
     Stand(third,destination.x,destination.y);Stand(pupil,x-2,y-2);

@@ -59,6 +59,7 @@ public sealed class CoordinationActivities : ExtendLibrary<CoordinatedActivityDe
     private static void ConfigureSectLecture()
     {
         SectLecture.Priority = 180;
+        SectLecture.HandoverSeconds = 1.5f;
         SectLecture.Preemptible = true;
         SectLecture.RecruitmentTimeoutSeconds = TimeScales.SecPerMonth * 4f;
         SectLecture.AssemblyTimeoutSeconds = TimeScales.SecPerMonth * 4f;

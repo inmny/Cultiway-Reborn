@@ -1,6 +1,6 @@
     float oldDay=WorldCalendar.DaySeconds;
     var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
-    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    bool oldRealm=realm.BoolVal;realm.SetValue(true);
     try
     {
     var city=cities.OrderByDescending(c=>c.hasBookSlots()).First();
@@ -16,6 +16,12 @@
         Enumerable.Range(-5,10).All(dx=>Enumerable.Range(-3,8).All(dy=>(dy>3||Tile(t.x+dx,t.y+dy).zone?.city==city) &&
         Tile(t.x+dx,t.y+dy).building?.asset.id!="stockpile" && !(Tile(t.x+dx,t.y+dy).building?.asset.book_slots>0))));
     int x=origin.x,y=origin.y;
+    if(!city.hasBookSlots())
+    {
+        var room=probes.First(t=>Math.Abs(t.x-x)>10 && t.building==null);
+        var library=map.buildings.addBuilding("library_human",room,pCheckForBuild:false);
+        map.buildings.checkContainer();await Play(1);
+    }
     for(int j=-7;j<15;j++)for(int i=-11;i<12;i++)
     {
         var patch=Tile(x+i,y+j);
@@ -101,5 +107,15 @@
         while(Num(Hub(group),column)<n && Read(Hub(group),"Work")!=null && map.getCurWorldTime()<until)
             await View(.4,5.8f,.9f);
         Check(Num(Hub(group),column)>=n,"未完成 "+column+" "+JsonConvert.SerializeObject(Hub(group)));
+    }
+    var host=AccessTools.Field(asm.GetType("Cultiway.Core.Coordination.CoordinatedActivityService"),"Main").GetValue(null);
+    bool Finishing(Actor unit)=>(bool)Call(host,"HandingOver",unit);
+    async Task Handover(Actor unit)
+    {
+        Check(Finishing(unit),"未进入收尾 "+unit.getName());
+        double t=map.getCurWorldTime();
+        while(Finishing(unit)&&map.getCurWorldTime()-t<3)
+            await View(.08,5.8f,.9f);
+        Check(!Finishing(unit),"收尾超时");
     }
     Clean();Aim(x+.5f,y+2,6f);await Frames(6);

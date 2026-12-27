@@ -61,7 +61,7 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
                     }
                     if (owned.Count == 0) return;
 
-                    Vector2 foot = actor.cur_transform_position;
+                    if (!EffectAnchor.Person(actor.id).Project(0, default, out var foot)) return;
                     float scale = Mathf.Max(actor.actor_scale, .08f);
                     float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * scale;
                     float moment = time + (actor.data.id & 255) * .17f;

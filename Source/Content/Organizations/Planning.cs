@@ -20,6 +20,8 @@ internal sealed partial class Registry
     [JsonIgnore] private readonly Dictionary<long,int> nextMember=new();
     [JsonIgnore] private readonly HashSet<long> pending=new();
     [JsonIgnore] private double nextCheck;
+    /// <summary>协调系统归还席位后，优先验收已结束的事务，避免等待整轮驻地巡查。</summary>
+    [JsonIgnore] private readonly Queue<(Association Group, Lodge Site, Assignment Order)> receipts = new();
 
     /// <summary>候选包含本轮所需的纯数值；后台不查人物、资产和世界对象。</summary>
     internal readonly struct Bid(long group,long site,long revision,long worker,long companion,Purpose method,
@@ -48,6 +50,15 @@ internal sealed partial class Registry
     /// <summary>只处理这一批驻地，人员窗口按站轮转。集结的结算和迁驻都在主世界提交边界。</summary>
     internal void Tick(double now)
     {
+        int countDue = Math.Min(64, receipts.Count);
+        for (int i = 0; i < countDue; i++)
+        {
+            var receipt = receipts.Dequeue();
+            var site = receipt.Site;
+            if (site.Work != receipt.Order || !Owned(receipt.Group, site)) continue;
+            // 暂停的驻地仍由恢复后的正常巡查验收。
+            if (site.Space == 0 || Space(site.Space)?.Clock.IsPaused != true) Settle(receipt.Group, site);
+        }
         if(now<nextCheck || rotation.Count==0)return;
         nextCheck=now+.4;
         var bids=new List<Bid>();

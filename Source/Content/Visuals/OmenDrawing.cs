@@ -22,7 +22,7 @@ internal static partial class OmenDrawing
         {
             var actor = World.world.units.get(pair.Key);
             if (actor?.data == null || !actor.isAlive() || actor.isInsideSomething() || manager?.IsAway(actor) == true) continue;
-            Vector2 position = actor.current_position;
+            if (!EffectAnchor.Person(actor.id).Project(0, default, out var position)) continue;
             if (!SpatialVisualEffects.IsRelevant(position, 5)) continue;
             float turn = t * 1.5f + pair.Key % 17;
             Color ink = Color.Lerp(ElementColor(pair.Value.Element), Gold, .52f);
@@ -166,7 +166,7 @@ internal static partial class OmenDrawing
             {
                 var person = World.world.units.get(report.Key);
                 if (person?.data == null || !person.isAlive() || manager.IsAway(person) || !site.Travelling.Contains(person.id)) continue;
-                Vector2 here = person.current_position;
+                if (!EffectAnchor.Person(person.id).Project(0, default, out var here)) continue;
                 Color team = person.kingdom?.getColor()?.getColorText() ?? tone;
                 pen.Stamp(Star, here, scale * 1.9f, Color.white);
                 pen.Stamp(Pill, here, scale * 1.1f, team);
@@ -180,9 +180,8 @@ internal static partial class OmenDrawing
         }
         foreach (var row in world.Chosen)
         {
-            Actor actor = World.world.units.get(row.Key);
-            if (actor?.data != null && actor.isAlive() && !manager.IsAway(actor))
-                pen.Stamp(Star, actor.current_position, scale * (1.9f + .45f * Mathf.Sin(t * 2)), Gold);
+            if (EffectAnchor.Person(row.Key).Project(0, default, out var mark))
+                pen.Stamp(Star, mark, scale * (1.9f + .45f * Mathf.Sin(t * 2)), Gold);
         }
     }
 
@@ -195,16 +194,8 @@ internal static partial class OmenDrawing
         Vector2 origin = surface ? Vector2.zero : manager.WorldBounds(site.Space).min;
         bool Point(long id, out Vector2 p)
         {
-            p = default;
-            if (surface)
-            {
-                var person = World.world.units.get(id);
-                if (person?.data == null || !person.isAlive() || manager.IsAway(person)) return false;
-                p = person.current_position + Vector2.up * 1.6f;
-                return true;
-            }
-            if (id <= 0 || !manager.TryGetVisitor(id, out var world, out var local) || world != site.Space || !space.TryGetActor(local, out var actor)) return false;
-            p = origin + actor.GetComponent<Core.Components.Position>().v2 + Vector2.up * 1.6f;
+            if (!EffectAnchor.Person(id).Project(site.Space, default, out p)) return false;
+            p += Vector2.up * 1.6f;
             return true;
         }
         void Thread(long from, long to, Color ink)

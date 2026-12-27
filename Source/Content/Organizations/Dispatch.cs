@@ -87,7 +87,7 @@ internal sealed partial class Registry
 
     private static readonly CoordinatedActivityDefinitionAsset Duty=new()
     {
-        id="Cultiway.Organizations.Duty",Priority=145,Preemptible=true,RecruitmentTimeoutSeconds=3,
+        id="Cultiway.Organizations.Duty",Priority=145,HandoverSeconds=1.6f,Preemptible=true,RecruitmentTimeoutSeconds=3,
         AssemblyTimeoutSeconds=26,RunningTimeoutSeconds=2592040,HeartbeatSeconds=.2f,
         MinimumReadyCount=1,MinimumReadyRatio=1,RunningReadinessPolicy=CoordinationRunningReadinessPolicy.Reassemble,
         Roles=[new CoordinationRoleDefinition { Id="crew",MinimumCount=1,MaximumCount=2,MinimumReadyCount=1,
@@ -130,7 +130,7 @@ internal sealed partial class Registry
             !g.Members.ContainsKey(actor.id) || ControllableUnit.isControllingUnit(actor) ||
             Concord.Occupied(actor) || actor.isInMagnet())return false;
         var host=SectLectureService.Space(actor);
-        return !host.Occupied(actor.id) && !host.Invited(actor.id) &&
+        return !host.Occupied(actor.id) && !host.HandingOver(actor) && !host.Invited(actor.id) &&
             (b.Space==0?VillageDutyService.CanChangeAssignment(actor):host.LocalFree(actor));
     }
 
@@ -253,6 +253,7 @@ internal sealed partial class Registry
             if(registry!=Current || branch.Work!=order)return;
             // 不在协调组遍历途中移交人物或物品。
             order.Step=result.Reason==CoordinatedActivityEndReason.Completed && order.Step==2 ? 3:-1;
+            registry.receipts.Enqueue((group,branch,order));
         }
     }
 

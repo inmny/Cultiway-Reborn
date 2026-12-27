@@ -24,6 +24,8 @@
     Schedule(academy,dean,"Teach",dean,pupil,Tile(x,y-2).tile_id,0,0,(string)Read(lesson,"Key"));
     Mark("师生集结","委任讲师与学员到场 · 使用城藏中的火球术教材");
     await WorkUntil(academy,"Lessons",1);
+    Check(Finishing(dean) && Finishing(pupil),"师生交接");
+    await View(.85,5.8f,.9f);
     Check((bool)Invoke("Knowledge.Scholarship","Knows",pupil.GetExtend(),lesson),"未习得");
     await Report(academy,6,"课程验收","学员真实掌握术式，讲师获得一金");
     Restore();await Show(pupil);

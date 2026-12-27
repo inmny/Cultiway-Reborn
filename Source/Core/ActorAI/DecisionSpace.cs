@@ -29,6 +29,10 @@ internal sealed class DecisionSpace
         nextReview = Math.Min(nextReview, when);
     }
 
+    /// <summary>只查询本界已经登记的到期点，未登记的人物无需分配数据。</summary>
+    internal bool Pending(long actor, double now) =>
+        appointments.TryGetValue(actor, out double until) && now < until;
+
     /// <summary>首次进入时登记，已有安排保持原到期时间。</summary>
     internal void Enroll(long actor, double now)
     {
