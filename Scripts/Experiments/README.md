@@ -416,3 +416,31 @@ decision 统计当前主修与基础比较的第一轮选择，后续兼修和�
 - audit_population.py 在保存了末档 sample-0 的分组目录核对人口编号。原始 map.wbox 和起档必须在场。该脚本只对起档已有的文明种族核账。
 
 阶段与实机测量口径见[活动执行与城册分页](../../Doc/规划/机缘道统/活动执行与城册分页.md)。
+
+## 清浊分润
+
+在 [develop](../../.agents/skills/develop/SKILL.md) 的独立工作树与私有游戏里运行。以下用 `$DEV_WORKDIR` 代表本次实验目录。两次启动之间须保留同一目录。只装 .NET 10 而已有调试客户端面向 .NET 8 时，可在这组命令所在的终端设置 `export DOTNET_ROLL_FORWARD=Major`。脚本会重建副本中的世界，不能连接玩家进程。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/practice"
+python3 "$tool" start
+for test in practice_origin practice_payments practice_compete practice_crossing practice_custody manual_layers practice_shares
+do
+    python3 "$verify" "$test" "$out" || exit 1
+done
+sample=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["folder"])' "$out/practice_shares.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" practice_readback "$out" --sample "$out/cold"
+```
+
+- [自行入门](omens/practice_origin.script)固定灵根和环境，重复真实行功，未预授功法。检查能产生两版并将护体实际记到人物，截图为 `practice-origin.png`。样本最多 256 人，遇到两版就停，人数不能作为自然分布。
+- [阵眼](omens/practice_payments.script)预置法术、材料和功法，实际制符、加工、布阵、行功，核对部分充能、满阵自留和杂质。[争用](omens/practice_compete.script)让两人兼修同名功法，争用十二份原料，切换到另一版检查失效。
+- [随身加工](omens/practice_shares.script)比较 4096 组数值在单路、四路、八路与池忙时的结果，用工作池实际登记的参与槽位核对调度。对同一个人分开实扣原法与附文法，检查缺篇、满灵、受击、存读和消散。[冷读](omens/practice_readback.script)另起进程加载副本，核对原主、比例和余额。
+- [跨界](omens/practice_crossing.script)创建两位真实访客，预付等量原料。暂停主图，直接推进当地固定时钟，一个四倍、一个暂停。校验主图门口不可支取、两个访客和独立档案用同一算法，存读后正常退出。独立档案部分单独调用换钟与投影，没有模拟整城迁居。
+- [人口](omens/practice_custody.script)将一位已开始加工的修士交给真实城册，按预置日数推进，检查反复查询、存读与接管。另以百万和一亿个编号分别分成 1、10、1000 段，比较 1、4、8 路的受教候选与劳力总量，核对原版实体数量不增长。压力部分是分段名册，未生成一亿个修士。
+
+本阶段在 Linux 独立副本验证。预付 20 份、经过三日、显化后已炼 3 份且仍有 17 份。双界按实际跨过的日历段比较，不能只按末次设置的日长推算。原法、缺篇、附文在相同地格和同一人上分别实扣 40 份，附文把其中 10 份用于护体，受击后余 6，冷读仍为 6。单独运行旧 `practice_carry` 和 `practice_segments` 仍通过自身断言，重新生成人物的实收有波动。软件渲染结果只用于核对玩法，不代表性能验收。交付前导出所需截图和结果，再按开发流程清理独立副本。

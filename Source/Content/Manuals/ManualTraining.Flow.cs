@@ -15,7 +15,17 @@ internal readonly struct ManualFlow
     internal readonly int Levels, Capacity, Load, Harmony, Clash, Mask;
     internal readonly float Intensity, Risk;
 
+    /// <summary>被选中途径的附文确实随当前篇章运转。</summary>
+    internal readonly bool IncludesClause;
+    /// <summary>主、辅任一实际运转的护体篇都可支取已有余额。</summary>
+    internal readonly bool CanGuard;
+
     internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state)
+        : this(owner, book, state, null) { }
+
+    /// <summary>只有明确给出实际运转的版本，才判断该版的附文资格。</summary>
+    internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state,
+        CultibookAsset operated)
     {
         var plan = book.Pattern;
         var notes = state.Notes;
@@ -24,6 +34,8 @@ internal readonly struct ManualFlow
         float mastery = switching ? ActorExtendTools.TransferMastery(owner.GetMaster(book)) : state.MainMastery;
         var study = switching ? notes?.Find(book.id) : notes?.Current;
         Levels = study?.Depth(plan, mastery) ?? 1;
+        IncludesClause = book == operated && book.Clause is { } clause && Levels >= clause.Chapter;
+        CanGuard = book.Clause is { Use: PracticeUse.Guard } guard && Levels >= guard.Chapter;
         Capacity = 14 + 7 * Math.Max(0, owner.GetCultisys<Xian>().CurrLevel) +
             (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(mastery / 10);
         Load = (plan.Burden + 1) / 2;
@@ -48,6 +60,11 @@ internal readonly struct ManualFlow
                     var line = aid.Pattern.Lines[part];
                     if (line.Threshold > known || pages != 0 && (pages & 1 << part) == 0) break;
                     mask |= 1 << (int)line.Action;
+                    if (aid.Clause is { } extra && extra.Chapter == part + 1)
+                    {
+                        if (aid == operated) IncludesClause = true;
+                        if (extra.Use == PracticeUse.Guard) CanGuard = true;
+                    }
                 }
             }
         if ((mask & (1 << (int)Discipline.Balance)) != 0 && collisions > 0) { collisions--; shared++; }

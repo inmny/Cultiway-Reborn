@@ -1,0 +1,13 @@
+key,cz,en
+Cultiway.Practice.Burial,葬兵录,The Fallen Guard
+Cultiway.Practice.Burial.Info,收煞护关。炼浊实得四分之一留作护体，每日炼一份。每份积杂二，每日消散四分之一，过六十行功渐缓，积满停收。,Set aside a quarter of refined tainted qi. One unit matures each day. Each unit adds two impurities. A quarter fades daily. Practice slows above sixty. Collection stops at capacity.
+Cultiway.Practice.Spring,清泉诀,Clear Spring
+Cultiway.Practice.Spring.Info,引泉济阵。将净灵实收的五分之一送入四格内自布阵眼，阵满则自留。,Share a fifth of clean qi with your deployed array within four tiles. Keep any excess.
+Cultiway.Practice.Pending,待炼护体,Pending ward
+Cultiway.Practice.Guard,已炼护体,Ward
+Cultiway.Practice.Burden,杂质,Impurities
+Cultiway.Practice.Delivered,累计济阵,Qi supplied
+Cultiway.Manual.ShareGuard,第 {0} 篇 · 收煞护体 {1:0}%　{2},Ch. {0} · Ward {1:0}% · {2}
+Cultiway.Manual.ShareCharge,第 {0} 篇 · 引泉济阵 {1:0}%　{2},Ch. {0} · Charge {1:0}% · {2}
+Cultiway.Manual.Reserve,待炼 {0:0.#}　护体 {1:0.#}　杂质 {2:0.#}/100,Pending {0:0.#} · Ward {1:0.#} · Impurity {2:0.#}/100
+Cultiway.Manual.Supplied,四格内自布阵眼　已送 {0:0.##}　阵满自留,Own array within 4 tiles · Sent {0:0.##} · Keep excess

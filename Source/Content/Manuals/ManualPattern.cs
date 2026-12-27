@@ -123,6 +123,8 @@ internal sealed class ManualPattern
     /// <summary>改良保留实修的母本和兼修来源，同时让个人经历影响新层。</summary>
     internal static CultibookAsset Compose(ActorExtend owner, CultibookAsset draft, CultibookAsset original)
     {
+        if (original != null && draft.CultivateMethodId == original.CultivateMethodId)
+            draft.Clause = original.Clause;
         draft.Lines = null;
         var initial = Read(draft);
         var companion = Reference(owner, original);

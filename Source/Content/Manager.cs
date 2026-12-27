@@ -209,6 +209,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new Combat.SkillV4.SurfaceSystem());
         
         CultivateMethodTriggers.Init();
+        Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
         SkavenEvolution.Init();
         ChaosWarbandService.Init();
         VillageMilitary.VillageMilitaryService.Init();

@@ -248,6 +248,7 @@ internal static partial class PopulationRegister
         row.WakeAt = 0;
         row.MedicineFormula = null;
         row.OtherFormulas = null;
+        row.CalendarShift = 0;
         row.Progress = WorkClock.Capture(actor);
         row.WorkDay = row.Progress == null ? 0 : row.Progress.Since + row.Progress.Days;
         if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course))

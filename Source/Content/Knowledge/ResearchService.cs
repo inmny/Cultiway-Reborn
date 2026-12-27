@@ -45,7 +45,7 @@ internal static class ResearchService
     /// <summary>保留功法实际结构，排除名称、文案和本次注册的随机编号。</summary>
     internal static string MethodRules(CultibookAsset method) => JsonConvert.SerializeObject(new
     {
-        Level = (int)method.Level, method.Lines, method.ElementReq, method.CultivateMethodId, method.ElementAffinityThreshold,
+        Level = (int)method.Level, method.Lines, method.Clause, method.ElementReq, method.CultivateMethodId, method.ElementAffinityThreshold,
         method.MinLevel, method.MaxLevel, method.Semantics, method.ConflictConditions, method.SynergyConditions,
         Stats = method.FinalStats?._stats_list?.OrderBy(s => s.id, StringComparer.Ordinal).Select(s => new { s.id, s.value }),
         Pool = method.SkillPool?.Select(s => new

@@ -10,6 +10,7 @@ public class CultibookLibrary : DynamicAssetLibrary<CultibookAsset>
     public override CultibookAsset AddDynamic(CultibookAsset asset)
     {
         asset.Pattern = ManualPattern.Read(asset);
+        asset.Clause?.Validate(asset);
         return base.AddDynamic(asset);
     }
 

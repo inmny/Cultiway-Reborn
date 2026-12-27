@@ -40,9 +40,13 @@ internal static partial class ManualTraining
             !owner.HasCultisys<Xian>()) return;
         if (trigger == CoreFormationEffectTrigger.FinalDamageIncoming)
         {
-            if (stage != FinalDamageStage.Shield || evt.Damage <= 0 || !TryFlow(owner,out var notes,out var flow) ||
-                !flow.Has(Discipline.Guard)) return;
-            float shield = Math.Min(notes.Energy * 3, evt.Damage * .35f);
+            if (stage != FinalDamageStage.Shield || evt.Damage <= 0 || !TryFlow(owner,out var notes,out var flow)) return;
+            float limit = evt.Damage * .35f;
+            float paid = flow.CanGuard
+                ? PracticeShares.Protect(owner, limit) : 0;
+            evt.Damage -= paid;
+            if (!flow.Has(Discipline.Guard)) return;
+            float shield = Math.Min(notes.Energy * 3, limit - paid);
             notes.Energy -= shield / 3;
             evt.Damage -= shield;
             return;

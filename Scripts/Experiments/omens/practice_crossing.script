@@ -1,0 +1,60 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+var balances=T("PracticeShares").GetMethod("Read",F);
+PracticeReserve ReadAt(int i)=>(PracticeReserve)balances.Invoke(null,new object[]{World.world.units.get(visitors[i]).GetExtend()});
+WorldCalendar.SetDaySeconds(.1f);
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var person=Human(World.world.GetTile(anchor.x,anchor.y-1),2,"旅人"+i);
+ visitors.Add(person.Base.id);
+ person.GetCultisys<Xian>().wakan=0;
+ person.AddComponent(new PracticeReserve{Pending=20,Burden=40,Day=WorldCalendar.DayAt(World.world.getCurWorldTime())});
+ var tile=person.Base.current_tile;
+ WorldWakanService.SetDirty(tile.tile_id,250);
+ WorldWakanService.SetClean(tile.tile_id,250);
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),person.Base),"入界 "+i);
+ foreach(var source in new[]{CultivationResources.WorldWakan,CultivationResources.TileDirtyWakan}){
+  var context=new CultivationResourceContext(person,tile.x,tile.y);
+  Check(source.GetAvailable(in context)==0 && source.WithdrawUpTo(in context,5)==0 &&
+   CultivationSettlementService.ConvertToWakan(person,source,10,1).ResourceSpent==0,"隔界取材");
+ }
+ Check(WorldWakanService.GetDirty(tile.tile_id)==250 && WorldWakanService.GetClean(tile.tile_id)==250,"入口资源变化");
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"流速");
+}
+double Advance(object clock){
+ double Start()=>WorldCalendar.DayAt((double)Read(clock,"LocalTime"));
+ double prior=Start();Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ return Start()-prior;
+}
+// 单个托管成员使用同一组时钟。只把有差异的原档交给正式迁居换钟与投影入口。
+var row=Activator.CreateInstance(T("Autonomy.PopulationRegister").GetNestedType("Cohort",F));
+var now=World.world.getCurWorldTime();
+Put(row,"ArchivedAt",now);
+Put(row,"Sections",Newtonsoft.Json.JsonConvert.SerializeObject(new{sections=new{cultivation=new{data=new{
+ Reserve=new PracticeReserve{Pending=20,Burden=40,Day=WorldCalendar.DayAt(now)}}}}}));
+double Stored()=> (double)((Newtonsoft.Json.Linq.JObject)Call(row,"CurrentSections"))["cultivation"]["data"]["Reserve"]["Guard"];
+Call(row,"MoveClock",clocks[0]);
+var fast=Advance(clocks[0]);var paused=Advance(clocks[1]);
+Check(fast>0 && paused==0 && Math.Abs(ReadAt(0).Guard-Math.Min(fast,20))<.001 && ReadAt(1).Guard==0,"当地进度 "+fast+"/"+ReadAt(0).Guard+"/"+ReadAt(1).Guard);
+Check(Math.Abs(Stored()-ReadAt(0).Guard)<.001,"独立档案与活动人物进度不符");
+Call(row,"MoveClock",clocks[1]);
+Advance(clocks[1]);
+Call(row,"MoveClock",new object[]{null});
+double archived=Stored();
+Check(Math.Abs(archived-ReadAt(0).Guard)<.001,"托管迁居改变余额");
+foreach(var clock in clocks)Call(clock,"SetPaused",true);
+var folder=await Save();
+await Load(folder);
+Check(Math.Abs(ReadAt(0).Guard-Math.Min(fast,20))<.001&&ReadAt(1).Guard==0,"跨界读档");
+for(int i=0;i<2;i++){
+ var before=ReadAt(i);
+ Check((bool)Call(manager,"TryLeave",visitors[i]),"归还 "+i);
+ Check(Math.Abs(ReadAt(i).Pending-before.Pending)<.001,"离界重复计时");
+}
+return new{visitors,fast,paused,archived,first=ReadAt(0).Pending,second=ReadAt(1).Pending};

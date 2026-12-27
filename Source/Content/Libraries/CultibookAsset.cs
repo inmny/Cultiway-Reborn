@@ -21,6 +21,9 @@ public class CultibookAsset : Asset, IDeleteWhenUnknown
 
     /// <summary>每层用一个字节保存来源和作用，不持有作者的实体。</summary>
     public byte[] Lines;
+    /// <summary>仅由本版传授的分润约定，旧短码保持原义。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public PracticeClause? Clause;
     /// <summary>自行从早期实践整理的口诀。</summary>
     public bool Primer;
     /// <summary>登记时解析，存档只保留分层短码。</summary>

@@ -1,0 +1,42 @@
+using System;
+using Friflo.Engine.ECS;
+
+namespace Cultiway.Content.Components;
+
+/// <summary>只给发生过分润的人记账。已付原料随身慢炼，和当前主修、临时演员分开。</summary>
+public struct PracticeReserve : IComponent
+{
+    /// <summary>已确认到本人所在空间的日历日。</summary>
+    public double Day;
+    /// <summary>已经从收入中独立划出的待炼份额。</summary>
+    public double Pending;
+    /// <summary>已经炼成、可以实际抵挡的护体灵气。</summary>
+    public double Guard;
+    /// <summary>尚未散尽的杂质，积满时不能继续收取。</summary>
+    public double Burden;
+    /// <summary>实际送达阵眼的累计量，不能再次支取。</summary>
+    public double Delivered;
+
+    /// <summary>只推进已付的原料。分段经过相同日数时得到相同结果，不读取世界。</summary>
+    /// <param name="day">当地连续日数。</param>
+    internal readonly PracticeReserve At(double day)
+    {
+        var next = this;
+        if (day <= Day) return next;
+        double elapsed = day - Day;
+        double processed = Math.Min(Pending, elapsed);
+        next.Pending -= processed;
+        next.Guard += processed;
+        next.Burden = Math.Max(0, Burden - elapsed * .25);
+        next.Day = day;
+        return next;
+    }
+
+    /// <summary>复核本次输入，避免每个到期人物都装箱比较。</summary>
+    internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Pending == other.Pending &&
+        Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered;
+
+    /// <summary>在场和托管都不得恢复负数、不有限的余额或超额负担。</summary>
+    internal readonly bool Valid() => double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
+        double.IsFinite(Pending + Guard) && Burden is >= 0 and <= 100 && Delivered >= 0 && double.IsFinite(Delivered);
+}

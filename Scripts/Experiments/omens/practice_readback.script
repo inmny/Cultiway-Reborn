@@ -1,0 +1,9 @@
+// 独立进程重启后读取 practice_shares 的实际存档。
+await Load(@"__SAMPLE__");
+var owners=World.world.units.getSimpleList().Where(a=>a.isAlive()&&a.GetExtend().GetMainCultibook()?.Name=="守关试本").ToArray();
+Check(owners.Length==1,"原持有人丢失或重复");
+var p=owners[0].GetExtend();
+var reserve=p.GetComponent<PracticeReserve>();
+var book=p.GetMainCultibook();
+Check(book.Clause?.Use==PracticeUse.Guard&&reserve.Guard>=6&&reserve.Guard<10&&reserve.Pending==0&&reserve.Burden>0,"读回未完成的护体");
+return new{p.Base.id,reserve.Guard,reserve.Pending,reserve.Burden,share=book.Clause.Value.Fraction};

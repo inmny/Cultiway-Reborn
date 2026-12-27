@@ -91,6 +91,12 @@ public static class CultivationEfficiencyResolver
         float flow = volume?.Pattern != null && actor.TryGetComponent(out ActorCultibookState state) &&
             state.MainCultibookId != volume.id && actor.HasCultisys<Xian>()
             ? new ManualFlow(actor, volume, state).Intensity : ManualTraining.Efficiency(actor);
+        // 同一负担跟随本人，换书不会立刻解除。预估和实修从相同余额读取。
+        if (actor.TryGetComponent(out PracticeReserve reserve) && reserve.Burden > 60)
+        {
+            double current = reserve.At(PracticeShares.Today(actor)).Burden;
+            flow *= 1 - .25f * (float)System.Math.Clamp((current - 60) / 40, 0, 1);
+        }
         return Resolve(root, affinity, methodMultiplier * flow);
     }
 

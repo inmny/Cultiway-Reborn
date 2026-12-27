@@ -99,6 +99,8 @@ internal sealed partial class SubWorldManager
 
     /// <summary>随身物件按同一时差换算截止时刻。读档恢复本地记录时不重复换算。</summary>
     internal static event Action<ActorExtend, double> PersonalClockShifted;
+    /// <summary>日历进度按真实出发、抵达时刻换算，不依赖访客表更新先后。</summary>
+    internal static event Action<ActorExtend, double> PersonalCalendarShifted;
 
     /// <summary>人物离开原空间并更新访客表后，通知依赖同场资格的服务。</summary>
     internal static event Action<Actor> Arrived;
@@ -113,6 +115,7 @@ internal sealed partial class SubWorldManager
         owner.Balance = owner.Balance?.Shift(delta);
         owner.Protection?.Shift(delta);
         PersonalClockShifted?.Invoke(owner, delta);
+        PersonalCalendarShifted?.Invoke(owner, WorldCalendar.DayAt(destination) - WorldCalendar.DayAt(destination - delta));
         foreach (var link in owner.E.GetRelations<StatusRelation>())
         {
             var status = link.status;

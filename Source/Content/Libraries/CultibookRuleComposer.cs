@@ -69,10 +69,11 @@ public static class CultibookRuleComposer
             // 入门选择只依赖本世界和实际人物，资产分配顺序不能决定抽样。
             string key = primer ? $"primer.{World.world.map_stats.life_dna}" : draft.id;
             var context = CreateContext(creator, key, null, null, primer);
+            int edition = -1;
             if (primer)
             {
                 // 同一元素搭配只保留少量底本。身份决定偏好，登记后复用完整篇章。
-                int edition = (int)(FortuneSample.Mix(World.world.map_stats.life_dna, creator.Base.id, context.Seed) % 4);
+                edition = (int)(FortuneSample.Mix(World.world.map_stats.life_dna, creator.Base.id, context.Seed) % 4);
                 draft.id = $"practice.{context.CultivateMethodId}.{context.PrimaryElement}.{context.SecondaryElement}.{edition}";
                 var known = Manager.CultibookLibrary.get(draft.id);
                 if (known != null) return known;
@@ -93,6 +94,13 @@ public static class CultibookRuleComposer
             draft.Level = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Name = ComposeName(context, profile, draft.Level);
             draft.Description = ComposeDescription(context, profile, draft.SkillPool);
+            // 同一种入门法四版中一版有分润篇，已登记的旧版不改写。
+            if (edition == 0 && draft.GetCultivateMethod()?.Teaching is { } teaching)
+            {
+                draft.Clause = teaching.Clause;
+                draft.Name = teaching.Text.Localize();
+                draft.Description = (teaching.Text + ".Info").Localize() + draft.Description;
+            }
             draft.ConflictConditions = Array.Empty<SemanticQueryExpression>();
             draft.SynergyConditions = Array.Empty<SemanticQueryExpression>();
             draft.Semantics = ComposeSemantics(draft);

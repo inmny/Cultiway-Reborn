@@ -129,6 +129,30 @@ internal static partial class InscribedDevices
                 (d.Side == null || d.Side == actor.kingdom)) yield return item;
     }
 
+    /// <summary>只给本人携有且在触及范围内展开的阵眼充能。容量不足时让修士留下余量。</summary>
+    /// <param name="owner">实际修炼的持有人。</param>
+    /// <param name="offer">本次实际收入中可以交付的净灵。</param>
+    internal static float Contribute(ActorExtend owner, float offer)
+    {
+        var actor = owner.Base;
+        if (ModClass.I.SubWorldManager.IsAway(actor) || !actor.isAlive()) return 0;
+        foreach (var item in owner.GetItems())
+        {
+            if (!item.IsAvailable() || !item.TryGetComponent(out InscribedDevice d) ||
+                d.Mobile || d.Owner != actor.id || d.Nodes is not { Length: > 0 } ||
+                !d.Emits(0) || !WithinReach(actor, item, d) || d.OpensAt > World.world.getCurWorldTime()) continue;
+            float next = System.Math.Min(d.Capacity, d.Charge + offer);
+            if (!(next > d.Charge)) continue;
+            // 大容量阵眼的最小可表示增量可能已经超过所付份额。
+            if (next - d.Charge > offer)
+                next = System.BitConverter.Int32BitsToSingle(System.BitConverter.SingleToInt32Bits(next) - 1);
+            if (next <= d.Charge) continue;
+            item.GetComponent<InscribedDevice>().Charge = next;
+            return next - d.Charge;
+        }
+        return 0;
+    }
+
     internal static bool Recover(ActorExtend owner, Entity item, int revision)
     {
         if (!NearbyDevices(owner?.Base).Contains(item)) return false;

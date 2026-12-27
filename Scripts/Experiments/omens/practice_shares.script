@@ -1,0 +1,85 @@
+// 预置受控材料。比较真实支取、随身提纯、实伤与共享工作池的分片结果。
+var batch=Activator.CreateInstance(T("RefinementBatch"),F,null,new object[]{4096},null);
+var input=(PracticeReserve[])Read(batch,"Inputs");
+var output=(PracticeReserve[])Read(batch,"Results");
+var poolType=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool");
+object pool=poolType.GetProperty("Instance",F).GetValue(null);
+for(int i=0;i<input.Length;i++)input[i]=new PracticeReserve{Pending=i%19,Guard=i%7,Burden=i%101,Day=i%12};
+Call(batch,"Evaluate",input.Length,15d,1);
+var expected=output.ToArray();
+var stats=new List<string>();
+foreach(int n in new[]{4,8}){
+ Array.Clear(output,0,output.Length);
+ var before=Call(pool,"ReadActivity");
+ Call(batch,"Evaluate",input.Length,15d,n);
+ var after=Call(pool,"ReadActivity");
+ Check(output.SequenceEqual(expected)&& (long)Read(after,"Item1")>(long)Read(before,"Item1"),"并行与单路不符或未用工作池");
+ stats.Add(n+"路实际参与槽位 "+((long)Read(after,"Item7")-(long)Read(before,"Item7")));
+}
+// 工作池已被外层任务占用时，内层批次必须就地完成。
+Array.Clear(output,0,output.Length);
+Action<int> nested=i=>Call(batch,"Evaluate",input.Length,15d,8);
+Call(pool,"RunIndexed",0,1,nested);
+Check(output.SequenceEqual(expected),"池忙回退改变余额");
+var ground=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.hasBuilding());
+var person=Human(ground,4,"守关人");
+var actor=person.Base;
+actor.addTrait("super_health");actor.finishStatusEffect("invincible");actor.updateStats();actor.setHealth(actor.getMaxHealth());
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+var clause=(PracticeClause)Read(Read(CultivateMethods.DesolateDevouring,"Teaching"),"Item1");
+var book=library.AddDynamic(new CultibookAsset{id=Guid.NewGuid().ToString(),Name="守关试本",FinalStats=new BaseStats(),
+ CultivateMethodId=CultivateMethods.DesolateDevouring.id,Clause=clause,Lines=new byte[]{0,1,2}});
+person.Master(book,100);person.SetMainCultibook(book);person.AddMainCultibookMastery(100);
+T("ManualTraining").GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.ToObject(T("PracticeEvent"),0),1f});
+person.GetCultisys<Xian>().wakan=0;
+WorldWakanService.SetDirty(ground.tile_id,40);
+var dirty=CultivationResources.TileDirtyWakan;
+CultivationSettlementResult Take()=>CultivationSettlementService.ConvertToWakan(person,dirty,40,1,ground.x,ground.y,operated:book);
+// 固定同一个人物和地块，对照旧版、缺页、已学篇与满灵。
+var plain=library.AddDynamic(new CultibookAsset{id=Guid.NewGuid().ToString(),Name="原法",FinalStats=new BaseStats(),
+ CultivateMethodId=book.CultivateMethodId,Lines=new byte[]{0,1,2}});
+person.Master(plain,100);person.SetMainCultibook(plain);
+var control=CultivationSettlementService.ConvertToWakan(person,dirty,40,1,ground.x,ground.y,operated:plain);
+Check(control.ResourceSpent==40&&control.WakanGained==40&&control.Shared==0&&!person.HasComponent<PracticeReserve>(),"旧法被改写");
+person.SetMainCultibook(book);person.AddMainCultibookMastery(100);
+var study=person.GetComponent<ActorCultibookState>().Notes.Current;
+study.Pages=2;
+WorldWakanService.SetDirty(ground.tile_id,40);
+person.GetCultisys<Xian>().wakan=0;
+Check(Take().Shared==0&&!person.HasComponent<PracticeReserve>(),"缺篇也触发");
+study.Pages=7;
+WorldWakanService.SetDirty(ground.tile_id,40);
+person.GetCultisys<Xian>().wakan=actor.stats[BaseStatses.MaxWakan.id];
+Check(Take().ResourceSpent==0&&WorldWakanService.GetDirty(ground.tile_id)==40,"满灵额外支取");
+person.GetCultisys<Xian>().wakan=0;
+var first=Take();
+Check(first.Shared==10 && first.WakanGained==30 && Take().ResourceSpent==0,"原料收支 "+first.Shared+"/"+first.WakanGained);
+PracticeReserve View()=>(PracticeReserve)T("PracticeShares").GetMethod("Read",F).Invoke(null,new object[]{person});
+var start=View();
+Check(start.Burden==20 && start.Pending==10 && start.Guard==0,"提前领护体");
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds*12;
+var ready=View();
+Check(Math.Abs(ready.Burden-17)<.001 && ready.Guard==10 && View().Equals(ready),"反复读取不一致");
+var impact=ElementComposition.Static.Fire;
+int hp=actor.getHealth();
+person.GetHit(12,ref impact,null,ignore_damage_reduction:true,attacker_power_level_override:20f);
+var guarded=View();
+Check(guarded.Guard<10 && guarded.Guard>=6 && hp>actor.getHealth(),"护体未生效 "+guarded.Guard+" hp "+hp+"/"+actor.getHealth());
+var id=actor.id;
+var folder=await Save();
+await Load(folder);
+person=World.world.units.get(id).GetExtend();
+var restored=View();
+Check(restored.Guard==guarded.Guard && person.GetMainCultibook()?.Clause?.Fraction==clause.Fraction,"冷读资料不符");
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds*100;
+Check(View().Burden==0,"杂质未化解");
+// 余额满载后实际抑制行功，空耗时间后可恢复。
+person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1f,1f,1f,1f,1f,1f,1f});
+float Rate()=>CultivationEfficiencyResolver.Resolve(person).FinalMultiplier;
+float normal=Rate();
+person.GetComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Burden=100};
+float slowed=Rate();
+Check(slowed>0 && Math.Abs(slowed-normal*.75)<.001,"杂质未妨碍实修");
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds*400;
+Check(Math.Abs(Rate()-normal)<.001,"散杂后未恢复");
+return new{stats,normal,slowed,control=control.WakanGained,first.Shared,first.WakanGained,ready=ready.Guard,guarded=guarded.Guard,restored=restored.Guard,id,folder};

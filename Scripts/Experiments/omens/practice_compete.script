@@ -1,0 +1,30 @@
+// 地块余量、兼修资格和已发护体彼此独立。两个真实人物按同一顺序取用，不重复收取。
+var left=Human(ground,4,"甲");
+var right=Human(ground,4,"乙");
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+var source=CultivationResources.TileDirtyWakan;
+var clause=(PracticeClause)Read(Read(CultivateMethods.DesolateDevouring,"Teaching"),"Item1");
+CultibookAsset New(string method, PracticeClause? terms)=>library.AddDynamic(new CultibookAsset{
+ id=Guid.NewGuid().ToString(), Name="测试同名", FinalStats=new BaseStats(), CultivateMethodId=method, Clause=terms, Lines=new byte[]{0,1,2}});
+var ordinary=New(CultivateMethods.Standard.id,null);
+var first=New(CultivateMethods.DesolateDevouring.id,clause);
+var second=New(CultivateMethods.DesolateDevouring.id,clause);
+bool rejected=false;
+try{New(CultivateMethods.Standard.id,clause);}catch(ArgumentException){rejected=true;}
+Check(rejected,"无匹配来源的附文通过登记");
+foreach(var p in new[]{left,right}){
+ p.GetCultisys<Xian>().wakan=0;
+ foreach(var b in new[]{ordinary,first,second})p.Master(b,100);
+ p.SetMainCultibook(ordinary);p.AddMainCultibookMastery(100);
+ Check((bool)T("ManualTraining").GetMethod("SetAids",F).Invoke(null,new object[]{p,new[]{first.id,second.id},true}),"实际辅修");
+}
+WorldWakanService.SetDirty(ground.tile_id,12);
+CultivationSettlementResult Take(ActorExtend p,CultibookAsset b)=>CultivationSettlementService.ConvertToWakan(p,source,8,1,ground.x,ground.y,operated:b);
+var a=Take(left,first);var b2=Take(right,second);
+Check(a.ResourceSpent==8&&a.Shared==2&&b2.ResourceSpent==4&&b2.Shared==1&&Take(left,second).ResourceSpent==0,"争用重复分润");
+var prior=left.GetComponent<PracticeReserve>();
+var replacement=New(CultivateMethods.Standard.id,null);
+left.Master(replacement,100);left.SetMainCultibook(replacement);
+WorldWakanService.SetDirty(ground.tile_id,8);
+Check(Take(left,first).Shared==0 && prior.Equals(left.GetComponent<PracticeReserve>()),"换书后旧篇仍生效或已付份额丢失");
+return new{first=a.ResourceSpent,second=b2.ResourceSpent,guardA=a.Shared,guardB=b2.Shared,rejected};

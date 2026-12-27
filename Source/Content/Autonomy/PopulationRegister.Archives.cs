@@ -26,6 +26,8 @@ internal static partial class PopulationRegister
         // 旧档和出生模板共享的只读底稿。个人差异在分页中独立覆盖。
         public string Sections;
         public double? ArchivedAt;
+        /// <summary>独立档案迁居时累计两界日历差。底稿不改，查看不消耗进度。</summary>
+        public double CalendarShift;
         [JsonIgnore] internal Core.SubWorlds.Runtime.SubWorldClock Clock;
         internal double LocalTime => Clock?.LocalTime ?? World.world.getCurWorldTime();
         /// <summary>只有已开工且能完全数值化的一段任务才带离现场。</summary>
@@ -34,6 +36,13 @@ internal static partial class PopulationRegister
         {
             var data = Contents();
             if (ArchivedAt.HasValue) data = PersonRecords.Advance(data, LocalTime - ArchivedAt.Value);
+            if (data?["cultivation"]?["data"]?["Reserve"] is JObject reserve)
+            {
+                var balance = reserve.ToObject<Components.PracticeReserve>();
+                balance.Day += CalendarShift;
+                if (ReferenceEquals(data, Parsed)) data = (JObject)data.DeepClone();
+                data["cultivation"]["data"]["Reserve"] = JObject.FromObject(balance.At(Core.WorldCalendar.DayAt(LocalTime)));
+            }
             return Progress == null ? data : Progress.Project(data, Core.WorldCalendar.Today);
         }
 
@@ -41,7 +50,12 @@ internal static partial class PopulationRegister
         internal void MoveClock(Core.SubWorlds.Runtime.SubWorldClock next)
         {
             double delta = (next?.LocalTime ?? World.world.getCurWorldTime()) - LocalTime;
-            if (ArchivedAt.HasValue) ArchivedAt += delta;
+            if (ArchivedAt.HasValue)
+            {
+                ArchivedAt += delta;
+                if (Contents()?["cultivation"]?["data"]?["Reserve"] is JObject)
+                    CalendarShift += Core.WorldCalendar.DayAt(LocalTime + delta) - Core.WorldCalendar.DayAt(LocalTime);
+            }
             if (Timers != null)
                 foreach (string key in new System.Collections.Generic.List<string>(Timers.Keys)) Timers[key] += delta;
             if (PoisonTicks > 0) PoisonDue += delta;
