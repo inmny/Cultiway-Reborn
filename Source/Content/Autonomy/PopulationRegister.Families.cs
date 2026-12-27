@@ -140,6 +140,7 @@ internal static partial class PopulationRegister
             Deliver(woman, father + sons, mother + sons, count - sons, false);
             room -= count;
             book.Born += count;
+            Testing.SimulationLab.Active?.Flow("vital.born.family", count);
             RecordBirths(count);
         }
 

@@ -132,12 +132,13 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>已入学者优先。按编号归并候选，只保留每个成员段下一人，不为全城创建个人计划。</summary>
-    private static void Teach(City city, Census book, Work[] tasks, Actor tutor, int students, ref int available, ref int places, bool safe)
+    private static void Teach(City city, Census book, Work[] tasks, Actor[] teachers, int students, ref int available, ref int places, bool safe)
     {
-        if (!safe) students = 0;
+        if (!safe || teachers == null) students = 0;
         // 沿用同一份按编号归并的候选。每个驻地每月最多接两人，不挤占已经结业的人。
         var offerings = new List<(Society School, Actor Teacher, int Seats)>(3);
-        if (students > 0) offerings.Add((null, tutor, students));
+        bool hasCultivation = students > 0;
+        if (hasCultivation) offerings.Add((null, null, students));
         void Offer(Society school)
         {
             if (school.Instructor(city) is { } lecturer)
@@ -179,6 +180,8 @@ internal static partial class PopulationRegister
                 if (offset < run.Length) candidates.Add((true, run.First + offset, i, run.End));
             }
         }
+        if (students <= 0 || candidates.Count == 0) return;
+        var cultivation = hasCultivation ? new School(teachers) : null;
         while (students > 0 && candidates.Count > 0)
         {
             var candidate = candidates.Min;
@@ -187,6 +190,7 @@ internal static partial class PopulationRegister
             var row = book.Residents[candidate.Row];
             if (row.Study >= 6 && places == 0 && (row.Discipline != null || row.Wakan >= 4)) continue;
             Actor teacher = null;
+            School.Lesson lesson = null;
             float paid = 0;
             string study = row.Discipline;
             for (int j = 0; j < offerings.Count; j++)
@@ -204,8 +208,14 @@ internal static partial class PopulationRegister
                 }
                 else
                 {
-                    paid = Combat.SkillV4.SpiritFlow.Take(instructor.current_tile.tile_id, 1f, surplus: false);
-                    if (paid <= 0) continue;
+                    if (!cultivation.Assign(row.PersonalSeed(candidate.Id), row.LessonBook, out lesson, out paid))
+                    {
+                        // 修士课位全部耗尽后仍允许其他学科接收新生。
+                        offerings[index] = (null, null, 0);
+                        students -= seats;
+                        continue;
+                    }
+                    instructor = lesson.Teacher;
                 }
                 offerings[index] = (school, instructor, seats - 1);
                 teacher = instructor;
@@ -226,6 +236,17 @@ internal static partial class PopulationRegister
                 if (next < candidate.End) candidates.Add((true, next, candidate.Row, candidate.End));
             }
             students--;
+            if (lesson != null)
+            {
+                // 可代课传授通用功底，只有真正懂得此卷的导师能推进其篇章。
+                bool first = row.LessonBook == null;
+                if (first && lesson.Depth > 0) row.LessonBook = lesson.Book?.id;
+                if (row.LessonBook != null && lesson.Book?.id == row.LessonBook)
+                    row.LessonDepth = Math.Max(row.LessonDepth, Math.Min(12, Math.Min(lesson.Depth, row.LessonDepth + 1)));
+                Testing.SimulationLab.Active?.RecordLesson(city.id, lesson.Teacher.id, row.LessonBook,
+                    first && row.LessonBook != null);
+                if (row.LessonBook != lesson.Book?.id) teacher = null;
+            }
             row.Discipline = study;
             if (study == null || row.Study < 6) row.Study++;
             row.Wakan += paid;
@@ -246,7 +267,7 @@ internal static partial class PopulationRegister
         pendingAdmissions.Clear();
         int labour = 0;
         foreach (var task in tasks) labour += task.Labour;
-        bool safe = !city.isInDanger();
+        bool safe = !city.isInDanger() && !SettlementWatch.Read(city).Danger;
         book.HouseholdVisits = 0;
         if (safe)
         {
@@ -256,7 +277,7 @@ internal static partial class PopulationRegister
         book.Jobs = 0;
         book.Need = MonthlyFood(city);
         int month = (int)(book.Month % 12) + 1;
-        book.Workers = VillageDutyService.AllowsWork(city, month) ? labour : 0;
+        book.Workers = VillageDutyService.AllowsWork(city, month) ? SettlementWatch.Available(city, labour) : 0;
         if (book.Workers > 0 && safe && book.Fields < Math.Max(2, book.Need * 3) && FamilyFarmService.IsPrivate(city))
         {
             var state = FamilyFarmService.State(city);
@@ -277,22 +298,25 @@ internal static partial class PopulationRegister
             Produce(city, book, book.Workers - book.Jobs);
         }
         if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
-        int beds = Beds(city);
-        int room = safe && WorldLawLibrary.world_law_civ_babies.isEnabled() && labour >= 2 ?
-            Math.Min(beds - OnRoll(city) - book.Count, labour / 2) : 0;
-        int students = 0;
-        Actor tutor = null;
+        int room = WorldLawLibrary.world_law_civ_babies.isEnabled() ? SpaceFor(city, book).Room(labour) : 0;
+        if (Testing.SimulationLab.Active is { } lab)
+        {
+            if (room == 0) lab.Session.Add(!safe ? "town.block.danger" : labour < 2 ? "town.block.labour" : "town.block.room");
+            lab.Session.Add("town.birth.room", room);
+            foreach (var task in tasks) lab.Session.Add("town.birth.request", task.Births);
+        }
+        List<Actor> teachers = null;
         foreach (var actor in city.units)
             if (actor.isAlive() && !actor.isBaby() && !ModClass.I.SubWorldManager.IsAway(actor) &&
                 actor.TryGetExtend(out var owner) && owner.HasCultisys<Xian>())
             {
-                tutor ??= actor;
-                students += 4;
+                (teachers ??= new List<Actor>()).Add(actor);
             }
         int available = Math.Max(0, PersonalQuota(city) - book.Studying);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
         var babies = Families(book, tasks, room, year);
-        Teach(city, book, tasks, tutor, students, ref available, ref places, safe);
+        Teach(city, book, tasks, teachers?.ToArray(), teachers != null ? teachers.Count * School.Seats : 0,
+            ref available, ref places, safe);
         if (babies.Count == 0) return;
         // 同年同源合并生活条件。父母编号按出生段保留，已分出的个人不再并回。
         var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();

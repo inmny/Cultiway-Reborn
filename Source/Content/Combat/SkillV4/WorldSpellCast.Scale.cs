@@ -48,6 +48,8 @@ internal sealed partial class WorldSpellCast : ISpellScaleSource
         float supply = capacity ??= ResolveCapacity();
         // 每段后招由它自己的付款与汇聚决定。递归子体不能再领取一份完整境界增量。
         if (depth > 0) supply = 1f;
+        else if (!PowerLevel.HasValue && reflectionCount == 0 && !detached)
+            recipe = ManualTraining.Invocation.Apply(PresentAuthor, ability, recipe, ref supply);
         var result = Assign(recipe);
         if (recipe.Companions != null)
         {

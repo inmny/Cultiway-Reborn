@@ -217,7 +217,7 @@ try
     var testActor=World.world.units.getSimpleList().First(a=>a.isAlive() && a!=learner.Base && a!=restored.Base).GetExtend();
     testActor.E.RemoveComponent<CultivationPracticeState>();
     var simple=AccessTools.Property(Kind("CultivateMethods"),"Standard").GetValue(null);
-    Invoke("CultivateMethods","RecordPractice",testActor,simple,1f);
+    Invoke("CultivateMethods","RecordPractice",testActor,simple,1f,null);
     Require(testActor.E.TryGetComponent(out CultivationPracticeState history) && history.methods?.Length==1,"缺失的修炼记录可在首次收益时补齐");
     return new {ok=true,checks,cold,ready,cityId};
 }

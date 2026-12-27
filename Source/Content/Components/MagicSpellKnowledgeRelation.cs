@@ -65,6 +65,8 @@ public struct MagicStudyState : IComponent
     public Entity Replacement;
     public float Progress;
     public float SessionRemaining;
+    /// <summary>上次结算时的一天秒数，用于日长切换时还原剩余工日。</summary>
+    public float SessionDaySeconds;
     public double NextStudyWorldTime;
 }
 
@@ -84,4 +86,6 @@ public struct MagicScrollStudyState : IComponent
 
     /// <summary>当前阅读轮次的剩余时间。</summary>
     public float SessionRemaining;
+    /// <summary>上次结算时的一天秒数，用于日长切换时还原剩余工日。</summary>
+    public float SessionDaySeconds;
 }

@@ -1,0 +1,96 @@
+// 固定城市和真实落点，只改出现位置与批次。不指定攻击目标，基线使用相同脚本。
+var rows=new List<object>();
+var audit=new HarmonyLib.Harmony("Cultiway.Test.TownWaves");
+try{
+ audit.Patch(HarmonyLib.AccessTools.Method(typeof(Actor),"die"),prefix:new HarmonyLib.HarmonyMethod(typeof(WaveLosses),"Observe"));
+ // 只有聚落发出的撤离进入分母，天气系统也会用同一种行程。
+ var api=typeof(ActorExtend).Assembly;
+ WaveLosses.Install(audit,api.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks",true),
+  api.GetType("Cultiway.Core.ActorAI.ActorTaskRunner",true),T("Autonomy.SettlementWatch"));
+foreach(var mode in new[]{"control","packed","spaced","edge","late"}){
+ await Load(@"__SAMPLE__");
+ var w=World.world;
+ WorldCalendar.SetDaySeconds(.2f);Randy.resetSeed(31907);
+ var town=w.cities.list.OrderByDescending(c=>c.units.Count).ThenBy(c=>c.id).First();
+ var home=town.getTile();
+ int before=town.units.Count,units=w.units.getSimpleList().Count(a=>a.isAlive()&&a.asset.civ);
+ var entry=mode=="edge"?w.tiles_list.Where(ti=>ti.Type.ground&&!ti.Type.block&&ti.zone?.city==null&&ti.isSameIsland(home)&&(ti.pos-home.pos).sqrMagnitude>=144).OrderBy(ti=>(ti.pos-home.pos).sqrMagnitude).First():home;
+ double start=mode=="late"?210:18;
+ int sent=0,army=0,covered=0,departed=0; double next=0;
+ var locals=town.units.Where(a=>a.isAlive()).Select(a=>a.id).ToArray();
+ WaveLosses.Track(locals);
+ var plan=new Newtonsoft.Json.Linq.JObject{["seconds"]=start+198,["sample"]=3.6};
+ using(var session=Cultiway.Content.Testing.SimulationLab.Begin(plan).Session){
+  Config.setWorldSpeed("x40",false);Game.Resume();Config.paused=false;
+  while(session.Result==null){
+   Check(!Config.paused,"袭击观察提前暂停 "+session.Elapsed);
+   await Game.NextFrame();
+   if(session.Elapsed<next)continue;
+   next+=1.8;
+   if(session.Elapsed<start)continue;
+   if(mode!="control"&&sent<12&&(mode!="spaced"||session.Elapsed>=start+sent*6)){
+    for(int j=0;j<(mode=="spaced"?3:12);j++){
+     w.units.createNewUnit("wolf",entry,pAdultAge:true);sent++;
+    }
+   }
+   if(!town.isAlive())continue;
+   army=Math.Max(army,town.units.Count(a=>a.isAlive()&&a.isWarrior()));
+   covered=Math.Max(covered,town.units.Count(a=>a.isAlive()&&a.is_inside_building));
+   departed=Math.Max(departed,locals.Count(id=>w.units.get(id) is {} a&&a.isAlive()&&a.current_tile?.zone?.city!=town));
+  }
+  Config.paused=true;
+  Check(session.Elapsed>=start+198&&sent==(mode=="control"?0:12),"压力不完整");
+  var stats=(IDictionary)Read(session,"counters");
+  var flow=stats.Keys.Cast<string>().Where(k=>k.StartsWith("evacuation.")||k.StartsWith("watch.")||k.StartsWith("vital.")||k.StartsWith("cause.")||k.StartsWith("lastAttacker.")).ToDictionary(k=>k,k=>Convert.ToDouble(stats[k]));
+  var samples=(IList)Read(session,"samples");
+  var snapshot=(IDictionary<string,double>)Read(samples[samples.Count-1],"values");
+  int present=locals.Count(id=>w.units.get(id) is {} a&&a.isAlive());
+  int retained=town.isAlive()?town.units.Count(a=>a.isAlive()&&locals.Contains(a.id)):0;
+  int fallen=WaveLosses.Dead.Count;
+  Check(present+fallen<=locals.Length,"原居民重复记账");
+  int issued=flow.TryGetValue("watch.evacuate",out double n)?(int)n:0;
+  Check(issued==WaveLosses.Count&&issued==WaveLosses.Ended.Values.Sum()+WaveLosses.Pending,"聚落撤离受理与回执不符 "+issued+"/"+WaveLosses.Count);
+  rows.Add(new{mode,issued,ended=WaveLosses.Ended,pending=WaveLosses.Pending,original=locals.Length,present,retained,fallen,unknown=locals.Length-present-fallen,
+   causes=WaveLosses.Dead.Values.GroupBy(x=>x).ToDictionary(g=>g.Key,g=>g.Count()),entry=entry.tile_id,sent,units,before,army,covered,departed,after=town.isAlive()?town.units.Count:0,total=snapshot["population"],flow});
+ }
+}
+return rows;
+}finally{audit.UnpatchSelf();}
+
+// 原居民死亡只记原版确认的死亡，离场和切层不推定为战死。
+public static class WaveLosses
+{
+ static readonly HashSet<long> members=new();
+ public static readonly Dictionary<long,string> Dead=new();
+ static readonly Dictionary<long,object> trips=new();
+ static Type watch;
+ public static int Count;
+ public static int Pending=>trips.Count;
+ public static Dictionary<string,int> Ended;
+ public static void Install(HarmonyLib.Harmony audit,Type tasks,Type runner,Type owner){
+  watch=owner;
+  audit.Patch(HarmonyLib.AccessTools.Method(tasks,"Travel"),postfix:new HarmonyLib.HarmonyMethod(typeof(WaveLosses),"Accept"));
+  audit.Patch(HarmonyLib.AccessTools.Method(runner,"End"),prefix:new HarmonyLib.HarmonyMethod(typeof(WaveLosses),"Finish"));
+ }
+ public static void Track(IEnumerable<long> ids){
+  members.Clear();members.UnionWith(ids);Dead.Clear();trips.Clear();Ended=new();Count=0;
+ }
+ public static void Accept(Actor __0,object __2,object __3,bool __result){
+  if(!__result||__3 is not Delegate completion)return;
+  for(Type t=completion.Method.DeclaringType;t!=null;t=t.DeclaringType){
+   if(t!=watch)continue;
+   trips.Add(__0.id,__2);Count++;break;
+  }
+ }
+ public static void Finish(object __0,object __1){
+  if(trips.Count==0)return;
+  var type=__0.GetType();
+  long id=(long)HarmonyLib.AccessTools.Field(type,"Actor").GetValue(__0);
+  if(!trips.TryGetValue(id,out var plan)||!ReferenceEquals(plan,HarmonyLib.AccessTools.Field(type,"Plan").GetValue(__0)))return;
+  trips.Remove(id);
+  var key=__1.ToString();Ended.TryGetValue(key,out int prior);Ended[key]=prior+1;
+ }
+ public static void Observe(Actor __instance,bool pCountDeath,AttackType pType){
+  if(pCountDeath && members.Contains(__instance.id))Dead[__instance.id]=pType.ToString();
+ }
+}

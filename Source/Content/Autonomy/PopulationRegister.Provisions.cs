@@ -12,15 +12,33 @@ namespace Cultiway.Content.Autonomy;
 internal static partial class PopulationRegister
 {
     /// <summary>派工前的直线下界。到达仍由正式寻路、阻挡、体力和危险判定。</summary>
-    internal static double TravelDays(Actor actor, WorldTile destination, int reach)
+    internal static double TravelDays(Actor actor, WorldTile destination, int reach) =>
+        new TripEstimate(actor).Days(destination.pos, reach);
+
+    /// <summary>一次派工批次冻结移动能力和时钟。各候选复用纯数值，无须逐点查人物属性。</summary>
+    internal readonly struct TripEstimate
     {
-        double step = SimulationTime.LogicSeconds;
-        double distance = Math.Max(0, Math.Sqrt(Toolbox.SquaredDistTile(actor.current_tile, destination)) - reach);
-        double speed = Math.Max(1, actor.stats["speed"] * (actor.ai.task?.speed_multiplier ?? 1f))
-            * PathfindingConfig.Default.WalkSpeedScale * SimGlobals.m.unit_speed_multiplier;
-        double travel = distance / Math.Max(.01, speed);
-        return (distance == 0 ? 0 : step > 0 ? (Math.Ceiling(travel / step) + 1) * step : travel) /
-            WorldCalendar.DaySeconds;
+        private readonly UnityEngine.Vector2Int origin;
+        private readonly double step, speed, day;
+
+        internal TripEstimate(Actor actor)
+        {
+            origin = actor.current_tile.pos;
+            step = SimulationTime.LogicSeconds;
+            speed = SpeedOf(actor);
+            day = WorldCalendar.DaySeconds;
+        }
+
+        /// <summary>同一行程下界同时用于工期和紧急拦截。</summary>
+        internal static float SpeedOf(Actor actor) => Math.Max(.01f, Math.Max(1, actor.stats["speed"] *
+            (actor.ai?.task?.speed_multiplier ?? 1f)) * PathfindingConfig.Default.WalkSpeedScale * SimGlobals.m.unit_speed_multiplier);
+
+        internal double Days(UnityEngine.Vector2Int position, int reach = 0)
+        {
+            double distance = Math.Max(0, Math.Sqrt((origin - position).sqrMagnitude) - reach);
+            double travel = distance / speed;
+            return (distance == 0 ? 0 : step > 0 ? (Math.Ceiling(travel / step) + 1) * step : travel) / day;
+        }
     }
 
     /// <summary>不替移动预支收益。用本人代谢、在途、在岗与返回时间核定口粮。</summary>

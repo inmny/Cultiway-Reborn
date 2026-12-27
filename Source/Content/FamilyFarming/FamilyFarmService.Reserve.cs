@@ -24,14 +24,30 @@ public static partial class FamilyFarmService
         internal readonly int Crops;
         /// <summary>提前备粮，尤其关注无库存时的原粮加工。</summary>
         internal bool Shortage => Food < Required;
+        /// <summary>当月生产看近期能否维持，长期闭关还要看季节缺口和替班能力。</summary>
+        internal readonly int Hands;
+        internal readonly double Monthly, Ready;
+        internal readonly bool Crowded, Recovering;
+        /// <summary>按能维持的天数估算，原粮与在途物资不会凭空成为口粮。</summary>
+        internal double Days => Monthly > 0 ? 30 * Ready / Monthly : double.MaxValue;
+        /// <summary>短期需要保留的现场劳力。只影响派工，不提供任何额外工时。</summary>
+        internal int Essential => Monthly <= 0 ? 0 : Math.Min(Hands,
+            (int)Math.Min(int.MaxValue, Math.Ceiling(Monthly / Autonomy.PopulationRegister.ShiftsPerMonth)));
+        /// <summary>紧缺且没有充足的替班者时优先保留生产能力。</summary>
+        internal bool Urgent => Monthly > 0 && (Days < 30 || Recovering && Days < 90);
 
         /// <summary>只保存用来决定本轮劳动优先级的数量。</summary>
-        internal FoodReserve(int food, int required, int inTransit, int crops)
+        internal FoodReserve(int food, FarmState state, double flour)
         {
             Food = food;
-            Required = required;
-            InTransit = inTransit;
-            Crops = crops;
+            Required = state.RequiredFood;
+            InTransit = state.InTransit;
+            Crops = state.StandingCrops;
+            Monthly = state.Monthly;
+            Ready = food + flour;
+            Hands = state.Hands;
+            Crowded = state.Crowded;
+            Recovering = state.Recovering;
         }
     }
 
@@ -46,8 +62,7 @@ public static partial class FamilyFarmService
             state.NextEstimate = now + Math.Min(15, TimeScales.SecPerMonth / 4);
             EstimateDemand(city, state);
         }
-        return new FoodReserve(city.getTotalFood(), state.RequiredFood,
-            state.InTransit, state.StandingCrops);
+        return new FoodReserve(city.getTotalFood(), state, Autonomy.PopulationRegister.AvailableFlour(city));
     }
 
     /// <summary>结合真实代谢、幼儿储备及每批麦子的最早收获月。按一份麦粮的营养折算缺口。</summary>
@@ -94,6 +109,9 @@ public static partial class FamilyFarmService
         double pending = city.getResourcesAmount(RawGrainId) + Autonomy.PopulationRegister.StoredGrain(city);
         double monthly = metabolism * (double)TimeScales.SecPerMonth / NutritionInterval / meal;
         if (WorldLawLibrary.world_law_hunger.isEnabled()) monthly += Autonomy.PopulationRegister.MonthlyFood(city);
+        state.Hands = hands;
+        state.Monthly = WorldLawLibrary.world_law_hunger.isEnabled() ? monthly : 0;
+        Autonomy.PopulationRegister.Pressure(city, out state.Crowded, out state.Recovering);
         // 已入田庄库的成粮只抵扣名册本地需求。实体仓库仍需保留周转粮。
         double reserveGrain = Autonomy.PopulationRegister.AvailableFlour(city);
         double deficit = (double)need / meal - reserveGrain, peak = Math.Max(0, deficit);

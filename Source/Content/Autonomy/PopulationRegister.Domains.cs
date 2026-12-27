@@ -17,7 +17,6 @@ internal static partial class PopulationRegister
     {
         var book = string.IsNullOrEmpty(original.Register) ? new Census { Month = original.ResidentMonth } : Decode(original.Register);
         Recount(book, original.Founder);
-        if (book.Dirty) original.Register = Encode(book);
         original.Households = book.Count;
         return book;
     });
@@ -178,7 +177,7 @@ internal static partial class PopulationRegister
         book.InvalidateMembers();
         ResetDirectory();
         state.Households = book.Count;
-        state.Register = Encode(book);
+        book.Dirty = true;
         state.ResidentMonth = book.Month;
     }
 

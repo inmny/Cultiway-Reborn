@@ -59,7 +59,11 @@ try
         Config.current_map_template = (string)plan["template"];
         World.world.generateNewMap();
     }
-    else World.world.save_manager.loadWorld(save);
+    else
+    {
+        Randy.resetSeed(seed);
+        World.world.save_manager.loadWorld(save);
+    }
     await Game.WaitUntil(()=> !SmoothLoader.isLoading(),3600);
     if (generated)
     {
@@ -75,6 +79,23 @@ try
     if (plan["daySeconds"] != null && !WorldCalendar.SetDaySeconds((float)plan["daySeconds"]))
         throw new ArgumentException("实验日长无效");
     var initial = world.getCurWorldTime();
+    // 原版读档结束会再次分配行动倒计时。配对实验只还原指定初始人物的等待，不改任务、资源和属性。
+    if (File.Exists(Path.Combine(folder, "paired-start.json")))
+    {
+        foreach (var item in JArray.Parse(File.ReadAllText(Path.Combine(folder, "paired-start.json"))))
+        {
+            var unit = world.units.get((long)item["id"]);
+            float timer = (float)item["timer_action"];
+            if (unit?.current_tile?.tile_id != (int)item["tile_id"] || !unit.isAlive() ||
+                !float.IsFinite(timer) || timer < 0 || timer > 5)
+                throw new InvalidOperationException("配对人物起点不一致");
+            unit.timer_action = timer;
+        }
+    }
+    if ((bool?)plan["traceStart"] == true)
+        File.WriteAllText(Path.Combine(folder,"start.json"), Newtonsoft.Json.JsonConvert.SerializeObject(
+            world.units.getSimpleList().Where(a=>a.isAlive() && a.asset.civ)
+                .OrderBy(a=>a.id).Select(a=>new { a.id, a.timer_action, a.current_tile.tile_id })));
     Randy.resetSeed(seed);
     // __PREPARED_SETUP__
     var scene = new ExperimentScene();

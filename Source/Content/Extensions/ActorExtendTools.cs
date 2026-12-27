@@ -149,7 +149,8 @@ public static class ActorExtendTools
         stateRef.MainCultibookId = cultibook.id;
         stateRef.MainMastery = 0;
         stateRef.AccumulatedTime = 0;
-        stateRef.InitSkillProgress();
+        stateRef.SkillProgress = null;
+        stateRef.Notes?.Switch(stateRef.MainCultibookId);
         
         // 管理定时修炼标记
         UpdateTimedCultivationTag(ae, cultibook);
@@ -180,6 +181,9 @@ public static class ActorExtendTools
         ae.MarkCultiwayStatsDirty();
     }
 
+    /// <summary>转修预估和正式入门共用已知掌握程度。</summary>
+    internal static float TransferMastery(float known) => Math.Max(0, known * .8f);
+
     /// <summary>
     /// 转修功法（将新功法设为主修）
     /// </summary>
@@ -199,6 +203,7 @@ public static class ActorExtendTools
         var oldCultibook = stateRef.MainCultibook;
 
         // 计算转修成功率
+        if (stateRef.Notes != null) stateRef.Notes.Changed = GrowthOutlook.Today;
         float successRate = CalculateSwitchSuccessRate(ae, newCultibook);
 
         if (!Fortune.Chance(ae, FortuneUse.Study, successRate))
@@ -225,9 +230,10 @@ public static class ActorExtendTools
         stateRef.MainCultibookId = newCultibook.id;
         // 如果有了解程度，部分转化为主修掌握程度
         var knownMastery = ae.GetMaster(newCultibook);
-        stateRef.MainMastery = knownMastery > 0 ? knownMastery * 0.8f : 0;
+        stateRef.MainMastery = TransferMastery(knownMastery);
         stateRef.AccumulatedTime = 0;
-        stateRef.InitSkillProgress();
+        stateRef.SkillProgress = null;
+        stateRef.Notes?.Switch(stateRef.MainCultibookId);
         
         // 管理定时修炼标记
         UpdateTimedCultivationTag(ae, newCultibook);
@@ -304,11 +310,18 @@ public static class ActorExtendTools
         state.InitSkillProgress();
         int level = LearnedSpellV4Abilities.StudyLevel(ae);
         var known = LearnedSpellV4Abilities.KnownRecipes(ae);
+        int pages = state.Notes?.Find(book.id)?.Pages ?? 0;
         foreach (var entry in book.SkillPool)
         {
             if (entry == null || entry.SkillContainer.IsNull ||
                 !entry.SkillContainer.TryGetComponent(out SkillContainer skill) ||
                 state.MainMastery < entry.MasteryThreshold || level < entry.LevelRequirement) continue;
+
+            if (pages != 0 && book.Pattern is { } plan)
+            {
+                int layer = (int)Math.Ceiling(entry.MasteryThreshold * (plan.Lines.Length - 1) / 100f);
+                if ((pages & 1 << layer) == 0) continue;
+            }
 
             string id = skill.SkillEntityAssetID;
             if (ActionLessons.Contains(id))
@@ -354,6 +367,21 @@ public static class ActorExtendTools
     /// <returns>评分值，越高越好</returns>
     public static float EvaluateCultibookValue(this ActorExtend ae, CultibookAsset cultibook)
     {
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
+        return ae.EvaluateCultibookValue(cultibook, survey);
+    }
+
+    /// <summary>成批比较的每个元素与单本走同一条规则。调用方提供结果空间。</summary>
+    internal static void EvaluateBooks(ActorExtend owner, CultibookAsset[] books, float[] scores)
+    {
+        using var survey = CultivationEnvironmentService.Survey.For(owner);
+        for (int i = 0; i < books.Length; i++) scores[i] = owner.EvaluateCultibookValue(books[i], survey);
+    }
+
+    /// <summary>只在同一次决策内共用调查，避免借用旧的环境价值。</summary>
+    internal static float EvaluateCultibookValue(this ActorExtend ae, CultibookAsset cultibook,
+        CultivationEnvironmentService.Survey survey)
+    {
         if (cultibook == null) return 0f;
         
         float score = 0f;
@@ -373,6 +401,12 @@ public static class ActorExtendTools
             affinity = ElementRootAffinityResolver.Resolve(ae.GetElementRoot(), cultibook).Combined;
         }
         score += affinity * 10f;
+        if (survey != null) score += survey.Fit(cultibook) * (survey.Outlook.Reconsider ? 22f : 10f);
+        if (ae.HasCultisys<Xian>())
+        {
+            var support = survey?.SupportOfOwner ?? new PathSupport(ae);
+            score += support.Supplement(ae, cultibook) * 6;
+        }
         
         return score;
     }
@@ -389,7 +423,7 @@ public static class ActorExtendTools
         var knownCultibooks = ae.GetAllMaster<CultibookAsset>();
         foreach (var (cultibook, mastery) in knownCultibooks)
         {
-            if (cultibook == null) continue;
+            if (cultibook == null || cultibook.GetCultivateMethod()?.CanCultivate?.Invoke(ae) == false) continue;
             if (mainCultibook != null && cultibook.id == mainCultibook.id) continue;
             
             // 检查境界要求
@@ -420,17 +454,18 @@ public static class ActorExtendTools
         if (availableCultibooks.Count == 0) return null;
         
         var mainCultibook = ae.GetMainCultibook();
-        var currentScore = mainCultibook != null ? ae.EvaluateCultibookValue(mainCultibook) : 0f;
+        using var survey = CultivationEnvironmentService.Survey.For(ae);
+        var currentScore = mainCultibook != null ? ae.EvaluateCultibookValue(mainCultibook, survey) : 0f;
         
         CultibookAsset bestCultibook = null;
         float bestScore = currentScore;
         
-        // 需要显著提升（至少15%）才值得转修
-        float minImprovement = currentScore * 1.15f;
+        // 日常转修保留差额，长期低效时降低换修门槛
+        float minImprovement = currentScore + Math.Max(1, currentScore * (GrowthOutlook.Read(ae).Reconsider ? .05f : .15f));
         
         foreach (var cultibook in availableCultibooks)
         {
-            float score = ae.EvaluateCultibookValue(cultibook);
+            float score = ae.EvaluateCultibookValue(cultibook, survey);
             
             // 如果新功法评分明显更高，考虑转修
             if (score > bestScore && score >= minImprovement)
@@ -489,7 +524,8 @@ public static class ActorExtendTools
             stateRef.MainCultibookId = improvedCultibook.id;
             stateRef.MainMastery = 100f;
             stateRef.AccumulatedTime = 0;
-            stateRef.InitSkillProgress();
+            stateRef.SkillProgress = null;
+            stateRef.Notes?.Switch(stateRef.MainCultibookId);
             
             UpdateTimedCultivationTag(ae, improvedCultibook);
             ae.MarkCultiwayStatsDirty();

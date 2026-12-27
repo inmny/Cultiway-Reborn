@@ -329,7 +329,8 @@ internal static class BalefulWindTribulationSkillService
             int wave = planned.Wave;
             if (damagePerWind[wave] <= 0f)
             {
-                float ratio = BaseDamageRatio + (wave - 1) * DamageGrowthPerWave;
+                float ratio = (BaseDamageRatio + (wave - 1) * DamageGrowthPerWave) *
+                              (1 - new PathSupport(actor.GetExtend()).Shelter);
                 damagePerWind[wave] = Mathf.Max(1f, actor.getMaxHealth() * ratio) / wave;
             }
             var target = new ActiveAbilityTarget(actor, anchor,

@@ -16,7 +16,7 @@ public class BehSwitchCultibook : BehaviourActionActor
         var ae = pActor.GetExtend();
         
         // 选择最佳转修功法
-        var bestCultibook = ae.SelectBestCultibookToSwitch();
+        var bestCultibook = Autonomy.WorkClock.TakeProposal(ae) ?? ae.SelectBestCultibookToSwitch();
         if (bestCultibook == null)
         {
             return BehResult.Stop;

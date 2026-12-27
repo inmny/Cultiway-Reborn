@@ -68,6 +68,7 @@ internal static class Workload
     {
         string key = "Cultiway.Work.Done." + kind;
         actor.data.get(key, out int count, 0);
+        if (actor.TryGetExtend(out var artisan)) ManualTraining.Progress(artisan, PracticeEvent.Make, .8f);
         actor.data.set(key, Math.Min(10000, count + 1));
     }
 

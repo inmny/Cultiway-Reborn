@@ -102,6 +102,18 @@ internal sealed class ActorTaskRunner
         orders.TryGetValue(actor, out var order) && order.Plan.Serves(need);
 
     /// <summary>核对角色正执行的任务定义。</summary>
+    /// <summary>将用途和目标一起核对，战术切换仍可沿用原有安全地点。</summary>
+    internal bool Destination(long actor, TaskNeed need, out long target)
+    {
+        if (orders.TryGetValue(actor, out var order) && order.Plan.Serves(need))
+        {
+            target = order.Target;
+            return true;
+        }
+        target = -1;
+        return false;
+    }
+
     internal bool IsRunning(long actor, ActorTaskPlan plan) =>
         orders.TryGetValue(actor, out Order order) && order.Plan == plan;
 

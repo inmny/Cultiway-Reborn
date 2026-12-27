@@ -29,6 +29,8 @@ internal sealed class CoreFormationContext
     private readonly SemanticProfile semanticProfile;
     private readonly CultibookAsset mainCultibook;
     private readonly float mainMastery;
+    /// <summary>组合期间冻结一次，所有候选读取同一人的经历。</summary>
+    private readonly PracticeRoots practice;
 
     public ActorExtend Actor { get; }
     public CoreFormationRealm Realm { get; }
@@ -76,8 +78,11 @@ internal sealed class CoreFormationContext
         var fivePhaseMin = values.Take(5).Min();
         FivePhaseBalance = fivePhaseMax <= 0f ? 0f : Mathf.Clamp01(fivePhaseMin / fivePhaseMax);
 
+        practice = PracticeRoots.Read(actor);
         mainCultibook = actor?.GetMainCultibook();
         mainMastery = actor == null ? 0f : Mathf.Clamp01(actor.GetMainCultibookMastery() / 100f);
+        if (ManualTraining.TryFlow(actor, out _, out var flow))
+            mainMastery *= .75f + .25f * flow.Levels / mainCultibook.Pattern.Lines.Length;
         semanticProfile = actor?.GetSemanticProfile();
 
         var actorId = actor?.Base?.asset?.id ?? string.Empty;
@@ -95,7 +100,11 @@ internal sealed class CoreFormationContext
         var main = mainCultibook?.Semantics?.ContainsExpanded(ModClass.L.SemanticLibrary, semantic) == true
             ? mainMastery * 0.35f
             : 0f;
-        return Mathf.Max(0f, learned + intrinsic + historical + main);
+        float evidence = practice.Evidence(semantic);
+        if (semantic == CultivationSemantics.Path.Sword && learned + main + intrinsic > 0)
+            evidence += PracticeRoots.Weight(practice.Combat);
+        // 长期偏修需能与先天资质共同参与结构选择。偏修证据不改动已归档的祖本。
+        return Mathf.Max(0f, learned + intrinsic + historical + main + evidence * 1.35f);
     }
 
     /// <summary>按指定查询策略读取语义画像原始净分；没有画像时返回零。</summary>

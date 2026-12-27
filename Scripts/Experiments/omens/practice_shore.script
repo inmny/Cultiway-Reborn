@@ -1,0 +1,25 @@
+var tile=person.Base.current_tile;
+var figures=new[]{CultivateMethods.WaterMeditation,CultivateMethods.MountainStabilization,CultivateMethods.GrassWoodNourishing};
+for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++){
+ var p=World.world.GetTile(tile.x+x,tile.y+y);
+ if(p.hasBuilding())p.building.startDestroyBuilding();
+ p.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+var at=World.world.GetTile(tile.x+1,tile.y);
+var water=figures[0].EnvironmentRule;
+var rock=figures[1].EnvironmentRule;
+float dry=water.ResolveQuality(person,tile);
+at.setTileTypes(TileLibrary.shallow_waters,null);
+float bank=water.ResolveQuality(person,tile);
+float inside=water.ResolveQuality(person,at);
+WorldWakanService.SetClean(tile.tile_id,5000);
+var q=CultivationEnvironmentService.ResolveBestNearbyQuality(person,water);
+Check(dry==0&&bank>0&&bank<inside&&inside==1&&q>0,"岸边没有获得水势");
+at.setTileTypes(TileLibrary.mountains,null);
+float valley=rock.ResolveQuality(person,tile);
+Check(water.ResolveQuality(person,tile)==0&&valley>0,"地貌改变后残留");
+var blend=T("CultivationField").GetMethod("Blend",F);
+var samples=new float[512];
+await Task.Run(()=>System.Threading.Tasks.Parallel.For(0,samples.Length,i=>samples[i]=(float)blend.Invoke(null,new object[]{0f,1f,(float)(1+i%8),8})));
+Check(samples[0]==bank&&samples[7]==1&&samples.All(f=>f>=bank&&f<=1),"邻域批量计算");
+return new{dry,bank,inside,q,valley,jobs=samples.Length};

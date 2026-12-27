@@ -305,6 +305,9 @@ internal sealed class WorldObjectContactSweep
         if (target == null || target.isRekt()) return false;
         if (context.TargetObj == target) return true;
         if (config.ExplicitTargetOnly) return false;
+        // 飞行中原国家可能被注销。失效引用不能参与判敌，也不能改判为全体敌对。
+        if (kingdom != null && (kingdom.data == null || kingdom.asset == null) ||
+            target.kingdom is { } other && (other.data == null || other.asset == null)) return false;
         bool enemy = (kingdom?.isEnemy(target.kingdom) ?? true) && target != context.SourceObj;
         return enemy ? config.Enemy : config.Alias;
     }

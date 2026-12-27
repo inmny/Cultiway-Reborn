@@ -1,0 +1,143 @@
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x1",false);
+for(int x=-22;x<=66;x++)for(int y=-12;y<=12;y++){
+ var tile=World.world.GetTile(home+x,offset+y);
+ if(tile==null)continue;
+ if(tile.building!=null)tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera=World.world.camera;
+void View(float zoom){
+ camera.transform.position=new Vector3(home+.5f,offset+1.7f,camera.transform.position.z);
+ MoveCamera.instance.forceZoom(zoom);camera.orthographicSize=zoom;World.world.setZoomOrthographic(zoom);
+ World.world.console.Hide();Config.ui_main_hidden=true;
+}
+void Do(string topic,float amount)=>engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.Parse(T("PracticeEvent"),topic),amount});
+var window=typeof(Cultiway.UI.WindowNewCreatureInfo);
+async Task Open(Actor unit){
+ Config.paused=true;
+ Config.ui_main_hidden=false;
+ SelectedUnit.select(unit);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(25);
+ window.GetMethod("VisitChapter",F).Invoke(null,new object[]{"CultibookPage",null});
+ await Frames(18);
+}
+async Task ClosePage(){
+ ScrollWindow.hideAllEvent(false);await Frames(23);Config.paused=true;View(9);
+}
+var volumes=new[]{Make("长息诀",0,0,1,9,6),Make("藏锋经",0,0,50,21,23),Make("分光剑典",0,0,51,24,36)};
+var helper=Make("玄甲录",2,0,36,7);
+var rows=new List<object>();
+var enemy=World.world.units.createNewUnit("wolf",ground,pAdultAge:true);
+World.world.units.checkContainer();enemy.addTrait("super_health");
+Pin(actor,-7,0);Pin(enemy,7,0);View(9);await Frames(20);
+var runnerType=typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast);
+var list=(IList)runnerType.GetField("Active",F).GetValue(null);
+int Count(){
+ foreach(var active in list.Cast<object>().Reverse()){
+  var runner=Read(active,"runner");if(runner!=null)return ((ICollection)Read(runner,"parts")).Count;
+ }
+ return 0;
+}
+async Task Fire(string label,int qty){
+ var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(person,handles);
+ var h=handles.First(x=>x.EntryId==id);
+ var notes=person.GetComponent<ActorCultibookState>().Notes;
+ float saved=notes.Energy,mp=person.GetCultisys<Xian>().wakan;
+ var hp=enemy.getHealth();
+ var order=new ActiveAbilityTarget(null,enemy.current_position);
+ bool ok=ActiveAbilityService.TryUse(person,h,order,ActiveAbilityUseOrigin.Script);
+ int count=Count();
+ rows.Add(new{label,ok,count,cost=mp-person.GetCultisys<Xian>().wakan,spend=saved-notes.Energy});
+ Check(ok && count==qty,"未按实际编排施放 "+label+" "+count);
+ Config.paused=false;
+ double then=World.world.getCurWorldTime();
+ await Take(label,2.6f);
+ await Game.WaitUntil(()=>World.world.getCurWorldTime()>then+4,900);
+ Config.paused=true;
+}
+foreach(var book in volumes){
+ if(book==volumes.Last() && home+60<MapBox.width){home+=39;View(9);}
+ person.SetMainCultibook(book);person.AddMainCultibookMastery(100);
+ engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new string[0],true});
+ Pin(actor,-7,0);Pin(enemy,7,0);actor.addAggro(enemy);enemy.addAggro(actor);
+ void Sit(){
+  WorldWakanService.SetClean(actor.current_tile.tile_id,500);
+  person.GetCultisys<Xian>().wakan=0;
+  var step=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,6);
+  CultivateMethods.TryDispatch(in step);
+ }
+ Sit();
+ await Open(actor);await Take(book.Name+" · 初习",1.8f);
+ var notes=person.GetComponent<ActorCultibookState>().Notes;
+ for(int i=0;i<1200 && (notes.Current.Months<42 || notes.Energy<9);i++)Sit();
+ Check(notes.Current.Months>=40&&notes.Energy>=6,"实际吐纳不足 "+notes.Current.Months);
+ var leaf=UnityEngine.Object.FindObjectOfType<Cultiway.Content.UI.CreatureInfoPages.CultibookPage>();
+ Check(leaf!=null,"卷页未打开");
+ Call(leaf,"Refresh");
+ await Frames(8);await Take(book.Name+" · 行功",3.2f);
+ if(book==volumes.Last()){
+  void Click(string key)=>leaf.GetComponentsInChildren<UnityEngine.UI.Button>().First(x=>x.name==key).onClick.Invoke();
+  Click("NextBook");await Frames(9);Click("Companion");await Frames(8);await Take("兼修",2.8f);
+  Check(notes.Aids?.Length==1,"没有开启兼修");Click("Companion");
+ }
+ await ClosePage();
+ person.GetCultisys<Xian>().wakan=500;await Frames(8);
+ await Fire(book.Name+" · 灵刃",book==volumes.Last()?4:1);
+}
+var child=Human(World.world.GetTile(home-4,offset+2),2,"陆遥");
+child.E.AddRelation(new MasterApprenticeRelation{Master=person.E,Intimacy=40,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+var teaching=T("Knowledge.Scholarship");
+var page=teaching.GetMethod("MethodPage",F).Invoke(null,new object[]{volumes.Last(),100f});
+Check((bool)teaching.GetMethod("Receive",F).Invoke(null,new object[]{child,page,person,Enum.Parse(T("Knowledge.Lesson"),"Tuition")}),"授业");
+await Open(child.Base);await Take("亲授",4);
+await ClosePage();
+Check(child.GetMainCultibook()==volumes.Last(),"未承主修");
+for(int i=0;i<280 && child.GetMainCultibookMastery()<60;i++){
+ WorldWakanService.SetClean(child.Base.current_tile.tile_id,500);
+ child.GetCultisys<Xian>().wakan=0;
+ var breath=new CultivationTriggerContext(child,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,6);
+ CultivateMethods.TryDispatch(in breath);
+}
+await Open(child.Base);await Take("弟子研习",3.6f);
+await ClosePage();
+var enemyBook=Make("玄罡锻体篇",4,0,36,37,23);
+var rival=World.world.units.createNewUnit("orc",ground,pAdultAge:true);
+World.world.units.checkContainer();
+var guard=rival.GetExtend();
+if(!guard.HasCultisys<Xian>())guard.NewCultisys(Cultisyses.Xian);
+guard.GetCultisys<Xian>().level=4;guard.SetPowerLevel(4);
+guard.Master(enemyBook,100);guard.SetMainCultibook(enemyBook);guard.AddMainCultibookMastery(100);
+for(int i=0;i<8;i++)engine.GetMethod("Progress",F).Invoke(null,new object[]{guard,Enum.ToObject(T("PracticeEvent"),2),8f});
+rival.addTrait("super_health");
+Pin(rival,4,0);
+await Open(rival);await Take("锻体 · 护体",3);
+await ClosePage();
+Pin(enemy,19,0);enemy=rival;
+Pin(actor,-5,0);
+actor.addAggro(enemy);enemy.addAggro(actor);
+var defense=guard.GetComponent<ActorCultibookState>().Notes;
+float reserve=defense.Energy;
+Do("Rest",12);
+await Fire("护体迎剑",4);
+float remained=defense.Energy;
+Check(remained<reserve,"没有实耗护身储备");
+Pin(rival,20,2);
+var swarm=new List<Actor>();
+for(int i=0;i<100;i++){
+ var wolf=World.world.units.createNewUnit("wolf",ground,pAdultAge:true);
+ World.world.units.checkContainer();Pin(wolf,3+i%10,i/10-5);wolf.addAggro(actor);actor.addAggro(wolf);swarm.Add(wolf);
+}
+enemy=swarm[55];View(11);await Frames(10);await Take("百人阵列",1.2f);
+var hook=typeof(ActorExtend).GetField("DamageSettled",F);
+var prior=(Delegate)hook.GetValue(null);
+var hits=new HashSet<long>();
+Action<ActorExtend,BaseSimObject,float,ElementComposition,AttackType> note=(victim,attacker,lost,element,kind)=>{
+ if(lost>0&&attacker==actor&&swarm.Contains(victim.Base))hits.Add(victim.Base.id);
+};
+hook.SetValue(null,Delegate.Combine(prior,note));
+try{
+ Do("Rest",12);await Fire("分光入阵",4);
+}finally{hook.SetValue(null,prior);}
+Check(hits.Count>0,"百靶无命中");
+Config.ui_main_hidden=false;
+return new{path,rows,shots,count=times.Count,targets=swarm.Count,hurt=hits.Count,reserve,remained};

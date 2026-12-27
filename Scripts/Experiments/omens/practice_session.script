@@ -1,0 +1,40 @@
+// 在同一个人的真实任务上推进完整的一月。隔离出行，在原地反复以同日历步长唤醒原版行为。
+await Load(@"__SAMPLE__");
+var a=World.world.units.get(18);
+Check(a.city!=null,"需要入城的初始修士");
+var person=a.GetExtend();
+var book=CultibookRuleComposer.CreateDraft(person);
+book.CultivateMethodId=CultivateMethods.Standard.id;
+book.Lines=new byte[]{0,2,8};
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+person.Master(book,5);
+person.SetMainCultibook(book);
+var center=a.current_tile;
+var values=new List<float>();
+var visits=new List<int>();
+var task=ActorTasks.DailyXianCultivate;
+foreach(float len in new[]{.1f,.2f,6f}){
+ WorldCalendar.SetDaySeconds(len);
+ a.cancelAllBeh();a.finishScale();a.stopMovement();a.stopForce();a.timer_action=-1;
+ a.setNutrition(a.getMaxNutrition());a.setHealth(a.getMaxHealth());
+ person.GetCultisys<Xian>().wakan=0;
+ person.GetComponent<ActorCultibookState>().MainMastery=5;
+ person.GetComponent<ActorCultibookState>().Notes=new ManualNotes();
+ a.data.set(ContentActorDataKeys.CultivateDays,30f);
+ WorldWakanService.SetClean(center.tile_id,100000);
+ a.setTask(task.id,pForceAction:true);
+ a.timer_action=-1;
+ int ticks=0;
+ var update=a.ai.GetType().GetMethod("update",F);
+ void Act(){update.Invoke(a.ai,null);ticks++;}
+ Act();
+ Check(!a.is_moving&&a.ai.action is BehXianCultivate,"同格准备步骤仍在等待 "+a.ai.action+" "+center.tile_id+" "+a.beh_tile_target?.tile_id);
+ for(int day=1;day<=30;day++){
+  World.world.map_stats.world_time+=len;
+  a.timer_action-=len;
+  if(a.timer_action<0)Act();
+ }
+ values.Add(person.GetCultisys<Xian>().wakan);visits.Add(ticks);
+}
+Check(values.Min()>0&&values.Max()/values.Min()<1.05,"完整任务日历不一致 "+string.Join(",",values));
+return new{values,visits};

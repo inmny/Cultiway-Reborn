@@ -87,6 +87,15 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>空床、粮食缺口和就业共同决定扩建与迁居。保留一季准备时间。</summary>
+    internal static void Pressure(City city, out bool crowded, out bool recovering)
+    {
+        var book = Local(city);
+        crowded = HousingPressure(city, book) >= 0;
+        recovering = book.Month < book.SettlingUntil || book.LastShortage + 3 > book.Month ||
+            SettlementWatch.Read(city).Phase is SettlementWatch.State.Recover or SettlementWatch.State.Overrun;
+    }
+
+    /// <summary>现有住户与近期扩户需求合计。</summary>
     private static int HousingPressure(City city, Census book)
     {
         int residents = OnRoll(city) + book.Count;
@@ -215,6 +224,8 @@ internal static partial class PopulationRegister
                 other.getTile() is not { } tile || city.getTile()?.isSameIsland(tile) != true) continue;
             var source = Local(other);
             if (Math.Abs(source.Month - book.Month) > 1 || Residents(other) <= 0) continue;
+            Pressure(other, out _, out bool recovering);
+            if (recovering) continue;
             double reserve = LocalNeed(other, source) * 3;
             int grain = SettlementStock.Available(other, "wheat");
             double budget = Math.Min(missing, source.Flour + grain - reserve);
@@ -227,6 +238,8 @@ internal static partial class PopulationRegister
             book.Flour += amount;
             book.Received += amount;
             book.Aid += amount;
+            Testing.SimulationLab.Active?.Session.Add("town.aid", amount);
+            FamilyFarmService.State(other).NextEstimate = FamilyFarmService.State(city).NextEstimate = 0;
             book.Dirty = true;
             missing -= amount;
             if (missing <= 0) break;

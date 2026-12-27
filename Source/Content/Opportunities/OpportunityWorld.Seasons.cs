@@ -121,13 +121,13 @@ internal sealed partial class OpportunityWorld
     internal bool During(Epoch flag) => (Evolution.Age & flag) != 0;
 
     /// <summary>日月修炼从现有环境规则取加成，身处界外者不误用主图坐标。</summary>
-    internal float Radiance(Actor actor, bool sun)
+    internal float Radiance(Actor actor, WorldTile tile, bool sun)
     {
-        if (actor?.current_tile == null || Skies.Count == 0 || ModClass.I.SubWorldManager.IsAway(actor)) return 1;
+        if (actor == null || tile == null || Skies.Count == 0 || ModClass.I.SubWorldManager.IsAway(actor)) return 1;
         float light = 1;
         foreach (var sky in Skies)
         {
-            float power = sky.Cover(actor.current_tile);
+            float power = sky.Cover(tile);
             light += power * (sun ? sky.Rule.Sun : sky.Rule.Moon);
         }
         return Math.Max(.1f, Math.Min(2, light));

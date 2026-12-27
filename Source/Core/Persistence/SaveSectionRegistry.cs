@@ -33,6 +33,8 @@ public abstract class SaveSection<TContext>
 
     /// <summary>采集稳定记录；没有内容时返回空。</summary>
     internal abstract JObject Capture(TContext context);
+    /// <summary>完整保存直接向外层写入，部分查询仍可独立取得对象树。</summary>
+    internal abstract void Write(JsonWriter writer, TContext context);
     /// <summary>在转换后检查记录，再恢复当前玩法状态。</summary>
     internal abstract void Restore(TContext context, JObject data);
 }
@@ -65,6 +67,20 @@ public sealed class SaveSection<TContext, TData> : SaveSection<TContext> where T
     internal override JObject Capture(TContext context)
     {
         return Encode(capture(context));
+    }
+
+    internal override void Write(JsonWriter writer, TContext context)
+    {
+        TData data = capture(context);
+        if (data == null) return;
+        validate?.Invoke(data);
+        writer.WritePropertyName(Id);
+        writer.WriteStartObject();
+        writer.WritePropertyName("version");
+        writer.WriteValue(Version);
+        writer.WritePropertyName("data");
+        JsonSerializer.Create(settings).Serialize(writer, data);
+        writer.WriteEndObject();
     }
 
     internal JObject Encode(TData data)
@@ -109,13 +125,12 @@ public sealed class SaveSectionRegistry<TContext>
     /// <summary>写入当前格式及各部分独立版本，不创建没有内容的部分。</summary>
     public string Capture(TContext context, string modVersion)
     {
-        var payload = new JObject();
-        foreach (SaveSection<TContext> section in orderedSections)
+        return WriteRoot(modVersion, writer =>
         {
-            JObject data = section.Capture(context);
-            if (data != null) payload.Add(section.Id, new JObject { ["version"] = section.Version, ["data"] = data });
-        }
-        return Pack(payload, modVersion);
+            writer.WriteStartObject();
+            foreach (var section in orderedSections) section.Write(writer, context);
+            writer.WriteEndObject();
+        });
     }
 
     /// <summary>离线人物用同一份注册信息封装已经确定的组件，无须先向活动世界分配实体。</summary>
@@ -129,10 +144,24 @@ public sealed class SaveSectionRegistry<TContext>
     /// <summary>活动对象和独立档案使用相同的外层格式。</summary>
     internal static string Pack(JObject payload, string modVersion)
     {
-        return new JObject
-        {
-            ["formatVersion"] = FormatVersion, ["modVersion"] = modVersion, ["sections"] = payload
-        }.ToString(Formatting.None);
+        return WriteRoot(modVersion, writer => payload.WriteTo(writer));
+    }
+
+    /// <summary>同一份格式用于在线对象、离线记录和原始分段。避免构造整个世界的中间对象树。</summary>
+    private static string WriteRoot(string modVersion, Action<JsonWriter> sections)
+    {
+        using var text = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        using var writer = new JsonTextWriter(text);
+        writer.WriteStartObject();
+        writer.WritePropertyName("formatVersion");
+        writer.WriteValue(FormatVersion);
+        writer.WritePropertyName("modVersion");
+        writer.WriteValue(modVersion);
+        writer.WritePropertyName("sections");
+        sections(writer);
+        writer.WriteEndObject();
+        writer.Flush();
+        return text.ToString();
     }
 
     /// <summary>先解析外层，再独立转换每一部分；输入原文始终保持不变。</summary>

@@ -1,0 +1,36 @@
+// 同一处有灵仓库与露天邻地。隔离街区改建、寻路回退和原地重复开工。
+await Load(@"__SAMPLE__");
+WorldCalendar.SetDaySeconds(.1f);
+var home=World.world.tiles_list.First(t=>t.hasBuilding()&&t.building.asset.city_building&&t.building.isUsable()&&t.zone?.city!=null&&t.Type.ground&&t.neighbours.Any(n=>n.Type.ground&&!n.hasBuilding()));
+var person=Human(home,0,"照微");
+var unit=person.Base;
+unit.cancelAllBeh();unit.stopMovement();unit.stopForce();unit.finishScale();
+unit.setCurrentTilePosition(home);
+person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{5f,1f,1f,1f,1f,0f,0f,0f});
+var b=new CultibookAsset{Name="参照",id="audit.outdoor",FinalStats=new BaseStats(),ElementReq=new ElementRequirement{MinIron=1},CultivateMethodId=CultivateMethods.ThunderTempering.id,Lines=new byte[]{0,2,8}};
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(b);
+person.Master(b,50);person.SetMainCultibook(b);person.AddMainCultibookMastery(50);
+unit.setStatsDirty();unit.updateStats();unit.setHealth(unit.getMaxHealth());unit.setNutrition(unit.getMaxNutrition());
+WorldWakanService.SetClean(home.tile_id,5000);
+var method=b.GetCultivateMethod();
+var target=CultivationEnvironmentService.ResolveSite(person,method);
+Check(target!=null&&target!=home&&!target.hasBuilding(),"建筑当成露天");
+var beh=new BehEnvironmentalCultivate();
+var ready=T("Autonomy.TrainingPlan").GetMethod("Ready",F);
+bool Ready()=>(bool)ready.Invoke(null,new object[]{unit});
+beh.execute(unit);Check(!Ready(),"没有记住拒绝");
+unit.setCurrentTilePosition(target);
+person.GetCultisys<Xian>().wakan=0;
+Check(Ready(),"变更地点未恢复");
+for(int i=-3;i<=3;i++) for(int j=-3;j<=3;j++){
+ var t=World.world.GetTile(target.x+i,target.y+j);
+ if(t!=null){WorldWakanService.SetClean(t.tile_id,0);WorldWakanService.SetDirty(t.tile_id,0);}
+}
+beh.execute(unit);World.world.map_stats.world_time+=.5;beh.execute(unit);
+Check(!Ready()&&person.GetCultisys<Xian>().wakan==0,"枯竭没有避让");
+WorldWakanService.SetClean(target.tile_id,500);
+Check(Ready(),"补灵后仍不工作");
+beh.execute(unit);World.world.map_stats.world_time+=.5;beh.execute(unit);
+float gain=person.GetCultisys<Xian>().wakan;
+Check(gain>0,"补给后无法继续");
+return new{building=home.building.asset.id,home=home.tile_id,target=target.tile_id,gain};

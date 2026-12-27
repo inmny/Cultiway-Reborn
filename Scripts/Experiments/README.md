@@ -68,7 +68,7 @@ python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rat
 
 [双场开销](benchmark_diffusion.script)在独立游戏暂停时运行。分别测量自动选择与后台 CPU，报告实际设备、发起和轮询发布耗时、等待帧数。
 
-在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为世界秒。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
+在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为旧档扩散量（10.24 表示一轮）。另按 spread.passes 与 spread.due 核对实际发布的累计轮数和日历需求。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
 
 ## 同档验证人物自主决策
 
@@ -353,3 +353,66 @@ python3 Scripts/Experiments/omens/settlements.py "$SAMPLE" "$DEV_WORKDIR/fixed" 
 同档补充条件可用 `--students 18` 为样本里最先找到的十八名成年居民赋予金丹初始身份，或用 `--failure-year 36` 在指定年将一处动物最多的有门根空间健康降至 4%。之后由原有寿命流程决定封闭、撤离和回收。受控条件单独记录在 conditions.txt，结果中 stressed 为被干预的实例号，零表示没有找到目标。两类实验不能计为普通居民的自然长跑。
 
 [工时](omens/shifts.script)、[大人口段](omens/food_scale.script)、[崩塌迁移](omens/migration.script)与[订单选址](omens/expedition.script)使用 omens/verify.py 和同一份带聚落及奇观的样本。订单场景只预置门、角色和材料条件，不设置人物任务。对照需同时检查人物轨迹、两地实际剩余资源、原身份返还与收获回执。
+
+### 同档修行与传授对照
+
+各短测使用 [verify.py](omens/verify.py) 的场景入口。practice_cycle 比较不同日长，practice_clock 中途改历并打断，practice_sites 查地貌和竞争，practice_events 查特殊来源与职位，practice_specialty 查专长和失效线索。practice_school、practice_cost 和 manual_population 需要四城样本。实际过程与结果见[修行时间与传承生态](../../Doc/规划/机缘道统/修行时间与传承生态.md)。
+
+用 `python3 Scripts/Experiments/omens/compare_training.py 实验目录` 复算。目录结构按“种子 / 条件 / pre 或 post”组织，每侧保留 plan.json、observed.json、trace.csv、inputs.json 和 sizes.json。另有 opt 时单列复测，原有配对不被替换。cost.json 是正式资产触发目录和单次询价用时，存在时会再计算剔除纯事件法后的静修亲练率。若保留原始 world 和 sample-0，优先重算档案散列及大小。实验观测只随 SimulationLab 开启。
+
+### 修行目标与专长
+
+[场景和口径](../../Doc/规划/机缘道统/修行目标与专长.md)沿用上面的脚本入口及四城样本。新增 practice_health 验证成功升阶时健康比例的交接，practice_horizon 检查满灵预期与境界剩余工作，practice_retry 区分错位和耗尽。practice_goal 分离相符经历与一般实践，practice_aid 检查实际运转的辅本、共同功底和读回，practice_light 核对分段日照与月相，practice_market 固定同一名居民对照供给请求与授业评分。只有独立副本可运行这些改变人物状态的用例。
+
+同档比较按月采集 hp、maxhp 和 regen，分别是实际生命、上限和当时面板的恢复属性。旧轨迹没有生命列时不要据此推断低血比例。compare_training.py 接受与 pre 和 post 同级的 mid，只用于单列中间版。window 使用首次可见的九层、筑基和结丹月份，缺席不推定死亡。matched 先在每个同条件配对内固定相同类别的主动专修时长，再汇总亲练比例。cost.json 中 after.kinds 提供实机方法目录，缺目录时不计算主动专长分组。
+
+practice_beds 需要先在独立环境中跑 [verify_subworld_observation](../WorldSaveTests/runtime/verify_subworld_observation.script)，保留输出目录下的 subworld-observation-save。该用例实际重载已迁驻宗门，控制一个床位和两名新成员，核对登记、出行资格与派遣对象。
+
+### 修行环境与持续活动
+
+[完整实验口径](../../Doc/规划/机缘道统/修行环境与持续活动.md)沿用四城样本。practice_entry 记录选址、抵达、首笔和分来源收支，practice_clock 核对班次、打断与改历，practice_stay 检查个人地点的生命周期，practice_shore 查邻接水体、地形变化和 512 份并行计算，practice_value 比较同一段行程在短修、长修及库存不足时的取舍，practice_exchange 核对邻格资源与自身残余。practice_beds 在原有派遣测试后追加了本地灵泉和主图隔离测试。practice_days 每组还原同一层次、掌握、札记，避免中途自动创法改变控制变量。
+
+把实验设置 traceStart 打开可输出文明人物的起点和行动等待。需要重放的配对组只在独立输入目录提供 paired-start.json，内容为基线实测的待配对人物数组，每项有 id、tile_id 与 timer_action。重放时位置、身份和等待合法性必须通过。若只选择七名修士，双方都要以同一名单导出 start.json，不能一侧用全体居民、另一侧用修士。compare_training.py 在新实验中同时核对起点、在岗、实收、月份及步数。旧实验缺少的首笔与到场字段保留为空。
+
+### 活动时间与资源利用
+
+参见[实施记录与验收口径](../../Doc/规划/机缘道统/活动时间与资源利用.md)。沿用上面的三层目录和 compare_training.py。前三批冻结的短、长两局放入对应条件的 mid，正式基线与终版为 pre、post。两端实际身份、脚点、等待或总步数不同会拒绝配对。日历对照同时给出初始人物前十年、相同功法按共同在岗日、同种子同倍速按相同修法共同炼气人年加权的结果。比较新旧实验时注意旧记录的住宅进出会重开行程。任务抽样含准备、行走和在岗，不能代替训练日回执。
+
+新增可通过 omens/verify.py 组装的独立用例如下。
+
+- practice_session 从四城档 18 号的原版活动入口执行完整同地任务，三档日长用同一起点比较。
+- practice_proposal 核对转修建议只取一次、主修改变后失效、新书不继承旧兼修收益。
+- practice_cost 计单个落点选择、当前与候选书评价、十种主动途径逐本与批量评价并核对分数。
+- practice_seek 验证入地线索、危险高点附近的寻访、真实支付和线索消退。practice_segments 核对同地分段、个人余量及重复提款。
+- practice_pressure 在 32 人共享同一片区域时依次检查空缺、有限库存、供给恢复及多次受敌中断。
+
+decision 统计当前主修与基础比较的第一轮选择，后续兼修和分段会改变实际入账。segments 统计余时、留存和再炼化。survey 统计只读评价，不把预估当作扣款。spread.due 和 spread.passes 合计净、浊两张场，前者为累计应处理量，后者为已交回轮数，允许期末存在尚未发布的在途工作。
+
+### 活动预约与稀有资源
+
+用 [阶段表和口径](../../Doc/规划/机缘道统/活动预约与稀有资源.md) 对照 omens/verify.py 注册的 practice_boundary、practice_booking、practice_demand、practice_work、practice_hint、practice_source、practice_carry 和 practice_stress 等实机用例。依赖初始存档的用例使用同一个四城七人样本。practice_beds 先在同一独立游戏里运行 Scripts/WorldSaveTests/runtime/verify_subworld_observation.script，读取它留下的迁驻样本。
+
+百年结果按种子、条件序号、版本存放。pre 和 post 必须配对，mid 和 opt 是两次冻结的独立样本。运行 `python3 Scripts/Experiments/omens/compare_training.py <数据根目录>` 检查开局、时长、模拟步数、工日、途径、回执和随身收支，输出按日历、功法和阶段的汇总。activity.due 为复查次数，同一个人能进入多次。activity.accept 包含其他工种。只有同人、同一份工作后续的开工、到场、首收才计入 activity.depart、activity.arrive、activity.first。旧版没有观察的字段应标为未采集。
+
+### 文明供养与活动分配
+
+[分批记录和口径](../../Doc/规划/机缘道统/文明供养与活动分配.md)。town_flow、town_capacity、town_supply、work_period 分别检查人口流量、承接余量、城市库存和替班。price_month 与 price_long 固定 30 天和 60 天，分别运行三次，各取七组每组 256 次。两侧比较前检查返回的 actual、targets 和 scores。practice_stress 含五种干预场，独立于长期样本。
+
+沿用 compare_training.py，在 pre、post 同级可以放 civil 和 shift。前 30 年按最近一次年度样本划分，实际时刻保存在 townHistory。全程合计时只加现场出生和城册出生。移民来自 City.increaseMigrants，居民归还、恢复和不计死的退出单列。旧样本没有回执时留空。别从人口净变动倒推出自发生育。
+
+### 活动时钟、聚落应灾和存档
+
+使用 omens/verify.py 的 town_observe、town_clock 检查动作和计时，town_watch、town_raid、town_waves 检查边境警报、协防及五种来袭安排。world_columns、world_parallel、world_switches、world_footprint 分别检查数值列、并行隔离、重载和同档保存。world_sections 在独立副本重读指定地图，单独测量已有角色、世界分段和文本打包，显式回收只用于实验。使用同一份四城起档，按 [四十项检查及口径](../../Doc/规划/机缘道统/活动时钟与聚落应灾.md) 区分自然百年样本、介入场与存档微测。compare_training.py 读取已有行动和警报计数，缺失项留空。
+
+### 活动执行与城册分页
+
+在独立副本上用 omens/verify.py 运行以下用例。每项以 --sample 指定同一份带编号 18 的居民的四城档。
+
+- town_publish 核对运行态、干净快照与读回。
+- town_pages 核对稀疏编号、独立身份和损坏页拒绝。
+- town_route 对照普通出行与避险目的地，在清空风险源后并发检查已冻结的请求。
+- town_waves 按发起方单独核对聚落撤离和任务回执，按开局成员编号核对死亡、仍在场和留在原城的人数。
+- town_scale 是高内存专项，构造一亿居民、十万条记录、一万份独立身份和两组互相配对的联系人。单独运行，按批写入个人经历和关系，再执行完整保存、重载和抽查。
+- audit_population.py 在保存了末档 sample-0 的分组目录核对人口编号。原始 map.wbox 和起档必须在场。该脚本只对起档已有的文明种族核账。
+
+阶段与实机测量口径见[活动执行与城册分页](../../Doc/规划/机缘道统/活动执行与城册分页.md)。

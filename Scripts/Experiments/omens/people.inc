@@ -1,4 +1,5 @@
 using Cultiway.Content.YaoBeasts;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content.Behaviours;
 using Cultiway.Core.Libraries;
 using Cultiway.Utils;

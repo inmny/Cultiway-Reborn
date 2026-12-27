@@ -220,6 +220,10 @@ internal sealed partial class SubWorldManager
         }
     }
 
+    /// <summary>消息和延迟任务允许目标已经退出。正式命令仍由 Get 核验存在性。</summary>
+    internal bool TryGet(long instanceId, out SubWorldRuntime runtime) =>
+        runtimes.TryGetValue(instanceId, out runtime);
+
     /// <summary>
     /// 取得当前会话中已经存在的小世界 Runtime。
     /// </summary>

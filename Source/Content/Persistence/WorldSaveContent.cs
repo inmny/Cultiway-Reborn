@@ -23,7 +23,7 @@ internal static class WorldSaveContent
                 {
                     new WorldObjectsV1ToV2(), new WorldObjectsV2ToV3(), new WorldObjectsV3ToV4(),
                     new WorldObjectsV4ToV5(), new WorldObjectsV5ToV6()
-                })
+                }, settings: SnapshotRows<WorldObjectRecord>.Bind(StableSaveJson.Settings, true))
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
         HistoryFacts.Initialize();

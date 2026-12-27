@@ -1,3 +1,4 @@
+using Cultiway.Content.Components;
 using Cultiway.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
@@ -74,13 +75,23 @@ public static class CultivationEfficiencyResolver
         CultivateMethodAsset method)
     {
         var methodMultiplier = Mathf.Max(0f, method?.GetMethodMultiplier?.Invoke(actor) ?? 1f);
+        return AtRate(actor, cultibook, methodMultiplier);
+    }
+
+    /// <summary>候选场地和实际吐纳使用相同的灵根换算，倍率来自指定地点。</summary>
+    internal static CultivationEfficiencyResult AtRate(ActorExtend actor, CultibookAsset cultibook, float methodMultiplier, CultibookAsset preview = null)
+    {
         if (!actor.HasElementRoot())
             return new CultivationEfficiencyResult(0f, 0f, NeutralAffinity, 1f, methodMultiplier);
 
         ref var root = ref actor.GetElementRoot();
         var affinity = ElementRootAffinityResolver.Resolve(root, cultibook?.ElementReq,
             cultibook?.Semantics).Combined;
-        return Resolve(root, affinity, methodMultiplier);
+        var volume = preview ?? cultibook;
+        float flow = volume?.Pattern != null && actor.TryGetComponent(out ActorCultibookState state) &&
+            state.MainCultibookId != volume.id && actor.HasCultisys<Xian>()
+            ? new ManualFlow(actor, volume, state).Intensity : ManualTraining.Efficiency(actor);
+        return Resolve(root, affinity, methodMultiplier * flow);
     }
 
     /// <summary>

@@ -1,0 +1,6 @@
+await Load(@"__SAMPLE__");
+var actor=World.world.units.get(18);
+var job=AssetManager.job_actor.get("unit_citizen");
+Check(actor!=null&&actor.city!=null&&!job.random,"未取得普通市民");
+Check(AssetManager.job_actor.get("dragon_job").random,"原版任务顺序标记不符");
+return new{actor.id,job.random,jobId=job.id};

@@ -1,0 +1,24 @@
+// 用正式资产库和角色组件验证，同一结构允许不同姓名。
+var seed=family.GetMethod("Compile",F);
+var forms=new byte[256][];
+void Sample(int i){
+ object result=seed.Invoke(null,new object[]{"test."+i,"basis",i%8,6,Enum.ToObject(T("PracticeEvent"),i%6),Enum.ToObject(T("Discipline"),0),null,null});
+ forms[i]=(byte[])Call(result,"Encode");
+}
+await Task.Run(()=>System.Threading.Tasks.Parallel.For(0,256,Sample));
+var snapshot=forms.Select(x=>Convert.ToBase64String(x)).ToArray();
+for(int k=0;k<256;k++){
+ Sample(k);
+ Check(snapshot[k]==Convert.ToBase64String(forms[k])&&forms[k].Select(v=>v&15).Distinct().Count()==6&&forms[k][0]==0,"不可重放或无来源");
+}
+int diversity=snapshot.Distinct().Count();
+Check(diversity>100,"结构相同");
+var catalog=Cultiway.Content.Libraries.Manager.CultivateMethodLibrary.list;
+Check(catalog.Count>=13&&catalog.All(x=>x.Execute!=null&&x.TriggerKinds!=CultivationTriggerKind.None),"缺失修炼方法");
+var id=person.Base.id;
+var file=await Save();
+await Load(file);
+person=World.world.units.get(id).GetExtend();
+var loaded=person.GetComponent<ActorCultibookState>().Notes;
+Check(loaded.Aids.Length==2&&loaded.Current.Pages==15&&loaded.Bursts==notes.Bursts,"读档");
+return new{stages=new[]{4,5,6,7,8,9,10,11,12},diversity,methods=catalog.Count,loaded.Bursts,loaded.Current.Pages,loaded.Current.Months,loaded.Current.Insight};

@@ -160,6 +160,7 @@ internal sealed partial class SubWorldManager
             !runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int tile) ||
             !runtime.Navigation.IsTerrainPassable(tile)) return false;
 
+        if (CooperativeSimulationRunner.Instance.Executing) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (runtime.EntranceId != entrance.id || !actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
             !runtime.AllowsMember(actor) ||
@@ -193,6 +194,7 @@ internal sealed partial class SubWorldManager
         if (!visitors.TryGetValue(id, out Visitor visitor) ||
             visitor.Runtime.Port?.Moving == true || !visitor.Runtime.TryExitTile(id, out int exit) ||
             visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
+        if (CooperativeSimulationRunner.Instance.Executing) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (visitor.Runtime.Layer is { Parent: > 0 })
         {

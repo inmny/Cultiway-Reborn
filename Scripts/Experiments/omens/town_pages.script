@@ -1,0 +1,46 @@
+// 同一名册混排独立身份和稀疏成员，验证原编号、差异保护、内存导出、正式读回和截断保护。
+await Load(@"__SAMPLE__");
+var city=World.world.units.get(18).city;
+long cityId=city.id;
+var actor=World.world.units.get(18);
+var api=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>api.GetMethod(name,F).Invoke(null,args);
+const string key="Cultiway.Residents.V1";
+long first=6000000000L;
+var list=new Newtonsoft.Json.Linq.JArray();
+var identity=Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(actor.data,
+ (Newtonsoft.Json.JsonSerializerSettings)api.GetField("Compact",F).GetValue(null)));
+for(int i=0;i<512;i++){
+ var row=new Newtonsoft.Json.Linq.JObject{["Home"]=-1,["People"]=1,["Species"]=actor.asset.id,["Subspecies"]=actor.subspecies.id,["Lifespan"]=180,["Adult"]=16,["Year"]=-25,["Edition"]=2,["Units"]=new Newtonsoft.Json.Linq.JArray(new Newtonsoft.Json.Linq.JObject{["First"]=first+i*2,["Length"]=1})};
+ if(i>=256){
+   identity["id"]=first+i*2;identity["name"]="行客"+i;
+   row["Origin"]=city.id;row["Person"]=i+1;row["Identity"]=identity.ToString(Newtonsoft.Json.Formatting.None);
+ }
+ list.Add(row);
+}
+city.data.set(key,new Newtonsoft.Json.Linq.JObject{["Residents"]=list,["Serial"]=512}.ToString());
+Roll("Clear");
+var book=Roll("Local",city);
+Roll("OrderMembers",book);
+Roll("Store",city,book);
+void Verify(object ledger){
+ var rows=(IList)Read(ledger,"Residents");
+ Check(rows.Count==257,"非等价合并 "+rows.Count);
+ for(int i=0;i<256;i++)Check((long)Call(rows[0],"IdAt",i)==first+2*i&&(bool)Call(rows[0],"Contains",first+2*i)&&!(bool)Call(rows[0],"Contains",first+2*i+1),"碎片定位");
+ for(int i=1;i<rows.Count;i++)Check((long)Read(rows[i],"Person")==256+i&&((ActorData)Call(rows[i],"Original")).id==first+2*(255+i),"独立身份");
+}
+Verify(book);
+Roll("Flush");
+city.data.get(key,out string encoded,"");
+var root=Newtonsoft.Json.Linq.JObject.Parse(encoded);
+var page=root["Residents"]["v1"][0];
+page[1]="bad";
+bool corrupt=false;
+try{Roll("Decode",root.ToString());}catch(TargetInvocationException){corrupt=true;}
+Check(corrupt,"损坏页面未拒绝");
+var folder=await Save();
+await Load(folder);
+city=World.world.cities.get(cityId);
+Verify(Roll("Local",city));
+Check((int)Roll("Count",city)==512,"读回计数");
+return new{count=512,identities=256,rows=257,pages=root["Residents"]["v1"].Count(),corrupt};

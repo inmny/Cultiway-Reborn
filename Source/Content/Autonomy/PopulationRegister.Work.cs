@@ -87,7 +87,11 @@ internal static partial class PopulationRegister
     /// <summary>一个家庭被拆开结算后，只有相邻、资料等价且无独立托管状态的成员才能重新共用进度。</summary>
     private static bool Compatible(Cohort a, Cohort b)
     {
-        if (a.Units.Count != 1 || b.Units.Count != 1 || a.Units[0].End != b.Units[0].First ||
+        if (a.Units[a.Units.Count - 1].End > b.Units[0].First ||
+            a.Invalid || b.Invalid || a.MedicineFormula != null || b.MedicineFormula != null ||
+            a.OtherFormulas != null || b.OtherFormulas != null || a.Progress != null || b.Progress != null ||
+            a.Discipline != null || b.Discipline != null ||
+            a.LessonBook != null || b.LessonBook != null || a.LessonDepth != 0 || b.LessonDepth != 0 ||
             a.Identity != null || b.Identity != null || a.Sections != null || b.Sections != null ||
             a.Person != 0 || b.Person != 0 || a.Origin != 0 || b.Origin != 0 || a.Ancestry != null || b.Ancestry != null ||
             a.RecoveryDay != b.RecoveryDay || a.Timers != null || b.Timers != null || a.ArchivedAt.HasValue || b.ArchivedAt.HasValue || a.Clock != b.Clock ||
@@ -129,7 +133,14 @@ internal static partial class PopulationRegister
                 continue;
             }
             previous.People = checked(previous.People + next.People);
-            previous.Units[0] = new Members(previous.Units[0].First, previous.People);
+            int last = previous.Units.Count - 1;
+            var left = previous.Units[last];
+            if (left.End == next.Units[0].First)
+            {
+                previous.Units[last] = new Members(left.First, checked(left.Length + next.Units[0].Length));
+                for (int j = 1; j < next.Units.Count; j++) previous.Units.Add(next.Units[j]);
+            }
+            else previous.Units.AddRange(next.Units);
             previous.Rations += next.Rations;
         }
         rows.RemoveRange(kept, rows.Count - kept);

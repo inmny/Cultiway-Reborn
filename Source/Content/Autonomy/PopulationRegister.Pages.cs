@@ -21,11 +21,11 @@ internal static partial class PopulationRegister
         var book = Local(city);
         for (long id = first; id < first + count;)
         {
-            var row = book.Find(id);
+            var row = book.Locate(id, out long end);
             if (row == null) return false;
             row.Contents();
             if (row.Invalid) return false;
-            id = row.Units.First(r => r.First <= id && id < r.End).End;
+            id = end;
         }
         return true;
     }

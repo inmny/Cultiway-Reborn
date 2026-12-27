@@ -74,7 +74,7 @@ internal static partial class PopulationRegister
     internal static int HandOver(City city, Actor worker, int shifts)
     {
         var book = Local(city);
-        if (shifts <= 0 || city.isInDanger()) return 0;
+        if (shifts <= 0 || worker == null && !VillageDutyService.SafeWorkSite(city, city.getTile())) return 0;
         bool raw = worker == null || worker.inventory.getResource(FamilyFarmService.RawGrainId) > 0;
         int count;
         if (worker == null)

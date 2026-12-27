@@ -100,6 +100,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 
         Medicine.addBeh(new Crafting.UseMedicine());
         Medicine.setIcon("cultiway/icons/iconElixirCauldron");
+        DailyXianCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));
         DailyXianCultivate.addBeh(new BehFindMeditationSite());
         DailyXianCultivate.addBeh(new BehMeditationShelter(true));
         DailyXianCultivate.addBeh(new BehXianCultivate());
@@ -113,16 +114,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyKnightTrain.addBeh(new BehGetTargetBuildingMainTile());
         DailyKnightTrain.addBeh(new BehGoToTileTarget());
         DailyKnightTrain.addBeh(new BehLookAtBuildingTarget());
-        for (int i = 0; i < TimeScales.SecPerMonth; i++)
-        {
-            DailyKnightTrain.addBeh(new BehAngleAnimation(
-                AngleAnimationTarget.Building,
-                null,
-                1f,
-                40f,
-                true,
-                true));
-        }
+        DailyKnightTrain.addBeh(new Autonomy.CalendarExercise(AngleAnimationTarget.Building, TimeScales.DaysPerMonth));
         DailyKnightTrain.addBeh(new BehPracticeConstruction());
         DailyKnightTrain.addBeh(new BehKnightTrain());
         DailyKnightTrain.setIcon("cultiway/icons/iconCultivation");
@@ -164,9 +156,9 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         ImproveMagicSpell.force_hand_tool = "book";
         ImproveMagicSpell.cancellable_by_reproduction = true;
         ImproveMagicSpell.cancellable_by_socialize = true;
-        ImproveMagicSpell.addBeh(new BehRandomWait(
-            MagicSetting.MagicSpellImprovementStudyMinMonths * TimeScales.SecPerMonth,
-            MagicSetting.MagicSpellImprovementStudyMaxMonths * TimeScales.SecPerMonth, true));
+        ImproveMagicSpell.addBeh(new Autonomy.CalendarWait(
+            MagicSetting.MagicSpellImprovementStudyMinMonths * TimeScales.DaysPerMonth,
+            MagicSetting.MagicSpellImprovementStudyMaxMonths * TimeScales.DaysPerMonth));
         ImproveMagicSpell.addBeh(new BehImproveMagicSpell());
         ImproveMagicSpell.setIcon("cultiway/icons/iconMagic");
 
@@ -174,9 +166,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyPlantXianCultivate.addBeh(new BehPlantXianCultivate());
         DailyPlantXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
+        DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));
         DailyEnvironmentalCultivate.addBeh(new BehFindEnvironmentalCultivationSite());
-        DailyEnvironmentalCultivate.addBeh(new BehTravelByConstruction());
-        DailyEnvironmentalCultivate.addBeh(new BehGoToEnvironmentalCultivationSite());
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());
         DailyEnvironmentalCultivate.setIcon("cultiway/icons/iconCultivation");
 
@@ -327,7 +318,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         OrganizeSectScripture.cancellable_by_socialize = true;
         OrganizeSectScripture.addBeh(new BehFindSectResidenceTile("OrganizeScriptureTarget"));
         OrganizeSectScripture.addBeh(new BehGoToTileTarget());
-        OrganizeSectScripture.addBeh(new BehRandomWait(TimeScales.SecPerMonth, TimeScales.SecPerMonth * 2, true));
+        OrganizeSectScripture.addBeh(new Autonomy.CalendarWait(TimeScales.DaysPerMonth, TimeScales.DaysPerMonth * 2));
         OrganizeSectScripture.addBeh(new BehAngleAnimation(AngleAnimationTarget.Tile, null, 0.8f, 25f, true, true));
         OrganizeSectScripture.addBeh(new BehOrganizeSectScripture());
         OrganizeSectScripture.addBeh(new BehEndJob());

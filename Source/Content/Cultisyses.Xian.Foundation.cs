@@ -45,6 +45,24 @@ public partial class Cultisyses
     }
 
     /// <summary>统计已经完成的三花五气项目数量。</summary>
+    private const int FoundationParts = 8;
+
+    /// <summary>从已完成的实际成果推导仍要付多少轮，最后突破本身另计。</summary>
+    internal static int RemainingPractice(ActorExtend actor, int level)
+    {
+        return level switch
+        {
+            XianLevels.QiRefinement when actor.TryGetComponent(out QiRefinementState qi) =>
+                System.Math.Max(0, MinimumFoundationQiLayers - qi.CompletedLayers),
+            XianLevels.XianBase when actor.TryGetComponent(out XianBase value) =>
+                FoundationParts - CountFoundationParts(ref value),
+            XianLevels.Jindan when actor.TryGetComponent(out Jindan core) =>
+                System.Math.Max(0, YuanyingRequiredJindanStage - core.stage),
+            _ => 0
+        };
+    }
+
+    /// <summary>统计已经完成的三花五气项目数量。</summary>
     private static int CountFoundationParts(ref XianBase xianBase)
     {
         int count = 0;
@@ -72,41 +90,60 @@ public partial class Cultisyses
     /// <summary>检查三花与五气是否都已经写入非零筑基强度。</summary>
     private static bool IsFoundationComplete(ActorExtend actor)
     {
-        if (!actor.TryGetComponent(out XianBase xianBase)) return false;
-        return xianBase.jing != 0f
-               && xianBase.qi != 0f
-               && xianBase.shen != 0f
-               && xianBase.fire != 0f
-               && xianBase.wood != 0f
-               && xianBase.earth != 0f
-               && xianBase.iron != 0f
-               && xianBase.water != 0f;
+        return actor.TryGetComponent(out XianBase xianBase) && CountFoundationParts(ref xianBase) == FoundationParts;
     }
 
-    /// <summary>按固定顺序选择下一筑基项，并使用当前质量确定性直接结算。</summary>
+    /// <summary>按实修功底和灵根选择下一筑基项，并使用当前质量确定性直接结算。</summary>
     private static ProgressionResolution ResolveFoundationStep(ActorExtend actor, CultisysAsset<Xian> cultisys,
                                                                 ref Xian component)
     {
         XianBase xianBase = actor.GetComponent<XianBase>();
-        FoundationPart part = GetNextFoundationPart(ref xianBase);
+        FoundationPart part = GetNextFoundationPart(actor, ref xianBase);
         if (part == FoundationPart.None) return ProgressionResolution.NoProgress();
         float quality = Mathf.Clamp01(ResolveQiRefinementSample(actor).Quality * NaturalAttempt.Factor(actor));
         float value = ResolveFoundationValue(actor, part, quality);
         return ProgressionResolution.Success(new FoundationStepPayload(part, value, quality));
     }
 
-    /// <summary>按精、气、神、火、木、土、金、水顺序取得第一个尚未完成的筑基项。</summary>
-    private static FoundationPart GetNextFoundationPart(ref XianBase xianBase)
+    /// <summary>从未完成的部分中择优，同分保留原顺序。正式筑基与直接补齐共用。</summary>
+    private static FoundationPart GetNextFoundationPart(ActorExtend actor, ref XianBase value)
     {
-        if (xianBase.jing == 0f) return FoundationPart.Jing;
-        if (xianBase.qi == 0f) return FoundationPart.Qi;
-        if (xianBase.shen == 0f) return FoundationPart.Shen;
-        if (xianBase.fire == 0f) return FoundationPart.Fire;
-        if (xianBase.wood == 0f) return FoundationPart.Wood;
-        if (xianBase.earth == 0f) return FoundationPart.Earth;
-        if (xianBase.iron == 0f) return FoundationPart.Iron;
-        if (xianBase.water == 0f) return FoundationPart.Water;
-        return FoundationPart.None;
+        var roots = PracticeRoots.Read(actor);
+        float best = -1;
+        FoundationPart chosen = FoundationPart.None;
+        void Offer(FoundationPart part, float filled)
+        {
+            if (filled != 0) return;
+            float score = FoundationEmphasis(actor,part,roots);
+            if (score <= best) return;
+            chosen = part;
+            best = score;
+        }
+        Offer(FoundationPart.Jing,value.jing);
+        Offer(FoundationPart.Qi,value.qi);
+        Offer(FoundationPart.Shen,value.shen);
+        Offer(FoundationPart.Fire,value.fire);
+        Offer(FoundationPart.Wood,value.wood);
+        Offer(FoundationPart.Earth,value.earth);
+        Offer(FoundationPart.Iron,value.iron);
+        Offer(FoundationPart.Water,value.water);
+        return chosen;
+    }
+
+    /// <summary>三花由实修决定，五气由实际修炼暴露与自身资质共同排序。</summary>
+    private static float FoundationEmphasis(ActorExtend actor, FoundationPart part, PracticeRoots roots)
+    {
+        if (part == FoundationPart.Jing) return PracticeRoots.Weight(roots.Body);
+        if (part == FoundationPart.Qi) return PracticeRoots.Weight(roots.Breath);
+        if (part == FoundationPart.Shen) return PracticeRoots.Weight(roots.Mind);
+        int index = part switch
+        {
+            FoundationPart.Iron => 0, FoundationPart.Wood => 1, FoundationPart.Water => 2,
+            FoundationPart.Fire => 3, _ => 4
+        };
+        float exposure = actor.TryGetComponent(out CultivationPracticeState state) &&
+                         state.TryResolveElementExposure(out var composition) ? composition[index] : 0;
+        return .45f * Mathf.Clamp01(exposure) + .25f * Mathf.Clamp01(GetFoundationAptitude(actor,part)/4);
     }
 
     /// <summary>三花使用各自的综合资质，五气使用灵根对应元素强度，计算指定筑基项的资质。</summary>
@@ -187,17 +224,19 @@ public partial class Cultisyses
     private static float ResolveFoundationValue(ActorExtend actor, FoundationPart part, float quality)
     {
         float aptitude = Mathf.Max(0f, GetFoundationAptitude(actor, part));
-        return Mathf.Max(0.01f, aptitude * (0.75f + Mathf.Clamp01(quality) * 0.25f));
+        float focus = FoundationEmphasis(actor,part,PracticeRoots.Read(actor));
+        return Mathf.Max(0.01f, (aptitude + .4f * focus) * (0.75f + Mathf.Clamp01(quality) * 0.25f));
     }
 
     /// <summary>构造只用于仙基胚胎结构评分的完整预期三花五气。</summary>
     private static XianBase ResolveFoundationSeed(ActorExtend actor)
     {
+        var roots = PracticeRoots.Read(actor);
         return new XianBase
         {
-            jing = GetFoundationAptitude(actor, FoundationPart.Jing),
-            qi = GetFoundationAptitude(actor, FoundationPart.Qi),
-            shen = GetFoundationAptitude(actor, FoundationPart.Shen),
+            jing = GetFoundationAptitude(actor, FoundationPart.Jing) * (1 + FoundationEmphasis(actor,FoundationPart.Jing,roots)),
+            qi = GetFoundationAptitude(actor, FoundationPart.Qi) * (1 + FoundationEmphasis(actor,FoundationPart.Qi,roots)),
+            shen = GetFoundationAptitude(actor, FoundationPart.Shen) * (1 + FoundationEmphasis(actor,FoundationPart.Shen,roots)),
             fire = GetFoundationAptitude(actor, FoundationPart.Fire),
             wood = GetFoundationAptitude(actor, FoundationPart.Wood),
             earth = GetFoundationAptitude(actor, FoundationPart.Earth),
@@ -261,7 +300,7 @@ public partial class Cultisyses
             xianBase.formation = CoreFormationComposer.ComposeFoundation(
                 actor, ResolveFoundationSeed(actor), qi.formation);
         FoundationPart part;
-        while ((part = GetNextFoundationPart(ref xianBase)) != FoundationPart.None)
+        while ((part = GetNextFoundationPart(actor, ref xianBase)) != FoundationPart.None)
         {
             float quality = ResolveQiRefinementSample(actor).Quality;
             float value = ResolveFoundationValue(actor, part, quality);

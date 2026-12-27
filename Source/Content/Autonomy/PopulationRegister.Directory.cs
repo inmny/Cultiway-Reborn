@@ -48,6 +48,17 @@ internal static partial class PopulationRegister
         internal readonly int Year = year;
     }
 
+    /// <summary>尚在上课的学员也保有对应版本，回收时按户扫描。</summary>
+    internal static void RetainLessons(HashSet<string> unused)
+    {
+        foreach (var entry in Books())
+            foreach (var row in entry.Book.Residents)
+            {
+                if (unused.Count == 0) return;
+                if (row.LessonBook != null) unused.Remove(row.LessonBook);
+            }
+    }
+
     private static IEnumerable<Register> Books(City only = null)
     {
         int year = WorldCalendar.Year(World.world.getCurWorldTime());

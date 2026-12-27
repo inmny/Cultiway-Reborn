@@ -397,8 +397,10 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         float cost = recipe?.UpfrontCost ?? spell.Cost;
         using var payment = cost > 0f ? ConstructionResources.TryBegin(caster, resource, cost) : null;
         if (cost > 0f && payment == null) return null;
+        using var invocation = runtime.WorldScope == null ? ManualTraining.Invocation.Prepare(caster, spell, recipe) : null;
         var cast = start();
         if (cast == null) return null;
+        invocation?.Commit();
         cast.FundingResource = resource;
         if (IsMagicRecipe(skill))
         {

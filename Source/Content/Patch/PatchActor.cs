@@ -49,10 +49,8 @@ internal static class PatchActor
     {
         if (__instance.data != null) Autonomy.PersonalPlans.Main.Depart(__instance.id);
         if (!__instance.isAlive()) return;
-        var tile_pos = __instance.current_tile.pos;
-        WorldWakanService.AddDirty(
-            WorldWakanService.GetTileId(tile_pos.x, tile_pos.y),
-            CultivationResources.DeathDirtyWakanYield);
+        if (__instance.current_tile == null || ModClass.I.SubWorldManager?.IsAway(__instance) == true) return;
+        Combat.SkillV4.SpiritFlow.Deposit(__instance.current_tile.tile_id, CultivationResources.DeathDirtyWakanYield, 1);
     }
 
     internal static void HarvestDeath(ActorExtend dead_ae)

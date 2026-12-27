@@ -124,6 +124,7 @@ internal sealed partial class SubWorldManager
     internal bool Cross(long person, SubWorldPassage gate)
     {
         if (!visitors.TryGetValue(person, out var visitor) || !CanTraverse(visitor.Runtime, gate, out _)) return false;
+        if (CooperativeSimulationRunner.Instance.Executing) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (!visitors.TryGetValue(person, out var current) || current != visitor || !visitor.Valid ||
             !visitor.Actor.isAlive() || !CanTraverse(visitor.Runtime, gate, out var destination) ||

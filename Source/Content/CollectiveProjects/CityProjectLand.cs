@@ -25,11 +25,13 @@ internal sealed class CityProjectLand
     {
         cities = new();
         environment.Clear();
+        CultivationField.ClearSites();
     }
 
     /// <summary>只标记已经访问过的分区。地图初始化和无人有能力时无需建索引。</summary>
     internal static void Invalidate(TileZone zone)
     {
+        CultivationField.Invalidate(zone);
         if (zone != null && environment.TryGetValue(zone, out var record)) record.Recheck = 0;
     }
 

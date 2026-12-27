@@ -1,0 +1,17 @@
+// 在正式模拟入口检查行动、末帧人口与保存时的托管堆。
+await Load(@"__SAMPLE__");
+WorldCalendar.SetDaySeconds(.2f);
+Config.setWorldSpeed("x40",false);
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject{["seconds"]=18,["sample"]=3});
+using(var session=lab.Session){
+ Game.Resume();Config.paused=false;
+ await Game.WaitUntil(()=>session.Result!=null,9000);
+ Config.paused=true;
+ var samples=(IList)Read(session,"samples");
+ var data=(IDictionary<string,double>)Read(samples[samples.Count-1],"values");
+ Check(data["actions.seen"]>=data["actions.ready"]&&data["actions.ready"]>0&&data["actions.wait"]>0,"行动窗口");
+ var dir=await Save();
+ var info=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(dir,"sample.json")));
+ Check((long)info["heapAfter"]>0&&(long)info["heapBefore"]>0,"保存观测");
+ return new{seen=data["actions.seen"],ready=data["actions.ready"],diff=(long)info["heapAfter"]-(long)info["heapBefore"],gc=(int)info["collections"]};
+}

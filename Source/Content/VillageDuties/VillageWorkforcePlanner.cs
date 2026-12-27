@@ -29,7 +29,8 @@ internal static class VillageWorkforcePlanner
         var demands = new List<Demand>();
         int population = Math.Max(1, city.status.population);
         var reserve = FamilyFarming.FamilyFarmService.Reserve(city);
-        double food = Urgency(reserve.Food, reserve.Required);
+        double food = reserve.Urgent ? 8 : Urgency(reserve.Food, reserve.Required);
+        double building = reserve.Crowded ? 5 : 2;
         double wood = Urgency(city.getResourcesAmount("wood"), Math.Max(30, population / 3));
         double stone = Urgency(city.getResourcesAmount("stone"), Math.Max(20, population / 4));
         bool storage = city.hasStorageBuilding();
@@ -46,7 +47,7 @@ internal static class VillageWorkforcePlanner
             }
             switch (job.id)
             {
-                case "builder": capacity = city.hasBuildingToBuild() ? 3 : 0; weight = 2; break;
+                case "builder": capacity = city.hasBuildingToBuild() ? 3 : 0; weight = building; break;
                 case "gatherer_bushes": capacity = storage ? city.tasks.bushes : 0; weight = food; break;
                 case "gatherer_herbs":
                     capacity = storage ? city.tasks.plants : 0;
@@ -78,10 +79,22 @@ internal static class VillageWorkforcePlanner
             if (capacity > 0 && populationWorkers > 0) demands.Add(new Demand { Id = job.id, Capacity = Math.Min(populationWorkers, capacity), Weight = weight });
         }
         int remaining = (int)Math.Max(0L, populationWorkers - manual.Values.Sum(n => (long)n));
+        // 可供选择的人手不足时，在保留手动配额后先填足部分基础农务。
+        if (reserve.Urgent && remaining > 1)
+        {
+            var farm = demands.Find(d => d.Id == "farmer");
+            if (farm != null)
+            {
+                int reserved = Math.Min(farm.Capacity, Math.Min(remaining / 2, reserve.Essential));
+                targets[farm.Id] = reserved;
+                remaining -= reserved;
+            }
+        }
         // 可用职业先保留一个位置，再按权重分配，达到设施容量后让出余量。
         foreach (var demand in demands.OrderByDescending(d => d.Weight))
         {
             if (remaining == 0) break;
+            if (targets.TryGetValue(demand.Id, out int paid) && paid > 0) continue;
             targets[demand.Id] = 1; remaining--;
         }
         while (remaining > 0)

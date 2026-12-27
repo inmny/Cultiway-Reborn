@@ -1,0 +1,27 @@
+var unit=person.Base;
+unit.cancelAllBeh();unit.stopMovement();unit.stopForce();unit.finishScale();
+unit.setHealth(unit.getMaxHealth());unit.setNutrition(unit.getMaxNutrition());
+WorldCalendar.SetDaySeconds(.1f);
+var book=Make("纳气",0,0,2,4);
+person.SetMainCultibook(book);
+var tile=unit.current_tile;
+WorldWakanService.SetClean(tile.tile_id,2500);
+person.GetCultisys<Xian>().wakan=0;
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ Call(lab,"DepartForWork",unit);
+ World.world.map_stats.world_time+=1;
+ var beh=new BehXianCultivate();
+ beh.execute(unit);
+ for(int i=0;i<2;i++){World.world.map_stats.world_time+=.5;beh.execute(unit);}
+ double Get(string name)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))["training."+name]);
+ Check(Get("arrive")==1&&Get("first")==1&&Math.Abs(Get("latency")-15)<.01,"重复到场或未计时");
+ Check(Math.Abs(Get("productive.main")-10)<.01&&Get("income.main")>0,"未核对实收");
+ var shelter = Activator.CreateInstance(T("Behaviours.BehMeditationShelter"),F,null,new object[]{false},null);
+ unit.beh_building_target=null;
+ Call(shelter,"execute",unit);
+ Check(Get("depart")==1,"离开住宅误记出发");
+ Call(lab,"DepartForWork",unit);Call(lab,"DepartForWork",unit);
+ Check(Get("replacedOnWay")==1&&Get("depart")==3,"重选没有单列");
+ return new{arrival=Get("approach"),first=Get("latency"),days=Get("productive.main"),gain=Get("income.main")};
+}

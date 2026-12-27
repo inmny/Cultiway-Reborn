@@ -1,0 +1,18 @@
+var value=T("PracticeQuote").GetMethod("Value",F);
+float Worth(float amount,float span,float trip)=>(float)value.Invoke(null,new object[]{amount,1f,30f,span,trip,0f});
+var one=Worth(500,30,20);var three=Worth(500,90,20);var thin=Worth(15,90,20);
+Check(one<20&&three>20&&thin<one&&Worth(0,30,0)==0,"旅行收益不随停留时长和余额变化");
+var b=Make("幽涧",0,0,2,8);
+b.CultivateMethodId=CultivateMethods.DesolateDevouring.id;
+var t=person.Base.current_tile;
+for(int dx=-26;dx<=26;dx++)for(int dy=-26;dy<=26;dy++){
+ var tile=World.world.GetTile(t.x+dx,t.y+dy);
+ if(tile!=null)WorldWakanService.SetDirty(tile.tile_id,0);
+}
+WorldWakanService.SetClean(t.tile_id,3000);
+var prospect=typeof(CultivationEnvironmentService).GetMethod("Prospect",F);
+float Candidate()=>(float)prospect.Invoke(null,new object[]{person,b});
+float absent=Candidate();Check(absent==0,"把基础法归给候选书");
+WorldWakanService.SetDirty(t.tile_id,90000);float rich=Candidate();
+Check(rich>0&&WorldWakanService.GetDirty(t.tile_id)>0,"充足资源也无机会");
+return new{one,three,thin,absent,rich};

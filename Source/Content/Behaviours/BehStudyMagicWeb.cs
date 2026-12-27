@@ -45,14 +45,15 @@ public sealed class BehStudyMagicWeb : BehCityActor
 
         if (state.SessionRemaining <= 0f)
         {
+            state.SessionDaySeconds = TimeScales.SecPerDay;
             state.SessionRemaining = (magic.CurrLevel + 1) *
                                      Randy.randomFloat(MagicSetting.MeditateSessionMinMonths,
                                          MagicSetting.MeditateSessionMaxMonths) * TimeScales.SecPerMonth;
         }
 
         var intelligence = Mathf.Max(0f, pObject.stats[S.intelligence]);
-        state.Progress += intelligence * affinity * TickInterval / TimeScales.SecPerYear * Testing.SimulationLab.Rate("study", pObject);
-        state.SessionRemaining -= TickInterval;
+        float daily = intelligence * affinity / 360f * Testing.SimulationLab.Rate("study", pObject);
+        state.Progress += Autonomy.WorkClock.Study(pObject, this, ref state.SessionRemaining, ref state.SessionDaySeconds, daily);
         if (state.Progress >= difficulty)
         {
             var learned = MagicWebStudyService.Complete(actor, ref state);
@@ -70,8 +71,9 @@ public sealed class BehStudyMagicWeb : BehCityActor
             return BehResult.Continue;
         }
 
-        pObject.timer_action = TickInterval;
-        ActorActions.Play(pObject, ActorActionId.Study, ActorActionSource.Activity, duration: TickInterval + .02f);
+        pObject.timer_action = Autonomy.WorkClock.Wake(state.SessionRemaining / state.SessionDaySeconds,
+            TickInterval, difficulty - state.Progress, daily);
+        ActorActions.Play(pObject, ActorActionId.Study, ActorActionSource.Activity, duration: pObject.timer_action + .02f);
         return BehResult.RepeatStep;
     }
 }

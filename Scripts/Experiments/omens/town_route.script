@@ -1,0 +1,38 @@
+// 固定同一出发点与目标，危险只改变避险请求。后台搜索期间清除警报，已发布的快照仍有效。
+await Load(@"__SAMPLE__");
+var walker=World.world.units.get(18);
+var origin=walker.current_tile;
+var goal=World.world.GetTile(origin.x+10,origin.y);
+var center=World.world.GetTile(origin.x+5,origin.y);
+for(int i=-2;i<=12;i++)for(int j=-9;j<=9;j++)
+ World.world.GetTile(origin.x+i,origin.y+j).setTileTypes(TileLibrary.soil_low,null,true);
+walker.cancelAllBeh();walker.stopMovement();walker.stopForce();
+var enemy=World.world.units.createNewUnit("wolf",center,pAdultAge:true);
+World.world.units.checkContainer();
+var api=typeof(ActorExtend).Assembly;
+api.GetType("Cultiway.Core.Pathfinding.PathNavigationGridService").GetMethod("BuildForCurrentWorld",F).Invoke(null,null);
+var watch=T("Autonomy.SettlementWatch");
+object Notify(string name,params object[] args)=>watch.GetMethod(name,F).Invoke(null,args);
+Notify("Clear");
+Notify("Report",walker.city,enemy,center,true);
+var tasks=api.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks").GetProperty("Instance",F).GetValue(null);
+var plan=api.GetType("Cultiway.Core.ActorAI.ActorTaskPlan").GetProperty("Evacuate",F).GetValue(null);
+var create=typeof(Cultiway.Core.Pathfinding.PathRequest).GetMethod("CreateMainWorld",F);
+Cultiway.Core.Pathfinding.PathRequest Request()=>(Cultiway.Core.Pathfinding.PathRequest)create.Invoke(null,new object[]{walker,goal,false,false,false,0});
+var finder=new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null,null);
+var normal=Request();
+var callback=tasks.GetType().GetMethod("Travel",F).GetParameters()[3].ParameterType;
+var completed=System.Linq.Expressions.Expression.Lambda(callback,System.Linq.Expressions.Expression.Empty(),
+ System.Linq.Expressions.Expression.Parameter(callback.GenericTypeArguments[0])).Compile();
+Check((bool)Call(tasks,"Travel",walker,goal,plan,completed,null,null),"未取得行程");
+var escape=Request();
+Check(Read(normal,"Exposure")==null&&Read(escape,"Exposure")!=null,"普通和撤离混用风险");
+Check((bool)Notify("Withdraw",walker)&&ReferenceEquals(Notify("Retreat",walker),goal),"交战接管时丢失目标");
+Notify("Clear");
+Call(tasks,"Cancel",walker);
+Check(Read(Request(),"Exposure")==null,"撤销后仍带旧威胁");
+var direct=finder.GenerateSegment(normal,default);
+var answers=await Task.WhenAll(Enumerable.Range(0,8).Select(i=>Task.Run(()=>finder.GenerateSegment(escape,default))));
+var avoid=answers.Select(x=>new{x.ReachedTarget,length=x.Steps.Count,cross=x.Steps.Any(y=>y.TileId==center.tile_id)}).ToArray();
+Check(direct.ReachedTarget&&direct.Steps.Any(x=>x.TileId==center.tile_id)&&avoid.All(x=>x.ReachedTarget&&!x.cross),"未按移动目的绕开受威胁地块");
+return new{ordinary=direct.Steps.Count,avoid};

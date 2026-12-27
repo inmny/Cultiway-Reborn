@@ -286,15 +286,18 @@ internal sealed class CooperativeSimulationRunner
             : SimulationDomain.Vanilla;
     }
 
+    /// <summary>跨界提交不能在当前人物批次尚未返回时递归结清同一模拟步。</summary>
+    internal bool Executing { get; private set; }
+
     private void ExecuteCurrentStage()
     {
-        SimulationStepContext.Run(
-            world,
-            cyclePaused,
-            cycleElapsed,
-            !cycleUsesVanillaLargeStep,
-            cycleTimeScale,
-            ExecuteCurrentStageCore);
+        Executing = true;
+        try
+        {
+            SimulationStepContext.Run(world, cyclePaused, cycleElapsed, !cycleUsesVanillaLargeStep,
+                cycleTimeScale, ExecuteCurrentStageCore);
+        }
+        finally { Executing = false; }
     }
 
     private void ExecuteCurrentStageCore()

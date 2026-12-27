@@ -37,6 +37,7 @@ internal sealed class CultibookSummaryRow : APrefabPreview<CultibookSummaryRow>
     {
         Init();
         icon.sprite = model.Cover;
+        UiJournal.SetRowSurface(GetComponent<Image>(), false);
         nameLabel.text = model.Asset.Name;
         levelLabel.text = model.Asset.Level.GetName();
         masteryLabel.text = string.Format(
@@ -149,6 +150,7 @@ internal sealed class CultibookKnownRow : APrefabPreview<CultibookKnownRow>
     {
         Init();
         icon.sprite = model.Cover;
+        UiJournal.SetRowSurface(GetComponent<Image>(), false);
         nameLabel.text = model.Asset.Name;
         levelLabel.text = model.Asset.Level.GetName();
         knowledgeLabel.text = string.Format(

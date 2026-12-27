@@ -19,6 +19,12 @@ public class CultibookAsset : Asset, IDeleteWhenUnknown
     /// </summary>
     public BaseStats FinalStats;
 
+    /// <summary>每层用一个字节保存来源和作用，不持有作者的实体。</summary>
+    public byte[] Lines;
+    /// <summary>自行从早期实践整理的口诀。</summary>
+    public bool Primer;
+    /// <summary>登记时解析，存档只保留分层短码。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal ManualPattern Pattern;
     public string Name;
     public ItemLevel Level;
 

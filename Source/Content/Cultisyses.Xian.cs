@@ -64,13 +64,20 @@ public partial class Cultisyses
             if (ae.TryGetComponent(out Yuanshen currentYuanshen))
                 stats[WorldboxGame.BaseStats.SoulRegen.id] += 1f + currentYuanshen.stage * 0.5f;
 
-            // 仅主修功法提供属性加成
+            // 主修按掌握度折算，兼修提供部分属性。
             var mainCultibook = ae.GetMainCultibook();
             if (mainCultibook != null)
             {
                 var mastery = ae.GetMainCultibookMastery();
                 // 根据掌握程度应用属性加成（0-100%映射到0-1）
                 stats.MergeStats(mainCultibook.FinalStats, mastery / 100f);
+                if (ae.TryGetComponent(out ActorCultibookState practice) && practice.Notes?.Aids != null)
+                    foreach (string id in practice.Notes.Aids)
+                    {
+                        var aid = Libraries.Manager.CultibookLibrary.get(id);
+                        if (aid != null && aid != mainCultibook)
+                            stats.MergeStats(aid.FinalStats, Math.Min(100,ae.GetMaster(aid)) * .002f);
+                    }
             }
             
             
@@ -569,7 +576,7 @@ public partial class Cultisyses
     private static ProgressionResolution ResolveNaturalRefinement(ActorExtend actor, int stage,
         Func<float, object> reward = null, float minimum = 0)
     {
-        float ability = Math.Max(minimum, actor.GetStat(S.intelligence) * NaturalAttempt.Factor(actor));
+        float ability = Math.Max(minimum, new PathSupport(actor).Refine(actor.GetStat(S.intelligence)) * NaturalAttempt.Factor(actor));
         var attempt = new Fortune(actor, FortuneUse.Practice);
         bool passed = attempt.NormalGate(ability / (stage + 1d), true, out bool changed);
         var result = passed

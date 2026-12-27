@@ -65,6 +65,11 @@ public static class SectResidencePlanner
         TileZone originZone = origin?.zone;
         if (origin == null || originZone == null) return false;
 
+        var owner = founder.GetExtend();
+        var book = owner.GetMainCultibook();
+        var practice = book?.Pattern;
+        var rule = book?.GetCultivateMethod()?.EnvironmentRule;
+        int reach = rule != null && owner.HasCultisys<Components.Xian>() ? CultivationField.Radius(owner) : 0;
         List<SectResidencePlan> plans = new();
         int radius = SectConst.ResidenceFoundingSearchZoneRadius;
         for (int x = originZone.x - radius; x <= originZone.x + radius; x++)
@@ -75,6 +80,26 @@ public static class SectResidencePlanner
                 SectResidencePlan candidate = CreatePlan(sect, strategy, zone);
                 if (candidate != null && candidate.TotalScore >= SectConst.ResidenceMinSiteScore)
                 {
+                    // 只在合法驻地间择优。静修偏好灵地，生产偏好可建地，传授偏好交通。
+                    if (practice != null)
+                        foreach (var line in practice.Lines)
+                            candidate.TotalScore += .035f * (line.Source switch
+                            {
+                                PracticeEvent.Rest => candidate.WakanScore,
+                                PracticeEvent.Make => candidate.BuildSpaceScore,
+                                PracticeEvent.Teach => candidate.CityDistanceScore,
+                                _ => 0f
+                            });
+                    if (rule != null)
+                    {
+                        float match = 0;
+                        foreach (var area in candidate.Zones)
+                        {
+                            var site = area.centerTile;
+                            match = Mathf.Max(match, CultivationEnvironmentService.Support(owner, rule, site, reach, 90));
+                        }
+                        candidate.TotalScore += .1f * candidate.WakanScore * match;
+                    }
                     plans.Add(candidate);
                 }
             }

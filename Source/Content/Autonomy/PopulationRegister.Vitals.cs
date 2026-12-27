@@ -45,6 +45,7 @@ internal static partial class PopulationRegister
     /// <summary>只登记由城册确实分配了编号的出生。原版出生仍由 BabyHelper 入账。</summary>
     private static void RecordBirths(int count)
     {
+        Testing.SimulationLab.Active?.Flow("vital.born.roll", count);
         World.world.map_stats.creaturesBorn += count;
         World.world.game_stats.data.creaturesBorn += count;
     }

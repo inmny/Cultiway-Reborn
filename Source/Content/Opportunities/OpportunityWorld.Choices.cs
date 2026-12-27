@@ -131,7 +131,7 @@ internal sealed partial class OpportunityWorld
     {
         if (now >= lead.Until) return false;
         if (lead.Lot is { } f) return f.Left > 0 && Finds.Contains(f);
-        if (lead.Passage > 0) return ModClass.I.SubWorldManager.Get(lead.Passage) is { Evacuating: false };
+        if (lead.Passage > 0) return ModClass.I.SubWorldManager.TryGet(lead.Passage, out var space) && !space.Evacuating;
         var s = lead.Estate;
         return Sites.TryGetValue(s.Id, out var live) && live == s && s.Space > 0 && (!s.Closed || s.DroppedAt >= 0);
     }

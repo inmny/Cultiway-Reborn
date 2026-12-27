@@ -1,0 +1,29 @@
+// 先长期借基础吐纳，再恢复真实资源。同一个人同一本书。
+var tile=person.Base.current_tile;
+WorldCalendar.SetDaySeconds(.1f);
+var dark=Make("泉影",0,0,2,8);
+dark.CultivateMethodId=CultivateMethods.DesolateDevouring.id;
+person.SetMainCultibook(dark);person.AddMainCultibookMastery(5);
+engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new string[0],true});
+void Sit(float dirty){
+ person.GetCultisys<Xian>().wakan=0;
+ WorldWakanService.SetClean(tile.tile_id,500);
+ WorldWakanService.SetDirty(tile.tile_id,dirty);
+ var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,3);
+ Check(CultivateMethods.TryDispatch(in ctx),"未执行");
+ World.world.map_stats.world_time+=3;
+}
+for(int i=0;i<70;i++)Sit(0);
+float shared=person.GetMainCultibookMastery();
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+Check(shared==40&&notes.Intake==CultivateMethods.Standard.id,"回退冒领"+shared);
+var forecast=T("GrowthOutlook").GetMethod("Read",F).Invoke(null,new object[]{person});
+Check((bool)Read(forecast,"Mismatch"),"未识别失配");
+Sit(9000);
+float direct=person.GetMainCultibookMastery();
+Check(direct>shared&&notes.Intake==dark.CultivateMethodId,"真练不精进");
+var lost=events.GetType().GetNestedType("Lead",F);
+var clue=Activator.CreateInstance(lost,true);
+Put(clue,"Passage",long.MaxValue);Put(clue,"Until",double.MaxValue);
+Check(!(bool)events.GetType().GetMethod("Valid",F,null,new[]{lost,typeof(double)},null).Invoke(events,new object[]{clue,0d}),"已失效洞天仍占席");
+return new{shared,direct,notes.Intake,notes.Substitute,notes.Sitting};

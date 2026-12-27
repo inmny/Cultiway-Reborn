@@ -9,6 +9,8 @@ public sealed class WakanSpreadSystem : BaseSystem
     protected override void OnUpdateGroup()
     {
         if (Tick.deltaTime <= 0 || MapGenerator._tilesMap != null || !WorldWakanService.IsInitialized) return;
-        WorldWakanService.Diffuse(Tick.deltaTime, GeneralSettings.EnableWakanSpread);
+        double end = Core.Performance.SimulationTime.Now;
+        double days = Core.WorldCalendar.Interval(end - Tick.deltaTime, Tick.deltaTime).Days;
+        WorldWakanService.DiffuseDays(days, GeneralSettings.EnableWakanSpread);
     }
 }

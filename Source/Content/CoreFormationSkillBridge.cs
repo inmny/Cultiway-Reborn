@@ -208,6 +208,7 @@ internal static class CoreFormationSkillBridge
         FinalDamageStage? finalStage = null)
     {
         if (owner?.Base == null || owner.Base.isRekt()) return;
+        ManualTraining.Observe(owner, trigger, evt, finalStage);
         using var effects = new ListPool<CoreFormationResolvedEffect>();
         CoreFormationEffectResolver.Resolve(owner, effects);
         if (!CoreFormationEffectResolver.Synchronize(owner, effects)) return;

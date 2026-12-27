@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Cultiway.Content;
 
 /// <summary>吐纳与选址共用的有限采样。按境界预制同心层，先取脚下，再取近处。</summary>
-internal static class CultivationField
+internal static partial class CultivationField
 {
     private static readonly int[] Radii = { 1, 2, 4, 7, 12, 20 };
     private static readonly Vector2Int[][] Rings = BuildRings();
@@ -41,7 +41,9 @@ internal static class CultivationField
         int center = WorldWakanService.GetTileId(x, y);
         if (center < 0) return 0;
         float limit = amount ?? float.MaxValue;
-        float local = Take(center, dirty, 1, limit, amount.HasValue);
+        // 调查读取当前发布的同一张前台场，避免内圈重复查找源与计算余额。
+        var values = WorldWakanService.CurrentField(dirty);
+        float local = amount.HasValue ? Take(center, dirty, 1, limit) : values[center];
         if (radius <= 0 || local >= limit) return local;
         float total = local;
         int start = (center + (int)Core.Performance.SimulationTime.DiagnosticTime) & 7;
@@ -53,7 +55,8 @@ internal static class CultivationField
             {
                 Vector2Int offset = Rings[r][(start + i) & 7];
                 int tile = WorldWakanService.GetTileId(x + offset.x, y + offset.y);
-                if (tile >= 0) total += Take(tile, dirty, weight, limit - total, amount.HasValue);
+                if (tile >= 0)
+                    total += amount.HasValue ? Take(tile, dirty, weight, limit - total) : values[tile] * weight;
             }
         }
         if (amount.HasValue && total > local)
@@ -61,10 +64,10 @@ internal static class CultivationField
         return total;
     }
 
-    private static float Take(int tile, bool dirty, float weight, float limit, bool pay)
+    private static float Take(int tile, bool dirty, float weight, float limit)
     {
         float available = (dirty ? WorldWakanService.GetDirty(tile) : WorldWakanService.GetClean(tile)) * weight;
-        if (!pay || available <= 0) return available;
+        if (available <= 0) return available;
         float take = Mathf.Min(available, limit);
         return dirty ? Combat.SkillV4.SpiritFlow.Cleanse(tile, take) : Combat.SkillV4.SpiritFlow.Take(tile, take, surplus: false);
     }

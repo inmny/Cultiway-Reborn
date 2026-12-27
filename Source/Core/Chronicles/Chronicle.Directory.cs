@@ -62,7 +62,8 @@ public sealed partial class Chronicle
         if (file == null) throw new InvalidDataException("地图缺少历史附加卷");
         coldFile = file;
         var ends = new long[memory.Length + 1];
-        long offset = 0;
+        // 首卷前允许其他分段的独立数据。史册内部仍要求连续、无重叠并逐卷校验。
+        long offset = directory[0]?.Offset ?? 0;
         foreach (var index in directory)
         {
             if (index == null || index.Shelf < -1 || index.Shelf >= memory.Length || index.First <= ends[index.Shelf + 1] ||

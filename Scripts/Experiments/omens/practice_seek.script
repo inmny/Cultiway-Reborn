@@ -1,0 +1,40 @@
+// 同一片地的高点不可站立。只给真实资源线索，目标和移动由正式环境任务决定。
+var u=person.Base;var at=u.current_tile;
+WorldCalendar.SetDaySeconds(.2f);
+person.GetCultisys<Xian>().level=0;
+var b=Make("雾泽",0,0,2,8);b.CultivateMethodId=CultivateMethods.DesolateDevouring.id;
+person.SetMainCultibook(b);person.AddMainCultibookMastery(30);
+person.MarkCultiwayStatsDirty();u.setStatsDirty();u.updateStats();
+u.cancelAllBeh();u.stopMovement();u.stopForce();u.finishScale();u.setNutrition(u.getMaxNutrition());u.setHealth(u.getMaxHealth());
+for(int x=-23;x<=23;x++)for(int y=-23;y<=23;y++){
+ var t=World.world.GetTile(at.x+x,at.y+y);if(t==null)continue;
+ if(Math.Abs(x)<9&&Math.Abs(y)<9){
+  if(t.building!=null)t.building.removeBuildingFinal();
+  t.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ }
+ WorldWakanService.SetClean(t.tile_id,0);WorldWakanService.SetDirty(t.tile_id,0);
+}
+var hot=World.world.GetTile(at.x+5,at.y+3);
+hot.setTileTypes(TileLibrary.lava2,null);
+var near=T("CultivationField").GetMethod("Nearby",F);
+bool Known()=>(bool)near.Invoke(null,new object[]{at,CultivationResources.TileDirtyWakan});
+WorldWakanService.AddDirty(hot.tile_id,300);
+Check(Known(),"未收到线索");
+person.GetCultisys<Xian>().wakan=0;
+var choice=CultivationEnvironmentService.ResolveSite(person,CultivateMethods.DesolateDevouring);
+Check(choice!=null&&choice!=hot&&hot.neighboursAll.Contains(choice),"未选择安全邻位 "+choice?.tile_id);
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ u.setTask(ActorTasks.DailyEnvironmentalCultivate.id,pForceAction:true);
+ u.timer_action=-1;
+ Config.paused=false;Game.Resume();
+ for(int i=0;i<900&&person.GetCultisys<Xian>().wakan<=0;i++)await Game.NextFrame();
+ Config.paused=true;
+ double Get(string key)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))[key]);
+ var arrived=Get("training.arrive");var direct=Get("training.days.main");
+ var balance=WorldWakanService.GetDirty(hot.tile_id);
+ Check(arrived>=1&&direct>0&&balance<300&&u.current_tile!=hot,"未到场实付 "+arrived+"/"+direct+"/"+balance);
+ WorldWakanService.SetDirty(hot.tile_id,0);
+ Check(!Known(),"耗尽后仍有线索");
+ return new{at=at.tile_id,hot=hot.tile_id,choice=choice.tile_id,actual=u.current_tile.tile_id,direct,arrived,balance};
+}

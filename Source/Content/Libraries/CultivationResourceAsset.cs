@@ -52,6 +52,17 @@ public class CultivationResourceAsset : Asset
     /// <summary>只读返回当前容量；为空表示该资源没有适合展示的固定上限。</summary>
     public CultivationResourceCapacityReader GetCapacity;
 
+    /// <summary>可存回的来源自行校验容量并返回实际增加量。</summary>
+    internal System.Func<ActorExtend, float, float> Store;
+    /// <summary>需要寻找短期富集点的来源提供本格只读余额。通用背景资源不必登记。</summary>
+    internal System.Func<int, float> Local;
+    /// <summary>新增量达到这个尺度时立即通知附近的调查者。</summary>
+    internal float Signal;
+    /// <summary>同一来源最小采集圈的实际可用量。</summary>
+    internal System.Func<WorldTile, float> Coverage;
+    /// <summary>集中来源可留下的比例和自然半衰期。零值表示全部立即流动。</summary>
+    internal float RetainedShare, HalfLifeDays;
+
     /// <summary>读取并扣除实际可支付量；返回值必须位于 0 到请求值之间。</summary>
     public CultivationResourceWithdrawer WithdrawUpTo;
 }

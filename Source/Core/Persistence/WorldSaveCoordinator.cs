@@ -36,6 +36,8 @@ public sealed class WorldSaveCoordinator
     public event Action WorldCleared;
     /// <summary>仅在当前快照段读写期间提供，避免后台任务误用另一份地图。</summary>
     internal WorldBlockFile Blocks { get; private set; }
+    /// <summary>只在本世界的保存边界复用压缩结果。</summary>
+    internal SnapshotCache Snapshots { get; private set; } = new();
 
     /// <summary>只保存已有角色状态，不在保存过程中触发出生或随机成长。</summary>
     public void CaptureActor(ActorExtend actor)
@@ -104,7 +106,9 @@ public sealed class WorldSaveCoordinator
         if (snapshot.mapStats.custom_data != null) snapshot.mapStats.custom_data.get(WorldDataKey, out json, "");
         lock (EntityStoreLock.GlobalLock)
         {
-            World.Restore(global::World.world, json, LastReport, "世界", section => !section.BeforeActors);
+            Blocks = WorldBlockFile.Find(snapshot.mapStats.custom_data);
+            try { World.Restore(global::World.world, json, LastReport, "世界", section => !section.BeforeActors); }
+            finally { Blocks = null; }
             WorldRestored?.Invoke();
             foreach (var entry in pendingVitals)
             {
@@ -159,6 +163,7 @@ public sealed class WorldSaveCoordinator
         protectedSource = null;
         pendingVitals.Clear();
         loadingActors = false;
+        Snapshots = new();
         WorldCleared?.Invoke();
     }
 

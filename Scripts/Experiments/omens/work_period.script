@@ -1,0 +1,19 @@
+// 不同日长和不同频率的调用共用同一轮机会。只对数值快照并发求值。
+await Load(@"__SAMPLE__");
+var cls=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.ActorAI.WorkPeriod",true);
+object New(double today,double stock,int hands,int need,bool tight)=>Activator.CreateInstance(cls,F,null,new object[]{today,stock,hands,need,tight},null);
+var a=New(120.1,4,3,3,true);
+var b=New(123.7,4,3,3,true);
+var c=New(124,120,8,1,false);
+Check((int)Read(a,"Slot")==(int)Read(b,"Slot")&&(int)Read(a,"Slot")!=(int)Read(c,"Slot"),"轮次不稳定");
+bool Roll(object s,long i)=>(bool)Call(s,"Wants",123L,i,.3f);
+var trials=new bool[1024];
+Parallel.For(0,trials.Length,i=>trials[i]=Roll(a,i));
+int count=trials.Count(x=>x);
+Check(count>200&&count<410 && trials.Select((x,i)=>Roll(b,i)==x).All(x=>x),"反复请求重抽");
+int loss=(int)Call(a,"Cost",30f);
+Check(loss>0&&(int)Call(c,"Cost",30f)==0&&(int)Call(a,"Cost",3f)<loss,"机会成本");
+Check((float)Call(a,"Limit",30f)<30&&(float)Call(c,"Limit",30f)==30,"短工");
+int duty=Enumerable.Range(0,8).Count(i=>(bool)Call(a,"NeedsRelief",(long)i));
+Check(duty>0 && duty<=2 && !(bool)Call(c,"NeedsRelief",3L),"替班轮值");
+return new{count,loss,duty,days=Call(a,"Limit",30f)};

@@ -13,9 +13,10 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
     [Hotfixable]
     public override BehResult execute(Actor pActor)
     {
-        if (pActor.GetExtend().GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule != null)
+        var owner = pActor.GetExtend();
+        var rule = owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule;
+        if (rule != null && CultivationEnvironmentService.CanUse(owner, rule, pActor.current_tile))
             return BehXianCultivate.Meditate(pActor, this, CultivationActivityKind.EnvironmentalMeditation);
-        Autonomy.WorkClock.End(pActor);
-        return BehResult.Continue;
+        return BehXianCultivate.Interrupt(pActor, Autonomy.WorkClock.Hold.Terrain);
     }
 }

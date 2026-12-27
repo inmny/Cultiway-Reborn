@@ -10,6 +10,10 @@ namespace Cultiway.Core.Pathfinding;
 /// <summary>由模拟线程创建、供寻路线程只读的一次纯数据请求。</summary>
 public sealed class PathRequest
 {
+    /// <summary>主线程在提交时按行程用途提供纯数值风险。后台从不读取警报或人物。</summary>
+    internal static Func<Actor, PathExposure> ExposureFor { get; set; }
+    internal PathExposure Exposure { get; }
+
     private PathRequest(
         PathAgentKey agentKey,
         int startTileId,
@@ -23,7 +27,7 @@ public sealed class PathRequest
         int regionLimit,
         long transportCountry = 0,
         bool transportMilitary = false,
-        BlockedEdges blockedEdges = null, GroundTravel ground = default)
+        BlockedEdges blockedEdges = null, GroundTravel ground = default, PathExposure exposure = null)
     {
         AgentKey = agentKey;
         StartTileId = startTileId;
@@ -33,6 +37,7 @@ public sealed class PathRequest
         NavigationRevision = navigationGrid?.Revision ?? -1;
         Profile = profile;
         Ground = ground;
+        Exposure = exposure;
         Access = new PathAccess(profile, walkOnBlocks, walkOnLava, pathOnWater, searchRules.HardBlockTerrain);
         SearchRules = searchRules;
         PathOnWater = pathOnWater;
@@ -133,7 +138,7 @@ public sealed class PathRequest
             regionLimit,
             actor != null && actor.hasCity() && actor.isSapient() && !actor.isFighting() &&
                 !ControllableUnit.isControllingUnit(actor) ? actor.kingdom.id : 0,
-            actor?.army != null, blocked, extend.Ground);
+            actor?.army != null, blocked, extend.Ground, actor == null ? null : ExposureFor?.Invoke(actor));
     }
 
     internal static PathRequest CreateSubWorld(
@@ -191,7 +196,7 @@ public sealed class PathRequest
             WalkOnLava,
             RegionLimit,
             TransportCountry,
-            TransportMilitary, BlockedEdges, new GroundTravel(Ground, hitDelay));
+            TransportMilitary, BlockedEdges, new GroundTravel(Ground, hitDelay), Exposure);
     }
 
     internal bool HasSameTargetAndOptions(int targetTileId, bool pathOnWater, bool walkOnBlocks,

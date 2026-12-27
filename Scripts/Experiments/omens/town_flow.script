@@ -1,0 +1,32 @@
+// 分开核验原版出生、创造、死亡、非死亡销毁和城册内的批量除名。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+int actors=World.world.units.Count;
+var model=city.units.First(a=>a.isAlive()&&a.subspecies!=null);
+var now=World.world.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+int size=120,groups=2;
+    var residents=Enumerable.Range(0,groups).Select(i=>new{People=size/groups+(i<size%groups?1:0),Year=WorldCalendar.Year(now)-28-i%8,Subspecies=model.subspecies.id,Species=model.asset.id,Lifespan=150,Adult=15,Nutrition=100d}).ToArray();
+    city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Residents=residents,Month=month}));
+    Record("Clear");
+    var ledger=Record("Local",city);
+    Check((int)Record("Count",city)==size,"城册载入");
+
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ var child=BabyMaker.makeBaby(model,null);
+ World.world.units.checkContainer();
+ Call(child,"die",false,AttackType.Age,true,false);
+ var other=Human(model.current_tile,0,"离场");
+ Call(other.Base,"die",false,AttackType.Other,false,false);
+ var row=((IList)Read(ledger,"Residents"))[0];
+ Call(row,"Lose",11,AttackType.Starvation);
+ var snapshot=new Dictionary<string,double>();session.Census(snapshot);
+ Check(snapshot["vital.born.native"]==1&&snapshot["vital.dead.native"]==1&&snapshot["cause.native.Age"]==1,"生死重复");
+ Check(snapshot["vital.created"]==1,"造人与生育混计");
+ Check(snapshot["vital.exit"]==1&&snapshot["vital.dead.roll"]==11&&snapshot["cause.roll.Starvation"]==11,"切层计死或批量错误");
+ Check(snapshot.Where(x=>x.Key.StartsWith("census.")).Sum(x=>x.Value)>0,"没有活动采样");
+ return snapshot.Where(x=>x.Key.StartsWith("vital.")||x.Key.StartsWith("cause.")).ToDictionary(x=>x.Key,x=>x.Value);
+}

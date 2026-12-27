@@ -1,0 +1,21 @@
+// 收益前无记忆，结算后复访，工作切换仍可用，失效、跨界立即归还。
+var clock=T("Autonomy.WorkClock");
+var unit=person.Base;
+var method=CultivateMethods.Standard;
+var book=Make("听泉",0,0,2,8);
+person.SetMainCultibook(book);
+object Run(string fn,params object[] xs)=>clock.GetMethod(fn,F).Invoke(null,xs);
+int Recall()=> (int)Run("Recall",unit,method);
+Check(Recall()<0,"未付款已有记忆");
+person.GetCultisys<Xian>().wakan=0;
+WorldWakanService.SetClean(unit.current_tile.tile_id,1000);
+var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,WorldCalendar.DaySeconds*3);
+Check(CultivateMethods.TryDispatch(in ctx),"未运行");
+int saved=Recall();
+Run("End",unit);
+Check(saved==unit.current_tile.tile_id&&Recall()==saved&&person.GetCultisys<Xian>().wakan>0,"换工忘记");
+Check((int)Run("Recall",unit,CultivateMethods.WaterMeditation)<0,"失配");
+Run("Defer",unit,T("Autonomy.TrainingPlan"),Enum.Parse(clock.GetNestedType("Hold",F),"Route"),saved,30d);
+Check(Recall()<0,"失败未清");
+Run("Remember",unit,method);Run("Depart",unit);Check(Recall()<0,"离场仍有旧点");
+return new{saved,earned=person.GetCultisys<Xian>().wakan};

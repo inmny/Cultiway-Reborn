@@ -97,10 +97,37 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (actor?.Base == null || !actor.Base.isAlive()) return false;
         CultibookAsset cultibook = actor.GetMainCultibook();
         CultivateMethodAsset method = cultibook?.GetCultivateMethod() ?? Standard;
+        bool sitting = context.Trigger == CultivationTriggerKind.ActiveTick &&
+            context.Activity is CultivationActivityKind.Meditation or CultivationActivityKind.EnvironmentalMeditation;
+        PracticeQuote quote = default;
+        if (sitting)
+        {
+            if (ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return false;
+            quote = new PracticeQuote.Comparison(actor, cultibook, CultivationField.Radius(actor), true)
+                .Evaluate(actor.Base.current_tile, context.ElapsedSeconds / TimeScales.SecPerDay);
+            method = quote.Method;
+        }
         if (method == null || !method.Handles(context.Trigger) || method.Execute == null) return false;
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
-        method.Execute(in context);
+        if (sitting)
+        {
+            float first = Math.Min(context.ElapsedSeconds, quote.FirstDays * TimeScales.SecPerDay);
+            float remaining = context.ElapsedSeconds - first;
+            if (remaining < .00001f) { first = context.ElapsedSeconds; remaining = 0; }
+            var selected = new CultivationTriggerContext(in context, quote, first);
+            method.Execute(in selected);
+            if (remaining > 0 && actor.Base.isAlive() && !Autonomy.TrainingPlan.Unsafe(actor.Base))
+            {
+                // 第二段必须重读现场。只允许原地吐纳，不递归调度，不重复触发炼器或技能研究。
+                var plain = new PracticeQuote.Comparison(actor, cultibook, CultivationField.Radius(actor), false)
+                    .Basic(actor.Base.current_tile, remaining / TimeScales.SecPerDay);
+                var rest = new CultivationTriggerContext(in context, plain, remaining);
+                plain.Method.Execute(in rest);
+                Testing.SimulationLab.Active?.Session.Add("segments.remainder", remaining / TimeScales.SecPerDay);
+            }
+        }
+        else method.Execute(in context);
         if (context.Trigger == CultivationTriggerKind.ActiveTick && context.ElapsedSeconds > 0)
             Crafting.Refining.Try(actor, Crafting.RefiningMode.Meditate, elapsed: context.ElapsedSeconds);
         Skills.SkillStudy.NotifyCultivation(actor);
@@ -159,8 +186,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = ElementComposition.Static.Water,
-                GetTileQuality = (_, tile) => tile.IsWater() ? 1f : 0f,
-                GetMultiplier = (_, quality) => 0.5f + quality,
+                Landscape = SiteAspect.Water,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnWater = true
             });
@@ -179,9 +206,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = ElementComposition.Static.Wood,
-                GetTileQuality = ResolveVegetationQuality,
+                Landscape = SiteAspect.Vegetation,
                 Benefit = SpiritVeins.SiteBenefit.Growth,
-                GetMultiplier = (_, quality) => 0.6f + 0.9f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, .9f),
                 Resource = CultivationResources.WorldWakan
             });
     }
@@ -199,9 +226,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = ElementComposition.Static.Earth,
-                GetTileQuality = ResolveMountainQuality,
+                Landscape = SiteAspect.Rock,
                 Benefit = SpiritVeins.SiteBenefit.Mountain,
-                GetMultiplier = (_, quality) => 0.6f + quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, 1),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnBlocks = true,
                 AllowDamagingTerrain = true
@@ -222,9 +249,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = EarthFireTarget,
-                GetTileQuality = ResolveEarthFireQuality,
+                Landscape = SiteAspect.Heat,
                 Benefit = SpiritVeins.SiteBenefit.Heat,
-                GetMultiplier = (_, quality) => 0.5f + 1.2f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1.2f),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnLava = true,
                 AllowDamagingTerrain = true,
@@ -245,8 +272,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = ElementComposition.Static.Ice,
-                GetTileQuality = ResolveColdQuality,
-                GetMultiplier = (_, quality) => 0.6f + 0.9f * quality,
+                Landscape = SiteAspect.Cold,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, .9f),
                 Resource = CultivationResources.WorldWakan,
                 AllowDamagingTerrain = true,
                 AfterSettlement = ApplyColdRisk
@@ -268,15 +295,22 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             new CultivationEnvironmentRule
             {
                 TargetComposition = DesolateTarget,
-                GetTileQuality = ResolveDesolateQuality,
-                GetMultiplier = (_, quality) => 0.5f + quality,
+                GetTileQuality = (_, tile) => DesolateBiomeIds.Contains(tile.getBiome()?.id ?? string.Empty) ? .8f : 0,
+                Concentration = CultivationResources.TileDirtyWakan.Signal,
+                Load = owner => CultivationResources.GetPersonalDirtyWakan(owner) /
+                    Mathf.Max(1, CultivationResources.GetPersonalDirtyWakanCapacity(owner)),
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1.35f),
                 Resource = CultivationResources.TileDirtyWakan,
                 ResourcePerWakan = ContentSetting.DirtyWakanToWakanRatio,
-                AfterSettlement = ApplyDesolateResidue
+                Reserve = CultivationResources.PersonalDirtyWakan,
+                GatherPerDay = CultivationResources.TileDirtyWakan.Signal / (float)WorldCalendar.ShiftDays,
+                Recovery = .85f,
+                ProcessingShare = .2f,
+                Retain = DesolateDirtyWakanResidueRatio
             });
     }
 
-    /// <summary>配置日精炼形只在太阳时代高效的露天规则。</summary>
+    /// <summary>配置日精炼形在太阳时代增强的露天规则。</summary>
     private static void ConfigureSolarEssence()
     {
         ConfigureEnvironmentalMethod(
@@ -291,14 +325,15 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = SolarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,true) * ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
+                Light = 1,
+                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_sun") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
             });
     }
 
-    /// <summary>配置月华养神只在月亮时代高效的露天规则。</summary>
+    /// <summary>配置月华养神在月亮时代增强的露天规则。</summary>
     private static void ConfigureLunarEssence()
     {
         ConfigureEnvironmentalMethod(
@@ -313,7 +348,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = LunarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,false) * ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
+                Light = -1,
+                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_moon") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
@@ -334,7 +370,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Lightning,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, _) => 1f,
+                GetMultiplier = CultivationEnvironmentRule.Linear(1, 0),
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
             });
@@ -432,9 +468,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     }
 
     /// <summary>按灵根组成、附近最佳地点和时代匹配计算自然修炼方式的生成分数。</summary>
-    private static float ResolveEnvironmentalSelectionScore(
+    internal static float ResolveEnvironmentalSelectionScore(
         ActorExtend actor,
-        CultivationEnvironmentRule rule)
+        CultivationEnvironmentRule rule, float? surveyed = null)
     {
         float similarity = 0f;
         if (actor.HasElementRoot())
@@ -443,7 +479,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             similarity = ElementRootAffinityResolver.ResolveCompositionSimilarity(root, rule.TargetComposition);
         }
 
-        float quality = CultivationEnvironmentService.ResolveBestNearbyQuality(actor, rule);
+        float quality = surveyed ?? CultivationEnvironmentService.ResolveBestNearbyQuality(actor, rule);
         float eraMatch = Mathf.Clamp01(rule.GetEraMatch?.Invoke(actor) ?? 0f);
         return 0.5f + similarity * 4f + quality * 5f + eraMatch * 2f;
     }
@@ -460,60 +496,16 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         return 0.5f + similarity * 4f + strength * 2f;
     }
 
-    /// <summary>有自然植被生长能力的生物群系提供完整草木环境质量。</summary>
-    private static float ResolveVegetationQuality(ActorExtend _, WorldTile tile)
-    {
-        return tile.getBiome()?.grow_vegetation_auto == true ? 1f : 0f;
-    }
-
-    /// <summary>按山峰、山地和丘陵岩地层级计算山岳环境质量。</summary>
-    private static float ResolveMountainQuality(ActorExtend _, WorldTile tile)
-    {
-        TileTypeBase type = tile.Type;
-        if (type.summit) return 1f;
-        if (type.mountains) return 0.85f;
-        return type.edge_mountains || type.edge_hills || type.rocks ? 0.65f : 0f;
-    }
-
-    /// <summary>按熔岩、当前燃烧及邻接地火计算地火环境质量。</summary>
-    private static float ResolveEarthFireQuality(ActorExtend _, WorldTile tile)
-    {
-        if (tile.Type.lava) return 1f;
-        if (tile.isOnFire()) return 0.8f;
-        foreach (WorldTile neighbour in tile.neighbours)
-            if (neighbour?.Type?.lava == true || neighbour?.isOnFire() == true)
-                return 0.65f;
-        return 0f;
-    }
-
-    /// <summary>按冰封山峰、冻结或永冻地块及雪地计算寒域环境质量。</summary>
-    private static float ResolveColdQuality(ActorExtend _, WorldTile tile)
-    {
-        if (tile.Type.summit && tile.isFrozen()) return 1f;
-        if (tile.isFrozen() || tile.getBiome()?.id == "biome_permafrost") return 0.8f;
-        return tile.Type.id.StartsWith("snow_", StringComparison.Ordinal) ? 0.65f : 0f;
-    }
-
-    /// <summary>按荒芜生物群系和当前地块实际浊气浓度计算荒煞质量。</summary>
-    private static float ResolveDesolateQuality(ActorExtend actor, WorldTile tile)
-    {
-        float biomeQuality = DesolateBiomeIds.Contains(tile.getBiome()?.id ?? string.Empty) ? 0.8f : 0f;
-        var resourceContext = new CultivationResourceContext(actor, tile.x, tile.y);
-        float dirty = CultivationResources.TileDirtyWakan.GetAvailable(in resourceContext);
-        float dirtyQuality = dirty <= 0f ? 0f : dirty / (dirty + 100f);
-        return Mathf.Max(biomeQuality, dirtyQuality);
-    }
-
     /// <summary>无建筑地块视为露天地点。</summary>
     private static float ResolveOutdoorQuality(ActorExtend _, WorldTile tile)
     {
         return tile.hasBuilding() ? 0f : 1f;
     }
 
-    /// <summary>返回目标时代 1.3 倍、其他时代 0.35 倍的动态倍率。</summary>
+    /// <summary>相合时代增强日月光照，其他时代仍有自然昼夜和月相。</summary>
     private static float ResolveEraMultiplier(string eraId)
     {
-        return IsCurrentEra(eraId) ? 1.3f : 0.35f;
+        return IsCurrentEra(eraId) ? 1.45f : 1f;
     }
 
     /// <summary>角色无法抵达露天地点时再施加一次 0.35 的室内回退系数。</summary>
@@ -538,16 +530,42 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     private static void ExecuteEnvironmentalCultivation(in CultivationTriggerContext context)
     {
         ActorExtend actor = context.Practitioner;
-        CultibookAsset cultibook = actor.GetMainCultibook();
-        CultivateMethodAsset method = cultibook.GetCultivateMethod();
-        CultivationEnvironmentRule rule = method.EnvironmentRule;
-        CultivationEfficiencyResult efficiency = CultivationEfficiencyResolver.Resolve(actor, cultibook, method);
-        CultivationSettlementResult result = SettleMeditation(in context, efficiency, rule.Resource,
-            rule.ResourcePerWakan, out float requested);
+        var book = actor.GetMainCultibook();
+        var method = context.Plan.Method ?? book.GetCultivateMethod();
+        Meditate(in context, method, context.Plan.Method != null
+            ? context.Plan.Efficiency : CultivationEfficiencyResolver.Resolve(actor, book, method));
+    }
 
-        float quality = rule.ResolveQuality(actor, actor.Base.current_tile);
+    /// <summary>执行一次选定的途径，支取一次，按实际途径记录实践和环境代价。</summary>
+    private static void Meditate(in CultivationTriggerContext context, CultivateMethodAsset method,
+        CultivationEfficiencyResult efficiency)
+    {
+        var rule = method.EnvironmentRule;
+        var price = context.Plan.Method == method ? context.Plan.Price : rule?.ResourcePerWakan ?? 1f;
+        var resource = context.Plan.Source ?? rule?.Resource ?? CultivationResources.WorldWakan;
+        var result = SettleMeditation(in context, efficiency, resource, price, out float requested);
+        Testing.SimulationLab.Active?.PracticeTime(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay,
+            result.WakanGained, context.Plan.Book);
+        GrowthOutlook.Record(context.Practitioner, method, result.WakanGained,
+            context.ElapsedSeconds / TimeScales.SecPerDay);
         RecordSettledPractice(in context, method, efficiency, requested, result);
-        rule.AfterSettlement?.Invoke(in context, quality, result);
+        if (result.WakanGained <= 0) return;
+        var actor = context.Practitioner;
+        if (actor.Base.asset.civ && method == actor.GetMainCultibook()?.GetCultivateMethod())
+            Autonomy.WorkClock.Remember(actor.Base, method);
+        if (rule?.Reserve is { } reserve)
+        {
+            if (resource == reserve)
+                Testing.SimulationLab.Active?.Session.Add("segments.refined", result.ResourceSpent);
+            else if (reserve.Store != null)
+            {
+                float retained = reserve.Store(actor, Math.Min(result.ResourceSpent * Math.Clamp(rule.Retain, 0, 1),
+                    Math.Max(0, result.ResourceSpent - result.WakanGained)));
+                Testing.SimulationLab.Active?.Session.Add("segments.held", retained);
+            }
+        }
+        rule?.AfterSettlement?.Invoke(in context, rule.ResolveQuality(actor,actor.Base.current_tile),result);
+        if (method.Handles(CultivationTriggerKind.HeavenlyLightningDamage)) TrySummonHeavenlyLightning(in context);
     }
 
     /// <summary>普通吐纳固定按一倍方式倍率结算，并在主动修炼时按灵根资质尝试引来天雷。</summary>
@@ -561,7 +579,6 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
 
         ExecuteEnvironmentalCultivation(in context);
-        TrySummonHeavenlyLightning(in context);
     }
 
     /// <summary>按灵根综合强度和雷元素八维相似度计算泊松引雷概率，并生成真实原版天雷。</summary>
@@ -578,7 +595,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float rate = Mathf.Min(
             ThunderMaximumRate,
             ThunderBaseRate * strengthFactor * Mathf.Pow(similarity, 4f));
-        float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds);
+        // 原版一年六十秒，保留其每月暴露量。实际落雷仍按原版物理推进。
+        float probability = 1f - Mathf.Exp(-rate * context.ElapsedSeconds / TimeScales.CalendarRatio);
         if (probability <= 0f || !Fortune.Chance(actor, FortuneUse.Practice, probability)) return;
 
         PatchLightning.ExecuteTrackedSkyLightning(
@@ -599,7 +617,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float damageRatio = Mathf.Clamp01(context.ActualDamage / context.ReferenceMaxHealth);
         float maximum = Mathf.Max(0f, actor.Base.stats[BaseStatses.MaxWakan.id]);
         float requested = maximum * ThunderWakanRewardRatio * damageRatio * efficiency.AptitudeMultiplier;
-        CultivationSettlementService.GainWakan(actor, requested);
+        float gain = CultivationSettlementService.GainWakan(actor, requested);
+        RecordExternal(actor, cultibook?.GetCultivateMethod(), gain);
 
         // 天雷淬体的事实不依赖当前灵气是否已满；一次等生命上限的有效雷伤折算为一月实践。
         RecordPractice(actor, ThunderTempering, damageRatio * efficiency.AptitudeMultiplier);
@@ -625,17 +644,6 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ElementComposition.Static.Ice);
     }
 
-    /// <summary>把荒煞吞元实际消耗浊气的固定比例留存在角色体内。</summary>
-    private static void ApplyDesolateResidue(
-        in CultivationTriggerContext context,
-        float _,
-        CultivationSettlementResult settlement)
-    {
-        CultivationResources.AddPersonalDirtyWakan(
-            context.Practitioner,
-            settlement.ResourceSpent * DesolateDirtyWakanResidueRatio);
-    }
-
     /// <summary>把逐月危险按本次经过时间折算后送入统一元素伤害结算。</summary>
     private static void ApplyEnvironmentalDamage(
         in CultivationTriggerContext context,
@@ -653,6 +661,11 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     [Hotfixable]
     private static void ExecuteActiveMeditation(in CultivationTriggerContext context)
     {
+        if (context.Plan.Method != null)
+        {
+            Meditate(in context,context.Plan.Method,context.Plan.Efficiency);
+            return;
+        }
         ActorExtend actor = context.Practitioner;
         CultibookAsset cultibook = actor.GetMainCultibook();
         CultivateMethodAsset method = cultibook?.GetCultivateMethod() ?? Standard;
@@ -680,7 +693,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (Testing.SimulationLab.Active != null)
             Testing.SimulationLab.Active.Supply(actor.Base, resource);
         float available = resource.GetAvailable(in resourceContext);
-        float baseline = Mathf.Log10(available / resourcePerWakan + 1f) * efficiency.FinalMultiplier;
+
         bool active = context.Trigger == CultivationTriggerKind.ActiveTick &&
             context.Activity is CultivationActivityKind.Meditation or CultivationActivityKind.EnvironmentalMeditation;
         float bonus = 0f;
@@ -692,7 +705,10 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
         // 标准与环境主动修炼均按每月六份吐纳折算。植物净化、战斗等触发仍沿用自己的计量。
-        if (active) baseline *= 6f * context.ElapsedSeconds / TimeScales.SecPerMonth;
+        var rule = context.Plan.Method?.EnvironmentRule;
+        float baseline = PracticeQuote.Flow(available, resourcePerWakan, efficiency.FinalMultiplier,
+            active ? context.ElapsedSeconds / TimeScales.SecPerMonth : 1f / 6,
+            rule?.Concentration > 0 && resource == rule.Resource);
         requested = baseline * (1f + bonus);
         // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
         if (Testing.SimulationLab.Active != null)
@@ -703,6 +719,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan,
             tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0);
+        if (active) CultivationField.Draw(tile, resource, result.ResourceSpent);
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)
@@ -726,7 +743,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             : BattleIncomingWakanRatio;
         float maximum = Mathf.Max(0f, actor.Base.stats[BaseStatses.MaxWakan.id]);
         float requested = maximum * gainRatio * damageRatio * threat * efficiency.FinalMultiplier;
-        CultivationSettlementService.GainWakan(actor, requested);
+        float gain = CultivationSettlementService.GainWakan(actor, requested);
+        RecordExternal(actor, cultibook?.GetCultivateMethod(), gain);
 
         // 一次对同战力目标造成其生命上限总量的实际伤害，折算为一月有效战斗修炼。
         float effectiveMonths = damageRatio * threat * efficiency.FinalMultiplier;
@@ -806,21 +824,37 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float requestedWakan,
         CultivationSettlementResult settlement)
     {
-        if (context.ElapsedSeconds <= 0f || requestedWakan <= 0f || settlement.WakanGained <= 0f) return;
+        if (context.ElapsedSeconds <= 0f) return;
+        if (context.Trigger == CultivationTriggerKind.TimedTick)
+            RecordExternal(context.Practitioner, method, settlement.WakanGained);
+        if (settlement.WakanGained <= 0f || requestedWakan <= 0f)
+        {
+            if (context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
+                ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method, context.Plan.Book);
+            return;
+        }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
         if (context.Activity == CultivationActivityKind.PlantPurification)
             Crafting.PlantEvolution.Record(context.Practitioner.Base,
                 effectiveMonths * Testing.SimulationLab.Rate("growth", context.Practitioner.Base));
-        RecordPractice(context.Practitioner, method, effectiveMonths);
+        RecordPractice(context.Practitioner, method, effectiveMonths, context.Plan.Book);
+    }
+
+    /// <summary>非静坐只记录实得，不生成额外工时或二次入账。</summary>
+    internal static void RecordExternal(ActorExtend actor, CultivateMethodAsset method, float gained)
+    {
+        if (gained <= 0 || method == null) return;
+        GrowthOutlook.Record(actor, method, gained, 0);
+        Testing.SimulationLab.Active?.Session.Add("training.external." + method.id, gained);
     }
 
     /// <summary>把统一量纲的实践归入修炼方式，并冻结本次实践对应的元素暴露。</summary>
     private static void RecordPractice(
         ActorExtend actor,
         CultivateMethodAsset method,
-        float effectiveMonths)
+        float effectiveMonths, CultibookAsset operated = null)
     {
         if (actor == null || method == null || effectiveMonths <= 0f) return;
         ElementComposition? exposure = TryResolvePracticeExposure(method, out ElementComposition composition)
@@ -828,7 +862,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             : null;
         // 旧人物可能先进入冥想，再补齐修炼记录。仅在确有收益时创建。
         ref CultivationPracticeState state = ref actor.GetOrAddComponent<CultivationPracticeState>();
-        state.Record(method.id, effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base), exposure);
+        float credit = effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base);
+        state.Record(method.id, credit, exposure);
+        ManualTraining.Practice(actor, credit, method, operated);
         actor.MarkSemanticProfileDirty();
     }
 

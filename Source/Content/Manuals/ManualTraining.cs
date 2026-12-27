@@ -1,0 +1,77 @@
+using System;
+using Cultiway.Const;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content;
+
+/// <summary>按实际修炼回执推进个人修行。没有收益的空回调不增加熟练。</summary>
+internal static partial class ManualTraining
+{
+    /// <summary>满灵者可精研，但优先为能够受理的自然突破让路。</summary>
+    internal static bool CanStudy(ActorExtend person)
+    {
+        if (!GeneralSettings.EnableCultibookSystems || !person.TryGetComponent(out Xian xian) ||
+            !person.Base.asset.civ || person.GetMainCultibookMastery() >= 100) return false;
+        float cap = person.Base.stats[BaseStatses.MaxWakan.id];
+        return cap > 0 && xian.wakan >= cap - .1f && !Cultisyses.Xian.QueryProgression(person).CanAttempt;
+    }
+
+    /// <summary>累计有效月数，跨过整段进度后再刷新面板、道统和属性。</summary>
+    internal static void Practice(ActorExtend person, float months, CultivateMethodAsset method, CultibookAsset operated = null)
+    {
+        if (!GeneralSettings.EnableCultibookSystems || !float.IsFinite(months) || months <= 0 ||
+            !person.Base.asset.civ || !person.HasCultisys<Xian>()) return;
+        var book = person.GetMainCultibook();
+        if (book == null)
+        {
+            if (!person.TryGetComponent(out CultivationPracticeState history) || history.methods == null) return;
+            float exposure = 0;
+            foreach (var entry in history.methods) exposure += entry.effective_months;
+            if (exposure < 2 + person.Base.id % 5 || !person.HasElementRoot()) return;
+            book = CultibookRuleComposer.Primer(person);
+            if (Libraries.Manager.CultibookLibrary.get(book.id) == null) Libraries.Manager.CultibookLibrary.AddDynamic(book);
+            person.Master(book, 5);
+            person.SetMainCultibook(book);
+            person.AddMainCultibookMastery(5);
+            HistoryFacts.Teaching(person.Base, book.id, book.Name, null, null);
+            Testing.SimulationLab.Active?.Session.Add("manual.first");
+            return;
+        }
+        // 基础或兼修行功也有共同功底，主修的专长只按亲练计入。
+        bool direct = method == book.GetCultivateMethod() && (operated == null || operated == book);
+
+        ref var state = ref person.GetComponent<ActorCultibookState>();
+        if (operated != null && operated != book && state.Notes is { } notes)
+        {
+            if (notes.Find(operated.id) == null)
+                notes.Receive(operated.id, person.GetMaster(operated), false, operated.Pattern.Lines.Length, 1);
+            var aid = notes.Find(operated.id);
+            aid.Months = Math.Min(100000, aid.Months + months);
+        }
+        if (!direct) months *= .55f;
+        Progress(person, PracticeEvent.Rest, months);
+        float before = state.AccumulatedTime;
+        state.AccumulatedTime += months;
+        int steps = (int)(state.AccumulatedTime * 2) - (int)(before * 2);
+        Study(person, steps, direct ? 100 : 40);
+    }
+
+    /// <summary>共同进度、亲练和相符经历共用掌握与知识交接，不能从这里取得灵力。</summary>
+    private static void Study(ActorExtend person, int steps, int ceiling)
+    {
+        ref var state = ref person.GetComponent<ActorCultibookState>();
+        if (steps <= 0 || state.MainMastery >= ceiling) return;
+        var book = state.MainCultibook;
+        float next = Math.Min(ceiling, state.MainMastery + steps);
+        var study = state.Notes?.Current;
+        if (study != null) study.Reading = Math.Max(study.Reading, Math.Min(next, 10 + study.Months * .85f));
+        if (person.GetMaster(book) < next) person.Master(book, next);
+        person.AddMainCultibookMastery(next - state.MainMastery);
+        person.MarkSemanticProfileDirty();
+    }
+}

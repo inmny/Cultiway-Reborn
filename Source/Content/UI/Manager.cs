@@ -117,7 +117,7 @@ public class Manager : ICanInit
             YaoPage.Setup, YaoPage.Show, _ => "Cultiway.YaoPage.Title".Localize());
         PatchMapBox.RegisterActionOnClearWorld(WindowYaoOrganEditor.ClearWorldState);
         WindowYaoOrganEditor.CreateAndInit(WindowYaoOrganEditor.Id, WindowYaoOrganEditor.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show, layout: CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ElixirPage), a => a.GetExtend().HasMaster<ElixirAsset>(), ElixirPage.Setup, ElixirPage.Show);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(SectPage), a => a.GetExtend().sect != null, SectPage.Setup, SectPage.Show);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ArtifactPage),

@@ -1,0 +1,26 @@
+var b=Make("纳元",0,0,2,8);
+var special=CultivateMethods.DesolateDevouring;
+b.CultivateMethodId=special.id;person.SetMainCultibook(b);person.AddMainCultibookMastery(50);
+var tile=person.Base.current_tile;
+for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
+ var p=World.world.GetTile(tile.x+x,tile.y+y);if(p==null)continue;
+ WorldWakanService.SetDirty(p.tile_id,0);WorldWakanService.SetClean(p.tile_id,0);
+}
+var source=tile.neighbours[0];
+var deposit=T("Combat.SkillV4.SpiritFlow").GetMethod("Deposit",F);
+deposit.Invoke(null,new object[]{source.tile_id,200f,1f});
+var method=typeof(CultivationEnvironmentRule).GetMethod("Conversion",F);
+float Price(float q,float m,float f)=>(float)method.Invoke(null,new object[]{9f,q,m,f});
+Check(Price(1,100,0)>1&&Price(1,100,0)<Price(.5f,100,0)&&Price(1,100,1)==9,"成本越界");
+person.GetCultisys<Xian>().wakan=0;
+float Quality()=>special.EnvironmentRule.ResolveQuality(person,tile);
+float before=Quality();
+var quote=T("PracticeQuote").GetMethod("At",F).Invoke(null,new object[]{person,tile,b,1,true});
+float cost=(float)Read(quote,"Price");
+Check(WorldWakanService.GetDirty(source.tile_id)==200&&before>0&&cost<9,"相邻浊灵未参与");
+var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,WorldCalendar.DaySeconds*3);
+Check(CultivateMethods.TryDispatch(in ctx),"未执行");
+float lost=200-WorldWakanService.GetDirty(source.tile_id),gain=person.GetCultisys<Xian>().wakan;
+float held=CultivationResources.GetPersonalDirtyWakan(person);
+Check(gain>0&&Math.Abs(gain*cost-lost)<.01&&gain+held<=lost+.001,"收支不平 "+cost+"/"+gain+"/"+lost);
+return new{before,cost,lost,gain,held,after=Quality()};

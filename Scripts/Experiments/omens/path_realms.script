@@ -1,0 +1,43 @@
+// 同本分流，预置授予结丹和后续九重，开启真实的煞风挑战。
+var book=Make("参同",0,0,1,2);
+var records=new List<object>();
+ActorExtend focus=null;
+foreach(string direction in new[]{"Rest","Hurt","Cast"}){
+ var unit=Human(ground,0,direction);
+ unit.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{3f,1f,1f,1f,1f,0f,0f,0f});
+ unit.Master(book,100);unit.SetMainCultibook(book);unit.AddMainCultibookMastery(100);
+ unit.Base.setStatsDirty();unit.Base.updateStats();
+ engine.GetMethod("Progress",F).Invoke(null,new object[]{unit,Enum.Parse(T("PracticeEvent"),direction),90f});
+ var system=Cultisyses.Xian;
+ system.GrantToRealm(unit,2);
+ var metal=unit.GetComponent<Jindan>().formation;
+ var support=Activator.CreateInstance(T("PathSupport"),F,null,new object[]{unit},null);
+ Check((float)Read(support,"Strength")>0&&(int)Read(support,"Missing")>0,"三层功法支撑");
+ system.GrantToRealm(unit,3);
+ var baby=unit.GetComponent<Yuanying>();
+ Check(baby.formation.source_signature==unit.GetComponent<Jindan>().formation.signature,"蜕变来源");
+ for(int j=0;j<9;j++)system.GrantNextMinor(unit);
+ Check(unit.GetComponent<Yuanying>().stage==9,"未至九重");
+ records.Add(new{direction,atoms=metal.atoms.Select(x=>x.atom_id).ToArray(),metal.canonical_name,metal.strength,baby.formation.source_refinement,support});
+ focus=unit;
+}
+var hero=focus.Base;hero.addTrait("super_health");hero.updateStats();hero.setHealth(hero.getMaxHealth());
+focus.GetCultisys<Xian>().wakan=hero.stats[BaseStatses.MaxWakan.id];
+var start=Cultisyses.Xian.TryAdvanceNaturally(focus);
+var wind=T("BalefulWindTribulationSkillService");
+bool Running()=>(bool)wind.GetMethod("IsInProgress",F).Invoke(null,new object[]{focus});
+Check(Running(),"未开劫 "+start.Code+"/"+start.Reason);
+Config.setWorldSpeed("x1",false);
+Config.paused=false;
+double since=World.world.getCurWorldTime();
+int lost=0;
+while(Running()&&hero.isAlive()&&World.world.getCurWorldTime()-since<42){
+ if(hero.getHealth()<hero.getMaxHealth()){lost++;hero.setHealth(hero.getMaxHealth());}
+ await Game.NextFrame();
+}
+Config.paused=true;
+if(hero.isAlive() && !Running() && Cultisyses.Xian.GetCurrentLevel(focus)==3){
+ focus.GetCultisys<Xian>().wakan=hero.stats[BaseStatses.MaxWakan.id];
+ Cultisyses.Xian.TryAdvanceNaturally(focus);
+}
+return new{records,lost,running=Running(),alive=hero.isAlive(),level=Cultisyses.Xian.GetCurrentLevel(focus),time=World.world.getCurWorldTime()-since};

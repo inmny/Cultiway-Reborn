@@ -74,8 +74,6 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         forestry.addTask(ActorTasks.VillagePlantTree.id);
         forestry.tasks.Add(forestryEnd);
         InitYaoJobs();
-        XianCultivator.addTask(ActorTasks.SwitchCultibook.id);
-        XianCultivator.addCondition(new CondCanSwitchCultibook());
         XianCultivator.addTask(ActorTasks.DailyXianCultivate.id);
         XianCultivator.addCondition(new CondHasXian());
         XianCultivator.addCondition(new CondCanProgressCultivation(), false);
@@ -92,8 +90,6 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         PlantXianCultivator.addCondition(new CondCanProgressCultivation());
         PlantXianCultivator.addTask(ActorTasks.EndJob.id);
 
-        EnvironmentalCultivator.addTask(ActorTasks.SwitchCultibook.id);
-        EnvironmentalCultivator.addCondition(new CondCanSwitchCultibook());
         EnvironmentalCultivator.addTask(ActorTasks.DailyEnvironmentalCultivate.id);
         EnvironmentalCultivator.addCondition(new CondHasXian());
         EnvironmentalCultivator.addCondition(new CondCanProgressCultivation(), false);
@@ -185,7 +181,6 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         CultibookResearcher.addTask(ActorTasks.ImproveCultibook.id);
         CultibookResearcher.addCondition(new CondCanImproveCultibook());
         CultibookResearcher.addCondition(new CondHasCultibook());
-        CultibookResearcher.addCondition(new CondHasYuanying());
         CultibookResearcher.addTask(ActorTasks.CreateCultibook.id);
         CultibookResearcher.addCondition(new CondHasCultibook(), false);
         CultibookResearcher.addCondition(new CondHasYuanying());

@@ -1,0 +1,36 @@
+var b=Make("纳元",0,0,2,8);
+var special=CultivateMethods.DesolateDevouring;
+b.CultivateMethodId=special.id;person.SetMainCultibook(b);person.AddMainCultibookMastery(50);
+var tile=person.Base.current_tile;
+for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
+ var p=World.world.GetTile(tile.x+x,tile.y+y);if(p==null)continue;
+ WorldWakanService.SetDirty(p.tile_id,0);WorldWakanService.SetClean(p.tile_id,0);
+}
+var actor=person.Base;
+actor.finishScale();actor.cancelAllBeh();actor.stopMovement();actor.stopForce();
+actor.setHealth(actor.getMaxHealth());actor.setNutrition(actor.getMaxNutrition());
+person.GetCultisys<Xian>().wakan=0;
+WorldCalendar.SetDaySeconds(.1f);
+WorldWakanService.SetDirty(tile.tile_id,50);WorldWakanService.SetClean(tile.tile_id,15);
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ void Run(){
+  var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,3);
+  Check(CultivateMethods.TryDispatch(in ctx),"实际执行失败");
+ }
+ double Get(string key)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))[key]);
+ Run();
+ double main=Get("training.days.main"),other=Get("training.days.basic"),held=Get("segments.held");
+ float clean=WorldWakanService.GetClean(tile.tile_id),dirty=WorldWakanService.GetDirty(tile.tile_id);
+ Check(main>0 && other>0 && Math.Abs(main+other-30)<.001,"分段不符 "+main+"/"+other);
+ Check(clean<15 && dirty<.001 && held>0 && held+person.GetCultisys<Xian>().wakan<=65-clean+.001,"支出不符");
+ WorldWakanService.SetClean(tile.tile_id,0);WorldWakanService.SetDirty(tile.tile_id,0);
+ var first=person.GetCultisys<Xian>().wakan;
+ Run();
+ var refined=Get("segments.refined");
+ float extra=person.GetCultisys<Xian>().wakan-first;
+ Check(Math.Abs(refined-held)<.001 && CultivationResources.GetPersonalDirtyWakan(person)<.001 && extra>0 && extra<=refined,"个人储备不平");
+ Run();
+ Check(Math.Abs(person.GetCultisys<Xian>().wakan-first-extra)<.001,"重复支取");
+ return new{main,other,clean,dirty,first,held,refined,extra};
+}

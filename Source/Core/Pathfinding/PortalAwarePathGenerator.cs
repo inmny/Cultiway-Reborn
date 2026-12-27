@@ -94,8 +94,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         if (request.RegionLimit > 0 && request.RegionLimit < horizon / 4)
             horizon = request.RegionLimit * 4;
         // 附近有快路才比较到同一终点的时间。受限搜索失败时保留已经验证的直线。
-        bool straight = TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
-                horizon, out PathStep[] straightSteps, out int straightEnd);
+        PathStep[] straightSteps = null;
+        int straightEnd = request.StartTileId;
+        bool straight = request.Exposure == null && TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
+                horizon, out straightSteps, out straightEnd);
         float directTime = 0;
         if (straight && straightEnd == objectiveTileId && request.Profile.UsesRoads &&
             grid.HasNearbyRoad(request.StartTileId, objectiveTileId))
@@ -123,7 +125,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
         int fieldWork = 0;
         SharedApproach.Entry pending = null;
-        if (!usePortal && config == PathfindingConfig.Default &&
+        if (!usePortal && request.Exposure == null && config == PathfindingConfig.Default &&
             grid.Approaches.TryRead(request, token, out var path, out fieldWork, out pending, out bool priced) &&
             TryFollowField(request, grid, profile, path, priced, out var shared))
             return BuildSuccess(shared, true, objectiveTileId, profile, fieldWork, PathGenerationKind.Shared);
@@ -567,6 +569,13 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                     if (estimate.StaminaCost > 0f || estimate.HealthCost > 0f) maxNodes = reserve;
                     TraversalState nextState = current.State.Advance(estimate, profile);
                     float g = current.G + profile.CostOf(estimate, nextState);
+                    if (request.Exposure != null)
+                    {
+                        float arrivalSeconds = grid.OctileDistance(request.StartTileId, neighbourId) /
+                            Mathf.Max(.01f, profile.BestCaseSpeed);
+                        float exposure = request.Exposure.At(neighbourId % grid.Width, neighbourId / grid.Width, arrivalSeconds);
+                        g += estimate.TimeSeconds * Math.Min(12, exposure * 3);
+                    }
                     float h = neighbourId == targetTileId ? 0f :
                         Heuristic(grid, neighbourId, targetTileId, profile) * heuristicWeight + arrival;
                     var candidate = new SearchNode(neighbourId, currentIndex, method, estimate, neighbour.Flags,
@@ -584,12 +593,21 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
     }
 
     /// <summary>指令选点按同一套通行与暴露规则复核，排除仅进入目标一格就足以致命的情况。</summary>
-    internal static bool CanEnterTarget(PathRequest request, PathTileSnapshot tile)
+    internal static bool CanEnterTarget(PathRequest request, PathTileSnapshot tile) =>
+        new EntryTest(request).Allows(tile);
+
+    /// <summary>一份移动能力可以比较多个目的格，沿用路径搜索的实际首步估价。</summary>
+    internal sealed class EntryTest(PathRequest request)
     {
-        if (!request.Access.Allows(tile)) return false;
-        var profile = MovementProfile.Build(request, PathfindingConfig.Default);
-        var entry = EstimateTraversal(tile, false, DecideMethod(tile, profile), TraversalState.Start(profile), profile);
-        return entry.HealthCost < profile.CurrentHealth;
+        private readonly MovementProfile profile = MovementProfile.Build(request, PathfindingConfig.Default);
+
+        /// <summary>禁止进入或者首次落脚就会耗尽生命时拒绝。</summary>
+        internal bool Allows(PathTileSnapshot tile)
+        {
+            if (!request.Access.Allows(tile)) return false;
+            var entry = EstimateTraversal(tile, false, DecideMethod(tile, profile), TraversalState.Start(profile), profile);
+            return entry.HealthCost < profile.CurrentHealth;
+        }
     }
 
     private static TraversalEstimate EstimateTraversal(PathTileSnapshot to, bool diagonal,

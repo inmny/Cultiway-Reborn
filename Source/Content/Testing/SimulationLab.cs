@@ -63,7 +63,12 @@ public sealed partial class SimulationLab
         try
         {
             Directory.CreateDirectory(pending);
+            long before = GC.GetTotalMemory(false);
+            int collections = GC.CollectionCount(0);
             SaveManager.saveWorldToDirectory(pending);
+            metadata["heapAfter"] = GC.GetTotalMemory(false);
+            metadata["heapBefore"] = before;
+            metadata["collections"] = GC.CollectionCount(0) - collections;
             using (var stream = File.OpenRead(Path.Combine(pending, "map.wbox")))
             using (var sha = SHA256.Create())
                 metadata["sha256"] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
@@ -77,6 +82,49 @@ public sealed partial class SimulationLab
             if (Directory.Exists(pending)) Directory.Delete(pending, true);
         }
     }
+
+    /// <summary>只随实验存活的累计流量。按样本相减即可还原每段的出生、死亡和交接。</summary>
+    private readonly Dictionary<string, double> flows = new();
+
+    /// <summary>按事件的实际人数记一次，批量交割不展开个人。</summary>
+    internal void Flow(string key, int count = 1)
+    {
+        if (count <= 0) return;
+        flows.TryGetValue(key, out double prior);
+        flows[key] = prior + count;
+        Session.Add(key, count);
+    }
+
+    /// <summary>现场退场可能仅是销毁替身或切层，只有原版计死才进入死亡账。</summary>
+    internal void Departed(Actor actor, bool died, AttackType cause)
+    {
+        if (!actor.asset.civ) return;
+        if (!died) { Flow("vital.exit"); return; }
+        Flow("vital.dead.native");
+        var attacker = actor.attackedBy;
+        if (attacker != null && attacker.isActor() && attacker.a?.asset != null)
+        {
+            Flow("lastAttacker." + attacker.a.asset.id);
+            if (actor.city != null && actor.current_tile?.zone?.city == actor.city) Flow("vital.atHome");
+        }
+        Flow("cause.native." + cause);
+        if (actor.isBaby()) Flow("vital.dead.child");
+        if (actor.TryReadExtend(out var owner) && owner.HasCultisys<Xian>()) Flow("vital.dead.student");
+    }
+
+    /// <summary>入口与可推进次数分开统计，不为跟踪而创建人物资料。</summary>
+    internal void ActionWindow(Actor actor)
+    {
+        if (!actor.asset.civ || !actor.isAlive()) return;
+        windows++;
+        if (actor.is_moving) walking++;
+        if (actor.timer_action >= 0) blocked++;
+        if (!actor._update_done && !actor._beh_skip && !actor.is_unconscious &&
+            !actor._has_status_possessed && actor.asset.has_ai_system) actionable++;
+    }
+
+    /// <summary>只在实验会话内累积，行走和等待可以重合。</summary>
+    private long windows, walking, blocked, actionable;
 
     private void Detach()
     {
@@ -133,6 +181,15 @@ public sealed partial class SimulationLab
             state.TryGetValue(key, out double count);
             state[key] = count + 1;
         }
+        if (track)
+        {
+            state["actions.seen"] = windows;
+            state["actions.travel"] = walking;
+            state["actions.wait"] = blocked;
+            state["actions.ready"] = actionable;
+            state["heap.sample"] = GC.GetTotalMemory(false);
+        }
+        foreach (var flow in flows) state[flow.Key] = flow.Value;
         int ready = 0;
         sects.Clear();
         living.Clear();
@@ -145,6 +202,7 @@ public sealed partial class SimulationLab
         long grouped = Autonomy.PopulationRegister.DisplacedCount() + Autonomy.PopulationRegister.DomainCount(), named = 0;
         foreach (City place in World.world.cities.list)
         {
+            if (track) Autonomy.PopulationRegister.Observe(place, state);
             grouped += Autonomy.PopulationRegister.Count(place);
             named += Autonomy.PopulationRegister.Independent(place);
         }
@@ -162,6 +220,16 @@ public sealed partial class SimulationLab
                 continue;
             }
             Count("population");
+            if (track)
+            {
+                if (actor.isBaby()) Count("census.children");
+                else if (actor.isWarrior()) Count("census.soldiers");
+                else Count("census.adults");
+                if (actor.ai.task == null) Count("census.between");
+                else if (actor.is_moving) Count("census.travel");
+                else if (actor.timer_action > 0) Count("census.wait");
+                else Count("census.working");
+            }
             if (actor.needsFood() && actor.isStarving()) Count("hungry");
             if (!actor.TryGetExtend(out var owner)) continue;
             if (owner.sect != null)

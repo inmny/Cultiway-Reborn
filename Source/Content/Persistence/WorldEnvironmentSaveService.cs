@@ -53,13 +53,13 @@ internal static class WorldEnvironmentSaveService
         world.Register(new SaveSection<MapBox, BalefulWindTribulationSkillService.WorldSaveState>("baleful-tribulation", "煞风劫", 1,
             _ => BalefulWindTribulationSkillService.CaptureWorldSave(), (_, data) => BalefulWindTribulationSkillService.RestoreWorldSave(data)));
         world.Register(new SaveSection<MapBox, SectWorldSaveData>("sects", "宗门", 1, CaptureSects, RestoreSects));
-        world.Register(new SaveSection<MapBox, GeographyWorldSaveData>("geography", "地理地区", 1, CaptureGeography, RestoreGeography));
+        world.Register(new SaveSection<MapBox, GeographyWorldSaveData>("geography", "地理地区", 1, CaptureGeography, RestoreGeography, settings: WorldColumn.Settings));
         world.Register(new SaveSection<MapBox, SpiritVeins.SpiritVeinWorldSaveData>("spirit-veins", "天地灵脉", 1,
-            _ => WorldboxGame.I.SpiritVeins.CaptureWorldSave(), (_, data) => WorldboxGame.I.SpiritVeins.RestoreWorldSave(data)));
-        world.Register(new SaveSection<MapBox, WakanWorldSaveData>("wakan", "天地灵气与浊气", 1, CaptureWakan, RestoreWakan, ValidateWakan));
+            _ => WorldboxGame.I.SpiritVeins.CaptureWorldSave(), (_, data) => WorldboxGame.I.SpiritVeins.RestoreWorldSave(data), settings: WorldColumn.Settings));
+        world.Register(new SaveSection<MapBox, WakanWorldSaveData>("wakan", "天地灵气与浊气", 1, CaptureWakan, RestoreWakan, ValidateWakan, settings: WorldColumn.Settings));
         world.Register(new SaveSection<MapBox, Core.SubWorlds.SubWorldSaveData>("subworlds", "小世界", 1,
             _ => ModClass.I.SubWorldManager.CaptureWorldSave(),
-            (_, data) => ModClass.I.SubWorldManager.RestoreWorldSave(data, ModClass.I.WorldSaves.LastReport)));
+            (_, data) => ModClass.I.SubWorldManager.RestoreWorldSave(data, ModClass.I.WorldSaves.LastReport), settings: WorldColumn.Settings));
         Railways.LegacyRailwayImport.Register(ModClass.I.WorldSaves);
         CollectiveProjectSaveContent.Initialize();
     }
@@ -179,7 +179,7 @@ internal static class WorldEnvironmentSaveService
             Diffusion = WorldWakanService.CaptureDiffusion(),
             Width = WorldWakanService.Width, Height = WorldWakanService.Height,
             Clean = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetClean(index)).ToArray(),
-            Dirty = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetDirty(index)).ToArray()
+            Dirty = Enumerable.Range(0, WorldWakanService.TileCount).Select(WorldWakanService.Mobile).ToArray()
         };
 
     /// <summary>整张资源图核对成功后一次替换。</summary>

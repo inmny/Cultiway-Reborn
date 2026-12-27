@@ -24,6 +24,9 @@ public struct ActorCultibookState : IComponent
     /// 累计修炼时间
     /// </summary>
     public float AccumulatedTime;
+
+    /// <summary>仅在实际参与修行后建立，人物托管和入界沿用相同资料。</summary>
+    public ManualNotes Notes;
     
     /// <summary>
     /// 各法术的领悟进度

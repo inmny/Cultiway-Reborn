@@ -26,7 +26,8 @@ internal static class PatchSubWorldActorOwnership
 
     private static bool UseVanillaTasksWhenUnassigned(Actor __instance)
     {
-        if (ModClass.I?.SubWorldManager?.IsAway(__instance) == true) return false;
+        if (ModClass.I?.SubWorldManager?.IsAway(__instance) == true ||
+            Content.Autonomy.SettlementWatch.Sheltered(__instance)) return false;
         if (!AerialActors.Owns(__instance)) return !MainWorldActorTasks.Instance.Owns(__instance);
         AerialActors.Enroll(__instance);
         return false;
@@ -38,13 +39,28 @@ internal static class PatchSubWorldActorOwnership
         Content.Pasture.HomeOf(__instance) == 0 && !Wildlife.Owns(__instance) && !Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance);
 
     [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b6_updateAI))]
-    private static bool UpdateAction(Actor __instance)
+    private static bool UpdateAction(Actor __instance, out bool __state)
     {
+        __state = false;
         if (!UseVanillaTasksWhenUnassigned(__instance) || Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance)) return false;
         if (Content.Pasture.Guide(__instance)) return false;
-        if (!Wildlife.Owns(__instance)) return true;
+        if (!Wildlife.Owns(__instance))
+        {
+            __state = __instance.data != null && __instance.asset.civ && !__instance._update_done &&
+                !__instance._beh_skip && !__instance.is_unconscious && !__instance._has_status_possessed;
+            Content.Testing.SimulationLab.Active?.ActionWindow(__instance);
+            return true;
+        }
         Wildlife.Decide(__instance);
         return false;
+    }
+
+    /// <summary>等原动作交割完才唤醒日历调度器，回调内不抢占控制权。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.b6_updateAI))]
+    private static void NotifyCompletion(Actor __instance, bool __state)
+    {
+        if (__state && __instance.data != null && __instance.isAlive())
+            Content.Autonomy.PersonalPlans.Main.Completed(__instance);
     }
 
     /// <summary>特殊身体的原版受击回调会强行更换任务。受击只提前唤醒当地判断。</summary>

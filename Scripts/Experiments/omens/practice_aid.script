@@ -1,0 +1,28 @@
+// 同一在岗时段只扣一类资源。主修缺少浊气，真正在场运转的是能汲取水灵的辅本。
+WorldCalendar.SetDaySeconds(.1f);
+var water=Make("水诀",2,0,3,1);
+var main=Make("剑解",0,0,2,8);
+main.CultivateMethodId=CultivateMethods.DesolateDevouring.id;
+water.CultivateMethodId=CultivateMethods.WaterMeditation.id;
+person.SetMainCultibook(main);
+person.AddMainCultibookMastery(40);
+Check((bool)engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new[]{water.id},true}),"不能选辅本");
+var tile=person.Base.current_tile;
+var unit=person.Base.id;
+var id=water.id;
+tile.setTileTypes(TileLibrary.shallow_waters,null);
+WorldWakanService.SetDirty(tile.tile_id,0);
+WorldWakanService.SetClean(tile.tile_id,600);
+person.GetCultisys<Xian>().wakan=0;
+var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,3);
+Check(CultivateMethods.TryDispatch(in ctx),"未入场");
+var notes=person.GetComponent<ActorCultibookState>().Notes;
+float paid=person.GetCultisys<Xian>().wakan;
+Check(notes.Intake==water.CultivateMethodId&&paid>0,"未实际使用辅本 "+notes.Intake);
+float practiced=notes.Past[id].Months,shared=notes.Current.Months;
+Check(practiced>0&&Math.Abs(practiced*.55f-shared)<.001f&&person.GetMainCultibookMastery()==40,"冒领主修");
+var file=await Save();
+await Load(file);
+var restored=World.world.units.get(unit).GetExtend().GetComponent<ActorCultibookState>().Notes;
+Check(restored.Current.Months==shared&&restored.Past[id].Months==practiced,"主辅存读不一致");
+return new{practiced,shared,paid,notes.Intake};

@@ -99,6 +99,22 @@ try
     double cpu = Enumerable.Range(0,221).Sum(i=>(double)WorldWakanService.GetClean(i));
     if (Math.Abs(cpu-100) > .001 || WorldWakanService.GetClean(219) <= 0 || WorldWakanService.GetClean(203) <= 0)
         throw new Exception("后台 CPU 丢失边界");
-    return new {width,height,device=UnityEngine.SystemInfo.graphicsDeviceName,gpu,frames,before,available,paid,loss,maxDifference,cpu};
+    // 同一场按两档日历推进一年，包含一次超过单批上限的追赶。
+    var calendar = (Action<double,bool>)AccessTools.Method(service,"DiffuseDays").CreateDelegate(typeof(Action<double,bool>));
+    async Task<float[]> Year(double length, int segments)
+    {
+        WorldWakanService.InitializeWorld(17,13,0);
+        WorldWakanService.SetClean(110,100);
+        double seconds=360*length;
+        for(int i=0;i<segments;i++) calendar(seconds/segments/length,true);
+        await Finish(true);
+        return Enumerable.Range(0,221).Select(i=>WorldWakanService.GetClean(i)).ToArray();
+    }
+    var shortYear=await Year(.1,1);
+    var longYear=await Year(.2,360);
+    var difference=shortYear.Zip(longYear,(x,y)=>Math.Abs(x-y)).Sum();
+    if(difference>.001||Math.Abs(shortYear.Sum()-100)>.001||shortYear[110]>=50)
+        throw new Exception("等年扩散不平 "+difference);
+    return new {difference,central=shortYear[110],width,height,device=UnityEngine.SystemInfo.graphicsDeviceName,gpu,frames,before,available,paid,loss,maxDifference,cpu};
 }
 finally { Load(original); }

@@ -1,0 +1,49 @@
+// 使用正式触发上下文隔离原版目标选择，资源和个人章法都走实际入账。
+await Load(@"__SAMPLE__");
+WorldCalendar.SetDaySeconds(.2f);
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var unit=city.units.First(a=>a.isAlive()&&a.isAdult()&&a.kingdom?.king!=a);
+var person=unit.GetExtend();
+if(!person.HasCultisys<Xian>())person.NewCultisys(Cultisyses.Xian);
+person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{4f,1f,1f,1f,1f,0f,0f,0f});
+person.MarkCultiwayStatsDirty();unit.setStatsDirty();unit.updateStats();
+var rows=new List<object>();
+void Choose(CultivateMethodAsset method) {
+ var book=CultibookRuleComposer.CreateDraft(person);
+ book.CultivateMethodId=method.id;
+ Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+ person.Master(book,15);person.SetMainCultibook(book);person.AddMainCultibookMastery(15);
+ person.GetCultisys<Xian>().wakan=0;
+}
+void Test(CultivationTriggerKind kind) {
+ var tile=unit.current_tile;
+ var ctx=new CultivationTriggerContext(person,kind,elapsedSeconds:6,actualDamage:30,referenceMaxHealth:100,tileX:tile.x,tileY:tile.y);
+ Check(CultivateMethods.TryDispatch(in ctx),"未响应"+kind);
+ var notes=person.GetComponent<ActorCultibookState>().Notes;
+ float gain=person.GetCultisys<Xian>().wakan;
+ Check(gain>0 && Math.Abs(notes.External-gain)<.001 && notes.Sitting==0,"外部实收"+kind);
+ rows.Add(new{trigger=kind.ToString(),gain,notes.Sitting,notes.External});
+}
+Choose(CultivateMethods.ThunderTempering);
+Test(CultivationTriggerKind.HeavenlyLightningDamage);
+Choose(CultivateMethods.BattleCultivate);
+Test(CultivationTriggerKind.DamageDealt);
+Test(CultivationTriggerKind.DamageTaken);
+Choose(CultivateMethods.KillAbsorb);
+WorldWakanService.SetDirty(unit.current_tile.tile_id,9000);
+var kill=new CultivationTriggerContext(person,CultivationTriggerKind.Kill,tileX:unit.current_tile.x,tileY:unit.current_tile.y);
+Check(CultivateMethods.TryDispatch(in kill)&&CultivationResources.GetPersonalDirtyWakan(person)>0,"未汲取");
+Test(CultivationTriggerKind.TimedTick);
+var previous=city.leader;
+city.leader=unit;
+try{
+ var pool=new FortuneWorld.Pool();
+ pool.Stock.Capacity=1000;pool.Stock.Value=900;
+ FortuneWorld.Current.Cities[city.id]=pool;
+ Choose(CultivateMethods.KingdomFortune);
+ Test(CultivationTriggerKind.TimedTick);
+ Check(pool.Drawn>0 && pool.Drawn<=100,"公共余额");
+ city.leader=previous;
+ Check(!CultivateMethods.KingdomFortune.CanCultivate(person),"离职仍可领");
+}finally{city.leader=previous;}
+return rows;

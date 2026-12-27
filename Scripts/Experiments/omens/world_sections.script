@@ -1,0 +1,52 @@
+// 独立实机诊断。先做一次正式保存，再在另一份空附加卷上拆分世界分段。分段不含最终打包。
+await Load(@"__SAMPLE__");
+var saves=Cultiway.ModClass.I.WorldSaves;
+var assembly=typeof(ActorExtend).Assembly;
+var flag=assembly.GetType("Cultiway.Core.Persistence.PersonPages").GetField("SavingFile",F);
+var blocks=saves.GetType().GetProperty("Blocks",F);
+long initial=GC.GetTotalMemory(true);
+string path=await Save();
+var meta=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(path,"sample.json")));
+Check(!(bool)flag.GetValue(null)&&blocks.GetValue(saves)==null,"保存尚未释放");
+var sections=(IDictionary)Read(saves.World,"sections");
+var rows=new List<object>();
+// 只读已有扩展。单独计量人物和世界打包，不修改原版人物的存档字段。
+int people=0;
+long characters=0;
+long before=GC.GetTotalMemory(true);
+int gc=GC.CollectionCount(0);
+foreach(var person in World.world.units.getSimpleList()){
+ if(!person.isAlive()||!person.TryGetExtend(out var ext))continue;
+ characters+=saves.Actors.Capture(ext,"diagnostic").Length;
+ people++;
+}
+long actors=GC.GetTotalMemory(false)-before;
+int actorCollections=GC.CollectionCount(0)-gc;
+IDisposable file=null;
+var payload=new Newtonsoft.Json.Linq.JObject();
+try{
+ flag.SetValue(null,true);
+ file=(IDisposable)blocks.PropertyType.GetMethod("Begin",F).Invoke(null,new object[]{new SaveCustomData()});
+ blocks.SetValue(saves,file);
+ GC.GetTotalMemory(true);
+ foreach(string id in sections.Keys){
+  int g=GC.CollectionCount(0);
+  long heap=GC.GetTotalMemory(false);
+  var obj=Call(saves.World,"Project",World.world,id);
+  long end=GC.GetTotalMemory(false);
+  rows.Add(new{id,delta=end-heap,collections=GC.CollectionCount(0)-g});
+  if(obj is Newtonsoft.Json.Linq.JObject value)
+   payload[id]=new Newtonsoft.Json.Linq.JObject{["version"]=(int)Read(sections[id],"Version"),["data"]=value};
+ }
+}finally{
+ blocks.SetValue(saves,null);
+ flag.SetValue(null,false);
+ file?.Dispose();
+}
+Check(rows.Count>0&&blocks.GetValue(saves)==null,"分段计量未清理");
+before=GC.GetTotalMemory(true);
+gc=GC.CollectionCount(0);
+var packed=(string)saves.World.GetType().GetMethod("Pack",F).Invoke(null,new object[]{payload,"diagnostic"});
+long pack=GC.GetTotalMemory(false)-before;
+int packCollections=GC.CollectionCount(0)-gc;
+return new{people,characters,actors,actorCollections,pack,packCollections,length=packed.Length,initial,heap=(long)meta["heapAfter"]-(long)meta["heapBefore"],collections=(int)meta["collections"],rows};

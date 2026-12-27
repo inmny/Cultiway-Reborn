@@ -55,6 +55,7 @@ internal static partial class Scholarship
         {
             MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
             OpportunityWorld.Current.Contribute(teacher, FortuneUse.Study);
+            ManualTraining.Progress(teacher, PracticeEvent.Teach, .25f);
         }
         if (mode is Lesson.Guidance or Lesson.Tuition)
             ActorChronicle.Add(student.Base, "Study", page.Id, page.Title, person: teacher.Base);
@@ -80,10 +81,32 @@ internal static partial class Scholarship
             _ => Mathf.Min(old + 1, main ? 100 : 50)
         };
         if (teacher != null) next = Mathf.Min(depth, next);
-        if (next <= old) return false;
+        return ReceiveMethod(student, method, next, teacher, adopt);
+    }
+
+    /// <summary>读书、讲道和遗府实际传下同一份分层资料。重复取得同一深度不会再触发奖励。</summary>
+    internal static bool ReceiveMethod(ActorExtend student, Libraries.CultibookAsset method, float next,
+        ActorExtend teacher, bool adopt)
+    {
+        if (next <= SectLectureService.GetKnownMastery(student, method)) return false;
         if (adopt) student.SetMainCultibook(method);
+        bool main = student.GetMainCultibook() == method;
         if (main) student.AddMainCultibookMastery(next - student.GetMainCultibookMastery());
         student.Master(method, next);
+        if (method.Pattern is { } pattern)
+        {
+            var notes = student.GetOrAddComponent<ActorCultibookState>().Notes ??= new ManualNotes();
+            int n = pattern.Lines.Length;
+            int pages = (1 << System.Math.Min(n, 1 + (int)(Mathf.Clamp(next, 0, 100) * n / 100))) - 1;
+            if (teacher != null && teacher.TryGetComponent(out ActorCultibookState taught) &&
+                taught.Notes?.Find(method.id) is { Pages: > 0 } study)
+                pages &= study.Pages;
+            notes.Receive(method.id, next, main, n, pages);
+            if (!main && student.GetMainCultibook()?.Pattern != null && notes.Current != null)
+                notes.Current.Insight = Mathf.Min(100, notes.Current.Insight + 2 * PathSupport.Interest(student, method));
+            if (!main && !notes.Chosen && student.GetMainCultibook()?.Pattern != null)
+                ManualTraining.Auto(student);
+        }
         return true;
     }
 }

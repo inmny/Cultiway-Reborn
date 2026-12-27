@@ -11,6 +11,29 @@ internal static class PatchResidentActivity
     [HarmonyPrefix, HarmonyPatch(typeof(life.taxi.TaxiManager), nameof(life.taxi.TaxiManager.getNewRequestForBoat))]
     private static bool FreeBoat(Actor pBoatActor) => PopulationRegister.ReservedSeats(pBoatActor.id) == 0;
 
+    /// <summary>实验记录出生以外的直接创建，不把放置、生成或复活混进自然生育。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(ActorManager), nameof(ActorManager.createNewUnit))]
+    private static void Created(Actor __result)
+    {
+        if (Testing.SimulationLab.Active is { } lab && __result?.asset?.civ == true)
+            lab.Flow("vital.created");
+    }
+
+    /// <summary>原版向城市补入的移民不经过出生入口。只计城市一次，不重复计国家。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(City), nameof(City.increaseMigrants))]
+    private static void Migrated(City __instance)
+    {
+        if (Testing.SimulationLab.Active is { } lab && __instance.isAlive()) lab.Flow("vital.migrated");
+    }
+
+    /// <summary>读回实体与名册还原均使用此入口，交接另由名册记录。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(ActorManager), nameof(ActorManager.loadObject))]
+    private static void Loaded(Actor __result)
+    {
+        if (Testing.SimulationLab.Active is { } lab && __result?.asset?.civ == true)
+            lab.Flow("vital.loaded");
+    }
+
     /// <summary>入屋和交工产生候选，统一在下一次模拟边界检查。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.stayInBuilding))]
     [HarmonyPatch(typeof(Actor), nameof(Actor.endJob))]
@@ -35,8 +58,11 @@ internal static class PatchResidentActivity
     private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2, immediate: true);
 
     [HarmonyPostfix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBaby))]
-    private static void Gift(Actor __result, Actor pParent1, Actor pParent2) =>
+    private static void Gift(Actor __result, Actor pParent1, Actor pParent2)
+    {
+        if (__result?.asset?.civ == true) Testing.SimulationLab.Active?.Flow("vital.born.native");
         PopulationRegister.BirthGift(__result, pParent1, pParent2);
+    }
 
     /// <summary>保留母亲分娩、营养支出和多胎机会。后续孩子失去资格时回到原版出生。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBabyFromPregnancy))]

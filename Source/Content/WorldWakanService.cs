@@ -119,6 +119,15 @@ public static partial class WorldWakanService
         return x >= 0 && x < width && y >= 0 && y < height ? y * width + x : -1;
     }
 
+    /// <summary>仅供本世界线程的一次同步取样，禁止保留到扩散发布后。</summary>
+    internal readonly struct FieldView(float[] values, Core.ResourceDeposits deposits)
+    {
+        /// <summary>仅接受同一张地图内已通过边界检查的格号。</summary>
+        internal float this[int tile] => values[tile] + (deposits?.Read(tile) ?? 0);
+    }
+
+    internal static FieldView CurrentField(bool dirty) => new(dirty ? dirtyValues : cleanValues, dirty && sediment.Count != 0 ? sediment : null);
+
     public static float GetClean(int tileId)
     {
         return IsValidTileId(tileId) ? Mathf.Max(0f, cleanValues[tileId]) : 0f;
@@ -126,7 +135,7 @@ public static partial class WorldWakanService
 
     public static float GetDirty(int tileId)
     {
-        return IsValidTileId(tileId) ? Mathf.Max(0f, dirtyValues[tileId]) : 0f;
+        return IsValidTileId(tileId) ? Mathf.Max(0f, dirtyValues[tileId]) + sediment.Read(tileId) : 0f;
     }
 
     public static float GetClean(int x, int y)
@@ -177,7 +186,7 @@ public static partial class WorldWakanService
     {
         if (!IsValidTileId(tileId)) return;
         float next = ClampValue(value);
-        if (Mathf.Approximately(dirtyValues[tileId], next)) return;
+        if (sediment.Take(tileId, float.MaxValue) == 0 && Mathf.Approximately(dirtyValues[tileId], next)) return;
         dirtyValues[tileId] = next;
         dirtyField.Changed(tileId, null);
         displayPending = true;
@@ -195,16 +204,45 @@ public static partial class WorldWakanService
         return actual;
     }
 
-    public static float AddDirty(int tileId, float amount)
+    /// <summary>直接修改流动层。交换与释放不能再次形成沉积。</summary>
+    public static float AddDirty(int tileId, float amount) => Receive(tileId, amount, false);
+
+    /// <summary>只有新进入环境的集中来源才有截留。外部转移仍以实际接收值为准。</summary>
+    internal static float Receive(int tileId, float amount, bool concentrated)
     {
-        if (!IsValidTileId(tileId) || amount <= 0f) return 0f;
-        float current = Mathf.Max(0f, dirtyValues[tileId]);
-        float actual = Mathf.Min(amount, MaximumValue - current);
+        if (!IsValidTileId(tileId) || !(amount > 0f)) return 0f;
+        float actual = Mathf.Min(amount, MaximumValue - GetDirty(tileId));
         if (actual <= 0f) return 0f;
-        dirtyValues[tileId] = current + actual;
-        dirtyField.Changed(tileId, actual);
-        displayPending = true;
+        var source = CultivationResources.TileDirtyWakan;
+        var session = Core.Testing.ExperimentSession.Current;
+        float retained = 0;
+        if (concentrated && source != null && source.HalfLifeDays > 0 && actual >= source.Signal)
+        {
+            float share = Mathf.Clamp01(source.RetainedShare);
+            var cells = World.world?.tiles_list;
+            if (cells != null && (uint)tileId < cells.Length && cells[tileId]?.Type?.liquid == true) share *= .35f;
+            retained = actual * share;
+            sediment.Add(tileId, retained);
+            session?.Add("ecology.held", retained);
+        }
+        Flow(tileId, actual - retained);
+        session?.Add("ecology.in", actual);
+        CultivationField.Signal(source, tileId, actual);
         return actual;
+    }
+
+    private static void Flow(int tile, float delta)
+    {
+        dirtyValues[tile] += delta;
+        if (delta != 0) dirtyField.Changed(tile, delta);
+        displayPending = true;
+    }
+
+    private static void RemoveDirty(int tile, float amount)
+    {
+        float held = sediment.Take(tile, amount);
+        if (held > 0) Core.Testing.ExperimentSession.Current?.Add("ecology.collected", held);
+        Flow(tile, -Math.Min(dirtyValues[tile], amount - held));
     }
 
     public static float WithdrawClean(int tileId, float amount)
@@ -222,13 +260,12 @@ public static partial class WorldWakanService
 
     public static float WithdrawDirty(int tileId, float amount)
     {
-        if (!IsValidTileId(tileId) || amount <= 0f) return 0f;
-        float current = Mathf.Max(0f, dirtyValues[tileId]);
+        if (!IsValidTileId(tileId) || !(amount > 0f)) return 0f;
+        float current = GetDirty(tileId);
         float actual = Mathf.Min(current, amount);
         if (actual <= 0f) return 0f;
-        dirtyValues[tileId] = current - actual;
-        dirtyField.Changed(tileId, -actual);
-        displayPending = true;
+        RemoveDirty(tileId, actual);
+        Core.Testing.ExperimentSession.Current?.Add("ecology.out", actual);
         return actual;
     }
 
@@ -250,14 +287,14 @@ public static partial class WorldWakanService
     public static float TransferClean(int sourceTileId, int targetTileId, float amount)
     {
         if (!IsValidTileId(sourceTileId) || !IsValidTileId(targetTileId) ||
-            sourceTileId == targetTileId || amount <= 0f)
+            sourceTileId == targetTileId || !(amount > 0f))
         {
             return 0f;
         }
 
         float source = GetClean(sourceTileId);
         float target = GetClean(targetTileId);
-        float actual = Mathf.Min(amount, source, MaximumValue - target);
+        float actual = Mathf.Min(amount, Mathf.Min(source, MaximumValue - target));
         if (actual <= 0f) return 0f;
         cleanValues[sourceTileId] = source - actual;
         cleanValues[targetTileId] = target + actual;
@@ -270,20 +307,18 @@ public static partial class WorldWakanService
     public static float TransferDirty(int sourceTileId, int targetTileId, float amount)
     {
         if (!IsValidTileId(sourceTileId) || !IsValidTileId(targetTileId) ||
-            sourceTileId == targetTileId || amount <= 0f)
+            sourceTileId == targetTileId || !(amount > 0f))
         {
             return 0f;
         }
 
         float source = GetDirty(sourceTileId);
         float target = GetDirty(targetTileId);
-        float actual = Mathf.Min(amount, source, MaximumValue - target);
+        float actual = Mathf.Min(amount, Mathf.Min(source, MaximumValue - target));
         if (actual <= 0f) return 0f;
-        dirtyValues[sourceTileId] = source - actual;
-        dirtyValues[targetTileId] = target + actual;
-        dirtyField.Changed(sourceTileId, -actual);
-        dirtyField.Changed(targetTileId, actual);
-        displayPending = true;
+        RemoveDirty(sourceTileId, actual);
+        Flow(targetTileId, actual);
+        CultivationField.Signal(CultivationResources.TileDirtyWakan, targetTileId, actual);
         return actual;
     }
 
@@ -307,6 +342,7 @@ public static partial class WorldWakanService
         if (!initialized || (!force && !displayPending)) return;
         Array.Copy(cleanValues, displayCleanBuffer, cleanValues.Length);
         Array.Copy(dirtyValues, displayDirtyBuffer, dirtyValues.Length);
+        sediment.Overlay(displayDirtyBuffer);
         displayCleanBuffer = Interlocked.Exchange(ref displayCleanValues, displayCleanBuffer);
         displayDirtyBuffer = Interlocked.Exchange(ref displayDirtyValues, displayDirtyBuffer);
         displayPending = false;
@@ -322,7 +358,7 @@ public static partial class WorldWakanService
         float minimum = float.MaxValue;
         for (int i = 0; i < values.Length; i++)
         {
-            float value = Mathf.Max(0f, values[i]);
+            float value = Mathf.Max(0f, values[i]) + (values == dirtyValues ? sediment.Read(i) : 0);
             sum += value;
             maximum = Mathf.Max(maximum, value);
             minimum = Mathf.Min(minimum, value);

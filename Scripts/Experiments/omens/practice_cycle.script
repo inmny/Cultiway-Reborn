@@ -1,0 +1,20 @@
+// 反复生成同一个人的入门上下文，不登记临时草稿。
+var primer=typeof(CultibookRuleComposer).GetMethod("Primer",F);
+CultibookAsset Intro()=> (CultibookAsset)primer.Invoke(null,new object[]{person});
+person.GetCultisys<Xian>().level=0;
+var tile=person.Base.current_tile;
+WorldWakanService.SetClean(tile.tile_id,500);
+var first=Intro();
+var next=Intro();
+Check(first.id==next.id && first.Lines.SequenceEqual(next.Lines),"入门重抽");
+var gains=new List<float>();
+foreach(float day in new[]{.1f,.2f,6f}){
+ WorldCalendar.SetDaySeconds(day);
+ WorldWakanService.SetClean(tile.tile_id,500);
+ person.GetCultisys<Xian>().wakan=0;
+ var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,day*3);
+ Check(CultivateMethods.TryDispatch(in ctx),"不可吐纳");
+ gains.Add(person.GetCultisys<Xian>().wakan);
+}
+Check(gains.Min()>0 && gains.Max()-gains.Min()<.01,"日长改变等时吸收"+string.Join(",",gains));
+return new{first.id,gains};

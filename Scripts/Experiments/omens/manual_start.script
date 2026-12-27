@@ -1,0 +1,31 @@
+// 控制地块灵气与每次开始时的灵力，调用真实吐纳。初学者不预授功法。
+WorldCalendar.SetDaySeconds(.2f);
+var learner=Human(ground,0,"白溪");
+learner.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,1f,0f,1f,1f,0f,0f,0f});
+learner.MarkCultiwayStatsDirty();learner.Base.setStatsDirty();learner.Base.updateStats();
+int spent=0;
+void Sit(){
+    WorldWakanService.SetClean(ground.tile_id,500);
+    learner.GetCultisys<Xian>().wakan=0;
+    var step=new CultivationTriggerContext(learner,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,6);
+    if(CultivateMethods.TryDispatch(in step)&&learner.GetCultisys<Xian>().wakan>0)spent++;
+}
+for(int i=0;i<18&&learner.GetMainCultibook()==null;i++)Sit();
+var primer=learner.GetMainCultibook();
+Check(primer!=null&&spent>0,"没有产生口诀 "+spent);
+var manual=CultibookRuleComposer.CreateDraft(learner);
+manual.CultivateMethodId=CultivateMethods.Standard.id;
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(manual);
+learner.Master(manual,10);learner.SetMainCultibook(manual);learner.AddMainCultibookMastery(10);
+var before=learner.GetMainCultibookMastery();
+Sit();Sit();
+var mastery=learner.GetMainCultibookMastery();
+Check(mastery>before,"实际修炼没有提高熟练");
+for(int i=0;i<90;i++)Sit();
+Check(learner.GetMainCultibookMastery()==100,"掌握度越界");
+var methods=Enumerable.Range(0,120).Select(i=>{
+    var draft=CultibookRuleComposer.CreateDraft(learner);
+    string key=draft.CultivateMethodId;draft.OnDelete();return key;
+}).GroupBy(x=>x).ToDictionary(g=>g.Key,g=>g.Count());
+Check(methods.Count>=2,"无可用变体");
+return new {stages=new[]{1,2,3},primer=primer.Name,before,mastery,spent,methods};

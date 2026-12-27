@@ -35,7 +35,7 @@ public sealed class TimedCultivationSystem : QuerySystem<Xian, ActorBinder>
         Query.ForEachComponents((ref Xian xian, ref ActorBinder binder) =>
         {
             Actor actor = binder.Actor;
-            if (actor != null && actor.isAlive()) pendingActors.Add(actor.GetExtend());
+            if (actor != null && actor.isAlive() && ModClass.I.SubWorldManager?.IsAway(actor) != true) pendingActors.Add(actor.GetExtend());
         });
 
         for (var i = 0; i < pendingActors.Count; i++)

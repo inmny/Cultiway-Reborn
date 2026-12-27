@@ -1,0 +1,25 @@
+// 同一条线索的形成、扩散、被人取尽和再发现。主张只影响候选。
+await Load(@"__SAMPLE__");
+var u=World.world.units.get(18);
+var at=u.current_tile;
+var r=CultivationResources.TileDirtyWakan;
+var field=T("CultivationField");
+var near=field.GetMethod("Nearby",F);
+bool Known()=>(bool)near.Invoke(null,new object[]{at,r});
+field.GetMethod("ClearSites",F).Invoke(null,null);
+foreach(var n in at.neighboursAll)WorldWakanService.SetDirty(n.tile_id,0);
+WorldWakanService.SetDirty(at.tile_id,0);
+WorldWakanService.AddDirty(at.tile_id,100);
+Check(Known(),"来源未登记");
+WorldWakanService.SetDirty(at.tile_id,24.01f);
+foreach(var n in at.neighboursAll)WorldWakanService.SetDirty(n.tile_id,7);
+Check(Known(),"近邻漏算");
+var expect=field.GetMethod("Expected",F);
+float Later(float d)=>(float)expect.Invoke(null,new object[]{r,100f,d});
+Check(Later(0)==100&&Math.Abs(Later(180)-50)<.001,"天数预估");
+var where=new CultivationResourceContext(u.GetExtend(),at.x,at.y,1);
+float actual=r.WithdrawUpTo(in where,1000);
+Check(Math.Abs(actual-52.01f)<.02&&!Known(),"耗尽线索 "+actual);
+WorldWakanService.AddDirty(at.tile_id,50);
+Check(Known(),"重新发现");
+return new{actual,late=Later(180)};

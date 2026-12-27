@@ -32,6 +32,8 @@ internal sealed partial class SubWorldRuntime
     /// <summary>实例创建时选择的用途与驻点所属宗门。</summary>
     internal SubWorldPurpose Purpose { get; set; }
     internal long SectId { get; set; }
+    /// <summary>首个宗门的编号可以为零。只有正式洞天或仍被占据的驻点拥有宗门归属。</summary>
+    internal bool HasSectOwner => Settlement != null || Outpost?.Claimed == true;
     internal bool AllowsVisitors => Purpose != SubWorldPurpose.Ecology;
     internal bool AllowsBuilding => Outpost != null || Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox or SubWorldPurpose.SectDomain;
     /// <summary>正式实例的行为由世界自行安排。</summary>

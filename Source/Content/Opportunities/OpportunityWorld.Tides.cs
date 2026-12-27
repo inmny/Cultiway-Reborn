@@ -112,7 +112,7 @@ internal sealed partial class OpportunityWorld
                 {
                     land.Stock.Take(.025 * t.Loss);
                     float taken = WorldWakanService.WithdrawClean(t.Tile, (float)(t.Loss * .02));
-                    float accepted = WorldWakanService.AddDirty(t.Tile, taken);
+                    float accepted = WorldWakanService.Receive(t.Tile, taken, true);
                     if (taken > accepted) WorldWakanService.AddClean(t.Tile, taken - accepted);
                 }
                 if (t.Bloom > 6)

@@ -1,0 +1,41 @@
+// 同一施术者连续试剑，固定一条平直空地，待前一只靶兽离场才放下一只。
+Config.setWorldSpeed("x1",false);
+for(int dx=-9;dx<=9;dx++)for(int dy=-2;dy<=2;dy++)
+ World.world.GetTile(home+dx,offset+dy).setTileTypes(TileLibrary.soil_low,null,true);
+var rows=new List<object>();
+foreach(byte code in new byte[]{1,2,3}){
+ var book=Make("试剑"+code,0,0,code,5,8);
+ person.SetMainCultibook(book);person.AddMainCultibookMastery(100);
+ engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new string[0],true});
+ for(int i=0;i<6;i++)engine.GetMethod("Progress",F).Invoke(null,new object[]{person,Enum.ToObject(T("PracticeEvent"),0),10f});
+ var notes=person.GetComponent<ActorCultibookState>().Notes;
+ var actor=person.Base;
+ Pin(actor,-7,0);
+ var enemy=World.world.units.createNewUnit("wolf",World.world.GetTile(ground.x+6,ground.y),pAdultAge:true);
+ World.world.units.checkContainer();
+ enemy.addTrait("super_health");Pin(enemy,7,0);
+ actor.position_height=enemy.position_height=0;
+ actor.addAggro(enemy);enemy.addAggro(actor);
+ person.GetCultisys<Xian>().wakan=500;
+ await Frames(12);
+ var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(person,handles);
+ var h=handles.First(x=>x.EntryId==id);
+ var order=new ActiveAbilityTarget(null,enemy.current_position);
+ float saved=notes.Energy;
+ var hp=enemy.getHealth();
+ bool ok=ActiveAbilityService.TryUse(person,h,order,ActiveAbilityUseOrigin.Script);
+ var paid=saved-notes.Energy;
+ var mana=500-person.GetCultisys<Xian>().wakan;
+ Config.paused=false;
+ double t=World.world.getCurWorldTime();await Game.WaitUntil(()=>World.world.getCurWorldTime()>t+4,900);
+ Config.paused=true;
+ int left=enemy.getHealth();enemy.dieAndDestroy(AttackType.None);
+ Check(ok && mana>0 && paid==(code==1?0:6) && notes.Current.Experience[1]>0 && notes.Current.Experience[3]>0,"正式施术或命中缺失 "+code+" ok="+ok+" mana="+mana+" paid="+paid+" hp="+hp+" left="+left+" exp="+string.Join(",",notes.Current.Experience));
+ rows.Add(new{code,ok,paid,mana,hp,left,notes.Current.Experience});
+ long victim=enemy.id;
+ Config.paused=false;
+ await Game.WaitUntil(()=>World.world.units.get(victim)?.isAlive()!=true,300);
+ await Frames(8);
+ Config.paused=true;
+}
+return rows;

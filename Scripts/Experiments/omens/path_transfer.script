@@ -1,0 +1,46 @@
+// 锁定场地和个人，按原版时代资产分别采样；试完立即恢复。
+WorldCalendar.SetDaySeconds(.1f);
+var era=World.world.era_manager;
+var priorAge=era.getCurrentAge();
+var tile=person.Base.current_tile;
+var resolve=T("PracticeQuote").GetMethod("At",F);
+var rows=new List<object>();
+float Run(string age,CultibookAsset volume){
+ Put(era,"_current_age",AssetManager.era_library.get(age));
+ person.GetCultisys<Xian>().wakan=0;
+ WorldWakanService.SetClean(tile.tile_id,1000);
+ var estimate=resolve.Invoke(null,new object[]{person,tile,volume,1,true});
+ var method=(CultivateMethodAsset)Read(estimate,"Method");
+ var ctx=new CultivationTriggerContext(person,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,3);
+ Check(CultivateMethods.TryDispatch(in ctx),"未运转");
+ float paid=person.GetCultisys<Xian>().wakan;
+ rows.Add(new{age,volume.CultivateMethodId,method.id,paid});
+ Check(paid>0,"未入账");
+ return paid;
+}
+try{
+ foreach(var selected in new[]{CultivateMethods.SolarEssence,CultivateMethods.LunarEssence}){
+  var volume=CultibookRuleComposer.CreateDraft(person);
+  volume.CultivateMethodId=selected.id;volume.ElementReq=new ElementRequirement{MinIron=1};volume.Lines=new byte[]{0,1,8};
+  library.AddDynamic(volume);person.Master(volume,5);
+  person.SetMainCultibook(volume);person.AddMainCultibookMastery(5);
+  engine.GetMethod("SetAids",F).Invoke(null,new object[]{person,new string[0],true});
+  bool sun=selected==CultivateMethods.SolarEssence;
+  float low=Run(sun?"age_moon":"age_sun",volume);
+  float high=Run(sun?"age_sun":"age_moon",volume);
+  Check(high>low,"专长与基础没有差异 "+low+"/"+high);
+ }
+}finally{Put(era,"_current_age",priorAge);}
+var current=person.GetComponent<ActorCultibookState>().Notes;
+var before=current.Current.Months;
+float stock=WorldWakanService.GetClean(tile.tile_id);
+person.GetCultisys<Xian>().wakan=0;
+float granted=(float)T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F).Invoke(null,new object[]{person.Base,12f});
+Check(granted==12 && WorldWakanService.GetClean(tile.tile_id)==stock&&current.Current.Months>before,"灵泉串账");
+var unit=person.Base;
+SelectedUnit.select(unit);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(35);
+typeof(Cultiway.UI.WindowNewCreatureInfo).GetMethod("VisitChapter",F).Invoke(null,new object[]{"CultibookPage",null});
+await Frames(35);World.world.console.Hide();Tooltip.hideTooltipNow();
+string file=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"path.png");
+Screen.Capture(file);await Frames(7);ScrollWindow.hideAllEvent(false);
+return new{rows,before,after=current.Current.Months,granted,file};

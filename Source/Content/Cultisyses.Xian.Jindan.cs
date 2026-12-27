@@ -79,10 +79,10 @@ public partial class Cultisyses
                 ? realm.GetMajorTransition()
                 : realm.GetMinorTransition();
 
-        bool shouldFormYuanying = jindan.stage >= YuanyingRequiredJindanStage
-                                  && Randy.randomChance(actor.Base.hasTrait(WorldboxGame.ActorTraits.Ambitious.id)
-                                      ? 0.13f
-                                      : 0.5f);
+        bool shouldFormYuanying = jindan.stage >= YuanyingRequiredJindanStage &&
+            (GrowthOutlook.Read(actor).Urgent || Randy.randomChance(
+                (actor.Base.hasTrait(WorldboxGame.ActorTraits.Ambitious.id) ? .13f : .5f) +
+                .25f * new PathSupport(actor).Strength));
         return shouldFormYuanying || MustAttemptYuanyingForLifespan(actor.Base)
             ? realm.GetMajorTransition()
             : realm.GetMinorTransition();
@@ -101,7 +101,7 @@ public partial class Cultisyses
                                                         ref Xian component)
     {
         XianBase xianBase = actor.GetComponent<XianBase>();
-        float strength = xianBase.GetStrength() * NaturalAttempt.Factor(actor);
+        float strength = xianBase.GetStrength() * (1 + .2f * new PathSupport(actor).Strength) * NaturalAttempt.Factor(actor);
         var attempt = new Fortune(actor, FortuneUse.Breakthrough);
         if (!attempt.NormalGate(strength, false, out bool changed))
             return ProgressionResolution.Failure().OnAttempt(attempt.Payment(changed));

@@ -1,5 +1,5 @@
 await Load(@"__SAMPLE__");
-var a=World.world.units.getSimpleList().First(person=>person.asset.civ && person.isAdult());
+var a=World.world.units.getSimpleList().First(person=>person.asset.civ && person.isAdult() && !person.GetExtend().HasCultisys<Xian>() && !person.GetExtend().HasCultisys<Knight>());
 var w=World.world;
 var clock=T("Autonomy.WorkClock");
 var step=new object();
@@ -23,12 +23,23 @@ Put(progress,"Since",2d);Put(progress,"Days",30d);
 Check((double)Call(progress,"Completed",1d)==0 && (double)Call(progress,"Completed",8d)==6 &&
     (double)Call(progress,"Completed",45d)==30,"活动截断");
 var e=Human(a.current_tile,0,"明远");
+// 固定基础法版本，避免十二轮测试中途达到自动创法条件而改变运转效率。
+var plain=CultibookRuleComposer.CreateDraft(e);
+plain.CultivateMethodId=CultivateMethods.Standard.id;
+plain.Lines=new byte[]{0,2,8};
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(plain);
+e.Master(plain,5);e.SetMainCultibook(plain);e.AddMainCultibookMastery(5);
 var t=e.Base.current_tile;
 var gains=new List<float>();
 foreach(float len in new[]{.1f,.4f,6f})
 foreach(int n in new[]{1,2,4,12})
 {
     WorldCalendar.SetDaySeconds(len);
+    // 各组还原同一层数、札记和掌握度，避免首拍没有札记或跨过第二层。
+    e.GetComponent<ActorCultibookState>().MainMastery=5;
+    e.GetComponent<ActorCultibookState>().AccumulatedTime=0;
+    e.GetComponent<ActorCultibookState>().Notes=new ManualNotes();
+    T("ManualTraining").GetMethod("SetAids",F).Invoke(null,new object[]{e,new string[0],true});
     e.GetCultisys<Xian>().wakan=0;
     WorldWakanService.SetClean(t.tile_id,10000f);
     for(int part=0;part<n;part++){
@@ -37,7 +48,7 @@ foreach(int n in new[]{1,2,4,12})
     }
     gains.Add(e.GetCultisys<Xian>().wakan);
 }
-Check(gains.Min()>0 && gains.Max()<=1.02*gains.Min(),"分段差异 "+string.Join(",",gains));
+Check(gains.Min()>0 && gains.Max()<=1.01*gains.Min(),"分段差异 "+string.Join(",",gains));
 var plan=Activator.CreateInstance(T("Autonomy.PersonalPlan"),F,null,new object[]{a},null);
 Put(plan,"offered",1);
 Call(plan,"FinishRound",a,false);

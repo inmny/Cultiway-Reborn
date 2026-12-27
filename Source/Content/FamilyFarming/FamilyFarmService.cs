@@ -37,6 +37,11 @@ public static partial class FamilyFarmService
         internal float DayLength;
         /// <summary>全年最大缺口与周转库存。</summary>
         internal int RequiredFood;
+        /// <summary>本班次清点的现场劳力与营养月需。</summary>
+        internal int Hands;
+        internal double Monthly;
+        /// <summary>当前可用住房受压，或刚渡过短缺的季度。</summary>
+        internal bool Crowded, Recovering;
         /// <summary>正在运送的麦粮。</summary>
         internal int InTransit;
         /// <summary>在田麦株。</summary>

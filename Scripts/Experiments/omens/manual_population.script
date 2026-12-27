@@ -1,0 +1,40 @@
+// 真实学校入选、单人托管和正式接管；不为未中选者创建个人对象。
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+int actors=World.world.units.Count;
+var model=city.units.First(a=>a.isAlive()&&a.subspecies!=null);
+var now=World.world.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+int size=100000000,groups=512;
+    var residents=Enumerable.Range(0,groups).Select(i=>new{People=size/groups+(i<size%groups?1:0),Year=WorldCalendar.Year(now)-28-i%8,Subspecies=model.subspecies.id,Species=model.asset.id,Lifespan=150,Adult=15,Nutrition=100d}).ToArray();
+    city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Residents=residents,Month=month}));
+    Record("Clear");
+    var ledger=Record("Local",city);
+    Check((int)Record("Count",city)==size,"城册载入");
+
+var tutor=model.GetExtend();
+if(!tutor.HasCultisys<Xian>())tutor.NewCultisys(Cultisyses.Xian);
+var book=CultibookRuleComposer.CreateDraft(tutor);
+book.CultivateMethodId=CultivateMethods.Standard.id;
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+tutor.Master(book,100);tutor.SetMainCultibook(book);tutor.AddMainCultibookMastery(100);
+WorldWakanService.SetClean(model.current_tile.tile_id,200);
+int year=WorldCalendar.Year(now);
+var watch=System.Diagnostics.Stopwatch.StartNew();
+int selected=0;
+for(int i=0;i<6;i++){
+ var tasks=(Array)Record("Plan",ledger,year,true);
+ selected=tasks.Cast<object>().Sum(s=>(int)Read(s,"Students"));
+ Record("Teach",city,ledger,tasks,new[]{model},1,1,0);
+}
+watch.Stop();
+var data=(string)Record("Encode",ledger);
+var restored=Record("Decode",data);
+var pupil=((IList)Read(restored,"Residents")).Cast<object>().Single(p=>Read(p,"LessonBook")!=null);
+Check((string)Read(pupil,"LessonBook")==book.id && (int)Read(pupil,"Study")==6,"名册传授失真");
+var live=((IList)Read(ledger,"Residents")).Cast<object>().Single(p=>Read(p,"LessonBook")!=null);
+var person=(Actor)Record("Admit",city,ledger,live,model.current_tile,Enum.Parse(registry.GetNestedType("Activation",F),"Permanent"),false,null,0L);
+Check(person!=null && person.GetExtend().GetMainCultibook()==book,"实名接管未继承");
+return new{size,groups,actors,selected,elapsed=watch.Elapsed.TotalMilliseconds,data.Length,person.id,mastery=person.GetExtend().GetMainCultibookMastery()};

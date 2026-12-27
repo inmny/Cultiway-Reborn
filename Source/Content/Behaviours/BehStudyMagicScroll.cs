@@ -38,14 +38,15 @@ public sealed class BehStudyMagicScroll : BehaviourActionActor
 
         if (state.SessionRemaining <= 0f)
         {
+            state.SessionDaySeconds = TimeScales.SecPerDay;
             state.SessionRemaining = (magic.CurrLevel + 1) *
                                      Randy.randomFloat(MagicSetting.MeditateSessionMinMonths,
                                          MagicSetting.MeditateSessionMaxMonths) * TimeScales.SecPerMonth;
         }
 
         var intelligence = Mathf.Max(0f, pObject.stats[S.intelligence]);
-        state.Progress += intelligence * candidate.Affinity * TickInterval / TimeScales.SecPerYear * Testing.SimulationLab.Rate("study", pObject);
-        state.SessionRemaining -= TickInterval;
+        float daily = intelligence * candidate.Affinity / 360f * Testing.SimulationLab.Rate("study", pObject);
+        state.Progress += Autonomy.WorkClock.Study(pObject, this, ref state.SessionRemaining, ref state.SessionDaySeconds, daily);
         if (state.Progress >= candidate.Difficulty)
         {
             var completed = MagicScrollStudyService.CompleteStudy(actor, state);
@@ -59,8 +60,9 @@ public sealed class BehStudyMagicScroll : BehaviourActionActor
             return BehResult.Continue;
         }
 
-        pObject.timer_action = TickInterval;
-        ActorActions.Play(pObject, ActorActionId.Study, ActorActionSource.Activity, duration: TickInterval + .02f);
+        pObject.timer_action = Autonomy.WorkClock.Wake(state.SessionRemaining / state.SessionDaySeconds,
+            TickInterval, candidate.Difficulty - state.Progress, daily);
+        ActorActions.Play(pObject, ActorActionId.Study, ActorActionSource.Activity, duration: pObject.timer_action + .02f);
         return BehResult.RepeatStep;
     }
 }

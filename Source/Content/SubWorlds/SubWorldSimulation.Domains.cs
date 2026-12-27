@@ -211,7 +211,9 @@ internal sealed partial class SubWorldSimulation
         {
             foreach (Actor actor in members.Where(actor => CanTravel(worlds, actor, point) &&
                          (ready || actor.CanBuildSectBuilding(sect)))
-                         .OrderBy(actor => Distance(actor.current_tile, point)).ThenBy(actor => actor.getID()))
+                         .OrderByDescending(actor => ready && state.SpringWakan >= 8 && availableBeds > state.Households &&
+                             actor.TryGetExtend(out var owner) && GrowthOutlook.Read(owner).NeedsSupply)
+                         .ThenBy(actor => Distance(actor.current_tile, point)).ThenBy(actor => actor.getID()))
                 if (SendVisitor(worlds, runtime, actor, point) && ++inbound + residents.Count >= seats) break;
         }
 

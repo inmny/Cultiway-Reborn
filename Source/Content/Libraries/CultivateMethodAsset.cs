@@ -80,6 +80,17 @@ public readonly struct CultivationTriggerContext
         TileY = tileY;
     }
 
+    /// <summary>主动运转时冻结本次选择，不改调用方的原始记录。</summary>
+    internal PracticeQuote Plan { get; }
+
+    /// <summary>复制实际触发条件和场地方案。</summary>
+    internal CultivationTriggerContext(in CultivationTriggerContext input, PracticeQuote quote, float seconds)
+    {
+        this = input;
+        ElapsedSeconds = seconds;
+        Plan = quote;
+    }
+
     /// <summary>获得本次修炼收益的角色。</summary>
     public ActorExtend Practitioner { get; }
 

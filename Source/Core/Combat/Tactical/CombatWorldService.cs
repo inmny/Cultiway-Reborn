@@ -2030,7 +2030,9 @@ public static partial class CombatWorldService
         {
             AddPositionCandidate(
                 actor,
-                actor.city.getTile(),
+                Content.Autonomy.SettlementWatch.Withdraw(actor)
+                    ? Content.Autonomy.SettlementWatch.Retreat(actor)
+                    : actor.city.getTile(),
                 CombatPositionRole.CityRetreat,
                 primaryEnemy,
                 allies,
@@ -2534,6 +2536,8 @@ public static partial class CombatWorldService
         CombatGroupRuntime armyRuntime,
         double now)
     {
+        if (armyRuntime == null && Content.Autonomy.SettlementWatch.Withdraw(actor) && CanRetreat(actor))
+            return CombatDirective.Retreat;
         if (armyRuntime == null) return CombatDirective.Attack;
         if (armyRuntime.Routed) return CombatDirective.Retreat;
         if (armyRuntime.DirectiveExpiresAt > now) return armyRuntime.Directive;
@@ -3384,6 +3388,7 @@ public static partial class CombatWorldService
         float severity,
         double now)
     {
+        Content.Autonomy.SettlementWatch.Attacked(attacker, victim);
         victimRuntime.RecentAttackers[attacker.getID()] = now;
         CombatThreatSignal personal = UpsertThreatSignal(
             victimRuntime.IncomingThreats,

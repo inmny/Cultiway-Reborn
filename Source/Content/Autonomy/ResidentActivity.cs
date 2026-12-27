@@ -95,6 +95,7 @@ internal static class ResidentActivity
     {
         if (now < next || World.world?.cities == null) return;
         next = now + .25;
+        SettlementWatch.Tick();
         ResumeDue(now, false);
         ReviewCity(now);
     }
@@ -162,6 +163,7 @@ internal static class ResidentActivity
     /// <summary>存档前归还原版批次，换图前解除全部本地图引用。</summary>
     internal static void ResumeAll()
     {
+        SettlementWatch.ReleaseShelters();
         foreach (var rest in new List<Rest>(resting.Values)) Wake(rest.Person);
         resting.Clear();
         waiting = new BatchActors();

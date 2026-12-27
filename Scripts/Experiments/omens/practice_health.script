@@ -1,0 +1,33 @@
+// 预置每次进阶前的灵气，实际选择真气层数，半数伤员。升阶后不额外治疗。
+await Load(@"__SAMPLE__");
+var people=World.world.units.getSimpleList().Where(a=>a.isAlive()&&a.asset.civ&&a.TryGetExtend(out var e)&&e.HasCultisys<Xian>()).ToArray();
+var rows=new List<object>();
+var states=new Dictionary<long,int>();
+foreach(var unit in people){
+ var e=unit.GetExtend();
+ unit.cancelAllBeh();unit.stopForce();unit.stopMovement();unit.finishScale();
+ unit.setNutrition(unit.getMaxNutrition());
+ void Fresh(){e.MarkCultiwayStatsDirty();unit.setStatsDirty();unit.updateStats();}
+ int before=0,oldMax=0;
+ for(int i=0;i<23&&e.GetCultisys<Xian>().level==0;i++){
+  Fresh();oldMax=unit.getMaxHealth();before=(rows.Count%2==0?oldMax:oldMax/3);
+  unit.setHealth(before);e.GetCultisys<Xian>().wakan=unit.stats[BaseStatses.MaxWakan.id];
+  Cultisyses.Xian.TryAdvanceNaturally(e);
+ }
+ int first=unit.getHealth();Fresh();Fresh();
+ int now=unit.getHealth(),max=unit.getMaxHealth();
+ Check(e.GetCultisys<Xian>().level==1 && Math.Abs(now-before*(double)max/oldMax)<=1 && now==first,"伤势未保留 "+before+"/"+oldMax+" "+first+" "+now+"/"+max);
+ Check(e.GetCultisys<Xian>().wakan<.1,"重复获灵");
+ var blocked=(bool)T("Autonomy.TrainingPlan").GetMethod("Unsafe",F).Invoke(null,new object[]{unit});
+ Check(blocked==(before<oldMax/2f),"伤势资格");
+ if(!blocked){
+  var step=new BehXianCultivate();WorldWakanService.SetClean(unit.current_tile.tile_id,1000);
+  step.execute(unit);World.world.map_stats.world_time+=5*WorldCalendar.DaySeconds;step.execute(unit);
+  Check(e.GetCultisys<Xian>().wakan>0,"健康者不能继续行功");
+ }
+ rows.Add(new{unit.id,before,oldMax,now,max,blocked});states[unit.id]=now;
+}
+Check(rows.Count==7,"初档不符");
+var saved=await Save();await Load(saved);
+foreach(var pair in states)Check(World.world.units.get(pair.Key).getHealth()==pair.Value,"读档额外治疗");
+return rows;

@@ -1,5 +1,6 @@
 using ai;
 using ai.behaviours;
+using Cultiway.Content.Autonomy;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Behaviours;
@@ -9,11 +10,13 @@ internal sealed class BehFindMeditationSite : BehCityActor
 {
     public override BehResult execute(Actor actor)
     {
+        Testing.SimulationLab.Active?.DepartForWork(actor);
         Building home = actor.getHomeBuilding();
         if (home != null && !home.isUsable()) home = null;
         WorldTile origin = home?.current_tile ?? actor.current_tile;
         if (origin == null) return BehResult.Stop;
         WorldTile target = CultivationEnvironmentService.ResolveMeditationSite(actor.GetExtend(), origin);
+        if (target == null) return BehXianCultivate.Interrupt(actor, Autonomy.WorkClock.Hold.Terrain);
         if (home == null || target != origin)
         {
             if (home == null && !CultivationEnvironmentService.CanMeditateOutside(actor, target))
@@ -26,7 +29,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
             if (target == actor.current_tile || actor.goTo(target) != ExecuteEvent.False)
             {
                 Core.Testing.ExperimentSession.Current?.Add("site.outside");
-                return BehResult.Continue;
+                return target == actor.current_tile ? WorkClock.Prepared(actor, this) : BehResult.Continue;
             }
             Core.Testing.ExperimentSession.Current?.Add("site.fallback");
         }
@@ -34,6 +37,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
         actor.beh_building_target = home;
         actor.beh_tile_target = home.current_tile;
         Core.Testing.ExperimentSession.Current?.Add("site.home");
+        if (actor.current_tile == home.current_tile) return WorkClock.Prepared(actor, this);
         return actor.goTo(home.current_tile) == ExecuteEvent.False ? BehResult.Stop : BehResult.Continue;
     }
 }
@@ -56,6 +60,6 @@ internal sealed class BehMeditationShelter : BehCityActor
             return home.isUsable() && (!enter || !home.current_tile.isOnFire()) ? action.execute(actor) : BehResult.Stop;
         if (enter && !CultivationEnvironmentService.CanMeditateOutside(actor, actor.current_tile)) return BehResult.Stop;
         actor.beh_tile_target = null;
-        return BehResult.Continue;
+        return enter ? WorkClock.Prepared(actor, this) : BehResult.Continue;
     }
 }
