@@ -629,7 +629,7 @@ internal static class PatchActor
         Content.OpportunityWorld.Relation(__instance.id, pAttackedBy.id) >= 0;
 
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.die))]
-    private static void killHimself_prefix(Actor __instance, ref bool pDestroy, bool pCountDeath)
+    private static void killHimself_prefix(Actor __instance, ref bool pDestroy, bool pCountDeath, AttackType pType)
     {
         if (pCountDeath) Content.Autonomy.People.BeforeDeath(__instance);
         // 当地已完成飞行者的落地和死亡帧，避免原版再在主图门口执行坠毁。
@@ -641,6 +641,7 @@ internal static class PatchActor
             Content.Autonomy.PopulationRegister.ForgetPartner(ae.Base.id);
             if (pCountDeath) Content.Fortune.Depart(ae);
             else Content.Autonomy.PopulationRegister.EndLinks(ae.Base.id, false);
+            Content.Testing.SimulationLab.Active?.Departed(__instance, pCountDeath, pType);
             ae.OnDeath();
         }
     }

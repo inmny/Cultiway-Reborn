@@ -34,6 +34,21 @@ public sealed class CultivationEnvironmentRule
     /// <summary>根据角色和当前环境质量计算方式倍率。</summary>
     public CultivationEnvironmentMultiplierResolver GetMultiplier;
 
+    /// <summary>同一条线性曲线承担真实倍率和可证明的最高倍率。自定义委托不假定单调。</summary>
+    private sealed class Curve(float start, float slope)
+    {
+        internal float Read(ActorExtend owner, float quality) => start + slope * quality;
+        internal float Maximum => Math.Max(start, start + 1.25f * slope);
+    }
+
+    /// <summary>质量最高包括奇观提供的额外四分之一。</summary>
+    internal static CultivationEnvironmentMultiplierResolver Linear(float start, float slope) =>
+        new Curve(start, slope).Read;
+
+    /// <summary>天气、可变价格或未知曲线留给完整报价。</summary>
+    internal float UpperRate => Light == 0 && Concentration == 0 && ResourcePerWakan >= 1 &&
+        Reserve == null && GetMultiplier?.Target is Curve curve ? Math.Max(0, curve.Maximum) : float.PositiveInfinity;
+
     /// <summary>本方式从哪个实际资源池支付修炼消耗。</summary>
     public CultivationResourceAsset Resource;
 
@@ -64,9 +79,9 @@ public sealed class CultivationEnvironmentRule
     internal Func<ActorExtend, float> Load;
 
     /// <summary>把整个实际采集范围的浓度与地表品质结合，不能把地表当库存。</summary>
-    internal float AtStock(ActorExtend actor, WorldTile tile, float stock, bool preview = false)
+    internal float AtStock(ActorExtend actor, WorldTile tile, float stock, bool preview = false, double? at = null)
     {
-        float quality = Landscape == 0 ? 0 : preview ? CultivationField.Preview(tile, Landscape) :
+        float quality = Landscape == 0 ? 0 : preview ? CultivationField.Preview(tile, Landscape, at ?? WorldCalendar.Today) :
             CultivationField.Quality(tile, Landscape);
         if (GetTileQuality != null) quality = Math.Max(quality, Math.Clamp(GetTileQuality(actor, tile), 0, 1));
         if (Concentration > 0 && stock > 0) quality = Math.Max(quality, stock / (stock + Concentration));
@@ -133,14 +148,14 @@ public sealed class CultivationEnvironmentRule
         (float)(.91 - light * .34 * Wave(end, days, 1) - (light < 0 ? .18 * Wave(end, days, 30) : 0));
 
     /// <summary>勘察按未来五日估算，结算只用真实经过的日数。天象取落点当前覆盖。</summary>
-    internal float MultiplierAt(ActorExtend actor, WorldTile tile, float quality, float days = -1)
+    internal float MultiplierAt(ActorExtend actor, WorldTile tile, float quality, float days = -1, float? previewLight = null)
     {
         float rate = GetMultiplier?.Invoke(actor, quality) ?? 1;
         if (Light != 0)
         {
-            var now = WorldCalendar.Today;
-            rate *= Illumination(Light, days < 0 ? now + 5 : now, days < 0 ? 5 : days)
-                * OpportunityWorld.Current.Radiance(actor.Base, tile, Light > 0);
+            float sky = days < 0 ? previewLight ?? Illumination(Light, WorldCalendar.Today + 5, 5)
+                : Illumination(Light, WorldCalendar.Today, days);
+            rate *= sky * OpportunityWorld.Current.Radiance(actor.Base, tile, Light > 0);
         }
         return Math.Max(0, rate);
     }

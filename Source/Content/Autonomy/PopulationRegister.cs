@@ -145,7 +145,7 @@ internal static partial class PopulationRegister
     internal static bool TryBirth(Actor parent, Actor partner, bool immediate = false)
     {
         var city = parent?.city;
-        if (!WorldLawLibrary.world_law_civ_babies.isEnabled() || city == null || !city.isAlive() || OnRoll(city) < ActiveQuota(city) || city.isInDanger() ||
+        if (!WorldLawLibrary.world_law_civ_babies.isEnabled() || city == null || !city.isAlive() || city.isInDanger() ||
             !Ordinary(parent) || !Ordinary(partner) || partner.city != city ||
             parent.subspecies == null || parent.subspecies != partner.subspecies || partner.asset != parent.asset ||
             WorldLawLibrary.world_law_civ_limit_population_100.isEnabled()) return false;
@@ -170,7 +170,7 @@ internal static partial class PopulationRegister
             GrantGift(child, roll);
             return true;
         }
-        if (roll % 16 == 1 && OnRoll(city) < ActiveQuota(city) + 4)
+        if (!SpaceFor(city, census).OnLedger(ActiveQuota(city), roll))
         {
             Store(city, census);
             return false;
@@ -547,6 +547,7 @@ internal static partial class PopulationRegister
         census.Month = month;
         Store(city, census);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.returned");
+        Testing.SimulationLab.Active?.Flow("vital.returned");
         return true;
     }
 
@@ -576,7 +577,9 @@ internal static partial class PopulationRegister
         // 安家中的居民先完成第一季生产。补员不能抽空低频家庭的全部劳动力。
         if (census.Month != month || census.Month < census.SettlingUntil || census.Adults <= 4 || city.isInDanger()) return;
         // 正在依靠手磨和抢收周转的城镇应先保有足够劳力，再抽人去长期岗位。
-        if (census.Workers <= census.Jobs + 2 && census.Flour < LocalNeed(city, census) * 3) return;
+        var reserve = FamilyFarming.FamilyFarmService.Reserve(city);
+        if (census.Workers <= census.Jobs + (reserve.Urgent ? 4 : 2) &&
+            (reserve.Urgent || census.Flour < LocalNeed(city, census) * 3)) return;
         if (ReviewCandidate(city, census)) return;
         if (OnRoll(city) < Math.Min(24, ActiveQuota(city))) Materialize(city);
     }

@@ -241,9 +241,13 @@ internal static partial class PopulationRegister
             Produce(city, book, book.Workers - book.Jobs);
         }
         if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
-        int beds = Beds(city);
-        int room = safe && WorldLawLibrary.world_law_civ_babies.isEnabled() && labour >= 2 ?
-            Math.Min(beds - OnRoll(city) - book.Count, labour / 2) : 0;
+        int room = WorldLawLibrary.world_law_civ_babies.isEnabled() ? SpaceFor(city, book).Room(labour) : 0;
+        if (Testing.SimulationLab.Active is { } lab)
+        {
+            if (room == 0) lab.Session.Add(!safe ? "town.block.danger" : labour < 2 ? "town.block.labour" : "town.block.room");
+            lab.Session.Add("town.birth.room", room);
+            foreach (var task in tasks) lab.Session.Add("town.birth.request", task.Births);
+        }
         List<Actor> teachers = null;
         foreach (var actor in city.units)
             if (actor.isAlive() && !actor.isBaby() && !ModClass.I.SubWorldManager.IsAway(actor) &&

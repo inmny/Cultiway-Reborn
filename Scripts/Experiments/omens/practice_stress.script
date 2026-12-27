@@ -1,6 +1,6 @@
-// 同档改动初始条件。两年短测只验证活性、非负库存与交接顺序，不与百年样本混算。
+// 同档改动初始条件。五年短测只验证活性、非负库存与交接顺序，不与百年样本混算。
 var rows=new List<object>();
-foreach(string variant in new[]{"peace","war","crowd","scarce"}){
+foreach(string variant in new[]{"peace","war","crowd","scarce","disaster"}){
  await Load(@"__SAMPLE__");
  WorldCalendar.SetDaySeconds(.1f);
  Randy.resetSeed(82417);
@@ -34,18 +34,33 @@ foreach(string variant in new[]{"peace","war","crowd","scarce"}){
  }
  int start=w.units.getSimpleList().Count(a=>a.asset.civ&&a.isAlive());
  Config.setWorldSpeed("x40",false);
- var plan=new Newtonsoft.Json.Linq.JObject{["seconds"]=72,["sample"]=3};
+ var plan=new Newtonsoft.Json.Linq.JObject{["seconds"]=180,["sample"]=3};
  using(var session=Cultiway.Content.Testing.SimulationLab.Begin(plan).Session){
+  int lost=0;
+  if(variant=="disaster"){
+   // 人为施加同步火灾伤亡，之后只让原版和正式调度接手恢复。
+   var victims=city.units.Where(x=>x.isAlive()&&x.asset.civ).OrderBy(x=>x.id).Take(Math.Max(1,city.units.Count/3)).ToArray();
+   foreach(var v in victims) Call(v,"die",false,AttackType.Fire,true,false);
+   lost=victims.Length;
+  }
   Game.Resume();Config.paused=false;
   await Game.WaitUntil(()=>session.Result!=null,18000);
   Config.paused=true;
-  Check(session.Elapsed>=72,"提前中止 "+variant);
+  Check(session.Elapsed>=180,"提前中止 "+variant);
   double Get(string key)=>Convert.ToDouble(((IDictionary)Read(session,"counters"))[key]);
   double accepted=Get("activity.accept"),depart=Get("activity.depart"),arrive=Get("activity.arrive"),first=Get("activity.first");
   Check(first<=arrive&&arrive<=depart&&depart<=accepted,"预约回执倒置");
   float clean=WorldWakanService.GetCleanStatistics().Sum,dirty=WorldWakanService.GetDirtyStatistics().Sum;
   Check(clean>=0&&dirty>=0&&float.IsFinite(clean+dirty),"场余额越界");
-  rows.Add(new{variant,before,start,live=w.units.getSimpleList().Count(a=>a.asset.civ&&a.isAlive()),
+  if(lost>0) Check(Get("cause.native.Fire")>=lost,"未登记同步伤亡");
+  var flows=((IDictionary)Read(session,"counters")).Keys.Cast<string>().Where(x=>x.StartsWith("vital.")||x.StartsWith("cause.")).ToDictionary(x=>x,x=>Get(x));
+  // 结束后实验已经解除回调。现场和城册均从同一末帧读取，不能把下一帧的活人混进来。
+  var samples=(IList)Read(session,"samples");
+  var recorded=(IDictionary<string,double>)Read(samples[samples.Count-1],"values");
+  double total=recorded["population"];
+  double live=total-recorded["population.households"]-recorded["population.individuals"];
+  Check(total>=live&&live>=0,"城册遗漏");
+  rows.Add(new{lost,flows,variant,before,start,live,total,
     accepted,depart,arrive,first,clean,dirty,all=Get("training.first"),session.Elapsed});
  }
 }

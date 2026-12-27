@@ -131,7 +131,9 @@ internal static partial class DailyWork
         var plan = PersonalPlans.Main.Get(owner);
         if (detail == DecisionDetail.Scheduled)
             plan.Reconsider = Core.WorldCalendar.Today + 5 + actor.id % 7;
-        int turn = ++plan.Turn;
+        var period = Period(actor);
+        int turn = period.Slot;
+        plan.Period = period;
         var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
         var outlook = cultivator ? GrowthOutlook.Read(owner) : default;
         var training = cultivator ? new TrainingPlan(actor, xian.CurrLevel, outlook) : default;
@@ -141,8 +143,14 @@ internal static partial class DailyWork
             owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule?.Resource);
         if (nearby) session?.Add("ecology.nearby");
         if (canTrain && plan.Waiting(WorldCalendar.Today)) session?.Add("activity.eligible");
-        bool reserved = !nearby && !(canTrain && training.Behind) && !goal.Preparing && !plan.TrainingDue && plan.StudyWait < 4 &&
-            TrainingPlan.Routine(actor.id, Core.WorldCalendar.Today);
+        // 紧急抢收仍需真实工位与收获目标。没有可做的事就不空留岗位。
+        bool relief = !goal.Preparing && period.NeedsRelief(actor.id) &&
+            VillageDuties.VillageDutyService.CanTakeCivilianJob(actor) &&
+            VillageDuties.VillageOccupationService.CanTakeJob(actor, CitizenJobLibrary.farmer) &&
+            FamilyFarming.FamilyFarmService.HasHarvest(actor);
+        if (relief) session?.Add("activity.relief");
+        bool reserved = relief || !nearby && !(canTrain && training.Behind) && !goal.Preparing &&
+            !plan.TrainingDue && plan.StudyWait < 4 && TrainingPlan.Routine(actor.id, WorldCalendar.Today);
         if (cultivator)
         {
             session?.Record("choice.opportunity", actor.id);
@@ -161,7 +169,7 @@ internal static partial class DailyWork
         {
             float chance = actor.hasTrait(ActorTraits.Cultivator.id) ? .8f : .2f;
             if (cultivator) chance = Math.Min(1, chance * Testing.SimulationLab.Rate("opportunity", actor));
-            bool train = Randy.randomChance(chance);
+            bool train = period.Wants(World.world.map_stats.life_dna, actor.id, chance);
             if (knight && new CondHasKnightTrainingDummy().check(actor))
             {
                 float vigor = owner.TryGetComponent(out Knight fighter)
@@ -193,6 +201,12 @@ internal static partial class DailyWork
             }
         }
         plan.FinishRound(actor, research);
+        if (relief && choice.Tier == WorkTier.Routine)
+        {
+            // 实体仍由原版职业系统分派，已经认领的工作不走这条路。
+            session?.Record("ai.native", actor.id);
+            return;
+        }
         if ((!reserved || Core.Coordination.CoordinatedActivityService.Main.Invited(actor.id) || Interaction.Contact.Read(actor).Partner != 0) &&
             Interaction.Meetings.Choose(Core.Coordination.CoordinatedActivityService.Main, actor, choice))
         {
@@ -214,7 +228,11 @@ internal static partial class DailyWork
             session?.Record("ai.native", actor.id);
             return;
         }
-        plan.Repeats = plan.RecentJob == choice.Selected ? Math.Min(4, plan.Repeats + 1) : 0;
+        if (plan.Turn != turn)
+        {
+            plan.Repeats = plan.RecentJob == choice.Selected ? Math.Min(4, plan.Repeats + 1) : 0;
+            plan.Turn = turn;
+        }
         plan.RecentJob = choice.Selected;
         job = choice.Selected;
         Medicine.TryUse(owner, job);
@@ -223,14 +241,25 @@ internal static partial class DailyWork
         if (session?.Focus == actor.id) session.Record("ai.score." + choice.Tier, actor.id, amount: choice.Score);
     }
 
+    /// <summary>只有本城实际能上工的劳动者承担离岗成本，访客和战士不占生产名额。</summary>
+    internal static WorkPeriod Period(Actor actor)
+    {
+        var today = WorldCalendar.Today;
+        if (actor.city == null || actor.isWarrior() || !actor.canWork() ||
+            actor.current_tile?.zone?.city != actor.city)
+            return new WorkPeriod(today, 0, 0, 0, false);
+        var supply = FamilyFarming.FamilyFarmService.Reserve(actor.city);
+        return new WorkPeriod(today, supply.Days, supply.Hands, supply.Essential, supply.Urgent);
+    }
+
     /// <summary>魔网学习和卷轴共用实际研究与封存资格。</summary>
     private static bool MagicWork(ActorExtend owner, PersonalPlan plan, ref WorkChoice choice)
     {
         bool scroll = MagicScrollStudyService.ShouldStudy(owner);
         bool web = MagicWebStudyPlanner.ShouldStudy(owner);
         var tier = plan.StudyWait >= 4 ? WorkTier.Goal : WorkTier.Routine;
-        if (scroll) choice.Offer(ActorJobs.MagicScrollStudent.id, 48 + 4 * plan.StudyWait, tier);
-        if (web) choice.Offer(ActorJobs.MagicWebResearcher.id, 48 + 4 * plan.StudyWait, tier);
+        if (scroll) choice.Offer(ActorJobs.MagicScrollStudent.id, 48 + 4 * plan.StudyWait - plan.Period.Cost(30), tier);
+        if (web) choice.Offer(ActorJobs.MagicWebResearcher.id, 48 + 4 * plan.StudyWait - plan.Period.Cost(30), tier);
         if (MagicSpellProgressionService.ShouldImprove(owner)) choice.Offer(ActorJobs.MagicSpellResearcher.id, 47);
         if (FinishedGoods.In(owner.Base.city).Shortage(Goods.Scroll) > 0 && BehCraftMagicScroll.CanCraft(owner)) choice.Offer(ActorJobs.MagicScrollCrafter.id, 32);
         return web || scroll;

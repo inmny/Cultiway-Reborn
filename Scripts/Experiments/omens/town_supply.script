@@ -1,0 +1,21 @@
+await Load(@"__SAMPLE__");
+var service=T("FamilyFarming.FamilyFarmService");
+var state=service.GetNestedType("FarmState",F);
+var view=service.GetNestedType("FoodReserve",F);
+var sample=Activator.CreateInstance(state,true);
+Put(sample,"Monthly",60d);Put(sample,"Hands",7);Put(sample,"RequiredFood",100);
+object Get(int food,double stored)=>Activator.CreateInstance(view,F,null,new object[]{food,sample,stored},null);
+var hungry=Get(0,0);
+var stocked=Get(50,70);
+Check((bool)Read(hungry,"Urgent")&&!(bool)Read(stocked,"Urgent")&&(double)Read(stocked,"Days")==60,"库存预估");
+Check((int)Read(hungry,"Essential")==7,"预留超过真实人手");
+Put(sample,"Recovering",true);
+Check((bool)Read(Get(50,70),"Urgent")&&!(bool)Read(Get(200,0),"Urgent"),"恢复期无退出");
+var rows=new List<object>();
+foreach(var city in World.world.cities.list){
+ var supply=service.GetMethod("Reserve",F).Invoke(null,new object[]{city});
+ int food=city.getTotalFood();
+ Check((int)Read(supply,"Food")==food&&(int)Read(supply,"Essential")<=(int)Read(supply,"Hands"),"超发");
+ rows.Add(new{city.id,food,days=Read(supply,"Days"),hands=Read(supply,"Hands")});
+}
+return rows;

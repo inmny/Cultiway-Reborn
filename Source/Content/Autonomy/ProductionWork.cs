@@ -18,7 +18,7 @@ internal static partial class DailyWork
     /// <summary>已有丹方能开炉时优先投料，只有没有整炉可做时才考虑研究。</summary>
     private static void Production(ActorExtend owner, int level, PersonalPlan plan, ref WorkChoice choice, out bool research)
     {
-        int value = plan.Priorities.Craft;
+        int value = plan.Priorities.Craft - plan.Period.Cost(8);
         research = false;
         if (level < XianLevels.Jindan) return;
         var actor = owner.Base;

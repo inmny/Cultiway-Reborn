@@ -404,7 +404,7 @@ public static class ActorExtendTools
         if (survey != null) score += survey.Fit(cultibook) * (survey.Outlook.Reconsider ? 22f : 10f);
         if (ae.HasCultisys<Xian>())
         {
-            var support = new PathSupport(ae);
+            var support = survey?.SupportOfOwner ?? new PathSupport(ae);
             score += support.Supplement(ae, cultibook) * 6;
         }
         

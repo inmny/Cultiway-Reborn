@@ -57,9 +57,36 @@ def milestones(records, years):
     return result, waits
 
 
+def town_history(obs):
+    """按实际样本时刻分段。外来人口与生育分开，未记录的旧局不推算为零。"""
+    samples = obs['run']['samples']
+    stop = min(samples, key=lambda row: abs(row['time'] / (360 * obs['DaySeconds']) - 30))
+    counts = obs['run']['counters']
+    def period(start, end):
+        a, b = start['values'], end['values']
+        result = dict(year=end['time'] / (360 * obs['DaySeconds']), total=b['population'],
+                      growth=b['population'] - a['population'], cities=b.get('cities', 0),
+                      present=b['population'] - b.get('population.households', 0) - b.get('population.individuals', 0),
+                      town={k: v for k, v in b.items() if k.startswith(('town.', 'census.'))})
+        if not any(k.startswith('vital.') for k in counts):
+            return result
+        flows = {k: b.get(k, 0) - a.get(k, 0) for k in counts if k.startswith(('vital.', 'cause.'))}
+        def both(key):
+            return sum(flows.get('vital.' + key + layer, 0) for layer in ('.native', '.roll'))
+        result.update(births=both('born'), deaths=both('dead'), flows=flows)
+        if 'vital.created' in counts or 'vital.migrated' in counts:
+            migrants = flows.get('vital.migrated', 0)
+            result.update(migrants=migrants, residual=result['growth'] - both('born') + both('dead') - migrants)
+        return result
+    return dict(first=period(samples[0], stop), later=period(stop, samples[-1]),
+                whole=period(samples[0], samples[-1]),
+                farm={k: v for k, v in counts.items() if k.startswith('farm.')})
+
+
 def collect(root, measured):
     """实际运转按日累计，战斗与定时收益另计；炼气时间从全部月度记录重建。"""
     obs = read(root / 'observed.json')
+    measured['townHistory'] = town_history(obs)
     c = obs['run']['counters']
     work = Counter({k.removeprefix('training.days.'): v for k, v in c.items() if k.startswith('training.days.')})
     taken = Counter({k.removeprefix('training.used.Cultiway.'): v for k, v in c.items() if k.startswith('training.used.')})
@@ -214,6 +241,14 @@ def summarize(samples, catalog=()):
     result['firstDays'] = ratio(journey['latency'], journey['first'])
     result['approachDays'] = ratio(journey['approach'], journey['arrive'])
     result['perHundredDays'] = ratio(100 * total('layers'), total('daysQi'))
+    # 只在整批都具备同一种观测时加总。无旧回执时允许对照人口，不从净增量反推出生。
+    result['towns'] = {}
+    for phase in ('first', 'later', 'whole'):
+        data = [item['townHistory'][phase] for item in samples]
+        result['towns'][phase] = {key: sum(row[key] for row in data)
+                                  for key in ('total', 'growth', 'cities', 'present', 'births', 'deaths', 'migrants', 'residual')
+                                  if all(key in row for row in data)}
+    result['farm'] = sum((Counter(item['townHistory']['farm']) for item in samples), Counter())
     result['mainIncome'] = sum(x['income'].get('main', 0) for x in samples) if any(x['income'] for x in samples) else None
     result['window'] = sum((Counter(x['window']) for x in samples), Counter())
     waits = [w for x in samples for w in x['waits']]
@@ -284,6 +319,7 @@ def matrix(root):
     pairs = []
     optimized = []
     interim = []
+    civil, shift, repeats = [], [], []
     seen = set()
     for folder in sorted(root.glob('*/*/pre')):
         pair = check_pair(folder, 'post')
@@ -295,16 +331,11 @@ def matrix(root):
             raise ValueError('重复条件或不同原档')
         seen.add(key)
         pairs.append(pair)
-        checkpoint = folder.parent / 'mid'
-        if checkpoint.exists():
-            partial = check_pair(folder, 'mid')
-            if partial['before']['steps'] != partial['after']['steps']:
-                raise ValueError('中期模拟步数不同')
-            interim.append(collect(checkpoint, partial['after']))
-        supplement = folder.parent / 'opt'
-        if supplement.exists():
-            alternative = check_pair(folder, 'opt')
-            optimized.append(collect(supplement, alternative['after']))
+        for label, rows in [('mid', interim), ('opt', optimized), ('civil', civil), ('shift', shift),
+                            ('repeat', repeats)]:
+            if (folder.parent / label).exists():
+                partial = check_pair(folder, label)
+                rows.append(collect(folder.parent / label, partial['after']))
     if not pairs:
         raise ValueError('没有成对的输入')
     groups = defaultdict(list)
@@ -339,7 +370,8 @@ def matrix(root):
         key = str(pair['before']['plan']['daySeconds'])
         groups[key].append(pair)
     return dict(pairs=pairs, calendars={side: calendars(pairs, side) for side in ('before', 'after')},
-                matched=matched, interim=interim, optimized=optimized, optimizedSummary=summarize(optimized, catalog) if optimized else None,
+                matched=matched, civil=civil, shift=shift, repeats=repeats, interim=interim, optimized=optimized,
+                optimizedSummary=summarize(optimized, catalog) if optimized else None,
                 groups={k: {phase: summarize([p[phase] for p in group], catalog)
                                        for phase in ['before', 'after']} for k, group in groups.items()})
 

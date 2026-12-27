@@ -187,7 +187,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Water,
                 Landscape = SiteAspect.Water,
-                GetMultiplier = (_, quality) => 0.5f + quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnWater = true
             });
@@ -208,7 +208,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 TargetComposition = ElementComposition.Static.Wood,
                 Landscape = SiteAspect.Vegetation,
                 Benefit = SpiritVeins.SiteBenefit.Growth,
-                GetMultiplier = (_, quality) => 0.6f + 0.9f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, .9f),
                 Resource = CultivationResources.WorldWakan
             });
     }
@@ -228,7 +228,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 TargetComposition = ElementComposition.Static.Earth,
                 Landscape = SiteAspect.Rock,
                 Benefit = SpiritVeins.SiteBenefit.Mountain,
-                GetMultiplier = (_, quality) => 0.6f + quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, 1),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnBlocks = true,
                 AllowDamagingTerrain = true
@@ -251,7 +251,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 TargetComposition = EarthFireTarget,
                 Landscape = SiteAspect.Heat,
                 Benefit = SpiritVeins.SiteBenefit.Heat,
-                GetMultiplier = (_, quality) => 0.5f + 1.2f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1.2f),
                 Resource = CultivationResources.WorldWakan,
                 WalkOnLava = true,
                 AllowDamagingTerrain = true,
@@ -273,7 +273,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Ice,
                 Landscape = SiteAspect.Cold,
-                GetMultiplier = (_, quality) => 0.6f + 0.9f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.6f, .9f),
                 Resource = CultivationResources.WorldWakan,
                 AllowDamagingTerrain = true,
                 AfterSettlement = ApplyColdRisk
@@ -299,7 +299,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 Concentration = CultivationResources.TileDirtyWakan.Signal,
                 Load = owner => CultivationResources.GetPersonalDirtyWakan(owner) /
                     Mathf.Max(1, CultivationResources.GetPersonalDirtyWakanCapacity(owner)),
-                GetMultiplier = (_, quality) => .5f + 1.35f * quality,
+                GetMultiplier = CultivationEnvironmentRule.Linear(.5f, 1.35f),
                 Resource = CultivationResources.TileDirtyWakan,
                 ResourcePerWakan = ContentSetting.DirtyWakanToWakanRatio,
                 Reserve = CultivationResources.PersonalDirtyWakan,
@@ -370,7 +370,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Lightning,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, _) => 1f,
+                GetMultiplier = CultivationEnvironmentRule.Linear(1, 0),
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
             });

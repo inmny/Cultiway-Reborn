@@ -96,6 +96,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 
         Medicine.addBeh(new Crafting.UseMedicine());
         Medicine.setIcon("cultiway/icons/iconElixirCauldron");
+        DailyXianCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));
         DailyXianCultivate.addBeh(new BehFindMeditationSite());
         DailyXianCultivate.addBeh(new BehMeditationShelter(true));
         DailyXianCultivate.addBeh(new BehXianCultivate());
@@ -155,6 +156,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyPlantXianCultivate.addBeh(new BehPlantXianCultivate());
         DailyPlantXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
+        DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));
         DailyEnvironmentalCultivate.addBeh(new BehFindEnvironmentalCultivationSite());
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());
         DailyEnvironmentalCultivate.setIcon("cultiway/icons/iconCultivation");

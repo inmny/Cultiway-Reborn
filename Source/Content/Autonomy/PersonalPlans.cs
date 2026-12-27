@@ -59,7 +59,9 @@ internal sealed class PersonalPlan
     /// <summary>传承的下一步。</summary>
     internal FoundingStep Founding;
     /// <summary>本轮入场后的自然换工次数。</summary>
-    internal int Turn;
+    internal int Turn = int.MinValue;
+    /// <summary>同一次竞争中的活动共用一次本地成本估计。</summary>
+    internal WorkPeriod Period;
     /// <summary>离屏人物下次需要完整评估的本地时刻。库存变化会提前唤醒。</summary>
     internal double Reconsider;
     /// <summary>预约只催促重新竞争。出行、在制工作和控制权仍在原调度器。</summary>
@@ -102,7 +104,7 @@ internal sealed class PersonalPlan
         int wait = Wait(index);
         int finish = (int)(Math.Max(0, Math.Min(1, (ratio - .6f) / .4f)) * 32);
         if (!train && wait < 2 && finish < 16 && !preparation.Priority) return;
-        value += (int)(preparation.Support * 24);
+        value += (int)(preparation.Support * 24) - Period.Cost(TimeScales.DaysPerMonth);
         choice.Offer(job, value + (train ? 10 : -6) + wait * 6 + finish,
             preparation.Preparing || overdue || wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
     }
@@ -275,7 +277,9 @@ internal sealed partial class PersonalPlans : BaseSystem
             var source = owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule?.Resource;
             plan.Interest = source?.Local == null ? null : source;
             plan.ReviewDay = appointment.ReviewDay;
-            days = Math.Min(days, Math.Max(WorldCalendar.ShiftDays, plan.ReviewDay - WorldCalendar.Today));
+            // 已到期只等自然交接，不能每班重做全量评估。将来到期的事件才需要提前叫醒。
+            double until = plan.ReviewDay - WorldCalendar.Today;
+            if (until > 0) days = Math.Min(days, until);
         }
         Space.Schedule(id, now + days * WorldCalendar.DaySeconds);
         return plan;
@@ -320,7 +324,10 @@ internal sealed partial class PersonalPlans : BaseSystem
     /// <summary>上一次清偿后立即撤回过期的通知，不重复向同一人派已完成的工量。</summary>
     internal void Reschedule(Actor actor, double next)
     {
-        if (records.TryGetValue(actor.id, out var plan)) plan.ReviewDay = next;
+        if (!records.TryGetValue(actor.id, out var plan)) return;
+        plan.ReviewDay = next;
+        if (next > WorldCalendar.Today && !double.IsInfinity(next))
+            Space.Schedule(actor.id, SimulationTime.DiagnosticTime + (next - WorldCalendar.Today) * WorldCalendar.DaySeconds);
     }
 
     /// <summary>正式收益回执不会为未入场人物创建计划。</summary>

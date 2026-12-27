@@ -42,7 +42,9 @@ public class BehXianCultivate : BehCityActor
         if (rest <= 0)
         {
             var schedule = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
-            rest = Math.Min(schedule.Horizon, (xian.CurrLevel + 1) * TimeScales.DaysPerMonth);
+            float horizon = Math.Min(schedule.Horizon, (xian.CurrLevel + 1) * TimeScales.DaysPerMonth);
+            rest = DailyWork.Period(person).Limit(horizon);
+            if (rest < horizon) Testing.SimulationLab.Active?.Session.Add("activity.short");
         }
         var reason = TrainingPlan.Barrier(person);
         if (reason != WorkClock.Hold.None) return Interrupt(person, reason);
@@ -79,8 +81,12 @@ public class BehXianCultivate : BehCityActor
                 !person.isHungry() && !TrainingPlan.Unsafe(person) &&
                 xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)
             {
-                rest = TimeScales.DaysPerMonth;
-                Testing.SimulationLab.Active?.Session.Add("training.continued");
+                var period = DailyWork.Period(person);
+                if (period.Cost(TimeScales.DaysPerMonth) == 0)
+                {
+                    rest = TimeScales.DaysPerMonth;
+                    Testing.SimulationLab.Active?.Session.Add("training.continued");
+                }
             }
         }
         if (person.isAlive() && rest > .0001f && (xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f || ManualTraining.CanStudy(owner)))
@@ -96,6 +102,6 @@ public class BehXianCultivate : BehCityActor
         person.data.set(ContentActorDataKeys.CultivateDays, 0f);
         WorkClock.End(person);
         ActorActions.EndActivity(person, ActorActionId.Meditate);
-        return BehResult.Continue;
+        return step is BehaviourActionActor completed ? WorkClock.Prepared(person, completed) : BehResult.Continue;
     }
 }

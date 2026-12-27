@@ -28,6 +28,10 @@ CASES = {
     "practice_boundary": ("save",),
     "practice_proposal": ("terrain","manual"),
     "practice_pressure": ("terrain","manual"),
+    "town_capacity": ("save",),
+    "town_supply": ("save",),
+    "town_flow": ("save",),
+    "work_period": ("save",),
     "practice_work": ("save",),
     "practice_stress": ("save",),
     "practice_carry": ("terrain","manual"),
@@ -43,6 +47,8 @@ CASES = {
     "practice_horizon": ("terrain","manual"),
     "practice_retry": ("save",),
     "practice_cost": ("save",),
+    "price_month": ("save",),
+    "price_long": ("save",),
     "practice_goal": ("terrain","manual"),
     "practice_light": ("terrain","manual"),
     "practice_market": ("save",),
@@ -163,12 +169,15 @@ CASES = {
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
+        'price_month': 'practice_cost', 'price_long': 'practice_cost',
         'fate_depart': 'fate_leads',
         'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
     body = read(HERE / (base + '.script'))
+    if key in ('price_month', 'price_long'):
+        body = body.replace('const int horizon = 0;', f"const int horizon = {30 if key == 'price_month' else 60};")
     for flag, selected in (
         ('switchWorld', key == 'fate_depart'),
         ('study', key == 'sky_study'),

@@ -40,6 +40,14 @@ public class BehMagicMeditate : BehCityActor
             time = (magic.CurrLevel + 1)
                    * Randy.randomFloat(MagicSetting.MeditateSessionMinMonths, MagicSetting.MeditateSessionMaxMonths)
                    * TimeScales.DaysPerMonth;
+            time = Autonomy.DailyWork.Period(pObject).Limit(time);
+        }
+
+        if (Autonomy.TrainingPlan.Unsafe(pObject))
+        {
+            Autonomy.WorkClock.End(pObject);
+            ActorActions.EndActivity(pObject, ActorActionId.Meditate);
+            return BehResult.Stop;
         }
 
         if (time > 0)

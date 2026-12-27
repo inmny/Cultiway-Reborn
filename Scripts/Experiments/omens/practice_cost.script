@@ -14,6 +14,13 @@ CultibookAsset Book(CultivateMethodAsset m) {
 var a=Book(CultivateMethods.GrassWoodNourishing);
 var b=Book(CultivateMethods.MountainStabilization);
 actor.SetMainCultibook(a);actor.AddMainCultibookMastery(30);
+// 对照两版时显式固定未完成天数，保留普通未干预入口。
+const int horizon = 0;
+if(horizon>0){
+ double today=(double)T("GrowthOutlook").GetProperty("Today",F).GetValue(null);
+ actor.Base.data.set("cw.practice.stamp",(long)Math.Round(today*10000));
+ actor.Base.data.set("cw.practice.balance",(float)horizon);
+}
 var tile=actor.Base.current_tile;
 WorldWakanService.SetClean(tile.tile_id,500);
 var watch=new System.Diagnostics.Stopwatch();
@@ -44,4 +51,8 @@ double Batch(){evaluate(actor,books,scores);return scores.Sum(x=>(double)x);}
 var together=Cost("batch",Batch);
 for(int i=0;i<books.Length;i++) Check(Math.Abs(scores[i]-actor.EvaluateCultibookValue(books[i]))<.0001,"批量评价不一致 "+books[i].id);
 Check(actor.GetMainCultibook()==a&&WorldWakanService.GetClean(tile.tile_id)==500,"候选污染主修或预扣余额");
-return new{kinds,tile=tile.tile_id,costs,n,separate,together,scores};
+var methods=books.Select(x=>x.GetCultivateMethod()).ToArray();
+var targets=methods.Select(x=>CultivationEnvironmentService.ResolveSite(actor,x)?.tile_id??-1).ToArray();
+var info=Activator.CreateInstance(T("Autonomy.TrainingPlan"),F,null,new object[]{actor.Base,0,T("GrowthOutlook").GetMethod("Read",F).Invoke(null,new object[]{actor})},null);
+var actual=(float)Read(info,"Horizon");
+return new{horizon,actual,targets,kinds,tile=tile.tile_id,costs,n,separate,together,scores};

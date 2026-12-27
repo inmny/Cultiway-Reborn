@@ -48,6 +48,10 @@ public static class CultivationEnvironmentService
         private readonly Dictionary<CultibookAsset, float> fits = new();
         /// <summary>本次决策中原地基础吐纳的对照值。</summary>
         private PracticeQuote? original;
+        /// <summary>同一次决策内共用停留时长和修行条件，跨事务重新建立。</summary>
+        private float duration;
+        private PathSupport? support;
+        internal PathSupport SupportOfOwner => support ??= new PathSupport(Owner);
 
         /// <summary>非本地角色不借用主图地块。</summary>
         internal static Survey For(ActorExtend actor) =>
@@ -81,6 +85,9 @@ public static class CultivationEnvironmentService
             internal WorldTile Tile;
             internal float Days;
             internal int Checked, Allowed;
+            /// <summary>移动、危险及露天许可形成五位索引，不同规则只复用同类通行检查。</summary>
+            internal uint Examined, Usable;
+            internal byte Outside;
             internal PracticeQuote.Supply Supply;
         }
 
@@ -95,6 +102,7 @@ public static class CultivationEnvironmentService
             batch.residence = owner.sect?.data.ResidenceTileID ?? -1;
             batch.Radius = CultivationField.Radius(owner);
             batch.Outlook = GrowthOutlook.Read(owner);
+            batch.duration = owner.HasCultisys<Components.Xian>() ? PracticeQuote.Duration(owner, batch.Outlook) : 30;
             batch.excluded = WorkClock.Blocked(owner.Base, typeof(TrainingPlan), out int failed) == WorkClock.Hold.Route ? failed : -1;
             return batch;
         }
@@ -161,14 +169,22 @@ public static class CultivationEnvironmentService
         }
 
         /// <summary>按同一角色能力复用通行预估，最终仍由真实移动决定能否抵达。</summary>
-        private bool CanVisit(ref Point point, CultivationEnvironmentRule rule)
+        private bool CanVisit(ref Point point, CultivationEnvironmentRule rule, uint accessKey)
         {
+            if (rule != null)
+            {
+                if ((point.Examined & accessKey) == 0)
+                {
+                    point.Examined |= accessKey;
+                    if (CanUse(Owner, rule, point.Tile)) point.Usable |= accessKey;
+                }
+                return (point.Usable & accessKey) != 0;
+            }
             var tile = point.Tile;
-            if (rule == null)
-                return CanMeditateOutside(Owner.Base, tile) ||
-                    tile == home && Owner.Base.getHomeBuilding()?.current_tile == tile && !tile.isOnFire();
-            if (!CanUse(Owner, rule, tile)) return false;
-            return true;
+            if (point.Outside == 0)
+                point.Outside = (byte)(CanMeditateOutside(Owner.Base, tile) ||
+                    tile == home && Owner.Base.getHomeBuilding()?.current_tile == tile && !tile.isOnFire() ? 1 : 2);
+            return point.Outside == 1;
         }
 
         /// <summary>仅可能成为最佳位置时才核对精确通行代价。</summary>
@@ -193,18 +209,19 @@ public static class CultivationEnvironmentService
             var book = candidate ?? Owner.GetMainCultibook();
             int size = Collect(rule != null || book?.GetCultivateMethod()?.EnvironmentRule != null,
                 !survey && candidate == null, rule?.Resource, out int from);
-            var comparison = survey ? default : new PracticeQuote.Comparison(Owner, book, Radius, candidate == null, Outlook);
-            float stay = survey ? PracticeQuote.Duration(Owner, Outlook) : 0;
+            var comparison = survey ? default : new PracticeQuote.Comparison(Owner, book, Radius, candidate == null, Outlook, duration);
+            float stay = duration;
             int mask = rule == null ? 0 : (rule.WalkOnWater ? 1 : 0) | (rule.WalkOnBlocks ? 2 : 0) | (rule.WalkOnLava ? 4 : 0);
+            uint accessKey = 1u << (mask | (rule?.PreferOutdoors == true ? 8 : 0) | (rule?.AllowDamagingTerrain == true ? 16 : 0));
             WorldTile best = null;
             float bestScore = -1;
             quality = 0;
-            int inspected = 0;
+            int inspected = 0, priced = 0;
             for (int i = 0; i < size; i++)
             {
                 if (i >= common && i < from) { i = from - 1; continue; }
                 ref var point = ref points[i];
-                if (!CanVisit(ref point, rule)) continue;
+                if (!CanVisit(ref point, rule, accessKey)) continue;
                 inspected++;
                 var tile = point.Tile;
                 float preference = (tile == home ? 1.1f : 1f) * (tile.tile_id == residence ? 1.05f : 1f);
@@ -219,8 +236,9 @@ public static class CultivationEnvironmentService
                 else
                 {
                     if (!comparison.CanImprove(tile, ref point.Supply, point.Days,
-                            Math.Min(quality, bestScore / preference))) continue;
-                    var quote = comparison.Evaluate(tile, ref point.Supply, -1, point.Days);
+                            Math.Min(quality, bestScore / preference), out float multiplier)) continue;
+                    priced++;
+                    var quote = comparison.Evaluate(tile, ref point.Supply, -1, point.Days, multiplier);
                     if (quote.Method == null || candidate != null && quote.Book != candidate) continue;
                     if (quote.Score <= quality && quote.Score * preference <= bestScore) continue;
                     score = quote.Score / (1 + CultivationField.Pressure(tile,
@@ -236,6 +254,7 @@ public static class CultivationEnvironmentService
             if (Testing.SimulationLab.Active is { } lab)
             {
                 lab.Session.Add("survey.points", inspected);
+                lab.Session.Add("survey.priced", priced);
                 lab.Session.Add(candidate != null ? "survey.book" : survey ? "survey.source" : "survey.site");
             }
             return best;
@@ -252,6 +271,7 @@ public static class CultivationEnvironmentService
             peaks.Clear();
             common = 0;
             original = null;
+            support = null;
             home = null;
             Owner = null;
             ordinary = count = 0;

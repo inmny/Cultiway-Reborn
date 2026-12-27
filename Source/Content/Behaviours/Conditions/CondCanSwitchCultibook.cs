@@ -24,9 +24,11 @@ public class CondCanSwitchCultibook : BehaviourActorCondition
         bool reconsider = GrowthOutlook.Read(ae).Reconsider;
         if (!reconsider && ae.HasCultisys<Xian>() &&
             ae.GetCultisys<Xian>().wakan < ae.Base.stats[BaseStatses.MaxWakan.id] * .5f) return false;
+        if (!reconsider && ae.GetMainCultibookMastery() > 80f &&
+            new Core.FortuneSample(World.world.map_stats.life_dna, 0, pActor.id,
+                (long)(GrowthOutlook.Today / Core.WorldCalendar.ShiftDays), 0x535749, 0).Unit() >= .3) return false;
         var best = ae.SelectBestCultibookToSwitch();
         if (best == null) return false;
-        if (!reconsider && ae.GetMainCultibookMastery() > 80f && !Randy.randomChance(.3f)) return false;
         Autonomy.WorkClock.Propose(pActor, mainCultibook, best);
         return true;
     }

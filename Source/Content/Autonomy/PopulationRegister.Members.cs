@@ -187,6 +187,9 @@ internal static partial class PopulationRegister
 
         internal void ReleaseOwners(AttackType cause)
         {
+            var lab = Testing.SimulationLab.Active;
+            lab?.Flow("vital.dead.roll", People);
+            lab?.Flow("cause.roll." + cause, People);
             ArchiveLoss(this, cause);
             EndLinks(Units);
             if (Identity == null) return;

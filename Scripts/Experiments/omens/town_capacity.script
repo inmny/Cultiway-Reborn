@@ -1,0 +1,20 @@
+// 从同一份城市现场取快照。数值部分并发检查，不在工作线程读取人物或地块。
+await Load(@"__SAMPLE__");
+var type=T("Autonomy.PopulationRegister").GetNestedType("FamilyRoom",F);
+object Sample(int n,int roll,int beds,bool danger=false)=>Activator.CreateInstance(type,F,null,new object[]{n,roll,beds,danger},null);
+int Room(object o,int workers)=>(int)Call(o,"Room",workers);
+bool Ledger(object o,int limit,uint pick)=>(bool)Call(o,"OnLedger",limit,pick);
+var ready=Sample(32,40,90);
+Check(Room(ready,50)==18&&Room(ready,10)==5&&Room(ready,1)==0,"床位或工人数量");
+Check(Room(Sample(32,40,90,true),100)==0&&Room(Sample(32,40,67),8)==0,"危险或无房");
+Check(!Ledger(Sample(3,0,50),40,0)&&Ledger(ready,50,1)&&!Ledger(ready,50,uint.MaxValue),"未满员家庭分流");
+Check(!Ledger(Sample(50,0,50),30,2)&&Ledger(Sample(60,0,70),50,2),"满员处理");
+int[] amounts=new int[1024];
+Parallel.For(0,amounts.Length,i=>amounts[i]=Room(ready,i));
+Check(amounts.Select((x,i)=>x==Math.Min(18,i/2)).All(x=>x),"并行结果");
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject());
+using(var session=lab.Session){
+ var s=new Dictionary<string,double>();session.Census(s);
+ Check(s["town.housing"]>=s["town.room"]&&s["town.food"]>=0,"城市清点");
+ return new{n=amounts.Length,beds=s["town.housing"],room=s["town.room"],food=s["town.food"]};
+}

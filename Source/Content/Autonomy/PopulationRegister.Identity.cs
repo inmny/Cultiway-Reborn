@@ -208,6 +208,7 @@ internal static partial class PopulationRegister
         admitted++;
         RestorePerson(member, person, restored);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
+        Testing.SimulationLab.Active?.Flow("vital.entered");
         return member;
     }
 

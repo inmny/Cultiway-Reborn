@@ -393,3 +393,9 @@ decision 统计当前主修与基础比较的第一轮选择，后续兼修和�
 用 [阶段表和口径](../../Doc/规划/机缘道统/活动预约与稀有资源.md) 对照 omens/verify.py 注册的 practice_boundary、practice_booking、practice_demand、practice_work、practice_hint、practice_source、practice_carry 和 practice_stress 等实机用例。依赖初始存档的用例使用同一个四城七人样本。practice_beds 先在同一独立游戏里运行 Scripts/WorldSaveTests/runtime/verify_subworld_observation.script，读取它留下的迁驻样本。
 
 百年结果按种子、条件序号、版本存放。pre 和 post 必须配对，mid 和 opt 是两次冻结的独立样本。运行 `python3 Scripts/Experiments/omens/compare_training.py <数据根目录>` 检查开局、时长、模拟步数、工日、途径、回执和随身收支，输出按日历、功法和阶段的汇总。activity.due 为复查次数，同一个人能进入多次。activity.accept 包含其他工种。只有同人、同一份工作后续的开工、到场、首收才计入 activity.depart、activity.arrive、activity.first。旧版没有观察的字段应标为未采集。
+
+### 文明供养与活动分配
+
+[分批记录和口径](../../Doc/规划/机缘道统/文明供养与活动分配.md)。town_flow、town_capacity、town_supply、work_period 分别检查人口流量、承接余量、城市库存和替班。price_month 与 price_long 固定 30 天和 60 天，分别运行三次，各取七组每组 256 次。两侧比较前检查返回的 actual、targets 和 scores。practice_stress 含五种干预场，独立于长期样本。
+
+沿用 compare_training.py，在 pre、post 同级可以放 civil 和 shift。前 30 年按最近一次年度样本划分，实际时刻保存在 townHistory。全程合计时只加现场出生和城册出生。移民来自 City.increaseMigrants，居民归还、恢复和不计死的退出单列。旧样本没有回执时留空。别从人口净变动倒推出自发生育。

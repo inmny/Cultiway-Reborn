@@ -25,6 +25,7 @@ internal sealed class WorkClock
         var ai = actor.ai;
         if (ai?.task == null || ai.action != completed || actor.is_moving || actor.timer_action > 0 ||
             ai.action_index < 0 || ai.action_index + 1 >= ai.task.list.Count) return BehResult.Continue;
+        Testing.SimulationLab.Active?.Session.Add("activity.inline");
         ai.action_index++;
         return BehResult.ImmediateRun;
     }
@@ -243,6 +244,24 @@ internal sealed class WorkClock
     }
 }
 
+/// <summary>同一份工作里的可选改派。条件不成立立即进入下一步，改派成功沿用原有换工语义。</summary>
+internal sealed class OptionalPreparation(BehaviourActorCondition condition, BehaviourActionActor change)
+    : BehaviourActionActor
+{
+    public override BehResult execute(Actor actor)
+    {
+        if (!condition.check(actor))
+        {
+            Testing.SimulationLab.Active?.Session.Add("activity.pass");
+            return WorkClock.Prepared(actor, this);
+        }
+        var result = change.execute(actor);
+        if (result != BehResult.Continue) return result;
+        actor.endJob();
+        return BehResult.Stop;
+    }
+}
+
 /// <summary>按在岗天数等待。月长可以在动作途中改变。</summary>
 internal sealed class CalendarWait : BehaviourActionActor
 {
@@ -329,7 +348,7 @@ internal sealed class WorkshopTime(string kind, float days, ActorActionId postur
         if (remaining <= 0)
         {
             WorkClock.End(actor);
-            return BehResult.Continue;
+            return WorkClock.Prepared(actor, this);
         }
         actor.timer_action = WorkClock.Wake(remaining / rate, 2, remaining, rate);
         ActorActions.Play(actor, posture, ActorActionSource.Activity, duration: actor.timer_action + .1f);

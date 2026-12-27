@@ -78,6 +78,29 @@ public sealed partial class SimulationLab
         }
     }
 
+    /// <summary>只随实验存活的累计流量。按样本相减即可还原每段的出生、死亡和交接。</summary>
+    private readonly Dictionary<string, double> flows = new();
+
+    /// <summary>按事件的实际人数记一次，批量交割不展开个人。</summary>
+    internal void Flow(string key, int count = 1)
+    {
+        if (count <= 0) return;
+        flows.TryGetValue(key, out double prior);
+        flows[key] = prior + count;
+        Session.Add(key, count);
+    }
+
+    /// <summary>现场退场可能仅是销毁替身或切层，只有原版计死才进入死亡账。</summary>
+    internal void Departed(Actor actor, bool died, AttackType cause)
+    {
+        if (!actor.asset.civ) return;
+        if (!died) { Flow("vital.exit"); return; }
+        Flow("vital.dead.native");
+        Flow("cause.native." + cause);
+        if (actor.isBaby()) Flow("vital.dead.child");
+        if (actor.TryReadExtend(out var owner) && owner.HasCultisys<Xian>()) Flow("vital.dead.student");
+    }
+
     private void Detach()
     {
         Active = null;
@@ -133,6 +156,7 @@ public sealed partial class SimulationLab
             state.TryGetValue(key, out double count);
             state[key] = count + 1;
         }
+        foreach (var flow in flows) state[flow.Key] = flow.Value;
         int ready = 0;
         sects.Clear();
         living.Clear();
@@ -145,6 +169,7 @@ public sealed partial class SimulationLab
         long grouped = Autonomy.PopulationRegister.DisplacedCount() + Autonomy.PopulationRegister.DomainCount(), named = 0;
         foreach (City place in World.world.cities.list)
         {
+            if (track) Autonomy.PopulationRegister.Observe(place, state);
             grouped += Autonomy.PopulationRegister.Count(place);
             named += Autonomy.PopulationRegister.Independent(place);
         }
@@ -162,6 +187,16 @@ public sealed partial class SimulationLab
                 continue;
             }
             Count("population");
+            if (track)
+            {
+                if (actor.isBaby()) Count("census.children");
+                else if (actor.isWarrior()) Count("census.soldiers");
+                else Count("census.adults");
+                if (actor.ai.task == null) Count("census.between");
+                else if (actor.is_moving) Count("census.travel");
+                else if (actor.timer_action > 0) Count("census.wait");
+                else Count("census.working");
+            }
             if (actor.needsFood() && actor.isStarving()) Count("hungry");
             if (!actor.TryGetExtend(out var owner)) continue;
             if (owner.sect != null)

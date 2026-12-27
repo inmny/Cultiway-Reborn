@@ -63,7 +63,10 @@ internal readonly struct PracticeQuote
     /// <summary>不访问人物与地图的数值部分。时间以标准月为单位。</summary>
     internal static float Demand(float available, float price, float rate, float months) =>
         available > 0 && price > 0 && rate > 0 && months > 0 ?
-            (float)Math.Log10(1d + available / price) * rate * months * 6 : 0;
+            Concentration(available / price) * rate * months * 6 : 0;
+
+    /// <summary>保留计费原有的浮点运算顺序，比较多本时只复用取对数这一项。</summary>
+    private static float Concentration(float value) => value > 0 ? (float)Math.Log10(1d + value) : 0;
 
     /// <summary>只比较这一段能真正支撑的日均价值。有限库存不按月复制，路程只付一次。</summary>
     internal static float Value(float available, float price, float monthly, float days, float travel, float risk)
@@ -93,7 +96,7 @@ internal readonly struct PracticeQuote
     /// <summary>估算来源能支持的时间，库存不同才允许把余时交给本地基础法。</summary>
     private PracticeQuote(WorldTile tile, CultivateMethodAsset method, CultivationEfficiencyResult efficiency,
         float travel, float stay, CultibookAsset book, float benefit, float balance, float price,
-        CultivationResourceAsset source, in PracticeQuote fallback)
+        CultivationResourceAsset source, in PracticeQuote fallback, float knownConcentration = -1)
     {
         Book = book;
         Method = method;
@@ -102,7 +105,9 @@ internal readonly struct PracticeQuote
         Price = price;
         Source = source;
         bool concentrated = method.EnvironmentRule?.Concentration > 0 && source == method.EnvironmentRule.Resource;
-        Yield = Flow(balance, price, efficiency.FinalMultiplier, 1, concentrated);
+        Yield = knownConcentration >= 0 && price == 1
+            ? knownConcentration * Math.Max(0, efficiency.FinalMultiplier) * 6
+            : Flow(balance, price, efficiency.FinalMultiplier, 1, concentrated);
         float risk = tile.isOnFire() || tile.Type.damage_units ? .5f : 0;
         FirstDays = stay;
         Score = Value(balance, price, Yield, stay, travel, risk) * (1 + benefit);
@@ -136,6 +141,10 @@ internal readonly struct PracticeQuote
     {
         private CultivationResourceAsset first, next;
         private float a, b;
+        /// <summary>同一站位的基础流量只求一次对数。不同价格仍按实际兑换率另算。</summary>
+        private float cleanRate;
+        internal float CleanLog(float stock) => cleanRate > 0 ? cleanRate :
+            cleanRate = Concentration(stock);
         private System.Collections.Generic.Dictionary<CultivationResourceAsset, float> extra;
 
         /// <summary>仅复用原始库存，报价、负荷和实际提款属于不同步骤。</summary>
@@ -163,6 +172,10 @@ internal readonly struct PracticeQuote
         private readonly int radius;
         /// <summary>在决定是否出发时按实际计划摊销旅时。</summary>
         private readonly float stay;
+        /// <summary>本轮报价共享一个日历瞬间。</summary>
+        private readonly double at;
+        /// <summary>同源时每单位库存、每单位基础流量能带来的最大分数。</summary>
+        private readonly float stockWeight, rateLimit;
         /// <summary>不用特殊途径时的基础效率。</summary>
         private readonly CultivationEfficiencyResult basic;
         /// <summary>本人正在比较的主修。</summary>
@@ -171,7 +184,7 @@ internal readonly struct PracticeQuote
         private readonly Route[] aids;
 
         /// <summary>只对已启用的途径读取一次灵根、负荷、掌握与寿命压力。</summary>
-        internal Comparison(ActorExtend person, CultibookAsset book, int reach, bool companions, GrowthOutlook? forecast = null)
+        internal Comparison(ActorExtend person, CultibookAsset book, int reach, bool companions, GrowthOutlook? forecast = null, float duration = 0)
         {
             this = default;
             owner = person;
@@ -179,10 +192,15 @@ internal readonly struct PracticeQuote
             var method = book?.GetCultivateMethod() ?? CultivateMethods.Standard;
             basic = CultivationEfficiencyResolver.AtRate(owner, null, method == CultivateMethods.Standard ? 1 : .88f, book);
             var outlook = forecast ?? GrowthOutlook.Read(person);
-            stay = person.HasCultisys<Xian>() ? Duration(person, outlook) : 30;
+            at = WorldCalendar.Today;
+            stay = duration > 0 ? duration : person.HasCultisys<Xian>() ? Duration(person, outlook) : 30;
+            stockWeight = 1;
+            rateLimit = basic.FinalMultiplier;
             if (book == null) return;
             bool urgent = outlook.Urgent;
             main = new Route(person, book, 1, urgent);
+            stockWeight = main.StockWeight;
+            rateLimit = Math.Max(rateLimit, main.RateLimit);
             if (!companions || !person.TryGetComponent(out ActorCultibookState state) ||
                 state.Notes?.Aids is not { Length: > 0 } ids || state.MainCultibook != book ||
                 !person.HasCultisys<Xian>()) return;
@@ -199,11 +217,19 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>只在同一来源、没有其他辅本时按无损全取的上限剪枝。</summary>
-        internal bool CanImprove(WorldTile tile, ref Supply supply, float travel, float threshold)
+        internal bool CanImprove(WorldTile tile, ref Supply supply, float travel, float threshold, out float multiplier)
         {
-            if (threshold <= 0 || aids != null || !float.IsFinite(main.StockWeight)) return true;
+            multiplier = -1;
+            if (threshold <= 0 || aids != null || !float.IsFinite(stockWeight)) return true;
             float amount = supply.Read(owner, tile, radius, CultivationResources.WorldWakan);
-            return 30 * amount * main.StockWeight >= (stay + travel) * threshold * .99999f;
+            float minimum = (stay + travel) * threshold * .99999f;
+            if (30 * amount * stockWeight < minimum) return false;
+            if (!float.IsFinite(rateLimit)) return true;
+            float flow = supply.CleanLog(amount) * 6 * stay;
+            if (flow * rateLimit < minimum) return false;
+            // 同源时再用当前地貌收紧上限。只有可能胜出的脚点才构造完整报价。
+            if (flow * basic.FinalMultiplier >= minimum) return true;
+            return flow * main.PreviewRate(owner, tile, amount, at, out multiplier) >= minimum;
         }
 
         /// <summary>资源用尽后的余时只读一次当前净灵，仍采用该主修对应的回退效率。</summary>
@@ -223,17 +249,18 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>只复用同一地块的取样，实际执行时从空缓存开始。</summary>
-        internal PracticeQuote Evaluate(WorldTile tile, ref Supply supply, float days, float travel)
+        internal PracticeQuote Evaluate(WorldTile tile, ref Supply supply, float days, float travel, float multiplier = -1)
         {
             // 同一格只估一次路程。实际结算已在场，既不读移动任务也不增加时间。
             float span = days < 0 ? stay : Math.Max(.001f, days);
             var source = CultivationResources.WorldWakan;
+            float stock = supply.Read(owner, tile, radius, source);
             var plain = new PracticeQuote(tile, CultivateMethods.Standard, basic, travel, span, null, 0,
-                supply.Read(owner, tile, radius, source), 1, source, default);
+                stock, 1, source, default, supply.CleanLog(stock));
             var best = plain;
-            main.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span);
+            main.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at, multiplier);
             if (aids != null)
-                foreach (var aid in aids) aid.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span);
+                foreach (var aid in aids) aid.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at);
             return best;
         }
     }
@@ -249,6 +276,8 @@ internal readonly struct PracticeQuote
         private readonly CultivationEfficiencyResult aptitude;
         /// <summary>实得折算及仅供择地的精进价值。</summary>
         private readonly float fraction, benefit, mastery, load;
+        /// <summary>同一份询价使用同一日月相位。每个脚点另查实际的天象覆盖。</summary>
+        private readonly float? light;
 
         /// <summary>冻结个人一侧的常量，跳过不能主动行功的方式。</summary>
         internal Route(ActorExtend owner, CultibookAsset volume, float share, bool urgent)
@@ -260,6 +289,8 @@ internal readonly struct PracticeQuote
             book = volume;
             method = selected;
             fraction = share;
+            if (selected.EnvironmentRule is { Light: not 0 } rule)
+                light = CultivationEnvironmentRule.Illumination(rule.Light, WorldCalendar.Today + 5, 5);
             aptitude = CultivationEfficiencyResolver.AtRate(owner, book, 1);
             float known = share != 1 ? owner.GetMaster(book) : owner.GetMainCultibook() == volume
                 ? owner.GetMainCultibookMastery() : ActorExtendTools.TransferMastery(owner.GetMaster(book));
@@ -272,28 +303,44 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>同源路线即使零损耗，也不能超过实际库存。不同来源仍逐项询价。</summary>
-        internal float StockWeight => method?.EnvironmentRule?.Resource is { } resource &&
-            resource != CultivationResources.WorldWakan ? float.PositiveInfinity : Math.Max(1, 1 + benefit);
+        internal float StockWeight => method?.EnvironmentRule is { } rule &&
+            (rule.Resource != null && rule.Resource != CultivationResources.WorldWakan ||
+             rule.ResourcePerWakan < 1 || rule.Reserve != null) ? float.PositiveInfinity : Math.Max(1, 1 + benefit);
+
+        /// <summary>对数取用上界与库存上界可以分别排除劣选，不用任何书名或地形名单。</summary>
+        internal float RateLimit => aptitude.FinalMultiplier * (method?.EnvironmentRule?.UpperRate ?? 1) * StockWeight;
+
+        /// <summary>限于固定单价、无储备的单一来源，复用相同的地貌与倍率规则。</summary>
+        internal float PreviewRate(ActorExtend owner, WorldTile tile, float stock, double at, out float multiplier)
+        {
+            var rule = method?.EnvironmentRule;
+            multiplier = -1;
+            if (rule == null) return RateLimit;
+            if (!CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile)) return 0;
+            multiplier = rule.MultiplierAt(owner, tile, rule.AtStock(owner, tile, stock, true, at));
+            return aptitude.FinalMultiplier * multiplier * StockWeight;
+        }
 
         /// <summary>只读取当前落点的环境和可用余额，保留最合适的途径。</summary>
-        internal void Select(ref PracticeQuote best, in PracticeQuote plain, ActorExtend owner, WorldTile tile, int radius, ref Supply supply, float days, float travel, float span)
+        internal void Select(ref PracticeQuote best, in PracticeQuote plain, ActorExtend owner, WorldTile tile, int radius, ref Supply supply, float days, float travel, float span, double at, float multiplier = -1)
         {
             if (method == null) return;
             var rule = method.EnvironmentRule;
             bool trace = days > 0 && fraction == 1 && Testing.SimulationLab.Active != null && rule != null;
-            if (rule != null && !CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile))
+            if (multiplier < 0 && rule != null && !CultivationEnvironmentService.IsCandidateUsable(owner, rule, tile))
             {
                 if (trace) Testing.SimulationLab.Active.Session.Add("decision.terrain." + method.id, days);
                 return;
             }
             var pool = rule?.Resource ?? CultivationResources.WorldWakan;
             float balance = CultivationField.Expected(pool, supply.Read(owner, tile, radius, pool), travel);
-            float quality = rule?.AtStock(owner, tile, balance, days < 0) ?? 0;
-            float rate = rule?.MultiplierAt(owner, tile, quality, days) ?? 1;
+            float quality = multiplier >= 0 ? 0 : rule?.AtStock(owner, tile, balance, days < 0, at) ?? 0;
+            float rate = multiplier >= 0 ? multiplier : rule?.MultiplierAt(owner, tile, quality, days, light) ?? 1;
             var efficiency = new CultivationEfficiencyResult(aptitude.Intensity, aptitude.Purity,
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);
             var value = new PracticeQuote(tile, method, efficiency, travel, span, book, benefit, balance,
-                rule?.Price(quality, mastery, load) ?? 1, pool, in plain);
+                rule?.Price(quality, mastery, load) ?? 1, pool, in plain,
+                pool == plain.Source && balance == plain.Stock ? supply.CleanLog(balance) : -1);
             // 短差只估一次净入袋折算值，扣除采集工时和去程。真正到场重新检查。
             if (days < 0 && rule?.GatherPerDay > 0 && !tile.isOnFire() && !tile.Type.damage_units)
             {

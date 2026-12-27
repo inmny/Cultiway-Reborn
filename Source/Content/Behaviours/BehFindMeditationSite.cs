@@ -37,6 +37,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
         actor.beh_building_target = home;
         actor.beh_tile_target = home.current_tile;
         Core.Testing.ExperimentSession.Current?.Add("site.home");
+        if (actor.current_tile == home.current_tile) return WorkClock.Prepared(actor, this);
         return actor.goTo(home.current_tile) == ExecuteEvent.False ? BehResult.Stop : BehResult.Continue;
     }
 }

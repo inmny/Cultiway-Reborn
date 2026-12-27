@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Cultiway.Core;
 using Cultiway.Content.Libraries;
 
@@ -10,10 +9,17 @@ namespace Cultiway.Content;
 internal static partial class CultivationField
 {
     /// <summary>只跟随活分区存活；每个八格见方的分区最多留一份地表摘要。</summary>
-    private static ConditionalWeakTable<TileZone, Survey> Surveys = new();
+    private static readonly Dictionary<TileZone, Survey> Surveys = new();
+
+    /// <summary>主图在重建和换图时统一清理。一次查找取得同一分区的资料。</summary>
+    private static Survey Region(TileZone zone)
+    {
+        if (!Surveys.TryGetValue(zone, out var record)) Surveys.Add(zone, record = new Survey());
+        return record;
+    }
 
     /// <summary>重建主图时原版可能复用分区对象，旧的取用压力随地图一起释放。</summary>
-    internal static void ClearSites() => Surveys = new();
+    internal static void ClearSites() => Surveys.Clear();
 
     /// <summary>地表通知只标脏，不在原版建图和火焰传播时扫描。</summary>
     internal static void Invalidate(TileZone zone)
@@ -39,7 +45,7 @@ internal static partial class CultivationField
     {
         if (source?.Local == null || amount < source.Signal || World.world?.tiles_list is not { } cells ||
             (uint)tile >= (uint)cells.Length || cells[tile]?.zone is not { } zone) return;
-        var record = Surveys.GetValue(zone, static _ => new Survey());
+        var record = Region(zone);
         record.Notice(source, cells[tile]);
         Core.Testing.ExperimentSession.Current?.Add("ecology.notice");
         record.Until = 0;
@@ -57,18 +63,17 @@ internal static partial class CultivationField
     }
 
     /// <summary>同班次勘察共用局部地貌，不缓存余额、天气、人物和各类正式交割。</summary>
-    internal static float Preview(WorldTile tile, SiteAspect part)
+    internal static float Preview(WorldTile tile, SiteAspect part, double today)
     {
         if (tile.zone == null) return Quality(tile, part);
-        var sample = Surveys.GetValue(tile.zone, static _ => new Survey());
-        double today = WorldCalendar.Today;
+        var sample = Region(tile.zone);
         var values = sample.Values ??= new();
         if (today >= sample.Expires || today < sample.Expires - WorldCalendar.ShiftDays)
         {
             values.Clear();
             sample.Expires = today + WorldCalendar.ShiftDays;
         }
-        var key = (tile.tile_id, part);
+        long key = ((long)tile.tile_id << 8) | (byte)part;
         if (values.TryGetValue(key, out var read)) return read;
         float value = Quality(tile, part);
         if (values.Count < 128) values.Add(key, value);
@@ -79,7 +84,7 @@ internal static partial class CultivationField
     internal static void Draw(WorldTile tile, CultivationResourceAsset resource, float amount)
     {
         if (tile?.zone == null || amount <= 0) return;
-        var survey = Surveys.GetValue(tile.zone, static _ => new Survey());
+        var survey = Region(tile.zone);
         double now = WorldCalendar.Today;
         survey.Usage[resource] = (survey.Load(resource, now) + amount, now);
     }
@@ -95,7 +100,7 @@ internal static partial class CultivationField
         /// <summary>下一次重新采样的日历日。</summary>
         internal double Until;
         /// <summary>每个用过的分区最多保留 128 项，过期后复用存储。</summary>
-        internal Dictionary<(int, SiteAspect), float> Values;
+        internal Dictionary<long, float> Values;
         internal double Expires;
         /// <summary>区域内的地表代表点及浊气集中点。</summary>
         internal readonly List<WorldTile> Sites = new();
@@ -161,7 +166,7 @@ internal static partial class CultivationField
         void Visit(TileZone part)
         {
             if (part?.centerTile == null) return;
-            var survey = Surveys.GetValue(part, static _ => new Survey());
+            var survey = Region(part);
             survey.Refresh(part, day);
             foreach (var site in survey.Sites) inspect(site);
             if (peak != null)
