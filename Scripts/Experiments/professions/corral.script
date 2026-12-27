@@ -1,0 +1,61 @@
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+        var city=cities.OrderBy(c=>c.getTile().x).First(c=>c.getTile().x>14 && c.getTile().x<114);
+        DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+        var probes=map.tiles_list.Where(t=>t.zone_city==city && !t.hasBuilding() && t.Type.ground)
+            .OrderByDescending(t=>Math.Abs(t.x-city.getTile().x)).ToList();
+        if(city.getRandomStockpile()==null)
+        {
+            var store=map.buildings.addBuilding("stockpile",probes.Last(),pCheckForBuild:false);
+            map.buildings.checkContainer();await Play(2);
+            Check(city.getRandomStockpile()!=null,"样本仓库");
+        }
+        bool Room(WorldTile t)
+        {
+            for(int b=0;b<5;b++)for(int q=-5;q<5;q++)
+            {
+                var spot=map.GetTile(t.x+q,t.y+b);
+                if(spot?.zone?.city!=city || spot.building?.asset.id=="stockpile")return false;
+            }
+            return true;
+        }
+        var tile=probes.FirstOrDefault(t=>t.x>11&&t.x<116&&t.y>9&&t.y<114&&Room(t));
+        Check(tile!=null,"缺少原版地块 "+probes.Count);
+        for(int j=-4;j<11;j++)for(int i=-6;i<6;i++)
+        {
+            var patch=Tile(tile.x+i,tile.y+j);
+            if(patch.building?.asset.id=="stockpile") continue;
+            if(patch.building!=null && (j<6 || patch.building.asset.flora))patch.building.removeBuildingFinal();
+            patch.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+        }
+        Check((bool)Invoke("Pasture","Site",city,tile),"选址不合格");
+        int x=tile.x,y=tile.y;
+        for(int j=0;j<4;j++)for(int i=6;i<9;i++)
+        {
+            var bank=Tile(x+i,y+j);
+            if(bank.building==null && i+j!=6)bank.setTileTypes(TileLibrary.shallow_waters,null);
+        }
+        ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+        foreach(string kind in new[]{"wood","stone","wheat","berries","herbs"})city.addResourcesToRandomStockpile(kind,32);
+        int timber=city.getResourcesAmount("wood");
+        Clean();Aim(x+.5f,y+3.5f,7.35f);await Frames(7);__CAPTURE__
+        Mark("水草与仓储","预置水源和城市库存 · 原版地块与可用木石共同决定选址");
+        await Hold(1.25);
+        var barn=(Building)Invoke("Pasture","Build",city,tile);
+        Check(barn!=null,"造场 "+timber+" "+city.getResourcesAmount("stone")+" "+Invoke("Pasture","Water",city,tile));
+        map.buildings.checkContainer();
+        Mark("建成牧场","实际消耗 "+(timber-city.getResourcesAmount("wood"))+" 木、4 石 · 手绘建筑跟随王国颜色");
+        await Watch(1.7,3.5f,7.35f);
+        Check(barn.isNormal(),"未完成施工");
+        var formation=VillageMilitaryService.Get(city);
+        formation.NextUpdate=map.getCurWorldTime()+100;
+        ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+        async Task Watch(double seconds,float height,float zoom)
+        {
+            double end=map.getCurWorldTime()+seconds;
+            Config.paused=false;
+            await Game.WaitUntil(()=>{Aim(x+.5f,y+height,zoom);return map.getCurWorldTime()>=end;},1800);
+            Config.paused=true;
+        }

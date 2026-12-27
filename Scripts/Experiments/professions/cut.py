@@ -12,7 +12,8 @@ scenes = {
     "convergence": ("洞天合术", [(0, .94)]),
     "company": ("混编小队", [(0, .78)], 1),
     "front": ("领域交锋", [(0, 1)]),
-    "pasture": ("坐骑与军需", [(0, .80), (2, .69), (6, .58)]),
+    "pasture": ("牧场与军需", [(0, .92), (2, 1)]),
+    "mixed": ("牛马同栏", [(0, .92), (2, 1)]),
     "theory": ("两部作品", [(0, .84), (7, .90)]),
     "flow": ("运气与凝形", [(0, .68), (3, 1), (6, .78)]),
     "wings": ("化翼", [(0, 1)], 0),
@@ -196,6 +197,9 @@ if __name__ == "__main__":
             ("08-牧场选育与调拨", "pasture"),
         ]
         collection = "魔法与骑士-合术军团与牧场实机合集"
+    if "--pasture" in sys.argv[3:]:
+        groups = [("牛马同栏", "mixed"), ("出生与领用", "pasture")]
+        collection = "牧场与牲畜-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

@@ -89,6 +89,7 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         Pasture.build_place_batch = false;
         Pasture.group = "cw.pasture";
         Pasture.can_be_living_house = false;
+        Visuals.BuildingGround.Register(Pasture, "cultiway/buildings/pasture/ground");
         SetupTeleportArray();
         SetupNaturalGates();
         SetupSectBuildings();

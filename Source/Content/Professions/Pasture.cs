@@ -17,11 +17,10 @@ using UnityEngine;
 namespace Cultiway.Content;
 
 /// <summary>村庄轮转时只查询场地周围的实体，不再复制一份马匹库存。登记的原主、子代和预订人随人物保存。</summary>
-internal static class Pasture
+internal static partial class Pasture
 {
     private const string Home = "cw.pasture.home", Claim = "cw.pasture.receiver", Until = "cw.pasture.until";
     private const string Month = "cw.pasture.month", Raised = "cw.pasture.raised";
-    internal const int Capacity = 8;
 
     /// <summary>建筑只占自己的陆地，保护道路、房屋和农田。</summary>
     internal static bool Site(City city, WorldTile tile)
@@ -78,10 +77,11 @@ internal static class Pasture
             animal.subspecies == null || SpiritBond.Bound(animal) || RidingSystem.Carrying(animal.id) ||
             barn.current_tile.zone?.city is not { } city || city.kingdom.isEnemy(animal.kingdom)) return false;
         animal.data.get(Home, out long previous, 0L);
-        if (previous == barn.id) return true;
-        if (previous > 0 && World.world.buildings.get(previous)?.isNormal() == true) return false;
-        if (Herd(barn).Count >= Capacity) return false;
-        animal.data.set(Home, barn.id);
+        if (previous > 0 && previous != barn.id && World.world.buildings.get(previous)?.isNormal() == true) return false;
+        if (!animal.current_tile.isSameIsland(barn.current_tile)) return false;
+        int index = Slot(barn, animal);
+        if (index < 0) return false;
+        if (previous != barn.id || Occupant(barn, index) != animal) Lodge(barn, animal, index);
         return true;
     }
 
@@ -91,10 +91,6 @@ internal static class Pasture
         a.data.get(Home, out long building, 0L);
         return building == barn.id;
     }
-
-    private static List<Actor> Herd(Building barn) =>
-        CombatTargeting.CandidateChunks(barn.current_tile.posV, 12).Take(192)
-            .Where(a => Resident(barn, a) && Near(barn, a)).Distinct().OrderBy(a => a.id).Take(Capacity).ToList();
 
     /// <summary>每轮使用一份城仓饲料，食草兽可用收割的小麦。缺料时不推进选育和训练。</summary>
     private static bool Feed(City city, Actor animal)
@@ -124,7 +120,9 @@ internal static class Pasture
             !hand.hasEnoughStamina(2) || !Water(city, barn.current_tile)) return null;
         var herd = Herd(barn);
         if (herd.Count >= Capacity) return null;
-        var parents = herd.Where(Parent).OrderByDescending(Score).ToArray();
+        int index = Slot(barn, null);
+        if (index < 0) return null;
+        var parents = herd.Where(a => Inside(barn, a) && Near(barn, a) && Parent(a)).OrderByDescending(Score).ToArray();
         foreach (var a in parents)
             foreach (var b in parents)
             {
@@ -138,9 +136,11 @@ internal static class Pasture
                 b.birthEvent();
                 BabyHelper.babyMakingStart(a);
                 BabyHelper.babyMakingStart(b);
-                var child = BabyMaker.makeBaby(a, b, pAddToFamily: true);
+                var child = BabyMaker.makeBaby(a, b, pTile: Place(barn, index), pAddToFamily: true);
                 child.justBorn();
-                child.data.set(Home, barn.id);
+                // 原版出生会把幼体向邻格抛出。保留原地落下的动作，避免出生时越过围栏。
+                if (child.under_forces) child.velocity = new Vector3(0, 0, child.velocity.z);
+                Lodge(barn, child, index);
                 a.subspecies.counterReproduction();
                 return child;
             }
@@ -151,7 +151,7 @@ internal static class Pasture
     internal static bool Tend(Building barn, Actor hand, Actor animal)
     {
         if (barn?.asset != Buildings.Pasture || !barn.isNormal() || !Near(barn, hand) || !Near(barn, animal) ||
-            !Resident(barn, animal) || barn.current_tile.zone?.city is not { } city || city != hand.city ||
+            !Resident(barn, animal) || !Inside(barn, animal) || barn.current_tile.zone?.city is not { } city || city != hand.city ||
             !hand.isAdult() || !hand.hasEnoughStamina(2) || !Water(city, barn.current_tile)) return false;
         animal.data.get(Raised, out float last, -100f);
         double now = World.world.getCurWorldTime();
@@ -186,13 +186,12 @@ internal static class Pasture
             float due = (float)World.world.getCurWorldTime() + 12;
             animal.data.set(Until, due);
             rider.city.data.set("cw.pasture.pending", due);
-            animal.goTo(rider.current_tile);
+            Core.Pathfinding.PathFinder.Instance.Cancel(animal);
+            animal.stopMovement();
             return false;
         }
-        if ((animal.current_position - rider.current_position).sqrMagnitude > 4 || !SpiritBond.TryBind(rider, animal)) return false;
-        animal.data.set(Home, 0L);
-        animal.data.set(Claim, 0L);
-        animal.data.set(Until, 0f);
+        if (Inside(barn, animal) || animal.current_tile == barn.current_tile || (animal.current_position - rider.current_position).sqrMagnitude > 4 || !SpiritBond.TryBind(rider, animal)) return false;
+        Leave(animal);
         return true;
     }
 

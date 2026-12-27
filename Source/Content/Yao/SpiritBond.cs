@@ -92,7 +92,7 @@ internal static class SpiritBond
         CombatTargeting.ForEachActor(keeper, keeper.current_position, 6, CombatTargeting.TargetDisposition.Any, candidate =>
         {
             if (!Present(candidate) || candidate.has_attack_target || candidate.city != null || !PackAnimal(candidate) ||
-                Bound(candidate) || candidate.TryGetExtend(out var pet) && pet.HasCultisys<Yao>() ||
+                Pasture.HomeOf(candidate) > 0 || Bound(candidate) || candidate.TryGetExtend(out var pet) && pet.HasCultisys<Yao>() ||
                 SkillTargetRelationResolver.HasHostileRelation(keeper, candidate) ||
                 SkillTargetRelationResolver.HasHostileRelation(candidate, keeper)) return;
             float square = (candidate.current_position - keeper.current_position).sqrMagnitude;

@@ -1,0 +1,29 @@
+    //__PASTURE__
+        var herd=new List<Actor>();
+        for(int i=0;i<9;i++)
+        {
+            var a=Person("住客",x-4+i,y-2,"cow");
+            a.setKingdom(city.kingdom);Rank(a,-1,-1);a.setNutrition(1000);
+            Check((bool)Invoke("Pasture","Admit",barn,a)==(i<8),"容量 "+i);
+            if(i<8)herd.Add(a);
+        }
+        Check(((IList)Invoke("Pasture","Herd",barn)).Count==8,"重复占用");
+        var ids=herd.Select(a=>a.id).ToArray();
+        var siteId=barn.id;
+        await Play(6.5);
+        Check(herd.All(a=>(bool)Invoke("Pasture","Inside",barn,a)),"尚未到场 "+string.Join(" ",herd.Select(a=>(a.current_position-(Vector2)tile.posV3).ToString())));
+        Mark("满栏","八只动物已经到场，拒绝第九只");
+        var slot=Path.Combine(@"__FOLDER__","full-pen");
+        await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+        SaveManager.saveWorldToDirectory(slot);await Load(slot);
+        var after=World.world.buildings.get(siteId);
+        var residents=((IList)Invoke("Pasture","Herd",after)).Cast<Actor>().ToList();
+        Check(residents.Count==8 && ids.All(key=>residents.Any(a=>a.id==key)),"重读 "+residents.Count);
+        await Play(3);
+        Check(residents.All(a=>(bool)Invoke("Pasture","Inside",after,a)),"跨档走失");
+        Mark("重读","同一批个体按原栏位活动");
+        after.removeBuildingFinal();await Play(1.8);
+        Check(residents.All(a=>(long)Invoke("Pasture","HomeOf",a)==0),"仍占位");
+        Mark("拆除","已解除八只动物的场地归属");
+    }
+    finally { Config.setWorldSpeed("x1",false); realm.SetValue(oldRealm); }

@@ -13,6 +13,10 @@ def record(output, name):
     template, _, setup = name.partition('-')
     animal, _, equipment = setup.partition('-')
     action = read(here / (template + '.script'))
+    if '//__PASTURE__' in action:
+        yard = read(here / 'corral.script').rstrip()
+        yard = yard.replace('__CAPTURE__', '' if template == 'farmcheck' else 'Begin();')
+        action = action.replace('    //__PASTURE__', yard)
     if '//__LAB__' in action:
         lab=read(here/'lab.script').rstrip()
         action=action.replace('    //__LAB__',lab)
