@@ -233,6 +233,9 @@ internal sealed partial class SubWorldManager
         return runtime;
     }
 
+    /// <summary>长期保存的驻地可能已经失去所处世界。</summary>
+    internal SubWorldRuntime FindRuntime(long id)=>runtimes.TryGetValue(id,out var room)?room:null;
+
     /// <summary>
     /// 同步销毁并移除指定小世界实例。
     /// </summary>

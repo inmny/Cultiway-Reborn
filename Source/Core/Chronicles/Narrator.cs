@@ -62,7 +62,8 @@ public sealed partial class Narrator
             "Death Kill Wound Craft Forge Alchemy Borrow Claim Give Return Offer Damage Repair Inherit Improve Enter Exit " +
             "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
             "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot " +
-            "Publish Revise Annotate LearnVolume Lecture Converse";
+            "Publish Revise Annotate LearnVolume Lecture Converse " +
+            "UnionBranch UnionCharter UnionConflict UnionDelivery UnionEnded UnionFounded UnionHall UnionMove UnionRealm UnionReform UnionSplit UnionSucceeded UnionTreaty";
         foreach (string kind in kinds.Split(' '))
         {
             verbs.Add(kind, Words.Forms(Prefix + kind));

@@ -39,6 +39,7 @@ public sealed class CoordinationActivities : ExtendLibrary<CoordinatedActivityDe
         CoordinatedActivityService.Initialize();
         CollectiveProjectActivityBridge.Initialize();
         CoordinatedActivityService.RegisterGroupProvider(new SectCoordinationGroupProvider());
+        Organizations.Registry.Activities();
 
         Interaction.Meetings.Configure(Conversation);
         ConfigureSectLecture();

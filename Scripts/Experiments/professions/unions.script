@@ -1,0 +1,105 @@
+    float oldDay=WorldCalendar.DaySeconds;
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+    var city=cities.OrderByDescending(c=>c.hasBookSlots()).First();
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+    var probes=map.tiles_list.Where(t=>t.zone?.city==city && !t.hasBuilding() && t.Type.ground)
+        .OrderByDescending(t=>Math.Abs(t.x-city.getTile().x)).ToList();
+    if(city.getRandomStockpile()==null)
+    {
+        var store=map.buildings.addBuilding("stockpile",probes.Last(),pCheckForBuild:false);
+        map.buildings.checkContainer();await Play(2);
+    }
+    var origin=probes.Where(t=>t.x>12&&t.x<115&&t.y>10&&t.y<110).First(t=>
+        Enumerable.Range(-5,10).All(dx=>Enumerable.Range(-3,8).All(dy=>(dy>3||Tile(t.x+dx,t.y+dy).zone?.city==city) &&
+        Tile(t.x+dx,t.y+dy).building?.asset.id!="stockpile" && !(Tile(t.x+dx,t.y+dy).building?.asset.book_slots>0))));
+    int x=origin.x,y=origin.y;
+    for(int j=-7;j<15;j++)for(int i=-11;i<12;i++)
+    {
+        var patch=Tile(x+i,y+j);
+        patch.stopFire();patch.building?.stopFire();if(patch.building?.asset.id=="stockpile"||patch.building?.asset.book_slots>0)continue;
+        if(patch.building!=null && (j<6 || patch.building.asset.flora))patch.building.removeBuildingFinal();
+        patch.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+    }
+    foreach(string kind in new[]{"wood","stone","wheat","berries"})city.addResourcesToRandomStockpile(kind,84);
+    ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+    var office=Kind("Organizations.Registry");
+    object Census()=>AccessTools.Property(office,"Current").GetValue(null);
+    object R(string action,params object[] args)=>Call(Census(),action,args);
+    object Field(string name,string value)=>Enum.Parse(Kind("Organizations."+name),value);
+    object Purpose(string jobs)=>Field("Purpose",jobs);
+    object Rules(string name)=>Call(((IDictionary)AccessTools.Field(Kind("Organizations.Charter"),"Patterns").GetValue(null))[name],"Copy");
+    void Set(object obj,string key,object v)=>AccessTools.Field(obj.GetType(),key).SetValue(obj,v);
+    object Hub(object group)=>Read(group,"Home");
+    long Key(object group)=>(long)Read(group,"Id");
+    int Num(object obj,string key)=>(int)Read(obj,key);
+    var local=city.units.Where(a=>a.isAlive()&&a.isAdult()&&!a.isBaby()&&a.kingdom==city.kingdom && !a.hasArmy())
+        .OrderByDescending(a=>a.hasLanguage()&&a.hasCulture()).Where(a=>Cultiway.Content.VillageDuties.VillageDutyService.CanChangeAssignment(a)).Take(5).ToArray();
+    Check(local.Length>=3,"居民不足");
+    var dean=local[0];var pupil=local[1];var third=local[2];
+    var leader=city.leader??city.kingdom.king;
+    Check(leader!=null,"没有审批者");
+    foreach(var a in local)
+    {
+        Stand(a,x-4+Array.IndexOf(local,a)*2,y-3);
+        a.setNutrition(1000);a.setStamina(1000);
+        if(dean.hasLanguage())a.setLanguage(dean.language);
+    }
+    Stand(leader,x-1,y-2);
+    city.addResourcesToRandomStockpile("gold",80);
+    void Grant(object g,string resource,int n)
+    {
+        Stand(leader,x-2,y-2);
+        int paid=(int)R("Grant",g,Hub(g),leader,resource,n);
+        Check(paid==n,"拨付 "+resource+" "+paid+" / "+city.getResourcesAmount(resource)+" here="+Invoke("Organizations.Registry","Present",leader,Hub(g))+" access="+Invoke("Organizations.Registry","Accessible",g,Hub(g))+" chief="+(city.leader==leader || city.kingdom.king==leader));
+    }
+    object Make(Actor founder,string name,object rules)
+    {
+        var result=R("Found",founder,name,rules,city);
+        Check(result!=null,"创立 "+name+" "+founder.id+" / "+founder.city?.id+" / "+founder.current_tile.zone?.city?.id);
+        Set(Hub(result),"Next",map.getCurWorldTime()+1000d);
+        return result;
+    }
+    void Admit(object group,Actor a,Actor source)
+    {
+        Check((bool)R("Join",group,Hub(group),a,source),"招录 "+a.getName());
+    }
+    async Task Report(object group,int index,string title,string line,double duration=2.35)
+    {
+        Restore();Config.ui_main_hidden=false;
+        Invoke("UI.Organizations.WindowAssociations","Open",city.id,0L,Key(group),index);
+        await Frames(17);
+        Mark(title,line);await Hold(duration);
+        await Hide();Clean();
+    }
+    async Task View(double seconds,float lens=7.5f,float h=3.6f)
+    {
+        Config.paused=false;
+        double end=map.getCurWorldTime()+seconds;
+        await Game.WaitUntil(()=>{Aim(x+.5f,y+h,lens);return map.getCurWorldTime()>=end;},2000);
+        Config.paused=true;
+    }
+    void Raise(object group)
+    {
+        Grant(group,"wood",8);Grant(group,"stone",4);
+        var hall=(Building)R("Build",group,Hub(group),map.units.get((long)Read(group,"Chief")),origin);
+        Check(hall!=null,"施工失败 "+Invoke("Works","Site",city,origin,Cultiway.Content.Buildings.Lodge));
+        map.buildings.checkContainer();
+    }
+    void Schedule(object group,Actor who,string type,Actor worker,Actor companion=null,int dest=-1,long otherWorld=0,long pact=0,string key=null)
+    {
+        var hub=Hub(group);
+        Check((bool)R("Start",group,hub,who,Purpose(type),worker,companion,dest,otherWorld,pact,key),
+          "未受理 "+type+" "+Read(hub,"Last")+" 费用 "+Num(hub,"Gold")+" 到场 "+Invoke("Organizations.Registry","Present",worker,hub)+
+          " 可用 "+R("Available",group,hub,worker)+" 副手 "+(companion!=null?R("Available",group,hub,companion):null));
+    }
+    async Task WorkUntil(object group,string column,int n,double limit=14)
+    {
+        double until=map.getCurWorldTime()+limit;
+        while(Num(Hub(group),column)<n && Read(Hub(group),"Work")!=null && map.getCurWorldTime()<until)
+            await View(.4,5.8f,.9f);
+        Check(Num(Hub(group),column)>=n,"未完成 "+column+" "+JsonConvert.SerializeObject(Hub(group)));
+    }
+    Clean();Aim(x+.5f,y+2,6f);await Frames(6);

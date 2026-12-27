@@ -46,6 +46,7 @@ internal sealed partial class SubWorldSimulation
         }
         while (arrivals.Count > 0) arrivals.Dequeue()();
         double time = SimulationTime.Now;
+        Organizations.Registry.Current.Tick(time);
         if (time < nextVisit) return;
         nextVisit = time + 1;
         OpportunityWorld.Current.Retire(worlds, time);

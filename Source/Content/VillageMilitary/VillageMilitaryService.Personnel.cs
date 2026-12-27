@@ -50,9 +50,11 @@ public static partial class VillageMilitaryService
         var candidates = city.units.Where(a => VillageDutyService.IsResident(a) && !a.isWarrior() &&
             !a.isKing() && !a.isCityLeader() && a.isAdult() && !Administration.DistrictGrowth.IsChief(a) && VillageDutyService.CanChangeAssignment(a)).ToList();
         var local = state.DistrictArmy ? state.Local.RecruitPriorities(state, candidates) : null;
+        var trained=Organizations.Registry.Current.Reserves(city,candidates);
         candidates.Sort((a, b) =>
         {
             if (local != null && local[a.id] != local[b.id]) return local[a.id].CompareTo(local[b.id]);
+            if(trained.Contains(a.id)!=trained.Contains(b.id))return trained.Contains(a.id)?-1:1;
             int reserve = state.Reserves.Contains(b.id).CompareTo(state.Reserves.Contains(a.id));
             return reserve != 0 ? reserve : MilitaryMeritService.Compare(a, b);
         });
@@ -68,6 +70,7 @@ public static partial class VillageMilitaryService
             try { recruited = city.tryToMakeWarrior(actor); }
             finally { state.RecruitCandidate = 0; }
             if (!recruited) continue;
+            Organizations.Registry.Current.Enlisted(city,actor);
             state.Reserves.Remove(actor.id);
             if (!city.hasArmy()) World.world.armies.newArmy(actor, city);
             else actor.setArmy(city.army);

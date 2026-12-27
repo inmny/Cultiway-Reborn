@@ -39,6 +39,8 @@ Cultiway.TeleportArray,传送阵
 Cultiway.TeleportArray.Description,多个传送阵之间完全连通，生物会请求排队传送。
 
 
+Cultiway.Lodge,公议会馆
+Cultiway.Lodge.Description,由驻地出资，供教习授课、同伴集结与议事。
 Cultiway.Conduit,魔导塔坊
 Cultiway.Conduit.Description,法师向塔内注能，为城防、供水、加工和升空提供动力。石材可修补磨损的设备。
 Cultiway.Berth,浮空城泊位

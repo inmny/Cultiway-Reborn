@@ -1,0 +1,34 @@
+    //__UNIONS__
+    stamp=Time.realtimeSinceStartup;
+    var patrons=Make(dean,"长青学会",Rules("Guild"));
+    var plan=Rules("Guild");Set(plan,"Entry",Field("Entry","Sponsor"));
+    var free=Make(pupil,"云行会",plan);
+    Admit(free,third,pupil);
+    Grant(patrons,"gold",20);Grant(free,"gold",6);Grant(free,"stone",1);
+    var pact=R("Sign",patrons,Hub(patrons),dean,free,Hub(free),pupil,Purpose("Trade"),6,"stone",100d);
+    Check(pact!=null,"签约");
+    Set(Hub(free),"Next",0d);
+    await Play(22);
+    Check(Num(Hub(free),"Deliveries")==1 && (int)Call(Hub(patrons),"Amount","stone")==1 &&
+        Num(Hub(free),"Gold")==11,"自主交割 "+JsonConvert.SerializeObject(free));
+    Mark("自主接单","仅签约，地方评估自行派员、交割一石并结算");
+    var secondTown=cities.First(t=>t!=city);
+    var destination=secondTown.getTile();
+    Stand(third,destination.x,destination.y);Stand(pupil,x-2,y-2);
+    var branch=R("Branch",free,pupil,third,secondTown,0L);
+    Check(branch!=null && R("Separate",free,branch,third,"云谷") == null,"擅自分立");
+    Check((bool)R("Vote",free,branch,third,Purpose("Heal"),true),"提案");
+    Check(!(bool)R("Vote",free,branch,pupil,Purpose("Heal"),false),"异地表决");
+    Stand(pupil,destination.x,destination.y);
+    Check((bool)R("Vote",free,branch,pupil,Purpose("Heal"),false),"第一次否决");
+    Check((bool)R("Vote",free,branch,third,Purpose("Heal"),true) &&
+        (bool)R("Vote",free,branch,pupil,Purpose("Heal"),false),"第二次否决");
+    third.addMoney(5);
+    Check((bool)R("Donate",free,branch,third,5),"地方捐款");
+    var split=R("Separate",free,branch,third,"云谷");
+    Check(split!=null && Num(Hub(split),"Gold")==5 && !(bool)R("Contains",free,third),"分家");
+    Mark("分立","两次地方提案未通过，分支成员和五金随驻地分立");
+    Stand(third,x-1,y-2);Stand(pupil,x-3,y-2);
+    Check((bool)R("Merge",free,pupil,split,third) && (bool)R("Contains",free,third) &&
+        Num(branch,"Gold")==5 && ((IList)Read(free,"Sites")).Count==2,"并入");
+    Mark("合并","重归原会，分支公产守恒");

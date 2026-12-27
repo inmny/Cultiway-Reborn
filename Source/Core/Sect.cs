@@ -55,6 +55,8 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
     /// <summary>正式创建、传位和撤销的唯一通知。读档恢复不重发。</summary>
     internal enum Transition { Founded, Succeeded, Ended }
     internal static event System.Action<Sect, Actor, Transition> Changed;
+    /// <summary>原成员关系完成变更后通知其他索引。</summary>
+    internal static event System.Action<Sect, Actor, bool> RosterChanged;
 
     public override void triggerOnRemoveObject()
     {
@@ -238,6 +240,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
             WorldLogUtils.LogSectJoined(this, actor);
             Content.HistoryFacts.Membership(actor, "JoinSect");
         }
+        RosterChanged?.Invoke(this, actor, true);
         CultivationAchievementService.OnSectMemberJoined(this);
         Testing.ExperimentSession.Current?.Record("sect.joined", actor.id);
 
@@ -254,6 +257,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         if (actor.isAlive()) Content.HistoryFacts.Membership(actor, "Leave");
         bool wasLeader = data.LeaderActorID == actor.data.id;
         DetachMember(actor);
+        RosterChanged?.Invoke(this, actor, false);
         SectVerifyLog.Log("LeaveSect", $"sect={SectVerifyLog.Sect(this)} actor={SectVerifyLog.Actor(actor)} wasLeader={wasLeader}");
 
         if (wasLeader)

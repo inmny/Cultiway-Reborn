@@ -136,20 +136,26 @@ internal static partial class PopulationRegister
     {
         if (!safe) students = 0;
         // 沿用同一份按编号归并的候选。每个驻地每月最多接两人，不挤占已经结业的人。
-        var offerings = new List<(Society School, Actor Teacher, int Seats)>(3);
-        if (students > 0) offerings.Add((null, tutor, students));
+        var offerings = new List<(Society School, Actor Teacher, int Seats, long Sponsor)>(3);
+        if (students > 0) offerings.Add((null, tutor, students, 0));
         void Offer(Society school)
         {
             if (school.Instructor(city) is { } lecturer)
             {
-                offerings.Add((school, lecturer, 2));
+                offerings.Add((school, lecturer, 2, 0));
                 students += 2;
             }
         }
         if (safe)
         {
-            Offer(Society.Academy);
-            Offer(Society.Order);
+            foreach (var school in Society.Schools) Offer(school);
+            var teachers = new HashSet<long>(offerings.Select(x=>x.Teacher.id));
+            foreach (var course in Organizations.Registry.Current.Courses(city))
+                if (teachers.Add(course.Tutor.id))
+                {
+                    offerings.Add(course);
+                    students += course.Slots;
+                }
         }
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
         var candidates = new SortedSet<(bool Starting, long Id, int Row, long End)>();
@@ -189,17 +195,21 @@ internal static partial class PopulationRegister
             Actor teacher = null;
             float paid = 0;
             string study = row.Discipline;
+            long sponsor = row.SchoolOwner;
             for (int j = 0; j < offerings.Count; j++)
             {
                 int index = (int)(((ulong)candidate.Id + (uint)j) % (uint)offerings.Count);
-                var (school, instructor, seats) = offerings[index];
+                var (school, instructor, seats, branch) = offerings[index];
+                if (!candidate.Starting && sponsor != branch) continue;
                 if (seats == 0 || !candidate.Starting && school?.Discipline != row.Discipline) continue;
                 if (school != null)
                 {
                     var species = AssetManager.actor_library.get(row.Species);
                     if (species == null || !species.GetExtend<ActorAssetExtend>().available_cultisys_ids.Contains(school.Discipline) ||
                         school == Society.Order && year - row.Year < row.Adult) continue;
-                    if (row.Study < 6 && !school.Spend(city)) continue;
+                    if (row.Study < 6 && !(branch==0 ? school.Spend(city) :
+                        Organizations.Registry.Current.SchoolFee(branch,city,instructor))) continue;
+                    sponsor=branch;
                     study = school.Discipline;
                 }
                 else
@@ -207,7 +217,7 @@ internal static partial class PopulationRegister
                     paid = Combat.SkillV4.SpiritFlow.Take(instructor.current_tile.tile_id, 1f, surplus: false);
                     if (paid <= 0) continue;
                 }
-                offerings[index] = (school, instructor, seats - 1);
+                offerings[index] = (school, instructor, seats - 1, branch);
                 teacher = instructor;
                 break;
             }
@@ -227,6 +237,7 @@ internal static partial class PopulationRegister
             }
             students--;
             row.Discipline = study;
+            row.SchoolOwner = sponsor;
             if (study == null || row.Study < 6) row.Study++;
             row.Wakan += paid;
             if (row.Study < 6 || study == null && row.Wakan < 4 || places <= 0) continue;
@@ -375,7 +386,9 @@ internal static partial class PopulationRegister
             if (admission.Person.Discipline is { } path)
             {
                 if (Knowledge.Scholarship.RankIn(pupil.GetExtend(), path) < 0) continue;
-                Society.For(path)?.Visit(pupil.GetExtend());
+                if (admission.Person.SchoolOwner>0)
+                    Organizations.Registry.Current.Graduate(admission.Person.SchoolOwner,city,admission.Tutor,pupil);
+                else Society.For(path)?.Visit(pupil.GetExtend());
                 MasterApprenticeTools.Recruit(admission.Tutor.GetExtend(), pupil.GetExtend(), null, path);
             }
             else admission.Tutor.GetExtend().TryRecruit(pupil.GetExtend());

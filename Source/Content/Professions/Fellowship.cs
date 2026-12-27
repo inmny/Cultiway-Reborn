@@ -23,6 +23,20 @@ public struct Fellowship
 internal sealed partial class Society(string path)
 {
     internal static readonly Society Academy = new(nameof(Magic)), Order = new(nameof(Knight));
+    internal static readonly Society[] Schools = [Academy,Order];
+    internal string Pattern => this==Academy?"Academy":"Order";
+    internal bool Enrolled(ActorExtend actor,int generation)=>Roll(actor).Generation==generation;
+
+    /// <summary>把王国旧档的本届公学和地方教习接到统一组织目录，旧储备仍按原用途核销。</summary>
+    internal void Import(City city, Actor member=null)
+    {
+        var country=city.kingdom;
+        int generation=Number(country,charter);
+        if(generation<=0) return;
+        Organizations.Registry.Current.National(city,path,generation,Key(country,seat),Key(country,head),
+            Principal(city)?.Base.id??0,member);
+    }
+
     internal static Society For(string field) => field == nameof(Magic) ? Academy : field == nameof(Knight) ? Order : null;
 
     private readonly string seat = "cw.seat." + path, head = "cw.head." + path, deputy = "cw.deputy." + path,
@@ -96,7 +110,11 @@ internal sealed partial class Society(string path)
         if (rank < 0) return;
         var roll = Roll(owner);
         long quarter = Quarter;
-        if (roll.Reviewed == quarter && roll.Nation == country.id && roll.Generation == Number(country, charter)) return;
+        if (roll.Reviewed == quarter && roll.Nation == country.id && roll.Generation == Number(country, charter))
+        {
+            if (!Organizations.Registry.Current.Indexed(actor.id,path)) Import(actor.city,actor);
+            return;
+        }
         int generation = Number(country, charter);
         if (generation > 0 && Seat(country) == null)
         {
@@ -130,6 +148,7 @@ internal sealed partial class Society(string path)
         if (actor.current_tile?.zone?.city == actor.city)
             Council(owner, quarter);
 
+        Import(actor.city,actor);
         if (actor.id != Key(country, head))
         {
             var rival = Candidate(country, deputy);
@@ -155,6 +174,7 @@ internal sealed partial class Society(string path)
         long quarter = Quarter;
         local.data.set(standing, Math.Min(1000, Support(local, quarter) + amount));
         local.data.set(review, quarter);
+        Import(local,owner.Base);
     }
 
     /// <summary>用已有驻地和首席选出实际授课人，避免在城市月结再次扫描全体。</summary>

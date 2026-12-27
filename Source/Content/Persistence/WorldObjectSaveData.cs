@@ -85,6 +85,7 @@ internal sealed class MagicWebSaveEntry
     /// <summary>旧档未记录节点时保留公开范围。</summary>
     public long[] Nodes;
     public long Academy;
+    public long Organization;
     public int Generation;
     /// <summary>发布者编号。</summary>
     public long PublisherActorId;

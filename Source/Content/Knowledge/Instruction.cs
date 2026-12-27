@@ -25,6 +25,7 @@ internal static partial class Scholarship
     {
         if (teacher == null || student == null || teacher == student || !Qualified(student, page) ||
             page == null || Topic(page) == null) return false;
+        if (Organizations.Registry.Current.CanTeach(teacher.Base, student.Base, PathOf(page))) return true;
         if (Society.For(PathOf(page))?.MayTeach(teacher, student) == true) return true;
         if (teacher.sect != null && (teacher.sect != student.sect ||
             !SectScripturePolicy.MayRead(student.Base, ItemLevel.FromValue(page.Rank).Stage))) return false;

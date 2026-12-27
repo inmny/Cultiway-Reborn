@@ -14,6 +14,8 @@ def record(output, name):
     animal, _, equipment = setup.partition('-')
     action = read(here / (template + '.script'))
     action = action.replace('    //__VOYAGE__', read(here/'port.script').rstrip()) if '//__VOYAGE__' in action else action
+    if '//__UNIONS__' in action:
+        action=action.replace('    //__UNIONS__',read(here/'unions.script').rstrip()) + '\n    } finally { Config.setWorldSpeed("x1",false); WorldCalendar.SetDaySeconds(oldDay); realm.SetValue(oldRealm); }\n'
     if '//__WORKS__' in action:
         action = action.replace('    //__WORKS__',read(here/'foundry.script').rstrip()) + '\n    } finally { realm.SetValue(oldRealm); }\n'
     if '//__PASTURE__' in action:

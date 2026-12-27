@@ -527,6 +527,7 @@ internal static partial class PopulationRegister
         {
             row.Study = 0;
             row.Discipline = null;
+            row.SchoolOwner = 0;
         }
         row.ArchivedAt = World.world.getCurWorldTime();
         ScheduleReturn(actor, row);

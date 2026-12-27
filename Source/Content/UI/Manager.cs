@@ -78,6 +78,8 @@ public class Manager : ICanInit
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(RailwayPage), a => a.asset == Actors.Train,
             RailwayPage.Setup, RailwayPage.Show, _ => LocalizedTextManager.getText("Cultiway.Railways.Title"));
         WindowVillageDuties.CreateAndInit(WindowVillageDuties.Id, WindowVillageDuties.WindowSize);
+        Organizations.WindowAssociations.CreateAndInit(Organizations.WindowAssociations.Id, CivicBook.Size);
+        PatchMapBox.RegisterActionOnClearWorld(Organizations.WindowAssociations.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(WindowVillageDuties.ClearWorldState);
         WindowSimulationLab.CreateAndInit(WindowSimulationLab.Id, new Vector2(500, 288));
         var laboratory = PowerButtonCreator.CreateSimpleButton("Cultiway.Lab.Title",
