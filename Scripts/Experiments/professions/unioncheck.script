@@ -1,0 +1,45 @@
+    //__UNIONS__
+    stamp=Time.realtimeSinceStartup;
+    var bids=office.GetNestedType("Bid",BindingFlags.NonPublic);
+    var values=Array.CreateInstance(bids,4096);
+    var action=Purpose("Guard");
+    for(int i=0;i<values.Length;i++)
+        values.SetValue(Activator.CreateInstance(bids,AccessTools.all,null,new object[]{
+            (long)(i%64),(long)(i%11),9L,(long)(i%53),(long)(i%19),action,i%7,i%61,i%42,0L,2,0L},null),i);
+    var pool=asm.GetType("Cultiway.Core.Performance.SimulationWorkerPool");
+    Check(!(bool)Read(AccessTools.Property(pool,"Instance").GetValue(null),"Busy"),"工作线程尚未归还");
+    int[] RankBids(bool parallel)=>(int[])Invoke("Organizations.Registry","Rank",values,parallel);
+    Check(RankBids(false).SequenceEqual(RankBids(true)),"多线程顺序");
+    Mark("排序","4096 项单线程与并行结果一致");
+    var alpha=Make(dean,"甲会",Rules("Guild"));
+    var beta=Make(pupil,"乙会",Rules("Guild"));
+    Admit(alpha,third,dean);Admit(beta,third,pupil);
+    var rights=Field("Right","Teach");
+    Check((bool)R("Appoint",alpha,Hub(alpha),dean,third,rights,12d,"教习") &&
+        (bool)R("Allowed",alpha,Hub(alpha),third,rights)&&!(bool)R("Allowed",beta,Hub(beta),third,rights),"授权越界");
+    var goals=Purpose("Teach, Guard, Trade");
+    Check((bool)R("Vote",alpha,Hub(alpha),dean,goals,true) && !(bool)R("Vote",alpha,Hub(alpha),dean,goals,true)
+        && (bool)R("Vote",alpha,Hub(alpha),third,goals,true)&&Num(alpha,"Reforms")==1,"投票");
+    Grant(alpha,"gold",12);Grant(beta,"gold",5);Grant(beta,"wood",4);
+    Check((int)R("Grant",beta,Hub(beta),local.First(v=>v!=leader && v!=city.kingdom.king),"gold",1)==0,"越权拨付");
+    Mark("章程","兼任不串权、拒绝重复表决与越权支出");
+    object Contract()=>R("Sign",alpha,Hub(alpha),dean,beta,Hub(beta),pupil,Purpose("Trade"),6,"wood",120d);
+    var deal=Contract();
+    Check(deal!=null && Contract()==null,"重复合同");
+    Schedule(beta,pupil,"Trade",third,null,Tile(x+2,y-2).tile_id,0,Key(deal),"wood");
+    Check(Num(Hub(beta),"Gold")==4 && Num(Hub(alpha),"Gold")==6,"预留");
+    var firstId=Key(alpha);var secondId=Key(beta);var actorId=third.id;var contract=Key(deal);
+    string slot=Path.Combine(@"__FOLDER__","org-save");
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+    Restore();SaveManager.saveWorldToDirectory(slot);await Load(slot);
+    alpha=R("Get",firstId);beta=R("Get",secondId);third=World.world.units.get(actorId);
+    Check(alpha!=null && beta!=null && (bool)R("Contains",alpha,third)&& (bool)R("Contains",beta,third),"复原关系");
+    await Play(1.5);
+    deal=((IDictionary)Read(Census(),"Deals"))[contract];
+    Check((bool)Read(deal,"Closed") && !(bool)Read(deal,"Fulfilled") && Num(Hub(alpha),"Gold")==12 &&
+        Num(Hub(beta),"Gold")==5 && (int)Call(Hub(beta),"Amount","wood")==4,"中止退还 "+JsonConvert.SerializeObject(beta));
+    Check(!(bool)R("End",deal,true),"重复交割");
+    Mark("恢复","读档后旧集结解除，退回六金托管与一金工钱，木料仍在");
+    await Load(initial);
+    Check(R("Get",firstId)==null && R("Get",secondId)==null,"换档残留");
+    Mark("换档","切换旧世界，名册、协议和任务已隔离");

@@ -7,6 +7,14 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "practicum": ("白石皇家魔法学院", [(0,1)]),
+    "tribunal": ("银翼骑士团", [(0,1)]),
+    "mandala": ("修仙宗门", [(0,1)]),
+    "expedition": ("自由冒险者公会", [(0,1),(6,.41),(8,1)]),
+    "college": ("白石皇家魔法学院", [(0,1)]),
+    "banner": ("银翼骑士团", [(0,1)]),
+    "lineage": ("修仙宗门", [(0,1)]),
+    "guild": ("自由冒险者公会", [(0,1),(6,.35),(7,1)]),
     "autoport": ("自主发展", [(0, .9)]),
     "conduit": ("魔导工程", [(0, 1)]),
     "haven": ("浮空城", [(0, 1), (1, .96), (2, 1)]),
@@ -99,18 +107,24 @@ def shot(folder, name, work):
             marks.pop()
         marks.append(mark)
     marks[0]["at"] = 0
+    if "--organizations" in sys.argv or "--institutions" in sys.argv:
+        # 最后一页读完即止，省去关闭卷册时的背景和提示框。
+        length=min(length,marks[-1]["at"]+(2.1 if name=="college" else 3.0))
     starts = [m["at"] for m in marks] + [length]
     parts, captions = [], []
     offset = 0
 
     def note(start, end, title, line):
-        for kind, x, y, text in (("Series", 48, 851, "魔法与骑士  /  " + label),
+        for kind, x, y, text in (("Series", 48, 851, ("组织议事  /  " if "--institutions" in sys.argv else "组织与势力  /  " if "--organizations" in sys.argv else "魔法与骑士  /  ") + label),
                                 ("Title", 48, 901, title), ("Detail", 440, 880, line)):
             text = text.replace("{", "（").replace("}", "）")
             captions.append(f"Dialogue: 0,{clock(start)},{clock(end)},{kind},,0,0,0,,{{\\pos({x},{y})}}{text}\n")
 
     for i, m in enumerate(marks):
         a, b = starts[i:i + 2]
+        # 居中放大实际入界人物，回到卷册前剪去切换视角的空镜。
+        skip=max(0,b-a-2.35) if name=="guild" and m["title"]=="派驻" else 0
+        b-=skip
         width = [w for j, w in widths if j <= i][-1]
         def segment(s, e, speed=1):
             parts.append(f"[0:v]trim=start={s}:end={e},setpts=(PTS-STARTPTS)*{speed},"
@@ -119,12 +133,14 @@ def shot(folder, name, work):
         title = "洞天入口" if name == "inside" and i == 0 else m["title"]
         note(a + offset, b + offset, title, m["line"])
         segment(a, b)
+        offset-=skip
         if i in replay:
             segment(a, b, 2)
             note(b + offset, 2*b - a + offset, "动作回放", "半速回看  ·  " + title)
             offset += b - a
 
-    (work / "text.ass").write_text(style + "".join(captions))
+    layout = style.replace("SC,38,", "SC,34,") if "--institutions" in sys.argv else style
+    (work / "text.ass").write_text(layout + "".join(captions))
     streams = "".join(f"[v{i}]" for i in range(len(parts)))
     parts.append(f"{streams}concat=n={len(parts)}:v=1:a=0,pad=1536:944:0:0:color=0x101c26,"
                  "drawbox=x=0:y=818:w=iw:h=3:c=0x5ba99b:t=fill,"
@@ -210,6 +226,14 @@ if __name__ == "__main__":
         groups = [("09-魔导工程", "conduit"), ("10-浮空城与迫降", "haven divert"),
                   ("11-分化失传与复兴", "offshoot revival"), ("双城自主建造", "autoport")]
         collection = "魔导工程与浮空城-实机合集"
+    if "--organizations" in sys.argv[3:]:
+        groups = [("01-白石皇家魔法学院","college"), ("02-银翼骑士团","banner"),
+                  ("03-修仙宗门","lineage"), ("04-自由冒险者公会","guild")]
+        collection = "统一组织与势力演化-实机合集"
+    if "--institutions" in sys.argv[3:]:
+        groups = [("01-学院实修与研究","practicum"), ("02-骑士团护送与违誓","tribunal"),
+                  ("03-宗门改阵与守密","mandala"), ("04-公会远征与分配","expedition")]
+        collection = "社会行为与制度-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

@@ -22,6 +22,18 @@ internal sealed class CombatFlight : PixelWorldCast
     private ActorData owner;
     /// <summary>本段的起点、预定终点和最后经过的脚点。</summary>
     private Vector2 start, goal, last;
+    /// <summary>本步位移决定掠行尾流方向，包括中途改变的航向。</summary>
+    private Vector2 direction;
+
+    /// <summary>呈现层直接使用已确认的移动方向。</summary>
+    internal static bool Direction(Actor actor, out Vector2 value)
+    {
+        value = default;
+        if (actor?.data == null || !flights.TryGetValue(actor.data, out var action)) return false;
+        value = action.direction;
+        return true;
+    }
+
     /// <summary>按真实路程计算总历时。每次飞行只申请一次空中进攻。</summary>
     /// <summary>本场独占的飞行供能，场地之间不复用。</summary>
     private Lift lift;
@@ -155,6 +167,7 @@ internal sealed class CombatFlight : PixelWorldCast
             Cancel();
             return;
         }
+        direction = (next - last).normalized;
         Source.current_position = last = next;
         // 按跃击更新高度，避免原版长途飞行标记让持近战武器的对手立即丢失目标。
         Source.position_height = point.z;

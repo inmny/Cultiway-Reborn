@@ -294,9 +294,7 @@ internal static partial class OmenDrawing
     {
         foreach (long id in heirs)
         {
-            var child = World.world.units.get(id);
-            if (child?.data == null || !child.isAlive() || ModClass.I.SubWorldManager.IsAway(child)) continue;
-            var end = child.current_position;
+            if (!EffectAnchor.Person(id).Project(0, default, out var end)) continue;
             var delta = (Vector2)end - foot;
             bool reaches = delta.sqrMagnitude < span * span * 4;
             var edge = foot + Vector2.ClampMagnitude(delta, span * 2);

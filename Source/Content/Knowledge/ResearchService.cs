@@ -76,6 +76,7 @@ internal static class ResearchService
         if (keys.Contains(page.Key)) return;
         foreach (var parent in parents) KnowledgeRegistry.Register(parent, null);
         KnowledgeRegistry.Register(page, actor.Base, keys.ToArray());
+        Organizations.Registry.Observe(actor.Base.id,"Result",page.Key);
         if (keys.Count > 0 && topic?.Practice != null) StudyNotes.Remember(actor, page);
         if (project) actor.E.RemoveComponent<ResearchProject>();
     }

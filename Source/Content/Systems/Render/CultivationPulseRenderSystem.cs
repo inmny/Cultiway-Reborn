@@ -36,7 +36,7 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         if (RealmVisualManager.Instance?.VisualEnabled != true || !actor.is_visible || actor.isInsideSomething()) return;
         float radius = (size > 0f ? size : Mathf.Clamp(actor.actor_scale, .35f, .8f)) * 2.6f;
         Pulses.Add(new Pulse(actor.current_position, radius, 1.16f, default, PulseKind.Practice,
-            CultivationVisualProfile.For(system)));
+            CultivationVisualProfile.For(system), EffectAnchor.Person(actor.id)));
     }
 
     /// <summary>真实转机或祈福成功才升起金色灵流。</summary>
@@ -44,7 +44,7 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     {
         if (!actor.is_visible || actor.isInsideSomething() || RealmVisualManager.Instance?.VisualEnabled != true ||
             ModClass.I.SubWorldManager.IsAway(actor)) return;
-        Pulses.Add(new Pulse(actor.current_position, 1.65f, 1.3f, default, PulseKind.Fortune));
+        Pulses.Add(new Pulse(actor.current_position, 1.65f, 1.3f, default, PulseKind.Fortune, anchor: EffectAnchor.Person(actor.id)));
     }
 
     /// <summary>最后一股煞风结算以后才显示退云与碎光。</summary>
@@ -66,8 +66,8 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
             bool showPractice = RealmVisualManager.Instance.VisualEnabled;
             foreach (Pulse entry in Pulses)
                 if ((entry.Kind != PulseKind.Practice || showPractice) &&
-                    SpatialVisualEffects.IsRelevant(entry.Center, entry.Radius * 2f))
-                    DrawPulse(entry, Mathf.Clamp01((float)(now - entry.Started) / entry.Duration));
+                    entry.Anchor.Project(0, entry.Center, out var at) && SpatialVisualEffects.IsRelevant(at, entry.Radius * 2f))
+                    DrawPulse(entry, at, Mathf.Clamp01((float)(now - entry.Started) / entry.Duration));
         }
         ground.Publish();
         rain.Publish();
@@ -84,9 +84,8 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     }
 
     /// <summary>取真实效果的位置和经过时间，画出聚拢或散开的方向。</summary>
-    private void DrawPulse(in Pulse entry, float progress)
+    private void DrawPulse(in Pulse entry, Vector2 at, float progress)
     {
-        Vector2 at = entry.Center;
         float radius = entry.Radius;
         float step = PixelMotion.EaseOut(progress);
         float alpha = BreakthroughDrawing.Rise(progress, 0f, .13f) * (1f - BreakthroughDrawing.Rise(progress, .45f, 1f));
@@ -159,6 +158,8 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     /// <summary>只保存作画所需的落点和实际应用的灵根组成。</summary>
     private readonly struct Pulse
     {
+        /// <summary>以人物为中心的脉冲随人移动，落点事件使用原地。</summary>
+        internal readonly EffectAnchor Anchor;
         internal readonly Vector2 Center;
         internal readonly float Radius, Duration, RootWeight;
         internal readonly double Started;
@@ -170,9 +171,10 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
 
         /// <summary>当实际事件发生时记录时间，并统计参与落地画面的元素。</summary>
         internal Pulse(Vector2 center, float radius, float duration, ElementRoot root, PulseKind kind,
-            CultivationVisualProfile profile = null)
+            CultivationVisualProfile profile = null, EffectAnchor anchor = default)
         {
             Center = center;
+            Anchor = anchor;
             Radius = radius;
             Duration = duration;
             Root = root;

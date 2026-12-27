@@ -27,6 +27,7 @@ internal static class WorldSaveContent
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
         HistoryFacts.Initialize();
+        Organizations.Registry.Install(ModClass.I.WorldSaves);
         Events.ProductionLifecycle.RegisterCompleted(Knowledge.ResearchService.Produced);
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, Sources>(
             "knowledge.revisions", "知识源流", 1, _ => new Sources { Records = Core.Knowledge.KnowledgeRegistry.Capture() }, (_, records) =>

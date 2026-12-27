@@ -160,6 +160,7 @@ public static partial class VillageMilitaryService
         state.Local.Growth.Dispatch(city);
         Pasture.Visit(city,state);
         Works.Visit(city, state);
+        Organizations.Registry.Current.Convene(city);
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization))
         {
             if (state.Memberships.Count > 0)

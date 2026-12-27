@@ -317,17 +317,24 @@ internal sealed partial class OpportunityWorld
         line.Emblem ??= Freeze(Equipment(owner, default));
         // 建筑从正式驻地清单取得。拆门前保存端点，之后不再持有建筑或人物引用。
         var places = new List<InscribedNode>(16);
+        var anchors = new List<Visuals.EffectAnchor>(16);
         if (actor?.current_tile is { } loc && ModClass.I.SubWorldManager?.IsAway(actor) != true)
+        {
             places.Add(new InscribedNode(loc.x, loc.y));
+            anchors.Add(Visuals.EffectAnchor.Person(actor.id));
+        }
         foreach (var hall in sect.buildings)
         {
             if (places.Count >= 16) break;
-            if (hall?.current_tile is { } tile) places.Add(new InscribedNode(tile.x, tile.y));
+            if (hall?.current_tile is not { } tile) continue;
+            places.Add(new InscribedNode(tile.x, tile.y));
+            anchors.Add(Visuals.EffectAnchor.Structure(hall.id));
         }
         var origin = new Origin
         {
             Owner = -sect.id,
             Connections = places.ToArray(),
+            Anchors = anchors.ToArray(),
             Name = sect.name,
             Reason = reason,
             Form = Icon.Gate,

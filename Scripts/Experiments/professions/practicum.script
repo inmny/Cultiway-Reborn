@@ -1,0 +1,90 @@
+    //__UNIONS__
+    //__COUNCIL__
+    dean.setName("伊莲");pupil.setName("林恩");
+    Rank(dean,9,-1);Rank(pupil,7,-1);Rank(third,6,-1);
+    Equip(dean,"white_staff");Equip(pupil,"white_staff");
+    var formula=Learn(dean.GetExtend(),"v4.fireball");
+    var lesson=Invoke("Knowledge.Scholarship","SpellPage",formula);
+    var pages=Array.CreateInstance(lesson.GetType(),1);pages.SetValue(lesson,0);
+    var book=(Book)Invoke("Knowledge.Scholarship","Write",dean,pages,null);
+    Check(book!=null && map.books.TryStoreBookInCity(city,dean,book),"入藏");
+    var rule=Rules("Academy");
+    Set(rule,"State",true);Set(rule,"Fee",2);
+    pupil.addMoney(2);
+    var academy=Make(dean,"白石皇家魔法学院",rule);
+    third.setName("梅琳");third.addMoney(2);
+    Raise(academy);Grant(academy,"gold",15);Admit(academy,pupil,dean);Admit(academy,third,dean);
+    Check((bool)R("Appoint",academy,Hub(academy),dean,third,Field("Right","Sign"),0d,"评审"),"任命");
+    Check((bool)R("Catalog",academy,Hub(academy),dean,book),"登记教材");
+    third.makeWait(100);
+    Stand(dean,x-3,y-1);Stand(pupil,x+3,y-2);
+    var owner=dean.GetExtend();
+    Observed(owner,formula,SpellEventKind.Damage,80);
+    string content=(string)Read(lesson,"Key");
+    var course=new Civics.Procedure{Title="火球术实修",Goal="培养能独立施法的学员",Consent=Civics.Consent.Majority,
+        Award="火法修习证",Recipient=1,Budget=8,Pass=85,RequireSeal=true,
+        Steps=new[]{new Civics.Step{Action="Teach",Partner=1,Target=Tile(x,y-2).tile_id,Subject=content,Weight=2},
+            new Civics.Step{Action="Effect",Actor=1,Weight=5,Assessment=true,Verify=new Civics.Condition{Measure="Knows",Role=1,Key=content}},
+            new Civics.Step{Action="Effect",Count=3,Weight=2},new Civics.Step{Action="Trial",Count=3,Weight=2},new Civics.Step{Action="Result",Weight=3}},
+        Shares=new[]{new Civics.Portion{Units=2,Role=1},new Civics.Portion{Basis=Civics.Share.Contribution},new Civics.Portion{Basis=Civics.Share.Contribution,Role=1}}};
+    var docket=Petition(academy,course,dean,pupil);
+    Begin();Mark("学院开题","预置师生、火球术教材、导师研究资历与预算");await Hold(.85);
+    await Report(academy,-7,"课程提案","由导师提出，实操、原术对照和试稿复验分别计分",1.85);
+    ConsentTo(academy,dean,pupil,third);
+    await Report(academy,-9,"签署与表决","两人签署，三人表决 · 通过后才预留八金",1.95);
+    Mark("集结授课","按决议自动派课，核对在架章节与学生所学");
+    await WaitForCase(academy,()=>Num(Hub(academy),"Lessons")==1);
+    Check((bool)Invoke("Knowledge.Scholarship","Knows",pupil.GetExtend(),lesson),"未掌握");
+    await Report(academy,6,"掌握火球术","课程结算一次 · 学会后还须实战考核",1.8);
+    if(Finishing(dean))await Handover(dean);
+    Stand(dean,x-4,y+3);dean.makeWait(30);
+    var foe=Person("对练者",x+4,y-2,"orc");
+    foe.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    Rank(foe,-1,-1);Equip(foe,null);Freeze(foe);foe.setHealth(foe.getMaxHealth());
+    async Task Cast(Actor caster,Entity skill)
+    {
+        Stand(caster,x-4,y-2);Stand(foe,x+4,y-2);
+        caster.attack_timer=999;foe.attack_timer=999;
+        caster.setMana(caster.getMaxMana());
+        AccessTools.Field(typeof(Actor),"flip").SetValue(caster,true);
+        var actions=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(caster.GetExtend(),actions);
+        var move=actions.First(m=>m.Source==skill);
+        for(int n=0;n<12 && !ActiveAbilityService.CanUse(caster.GetExtend(),move,new ActiveAbilityTarget(null,foe.current_position));n++){await View(.45,4.4f,-.8f);Stand(caster,x-4,y-2);Stand(foe,x+4,y-2);}
+        Check(ActiveAbilityService.TryUse(caster.GetExtend(),move,new ActiveAbilityTarget(null,foe.current_position),ActiveAbilityUseOrigin.Script),"施法 "+move.EntryId);
+        await View(3.4,4.4f,-.8f);
+    }
+    Entity Learned(ActorExtend student)
+    {
+        foreach(var item in student.E.GetRelations<Cultiway.Content.Components.MagicSpellKnowledgeRelation>())
+            if((string)Read(Invoke("Knowledge.Scholarship","SpellPage",item.SkillContainer),"Key")==content)return item.SkillContainer;
+        return default;
+    }
+    try
+    {
+        ControllableUnit.setControllableCreature(pupil);
+        Mark("学员独立施法","预置靶手 · 仅在法术实际生效后计入成绩");
+        await Cast(pupil,Learned(pupil.GetExtend()));
+        await WaitForCase(academy,()=>Num(((Array)Read(docket,"Steps")).GetValue(1),"Done")==1,2);
+        await Report(academy,-14,"实操验收","授课与法术生效是两份独立凭据",1.8);
+        ControllableUnit.clear(false);ControllableUnit.setControllableCreature(dean);
+        Mark("原术对照","导师三次施法 · 前两次五倍速");
+        Config.setWorldSpeed("x5",false);await Cast(dean,formula);await Cast(dean,formula);
+        Config.setWorldSpeed("x1",false);await Cast(dean,formula);
+        Check(MagicSpellProgressionService.TryImproveAndPublish(owner),"试稿");
+        var trial=MagicSpellProgressionService.CurrentTrial(owner);
+        Check(!trial.IsNull,"缺试稿");
+        Mark("改进与复验","同一靶手 · 待审试稿三次验证，前两次五倍速");
+        Config.setWorldSpeed("x5",false);await Cast(dean,trial);await Cast(dean,trial);
+        Config.setWorldSpeed("x1",false);await Cast(dean,trial);
+        Stand(dean,x-4,y-2);
+        for(int j=0;j<4&&Num(((Array)Read(docket,"Steps")).GetValue(3),"Done")<3;j++){Mark("补足实效","此前有施法未记入，继续实测至三次有效回执");await Cast(dean,trial);}
+        Check(MagicSpellProgressionService.TryImproveAndPublish(owner),"未发表");
+        await WaitForCase(academy,()=>StatusOf(academy)=="Review",3);
+    }
+    finally { ControllableUnit.clear(false); }
+    await Report(academy,-14,"成果发表","对照、试稿与正式成果分开记载");
+    Stand(dean,x-3,y-1);Stand(pupil,x+3,y-2);Stand(third,x+1,y-2);
+    await Hearing(academy,pupil,dean,third,"试稿署名应归学员",false);
+    await CloseCase(academy);
+    await Report(academy,-10,"授予资格","成绩达标，证书由白石学院颁发");

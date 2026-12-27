@@ -27,6 +27,9 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
     /// <summary>城市的供能与加工基座。</summary>
     [CloneSource(BuildingLibrary.TEMPLATE_CITY_COLORED_BUILDING)]
     public static BuildingAsset Conduit { get; private set; }
+    /// <summary>可供任意组织建立驻地的议事、教学与集结场所。</summary>
+    [CloneSource(BuildingLibrary.TEMPLATE_CITY_COLORED_BUILDING)]
+    public static BuildingAsset Lodge { get; private set; }
     /// <summary>流动空间对接地面的交通口。</summary>
     [CloneSource(BuildingLibrary.TEMPLATE_CITY_COLORED_BUILDING)]
     public static BuildingAsset Berth { get; private set; }
@@ -92,7 +95,8 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         SetupTrainStation();
         SetFootprint(Conduit, 8, 4);
         SetFootprint(Berth, 4, 2);
-        foreach (var site in new[] { Conduit, Berth })
+        SetFootprint(Lodge, 10, 5);
+        foreach (var site in new[] { Conduit, Berth, Lodge })
         {
             site.group = site.id;
             site.has_sprite_construction = site.build_place_batch = site.can_be_living_house = false;

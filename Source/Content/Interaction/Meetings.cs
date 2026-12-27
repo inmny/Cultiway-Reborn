@@ -76,6 +76,7 @@ internal static class Meetings
     {
         Host.RegisterGroupProvider(new Pair());
         definition.Priority = 140;
+        definition.HandoverSeconds = .8f;
         definition.MinimumReadyCount = 2;
         definition.HeartbeatSeconds = .15f;
         definition.RecruitmentTimeoutSeconds = 22;

@@ -1,0 +1,27 @@
+    //__UNIONS__
+    //__COUNCIL__
+    stamp=Time.realtimeSinceStartup;
+    var fourth=local[3];
+    var group=Make(dean,"两项约定",Rules("Guild"));
+    var hub=Hub(group);Grant(group,"gold",12);
+    foreach(var member in new[]{pupil,third,fourth})Admit(group,member,dean);
+    Check((bool)R("Appoint",group,hub,dean,third,Field("Right","Sign"),0d,"复核"),"复核任命");
+    var rule=new Civics.Procedure{Title="封存期不得自行核验",RequireSeal=true,Budget=10,
+        Steps=new[]{new Civics.Step{Action="Test",Verify=new Civics.Condition{Measure="Present"}},
+            new Civics.Step{Action="Test",Actor=1,Verify=new Civics.Condition{Measure="Present",Role=1}}},
+        Clauses=new[]{new Civics.Clause{Action="Test",Duty=Civics.Duty.Forbid},
+            new Civics.Clause{Action="Test",Duty=Civics.Duty.Forbid,Actor=1}},
+        Shares=new[]{new Civics.Portion{Basis=Civics.Share.Equal},new Civics.Portion{Basis=Civics.Share.Equal,Role=1}}};
+    var matter=Petition(group,rule,pupil,fourth);
+    ConsentTo(group,dean,pupil,fourth);
+    R("Advance",group,hub);
+    var violations=(IDictionary)Read(matter,"Breaches");
+    Check(violations.Count==2&&!(bool)R("Pay",group,hub,dean),"多项违约");
+    Check((bool)R("Challenge",group,hub,pupil,fourth,"异议一",violations[1]) &&
+        (bool)R("Judge",group,hub,dean) && !(bool)R("Pay",group,hub,dean),"漏审");
+    Check((bool)R("Challenge",group,hub,fourth,fourth,"复核",0L)&&
+        !(bool)R("Judge",group,hub,dean)&&(bool)R("Judge",group,hub,third),"原审回避");
+    Check((bool)R("Challenge",group,hub,fourth,pupil,"异议二",violations[0]) &&
+        (bool)R("Judge",group,hub,dean)&&(bool)R("Pay",group,hub,dean),"分案裁决");
+    Check(Num(hub,"Gold")==12&&Num(hub,"Paid")==0,"原始凭据丢失或仅扣一人");
+    Mark("分别裁决","同案两名当事人各扣五金，申请复核未覆盖原有记录");

@@ -81,6 +81,7 @@ try
     }
     void Stand(Actor unit,int x,int y)
     {
+        if(unit.data.hasFlag("cw.content.is_flying"))Invoke("Patch.PatchAboutFly","StopCultiwayFlight",unit,true);
         unit.cancelAllBeh();unit.clearAttackTarget();unit.stopMovement();unit.stopForce();
         unit.setCurrentTilePosition(Tile(x,y));unit.updatePos();
     }
@@ -99,6 +100,7 @@ try
     }
     void Rank(Actor actor,int mage,int knight)
     {
+        if(actor.data.hasFlag("cw.content.is_flying"))Invoke("Patch.PatchAboutFly","StopCultiwayFlight",actor,true);
         var ae=actor.GetExtend();
         if(ae.HasCultisys<Xian>())ae.E.RemoveComponent<Xian>();
         if(mage>=0)

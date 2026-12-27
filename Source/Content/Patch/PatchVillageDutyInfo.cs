@@ -32,6 +32,8 @@ internal static class PatchVillageDutyInfo
         if (city == null) return;
         var row = __instance.showStatRow("Cultiway.Village.Title", WindowVillageDuties.T("Open"), pIconPath: "iconArmy");
         row.on_click_value = () => WindowVillageDuties.Open(city);
+        var groups=__instance.showStatRow("Cultiway.Org.Directory","查看与筹建",pIconPath:"iconVillages");
+        groups.on_click_value=()=>UI.Organizations.WindowAssociations.Open(city.id);
         var works = VillageMilitaryService.FindCachedState(city.id)?.Industry;
         if (works == null) return;
         if (works.Tower>0 && World.world.buildings.get(works.Tower)?.isNormal()==true)
@@ -82,5 +84,7 @@ internal static class PatchVillageDutyInfo
         if (!VillageDutyService.IsResident(actor)) return;
         var row = __instance.showStatRow("Cultiway.Village.Merit", MilitaryMeritService.Get(actor), pIconPath: "iconKills");
         row.on_click_value = () => WindowVillageDuties.Open(actor.city, 3);
+        var memberships=__instance.showStatRow("Cultiway.Org.Directory","所属组织",pIconPath:"iconVillages");
+        memberships.on_click_value=()=>UI.Organizations.WindowAssociations.Open(actor.city?.id??0,actor.id);
     }
 }

@@ -1,0 +1,71 @@
+    //__UNIONS__
+    //__COUNCIL__
+    stamp=Time.realtimeSinceStartup;
+    Check(local.Length>=4,"居民不足");
+    var fourth=local[3];
+    var group=Make(dean,"试行会约",Rules("Guild"));
+    Grant(group,"gold",20);Admit(group,pupil,dean);Admit(group,third,dean);Admit(group,fourth,dean);
+    var hub=Hub(group);
+    var test=new Civics.Condition{Measure="Present"};
+    var unknown=new Civics.Condition{Test=Civics.Test.Not,Parts=new[]{test}};
+    Check(unknown.Check(_=>null)==Civics.Truth.Unknown,"未知取反");
+    var standard=new Civics.Procedure{Title="试行验收",Award="通行资格",Recipient=1,License="work",Budget=11,Pass=70,
+        Consent=Civics.Consent.Majority,RequireSeal=true,Private=true,
+        Admission=new Civics.Condition{Test=Civics.Test.Count,Value=2,Parts=new[]{test,new Civics.Condition{Measure="Gold",Value=11}}},
+        Steps=new[]{new Civics.Step{Action="Sustain",Duration=.6,Verify=test,Weight=3},
+            new Civics.Step{Action="Test",After=new int[0],Actor=1,Assessment=true,Verify=new Civics.Condition{Measure="Gold",Value=50},Weight=1},
+            new Civics.Step{Action="Test",Actor=1,After=new[]{0,1},Verify=test,Weight=2}},
+        Shares=new[]{new Civics.Portion{Basis=Civics.Share.Fixed,Units=2,Role=1},
+            new Civics.Portion{Basis=Civics.Share.Contribution,Role=1},new Civics.Portion{Basis=Civics.Share.Reserve}}};
+    bool Valid()=>(bool)Invoke("Organizations.Registry","Sound",standard,2);
+    Check(Valid(),"合法组合");
+    standard.Steps[0].After=new[]{2};Check(!Valid(),"循环依赖");standard.Steps[0].After=null;
+    standard.Shares[0].Units=12;Check(!Valid(),"超支");standard.Shares[0].Units=2;
+    standard.Steps[0].Actor=4;Check(!Valid(),"未绑定身份");standard.Steps[0].Actor=0;
+    Mark("组合","否定未知、循环、超支、角色越界");
+    var oldCase=Petition(group,standard,dean,pupil);
+    Check((bool)R("Decide",group,hub,third,true) && (bool)R("Seal",group,hub,dean),"第一次议事");
+    var revised=R("AmendDraft",group,hub,pupil,standard,new[]{dean.id,pupil.id});
+    Check(revised!=null && Key(revised)!=Key(oldCase) && ((IDictionary)Read(revised,"Votes")).Count==0 &&
+      ((IList)Read(revised,"Seals")).Count==0 && (long)Read(revised,"Previous")==Key(oldCase),"改稿");
+    standard.Steps[0].Weight=4;
+    Check(Num(((Array)Read(Read(revised,"Rule"),"Steps")).GetValue(0),"Weight")==3,"原副本串写");
+    var words=Invoke("Organizations.ProceedingText","Describe",revised,-1,false);
+    Check(((Array)Read(words,"Keywords")).Length==0 && ((Array)Read(words,"Evidence")).Length==0,"保密");
+    ConsentTo(group,dean,pupil,third,fourth);
+    Check(Num(hub,"Gold")==9 && Num(revised,"Escrow")==11,"资金");
+    Check((bool)R("Appoint",group,hub,dean,fourth,Field("Right","Sign"),0d,"复核"),"复核委任");
+    Mark("议事","改稿另行投票与签名、旧稿不串写、私密卷册无检索词");
+    var groupKey=Key(group);var people=new[]{dean.id,pupil.id,third.id,fourth.id};
+    string slot=Path.Combine(@"__FOLDER__","civic-save");
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+    Restore();SaveManager.saveWorldToDirectory(slot);await Load(slot);
+    Check(!(bool)R("Pay",group,hub,dean),"旧世界写入");
+    group=R("Get",groupKey);hub=Hub(group);
+    city=map.cities.get((long)Read(hub,"City"));leader=city.leader??city.kingdom.king;
+    dean=map.units.get(people[0]);pupil=map.units.get(people[1]);third=map.units.get(people[2]);fourth=map.units.get(people[3]);
+    Check(Num(CaseOf(group),"Escrow")==11 && Num(hub,"Gold")==9,"重复预扣");
+    await WaitForCase(group,()=>StatusOf(group)=="Review",5);
+    Check(Num(CaseOf(group),"Score")==83,"加权评分");
+    Mark("考核","保存托管、重载、并行与前置等待、一次不合格仍按权重得八十三分");
+    Check((bool)R("Challenge",group,hub,third,pupil,"核对",0L),"异议");
+    Check(!(bool)R("Pay",group,hub,dean)&&!(bool)R("Judge",group,hub,pupil)&&(bool)R("Judge",group,hub,dean),"回避");
+    Check((bool)R("Challenge",group,hub,third,pupil,"复核",0L)&&!(bool)R("Judge",group,hub,dean)&&
+        (bool)R("Judge",group,hub,fourth)&&!(bool)R("Challenge",group,hub,third,pupil,"再审",0L),"申诉");
+    int coins=pupil.money;
+    Check((bool)R("Pay",group,hub,dean)&&!(bool)R("Pay",group,hub,dean),"重复付款");
+    Check(Num(hub,"Gold")+pupil.money-coins==20 && pupil.money-coins==8,"守恒 "+pupil.money+" "+coins);
+    bool Qualified()=>(bool)Invoke("Organizations.Registry","QualifiedBy",group,pupil.id,"通行资格",Key(hub));
+    Check(Qualified()&&(bool)R("RevokeAward",group,hub,dean,Key(revised))&&!Qualified(),"撤销资格");
+    Mark("复核","异议冻结、两人分审、款项与留存守恒、撤销资格");
+    var copy=(Civics.Procedure)Invoke("Organizations.Registry","RevisionOf",CaseOf(group));
+    Check((bool)R("Adopt",group,hub,dean,group,copy),"修订");
+    var other=Make(dean,"异地会约",Rules("Guild"));
+    Check(!(bool)R("Adopt",other,Hub(other),dean,group,((IList)Read(group,"Statutes"))[0]),"不许转抄密约");
+    copy.Private=false;Check((bool)R("Adopt",group,hub,dean,group,copy),"公开版");
+    Check((bool)R("Adopt",other,Hub(other),dean,group,((IList)Read(group,"Statutes"))[1]),"公开转抄");
+    Grant(other,"gold",12);Admit(other,pupil,dean);Petition(other,copy,dean,pupil);
+    ConsentTo(other,dean,pupil);
+    Check((bool)R("Withdraw",other,Hub(other),dean)&&Num(Hub(other),"Gold")==12&&
+        !(bool)R("Withdraw",other,Hub(other),dean),"中止退还");
+    Mark("修订","密约禁止转抄、公开制度移用、撤案退还一次");

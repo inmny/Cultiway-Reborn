@@ -24,11 +24,11 @@ internal readonly struct Speaker(Referent who, string manner, string role)
 internal sealed class Exchange
 {
     private readonly ContentPlan turns = new();
-    internal void Speak(Speaker who, string source, Phrase sentence)
+    internal void Speak(Speaker who, string source, Phrase sentence, Meaning kind=Meaning.Relation)
     {
         var voice = sentence.Write(WritingStyle.Plain, false);
         if (string.IsNullOrWhiteSpace(voice)) return;
-        turns.Add(new Evidence(who.Who, Meaning.Relation, source),
+        turns.Add(new Evidence(who.Who, kind, source),
             Phrase.Term("Cultiway.Voice.Line", who.Who.Name, voice), 100, turns.Count);
     }
 

@@ -18,10 +18,14 @@ public sealed partial class MagicWebManager
         if (entry.IsDefault) return true;
         if (reader?.Base?.data == null || !reader.Base.isAlive()) return false;
         if (entry.PublisherActorId == reader.Base.id) return true;
+        if (entry.Organization>0 && !Organizations.Registry.Current.Licensed(reader.Base,entry.Organization,entry.Signature,false)) return false;
         if (entry.Academy > 0 && (reader.Base.kingdom?.id != entry.Academy ||
             Society.Academy.Office(reader) == null || reader.GetCultisys<Magic>().school.Generation != entry.Generation)) return false;
         return entry.Nodes == null || Array.IndexOf(entry.Nodes, Node(reader.Base)) >= 0;
     }
+
+    internal bool OwnsEdition(long organization,string work)=>organization>0 && !string.IsNullOrEmpty(work) &&
+        TryFindBySignature(work,out var skill) && TryGetEntry(skill,out var entry) && entry.Organization==organization;
 
     internal bool CanRead(ActorExtend reader, Entity skill) => TryGetEntry(skill, out var entry) && Readable(reader, entry);
     private static long Node(Actor person) => ModClass.I.SubWorldManager.TryGetVisitor(person.id, out long world, out _) ? world : 0;
@@ -40,6 +44,8 @@ public sealed partial class MagicWebManager
                 (!Instance.TryFindBySignature(SkillContainerSignature.Build(skill), out var canonical) ||
                  !Instance.TryGetEntry(canonical, out entry))) continue;
             if (entry.IsDefault || entry.Nodes == null || Array.IndexOf(entry.Nodes, site) >= 0 ||
+                entry.Organization>0 && entry.PublisherActorId!=person.id &&
+                !Organizations.Registry.Current.Licensed(person,entry.Organization,entry.Signature,true) ||
                 entry.Academy > 0 && (mage.school.Nation != entry.Academy || mage.school.Generation != entry.Generation ||
                     Society.Academy.Office(owner) == null)) continue;
             using var payment = ConstructionResources.TryBegin(owner, SkillCastResources.Mana.id, 1 + entry.Profile.Ring);

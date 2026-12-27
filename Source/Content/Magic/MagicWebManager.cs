@@ -86,6 +86,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         /// <summary>旧档未记录节点时保留公开范围。</summary>
         public long[] Nodes;
         public long Academy;
+        public long Organization;
         public int Generation;
     }
 
@@ -115,7 +116,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         => _entriesByEntityId.Values.Select(entry => new Persistence.MagicWebSaveEntry
         {
             Skill = reference(entry.Container), IsDefault = entry.IsDefault, Legacy = entry.Legacy,
-            Nodes = entry.Nodes, Academy = entry.Academy, Generation = entry.Generation,
+            Nodes = entry.Nodes, Organization = entry.Organization, Academy = entry.Academy, Generation = entry.Generation,
             PublisherActorId = entry.PublisherActorId, PublisherName = entry.PublisherName,
             PublishedAt = entry.PublishedWorldTime, AccessedAt = entry.LastAccessWorldTime
         }).ToList();
@@ -142,6 +143,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
                 entry.Legacy = record.Legacy;
                 entry.Nodes = record.Nodes;
                 entry.Academy = record.Academy;
+                entry.Organization = record.Organization;
                 entry.Generation = record.Generation;
                 entry.PublisherName = record.PublisherName;
                 entry.PublishedWorldTime = record.PublishedAt;
@@ -466,7 +468,9 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         if (!isDefault && publisherActor?.data != null)
         {
             entry.Nodes = [Node(publisherActor)];
-            if (!entry.Legacy && profile.Ring > 2 && !publisherActor.hasTrait(ActorTraits.OpenSource) &&
+            if (!entry.Legacy && !publisherActor.hasTrait(ActorTraits.OpenSource))
+                entry.Organization = Organizations.Registry.Current.Publisher(publisherActor);
+            if (entry.Organization==0 && !entry.Legacy && profile.Ring > 2 && !publisherActor.hasTrait(ActorTraits.OpenSource) &&
                 Society.Academy.Office(publisher) != null)
             {
                 var school = publisher.GetCultisys<Magic>().school;

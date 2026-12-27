@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using ai;
 using ai.behaviours;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
@@ -120,7 +121,7 @@ internal static class PatchAboutFly
 
     public static bool CanStartCultiwayFlight(Actor actor)
     {
-        if (actor == null || !actor.isAlive()) return false;
+        if (actor?.data == null || !actor.isAlive() || ModClass.I.SubWorldManager?.IsAway(actor) == true) return false;
         if (RidingSystem.HoldsHeight(actor) || actor.TryGetExtend(out var person) &&
             (person.HasComponent<Riding>() || person.HasComponent<ArtifactVehiclePassenger>())) return false;
         if (ArtifactVehicleService.TryResolve(actor, out _)) return true;
@@ -137,6 +138,7 @@ internal static class PatchAboutFly
 
         actor.data.addFlag(ContentActorDataKeys.IsFlying_flag);
         actor.setFlying(true);
+        TravelFlightSystem.Start(actor);
         ArtifactVehicleService.SyncFlightRelation(actor);
         ArtifactVehicleService.BoardNearbyPassengers(actor);
         actor.precalcMovementSpeed(true);
@@ -165,7 +167,7 @@ internal static class PatchAboutFly
         return list;
     }
 
-    /// <summary>在人物更新中处理已接管的受力和修仙飞行，其他人物继续按原版下落。</summary>
+    /// <summary>在人物更新中排除已接管高度的动作，其他人物继续按原版下落。</summary>
     /// <param name="codes">原版人物更新指令。</param><param name="generator">为跳过下落创建独立目标。</param>
     [HarmonyTranspiler, HarmonyPatch(typeof(Actor), nameof(Actor.updateParallelChecks))]
     private static IEnumerable<CodeInstruction> updateParallelChecks(IEnumerable<CodeInstruction> codes,
@@ -183,7 +185,6 @@ internal static class PatchAboutFly
         list.InsertRange(insert_idx, new[]
         {
             new CodeInstruction(OpCodes.Ldarg_0),
-            new CodeInstruction(OpCodes.Ldarg_1),
             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PatchAboutFly), nameof(HandleSpecialFall))),
             new CodeInstruction(OpCodes.Brtrue, afterFall),
         });
@@ -191,22 +192,22 @@ internal static class PatchAboutFly
         return list;
     }
 
-    /// <summary>保留受力接管的优先级，再按当前人物更新的步长调整飞行高度。</summary>
-    /// <param name="actor">本轮正在更新的人物。</param>
-    /// <param name="elapsed">本次人物更新经过的世界秒数。</param>
-    private static bool HandleSpecialFall(Actor actor, float elapsed)
+    /// <summary>原版并行检查只让出高度，远行在本世界的逻辑轮推进。</summary>
+    private static bool HandleSpecialFall(Actor actor)
     {
-        if (!actor.under_forces && RidingSystem.HoldsHeight(actor)) return true;
-        if (!actor.under_forces && Combat.CombatFlight.Active(actor)) return true;
-        if (!actor.under_forces && ActorActionControl.ControlsHeight(actor.id) ||
-            Cultiway.Content.Skills.ConstructedActorImpulse.UpdateSurface(actor) ||
-            Cultiway.Content.Skills.ConstructedActorImpulse.Owns(actor)) return true;
-        if (actor.isFlying() && actor.GetExtend().HasComponent<ArtifactVehiclePassenger>()) return true;
-        if (!check_is_flying(actor)) return false;
-
-        actor.position_height = Mathf.MoveTowards(actor.position_height, ContentSetting.FlyHeight, elapsed * 20f);
-        return true;
+        if (!actor.under_forces && (RidingSystem.HoldsHeight(actor) || Combat.CombatFlight.Active(actor) ||
+            ActorActionControl.ControlsHeight(actor.id))) return true;
+        if (Skills.ConstructedActorImpulse.UpdateSurface(actor) || Skills.ConstructedActorImpulse.Owns(actor)) return true;
+        if (actor.under_forces) return false;
+        return check_is_flying(actor) || actor.isFlying() && actor.TryReadExtend(out var owner) &&
+            owner.HasComponent<ArtifactVehiclePassenger>();
     }
+
+    /// <summary>其他动作接管身体时，远行不得改写高度或清除速度。</summary>
+    internal static bool HeightReserved(Actor actor) =>
+        actor.under_forces || RidingSystem.HoldsHeight(actor) || Combat.CombatFlight.Active(actor) ||
+        ActorActionControl.ControlsHeight(actor.id) || Skills.ConstructedActorImpulse.Owns(actor) ||
+        actor.isFlying() && actor.GetExtend().HasComponent<ArtifactVehiclePassenger>();
 
     private static bool check_is_flying(Actor actor)
     {
@@ -215,13 +216,18 @@ internal static class PatchAboutFly
 
     public static void StopCultiwayFlight(Actor actor, bool resetHeight)
     {
-        if (actor == null) return;
+        if (actor?.data == null) return;
+        TravelFlightSystem.Forget(actor);
+        actor.data.removeFlag(ContentActorDataKeys.ManualControlledFlight_flag);
         ArtifactVehicleService.ClearFlightRelation(actor);
         if (!actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
 
         actor.data.removeFlag(ContentActorDataKeys.IsFlying_flag);
-        actor.setFlying(actor.asset.flying);
-        if (resetHeight && !actor.asset.flying)
+        bool taken = HeightReserved(actor);
+        if (!RidingSystem.HoldsHeight(actor) && !Combat.CombatFlight.Active(actor) &&
+            !actor.GetExtend().HasComponent<ArtifactVehiclePassenger>())
+            actor.setFlying(actor.asset.flying);
+        if (resetHeight && !actor.asset.flying && !taken)
         {
             actor.position_height = 0f;
             actor.velocity = Vector3.zero;

@@ -18,6 +18,25 @@ public sealed partial class CoordinatedActivityService
     /// <summary>在本地步结束后分批唤醒有真实身份的访客。当地暂停时不推进。</summary>
     internal static event System.Action<CoordinatedActivityService, Actor> Idle;
     internal readonly DecisionSpace Opportunities = new();
+    /// <summary>只保留正常结束、尚未交回日程的少量参与者，不占用旧席位。</summary>
+    private readonly DecisionSpace handovers = new();
+
+    /// <summary>收尾限制自然换工。玩家控制和紧急事项可立即接管。</summary>
+    internal bool HandingOver(Actor actor)
+    {
+        if (handovers.Empty || actor?.data == null || !handovers.Pending(actor.id, CurrentTime)) return false;
+        if (!Present(actor) || actor.has_attack_target || actor.isStarving() || actor.isInMagnet() ||
+            ControllableUnit.isControllingUnit(actor) || actor.under_forces ||
+            ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
+            (Space == null ? actor.isFighting() || actor.city?.isInDanger() == true ||
+                actor.isWarrior() && actor.city?.hasAttackZoneOrder() == true :
+                Local(actor.id, out long id) && Space.Combat?.Engaged(id) == true))
+        {
+            return false;
+        }
+        return true;
+    }
+
     internal void UpdateVisitors()
     {
         for (int i = 0; i < 32 && Opportunities.Take(CurrentTime, out var person); i++)
@@ -30,7 +49,7 @@ public sealed partial class CoordinatedActivityService
     }
 
     /// <summary>村内临时改派须保留已经接下并正在执行的协调任务。</summary>
-    internal bool Working(Actor person) => Occupied(person.id) && person.ai.task?.id == routineTaskId;
+    internal bool Working(Actor person) => HandingOver(person) || Occupied(person.id) && person.ai.task?.id == routineTaskId;
 
     /// <summary>赴约只借用本地移动，不占用工位。</summary>
     internal static readonly ActorTaskPlan Rendezvous = new("rendezvous", 0,
@@ -58,7 +77,7 @@ public sealed partial class CoordinatedActivityService
     private bool Local(long id, out long local) =>
         ModClass.I.SubWorldManager.TryGetVisitor(id, out long space, out local) && space == SpaceId;
 
-    internal bool LocalFree(Actor actor) => Local(actor.id, out long id) &&
+    internal bool LocalFree(Actor actor) => !HandingOver(actor) && Local(actor.id, out long id) &&
         (!Space.Tasks.Owns(id) || Space.Tasks.IsRunning(id, Rendezvous)) &&
         Space.Combat?.Engaged(id) != true;
 
@@ -99,6 +118,7 @@ public sealed partial class CoordinatedActivityService
     internal void Depart(long id)
     {
         Opportunities.Remove(id);
+        handovers.Remove(id);
         RemoveInvitationsForActor(id);
         if (ActorAssignments.TryGetValue(id, out var seat) && Activities.TryGetValue(seat.ActivityId, out var activity))
         {

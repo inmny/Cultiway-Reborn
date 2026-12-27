@@ -40,6 +40,9 @@ public sealed class CoordinatedActivityDefinitionAsset : Asset
     /// <summary>当前行动是否允许被更高优先级行动抢占。</summary>
     public bool Preemptible { get; set; } = true;
 
+    /// <summary>正常完成后留给参与者交接的本地秒数。持续值守、战时指令默认不需要。</summary>
+    public float HandoverSeconds { get; set; }
+
     /// <summary>招募阶段允许持续的模拟秒数。</summary>
     public float RecruitmentTimeoutSeconds { get; set; } = 5f;
 

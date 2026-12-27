@@ -35,6 +35,8 @@ internal static partial class PopulationRegister
         public uint Seed;
         /// <summary>已投入的教育月数、修行实收与伤势。</summary>
         public int Study, Wounds;
+        /// <summary>只在实际上过组织课程的独立编号上保存其资助者。</summary>
+        [JsonProperty(DefaultValueHandling=DefaultValueHandling.Ignore)] public long SchoolOwner;
         /// <summary>只给候选人记所学。旧档的净灵课程没有职业标记。</summary>
         public string Discipline;
         /// <summary>仅在分出永久学员编号后写入导师实际掌握的版本。</summary>
