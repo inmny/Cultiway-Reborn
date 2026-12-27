@@ -18,29 +18,35 @@ internal static class BuildingGround
         if (paths.Count == 0) return;
         var manager = World.world.buildings;
         var visible = manager.getVisibleBuildings();
-        var data = manager.render_data;
         int count = manager.countVisibleBuildings();
         for (int i = 0; i < count; i++)
         {
             var building = visible[i];
             if (!paths.TryGetValue(building.asset, out string path) || !building.isNormal() || building.isOnRemove()) continue;
-            Sprite face = data.main_sprites[i];
-            if (face == null || SpriteTextureLoader.getSprite(path) is not { } ground) continue;
-
-            // 不同加载目录的轴心和单位可能不同，按同一像素位置对齐，保留翻转、旋转和建筑缩放。
-            var shift = (ground.pivot - face.pivot) / face.pixelsPerUnit;
-            if (data.flip_x_states[i]) shift.x = -shift.x;
-            var scale = data.scales[i];
-            var origin = data.positions[i] + Quaternion.Euler(data.rotations[i]) * Vector3.Scale(shift, scale);
-            scale *= ground.pixelsPerUnit / face.pixelsPerUnit;
-            var layer = asset.group_system.getNext();
-            layer.setSprite(ground);
-            layer.setSharedMat(data.materials[i]);
-            layer.setScale(ref scale);
-            layer.setPosOnly(ref origin);
-            layer.setRotation(ref data.rotations[i]);
-            layer.setFlipX(data.flip_x_states[i]);
-            layer.setColor(ref data.colors[i]);
+            DrawLayer(asset, i, path);
         }
+    }
+
+    /// <summary>以可见建筑主图为准叠放同画幅的像素图层，地面、灯火共用定位。</summary>
+    internal static void DrawLayer(QuantumSpriteAsset asset, int i, string path)
+    {
+        var data = World.world.buildings.render_data;
+        Sprite face = data.main_sprites[i];
+        if (face == null || SpriteTextureLoader.getSprite(path) is not { } overlay) return;
+
+        // 不同加载目录的轴心和单位可能不同，按同一像素位置对齐，保留翻转、旋转和建筑缩放。
+        var shift = (overlay.pivot - face.pivot) / face.pixelsPerUnit;
+        if (data.flip_x_states[i]) shift.x = -shift.x;
+        var scale = data.scales[i];
+        var origin = data.positions[i] + Quaternion.Euler(data.rotations[i]) * Vector3.Scale(shift, scale);
+        scale *= overlay.pixelsPerUnit / face.pixelsPerUnit;
+        var layer = asset.group_system.getNext();
+        layer.setSprite(overlay);
+        layer.setSharedMat(data.materials[i]);
+        layer.setScale(ref scale);
+        layer.setPosOnly(ref origin);
+        layer.setRotation(ref data.rotations[i]);
+        layer.setFlipX(data.flip_x_states[i]);
+        layer.setColor(ref data.colors[i]);
     }
 }

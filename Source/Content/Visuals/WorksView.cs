@@ -33,9 +33,7 @@ internal static class WorksView
             var b = visible[i];
             if (b.asset!=Buildings.Conduit || !b.isUsable()) continue;
             b.data.get("cw.works.lit",out bool lit,false);
-            if (!lit) continue;
-            float x=b.current_tile.x+(manager.render_data.flip_x_states[i]?1.25f:-1.25f);
-            Place(asset,"light",new Vector3(x,b.current_tile.y+10.75f,-2),0,.8f);
+            if (lit) BuildingGround.DrawLayer(asset,i,"cultiway/buildings/works/light");
         }
         foreach (var room in worlds.Worlds)
         {
@@ -44,7 +42,7 @@ internal static class WorksView
             float height = Mathf.Lerp(p.FromHeight,p.Height,progress);
             var point=new Vector3(Mathf.Lerp(p.FromX,p.X,progress),Mathf.Lerp(p.FromY,p.Y,progress),-1);
             if (Mathf.Abs(camera.transform.position.x-point.x)>camera.orthographicSize*camera.aspect+9 ||
-                Mathf.Abs(camera.transform.position.y-point.y)>camera.orthographicSize+20) continue;
+                Mathf.Abs(camera.transform.position.y-point.y)>camera.orthographicSize+23) continue;
             Place(asset,"shade",point,0,.85f-.05f*height);
             point.y+=1.9f+height+Mathf.Sin((float)room.Clock.LocalTime*1.8f)*.12f;
             point.z=-2;
