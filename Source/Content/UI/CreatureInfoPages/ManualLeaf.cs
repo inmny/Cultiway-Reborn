@@ -21,6 +21,8 @@ internal sealed class ManualLeaf
     private ActorExtend owner;
     private CultibookAsset[] books;
     private int index, start;
+    /// <summary>本次画卷只读的随身实绩和器中约定。</summary>
+    private string[] history = Array.Empty<string>();
 
     private static string T(string id, params object[] args) =>
         string.Format(("Cultiway.Manual." + id).Localize(), args);
@@ -56,6 +58,7 @@ internal sealed class ManualLeaf
 
     internal void Clear()
     {
+        history = Array.Empty<string>();
         owner = null;
         books = null;
     }
@@ -99,8 +102,18 @@ internal sealed class ManualLeaf
     }
 
     /// <summary>有附文时先列用途与代价，再接原来的所有篇章。</summary>
-    private static int LineCount(CultibookAsset book) =>
+    private int LineCount(CultibookAsset book) => history.Length +
         (book?.Pattern?.Lines.Length ?? 0) + (book?.Clause == null ? 0 : 2);
+
+    /// <summary>法器提示和功法页共读同一物件，原主离世也能认出旧术。</summary>
+    internal static string Describe(SpellPledge pledge)
+    {
+        var state = pledge.Recoiled ? "Recoil" : pledge.Uses == 0 ? "Release" :
+            !pledge.Allows(pledge.Holder) ? "Silent" : pledge.Right.ToString();
+        var spell = Combat.SkillV4.SpellV4Catalog.TryGet(pledge.Spell, out var known)
+            ? known.Label.Localize() : T("Lost");
+        return T("Pledge", T("Echo" + state), pledge.Name, spell, pledge.Uses, pledge.Transfers);
+    }
 
     private void Draw()
     {
@@ -116,6 +129,17 @@ internal sealed class ManualLeaf
         float read = main ? state.MainMastery : exists ? owner.GetMaster(book) : 0;
         int depth = main ? study?.Depth(plan,read) ?? 1 : 0;
         var flow = usable ? new ManualFlow(owner,state.MainCultibook,state,book) : default;
+        var marks = new System.Collections.Generic.List<string>();
+        if (main)
+        {
+            foreach (var item in owner.GetItems())
+                if (item.TryGetComponent(out SpellPledge pledge)) marks.Add(Describe(pledge));
+            if (PracticeShares.Read(owner) is { } work)
+                marks.Add(T("Imprint", work.Blood, work.Repose, work.Wards, work.Delivered, work.Unsettled));
+        }
+        if (book?.Clause is { Pledge: not PledgeRight.None } term) marks.Add(T("Right" + term.Pledge));
+        history = marks.ToArray();
+        if (start >= LineCount(book)) start = 0;
         heading.text = exists ? T(main ? "Root" : "Side",book.Name) : T("Empty");
         practice.text = T("Practice",read,study?.Months ?? 0,study?.Insight ?? 0);
         burden.text = T("Flow",notes?.Energy ?? 0,flow.Load,flow.Capacity,notes?.Strain ?? 0);
@@ -142,6 +166,14 @@ internal sealed class ManualLeaf
                     continue;
                 }
             }
+            if (n < history.Length)
+            {
+                row.text = history[n];
+                row.color = UiTheme.Current.Ink.Gold;
+                Fit(row, 8);
+                continue;
+            }
+            n -= history.Length;
             if (plan == null || n >= plan.Lines.Length) { row.text = ""; continue; }
             var line = plan.Lines[n];
             bool missing = study is { Pages: > 0 } && (study.Pages & 1 << n) == 0;

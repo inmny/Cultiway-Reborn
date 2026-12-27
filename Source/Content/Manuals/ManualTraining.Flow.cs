@@ -21,6 +21,8 @@ internal readonly struct ManualFlow
     internal readonly bool CanGuard;
     /// <summary>有权整具取用的第一篇，主修优先，辅修遵从原有顺序与承载。</summary>
     internal readonly CultibookAsset WholeSource;
+    /// <summary>可用的自愿与强取条款各选第一份，按原运转顺序。</summary>
+    internal readonly CultibookAsset Teaching, Capture;
 
     internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state)
         : this(owner, book, state, null) { }
@@ -39,6 +41,11 @@ internal readonly struct ManualFlow
         IncludesClause = book == operated && book.Clause is { } clause && Levels >= clause.Chapter;
         CanGuard = book.Clause is { Use: PracticeUse.Guard } guard && Levels >= guard.Chapter;
         if (book.Clause is { Source: PracticeClause.Whole } whole && Levels >= whole.Chapter) WholeSource = book;
+        if (book.Clause is { } term && Levels >= term.Chapter)
+        {
+            if (term.Pledge == PledgeRight.Teach) Teaching = book;
+            if (term.Pledge == PledgeRight.Capture) Capture = book;
+        }
         Capacity = 14 + 7 * Math.Max(0, owner.GetCultisys<Xian>().CurrLevel) +
             (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(mastery / 10);
         Load = (plan.Burden + 1) / 2;
@@ -66,6 +73,8 @@ internal readonly struct ManualFlow
                     if (aid.Clause is { } extra && extra.Chapter == part + 1)
                     {
                         if (aid == operated) IncludesClause = true;
+                        if (extra.Pledge == PledgeRight.Teach) Teaching ??= aid;
+                        if (extra.Pledge == PledgeRight.Capture) Capture ??= aid;
                         if (extra.Use == PracticeUse.Guard) CanGuard = true;
                         if (extra.Source == PracticeClause.Whole) WholeSource ??= aid;
                     }

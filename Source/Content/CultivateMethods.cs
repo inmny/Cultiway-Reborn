@@ -176,7 +176,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Standard.Teaching = (new PracticeClause
         {
             Version = 1, Chapter = 1, Source = CultivationResources.WorldWakan.id,
-            Fraction = .2f, Use = PracticeUse.Charge
+            Fraction = .2f, Use = PracticeUse.Charge, Pledge = PledgeRight.Teach
         }, "Cultiway.Practice.Spring");
     }
 
@@ -291,7 +291,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         DesolateDevouring.Teaching = (new PracticeClause
         {
             Version = 1, Chapter = 1, Source = CultivationResources.TileDirtyWakan.id,
-            Fraction = .25f, Residue = 2, Use = PracticeUse.Guard
+            Fraction = .25f, Residue = 2, Use = PracticeUse.Guard, Pledge = PledgeRight.Capture
         }, "Cultiway.Practice.Burial");
         ConfigureEnvironmentalMethod(
             DesolateDevouring,

@@ -50,7 +50,10 @@ public enum CoreFormationAtomCategory : byte
     Manifestation,
 
     /// <summary>结婴时满足特殊元素结构后附加的蜕变。</summary>
-    Transformation
+    Transformation,
+
+    /// <summary>由已交付和已炼成的份额凝成的个人烙印。</summary>
+    Practice
 }
 
 /// <summary>真气、仙基、金丹、元婴与元神组合时读取的规则原子。</summary>

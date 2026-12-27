@@ -14,8 +14,13 @@ namespace Cultiway.Content.Artifacts;
 /// <summary>受伤、伤敌、击杀与施法都可能发生在遍历法体时。每个槽位每个场地步只预约一次。</summary>
 internal static class ArtifactReactions
 {
-    private readonly struct Request(Entity owner, Entity item, int slot, Actor carrier, Actor target, SubWorldRuntime place)
+    /// <summary>非铭文的预约分别来自现场佩器或附近供奉的原器。</summary>
+    private const int Carried = -1, Installed = -2;
+
+    private readonly struct Request(Entity owner, Entity item, int slot, Actor carrier, Actor target, SubWorldRuntime place, SpellPledge promise = default)
     {
+        /// <summary>负槽位保留本次受击时的原约，换主或换约后旧预约无效。</summary>
+        internal readonly SpellPledge Promise = promise;
         internal readonly Entity Owner = owner, Item = item;
         internal readonly int Slot = slot;
         internal readonly Actor Carrier = carrier, Target = target;
@@ -31,12 +36,24 @@ internal static class ArtifactReactions
     internal static void Offer(ActorExtend owner, ArtifactRelease moment, Actor target)
     {
         if (DamageResolutionContext.IsReaction || owner == null || owner.E.IsNull) return;
+        if (moment == ArtifactRelease.Hurt)
+        {
+            var installed = Pledges.Nearby(owner);
+            if (!installed.IsNull && scheduled.Add((installed, Installed)))
+                pending.Add(new Request(owner.E, installed, Installed, owner.Base, target, null, installed.GetComponent<SpellPledge>()));
+        }
         var equipped = owner.E.GetRelations<EquippedArtifactRelation>();
         for (int i = 0; i < equipped.Length; i++)
         {
             var item = equipped[i].artifact;
             if (equipped[i].state == ArtifactControlState.Cold || !item.IsAvailable() ||
                 !item.TryGetComponent(out ArtifactAbilitySet set)) continue;
+            if (moment == ArtifactRelease.Hurt && item.TryGetComponent(out SpellPledge pledge) &&
+                pledge.Allows(owner.Base.id) && scheduled.Add((item, Carried)))
+            {
+                ModClass.I.SubWorldManager.Locate(owner.Base, out var room, out _);
+                pending.Add(new Request(owner.E, item, Carried, owner.Base, target, room, pledge));
+            }
             for (int slot = 0; slot < set.abilities.Length; slot++)
             {
                 if (set.abilities[slot].pattern?.Release != moment) continue;
@@ -83,10 +100,20 @@ internal static class ArtifactReactions
     private static void Cast(in Request entry)
     {
         if (entry.Owner.IsNull || !entry.Item.IsAvailable() ||
-            !entry.Owner.TryGetRelation<EquippedArtifactRelation, Entity>(entry.Item, out var link) ||
             entry.TargetId != 0 && entry.Target?.data?.id != entry.TargetId) return;
+        if (entry.Slot == Installed)
+        {
+            Pledges.Borrow(entry.Carrier.GetExtend(), entry.Item, entry.Target, entry.Promise, true);
+            return;
+        }
+        if (!entry.Owner.TryGetRelation<EquippedArtifactRelation, Entity>(entry.Item, out var link)) return;
         var context = new ArtifactAbilityExecutionContext(entry.Owner, entry.Item, link.state);
         if (context.ResolveCarrierActor() != entry.Carrier) return;
+        if (entry.Slot == Carried)
+        {
+            Pledges.Borrow(entry.Carrier.GetExtend(), entry.Item, entry.Target, entry.Promise, false);
+            return;
+        }
         var ability = entry.Item.GetComponent<ArtifactAbilitySet>().abilities[entry.Slot];
         ref var runtime = ref entry.Item.GetComponent<ArtifactAbilityRuntime>().abilities[entry.Slot];
         var asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);

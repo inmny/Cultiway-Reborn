@@ -1,0 +1,33 @@
+// 同国两人战死，原地救回第一位。第二位期限结束后才能交付术念。
+var taker=Human(World.world.GetTile(ground.x-1,ground.y),2,"收魂人");
+Focus(taker);var vessel=Sword(taker);Wear(taker,vessel);
+ReadBook(taker,Page(CultivateMethods.DesolateDevouring));
+T("ManualTraining").GetMethod("Progress",F).Invoke(null,new object[]{taker,Enum.Parse(T("PracticeEvent"),"Strike"),1f});
+Learn(founder,"v4.revive_ally");
+long who=taker.Base.id,doctor=master.id;
+long[] ids={heir.Base.id,reader.Base.id};
+foreach(var v in new[]{heir,reader}){
+ Spell(v);Focus(v,100);
+ taker.Base.addAggro(v.Base);v.Base.addAggro(taker.Base);
+ Hit(v,taker.Base,v.Base.getMaxHealth()*3);v.Base.checkDeath();
+}
+Check(ids.All(i=>Pending().Contains(i)&&Read(Read(Pending()[i],"Body"),"Echo")!=null)&&!vessel.HasComponent<SpellPledge>(),"待回生已交付或未留原术");
+Config.setWorldSpeed("x1",false);Config.paused=false;
+await Game.WaitUntil(()=>ids.All(i=>map.units.get(i)==null),1400);Config.paused=true;
+var file=await Save();await Load(file);
+taker=map.units.get(who).GetExtend();founder=map.units.get(doctor).GetExtend();
+vessel=taker.GetItems().Single(i=>i.HasComponent<Artifact>());
+founder.GetCultisys<Xian>().wakan=500;
+var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(founder,handles);
+var skill=handles.First(h=>h.EntryId=="v4.revive_ally");
+var aim=(Vector3)Read(Pending()[ids[0]],"Point");
+Check(ActiveAbilityService.TryUse(founder,skill,new ActiveAbilityTarget(null,aim),ActiveAbilityUseOrigin.Script),"回生受理");
+Config.paused=false;
+await Game.WaitUntil(()=>map.units.get(ids[0])?.isAlive()==true,900);Config.paused=true;
+Check(!Pending().Contains(ids[0])&&!vessel.HasComponent<SpellPledge>(),"回生重复交割");
+Focus(taker);Wear(taker,vessel);
+map.map_stats.world_time+=26;
+for(int i=0;i<2;i++)revive.GetMethod("Prune",F).Invoke(null,null);
+var bond=Promise(vessel);
+Check(bond.Source==ids[1]&&bond.Uses==2&&taker.GetCultisys<Xian>().wakan==1000-2*bond.Price,"仅可交付第二人遗念");
+return new{revived=ids[0],bond.Source,bond.Uses,bond.Price};

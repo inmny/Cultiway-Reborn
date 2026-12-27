@@ -13,6 +13,15 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "pledge_seal": ("terrain","vitality","pledge"),
+    "pledge_field": ("terrain","vitality","pledge"),
+    "pledge_offer": ("terrain","vitality","pledge"),
+    "pledge_capture": ("terrain","vitality","pledge","save"),
+    "pledge_formation": ("terrain","save"),
+    "pledge_crossing": ("terrain","vitality","pledge","save"),
+    "pledge_custody": ("terrain","vitality","pledge","save","pledge_town"),
+    "pledge_window": ("terrain","vitality","pledge","save","pledge_town"),
+    "pledge_readback": ("save",),
     "death_origin": ("terrain",),
     "death_retreat": ("terrain","vitality"),
     "death_organs": ("terrain","vitality"),

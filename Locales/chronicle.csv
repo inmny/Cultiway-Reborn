@@ -123,3 +123,10 @@ Cultiway.Chronicle.Pact,约定分宝|约定分宝,formed a pact
 Cultiway.Chronicle.Breach,背盟|背盟,broke a pact
 Cultiway.Chronicle.Raid,夺宝|夺宝,challenged a relic holder
 Cultiway.Chronicle.Spoils,夺得遗宝|拾得遗宝,took the relic
+Cultiway.Chronicle.Entrust,受护法之托于,received a guardian echo from
+Cultiway.Chronicle.BindEcho,拘得一缕遗念，原主为,bound an echo of
+Cultiway.Chronicle.TakeEcho,接掌寄念，原主为,took a relic bearing the echo of
+Cultiway.Chronicle.SilentEcho,得器而旧念不应，寄念者为,could not call the echo of
+Cultiway.Chronicle.EchoRecoil,镇魂不成，遭旧念反噬。旧念来自,suffered a revolt by the echo of
+Cultiway.Chronicle.EchoReleased,借术后送归旧念，了却旧约于,fulfilled the pact with
+Cultiway.Chronicle.EchoBorrowed,借得一招于,borrowed a spell from

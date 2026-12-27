@@ -17,3 +17,20 @@ Cultiway.Manual.ShareVitality,第 {0} 篇 · 全躯炼血 {1:0}%　{2},Ch. {0} �
 Cultiway.Manual.Vitality,异血 {0:0.#}　真血 {1:0.#}　遁 {2} 次　重塑 {3} 次,Raw {0:0.#} · Blood {1:0.#} · Escapes {2} · Rebirths {3}
 Cultiway.Practice.Raw,待炼异血,Raw blood
 Cultiway.Practice.Essence,本命真血,Life blood
+Cultiway.Manual.RightTeach,亲授有成 · 师付一招入徒儿佩器，护过即散,Tuition · Prepay one spell for a pupil’s relic
+Cultiway.Manual.RightCapture,拘敌遗念 · 预付两招，易主再驱须防反噬,Bind a foe · Fund two casts at risk of revolt
+Cultiway.Manual.Pledge,{0} · {1} · {2}　余{3}招　易主{4}次,{0} · {1} · {2} · {3} left · {4} transfers
+Cultiway.Manual.EchoTeach,护徒,Guardian
+Cultiway.Manual.EchoCapture,拘念,Bound
+Cultiway.Manual.EchoRelease,送归,Released
+Cultiway.Manual.EchoSilent,失联,Silent
+Cultiway.Manual.EchoRecoil,反噬,Revolt
+Cultiway.Manual.Imprint,实修　血{0:0.#} 魂{1:0.#} 煞{2:0.#} 清{3:0.#}　定神还需{4:0.#}日,Blood {0:0.#} Soul {1:0.#} Bane {2:0.#} Pure {3:0.#} · Rest {4:0.#}d
+Cultiway.CoreFormationAtom.blood_sea.Name,血海,Sea of Blood
+Cultiway.CoreFormationAtom.blood_sea.Description,异血百炼归身，气血愈厚。,Refined blood fortifies the body.
+Cultiway.CoreFormationAtom.returning_soul.Name,归魂,Returning Soul
+Cultiway.CoreFormationAtom.returning_soul.Description,借故人一念，定神后神识愈明。,Settled memories sharpen spiritual sense.
+Cultiway.CoreFormationAtom.battle_ward.Name,七杀,Seven Slaughters
+Cultiway.CoreFormationAtom.battle_ward.Description,兵煞炼尽，化作护身铁衣。,Tempered battle miasma hardens armor.
+Cultiway.CoreFormationAtom.paired_breath.Name,两仪,Twin Breaths
+Cultiway.CoreFormationAtom.paired_breath.Description,引清济阵，纳浊护身，气海渐开。,Pure offerings and tempered miasma expand qi capacity.

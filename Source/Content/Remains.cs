@@ -26,6 +26,8 @@ internal sealed class Remains
     public int Units;
     /// <summary>整具认领必须在击杀和交付时都保持该版本有效。</summary>
     public string Claim;
+    /// <summary>取得处置权后才可用的故人旧术。没有人申请时不留资料。</summary>
+    public Artifacts.Pledges.Memory Echo;
     /// <summary>直接吞食的请求和体内可取的精华。</summary>
     public bool Devour;
     /// <summary>精华的原始来源。</summary>
@@ -117,6 +119,7 @@ internal sealed class Remains
         if (killer != null && !actor.hasHealth() && (owner.HasCultisys<Xian>() || owner.HasCultisys<Yao>()) &&
             Crafting.PlantHarvest.Kind(actor) == null)
         {
+            result.Echo = Artifacts.Pledges.Prepare(owner, killer.GetExtend());
             result.Claim = PracticeShares.Claimant(killer.GetExtend())?.id;
             result.Units = 8 + Mathf.Clamp((int)owner.GetPowerLevel(), 0, 8) * 2;
         }
@@ -166,6 +169,7 @@ internal sealed class Remains
         if (settled) return;
         settled = true;
         var recipient = Recipient();
+        if (recipient != null && Echo != null) Artifacts.Pledges.Capture(recipient, Echo);
         if (recipient != null && Claim != null && PracticeShares.TakeWhole(recipient, Claim, Units)) return;
         YaoDigestionService.Deposit(Source, new Vector2(X, Y), Fragment, Devour ? recipient : null, Space != 0);
         if (Parts == null) return;

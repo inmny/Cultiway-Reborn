@@ -1,0 +1,31 @@
+var rows=new List<object>();
+foreach(bool cloth in new[]{true,false}){
+ var tutor=Human(ground,4,"沈砚");
+ var pupil=Human(ground,2,"沈棠");
+ var other=Human(ground,2,"拾幡者");
+ Focus(tutor);Focus(pupil);Focus(other);
+ var item=cloth?Banner(pupil):Sword(pupil);Wear(pupil,item);
+ int threads=pupil.GetArtifactLoadoutState().used_threads;
+ Tuition(tutor,pupil);
+ var bond=Promise(item);
+ float cost=1000-tutor.GetCultisys<Xian>().wakan;
+ Check(bond.Uses==1&&bond.Price==cost&&bond.Source==tutor.Base.id&&bond.Spell=="v4.spirit_guard"&&
+  pupil.GetArtifactLoadoutState().used_threads==threads+1,"护法预付 "+cost+"/"+bond.Price);
+ if(cloth){
+  Config.ui_main_hidden=false;SelectedUnit.select(pupil.Base);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(25);
+  typeof(Cultiway.UI.WindowNewCreatureInfo).GetMethod("VisitChapter",F).Invoke(null,new object[]{"CultibookPage",null});
+  await Frames(120);Screen.Capture("pledge.png");await Frames(4);ScrollWindow.hideAllEvent(false);
+  Focus(pupil);Focus(other);Wear(pupil,item);
+ }
+ Hit(pupil,other.Base,pupil.Base.getMaxHealth()*.1f);
+ other.AddSpecialItem(item);Wear(other,item);Flush();
+ Wound(other,pupil.Base);
+ Check(!pupil.IsArtifactEquipped(item)&&Promise(item).Uses==1&&Promise(item).Transfers==1,"夺器后越权");
+ pupil.AddSpecialItem(item);Wear(pupil,item);
+ Wound(pupil,other.Base);
+ var done=Promise(item);
+ Check(done.Uses==0&&!done.Recoiled&&Balance(pupil).Unsettled==2&&pupil.GetArtifactLoadoutState().used_threads==threads,"履约 "+done.Uses+" "+Balance(pupil).Unsettled);
+ Flush();Check(Promise(item).Uses==0,"重复应召");
+ rows.Add(new{cloth,bond.Spell,cost,done.Transfers,done.Uses,threads});
+}
+return rows;

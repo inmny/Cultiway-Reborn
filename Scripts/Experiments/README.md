@@ -473,3 +473,32 @@ python3 "$verify" death_readback "$out" --sample "$out/cold"
 - [托管与并行](omens/death_custody.script)预置一位已学功法的真实居民。离场后按日历提纯，在名册致命伤时重塑并保存读回，交还同一编号。另用 4096 组余额比较单路、四路、八路。以一亿登记编号分别拆成 1、10、1000 段，每次从一段选 1000 人，在固定地点执行同一伤亡并重复投递，均只沉积 100000 份浊气。测试不生成一亿名活动人物，也不测自然长跑的帧率。
 
 检查完成后按开发约定保存结果、截图并清理本任务的游戏副本。
+
+## 寄托与根基
+
+按[清浊分润](#清浊分润)准备独立游戏。脚本换图并预置书版、师徒、神识和法器，供养、亲授、攻防、部署与存读使用正式入口。[共用场景](omens/pledge.inc)让传授者只掌握护身罡，便于对照。以下命令在同一临时工作目录执行。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/pledges"
+python3 "$tool" start
+for test in pledge_offer pledge_field pledge_seal pledge_window pledge_crossing pledge_custody pledge_formation pledge_capture
+do
+    python3 "$verify" "$test" "$out" || break
+done
+python3 "$tool" run Scripts/WorldSaveTests/runtime/verify_formation_sources.script
+sample=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["saved"])' "$out/pledge_capture.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" pledge_readback "$out" --sample "$out/cold"
+```
+
+- [寄念与易主](omens/pledge_offer.script)用幡和剑分别承接同一原术。受击后易主，旧请求作废，受益人取回才能借术。截图 `pledge.png` 记录亲授后的功法页。[幡阵](omens/pledge_field.script)预置首轮维持时刻，核对原启动费、维持费与余招。[护山法印](omens/pledge_seal.script)预置宗门大殿，检查实际供奉、同门无权、离殿失联、归殿履约和原主史册。
+- [回生](omens/pledge_window.script)同场两人进入保护期，存读后救回一人，推进期限后仅余一人交付。[强拘](omens/pledge_capture.script)比较压服失败与成功。先保存，读回借一招，转交弱主后反噬。[冷读](omens/pledge_readback.script)在新进程读回最初两招，查唯一实物、原主与供养。
+- [双界](omens/pledge_crossing.script)在主图受击后携物入界，确认旧的出手不能跟随。两界各由实际敌手开启交锋，借术后直接推进四倍与暂停时钟，存读后返回。原主留在外界不再支付。
+- [托管](omens/pledge_custody.script)预置尚需两日定神的佩剑弟子，入城册、重复查看、存读再显化。4096 份混合余额比较单路、四路、八路和倒序池忙回退。另以一亿登记编号分成 1、10、1000 段，每次实际取末尾同一千人，逐个核对永久编号，再重投同一伤亡核对沉积及在场人数。此项不等于一亿现场生灵的性能测试。
+- [形成](omens/pledge_formation.script)预置不同实修输入与九转层数，逐层调用真气和仙基组合，再核对金丹、元婴和元神继承。未炼原料作空白对照。[来源检查](../WorldSaveTests/runtime/verify_formation_sources.script)另查全部形成原子的实际效果来源、同族合并和代表术。
+
+导出所需结果后按开发约定清理游戏副本。

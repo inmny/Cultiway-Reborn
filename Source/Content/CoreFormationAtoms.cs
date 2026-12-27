@@ -72,6 +72,15 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
     /// <summary>由蓄灵语义凝成并强化资源储备的灵渊烙印原子。</summary>
     public static CoreFormationAtomAsset PathReservoir { get; private set; }
 
+    /// <summary>实际提纯异血留下的血海。</summary>
+    public static CoreFormationAtomAsset BloodSea { get; private set; }
+    /// <summary>驾驭寄念后定神留下的归魂印。</summary>
+    public static CoreFormationAtomAsset ReturningSoul { get; private set; }
+    /// <summary>积煞护体留下的七杀印。</summary>
+    public static CoreFormationAtomAsset BattleWard { get; private set; }
+    /// <summary>清浊两路都实际交付后留下的两仪印。</summary>
+    public static CoreFormationAtomAsset PairedBreath { get; private set; }
+
     /// <summary>由龙族来源或固有龙性凝成的龙脉主题原子。</summary>
     public static CoreFormationAtomAsset ThemeDragon { get; private set; }
 
@@ -179,6 +188,27 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             context => context.SemanticScore(CultivationSemantics.Craft.SpiritReservoir) * 6f + context.QiRatio * 0.5f,
             Descriptor(CultivationSemantics.Craft.SpiritReservoir, CultivationSemantics.Resource.Reserve),
             Stats((BaseStatses.MaxWakan.id, 18f)), 1f);
+        // 只用个人实绩评分，第一份实物、待炼余额和单纯持书均不能改换根基。
+        Set(BloodSea, "blood_sea", "cultiway/icons/artifact_atoms/vitality_robe",
+            CoreFormationAtomCategory.Practice, CoreFormationRealmMask.All & ~CoreFormationRealmMask.QiRefinement, ["血海"],
+            c => (float)Math.Min(8, c.Work.Blood / 3),
+            Descriptor(CultivationSemantics.Resource.Vitality, CultivationSemantics.Form.Body),
+            Stats((S.multiplier_health, .12f)), 2);
+        Set(ReturningSoul, "returning_soul", "cultiway/icons/artifact_atoms/spirit_awakening_script",
+            CoreFormationAtomCategory.Practice, CoreFormationRealmMask.All & ~CoreFormationRealmMask.QiRefinement, ["归魂"],
+            c => (float)Math.Min(8, c.Work.Repose / 2),
+            Descriptor(CultivationSemantics.Theme.Soul, CultivationSemantics.Resource.Spirituality),
+            Stats((WorldboxGame.BaseStats.DivineSense.id, 8f)), 2);
+        Set(BattleWard, "battle_ward", "cultiway/icons/artifact_atoms/sword_swarm",
+            CoreFormationAtomCategory.Practice, CoreFormationRealmMask.All & ~CoreFormationRealmMask.QiRefinement, ["七杀"],
+            c => (float)Math.Min(8, c.Work.Wards / 4),
+            Descriptor(CultivationSemantics.Resource.BattleIntent, CultivationSemantics.Form.Body),
+            Stats((S.armor, 2f)), 2);
+        Set(PairedBreath, "paired_breath", "cultiway/icons/artifact_atoms/spirit_ding",
+            CoreFormationAtomCategory.Practice, CoreFormationRealmMask.All & ~CoreFormationRealmMask.QiRefinement, ["两仪"],
+            c => (float)Math.Min(9, Math.Min(c.Work.Wards, c.Work.Delivered) / 3),
+            Descriptor(CultivationSemantics.Resource.Reserve, CultivationSemantics.Effect.Storage),
+            Stats((BaseStatses.MaxWakan.id, 12f)), 2);
         Set(ThemeDragon, "dragon", "ui/icons/iconDragon",
             CoreFormationAtomCategory.Theme, CoreFormationRealmMask.All,
             ["龙脉", "龙魂", "苍龙"], context => context.IsDragonSource ? 8f : 0f,
@@ -236,7 +266,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
         ConfigureEffects();
     }
 
-    /// <summary>把全部 26 个形成原子绑定到可合并、可触发的实际机制。</summary>
+    /// <summary>把形成原子绑定到可合并、可触发的实际机制。</summary>
     private static void ConfigureEffects()
     {
         SetEffects(ElementIron, Effect(ElementIron, CoreFormationEffectFamilies.Iron, "iron", 1,
@@ -301,6 +331,11 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             finalStage: FinalDamageStage.Avoidance));
         SetEffects(PathReservoir, Effect(PathReservoir, CoreFormationEffectFamilies.Reservoir, "reservoir", 1,
             CoreFormationEffectTrigger.Tick, 1f, 1f, 0f, CoreFormationEffectHandlers.Reservoir));
+        // 沿用同族触发与冷却。原本已有同一护持时只取该族的一份。
+        SetEffects(BloodSea, StructureVital.effects);
+        SetEffects(ReturningSoul, StructureSpiritual.effects);
+        SetEffects(BattleWard, PathBody.effects);
+        SetEffects(PairedBreath, StructureBalanced.effects);
         SetEffects(ThemeDragon, Effect(ThemeDragon, CoreFormationEffectFamilies.Dragon, "dragon", 1,
             CoreFormationEffectTrigger.DamageDealt | CoreFormationEffectTrigger.DamageTaken,
             0.3f, 0.45f, 8f, CoreFormationEffectHandlers.Dragon,
@@ -475,7 +510,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationAtomCategory.Element => 5f,
             CoreFormationAtomCategory.Structure => 8f,
             CoreFormationAtomCategory.Path => 7f,
-            CoreFormationAtomCategory.Theme => 8f,
+            CoreFormationAtomCategory.Theme or CoreFormationAtomCategory.Practice => 8f,
             CoreFormationAtomCategory.Manifestation => 8f,
             CoreFormationAtomCategory.Transformation => 6f,
             _ => 1f,

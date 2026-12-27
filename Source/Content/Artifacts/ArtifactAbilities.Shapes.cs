@@ -241,9 +241,16 @@ public partial class ArtifactAbilities
     {
         Vector2 position = center ?? context.Battle?.Centre ?? (Vector2)context.artifact.GetComponent<ArtifactDeployment>().origin;
         var aim = new ActiveAbilityTarget(null, position);
-        ArtifactAreaConstruction.Start(context, asset, aim, ActiveAbilityUseOrigin.Reaction, position,
-            ability.GetNumber(EffectRadius), interval - .01f, contact, form, element, damage, strike: .025f, spin: spin, dissolve: dissolve,
-            visualInstance: ability.instance_id, sustainVisual: true);
+        // 只替实物在场的本次阵势供力。场地受理失败不消耗术念。
+        SpellPledge pledge = default;
+        var owner = context.controller.TryGetComponent(out ActorBinder binder) ? binder.AE : null;
+        bool aided = owner != null && context.ResolveCarrierActor() == owner.Base &&
+            Pledges.Support(owner, context.artifact, out pledge);
+        float radius = ability.GetNumber(EffectRadius) * (aided ? 1.25f : 1f);
+        if (ArtifactAreaConstruction.Start(context, asset, aim, ActiveAbilityUseOrigin.Reaction, position,
+            radius, interval - .01f, contact, form, element, damage, strike: .025f, spin: spin, dissolve: dissolve,
+            visualInstance: ability.instance_id, sustainVisual: true) && aided)
+            Pledges.Finish(owner, context.artifact, pledge, false);
     }
 
     /// <summary>活动结束时一并关闭原件还在进行的共同形体。</summary>

@@ -56,6 +56,8 @@ public static class ArtifactControlRules
                         (profile.complexity + abilityComplexity) * masteryMultiplier;
         preparedLoad = operatingLoad * profile.prepared_load_ratio;
         threadCost = profile.autonomous ? 0 : profile.thread_cost + abilityThreadCost;
+        // 器灵可自行驾驭器身，另寄的心念仍须由持有人照看。
+        if (artifact.TryGetComponent(out SpellPledge pledge) && pledge.Allows(ownerActorId)) threadCost++;
     }
     /// <summary>
     /// 绑定开始祭炼

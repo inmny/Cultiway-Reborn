@@ -3,7 +3,7 @@ using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.Components;
 
-/// <summary>只给发生过分润的人记账。已付原料随身慢炼，和当前主修、临时演员分开。</summary>
+/// <summary>只给发生过分润或借术的人记账。已付原料随身慢炼，和当前主修、临时演员分开。</summary>
 public struct PracticeReserve : IComponent
 {
     /// <summary>已确认到本人所在空间的日历日。</summary>
@@ -18,6 +18,10 @@ public struct PracticeReserve : IComponent
     public double Delivered;
     /// <summary>已支付的异血和已提纯的本命真血。都归本人，不随功法复制。</summary>
     public double Raw, Essence;
+    /// <summary>实际完成的收煞、炼血与安魂工日，已经支出的份额仍算实修。</summary>
+    public double Wards, Blood, Repose;
+    /// <summary>上次借术后还需多少当地日才能定神。</summary>
+    public double Unsettled;
     /// <summary>本命真血储存上限。</summary>
     public const int Capacity = 24;
     /// <summary>本次身体已经支付的遁逃次数与重塑次数。</summary>
@@ -33,9 +37,14 @@ public struct PracticeReserve : IComponent
         double processed = Math.Min(Pending, elapsed);
         next.Pending -= processed;
         next.Guard += processed;
+        next.Wards = Math.Min(1000, Wards + processed);
+        double settled = Math.Min(Unsettled, elapsed);
+        next.Unsettled -= settled;
+        next.Repose = Math.Min(1000, Repose + settled);
         double refined = Math.Min(Raw, elapsed * .5);
         next.Raw -= refined;
         next.Essence += refined;
+        next.Blood = Math.Min(1000, Blood + refined);
         next.Burden = Math.Max(0, Burden - elapsed * .25);
         next.Day = day;
         return next;
@@ -54,10 +63,12 @@ public struct PracticeReserve : IComponent
     /// <summary>复核本次输入，避免每个到期人物都装箱比较。</summary>
     internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Pending == other.Pending &&
         Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered &&
+        Wards == other.Wards && Blood == other.Blood && Repose == other.Repose && Unsettled == other.Unsettled &&
         Raw == other.Raw && Essence == other.Essence && Escapes == other.Escapes && Returns == other.Returns;
 
     /// <summary>在场和托管都不得恢复负数、不有限的余额或超额负担。</summary>
     internal readonly bool Valid() => double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
-        Raw >= 0 && Essence >= 0 && Raw + Essence <= Capacity + .0001 && Escapes >= 0 && Returns >= 0 &&
+        Wards is >= 0 and <= 1000 && Blood is >= 0 and <= 1000 && Repose is >= 0 and <= 1000 &&
+        Unsettled is >= 0 and <= 2 && Raw >= 0 && Essence >= 0 && Raw + Essence <= Capacity + .0001 && Escapes >= 0 && Returns >= 0 &&
         double.IsFinite(Pending + Guard) && Burden is >= 0 and <= 100 && Delivered >= 0 && double.IsFinite(Delivered);
 }

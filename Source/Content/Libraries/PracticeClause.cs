@@ -14,6 +14,17 @@ public enum PracticeUse : byte
     Vitality = 3
 }
 
+/// <summary>一篇附文允许的寄托来源。旧版没有此约定。</summary>
+public enum PledgeRight : byte
+{
+    /// <summary>没有寄念篇。</summary>
+    None,
+    /// <summary>亲授有成后自愿护徒。</summary>
+    Teach,
+    /// <summary>只从结束回生保护的敌手取念。</summary>
+    Capture
+}
+
 /// <summary>一版功法附于指定篇的完整收支约定。篇号从一开始，旧本没有附文。</summary>
 public struct PracticeClause
 {
@@ -27,6 +38,8 @@ public struct PracticeClause
     public string Source;
     /// <summary>实际交付的去向。</summary>
     public PracticeUse Use;
+    /// <summary>同篇另外允许哪一种寄托。借术独立支付整招原价。</summary>
+    public PledgeRight Pledge;
     /// <summary>最多分走实收的比例。</summary>
     public float Fraction;
     /// <summary>每份入账额外积留的杂质。</summary>
@@ -38,7 +51,7 @@ public struct PracticeClause
     {
         var method = book.GetCultivateMethod();
         var source = method?.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan;
-        if (Version != 1 || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
+        if (Version != 1 || Pledge > PledgeRight.Capture || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
             (Use == PracticeUse.Vitality
                 ? Source != Whole || method?.Handles(CultivationTriggerKind.Kill) != true
                 : method?.Handles(CultivationTriggerKind.ActiveTick) != true || Source != source.id ||

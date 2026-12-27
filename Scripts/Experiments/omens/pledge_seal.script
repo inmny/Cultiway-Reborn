@@ -1,0 +1,35 @@
+// 预置同门和真实大殿，法印先随身，后由藏宝阁实收供奉。
+var tutor=Human(ground,4,"云老");
+var pupil=Human(ground,2,"谷青");
+var bystander=Human(ground,2,"同门");
+var sect=WorldboxGame.I.Sects.newObject();
+sect.Setup(tutor.Base);pupil.SetSect(sect);bystander.SetSect(sect);
+var tile=ground.neighbours.First(t=>!t.hasBuilding()&&t.Type.ground);
+var hall=World.world.buildings.addBuilding(Cultiway.Content.Buildings.SectHall.id,tile,pCheckForBuild:false);
+hall.data.set(Cultiway.Const.BuildingDataKeys.SectID_Long,sect.id);
+sect.ListBuilding(hall);WorldboxGame.I.Sects.setDirtyBuildings(sect);
+Focus(tutor);Focus(pupil);Focus(bystander);
+var recipe=ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{
+ Shape=ItemShapes.Seal,Atoms=new[]{ArtifactAtoms.HeavySeal,ArtifactAtoms.FortuneVeinCore,ArtifactAtoms.AncestralGuardianVow},
+ Level=new ItemLevel{Stage=3,Level=8},Name="镇宗宝印"});
+var seal=ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(recipe),tutor.Base.getName());
+pupil.AddSpecialItem(seal);Wear(pupil,seal);
+Tuition(tutor,pupil);
+var saved=Promise(seal);
+sect.Treasures.AddOwnership(seal);sect.AddSpecialItem(seal);
+Config.paused=false;
+await Game.WaitUntil(()=>seal.GetIncomingLinks<ArtifactSectInstallationRelation>().Count==1,240);
+Config.paused=true;
+Check(ArtifactSectService.ResolveInstallationBuilding(sect)==hall&&sect.Treasures.IsStored(seal),"供奉未就绪");
+Focus(pupil);Focus(bystander);
+Wound(bystander,tutor.Base);
+Check(Promise(seal).Uses==1,"同门冒领");
+var near=pupil.Base.current_position;
+pupil.Base.current_position=near+Vector2.right*12;
+Wound(pupil,tutor.Base);Check(Promise(seal).Uses==1,"远处冒领");
+pupil.Base.current_position=near;Focus(pupil);Wound(pupil,tutor.Base);
+Check(Promise(seal).Uses==0&&Balance(pupil).Unsettled==2,"原约未应");
+var facts=Cultiway.Core.Chronicles.WorldChronicle.Book.Read(Cultiway.Core.Chronicles.WorldChronicle.Person(tutor.Base.id));
+var trace=facts.Where(x=>x.Reason==saved.Spell).Select(f=>f.Kind).ToArray();
+Check(trace.Contains("Entrust")&&trace.Contains("EchoReleased"),"亲授与履约未留下原主记录");
+return new{saved.Spell,saved.Price,Promise(seal).Uses,trace};
