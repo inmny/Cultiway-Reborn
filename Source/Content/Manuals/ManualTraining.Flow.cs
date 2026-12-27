@@ -19,6 +19,8 @@ internal readonly struct ManualFlow
     internal readonly bool IncludesClause;
     /// <summary>主、辅任一实际运转的护体篇都可支取已有余额。</summary>
     internal readonly bool CanGuard;
+    /// <summary>有权整具取用的第一篇，主修优先，辅修遵从原有顺序与承载。</summary>
+    internal readonly CultibookAsset WholeSource;
 
     internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state)
         : this(owner, book, state, null) { }
@@ -36,6 +38,7 @@ internal readonly struct ManualFlow
         Levels = study?.Depth(plan, mastery) ?? 1;
         IncludesClause = book == operated && book.Clause is { } clause && Levels >= clause.Chapter;
         CanGuard = book.Clause is { Use: PracticeUse.Guard } guard && Levels >= guard.Chapter;
+        if (book.Clause is { Source: PracticeClause.Whole } whole && Levels >= whole.Chapter) WholeSource = book;
         Capacity = 14 + 7 * Math.Max(0, owner.GetCultisys<Xian>().CurrLevel) +
             (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(mastery / 10);
         Load = (plan.Burden + 1) / 2;
@@ -64,6 +67,7 @@ internal readonly struct ManualFlow
                     {
                         if (aid == operated) IncludesClause = true;
                         if (extra.Use == PracticeUse.Guard) CanGuard = true;
+                        if (extra.Source == PracticeClause.Whole) WholeSource ??= aid;
                     }
                 }
             }

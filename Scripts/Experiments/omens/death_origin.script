@@ -1,0 +1,39 @@
+// 不指定所学，预置击杀数、灵根、地块供给、修为和练功日数，观察入门版次与真实运转。
+WorldCalendar.SetDaySeconds(.1f);
+var sources=new Dictionary<string,int>();
+var found=new Dictionary<PracticeUse,ActorExtend>();
+int total=0;
+WorldWakanService.SetDirty(ground.tile_id,5000);
+for(int i=0;i<256 && found.Count==0;i++){
+ var p=Human(ground,0,"守关人"+i);
+ p.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1f,1f,1f,1f,6f,0f,6f});
+ p.Base.data.kills=5; p.MarkCultiwayStatsDirty();p.Base.setStatsDirty();p.Base.updateStats();
+ for(int n=0;n<18 && p.GetMainCultibook()==null;n++){
+  WorldWakanService.SetClean(ground.tile_id,500);
+  p.GetCultisys<Xian>().wakan=0;
+  var tick=new CultivationTriggerContext(p,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,6);
+  CultivateMethods.TryDispatch(in tick);
+ }
+ total++;
+ var b=p.GetMainCultibook();
+ var key=b?.CultivateMethodId??"none";
+ sources.TryGetValue(key,out int value);sources[key]=value+1;
+ if(b?.Clause is { Use: PracticeUse.Vitality } clause)found[clause.Use]=p;
+}
+var names=found.Values.Select(e=>e.GetMainCultibook().Name).ToArray();
+Check(found.Count==1,"预置环境内未见血道入门篇 "+string.Join(",",names));
+var person=found[PracticeUse.Vitality];
+var actor=person.Base;
+// 仅预置战斗经历。新功法取自正式首本流程。随后让同门实际猎取一次并读出已预付的余额。
+var prey=Human(World.world.GetTile(ground.x+1,ground.y),1,"试炼");
+prey.Base.attackedBy=actor;prey.Base.data.health=0;prey.Base.checkDeath();
+Check(person.TryGetComponent(out PracticeReserve reserve)&&reserve.Raw>0,"未交割异血");
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds*4;
+var window=typeof(Cultiway.UI.WindowNewCreatureInfo);
+Config.ui_main_hidden=false;
+SelectedUnit.select(actor);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(25);
+window.GetMethod("VisitChapter",F).Invoke(null,new object[]{"CultibookPage",null});
+await Frames(20);
+Screen.Capture("death-origin.png");await Frames(4);
+ScrollWindow.hideAllEvent(false);
+return new{total,names,sources,reserve.Raw,reserve.Burden};

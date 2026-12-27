@@ -249,6 +249,9 @@ internal static partial class PopulationRegister
         row.MedicineFormula = null;
         row.OtherFormulas = null;
         row.CalendarShift = 0;
+        var owner = actor.GetExtend();
+        row.CanReform = owner.TryGetComponent(out Components.PracticeReserve balance) &&
+            balance.Raw + balance.Essence >= 12 && PracticeShares.Claimant(owner) != null && Remains.HasBody(owner);
         row.Progress = WorkClock.Capture(actor);
         row.WorkDay = row.Progress == null ? 0 : row.Progress.Since + row.Progress.Days;
         if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course))

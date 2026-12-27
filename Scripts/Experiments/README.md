@@ -444,3 +444,32 @@ python3 "$verify" practice_readback "$out" --sample "$out/cold"
 - [人口](omens/practice_custody.script)将一位已开始加工的修士交给真实城册，按预置日数推进，检查反复查询、存读与接管。另以百万和一亿个编号分别分成 1、10、1000 段，比较 1、4、8 路的受教候选与劳力总量，核对原版实体数量不增长。压力部分是分段名册，未生成一亿个修士。
 
 本阶段在 Linux 独立副本验证。预付 20 份、经过三日、显化后已炼 3 份且仍有 17 份。双界按实际跨过的日历段比较，不能只按末次设置的日长推算。原法、缺篇、附文在相同地格和同一人上分别实扣 40 份，附文把其中 10 份用于护体，受击后余 6，冷读仍为 6。单独运行旧 `practice_carry` 和 `practice_segments` 仍通过自身断言，重新生成人物的实收有波动。软件渲染结果只用于核对玩法，不代表性能验收。交付前导出所需截图和结果，再按开发流程清理独立副本。
+
+## 生死与遗留
+
+按[清浊分润](#清浊分润)准备独立环境和客户端。下列脚本会换图和修改人物，只在独立游戏执行。使用跨步骤保留的实验目录，在下一次启动前复制未决样本。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/remains"
+python3 "$tool" start
+for test in death_origin death_shares death_retreat death_organs death_crossing death_custody death_claims
+do
+    python3 "$verify" "$test" "$out" || exit 1
+done
+sample=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["saved"])' "$out/death_claims.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" death_readback "$out" --sample "$out/cold"
+```
+
+- [入门](omens/death_origin.script)预置灵根、五次击杀经历及附近供给，走实际行功获得首本。找到目标后停止，人物志截图为 `death-origin.png`。该结果用于核对可获得性，不能估计自然普及率。
+- [血道取用](omens/death_shares.script)预置三名可取用的修士，原版确认死亡，核对地表沉积和随身浊气之和、整具取用、真实致命伤、重塑与耗尽。第二击使用无来源伤害，避免原版把友方轻伤切磋改成一点伤害。另验非死亡销毁。
+- [脱险](omens/death_retreat.script)使用真实伤害与地面移动，另给同一人预置已成元婴和十二滴真血，确认元婴接手。[器官](omens/death_organs.script)按妖兽试验清除随机先天体系，正式启灵后预置器官和妖丹。确认吞下的鳞片不会再拆取、不可重领精华、完整取用无额外材料、满仓则交付全部三件原料，以及涅槃与真血不会同时花费。
+- [回生与拆取](omens/death_claims.script)让三人实际阵亡，等待原演员回收后保存。读回后用正式回生术救一人，另外两人到期分别交给整具取用和拆分。重复推进到期队列，数量保持不变。[重启读回](omens/death_readback.script)另读同一个未决存档，不施法，三人均到期。两次运行应保有相同初始余时，第二次多交割一具。
+- [双世界](omens/death_crossing.script)通过两处奇观让击杀者与目标入界，原版身份仍在主图，按当地死亡交接入口确认战果。主图入口不变。预置四倍与暂停，直接推进两个本地时钟，检查随身提纯、保存与归还。
+- [托管与并行](omens/death_custody.script)预置一位已学功法的真实居民。离场后按日历提纯，在名册致命伤时重塑并保存读回，交还同一编号。另用 4096 组余额比较单路、四路、八路。以一亿登记编号分别拆成 1、10、1000 段，每次从一段选 1000 人，在固定地点执行同一伤亡并重复投递，均只沉积 100000 份浊气。测试不生成一亿名活动人物，也不测自然长跑的帧率。
+
+检查完成后按开发约定保存结果、截图并清理本任务的游戏副本。

@@ -11,3 +11,9 @@ Cultiway.Manual.ShareGuard,第 {0} 篇 · 收煞护体 {1:0}%　{2},Ch. {0} · W
 Cultiway.Manual.ShareCharge,第 {0} 篇 · 引泉济阵 {1:0}%　{2},Ch. {0} · Charge {1:0}% · {2}
 Cultiway.Manual.Reserve,待炼 {0:0.#}　护体 {1:0.#}　杂质 {2:0.#}/100,Pending {0:0.#} · Ward {1:0.#} · Impurity {2:0.#}/100
 Cultiway.Manual.Supplied,四格内自布阵眼　已送 {0:0.##}　阵满自留,Own array within 4 tiles · Sent {0:0.##} · Keep excess
+Cultiway.Practice.Vitality,赤河换骨经,Red River Rebirth
+Cultiway.Practice.Vitality.Info,夺修士妖兽全躯炼异血，两日凝一滴。危时燃三滴遁走，绝境耗十二滴重塑，杂质过八十则不成。,Refine intact remains into one drop every two days. Spend three to flee or twelve to reform if impurities do not exceed eighty.
+Cultiway.Manual.ShareVitality,第 {0} 篇 · 全躯炼血 {1:0}%　{2},Ch. {0} · Refine remains {1:0}% · {2}
+Cultiway.Manual.Vitality,异血 {0:0.#}　真血 {1:0.#}　遁 {2} 次　重塑 {3} 次,Raw {0:0.#} · Blood {1:0.#} · Escapes {2} · Rebirths {3}
+Cultiway.Practice.Raw,待炼异血,Raw blood
+Cultiway.Practice.Essence,本命真血,Life blood

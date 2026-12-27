@@ -101,7 +101,7 @@ internal static partial class PopulationRegister
             internal readonly List<Members> Targets = new();
             internal readonly List<Walk> People = new();
         }
-        private readonly Dictionary<City, Dictionary<(Cohort Row, int Harm, bool Active), Exposure>> exposed = new();
+        private readonly Dictionary<City, Dictionary<(Cohort Row, int Harm, bool Active, int Tile), Exposure>> exposed = new();
         private readonly HashSet<WorldTile> visited = new();
         private readonly double time = World.world.getCurWorldTime();
 
@@ -126,7 +126,9 @@ internal static partial class PopulationRegister
                 if (row.People <= 0 || healing && row.Wounds == 0) return;
                 if (!exposed.TryGetValue(city, out var groups)) exposed.Add(city, groups = new());
                 int harm = Mathf.Clamp(Mathf.RoundToInt(style.HasValue ? power : power * 35f), 1, 120);
-                var key = (row, harm, walk != null);
+                // 只有即时伤害需要区分死亡地点，治疗与状态仍原样合批。
+                bool direct = !healing && style is not (GroundSurfaceStyle.Mud or GroundSurfaceStyle.Frost or GroundSurfaceStyle.Poison);
+                var key = (row, harm, walk != null, direct ? tile.tile_id : -1);
                 if (!groups.TryGetValue(key, out var hit)) groups.Add(key, hit = new());
                 hit.Targets.Add(range);
                 if (walk != null) hit.People.Add(walk);
@@ -143,7 +145,7 @@ internal static partial class PopulationRegister
                 if (!healing) alarm[city.id] = time + 8;
                 foreach (var entry in pair.Value)
                 {
-                    var (row, harm, _) = entry.Key;
+                    var (row, harm, _, tile) = entry.Key;
                     if (row.People == 0) continue;
                     var targets = entry.Value.Targets;
                     targets.Sort((a, b) => a.First.CompareTo(b.First));
@@ -166,7 +168,7 @@ internal static partial class PopulationRegister
                             break;
                         default:
                             if (healing) injured.Wounds = Math.Max(0, injured.Wounds - harm);
-                            else Injure(book, injured, harm);
+                            else Injure(book, injured, harm, tile);
                             break;
                     }
 
@@ -196,7 +198,7 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>以群体健康分布分出重伤死亡者，损失只计算一次，幸存者保留累计伤势。</summary>
-    private static void Injure(Census book, Cohort injured, int harm)
+    private static void Injure(Census book, Cohort injured, int harm, int tile = -1)
     {
         if (injured.Wounds < 40 && injured.Wounds + harm >= 40)
             RecordInjury(injured, injured.Wounds + harm, World.world.getCurWorldTime());
@@ -206,6 +208,7 @@ internal static partial class PopulationRegister
         long risk = (long)(lethality - 40) * (lethality - 40);
         int deaths = injured.ApplyRisk(risk / 3600d, book.Month, 100 + injured.Wounds * 2L, AttackType.Other);
         if (deaths == 0) return;
+        if (tile >= 0) Remains.Deposit(tile, deaths);
         book.Fallen += deaths;
         RecordDeaths(deaths);
         Testing.SimulationLab.Active?.Session.Add("population.fallen", deaths);

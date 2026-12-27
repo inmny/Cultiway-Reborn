@@ -134,7 +134,9 @@ internal sealed class ManualLeaf
                             T(flow.IncludesClause ? "Live" : "Known"))
                         : clause.Use == PracticeUse.Guard
                             ? T("Reserve", reserve.Pending, reserve.Guard, reserve.Burden)
-                            : T("Supplied", reserve.Delivered);
+                            : clause.Use == PracticeUse.Vitality
+                                ? T("Vitality", reserve.Raw, reserve.Essence, reserve.Escapes, reserve.Returns)
+                                : T("Supplied", reserve.Delivered);
                     row.color = n == -2 ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Jade;
                     Fit(row, 8);
                     continue;

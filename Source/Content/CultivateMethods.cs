@@ -430,6 +430,11 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             return score;
         };
         KillAbsorb.Execute = ExecuteKillAbsorption;
+        KillAbsorb.Teaching = (new PracticeClause
+        {
+            Version = 1, Chapter = 1, Source = PracticeClause.Whole, Use = PracticeUse.Vitality,
+            Fraction = .5f, Residue = 2
+        }, "Cultiway.Practice.Vitality");
     }
 
     private static void ConfigureKingdomFortune()

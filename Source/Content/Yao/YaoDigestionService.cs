@@ -28,11 +28,12 @@ public static class YaoDigestionService
     };
 
     private static readonly Dictionary<long, YaoEssenceDeposit> deposits = new();
-    private static readonly Dictionary<long, int> deathSequences = new();
+    /// <summary>只保留未过期的精华。独占序号由本局计数器给出。</summary>
+    private static readonly Core.ActorAI.DecisionSpace expiry = new();
     /// <summary>同一人回生后不能再从同一轮凝丹取一份妖丹。</summary>
     private static readonly Dictionary<long, int> harvestedCores = new();
     /// <summary>原版在真正死亡前先通知击杀，两次通知共用同一份精华。</summary>
-    private static readonly HashSet<long> deathsOpenedByKill = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ActorData, ActorData> requests = new();
     private static int nextDeathSequence;
     private static bool initialized;
 
@@ -41,7 +42,7 @@ public static class YaoDigestionService
     {
         Deposits = new Dictionary<long, YaoEssenceDeposit>(deposits),
         HarvestedCores = new Dictionary<long, int>(harvestedCores),
-        DeathSequences = new Dictionary<long, int>(deathSequences), NextSequence = nextDeathSequence
+        NextSequence = nextDeathSequence
     };
 
     /// <summary>恢复已领取与尚未到期的精华状态。</summary>
@@ -49,8 +50,12 @@ public static class YaoDigestionService
     internal static void RestoreWorldSave(WorldSaveState data)
     {
         ClearWorldState();
-        foreach (var entry in data.Deposits) deposits.Add(entry.Key, entry.Value);
-        foreach (var entry in data.DeathSequences) deathSequences.Add(entry.Key, entry.Value);
+        foreach (var entry in data.Deposits)
+        {
+            if (!(entry.Value.ExpireAt >= YaoTime.Now)) continue;
+            deposits.Add(entry.Key, entry.Value);
+            expiry.Schedule(entry.Key, entry.Value.ExpireAt);
+        }
         foreach (var entry in data.HarvestedCores) harvestedCores.Add(entry.Key, entry.Value);
         nextDeathSequence = data.NextSequence;
     }
@@ -60,8 +65,7 @@ public static class YaoDigestionService
     {
         /// <summary>精华与是否已被领取。</summary>
         public Dictionary<long, YaoEssenceDeposit> Deposits = new();
-        /// <summary>每个人物最近一次死亡序号。</summary>
-        public Dictionary<long, int> DeathSequences = new();
+        /// <summary>保存仍需判重的凝丹轮次，逐人死亡序号已由精华自带。</summary>
         public Dictionary<long, int> HarvestedCores = new();
         /// <summary>已分配最大死亡序号。</summary>
         public int NextSequence;
@@ -98,13 +102,6 @@ public static class YaoDigestionService
         if (initialized) return;
         initialized = true;
         ActorExtend.RegisterActionOnKill(Core.ActorAI.Wildlife.FeedAfterKill);
-        ActorExtend.RegisterActionOnDeath(self =>
-        {
-            if (self.Base == null || self.Base.isRekt() || !self.Base.isAlive()) return;
-            if (YaoNirvanaService.CapturePhase(self).HasValue) return;
-            CreateDeposit(self);
-            Patch.PatchActor.HarvestDeath(self);
-        });
     }
 
     internal static bool CoreAvailable(long actor, int cycle) =>
@@ -122,46 +119,45 @@ public static class YaoDigestionService
             TryGetFragmentOrgan(deposit.FragmentId, out var id, out _) && id == organ) deposits.Remove(source);
     }
 
-    /// <summary>吞天胃直接吞噬：击杀当场领取，不依赖尸体位置。</summary>
+    /// <summary>击杀通知早于真死，此处只登记领取意向，不消耗妖力或提前产材。</summary>
     public static void TryClaimKillDirectly(ActorExtend predator, Actor victim)
     {
-        if (victim == null || victim.isRekt() || victim.hasHealth() || YaoNirvanaService.CapturePhase(victim.GetExtend()).HasValue) return;
-        long actorId = victim.id;
-        if (victim.isAlive() && deathsOpenedByKill.Add(actorId)) RecordDeath(victim.GetExtend());
-        if (deathSequences.TryGetValue(actorId, out int sequence)) TryClaim(predator, actorId, sequence);
+        if (victim?.data == null || !victim.isAlive() || victim.hasHealth() || predator?.Base?.data == null) return;
+        requests.GetValue(victim.data, _ => predator.Base.data);
     }
 
-    /// <summary>按死亡事件创建原地精华痕迹；特征不匹配任何碎片时不产生。</summary>
-    public static void CreateDeposit(ActorExtend deadActor)
+    /// <summary>交给同一次死亡的实际击杀者，临时演员复用后不能再读到旧请求。</summary>
+    internal static bool TakeRequest(Actor victim, Actor killer)
     {
-        Actor actor = deadActor.Base;
-        if (actor == null || actor.isRekt() || !actor.isAlive() || deathsOpenedByKill.Remove(actor.id)) return;
-        RecordDeath(deadActor);
+        if (!requests.TryGetValue(victim.data, out var owner)) return false;
+        requests.Remove(victim.data);
+        return owner == killer?.data;
     }
 
-    private static void RecordDeath(ActorExtend deadActor)
+    /// <summary>从已确认且未被整体取用的身体中留下唯一一份精华。</summary>
+    internal static void Deposit(long source, Vector2 point, string fragment, ActorExtend eater, bool local)
     {
-        Actor actor = deadActor.Base;
-        long actorId = actor.data.id;
+        deposits.Remove(source);
+        expiry.Remove(source);
+        if (fragment == null || local && eater == null) return;
         int sequence = ++nextDeathSequence;
-        deathSequences[actorId] = sequence;
-
-        string fragmentId = MatchFragment(deadActor);
-        if (fragmentId == null)
+        var deposit = new YaoEssenceDeposit
         {
-            deposits.Remove(actorId);
-            return;
-        }
-
-        deposits[actorId] = new YaoEssenceDeposit
-        {
-            SourceActorId = actorId,
-            SourceDeathSequence = sequence,
-            Position = new Vector2(actor.current_position.x, actor.current_position.y),
-            ExpireAt = YaoTime.Now + DepositLifetime,
-            FragmentId = fragmentId,
-            Strength = 1f,
+            SourceActorId = source, SourceDeathSequence = sequence, Position = point,
+            ExpireAt = YaoTime.Now + DepositLifetime, FragmentId = fragment, Strength = 1
         };
+        deposits[source] = deposit;
+        expiry.Schedule(source, deposit.ExpireAt);
+        if (eater != null) TryEnqueue(eater, deposit);
+        // 小世界只允许同场当面交付，不能在主图留下相同坐标的可拾取物。
+        if (local && !deposits[source].Claimed) deposits.Remove(source);
+    }
+
+    /// <summary>按到期顺序释放无主痕迹和已领回执。</summary>
+    internal static void Expire()
+    {
+        if (expiry.Empty) return;
+        while (expiry.Take(YaoTime.Now, out long id)) deposits.Remove(id);
     }
 
     /// <summary>读取某位置的可用精华；供吞食工作寻路。</summary>
@@ -184,7 +180,8 @@ public static class YaoDigestionService
     /// <summary>按来源键领取精华并进入消化队列；同一次死亡只能领取一次。</summary>
     public static bool TryClaim(ActorExtend predator, long sourceActorId, int sourceDeathSequence)
     {
-        if (!deposits.TryGetValue(sourceActorId, out YaoEssenceDeposit deposit)) return false;
+        if (predator?.Base == null || ModClass.I.SubWorldManager.IsAway(predator.Base) ||
+            !deposits.TryGetValue(sourceActorId, out YaoEssenceDeposit deposit)) return false;
         if (deposit.Claimed || deposit.SourceDeathSequence != sourceDeathSequence) return false;
         if (YaoTime.Now > deposit.ExpireAt) return false;
         return TryEnqueue(predator, deposit);
@@ -296,9 +293,8 @@ public static class YaoDigestionService
     public static void ClearWorldState()
     {
         deposits.Clear();
-        deathSequences.Clear();
+        expiry.Clear();
         harvestedCores.Clear();
-        deathsOpenedByKill.Clear();
         nextDeathSequence = 0;
     }
 
@@ -315,7 +311,7 @@ public static class YaoDigestionService
     }
 
     /// <summary>按猎物的真实语义特征匹配白名单碎片；没有匹配返回 null。</summary>
-    private static string MatchFragment(ActorExtend victim)
+    internal static string MatchFragment(ActorExtend victim)
     {
         if (victim.HasCultisys<Yao>() && victim.TryGetComponent(out CreatureCompositions.Components.CreaturePhenotype body)
             && body.IsValid && body.Organs.Count > 0)

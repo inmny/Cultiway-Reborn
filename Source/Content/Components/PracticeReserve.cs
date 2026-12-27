@@ -16,6 +16,12 @@ public struct PracticeReserve : IComponent
     public double Burden;
     /// <summary>实际送达阵眼的累计量，不能再次支取。</summary>
     public double Delivered;
+    /// <summary>已支付的异血和已提纯的本命真血。都归本人，不随功法复制。</summary>
+    public double Raw, Essence;
+    /// <summary>本命真血储存上限。</summary>
+    public const int Capacity = 24;
+    /// <summary>本次身体已经支付的遁逃次数与重塑次数。</summary>
+    public int Escapes, Returns;
 
     /// <summary>只推进已付的原料。分段经过相同日数时得到相同结果，不读取世界。</summary>
     /// <param name="day">当地连续日数。</param>
@@ -27,16 +33,31 @@ public struct PracticeReserve : IComponent
         double processed = Math.Min(Pending, elapsed);
         next.Pending -= processed;
         next.Guard += processed;
+        double refined = Math.Min(Raw, elapsed * .5);
+        next.Raw -= refined;
+        next.Essence += refined;
         next.Burden = Math.Max(0, Burden - elapsed * .25);
         next.Day = day;
         return next;
     }
 
+    /// <summary>以预付真血作为一次重塑退路。已经使用的份额不会再进入遁法。</summary>
+    internal bool TryRestore()
+    {
+        if (Essence < 12 || Burden > 80) return false;
+        Essence -= 12;
+        Burden += 20;
+        Returns++;
+        return true;
+    }
+
     /// <summary>复核本次输入，避免每个到期人物都装箱比较。</summary>
     internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Pending == other.Pending &&
-        Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered;
+        Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered &&
+        Raw == other.Raw && Essence == other.Essence && Escapes == other.Escapes && Returns == other.Returns;
 
     /// <summary>在场和托管都不得恢复负数、不有限的余额或超额负担。</summary>
     internal readonly bool Valid() => double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
+        Raw >= 0 && Essence >= 0 && Raw + Essence <= Capacity + .0001 && Escapes >= 0 && Returns >= 0 &&
         double.IsFinite(Pending + Guard) && Burden is >= 0 and <= 100 && Delivered >= 0 && double.IsFinite(Delivered);
 }

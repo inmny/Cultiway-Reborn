@@ -28,6 +28,28 @@ internal static partial class PopulationRegister
         public double? ArchivedAt;
         /// <summary>独立档案迁居时累计两界日历差。底稿不改，查看不消耗进度。</summary>
         public double CalendarShift;
+        /// <summary>离场时已经学成并能使用的重塑资格，授业候选不可借用。</summary>
+        public bool CanReform;
+
+        /// <summary>只对被本次伤亡选中的独立档案尝试。写回同一份原档，不推进其他计时。</summary>
+        internal bool TryReform()
+        {
+            if (!CanReform || Identity == null || People != 1 ||
+                Contents()?["cultivation"]?["data"]?["Reserve"] is not JObject stored) return false;
+            var balance = stored.ToObject<Components.PracticeReserve>();
+            balance.Day += CalendarShift;
+            balance = balance.At(Core.WorldCalendar.DayAt(LocalTime));
+            if (!balance.TryRestore()) return false;
+            var copy = (JObject)Contents().DeepClone();
+            copy["cultivation"]["data"]["Reserve"] = JObject.FromObject(balance);
+            var data = Original();
+            data.set(WorldSaveCoordinator.ActorDataKey, SaveSectionRegistry<Core.ActorExtend>.Pack(copy,
+                ModClass.I.GetDeclaration().Version));
+            Identity = JsonConvert.SerializeObject(data, Compact);
+            CalendarShift = 0;
+            Wounds = 65;
+            return true;
+        }
         [JsonIgnore] internal Core.SubWorlds.Runtime.SubWorldClock Clock;
         internal double LocalTime => Clock?.LocalTime ?? World.world.getCurWorldTime();
         /// <summary>只有已开工且能完全数值化的一段任务才带离现场。</summary>

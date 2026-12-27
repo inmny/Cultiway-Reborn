@@ -10,7 +10,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content;
 
 /// <summary>从一笔已经取到的资源中分出附文所用份额。余额和代价归本人。</summary>
-internal static class PracticeShares
+internal static partial class PracticeShares
 {
     /// <summary>主图与小世界都以本地已提交的时间为准。</summary>
     internal static double Today(ActorExtend owner) =>
@@ -87,7 +87,7 @@ internal sealed class RefinementBatch(int capacity)
     /// <summary>只对有未完进度的个人取值。</summary>
     internal void Add(ActorExtend owner)
     {
-        if (!owner.TryGetComponent(out PracticeReserve value) || value.Pending <= 0 && value.Burden <= 0) return;
+        if (!owner.TryGetComponent(out PracticeReserve value) || value.Pending <= 0 && value.Raw <= 0 && value.Burden <= 0) return;
         owners[count] = owner.Base.id;
         Inputs[count++] = value;
     }

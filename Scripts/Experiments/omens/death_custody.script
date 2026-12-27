@@ -1,0 +1,89 @@
+var map=World.world;
+var founder=Human(ground,4,"陆清云");
+var heir=Human(World.world.GetTile(ground.x+1,ground.y),2,"陆微");
+var reader=Human(World.world.GetTile(ground.x,ground.y+1),1,"叶旋");
+var master=founder.Base;
+master.data.age_overgrowth+=68;
+var kingdom=map.kingdoms.makeNewCivKingdom(master);
+master.setCulture(map.cultures.newCulture(master,true));master.joinLanguage(map.languages.newLanguage(master,true));
+kingdom.setUnitMetas(master);
+map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(master,ground.zone);master.joinCity(city);kingdom.setCapital(city);
+foreach(var student in new[]{heir.Base,reader.Base}){
+ student.joinKingdom(kingdom);student.setCulture(master.culture);student.joinLanguage(master.language);student.joinCity(city);
+}
+map.cities.checkLists();map.kingdoms.checkLists();
+// 只给实际交接的人留随身进度。名册反复查阅、保存和显化都不能重复领取。
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+var actor=reader.Base;
+Teach(reader);
+var id=actor.id;
+actor.finishScale();actor.cancelAllBeh();actor.stopMovement();actor.stopForce();
+actor.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();
+var day=WorldCalendar.DayAt(now);
+reader.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=day,Raw=14,Burden=28};
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var ledger=Roll("Local",city);
+var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",actor.asset.id);Put(row,"Subspecies",actor.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-actor.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{reader});
+Check((bool)Roll("ReturnResident",actor,city,ledger,row,month),"托管被拒 "+cause);
+map.units.checkContainer();
+await Frames(2);
+const string key="cultivation.Reserve.Essence";
+double Value()=>Convert.ToDouble(Cultiway.Content.Autonomy.People.Town(city,key).Read(id,key));
+map.map_stats.world_time+=26*WorldCalendar.DaySeconds;
+Check(Math.Abs(Value()-13)<.001&&Value()==Value(),"托管提纯 "+Value());
+var active=((IList)Read(ledger,"Residents")).Cast<object>().Single(r=>(int)Read(r,"People")==1&&(long)Call(r,"IdAt",0)==id);
+var tile=ground.tile_id;
+WorldWakanService.SetDirty(tile,0);
+Roll("Injure",ledger,active,120,tile);
+Check((int)Read(active,"People")==1&&Math.Abs(Value()-1)<.001&&WorldWakanService.GetDirty(tile)==0,"未保持同一生命");
+Roll("Store",city,ledger);
+long town=city.id;
+var file=await Save();await Load(file);
+city=map.cities.get(town);
+var live=Cultiway.Content.Autonomy.People.Activate(id);
+Check(live?.id==id && Balance(live.GetExtend()).Returns==1 && Math.Abs(Balance(live.GetExtend()).Essence-1)<.001,"交接时重领");
+var revived=live.getHealth();
+var batch=Activator.CreateInstance(T("RefinementBatch"),F,null,new object[]{4096},null);
+var input=(PracticeReserve[])Read(batch,"Inputs");
+var output=(PracticeReserve[])Read(batch,"Results");
+var poolType=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool");
+var pool=poolType.GetProperty("Instance",F).GetValue(null);
+for(int i=0;i<input.Length;i++)input[i]=new PracticeReserve{Raw=i%20,Essence=i%4,Pending=i%9,Burden=i%101,Day=i%12};
+Call(batch,"Evaluate",input.Length,32d,1);
+var expected=output.ToArray();
+var slots=new List<long>();
+foreach(int n in new[]{4,8}){
+ Array.Clear(output,0,output.Length);
+ var before=Call(pool,"ReadActivity");
+ Call(batch,"Evaluate",input.Length,32d,n);
+ var after=Call(pool,"ReadActivity");
+ Check(output.SequenceEqual(expected),"并行提纯不一致");
+ slots.Add((long)Read(after,"Item7")-(long)Read(before,"Item7"));
+}
+var initial=map.units.Count;
+var counts=new List<object>();
+const long first=6500000000L;
+const int count=100000000;
+foreach(int groups in new[]{1,10,1000}){
+ var rows=Enumerable.Range(0,groups).Select(i=>new{People=count/groups,Year=-25,Adult=16,Lifespan=120,
+  Species=live.asset.id,Subspecies=live.subspecies.id,Edition=2,Units=new[]{new{First=first+i*(count/groups),Length=count/groups}}}).ToArray();
+ city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Month=1,Residents=rows}));
+ Roll("Clear");
+ var census=Roll("Local",city);
+ var group=((IList)Read(census,"Residents"))[0];
+ var sample=Call(group,"Take",1000);
+ WorldWakanService.SetDirty(tile,0);
+ Roll("Injure",census,sample,120,tile);
+ Roll("Injure",census,sample,120,tile);
+ var fallen=(long)Read(census,"Fallen");
+ float emitted=WorldWakanService.GetDirty(tile);
+ Check(fallen==1000&&Math.Abs(emitted-1000*CultivationResources.DeathDirtyWakanYield)<.01&&map.units.Count==initial,"分段死亡 "+fallen+"/"+emitted);
+ counts.Add(new{groups,fallen,emitted});
+}
+return new{id,revived,initial,slots,counts};

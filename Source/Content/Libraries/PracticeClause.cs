@@ -9,7 +9,9 @@ public enum PracticeUse : byte
     /// <summary>随身慢炼，逐日变为护体。</summary>
     Guard = 1,
     /// <summary>送往附近能接收净灵的阵眼。</summary>
-    Charge = 2
+    Charge = 2,
+    /// <summary>以完整遗留为原料，按天提纯，供脱险与重塑使用。</summary>
+    Vitality = 3
 }
 
 /// <summary>一版功法附于指定篇的完整收支约定。篇号从一开始，旧本没有附文。</summary>
@@ -17,6 +19,8 @@ public struct PracticeClause
 {
     /// <summary>附文格式，读档不依赖当前生成表。</summary>
     public int Version;
+    /// <summary>整具来源按独占权交割，不能从地表重复支取。</summary>
+    public const string Whole = "intact_body";
     /// <summary>必须已学会且正在运转的篇。</summary>
     public int Chapter;
     /// <summary>这份实际收入含有的灵息性质。</summary>
@@ -35,8 +39,11 @@ public struct PracticeClause
         var method = book.GetCultivateMethod();
         var source = method?.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan;
         if (Version != 1 || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
-            method?.Handles(CultivationTriggerKind.ActiveTick) != true || Source != source.id ||
-            Use is not (PracticeUse.Guard or PracticeUse.Charge) || Fraction is not (> 0 and < 1) ||
+            (Use == PracticeUse.Vitality
+                ? Source != Whole || method?.Handles(CultivationTriggerKind.Kill) != true
+                : method?.Handles(CultivationTriggerKind.ActiveTick) != true || Source != source.id ||
+                  Use is not (PracticeUse.Guard or PracticeUse.Charge)) ||
+            Fraction is not (> 0 and < 1) ||
             !float.IsFinite(Residue) || Residue < 0)
             throw new ArgumentException("功法分润附文无效");
     }

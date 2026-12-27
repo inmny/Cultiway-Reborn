@@ -87,10 +87,11 @@ internal sealed partial class SubWorldManager
                 if (animation.LandingEffect is { } effect)
                     Content.SubWorlds.SubWorldContent.Impact(visitor.Runtime, actor,
                         visitor.Local.GetComponent<Components.Position>().value, effect, 5);
-                actor.checkDeath();
             }
+            // 在撤销驻留之前确认死亡，让同场击杀和遗物使用本地脚点。
+            if (actor.isAlive() && !actor.hasHealth()) actor.checkDeath();
+            if (actor.isAlive() && actor.hasHealth()) return;
             Return(visitor, null);
-            if (actor.isAlive() && !actor.hasHealth()) actor.batch.c_check_deaths.Add(actor);
         }
         else
         {

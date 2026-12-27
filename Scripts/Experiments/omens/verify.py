@@ -13,6 +13,14 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "death_origin": ("terrain",),
+    "death_retreat": ("terrain","vitality"),
+    "death_organs": ("terrain","vitality"),
+    "death_shares": ("terrain","vitality","save"),
+    "death_claims": ("terrain","vitality","save"),
+    "death_crossing": ("terrain","vitality","save"),
+    "death_custody": ("terrain","vitality","save"),
+    "death_readback": ("save",),
     "practice_compete": ("terrain",),
     "practice_readback": ("save",),
     "practice_origin": ("terrain",),

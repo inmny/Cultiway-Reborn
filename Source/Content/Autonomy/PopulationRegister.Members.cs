@@ -252,6 +252,7 @@ internal static partial class PopulationRegister
             if (People == 0 || !(probability > 0)) return 0;
             if (probability >= 1)
             {
+                if (reason == AttackType.Other && TryReform()) return 0;
                 int all = People;
                 Lose(all, reason);
                 return all;
@@ -286,7 +287,7 @@ internal static partial class PopulationRegister
                     }
                 }
             }
-            if (hits == null) return 0;
+            if (hits == null || reason == AttackType.Other && TryReform()) return 0;
             double supply = Rations;
             var lost = Extract(hits);
             lost.ReleaseOwners(reason);

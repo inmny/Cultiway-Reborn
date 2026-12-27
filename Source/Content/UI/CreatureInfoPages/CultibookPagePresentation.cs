@@ -91,6 +91,8 @@ internal static class CultibookPagePresentation
             if (reserve.Pending > 0) Add("Pending", reserve.Pending);
             if (reserve.Guard > 0) Add("Guard", reserve.Guard);
             if (reserve.Burden > 0) Add("Burden", reserve.Burden, 100);
+            if (reserve.Raw > 0) Add("Raw", reserve.Raw);
+            if (reserve.Essence > 0) Add("Essence", reserve.Essence, PracticeReserve.Capacity);
             if (reserve.Delivered > 0) Add("Delivered", reserve.Delivered);
         }
         AppendKnownCultibooks(model, actor, main);
