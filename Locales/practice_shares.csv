@@ -34,3 +34,12 @@ Cultiway.CoreFormationAtom.battle_ward.Name,七杀,Seven Slaughters
 Cultiway.CoreFormationAtom.battle_ward.Description,兵煞炼尽，化作护身铁衣。,Tempered battle miasma hardens armor.
 Cultiway.CoreFormationAtom.paired_breath.Name,两仪,Twin Breaths
 Cultiway.CoreFormationAtom.paired_breath.Description,引清济阵，纳浊护身，气海渐开。,Pure offerings and tempered miasma expand qi capacity.
+Cultiway.Practice.Ossuary,白骨夜行经,Walking Bones
+Cultiway.Practice.Ossuary.Info,封一具全躯。六日养成白骨，付三灵唤起，每月续供二灵。,Seal one body for six days. Pay three qi to raise a skeleton and two each month.
+Cultiway.Practice.Nest,百蛊同命录,Shared Fate
+Cultiway.Practice.Nest.Info,以遗躯养一巢四蛊，六日可出一只。六格内本命蛊分担四成实伤。,Rear up to four larvae. A nearby companion bears up to forty percent of harm.
+Cultiway.Practice.Devour,吞星补缺篇,Devouring Stars
+Cultiway.Practice.Devour.Info,吞取一项主根，六日炼化。弱于自身最强根两点以上则排异，积杂十五。,Digest one dominant root in six days. Incompatible roots add fifteen impurities.
+Cultiway.Manual.ShareIncubate,第{0}篇 · 全躯养成 {1:0}%　{2},Ch. {0} · Incubate {1:0}% · {2}
+Cultiway.Manual.ShareDigest,第{0}篇 · 吞根 {1:0}%　{2},Ch. {0} · Digest {1:0}% · {2}
+Cultiway.Manual.Lot,余{0}份　待{1:0.#}日　杂质{2:0.#}　分伤{3:0}%,Left {0} · {1:0.#}d · Impurity {2:0.#} · Share {3:0}%

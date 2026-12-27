@@ -435,6 +435,13 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             Version = 1, Chapter = 1, Source = PracticeClause.Whole, Use = PracticeUse.Vitality,
             Fraction = .5f, Residue = 2
         }, "Cultiway.Practice.Vitality");
+        var whole = KillAbsorb.Teaching.Value.Clause;
+        KillAbsorb.Variants =
+        [
+            (whole with { Use = PracticeUse.Incubate, Species = "skeleton", Brood = 1 }, "Cultiway.Practice.Ossuary"),
+            (whole with { Use = PracticeUse.Incubate, Species = "beetle", Brood = 4, SharedHarm = .4f }, "Cultiway.Practice.Nest"),
+            (whole with { Use = PracticeUse.Digest }, "Cultiway.Practice.Devour")
+        ];
     }
 
     private static void ConfigureKingdomFortune()

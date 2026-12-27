@@ -94,8 +94,8 @@ public static class CultibookRuleComposer
             draft.Level = CalculateLevel(draft.FinalStats, draft.SkillPool, draft.CultivateMethodId, creator);
             draft.Name = ComposeName(context, profile, draft.Level);
             draft.Description = ComposeDescription(context, profile, draft.SkillPool);
-            // 同一种入门法四版中一版有分润篇，已登记的旧版不改写。
-            if (edition == 0 && draft.GetCultivateMethod()?.Teaching is { } teaching)
+            // 沿用本局稳定的四版选择，已登记的旧版不改写。
+            if (primer && draft.GetCultivateMethod()?.Lesson(edition) is { } teaching)
             {
                 draft.Clause = teaching.Clause;
                 draft.Name = teaching.Text.Localize();

@@ -22,6 +22,8 @@ public struct PracticeReserve : IComponent
     public double Wards, Blood, Repose;
     /// <summary>上次借术后还需多少当地日才能定神。</summary>
     public double Unsettled;
+    /// <summary>独占工序。无主幼体以数量合批，首个活体出现后才由灵兽关系保管身份。</summary>
+    public PracticeLot Lot;
     /// <summary>本命真血储存上限。</summary>
     public const int Capacity = 24;
     /// <summary>本次身体已经支付的遁逃次数与重塑次数。</summary>
@@ -46,6 +48,7 @@ public struct PracticeReserve : IComponent
         next.Essence += refined;
         next.Blood = Math.Min(1000, Blood + refined);
         next.Burden = Math.Max(0, Burden - elapsed * .25);
+        next.Lot.Days = Math.Max(0, Lot.Days - elapsed);
         next.Day = day;
         return next;
     }
@@ -61,13 +64,13 @@ public struct PracticeReserve : IComponent
     }
 
     /// <summary>复核本次输入，避免每个到期人物都装箱比较。</summary>
-    internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Pending == other.Pending &&
+    internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Lot.Matches(other.Lot) && Pending == other.Pending &&
         Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered &&
         Wards == other.Wards && Blood == other.Blood && Repose == other.Repose && Unsettled == other.Unsettled &&
         Raw == other.Raw && Essence == other.Essence && Escapes == other.Escapes && Returns == other.Returns;
 
     /// <summary>在场和托管都不得恢复负数、不有限的余额或超额负担。</summary>
-    internal readonly bool Valid() => double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
+    internal readonly bool Valid() => Lot.Valid() && double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
         Wards is >= 0 and <= 1000 && Blood is >= 0 and <= 1000 && Repose is >= 0 and <= 1000 &&
         Unsettled is >= 0 and <= 2 && Raw >= 0 && Essence >= 0 && Raw + Essence <= Capacity + .0001 && Escapes >= 0 && Returns >= 0 &&
         double.IsFinite(Pending + Guard) && Burden is >= 0 and <= 100 && Delivered >= 0 && double.IsFinite(Delivered);

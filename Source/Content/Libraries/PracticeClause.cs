@@ -11,7 +11,11 @@ public enum PracticeUse : byte
     /// <summary>送往附近能接收净灵的阵眼。</summary>
     Charge = 2,
     /// <summary>以完整遗留为原料，按天提纯，供脱险与重塑使用。</summary>
-    Vitality = 3
+    Vitality = 3,
+    /// <summary>一份躯壳或一窝未出世的幼体，实际独立时才取得身份。</summary>
+    Incubate,
+    /// <summary>从已取得的根基提炼一项差异。</summary>
+    Digest
 }
 
 /// <summary>一篇附文允许的寄托来源。旧版没有此约定。</summary>
@@ -40,6 +44,12 @@ public struct PracticeClause
     public PracticeUse Use;
     /// <summary>同篇另外允许哪一种寄托。借术独立支付整招原价。</summary>
     public PledgeRight Pledge;
+    /// <summary>养成后的原版生灵、同批幼体上限与共命比例。只用于养成篇。</summary>
+    public string Species;
+    /// <summary>同批最多可独立的个体数。</summary>
+    public byte Brood;
+    /// <summary>一次伤害可转交的最高比例。</summary>
+    public float SharedHarm;
     /// <summary>最多分走实收的比例。</summary>
     public float Fraction;
     /// <summary>每份入账额外积留的杂质。</summary>
@@ -52,7 +62,10 @@ public struct PracticeClause
         var method = book.GetCultivateMethod();
         var source = method?.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan;
         if (Version != 1 || Pledge > PledgeRight.Capture || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
-            (Use == PracticeUse.Vitality
+            (Use == PracticeUse.Incubate
+                ? string.IsNullOrEmpty(Species) || Brood is < 1 or > 8 || SharedHarm is not (>= 0 and <= .5f)
+                : Species != null || Brood != 0 || SharedHarm != 0) ||
+            (Use is PracticeUse.Vitality or PracticeUse.Incubate or PracticeUse.Digest
                 ? Source != Whole || method?.Handles(CultivationTriggerKind.Kill) != true
                 : method?.Handles(CultivationTriggerKind.ActiveTick) != true || Source != source.id ||
                   Use is not (PracticeUse.Guard or PracticeUse.Charge)) ||

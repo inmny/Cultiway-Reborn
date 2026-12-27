@@ -87,7 +87,7 @@ internal sealed class RefinementBatch(int capacity)
     /// <summary>只对有未完进度的个人取值。</summary>
     internal void Add(ActorExtend owner)
     {
-        if (!owner.TryGetComponent(out PracticeReserve value) || value.Pending <= 0 && value.Raw <= 0 && value.Unsettled <= 0 && value.Burden <= 0) return;
+        if (!owner.TryGetComponent(out PracticeReserve value) || value.Pending <= 0 && value.Raw <= 0 && value.Unsettled <= 0 && value.Lot.Count == 0 && value.Burden <= 0) return;
         owners[count] = owner.Base.id;
         Inputs[count++] = value;
     }
@@ -113,6 +113,7 @@ internal sealed class RefinementBatch(int capacity)
                 !actor.TryGetExtend(out var owner) || !owner.TryGetComponent(out PracticeReserve current) ||
                 !current.Matches(in Inputs[i])) continue;
             owner.GetComponent<PracticeReserve>() = Results[i];
+            if (Results[i].Lot is { Count: > 0, Days: <= 0 }) PracticeShares.CompleteLot(owner);
         }
     }
 }

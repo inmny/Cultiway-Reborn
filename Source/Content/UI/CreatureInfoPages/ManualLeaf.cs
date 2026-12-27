@@ -160,7 +160,9 @@ internal sealed class ManualLeaf
                             ? T("Reserve", reserve.Pending, reserve.Guard, reserve.Burden)
                             : clause.Use == PracticeUse.Vitality
                                 ? T("Vitality", reserve.Raw, reserve.Essence, reserve.Escapes, reserve.Returns)
-                                : T("Supplied", reserve.Delivered);
+                                : clause.Use is PracticeUse.Incubate or PracticeUse.Digest
+                                    ? T("Lot", reserve.Lot.Count, reserve.Lot.Days, reserve.Burden, clause.SharedHarm * 100)
+                                    : T("Supplied", reserve.Delivered);
                     row.color = n == -2 ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Jade;
                     Fit(row, 8);
                     continue;

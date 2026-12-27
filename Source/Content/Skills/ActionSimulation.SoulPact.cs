@@ -86,7 +86,9 @@ public sealed partial class ActionSimulation
     private static void ShareSoulPactDamage(ActorExtend receiver, BaseSimObject attacker, ElementComposition composition,
         AttackType kind, ref float damage)
     {
-        if (DamageResolutionContext.IsReaction || !soulPacts.TryGetValue(receiver.Base.id, out var entries)) return;
+        if (DamageResolutionContext.IsReaction) return;
+        PracticeShares.ShareWithPartner(receiver, attacker, composition, kind, ref damage);
+        if (!soulPacts.TryGetValue(receiver.Base.id, out var entries)) return;
         long generation = worldGeneration;
         double now = LogicTime;
         float original = damage;
@@ -109,18 +111,23 @@ public sealed partial class ActionSimulation
     private static void SettleSoulPactShare(SoulPact pact, ActorExtend bearer, Actor receiver, BaseSimObject attacker,
         ElementComposition composition, AttackType kind, float share, double now, ref float damage)
     {
-        long generation = worldGeneration;
-        DamageSettlement settled;
-        using (DamageResolutionContext.Enter(DamageOrigin.Reaction, DamageResolutionContext.CurrentSourceScopeId))
-            settled = bearer.ResolveHit(share, ref composition, attacker, kind, false, null);
-        if (generation != worldGeneration) return;
-        float covered = Mathf.Min(share, settled.HealthLost + settled.ShieldAbsorbed);
+        float covered = PayShare(bearer, attacker, composition, kind, share, out var settled);
         if (covered <= 0f) return;
         damage -= covered;
         pact.Remaining -= covered;
         if (!pact.IsLive(now)) RemoveSoulPact(pact.Cast);
         SoulPactShared?.Invoke(new SoulPactShare(pact.Cast.Id, pact.Cast.TargetId, pact.Cast.SourceId,
             covered, pact.Remaining, settled));
+    }
+
+    /// <summary>每一位承受者只支付一次真实反应伤害，分担者实际损失决定原伤减少量。</summary>
+    internal static float PayShare(ActorExtend bearer, BaseSimObject attacker, ElementComposition composition,
+        AttackType kind, float share, out DamageSettlement settled)
+    {
+        long generation = worldGeneration;
+        using (DamageResolutionContext.Enter(DamageOrigin.Reaction, DamageResolutionContext.CurrentSourceScopeId))
+            settled = bearer.ResolveHit(share, ref composition, attacker, kind, false, null);
+        return generation == worldGeneration ? Mathf.Min(share, settled.HealthLost + settled.ShieldAbsorbed) : 0;
     }
 
     private void AppendSoulPact(RunningCast running, double time)

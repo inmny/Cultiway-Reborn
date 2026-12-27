@@ -32,16 +32,23 @@ internal static partial class PracticeShares
         return new ManualFlow(owner, state.MainCultibook, state).WholeSource;
     }
 
+    /// <summary>只有有效的真血篇能支取旧血。其他整具用途不能代领。</summary>
+    internal static bool CanReform(ActorExtend owner) => Claimant(owner)?.Clause is { Use: PracticeUse.Vitality };
+
     /// <summary>整具转化须能收下整份产出和随之而来的负担，否则原样交给拆分。</summary>
-    internal static bool TakeWhole(ActorExtend owner, string version, int units)
+    internal static bool TakeWhole(ActorExtend owner, Remains body)
     {
-        if (units <= 0 || Claimant(owner) is not { Clause: { } clause } book ||
-            book.id != version || clause.Use != PracticeUse.Vitality || !Remains.HasBody(owner)) return false;
+        if (body.Units <= 0 || Claimant(owner) is not { Clause: { } clause } book ||
+            book.id != body.Claim || !Remains.HasBody(owner)) return false;
         var balance = Read(owner) ?? new PracticeReserve { Day = Today(owner) };
-        double amount = units * clause.Fraction;
-        if (amount <= 0 || amount + balance.Raw + balance.Essence > PracticeReserve.Capacity ||
-            balance.Burden + amount * clause.Residue > 100) return false;
-        balance.Raw += amount;
+        double amount = body.Units * clause.Fraction;
+        if (amount <= 0 || balance.Burden + amount * clause.Residue > 100) return false;
+        if (clause.Use == PracticeUse.Vitality)
+        {
+            if (amount + balance.Raw + balance.Essence > PracticeReserve.Capacity) return false;
+            balance.Raw += amount;
+        }
+        else if (!PrepareLot(owner, ref balance, body, clause, amount)) return false;
         balance.Burden += amount * clause.Residue;
         owner.GetOrAddComponent<PracticeReserve>() = balance;
         return true;
@@ -54,7 +61,7 @@ internal static partial class PracticeShares
         var actor = owner.Base;
         if (actor.data.health <= 0 || damage < actor.data.health || actor.is_invincible ||
             attack is AttackType.Divine or AttackType.Metamorphosis or AttackType.Age ||
-            !owner.HasComponent<PracticeReserve>() || Claimant(owner) == null || !Remains.HasBody(owner)) return;
+            !owner.HasComponent<PracticeReserve>() || !CanReform(owner) || !Remains.HasBody(owner)) return;
         var next = Read(owner).Value;
         if (!next.TryRestore()) return;
         owner.GetComponent<PracticeReserve>() = next;
@@ -71,7 +78,7 @@ internal static partial class PracticeShares
             attacker == null || !attacker.isActor() || attacker.a == actor ||
             !owner.HasComponent<PracticeReserve>() || CombatDamageEffects.IsResolvingReaction ||
             ControllableUnit.isControllingUnit(actor) || CombatControl.BlocksMovement(actor) ||
-            Claimant(owner) == null || !Remains.HasBody(owner) ||
+            !CanReform(owner) || !Remains.HasBody(owner) ||
             !FormationSpace.Together(actor, attacker.a, out var space, out var foot, out var threat)) return;
         var next = Read(owner).Value;
         if (next.Essence < 3 || next.Burden > 95) return;
