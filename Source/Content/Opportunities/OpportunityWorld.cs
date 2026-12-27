@@ -57,6 +57,10 @@ internal sealed partial class OpportunityWorld
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         RegisterGroups();
+        ActorExtend.RegisterActionOnDeath(owner =>
+        {
+            if (owner.HasComponent<YuanshenTrueDeathState>()) Current.EndLink(owner.Base.id);
+        });
         RegisterSigns();
         ActorExtend.DamageSettled += (victim, source, lost, _, _) =>
         {
@@ -73,6 +77,7 @@ internal sealed partial class OpportunityWorld
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
             _ => Current, (_, value) => Current = value, value =>
             {
+                value.IndexLinks();
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&
                     (t.Roots.Length != 8 || t.Roots.Any(x => !(x >= 0 && x <= 60)))))
                     throw new System.IO.InvalidDataException("地域相性或候选数量异常");

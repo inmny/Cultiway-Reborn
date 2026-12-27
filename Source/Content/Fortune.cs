@@ -259,7 +259,8 @@ public readonly struct Fortune
             throw new InvalidOperationException("气运机会已离场");
         ref var result = ref owner.E.GetComponent<Qiyun>();
         if (result.Sequence != personal.Sequence || result.Blessed && !personal.Blessed && result.Settled == personal.Settled) throw new InvalidOperationException("重复提交气运机会");
-        result = personal;
+        // 同一次多人判定中，本人可能已经为另一方代付。序号仍须相符，已发生的扣款不能被旧快照覆盖。
+        result = OpportunityWorld.Current.Ties.Count == 0 ? personal : Qiyun.Read(owner, out _);
         result.Sequence++;
         var experiment = ExperimentSession.Current;
         experiment?.Add("fortune.roll." + use);
@@ -278,7 +279,9 @@ public readonly struct Fortune
             {
                 help += patron.Pay((cost - help) * .45, use);
             }
-            result.Value = Math.Max(0, result.Value - (float)(cost - help));
+            float own = Math.Max(0, (float)(cost - help));
+            float shifted = OpportunityWorld.Current.CoPay(owner, use, personal.Sequence, own);
+            result.Value = Math.Max(0, result.Value - (own - shifted));
             result.Spent += cost;
             if (use is FortuneUse.Defense or FortuneUse.Reaction) result.GuardSpent += cost;
             if (sky != null) world.Returned += sky.Stock.RefillAndMeasure(cost * .1);

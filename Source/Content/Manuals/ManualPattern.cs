@@ -124,7 +124,14 @@ internal sealed class ManualPattern
     internal static CultibookAsset Compose(ActorExtend owner, CultibookAsset draft, CultibookAsset original)
     {
         if (original != null && draft.CultivateMethodId == original.CultivateMethodId)
+        {
             draft.Clause = original.Clause;
+            // 已查明的暗约在修订时连同原有资助一并去掉。旧本和旁人的关系不动。
+            if (original.Clause is { Pledge: PledgeRight.Tithe } && owner != null &&
+                owner.TryGetComponent(out ActorCultibookState known) &&
+                known.Notes?.Find(original.id)?.Exposed == true)
+                draft.Clause = original.Clause.Value with { Pledge = PledgeRight.None };
+        }
         draft.Lines = null;
         var initial = Read(draft);
         var companion = Reference(owner, original);

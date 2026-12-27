@@ -23,3 +23,16 @@ long Source(ActorExtend e,int element=2){
  Die(dead,e);
  return id;
 }
+void Progress(ActorExtend owner,float amount)=>RunStatic("ManualTraining","Progress",owner,Enum.Parse(T("PracticeEvent"),"Rest"),amount);
+IDictionary Links()=> (IDictionary)Read(events,"Ties");
+object Link(ActorExtend pupil)=>Links()[pupil.Base.id];
+ManualStudy Study(ActorExtend owner)=>owner.GetComponent<ActorCultibookState>().Notes.Current;
+CultibookAsset Begin(ActorExtend teacher,ActorExtend pupil,int index){
+ Focus(teacher);Focus(pupil);
+ var learned=Volume(CultivateMethods.Standard,index);ReadBook(teacher,learned);
+ pupil.E.AddRelation(new MasterApprenticeRelation{Master=teacher.E,Intimacy=90,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+ var entry=RunStatic("Knowledge.Scholarship","MethodPage",learned,100f);
+ Check((bool)RunStatic("Knowledge.Scholarship","Receive",pupil,entry,teacher,Enum.Parse(T("Knowledge.Lesson"),"Tuition")),"亲授失败");
+ Check(Link(pupil)!=null,"未立约 "+pupil.GetMainCultibook()?.Name+" "+teacher.GetCultisys<Xian>().wakan);
+ return learned;
+}

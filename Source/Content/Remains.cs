@@ -177,6 +177,7 @@ internal sealed class Remains
     {
         if (settled) return;
         settled = true;
+        OpportunityWorld.Current.EndLink(Source);
         var recipient = Recipient();
         if (recipient != null && Echo != null) Artifacts.Pledges.Capture(recipient, Echo);
         if (recipient != null && Claim != null && PracticeShares.TakeWhole(recipient, this)) return;

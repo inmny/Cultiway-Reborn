@@ -132,6 +132,14 @@ internal sealed class ManualLeaf
         var marks = new System.Collections.Generic.List<string>();
         if (main)
         {
+            var world = OpportunityWorld.Current;
+            if (world.Ties.TryGetValue(owner.Base.id, out var link) || world.Sponsors.TryGetValue(owner.Base.id, out link))
+            {
+                bool giver = link.Sponsor == owner.Base.id;
+                marks.Add(T(!giver && link.Right == PledgeRight.Tithe && study?.Exposed != true
+                    ? "Discrepancy" : "Tie" + link.Right, link.Insight, link.Luck));
+            }
+            if (study?.Exposed == true) marks.Add(T("FoundSeed"));
             foreach (var item in owner.GetItems())
                 if (item.TryGetComponent(out SpellPledge pledge)) marks.Add(Describe(pledge));
             if (PracticeShares.Read(owner) is { } work)

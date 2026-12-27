@@ -181,6 +181,7 @@ internal static partial class ManualTraining
             credit -= amount;
         }
         if (credit > 0) Advance(person, state, pattern, study, notes, source, credit);
+        OpportunityWorld.Current.Investigate(person, study);
         if (ceiling > 0)
             Study(person, (int)(study.Experience[(int)source] * 2) - (int)(previous * 2), ceiling);
     }
@@ -197,7 +198,8 @@ internal static partial class ManualTraining
         for (int i=0; i<flow.Levels; i++)
             if (pattern.Lines[i].Source == source) gain += useful * .15f;
         if (flow.Has(Discipline.Insight)) gain *= 1.2f;
-        study.Insight = Math.Min(100, study.Insight + gain);
+        float earned = Math.Min(gain, Math.Max(0, 100 - study.Insight));
+        study.Insight += earned - OpportunityWorld.Current.Apportion(person, state, study, earned);
         notes.Strain = Math.Clamp(notes.Strain + useful * (flow.Risk * 12 - 1.5f), 0, 100);
         notes.Energy = Math.Min(8 + flow.Levels * 4, notes.Energy + gain * (flow.Has(Discipline.Gather) ? 3 : 2));
         if (notes.Strain >= 80)

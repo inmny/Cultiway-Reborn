@@ -1,0 +1,49 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+var balances=T("PracticeShares").GetMethod("Read",F);
+PracticeReserve ReadAt(int i)=>(PracticeReserve)balances.Invoke(null,new object[]{World.world.units.get(visitors[i]).GetExtend()});
+WorldCalendar.SetDaySeconds(.1f);
+var teachers=new List<long>();
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var tile=World.world.GetTile(anchor.x,anchor.y-1);
+ var pupil=Human(tile,2,"入界弟子");var tutor=Human(tile,3,"师父");
+ Begin(tutor,pupil,1);visitors.Add(pupil.Base.id);teachers.Add(tutor.Base.id);
+ pupil.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Lot=new PracticeLot{Count=4,Strength=2,Source=tutor.Base.id,Edition="archived",Use=PracticeUse.Incubate,Days=6}};
+ var origin=Study(tutor).Insight;
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),pupil.Base),"入界");
+ Progress(pupil,1);
+ Check(Study(tutor).Insight==origin&&(float)Read(Link(pupil),"Insight")==0,"隔界抽取");
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),tutor.Base),"师入界");
+ Progress(pupil,1);
+ Check(Study(tutor).Insight>origin,"同场恢复");
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"流速");
+}
+double Advance(object clock){
+ double Start()=>WorldCalendar.DayAt((double)Read(clock,"LocalTime"));
+ double prior=Start();Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ return Start()-prior;
+}
+var days=Advance(clocks[0]);Advance(clocks[1]);
+var first=ReadAt(0).Lot.Days;var second=ReadAt(1).Lot.Days;
+Check(first==0&&Math.Abs(second-6)<.001,"跨界催熟 "+first+"/"+second);
+Check((bool)Call(clocks[1],"TrySetLocalSpeed",1f),"常速");
+double resumed=Advance(clocks[1]);var remain=ReadAt(1).Lot.Days;
+Check(resumed>0&&Math.Abs(remain-(6-resumed))<.001,"常速未延续");
+foreach(var c in clocks)Call(c,"SetPaused",true);
+var file=await Save();await Load(file);
+for(int i=0;i<2;i++){
+ var pupil=World.world.units.get(visitors[i]).GetExtend();
+ Check(Link(pupil)!=null&&(bool)Call(manager,"TryLeave",visitors[i]),"归还");
+ float sent=(float)Read(Link(pupil),"Insight");
+ Progress(pupil,1);Check((float)Read(Link(pupil),"Insight")==sent,"返程重复抽取");
+ Check(Math.Abs(ReadAt(i).Lot.Days-(i==0?first:remain))<.001,"重复推进");
+ Check((bool)Call(manager,"TryLeave",teachers[i]),"师归");
+}
+return new{days,first,second,resumed,remain,visitors};

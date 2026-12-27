@@ -26,7 +26,11 @@ public enum PledgeRight : byte
     /// <summary>亲授有成后自愿护徒。</summary>
     Teach,
     /// <summary>只从结束回生保护的敌手取念。</summary>
-    Capture
+    Capture,
+    /// <summary>亲授者从后续实得中抽分，差额可以被识破。</summary>
+    Tithe,
+    /// <summary>亲授者担保受教者的正式转机支出。</summary>
+    Assure
 }
 
 /// <summary>一版功法附于指定篇的完整收支约定。篇号从一开始，旧本没有附文。</summary>
@@ -61,7 +65,7 @@ public struct PracticeClause
     {
         var method = book.GetCultivateMethod();
         var source = method?.EnvironmentRule?.Resource ?? CultivationResources.WorldWakan;
-        if (Version != 1 || Pledge > PledgeRight.Capture || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
+        if (Version != 1 || Pledge > PledgeRight.Assure || Chapter < 1 || Chapter > book.Pattern.Lines.Length ||
             (Use == PracticeUse.Incubate
                 ? string.IsNullOrEmpty(Species) || Brood is < 1 or > 8 || SharedHarm is not (>= 0 and <= .5f)
                 : Species != null || Brood != 0 || SharedHarm != 0) ||

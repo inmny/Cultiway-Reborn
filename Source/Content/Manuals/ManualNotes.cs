@@ -8,6 +8,8 @@ public sealed class ManualStudy
 {
     public float Reading, Months, Insight;
     public int Pages;
+    /// <summary>本版实修查明的取夺条款。只随个人学识保存，不随书传播。</summary>
+    public bool Exposed;
     public float[] Experience;
     [Newtonsoft.Json.JsonIgnore] public float Proficiency => Math.Min(100, Months * 2);
 

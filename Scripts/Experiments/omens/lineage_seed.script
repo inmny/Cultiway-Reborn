@@ -1,0 +1,43 @@
+var caster=Human(ground,3,"老祖");
+var disciple=Human(ground,2,"素衣");
+var original=Begin(caster,disciple,1);
+long masterId=caster.Base.id,pupilId=disciple.Base.id;
+var stranger=Human(ground,1,"抄书人");
+var text=RunStatic("Knowledge.Scholarship","MethodPage",original,100f);
+Check((bool)RunStatic("Knowledge.Scholarship","Receive",stranger,text,null,Enum.Parse(T("Knowledge.Lesson"),"Reading"))&&Link(stranger)==null,"读书生约");
+float start=Study(caster).Insight;
+Progress(disciple,2);
+float sent=Study(caster).Insight-start;
+Check(sent>0&&Math.Abs(sent-(float)Read(Link(disciple),"Insight"))<.001,"感悟抽分 "+sent);
+var saved=await Save();await Load(saved);
+caster=World.world.units.get(masterId).GetExtend();disciple=World.world.units.get(pupilId).GetExtend();
+Check(Math.Abs(sent-(float)Read(Link(disciple),"Insight"))<.001,"存读重领");
+original=disciple.GetMainCultibook();
+float Turn(ActorExtend user,ActorExtend other){
+ var before=Qiyun.Read(other,out _).Value;
+ var used=Qiyun.Read(user,out _).Sequence;
+ object opportunity=new Fortune(user,FortuneUse.Breakthrough);
+ var action=(Action)Call(opportunity,"Payment",true);
+ action();
+ var after=Qiyun.Read(other,out _).Value;
+ bool rejected=false;
+ try{action();}catch(InvalidOperationException){rejected=true;}
+ Check(rejected&&Qiyun.Read(user,out _).Sequence==used+1&&after==Qiyun.Read(other,out _).Value&&after<before,"重复机会或跨人漏付 "+before+"/"+after);
+ return before-after;
+}
+var stolen=Turn(caster,disciple);
+disciple.AddMainCultibookMastery(40);Progress(disciple,32);
+Check(Study(disciple).Exposed&&Link(disciple)==null,"未解契 "+Study(disciple).Insight+" "+disciple.GetMainCultibookMastery());
+var branch=CultibookRuleComposer.CreateImprovedDraft(original,disciple);
+Check(branch.Clause?.Pledge!=PledgeRight.Tithe,"新本仍有暗约");
+// 普通改良可能按环境改换修行方式。另用同一种修行方式核实只去暗约，明篇仍在。
+var same=new CultibookAsset{id=Guid.NewGuid().ToString(),Name="裁云正篇",FinalStats=new BaseStats(),CultivateMethodId=original.CultivateMethodId};
+RunStatic("ManualPattern","Compose",disciple,same,original);
+Check(same.Clause?.Pledge==PledgeRight.None&&same.Clause?.Use==original.Clause?.Use&&original.Clause?.Pledge==PledgeRight.Tithe,"未保留明篇或改动母本");
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(same);
+branch.OnDelete();
+var shield=Human(ground,3,"护道者");var child=Human(ground,1,"传人");Begin(shield,child,2);
+var covered=Turn(child,shield);
+Die(shield,Human(ground,1,"敌手"));
+Check(Link(child)==null,"授业人死后仍占用");
+return new{saved,masterId,pupilId,sent,stolen,covered,exposed=Study(disciple).Exposed,branch=same.Clause?.Pledge.ToString()};
