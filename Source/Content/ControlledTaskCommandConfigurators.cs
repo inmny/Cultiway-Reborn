@@ -112,6 +112,7 @@ internal static class ScriptureWritingService
                     foreach (var path in pages.Select(Scholarship.PathOf).Distinct())
                         Society.For(path)?.Contribute(actor.GetExtend(), 3);
                     foreach (var page in pages) KnowledgeRegistry.Register(page, null);
+                    Organizations.Registry.Observe(actor.id,"Publish",book.id.ToString());
                     BookVoices.Published(actor, book);
                 }
                 catch (Exception error) { ModClass.LogError(error.ToString()); }

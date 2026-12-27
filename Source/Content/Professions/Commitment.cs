@@ -54,6 +54,7 @@ public struct Commitment
             if (paid <= 0) return false;
             victim.addMoney(paid);
             oath.Amend(id);
+            Organizations.Registry.Observe(actor.id,"Amend",null,id);
             VigorArt.Show(actor, Vigor.Use.Restore, .9f);
             return true;
         }
@@ -160,6 +161,7 @@ public struct Commitment
         {
             oath.Breach = oath.Promise & violated;
             oath.Harm(victim.id, victim.kingdom?.id ?? 0);
+            Organizations.Registry.Observe(attacker.id,"Harm",null,victim.id);
             oath.Reparation = 0;
             oath.Broken = true;
             oath.Resolve = 0;

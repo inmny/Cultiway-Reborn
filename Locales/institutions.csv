@@ -1,0 +1,89 @@
+key,cz,en
+Cultiway.Procedure.Always,无额外条件,No conditions
+Cultiway.Procedure.AtLeast,{0}的{1}至少为{2},{0} needs {1} ≥ {2}
+Cultiway.Procedure.AtMost,{0}的{1}至多为{2},{0} needs {1} ≤ {2}
+Cultiway.Procedure.Equal,{0}的{1}为{2},{0} needs {1} = {2}
+Cultiway.Procedure.All,须同时满足（{0}）,Require all ({0})
+Cultiway.Procedure.Any,任选其一（{0}）,Require any ({0})
+Cultiway.Procedure.Count,至少满足{1}项（{0}）,Require {1} of ({0})
+Cultiway.Procedure.Not,排除（{0}）,Exclude ({0})
+Cultiway.Procedure.Goal,为{0},To {0}
+Cultiway.Procedure.State,{0}，得{1}分，合格线{2}分,{0} · {1} points · pass at {2}
+Cultiway.Procedure.Credential,拟授{0}「{1}」,Proposed award for {0} · {1}
+Cultiway.Procedure.GoalTest,结案须满足{0},Completion requires {0}
+Cultiway.Procedure.Before,待{0}后,Once {0}
+Cultiway.Procedure.Alone,由{0}负责{1}，共{2}次,{0} to perform {1} × {2}
+Cultiway.Procedure.Pair,由{0}与{1}共同完成{2}，共{3}次,{0} and {1} to perform {2} × {3}
+Cultiway.Procedure.After,验收时须满足{0},Verify {0}
+Cultiway.Procedure.Require,{0}承诺履行{1},{0} pledges to perform {1}
+Cultiway.Procedure.Forbid,{0}承诺不得{1},{0} pledges to avoid {1}
+Cultiway.Procedure.Except,{0}时除外,Except when {0}
+Cultiway.Procedure.Cure,失约后可用{0}补救,Make amends through {0}
+Cultiway.Procedure.Gold,公款,Gold
+Cultiway.Procedure.Stock,库存,Stock
+Cultiway.Procedure.Fame,声望,Fame
+Cultiway.Procedure.Support,赞成票,Support
+Cultiway.Procedure.Score,得分,Score
+Cultiway.Procedure.Time,历时,Time
+Cultiway.Procedure.Present,在场,Present
+Cultiway.Procedure.Rank,阶位,Rank
+Cultiway.Procedure.Health,体力百分比,Health
+Cultiway.Procedure.Merit,功绩,Merit
+Cultiway.Procedure.Faithful,守誓,Faithful
+Cultiway.Procedure.Qualification,资格,Qualification
+Cultiway.Procedure.Knows,所学,Knows
+Cultiway.Procedure.Done,履行次数,Done
+Cultiway.Procedure.Credit,贡献,Credit
+Cultiway.Procedure.Armed,持械,Armed
+Cultiway.Procedure.Learn,习得,Learn
+Cultiway.Procedure.Effect,施法生效,Effect
+Cultiway.Procedure.Trial,试法,Trial
+Cultiway.Procedure.Result,完成研究,Result
+Cultiway.Procedure.Write,登记书目,Write
+Cultiway.Procedure.Publish,出版入藏,Publish
+Cultiway.Procedure.Harm,伤及无辜,Harm
+Cultiway.Procedure.Amend,赔偿,Amend
+Cultiway.Procedure.Strike,命中,Strike
+Cultiway.Procedure.Depart,出界,Depart
+Cultiway.Procedure.Return,归来,Return
+Cultiway.Procedure.Meet,会谈,Meet
+Cultiway.Procedure.Test,核验,Test
+Cultiway.Procedure.Sustain,维持条件,Sustain
+Cultiway.Procedure.Debate,议事中,Debate
+Cultiway.Procedure.Running,执行中,Running
+Cultiway.Procedure.Review,待结算,Review
+Cultiway.Procedure.Contested,争议冻结,Contested
+Cultiway.Procedure.Decided,已裁决,Decided
+Cultiway.Procedure.Completed,已结案,Completed
+Cultiway.Procedure.Rejected,未通过,Rejected
+Cultiway.Procedure.Expired,已中止,Expired
+Cultiway.Procedure.Director,负责人决定,Director
+Cultiway.Procedure.Majority,过半通过,Majority
+Cultiway.Procedure.Weighted,功绩加权,Weighted
+Cultiway.Procedure.Unanimous,全体通过,Unanimous
+Cultiway.Procedure.ReviewVote,同行评审,ReviewVote
+Cultiway.Procedure.Fixed,定额,Fixed
+Cultiway.Procedure.Equal,按份,Equal
+Cultiway.Procedure.Contribution,按功,Contribution
+Cultiway.Procedure.Reserve,留存,Reserve
+Cultiway.Voice.Council.Propose,我提议采用《{0}》第{1}版,I propose {0} v{1}
+Cultiway.Voice.Council.Seal,我愿签下《{0}》,I sign {0}
+Cultiway.Voice.Council.Agree,我赞成《{0}》,I support {0}
+Cultiway.Voice.Council.Object,我反对《{0}》,I oppose {0}
+Cultiway.Voice.Council.Adopt,准行《{0}》，预留{1}金,Approved {0} · held {1} gold
+Cultiway.Voice.Council.Withdrawn,已撤销「{0}」,Revoked {0}
+Cultiway.Voice.Council.Enact,将《{0}》列为成例,Adopted {0}
+Cultiway.Voice.Council.Revise,改用《{0}》第{1}版,Revised {0} to v{1}
+Cultiway.Voice.Council.Witness,已完成{0}，共{1}次,Completed {0} × {1}
+Cultiway.Voice.Council.Breach,留下违反《{0}》的记录,Recorded breach of {0}
+Cultiway.Voice.Council.Remedy,已按《{0}》补救,Made amends under {0}
+Cultiway.Voice.Council.Review,《{0}》核得{1}分,Reviewed {0} · {1} points
+Cultiway.Voice.Council.Challenge,我对《{0}》提出异议,I contest {0}
+Cultiway.Voice.Council.Appeal,我要求复核《{0}》,I appeal {0}
+Cultiway.Voice.Council.Upheld,查有实据，异议成立,Claim upheld
+Cultiway.Voice.Council.Dismiss,证据不足，驳回异议,Insufficient proof
+Cultiway.Voice.Council.Award,获授「{0}」，成绩{1}分,Received {0} with {1} points
+Cultiway.Voice.Council.Paid,《{0}》结清，共付{1}金,Settled {0} for {1} gold
+Cultiway.Voice.Council.Rejected,《{0}》未通过,{0} rejected
+Cultiway.Voice.Council.Expired,《{0}》中止，余款退回,{0} ended with refund
+Cultiway.Procedure.Danger,遇险,Danger

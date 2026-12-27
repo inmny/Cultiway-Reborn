@@ -1,0 +1,34 @@
+    //__UNIONS__
+    //__COUNCIL__
+    stamp=Time.realtimeSinceStartup;
+    var institution=Make(dean,"在地议事",Rules("Guild"));Admit(institution,pupil,dean);
+    var site=Hub(institution);
+    var point=map.getCurWorldTime();
+    var month=typeof(WorldCalendar).GetMethod("MonthIndex",AccessTools.all).Invoke(null,new object[]{point});
+    var participants=map.units.getSimpleList().Count;
+    var test=new Civics.Procedure{Title="驻地资格",Consent=Civics.Consent.Unanimous,
+        Steps=new[]{new Civics.Step{Action="Test",Verify=new Civics.Condition{Measure="Present",Role=1}}}};
+    int bytes=0;
+    foreach(int size in new[]{256,100000000})
+    {
+        var residents=Enumerable.Range(0,256).Select(i=>new{Species=dean.asset.id,Subspecies=dean.subspecies.id,
+            Year=WorldCalendar.Year(point)-25,Adult=16,Lifespan=110,Home=-1000-i,People=size/256,Rations=12000000}).ToArray();
+        city.data.set("Cultiway.Residents.V1",JsonConvert.SerializeObject(new{Residents=residents,Month=month}));
+        Invoke("Autonomy.PopulationRegister","Clear");
+        Check((int)Invoke("Autonomy.PopulationRegister","Count",city)==size,"登记人口");
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        for(int j=0;j<64;j++)
+        {
+            var record=Petition(institution,test,dean,pupil);
+            ConsentTo(institution,dean,pupil);
+            R("Advance",institution,site);
+            Check(((IDictionary)Read(record,"Electors")).Count==2 &&
+                StatusOf(institution)=="Review" && (bool)R("Pay",institution,site,dean),"结案失败");
+        }
+        watch.Stop();
+        int footprint=System.Text.Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(institution));
+        Check(((IList)Read(institution,"Minutes")).Count==48 && participants==map.units.getSimpleList().Count,"额外展开");
+        if(bytes!=0)Check(footprint<bytes+1024,"议事档膨胀");
+        bytes=footprint;
+        Mark("分组人口 "+size,"256 组 · 64 次议事与结算 · "+watch.Elapsed.TotalMilliseconds.ToString("0.0")+" 毫秒 · 组织记录 "+bytes+" 字节 · 具名人数不变");
+    }

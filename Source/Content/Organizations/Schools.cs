@@ -64,6 +64,9 @@ internal sealed partial class Registry
     {
         var g=Get(group);
         if(g?.Living!=true)return false;
+        if(!copy && Contains(g,reader) && g.Awards?.Any(a=>a.Person==reader.id && !a.Revoked &&
+            a.License==work && work!=null && g.At(a.Site) is { } site && Present(reader,site) &&
+            (a.Until<=0 || Now(site)<a.Until))==true)return true;
         if(Contains(g,reader) && (g.Rule.Members&Right.Read)!=0)
             return !copy || g.Chief==reader.id || g.Sites.Any(s=>Present(reader,s)&&Allowed(g,s,reader,Right.Teach));
         if(copy)return false;
@@ -78,6 +81,7 @@ internal sealed partial class Registry
             !Volume.Contents(book).Any() || b.Books.Contains(book.id) || b.Books.Count>=48 ||
             !Shelved(g,b,book.id))return false;
         b.Books.Add(book.id);
+        Observe(curator.id,"Write",book.id.ToString());
         b.Focus=book.data.name;
         Log(g,null,"列入教材 · "+b.Focus);
         return true;

@@ -1,0 +1,22 @@
+    //__UNIONS__
+    //__COUNCIL__
+    stamp=Time.realtimeSinceStartup;
+    var patrons=Make(dean,"长青学会",Rules("Guild"));
+    var plan=Rules("Guild");Set(plan,"Entry",Field("Entry","Sponsor"));
+    var free=Make(pupil,"云行会",plan);
+    Admit(free,third,pupil);
+    Grant(patrons,"gold",20);Grant(free,"gold",6);Grant(free,"stone",1);
+    var pact=R("Sign",patrons,Hub(patrons),dean,free,Hub(free),pupil,Purpose("Trade"),6,"stone",100d);
+    Check(pact!=null,"签约");
+    var practice=new Civics.Procedure{Title="商旅考校",Goal="训练新进商人",Consent=Civics.Consent.Majority,
+        Admission=new Civics.Condition{Measure="Stock",Key="stone"},Priority=80,Award="行商",Budget=2,
+        Shares=new[]{new Civics.Portion{Basis=Civics.Share.Contribution}},
+        Steps=new[]{new Civics.Step{Action="Trade"},new Civics.Step{Action="Test",Verify=new Civics.Condition{Measure="Done",Key="Trade"}}}};
+    Check((bool)R("Adopt",free,Hub(free),pupil,free,practice),"未制定");
+    Set(Hub(free),"Next",0d);
+    var deadline=map.getCurWorldTime()+22;
+    while(map.getCurWorldTime()<deadline && (CaseOf(free)==null || !(bool)Read(CaseOf(free),"Settled")))await Play(.4);
+    Check(CaseOf(free)!=null && StatusOf(free)=="Completed" && Num(Hub(free),"Deliveries")==1 &&
+        Num(Hub(free),"Gold")==9 && ((IList)Read(free,"Awards")).Count==1,"自动处理 "+JsonConvert.SerializeObject(Hub(free)));
+    Check((int)Call(Hub(patrons),"Amount","stone")==1,"货物不平");
+    Mark("自主议事","预置制度、石料和委托 · 成员自行提案、表决、交货、考核与发证，六金本金结至九金");

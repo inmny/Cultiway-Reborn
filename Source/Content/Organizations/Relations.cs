@@ -116,6 +116,7 @@ internal sealed partial class Registry
     private void ReportArrival(Actor actor)
     {
         if(actor?.data==null)return;
+        Observe(actor.id,Where(actor)==0?"Return":"Depart",space:Where(actor));
         foreach(var g in Of(actor))
         {
             if(!g.Members.TryGetValue(actor.id,out var member) || g.At(member.Site) is not { } origin)continue;

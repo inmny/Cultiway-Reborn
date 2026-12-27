@@ -134,6 +134,8 @@ internal sealed class Discussion(Host host, Actor a, Actor b, Intent purpose, Ch
     {
         Complete(First);
         Complete(Second);
+        Organizations.Registry.Observe(First.id,"Meet",Key,Second.id);
+        Organizations.Registry.Observe(Second.id,"Meet",Key,First.id);
         Result = "Met";
         if (page == null) return;
         var person = Student.GetExtend();

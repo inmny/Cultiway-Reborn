@@ -5,7 +5,7 @@ using System.Linq;
 namespace Cultiway.Core.Language;
 
 /// <summary>已经发生、能够发生和仅具备性质的内容不能相互替代。</summary>
-internal enum Meaning { Property, State, Ability, Event, Relation, Change }
+internal enum Meaning { Property, State, Ability, Event, Relation, Change, Intent, Condition, Obligation, Permission, Claim, Judgment }
 
 /// <summary>篇幅与文体独立。详读保留全部依据，简述优先选结果、限制和差异。</summary>
 internal enum WritingStyle { Plain, Manual, Brief }

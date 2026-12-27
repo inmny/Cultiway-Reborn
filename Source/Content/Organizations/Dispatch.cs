@@ -1,3 +1,4 @@
+using Cultiway.Core.Institutions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -139,6 +140,11 @@ internal sealed partial class Registry
 
     internal bool Start(Association g,Lodge b,Actor by,Purpose kind,Actor worker,Actor companion,
         int target,long otherWorld,long contract,string subject)
+        =>b?.Matter is not {Settled:false} &&
+          Dispatch(g,b,by,kind,worker,companion,target,otherWorld,contract,subject,0,-1);
+
+    private bool Dispatch(Association g,Lodge b,Actor by,Purpose kind,Actor worker,Actor companion,
+        int target,long otherWorld,long contract,string subject,long matter,int index)
     {
         if(!Owned(g,b)||b.Work!=null || !Work.TryGetValue(kind,out var method) || (g.Rule.Goals&kind)==0 ||
             !Allowed(g,b,by,Right.Dispatch) || !Present(by,b) || !Available(g,b,worker) ||
@@ -149,7 +155,7 @@ internal sealed partial class Registry
             !Faithful(g,worker))return false;
         if(contract!=0 && (!Deals.TryGetValue(contract,out var deal) || deal.Destination!=b.Id ||
             deal.To!=g.Id || deal.Closed || deal.Alliance || (deal.Services&kind)==0 || deal.Deadline<=Now(b)))return false;
-        var task=new Assignment { Id=++Sequence,Executor=worker.id,Partner=companion?.id??0,Kind=kind,Site=b.Id,
+        var task=new Assignment { Id=++Sequence,Matter=matter,StepIndex=index,Executor=worker.id,Partner=companion?.id??0,Kind=kind,Site=b.Id,
             Space=b.Space,Target=target,Subject=subject,Client=by.id,Escrow=g.Rule.Wage,Contract=contract,
             Version=b.Version,Due=Now(b)+55+(kind==Purpose.Guard?WorldCalendar.DaySeconds*30d:0) };
         if(kind==Purpose.Teach)
@@ -306,6 +312,17 @@ internal sealed partial class Registry
         b.Standing++;
         b.Last=result;
         Log(g,null,result);
+        if(b.Matter is { Settled:false } c && c.Id==w.Matter)
+        {
+            var progress=c.Steps[w.StepIndex];
+            int start=progress.Done;
+            Accept(g,b,c,w.Executor,w.Partner,w.Kind.ToString(),w.Subject,1,w.StepIndex,Where(Person(w.Executor)));
+            if(progress.Done==start && ++progress.Failed>c.Rule.Steps[w.StepIndex].Retry)
+            {
+                if(c.Rule.Steps[w.StepIndex].Optional)progress.Skipped=true;
+                else Abort(g,b,Stage.Rejected);
+            }
+        }
     }
 
     private void Cancel(Association g,Lodge b,string reason)
@@ -315,6 +332,16 @@ internal sealed partial class Registry
         b.Work=null;
         b.Gold+=w.Escrow;
         b.Last=reason;
+        if(b.Matter is { Settled:false } c && c.Id==w.Matter)
+        {
+            var s=c.Rule.Steps[w.StepIndex];
+            var state=c.Steps[w.StepIndex];
+            if (++state.Failed>s.Retry)
+            {
+                if(s.Optional)state.Skipped=true;
+                else Abort(g,b,Stage.Rejected);
+            }
+        }
         if(w.Contract>0 && Deals.TryGetValue(w.Contract,out var deal))End(deal,false);
     }
 }

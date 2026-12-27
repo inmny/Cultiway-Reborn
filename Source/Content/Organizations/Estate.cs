@@ -147,7 +147,7 @@ internal sealed partial class Registry
         if(receiving==null||source==null||receiving==source || receiving.Sect>=0 || source.Sect>=0 || receiving.Legacy!=null || source.Legacy!=null ||
             !Allowed(receiving,receiving.Home,a,Right.Govern) || !Allowed(source,source.Home,b,Right.Govern) ||
             !Present(a,receiving.Home) || !Present(b,receiving.Home) ||
-            receiving.Sites.Count+source.Sites.Count>32 || source.Sites.Any(s=>s.Work!=null) ||
+            receiving.Sites.Count+source.Sites.Count>32 || source.Sites.Any(s=>s.Work!=null || s.Matter is {Settled:false}) ||
             source.Members.Keys.Any(id=>Person(id) is not { } member || !Eligible(receiving.Rule,member) ||
                 receiving.Rule.State && member.kingdom?.id!=receiving.Patron ||
                 !receiving.Members.ContainsKey(id) && !Compatible(member,receiving.Rule)) ||

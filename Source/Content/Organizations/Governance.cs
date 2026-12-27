@@ -1,3 +1,4 @@
+using Cultiway.Core.Institutions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -130,6 +131,7 @@ internal sealed partial class Registry
     {
         if (!g.Members.Remove(id)) return;
         g.Forget(id);
+        g.Awards?.RemoveAll(a=>a.Person==id);
         byPerson.TryGetValue(id,out var entries);
         entries?.Remove(g.Id);
         g.Motion?.Ballots.Remove(id);
@@ -137,6 +139,7 @@ internal sealed partial class Registry
         {
             b.Offices.RemoveAll(c=>c.Person==id || c.Issuer==id);
             if(b.Governor==id)b.Governor=0;
+            if(b.Matter is {Settled:false} c && (c.People.Contains(id)||c.Officer==id))Abort(g,b,Stage.Rejected);
             if(b.Work!=null && (b.Work.Executor==id || b.Work.Partner==id)) Cancel(g,b,"人员离任");
         }
         if(g.Successor==id)g.Successor=0;
@@ -222,7 +225,7 @@ internal sealed partial class Registry
     internal Association Separate(Association g,Lodge b,Actor caller,string name)
     {
         if(!Owned(g,b)|| b==g.Home || b.Governor!=caller?.id || !Contains(g,caller) || !Present(caller,b) ||
-            g.Sect>=0 || g.Legacy!=null || b.Work!=null || b.Autonomy<2 || string.IsNullOrWhiteSpace(name) ||
+            g.Sect>=0 || g.Legacy!=null || b.Work!=null || b.Matter is {Settled:false} || b.Autonomy<2 || string.IsNullOrWhiteSpace(name) ||
             Relations(g).Any(d=>!d.Closed && (d.Origin==b.Id || d.Destination==b.Id))) return null;
         var followers=g.Members.Values.Where(a=>a.Site==b.Id && (a.Interest==g.Members[caller.id].Interest ||
             a.Person==caller.id) && a.Person!=g.Chief && Contains(g,Person(a.Person))).ToArray();
@@ -251,7 +254,7 @@ internal sealed partial class Registry
     private void Close(Association g,long heir)
     {
         if(!g.Living)return;
-        foreach(var b in g.Sites) Cancel(g,b,"组织停办");
+        foreach(var b in g.Sites){Abort(g,b,Stage.Rejected);Cancel(g,b,"组织停办");}
         foreach(var d in Relations(g).Where(d=>!d.Closed && (d.From==g.Id || d.To==g.Id)).ToArray()) End(d,false);
         rotation.Remove(g.Id);
         foreach(var id in g.Members.Keys)

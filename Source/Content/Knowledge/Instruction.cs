@@ -48,6 +48,7 @@ internal static partial class Scholarship
         }
         bool changed = subject == Method ? LearnMethod(student, page, teacher, mode) : subject.Study(student, page);
         if (!changed) return false;
+        Organizations.Registry.Observe(student.Base.id,"Learn",page.Key,teacher?.Base?.id??0);
         string path = PathOf(page);
         Credit(student, path, 2);
         Credit(teacher, path, 1);

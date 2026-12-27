@@ -1,0 +1,44 @@
+    object CaseOf(object g)=>Read(Hub(g),"Matter");
+    string StatusOf(object g)=>Read(CaseOf(g),"Stage").ToString();
+    object Petition(object g,Civics.Procedure text,params Actor[] persons)
+    {
+        var c=R("Propose",g,Hub(g),dean,text,persons.Select(a=>a.id).ToArray(),false);
+        Check(c!=null,"提案 "+text.Title+" "+Invoke("Organizations.Registry","Sound",text,persons.Length)+" "+Read(Hub(g),"Last"));
+        return c;
+    }
+    void ConsentTo(object g,params Actor[] persons)
+    {
+        var item=CaseOf(g);
+        foreach(var u in persons)
+        {
+            if(((long[])Read(item,"People")).Contains(u.id))
+                Check((bool)R("Seal",g,Hub(g),u),"签署 "+u.getName());
+            if(((IDictionary)Read(item,"Electors")).Contains(u.id))
+                Check((bool)R("Decide",g,Hub(g),u,true),"票 "+u.getName());
+        }
+        Check(!(bool)R("Decide",g,Hub(g),dean,true),"重复投票");
+        Check((bool)R("Ratify",g,Hub(g),dean),"执行决议 "+JsonConvert.SerializeObject(item));
+    }
+    async Task WaitForCase(object g,Func<bool> pass,double timeout=19)
+    {
+        double until=map.getCurWorldTime()+timeout;
+        while(!pass() && map.getCurWorldTime()<until && !(bool)Read(CaseOf(g),"Settled"))await View(.36,5.6f,.8f);
+        Check(pass(),StatusOf(g)+" "+dean.current_position+" "+dean.ai.task?.id+" "+pupil.current_position+" "+pupil.ai.task?.id+" "+Read(Hub(g),"Last")+" "+JsonConvert.SerializeObject(Read(CaseOf(g),"Steps"))+" "+JsonConvert.SerializeObject(Read(Hub(g),"Work")));
+    }
+    async Task CloseCase(object g)
+    {
+        Check((bool)R("Pay",g,Hub(g),dean),"结案 "+StatusOf(g));
+        Check(!(bool)R("Pay",g,Hub(g),dean),"重复领款");
+        Check(StatusOf(g)=="Completed","未结清");
+        await Report(g,-9,"议事记录","案卷按发生顺序留存，当事人、资格与款项取自实际结算",3.2);
+    }
+    async Task Hearing(object g,Actor claimant,Actor against,Actor judge,string claim,bool proved)
+    {
+        long evidence=proved?(long)((IDictionary)Read(CaseOf(g),"Breaches")).Values.Cast<object>().First():0L;
+        Check((bool)R("Challenge",g,Hub(g),claimant,against,claim,evidence),"异议 "+StatusOf(g));
+        Check(!(bool)R("Judge",g,Hub(g),claimant)&&!(bool)R("Pay",g,Hub(g),dean),"未冻结");
+        await Report(g,-11,"提出异议","付款已冻结，申诉人不能审理自己的案件",2.6);
+        Check((bool)R("Judge",g,Hub(g),judge),"无法审理");
+        Check((bool)Read(((IList)Read(CaseOf(g),"Hearings"))[0],"Upheld")==proved,"裁决");
+        await Report(g,-11,"独立裁决",proved?"凭据与违约人吻合，扣回其分成":"无对应违约凭据，驳回主张并保留原有份额",2.8);
+    }

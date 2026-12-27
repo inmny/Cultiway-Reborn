@@ -82,6 +82,9 @@ internal sealed class Lodge
     public List<Commission> Offices=new();
     public List<long> Books=new();
     public Dictionary<string,int> Stock=new();
+    /// <summary>驻地按需开卷，只有一项在议或在办。结案后留摘要，下一项不继承旧授权。</summary>
+    public Core.Institutions.Proceeding Matter;
+    public List<Proposal> Options;
     public Assignment Work;
     public string Last, Focus;
     public int Amount(string item) => Stock.TryGetValue(item,out int n) ? n : 0;
@@ -116,6 +119,10 @@ internal sealed class Association
         Roster.RemoveAt(Roster.Count-1);
         Positions.Remove(id);
     }
+    /// <summary>按需要保存本会核准的版本和实际签发的权益。</summary>
+    public List<Core.Institutions.Procedure> Statutes;
+    public List<Entitlement> Awards;
+    public List<Notice> Minutes;
     public Resolution Motion;
     public int Successions, Splits, Reforms, Breaches;
     internal Lodge Home => Sites.Find(b=>b.Id==Seat);
@@ -134,6 +141,8 @@ internal sealed class Resolution
 /// <summary>同一项目的执行、资源预留与验收凭证。不会序列化行为回调或人物对象。</summary>
 internal sealed class Assignment
 {
+    public long Matter;
+    public int StepIndex;
     public long Id, Executor, Partner, Target, Site, Space, Client, Contract, Version, Project;
     public int Step, Escrow;
     public Purpose Kind;

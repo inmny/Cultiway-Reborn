@@ -1,3 +1,4 @@
+using Cultiway.Core.Institutions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -28,13 +29,18 @@ internal sealed partial class Registry
     internal static void Install(WorldSaveCoordinator saves)
     {
         saves.World.Register(new SaveSection<MapBox,Registry>("organizations","组织与驻地",1,
-            _=>Current, (_,book)=>Current=book, book=>book.Validate()));
+            _=>{ Current.ReadInbox(int.MaxValue);return Current; }, (_,book)=>Current=book, book=>book.Validate()));
         saves.WorldCleared+=()=>Current=new Registry();
         saves.WorldRestored+=()=>Current.Restore();
         Sect.Changed+=(sect,leader,change)=>Current.SectChange(sect,leader,change);
         Sect.RosterChanged+=(sect,person,joined)=>Current.Roster(sect,person,joined);
         CollectiveProjectsHook();
         Core.SubWorlds.SubWorldManager.Arrived+=a=>Current.ReportArrival(a);
+        ActorExtend.HealthLossConfirmed+=(target,source,amount,_)=>
+        {
+            if(source is Actor actor && target!=null && actor!=target && amount>0 && Listening(actor.id))
+                Observe(actor.id,"Strike",null,target.id,amount,Where(actor));
+        };
     }
 
     private void Validate()
@@ -49,6 +55,25 @@ internal sealed partial class Registry
                     s.Work is { } task && (!Fresh(task.Id)||task.Site!=s.Id||task.Escrow<0)) ||
                 g.Members.Any(m=>m.Key!=m.Value.Person || g.At(m.Value.Site)==null))
                 throw new InvalidDataException("组织身份、财产或驻地无效");
+            if(g.Statutes?.Count>32 || g.Statutes?.Any(s=>!Sound(s,16))==true || g.Minutes?.Count>48)
+                throw new InvalidDataException("制度目录或议事记录无效");
+            foreach(var b in g.Sites)
+            {
+                if(b.Matter is not { } c)continue;
+                if(!Fresh(c.Id)||c.Site!=b.Id||c.People==null||!Sound(c.Rule,c.People.Length)||
+                    c.Steps?.Length!=c.Rule.Steps.Length || c.Credits?.Length!=c.People.Length ||
+                    c.Names?.Length!=c.People.Length || c.Escrow<0 || c.Escrow>c.Rule.Budget ||
+                    c.Escrow!=(c.Settled || c.Stage==Stage.Debate?0:c.Rule.Budget) ||
+                    c.People.Distinct().Count()!=c.People.Length || !Enum.IsDefined(typeof(Stage),c.Stage) ||
+                    c.Hearings.Count>2*c.People.Length || c.Hearings.Any(h=>(uint)h.Role>=c.People.Length ||
+                        h.Against!=c.Person(h.Role)) || c.Hearings.GroupBy(h=>h.Role).Any(rows=>rows.Count()>2) ||
+                    c.Breaches.Any(k=>(uint)k.Key>=c.Rule.Clauses.Length || !c.Proofs.Any(p=>p.Id==k.Value)) ||
+                    c.Steps.Where((s,i)=>s==null || s.Passed<0 || s.Done<s.Passed || s.Done>c.Rule.Steps[i].Count).Any() ||
+                    c.Paid!=null && (c.Paid.Length!=c.People.Length || c.Paid.Any(n=>n<0) || c.Paid.Sum()>c.Rule.Budget) ||
+                    c.Proofs.Count>96 || c.Proofs.Any(p=>!Fresh(p.Id)) ||
+                    b.Work is {Matter:>0} job && (job.Matter!=c.Id || (uint)job.StepIndex>=c.Steps.Length))
+                    throw new InvalidDataException("议案、凭据或托管记录无效");
+            }
         }
         foreach(var pair in Deals)
             if (!Fresh(pair.Key)||pair.Value.Id!=pair.Key||pair.Value.Price<0||
@@ -68,6 +93,7 @@ internal sealed partial class Registry
             {
                 // 旧旅程令牌不跨档。已经交付的阶段不会重做。
                 if (b.Work!=null) b.Work.Due=0;
+                if(b.Matter is { Settled:false } c && c.Stage!=Stage.Debate)Subscribe(g,b,c);
             }
         }
         if (WorldboxGame.I?.Sects!=null)

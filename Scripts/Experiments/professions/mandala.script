@@ -1,0 +1,117 @@
+    //__UNIONS__
+    //__COUNCIL__
+    dean.setName("清微");pupil.setName("云笙");
+    var owner=dean.GetExtend();var student=pupil.GetExtend();
+    owner.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,0f,1f,0f,0f,0f,0f,0f});
+    student.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,0f,1f,0f,0f,0f,0f,0f});
+    Cultisyses.Xian.GrantToRealm(owner,Cultiway.Content.Const.XianLevels.Yuanying);
+    Cultisyses.Xian.GrantToRealm(student,Cultiway.Content.Const.XianLevels.Jindan);
+    var manual=CultibookRuleComposer.CreateDraft(owner);
+    Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(manual);
+    owner.SetMainCultibook(manual);owner.AddMainCultibookMastery(100);owner.Master(manual,100);
+    var lesson=Invoke("Knowledge.Scholarship","MethodPage",manual,100f);
+    var sect=Cultiway.WorldboxGame.I.Sects.newObject();
+    sect.Setup(dean);Cultiway.WorldboxGame.I.Sects.checkLists();
+    Check(sect.JoinSect(pupil),"原门派入门");
+    pupil.SetSectRole(SectRoles.DirectDisciple);
+    var order=R("Attach",sect);
+    Check(Read(order,"Legacy")==null && (long)Read(order,"Sect")==sect.getID(),"首次接入 "+sect.getID()+" "+JsonConvert.SerializeObject(order));
+    Check((long)Read(Hub(order),"City")==city.id && R("Contains",order,pupil).Equals(true),"宗门驻地");
+    Set(Hub(order),"Next",map.getCurWorldTime()+1000d);
+    Grant(order,"gold",5);
+    third.setName("知衡");
+    third.GetExtend().GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,0f,1f,0f,0f,0f,0f,0f});
+    Cultisyses.Xian.GrantToRealm(third.GetExtend(),Cultiway.Content.Const.XianLevels.Jindan);
+    Check(sect.JoinSect(third),"第三人入门");sect.AddContribution(pupil,400);
+    if(dean.hasCulture())pupil.setCulture(dean.culture);
+    owner.SetPowerLevel(4f);owner.MarkCultiwayStatsDirty();owner.GetCultisys<Xian>().wakan=1000;
+    var learn=Kind("Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn",AccessTools.all,null,new[]{typeof(ActorExtend),typeof(string)},null);
+    foreach(var skill in ((IEnumerable<Entity>)Call(owner,"GetLearnedSkillsInOrder")).ToArray())SkillOwnershipService.Forget(owner,skill);
+    Check((bool)learn.Invoke(null,new object[]{owner,"v4.fireball"}),"火球");
+    var dataType=Kind("Crafting.InscribedDevice");
+    var readDevice=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent" && m.GetParameters().Length==1).MakeGenericMethod(dataType);
+    new BehCraftTalisman().execute(dean);
+    var paper=owner.GetItems().First(e=>e.HasComponent<Talisman>()&&!(bool)readDevice.Invoke(e,new object[]{null}));
+    object Device(string k)
+    {
+        object[] items={null};Check((bool)readDevice.Invoke(paper,items),"未成阵");return Read(items[0],k);
+    }
+    Entity Process(Entity item,string form)
+    {
+        object[] data={dean,item,form,null};Check((bool)workshop("TryProcess",data),form);return (Entity)data[3];
+    }
+    foreach(int dx in new[]{0,2,4,6,-2,-4})
+    {
+        Stand(dean,x+dx,y);
+        var crystal=Material(owner,"导灵晶",ItemShapes.Crystal,(MaterialLot)Invoke("Semantics.MaterialFacts","Harvest",ItemShapes.Crystal,"样例",null));
+        var steel=Process(Process(crystal,"Ingot"),"Tempered");
+        Check((bool)Invoke("Crafting.InscribedDevices","Place",owner,paper,steel,false),"装配"+dx);
+    }
+    Stand(dean,x,y-1);
+    foreach(var spell in new[]{"v4.metal_needles","v4.water_orb","v4.falling_bough","v4.earth_spike"})
+        Check((bool)learn.Invoke(null,new object[]{owner,spell}),"五行 "+spell);
+    var designs=(Array)AccessTools.Field(Kind("Crafting.ArrayDesign"),"Library").GetValue(null);
+    var design=designs.Cast<object>().Single(d=>(string)Read(d,"Key")=="Confluence");
+    Check((bool)Invoke("Crafting.InscribedDevices","Arrange",owner,paper,(int)Device("Revision"),design),"布阵");
+    object[] Materials(ActorExtend a)=>((IEnumerable)Invoke("Knowledge.Scholarship","Sources",a)).Cast<object>().ToArray();
+    var original=Materials(owner).First(page=>(string)Read(page,"Kind")=="Array");
+    string PageId(object page)=>(string)Read(page,"Key");
+    var spells=Materials(owner).Where(p=>(string)Read(p,"Kind")=="Spell").Select(PageId).ToArray();
+    void Publish(Actor actor,string name,string shelf,string[] ids,long prior=0)
+    {
+        var choice=Activator.CreateInstance(Kind("ControlledScriptureWriteContext"),AccessTools.all,null,new object[]{ids,shelf},null);
+        Set(choice,"Title",name);
+        if(prior!=0){Set(choice,"Parent",prior);Set(choice,"Note","增补护面，与五色神光共用储灵。");}
+        object[] values={actor,choice,null};
+        Check((bool)Invoke("ScriptureWritingService","TryWrite",values),"入藏 "+name+" "+values[2]+" "+ids.Length);
+    }
+    string archive="sect:"+sect.id;
+    Publish(dean,"五行生灭阵解",archive,new[]{PageId(original)}.Concat(spells).ToArray());
+    var firstBook=map.books.get(sect.Scriptures.BookIds.Last());
+    Stand(dean,x,y-1);Stand(pupil,x+2,y-2);Stand(third,x-2,y-2);
+    dean.makeWait(100);pupil.makeWait(100);third.makeWait(100);
+    var text=new Civics.Procedure{Title="护山阵图密约",Private=true,Goal="让五行阵兼护山门",RequireSeal=true,
+        Steps=new[]{new Civics.Step{Action="Result",Weight=3},new Civics.Step{Action="Publish",Weight=2},
+            new Civics.Step{Action="Learn",Actor=1,Weight=2}},
+        Clauses=new[]{new Civics.Clause{Actor=1,Duty=Civics.Duty.Forbid,Action="Publish"}},Budget=3,
+        Shares=new[]{new Civics.Portion{Basis=Civics.Share.Equal,Role=1}}};
+    Petition(order,text,dean,pupil);ConsentTo(order,dean,pupil);
+    Begin();Mark("五行生灭大阵","预置灵根、阵器与原版藏书 · 宗主与弟子签约");
+    await Hold(1.25);
+    await Report(order,-7,"改阵提案","宗门决议要求改阵、修订入藏与后人习得三份凭据");
+    await Report(order,-10,"守密约定","签约弟子可以研读阵图，约定不得另行出版");
+    var nextPattern=Call(Device("Pattern"),"Copy");Set(nextPattern,"Guard",true);
+    Check((bool)Invoke("Crafting.InscribedDevices","FinalizePattern",owner,paper,(int)Device("Revision"),Device("Work"),nextPattern,original),"改阵未成");
+    Mark("推演改良","保留五行相生的阵路，增设护面 · 展开后试阵");
+    for(int i=-10;i<=10;i++)for(int j=-9;j<=9;j++)WorldWakanService.SetClean(WorldWakanService.GetTileId(x+i,y+j),80);
+    var enemies=new List<Actor>();
+    foreach(var shift in new[]{new Vector2Int(4,2),new Vector2Int(4,-1),new Vector2Int(-4,3)})
+    {
+        var foe=Person("试阵者",x+shift.x,y+shift.y,"demon");
+        Freeze(foe);foe.setHealth(foe.getMaxHealth());dean.addAggro(foe);foe.addAggro(dean);enemies.Add(foe);
+    }
+    var previous=(int)Device("Bursts");
+    Mark("合阵试验","预置敌人与地脉灵力 · 五行相生，归一成五色神光");
+    double limit=map.getCurWorldTime()+20;
+    while((int)Device("Bursts")==previous&&map.getCurWorldTime()<limit)await View(.24,8,1);
+    Check((int)Device("Bursts")>previous,"未触发神光 "+Device("Charge"));
+    await View(.8,8,1);
+    Check((double)Device("Spent")>0,"阵器未耗灵");
+    Stand(dean,x,y-1);Stand(pupil,x+2,y-2);Stand(third,x-2,y-2);
+    var updated=Materials(owner).First(page=>(string)Read(page,"Kind")=="Array" && PageId(page)!=PageId(original));
+    Publish(dean,"五行生灭阵解·护山篇",archive,new[]{PageId(updated)}.Concat(spells).ToArray(),firstBook.id);
+    var revised=map.books.get(sect.Scriptures.BookIds.Last());
+    Check(revised!=firstBook && (bool)R("Catalog",order,Hub(order),dean,revised),"登记新书");
+    await Report(order,6,"增订入藏","《五行生灭阵解·护山篇》以原书为底本，存入宗门藏经");
+    int learned=(int)Invoke("Knowledge.Scholarship","Study",pupil,revised);
+    Check(learned>0 && (bool)Invoke("Knowledge.Scholarship","Knows",student,updated),"弟子未学会 "+learned);
+    await WaitForCase(order,()=>StatusOf(order)=="Review",2);
+    await Report(order,-14,"传承验收","云笙研读新版，实际习得 "+learned+" 篇，包含新阵图");
+    Stand(pupil,x+2,y-2);
+    Publish(pupil,"护山阵图抄本","city:"+city.id,new[]{PageId(updated)});
+    Mark("私自外传","脚本安排弟子将新版阵图另投城藏，核查是否违约");
+    await WaitForCase(order,()=>((IDictionary)Read(CaseOf(order),"Breaches")).Count>0,2);
+    await Hold(1.25);
+    Stand(dean,x,y-1);Stand(third,x-2,y-2);Stand(pupil,x+2,y-2);
+    await Hearing(order,third,pupil,dean,"未经许可另行出版",true);
+    await CloseCase(order);

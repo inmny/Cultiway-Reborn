@@ -1,0 +1,98 @@
+    //__UNIONS__
+    //__COUNCIL__
+    dean.setName("洛格");pupil.setName("艾琳");third.setName("安德");
+    Rank(third,6,-1);
+    Rank(pupil,-1,8);Equip(pupil,"sword_iron");
+    var customer=Make(third,"白石委托所",Rules("Academy"));
+    var guild=Make(dean,"自由冒险者公会",Rules("Guild"));
+    Admit(guild,pupil,dean);
+    Grant(customer,"gold",8);Grant(guild,"gold",12);Grant(guild,"wood",2);
+    Begin();Mark("冒险者集结","预置委托人、冒险者和城仓 · 公会自有十二金");
+    Raise(guild);await View(1.6);
+    Stand(third,x+3,y-1);Stand(dean,x-4,y-2);Stand(pupil,x-3,y-3);
+    dean.makeWait(100f);
+    var deal=R("Sign",customer,Hub(customer),third,guild,Hub(guild),dean,Purpose("Trade"),6,"wood",120d);
+    Check(deal!=null && Num(Hub(customer),"Gold")==2,"托管未成功");
+    await Report(guild,8,"委托上架","双方在场签约 · 先从委托所账户托管六金");
+    var passage=map.buildings.addBuilding("statue",Tile(x-4,y-2));
+    map.buildings.checkContainer();
+    var sandbox=Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+    string test=(string)AccessTools.Field(worlds.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
+    long id=(long)Call(worlds,"CreateFromWorld",test,32,32,null,sandbox,0L);
+    var space=Call(worlds,"Get",id);
+    Check((bool)Call(worlds,"TrySetEntrance",id,passage),"洞天入口");
+    var grid=Read(space,"Grid");
+    var tileType=asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+    for(int u=3;u<29;u++) for(int v=6;v<26;v++)
+        Call(grid,"SetTile",v*32+u,Activator.CreateInstance(tileType,new object[]{"soil_low","grass_low"}));
+    Call(space,"PublishTerrain");
+    var arbiter=local.First(a=>a!=dean&&a!=pupil&&a!=third);
+    Stand(arbiter,x-2,y-1);arbiter.setName("卡琳");
+    Admit(guild,arbiter,dean);
+    Check((bool)R("Appoint",guild,Hub(guild),dean,arbiter,Field("Right","Sign"),0d,"仲裁"),"仲裁授权");
+    var contract=new Civics.Procedure{Title="商路与遗迹",Goal="交割木材并查明通道",Budget=8,Consent=Civics.Consent.Unanimous,RequireSeal=true,
+        Steps=new[]{new Civics.Step{Action="Trade",Target=Tile(x+3,y-2).tile_id,Contract=Key(deal),Subject="wood"},
+            new Civics.Step{Action="Explore",World=id},new Civics.Step{Action="Strike",Weight=3},new Civics.Step{Action="Return",Weight=2}},
+        Shares=new[]{new Civics.Portion{Role=1,Units=2},new Civics.Portion{Basis=Civics.Share.Contribution},new Civics.Portion{Basis=Civics.Share.Reserve}}};
+    var docket=Petition(guild,contract,pupil,dean);
+    await Report(guild,-7,"远征条款","交货、入界、实战命中、返程 · 逐项验收");
+    ConsentTo(guild,dean,pupil,arbiter);
+    await Report(guild,-11,"收益约定","另托管八金 · 向联络人支付定额，其余按贡献与公会留存分配");
+    Mark("交付物资","按合同交付一份木材，实收六金，另付一金工钱");
+    await WaitForCase(guild,()=>Num(Hub(guild),"Deliveries")==1);
+    Check((int)Call(Hub(customer),"Amount","wood")==1,"未交割");
+    Mark("进入遗迹","预置入口与异界地形 · 交接完成后自行启程");
+    await WaitForCase(guild,()=>Num(Hub(guild),"Journeys")==1);
+    var time=Read(space,"Clock");Call(time,"SetPaused",true);
+    var visits=(IDictionary)Read(worlds,"visitors");
+    var motion=asm.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+    var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(motion);
+    var put=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(motion);
+    Entity Guest(Actor actor)=>(Entity)Read(visits[actor.id],"Local");
+    void PositionInCave(Actor actor,int tile)
+    {
+        var e=Guest(actor);e.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",tile);
+        object[] values={null};get.Invoke(e,values);Set(values[0],"CurrentTileIndex",tile);put.Invoke(e,values);
+    }
+    var enemy=Person("守卫",x-4,y-1,"orc");
+    enemy.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    Check((bool)Call(worlds,"TryEnter",id,enemy),"守卫入场");
+    PositionInCave(pupil,16*32+13);PositionInCave(enemy,16*32+18);
+    pupil.addAggro(enemy);enemy.addAggro(pupil);
+    var battle=Read(space,"Battle");
+    Set(battle,"NextEncounter",0d);Call(time,"SetPaused",false);
+    Invoke("SubWorlds.SubWorldSimulation","MeetResidents",worlds,space);
+    Call(time,"SetPaused",true);Call(worlds,"Focus",id);
+    var bounds=(Rect)Call(worlds,"WorldBounds",id);
+    MoveCamera.instance.focusOn(bounds.center);Aim(bounds.center.x,bounds.center.y+.6f,2.9f);
+    await Frames(10);
+    var encounter=Read(space,"Combat");Check(encounter!=null,"未遇敌");
+    var scene=Read(encounter,"scene");
+    var from=Call(scene,"FindPerson",pupil.id);var to=Call(scene,"FindPerson",enemy.id);
+    Check(from!=null&&to!=null,"未加入战场");
+    Mark("遭遇守卫","预置双方敌意和站位 · 使用异界本地时钟与战斗系统");
+    int hp=enemy.getHealth();Call(time,"SetPaused",false);
+    double NowLocal()=>(double)Read(time,"LocalTime");
+    double cutoff=NowLocal()+12;
+    Config.paused=false;
+    await Game.WaitUntil(()=>NowLocal()>=cutoff||Num(((Array)Read(docket,"Steps")).GetValue(2),"Done")>0,1600);
+    Config.paused=true;
+    int lost=hp-enemy.getHealth();
+    Check(lost>0&&Num(((Array)Read(docket,"Steps")).GetValue(2),"Done")==1,"战斗未验收 "+lost+" "+JsonConvert.SerializeObject(Read(docket,"Proofs")));
+    Mark("发现物资","实战命中 · 守卫损失 "+lost+" 生命，预置遗迹晶石奖励");
+    var loot=Activator.CreateInstance(asm.GetType("Cultiway.Core.SubWorlds.SubWorldResourceState"),true);
+    Set(loot,"Material",ItemShapes.Crystal.id);
+    int amount=pupil.GetExtend().GetItems().Count();
+    Check((bool)Invoke("SubWorlds.SubWorldContent","GiveResource",pupil,loot),"晶石");
+    await Hold(2.1);
+    PositionInCave(pupil,16*32+30);
+    Check((bool)Call(worlds,"TryLeave",pupil.id),"返程");
+    Call(worlds,"FocusMainWorld");await Frames(12);
+    Mark("返回驻地","脚本将队员带到出口 · 通过正式入口返程，核对随身物品");
+    Check(pupil.GetExtend().GetItems().Count()>amount,"回程丢失物品");
+    await WaitForCase(guild,()=>StatusOf(guild)=="Review",3);await Hold(1.35);
+    Stand(dean,x-2,y-1);Stand(arbiter,x+2,y-1);Stand(pupil,x-4,y-1);
+    await Report(guild,-14,"异界回执","命中发生在遗迹内，返程在本地验收");
+    await Hearing(guild,dean,pupil,arbiter,"未尽远征义务，应减酬",false);
+    await CloseCase(guild);
+    await Report(guild,-11,"按约分配","联络费两金，艾琳实领五金，余下一金退归公会");

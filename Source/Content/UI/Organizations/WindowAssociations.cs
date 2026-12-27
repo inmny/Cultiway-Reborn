@@ -16,7 +16,7 @@ using static Cultiway.Content.Organizations.Registry;
 namespace Cultiway.Content.UI.Organizations;
 
 /// <summary>沿用经营卷册。只在打开时查询当前城和选定的组织，换档清空选择。</summary>
-public sealed class WindowAssociations : AbstractWideWindow<WindowAssociations>
+public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssociations>
 {
     public const string Id="Cultiway.UI.WindowAssociations";
     private static WindowAssociations instance;
@@ -53,7 +53,7 @@ public sealed class WindowAssociations : AbstractWideWindow<WindowAssociations>
     internal static void ClearWorldState()
     {
         city=person=selected=site=0;
-        if(instance!=null)Array.Clear(instance.commands,0,instance.commands.Length);
+        if(instance!=null){instance.draftRule=null;Array.Clear(instance.commands,0,instance.commands.Length);}
     }
 
     protected override void Init()
@@ -174,6 +174,7 @@ public sealed class WindowAssociations : AbstractWideWindow<WindowAssociations>
         var chief=Person(g.Chief);
         var manager=Person(b.Governor);
         var roster=g.Roster;
+        if(chapter<=-7){Proceedings(g,b);return;}
         switch(chapter)
         {
             case 0:
@@ -290,6 +291,7 @@ public sealed class WindowAssociations : AbstractWideWindow<WindowAssociations>
                 }
                 break;
             case 5:
+                Key(2,"议事与制度",()=>Select(-7));
                 Line(0,"事务",b.Work==null?"无在办事务":T(b.Work.Kind.ToString()));
                 Line(1,"负责人",Name(b.Work?.Executor??0));
                 Line(2,"同行者",Name(b.Work?.Partner??0));
