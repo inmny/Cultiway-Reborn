@@ -43,7 +43,7 @@ public static class VillageDutyService
 
     /// <summary>在接单和交付两个时点都排除失守、起火与异城地块。</summary>
     internal static bool SafeWorkSite(City city, WorldTile tile) => city != null && tile?.zone?.city == city &&
-        !city.danger_zones.Contains(tile.zone) && !tile.isOnFire();
+        !city.danger_zones.Contains(tile.zone) && !tile.isOnFire() && Autonomy.SettlementWatch.Risk(city, tile) < .65f;
 
     /// <summary>只阻止普通居民在休息月领取村庄生产岗位，特殊者和管理者沿用自主选择。</summary>
     /// <param name="actor">准备领取岗位的人物。</param>

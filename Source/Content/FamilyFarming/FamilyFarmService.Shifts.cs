@@ -64,7 +64,7 @@ public static partial class FamilyFarmService
             return 0;
         if (ledger.ServiceMonth != month) Reset(ledger, month);
         ledger.Settled = true;
-        if (requested <= 0 || !VillageDutyService.IsWorkMonth(city) || city.isInDanger()) return 0;
+        if (requested <= 0 || !VillageDutyService.IsWorkMonth(city)) return 0;
         int limit = Math.Min(requested, WorkCapacity(city, city.units.Count));
         int allocated = 0, prior = ledger.Crew.Count;
         bool owned = IsPrivate(city);

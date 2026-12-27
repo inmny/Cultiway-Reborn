@@ -399,3 +399,7 @@ decision 统计当前主修与基础比较的第一轮选择，后续兼修和�
 [分批记录和口径](../../Doc/规划/机缘道统/文明供养与活动分配.md)。town_flow、town_capacity、town_supply、work_period 分别检查人口流量、承接余量、城市库存和替班。price_month 与 price_long 固定 30 天和 60 天，分别运行三次，各取七组每组 256 次。两侧比较前检查返回的 actual、targets 和 scores。practice_stress 含五种干预场，独立于长期样本。
 
 沿用 compare_training.py，在 pre、post 同级可以放 civil 和 shift。前 30 年按最近一次年度样本划分，实际时刻保存在 townHistory。全程合计时只加现场出生和城册出生。移民来自 City.increaseMigrants，居民归还、恢复和不计死的退出单列。旧样本没有回执时留空。别从人口净变动倒推出自发生育。
+
+### 活动时钟、聚落应灾和存档
+
+使用 omens/verify.py 的 town_observe、town_clock 检查动作和计时，town_watch、town_raid、town_waves 检查边境警报、协防及五种来袭安排。world_columns、world_parallel、world_switches、world_footprint 分别检查数值列、并行隔离、重载和同档保存。world_sections 在独立副本重读指定地图，单独测量已有角色、世界分段和文本打包，显式回收只用于实验。使用同一份四城起档，按 [四十项检查及口径](../../Doc/规划/机缘道统/活动时钟与聚落应灾.md) 区分自然百年样本、介入场与存档微测。compare_training.py 读取已有行动和警报计数，缺失项留空。

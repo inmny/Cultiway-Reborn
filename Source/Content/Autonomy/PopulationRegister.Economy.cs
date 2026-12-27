@@ -91,7 +91,8 @@ internal static partial class PopulationRegister
     {
         var book = Local(city);
         crowded = HousingPressure(city, book) >= 0;
-        recovering = book.Month < book.SettlingUntil || book.LastShortage + 3 > book.Month;
+        recovering = book.Month < book.SettlingUntil || book.LastShortage + 3 > book.Month ||
+            SettlementWatch.Read(city).Phase is SettlementWatch.State.Recover or SettlementWatch.State.Overrun;
     }
 
     /// <summary>现有住户与近期扩户需求合计。</summary>

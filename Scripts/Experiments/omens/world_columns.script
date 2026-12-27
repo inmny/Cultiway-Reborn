@@ -1,0 +1,33 @@
+// 大于一页的两类数值，精确跨页、旧 JSON、正式磁盘和内存导出。
+await Load(@"__SAMPLE__");
+var columns=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Persistence.WorldColumn");
+var encode=columns.GetMethod("Encode",F);
+var decode=columns.GetMethod("Decode",F);
+int[] source=Enumerable.Range(0,5300).Select(i=>i%43==0?int.MinValue:i%47==0?int.MaxValue:i%21).ToArray();
+byte[] Pack(Array a)=>(byte[])encode.Invoke(null,new object[]{a,0,a.Length});
+void Round(Array a,Array target)=>decode.Invoke(null,new object[]{Pack(a),target,0,a.Length});
+var copy=new int[source.Length];
+Round(source,copy);Check(source.SequenceEqual(copy),"跨页整数不一致");
+var raw=new float[source.Length];Buffer.BlockCopy(source,0,raw,0,source.Length*4);
+var real=new float[source.Length];Round(raw,real);Buffer.BlockCopy(real,0,copy,0,source.Length*4);
+Check(source.SequenceEqual(copy),"浮点位模式不一致");
+bool cut=false;
+try{decode.Invoke(null,new object[]{new byte[]{1,2,3},real,0,real.Length});}
+catch(System.Reflection.TargetInvocationException e){cut=e.InnerException is System.IO.InvalidDataException||e.InnerException is System.IO.IOException;}
+Check(cut,"缺页未拒绝");
+int tile=World.world.units.get(18).current_tile.tile_id;
+WorldWakanService.SetClean(tile,123.375f);
+var alive=SaveManager.currentWorldToSavedMap();
+alive.mapStats.custom_data.get("cultiway.world",out string text,"");
+var tree=Newtonsoft.Json.Linq.JObject.Parse(text);
+Check(tree["sections"]["wakan"]["data"]["Clean"] is Newtonsoft.Json.Linq.JArray,"内存快照未自包含");
+var saved=await Save();
+var summary=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(saved,"sample.json")));
+var meta=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(saved,"map.meta")));
+var parts=Newtonsoft.Json.Linq.JObject.Parse((string)meta["mapStats"]["custom_data"]["custom_data_string"]["cultiway.world"])["sections"];
+Check((string)parts["wakan"]["data"]["Clean"]["format"]=="f32.1"&&(string)parts["spirit-veins"]["data"]["Field"]["SectionByTile"]["format"]=="i32.1","没有写入附加卷");
+WorldWakanService.SetClean(tile,0);
+await Load(saved);
+var report=Cultiway.ModClass.I.WorldSaves.LastReport;
+Check(!report.RequiresBackup&&report.Skipped.Count==0&&WorldWakanService.GetClean(tile)==123.375f,"读取失败 "+string.Join(",",report.Skipped)+" "+WorldWakanService.GetClean(tile));
+return new{size=source.Length,cut,tile,read=WorldWakanService.GetClean(tile),diff=(long)summary["heapAfter"]-(long)summary["heapBefore"],gc=(int)summary["collections"]};

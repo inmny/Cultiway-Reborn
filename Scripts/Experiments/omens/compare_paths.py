@@ -72,8 +72,12 @@ def measure(root):
         age = counts.get('age.sum.' + str(stage), 0)
         advances.append(dict(total=total, ageSum=age, meanAge=age / total if total else None))
     files = root / 'sample-0'
-    sizes = ({p.name: p.stat().st_size for p in files.iterdir() if p.is_file() and p.name != 'sample.json'}
-             if files.exists() else read(root / 'sizes.json'))
+    # 复核包允许只带 sample.json 与保存时的实测清单，不能把这种目录误报成零字节存档。
+    sizes = {p.name: p.stat().st_size for p in files.glob('*') if p.is_file() and p.name != 'sample.json'}
+    if not sizes:
+        sizes = read(root / 'sizes.json')
+    if 'map.wbox' not in sizes or not sizes['map.wbox']:
+        raise ValueError('缺少世界文件大小 ' + str(root))
     inputs = hashes(root / 'world') if (root/'world').exists() else read(root / 'inputs.json')
     return dict(inputs=inputs, plan=plan, years=years, first=data['ledger'][0]['stages'],
                 ages=advances, qualified={h: sum(n >= h for n in levels) for h in [1, 3, 5, 7, 9]},

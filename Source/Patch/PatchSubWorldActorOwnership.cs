@@ -41,7 +41,11 @@ internal static class PatchSubWorldActorOwnership
     private static bool UpdateAction(Actor __instance)
     {
         if (!UseVanillaTasksWhenUnassigned(__instance) || Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance)) return false;
-        if (!Wildlife.Owns(__instance)) return true;
+        if (!Wildlife.Owns(__instance))
+        {
+            Content.Testing.SimulationLab.Active?.ActionWindow(__instance);
+            return true;
+        }
         Wildlife.Decide(__instance);
         return false;
     }

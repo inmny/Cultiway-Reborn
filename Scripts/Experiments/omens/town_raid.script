@@ -1,0 +1,26 @@
+// 同一座新城在没有军队时遭受入侵。只控制投放，不改变阵营、命中与生命。
+await Load(@"__SAMPLE__");
+WorldCalendar.SetDaySeconds(.2f);
+var w=World.world;
+var town=w.cities.list.OrderByDescending(c=>c.units.Count).ThenBy(c=>c.id).First();
+var center=town.getTile();
+var type=T("Autonomy.SettlementWatch");
+object Watch(string key,params object[] args)=>type.GetMethod(key,F).Invoke(null,args);
+Randy.resetSeed(31907);
+int before=town.units.Count;
+var lab=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject{["seconds"]=52,["sample"]=2});
+using(var s=lab.Session){
+ Config.setWorldSpeed("x40",false);
+ Game.Resume();Config.paused=false;
+ await Game.WaitUntil(()=>s.Elapsed>=18,4000);
+ var pack=Enumerable.Range(0,12).Select(i=>w.units.createNewUnit("wolf",center,pAdultAge:true)).ToArray();
+ await Game.WaitUntil(()=>s.Result!=null,9000);
+ Config.paused=true;
+ var stats=(IDictionary)Read(s,"counters");
+ double N(string k)=>Convert.ToDouble(stats[k]);
+ var alarm=N("watch.Alarm")+N("watch.Overrun");
+ var guard=N("watch.guard");var left=N("watch.evacuate");
+ Check(alarm>0&&guard+left>0,"居民未反应 "+alarm+" "+guard+" "+left);
+ var records=stats.Keys.Cast<string>().Where(k=>k.StartsWith("watch.")||k.StartsWith("lastAttacker.")).ToDictionary(k=>k,k=>N(k));
+ return new{before,after=town.units.Count,alarm,guard,left,records};
+}

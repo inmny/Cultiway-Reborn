@@ -1,0 +1,26 @@
+// 交替载入同一旧档和两次改变后的地图。保留内存观测，不允许静默跳过存档段。
+await Load(@"__SAMPLE__");
+int tile=World.world.units.get(18).current_tile.tile_id;
+float original=WorldWakanService.GetClean(tile);
+WorldWakanService.SetClean(tile,321.125f);
+string one=await Save();
+WorldWakanService.SetClean(tile,143.25f);
+string two=await Save();
+var rows=new List<object>();
+var registry=T("Autonomy.SettlementWatch");
+for(int i=0;i<20;i++){
+ var city=World.world.cities.list.First();
+ var person=city.units.First();
+ registry.GetMethod("Report",F).Invoke(null,new object[]{city,person,person.current_tile,true});
+ var prior=World.world.map_stats;
+ await Load(i%3==0?@"__SAMPLE__":i%3==1?one:two);
+ var report=Cultiway.ModClass.I.WorldSaves.LastReport;
+ var seen=registry.GetMethod("Read",F).Invoke(null,new object[]{World.world.cities.list.First()});
+ Check(!ReferenceEquals(prior,World.world.map_stats)&&Convert.ToSingle(Read(seen,"Power"))==0,"旧警报跨界 "+i);
+ Check(!report.RequiresBackup&&report.Skipped.Count==0,"跳过资料 "+string.Join(",",report.Skipped));
+ float actual=WorldWakanService.GetClean(tile);
+ Check(actual==(i%3==0?original:i%3==1?321.125f:143.25f),"资源来源串档 "+i+" "+actual);
+ for(int f=0;f<5;f++)await Game.NextFrame();
+ rows.Add(new{i,actual,heap=GC.GetTotalMemory(false),live=GC.GetTotalMemory(true)});
+}
+return rows;

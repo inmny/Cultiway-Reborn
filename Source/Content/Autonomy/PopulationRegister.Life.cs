@@ -210,7 +210,7 @@ internal static partial class PopulationRegister
         pendingAdmissions.Clear();
         int labour = 0;
         foreach (var task in tasks) labour += task.Labour;
-        bool safe = !city.isInDanger();
+        bool safe = !city.isInDanger() && !SettlementWatch.Read(city).Danger;
         book.HouseholdVisits = 0;
         if (safe)
         {
@@ -220,7 +220,7 @@ internal static partial class PopulationRegister
         book.Jobs = 0;
         book.Need = MonthlyFood(city);
         int month = (int)(book.Month % 12) + 1;
-        book.Workers = VillageDutyService.AllowsWork(city, month) ? labour : 0;
+        book.Workers = VillageDutyService.AllowsWork(city, month) ? SettlementWatch.Available(city, labour) : 0;
         if (book.Workers > 0 && safe && book.Fields < Math.Max(2, book.Need * 3) && FamilyFarmService.IsPrivate(city))
         {
             var state = FamilyFarmService.State(city);

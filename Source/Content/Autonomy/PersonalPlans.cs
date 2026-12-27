@@ -214,7 +214,7 @@ internal sealed partial class PersonalPlans : BaseSystem
 {
     /// <summary>主图入口，洞天各自持有队列。</summary>
     internal static readonly PersonalPlans Main = new();
-    /// <summary>本世界的本地时钟队列。</summary>
+    /// <summary>主世界活动只按日历日预约，改日长时无需重排，战斗仍使用独立秒钟。</summary>
     internal readonly DecisionSpace Space = new();
     /// <summary>按稳定人物号绑定。</summary>
     private readonly Dictionary<long, PersonalPlan> records = new();
@@ -240,7 +240,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         if (inventory is ActorExtend owner && owner.Base?.data != null && records.TryGetValue(owner.Base.id, out var plan))
         {
             plan.Reconsider = 0;
-            Space.Schedule(owner.Base.id, SimulationTime.DiagnosticTime);
+            Space.Schedule(owner.Base.id, WorldCalendar.Today);
         }
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class PersonalPlans : BaseSystem
             double until = plan.ReviewDay - WorldCalendar.Today;
             if (until > 0) days = Math.Min(days, until);
         }
-        Space.Schedule(id, now + days * WorldCalendar.DaySeconds);
+        Space.Schedule(id, WorldCalendar.Today + days);
         return plan;
     }
 
@@ -295,8 +295,9 @@ internal sealed partial class PersonalPlans : BaseSystem
         ResidentActivity.Tick(World.world.getCurWorldTime());
         SupplyOrders.Expire(now);
         int count = 0;
+        double today = WorldCalendar.Today;
         int generation = Space.Generation;
-        for (int i = 0; i < batch.Inputs.Length && Space.Take(now, out long id); i++)
+        for (int i = 0; i < batch.Inputs.Length && Space.Take(today, out long id); i++)
         {
             var actor = World.world.units.get(id);
             if (actor == null || !actor.isAlive() || !actor.TryGetExtend(out var owner) ||
@@ -327,7 +328,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         if (!records.TryGetValue(actor.id, out var plan)) return;
         plan.ReviewDay = next;
         if (next > WorldCalendar.Today && !double.IsInfinity(next))
-            Space.Schedule(actor.id, SimulationTime.DiagnosticTime + (next - WorldCalendar.Today) * WorldCalendar.DaySeconds);
+            Space.Schedule(actor.id, next);
     }
 
     /// <summary>正式收益回执不会为未入场人物创建计划。</summary>

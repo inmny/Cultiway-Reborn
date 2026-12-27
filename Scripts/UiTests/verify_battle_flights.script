@@ -185,8 +185,30 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
     if (cross)
     {
         body.GetType().GetField("Shield", Flags).SetValue(body, 17f);
+        // 捕获离手瞬间用的停表同时禁止过门。先在冻结状态收完当前模拟步，再同步交接两端。
+        Check(!(bool)Call(manager, "Cross", lead.id, gate), "停表期间不应跨门");
+        var scheduler = FindType("Core.Performance.CooperativeSimulationRunner").GetProperty("Instance").GetValue(null);
+        Call(scheduler, "DrainToBoundary");
+        var lower = Read(Call(manager, "Get", Read(gate, "Destination")), "Clock");
+        Call(upper, "SetPaused", false);
+        Call(lower, "SetPaused", false);
+        // 离手前战术移动可能已离开入口。保持飞剑轨迹，利用场内移动的地形检查回到门心。
+        var localBody = (Entity)Read(visitors[lead.id], "Local");
+        int FootTile()
+        {
+            object[] value = {null};
+            get.Invoke(localBody, value);
+            return (int)Read(value[0], "CurrentTileIndex");
+        }
+        if (FootTile() != portal)
+        {
+            Check(!(bool)Call(manager, "Cross", lead.id, gate), "不在门上时不应跨门");
+            Call(body, "Move", start);
+            Check(FootTile() == portal, "未抵达实际入口");
+        }
         Check((bool)Call(manager, "Cross", lead.id, gate), "跨门");
-        Call(Read(Call(manager, "Get", Read(gate, "Destination")), "Clock"), "SetPaused", true);
+        Call(upper, "SetPaused", true);
+        Call(lower, "SetPaused", true);
     }
     var archived = Call(shot, "CaptureFlight");
     Check(archived != null, "未留下可恢复的离身法体");

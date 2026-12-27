@@ -79,6 +79,7 @@ internal static partial class PopulationRegister
     internal static int Count(City city) => Local(city).Count;
     internal static void Clear()
     {
+        SettlementWatch.Clear();
         ResetExecution();
         ResetDistricts();
         arrivals.Clear();

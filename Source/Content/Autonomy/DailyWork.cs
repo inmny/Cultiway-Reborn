@@ -20,7 +20,7 @@ internal static partial class DailyWork
     /// <summary>只在原版准备分配自由行为的时刻交接。已在进行的行为、移动与承诺不可抢占。</summary>
     internal static bool TryAppointment(Actor actor)
     {
-        if (actor?.data == null || !actor.isAlive() || !actor.isSapient() || actor.ai.task != null ||
+        if (actor?.data == null || !actor.isAlive() || !actor.isSapient() || !WorkClock.Finished(actor) ||
             actor.ai.job == null || !PersonalPlans.Main.Waiting(actor, out var plan)) return false;
         var session = Testing.SimulationLab.Active?.Session;
         session?.Add("activity.window");
@@ -47,6 +47,13 @@ internal static partial class DailyWork
         {
             session?.Add("activity.deferred");
             return false;
+        }
+        // 末项已提交的工序在这里走原版收尾，避免白等一拍。未成功受理时保留原任务。
+        if (actor.ai.task != null)
+        {
+            if (!WorkClock.Finished(actor)) return false;
+            actor.ai.setTaskBehFinished();
+            session?.Add("activity.handoff");
         }
         actor.ai.setJob(selected);
         Testing.SimulationLab.Active?.Booking(actor, selected);

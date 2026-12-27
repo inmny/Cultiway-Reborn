@@ -19,12 +19,68 @@ namespace Cultiway.Content.Autonomy;
 internal sealed class WorkClock
 {
     private static readonly ConditionalWeakTable<Actor, WorkClock> clocks = new();
+    /// <summary>只对自主的现场居民应用生活日历，不接管物理、控制和战术动作。</summary>
+    internal static bool Ordinary(Actor actor) => actor.asset.civ && !actor.isFighting() && !actor.under_forces &&
+        !ControllableUnit.isControllingUnit(actor) && !Core.Combat.Tactical.CombatWorldService.IsEngaged(actor);
+
+    /// <summary>普通短暂停留按日折算，长等待至多占半个月。</summary>
+    internal static float PauseSeconds(Actor actor, float duration)
+    {
+        float seconds = Math.Min(duration, (float)(WorldCalendar.ShiftDays * 4)) * WorldCalendar.DaySeconds;
+        clocks.GetValue(actor, Create).rest = (actor.id, Core.Performance.SimulationTime.Generation,
+            World.world.getCurWorldTime() + seconds, false);
+        return seconds;
+    }
+
+    /// <summary>休息沿用物种和时代的比例，普通睡眠约两到六个班次。</summary>
+    internal static float Rest(Actor actor, float duration)
+    {
+        var clock = clocks.GetValue(actor, Create);
+        float seconds = duration * (float)(WorldCalendar.ShiftDays / 10) * WorldCalendar.DaySeconds;
+        clock.rest = (actor.id, Core.Performance.SimulationTime.Generation, World.world.getCurWorldTime() + seconds, true);
+        return seconds;
+    }
+
+    /// <summary>只标识由生活动作发起的休息，避免在改历时延长战斗控制。</summary>
+    private (long Actor, int Map, double Until, bool Sleeping) rest;
+
+    /// <summary>只在等待权仍属于同一名睡眠者时同步状态剩余量。</summary>
+    internal static bool RebaseRest(Actor actor, double scale, bool sleeping)
+    {
+        if (!clocks.TryGetValue(actor, out var clock) || clock.rest.Sleeping != sleeping || clock.rest.Actor != actor.id ||
+            clock.rest.Map != Core.Performance.SimulationTime.Generation || actor.timer_action <= 0) return false;
+        double now = World.world.getCurWorldTime();
+        if (clock.rest.Until <= now || !Ordinary(actor) || Math.Abs(clock.rest.Until - now - actor.timer_action) > .01 + Core.Performance.SimulationTime.LogicSeconds) return false;
+        actor.timer_action *= (float)scale;
+        clock.rest.Until = now + actor.timer_action;
+        return true;
+    }
+
+    /// <summary>同一人物同一模拟拍的准备次数。不同世界与复用的身体分别起算。</summary>
+    private (int Map, long Owner, double At, int Used) handoff;
+
+    /// <summary>只在旧任务已走完所有动作时交接。不得取消行程、受控或重复中的工序。</summary>
+    internal static bool Finished(Actor actor)
+    {
+        var ai = actor.ai;
+        return ai?.task == null || ai.action_index >= ai.task.list.Count && !actor.is_moving &&
+            !actor.isUsingPath() && actor.timer_action <= 0;
+    }
+
     /// <summary>仅用于已完成的无耗时准备。原版 ImmediateRun 自身不推进序号，每次交接必须严格前进。</summary>
     internal static BehResult Prepared(Actor actor, BehaviourActionActor completed)
     {
         var ai = actor.ai;
         if (ai?.task == null || ai.action != completed || actor.is_moving || actor.timer_action > 0 ||
             ai.action_index < 0 || ai.action_index + 1 >= ai.task.list.Count) return BehResult.Continue;
+        var clock = clocks.GetValue(actor, Create);
+        int map = Core.Performance.SimulationTime.Generation;
+        double now = World.world.getCurWorldTime();
+        ref var guard = ref clock.handoff;
+        if (guard.Map != map || guard.Owner != actor.id || guard.At != now)
+            guard = (map, actor.id, now, 0);
+        if (guard.Used >= 6) return BehResult.Continue;
+        guard.Used++;
         Testing.SimulationLab.Active?.Session.Add("activity.inline");
         ai.action_index++;
         return BehResult.ImmediateRun;

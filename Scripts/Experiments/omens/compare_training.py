@@ -62,11 +62,16 @@ def town_history(obs):
     samples = obs['run']['samples']
     stop = min(samples, key=lambda row: abs(row['time'] / (360 * obs['DaySeconds']) - 30))
     counts = obs['run']['counters']
+    def present(row):
+        return row['population'] - row.get('population.households', 0) - row.get('population.individuals', 0)
+    # 只有现场人物能经过原版行动入口。按两个相邻快照的平均人数估计暴露人年。
+    years = sum((present(a['values']) + present(b['values'])) * .5 * (b['time'] - a['time'])
+                for a, b in zip(samples, samples[1:])) / (360 * obs['DaySeconds'])
     def period(start, end):
         a, b = start['values'], end['values']
         result = dict(year=end['time'] / (360 * obs['DaySeconds']), total=b['population'],
                       growth=b['population'] - a['population'], cities=b.get('cities', 0),
-                      present=b['population'] - b.get('population.households', 0) - b.get('population.individuals', 0),
+                      present=present(b),
                       town={k: v for k, v in b.items() if k.startswith(('town.', 'census.'))})
         if not any(k.startswith('vital.') for k in counts):
             return result
@@ -78,7 +83,10 @@ def town_history(obs):
             migrants = flows.get('vital.migrated', 0)
             result.update(migrants=migrants, residual=result['growth'] - both('born') + both('dead') - migrants)
         return result
-    return dict(first=period(samples[0], stop), later=period(stop, samples[-1]),
+    # 只有实验开启时才生成这些计数。旧样本保留缺失值，不将缺失解读成没有人协防。
+    return dict(presentYears=years, response={k: v for k, v in counts.items() if k.startswith(('watch.', 'lastAttacker.'))},
+                actions={k: v for k, v in samples[-1]['values'].items() if k.startswith('actions.')},
+                first=period(samples[0], stop), later=period(stop, samples[-1]),
                 whole=period(samples[0], samples[-1]),
                 farm={k: v for k, v in counts.items() if k.startswith('farm.')})
 
@@ -248,7 +256,11 @@ def summarize(samples, catalog=()):
         result['towns'][phase] = {key: sum(row[key] for row in data)
                                   for key in ('total', 'growth', 'cities', 'present', 'births', 'deaths', 'migrants', 'residual')
                                   if all(key in row for row in data)}
-    result['farm'] = sum((Counter(item['townHistory']['farm']) for item in samples), Counter())
+    for area in ('farm', 'response', 'actions'):
+        result[area] = sum((Counter(item['townHistory'][area]) for item in samples), Counter())
+    result['presentYears'] = sum(item['townHistory']['presentYears'] for item in samples)
+    if all('actions.seen' in item['townHistory']['actions'] for item in samples):
+        result['actionsPerYear'] = {k: ratio(v, result['presentYears']) for k, v in result['actions'].items()}
     result['mainIncome'] = sum(x['income'].get('main', 0) for x in samples) if any(x['income'] for x in samples) else None
     result['window'] = sum((Counter(x['window']) for x in samples), Counter())
     waits = [w for x in samples for w in x['waits']]

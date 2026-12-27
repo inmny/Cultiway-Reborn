@@ -1,0 +1,41 @@
+// 固定城市和真实落点，只改出现位置与批次。不指定攻击目标，基线使用相同脚本。
+var rows=new List<object>();
+foreach(var mode in new[]{"control","packed","spaced","edge","late"}){
+ await Load(@"__SAMPLE__");
+ var w=World.world;
+ WorldCalendar.SetDaySeconds(.2f);Randy.resetSeed(31907);
+ var town=w.cities.list.OrderByDescending(c=>c.units.Count).ThenBy(c=>c.id).First();
+ var home=town.getTile();
+ int before=town.units.Count,units=w.units.getSimpleList().Count(a=>a.isAlive()&&a.asset.civ);
+ var entry=mode=="edge"?w.tiles_list.Where(ti=>ti.Type.ground&&!ti.Type.block&&ti.zone?.city==null&&ti.isSameIsland(home)&&(ti.pos-home.pos).sqrMagnitude>=144).OrderBy(ti=>(ti.pos-home.pos).sqrMagnitude).First():home;
+ double start=mode=="late"?210:18;
+ int sent=0,army=0,covered=0,departed=0; double next=0;
+ var locals=town.units.Where(a=>a.isAlive()).Select(a=>a.id).ToArray();
+ var plan=new Newtonsoft.Json.Linq.JObject{["seconds"]=start+198,["sample"]=3.6};
+ using(var session=Cultiway.Content.Testing.SimulationLab.Begin(plan).Session){
+  Config.setWorldSpeed("x40",false);Game.Resume();Config.paused=false;
+  while(session.Result==null){
+   await Game.NextFrame();
+   if(session.Elapsed<next)continue;
+   next+=1.8;
+   if(session.Elapsed<start)continue;
+   if(mode!="control"&&sent<12&&(mode!="spaced"||session.Elapsed>=start+sent*6)){
+    for(int j=0;j<(mode=="spaced"?3:12);j++){
+     w.units.createNewUnit("wolf",entry,pAdultAge:true);sent++;
+    }
+   }
+   if(!town.isAlive())continue;
+   army=Math.Max(army,town.units.Count(a=>a.isAlive()&&a.isWarrior()));
+   covered=Math.Max(covered,town.units.Count(a=>a.isAlive()&&a.is_inside_building));
+   departed=Math.Max(departed,locals.Count(id=>w.units.get(id) is {} a&&a.isAlive()&&a.current_tile?.zone?.city!=town));
+  }
+  Config.paused=true;
+  Check(session.Elapsed>=start+198&&sent==(mode=="control"?0:12),"压力不完整");
+  var stats=(IDictionary)Read(session,"counters");
+  var flow=stats.Keys.Cast<string>().Where(k=>k.StartsWith("watch.")||k.StartsWith("vital.")||k.StartsWith("cause.")||k.StartsWith("lastAttacker.")).ToDictionary(k=>k,k=>Convert.ToDouble(stats[k]));
+  var samples=(IList)Read(session,"samples");
+  var snapshot=(IDictionary<string,double>)Read(samples[samples.Count-1],"values");
+  rows.Add(new{mode,entry=entry.tile_id,sent,units,before,army,covered,departed,after=town.isAlive()?town.units.Count:0,total=snapshot["population"],flow});
+ }
+}
+return rows;

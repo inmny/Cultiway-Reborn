@@ -1,0 +1,23 @@
+// 原版等待与睡眠、改历和非生活等待隔离。
+await Load(@"__SAMPLE__");
+var actor=World.world.units.get(18);
+float Timer()=>(float)Read(actor,"timer_action");
+WorldCalendar.SetDaySeconds(.1f);
+new ai.behaviours.BehWait(4).execute(actor);
+float first=Timer();
+WorldCalendar.SetDaySeconds(.2f);
+float second=Timer();
+Check(Math.Abs(first-.4)<.001 && Math.Abs(second-.8)<.001,"普通等待 "+first+"/"+second);
+new ai.behaviours.BehRandomWait(30,30).execute(actor);
+Check(Math.Abs(Timer()-3)<.001,"长等上限");
+var original=new BehTrySleep(true);
+float rest=(float)Call(original,"getWaitTimer",actor);
+Check(actor.makeSleep(rest),"休息未开始");
+WorldCalendar.SetDaySeconds(.1f);
+float changed=Timer();
+Check(Math.Abs(changed*2-rest)<.001,"睡眠剩余日数");
+actor.stopSleeping();
+actor.makeWait(12);
+WorldCalendar.SetDaySeconds(.2f);
+Check(Math.Abs(Timer()-12)<.001,"误改物理等待");
+return new{first,second,rest,changed};

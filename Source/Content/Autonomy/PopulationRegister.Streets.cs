@@ -194,6 +194,7 @@ internal static partial class PopulationRegister
     {
         WorldTile best = null;
         uint highest = 0;
+        float danger = float.PositiveInfinity;
         foreach (var next in walk.From.neighboursAll)
         {
             if (next.x != walk.From.x && next.y != walk.From.y || !Open(city, next)) continue;
@@ -202,7 +203,9 @@ internal static partial class PopulationRegister
             if (next.Type.road) score |= 1u << 29;
             if (flee && !next.neighboursAll.Any(t => t.isOnFire())) score |= 1u << 31;
             if (!flee && district.Network.Next(next, Destination.Home) != null) score |= 1u << 31;
-            if (score <= highest) continue;
+            float risk = flee ? SettlementWatch.Risk(city, next) : 0;
+            if (risk > danger || risk == danger && score <= highest) continue;
+            danger = risk;
             highest = score;
             best = next;
         }
@@ -219,7 +222,9 @@ internal static partial class PopulationRegister
             walk.Phase = Journey.Flee;
             walk.Task = Errand.Walk;
             var refuge = network.Next(walk.From, Destination.Home);
-            if (walk.BurnUntil > now || refuge == null || refuge.isOnFire()) return Detour(city, walk, district, true);
+            if (walk.BurnUntil > now || refuge == null || refuge.isOnFire() ||
+                SettlementWatch.Risk(city, refuge) > Math.Max(.65f, SettlementWatch.Risk(city, walk.From)))
+                return Detour(city, walk, district, true);
             if (refuge != walk.From) return refuge;
             if (network.Doors[refuge.tile_id].isOnFire()) return Detour(city, walk, district, true);
             walk.Phase = Journey.Return;
@@ -300,7 +305,8 @@ internal static partial class PopulationRegister
             LeaveHouse(walk, district, now);
             return;
         }
-        bool flee = district.Danger || walk.From.isOnFire() || walk.BurnUntil > now;
+        bool flee = district.Danger || walk.From.isOnFire() || walk.BurnUntil > now ||
+            SettlementWatch.Risk(city, walk.From) >= .65f;
         if (walk.Phase == Journey.Enter)
         {
             if (walk.From.isOnFire() || !district.Network.Doors.TryGetValue(walk.From.tile_id, out var house) || house.isOnFire())
@@ -358,7 +364,8 @@ internal static partial class PopulationRegister
         var district = streets.GetOrCreateValue(city.data);
         bool layout = now >= district.Until || district.Population < 0 || district.Revision != book.Revision;
         if (!layout && now == district.Updated) return district;
-        district.Danger = city.isInDanger() || alarm.TryGetValue(city.id, out double until) && until > now;
+        district.Danger = SettlementWatch.Read(city).Phase == SettlementWatch.State.Overrun ||
+            city.isInDanger() && city.danger_zones.Count >= city.zones.Count || alarm.TryGetValue(city.id, out double until) && until > now;
         if (layout)
         {
             Layout(city, book, district, now);

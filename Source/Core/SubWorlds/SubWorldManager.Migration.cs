@@ -43,7 +43,7 @@ internal sealed partial class SubWorldManager
         int cost = Habitat.Cost(actor.asset);
         var best = origin;
         int score = int.MinValue;
-        int extent = Math.Min(32, 4 + cost * 3);
+        int extent = Math.Min(32, 10 + cost * 3);
         for (int i = 0; i < 96; i++)
         {
             uint key = FortuneSample.Mix(actor.id, origin.tile_id, i);
@@ -55,6 +55,11 @@ internal sealed partial class SubWorldManager
                 tile.building != null || !tile.isSameIsland(origin) || occupied.Contains(tile.tile_id)) continue;
             int value = (tile.zone?.city == null ? 120 : 0) - Math.Abs(Math.Max(Math.Abs(dx), Math.Abs(dy)) - extent / 2);
             if (tile.Type.biome_asset?.pot_units_spawn?.Contains(actor.asset.id) == true) value += 24;
+            // 优先在无居民的连片生境落脚，兼顾最近已安置的同批成员。无处可去时仍保留合法退路。
+            foreach (var zone in tile.zone.neighbours_all)
+                if (zone?.city != null) value -= 6;
+            foreach (var near in tile.neighboursAll)
+                if (occupied.Contains(near.tile_id)) value -= 10;
             if (value <= score) continue;
             best = tile;
             score = value;

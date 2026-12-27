@@ -1,0 +1,24 @@
+// 只在隔离实验中主动回收。计入预览、世界资料、元信息与磁盘写入，记录是否发生中途回收。
+await Load(@"__SAMPLE__");
+var samples=new List<object>();
+var wall=new System.Diagnostics.Stopwatch();
+string last=null;
+for(int i=0;i<4;i++){
+ for(int j=0;j<12;j++)await Game.NextFrame();
+ var path=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+ var meta=new Newtonsoft.Json.Linq.JObject();
+ long start=GC.GetTotalMemory(true);int gc=GC.CollectionCount(0);
+ wall.Restart();
+ Cultiway.Content.Testing.SimulationLab.SaveSample(path,meta);
+ wall.Stop();
+ long used=GC.GetTotalMemory(false);
+ int collections=GC.CollectionCount(0)-gc;
+ long live=GC.GetTotalMemory(true);
+ var bytes=new System.IO.DirectoryInfo(path).GetFiles().Where(f=>f.Name!="sample.json").Sum(f=>f.Length);
+ samples.Add(new{i,start,used,live,collections,bytes,ms=wall.Elapsed.TotalMilliseconds});
+ last=path;
+}
+await Load(last);
+var report=Cultiway.ModClass.I.WorldSaves.LastReport;
+Check(!report.RequiresBackup&&report.Skipped.Count==0,"资料未完整恢复 "+string.Join(",",report.Skipped));
+return new{samples,loaded=true};

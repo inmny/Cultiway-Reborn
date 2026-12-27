@@ -1,0 +1,24 @@
+// 同一身份在不同队列中按本地时钟推进。并行工作只读传入数值，无权访问活地图。
+var space=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.ActorAI.DecisionSpace");
+var columns=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Persistence.WorldColumn");
+var risk=T("Autonomy.SettlementWatch").GetMethod("Rank",F);
+var encode=columns.GetMethod("Encode",F);
+var decode=columns.GetMethod("Decode",F);
+var results=new int[128];
+Parallel.For(0,results.Length,i=>{
+ var timeline=Activator.CreateInstance(space,true);
+ Call(timeline,"Schedule",18L,(double)i+30);
+ var pending=new object[]{(double)i+29,0L};
+ if((bool)Call(timeline,"Take",pending))throw new Exception("提前");
+ pending[0]=(double)i+30;
+ if(!(bool)Call(timeline,"Take",pending)||(long)pending[1]!=18)throw new Exception("失约");
+ var set=Enumerable.Range(0,4103).Select(j=>i-j).ToArray();
+ var bytes=(byte[])encode.Invoke(null,new object[]{set,0,set.Length});
+ var copy=new int[set.Length];
+ decode.Invoke(null,new object[]{bytes,copy,0,set.Length});
+ var phase=risk.Invoke(null,new object[]{5f,5f,i%4,0d}).ToString();
+ if(!copy.SequenceEqual(set)||phase!=(i%4>=3?"Alarm":"Overrun"))throw new Exception("跨域");
+ results[i]=copy[0];
+});
+Check(results.SequenceEqual(Enumerable.Range(0,128)),"异步结果被覆盖");
+return new{worlds=results.Length,columns=results.Length*4103};

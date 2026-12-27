@@ -63,7 +63,12 @@ public sealed partial class SimulationLab
         try
         {
             Directory.CreateDirectory(pending);
+            long before = GC.GetTotalMemory(false);
+            int collections = GC.CollectionCount(0);
             SaveManager.saveWorldToDirectory(pending);
+            metadata["heapAfter"] = GC.GetTotalMemory(false);
+            metadata["heapBefore"] = before;
+            metadata["collections"] = GC.CollectionCount(0) - collections;
             using (var stream = File.OpenRead(Path.Combine(pending, "map.wbox")))
             using (var sha = SHA256.Create())
                 metadata["sha256"] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
@@ -96,10 +101,30 @@ public sealed partial class SimulationLab
         if (!actor.asset.civ) return;
         if (!died) { Flow("vital.exit"); return; }
         Flow("vital.dead.native");
+        var attacker = actor.attackedBy;
+        if (attacker != null && attacker.isActor() && attacker.a?.asset != null)
+        {
+            Flow("lastAttacker." + attacker.a.asset.id);
+            if (actor.city != null && actor.current_tile?.zone?.city == actor.city) Flow("vital.atHome");
+        }
         Flow("cause.native." + cause);
         if (actor.isBaby()) Flow("vital.dead.child");
         if (actor.TryReadExtend(out var owner) && owner.HasCultisys<Xian>()) Flow("vital.dead.student");
     }
+
+    /// <summary>入口与可推进次数分开统计，不为跟踪而创建人物资料。</summary>
+    internal void ActionWindow(Actor actor)
+    {
+        if (!actor.asset.civ || !actor.isAlive()) return;
+        windows++;
+        if (actor.is_moving) walking++;
+        if (actor.timer_action >= 0) blocked++;
+        if (!actor._update_done && !actor._beh_skip && !actor.is_unconscious &&
+            !actor._has_status_possessed && actor.asset.has_ai_system) actionable++;
+    }
+
+    /// <summary>只在实验会话内累积，行走和等待可以重合。</summary>
+    private long windows, walking, blocked, actionable;
 
     private void Detach()
     {
@@ -155,6 +180,14 @@ public sealed partial class SimulationLab
         {
             state.TryGetValue(key, out double count);
             state[key] = count + 1;
+        }
+        if (track)
+        {
+            state["actions.seen"] = windows;
+            state["actions.travel"] = walking;
+            state["actions.wait"] = blocked;
+            state["actions.ready"] = actionable;
+            state["heap.sample"] = GC.GetTotalMemory(false);
         }
         foreach (var flow in flows) state[flow.Key] = flow.Value;
         int ready = 0;

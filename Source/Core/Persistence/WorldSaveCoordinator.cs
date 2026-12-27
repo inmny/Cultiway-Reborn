@@ -104,7 +104,9 @@ public sealed class WorldSaveCoordinator
         if (snapshot.mapStats.custom_data != null) snapshot.mapStats.custom_data.get(WorldDataKey, out json, "");
         lock (EntityStoreLock.GlobalLock)
         {
-            World.Restore(global::World.world, json, LastReport, "世界", section => !section.BeforeActors);
+            Blocks = WorldBlockFile.Find(snapshot.mapStats.custom_data);
+            try { World.Restore(global::World.world, json, LastReport, "世界", section => !section.BeforeActors); }
+            finally { Blocks = null; }
             WorldRestored?.Invoke();
             foreach (var entry in pendingVitals)
             {
