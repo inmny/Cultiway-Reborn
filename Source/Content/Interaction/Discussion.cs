@@ -195,7 +195,8 @@ internal sealed class Discussion(Host host, Actor a, Actor b, Intent purpose, Ch
         Dispose();
         if (settled || First.data != firstIdentity || !host.Present(First)) return;
         var memory = Contact.Read(First);
-        if (memory.Partner != Second.id) return;
+        // 原身体可能已离场或进入复用池，只解除签约时那个人的会面。
+        if (memory.Partner != secondIdentity.id) return;
         memory.Partner = 0;
         memory.After = host.CurrentTime + 8;
         First.GetExtend().E.AddComponent(memory);

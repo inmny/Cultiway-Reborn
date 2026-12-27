@@ -1,0 +1,31 @@
+// 修改运行态后，核实两个真实快照边界，避免只检查调试字段。
+await Load(@"__SAMPLE__");
+var actor=World.world.units.get(18);
+var city=actor.city;
+var id=city.id;
+var registry=T("Autonomy.PopulationRegister");
+object Record(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+const string key="Cultiway.Residents.V1";
+city.data.get(key,out string initial,"");
+var book=Record("Local",city);
+var stamp=Convert.ToInt64(Read(book,"Revision"));
+long before=(long)Read(book,"Harvested");
+for(int i=1;i<=64;i++){
+ Put(book,"Harvested",before+i);
+ Record("Store",city,book);
+}
+city.data.get(key,out string unchanged,"");
+Check(initial==unchanged&&(bool)Read(book,"Dirty")&&(long)Read(book,"Revision")==stamp+64,"运行期提前生成文本或没有发布版本");
+var snapshot=SaveManager.currentWorldToSavedMap();
+city.data.get(key,out string first,"");
+Check(snapshot!=null&&!string.IsNullOrEmpty(first)&&!(bool)Read(book,"Dirty"),"内存快照没有发布");
+Record("Flush");
+city.data.get(key,out string second,"");
+Check(ReferenceEquals(first,second),"未改动的城册被重写");
+Put(book,"Harvested",before+65);
+Record("Store",city,book);
+var saved=await Save();
+await Load(saved);
+var restored=Record("Local",World.world.cities.get(id));
+Check((long)Read(restored,"Harvested")==before+65&&!ReferenceEquals(book,restored),"正式保存或换图失效");
+return new{updates=65,before,after=Read(restored,"Harvested")};

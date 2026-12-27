@@ -22,6 +22,29 @@ internal static partial class PopulationRegister
         /// <summary>生成规则随户保存，个人快照优先。</summary>
         public int Edition;
 
+        /// <summary>碎片户按累计人数定位，拆分或扩充后由区间引用、长度和总人数自动作废。</summary>
+        private List<Members> indexed;
+        private int[] ends;
+
+        /// <summary>只合并同一行内相接的永久编号，不改变成员顺序和关系页。</summary>
+        private void Normalize()
+        {
+            int kept = 0;
+            for (int i = 0; i < Units.Count; i++)
+            {
+                var run = Units[i];
+                if (kept != 0 && Units[kept - 1].End == run.First)
+                {
+                    var left = Units[kept - 1];
+                    Units[kept - 1] = new Members(left.First, checked(left.Length + run.Length));
+                }
+                else Units[kept++] = run;
+            }
+            Units.RemoveRange(kept, Units.Count - kept);
+            indexed = null;
+            ends = null;
+        }
+
         /// <summary>首次读取旧档时先接回原版编号，其余成员向本地图一次预留。</summary>
         internal bool IndexMembers()
         {
@@ -46,15 +69,18 @@ internal static partial class PopulationRegister
             if (Edition is not (1 or 2)) throw new InvalidOperationException("无法识别人物生成规则");
             int size = 0;
             long end = 0;
+            bool adjacent = false;
             foreach (var run in Units)
             {
                 if (run.First <= 0 || run.Length <= 0 || run.First < end || run.End <= run.First)
                     throw new InvalidOperationException("人口编号区间重叠或越界");
+                adjacent |= end == run.First;
                 size = checked(size + run.Length);
                 end = run.End;
             }
             World.world.map_stats.id_unit = Math.Max(World.world.map_stats.id_unit, end);
-            bool changed = People != size;
+            if (adjacent) Normalize();
+            bool changed = People != size || adjacent;
             People = size;
             return changed;
         }
@@ -89,6 +115,20 @@ internal static partial class PopulationRegister
         internal long IdAt(int index)
         {
             if (index < 0 || index >= People) throw new ArgumentOutOfRangeException(nameof(index));
+            if (Units.Count >= 16)
+            {
+                if (indexed != Units || ends.Length != Units.Count || ends[ends.Length - 1] != People)
+                {
+                    int total = 0;
+                    var counts = new int[Units.Count];
+                    for (int i = 0; i < Units.Count; i++) counts[i] = total = checked(total + Units[i].Length);
+                    ends = counts;
+                    indexed = Units;
+                }
+                int at = Array.BinarySearch(ends, index + 1);
+                if (at < 0) at = ~at;
+                return Units[at].First + index - (at == 0 ? 0 : ends[at - 1]);
+            }
             foreach (var run in Units)
             {
                 if (index < run.Length) return run.First + index;
@@ -100,10 +140,14 @@ internal static partial class PopulationRegister
         /// <summary>身份确认不依赖原版实体，删除或迁走后旧引用立即失效。</summary>
         internal bool Contains(long id)
         {
-            foreach (var run in Units)
+            int lo = 0, hi = Units.Count - 1;
+            while (lo <= hi)
             {
-                if (id < run.First) return false;
-                if (id < run.End) return true;
+                int at = lo + (hi - lo) / 2;
+                var run = Units[at];
+                if (id < run.First) hi = at - 1;
+                else if (id >= run.End) lo = at + 1;
+                else return true;
             }
             return false;
         }
@@ -180,6 +224,8 @@ internal static partial class PopulationRegister
             }
             result.Rations = Rations * count / People;
             Rations -= result.Rations;
+            result.indexed = indexed = null;
+            result.ends = ends = null;
             Units = rest;
             People -= count;
             return result;

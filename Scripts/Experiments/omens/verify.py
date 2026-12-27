@@ -32,7 +32,11 @@ CASES = {
     "town_supply": ("save",),
     "town_clock": ("save",),
     "town_observe": ("save",),
+    "town_publish": ("save",),
+    "town_pages": ("save",),
+    "town_scale": ("save",),
     "town_watch": ("save",),
+    "town_route": ("save",),
     "town_raid": ("save",),
     "town_waves": ("save",),
     "world_parallel": ("save",),
@@ -322,6 +326,9 @@ WITH_SAMPLE = {
     'farm_days', 'family_days', 'activity_handoff', 'migration', 'expedition', 'shifts', 'sky_camera',
     'sky_study', 'sky_cast', 'sky_mixed'
 }
+# 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
+WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
+                   if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
     'wounded_reel', 'rush'

@@ -88,7 +88,7 @@ internal static partial class PopulationRegister
             countsDirty = true;
         }
         else if (entry.Space == 0) StoreRefugees();
-        else ModClass.I.SubWorldManager.Get(entry.Space).Settlement.Register = Encode(entry.Book);
+        else entry.Book.Dirty = true;
     }
 
     internal static bool MemberAway(long id, long sect) => id > 0 && FindPerson(id).Row?.SectId == sect;

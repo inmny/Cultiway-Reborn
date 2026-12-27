@@ -93,7 +93,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             ? config.RegionCorridorLookaheadTiles : config.SegmentTargetSteps;
         if (request.RegionLimit > 0 && request.RegionLimit < horizon / 4)
             horizon = request.RegionLimit * 4;
-        if (TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
+        if (request.Exposure == null && TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
                 horizon, out PathStep[] straightSteps, out int straightEnd))
         {
             bool reachedObjective = straightEnd == objectiveTileId;
@@ -112,7 +112,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
         int fieldWork = 0;
         SharedApproach.Entry pending = null;
-        if (!usePortal && config == PathfindingConfig.Default &&
+        if (!usePortal && request.Exposure == null && config == PathfindingConfig.Default &&
             grid.Approaches.TryRead(request, token, out var path, out fieldWork, out pending, out bool priced) &&
             TryFollowField(request, grid, profile, path, priced, out var shared))
             return BuildSuccess(shared, true, objectiveTileId, profile, fieldWork, PathGenerationKind.Shared);
@@ -554,6 +554,13 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                     if (estimate.StaminaCost > 0f || estimate.HealthCost > 0f) maxNodes = reserve;
                     TraversalState nextState = current.State.Advance(estimate, profile);
                     float g = current.G + profile.CostOf(estimate, nextState);
+                    if (request.Exposure != null)
+                    {
+                        float arrivalSeconds = grid.OctileDistance(request.StartTileId, neighbourId) /
+                            Mathf.Max(.01f, profile.BestCaseSpeed);
+                        float exposure = request.Exposure.At(neighbourId % grid.Width, neighbourId / grid.Width, arrivalSeconds);
+                        g += estimate.TimeSeconds * Math.Min(12, exposure * 3);
+                    }
                     float h = neighbourId == targetTileId ? 0f :
                         Heuristic(grid, neighbourId, targetTileId, profile) * heuristicWeight + arrival;
                     var candidate = new SearchNode(neighbourId, currentIndex, method, estimate, neighbour.Flags,

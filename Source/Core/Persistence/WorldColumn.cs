@@ -79,6 +79,9 @@ internal sealed class WorldColumn : JsonConverter
     /// <summary>每块十六页，压缩任务只接触该范围的副本。</summary>
     private const int Chunk = 16 * PersonPages.Width;
     private const int MaxCount = 1 << 26;
+    /// <summary>仅供同步编码单页使用。每条线程最多保留一个整型页和一个浮点块。</summary>
+    [ThreadStatic] private static int[] integerPage;
+    [ThreadStatic] private static byte[] floatPage;
 
     public override bool CanConvert(Type type) => type == typeof(int[]) || type == typeof(float[]);
 
@@ -94,14 +97,14 @@ internal sealed class WorldColumn : JsonConverter
                 for (int i = 0; i < count; i += PersonPages.Width)
                 {
                     int n = Math.Min(count - i, PersonPages.Width);
-                    var page = new int[n];
+                    var page = n == PersonPages.Width ? integerPage ??= new int[n] : new int[n];
                     Array.Copy(integers, start + i, page, 0, n);
                     NumberColumn.Write(output, page);
                 }
             }
             else
             {
-                var bytes = new byte[count * 4];
+                var bytes = count == Chunk / 2 ? floatPage ??= new byte[count * 4] : new byte[count * 4];
                 Buffer.BlockCopy(values, start * 4, bytes, 0, bytes.Length);
                 Endian(bytes);
                 output.Write(bytes);

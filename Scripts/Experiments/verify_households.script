@@ -32,6 +32,7 @@ foreach (int reserve in new[] { 0, 1000 })
         Run("Tick", city, now);
         World.world.units.checkContainer();
     }
+    Run("Flush");
     city.data.get(key, out string value, "");
     var book = JObject.Parse(value);
     int born = (int?)book["Born"] ?? 0;

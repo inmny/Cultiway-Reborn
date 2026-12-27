@@ -31,8 +31,12 @@ internal static partial class PopulationRegister
 
         internal void InvalidateMembers() => indexed = -1;
 
-        internal Cohort Find(long id)
+        internal Cohort Find(long id) => Locate(id, out _);
+
+        /// <summary>查户时同时返回连续范围的末端，批量校验无需逐次重新扫描本户的碎片。</summary>
+        internal Cohort Locate(long id, out long end)
         {
+            end = 0;
             if (indexed != Revision)
             {
                 byId.Clear();
@@ -50,7 +54,7 @@ internal static partial class PopulationRegister
                 var entry = byId[mid];
                 if (id < entry.Run.First) hi = mid - 1;
                 else if (id >= entry.Run.End) lo = mid + 1;
-                else return entry.Row;
+                else { end = entry.Run.End; return entry.Row; }
             }
             return null;
         }

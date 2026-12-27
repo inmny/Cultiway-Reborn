@@ -69,11 +69,6 @@ internal static partial class PopulationRegister
         if (towns.TryGetValue(city.data, out var book)) return book;
         book = towns.GetValue(city.data, Read);
         PrepareForms(book, city);
-        if (book.Dirty && book.Residents.Count < Dense)
-        {
-            city.data.set(Key, Encode(book));
-            book.Dirty = false;
-        }
         return book;
     }
     internal static int Count(City city) => Local(city).Count;
@@ -98,6 +93,7 @@ internal static partial class PopulationRegister
         ClearDeadlines();
         towns = new();
         displaced = null;
+        displacedDirty = false;
         reliefMonth = -1;
     }
 
@@ -106,7 +102,7 @@ internal static partial class PopulationRegister
         if (displaced != null) return displaced;
         string json = null;
         World.world.map_stats.custom_data?.get(RefugeKey, out json, "");
-        displaced = string.IsNullOrEmpty(json) ? new List<Census>() : JsonConvert.DeserializeObject<List<Census>>(json);
+        displaced = string.IsNullOrEmpty(json) ? new List<Census>() : JsonConvert.DeserializeObject<List<Census>>(json, LedgerSettings);
         foreach (var group in displaced) Recount(group, group.Country);
         return displaced;
     }
@@ -117,11 +113,10 @@ internal static partial class PopulationRegister
     {
         ResetDirectory();
         displaced.RemoveAll(c => c.Residents.Count == 0);
-        World.world.map_stats.custom_data ??= new SaveCustomData();
-        World.world.map_stats.custom_data.set(RefugeKey, displaced.Count == 0 ? "" : JsonConvert.SerializeObject(displaced));
+        displacedDirty = true;
     }
 
-    /// <summary>变动后立即发布数量，密集聚落的完整存档合并到最近一次保存。</summary>
+    /// <summary>只发布数量和版本。所有城市、难民和洞天在正式快照边界发布数据。</summary>
     private static void Store(City city, Census census)
     {
         census.Residents.RemoveAll(row => row.People <= 0);
@@ -131,8 +126,8 @@ internal static partial class PopulationRegister
         ResetDirectory();
         countsDirty = true;
         if (census.Count > 0 && city.isAlive() && city.getTile() is { } tile) census.LastTile = tile.data.tile_id;
-        census.Dirty = census.Residents.Count >= Dense;
-        if (!census.Dirty) city.data.set(Key, Encode(census));
+        census.Dirty = true;
+        Testing.SimulationLab.Active?.Session.Add("roll.changed");
         city.setStatusDirty();
     }
 

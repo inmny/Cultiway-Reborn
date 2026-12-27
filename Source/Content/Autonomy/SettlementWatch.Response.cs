@@ -4,6 +4,7 @@ using Cultiway.Content.VillageDuties;
 using Cultiway.Core;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.Combat.Tactical;
+using Cultiway.Core.Pathfinding;
 using UnityEngine;
 
 namespace Cultiway.Content.Autonomy;
@@ -18,29 +19,39 @@ internal static partial class SettlementWatch
         internal readonly Building Home = home;
         internal readonly long Door = home.id, Resident = person.id;
         internal bool Inside;
+        /// <summary>失去视野后允许抵达已预订的安全住所，警报解除不在路上突然抛弃居民。</summary>
+        internal readonly double Deadline = WorldCalendar.Today + 30 + PopulationRegister.TravelDays(person, home.current_tile, 0);
 
         /// <summary>容量在到达前再次检查，失效时释放原预订。</summary>
-        internal bool Usable => Person.data == Identity && Person.isAlive() && Home.id == Door &&
+        internal bool Usable => Person.data == Identity && Person.isAlive() && Home.data != null && Home.id == Door &&
             Person.city != null && Person.city == Home.city && Home.isUsable() && !Home.current_tile.isOnFire() &&
             !ControllableUnit.isControllingUnit(Person) && !Person.isStarving() &&
             (Person.getHomeBuilding() == Home || VillageHomeService.IsEmptyShelter(Person, Home)) &&
-            Read(Person.city).Mobilize && Risk(Person.city, Home.current_tile) < .65f;
+            (Read(Person.city).Mobilize || !Inside && WorldCalendar.Today <= Deadline) &&
+            (Inside || Risk(Person.city, Home.current_tile) < Math.Max(.8f, Risk(Person.city, Person.current_tile)));
 
         /// <summary>寻路真正抵达后才进入原版建筑，不隐藏任何在途居民。</summary>
         internal void Arrive(ActorTaskResult result)
         {
             if (!admissions.TryGetValue(Resident, out var current) || current != this) return;
-            if (result != ActorTaskResult.Completed || !Usable || Person.current_tile != Home.current_tile ||
-                Person.isFighting() || Person.isInsideSomething())
+            if (result != ActorTaskResult.Completed || !Usable || Person.isInsideSomething() ||
+                !PathGoal.Reached(Person, Home.current_tile.tile_id) || Person.under_forces || Person.isInAir())
             {
                 admissions.Remove(Resident);
                 return;
             }
+            // 已到门口才结束追逐，飞行物、伤害和控制继续由原战斗框架处理。
+            if (CombatWorldService.IsEngaged(Person)) CombatWorldService.ReleaseActorTakeover(Person);
+            if (Person.has_attack_target) Person.clearAttackTarget();
             Person.stayInBuilding(Home);
             Inside = true;
-            Person.timer_action = .5f;
+            Hold();
             Testing.SimulationLab.Active?.Session.Add("watch.sheltered");
         }
+
+        /// <summary>只把下一次普通择业推迟到安全复查之后，不缩短已有效的受击或控制等待。</summary>
+        internal void Hold() => Person.timer_action = Math.Max(Person.timer_action,
+            (float)(.25 + 2 * Core.Performance.SimulationTime.LogicSeconds));
 
         internal void Leave()
         {
@@ -51,6 +62,11 @@ internal static partial class SettlementWatch
 
     private static readonly Dictionary<long, Shelter> admissions = new();
     private static readonly List<long> expired = new();
+
+    /// <summary>临时住所仍占用该人物的日常行动，真实伤害和建筑被毁不受该状态阻挡。</summary>
+    internal static bool Sheltered(Actor actor) => actor.is_inside_building && actor.data != null &&
+        admissions.TryGetValue(actor.id, out var seat) && seat.Inside && seat.Identity == actor.data &&
+        actor.inside_building == seat.Home;
 
     /// <summary>活动边界归还避难动作，不把建筑内的临时等待固化为身份。</summary>
     internal static void ReleaseShelters()
@@ -71,7 +87,7 @@ internal static partial class SettlementWatch
                 seat.Leave();
                 expired.Add(pair.Key);
             }
-            else if (seat.Inside) seat.Person.timer_action = .5f;
+            else if (seat.Inside) seat.Hold();
         }
         foreach (long id in expired) admissions.Remove(id);
         foreach (var city in World.world.cities.list)
@@ -101,15 +117,32 @@ internal static partial class SettlementWatch
             for (int i = 0; i < Math.Min(count, 256); i++)
             {
                 var actor = city.units[i];
-                if (actor.city == city && !actor.isInAir() && Fit(actor) && !actor.isWarrior() && !actor.isInsideSomething() &&
+                if (actor.current_tile != null && actor.current_tile.zone?.city == city &&
+                    actor.city == city && !actor.isInAir() && Fit(actor) && !actor.isWarrior() && !actor.isInsideSomething() &&
                     !MainWorldActorTasks.Instance.Owns(actor) && !ControllableUnit.isControllingUnit(actor))
                     board.Candidates.Add(actor);
             }
-            board.Candidates.Sort(static (a,b) => b.getHealth() != a.getHealth() ?
-                b.getHealth().CompareTo(a.getHealth()) : a.id.CompareTo(b.id));
+            var aim = Vector2Int.RoundToInt(view.Center);
+            double Intercept(Actor actor) =>
+                (new PopulationRegister.TripEstimate(actor).Days(aim, (int)actor.getAttackRange()) + 1) /
+                Math.Sqrt(Math.Max(1, actor.getHealth()));
+            board.Candidates.Sort((a,b) =>
+            {
+                int order = Intercept(a).CompareTo(Intercept(b));
+                return order != 0 ? order : a.id.CompareTo(b.id);
+            });
             for (int i = 0; i < Math.Min(limit, board.Candidates.Count); i++)
                 board.Defenders.Add(board.Candidates[i].id);
             board.Candidates.Clear();
+        }
+        // 每轮先数实际拦截者，避免多名协防者全部追同一个目标。
+        Array.Clear(board.Cover, 0, board.Count);
+        for (int i = 0; i < Math.Min(count, 256); i++)
+        {
+            var unit = city.units[i];
+            if (!unit.has_attack_target || unit.attack_target is not Actor target || target.data == null) continue;
+            for (int j = 0; j < board.Count; j++)
+                if (board.Seen[j].Id == target.id) { board.Cover[j]++; break; }
         }
         // 同一批候选中先处理幼弱居民和伤员，限制每轮进入寻路的数量。
         int take = Math.Min(48, count), seats = 8;
@@ -128,15 +161,19 @@ internal static partial class SettlementWatch
             }
             // 未征用的健康成人仍可抵抗近身攻击，轻度警报不把后方工作者拉离岗位。
             if (Fit(actor) && (view.Phase != State.Overrun || Risk(city, actor.current_tile) < .8f)) continue;
-            if (seats <= 0 || actor.isStarving() || actor.current_tile.zone?.city != city ||
-                Risk(city, actor.current_tile) < .2f) continue;
+            if (seats <= 0 || actor.isStarving() || actor.current_tile.zone?.city != city) continue;
+            if (Risk(city, actor.current_tile) < .2f && (Fit(actor) || !view.Mobilize)) continue;
             if (admissions.ContainsKey(actor.id)) continue;
             var destination = Refuge(actor, view, out var home);
             if (destination == null || destination == actor.current_tile && home == null) continue;
             var seat = home == null ? null : new Shelter(actor, home);
             if (seat != null) admissions.Add(seat.Resident, seat);
             if (MainWorldActorTasks.Instance.Travel(actor, destination, ActorTaskPlan.Evacuate,
-                result => seat?.Arrive(result), valid: () => actor.city == city && Read(city).Mobilize &&
+                result =>
+                {
+                    if (Testing.SimulationLab.Active is { } test) test.Session.Add("evacuation." + result);
+                    seat?.Arrive(result);
+                }, valid: () => actor.city == city &&
                     (seat == null ? Risk(city, destination) < .65f : admissions.TryGetValue(seat.Resident, out var held) && held == seat && seat.Usable)))
             {
                 seats--;
@@ -155,7 +192,9 @@ internal static partial class SettlementWatch
     {
         if (person.has_attack_target || !CombatWorldService.ShouldTakeOver(person)) return;
         Actor target = null;
-        float best = 144;
+        double best = double.PositiveInfinity;
+        int assignment = -1;
+        var trip = new PopulationRegister.TripEstimate(person);
         for (int i = 0; i < board.Count; i++)
         {
             ref var signal = ref board.Seen[i];
@@ -170,18 +209,25 @@ internal static partial class SettlementWatch
                 continue;
             }
             float d = (other.current_position - person.current_position).sqrMagnitude;
-            if (d >= best || !CombatWorldService.CanEngageTarget(person, other)) continue;
+            if (d >= 144 || !CombatWorldService.CanEngageTarget(person, other)) continue;
+            double arrive = trip.Days(other.current_tile.pos, (int)person.getAttackRange()) * WorldCalendar.DaySeconds;
+            double score = (arrive + .25) * (1 + board.Cover[i]) / signal.Weight;
+            if (score >= best) continue;
+            assignment = i;
             target = other;
-            best = d;
+            best = score;
         }
         if (target == null) return;
         person.setAttackTarget(target);
+        if (person.attack_target != target) return;
+        board.Cover[assignment]++;
         CombatWorldService.WakeForNearbyThreat(person);
         Testing.SimulationLab.Active?.Session.Add("watch.guard");
     }
 
     /// <summary>个人已交战时由战术层控制移动，平民建议撤离，临时协防者与正规战士正常战斗。</summary>
-    internal static bool Withdraw(Actor person) => person.city?.data != null && !person.isWarrior() &&
+    internal static bool Withdraw(Actor person) => MainWorldActorTasks.Instance.Destination(person, TaskNeed.Safety) != null ||
+        person.city?.data != null && !person.isWarrior() &&
         person.current_tile?.zone?.city == person.city && boards.TryGetValue(person.city.data, out var board) &&
         board.Read(person.city, WorldCalendar.Today).Danger && !Fit(person) &&
         (person.isBaby() || person.getHealth() < person.getMaxHealth() * .65f);
@@ -200,23 +246,40 @@ internal static partial class SettlementWatch
     {
         var origin = actor.current_tile;
         var city = actor.city;
-        home = actor.getHomeBuilding();
-        if (home != null && home.isUsable() && home.city == city && Vacancy(home, true) &&
-            home.current_tile.isSameIsland(origin) && Risk(city, home.current_tile) < .4f) return home.current_tile;
-        home = null;
+        var resident = actor.getHomeBuilding();
+        var risk = Exposure(city);
+        var trip = new PopulationRegister.TripEstimate(actor);
+        Building chosen = null;
+        double best = double.PositiveInfinity;
+        void Consider(Building building, bool own)
+        {
+            if (building == null || building.city != city || !building.isUsable() ||
+                !building.current_tile.isSameIsland(origin) || !Vacancy(building, own) ||
+                !own && !VillageHomeService.IsEmptyShelter(actor, building)) return;
+            var tile = building.current_tile;
+            if (Risk(city, tile) >= .55f) return;
+            double seconds = trip.Days(tile.pos) * WorldCalendar.DaySeconds;
+            if (seconds >= best) return;
+            float exposure = risk?.Approach(origin.pos, tile.pos, seconds) ?? 0;
+            double cost = seconds * (1 + 3 * exposure) + (own ? 0 : .1);
+            if (cost >= best) return;
+            chosen = building;
+            best = cost;
+        }
+        Consider(resident, true);
         int seen = 0;
         foreach (var building in city.buildings)
         {
             if (++seen > 96) break;
-            if (VillageHomeService.IsEmptyShelter(actor, building) && Vacancy(building, false) &&
-                Risk(city, building.current_tile) < .4f)
-            {
-                home = building;
-                return building.current_tile;
-            }
+            if (building != resident && building.asset.hasHousingSlots()) Consider(building, false);
         }
-        return SafeGround(actor, view);
+        home = chosen;
+        return home == null ? SafeGround(actor, view) : home.current_tile;
     }
+
+    /// <summary>本轮已有撤离目的地就沿用，战术层独立脱战时才搜索安全方向。</summary>
+    internal static WorldTile Retreat(Actor actor) =>
+        MainWorldActorTasks.Instance.Destination(actor, TaskNeed.Safety) ?? SafeGround(actor, Read(actor.city));
 
     internal static WorldTile SafeGround(Actor actor, View view)
     {
@@ -224,6 +287,8 @@ internal static partial class SettlementWatch
         var city = actor.city;
         WorldTile best = null;
         float bestValue = float.MinValue;
+        var exposure = Exposure(city);
+        var trip = new PopulationRegister.TripEstimate(actor);
         for (int i = 0; i < 24; i++)
         {
             var step = CultivationField.Ring(4 + i / 8 * 4)[(int)((i + actor.id) & 7)];
@@ -234,6 +299,8 @@ internal static partial class SettlementWatch
             if (risk >= .65f) continue;
             float value = ((Vector2)tile.pos - view.Center).sqrMagnitude / 100 - risk * 10 -
                 (tile.zone.city == city ? 0 : 1);
+            value -= 6 * (exposure?.Approach(origin.pos, tile.pos,
+                trip.Days(tile.pos) * WorldCalendar.DaySeconds) ?? 0);
             if (value <= bestValue) continue;
             bestValue = value;
             best = tile;

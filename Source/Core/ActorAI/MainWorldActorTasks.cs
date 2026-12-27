@@ -54,8 +54,12 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
             if (actor?.data?.id != id || !actor.isAlive() || ControllableUnit.isControllingUnit(actor) ||
                 ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _) ||
                 actor.isStarving() && actor.needsFood() && CanSeekFood(actor) || valid?.Invoke() == false) return TravelState.Release;
-            if (actor.has_attack_target || actor.isFighting() || Combat.CombatControl.BlocksMovement(actor) ||
-                Combat.Tactical.CombatWorldService.IsEngaged(actor)) return TravelState.Pause;
+            // 撤离本身就是脱战移动。只有实际限制移动、失去行动能力或不可撤退才需要暂停。
+            if (Combat.CombatControl.BlocksMovement(actor) || actor.under_forces || actor.isInAir() ||
+                actor.is_unconscious) return TravelState.Pause;
+            bool contested = actor.has_attack_target || Combat.Tactical.CombatWorldService.IsEngaged(actor);
+            if (contested && (!plan.Serves(TaskNeed.Safety) || !Combat.Tactical.CombatWorldService.CanRetreat(actor)))
+                return TravelState.Pause;
             return (reached?.Invoke() ?? PathGoal.Reached(actor, tile)) ? TravelState.Reached : TravelState.Travel;
         }
         journeys.Add(id, (finished, Check));
@@ -78,6 +82,10 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     }
 
     /// <summary>正在执行新任务的角色由对应任务决定动作。</summary>
+    internal WorldTile Destination(Actor actor, TaskNeed need) =>
+        actor?.data != null && runner.Destination(actor.id, need, out var tile) && (ulong)tile < (ulong)(MapBox.width * MapBox.height)
+            ? World.world.GetTileSimple((int)tile % MapBox.width, (int)tile / MapBox.width) : null;
+
     internal bool Owns(Actor actor) => actor?.data != null && runner.Owns(actor.getID());
 
     /// <summary>跨界交接发生在原版移动权撤回之后。</summary>

@@ -25,10 +25,13 @@ internal static partial class PopulationRegister
         {
             origin = actor.current_tile.pos;
             step = SimulationTime.LogicSeconds;
-            speed = Math.Max(.01, Math.Max(1, actor.stats["speed"] * (actor.ai.task?.speed_multiplier ?? 1f))
-                * PathfindingConfig.Default.WalkSpeedScale * SimGlobals.m.unit_speed_multiplier);
+            speed = SpeedOf(actor);
             day = WorldCalendar.DaySeconds;
         }
+
+        /// <summary>同一行程下界同时用于工期和紧急拦截。</summary>
+        internal static float SpeedOf(Actor actor) => Math.Max(.01f, Math.Max(1, actor.stats["speed"] *
+            (actor.ai?.task?.speed_multiplier ?? 1f)) * PathfindingConfig.Default.WalkSpeedScale * SimGlobals.m.unit_speed_multiplier);
 
         internal double Days(UnityEngine.Vector2Int position, int reach = 0)
         {

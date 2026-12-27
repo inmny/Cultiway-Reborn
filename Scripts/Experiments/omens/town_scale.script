@@ -1,0 +1,104 @@
+// 让三种负载同时存在。只创建名册、真实身份档案、经历与双向关系，不批量生成现场 Actor。
+await Load(@"__SAMPLE__");
+var world=World.world;
+var model=world.units.get(18);
+var city=model.city;
+long cityId=city.id;
+var registry=T("Autonomy.PopulationRegister");
+object Register(string key,params object[] args)=>registry.GetMethod(key,F).Invoke(null,args);
+const int count=100000000, fragments=100000, named=10000, batch=100000;
+const long first=12500000000L;
+int initial=world.units.Count;
+long before=GC.GetTotalMemory(true);
+var watch=System.Diagnostics.Stopwatch.StartNew();
+var sample=Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(model.data,
+ (Newtonsoft.Json.JsonSerializerSettings)registry.GetField("Compact",F).GetValue(null)));
+var buffer=new System.IO.StringWriter();
+long cursor=first;
+using(var writer=new Newtonsoft.Json.JsonTextWriter(buffer)){
+ writer.WriteStartObject();
+ writer.WritePropertyName("Month");writer.WriteValue((long)typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{world.getCurWorldTime()}));
+ writer.WritePropertyName("Serial");writer.WriteValue(named);
+ writer.WritePropertyName("Residents");writer.WriteStartArray();
+ var encoder=Newtonsoft.Json.JsonSerializer.CreateDefault();
+ for(int i=0;i<fragments;i++){
+  int left=fragments-i;
+  int people=i<named?1:(int)((first+count-cursor)/left);
+  string text=null;
+  if(i<named){
+   sample["id"]=cursor;
+   sample["name"]="行者"+i;
+   text=sample.ToString(Newtonsoft.Json.Formatting.None);
+  }
+  encoder.Serialize(writer,new{People=people,Year=WorldCalendar.Year(world.getCurWorldTime())-18-i%45,
+   Subspecies=model.subspecies.id,Species=model.asset.id,Home=-10L-i,Lifespan=180,Adult=16,Nutrition=100d,
+   Rations=people*20,Origin=i<named?cityId:0,Person=i<named?i+1:0,Identity=text,Edition=2,
+   Units=new[]{new{First=cursor,Length=people}}});
+  cursor+=people;
+ }
+ writer.WriteEndArray();writer.WriteEndObject();
+}
+Check(cursor==first+count,"成员总数");
+city.data.set("Cultiway.Residents.V1",buffer.ToString());
+buffer=null;
+Register("Clear");
+var book=Register("Local",city);
+Register("Store",city,book);
+Check((int)Register("Count",city)==count,"初次载入");
+double initMs=watch.Elapsed.TotalMilliseconds;
+var values=new int[batch];
+var partners=new long[batch];
+var order=Enumerable.Range(0,batch).ToArray();
+var random=new System.Random(82417);
+var relation=new[]{"friend","associate"};
+var expected=new long[relation.Length,count/batch];
+watch.Restart();
+for(int k=0;k<count;k+=batch){
+ for(int i=0;i<batch;i++)values[i]=(i+k)%251;
+ Check(Cultiway.Content.Autonomy.People.Record(city,first+k,"远征",values),"经历写入");
+ for(int z=0;z<relation.Length;z++){
+  for(int j=batch-1;j>0;j--){int i=random.Next(j+1);(order[i],order[j])=(order[j],order[i]);}
+  for(int i=0;i<batch;i++)partners[order[i]]=first+k+order[i^1];
+  expected[z,k/batch]=partners[0];
+  Check(Cultiway.Content.Autonomy.People.Pair(city,first+k,relation[z],partners),"成对写入");
+ }
+ if(k%1000000==0)await Game.NextFrame();
+}
+double writeMs=watch.Elapsed.TotalMilliseconds;
+int blocks=0;
+object Inspect(){
+ watch.Restart();
+ var people=Cultiway.Content.Autonomy.People.Town(city,relation.Select(x=>"relation."+x).ToArray());
+ blocks=people.Blocks;
+ double build=watch.Elapsed.TotalMilliseconds;
+ for(int z=0;z<2;z++){
+  string field="relation."+relation[z];
+  for(int i=0;i<count/batch;i++){
+   long id=first+i*batch,other=expected[z,i];
+   Check(Convert.ToInt64(people.Read(id,field))==other&&Convert.ToInt64(people.Read(other,field))==id,"关系错位 "+id);
+  }
+ }
+ double lookup=watch.Elapsed.TotalMilliseconds-build;
+ for(int i=0;i<named;i+=97){
+  var actor=Cultiway.Content.Autonomy.People.Read(first+i);
+  Check(actor?.id==first+i&&actor.name=="行者"+i,"身份或姓名丢失 "+i);
+ }
+ foreach(int i in new[]{0,named,count/2,count-1})
+  Check(Cultiway.Content.Autonomy.People.History(first+i).Any(x=>x.Event=="远征"&&x.Value==i%251),"个人经历错位");
+ Check((int)Register("Count",city)==count,"居民数变化");
+ return new{build,lookup,blocks};
+}
+var firstRead=Inspect();
+Check(initial==world.units.Count,"查询触发实体展开");
+long heap=GC.GetTotalMemory(true)-before;
+watch.Restart();
+var directory=await Save();
+double saveMs=watch.Elapsed.TotalMilliseconds;
+long bytes=new System.IO.DirectoryInfo(directory).GetFiles().Sum(x=>x.Length);
+book=null;city=null;model=null;
+watch.Restart();
+await Load(directory);
+double loadMs=watch.Elapsed.TotalMilliseconds;
+city=world.cities.get(cityId);
+var readBack=Inspect();
+return new{count,fragments,named,batch,relation,first,initial,initMs,writeMs,firstRead,heap,saveMs,bytes,loadMs,readBack};

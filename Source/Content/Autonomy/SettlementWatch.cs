@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.CompilerServices;
 using Cultiway.Core;
+using Cultiway.Core.ActorAI;
+using Cultiway.Core.Pathfinding;
 using UnityEngine;
 
 namespace Cultiway.Content.Autonomy;
@@ -17,7 +19,7 @@ internal static partial class SettlementWatch
         internal long Id;
         internal int X, Y;
         internal double Day;
-        internal float Weight;
+        internal float Weight, Speed, Reach;
         internal bool Inside;
     }
 
@@ -38,13 +40,17 @@ internal static partial class SettlementWatch
     {
         internal readonly Signal[] Seen = new Signal[32];
         internal int Count, Cursor, Start, Limit;
+        /// <summary>按当前信号槽统计实际交战者和本轮承接的目标。</summary>
+        internal readonly int[] Cover = new int[32];
+        internal PathExposure Threats;
+        internal double ProjectedAt;
         internal double Review;
         internal readonly System.Collections.Generic.HashSet<long> Defenders = new();
         internal readonly System.Collections.Generic.List<Actor> Candidates = new();
         internal double Last, Stamp = -1;
         internal View Current;
 
-        internal void Notice(long id, WorldTile tile, float weight, bool inside)
+        internal void Notice(long id, WorldTile tile, float weight, bool inside, float speed, float reach)
         {
             double day = WorldCalendar.Today;
             int i = 0;
@@ -57,8 +63,9 @@ internal static partial class SettlementWatch
                 weight = Math.Max(weight, slot.Weight);
                 inside |= slot.Inside;
             }
-            slot = new Signal { Id = id, Day = day, X = tile.x, Y = tile.y, Weight = weight, Inside = inside };
+            slot = new Signal { Id = id, Day = day, X = tile.x, Y = tile.y, Weight = weight, Inside = inside, Speed = speed, Reach = reach };
             Last = day;
+            Threats = null;
             Stamp = -1;
         }
 
@@ -141,7 +148,29 @@ internal static partial class SettlementWatch
     {
         if (city.data == null) return;
         var board = boards.GetValue(city.data, static _ => new Board());
-        board.Notice(actor.id, tile, Math.Clamp(actor.getMaxHealth() / 100f, .65f, 4f), inside);
+        board.Notice(actor.id, tile, Math.Clamp(actor.getMaxHealth() / 100f, .65f, 4f), inside,
+            PopulationRegister.TripEstimate.SpeedOf(actor), Math.Max(1, actor.getAttackRange()));
+    }
+
+    /// <summary>只向避险行程提供位置快照。旁观者、普通商路和没有接警的城市仍用共享路网。</summary>
+    internal static PathExposure Route(Actor actor) =>
+        actor.data != null && MainWorldActorTasks.Instance.Destination(actor, TaskNeed.Safety) != null
+            ? Exposure(actor.city) : null;
+
+    private static PathExposure Exposure(City city)
+    {
+        if (city?.data == null || !boards.TryGetValue(city.data, out var board) || board.Count == 0) return null;
+        double day = WorldCalendar.Today;
+        if (board.Threats != null && board.ProjectedAt == day) return board.Threats;
+        var points = new PathExposure.Source[board.Count];
+        for (int i = 0; i < points.Length; i++)
+        {
+            ref var item = ref board.Seen[i];
+            points[i] = new PathExposure.Source(new Vector2(item.X, item.Y),
+                item.Weight * Decay(day - item.Day), item.Reach + 2, item.Speed);
+        }
+        board.ProjectedAt = day;
+        return board.Threats = new PathExposure(points);
     }
 
     /// <summary>有局部安全工位时保留必要劳力，严重失守时只允许低风险的后方接手。</summary>

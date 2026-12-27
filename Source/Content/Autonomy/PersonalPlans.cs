@@ -68,7 +68,13 @@ internal sealed class PersonalPlan
     internal double ReviewDay = double.PositiveInfinity;
     /// <summary>一次自由交接尝试失败后，等待下一班而非每个行为拍重试。</summary>
     internal double Retry;
-    internal bool Waiting(double now) => now >= Retry && (now >= ReviewDay || TrainingDue || StudyWait >= 4);
+    /// <summary>到期意图一直有效到成功评估、取消或离场。忙碌期间只等一次安全交接。</summary>
+    internal bool Pending;
+    /// <summary>原版工作刚接单时保护第一道工序，避免空任务被同班再次派单。</summary>
+    internal double AssignedUntil;
+    /// <summary>下一次日常岗位检查。当外部事件提前唤醒时仍沿用原日历相位。</summary>
+    internal double RoutineDay = double.PositiveInfinity;
+    internal bool Waiting(double now) => now >= Retry && (now >= ReviewDay || now >= RoutineDay || TrainingDue || StudyWait >= 4);
     /// <summary>只记录尚在关注的来源，不保留场景地块或人物引用。附近余额本轮必复查。</summary>
     internal Libraries.CultivationResourceAsset Interest;
 
@@ -216,12 +222,15 @@ internal sealed partial class PersonalPlans : BaseSystem
     internal static readonly PersonalPlans Main = new();
     /// <summary>主世界活动只按日历日预约，改日长时无需重排，战斗仍使用独立秒钟。</summary>
     internal readonly DecisionSpace Space = new();
+    /// <summary>执行与重估分别排期。两类通知使用同一套有序去重、取消和换图规则。</summary>
+    private readonly DecisionSpace available = new();
     /// <summary>按稳定人物号绑定。</summary>
     private readonly Dictionary<long, PersonalPlan> records = new();
 
     /// <summary>绑定真实库存事件和换图边界。</summary>
     internal void Attach()
     {
+        Core.Pathfinding.PathRequest.ExposureFor = SettlementWatch.Route;
         InventoryLifecycle.RegisterAfterItemAdded(InventoryChanged);
         InventoryLifecycle.RegisterAfterItemAdded((inventory, item) =>
         {
@@ -241,6 +250,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         {
             plan.Reconsider = 0;
             Space.Schedule(owner.Base.id, WorldCalendar.Today);
+            Prompt(owner.Base, plan);
         }
     }
 
@@ -281,8 +291,80 @@ internal sealed partial class PersonalPlans : BaseSystem
             double until = plan.ReviewDay - WorldCalendar.Today;
             if (until > 0) days = Math.Min(days, until);
         }
-        Space.Schedule(id, WorldCalendar.Today + days);
+        // 城内普通居民每月有一次错峰复核。已被占用时不额外调用原版 AI。
+        if (owner.Base.city != null && owner.Base.asset.civ && double.IsPositiveInfinity(plan.RoutineDay))
+            plan.RoutineDay = NextRound(id, WorldCalendar.Today);
+        Space.Schedule(id, Math.Min(WorldCalendar.Today + days, plan.RoutineDay > WorldCalendar.Today ?
+            plan.RoutineDay : double.PositiveInfinity));
         return plan;
+    }
+
+    /// <summary>绝对日期避免把延迟累加到下次检查，每人每月一个相位。</summary>
+    internal static double NextRound(long actor, double today)
+    {
+        double period = WorldCalendar.ShiftDays * WorldCalendar.ShiftsPerMonth;
+        double phase = ((actor * 633) & 1023) * (period / 1024);
+        return (Math.Floor((today - phase) / period) + 1) * period + phase;
+    }
+
+    /// <summary>任务在同一班内已经开始时，不会重复取得新机会。</summary>
+    internal void Accepted(Actor actor, PersonalPlan plan)
+    {
+        double now = WorldCalendar.Today;
+        plan.Pending = false;
+        plan.AssignedUntil = now + WorldCalendar.ShiftDays;
+        plan.RoutineDay = NextRound(actor.id, now);
+        available.Remove(actor.id);
+        Space.Schedule(actor.id, plan.RoutineDay);
+    }
+
+    /// <summary>完成动作与库存变化只发通知。主线程稍后复查人、任务、危险和承诺。</summary>
+    private void Prompt(Actor actor, PersonalPlan plan)
+    {
+        double now = WorldCalendar.Today;
+        if (now < plan.AssignedUntil || !plan.Pending && !plan.Waiting(now)) return;
+        plan.Pending = true;
+        available.Schedule(actor.id, Math.Max(now, plan.Retry));
+    }
+
+    /// <summary>在实际动作边界唤醒，避免每个动作都重做完整的工作选择。</summary>
+    internal void Completed(Actor actor)
+    {
+        if (!WorkClock.Finished(actor)) return;
+        if (records.TryGetValue(actor.id, out var plan)) Prompt(actor, plan);
+        else if (actor.city != null && actor.isAdult() && actor.isSapient())
+            Space.Enroll(actor.id, WorldCalendar.Today);
+    }
+
+    /// <summary>不等待原版 make_decision。忙碌时保留意图，在安全交接点或下一次日历检查继续。</summary>
+    private void Dispatch(double today)
+    {
+        for (int i = 0; i < batch.Inputs.Length && available.Take(today, out long id); i++)
+        {
+            if (!records.TryGetValue(id, out var plan) || !plan.Pending) continue;
+            var actor = World.world.units.get(id);
+            if (actor?.data == null || !actor.isAlive() || ModClass.I.SubWorldManager?.IsAway(actor) == true)
+            {
+                plan.Pending = false;
+                continue;
+            }
+            if (today < plan.Retry || today < plan.AssignedUntil)
+            {
+                available.Schedule(id, Math.Max(plan.Retry, plan.AssignedUntil));
+                continue;
+            }
+            if (!WorkClock.Finished(actor))
+            {
+                Testing.SimulationLab.Active?.Session.Add("activity.inProgress");
+                continue;
+            }
+            plan.Pending = false;
+            if (!DailyWork.TryAppointment(actor) && plan.Waiting(today))
+            {
+                plan.Pending = true;
+                available.Schedule(id, today + WorldCalendar.ShiftDays);
+            }
+        }
     }
 
     /// <summary>每轮复用同一批缓冲，避免按人物申请任务。</summary>
@@ -314,11 +396,22 @@ internal sealed partial class PersonalPlans : BaseSystem
                 Testing.SimulationLab.Active?.Session.Add("activity.due");
             batch.Inputs[count++] = plan.Snapshot(owner);
         }
-        if (count == 0) return;
+        if (count == 0) { Dispatch(today); return; }
         bool parallel = batch.Evaluate(count, true);
         if (generation != Space.Generation) return;
         for (int i = 0; i < count; i++)
-            if (records.TryGetValue(batch.Inputs[i].Actor, out var plan)) plan.Priorities = batch.Results[i];
+        {
+            long id = batch.Inputs[i].Actor;
+            if (!records.TryGetValue(id, out var plan)) continue;
+            plan.Priorities = batch.Results[i];
+            var actor = World.world.units.get(id);
+            if (actor != null && (plan.Pending || plan.Waiting(today) || plan.Interest != null && Waiting(actor, out _)))
+            {
+                plan.Pending = true;
+                Prompt(actor, plan);
+            }
+        }
+        Dispatch(today);
         Testing.SimulationLab.Active?.Session.Add(parallel ? "ai.parallel" : "ai.local", count);
     }
 
@@ -327,6 +420,11 @@ internal sealed partial class PersonalPlans : BaseSystem
     {
         if (!records.TryGetValue(actor.id, out var plan)) return;
         plan.ReviewDay = next;
+        if (!plan.Waiting(WorldCalendar.Today))
+        {
+            plan.Pending = false;
+            available.Remove(actor.id);
+        }
         if (next > WorldCalendar.Today && !double.IsInfinity(next))
             Space.Schedule(actor.id, next);
     }
@@ -348,6 +446,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         }
         records.Remove(id);
         Space.Remove(id);
+        available.Remove(id);
         SupplyOrders.Cancel(id);
     }
 
@@ -357,6 +456,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         PopulationRegister.Clear();
         SupplyOrders.Clear();
         Space.Clear();
+        available.Clear();
         records.Clear();
     }
 }

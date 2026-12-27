@@ -254,7 +254,9 @@ internal sealed partial class SubWorldSimulation
                 if (ContinueBuilding(runtime, candidate, local)) return;
                 if (!ContinueVisit(worlds, runtime, candidate, local)) runtime.TryWithdraw(local);
             }
-            if (Distance(candidate.current_tile, point) <= 1)
+            // 批次中的原地进门也走到达队列，避免从职业选择器递归推进模拟。
+            if (Distance(candidate.current_tile, point) <= 1 &&
+                !Core.Performance.CooperativeSimulationRunner.Instance.Executing)
             {
                 if (!worlds.AdmitVisitor(runtime.InstanceId, candidate, accepted) ||
                     !worlds.TryGetVisitor(candidate.id, out _, out long local)) return false;

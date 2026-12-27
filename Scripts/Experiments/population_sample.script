@@ -19,6 +19,7 @@ Check(skipped.Length == 0, "存档跳过资料 " + string.Join(", ", skipped));
 const string key = "Cultiway.Residents.V1";
 JObject Read()
 {
+    Call("PopulationRegister", "Flush");
     city.data.get(key, out string text, "");
     return JObject.Parse(text);
 }

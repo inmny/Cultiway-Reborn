@@ -14,17 +14,21 @@ using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Autonomy;
 
-/// <summary>只在人物自然换工时仲裁。移动、付费、合作与产出继续由实际工作负责。</summary>
+/// <summary>到期和自然换工共用岗位选择。移动、付费、合作与产出继续由实际工作负责。</summary>
 internal static partial class DailyWork
 {
-    /// <summary>只在原版准备分配自由行为的时刻交接。已在进行的行为、移动与承诺不可抢占。</summary>
+    /// <summary>日历调度器在人物空闲或上项工作结束时交接。已在进行的行为、移动与承诺不可抢占。</summary>
     internal static bool TryAppointment(Actor actor)
     {
         if (actor?.data == null || !actor.isAlive() || !actor.isSapient() || !WorkClock.Finished(actor) ||
-            actor.ai.job == null || !PersonalPlans.Main.Waiting(actor, out var plan)) return false;
+            actor.ai == null || !actor.asset.has_ai_system || actor.is_unconscious || actor._has_status_possessed ||
+            !PersonalPlans.Main.Waiting(actor, out var plan) || plan.AssignedUntil > WorldCalendar.Today) return false;
         var session = Testing.SimulationLab.Active?.Session;
         session?.Add("activity.window");
-        if (actor.city == null || actor.city.isInDanger() || actor.isHungry() || actor.isBaby() ||
+        if (actor.ai.task != null) session?.Add("activity.tail");
+        if (PopulationRegister.OnErrand(actor) || Core.ActorAI.AerialActors.Owns(actor) ||
+            Core.Combat.Tactical.CombatWorldService.IsEngaged(actor) || !VillageDuties.VillageDutyService.CanChangeAssignment(actor) ||
+            actor.city == null || actor.city.isInDanger() || SettlementWatch.Read(actor.city).Mobilize || actor.isHungry() || actor.isBaby() ||
             actor.isWarrior() || actor.isCarryingResources() || actor.isInsideSomething() || actor.is_moving ||
             actor.isUsingPath() || actor.isInAir() || actor.isFighting() || actor.under_forces ||
             actor.has_attack_target || actor.isStatsDirty() || actor.timer_action > 0 ||
@@ -39,6 +43,8 @@ internal static partial class DailyWork
         }
         // 到期只取得一次提名机会。原有选择器仍检查紧急任务、研习、生产及城务。
         plan.Retry = WorldCalendar.Today + WorldCalendar.ShiftDays;
+        if (plan.RoutineDay <= WorldCalendar.Today)
+            plan.RoutineDay = PersonalPlans.NextRound(actor.id, WorldCalendar.Today);
         plan.Reconsider = 0;
         string selected = null;
         session?.Add("activity.review");
@@ -55,6 +61,7 @@ internal static partial class DailyWork
             actor.ai.setTaskBehFinished();
             session?.Add("activity.handoff");
         }
+        PersonalPlans.Main.Accepted(actor, plan);
         actor.ai.setJob(selected);
         Testing.SimulationLab.Active?.Booking(actor, selected);
         session?.Add("activity.accept");

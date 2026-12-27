@@ -2028,7 +2028,7 @@ public static partial class CombatWorldService
             AddPositionCandidate(
                 actor,
                 Content.Autonomy.SettlementWatch.Withdraw(actor)
-                    ? Content.Autonomy.SettlementWatch.SafeGround(actor, Content.Autonomy.SettlementWatch.Read(actor.city))
+                    ? Content.Autonomy.SettlementWatch.Retreat(actor)
                     : actor.city.getTile(),
                 CombatPositionRole.CityRetreat,
                 primaryEnemy,

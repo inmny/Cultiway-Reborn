@@ -84,7 +84,7 @@ def town_history(obs):
             result.update(migrants=migrants, residual=result['growth'] - both('born') + both('dead') - migrants)
         return result
     # 只有实验开启时才生成这些计数。旧样本保留缺失值，不将缺失解读成没有人协防。
-    return dict(presentYears=years, response={k: v for k, v in counts.items() if k.startswith(('watch.', 'lastAttacker.'))},
+    return dict(presentYears=years, response={k: v for k, v in counts.items() if k.startswith(('watch.', 'lastAttacker.', 'evacuation.', 'roll.'))},
                 actions={k: v for k, v in samples[-1]['values'].items() if k.startswith('actions.')},
                 first=period(samples[0], stop), later=period(stop, samples[-1]),
                 whole=period(samples[0], samples[-1]),
