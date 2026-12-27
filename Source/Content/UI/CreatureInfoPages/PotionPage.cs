@@ -14,7 +14,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private long identity;
     private Text summary;
     private Button choose, grant, brew, deposit;
-    /// <summary>个人、已学招式和共享世界总览。</summary>
+    /// <summary>个人、已学招式、共享世界总览和本阶扮演。</summary>
     private int tab, offset;
     /// <summary>已锁定高阶身份的按钮只触发一次相应操作。</summary>
     private bool rite;
@@ -36,9 +36,10 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         view.summary = UiElements.CreateText(root.transform, "Summary", "", 240, 100, 8, TextAnchor.UpperLeft);
         var metrics = UiTheme.Current.Metrics;
         var pages = UiLayout.Create(root.transform, "Tabs", true, 240, metrics.ControlMedium, metrics.SpacingMd);
-        UiElements.CreateButton(pages.transform, "Personal", T("Personal"), 64, metrics.ControlMedium, () => view.Open(0));
-        UiElements.CreateButton(pages.transform, "Skills", T("Skills"), 64, metrics.ControlMedium, () => view.Open(1));
-        UiElements.CreateButton(pages.transform, "Atlas", T("Atlas"), 88, metrics.ControlMedium, () => view.Open(2));
+        UiElements.CreateButton(pages.transform, "Personal", T("Personal"), 48, metrics.ControlMedium, () => view.Open(0));
+        UiElements.CreateButton(pages.transform, "Acting", T("Acting"), 48, metrics.ControlMedium, () => view.Open(3));
+        UiElements.CreateButton(pages.transform, "Skills", T("Skills"), 48, metrics.ControlMedium, () => view.Open(1));
+        UiElements.CreateButton(pages.transform, "Atlas", T("Atlas"), 68, metrics.ControlMedium, () => view.Open(2));
         var row = UiLayout.Create(root.transform, "Supplies", true, 240, metrics.ControlMedium, metrics.SpacingMd);
         view.choose = UiElements.CreateButton(row.transform, "Path", "", 116, metrics.ControlMedium, view.Cycle);
         view.deposit = UiElements.CreateIconTextButton(row.transform, "Deposit", PotionDropRenderSystem.Crystal,
@@ -142,7 +143,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             string skill = selected.ToString() + p.Rank;
             if (p.Pillar) text += "  " + T(selected + ".Pillar");
             if (!p.Divine) text += "\n" + string.Format(T("Role"), T(skill),
-                p.Day == (int)Cultiway.Core.WorldCalendar.Today ? p.Actions : 0, p.Rank >= 7 ? 20 : p.Rank >= 4 ? 10 : 5);
+                p.Day == (int)Cultiway.Core.WorldCalendar.Today ? p.Actions : 0, p.ActionGain);
             text += "\n" + T(skill + ".Help");
             if (p.Reserve.Count > 0) text += "\n" + string.Format(T("Reserve"), string.Join("、", p.Reserve.ConvertAll(i => i.Key % 10)));
             if (rite)
@@ -191,9 +192,26 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
                             (p == null ? "" : "  (" + PotionAbilities.Cost(p, r) + ")") + "\n" + T(key + ".Help");
                 }
             }
-            else text = Atlas(book);
+            else text = tab == 3 ? Acting(actor, p) : Atlas(book);
         }
         summary.text = text;
+    }
+
+    /// <summary>展示本阶扮演和最近一次结算，不触发选人、派工或模拟。</summary>
+    private static string Acting(Actor actor, Drinker p)
+    {
+        if (p == null) return T("ActFirst");
+        if (p.Divine) return T("ActDivine");
+        string key = p.Path.ToString() + p.Rank;
+        var role = PotionActing.Role(p);
+        int today = (int)Cultiway.Core.WorldCalendar.Today;
+        string last = p.LastGain == 0 ? T("ActUnknown") :
+            string.Format(T("ActLast"), T("Gain." + p.LastSource), p.LastGain);
+        return string.Format(T("ActTitle"), T(key + ".Name"), p.Digestion, today == p.Day ? p.Actions : 0, Drinker.DailyLimit) +
+               "\n" + string.Format(T("ActSkill"), T(key), p.ActionGain) + "\n" + T(key + ".Help") +
+               "\n" + T(p.Path == Pathway.Chaos && p.Rank == 5 ? "Do.Gardener" : "Do." + role) +
+               "\n" + string.Format(T("ActNatural"), p.NaturalDays, p.NaturalGain) +
+               "\n" + last + "\n" + T("Act." + PotionActing.Status(actor, p));
     }
 
     /// <summary>总览只在打开时查看六件唯一性的归属，不按帧遍历全世界人口。</summary>

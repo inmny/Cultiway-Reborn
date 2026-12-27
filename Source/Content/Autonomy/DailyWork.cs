@@ -66,6 +66,12 @@ internal static partial class DailyWork
             session?.Record("job." + job, actor.id);
             return;
         }
+        if (ExternalPotions.PotionActing.Select(actor))
+        {
+            job = ActorJobs.PotionActing.id;
+            session?.Record("job." + job, actor.id);
+            return;
+        }
         if (ExternalPotions.PotionSearch.Select(actor))
         {
             job = ActorJobs.PotionSearch.id;

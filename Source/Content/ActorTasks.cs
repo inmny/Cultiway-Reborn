@@ -15,6 +15,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor PotionSearch { get; private set; }
     /// <summary>偷盗者短途潜入敌村，得手后返回。</summary>
     public static BehaviourTaskActor PotionHeist { get; private set; }
+    /// <summary>换工时就近完成本阶扮演。</summary>
+    public static BehaviourTaskActor PotionActing { get; private set; }
     /// <summary>主动服药、运功和处置余药。</summary>
     public static BehaviourTaskActor Medicine { get; private set; }
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
@@ -111,6 +113,11 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         PotionHeist.addBeh(new ExternalPotions.PotionHeist.Step(true));
         PotionHeist.addBeh(new BehGoToTileTarget());
         PotionHeist.setIcon("cultiway/icons/skills/haste_blessing");
+        PotionActing.addBeh(new ExternalPotions.PotionActing.Step(false));
+        PotionActing.addBeh(new BehGoToTileTarget());
+        PotionActing.addBeh(new BehRandomWait(.5f, 1.2f, true));
+        PotionActing.addBeh(new ExternalPotions.PotionActing.Step(true));
+        PotionActing.setIcon("cultiway/icons/iconElixirCauldron");
 
         Medicine.addBeh(new Crafting.UseMedicine());
         Medicine.setIcon("cultiway/icons/iconElixirCauldron");

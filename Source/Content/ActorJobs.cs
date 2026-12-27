@@ -40,6 +40,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob PotionSearch { get; private set; }
     /// <summary>偷盗者短途潜入敌村，得手后返回。</summary>
     public static ActorJob PotionHeist { get; private set; }
+    /// <summary>换工时就近完成本阶扮演。</summary>
+    public static ActorJob PotionActing { get; private set; }
     public static ActorJob HerbCollector { get; private set; }
     public static ActorJob ElixirCrafter { get; private set; }
     public static ActorJob ElixirFinder { get; private set; }
@@ -163,6 +165,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         PotionSearch.addTask(ActorTasks.EndJob.id);
         PotionHeist.addTask(ActorTasks.PotionHeist.id);
         PotionHeist.addTask(ActorTasks.EndJob.id);
+        PotionActing.addTask(ActorTasks.PotionActing.id);
+        PotionActing.addTask(ActorTasks.EndJob.id);
 
         HerbCollector.addTask(ActorTasks.RandomMove.id);
         HerbCollector.addTask(ActorTasks.LookForHerbs.id);

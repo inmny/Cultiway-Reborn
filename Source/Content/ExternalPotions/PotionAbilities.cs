@@ -141,6 +141,14 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         return true;
     }
 
+    /// <summary>抵达工作地时沿用本人当前技能的射程、灵性、冷却和消化规则。</summary>
+    internal static bool WorkAt(Actor actor, Drinker p, ActiveAbilityTarget target)
+    {
+        var caster = actor.GetExtend();
+        var handle = new ActiveAbilityHandle(Provider, caster.E, p.Path.ToString() + p.Rank);
+        return Friendly(handle.EntryId) && ActiveAbilityService.TryUse(caster, handle, target, ActiveAbilityUseOrigin.Autonomous);
+    }
+
     /// <summary>就近先救人再催生，目标无效时继续寻找。仅在主世界轮到本人时查询。</summary>
     internal static void Work(Actor actor, Drinker p)
     {

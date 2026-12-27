@@ -17,12 +17,11 @@ internal static class PotionHeist
     internal static bool Select(Actor actor)
     {
         var p = PotionWorld.Get(actor);
-        if (p == null || p.Path != Pathway.Beast || p.Rank != 9 || p.Digestion == 100 ||
-            p.Day == (int)WorldCalendar.Today && p.Actions >= 3 || actor.isWarrior() ||
-            actor.city?.isAlive() != true || actor.kingdom == null || actor.city.isInDanger() ||
-            actor.isBaby() || !PotionWorld.Present(actor) || !PotionWorld.AvailableForWork(actor) ||
-            actor.current_tile.zone.city != actor.city || !Randy.randomChance(.25f) ||
-            !Cultiway.Const.GeneralSettings.EnableSkillSystems) return false;
+        if (p == null || p.Path != Pathway.Beast || p.Rank != 9 || p.RetryAt > PotionWorld.Now ||
+            actor.kingdom == null || PotionActing.Block(actor, p, (int)WorldCalendar.Today) != null ||
+            !Randy.randomChance(.65f)) return false;
+        p.RetryAt = PotionWorld.Now + 6;
+        p.Waiting = "MissingTheft";
         var sight = SightSystem.For(actor.kingdom);
         int budget = 96;
         foreach (var other in CombatTargeting.CandidateChunks(actor.current_position, 18))
@@ -31,6 +30,7 @@ internal static class PotionHeist
             if (!Eligible(actor, other) || !sight.Visible.Contains(other.current_tile.zone.id) ||
                 actor.current_tile.distanceTo(other.current_tile) > 18 ||
                 !actor.current_tile.isSameIsland(other.current_tile)) continue;
+            p.Waiting = null;
             Plans[actor.id] = (other.id, actor.current_tile.tile_id, PotionWorld.Now + 35);
             return true;
         }
@@ -68,7 +68,8 @@ internal static class PotionHeist
             }
             if (Eligible(a, t) && a.current_tile.distanceTo(t.current_tile) <= 1.5f && PotionForms.Steal(a, t))
             {
-                p.Performed(9, (int)WorldCalendar.Today);
+                p.DutyDay = (int)WorldCalendar.Today;
+                p.Performed(9, p.DutyDay, DigestionSource.Theft);
                 PotionForms.Wear(p, "rat", 6);
                 p.HiddenUntil = PotionWorld.Now + 3;
                 a.addStatusEffect("caffeinated", 4);

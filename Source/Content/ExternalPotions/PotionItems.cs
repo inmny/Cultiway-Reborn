@@ -108,8 +108,7 @@ internal sealed partial class PotionLedger
         if (rank == 9 && Packs.TryGetValue(id, out var others))
             foreach (var item in others) item.Pending = false;
         person.Traits.Add(bottle.Serial);
-        person.Digestion = 0;
-        person.Actions = 0;
+        person.BeginDigestion();
         return true;
     }
 

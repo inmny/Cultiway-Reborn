@@ -26,12 +26,30 @@ internal static class PotionWorld
     internal static void Initialize()
     {
         var saves = ModClass.I.WorldSaves;
-        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 4,
-            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices() }) { BeforeActors = true });
+        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 5,
+            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion() }) { BeforeActors = true });
         saves.WorldRestored += PotionSources.Restore;
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
+    }
+
+    /// <summary>旧档保留进度，不把存档此前经过的年份算成消化时间。</summary>
+    private sealed class AddDigestion : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 4;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data)
+        {
+            if (data["People"] is JObject people)
+                foreach (var pair in people.Properties())
+                {
+                    pair.Value[nameof(Drinker.AdaptedDay)] = -1;
+                    pair.Value[nameof(Drinker.DutyDay)] = -1;
+                }
+            return data;
+        }
     }
 
     /// <summary>旧人物均从九起步，没有预留特性和仪式投入。</summary>
@@ -159,6 +177,7 @@ internal static class PotionWorld
         }
         else if (!gift && bottle.Keep) return false;
         if (!Book.Drink(actor.id, city, path, rank, Now)) return false;
+        Get(actor).Adapt((int)WorldCalendar.Today);
         Track(actor.id);
         actor.setStatsDirty();
         if (rank == 1) Book.Manifest(actor.id, path);
@@ -173,7 +192,8 @@ internal static class PotionWorld
     internal static void Farm(Actor actor, string harvest = null)
     {
         var p = Get(actor);
-        if (p?.Path == Pathway.Life) p.Performed(9, (int)WorldCalendar.Today);
+        if (p != null && (p.Path == Pathway.Life && p.Rank == 9 || p.Path == Pathway.Chaos && p.Rank == 5))
+            p.Performed(p.Rank, (int)WorldCalendar.Today, DigestionSource.Farm);
         if (harvest != null) Gather(actor, harvest);
     }
 
@@ -242,7 +262,10 @@ internal static class PotionWorld
         }
         PotionSearch.PickUpNearby();
         PotionAffinity.Visit();
-        int count = Math.Min(16, roster.Count);
+        // 普通规模下约六秒轮到一遍。超大名册仍限制每秒工作量，轮到时补算经过的日数。
+        int count = Math.Min(roster.Count, Math.Min(64, Math.Max(16, (roster.Count + 5) / 6)));
+        if (count == 0) return;
+        int today = (int)WorldCalendar.Today;
         for (int i = 0; i < count; i++)
         {
             long id = roster.Dequeue();
@@ -260,7 +283,9 @@ internal static class PotionWorld
             }
             Track(id);
             Actor actor = World.world.units.get(id);
-            if (!Present(actor) || actor.isBaby()) continue;
+            if (actor == null || actor.isRekt() || !actor.isAlive() || actor.isBaby()) continue;
+            p.Adapt(today);
+            if (!Present(actor)) continue;
             if (p.Rank <= 6) PotionRites.Tick(actor, p);
             bool advance = p.Digestion == 100 && p.Rank > PotionLedger.Last;
             if (!advance && (!NeedsWork(p) || p.Next > Now)) continue;

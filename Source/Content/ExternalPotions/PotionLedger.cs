@@ -35,16 +35,6 @@ internal sealed partial class Drinker
     /// <summary>每次晋升增加灵性上限。</summary>
     public int Capacity => 100 + (9 - Rank) * 20;
 
-    /// <summary>只结算当前序列实际达成的行为，每日最多三次。</summary>
-    internal void Performed(int rank, int day)
-    {
-        if (rank != Rank || Digestion >= 100) return;
-        if (day != Day) { Actions = 0; Day = day; }
-        if (Actions >= 3) return;
-        Actions++;
-        Digestion = Math.Min(100, Digestion + (rank >= 7 ? 20 : rank >= 4 ? 10 : 5));
-    }
-
     /// <summary>按经过的模拟时间恢复，查看面板不写入人物。</summary>
     internal double Balance(double now) => Math.Min(Capacity, Spirit + Math.Max(0, now - Updated) * 2);
 
@@ -197,7 +187,8 @@ internal sealed partial class PotionLedger
             var p = pair.Value;
             if (pair.Key <= 0 || p?.Traits == null || p.Rank < 0 || p.Rank > 9 || p.First < 2 || p.First > 9 || p.Traits.Count == 0 || p.Traits.Count > p.First || (uint)p.Path > 5 ||
                 p.Digestion < 0 || p.Digestion > 100 || !(p.Spirit >= 0 && p.Spirit <= p.Capacity) ||
-                p.Actions < 0 || p.Actions > 3 || p.Ready == null)
+                p.Actions < 0 || p.Actions > Drinker.DailyLimit || p.Ready == null || p.AdaptedDay < -1 || p.DutyDay < -1 ||
+                (uint)p.LastSource > (uint)DigestionSource.Patrol || p.LastGain is < 0 or > 100)
                 throw new InvalidDataException("魔药人物记录异常");
             if (!(p.Updated >= 0 && p.Updated < double.MaxValue && p.Next >= 0 && p.Next < double.MaxValue))
                 throw new InvalidDataException("魔药计时异常");
