@@ -164,13 +164,13 @@ internal sealed partial class SubWorldSimulation
             float distance = Vector2.Distance(from, goal);
             if (distance < 1.3f || plan.ClosingForStrike && plan.PositioningProfile is { } strike &&
                 Vector2.Distance(from, target.Foot) <= strike.MaxRange && fields.CostAt(p.Actor, from) <= 0) return false;
-            if (distance >= 5.2f && scene.Time >= p.Mind.NextFlightAt && CombatFlight.Eligible(p.Actor))
+            if (distance >= 5.2f && p.Body.Ride.Companion == 0 && scene.Time >= p.Mind.NextFlightAt && CombatFlight.Eligible(p.Actor))
             {
                 var delta = Vector2.ClampMagnitude(goal - from, 11f);
                 if (CombatTravel.Open(scene, from, from + delta, StepKind.Wind) &&
-                    WakanResourceService.TrySpend(p.Actor.GetExtend(), CombatFlight.Cost(delta.magnitude)))
+                    CombatFlight.BeginLift(p.Actor, delta.magnitude) is { } power)
                 {
-                    p.Flight = new Flight(from, from + delta, scene.Time, plan);
+                    p.Flight = new Flight(from, from + delta, scene.Time, plan, power);
                     space.CancelTask(p.Local);
                     p.Mind.NextFlightAt = scene.Time + 3.5;
                     p.Mind.NextFootworkAt = scene.Time + .85;
@@ -203,11 +203,12 @@ internal sealed partial class SubWorldSimulation
         }
 
         /// <summary>当地时钟上的一段掠行，途中只在首次越过出手点时尝试一次移动施法。</summary>
-        private sealed class Flight(Vector2 start, Vector2 goal, double at, CombatPlan plan)
+        private sealed class Flight(Vector2 start, Vector2 goal, double at, CombatPlan plan, CombatFlight.Lift lift)
         {
             internal readonly Vector2 From = start, To = goal;
             internal double Start = at;
-            internal readonly float Duration = CombatFlight.Duration(Vector2.Distance(start, goal));
+            internal readonly CombatFlight.Lift Lift = lift;
+            internal float Duration => Lift.Seconds;
             internal readonly CombatPlan Plan = plan;
             internal bool Tried;
         }
@@ -219,11 +220,12 @@ internal sealed partial class SubWorldSimulation
             var body = p.Body;
             if (scene.FrozenAt(body)) { flight.Start += space.Clock.Profile.fixed_step; return true; }
             float t = Mathf.Clamp01((float)(scene.Time - flight.Start) / flight.Duration);
-            Vector3 next = CombatFlight.Sample(flight.From, flight.To, t, flight.Duration);
+            Vector3 next = flight.Lift.Point(p.Actor, flight.From, flight.To, t, body.Opponent is { } foe ? (Vector2)foe.Foot : null);
             if (TargetOf(p.Local) is not { } target || body.Allied(target) || body.Forced ||
                 CombatControl.BlocksMovement(p.Actor) || !CombatTravel.Open(scene, body.Foot, next, StepKind.Wind))
             {
                 p.Flight = null;
+                if (flight.Lift.Wings) VigorArt.Land(p.Actor);
                 if (!body.Forced) body.Move((Vector2)body.Foot);
                 return false;
             }

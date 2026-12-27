@@ -1,0 +1,32 @@
+    //__LAB__
+    // 两段传承演示都通过后，从各自的正式存档取一篇新作，不直接写入笔记。
+    foreach(bool martial in new[]{false,true})
+    {
+        await Load(Path.Combine(@"__FOLDER__",martial?"proof-succession":"proof-theory"));
+        var live=World.world;
+        var author=live.units.getSimpleList().First(a=>a.isAlive()&&a.getName()==(martial?"疏影":"知遥"));
+        var person=author.GetExtend();
+        var type=martial?"Routine":"Theory";
+        var chapters=((IEnumerable)Invoke("Knowledge.Scholarship","Sources",person)).Cast<object>();
+        var version=((IList)Read(Notes(author,martial),"Methods")).Cast<object>().Last(m=>Read(m,"Parent")!=null);
+        string expected=(string)Invoke("Knowledge.Scholarship","Caption",version,martial);
+        var page=chapters.First(x=>(string)Read(x,"Kind")==type && (string)Read(x,"Title")==expected);
+        var city=live.cities.list.First(c=>c.isAlive()&&c.hasBookSlots()&&c.units.Count>=2);
+        var pair=city.units.Where(a=>a.isAlive()&&!a.isBaby()&&a.kingdom==city.kingdom)
+            .OrderByDescending(a=>a.hasLanguage()&&a.hasCulture()).Take(2).ToArray();
+        var writer=pair[0];var pupil=pair[1];
+        pupil.setLanguage(writer.language);
+        foreach(var p in pair){p.setCurrentTilePosition(city.getTile()); Rank(p,martial?-1:6,martial?6:-1);}
+        var mode=Enum.Parse(Kind("Knowledge.Lesson"),"Reading");
+        Check((bool)Invoke("Knowledge.Scholarship","Receive",writer.GetExtend(),page,null,mode),"抄写");
+        var pages=Array.CreateInstance(page.GetType(),1);pages.SetValue(page,0);
+        var shelves=((IEnumerable)Invoke("Sects.SectScriptureContributionPlanner","Shelves",writer)).Cast<object>();
+        var shelf=shelves.First(x=>(string)Read(x,"Id")=="city:"+city.id);
+        string title=(string)Read(page,"Title");
+        Check((bool)Invoke("ScriptureWritingService","Store",writer,shelf,pages,title,null,null),"入藏");
+        var book=city.getBooks().Select(id=>live.books.get(id)).First(b=>b.data.name==title);
+        Check((int)Invoke("Knowledge.Scholarship","Study",pupil,book)==1,"读书");
+        Check((int)Invoke("Knowledge.Scholarship","Study",pupil,book)==0,"重复读书");
+        Check(Read(Notes(pupil,martial),"School")==null && ((IList)Read(Notes(pupil,martial),"Recent")).Count==0,"读书后继承了战果");
+        Mark(title,"读档、入藏、研读、重复阅读、独立证据");
+    }

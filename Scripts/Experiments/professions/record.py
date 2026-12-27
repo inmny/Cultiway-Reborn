@@ -13,6 +13,9 @@ def record(output, name):
     template, _, setup = name.partition('-')
     animal, _, equipment = setup.partition('-')
     action = read(here / (template + '.script'))
+    if '//__LAB__' in action:
+        lab=read(here/'lab.script').rstrip()
+        action=action.replace('    //__LAB__',lab)
     if '//__ENTRANCE__' in action:
         animal = animal or 'ox'
         action = action.replace('    //__ENTRANCE__',read(here / 'entrance.script').rstrip())

@@ -48,9 +48,10 @@ internal sealed class Domains : BaseSystem
             strength = 1 + (mage.level - 6) * .35f;
             return SkillCastResources.Mana.id;
         }
-        if (actor.TryGetComponent(out Knight k) && k.level >= 8 && k.confidence >= 2 && !k.oath.Broken)
+        if (actor.TryGetComponent(out Knight k) && k.level >= 5 && k.confidence >= 2 && k.oath.Faithful)
         {
-            strength = k.oath.Strength + .4f * (k.level - 7);
+            strength = k.level < 8 ? .7f + k.breath.Guard * .22f :
+                k.oath.Strength + .4f * (k.level - 7);
             return SkillCastResources.Vigor.id;
         }
         return null;
@@ -168,7 +169,7 @@ internal sealed class Domains : BaseSystem
                 else
                 {
                     bool surround = resource == SkillCastResources.Mana.id;
-                    field.Count = surround ? 4 : 2;
+                    field.Count = surround ? 4 : scale < 1 ? 1 : 2;
                     field.Layout = surround ? SpellLayout.Ring : SpellLayout.Line;
                     field.Spacing = surround ? 1.8f : 3.2f;
                     field.Size *= scale / Mathf.Sqrt(field.Count);
@@ -186,6 +187,7 @@ internal sealed class Domains : BaseSystem
                     WorldSpellCast.Project(spell.Id, field, actor, from, order, spell.Id, Present);
                 if (cast == null) return false;
                 bill.Commit();
+                if (resource == SkillCastResources.Vigor.id) VigorArt.Show(actor, Vigor.Use.Screen, .76f, Mathf.Sign(heading.x));
                 int paid = 0;
                 cast.Sustain = age =>
                 {

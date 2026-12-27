@@ -32,8 +32,11 @@ internal static class MagicSpellImprovementPlanner
         var use = actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(source);
         bool inaccurate = use.TotalCastCount >= 3 && use.Effective * 2 < use.TotalCastCount;
         // 经常落空时先尝试覆盖范围较大的合法结构，再比较代价。
+        var notes = actor.GetCultisys<Magic>().research;
         foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
-            .OrderByDescending(candidate => inaccurate ? candidate.Spell.Recipe.Radius : 0f)
+            .Take(32)
+            .OrderByDescending(candidate => notes?.Rank(Lineage.Operation(candidate.Spell.Design, candidate.Spell.Recipe), sourceId) ?? 0)
+            .ThenByDescending(candidate => inaccurate ? candidate.Spell.Recipe.Radius : 0f)
             .ThenByDescending(candidate => RefinesExisting(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
         {
             if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||

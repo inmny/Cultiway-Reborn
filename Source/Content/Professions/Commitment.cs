@@ -2,6 +2,8 @@ using System;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using UnityEngine;
+using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content;
@@ -18,13 +20,86 @@ public struct Commitment
     public Duty Breach;
     /// <summary>上次公正裁决的对象。同一对象连击只记一次。</summary>
     public long Judged;
+    /// <summary>仍需弥补的直接伤害。每名伤者只登记一项，重复伤害不刷意志。</summary>
+    public long[] Injured;
+    /// <summary>受害者身故后，向原属国的伤者施救仍可承担责任。</summary>
+    public long[] InjuredRealms;
+    /// <summary>已偿还和已重立次数。训练不能抹掉伤者。</summary>
+    public int Restored, Renewals;
+    /// <summary>主动反复伤害不同对象才走入堕落，失误或受到控制不记。</summary>
+    internal readonly bool Fallen => Injured?.Length >= 2;
+    internal readonly bool Faithful => !Broken && !(Injured?.Length > 0);
+    internal readonly bool Upholds(Duty duty) => Faithful && (Promise & duty) != 0;
 
+    /// <summary>同一世界、实际相邻、脱离交战后才可支付赔偿。</summary>
+    internal static bool Settle(ActorExtend owner)
+    {
+        if (!owner.HasCultisys<Knight>() || owner.Base is not { } actor || !actor.isAlive() ||
+            actor.has_attack_target || CombatControl.Incapacitated(actor) || !actor.hasEnoughMoney(10)) return false;
+        ref var oath = ref owner.GetCultisys<Knight>().oath;
+        if (oath.Injured == null) return false;
+        var worlds = ModClass.I.SubWorldManager;
+        foreach (long id in oath.Injured)
+        {
+            var victim = World.world.units.get(id);
+            if (victim?.data == null || !victim.isAlive() || victim.money > 99989 || victim.has_attack_target) continue;
+            bool local = worlds.Locate(actor, out var place, out var a);
+            if (place?.Combat?.Scene?.FindPerson(actor.id)?.Opponent != null ||
+                place?.Combat?.Scene?.FindPerson(id)?.Opponent != null) continue;
+            if (local != worlds.Locate(victim, out var other, out var b) || place != other ||
+                (local ? (a-b).sqrMagnitude : (actor.current_position-victim.current_position).sqrMagnitude) > 9) continue;
+            int old = actor.money;
+            actor.spendMoney(10);
+            int paid = old - actor.money;
+            if (paid <= 0) return false;
+            victim.addMoney(paid);
+            oath.Amend(id);
+            VigorArt.Show(actor, Vigor.Use.Restore, .9f);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>实际治疗、归还财物只处理一次，既有罪责全部弥补后才能重新获得守誓加持。</summary>
+    internal void Amend(long id)
+    {
+        if (Injured == null) return;
+        int index = Array.IndexOf(Injured, id);
+        if (index < 0 && InjuredRealms != null && World.world.units.get(id)?.kingdom is { } nation)
+        {
+            for (int i = 0; i < Injured.Length; i++)
+                if (InjuredRealms[i] == nation.id && World.world.units.get(Injured[i])?.isAlive() != true)
+                {
+                    index = i;
+                    break;
+                }
+        }
+        if (index < 0) return;
+        Array.Copy(Injured, index + 1, Injured, index, Injured.Length - index - 1);
+        if (InjuredRealms != null)
+            Array.Copy(InjuredRealms, index + 1, InjuredRealms, index, Injured.Length - index - 1);
+        Array.Resize(ref Injured, Injured.Length - 1);
+        Array.Resize(ref InjuredRealms, Injured.Length);
+        Restored++;
+    }
+
+    /// <summary>按独立受害者记录近期责任，长期只留有限未结项。</summary>
+    private void Harm(long id, long realm)
+    {
+        Injured ??= [];
+        if (Array.IndexOf(Injured, id) >= 0 || Injured.Length >= 8) return;
+        Array.Resize(ref Injured, Injured.Length + 1);
+        Injured[Injured.Length - 1] = id;
+        Array.Resize(ref InjuredRealms, Injured.Length);
+        InjuredRealms[Injured.Length - 1] = realm;
+    }
 
     /// <summary>从服役对象、受击和个人打法形成承诺。破誓后至少再完成六次训练。</summary>
     internal void Train(ActorExtend owner, in Knight knight)
     {
         if (knight.level < 4 || owner.Base.kingdom is not { } nation) return;
         if (Broken && ++Reparation < 6 || !Broken && Promise != Duty.None) return;
+        if (Broken) Renewals++;
         Realm = nation.id;
         Promise = Duty.Loyalty | Duty.Honor | Duty.Justice | (knight.breath.Guard >= .4f ? Duty.Protect : Duty.Courage);
         if (Adversary > 0) Promise |= Duty.Avenge;
@@ -37,11 +112,11 @@ public struct Commitment
 
     internal void Witness(Duty deed)
     {
-        if (!Broken && (Promise & deed) != 0) Resolve = Math.Min(12, Resolve + 1);
+        if (Faithful && (Promise & deed) != 0) Resolve = Math.Min(12, Resolve + 1);
     }
 
     /// <summary>只认有明确目标的主动出击。两界分别从实际交战关系取目标，不使用访客停放位置。</summary>
-    private static bool Directed(Actor attacker, Actor victim)
+    internal static bool Directed(Actor attacker, Actor victim)
     {
         if (attacker.hasTrait("madness") || attacker.is_unconscious || CombatControl.Incapacitated(attacker)) return false;
         var worlds = ModClass.I.SubWorldManager;
@@ -58,8 +133,12 @@ public struct Commitment
         if (attacker?.data == null || victim?.data == null || !Directed(attacker, victim)) return;
         bool helpless = victim.is_unconscious || CombatControl.Incapacitated(victim);
         bool opposed = Directed(victim, attacker);
+        var worlds = ModClass.I.SubWorldManager;
+        bool engaged = worlds.Locate(victim, out var scene, out _)
+            ? scene.Combat?.Scene?.FindPerson(victim.id)?.Opponent != null
+            : victim.has_attack_target;
         bool innocent = !opposed && victim.isSapient() && !victim.isWarrior() && !victim.hasWeapon() &&
-            !victim.has_attack_target && !ModClass.I.SubWorldManager.IsAway(victim);
+            !engaged;
         double now = WorldCalendar.Today;
         if (innocent && victim.kingdom is { } country)
         {
@@ -68,7 +147,7 @@ public struct Commitment
         }
         if (!source.HasCultisys<Knight>()) return;
         ref var oath = ref source.GetCultisys<Knight>().oath;
-        if (oath.Broken || oath.Promise == Duty.None) return;
+        if (oath.Promise == Duty.None) return;
         victim.data.get("cw.harmed.realm", out long realm, 0);
         victim.data.get("cw.harmed.through", out long through, -1);
         bool liable = realm == oath.Realm && through >= now;
@@ -80,6 +159,8 @@ public struct Commitment
         if ((oath.Promise & violated) != 0)
         {
             oath.Breach = oath.Promise & violated;
+            oath.Harm(victim.id, victim.kingdom?.id ?? 0);
+            oath.Reparation = 0;
             oath.Broken = true;
             oath.Resolve = 0;
             return;
@@ -93,7 +174,7 @@ public struct Commitment
         if (liable) victim.data.set("cw.harmed.through", -1L);
     }
 
-    internal readonly float Strength => Broken ? .85f : 1 + Resolve * .015f;
+    internal readonly float Strength => !Faithful ? .85f : 1 + Resolve * .015f;
 }
 
 /// <summary>核心取自真实见效的模型和反复奏效的兵器招式。替换模型后仍沿用同族研究。</summary>

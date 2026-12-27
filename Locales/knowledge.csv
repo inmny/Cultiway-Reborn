@@ -188,3 +188,27 @@ Cultiway.Book.Intro.Root.earth,土,earth
 Cultiway.Book.Intro.Root.yin,阴,yin
 Cultiway.Book.Intro.Root.yang,阳,yang
 Cultiway.Book.Intro.Root.chaos,混沌,chaos
+Cultiway.Book.Routine,战技套路,Technique sequence
+Cultiway.Book.Theory,魔法原理,Magical principle
+Cultiway.Book.TheorySchool,魔法学派,School of magic
+Cultiway.Book.RoutineSchool,师承流派,Martial lineage
+Cultiway.Book.TheoryTitle,{0}·{1}论,{0} · {1}
+Cultiway.Book.RoutineTitle,{0}接{1},{0} into {1}
+Cultiway.Book.RoutineDetail,前招{0}奏效后接{1}。后招见效{2}/{3}次，需斗气{4}。需另习招式并备齐兵器。,Follow a successful {0} with {1}. Effective {2}/{3}. Costs {4} vigor. Learn the moves and equip a suitable weapon first.
+Cultiway.Book.TheoryDetail,{0}施展{1}，原作见效{2}/{3}次。改用{4}后见效{5}/{6}次，耗能{8}→{7}，准备{9}→{10}毫秒。异地仍需复验。,In {0} tests of {1} the original worked {2}/{3} times. With {4} it worked {5}/{6} times with cost {8}→{7} and preparation {9}→{10} ms. Retest under new conditions.
+Cultiway.Book.Derived,由前人所传的{0}改出。, Adapted from {0}.
+Cultiway.Book.LostWork,佚作,Lost work
+Cultiway.Book.Evidence,近期实证,Recent trials
+Cultiway.Book.Results,{0} · 见效 {1}/{2} · 耗能 {3},{0} · Effective {1}/{2} · Cost {3}
+Cultiway.Book.Operation.Tempo,缩短蓄势,Quick preparation
+Cultiway.Book.Operation.Pulse,分波,Successive waves
+Cultiway.Book.Operation.Spread,并发,Simultaneous release
+Cultiway.Book.Operation.Area,覆域,Coverage
+Cultiway.Book.Operation.Infusion,附性,Infusion
+Cultiway.Book.Operation.Focus,聚束,Focus
+Cultiway.Book.Operation.Relay,接续,Follow through
+Cultiway.Book.Operation.Assembly,混编,Mixed formations
+Cultiway.Book.Band.0,近地短距,Near dry ground
+Cultiway.Book.Band.1,陆上远距,Distant dry ground
+Cultiway.Book.Band.2,水面短距,Near water
+Cultiway.Book.Band.3,水面远距,Distant water

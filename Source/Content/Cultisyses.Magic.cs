@@ -68,6 +68,7 @@ public partial class Cultisyses
     {
         ref var magic = ref actor.GetCultisys<Magic>();
         Society.Academy.Describe(actor, lines);
+        Knowledge.Scholarship.Describe(actor.GetCultisys<Magic>().research, false, lines);
         Society.Vocation(actor, lines);
         if (magic.level < Magic.MaxUnlockedLevel)
             lines.Add(new CultisysDisplayLine("Cultiway.Check.Practice",

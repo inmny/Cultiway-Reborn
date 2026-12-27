@@ -219,6 +219,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>借用基础术的载体可以接收本次投射的真实结果和退场通知。</summary>
     internal bool IsReaction;
     internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
+    /// <summary>区分准备中断与真实离手后的落空。</summary>
+    internal bool ReleasedForStudy;
     internal Action OnEnded { get; set; }
     /// <summary>需要持续供能的来源按本场经过时间付费。</summary>
     internal Func<float, bool> Sustain;

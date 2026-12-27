@@ -1,0 +1,52 @@
+    //__LAB__
+    var master=Fighter("行云",83,42,9);
+    var foe=Foe(85);
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    centre=new Vector2(84.5f,43);lens=2.95f;
+    async Task Drill(Actor a,string finish)
+    {
+        for(int i=0;i<6;i++)
+        {
+            Config.setWorldSpeed(i==2?"x1":"x5",false);
+            await Strike(a,foe,KnightTechniques.CommittedStrike.id,2.45);
+            await Strike(a,foe,finish,3.4);
+            if(i>=2 && ((IList)Read(Notes(a,true),"Recent")).Cast<object>().Any(row=>
+                (string)Read(row,"Work")==finish && (int)Read(row,"Hits")>=3))break;
+        }
+    }
+    try
+    {
+        ControllableUnit.setControllableCreature(master);
+        await Still(.4);Begin();
+        Mark("创招","预置九级剑士 · 指定重击接穿身斩，第三轮原速，其余五倍速");
+        await Drill(master,KnightTechniques.SwordCrosscut.id);
+        Check(((IList)Read(Notes(master,true),"Methods")).Count>0,Facts(master,true));
+        var page=Page(master,"Routine");
+        Mark("成谱","《"+Read(page,"Title")+"》 · 已验证三次接招见效");
+        await Still(1.6);
+        ControllableUnit.clear(false);
+        var student=Fighter("疏影",82,44,8);
+        student.setKingdom(master.kingdom);
+        Reset(student,83,44);Reset(master,82);
+        Recruit(master,student,"Knight");
+        Teach(master,student,page);
+        Check(Read(Notes(student,true),"School")==null,"未练成");
+        Mark("传授战谱","传授接招方法 · 徒弟没有继承战果");
+        await Still(2.1);
+        ControllableUnit.setControllableCreature(student);
+        Reset(master,81,45);Freeze(master);
+        Reset(foe,69);foe=Foe(85);
+        Mark("复现","弟子照谱练习 · 第三轮原速，其余五倍速");
+        await Drill(student,KnightTechniques.SwordCrosscut.id);
+        Check(Read(Notes(student,true),"School")!=null,Facts(student,true));
+        Reset(foe,68);foe=Foe(85);
+        Mark("另辟新招","同样的起手，改接折步双斩 · 第三轮原速，其余五倍速");
+        await Drill(student,KnightTechniques.SwordDoubleCut.id);
+        Check(Read(Notes(student,true),"Branch")!=null,Facts(student,true));
+        Mark("分流",Read(page,"Title")+" → "+Invoke("Knowledge.Scholarship","Caption",((IList)Read(Notes(student,true),"Methods")).Cast<object>().Last(m=>Read(m,"Parent")!=null),true));
+        await Still(1.7);
+        ControllableUnit.clear(false);await Detail(student,"师承流派");await Hold(2.6);
+        await ReloadEvidence(student,true);
+    }
+    finally{Config.setWorldSpeed("x1",false);ControllableUnit.clear(false);realm.SetValue(oldRealm);}

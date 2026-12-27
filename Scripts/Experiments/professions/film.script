@@ -161,7 +161,7 @@ try
     }
     var worlds=AccessTools.Property(typeof(Cultiway.ModClass),"SubWorldManager").GetValue(Cultiway.ModClass.I);
     //__ACTION__
-    PixelFxExport.End();
+    if(PixelFxExport.Recording)PixelFxExport.End();
     Restore();
     await Game.WaitUntil(()=>!PixelFxExport.Recording,3000);
     Check(PixelFxExport.LastError==null,PixelFxExport.LastError);

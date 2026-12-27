@@ -547,3 +547,8 @@ Cultiway.Inspect.Unpin,恢复自动,Auto
 Cultiway.Society.Branch,分支与声望,Chapter standing
 Cultiway.Oath.Honor,荣誉,Honor
 Cultiway.Oath.Justice,公正,Justice
+Cultiway.Oath.Debt,赎罪与信任,Restitution
+Cultiway.Oath.Balance,{0} · 待偿 {1} · 已偿 {2},{0} · Owed {1} · Repaid {2}
+Cultiway.Oath.Fallen,堕落,Fallen
+Cultiway.Oath.Clear,已恢复,Restored
+Cultiway.Oath.Owing,待修复,Unresolved

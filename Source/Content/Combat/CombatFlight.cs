@@ -23,6 +23,8 @@ internal sealed class CombatFlight : PixelWorldCast
     /// <summary>本段的起点、预定终点和最后经过的脚点。</summary>
     private Vector2 start, goal, last;
     /// <summary>按真实路程计算总历时。每次飞行只申请一次空中进攻。</summary>
+    /// <summary>本场独占的飞行供能，场地之间不复用。</summary>
+    private Lift lift;
     private float seconds;
     /// <summary>本段已经在空中复查过进攻机会。</summary>
     private bool consideredAttack;
@@ -33,11 +35,72 @@ internal sealed class CombatFlight : PixelWorldCast
     /// <summary>原版人物和装备显示都读取当前世界中的同一条路线。</summary>
     internal static bool Active(Actor actor) => actor?.data is { } data && flights.TryGetValue(data, out _);
 
-    /// <summary>两种场地共用御器、腾云门槛，地面与障碍由各自格网复核。</summary>
-    internal static bool Eligible(Actor actor) => !Active(actor) && !actor.isFlying() &&
-        PatchAboutFly.CanStartCultiwayFlight(actor) && actor.GetExtend().TryGetComponent(out Xian xian) &&
-        xian.CurrLevel >= XianSetting.WeaponFlyLevel && (actor.hasWeapon() || xian.CurrLevel >= XianSetting.CloudFlyLevel) &&
-        !CombatControl.BlocksCast(actor) && !CombatControl.BlocksMovement(actor);
+    /// <summary>两地同样核对身体控制、骑乘支撑和本人的真实供能。</summary>
+    internal static bool Eligible(Actor actor)
+    {
+        if (actor?.data == null || !actor.isAlive() || Active(actor) || actor.isFlying() || actor.under_forces ||
+            CombatControl.BlocksCast(actor) || CombatControl.BlocksMovement(actor)) return false;
+        var owner = actor.GetExtend();
+        if (owner.HasComponent<Riding>() || owner.HasComponent<ArtifactVehiclePassenger>() || RidingSystem.Carrying(actor.id)) return false;
+        return Winged(actor) || PatchAboutFly.CanStartCultiwayFlight(actor) && owner.TryGetComponent(out Xian xian) &&
+            xian.CurrLevel >= XianSetting.WeaponFlyLevel && (actor.hasWeapon() || xian.CurrLevel >= XianSetting.CloudFlyLevel);
+    }
+
+    /// <summary>翼面从高阶呼吸法凝成，不能用骑乘高度重复起飞。</summary>
+    internal static bool Winged(Actor actor) =>
+        actor.GetExtend().TryGetComponent(out Knight k) && k.level >= 7 && k.breath.Exercises >= 3;
+
+    /// <summary>原有掠行和斗气化翼共用轨迹、阶段支付和断供滑翔。</summary>
+    internal sealed class Lift(bool wings, float length)
+    {
+        /// <summary>有效翼面由本段支付决定。</summary>
+        internal readonly bool Wings = wings;
+        internal readonly float Seconds = wings ? 1.15f + length * .136f : Duration(length);
+        private int paid;
+        private float glide = 1;
+        private Vector3 loss;
+        private Vector2 bend;
+
+        /// <summary>中段可以顺势转弯。断供只能滑向原路线附近，不能继续抬升。</summary>
+        internal Vector3 Point(Actor actor, Vector2 from, Vector2 to, float t, Vector2? pursuit)
+        {
+            if (!Wings) return Sample(from, to, t, Seconds);
+            if (glide < 1)
+            {
+                float u = Mathf.InverseLerp(glide, 1, t);
+                return Vector3.Lerp(loss, Vector2.Lerp(loss, to, .5f), u);
+            }
+            if (pursuit.HasValue && t < .65f)
+            {
+                var side = Vector2.Perpendicular((to-from).normalized);
+                bend = Vector2.Lerp(bend, side * Mathf.Clamp(Vector2.Dot(pursuit.Value-to,side),-1.45f,1.45f), .2f);
+            }
+            Vector3 point = Sample(from, to, t, Seconds) + (Vector3)bend * (4*t*(1-t));
+            point.z = Mathf.Min(3.4f, 1.6f + length * .22f) * Mathf.Sin(t * Mathf.PI);
+            if (t >= 1) point.z = 0;
+            int due = Mathf.Min(3, Mathf.FloorToInt(t*4));
+            if (due > paid && !Vigor.Spend(actor.GetExtend(), (due-paid) * Cost(length) * .45f))
+            {
+                glide = t;
+                loss = point;
+                VigorArt.Land(actor);
+            }
+            paid = due;
+            return point;
+        }
+    }
+
+    /// <summary>确定路线后才为本段预付起飞费用。</summary>
+    internal static Lift BeginLift(Actor actor, float length)
+    {
+        if (length < .5f || !Eligible(actor)) return null;
+        bool wings = Winged(actor);
+        if (!(wings ? Vigor.Spend(actor.GetExtend(), Cost(length)) :
+            WakanResourceService.TrySpend(actor.GetExtend(), Cost(length)))) return null;
+        var seat = new Lift(wings, length);
+        if (wings) VigorArt.Show(actor, Vigor.Use.Wings, seat.Seconds);
+        return seat;
+    }
 
     /// <summary>以实际路程计费。</summary>
     internal static float Cost(float distance) => 4f + distance * .45f;
@@ -60,7 +123,7 @@ internal sealed class CombatFlight : PixelWorldCast
         Vector2 to = from + delta;
         if (!WindStepCast.GroundStepPathIsOpen(actor, World.world, from, to, null, null)) return false;
         return Start("combat.flight", new PixelWorldCastInput(actor, to),
-            _ => WakanResourceService.TrySpend(actor.GetExtend(), Cost(delta.magnitude)) ? new CombatFlight() : null,
+            _ => BeginLift(actor, delta.magnitude) is { } power ? new CombatFlight { lift = power } : null,
             ownsCaster: false, allowDistant: true) != null;
     }
 
@@ -70,7 +133,7 @@ internal sealed class CombatFlight : PixelWorldCast
         owner = Source.data;
         start = last = Source.current_position;
         goal = input.Target;
-        seconds = Duration(Vector2.Distance(start, goal));
+        seconds = lift.Seconds;
         PathFinder.Instance.Cancel(Source);
         Source.stopMovement();
         Source.checkFlipAgainstTargetPosition(goal);
@@ -82,7 +145,7 @@ internal sealed class CombatFlight : PixelWorldCast
     protected override void Advance(float elapsed)
     {
         float t = Mathf.Clamp01(elapsed / seconds);
-        Vector3 point = Sample(start, goal, t, seconds);
+        Vector3 point = lift.Point(Source, start, goal, t, Source.attack_target?.current_position);
         Vector2 next = point;
         if (!Source.has_attack_target || Source.isFlying() || CombatControl.BlocksMovement(Source) ||
             ActorActionControl.StopsMovement(Source.id) || !Source.current_position.Equals(last) ||
@@ -112,5 +175,9 @@ internal sealed class CombatFlight : PixelWorldCast
     }
 
     /// <summary>死亡、换图和自然落地统一释放，保留外力和当前高度交给原版下落。</summary>
-    protected override void OnCancel() => flights.Remove(owner);
+    protected override void OnCancel()
+    {
+        if (owner != null) flights.Remove(owner);
+        if (lift?.Wings == true && Source?.data == owner) VigorArt.Land(Source);
+    }
 }

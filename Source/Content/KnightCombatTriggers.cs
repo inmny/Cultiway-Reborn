@@ -38,6 +38,7 @@ public static class KnightCombatTriggers
             attacker == target.Base || damage <= 0 || !attacker.a.TryGetExtend(out ActorExtend source)) return;
         Commitment.Record(source, target);
         if (!source.HasCultisys<Knight>()) return;
+        Vigor.Drain(source, target, damage);
         ref Knight knight = ref source.GetCultisys<Knight>();
         knight.practice.Record(knight.level, .25f);
         float maxVigor = source.Base.stats[BaseStatses.MaxVigor.id];

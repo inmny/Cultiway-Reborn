@@ -96,6 +96,7 @@ internal class Manager
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(domains.Clear);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(RidingSystem.Clear);
         ActorExtend.RegisterActionBeforeBeAttacked(RidingSystem.Charge);
+        ActorExtend.RegisterActionBeforeBeAttacked(Vigor.Contact);
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new SpiritVeinMonthlySystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreWakanSystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreMagicResourceSystem());
@@ -180,6 +181,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new KnightTechniqueStatusSystem());
         ModClass.I.GeneralRenderSystems.Add(new BreakthroughVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new CloudRenderSystem());
+        ModClass.I.GeneralRenderSystems.Add(new VigorArt());
         ModClass.I.GeneralRenderSystems.Add(new RealmDisplayRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new CultivationPulseRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new SpiritVeinWorldSignSystem());
@@ -213,6 +215,7 @@ internal class Manager
         Core.Progression.ProgressionLifecycle.RegisterCommitted(Extensions.MasterApprenticeTools.Graduation);
         Core.SubWorlds.SubWorldManager.Arrived += MagicWebManager.Arrived;
         Core.SubWorlds.SubWorldManager.Arrived += RidingParty.Arrived;
+        Core.SubWorlds.SubWorldManager.Arrived += Lineage.Depart;
         Core.SubWorlds.SubWorldManager.VisitorDeparted += LocalRides.Leave;
         Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += LocalRides.Step;
         ModClass.I.WorldSaves.WorldRestored += RidingParty.Restore;

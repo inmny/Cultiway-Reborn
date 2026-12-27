@@ -16,6 +16,9 @@ public struct Magic : ICultisysComponent
     public string core;
     public long mastery;
 
+    /// <summary>仅在实际研究、合招或研读后分配。随现有修炼存档保存。</summary>
+    public Lineage research;
+
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Magic;
     [Ignore]

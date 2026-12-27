@@ -1,0 +1,87 @@
+    //__LAB__
+    var mage=Fighter("岚川",81,42,-1,9);
+    var owner=mage.GetExtend();
+    var foe=Foe();
+    var spell=Learn(owner,"v4.fireball");
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    centre=new Vector2(85.2f,43);lens=4.15f;
+    var events=AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null);
+    ((IList)Read(events,"Signs")).Clear();
+    async Task Test(Actor caster,Entity skill)
+    {
+        Reset(caster,81);Reset(foe,89);
+        var actions=new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(caster.GetExtend(),actions);
+        var move=actions.First(m=>m.Source==skill);
+        var point=foe.current_position;
+        Check(ActiveAbilityService.TryUse(caster.GetExtend(),move,new ActiveAbilityTarget(null,point),ActiveAbilityUseOrigin.Script),"施法 "+move.EntryId);
+        await RunFor(3.05);
+    }
+    try
+    {
+        ControllableUnit.setControllableCreature(mage);
+        Observed(owner,spell,SpellEventKind.Damage,80);
+        await Still(.35);Begin();
+        Mark("对照原术","预置九级法师和研究资历 · 同一远距目标，前两次五倍速");
+        await Still(1.5);
+        Config.setWorldSpeed("x5",false);
+        await Test(mage,spell);await Test(mage,spell);
+        Config.setWorldSpeed("x1",false);
+        await Test(mage,spell);
+        Check(MagicSpellProgressionService.TryImproveAndPublish(owner),"提案");
+        var draft=MagicSpellProgressionService.CurrentTrial(owner);
+        Check(!draft.IsNull,"缺少试稿");
+        Mark("试稿对照","同一距离 · 试稿三次对准目标，比较前两次以五倍速播放");
+        Config.setWorldSpeed("x5",false);
+        await Test(mage,draft);await Test(mage,draft);
+        Config.setWorldSpeed("x1",false);
+        await Test(mage,draft);
+        Check(MagicSpellProgressionService.TryImproveAndPublish(owner),"评审 "+Facts(mage,false));
+        Check(((IList)Read(Notes(mage,false),"Methods")).Count>0,"未形成理论 "+Facts(mage,false));
+        var page=Page(mage,"Theory");
+        var proof=((IList)Read(Notes(mage,false),"Methods"))[0];
+        Mark("归纳原理","《"+Read(page,"Title")+"》 · 准备 "+Read(proof,"BeforeTime")+" → "+Read(proof,"Preparation")+" 毫秒，耗能 "+Read(proof,"BeforeCost")+" → "+Read(proof,"Cost")+"");
+        await Still(1.9);
+        ControllableUnit.clear(false);
+        var student=Fighter("知遥",82,44,-1,8);
+        student.setKingdom(mage.kingdom);
+        Reset(mage,81);Reset(student,82,44);
+        centre=new Vector2(82,43.6f);lens=2.9f;
+        var updated=((IEnumerable<Entity>)Call(owner,"GetLearnedSkillsInOrder")).First(e=>MagicKnowledgeService.Contains(owner,e));
+        Recruit(mage,student,"Magic");
+        Teach(mage,student,Invoke("Knowledge.Scholarship","SpellPage",updated));
+        Teach(mage,student,page);
+        Mark("传授","分别传授术式与理论 · 学生还没有复验证据");
+        Check(Read(Notes(student,false),"School")==null,"刚读完即成立");
+        await Still(2.5);
+        var learned=((IEnumerable<Entity>)Call(student.GetExtend(),"GetLearnedSkillsInOrder")).First(e=>MagicKnowledgeService.Contains(student.GetExtend(),e));
+        ControllableUnit.setControllableCreature(student);
+        Reset(mage,79,45);Freeze(mage);
+        centre=new Vector2(85.2f,43);lens=4.15f;
+        Mark("独立复验","由弟子重新支付和施放 · 前两次五倍速");
+        Config.setWorldSpeed("x5",false);
+        await Test(student,learned);await Test(student,learned);
+        Config.setWorldSpeed("x1",false);
+        await Test(student,learned);
+        Check(Read(Notes(student,false),"School")==null,"只有一件作品");
+        var pupil=student.GetExtend();
+        var other=Learn(pupil,"v4.lightning_lane");
+        Observed(pupil,other,SpellEventKind.Damage,80);
+        Mark("迁移原理","预置雷脉和研究资历 · 五倍速，对照三次原术");
+        Config.setWorldSpeed("x5",false);
+        for(int i=0;i<3;i++)await Test(student,other);
+        Check(MagicSpellProgressionService.TryImproveAndPublish(pupil),"第二提案");
+        var revision=MagicSpellProgressionService.CurrentTrial(pupil);
+        Mark("另一部作品","用所学原理改良 · 前两次五倍速，末次原速");
+        await Test(student,revision);await Test(student,revision);
+        Config.setWorldSpeed("x1",false);
+        await Test(student,revision);
+        Check(MagicSpellProgressionService.TryImproveAndPublish(pupil),"第二评审 "+Facts(student,false));
+        Check(Read(Notes(student,false),"School")!=null,"学派 "+Facts(student,false));
+        Mark("传承成形","两部作品、两位实践者 · "+Read(Notes(student,false),"SchoolName"));
+        await Still(2.1);
+        ControllableUnit.clear(false);await Detail(student,"魔法学派");await Hold(2.8);
+        await ReloadEvidence(student,false);
+    }
+    finally{Config.setWorldSpeed("x1",false);ControllableUnit.clear(false);realm.SetValue(oldRealm);}

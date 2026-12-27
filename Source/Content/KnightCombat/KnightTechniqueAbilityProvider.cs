@@ -286,6 +286,8 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             ref var fighter = ref caster.GetCultisys<Knight>();
             fighter.practice.Record(fighter.level, 1);
             fighter.breath.Exercise(technique);
+            if (variant?.Design.Follow != null) VigorArt.Show(caster.Base, Vigor.Use.Aspect, .8f);
+            else if (fighter.level >= 3) VigorArt.Show(caster.Base, Vigor.Use.Edge, .48f);
         }
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container),
             technique.Cooldown * (caster.TryGetComponent(out Knight trained) ? PersonalCore.Tempo(trained, technique) : 1f)

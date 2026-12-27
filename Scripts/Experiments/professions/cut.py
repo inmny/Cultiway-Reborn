@@ -7,6 +7,12 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "theory": ("两部作品", [(0, .84), (7, .90)]),
+    "flow": ("运气与凝形", [(0, .68), (3, 1), (6, .78)]),
+    "wings": ("化翼", [(0, 1)], 0),
+    "succession": ("师承分流", [(0, .76), (5, .90)]),
+    "redeem": ("誓言与赎罪", [(0, .90), (1, .55), (2, .90), (3, .55), (4, .90),
+                         (5, .58), (6, .90), (7, .73), (8, .90), (9, .63), (13, .90)]),
     "drill": ("牛马 · 营队合练", [(0, .97), (2, .7)]),
     "cross-dragon": ("青龙 · 原班过界", [(0, .88)]),
     "cross-shell": ("玄武 · 原班过界", [(0, .74)]),
@@ -168,6 +174,14 @@ if __name__ == "__main__":
             ("03-玄武过界", "cross-shell"),
         ]
         collection = "驯养军制与跨界编队-实机合集"
+    if "--lineages" in sys.argv[3:]:
+        groups = [
+            ("01-魔法理论与学派形成", "theory"),
+            ("02-斗气运用与化翼", "flow wings"),
+            ("03-自创流派与师承分化", "succession"),
+            ("04-誓言与赎罪", "redeem"),
+        ]
+        collection = "魔法与骑士-学派与流派实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

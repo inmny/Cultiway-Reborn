@@ -1,0 +1,51 @@
+    //__LAB__
+    var author=Fighter("行者",85,42,7,9);
+    var peer=Person("同行者",87,42);peer.setKingdom(author.kingdom);
+    var owner=author.GetExtend();
+    owner.GetCultisys<Knight>().breath.Exercises=6;
+    string first=KnightTechniques.CommittedStrike.id;
+    string example="v4.fireball";
+    Check(Invoke("Vigor","Weave",owner,first,example,SpellEventKind.Damage)==null,"未学先用");
+    Learn(owner,example);
+    Check(Invoke("Vigor","Weave",owner,first,example,SpellEventKind.Healed)==null,"不存在的触发");
+    author.setMana(0);
+    owner.GetCultisys<Knight>().vigor=0;
+    var request=new ActiveAbilityTarget(null,new Vector2(85,50));
+    Check(!ActiveAbilityService.TryUse(owner,Move(author,example),request,ActiveAbilityUseOrigin.Script)
+        && !ActiveAbilityService.TryUse(owner,Move(author,first),request,ActiveAbilityUseOrigin.Script)
+        && !(bool)Invoke("Combat.CombatFlight","Launch",author,new Vector2(90,42))
+        && Notes(author,false)==null && Notes(author,true)==null,"缺少资源时意外提交");
+    Mark("拒绝无效组合","未学、事件不符和零资源均不产生成果");
+    Equip(author,"white_staff");author.setMana(author.getMaxMana());
+    owner.GetCultisys<Knight>().vigor=author.stats[BaseStatses.MaxVigor.id];
+    ControllableUnit.setControllableCreature(author);
+    try
+    {
+        for(int i=0;i<3;i++)
+        {
+            Reset(author,85);
+            Check(ActiveAbilityService.TryUse(owner,Move(author,example),
+                new ActiveAbilityTarget(null,new Vector2(85,50)),ActiveAbilityUseOrigin.Script),"空地施法 "+i+" "+ActiveAbilityService.ResolveControlState(owner,Move(author,example)).BlockReason+" "+author.getMana());
+            await RunFor(3.2);
+        }
+        var observation=((IList)Read(Notes(author,false),"Recent")).Cast<object>().Single();
+        Check((int)Read(observation,"Total")==3 && (int)Read(observation,"Hits")==0,Facts(author,false));
+        Mark("三次落空",Facts(author,false));
+    }
+    finally{ControllableUnit.clear(false);}
+    author=Fighter("偿债人",85,42,6);
+    owner=author.GetExtend();
+    peer=Person("伤者",87,42);
+    peer.setKingdom(author.kingdom);
+    Reset(author,85);Reset(peer,87);
+    author.addMoney(20);
+    // 直接预置一笔待偿责任，验证世界边界与同一笔赔偿只能支付一次。
+    owner.GetCultisys<Knight>().oath.Injured=new long[]{peer.id};
+    int oldBalance=author.money;
+    //__CAVE__
+    Join(author,16*32+14);
+    Check(!(bool)Invoke("Commitment","Settle",owner)&&author.money==oldBalance,"跨界赔偿");
+    Join(peer,16*32+15);
+    Check((bool)Invoke("Commitment","Settle",owner)&&author.money==oldBalance-10&&
+        !(bool)Invoke("Commitment","Settle",owner),"洞天支付 "+author.money+" "+peer.money+" "+author.has_attack_target+" "+peer.has_attack_target+" "+Read(author,"is_unconscious")+" "+owner.GetCultisys<Knight>().oath.Injured?.Length);
+    Mark("两界","异地拒付，同一洞天相邻后只付一次");

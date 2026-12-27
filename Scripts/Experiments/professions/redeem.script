@@ -1,0 +1,91 @@
+    Plain(87,49);
+    var knight=Person("莱昂",87,49);
+    knight.setKingdom(town.kingdom);
+    var keeper=knight.GetExtend();
+    Rank(knight,-1,5);Equip(knight,"sword_iron");
+    var foe=Person("挑战者",89,49,"orc");
+    foe.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    var villager=Person("旅人",90,49);
+    villager.setKingdom(town.kingdom);villager.clearAttackTarget();Equip(villager,null);
+    var other=Person("过路人",85,49);
+    other.setKingdom(foe.kingdom);other.clearAttackTarget();Equip(other,null);
+    var training=new BehKnightTrain();
+    training.execute(knight);
+    Check(keeper.GetCultisys<Knight>().oath.Promise.HasFlag(Commitment.Duty.Justice),"尚未立誓");
+    void Hit(Actor by,Actor whom,float amount=7f)
+    {
+        by.clearAttackTarget();by.addAggro(whom);by.setAttackTarget(whom);
+        Check(by.attack_target==whom,"目标不符");
+        var cut=new ElementComposition(iron:1f);
+        whom.GetExtend().GetHit(amount,ref cut,by,AttackType.Weapon,true);
+    }
+    async Task ReadOath()
+    {
+        Restore();
+        await Show(knight);
+        ButtonOf("Path").onClick.Invoke();await Frames(4);
+        for(int i=0;i<3;i++)
+        {
+            if(info.GetComponentsInChildren<Text>(false).Any(t=>t.text.Contains(keeper.GetCultisys<Knight>().oath.Injured==null?"誓言与意志":"赎罪与信任")))return;
+            var next=info.GetComponentsInChildren<Button>(false).FirstOrDefault(x=>x.name=="NextDetail"&&x.interactable);
+            if(next==null)break;
+            next.onClick.Invoke();await Frames(3);
+        }
+    }
+    await ReadOath();
+    Begin();
+    Mark("训练立誓","预置五级骑士 · 从训练方向和所属王国建立誓言");
+    await Hold(2.45);
+    await Hide();Clean();Aim(87.6f,49.5f,2.7f);await Frames(5);
+    Mark("袭击发生","预置交手目标和武器受击 · 仅按造成的实际伤害判责");
+    await Hold(1);
+    Hit(foe,villager);
+    foe.data.get("cw.harmed.realm",out long realm,0L);
+    Check(realm==town.kingdom.id,"未获得侵害证据 "+realm);
+    await Hold(1);
+    Hit(knight,foe);
+    int merit=keeper.GetCultisys<Knight>().oath.Resolve;
+    Check(merit>0,"没有履行公正");
+    Mark("公正","救助本国平民，制止有侵害记录的对手 · 意志 "+merit);
+    await ReadOath();await Hold(2.2);
+    await Hide();Clean();knight.clearAttackTarget();other.clearAttackTarget();
+    Mark("同一名骑士","这一次主动攻击没有侵害记录的无武装平民");
+    await Hold(1.35);
+    Hit(knight,other);
+    Check(keeper.GetCultisys<Knight>().oath.Broken,"背誓未识别");
+    await ReadOath();
+    Commitment State()=>keeper.GetCultisys<Knight>().oath;
+    Mark("背誓","主动伤害无辜者，清空意志并留下第一笔责任");
+    await Hold(2.1);await Hide();Clean();
+    var second=Person("行脚商人",87,47);
+    second.setKingdom(foe.kingdom);second.clearAttackTarget();Equip(second,null);
+    Mark("再次违背","指定第二名无武装平民 · 独立登记受害者");
+    await Hold(1.1);Hit(knight,second);
+    Check(State().Injured?.Length==2 && (bool)Read(State(),"Fallen"),"堕落 "+State().Injured?.Length);
+    await Hold(.8);await ReadOath();
+    Mark("堕落","两人仍待补偿，守誓加持中止");
+    await Hold(2.5);await Hide();Clean();
+    Stand(knight,81,49);knight.addMoney(30);
+    Aim(84.2f,49,4);
+    for(int i=0;i<5;i++)training.execute(knight);
+    Check(State().Broken,"提前重立");
+    Mark("重修","脚本连续安排五次训练 · 仍然失誓");
+    await Hold(1.8);training.execute(knight);
+    Check(!State().Broken && State().Injured.Length==2 && !(bool)Invoke("Commitment","Settle",keeper),"赔偿越界");
+    await ReadOath();Mark("重立","第六次训练重新立誓 · 距离过远，仍欠两人赔偿");
+    await Hold(2.6);await Hide();Clean();Aim(86.7f,49,3.1f);
+    Stand(knight,86,49);other.clearAttackTarget();second.clearAttackTarget();
+    int purse=knight.money;
+    foreach(var person in new[]{other,second})
+    {
+        int before=person.money;
+        Mark("当面赔偿","预置近距离与钱款 · 向"+person.getName()+"实际支付");
+        await Hold(.85);
+        Check((bool)Invoke("Commitment","Settle",keeper),"支付");
+        Check(person.money-before==10,"未收到款项");
+        Mark("交付完成","收款 "+before+" → "+person.money+" 金 · 尚欠 "+State().Injured.Length+" 人");
+        await Hold(1.65);
+    }
+    Check((bool)Read(State(),"Faithful") && purse-knight.money==20 && !(bool)Invoke("Commitment","Settle",keeper),"重复支付");
+    await ReadOath();Mark("赎罪完成","两人各收到十金 · 守誓资格恢复，意志从零积累");
+    await Hold(2.8);

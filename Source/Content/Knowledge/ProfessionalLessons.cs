@@ -63,7 +63,8 @@ internal static partial class Scholarship
     /// <summary>书和当面传授都按真实执行来源认定体系。只学方法，使用时仍检查持械和身体条件。</summary>
     internal static string PathOf(Chapter page)
     {
-        if (page.Kind == "Breath") return nameof(Knight);
+        if (page.Kind is "Breath" or "Routine") return nameof(Knight);
+        if (page.Kind == "Theory") return nameof(Magic);
         if (page.Skill.IsNull) return nameof(Xian);
         if (page.Skill.TryGetComponent(out SpecializedActiveAbility entry) &&
             entry.ProviderId == KnightTechniqueAbilityProvider.ProviderId) return nameof(Knight);
@@ -91,6 +92,7 @@ internal static partial class Scholarship
         string path = PathOf(page);
         int level = RankIn(owner, path);
         if (level < 0) return false;
+        if (page.Kind is "Theory" or "Routine") return level >= 1;
         if (path == nameof(Knight)) return page.Skill.IsNull ? level >= 1 :
             Technique(page.Skill) is { } technique && level >= technique.MinimumKnightLevel;
         if (path != nameof(Magic)) return true;

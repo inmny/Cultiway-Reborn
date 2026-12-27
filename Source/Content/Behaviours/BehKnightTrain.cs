@@ -32,6 +32,7 @@ public class BehKnightTrain : BehCityActor
         var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth * knight.breath.Training(knight.level);
         if (knight.level < Cultisyses.Knight.MaxUnlockedLevel) knight.practice.Record(knight.level, 1);
         float before = knight.vigor;
+        Commitment.Settle(ae);
         knight.oath.Train(ae, knight);
         knight.vigor += Core.ActorAI.ActivityProgress.Gain(before, maxVigor, monthly_gain / 30f, 30);
         Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Knight);
@@ -59,6 +60,7 @@ public class BehKnightTrain : BehCityActor
             }
         }
 
+        if (skillSystemsEnabled && weaponResolved) Vigor.Practice(ae);
         Society.Order.Lesson(ae);
         return training ? BehResult.RestartTask : BehResult.Continue;
     }

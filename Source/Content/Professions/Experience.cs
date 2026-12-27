@@ -15,10 +15,13 @@ internal static class Experience
         SpellEventKind.StatusApplied | SpellEventKind.TileChanged | SpellEventKind.Grown | SpellEventKind.ResourceRestored |
         SpellEventKind.Reflected | SpellEventKind.Repaired | SpellEventKind.Pulled | SpellEventKind.StatusCleared;
 
+    /// <summary>先区分实际生效与只有受理或空接触的记录。</summary>
+    internal static bool Valid(SpellEvent fact) => (fact.Kind & Evidence) != 0 &&
+        (fact.Kind is not (SpellEventKind.Damage or SpellEventKind.Healed) || fact.Amount > 0);
+
     internal static bool Observe(ActorExtend owner, Entity skill, SpellEvent fact, long staffId)
     {
-        if ((fact.Kind & Evidence) == 0 || fact.Kind is SpellEventKind.Damage or SpellEventKind.Healed &&
-            fact.Amount <= 0 || skill.IsNull || owner.Base?.data == null || !owner.Base.isAlive() ||
+        if (!Valid(fact) || skill.IsNull || owner.Base?.data == null || !owner.Base.isAlive() ||
             !MagicKnowledgeService.Contains(owner, skill)) return false;
         ref var note = ref owner.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(skill);
         note.Effective++;

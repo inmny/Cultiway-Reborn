@@ -271,6 +271,7 @@ public static class MagicSpellProgressionService
         });
         // 本次上传和采用都属于明确访问，刷新动态魔网条目的存活时间。
         manager.Touch(canonical);
+        actor.GetCultisys<Magic>().research?.Published(actor, canonical.GetComponent<SkillContainer>().SkillEntityAssetID);
         Knowledge.Scholarship.Credit(actor, nameof(Magic), 6);
         Society.Academy.Contribute(actor, 3);
         Knowledge.ResearchService.Complete(actor, Knowledge.Scholarship.SpellPage(canonical), basis);

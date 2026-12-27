@@ -402,9 +402,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         cast.FundingResource = resource;
         if (IsMagicRecipe(skill))
         {
-            bool observed = false;
-            long staffId = MagicStaffTools.HasEquippedStaff(caster.Base) ? caster.Base.getWeapon().data.id : 0;
-            cast.OnPrimaryResult += (fact, _) => observed = observed || Experience.Observe(caster, skill, fact, staffId);
+            Lineage.Track(caster, skill, cast, spell.Id, recipe);
         }
         bool spent = spell.PayOnEffect || payment?.HasSpend == true;
         if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);
@@ -415,6 +413,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         void Confirm(SpellInstance part)
         {
             if (present?.Invoke() == false) return;
+            cast.ReleasedForStudy = true;
             released?.Invoke();
             NotifyRelease(caster, skill, runtime, part, spent);
         }

@@ -110,7 +110,7 @@ internal static partial class Scholarship
         Read = ReadSpell
     };
 
-    internal static readonly Subject[] Topics = [Method, Spell, Medicine, BreathTopic(), .. Designs()];
+    internal static readonly Subject[] Topics = [Method, Spell, Medicine, BreathTopic(), TraditionTopic("Theory", false), TraditionTopic("Routine", true), .. Designs()];
     private static readonly Dictionary<string, Subject> topics = Topics.ToDictionary(s => s.Key);
     internal static Subject Topic(Chapter page) => page?.Kind != null && topics.TryGetValue(page.Kind, out var topic) ? topic : null;
     /// <summary>读档先验证目录，再由各玩法检查结构。缺失的配方不能进入复现操作。</summary>

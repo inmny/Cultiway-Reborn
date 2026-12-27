@@ -22,6 +22,9 @@ public struct Knight : ICultisysComponent
     public string signature;
     public int confidence;
 
+    /// <summary>仅在实际研究、合招或研读后分配。随现有修炼存档保存。</summary>
+    public Lineage training;
+
     [Ignore]
     public BaseCultisysAsset Asset => Cultisyses.Knight;
 
