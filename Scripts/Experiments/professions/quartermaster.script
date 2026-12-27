@@ -1,0 +1,37 @@
+    //__LAB__
+    var knight=Fighter("领用人",82,42,6);
+    var owner=knight.GetExtend();
+    foreach(var kit in new[]{("Barding",MaterialStructure.Metal,MaterialStructure.Barding),
+        ("Reins",MaterialStructure.Cloth,MaterialStructure.Reins),("Rack",MaterialStructure.Grain,MaterialStructure.Rack)})
+    {
+        var item=Material(owner,"备料",kit.Item2==MaterialStructure.Cloth?ItemShapes.Silk:ItemShapes.Stone,
+            new MaterialLot{Units=80,Form=kit.Item2==MaterialStructure.Cloth?"Cloth":"Whole",Structure=kit.Item2,Rank=3,Part="sample"});
+        Check((bool)workshop("TryProcess",knight,item,kit.Item1,null),"工坊 "+kit.Item1);
+        float before=(float)Invoke("RidingSystem","Gear",owner,kit.Item3,false);
+        Check(before>0,"缺少成品");
+        for(int i=0;i<100;i++)Invoke("RidingSystem","Gear",owner,kit.Item3,true);
+        Check((float)Invoke("RidingSystem","Gear",owner,kit.Item3,false)==0,"耗尽后仍生效");
+        Mark(kit.Item1,"工坊制成，实际使用至磨损归零");
+    }
+    var foe=Foe(89);
+    Rank(foe,-1,8);Equip(foe,"spear_iron");
+    var caster=Fighter("发起人",82,43,-1,6);
+    var ally=Fighter("输送者",81,42,-1,5);
+    var s=Learn(caster.GetExtend(),"v4.fireball");
+    caster.setKingdom(town.kingdom);ally.setKingdom(town.kingdom);
+    caster.addAggro(foe);foe.addAggro(caster);
+    caster.setAttackTarget(foe);foe.setAttackTarget(caster);
+    Freeze(caster);Freeze(ally);
+    caster.setMana(caster.getMaxMana());ally.setMana(ally.getMaxMana());
+    await Still(.34);
+    int healthBefore=caster.getHealth();
+    var cut=new ElementComposition(iron:1);
+    caster.GetExtend().GetHit(300,ref cut,foe,AttackType.Weapon,true);
+    await RunFor(.33);
+    caster.data.get("cw.concord.rest",out float activeUntil,0f);
+    Mark("受击检查","生命减少 "+(healthBefore-caster.getHealth())+"，邀请冷却至 "+activeUntil);
+    Check((bool)Invoke("Concord","Occupied",caster),"受击未招集");
+    Mark("受击","由受击事件自动提交合术邀请");
+    await RunFor(3.65);
+    Check(!(bool)Invoke("Concord","Occupied",caster) && Notes(caster,false)!=null,"未归还");
+    Mark("结算",Facts(caster,false));

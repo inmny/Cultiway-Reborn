@@ -247,17 +247,29 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
 
     private const string Trust = "cw.bond.trust";
     /// <summary>随身鞍具只取最合适的一件，按实际余量与杂质决定稳定性。</summary>
-    internal static float Fit(ActorExtend owner)
+    internal static float Fit(ActorExtend owner) => Gear(owner, MaterialStructure.Harness);
+
+    /// <summary>每个部位只取一件可用实物，受力才磨损。破损、转手或进入别的工序时自动失效。</summary>
+    internal static float Gear(ActorExtend owner, MaterialStructure kind, bool use=false)
     {
-        float best = 0;
+        float best=0;
+        Entity chosen=default;
         foreach (var item in owner.GetItems())
-            if (item.TryGetComponent(out MaterialLot part) && part.Supports(MaterialStructure.Harness) &&
-                Crafting.MaterialWorkshop.Available(item))
-                best = Mathf.Max(best, Mathf.Clamp01(part.Units / 60f) * Mathf.Clamp01(1 - part.Impurity));
+        {
+            if (!item.TryGetComponent(out MaterialLot part) || !part.Supports(kind) ||
+                !Crafting.MaterialWorkshop.Available(item) || part.FittingWear>=part.Units) continue;
+            float quality=Mathf.Clamp01((part.Units-part.FittingWear)/60f)*Mathf.Clamp01(1-part.Impurity);
+            if (quality>best) { best=quality; chosen=item; }
+        }
+        if (use && !chosen.IsNull) chosen.GetComponent<MaterialLot>().FittingWear++;
         return best;
     }
 
-    /// <summary>只在主世界动作采样时捕获当前乘坐位置，不在工作线程访问实体。</summary>
+    /// <summary>装载占用真实支撑面。护甲使起步变慢，缰具改善稳定，载架减轻载人消耗。</summary>
+    internal static float Burden(ActorExtend rider) => Gear(rider,MaterialStructure.Barding)*.12f+
+        Gear(rider,MaterialStructure.Rack)*.06f;
+
+    /// <summary>依照本帧骑姿读取脚点偏移。</summary>
     internal static Vector3 Offset(Actor actor, float height) =>
         actor?.data != null && Pairs.Count > 0 && Pairs.ContainsKey(actor.id) && actor.TryGetExtend(out var owner) && owner.TryGetComponent(out Riding ride)
             ? ride.Offset(World.world.getCurWorldTime(), height) : default;
@@ -267,10 +279,10 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     {
         ride = default;
         animal.data.get(Trust, out int trust, 0);
-        if (trust < 2 || !BackSupport.Fit(owner.Base, animal, out var back)) return false;
+        if (animal.isBaby() || !animal.isAdult() || trust < 2 || !BackSupport.Fit(owner.Base, animal, out var back)) return false;
         ride = new Riding { Companion = animal.id, Previous = at,
-            Back = back, Start = now, Contact = now, Tack = Fit(owner), Training = RidingPractice.Count(animal) / 60f,
-            Pace = Mathf.Clamp(animal.stats[S.speed] * (.1f + .02f * trust), 1, 15) };
+            Back = back, Start = now, Contact = now, Tack = Mathf.Min(1, Fit(owner)+Gear(owner,MaterialStructure.Reins)*.2f), Training = RidingPractice.Count(animal) / 60f,
+            Pace = Mathf.Clamp(animal.stats[S.speed] * (.1f + .02f * trust) * (1-Burden(owner)), 1, 15) };
         return true;
     }
 
@@ -444,6 +456,9 @@ internal sealed class RidingSystem : QuerySystem<ActorBinder, Riding>
     internal static void Charge(ActorExtend target, BaseSimObject source, ref ElementComposition elements,
         ref AttackType kind, ref float damage, ref bool ignore)
     {
+        if (damage>0 && !ignore && !DamageResolutionContext.IsReaction && HasSeat(target.Base) &&
+            kind==AttackType.Weapon && source is Actor)
+            damage *= 1-.24f*Gear(target,MaterialStructure.Barding,true);
         if (damage <= 0 || kind != AttackType.Weapon || DamageResolutionContext.IsReaction ||
             source is not Actor rider || !rider.TryGetExtend(out var owner) || !owner.HasCultisys<Knight>()) return;
         var worlds = ModClass.I.SubWorldManager;

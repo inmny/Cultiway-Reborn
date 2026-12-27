@@ -53,13 +53,16 @@ internal static class RidingPractice
     }
 
     /// <summary>编队训练与非战斗行程共用消耗、间隔和上限。</summary>
-    private static bool Learn(Actor keeper, Actor beast, bool home)
+    internal static bool Learn(Actor keeper, Actor beast, bool home)
     {
         int previous = Count(beast);
         float now = (float)ModClass.I.SubWorldManager.TimeOf(beast);
         beast.data.get(Last, out float last, -10);
         if (previous >= 60 || now - last < 4.9f || !keeper.hasEnoughStamina(2)) return false;
+        var gear=keeper.GetExtend();
         int exertion = beast.getMaxStamina() > 0 ? 2 : 0;
+        if (exertion>0 && RidingSystem.HasSeat(keeper) &&
+            RidingSystem.Gear(gear,Components.MaterialStructure.Rack)>.5f) exertion--;
         if (!beast.hasEnoughStamina(exertion)) return false;
         if (beast.isHungry())
         {
@@ -70,6 +73,11 @@ internal static class RidingPractice
             beast.consumeFoodResource(food);
         }
         keeper.spendStamina(2);
+        if (RidingSystem.HasSeat(keeper))
+        {
+            RidingSystem.Gear(gear,Components.MaterialStructure.Reins,true);
+            RidingSystem.Gear(gear,Components.MaterialStructure.Rack,true);
+        }
         beast.spendStamina(exertion);
         beast.data.set(Last, now);
         beast.data.set(Lessons, previous + 1);

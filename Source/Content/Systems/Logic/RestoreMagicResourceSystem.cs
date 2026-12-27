@@ -38,14 +38,16 @@ public sealed class RestoreMagicResourceSystem : QuerySystem<Magic, ActorBinder>
             if (actor.isRekt()) return;
 
             var maxSpirit = actor.stats[BaseStatses.MaxSpirit.id];
+            float rate = Combat.SkillV4.SpellFieldIndex.Recovery(actor);
+            // 当前领域只影响这一笔回气，不修改永久属性。
             var spiritLimit = maxSpirit * MagicSetting.SpiritRestoreLimit;
             if (magic.spirit < spiritLimit)
             {
                 var spiritRegen = Mathf.Max(0f, actor.stats[BaseStatses.SpiritRegen.id]);
-                magic.spirit = Mathf.Min(spiritLimit, magic.spirit + spiritRegen);
+                magic.spirit = Mathf.Min(spiritLimit, magic.spirit + spiritRegen*rate);
             }
 
-            var manaRegen = Mathf.FloorToInt(Mathf.Max(0f, actor.stats[BaseStatses.ManaRegen.id]));
+            var manaRegen = Mathf.FloorToInt(Mathf.Max(0f, actor.stats[BaseStatses.ManaRegen.id]*rate));
             if (manaRegen > 0)
             {
                 actor.restoreMana(manaRegen);

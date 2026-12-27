@@ -21,6 +21,9 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
     }
     [CloneSource(BuildingLibrary.TEMPLATE_CITY_COLORED_BUILDING)]
     public static BuildingAsset TrainStation { get; private set; }
+    /// <summary>城郊牧场，共用原版王国染色与建筑生命周期。</summary>
+    [CloneSource(BuildingLibrary.TEMPLATE_CITY_COLORED_BUILDING)]
+    public static BuildingAsset Pasture { get; private set; }
     [SetupButton, CloneSource("monolith")]
     public static BuildingAsset TeleportArray { get; private set; }
 
@@ -81,6 +84,11 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         SetupBiomeTrees();
         SetupBiomePlants();
         SetupTrainStation();
+        SetFootprint(Pasture,10,5);
+        Pasture.has_sprite_construction = false;
+        Pasture.build_place_batch = false;
+        Pasture.group = "cw.pasture";
+        Pasture.can_be_living_house = false;
         SetupTeleportArray();
         SetupNaturalGates();
         SetupSectBuildings();

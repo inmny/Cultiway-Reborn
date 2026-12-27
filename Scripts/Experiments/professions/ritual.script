@@ -1,0 +1,51 @@
+    //__LAB__
+    ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+    var mage=Fighter("洛星",81,42,-1,8);
+    var first=Fighter("引火",79,45,-1,6);
+    var other=Fighter("传灯",79,39,-1,6);
+    var enemy=Foe(89);
+    string art="v4.fireball";
+    var spell=Learn(mage.GetExtend(),art);
+    foreach(var a in new[]{mage,first,other})
+    {
+        a.setKingdom(town.kingdom);
+        Freeze(a);
+        a.setMana(a.getMaxMana());
+    }
+    enemy.addAggro(mage);enemy.setAttackTarget(mage);
+    centre=new Vector2(84.5f,43);lens=6.15f;
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+        Check((bool)Invoke("Concord","Prime",mage),"法杖储能");
+        Check(!(bool)Invoke("Concord","Prime",mage),"重复储能");
+        await Still(.5);Begin();
+        Mark("三人合术","预置主法与两位助祭 · 先向法杖实付一个节拍的魔力");
+        await Still(1.65);
+        var plan=Invoke("Concord","Start",mage,enemy,art);
+        Check(plan!=null,"无法发起 "+mage.getMana()+" "+first.getMana()+" "+other.getMana());
+        int before=enemy.getHealth();
+        await RunFor(.72);
+        Mark("退出引导","脚本让下方助祭离开阵位 · 法杖接下一拍，余下由一人供能");
+        Reset(other,70,35);
+        await RunFor(1.2);
+        Mark("合术释放","助祭与法杖合计送达 "+Read(plan,"Delivered")+" 份 · 原术只释放一次");
+        await RunFor(2.45);
+        Check((int)Read(plan,"Stored")==1 && (int)Read(plan,"Released")==1 && (int)Read(plan,"Hits")==1,
+            "合术 "+Read(plan,"Result")+" "+Read(plan,"Stored")+" "+Read(plan,"Released")+" "+Read(plan,"Hits")+" "+Read(plan,"Delivered"));
+        Mark("实际命中","受术者损失 "+(before-enemy.getHealth())+" 生命 · 接触回执只记一次");
+        await Still(1.7);
+        Reset(first,79,45);Reset(other,79,39);Reset(mage,81);Reset(enemy,89);
+        enemy.addAggro(mage);enemy.setAttackTarget(mage);
+        var retry=Invoke("Concord","Start",mage,enemy,art);
+        Check(retry!=null,"重试");
+        Mark("中继全断","重新发起 · 第一拍后撤走全部协作者，法杖已无储备");
+        await RunFor(.74);
+        Reset(first,70,48);Reset(other,70,36);
+        await RunFor(1.12);
+        Check((int)Read(retry,"Released")==0 && (bool)Read(retry,"Finished"),"错误重放");
+        Mark("安全中止","已消耗 "+Read(retry,"Delivered")+" 份，未释放第二发 · 已解除人员占用");
+        await Still(1.85);
+    }
+    finally{realm.SetValue(oldRealm);}

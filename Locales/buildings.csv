@@ -38,3 +38,6 @@ Cultiway.SectTreasurePavilion.Description,保管宗门丹药、符箓、材料�
 Cultiway.TeleportArray,传送阵
 Cultiway.TeleportArray.Description,多个传送阵之间完全连通，生物会请求排队传送。
 
+
+Cultiway.Pasture,军马牧场
+Cultiway.Pasture.Description,有水草和照料者的牧场可选育并调拨坐骑。

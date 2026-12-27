@@ -61,9 +61,26 @@ internal sealed partial class SubWorldSimulation
         /// <summary>接招与常规出手共用一次正式请求，只有受理成功才改变动作和历史。</summary>
         private bool Use(Participant p, Fighter target, CombatActionCandidate candidate, Fighter help = null)
         {
-            var handle = (ActiveAbilityHandle)candidate.Payload;
+            return UseHandle(p, target, (ActiveAbilityHandle)candidate.Payload, default, candidate, help);
+        }
+
+        /// <summary>协同出手也由当前战场接管招式、动画与冷却。</summary>
+        internal bool Combined(Actor actor, Actor enemy, ActiveAbilityHandle handle,
+            Core.Skills.Components.SkillCastRuntimeData runtime)
+        {
+            var target=scene.FindPerson(enemy.id);
+            if (target==null || !manager.TryGetVisitor(actor.id,out var world,out var local) ||
+                world!=space.InstanceId || !people.TryGetValue(local,out var p) ||
+                p.Actor!=actor || Busy(p) || p.Next>scene.Time) return false;
+            return UseHandle(p,target,handle,runtime,null,null);
+        }
+
+        /// <summary>把能力受理后的动作、收势和下一拍交回当前战场。</summary>
+        private bool UseHandle(Participant p, Fighter target, ActiveAbilityHandle handle,
+            Core.Skills.Components.SkillCastRuntimeData runtime, CombatActionCandidate candidate,Fighter help)
+        {
             var site = new BattleOrder(scene, p.Body, target, manager.EffectOrigin(space.InstanceId)) { Help = help };
-            if (!ActiveAbilityService.TryUse(p.Actor.GetExtend(), handle, new ActiveAbilityTarget(site, default),
+            if (!ActiveAbilityService.TryUse(p.Actor.GetExtend(), handle, new ActiveAbilityTarget(site, runtime),
                     ActiveAbilityUseOrigin.Autonomous)) return false;
             p.Follow = site.Follow;
             if (p.Weapon != null && handle.ProviderId == KnightTechniqueAbilityProvider.ProviderId)
@@ -74,9 +91,12 @@ internal sealed partial class SubWorldSimulation
             }
             else p.Chain = null;
             p.Next = site.ReadyAt;
-            p.Mind.Techniques.Record(candidate.Key, scene.Time);
-            p.Mind.SpellLastStartedAt[candidate.Key] = scene.Time;
-            if (candidate.Profile.MovementMode != CombatActionMovementMode.Mobile || p.Weapon != null)
+            if (candidate!=null)
+            {
+                p.Mind.Techniques.Record(candidate.Key, scene.Time);
+                p.Mind.SpellLastStartedAt[candidate.Key] = scene.Time;
+            }
+            if (candidate==null || candidate.Profile.MovementMode != CombatActionMovementMode.Mobile || p.Weapon != null)
             {
                 p.FixedCast = site.Cast;
                 p.Mind.MovementPausedUntil = site.ReadyAt;

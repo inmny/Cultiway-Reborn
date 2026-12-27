@@ -160,6 +160,17 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
             runtimeData: new SkillCastRuntimeData { CorrelationId = executionToken },
             worldScope: worldScope);
 
+        if (learnedSkill && payload.PlannedRadius>=3 && Concord.Assist(actor,prepared.Ability,executionTarget,
+            () =>
+            {
+                lock (Sync)
+                {
+                    if (!PendingByActor.TryGetValue(actorId,out var task) || task!=pending) return;
+                    PendingByActor.Remove(actorId);
+                }
+                CollectiveProjectService.TryFailExecution(projectId,executionToken,true);
+            })) return true;
+
         if (ActiveAbilityService.TryUse(
                 actor,
                 prepared.Ability,

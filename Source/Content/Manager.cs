@@ -91,8 +91,10 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new RidingSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
         var domains = new Domains();
+        Core.Combat.Tactical.CombatWorldService.Coordinating = Concord.Occupied;
         ModClass.I.GeneralLogicSystems.Add(domains);
         ActorExtend.RegisterActionOnBeAttacked(domains.Request);
+        ActorExtend.RegisterActionOnBeAttacked(Concord.Offer);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(domains.Clear);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(RidingSystem.Clear);
         ActorExtend.RegisterActionBeforeBeAttacked(RidingSystem.Charge);

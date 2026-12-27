@@ -277,7 +277,9 @@ internal static class GroundAreaV4
                 {
                     if (state.Current.ContainsKey(id)) return;
                     state.Current.Add(id, foot);
-                    if (!state.Previous.ContainsKey(id))
+                    if (!state.Previous.ContainsKey(id) &&
+                        (!(style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud) ||
+                         !world.Fields.Hold(world,id,foot)))
                         effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, id, direction: forward,
                             ground: field.Footprint, recipientFoot: foot));
                 }

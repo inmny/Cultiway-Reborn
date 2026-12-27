@@ -56,6 +56,7 @@ internal sealed class VigorArt : BaseSystem, IWorldStateClearable
 
     protected override void OnUpdateGroup()
     {
+        Concord.Draw();
         if (live.Count == 0) return;
         var worlds = ModClass.I.SubWorldManager;
         foreach (var pair in live)

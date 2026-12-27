@@ -23,7 +23,7 @@ internal sealed class Domains : BaseSystem
     private readonly HashSet<long> queued = new();
     private const string Next = "cw.domain.after";
 
-    internal void Clear() { pending.Clear(); queued.Clear(); }
+    internal void Clear() { pending.Clear(); queued.Clear(); Concord.Clear(); }
 
     private static long Space(Actor actor) =>
         ModClass.I.SubWorldManager.TryGetVisitor(actor.id, out long key, out _) ? key : 0;
@@ -38,7 +38,23 @@ internal sealed class Domains : BaseSystem
         if (after > 0) actor.Base.data.set(Next, (float)Math.Max(0, after + offset));
     }
 
-    /// <summary>两种供能都可用时选择已形成核心且资源足够的一方。</summary>
+    /// <summary>护持者只记实际承压与供给中断。</summary>
+    internal static void Lesson(Actor actor, bool held)
+    {
+        string key=held?"cw.domain.held":"cw.domain.loss";
+        actor.data.get(key,out int count,0);
+        if (count<64) actor.data.set(key,count+1);
+    }
+
+    /// <summary>反复断供后收窄供给范围，稳定承压后逐步扩展。旧版按零经历处理。</summary>
+    private static float Refine(Actor actor)
+    {
+        actor.data.get("cw.domain.held",out int wins,0);
+        actor.data.get("cw.domain.loss",out int losses,0);
+        return Mathf.Clamp(1+(wins/3-losses/2)*.04f,.76f,1.2f);
+    }
+
+    /// <summary>两种供能都可用时优先使用已形成的魔法核心。</summary>
     private static string Channel(ActorExtend actor, out float strength, bool alternate = false)
     {
         strength = 1;
@@ -52,6 +68,7 @@ internal sealed class Domains : BaseSystem
         {
             strength = k.level < 8 ? .7f + k.breath.Guard * .22f :
                 k.oath.Strength + .4f * (k.level - 7);
+            strength *= Refine(actor.Base);
             return SkillCastResources.Vigor.id;
         }
         return null;
@@ -71,6 +88,7 @@ internal sealed class Domains : BaseSystem
 
     protected override void OnUpdateGroup()
     {
+        Concord.Update();
         for (int i = 0; i < 16 && pending.Count > 0; i++)
         {
             var task = pending.Dequeue();
@@ -83,7 +101,7 @@ internal sealed class Domains : BaseSystem
             double now = Now(actor);
             if (now < task.Time || now - task.Time > 1) continue;
             actor.data.get(Next, out float after, 0);
-            if (now >= after && Open(owner, enemy)) actor.data.set(Next, (float)(now + 12));
+            if (now >= after && !Concord.Occupied(actor) && Open(owner, enemy)) actor.data.set(Next, (float)(now + 12));
         }
     }
 
@@ -169,7 +187,7 @@ internal sealed class Domains : BaseSystem
                 else
                 {
                     bool surround = resource == SkillCastResources.Mana.id;
-                    field.Count = surround ? 4 : scale < 1 ? 1 : 2;
+                    field.Count = surround ? 4 : owner.GetCultisys<Knight>().level < 8 ? 1 : 2;
                     field.Layout = surround ? SpellLayout.Ring : SpellLayout.Line;
                     field.Spacing = surround ? 1.8f : 3.2f;
                     field.Size *= scale / Mathf.Sqrt(field.Count);
@@ -200,6 +218,7 @@ internal sealed class Domains : BaseSystem
                     paid += due;
                     return true;
                 };
+                if (resource==SkillCastResources.Vigor.id) cast.Fields.Guard(cast,actor,scale);
                 return true;
             }
             return false;

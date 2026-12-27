@@ -685,6 +685,7 @@ internal sealed partial class SubWorldSimulation
         /// <summary>并行规划汇合后按原采样顺序复验距离和敌意再提交。</summary>
         private void Execute(Participant p, CombatPlan plan, Fighter target)
         {
+            if (Concord.Occupied(p.Actor)) return;
             var actor = p.Actor;
             var body = p.Body;
             if (body.Afflicted(scene.Time) || body.Allied(target)) return;

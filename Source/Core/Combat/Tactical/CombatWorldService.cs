@@ -345,10 +345,13 @@ public static partial class CombatWorldService
     public static bool TickExecution(Actor actor, float elapsed) =>
         ShouldTakeOver(actor) && ExecutePlan(actor, elapsed);
 
+    /// <summary>主动参加同场协作时由该行动暂管出手权。</summary>
+    internal static Func<Actor,bool> Coordinating;
+
     /// <summary>批次已经取得执行权，直接推进同一份战斗计划。</summary>
-    /// <param name="actor">当前人物。</param><param name="elapsed">实际经过的世界秒数。</param>
     private static bool ExecutePlan(Actor actor, float elapsed)
     {
+        if (Coordinating?.Invoke(actor)==true) return true;
         if (!ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime))
         {
             if (actor.attack_target.isRekt()) return false;

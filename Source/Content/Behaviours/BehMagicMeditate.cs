@@ -76,6 +76,7 @@ public class BehMagicMeditate : BehCityActor
             if ((pObject.isBaby() || magic.practice.Ready(magic.level)) &&
                 magic.spirit >= max_spirit * (pObject.isBaby() ? .8f : 1f) - 0.1f)
             {
+                if (days>0 && magic.level>=4 && pObject.getMana()>=pObject.getMaxMana()) Concord.Prime(pObject);
                 if (days > 0) Society.Academy.Lesson(ae);
                 Autonomy.WorkClock.End(pObject);
                 pObject.data.set(ContentActorDataKeys.MagicMeditateDays, 0f);

@@ -89,7 +89,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueAccessService.TryResolveCurrentWeapon(caster, technique, out _, out _) ||
-            !KnightTechniqueRuntimeService.CanAct(caster, anticipating))
+            Concord.Holding(caster.Base) || !KnightTechniqueRuntimeService.CanAct(caster, anticipating))
         {
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }

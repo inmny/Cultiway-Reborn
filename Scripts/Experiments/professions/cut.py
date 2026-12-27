@@ -7,6 +7,12 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "ritual": ("三人合术", [(0, .82)]),
+    "edict": ("禁咒与替补", [(0, .93)]),
+    "convergence": ("洞天合术", [(0, .94)]),
+    "company": ("混编小队", [(0, .78)], 1),
+    "front": ("领域交锋", [(0, 1)]),
+    "pasture": ("坐骑与军需", [(0, .80), (2, .69), (6, .58)]),
     "theory": ("两部作品", [(0, .84), (7, .90)]),
     "flow": ("运气与凝形", [(0, .68), (3, 1), (6, .78)]),
     "wings": ("化翼", [(0, 1)], 0),
@@ -182,6 +188,14 @@ if __name__ == "__main__":
             ("04-誓言与赎罪", "redeem"),
         ]
         collection = "魔法与骑士-学派与流派实机合集"
+    if "--concord" in sys.argv[3:]:
+        groups = [
+            ("05-多人仪式与禁咒", "ritual edict convergence"),
+            ("06-军团协同", "company"),
+            ("07-领域交锋", "front"),
+            ("08-牧场选育与调拨", "pasture"),
+        ]
+        collection = "魔法与骑士-合术军团与牧场实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

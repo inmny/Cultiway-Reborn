@@ -1,0 +1,54 @@
+    //__LAB__
+    ((IList)Read(AccessTools.Property(Kind("OpportunityWorld"),"Current").GetValue(null),"Signs")).Clear();
+    var city=town;
+    var formation=VillageMilitaryService.Get(city);
+    formation.NextUpdate=map.getCurWorldTime()+80;
+    var squad=new VillageSquad{Id=formation.NextId++,Routine=2};
+    var battalion=new VillageBattalion{Id=formation.NextId++};
+    squad.BattalionId=battalion.Id;
+    formation.Battalions.Add(battalion);formation.Squads.Add(squad);
+    var members=new List<Actor>();
+    var enemy=Foe(89);
+    foreach(var s in new[]{("sword_iron",KnightStyles.Duelist,84,42),("spear_iron",KnightStyles.Lancer,84,40),
+        ("spear_iron",KnightStyles.Lancer,84,44),("bow_iron",KnightStyles.Bowman,81,41),("bow_iron",KnightStyles.Bowman,81,43)})
+    {
+        var a=Fighter("列阵者",s.Item3,s.Item4,8);
+        a.setKingdom(city.kingdom);a.joinCity(city);
+        Call(a,"setProfession",UnitProfession.Warrior,true);
+        if(city.army==null)map.armies.newArmy(a,city);
+        a.setArmy(city.army);
+        Equip(a,s.Item1);
+        var owner=a.GetExtend();
+        KnightStyleMasteryService.Master(owner,s.Item2);
+        KnightTechniqueSkills.LearnStyle(owner,s.Item2);
+        owner.GetCultisys<Knight>().breath.Exercises=6;
+        owner.GetCultisys<Knight>().breath.Tempo=.75f;
+        if(members.Count==0){owner.GetCultisys<Knight>().signature=KnightTechniques.CommittedStrike.id;owner.GetCultisys<Knight>().confidence=4;}
+        squad.Members.Add(a.id,members.Count);
+        formation.Memberships[a.id]=squad;
+        members.Add(a);Reset(a,s.Item3,s.Item4);
+        a.addAggro(enemy);a.setAttackTarget(enemy);
+    }
+    var captain=members[0];
+    squad.Commander=captain.id;battalion.Commander=captain.id;
+    enemy.addAggro(captain);enemy.setAttackTarget(captain);
+    centre=new Vector2(85.7f,43.25f);lens=5.3f;
+    var realm=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["REALM_VISUAL_ENABLED"];
+    bool oldRealm=realm.BoolVal;realm.SetValue(false);
+    try
+    {
+        await Still(.45);Begin();
+        Mark("队列就位","预置一支五人小队 · 前排持剑与长枪，后排持弓");
+        await Still(1.8);
+        var plan=Invoke("Concord","Start",captain,enemy,null);
+        Check(plan!=null,"召集失败 "+(VillageMilitaryService.SquadOf(captain)!=null)+" "+captain.isAdult());
+        int hp=enemy.getHealth();
+        await RunFor(.35);
+        Mark("前后接应","发起协同行动 · 由每人的装备、距离和呼吸决定出手");
+        await RunFor(3.65);
+        int guard=(int)Read(plan,"Guards"),push=(int)Read(plan,"Charges"),shot=(int)Read(plan,"Shots");
+        Mark("实际出手","护面 "+guard+" · 冲锋 "+push+" · 轮射 "+shot+" · 目标损失 "+(hp-enemy.getHealth())+" 生命");
+        Check(push>0 && shot>0 && guard>0 && hp>enemy.getHealth(),"兵种 "+guard+" "+push+" "+shot+" "+(hp-enemy.getHealth())+" "+Read(plan,"Result"));
+        await Still(2.25);
+    }
+    finally{realm.SetValue(oldRealm);}

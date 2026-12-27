@@ -108,6 +108,7 @@ internal static class SpiritBond
 
     internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
     {
+        if (Pasture.Reserved(beast) is >0 and var buyer && buyer!=keeper.id) return false;
         if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
             !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
             Bound(beast) || distanceSquared > 36 ||

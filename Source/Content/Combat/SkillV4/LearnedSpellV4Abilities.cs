@@ -314,7 +314,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null ||
-            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
+            Concord.Holding(caster.Base) || PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
             !SkillCastRequirements.Check(caster, handle.Source, SkillCastFundingSource.CasterResources))
             return new(ActiveAbilityControlBlockReason.Unavailable);
         string resource = CostResource(handle.Source);
@@ -403,6 +403,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         if (IsMagicRecipe(skill))
         {
             Lineage.Track(caster, skill, cast, spell.Id, recipe);
+            Concord.Observe(caster.Base, cast);
         }
         bool spent = spell.PayOnEffect || payment?.HasSpend == true;
         if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);
