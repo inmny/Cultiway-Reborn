@@ -7,6 +7,12 @@ import tempfile
 
 # 每项为起始段落与保留的画面宽度。放大只裁去镜头外围，不改变战斗。
 scenes = {
+    "autoport": ("自主发展", [(0, .9)]),
+    "conduit": ("魔导工程", [(0, 1)]),
+    "haven": ("浮空城", [(0, 1), (1, .96), (2, 1)]),
+    "divert": ("紧急着陆", [(0, 1)]),
+    "revival": ("失传与复兴", [(0, 1), (1, .57), (2, 1), (5, .74)]),
+    "offshoot": ("两地分化", [(0, 1)]),
     "ritual": ("三人合术", [(0, .82)]),
     "edict": ("禁咒与替补", [(0, .93)]),
     "convergence": ("洞天合术", [(0, .94)]),
@@ -200,6 +206,10 @@ if __name__ == "__main__":
     if "--pasture" in sys.argv[3:]:
         groups = [("牛马同栏", "mixed"), ("出生与领用", "pasture")]
         collection = "牧场与牲畜-实机合集"
+    if "--civilization" in sys.argv[3:]:
+        groups = [("09-魔导工程", "conduit"), ("10-浮空城与迫降", "haven divert"),
+                  ("11-分化失传与复兴", "offshoot revival"), ("双城自主建造", "autoport")]
+        collection = "魔导工程与浮空城-实机合集"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         all_shots = []

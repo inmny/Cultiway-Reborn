@@ -13,6 +13,9 @@ def record(output, name):
     template, _, setup = name.partition('-')
     animal, _, equipment = setup.partition('-')
     action = read(here / (template + '.script'))
+    action = action.replace('    //__VOYAGE__', read(here/'port.script').rstrip()) if '//__VOYAGE__' in action else action
+    if '//__WORKS__' in action:
+        action = action.replace('    //__WORKS__',read(here/'foundry.script').rstrip()) + '\n    } finally { realm.SetValue(oldRealm); }\n'
     if '//__PASTURE__' in action:
         yard = read(here / 'corral.script').rstrip()
         yard = yard.replace('__CAPTURE__', '' if template == 'farmcheck' else 'Begin();')
@@ -39,6 +42,10 @@ def record(output, name):
         action = action.replace('__SPECIES__', choices[animal])
     # 物种与武器是独立的镜头参数。运行时没有物种与姿势、武器的对应表。
     action = action.replace("__AWAKEN__", "false" if template == "ride" and animal in ("horse", "ox") else "true")
+    if '//__SEED__' in action:
+        action = action.replace('    //__SEED__', read(here/'seeded.script').partition('    //__YEARS__')[0])
+    if '//__YEARS__' in action:
+        action = action.replace('    //__YEARS__', read(here/'decades.script').rstrip())
     if template in ("fight", "duel"):
         equipment = equipment or {"ox": "blade", "horse": "spear", "tiger": "bow"}[animal]
         weapon, style, technique, distance, title = {

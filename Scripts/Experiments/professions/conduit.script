@@ -1,0 +1,38 @@
+    //__WORKS__
+    Begin();
+    int fuel=Value("Store");
+    Mark("引魔入塔","预置法师、木料与塔坊 · 注能后开始切削古木");
+    await Hold(2.3);
+    var batch=Read(plant,"Job");
+    int phase=(int)Read(batch,"Done");
+    writer.setMana(0);
+    Cycle();
+    Check(Value("Products")==0 && (int)Read(batch,"Done")==phase && Value("Store")==fuel,"断供未停");
+    Mark("断供停工","剩 "+fuel+" 份储能，工序停在 "+phase+" / 3 · 原料仍在");
+    await Hold(1.9);
+    writer.setMana(writer.getMaxMana());Cycle(true);Cycle();
+    Check(Value("Products")==1&&!string.IsNullOrEmpty((string)Read(plant,"Etching")),"没有完工");
+    Mark("续作与铭刻","补魔并加速两轮 · 原批次交付，火球术通过第二次校验");
+    await Watch(2);
+    for(int i=0;i<7;i++){writer.setMana(writer.getMaxMana());Cycle();}
+    for(int k=0;k<5;k++) for(int j=0;j<3;j++)
+        if (k+j>0 && j+k<6) Tile(x+6+j,y+k-1).setTileTypes(TileLibrary.shallow_waters,null);
+    var burning=Tile(x+4,y);burning.startFire(true);
+    Check(burning.isOnFire(),"起火");
+    Mark("火情优先","预置火源与河水 · 塔坊从同一储能中分出灭火用量");
+    await Watch(.7);
+    Cycle();
+    await Watch(2.3);
+    Check(Value("Watered")>0&&!burning.isOnFire(),"未灭火 "+Value("Watered"));
+    var enemy=Person("袭击者",x+7,y-1,"orc");
+    enemy.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    Rank(enemy,-1,-1);Freeze(enemy);enemy.setHealth(enemy.getMaxHealth());
+    int hp=enemy.getHealth();
+    cx=x+1;cy=y+3;lens=7.2f;
+    Mark("守城","预置来敌 · 独立塔口复核视线和射程，施放所学原术");
+    Cycle();
+    await Watch(3.4);
+    Cycle();await Watch(2.6);
+    Check(Value("Shots")>0 && enemy.getHealth()<hp,"未命中 "+JsonConvert.SerializeObject(plant));
+    Mark("实际命中","已发射 "+Value("Shots")+" 次 · 目标生命减少 "+(hp-enemy.getHealth()));
+    await Hold(1.8);

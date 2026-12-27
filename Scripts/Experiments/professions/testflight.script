@@ -1,0 +1,20 @@
+    //__VOYAGE__
+    Check(Fly(),"起飞 "+JsonConvert.SerializeObject(port));
+    await Watch(4.2);
+    Mark("位置",JsonConvert.SerializeObject(port));
+    var savedId=writer.id;
+    var cityId=city.id;
+    var slot=Path.Combine(@"__FOLDER__","mid-air");
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1500);
+    Restore();
+    SaveManager.saveWorldToDirectory(slot);await Load(slot);
+    space=Call(worlds,"Get",id);
+    port=Read(space,"Port");
+    var live=World.world.units.get(savedId);
+    var after=Read(VillageMilitaryService.Get(World.world.cities.get(cityId)),"Industry");
+    Check(Away(live)&&(int)Read(port,"Left")==6&&(int)Read(port,"Right")==5&&
+        (long)Read(space,"EntranceId")==0L&&(long)Read(after,"Room")==id,"未恢复");
+    Mark("重读",JsonConvert.SerializeObject(port));
+    await Play(13);
+    Mark("落地",JsonConvert.SerializeObject(port));
+    Check((int)Read(port,"Trips")==1&&(int)Read(port,"Left")==0&&(int)Read(port,"Right")==0,"迫降后交接");

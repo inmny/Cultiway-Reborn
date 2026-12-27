@@ -1,0 +1,16 @@
+    //__WORKS__
+    int energy=Value("Store");
+    writer.setMana(0); Cycle();
+    Check(Value("Store")==energy&&Value("Products")==0,"断供越过工序");
+    writer.setMana(writer.getMaxMana()); Cycle(true);Cycle();
+    Check(Value("Products")==1,"未能原批次恢复");
+    Mark("复工","断供期间保留批号，恢复后只交付一次");
+    int stone=city.getResourcesAmount("stone");
+    Set(plant,"Wear",60); Cycle();
+    Check(Value("Repairs")==1 && city.getResourcesAmount("stone")==stone-1,"维修账目");
+    Mark("维修","损耗触顶，实际扣一石");
+    Set(plant,"Authority",long.MaxValue);
+    Stand(writer,x+12,y);Stand(novice,x+12,y+1);
+    Cycle();
+    Check(Read(plant,"Etching")==null && Value("Store")==0,"旧授权");
+    Mark("易主","模拟归属过期，不继承出口和储能");

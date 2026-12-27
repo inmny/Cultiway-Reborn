@@ -55,6 +55,11 @@ internal sealed partial class SubWorldSimulation
         foreach (SubWorldRuntime runtime in worlds.Worlds.ToArray())
         {
             if (runtime.Evacuating) continue;
+            if (runtime.Port != null)
+            {
+                if (!runtime.Clock.IsPaused) ServicePort(worlds, runtime);
+                continue;
+            }
             // 本地没有移动体时允许停表。主图仍然可以发现入口，首次进入会唤醒原实例。
             if (runtime.Dormant && time < nextCreation) continue;
             if (runtime.Settlement != null)
@@ -79,11 +84,12 @@ internal sealed partial class SubWorldSimulation
         Action<long> entered = null)
     {
         long id = actor.getID();
+        long route = runtime.Port?.Revision ?? 0;
         if (travelling.ContainsKey(id) || !MainWorldActorTasks.Instance.TryJourney(actor, point, false, result =>
             arrivals.Enqueue(() =>
             {
                 travelling.Remove(id);
-                if (result == ActorTaskResult.Completed && worlds.TryEnter(runtime.InstanceId, actor) &&
+                if ((runtime.Port?.Revision ?? 0) == route && result == ActorTaskResult.Completed && worlds.TryEnter(runtime.InstanceId, actor) &&
                     worlds.TryGetVisitor(id, out _, out long local)) entered?.Invoke(local);
             }))) return false;
         travelling.Add(id, runtime.InstanceId);

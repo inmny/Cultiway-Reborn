@@ -1,0 +1,33 @@
+    //__WORKS__
+    for(int j=0;j<12;j++) { writer.setMana(writer.getMaxMana());Cycle(j==0); }
+    var asset=Cultiway.Content.Buildings.Berth;
+    var berth=(WorldTile)Invoke("Works","Plot",city,asset,origin,12);
+    Check(berth!=null,"无泊位");
+    long id=(long)Call(plant,"Launch",berth);
+    Check(id>0,"开辟失败 "+Value("Store")+" "+city.getResourcesAmount("stone"));
+    var space=Call(worlds,"Get",id);
+    var port=Read(space,"Port");
+    var dock=map.buildings.get((long)Read(space,"EntranceId"));
+    var nextTile=map.tiles_list.Where(t=>t.zone?.city==city && Math.Abs(t.x-berth.x)>=9 && Math.Abs(t.y-berth.y)<=4)
+        .OrderBy(t=>Math.Abs(t.x-berth.x)+Math.Abs(t.y-berth.y)*2)
+        .First(t=>(bool)Invoke("Works","Site",city,t,asset));
+    var other=(Building)Invoke("Works","Construct",city,nextTile,asset,4,2);
+    map.buildings.checkContainer();
+    Check(other!=null,"没有第二处泊位");
+    cx=(berth.x+nextTile.x)*.5f;cy=berth.y+6.8f;lens=12f;
+    await Watch(1.7);
+    Set(port,"Next",100d);
+    string service="SubWorlds.SubWorldSimulation";
+    int Freight(int amount,bool right)=>(int)Invoke(service,"Transfer",space,"wood",amount,right);
+    bool Fly()=>(bool)Invoke(service,"Depart",space,other);
+    bool Away(Actor a)=>(bool)Call(worlds,"IsAway",a);
+    foreach(var a in pair)
+    {
+        Stand(a,berth.x,berth.y-1);
+        if(!Away(a)) Check((bool)Call(worlds,"TryEnter",id,a),"未登船 "+a.id);
+    }
+    for(int j=0;j<4;j++) Cycle();
+    int initialStock=city.getResourcesAmount("wood");
+    Check(Freight(18,false)==18 && !Fly(),"偏载");
+    Check(Freight(-12,false)==-12 && Freight(5,true)==5,"重装");
+    Check(initialStock-city.getResourcesAmount("wood")==11,"装货账目");

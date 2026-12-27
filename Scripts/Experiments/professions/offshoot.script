@@ -1,0 +1,48 @@
+    //__WORKS__
+    Cycle(true);Cycle();
+    var page=Invoke("Knowledge.Scholarship","SpellPage",formula);
+    var pages=Array.CreateInstance(page.GetType(),1);pages.SetValue(page,0);
+    var book=(Book)Invoke("Knowledge.Scholarship","Write",writer,pages,null);
+    Check(book!=null&&map.books.TryStoreBookInCity(city,writer,book),"写书入藏");
+    Check((int)Invoke("Knowledge.Scholarship","Study",novice,book)>0,"阅读");
+    var second=cities.First(c=>c!=city);
+    var center=second.getTile();
+    if(second.getRandomStockpile()==null)
+    {
+        var spot=map.tiles_list.First(t=>t.zone?.city==second && !t.hasBuilding() && t.Type.ground);
+        map.buildings.addBuilding("stockpile",spot,pCheckForBuild:false);
+        map.buildings.checkContainer();await Watch(1.6);
+    }
+    foreach(var r in new[]{"wood","stone"})second.addResourcesToRandomStockpile(r,42);
+    var next=VillageMilitaryService.Get(second);
+    next.NextUpdate=map.getCurWorldTime()+500;
+    var site=(WorldTile)Invoke("Works","Plot",second,Cultiway.Content.Buildings.Conduit,center,19);
+    Check(site!=null,"第二城缺少空地");
+    var home=((IList)Read(plant,"Arts")).Cast<object>().First(a=>(string)Read(a,"Work")=="v4.fireball");
+    Check((string)Read(home,"Branch")=="Cut","木材未加工");
+    Begin();
+    Mark("木材与切削","预置首城木料 · 加速工序，学徒从城藏读到同一术式");
+    await Hold(2.8);
+    novice.joinCity(second);Stand(novice,site.x,site.y-1);
+    var away=Material(novice.GetExtend(),"亚麻",ItemShapes.Silk,new MaterialLot{
+        Units=92,Form="Whole",Structure=MaterialStructure.Fibre,Rank=3,Part="sample"});
+    cx=site.x;cy=site.y+4;lens=8.7f;
+    Aim(cx,cy,lens);await Frames(5);
+    Mark("迁往异乡","安排学徒迁城 · 携带所学与亚麻，当地出木石兴建第二座塔坊");
+    await Hold(1);
+    var built=(Building)Invoke("Works","Build",second,site);
+    Check(built!=null,"新塔建造失败");
+    map.buildings.checkContainer();await Watch(2);
+    var local=Read(next,"Industry");
+    Stand(novice,site.x,site.y-1);
+    for(int j=0;j<3;j++)
+    {
+        novice.setMana(novice.getMaxMana());
+        second.data.set("cw.works.survey",-1L);Set(local,"Next",0d);
+        Invoke("Works","Visit",second,next);
+        await Hold(.7);
+    }
+    var remote=((IList)Read(local,"Arts")).Cast<object>().First(a=>(string)Read(a,"Work")=="v4.fireball");
+    Check((string)Read(remote,"Branch")=="Thread"&&(int)Read(remote,"Trials")>=2,"纺线 "+JsonConvert.SerializeObject(local));
+    Mark("纺丝分支","补魔加速三轮 · 同源术式异地复现，按亚麻结构选出纺丝");
+    await Watch(2.7);

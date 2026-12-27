@@ -1,0 +1,44 @@
+    // 观察期间只改日长和游戏速度，不生成作品、供给、建筑或传人。
+    float savedDay=WorldCalendar.DaySeconds;
+    var start=map.getCurWorldTime();
+    var began=Time.realtimeSinceStartup;
+    var memory=GC.GetTotalMemory(false);
+    double oldest=0,lastFrame=Time.realtimeSinceStartupAsDouble;
+    try
+    {
+        Check(WorldCalendar.SetDaySeconds(.1f),"日长");
+        Config.setWorldSpeed("x40",false);
+        Config.paused=false;
+        int next=0;
+        await Game.WaitUntil(()=>
+        {
+            double frame=Time.realtimeSinceStartupAsDouble;
+            oldest=Math.Max(oldest,frame-lastFrame);
+            lastFrame=frame;
+            double years=(map.getCurWorldTime()-start)/36;
+            if(years>=next)
+            {
+                var survey=map.cities.list.Where(c=>c.isAlive()).ToArray();
+                var works=survey.Select(c=>Read(VillageMilitaryService.Get(c),"Industry"))
+                    .Where(q=>q!=null).ToArray();
+                var arts=works.SelectMany(q=>((IList)Read(q,"Arts")).Cast<object>()).ToArray();
+                Mark("年 "+next,JsonConvert.SerializeObject(new{towns=map.cities.list.Count,sites=works.Count(q=>(long)Read(q,"Tower")>0),
+                    entries=arts.Length,keepers=arts.Sum(q=>(int)Read(q,"Keepers")),losses=arts.Sum(q=>(int)Read(q,"Losses")),
+                    restored=arts.Sum(q=>(int)Read(q,"Returns")),batches=works.Sum(q=>(int)Read(q,"Products")),
+                    townsWithPort=works.Count(q=>(long)Read(q,"Room")>0),
+                    conditions=survey.Select(c=>new {c.id,mages=c.units.Count(a=>a.TryGetExtend(out var ex)&&ex.HasCultisys<Magic>()),
+                        wood=c.getResourcesAmount("wood"),stone=c.getResourcesAmount("stone")}).ToArray(),
+                    shortage=works.Count(q=>(long)Read(q,"Tower")>0&&(int)Read(q,"Store")==0),bytes=System.Text.Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(works))}));
+                next+=5;
+            }
+            return years>=20 || frame-began>142;
+        },16000);
+        var elapsed=map.getCurWorldTime()-start;
+        Mark("观察结束",JsonConvert.SerializeObject(new{years=elapsed/36,seconds=Time.realtimeSinceStartup-began,
+            slowestFrame=oldest,heapDelta=GC.GetTotalMemory(false)-memory}));
+    }
+    finally
+    {
+        Config.paused=true;
+        Config.setWorldSpeed("x1",false);WorldCalendar.SetDaySeconds(savedDay);
+    }

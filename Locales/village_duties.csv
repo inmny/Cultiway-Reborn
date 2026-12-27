@@ -2,6 +2,21 @@ key,cz,en
 Cultiway.UI.WindowVillageDuties Title,村务管理,Village affairs
 Cultiway.Village.Title,村务管理,Village affairs
 Cultiway.Village.Personnel,身份与军功,Role and military merit
+Cultiway.Village.Works,魔导塔坊,Arcane works
+Cultiway.Village.Charge,储能 {0} · 完工 {1} 批,Charge {0} · {1} batches
+Cultiway.Village.Broken,等待维修,Needs repairs
+Cultiway.Village.Stopped,等待供能,Needs power
+Cultiway.Village.Tradition,地方技艺,Local arts
+Cultiway.Village.Archived,存书,Archived
+Cultiway.Village.Missing,失传,Lost
+Cultiway.Village.Testing,试制,Trials
+Cultiway.Village.UnknownCraft,待查,Unverified
+Cultiway.Village.Known,有传人,Practiced
+Cultiway.Village.Equipped,可复现,Reproducible
+Cultiway.Village.Recovered,复兴,Restored
+Cultiway.Village.Haven,浮空城,Floating town
+Cultiway.Village.Aloft,飞行 · 能 {0} 货 {1},In flight · fuel {0} cargo {1}
+Cultiway.Village.Docked,停泊 · 能 {0} 货 {1},Docked · fuel {0} cargo {1}
 Cultiway.Village.Open,查看与设置,View and configure
 Cultiway.Village.Overview,总览,Overview
 Cultiway.Village.Calendar,工作月历,Work calendar

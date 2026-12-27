@@ -1,0 +1,47 @@
+    //__WORKS__
+    Cycle(true);Cycle();Call(plant,"Census");
+    var record=((IList)Read(plant,"Arts")).Cast<object>().First(a=>(string)Read(a,"Work")=="v4.fireball");
+    Check((int)Read(record,"Trials")==2 && (int)Read(record,"Keepers")==1,"尚未复现");
+    var page=Invoke("Knowledge.Scholarship","SpellPage",formula);
+    var pages=Array.CreateInstance(page.GetType(),1);
+    pages.SetValue(page,0);
+    var book=(Book)Invoke("Knowledge.Scholarship","Write",writer,pages,null);
+    Check(book!=null,"著书");
+    book.data.name="塔火手记";
+    await Watch(.45);
+    Begin();
+    Mark("初传","预置两名法师 · 加速两轮完成校验，法师写下《塔火手记》");
+    await Hold(2.5);
+    var second=cities.First(c=>c!=city);
+    writer.joinCity(second);Stand(writer,second.getTile().x,second.getTile().y);
+    Call(plant,"Census");
+    Check((bool)Read(record,"Lost") && (bool)Read(record,"Running"),"未失传 "+JsonConvert.SerializeObject(plant));
+    await Watch(.45);
+    Mark("技艺失传","安排作者携书迁出 · 城中无人会做，旧塔仍有余能");
+    await Report(city);
+    await Hold(2.6);await Hide();
+    Stand(novice,x,y-1);
+    Check(map.books.TryStoreBookInCity(city,novice,book),"回藏失败");
+    Call(plant,"Census");
+    Check((long)Read(record,"Book")==book.id && (int)Read(record,"Keepers")==0,"书籍记录");
+    Restore();await Show(novice);
+    AccessTools.Method(typeof(WindowNewCreatureInfo),"VisitChapter").Invoke(null,new object[]{"BookPage",null});
+    await Frames(8);ButtonOf("Library").onClick.Invoke();await Frames(5);
+    Mark("孤本回城","脚本送还原书 · 有记录，暂时无人掌握");
+    await Hold(2.9);await Hide();
+    Check((int)Invoke("Knowledge.Scholarship","Study",novice,book)>0,"无法读书");
+    await Show(novice);AccessTools.Method(typeof(WindowNewCreatureInfo),"VisitChapter").Invoke(null,new object[]{"SkillPage",null});await Frames(6);
+    Mark("重读","快进至研读完成 · 后人习得火球术，仍须重新试制");
+    await Hold(2.5);await Hide();Clean();Aim(cx,cy,lens);
+    novice.setMana(novice.getMaxMana());
+    var fibre=Material(novice.GetExtend(),"亚麻",ItemShapes.Silk,new MaterialLot{
+        Units=92,Form="Whole",Structure=MaterialStructure.Fibre,Rank=3,Part="sample"});
+    Cycle(true);Check((bool)Read(record,"Lost"),"过早复兴");
+    Mark("初次试制","重新投入石料与魔力 · 仅通过一次校验");
+    await Hold(1.9);
+    Cycle(true);Cycle();
+    Check(!(bool)Read(record,"Lost")&&(int)Read(record,"Returns")==1 && (string)Read(record,"Branch")=="Thread",
+        "未复兴 "+JsonConvert.SerializeObject(plant));
+    Mark("复兴","两次独立校验后恢复传承 · 新一批由亚麻纺成丝线");
+    await Watch(1.3);
+    await Report(city);await Hold(2.4);await Hide();

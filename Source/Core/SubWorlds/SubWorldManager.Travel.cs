@@ -153,7 +153,7 @@ internal sealed partial class SubWorldManager
             !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || runtime.Evacuating || !runtime.AllowsVisitors ||
             !runtime.AllowsMember(actor)) return false;
         Building entrance = World.world.buildings.get(runtime.EntranceId);
-        if (entrance == null || !entrance.isUsable()) return false;
+        if (runtime.Port?.Moving == true || entrance == null || !entrance.isUsable()) return false;
         WorldTile point = entrance.current_tile;
         if (point == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
             Math.Abs(actor.current_tile.y - point.y) > 2 ||
@@ -161,7 +161,7 @@ internal sealed partial class SubWorldManager
             !runtime.Navigation.IsTerrainPassable(tile)) return false;
 
         CooperativeSimulationRunner.Instance.DrainToBoundary();
-        if (!actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
+        if (runtime.EntranceId != entrance.id || !actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
             !runtime.AllowsMember(actor) ||
             actor.current_tile == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
             Math.Abs(actor.current_tile.y - point.y) > 2) return false;
@@ -191,7 +191,7 @@ internal sealed partial class SubWorldManager
     internal bool TryLeave(long id)
     {
         if (!visitors.TryGetValue(id, out Visitor visitor) ||
-            !visitor.Runtime.TryExitTile(id, out int exit) ||
+            visitor.Runtime.Port?.Moving == true || !visitor.Runtime.TryExitTile(id, out int exit) ||
             visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (visitor.Runtime.Layer is { Parent: > 0 })
