@@ -13,6 +13,10 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "lineage_turn": ("terrain","vitality","pledge","lineage"),
+    "lineage_origin": ("terrain","vitality","pledge","lineage"),
+    "lineage_years": ("terrain","vitality","pledge","lineage","save","pledge_town"),
+    "lineage_gate": ("terrain","vitality","pledge","lineage"),
     "lineage_life": ("terrain","vitality","pledge","lineage","save"),
     "lineage_seed": ("terrain","vitality","pledge","lineage","save"),
     "lineage_worlds": ("terrain","vitality","pledge","lineage","save"),

@@ -135,6 +135,7 @@ public static class SectScriptureStudyPlanner
         if (score <= 0f) return 0f;
 
         score += 90 * PathSupport.Interest(ae, cultibook, survey);
+        score += OpportunityWorld.Current.SchoolWeight(ae, cultibook) * 4;
         if (sect != null && sect.GetDoctrineCultibook() == cultibook)
         {
             score += 120f;

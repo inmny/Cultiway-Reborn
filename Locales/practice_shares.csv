@@ -44,7 +44,7 @@ Cultiway.Manual.ShareIncubate,第{0}篇 · 全躯养成 {1:0}%　{2},Ch. {0} · 
 Cultiway.Manual.ShareDigest,第{0}篇 · 吞根 {1:0}%　{2},Ch. {0} · Digest {1:0}% · {2}
 Cultiway.Manual.Lot,余{0}份　待{1:0.#}日　杂质{2:0.#}　分伤{3:0}%,Left {0} · {1:0.#}d · Impurity {2:0.#} · Share {3:0}%
 Cultiway.Practice.Wedding,裁云衣,Cloudweave
-Cultiway.Practice.Wedding.Info,收清气护体。亲授时师长可耗五灵寄一念，助弟子蓄气。篇末有缺字。,Ward with pure qi. A teacher can spend five qi to aid a pupil. The ending is incomplete.
+Cultiway.Practice.Wedding.Info,分清气济阵。亲授时师长可耗五灵寄一念，助弟子蓄气。篇末有缺字。,Supply an array with pure qi. A teacher can spend five qi to aid a pupil. The ending is incomplete.
 Cultiway.Practice.Warrant,共渡厄经,Shared Passage
 Cultiway.Practice.Warrant.Info,亲授时出资立约。同场大事转机由师父分担两成个人运费，至多十二点。,A teacher covers one fifth of major turns nearby up to twelve fortune.
 Cultiway.Manual.RightTithe,师授蓄气 · 卷末缺字，留意实收差额,Teacher support · Check unexplained losses
@@ -52,4 +52,9 @@ Cultiway.Manual.RightAssure,师徒共渡 · 师父替付两成，最多十二运
 Cultiway.Manual.Discrepancy,实修差额　感悟{0:0.##}　气运{1:0.##},Unaccounted · Insight {0:0.##} · Luck {1:0.##}
 Cultiway.Manual.TieTithe,嫁衣暗约　已抽感悟{0:0.##}　代付气运{1:0.##},Hidden pact · Taken {0:0.##} · Paid {1:0.##}
 Cultiway.Manual.TieAssure,替劫约　师父已付气运 {1:0.##}/12,Guarantee · Paid {1:0.##}/12
+Cultiway.Manual.CleanEdition,已逆练解契 · 同法改订可除去暗条,Reversed · Revise without hidden terms
 Cultiway.Manual.FoundSeed,已识破嫁衣篇 · 掌握十，耗三感悟五灵解契,Exposed · Break at 10 mastery for 3 insight and 5 qi
+Cultiway.Manual.Tradition,道统已立　供养{0}月　库余{1}灵,Established · Support {0} mo · Fund {1}
+Cultiway.Manual.Supply,道统待兴　供养{0}月　库余{1}灵,Inactive · Support {0} mo · Fund {1}
+Cultiway.Manual.Inquiry,追查 {0}　赏{1}灵　限{2}月,Investigate {0} · Reward {1} · {2} mo
+Cultiway.Manual.Writ,查访令·,Inquiry·

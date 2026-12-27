@@ -64,7 +64,8 @@ public sealed partial class Narrator
             "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot " +
             "Publish Revise Annotate LearnVolume Lecture Converse Entrust BindEcho TakeEcho SilentEcho EchoRecoil EchoReleased EchoBorrowed " +
             "ReceiveLot RaiseLife RejectRoot GraftRoot " +
-            "Seeded Underwrite Unmask Unravel PaidTurn LiftedTurn";
+            "Seeded Underwrite Unmask Unravel PaidTurn LiftedTurn " +
+            "TraditionRise TraditionFade Testify SeekProof CloseCase RevokeCase";
         foreach (string kind in kinds.Split(' '))
         {
             verbs.Add(kind, Words.Forms(Prefix + kind));

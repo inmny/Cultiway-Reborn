@@ -149,10 +149,17 @@ internal sealed partial class OpportunityWorld
         {
             study.Exposed = true;
             RecordTie(link, student.Base, "Unmask");
+            if (Connected(link, out var teacher, out _) && !ModClass.I.SubWorldManager.IsAway(student.Base))
+                study.Evidence = new PracticeEvidence
+                {
+                    Source = link.Sponsor, Tile = teacher.Base.current_tile.tile_id, Name = teacher.Base.getName(),
+                    Month = FortuneWorld.Current.Month, Book = link.Book, Witness = student.Base.id
+                };
         }
         if (study.Insight < 3 || student.GetMainCultibookMastery() < 10 ||
             !WakanResourceService.TrySpend(student, 5)) return;
         study.Insight -= 3;
+        study.Reversed = true;
         RecordTie(link, student.Base, "Unravel");
         EndLink(link.Pupil);
     }

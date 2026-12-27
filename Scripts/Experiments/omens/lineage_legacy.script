@@ -1,0 +1,10 @@
+// 载入上一进程中真实抽取过一笔感悟的原档。确认只重建反查表。
+await Load(@"__SAMPLE__");
+var links=(IDictionary)Read(events,"Ties");var masters=(IDictionary)Read(events,"Sponsors");
+Check(links.Count==1&&masters.Count==1,"丢失或重复占用");
+var tie=links.Values.Cast<object>().Single();
+long sponsor=(long)Read(tie,"Sponsor"),pupil=(long)Read(tie,"Pupil");
+float accrued=(float)Read(tie,"Insight");
+Check(ReferenceEquals(masters[sponsor],tie)&&accrued>0&&(float)Read(tie,"Luck")==0&&
+ World.world.units.get(sponsor)!=null&&World.world.units.get(pupil)!=null,"错误重放");
+return new{sponsor,pupil,accrued};

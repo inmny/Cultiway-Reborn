@@ -26,8 +26,13 @@ float Turn(ActorExtend user,ActorExtend other){
  return before-after;
 }
 var stolen=Turn(caster,disciple);
-disciple.AddMainCultibookMastery(40);Progress(disciple,32);
-Check(Study(disciple).Exposed&&Link(disciple)==null,"未解契 "+Study(disciple).Insight+" "+disciple.GetMainCultibookMastery());
+// 先无灵查明。此时改订仍有暗条，不得免去逆练费用。
+disciple.GetCultisys<Xian>().wakan=0;Progress(disciple,1);
+var early=new CultibookAsset{id=Guid.NewGuid().ToString(),Name="裁云疑篇",FinalStats=new BaseStats(),CultivateMethodId=original.CultivateMethodId};
+RunStatic("ManualPattern","Compose",disciple,early,original);
+Check(Study(disciple).Exposed&&!Study(disciple).Reversed&&early.Clause?.Pledge==PledgeRight.Tithe,"未付逆练费用就解约");
+disciple.GetCultisys<Xian>().wakan=50;disciple.AddMainCultibookMastery(40);Progress(disciple,32);
+Check(Study(disciple).Exposed&&Study(disciple).Reversed&&Link(disciple)==null,"未解契 "+Study(disciple).Insight+" "+disciple.GetMainCultibookMastery());
 var branch=CultibookRuleComposer.CreateImprovedDraft(original,disciple);
 Check(branch.Clause?.Pledge!=PledgeRight.Tithe,"新本仍有暗约");
 // 普通改良可能按环境改换修行方式。另用同一种修行方式核实只去暗约，明篇仍在。

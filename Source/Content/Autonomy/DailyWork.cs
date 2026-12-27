@@ -79,6 +79,8 @@ internal static partial class DailyWork
         if (actor.TryReadExtend(out var retiring) && actor.isAdult())
         {
             OpportunityWorld.Current.Deposit(retiring, true);
+            if (retiring.TryGetComponent(out ActorCultibookState state) && state.Notes?.Current is { Evidence: not null } study)
+                OpportunityWorld.Current.Report(retiring, study);
             if (retiring.TryGetComponent(out PracticeReserve balance) && balance.Lot.Count > 0)
                 PracticeShares.CompleteLot(retiring);
         }

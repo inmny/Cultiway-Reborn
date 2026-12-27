@@ -1,0 +1,57 @@
+// 预置一城一门和首代亲授，存成同一份起点。载入后只调整当地初始浊气，连续执行原版与模组调度。
+var sect=WorldboxGame.I.Sects.newObject();
+var scripture=Begin(founder,heir,1);
+sect.Setup(master);sect.SetDoctrineCultibook(scripture);sect.data.ResidenceTileID=ground.tile_id;
+sect.JoinSect(heir.Base);sect.JoinSect(reader.Base);
+foreach(var e in new[]{founder,heir,reader}){
+ e.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,1,1,1});
+ var realm=e.GetCultisys<Xian>().level;e.GetCultisys<Xian>().level=0;Cultisyses.Xian.GrantToRealm(e,Math.Min(2,realm));
+ e.GetCultisys<Xian>().wakan=1;
+}
+for(int i=0;i<12;i++){
+ var member=Human(ground,0,"新弟子"+i);
+ member.Base.joinKingdom(kingdom);member.Base.setCulture(master.culture);member.Base.joinLanguage(master.language);member.Base.joinCity(city);
+ member.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,1,1,1});
+ sect.JoinSect(member.Base);
+ if(i<4)member.E.AddRelation(new MasterApprenticeRelation{Master=heir.E,Intimacy=65,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+}
+map.units.checkContainer();map.units.prepareForMetaChecks();WorldboxGame.I.Sects.parallelDirtyUnitsCheck();
+WorldboxGame.I.Sects.beginChecksUnits();
+var hall=map.buildings.addBuilding(Cultiway.Content.Buildings.SectHall.id,ground.neighbours.First(t=>!t.hasBuilding()),pCheckForBuild:false);
+hall.data.set(Cultiway.Const.BuildingDataKeys.SectID_Long,sect.id);sect.ListBuilding(hall);
+long group=sect.id;var key=scripture.id;int center=ground.tile_id;
+var saved=await Save();
+var runs=new List<object>();
+foreach(int dirty in new[]{500,0}){
+ await Load(saved);
+ WorldCalendar.SetDaySeconds(.1f);
+ Randy.resetSeed(82671);
+ WorldLawLibrary.world_law_disasters_nature.toggle(false);
+ WorldLawLibrary.world_law_peaceful_monsters.toggle(true);
+ var at=map.tiles_list[center];
+ foreach(var tile in map.tiles_list.Where(t=>Math.Abs(t.x-at.x)+Math.Abs(t.y-at.y)<=12)){
+  WorldWakanService.SetClean(tile.tile_id,3000);WorldWakanService.SetDirty(tile.tile_id,dirty);
+ }
+ int Known()=>map.units.getSimpleList().Count(a=>a.isAlive()&&a.GetExtend().GetMainCultibook()?.id==key);
+ int Learned(){
+  var known=Cultiway.Content.Libraries.Manager.CultibookLibrary.get(key);
+  return known==null?0:map.units.getSimpleList().Count(a=>a.isAlive()&&a.GetExtend().GetMaster(known)>0);
+ }
+ int initialLearned=Learned();
+ int before=Known();int ties=Links().Count;var members=WorldboxGame.I.Sects.get(group)?.GetLivingMembers().Count??0;
+ Config.setWorldSpeed("x40",false);
+ using(var session=Cultiway.Content.Testing.SimulationLab.Begin(new Newtonsoft.Json.Linq.JObject{["seconds"]=1080,["sample"]=18}).Session){
+  Game.Resume();Config.paused=false;
+  await Game.WaitUntil(()=>session.Result!=null,58000);Config.paused=true;
+  Check(session.Elapsed>=1080,"自然演化被截断");
+  var line=((IDictionary)Read(events,"Lineages"))[group];
+  var state=line==null?null:Read(line,"Practice");
+  var records=Cultiway.Core.Chronicles.WorldChronicle.Book.Read("sect:"+group,256);
+  var subjects=records.Where(x=>x.Kind=="Study"&&x.Role("work").Key=="book:"+key).Select(x=>new{who=x.Lead.Key,by=x.Role("teacher").Key}).ToArray();
+  int followers=map.units.getSimpleList().Count(a=>a.isAlive()&&a.GetExtend().GetMaster() is { } mentor&&mentor.GetExtend().GetMaster()!=null);
+  var detail=records.GroupBy(x=>x.Kind).ToDictionary(x=>x.Key,x=>x.Count());
+  runs.Add(new{members,dirty,initialLearned,learned=Learned(),subjects,followers,before,after=Known(),ties,now=Links().Count,session.Elapsed,detail,
+   support=state==null?null:Read(state,"Support"),pollution=Read(Read(events,"Evolution"),"Pollution")});
+ }
+}
+return runs;

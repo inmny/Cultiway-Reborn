@@ -78,6 +78,7 @@ internal sealed partial class OpportunityWorld
             _ => Current, (_, value) => Current = value, value =>
             {
                 value.IndexLinks();
+                value.ValidateSchools();
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&
                     (t.Roots.Length != 8 || t.Roots.Any(x => !(x >= 0 && x <= 60)))))
                     throw new System.IO.InvalidDataException("地域相性或候选数量异常");

@@ -33,6 +33,8 @@ internal sealed partial class OpportunityWorld
     {
         public int Peak, Trend, Stable, State, Seed, Home = -1;
         public ArtifactAppearance? Emblem;
+        /// <summary>实际收过供养或接获证词的宗门才建立。</summary>
+        public School Practice;
     }
 
     private static void RegisterSigns()
@@ -291,6 +293,7 @@ internal sealed partial class OpportunityWorld
             if (sect?.data == null || !sect.isAlive()) continue;
             if (!Lineages.TryGetValue(sect.id, out var life))
                 Lineages.Add(sect.id, life = new Lineage { Seed = (int)sect.id });
+            if (life.Practice != null) ReviewSchool(sect, life.Practice, month);
             int weight = sect.countUnits() + sect.buildings.Count * 2 + sect.data.ScriptureBookIDs.Count * 3;
             life.Peak = Math.Max(weight, life.Peak);
             int next = weight * 3 < life.Peak ? -1 : weight >= 12 && weight * 4 >= life.Peak * 3 ? 1 : 0;
@@ -307,6 +310,8 @@ internal sealed partial class OpportunityWorld
         if (!Config.game_loaded || SmoothLoader.isLoading() || sect?.data == null) return;
         if (!world.Lineages.TryGetValue(sect.id, out var line))
             world.Lineages.Add(sect.id, line = new Lineage { Seed = (int)FortuneSample.Mix(sect.id, World.world.map_stats.life_dna, 47) });
+        if (line.Practice != null && reason is Change.Inherit or Change.Fall)
+            world.CloseSchool(sect, line.Practice, reason == Change.Fall);
         if (reason == Change.Fall) world.Lineages.Remove(sect.id);
         var at = sect.GetResidenceTile() ?? actor?.current_tile;
         if (at == null && line.Home >= 0 && line.Home < World.world.tiles_list.Length)

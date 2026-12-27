@@ -10,6 +10,10 @@ public sealed class ManualStudy
     public int Pages;
     /// <summary>本版实修查明的取夺条款。只随个人学识保存，不随书传播。</summary>
     public bool Exposed;
+    /// <summary>付清逆练代价，改订时才有能力移除本版暗约。</summary>
+    public bool Reversed;
+    /// <summary>本人查明的取夺，送达本门前只由本人持有。</summary>
+    public PracticeEvidence Evidence;
     public float[] Experience;
     [Newtonsoft.Json.JsonIgnore] public float Proficiency => Math.Min(100, Months * 2);
 

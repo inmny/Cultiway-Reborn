@@ -26,12 +26,14 @@ internal sealed partial class OpportunityWorld
         internal DepositLot Lot;
         internal Site Estate;
         internal long Passage;
+        /// <summary>由本门给出的限期追查，行程只认最初的证词。</summary>
+        internal Writ Order;
         internal int ReturnValue;
         internal int Tile;
         internal long Informant;
         internal double Known, Until, Retry;
         internal Func<Actor, Action, bool> Enter;
-        internal (long Lot, long Site, long Space) Key => (Lot?.Id ?? 0, Estate?.Id ?? 0, Passage);
+        internal (long Lot, long Site, long Space) Key => (Lot?.Id ?? 0, Estate?.Id ?? 0, Order == null ? Passage : -Order.Number);
     }
 
     [JsonIgnore] private readonly Dictionary<long, List<Lead>> leads = new();
@@ -130,6 +132,7 @@ internal sealed partial class OpportunityWorld
     private bool Valid(Lead lead, double now)
     {
         if (now >= lead.Until) return false;
+        if (lead.Order != null) return CurrentOrder(lead.Order);
         if (lead.Lot is { } f) return f.Left > 0 && Finds.Contains(f);
         if (lead.Passage > 0) return ModClass.I.SubWorldManager.TryGet(lead.Passage, out var space) && !space.Evacuating;
         var s = lead.Estate;
@@ -157,7 +160,7 @@ internal sealed partial class OpportunityWorld
             var tile = World.world.tiles_list[offer.Tile];
             if (!SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, tile)) continue;
             int worth, element;
-            if (offer.Passage > 0)
+            if (offer.Passage > 0 || offer.Order != null)
             {
                 worth = offer.ReturnValue;
                 element = -1;
@@ -239,7 +242,8 @@ internal sealed partial class OpportunityWorld
         foreach (var entry in list)
         {
             if (entry.Known > now || !Valid(entry, now)) continue;
-            string name = entry.Passage != 0 ? "Cultiway.Profile.FortuneGate".Localize() :
+            string name = entry.Order != null ? "Cultiway.Manual.Writ".Localize() + entry.Order.Proof.Name :
+                entry.Passage != 0 ? "Cultiway.Profile.FortuneGate".Localize() :
                 entry.Lot == null ? entry.Estate.Name : ("Cultiway.Bounty." + entry.Lot.Kind).Localize();
             var source = entry.Informant == 0 ? null : World.world.units.get(entry.Informant);
             string who = source?.data?.name;

@@ -404,6 +404,7 @@ public static class ActorExtendTools
             affinity = ElementRootAffinityResolver.Resolve(ae.GetElementRoot(), cultibook).Combined;
         }
         score += affinity * 10f;
+        score += OpportunityWorld.Current.SchoolWeight(ae, cultibook);
         if (survey != null) score += survey.Fit(cultibook) * (survey.Outlook.Reconsider ? 22f : 10f);
         if (ae.HasCultisys<Xian>())
         {

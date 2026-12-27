@@ -178,7 +178,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             Version = 1, Chapter = 1, Source = CultivationResources.WorldWakan.id,
             Fraction = .2f, Use = PracticeUse.Charge, Pledge = PledgeRight.Teach
         }, "Cultiway.Practice.Spring");
-        var covenant = Standard.Teaching.Value.Clause with { Use = PracticeUse.Guard, Residue = 1 };
+        var covenant = Standard.Teaching.Value.Clause;
         Standard.Variants =
         [
             (covenant with { Pledge = PledgeRight.Tithe }, "Cultiway.Practice.Wedding"),

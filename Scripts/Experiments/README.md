@@ -502,3 +502,37 @@ python3 "$verify" pledge_readback "$out" --sample "$out/cold"
 - [形成](omens/pledge_formation.script)预置不同实修输入与九转层数，逐层调用真气和仙基组合，再核对金丹、元婴和元神继承。未炼原料作空白对照。[来源检查](../WorldSaveTests/runtime/verify_formation_sources.script)另查全部形成原子的实际效果来源、同族合并和代表术。
 
 导出所需结果后按开发约定清理游戏副本。
+
+## 生灵暗传与道统
+
+与[寄托与根基](#寄托与根基)共用独立环境和控制客户端。脚本会换图和存读，只对游戏副本执行。跨调用目录保存结果，重启前把暗约刚成立的样本复制出来。
+
+```bash
+set -e
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/lineage"
+python3 "$tool" start
+for test in lineage_origin lineage_life lineage_worlds lineage_town lineage_turn lineage_seed
+do
+    python3 "$verify" "$test" "$out"
+done
+sample=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["saved"])' "$out/lineage_seed.json")
+cp -r "$sample" "$out/seed-cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" lineage_legacy "$out" --sample "$out/seed-cold"
+for test in lineage_school lineage_gate lineage_years
+do
+    python3 "$verify" "$test" "$out"
+done
+```
+
+- [自然入门](omens/lineage_origin.script)预置地表、灵根和部分人物的杀伐经历，按加速日历走正式首本流程。见齐五本即停止。师父掌握和师徒关系由脚本设置，亲授实际生效后截图 `lineage.png`。这只能证明存在获得路径。
+- [养成与分伤](omens/lineage_life.script)预置书版和供养，实际交割遗躯，检查满槽退回、消化和排异、两种新身份、伤害守恒及读档失主。[双界](omens/lineage_worlds.script)预置同一笔六日工序，师徒先后出入两处天然小世界。直接推进四倍、暂停和恢复常速的时钟，核对余日、同场重连和离场断供。
+- [城册](omens/lineage_town.script)让持有真实未出巢幼体的授业人退场，核对同一编号的余日、批量、活约和重新激活。共用[人口与线程对照](omens/refinement.inc)复核 4096 份混合输入的单路、四路、八路、倒序和池忙回退。另将一亿编号分成不同段数，逐人核对选中伤亡编号并确认同一批不会重复结算。这项不创建一亿名现场角色。
+- [亲授与改版](omens/lineage_seed.script)在已经实际授业的世界预设正式机会的改判结果，重复调用同一支付回执，检查抄本、差额、无灵拒绝、逆练、保留明篇和原主死亡。[真实争夺](omens/lineage_turn.script)只设置初始余额和原始概率，按原有气运抽样直到实际改变结果，检查双方序号及代付款。[重启读档](omens/lineage_legacy.script)要求已抽取的感悟只出现一份。
+- [宗门收支](omens/lineage_school.script)明确推进供养月和待查期限，核对已出资的悬赏、到场结案、拒绝重复支付、读档过期及断供。[遗府与换代](omens/lineage_gate.script)预置墓主寿限和遗府成熟度，人物真实入府后协商，手动触发封门结算，再分别执行掌门退出和宗门移除，检查旧盟与旧令失效。
+- [同档演化](omens/lineage_years.script)在一城十五人、已有主典和一份师徒约的起点存档。两个分组读取同一份样本并复设随机种子。只更换周边初始浊气，每天 0.1 秒，四十倍速各运行 1080 游戏秒，约三十年。记录本版习得和主修人数、受业记录、仍有师父和师祖的在场人数、未解约数、史册、供养和污染。人数只统计当时在场者，跨两级师承不保证所传为同一版。该实验可观察传播与退出，不代表多代平衡或性能验收。
+
+回收前导出实测结果、截图与构建记录。日常补测只重跑受影响的用例。

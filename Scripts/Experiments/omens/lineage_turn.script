@@ -1,0 +1,15 @@
+// 同一争夺的两人均提交正式判定。测试仅设置初始气运和概率，不指定是否改判。
+var teacher=Human(ground,3,"问道");var pupil=Human(ground,1,"寄命");
+Begin(teacher,pupil,1);
+var rich=Qiyun.Read(teacher,out var top);rich.Value=top;teacher.GetOrAddComponent<Qiyun>()=rich;
+var low=Qiyun.Read(pupil,out _);low.Value=12;pupil.GetOrAddComponent<Qiyun>()=low;
+var bond=Link(pupil);int opportunities=0;
+while(opportunities<160 && (float)Read(bond,"Luck")==0){
+ Fortune.Chance(teacher,FortuneUse.Contest,.5,pupil);
+ opportunities++;
+}
+float moved=(float)Read(bond,"Luck");
+var actual=Qiyun.Read(pupil,out _);
+Check(moved>0&&Math.Abs(12-moved-actual.Value)<.001&&actual.Sequence==low.Sequence+opportunities&&
+ Qiyun.Read(teacher,out _).Sequence==rich.Sequence+opportunities,"气运分担不守恒 "+moved+"/"+actual.Value+"/"+opportunities);
+return new{opportunities,moved,actual.Value,actual.Sequence};

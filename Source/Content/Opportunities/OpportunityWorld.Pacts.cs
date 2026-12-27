@@ -124,6 +124,8 @@ internal sealed partial class OpportunityWorld
                 SkillTargetRelationResolver.HasHostileRelation(person.Base, actor)) continue;
             var other = Interest(site, actor.GetExtend());
             double utility = me.Offer(other, 1 + site.Rank + site.Visits.Count * .25, out bool carry);
+            // 已经到场且互不敌对的同道才可凭共同传承、共同证物增信。
+            if (utility > 0 && Accord(person, actor.GetExtend(), site.Book)) utility += 1.5;
             if (utility <= best) continue;
             best = utility;
             if (site.Lot > 0) carry = true;

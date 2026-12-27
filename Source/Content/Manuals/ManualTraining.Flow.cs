@@ -182,6 +182,7 @@ internal static partial class ManualTraining
         }
         if (credit > 0) Advance(person, state, pattern, study, notes, source, credit);
         OpportunityWorld.Current.Investigate(person, study);
+        if (study.Evidence != null) OpportunityWorld.Current.Report(person, study);
         if (ceiling > 0)
             Study(person, (int)(study.Experience[(int)source] * 2) - (int)(previous * 2), ceiling);
     }

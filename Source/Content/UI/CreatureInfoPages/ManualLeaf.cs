@@ -139,7 +139,14 @@ internal sealed class ManualLeaf
                 marks.Add(T(!giver && link.Right == PledgeRight.Tithe && study?.Exposed != true
                     ? "Discrepancy" : "Tie" + link.Right, link.Insight, link.Luck));
             }
-            if (study?.Exposed == true) marks.Add(T("FoundSeed"));
+            if (study?.Exposed == true) marks.Add(T(study.Reversed ? "CleanEdition" : "FoundSeed"));
+            if (owner.sect != null && world.Lineages.TryGetValue(owner.sect.id, out var lineOfSect) &&
+                lineOfSect.Practice is { } school)
+            {
+                marks.Add(T(school.Established ? "Tradition" : "Supply", school.Support, school.Fund));
+                if (school.Order is { } order)
+                    marks.Add(T("Inquiry", order.Proof.Name, order.Reward, Math.Max(0, order.Until - FortuneWorld.Current.Month)));
+            }
             foreach (var item in owner.GetItems())
                 if (item.TryGetComponent(out SpellPledge pledge)) marks.Add(Describe(pledge));
             if (PracticeShares.Read(owner) is { } work)
