@@ -109,6 +109,8 @@ internal static class PatchNameGenerator
     private static bool TryResolveStyleKey(Actor pActor, out string style_key)
     {
         style_key = null;
+        // 原版人类即使加入东人文化，也不走东人服饰词库。
+        if (pActor.asset?.id == "human") return false;
         Culture culture = pActor.culture;
         if (culture == null)
         {
