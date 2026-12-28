@@ -1,0 +1,109 @@
+// 录制固定步进的正式画面。预置场地、书版与储备，武器和身体的结算均沿用游戏入口。
+WorldCalendar.SetDaySeconds(5f);
+// 优先在林缘取景，保留周围原版地貌。
+bool Grass(WorldTile t)=>t!=null&&t.Type.ground&&!t.Type.block&&!t.Type.damage_units&&!t.Type.mountains&&!t.Type.rocks;
+var patch=World.world.tiles_list.Where(t=>t.x>18&&t.y>12&&t.x<MapBox.width-18&&t.y<MapBox.height-12&&Grass(t))
+ .FirstOrDefault(t=>Enumerable.Range(-5,11).All(x=>Enumerable.Range(-3,9).All(y=>{
+  var spot=World.world.GetTile(t.x+x,t.y+y);
+  return Grass(spot)&&(Math.Abs(x)>3||!spot.hasBuilding()&&(Math.Abs(x)>2||Math.Abs(y)>1||spot.top_type==TopTileLibrary.grass_low));
+ })));
+if(patch!=null)ground=patch;
+var court=new Vector2(ground.x+.5f,ground.y+.5f);
+var records=new List<object>();
+var offstage=World.world.GetTile(ground.x+13,ground.y);
+if(patch==null)for(int x=-7;x<=7;x++)for(int y=-3;y<=5;y++){
+ var tile=World.world.GetTile(ground.x+x,ground.y+y);
+ if(tile.building!=null)tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+void Place(Actor a,float offset){
+ var point=court+new Vector2(offset,0);
+ a.finishScale();a.stopMovement();a.stopForce();a.cancelAllBeh();
+ a.current_position=point;a.setCurrentTile(World.world.GetTile((int)point.x,(int)point.y));a.updatePos();
+}
+ActorExtend Visitor(string name,int level=1){
+ var e=Human(offstage,level,name);Focus(e);return e;
+}
+var cast=new List<Actor>();
+void Stage(Actor a,float x=0){Place(a,x);cast.Add(a);}
+void Clear(){
+ foreach(var a in cast)Place(a,13);
+ cast.Clear();Step(2.1);
+}
+var view=court+Vector2.up*.87f;
+const float zoom=3.5f;
+async Task Take(string title,Action act,int duration=54){
+ FrameAt(view,zoom);await Frames(6);
+ var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title,60f,60,Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),
+  new{step=1d/30,scene="脚本预置人物、书版和资源，固定步进，按真实结果绘制"});
+ var active=typeof(Cultiway.Content.Visuals.PixelFx.PixelFxExport).GetField("active",F).GetValue(null);
+ int peak=0;
+ for(int i=0;i<duration+14;i++){
+  if(i==7)act();
+  FrameAt(view,zoom);
+  await Game.WaitUntil(()=>(int)Read(active,"frameCount")>i||!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,180);
+  Step(1d/30);
+  peak=Math.Max(peak,Count("LastMarks"));
+ }
+ Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2500);
+ Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError==null,"录像失败 "+Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError);
+ records.Add(new{title,folder,peak,frames=Read(active,"frameCount")});
+}
+FrameAt(view,zoom);await Frames(18);
+var foe=Visitor("执剑人");
+var blood=Visitor("赤河");Teach(blood);Stage(blood.Base);
+blood.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12};
+await Take("血道 · 滴血重生",()=>Hit(blood,foe.Base,blood.Base.getMaxHealth()*3),57);
+Check(Balance(blood).Returns==1,"未重生");
+Clear();
+var ward=Visitor("葬兵",4);Stage(ward.Base);
+ReadBook(ward,Page(CultivateMethods.DesolateDevouring));Progress(ward,1);
+ward.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Guard=10};
+await Take("煞道 · 葬兵护体",()=>Hit(ward,null,12),46);
+Check(Balance(ward).Guard<10,"未护体");
+Clear();
+var mentor=Visitor("青冥",4);var heir=Visitor("持幡人",2);
+var banner=Banner(heir);Stage(mentor.Base,-1.5f);Stage(heir.Base,1.5f);
+await Take("魂道 · 寄念入幡",()=>{Focus(mentor);Focus(heir);Wear(heir,banner);Tuition(mentor,heir);},46);
+Check(Promise(banner).Uses==1,"未入幡");
+Clear();
+var corpse=House(1);var brood=House(2);var root=House(3);var rejected=House(3);
+root.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,1,1,1});
+rejected.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{6f,1,1,1,1,1,1,1});
+foreach(var e in new[]{corpse,brood,root,rejected}){
+ Source(e);Place(e.Base,13);
+}
+Days(6);Step(2);
+foreach(var e in new[]{corpse,brood}){
+ Stage(e.Base,-.44f);
+ await Take(e==corpse?"尸道 · 白骨夜行":"蛊道 · 百蛊出巢",()=>{
+  Focus(e);Complete(e);World.world.units.checkContainer();
+  var partner=Partner(e);Check(partner!=null,"未生");Stage(partner,.55f);
+ },57);
+ if(e==brood){
+  Focus(e);var pet=Partner(e);pet.finishStatusEffect("invincible");pet.setHealth(pet.getMaxHealth());
+  int before=pet.getHealth();Place(e.Base,-2);Place(pet,2);
+  await Take("蛊道 · 同命分伤",()=>Hit(e,foe.Base,20),38);
+  Check(before>pet.getHealth(),"未分伤");
+ }
+ Clear();
+}
+Stage(root.Base);await Take("吞天道 · 纳星补缺",()=>Complete(root),58);Clear();
+Stage(rejected.Base);await Take("吞天道 · 异根反噬",()=>Complete(rejected),42);Clear();
+Check(root.GetElementRoot()[2]==2&&rejected.GetElementRoot()[2]==1&&Balance(rejected).Burden>=14,"吞根与排异");
+var teacher=Visitor("老祖",3);var pupil=Visitor("素衣",2);
+Stage(teacher.Base,-2);Stage(pupil.Base,2);
+await Take("天魔道 · 暗种魔念",()=>Begin(teacher,pupil,1),51);
+await Take("天魔道 · 抽取感悟",()=>{Focus(teacher);Focus(pupil);Progress(pupil,2);},45);
+var rich=Qiyun.Read(teacher,out var top);rich.Value=top;teacher.GetOrAddComponent<Qiyun>()=rich;
+var low=Qiyun.Read(pupil,out _);low.Value=12;pupil.GetOrAddComponent<Qiyun>()=low;
+await Take("劫运道 · 斗转移运",()=>{
+ for(int n=0;n<160&&(float)Read(Link(pupil),"Luck")==0;n++)Fortune.Chance(teacher,FortuneUse.Contest,.5,pupil);
+ Check((float)Read(Link(pupil),"Luck")>0,"未移运");
+},58);
+Focus(pupil);pupil.AddMainCultibookMastery(40);
+await Take("天魔道 · 逆练斩契",()=>Progress(pupil,32),39);
+Check(Link(pupil)==null,"未解契");
+Clear();Config.ui_main_hidden=false;
+return new{records};

@@ -13,13 +13,16 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "ink_reel": ("terrain","vitality","pledge","lineage","ink"),
+    "ink_escape": ("terrain","vitality","ink"),
+    "ink_stress": ("terrain","vitality","pledge","lineage","ink"),
     "lineage_turn": ("terrain","vitality","pledge","lineage"),
     "lineage_origin": ("terrain","vitality","pledge","lineage"),
     "lineage_years": ("terrain","vitality","pledge","lineage","save","pledge_town"),
     "lineage_gate": ("terrain","vitality","pledge","lineage"),
     "lineage_life": ("terrain","vitality","pledge","lineage","save"),
     "lineage_seed": ("terrain","vitality","pledge","lineage","save"),
-    "lineage_worlds": ("terrain","vitality","pledge","lineage","save"),
+    "lineage_worlds": ("terrain","vitality","pledge","lineage","save","ink"),
     "lineage_town": ("terrain","vitality","pledge","lineage","save","pledge_town","refinement"),
     "lineage_school": ("terrain","vitality","pledge","lineage","save"),
     "lineage_legacy": ("save",),
@@ -365,7 +368,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
-    'wounded_reel', 'rush'
+    'wounded_reel', 'ink_reel', 'ink_escape', 'rush'
 }
 
 

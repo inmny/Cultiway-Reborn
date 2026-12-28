@@ -57,6 +57,7 @@ internal static partial class PracticeShares
         }
         balance.Burden = Math.Min(100, balance.Burden + accepted * clause.Residue);
         actor.GetOrAddComponent<PracticeReserve>() = balance;
+        ResultArt.Show(PracticeArt.Intake(clause), actor.Base);
         return accepted;
     }
 
@@ -68,6 +69,7 @@ internal static partial class PracticeShares
         float paid = (float)Math.Floor(Math.Min(limit, balance.Guard));
         balance.Guard = Math.Max(0, balance.Guard - paid);
         owner.GetComponent<PracticeReserve>() = balance;
+        if (paid > 0) ResultArt.Show(PracticeArt.Guard, owner.Base);
         return paid;
     }
 }

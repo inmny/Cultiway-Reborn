@@ -101,6 +101,14 @@
 
 纯像素节点可在 `pivot` 上指定 `PixelPainter`。它以局部单位盒为画幅，`Scale` 决定尺寸，`ActiveUntil` 至 `DisappearAt` 是余势。子节点仍可单独负责接触。空支点只负责组织。没有画法的纯数值部位只参与动作与碰撞。不会再从形体名生成像素贴片。
 
+## 结算后的短时画面
+
+[ResultArt](../../Source/Content/Visuals/ResultArt.cs)接收已经发生的结果。调用时给出画稿、承受者和可选的另一方或遗留。无来源时保留起脚点，适合短距离后撤。两人分界、退入城册或失效时清除关联，间距超过十二格时收回长线。重载不恢复短时画面。
+
+[修法画稿](../../Source/Content/Visuals/PracticeArt.cs)组合时长、色阶、主形和可省略的细节。同一份[牵引和旋转](../../Source/Content/Visuals/PixelFx/InkPatterns.Transfers.cs)配合不同的[花瓣、残兵、环绕物和星斗](../../Source/Content/Visuals/PixelFx/InkPatterns.Emblems.cs)，可表现给付、抽取、收纳或排斥。新增书版沿用相同条款时无需改绘制。新结果在实际成功处选画稿，不按书名或人物种族推断。
+
+每个有余势的场地最多记最近 64 条。每条只存画稿引用、时间、身份号与起点。主线程按当地时钟取当前脚点，只有当前镜头提交前后两层，每五格见方最多三道。沿用法术画稿的取景、细节预算和工作池，工作线程只读冻结的姿态和色阶，写入各自笔画。全部汇合后由主线程依次提交。无现场事件时不扫描人口，不写存档。
+
 ## 从录像追查画面来源
 
 [录制器](../../Source/Content/Visuals/PixelFx/PixelFxExport.cs)在原版实录的 `record.json` 写入 `drawings`。先按世界时刻筛 `First` 和 `Last`，再通过 `Actor`、`Cast`、`Ability` 对照 `events`。`Cast` 为零的持续状态与器影可结合角色、状态编号或画法定位。`Form` 和 `Painter` 标明形体与出图入口，`Fallback` 标明指定画法缺失或执行失败后走了替代路径。主动返回空画面仍然有效。

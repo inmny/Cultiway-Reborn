@@ -1,0 +1,42 @@
+// 让世界正常运行，记录受击和后撤，不写入位移或手动推进当地时间。
+for(int x=-8;x<=8;x++)for(int y=-4;y<=5;y++){
+ var tile=World.world.GetTile(ground.x+x,ground.y+y);
+ if(tile.hasBuilding())tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+var runner=Human(ground,1,"赤河");
+Teach(runner);
+runner.AddComponent(new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12});
+var attacker=Human(World.world.GetTile(ground.x+2,ground.y),1,"追兵");
+var hero=runner.Base;
+var start=hero.current_position;
+var view=start+new Vector2(-.5f,.86f);
+FrameAt(view,3.5f);
+await Frames(12);
+Config.setWorldSpeed("x1",false);
+int rate=Time.captureFramerate;
+var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("血道 · 三滴血遁",60f,60,Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),
+ new{scene="人物与储备预置，正常运行，按游戏时间播放"});
+float distance=0;
+int peak=0;
+try{
+ Time.captureFramerate=30;
+ await Frames(7);
+ var impact=ElementComposition.Static.Iron;
+ runner.GetHit(hero.getMaxHealth()*.8f,ref impact,attacker.Base,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:runner.GetPowerLevel());
+ double time=World.world.getCurWorldTime();
+ Config.paused=false;
+ for(int i=0;i<100&&World.world.getCurWorldTime()<time+1.24;i++){
+  FrameAt(view,3.5f);await Frames();
+  peak=Math.Max(peak,Count("LastMarks"));
+  distance=Math.Max(distance,Vector2.Distance(start,hero.current_position));
+ }
+}finally{
+ Config.paused=true;Time.captureFramerate=rate;
+ Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+}
+await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2500);
+Config.ui_main_hidden=false;
+var balance=Balance(runner);
+Check(balance.Escapes==1&&balance.Essence==9&&distance>.1f&&peak>0&&Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError==null,"后撤或入画失败 "+distance+" / "+peak);
+return new{folder,distance,balance.Escapes,balance.Essence,peak};

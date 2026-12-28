@@ -99,6 +99,7 @@ internal static class Pledges
         item.AddComponent(pledge);
         ArtifactLoadoutPlanner.Refresh(owner, false, 0);
         Record(owner, pledge, right == PledgeRight.Teach ? "Entrust" : "BindEcho");
+        ResultArt.Show(PracticeArt.Attach, owner.Base, payer.Base);
     }
 
     /// <summary>物件交接时原持有人失去权限，受益人不变。托管和读档不算易主。</summary>
@@ -183,6 +184,7 @@ internal static class Pledges
         owner.GetOrAddComponent<PracticeReserve>() = reserve;
         if (pledge.Uses == 0 && owner.IsArtifactEquipped(item)) ArtifactLoadoutPlanner.Refresh(owner, false, 0);
         Record(owner, pledge, recoil ? "EchoRecoil" : pledge.Uses == 0 ? "EchoReleased" : "EchoBorrowed");
+        ResultArt.Show(recoil ? PracticeArt.Recoil : PracticeArt.Summon, owner.Base);
     }
 
     /// <summary>沿用原有装备表，只看当前确实承担的寄念。</summary>

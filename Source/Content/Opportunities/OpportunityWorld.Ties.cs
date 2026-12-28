@@ -76,6 +76,7 @@ internal sealed partial class OpportunityWorld
         notes.Energy = Math.Min(8 + 4 * student.GetMainCultibook().Pattern.Lines.Length, notes.Energy + 2);
         if (teacher.HasEquippedArtifacts()) ArtifactLoadoutPlanner.Refresh(teacher, false, 0);
         RecordTie(link, student.Base, link.Right == PledgeRight.Assure ? "Underwrite" : "Seeded");
+        ResultArt.Show(link.Right == PledgeRight.Assure ? PracticeArt.Vow : PracticeArt.Seed, student.Base, teacher.Base);
         return true;
     }
 
@@ -113,6 +114,7 @@ internal sealed partial class OpportunityWorld
         if (take <= 0) return 0;
         target.Insight += take;
         link.Insight += take;
+        ResultArt.Show(PracticeArt.Tithe, teacher.Base, student.Base);
         return take;
     }
 
@@ -134,6 +136,7 @@ internal sealed partial class OpportunityWorld
         payer.GetOrAddComponent<Qiyun>() = actual;
         link.Last = sequence;
         link.Luck += paid;
+        ResultArt.Show(PracticeArt.Pay, recipient.Base, payer.Base);
         RecordTie(link, pupil.Base, beneficiary ? "PaidTurn" : "LiftedTurn");
         if (link.Luck >= 12 && beneficiary) EndLink(id);
         return paid;
@@ -161,6 +164,7 @@ internal sealed partial class OpportunityWorld
         study.Insight -= 3;
         study.Reversed = true;
         RecordTie(link, student.Base, "Unravel");
+        ResultArt.Show(PracticeArt.Sever, student.Base);
         EndLink(link.Pupil);
     }
 

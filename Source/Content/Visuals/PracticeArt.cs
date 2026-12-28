@@ -1,0 +1,58 @@
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
+using static Cultiway.Content.Visuals.PixelFx.InkPatterns;
+using Cue = Cultiway.Content.ResultArt.Cue;
+
+namespace Cultiway.Content;
+
+/// <summary>按发生的事配色、选笔。书版、物种、境界与绘制无关。</summary>
+internal static class PracticeArt
+{
+    private static readonly Pigment
+        Cinnabar = new("#390c22", "#7c0e2a", "#c91339", "#ff4851", "#fff1c5", "#ffa68c"),
+        Pale = new("#10182f", "#153063", "#337dab", "#65edf3", "#e8ffff", "#88ffdd"),
+        Paper = new("#291d38", "#543968", "#a66fcc", "#ffbd50", "#fff1a9", "#ef4533"),
+        Venom = new("#101e30", "#135444", "#1faf64", "#a3f73e", "#faffe2", "#ff6867"),
+        Iron = new("#1f1428", "#412335", "#87272a", "#f75b21", "#ffdf86", "#ff9d38"),
+        Night = new("#140e30", "#332266", "#613ad0", "#a387ff", "#ffffff", "#58dbff"),
+        Orchid = new("#351141", "#681057", "#bb2d99", "#ff7bd1", "#fff0ef", "#fa425a"),
+        Sun = new("#522637", "#934021", "#dd821f", "#ffd02e", "#fffbd4", "#fff178");
+
+    /// <summary>初次收取只现来路，炼成后才显出完整形体。</summary>
+    private static readonly Cue
+        Collect = new("收煞", .86f, Iron, Infall),
+        Blood = new("纳血", 1.1f, Cinnabar, Thread, Infall),
+        Vessel = new("封骨", 1.1f, Paper, Thread, Gather),
+        Nest = new("养巢", 1.1f, Venom, Thread, Gather),
+        Star = new("采根", 1.1f, Night, Thread, Infall);
+
+    internal static readonly Cue
+        Escape = new("血遁", .88f, Cinnabar, RetreatTrail, Scatter),
+        Restore = new("滴血重生", 1.84f, Cinnabar, Lotus, Infall),
+        Attach = new("寄念", 1.45f, Pale, Wraiths, Thread),
+        Summon = new("借念", 1.55f, Pale, Wraiths, Scatter),
+        Recoil = new("怨魂反噬", 1.62f, Pale, Returning, Severance),
+        Raise = new("起骨", 1.86f, Paper, Talismans, Rising),
+        Hatch = new("出蛊", 1.58f, Venom, Swarm, Rising),
+        Share = new("同命", 1.18f, Venom, Thread, Swarm),
+        Guard = new("煞兵护体", 1.48f, Iron, Blades, Rising),
+        Graft = new("吞星", 1.88f, Night, Vortex, Infall),
+        Reject = new("排异", 1.33f, Night, Eruption, Severance),
+        Seed = new("种念", 1.65f, Orchid, Lotus, Thread),
+        Tithe = new("抽悟", 1.44f, Orchid, Thread, Infall),
+        Sever = new("逆练断念", 1.22f, Orchid, Severance, Scatter),
+        Vow = new("担运", 1.54f, Sun, Thread, Constellation),
+        Pay = new("移运", 1.88f, Sun, Constellation, Thread);
+
+    /// <summary>同命契决定养成时显示哪一类印记。</summary>
+    internal static Cue Birth(PracticeClause clause) => clause.SharedHarm > 0 ? Hatch : Raise;
+
+    internal static Cue Intake(PracticeClause clause) => clause.Use switch
+    {
+        PracticeUse.Guard => Collect,
+        PracticeUse.Vitality => Blood,
+        PracticeUse.Incubate => clause.SharedHarm > 0 ? Nest : Vessel,
+        PracticeUse.Digest => Star,
+        _ => null
+    };
+}

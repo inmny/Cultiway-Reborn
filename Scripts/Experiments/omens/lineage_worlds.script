@@ -37,7 +37,24 @@ Check((bool)Call(clocks[1],"TrySetLocalSpeed",1f),"常速");
 double resumed=Advance(clocks[1]);var remain=ReadAt(1).Lot.Days;
 Check(resumed>0&&Math.Abs(remain-(6-resumed))<.001,"常速未延续");
 foreach(var c in clocks)Call(c,"SetPaused",true);
+// 切镜头只重建当场余势。四倍世界与刚恢复的世界均有已发生的抽悟。
+await Frames(3);
+var marks=new List<int>();
+for(int i=0;i<2;i++){
+ var space=(long)Read(rooms[i],"InstanceId");
+ Call(manager,"Focus",space);
+ var argsAt=new object[]{World.world.units.get(teachers[i]),null,null};
+ Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,argsAt),"无落脚点");
+ var root=(Transform)Call(manager,"EffectOrigin",space);
+ FrameAt(root.position+(Vector3)argsAt[2],6);await Frames(6);
+ marks.Add(Count("LastMarks"));
+ Check(Read(art,"root") as Transform==root&&marks[i]>0,"异界未入画 "+space+" "+marks[i]+" "+Scenes().Count);
+}
+Call(manager,"FocusMainWorld");await Frames(4);
+Check(Count("LastMarks")==0,"主图残影");
+Config.ui_main_hidden=false;
 var file=await Save();await Load(file);
+Check(Scenes().Count==0,"读档重放旧画");
 for(int i=0;i<2;i++){
  var pupil=World.world.units.get(visitors[i]).GetExtend();
  Check(Link(pupil)!=null&&(bool)Call(manager,"TryLeave",visitors[i]),"归还");
@@ -46,4 +63,4 @@ for(int i=0;i<2;i++){
  Check(Math.Abs(ReadAt(i).Lot.Days-(i==0?first:remain))<.001,"重复推进");
  Check((bool)Call(manager,"TryLeave",teachers[i]),"师归");
 }
-return new{days,first,second,resumed,remain,visitors};
+return new{days,first,second,resumed,remain,visitors,marks};

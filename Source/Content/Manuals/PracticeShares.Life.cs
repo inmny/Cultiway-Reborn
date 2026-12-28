@@ -68,6 +68,7 @@ internal static partial class PracticeShares
                 owner.MarkSemanticProfileDirty();
             }
             ActorChronicle.Add(actor, conflict ? "RejectRoot" : "GraftRoot", book.Name, rank: lot.Element);
+            ResultArt.Show(conflict ? PracticeArt.Reject : PracticeArt.Graft, actor);
         }
         else
         {
@@ -91,6 +92,7 @@ internal static partial class PracticeShares
             companion.updateStats();
             companion.setHealth(companion.getMaxHealth());
             SpiritBond.Connect(actor, companion);
+            ResultArt.Show(PracticeArt.Birth(clause), companion);
             ActorChronicle.Add(actor, "RaiseLife", companion.getName(), person: companion);
         }
         if (--lot.Count == 0) lot = default;
@@ -134,6 +136,10 @@ internal static partial class PracticeShares
         other.data.get(Fraction, out float share, 0);
         float amount = Mathf.Floor(damage * share);
         if (share is > 0 and <= .5f && amount >= 1)
-            damage -= ActionSimulation.PayShare(other.GetExtend(), attacker, composition, kind, amount, out _);
+        {
+            float paid = ActionSimulation.PayShare(other.GetExtend(), attacker, composition, kind, amount, out _);
+            damage -= paid;
+            if (paid > 0) ResultArt.Show(PracticeArt.Share, other, owner.Base);
+        }
     }
 }

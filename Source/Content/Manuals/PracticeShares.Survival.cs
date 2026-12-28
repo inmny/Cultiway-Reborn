@@ -51,6 +51,8 @@ internal static partial class PracticeShares
         else if (!PrepareLot(owner, ref balance, body, clause, amount)) return false;
         balance.Burden += amount * clause.Residue;
         owner.GetOrAddComponent<PracticeReserve>() = balance;
+        ResultArt.Show(PracticeArt.Intake(clause), owner.Base,
+            start: (body.Space, new Vector2(body.X, body.Y), body.Source));
         return true;
     }
 
@@ -67,6 +69,7 @@ internal static partial class PracticeShares
         owner.GetComponent<PracticeReserve>() = next;
         damage = 0;
         actor.setHealth(Math.Max(1, actor.getMaxHealthPercent(.35f)));
+        ResultArt.Show(PracticeArt.Restore, actor);
     }
 
     /// <summary>实际受伤跌入危急区后，按所在场地的通路后撤，封路、已有运动和主动控制不扣款。</summary>
@@ -103,5 +106,6 @@ internal static partial class PracticeShares
         next.Burden += 5;
         next.Escapes++;
         owner.GetComponent<PracticeReserve>() = next;
+        ResultArt.Show(PracticeArt.Escape, actor);
     }
 }
