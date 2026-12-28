@@ -153,7 +153,7 @@ internal sealed class VeilSelfPresentation : MonoBehaviour
             if (age >= SinkTime)
             {
                 sank = true;
-                note("藏影隐没", age, foot, EffectEventKind.Released, null);
+                note?.Invoke("藏影隐没", age, foot, EffectEventKind.Released, null);
             }
         }
         if (!cleared)

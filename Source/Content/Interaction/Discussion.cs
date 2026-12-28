@@ -31,6 +31,8 @@ internal sealed class Discussion(Host host, Actor a, Actor b, Intent purpose, Ch
     internal Func<string> Comparison;
     internal Actor Speaker => Turns > 0 && Turns % 2 == 0 ? Second : First;
     internal CoordinatedActivityStage Stage;
+    /// <summary>对方可能在谈话结束前被回收，始终按开始时的编号清理约定。</summary>
+    private readonly long partnerId = b.id;
     private readonly ActorData firstIdentity = a.data, secondIdentity = b.data;
     private readonly int tile = host.Tile(b);
     private readonly int side = host.Foot(a).x > host.Foot(b).x ? 1 : -1;
@@ -195,7 +197,7 @@ internal sealed class Discussion(Host host, Actor a, Actor b, Intent purpose, Ch
         Dispose();
         if (settled || First.data != firstIdentity || !host.Present(First)) return;
         var memory = Contact.Read(First);
-        if (memory.Partner != Second.id) return;
+        if (memory.Partner != partnerId) return;
         memory.Partner = 0;
         memory.After = host.CurrentTime + 8;
         First.GetExtend().E.AddComponent(memory);
