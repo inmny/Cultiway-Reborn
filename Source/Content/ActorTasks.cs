@@ -107,6 +107,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(false));
         PotionSearch.addBeh(new BehGoToTileTarget());
         PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(true));
+        PotionSearch.addBeh(new BehGoToTileTarget());
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Deliver());
         PotionSearch.setIcon("cultiway/icons/artifact_atoms/crystal");
         PotionHeist.addBeh(new ExternalPotions.PotionHeist.Step(false));
         PotionHeist.addBeh(new BehGoToTileTarget());

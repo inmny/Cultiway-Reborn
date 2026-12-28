@@ -15,7 +15,7 @@ internal sealed partial class Drinker
     /// <summary>从首次服用或出生继承的阶位开始逐阶记入原件编号。</summary>
     public List<int> Traits = new();
     /// <summary>现有阶位，序列零不通过普通服药取得。</summary>
-    public int Rank => Divine ? 0 : First + 1 - Traits.Count;
+    public int Rank => Divine ? 0 : Wild ? First : First + 1 - Traits.Count;
     /// <summary>天生继承者只从出生获得的阶位开始，不补发此前的特性。</summary>
     public int First = 9;
     /// <summary>当前阶消化百分数。</summary>
@@ -185,7 +185,8 @@ internal sealed partial class PotionLedger
         foreach (var pair in People)
         {
             var p = pair.Value;
-            if (pair.Key <= 0 || p?.Traits == null || p.Rank < 0 || p.Rank > 9 || p.First < 2 || p.First > 9 || p.Traits.Count == 0 || p.Traits.Count > p.First || (uint)p.Path > 5 ||
+            if (pair.Key <= 0 || p?.Traits == null || p.Rank < 0 || p.Rank > 9 || p.First > 9 ||
+                (p.Wild ? p.First < 1 || p.Traits.Count != 0 : p.First < 2 || p.Traits.Count == 0) || p.Traits.Count > p.First || (uint)p.Path > 5 ||
                 p.Digestion < 0 || p.Digestion > 100 || !(p.Spirit >= 0 && p.Spirit <= p.Capacity) ||
                 p.Actions < 0 || p.Actions > Drinker.DailyLimit || p.Ready == null || p.AdaptedDay < -1 || p.DutyDay < -1 ||
                 (uint)p.LastSource > (uint)DigestionSource.Patrol || p.LastGain is < 0 or > 100)
@@ -193,10 +194,11 @@ internal sealed partial class PotionLedger
             if (!(p.Updated >= 0 && p.Updated < double.MaxValue && p.Next >= 0 && p.Next < double.MaxValue))
                 throw new InvalidDataException("魔药计时异常");
             foreach (var entry in p.Ready)
-                if (entry.Key < p.Rank || entry.Key > p.First || !(entry.Value >= 0 && entry.Value < double.MaxValue))
+                if ((p.Wild ? !p.HasKey(entry.Key) : entry.Key < p.Rank || entry.Key > p.First) || !(entry.Value >= 0 && entry.Value < double.MaxValue))
                     throw new InvalidDataException("魔药冷却异常");
             for (int i = 0; i < p.Traits.Count; i++) Check(Key(p.Path, p.First - i), p.Traits[i]);
             ValidateOffice(p, Check);
+            if (p.Wild) p.ValidateWild(Check);
         }
         if (total != seen.Count) throw new InvalidDataException("魔药特性缺失");
     }

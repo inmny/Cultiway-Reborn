@@ -54,6 +54,16 @@ internal static class PotionAffinity
             if (book.People.TryGetValue(pair.Key, out var god) && god.Active && god.Progress < god.Goal &&
                 god.Witnesses.Add(child.id)) god.Progress++;
         }
+        if (!child.isSapient())
+        {
+            if ((PotionWorld.Get(a)?.Wild == true || PotionWorld.Get(b)?.Wild == true) &&
+                PotionWildlife.Eligible(child) && book.PassWild(child.id, a.id, second, PotionWorld.Now))
+            {
+                PotionWorld.Track(child.id);
+                child.setStatsDirty();
+            }
+            return;
+        }
         if (!child.asset.civ) return;
         int bonus = Bonus(a.id, second);
         if (bonus == 0) return;

@@ -102,7 +102,7 @@ internal sealed partial class PotionLedger
             if (rank != 9) return false;
             People.Add(id, person = new Drinker { Path = path, Updated = now });
         }
-        else if (person.Path != path || person.Digestion < 100 || person.Rank - 1 != rank) return false;
+        else if (person.Wild || person.Path != path || person.Digestion < 100 || person.Rank - 1 != rank) return false;
         if (Held(id, path, rank, true) == bottle) Remove(Packs, id, bottle);
         else Remove(Shelves, city, bottle);
         if (rank == 9 && Packs.TryGetValue(id, out var others))
@@ -154,18 +154,27 @@ internal sealed partial class PotionLedger
         }
         if (!People.TryGetValue(id, out var person)) return;
         People.Remove(id);
+        if (person.Wild) foreach (var item in person.Swallowed) Place(item);
         for (int i = 0; i < person.Traits.Count; i++)
             Place(new PotionItem { Key = Key(person.Path, person.First - i), Serial = person.Traits[i] });
         foreach (var item in person.Reserve) Place(item);
         foreach (var item in person.Pledged) Place(item);
     }
 
-    /// <summary>同一堆遗物只能被一人拾取，药瓶不拆开。</summary>
+    /// <summary>按本人途径逐件取走原物，混合堆里的其他物品留给下一人。</summary>
     internal bool PickUp(long id, int tile)
     {
-        if (id <= 0 || !Ground.TryGetValue(tile, out var pile)) return false;
-        Ground.Remove(tile);
-        Bag(Packs, id).AddRange(pile);
+        if (!People.TryGetValue(id, out var p) || p.Wild || !Ground.TryGetValue(tile, out var pile)) return false;
+        int keep = 0;
+        for (int i = 0; i < pile.Count; i++)
+        {
+            var item = pile[i];
+            if (p.Draws(item.Key)) Bag(Packs, id).Add(item);
+            else pile[keep++] = item;
+        }
+        if (keep == pile.Count) return false;
+        pile.RemoveRange(keep, pile.Count - keep);
+        if (keep == 0) Ground.Remove(tile);
         return true;
     }
 

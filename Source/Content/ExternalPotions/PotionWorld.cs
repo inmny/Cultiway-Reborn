@@ -26,12 +26,21 @@ internal static class PotionWorld
     internal static void Initialize()
     {
         var saves = ModClass.I.WorldSaves;
-        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 5,
-            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion() }) { BeforeActors = true });
+        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 6,
+            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion(), new AddWild() }) { BeforeActors = true });
         saves.WorldRestored += PotionSources.Restore;
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
+    }
+
+    /// <summary>旧档没有吞噬记录，原有人物和携带主材的生物保持原状。</summary>
+    private sealed class AddWild : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 5;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data) => data;
     }
 
     /// <summary>旧档保留进度，不把存档此前经过的年份算成消化时间。</summary>
@@ -128,7 +137,7 @@ internal static class PotionWorld
     /// <summary>返回本次无法服药的具体原因，空值表示资格有效。</summary>
     internal static string Block(Actor actor, Pathway path, int rank)
     {
-        if (!Present(actor) || actor.hasStatus("sleeping") || actor.hasStatus("stunned") || !actor.asset.civ || actor.isBaby()) return "Absent";
+        if (!Present(actor) || Get(actor)?.Wild == true || actor.hasStatus("sleeping") || actor.hasStatus("stunned") || !actor.asset.civ || actor.isBaby()) return "Absent";
         if (Cultisyses.HasAnyCultisys(actor.GetExtend())) return "Conflict";
         var p = Get(actor);
         if (p == null && PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return "Weak";
@@ -284,8 +293,18 @@ internal static class PotionWorld
             Track(id);
             Actor actor = World.world.units.get(id);
             if (actor == null || actor.isRekt() || !actor.isAlive() || actor.isBaby()) continue;
+            if (p.Wild)
+            {
+                if (Present(actor))
+                {
+                    PotionWildlife.Tick(actor, p);
+                    if (Present(actor)) PotionSearch.Attract(actor, p);
+                }
+                continue;
+            }
             p.Adapt(today);
             if (!Present(actor)) continue;
+            PotionSearch.Attract(actor, p);
             if (p.Rank <= 6) PotionRites.Tick(actor, p);
             bool advance = p.Digestion == 100 && p.Rank > PotionLedger.Last;
             if (!advance && (!NeedsWork(p) || p.Next > Now)) continue;

@@ -180,8 +180,8 @@ internal static partial class PotionEffects
                 return true;
             case "Miracle4":
                 var prey = PotionWorld.Get(t);
-                bool monster = prey != null && (prey.Path == Pathway.Beast && prey.Rank <= 5 && prey.First >= 5 ||
-                    prey.Path == Pathway.Life && prey.Rank <= 4 && prey.First >= 4) ||
+                bool monster = prey != null && (prey.HasKey((int)Pathway.Beast * 10 + 5) ||
+                    prey.HasKey((int)Pathway.Life * 10 + 4)) ||
                     t.asset == Actors.Bloodsucker || t.asset == Actors.Bloodthirsty;
                 return Hit(a, t, monster ? power * 3 : power) > 0;
             case "Miracle3": return Hit(a, t, PotionWorld.Has(t) || Cultisyses.HasAnyCultisys(t.GetExtend()) ? power * 3 : power) > 0;

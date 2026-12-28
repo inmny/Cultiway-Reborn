@@ -19,7 +19,8 @@ internal static partial class PotionEffects
     internal static bool CanGrow(Actor actor, WorldTile tile)
     {
         var crop = tile?.building;
-        if (actor.city == null || tile?.zone?.city != actor.city || crop?.asset.wheat != true ||
+        if (crop?.asset.wheat != true || PotionWorld.Get(actor)?.Wild != true &&
+            (actor.city == null || tile.zone?.city != actor.city) ||
             !crop.isUsable() || crop.component_wheat == null || crop.component_wheat.isMaxLevel()) return false;
         crop.data.get(GrowthMark, out bool used, false);
         return !used;

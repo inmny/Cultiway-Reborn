@@ -113,7 +113,7 @@ internal sealed partial class PotionLedger
     /// <summary>先核对全部投入。唯一性与序列一原件进入锁定区，不能同时出现在背包里。</summary>
     internal bool Pledge(long id, long city, double now)
     {
-        if (!People.TryGetValue(id, out var p) || p.Active || p.Pillar ||
+        if (!People.TryGetValue(id, out var p) || p.Wild || p.Active || p.Pillar ||
             !p.Divine && (p.Rank != 1 || p.Digestion < 100)) return false;
         var path = p.Divine ? p.Partner : p.Path;
         int need = p.Divine ? 1 : 2;

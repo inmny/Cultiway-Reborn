@@ -8,7 +8,7 @@ using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.ExternalPotions;
 
-/// <summary>换工作时选择本城可达的药材，沿原版寻路前往。途中被打断不会凭空收货。</summary>
+/// <summary>非凡者感应同途径遗物，普通采集限本城。统一沿原版寻路前往，抵达时再取原件。</summary>
 internal static class PotionSearch
 {
     /// <summary>本轮准备前往的实际物品或采集点。零建筑编号表示遗物。</summary>
@@ -23,8 +23,10 @@ internal static class PotionSearch
     private static readonly Dictionary<long, Goal> goals = new();
     /// <summary>同一处药材只派一人。超时后允许其他居民接手。</summary>
     private static readonly Dictionary<int, (long actor, double until)> claims = new();
+    /// <summary>一次追寻结束后留出恢复原有行为的时间。</summary>
+    private static readonly Dictionary<long, double> retry = new();
     /// <summary>按预约时间回收被战斗等事件中断的目标。</summary>
-    private static readonly Queue<(long actor, int tile, double until)> expiry = new();
+    private static readonly SortedSet<(double until, long actor, int tile)> expiry = new();
     /// <summary>按顺序少量检查落点，不在每个单位移动时扫描世界。</summary>
     private static readonly Queue<int> locations = new();
     /// <summary>同一格多件物品共用一次检查。</summary>
@@ -36,6 +38,7 @@ internal static class PotionSearch
     internal static void Clear()
     {
         goals.Clear();
+        retry.Clear();
         expiry.Clear();
         claims.Clear();
         locations.Clear();
@@ -52,17 +55,15 @@ internal static class PotionSearch
     internal static bool Safe(WorldTile tile) => tile?.Type != null && tile.Type.ground &&
         !tile.Type.block && !tile.Type.liquid && !tile.Type.wall && !tile.isOnFire();
 
-    /// <summary>只有身在现场的成年居民可捡取，带回本城后交付，符合自身下一阶的材料先留在药袋。</summary>
+    /// <summary>非凡者只捡同途径原件，野生生物偶遇时还能吞噬异途径原件。</summary>
     internal static bool Collect(Actor actor, WorldTile tile)
     {
-        if (!PotionWorld.Present(actor) || !actor.asset.civ || actor.isBaby() || actor.city?.isAlive() != true ||
+        if (!PotionWorld.Present(actor) ||
             Math.Abs(actor.current_tile.x - tile.x) > 1 || Math.Abs(actor.current_tile.y - tile.y) > 1 ||
             actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
         var book = PotionWorld.Book;
-        if (!book.PickUp(actor.id, tile.tile_id)) return false;
-        if (!PotionWorld.Has(actor) && PotionAffinity.Strength(actor) >= PotionAffinity.Threshold &&
-            PotionWorld.AvailableForWork(actor) && !actor.isStarving() && Randy.randomChance(.35f))
-            PotionAffinity.Choose(actor);
+        if (!actor.isSapient()) return PotionWildlife.Eat(actor, tile);
+        if (actor.isBaby() || !book.PickUp(actor.id, tile.tile_id)) return false;
         ReturnGoods(actor);
         return true;
     }
@@ -71,7 +72,7 @@ internal static class PotionSearch
     internal static void ReturnGoods(Actor actor)
     {
         var book = PotionWorld.Book;
-        if (actor.city == null || actor.current_tile?.zone?.city != actor.city ||
+        if (!actor.isSapient() || actor.city == null || actor.current_tile?.zone?.city != actor.city ||
             !book.Packs.TryGetValue(actor.id, out var bag)) return;
         var p = PotionWorld.Get(actor);
         int next = p == null || p.Rank <= 1 ? -1 : (int)p.Path * 10 + p.Rank - 1;
@@ -90,12 +91,12 @@ internal static class PotionSearch
     internal static void PickUpNearby()
     {
         var book = PotionWorld.Book;
-        while (expiry.Count > 0 && expiry.Peek().until <= PotionWorld.Now)
+        while (expiry.Count > 0 && expiry.Min.until <= PotionWorld.Now)
         {
-            var due = expiry.Dequeue();
+            var due = expiry.Min;
+            expiry.Remove(due);
             if (!claims.TryGetValue(due.tile, out var claim) || claim.until != due.until || claim.actor != due.actor) continue;
-            claims.Remove(due.tile);
-            if (goals.TryGetValue(due.actor, out var current) && current.Tile == due.tile) goals.Remove(due.actor);
+            Release(due.actor);
         }
         int count = Math.Min(16, locations.Count);
         for (int i = 0; i < count; i++)
@@ -104,16 +105,117 @@ internal static class PotionSearch
             marked.Remove(id);
             if (!book.Ground.ContainsKey(id) || (uint)id >= World.world.tiles_list.Length) continue;
             var tile = World.world.tiles_list[id];
-            foreach (var actor in tile._units)
-                if (Collect(actor, tile)) break;
+            if (!TryNearby(tile, tile))
+                foreach (var neighbour in tile.neighboursAll)
+                    if (TryNearby(neighbour, tile)) break;
             if (book.Ground.ContainsKey(id)) Mark(id);
         }
+    }
+
+    private static bool TryNearby(WorldTile near, WorldTile target)
+    {
+        if (near == null) return false;
+        foreach (var actor in near._units)
+        {
+            // 已派人前往的任务由抵达行为完成，以便接着返城。
+            if (goals.TryGetValue(actor.id, out var goal) && goal.Tile == target.tile_id) continue;
+            if (Collect(actor, target)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>放弃旧任务时只撤销自己的预约，不影响后来接手的人。</summary>
+    private static void Release(long actor)
+    {
+        if (!goals.TryGetValue(actor, out var goal)) return;
+        goals.Remove(actor);
+        if (claims.TryGetValue(goal.Tile, out var claim) && claim.actor == actor)
+        {
+            claims.Remove(goal.Tile);
+            expiry.Remove((claim.until, actor, goal.Tile));
+        }
+    }
+
+    /// <summary>死亡后立即开放目标，避免尸体继续占用预约。</summary>
+    internal static void Forget(long id)
+    {
+        Release(id);
+        retry.Remove(id);
+    }
+
+    private static void Reserve(Actor actor, Goal goal, double seconds)
+    {
+        double until = PotionWorld.Now + seconds;
+        goals[actor.id] = goal;
+        claims[goal.Tile] = (actor.id, until);
+        expiry.Add((until, actor.id, goal.Tile));
+    }
+
+    /// <summary>感应同途径原件，无需国家视野。一次最多检查六十四个落点，仅预约可实际前往的一个。</summary>
+    internal static void Attract(Actor actor, Drinker p)
+    {
+        var book = PotionWorld.Book;
+        if (p.Wild && actor.isSapient()) return;
+        if (!p.Wild && book.Packs.ContainsKey(actor.id)) ReturnGoods(actor);
+        double now = PotionWorld.Now;
+        if (goals.ContainsKey(actor.id))
+        {
+            if (actor.ai?.job == ActorJobs.PotionSearch || actor.ai?.task == ActorTasks.PotionSearch) return;
+            Release(actor.id);
+        }
+        if (book.Ground.Count == 0 || retry.TryGetValue(actor.id, out double until) && now < until ||
+            actor.ai == null || actor.is_ai_frozen || actor.isHungry() || p.FrenzyUntil > now ||
+            !PotionWorld.AvailableForWork(actor) || actor.ai.job == ActorJobs.PotionSearch ||
+            actor.ai.task == ActorTasks.PotionSearch || actor.ai.job == ActorJobs.SettleDistrict ||
+            actor.ai.job == ActorJobs.PotionActing || actor.ai.job == ActorJobs.PotionHeist ||
+            !p.Wild && (actor.city?.isInDanger() == true || actor.isWarrior() && actor.city?.hasAttackZoneOrder() == true) ||
+            !VillageDuties.VillageDutyService.CanChangeAssignment(actor)) return;
+        retry[actor.id] = now + 5;
+        int count = Math.Min(locations.Count, 64);
+        WorldTile best = null;
+        float score = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            int id = locations.Dequeue();
+            locations.Enqueue(id);
+            if (!book.Ground.TryGetValue(id, out var pile) || claims.ContainsKey(id) || (uint)id >= World.world.tiles_list.Length) continue;
+            var tile = World.world.tiles_list[id];
+            if (!Matches(p, pile) || !Reachable(actor, tile, p)) continue;
+            float distance = actor.current_tile.distanceTo(tile);
+            if (distance >= score) continue;
+            best = tile;
+            score = distance;
+        }
+        if (best == null) return;
+        if (score <= 1 && Collect(actor, best)) return;
+        retry[actor.id] = now + 20;
+        Reserve(actor, new Goal(best.tile_id, 0), 25 + score * 2);
+        actor.cancelAllBeh();
+        actor.ai.setJob(ActorJobs.PotionSearch.id);
+    }
+
+    private static bool Matches(Drinker p, List<PotionItem> pile)
+    {
+        foreach (var item in pile) if (p.Draws(item.Key)) return true;
+        return false;
+    }
+
+    /// <summary>感应不揭开迷雾，也不让陆地生物跨海或让居民闯入敌境。</summary>
+    private static bool Reachable(Actor actor, WorldTile tile, Drinker p)
+    {
+        if (tile?.region?.island == null || actor.current_tile?.region?.island == null ||
+            tile.Type == null || tile.isOnFire() || tile.Type.damage_units || tile.Type.lava) return false;
+        if (actor.isWaterCreature() && !actor.asset.force_land_creature)
+            return tile.Type.liquid && tile.isSameIsland(actor.current_tile);
+        if (!Safe(tile) || !tile.isSameIsland(actor.current_tile)) return false;
+        var owner = tile.zone?.city?.kingdom;
+        return p.Wild || owner == null || actor.kingdom == null || !actor.kingdom.isEnemy(owner);
     }
 
     /// <summary>危险时期不占用人员，首次入门检查灵性强度。换工时小概率安排，避免影响日常生产。</summary>
     internal static bool Select(Actor actor)
     {
-        if (!GeneralSettings.EnableSkillSystems || !actor.asset.civ || actor.kingdom == null) return false;
+        if (!GeneralSettings.EnableSkillSystems || !actor.asset.civ || actor.kingdom == null || !actor.isSapient()) return false;
         var p = PotionWorld.Get(actor);
         bool carrying = PotionWorld.Book.Packs.ContainsKey(actor.id);
         if (!carrying && p == null && PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return false;
@@ -130,10 +232,7 @@ internal static class PotionSearch
         var target = Find(actor, p, rank);
         if (target == null) return false;
         int id = target.tile_id;
-        double until = PotionWorld.Now + 25;
-        goals[actor.id] = new Goal(id, book.Ground.ContainsKey(id) ? 0 : target.building.id);
-        claims[id] = (actor.id, until);
-        expiry.Enqueue((actor.id, id, until));
+        Reserve(actor, new Goal(id, target.building.id), 25);
         return true;
     }
 
@@ -146,11 +245,9 @@ internal static class PotionSearch
         double now = PotionWorld.Now;
         bool Free(WorldTile tile) => Safe(tile) && tile.zone?.city == actor.city && tile.isSameIsland(origin) &&
             sight.Visible.Contains(tile.zone.id) && (!claims.TryGetValue(tile.tile_id, out var claim) || claim.until <= now);
-        bool seekingRelic = p != null && p.Rank <= 1;
-        var wanted = p?.Divine == true ? p.Partner : p?.Path;
-        bool need = p == null || seekingRelic || !book.HasMaterial(actor.id, actor.city.id, p.Path, rank);
-        bool needAuthority = seekingRelic && book.Available(actor.id, actor.city.id, wanted.Value, 0) == 0;
-        bool needRank = !seekingRelic || book.Available(actor.id, actor.city.id, wanted.Value, 1) < (p.Divine ? 1 : 2);
+        if (p?.Divine == true) return null;
+        bool need = p == null || p.Rank <= 1 || !book.HasMaterial(actor.id, actor.city.id, p.Path, rank);
+        if (p?.Rank == 1 && book.Available(actor.id, actor.city.id, p.Path, 1) >= 2) return null;
         string first = null, second = null;
         if (!need)
         {
@@ -159,21 +256,6 @@ internal static class PotionSearch
             if (formula.second.Available(actor) < formula.second.Count) second = formula.second.Resource;
             if (first == null && second == null) return null;
         }
-        // 在本人附近找遗物，不读取远方或迷雾中的坐标作为目的地。
-        if (need && book.Ground.Count > 0)
-        {
-            for (int y = origin.y - 10; y <= origin.y + 10; y++)
-            for (int x = origin.x - 10; x <= origin.x + 10; x++)
-            {
-                var tile = World.world.GetTile(x, y);
-                if (tile == null || !book.Ground.TryGetValue(tile.tile_id, out var pile) || !Free(tile)) continue;
-                foreach (var item in pile)
-                    if ((!wanted.HasValue || item.Key / 10 == (int)wanted.Value) &&
-                        (needRank && item.Key % 10 == rank || needAuthority && item.Key % 10 == 0)) return tile;
-            }
-        }
-        // 神权只从原件取得，真神不会为了配对神权反复采集自己的材料。
-        if (!needRank || p?.Divine == true) return null;
         // 复用城市的分类索引，限制本轮查看的区块数。
         int budget = 24;
         WorldTile closest = null;
@@ -218,25 +300,53 @@ internal static class PotionSearch
         public override BehResult execute(Actor pActor)
         {
             if (!goals.TryGetValue(pActor.id, out var goal) || !claims.TryGetValue(goal.Tile, out var claim) ||
-                claim.actor != pActor.id || claim.until <= PotionWorld.Now || !GeneralSettings.EnableSkillSystems ||
-                !PotionWorld.Present(pActor) || !PotionWorld.AvailableForWork(pActor) || pActor.isStarving() ||
-                pActor.isWarrior() || pActor.city == null || pActor.city.isInDanger()) return BehResult.Stop;
+                claim.actor != pActor.id) return BehResult.Stop;
+            if (claim.until <= PotionWorld.Now || !GeneralSettings.EnableSkillSystems ||
+                !PotionWorld.Present(pActor) || !PotionWorld.AvailableForWork(pActor) || pActor.needsFood() && pActor.isStarving() ||
+                pActor.city?.isInDanger() == true)
+            {
+                Release(pActor.id);
+                return BehResult.Stop;
+            }
             var tile = World.world.tiles_list[goal.Tile];
-            if (!Safe(tile) || tile.zone?.city != pActor.city ||
-                (goal.Building == 0 ? !PotionWorld.Book.Ground.ContainsKey(goal.Tile) :
-                    tile.building?.id != goal.Building || !Harvestable(tile.building))) return BehResult.Stop;
+            bool valid = goal.Building == 0
+                ? PotionWorld.Get(pActor) is { } p && Reachable(pActor, tile, p) &&
+                    PotionWorld.Book.Ground.TryGetValue(goal.Tile, out var pile) && Matches(p, pile)
+                : !pActor.isWarrior() && pActor.city != null && Safe(tile) && tile.zone?.city == pActor.city &&
+                    tile.building?.id == goal.Building && Harvestable(tile.building);
+            if (!valid)
+            {
+                Release(pActor.id);
+                return BehResult.Stop;
+            }
             if (!arrived)
             {
                 pActor.beh_tile_target = tile;
                 if (goal.Building != 0) pActor.beh_building_target = tile.building;
                 return BehResult.Continue;
             }
-            claims.Remove(goal.Tile);
-            goals.Remove(pActor.id);
+            Release(pActor.id);
+            if (goal.Building == 0)
+            {
+                if (!Collect(pActor, tile) || pActor.city == null || pActor.current_tile.zone?.city == pActor.city) return BehResult.Stop;
+                pActor.beh_tile_target = pActor.city.getTile();
+                return pActor.beh_tile_target != null ? BehResult.Continue : BehResult.Stop;
+            }
             if (pActor.current_tile != tile) return BehResult.Stop;
-            if (goal.Building == 0) return Collect(pActor, tile) ? BehResult.Continue : BehResult.Stop;
             if (pActor.beh_building_target != tile.building) return BehResult.Stop;
-            return new BehExtractResourcesFromBuilding().execute(pActor);
+            new BehExtractResourcesFromBuilding().execute(pActor);
+            return BehResult.Stop;
+        }
+    }
+
+    /// <summary>在外地拾取后必须亲自返城，途中被打断则继续随身携带。</summary>
+    internal sealed class Deliver : BehaviourActionActor
+    {
+        /// <inheritdoc/>
+        public override BehResult execute(Actor pActor)
+        {
+            if (PotionWorld.Present(pActor)) ReturnGoods(pActor);
+            return BehResult.Continue;
         }
     }
 }

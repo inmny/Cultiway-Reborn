@@ -101,7 +101,7 @@ public class Manager : ICanInit
         ActorJournal.Register();
         PatchMapBox.RegisterActionOnClearWorld(WindowNewCreatureInfo.ClearWorldState);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(PotionPage),
-            a => a.asset.civ && !a.isBaby(), PotionPage.Setup, PotionPage.Show, _ => "Cultiway.Potion.Title".Localize());
+            a => a.asset.civ && !a.isBaby() || ExternalPotions.PotionWorld.Get(a)?.Wild == true, PotionPage.Setup, PotionPage.Show, _ => "Cultiway.Potion.Title".Localize());
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultisysOverviewPage),
             a => Cultisyses.HasAnyCultisys(ResolveDisplayActor(a).GetExtend()),
             CultisysOverviewPage.Setup, CultisysOverviewPage.Show);

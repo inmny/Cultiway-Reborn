@@ -59,6 +59,7 @@ internal sealed class PotionCensus(Pathway path)
             row.Ranks[p.Rank].People++;
             if (p.Active) row.Rituals++;
             for (int i = 0; i < p.Traits.Count; i++) row.Ranks[p.First - i].Consumed++;
+            if (p.Wild) foreach (var item in p.Swallowed) At(item.Key).Consumed++;
             foreach (var item in p.Reserve) At(item.Key).Reserve++;
             foreach (var item in p.Pledged)
             {

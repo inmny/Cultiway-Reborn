@@ -21,15 +21,15 @@ internal static class PotionForms
     }
 
     /// <summary>仅有效施法触发变形。</summary>
-    internal static void Cast(Drinker p, int rank)
+    internal static void Cast(Drinker p, Pathway path, int rank)
     {
-        if (p.Path == Pathway.Beast) Wear(p, Beasts[rank], 6);
-        if (p.Path == Pathway.Demon) Wear(p, "demon", 5);
-        if (p.Path == Pathway.Chaos && rank is 7 or 6 or 5 or 4 or 3 or 2)
+        if (path == Pathway.Beast) Wear(p, Beasts[rank], 6);
+        if (path == Pathway.Demon) Wear(p, "demon", 5);
+        if (path == Pathway.Chaos && rank is 7 or 6 or 5 or 4 or 3 or 2)
             Wear(p, rank switch { 7 => "zombie", 6 => "skeleton", 5 => "lil_pumpkin", 4 => "assimilator",
                 3 => "tumor_monster_unit", _ => "bioblob" }, 6);
-        if (p.Path == Pathway.Life && rank <= 3) Wear(p, "druid", 8);
-        if (p.Path == Pathway.Calamity && rank == 7) Wear(p, "cold_one", 5);
+        if (path == Pathway.Life && rank <= 3) Wear(p, "druid", 8);
+        if (path == Pathway.Calamity && rank == 7) Wear(p, "cold_one", 5);
     }
 
     /// <summary>人物变装取目标原始帧，不递归进入外观合成。</summary>

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Content.ExternalPotions;
 using Cultiway.Content.MapModeVisuals;
@@ -23,9 +25,13 @@ internal sealed class PotionDropRenderSystem : BaseSystem, IWorldStateClearable
     protected override void OnUpdateGroup()
     {
         drawing.Begin();
+        List<PotionItem> hover = null;
         if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap() &&
             ModClass.I.SubWorldManager?.FocusedInstanceId == null)
         {
+            var mouse = PotionWorld.Book.Ground.Count > 0 && !World.world.isOverUI() &&
+                !Input.GetMouseButton(0) && !Input.GetMouseButton(1) && !Input.GetMouseButton(2) &&
+                Input.mouseScrollDelta.y == 0 ? World.world.getMouseTilePosCachedFrame() : null;
             foreach (var pair in PotionWorld.Book.Ground)
             {
                 if ((uint)pair.Key >= World.world.tiles_list.Length) continue;
@@ -33,12 +39,55 @@ internal sealed class PotionDropRenderSystem : BaseSystem, IWorldStateClearable
                 if (!WarFogRenderer.CanSee(tile) || !SpatialVisualEffects.IsRelevant(tile.posV3, 1f)) continue;
                 var sprite = SpriteTextureLoader.getSprite(pair.Value[0].Bottled ? Flask : Crystal);
                 if (sprite == null || sprite.bounds.size.y <= 0) continue;
+                if (tile == mouse) hover = pair.Value;
                 drawing.Add(sprite, tile.posV3, 1.15f / sprite.bounds.size.y, Color.white);
             }
         }
         drawing.Publish();
+        Hover(hover);
+    }
+
+    private List<PotionItem> shown;
+    private int count;
+
+    /// <summary>只在鼠标指向可见物品时合并同类原件，优先保留人物与菜单提示。</summary>
+    private void Hover(List<PotionItem> pile)
+    {
+        if (shown == null && pile == null) return;
+        var asset = Content.Tooltips.PotionDrop;
+        if (asset == null) return;
+        var active = Tooltip.findActive(t => t.asset == asset);
+        if (pile == null || Tooltip.findActive(t => t.asset != asset) != null)
+        {
+            shown = null;
+            active?.hide();
+            return;
+        }
+        if (active != null && shown == pile && count == pile.Count) return;
+        shown = pile;
+        count = pile.Count;
+        string T(string key) => LocalizedTextManager.getText("Cultiway.Potion." + key);
+        var lines = new List<string>();
+        foreach (var group in pile.GroupBy(item => (item.Key, item.Bottled)))
+        {
+            var path = (Pathway)(group.Key.Key / 10);
+            int rank = group.Key.Key % 10;
+            string name = T(path.ToString() + rank + (rank == 0 ? "" : ".Name"));
+            lines.Add(string.Format(T("DropLine"), T(path.ToString()), rank, name,
+                T(rank == 0 ? "UniqueDrop" : group.Key.Bottled ? "Bottle" : "Material"), group.Count()));
+        }
+        Tooltip.show(pile, asset.id, new TooltipData
+        {
+            tip_name = string.Format(T("DropTitle"), count),
+            tip_description = string.Join("\n", lines) + "\n" + T("Draw"),
+            tooltip_scale = .78f, is_sim_tooltip = false, sound_allowed = false
+        });
     }
 
     /// <inheritdoc/>
-    void IWorldStateClearable.ClearWorldState() => drawing.Clear();
+    void IWorldStateClearable.ClearWorldState()
+    {
+        Hover(null);
+        drawing.Clear();
+    }
 }

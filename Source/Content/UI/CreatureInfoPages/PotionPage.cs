@@ -116,6 +116,17 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         refreshAt = Time.unscaledTime + 0.6f;
         if (!Bound) { ClearWorldBinding(); return; }
         var p = PotionWorld.Get(actor);
+        bool wild = p?.Wild == true;
+        grant.gameObject.SetActive(!wild);
+        brew.gameObject.SetActive(!wild);
+        deposit.gameObject.SetActive(!wild);
+        if (wild)
+        {
+            rite = false;
+            shownItem = displayedBottle = null;
+            ShowWild(p);
+            return;
+        }
         if (p != null) selected = p.Path;
         shownRank = (p?.Rank ?? 10) - 1;
         string block = PotionWorld.Block(actor, selected, shownRank);
@@ -195,6 +206,39 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             else text = tab == 3 ? Acting(actor, p) : Atlas(book);
         }
         summary.text = text;
+    }
+
+    /// <summary>吞噬者只展示真实入体份数及能力，不显示居民调制与晋升操作。</summary>
+    private void ShowWild(Drinker p)
+    {
+        choose.interactable = tab == 1;
+        string path = T(p.Path.ToString());
+        UiElements.SetButtonLabel(choose, path);
+        if (tab == 2) { summary.text = Atlas(PotionWorld.Book); return; }
+        if (tab == 1)
+        {
+            var keys = new System.Collections.Generic.List<int>(p.Skills());
+            if (offset >= keys.Count) offset = 0;
+            UiElements.SetButtonLabel(choose, T("Cycle") + " " + (offset / 4 + 1) + "/" + ((keys.Count + 3) / 4));
+            string text = T("Skills");
+            for (int i = offset; i < keys.Count && i < offset + 4; i++)
+            {
+                int code = keys[i], rank = code % 10;
+                var origin = (Pathway)(code / 10);
+                string skill = origin.ToString() + rank;
+                int amount = 0;
+                foreach (var item in p.Swallowed) if (item.Key == code) amount++;
+                text += "\n" + T(origin.ToString()) + " " + rank + " " + T(skill + ".Name") +
+                    " ×" + amount +
+                    " · " + T(skill) + "\n" + T(skill + ".Help");
+            }
+            summary.text = text;
+            return;
+        }
+        summary.text = string.Format(T("Wild"), path, p.Rank, T(p.Path.ToString() + p.Rank + ".Name"),
+            (int)p.Balance(PotionWorld.Now), p.Capacity) + "\n" +
+            string.Format(T("WildRisk"), p.Swallowed.Count, p.Foreign, p.Risk * 100) + "\n" +
+            T(p.FrenzyUntil > PotionWorld.Now ? "Frenzy" : "Calm") + "\n" + T("WildRule") + "\n" + T("WildBirth");
     }
 
     /// <summary>展示本阶扮演和最近一次结算，不触发选人、派工或模拟。</summary>

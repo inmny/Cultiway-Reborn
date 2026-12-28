@@ -34,23 +34,29 @@ internal static class PotionSources
         if (path.HasValue) PotionWorld.Book.Carry(actor.id, path.Value, Rank());
     }
 
-    /// <summary>同一地点只结算一次。近身的击杀者优先收取，远程攻击不会隔空取走遗物。</summary>
+    /// <summary>同一地点只结算一次。非智慧猎手只吞猎物身上的原件，居民仍需走近。</summary>
     internal static void Death(Actor victim)
     {
         var book = PotionWorld.Book;
         PotionRites.Death(victim);
         book.Lines.Remove(victim.id);
         PotionHeist.Plans.Remove(victim.id);
+        PotionSearch.Forget(victim.id);
         if (!book.People.ContainsKey(victim.id) && !book.Packs.ContainsKey(victim.id)) return;
         var tile = victim.current_tile;
         if (ModClass.I.SubWorldManager?.IsAway(victim) == true) tile = null;
         if (tile != null && !PotionSearch.Safe(tile))
             tile = System.Array.Find(tile.neighboursAll, PotionSearch.Safe) ?? tile;
+        int start = tile != null && book.Ground.TryGetValue(tile.tile_id, out var pile) ? pile.Count : 0;
         book.Drop(victim.id, tile?.tile_id ?? -1);
         if (tile == null) return;
         var source = victim.attackedBy;
-        if (!source.isRekt() && source.isActor() && source.a != victim && PotionSearch.Collect(source.a, tile)) return;
-        PotionSearch.Mark(tile.tile_id);
+        if (!source.isRekt() && source.isActor() && source.a != victim)
+        {
+            if (source.a.isSapient()) PotionSearch.Collect(source.a, tile);
+            else PotionWildlife.Eat(source.a, tile, start);
+        }
+        if (book.Ground.ContainsKey(tile.tile_id)) PotionSearch.Mark(tile.tile_id);
     }
 
     /// <summary>仅限遗迹节点交付了实物的那次收获，普通资源和进出传送门不触发。</summary>

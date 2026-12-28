@@ -56,10 +56,10 @@ internal static partial class CultiwayRankings
         Personal("potion_name", "Category", p => p.Pillar
             ? api.Choice("pillar_" + Math.Min((int)p.Path, (int)p.Partner), PotionName(p.Path, ".Pillar"))
             : api.Choice(p.Path.ToString() + p.Rank, PotionName(p.Path, p.Rank + ".Name")));
-        Personal("digestion", "Integer", p => api.Number(p.Digestion, p.Digestion + "%"));
+        Personal("digestion", "Integer", p => p.Wild ? null : api.Number(p.Digestion, p.Digestion + "%"));
         Personal("spirit", "Integer", p => api.Number((int)p.Balance(PotionWorld.Now)));
         Personal("spirit_max", "Integer", p => api.Number(p.Capacity));
-        Personal("reserves", "Integer", p => api.Number(p.Reserve.Count));
+        Personal("reserves", "Integer", p => api.Number(p.Surplus));
         Personal("rite_progress", "Number", p => p.Active
             ? api.Number(100d * p.Progress / p.Goal, p.Progress + "/" + p.Goal) : null);
         api.Field<Actor>(Actors, "cultiway:aptitude", Locale + "aptitude", "Integer",

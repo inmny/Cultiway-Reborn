@@ -32,9 +32,18 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     {
         var p = PotionWorld.Get(caster?.Base);
         if (p == null || !Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
-        for (int rank = p.Rank; rank <= p.First; rank++)
-            output.Add(new ActiveAbilityHandle(Id, caster.E, p.Path.ToString() + rank));
+        foreach (int key in p.Skills())
+            output.Add(Handle(caster, key));
     }
+
+    private static ActiveAbilityHandle Handle(ActorExtend caster, int key) =>
+        new(Provider, caster.E, ((Pathway)(key / 10)).ToString() + key % 10);
+
+    /// <summary>居民保留原存档冷却键。吞噬者按完整的途径与序列分别冷却。</summary>
+    private static int Slot(Drinker p, string entry, int rank) => p.Wild ? (int)Origin(p, entry) * 10 + rank : rank;
+
+    private static Pathway Origin(Drinker p, string entry) =>
+        p.Wild && Enum.TryParse(entry.Substring(0, entry.Length - 1), out Pathway path) ? path : p.Path;
 
     /// <summary>重新检查归属，过期的快捷栏条目不能跨人或跨途径使用。</summary>
     private static int Rank(ActorExtend caster, ActiveAbilityHandle h, out Drinker p)
@@ -42,7 +51,9 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         p = PotionWorld.Get(caster?.Base);
         if (p == null || h.ProviderId != Provider || h.Source != caster.E || string.IsNullOrEmpty(h.EntryId)) return -1;
         int rank = h.EntryId[h.EntryId.Length - 1] - '0';
-        return rank >= p.Rank && rank <= p.First && h.EntryId == p.Path.ToString() + rank ? rank : -1;
+        if (rank < 0 || rank > 9) return -1;
+        var path = Origin(p, h.EntryId);
+        return h.EntryId == path.ToString() + rank && p.HasKey((int)path * 10 + rank) ? rank : -1;
     }
 
     /// <summary>完全消化后少花四点灵性。</summary>
@@ -67,9 +78,10 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle h)
     {
         int rank = Rank(caster, h, out var p);
+        int path = rank < 0 ? 0 : (int)Origin(p, h.EntryId);
         return new ActiveAbilityDescriptor(("Cultiway.Potion." + h.EntryId).Localize(),
             SpriteTextureLoader.getSprite("cultiway/icons/" + (rank < 0 ? "iconElixirCauldron" :
-                Icons[rank >= 7 ? (int)p.Path * 3 + 9 - rank : (rank * 2 + (int)p.Path + 4) % Icons.Length])), Execution(caster, h));
+                Icons[rank >= 7 ? path * 3 + 9 - rank : (rank * 2 + path + 4) % Icons.Length])), Execution(caster, h));
     }
 
     /// <inheritdoc/>
@@ -78,7 +90,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         int rank = Rank(caster, h, out var p);
         if (rank < 0 || !Cultiway.Const.GeneralSettings.EnableSkillSystems || !PotionWorld.Present(caster.Base))
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
-        p.Ready.TryGetValue(rank, out double ready);
+        p.Ready.TryGetValue(Slot(p, h.EntryId, rank), out double ready);
         double now = PotionWorld.Now, delay = Math.Max(ready, p.Next) - now;
         if (delay > 0) return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Cooldown, (float)delay);
         return p.Balance(now) >= Cost(p, rank) ? ActiveAbilityControlState.Ready :
@@ -135,9 +147,9 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         }
         if (PotionWorld.Get(caster.Base) != p) return true;
         SkillCastResources.Spirituality.SpendAmount(caster, Cost(p, rank));
-        PotionForms.Cast(p, rank);
-        p.Ready[rank] = now + 6 + (9 - rank) * 2;
-        p.Performed(rank, (int)WorldCalendar.Today);
+        PotionForms.Cast(p, Origin(p, h.EntryId), rank);
+        p.Ready[Slot(p, h.EntryId, rank)] = now + 6 + (9 - rank) * 2;
+        if (!p.Wild) p.Performed(rank, (int)WorldCalendar.Today);
         return true;
     }
 
@@ -153,13 +165,19 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     internal static void Work(Actor actor, Drinker p)
     {
         var caster = actor.GetExtend();
-        bool rescue = p.Path == Pathway.Miracle;
-        for (int rank = p.Rank; rank <= Math.Min(p.First, rescue ? 7 : 9); rank++)
+        foreach (int key in p.Skills())
         {
-            p.Ready.TryGetValue(rank, out double ready);
+            int rank = key % 10;
+            p.Ready.TryGetValue(p.Wild ? key : rank, out double ready);
             if (ready > PotionWorld.Now || p.Balance(PotionWorld.Now) < Cost(p, rank)) continue;
-            var handle = new ActiveAbilityHandle(Provider, caster.E, p.Path.ToString() + rank);
-            if (!Friendly(handle.EntryId)) continue;
+            var handle = Handle(caster, key);
+            if (!Friendly(handle.EntryId))
+            {
+                if (p.Wild && actor.has_attack_target && actor.attack_target?.a is Actor target &&
+                    PotionWorld.Present(target) && ActiveAbilityService.TryUse(caster, handle,
+                        new ActiveAbilityTarget(target, target.GetSimPos()), ActiveAbilityUseOrigin.Autonomous)) return;
+                continue;
+            }
             if (rank != 9)
             {
                 Actor patient = null;

@@ -56,7 +56,7 @@ internal static class PatchPotionPowers
         if (!__result || pTarget?.a == null) return;
         var p = PotionWorld.Get(pTarget.a);
         if (p == null) return;
-        if (p.HiddenUntil > PotionWorld.Now || p.Path == Pathway.Miracle && p.First == 9 &&
+        if (p.HiddenUntil > PotionWorld.Now || p.HasKey((int)Pathway.Miracle * 10 + 9) &&
             __instance.a != null && __instance.a.isAnimal() && pTarget.a.attack_target != __instance)
             __result = false;
     }
