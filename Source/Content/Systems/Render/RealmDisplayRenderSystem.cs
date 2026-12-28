@@ -111,7 +111,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             int level = system.GetCurrentLevel(owner);
             if (level < 0) continue;
             var profile = CultivationVisualProfile.For(system);
-            owned.Add(new RealmMark(system.id, profile, profile.Realm(system, level)));
+            owned.Add(new RealmMark(system.id, level, profile, profile.Realm(system, level)));
         }
         if (owned.Count == 0) return;
 
@@ -146,7 +146,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             if (!natural && drawAura && nearby == 0)
                 DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
             if (drawIndicators && (!natural || owned.Count > 1 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
-                (entity.HasComponent<Jindan>() || entity.HasComponent<Yuanying>()) ||
+                entity.HasComponent<Jindan>() && !entity.HasComponent<Yuanying>() ||
                 mark.Profile.Drawing == CultivationVisualProfile.Form.Yao && entity.HasComponent<YaoCore>()))
             {
                 Vector2 at = foot + Vector2.right * ((i - (owned.Count - 1) * .5f) * spacing);
@@ -247,9 +247,10 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     }
 
     /// <summary>当前角色一套体系的常驻画稿。</summary>
-    private readonly struct RealmMark(string systemId, CultivationVisualProfile profile, RealmVisualDefinition definition)
+    private readonly struct RealmMark(string systemId, int level, CultivationVisualProfile profile, RealmVisualDefinition definition)
     {
         internal readonly string SystemId = systemId;
+        internal readonly int Level = level;
         internal readonly CultivationVisualProfile Profile = profile;
         internal readonly RealmVisualDefinition Definition = definition;
     }

@@ -32,14 +32,14 @@ void Clear(){
 }
 var view=court+Vector2.up*.87f;
 float zoom=3.5f;
-async Task Take(string title,Action act,int duration=54){
+async Task Take(string title,Action act,int duration=54,int actionFrame=7){
  FrameAt(view,zoom);await Frames(6);
  var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title,60f,60,Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),
   new{step=1d/30,scene="脚本预置人物、书版和资源，固定步进，按真实结果绘制"});
  var active=typeof(Cultiway.Content.Visuals.PixelFx.PixelFxExport).GetField("active",F).GetValue(null);
  int peak=0;
  for(int i=0;i<duration+14;i++){
-  if(i==7)act();
+  if(i==actionFrame)act();
   FrameAt(view,zoom);
   await Game.WaitUntil(()=>(int)Read(active,"frameCount")>i||!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,180);
   Step(1d/30);

@@ -15,6 +15,7 @@ from run import read, write, dev, digest, run
 CASES = {
     "ink_reel": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "presence": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
+    "realm_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "ink_escape": ("terrain","vitality","ink"),
     "ink_stress": ("terrain","vitality","pledge","lineage","ink"),
     "lineage_turn": ("terrain","vitality","pledge","lineage"),
@@ -369,7 +370,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
-    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'rush'
+    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'rush'
 }
 
 
