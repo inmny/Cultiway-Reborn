@@ -1,11 +1,9 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
-using Cultiway.Const;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.PixelFx;
 using Cultiway.Core.SubWorlds.Runtime;
-using Cultiway.Core.Visuals.WorldEffects;
 using Friflo.Engine.ECS.Systems;
 using PixelFx;
 using UnityEngine;
@@ -13,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content;
 
 /// <summary>已结算结果的短时画稿。主线程取两处锚点，现有法术工作池只算笔画。</summary>
-internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
+internal sealed class ResultArt : BaseSystem, IWorldStateClearable
 {
     /// <summary>主形与可省的细节可以单独组合。时长按当地秒数。</summary>
     internal sealed class Cue(string name, float seconds, Pigment ink, InkPattern shape, InkPattern detail = null)
@@ -33,14 +31,11 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
         internal readonly Vector2 Origin = origin;
     }
 
-    private const int Capacity = 64, Density = 16, Half = 512;
+    private const int Capacity = 64;
     private static readonly Dictionary<long, List<Trace>> scenes = new();
     private readonly List<long> empty = new();
     private readonly SpellInkBatch batch = new();
-    private PixelWorldCanvas front, back;
-    private Transform root, current;
-    private Vector2 offset, corner;
-    private bool prepared;
+    private readonly WorldInkLayer layer = new(1);
 
     /// <summary>只有可追溯到实人的结果才入队。不同世界不争用名额，不保存人物引用。</summary>
     internal static void Show(Cue cue, Actor owner, Actor sender = null,
@@ -94,7 +89,7 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
 
     protected override void OnUpdateGroup()
     {
-        if (scenes.Count == 0 && front == null) return;
+        if (scenes.Count == 0 && !layer.Visible) return;
         var worlds = ModClass.I.SubWorldManager;
         long focus = worlds.FocusedInstanceId ?? 0;
         bool visible = RealmVisualManager.Instance?.VisualEnabled == true &&
@@ -106,20 +101,14 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
                 SubWorldRuntime room = null;
                 if (pair.Key != 0 && !worlds.TryGet(pair.Key, out room)) { empty.Add(pair.Key); continue; }
                 bool draw = visible && pair.Key == focus;
-                if (draw)
-                {
-                    current = room == null ? PixelWorldCast.WorldEffectRoot(World.world) : worlds.EffectOrigin(pair.Key);
-                    offset = current.position;
-                }
+                if (draw) layer.Begin(room == null ? PixelWorldCast.WorldEffectRoot(World.world) : worlds.EffectOrigin(pair.Key));
                 Collect(pair.Value, room, draw);
                 if (pair.Value.Count == 0) empty.Add(pair.Key);
             }
             foreach (long id in empty) scenes.Remove(id);
-            batch.Draw();
-            if (batch.LastMarks > 0) { back.Publish(); front.Publish(); }
-            else Release();
+            layer.Publish(batch);
         }
-        finally { prepared = false; current = null; empty.Clear(); batch.Reset(); }
+        finally { empty.Clear(); batch.Reset(); }
     }
 
     /// <summary>同区只显示最近的几次动作。过远的连线随双方分离收回，绝不横穿地图。</summary>
@@ -142,47 +131,9 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
             var span = at - from;
             if (span.sqrMagnitude > 144) span = default;
             var pose = new InkPose(at + Vector2.up * .52f, span, Vector2.up, age, age / cue.Seconds, 1, (int)t.Owner);
-            if (!batch.Crowded(at, 3) && batch.Add(this, cue.Shape, pose, cue.Ink, 4, false) && cue.Detail != null)
-                batch.Add(this, cue.Detail, pose, cue.Ink, 4, true);
+            if (!batch.Crowded(at, 3) && batch.Add(layer, cue.Shape, pose, cue.Ink, 4, false) && cue.Detail != null)
+                batch.Add(layer, cue.Detail, pose, cue.Ink, 4, true);
         }
-    }
-
-    /// <summary>整幅画共用前后两层。画布只存笔画，随取景整格平移。</summary>
-    private void Prepare()
-    {
-        if (root != current) Release();
-        root = current;
-        Vector2 center = Vector2Int.RoundToInt((Vector2)World.world.camera.transform.position - offset);
-        corner = center + new Vector2(-Half, Half);
-        const int size = 2 * Half * Density;
-        back ??= new PixelWorldCanvas(root, "余势·地", RenderSortingLayerNames.Objects_4, -90, size, size, Density);
-        front ??= new PixelWorldCanvas(root, "余势·身", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-        back.Place(center, false);
-        front.Place(center, false);
-        back.Clear();
-        front.Clear();
-    }
-
-    bool IInkTarget.Visible(SpellInkBatch group, in InkPose pose, float margin, out float detail) =>
-        group.InView(pose, offset, margin, out detail) && detail > .02f;
-
-    void IInkTarget.Apply(InkLines lines)
-    {
-        if (lines.Marks.Count == 0) return;
-        if (!prepared)
-        {
-            Prepare();
-            prepared = true;
-        }
-        foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? back : front, corner, Density);
-    }
-
-    private void Release()
-    {
-        back?.Dispose();
-        front?.Dispose();
-        back = front = null;
-        root = null;
     }
 
     void IWorldStateClearable.ClearWorldState()
@@ -190,6 +141,6 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable, IInkTarget
         scenes.Clear();
         empty.Clear();
         batch.Reset(true);
-        Release();
+        layer.Release();
     }
 }

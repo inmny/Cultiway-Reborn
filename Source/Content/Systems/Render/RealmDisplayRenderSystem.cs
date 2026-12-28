@@ -3,6 +3,9 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
+using Cultiway.Core;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Components;
 using Cultiway.Core.Progression;
 using Friflo.Engine.ECS;
@@ -13,13 +16,19 @@ using UnityEngine;
 namespace Cultiway.Content.Systems.Render;
 
 /// <summary>按人物的实际境界、金丹元婴和灵根作画，三个设置可分别开关。</summary>
-internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorldStateClearable
+internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorldStateClearable
 {
     /// <summary>法印贴脚、灵根星点绕身、境界标记在头顶。</summary>
     private readonly MapSpriteEffects aura = new(-5), elements = new(-3), indicators = new(5);
 
     /// <summary>复用本帧逐个角色收集到的修炼体系，避免每个角色分配新列表。</summary>
     private readonly List<RealmMark> owned = new();
+
+    /// <summary>同一小块屏幕只给少量角色画完整随身细节。</summary>
+    private readonly Dictionary<Vector2Int, int> occupied = new();
+    private readonly Presence presence = new();
+    private float pixels;
+    private bool drawAura, drawRoots, drawIndicators;
 
     /// <summary>只读取属于当前世界的有效人物。</summary>
     internal RealmDisplayRenderSystem() => Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
@@ -31,6 +40,8 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
         elements.Clear();
         indicators.Clear();
         owned.Clear();
+        occupied.Clear();
+        presence.Clear();
     }
 
     /// <summary>在一个遍历中读取每个角色的三个独立显示设置。</summary>
@@ -39,60 +50,112 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
         aura.Begin();
         elements.Begin();
         indicators.Begin();
+        occupied.Clear();
         var manager = RealmVisualManager.Instance;
-        if (manager != null && manager.VisualEnabled && MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
+        var camera = World.world.camera;
+        var worlds = ModClass.I.SubWorldManager;
+        presence.Begin(worlds.FocusedInstanceId ?? 0);
+        if (manager?.VisualEnabled == true && camera != null && camera.orthographicSize > 0)
         {
-            bool drawAura = manager.AuraEnabled, drawRoots = manager.ParticleEnabled, drawIndicators = manager.IndicatorEnabled;
-            float time = (float)(World.world.getCurWorldTime() % 4096d);
+            pixels = camera.pixelHeight / (2 * camera.orthographicSize);
+            drawAura = manager.AuraEnabled && pixels >= 9;
+            drawRoots = manager.ParticleEnabled && pixels >= 22;
+            drawIndicators = manager.IndicatorEnabled && pixels >= 6;
             if (drawAura || drawRoots || drawIndicators)
-                Query.ForEachEntity((ref ActorBinder binder, Entity entity) =>
+            {
+                if (worlds.FocusedInstanceId is long id && worlds.TryGet(id, out var room))
                 {
-                    Actor actor = binder.Actor;
-                    if (actor == null || !actor.isAlive() || !actor.is_visible || actor.isInsideSomething()) return;
-
-                    if (RidingSystem.Carrying(actor.id)) return;
-                    owned.Clear();
-                    foreach (var system in ProgressionService.RegisteredCultisyses)
+                    Vector2 offset = worlds.EffectOrigin(id).position;
+                    Vector2 center = camera.transform.position;
+                    Vector2 half = new Vector2(camera.aspect, 1) * camera.orthographicSize + Vector2.one * 3;
+                    foreach (var (actor, local) in worlds.GetVisitors(room))
                     {
-                        int level = system.GetCurrentLevel(binder.AE);
-                        if (level < 0) continue;
-                        var profile = CultivationVisualProfile.For(system);
-                        owned.Add(new RealmMark(system.id, profile, profile.Realm(system, level)));
+                        if (!actor.isAlive() || LocalRides.Carrying(room, actor.id) ||
+                            !worlds.Locate(actor, out _, out var foot)) continue;
+                        if (LocalRides.Passenger(room, actor.id, out var seat)) foot += seat;
+                        Vector2 at = offset + new Vector2(foot.x, foot.y + foot.z);
+                        if (Mathf.Abs(at.x - center.x) > half.x || Mathf.Abs(at.y - center.y) > half.y ||
+                            !actor.TryGetExtend(out var owner)) continue;
+                        var ride = room.Combat?.ReadBody(local)?.Ride ?? default;
+                        if (ride.Companion == 0) LocalRides.Read(room, actor.id, out ride);
+                        DrawPerson(owner, at, ride.Companion > 0 ? ride.Clearance : 0, room.Clock.LocalTime);
                     }
-                    if (owned.Count == 0) return;
-
-                    Vector2 foot = actor.cur_transform_position;
-                    float scale = Mathf.Max(actor.actor_scale, .08f);
-                    float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * scale;
-                    float moment = time + (actor.data.id & 255) * .17f;
-                    float rise = entity.TryGetComponent(out Riding ride) ? ride.Back.Height : 0;
-
-                    var cues = BreakthroughVisualManager.Instance.Enabled &&
-                        entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
-                    int rootDetail = 0;
-                    float spacing = Mathf.Max(.54f, height * .68f);
-                    for (int i = 0; i < owned.Count; i++)
+                }
+                else if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
+                {
+                    double time = World.world.getCurWorldTime();
+                    Query.ForEachEntity((ref ActorBinder binder, Entity entity) =>
                     {
-                        var mark = owned[i];
-                        bool breaking = false;
-                        if (cues != null)
-                            foreach (var cue in cues)
-                                if (cue.SystemId == mark.SystemId) { breaking = true; break; }
-                        if (drawAura) DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
-                        if (drawIndicators)
-                        {
-                            Vector2 at = foot + Vector2.right * ((i - (owned.Count - 1) * .5f) * spacing);
-                            DrawIndicator(entity, mark, at + Vector2.up * rise, height, moment + i * .7f, breaking);
-                        }
-                        rootDetail = Mathf.Max(rootDetail, mark.Definition.BaseParticleCount);
-                    }
-                    if (drawRoots && entity.TryGetComponent(out ElementRoot root))
-                        DrawRoots(root, rootDetail, foot, height + rise, moment);
-                });
+                        Actor actor = binder.Actor;
+                        if (actor == null || !actor.isAlive() || !actor.is_visible || actor.isInsideSomething() ||
+                            RidingSystem.Carrying(actor.id) || worlds.IsAway(actor)) return;
+                        float rise = entity.TryGetComponent(out Riding ride) ? ride.Back.Height : 0;
+                        DrawPerson(binder.AE, actor.cur_transform_position, rise, time);
+                    });
+                }
+            }
         }
+        presence.Publish();
         aura.Publish();
         elements.Publish();
         indicators.Publish();
+    }
+
+    /// <summary>主图与访客只在选取脚点和时钟时分开，体系、修法和境界始终取同一身份。</summary>
+    private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time)
+    {
+        if (owner == null) return;
+        owned.Clear();
+        foreach (var system in ProgressionService.RegisteredCultisyses)
+        {
+            int level = system.GetCurrentLevel(owner);
+            if (level < 0) continue;
+            var profile = CultivationVisualProfile.For(system);
+            owned.Add(new RealmMark(system.id, profile, profile.Realm(system, level)));
+        }
+        if (owned.Count == 0) return;
+
+        var cell = Vector2Int.FloorToInt(foot / Mathf.Max(1.4f, 22 / pixels));
+        occupied.TryGetValue(cell, out int nearby);
+        if (nearby >= 2) return;
+        occupied[cell] = nearby + 1;
+        bool detailed = nearby == 0 && pixels >= 18;
+        var actor = owner.Base;
+        var entity = owner.E;
+        float scale = Mathf.Max(actor.actor_scale, .08f);
+        float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * scale;
+        float moment = (float)(time % 4096d) + (actor.id & 255) * .17f;
+        var cues = BreakthroughVisualManager.Instance.Enabled &&
+            entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
+        int rootDetail = 0;
+        float spacing = Mathf.Max(.54f, height * .68f);
+        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues != null && cues.Count > 0);
+        for (int i = 0; i < owned.Count; i++)
+        {
+            var mark = owned[i];
+            bool breaking = false;
+            if (cues != null)
+                foreach (var cue in cues)
+                    if (cue.SystemId == mark.SystemId) { breaking = true; break; }
+            if (natural && i == 0)
+            {
+                // 仅垫一笔贴地的柔影；原有境界刻印留给远景。
+                aura.Stamp(CultivationInk.Stream, foot - Vector2.up * .06f, height * 1.24f,
+                    new Color(.13f, .11f, .21f, .35f));
+            }
+            if (!natural && drawAura && nearby == 0)
+                DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
+            if (drawIndicators && (!natural || owned.Count > 1 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
+                (entity.HasComponent<Jindan>() || entity.HasComponent<Yuanying>()) ||
+                mark.Profile.Drawing == CultivationVisualProfile.Form.Yao && entity.HasComponent<YaoCore>()))
+            {
+                Vector2 at = foot + Vector2.right * ((i - (owned.Count - 1) * .5f) * spacing);
+                DrawIndicator(entity, mark, at + Vector2.up * rise, height, moment + i * .7f, breaking);
+            }
+            rootDetail = Mathf.Max(rootDetail, mark.Definition.BaseParticleCount);
+        }
+        if (drawRoots && detailed && entity.TryGetComponent(out ElementRoot root))
+            DrawRoots(root, rootDetail, foot, height + rise, moment);
     }
 
     /// <summary>从炼气的断续气痕到化神的内外双印，气息很轻，交战时再压低亮度。</summary>
@@ -134,7 +197,7 @@ internal sealed class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorl
             float weight = root[i] / total;
             float angle = time * 1.58f + lane++ * (2f * Mathf.PI / kinds);
             float reach = Mathf.Max(.46f, height * .77f) * (1f + Mathf.Sin(angle * 2f) * .12f);
-            float size = Mathf.Clamp(height, .75f, 2.1f) * (.21f + Mathf.Sqrt(weight) * .21f);
+            float size = Mathf.Clamp(height, .75f, 2.1f) * (.13f + Mathf.Sqrt(weight) * .16f);
             Color color = CultivationInk.ElementColor(i);
             color.a = (.62f + .28f * Mathf.Sin(angle)) * Mathf.Lerp(.78f, 1f, Mathf.Clamp01(count / 9f));
             elements.Stamp(CultivationInk.Element(i), center + CultivationInk.Orbit(angle, reach, .58f), size, color,

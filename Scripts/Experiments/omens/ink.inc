@@ -10,3 +10,8 @@ void FrameAt(Vector2 at,float zoom){
  World.world.console.Hide();Config.ui_main_hidden=true;Tooltip.hideTooltipNow();
 }
 void Step(double seconds)=>World.world.map_stats.world_time+=seconds;
+var display=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.Single(s=>s.GetType()==T("Systems.Render.RealmDisplayRenderSystem"));
+var natural=Read(display,"presence");
+var inkBatch=Read(natural,"batch");
+int Ink(string name)=>(int)Read(inkBatch,name);
+IDictionary Tracks()=>(IDictionary)natural.GetType().GetField("previous",F).GetValue(null);

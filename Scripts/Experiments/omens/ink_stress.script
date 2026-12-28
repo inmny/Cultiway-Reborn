@@ -5,6 +5,7 @@ await Frames(8);
 var pool=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool").GetProperty("Instance",F).GetValue(null);
 var before=Call(pool,"ReadActivity");
 batch.GetType().GetProperty("Verify",F).SetValue(batch,true);
+inkBatch.GetType().GetProperty("Verify",F).SetValue(inkBatch,true);
 var people=new List<ActorExtend>();
 for(int j=0;j<32;j++){
  var tile=World.world.GetTile(ground.x+(j%8-4)*3,ground.y+(j/8-2)*3);
@@ -14,14 +15,17 @@ for(int j=0;j<32;j++){
  people.Add(person);
 }
 Step(.42);await Frames(4);
+int forms=Ink("LastSamples"),strokes=Ink("LastMarks"),checkedForms=Ink("Compared");
 int near=Count("LastMarks"),samples=Count("LastSamples"),compared=Count("Compared");
 var after=Call(pool,"ReadActivity");
 var slots=(long)Read(after,"Item7")-(long)Read(before,"Item7");
 FrameAt(center,112);await Frames(6);
+int hidden=Tracks().Count;
 int far=Count("LastMarks");
 FrameAt(center+new Vector2(46,0),5);await Frames(6);
 int away=Count("LastMarks");
 FrameAt(center,14);await Frames(5);
+int returned=Ink("LastMarks");
 int restored=Count("LastMarks");
 Step(2);await Frames(4);
 int ended=Scenes().Count;
@@ -36,8 +40,11 @@ for(int j=0;j<72;j++){
 }
 int queued=((IList)Scenes()[0L]).Count;
 Step(.35);await Frames(3);
+int close=Tracks().Count;
 int dense=Count("LastSamples");
 Step(2);await Frames(3);
-Check(queued==64&&dense>0&&dense<=6&&Scenes().Count==0&&Read(art,"front")==null,"密集场景未限额或未退场");
+Check(queued==64&&dense>0&&dense<=6&&Scenes().Count==0&&Read(Read(art,"layer"),"front")==null,"密集场景未限额或未退场");
 Config.ui_main_hidden=false;
-return new{queued,dense,near,samples,compared,slots,far,away,restored,ended,same,mismatch=Read(batch,"Mismatch")};
+Check(forms>8&&checkedForms>=forms&&strokes>0&&hidden==0&&returned==strokes&&close<=48&&!(bool)Read(inkBatch,"Mismatch"),"常驻显示分级或并行不符 "+forms+"/"+strokes+"/"+returned+"/"+hidden);
+inkBatch.GetType().GetProperty("Verify",F).SetValue(inkBatch,false);
+return new{forms,checkedForms,strokes,hidden,returned,close,queued,dense,near,samples,compared,slots,far,away,restored,ended,same,mismatch=Read(batch,"Mismatch")};

@@ -6,27 +6,72 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class InkPatterns
 {
-    /// <summary>花瓣由暗缘、折面和亮脊组成，先抽出花心再展外瓣。</summary>
+    /// <summary>外轮先松，内瓣从花心抽起，最后从外向内逐瓣凋落。</summary>
     internal static void Lotus(InkLines l, in InkPose p, in Pigment ink)
     {
-        float a = Envelope(p.Phase);
-        var foot = p.At - Vector2.up * .54f;
-        l.Spot(foot, 2 * a, ink.Edge, .63f * a, true, .26f);
-        for (int i = -4; i <= 4; i++)
+        var baseAt = p.At - Vector2.up * .49f;
+        float t = p.Phase, a = Envelope(t);
+        float size = EaseOut(t * 3.2f);
+        l.Spot(baseAt, size * 2.1f, ink.Edge, .51f * a, true, .25f);
+        for (int ring = 0; ring < 3; ring++)
         {
-            float t = EaseOut((p.Phase - .025f * Abs(i)) * 2.8f);
-            var dir = Ray(PI * .5f + i * (.13f + .21f * t));
-            var tip = foot + dir * (t * (2.56f - .13f * Abs(i) + .14f * Sin(p.Time * 6 + i)));
-            var bend = Vector2.Lerp(foot, tip, .57f);
-            var side = Vector2.Perpendicular(dir) * (.42f * a);
-            l.Face(foot, bend + side, tip, ink.Edge, a, true);
-            l.Face(foot, bend - side, tip, ink.Edge, a, true);
-            l.Face(foot, bend + side * .8f, tip, ink.Base, a, true);
-            l.Face(foot, bend - side * .8f, tip, ink.Mid, a, true);
-            l.Line(bend - side * .8f, tip, .09f, ink.Lit, a, true);
-            l.Spot(tip, .07f, ink.Core, a, true);
+            int count = ring == 2 ? 5 : 7;
+            for (int i = 0; i < count; i++)
+            {
+                float seed = Noise(p.Seed, i + ring * 7);
+                float age = t - (.085f * seed + .042f * ring);
+                if (age <= 0) continue;
+                float unfurl = SmoothStep(0, 1, age * 2.65f);
+                float fall = SmoothStep(0, 1, (t - .59f - .1f * seed - .057f * ring) * 4.4f);
+                float angle = (i - (count - 1) * .5f) * (ring == 1 ? .42f : .51f) +
+                    .19f * Sin(4.8f * age + ring * 2) + .06f * (seed - .5f);
+                float sway = .16f * Sin(age * 9 + seed * 2 + i);
+                float width = (.21f + .23f * unfurl) * (1 - fall * .76f);
+                float reach = (.91f + .17f * seed) * EaseOut(age * 4.9f);
+                float x = Sin(angle) * ((2.36f - ring * .36f) * unfurl + .23f);
+                float y = (1.3f + ring * .7f) * (1 - .43f * unfurl) + .81f * Cos(angle) + sway;
+                bool rear = ring != 2;
+                if (!rear) y = .16f - .4f * Cos(angle) + .14f * Sin(age * 5 + i);
+                var tip = new Vector2(x, y) * reach;
+                var bend = tip * .43f + new Vector2(Sin(angle) * .4f - sway, -.48f * unfurl);
+                var root = baseAt + new Vector2(Sin(angle) * .21f, rear ? 0 : -.12f);
+                if (fall > 0)
+                {
+                    root += tip * fall + new Vector2(.79f * Sin(angle) + sway, .8f + seed) * fall;
+                    tip = Vector2.Lerp(tip, Ray(angle + 4 * fall + seed) * .58f, fall);
+                    bend = Vector2.Lerp(bend, tip * .5f, fall);
+                }
+                Petal(l, root, bend, tip, rear ? width : width * .52f, ink, a * (1 - fall), rear);
+            }
         }
-        Glint(l, foot, .23f * a, ink, a);
+        Glint(l, baseAt, .18f * a, ink, a);
+    }
+
+    /// <summary>沿二次曲线分段铺开瓣面，尖端回卷，折线两侧分别保留暗腹和受光面。</summary>
+    private static void Petal(InkLines l, Vector2 root, Vector2 control, Vector2 tip,
+        float width, in Pigment ink, float a, bool rear)
+    {
+        Vector2 left = root, right = root, vein = root;
+        int steps = l.Detail > .5f ? 6 : 3;
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            var at = root + 2 * t * (1 - t) * control + t * t * tip;
+            var side = Vector2.Perpendicular(at - vein).normalized * (width * Pow(Max(0, Sin(PI * t)), .72f));
+            var x = at - side * .76f;
+            var y = at + side;
+            string shade = t > .66f ? ink.Mid : ink.Base;
+            l.Face(left, vein, x, shade, a, rear);
+            l.Face(vein, x, at, shade, a, rear);
+            l.Face(right, vein, y, ink.Mid, a, rear);
+            l.Face(vein, y, at, t > .66f ? ink.Lit : ink.Mid, a, rear);
+            l.Line(left, x, .088f, ink.Edge, a, rear);
+            l.Line(right, y, .079f, i == steps ? ink.Core : ink.Lit, a, rear);
+            if (i > 1) l.Line(vein, at, .074f, ink.Fleck, .64f * a, rear);
+            left = x;
+            right = y;
+            vein = at;
+        }
     }
 
     /// <summary>七柄残兵依次破土，剑格留在脚下，火沿剑脊走向尖端。</summary>

@@ -33,10 +33,13 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     /// <summary>闭关、操练或小层次修成后，在真实位置画一次对应体系的短反馈。</summary>
     internal static void ShowPractice(Actor actor, BaseCultisysAsset system, float size = 0f)
     {
-        if (RealmVisualManager.Instance?.VisualEnabled != true || !actor.is_visible || actor.isInsideSomething()) return;
+        // 近景由随身形体响应，地面只留一圈很短的起势，不再遮盖人物和法器。
+        bool formed = RealmDisplayRenderSystem.Exert(actor);
+        if (RealmVisualManager.Instance?.VisualEnabled != true || !actor.is_visible || actor.isInsideSomething() ||
+            ModClass.I.SubWorldManager.IsAway(actor)) return;
         float radius = (size > 0f ? size : Mathf.Clamp(actor.actor_scale, .35f, .8f)) * 2.6f;
         Pulses.Add(new Pulse(actor.current_position, radius, 1.16f, default, PulseKind.Practice,
-            CultivationVisualProfile.For(system)));
+            CultivationVisualProfile.For(system), formed));
     }
 
     /// <summary>真实转机或祈福成功才升起金色灵流。</summary>
@@ -130,6 +133,12 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                 }
                 break;
             default:
+                if (entry.Formed)
+                {
+                    ground.Stamp(CultivationInk.RealmSeal(0), at, (1 + step) * Mathf.Min(1, radius),
+                        BreakthroughDrawing.WithAlpha(entry.Profile.Highlight, alpha * .48f));
+                    break;
+                }
                 Color baseTint = BreakthroughDrawing.WithAlpha(entry.Profile.Primary, alpha * .64f);
                 Color tipTint = BreakthroughDrawing.WithAlpha(entry.Profile.Highlight, alpha);
                 ground.Stamp(CultivationInk.RealmSeal(1), at, radius * (2.1f - step), baseTint);
@@ -165,14 +174,16 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         internal readonly ElementRoot Root;
         internal readonly int RootCount;
         internal readonly PulseKind Kind;
+        internal readonly bool Formed;
         /// <summary>练习反馈使用的体系画风。</summary>
         internal readonly CultivationVisualProfile Profile;
 
         /// <summary>当实际事件发生时记录时间，并统计参与落地画面的元素。</summary>
         internal Pulse(Vector2 center, float radius, float duration, ElementRoot root, PulseKind kind,
-            CultivationVisualProfile profile = null)
+            CultivationVisualProfile profile = null, bool formed = false)
         {
             Center = center;
+            Formed = formed;
             Radius = radius;
             Duration = duration;
             Root = root;
