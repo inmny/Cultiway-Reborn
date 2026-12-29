@@ -207,6 +207,11 @@ internal sealed partial class OpportunityWorld
         work.Stage = Math.Min(3, work.Stage + 1);
         work.Supply = Math.Min(32, work.Supply + Price);
         work.DrySince = -1;
+        if (work.Live && SchoolPractice.Read(owner) is { Lost:true } record)
+        {
+            record.Lost = false;
+            ActorChronicle.Add(owner.Base,"RestoreGround",work.Signature);
+        }
         if (work.Chamber == 0) work.Sketch = note.Sketch;
         if (work.Live && work.Has(BrushPower.Passage) && work.Path.Length == 0)
         {

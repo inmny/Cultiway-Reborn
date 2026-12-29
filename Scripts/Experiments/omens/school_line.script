@@ -1,0 +1,52 @@
+// 三代均以零真气和无主篇入场。四座石台隔开落脚点，讲道可达四格。开拍后仅调速、取景、读记录。
+var positions=new[]{(-3,0),(0,0),(3,0),(0,3)};
+for(int y=-6;y<=6;y++)for(int x=-8;x<=8;x++){
+ var at=Here(x,y);
+ if(at.building!=null)at.building.removeBuildingFinal();
+ if(positions.Contains((x,y)))at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ else if(positions.Any(p=>Math.Abs(x-p.Item1)+Math.Abs(y-p.Item2)<=1))at.setTileTypes(TileLibrary.mountains,null);
+ else at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ WorldWakanService.SetClean(at.tile_id,100000);
+}
+foreach(var at in new[]{Here(-4,2),Here(-3,-2),Here(5,1),Here(2,3),Here(-2,3),Here(4,-2)})map.buildings.addBuilding("tree_green_1",at,pCheckForBuild:false);
+map.buildings.checkContainer();
+var people=new[]{e,Human(Here(),0,""),Human(Here(3,0),0,""),Human(Here(0,3),0,"")};
+var names=new[]{"白石翁","许知微","江照雪","陆怀素"};
+for(int n=0;n<4;n++)Arrange(people[n],positions[n].Item1,positions[n].Item2,names[n],n==3?penTag:blackTag,n==1||n==2,true);
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"line-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+string Stat(ActorExtend p){
+ var l=Line(p);var b=p.GetMainCultibook();
+ return string.Join("|",p.Base.id,p.GetCultisys<Xian>().level,b?.Name,l?.Generation,l?.Teacher,l?.Peer,l?.Errors,l?.Remedies,l?.Pupils,(int)p.GetMainCultibookMastery(),(int)(LessonOf(p)?.Months??0),l?.Warning,l?.Former,p.Base.current_tile.x,p.Base.current_tile.y);
+}
+int frame=0;string oldKey="",pace="";
+double next=0,hold=0,finish=double.PositiveInfinity;
+aim=new Vector2(ground.x+.5f,ground.y+2.5f);viewSize=5.7f;
+try{
+ Show(true);
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"line.tsv")){AutoFlush=true};
+ for(int j=0;j<13000;j++){
+  double time=map.getCurWorldTime()-begin;
+  string key=string.Join("/",people.Select(p=>p.GetMainCultibook()?.Name+"."+Line(p)?.Generation+"."+Line(p)?.Peer+"."+(Line(p)?.Remedies>0)));
+  if(key!=oldKey)hold=time+1.65;
+  if(Line(people[2])?.Generation==3&&Line(people[1])?.Remedies>=1&&finish>time+4)finish=time+4;
+  string speed=j<16||time<hold?"x1":time<50?"x5":"x20";
+  if(speed!=pace){Config.setWorldSpeed(speed,false);pace=speed;}
+  FrameAt(aim,viewSize);
+  if(j<16||time>=next||key!=oldKey){
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   log.WriteLine($"{frame}\t{time:F3}\t{speed}\t"+string.Join("\t",people.Select(Stat)));
+   next=time+(time<hold?.05:time<50?.24:1.45);frame++;oldKey=key;
+  }
+  if(time>=finish||time>290||time>95&&Line(people[2])?.Generation!=3)break;
+  if(j==15)Config.paused=false;
+  await Game.NextFrame();
+ }
+}finally{Show(false);Config.paused=true;Config.setWorldSpeed("x1",false);}
+var final=people.Select(Stat).ToArray();
+Check(Line(people[1])?.Teacher==id&&Line(people[2])?.Teacher==people[1].Base.id&&Line(people[2])?.Generation==3,"未传三代 "+string.Join(" / ",final));
+Check(Line(people[1])?.Remedies>0,"未成新解 "+string.Join(" / ",final));
+var ids=people.Select(p=>p.Base.id).ToArray();var folder=await Save();await Load(folder);
+var loaded=ids.Select(i=>Stat(map.units.get(i).GetExtend())).ToArray();
+Check(final.SequenceEqual(loaded),"师承跨档变化 "+string.Join(" / ",loaded));
+return new{dir,frame,folder,final};

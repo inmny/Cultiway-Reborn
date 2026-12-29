@@ -1,0 +1,51 @@
+var peer=Human(Here(-1,0),0,"访客");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+Arrange(e,0,0,"孟师",blackTag,false,true);
+Arrange(peer,-1,0,"罗生",penTag,false,true);
+TrainFor(e,16);TrainFor(peer,16);
+Check(Line(e)!=null&&Line(peer)!=null&&Line(e).Peer==0,"开场资格");
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+var before=LessonOf(e).Months;var prior=LessonOf(peer).Months;
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(LessonOf(e).Months>before&&LessonOf(peer).Months==prior&&!Ask(peer,"Debate",false),"停钟仍收");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(!Ask(e,"Debate")&&!Ask(peer,"Debate")&&fast>normal&&off==0,"隔界授业");
+Check((bool)Call(manager,"TryLeave",friend),"无退路");
+Enter(peer.Base,0);
+Speed(0,0);
+Check(!Ask(e,"Debate"),"停钟授业");
+Speed(0,1);
+Check(Ask(e,"Debate")&&!Ask(e,"Debate"),"同层未授或重发");
+var frozen=await Save();await Load(frozen);
+e=map.units.get(id).GetExtend();peer=map.units.get(friend).GetExtend();
+Check(Line(e).Peer==friend&&Line(e).Alternative==peer.GetMainCultibook().id,"读档丢失异说");
+Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friend),"出界失败");
+return new{fast,normal,off,frozen,id,friend,Line(e).Speaker};

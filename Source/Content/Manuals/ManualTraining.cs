@@ -36,6 +36,7 @@ internal static partial class ManualTraining
             foreach (var entry in history.methods)
                 if (opening == null || entry.method_id == opening.id) exposure += entry.effective_months;
             if (opening != null && (opening != method || !opening.Course.Proven(in history))) return;
+            if ((opening != null || method == CultivateMethods.Standard) && SchoolPractice.Begin(person,opening,exposure,months)) return;
             if (exposure < 2 + person.Base.id % 5 || !person.HasElementRoot()) return;
             book = CultibookRuleComposer.Primer(person);
             if (Libraries.Manager.CultibookLibrary.get(book.id) == null) Libraries.Manager.CultibookLibrary.AddDynamic(book);
@@ -64,6 +65,7 @@ internal static partial class ManualTraining
         state.AccumulatedTime += months;
         int steps = (int)(state.AccumulatedTime * 2) - (int)(before * 2);
         Study(person, steps, direct ? 100 : 40);
+        if (direct && method.Course != null) SchoolPractice.Practised(person,months);
     }
 
     /// <summary>共同进度、亲练和相符经历共用掌握与知识交接，不能从这里取得灵力。</summary>

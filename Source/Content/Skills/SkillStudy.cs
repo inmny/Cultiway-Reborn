@@ -84,6 +84,12 @@ public static partial class SkillStudy
     public static int PendingCreations => World.world != null && worlds.TryGetValue(World.world, out var inbox)
         ? inbox.Order.Count : 0;
 
+    /// <summary>刚领悟的当天直接写整月。加上三十日再相减可能多出浮点尾数，真正超期仍由存档校验拒绝。</summary>
+    private static double RemainingWait(double next, double today) =>
+        next == today + TimeScales.DaysPerMonth
+            ? TimeScales.SecPerMonth
+            : Math.Max(0, next - today) / TimeScales.DaysPerMonth * TimeScales.SecPerMonth;
+
     /// <summary>登记自然突破观察和独立人物保存；首次载入的旧世界使用默认空状态。</summary>
     internal static void InitializeCreation()
     {
@@ -92,7 +98,7 @@ public static partial class SkillStudy
             1, actor => actor.E.TryGetComponent(out SkillStudyState state) ? new CreationSave
             {
                 // 存档仍传剩余秒数。按整月比例恢复，避免小数日长的舍入误差超过一月。
-                Remaining = Math.Max(0, state.NextOpportunityDay - WorldCalendar.Today) / TimeScales.DaysPerMonth * TimeScales.SecPerMonth,
+                Remaining = RemainingWait(state.NextOpportunityDay, WorldCalendar.Today),
                 Sequence = state.Sequence, Origin = state.Origin, Seed = state.Seed,
                 Lesson = state.Pending ? state.Lesson : null, Spell = state.Pending ? state.Spell : null, Basis = state.Pending && state.Basis,
                 LastAbility = state.LastAbility, LastFailure = state.LastFailure

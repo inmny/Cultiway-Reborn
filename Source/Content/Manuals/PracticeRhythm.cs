@@ -150,6 +150,7 @@ internal sealed class PracticeRhythm : PracticeCourse
             {
                 record.Recovery = 0;
                 record.Resumed++;
+                SchoolPractice.Confirm(owner,"Startle");
                 ResultArt.Show(PracticeArt.Retune, owner.Base);
             }
         }

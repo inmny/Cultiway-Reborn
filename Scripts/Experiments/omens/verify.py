@@ -21,7 +21,15 @@ RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
 BRUSH = ("way_island","ink","save","way_wild","sign_craft","brush_field")
 BRUSH_TOWN = ("terrain","ink","save","qin_stage","sign_craft","brush_field")
+SCHOOL = (*BRUSH,"school_field")
+SCHOOL_TOWN = (*BRUSH_TOWN,"school_field")
 CASES = {
+    "school_line": SCHOOL,
+    "school_cohort": SCHOOL,
+    "school_retune": SCHOOL,
+    "school_turn": SCHOOL,
+    "school_worlds": SCHOOL_TOWN,
+    "school_custody": SCHOOL_TOWN,
     "brush_hand": (*BRUSH,"brush_hand"),
     "brush_view": (*BRUSH,"brush_view"),
     "brush_tablet": (*BRUSH,"brush_hand"),
@@ -493,6 +501,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
+    "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",
     "brush_hand", "brush_view", "brush_tablet", "brush_scroll", "brush_gate", "brush_garden", "brush_custody",
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
     'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rise_reel', 'rush'

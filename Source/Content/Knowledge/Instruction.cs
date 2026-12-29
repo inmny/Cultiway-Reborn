@@ -107,9 +107,11 @@ internal static partial class Scholarship
                 taught.Notes?.Find(method.id) is { Pages: > 0 } study)
                 pages &= study.Pages;
             notes.Receive(method.id, next, main, n, pages);
+            if (adopt && teacher != null) SchoolPractice.Inherit(student,teacher,method);
             if (!main && student.GetMainCultibook()?.Pattern != null && notes.Current != null)
                 notes.Current.Insight = Mathf.Min(100, notes.Current.Insight + 2 * PathSupport.Interest(student, method));
-            if (!main && !notes.Chosen && student.GetMainCultibook()?.Pattern != null)
+            if (!main && !notes.Chosen && student.GetMainCultibook()?.Pattern != null &&
+                !ModClass.I.SubWorldManager.IsAway(student.Base))
                 ManualTraining.Auto(student);
         }
         return true;

@@ -664,3 +664,17 @@ Cultiway.Brush.Held,持有,Held
 Cultiway.Brush.Offered,可接印,Offered
 Cultiway.SubWorld.Template.PaintedWorld,画中山河,Painted Hills
 Cultiway.Brush.Lost,无主,Unclaimed
+trait_Cultiway.Seeker,访道心,Seeker
+trait_Cultiway.Seeker_info,宁缓成篇也要等一回指点。亲见所托之物毁去，愿冒散气之险另投一脉。,Wait for a mentor and risk changing paths after losing a foundation.
+Cultiway.Line.Title,师承与异说,Lineage
+Cultiway.Line.Desc,第 {0} 传 · 师承 {1} · 授 {2} 人 · 同场 {5} 人 · 问道于 {3} · 解厄 {4} 次,Generation {0} · Mentor {1} · Pupils {2} · Counsel {3} · Remedies {4}
+Cultiway.Line.Self,自悟或读本,Self or text
+Cultiway.Line.Trial,故法与亲证,Old teachings
+Cultiway.Line.Trace,{5}前身 {0} · 课题 {1} · 亲历 {2} 次 · 复证 {3:0.#} 月 · 试改道 {4} 次,Former {0} · Case {1} · Errors {2} · Retrial {3:0.#} months · Turns {4}
+Cultiway.Line.None,—,—
+Cultiway.Line.Closure,留隙篇,Leave a Liberty
+Cultiway.Line.Closure.Info,绝路处莫再求全。末篇练成后，每逢旧谱封口，可耗两点蓄气另试一手。,Spend two reserve to play a different move at a closed end after mastering the last chapter.
+Cultiway.Line.Startle,听隙篇,Between Sounds
+Cultiway.Line.Startle.Info,惊雷入弦，便以雷为拍。练成末篇后可耗两点蓄气减半新伤所需的复拍时间。,Spend two reserve to halve recovery from a new shock after mastering the last chapter.
+Cultiway.Line.Anchor,所托已毁,Lost foundation
+Cultiway.Line.Missing,失依待择 · ,Seeking a path

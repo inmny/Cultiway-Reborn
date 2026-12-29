@@ -6,6 +6,9 @@ namespace Cultiway.Content.Components;
 /// <summary>本人对一版功法的理解、有效实践、见闻及缺篇。旧的掌握度仍用于属性和转修。</summary>
 public sealed class ManualStudy
 {
+    /// <summary>亲授与论道按功法版本分开，旧本仍保留当年的问题。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public SchoolRecord School;
     public float Reading, Months, Insight;
     public int Pages;
     /// <summary>本版实修查明的取夺条款。只随个人学识保存，不随书传播。</summary>

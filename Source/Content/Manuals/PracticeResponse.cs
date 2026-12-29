@@ -47,6 +47,8 @@ internal sealed class PracticeResponse(int entry, int reach, float share)
         double duration = broken ? study.Period : study.Period / (level == 0 ? 2d : 3d);
         if (broken) study.Reserve = 0;
         if (duration <= study.Recovery) return;
+        SchoolPractice.Doubt(owner,"Startle");
+        if (SchoolPractice.Remedy(owner,"Startle",1)>0) duration=Math.Max(study.Recovery,duration*.5);
         study.Recovery = duration;
         study.Shocks++;
         ResultArt.Show(broken ? PracticeArt.Break : PracticeArt.Startle, owner.Base);

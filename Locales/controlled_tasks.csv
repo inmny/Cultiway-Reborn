@@ -204,3 +204,9 @@ Cultiway.ControlledTask.Command.EnterWork.Name,入画
 Cultiway.ControlledTask.Command.EnterWork.Description,走近已有内境且供养充足的画卷，两格内可入画。
 Cultiway.ControlledTask.Command.SowWork.Name,卷中留种
 Cultiway.ControlledTask.Command.SowWork.Description,持印者在化神画卷两格内，耗余墨与行囊中首份可用的完整种实，在画境入口附近栽种。依当地时钟成熟，成熟后一年内可采。
+Cultiway.ControlledTask.Command.Debate.Name,与人论道
+Cultiway.ControlledTask.Command.Debate.Description,向四格内可传授的异法修士求教。得一旁本，旧错仍须亲证。
+Cultiway.ControlledTask.Command.Amend.Name,增订旧诀
+Cultiway.ControlledTask.Command.Amend.Description,旧诀反复遇阻并参照异说重练后，耗八点真气、十二点感悟增订。新本从四十五点掌握重新练起。
+Cultiway.ControlledTask.Command.Turn.Name,另投一脉
+Cultiway.ControlledTask.Command.Turn.Description,亲见所托原件毁去，实练三个月后可试修问来的旁本。失败损失一半真气，九十日后方能再试。

@@ -91,6 +91,8 @@ internal sealed class EndgameCourse() : PracticeCourse("Cultiway.Endgame", Pract
             note.Games++;peer.Games++;
             note.Shared++;peer.Shared++;
             var game=LibertyProblem.Solve(true);
+            SchoolPractice.Confirm(owner,"Closure");
+            SchoolPractice.Confirm(other,"Closure");
             WayInsight.Resolve(owner,ExperienceSite.Board,white?game.light:game.dark);
             WayInsight.Resolve(other,ExperienceSite.Board,white?game.dark:game.light);
             ResultArt.Show(PracticeArt.Match,owner.Base,other.Base);
@@ -100,18 +102,22 @@ internal sealed class EndgameCourse() : PracticeCourse("Cultiway.Endgame", Pract
         if (total==0) return;
         note.Pending-=total*6;
         int losses=white?0:(note.Games+total)/4-note.Games/4;
+        int corrected=SchoolPractice.Remedy(owner,"Closure",losses);
+        losses-=corrected;
         note.Games+=total;
         if (total>losses)
         {
             var game=LibertyProblem.Solve(true);
             WayInsight.Resolve(owner,ExperienceSite.Board,white?game.light:game.dark);
+            SchoolPractice.Confirm(owner,"Closure");
             if (white) note.Openings+=total-1;
         }
         if (losses>0)
         {
             WayInsight.Resolve(owner,ExperienceSite.Board,LibertyProblem.Solve(false).dark);
             note.Failures+=losses-1;
+            SchoolPractice.Doubt(owner,"Closure");
         }
-        ResultArt.Show(white?PracticeArt.Passage:losses==total?PracticeArt.Setback:PracticeArt.Gambit,owner.Base);
+        ResultArt.Show(white||corrected>0?PracticeArt.Passage:losses==total?PracticeArt.Setback:PracticeArt.Gambit,owner.Base);
     }
 }

@@ -74,20 +74,26 @@ internal static class WayInsight
     }
 
     /// <summary>提问时才取近邻，越界、敌对和离册者不能传授或代落子。</summary>
-    internal static ActorExtend Near(ActorExtend owner, Func<ActorExtend,bool> accepts)
+    internal static ActorExtend Near(ActorExtend owner, Func<ActorExtend,bool> accepts, Func<ActorExtend,int> score = null)
     {
         var actor = owner.Base;
         if (!FormationSpace.Together(actor,actor,out var room,out _,out _) || room?.Clock.IsPaused == true) return null;
         // 访客在主图会被收进建筑，不能拿这个停放标记判断当地是否在场。
         if (room == null && actor.isInsideSomething()) return null;
         ActorExtend first = null;
+        int best = int.MinValue;
         void Consider(Actor other)
         {
             if (other == null || other == actor || !other.isAlive() ||
                 room == null && other.isInsideSomething() || !other.TryGetExtend(out var member) ||
                 !FormationSpace.Together(actor,other,out var same,out var a,out var b) || same != room ||
                 (a-b).sqrMagnitude > 16 || !SkillTargetRelationResolver.IsFriendly(actor,other) || !accepts(member)) return;
-            if (first == null || other.id < first.Base.id) first = member;
+            int value = score?.Invoke(member) ?? 0;
+            if (first == null || value > best || value == best && other.id < first.Base.id)
+            {
+                first = member;
+                best = value;
+            }
         }
         int limit = 40;
         if (room == null)
@@ -106,6 +112,13 @@ internal static class WayInsight
         return first;
     }
 
+    /// <summary>异业当面相授仅保留本人尚未证成的线索。</summary>
+    internal static void CopyHints(ActorExtend student, ActorExtend teacher)
+    {
+        int hint=(Read(teacher)?.Sources ?? 0) & ~(Read(student)?.Sources ?? 0);
+        if (hint!=0) Write(student).Hints|=hint;
+    }
+
     /// <summary>口述只添猜想。只有自己在另一行证成，才懂得两事相通。</summary>
     internal static bool Discuss(ActorExtend owner, bool commit)
     {
@@ -114,7 +127,7 @@ internal static class WayInsight
         var teacher = Near(owner, candidate => ((Read(candidate)?.Sources ?? 0) & ~known) != 0);
         if (teacher == null) return false;
         if (!commit) return true;
-        Write(owner).Hints |= Read(teacher).Sources & ~known;
+        CopyHints(owner,teacher);
         ResultArt.Show(PracticeArt.TeachWay,owner.Base,teacher.Base);
         ActorChronicle.Add(owner.Base,"HearWay",teacher.Base.getName(),person:teacher.Base);
         return true;

@@ -1,0 +1,62 @@
+// 从同一份存档分岔。原件尚在与亲眼见到它毁坏时，给予同量的试修机会。
+Arrange(e,0,0,"裴砚",penTag,false,false);
+Prepare(e,false,3);TrainFor(e,4);e.GetCultisys<Xian>().wakan=80;Stock(e,false);
+Check(Write(e)&&Write(e)&&Write(e),"未封碑");
+var peer=Human(Here(-2,0),0,"沈听澜");
+Arrange(peer,-2,0,"沈听澜",musicTag,false,false);
+TrainFor(peer,36);await Frames(5);
+Check(!Ask(e,"Debate",false),"秘而不传也能求教");
+peer.Base.addTrait(openTag);
+Check(Ask(e,"Debate")&&!Ask(e,"Debate"),"问学失败或重发 "+e.GetMainCultibook()?.Name+" "+Line(e)?.Generation+" "+peer.GetMainCultibook()?.Name+" "+peer.GetMainCultibookMastery()+" "+LessonOf(peer)?.Months+" "+who.kingdom?.id+" "+peer.Base.kingdom?.id+" "+Line(e)?.Peer);
+var original=e.GetMainCultibook().id;var alternative=peer.GetMainCultibook().id;
+var siteId=(int)Read(artWorks[0],"Site");
+map.buildings.checkContainer();await Frames(4);
+var folder=await Save();
+string dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"turn-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var outcomes=new List<object>();
+foreach(bool destroy in new[]{false,true}){
+ await Load(folder);
+ who=map.units.get(id);e=who.GetExtend();
+ var site=map.tiles_list[siteId];var reader=Line(e);
+ Check(reader.Alternative==alternative&&!reader.Lost,"旁本未保留或错记所失");
+ aim=new Vector2(site.x-1.1f,site.y+1.26f);viewSize=4.25f;
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ Show(true);
+ string label=destroy?"lost":"kept";
+ try{
+  for(int k=0;k<14;k++){FrameAt(aim,viewSize);await Frames();}
+  using var report=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<255;i++){
+   if(i==35&&destroy){
+    site.building.removeBuildingFinal();map.buildings.checkContainer();UpdateWorks();
+    Check(reader.Lost&&!Ask(e,"Turn",false),"毁碑当场绕过迟疑");
+   }
+   if(i==62)TrainFor(e,10);
+   if(i==105||i==161||i==212){
+    if(i>105)Step(WorldCalendar.DaySeconds*91);
+    if(e.GetMainCultibook().id==original){
+     e.GetCultisys<Xian>().wakan=80;
+     var attempted=Ask(e,"Turn");
+     Check(attempted==destroy,"改道资格错误 "+reader.Lost+" "+LessonOf(e)?.Months+" / "+reader.Since);
+     if(attempted&&e.GetMainCultibook().id==original)
+      Check(!Ask(e,"Turn",false)&&Math.Abs(e.GetCultisys<Xian>().wakan-40)<.01f,"改道失败未付代价");
+    }
+   }
+   if(i==133||i==185||i==232)Practice(e,9);
+   FrameAt(aim,viewSize);Step(.04);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   report.WriteLine($"{i}\t{e.GetMainCultibook().Name}\t{reader.Lost}\t{reader.Attempts}\t{Rank()}\t{e.GetMainCultibookMastery():F1}\t{e.GetCultisys<Xian>().wakan:F1}");
+  }
+ }finally{Show(false);}
+ Check(Rank()==3&&e.GetMainCultibook().id==(destroy?alternative:original),"未保境改道 "+reader.Attempts);
+ outcomes.Add(new{destroy,reader.Attempts,name=e.GetMainCultibook().Name,master=e.GetMainCultibookMastery()});
+}
+var after=await Save();await Load(after);
+e=map.units.get(id).GetExtend();
+Check(e.GetMainCultibook().id==alternative&&e.GetComponent<ActorCultibookState>().Notes.Past.ContainsKey(original)&&e.GetCultisys<Xian>().level==3,"新路丢失");
+await Load(folder);who=map.units.get(id);e=who.GetExtend();artWorks=(IList)Read(events,"Works");
+map.tiles_list[siteId].building.removeBuildingFinal();map.buildings.checkContainer();UpdateWorks();
+Check(Line(e).Lost,"未识失依");TrainFor(e,9);e.GetCultisys<Xian>().wakan=80;
+Check(Write(e)&&Write(e)&&Write(e)&&!Line(e).Lost&&!Ask(e,"Turn",false),"续成原件仍按失依处理");
+return new{dir,folder,after,outcomes,restored=Line(e).Lost==false};

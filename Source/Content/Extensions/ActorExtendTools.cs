@@ -237,6 +237,7 @@ public static class ActorExtendTools
         stateRef.AccumulatedTime = 0;
         stateRef.SkillProgress = null;
         stateRef.Notes?.Switch(stateRef.MainCultibookId);
+        SchoolPractice.Switched(stateRef.Notes, oldCultibook, newCultibook);
         
         // 管理定时修炼标记
         UpdateTimedCultivationTag(ae, newCultibook);

@@ -19,6 +19,9 @@ public sealed class BehInquiry : BehaviourActionActor
     internal static readonly BehInquiry TakeWork = new((a,c)=>OpportunityWorld.Current.Title(a,true,c));
     internal static readonly BehInquiry SowWork = new((a,c)=>OpportunityWorld.Current.SowWork(a,c));
     internal static readonly BehInquiry EnterWork = new((a,c)=>OpportunityWorld.Current.EnterWork(a,c));
+    internal static readonly BehInquiry Debate = new(SchoolPractice.Debate);
+    internal static readonly BehInquiry Amend = new(SchoolPractice.Amend);
+    internal static readonly BehInquiry Turn = new(SchoolPractice.Turn);
     private readonly Func<ActorExtend,bool,bool> attempt;
     private BehInquiry(Func<ActorExtend,bool,bool> attempt) => this.attempt=attempt;
     internal bool Can(Actor actor) => actor?.data!=null && actor.isAlive() && actor.TryGetExtend(out var owner) &&

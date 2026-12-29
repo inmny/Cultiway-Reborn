@@ -1,0 +1,41 @@
+// 同档同人，固定五年。给同样三篇与初始掌握，只更换运行法门和本法正式附文。
+foreach(var tag in new[]{"immortal",Cultiway.Content.ActorTraits.Wanderer.id,waitTag,openTag})if(who.hasTrait(tag))who.removeTrait(tag);
+for(int x=-14;x<=14;x++)for(int y=-14;y<=14;y++){
+ var bed=Here(x,y);WorldWakanService.SetClean(bed.tile_id,12000);WorldWakanService.SetDirty(bed.tile_id,12000);
+}
+var folder=await Save();
+var results=new List<object>();
+foreach(var method in new[]{CultivateMethods.Standard,CultivateMethods.DesolateDevouring,CultivateMethods.Endgame}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();
+ var book=new CultibookAsset{Name="同卷",id="test."+method.id,FinalStats=new BaseStats(),ElementReq=new ElementRequirement{MinIron=1},CultivateMethodId=method.id,Lines=new byte[]{0,2,8},Primer=true};
+ if(method==CultivateMethods.DesolateDevouring){
+  var option=Read(method,"Teaching");
+  book.Clause=(PracticeClause)Read(option,"Item1");
+ }
+ Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+ e.Master(book,5);e.SetMainCultibook(book);e.AddMainCultibookMastery(5);
+ who.setStatsDirty();who.updateStats();
+ Randy.resetSeed(29931);
+ var tile=who.current_tile.tile_id;
+ float clean=WorldWakanService.GetClean(tile),dirtyStart=WorldWakanService.GetDirty(tile);
+ for(int j=0;j<6;j++)Practice(e,1);
+ var firstDays=new{gain=e.GetCultisys<Xian>().wakan,spentClean=clean-WorldWakanService.GetClean(tile),spentDirty=dirtyStart-WorldWakanService.GetDirty(tile)};
+ var start=map.getCurWorldTime();var initial=who.stats[strings.S.lifespan];
+ int count=map.units.Count;
+ var rises=new List<double>();
+ Config.setWorldSpeed("x40",false);Config.paused=false;
+ try{
+  for(int i=0;i<12000;i++){
+   if(!who.isAlive()||map.getCurWorldTime()-start>=180)break;
+   if(Rank()>rises.Count)rises.Add(map.getCurWorldTime()-start);
+   await Frames();
+  }
+ }finally{Config.paused=true;Config.setWorldSpeed("x1",false);}
+ var study=LessonOf(e);
+ var profile=Line(e);
+ results.Add(new{method.id,firstDays,initial,span=who.stats[strings.S.lifespan],elapsed=map.getCurWorldTime()-start,
+  rank=Rank(),rises,alive=who.isAlive(),practice=study?.Months,dirty=CultivationResources.GetPersonalDirtyWakan(e),
+  bytes=profile==null?0:System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(profile)),
+  count,after=map.units.Count});
+}
+return new{results};

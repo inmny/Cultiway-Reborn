@@ -26,7 +26,12 @@ internal sealed partial class OpportunityWorld
         {
             var w = Works[i];
             if (w.Space != land.Id) continue;
-            if (!land.Original(w)) w.Destroyed = true;
+            if (!w.Destroyed && !land.Original(w))
+            {
+                SchoolPractice.LostAnchor(w);
+                w.Destroyed = true;
+            }
+            bool wasFading=w.Fading;
             if (!w.Destroyed && !w.Fading && w.Stage > 0 && today - w.Updated >= 1)
             {
                 double need = (float)Demand(w.Updated, today, w.Stage);
@@ -48,6 +53,7 @@ internal sealed partial class OpportunityWorld
                 foreach (int cell in w.Path)
                     if (!land.Deck(cell, TopTileTypes.SpiritCauseway)) { w.Fading = true; break; }
             if (!w.Destroyed && !w.Fading) continue;
+            if (!w.Destroyed && !wasFading && w.Fading) SchoolPractice.LostAnchor(w);
             if (w.Path.Length > 0)
             {
                 bool waiting = false;
@@ -81,7 +87,11 @@ internal sealed partial class OpportunityWorld
         foreach (var w in Works.ToArray())
         {
             if (w.Space != 0 || !w.Has(BrushPower.Interior)) continue;
-            if (!main.Original(w)) w.Destroyed = true;
+            if (!w.Destroyed && !main.Original(w))
+            {
+                SchoolPractice.LostAnchor(w);
+                w.Destroyed = true;
+            }
             if (w.Chamber > 0)
             {
                 if (!worlds.TryGet(w.Chamber, out var room) || room.EntranceId != w.Building ||

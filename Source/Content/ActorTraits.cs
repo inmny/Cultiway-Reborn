@@ -21,6 +21,8 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait OpenSource { get; private set; }
     /// <summary>无主修时可从听声起步，学到其他主篇后服从本人选择。</summary>
     public static ActorTrait StringHeart { get; private set; }
+    /// <summary>求师者愿多等几次求教，依托断绝后也会自行试着改修。</summary>
+    public static ActorTrait Seeker { get; private set; }
     /// <summary>笔下运气、对景行功与自愿使用随身材料。</summary>
     public static ActorTrait PenHeart { get; private set; }
     public static ActorTrait Painter { get; private set; }
@@ -48,7 +50,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

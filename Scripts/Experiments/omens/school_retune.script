@@ -1,0 +1,60 @@
+// 一份起档，两次同量练习，唯一改变是两名异业修士是否愿意公开所学。
+Arrange(e,0,0,"沈听澜",musicTag,false,true);
+var inkman=Human(Here(-2,0),0,"裴砚");
+var painter=Human(Here(-2,2),0,"顾青");
+Arrange(inkman,-2,0,"裴砚",penTag,false,false);
+Arrange(painter,-2,2,"顾青",paintTag,false,false);
+Config.paused=false;await Frames(3);Config.paused=true;
+PlaceAt(who,ground);PlaceAt(inkman.Base,Here(-2,0));PlaceAt(painter.Base,Here(-2,2));
+TrainFor(e,22);TrainFor(inkman,20);TrainFor(painter,36);
+
+long pen=inkman.Base.id,scene=painter.Base.id;
+var folder=await Save();
+string dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"echo-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var answers=new List<object>();
+double baseTime=0;
+foreach(bool publish in new[]{false,true}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();inkman=map.units.get(pen).GetExtend();painter=map.units.get(scene).GetExtend();
+ var origin=e.GetMainCultibook();var oldLines=origin.Lines.ToArray();
+ if(publish){inkman.Base.addTrait(openTag);painter.Base.addTrait(openTag);}
+ var rhythm=e.GetComponent<CultivationPracticeState>().rhythm;
+ void Shock(){
+  who.finishStatusEffect("invincible");who.setHealth(who.getMaxHealth());
+  var touch=ElementComposition.Static.Iron;
+  e.GetHit(300,ref touch,null,AttackType.Other,true,20);
+ }
+ var label=publish?"answer":"old";
+ var initial=Line(e);
+ aim=new Vector2(who.current_tile.x-.34f,who.current_tile.y+1.5f);viewSize=4.4f;
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();Show(true);
+ double recovery=0;
+ try{
+  for(int k=0;k<12;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<282;i++){
+   if(i==10||i==65||i==116||i==199)Shock();
+   if(i==32||i==88||i==139)TrainFor(e,6);
+   if(i==50&&Line(e).Alternative==null)Ask(e,"Debate");
+   if(i==155)TrainFor(e,63);
+   if(i==201)recovery=rhythm.Recovery;
+   if(i>=216&&i%5==1&&i<=271)TrainFor(e,1,.25f);
+   FrameAt(aim,viewSize);Step(.04);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{e.GetMainCultibook().Name}\t{rhythm.Recovery:F2}\t{initial.Errors}\t{initial.Speaker}\t{initial.Choices}\t{Line(e)?.Remedies}\t{initial.Tested:F1}\t{e.GetMainCultibookMastery():F1}\t{rhythm.Shocks}");
+  }
+ }finally{Show(false);}
+ Check(origin.Lines.SequenceEqual(oldLines),"修改了母本");
+ if(!publish){baseTime=recovery;Check(e.GetMainCultibook()==origin&&recovery>0,"无异说擅改");}
+ else Check(initial.Choices==2&&e.GetMainCultibook()!=origin&&recovery>0&&Math.Abs(recovery*2-baseTime)<.001&&Line(e).Remedies>0,
+  "未择师或改订未应 "+initial.Choices+" "+initial.Errors+" "+initial.Tested+" "+e.GetMainCultibook().Name+" "+recovery+" / "+baseTime);
+ answers.Add(new{publish,recovery,initial.Speaker,initial.Choices});
+}
+var revised=e.GetMainCultibook();
+var novice=Human(map.GetTileSimple(who.current_tile.x,who.current_tile.y-1),0,"程砚");
+Arrange(novice,0,-1,"程砚",musicTag,true,false);
+await Frames(6);TrainFor(novice,8);
+Check(novice.GetMainCultibook()==revised&&Line(novice)?.Teacher==id&&Line(novice).Remedies==0,"新版未传下或继承了师父实证");
+var learner=novice.Base.id;var after=await Save();await Load(after);
+Check(Line(map.units.get(learner).GetExtend())?.Teacher==id&&map.units.get(id).GetExtend().GetMainCultibook()?.Correction=="Startle","新版失传");
+return new{dir,folder,answers,after};

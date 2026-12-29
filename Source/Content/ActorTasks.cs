@@ -32,6 +32,12 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor SowWork { get; private set; }
     /// <summary>入画。</summary>
     public static BehaviourTaskActor EnterWork { get; private set; }
+    /// <summary>与人论道。</summary>
+    public static BehaviourTaskActor Debate { get; private set; }
+    /// <summary>增订旧诀。</summary>
+    public static BehaviourTaskActor Amend { get; private set; }
+    /// <summary>另投一脉。</summary>
+    public static BehaviourTaskActor Turn { get; private set; }
     public static BehaviourTaskActor Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static BehaviourTaskActor Ensemble { get; private set; }
@@ -208,6 +214,12 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         SowWork.setIcon("cultiway/icons/iconCultivation");
         EnterWork.addBeh(BehInquiry.EnterWork);
         EnterWork.setIcon("cultiway/icons/iconCultivation");
+        Debate.addBeh(BehInquiry.Debate);
+        Debate.setIcon("cultiway/icons/iconCultivation");
+        Amend.addBeh(BehInquiry.Amend);
+        Amend.setIcon("cultiway/icons/iconCultivation");
+        Turn.addBeh(BehInquiry.Turn);
+        Turn.setIcon("cultiway/icons/iconCultivation");
         Rehearse.addBeh(new BehRehearse());
         Rehearse.setIcon("cultiway/icons/iconCultivation");
         DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));

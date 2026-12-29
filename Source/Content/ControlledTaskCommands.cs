@@ -45,6 +45,12 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset SowWork { get; private set; }
     /// <summary>入画。</summary>
     public static ControlledTaskCommandAsset EnterWork { get; private set; }
+    /// <summary>与人论道。</summary>
+    public static ControlledTaskCommandAsset Debate { get; private set; }
+    /// <summary>增订旧诀。</summary>
+    public static ControlledTaskCommandAsset Amend { get; private set; }
+    /// <summary>另投一脉。</summary>
+    public static ControlledTaskCommandAsset Turn { get; private set; }
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static ControlledTaskCommandAsset Ensemble { get; private set; }
@@ -132,6 +138,15 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             requiresConfirmation: true);
         Set(EnterWork, ActorTasks.EnterWork, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 63,
             evaluate: actor => AvailableWhen(actor, BehInquiry.EnterWork.Can(actor), "Cultiway.ControlledTask.Command.EnterWork.Description"),
+            requiresConfirmation: true);
+        Set(Debate, ActorTasks.Debate, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 65,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Debate.Can(actor), "Cultiway.ControlledTask.Command.Debate.Description"),
+            requiresConfirmation: true);
+        Set(Amend, ActorTasks.Amend, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 66,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Amend.Can(actor), "Cultiway.ControlledTask.Command.Amend.Description"),
+            requiresConfirmation: true);
+        Set(Turn, ActorTasks.Turn, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 67,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Turn.Can(actor), "Cultiway.ControlledTask.Command.Turn.Description"),
             requiresConfirmation: true);
         Set(Rehearse, ActorTasks.Rehearse,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,

@@ -144,6 +144,15 @@ public partial class Cultisyses
             "cultiway/icons/iconWakan",
             "#009EC7"));
 
+        if (SchoolPractice.Read(actor) is { } line)
+        {
+            lines.Add(new CultisysDisplayLine("Cultiway.Line.Title",string.Format("Cultiway.Line.Desc".Localize(),
+                line.Generation,line.Mentor ?? "Cultiway.Line.Self".Localize(),line.Pupils,line.Speaker ?? "—",line.Remedies,line.Choices)));
+            if (line.Problem != null || line.Warning != null || line.Former != null)
+                lines.Add(new CultisysDisplayLine("Cultiway.Line.Trial",string.Format("Cultiway.Line.Trace".Localize(),
+                    line.Former ?? "—",("Cultiway.Line."+(line.Problem ?? line.Warning ?? "None")).Localize(),
+                    line.Errors,line.Tested,line.Attempts,line.Lost?"Cultiway.Line.Missing".Localize():"")));
+        }
         if (BrushCourse.Read(actor) is { } brush)
         {
             lines.Add(new CultisysDisplayLine("Cultiway.Brush.Title",string.Format("Cultiway.Brush.Hand".Localize(),
@@ -271,6 +280,13 @@ public partial class Cultisyses
                 ae.Base.addTrait(nature < 13 ? ActorTraits.PenHeart.id : ActorTraits.Painter.id);
                 ae.Base.addTrait(ActorTraits.Publisher.id);
             }
+        }
+        if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)
+        {
+            var choice = FortuneSample.Mix(World.world.map_stats.life_dna,ae.Base.id,7927);
+            bool interested = PracticeCourse.First(ae) != null;
+            if (choice % (interested ? 4u : 48u) == 0) ae.Base.addTrait(ActorTraits.Seeker.id);
+            if (interested && choice % 5 == 0 && ae.sect == null) ae.Base.addTrait(ActorTraits.OpenSource.id);
         }
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Xian.id, ae, ref ae.GetCultisys<Xian>());
         if (ae.Base.asset == Actors.Plant)

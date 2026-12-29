@@ -24,6 +24,9 @@ public class CultibookAsset : Asset, IDeleteWhenUnknown
     /// <summary>仅由本版传授的分润约定，旧短码保持原义。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public PracticeClause? Clause;
+    /// <summary>增订时已验证的反例。末章必须亲自练成。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public string Correction;
     /// <summary>自行从早期实践整理的口诀。</summary>
     public bool Primer;
     /// <summary>登记时解析，存档只保留分层短码。</summary>

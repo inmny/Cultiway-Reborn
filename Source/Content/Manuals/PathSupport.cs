@@ -52,7 +52,8 @@ internal readonly struct PathSupport
         if (xian.CurrLevel >= XianLevels.Yuanying) return true;
         if (!ManualTraining.TryFlow(owner, out var notes, out var flow) || flow.Risk > 0 ||
             notes.Current.Insight < 24 || notes.Current.Months < 36 || owner.GetMainCultibookMastery() < 100) return false;
-        return new PathSupport(owner).Missing > 0 || flow.Harmony > 0 || GrowthOutlook.Read(owner).Reconsider;
+        return new PathSupport(owner).Missing > 0 || flow.Harmony > 0 || GrowthOutlook.Read(owner).Reconsider ||
+               notes.Current.School is { Errors: >= 2, Tested: >= 6, Alternative: not null };
     }
 
     /// <summary>只为确实短缺的后篇和根基加分，不因收集到同一本书而叠加。</summary>
