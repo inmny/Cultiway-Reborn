@@ -1,6 +1,15 @@
 key,cz,en
 Cultiway.UI.KingdomPolicies Title,国家政策,National policies
 Cultiway.Policies.Title,国家政策,National policies
+Cultiway.Policies.Sync,同步全图,Sync all
+Cultiway.Policies.SyncReview,将覆盖全图 {0} 个国家的政策,Replace policies in {0} nations
+Cultiway.Policies.SyncScope,含本国草稿及入学年龄。保留各村详细参数。,Includes draft and admission age. Local settings stay.
+Cultiway.Policies.SyncConfirm,确认同步,Confirm sync
+Cultiway.Policies.SyncDone,已更新 {0} 国,Updated {0} nations
+Cultiway.Policies.CultureTraits,文化特性,Culture traits
+Cultiway.Policies.CultureConfirm,确认覆盖 {0} 个文化,Replace {0} cultures
+Cultiway.Policies.CultureScope,再次点击将覆盖全图其他文化的特性，保留名称、服饰和外观。关闭窗口可取消。,Click again to replace traits in all other cultures. Names and appearance stay. Close to cancel.
+Cultiway.Policies.CultureDone,已更新 {0} 个文化,Updated {0} cultures
 Cultiway.Policies.Open,查看与设置,View and configure
 Cultiway.Policies.Scope,政策对本国所有村庄生效。公有制与私有制二选一；家庭经营的收获仍进入村庄仓库。,Policies apply to all villages in this nation. Choose one land system; family harvests still enter village stores.
 Cultiway.Policies.ScopeHint,调整后点击应用；详细参数仍在村庄窗口设置。,Apply to save changes. Configure local details in the village window.

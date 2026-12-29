@@ -76,6 +76,25 @@ public static class KingdomPolicyService
         return true;
     }
 
+    /// <summary>列出本次核阅的文明国家，排除野生生物阵营。</summary>
+    internal static Kingdom[] Nations() => World.world.kingdoms.list
+        .Where(country => country != null && country.isAlive() && country.isCiv()).ToArray();
+
+    /// <summary>只更新核阅范围内仍然存在且政策不同的国家，逐国保存和通知村庄。</summary>
+    internal static int ApplyToNations(Kingdom[] nations, KingdomPolicyData draft)
+    {
+        if (draft == null || !draft.IsValid()) return 0;
+        int count = 0;
+        foreach (var country in nations)
+        {
+            if (!country.isAlive() || !country.isCiv() || World.world.kingdoms.get(country.id) != country) continue;
+            var live = Get(country);
+            if (live.Cards == draft.Cards && live.SchoolAdmissionAge == draft.SchoolAdmissionAge) continue;
+            if (Apply(country, draft)) count++;
+        }
+        return count;
+    }
+
     /// <summary>生产年龄独立于征兵，开启童工仍需达到原版工作年龄。</summary>
     /// <param name="actor">本国智慧居民。</param>
     public static bool CanProduce(Actor actor) => actor.isAdult() || actor.getAge() >= WorkAge(actor.city);
