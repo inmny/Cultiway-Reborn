@@ -31,7 +31,11 @@ internal static partial class ManualTraining
         {
             if (!person.TryGetComponent(out CultivationPracticeState history) || history.methods == null) return;
             float exposure = 0;
-            foreach (var entry in history.methods) exposure += entry.effective_months;
+            // 有独立入门法时只认本法实收，旧吐纳或别的工序不能替它成篇。
+            var opening = PracticeRhythm.First(person);
+            foreach (var entry in history.methods)
+                if (opening == null || entry.method_id == opening.id) exposure += entry.effective_months;
+            if (opening != null && (opening != method || history.rhythm?.Heard is null or 0)) return;
             if (exposure < 2 + person.Base.id % 5 || !person.HasElementRoot()) return;
             book = CultibookRuleComposer.Primer(person);
             if (Libraries.Manager.CultibookLibrary.get(book.id) == null) Libraries.Manager.CultibookLibrary.AddDynamic(book);
@@ -54,7 +58,7 @@ internal static partial class ManualTraining
             aid.Months = Math.Min(100000, aid.Months + months);
         }
         if (!direct) months *= .55f;
-        Progress(person, PracticeEvent.Rest, months);
+        Progress(person, direct && method.Rhythm != null ? PracticeEvent.Respond : PracticeEvent.Rest, months);
         if (direct && book.Clause != null) OpportunityWorld.Current.ContributeSchool(person, book);
         float before = state.AccumulatedTime;
         state.AccumulatedTime += months;

@@ -1,0 +1,46 @@
+// 同一人、同一机位。暂停世界，按帧推进时间，调用任务或正式行功入口。每段重置真气与地表余额。
+WorldCalendar.SetDaySeconds(1f);
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var rows=new List<object>();
+var key=Cultiway.Content.ActorTraits.StringHeart.id;
+float Energy()=>e.GetCultisys<Xian>().wakan;
+void Tick(float days){
+ var ctx=new CultivationTriggerContext(e,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,WorldCalendar.DaySeconds*days);
+ Check(CultivateMethods.TryDispatch(in ctx),"未运转");
+}
+try{
+ Show(true);
+ using var f=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"compare.tsv")){AutoFlush=true};
+ for(int k=0;k<3;k++){
+  if(k==1)who.removeTrait(key);
+  if(k==2)who.addTrait(key);
+  e.GetCultisys<Xian>().wakan=0;
+  WorldWakanService.SetClean(ground.tile_id,3200);
+  for(int j=0;j<18;j++){Follow();Step(.12);await Game.NextFrame();}
+  for(int j=0;j<176;j++){
+   Follow();
+   if(j>=10&&j<160&&(j-10)%10==0){
+    if(k==0){if((j-10)%40==0)new BehRehearse().execute(who);}
+    else Tick(.4f);
+   }
+   Screen.Capture(System.IO.Path.Combine(dir,k+"-"+j.ToString("D3")+".png"));
+   f.WriteLine($"{k}\t{j}\t{Energy():F3}\t{Played()?.Days:F3}\t{Played()?.Section}\t{Ink("LastMarks")}");
+   Step(.04);await Game.NextFrame();
+  }
+  rows.Add(new{k,qi=Energy(),days=Played()?.Days,heard=Played()?.Heard,at=who.current_position.ToString()});
+  Check(k==0?Energy()==0:Energy()>0,"收气不符");
+  Check(k==2?Played()?.Last==2:Played()==null,"闲演、吐纳和应弦混账");
+ }
+ await Frames(5);
+}finally{Show(false);}
+var bell=map.buildings.addBuilding("temple_human",Here(1,0),pCheckForBuild:false);
+map.buildings.checkContainer();
+if(bell.isUnderConstruction())bell.completeConstruction();
+Tick(3);
+var heard=Played().Heard;
+Check(Played().Last==4&&(heard&6)==6,"风钟未相和 "+heard);
+bell.removeBuildingFinal();map.buildings.checkContainer();
+Tick(1);
+Check(Played().Last!=4,"拆寺后仍有钟声");
+return new{dir,id,rows,heard,after=Played().Last};

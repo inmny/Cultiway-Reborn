@@ -1,0 +1,35 @@
+// 主图远景没有常驻画稿，空场、续练、首篇与旧的六项经历独立核对。
+try{
+ FrameAt(who.current_position,112);await Frames(10);
+ Check(Tracks().Count==0,"远景仍有常驻形体");
+ void Stock(float supply){
+  for(int x=-3;x<=3;x++)for(int y=-3;y<=3;y++)WorldWakanService.SetClean(Here(x,y).tile_id,0);
+  WorldWakanService.SetClean(ground.tile_id,supply);
+ }
+ void Work(float days){
+  var ctx=new CultivationTriggerContext(e,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,WorldCalendar.DaySeconds*days);
+  CultivateMethods.TryDispatch(in ctx);
+ }
+ Stock(0);Work(9);
+ Check(Played()==null&&e.GetCultisys<Xian>().wakan==0,"无中生有");
+ Stock(1000);Work(3);
+ Check(Played()!=null,"补气后未开练，现有 "+e.GetCultisys<Xian>().wakan);
+ double part=Played().Days,earned=Played().Received;
+ Check(Math.Abs(part-3)<.001&&Math.Abs(1000-WorldWakanService.GetClean(ground.tile_id)-earned)<.001,"初段扣取不符");
+ Stock(0);Work(12);
+ Check(Played().Days==part&&Played().Received==earned,"断供偷跑");
+ Stock(1000);Work(2.5f);
+ Check(Played().Section==2&&Math.Abs(Played().Days-5.5)<.001,"恢复后没有续上收韵");
+ // 为缩短准备，仅在验证首篇与旧笔记时分次腾出容量。自然片不使用此操作。
+ for(int k=0;k<20&&e.GetMainCultibook()==null;k++){
+  e.GetCultisys<Xian>().wakan=0;Work(12);
+ }
+ Check(e.GetMainCultibook()?.GetCultivateMethod()==CultivateMethods.PineChord,"离屏没有成篇");
+ e.GetCultisys<Xian>().wakan=0;Work(2);
+ Check(e.GetComponent<ActorCultibookState>().Notes?.Current!=null,"首篇未开卷");
+ var study=e.GetComponent<ActorCultibookState>().Notes.Current;
+ study.Experience=new[]{1f,2f,3f,4f,5f,6f};
+ e.GetCultisys<Xian>().wakan=0;Work(6);
+ Check(study.Experience.Take(6).Sum()==21&&study.Experience.Length==7&&study.Experience[6]>0,"旧笔记未正确扩展");
+ return new{part,earned,title=e.GetMainCultibook().Name,study.Experience};
+}finally{Config.ui_main_hidden=false;}

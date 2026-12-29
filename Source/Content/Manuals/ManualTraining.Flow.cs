@@ -157,8 +157,10 @@ internal static partial class ManualTraining
         var study = notes.Open(state.MainCultibookId,state.MainMastery);
         // 只参考发生前已持有的下一篇。事件修法已按实收计过掌握，不能再领一次。
         int ceiling = 0;
+        if (study.Experience == null || study.Experience.Length <= (int)source)
+            Array.Resize(ref study.Experience, (int)source + 1);
         float previous = study.Experience[(int)source];
-        if (source != PracticeEvent.Rest)
+        if (source is not (PracticeEvent.Rest or PracticeEvent.Respond))
         {
             var goal = new PracticeGoal(state);
             var method = state.MainCultibook.GetCultivateMethod();
@@ -195,7 +197,7 @@ internal static partial class ManualTraining
         study.Months = Math.Min(100000, old + useful);
         study.Experience[(int)source] += useful;
         notes.Roots.Add(source, useful, flow);
-        float gain = useful * (source == PracticeEvent.Rest ? .22f : .65f);
+        float gain = useful * (source is PracticeEvent.Rest or PracticeEvent.Respond ? .22f : .65f);
         for (int i=0; i<flow.Levels; i++)
             if (pattern.Lines[i].Source == source) gain += useful * .15f;
         if (flow.Has(Discipline.Insight)) gain *= 1.2f;

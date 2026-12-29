@@ -215,7 +215,7 @@ internal static partial class DailyWork
                 choice.Offer(ActorJobs.BookWriter.id, 38);
             if (cultivator)
             {
-                var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
+                var method = CultivateMethods.Active(owner);
                 float maximum = actor.stats[BaseStatses.MaxWakan.id];
                 if (canTrain && maximum > 0 && (xian.wakan < maximum - .1f || ManualTraining.CanStudy(owner)))
                 {

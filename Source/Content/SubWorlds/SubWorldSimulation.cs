@@ -143,7 +143,8 @@ internal sealed partial class SubWorldSimulation
         ActorExtend member = actor.GetExtend();
         if (!member.HasCultisys<Xian>()) return 0;
         var method = CultivateMethods.Standard;
-        var main = member.GetMainCultibook()?.GetCultivateMethod();
+        var main = CultivateMethods.Active(member);
+        int localSource = 1;
         var worlds = ModClass.I.SubWorldManager;
         float rate = 1;
         // 泉水只承担可由净灵驱动且无额外地表作用的途径。没有当地来源时照常走基础法。
@@ -155,20 +156,30 @@ internal sealed partial class SubWorldSimulation
             int tile = body.GetComponent<SubWorldMovement>().CurrentTileIndex;
             float quality = CultivationField.LocalQuality(room.Grid, tile, rule.Landscape);
             float strength = rule.GetMultiplier(member, quality);
-            if (strength >= 1)
+            localSource = quality > 0 ? 2 : 1;
+            if (strength >= 1 || main.Rhythm != null)
             {
                 method = main;
                 rate = strength;
             }
         }
+        if (main.Rhythm != null && method != main) return 0;
         float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
         if (received > 0)
         {
             CultivateMethods.RecordExternal(member, method, received);
             // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
-            if (member.GetMainCultibook() != null)
-                ManualTraining.Practice(member, received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6 * rate,
-                    method);
+            float months = received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6;
+            if (method.Rhythm is { } rhythm)
+            {
+                // 灵泉按实付份额折算行功时长。快慢只影响心得，不改变泉水的交割量。
+                float days = months * 30;
+                months *= rate * rhythm.Window(member, method.id, days);
+                rhythm.Receive(member, method, days, received, localSource);
+                CultivateMethods.RecordPractice(member, method, months, member.GetMainCultibook());
+            }
+            else if (member.GetMainCultibook() != null)
+                ManualTraining.Practice(member, months * rate, method);
             Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
         }
         return received;

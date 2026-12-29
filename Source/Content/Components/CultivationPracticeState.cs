@@ -25,6 +25,10 @@ public struct CultivationPracticeState : IComponent
     /// <summary>各修炼方式的累计有效修炼月数。</summary>
     public CultivationMethodPracticeEntry[] methods;
 
+    /// <summary>随个人实修保存，只有真正应过一拍的人才占用。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public RhythmStudy rhythm;
+
     /// <summary>按有效修炼月数加权累积、尚未归一化的八维元素暴露。</summary>
     public ElementComposition element_exposure;
 
@@ -89,6 +93,7 @@ public struct CultivationPracticeState : IComponent
     public readonly CultivationPracticeState DeepClone()
     {
         var clone = this;
+        clone.rhythm = rhythm?.Copy();
         clone.methods = methods == null
             ? null
             : (CultivationMethodPracticeEntry[])methods.Clone();

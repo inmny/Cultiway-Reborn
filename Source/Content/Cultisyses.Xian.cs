@@ -233,6 +233,9 @@ public partial class Cultisyses
         if (!taught && !ContentSetting.AllXian && elementRoot.Type == ModClass.L.ElementRootLibrary.Common) return false;
 
         ae.NewCultisys(Xian);
+        // 初得仙道时偶有能从自然声息入门者。读档和改修不重抽。
+        if (ae.Base.asset.civ && FortuneSample.Mix(World.world.map_stats.life_dna, ae.Base.id, 7919) % 32 == 0)
+            ae.Base.addTrait(ActorTraits.StringHeart.id);
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Xian.id, ae, ref ae.GetCultisys<Xian>());
         if (ae.Base.asset == Actors.Plant)
         {

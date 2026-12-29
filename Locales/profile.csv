@@ -594,3 +594,17 @@ Cultiway.Manual.Stall,实收偏低，宜换地,Low yield · Relocate
 Cultiway.Manual.Time,约 {0:0.#} 年蓄满,Full in ~{0:0.#} y
 Cultiway.Manual.Gap,支撑差 {0} 层,Short by {0}
 Cultiway.Manual.Stable,根基可用,Supported
+Cultiway.PineChord,听松应弦,Answer the Pines
+Cultiway.PineChord.Primer,松风七弦引,Seven Strings of the Pines
+Cultiway.PineChord.Info,借气凝弦，二日听声，三日应弦，一日收韵。松风与寺钟助行功，筑基后无声亦可定弦。,Form strings from breath. Listen for two days answer for three and resolve for one. Groves and temple bells aid practice. Foundation steadies you in silence.
+Cultiway.Manual.Respond,应和,Resonance
+trait_Cultiway.StringHeart,琴心,Zither Heart
+trait_Cultiway.StringHeart_info,未定主修的仙修可听风凝弦，实练自悟《松风七弦引》。林间、寺旁最宜。,Immortals without a main manual may learn by listening in groves or near temples.
+Cultiway.Manual.Rhythm,{0} · {1}　已奏{2}阕　实收{3:0.#}灵,{0} · {1} · {2} cycles · {3:0.#} qi
+Cultiway.Manual.Tone1,清弦,Strings
+Cultiway.Manual.Tone2,林风,Pines
+Cultiway.Manual.Tone4,寺钟,Bells
+Cultiway.Manual.Phrase0,听声,Listen
+Cultiway.Manual.Phrase1,应弦,Answer
+Cultiway.Manual.Phrase2,收韵,Resolve
+Cultiway.Manual.Both,风钟相和,Bells and wind in harmony

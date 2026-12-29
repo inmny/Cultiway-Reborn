@@ -15,6 +15,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor Medicine { get; private set; }
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
     public static BehaviourTaskActor DailyPlantXianCultivate   { get; private set; }
+    /// <summary>按主修手法自娱，不占行功时段。</summary>
+    public static BehaviourTaskActor Rehearse { get; private set; }
     public static BehaviourTaskActor DailyEnvironmentalCultivate { get; private set; }
     public static BehaviourTaskActor DailyMagicMeditate        { get; private set; }
     /// <summary>城市训练假人任务；练习已学战技，骑士也在这里积累斗气。</summary>
@@ -166,6 +168,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyPlantXianCultivate.addBeh(new BehPlantXianCultivate());
         DailyPlantXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
+        Rehearse.addBeh(new BehRehearse());
+        Rehearse.setIcon("cultiway/icons/iconCultivation");
         DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));
         DailyEnvironmentalCultivate.addBeh(new BehFindEnvironmentalCultivationSite());
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());

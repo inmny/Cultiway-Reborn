@@ -1,0 +1,38 @@
+// 第一帧起只操作机位与游戏变速，不调度行为，不写人物、书、世界时钟与资源。
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"journey-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,level=-1,layers=-1,arrival=-1;
+string title=null;
+double next=0,finish=double.PositiveInfinity;
+string speed="";
+try{
+ Show(true);
+ for(int j=0;j<18;j++){Follow();await Game.NextFrame();}
+ using var output=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"journey.tsv")){AutoFlush=true};
+ for(int i=0;i<18000;i++){
+  Check(who.isAlive()&&!who.isRekt(),"修士离场");
+  Follow();
+  var elapsed=map.getCurWorldTime()-begin;
+  int rank=e.GetCultisys<Xian>().level;
+  int n=e.GetComponent<QiRefinementState>().CompletedLayers;
+  string name=e.GetMainCultibook()?.Name;
+  var play=Played();
+  if(rank>0&&arrival<0){arrival=frame;finish=elapsed+9;}
+  string pace=rank>0||i<18?"x1":elapsed<8?"x3":elapsed<36?"x10":"x40";
+  if(pace!=speed){Config.setWorldSpeed(pace,false);speed=pace;}
+  if(i<18||elapsed>=next||rank!=level||n!=layers||name!=title){
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   output.WriteLine($"{frame}\t{elapsed:F3}\t{rank}\t{n}\t{e.GetCultisys<Xian>().wakan:F2}\t{who.stats[BaseStatses.MaxWakan.id]:F1}\t{name}\t{play?.Days:F2}\t{play?.Received:F2}\t{play?.Last}\t{play?.Section}\t{who.ai.job?.id}\t{speed}\t{Ink("LastMarks")}\t{who.current_tile.x},{who.current_tile.y}");
+   frame++;level=rank;layers=n;title=name;
+   next=elapsed+(rank>0?.038:elapsed<8?.06:elapsed<36?.2:.55);
+  }
+  if(elapsed>finish||elapsed>2700)break;
+  if(i==17)Config.paused=false;
+  await Game.NextFrame();
+ }
+ Config.paused=true;await Frames(5);
+}finally{Show(false);Config.paused=true;Config.setWorldSpeed("x1",false);}
+var used=e.GetComponent<CultivationPracticeState>().methods.Select(m=>new{m.method_id,m.effective_months}).ToArray();
+Check(arrival>=0&&used.Length==1&&used[0].method_id==CultivateMethods.PineChord.id&&
+ e.GetMainCultibook()?.GetCultivateMethod()==CultivateMethods.PineChord,"未独自以本法完成筑基");
+return new{dir,id,level,frame,arrival,title,used,master=e.GetMainCultibookMastery(),days=Played().Days,gain=Played().Received};

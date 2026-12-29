@@ -28,6 +28,8 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset MoveToTile { get; private set; }
     public static ControlledTaskCommandAsset XianCultivate { get; private set; }
     public static ControlledTaskCommandAsset PlantCultivate { get; private set; }
+    /// <summary>与主修同一套身法，闲演不取灵。</summary>
+    public static ControlledTaskCommandAsset Rehearse { get; private set; }
     public static ControlledTaskCommandAsset EnvironmentalCultivate { get; private set; }
     public static ControlledTaskCommandAsset MagicMeditate { get; private set; }
     public static ControlledTaskCommandAsset KnightTrain { get; private set; }
@@ -80,6 +82,9 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         Set(PlantCultivate, ActorTasks.DailyPlantXianCultivate,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 20,
             evaluate: actor => EvaluateXianCultivation(actor, ActorJobs.PlantXianCultivator.id));
+        Set(Rehearse, ActorTasks.Rehearse,
+            "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,
+            evaluate: actor => AvailableWhen(actor, BehRehearse.CanPlay(actor), "Cultiway.ControlledTask.Reason.NoRhythm"));
         Set(EnvironmentalCultivate, ActorTasks.DailyEnvironmentalCultivate,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 30,
             evaluate: EvaluateEnvironmentalCultivation);
@@ -232,7 +237,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         if (maximum <= 0f || xian.wakan >= maximum - 0.1f)
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.CultivationResourceFull");
 
-        CultivateMethodAsset method = actorExtend.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
+        CultivateMethodAsset method = CultivateMethods.Active(actorExtend);
         if (method == null || method.Execute == null || !method.Handles(CultivationTriggerKind.ActiveTick) ||
             method.CanCultivate?.Invoke(actorExtend) == false)
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.CultivationMethodUnavailable");
@@ -248,7 +253,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         ControlledTaskAvailability availability = EvaluateXianCultivation(actor, ActorJobs.EnvironmentalCultivator.id);
         if (!availability.Enabled) return availability;
         ActorExtend actorExtend = actor.GetExtend();
-        CultivateMethodAsset method = actorExtend.GetMainCultibook()?.GetCultivateMethod();
+        CultivateMethodAsset method = CultivateMethods.Active(actorExtend);
         if (method?.EnvironmentRule == null ||
             CultivationEnvironmentService.ResolveBestNearbyQuality(actorExtend, method.EnvironmentRule) <= 0f)
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.NoCultivationSite");

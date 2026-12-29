@@ -131,6 +131,8 @@ public delegate void CultivationMethodRule(in CultivationTriggerContext context)
 /// <summary>修炼方式资产。</summary>
 public class CultivateMethodAsset : Asset
 {
+    /// <summary>以本门功课起步的行功方式。普通法门仍按原有途径比较。</summary>
+    internal PracticeRhythm Rhythm;
     /// <summary>修炼方式本身表达的路径语义。</summary>
     public SemanticDescriptor Semantics = new();
 

@@ -15,7 +15,7 @@ public sealed class BehFindEnvironmentalCultivationSite : BehaviourActionActor
     public override BehResult execute(Actor pActor)
     {
         var owner = pActor.GetExtend();
-        var method = owner.GetMainCultibook()?.GetCultivateMethod();
+        var method = CultivateMethods.Active(owner);
         var rule = method?.EnvironmentRule;
         if (rule == null) return BehXianCultivate.Interrupt(pActor, WorkClock.Hold.Terrain);
         if (!WorkClock.TakePrepared(pActor))

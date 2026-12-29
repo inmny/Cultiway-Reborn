@@ -14,7 +14,7 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
     public override BehResult execute(Actor pActor)
     {
         var owner = pActor.GetExtend();
-        var rule = owner.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule;
+        var rule = CultivateMethods.Active(owner)?.EnvironmentRule;
         if (rule != null && CultivationEnvironmentService.CanUse(owner, rule, pActor.current_tile))
             return BehXianCultivate.Meditate(pActor, this, CultivationActivityKind.EnvironmentalMeditation);
         return BehXianCultivate.Interrupt(pActor, Autonomy.WorkClock.Hold.Terrain);

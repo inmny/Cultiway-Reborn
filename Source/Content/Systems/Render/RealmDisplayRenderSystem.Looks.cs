@@ -57,6 +57,17 @@ internal sealed partial class RealmDisplayRenderSystem
             }
         }
 
+        /// <summary>三段声音共用一个琴身，筑基后多出环绕的松风。</summary>
+        private static readonly Lineage[] Strings = { StringForm(0), StringForm(1), StringForm(2) };
+
+        /// <summary>各境界仍由常驻形体表组合。</summary>
+        private static Lineage StringForm(int phase)
+        {
+            var ink = new Pigment("#211933", "#753729", "#2aa692", "#77ffe4", "#ffffdf", "#ffcd70");
+            var body = Soundboard(phase);
+            return new Lineage("琴修", ink, body, Streamers, Sage, body);
+        }
+
         private static readonly Lineage
             Immortal = new("仙修", Pigment.Spirit, CloudTrain, Streamers, Sage, Streamers, Pigment.Bronze, Pigment.Arc),
             Sword = new("剑修", Pigment.Glass, Scabbard, Streamers, Sage),
@@ -147,6 +158,8 @@ internal sealed partial class RealmDisplayRenderSystem
                     PracticeLine.Dream => Dream,
                     PracticeLine.Fate => Fate,
                     PracticeLine.Sword => Sword,
+                    PracticeLine.Strings => Strings[owner.TryGetComponent(out CultivationPracticeState played)
+                        ? played.rhythm?.Section ?? 0 : 0],
                     _ => null
                 };
                 echo = lineage != Echo && Pledges.Occupied(owner) > 0;

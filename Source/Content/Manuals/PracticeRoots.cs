@@ -23,7 +23,7 @@ public struct PracticeRoots
         if (source == PracticeEvent.Teach) Teaching = Math.Min(1000, Teaching + mark);
         // 修行本身留下一种主证据。已运转的层可将部分体会带给其他方向。
         float physical = source is PracticeEvent.Hurt or PracticeEvent.Strike ? 1 : 0;
-        float spirit = source is PracticeEvent.Teach or PracticeEvent.Cast ? 1 : 0;
+        float spirit = source is PracticeEvent.Teach or PracticeEvent.Cast or PracticeEvent.Respond ? 1 : 0;
         float qi = 1 - physical - spirit;
         if (flow.Has(Discipline.Guard) || flow.Has(Discipline.Temper)) physical += .65f;
         if (flow.Has(Discipline.Divide) || flow.Has(Discipline.Insight)) spirit += .65f;

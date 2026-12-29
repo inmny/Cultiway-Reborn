@@ -768,7 +768,7 @@ public static class YuanshenAnchorNetworkService
     }
 
     /// <summary>判断现有建筑是否为城市香火坛允许使用的庙宇。</summary>
-    private static bool IsTemple(Building building)
+    internal static bool IsTemple(Building building)
     {
         string id = building?.asset?.id;
         string type = building?.asset?.type;

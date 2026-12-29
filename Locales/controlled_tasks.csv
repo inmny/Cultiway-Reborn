@@ -180,3 +180,6 @@ Cultiway.ControlledTask.Command.ImproveCultibook.Name,改良当前功法
 Cultiway.ControlledTask.Command.ImproveCultibook.Description,异步改良当前完全掌握的主修功法；失败不会改变原功法。
 Cultiway.ControlledTask.Command.FindNewElixir.Name,推演新丹方
 Cultiway.ControlledTask.Command.FindNewElixir.Description,用明确选择的实验材料推演并掌握规范丹方；成功消耗材料但不自动炼丹。
+Cultiway.ControlledTask.Command.Rehearse.Name,闲演一阕
+Cultiway.ControlledTask.Command.Rehearse.Description,依所学自娱，不引灵入体，也不算修行。若想练功，请选寻觅灵地修炼。
+Cultiway.ControlledTask.Reason.NoRhythm,尚无可以闲演的功课

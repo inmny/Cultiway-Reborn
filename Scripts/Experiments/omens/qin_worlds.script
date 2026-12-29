@@ -1,0 +1,63 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+WorldCalendar.SetDaySeconds(.1f);
+var enter=new List<int>();
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var tile=World.world.GetTile(anchor.x,anchor.y-1);
+ var pupil=Human(tile,0,"抚琴客");
+ pupil.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{0f,3f,2f,0f,0f,0f,0f,0f});
+ pupil.GetCultisys<Xian>().wakan=0;
+ pupil.Base.addTrait(Cultiway.Content.ActorTraits.StringHeart.id);
+ visitors.Add(pupil.Base.id);enter.Add(tile.tile_id);
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),pupil.Base),"未入界");
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"流速");
+ var ctx=new CultivationTriggerContext(pupil,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,1);
+ Check(!CultivateMethods.TryDispatch(in ctx),"借用主图地气");
+}
+ActorExtend Pupil(int i)=>World.world.units.get(visitors[i]).GetExtend();
+RhythmStudy Note(int i)=>Pupil(i).TryGetComponent(out CultivationPracticeState history)?history.rhythm:null;
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+var advances=new List<double>();
+// 给推演过的当地工序送一笔固定的泉水份额，调用洞天正式交割，不代替地点选择与寻路测试。
+void Advance(int i){
+ var clock=clocks[i];double prior=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double delta=(double)Read(clock,"LocalTime")-prior;advances.Add(delta);
+ if(delta<=0)return;
+ float clean=WorldWakanService.GetClean(enter[i]);
+ float received=(float)grant.Invoke(null,new object[]{Pupil(i).Base,3f});
+ Check(Math.Abs(received-3)<.001&&WorldWakanService.GetClean(enter[i])==clean,"泉水结算不守恒");
+}
+Advance(0);Advance(1);
+Check(Note(0)?.Received==3&&Note(1)==null,"冻结世界仍在练功");
+Check((bool)Call(clocks[1],"TrySetLocalSpeed",1f),"恢复流速");
+Advance(1);
+Check(Note(1)?.Received==3&&Note(0)?.Received==3,"异界代练");
+var expected=new[]{Note(0).Days,Note(1).Days};
+var marks=new List<int>();
+for(int i=0;i<2;i++){
+ Call(clocks[i],"SetPaused",true);
+ var space=(long)Read(rooms[i],"InstanceId");Call(manager,"Focus",space);
+ var at=new object[]{Pupil(i).Base,null,null};
+ Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,at),"落脚");
+ var root=(Transform)Call(manager,"EffectOrigin",space);
+ FrameAt(root.position+(Vector3)at[2],5);await Frames(12);
+ marks.Add(Ink("LastMarks"));
+ Check(Tracks().Values.Cast<object>().Any(t=>(string)Read(t,"School")=="琴修")&&
+  Tracks().Values.Cast<object>().All(t=>(long)Read(t,"Space")==space),"常驻形体串界 "+i);
+}
+Call(manager,"FocusMainWorld");await Frames(6);
+Config.ui_main_hidden=false;
+var folder=await Save();await Load(folder);
+for(int i=0;i<2;i++){
+ Check((bool)Call(manager,"TryLeave",visitors[i]),"离界");
+ Check(Math.Abs(Note(i).Days-expected[i])<.0001&&Note(i).Received==3,"跨档丢失或重复领取");
+}
+return new{visitors,expected,advances,marks};

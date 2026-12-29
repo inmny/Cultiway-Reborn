@@ -132,6 +132,14 @@ internal sealed class ManualLeaf
         var marks = new System.Collections.Generic.List<string>();
         if (main)
         {
+            if (book.GetCultivateMethod()?.Rhythm is { } rhythm &&
+                owner.TryGetComponent(out CultivationPracticeState training) && training.rhythm is { } played &&
+                played.Method == book.CultivateMethodId)
+            {
+                if (played.Blended) marks.Add(T("Both"));
+                marks.Add(T("Rhythm", T("Tone" + played.Last), T("Phrase" + played.Section),
+                    (int)(played.Days / rhythm.Period), played.Received));
+            }
             var world = OpportunityWorld.Current;
             if (world.Ties.TryGetValue(owner.Base.id, out var link) || world.Sponsors.TryGetValue(owner.Base.id, out link))
             {

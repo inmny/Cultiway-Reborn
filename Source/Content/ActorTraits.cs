@@ -19,6 +19,8 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     private const string PDD_HISTORY_KEY = "cw.content.pdd_history";
 
     public static ActorTrait OpenSource { get; private set; }
+    /// <summary>无主修时可从听声起步，学到其他主篇后服从本人选择。</summary>
+    public static ActorTrait StringHeart { get; private set; }
     public static ActorTrait Cultivator { get; private set; }
     public static ActorTrait PassiveXianCultivate { get; private set; }
     public static ActorTrait SignIn { get; private set; }
@@ -34,6 +36,10 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     {
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
+
+        StringHeart.group_id = ActorTraitGroups.Mind.id;
+        StringHeart.path_icon = "cultiway/icons/traits/iconCultivator";
+        StringHeart.rarity = Rarity.R2_Epic;
 
         Cultivator.group_id = ActorTraitGroups.Mind.id;
         Cultivator.path_icon = "cultiway/icons/traits/iconCultivator";

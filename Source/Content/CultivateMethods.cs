@@ -90,6 +90,16 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     /// <summary>消耗城市或国家国运的帝道修炼方式。</summary>
     public static CultivateMethodAsset KingdomFortune { get; private set; }
 
+    /// <summary>松风引以草木、寺钟或自己的弦声为应，不借旧法代练。</summary>
+    public static CultivateMethodAsset PineChord { get; private set; }
+
+    /// <summary>按登记次序只读，未取得功法时也可选择的行功途径。</summary>
+    internal static CultivateMethodAsset[] Openings { get; private set; } = [];
+
+    /// <summary>先尊重正式主修，再查本人能够尝试的入门方式。</summary>
+    internal static CultivateMethodAsset Active(ActorExtend person) =>
+        person.GetMainCultibook()?.GetCultivateMethod() ?? PracticeRhythm.First(person) ?? Standard;
+
     /// <summary>解析角色当前修炼方式，并在其支持触发且满足前置条件时执行对应规则。</summary>
     public static bool TryDispatch(in CultivationTriggerContext context)
     {
@@ -151,6 +161,21 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ConfigureBattleCultivation();
         ConfigureKillAbsorption();
         ConfigureKingdomFortune();
+        var response = new PracticeRhythm(() => ActorTraits.StringHeart, 6, "Cultiway.PineChord",
+            SiteAspect.Vegetation, PracticeLine.Strings);
+        PineChord.Rhythm = response;
+        Openings = [PineChord];
+        ConfigureEnvironmentalMethod(PineChord,
+            SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Sound,
+                CultivationSemantics.Effect.Resonance, SkillSemantics.Element.Wood),
+            new CultivationEnvironmentRule
+            {
+                TargetComposition = ElementComposition.Static.Wood,
+                Landscape = response.Landscape,
+                GetTileQuality = response.Overtone,
+                GetMultiplier = response.Rate,
+                Resource = CultivationResources.WorldWakan
+            });
     }
 
     /// <summary>城镇居民能在地表吐纳。野生生物与灵植继续走长期净化工序。</summary>
@@ -858,11 +883,14 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             RecordExternal(context.Practitioner, method, settlement.WakanGained);
         if (settlement.WakanGained <= 0f || requestedWakan <= 0f)
         {
-            if (context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
+            if (method.Rhythm == null && context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
                 ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method, context.Plan.Book);
             return;
         }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
+        if (method.Rhythm is { } rhythm)
+            rhythm.Receive(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay * completion,
+                settlement.WakanGained, rhythm.Source(context.Practitioner.Base.current_tile));
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
         if (context.Activity == CultivationActivityKind.PlantPurification)
@@ -880,7 +908,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     }
 
     /// <summary>把统一量纲的实践归入修炼方式，并冻结本次实践对应的元素暴露。</summary>
-    private static void RecordPractice(
+    internal static void RecordPractice(
         ActorExtend actor,
         CultivateMethodAsset method,
         float effectiveMonths, CultibookAsset operated = null)

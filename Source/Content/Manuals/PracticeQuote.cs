@@ -189,19 +189,19 @@ internal readonly struct PracticeQuote
             this = default;
             owner = person;
             radius = reach;
-            var method = book?.GetCultivateMethod() ?? CultivateMethods.Standard;
+            var method = book?.GetCultivateMethod() ?? PracticeRhythm.First(person) ?? CultivateMethods.Standard;
             basic = CultivationEfficiencyResolver.AtRate(owner, null, method == CultivateMethods.Standard ? 1 : .88f, book);
             var outlook = forecast ?? GrowthOutlook.Read(person);
             at = WorldCalendar.Today;
             stay = duration > 0 ? duration : person.HasCultisys<Xian>() ? Duration(person, outlook) : 30;
             stockWeight = 1;
             rateLimit = basic.FinalMultiplier;
-            if (book == null) return;
+            if (book == null && method.Rhythm == null) return;
             bool urgent = outlook.Urgent;
-            main = new Route(person, book, 1, urgent);
+            main = new Route(person, book, 1, urgent, method);
             stockWeight = main.StockWeight;
             rateLimit = Math.Max(rateLimit, main.RateLimit);
-            if (!companions || !person.TryGetComponent(out ActorCultibookState state) ||
+            if (method.Rhythm != null || !companions || !person.TryGetComponent(out ActorCultibookState state) ||
                 state.Notes?.Aids is not { Length: > 0 } ids || state.MainCultibook != book ||
                 !person.HasCultisys<Xian>()) return;
             var flow = new ManualFlow(person, book, state);
@@ -257,7 +257,7 @@ internal readonly struct PracticeQuote
             float stock = supply.Read(owner, tile, radius, source);
             var plain = new PracticeQuote(tile, CultivateMethods.Standard, basic, travel, span, null, 0,
                 stock, 1, source, default, supply.CleanLog(stock));
-            var best = plain;
+            var best = main.Exclusive ? default : plain;
             main.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at, multiplier);
             if (aids != null)
                 foreach (var aid in aids) aid.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at);
@@ -280,10 +280,10 @@ internal readonly struct PracticeQuote
         private readonly float? light;
 
         /// <summary>冻结个人一侧的常量，跳过不能主动行功的方式。</summary>
-        internal Route(ActorExtend owner, CultibookAsset volume, float share, bool urgent)
+        internal Route(ActorExtend owner, CultibookAsset volume, float share, bool urgent, CultivateMethodAsset active = null)
         {
             this = default;
-            var selected = volume.GetCultivateMethod();
+            var selected = active ?? volume.GetCultivateMethod();
             if (selected == null || !selected.Handles(CultivationTriggerKind.ActiveTick) ||
                 selected.CanCultivate?.Invoke(owner) == false) return;
             book = volume;
@@ -292,7 +292,7 @@ internal readonly struct PracticeQuote
             if (selected.EnvironmentRule is { Light: not 0 } rule)
                 light = CultivationEnvironmentRule.Illumination(rule.Light, WorldCalendar.Today + 5, 5);
             aptitude = CultivationEfficiencyResolver.AtRate(owner, book, 1);
-            float known = share != 1 ? owner.GetMaster(book) : owner.GetMainCultibook() == volume
+            float known = volume == null ? 0 : share != 1 ? owner.GetMaster(book) : owner.GetMainCultibook() == volume
                 ? owner.GetMainCultibookMastery() : ActorExtendTools.TransferMastery(owner.GetMaster(book));
             mastery = known;
             load = method.EnvironmentRule?.Load?.Invoke(owner) ?? 0;
@@ -301,6 +301,9 @@ internal readonly struct PracticeQuote
                 benefit += new PracticeGoal(state).Value;
             if (method.EnvironmentRule?.AfterSettlement != null) benefit -= (1 - owner.Base.getHealthRatio()) * .5f;
         }
+
+        /// <summary>独练有自己的节律，不以基础吐纳代替。</summary>
+        internal bool Exclusive => method?.Rhythm != null;
 
         /// <summary>同源路线即使零损耗，也不能超过实际库存。不同来源仍逐项询价。</summary>
         internal float StockWeight => method?.EnvironmentRule is { } rule &&
@@ -336,6 +339,8 @@ internal readonly struct PracticeQuote
             float balance = CultivationField.Expected(pool, supply.Read(owner, tile, radius, pool), travel);
             float quality = multiplier >= 0 ? 0 : rule?.AtStock(owner, tile, balance, days < 0, at) ?? 0;
             float rate = multiplier >= 0 ? multiplier : rule?.MultiplierAt(owner, tile, quality, days, light) ?? 1;
+            if (days > 0 && method.Rhythm is { } rhythm)
+                rate *= rhythm.Window(owner, method.id, days);
             var efficiency = new CultivationEfficiencyResult(aptitude.Intensity, aptitude.Purity,
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);
             var value = new PracticeQuote(tile, method, efficiency, travel, span, book, benefit, balance,
@@ -370,7 +375,7 @@ internal readonly struct PracticeQuote
                     }
                 }
             }
-            bool wins = value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;
+            bool wins = Exclusive && fraction == 1 || value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;
             if (trace)
             {
                 string reason = wins ? "preferred" : balance <= 0 ? "empty" : rate <= 0 ? "inactive" :
