@@ -33,7 +33,7 @@ internal sealed partial class Drinker
     /// <summary>下一次允许出手的时间，防止同帧连放。</summary>
     public double Next;
     /// <summary>每次晋升增加灵性上限。</summary>
-    public int Capacity => 100 + (9 - Rank) * 20;
+    public int Capacity => 100 + (9 - Rank) * 20 + ExtraSpirit;
 
     /// <summary>按经过的模拟时间恢复，查看面板不写入人物。</summary>
     internal double Balance(double now) => Math.Min(Capacity, Spirit + Math.Max(0, now - Updated) * 2);

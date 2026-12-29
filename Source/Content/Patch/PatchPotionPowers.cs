@@ -1,4 +1,3 @@
-using System;
 using Cultiway.Content.ExternalPotions;
 using HarmonyLib;
 
@@ -22,21 +21,6 @@ internal static class PatchPotionPowers
     private static void Removed(Kingdom pKingdom)
     {
         if (!ModClass.I.WorldSaves.Restoring && pKingdom?.data != null) PotionRites.Vanished(pKingdom.id);
-    }
-
-    /// <summary>属性重算时应用一次，存档只记录累积值。</summary>
-    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.updateStats))]
-    private static void Empower(Actor __instance)
-    {
-        var p = PotionWorld.Get(__instance);
-        if (p == null) return;
-        var stats = __instance.stats;
-        if (p.Path == Pathway.Demon)
-            for (int i = 0; i < PotionRites.Stats.Length; i++) stats[PotionRites.Stats[i]] += p.Spoils[i];
-        int bonus = p.Pillar ? 30 : p.Divine ? 18 : Math.Max(0, 7 - p.Rank);
-        if (bonus == 0) return;
-        stats["health"] += 35 * bonus;
-        stats["damage"] += 3 * bonus;
     }
 
     /// <summary>不修改户籍，伪装时仅临时借用名字。</summary>

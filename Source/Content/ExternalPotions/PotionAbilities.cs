@@ -121,7 +121,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     {
         int rank = Rank(caster, h, out var p);
         if (rank < 0 || Friendly(h.EntryId)) return default;
-        return new ActiveAbilityTacticalProfile(1, 0, 0, 0, 18 + p.Mastery(rank) / 10, Cost(p, rank),
+        return new ActiveAbilityTacticalProfile(1, 0, 0, 0, p.Power(Origin(p, h.EntryId), rank), Cost(p, rank),
             ResolveEffectRadius(caster, h) > 0 ? 2 : 1);
     }
 
@@ -140,7 +140,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         int rank = Rank(caster, h, out var p);
         double now = PotionWorld.Now, before = p.Next;
         p.Next = now + 1;
-        if (!PotionEffects.Apply(caster.Base, h.EntryId, target, 18 + p.Mastery(rank) / 10 + Math.Max(0, 7 - rank) * 7 + (p.Pillar ? 50 : 0)))
+        if (!PotionEffects.Apply(caster.Base, h.EntryId, target, p.Power(Origin(p, h.EntryId), rank)))
         {
             p.Next = before;
             return false;
@@ -149,7 +149,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         SkillCastResources.Spirituality.SpendAmount(caster, Cost(p, rank));
         PotionForms.Cast(p, Origin(p, h.EntryId), rank);
         p.Ready[Slot(p, h.EntryId, rank)] = now + 6 + (9 - rank) * 2;
-        if (!p.Wild) p.Performed(rank, (int)WorldCalendar.Today);
+        if (!p.Wild) PotionWorld.Performed(caster.Base, p, rank, (int)WorldCalendar.Today);
         return true;
     }
 

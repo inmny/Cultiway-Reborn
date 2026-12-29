@@ -32,6 +32,25 @@ internal static class PotionWorld
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
+        ActorExtend.RegisterActionBeforeBeAttacked(Evade);
+    }
+
+    /// <summary>奇迹途径沿用受击前闪避判定，不影响饥饿、衰老和环境伤害。</summary>
+    /// <param name="self">受击者。</param>
+    /// <param name="attacker">攻击来源。</param>
+    /// <param name="elements">本次伤害的元素组成。</param>
+    /// <param name="type">原版攻击类型。</param>
+    /// <param name="damage">闪避成功后清零本次伤害。</param>
+    /// <param name="ignoreReduction">本次攻击是否无视减伤。</param>
+    private static void Evade(ActorExtend self, BaseSimObject attacker, ref ElementComposition elements,
+        ref AttackType type, ref float damage, ref bool ignoreReduction)
+    {
+        if (damage <= 0 || type != AttackType.Weapon || attacker?.a == null || self.Base.is_unconscious) return;
+        var p = Get(self.Base);
+        if (p == null || p.Evasion <= 0 || !Fortune.Chance(self, FortuneUse.Defense, p.Evasion)) return;
+        damage = 0;
+        if (self.Base.is_visible)
+            EffectsLibrary.spawnAt("fx_dodge", self.Base.current_position, self.Base.actor_scale)?.attachTo(self.Base);
     }
 
     /// <summary>旧档没有吞噬记录，原有人物和携带主材的生物保持原状。</summary>
@@ -197,12 +216,25 @@ internal static class PotionWorld
     internal static bool Deposit(Actor actor, PotionItem item) => Present(actor) &&
         actor.city?.isAlive() == true && Book.Deposit(actor.id, actor.city.id, item);
 
+    /// <summary>只有有效扮演提高消化进度时才请求重算。</summary>
+    /// <param name="actor">实际执行者。</param>
+    /// <param name="p">执行者的魔药记录。</param>
+    /// <param name="rank">正在扮演的序列。</param>
+    /// <param name="day">结算的世界日。</param>
+    /// <param name="source">实际完成的行为。</param>
+    internal static void Performed(Actor actor, Drinker p, int rank, int day, DigestionSource source = DigestionSource.Skill)
+    {
+        int before = p.Digestion;
+        p.Performed(rank, day, source);
+        if (before != p.Digestion) actor.setStatsDirty();
+    }
+
     /// <summary>只接受本人播种或实际收获。批量生产不替任何人消化。</summary>
     internal static void Farm(Actor actor, string harvest = null)
     {
         var p = Get(actor);
         if (p != null && (p.Path == Pathway.Life && p.Rank == 9 || p.Path == Pathway.Chaos && p.Rank == 5))
-            p.Performed(p.Rank, (int)WorldCalendar.Today, DigestionSource.Farm);
+            Performed(actor, p, p.Rank, (int)WorldCalendar.Today, DigestionSource.Farm);
         if (harvest != null) Gather(actor, harvest);
     }
 
@@ -302,7 +334,9 @@ internal static class PotionWorld
                 }
                 continue;
             }
+            int before = p.Digestion;
             p.Adapt(today);
+            if (before != p.Digestion) actor.setStatsDirty();
             if (!Present(actor)) continue;
             PotionSearch.Attract(actor, p);
             if (p.Rank <= 6) PotionRites.Tick(actor, p);

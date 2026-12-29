@@ -69,7 +69,7 @@ internal static class PotionHeist
             if (Eligible(a, t) && a.current_tile.distanceTo(t.current_tile) <= 1.5f && PotionForms.Steal(a, t))
             {
                 p.DutyDay = (int)WorldCalendar.Today;
-                p.Performed(9, p.DutyDay, DigestionSource.Theft);
+                PotionWorld.Performed(a, p, 9, p.DutyDay, DigestionSource.Theft);
                 PotionForms.Wear(p, "rat", 6);
                 p.HiddenUntil = PotionWorld.Now + 3;
                 a.addStatusEffect("caffeinated", 4);

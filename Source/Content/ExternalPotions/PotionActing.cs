@@ -265,7 +265,7 @@ internal static class PotionActing
             }
             p.DutyDay = day;
             if (order.Source != DigestionSource.Skill && order.Source != DigestionSource.Farm)
-                p.Performed(p.Rank, day, order.Source);
+                PotionWorld.Performed(a, p, p.Rank, day, order.Source);
             return BehResult.Continue;
         }
     }

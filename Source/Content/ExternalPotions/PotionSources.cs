@@ -12,7 +12,10 @@ internal static class PotionSources
         var summoned = new System.Collections.Generic.HashSet<long>();
         foreach (var guard in PotionWorld.Book.Guards.Values) summoned.Add(guard.Unit);
         foreach (var actor in World.world.units.getSimpleList())
+        {
+            if (PotionWorld.Has(actor)) actor.setStatsDirty();
             if (!summoned.Contains(actor.id)) Born(actor);
+        }
         foreach (int tile in PotionWorld.Book.Ground.Keys) PotionSearch.Mark(tile);
     }
 
