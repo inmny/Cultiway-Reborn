@@ -154,15 +154,13 @@ internal sealed partial class RealmDisplayRenderSystem
             var motion = track.Motion;
             float power = Mathf.Max(4 * surge * (1 - surge), Mathf.Max(motion.Rise,
                 Mathf.Max(motion.Drive, motion.Ready * .39f + .28f * motion.Gather)));
-            float scale = Mathf.Clamp(height, .86f, 1.43f) * (.89f + .042f * main.Definition.RealmLevel);
+            float scale = Mathf.Clamp(height, .86f, 1.43f) * Look.RealmScale(main);
             scale *= detailScale * size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
                 power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion);
-            if (!batch.Add(layer, look.Body, pose, look.Material, 3, false)) return false;
+            if (!look.Submit(batch, layer, pose, track.Echo)) return false;
             next[id] = track;
-            if (track.Echo) batch.Add(layer, InkPatterns.Wisp, pose, PracticeArt.Summon.Ink, 3, true);
-            if (look.Detail != null) batch.Add(layer, look.Detail, pose, look.Material, 3, true);
             return true;
         }
 

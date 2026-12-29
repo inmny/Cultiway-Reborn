@@ -25,6 +25,17 @@ internal sealed partial class RealmDisplayRenderSystem
             Detail = detail;
         }
 
+        internal static float RealmScale(RealmMark mark) => .89f + .042f * mark.Definition.RealmLevel;
+
+        /// <summary>主形、寄念与纹样按同一次序交给地图或卷册。</summary>
+        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo)
+        {
+            if (!batch.Add(layer, Body, pose, Material, 3, false)) return false;
+            if (echo) batch.Add(layer, Wisp, pose, PracticeArt.Summon.Ink, 3, true);
+            if (Detail != null) batch.Add(layer, Detail, pose, Material, 3, true);
+            return true;
+        }
+
         /// <summary>修法只登记一次。五境沿用同一组初现、成形、丹轮、离体、显相规则。</summary>
         private sealed class Lineage
         {

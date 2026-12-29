@@ -86,7 +86,6 @@ internal sealed class KinScroll : JournalSpread
     private RectTransform graph, footer;
     private KinDrawing ink;
     private Image figure;
-    private RawImage drawing;
     private Text selection, details, empty, zoom;
     private Tab inspect, follow, forces, toggle, next, fold;
     private UiViewportInput input;
@@ -123,12 +122,7 @@ internal sealed class KinScroll : JournalSpread
         ink = KinDrawing.Create(graph);
         figure = Block(graph, "Centre", 0, 0, 39, 39, Color.white);
         figure.preserveAspect = true;
-        drawing = new GameObject("Painting", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        drawing.transform.SetParent(graph, false);
-        drawing.raycastTarget = false;
-        Place(drawing.rectTransform, 0, 0, 57, 50);
         figure.rectTransform.anchorMin = figure.rectTransform.anchorMax = new Vector2(.5f, .5f);
-        drawing.rectTransform.anchorMin = drawing.rectTransform.anchorMax = new Vector2(.5f, .5f);
         empty = Label(graph, "NoLinks", 120, 136, 326, 24, 11, Style.Muted, TextAnchor.MiddleCenter);
         footer = Block(Paper, "Selection", 22, 234, 558, 39, Color.clear).rectTransform;
         selection = Label(footer, "Subject", 0, 0, 151, 21, 12, Style.Gold);
@@ -153,7 +147,6 @@ internal sealed class KinScroll : JournalSpread
         view.historical = false;
         view.forces.Button.gameObject.SetActive(true);
         view.map = new KinNetwork(actor.id);
-        view.drawing.texture = WindowNewCreatureInfo.PortraitPainting;
         view.figure.sprite = view.map.Root.Picture;
         view.forces.Text.text = nameof(ForcePage).Localize();
         view.forces.Select(false, WindowNewCreatureInfo.HasChapter(nameof(ForcePage)));
@@ -176,12 +169,6 @@ internal sealed class KinScroll : JournalSpread
         next.Text.text = T("NextKin");
         fold.Text.text = T("FoldAllKin");
         Filter(0);
-    }
-
-    /// <summary>静止时只有中心人物的站立帧在播放。</summary>
-    private void Update()
-    {
-        if (drawing.enabled) drawing.uvRect = ActorPortraitStage.PoseFrame(Mathf.FloorToInt(Time.unscaledTime * 5) % 16);
     }
 
     /// <summary>切换关系类别，回到第一代。</summary>
@@ -327,10 +314,9 @@ internal sealed class KinScroll : JournalSpread
         }
         for (int i = slot; i < visible.Count; i++) visible[i].Clear();
         var position = Project(map.Root);
-        figure.rectTransform.anchoredPosition = drawing.rectTransform.anchoredPosition = position;
-        figure.rectTransform.localScale = drawing.rectTransform.localScale = Vector3.one * size;
-        drawing.enabled = scale >= .42f && drawing.texture != null;
-        figure.enabled = scale >= .42f && !drawing.enabled;
+        figure.rectTransform.anchoredPosition = position;
+        figure.rectTransform.localScale = Vector3.one * size;
+        figure.enabled = scale >= .42f;
 
         void Caption(Node node)
         {
@@ -492,7 +478,6 @@ internal sealed class KinScroll : JournalSpread
         path.Clear();
         chosen = null;
         figure.sprite = null;
-        drawing.texture = null;
         ink.Begin();
         map?.Release();
         map = null;

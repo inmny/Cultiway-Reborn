@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.Crafting;
+using Cultiway.Content.Systems.Render;
+using Cultiway.Content.YaoBeasts;
 using Cultiway.Content.Visuals.Nature;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -9,11 +11,21 @@ using UnityEngine.UI;
 namespace Cultiway.UI;
 
 /// <summary>独立的原版人物展示区，只在可见时推进光点与随身法宝，不改动地图单位。</summary>
-internal sealed partial class ActorPortraitStage : MonoBehaviour
+internal sealed class ActorPortraitStage : MonoBehaviour
 {
     /// <summary>月下山谷站台在展示区内的位置。</summary>
     private const float FootLevel = .746f;
-    private UnitAvatarLoader avatar;
+    /// <summary>原版身体与真实结契的灵兽。两者都只在展示区内加载。</summary>
+    private UnitAvatarLoader avatar, pet;
+    private Actor owner, companion;
+    private bool compact;
+    private Image petSpot;
+    /// <summary>与地图共用形体和颜料，前后两层夹住本人。</summary>
+    private readonly RealmDisplayRenderSystem.Portrait realm = new();
+    private RawImage behind, above;
+    private float nextFrame;
+    /// <summary>直接重开到某一章时，也要先绑定实际装备。</summary>
+    internal bool EquipmentBound { get; private set; }
     private RawImage specimen;
     private Actor plant;
     private int plantState;
@@ -35,7 +47,11 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         shadow = UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
         CreateMotes(frame, stars);
         holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
-        SetupPainting();
+        behind = Layer("RealmBack");
+        above = Layer("RealmFront");
+        petSpot = UiJournal.Block(holder, "Companion", width / 2 + 32, height * FootLevel - 53, 65, 60, Color.clear);
+        UiJournal.Action(petSpot, VisitCompanion);
+        petSpot.gameObject.SetActive(false);
         for (int i = 0; i < treasures.Length; i++)
         {
             var icon = UiJournal.Block(frame, "Equipped", 0, 0, 52, 52, Color.white);
@@ -62,7 +78,7 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         return Frame(data);
     }
 
-    /// <summary>当前立绘和历史人物都由相同的原版容器染色。</summary>
+    /// <summary>当前小人和历史人物都由相同的原版容器染色。</summary>
     internal static Sprite Frame(ActorAvatarData data)
     {
         var animation = DynamicActorSpriteCreatorUI.getContainerForUI(data.asset, data.is_adult,
@@ -95,30 +111,97 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
             SetCompact(compact);
             return;
         }
-        avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
-        avatar.avatarSize = 4.65f;
-        // 带个人衣料的居民需要由原版人物读取本人的贴图路径，通用姿态重载只会取第一套衣服。
-        actor.data.get(Content.Autonomy.PopulationRegister.ClothingKey, out int clothing, -1);
-        if (clothing < 0 && actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
-            !actor.asset.is_boat && !actor.isHovering() && !actor.isTouchingLiquid() && !actor.isLying() &&
-            !(actor.getStatusesDict()?.Count > 0))
+        owner = actor;
+        avatar = LoadAvatar(actor, holder, 2.75f);
+        var rect = (RectTransform)avatar.transform;
+        rect.anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + rect.rect.height * .5f * rect.localScale.y);
+        rect.SetSiblingIndex(behind.transform.GetSiblingIndex() + 1);
+        SetCompact(compact);
+    }
+
+    /// <summary>使用原版加载器读取发色、服装、武器挂点和状态。图像不抢占法宝与灵兽的点击。</summary>
+    private static UnitAvatarLoader LoadAvatar(Actor unit, RectTransform parent, float size)
+    {
+        var loader = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), parent, false);
+        loader.avatarSize = size;
+        loader.load(unit);
+        foreach (Graphic graphic in loader.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        return loader;
+    }
+
+    /// <summary>切换布局时共用同一套在场人物和画布。</summary>
+    internal void SetCompact(bool value)
+    {
+        compact = value;
+        UiJournal.Place(holder, value ? 30 - width / 2 : 0, value ? 34 - height / 2 : 0, width, height);
+        holder.localScale = Vector3.one * (value ? .245f : 1);
+        foreach (var star in stars) star.enabled = !value;
+        shadow.enabled = !value && plant == null;
+        UiJournal.Place(inscription.rectTransform, value ? 61 : 0, value ? 34 : height - 37,
+            value ? 98 : width, value ? 23 : 29);
+        UiJournal.Place(nameplate.rectTransform, value ? 66 : 12, value ? 34 : height - 36,
+            value ? 88 : width - 24, value ? 23 : 27);
+    }
+
+    /// <summary>境界气象与原版人物共用脚点，单独显示，不借地图相机。</summary>
+    private RawImage Layer(string label)
+    {
+        var layer = new GameObject(label, typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        layer.transform.SetParent(holder, false);
+        UiJournal.Place(layer.rectTransform, 0, 0, width, height);
+        layer.raycastTarget = false;
+        layer.enabled = false;
+        return layer;
+    }
+
+    /// <summary>只取本人当前的境界和契约，普通生物没有额外画层。</summary>
+    private void RefreshAppearance()
+    {
+        if (owner == null || owner.isRekt()) return;
+        bool paint = realm.Bind(owner.GetExtend());
+        if (!paint) realm.Clear();
+        behind.texture = realm.Behind;
+        above.texture = realm.Above;
+        behind.enabled = above.enabled = paint;
+        nextFrame = 0;
+        var animal = SpiritBond.IsKeeper(owner) ? SpiritBond.Other(owner) : null;
+        if (companion == animal) return;
+        ClearCompanion();
+        if (animal == null) return;
+        companion = animal;
+        petSpot.gameObject.SetActive(true);
+        pet = LoadAvatar(animal, petSpot.rectTransform, 1.6f);
+        var rect = (RectTransform)pet.transform;
+        rect.anchoredPosition = Vector2.up * (rect.rect.height * .5f * rect.localScale.y - 24);
+        UiTooltip.Set(petSpot.gameObject, "Cultiway.Profile.SpiritCompanion", animal.getName());
+        petSpot.GetComponent<TipButton>().showOnClick = false;
+    }
+
+    /// <summary>沿原有阅读历史进入灵兽人物志，点击时复核契约。</summary>
+    private void VisitCompanion()
+    {
+        if (owner != null && !owner.isRekt() && companion != null && SpiritBond.Other(owner) == companion)
+            WindowNewCreatureInfo.Visit(companion);
+    }
+
+    private void ClearCompanion()
+    {
+        if (pet != null)
         {
-            var pose = new ActorAvatarData();
-            pose.setData(actor);
-            pose.is_stop_idle_animation = true;
-            avatar.load(pose);
+            pet.gameObject.SetActive(false);
+            Destroy(pet.gameObject);
+            pet = null;
         }
-        else avatar.load(actor);
-        ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + 7 * avatar.transform.localScale.y);
-        foreach (Graphic graphic in avatar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
-        portraitOwner = actor;
-        BindPainting(actor);
-        if (painting.texture == null) DisplayAppearance();
+        companion = null;
+        UiTooltip.Clear(petSpot.gameObject);
+        petSpot.gameObject.SetActive(false);
     }
 
     /// <summary>仅展示已有器物。切回总览时刷新，原版肖像保留动画进度。</summary>
     internal void SetArtifacts(Actor owner, IReadOnlyList<(Entity Item, Sprite Icon)> icons)
     {
+        RefreshAppearance();
+        EquipmentBound = true;
         count = Mathf.Min(icons.Count, treasures.Length);
         if (plant == null)
         {
@@ -144,7 +227,12 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
     /// <summary>原版加载器持有单位强引用，关闭时连同其临时动画池一起释放。</summary>
     internal void Clear()
     {
-        ClearPainting();
+        owner = null;
+        EquipmentBound = false;
+        ClearCompanion();
+        behind.enabled = above.enabled = false;
+        behind.texture = above.texture = null;
+        realm.Clear();
         if (specimen != null)
         {
             Destroy(specimen.texture);
@@ -185,6 +273,14 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
     private void Update()
     {
         if (plant != null) DrawPlant();
+        float time = Time.unscaledTime;
+        if (behind.enabled && time >= nextFrame)
+        {
+            nextFrame = time + 1f / 24;
+            const float unit = 42f;
+            realm.Draw(time % 4096, new Rect(-width * .5f / unit, -height * (1 - FootLevel) / unit,
+                width / unit, height / unit));
+        }
         if (compact)
         {
             for (int i = 0; i < count; i++)
@@ -195,11 +291,12 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
             }
             return;
         }
-        float time = Time.unscaledTime;
-        PaintPose(time);
+
         Drift(stars, time, width, height);
-        FloatEquipment(treasures, count, time, width, height, holder);
+        FloatEquipment(treasures, count, time, width, height, holder, companion != null);
     }
+
+    private void OnDestroy() => realm.Clear();
 
     internal static void CreateMotes(RectTransform frame, Image[] stars)
     {
@@ -222,15 +319,19 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
     }
 
     /// <summary>在面部高度从背后经过，在衣摆高度转到近处。只在交界时调换图层。</summary>
-    internal static void FloatEquipment(Image[] icons, int count, float time, float width, float height, RectTransform figure)
+    internal static void FloatEquipment(Image[] icons, int count, float time, float width, float height, RectTransform figure,
+        bool hasCompanion = false)
     {
         for (int i = 0; i < count; i++)
         {
             float phase = i * (2 * Mathf.PI / count) + time * .85f;
             float depth = Mathf.Sin(phase);
+            float side = Mathf.Cos(phase);
+            // 灵兽站在右下方，让法宝从它上方掠过，留出点击位置。
+            float y = hasCompanion ? .46f + .23f * depth - .18f * side : .49f + .25f * depth;
             var rect = icons[i].rectTransform;
-            rect.anchoredPosition = new Vector2(Mathf.Round(width * (.5f + .34f * Mathf.Cos(phase))),
-                -Mathf.Round(height * (.49f + .25f * depth) + 4 * Mathf.Sin(phase * 3)));
+            rect.anchoredPosition = new Vector2(Mathf.Round(width * (.5f + .34f * side)),
+                -Mathf.Round(height * y + 4 * Mathf.Sin(phase * 3)));
             rect.localScale = Vector3.one * (.92f + .12f * depth);
             int plane = figure.GetSiblingIndex();
             if ((rect.GetSiblingIndex() < plane) != (depth < 0)) rect.SetSiblingIndex(plane);

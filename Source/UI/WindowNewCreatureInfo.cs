@@ -48,7 +48,6 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
-    internal static Texture PortraitPainting => _instance.portrait.Painting;
     internal static RectTransform PortraitStage => (RectTransform)_instance.portrait.transform;
     internal static JournalInspection Inspection => _instance.inspection;
     private JournalInspection inspection;
@@ -224,7 +223,6 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         HideDirectory();
         inspection.Close();
         section = key;
-        portrait.SetPractice(key == CreatureInfoSection.Practice);
         RefreshLinks();
         choices.Clear();
         foreach (var entry in available.Where(e => e.section == key).OrderByDescending(e => e.layout == CreaturePageLayout.Spread))
@@ -258,6 +256,8 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         if (actor == null || actor.isRekt()) return;
         if (section != CreatureInfoSection.Overview)
         {
+            if (!portrait.EquipmentBound && ReadProfile != null)
+                portrait.SetArtifacts(actor, ReadProfile(actor).Artifacts);
             SelectPage(selectedIndex);
             return;
         }

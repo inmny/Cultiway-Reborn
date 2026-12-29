@@ -156,13 +156,13 @@ internal sealed class ManifestForm
         if (face.Scholar)
         {
             var dye = ColorAsset.getExistingColorAsset(face.Dye ?? "")?.getColorMainSecond() ?? Color.white;
-            var atlas = Cultiway.UI.ActorPortraitStage.PaintPixels(face.Sex == ActorSex.Female, face.Skin, face.Shade, dye);
+            var atlas = Cultiway.UI.HistoricalPortrait.PaintPixels(face.Sex == ActorSex.Female, face.Skin, face.Shade, dye);
             if (atlas != null)
             {
                 var frames = new PixelImage[16];
                 for (int n = 0; n < frames.Length; n++)
                 {
-                    var rect = Cultiway.UI.ActorPortraitStage.PoseFrame((src.Style == 0 && src.Rank == 3 ? 16 : 0) + n);
+                    var rect = Cultiway.UI.HistoricalPortrait.PoseFrame((src.Style == 0 && src.Rank == 3 ? 16 : 0) + n);
                     var canvas = new PixelSurface(64, 56);
                     int start = RoundToInt(rect.y * 224) * 512 + RoundToInt(rect.x * 512);
                     for (int y = 0; y < 56; y++)

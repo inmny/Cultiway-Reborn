@@ -96,8 +96,10 @@ clasp.onClick.Invoke();
 await Frames(18);
 var change = Btn("ChangeStyle");
 var doc = bg.Find("Journal");
-var painting = stage.Find("Portrait/PortraitArt").GetComponent<RawImage>();
-var texture = painting.texture;
+var avatar = stage.Find("Portrait").GetComponentInChildren<UnitAvatarLoader>();
+var aura = stage.Find("Portrait/RealmBack").GetComponent<RawImage>();
+var texture = aura.texture;
+Check(avatar != null && texture != null && !stage.Find("Portrait/PortraitArt"), "原版小人与境界画层未就绪");
 var nameplate = details.Find("Overview/FullName").GetComponent<Text>();
 string[] keys = { "Xian", "Magic", "Knight", "Beast", "Native" };
 var pictures = new HashSet<Sprite>();
@@ -133,7 +135,7 @@ for (int i = 0; i <= keys.Length; i++)
     var native = key == "Native";
     Check(details.Find("Overview/Age").GetComponent<Text>().text.Contains("岁"), "年龄未显示");
     Check(SelectedUnit.unit == actor && nameplate.text == actor.getName(), "人物变化 " + key);
-    Check(Spells() == 5 && Equipment() == 1 && painting.texture == texture, "重建了内容 " + key);
+    Check(Spells() == 5 && Equipment() == 1 && aura.texture == texture && avatar != null && avatar.isActiveAndEnabled, "重建了内容 " + key);
     Check(doc.Find("Landscape").gameObject.activeSelf != native, "背景错误 " + key);
     Check(bg.Find("LeftAxis").GetComponent<Image>().enabled != native, "边饰错误 " + key);
     var backdrop = bg.GetComponent<Image>();
@@ -150,7 +152,7 @@ for (int i = 0; i <= keys.Length; i++)
     if (native)
     {
         Check(details.GetComponentsInChildren<KeyValueField>().Length == 4, "原版属性行缺失");
-        Check(stage.GetComponentInChildren<UiUnitAvatarElement>() != null, "原版头像没有加载");
+        Check(stage.GetComponentInChildren<UnitAvatarLoader>() == avatar, "原版头像没有加载");
         Check(doc.GetComponentsInChildren<TabToggle>().Length >= 8, "原版分页缺失");
     }
     Check(details.GetComponentsInChildren<StatBar>().Length == 2, "资源条缺失");
@@ -194,14 +196,15 @@ for (int i = 0; i < keys.Length; i++)
     if (i == 3)
     {
         await Wait(.6f);
-        var label = details.GetComponentsInChildren<Text>().First(t => t.text == "仙道");
+        var label = info.GetComponentsInChildren<Cultiway.UI.Prefab.CreatureInfoPage>(false).Single()
+            .GetComponentsInChildren<Text>().First(t => t.text == "太虚剑典");
         Check(label.color.grayscale > .6f, "深底上的池化文字过暗");
         await Capture("native-practice");
     }
 }
 Btn("Overview").onClick.Invoke();
 await Wait(.5f);
-Check(doc == bg.Find("Journal") && painting.texture == texture, "整窗或肖像被重建");
+Check(doc == bg.Find("Journal") && aura.texture == texture && avatar != null && avatar.isActiveAndEnabled, "整窗或肖像被重建");
 // 通过正式组合入口让骑士外框、魔法背景、静止动效、修仙底签共存。
 const BindingFlags member = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 var form = typeof(WindowNewCreatureInfo);
@@ -383,5 +386,5 @@ await Wait(.55f);
 Check(bg.rect.width == 600 && nav.Find("Practice").GetComponent<Image>().sprite.name=="sand", "恢复默认失败");
 ScrollWindow.hideAllEvent(false);
 await Frames(32);
-Check(actorField.GetValue(info) == null && painting.texture == null, "关窗后人物未解绑");
+Check(actorField.GetValue(info) == null && aura.texture == null && avatar == null, "关窗后人物未解绑");
 return new { actor=actor.id, visited, chapter, seconds=Time.unscaledTime-start };

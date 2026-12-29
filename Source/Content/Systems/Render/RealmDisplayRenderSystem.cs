@@ -118,13 +118,9 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         indicators.Publish();
     }
 
-    /// <summary>主图与访客只在选取脚点和时钟时分开，体系、修法和境界始终取同一身份。</summary>
-    private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time, SubWorldCombat.Fighter body = null)
+    /// <summary>地图与人物志读取同一份境界和体系资料。</summary>
+    private static void ReadMarks(ActorExtend owner, List<RealmMark> owned)
     {
-        if (owner == null) return;
-        var cell = Vector2Int.FloorToInt(foot / Mathf.Max(1.4f, 22 / pixels));
-        occupied.TryGetValue(cell, out int nearby);
-        if (nearby >= 2) return;
         owned.Clear();
         foreach (var system in ProgressionService.RegisteredCultisyses)
         {
@@ -133,6 +129,16 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             var profile = CultivationVisualProfile.For(system);
             owned.Add(new RealmMark(system.id, level, profile, profile.Realm(system, level)));
         }
+    }
+
+    /// <summary>主图与访客只在选取脚点和时钟时分开，体系、修法和境界始终取同一身份。</summary>
+    private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time, SubWorldCombat.Fighter body = null)
+    {
+        if (owner == null) return;
+        var cell = Vector2Int.FloorToInt(foot / Mathf.Max(1.4f, 22 / pixels));
+        occupied.TryGetValue(cell, out int nearby);
+        if (nearby >= 2) return;
+        ReadMarks(owner, owned);
         if (owned.Count == 0) return;
 
         occupied[cell] = nearby + 1;

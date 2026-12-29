@@ -114,11 +114,7 @@ public partial class WindowNewCreatureInfo
             var previous = trail.Pop();
             var unit = World.world.units.get(previous.Person);
             if (unit == null || unit.isRekt()) continue;
-            if (unit != actor)
-            {
-                BindActor(unit);
-                portrait.SetArtifacts(unit, ReadProfile(unit).Artifacts);
-            }
+            if (unit != actor) BindActor(unit);
             bool availablePage = previous.Chapter != null && HasChapter(previous.Chapter);
             SelectSection(availablePage ? previous.Section : CreatureInfoSection.Overview, previous.Chapter);
             if (availablePage && previous.Offset > 0)

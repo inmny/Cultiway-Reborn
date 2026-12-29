@@ -46,7 +46,6 @@ public partial class WindowNewCreatureInfo
         journal.Apply(style);
         Place(previousActor.Button.image.rectTransform, compact ? 61 : 12, 5, compact ? 102 : 222, compact ? 23 : 30);
         Place(recent.Button.image.rectTransform, compact ? 61 : 10, 8, compact ? 102 : 226, 20);
-        portrait.PreferAvatar(style.Widgets.Native);
         portrait.SetCompact(compact);
         for (int i = 0; i <= Slots; i++)
         {

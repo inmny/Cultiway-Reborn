@@ -1,0 +1,139 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+
+async Task Frames(int count = 6)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+
+async Task Capture(string name)
+{
+    await Frames();
+    Screen.Capture(name + ".png");
+    await Frames(3);
+}
+
+void Check(bool ok, string why)
+{
+    if (!ok) throw new Exception(why);
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.neighbours.All(n => n.main_type.ground));
+var actor = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+{
+    Shape = ItemShapes.Sword,
+    Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+    Level = ItemLevel.FromValue(20),
+    Name = "青冥"
+});
+var sword = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+owner.AddSpecialItem(sword);
+Check(owner.EquipArtifact(sword, locked: true, mode: ArtifactEquipMode.Standby, priority: 100), "法宝装备失败");
+actor.updateStats();
+var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+// 预置契约与武器，界面仍从两人的真实身份读取。
+var wolf = World.world.units.createNewUnit("wolf", tile, pAdultAge: true, pSpawnWithItems: false);
+World.world.units.checkContainer();
+wolf.setName("霜牙");
+var bond = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond");
+bond.GetMethod("Connect", flags).Invoke(null, new object[] { actor, wolf });
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(31);
+var info = (WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance", flags).GetValue(null);
+var bg = info.transform.Find("Background") as RectTransform;
+Button Btn(string id) => CanvasMain.instance.canvas_windows.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == id) ?? throw new Exception("缺少当前按钮 " + id);
+
+var actorField = typeof(WindowNewCreatureInfo).GetField("actor", BindingFlags.Instance | BindingFlags.NonPublic);
+var stage = bg.Find("Journal/Stage");
+string Current() => string.Join(",", info.GetComponentsInChildren<Cultiway.UI.Prefab.CreatureInfoPage>(false).Select(p => p.name));
+int Equipment() => stage.GetComponentsInChildren<Image>().Count(i => i.name == "Equipped" && i.enabled && i.sprite != null);
+Check(Current() == "" && Equipment() == 1, "首屏展示错误");
+var stageBody = stage.Find("Portrait");
+var rear = stageBody.Find("RealmBack").GetComponent<RawImage>();
+var front = stageBody.Find("RealmFront").GetComponent<RawImage>();
+var pet = stageBody.Find("Companion").GetComponent<Button>();
+var avatars = stageBody.GetComponentsInChildren<UnitAvatarLoader>();
+World.world.console.Hide();
+Tooltip.hideTooltipNow();
+float start = Time.unscaledTime;
+while (Time.unscaledTime - start < 5 || Mathf.Cos(Time.unscaledTime * .85f) > -.88f) await Game.NextFrame();
+await Capture("party");
+Check(!stageBody.Find("Appearance") && !stageBody.Find("PortraitArt") && avatars.Length == 2, "需展示人物与实有灵兽");
+Check(rear.texture != null && front.texture != null && rear.texture != front.texture, "境界前后层缺失");
+Btn("Practice").onClick.Invoke();
+await Frames(24);
+Btn("Overview").onClick.Invoke();
+await Frames(22);
+Check(avatars.All(a => a != null && a.isActiveAndEnabled) && Equipment() == 1, "从修炼页返回丢失随身物");
+
+void Click(Button button)
+{
+    var rect = (RectTransform)button.transform;
+    var canvas = button.image.canvas;
+    var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+    var pointer = new PointerEventData(EventSystem.current)
+    {
+        position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center))
+    };
+    var hits = new List<RaycastResult>();
+    EventSystem.current.RaycastAll(pointer, hits);
+    Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == button, button.name + " 被遮挡");
+    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+}
+
+Click(pet);
+await Frames(23);
+await Capture("companion");
+Check(actorField.GetValue(info) == wolf && SelectedUnit.unit == actor && Equipment() == 0 && !pet.isActiveAndEnabled,
+    "切换灵兽或装备清理有误");
+Btn("JournalBack").onClick.Invoke();
+await Frames(22);
+await Capture("return");
+Check(actorField.GetValue(info) == actor && Equipment() == 1 && pet.isActiveAndEnabled, "返回主人时漏掉灵兽或法宝");
+Click(Btn("Equipped"));
+await Frames(24);
+await Capture("artifact");
+Check(bg.Find("Journal/Inspection/Stage/Picture").GetComponent<RawImage>().texture != null &&
+    owner.IsArtifactEquipped(sword), "查看法宝时丢失器身或装备");
+Btn("DismissDetail").onClick.Invoke();
+await Frames(20);
+ScrollWindow.hideAllEvent(false);
+await Frames(30);
+Check(rear.texture == null && front.texture == null && actorField.GetValue(info) == null &&
+    stageBody.GetComponentsInChildren<UnitAvatarLoader>(true).Length == 0, "关窗残留");
+return new { actor = actor.id, pet = wolf.id, clean = true };

@@ -248,10 +248,10 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         sprite.sprite = model?.Render(person, out owned);
         sprite.enabled = sprite.sprite != null;
         if (model?.Adult == true && model.Scholar)
-            painting.texture = ActorPortraitStage.Paint(model.Sex == ActorSex.Female, model.Skin, model.Shade, ColorAsset.getExistingColorAsset(model.Dye ?? "")?.getColorMainSecond() ?? Color.white);
+            painting.texture = HistoricalPortrait.Paint(model.Sex == ActorSex.Female, model.Skin, model.Shade, ColorAsset.getExistingColorAsset(model.Dye ?? "")?.getColorMainSecond() ?? Color.white);
         if (!string.IsNullOrEmpty(model?.Weapon))
         {
-            ActorPortraitStage.BindWeapon(weapon, AssetManager.items.get(model.Weapon), ColorAsset.getExistingColorAsset(model.Dye ?? ""));
+            HistoricalPortrait.BindWeapon(weapon, AssetManager.items.get(model.Weapon), ColorAsset.getExistingColorAsset(model.Dye ?? ""));
         }
         if (moment?.Attachments != null)
         {
@@ -312,7 +312,7 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
     {
         weapon.enabled = weapon.sprite != null && !(painting.enabled && meditating);
         stance.Text.text = T(meditating ? "StandPose" : "SitPose");
-        ActorPortraitStage.PaintPose(painting, Time.unscaledTime, meditating, ref paintedFrame);
+        HistoricalPortrait.PaintPose(painting, Time.unscaledTime, meditating, ref paintedFrame);
     }
 
     private void Update()
@@ -320,7 +320,7 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         if (book != null && book != WorldChronicle.Book) { GetComponent<ScrollWindow>().clickHide(); return; }
         if (book == null || mode != 0 || !figure.gameObject.activeInHierarchy) return;
         float time = Time.unscaledTime;
-        ActorPortraitStage.PaintPose(painting, time, meditating, ref paintedFrame);
+        HistoricalPortrait.PaintPose(painting, time, meditating, ref paintedFrame);
         ActorPortraitStage.FloatEquipment(ornaments, equipped, time, 246, 190, figure);
         ActorPortraitStage.Drift(motes, time, 246, 190);
     }
