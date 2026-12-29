@@ -27,6 +27,10 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Sprout = new("春息",1.6f,Venom,Thread,Leaves),
+        YieldFruit = new("分果",1.3f,Sun,Leaves,Rising),
+        Answer = new("应鸣",1.52f,Paper,Thread,Pulse),
+        Shelter = new("衔露",1.35f,Pale,Thread,RisingDrops),
         ForgeWay = new("叩铁",1.52f,Iron,Blades,Sparks),
         SealWay = new("落印",1.52f,Paper,Talismans,Drift),
         FieldWay = new("还灵",1.52f,Pale,Constellation,Pulse),

@@ -1,0 +1,43 @@
+// 在刚出生、已喂养和结契后各过一次档。令两人轮流受伤，测救护、拒交、断供与失株恢复。
+var gardener=Human(Here(-2,0),0,"山客");
+var gardenerId=gardener.Base.id;
+Ready(e,true);Ready(gardener,false,-2);
+var hare=Hare();var hareId=hare.id;
+var seed=SeedOf(gardener);var origin=seed.GetComponent<MaterialLot>().Batch;
+map.units.checkContainer();await Frames(10);
+async Task ReloadBoth(){
+ var saved=await Save();await Load(saved);
+ who=map.units.get(id);e=who.GetExtend();gardener=map.units.get(gardenerId).GetExtend();hare=map.units.get(hareId);
+ await Frames(8);
+}
+await ReloadBoth();
+Check(!hare.GetExtend().HasCultisys<Yao>()&&Lessons(hare)==0,"出生记录不符");
+Charge(e);Check(Perform(e)&&Diary(e,true).Target==hareId,"重读无法相遇");
+Charge(e);Check(Perform(e)&&Lessons(hare)==1,"不识原兽");
+var initial=hare.GetExtend().GetComponent<YaoAwakeningPotential>().TotalScore;
+Charge(gardener);Check(Perform(gardener),"无原株");
+var root=Diary(gardener,false).Care.Root;
+await ReloadBoth();
+Check(Diary(gardener,false).Care.Root==root&&Diary(e,true).Target==hareId&&Lessons(hare)==1&&
+ hare.GetExtend().GetComponent<YaoAwakeningPotential>().TotalScore==initial,"启灵积累丢了");
+for(int i=0;i<19;i++){Charge(e);Perform(e);Charge(gardener);Perform(gardener);}
+Check(Pet(who)==hare&&Pet(hare)==who&&hare.GetExtend().HasCultisys<Yao>(),"未结契 "+Memo(e,true));
+Check(Diary(gardener,false).Care.Child>0,"无分株");
+var child=Diary(gardener,false).Care.Child;
+var tree=Alive(root);
+Check(!(bool)horticulture.GetMethod("Collect",F).Invoke(null,new object[]{gardener.Base,tree,false}),"当季重收");
+tree.dieAndDestroy(AttackType.None);
+Charge(gardener);Check(Perform(gardener)&&Diary(gardener,false).Care.Root==child,"失株未能续种");
+hare.setHealth(hare.getMaxHealth()-30);int hurt=hare.getHealth();
+Charge(e);Check(Perform(e)&&hare.getHealth()>hurt,"未能护兽");
+int healed=hare.getHealth()-hurt;
+await ReloadBoth();Check(Pet(who)==hare&&Diary(gardener,false).Care.Root==child,"读档后丢失活体");
+int training=Lessons(hare);
+e.GetCultisys<Xian>().wakan=0;
+for(int i=0;i<2;i++){
+ Step(31*WorldCalendar.DaySeconds);
+ bondType.GetMethod("Visit",F).Invoke(null,new object[]{hare});
+ if(i==0)Check(Pet(who)==hare,"首月离去");
+}
+Check(Pet(who)==null&&Pet(hare)==null&&Lessons(hare)==training,"漏供仍留契或抹除成长");
+return new{hareId,root,child,origin,initial,healed,training,broken=true,tree=Memo(gardener,false),care=Memo(e,true)};

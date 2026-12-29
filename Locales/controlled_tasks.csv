@@ -211,6 +211,6 @@ Cultiway.ControlledTask.Command.Amend.Description,旧诀反复遇阻并参照异
 Cultiway.ControlledTask.Command.Turn.Name,另投一脉
 Cultiway.ControlledTask.Command.Turn.Description,亲见所托原件毁去，实练三个月后可试修问来的旁本。失败损失一半真气，九十日后方能再试。
 Cultiway.ControlledTask.Command.PractiseArt.Name,行艺
-Cultiway.ControlledTask.Command.PractiseArt.Description,丹修先候火再用原批伤药料开炉，医修依次诊伤、施药、复诊。须有实练工时，百艺四门可定料、养器、补纹，自动施药需愿施药，自动制器需匠心。
-Cultiway.ControlledTask.Command.Bequeath.Name,传器
-Cultiway.ControlledTask.Command.Bequeath.Description,将本门原件传给四步内有匠心且尚无此器的同道。亲传弟子优先，自动收阵傀。本命、外借、已部署法宝不可传。
+Cultiway.ControlledTask.Command.PractiseArt.Description,丹修先候火再用原批伤药料开炉，医修依次诊伤、施药、复诊。须有实练工时，百艺四门可定料、养器、补纹，自动施药需愿施药，自动制器需匠心。灵植师与御兽师有护生心会自动播种护养。
+Cultiway.ControlledTask.Command.Bequeath.Name,传器托生
+Cultiway.ControlledTask.Command.Bequeath.Description,将本门原件传给四步内有匠心且尚无此器的同道。亲传弟子优先，自动收阵傀。本命、外借、已部署法宝不可传。有护生心的同门可接分株、母株或灵兽，换契需新主付首餐。

@@ -108,11 +108,20 @@ internal static class SpiritBond
     }
 
     internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
+        => Sign(keeper, beast, distanceSquared, null, true);
+
+    /// <summary>换契与结契共用敌意、境界、首餐和身份复核。旧契只在新主付清后才解除。</summary>
+    internal static bool Succeed(Actor former, Actor keeper, Actor beast, bool commit) =>
+        Other(former) == beast && IsKeeper(former) && !PracticeShares.Raised(beast) &&
+        FormationSpace.Together(keeper, beast, out var room, out var a, out var b) && room?.Clock.IsPaused != true &&
+        beast.GetExtend().HasCultisys<Yao>() && Sign(keeper, beast, (a - b).sqrMagnitude, former, commit);
+
+    private static bool Sign(Actor keeper, Actor beast, float distanceSquared, Actor former, bool commit)
     {
-        if (Pasture.Reserved(beast) is >0 and var buyer && buyer!=keeper.id) return false;
+        if (Pasture.Reserved(beast) is > 0 and var buyer && buyer != keeper.id) return false;
         if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
             !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
-            Bound(beast) || distanceSquared > 36 ||
+            (former == null ? Bound(beast) : Other(beast) != former) || distanceSquared > 36 ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();
@@ -121,7 +130,10 @@ internal static class SpiritBond
         {
             if (!Eligible(source) || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
                 YaoNirvanaService.CapturePhase(pet).HasValue || source.GetPowerLevel() < pet.GetPowerLevel() ||
-                !Feed(source, 3f)) return false;
+                source.HasCultisys<Xian>() && source.GetCultisys<Xian>().wakan < 3) return false;
+            if (!commit) return true;
+            if (!Feed(source, 3f)) return false;
+            if (former != null) Release(former);
             YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 3f);
         }
         else if (!PackAnimal(beast) || RidingSystem.Fit(source) <= 0 || !BackSupport.Fit(keeper, beast, out _))

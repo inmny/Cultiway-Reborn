@@ -1,0 +1,77 @@
+// 原档中有两位尚未定篇的人、未启灵的兔与一枚种果。分支按同一镜头、同一工时推演。
+var apprentice=Human(Here(0,2),0,"山中小童");
+var pupilId=apprentice.Base.id;
+var hare=Hare(0,0);var petId=hare.id;
+var seed=SeedOf(e);var original=seed.GetComponent<MaterialLot>().Batch;
+map.units.checkContainer();await Frames(12);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pair-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+foreach(bool beast in new[]{false,true}){
+ await Load(folder);
+ who=map.units.get(id);e=who.GetExtend();apprentice=map.units.get(pupilId).GetExtend();
+ hare=map.units.get(petId);PlaceAt(hare,Here(0,0));
+ Ready(e,beast,-1);Ready(apprentice,beast,0,2);
+ apprentice.Base.setName("阿芷");apprentice.Base.addTrait(consent);
+ var label=beast?"hare":"seed";
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x-.35f,ground.y+1.3f);viewSize=5.5f;
+ if(!beast)PlaceAt(hare,Here(-6,0));
+ Show(true);
+ long first=0,successor=0;int wound=0,recovered=0;
+ try{
+  for(int k=0;k<24;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<375;i++){
+   if(i>=20&&i<=224&&(i-20)%12==0){
+    Charge(e);Perform(e);
+    var page=Diary(e,beast);
+    if(first==0&&page.Care?.Root>0)first=page.Care.Root;
+   }
+   if(i==225){
+    if(beast){
+     Check(Pet(who)==hare&&Lessons(hare)>=3,"未结契 "+Memo(e,true));
+     Check(hare.GetExtend().HasCultisys<Yao>(),"未启灵");
+     apprentice.GetCultisys<Xian>().wakan=0;
+     Check(!Hand(e)&&Pet(who)==hare,"首餐未付却夺兽");
+     apprentice.GetCultisys<Xian>().wakan=80;
+    }else{
+     var garden=Diary(e,false).Care;
+     Check(garden?.Child>0&&garden.Origin==original&&Alive(garden.Child)!=null,"未留种 "+Memo(e,false));
+     var from=(string)horticulture.GetMethod("ParentOf",F).Invoke(null,new object[]{Alive(garden.Child)});
+     Check(!string.IsNullOrEmpty(from)&&from!=original&&!e.GetItems().Any(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==from),"一果两用");
+    }
+   }
+   if(i==247){
+    Check(Hand(e)&&!Hand(e),"重复托付或无资格 "+label+" "+Memo(e,beast));
+    successor=Diary(apprentice,beast).Care.Root;
+    Check(beast?successor==first&&Pet(who)==null&&Pet(apprentice.Base)==hare:successor!=first&&Diary(e,false).Care.Root==first,"交错生灵");
+   }
+   if(i==279&&!beast)PlaceAt(apprentice.Base,Alive(successor).current_tile);
+   if(i==285&&beast){
+    var a=apprentice.Base;
+    a.setHealth(a.getMaxHealth()-40);wound=a.getHealth();
+   }
+   if(i==310){
+    if(beast)Check(Perform(apprentice),"灵兽未救护 "+Memo(apprentice,true));
+    else Check(Perform(apprentice),"分株未续养");
+    if(beast){recovered=apprentice.Base.getHealth()-wound;Check(recovered>0,"无实收");}
+   }
+   Step(.04);FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var work=Diary(e,beast);var target=Alive(i<247?first:successor);
+   var pet=hare.GetExtend();bool awake=pet.HasCultisys<Yao>();
+   int stage=beast?(awake?pet.GetCultisys<Yao>().level:-1):Stage(target);
+   float power=awake?pet.GetCultisys<Yao>().yao_power:pet.TryGetComponent(out YaoAwakeningPotential q)?q.TotalScore:0;
+   log.WriteLine($"{i}\t{work.Begun}\t{work.Completed}\t{work.Reviewed}\t{work.Effective}\t{stage}\t{power:F2}\t{Lessons(beast?hare:target)}\t{first}\t{successor}\t{recovered}\t{work.Paid:F2}\t{Diary(apprentice,beast).Reviewed}\t{apprentice.Base.getHealth()}");
+  }
+ }finally{Show(false);}
+ await Frames(6);
+ var again=await Save();await Load(again);
+ var former=map.units.get(id).GetExtend();var nextOwner=map.units.get(pupilId).GetExtend();
+ Check(Diary(nextOwner,beast).Care.Root==successor&&Diary(nextOwner,beast).Care.Mentor==id,"托付未保存");
+ Check(beast?Pet(former.Base)==null&&Pet(nextOwner.Base)?.id==successor:Alive(first)!=null&&Alive(successor)!=null,"生灵失踪");
+ results.Add(new{beast,first,successor,recovered,mentor=Memo(former,beast),next=Memo(nextOwner,beast)});
+}
+return new{dir,folder,results};

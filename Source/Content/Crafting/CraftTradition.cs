@@ -30,14 +30,15 @@ public struct Heirloom : IComponent
 
 /// <summary>一门手艺只配器形、用法和起手式。实物仍是原来的法宝或装置，温养消耗的是附加灵纹。</summary>
 internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile, bool needsSpell,
-    ResultArt.Cue cue, CraftTradition.Apply use)
+    ResultArt.Cue cue, CraftTradition.Apply use) : ArtPractice
 {
+    internal override ActorTrait Consent => ActorTraits.Artisan;
     internal delegate float Apply(ActorExtend owner, Entity item, int strength, bool commit);
 
     private static Entity Find(ActorExtend owner, string key) => owner.GetItems().FirstOrDefault(i =>
         !i.IsNull && i.TryGetComponent(out Heirloom record) && record.Method == key);
 
-    internal string Describe(ActorExtend owner, string key)
+    internal override string Describe(ActorExtend owner, string key)
     {
         var item = Find(owner, key);
         if (item.IsNull)
@@ -256,19 +257,14 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
     }
 
     /// <summary>传给同界近处愿意承接的同道。禁止转交本命、在役附属物与已有同器的对象。</summary>
-    internal static bool Pass(ActorExtend owner, bool commit)
+    internal override bool Entrust(ActorExtend owner, ArtCourse art, bool commit)
     {
-        if (!GeneralSettings.EnableCultibookSystems || !owner.HasCultisys<Xian>() || owner.Base.isFighting() ||
-            CultivateMethods.Active(owner)?.Course is not ArtCourse { Tradition: not null } art ||
-            !OpportunityWorld.Station(owner.Base, out _, out _)) return false;
         var item = Find(owner, art.Key);
         if (item.IsNull || !Free(item) || item.HasComponent<ArtifactDeployment>() ||
             item.HasComponent<ArtifactIndependentMotion>() || Skills.ConstructedInventoryInputs.IsBorrowed(item) ||
             item.TryGetComponent(out ArtifactAttunement link) && link.life_bound ||
             item.TryGetComponent(out InscribedDevice d) && (d.Autonomous || d.Fittings?.Any(i => !i.IsNull) == true)) return false;
-        var pupil = WayInsight.Near(owner, p => p.Base.hasTrait(ActorTraits.Artisan.id) && p.HasCultisys<Xian>() &&
-            !p.Base.isFighting() && CultivateMethods.Active(p)?.Course == art && Find(p, art.Key).IsNull,
-            p => SchoolPractice.Read(p)?.Teacher == owner.Base.id ? 1 : 0);
+        var pupil = Successor(owner, art, p => Find(p, art.Key).IsNull);
         if (pupil == null) return false;
         if (!commit) return true;
         InscribedDevices.Recall(item);

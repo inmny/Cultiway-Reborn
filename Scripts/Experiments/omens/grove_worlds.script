@@ -1,0 +1,83 @@
+// 两处洞天独立推进。只在本人所在洞天扣一份原种，停钟、早采、跨界与重复取货应失败。
+var peer=Human(Here(-1,0),0,"学徒");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+Ready(e,false);Ready(peer,false,-1);
+var seed=SeedOf(e);var original=seed.GetComponent<MaterialLot>().Batch;
+var before=Diary(e,false).Days;
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+await Frames(8);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(Diary(e,false).Days>before&&fast>0&&off==0,"时钟异常");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(!Hand(e)&&fast>normal,"隔界托付或时钟异常");
+e.GetCultisys<Xian>().wakan=80;
+Speed(0,0);Check(!Perform(e)&&!seed.IsNull,"停钟播种");
+Speed(0,1);Check(Perform(e)&&seed.IsNull,"种植失败 "+Memo(e,false));
+var room=rooms[0];long portal=(long)Read(room,"InstanceId");
+var resources=(IDictionary)Read(room,"Resources");
+int plant=Diary(e,false).Care.Bed;
+Check(Diary(e,false).Care.Room==portal&&resources.Contains(plant),"错界");
+long Identity(){
+ var foot=new object[]{id,null,null};
+ Check((bool)manager.GetType().GetMethod("TryGetVisitor",F).Invoke(manager,foot),"无客身");
+ return (long)foot[2];
+}
+Check(!(bool)Call(room,"TryGather",Identity(),plant),"抢收未熟作物");
+await Frames(4);
+var folder=await Save();await Load(folder);
+who=map.units.get(id);e=who.GetExtend();
+room=Call(manager,"Get",portal);
+resources=(IDictionary)Read(room,"Resources");
+var crop=resources[plant];
+Check(crop!=null&&(string)Read(crop,"SourceBatch")==original,"母批遗失");
+var clock=Read(room,"Clock");
+var ready=(double)Read(crop,"ReadyAt");
+int Yielded()=>e.GetItems().Count(q=>q.TryGetComponent(out MaterialLot material)&&material.Parent==original&&material.Part=="plant.fruit");
+void Tick(float seconds){
+ Call(clock,"TrySetLocalSpeed",1f);
+ Call(clock,"Accumulate",seconds,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(room,"RunTick");
+ Call(clock,"TrySetLocalSpeed",0f);
+}
+Tick((float)(ready-(double)Read(clock,"LocalTime"))+.1f);
+Call(room,"CancelTask",Identity());
+if(Yielded()==0)Check((bool)Call(room,"TryGather",Identity(),plant),"无法采收");
+for(int i=0;i<500&&Yielded()==0;i++)Tick(.05f);
+Tick(.25f);
+Check(Yielded()==1&&!(bool)Call(room,"TryGather",Identity(),plant)&&!resources.Contains(plant),"交割失误 "+Yielded());
+Check((bool)Call(manager,"TryLeave",friend),"同伴未离开");
+Check((bool)Call(room,"TryWithdraw",Identity()),"无返程");
+for(int i=0;i<500&&(bool)Call(manager,"IsAway",who);i++){
+ Tick(.1f);
+ Call(manager,"ProcessWithdrawals",room);
+}
+Check(!(bool)Call(manager,"IsAway",who)&&Yielded()==1,"未带原果出界");
+return new{folder,fast,normal,off,portal,original,plant,ready,returned=Yielded()};

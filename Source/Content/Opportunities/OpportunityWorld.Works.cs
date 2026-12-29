@@ -207,10 +207,10 @@ internal sealed partial class OpportunityWorld
         work.Stage = Math.Min(3, work.Stage + 1);
         work.Supply = Math.Min(32, work.Supply + Price);
         work.DrySince = -1;
-        if (work.Live && SchoolPractice.Read(owner) is { Lost:true } record)
+        if (work.Live && SchoolPractice.Read(owner) is { Lost: true } record)
         {
             record.Lost = false;
-            ActorChronicle.Add(owner.Base,"RestoreGround",work.Signature);
+            ActorChronicle.Add(owner.Base, "RestoreGround", work.Signature);
         }
         if (work.Chamber == 0) work.Sketch = note.Sketch;
         if (work.Live && work.Has(BrushPower.Passage) && work.Path.Length == 0)
@@ -267,27 +267,35 @@ internal sealed partial class OpportunityWorld
             var kind = form.Valid ? PlantHarvest.Describe(form) : PlantHarvest.Find(lot.Part);
             if (kind == null || work.Supply <= kind.Cost) continue;
             if (!commit) return room.Temporary.Count < 8;
-            var inside = new OmenSpace(room);
-            double ripe = inside.Time + kind.Years * 360 * WorldCalendar.DaySeconds;
-            var crop = new SubWorldResourceState
-            {
-                SeedPart = kind.Part,
-                Material = kind.Shape.id,
-                Form = lot.NaturalCode,
-                SourceBatch = lot.Batch,
-                ReadyAt = ripe,
-                ExpiresAt = ripe + 360 * WorldCalendar.DaySeconds
-            };
-            foreach (int cell in room.ReachableGround(gate, 9))
-            {
-                if (inside.Ground(cell) != BankCell || inside.Occupied(cell) ||
-                    room.PlaceTemporary(Buildings.SpiritBloom.id, cell, crop) <= 0) continue;
-                work.Supply -= kind.Cost;
-                work.Spent += kind.Cost;
-                seed.DeleteEntity();
-                return true;
-            }
-            return false;
+            if (!PlantSeason(room, gate, lot, kind, out _)) return false;
+            work.Supply -= kind.Cost;
+            work.Spent += kind.Cost;
+            seed.DeleteEntity();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>画境引种和访客亲种共用本地花期、地块检查和采收名额。调用者负责不同的供养来源。</summary>
+    internal static bool PlantSeason(SubWorldRuntime room, int gate, MaterialLot lot, PlantHarvest.Species kind, out int id)
+    {
+        id = 0;
+        var inside = new OmenSpace(room);
+        double ripe = inside.Time + kind.Years * 360 * WorldCalendar.DaySeconds;
+        var crop = new SubWorldResourceState
+        {
+            SeedPart = kind.Part,
+            Material = kind.Shape.id,
+            Form = lot.NaturalCode,
+            SourceBatch = lot.Batch,
+            ReadyAt = ripe,
+            ExpiresAt = ripe + 360 * WorldCalendar.DaySeconds
+        };
+        foreach (int cell in room.ReachableGround(gate, 9))
+        {
+            if (inside.Ground(cell) != BankCell || inside.Occupied(cell) ||
+                (id = room.PlaceTemporary(Buildings.SpiritBloom.id, cell, crop)) <= 0) continue;
+            return true;
         }
         return false;
     }

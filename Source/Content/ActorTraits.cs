@@ -30,6 +30,10 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait SealHeart { get; private set; }
     public static ActorTrait ArrayHeart { get; private set; }
     public static ActorTrait DollHeart { get; private set; }
+    /// <summary>寻种、听兽与愿意亲自用气护养。</summary>
+    public static ActorTrait SeedHeart { get; private set; }
+    public static ActorTrait BeastHeart { get; private set; }
+    public static ActorTrait Nurture { get; private set; }
     public static ActorTrait Artisan { get; private set; }
     public static ActorTrait Almoner { get; private set; }
     /// <summary>笔下运气、对景行功与自愿使用随身材料。</summary>
@@ -59,7 +63,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

@@ -70,4 +70,48 @@ internal static partial class InkPatterns
             last = here;
         }
     }
+
+    /// <summary>从足畔挑起新枝。叶片随梢头依次展开，枝头的果实稍迟落稳。</summary>
+    internal static void Sapling(InkLines l, in InkPose p, in Pigment ink)
+    {
+        float s = p.Scale, t = p.Time * 2;
+        var at = p.At + new Vector2(-.88f, -.28f) * s;
+        for (int i = 0; i < 6; i++)
+        {
+            float a = .46f * i + t;
+            var end = at + new Vector2(.09f * Sin(a), .32f + .04f * Cos(a)) * s;
+            l.Line(at, end, .1f * s, ink.Edge);
+            l.Line(at, end, .054f * s, ink.Lit);
+            var leaf = new Vector2((i % 2 == 0 ? -.45f : .45f), .17f + .14f * Sin(a - .6f)) * s;
+            Leaf(l, end, leaf, ink, 1);
+            if (i == 3 || i == 5)
+            {
+                var fruit = end + leaf * .73f + Vector2.down * (.18f * s);
+                l.Spot(fruit, .15f * s, ink.Edge);
+                l.Spot(fruit, .11f * s, ink.Fleck);
+                l.Spot(fruit + Vector2.up * .04f * s, .046f * s, ink.Core);
+            }
+            at = end;
+        }
+    }
+
+    /// <summary>鹿角分叉护在肩后，一对灵珠沿两侧角尖交替明灭。</summary>
+    internal static void Antlers(InkLines l, in InkPose p, in Pigment ink)
+    {
+        float s = p.Scale, t = p.Time * 2.2f;
+        for (int k = -1; k <= 1; k += 2)
+        {
+            var at = p.At + new Vector2(k * .28f, .69f) * s;
+            for (int i = 0; i < 4; i++)
+            {
+                var to = at + new Vector2(k * (.46f - .087f * i), .13f + .084f * i + .033f * Sin(t + i)) * s;
+                var fork = to + new Vector2(-k * .12f, .36f + .057f * Cos(t + i)) * s;
+                l.Line(at, to, .14f * s, ink.Edge, 1, true);
+                l.Line(at, to, .084f * s, ink.Lit, 1, true);
+                l.Line(to, fork, .065f * s, ink.Fleck, 1, true);
+                l.Spot(fork, (.064f + .035f * Sin(t + k * i)) * s, ink.Core);
+                at = to;
+            }
+        }
+    }
 }

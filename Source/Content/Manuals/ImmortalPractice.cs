@@ -8,7 +8,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content;
 
 /// <summary>随异象存档的修法，零值保留旧档通用升境。</summary>
-internal enum PracticeLine : byte { None, Blood, Echo, Ossuary, Nest, Battle, Hunger, Dream, Fate, Sword, Strings, Stones, Footpath, Balance, Script, Landscape, Elixir, Healing, Forging, Printing, Pattern, StringsOfFate }
+internal enum PracticeLine : byte { None, Blood, Echo, Ossuary, Nest, Battle, Hunger, Dream, Fate, Sword, Strings, Stones, Footpath, Balance, Script, Landscape, Elixir, Healing, Forging, Printing, Pattern, StringsOfFate, Grove, Beast }
 
 /// <summary>常驻形体和自然破境读取同一份已生效的修法，不依赖镜头或绘制状态。</summary>
 internal static class ImmortalPractice

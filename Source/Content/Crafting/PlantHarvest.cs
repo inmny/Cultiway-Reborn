@@ -134,6 +134,13 @@ internal static class PlantHarvest
         return null;
     }
 
+    /// <summary>返回这株实际消耗的母批，供接手时核对。</summary>
+    internal static string ParentOf(Actor plant)
+    {
+        plant.data.get(Parent, out string batch, "");
+        return batch;
+    }
+
     internal static bool IsLotus(Actor plant) => Kind(plant)?.Part == "lotus.bloom";
 
     internal static bool CanSow(MaterialLot lot)
@@ -164,7 +171,10 @@ internal static class PlantHarvest
             int foliage = child.Pose % 5 == 1 ? child.Base : mother.Base;
             int color = child.Pose % 5 == 2 ? mother.Latest switch
             {
-                1 => 1, 2 => 3, 3 => 2, _ => child.Color
+                1 => 1,
+                2 => 3,
+                3 => 2,
+                _ => child.Color
             } : mother.Color;
             var inherited = NaturalForm.Create(false, mother.Body, mother.Crown, leaf, color, foliage, child.Pose);
             seedling.data.set(NaturalForm.Key, inherited.Code);
@@ -181,14 +191,20 @@ internal static class PlantHarvest
     }
 
     /// <summary>留种消耗整朵花，种在当前人物脚下。新株必须自己吸灵，不能复制母株的成熟度。</summary>
-    internal static bool Sow(Actor actor, Friflo.Engine.ECS.Entity flower)
+    internal static bool Sow(Actor actor, Friflo.Engine.ECS.Entity flower) =>
+        SowAt(actor, flower, actor?.current_tile, out _);
+
+    /// <summary>在同一片陆地近身下种，交还真正出生的植株。</summary>
+    internal static bool SowAt(Actor actor, Friflo.Engine.ECS.Entity flower, WorldTile bed, out long planted)
     {
+        planted = 0;
         if (actor == null || actor.isRekt() || !actor.isAlive() || !MaterialWorkshop.Available(flower) ||
             !flower.TryGetComponent(out MaterialLot lot) || !CanSow(lot) ||
             !actor.GetExtend().GetItems().Contains(flower) || actor.current_tile == null ||
-            !actor.current_tile.main_type.ground || actor.current_tile.Type.block || actor.current_tile.building != null ||
+            bed == null || bed != actor.current_tile && (!actor.current_tile.isSameIsland(bed) ||
+                Math.Abs(bed.x - actor.current_tile.x) + Math.Abs(bed.y - actor.current_tile.y) > 3) ||
             ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return false;
-        if (!Seed(actor.current_tile, lot.Part, lot.Batch, new NaturalForm(lot.NaturalCode))) return false;
+        if (!TrySeed(bed, lot.Part, lot.Batch, new NaturalForm(lot.NaturalCode), out planted)) return false;
         flower.DeleteEntity();
         return true;
     }
@@ -273,8 +289,12 @@ internal static class PlantHarvest
     }
 
     /// <summary>副产物每季最多一次。剪枝先扣当季份额，下一季延迟一年。</summary>
-    internal static bool Collect(Actor collector, Actor plant, bool side)
+    internal static bool Collect(Actor collector, Actor plant, bool side) => Gather(collector, plant, side, out _);
+
+    /// <summary>以正式交割产生的批次认种，不能按形状另取库存。</summary>
+    internal static bool Gather(Actor collector, Actor plant, bool side, out string batch)
     {
+        batch = null;
         var kind = Kind(plant);
         if (kind == null || !plant.isAlive() || collector == null || collector == plant || collector.isRekt() ||
             !collector.isAlive() || !Ready(plant) || side && !SideAvailable(plant) ||
@@ -320,6 +340,7 @@ internal static class PlantHarvest
             Autonomy.SupplyOrders.Offer(collector, flower);
             if (!side) Reset(plant, kind);
             Knowledge.ResearchService.Product(collector.GetExtend(), flower);
+            batch = lot.Batch;
             return true;
         }
         catch

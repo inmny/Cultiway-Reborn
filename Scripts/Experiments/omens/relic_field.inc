@@ -16,7 +16,7 @@ Cultiway.Content.Crafting.Heirloom InfoOf(ActorExtend p){
 }
 ArtStudy Diary(ActorExtend p,int branch)=>p.TryGetComponent(out CultivationPracticeState h)&&h.Arts!=null&&h.Arts.TryGetValue(artPaths[branch].id,out var memo)?memo:null;
 bool Perform(ActorExtend p,bool commit=true)=>(bool)T("ArtCourse").GetMethod("Act",F).Invoke(null,new object[]{p,commit});
-bool PassTo(ActorExtend p,bool commit=true)=>(bool)T("Crafting.CraftTradition").GetMethod("Pass",F).Invoke(null,new object[]{p,commit});
+bool PassTo(ActorExtend p,bool commit=true)=>(bool)T("ArtCourse").GetMethod("Pass",F).Invoke(null,new object[]{p,commit});
 void Charge(ActorExtend p,float days=45){
  p.GetCultisys<Xian>().wakan=0;Practice(p,days);p.GetCultisys<Xian>().wakan=80;
 }

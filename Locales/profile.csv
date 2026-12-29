@@ -734,3 +734,23 @@ Cultiway.ForgeWay.Piece,听雷剑胎 · {0},Thunder blade · {0}
 Cultiway.SealWay.Piece,朱砂母印 · {0},Vermilion matrix · {0}
 Cultiway.FieldWay.Piece,埋星阵眼 · {0},Star formation · {0}
 Cultiway.ThreadWay.Piece,牵丝傀心 · {0} · 替身余力 {1:0.#},Puppet core · {0} · Guard {1:0.#}
+trait_Cultiway.SeedHeart,灵植师之心,Seed keeper
+trait_Cultiway.SeedHeart_info,一花结子，留半园与后来人。可循草木荣枯悟《一粒春秋经》。,Read the seasons in a single seed.
+trait_Cultiway.BeastHeart,御兽师之心,Beast whisperer
+trait_Cultiway.BeastHeart_info,山空闻鹿鸣，久而相应。可从兽息悟《万兽同息篇》。,Learn the shared breath of beasts.
+trait_Cultiway.Nurture,护生心,Caretaker
+trait_Cultiway.Nurture_info,愿取随身整份种材和真气育种，照养近处生灵，也愿接过同门托付。换契要自付三气。,Spend seeds and qi on living things. Accept a fellow keeper's charge.
+Cultiway.SpringWay,一粒春秋,Seasons in a seed
+Cultiway.SpringWay.Primer,一粒春秋经,Seed and Seasons
+Cultiway.SpringWay.Info,近土播种，引气养根。筑基留果分株，金丹两株俱在时取叶，剪叶后下季晚一年。高境可引更多春息。,Sow and tend a living plant. Save fruit for a daughter plant. Pruning delays the next crop by a year.
+Cultiway.SpringWay.Progress,守圃 {0:0.#} 日 · 下种 {1} · 浇灌 {3} · 采收 {4} · 失株 {5},Days {0:0.#} · Sown {1} · Tended {3} · Harvests {4} · Lost {5}
+Cultiway.WildWay,万兽同息,One breath with beasts
+Cultiway.WildWay.Primer,万兽同息篇,The Shared Breath
+Cultiway.WildWay.Info,相逢再见，以气启灵。结契后护养真身，三回相熟可耗妖力回护。境界越高，互救越多。,Meet again to awaken a beast. Care strengthens its body and enables reciprocal healing.
+Cultiway.WildWay.Progress,听野 {0:0.#} 日 · 初识 {1} · 结伴 {2} · 护养 {3} · 互救 {4} · 失散 {5},Days {0:0.#} · Met {1} · Bonds {2} · Care {3} · Aid {4} · Lost {5}
+Cultiway.Grove.Wait,待一份整花或灵果，近旁须有空地。,Needs a whole seed crop and open soil.
+Cultiway.Grove.Season,洞天一畦 · 距可采还需当地 {0:0.#} 日,Seasonal plot · {0:0.#} local days to harvest
+Cultiway.Grove.Root,{0} · 花候 {1}/7 · 分株 {2} · 托出 {3} · 接手 {4},{0} · Bloom {1}/7 · Daughter {2} · Given {3} · Received {4}
+Cultiway.Grove.Meet,初遇 {0} · 须再见同一只，启灵后方能结契,Met {0} · Seek the same beast again
+Cultiway.Grove.Wild,寻六步内可启灵的无主走兽，不能抢夺牧场与他人所养。,Seek an unclaimed beast within six tiles.
+Cultiway.Grove.Pet,{0} · 受护 {1} · 妖力 {2:0.#} · 稳固 {3:0.#} · 托出 {4} · 接手 {5},{0} · Care {1} · Power {2:0.#} · Stability {3:0.#} · Given {4} · Received {5}

@@ -16,6 +16,10 @@ public static class YaoAwakeningService
 {
     private static bool hooksRegistered;
 
+    /// <summary>出生和零积累旧档共用物种资格。只读预览不补建组件。</summary>
+    internal static bool HasAffinity(Actor animal) =>
+        animal?.asset != null && System.Array.IndexOf(YaoSetting.AwakeningSpeciesIds, animal.asset.id) >= 0;
+
     /// <summary>注册启灵积累的全局钩子；只允许模块初始化调用一次。</summary>
     public static void Initialize()
     {
@@ -26,18 +30,7 @@ public static class YaoAwakeningService
         ActorExtend.RegisterActionOnNewCreature(actor =>
         {
             if (actor.Base == null || actor.HasComponent<YaoAwakeningPotential>()) return;
-            bool allowed = false;
-            foreach (string speciesId in YaoSetting.AwakeningSpeciesIds)
-            {
-                if (string.Equals(speciesId, actor.Base.asset.id, System.StringComparison.Ordinal))
-                {
-                    allowed = true;
-                    break;
-                }
-            }
-
-            if (!allowed) return;
-
+            if (!HasAffinity(actor.Base)) return;
             actor.AddComponent(new YaoAwakeningPotential());
         });
 

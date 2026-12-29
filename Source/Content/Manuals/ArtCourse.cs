@@ -29,16 +29,38 @@ public sealed class ArtStudy
         Batch = null;
         Due = 0;
     }
+    /// <summary>只为实际照看生灵的门类留一页。</summary>
+    public Husbandry Care;
     /// <summary>随个人手记独立复制。</summary>
-    internal ArtStudy Copy() => (ArtStudy)MemberwiseClone();
+    internal ArtStudy Copy()
+    {
+        var copy = (ArtStudy)MemberwiseClone();
+        copy.Care = Care?.Copy();
+        return copy;
+    }
+}
+
+/// <summary>有实物或生灵可托付的手艺。入门、接手意愿、择徒和同界限制由同一入口处理。</summary>
+internal abstract class ArtPractice
+{
+    /// <summary>自动取料和接手都要本人有意愿。</summary>
+    internal abstract ActorTrait Consent { get; }
+    /// <summary>从现场和手记取得当前状态。</summary>
+    internal abstract string Describe(ActorExtend owner, string key);
+    /// <summary>核对原件和领取资格，确认前只读。</summary>
+    internal abstract bool Entrust(ActorExtend owner, ArtCourse course, bool commit);
+    /// <summary>四步内优先亲传弟子。接手条件在择人时就检查，不能先摘掉旧主再找人。</summary>
+    protected ActorExtend Successor(ActorExtend owner, ArtCourse art, Func<ActorExtend, bool> accepts) =>
+        WayInsight.Near(owner, p => p.Base.hasTrait(Consent.id) && p.HasCultisys<Xian>() && !p.Base.isFighting() &&
+            CultivateMethods.Active(p)?.Course == art && accepts(p), p => SchoolPractice.Read(p)?.Teacher == owner.Base.id ? 1 : 0);
 }
 
 /// <summary>技艺只声明入门、行气和现场动作。共同负责工时、同界、支付时点及个人经历。</summary>
 internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> trait, float cadence,
-    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work, Crafting.CraftTradition tradition = null)
+    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work, ArtPractice tradition = null)
     : PracticeCourse(key, line, PracticeEvent.Reflect, trait)
 {
-    internal Crafting.CraftTradition Tradition => tradition;
+    internal ArtPractice Tradition => tradition;
 
     /// <summary>无生意时可以内观练习，无成品、无回访和无口碑。</summary>
     internal override bool Independent => true;
@@ -68,6 +90,12 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
             return false;
         return course.TryWork(owner, notes, commit);
     }
+
+    /// <summary>传器或托付生灵共用附体入口，原操作必须在同处且可行动时提交。</summary>
+    internal static bool Pass(ActorExtend owner, bool commit) =>
+        GeneralSettings.EnableCultibookSystems && owner?.Base != null && owner.HasCultisys<Xian>() && !owner.Base.isFighting() &&
+        CultivateMethods.Active(owner)?.Course is ArtCourse { Tradition: not null } course &&
+        OpportunityWorld.Station(owner.Base, out _, out _) && course.Tradition.Entrust(owner, course, commit);
 
     /// <summary>未结事宜留在原界。异地修炼满一个月才放弃旧约，不许在另一界假报完工。</summary>
     private bool TryWork(ActorExtend owner, ArtStudy note, bool commit)
@@ -100,7 +128,7 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
         Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
         if (old == 0 || (long)(old / 9) != (long)(note.Days / 9))
             ResultArt.Show(gesture, owner.Base);
-        if (owner.Base.hasTrait((tradition == null ? ActorTraits.Almoner : ActorTraits.Artisan).id) && CultivateMethods.Active(owner) == method)
+        if (owner.Base.hasTrait((tradition?.Consent ?? ActorTraits.Almoner).id) && CultivateMethods.Active(owner) == method)
             TryWork(owner, note, true);
     }
 }

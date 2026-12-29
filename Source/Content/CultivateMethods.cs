@@ -101,6 +101,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset ForgeWay { get; private set; }
     public static CultivateMethodAsset SealWay { get; private set; }
     public static CultivateMethodAsset FieldWay { get; private set; }
+    /// <summary>山泽间的两条入道之路。</summary>
+    public static CultivateMethodAsset SpringWay { get; private set; }
+    public static CultivateMethodAsset WildWay { get; private set; }
     public static CultivateMethodAsset ThreadWay { get; private set; }
     public static CultivateMethodAsset Furnace { get; private set; }
     public static CultivateMethodAsset Healing { get; private set; }
@@ -220,11 +223,19 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             Crafting.CraftTradition.ReturnFlow);
         Craft(ThreadWay,PracticeLine.StringsOfFate,()=>ActorTraits.DollHeart,.25f,PracticeArt.ThreadWay,
             Crafting.CraftTradition.Wind,mobile:true);
-        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, Weighing];
+        var roots = new OrchardPractice();
+        var herd = new CompanionPractice();
+        SpringWay.Course = new ArtCourse(SpringWay.id, PracticeLine.Grove, () => ActorTraits.SeedHeart, .42f,
+            PracticeArt.Sprout, roots.Work, roots);
+        WildWay.Course = new ArtCourse(WildWay.id, PracticeLine.Beast, () => ActorTraits.BeastHeart, -.42f,
+            PracticeArt.Answer, herd.Work, herd);
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, SpringWay, WildWay, Weighing];
         foreach(var (art,element,ground) in new[]{
             (ForgeWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
             (SealWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
             (FieldWay,ElementComposition.Static.Earth,SiteAspect.Rock),
+            (SpringWay,ElementComposition.Static.Wood,SiteAspect.Vegetation | SiteAspect.Water),
+            (WildWay,ElementComposition.Static.Earth,SiteAspect.Vegetation | SiteAspect.Rock),
             (ThreadWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Rock),
             (Furnace,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
             (Healing,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Water)})

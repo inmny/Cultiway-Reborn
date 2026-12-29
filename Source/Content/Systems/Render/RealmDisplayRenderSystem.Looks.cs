@@ -69,6 +69,8 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Grove = new("灵植师",PracticeArt.Sprout.Ink,Sapling,Leaves,Stack(Sage,Sapling),Sapling),
+            Herd = new("御兽师",PracticeArt.Answer.Ink,Antlers,Drift,Stack(Sage,Antlers),Antlers),
             ForgeWay = new("器修",PracticeArt.ForgeWay.Ink,Blades,Sparks,Stack(Sage,Blades),Blades),
             SealWay = new("符修",PracticeArt.SealWay.Ink,Talismans,Drift,Stack(Sage,Talismans),Talismans),
             FieldWay = new("阵修",PracticeArt.FieldWay.Ink,Constellation,Pulse,Stack(Sage,Constellation),Constellation),
@@ -160,6 +162,8 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Grove => Grove,
+                    PracticeLine.Beast => Herd,
                     PracticeLine.Forging => ForgeWay,
                     PracticeLine.Printing => SealWay,
                     PracticeLine.Pattern => FieldWay,
