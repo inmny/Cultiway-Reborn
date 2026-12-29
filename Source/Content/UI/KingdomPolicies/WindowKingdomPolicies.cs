@@ -32,7 +32,9 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private RectTransform ageRow, body;
     private UiInkVolume chapter;
     private UiOptionMenu menu;
-    private Tab cityChoice, configure, apply, cancel, on, off, changes, map;
+    private Tab cityChoice, configure, apply, cancel, on, off, changes, map, sync;
+    /// <summary>仅全图核阅时保存目标，取消后不再沿用。</summary>
+    private Kingdom[] reviewedNations;
     /// <summary>核阅时固定草案，只有盖印会把已核阅的内容写入国家。</summary>
     private UiModal review;
     private KingdomPolicyData signedDraft, original;
@@ -100,7 +102,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         banner = UiKingdomBanner.Create(host, 3, 0, 28);
         heading = Label(host, "Name", 35, 0, 118, 30, 17, Style.Ivory);
         scope = Label(host, "Scope", 153, 3, 110, 25, 10, Style.Muted, TextAnchor.MiddleRight);
-        map = new Tab(host, "Map", 1, 304, 96, 25, UiIcons.World,
+        map = new Tab(host, "Map", 1, 304, 73, 25, UiIcons.World,
             () => WorldAtlas.FromEditor(WorldAtlas.Layer.Kingdom, kingdomId));
         Rule(host, 0, 32, 264);
         float y = 35;
@@ -154,9 +156,10 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         Rule(host, 0, 299, 264);
         Rule(host, 315, 299, 267);
         changes = new Tab(host, "Changes", 315, 304, 90, 26, ArtBook.Folder + "book", ShowChanges);
-        feedback = Label(host, "ChangesSummary", 102, 304, 162, 26, 10, Style.Ivory, TextAnchor.MiddleRight);
+        sync = new Tab(host, "Sync", 78, 304, 76, 26, null, () => Review(true));
+        feedback = Label(host, "ChangesSummary", 157, 304, 107, 26, 9, Style.Ivory, TextAnchor.MiddleRight);
         cancel = new Tab(host, "Cancel", 411, 304, 60, 26, null, ReloadDraft);
-        apply = new Tab(host, "Apply", 477, 304, 105, 26, null, Review);
+        apply = new Tab(host, "Apply", 477, 304, 105, 26, null, () => Review(false));
         BuildReview(volume.Paper, owner);
         menu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig
         {
@@ -244,32 +247,35 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     }
 
     /// <summary>冻结核阅时的两份制度。即使有其他操作同时修改国策，也需重新核阅。</summary>
-    private void Review()
+    private void Review(bool all)
     {
-        if (draft == null || modified.Count == 0 || Kingdom == null || !Kingdom.isAlive()) return;
+        if (draft == null || (!all && modified.Count == 0) || Kingdom == null || !Kingdom.isAlive()) return;
         if (!int.TryParse(schoolAge.text, out int age) || age is < 1 or > 100) return;
         original = KingdomPolicyService.Get(Kingdom).Copy();
         signedDraft = draft.Copy();
         signedDraft.SchoolAdmissionAge = age;
-        float bottom = 42 + modified.Count * 16;
+        reviewedNations = all ? KingdomPolicyService.Nations() : null;
+        int count = all ? entries.Length : modified.Count;
+        float bottom = 42 + count * 16;
         var page = (RectTransform)reviewTitle.transform.parent;
         Place(page, 157, (WindowSize.y - bottom - 66) / 2, 326, bottom + 66);
-        reviewTitle.text = Kingdom.name + " · " + T("Review");
+        reviewTitle.text = all ? string.Format(T("SyncReview"), reviewedNations.Length)
+            : Kingdom.name + " · " + T("Review");
         for (int i = 0; i < changeset.Count; i++)
         {
-            changeset[i].gameObject.SetActive(i < modified.Count);
-            if (i >= modified.Count) continue;
-            var card = modified[i];
+            changeset[i].gameObject.SetActive(i < count);
+            if (i >= count) continue;
+            var card = all ? entries[i].card : modified[i];
             string Value(KingdomPolicyData data) => Choice(card, data.Has(card)) +
                 (card == Card.Education ? "  " + data.SchoolAdmissionAge : "");
-            changeset[i].text = RowName(card) + "      " + Value(original) + "  →  " + Value(signedDraft);
+            changeset[i].text = RowName(card) + "      " + (all ? "" : Value(original) + "  →  ") + Value(signedDraft);
         }
         Place(reviewEffect.rectTransform, 18, bottom, 290, 22);
-        reviewEffect.text = ArtBook.F("Loyalty", original.LoyaltyTotal, signedDraft.LoyaltyTotal);
+        reviewEffect.text = all ? T("SyncScope") : ArtBook.F("Loyalty", original.LoyaltyTotal, signedDraft.LoyaltyTotal);
         Place((RectTransform)revise.Button.transform, 18, bottom + 27, 118, 26);
         Place((RectTransform)issue.Button.transform, 190, bottom + 27, 118, 26);
         revise.Text.text = T("Revise");
-        issue.Text.text = T("Seal");
+        issue.Text.text = T(all ? "SyncConfirm" : "Seal");
         issue.Select(true);
         review.Show();
         UiInkVolume.Turn(page);
@@ -280,6 +286,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     {
         review?.Hide();
         original = signedDraft = null;
+        reviewedNations = null;
     }
 
     private void ApplyDraft()
@@ -288,6 +295,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         if (kingdom == null || !kingdom.isAlive() || draft == null) return;
         var live = KingdomPolicyService.Get(kingdom);
         var proposed = signedDraft;
+        var nations = reviewedNations;
         if (proposed == null) return;
         bool changed = live.Cards != original.Cards || live.SchoolAdmissionAge != original.SchoolAdmissionAge;
         CloseReview();
@@ -298,7 +306,13 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             Refresh();
             return;
         }
-        if (KingdomPolicyService.Apply(kingdom, proposed))
+        if (nations != null)
+        {
+            int count = KingdomPolicyService.ApplyToNations(nations, proposed);
+            ReloadDraft();
+            notice = string.Format(T("SyncDone"), count);
+        }
+        else if (KingdomPolicyService.Apply(kingdom, proposed))
         {
             draft = KingdomPolicyService.Get(kingdom).Copy();
             notice = ArtBook.T("Enacted");
@@ -330,6 +344,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             scope.text = feedback.text = "";
             changes.Select(false, false);
             apply.Select(false, false);
+            sync.Select(false, false);
             cancel.Select(false, false);
             return;
         }
@@ -392,6 +407,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         feedback.text = legal ? notice ?? ArtBook.F("Loyalty", live.LoyaltyTotal, draft.LoyaltyTotal) : T("InvalidAdmissionAge");
         cancel.Text.text = ArtBook.T("Revert");
         cancel.Select(false, modified.Count > 0);
+        sync.Text.text = T("Sync");
+        sync.Select(false, legal && country.isCiv());
         apply.Text.text = T("Review");
         apply.Select(true, legal && modified.Count > 0);
     }

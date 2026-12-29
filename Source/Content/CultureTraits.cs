@@ -42,6 +42,26 @@ namespace Cultiway.Content
         /// <summary>村庄从所有已有村庄的领地边界外第十一层区块开始寻找殖民地。</summary>
         public static CultureTrait DistantFrontier { get; private set; }
 
+        /// <summary>跨种族同步玩法特性。服饰开关和每个文化的外观资料留在原处。</summary>
+        internal static int SyncToCultures(Culture source, Culture[] targets)
+        {
+            var traits = new HashSet<CultureTrait>(source.getTraits());
+            traits.Remove(CultureSkin);
+            int count = 0;
+            foreach (var target in targets)
+            {
+                if (target == source || !target.isAlive() || World.world.cultures.get(target.id) != target) continue;
+                bool changed = false;
+                // 先移除多余项，避免互斥特性阻止新配置生效。原版接口会重算城市布局和武器偏好。
+                foreach (var trait in target.getTraits().Where(t => t != CultureSkin && !traits.Contains(t)).ToArray())
+                    changed |= target.removeTrait(trait);
+                foreach (var trait in traits)
+                    changed |= target.addTrait(trait);
+                if (changed) count++;
+            }
+            return count;
+        }
+
         /// <summary>允许自动注册本类声明的文化特性。</summary>
         protected override bool AutoRegisterAssets() => true;
 

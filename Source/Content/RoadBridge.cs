@@ -42,7 +42,7 @@ internal static class RoadBridge
         IsBridge(tile.top_type);
 
     /// <summary>识别中心桥面和四种边缘护栏地皮。</summary>
-    private static bool IsBridge(TopTileType deck) => deck != null &&
+    internal static bool IsBridge(TopTileType deck) => deck != null &&
         (IsHorizontal(deck) || deck == TopTileTypes.BridgeVertical || deck == TopTileTypes.StoneBridgeVertical ||
          deck == TopTileTypes.SteelBridgeVertical || deck == TopTileTypes.StoneBridgeVerticalLeft ||
          deck == TopTileTypes.StoneBridgeVerticalRight || deck == TopTileTypes.SteelBridgeVerticalLeft ||
