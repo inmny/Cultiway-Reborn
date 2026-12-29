@@ -103,6 +103,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset FieldWay { get; private set; }
     /// <summary>山泽间的两条入道之路。</summary>
     public static CultivateMethodAsset SpringWay { get; private set; }
+    public static CultivateMethodAsset HearthWay { get; private set; }
+    public static CultivateMethodAsset VintageWay { get; private set; }
+    public static CultivateMethodAsset LoomWay { get; private set; }
     public static CultivateMethodAsset WildWay { get; private set; }
     public static CultivateMethodAsset ThreadWay { get; private set; }
     public static CultivateMethodAsset Furnace { get; private set; }
@@ -210,9 +213,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Furnace.Course = new ArtCourse(Furnace.id,PracticeLine.Elixir,()=>ActorTraits.FireStudent,-.45f,PracticeArt.Kindle,Crafting.Dispensary.Fire);
         Healing.Course = new ArtCourse(Healing.id,PracticeLine.Healing,()=>ActorTraits.Physician,.35f,PracticeArt.ListenPulse,Crafting.Clinic.Attend);
         void Craft(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,float cycle,ResultArt.Cue cue,
-            Crafting.CraftTradition.Apply use, Func<ArtifactShapeAsset> mold=null,bool mobile=false,bool needsSpell=true)
+            Crafting.CraftTradition.Apply use, Func<ArtifactShapeAsset> mold=null,bool mobile=false,bool needsSpell=true, Crafting.CraftTradition.Supply stock=null)
         {
-            var craft=new Crafting.CraftTradition(mold,mobile,needsSpell,cue,use);
+            var craft=new Crafting.CraftTradition(mold,mobile,needsSpell,cue,use,stock);
             method.Course=new ArtCourse(method.id,line,interest,cycle,cue,craft.Work,craft);
         }
         Craft(ForgeWay,PracticeLine.Forging,()=>ActorTraits.SmithHeart,-.55f,PracticeArt.ForgeWay,
@@ -223,17 +226,30 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             Crafting.CraftTradition.ReturnFlow);
         Craft(ThreadWay,PracticeLine.StringsOfFate,()=>ActorTraits.DollHeart,.25f,PracticeArt.ThreadWay,
             Crafting.CraftTradition.Wind,mobile:true);
+        Craft(LoomWay,PracticeLine.Loom,()=>ActorTraits.SilkHeart,-.32f,PracticeArt.Weft,
+            Crafting.CraftTradition.Stitch,()=>ItemShapes.Robe,needsSpell:false,stock:Crafting.CraftTradition.Textile);
+        void Table(CultivateMethodAsset method,PracticeLine line,Func<ActorTrait> interest,float cycle,
+            ResultArt.Cue cue,Crafting.TableRecipe recipe)
+        {
+            var table=new Crafting.TableArt(recipe,cue);
+            method.Course=new ArtCourse(method.id,line,interest,cycle,cue,table.Work,table);
+        }
+        Table(HearthWay,PracticeLine.Kitchen,()=>ActorTraits.HearthHeart,.48f,PracticeArt.Hearth,Crafting.TableRecipe.Supper);
+        Table(VintageWay,PracticeLine.Cellar,()=>ActorTraits.MaltHeart,-.6f,PracticeArt.Pour,Crafting.TableRecipe.Vintage);
         var roots = new OrchardPractice();
         var herd = new CompanionPractice();
         SpringWay.Course = new ArtCourse(SpringWay.id, PracticeLine.Grove, () => ActorTraits.SeedHeart, .42f,
             PracticeArt.Sprout, roots.Work, roots);
         WildWay.Course = new ArtCourse(WildWay.id, PracticeLine.Beast, () => ActorTraits.BeastHeart, -.42f,
             PracticeArt.Answer, herd.Work, herd);
-        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, SpringWay, WildWay, Weighing];
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, SpringWay, WildWay, HearthWay, VintageWay, LoomWay, Weighing];
         foreach(var (art,element,ground) in new[]{
             (ForgeWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
             (SealWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
             (FieldWay,ElementComposition.Static.Earth,SiteAspect.Rock),
+            (HearthWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Vegetation),
+            (VintageWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
+            (LoomWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Water),
             (SpringWay,ElementComposition.Static.Wood,SiteAspect.Vegetation | SiteAspect.Water),
             (WildWay,ElementComposition.Static.Earth,SiteAspect.Vegetation | SiteAspect.Rock),
             (ThreadWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Rock),

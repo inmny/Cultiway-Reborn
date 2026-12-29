@@ -69,6 +69,9 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Kitchen = new("灵厨",PracticeArt.Hearth.Ink,SteamBowl,Rising,Stack(Sage,SteamBowl),SteamBowl),
+            Cellar = new("酿酒师",PracticeArt.Pour.Ink,Flask,Drift,Stack(Sage,Flask),Flask),
+            Weaver = new("灵织师",PracticeArt.Weft.Ink,Shuttle,Streamers,Stack(Sage,Shuttle),Shuttle),
             Grove = new("灵植师",PracticeArt.Sprout.Ink,Sapling,Leaves,Stack(Sage,Sapling),Sapling),
             Herd = new("御兽师",PracticeArt.Answer.Ink,Antlers,Drift,Stack(Sage,Antlers),Antlers),
             ForgeWay = new("器修",PracticeArt.ForgeWay.Ink,Blades,Sparks,Stack(Sage,Blades),Blades),
@@ -162,6 +165,9 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Kitchen => Kitchen,
+                    PracticeLine.Cellar => Cellar,
+                    PracticeLine.Loom => Weaver,
                     PracticeLine.Grove => Grove,
                     PracticeLine.Beast => Herd,
                     PracticeLine.Forging => ForgeWay,

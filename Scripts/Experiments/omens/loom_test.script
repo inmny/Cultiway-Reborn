@@ -1,0 +1,49 @@
+// 同批开锅或开坛。对照可食、过期、不同酒龄、提前开封与缺料。实伤检查真穿与卸下。
+var host=Human(Here(1,0),0,"膳师");var weaver=Human(Here(-2,0),0,"织师");
+Ready(e,1);Ready(host,0,1);Ready(weaver,2,-2);
+var cookId=host.Base.id;var tailorId=weaver.Base.id;
+WorldLawLibrary.world_law_hunger.toggle(true);
+who.subspecies.addTrait("stomach");host.Base.subspecies.addTrait("stomach");
+var fruit=Give(host,ItemShapes.Fruit,"红果","red.fruit");
+Check(!Perform(host)&&!fruit.IsNull,"缺主粮仍能出锅");
+host.Base.addToInventory("wheat",1);Make(host,0);
+Supply(e,1,true);Make(e,1);
+Supply(weaver,2);Make(weaver,2);
+Charge(weaver);Check(Perform(weaver)&&Cloth(weaver).Guard>0,"未织护线");
+map.units.checkContainer();await Frames(10);
+var folder=await Save();
+async Task Reopen(){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();host=map.units.get(cookId).GetExtend();weaver=map.units.get(tailorId).GetExtend();
+}
+await Reopen();
+var cook=host.Base;cook.setNutrition(0);cook.setHealth(cook.getMaxHealth()-50);
+host.GetCultisys<Xian>().wakan=0;
+Check(Taste(host)&&!Taste(host)&&Food(host).Left==3,"分食或重入失败");
+int fed=cook.getNutrition();
+Check(fed>0&&Diary(host,0).Benefit>0,"实收营养 "+fed+" needs="+cook.needsFood());
+Step(13*WorldCalendar.DaySeconds);
+float oldHp=cook.getHealth();
+Check(Taste(host)&&Product(host).IsNull&&cook.getHealth()==oldHp&&Diary(host,0).Missed==1,"腐败膳仍生效");
+var silk=Product(weaver);
+float guard=Cloth(weaver).Guard;
+Check(weaver.UnequipArtifact(silk,true),"无法卸衣");
+void Strike(){
+ var iron=ElementComposition.Static.Iron;
+ weaver.GetHit(200f,ref iron,who,AttackType.Weapon,ignore_damage_reduction:true);
+}
+Strike();Check(Cloth(weaver).Guard==guard,"脱衣仍挡");
+Check(weaver.EquipArtifact(silk),"未重穿");Strike();
+float spent=guard-Cloth(weaver).Guard;
+Check(spent>0,"真穿未挡 "+spent);
+var servings=new List<float>();
+foreach(int days in new[]{0,361,1081}){
+ await Reopen();Step(days*WorldCalendar.DaySeconds);
+ e.GetCultisys<Xian>().wakan=0;
+ Check(Taste(e)&&Food(e).Left==3,"没有实饮 "+days);
+ float gain=Diary(e,1).Last;servings.Add(gain);
+ Step(3*WorldCalendar.DaySeconds);
+ e.GetCultisys<Xian>().wakan=0;
+ Check(Taste(e)&&Food(e).Left==2&&Diary(e,1).Last==gain,"开后改味");
+}
+Check(servings[0]*4==servings[1]&&Math.Abs(servings[1]*1.5f-servings[2])<.001f,"酒龄曲线");
+return new{folder,fed,spent,guard,servings};

@@ -87,6 +87,7 @@ internal class Manager
         Autonomy.PopulationRegister.BindStatistics();
         ModClass.I.GeneralLogicSystems.Add(new TravelFlightSystem());
         ModClass.I.WorldSaves.WorldRestored += TravelFlightSystem.Restore;
+        Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += Crafting.TableArt.Shift;
         Core.SubWorlds.SubWorldManager.Arrived += TravelFlightSystem.Arrived;
         // 先提交本拍的朝向、承托帧和高度，再安放各个座位。
         ModClass.I.GeneralLogicSystems.Add(new RidingSystem());

@@ -30,10 +30,49 @@ public struct Heirloom : IComponent
 
 /// <summary>一门手艺只配器形、用法和起手式。实物仍是原来的法宝或装置，温养消耗的是附加灵纹。</summary>
 internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile, bool needsSpell,
-    ResultArt.Cue cue, CraftTradition.Apply use) : ArtPractice
+    ResultArt.Cue cue, CraftTradition.Apply use, CraftTradition.Supply stockRule = null) : ArtPractice
 {
     internal override ActorTrait Consent => ActorTraits.Artisan;
     internal delegate float Apply(ActorExtend owner, Entity item, int strength, bool commit);
+
+    /// <summary>从成材或原料按需取料。转换中的物件仍在背包，不能直接当成品用。</summary>
+    internal delegate Entity Supply(ActorExtend owner, bool prepare, out bool ready);
+
+    private Entity Select(ActorExtend owner, bool prepare, out bool ready)
+    {
+        if (stockRule != null) return stockRule(owner, prepare, out ready);
+        var item = InscribedDevices.Stock(owner);
+        if (item.IsNull) item = prepare ? InscribedDevices.PrepareSupply(owner, false) : owner.GetItems().FirstOrDefault(InscribedDevices.Suitable);
+        ready = !item.IsNull && item.GetComponent<MaterialLot>().Form == "Tempered";
+        return item;
+    }
+
+    /// <summary>优先用布，其次纱，再次纤维。抽丝织布各走一次工坊，损耗和母批由原工坊记录。</summary>
+    internal static Entity Textile(ActorExtend owner, bool prepare, out bool ready)
+    {
+        ready = false;
+        Entity thread = default, fibre = default;
+        foreach (var item in owner.GetItems())
+        {
+            if (!MaterialWorkshop.Available(item) || !Free(item) || !item.TryGetComponent(out MaterialLot lot) ||
+                string.IsNullOrEmpty(lot.Batch)) continue;
+            if (lot.Form == "Cloth" && lot.Supports(MaterialStructure.Cloth, 16)) { ready = true; return item; }
+            if (thread.IsNull && lot.Form == "Thread" && lot.Supports(MaterialStructure.Thread, 18)) thread = item;
+            if (fibre.IsNull && lot.Form == "Whole" && lot.Supports(MaterialStructure.Fibre, 21)) fibre = item;
+        }
+        var input = thread.IsNull ? fibre : thread;
+        if (!prepare || input.IsNull) return input;
+        return MaterialWorkshop.TryProcess(owner.Base, input, thread.IsNull ? "Thread" : "Cloth", out var result) ? result : default;
+    }
+
+    /// <summary>下一道仍须另外实练，不能用同一张回执连做几道。</summary>
+    private bool Prepare(ActorExtend owner, ArtStudy note)
+    {
+        if (Select(owner, true, out _).IsNull) return false;
+        note.Next = note.Days + 3;
+        ResultArt.Show(cue, owner.Base);
+        return true;
+    }
 
     private static Entity Find(ActorExtend owner, string key) => owner.GetItems().FirstOrDefault(i =>
         !i.IsNull && i.TryGetComponent(out Heirloom record) && record.Method == key);
@@ -81,15 +120,15 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
         }
         if (note.Target == 0)
         {
-            var blank = InscribedDevices.Stock(owner);
-            if (blank.IsNull)
-            {
-                if (!owner.GetItems().Any(InscribedDevices.Suitable)) return false;
-                if (!commit) return true;
-                blank = InscribedDevices.PrepareSupply(owner, false);
-                if (blank.IsNull) return false;
-            }
+            var blank = Select(owner, commit, out bool ready);
+            if (blank.IsNull) return false;
             if (!commit) return true;
+            if (!ready)
+            {
+                note.Next = note.Days + 3;
+                ResultArt.Show(cue, actor);
+                return true;
+            }
             note.Target = actor.id;
             note.Batch = blank.GetComponent<MaterialLot>().Batch;
             note.Due = note.Days + Workload.Days(actor, blank.GetComponent<ItemLevel>(), 0, true, 0);
@@ -97,8 +136,8 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
             ResultArt.Show(cue, actor);
             return true;
         }
-        var stock = InscribedDevices.Stock(owner);
-        if (stock.IsNull || stock.GetComponent<MaterialLot>().Batch != note.Batch)
+        var stock = Select(owner, false, out bool finished);
+        if (!finished || stock.IsNull || stock.GetComponent<MaterialLot>().Batch != note.Batch)
         {
             if (commit) { note.Clear(); note.Missed++; }
             return false;
@@ -157,14 +196,18 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
         int power = 1 + Math.Min(book.Depth, rank);
         float cost = repair ? 3 : 6;
         if (owner.GetCultisys<Xian>().wakan < cost) return false;
-        if (repair && !owner.GetItems().Any(InscribedDevices.Suitable)) return false;
+        if (repair)
+        {
+            if (Select(owner, false, out bool ready).IsNull) return false;
+            if (!ready && stockRule != null) return !commit || Prepare(owner, note);
+        }
         if (!commit) return repair || use(owner, item, power, false) > 0;
         using var pay = WakanResourceService.BeginAbility(owner, cost);
         if (pay == null) return false;
         if (repair)
         {
-            var stock = InscribedDevices.PrepareSupply(owner, false);
-            if (stock.IsNull) return false;
+            var stock = Select(owner, true, out bool complete);
+            if (!complete || stock.IsNull) return false;
             if (broken)
             {
                 InscribedDevices.Recall(item);
@@ -235,6 +278,20 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
         return gain;
     }
 
+    /// <summary>只有实际装备、未外放的护身法器可织入护命线。随同一件实物交接。</summary>
+    private static bool Worn(ActorExtend owner, Entity item) => item.HasComponent<Artifact>() &&
+        owner.IsArtifactEquipped(item) && !item.HasComponent<ArtifactDeployment>() &&
+        !item.HasComponent<ArtifactIndependentMotion>() && Free(item);
+
+    internal static float Stitch(ActorExtend owner, Entity item, int strength, bool commit)
+    {
+        if (!Worn(owner, item)) return 0;
+        ref var book = ref item.GetComponent<Heirloom>();
+        float actual = Math.Min(48 - book.Guard, 3 + strength);
+        if (commit && actual > 0) book.Guard += actual;
+        return actual;
+    }
+
     private static bool Close(ActorExtend owner, Entity item) =>
         item.TryGetComponent(out InscribedDevice d) && d.Owner == owner.Base.id && d.Mobile && !d.Broken(0) &&
         InscribedDevices.Carrier(item, d.Carrier) is { } body && body.isAlive() &&
@@ -243,11 +300,11 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
     internal static void Intercept(ActorExtend owner, BaseSimObject source, ElementComposition composition, AttackType kind, ref float damage)
     {
         if (damage < 2 || DamageResolutionContext.IsReaction || kind is AttackType.Divine or AttackType.Age or AttackType.Metamorphosis ||
-            !owner.TryGetComponent(out CultivationPracticeState page) || page.Arts == null ||
-            ModClass.I.SubWorldManager.IsAway(owner.Base)) return;
+            !owner.TryGetComponent(out CultivationPracticeState page) || page.Arts == null) return;
         foreach (var item in owner.GetItems())
         {
-            if (!item.TryGetComponent(out Heirloom record) || record.Guard < 1 || !Close(owner, item)) continue;
+            if (!item.TryGetComponent(out Heirloom record) || record.Guard < 1 ||
+                !(Worn(owner, item) || !ModClass.I.SubWorldManager.IsAway(owner.Base) && Close(owner, item))) continue;
             float stop = Math.Min(record.Guard, (float)Math.Floor(damage * .5f));
             item.GetComponent<Heirloom>().Guard -= stop;
             damage -= stop;

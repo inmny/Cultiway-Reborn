@@ -27,6 +27,10 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Hearth = new("揭甑",1.6f,Iron,SteamBowl,Rising),
+        Pour = new("倾盏",1.8f,Sun,Flask,Streamers),
+        Weft = new("引梭",1.5f,Orchid,Shuttle,Thread),
+        Feast = new("分甘",1.36f,Sun,Thread,RisingDrops),
         Sprout = new("春息",1.6f,Venom,Thread,Leaves),
         YieldFruit = new("分果",1.3f,Sun,Leaves,Rising),
         Answer = new("应鸣",1.52f,Paper,Thread,Pulse),

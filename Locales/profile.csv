@@ -754,3 +754,35 @@ Cultiway.Grove.Root,{0} · 花候 {1}/7 · 分株 {2} · 托出 {3} · 接手 {4
 Cultiway.Grove.Meet,初遇 {0} · 须再见同一只，启灵后方能结契,Met {0} · Seek the same beast again
 Cultiway.Grove.Wild,寻六步内可启灵的无主走兽，不能抢夺牧场与他人所养。,Seek an unclaimed beast within six tiles.
 Cultiway.Grove.Pet,{0} · 受护 {1} · 妖力 {2:0.#} · 稳固 {3:0.#} · 托出 {4} · 接手 {5},{0} · Care {1} · Power {2:0.#} · Stability {3:0.#} · Given {4} · Received {5}
+trait_Cultiway.HearthHeart,烟火心,Hearth calling
+trait_Cultiway.HearthHeart_info,知一碗饭能救人性命。循炊烟与草木，可悟《五味养生经》。,Follow the hearth to learn the Five Flavors.
+trait_Cultiway.MaltHeart,曲蘖心,Cellar calling
+trait_Cultiway.MaltHeart_info,借山泉入曲，以岁月为师，可悟《浮生一瓮诀》。,Learn the way of aging wine.
+trait_Cultiway.SilkHeart,织云心,Weaver calling
+trait_Cultiway.SilkHeart_info,经线牵月，纬线引云，可悟《天孙织霞篇》。,Learn to weave moonlight and cloud.
+trait_Cultiway.SharedTable,愿同席,Share the table
+trait_Cultiway.SharedTable_info,愿自费备膳酿酒，也愿与近处友人同食或承接一锅一坛。料尽即止。,Use personal supplies to cook or brew. Receive food and share it with friends nearby.
+Cultiway.HearthWay,人间烟火,The mortal hearth
+Cultiway.HearthWay.Primer,五味养生经,Five Flavors of Life
+Cultiway.HearthWay.Info,一批整果配一份随身麦或一批整莲。灵膳可充饥养伤、微补真气，揭盖后最多留十二日。,Combine fruit and wheat or lotus. A meal feeds and heals. Keep up to twelve days after opening.
+Cultiway.HearthWay.Progress,掌火 {0:0.#} 日 · 备料 {1} · 成膳 {2} · 分食 {3} · 待客 {4} · 失味 {5},Days {0:0.#} · Started {1} · Meals {2} · Served {3} · Guests {4} · Lost {5}
+Cultiway.HearthWay.Dish,春山玉露羹,Spring jade broth
+Cultiway.HearthWay.Need,待整果与麦或莲 · 实饱 {0:0.#} · 愈伤 {1:0.#} · 上回补气 {2:0.#},Fruit and wheat or lotus · Fed {0:0.#} · Healed {1:0.#} · Last qi {2:0.#}
+Cultiway.VintageWay,岁月入瓮,A vintage of years
+Cultiway.VintageWay.Primer,浮生一瓮诀,A Life in a Jar
+Cultiway.VintageWay.Info,整果和随身石料封坛。新酒只得四分之一酒力，封满一年方自动开，三年味足。启封不再陈化。,Use fruit and stone. Young wine gives a quarter potency. Ages up to three years while sealed.
+Cultiway.VintageWay.Progress,候曲 {0:0.#} 日 · 备料 {1} · 封坛 {2} · 斟饮 {3} · 待客 {4} · 失味 {5},Days {0:0.#} · Started {1} · Sealed {2} · Poured {3} · Guests {4} · Lost {5}
+Cultiway.VintageWay.Dish,松风宿月酿,Moon over Pine
+Cultiway.VintageWay.Need,待整果与石料 · 上盏补气 {2:0.#},Fruit and stone · Last qi {2:0.#}
+Cultiway.Table.Work,原料已选 · 尚须实练 {0:0.#} 日,Ingredients selected · {0:0.#} practice days left
+Cultiway.Table.Stock,{0} · {1}制 · {2} · 余 {3}/{4} · 封存 {5:0.#} 日 · 传 {6} · 还可存 {7:0.#} 日,{0} by {1} · {2} · {3}/{4} · Sealed {5:0.#} days · Passed {6} · Keeps {7:0.#} days
+Cultiway.Table.Lost,已败待弃,Spoiled
+Cultiway.Table.Open,已启封,Open
+Cultiway.Table.Wait,尚在窖中,Aging
+Cultiway.Table.Ready,正堪享用,Ready
+Cultiway.LoomWay,经纬织霞,Weaving dusk
+Cultiway.LoomWay.Primer,天孙织霞篇,Weaving the Sunset
+Cultiway.LoomWay.Info,自纤维抽丝、织布、裁衣。真穿在身才可引气入纹、消线挡伤。纹尽须用布修补。,Spin fiber and weave cloth for a robe. Wear to store protection or intercept damage. Mend with cloth.
+Cultiway.LoomWay.Progress,引梭 {0:0.#} 日 · 裁布 {1} · 成衣 {2} · 织纹 {3} · 补缀 {4} · 失料 {5},Days {0:0.#} · Cut {1} · Robes {2} · Woven {3} · Mended {4} · Lost {5}
+Cultiway.LoomWay.Piece,织霞法衣 · {0} · 护命线 {1:0.#},Cloud vestment · {0} · Protection {1:0.#}
+Cultiway.LoomWay.Need,待纤维、丝线或布匹，带匠心可自行引梭。,Need fiber or thread or cloth. An artisan will work automatically.

@@ -302,6 +302,11 @@ public partial class Cultisyses
                 ae.Base.addTrait(nature < 33 ? ActorTraits.SeedHeart.id : ActorTraits.BeastHeart.id);
                 ae.Base.addTrait(ActorTraits.Nurture.id);
             }
+            else if (nature < 42)
+            {
+                ae.Base.addTrait((nature < 38 ? ActorTraits.HearthHeart : nature < 40 ? ActorTraits.MaltHeart : ActorTraits.SilkHeart).id);
+                ae.Base.addTrait((nature < 40 ? ActorTraits.SharedTable : ActorTraits.Artisan).id);
+            }
         }
         if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)
         {

@@ -33,6 +33,12 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     /// <summary>寻种、听兽与愿意亲自用气护养。</summary>
     public static ActorTrait SeedHeart { get; private set; }
     public static ActorTrait BeastHeart { get; private set; }
+    /// <summary>灶上、窖中与机杼间的入道意愿。</summary>
+    public static ActorTrait HearthHeart { get; private set; }
+    public static ActorTrait MaltHeart { get; private set; }
+    public static ActorTrait SilkHeart { get; private set; }
+    /// <summary>愿取用自己的食材，也愿与友人分食。</summary>
+    public static ActorTrait SharedTable { get; private set; }
     public static ActorTrait Nurture { get; private set; }
     public static ActorTrait Artisan { get; private set; }
     public static ActorTrait Almoner { get; private set; }
@@ -63,7 +69,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

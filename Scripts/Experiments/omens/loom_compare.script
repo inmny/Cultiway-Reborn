@@ -1,0 +1,79 @@
+// 三次重读同一存档。元婴师徒同处一席，先做、再用、再传给后辈。只给酒坛增加明确标注的窖藏日历。
+var pupil=Human(Here(1,0),0,"后辈");
+var pupilId=pupil.Base.id;
+map.units.checkContainer();await Frames(12);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+for(int j=0;j<3;j++){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();pupil=map.units.get(pupilId).GetExtend();
+ Ready(e,j,-2);Ready(pupil,j,1);
+ pupil.Base.setName("小满");
+ pupil.Base.addTrait(j==2?handyTag:shareTag);
+ var input=Supply(e,j,true);
+ string source=input.GetComponent<MaterialLot>().Batch;
+ string label=new[]{"meal","wine","robe"}[j];
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x,ground.y+1.35f);viewSize=5.15f;
+ Show(true);
+ float gain=0,used=0;
+ int healed=0;
+ string origin="";
+ try{
+  for(int k=0;k<22;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<340;i++){
+   if(j==2&&(i==14||i==50)){Charge(e);Check(Perform(e),"纺织 "+i);}
+   if(i==85){Charge(e);Check(Perform(e),"选料 "+j);}
+   if(i==124){
+    Charge(e);Check(Perform(e)&&!Product(e).IsNull&&input.IsNull,"交付 "+j+" "+Details(e,j));
+    origin=j==2?Cloth(e).Origin:Food(e).Batch;
+    if(j!=2)Check(origin==source&&who.inventory.getResource(j==0?"wheat":"stone")==0,"原料或辅料没有扣除");
+   }
+   if(i==164){
+    Charge(e);
+    if(j==1){
+     Check(!Perform(e),"自动抢饮新酒");
+     Step(1081*WorldCalendar.DaySeconds);
+     Charge(e);
+    }
+    if(j==0)pupil.Base.setHealth(pupil.Base.getMaxHealth()-70);
+    pupil.GetCultisys<Xian>().wakan=0;
+    var hp=pupil.Base.getHealth();
+    Check(Perform(e),"首用 "+j+" "+Details(e,j));
+    healed=pupil.Base.getHealth()-hp;
+    gain=pupil.GetCultisys<Xian>().wakan;
+    if(j!=2)Check(Food(e).Left==3&&Food(e).LastGuest==pupilId&&!Taste(e),"分食或重复扣份 "+Details(e,j));
+    else Check(Cloth(e).Guard>0&&e.IsArtifactEquipped(Product(e)),"未着衣");
+   }
+   if(i==222){
+    Check(Hand(e)&&!Hand(e)&&Product(e).IsNull,"未传或多传 "+j);
+    if(j==2)Check(Cloth(pupil).Origin==origin&&pupil.IsArtifactEquipped(Product(pupil)),"未穿原衣");
+    else Check(Food(pupil).Left==3&&Food(pupil).Batch==origin&&Food(pupil).Open,"余量或开封时刻改变");
+   }
+   if(i==266){
+    if(j==2){
+     var prev=Cloth(pupil).Guard;
+     var iron=ElementComposition.Static.Iron;
+     pupil.GetHit(160f,ref iron,who,AttackType.Weapon,ignore_damage_reduction:true);
+     used=prev-Cloth(pupil).Guard;
+     Check(used>0,"实伤未扣线 "+Details(pupil,j));
+    }else{
+     pupil.GetCultisys<Xian>().wakan=0;
+     Check(Taste(pupil)&&Food(pupil).Left==2,"后辈未取原份 "+Details(pupil,j));
+    }
+   }
+   Step(.008);FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var holder=i<222?e:pupil;var bowl=Food(holder);var silk=Cloth(holder);var memo=Diary(e,j);
+   log.WriteLine($"{i}\t{memo.Begun}\t{memo.Completed}\t{memo.Reviewed}\t{memo.Effective}\t{bowl.Left}\t{silk.Guard}\t{gain:F2}\t{healed}\t{used}\t{holder.Base.id}\t{origin}\t{FormOf(holder)}\t{(bowl.Open?1:0)}\t{silk.Passed+bowl.Passed}\t{(Product(holder).IsNull?"":Product(holder).Name.value)}");
+  }
+ }finally{Show(false);}
+ var saved=await Save();await Load(saved);
+ var next=map.units.get(pupilId).GetExtend();
+ Check(Product(map.units.get(id).GetExtend()).IsNull,"旧主读回又有一件");
+ Check(j==2?Cloth(next).Origin==origin&&Cloth(next).Passed==1:Food(next).Batch==origin&&Food(next).Passed==1&&Food(next).Left==2,"读档错批或丢份 "+Details(next,j));
+ results.Add(new{j,gain,healed,source,origin,used,after=Details(next,j)});
+}
+return new{dir,folder,results};

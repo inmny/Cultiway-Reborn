@@ -1,0 +1,33 @@
+// 同一坛酒分三次读档。只改变启封前经过的当地日数，强制品尝，开封后第三日再饮，六十一日后查余酒。
+Ready(e,1);Supply(e,1,true);Make(e,1);
+string origin=Food(e).Batch;
+map.units.checkContainer();await Frames(10);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"ages-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+foreach(int days in new[]{0,360,1080}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();
+ Check(Food(e).Batch==origin&&!Food(e).Open,"未读回同坛");
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x+.5f,ground.y+1.38f);viewSize=4.7f;
+ Show(true);
+ try{
+  for(int k=0;k<18;k++){FrameAt(aim,viewSize);await Frames();}
+  Step(days*WorldCalendar.DaySeconds);
+  e.GetCultisys<Xian>().wakan=0;
+  float first=0,second=0;
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,days+".tsv")){AutoFlush=true};
+  for(int i=0;i<232;i++){
+   if(i==42){Check(Taste(e),"未饮");first=e.GetCultisys<Xian>().wakan;Check(!Taste(e),"重入");}
+   if(i==117){Step(3*WorldCalendar.DaySeconds);Check(Taste(e)&&Food(e).Left==2,"二饮");second=e.GetCultisys<Xian>().wakan-first;Check(Math.Abs(second-first)<.001,"续陈");}
+   if(i==191){Step(61*WorldCalendar.DaySeconds);Check(Taste(e)&&Product(e).IsNull&&Diary(e,1).Reviewed==2,"败酒再用");}
+   Step(.008);
+   FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,days+"-"+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{origin}\t{days}\t{first:F2}\t{second:F2}\t{e.GetCultisys<Xian>().wakan:F2}\t{Food(e).Left}\t{Diary(e,1).Missed}");
+  }
+  results.Add(new{days,first,second});
+ }finally{Show(false);}
+}
+return new{dir,folder,origin,results};

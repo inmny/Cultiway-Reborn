@@ -1,0 +1,63 @@
+// 未开坛前携酒入洞。两界独立时钟，回到同一处后交接原坛，再跨档出洞。
+var peer=Human(Here(-1,0),0,"后辈");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+Ready(e,1);Ready(peer,1,-1);
+peer.Base.addTrait(shareTag);
+Supply(e,1);Make(e,1);
+var original=Food(e).Batch;
+var before=Diary(e,1).Days;
+double Age(ActorExtend p)=>WorldCalendar.DayAt((double)Call(manager,"TimeOf",p.Base))-Food(p).Made;
+double age0=Age(e);
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+await Frames(8);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+var age1=Age(e);
+Check(Diary(e,1).Days>before&&age1>age0&&!Hand(e,false),"时钟或隔界失败");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(!Hand(e)&&fast>normal&&off==0,"异界传酒");
+Check((bool)Call(manager,"TryLeave",friend),"无退路");Enter(peer.Base,0);
+Speed(0,0);Step(50);
+Check(!Hand(e)&&!Taste(e)&&Math.Abs(Age(e)-age1)<.001,"停钟变味");
+Speed(0,1);
+Check(Hand(e)&&Product(e).IsNull&&Food(peer).Batch==original&&Math.Abs(Age(peer)-age1)<.001,"同界转手失败");
+Speed(0,0);var portal=(long)Read(rooms[0],"InstanceId");
+var frozen=await Save();await Load(frozen);
+e=map.units.get(id).GetExtend();peer=map.units.get(friend).GetExtend();
+rooms[0]=Call(manager,"Get",portal);clocks[0]=Read(rooms[0],"Clock");
+Check(!Taste(peer)&&Food(peer).Passed==1&&Math.Abs(Age(peer)-age1)<.001,"读档酒龄不符 "+Age(peer)+" vs "+age1);
+Speed(0,1);
+Check((bool)Call(manager,"TryLeave",friend)&&(bool)Call(manager,"TryLeave",id),"出界失败");
+double age2=Age(peer);
+Check(Math.Abs(age2-age1)<.001,"出界跳年 "+age2);
+Step(365*WorldCalendar.DaySeconds);
+peer.GetCultisys<Xian>().wakan=0;
+Check(Taste(peer)&&Diary(peer,1).Last>0,"未能饮用");
+return new{fast,normal,off,original,frozen,age0,age1,age2,gain=Diary(peer,1).Last};

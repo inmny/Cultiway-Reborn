@@ -23,6 +23,7 @@ public sealed class BehInquiry : BehaviourActionActor
     internal static readonly BehInquiry Amend = new(SchoolPractice.Amend);
     internal static readonly BehInquiry Turn = new(SchoolPractice.Turn);
     internal static readonly BehInquiry PractiseArt = new(ArtCourse.Act);
+    internal static readonly BehInquiry Taste = new(TableArt.Taste);
     internal static readonly BehInquiry Bequeath = new(ArtCourse.Pass);
     private readonly Func<ActorExtend,bool,bool> attempt;
     private BehInquiry(Func<ActorExtend,bool,bool> attempt) => this.attempt=attempt;
