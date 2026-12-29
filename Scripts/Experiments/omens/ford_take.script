@@ -1,0 +1,13 @@
+// 待蜉蝣抵达，采莲客与幼苗只能出现其一。
+var collector=Human(Here(2),1,"采莲客");Hold(collector.Base);
+var start=Now();var note=Ascend();int oldRate=Time.captureFramerate;
+Config.paused=false;Time.captureFramerate=30;
+try{
+ await Game.WaitUntil(()=>Now()-start>=7,1200);
+ Check(Ferries().Count==1,"渡口缺失");
+ var site=Ferries()[0];
+ int items=collector.GetItems().Count(e=>e.TryGetComponent(out MaterialLot lot)&&lot.Part=="lotus.bloom");
+ bool taken=(long)Read(site,"Recipient")==collector.Base.id;
+ Check(taken&&items==1&&(long)Read(site,"Seedling")==0,"夺种未唯一交付");
+ return new{note,items,taken};
+}finally{Config.paused=true;Time.captureFramerate=oldRate;Config.ui_main_hidden=false;}

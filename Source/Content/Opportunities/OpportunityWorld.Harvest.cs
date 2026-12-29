@@ -29,6 +29,8 @@ internal sealed partial class OpportunityWorld
         public Prize Kind;
         public float Stored;
         public bool Ripe;
+        /// <summary>已经成熟的在途实物保留原来批号，不从地表重复取得灵气。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string SeedRecipe, SourceBatch;
         public Dictionary<long, int> Helpers = new();
         /// <summary>一个成熟期内只试一次远处辨认。近身者仍能看到实物。</summary>
         public HashSet<long> Witnesses = new(), Hidden = new();
@@ -302,6 +304,14 @@ internal sealed partial class OpportunityWorld
             Evolution.Gathered++;
             return true;
         }
+        if (f.SeedRecipe != null)
+        {
+            if (CrossingPlan.Find(f.SeedRecipe) is not { } recipe) return false;
+            GiveSeed(actor, recipe, f.SourceBatch);
+            f.Left = 0;
+            Evolution.Gathered++;
+            return true;
+        }
         var form = f.Form;
         var shape = form.Ore ? ItemShapes.Crystal : f.Kind == Prize.Fruit ? ItemShapes.Fruit : ItemShapes.Liquid;
         var lot = MaterialFacts.Harvest(shape, $"{MapBox.current_world_seed_id}/sky/{f.Id}/{f.Left}", f.Part);
@@ -441,7 +451,7 @@ internal sealed partial class OpportunityWorld
         ResolveFields(now);
         foreach (var f in Finds)
         {
-            if (f.Left <= 0 || f.Next > now || f.Stored < f.Need * .7f) continue;
+            if (f.Left <= 0 || f.Next > now || !f.Ripe && f.Stored < f.Need * .7f) continue;
             f.Next = now + 8;
             seekers.Clear();
 

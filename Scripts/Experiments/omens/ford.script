@@ -1,0 +1,54 @@
+// 行人真实寻路。桥上存档，读取后只许同一只使者完成一份交付。
+var visual=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["BREAKTHROUGH_VISUAL_ENABLED"];
+var enabled=visual.BoolVal;
+var savedRate=Time.captureFramerate;
+try{
+ visual.SetValue(false);
+ bool shown=visual.BoolVal;
+ var note=Ascend();
+ var resultLog=new List<string>();
+ bool Visible()=>Ferries().Count>0;
+ bool IsLeaf(int i)=>Here(i).Type==TopTileTypes.LotusLeaf;
+ Check(Signs().Count>0,"结丹未形成地点异象 "+note);
+ var before=Now();
+ var traveler=map.units.createNewUnit("human",Here(-5),pAdultAge:true,pSpawnWithItems:false);map.units.checkContainer();
+ long walker=traveler.id; Hold(traveler);
+ Time.captureFramerate=30;
+ string file="";long carry=0;int loaded=0;
+ bool carried=false,arrived=false,planted=false,walked=false;long plant=0;
+ Config.paused=false;
+ await Game.WaitUntil(()=>Visible()||Now()-before>5,600);
+ Check(Visible(),"没有合法渡口");
+ var c=Ferries()[0];
+ await Game.WaitUntil(()=>IsLeaf(1)||Now()-before>6,600);
+ var target=Here(5);
+ Cultiway.Content.Combat.CombatStatusEffects.RemoveStatus(traveler,quiet);traveler.goTo(target);
+ await Game.WaitUntil(()=>((long)Read(c,"Messenger")>0&&map.units.get((long)Read(c,"Messenger"))?.current_position.x>=69)||Now()-before>7,600);
+ Config.paused=true;carry=(long)Read(c,"Messenger");carried=carry>0&&map.units.get(carry)?.isAlive()==true;
+ resultLog.Add("before "+Now()+" "+map.units.get(carry)?.current_position+" "+traveler.current_position);
+ file=await Save();await Load(file);
+ Config.paused=true;FrameAt(view,zoom);await Frames(6);
+ Check(Visible(),"读档丢失渡口");
+ c=Ferries()[0];loaded=Enumerable.Range(-1,3).Count(IsLeaf);
+ traveler=map.units.get(walker);
+ resultLog.Add("after "+Now()+" "+map.units.get(carry)?.current_position+" "+traveler?.current_position);
+ bool same=(long)Read(c,"Messenger")==carry&&map.units.get(carry)?.isAlive()==true;
+ if(traveler!=null){traveler.goTo(Here(5));}
+ Config.paused=false;double start=Now();
+ for(int i=0;i<1000&&Now()-start<14;i++){
+  await Frames();
+  if(map.units.get(carry)?.current_tile?.x>=71)arrived=true;
+  if(!walked&&traveler!=null&&traveler.current_position.x>=73){walked=true;Hold(traveler);}
+  if(!walked&&i%10==0&&traveler!=null&&!traveler.is_moving){traveler.goTo(Here(5));resultLog.Add("walk "+traveler.current_position); }
+  if((bool)Read(c,"Planted"))planted=true;
+  if(!Visible())break;
+ }
+ plant=(long)Read(c,"Seedling");
+ bool liveSeed=plant!=0&&map.units.get(plant)?.asset==Actors.Plant;
+ double age=Now()-(double)Read(c,"Born");
+ bool retired=!Visible()&&Enumerable.Range(-1,3).All(i=>Here(i).Type==TileLibrary.shallow_waters);
+ resultLog.Add("退场 "+age+" "+string.Join(" / ",Enumerable.Range(-1,3).Select(i=>Here(i).main_type.id+"."+Here(i).top_type?.id+"."+Here(i).building?.asset?.id)));
+ resultLog.Add("校验 "+string.Join("/",new object[]{shown,carried,same,loaded,planted,liveSeed,walked,retired,Read(c,"Closed"),Read(c,"Placed"),Read(c,"Delivered"),Read(c,"Recipient")}));
+ Check(!shown&&carried&&same&&loaded==3&&planted&&liveSeed&&walked&&retired,string.Join(" / ",resultLog));
+ return new{note,shown,carried,same,loaded,carry,arrived,planted,plant,liveSeed,age,walked,retired,resultLog};
+}finally{Config.paused=true;Time.captureFramerate=savedRate;Config.ui_main_hidden=false;visual.SetValue(enabled);}

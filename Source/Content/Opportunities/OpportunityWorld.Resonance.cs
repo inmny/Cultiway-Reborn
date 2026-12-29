@@ -60,7 +60,9 @@ internal sealed partial class OpportunityWorld
             change.ToLevel >= 3 ? Icon.Portrait : actor.HasComponent<Jindan>() ? Icon.Pearl : Icon.Flower;
         int tier = style == 2 ? 1 + change.ToLevel / 2 : change.ToLevel;
         var sign = Current.Witness(actor, Change.Rise, form, tier, style, default);
-        if (sign != null) sign.Source.SystemId = change.Cultisys.id;
+        if (sign == null) return;
+        sign.Source.SystemId = change.Cultisys.id;
+        sign.Settlement = CrossingPlan.Select(actor, change.Cultisys);
     }
 
     /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
@@ -285,6 +287,7 @@ internal sealed partial class OpportunityWorld
             if (double.IsFinite(clock)) AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
+        AdvanceCrossings(now);
         var month = FortuneWorld.Current.Month;
         if (month == SignMonth) return;
         SignMonth = month;

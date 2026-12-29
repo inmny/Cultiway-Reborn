@@ -10,6 +10,10 @@ namespace Cultiway.Content.Systems.Render;
 
 internal sealed partial class RealmDisplayRenderSystem
 {
+    /// <summary>连续入镜的主修由常驻画层演进，旧短效只保留脚印和余势。</summary>
+    internal static bool Carries(long owner, string system) =>
+        Presence.previous.TryGetValue(owner, out var t) && t.Space == 0 && t.SystemId == system;
+
     /// <summary>一次真实行功只唤起已在近景的人物。没有画面时不需要补播。</summary>
     internal static bool Exert(Actor actor)
     {

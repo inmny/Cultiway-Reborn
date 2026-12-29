@@ -1,0 +1,35 @@
+// 预置元婴九重与护生条件，渡劫时补血。关掉突破显示，经过真实煞风劫再试渡。
+var visual=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["BREAKTHROUGH_VISUAL_ENABLED"];
+var enabled=visual.BoolVal;
+int rate=Time.captureFramerate;
+try{
+ visual.SetValue(false);
+ Cultisyses.Xian.GrantToRealm(pilgrim,3);
+ for(int j=0;j<9;j++)Cultisyses.Xian.GrantNextMinor(pilgrim);
+ Check(pilgrim.GetComponent<Yuanying>().stage==9&&Ferries().Count==0,"授予出现渡口或未至九重");
+ who.addTrait("super_health");who.setStatsDirty();who.updateStats();who.setHealth(who.getMaxHealth());
+ pilgrim.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
+ var start=Cultisyses.Xian.TryAdvanceNaturally(pilgrim);
+ var wind=T("BalefulWindTribulationSkillService");
+ bool Running()=>(bool)wind.GetMethod("IsInProgress",F).Invoke(null,new object[]{pilgrim});
+ Check(Running(),"未开劫 "+start.Code+"/"+start.Reason);
+ double since=Now();
+ Time.captureFramerate=30;Config.paused=false;
+ int healed=0;
+ while(Running()&&who.isAlive()&&Now()-since<45){
+  if(who.getHealth()<who.getMaxHealth()){healed++;who.setHealth(who.getMaxHealth());}
+  await Frames();
+ }
+ double duration=Now()-since;
+ if(who.isAlive()&&!Running()&&Cultisyses.Xian.GetCurrentLevel(pilgrim)==3){
+  pilgrim.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
+  Cultisyses.Xian.TryAdvanceNaturally(pilgrim);
+ }
+ int level=Cultisyses.Xian.GetCurrentLevel(pilgrim);
+ int signs=Signs().Count;
+ await Game.WaitUntil(()=>Ferries().Count>0||Now()-since>duration+7,1000);
+ object site=Ferries().Count==0?null:Ferries()[0];
+ await Game.WaitUntil(()=>site==null||Ferries().Count==0||Now()-since>duration+24,1800);
+ Check(level==4&&!visual.BoolVal&&site!=null&&(long)Read(site,"Seedling")>0&&Ferries().Count==0,"化神渡口未完成");
+ return new{duration,healed,level,signs,shown=visual.BoolVal,active=site!=null,paid=site==null?null:Read(site,"Paid"),seed=site==null?null:Read(site,"Seedling"),remaining=Ferries().Count};
+}finally{Config.paused=true;Time.captureFramerate=rate;visual.SetValue(enabled);Config.ui_main_hidden=false;}

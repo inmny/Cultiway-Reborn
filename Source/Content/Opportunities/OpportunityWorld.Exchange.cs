@@ -132,7 +132,7 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>沿有限落点从当地游离灵气取用。灵脉只提高导通量，不再额外扣一次脉库存。</summary>
-    private static void Distribute(Sign sign, Exchange log)
+    private void Distribute(Sign sign, Exchange log)
     {
         if (!WorldInfluence.Allows(WorldImpact.Energy) || !WorldWakanService.IsInitialized) return;
         var src = sign.Source;
@@ -246,6 +246,8 @@ internal sealed partial class OpportunityWorld
                 left -= amount;
             }
         }
+        // 原有受益者分完以后，只有真正建成的支座才占用待归还的余量。
+        if (sign.Settlement != null) left -= Establish(sign, left);
         log.Given = log.Draw - left;
         foreach (var parcel in supply)
         {

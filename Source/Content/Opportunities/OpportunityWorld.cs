@@ -67,7 +67,7 @@ internal sealed partial class OpportunityWorld
             if (source != null && source.isActor() && lost > 0)
                 Current.SurfaceHit(source.a, victim.Base, (int)lost);
         };
-        saves.WorldRestored += () => { Current.RestoreLifetimes(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;
@@ -77,6 +77,7 @@ internal sealed partial class OpportunityWorld
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
             _ => Current, (_, value) => Current = value, value =>
             {
+                value.ValidateCrossings();
                 value.IndexLinks();
                 value.ValidateSchools();
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&

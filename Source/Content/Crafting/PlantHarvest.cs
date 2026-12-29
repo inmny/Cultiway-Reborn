@@ -144,8 +144,13 @@ internal static class PlantHarvest
     }
 
     /// <summary>人工留种和自然传播共用出生入口。</summary>
-    private static bool Seed(WorldTile bed, string part, string parent, NaturalForm mother)
+    private static bool Seed(WorldTile bed, string part, string parent, NaturalForm mother) =>
+        TrySeed(bed, part, parent, mother, out _);
+
+    /// <summary>出生成功才交还植株编号。运种和手工播种使用相同的间距与继承规则。</summary>
+    internal static bool TrySeed(WorldTile bed, string part, string parent, NaturalForm mother, out long planted)
     {
+        planted = 0;
         if (bed == null || !bed.main_type.ground || bed.Type.block || bed.building != null) return false;
         foreach (var nearby in Finder.getUnitsFromChunk(bed, 1, 2))
             if (nearby.isAlive() && nearby.asset == Actors.Plant) return false;
@@ -169,6 +174,7 @@ internal static class PlantHarvest
             seedling.data.set(NaturalForm.Key, 0);
             seedling.data.set(Variety, part);
         }
+        planted = seedling.id;
         seedling.data.set(Parent, parent);
         seedling.data.set(Bloom, 0f);
         return true;

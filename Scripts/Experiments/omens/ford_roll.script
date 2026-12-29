@@ -1,0 +1,39 @@
+// 守岸修士已入城册时不得隔空领种。交还后保留原编号，不能再补发。
+var chief=Human(ground,4,"渡头里正").Base;
+var kingdom=map.kingdoms.makeNewCivKingdom(chief);
+chief.setCulture(map.cultures.newCulture(chief,true));chief.joinLanguage(map.languages.newLanguage(chief,true));
+kingdom.setUnitMetas(chief);map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(chief,ground.zone);chief.joinCity(city);kingdom.setCapital(city);
+var resident=Human(Here(2),1,"归籍客").Base;
+resident.joinKingdom(kingdom);resident.setCulture(chief.culture);resident.joinLanguage(chief.language);resident.joinCity(city);
+map.cities.checkLists();map.kingdoms.checkLists();
+long id=resident.id;
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",resident.asset.id);Put(row,"Subspecies",resident.subspecies.id);
+Put(row,"Year",WorldCalendar.Year(Now())-resident.getAge());Put(row,"Adult",16);Put(row,"Lifespan",120);
+var ledger=Roll("Local",city);
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{Now()});
+Check((bool)Roll("ReturnResident",resident,city,ledger,row,month),"守岸者未入册");
+map.units.checkContainer();Roll("Store",city,ledger);
+int rate=Time.captureFramerate;
+try{
+ var note=Ascend();
+ double since=Now();
+ Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>Now()-since>7,1000);
+ Config.paused=true;
+ var site=Ferries()[0];
+ long seed=(long)Read(site,"Seedling");
+ Check(seed>0&&(long)Read(site,"Recipient")==0&&!Tracks().Contains(id),"托管者仍参与截种");
+ var returned=Cultiway.Content.Autonomy.People.Activate(id);
+ Check(returned?.id==id,"未能交还守岸者");
+ var (initial,slots,nested,counts)=ComparePopulation(city,returned,ground.tile_id);
+ Config.paused=false;
+ await Game.WaitUntil(()=>Now()-since>16,1200);
+ int items=returned.GetExtend().GetItems().Count(e=>e.TryGetComponent(out MaterialLot l)&&l.Part=="lotus.bloom");
+ bool clean=Ferries().Count==0;
+ Check(clean&&items==0&&(long)Read(site,"Seedling")==seed&&map.units.get(seed)?.asset==Actors.Plant,"交还后重复交付或丢失灵植");
+ return new{note,id,seed,items,clean,initial,slots,nested,counts};
+}finally{Config.paused=true;Time.captureFramerate=rate;Config.ui_main_hidden=false;}

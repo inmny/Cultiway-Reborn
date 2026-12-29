@@ -537,6 +537,23 @@ done
 
 回收前导出实测结果、截图与构建记录。日常补测只重跑受影响的用例。
 
+## 血莲渡口
+
+在独立游戏内运行 `python3 Scripts/Experiments/omens/verify.py ford "$DEV_WORKDIR/ink"`。替换 `ford` 可分别执行下表场景。[共同准备](omens/ford_stage.inc)布置三格浅滩、野岸、可用灵气和血道功法。预置筑基，补足灵气后请求自然结丹。脚本不生成桥面、莲台、蜉蝣或莲实。
+
+| 场景 | 经过和核对项 |
+|---|---|
+| [ford](omens/ford.script) | 关闭突破显示，蜉蝣在桥上时存读。核对三格通行面、原使者、行人上岸、存活的幼苗和浅水复原。读取后重新发出步行请求 |
+| [ford_worlds](omens/ford_worlds.script) | 两个洞天实际入界后结丹，脚本分别步进四倍速和暂停的当地时钟。主图单独开渡，第一格改高地、第二格剥叶。退出后只恢复第二格 |
+| [ford_roll](omens/ford_roll.script) | 在岸边将仙修收入城册，确认蜉蝣仍能播种。交还原修士后在渡口仍存续时跑修行工作池和分段人口对照，检查灵植、库存和撤离 |
+| [ford_take](omens/ford_take.script) | 另一位仙修守在东岸，只得到一份莲实，原地无苗 |
+| [ford_retreat](omens/ford_retreat.script) | 行人走到桥中，脚本拆台并让行人停步，离开后才撤桥 |
+| [ford_drop](omens/ford_drop.script) | 脚本让蜉蝣死亡。读档后同一批次只有一份可采实物 |
+| [ford_wind](omens/ford_wind.script) | 预置元婴九重、额外生命和渡劫补血。关突破显示，核对正式煞风劫、化神、立台、播种与退出 |
+| [ford_reel](omens/ford_reel.script) | 同一存档三次读入，固定镜头与游戏时间，依次放行、首叶拆台、修士截种。输出目录内 `crossings.json` 记录时间、实物编号、经过的格子与镜头偏差。原帧依各目录 `record.json` 的世界时间对齐 |
+
+共用 `moving_batch`、`ink_stress` 核对串并行绘制、近远切换和同屏限额，`lineage_town` 核对真实人物入册、读档、返回、相同修行输入和一亿分段编号。世界交割只在主线程推进。分段样本不代表同屏活跃人口，软件渲染帧数不作性能依据。
+
 ## 修法显象
 
 沿用[清浊分润](#清浊分润)的独立游戏环境。以下各场会重新生成世界，录制时保留当前环境的输出目录，回收前将成片与事件记录移到环境外。

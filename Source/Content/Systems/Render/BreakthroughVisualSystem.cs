@@ -71,7 +71,8 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 float offset = (i - (cues.Count - 1) * .5f) * spacing;
                 float progress = Mathf.Clamp01(1f - cue.Remaining / manager.GetDuration(system, cue.Level));
                 var xian = manager.GetXianDefinition(system, cue.Level);
-                bool attached = OpportunityWorld.Current.HasFigure(actor.id, cue.SystemId);
+                bool attached = RealmDisplayRenderSystem.Carries(actor.id, cue.SystemId) ||
+                    OpportunityWorld.Current.HasFigure(actor.id, cue.SystemId);
                 if (xian != null) BreakthroughDrawing.Draw(drawing, actor, xian, progress, cue.Seed, offset, attached);
                 else CultivationBreakthroughDrawing.Draw(drawing, actor, entity, system, cue, progress, offset, attached);
             }

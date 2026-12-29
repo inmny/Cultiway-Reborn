@@ -116,6 +116,10 @@ internal sealed partial class OpportunityWorld
         public float Radius, Duration;
         public int Strength, Voices;
         public bool Answered;
+        /// <summary>提交时选中的地点配方，旧档和未获准的事件为空。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Settlement;
+        /// <summary>真实支点已接手主形。拆除后不再补出一套空中主体。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Grounded;
         [JsonIgnore] internal object Paint;
         [JsonIgnore] private SignTerrain terrain;
         [JsonIgnore] private Passage[] timing;
