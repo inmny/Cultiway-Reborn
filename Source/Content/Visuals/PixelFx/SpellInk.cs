@@ -31,7 +31,7 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1)
 {
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
@@ -43,6 +43,8 @@ internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, f
     internal readonly float Time = time;
     /// <summary>由真实动作决定的角度或进度。</summary>
     internal readonly float Phase = phase;
+    /// <summary>近景发力后经过的本场秒数。负数表示没有动作。</summary>
+    internal readonly float ActionAge = actionAge;
     /// <summary>材质细节的参照尺度。</summary>
     internal readonly float Scale = scale;
     /// <summary>跨帧不变的实例种子。</summary>

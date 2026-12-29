@@ -74,7 +74,7 @@ async Task Row(string title,ActorExtend[] row){
  // 每段单独落盘，保留与画面同次运行的取景和等级核对结果。
  System.IO.File.WriteAllText(tally,Newtonsoft.Json.JsonConvert.SerializeObject(new{records,verified}));
 }
-async Task Grid(Func<Task> show){
+async Task Grid(Func<Task> show,WorldTile fixedSite=null){
 try{
  Camera.onPreCull+=LockView;Camera.onPreRender+=Measure;
  foreach(var panel in panels)panel.enabled=false;
@@ -85,7 +85,7 @@ try{
  target.Create();var image=new Texture2D(320,180,TextureFormat.RGBA32,false);
  var oldTarget=camera.targetTexture;var oldActive=RenderTexture.active;
  try{
-  foreach(var area in new[]{ground,World.world.GetTile(70,72),World.world.GetTile(140,168),World.world.GetTile(180,80),World.world.GetTile(80,160)}){
+  foreach(var area in fixedSite!=null ? new[]{fixedSite} : new[]{ground,World.world.GetTile(70,72),World.world.GetTile(140,168),World.world.GetTile(180,80),World.world.GetTile(80,160)}){
    if(area==null)continue;
    for(int x=-12;x<=12;x++)for(int y=-6;y<=9;y++){
     var tile=World.world.GetTile(area.x+x,area.y+y);

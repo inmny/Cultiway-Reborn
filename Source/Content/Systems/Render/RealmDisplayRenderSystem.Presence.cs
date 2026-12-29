@@ -67,11 +67,12 @@ internal sealed partial class RealmDisplayRenderSystem
             track.Level = main.Level;
             track.SystemId = main.SystemId;
             if (look.Body == null) return false;
-            float surge = Mathf.Clamp01((float)(now - track.Fired) / 1.16f);
+            float age = (float)(now - track.Fired);
+            float surge = Mathf.Clamp01(age / 1.16f);
             float power = breakthrough ? 1 : Mathf.Max(actor.has_attack_target ? .44f : 0, 4 * surge * (1 - surge));
             float scale = Mathf.Clamp(height, .86f, 1.43f) * (.89f + .042f * main.Definition.RealmLevel);
             var pose = new InkPose(at - layer.Offset, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
-                power, scale, (int)id);
+                power, scale, (int)id, actionAge: age <= 2 ? age : -1);
             if (!batch.Add(layer, look.Body, pose, look.Material, 3, false)) return false;
             next[id] = track;
             if (track.Echo) batch.Add(layer, InkPatterns.Wisp, pose, PracticeArt.Summon.Ink, 3, true);

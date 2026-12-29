@@ -91,30 +91,54 @@ internal static partial class InkPatterns
         }
     }
 
-    /// <summary>身后两缕旧念高低错落，面具与应招的青魂使用同一张脸。</summary>
-    internal static void Attendants(InkLines l, in InkPose p, in Pigment ink)
+    /// <summary>按本场时间取起势和收势。延迟只作用在部位上，无须逐帧保存关节。</summary>
+    private static float Pulse(float age, float delay, float rise, float settle)
     {
-        for (int i = -1; i <= 1; i += 2)
-        {
-            float t = p.Time * 2.4f + i;
-            var at = p.At + p.Y * .77f + p.X * (i > 0 ? .9f : .62f) +
-                new Vector2(i * (.83f + .14f * Cos(t) + .51f * p.Phase), .27f + .28f * Sin(t) + .43f * p.Phase) * p.Scale;
-            Mask(l, at, t * .36f, .93f, true, ink);
-        }
+        float t = age - delay;
+        return SmoothStep(0, 1, Min(t / rise, 1 - (t - rise) / settle));
     }
 
-    /// <summary>剑脊、刃面、剑格和穗结共用一根方向轴。移动时剑锋向身后偏。</summary>
+    /// <summary>剑先蓄后挑，沿弧线掠过身侧。剑格、剑尖和剑穗按同一条路径回采。</summary>
+    private static (Vector2 Hilt, Vector2 Axis) GuardPose(in InkPose p, int side, float lag)
+    {
+        float age = p.ActionAge - lag - (side > 0 ? .14f : 0);
+        float t = (p.Time - lag) * 3 + side;
+        float draw = Pulse(age, 0, .21f, .23f);
+        float sweep = Pulse(age, .26f, .32f, .72f);
+        float rise = Pulse(age, .11f, .31f, .49f);
+        float recoil = Pulse(age, .65f, .29f, .52f);
+        float tilt = .17f + .12f * Sin(t * .68f) - .58f * draw + 1.87f * sweep - .44f * recoil;
+        var axis = new Vector2(side * Sin(tilt), Cos(tilt)) + p.X * .41f;
+        var hilt = new Vector2(side * (.73f + .095f * Cos(t) + .57f * sweep - .17f * draw),
+            .43f + .14f * Sin(t) + 1.25f * rise + .19f * sweep - .27f * recoil);
+        return (p.At + hilt * p.Scale + .37f * p.X, axis.normalized * p.Scale);
+    }
+
     internal static void Scabbard(InkLines l, in InkPose p, in Pigment ink)
     {
         for (int side = -1; side <= 1; side += 2)
         {
-            float s = p.Scale * (.98f + .19f * p.Phase);
-            var hilt = p.At + new Vector2(side * (.71f + .24f * p.Phase), .38f + .12f * Sin(p.Time * 3 + side)) * s + .37f * p.X;
-            var axis = new Vector2(side * (.14f + .83f * p.Phase), 1) + p.X * .66f;
-            axis = axis.normalized * s;
+            var (hilt, axis) = GuardPose(p, side, 0);
             var n = Vector2.Perpendicular(axis);
             var tip = hilt + axis * 1.42f;
             var baseAt = hilt + axis * .12f;
+            var last = tip;
+            var knot = hilt - axis * .31f;
+            int steps = l.Detail > .5f ? 7 : 4;
+            for (int j = 1; j <= steps; j++)
+            {
+                float u = j / (float)steps;
+                var (old, dir) = GuardPose(p, side, u * .19f);
+                var edge = old + dir * 1.42f;
+                float light = Pulse(p.ActionAge, .27f, .31f, .47f) * (1 - u);
+                l.Line(last, edge, .19f * (1 - u), ink.Lit, .74f * light, true);
+                l.Line(last, edge, .08f, ink.Core, light, true);
+                last = edge;
+                var end = old - dir * .31f + new Vector2(.14f * Sin(6 * p.Time - 4 * u + side), -.45f) * u;
+                end = knot + Vector2.ClampMagnitude(end - knot, .82f * p.Scale / steps);
+                l.Line(knot, end, .115f - .055f * u, "#db3043", 1, true);
+                knot = end;
+            }
             l.Line(hilt - axis * .33f, baseAt, .16f, ink.Edge, 1, true);
             l.Line(hilt - n * .26f, hilt + n * .26f, .14f, ink.Base, 1, true);
             l.Line(hilt - n * .22f, hilt + n * .22f, .07f, ink.Lit, 1, true);
@@ -122,7 +146,7 @@ internal static partial class InkPatterns
             l.Face(baseAt - n * .12f, baseAt + n * .12f, tip, ink.Mid, 1, true);
             l.Line(baseAt, tip, .074f, ink.Core, 1, true);
             l.Line(tip - axis * .87f + n * .085f, tip, .08f, ink.Lit, 1, true);
-            l.Line(hilt - axis * .28f, hilt - axis * .39f + n * .08f, .09f, "#db3043", 1, true);
+            l.Spot(hilt - axis * .31f, .091f, ink.Core, 1, true);
             l.Spot(Vector2.Lerp(baseAt, tip, Repeat(p.Time * .81f + side * .2f, 1)), .09f, ink.Core, 1, true);
         }
     }

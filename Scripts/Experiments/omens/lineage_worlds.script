@@ -12,7 +12,7 @@ var teachers=new List<long>();
 for(int i=0;i<2;i++){
  var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
  var tile=World.world.GetTile(anchor.x,anchor.y-1);
- var pupil=Human(tile,2,"入界弟子");var tutor=Human(tile,3,"师父");
+ var pupil=Human(tile,4,"入界弟子");var tutor=Human(tile,4,"师父");
  Begin(tutor,pupil,1);visitors.Add(pupil.Base.id);teachers.Add(tutor.Base.id);
  pupil.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Lot=new PracticeLot{Count=4,Strength=2,Source=tutor.Base.id,Edition="archived",Use=PracticeUse.Incubate,Days=6}};
  var origin=Study(tutor).Insight;
@@ -39,7 +39,7 @@ Check(resumed>0&&Math.Abs(remain-(6-resumed))<.001,"常速未延续");
 foreach(var c in clocks)Call(c,"SetPaused",true);
 // 切镜头只重建当场余势。四倍世界与刚恢复的世界均有已发生的抽悟。
 await Frames(3);
-var marks=new List<int>();var ambient=new List<int>();
+var movement=new List<double>();var marks=new List<int>();var ambient=new List<int>();
 for(int i=0;i<2;i++){
  var space=(long)Read(rooms[i],"InstanceId");
  Call(manager,"Focus",space);
@@ -52,9 +52,37 @@ for(int i=0;i<2;i++){
  Check(Tracks().Values.Cast<object>().Any(t=>(string)Read(t,"School")=="天魔道"),"当地暗传画稿缺失");
  Check(ambient[i]>0&&Tracks().Values.Cast<object>().All(t=>(long)Read(t,"Space")==space),"访客常驻画面串界");
  Check(Read(Read(art,"layer"),"root") as Transform==root&&marks[i]>0,"异界未入画 "+space+" "+marks[i]+" "+Scenes().Count);
+ // 暂停时行功停在原拍。只让第一界走一小段，核对镜头切换与角色归属。
+ var visible=Tracks().Keys.Cast<long>().First();
+ Check((int)Read(Tracks()[visible],"Level")==4,"化神法相未入镜");
+ var owner=World.world.units.get(visible);
+ bool Fire(Actor who)=>(bool)RunStatic("Systems.Render.RealmDisplayRenderSystem","Exert",who);
+ Check(!Fire(World.world.units.get(teachers[1-i]))&&Fire(owner),"异界行功误入");
+ double start=(double)Read(Tracks()[visible],"Fired");
+ await Frames(3);
+ Check(start==(double)Read(Tracks()[visible],"Time"),"暂停偷跑");
+ if(i==0){
+  Call(clocks[i],"SetPaused",false);
+  Call(clocks[i],"Accumulate",.08f,false);
+  while((bool)Read(clocks[i],"HasPendingTick"))Call(clocks[i],"CompleteTick");
+  Call(clocks[i],"SetPaused",true);
+ }
+ await Frames(3);
+ var pose=Tracks()[visible];
+ double elapsed=(double)Read(pose,"Time")-(double)Read(pose,"Fired");
+ Check(elapsed==(double)Read(clocks[i],"LocalTime")-start&&(i==0?elapsed>0:elapsed==0),"动作时钟串界 "+elapsed);
+ movement.Add(elapsed);
 }
-Call(manager,"FocusMainWorld");await Frames(4);
-Check(Tracks().Count==0&&Count("LastMarks")==0,"主图残影");
+var home=Human(ground,4,"留守主图");
+Call(manager,"FocusMainWorld");
+FrameAt(home.Base.current_position,6);await Frames(8);
+// 主图中心可能有本地人物。近景先逐人核对归属，再拉远验证画稿清空。
+var locals=Tracks().Keys.Cast<long>().ToArray();
+Check(locals.Contains(home.Base.id)&&locals.All(id=>(long)Read(Tracks()[id],"Space")==0&&!teachers.Contains(id)&&!visitors.Contains(id)
+ &&!(bool)Call(manager,"IsAway",World.world.units.get(id)))&&Count("LastMarks")==0,
+ "主图残影 "+string.Join(",",locals)+" / "+Count("LastMarks"));
+FrameAt(new Vector2(MapBox.width*.5f,MapBox.height*.5f),112);await Frames(6);
+Check(Tracks().Count==0&&Count("LastMarks")==0,"主图远景残影");
 Config.ui_main_hidden=false;
 var file=await Save();await Load(file);
 Check(Scenes().Count==0,"读档重放旧画");
@@ -66,4 +94,4 @@ for(int i=0;i<2;i++){
  Check(Math.Abs(ReadAt(i).Lot.Days-(i==0?first:remain))<.001,"重复推进");
  Check((bool)Call(manager,"TryLeave",teachers[i]),"师归");
 }
-return new{days,first,second,resumed,remain,visitors,marks,ambient};
+return new{days,first,second,resumed,remain,visitors,marks,ambient,movement,locals};

@@ -7,48 +7,70 @@ namespace Cultiway.Content.Visuals.PixelFx;
 internal static partial class InkPatterns
 {
     /// <summary>环身、随肩和穿梭共用同一套挂点。近侧掠过腰下，避免从脸上穿过。</summary>
-    private enum Course { Shoulder, Orbit, Weave }
+    private enum Course { Shoulder, Orbit, Weave, Sweep }
 
-    /// <summary>登记跟随物的队形。只改变轨迹和节拍，符、魂、蛊等沿用施展时的原画。</summary>
+    /// <summary>同一轨迹可回看短暂的来路，给尾迹和转身提供方向。队形按固定种子错峰。</summary>
+    private static Vector2 Station(in InkPose p, Course path, int i, int count, float radius,
+        float lift, float speed, float lag, out float depth)
+    {
+        float time = p.Time - lag;
+        float t = time * speed + i * (2 * PI / count);
+        float side = i % 2 == 0 ? 1 : -1;
+        float x = Cos(t), y = depth = Sin(t);
+        switch (path)
+        {
+            case Course.Shoulder:
+                x = side * (.91f + .11f * x);
+                y = y * .22f + (i / 2) * .82f;
+                break;
+            case Course.Orbit:
+                y = .53f * y + .16f * Sin(time * 4 + i);
+                break;
+            case Course.Sweep:
+                float age = p.ActionAge - lag - i * .085f;
+                float arc = Pulse(age, .04f, .52f, 1.02f);
+                x = side * (.95f + .18f * x + .92f * Sin(PI * arc) - .39f * arc);
+                y = .29f * y + 1.25f * arc - .56f * Pulse(age, .58f, .46f, .51f);
+                break;
+            case Course.Weave:
+                float seed = Noise(p.Seed, i);
+                float flight = p.ActionAge - lag - seed * .24f;
+                float spread = Pulse(flight, .19f, .32f, .96f);
+                // 一整圈结束后衔接原有轨道，前后两群分高低穿行。
+                t += .33f * Sin(time * 3 + i) + 2 * PI * SmoothStep(0, 1, flight / 1.42f);
+                depth = Sin(t);
+                x = Cos(t) * (.91f + seed * .33f + spread * .54f);
+                y = depth * (.59f + .43f * spread) + .21f * Sin(t * 3 + i) + .39f * (seed - .4f);
+                break;
+        }
+        return p.At + new Vector2(x * radius, y + lift) * Expand(p) + p.X * (.38f + .25f * depth);
+    }
+
     private static InkPattern Escort(Emblem stamp, Course path, int count, float radius, float lift, float speed) =>
         (InkLines l, in InkPose p, in Pigment ink) =>
         {
-            float scale = Expand(p);
             for (int i = 0; i < count; i++)
             {
-                float t = p.Time * speed + i * (2 * PI / count);
-                float x = Cos(t), y = Sin(t);
-                float depth = y;
-                switch (path)
-                {
-                    case Course.Shoulder:
-                        x = (i % 2 == 0 ? 1 : -1) * (.91f + .11f * x);
-                        y = y * .22f + (i / 2) * .82f;
-                        break;
-                    case Course.Orbit:
-                        y = .53f * y + .16f * Sin(p.Time * 4 + i);
-                        break;
-                    case Course.Weave:
-                        y = .52f * Sin(t * 2) + .26f * Sin(t * 3 + i);
-                        break;
-                }
-                var point = p.At + new Vector2(x * radius, y + lift) * scale +
-                    p.X * (.38f + .25f * depth);
-                bool rear = path != Course.Orbit || depth > -.42f || Abs(x) < .35f;
-                stamp(l, point, p.Time + i, .88f + .12f * Cos(t * 2), rear, ink);
+                var at = Station(p, path, i, count, radius, lift, speed, 0, out float depth);
+                var drift = Vector2.zero;
+                if (path is Course.Sweep or Course.Weave)
+                    drift = Station(p, path, i, count, radius, lift, speed, .16f, out _) - at + p.X * .35f;
+                bool rear = path is Course.Shoulder or Course.Sweep || depth > -.42f || at.y > p.At.y + .36f;
+                stamp(l, at, p.Time + i * 1.31f, .9f - .1f * depth, rear, ink, drift);
             }
         };
 
-    internal static InkPattern Choir(int count, float r) => Escort(Mask, Course.Shoulder, count, r, 1.08f, 2.7f);
+    internal static readonly InkPattern Attendants = Choir(2, 1.16f);
+    internal static InkPattern Choir(int count, float r) => Escort(Mask, Course.Sweep, count, r, 1.31f, 2.7f);
     internal static InkPattern Scriptures(int count) => Escort(Seal, Course.Shoulder, count, 1.03f, .93f, 2.3f);
-    internal static InkPattern Flight(int count) => Escort(Wings, Course.Weave, count, 1.18f, .88f, 2.65f);
+    internal static InkPattern Flight(int count) => Escort(Wings, Course.Weave, count, 1.29f, .98f, 1.82f);
     internal static InkPattern FortuneCoins(int count, float y = .62f) => Escort(Cash, Course.Orbit, count, 1.15f, y, 1.9f);
 
     /// <summary>其他修法里仍在驾驭的寄念只显一缕，不覆盖主形。</summary>
     internal static readonly InkPattern Wisp = Choir(1, 1.35f);
 
     /// <summary>铜钱翻动时方孔和暗沿一起变窄。</summary>
-    private static void Cash(InkLines l, Vector2 at, float time, float a, bool rear, in Pigment ink)
+    private static void Cash(InkLines l, Vector2 at, float time, float a, bool rear, in Pigment ink, Vector2 drift = default)
     {
         float w = .28f + .09f * Cos(time * 4);
         l.Spot(at, w + .05f, ink.Edge, a, rear, .38f / (w + .05f));
@@ -68,11 +90,12 @@ internal static partial class InkPatterns
             {
                 float lane = 2f * i / (count - 1) - 1;
                 float t = p.Time * 2.8f - lane * 2.2f;
-                float open = .97f + .12f * Sin(t) + .24f * p.Phase;
-                var tip = new Vector2(lane * 1.23f * open + .05f * Sin(t),
-                    1.16f - Abs(lane) * .8f + .15f * Cos(t)) * s;
-                var bend = tip * .47f + new Vector2(.21f * lane, -.28f) * s;
-                Petal(l, root, bend, tip, .285f * s, ink, .93f, true);
+                float wave = Pulse(p.ActionAge, .16f * (1 - Abs(lane)), .42f, .93f);
+                float open = .91f + .16f * Sin(t) + .35f * wave;
+                var tip = new Vector2(lane * 1.31f * open + .095f * Sin(t),
+                    1.17f - Abs(lane) * .79f + .23f * Cos(t) + (.41f - .56f * Abs(lane)) * wave) * s;
+                var bend = tip * .47f + new Vector2((.13f + .22f * Cos(t - .9f)) * lane, -.28f - .24f * wave) * s;
+                Leaf(l, root, bend, tip, (.24f + .067f * Sin(t)) * s, ink, .93f, true);
             }
         };
 

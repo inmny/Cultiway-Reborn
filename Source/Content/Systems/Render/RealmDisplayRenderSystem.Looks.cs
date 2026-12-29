@@ -55,7 +55,7 @@ internal sealed partial class RealmDisplayRenderSystem
                 Stack(UnderworldGate, Choir(2, 1.47f)), Choir(1, .85f)),
             Ossuary = new("尸道", PracticeArt.Raise.Ink, Stack(Ribs, Scriptures(2)), Drift,
                 DeathMask, Scriptures(1)),
-            Nest = new("蛊道", PracticeArt.Hatch.Ink, Stack(Flight(4), Silk), Drift,
+            Nest = new("蛊道", PracticeArt.Hatch.Ink, Stack(Silk, Flight(7)), Drift,
                 Moth, Flight(2)),
             Battle = new("煞道", PracticeArt.Guard.Ink, Armory(5), Drift,
                 Stack(Armory(7, 1.62f), Warlord), Armory(3)),

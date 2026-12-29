@@ -6,50 +6,53 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class InkPatterns
 {
-    /// <summary>外轮先松，内瓣从花心抽起，最后从外向内逐瓣凋落。</summary>
+    /// <summary>外瓣先开，内瓣随后托起人物。瓣根绕椭圆分层，靠镜头的一侧贴近水面。</summary>
     internal static void Lotus(InkLines l, in InkPose p, in Pigment ink)
     {
-        var baseAt = p.At - Vector2.up * .49f;
+        var root = p.At - Vector2.up * .49f;
         float t = p.Phase, a = Envelope(t);
         float size = EaseOut(t * 3.2f);
-        l.Spot(baseAt, size * 2.1f, ink.Edge, .51f * a, true, .25f);
+        l.Spot(root, size * 2.1f, ink.Edge, .51f * a, true, .25f);
         for (int ring = 0; ring < 3; ring++)
         {
-            int count = ring == 2 ? 5 : 7;
+            int count = 10 - 2 * ring;
             for (int i = 0; i < count; i++)
             {
-                float seed = Noise(p.Seed, i + ring * 7);
-                float age = t - (.085f * seed + .042f * ring);
+                float seed = Noise(p.Seed, i + ring * 10);
+                float age = t - .05f * seed - .047f * ring;
                 if (age <= 0) continue;
-                float unfurl = SmoothStep(0, 1, age * 2.65f);
-                float fall = SmoothStep(0, 1, (t - .59f - .1f * seed - .057f * ring) * 4.4f);
-                float angle = (i - (count - 1) * .5f) * (ring == 1 ? .42f : .51f) +
-                    .19f * Sin(4.8f * age + ring * 2) + .06f * (seed - .5f);
-                float sway = .16f * Sin(age * 9 + seed * 2 + i);
-                float width = (.21f + .23f * unfurl) * (1 - fall * .76f);
-                float reach = (.91f + .17f * seed) * EaseOut(age * 4.9f);
-                float x = Sin(angle) * ((2.36f - ring * .36f) * unfurl + .23f);
-                float y = (1.3f + ring * .7f) * (1 - .43f * unfurl) + .81f * Cos(angle) + sway;
-                bool rear = ring != 2;
-                if (!rear) y = .16f - .4f * Cos(angle) + .14f * Sin(age * 5 + i);
-                var tip = new Vector2(x, y) * reach;
-                var bend = tip * .43f + new Vector2(Sin(angle) * .4f - sway, -.48f * unfurl);
-                var root = baseAt + new Vector2(Sin(angle) * .21f, rear ? 0 : -.12f);
+                float reach = EaseOut(age * 6) * (.92f + .15f * seed);
+                float open = SmoothStep(0, 1, (age - .08f) * 3.2f);
+                float curl = Pulse(age, .18f, .26f, .19f);
+                float fall = SmoothStep(0, 1, (age - .54f - .09f * seed) * 3.9f);
+                float angle = (i + .27f * ring) * (2 * PI / count) + (ring == 1 ? -.48f : .52f) * open;
+                float x = Sin(angle), z = Cos(angle);
+                bool rear = z > -.12f;
+                float radius = .31f + open * (2.14f - .56f * ring) + .19f * curl;
+                float lift = 1.93f + .31f * ring - (1.68f - .25f * ring) * open;
+                float depth = SmoothStep(0, 1, (z + .34f) / .55f);
+                float y = Mathf.Lerp(.27f + z * (.63f - .15f * ring), lift + z * (.33f + .6f * open), depth);
+                var origin = root + new Vector2(.18f * x, .15f * z) * reach;
+                var tip = new Vector2(x * radius, y + .11f * Sin(10 * age + i)) * reach;
+                var fold = new Vector2(x * (.28f - .47f * curl), Mathf.Lerp(-.26f, -.53f * open, depth)) * reach;
+                float width = (.22f + .19f * open) * (.7f + .3f * depth) * reach;
                 if (fall > 0)
                 {
-                    root += tip * fall + new Vector2(.79f * Sin(angle) + sway, .8f + seed) * fall;
-                    tip = Vector2.Lerp(tip, Ray(angle + 4 * fall + seed) * .58f, fall);
-                    bend = Vector2.Lerp(bend, tip * .5f, fall);
+                    // 脱落时瓣根追上瓣尖，轻瓣顺势翻面，离开花托后再下坠。
+                    origin += fall * (tip * .66f + new Vector2(.77f * x + .38f * Sin(angle + 5 * fall),
+                        3.4f + seed - 3.15f * fall));
+                    tip = Vector2.Lerp(tip, Ray(angle + 5 * fall + seed) * .67f, fall);
+                    width *= (1 - .42f * fall) * (1 - .76f * Pow(Sin(PI * fall), 2));
                 }
-                Petal(l, root, bend, tip, rear ? width : width * .52f, ink, a * (1 - fall), rear);
+                Leaf(l, origin, tip * .5f + fold * (1 - fall), tip, width, ink, a * (1 - fall), rear);
             }
         }
-        Glint(l, baseAt, .18f * a, ink, a);
+        Glint(l, root, .18f * a, ink, a);
     }
 
     /// <summary>沿二次曲线分段铺开瓣面，尖端回卷，折线两侧分别保留暗腹和受光面。</summary>
-    private static void Petal(InkLines l, Vector2 root, Vector2 control, Vector2 tip,
-        float width, in Pigment ink, float a, bool rear)
+    private static void Leaf(InkLines l, Vector2 root, Vector2 control, Vector2 tip,
+        float width, in Pigment ink, float a, bool rear, float facing = 1)
     {
         Vector2 left = root, right = root, vein = root;
         int steps = l.Detail > .5f ? 6 : 3;
@@ -57,7 +60,7 @@ internal static partial class InkPatterns
         {
             float t = i / (float)steps;
             var at = root + 2 * t * (1 - t) * control + t * t * tip;
-            var side = Vector2.Perpendicular(at - vein).normalized * (width * Pow(Max(0, Sin(PI * t)), .72f));
+            var side = Vector2.Perpendicular(at - vein).normalized * (facing * width * Pow(Max(0, Sin(PI * t)), .72f));
             var x = at - side * .76f;
             var y = at + side;
             string shade = t > .66f ? ink.Mid : ink.Base;
@@ -95,7 +98,7 @@ internal static partial class InkPatterns
         }
     }
 
-    private delegate void Emblem(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink);
+    private delegate void Emblem(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink, Vector2 drift);
 
     /// <summary>前后交错的椭圆轨迹。身后的印记整枚退后，回噬时整圈逐渐收紧。</summary>
     private static void Orbit(InkLines l, in InkPose p, in Pigment ink, Emblem stamp, int count, float turns, bool inward)
@@ -107,32 +110,44 @@ internal static partial class InkPatterns
             float t = p.Time + i;
             var d = Ray(theta);
             var at = p.At + new Vector2(d.x * 1.84f, .43f + d.y * 1.08f + .19f * Sin(t * 7)) * r;
-            stamp(l, at, t, a, d.y > 0, ink);
+            var tangent = new Vector2(-d.y * 1.84f, d.x * 1.08f);
+            stamp(l, at, t, a, d.y > 0, ink, -tangent * (.61f * turns * r));
         }
     }
 
-    /// <summary>青焰拖尾，暗眼与额火分开。</summary>
-    private static void Mask(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink)
+    /// <summary>魂火偏向来路，双袖慢半拍，面具朝前探。</summary>
+    private static void Mask(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink, Vector2 drift)
     {
-        var next = at;
-        for (int j = 1; j <= 7; j++)
-        {
-            float u = j / 7f;
-            var tail = at + new Vector2(.42f * Sin(t * 7 + u * 4), -1.12f) * u;
-            l.Line(next, tail, .66f * (1 - u), ink.Base, a, rear);
-            l.Line(next, tail, .36f * (1 - u), ink.Lit, a, rear);
-            next = tail;
-        }
-        l.Spot(at, .52f, ink.Mid, .34f * a, rear);
-        l.Spot(at, .35f, ink.Edge, a, rear);
-        l.Spot(at, .28f, ink.Lit, a, rear);
-        l.Spot(at + Vector2.up * .13f, .14f, ink.Core, a, rear);
+        float sway = Sin(5 * t);
+        var trail = Vector2.ClampMagnitude(drift, 1.18f);
+        var neck = at - Vector2.up * .19f;
+        var hem = neck + new Vector2(.41f * sway, -1.02f) + trail;
+        Taper(l, neck, neck + new Vector2(-.45f * sway, -.66f) + trail * .28f, hem, .53f, ink, a, rear);
+        var look = at - trail * .086f;
         for (int side = -1; side <= 1; side += 2)
-            l.Spot(at + new Vector2(side * .13f, -.06f), .081f, ink.Edge, a, rear, 1.48f);
+        {
+            var ear = at + new Vector2(.21f * side, .12f);
+            var point = ear + new Vector2(.14f * side + .11f * sway, .37f + .11f * Cos(t * 6 + side));
+            l.Face(ear - Vector2.right * side * .14f, ear + Vector2.right * side * .1f, point, ink.Edge, a, rear);
+            l.Line(ear, point, .083f, ink.Lit, a, rear);
+            var cuff = neck + new Vector2(side * .57f + .13f * sway, -.61f + .21f * Cos(5 * t + side));
+            Taper(l, neck, neck + new Vector2(.51f * side, -.05f), cuff + trail * .69f, .2f, ink, a, rear, 4);
+            l.Spot(hem + new Vector2(side * .13f, -.18f), .065f, ink.Lit, .72f * a, rear);
+        }
+        l.Spot(at, .36f, ink.Edge, a, rear, 1.18f);
+        l.Spot(look, .29f, ink.Base, a, rear, 1.16f);
+        l.Face(look + new Vector2(-.28f, .18f), look + new Vector2(.28f, .18f),
+            look - Vector2.up * .05f, ink.Lit, a, rear);
+        l.Face(look + new Vector2(-.28f, .18f), look + new Vector2(.28f, .18f),
+            look + Vector2.up * .41f, ink.Mid, a, rear);
+        for (int side = -1; side <= 1; side += 2)
+            l.Line(look + new Vector2(side * .085f, -.14f), look + new Vector2(side * .22f, -.06f),
+                .086f, ink.Core, a, rear);
+        l.Spot(look + Vector2.up * .17f, .07f, ink.Core, a, rear, 1.55f);
     }
 
     /// <summary>符纸有折角、朱砂篆和一道封印。</summary>
-    private static void Seal(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink)
+    private static void Seal(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink, Vector2 drift = default)
     {
         var d = Ray(PI * .5f + .3f * Sin(t * 4));
         var s = Vector2.Perpendicular(d);
@@ -151,19 +166,23 @@ internal static partial class InkPatterns
         l.Face(low - s * .21f, low + s * .21f, low + s * .3f - d * .43f, ink.Base, a, rear);
     }
 
-    /// <summary>两片鞘翅开合，用红点指明命门。</summary>
-    private static void Wings(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink)
+    /// <summary>虫身随转向倾斜，薄翅沿背甲两边拍动，红点指明头部。</summary>
+    private static void Wings(InkLines l, Vector2 at, float t, float a, bool rear, in Pigment ink, Vector2 drift = default)
     {
+        var axis = new Vector2(-drift.x, .52f - .24f * drift.y).normalized;
+        var across = Vector2.Perpendicular(axis);
+        float flap = Sin(31 * t);
+        float size = .97f + .15f * Cos(3 * t);
         for (int side = -1; side <= 1; side += 2)
         {
-            var tip = at + new Vector2(.48f * side, .29f + .22f * Cos(23 * t));
-            l.Face(at, tip, tip - Vector2.up * .34f, ink.Core, .86f * a, rear);
-            l.Line(at, tip, .08f, ink.Edge, a, rear);
+            var tip = at + (across * (side * (.45f - .1f * flap * flap)) + axis * (.1f + .32f * flap)) * size;
+            l.Face(at, tip, tip - axis * (.18f * size), ink.Core, .88f * a, rear);
+            l.Line(at, tip, .076f, ink.Edge, a, rear);
         }
-        l.Spot(at, .23f, ink.Edge, a, rear, 1.35f);
-        l.Spot(at, .16f, ink.Lit, a, rear, 1.32f);
-        l.Line(at - Vector2.up * .21f, at + Vector2.up * .19f, .08f, ink.Base, a, rear);
-        l.Spot(at + Vector2.up * .18f, .09f, ink.Fleck, a, rear);
+        l.Line(at - axis * .12f, at + axis * .1f, .36f * size, ink.Edge, a, rear);
+        l.Line(at - axis * .12f, at + axis * .06f, .21f * size, ink.Lit, a, rear);
+        l.Line(at + across * .05f - axis * .11f, at + axis * .08f, .08f, ink.Base, a, rear);
+        l.Spot(at + axis * .17f, .093f, ink.Fleck, a, rear);
     }
 
     internal static void Wraiths(InkLines l, in InkPose p, in Pigment ink) => Orbit(l, p, ink, Mask, 3, .76f, false);
