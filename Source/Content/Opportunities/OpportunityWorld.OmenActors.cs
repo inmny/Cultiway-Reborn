@@ -19,7 +19,7 @@ internal sealed partial class OpportunityWorld
     internal readonly partial struct OmenSpace
     {
         /// <summary>只查触点附近的在场人物，按距离和永久编号裁定。作战、骑乘与失控者不改道。</summary>
-        internal Actor User(int tile, int radius, long except, List<long> used = null, Actor leader = null)
+        internal Actor User(int tile, int radius, long except, List<long> used = null, Actor leader = null, bool watch = false)
         {
             Actor result = null;
             float best = float.MaxValue;
@@ -27,7 +27,7 @@ internal sealed partial class OpportunityWorld
             var place = room;
             void Consider(Actor actor, Vector2 point)
             {
-                if (actor.id == except || !actor.isAlive() || !actor.isSapient() || actor.isBaby() ||
+                if (watch && !actor.isWarrior() || actor.id == except || !actor.isAlive() || !actor.isSapient() || actor.isBaby() ||
                     actor.has_attack_target || actor.isInMagnet() || CombatControl.BlocksMovement(actor) ||
                     ActorActionControl.IsBusy(actor.id) ||
                     used?.Contains(actor.id) == true || leader != null && (leader.kingdom == null || leader.kingdom != actor.kingdom))
@@ -55,6 +55,59 @@ internal sealed partial class OpportunityWorld
             return result;
         }
 
+        /// <summary>只从所在世界查找近处本人。入册、远行或跨界均视为缺席。</summary>
+        internal Actor Near(long actorId, int cell, float radius)
+        {
+            var actor = World.world.units.get(actorId);
+            if (actor?.data?.id != actorId || !actor.isAlive()) return null;
+            var manager = ModClass.I.SubWorldManager;
+            Vector2 at;
+            if (room == null)
+            {
+                if (actor.isInsideSomething() || manager.IsAway(actor)) return null;
+                at = actor.current_position;
+            }
+            else
+            {
+                if (!manager.TryGetVisitor(actorId, out long space, out long local) || space != Id ||
+                    !room.TryGetActor(local, out var body)) return null;
+                at = body.GetComponent<Position>().v2;
+            }
+            return (at - Center(cell)).sqrMagnitude <= radius * radius ? actor : null;
+        }
+
+        /// <summary>从支点相邻的可行地面选择行路终点。</summary>
+        internal int Approach(int cell)
+        {
+            foreach (var (dx, dy) in directions)
+            {
+                int next = At(cell % Width + dx, cell / Width + dy);
+                if (next >= 0 && Landing(next)) return next;
+            }
+            return -1;
+        }
+
+        /// <summary>不动奇观的养护储备，不向外界借灵气。</summary>
+        internal float Take(int tile, float limit)
+        {
+            if (room == null) return WorldWakanService.WithdrawClean(tile, limit);
+            float balance = room.Layer?.Available ?? room.Settlement?.SpringWakan ?? 0;
+            float amount = Math.Min(limit, Math.Max(0, balance));
+            if (room.Layer != null) room.Layer.Available -= amount;
+            else if (room.Settlement != null) room.Settlement.SpringWakan -= amount;
+            return amount;
+        }
+
+        /// <summary>余量回到原世界同一层。</summary>
+        internal float Return(int tile, float amount)
+        {
+            if (room == null) return WorldWakanService.AddClean(tile, amount);
+            if (room.Layer != null) room.Layer.Available += amount;
+            else if (room.Settlement != null) room.Settlement.SpringWakan += amount;
+            else return 0;
+            return amount;
+        }
+
         internal bool Transfer(Actor actor, int entry, int tile)
         {
             if (room != null)
@@ -73,8 +126,8 @@ internal sealed partial class OpportunityWorld
                 return ModClass.I.SubWorldManager.TryGetVisitor(actor.id, out long space, out long local) &&
                     space == Id && !room.Tasks.Owns(local) && room.Tasks.TryStart(ActorTaskPlan.Roam, local, tile);
             if (actor.is_moving || actor.isFighting()) return false;
-            actor.goTo(Main(tile));
-            return actor.is_moving || actor.current_tile == Main(tile);
+            // 异步寻路受理后先停步等待，不能用同一帧是否在走判断是否已响应。
+            return actor.goTo(Main(tile)) == ai.ExecuteEvent.True;
         }
 
         /// <summary>产生独立生命。主图交给原版动物生活，洞天交给本地的觅食、捕食与迁移。</summary>

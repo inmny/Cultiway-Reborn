@@ -60,7 +60,7 @@ internal sealed partial class OpportunityWorld
             change.ToLevel >= 3 ? Icon.Portrait : change.ToLevel == 2 ? Icon.Pearl : Icon.Flower;
         int tier = style == 2 ? 1 + change.ToLevel / 2 : change.ToLevel;
         var sign = Current.Witness(actor, Change.Rise, form, tier, style, default, change.Cultisys.id, change.ToLevel);
-        if (sign != null) sign.Settlement = CrossingPlan.Select(actor, change.Cultisys);
+        if (sign != null) sign.Settlement = CrossingPlan.Select(actor, sign.Source.Path);
     }
 
     /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
@@ -138,6 +138,7 @@ internal sealed partial class OpportunityWorld
         {
             Owner = actor.id,
             SystemId = system, Level = level,
+            Path = system == Cultisyses.Xian.id ? ImmortalPractice.Select(owner) : PracticeLine.None,
             Form = form,
             Reason = reason,
             Rank = Math.Clamp(rank, 1, 5),
@@ -192,7 +193,7 @@ internal sealed partial class OpportunityWorld
             var a = sign.Source;
             if (a.Space != src.Space || sign.Phase(now) >= 1) continue;
             // 同一旧剪影可能对应不同体系。先区分本次进阶，场地总数仍然共用。
-            bool same = a.Reason == src.Reason && a.SystemId == src.SystemId && a.Level == src.Level;
+            bool same = a.Reason == src.Reason && a.SystemId == src.SystemId && a.Level == src.Level && a.Path == src.Path;
             if (same && a.Owner == src.Owner && a.Cause == src.Cause && a.Rank == src.Rank) return false;
             float x = a.X - src.X, y = a.Y - src.Y;
             if (x * x + y * y > 144) continue;

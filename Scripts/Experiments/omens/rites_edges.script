@@ -1,0 +1,41 @@
+// 同门换地形。第一处按原位立桩，第二处入口受阻改向。无原料、空余念和只许印记各自验证。
+int[] LayoutOf(object d){
+ int origin=(int)Read(d,"From");
+ return Anchors(d).Cast<object>().Select(p=>(int)Read(p,"Cell")-origin).ToArray();
+}
+var posts=new List<int[]>();
+for(int turn=0;turn<2;turn++){
+ var plain=Spot(turn);
+ var scribe=Founder(7,2,plain,false);
+ if(turn==1)map.GetTile(plain.x-2,plain.y).setTileTypes(TileLibrary.deep_ocean,null);
+ Commit(scribe,0,2);Pass(5);
+ posts.Add(LayoutOf(Own(scribe.Base.id)));
+ Pass(18);
+}
+var empty=new List<bool>();
+for(int school=2;school<=4;school++){
+ var actor=Founder(school,2,Spot(school),false);
+ Commit(actor,0,2);Pass(6);
+ var site=Own(actor.Base.id);
+ empty.Add(site!=null&&Partner(actor)==null&&Metal(actor)==0&&Read(StateOf(site),"Stock")==null&&(int)Read(site,"Used")==0);
+ Pass(18);
+}
+var subject=Founder(3,2,Spot(5),false);
+Focus(subject);
+var weapon=Sword(subject);Wear(subject,weapon);
+var basis=subject.GetComponent<XianBase>();
+basis.formation.atoms=new[]{new CoreFormationAtomState{atom_id=CoreFormationAtoms.PathSword.id,weight=1}};
+subject.GetComponent<XianBase>()=basis;
+object Pick(string group,string term)=>Enum.Parse(T("OpportunityWorld").GetNestedType(group,F),term);
+var imprint=Call(events,"Witness",subject,Pick("Change","Rise"),Pick("Icon","Pearl"),1,0,default(Entity),paths[0].id,1);
+var src=Read(imprint,"Source");
+string manner=Read(src,"Path").ToString(),primary=Read(src,"Primary").ToString(),secondary=Read(src,"Secondary").ToString();
+bool equipped=Read(src,"Item")!=null;
+Pass(16);
+var shield=Founder(5,2,Spot(6),false);
+Cultiway.Content.Combat.SkillV4.WorldInfluence.Select(0);
+Commit(shield,0,2);Pass(5);
+var marks=SignFor(shield.Base.id)!=null&&Own(shield.Base.id)==null;
+Config.ui_main_hidden=false;
+Check(!posts[0].SequenceEqual(posts[1])&&empty.All(b=>b)&&manner=="Nest"&&(primary=="Blade"||secondary=="Blade")&&equipped&&marks,"地形、材料或佩器交叉试验有误");
+return new{posts,empty,manner,primary,secondary,equipped,marks};

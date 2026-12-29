@@ -15,7 +15,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>主件、排列和落地职责分别组合。等级只在受理时查一次表。</summary>
     internal enum Emblem { Plinth, Core, Infant, Spirit, Shard, Eye, Orb, Star, Crown, Buckler, Helm, Flag, Keep, Wing, Warrior, Paw, Fang, Moon, Mask }
     internal enum FormationShape { Spiral, Polygon, Rank, Pulse }
-    internal enum Service { Quarry, Passage, Fortify, Hatch }
+    internal enum Service { Quarry, Passage, Fortify, Hatch, Array }
 
     /// <summary>顺序即目标境界。辉光的轮廓、层数、实物跨度与可用次数可以独立搭配。</summary>
     internal sealed class Ascent(Emblem crest, int rays, int layers, int reach, int uses)
@@ -26,6 +26,8 @@ internal sealed partial class OpportunityWorld
         internal Service Duty;
         internal Func<BuildingAsset> Root;
         internal WorldImpact Permission;
+        /// <summary>附着在仙道境界上的阵势，普通四系无需额外场地数据。</summary>
+        internal Rite Array;
         internal float Cost => .52f + .08f * Reach + .06f * Uses;
         internal double Life => 8 + Layers + Reach * .6;
         internal bool Allowed => WorldInfluence.Allows(Permission | WorldImpact.Surface | WorldImpact.Energy);
@@ -55,8 +57,10 @@ internal sealed partial class OpportunityWorld
             new(Emblem.Paw, 3, 1, 1, 1), new(Emblem.Fang, 5, 2, 2, 1),
             new(Emblem.Moon, 7, 2, 2, 2), new(Emblem.Mask, 9, 3, 3, 2));
 
-        internal static Ascent Find(string path, int level)
+        internal static Ascent Find(string path, int level, PracticeLine school = PracticeLine.None)
         {
+            if (path == Cultisyses.Xian.id && level is >= 1 and <= 4 && Rite.Forms.TryGetValue(school, out var row))
+                return row[level - 1].Array.Shape == Layout.Banks ? null : row[level - 1];
             var line = path == Cultisyses.Xian.id ? immortal : path == Cultisyses.Magic.id ? arcane :
                 path == Cultisyses.Knight.id ? martial : path == Cultisyses.Yao.id ? wild : null;
             return line != null && level > 0 && level <= line.Length ? line[level - 1] : null;
@@ -80,12 +84,17 @@ internal sealed partial class OpportunityWorld
         public long Space, Event, Founder;
         public int Level, From, To, Progress, Used;
         public string System;
+        /// <summary>存下阵势和实物进度，旧档不改变原来的场地类型。</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public PracticeLine Path;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ArrayState Array;
         public double Born, Next, Until, Action;
         public float Paid;
         public bool Closed;
         public List<Footing> Parts = new();
         public List<long> People = new();
-        [Newtonsoft.Json.JsonIgnore] internal Ascent Plan => Ascent.Find(System, Level);
+        [Newtonsoft.Json.JsonIgnore] internal Ascent Plan => Ascent.Find(System, Level, Path);
     }
 
     public List<Domain> Domains = new();
@@ -104,7 +113,7 @@ internal sealed partial class OpportunityWorld
         if (Full(sign.Source.Space)) return 0;
         if (sign.Settlement != null) return Establish(sign, left, room, rate);
         var src = sign.Source;
-        var plan = Ascent.Find(src.SystemId, src.Level);
+        var plan = Ascent.Find(src.SystemId, src.Level, src.Path);
         var land = new OmenSpace(room);
         if (plan == null || !plan.Allowed || left < plan.Cost * rate || land.Closing || land.Id != src.Space ||
             sign.Grounded || Domains.Exists(d => d.Event == sign.Id)) return 0;
@@ -123,11 +132,12 @@ internal sealed partial class OpportunityWorld
             if (!Free(root) || !Free(start) || !Free(end) || plan.Duty == Service.Passage && !Free(other)) continue;
             var d = new Domain
             {
-                Space = land.Id, Event = sign.Id, System = src.SystemId, Founder = src.Owner, Level = src.Level,
+                Space = land.Id, Event = sign.Id, System = src.SystemId, Path = src.Path, Founder = src.Owner, Level = src.Level,
                 Born = land.Time, Until = land.Time + plan.Life, From = start, To = end,
                 Paid = plan.Cost * rate, Action = land.Time + .65
             };
             if (!Build(land, d, root, plan.Root(), null)) continue;
+            if (plan.Array != null) d.Array = new ArrayState();
             if (plan.Duty == Service.Passage && !Build(land, d, other, plan.Root(), null))
             {
                 Remove(land, d.Parts[0]);
@@ -192,11 +202,13 @@ internal sealed partial class OpportunityWorld
                 if (now >= d.Action)
                 {
                     d.Action = now + .55;
-                    changed |= Extend(land, d);
+                    changed |= plan.Array == null ? Extend(land, d) : GrowArray(land, d, plan.Array);
                 }
-                Interact(land, d, now);
+                if (plan.Array == null) Interact(land, d, now);
+                else Pulse(land, d, plan.Array, now);
             }
             if (!d.Closed) continue;
+            if (d.Array != null) Disperse(land, d);
             foreach (var p in d.Parts) Remove(land, p);
             Domains.RemoveAt(i);
             changed = true;
@@ -299,6 +311,7 @@ internal sealed partial class OpportunityWorld
         foreach (var d in Domains)
             if (d == null || d.Space < 0 || d.Event <= 0 || !seen.Add(d.Event) || d.Plan == null ||
                 !double.IsFinite(d.Born + d.Next + d.Until + d.Action) || d.Until < d.Born ||
+                (d.Plan.Array == null) != (d.Array == null) || d.Array != null && !d.Array.Valid(d.Plan) ||
                 d.Parts == null || d.Parts.Count is < 1 or > 12 || d.People == null || d.People.Count > d.Plan.Uses ||
                 d.Parts.Any(p => p == null || p.Cell < 0 || p.Building < 0 || !double.IsFinite(p.Since)) ||
                 d.Plan.Duty == Service.Passage && d.Parts.Count != 2)

@@ -1,0 +1,36 @@
+// 同一人留在主图入口的原身不得吸走或领到洞天灵气。两处实物都保存到半程。
+var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+var first=Enter(a,-5,false);var second=Enter(b,-5,false);
+Dress(map.units.get(first).GetExtend(),5);
+Dress(map.units.get(second).GetExtend(),6);
+var result=Rise(first);var other=Rise(second);
+object DomainOf(long key)=>((IList)Read(events,"Domains")).Cast<object>().FirstOrDefault(d=>(long)Read(d,"Space")==key);
+object RecordOf(long key)=>Read(DomainOf(key),"Array");
+object Pillar(long key,int i)=>((IList)Read(DomainOf(key),"Parts"))[i];
+float Stock(long key)=>(float)Read(RecordOf(key),"Held");
+double startB=Local(b);
+for(int i=0;i<9;i++){Tick(a,.125f,4);Tick(b,.125f,0);}
+if(DomainOf(a)==null)return new{missing="a",result,other};
+bool paused=Local(b)==startB&&DomainOf(b)==null&&Stock(a)>0;
+float saved=Stock(a);long pillar=(long)Read(Pillar(a,0),"Building");
+for(int i=0;i<9;i++)Tick(b,.125f,4);
+if(DomainOf(b)==null)return new{missing="b",result,other};
+var shade=(long)Read(RecordOf(b),"Spirit");
+var file=await Save();await Load(file);
+bool restored=Stock(a)==saved&&(long)Read(Pillar(a,0),"Building")==pillar&&shade>0&&(long)Read(RecordOf(b),"Spirit")==shade&&FindBody(b,shade)!=null;
+float Available(long key)=>(float)Read(Read(Room(key),"Layer"),"Available");
+int post=(int)Read(Pillar(b,1),"Cell");
+Call(Room(b),"ChangeDurability",post,500,false);
+for(int i=0;i<5;i++)Tick(b,.125f);
+bool gap=!Building(b,post)&&(bool)Call(Read(Room(b),"Navigation"),"IsTerrainPassable",post);
+bool still=Stock(a)==saved;
+float before=Available(a);
+Call(Room(a),"ChangeDurability",(int)Read(Pillar(a,0),"Cell"),500,false);
+for(int i=0;i<3;i++)Tick(a,.125f);
+float returned=Available(a)-before;
+bool separate=DomainOf(a)==null&&DomainOf(b)!=null&&FindBody(b,shade)!=null;
+for(int i=0;i<17;i++)Tick(b,.25f,4);
+bool clear=DomainOf(b)==null&&FindBody(b,shade)==null;
+Config.ui_main_hidden=false;
+Check(paused&&restored&&gap&&still&&separate&&clear&&Math.Abs(saved-returned)<.0001,"当地场地归属、余灵或存续有误");
+return new{result,other,paused,restored,saved,returned,gap,still,separate,clear};

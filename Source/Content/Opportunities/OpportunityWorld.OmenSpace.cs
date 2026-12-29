@@ -127,57 +127,69 @@ internal sealed partial class OpportunityWorld
             return false;
         }
 
-        internal long Spawn(Crossing c, ActorAsset asset)
+        internal long Spawn(Crossing c, ActorAsset asset) => Send(c.From, asset);
+
+        /// <summary>在场地内只创建一个短命身份。</summary>
+        internal long Send(int tile, ActorAsset asset)
         {
             if (room != null)
             {
-                var body = room.AddActor(asset.id, room.GetTileCenter(c.From), new SubWorldVisual(),
-                    new SubWorldMovement(3.2f, c.From));
+                var body = room.AddActor(asset.id, room.GetTileCenter(tile), new SubWorldVisual(),
+                    new SubWorldMovement(3.2f, tile));
                 return body.GetComponent<SubWorldActor>().LocalId;
             }
-            var fly = World.world.units.createNewUnit(asset.id, Main(c.From), pSpawnWithItems: false, pAdultAge: true);
+            var fly = World.world.units.createNewUnit(asset.id, Main(tile), pSpawnWithItems: false, pAdultAge: true);
             if (fly == null) return 0;
             fly.setName(asset.name_locale.Localize());
             return fly.id;
         }
 
         /// <summary>同一在途生灵的脚点供送种和画面共同使用。</summary>
-        internal bool Locate(Crossing c, out Vector2 foot)
+        internal bool Locate(Crossing c, out Vector2 foot) =>
+            Track(c.Messenger, CrossingPlan.Find(c.Recipe).Carrier().id, out foot);
+
+        /// <summary>核对本地编号与原始物种，拒绝访客停放在外的原身。</summary>
+        internal bool Track(long id, string asset, out Vector2 foot)
         {
             foot = default;
-            if (c.Messenger <= 0) return false;
-            string asset = CrossingPlan.Find(c.Recipe).Carrier().id;
+            if (id <= 0) return false;
             if (room != null)
             {
-                if (!room.TryGetActor(c.Messenger, out var body)) return false;
+                if (!room.TryGetActor(id, out var body)) return false;
                 ref var actor = ref body.GetComponent<SubWorldActor>();
                 if (actor.SourceActorId != 0 || actor.ActorAssetId != asset) return false;
                 foot = body.GetComponent<Position>().v2;
                 return true;
             }
-            var fly = World.world.units.get(c.Messenger);
-            if (fly?.data?.id != c.Messenger || fly.asset.id != asset || !fly.isAlive() ||
+            var fly = World.world.units.get(id);
+            if (fly?.data?.id != id || fly.asset.id != asset || !fly.isAlive() ||
                 ModClass.I.SubWorldManager.IsAway(fly)) return false;
             foot = fly.current_position;
             return true;
         }
 
         /// <summary>受理一次当地寻路，已有任务和存读恢复的任务继续执行。</summary>
-        internal void Travel(Crossing c)
+        internal void Travel(Crossing c) => Walk(c.Messenger, c.To);
+
+        /// <summary>同场地寻路，不抢正在执行的行动。</summary>
+        internal void Walk(long id, int target)
         {
             if (room != null)
             {
-                if (!room.Tasks.Owns(c.Messenger)) room.Tasks.TryStart(ActorTaskPlan.Roam, c.Messenger, c.To);
+                if (!room.Tasks.Owns(id)) room.Tasks.TryStart(ActorTaskPlan.Roam, id, target);
                 return;
             }
-            var fly = World.world.units.get(c.Messenger);
-            if (!fly.is_moving && !fly.isInMagnet() && !fly.under_forces) fly.goTo(Main(c.To));
+            var fly = World.world.units.get(id);
+            if (!fly.is_moving && !fly.isInMagnet() && !fly.under_forces) fly.goTo(Main(target));
         }
 
-        internal void Retire(Crossing c)
+        internal void Retire(Crossing c) => Dismiss(c.Messenger);
+
+        /// <summary>领域消失时不触发新的死亡收益。</summary>
+        internal void Dismiss(long id)
         {
-            if (room == null) World.world.units.get(c.Messenger).removeByMetamorphosis();
-            else if (room.TryGetActor(c.Messenger, out var body)) room.RemoveActor(body);
+            if (room == null) World.world.units.get(id).removeByMetamorphosis();
+            else if (room.TryGetActor(id, out var body)) room.RemoveActor(body);
         }
 
         /// <summary>主图按区块查找，洞天使用当地访客实体，停在门外的原身不得参与。</summary>

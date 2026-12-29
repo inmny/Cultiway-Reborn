@@ -143,9 +143,10 @@ internal static partial class OmenDrawing
             if (!SpatialVisualEffects.IsRelevant(origin, 12)) continue;
             float time = (float)(now - d.Born);
             float strength = Clamp01((float)(d.Until - now)) * SmoothStep(0, 1, time * 3);
-            Color ink = inks[(int)plan.Pattern];
+            Color ink = plan.Array?.Tint ?? inks[(int)plan.Pattern];
             var root = d.Parts[0];
             if (!land.Standing(root.Cell, root.Building, root.Asset)) continue;
+            if (d.Array != null) DrawArray(floor, above, d, land, offset, time, strength);
             if (plan.Duty == Service.Passage)
             {
                 var other = d.Parts[1];

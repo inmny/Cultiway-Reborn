@@ -6,6 +6,14 @@ namespace Cultiway.Content;
 
 public partial class Actors
 {
+    /// <summary>无名游魂、战魂与诱影只持有短命载体的身份。</summary>
+    [CloneSource("$basic_unit$")] public static ActorAsset Wanderer { get; private set; }
+    [CloneSource("$basic_unit$")] public static ActorAsset Vanguard { get; private set; }
+    [CloneSource("$basic_unit$")] public static ActorAsset Double { get; private set; }
+
+    /// <summary>临时载体不产生可领取的遗身。</summary>
+    internal static readonly System.Collections.Generic.HashSet<ActorAsset> Carriers = new();
+
     /// <summary>短命的衔实蜉蝣。行走使用原版路径，去向由所在地点的送种任务决定。</summary>
     [CloneSource("$basic_unit$")]
     public static ActorAsset SeedFly { get; private set; }
@@ -13,11 +21,20 @@ public partial class Actors
     /// <summary>不入居民册，无自动繁殖、战利品与索敌行为。</summary>
     private static void SetupCarrier()
     {
-        var a = SeedFly;
+        Configure(SeedFly, "seedfly");
+        Configure(Wanderer, "wanderer");
+        Configure(Vanguard, "vanguard");
+        Configure(Double, "double");
+    }
+
+    /// <summary>只允许场地派出和回收，不能承继死者的身份。</summary>
+    private static void Configure(ActorAsset a, string folder)
+    {
+        Carriers.Add(a);
         a.SetAnimWalk("walk_0", "walk_1", "walk_2", "walk_3").SetAnimWalkSpeed(9f)
             .SetAnimSwimRaw("walk_0,walk_1,walk_2,walk_3").SetAnimIdleRaw("walk_0,walk_1,walk_2,walk_3");
-        a.texture_asset = new ActorTextureSubAsset("actors/seedfly/", false)
-            { texture_path_main = "actors/seedfly", texture_heads = string.Empty };
+        a.texture_asset = new ActorTextureSubAsset($"actors/{folder}/", false)
+            { texture_path_main = $"actors/{folder}", texture_heads = string.Empty };
         a.name_locale = a.id;
         a.icon = "iconButterfly";
         a.kingdom_id_wild = SK.nature;

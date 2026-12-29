@@ -91,7 +91,7 @@ internal sealed class Remains
     /// <summary>死亡前冻结属地、实物和申请。原版清除城市和凶手后仍可据此交割。</summary>
     internal static Remains Prepare(Actor actor)
     {
-        if (actor?.data == null || !actor.isAlive() || actor.current_tile == null) return null;
+        if (actor?.data == null || !actor.isAlive() || actor.current_tile == null || Actors.Carriers.Contains(actor.asset)) return null;
         var owner = actor.GetExtend();
         if (!HasBody(owner)) return null;
         var worlds = ModClass.I.SubWorldManager;

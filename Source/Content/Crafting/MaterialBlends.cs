@@ -26,7 +26,7 @@ internal readonly struct MaterialBlend(Entity secondary, MaterialLot first, Mate
 internal static partial class MaterialWorkshop
 {
     /// <summary>修为、仙基随整件流转。不能将其切成两份合料。</summary>
-    private static bool Shareable(Entity item, out MaterialLot lot) => item.TryGetComponent(out lot) &&
+    internal static bool Shareable(Entity item, out MaterialLot lot) => item.TryGetComponent(out lot) &&
         lot.Units >= 4 && !string.IsNullOrEmpty(lot.Batch) && !item.HasComponent<Jindan>() &&
         !item.HasComponent<XianBase>() && Available(item);
 

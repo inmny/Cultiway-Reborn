@@ -47,9 +47,9 @@ internal sealed partial class OpportunityWorld
             }
         ];
 
-        internal static string Select(ActorExtend owner, BaseCultisysAsset path)
+        internal static string Select(ActorExtend owner, PracticeLine path)
         {
-            if (path != Cultisyses.Xian) return null;
+            if (path != PracticeLine.Blood) return null;
             foreach (var plan in plans)
                 if (plan.Qualifies(owner)) return plan.Key;
             return null;
@@ -184,7 +184,7 @@ internal sealed partial class OpportunityWorld
             {
                 int length = lengths[offset * 4 + k];
                 float price = (.75f + .25f * length) * rate;
-                if (length == 0 || price > left) continue;
+                if (length == 0 || price > left || sign.Source.Level == 1 && length > 1) continue;
                 var (dx, dy) = directions[k];
                 int start = land.At(x, y), end = land.At(x + dx * (length + 1), y + dy * (length + 1));
                 if (land.Ground(start) != BankCell || land.Ground(end) != BankCell) continue;

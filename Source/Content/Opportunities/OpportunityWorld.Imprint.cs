@@ -78,6 +78,9 @@ internal sealed partial class OpportunityWorld
             {
                 var core = current.Snapshot;
                 Contributions(core.semantics, 3);
+                if (core.atoms != null && core.atoms.Any(a => a.IsActive(current.Stage) &&
+                    (a.atom_id == CoreFormationAtoms.PathSword.id || a.atom_id == CoreFormationAtoms.ManifestSwordEmbryo.id)))
+                    Add(Aspect.Blade, 3);
                 if (!string.IsNullOrEmpty(core.representative_skill_id))
                     Read(SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(core.representative_skill_id))?.id, 1.5f);
                 Contributions(core.element_semantics, 2);

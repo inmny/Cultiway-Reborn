@@ -60,6 +60,8 @@ internal sealed partial class OpportunityWorld
         public string Name, Identity;
         /// <summary>与近身反馈配对的体系。阵眼、驻地等在事件时确有的端点单独保存。</summary>
         public string SystemId;
+        /// <summary>受理时的实际修法。换书、离场或读档不会重判。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public PracticeLine Path;
         /// <summary>实际到达的境界。异象强度可以合档，层级轮廓不合档。旧档零级不补造实物。</summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int Level;
         public Crafting.InscribedNode[] Connections;

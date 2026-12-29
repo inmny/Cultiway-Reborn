@@ -125,12 +125,20 @@ internal sealed partial class RealmDisplayRenderSystem
             echo = false;
             if (immortal.Profile != null)
             {
-                lineage = Practice(owner);
-                if (Pledges.Occupied(owner) > 0)
+                lineage = ImmortalPractice.Select(owner) switch
                 {
-                    lineage ??= Echo;
-                    echo = lineage != Echo;
-                }
+                    PracticeLine.Blood => Blood,
+                    PracticeLine.Echo => Echo,
+                    PracticeLine.Ossuary => Ossuary,
+                    PracticeLine.Nest => Nest,
+                    PracticeLine.Battle => Battle,
+                    PracticeLine.Hunger => Hunger,
+                    PracticeLine.Dream => Dream,
+                    PracticeLine.Fate => Fate,
+                    PracticeLine.Sword => Sword,
+                    _ => null
+                };
+                echo = lineage != Echo && Pledges.Occupied(owner) > 0;
                 if (lineage != null) main = immortal;
             }
             school = main.Profile.Drawing == Form.Xian ? (lineage ?? Immortal).Name : null;
@@ -146,47 +154,5 @@ internal sealed partial class RealmDisplayRenderSystem
             return ranks != null && (uint)main.Level < ranks.Length ? ranks[main.Level] : default;
         }
 
-        /// <summary>先看已读到的主篇。主篇没有特征时，只取承载内的辅修和已经觉醒的根基。</summary>
-        private static Lineage Practice(ActorExtend owner)
-        {
-            if (GeneralSettings.EnableCultibookSystems && owner.TryGetComponent(out ActorCultibookState state) &&
-                state.MainCultibook is { Pattern: { } plan } book)
-            {
-                var study = state.Notes?.Current;
-                if (book.Clause is { } term && (study?.Depth(plan, state.MainMastery) ?? 1) >= term.Chapter &&
-                    FromClause(term) is { } main) return main;
-                if (state.Notes?.Aids is { Length: > 0 })
-                {
-                    var flow = new ManualFlow(owner, book, state);
-                    if (flow.WholeSource?.Clause is { } whole) return FromClause(whole);
-                    if (flow.CanGuard) return Battle;
-                }
-            }
-            if (!CoreFormationEffectResolver.TryGetFormation(owner, out var source)) return null;
-            foreach (var atom in source.Snapshot.atoms)
-            {
-                if (!atom.IsActive(source.Stage)) continue;
-                if (atom.atom_id == CoreFormationAtoms.BloodSea.id) return Blood;
-                if (atom.atom_id == CoreFormationAtoms.BattleWard.id) return Battle;
-                if (atom.atom_id == CoreFormationAtoms.PathSword.id ||
-                    atom.atom_id == CoreFormationAtoms.ManifestSwordEmbryo.id) return Sword;
-            }
-            return null;
-        }
-
-        /// <summary>用条款的用途和共命约定辨认修法。学习暗传或担保并不表示已经结约。</summary>
-        private static Lineage FromClause(PracticeClause clause) => clause.Use switch
-        {
-            PracticeUse.Vitality => Blood,
-            PracticeUse.Incubate => clause.SharedHarm > 0 ? Nest : Ossuary,
-            PracticeUse.Guard => Battle,
-            PracticeUse.Digest => Hunger,
-            _ => clause.Pledge switch
-            {
-                PledgeRight.Tithe => Dream,
-                PledgeRight.Assure => Fate,
-                _ => null
-            }
-        };
     }
 }

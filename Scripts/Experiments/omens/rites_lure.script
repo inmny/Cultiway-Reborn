@@ -1,0 +1,25 @@
+// 同一诱影前放一个普通人和一个可自由行动的巡守者，按正式身份筛选，只记录实际受理的路线。
+var spotAt=Spot(1);
+var lord=Founder(6,2,spotAt,false);
+var note=Commit(lord,0,2);
+var citizen=Guest(map.GetTile(spotAt.x-1,spotAt.y),0,"旅人").Base;
+var guard=Guest(map.GetTile(spotAt.x-2,spotAt.y),0,"夜巡").Base;
+guard.setProfession(UnitProfession.Warrior);guard.stopForce();guard.stopMovement();guard.clearAttackTarget();
+guard.setStatsDirty();guard.updateStats();
+Pass(4);
+var mirror=Own(lord.Base.id);
+var chosen=((IList)Read(mirror,"People")).Cast<long>().ToArray();
+bool moved=guard.is_moving;
+bool onDuty=guard.isWarrior();
+var start=guard.current_position;
+int oldRate=Time.captureFramerate;
+try{
+ double since=map.getCurWorldTime();
+ Config.setWorldSpeed("x1",false);Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>map.getCurWorldTime()-since>2,300);
+}finally{Config.paused=true;Time.captureFramerate=oldRate;}
+var last=((IList)Read(mirror,"People")).Cast<long>().ToArray();
+float distance=Vector2.Distance(start,guard.current_position);
+Config.ui_main_hidden=false;
+Check(onDuty&&last.SequenceEqual(new[]{guard.id})&&distance>0,"诱影没有只引动空闲守卫");
+return new{note,chosen,last,moved,distance,guard=guard.id,onDuty,warrior=guard.isWarrior(),citizen=citizen.id};

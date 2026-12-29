@@ -537,6 +537,24 @@ done
 
 回收前导出实测结果、截图与构建记录。日常补测只重跑受影响的用例。
 
+## 八派破境
+
+沿用下节四系的独立实机入口 `python3 Scripts/Experiments/omens/verify.py 场景 输出目录`。每一场只进入当前工作树的游戏副本。用[试演布置](omens/rites_stage.inc)预置前境、书版和资源，魂道需正式亲授寄念，尸道和蛊道须在真实死亡结算中取得一批原料。
+
+| 场景 | 布置和结果 |
+| --- | --- |
+| [rites_matrix](omens/rites_matrix.script) | 依次运行八派四境。逐行核对登记的修法、实际等级、主件与分支数量，上一场撤离后再开下一场。化神用提交样例 |
+| [rites_wind](omens/rites_wind.script) | 关闭突破显示，预置元婴九重、定身、生命加成、补血和补灵，分组走煞风劫。保留实际结果、受理修法与落地记录 |
+| [rites_echo 和 rites_gift](omens/rites_echo.script) | 两名预置元婴九重的修士各渡一次完整煞风劫，分别在起劫前、风停后接受一次亲授。记录当时正在运转的寄念数和实际出现的流派 |
+| [rites_lure](omens/rites_lure.script) | 镜前安排普通人和守卫，检查实际受理的行走者编号及后续移动距离 |
+| [rites_field](omens/rites_field.script) | 两批各四个场地，在成形中途存读。拆莲台、倒幡、掘穴、断粮补给、领取残锋、核对灵气回流、碎镜和改接星桩 |
+| [rites_edges](omens/rites_edges.script) | 同一星盘换水岸，比较落点。同场核对无原料、佩器与剑意、只许印记。剑意样例只取受理时的修法和器物资料 |
+| [rites_rooms](omens/rites_rooms.script) | 真实访客进入两座奇观，分别暂停与四倍速。核对未领走的灵气、诱影、镜壁、拆除和恢复 |
+| [rites_roll](omens/rites_roll.script) | 让冢前居民入册再交还原人。验证同一份矿料不能多领，沿用 [refinement](omens/refinement.inc) 的串并行和分组人口验证 |
+| [rites_0 到 rites_7](omens/rites_reel.script) | 依次为血、魂、尸、蛊、煞、吞天、天魔、劫运。每次从同一草地起档依次拍四境，中心 (70.5, 74.65)，缩放 6.28，按世界时钟取 12 秒。约 0.55 秒尝试晋升。元婴段约 6.35 秒安排破坏或来人。前三境自然晋升，化神只取晋升后的提交样例。单独补拍煞道拾取用 rites_pick |
+
+每个录制任务在本次输出位置写入 `rites-序号.json` 和原始画面。按每条的 `take` 找到 `record.json`，按 `frameTimes - startWorld` 同步不同流派。检查 `path`、`first`、`peak` 和 `drift`，避免将未受理、未落地或机位偏移的片段当作有效对照。摄制时给主角定身，来人只暂停自主选择，仍可正常接触实物。脚本不会直接创建场地、替角色取走残锋或直接配对新生的同伴。
+
 ## 四系破境
 
 独立游戏启动后用 `python3 Scripts/Experiments/omens/verify.py 场景 输出目录`。各场从新世界起步，选「自然」并预置地表、前境、练习与资源。主图定步只推进场地时钟。洞天调用当地完整模拟。录像的原帧在独立环境的输出目录，收尾前导出。
