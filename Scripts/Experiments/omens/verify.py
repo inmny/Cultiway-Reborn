@@ -12,20 +12,30 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
+CROSSING = ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage")
+INTERIOR = (*CROSSING, "ford_room")
+
 CASES = {
     "ink_reel": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "presence": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "realm_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid"),
     "path_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid","path_cast"),
     "action_flow": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid","path_cast","motion_cast"),
-    "ford": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_worlds": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_wind": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_retreat": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_roll": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage","refinement"),
-    "ford_drop": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_take": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
-    "ford_reel": ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage"),
+    "ford": CROSSING,
+    "ford_worlds": CROSSING,
+    "ford_inner": INTERIOR,
+    "ford_inner_reel": INTERIOR,
+    "ford_claim": INTERIOR,
+    "ford_safety": INTERIOR,
+    "ford_funds": INTERIOR,
+    "ford_leave": INTERIOR,
+    "ford_spring": INTERIOR,
+    "ford_wind": CROSSING,
+    "ford_retreat": CROSSING,
+    "ford_roll": (*CROSSING, "refinement"),
+    "ford_drop": CROSSING,
+    "ford_take": CROSSING,
+    "ford_reel": CROSSING,
     "moving_forms": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid","path_cast","motion_cast"),
     "moving_batch": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid","path_cast","motion_cast"),
     "path_costume": ("terrain","vitality","pledge","lineage","ink","path_cast"),
@@ -383,7 +393,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
-    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'rush'
+    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rush'
 }
 
 

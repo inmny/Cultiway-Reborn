@@ -270,6 +270,21 @@ internal sealed partial class OpportunityWorld
         Evolution.Charge -= .45;
     }
 
+    /// <summary>独立时钟完成一个逻辑步时交割。按事件的已执行步数和渡口下次检查时间去重。</summary>
+    private void AdvanceLocal(Core.SubWorlds.Runtime.SubWorldRuntime room)
+    {
+        double now = room.Clock.LocalTime;
+        for (int i = Signs.Count - 1; i >= 0; i--)
+        {
+            var sign = Signs[i];
+            if (sign.Source.Space != room.InstanceId) continue;
+            float phase = sign.Phase(now);
+            AdvanceExchange(sign, phase);
+            if (phase >= 1) Signs.RemoveAt(i);
+        }
+        if (Crossings.Count > 0) AdvanceCrossings(new CrossingSpace(room), now);
+    }
+
     internal void AdvanceSigns()
     {
         double now = World.world.getCurWorldTime();
@@ -287,7 +302,7 @@ internal sealed partial class OpportunityWorld
             if (double.IsFinite(clock)) AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
-        AdvanceCrossings(now);
+        AdvanceCrossings(default, now);
         var month = FortuneWorld.Current.Month;
         if (month == SignMonth) return;
         SignMonth = month;

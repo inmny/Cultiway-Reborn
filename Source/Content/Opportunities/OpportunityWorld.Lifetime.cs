@@ -184,7 +184,7 @@ internal sealed partial class OpportunityWorld
         {
             if (!Lifetimes.TryGetValue(room.InstanceId, out var state) || room.Clock.IsPaused) continue;
             bool occupied = manager.FocusedInstanceId == room.InstanceId || room.Combat != null || room.Settlement != null ||
-                room.Outpost?.Claimed == true || manager.GetVisitors(room).Any();
+                room.Outpost?.Claimed == true || room.Temporary.Count > 0 || manager.GetVisitors(room).Any();
             if (!state.Sealed)
             {
                 if (occupied) state.Idle = 0;

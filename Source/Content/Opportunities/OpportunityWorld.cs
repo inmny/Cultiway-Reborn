@@ -62,6 +62,12 @@ internal sealed partial class OpportunityWorld
             if (owner.HasComponent<YuanshenTrueDeathState>()) Current.EndLink(owner.Base.id);
         });
         RegisterSigns();
+        Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += room => Current.AdvanceLocal(room);
+        Core.SubWorlds.SubWorldManager.Removed += id =>
+        {
+            Current.Crossings.RemoveAll(c => c.Space == id);
+            Current.Signs.RemoveAll(s => s.Source.Space == id);
+        };
         ActorExtend.DamageSettled += (victim, source, lost, _, _) =>
         {
             if (source != null && source.isActor() && lost > 0)
@@ -74,7 +80,7 @@ internal sealed partial class OpportunityWorld
             Current.Contribute(result.Producer, FortuneUse.Craft);
             if (result.FinalLevel.Stage >= 2) Current.Record(result.Producer, false, result.FinalLevel.Stage);
         });
-        saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
+        saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 2,
             _ => Current, (_, value) => Current = value, value =>
             {
                 value.ValidateCrossings();
@@ -94,7 +100,7 @@ internal sealed partial class OpportunityWorld
                         pair.Value.Element is < 0 or > 7 || pair.Value.Tile < 0 || !(pair.Value.Charge >= 0 && pair.Value.Charge <= 1) ||
                         !(pair.Value.Progress >= 0 && pair.Value.Progress <= 1))
                         throw new System.IO.InvalidDataException("无效遗址");
-            })
+            }, migrations: new ISaveMigration[] { new LocalOwnership() })
         { BeforeActors = true });
         saves.WorldCleared += () => Current = new();
     }

@@ -1,0 +1,29 @@
+// 把浅滩预置在洞门边，原主立台后从脚下的门正式离开，镜头留在主图。
+long key=realmIds[0];
+Speed(key,0);
+var room=Room(key);
+var grid=Grid(key);
+int entry=((int[])Read(Read(room,"MapData"),"EntryTileIndices"))[0];
+int width=Width(key);
+int dx=entry%width<width/2?1:-1;
+centers[key]=entry+dx*3;
+var person=Enter(key,-dx*3,true);
+for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
+ int tile=At(key,x,y);
+ if(Building(key,tile)||(bool)Call(room,"IsProtectedLocalTile",tile))continue;
+ Soil(key,tile,Math.Abs(x)==2?"soil_low":y==0?"shallow_waters":"deep_ocean",Math.Abs(x)==2?"grass_low":null);
+}
+Call(room,"PublishTerrain");
+Put(Read(room,"Layer"),"Available",.15f);
+var first=Rise(person);
+for(int i=0;i<16;i++)Tick(key,.125f);
+var c=Active(key);
+var left=(bool)Call(manager,"TryLeave",person);
+var outside=!(bool)Call(manager,"IsAway",map.units.get(person));
+for(int i=0;i<136;i++){Tick(key,.125f);if(i%2==0)await Frames();}
+long flower=c==null?0:(long)Read(c,"Seedling");
+bool remains=flower>0&&((IDictionary)Read(room,"Resources")).Contains((int)flower);
+bool retired=Active(key)==null;
+Config.ui_main_hidden=false;
+Check(left&&outside&&remains&&retired&&Seeds(person)==0,"出界后误收原场实物");
+return new{first,entry,left,outside,flower,remains,retired,items=Seeds(person)};

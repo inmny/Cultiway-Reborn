@@ -6,6 +6,7 @@ namespace Cultiway.Content;
 public partial class Buildings
 {
     /// <summary>临水扎根的异象支座，沿用自然建筑的受击与拆除。</summary>
+    [CloneSource("$building$")] public static BuildingAsset SpiritBloom { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset LotusAltar { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset CloudSpring { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset RootSanctum { get; private set; }
@@ -15,7 +16,7 @@ public partial class Buildings
     /// <summary>三种入口共用门基。南侧留给访客落脚，旁边的树丛与晶石只参与外观。</summary>
     private static void SetupNaturalGates()
     {
-        foreach (var gate in new[] { CloudSpring, RootSanctum, EmberVent, LotusAltar })
+        foreach (var gate in new[] { CloudSpring, RootSanctum, EmberVent, LotusAltar, SpiritBloom })
         {
             SetFootprint(gate, 3, 3);
             gate.main_path = "buildings/";
@@ -33,6 +34,11 @@ public partial class Buildings
             gate.has_ruin_state = gate.has_ruins_graphics = false;
             gate.setShadow(.64f, .21f, .26f);
         }
+        SetFootprint(SpiritBloom, 1, 1);
+        SpiritBloom.scale_base *= .69f;
+        SpiritBloom.type = "type_cultiway_flower";
+        SpiritBloom.setShadow(.21f, .09f, .06f);
+        LotusAltar.base_stats["health"] = 60;
         SetFootprint(LotusAltar, 1, 1);
         LotusAltar.type = "type_cultiway_support";
         LotusAltar.setShadow(.34f, .14f, .12f);

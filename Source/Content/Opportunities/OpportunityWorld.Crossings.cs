@@ -1,3 +1,4 @@
+using Friflo.Engine.ECS;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,7 +16,10 @@ using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Performance;
 using Cultiway.Utils.Extension;
 using Newtonsoft.Json;
-using Friflo.Engine.ECS;
+using Cultiway.Core.SubWorlds.Runtime;
+using Cultiway.Core.SubWorlds;
+using Cultiway.Core.Persistence;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace Cultiway.Content;
@@ -28,7 +32,7 @@ internal sealed partial class OpportunityWorld
         internal string Key, Part, CargoName;
         internal Func<bool> Enabled;
         internal Func<ActorExtend, bool> Qualifies;
-        internal Func<BuildingAsset> Support;
+        internal Func<BuildingAsset> Support, Bloom;
         internal Func<TopTileType> Deck;
         internal Func<ActorAsset> Carrier;
 
@@ -39,7 +43,7 @@ internal sealed partial class OpportunityWorld
                 Key = "lotus", Part = "lotus.bloom", CargoName = "Cultiway.Crossing.Seed",
                 Qualifies = PracticeShares.CanReform,
                 Enabled = () => WorldInfluence.Allows(WorldImpact.Energy | WorldImpact.Surface | WorldImpact.Wet),
-                Support = () => Buildings.LotusAltar, Deck = () => TopTileTypes.LotusLeaf, Carrier = () => Actors.SeedFly
+                Support = () => Buildings.LotusAltar, Bloom = () => Buildings.SpiritBloom, Deck = () => TopTileTypes.LotusLeaf, Carrier = () => Actors.SeedFly
             }
         ];
 
@@ -62,212 +66,14 @@ internal sealed partial class OpportunityWorld
     internal sealed class Crossing
     {
         public string Recipe;
-        public long Event, Founder, Anchor, Messenger, Recipient;
+        public long Space, Event, Founder, Anchor, Messenger, Recipient;
         public int Site, From, To, Placed, Last;
         public int[] Water;
         public double Born, Until, Next, End;
         public float Paid;
         public long Seedling;
         public bool Closed, Departed, Delivered, Planted;
-        [JsonIgnore] internal string Batch => $"{MapBox.current_world_seed_id}/rise/{Event}";
-    }
-
-    /// <summary>本图仍有职责的渡口，包括等候最后一人离桥的桥面。</summary>
-    public List<Crossing> Crossings = new();
-    private const int MaxSites = 4, MaxLength = 5;
-
-    /// <summary>主图只占空岸和普通浅水，不征用城田、道路、门户和已承重水面。</summary>
-    private static bool Free(WorldTile t) => t?.data != null && t.zone?.city == null && !t.hasBuilding() &&
-        !WorldInfluence.Protected(t) && !t.Type.block && !t.Type.damage_units && !t.isOnFire() && !t.isTemporaryFrozen();
-
-    private static bool Bank(WorldTile t) => Free(t) && t.main_type.ground && t.Type.ground && !t.Type.road &&
-        (t.main_type == TileLibrary.soil_low || t.main_type == TileLibrary.soil_high);
-
-    private static bool Shallow(WorldTile t) => Free(t) && t.main_type == TileLibrary.shallow_waters &&
-        t.top_type == null && t.Type == t.main_type;
-
-    private static WorldTile Cell(int id) => World.world.tiles_list[id];
-
-    /// <summary>只在取灵时找一次。先看离突破者最近的岸，再按四个方向找完整浅滩。</summary>
-    private float Establish(Sign sign, float left)
-    {
-        var plan = CrossingPlan.Find(sign.Settlement);
-        if (plan == null || !plan.Enabled() || sign.Source.Space != 0 || Crossings.Count >= MaxSites || left < 1) return 0;
-        var map = World.world;
-        int cx = (int)sign.Source.X, cy = (int)sign.Source.Y;
-        int radius = Math.Min(8, (int)sign.Field.Radius);
-        for (int r = 0; r <= radius; r++)
-        for (int y = cy - r; y <= cy + r; y++)
-        for (int x = cx - r; x <= cx + r; x++)
-        {
-            if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != r) continue;
-            var start = map.GetTile(x,y);
-            if (!Bank(start)) continue;
-            foreach (var near in start.neighbours)
-            {
-                if (!Shallow(near)) continue;
-                int dx = near.x - x, dy = near.y - y;
-                var water = new List<int>(MaxLength);
-                var end = near;
-                while (water.Count < MaxLength && Shallow(end))
-                {
-                    water.Add(end.tile_id);
-                    end = map.GetTile(end.x + dx, end.y + dy);
-                }
-                float price = .75f + .25f * water.Count;
-                if (!Bank(end) || price > left || Math.Max(Math.Abs(end.x - cx), Math.Abs(end.y - cy)) > radius) continue;
-                if (Crossings.Exists(c => water.Any(tile => Array.IndexOf(c.Water, tile) >= 0))) continue;
-                var site = map.GetTile(x - dy, y + dx);
-                if (!Bank(site) || Occupied(site)) site = map.GetTile(x + dy, y - dx);
-                if (!Bank(site) || Occupied(site)) continue;
-                var anchor = map.buildings.addBuilding(plan.Support().id, site, pCheckForBuild: false);
-                if (anchor == null) continue;
-                double now = map.getCurWorldTime();
-                Crossings.Add(new Crossing
-                {
-                    Recipe = plan.Key, Event = sign.Id, Founder = sign.Source.Owner, Anchor = anchor.id,
-                    Site = site.tile_id, From = start.tile_id, To = end.tile_id, Water = water.ToArray(),
-                    Born = now, Until = now + 12, Last = start.tile_id, Paid = price
-                });
-                sign.Grounded = true;
-                return price;
-            }
-        }
-        return 0;
-    }
-
-    /// <summary>成对变更底层与覆盖物，让引擎正常保存、标记地貌并刷新陆路连接。</summary>
-    private static void Cover(WorldTile tile, TopTileType deck)
-    {
-        tile.setTileTypes(deck == null ? TileLibrary.shallow_waters : WorldboxGame.TileTypes.CrossingBase, deck);
-        var chunks = World.world.map_chunk_manager;
-        chunks.setDirty(tile.chunk);
-        foreach (var adjacent in tile.chunk.neighbours_all) chunks.setDirty(adjacent, pRegions: false);
-        PathNavigationGridService.MarkDirty(tile);
-    }
-
-    /// <summary>只撤下仍与本次写入完全一致且没有新建筑的格子。</summary>
-    private static bool Owns(WorldTile t, CrossingPlan plan) =>
-        t.main_type == WorldboxGame.TileTypes.CrossingBase && t.top_type == plan.Deck() && !t.hasBuilding();
-
-    internal bool HasDeck(Crossing crossing, WorldTile tile) => Owns(tile, CrossingPlan.Find(crossing.Recipe));
-
-    // 站定时导航格可能停在前一格。占桥和取物都按实际脚点，不能隔岸领取。
-    private static WorldTile Foot(Actor actor) =>
-        Toolbox.getTileAt(actor.current_position.x, actor.current_position.y);
-
-    /// <summary>有人仍在桥上时保留承托。</summary>
-    private static bool Occupied(WorldTile tile)
-    {
-        foreach (var actor in Finder.getUnitsFromChunk(tile, 0, 2))
-            if (Foot(actor) == tile && !actor.isInsideSomething() && !ModClass.I.SubWorldManager.IsAway(actor))
-                return true;
-        return false;
-    }
-
-    /// <summary>建筑和生灵先从当前世界按编号回查。原位新房、重新填土和无关生灵不归本次回收。</summary>
-    private void AdvanceCrossings(double now)
-    {
-        for (int i = Crossings.Count - 1; i >= 0; i--)
-        {
-            var c = Crossings[i];
-            if (now < c.Next) continue;
-            c.Next = now + .10;
-            var plan = CrossingPlan.Find(c.Recipe);
-            var anchor = Cell(c.Site).building;
-            bool stands = anchor != null && anchor.id == c.Anchor && anchor.asset == plan.Support() && anchor.isAlive();
-            if (!stands || now >= c.Until || !plan.Enabled() || !Cell(c.From).Type.ground || !Cell(c.To).Type.ground) c.Closed = true;
-            for (int j = 0; j < c.Placed; j++) if (!Owns(Cell(c.Water[j]), plan)) c.Closed = true;
-            // 一格一格长。没有真实支撑的中段不能越过去。
-            while (!c.Closed && c.Placed < c.Water.Length && now >= c.Born + (c.Placed + 1) * .58)
-            {
-                var water = Cell(c.Water[c.Placed]);
-                if (!Shallow(water))
-                {
-                    c.Closed = true;
-                    break;
-                }
-                Cover(water, plan.Deck());
-                c.Placed++;
-            }
-            if (!c.Closed && !c.Departed && c.Placed == c.Water.Length && now >= c.Born + c.Placed * .58 + 1)
-            {
-                c.Departed = true;
-                var fly = World.world.units.createNewUnit(plan.Carrier().id, Cell(c.From), pSpawnWithItems:false, pAdultAge:true);
-                if (fly != null)
-                {
-                    c.Messenger = fly.id;
-                    fly.setName(plan.Carrier().name_locale.Localize());
-                }
-            }
-            if (c.Departed && !c.Delivered) Deliver(c, plan, now);
-            if (!c.Closed) continue;
-            if (stands) anchor.removeBuildingFinal();
-            // 退潮时先预留最后的落脚面。没有人占用后才从远岸逐格回收。
-            if (c.End == 0) c.End = now;
-            if (now - c.End < .38) continue;
-            bool occupied = false;
-            for (int j = 0; j < c.Placed; j++) occupied |= Occupied(Cell(c.Water[j]));
-            if (occupied) continue;
-            if (c.Placed > 0)
-            {
-                var tile = Cell(c.Water[--c.Placed]);
-                // 表层被冲掉也要收走自己的底座。新铺的路或建筑保留，另填的地完全不动。
-                if (tile.main_type == WorldboxGame.TileTypes.CrossingBase)
-                {
-                    if (!tile.hasBuilding() && (tile.top_type == null || tile.top_type == plan.Deck()))
-                        Cover(tile, null);
-                    else
-                    {
-                        tile.setTileTypes(TileLibrary.soil_low, tile.top_type == plan.Deck() ? null : tile.top_type);
-                        PathNavigationGridService.MarkDirty(tile);
-                    }
-                }
-            }
-            if (c.Placed == 0 && (!c.Departed || c.Delivered)) Crossings.RemoveAt(i);
-        }
-    }
-
-    /// <summary>只在同格交割。易手、死亡和栽种互斥，到期只撤还原来的使者。</summary>
-    private void Deliver(Crossing c, CrossingPlan plan, double now)
-    {
-        var fly = World.world.units.get(c.Messenger);
-        if (fly?.data?.id != c.Messenger || fly?.asset != plan.Carrier() || !fly.isAlive())
-        {
-            Drop(c);
-            return;
-        }
-        var tile = fly.current_tile;
-        if (tile == null || ModClass.I.SubWorldManager.IsAway(fly))
-        {
-            if (now >= c.Until) Drop(c);
-            return;
-        }
-        tile = Foot(fly);
-        c.Last = tile.tile_id;
-        Actor claimant = null;
-        // 新入场的静止单位可能还没有进入格子列表，使用本区真实单位和脚点复核。
-        foreach (var a in Finder.getUnitsFromChunk(tile, 0, 2))
-        {
-            if (Foot(a) == tile && a != fly && a.id != c.Founder && a.asset != Actors.Plant && a.isAlive() &&
-                !a.isInsideSomething() && !ModClass.I.SubWorldManager.IsAway(a) && a.TryReadExtend(out var e) &&
-                e.HasCultisys<Xian>() && (claimant == null || a.id < claimant.id)) claimant = a;
-        }
-        if (claimant != null)
-        {
-            GiveSeed(claimant, plan, c.Batch);
-            c.Recipient = claimant.id;
-            c.Delivered = true;
-        }
-        else if (tile.tile_id == c.To && (fly.current_position - new Vector2(tile.x + .5f, tile.y + .5f)).sqrMagnitude < .17f && Bank(tile) && WorldWakanService.GetClean(tile) > 0 &&
-                 PlantHarvest.TrySeed(tile, plan.Part, c.Batch, default, out c.Seedling))
-        {
-            c.Delivered = c.Planted = true;
-        }
-        else if (now >= c.Until || !plan.Enabled()) Drop(c);
-        else if (tile.tile_id != c.To && !fly.is_moving && !fly.isInMagnet() && !fly.under_forces)
-            fly.goTo(Cell(c.To));
-        if (c.Delivered) fly.removeByMetamorphosis();
+        [JsonIgnore] internal string Batch => Space == 0 ? $"{MapBox.current_world_seed_id}/rise/{Event}" : $"{MapBox.current_world_seed_id}/{Space}/rise/{Event}";
     }
 
     /// <summary>直接截取和掉在岸边后拾取使用同一批种实。</summary>
@@ -283,44 +89,249 @@ internal sealed partial class OpportunityWorld
         claimant.GetExtend().AddSpecialItem(seed);
     }
 
-    /// <summary>失去运送者后，唯一一份种子就地交给已有采集系统。</summary>
-    private void Drop(Crossing c)
+    /// <summary>领取已移交的灵物。只有实际加入行囊，本地任务才会消耗采集点。</summary>
+    internal static bool ReceiveOffering(Actor claimant, string recipe, string origin)
     {
-        c.Delivered = true;
-        var at = Cell(c.Last);
-        if (!Bank(at)) at = Cell(c.From);
-        if (!Bank(at)) return;
-        var lot = SeedTreasure(at, Prize.Fruit, 1, unchecked((int)c.Event));
-        if (lot == null) return;
-        lot.Left = 1;
-        lot.Ripe = true;
-        lot.SeedRecipe = c.Recipe;
-        lot.SourceBatch = c.Batch;
-        lot.Stored = 0;
+        var plan = CrossingPlan.Find(recipe);
+        if (plan == null || string.IsNullOrEmpty(origin)) return false;
+        GiveSeed(claimant, plan, origin);
+        return true;
+    }
+
+    /// <summary>包含等待最后一人离桥的渡口。场地之间不争同一片水，但共用全档限额。</summary>
+    public List<Crossing> Crossings = new();
+    private const int MaxSites = 4, MaxTotal = 32, MaxLength = 5;
+    private const byte WaterCell = 1, BankCell = 2;
+    private static readonly (int X, int Y)[] directions = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+    internal static bool HasDeck(CrossingSpace ground, Crossing c, int tile) =>
+        ground.Deck(tile, CrossingPlan.Find(c.Recipe).Deck());
+
+    internal static bool HasAnchor(CrossingSpace ground, Crossing c) =>
+        ground.Standing(c, CrossingPlan.Find(c.Recipe).Support().id);
+
+    /// <summary>纯数值逐行寻岸。每个方向独占一个结果，工作线程不接触地图、人物或资产。</summary>
+    private static byte[] MeasureBanks(byte[] cells, int size, int workers)
+    {
+        var lengths = new byte[cells.Length * 4];
+        void Measure(int lane)
+        {
+            for (int y = lane; y < size; y += workers)
+            for (int x = 0; x < size; x++)
+            {
+                int start = y * size + x;
+                if (cells[start] != BankCell) continue;
+                for (int k = 0; k < directions.Length; k++)
+                {
+                    var (dx, dy) = directions[k];
+                    for (int n = 1; n <= MaxLength + 1; n++)
+                    {
+                        int u = x + dx * n, v = y + dy * n;
+                        if ((uint)u >= size || (uint)v >= size) break;
+                        byte cell = cells[v * size + u];
+                        if (cell == WaterCell) continue;
+                        if (cell == BankCell && n > 1) lengths[start * 4 + k] = (byte)(n - 1);
+                        break;
+                    }
+                }
+            }
+        }
+        if (workers > 1) SimulationWorkerPool.Instance.RunIndexed(0, workers, Measure);
+        else Measure(0);
+        return lengths;
+    }
+
+    /// <summary>按原址取有限地貌，排除已经许出的岸和水。结果按近远复核，只为成功建立的支点付费。</summary>
+    private float Establish(Sign sign, float left, SubWorldRuntime room = null, float rate = 1)
+    {
+        var plan = CrossingPlan.Find(sign.Settlement);
+        var land = new CrossingSpace(room);
+        if (plan == null || !plan.Enabled() || land.Id != sign.Source.Space || land.Closing ||
+            Crossings.Count >= MaxTotal || left < rate || Crossings.Count(c => c.Space == land.Id) >= MaxSites) return 0;
+        int cx = (int)sign.Source.X, cy = (int)sign.Source.Y;
+        int radius = Math.Min(8, (int)sign.Field.Radius);
+        int size = radius * 2 + 1;
+        var cells = new byte[size * size];
+        var held = new HashSet<int>();
+        foreach (var c in Crossings)
+        {
+            if (c.Space != land.Id) continue;
+            if (c.Event == sign.Id) return 0;
+            held.Add(c.Site);
+            held.Add(c.From);
+            held.Add(c.To);
+            held.UnionWith(c.Water);
+        }
+        for (int i = 0; i < cells.Length; i++)
+        {
+            int index = land.At(cx - radius + i % size, cy - radius + i / size);
+            if (!held.Contains(index)) cells[i] = land.Ground(index);
+        }
+        var lengths = MeasureBanks(cells, size, size >= 13 && !SimulationWorkerPool.Instance.Busy ? 4 : 1);
+        for (int r = 0; r <= radius; r++)
+        for (int y = cy - r; y <= cy + r; y++)
+        for (int x = cx - r; x <= cx + r; x++)
+        {
+            if (Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) != r) continue;
+            int offset = (y - cy + radius) * size + x - cx + radius;
+            for (int k = 0; k < directions.Length; k++)
+            {
+                int length = lengths[offset * 4 + k];
+                float price = (.75f + .25f * length) * rate;
+                if (length == 0 || price > left) continue;
+                var (dx, dy) = directions[k];
+                int start = land.At(x, y), end = land.At(x + dx * (length + 1), y + dy * (length + 1));
+                if (land.Ground(start) != BankCell || land.Ground(end) != BankCell) continue;
+                var water = new int[length];
+                for (int n = 1; n <= length; n++) water[n - 1] = land.At(x + dx * n, y + dy * n);
+                if (water.Any(index => land.Ground(index) != WaterCell)) continue;
+                for (int side = 1; side >= -1; side -= 2)
+                {
+                    int site = land.At(x - side * dy, y + side * dx);
+                    if (held.Contains(site) || land.Ground(site) != BankCell || land.Occupied(site)) continue;
+                    long anchor = land.Raise(site, plan.Support().id);
+                    if (anchor <= 0) continue;
+                    double now = land.Time;
+                    Crossings.Add(new Crossing
+                    {
+                        Space = land.Id, Recipe = plan.Key, Event = sign.Id, Founder = sign.Source.Owner, Anchor = anchor,
+                        Site = site, From = start, To = end, Water = water,
+                        Born = now, Until = now + 12, Last = start, Paid = price
+                    });
+                    sign.Grounded = true;
+                    return price;
+                }
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>按所属时钟检查支点、长叶、出发、交割和安全退场。镜头和原主的去向不参与计时。</summary>
+    private void AdvanceCrossings(CrossingSpace land, double now)
+    {
+        bool changed = false;
+        for (int i = Crossings.Count - 1; i >= 0; i--)
+        {
+            var c = Crossings[i];
+            if (c.Space != land.Id || now < c.Next) continue;
+            c.Next = now + .10;
+            var plan = CrossingPlan.Find(c.Recipe);
+            var deck = plan.Deck();
+            bool stands = HasAnchor(land, c);
+            if (!stands || now >= c.Until || land.Closing || !plan.Enabled() ||
+                !land.Landing(c.From) || !land.Landing(c.To)) c.Closed = true;
+            for (int j = 0; j < c.Placed; j++) if (!land.Deck(c.Water[j], deck)) c.Closed = true;
+            while (!c.Closed && c.Placed < c.Water.Length && now >= c.Born + (c.Placed + 1) * .58)
+            {
+                int water = c.Water[c.Placed];
+                if (land.Ground(water) != WaterCell)
+                {
+                    c.Closed = true;
+                    break;
+                }
+                land.Write(water, WorldboxGame.TileTypes.CrossingBase, deck);
+                changed = true;
+                c.Placed++;
+            }
+            if (!c.Closed && !c.Departed && c.Placed == c.Water.Length && now >= c.Born + c.Placed * .58 + 1)
+            {
+                if (changed) land.Publish();
+                changed = false;
+                c.Departed = true;
+                c.Messenger = land.Spawn(c, plan.Carrier());
+            }
+            if (c.Departed && !c.Delivered) Deliver(land, c, plan, now);
+            if (!c.Closed) continue;
+            if (stands) land.Lower(c);
+            if (c.End == 0) c.End = now;
+            if (now - c.End < .38) continue;
+            bool occupied = false;
+            for (int j = 0; j < c.Placed && !occupied; j++)
+                occupied = land.Occupied(c.Water[j]);
+            if (occupied) continue;
+            if (c.Placed > 0)
+            {
+                land.Release(c.Water[--c.Placed], deck);
+                changed = true;
+            }
+            if (c.Placed == 0 && (!c.Departed || c.Delivered)) Crossings.RemoveAt(i);
+        }
+        if (changed) land.Publish();
+    }
+
+    /// <summary>实物只有一次交付。先按真实脚点查人，再尝试播种，任务失败则交给当地采集系统。</summary>
+    private void Deliver(CrossingSpace land, Crossing c, CrossingPlan plan, double now)
+    {
+        bool alive = land.Locate(c, out var foot);
+        if (alive) c.Last = land.At(Mathf.FloorToInt(foot.x), Mathf.FloorToInt(foot.y));
+        if (!alive || now >= c.Until || !plan.Enabled() || land.Closing)
+        {
+            c.Delivered = true;
+            if (!land.Leave(this, c, c.Last, false)) land.Leave(this, c, c.From, false);
+        }
+        else if (land.Claimant(c) is { } claimant)
+        {
+            GiveSeed(claimant, plan, c.Batch);
+            c.Recipient = claimant.id;
+            c.Delivered = true;
+        }
+        else if (c.Last == c.To && (foot - land.Center(c.To)).sqrMagnitude < .17f && land.Leave(this, c, c.To, true))
+            c.Delivered = c.Planted = true;
+        else if (c.Last != c.To) land.Travel(c);
+        if (alive && c.Delivered) land.Retire(c);
+    }
+
+    /// <summary>旧版渡口只可能位于主图，历史在途异象没有配方时绝不追补。</summary>
+    private sealed class LocalOwnership : ISaveMigration
+    {
+        public int FromVersion => 1;
+        public JObject Apply(JObject data)
+        {
+            if (data["Crossings"] is JArray sites)
+                foreach (var site in sites) site["Space"] = 0;
+            return data;
+        }
     }
 
     private void ValidateCrossings()
     {
-        if (Crossings == null || Crossings.Count > MaxSites) throw new InvalidDataException("渡口数量无效");
-        int count = MapBox.width * MapBox.height;
-        bool Invalid(int n) => n < 0 || n >= count;
+        if (Crossings == null || Crossings.Count > MaxTotal) throw new InvalidDataException("渡口数量无效");
         var seen = new HashSet<long>();
-        var occupied = new HashSet<int>();
-        foreach (var c in Crossings)
-            if (c == null || c.Anchor <= 0 || c.Event <= 0 || !seen.Add(c.Event) || !double.IsFinite(c.End) || CrossingPlan.Find(c.Recipe) == null || !double.IsFinite(c.Until + c.Born + c.Next) ||
-                Invalid(c.Site) || Invalid(c.From) || Invalid(c.To) || Invalid(c.Last) || c.Water == null ||
-                c.Water.Length is < 1 or > MaxLength || c.Placed < 0 || c.Placed > c.Water.Length || c.Water.Any(n => Invalid(n) || !occupied.Add(n)))
-                throw new InvalidDataException("渡口归属或位置无效");
-    }
-
-    /// <summary>恢复完成后只刷新已存在的桥面，绝不补建或重复出生。</summary>
-    private void RestoreCrossings()
-    {
+        var occupied = new HashSet<(long, int)>();
         foreach (var c in Crossings)
         {
-            c.Next = 0;
-            for (int j = 0; j < c.Placed; j++)
-                PathNavigationGridService.MarkDirty(Cell(c.Water[j]));
+            if (c == null || c.Space < 0 || c.Anchor <= 0 || c.Event <= 0 || !seen.Add(c.Event) ||
+                !double.IsFinite(c.End + c.Until + c.Born + c.Next) || c.Until < c.Born || !float.IsFinite(c.Paid) ||
+                c.Paid < 0 || c.Planted && (!c.Delivered || c.Recipient != 0) || c.Recipient != 0 && !c.Delivered ||
+                c.Water == null || c.Water.Length is < 1 or > MaxLength || c.Placed < 0 || c.Placed > c.Water.Length ||
+                c.Water.Any(n => n < 0 || !occupied.Add((c.Space, n))))
+                throw new InvalidDataException("渡口归属或位置无效");
+        }
+    }
+
+    /// <summary>世界、地面与居民全部还原后只重连现有编号，失去支点后不补建。</summary>
+    private void RestoreCrossings()
+    {
+        var manager = ModClass.I.SubWorldManager;
+        for (int i = Crossings.Count - 1; i >= 0; i--)
+        {
+            var c = Crossings[i];
+            SubWorldRuntime room = null;
+            bool found = c.Space == 0 || manager.TryGet(c.Space, out room);
+            var land = new CrossingSpace(room);
+            bool Invalid(int index) => (uint)index >= land.Width * land.Height;
+            if (!found || CrossingPlan.Find(c.Recipe) == null || Invalid(c.Site) || Invalid(c.From) ||
+                Invalid(c.To) || Invalid(c.Last) || c.Water.Any(Invalid))
+            {
+                ModClass.I.WorldSaves.LastReport.Skip("天地机缘", c.Recipe, "渡口场地或配方已失效");
+                Crossings.RemoveAt(i);
+                continue;
+            }
+            if (!HasAnchor(land, c)) c.Closed = true;
+            else room?.Temporary.Add((int)c.Anchor);
+            if (room == null)
+                for (int j = 0; j < c.Placed; j++)
+                    PathNavigationGridService.MarkDirty(World.world.tiles_list[c.Water[j]]);
         }
     }
 }

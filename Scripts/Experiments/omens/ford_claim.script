@@ -1,0 +1,40 @@
+// 一界截种，一界待莲开再采。两位修士正式入境，采莲人派发本地采集任务。
+try{
+ var a=realmIds[0];var b=realmIds[1];
+ Prepare(a);Prepare(b);
+ var one=Enter(a,-3,true);var two=Enter(b,-3,true);
+ var taker=Enter(a,2,false);var picker=Enter(b,5,false);
+ var first=Rise(one);var second=Rise(two);
+ var start=Local(b);
+ LensAt(b);await Frames(5);
+ for(int i=0;i<143;i++){Tick(a,.05f);Tick(b,.05f);await Frames();}
+ var direct=Active(a);var bloom=Active(b);
+ int plant=(int)(long)Read(bloom,"Seedling");
+ int early=Seeds(picker);
+ bool bud=(bool)Call(Room(b),"TryGather",Identity(b,picker),plant);
+ var rooted=Local(b);
+ var before=Seeds(taker);
+ var owner=(long)Read(direct,"Recipient");
+ var file=await Save();await Load(file);
+ LensAt(b);await Frames(5);
+ while(Local(b)-start<11){Tick(b,.1f);await Frames();}
+ Release(b,picker);
+ var harvest=(bool)Call(Room(b),"TryGather",Identity(b,picker),plant);
+ var route=new List<string>();
+ for(int i=0;i<165;i++){
+  Tick(b,.08f);await Frames();
+  if(i%16==0)route.Add(Body(picker).GetComponent<Position>().v2.ToString());
+  if(Seeds(picker)>0)break;
+ }
+ Tick(b,.15f);
+ var after=Seeds(picker);
+ var again=(bool)Call(Room(b),"TryGather",Identity(b,picker),plant);
+ var spent=!((IDictionary)Read(Room(b),"Resources")).Contains(plant);
+ var retired=(bool)Call(manager,"Destroy",a);
+ var retained=Seeds(taker);
+ var outside=!(bool)Call(manager,"IsAway",map.units.get(taker));
+ var released=Active(a)==null;
+ Check(plant>0&&early==0&&!bud&&harvest&&after==1&&!again&&spent,"采集时点或唯一交付异常");
+ Check(owner==taker&&before==1&&retired&&released&&outside&&retained==1,"出界后种实归属异常");
+ return new{a,b,first,second,plant,rooted,early,bud,harvest,route,after,again,spent,owner,taker,before,retired,released,outside,retained};
+}finally{Call(manager,"FocusMainWorld");Config.ui_main_hidden=false;}

@@ -106,29 +106,37 @@ internal sealed partial class OpportunityWorld
         }
     }
 
-    /// <summary>只取当地泉眼，访客需仍在同一处空间和作用范围。没有泉眼的空间拒绝供给。</summary>
-    private static void Spring(Sign sign, Exchange log)
+    /// <summary>泉眼先按原规则供给本人。天然内景只动用本层已有的清灵，按当地小额储量计价。</summary>
+    private void Spring(Sign sign, Exchange log)
     {
         var manager = ModClass.I.SubWorldManager;
         var src = sign.Source;
-        if (!manager.TryGetVisitor(src.Owner, out long id, out long local) || id != src.Space) return;
-        foreach (var space in manager.Worlds)
+        if (!manager.TryGet(src.Space, out var space) || space.Evacuating) return;
+        if (space.Settlement == null)
         {
-            if (space.InstanceId != id || space.Settlement == null || space.CultivateAtSpring == null ||
-                !space.SpawnPoints.TryGet(SubWorldSpawnPointNames.Spring, out int tile) ||
-                !space.TryGetActor(local, out var body)) continue;
-            var start = new Vector2(src.X, src.Y);
-            if ((body.GetComponent<Position>().v2 - start).magnitude > sign.Field.Radius ||
-                ((Vector2)space.GetTileCenter(tile) - start).magnitude > sign.Field.Radius) return;
-            var actor = World.world.units.get(src.Owner);
-            if (actor == null || !actor.isAlive()) return;
-            log.Request = sign.Strength;
-            float paid = space.CultivateAtSpring(actor, Math.Min(log.Request, space.Settlement.SpringWakan));
-            space.Settlement.SpringWakan -= paid;
-            log.Draw = log.Given = log.People = paid;
-            if (paid > 0) log.Last = actor.id;
+            if (space.Layer == null || sign.Settlement == null) return;
+            const float localRate = .0625f;
+            log.Request = 2 * localRate;
+            log.Draw = log.Given = WorldboxGame.I.SpiritVeins.Wonders.Offer(space, log.Request,
+                available => Establish(sign, available, space, localRate));
             return;
         }
+        var start = new Vector2(src.X, src.Y);
+        if (!space.SpawnPoints.TryGet(SubWorldSpawnPointNames.Spring, out int tile) ||
+            ((Vector2)space.GetTileCenter(tile) - start).magnitude > sign.Field.Radius) return;
+        log.Request = sign.Strength;
+        if (space.CultivateAtSpring != null && manager.TryGetVisitor(src.Owner, out long id, out long local) &&
+            id == src.Space && space.TryGetActor(local, out var body) &&
+            (body.GetComponent<Position>().v2 - start).magnitude <= sign.Field.Radius &&
+            World.world.units.get(src.Owner) is { } actor && actor.isAlive())
+        {
+            log.People = space.CultivateAtSpring(actor, Math.Min(log.Request, space.Settlement.SpringWakan));
+            space.Settlement.SpringWakan -= log.People;
+            if (log.People > 0) log.Last = actor.id;
+        }
+        float expense = Establish(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
+        space.Settlement.SpringWakan -= expense;
+        log.Draw = log.Given = log.People + expense;
     }
 
     /// <summary>沿有限落点从当地游离灵气取用。灵脉只提高导通量，不再额外扣一次脉库存。</summary>

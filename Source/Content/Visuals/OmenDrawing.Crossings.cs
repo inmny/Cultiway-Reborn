@@ -16,15 +16,43 @@ internal static partial class OmenDrawing
         "....4....","..3.4.3..","..43434..","243343342",".2443442.","..22322..");
 
     /// <summary>只读场中已成的支点、格子与在途生灵。未接通的水面不显示踏板。</summary>
-    private static void Crossings(MapSpriteEffects floor, MapSpriteEffects above, OpportunityWorld world, double now)
+    private static void Crossings(MapSpriteEffects floor, MapSpriteEffects above, OpportunityWorld world)
     {
+        var manager = ModClass.I.SubWorldManager;
+        long id = manager?.FocusedInstanceId ?? 0;
+        Core.SubWorlds.Runtime.SubWorldRuntime room = null;
+        if (id != 0 && !manager.TryGet(id, out room)) return;
+        var land = new OpportunityWorld.CrossingSpace(room);
+        Vector2 offset = id == 0 ? default : manager.WorldBounds(id).min;
+        double now = land.Time;
+        // 渡口消散后，光仍随实际留在本界的花心起落，采走便一同熄灭。
+        if (room != null)
+            foreach (int anchor in room.Temporary)
+            {
+                if (!room.Resources.TryGetValue(anchor, out var node) || node.Recipe == null ||
+                    !room.Buildings.TryGet(new Core.SubWorlds.Objects.LocalObjectId(anchor), out var plant)) continue;
+                var at = offset + plant.GetComponent<Core.Components.Position>().v2;
+                if (!SpatialVisualEffects.IsRelevant(at, 4)) continue;
+                float bloom = SmoothStep(0, 1, 1 + (float)(now - node.ReadyAt) / 4);
+                float life = Clamp01((float)(node.ExpiresAt - now) / 3);
+                var bright = new Color(.99f, .46f, .37f);
+                for (int i = 0; i < 7; i++)
+                {
+                    float phase = (float)(now % 300) * 1.6f + i * 2 * PI / 7;
+                    float lift = Repeat(phase / (2 * PI), 1);
+                    var p = at + new Vector2(Cos(phase) * (1.12f - .42f * lift), .12f + 1.8f * lift);
+                    above.Stamp(i % 2 == 0 ? Star : Stream, p, .24f,
+                        Fade(i % 2 == 0 ? Gold : bright, Sin(PI * lift) * bloom * life), phase * 20);
+                }
+            }
         foreach (var c in world.Crossings)
         {
-            Vector2 site = World.world.tiles_list[c.Site].posV3;
+            if (c.Space != id) continue;
+            Vector2 site = offset + land.Center(c.Site);
             if (!SpatialVisualEffects.IsRelevant(site, 10)) continue;
             float age = (float)(now - c.Born);
             Color petal = new(1, .24f, .39f);
-            if (!c.Closed && World.world.tiles_list[c.Site].building?.id == c.Anchor)
+            if (!c.Closed && OpportunityWorld.HasAnchor(land, c))
             {
                 for (int i = 0; i < 9; i++)
                 {
@@ -35,9 +63,9 @@ internal static partial class OmenDrawing
             }
             for (int j = 0; j < c.Placed; j++)
             {
-                var tile = World.world.tiles_list[c.Water[j]];
-                if (!world.HasDeck(c, tile)) continue;
-                Vector2 at = tile.posV3;
+                int tile = c.Water[j];
+                if (!OpportunityWorld.HasDeck(land, c, tile)) continue;
+                Vector2 at = offset + land.Center(tile);
                 float u = SmoothStep(.27f, 1, (age - (j + 1) * .58f) * 3);
                 float sway = Sin(age * 3 - j * 1.7f);
                 bool closing = c.Closed || c.Until - now < 1.4;
@@ -48,9 +76,8 @@ internal static partial class OmenDrawing
                 above.Stamp(Star, rim + Vector2.up * .06f, .21f * u, Gold);
             }
             if (!c.Departed || c.Delivered) continue;
-            var fly = World.world.units.get(c.Messenger);
-            if (fly?.data?.id != c.Messenger || !fly.isAlive() || ModClass.I.SubWorldManager.IsAway(fly)) continue;
-            var seed = fly.current_position + Vector2.up * (.97f + .11f * Sin(age * 9));
+            if (!land.Locate(c, out var foot)) continue;
+            var seed = offset + foot + Vector2.up * (.97f + .11f * Sin(age * 9));
             above.Stamp(Pill, seed, .39f, petal);
             above.Stamp(Star, seed + Vector2.up * .15f, .27f, Gold);
         }

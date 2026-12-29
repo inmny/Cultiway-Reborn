@@ -1,0 +1,58 @@
+// 同岸两个已受理的计划尝试争水。撤桥时读档，脚下有人的叶面要等最后一步。
+var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+var origin=Enter(a,-3,true);var rival=Enter(a,-4,false);var guest=Enter(a,4,false);
+var second=Enter(b,-3,true);
+var result=Rise(origin);var other=Rise(second);
+var sign=Signs().Cast<object>().First(s=>(long)Read(Read(s,"Source"),"Space")==a);
+var src=typeof(object).GetMethod("MemberwiseClone",F).Invoke(Read(sign,"Source"),null);
+Put(src,"Owner",rival);Put(src,"Rank",3);
+var echo=Call(events,"Show",src,Local(a));Put(echo,"Settlement",Read(sign,"Settlement"));
+Put(Read(Room(a),"Layer"),"Available",.25f);
+for(int i=0;i<24;i++){Tick(a,.125f);Tick(b,.125f);}
+var site=Active(a);var firstAnchor=Read(site,"Anchor");
+var arrivals=Ferries().Cast<object>().Count(c=>(long)Read(c,"Space")==a);
+var balance=(float)Read(Read(Room(a),"Layer"),"Available");
+var half=(int)Read(site,"Placed");
+var legacySite=Newtonsoft.Json.Linq.JObject.Parse("{\"Crossings\":[{\"Event\":99}],\"Signs\":[{}]}");
+var upgrade=(Cultiway.Core.Persistence.ISaveMigration)Activator.CreateInstance(events.GetType().GetNestedType("LocalOwnership",F),true);
+var next=Cultiway.Core.Persistence.SaveDataVersioning.Upgrade("opportunities",2,new[]{upgrade},legacySite,1);
+bool migrated=(long)next["Crossings"][0]["Space"]==0&&legacySite["Crossings"][0]["Space"]==null&&next["Signs"][0]["Settlement"]==null;
+var file=await Save();await Load(file);
+site=Active(a);
+bool joined=Read(site,"Anchor").Equals(firstAnchor)&&(int)Read(site,"Placed")==half;
+for(int i=0;i<35;i++){Tick(a,.125f);Tick(b,.125f);await Frames();}
+var bloom=Active(b);int flower=(int)(long)Read(bloom,"Seedling");
+var ab=(int)Read(site,"Site");
+var homeHold=(long)Read(site,"Messenger");
+var roam=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.ActorAI.ActorTaskPlan").GetProperty("Roam",F).GetValue(null);
+Release(a,guest);
+bool boarding=(bool)Call(Read(Room(a),"Tasks"),"TryStart",roam,Identity(a,guest),(long)At(a,0),0,false);
+for(int i=0;i<64&&(int)Read(Motion(Body(guest)),"CurrentTileIndex")!=At(a,0);i++){
+ Tick(a,1f/24);await Frames();
+}
+var aboard=(int)Read(Motion(Body(guest)),"CurrentTileIndex")==At(a,0);
+Stand(guest);
+Call(Room(a),"ChangeDurability",ab,1000,false);
+for(int i=0;i<10;i++)Tick(a,.125f);
+bool held=Active(a)!=null&&(bool)Read(site,"Closed")&&FloorAt(a,At(a,0))==WorldboxGame.TileTypes.CrossingBase.id;
+file=await Save();await Load(file);
+bool rejoined=Active(a)!=null&&(long)Read(Active(a),"Messenger")==homeHold&&!Building(a,ab);
+Release(a,guest);
+var asked=(bool)Call(Read(Room(a),"Tasks"),"TryStart",roam,Identity(a,guest),(long)At(a,4),0,false);
+for(int i=0;i<72;i++){Tick(a,.125f);await Frames();}
+var walked=Body(guest).GetComponent<Position>().v2.x>At(a,1)%Width(a)+1;
+bool clear=Active(a)==null&&Enumerable.Range(-1,3).All(x=>FloorAt(a,At(a,x))=="shallow_waters");
+for(int i=0;i<102;i++)Tick(b,.25f,4);
+bool faded=flower>0&&!((IDictionary)Read(Room(b),"Resources")).Contains(flower);
+var calc=events.GetType().GetMethod("MeasureBanks",F);
+var matrix=new byte[17*17];for(int i=0;i<matrix.Length;i++)matrix[i]=(byte)(i%17>=6&&i%17<=10?1:2);
+byte[] Plan(int workers)=>(byte[])calc.Invoke(null,new object[]{matrix,17,workers});
+var expected=Plan(1);bool parallel=Plan(4).SequenceEqual(expected)&&Plan(8).SequenceEqual(expected)&&expected.Count(n=>n==5)==34;
+var pool=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool").GetProperty("Instance",F).GetValue(null);
+bool nested=false;
+Call(pool,"RunIndexed",0,1,(Action<int>)(_=>nested=Plan(8).SequenceEqual(expected)));
+Config.ui_main_hidden=false;
+Check(arrivals==1&&Math.Abs(balance-.15625f)<.0001f&&migrated&&joined,"争水占用、扣款或旧资料转换有误");
+Check(boarding&&aboard&&held&&rejoined&&asked&&walked&&clear&&faded,"撤离、到期或读档恢复有误");
+Check(parallel&&nested,"串并行选岸不一致");
+return new{result,other,arrivals,balance,half,migrated,joined,flower,boarding,aboard,held,rejoined,asked,walked,clear,faded,parallel,nested};

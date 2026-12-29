@@ -176,7 +176,18 @@ internal sealed partial class SubWorldManager
             runtime.LocalObjectIds.RestoreNextValue(record.NextObjectId);
             runtime.Clock.RestoreWorldSave(record);
             runtime.DutyPosts.UnionWith(record.DutyPosts);
-            foreach (var resource in record.Resources) runtime.Resources.Add(resource.Key, resource.Value);
+            foreach (var resource in record.Resources)
+            {
+                var item = resource.Value;
+                if (item.Recipe != null)
+                {
+                    if (string.IsNullOrEmpty(item.SourceBatch) || !double.IsFinite(item.ReadyAt + item.ExpiresAt) ||
+                        item.ExpiresAt <= item.ReadyAt || !runtime.Buildings.TryGetBounds(new LocalObjectId(resource.Key), out _))
+                        throw new InvalidDataException("临时采集点缺少支撑或期限");
+                    runtime.Temporary.Add(resource.Key);
+                }
+                runtime.Resources.Add(resource.Key, item);
+            }
             foreach (var actor in record.Actors.OrderByDescending(actor => actor.Task?.Holding == true)
                          .ThenByDescending(actor => actor.Id > 0))
             {

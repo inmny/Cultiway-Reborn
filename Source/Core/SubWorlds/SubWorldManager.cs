@@ -274,6 +274,8 @@ internal sealed partial class SubWorldManager
             if(child.Layer?.Parent==node.InstanceId)AnchorBranch(child,anchor);
     }
 
+    internal static event System.Action<long> Removed;
+
     private bool ReleaseTree(SubWorldRuntime runtime)
     {
         long instanceId=runtime.InstanceId;
@@ -317,6 +319,7 @@ internal sealed partial class SubWorldManager
         navigationSection.RemoveRuntime(instanceId);
         runtime.Destroy();
         runtimes.Remove(instanceId);
+        if (acceptingOperations) Removed?.Invoke(instanceId);
         return true;
     }
 

@@ -18,8 +18,8 @@ internal static partial class OmenDrawing
         double now = World.world.getCurWorldTime();
         float t = (float)(now % 6283.1853);
         Landmarks(pen, above, world, t, false);
-        if (manager?.FocusedInstanceId == null && BreakthroughVisualManager.Instance?.Enabled == true)
-            Crossings(pen, above, world, now);
+        if (BreakthroughVisualManager.Instance?.Enabled == true)
+            Crossings(pen, above, world);
         foreach (var pair in world.Chosen)
         {
             var actor = World.world.units.get(pair.Key);

@@ -191,6 +191,8 @@ internal static class SubWorldContent
     {
         var shape = ModClass.L.ItemShapeLibrary.get(resource.Material);
         if (shape == null || !actor.isAlive()) return false;
+        if (resource.Recipe != null)
+            return OpportunityWorld.ReceiveOffering(actor, resource.Recipe, resource.SourceBatch);
         string source = $"{MapBox.current_world_seed_id}/subworld";
         long instance = 0;
         if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out instance, out long local) == true)

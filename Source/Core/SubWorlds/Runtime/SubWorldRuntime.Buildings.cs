@@ -125,8 +125,9 @@ internal sealed partial class SubWorldRuntime
     /// <summary>按原型耐久累计损伤。保护设施与任务目标沿用正式拆除许可，只有实际改变才返回正值。</summary>
     internal int ChangeDurability(int tile, int amount, bool repair)
     {
-        if (amount <= 0 || !AllowsBuilding || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out var entity)) return 0;
+        if (amount <= 0 || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out var entity)) return 0;
         ref var building = ref entity.GetComponent<SubWorldBuilding>();
+        if (!AllowsBuilding && !Temporary.Contains(building.LocalObjectId.Value)) return 0;
         if (Resources.ContainsKey(building.LocalObjectId.Value) || Outpost?.Hall == building.LocalObjectId.Value) return 0;
         if (repair)
         {
@@ -147,9 +148,11 @@ internal sealed partial class SubWorldRuntime
     /// <summary>通过建筑占地选中并拆除一座建筑，同时释放它的使用任务。</summary>
     internal bool TryRemoveBuildingAt(int tile)
     {
-        if (!AllowsBuilding || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
+        if (IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
         LocalObjectId id = entity.GetComponent<SubWorldBuilding>().LocalObjectId;
-        if (Resources.ContainsKey(id.Value) || Outpost?.Hall == id.Value) return false;
+        bool temporary = Temporary.Contains(id.Value);
+        if ((!temporary && (!AllowsBuilding || Resources.ContainsKey(id.Value))) || Outpost?.Hall == id.Value) return false;
+        if (Temporary.Remove(id.Value)) Resources.Remove(id.Value);
         bool occupied = Buildings.TryGetBounds(id, out var bounds);
         Buildings.Unregister(id);
         DutyPosts.Remove(id.Value);

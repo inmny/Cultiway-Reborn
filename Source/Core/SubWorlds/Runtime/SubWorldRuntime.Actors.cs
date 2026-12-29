@@ -237,7 +237,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         if (Settlement != null && target == SpringWork)
             return SpawnPoints.TryGet(Generation.SubWorldSpawnPointNames.Spring, out tile) &&
                    Navigation.IsTerrainPassable(tile);
-        return (!Resources.TryGetValue((int)target, out var resource) || !resource.Depleted) &&
+        return (!Resources.TryGetValue((int)target, out var resource) || resource.AvailableAt(Clock.LocalTime)) &&
                TryGetUseTile(target, out tile);
     }
 
