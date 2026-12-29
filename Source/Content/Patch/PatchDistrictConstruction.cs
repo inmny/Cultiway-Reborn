@@ -1,7 +1,6 @@
 using System.Linq;
 using ai.behaviours;
 using Cultiway.Content.Administration;
-using Cultiway.Content.VillageMilitary;
 using HarmonyLib;
 using strings;
 using tools;
@@ -100,21 +99,27 @@ internal static class PatchDistrictConstruction
         return false;
     }
 
-    /// <summary>原版逐栋登记建筑时，同步登记篝火库存。正式仓库建成后接管新入库的物资。</summary>
-    /// <param name="__instance">正在刷新建筑列表的城市。</param>
-    /// <param name="pBuilding">本次登记的建筑。</param>
-    [HarmonyPostfix, HarmonyPatch(typeof(City), nameof(City.listBuilding))]
-    private static void RestoreStore(City __instance, Building pBuilding)
+    /// <summary>等原版列完建筑再决定是否启用临时仓库，不受登记顺序和行政开关影响。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityManager), nameof(CityManager.updateDirtyBuildings))]
+    private static void RestoreStores(CityManager __instance)
     {
-        if (pBuilding.asset.type == S_BuildingType.type_bonfire && !pBuilding.isUnderConstruction())
+        foreach (var city in __instance) DistrictConstruction.SyncStore(city);
+    }
+
+    /// <summary>旧篝火因余货仍可取用时，送货优先选择同岛上已经接管的正式仓库。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(City), nameof(City.getStorageNear))]
+    private static void PreferCompletedStore(City __instance, WorldTile pTile, ref Building __result)
+    {
+        if (__result?.asset.type != S_BuildingType.type_bonfire) return;
+        int nearest = int.MaxValue;
+        foreach (var store in __instance.stockpiles)
         {
-            if (pBuilding.resources != null && !__instance.storages.Contains(pBuilding))
-                __instance.storages.Add(pBuilding);
-            if (__instance.stockpiles.Count == 0 &&
-                VillageMilitaryService.FindCachedState(__instance.id)?.Policy.Administration.Enabled == true)
-                DistrictConstruction.SyncStore(__instance);
+            if (store.asset.type == S_BuildingType.type_bonfire || !store.isUsable() ||
+                store.isUnderConstruction() || !store.current_tile.isSameIsland(pTile)) continue;
+            int distance = Toolbox.SquaredDistTile(store.current_tile, pTile);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            __result = store;
         }
-        else if (pBuilding.asset.type == "type_stockpile" && !pBuilding.isUnderConstruction())
-            __instance.stockpiles.RemoveAll(b => b.asset.type == S_BuildingType.type_bonfire);
     }
 }
