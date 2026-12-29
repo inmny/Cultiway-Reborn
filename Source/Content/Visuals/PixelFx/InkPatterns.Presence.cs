@@ -108,10 +108,21 @@ internal static partial class InkPatterns
         float rise = Pulse(age, .11f, .31f, .49f);
         float recoil = Pulse(age, .65f, .29f, .52f);
         float tilt = .17f + .12f * Sin(t * .68f) - .58f * draw + 1.87f * sweep - .44f * recoil;
-        var axis = new Vector2(side * Sin(tilt), Cos(tilt)) + p.X * .41f;
+        var flow = p.Flow;
+        float past = Saturate(lag * 5.3f);
+        var trail = Vector2.Lerp(p.X, flow.Train, past);
+        var reach = Vector2.Lerp(flow.Reach, flow.Follow, past);
+        float speed = Saturate(trail.magnitude);
+        float forward = Max(0, side * reach.x);
+        tilt += .46f * flow.Gather + .31f * flow.Ready + 1.26f * forward;
+        var axis = new Vector2(side * Sin(tilt) + trail.x * (.89f + side * .15f),
+            Cos(tilt) + .48f * trail.y);
+        axis += reach * (.54f + forward * .35f);
         var hilt = new Vector2(side * (.73f + .095f * Cos(t) + .57f * sweep - .17f * draw),
             .43f + .14f * Sin(t) + 1.25f * rise + .19f * sweep - .27f * recoil);
-        return (p.At + hilt * p.Scale + .37f * p.X, axis.normalized * p.Scale);
+        hilt += new Vector2(-side * (.26f * flow.Gather + .23f * speed),
+            .34f * speed + .61f * flow.Gather + .37f * flow.Drive + .31f * side * trail.x);
+        return (p.At + hilt * p.Scale + .65f * trail + .57f * reach, axis.normalized * p.Scale);
     }
 
     internal static void Scabbard(InkLines l, in InkPose p, in Pigment ink)
@@ -130,7 +141,8 @@ internal static partial class InkPatterns
                 float u = j / (float)steps;
                 var (old, dir) = GuardPose(p, side, u * .19f);
                 var edge = old + dir * 1.42f;
-                float light = Pulse(p.ActionAge, .27f, .31f, .47f) * (1 - u);
+                float light = Max(Pulse(p.ActionAge, .27f, .31f, .47f),
+                    Saturate((edge - tip).magnitude * 1.7f)) * (1 - u);
                 l.Line(last, edge, .19f * (1 - u), ink.Lit, .74f * light, true);
                 l.Line(last, edge, .08f, ink.Core, light, true);
                 last = edge;

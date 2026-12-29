@@ -553,6 +553,7 @@ done
 - [八派试演](omens/ink_reel.script)预置站位、书版和储备。暂停自由行动，每录一帧推进三十分之一游戏秒，跳过养成等待。每段的目录见输出清单，按每秒 30 帧播放原帧可还原游戏时间。核对同目录 record.json 里的事件、双方身份和触发帧。
 - [形体动作对照](omens/moving_forms.script)用同一地块和相机录八位人物，每人 120 帧，每秒 30 帧。第 30 帧施加致命伤或调用正式行功画面，血道核对真血扣除与重塑次数。对照两个版本时核对每段的世界时间、相机、实际体系、境界和修法。不同世界里人物编号和待机相位可以不同。
 - [同场转向](omens/moving_batch.script)复用[同一组人物](omens/motion_cast.inc)，在起势、换向与收势期间逐笔比较工作池与串行结果。再用 `ink_stress` 检查远近和重叠，用 `lineage_worlds` 检查化神访客暂停、推进和隔界发力，用 `lineage_town` 检查回册期间与归还后的动作。
+- [动静衔接](omens/action_flow.script)沿用同一取景，运行 `python3 Scripts/Experiments/omens/verify.py action_flow "$DEV_WORKDIR/ink"`。前两段预置走位，第二、三段按整身动作排演对练，不结算攻击。第四、五段正式学习和施法，一段核对悬剑释放，另一段在蓄势中取消。末段由元婴授予化神，保留异象收尾。结果中的 `tally` 指向各帧站位、起势、发力和破境记录。用 `moving_batch` 核对普通攻击收势，用 `lineage_worlds` 同时检查本地对练和突破剩余时间。
 - [血遁](omens/ink_escape.script)单独开图，让世界正常运行，以真实受伤推动后撤。核对余量、实际移动与画面，按记录中的游戏时间回放。
 
 ### 人物常驻样片

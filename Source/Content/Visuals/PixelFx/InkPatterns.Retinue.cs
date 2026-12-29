@@ -43,7 +43,13 @@ internal static partial class InkPatterns
                 y = depth * (.59f + .43f * spread) + .21f * Sin(t * 3 + i) + .39f * (seed - .4f);
                 break;
         }
-        return p.At + new Vector2(x * radius, y + lift) * Expand(p) + p.X * (.38f + .25f * depth);
+        var flow = p.Flow;
+        float back = Saturate(.49f + .31f * depth + lag * 2);
+        var pathLag = Vector2.Lerp(p.X, flow.Train, back);
+        var reach = Vector2.Lerp(flow.Reach, flow.Follow, back);
+        float close = flow.Gather;
+        var station = new Vector2(x * radius * (1 - .41f * close), y + lift + close * (.83f + depth * .27f));
+        return p.At + station * Expand(p) + pathLag * (.65f + .43f * depth) + reach * (1 - .35f * depth);
     }
 
     private static InkPattern Escort(Emblem stamp, Course path, int count, float radius, float lift, float speed) =>
@@ -91,9 +97,12 @@ internal static partial class InkPatterns
                 float lane = 2f * i / (count - 1) - 1;
                 float t = p.Time * 2.8f - lane * 2.2f;
                 float wave = Pulse(p.ActionAge, .16f * (1 - Abs(lane)), .42f, .93f);
+                wave = Max(wave, Max(p.Flow.Rise, p.Flow.Drive));
+                float close = p.Flow.Gather;
                 float open = .91f + .16f * Sin(t) + .35f * wave;
-                var tip = new Vector2(lane * 1.31f * open + .095f * Sin(t),
-                    1.17f - Abs(lane) * .79f + .23f * Cos(t) + (.41f - .56f * Abs(lane)) * wave) * s;
+                var tip = new Vector2(lane * 1.31f * (open - .42f * close) + .095f * Sin(t),
+                    1.17f - Abs(lane) * .79f + .23f * Cos(t) + (.41f - .56f * Abs(lane)) * wave + .5f * close) * s
+                    + p.Flow.Train * (.57f + .24f * lane) + p.Flow.Reach * .52f;
                 var bend = tip * .47f + new Vector2((.13f + .22f * Cos(t - .9f)) * lane, -.28f - .24f * wave) * s;
                 Leaf(l, root, bend, tip, (.24f + .067f * Sin(t)) * s, ink, .93f, true);
             }
@@ -107,7 +116,8 @@ internal static partial class InkPatterns
             for (int i = 0; i < count; i++)
             {
                 float lane = i - (count - 1) * .5f;
-                var axis = Ray(PI * .5f + lane * .46f + .066f * Sin(p.Time * 2));
+                var axis = Ray(PI * .5f + lane * (.46f - .22f * p.Flow.Gather) + .066f * Sin(p.Time * 2));
+                axis = (axis + p.Flow.Train * .44f + p.Flow.Reach * .81f).normalized;
                 var side = Vector2.Perpendicular(axis);
                 float u = .5f + .5f * Sin(p.Time * 3.7f - lane);
                 var hilt = p.At + Vector2.up * (lift - .1f) * s + axis * (.54f + .14f * u) * s + p.X * .38f;

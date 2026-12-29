@@ -8,6 +8,7 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Utils.Extension;
 using Cultiway.Core.Components;
 using Cultiway.Core.Progression;
+using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using PixelFx;
@@ -76,9 +77,10 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
                         Vector2 at = offset + new Vector2(foot.x, foot.y + foot.z);
                         if (Mathf.Abs(at.x - center.x) > half.x || Mathf.Abs(at.y - center.y) > half.y ||
                             !actor.TryGetExtend(out var owner)) continue;
-                        var ride = room.Combat?.ReadBody(local)?.Ride ?? default;
+                        var body = room.Combat?.ReadBody(local);
+                        var ride = body?.Ride ?? default;
                         if (ride.Companion == 0) LocalRides.Read(room, actor.id, out ride);
-                        DrawPerson(owner, at, ride.Companion > 0 ? ride.Clearance : 0, room.Clock.LocalTime);
+                        DrawPerson(owner, at, ride.Companion > 0 ? ride.Clearance : 0, room.Clock.LocalTime, body);
                     }
                 }
                 else if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
@@ -102,7 +104,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     }
 
     /// <summary>主图与访客只在选取脚点和时钟时分开，体系、修法和境界始终取同一身份。</summary>
-    private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time)
+    private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time, SubWorldCombat.Fighter body = null)
     {
         if (owner == null) return;
         owned.Clear();
@@ -129,7 +131,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
         int rootDetail = 0;
         float spacing = Mathf.Max(.54f, height * .68f);
-        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues != null && cues.Count > 0);
+        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body);
         for (int i = 0; i < owned.Count; i++)
         {
             var mark = owned[i];

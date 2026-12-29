@@ -1,6 +1,10 @@
 // 把同机位的八位人物移到同一画面，比较发力、转向和收势期间的串并行输出。
 zoom=8.5f;
 int compared=0,peak=0;
+float attack=0,rest=0;
+var actions=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions");
+var play=actions.GetMethod("Play",F);
+var kinds=play.GetParameters();
 await Grid(async ()=>{
  var group=MotionCast();
  Clear();
@@ -15,12 +19,18 @@ await Grid(async ()=>{
   float offset=1.16f*Mathf.Sin(k*.31f);
   for(int i=0;i<group.Length;i++)
    Place(group[i].Base,(i%4-1.5f)*5+offset,i<4?2.4f:-2.4f);
+  if(k==6)foreach(var person in group)
+   play.Invoke(null,new object[]{person.Base,Enum.Parse(kinds[1].ParameterType,"Slash"),Enum.Parse(kinds[2].ParameterType,"NativeAttack"),Vector2.right,0f});
   Step(.1);await Frames(2);
+  float Drive(ActorExtend person)=>(float)Read(Read(Tracks()[person.Base.id],"Motion"),"Drive");
+  if(k==6)attack=group.Min(Drive);
+  if(k==19)rest=group.Max(Drive);
   Check(Ink("LastSamples")>8&&group.All(e=>Tracks().Contains(e.Base.id)),"画稿缺失");
   peak=Math.Max(peak,Ink("LastMarks"));
  }
  compared=Ink("Compared")-before;
+ Check(attack>.05f&&rest<.01f,"普通攻击起落错误 "+attack+"/"+rest);
  Check(compared>8*20&&!(bool)Read(inkBatch,"Mismatch"),"并行笔画不一致");
  Clear();
 },World.world.GetTile(70,72));
-return new{compared,peak};
+return new{compared,peak,attack,rest};

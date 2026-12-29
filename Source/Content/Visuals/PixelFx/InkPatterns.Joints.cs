@@ -16,7 +16,10 @@ internal static partial class InkPatterns
     {
         float angle = (p.Time - lag) * speed;
         float idle = Sin(angle + .31f * Sin(angle));
-        return .46f * idle + Pulse(p.ActionAge, lag, .39f, .33f)
+        var reach = Vector2.Lerp(p.Flow.Reach, p.Flow.Follow, lag * 4);
+        float travel = Saturate(p.Flow.Train.magnitude);
+        return (.46f + .36f * travel) * idle + .94f * p.Flow.Gather - .93f * reach.magnitude
+            + .46f * p.Flow.Rise - .53f * p.Flow.Recoil + Pulse(p.ActionAge, lag, .39f, .33f)
             - .91f * Pulse(p.ActionAge, lag + .41f, .32f, .58f);
     }
 
@@ -30,6 +33,9 @@ internal static partial class InkPatterns
             float wrist = Stroke(p, speed, .086f);
             for (int side = -1; side <= 1; side += 2)
             {
+                // 转身时迎风一侧收紧，另一侧张开。长羽朝来路拖后。
+                var pull = p.Flow.Train;
+                float bank = side * (pull.x * .17f + .16f * p.Flow.Reach.x);
                 var bone = new Joint(p.At, side, s);
                 var root = bone.Point(.22f, lift);
                 var hinge = bone.Point(.76f + .15f * wrist, lift + .41f + .32f * shoulder);
@@ -39,10 +45,12 @@ internal static partial class InkPatterns
                 {
                     float u = i / (float)(count - 1);
                     float wave = Stroke(p, speed, .16f + .13f * u);
-                    float fold = 1 - .19f * Abs(wave) + .085f * wrist;
+                    float fold = Max(.69f, 1 - .17f * Abs(wave) + .085f * wrist + bank);
                     float length = reach * (1 - .38f * u) * fold;
                     float height = lift + 1.43f - 1.92f * u + wave * (1.08f - .51f * u);
-                    var tip = bone.Point(.48f + length, height) + p.X * .68f;
+                    // 迎风侧的翼尖不能翻到腕内，倾斜时保留从长羽到短羽的间距。
+                    float span = Max(1.69f - .56f * u, .48f + length + side * pull.x * .51f);
+                    var tip = bone.Point(span, height + bank * .89f + pull.y * .51f);
                     var start = Vector2.Lerp(root, joint, .57f * (1 - u));
                     var arc = Vector2.Lerp(hinge, tip, .34f) + Vector2.down * (.41f * u + .21f * wave) * s;
                     float width = (eyes ? .46f : .18f) * s * fold;
@@ -67,7 +75,7 @@ internal static partial class InkPatterns
         {
             float s = p.Scale * (1 + .11f * p.Phase);
             var center = p.At + p.X * .36f + Vector2.up * (s * (lift + .073f * Sin(p.Time * 2.7f)));
-            float gather = Pulse(p.ActionAge, .07f, .53f, .92f);
+            float gather = Max(Pulse(p.ActionAge, .07f, .53f, .92f), Max(p.Flow.Gather, .82f * p.Flow.Rise));
             float drop = Pulse(p.ActionAge, .59f, .22f, .54f);
             float sway = Sin(p.Time * 2.7f - .8f);
             for (int side = -1; side <= 1; side += 2)
@@ -78,8 +86,12 @@ internal static partial class InkPatterns
                 float x = reach + (armor ? .41f * gather + .25f * drop : -.68f * gather);
                 float y = armor ? .14f * sway + .82f * gather - 1.34f * drop
                     : .1f * sway - .27f + .39f * gather - .14f * drop;
-                var wrist = bone.Point(x, y);
-                var tail = elbow + new Vector2(side * (.32f + .22f * sway), -.79f + .28f * sway) * s + p.X * .45f;
+                float lead = Max(0, side * p.Flow.Reach.x);
+                float guard = Max(0, -side * p.Flow.Reach.x);
+                var wrist = bone.Point(x + .91f * lead - .51f * guard, y + .49f * guard
+                    + .42f * p.Flow.Ready + p.Flow.Reach.y - .73f * lead);
+                elbow += p.Flow.Follow * .48f + Vector2.down * (.41f * p.Flow.Recoil);
+                var tail = elbow + new Vector2(side * (.32f + .22f * sway), -.79f + .28f * sway) * s + p.Flow.Train * .71f;
                 if (!armor)
                     Taper(l, elbow, tail + new Vector2(-side * .68f, .23f) * s, tail, width * s, ink, .88f, true);
                 l.Line(shoulder, elbow, width * s, ink.Base, .97f, true);

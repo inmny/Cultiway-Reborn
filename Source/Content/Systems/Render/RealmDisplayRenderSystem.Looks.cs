@@ -112,7 +112,7 @@ internal sealed partial class RealmDisplayRenderSystem
             new(Wild, Stack(Fan, Ancestor, Fangs), Drift)
         };
 
-        internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main, out string school, out bool echo)
+        internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main, out string school, out bool echo, out Look[] ranks)
         {
             main = marks[0];
             RealmMark immortal = default;
@@ -134,7 +134,7 @@ internal sealed partial class RealmDisplayRenderSystem
                 if (lineage != null) main = immortal;
             }
             school = main.Profile.Drawing == Form.Xian ? (lineage ?? Immortal).Name : null;
-            var ranks = main.Profile.Drawing switch
+            ranks = main.Profile.Drawing switch
             {
                 Form.Xian => (lineage ?? Immortal).Ranks,
                 Form.Magic => Magic,

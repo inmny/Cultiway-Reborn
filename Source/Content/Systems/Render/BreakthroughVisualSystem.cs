@@ -27,7 +27,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
     {
         var manager = BreakthroughVisualManager.Instance;
         bool draw = manager.Enabled && MapBox.isRenderGameplay();
-        float delta = Mathf.Max(0f, Tick.deltaTime);
+        var worlds = ModClass.I.SubWorldManager;
         drawing.Begin();
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
@@ -39,6 +39,14 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 return;
             }
 
+            // 只扣本人所在场地经过的时间，读档和跨界的第一拍重新对时。
+            worlds.Locate(actor, out var room, out _);
+            double now = room?.Clock.LocalTime ?? World.world.getCurWorldTime();
+            long space = room?.InstanceId ?? 0;
+            float delta = state.Space == space && state.SampledAt is double previous
+                ? Mathf.Max(0, (float)(now - previous)) : 0;
+            state.Space = space;
+            state.SampledAt = now;
             for (int i = cues.Count - 1; i >= 0; i--)
             {
                 var cue = cues[i];
@@ -53,7 +61,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 CommandBuffer.RemoveComponent<CultivationBreakthroughState>(entity.Id);
                 return;
             }
-            if (!draw || !actor.is_visible || actor.isInsideSomething() || ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
+            if (!draw || !actor.is_visible || actor.isInsideSomething() || room != null) return;
 
             float spacing = Mathf.Max(1.15f, actor.actor_scale * 7f);
             for (int i = 0; i < cues.Count; i++)

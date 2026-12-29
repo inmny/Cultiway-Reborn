@@ -69,6 +69,16 @@ internal sealed class ActorActionClip(float preparationSeconds, float actionSeco
         return total;
     }
 
+    /// <summary>按角色时钟将动作时长换成阶段和进度。局部战场使用实际蓄势时长。</summary>
+    internal (ActorActionPhase Phase, float Progress) Timing(float age, float prepare, bool looping = false)
+    {
+        if (age < prepare && prepare > 0) return (ActorActionPhase.Prepare, age / prepare);
+        float elapsed = age - prepare;
+        if (looping) return (ActorActionPhase.Act, elapsed % Action / Action);
+        if (elapsed < Action) return (ActorActionPhase.Act, elapsed / Action);
+        return (ActorActionPhase.Recover, Recovery > 0 ? (elapsed - Action) / Recovery : 1);
+    }
+
     /// <summary>按真实进度选择整身帧。分段以外的停留自然保持末帧。</summary>
     internal ActorActionPose Sample(ActorActionPhase phase, float progress)
     {

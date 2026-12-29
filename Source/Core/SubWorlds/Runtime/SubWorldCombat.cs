@@ -135,10 +135,9 @@ internal sealed class SubWorldCombat : IFlightSurface
         {
             bool hurt = now - LastHit < .25;
             var clip = ActorActionClips.Get(hurt ? ActorActionId.Recoil : motion);
-            float elapsed = hurt ? (float)(now - LastHit) : age - preparation;
-            if (elapsed < 0 && preparation > 0) return clip.Sample(ActorActionPhase.Prepare, age / preparation);
-            if (elapsed < clip.Action) return clip.Sample(ActorActionPhase.Act, elapsed / clip.Action);
-            if (elapsed < clip.Action + clip.Recovery) return clip.Sample(ActorActionPhase.Recover, (elapsed - clip.Action) / clip.Recovery);
+            var beat = clip.Timing(hurt ? (float)(now - LastHit) : age, hurt ? 0 : preparation);
+            if (beat.Phase != ActorActionPhase.Recover || beat.Progress < 1)
+                return clip.Sample(beat.Phase, beat.Progress);
             return ready ? ActorActionClips.Ready(Content.KnightCombat.WeaponCombatProfile.For(Person?.getWeaponAsset()?.group_id).LongGrip)
                 : new ActorActionPose(0, 1, 1);
         }
