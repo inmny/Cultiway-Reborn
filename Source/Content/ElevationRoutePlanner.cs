@@ -11,8 +11,10 @@ internal static class ElevationRoutePlanner
 {
     /// <summary>平台两端每相距十二格，多取一个途中点。</summary>
     private const int SampleSpacing = 12;
-    /// <summary>官道在开阔地形成缓弧时，取样点最多向旁侧移动六格。</summary>
-    private const int MaximumCurveOffset = 6;
+    /// <summary>长平地上的每段缓弯约跨四个取样间隔。</summary>
+    private const int CurveSpan = SampleSpacing * 4;
+    /// <summary>只在路线距直线不足三格时补少量弧度。</summary>
+    private const int MaximumCurveOffset = 3;
 
     /// <summary>先用八向寻路选出沿途平台，再分别用四向最短路串接平台内的取样点。</summary>
     /// <param name="start">调用方需要的起点。</param>
@@ -22,13 +24,13 @@ internal static class ElevationRoutePlanner
     /// <param name="slopeCost">相邻地块相差一档海拔时的额外选线代价。</param>
     /// <param name="splitAcrossFrames">是否将搜索拆到多个画面帧。</param>
     /// <param name="canStep">四向单步的附加限制，例如只能从站台左右进出。</param>
-    /// <param name="smoothSegments">是否让开阔路段带一点弧度，并均匀分布横竖步子。</param>
+    /// <param name="roadCost">官道每格的铺设代价，最小为一。铁路和返程寻路沿用原有计费。</param>
     internal static IEnumerable Plan(WorldTile start, WorldTile target, List<WorldTile> result,
         Func<WorldTile, bool> canUse, int slopeCost, bool splitAcrossFrames = false,
-        Func<WorldTile, WorldTile, bool> canStep = null, bool smoothSegments = false)
+        Func<WorldTile, WorldTile, bool> canStep = null, Func<WorldTile, double> roadCost = null)
     {
         result.Clear();
-        var search = new Search(canUse, slopeCost, splitAcrossFrames, canStep);
+        var search = new Search(canUse, slopeCost, splitAcrossFrames, canStep, roadCost);
         int startLevel = search.Level(start), targetLevel = search.Level(target);
         if (startLevel == 0 || targetLevel == 0) yield break;
 
@@ -52,11 +54,13 @@ internal static class ElevationRoutePlanner
 
             double span = Distance(guide[first], guide[last]);
             int samples = (int)(span / SampleSpacing);
-            double curve = smoothSegments && samples >= 2
-                ? Math.Min(MaximumCurveOffset, span / 8) / span * (random.Next(2) == 0 ? -1 : 1)
+            // 长平地分成几段缓弯，不把整片平地一次拉成一条直线。每次从相同端点出发都走同一侧。
+            int arcs = Math.Max(1, (int)Math.Round(span / CurveSpan));
+            double curve = roadCost != null && samples >= 2
+                ? (random.Next(2) == 0 ? -1 : 1) * Math.Min(MaximumCurveOffset, span / arcs / 22)
                 : 0;
-            double curveX = (guide[first].y - guide[last].y) * curve;
-            double curveY = (guide[last].x - guide[first].x) * curve;
+            double normalX = curve == 0 ? 0 : (guide[first].y - guide[last].y) / span;
+            double normalY = curve == 0 ? 0 : (guide[last].x - guide[first].x) / span;
             WorldTile previous = guide[first];
             for (int sample = 1; sample <= samples + 1; sample++)
             {
@@ -65,16 +69,18 @@ internal static class ElevationRoutePlanner
                     ? first + (int)((long)(last - first) * sample / (samples + 1)) + random.Next(-2, 3)
                     : last;
                 WorldTile waypoint = guide[next];
-                if (curve != 0 && sample <= samples && !waypoint.Type.road)
+                if (curve != 0 && sample <= samples && !waypoint.main_type.liquid && !waypoint.Type.road)
                 {
-                    // 弯曲幅度在中间最大，接近平台两端时逐渐收回。
-                    double phase = Math.Sin(Math.PI * sample / (samples + 1));
-                    double offset = phase * phase;
+                    // 已经沿地形绕行时逐渐收掉额外的弯幅，避免在天然弯道上再拐一次。
+                    double deviation = Math.Abs((waypoint.x - guide[first].x) * normalX +
+                                                (waypoint.y - guide[first].y) * normalY);
+                    double offset = curve * Math.Sin(Math.PI * arcs * (next - first) / (last - first)) *
+                                    Math.Max(0, 1 - deviation / MaximumCurveOffset);
                     waypoint = search.OffsetOnPlatform(waypoint,
-                        (int)Math.Round(curveX * offset), (int)Math.Round(curveY * offset));
+                        (int)Math.Round(normalX * offset), (int)Math.Round(normalY * offset));
                 }
                 foreach (object _ in search.Find(previous, waypoint, segment, eightDirections: false,
-                             followLine: smoothSegments))
+                             followLine: roadCost != null))
                     yield return null;
                 if (segment.Count == 0) yield break;
                 AppendSegment(path, indices, segment);
@@ -161,6 +167,8 @@ internal static class ElevationRoutePlanner
         private readonly int slopeCost;
         /// <summary>工程对相邻地块之间单步的附加条件。</summary>
         private readonly Func<WorldTile, WorldTile, bool> canStep;
+        /// <summary>仅官道按沿途地表选线。</summary>
+        private readonly Func<WorldTile, double> roadCost;
         /// <summary>是否按画面帧切分搜索。</summary>
         private readonly bool splitAcrossFrames;
         /// <summary>本次已检查的地块，零表示无法经过。</summary>
@@ -175,12 +183,14 @@ internal static class ElevationRoutePlanner
         /// <param name="slopeCost">相邻地块的一档海拔差所增加的选线代价。</param>
         /// <param name="splitAcrossFrames">是否限制每帧计算量。</param>
         /// <param name="canStep">四向单步的附加条件。</param>
+        /// <param name="roadCost">官道施工代价，其他路线传空。</param>
         internal Search(Func<WorldTile, bool> canUse, int slopeCost, bool splitAcrossFrames,
-            Func<WorldTile, WorldTile, bool> canStep)
+            Func<WorldTile, WorldTile, bool> canStep, Func<WorldTile, double> roadCost)
         {
             this.canUse = canUse;
             this.slopeCost = slopeCost;
             this.canStep = canStep;
+            this.roadCost = roadCost;
             this.splitAcrossFrames = splitAcrossFrames;
             StartFrame();
         }
@@ -207,6 +217,8 @@ internal static class ElevationRoutePlanner
         /// <param name="dy">目标纵向偏移格数。</param>
         internal WorldTile OffsetOnPlatform(WorldTile tile, int dx, int dy)
         {
+            // 取样点只向相同或更易施工的陆地移动，避开农田和建筑。
+            double original = roadCost(tile);
             int x = tile.x + dx, y = tile.y + dy, level = Level(tile);
             while (tile.x != x || tile.y != y)
             {
@@ -220,7 +232,8 @@ internal static class ElevationRoutePlanner
             }
             return tile;
 
-            bool CanShift(WorldTile next) => Level(next) == level &&
+            bool CanShift(WorldTile next) => Level(next) == level && !next.main_type.liquid &&
+                !next.Type.farm_field && roadCost(next) <= original &&
                 (next.building == null || next.building.asset.flora) && CanStep(tile, next) && CanStep(next, tile);
         }
 
@@ -284,7 +297,7 @@ internal static class ElevationRoutePlanner
                     else
                     {
                         if (!CanStep(current.tile, next)) continue;
-                        if (eightDirections) moveCost = StepCost(level, nextLevel, 1);
+                        if (eightDirections || roadCost != null) moveCost = StepCost(level, nextLevel, 1, next);
                     }
                     double cost = current.cost + moveCost;
                     if (visited.TryGetValue(next.tile_id, out var old) && cost >= old.cost) continue;
@@ -322,18 +335,20 @@ internal static class ElevationRoutePlanner
             {
                 int level = Level(tile);
                 if (level == 0 || !CanStep(from, tile) || !CanStep(tile, to)) return double.PositiveInfinity;
-                return StepCost(fromLevel, level, HalfDiagonalDistance) + StepCost(level, toLevel, HalfDiagonalDistance);
+                return StepCost(fromLevel, level, HalfDiagonalDistance, tile) +
+                       StepCost(level, toLevel, HalfDiagonalDistance, to);
             }
         }
 
-        /// <summary>每步按路程和当前海拔计费，高差越大，上下坡的额外代价越高。</summary>
+        /// <summary>官道按沿途地表计费，其他路线按海拔计费。上下坡另计高差。</summary>
         /// <param name="fromLevel">当前地块的海拔等级。</param>
         /// <param name="toLevel">下一地块的海拔等级。</param>
         /// <param name="distance">这一步所占的直线距离。</param>
-        private double StepCost(int fromLevel, int toLevel, double distance)
+        /// <param name="to">本步实际经过的地块，包括斜走时的转角。</param>
+        private double StepCost(int fromLevel, int toLevel, double distance, WorldTile to)
         {
             int change = toLevel - fromLevel;
-            return distance * fromLevel + slopeCost * change * change;
+            return distance * (roadCost?.Invoke(to) ?? fromLevel) + slopeCost * change * change;
         }
 
         /// <summary>官道每帧最多检查约两毫秒或二百五十六格。</summary>
