@@ -52,10 +52,18 @@ internal static partial class CultiwayRankings
             api.Field<Actor>(Actors, "cultiway:" + field, Locale + field, kind, Read);
         }
         Personal("sequence", "Ordinal", p => Sequence(api, p.Rank, p.Pillar));
-        Personal("pathway", "Category", p => api.Choice(p.Path.ToString(), PotionName(p.Path)));
-        Personal("potion_name", "Category", p => p.Pillar
-            ? api.Choice("pillar_" + Math.Min((int)p.Path, (int)p.Partner), PotionName(p.Path, ".Pillar"))
-            : api.Choice(p.Path.ToString() + p.Rank, PotionName(p.Path, p.Rank + ".Name")));
+        // 两种译名共用筛选编号，仅在读取个人名称时查找本人。
+        void PersonalName(string field, Func<Actor, Drinker, object> read)
+        {
+            api.Field<BeyonderRow>(Beyonders, field, Locale + field, "Category",
+                row => read(World.world.units.get(row.Key), row.Value));
+            api.Field<Actor>(Actors, "cultiway:" + field, Locale + field, "Category",
+                actor => PotionWorld.Get(actor) is { } p ? read(actor, p) : null);
+        }
+        PersonalName("pathway", (actor, p) => api.Choice(p.Path.ToString(), PotionNames.Text(actor, p.Path.ToString())));
+        PersonalName("potion_name", (actor, p) => p.Pillar
+            ? api.Choice("pillar_" + Math.Min((int)p.Path, (int)p.Partner), PotionNames.Text(actor, p.Path + ".Pillar"))
+            : api.Choice(p.Path.ToString() + p.Rank, PotionNames.Text(actor, p.Path.ToString() + p.Rank + ".Name")));
         Personal("digestion", "Integer", p => p.Wild ? null : api.Number(p.Digestion, p.Digestion + "%"));
         Personal("spirit", "Integer", p => api.Number((int)p.Balance(PotionWorld.Now)));
         Personal("spirit_max", "Integer", p => api.Number(p.Capacity));

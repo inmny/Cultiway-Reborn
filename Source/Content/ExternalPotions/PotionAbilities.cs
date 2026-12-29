@@ -79,7 +79,7 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
     {
         int rank = Rank(caster, h, out var p);
         int path = rank < 0 ? 0 : (int)Origin(p, h.EntryId);
-        return new ActiveAbilityDescriptor(("Cultiway.Potion." + h.EntryId).Localize(),
+        return new ActiveAbilityDescriptor(PotionNames.Text(caster?.Base, h.EntryId),
             SpriteTextureLoader.getSprite("cultiway/icons/" + (rank < 0 ? "iconElixirCauldron" :
                 Icons[rank >= 7 ? path * 3 + 9 - rank : (rank * 2 + path + 4) % Icons.Length])), Execution(caster, h));
     }

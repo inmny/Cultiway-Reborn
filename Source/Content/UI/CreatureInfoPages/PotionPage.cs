@@ -26,7 +26,8 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private int shownRank;
     private float refreshAt;
 
-    private static string T(string key) => LocalizedTextManager.getText("Cultiway.Potion." + key);
+    /// <summary>刷新时跟随当前人物，切换种族时不沿用上一人的译名。</summary>
+    private string T(string key) => PotionNames.Text(actor, key);
 
     /// <summary>仅创建一次控件，切换人物时刷新绑定。</summary>
     public static void Setup(CreatureInfoPage page)
@@ -36,17 +37,17 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         view.summary = UiElements.CreateText(root.transform, "Summary", "", 240, 100, 8, TextAnchor.UpperLeft);
         var metrics = UiTheme.Current.Metrics;
         var pages = UiLayout.Create(root.transform, "Tabs", true, 240, metrics.ControlMedium, metrics.SpacingMd);
-        UiElements.CreateButton(pages.transform, "Personal", T("Personal"), 48, metrics.ControlMedium, () => view.Open(0));
-        UiElements.CreateButton(pages.transform, "Acting", T("Acting"), 48, metrics.ControlMedium, () => view.Open(3));
-        UiElements.CreateButton(pages.transform, "Skills", T("Skills"), 48, metrics.ControlMedium, () => view.Open(1));
-        UiElements.CreateButton(pages.transform, "Atlas", T("Atlas"), 68, metrics.ControlMedium, () => view.Open(2));
+        UiElements.CreateButton(pages.transform, "Personal", view.T("Personal"), 48, metrics.ControlMedium, () => view.Open(0));
+        UiElements.CreateButton(pages.transform, "Acting", view.T("Acting"), 48, metrics.ControlMedium, () => view.Open(3));
+        UiElements.CreateButton(pages.transform, "Skills", view.T("Skills"), 48, metrics.ControlMedium, () => view.Open(1));
+        UiElements.CreateButton(pages.transform, "Atlas", view.T("Atlas"), 68, metrics.ControlMedium, () => view.Open(2));
         var row = UiLayout.Create(root.transform, "Supplies", true, 240, metrics.ControlMedium, metrics.SpacingMd);
         view.choose = UiElements.CreateButton(row.transform, "Path", "", 116, metrics.ControlMedium, view.Cycle);
         view.deposit = UiElements.CreateIconTextButton(row.transform, "Deposit", PotionDropRenderSystem.Crystal,
-            T("Deposit"), 112, metrics.ControlMedium, view.Store);
+            view.T("Deposit"), 112, metrics.ControlMedium, view.Store);
         row = UiLayout.Create(root.transform, "Medicine", true, 240, metrics.ControlMedium, metrics.SpacingMd);
         view.brew = UiElements.CreateIconTextButton(row.transform, "Brew", PotionDropRenderSystem.Flask,
-            T("Brew"), 92, metrics.ControlMedium, view.Prepare);
+            view.T("Brew"), 92, metrics.ControlMedium, view.Prepare);
         view.grant = UiElements.CreateButton(row.transform, "Grant", "", 136, metrics.ControlMedium, view.Give);
     }
 
@@ -203,7 +204,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
                             (p == null ? "" : "  (" + PotionAbilities.Cost(p, r) + ")") + "\n" + T(key + ".Help");
                 }
             }
-            else text = tab == 3 ? Acting(actor, p) : Atlas(book);
+            else text = tab == 3 ? Acting(p) : Atlas(book);
         }
         summary.text = text;
     }
@@ -242,7 +243,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     }
 
     /// <summary>展示本阶扮演和最近一次结算，不触发选人、派工或模拟。</summary>
-    private static string Acting(Actor actor, Drinker p)
+    private string Acting(Drinker p)
     {
         if (p == null) return T("ActFirst");
         if (p.Divine) return T("ActDivine");
@@ -259,7 +260,7 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     }
 
     /// <summary>总览只在打开时查看六件唯一性的归属，不按帧遍历全世界人口。</summary>
-    private static string Atlas(PotionLedger book)
+    private string Atlas(PotionLedger book)
     {
         string result = T("WorldTitle");
         for (int i = 0; i < 6; i++)
@@ -273,8 +274,10 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             {
                 var p = pair.Value;
                 if ((!p.Active && !p.Divine) || p.Path != path && !(p.Pillar && p.Partner == path)) continue;
-                state = T(p.Active ? "Ritual" : p.Pillar ? p.Path + ".Pillar" : p.Path + "0.Name");
                 owner = pair.Key;
+                // 道名与神权随当前页，具体神位称号随执掌者。
+                state = p.Active ? T("Ritual") : PotionNames.Text(World.world.units.get(owner),
+                    p.Pillar ? p.Path + ".Pillar" : p.Path + "0.Name");
                 break;
             }
             if (owner == 0)
