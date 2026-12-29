@@ -243,7 +243,6 @@ internal sealed class DistrictRuntime
         int month = (int)WorldCalendar.MonthsSince(0);
         Expedition.Travel(city, state, month);
         if (Month == month && Blocks.Count == city.zones.Count) return;
-        DistrictConstruction.SyncStore(city);
         Month = month;
         var old = state.Districts;
         Blocks = Inspect(city);
