@@ -69,6 +69,9 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Smelter = new("淬矿",PracticeArt.Hammer.Ink,StrikeAnvil,Sparks,Stack(Sage,StrikeAnvil),StrikeAnvil),
+            PaperMaker = new("抄纸",PracticeArt.Pulp.Ink,PaperScreen,Streamers,Stack(Sage,PaperScreen),PaperScreen),
+            Distiller = new("炼髓",PracticeArt.Dew.Ink,HerbalDew,RisingDrops,Stack(Sage,HerbalDew),HerbalDew),
             Oracle = new("卜筮",PracticeArt.CastLots.Ink,Trigram,FortuneCoins(3),Stack(Sage,Trigram),Trigram),
             EarthReading = new("堪舆",PracticeArt.FindVein.Ink,Luopan,Drift,Stack(Sage,Luopan),Luopan),
             NightReading = new("观星",PracticeArt.TraceStars.Ink,SevenLights,Drift,Stack(Sage,SevenLights),SevenLights),
@@ -168,6 +171,9 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Smelting => Smelter,
+                    PracticeLine.Papermaking => PaperMaker,
+                    PracticeLine.Distilling => Distiller,
                     PracticeLine.Oracle => Oracle,
                     PracticeLine.Compass => EarthReading,
                     PracticeLine.Dipper => NightReading,

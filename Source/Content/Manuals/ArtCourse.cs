@@ -31,11 +31,15 @@ public sealed class ArtStudy
     }
     /// <summary>只为实际照看生灵的门类留一页。</summary>
     public Husbandry Care;
+    /// <summary>按实际挂匾分配行坊印信。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public Crafting.TradeHouse House;
     /// <summary>随个人手记独立复制。</summary>
     internal ArtStudy Copy()
     {
         var copy = (ArtStudy)MemberwiseClone();
         copy.Care = Care?.Copy();
+        copy.House = House?.Copy();
         return copy;
     }
 }

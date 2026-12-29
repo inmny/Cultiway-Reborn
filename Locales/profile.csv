@@ -819,3 +819,38 @@ Cultiway.Oracle.Late,失期,Expired
 Cultiway.Oracle.True,应验,Confirmed
 Cultiway.Oracle.False,失算,Disproved
 Cultiway.Oracle.Pending,待验,Pending
+trait_Cultiway.OreHeart,听铁心,Iron ear
+trait_Cultiway.OreHeart_info,听矿声辨火候，叩砧淬坯入道。,Hear ore ring and temper the ingot.
+trait_Cultiway.PaperHeart,捞月心,Moon catcher
+trait_Cultiway.PaperHeart_info,丝断又续，捞月成笺，以纸承符。,Draw silk and lift a sheet fit for a seal.
+trait_Cultiway.StillHeart,辨露心,Dew reader
+trait_Cultiway.StillHeart_info,从草木中取一滴清髓，知百味消长。,Distil the essence of herbs.
+trait_Cultiway.KeepShop,愿掌坊,Keep a workshop
+trait_Cultiway.KeepShop_info,愿耗真气接单，也肯接过同门的印信。,Spend qi to take orders or inherit a workshop.
+trait_Cultiway.Commission,愿托工,Commission work
+trait_Cultiway.Commission_info,缺成品时愿自备主材，付四至九金请近处工匠加工，按实货分两次验付。,Supply a whole lot and pay 4–9 gold in two inspected stages.
+Cultiway.OreWay,听铁淬坯,Tempering
+Cultiway.OreWay.Primer,百炼听潮诀,The Tide in Iron
+Cultiway.OreWay.Info,整矿熔锭，再淬成坯。验八十份矿性。六金起，先付二金。,Smelt whole ore then temper. Deliver 80 mineral units. From 6 gold.
+Cultiway.OreWay.House,落星炉,Falling Star Forge
+Cultiway.PaperWay,抽丝抄纸,Papermaking
+Cultiway.PaperWay.Primer,捞月成笺篇,Moon on Paper
+Cultiway.PaperWay.Info,整束纤维抽丝，捞成可书灵纸。验七十八份。四金起，先付一金。,Draw fibre into thread then make 78 writable units. From 4 gold.
+Cultiway.PaperWay.House,洗月斋,Moonlit Mill
+Cultiway.StillWay,取液炼髓,Distilling
+Cultiway.StillWay.Primer,草木还真录,The Root of Dew
+Cultiway.StillWay.Info,整株灵草先取液，再炼清髓。验六十五份。五金起，先付一金。,Extract herbs then refine 65 units. From 5 gold.
+Cultiway.StillWay.House,百草庐,Herbal Still
+Cultiway.Trade.Idle,未掌印。带整料自用，或到主顾四步内接单。,Bring a whole lot or stand within four tiles of a client.
+Cultiway.Trade.Account,{0}第{1}代 · {2} · {3} · 实付{4}/{5}金 · 坊收{6}金 · 炉火{7} · 余{8}份,{0} G{1} · {2} · {3} · Paid {4}/{5} · Total {6} · Fire {7} · Units {8}
+Cultiway.Trade.Booked,立契待工,Booked
+Cultiway.Trade.Half,初验已过,First step accepted
+Cultiway.Trade.Done,验清,Accepted
+Cultiway.Trade.Inherited,接印待试,Inherited
+Cultiway.Trade.Away,撤单,Cancelled
+Cultiway.Trade.Lost,原批不在,Lot missing
+Cultiway.Trade.Rejected,成数或纯度不合,Rejected
+Cultiway.Trade.Late,逾期,Overdue
+Cultiway.OreWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
+Cultiway.PaperWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
+Cultiway.StillWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}

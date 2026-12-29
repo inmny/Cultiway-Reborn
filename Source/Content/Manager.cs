@@ -218,6 +218,7 @@ internal class Manager
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, WayInsight.Guard);
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.CraftTradition.Intercept);
         OracleArt.Attach();
+        Cultiway.Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += Crafting.TradePractice.Leave;
         ActorExtend.RegisterActionOnFinalDamage(Cultiway.Core.Combat.FinalDamageStage.Transfer, PracticeResponse.Transfer);
         Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
         SkavenEvolution.Init();

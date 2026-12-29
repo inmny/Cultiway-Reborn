@@ -47,6 +47,9 @@ public struct CultivationPracticeState : IComponent
     /// <summary>一个人只持有一份待验批语，转修和换界不重置已经付出的代价。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public Augury Omen;
+    /// <summary>主顾一次只委托一批材料。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public Crafting.TradeClaim Claim;
 
     /// <summary>按有效修炼月数加权累积、尚未归一化的八维元素暴露。</summary>
     public ElementComposition element_exposure;
@@ -117,6 +120,7 @@ public struct CultivationPracticeState : IComponent
         clone.brush = brush?.Copy();
         clone.Visit=Visit?.Copy();
         clone.Omen=Omen?.Copy();
+        clone.Claim = Claim?.Copy();
         if(Arts!=null)
         {
             clone.Arts=new();

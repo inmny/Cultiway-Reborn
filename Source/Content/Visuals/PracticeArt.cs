@@ -27,6 +27,11 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Hammer = new("落星锤",1.48f,Iron,StrikeAnvil,Sparks),
+        Pulp = new("捞月帘",1.66f,Pale,PaperScreen,Streamers),
+        Dew = new("凝露",1.8f,Venom,HerbalDew,RisingDrops),
+        Contract = new("落契",1.32f,Paper,Handscroll,Thread),
+        Receipt = new("交金",1.5f,Sun,FortuneCoins(3),Thread),
         CastLots = new("掷爻",1.52f,Paper,Trigram,FortuneCoins(3)),
         FindVein = new("定穴",1.66f,Venom,Luopan,Thread),
         TraceStars = new("步斗",1.88f,Night,SevenLights,Drift),

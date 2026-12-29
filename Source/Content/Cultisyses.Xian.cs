@@ -312,6 +312,13 @@ public partial class Cultisyses
                 ae.Base.addTrait((nature < 44 ? ActorTraits.LotsHeart : nature < 46 ? ActorTraits.SurveyHeart : ActorTraits.StarHeart).id);
                 ae.Base.addTrait(ActorTraits.ReadSigns.id);
             }
+            else if (nature < 54)
+            {
+                ae.Base.addTrait((nature < 50 ? ActorTraits.OreHeart : nature < 52 ? ActorTraits.PaperHeart : ActorTraits.StillHeart).id);
+                ae.Base.addTrait(ActorTraits.KeepShop.id);
+            }
+            // 有买料意愿的修士只在能付全价、带有主材且缺成品时发单。
+            if (nature < 54 && nature % 2 == 0) ae.Base.addTrait(ActorTraits.Commission.id);
         }
         if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)
         {

@@ -25,6 +25,9 @@ SCHOOL = (*BRUSH,"school_field")
 SCHOOL_TOWN = (*BRUSH_TOWN,"school_field")
 ARTS = (*SCHOOL,"art_field")
 ARTS_TOWN = (*SCHOOL_TOWN,"art_field")
+TRADE = (*SCHOOL,"trade_field")
+TRADE_TOWN = (*SCHOOL_TOWN,"trade_field")
+TRADE_FILMS = ("trade_ore","trade_paper","trade_dew")
 ORACLE = (*SCHOOL,"oracle_field")
 ORACLE_TOWN = (*SCHOOL_TOWN,"oracle_field")
 ORACLE_FILMS = ("oracle_lots","oracle_vein","oracle_stars")
@@ -38,6 +41,12 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    **{key: (*TRADE,key) for key in TRADE_FILMS},
+    "trade_test": TRADE,
+    "trade_compare": TRADE,
+    "trade_terms": TRADE,
+    "trade_worlds": TRADE_TOWN,
+    "trade_custody": TRADE_TOWN,
     **{key: (*ORACLE,key) for key in ORACLE_FILMS},
     "oracle_test": ORACLE,
     "oracle_gift": ORACLE,
@@ -375,6 +384,7 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in TRADE_FILMS: base = "trade_road"
     if key in ORACLE_FILMS: base = "oracle_road"
     if key in LOOM_FILMS: base = "loom_road"
     if key in GROVE_FILMS: base = "grove_road"
@@ -549,7 +559,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = set(TRADE_FILMS) | {"trade_compare","trade_terms","trade_custody"} | set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     "art_fire", "art_pulse", "art_compare", "art_custody",
     "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",

@@ -145,10 +145,14 @@ internal static partial class MaterialWorkshop
 
     /// <summary>交付实际加工产物。所有入口都重新核对持有者和上一次试算的批次。</summary>
     internal static bool TryProcess(Actor actor, Entity input, string form, out Entity output)
+        => ProcessFor(actor, null, input, form, out output);
+
+    /// <summary>客供料时由工匠经手，原料和产物留在出料方。自制时两人合一。</summary>
+    internal static bool ProcessFor(Actor actor, ActorExtend owner, Entity input, string form, out Entity output)
     {
         output = default;
         if (actor == null || actor.isRekt() || !actor.isAlive() || !Available(input)) return false;
-        var owner = actor.GetExtend();
+        owner ??= actor.GetExtend();
         if (!owner.GetItems().Contains(input)) return false;
         var step = Options(input).FirstOrDefault(option => option.Form == form);
         if (step.Shape == null || step.Main <= 0) return false;
@@ -170,7 +174,7 @@ internal static partial class MaterialWorkshop
             output = products[0];
             Testing.SimulationLab.Active?.Session.Record("processed." + form, actor.id, output.Pid);
             HistoryFacts.Item(actor, output, "Process");
-            Knowledge.ResearchService.Product(owner, output);
+            Knowledge.ResearchService.Product(actor.GetExtend(), output);
             return true;
         }
         catch
