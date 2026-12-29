@@ -171,6 +171,11 @@ internal static partial class OmenDrawing
             Lineage(floor, sky, heirs, foot, span, glow, t, reveal);
         GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail);
         // 真实支点接管近景，保留原交割的触地与环境光，避免巨幅投影遮住通路。
+        if (sign.Settlement == null && sign.Source.Level > 0 && Ascent.Find(sign.Source.SystemId, sign.Source.Level) is { } rise)
+        {
+            Ascend(floor, sky, rise, foot, t, MapBox.isRenderMiniMap());
+            return;
+        }
         if (sign.Grounded && !MapBox.isRenderMiniMap()) return;
         sky.Stamp(Shade, top, width0 * 1.48f, Fade(hue, a * .42f * reveal));
         for (int i = view.Plan.Length - 1; i >= 0; i--)

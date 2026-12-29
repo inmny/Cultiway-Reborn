@@ -1,0 +1,37 @@
+// 托管前脚点在入门格。四系共用同一组触点筛选，界桩会记录通过者的永久编号。
+var portalSpot=Spot(ground.x<120?5:0);Meadow(portalSpot);
+var owner=MakeHero(1,5,portalSpot);
+var note=Commit(owner,1,5);
+Pass(3.5);
+var portal=Own(owner.Base.id);
+var censusTile=map.tiles_list[(int)Read(portal,"From")];
+var (city,id)=Enroll(censusTile);
+// 让原版完成从地图移交到城册的整拍，包括新城和亚种的入表。
+var lastRate=Time.captureFramerate;
+try{
+ double since=map.getCurWorldTime();
+ Config.setWorldSpeed("x1",false);Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>map.getCurWorldTime()-since>1.5,300);
+}finally{Config.paused=true;Time.captureFramerate=lastRate;}
+bool away=(int)Read(portal,"Used")==0&&!Tracks().Contains(id);
+var returned=Cultiway.Content.Autonomy.People.Activate(id);
+Check(returned?.id==id,"未能交还同一居民");
+map.units.checkContainer();
+void StandHere(){
+ returned.stopForce();returned.stopMovement();returned.cancelAllBeh();
+ returned.setCurrentTilePosition(censusTile);returned.updatePos();
+ if(!censusTile.chunk.objects.units_all.Contains(returned))censusTile.chunk.objects.addActor(returned);
+}
+StandHere();
+Pass(.5);
+var crossed=returned.current_tile.tile_id==(int)Read(portal,"To");
+StandHere();
+Pass(.5);
+var log=((IList)Read(portal,"People")).Cast<long>().ToArray();
+bool once=log.SequenceEqual(new[]{id})&&returned.current_tile==censusTile;
+var (initial,slots,nested,counts)=ComparePopulation(city,returned,ground.tile_id);
+Pass(16);
+bool cleared=SitesNow().Count==0;
+Config.ui_main_hidden=false;
+Check(away&&crossed&&once&&cleared,"城册与实物交接有误");
+return new{note,id,away,crossed,once,cleared,initial,slots,nested,counts};

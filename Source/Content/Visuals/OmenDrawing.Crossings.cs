@@ -22,9 +22,10 @@ internal static partial class OmenDrawing
         long id = manager?.FocusedInstanceId ?? 0;
         Core.SubWorlds.Runtime.SubWorldRuntime room = null;
         if (id != 0 && !manager.TryGet(id, out room)) return;
-        var land = new OpportunityWorld.CrossingSpace(room);
+        var land = new OpportunityWorld.OmenSpace(room);
         Vector2 offset = id == 0 ? default : manager.WorldBounds(id).min;
         double now = land.Time;
+        LandmarksOfRise(floor, above, world, land, offset, now);
         // 渡口消散后，光仍随实际留在本界的花心起落，采走便一同熄灭。
         if (room != null)
             foreach (int anchor in room.Temporary)

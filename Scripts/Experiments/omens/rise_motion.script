@@ -1,0 +1,57 @@
+// 界桩前结契上鞍、施法与收势。停在同一格，行动结束后才可以穿门。
+var at=Spot(0);Meadow(at);
+var origin=MakeHero(1,6,at);
+var result=Commit(origin,1,6);
+Pass(4.5);
+var arch=Own(origin.Base.id);
+var start=map.tiles_list[(int)Read(arch,"From")];
+var owner=Guest(start,2,"执缰者");var rider=owner.Base;
+Focus(owner);owner.SetPowerLevel(4);rider.finishScale();
+var mount=map.units.createNewUnit(Cultiway.Content.Actors.WhiteTiger.id,map.GetTile(start.x+1,start.y),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+mount.setCurrentTilePosition(map.GetTile(start.x+1,start.y));mount.updatePos();
+var pet=mount.GetExtend();
+// 与骑乘试演共用启灵前提，试演坐骑不带出生时随机附加的其他修炼体系。
+if(pet.HasCultisys<Xian>())pet.E.RemoveComponent<Xian>();
+if(pet.HasCultisys<Magic>())pet.E.RemoveComponent<Magic>();
+if(pet.HasCultisys<Knight>())pet.E.RemoveComponent<Knight>();
+pet.MarkCultiwayStatsDirty();mount.updateStats();mount.finishScale();
+Check(pet.HasCultisys<Yao>()||YaoAwakeningService.TryAwakenByRain(pet),"坐骑启灵");
+mount.setKingdom(rider.kingdom);mount.setStatsDirty();mount.updateStats();mount.finishScale();
+mount.stopForce();mount.stopMovement();mount.cancelAllBeh();mount.clearAttackTarget();rider.clearAttackTarget();
+bool bond=(bool)RunStatic("YaoBeasts.SpiritBond","TryBind",rider,mount);
+RunStatic("RidingSystem","Fed",rider,mount);RunStatic("RidingSystem","Fed",rider,mount);
+bool mounted=(bool)RunStatic("RidingSystem","Carrying",mount.id);
+Pass(.375);
+bool held=(int)Read(arch,"Used")==0&&rider.current_tile==start;
+RunStatic("RidingSystem","Depart",rider);
+ var combat=typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Main",F).GetValue(null);
+ var live=(IList)Read(combat,"Active");
+ Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell=null;
+ void BeginSpell(ActorExtend person,string id){
+  person.SetPowerLevel(4);Focus(person);person.GetCultisys<Xian>().wakan=4000;
+  var known=new List<ActiveAbilityHandle>();
+  RunStatic("Combat.SkillV4.LearnedSpellV4Abilities","TryLearn",person,id);
+  ActiveAbilityService.Collect(person,known);
+  Check(known.Any(h=>h.EntryId==id),"未学会 "+id);
+  var handle=known.First(h=>h.EntryId==id);
+  person.Base.attack_timer=0;
+  Cultiway.Core.Skills.SkillCooldownService.ClearAll(person);
+  var order=new ActiveAbilityTarget(null,person.Base.current_position+Vector2.right*3.18f,attackKingdom:person.Base.kingdom);
+  Check(ActiveAbilityService.TryUse(person,handle,order,ActiveAbilityUseOrigin.Script),"施法拒绝 "+id+" "+ActiveAbilityService.ResolveControlState(person,handle).BlockReason);
+  spell=live.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(c=>c.Definition==id);
+ }
+BeginSpell(owner,"v4.black_hole");
+Call(combat,"CompleteAt",map.getCurWorldTime());Pass(.25);
+bool casting=(int)Read(arch,"Used")==0&&rider.current_tile==start;
+spell.Cancel();await Frames(3);
+Pass(.5);
+bool crossed=(int)Read(arch,"Used")==1&&rider.current_tile.tile_id==(int)Read(arch,"To");
+Cultiway.Content.Combat.SkillV4.WorldInfluence.Select(0);Pass(1);
+bool cleared=SitesNow().Count==0;
+var another=Spot(1);Meadow(another);
+var disciple=MakeHero(0,1,another);Commit(disciple,0,1);Pass(5);
+bool marksOnly=SignFor(disciple.Base.id)!=null&&Own(disciple.Base.id)==null;
+Config.ui_main_hidden=false;
+Check(bond&&mounted&&held&&casting&&crossed&&cleared&&marksOnly,"骑乘、施法或地表权限交接有误");
+return new{result,bond,mounted,held,casting,crossed,cleared,marksOnly};

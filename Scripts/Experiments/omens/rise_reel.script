@@ -1,0 +1,90 @@
+// 每次从同一空场存档重读。20个固定逻辑采样对应一秒，镜头和地形锁定。取景期间不跳过实物结算。
+const int set = -1;
+var levels=new[]{4,9,9,4};
+var clips=new List<object>();
+var rootDir=Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+var indexFile=System.IO.Path.Combine(rootDir,"rise-"+set+".json");
+var fieldTile=map.GetTile(70,72);Meadow(fieldTile);
+var baseFile=await Save();
+var ui=new List<Canvas>();int savedRate=Time.captureFramerate;
+float drift=0;var frame=new Vector2(70.5f,74.9f);zoom=5.95f;
+void Lock(Camera cam){
+ if(cam!=camera)return;
+ cam.transform.position=new Vector3(frame.x,frame.y,cam.transform.position.z);
+ cam.orthographicSize=zoom;
+}
+void Observe(Camera cam){
+ if(cam==camera)drift=Math.Max(drift,Math.Max(Vector2.Distance(frame,cam.transform.position),Math.Abs(zoom-cam.orthographicSize)));
+}
+try{
+ for(int path=0;path<4;path++){
+  if(set>=0&&set!=path)continue;
+  for(int slot=1;slot<=(set<0?1:levels[path]);slot++){
+   int level=set<0?new[]{3,6,6,2}[path]:slot;
+   await Load(baseFile);
+   camera=map.camera;
+   fieldTile=map.GetTile(70,72);offstage=map.GetTile(99,72);
+   FrameAt(frame,zoom);
+   var e=MakeHero(path,level,fieldTile);
+   Pass(15);
+   Camera.onPreCull+=Lock;Camera.onPreRender+=Observe;
+   ui.AddRange(Resources.FindObjectsOfTypeAll<Canvas>().Where(c=>c.enabled));
+   foreach(var canvas in ui)canvas.enabled=false;
+   foreach(var cloud in UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()))cloud.forceRenderingOff=true;
+   await Frames(8);
+   var title=paths[path].id+" "+level;
+   string take=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title,60,60,rootDir,
+     new{scene="同档定机位，脚本预置修行条件。高境挑战以提交样例取景，独立挑战另测。",path,level});
+   string result=null;
+   Time.captureFramerate=20;
+   int active=-1,intervene=-1,broke=-1;
+   object d=null;ActorExtend helper=null;
+   var motion=new List<string>();
+   for(int f=0;f<(set<0?224:152);f++){
+    if(f==12)result=Commit(e,path,level);
+    Step(.05);Call(events,"AdvanceSigns");
+    if(d==null&&(d=Own(e.Base.id))!=null)active=f;
+    if(set<0&&d!=null){
+     var parts=(IList)Read(d,"Parts");
+     var from=map.tiles_list[(int)Read(d,"From")];
+     var ids=(IList)Read(d,"People");
+     if(f==103){
+      intervene=f;
+      if(path==0||path==1)helper=Guest(from,1,"行路人");
+      if(path==2&&parts.Count>1){
+       var wall=map.tiles_list[(int)Read(parts[1],"Cell")];
+       if(wall.building!=null){wall.building.removeBuildingFinal();broke=f;}
+      }
+      if(path==3&&ids.Count>0){
+       map.units.checkContainer();var cub=map.units.get((long)ids[0]);
+       if(cub!=null)helper=Guest(cub.current_tile,2,"育灵人");
+      }
+     }
+     if(f==140&&path==1){
+      var other=map.tiles_list[(int)Read(parts[1],"Cell")];
+      if(other.building!=null){other.building.removeBuildingFinal();broke=f;}
+     }
+     if(f%5==0)motion.Add(f+" "+Read(d,"Used")+" "+helper?.Base.current_position);
+    }
+    FrameAt(frame,zoom);await Frames(2);
+   }
+   Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+   await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2400);
+   Camera.onPreCull-=Lock;Camera.onPreRender-=Observe;
+   foreach(var c in ui)if(c!=null)c.enabled=true;
+   ui.Clear();
+   long peer=0;if(helper!=null)helper.Base.data.get("Cultiway.Bond.Partner",out peer,0);
+   int ore=helper==null?0:helper.GetItems().Count(item=>item.TryGetComponent(out MaterialLot lot)&&lot.Part?.StartsWith("ore.")==true);
+   Check(active>0&&drift==0,"未落地或镜头偏移 "+path+"/"+level);
+   if(set<0)Check(path==0?ore==1:path==1?broke>0&&(int)Read(d,"Used")==1:path==2?broke>0:peer>0,"交互未发生 "+path);
+   clips.Add(new{path,level,take,result,active,intervene,broke,drift,ore,peer,used=d==null?-1:(int)Read(d,"Used"),motion});
+   System.IO.File.WriteAllText(indexFile,Newtonsoft.Json.JsonConvert.SerializeObject(clips));
+  }
+ }
+}finally{
+ Camera.onPreCull-=Lock;Camera.onPreRender-=Observe;
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ foreach(var c in ui)if(c!=null)c.enabled=true;
+ Time.captureFramerate=savedRate;Config.ui_main_hidden=false;
+}
+return new{indexFile,count=clips.Count,drift};

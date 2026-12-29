@@ -65,6 +65,7 @@ internal sealed partial class OpportunityWorld
         Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += room => Current.AdvanceLocal(room);
         Core.SubWorlds.SubWorldManager.Removed += id =>
         {
+            Current.Domains.RemoveAll(d => d.Space == id);
             Current.Crossings.RemoveAll(c => c.Space == id);
             Current.Signs.RemoveAll(s => s.Source.Space == id);
         };
@@ -73,7 +74,7 @@ internal sealed partial class OpportunityWorld
             if (source != null && source.isActor() && lost > 0)
                 Current.SurfaceHit(source.a, victim.Base, (int)lost);
         };
-        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;
@@ -84,6 +85,7 @@ internal sealed partial class OpportunityWorld
             _ => Current, (_, value) => Current = value, value =>
             {
                 value.ValidateCrossings();
+                value.ValidateDomains();
                 value.IndexLinks();
                 value.ValidateSchools();
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&

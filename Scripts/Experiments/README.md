@@ -537,6 +537,20 @@ done
 
 回收前导出实测结果、截图与构建记录。日常补测只重跑受影响的用例。
 
+## 四系破境
+
+独立游戏启动后用 `python3 Scripts/Experiments/omens/verify.py 场景 输出目录`。各场从新世界起步，选「自然」并预置地表、前境、练习与资源。主图定步只推进场地时钟。洞天调用当地完整模拟。录像的原帧在独立环境的输出目录，收尾前导出。
+
+| 场景 | 观察结果 |
+| --- | --- |
+| [rise_matrix](omens/rise_matrix.script) | 仙、魔法、骑士、妖修依次走 4、9、9、4 次，逐项核对目标等级、独立异象、扣款、实物和最后撤场。每次先收完上一场。化神、妖丹、化形在这里用提交样例 |
+| [rise_trials](omens/rise_trials.script) | 另开实机挑战，预备元婴九重、炼尽血脉的妖躯和已有妖丹的妖兽。预置定身、生命、资源和补血，裂丹可重新准备。煞风和两场雷劫自行结算，留存每次尝试、实际波数和落地结果 |
+| [rise_field](omens/rise_field.script) | 四个支点同档重读，采矿、穿门、重建出口、破盾和收养。场地散后再次重读，确认幼兽仍活着 |
+| [rise_rooms](omens/rise_rooms.script) | 两座内景一快一停，兼修者按本次体系进阶。再生成剑碑与灵巢。读档核对四个支点，在当地过门、查破墙前后步数和巢散后幼兽 |
+| [rise_motion](omens/rise_motion.script) | 界桩前结契上鞍，随后下鞍施法和取消。核对行动期间不穿门，收势后放行。改为仅印记，旧物退场，新升境不建造 |
+| [rise_roll](omens/rise_roll.script) | 城册收回入门格的居民，交还原身份后过门，再站回原格。对照 4096 份修行输入和一亿个分段人口编号，沿用 [ford_roll](omens/ford_roll.script) 的并行与嵌套验证 |
+| [rise_reel](omens/rise_reel.script)、`rise_xian`、`rise_magic`、`rise_knight`、`rise_yao` | 首项录四系交互，后四项逐境录制。每组复用同一草地起档，固定中心 (70.5, 74.9)、缩放 5.95，每游戏秒取 20 帧。高境提交样例同上。来人站位、拆墙、拆桩由脚本安排，结果读真实场地 |
+
 ## 血莲渡口
 
 在独立游戏内运行 `python3 Scripts/Experiments/omens/verify.py ford "$DEV_WORKDIR/ink"`。替换 `ford` 可分别执行下表场景。[共同准备](omens/ford_stage.inc)布置三格浅滩、野岸、可用灵气和血道功法。预置筑基，补足灵气后请求自然结丹。脚本不生成桥面、莲台、蜉蝣或莲实。

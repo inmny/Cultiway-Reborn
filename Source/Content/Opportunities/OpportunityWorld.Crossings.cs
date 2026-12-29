@@ -104,11 +104,11 @@ internal sealed partial class OpportunityWorld
     private const byte WaterCell = 1, BankCell = 2;
     private static readonly (int X, int Y)[] directions = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-    internal static bool HasDeck(CrossingSpace ground, Crossing c, int tile) =>
+    internal static bool HasDeck(OmenSpace ground, Crossing c, int tile) =>
         ground.Deck(tile, CrossingPlan.Find(c.Recipe).Deck());
 
-    internal static bool HasAnchor(CrossingSpace ground, Crossing c) =>
-        ground.Standing(c, CrossingPlan.Find(c.Recipe).Support().id);
+    internal static bool HasAnchor(OmenSpace ground, Crossing c) =>
+        ground.Standing(c.Site, c.Anchor, CrossingPlan.Find(c.Recipe).Support().id);
 
     /// <summary>纯数值逐行寻岸。每个方向独占一个结果，工作线程不接触地图、人物或资产。</summary>
     private static byte[] MeasureBanks(byte[] cells, int size, int workers)
@@ -145,9 +145,8 @@ internal sealed partial class OpportunityWorld
     private float Establish(Sign sign, float left, SubWorldRuntime room = null, float rate = 1)
     {
         var plan = CrossingPlan.Find(sign.Settlement);
-        var land = new CrossingSpace(room);
-        if (plan == null || !plan.Enabled() || land.Id != sign.Source.Space || land.Closing ||
-            Crossings.Count >= MaxTotal || left < rate || Crossings.Count(c => c.Space == land.Id) >= MaxSites) return 0;
+        var land = new OmenSpace(room);
+        if (plan == null || !plan.Enabled() || land.Id != sign.Source.Space || land.Closing || left < rate) return 0;
         int cx = (int)sign.Source.X, cy = (int)sign.Source.Y;
         int radius = Math.Min(8, (int)sign.Field.Radius);
         int size = radius * 2 + 1;
@@ -161,6 +160,13 @@ internal sealed partial class OpportunityWorld
             held.Add(c.From);
             held.Add(c.To);
             held.UnionWith(c.Water);
+        }
+        foreach (var d in Domains)
+        {
+            if (d.Space != land.Id) continue;
+            held.Add(d.From);
+            held.Add(d.To);
+            foreach (var p in d.Parts) if (!p.Gone) held.Add(p.Cell);
         }
         for (int i = 0; i < cells.Length; i++)
         {
@@ -207,7 +213,7 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>按所属时钟检查支点、长叶、出发、交割和安全退场。镜头和原主的去向不参与计时。</summary>
-    private void AdvanceCrossings(CrossingSpace land, double now)
+    private void AdvanceCrossings(OmenSpace land, double now)
     {
         bool changed = false;
         for (int i = Crossings.Count - 1; i >= 0; i--)
@@ -242,7 +248,7 @@ internal sealed partial class OpportunityWorld
             }
             if (c.Departed && !c.Delivered) Deliver(land, c, plan, now);
             if (!c.Closed) continue;
-            if (stands) land.Lower(c);
+            if (stands) land.Lower(c.Site);
             if (c.End == 0) c.End = now;
             if (now - c.End < .38) continue;
             bool occupied = false;
@@ -260,7 +266,7 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>实物只有一次交付。先按真实脚点查人，再尝试播种，任务失败则交给当地采集系统。</summary>
-    private void Deliver(CrossingSpace land, Crossing c, CrossingPlan plan, double now)
+    private void Deliver(OmenSpace land, Crossing c, CrossingPlan plan, double now)
     {
         bool alive = land.Locate(c, out var foot);
         if (alive) c.Last = land.At(Mathf.FloorToInt(foot.x), Mathf.FloorToInt(foot.y));
@@ -318,7 +324,7 @@ internal sealed partial class OpportunityWorld
             var c = Crossings[i];
             SubWorldRuntime room = null;
             bool found = c.Space == 0 || manager.TryGet(c.Space, out room);
-            var land = new CrossingSpace(room);
+            var land = new OmenSpace(room);
             bool Invalid(int index) => (uint)index >= land.Width * land.Height;
             if (!found || CrossingPlan.Find(c.Recipe) == null || Invalid(c.Site) || Invalid(c.From) ||
                 Invalid(c.To) || Invalid(c.Last) || c.Water.Any(Invalid))

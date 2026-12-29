@@ -60,6 +60,8 @@ internal sealed partial class OpportunityWorld
         public string Name, Identity;
         /// <summary>与近身反馈配对的体系。阵眼、驻地等在事件时确有的端点单独保存。</summary>
         public string SystemId;
+        /// <summary>实际到达的境界。异象强度可以合档，层级轮廓不合档。旧档零级不补造实物。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int Level;
         public Crafting.InscribedNode[] Connections;
         public Icon Form;
         public PortraitRecord Face;

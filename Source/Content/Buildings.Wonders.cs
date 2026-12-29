@@ -5,6 +5,12 @@ namespace Cultiway.Content;
 
 public partial class Buildings
 {
+    [CloneSource("$building$")] public static BuildingAsset SkyStele { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset OreTooth { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset SkyPylon { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset WarStandard { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset ShieldWall { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset SpiritDen { get; private set; }
     /// <summary>临水扎根的异象支座，沿用自然建筑的受击与拆除。</summary>
     [CloneSource("$building$")] public static BuildingAsset SpiritBloom { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset LotusAltar { get; private set; }
@@ -16,7 +22,8 @@ public partial class Buildings
     /// <summary>三种入口共用门基。南侧留给访客落脚，旁边的树丛与晶石只参与外观。</summary>
     private static void SetupNaturalGates()
     {
-        foreach (var gate in new[] { CloudSpring, RootSanctum, EmberVent, LotusAltar, SpiritBloom })
+        foreach (var gate in new[] { CloudSpring, RootSanctum, EmberVent, LotusAltar, SpiritBloom,
+                     SkyStele, OreTooth, SkyPylon, WarStandard, ShieldWall, SpiritDen })
         {
             SetFootprint(gate, 3, 3);
             gate.main_path = "buildings/";
@@ -34,6 +41,17 @@ public partial class Buildings
             gate.has_ruin_state = gate.has_ruins_graphics = false;
             gate.setShadow(.64f, .21f, .26f);
         }
+        foreach (var support in new[] { SkyStele, OreTooth, SkyPylon, WarStandard, ShieldWall, SpiritDen })
+        {
+            SetFootprint(support, 1, 1);
+            support.type = "type_cultiway_support";
+            support.base_stats[S.health] = 60;
+            support.scale_base *= .63f;
+            support.setShadow(.27f, .12f, .04f);
+        }
+        // 读档时盾墙已带有阻行地表，原版会重新核对建筑能否站在这种格子上。
+        ShieldWall.can_be_placed_on_blocks = true;
+        ShieldWall.scale_base *= .76f;
         SetFootprint(SpiritBloom, 1, 1);
         SpiritBloom.scale_base *= .69f;
         SpiritBloom.type = "type_cultiway_flower";

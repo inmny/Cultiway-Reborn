@@ -7,6 +7,8 @@ namespace Cultiway.Content;
 /// <summary>奇观表土与其他群系共用地块图集、远景颜色和原版地形存档。</summary>
 public partial class TopTileTypes
 {
+    [CloneSource("grass_low")] public static TopTileType OathStone { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType JadeStep { get; private set; }
     /// <summary>临时承重的叶面。仅覆盖本次选中的普通浅水格。</summary>
     [CloneSource("grass_low")] public static TopTileType LotusLeaf { get; private set; }
     [CloneSource("grass_low")] public static TopTileType MistSlope { get; private set; }
@@ -42,6 +44,17 @@ public partial class TopTileTypes
     private static void AddWonderTiles(List<TileSpriteSource> sources)
     {
         const string stone = "biome_rocklands", forest = "biome_grass", grove = "biome_enchanted";
+        Add(OathStone, null, "5A4950", "B78159", "262336");
+        Add(JadeStep, stone, "529A96", "9EEBCA", "224353");
+        JadeStep.walk_multiplier = 1.65f;
+        foreach (var surface in new[] { OathStone, JadeStep })
+        {
+            surface.setBiome(null);
+            surface.can_be_frozen = surface.can_be_autotested = surface.can_build_on = false;
+            surface.grass = surface.can_be_biome = surface.can_errode_to_sand = surface.can_be_farm = false;
+            surface.allowed_to_be_finger_copied = surface.burnable = surface.can_be_set_on_fire = false;
+            surface.remove_on_freeze = surface.remove_on_heat = false;
+        }
         Add(LotusLeaf, grove, "317962", "A7DB78", "143D4B");
         // 叶面是临时支撑，不能向岸边扩散群系，也不能让海岸风化或草地更新接管。
         LotusLeaf.setBiome(null);

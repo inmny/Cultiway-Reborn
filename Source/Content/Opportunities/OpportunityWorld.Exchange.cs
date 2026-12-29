@@ -114,11 +114,11 @@ internal sealed partial class OpportunityWorld
         if (!manager.TryGet(src.Space, out var space) || space.Evacuating) return;
         if (space.Settlement == null)
         {
-            if (space.Layer == null || sign.Settlement == null) return;
+            if (space.Layer == null || sign.Settlement == null && src.Level <= 0) return;
             const float localRate = .0625f;
             log.Request = 2 * localRate;
             log.Draw = log.Given = WorldboxGame.I.SpiritVeins.Wonders.Offer(space, log.Request,
-                available => Establish(sign, available, space, localRate));
+                available => Settle(sign, available, space, localRate));
             return;
         }
         var start = new Vector2(src.X, src.Y);
@@ -134,7 +134,7 @@ internal sealed partial class OpportunityWorld
             space.Settlement.SpringWakan -= log.People;
             if (log.People > 0) log.Last = actor.id;
         }
-        float expense = Establish(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
+        float expense = Settle(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
         space.Settlement.SpringWakan -= expense;
         log.Draw = log.Given = log.People + expense;
     }
@@ -255,7 +255,7 @@ internal sealed partial class OpportunityWorld
             }
         }
         // 原有受益者分完以后，只有真正建成的支座才占用待归还的余量。
-        if (sign.Settlement != null) left -= Establish(sign, left);
+        if (sign.Settlement != null || src.Level > 0) left -= Settle(sign, left);
         log.Given = log.Draw - left;
         foreach (var parcel in supply)
         {

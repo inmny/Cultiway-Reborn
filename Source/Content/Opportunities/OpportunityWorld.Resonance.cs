@@ -55,14 +55,12 @@ internal sealed partial class OpportunityWorld
         if (change.Actor?.Base == null || change.Kind != ProgressionKind.Major || change.Mode != ProgressionMode.Natural ||
             change.ToLevel <= change.FromLevel || change.Actor.Base.asset == Actors.Plant) return;
         var actor = change.Actor;
-        int style = change.Cultisys == Cultisyses.Magic ? 1 : change.Cultisys == Cultisyses.Knight ? 2 : 0;
-        Icon form = style == 1 ? Icon.Seal : style == 2 ? Icon.Portrait : actor.HasCultisys<Yao>() ? Icon.Portrait :
-            change.ToLevel >= 3 ? Icon.Portrait : actor.HasComponent<Jindan>() ? Icon.Pearl : Icon.Flower;
+        int style = change.Cultisys == Cultisyses.Magic ? 1 : change.Cultisys == Cultisyses.Knight ? 2 : change.Cultisys == Cultisyses.Yao ? 3 : 0;
+        Icon form = style == 1 ? Icon.Seal : style == 2 ? Icon.Portrait : style == 3 ? Icon.Portrait :
+            change.ToLevel >= 3 ? Icon.Portrait : change.ToLevel == 2 ? Icon.Pearl : Icon.Flower;
         int tier = style == 2 ? 1 + change.ToLevel / 2 : change.ToLevel;
-        var sign = Current.Witness(actor, Change.Rise, form, tier, style, default);
-        if (sign == null) return;
-        sign.Source.SystemId = change.Cultisys.id;
-        sign.Settlement = CrossingPlan.Select(actor, change.Cultisys);
+        var sign = Current.Witness(actor, Change.Rise, form, tier, style, default, change.Cultisys.id, change.ToLevel);
+        if (sign != null) sign.Settlement = CrossingPlan.Select(actor, change.Cultisys);
     }
 
     /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
@@ -128,13 +126,18 @@ internal sealed partial class OpportunityWorld
     private static ArtifactAppearance? Freeze(ArtifactAppearance? item) => item.HasValue
         ? ArtifactBlueprintData.Clone(item.Value) : null;
 
-    internal Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product)
+    internal Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product) =>
+        Witness(owner, reason, form, rank, style, product, null, 0);
+
+    private Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product,
+        string system, int level)
     {
         var actor = owner?.Base;
         if (actor?.data == null || !actor.isAlive() || !Config.game_loaded || SmoothLoader.isLoading()) return null;
         var src = new Origin
         {
             Owner = actor.id,
+            SystemId = system, Level = level,
             Form = form,
             Reason = reason,
             Rank = Math.Clamp(rank, 1, 5),
@@ -188,11 +191,13 @@ internal sealed partial class OpportunityWorld
         {
             var a = sign.Source;
             if (a.Space != src.Space || sign.Phase(now) >= 1) continue;
-            if (a.Owner == src.Owner && a.Reason == src.Reason && a.Cause == src.Cause && a.Rank == src.Rank) return false;
+            // 同一旧剪影可能对应不同体系。先区分本次进阶，场地总数仍然共用。
+            bool same = a.Reason == src.Reason && a.SystemId == src.SystemId && a.Level == src.Level;
+            if (same && a.Owner == src.Owner && a.Cause == src.Cause && a.Rank == src.Rank) return false;
             float x = a.X - src.X, y = a.Y - src.Y;
             if (x * x + y * y > 144) continue;
             local++;
-            if (a.Reason == src.Reason && a.Form == src.Form && a.Rank >= src.Rank && src.Rank <= 2)
+            if (same && a.Form == src.Form && a.Rank >= src.Rank && src.Rank <= 2)
             {
                 sign.Voices = Math.Min(64, sign.Voices + 1);
                 return false;
@@ -282,7 +287,8 @@ internal sealed partial class OpportunityWorld
             AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
-        if (Crossings.Count > 0) AdvanceCrossings(new CrossingSpace(room), now);
+        if (Crossings.Count > 0) AdvanceCrossings(new OmenSpace(room), now);
+        AdvanceDomains(new OmenSpace(room), now);
     }
 
     internal void AdvanceSigns()
@@ -303,6 +309,7 @@ internal sealed partial class OpportunityWorld
             if (phase >= 1) Signs.RemoveAt(i);
         }
         AdvanceCrossings(default, now);
+        AdvanceDomains(default, now);
         var month = FortuneWorld.Current.Month;
         if (month == SignMonth) return;
         SignMonth = month;

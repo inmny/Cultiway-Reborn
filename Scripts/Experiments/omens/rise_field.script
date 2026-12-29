@@ -1,0 +1,45 @@
+// 同档保留四个实际支点。到场者开采、过门、破墙和认养，另测旧址重建。
+var heroes=new List<long>();
+var stageLevels=new[]{2,6,5,2};
+for(int i=0;i<4;i++){
+ var tile=Spot(i);Meadow(tile);
+ var e=MakeHero(i,stageLevels[i],tile);heroes.Add(e.Base.id);
+ Commit(e,i,stageLevels[i]);
+}
+Pass(4.5);
+var prior=heroes.Select(id=>Own(id)).ToArray();
+Check(prior.All(x=>x!=null),"缺少场地");
+var anchorIds=prior.Select(d=>Read(((IList)Read(d,"Parts"))[0],"Building")).ToArray();
+map.buildings.checkContainer();map.units.checkContainer();var file=await Save();await Load(file);
+var placed=heroes.Select(id=>Own(id)).ToArray();
+var same=placed.Select((d,i)=>d!=null&&Read(((IList)Read(d,"Parts"))[0],"Building").Equals(anchorIds[i])).ToArray();
+WorldTile Tile(int n,string field)=>map.tiles_list[(int)Read(placed[n],field)];
+WorldTile Support(int n,int part)=>map.tiles_list[(int)Read(((IList)Read(placed[n],"Parts"))[part],"Cell")];
+var hero=map.units.get(heroes[0]);
+var miner=Guest(Tile(0,"From"),1,"采玉人");
+var walker=Guest(Tile(1,"From"),1,"行脚人");
+var beastIds=(IList)Read(placed[3],"People");
+var young=beastIds.Count==0?null:map.units.get((long)beastIds[0]);
+var nurse=Guest(young?.current_tile??Tile(3,"From"),1,"育灵人");
+var wall=Support(2,1);bool blocked=wall.Type.block;
+Check(wall.building!=null,"读档后盾墙消失");
+wall.building.removeBuildingFinal();
+Pass(.4);
+var opened=!wall.Type.block;
+var entered=(long)walker.Base.id==((IList)Read(placed[1],"People")).Cast<long>().FirstOrDefault()&&walker.Base.current_tile==Tile(1,"To");
+var exit=Support(1,1);var other=exit.building.id;
+exit.building.removeBuildingFinal();
+var replacement=map.buildings.addBuilding(Buildings.SkyPylon.id,exit,pCheckForBuild:false);
+var late=Guest(Tile(1,"From"),1,"迟到者");
+Pass(2);
+bool refused=late.Base.current_tile==Tile(1,"From");
+bool intact=exit.building?.id==replacement?.id&&replacement?.id!=other;
+int ore=miner.GetItems().Count(item=>item.TryGetComponent(out MaterialLot lot)&&lot.Part?.StartsWith("ore.")==true);
+var foster=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond");
+bool adopted=young!=null&&foster.GetMethod("Other",F).Invoke(null,new object[]{nurse.Base})==young;
+Pass(17);
+map.buildings.checkContainer();map.units.checkContainer();file=await Save();await Load(file);
+bool alive=young!=null&&map.units.get((long)beastIds[0])?.isAlive()==true;
+Config.ui_main_hidden=false;
+Check(same.All(x=>x)&&ore==1&&entered&&refused&&intact&&blocked&&opened&&adopted&&alive&&SitesNow().Count==0,"四系交割或归属有误");
+return new{same,ore,entered,refused,intact,blocked,opened,adopted,alive,remaining=SitesNow().Count};

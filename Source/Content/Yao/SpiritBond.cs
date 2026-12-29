@@ -10,6 +10,7 @@ namespace Cultiway.Content.YaoBeasts;
 /// <summary>一兽一主，双方各保存对方的原版身份。只有同处主世界才可以供养、同行或护主。</summary>
 internal static class SpiritBond
 {
+    private const string Fostered = "Cultiway.Bond.Fostered";
     private const string Partner = "Cultiway.Bond.Partner";
     private const string Keeper = "Cultiway.Bond.Keeper";
     private const string Month = "Cultiway.Bond.Month";
@@ -129,6 +130,21 @@ internal static class SpiritBond
         return true;
     }
 
+    /// <summary>护养刚出巢的幼兽。仍需有供养资格、支付首餐，不能抢夺已签约或正在交战的兽。</summary>
+    internal static bool Foster(Actor keeper, Actor young)
+    {
+        if (!Present(keeper) || !keeper.isSapient() || young.isSapient() || !young.isAlive() || young.city != null ||
+            young.isInsideSomething() || keeper.has_attack_target || young.has_attack_target || Bound(keeper) ||
+            Bound(young) || SkillTargetRelationResolver.HasHostileRelation(keeper, young) ||
+            SkillTargetRelationResolver.HasHostileRelation(young, keeper) ||
+            (keeper.current_position - young.current_position).sqrMagnitude > 6.25f) return false;
+        var owner = keeper.GetExtend();
+        if (!Eligible(owner) || !Feed(owner, 3f)) return false;
+        young.data.set(Fostered, true);
+        Connect(keeper, young);
+        return true;
+    }
+
     /// <summary>双方已经确认资格与费用，沿用同一份永久编号与城册移交。</summary>
     internal static void Connect(Actor keeper, Actor beast)
     {
@@ -175,7 +191,8 @@ internal static class SpiritBond
     {
         if (!Present(beast) || !beast.TryGetExtend(out var pet) ||
             pet.HasComponent<YaoTribulation>() || YaoNirvanaService.CapturePhase(pet).HasValue) return;
-        bool raised = PracticeShares.Raised(beast);
+        beast.data.get(Fostered, out bool fostered, false);
+        bool raised = fostered || PracticeShares.Raised(beast);
         bool spirit = pet.HasCultisys<Yao>();
         Actor keeper = Other(beast);
         if (keeper == null)

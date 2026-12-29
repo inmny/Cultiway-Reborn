@@ -15,7 +15,15 @@ from run import read, write, dev, digest, run
 CROSSING = ("terrain","vitality","pledge","lineage","ink","save","path_cast","ford_stage")
 INTERIOR = (*CROSSING, "ford_room")
 
+RISE_REELS = ("rise_xian","rise_magic","rise_knight","rise_yao")
+RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_grid","rise_stage")
 CASES = {
+    "rise_rooms": INTERIOR,
+    "rise_matrix": RISE,
+    "rise_field": RISE,
+    "rise_motion": RISE,
+    "rise_trials": RISE,
+    "rise_reel": RISE,
     "ink_reel": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "presence": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "realm_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid"),
@@ -32,7 +40,8 @@ CASES = {
     "ford_spring": INTERIOR,
     "ford_wind": CROSSING,
     "ford_retreat": CROSSING,
-    "ford_roll": (*CROSSING, "refinement"),
+    "ford_roll": (*CROSSING, "refinement", "omen_roll"),
+    "rise_roll": (*RISE, "refinement", "omen_roll"),
     "ford_drop": CROSSING,
     "ford_take": CROSSING,
     "ford_reel": CROSSING,
@@ -242,6 +251,8 @@ CASES = {
 }
 
 
+CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
+
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
@@ -251,7 +262,9 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
+    if key in RISE_REELS: body = body.replace("const int set = -1;", f"const int set = {RISE_REELS.index(key)};")
     if key in ('price_month', 'price_long'):
         body = body.replace('const int horizon = 0;', f"const int horizon = {30 if key == 'price_month' else 60};")
     for flag, selected in (
@@ -391,9 +404,9 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = WITH_SAMPLE | {
+MANUAL = WITH_SAMPLE | set(RISE_REELS) | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
-    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rush'
+    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rise_reel', 'rush'
 }
 
 

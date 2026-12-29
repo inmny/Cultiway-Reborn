@@ -22,7 +22,7 @@ namespace Cultiway.Content;
 internal sealed partial class OpportunityWorld
 {
     /// <summary>仅在本拍借用场地。主图与洞天各自读写本界地形、设施和行动，不保存运行对象。</summary>
-    internal readonly struct CrossingSpace(SubWorldRuntime room)
+    internal readonly partial struct OmenSpace(SubWorldRuntime room)
     {
         internal long Id => room?.InstanceId ?? 0;
         internal int Width => room?.Grid.Width ?? MapBox.width;
@@ -32,8 +32,8 @@ internal sealed partial class OpportunityWorld
         internal Vector2 Center(int tile) => new(tile % Width + .5f, tile / Width + .5f);
         internal int At(int x, int y) => (uint)x < Width && (uint)y < Height ? y * Width + x : -1;
         private static WorldTile Main(int index) => World.world.tiles_list[index];
-        private TileType Base(int index) => room == null ? Main(index).main_type : room.Grid.GetMainType(index);
-        private TopTileType Top(int index) => room == null ? Main(index).top_type : room.Grid.GetTopType(index);
+        internal TileType Base(int index) => room == null ? Main(index).main_type : room.Grid.GetMainType(index);
+        internal TopTileType Top(int index) => room == null ? Main(index).top_type : room.Grid.GetTopType(index);
         private bool Built(int index) => room == null ? Main(index).hasBuilding() : room.Buildings.TryGetAtTile(index, out _);
         private TileTypeBase Surface(int index) => room == null ? Main(index).Type : room.Grid.GetTerrainType(index);
 
@@ -88,24 +88,24 @@ internal sealed partial class OpportunityWorld
         internal void Publish() => room?.PublishTerrain();
 
         /// <summary>同址重建的房屋不继承旧台的编号或拆除责任。</summary>
-        internal bool Standing(Crossing c, string asset)
+        internal bool Standing(int tile, long id, string asset)
         {
             if (room != null)
-                return room.Buildings.TryGetAtTile(c.Site, out var entity) &&
-                    entity.GetComponent<SubWorldBuilding>().LocalObjectId.Value == c.Anchor &&
+                return room.Buildings.TryGetAtTile(tile, out var entity) &&
+                    entity.GetComponent<SubWorldBuilding>().LocalObjectId.Value == id &&
                     entity.GetComponent<SubWorldBuilding>().BuildingAssetId == asset;
-            var b = Main(c.Site).building;
-            return b != null && b.id == c.Anchor && b.asset.id == asset && b.isAlive();
+            var b = Main(tile).building;
+            return b != null && b.id == id && b.asset.id == asset && b.isAlive();
         }
 
         internal long Raise(int site, string asset) => room == null
             ? World.world.buildings.addBuilding(asset, Main(site), pCheckForBuild: false)?.id ?? 0
             : room.PlaceTemporary(asset, site);
 
-        internal void Lower(Crossing c)
+        internal void Lower(int tile)
         {
-            if (room == null) Main(c.Site).building.removeBuildingFinal();
-            else room.TryRemoveBuildingAt(c.Site);
+            if (room == null) Main(tile).building.removeBuildingFinal();
+            else room.TryRemoveBuildingAt(tile);
         }
 
         /// <summary>只让当前场内实体支撑通路。计算正在迈入的下一步，保护已经提交的步伐。</summary>
@@ -216,9 +216,7 @@ internal sealed partial class OpportunityWorld
                 foreach (var (dx, dy) in directions)
                 {
                     int next = At(tile % Width + dx, tile / Width + dy);
-                    if (Ground(next) != BankCell || Occupied(next) || owner.Crossings.Exists(other =>
-                        other.Space == c.Space && (next == other.Site || next == other.From || next == other.To ||
-                            Array.IndexOf(other.Water, next) >= 0))) continue;
+                    if (Ground(next) != BankCell || Occupied(next) || owner.Reserved(c.Space, next)) continue;
                     shore = next;
                     break;
                 }

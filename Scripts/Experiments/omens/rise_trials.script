@@ -1,0 +1,53 @@
+// 三个高境共用完整挑战，预置前境、满资源与护生条件，不写胜负或雷击进度。
+var units=new ActorExtend[3];
+var targets=new[]{4,3,4};
+var starts=new string[3];var outcomes=new string[3];
+var peaks=new int[3];var healed=new int[3];var seen=new bool[3];var grounded=new bool[3];
+var attempts=new List<string>();
+var oldRate=Time.captureFramerate;
+var quietStats=new BaseStats();quietStats.addTag("frozen_ai");quietStats.addTag("immovable");
+var quiet=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Rise.Quiet")??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Rise.Quiet").SetStats(quietStats).SetDuration(500f).Build();
+var wind=T("BalefulWindTribulationSkillService");
+bool Running(int i)=>i==0?(bool)wind.GetMethod("IsInProgress",F).Invoke(null,new object[]{units[i]}):units[i].E.HasComponent<YaoTribulation>();
+string Attempt(int i){
+ var e=units[i];
+ if(i==0)e.GetCultisys<Xian>().wakan=e.Base.stats[BaseStatses.MaxWakan.id];
+ else {e.GetCultisys<Yao>().BodyStability=95;e.GetCultisys<Yao>().yao_power=e.Base.stats[BaseStatses.MaxYaoPower.id];}
+ var r=paths[i==0?0:3].TryAdvanceNaturally(e);
+ return r.Code+"/"+r.Reason;
+}
+try{
+ for(int i=0;i<3;i++){
+  var tile=Spot(i);Meadow(tile);
+  var e=units[i]=MakeHero(i==0?0:3,targets[i],tile);
+  if(i==0)for(int j=0;j<9;j++)paths[0].GrantNextMinor(e);
+  if(i==2){e.GetComponent<YaoCore>().Quality=76;e.GetComponent<YaoCore>().Cracks=0;}
+  var a=e.Base;a.addTrait("super_health");
+  Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,quiet,500f,a);
+  a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());
+  if(i==1)Step(1.1);
+  starts[i]=Attempt(i);
+ }
+ Time.captureFramerate=60;Config.setWorldSpeed("x1",false);Config.paused=false;
+ double start=map.getCurWorldTime();
+ while(map.getCurWorldTime()-start<23){
+  for(int i=0;i<3;i++){
+   var e=units[i];var a=e.Base;
+   if(!a.isAlive())continue;
+   if(a.getHealth()<a.getMaxHealth()){a.setHealth(a.getMaxHealth());healed[i]++;}
+   if(Running(i))peaks[i]=Math.Max(peaks[i],i==0?1:e.GetComponent<YaoTribulation>().CurrentWave);
+   else if(paths[i==0?0:3].GetCurrentLevel(e)<targets[i]){
+    var next=Attempt(i);
+    if(outcomes[i]!=next)attempts.Add(i+" "+next);
+    outcomes[i]=next;
+   }
+   if(SignFor(a.id)!=null)seen[i]=true;
+   if(Own(a.id)!=null)grounded[i]=true;
+  }
+  await Frames();
+  if(grounded.All(x=>x))break;
+ }
+ Check(grounded.All(x=>x)&&seen.All(x=>x)&&peaks.SequenceEqual(new[]{1,5,3}),"高境未自然落地 "+string.Join(" ",attempts));
+ return new{attempts,starts,peaks,healed,outcomes,seen,grounded,levels=Enumerable.Range(0,3).Select(i=>paths[i==0?0:3].GetCurrentLevel(units[i])).ToArray()};
+}finally{Config.paused=true;Time.captureFramerate=oldRate;Config.ui_main_hidden=false;}
