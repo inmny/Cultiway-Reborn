@@ -60,6 +60,20 @@ internal static class ActorProfileReader
         return null;
     }
 
+    /// <summary>只在翻页、交接或点击时读本人的行囊。召回、独立和已失去机身的器物不随行。</summary>
+    internal static void ReadAttendants(Actor actor, List<ActorPortraitStage.Attendant> results)
+    {
+        if (!actor.isAlive() || ModClass.I.SubWorldManager.IsAway(actor)) return;
+        foreach (var item in actor.GetExtend().GetItems())
+        {
+            if (!item.IsAvailable() || !item.TryGetComponent(out Crafting.InscribedDevice device) ||
+                !device.Mobile || device.Autonomous || device.Owner != actor.id) continue;
+            var body = Crafting.InscribedDevices.Carrier(item, device.Carrier);
+            if (body == null || !body.isAlive() || ModClass.I.SubWorldManager.IsAway(body)) continue;
+            results.Add(new ActorPortraitStage.Attendant(item, body, "Cultiway.Inspect.Work." + device.Work));
+        }
+    }
+
     internal static ActorProfile Read(Actor actor)
     {
         var profile = new ActorProfile();

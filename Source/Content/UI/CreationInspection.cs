@@ -152,6 +152,17 @@ internal sealed partial class CreationInspection : IDisposable
         return sprite;
     }
 
+    /// <summary>人物志与地图都用原件确认载体。随侍位置还须核对当前的控制者。</summary>
+    internal static Sprite CarrierFrame(Actor actor, Actor controller, int phase, float scale = 0)
+    {
+        if (actor == null || actor.isRekt() || actor.asset != Actors.GhostFire || !actor.isAlive() ||
+            !actor.TryGetExtend(out var body) || !body.TryGetComponent(out DeviceCarrier link) ||
+            link.Source.IsNull || !link.Source.TryGetComponent(out InscribedDevice device) ||
+            device.Carrier != actor.id || !device.Mobile || !device.Deployed ||
+            controller != null && (device.Autonomous || device.Owner != controller.id)) return null;
+        return new WorkerView(device).Icon(phase, scale);
+    }
+
     /// <summary>原版批量绘制完成后，按灵植品种和成熟度或当前傀儡的飞行动画取世界小图。</summary>
     internal static Sprite WorldFrame(Actor actor, Sprite basis)
     {
@@ -160,11 +171,8 @@ internal sealed partial class CreationInspection : IDisposable
         if (height <= 0) return null;
         if (actor.asset == Actors.GhostFire)
         {
-            if (!actor.TryGetExtend(out var owner) || !owner.TryGetComponent(out DeviceCarrier carrier) ||
-                carrier.Source.IsNull || !carrier.Source.TryGetComponent(out InscribedDevice device)) return null;
-            if (device.Carrier != actor.id || !device.Mobile) return null;
             int phase = (int)(World.world.getCurWorldTime() * 8) & 7;
-            return new WorkerView(device).Icon(phase, 16 / height);
+            return CarrierFrame(actor, null, phase, 16 / height);
         }
         var form = PlantHarvest.Form(actor);
         if (form.Valid) return NaturalPictures.Plant(actor, form, basis);

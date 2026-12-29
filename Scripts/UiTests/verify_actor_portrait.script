@@ -1,3 +1,8 @@
+using Cultiway.Core.Libraries;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -71,6 +76,81 @@ World.world.units.checkContainer();
 wolf.setName("霜牙");
 var bond = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond");
 bond.GetMethod("Connect", flags).Invoke(null, new object[] { actor, wolf });
+if (!owner.HasCultisys<Magic>()) owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor?.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+// 以真实封存术装两具不同机身。第一具使用悬浮底盘，第二具安装多足与矿镐。
+Entity Deploy(string chassis, string arm)
+{
+    var item = Seal();
+    Check((bool)Run("Place", owner, item, Stock(), true), "傀儡未展开");
+    object Kind(string name, string key) => Enum.Parse(asm.GetType("Cultiway.Content.Crafting." + name), key);
+    void Fit(string slot, string tool)
+    {
+        Check((bool)Run("Fit", owner, item, (int)Field(item, "Revision"), Kind("DeviceSlot", slot),
+            Stock(), Kind("DeviceTool", tool)), "装配失败 " + tool);
+    }
+    Fit("Base", chassis);
+    Fit("Left", arm);
+    return item;
+}
+var one = Deploy("Float", "Grip");
+var two = Deploy("Legs", "Pick");
+World.world.units.checkContainer();
+var worker = World.world.units.get((long)Field(one, "Carrier"));
 SelectedUnit.select(actor);
 WindowNewCreatureInfo.Show();
 await Frames(31);
@@ -112,14 +192,53 @@ void Click(Button button)
     };
     var hits = new List<RaycastResult>();
     EventSystem.current.RaycastAll(pointer, hits);
-    Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == button, button.name + " 被遮挡");
+    Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == button, button.name + " 被遮挡 " +
+        pointer.position + " " + button.isActiveAndEnabled + " " + string.Join("/", hits.Select(h => h.gameObject.name)));
     ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
 }
 
+var puppet = Btn("Attendant");
+var next = Btn("NextAttendant");
+Check(puppet.image.sprite != null && next.GetComponentInChildren<Text>().text.Contains("1 / 2"), "未找到两具随行傀儡");
+var firstFrames = new HashSet<Sprite>();
+for (int i = 0; i < 24; i++)
+{
+    firstFrames.Add(puppet.image.sprite);
+    await Frames(3);
+}
+Check(firstFrames.Count > 1, "暂停时机身没有动作");
+Click(next);
+await Frames(20);
+await Capture("second");
+Check(!firstFrames.Contains(puppet.image.sprite) && next.GetComponentInChildren<Text>().text.Contains("2 / 2"), "没有切换机架");
+Click(puppet);
+await Frames(25);
+await Capture("device");
+Check(bg.Find("Journal/Inspection/Stage/Picture").GetComponent<RawImage>().texture != null &&
+    info.GetComponentsInChildren<Text>().Any(t => t.text.Contains("守山傀儡")), "没有打开原件详情");
+Run("Recall", two);
+Btn("DismissDetail").onClick.Invoke();
+await Frames(20);
+await Capture("single");
+Check(puppet.isActiveAndEnabled && !next.isActiveAndEnabled, "召回后仍有两具机身");
+Btn("Palette").onClick.Invoke();
+await Frames(15);
+Btn("ChangeLayout").onClick.Invoke();
+await Frames(24);
+await Capture("compact-party");
+Click(puppet);
+await Frames(20);
+Btn("DismissDetail").onClick.Invoke();
+await Frames(20);
+Btn("ChangeLayout").onClick.Invoke();
+Btn("Palette").onClick.Invoke();
+await Frames(38);
+await Capture("restored");
+Check(bg.rect.width == 600 && puppet.isActiveAndEnabled && pet.isActiveAndEnabled, "宽幅未恢复");
 Click(pet);
 await Frames(23);
 await Capture("companion");
-Check(actorField.GetValue(info) == wolf && SelectedUnit.unit == actor && Equipment() == 0 && !pet.isActiveAndEnabled,
+Check(actorField.GetValue(info) == wolf && SelectedUnit.unit == actor && Equipment() == 0 && !pet.isActiveAndEnabled && !puppet.isActiveAndEnabled,
     "切换灵兽或装备清理有误");
 Btn("JournalBack").onClick.Invoke();
 await Frames(22);
@@ -132,8 +251,21 @@ Check(bg.Find("Journal/Inspection/Stage/Picture").GetComponent<RawImage>().textu
     owner.IsArtifactEquipped(sword), "查看法宝时丢失器身或装备");
 Btn("DismissDetail").onClick.Invoke();
 await Frames(20);
+Check((bool)Run("Detach", owner, one, (int)Field(one, "Revision")), "解除控制失败");
+await Frames(28);
+Check(!puppet.isActiveAndEnabled && pet.isActiveAndEnabled && Equipment() == 1, "脱离后仍跟随旧主");
 ScrollWindow.hideAllEvent(false);
 await Frames(30);
+SelectedUnit.select(worker);
+WindowNewCreatureInfo.Show();
+await Frames(28);
+await Capture("carrier");
+var body = stageBody.Find("Carrier").GetComponent<Image>();
+Check(stage.Find("ActorName").GetComponent<Text>().text == worker.getName(), "底签误用载体物种");
+Check(body.isActiveAndEnabled && body.sprite != null && !puppet.isActiveAndEnabled, "查看傀儡本人时机身不符");
+ScrollWindow.hideAllEvent(false);
+await Frames(30);
+Check(body.sprite == null && puppet.image.sprite == null, "关窗后残留机身");
 Check(rear.texture == null && front.texture == null && actorField.GetValue(info) == null &&
     stageBody.GetComponentsInChildren<UnitAvatarLoader>(true).Length == 0, "关窗残留");
 return new { actor = actor.id, pet = wolf.id, clean = true };

@@ -304,7 +304,7 @@ internal static partial class InscribedDevices
         owner.Base.isAlive() && ModClass.I.SubWorldManager?.TryGetVisitor(owner.Base.id, out _, out _) != true &&
         item.IsAvailable() && owner.GetItems().Contains(item);
 
-    private static Actor Carrier(Entity item, long id)
+    internal static Actor Carrier(Entity item, long id)
     {
         var body = id > 0 ? World.world.units.get(id) : null;
         return body != null && !body.isRekt() && body.GetExtend().TryGetComponent(out DeviceCarrier link) &&

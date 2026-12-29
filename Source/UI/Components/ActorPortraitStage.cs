@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace Cultiway.UI;
 
 /// <summary>独立的原版人物展示区，只在可见时推进光点与随身法宝，不改动地图单位。</summary>
-internal sealed class ActorPortraitStage : MonoBehaviour
+internal sealed partial class ActorPortraitStage : MonoBehaviour
 {
     /// <summary>月下山谷站台在展示区内的位置。</summary>
     private const float FootLevel = .746f;
@@ -51,6 +51,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         above = Layer("RealmFront");
         petSpot = UiJournal.Block(holder, "Companion", width / 2 + 32, height * FootLevel - 53, 65, 60, Color.clear);
         UiJournal.Action(petSpot, VisitCompanion);
+        SetupAttendants(frame);
         petSpot.gameObject.SetActive(false);
         for (int i = 0; i < treasures.Length; i++)
         {
@@ -72,6 +73,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     {
         if (actor.asset == Content.Actors.Plant && PlantHarvest.Form(actor) is { Valid: true } form)
             return NaturalPictures.Icon(form, NaturalView.Whole);
+        if (CarrierFrame?.Invoke(actor, null, 0) is { } body) return body;
         if (actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
         var data = new ActorAvatarData();
         data.setData(actor);
@@ -112,6 +114,14 @@ internal sealed class ActorPortraitStage : MonoBehaviour
             return;
         }
         owner = actor;
+        if (CarrierFrame?.Invoke(actor, null, 0) is { } body)
+        {
+            carrier.sprite = body;
+            carrier.enabled = true;
+            carrier.gameObject.SetActive(true);
+            SetCompact(compact);
+            return;
+        }
         avatar = LoadAvatar(actor, holder, 2.75f);
         var rect = (RectTransform)avatar.transform;
         rect.anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + rect.rect.height * .5f * rect.localScale.y);
@@ -133,6 +143,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     internal void SetCompact(bool value)
     {
         compact = value;
+        UiJournal.Place(nextAttendant.Button.image.rectTransform, value ? 170 : 13, value ? 6 : height * FootLevel + 3, 65, 22);
         UiJournal.Place(holder, value ? 30 - width / 2 : 0, value ? 34 - height / 2 : 0, width, height);
         holder.localScale = Vector3.one * (value ? .245f : 1);
         foreach (var star in stars) star.enabled = !value;
@@ -158,6 +169,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     private void RefreshAppearance()
     {
         if (owner == null || owner.isRekt()) return;
+        RefreshAttendants();
         bool paint = realm.Bind(owner.GetExtend());
         if (!paint) realm.Clear();
         behind.texture = realm.Behind;
@@ -205,7 +217,9 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         count = Mathf.Min(icons.Count, treasures.Length);
         if (plant == null)
         {
-            nameplate.text = count == 0 ? owner.asset.getLocalizedName() : string.Format(
+            // 移动器物使用机身的名字，隐藏承载它的原版物种。
+            string label = carrier.gameObject.activeSelf ? owner.getName() : owner.asset.getLocalizedName();
+            nameplate.text = count == 0 ? label : string.Format(
                 "Cultiway.Profile.Worn".Localize(), string.Join(" · ", Names()));
         }
         IEnumerable<string> Names()
@@ -230,6 +244,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         owner = null;
         EquipmentBound = false;
         ClearCompanion();
+        ClearAttendants();
         behind.enabled = above.enabled = false;
         behind.texture = above.texture = null;
         realm.Clear();
@@ -274,6 +289,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     {
         if (plant != null) DrawPlant();
         float time = Time.unscaledTime;
+        DrawAttendants(time);
         if (behind.enabled && time >= nextFrame)
         {
             nextFrame = time + 1f / 24;
@@ -293,7 +309,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         }
 
         Drift(stars, time, width, height);
-        FloatEquipment(treasures, count, time, width, height, holder, companion != null);
+        FloatEquipment(treasures, count, time, width, height, holder, companion != null, attendants.Count > 0);
     }
 
     private void OnDestroy() => realm.Clear();
@@ -320,15 +336,16 @@ internal sealed class ActorPortraitStage : MonoBehaviour
 
     /// <summary>在面部高度从背后经过，在衣摆高度转到近处。只在交界时调换图层。</summary>
     internal static void FloatEquipment(Image[] icons, int count, float time, float width, float height, RectTransform figure,
-        bool hasCompanion = false)
+        bool hasCompanion = false, bool hasAttendant = false)
     {
         for (int i = 0; i < count; i++)
         {
             float phase = i * (2 * Mathf.PI / count) + time * .85f;
             float depth = Mathf.Sin(phase);
             float side = Mathf.Cos(phase);
-            // 灵兽站在右下方，让法宝从它上方掠过，留出点击位置。
-            float y = hasCompanion ? .46f + .23f * depth - .18f * side : .49f + .25f * depth;
+            // 两侧有随侍时从肩上掠过，只在本人身前降到衣摆，避开两边的点击位置。
+            float y = hasAttendant ? .345f + .155f * depth + .21f * Mathf.Pow(Mathf.Max(0, depth), 5)
+                : hasCompanion ? .46f + .23f * depth - .18f * side : .49f + .25f * depth;
             var rect = icons[i].rectTransform;
             rect.anchoredPosition = new Vector2(Mathf.Round(width * (.5f + .34f * side)),
                 -Mathf.Round(height * y + 4 * Mathf.Sin(phase * 3)));
