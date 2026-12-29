@@ -564,6 +564,10 @@ done
 | [rise_matrix](omens/rise_matrix.script) | 仙、魔法、骑士、妖修依次走 4、9、9、4 次，逐项核对目标等级、独立异象、扣款、实物和最后撤场。每次先收完上一场。化神、妖丹、化形在这里用提交样例 |
 | [rise_trials](omens/rise_trials.script) | 另开实机挑战，预备元婴九重、炼尽血脉的妖躯和已有妖丹的妖兽。预置定身、生命、资源和补血，裂丹可重新准备。煞风和两场雷劫自行结算，留存每次尝试、实际波数和落地结果 |
 | [rise_field](omens/rise_field.script) | 四个支点同档重读，采矿、穿门、重建出口、破盾和收养。场地散后再次重读，确认幼兽仍活着 |
+| [storm_start](omens/storm_start.script) | 在独立副本以空输出目录准备一份 224 人升境前存档。保存该目录下的 crowd 与 storm_start.json。前后版本的下列同档试验各用独立输出目录，并传入 `--sample 起档目录` |
+| [storm_measure](omens/storm_measure.script)、[storm_film](omens/storm_film.script) | 先不录像量八人与全员的近景、地图。再重读同档固定机位，脚本授予境界并重放升境提交，不跑 224 场风劫。每步 0.05 秒，原帧在各自 take 目录。换版本时带上相同的试验脚本，使用 [storm_compare.py](omens/storm_compare.py) 加两个输出目录对比帧间隔、人物和地点画层、实际地块交割 |
+| [storm_switch](omens/storm_switch.script)、[storm_history](omens/storm_history.script)、`storm_silent` | 同一起档对照显示开关、换镜与后台记账。后两项各分七批提交，按游戏日历走 1200 个月的气运和灵物月结，五次存读，记录峰值、归还、库存、主档字节数和人口，不快进原版生育与地貌 |
+| [storm_spaces](omens/storm_spaces.script)、[storm_legacy](omens/storm_legacy.script) | 单独准备两座内景、主图和一座城的试验，不需要外部起档。前者同刻争第 32 个名额，切焦点、暂停与重读。后者逐月核对退潮后镇潮石堤、奠基者、出料城与界石期限 |
 | [ascent_trial](omens/ascent_trial.script) | 预置元婴九重、再生体质、河床、灵气、天运、真实城仓和岸边两人，保存起档，再调用自然冲关。供以下同档试验使用，须在同一轮游戏里先运行它 |
 | [ascent_film](omens/ascent_film.script)、`ascent_hand`、`ascent_eye`、`ascent_map`、`ascent_quiet` | 分别录连续化神、拆左掌、破眉、远观和撤去天象积蓄。每次重读起档，同机位中心 (68.35, 74.7)，近景 8.65、远景 52。第一卷在 take，暂停换卷的续段在 extra，按实际世界时间接回。冲关和复试时补灵气，低血线保护次数见 healed。突破后 10.5 秒起一天从 5 秒调到 0.1 秒。实物受地貌变化约束，先查三印是否实在生成及 breakAt，不能把未落地的录次当成已拆印 |
 | [ascent_save](omens/ascent_save.script) | 在劫中、落掌前、首格筑完、退潮及采收后读档。施工段单独步进异象以隔离城仓开销，采收段单独推进滋养和寻宝 |

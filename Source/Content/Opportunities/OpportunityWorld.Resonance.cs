@@ -63,15 +63,6 @@ internal sealed partial class OpportunityWorld
         if (sign != null) sign.Settlement = CrossingPlan.Select(actor, sign.Source.Path);
     }
 
-    /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
-    internal bool HasFigure(long owner, string systemId)
-    {
-        foreach (var sign in Signs)
-            if (sign.Source.Owner == owner && sign.Source.SystemId == systemId && sign.Source.Reason == Change.Rise)
-                return true;
-        return false;
-    }
-
     private static void Created(ProductionCompletedEvent completion)
     {
         var product = completion.Product;
@@ -184,6 +175,9 @@ internal sealed partial class OpportunityWorld
         return CommitSign(src, now);
     }
 
+    /// <summary>所有空间共用的独立异象上限，显示名额不影响受理。</summary>
+    internal const int MaxSigns = 32;
+
     /// <summary>同地低阶消息合流，多个世界的密集事件不会无限创建实例。</summary>
     private bool Available(Origin src, double now)
     {
@@ -204,7 +198,7 @@ internal sealed partial class OpportunityWorld
                 return false;
             }
         }
-        return local < 3 && Signs.Count < 32;
+        return local < 3 && Signs.Count < MaxSigns;
     }
 
     /// <summary>只在提交时读取环境。可见范围和以后更换的装备都不改变这份计划。</summary>

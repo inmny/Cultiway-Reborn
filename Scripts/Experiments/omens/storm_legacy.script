@@ -1,0 +1,37 @@
+// 单独核算已付石堤。真实扣料、退潮、世界月结与存读，不让其他城市生产或原版地貌更新混入账目。
+await Restore(startFile);
+foreach(long id in crew)RegisterHere(map.units.get(id));
+var wood=city.getResourcesAmount("wood");var stones=city.getResourcesAmount("stone");
+Cultisyses.Xian.GrantNextRealm(pilgrim);
+var evt=new Cultiway.Core.Progression.ProgressionCommittedEvent(pilgrim,Cultisyses.Xian,"sample",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,3,4);
+events.GetType().GetMethod("Risen",F).Invoke(null,new object[]{evt});
+Pass(3);
+var sign=Rising();var body=Read(sign,"Body");var cross=Ferry();
+var pier=(long)Read(cross,"Anchor");
+for(int i=0;i<160;i++){Pass(.125);map.units.checkContainer();map.buildings.checkContainer();}
+var lot=(long)Read(body,"Relic");
+WorldCalendar.SetDaySeconds(.1f);
+void Flow(){
+ Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+ Call(events,"AdvanceSky",WorldCalendar.DayAt(Now())/30d);
+ Call(events,"AdvanceSigns");
+}
+Flow();
+long Since()=>Convert.ToInt64(Read(fortune,"Month"));
+long born=Since();
+int timber=wood-city.getResourcesAmount("wood"),rock=stones-city.getResourcesAmount("stone");
+var rows=new List<object>();
+foreach(int month in new[]{0,120,360,372,1200}){
+ while(Since()-born<month){
+  Step(3.00001);Flow();
+  if(Since()%24==0)await Frames();
+ }
+ var path=await Save();await Restore(path);
+ var root=map.buildings.get(pier);long founder=0,owner=0;
+ root?.data.get("cw.pier.founder",out founder,0L);root?.data.get("cw.pier.city",out owner,0L);
+ Check(timber==3&&rock==6&&owner==townId&&founder==master&&Paving()==3&&Ferries().Count==0,"筑堤归属或存续不一致");
+ Check((Lot(lot)!=null)==(month<=360),"无人认领的界石期限不符");
+ rows.Add(new{month=Since()-born,active=Ferries().Count,owner,founder,stone=Paving(),deposit=Lot(lot)!=null,bytes=new System.IO.FileInfo(System.IO.Path.Combine(path,"map.wbox")).Length});
+}
+Config.ui_main_hidden=false;
+return new{master,townId,pier,lot,timber,rock,rows};

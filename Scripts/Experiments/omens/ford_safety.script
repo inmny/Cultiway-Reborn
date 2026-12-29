@@ -1,5 +1,13 @@
 // 同岸两个已受理的计划尝试争水。撤桥时读档，脚下有人的叶面要等最后一步。
 var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+// 两位竞争者同用半径八格的选址窗口。清除试验河道外随机生成的备用浅滩，保证只争同一处水。
+for(int y=-8;y<=8;y++)for(int x=-11;x<=5;x++){
+ int cell=At(a,x,y);
+ if(cell<0||cell>=Width(a)*(int)Read(Grid(a),"Height")||cell%Width(a)!=At(a,0)%Width(a)+x)continue;
+ if(y==0&&Math.Abs(x)<=1||FloorAt(a,cell)!="shallow_waters"||(bool)Call(Room(a),"IsProtectedLocalTile",cell))continue;
+ Soil(a,cell,"deep_ocean");
+}
+Call(Room(a),"PublishTerrain");
 var origin=Enter(a,-3,true);var rival=Enter(a,-4,false);var guest=Enter(a,4,false);
 var second=Enter(b,-3,true);
 var result=Rise(origin);var other=Rise(second);

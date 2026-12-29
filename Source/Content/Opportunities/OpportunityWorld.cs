@@ -91,7 +91,7 @@ internal sealed partial class OpportunityWorld
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&
                     (t.Roots.Length != 8 || t.Roots.Any(x => !(x >= 0 && x <= 60)))))
                     throw new System.IO.InvalidDataException("地域相性或候选数量异常");
-                if (value.Signs.Count > 32) throw new System.IO.InvalidDataException("在途异象过多");
+                if (value.Signs.Count > MaxSigns) throw new System.IO.InvalidDataException("在途异象过多");
                 foreach (var sign in value.Signs) sign.Validate();
                 if (value.Skies.Count > 3 || value.Finds.Count > 64 || value.Skies.Any(s => s.Rule == null || s.Plan.Count == 0 ||
                     s.Tile < 0 || s.Tile >= MapBox.width * MapBox.height || s.Hits < 0 || s.Hits > s.Count) ||

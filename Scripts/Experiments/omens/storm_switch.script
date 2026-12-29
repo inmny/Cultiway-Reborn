@@ -1,0 +1,31 @@
+// 同一落点序列重复两次。一次正常，一次关闭、只看地图再回到现场，人物和场地都不重播。
+var visual=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["BREAKTHROUGH_VISUAL_ENABLED"];
+bool original=visual.BoolVal;
+var rows=new List<object>();
+string previous="";
+try{
+ foreach(bool toggle in new[]{false,true}){
+  visual.SetValue(true);
+  await Restart(17);
+  EnterAll(people.Count);
+  int peak=0,held=0,atRest=0,off=0;var checkpoints=new List<object>();
+  for(int i=0;i<240;i++){
+   if(toggle&&i==21)visual.SetValue(false);
+   if(toggle&&i==56)FrameAt(pivot,106);
+   if(toggle&&i==65)visual.SetValue(true);
+   if(toggle&&i==95)FrameAt(pivot,17);
+   Advance();await Frames();
+   peak=Math.Max(peak,Marks(layer));
+   held=Math.Max(held,SitesNow().Count);
+   if(i>=25&&i<55)off=Math.Max(off,Marks(layer));
+   if(i==220)atRest=people.Count(e=>e.E.HasComponent<CultivationBreakthroughState>());
+   if(i%20==19)checkpoints.Add(new{step=i+1,sites=SitesNow().Count,events=OmensNow().Count,claims=heldSigns.Select(q=>Read(q,"Step")).ToArray()});
+  }
+  string bill=Newtonsoft.Json.JsonConvert.SerializeObject(new{checkpoints,ledger=CaptureLedger()});
+  var matches=previous==""||previous==bill;
+  rows.Add(new{toggle,peak,off,held,atRest,matches});
+  previous=bill;
+  Check(matches&&atRest==0&&(!toggle||off==0)&&peak<=240,"切换显示影响交割或画稿超额");
+ }
+ return rows;
+}finally{visual.SetValue(original);Config.ui_main_hidden=false;}

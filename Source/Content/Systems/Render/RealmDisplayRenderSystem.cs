@@ -27,6 +27,13 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
 
     /// <summary>同一小块屏幕只给少量角色画完整随身细节。</summary>
     private readonly Dictionary<Vector2Int, int> occupied = new();
+    /// <summary>只在上帧近景超过额度时分区，沿用已有入镜统计，不再遍历一次人口。</summary>
+    private readonly HashSet<Vector2Int> detailedCells = new();
+    /// <summary>沿用上帧入镜格数。分区越密，随身纹样越收敛，所在位置与物件尺寸不变。</summary>
+    private int subdivision;
+    private float detailScale;
+    private long focus;
+    private bool showBreakthrough;
     private readonly Presence presence = new();
     private float pixels;
     private bool drawAura, drawRoots, drawIndicators;
@@ -42,6 +49,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         indicators.Clear();
         owned.Clear();
         occupied.Clear();
+        detailedCells.Clear();
         presence.Clear();
     }
 
@@ -51,11 +59,18 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         aura.Begin();
         elements.Begin();
         indicators.Begin();
-        occupied.Clear();
         var manager = RealmVisualManager.Instance;
         var camera = World.world.camera;
         var worlds = ModClass.I.SubWorldManager;
-        presence.Begin(worlds.FocusedInstanceId ?? 0);
+        long space = worlds.FocusedInstanceId ?? 0;
+        subdivision = space == focus && pixels >= 18 && occupied.Count > Presence.Limit
+            ? Mathf.CeilToInt(Mathf.Sqrt((float)occupied.Count / Presence.Limit)) : 1;
+        detailScale = Mathf.Max(.56f, 1 / Mathf.Sqrt(subdivision));
+        focus = space;
+        occupied.Clear();
+        detailedCells.Clear();
+        showBreakthrough = BreakthroughVisualManager.Instance.Enabled;
+        presence.Begin(space);
         if (manager?.VisualEnabled == true && camera != null && camera.orthographicSize > 0)
         {
             pixels = camera.pixelHeight / (2 * camera.orthographicSize);
@@ -107,6 +122,9 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     private void DrawPerson(ActorExtend owner, Vector2 foot, float rise, double time, SubWorldCombat.Fighter body = null)
     {
         if (owner == null) return;
+        var cell = Vector2Int.FloorToInt(foot / Mathf.Max(1.4f, 22 / pixels));
+        occupied.TryGetValue(cell, out int nearby);
+        if (nearby >= 2) return;
         owned.Clear();
         foreach (var system in ProgressionService.RegisteredCultisyses)
         {
@@ -117,21 +135,21 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         }
         if (owned.Count == 0) return;
 
-        var cell = Vector2Int.FloorToInt(foot / Mathf.Max(1.4f, 22 / pixels));
-        occupied.TryGetValue(cell, out int nearby);
-        if (nearby >= 2) return;
         occupied[cell] = nearby + 1;
-        bool detailed = nearby == 0 && pixels >= 18;
+        // 密集时大形在各片人群中散开，小格内仍有境界和灵根身份。坐标随世界，镜头平移不换人。
+        bool featured = nearby == 0 && (subdivision == 1 || pixels < 18 ||
+            detailedCells.Add(Vector2Int.FloorToInt(foot / (1.4f * subdivision))));
+        bool detailed = featured && pixels >= 18;
         var actor = owner.Base;
         var entity = owner.E;
         float scale = Mathf.Max(actor.actor_scale, .08f);
         float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * scale;
         float moment = (float)(time % 4096d) + (actor.id & 255) * .17f;
-        var cues = BreakthroughVisualManager.Instance.Enabled &&
+        var cues = showBreakthrough &&
             entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
         int rootDetail = 0;
         float spacing = Mathf.Max(.54f, height * .68f);
-        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body);
+        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body, detailScale);
         for (int i = 0; i < owned.Count; i++)
         {
             var mark = owned[i];
@@ -145,7 +163,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
                 aura.Stamp(CultivationInk.Stream, foot - Vector2.up * .06f, height * 1.24f,
                     new Color(.13f, .11f, .21f, .35f));
             }
-            if (!natural && drawAura && nearby == 0)
+            if (!natural && drawAura && featured)
                 DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
             if (drawIndicators && (!natural || owned.Count > 1 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
                 entity.HasComponent<Jindan>() && !entity.HasComponent<Yuanying>() ||

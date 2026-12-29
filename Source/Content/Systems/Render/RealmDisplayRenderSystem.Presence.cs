@@ -10,10 +10,6 @@ namespace Cultiway.Content.Systems.Render;
 
 internal sealed partial class RealmDisplayRenderSystem
 {
-    /// <summary>连续入镜的主修由常驻画层演进，旧短效只保留脚印和余势。</summary>
-    internal static bool Carries(long owner, string system) =>
-        Presence.previous.TryGetValue(owner, out var t) && t.Space == 0 && t.SystemId == system;
-
     /// <summary>一次真实行功只唤起已在近景的人物。没有画面时不需要补播。</summary>
     internal static bool Exert(Actor actor)
     {
@@ -43,7 +39,7 @@ internal sealed partial class RealmDisplayRenderSystem
             internal Vector2 At, Wake;
         }
 
-        private const int Limit = 48;
+        internal const int Limit = 48;
         internal static Dictionary<long, Track> previous = new();
         private Dictionary<long, Track> next = new();
         private readonly SpellInkBatch batch = new();
@@ -129,7 +125,7 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         internal bool Submit(ActorExtend owner, List<RealmMark> marks, Vector2 at, float height, double now,
-            List<CultivationBreakthroughCue> cues, SubWorldCombat.Fighter body)
+            List<CultivationBreakthroughCue> cues, SubWorldCombat.Fighter body, float detailScale)
         {
             if (next.Count >= Limit) return false;
             if (next.Count == 0) layer.Begin(space == 0 ? PixelWorldCast.WorldEffectRoot(World.world) :
@@ -159,7 +155,7 @@ internal sealed partial class RealmDisplayRenderSystem
             float power = Mathf.Max(4 * surge * (1 - surge), Mathf.Max(motion.Rise,
                 Mathf.Max(motion.Drive, motion.Ready * .39f + .28f * motion.Gather)));
             float scale = Mathf.Clamp(height, .86f, 1.43f) * (.89f + .042f * main.Definition.RealmLevel);
-            scale *= size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
+            scale *= detailScale * size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
                 power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion);

@@ -20,6 +20,14 @@ RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_gr
 RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
 CASES = {
+    "storm_start": (*RISE,"path_cast"),
+    "storm_measure": (*RISE,"storm"),
+    "storm_switch": (*RISE,"storm"),
+    "storm_film": (*RISE,"storm"),
+    "storm_history": (*RISE,"storm"),
+    "storm_silent": (*RISE,"storm"),
+    "storm_legacy": (*CROSSING,"ascent_bank","ascent_origin"),
+    "storm_spaces": INTERIOR,
     "ascent_trial": (*CROSSING,"ascent_bank","ascent_origin","ascent_live"),
     "ascent_film": (*CROSSING,"ascent_bank","ascent_copy","ascent_live"),
     "ascent_save": (*CROSSING,"ascent_bank","ascent_copy"),
@@ -285,12 +293,14 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key == "storm_silent": base = "storm_history"
     if key in ASCENT_FILMS: base = "ascent_film"
     if key == "rites_gift": base = "rites_echo"
     if key == "rites_pick": base = "rites_reel"
     if key in RITE_FILMS: base = 'rites_reel'
     if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
+    if key == 'storm_silent': body = body.replace('const bool show=true;', 'const bool show=false;')
     if key in ASCENT_FILMS:
         branch = ASCENT_FILMS.index(key)
         body = body.replace("Play(0,true,false)", f"Play({branch if branch != 3 else 0},true,{'true' if branch >= 3 else 'false'})")
@@ -380,6 +390,15 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
                 if digest(local) != digest(saved):
                     raise ValueError('回读样本复制时发生变化')
                 text = text.replace('__' + label.upper() + '__', str(local).replace('"', '""'))
+        if '"storm.json"' in text and sample:
+            # 对照版和改动版都从保留的同一份起档读取，不依赖调试进程最近两次的输出。
+            roster = json.loads(read(sample / 'storm_start.json'))
+            if digest(sample / 'crowd') != roster['digest']:
+                raise ValueError('同场起档已改变')
+            roster['input'] = str(sample / 'crowd')
+            write(directory / 'storm.json', roster)
+            filename = str(directory / 'storm.json').replace('"', '""')
+            text = text.replace('System.IO.Path.Combine(folder,"storm.json")', '@"' + filename + '"')
         if key == 'sign_directions':
             film = output / 'directions'
             if film.exists():
@@ -394,6 +413,9 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         source = directory / 'verify.script'
         source.write_text(text, encoding='utf8')
         result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
+        if key == 'storm_start':
+            shutil.copytree(result['input'], output / 'crowd')
+            result['digest'] = digest(output / 'crowd')
         write(output / (key + '.json'), result)
         if key == 'prepare':
             shutil.copytree(result['input'], output / 'base')
@@ -438,7 +460,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = WITH_SAMPLE | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
     'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rise_reel', 'rush'

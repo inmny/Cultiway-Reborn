@@ -13,7 +13,7 @@ internal static partial class OmenDrawing
 {
     /// <summary>地面先聚合，主体贯通后余波逐格向外走。只读当前空间，不登记实际伤害。</summary>
     private static void GroundResponse(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
-        SignView view, Sign sign, SubWorldGrid grid, Vector2 foot, Vector2 summit, float t, Color tone, int detail)
+        SignView view, Sign sign, SubWorldGrid grid, Vector2 foot, Vector2 summit, float t, Color tone, int detail, bool map)
     {
         var terrain = view.Ground;
         var beat = view.Timing[0];
@@ -27,10 +27,24 @@ internal static partial class OmenDrawing
         float amount = sign.Radiance * energy * (.37f + .49f * formed + .3f * flash);
         light.Add(foot, Vector2.right, r * (.5f + .5f * wave), r * .72f, Color.white * .81f + tone * .51f, amount);
         float width = sign.Span * view.Plan[0].Size;
-        var axis = view.Body.Tip;
+        // 地图保留同一范围的光、波前和实际接触点。跳过像素以下的水花、反光与逐株投影。
+        if (map && view.Rise != null)
+        {
+            if (wave > 0 && wave < 1)
+                for (int i = 0; i < 12; i++)
+                    ground.Stamp(Stream, foot + Orbit(i * PI / 6, r * wave, .79f),
+                        1.1f + wave, Fade(lit, (1 - wave) * energy), 90 + i * 30);
+            foreach (var trace in terrain.Effects)
+            {
+                var p = foot + new Vector2(trace.Key.x + .5f - sign.Source.X, trace.Key.y + .5f - sign.Source.Y);
+                air.Stamp(Star, p, 1.04f, Fade((trace.Value & Trace.Fed) != 0 ? lit : Gold, energy));
+            }
+            return;
+        }
+        var axis = view.Body?.Tip ?? Vector2.up;
         var shadow = new PixelShadow(new Vector3(foot.x, foot.y, height),
             new Vector2(axis.x, axis.y * .45f), width * .54f, width * .18f, formed * .89f,
-            view.Body.Slim ? PixelShadow.Outline.Blade : PixelShadow.Outline.Round).Project();
+            view.Body?.Slim == true ? PixelShadow.Outline.Blade : PixelShadow.Outline.Round).Project();
         ground.Add(shadow.Image, shadow.Centre, shadow.Size, shadow.Tint, shadow.Rotation);
         // 光首先贴着实际地面收束，闭合时只在波前扫出数段亮边。
         if (wave > 0 && wave < 1)
