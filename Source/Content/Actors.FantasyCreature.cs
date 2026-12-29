@@ -2836,43 +2836,37 @@ public partial class Actors
             .Stats(S.stamina, 200)//耐力
             .Stats(S.lifespan, 888);//寿命
 
-        // === 所有奇幻单位统一设为主动修炼：必有灵根 + 修炼职责 ===
-        // 注: 用 AddJob 追加而非 job= 覆盖，以保留召唤单位(SpawnedUnit)等已有职责
-        //     若想把主动修炼概率提升到 80%，取消下方 AddTrait 注释即可
-        ActorAsset[] fantasy_creatures = [
-            AcaciaTreants, BanyanTreants, CoconutTreants, OakTreants, SycamoreTreants,
-            DeathTreants, FireTreants,
-            BloodBeast, Bloodsucker, Bloodthirsty,
-            DestroyRobot, FortRobot, TankRobot,
-            FishPeopleShaman, FishPeopleSoldiers, FishPeopleWarrior,
-            FairyDruid, FairyRanger, FairyWarrior,
-            GhostFire, CandleGenie, KnowledgeGenie,
-            GoblinKnight, GoblinShaman, GoblinWarrior,
-            Mummy, Pharaoh, Anubis, Ossaurus, SkeletonKnight, Sphinx,
-            Diplodocus, Dreadnoughtus, Triceratops, TyrannosaurusRex, Pterodactyl, Velociraptor,
-            IceGiant, LavaGiant, RockGiant, VolcanicGiant,
-            GriffinKnight, Sorcerer, GuardKnight, FireWyvern, VampireHunter,
+        // 按物种与战斗职责选择一种天生修法。追加职责，保留召唤、战帮与鼠人进化。
+        ConfigureWildTraining(nameof(Cultisyses.Xian), ActorJobs.PlantXianCultivator,
             FairyFox, FengHuang, JinWu, QingLong, QiLin, NineColoredDeer,
-            WhiteTiger, XuanWu, YuChan, YueTu, ZhuQue,
-            HalfDeerMan, Mermaid, Centaur, KingSlime, GiantOctopus, Werewolf,
+            WhiteTiger, XuanWu, YuChan, YueTu, ZhuQue, QingDi);
+
+        ConfigureWildTraining(nameof(Cultisyses.Yao), ActorJobs.YaoLife,
+            AcaciaTreants, BanyanTreants, CoconutTreants, OakTreants, SycamoreTreants, DeathTreants, FireTreants,
+            BloodBeast, Bloodsucker, Bloodthirsty, Ossaurus,
+            Diplodocus, Dreadnoughtus, Triceratops, TyrannosaurusRex, Pterodactyl, Velociraptor,
+            FireWyvern, KingSlime, GiantOctopus, Werewolf,
             Deer, Horse, Panda, Pig, WildBoar, Rooster, Eagle, Mallard, Lion, Tiger,
-            UncleanCreature, NurgleSpirit, NurgleDiseaseCarrier, PlagueBringer,
-            GreatUncleanOneButcher, PlagueToad, GreatUncleanOneBellRinger, GreatUncleanOneRainFather,
-            Daemonette, Hellflayer, SlaaneshSeeker, SlaaneshMistress, SlaaneshFiend,
-            KeeperSecrets, KeeperSecretsNakari, ExaltedKeeperSecrets,
-            CravingManifestation, CrimsonScion, CrimsonArbiter,
-            Cherub, ServoSkull, TechPriests, Emperor, Astartes, AdeptusCustodes, SistersSilence,
-            PinkHorrorTzeentch, BlueHorrorTzeentch, IridescentHorrorTzeentch, FlamerTzeentch, ScreamersTzeentch,
-            LordChange, KairosFateweaver, ExaltedLordChange,
-            BloodletterKhorne, FleshHoundKhorne, BloodcrusherKhorne, MinotaurKhorne, SkullCannonKhorne,
-            Bloodthirster, AnggrathUnbound, ExaltedBloodthirster, QingDi
-        ];
-        foreach (var creature in fantasy_creatures)
-        {
-            creature.GetExtend<ActorAssetExtend>().must_have_element_root = true;  // 必有灵根
-            creature.AddJob(ActorJobs.PlantXianCultivator);                        // 主动修炼(野外生物需要)
-            //creature.AddTrait(ActorTraits.Cultivator);                          // 可选:提高主动修炼概率到 80%
-        }
+            UncleanCreature, PlagueToad, SlaaneshFiend, ScreamersTzeentch, FleshHoundKhorne);
+
+        ConfigureWildTraining(nameof(Cultisyses.Magic), ActorJobs.MagicCultivator,
+            FishPeopleShaman, FairyDruid, GhostFire, CandleGenie, KnowledgeGenie, GoblinShaman,
+            Pharaoh, Anubis, Sphinx, Sorcerer, HalfDeerMan, Mermaid,
+            NurgleSpirit, NurgleDiseaseCarrier, PlagueBringer, GreatUncleanOneBellRinger, GreatUncleanOneRainFather,
+            Daemonette, SlaaneshMistress, KeeperSecrets, KeeperSecretsNakari, ExaltedKeeperSecrets,
+            CravingManifestation, Cherub, ServoSkull, TechPriests, Emperor,
+            PinkHorrorTzeentch, BlueHorrorTzeentch, IridescentHorrorTzeentch, FlamerTzeentch,
+            LordChange, KairosFateweaver, ExaltedLordChange);
+
+        // 野外没有训练木桩，斗气由战斗积累，只调度进阶。
+        ConfigureWildTraining(nameof(Cultisyses.Knight), ActorJobs.CultivationProgression,
+            DestroyRobot, FortRobot, TankRobot, FishPeopleSoldiers, FishPeopleWarrior, FairyRanger, FairyWarrior,
+            GoblinKnight, GoblinWarrior, Mummy, SkeletonKnight, IceGiant, LavaGiant, RockGiant, VolcanicGiant,
+            GriffinKnight, GuardKnight, VampireHunter, Centaur, GreatUncleanOneButcher, Hellflayer,
+            SlaaneshSeeker, CrimsonScion, CrimsonArbiter, Astartes, AdeptusCustodes, SistersSilence,
+            BloodletterKhorne, BloodcrusherKhorne, MinotaurKhorne, SkullCannonKhorne,
+            Bloodthirster, AnggrathUnbound, ExaltedBloodthirster);
+        ConfigureWildTraining(nameof(Cultisyses.Knight), ActorJobs.CultivationProgression, skavenLevels);
 
         ActorAsset[] chaos_warband_members = [
             UncleanCreature, NurgleSpirit, NurgleDiseaseCarrier, PlagueBringer, PlagueToad,
@@ -2886,11 +2880,18 @@ public partial class Actors
         ];
         foreach (ActorAsset member in chaos_warband_members)
             member.AddJob(ActorJobs.ChaosWarband);
-            
-            
-            
-            
-            
-            
+    }
+
+    /// <summary>只有仙道和魔法需要天生灵根。各组沿用本体系的日常任务。</summary>
+    private static void ConfigureWildTraining(string path, ActorJob job, params ActorAsset[] species)
+    {
+        foreach (var creature in species)
+        {
+            var settings = creature.GetExtend<ActorAssetExtend>();
+            settings.available_cultisys_ids.Clear();
+            settings.available_cultisys_ids.Add(path);
+            settings.must_have_element_root = path is nameof(Cultisyses.Xian) or nameof(Cultisyses.Magic);
+            creature.AddJob(job);
+        }
     }
 }

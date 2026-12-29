@@ -122,7 +122,12 @@ public static class YaoAwakeningService
     ///     启灵雨直接启灵：不做物种过滤，也不要求启灵积累。
     ///     先建立真身再接入体系，真身失败时不残留半套妖修。
     /// </summary>
-    public static bool TryAwakenByRain(ActorExtend actor)
+    public static bool TryAwakenByRain(ActorExtend actor) => AwakenDirectly(actor, true);
+
+    /// <summary>天生妖兽沿用启灵的真身与血脉流程，不把出生记成后天启灵事件。</summary>
+    internal static bool TryAwakenAtBirth(ActorExtend actor) => AwakenDirectly(actor, false);
+
+    private static bool AwakenDirectly(ActorExtend actor, bool announce)
     {
         if (actor?.Base == null || actor.Base.isRekt()) return false;
         if (ExternalPotions.PotionWorld.Has(actor.Base) || actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
@@ -131,7 +136,7 @@ public static class YaoAwakeningService
 
         if (!YaoContent.YaoSpeciesTemplates.TryCreateAdaptedTrueForm(actor.Base.asset.id, actor))
         {
-            ModClass.LogError($"启灵雨：物种 {actor.Base.asset.id} 建立真身失败");
+            ModClass.LogError($"启灵：物种 {actor.Base.asset.id} 建立真身失败");
             return false;
         }
 
@@ -143,8 +148,11 @@ public static class YaoAwakeningService
             YaoBloodlineService.ExpressAtAwakening(actor, ref genome);
         }
 
-        YaoWorldLog.Awakened(actor, actor.Base.asset.id);
-        OpportunityWorld.Current.Awakening(actor);
+        if (announce)
+        {
+            YaoWorldLog.Awakened(actor, actor.Base.asset.id);
+            OpportunityWorld.Current.Awakening(actor);
+        }
         return true;
     }
 }

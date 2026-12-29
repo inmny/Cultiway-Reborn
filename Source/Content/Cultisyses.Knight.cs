@@ -109,7 +109,14 @@ public partial class Cultisyses
         return profile;
     }
 
-    /// <summary>出生准入占位：出生时还不是士兵，始终返回 false；真正觉醒由 KnightAcquisitionSystem 月度掷骰。</summary>
+    /// <summary>天生战士和文明士兵共用斗气入门与首次境界记录。</summary>
+    internal static void GrantKnight(ActorExtend actor)
+    {
+        actor.NewCultisys(Knight);
+        ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Knight.id, actor, ref actor.GetCultisys<Knight>());
+    }
+
+    /// <summary>常规灵根复查不授予斗气，文明士兵仍须按月觉醒。</summary>
     private static bool TryAcquireKnight(ActorExtend ae)
     {
         return false;

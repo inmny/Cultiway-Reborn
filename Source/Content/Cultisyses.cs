@@ -33,7 +33,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
     }
 
     /// <summary>
-    /// 按优先级(Xian > Magic > Knight)返回生物实际拥有的第一个体系资产，用于 UI 展示。
+    /// 按优先级(Xian > Magic > Knight > Yao)返回生物实际拥有的第一个体系资产，用于 UI 展示。
     /// 无任何体系返回 null。
     /// </summary>
     public static BaseCultisysAsset GetDisplayCultisys(ActorExtend ae)
@@ -41,6 +41,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         if (ae.HasCultisys<Xian>()) return Xian;
         if (ae.HasCultisys<Magic>()) return Magic;
         if (ae.HasCultisys<Knight>()) return Knight;
+        if (ae.HasCultisys<Yao>()) return Yao;
         return null;
     }
 
@@ -87,13 +88,35 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         return changed;
     }
 
+    /// <summary>只有显式指定单一修法的非文明物种在出生时直接入门。读档和变身不重复授予。</summary>
+    private static void InitializeTraining(ActorExtend actor)
+    {
+        var asset = actor.Base.asset;
+        var paths = asset.GetExtend<ActorAssetExtend>().available_cultisys_ids;
+        if (!asset.civ && paths.Count == 1)
+        {
+            if (ExternalPotions.PotionWorld.Has(actor.Base) || HasAnyCultisys(actor)) return;
+            if (paths.Contains(nameof(Yao)))
+            {
+                YaoBeasts.YaoAwakeningService.TryAwakenAtBirth(actor);
+                return;
+            }
+            if (paths.Contains(nameof(Knight)))
+            {
+                GrantKnight(actor);
+                return;
+            }
+        }
+        RecheckAvailableCultisyses(actor);
+    }
+
     protected override void OnInit()
     {
         InitXian();
         InitMagic();
         InitKnight();
         InitYao();
-        ActorExtend.RegisterActionOnNewCreature(actor => RecheckAvailableCultisyses(actor));
+        ActorExtend.RegisterActionOnNewCreature(InitializeTraining);
         ProgressionLifecycle.RegisterCommitted(Crafting.PlantEvolution.Breakthrough);
         ProgressionLifecycle.RegisterCommitted(ActorChronicle.OnProgression);
         ProgressionLifecycle.RegisterCommitted(Fortune.OnAdvance);
