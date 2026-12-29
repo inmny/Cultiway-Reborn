@@ -52,8 +52,12 @@ public class BehCraftTalisman : BehaviourActionActor
     }
 
     /// <summary>指定刻术与自主选术共用同一次实付、封存和成品交付。</summary>
-    internal static BehResult Engrave(Actor pObject, Entity chosen)
+    internal static BehResult Engrave(Actor pObject, Entity chosen) => Engrave(pObject, chosen, false, out _);
+
+    /// <summary>自用只封一份，照常预付法术和消耗纸墨。</summary>
+    internal static BehResult Engrave(Actor pObject, Entity chosen, bool personal, out Entity product)
     {
+        product = default;
         var ae = pObject.GetExtend();
         ref var xian = ref ae.GetCultisys<Xian>();
         if (!ae.OwnsLearnedSkill(chosen) || !CanEngrave(ae, chosen, xian.wakan)) return BehResult.Stop;
@@ -66,7 +70,7 @@ public class BehCraftTalisman : BehaviourActionActor
         var colorPalette = skillContainer.ColorPalette;
 
         string skill_name = engravedSkill.HasName ? engravedSkill.Name.value : skillContainer.Asset.id;
-        var item = SpecialItemUtils.StartBuild(ItemShapes.Talisman, WorldboxGame.I.GetWorldTime(), pObject.getName(), Mathf.Pow(power_level, 2)*10)
+        var item = SpecialItemUtils.StartBuild(ItemShapes.Talisman, WorldboxGame.I.GetWorldTime(), pObject.getName(), Mathf.Pow(power_level, 2) * 10)
             .AddComponent(new Talisman()
             {
                 PowerLevel = power_level - 1,
@@ -95,11 +99,12 @@ public class BehCraftTalisman : BehaviourActionActor
         if (graded) item.GetComponent<ItemLevel>() = grade;
         else if ((int)grade != 0) item.AddComponent(grade);
         Crafting.MaterialWorkshop.Inscribe(ae, item);
-        int outputCount = item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
+        product = item;
+        int outputCount = personal || item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
             ArtifactProductionService.BatchOutput(result),
             1 + Mathf.FloorToInt(xian.wakan / wakan_to_take));
         if (outputCount > 1) WakanResourceService.Spend(ae, ref xian, (outputCount - 1) * wakan_to_take);
-        IHasInventory receiver = pObject.city != null && Randy.randomChance(0.6f)
+        IHasInventory receiver = !personal && pObject.city != null && Randy.randomChance(0.6f)
             ? pObject.city.GetExtend()
             : ae;
         ArtifactProductionService.AddOutputs(receiver, item, outputCount, clone =>

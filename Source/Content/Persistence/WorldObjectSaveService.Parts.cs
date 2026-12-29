@@ -55,6 +55,8 @@ internal static partial class WorldObjectSaveService
         Component<Crafting.DeviceAttachment>("item.attachment", part => Require(part.Slot is >= 0 and < Crafting.InscribedDevices.SlotCount &&
             part.Tool is > Crafting.DeviceTool.Empty and <= Crafting.DeviceTool.Cloth, "装配位置无效"));
         Component<Crafting.DeviceCarrier>("actor.deviceCarrier");
+        Component<Crafting.Heirloom>("item.heirloom", x => Require(x.Maker>0 && !string.IsNullOrEmpty(x.Method) &&
+            x.Uses>=0 && x.Wear>=0 && x.Wear<=Crafting.Heirloom.Life && x.Mended>=0 && x.Passed>=0 && x.Guard>=0,"器谱残损"));
         Component<Crafting.InscribedDevice>("item.device", device => Require(
             (!device.Autonomous || device.Owner == 0 && device.Cargo == null &&
                 (device.Mobile ? device.Work == Crafting.DeviceWork.Cast && device.Pattern == null : device.Carrier == 0) &&

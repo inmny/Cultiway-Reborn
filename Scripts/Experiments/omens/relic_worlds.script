@@ -1,0 +1,57 @@
+// 两名同道在两处洞天。暂停或隔界不能传器，合流后转交原件。
+var peer=Human(Here(-1,0),0,"师弟");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+Ready(e,0);Ready(peer,0,-1);peer.Base.addTrait(autoArt);
+var material=Blank(e);
+Check(Perform(e),"未定料");Charge(e,100);
+Check(Perform(e),"未成器");Charge(e);Check(Perform(e),"未温养");
+var original=InfoOf(e).Origin;
+var before=Diary(e,0).Days;
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+await Frames(8);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(Diary(e,0).Days>before&&!PassTo(e,false),"隔界传器");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(!PassTo(e)&&fast>normal&&off==0,"时钟失效");
+Check((bool)Call(manager,"TryLeave",friend),"无退路");Enter(peer.Base,0);
+Speed(0,0);Check(!PassTo(e,false),"停钟传器");
+Speed(0,1);Check(PassTo(e)&&ToolOf(e).IsNull&&InfoOf(peer).Origin==original,"同界传器失败");
+Check(!PassTo(e),"一器二传");
+Speed(0,0);
+var frozen=await Save();await Load(frozen);
+e=map.units.get(id).GetExtend();peer=map.units.get(friend).GetExtend();
+var origin=(long)Read(rooms[0],"InstanceId");
+rooms[0]=Call(manager,"Get",origin);clocks[0]=Read(rooms[0],"Clock");
+Check(InfoOf(peer).Uses==1&&InfoOf(peer).Passed==1&&InfoOf(peer).Maker==id&&!Perform(peer,false),"旧器失传");
+Speed(0,1);Advance(0,peer,18);
+Check(InfoOf(peer).Uses==2&&Diary(peer,0).Completed==0,"新主未续养 "+Newtonsoft.Json.JsonConvert.SerializeObject(Diary(peer,0)));
+Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friend),"出界失败");
+return new{fast,normal,off,frozen,id,friend,original,after=Newtonsoft.Json.JsonConvert.SerializeObject(InfoOf(peer))};

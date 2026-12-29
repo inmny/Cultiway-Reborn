@@ -157,7 +157,7 @@ public partial class Cultisyses
         {
             lines.Add(new CultisysDisplayLine("Cultiway.Art.Title",string.Format((art.Key+".Progress").Localize(),
                 ledger.Days,ledger.Begun,ledger.Completed,ledger.Reviewed,ledger.Effective,ledger.Missed)));
-            lines.Add(new CultisysDisplayLine("Cultiway.Art.Result",string.Format("Cultiway.Art.Account".Localize(),
+            lines.Add(new CultisysDisplayLine("Cultiway.Art.Result",art.Tradition?.Describe(actor,art.Key) ?? string.Format("Cultiway.Art.Account".Localize(),
                 ledger.Subject??"—",ledger.Paid,ledger.Benefit,ledger.Last,ledger.Aftercare)));
         }
         if (BrushCourse.Read(actor) is { } brush)
@@ -291,6 +291,11 @@ public partial class Cultisyses
             {
                 ae.Base.addTrait(nature<19?ActorTraits.FireStudent.id:ActorTraits.Physician.id);
                 ae.Base.addTrait(ActorTraits.Almoner.id);
+            }
+            else if(nature<30)
+            {
+                ae.Base.addTrait((nature<24?ActorTraits.SmithHeart:nature<26?ActorTraits.SealHeart:nature<28?ActorTraits.ArrayHeart:ActorTraits.DollHeart).id);
+                ae.Base.addTrait(ActorTraits.Artisan.id);
             }
         }
         if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)

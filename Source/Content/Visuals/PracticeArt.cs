@@ -27,6 +27,11 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        ForgeWay = new("叩铁",1.52f,Iron,Blades,Sparks),
+        SealWay = new("落印",1.52f,Paper,Talismans,Drift),
+        FieldWay = new("还灵",1.52f,Pale,Constellation,Pulse),
+        ThreadWay = new("牵丝",1.52f,Orchid,Planes,Thread),
+        Mend = new("补纹",1.3f,Sun,Thread,Sparks),
         Kindle = new("候火",1.4f,Sun,Censer,Rising),
         Pearl = new("收丹",1.7f,Sun,Gather,Pulse),
         ListenPulse = new("内观",1.45f,Venom,PulseLine,Rising),

@@ -98,6 +98,10 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset Pilgrimage { get; private set; }
     public static CultivateMethodAsset Weighing { get; private set; }
     /// <summary>候火与听脉的两种入门法。</summary>
+    public static CultivateMethodAsset ForgeWay { get; private set; }
+    public static CultivateMethodAsset SealWay { get; private set; }
+    public static CultivateMethodAsset FieldWay { get; private set; }
+    public static CultivateMethodAsset ThreadWay { get; private set; }
     public static CultivateMethodAsset Furnace { get; private set; }
     public static CultivateMethodAsset Healing { get; private set; }
     /// <summary>运笔和写生既可独练，也能落成原件。</summary>
@@ -202,8 +206,26 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         Furnace.Course = new ArtCourse(Furnace.id,PracticeLine.Elixir,()=>ActorTraits.FireStudent,-.45f,PracticeArt.Kindle,Crafting.Dispensary.Fire);
         Healing.Course = new ArtCourse(Healing.id,PracticeLine.Healing,()=>ActorTraits.Physician,.35f,PracticeArt.ListenPulse,Crafting.Clinic.Attend);
-        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, Weighing];
+        void Craft(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,float cycle,ResultArt.Cue cue,
+            Crafting.CraftTradition.Apply use, Func<ArtifactShapeAsset> mold=null,bool mobile=false,bool needsSpell=true)
+        {
+            var craft=new Crafting.CraftTradition(mold,mobile,needsSpell,cue,use);
+            method.Course=new ArtCourse(method.id,line,interest,cycle,cue,craft.Work,craft);
+        }
+        Craft(ForgeWay,PracticeLine.Forging,()=>ActorTraits.SmithHeart,-.55f,PracticeArt.ForgeWay,
+            Crafting.CraftTradition.Temper,()=>ItemShapes.Sword,needsSpell:false);
+        Craft(SealWay,PracticeLine.Printing,()=>ActorTraits.SealHeart,.55f,PracticeArt.SealWay,
+            Crafting.CraftTradition.Print,()=>ItemShapes.Seal);
+        Craft(FieldWay,PracticeLine.Pattern,()=>ActorTraits.ArrayHeart,-.25f,PracticeArt.FieldWay,
+            Crafting.CraftTradition.ReturnFlow);
+        Craft(ThreadWay,PracticeLine.StringsOfFate,()=>ActorTraits.DollHeart,.25f,PracticeArt.ThreadWay,
+            Crafting.CraftTradition.Wind,mobile:true);
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, Weighing];
         foreach(var (art,element,ground) in new[]{
+            (ForgeWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
+            (SealWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
+            (FieldWay,ElementComposition.Static.Earth,SiteAspect.Rock),
+            (ThreadWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Rock),
             (Furnace,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
             (Healing,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Water)})
             ConfigureEnvironmentalMethod(art,

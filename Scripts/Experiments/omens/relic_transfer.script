@@ -1,0 +1,50 @@
+// 两人同门同境。以最后一次温养磨尽灵纹，两遍都先传旧剑，仅右边给后辈一块修料。
+var pupil=Human(Here(1,0),0,"门人");
+Ready(e,0,-2);Ready(pupil,0,1);
+pupil.Base.setName("沈小舟");pupil.Base.addTrait(autoArt);
+Blank(e);Check(Perform(e),"未定料");Charge(e,100);Check(Perform(e),"未成器");
+for(int j=0;j<5;j++){Charge(e);Check(Perform(e),"温养中断");}
+var origin=InfoOf(e).Origin;
+var guest=pupil.Base.id;map.units.checkContainer();await Frames(10);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"transfer-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+foreach(bool offer in new[]{false,true}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();pupil=map.units.get(guest).GetExtend();
+ var label=offer?"mend":"wait";
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x,ground.y+1.35f);viewSize=4.55f;
+ Show(true);
+ try{
+  for(int k=0;k<14;k++){FrameAt(aim,viewSize);await Frames();}
+  Check(InfoOf(e).Origin==origin&&InfoOf(e).Uses==5,"读档丢失");
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<285;i++){
+   if(i==18){Charge(e);Check(Perform(e)&&InfoOf(e).Wear==6,"灵纹未耗尽");}
+   if(i==77){
+    Check(PassTo(e)&&!PassTo(e)&&ToolOf(e).IsNull&&InfoOf(pupil).Origin==origin,"交接失败");
+    Check(InfoOf(pupil).Maker==id&&InfoOf(pupil).Passed==1&&Diary(pupil,0).Completed==0,"凭空传功");
+   }
+   if(i==136){
+    Entity input=offer?Blank(pupil):default;
+    float qi=pupil.GetCultisys<Xian>().wakan;
+    Check(Perform(pupil)==offer,"修补耗材不符");
+    Check(offer?input.IsNull&&InfoOf(pupil).Smith==guest:pupil.GetCultisys<Xian>().wakan==qi,"补纹支付");
+   }
+   if(i==204){
+    Charge(pupil);
+    Check(InfoOf(pupil).Uses==(offer?7:6)&&InfoOf(pupil).Mended==(offer?1:0),"续养异常");
+   }
+   Step(.04);FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var holder=i<77?e:pupil;var piece=InfoOf(holder);
+   log.WriteLine($"{i}\t{piece.Uses}\t{piece.Mended}\t{piece.Wear}\t{piece.Passed}\t{piece.Depth}\t{piece.Origin}\t{holder.Base.id}\t{piece.Maker}");
+  }
+  results.Add(new{offer,after=Newtonsoft.Json.JsonConvert.SerializeObject(InfoOf(pupil))});
+ }finally{Show(false);}
+}
+var again=await Save();await Load(again);
+var next=map.units.get(guest).GetExtend();
+Check(InfoOf(next).Uses==7&&InfoOf(next).Origin==origin&&ToolOf(map.units.get(id).GetExtend()).IsNull,"读档复制");
+return new{dir,folder,results};

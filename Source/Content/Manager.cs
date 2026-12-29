@@ -215,6 +215,7 @@ internal class Manager
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, OpportunityWorld.WrittenGuard);
         ActorExtend.DamageSettled += PracticeResponse.Interrupt;
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, WayInsight.Guard);
+        ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.CraftTradition.Intercept);
         ActorExtend.RegisterActionOnFinalDamage(Cultiway.Core.Combat.FinalDamageStage.Transfer, PracticeResponse.Transfer);
         Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
         SkavenEvolution.Init();

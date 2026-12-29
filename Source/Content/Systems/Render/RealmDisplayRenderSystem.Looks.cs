@@ -69,6 +69,10 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            ForgeWay = new("器修",PracticeArt.ForgeWay.Ink,Blades,Sparks,Stack(Sage,Blades),Blades),
+            SealWay = new("符修",PracticeArt.SealWay.Ink,Talismans,Drift,Stack(Sage,Talismans),Talismans),
+            FieldWay = new("阵修",PracticeArt.FieldWay.Ink,Constellation,Pulse,Stack(Sage,Constellation),Constellation),
+            ThreadWay = new("傀儡师",PracticeArt.ThreadWay.Ink,Planes,Thread,Stack(Sage,Planes),Planes),
             Tripod = new("丹修",new Pigment("#321e37","#96512b","#ef5222","#ffbc36","#fffbb2","#ffdb78"),Censer,Drift,Stack(Sage,Censer),Censer),
             Bamboo = new("医修",new Pigment("#103339","#448575","#39bca3","#9bfccb","#f5fff1","#ffe09a"),Gourd,RisingDrops,Stack(Sage,Gourd),Gourd),
             Brush = new("书修",new Pigment("#2b1323","#92452d","#c84a30","#ffde84","#fff9d5","#cf4722"),Calligraphy,Drift,Stack(Sage,Calligraphy),Calligraphy),
@@ -156,6 +160,10 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Forging => ForgeWay,
+                    PracticeLine.Printing => SealWay,
+                    PracticeLine.Pattern => FieldWay,
+                    PracticeLine.StringsOfFate => ThreadWay,
                     PracticeLine.Elixir => Tripod,
                     PracticeLine.Healing => Bamboo,
                     PracticeLine.Script => Brush,

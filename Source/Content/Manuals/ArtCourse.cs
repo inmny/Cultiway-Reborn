@@ -35,9 +35,11 @@ public sealed class ArtStudy
 
 /// <summary>技艺只声明入门、行气和现场动作。共同负责工时、同界、支付时点及个人经历。</summary>
 internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> trait, float cadence,
-    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work)
+    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work, Crafting.CraftTradition tradition = null)
     : PracticeCourse(key, line, PracticeEvent.Reflect, trait)
 {
+    internal Crafting.CraftTradition Tradition => tradition;
+
     /// <summary>无生意时可以内观练习，无成品、无回访和无口碑。</summary>
     internal override bool Independent => true;
 
@@ -98,7 +100,7 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
         Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
         if (old == 0 || (long)(old / 9) != (long)(note.Days / 9))
             ResultArt.Show(gesture, owner.Base);
-        if (owner.Base.hasTrait(ActorTraits.Almoner.id) && CultivateMethods.Active(owner) == method)
+        if (owner.Base.hasTrait((tradition == null ? ActorTraits.Almoner : ActorTraits.Artisan).id) && CultivateMethods.Active(owner) == method)
             TryWork(owner, note, true);
     }
 }

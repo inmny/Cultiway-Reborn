@@ -1,0 +1,89 @@
+// 开场后只观察、取景和变速。不派任务，不补气，不治疗，不重试判定。
+var seats=new[]{(-2,0),(1,0),(0,2)};
+for(int y=-6;y<=6;y++)for(int x=-8;x<=8;x++){
+ var at=Here(x,y);if(at.building!=null)at.building.removeBuildingFinal();
+ if(seats.Contains((x,y)))at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ else if(seats.Any(p=>Math.Abs(x-p.Item1)+Math.Abs(y-p.Item2)<=1))at.setTileTypes(TileLibrary.mountains,null);
+ else if(y<=-2)at.setTileTypes(TileLibrary.shallow_waters,null);
+ else at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ WorldWakanService.SetClean(at.tile_id,100000);
+}
+foreach(var at in new[]{Here(-5,1),Here(-4,3),Here(4,2),Here(3,-1),Here(-2,4),Here(2,4)})map.buildings.addBuilding("tree_green_1",at,pCheckForBuild:false);
+map.buildings.checkContainer();
+Enroll(e,branchNo,true,-2);
+var stock=Enumerable.Range(0,4).Select(_=>Blank(e)).ToArray();
+var aimMethod=artPaths[branchNo];
+string lastStage="";
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),(trail+"-")+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,level=-1,layers=-1,arrival=-1,wave=0,high=0,witnesses=0,settled=0;
+string title=null;
+double next=0,finish=double.PositiveInfinity,lastGain=-1,oldDays=0,close=-1;
+string speed="";
+var ranks=new List<int>();
+Check(Rank()==0&&e.GetCultisys<Xian>().wakan==0&&e.GetMainCultibook()==null,"起步已有修为");
+try{
+ Show(true);
+ for(int j=0;j<16;j++){Follow();await Game.NextFrame();}
+
+ using var output=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<45000;i++){
+  Check(who.isAlive()&&!who.isRekt(),"修士离场");
+  double elapsed=map.getCurWorldTime()-begin;
+  int rank=Rank(),n=Part();
+  string name=e.GetMainCultibook()?.Name;
+  var play=Diary(e,branchNo);
+  int watching=Finder.getUnitsFromChunk(who.current_tile,1,8).Count(other=>other!=who&&other.isAlive()&&other.isSapient());
+  witnesses=Math.Max(witnesses,watching);
+  if(who.city!=null)settled++;
+  double days=play?.Days??0;
+  if(days>oldDays)lastGain=elapsed;
+  oldDays=days;
+  bool trial=rank==3&&Running();
+  // 渡劫中按已过轮数记录，末轮结算后会话退出。化神时的 9 是晋升通过标记。
+  int survived=trial?Survived():rank==4?9:-1;
+  if(trial)high=Math.Max(high,survived);
+  if(rank!=level){
+   ranks.Add(frame);if(rank>0)close=elapsed+3.2;
+   if(rank==4){arrival=frame;finish=elapsed+9;}
+  }
+  bool near=elapsed<close||rank==4;
+  string pace=i<14||near?"x1":trial?"x5":elapsed<8?"x3":elapsed<30?"x10":"x40";
+  if(speed!=pace){Config.setWorldSpeed(pace,false);speed=pace;}
+  viewSize=Mathf.MoveTowards(viewSize,trial?7.8f:rank==4?5.45f:4.35f,.24f);
+  Follow();
+  var gear=InfoOf(e);
+  var held=ToolOf(e);
+  string step=$"{play?.Begun}/{play?.Completed}/{Math.Min(1,gear.Uses)}/{gear.Depth}/{Math.Min(1,gear.Mended)}";
+  if(step!=lastStage)close=Math.Max(close,elapsed+1.5);
+  if(elapsed<20){aim=new Vector2(ground.x,ground.y+1.7f);viewSize=4.85f;FrameAt(aim,viewSize);}
+  if(i<14||step!=lastStage||elapsed>=next||rank!=level||n!=layers||name!=title||survived!=wave){
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   string result=rank switch{
+    2=>e.GetComponent<Jindan>().GetName(),
+    3=>e.GetComponent<Yuanying>().GetName(),
+    4=>e.GetComponent<Yuanshen>().formation.canonical_name,
+    _=>""};
+   float groundQi=WorldWakanService.GetClean(who.current_tile.tile_id);
+   int materials=stock.Where(q=>!q.IsNull).Sum(q=>q.GetComponent<MaterialLot>().Units);
+   lastStage=step;
+   var titleOfItem=held.IsNull?"":held.Name.value;
+   output.WriteLine($"{frame}\t{elapsed:F2}\t{rank}\t{n}\t{name}\t{days:F2}\t{play?.Received:F2}\t{play?.Begun}\t{play?.Completed}\t{titleOfItem}\t{speed}\t{gear.Uses}\t{gear.Mended}\t{survived}\t{gear.Wear}\t{gear.Depth}\t{gear.Guard}\t{play?.Benefit}\t{materials}\t{result}\t{e.GetMainCultibookMastery():F1}\t{groundQi:F2}\t{play?.Paid}");
+   frame++;level=rank;layers=n;title=name;wave=survived;
+   next=elapsed+(near?.05:trial?.13:elapsed<8?.09:elapsed<30?.35:elapsed-lastGain<5?1.1:6.5);
+  }
+  if(!trial&&rank<4&&elapsed-lastGain>3300)break;
+
+  if(elapsed>finish||elapsed>21000)break;
+  if(i==13)Config.paused=false;
+  await Game.NextFrame();
+ }
+ Config.paused=true;await Frames(5);
+}finally{Show(false);Config.paused=true;Config.setWorldSpeed("x1",false);}
+var used=e.GetComponent<CultivationPracticeState>().methods.Select(m=>new{m.method_id,m.effective_months}).ToArray();
+Check(arrival>=0&&high>=8&&used.Length==1&&used[0].method_id==aimMethod.id&&
+ e.GetMainCultibook()?.GetCultivateMethod()==aimMethod,"未以本法完成化神");
+Check(InfoOf(e).Uses>0,"本场无实绩");
+var progress=Diary(e,branchNo);
+var frozen=await Save();
+return new{dir,id,level,frame,arrival,title,used,master=e.GetMainCultibookMastery(),days=progress.Days,gain=progress.Received,ranks,high,frozen,progress,piece=InfoOf(e)};

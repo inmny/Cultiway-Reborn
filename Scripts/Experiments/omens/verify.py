@@ -25,7 +25,17 @@ SCHOOL = (*BRUSH,"school_field")
 SCHOOL_TOWN = (*BRUSH_TOWN,"school_field")
 ARTS = (*SCHOOL,"art_field")
 ARTS_TOWN = (*SCHOOL_TOWN,"art_field")
+RELIC = (*SCHOOL,"relic_field")
+RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
+RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    **{key: (*RELIC,key) for key in RELIC_FILMS},
+    "relic_compare": RELIC,
+    "relic_transfer": RELIC,
+    "relic_use": RELIC,
+    "relic_test": RELIC,
+    "relic_worlds": RELIC_TOWN,
+    "relic_custody": RELIC_TOWN,
     "art_fire": (*ARTS,"art_fire"),
     "art_pulse": (*ARTS,"art_pulse"),
     "art_compare": ARTS,
@@ -338,6 +348,7 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in RELIC_FILMS: base = "relic_road"
     if key in ("art_fire","art_pulse"): base = "art_road"
     if key in ("brush_hand","brush_view"): base = "brush_journey"
     if key in ("brush_tablet","brush_scroll"): base = "brush_reel"
@@ -508,7 +519,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     "art_fire", "art_pulse", "art_compare", "art_custody",
     "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",

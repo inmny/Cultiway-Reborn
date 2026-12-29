@@ -21,21 +21,24 @@ namespace Cultiway.Content.Behaviours;
 public class BehCraftArtifact : BehCityActor
 {
     [Hotfixable]
-    public override BehResult execute(Actor actor)
+    public override BehResult execute(Actor actor) => Work(actor, default);
+
+    /// <summary>随身工课已在选料后实练足日数，只结算该批次，不完成正在附体执行的别项任务。</summary>
+    internal static BehResult Work(Actor actor, Entity seasoned)
     {
         ActorExtend extend = actor.GetExtend();
         if (!extend.HasItem<CraftingArtifact>())
         {
-            ControlledTaskOrderService.ReportExecutionFailure(actor,
+            if (seasoned.IsNull) ControlledTaskOrderService.ReportExecutionFailure(actor,
                 "Cultiway.ControlledTask.Reason.CraftingProcessMissing");
             return BehResult.Continue;
         }
 
-        Entity craftingItem = extend.GetFirstItemWithComponent<CraftingArtifact>();
+        Entity craftingItem = seasoned.IsNull ? extend.GetFirstItemWithComponent<CraftingArtifact>() : seasoned;
         if (!CraftSessionService.ValidateSession(actor, craftingItem, CraftProcessType.ArtifactRefining,
                 out string sessionReason))
         {
-            ControlledTaskOrderService.ReportExecutionFailure(actor, sessionReason);
+            if (seasoned.IsNull) ControlledTaskOrderService.ReportExecutionFailure(actor, sessionReason);
             CraftFailureService.Fail(craftingItem, CraftFailureReason.Interrupted);
             return BehResult.Continue;
         }
@@ -45,14 +48,14 @@ public class BehCraftArtifact : BehCityActor
         if (!craftingItem.TryGetComponent(out ArtifactMaterialData materialData) ||
             materialData.ingredient_count <= 0 || ingredients.Length < materialData.ingredient_count)
         {
-            ControlledTaskOrderService.ReportExecutionFailure(actor,
+            if (seasoned.IsNull) ControlledTaskOrderService.ReportExecutionFailure(actor,
                 "Cultiway.ControlledTask.Reason.IngredientsMissing");
             CraftFailureService.Fail(craftingItem, CraftFailureReason.IngredientsMissing);
             return BehResult.Continue;
         }
 
-        if (Workload.Waiting(actor, craftingItem)) return BehResult.RepeatStep;
-        if (crafting.progress >= materialData.ingredient_count)
+        if (seasoned.IsNull && Workload.Waiting(actor, craftingItem)) return BehResult.RepeatStep;
+        if (!seasoned.IsNull || crafting.progress >= materialData.ingredient_count)
         {
             var spawned = new System.Collections.Generic.List<Entity>();
             bool committed = false;
@@ -77,7 +80,7 @@ public class BehCraftArtifact : BehCityActor
                 craftingItem.GetComponent<AliveTimeLimit>().value =
                     craftingItem.GetComponent<ItemLevel>() * 10 * TimeScales.SecPerYear;
                 // 带有唯一完整器官的部件只能安装到一件成品上。
-                int outputCount = craftingItem.HasComponent<ArtifactInlay>() || materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
+                int outputCount = !seasoned.IsNull || craftingItem.HasComponent<ArtifactInlay>() || materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
                     ? 1 : ArtifactProductionService.BatchOutput(result);
                 for (int i = 1; i < outputCount; i++)
                 {
@@ -94,7 +97,7 @@ public class BehCraftArtifact : BehCityActor
                 committed = true;
                 Visuals.SpecialItemIconVfx.QueueGain(actor, craftingItem);
                 Workload.Complete(actor, "forge");
-                ControlledTaskOrderService.MarkExecutionCompleted(actor);
+                if (seasoned.IsNull) ControlledTaskOrderService.MarkExecutionCompleted(actor);
                 ItemLevel finalLevel = craftingItem.GetComponent<ItemLevel>();
                 try
                 {
@@ -118,14 +121,14 @@ public class BehCraftArtifact : BehCityActor
                 ModClass.LogError($"[CraftSession] artifact completion failed actor={actor.getID()}: {exception}");
                 if (committed)
                 {
-                    ControlledTaskOrderService.MarkExecutionCompleted(actor);
+                    if (seasoned.IsNull) ControlledTaskOrderService.MarkExecutionCompleted(actor);
                 }
                 else
                 {
                     extend.UnequipArtifact(craftingItem, suppressAutoEquip: true);
                     for (int i = 0; i < spawned.Count; i++)
                         if (!spawned[i].IsNull) spawned[i].DeleteEntity();
-                    ControlledTaskOrderService.ReportExecutionFailure(actor,
+                    if (seasoned.IsNull) ControlledTaskOrderService.ReportExecutionFailure(actor,
                         "Cultiway.ControlledTask.Reason.CraftingCompletionFailed");
                     CraftFailureService.Fail(craftingItem, CraftProcessType.ArtifactRefining,
                         CraftFailureReason.InvalidProcess);

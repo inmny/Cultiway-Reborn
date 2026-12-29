@@ -1,0 +1,38 @@
+// 同一个空谷存档分四次开卷，统一用元婴、相同工时、同一格、同一镜头，只变手艺。
+await Frames(8);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+for(int j=0;j<4;j++){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();
+ Ready(e,j);Blank(e);
+ var label=new[]{"blade","seal","array","puppet"}[j];
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x+.5f,ground.y+2.25f);viewSize=5.75f;
+ Show(true);
+ try{
+  for(int k=0;k<14;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<245;i++){
+   if(i==22)Check(Perform(e),"定料 "+label);
+   if(i==72){Charge(e,100);Check(Perform(e),"成器 "+label);}
+   if(i==137){
+    Charge(e);var at=who.current_tile.tile_id;
+    float balance=WorldWakanService.GetClean(at);
+    Check(Perform(e)&&InfoOf(e).Uses==1,"行功 "+label);
+    if(j==0)Check(ToolOf(e).GetComponent<ArtifactSpiritState>().awakened,"器灵未醒");
+    if(j==1)Check(e.GetItems().Count(t=>t.HasComponent<Talisman>())==1,"未印符");
+    if(j==2)Check(WorldWakanService.GetClean(at)>balance,"阵眼未增");
+    if(j==3)Check(InfoOf(e).Guard>0,"替身未立");
+   }
+   Step(.04);
+   FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var memo=Diary(e,j);var piece=InfoOf(e);
+   log.WriteLine($"{i}\t{memo.Begun}\t{memo.Completed}\t{piece.Uses}\t{memo.Benefit}\t{piece.Guard}\t{memo.Paid}\t{(ToolOf(e).IsNull?"":ToolOf(e).Name.value)}");
+  }
+  results.Add(new{j,Diary(e,j).Benefit,InfoOf(e).Guard});
+ }finally{Show(false);}
+}
+return new{dir,folder,results};

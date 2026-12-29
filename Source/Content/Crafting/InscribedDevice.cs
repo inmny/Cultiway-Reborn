@@ -230,7 +230,7 @@ internal static partial class InscribedDevices
     /// <summary>选用导灵足够的矿质部件，按实际投入排序，优先使用较低品阶。</summary>
     internal static Entity Stock(ActorExtend owner) => owner.GetItems().Where(item =>
         item.TryGetComponent(out MaterialLot lot) && lot.Form == "Tempered" && lot.Conduction >= .5f &&
-        lot.Units >= 20 && MaterialWorkshop.Available(item)).OrderBy(item => (int)item.GetComponent<ItemLevel>()).FirstOrDefault();
+        lot.Units >= 20 && MaterialWorkshop.Available(item) && !Autonomy.SupplyOrders.Reserved(item)).OrderBy(item => (int)item.GetComponent<ItemLevel>()).FirstOrDefault();
 
     /// <summary>登记阵眼、追加阵旗或展开随行载体。失败时不消耗部件。</summary>
     internal static bool Place(ActorExtend owner, Entity item, Entity stock, bool mobile)

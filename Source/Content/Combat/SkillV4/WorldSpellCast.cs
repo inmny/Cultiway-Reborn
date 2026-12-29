@@ -429,6 +429,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
         string scopeAbility, string scopeFollow)
     {
+        // 原目标可能已在首击后回收。后招仍有落点，不能再读取已销毁目标的身份。
+        if (order.Object != null && order.Object.isRekt())
+            order = new ActiveAbilityTarget(null, order.Position, order.SelectionArea, order.ExplicitTargets,
+                order.AttackKingdom, order.RuntimeData, order.WorldScope);
         if (order.WorldScope is { } scope)
         {
             var combined = new ConstructionWorldScope(scope.IsValid,

@@ -1,0 +1,41 @@
+// 四类实物同一规则转交。转手前收起实物，传承后新主人再开阵、放傀。
+var data=new List<object>();
+var tools=new List<(int path,long person,string batchId)>();
+var pairs=new List<(long mentor,long peer)>();
+for(int k=0;k<4;k++){
+ int x=k==0?0:k-4;
+ var left=k==0?e:Human(Here(x,0),0,"客");
+ var right=Human(Here(x,-1),0,"同门");
+ pairs.Add((left.Base.id,right.Base.id));
+}
+map.units.checkContainer();await Frames(12);
+var opened=await Save();await Load(opened);
+for(int k=0;k<4;k++){
+ var x=k==0?0:k-4;
+ var p=map.units.get(pairs[k].mentor).GetExtend();
+ Ready(p,k,x);
+ var material=Blank(p);
+ var origin=material.GetComponent<MaterialLot>().Batch;
+ Check(Perform(p),"定料");Charge(p,100);
+ Check(Perform(p)&&material.IsNull,"成器");Charge(p);
+ Check(Perform(p)&&InfoOf(p).Uses==1,"首用");
+ var pupil=map.units.get(pairs[k].peer).GetExtend();Ready(pupil,k,x,-1);pupil.Base.addTrait(autoArt);
+ map.units.checkContainer();await Frames(5);
+ if(k==0){
+  var sword=ToolOf(p);
+  ArtifactControlRules.SetLifeBound(sword,p.Base.id,true);
+  Check(!PassTo(p),"本命不得传");ArtifactControlRules.SetLifeBound(sword,p.Base.id,false);
+ }
+ Check(PassTo(p)&&!PassTo(p)&&ToolOf(p).IsNull&&InfoOf(pupil).Origin==origin,"交接 "+k+" 附近 "+string.Join("，",Finder.getUnitsFromChunk(p.Base.current_tile,1,5).Select(n=>n.id))+" 应见 "+pupil.Base.id);
+ if(k>1){Check(Perform(pupil),"重开 "+k);Check(InfoOf(pupil).Uses==1,"重开误记使用");Charge(pupil);}
+ else Check(Perform(pupil),"使用 "+k);
+ Check(InfoOf(pupil).Uses==2,"接手 "+k);
+ tools.Add((k,pupil.Base.id,origin));
+}
+await Frames(8);var folder=await Save();await Load(folder);
+foreach(var row in tools){
+ var after=InfoOf(map.units.get(row.person).GetExtend());
+ Check(after.Origin==row.batchId&&after.Passed==1&&after.Uses==2,"读档复制或丢失");
+ data.Add(new{row.path,row.person,after.Origin,after.Passed,after.Uses});
+}
+return new{folder,data};

@@ -1,0 +1,42 @@
+// 子符走正式施法，傀儡接受两次等额实伤，收回后不得继续消耗替身力。
+Enroll(e,3,false);TrainFor(e,9);e.GetCultisys<Xian>().wakan=80;
+var scribe=Human(Here(-3,0),0,"书符人");
+Enroll(scribe,1,false,-3);TrainFor(scribe,9);scribe.GetCultisys<Xian>().wakan=80;
+foreach(var p in new[]{e,scribe}){
+ Blank(p);Check(Perform(p),"定料");Charge(p,100);Check(Perform(p),"成器");
+ Charge(p);Check(Perform(p),"首次行功");
+}
+Charge(scribe);
+Check(!Perform(scribe)&&InfoOf(scribe).Uses==1,"重复制符");
+var other=scribe.Base.id;
+map.units.checkContainer();await Frames(8);
+var folder=await Save();await Load(folder);
+who=map.units.get(id);e=who.GetExtend();scribe=map.units.get(other).GetExtend();
+var before=InfoOf(e).Guard;
+Check(before==3&&InfoOf(scribe).Uses==1,"读档丢失");
+var target=map.units.createNewUnit("wolf",Here(4,0),pAdultAge:true);map.units.checkContainer();
+target.addTrait("super_health");target.setStatsDirty();target.updateStats();target.setHealth(target.getMaxHealth());
+PlaceAt(target,Here(4,0));PlaceAt(who,Here());PlaceAt(scribe.Base,Here(-3,0));
+void Hit(){
+ var iron=ElementComposition.Static.Iron;
+ e.GetHit(80f,ref iron,scribe.Base,AttackType.Weapon,ignore_damage_reduction:true);
+}
+var hp=who.getHealth();Hit();int sheltered=hp-who.getHealth();float left=InfoOf(e).Guard;
+T("Crafting.InscribedDevices").GetMethod("Recall",F).Invoke(null,new object[]{ToolOf(e)});
+hp=who.getHealth();Hit();int exposed=hp-who.getHealth();
+Check(left<before&&InfoOf(e).Guard==left&&exposed-sheltered==before-left,$"挡伤 {before}/{left} {sheltered}/{exposed}");
+var a=scribe.Base;
+a.addAggro(target);target.addAggro(a);
+var list=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(scribe,list);
+var seal=list.First(t=>t.ProviderId=="content.talisman");
+var aimAt=new ActiveAbilityTarget(target,target.current_position);
+Check(ActiveAbilityService.TryUse(scribe,seal,aimAt,ActiveAbilityUseOrigin.Script),"未出符");
+Config.paused=false;
+for(int i=0;i<330&&seal.Source.IsAvailable();i++)await Frames();
+Config.paused=true;
+Check(!seal.Source.IsAvailable(),"未耗符");
+if(target!=null&&!target.isRekt()&&target.isAlive())target.dieAndDestroy(AttackType.None);
+Config.paused=false;for(int i=0;i<300&&(a.isFighting()||!a.isAlive()||i<12);i++)await Frames();Config.paused=true;
+PlaceAt(a,Here(-3,0));Charge(scribe);
+Check(Perform(scribe)&&InfoOf(scribe).Uses==2&&scribe.GetItems().Any(t=>t.HasComponent<Talisman>()&&t.IsAvailable()),"用后未补印 "+a.isFighting());
+return new{folder,sheltered,exposed,before,left,sealConsumed=true,prints=InfoOf(scribe).Uses};

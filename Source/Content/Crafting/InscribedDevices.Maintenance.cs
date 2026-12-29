@@ -45,6 +45,7 @@ internal static partial class InscribedDevices
             }
             Unlink(item);
             item.RemoveComponent<InscribedDevice>();
+            if(item.HasComponent<Heirloom>()) item.RemoveComponent<Heirloom>();
             return true;
         }
         catch
@@ -104,10 +105,10 @@ internal static partial class InscribedDevices
     }
 
     /// <summary>只选能独立完成整道工序的材料，原矿和熔坯先按实际向上取整的损耗验算。</summary>
-    private static bool Suitable(Entity item)
+    internal static bool Suitable(Entity item)
     {
         if (!item.TryGetComponent(out MaterialLot lot) || string.IsNullOrEmpty(lot.Batch) || !lot.Conductive ||
-            !MaterialWorkshop.Available(item)) return false;
+            !MaterialWorkshop.Available(item) || Autonomy.SupplyOrders.Reserved(item)) return false;
         if (lot.Form == "Tempered") return true;
         if (!lot.Supports(MaterialStructure.Mineral)) return false;
         int units = lot.Form switch
@@ -119,7 +120,7 @@ internal static partial class InscribedDevices
         return units * 95 / 100 >= 20;
     }
 
-    private static Entity PrepareSupply(ActorExtend owner, bool treasury)
+    internal static Entity PrepareSupply(ActorExtend owner, bool treasury)
     {
         var stock = Stock(owner);
         if (stock.IsNull) stock = owner.GetItems().Where(Suitable).OrderBy(item =>

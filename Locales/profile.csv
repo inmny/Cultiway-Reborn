@@ -698,3 +698,39 @@ Cultiway.Art.Account,{0} · 实付 {1:0.#} 气 · 药愈 {2:0.#} · 上次 {3:0.
 Cultiway.Art.Brew1,一息回春散,Spring Powder
 Cultiway.Art.Brew2,两候养血丹,Twin Tides Pill
 Cultiway.Art.Brew3,三转续脉丹,Three Turns Pill
+trait_Cultiway.SmithHeart,器修之心,Swordsmith
+trait_Cultiway.SmithHeart_info,无主篇时可循《听雷百炼篇》入道。一剑百炼，火中叩问。每次温养都增进剑中器灵的经验和羁绊。,Find the Swordsmith manual through practice.
+Cultiway.ForgeWay,剑胚听雷,Swordsmith
+Cultiway.ForgeWay.Primer,听雷百炼篇,Way of the Swordsmith
+Cultiway.ForgeWay.Info,一剑百炼，火中叩问。每次温养都增进剑中器灵的经验和羁绊。,Cultivate through your Swordsmith work.
+Cultiway.ForgeWay.Need,尚待导灵矿料或淬坯。可附体行艺，或以匠心自行取材。,Need conductive stock.
+Cultiway.ForgeWay.Progress,叩铁 {0:0.#} 日 · 定料 {1} · 成器 {2} · 行功 {3} · 补纹 {4} · 失料 {5},Days {0:0.#} · Started {1} · Made {2} · Used {3} · Mended {4} · Lost {5}
+trait_Cultiway.SealHeart,符修之心,Seal carver
+trait_Cultiway.SealHeart_info,无主篇时可循《朱砂借天章》入道。一印为母，符出即别。以真气封存所学，旧符用尽再印，灵纹越深子符越强。,Find the Seal carver manual through practice.
+Cultiway.SealWay,丹砂敕令,Seal carver
+Cultiway.SealWay.Primer,朱砂借天章,Way of the Seal carver
+Cultiway.SealWay.Info,一印为母，符出即别。以真气封存所学，旧符用尽再印，灵纹越深子符越强。,Cultivate through your Seal carver work.
+Cultiway.SealWay.Need,尚待导灵料与可封存的真气法术。可附体行艺，或以匠心自行取材。,Need conductive stock and an eligible spell.
+Cultiway.SealWay.Progress,落印 {0:0.#} 日 · 定料 {1} · 成器 {2} · 行功 {3} · 补纹 {4} · 失料 {5},Days {0:0.#} · Started {1} · Made {2} · Used {3} · Mended {4} · Lost {5}
+trait_Cultiway.ArrayHeart,阵修之心,Geomancer
+trait_Cultiway.ArrayHeart_info,无主篇时可循《埋星接脉录》入道。埋一星，活一脉。守在阵眼五步之内以己气哺地，旁人也可循脉采气。,Find the Geomancer manual through practice.
+Cultiway.FieldWay,山河为局,Geomancer
+Cultiway.FieldWay.Primer,埋星接脉录,Way of the Geomancer
+Cultiway.FieldWay.Info,埋一星，活一脉。守在阵眼五步之内以己气哺地，旁人也可循脉采气。,Cultivate through your Geomancer work.
+Cultiway.FieldWay.Need,尚待主界空地、导灵料与可装载的真气法术。可附体行艺，或以匠心自行取材。,Need conductive stock and an eligible spell.
+Cultiway.FieldWay.Progress,还灵 {0:0.#} 日 · 定料 {1} · 成器 {2} · 行功 {3} · 补纹 {4} · 失料 {5},Days {0:0.#} · Started {1} · Made {2} · Used {3} · Mended {4} · Lost {5}
+trait_Cultiway.DollHeart,傀儡师之心,Puppeteer
+trait_Cultiway.DollHeart_info,无主篇时可循《偃师分心诀》入道。养一线替身，六步内活傀可凭所存机心挡去半伤。丝尽须再上弦。,Find the Puppeteer manual through practice.
+Cultiway.ThreadWay,牵丝问心,Puppeteer
+Cultiway.ThreadWay.Primer,偃师分心诀,Way of the Puppeteer
+Cultiway.ThreadWay.Info,养一线替身，六步内活傀可凭所存机心挡去半伤。丝尽须再上弦。,Cultivate through your Puppeteer work.
+Cultiway.ThreadWay.Need,尚待主界空地、导灵料与可装载的真气法术。可附体行艺，或以匠心自行取材。,Need conductive stock and an eligible spell.
+Cultiway.ThreadWay.Progress,牵丝 {0:0.#} 日 · 定料 {1} · 成器 {2} · 行功 {3} · 补纹 {4} · 失料 {5},Days {0:0.#} · Started {1} · Made {2} · Used {3} · Mended {4} · Lost {5}
+trait_Cultiway.Artisan,匠心,Artisan
+trait_Cultiway.Artisan_info,行功时愿取随身导灵矿料自制、温养和修缮本门器物，也愿接过同门旧器。六用须补一坯。,Spend personal stock and qi on making and maintaining heirlooms. Accept a fellow artisan's work.
+Cultiway.Art.Heirloom,{0} · {1}初铸 · 灵纹{2}重 · 用{3} · 余{4} · 修{5} · 传{6} · 末修{7},{0} by {1} · Depth {2} · Uses {3} · Left {4} · Repairs {5} · Passed {6} · Smith {7}
+Cultiway.Art.Blank,已定一坯 · 还需实练 {0:0.#} 日。,Stock selected · {0:0.#} practice days left.
+Cultiway.ForgeWay.Piece,听雷剑胎 · {0},Thunder blade · {0}
+Cultiway.SealWay.Piece,朱砂母印 · {0},Vermilion matrix · {0}
+Cultiway.FieldWay.Piece,埋星阵眼 · {0},Star formation · {0}
+Cultiway.ThreadWay.Piece,牵丝傀心 · {0} · 替身余力 {1:0.#},Puppet core · {0} · Guard {1:0.#}
