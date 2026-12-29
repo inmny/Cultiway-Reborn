@@ -678,3 +678,23 @@ Cultiway.Line.Startle,听隙篇,Between Sounds
 Cultiway.Line.Startle.Info,惊雷入弦，便以雷为拍。练成末篇后可耗两点蓄气减半新伤所需的复拍时间。,Spend two reserve to halve recovery from a new shock after mastering the last chapter.
 Cultiway.Line.Anchor,所托已毁,Lost foundation
 Cultiway.Line.Missing,失依待择 · ,Seeking a path
+trait_Cultiway.FireStudent,识火心,Keeper of Fire
+trait_Cultiway.FireStudent_info,以身为炉，辨药气升降。无主篇时可循火入道。,Study heat and potency to find a first manual.
+trait_Cultiway.Physician,悬壶志,Healing Vow
+trait_Cultiway.Physician_info,听自己的脉，察众生的伤。无主篇时可由医入道。,Learn through pulse and injury.
+trait_Cultiway.Almoner,愿施药,Offer Medicine
+trait_Cultiway.Almoner_info,愿在行功时自费炼制伤药、将随身伤药赠予求医者，或为同道诊治回访。,May spend personal supplies and qi on medicine and care for allies.
+Cultiway.Furnace,炉中日月,Sun in the Crucible
+Cultiway.Furnace.Primer,九候温炉诀,Nine Turns of Fire
+Cultiway.Furnace.Info,九日一候，以石火养炉。由活性伤药料炼成单味散，筑基后分候释药，元婴起可除杂。,Brew a healing dose using real material and reduce impurities at higher realms.
+Cultiway.Healing,悬壶济世,The Wandering Healer
+Cultiway.Healing.Primer,青囊听脉经,Classic of the Listening Pulse
+Cultiway.Healing.Info,察脉辨缓急，施药后须再访。元婴隔空问脉，化神可另付真气续脉。,Read pulses and revisit the patient after the course. A transformed spirit may give further aid.
+Cultiway.Art.Title,行艺,Practice
+Cultiway.Furnace.Progress,习火 {0:0.#} 日 · 候炉 {1} · 成丹 {2} · 回音 {3} · 见效 {4} · 失手 {5},Days {0:0.#} · Started {1} · Brewed {2} · Reports {3} · Effective {4} · Lost {5}
+Cultiway.Healing.Progress,听脉 {0:0.#} 日 · 初诊 {1} · 服药 {2} · 复诊 {3} · 见效 {4} · 未竟 {5},Days {0:0.#} · Diagnoses {1} · Doses {2} · Reviews {3} · Effective {4} · Missed {5}
+Cultiway.Art.Result,经手,Last case
+Cultiway.Art.Account,{0} · 实付 {1:0.#} 气 · 药愈 {2:0.#} · 上次 {3:0.#} · 续脉 {4:0.#},{0} · Qi {1:0.#} · Restored {2:0.#} · Last {3:0.#} · Extra care {4:0.#}
+Cultiway.Art.Brew1,一息回春散,Spring Powder
+Cultiway.Art.Brew2,两候养血丹,Twin Tides Pill
+Cultiway.Art.Brew3,三转续脉丹,Three Turns Pill

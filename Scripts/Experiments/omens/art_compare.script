@@ -1,0 +1,52 @@
+// 同档双分支。一个金丹药师，一个医修，一位伤员。两边付同样的工时，伤势不再回填。
+var doctor=Human(Here(1,0),0,"医者");var patient=Human(Here(0,2),0,"渡口伤客");
+for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++){
+ var place=Here(x,y);if(place.building!=null)place.building.removeBuildingFinal();
+ if(y< -2)place.setTileTypes(TileLibrary.shallow_waters,null);
+ else place.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+map.buildings.checkContainer();
+BeginArt(e,true,false,-2);BeginArt(doctor,false,false,1);
+Config.paused=false;await Frames(4);Config.paused=true;
+PlaceAt(who,Here(-2,0));PlaceAt(doctor.Base,Here(1,0));PlaceAt(patient.Base,Here(0,2));
+TrainFor(e,13);TrainFor(doctor,12);
+foreach(var p in new[]{e,doctor}){
+ Cultisyses.Xian.GrantToRealm(p,2);p.Base.setStatsDirty();p.Base.updateStats();p.GetCultisys<Xian>().wakan=65;
+}
+Fruit(e);
+var docId=doctor.Base.id;var sickId=patient.Base.id;
+await Frames(8);Wound(patient);
+int startHp=patient.Base.getHealth();
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+foreach(bool offer in new[]{false,true}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();doctor=map.units.get(docId).GetExtend();patient=map.units.get(sickId).GetExtend();
+ var label=offer?"give":"hold";
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(who.current_tile.x+2.2f,who.current_tile.y+1.4f);viewSize=4.55f;
+ Show(true);
+ try{
+  for(int k=0;k<14;k++){FrameAt(aim,viewSize);await Frames();}
+  int initial=patient.Base.getHealth();
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<325;i++){
+   if(i==20)Check(Act(e),"候火");
+   if(i==55)Check(Act(doctor),"初诊");
+   if(i==93){GiveTime(e,50);Check(Act(e)&&Pills(e)==1,"成丹 "+Summary(e,true));}
+   if(i==143){if(offer)who.addTrait(volunteer);GiveTime(doctor,8);Check(Act(doctor)==offer,"授药归属");}
+   Step(.04);Settle(patient);
+   if(i==247){GiveTime(doctor,10);Check(Act(doctor)==offer,"复诊");}
+   if(i==285)Check(!Act(doctor,false),"重复回访");
+   FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var first=Study(e,true);var care=Study(doctor,false);
+   log.WriteLine($"{i}\t{first.Begun}\t{first.Completed}\t{Pills(e)}\t{care.Begun}\t{care.Completed}\t{Chart(patient)?.Applied??0}\t{patient.Base.getHealth()}\t{care.Reviewed}\t{care.Benefit}\t{first.Paid}\t{care.Paid}\t{care.Effective}");
+  }
+  var outcome=Study(doctor,false);
+  Check(initial==startHp&&(offer?outcome.Reviewed==1&&outcome.Benefit>0&&Pills(e)==0:outcome.Reviewed==0&&Pills(e)==1),"结果异常");
+  results.Add(new{offer,initial,final=patient.Base.getHealth(),outcome.Reviewed,outcome.Benefit});
+ }finally{Show(false);}
+}
+return new{dir,folder,results};

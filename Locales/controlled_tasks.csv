@@ -210,3 +210,5 @@ Cultiway.ControlledTask.Command.Amend.Name,增订旧诀
 Cultiway.ControlledTask.Command.Amend.Description,旧诀反复遇阻并参照异说重练后，耗八点真气、十二点感悟增订。新本从四十五点掌握重新练起。
 Cultiway.ControlledTask.Command.Turn.Name,另投一脉
 Cultiway.ControlledTask.Command.Turn.Description,亲见所托原件毁去，实练三个月后可试修问来的旁本。失败损失一半真气，九十日后方能再试。
+Cultiway.ControlledTask.Command.PractiseArt.Name,行艺
+Cultiway.ControlledTask.Command.PractiseArt.Description,丹修先候火再用原批伤药料开炉，医修依次诊伤、施药、复诊。须有实练工时，自动行艺需愿施药。

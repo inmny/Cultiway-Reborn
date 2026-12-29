@@ -338,6 +338,22 @@ internal static class CraftSessionService
             return false;
         }
 
+        return TryReserveElixir(actor,recipe,ingredients,orderId,out craftingItem,out reasonLocaleKey);
+    }
+
+    /// <summary>实际占料入口。行炉只能接手已核准的原批，城中工坊仍按库存挑料。</summary>
+    internal static bool TryReserveElixir(Actor actor,ElixirAsset recipe,Entity[] ingredients,long orderId,
+        out Entity craftingItem,out string reasonLocaleKey)
+    {
+        var owner=actor.GetExtend();
+        if(HasActiveCraft(actor) || owner.GetMaster(recipe)<=0 || ingredients.Length!=recipe.ingredients.Length ||
+            ingredients.Any(i=>!owner.GetItems().Contains(i)) || !recipe.MatchIngredients(ingredients,out _) ||
+            !DosePlan.CanBrew(owner,ingredients,recipe))
+        {
+            craftingItem=default;
+            reasonLocaleKey="Cultiway.ControlledTask.Reason.RecipeUnavailable";
+            return false;
+        }
         return TryCreateSession(actor, orderId, CraftProcessType.Alchemy, ingredients,
             () => SpecialItemUtils
                 .StartBuild(ItemShapes.Ball, World.world.getCurWorldTime(), actor.getName())

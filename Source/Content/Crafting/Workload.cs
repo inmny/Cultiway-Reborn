@@ -79,11 +79,16 @@ internal static class Workload
         int quality = 0;
         for (int i = 0; i < batch.Length; i++)
             if (batch[i].item.TryGetComponent(out ItemLevel level)) quality = Math.Max(quality, level);
+        float heat = SpiritVeins.WonderField.Strength(actor.current_tile, SpiritVeins.SiteBenefit.Heat);
+        return Days(actor,quality,progress,forging,heat)*TimeScales.SecPerDay;
+    }
+
+    /// <summary>工坊和随身工序使用同一份材料、熟练度和本地炉火折算。</summary>
+    internal static float Days(Actor actor,int quality,int progress,bool forging,float heat)
+    {
         float days = forging ? 1.4f : .55f;
         if (progress == 0) days += forging ? 1.6f : .45f;
         float difficulty = 1 + quality * quality / (forging ? 45f : 38f);
-        // 在实际工位借用环境热量，工时由会话保存。
-        float heat = SpiritVeins.WonderField.Strength(actor.current_tile, SpiritVeins.SiteBenefit.Heat);
-        return days * difficulty * TimeScales.SecPerDay / (Proficiency(actor, forging ? "forge" : "brew") * (1 + heat * .25f));
+        return days * difficulty / (Proficiency(actor, forging ? "forge" : "brew") * (1 + heat * .25f));
     }
 }

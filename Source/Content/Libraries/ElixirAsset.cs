@@ -60,7 +60,9 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         craftingElixir.AddComponent(MaterialFacts.Record(batch));
         var elixirComponent = new Elixir
         {
-            elixir_id = id,
+            elixir_id = id, Maker = ae.Base.id,
+            Batch = batch[0].TryGetComponent(out MaterialLot first) ? first.Batch : null,
+            Purity = Crafting.Dispensary.Purification(ae),
             value = CalculateBatchPotency(batch)
         };
         switch (effect_type)

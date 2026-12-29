@@ -1,0 +1,52 @@
+// 一份存档考察候火中断、药材被占、城中库存不可冒领、同一疗程跨档与复诊。
+var doctor=Human(Here(-2,0),0,"医");var sick=Human(Here(0,1),0,"伤客");
+BeginArt(e,true,false);BeginArt(doctor,false,false,-2);
+Config.paused=false;await Frames(4);Config.paused=true;
+PlaceAt(who,ground);PlaceAt(doctor.Base,Here(-2,0));PlaceAt(sick.Base,Here(0,1));Wound(sick);await Frames(8);
+long medic=doctor.Base.id,patient=sick.Base.id;
+void Refresh(){
+ who=map.units.get(id);e=who.GetExtend();
+ doctor=map.units.get(medic).GetExtend();sick=map.units.get(patient).GetExtend();
+}
+TrainFor(e,11);TrainFor(doctor,11);
+Cultisyses.Xian.GrantToRealm(e,4);Cultisyses.Xian.GrantToRealm(doctor,4);
+foreach(var p in new[]{e,doctor}){p.Base.setStatsDirty();p.Base.updateStats();p.GetCultisys<Xian>().wakan=0;GiveTime(p);}
+Check(!Act(e,false)&&Study(e,true).Begun==0,"无物成丹");
+var raw=Fruit(e);
+var inputBatch=raw.GetComponent<MaterialLot>().Batch;
+Check(Act(e)&&!Act(e,false),"未按工时");
+raw.AddTag<TagOccupied>();GiveTime(e,50);
+float initial=e.GetCultisys<Xian>().wakan;
+Check(!Act(e)&&!raw.IsNull&&Pills(e)==0&&initial==e.GetCultisys<Xian>().wakan,"被占仍成丹");
+raw.RemoveTag<TagOccupied>();GiveTime(e);
+Check(Act(e)&&Act(doctor),"未再候火或未诊");
+var preparing=await Save();await Load(preparing);Refresh();await Frames(12);
+Check(Study(e,true).Batch==inputBatch&&Study(doctor,false).Target==patient,"候火或初诊未续");
+GiveTime(e,50);GiveTime(doctor,6);
+Check(Act(e)&&Pills(e)==1,"未成丹 "+Summary(e,true));
+var drug=e.GetFirstItemWithComponent<Elixir>().GetComponent<Elixir>();
+Check(drug.Maker==id&&drug.Batch==inputBatch&&drug.Parts[0].Count==3&&drug.Purity==.5f,"三转定型错误");
+Check(!Act(doctor)&&Pills(e)==1,"私取");
+who.addTrait(volunteer);GiveTime(doctor,6);
+int hp=sick.Base.getHealth();
+Check(Act(doctor)&&Pills(e)==0,"施药失败 "+Summary(doctor,false)+" qi="+doctor.GetCultisys<Xian>().wakan+" ally="+Cultiway.Core.Skills.Effects.SkillTargetRelationResolver.IsFriendly(doctor.Base,who)+" stock="+Pills(e)+" offer="+who.hasTrait(volunteer)+" nearby="+string.Join(",",Finder.getUnitsFromChunk(doctor.Base.current_tile,1,7).Select(p=>p.id)));
+var immediate=Chart(sick).Applied;
+Check(immediate>0&&Study(doctor,false).Reviewed==0,"未服或提前验收");
+var half=await Save();await Load(half);Refresh();
+Check(Chart(sick).Applied==immediate&&Pills(e)==0,"重读重领");
+GiveTime(doctor);Check(!Act(doctor,false),"提前复诊");
+Step(4);Settle(sick);
+var healed=Chart(sick).Applied;
+Check(healed>immediate&&Math.Abs(healed-sick.Base.getHealth()+hp)<.001,"实际生效和入账不一致 "+healed+" "+hp+" "+sick.Base.getHealth());
+Check(Act(doctor)&&!Act(doctor)&&Chart(sick).Closed,"不能唯一验收");
+var extra=Study(doctor,false).Aftercare;
+Check(extra>0&&Study(doctor,false).Benefit==healed&&Study(e,true).Benefit==healed,"追加救治混入药力");
+var done=await Save();await Load(done);Refresh();
+Check(Study(doctor,false).Reviewed==1&&Chart(sick).Closed&&Study(e,true).Completed==1,"复诊跨档丢失");
+var report=new{preparing,half,done,inputBatch,hp,immediate,healed,extra,final=sick.Base.getHealth(),fire=Summary(e,true),casebook=Summary(doctor,false)};
+await Load(preparing);Refresh();await Frames(12);
+GiveTime(doctor,20);
+Check(!Act(doctor)&&Study(doctor,false).Missed==1&&Study(doctor,false).Target==0&&Chart(sick)==null,"长期缺药仍记为接诊");
+GiveTime(doctor,45);
+Check(!Act(doctor,false)&&Study(doctor,false).Completed==0,"缺药重复接诊");
+return report;

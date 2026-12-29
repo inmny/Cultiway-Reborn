@@ -27,6 +27,12 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Kindle = new("候火",1.4f,Sun,Censer,Rising),
+        Pearl = new("收丹",1.7f,Sun,Gather,Pulse),
+        ListenPulse = new("内观",1.45f,Venom,PulseLine,Rising),
+        PulseReading = new("悬丝诊脉",1.55f,Venom,Thread,PulseLine),
+        DoseGiven = new("施药",1.52f,Sun,Thread,Gather),
+        Recovered = new("回春",1.7f,Venom,PulseLine,Pulse),
         Script = new("永字八法",1.6f,Sun,Tablet,Rising),
         View = new("咫尺千里",1.8f,Venom,Panorama,Rising),
         Dip = new("留笔",1.5f,Paper,Thread,Gather),

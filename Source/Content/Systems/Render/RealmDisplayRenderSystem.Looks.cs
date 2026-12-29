@@ -69,6 +69,8 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Tripod = new("丹修",new Pigment("#321e37","#96512b","#ef5222","#ffbc36","#fffbb2","#ffdb78"),Censer,Drift,Stack(Sage,Censer),Censer),
+            Bamboo = new("医修",new Pigment("#103339","#448575","#39bca3","#9bfccb","#f5fff1","#ffe09a"),Gourd,RisingDrops,Stack(Sage,Gourd),Gourd),
             Brush = new("书修",new Pigment("#2b1323","#92452d","#c84a30","#ffde84","#fff9d5","#cf4722"),Calligraphy,Drift,Stack(Sage,Calligraphy),Calligraphy),
             Scroll = new("画修",new Pigment("#122f40","#718873","#257776","#c3f5cf","#fcffd7","#ad5830"),Handscroll,RisingDrops,Stack(Sage,Handscroll),Handscroll),
             Board = new("棋修", Pigment.Glass, BoardStudy, Drift, Stack(Sage, BoardStudy), BoardStudy),
@@ -154,6 +156,8 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Elixir => Tripod,
+                    PracticeLine.Healing => Bamboo,
                     PracticeLine.Script => Brush,
                     PracticeLine.Landscape => Scroll,
                     PracticeLine.Stones => Board,

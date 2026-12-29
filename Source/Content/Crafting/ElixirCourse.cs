@@ -53,7 +53,10 @@ internal readonly struct ElixirProfile
         Sustained = sustained;
     }
 
-    internal ElixirProfile(Entity item) : this(item.TryGetComponent(out CraftIngredients batch) ? batch.Inputs : null) { }
+    internal ElixirProfile(Entity item) : this(item.TryGetComponent(out CraftIngredients batch) ? batch.Inputs : null)
+    {
+        if(item.TryGetComponent(out Elixir medicine))Impurity*=1-Math.Clamp(medicine.Purity,0,.5f);
+    }
 
     /// <summary>开炉前与实际成丹共用材料取样。</summary>
     internal ElixirProfile(MaterialLot[] inputs)
@@ -99,6 +102,9 @@ internal sealed class DoseTrack
 {
     /// <summary>首剂史册序号，仅用于叙事。</summary>
     public long Dose;
+    /// <summary>只有正式诊疗绑定的那丸药可向原医案登记疗效。</summary>
+    public long Physician;
+    public int Visit;
     /// <summary>稳定丹方编号与耐药归属。</summary>
     public string Formula;
     /// <summary>实际主要药性。</summary>
@@ -135,6 +141,11 @@ internal sealed class DoseTrack
         foreach (MedicineKind kind in Enum.GetValues(typeof(MedicineKind))) ShiftKey(Prefix + kind + ".at");
         ShiftKey(Waste + ".at");
         ShiftKey(Autonomy.Medicine.LastDose);
+        if (Clinic.Chart(owner) is {} visit)
+        {
+            visit.ReviewAt+=delta;
+            visit.Expires+=delta;
+        }
         if (!owner.E.TryGetComponent(out ElixirCourse course)) return;
         foreach (var track in course.Tracks)
         {
@@ -235,6 +246,12 @@ internal sealed class DoseTrack
             Potency = profile.Strength * (pill.Type.Principles == null ? strength : 1), Since = Now(owner.Base),
             WorkedAt = Now(owner.Base) - 1, Impurity = metabolism ? Mathf.Clamp01(profile.Impurity + blend.Waste) : 0
         };
+        if (Clinic.Chart(owner) is { Bound:false } visit && visit.Formula==pill.elixir_id && visit.Batch==pill.Batch)
+        {
+            course.Physician=visit.Physician;
+            course.Visit=visit.Number;
+            visit.Bound=true;
+        }
         course.Advance(owner, course.Since, false, null);
         if (course.Applied <= 0 && (course.Portions == 0 || pill.Type.Principles == null ||
             !Array.Exists(parts, part => part.Start > 0 || part.Moment != EffectMoment.Timed))) return false;
@@ -358,6 +375,8 @@ internal sealed class DoseTrack
             case DoseAction.Health:
                 float healed = SpellOperations.Heal(actor,
                     Mathf.Min(amount, SpringHealCast.ReadLife(actor).Maximum * .08f) * Potency);
+                if(healed>0 && Physician>0 && Clinic.Chart(owner) is {} visit &&
+                   visit.Physician==Physician && visit.Number==Visit)visit.Applied+=healed;
                 if (healed > 0) SpellInsights.FromResult(actor, SpellEventKind.Healed, BasicSpellRole.Support);
                 return healed;
             case DoseAction.ClearMind:

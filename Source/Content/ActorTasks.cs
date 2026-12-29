@@ -38,6 +38,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor Amend { get; private set; }
     /// <summary>另投一脉。</summary>
     public static BehaviourTaskActor Turn { get; private set; }
+    /// <summary>行艺，按本人所学执行下一步。</summary>
+    public static BehaviourTaskActor PractiseArt { get; private set; }
     public static BehaviourTaskActor Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static BehaviourTaskActor Ensemble { get; private set; }
@@ -220,6 +222,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         Amend.setIcon("cultiway/icons/iconCultivation");
         Turn.addBeh(BehInquiry.Turn);
         Turn.setIcon("cultiway/icons/iconCultivation");
+        PractiseArt.addBeh(BehInquiry.PractiseArt);
+        PractiseArt.setIcon("cultiway/icons/iconElixirCauldron");
         Rehearse.addBeh(new BehRehearse());
         Rehearse.setIcon("cultiway/icons/iconCultivation");
         DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));

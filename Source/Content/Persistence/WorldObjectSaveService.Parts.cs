@@ -188,7 +188,7 @@ internal static partial class WorldObjectSaveService
         Component<Elixir>("elixir", value =>
         {
             var asset = Libraries.Manager.ElixirLibrary.get(value.elixir_id);
-            Require(asset != null && (value.Parts == null || Crafting.DosePlan.ValidBindings(asset, value.Parts)), "丹方已移除或药效缺失");
+            Require(value.Maker >= 0 && value.Purity >= 0 && value.Purity <= .5f && asset != null && (value.Parts == null || Crafting.DosePlan.ValidBindings(asset, value.Parts)), "丹方已移除或药效缺失");
         });
         Component<ArtifactAbilityRuntime>("artifact.runtime", normalize: NormalizeAbilities);
         Tag<TagIngredient>("ingredient");

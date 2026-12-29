@@ -97,6 +97,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset Endgame { get; private set; }
     public static CultivateMethodAsset Pilgrimage { get; private set; }
     public static CultivateMethodAsset Weighing { get; private set; }
+    /// <summary>候火与听脉的两种入门法。</summary>
+    public static CultivateMethodAsset Furnace { get; private set; }
+    public static CultivateMethodAsset Healing { get; private set; }
     /// <summary>运笔和写生既可独练，也能落成原件。</summary>
     public static CultivateMethodAsset LastStroke { get; private set; }
     public static CultivateMethodAsset PaintedHills { get; private set; }
@@ -197,7 +200,19 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                     Resource = CultivationResources.WorldWakan
                 });
         }
-        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Weighing];
+        Furnace.Course = new ArtCourse(Furnace.id,PracticeLine.Elixir,()=>ActorTraits.FireStudent,-.45f,PracticeArt.Kindle,Crafting.Dispensary.Fire);
+        Healing.Course = new ArtCourse(Healing.id,PracticeLine.Healing,()=>ActorTraits.Physician,.35f,PracticeArt.ListenPulse,Crafting.Clinic.Attend);
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, Weighing];
+        foreach(var (art,element,ground) in new[]{
+            (Furnace,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
+            (Healing,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Water)})
+            ConfigureEnvironmentalMethod(art,
+                SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation,CultivationSemantics.Theme.Spirit),
+                new CultivationEnvironmentRule
+                {
+                    TargetComposition=element,Landscape=ground,
+                    GetMultiplier=CultivationEnvironmentRule.Linear(1,.55f),Resource=CultivationResources.WorldWakan
+                });
         foreach (var method in new[] { Endgame, Pilgrimage, Weighing })
             ConfigureEnvironmentalMethod(method,
                 SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Spirit),

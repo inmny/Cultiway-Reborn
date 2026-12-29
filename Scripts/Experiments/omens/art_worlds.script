@@ -1,0 +1,65 @@
+// 同一位医者和一名病人分别入界。随身药必须来自此前的正式炼制。
+var peer=Human(Here(-1,0),0,"船夫");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+var maker=Human(Here(1,0),0,"丹师");
+BeginArt(maker,true,false,1);
+BeginArt(e,false,false);
+TrainFor(e,9);TrainFor(maker,11);
+Cultisyses.Xian.GrantToRealm(maker,2);maker.Base.setStatsDirty();maker.Base.updateStats();
+var material=Fruit(maker);
+maker.GetCultisys<Xian>().wakan=70;
+Check(Act(maker),"未候火");GiveTime(maker,50);Check(Act(maker)&&Pills(maker)==1,"未成丹");
+e.AddSpecialItem(maker.GetFirstItemWithComponent<Elixir>());
+var before=Study(e,false).Days;
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+await Frames(8);Wound(peer);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(Study(e,false).Days>before&&!Act(e,false),"隔界诊断");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(!Act(e)&&fast>normal&&off==0,"隔界投药");
+Check((bool)Call(manager,"TryLeave",friend),"无退路");Enter(peer.Base,0);
+var observed=peer.Base.getHealth();
+Speed(0,0);Check(!Act(e,false),"停钟初诊");
+Speed(0,1);Advance(0,e,7);Check(Act(e),"入界后未诊 "+observed+" "+peer.Base.getMaxHealth()+" need "+T("Crafting.Clinic").GetMethod("Need",F).Invoke(null,new object[]{peer,0})+" "+Summary(e,false));
+Advance(0,e,7);Check(Act(e)&&Chart(peer)?.Applied>0&&Pills(e)==0,"同界无实收 "+Summary(e,false));
+float initial=Chart(peer).Applied;
+Speed(0,0);Step(7);
+Check(Chart(peer).Applied==initial&&!Act(e,false),"停钟误收");
+var frozen=await Save();await Load(frozen);
+e=map.units.get(id).GetExtend();peer=map.units.get(friend).GetExtend();
+var origin=(long)Read(rooms[0],"InstanceId");
+rooms[0]=Call(manager,"Get",origin);clocks[0]=Read(rooms[0],"Clock");
+Check(Chart(peer)?.Applied==initial&&!Act(e,false),"读档丢失或停钟仍诊");
+Speed(0,1);for(int i=0;i<12;i++){Call(clocks[0],"Accumulate",.25f,false);while((bool)Read(clocks[0],"HasPendingTick"))Call(clocks[0],"CompleteTick");}
+Settle(peer);Advance(0,e,7);
+Check(Chart(peer).Applied>initial&&Act(e)&&Study(e,false).Reviewed==1,"未复诊 "+Chart(peer).Applied+" "+Summary(e,false));
+Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friend),"出界失败");
+return new{fast,normal,off,initial,frozen,id,friend,healed=Chart(peer).Applied,review=Study(e,false).Reviewed};

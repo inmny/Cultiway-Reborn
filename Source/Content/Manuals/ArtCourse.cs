@@ -1,0 +1,104 @@
+using System;
+using Cultiway.Const;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+
+
+namespace Cultiway.Content;
+
+/// <summary>随身手记。按修法各留一份，实物、药力和正式配方仍由原系统管理。</summary>
+public sealed class ArtStudy
+{
+    /// <summary>实练天数、实收、下次可工作日和当前一段所需的实修日。</summary>
+    public double Days, Received, Next, Due;
+    /// <summary>手头这一件事的场地、当事人及依据。只存稳定编号。</summary>
+    public long Space, Target;
+    /// <summary>记录实物批次、方子和经手时的名称。</summary>
+    public string Batch, Formula, Subject;
+    /// <summary>每一次开始、交付、查验和落空分别计数。查验只认实效。</summary>
+    public int Begun, Completed, Reviewed, Effective, Missed;
+    /// <summary>累计实效、实际支出的真气和最近一次复查结果。</summary>
+    public float Benefit, Paid, Last, Aftercare;
+    /// <summary>交付或中断后放下当前目标，保留上次工作摘要。</summary>
+    internal void Clear()
+    {
+        Target = Space = 0;
+        Batch = null;
+        Due = 0;
+    }
+    /// <summary>随个人手记独立复制。</summary>
+    internal ArtStudy Copy() => (ArtStudy)MemberwiseClone();
+}
+
+/// <summary>技艺只声明入门、行气和现场动作。共同负责工时、同界、支付时点及个人经历。</summary>
+internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> trait, float cadence,
+    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work)
+    : PracticeCourse(key, line, PracticeEvent.Reflect, trait)
+{
+    /// <summary>无生意时可以内观练习，无成品、无回访和无口碑。</summary>
+    internal override bool Independent => true;
+
+    /// <summary>先有一件实绩，或完成三十六日独修。</summary>
+    internal override bool Proven(in CultivationPracticeState state) =>
+        state.Arts != null && state.Arts.TryGetValue(Key, out var note) &&
+        note.Days >= 9 && (note.Completed > 0 || note.Days >= 36);
+
+    /// <summary>九日一周。候火由缓入急，听脉先切后养。各自整周总量相同。</summary>
+    internal override float Window(ActorExtend owner, string method, float days) =>
+        Cycle(Read(owner, Key)?.Days ?? 0, days, cadence);
+
+    /// <summary>按法门读取，不为旁人分配手记。</summary>
+    internal static ArtStudy Read(ActorExtend owner, string key)
+    {
+        if (owner != null && owner.TryGetComponent(out CultivationPracticeState state) &&
+            state.Arts != null && state.Arts.TryGetValue(key, out var note)) return note;
+        return null;
+    }
+
+    /// <summary>附体和自主工课都走同一入口。一个回执至多做一件事，不给离册居民补工。</summary>
+    internal static bool Act(ActorExtend owner, bool commit)
+    {
+        if (!GeneralSettings.EnableCultibookSystems || owner?.Base == null || !owner.HasCultisys<Xian>() ||
+            CultivateMethods.Active(owner)?.Course is not ArtCourse course || Read(owner, course.Key) is not { } notes)
+            return false;
+        return course.TryWork(owner, notes, commit);
+    }
+
+    /// <summary>未结事宜留在原界。异地修炼满一个月才放弃旧约，不许在另一界假报完工。</summary>
+    private bool TryWork(ActorExtend owner, ArtStudy note, bool commit)
+    {
+        if (note.Days + 1e-5 < note.Next || note.Days + 1e-5 < note.Due || owner.Base.isFighting() ||
+            !OpportunityWorld.Station(owner.Base, out var land, out _)) return false;
+        if (note.Target > 0 && note.Space != land.Id)
+        {
+            if (commit && note.Days - note.Due >= 30) { note.Missed++; note.Clear(); }
+            return false;
+        }
+        int rank = owner.GetCultisys<Xian>().CurrLevel;
+        if (!commit) return work(owner, note, rank, false);
+        note.Next = note.Days + (rank >= 1 ? 1 : 2);
+        bool acted = work(owner, note, rank, true);
+        if (note.Target > 0) note.Space = land.Id;
+        else if (!acted) note.Next = Math.Max(note.Next, note.Days + 6);
+        return acted;
+    }
+
+    /// <summary>只收取本次真正练完的时长。姿态与工作均从这次回执派生。</summary>
+    internal override void Receive(ActorExtend owner, CultivateMethodAsset method, double days, float gain, int source)
+    {
+        if (!(days > 0) || !(gain > 0) || !OpportunityWorld.Station(owner.Base, out _, out _)) return;
+        var pages = owner.GetOrAddComponent<CultivationPracticeState>().Arts ??= new();
+        if (!pages.TryGetValue(Key, out var note)) pages[Key] = note = new ArtStudy();
+        double old = note.Days;
+        note.Days += days;
+        note.Received += gain;
+        Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
+        if (old == 0 || (long)(old / 9) != (long)(note.Days / 9))
+            ResultArt.Show(gesture, owner.Base);
+        if (owner.Base.hasTrait(ActorTraits.Almoner.id) && CultivateMethods.Active(owner) == method)
+            TryWork(owner, note, true);
+    }
+}

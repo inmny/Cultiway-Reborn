@@ -153,6 +153,13 @@ public partial class Cultisyses
                     line.Former ?? "—",("Cultiway.Line."+(line.Problem ?? line.Warning ?? "None")).Localize(),
                     line.Errors,line.Tested,line.Attempts,line.Lost?"Cultiway.Line.Missing".Localize():"")));
         }
+        if (CultivateMethods.Active(actor)?.Course is ArtCourse art && ArtCourse.Read(actor,art.Key) is {} ledger)
+        {
+            lines.Add(new CultisysDisplayLine("Cultiway.Art.Title",string.Format((art.Key+".Progress").Localize(),
+                ledger.Days,ledger.Begun,ledger.Completed,ledger.Reviewed,ledger.Effective,ledger.Missed)));
+            lines.Add(new CultisysDisplayLine("Cultiway.Art.Result",string.Format("Cultiway.Art.Account".Localize(),
+                ledger.Subject??"—",ledger.Paid,ledger.Benefit,ledger.Last,ledger.Aftercare)));
+        }
         if (BrushCourse.Read(actor) is { } brush)
         {
             lines.Add(new CultisysDisplayLine("Cultiway.Brush.Title",string.Format("Cultiway.Brush.Hand".Localize(),
@@ -279,6 +286,11 @@ public partial class Cultisyses
             {
                 ae.Base.addTrait(nature < 13 ? ActorTraits.PenHeart.id : ActorTraits.Painter.id);
                 ae.Base.addTrait(ActorTraits.Publisher.id);
+            }
+            else if (nature < 22)
+            {
+                ae.Base.addTrait(nature<19?ActorTraits.FireStudent.id:ActorTraits.Physician.id);
+                ae.Base.addTrait(ActorTraits.Almoner.id);
             }
         }
         if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)

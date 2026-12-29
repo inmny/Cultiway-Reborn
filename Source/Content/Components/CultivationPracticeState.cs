@@ -37,6 +37,13 @@ public struct CultivationPracticeState : IComponent
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public BrushStudy brush;
 
+    /// <summary>首次有实收时才分配。功课按所习技艺分别保留。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public System.Collections.Generic.Dictionary<string,ArtStudy> Arts;
+    /// <summary>病人仅保留当前待回访的药案，诊者离开也不撤销正在生效的药力。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public Crafting.Treatment Visit;
+
     /// <summary>按有效修炼月数加权累积、尚未归一化的八维元素暴露。</summary>
     public ElementComposition element_exposure;
 
@@ -104,6 +111,12 @@ public struct CultivationPracticeState : IComponent
         clone.rhythm = rhythm?.Copy();
         clone.inquiry = inquiry?.Copy();
         clone.brush = brush?.Copy();
+        clone.Visit=Visit?.Copy();
+        if(Arts!=null)
+        {
+            clone.Arts=new();
+            foreach(var pair in Arts)clone.Arts.Add(pair.Key,pair.Value.Copy());
+        }
         clone.methods = methods == null
             ? null
             : (CultivationMethodPracticeEntry[])methods.Clone();

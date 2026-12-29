@@ -51,6 +51,8 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset Amend { get; private set; }
     /// <summary>另投一脉。</summary>
     public static ControlledTaskCommandAsset Turn { get; private set; }
+    /// <summary>行艺，按本人所学执行下一步。</summary>
+    public static ControlledTaskCommandAsset PractiseArt { get; private set; }
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static ControlledTaskCommandAsset Ensemble { get; private set; }
@@ -147,6 +149,9 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             requiresConfirmation: true);
         Set(Turn, ActorTasks.Turn, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 67,
             evaluate: actor => AvailableWhen(actor, BehInquiry.Turn.Can(actor), "Cultiway.ControlledTask.Command.Turn.Description"),
+            requiresConfirmation: true);
+        Set(PractiseArt, ActorTasks.PractiseArt, "cultiway/icons/iconElixirCauldron", ControlledTaskCategory.Cultivation, 68,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.PractiseArt.Can(actor), "Cultiway.ControlledTask.Command.PractiseArt.Description"),
             requiresConfirmation: true);
         Set(Rehearse, ActorTasks.Rehearse,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,

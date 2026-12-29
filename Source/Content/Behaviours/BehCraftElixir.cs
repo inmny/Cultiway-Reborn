@@ -16,6 +16,17 @@ namespace Cultiway.Content.Behaviours;
 
 public class BehCraftElixir : BehCityActor
 {
+    /// <summary>同一结炉步骤，只有成品去处随委托变化。</summary>
+    internal static void Finish(ActorExtend owner,ElixirAsset recipe,Entity product,
+        Cultiway.Abstract.IHasInventory receiver,Entity[] materials)
+    {
+        recipe.Craft(owner,product,receiver,materials);
+        Visuals.SpecialItemIconVfx.QueueGain(owner.Base,product);
+        if (product.HasComponent<CraftSession>()) product.RemoveComponent<CraftSession>();
+        owner.Master(recipe,owner.GetMaster(recipe)+1);
+        Workload.Complete(owner.Base,"brew");
+    }
+
     [Hotfixable]
     public override BehResult execute(Actor actor)
     {
@@ -55,11 +66,7 @@ public class BehCraftElixir : BehCityActor
             for (int i = 0; i < ingredients.Length; i++) ingredientArray[i] = ingredients[i].item;
             try
             {
-                recipe.Craft(extend, craftingItem, actor.city.GetExtend(), ingredientArray);
-                Visuals.SpecialItemIconVfx.QueueGain(actor, craftingItem);
-                if (craftingItem.HasComponent<CraftSession>()) craftingItem.RemoveComponent<CraftSession>();
-                extend.Master(recipe, extend.GetMaster(recipe) + 1);
-                Workload.Complete(actor, "brew");
+                Finish(extend,recipe,craftingItem,actor.city.GetExtend(),ingredientArray);
                 ControlledTaskOrderService.MarkExecutionCompleted(actor);
                 ModClass.LogInfo($"{actor.data.id} 完成制作 {recipe.GetName()} 送与 {actor.city.name}");
             }

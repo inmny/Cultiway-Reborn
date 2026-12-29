@@ -67,6 +67,14 @@ internal static partial class Medicine
         return new Candidate(best, blend.Efficiency, profile.Impurity + blend.Waste, waste, clean, urgent);
     }
 
+    /// <summary>求药复用本人判定，不用药师自己的体质替代病人。</summary>
+    internal static bool SafeFor(ActorExtend owner,Entity item)
+    {
+        owner.Base.data.get(LastDose,out float last,float.NaN);
+        return (float.IsNaN(last) || DoseTrack.Now(owner.Base)-last>=3*WorldCalendar.DaySeconds) &&
+            Read(owner,item,null,false).Score()>0;
+    }
+
     /// <summary>小背包直接比较，较大批次只有已筛选出的药品参与共享线程池。</summary>
     private static Entity Select(ActorExtend owner, string job)
     {

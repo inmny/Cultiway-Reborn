@@ -28,6 +28,18 @@ internal abstract class PracticeCourse(string key, PracticeLine line, PracticeEv
         CultivationEnvironmentService.ResolveSite(owner, method);
     internal virtual float Available(ActorExtend owner) => float.PositiveInfinity;
     internal virtual int Source(WorldTile tile) => 0;
+    /// <summary>九日三候。前后快慢相抵，整段和分段按同一条曲线积分。</summary>
+    internal static float Cycle(double first, double days, double opening)
+    {
+        if (!(days > 0)) return 0;
+        static double Total(double t, double adjustment)
+        {
+            double part = t % 9;
+            return t + adjustment * (Math.Min(3, part) - Math.Max(0, part - 6));
+        }
+        return (float)((Total(first + days, opening) - Total(first, opening)) / days);
+    }
+
     internal virtual float Window(ActorExtend owner, string method, float days) => 1;
     internal abstract bool Proven(in CultivationPracticeState state);
     internal abstract void Receive(ActorExtend owner, CultivateMethodAsset method, double days, float gain, int source);

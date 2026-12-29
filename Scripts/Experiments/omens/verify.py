@@ -23,7 +23,15 @@ BRUSH = ("way_island","ink","save","way_wild","sign_craft","brush_field")
 BRUSH_TOWN = ("terrain","ink","save","qin_stage","sign_craft","brush_field")
 SCHOOL = (*BRUSH,"school_field")
 SCHOOL_TOWN = (*BRUSH_TOWN,"school_field")
+ARTS = (*SCHOOL,"art_field")
+ARTS_TOWN = (*SCHOOL_TOWN,"art_field")
 CASES = {
+    "art_fire": (*ARTS,"art_fire"),
+    "art_pulse": (*ARTS,"art_pulse"),
+    "art_compare": ARTS,
+    "art_batch": ARTS,
+    "art_custody": ARTS_TOWN,
+    "art_worlds": ARTS_TOWN,
     "school_line": SCHOOL,
     "school_cohort": SCHOOL,
     "school_retune": SCHOOL,
@@ -330,6 +338,7 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in ("art_fire","art_pulse"): base = "art_road"
     if key in ("brush_hand","brush_view"): base = "brush_journey"
     if key in ("brush_tablet","brush_scroll"): base = "brush_reel"
     if key == "storm_silent": base = "storm_history"
@@ -501,6 +510,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
+    "art_fire", "art_pulse", "art_compare", "art_custody",
     "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",
     "brush_hand", "brush_view", "brush_tablet", "brush_scroll", "brush_gate", "brush_garden", "brush_custody",
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',

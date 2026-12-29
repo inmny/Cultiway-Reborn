@@ -1,0 +1,73 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Cultiway.Content.Visuals.PixelFx;
+
+internal static partial class InkPatterns
+{
+    /// <summary>三足铜炉在身侧沉浮。火舌托起丹珠，炉耳和足不跟火焰一起伸缩。</summary>
+    internal static void Censer(InkLines l, in InkPose p, in Pigment ink)
+    {
+        float t = p.Time * 2.8f, s = p.Scale;
+        var bowl = p.At + new Vector2(.93f, .4f + .09f * Sin(t)) * s;
+        for (int k = -1; k <= 1; k++)
+        {
+            var end = bowl + new Vector2(.32f * k, -.39f + .09f * Abs(k)) * s;
+            l.Line(bowl + Vector2.right * (k * .2f * s), end, .11f * s, ink.Edge);
+            var wick = end + Vector2.down * (.19f * s);
+            l.Line(wick, wick + new Vector2(.06f * Cos(t + k), .25f + .14f * Sin(4 * t + k)) * s, .13f * s, ink.Base);
+            l.Spot(wick, .07f * s, ink.Lit);
+            if (k == 0) continue;
+            var ear = bowl + new Vector2(.51f * k, .31f) * s;
+            l.Line(bowl, ear, .13f * s, ink.Edge);
+            l.Line(ear, ear - Vector2.right * (k * .16f * s), .08f * s, ink.Fleck);
+        }
+        l.Spot(bowl, .43f * s, ink.Edge, flat: .78f);
+        l.Spot(bowl, .35f * s, ink.Mid, flat: .72f);
+        l.Spot(bowl + Vector2.up * (.22f * s), .41f * s, ink.Fleck, flat: .26f);
+        l.Spot(bowl + Vector2.up * (.24f * s), .32f * s, ink.Base, flat: .20f);
+        var bead = bowl + new Vector2(.08f * Sin(t), .64f + .15f * Cos(t)) * s;
+        l.Spot(bead, .15f * s, ink.Base);
+        l.Spot(bead + Vector2.up * (.045f * s), .09f * s, ink.Core);
+    }
+
+    /// <summary>悬壶以红绳系在嫩枝下，三针沿脉势舒展。</summary>
+    internal static void Gourd(InkLines l, in InkPose p, in Pigment ink)
+    {
+        float t = p.Time * 2, s = p.Scale;
+        var neck = p.At + new Vector2(-.86f + .09f * Sin(t), .6f + .06f * Cos(t)) * s;
+        var head = neck + new Vector2(.06f * Cos(t), .19f) * s;
+        var root = neck - Vector2.up * (.24f * s);
+        l.Spot(root, .32f * s, ink.Edge); l.Spot(root, .255f * s, ink.Fleck);
+        l.Spot(head, .22f * s, ink.Edge); l.Spot(head, .16f * s, ink.Lit);
+        l.Line(head, head + new Vector2(.1f, .32f) * s, .105f * s, ink.Mid);
+        Leaf(l, head + Vector2.up * (.24f * s), new Vector2(-.31f, .17f) * s, ink, 1);
+        l.Line(neck - Vector2.right * (.15f * s), neck + Vector2.right * (.15f * s), .096f * s, "#ec5340");
+        l.Line(neck, neck + new Vector2(-.41f, -.37f + .1f * Cos(t)) * s, .06f * s, "#ec5340");
+        for (int k = -1; k <= 1; k++)
+        {
+            var tip = p.At + new Vector2(.64f + .2f * k, .4f + .16f * Sin(t * 2 + k)) * s;
+            var h = tip + new Vector2(.14f + .18f * k, .69f) * s;
+            l.Line(tip, h, .05f * s, ink.Core);
+            l.Line(Vector2.Lerp(tip, h, .7f), h, .1f * s, ink.Base);
+            l.Spot(h, .075f * s, ink.Fleck);
+        }
+    }
+
+    /// <summary>走脉时亮点随波峰前行。</summary>
+    internal static void PulseLine(InkLines l, in InkPose p, in Pigment ink)
+    {
+        float u = p.Phase, a = Sin(PI * u);
+        var root = p.At + Vector2.up * 1.52f;
+        var last = root - Vector2.right * 1.55f;
+        for (int i = 1; i <= 28; i++)
+        {
+            float x = i / 28f;
+            var here = root + new Vector2(3.1f * (x - .5f), .46f * Sin((x - u) * 29) * Exp(-100 * (x - u) * (x - u)));
+            l.Line(last, here, .128f, ink.Edge, a);
+            l.Line(last, here, .069f, ink.Core, a);
+            if (Abs(x - u) < .02f) l.Spot(here, .115f, ink.Fleck, a);
+            last = here;
+        }
+    }
+}

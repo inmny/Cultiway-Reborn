@@ -46,16 +46,8 @@ internal sealed class BrushCourse(string key, PracticeLine line, Func<ActorTrait
         owner.TryGetComponent(out CultivationPracticeState history) ? history.brush : null;
 
     /// <summary>九日一笔。书由轻入重再收锋，写生先审势再落色，整笔都按九日均值。</summary>
-    internal static float Flow(double first, double days, bool observe)
-    {
-        if (!(days > 0)) return 0;
-        static double Total(double t, bool slow)
-        {
-            double part = t % 9;
-            return t + (slow ? -.45 : .35) * (Math.Min(3, part) - Math.Max(0, part - 6));
-        }
-        return (float)((Total(first + days, observe) - Total(first, observe)) / days);
-    }
+    internal static float Flow(double first, double days, bool observe) =>
+        Cycle(first, days, observe ? -.45 : .35);
 
     /// <summary>从上次收笔处接续。</summary>
     internal override float Window(ActorExtend owner, string method, float days)

@@ -74,7 +74,7 @@ internal static class WayInsight
     }
 
     /// <summary>提问时才取近邻，越界、敌对和离册者不能传授或代落子。</summary>
-    internal static ActorExtend Near(ActorExtend owner, Func<ActorExtend,bool> accepts, Func<ActorExtend,int> score = null)
+    internal static ActorExtend Near(ActorExtend owner, Func<ActorExtend,bool> accepts, Func<ActorExtend,int> score = null,int radius=4)
     {
         var actor = owner.Base;
         if (!FormationSpace.Together(actor,actor,out var room,out _,out _) || room?.Clock.IsPaused == true) return null;
@@ -87,7 +87,7 @@ internal static class WayInsight
             if (other == null || other == actor || !other.isAlive() ||
                 room == null && other.isInsideSomething() || !other.TryGetExtend(out var member) ||
                 !FormationSpace.Together(actor,other,out var same,out var a,out var b) || same != room ||
-                (a-b).sqrMagnitude > 16 || !SkillTargetRelationResolver.IsFriendly(actor,other) || !accepts(member)) return;
+                (a-b).sqrMagnitude > radius*radius || !SkillTargetRelationResolver.IsFriendly(actor,other) || !accepts(member)) return;
             int value = score?.Invoke(member) ?? 0;
             if (first == null || value > best || value == best && other.id < first.Base.id)
             {
@@ -98,7 +98,7 @@ internal static class WayInsight
         int limit = 40;
         if (room == null)
         {
-            foreach (var nearby in Finder.getUnitsFromChunk(actor.current_tile,1,5))
+            foreach (var nearby in Finder.getUnitsFromChunk(actor.current_tile,1,radius+1))
             {
                 if (--limit < 0) break;
                 Consider(nearby);
