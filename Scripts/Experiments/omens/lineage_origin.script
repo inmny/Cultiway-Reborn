@@ -1,0 +1,37 @@
+// 预置五次杀伐经历或平常吐纳、混合根性和地表库存，只从自然首本取得五种新条款。
+WorldCalendar.SetDaySeconds(.1f);
+var samples=new Dictionary<string,int>();
+var origins=new Dictionary<string,ActorExtend>();
+WorldWakanService.SetDirty(ground.tile_id,5000);
+int attempts=0;
+while(origins.Count<5&&attempts++<480){
+ var e=Human(ground,0,"山门弟子"+attempts);
+ e.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,6,0,6});
+ e.Base.data.kills=attempts%2==1?5:0;
+ e.MarkCultiwayStatsDirty();e.Base.setStatsDirty();e.Base.updateStats();
+ for(int i=0;i<18&&e.GetMainCultibook()==null;i++){
+  WorldWakanService.SetClean(ground.tile_id,500);
+  e.GetCultisys<Xian>().wakan=0;
+  var tick=new CultivationTriggerContext(e,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,6);
+  CultivateMethods.TryDispatch(in tick);
+ }
+ var acquired=e.GetMainCultibook();
+ var title=acquired?.CultivateMethodId??"none";samples.TryGetValue(title,out int n);samples[title]=n+1;
+ if(acquired?.Clause is not {} rulebook)continue;
+ if(rulebook.Pledge is PledgeRight.Tithe or PledgeRight.Assure||rulebook.Use is PracticeUse.Incubate or PracticeUse.Digest)
+  origins[acquired.Name]=e;
+}
+Check(origins.Count==5,"尚缺版本 "+string.Join("/",origins.Keys)+" "+string.Join(" ",samples));
+var tutor=origins.Values.First(x=>x.GetMainCultibook().Clause?.Pledge==PledgeRight.Tithe);
+var pupil=Human(ground,0,"谢青萝");pupil.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,6,0,6});Focus(tutor);Focus(pupil);
+tutor.AddMainCultibookMastery(95);tutor.Master(tutor.GetMainCultibook(),100);
+pupil.E.AddRelation(new MasterApprenticeRelation{Master=tutor.E,Intimacy=90,RelationTypeId=MasterApprenticeTypes.Nominal.id});
+var page=RunStatic("Knowledge.Scholarship","MethodPage",tutor.GetMainCultibook(),100f);
+Check((bool)RunStatic("Knowledge.Scholarship","Receive",pupil,page,tutor,Enum.Parse(T("Knowledge.Lesson"),"Tuition"))&&Link(pupil)!=null,"入门书未触发亲授");
+Progress(pupil,8);
+var taken=(float)Read(Link(pupil),"Insight");
+Check(taken>0,"未留差额");
+Config.ui_main_hidden=false;SelectedUnit.select(pupil.Base);Cultiway.UI.WindowNewCreatureInfo.Show();await Frames(25);
+typeof(Cultiway.UI.WindowNewCreatureInfo).GetMethod("VisitChapter",F).Invoke(null,new object[]{"CultibookPage",null});
+await Frames(155);Screen.Capture("lineage.png");await Frames(4);ScrollWindow.hideAllEvent(false);
+return new{attempts,samples,names=origins.Keys.ToArray(),taken};

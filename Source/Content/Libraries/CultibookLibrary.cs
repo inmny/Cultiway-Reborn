@@ -10,6 +10,7 @@ public class CultibookLibrary : DynamicAssetLibrary<CultibookAsset>
     public override CultibookAsset AddDynamic(CultibookAsset asset)
     {
         asset.Pattern = ManualPattern.Read(asset);
+        asset.Clause?.Validate(asset);
         return base.AddDynamic(asset);
     }
 
@@ -19,6 +20,7 @@ public class CultibookLibrary : DynamicAssetLibrary<CultibookAsset>
         var unused = new HashSet<string>(candidates);
         foreach (var site in OpportunityWorld.Current.Sites.Values)
             if (!site.Closed && site.Book != null) unused.Remove(site.Book);
+        foreach (var bond in OpportunityWorld.Current.Ties.Values) unused.Remove(bond.Book);
         if (unused.Count > 0) WorldObjectSaveService.RetainKnowledge(unused);
         if (unused.Count > 0) Autonomy.PopulationRegister.RetainLessons(unused);
         if (unused.Count > 0) base.RemoveUnknownAssets(unused);

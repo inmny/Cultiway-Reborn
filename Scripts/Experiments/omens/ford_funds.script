@@ -1,0 +1,20 @@
+// 两处都没有战斗余灵。甲界从奇观库存出资，乙界没有给养，外图入口不得替它出资。
+var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+var wonders=(IEnumerable)Read(Read(WorldboxGame.I.SpiritVeins,"Wonders"),"Sites");
+object Keeper(long key)=>wonders.Cast<object>().Single(s=>(long)Read(s,"Entrance")== (long)Read(Room(key),"EntranceId"));
+var sourceA=Keeper(a);var sourceB=Keeper(b);
+Put(sourceA,"Reserve",2f);Put(sourceB,"Reserve",0f);
+Put(Read(Room(a),"Layer"),"Available",0f);Put(Read(Room(b),"Layer"),"Available",0f);
+var one=Enter(a,-3,true);var two=Enter(b,-3,true);
+var first=Rise(one);var second=Rise(two);
+var gate=(int)Read(sourceB,"Tile");
+var originalSupply=WorldWakanService.GetClean(map.tiles_list[gate]);
+for(int i=0;i<18;i++){Tick(a,.125f);Tick(b,.125f);}
+var started=Active(a)!=null;var refused=Active(b)==null;
+var unchanged=WorldWakanService.GetClean(map.tiles_list[gate])==originalSupply;
+float paid=2f-(float)Read(sourceA,"Reserve");
+var lost=(bool)Call(manager,"Destroy",a);
+bool detached=Active(a)==null&&!Signs().Cast<object>().Any(s=>(long)Read(Read(s,"Source"),"Space")==a);
+Config.ui_main_hidden=false;
+Check(started&&refused&&unchanged&&paid>0&&lost&&detached,"供给或销毁归属错误");
+return new{first,second,started,refused,unchanged,paid,lost,detached};

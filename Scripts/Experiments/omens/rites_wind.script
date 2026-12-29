@@ -1,0 +1,51 @@
+// 每次四人，各自在预置元婴九重后走完整煞风劫。定身并补血，未改劫程、升境资格或结果。
+var visual=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["BREAKTHROUGH_VISUAL_ENABLED"];
+var enabled=visual.BoolVal;int rate=Time.captureFramerate;
+var steadyStats=new BaseStats();steadyStats.addTag("frozen_ai");steadyStats.addTag("immovable");
+var quiet=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Rite.Trial")??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Rite.Trial").SetStats(steadyStats).SetDuration(500f).Build();
+var wind=T("BalefulWindTribulationSkillService");
+bool Running(ActorExtend actor)=>(bool)wind.GetMethod("IsInProgress",F).Invoke(null,new object[]{actor});
+string Attempt(ActorExtend actor){
+ actor.GetCultisys<Xian>().wakan=actor.Base.stats[BaseStatses.MaxWakan.id];
+ var result=Cultisyses.Xian.TryAdvanceNaturally(actor);
+ return result.Code+"/"+result.Reason;
+}
+try{
+ visual.SetValue(false);Time.captureFramerate=30;Config.setWorldSpeed("x1",false);
+ for(int group=0;group<2;group++){
+  manuals=Editions();
+  var units=new ActorExtend[4];var started=new bool[4];var healed=new int[4];var names=new string[4];
+  var signs=new string[4];var outcomes=new string[4];var grounded=new bool[4];
+  for(int j=0;j<4;j++){
+   int school=group*4+j;
+   var actor=units[j]=Founder(school,4,Spot(school),false);
+   for(int k=0;k<9;k++)Cultisyses.Xian.GrantNextMinor(actor);
+   var person=actor.Base;
+   person.addTrait("super_health");
+   Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(person,quiet,500f,person);
+   person.setStatsDirty();person.updateStats();person.setHealth(person.getMaxHealth());
+   names[j]=Attempt(actor);started[j]=Running(actor);
+  }
+  double since=map.getCurWorldTime();Config.paused=false;
+  for(int k=0;k<1350&&map.getCurWorldTime()-since<35;k++){
+   for(int j=0;j<4;j++){
+    var actor=units[j];var person=actor.Base;
+    if(!person.isAlive())continue;
+    if(person.getHealth()<person.getMaxHealth()){person.setHealth(person.getMaxHealth());healed[j]++;}
+    if(!Running(actor)&&Cultisyses.Xian.GetCurrentLevel(actor)==3)outcomes[j]=Attempt(actor);
+    var s=SignFor(person.id);
+    if(s!=null)signs[j]=Read(Read(s,"Source"),"Path").ToString();
+    if(Shrine(person.id)!=null)grounded[j]=true;
+   }
+   if(grounded.All(x=>x))break;
+   await Frames();
+  }
+  Config.paused=true;
+  Check(started.All(v=>v)&&grounded.All(v=>v)&&units.All(e=>Cultisyses.Xian.GetCurrentLevel(e)==4),"煞风劫未落地");
+  for(int j=0;j<4;j++)timeline.Add(new{school=group*4+j,started=started[j],attempt=names[j],healed=healed[j],
+   result=outcomes[j],level=Cultisyses.Xian.GetCurrentLevel(units[j]),path=signs[j],placed=grounded[j]});
+  Pass(22);map.units.checkContainer();map.buildings.checkContainer();
+ }
+ return new{timeline,shown=visual.BoolVal,remaining=SitesNow().Count+CrossingsNow().Count};
+}finally{Config.paused=true;Time.captureFramerate=rate;visual.SetValue(enabled);Config.ui_main_hidden=false;}

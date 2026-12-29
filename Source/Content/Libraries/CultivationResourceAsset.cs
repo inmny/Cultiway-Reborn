@@ -42,6 +42,10 @@ public class CultivationResourceAsset : Asset
 {
     /// <summary>资源在界面中使用的本地化名称键。</summary>
     public string DisplayNameKey;
+    /// <summary>由主图地表提供的资源，离界者不得从停放格支用。</summary>
+    internal bool LocalField;
+    /// <summary>同类原料收进随身储备后仍保留原来的性质。</summary>
+    internal CultivationResourceAsset Origin;
 
     /// <summary>资源在紧凑进度条中使用的图标路径。</summary>
     public string IconPath;

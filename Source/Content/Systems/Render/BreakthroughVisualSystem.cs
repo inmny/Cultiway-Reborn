@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Core.Libraries;
 using Cultiway.Abstract;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
@@ -16,18 +17,50 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
     /// <summary>突破异象共用一层地图画稿。</summary>
     private readonly MapSpriteEffects drawing = new(-2);
 
+    /// <summary>当前镜头分成八列六行，每小区最多一个短印，不为后台人物保留画稿。</summary>
+    private const int Columns = 8, Rows = 6;
+    private readonly Mark[] marks = new Mark[Columns * Rows];
+    private readonly long[] previous = new long[Columns * Rows];
+    private long focus;
+
+    /// <summary>只保留画短印的值，不持有人物与场地。</summary>
+    private struct Mark
+    {
+        internal long Owner;
+        internal int Priority;
+        internal Vector2 Foot;
+        internal float Scale, Phase;
+        internal CultivationBreakthroughCue Cue;
+        internal BaseCultisysAsset System;
+    }
+
     /// <summary>过滤已经回收的角色与样板。</summary>
     public BreakthroughVisualSystem() => Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
 
     /// <summary>换世界时归还画层。</summary>
-    void IWorldStateClearable.ClearWorldState() => drawing.Clear();
+    void IWorldStateClearable.ClearWorldState()
+    {
+        drawing.Clear();
+        System.Array.Clear(marks, 0, marks.Length);
+        System.Array.Clear(previous, 0, previous.Length);
+    }
 
     /// <summary>先清掉失效演出，再画仍属于角色当前境界的异象。</summary>
     protected override void OnUpdate()
     {
         var manager = BreakthroughVisualManager.Instance;
-        bool draw = manager.Enabled && MapBox.isRenderGameplay();
-        float delta = Mathf.Max(0f, Tick.deltaTime);
+        var worlds = ModClass.I.SubWorldManager;
+        var camera = World.world.camera;
+        long current = worlds.FocusedInstanceId ?? 0;
+        if (focus != current) System.Array.Clear(previous, 0, previous.Length);
+        focus = current;
+        bool draw = manager.Enabled && camera != null && camera.orthographicSize > 0 &&
+            MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap();
+        Vector2 center = draw ? camera.transform.position : default;
+        float height = draw ? camera.orthographicSize * 2 : 1;
+        float width = draw ? height * camera.aspect : 1;
+        Vector2 offset = draw && focus != 0 ? worlds.EffectOrigin(focus).position : default;
+        System.Array.Clear(marks, 0, marks.Length);
         drawing.Begin();
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
@@ -39,6 +72,14 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 return;
             }
 
+            // 只扣本人所在场地经过的时间，读档和跨界的第一拍重新对时。
+            worlds.Locate(actor, out var room, out var local);
+            double now = room?.Clock.LocalTime ?? World.world.getCurWorldTime();
+            long space = room?.InstanceId ?? 0;
+            float delta = state.Space == space && state.SampledAt is double last
+                ? Mathf.Max(0, (float)(now - last)) : 0;
+            state.Space = space;
+            state.SampledAt = now;
             for (int i = cues.Count - 1; i >= 0; i--)
             {
                 var cue = cues[i];
@@ -53,22 +94,39 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 CommandBuffer.RemoveComponent<CultivationBreakthroughState>(entity.Id);
                 return;
             }
-            if (!draw || !actor.is_visible || actor.isInsideSomething() || ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
+            if (!draw || space != focus || room == null && (!actor.is_visible || actor.isInsideSomething())) return;
 
-            float spacing = Mathf.Max(1.15f, actor.actor_scale * 7f);
-            for (int i = 0; i < cues.Count; i++)
+            Vector2 foot = room == null ? (Vector2)actor.cur_transform_position :
+                offset + new Vector2(local.x, local.y + local.z);
+            Vector2 deltaPos = foot - center;
+            int x = Mathf.FloorToInt((deltaPos.x / width + .5f) * Columns);
+            int y = Mathf.FloorToInt((deltaPos.y / height + .5f) * Rows);
+            if ((uint)x >= Columns || (uint)y >= Rows) return;
+            int index = x + Columns * y;
+            ref var mark = ref marks[index];
+            foreach (var cue in cues)
             {
-                var cue = cues[i];
                 var system = ProgressionService.GetRegistered(cue.SystemId);
-                float offset = (i - (cues.Count - 1) * .5f) * spacing;
-                float progress = Mathf.Clamp01(1f - cue.Remaining / manager.GetDuration(system, cue.Level));
-                var xian = manager.GetXianDefinition(system, cue.Level);
-                bool attached = OpportunityWorld.Current.HasFigure(actor.id, cue.SystemId);
-                if (xian != null) BreakthroughDrawing.Draw(drawing, actor, xian, progress, cue.Seed, offset, attached);
-                else CultivationBreakthroughDrawing.Draw(drawing, actor, entity, system, cue, progress, offset, attached);
+                float progress = Mathf.Clamp01(1 - cue.Remaining / manager.GetDuration(system, cue.Level));
+                // 新提交优先，其次保住正在收束的动作。平局按永久编号，避免随遍历顺序闪动。
+                int priority = (progress < .16f ? 2 : 0) + (previous[index] == actor.id ? 1 : 0);
+                if (mark.System != null && (priority < mark.Priority ||
+                    priority == mark.Priority && actor.id >= mark.Owner)) continue;
+                mark = new Mark
+                {
+                    Owner = actor.id, Priority = priority, System = system, Phase = progress,
+                    Cue = cue, Foot = foot, Scale = Mathf.Max(.08f, actor.actor_scale)
+                };
             }
         });
         CommandBuffer.Playback();
+        for (int i = 0; i < marks.Length; i++)
+        {
+            ref var mark = ref marks[i];
+            previous[i] = mark.Owner;
+            if (mark.System != null)
+                BreakthroughDrawing.Draw(drawing, mark.Foot, mark.Scale, mark.System, mark.Cue, mark.Phase);
+        }
         drawing.Publish();
     }
 }

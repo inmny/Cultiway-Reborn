@@ -1,0 +1,27 @@
+// 只预置已付原料。原有组合器实际经过九层凝气、八项筑基、结丹、结婴，预置九转再化神。
+var list=new List<object>();
+foreach(var mark in new[]{"血海","归魂","七杀","两仪",""}){
+ var cultivator=Human(ground,2,"守关人"+mark);
+ cultivator.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,0,0,0});
+ var date=WorldCalendar.DayAt(World.world.getCurWorldTime());
+ cultivator.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{
+  Day=date-(mark==""?0:24),Raw=mark=="血海"||mark==""?12:0,Pending=mark is "七杀" or "两仪"?10:0,
+  Delivered=mark=="两仪"?10:0,Repose=mark=="归魂"?2:0,Unsettled=mark=="归魂"?2:0};
+ var qi=new QiRefinementState();
+ for(int i=0;i<9;i++)CoreFormationComposer.RefineQi(cultivator,ref qi,.7f,ElementComposition.Static.Earth,Cultiway.Core.Semantics.SemanticDescriptor.Of(Cultiway.Core.Semantics.SkillSemantics.Element.Earth));
+ var seed=new XianBase{formation=CoreFormationComposer.ComposeFoundation(cultivator,default,qi.formation)};
+ foreach(var fieldName in new[]{"jing","qi","shen","iron","wood","water","fire","earth"}){
+  object boxed=seed;Put(boxed,fieldName,3f);seed=(XianBase)boxed;
+  CoreFormationComposer.RefineFoundation(cultivator,ref seed,3f,.75f);
+ }
+ var core=CoreFormationComposer.ComposeJindan(cultivator,seed,4f);
+ var infant=CoreFormationComposer.ComposeYuanying(cultivator,seed,core,9,4f);infant.refinement=9;
+ var soul=CoreFormationComposer.ComposeYuanshen(infant);
+ var names=new[]{seed.formation,core,infant,soul}.Select(s=>s.canonical_name).ToArray();
+ foreach(var s in new[]{seed.formation,core,infant,soul}){
+  int n=s.atoms.Count(x=>Cultiway.Content.Libraries.Manager.CoreFormationAtomLibrary.get(x.atom_id).category==CoreFormationAtomCategory.Practice);
+  Check(n==(mark==""?0:1)&&s.canonical_name.Contains(mark),"根基 "+mark+" "+n+" "+s.canonical_name);
+ }
+ list.Add(new{mark,names});
+}
+return list;

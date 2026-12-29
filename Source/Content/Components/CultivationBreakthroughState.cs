@@ -6,6 +6,10 @@ namespace Cultiway.Content.Components;
 /// <summary>每名角色可同时播放各修炼体系的成功演出。</summary>
 public struct CultivationBreakthroughState : IComponent
 {
+    /// <summary>上一拍所属世界与时间。只在本次显示期间有效，读档保留剩余秒数。</summary>
+    [System.NonSerialized] internal long Space;
+    [System.NonSerialized] internal double? SampledAt;
+
     /// <summary>每套体系只保留最近一次大境界的演出。</summary>
     public List<CultivationBreakthroughCue> Cues;
 }

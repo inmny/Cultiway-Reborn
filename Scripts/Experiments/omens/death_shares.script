@@ -1,0 +1,36 @@
+// 真实击杀、独占、分段加工、保命与已付退路耗尽。
+var e=Human(ground,1,"齐山");Teach(e);
+long id=e.Base.id;
+var at=ground.tile_id;
+WorldWakanService.SetDirty(at,0);
+int previous=Parts(e);
+for(int i=0;i<3;i++){
+ var v=Human(ground,1,"散修"+i);v.AddComponent(new XianBase{jing=1,qi=1,shen=1});
+ v.SetPowerLevel(0);
+ Die(v,e);
+ Check(!Pending().Contains(v.Base.id),"无国籍者留了回生窗口");
+ v.Base.checkDeath();
+}
+var got=Balance(e);
+Check(got.Raw>=12 && Parts(e)==previous,"整具取用 "+got.Raw+" / "+Parts(e));
+var remaining=WorldWakanService.GetDirty(at);
+var kept=CultivationResources.GetPersonalDirtyWakan(e);
+Check(Math.Abs(remaining+kept-300)<.01 && kept>0,"死亡沉积与杀戮收取 "+remaining+"/"+kept);
+World.world.map_stats.world_time+=WorldCalendar.DaySeconds*60;
+var ready=Balance(e);
+Check(ready.Raw==0&&ready.Essence==got.Raw,"提纯");
+var enemy=Human(World.world.GetTile(ground.x+1,ground.y),1,"攻者");
+var before=WorldWakanService.GetDirty(at);
+Hit(e,enemy.Base,e.Base.getMaxHealth()*3);
+e.Base.checkDeath();
+var used=Balance(e);
+Check(e.Base.isAlive() && e.Base.id==id && used.Returns==1 && used.Essence==ready.Essence-12 &&
+ WorldWakanService.GetDirty(at)==before&&!Pending().Contains(id),"保命重复结算 "+used.Returns);
+var hp=e.Base.getHealth();
+// 原版会随机把低血量友方切磋改成一点伤害。第二击使用无来源的致命环境伤害。
+Hit(e,null,e.Base.getMaxHealth()*3);e.Base.checkDeath();
+Check(!e.Base.isAlive(),"真血耗尽后未阵亡 "+e.Base.getHealth()+" "+Balance(e).Essence+" "+Balance(e).Returns);
+var deleted=Human(ground,0,"退场");float raw=WorldWakanService.GetDirty(at);
+deleted.Base.dieAndDestroy(AttackType.None);
+Check(WorldWakanService.GetDirty(at)==raw,"非死亡清理产物");
+return new{got.Raw,remaining,kept,ready.Essence,used.Returns,hp,id};

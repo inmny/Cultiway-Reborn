@@ -239,6 +239,7 @@ internal static partial class PopulationRegister
             ArchiveLoss(this, cause);
             EndLinks(Units);
             if (Identity == null) return;
+            OpportunityWorld.Current.EndLink(IdAt(0));
             ReleaseEquipment(IdAt(0), this);
             LeaveSeat(IdAt(0), this);
             if (Spouse > 0) ForgetPartner(IdAt(0));
@@ -252,6 +253,7 @@ internal static partial class PopulationRegister
             if (People == 0 || !(probability > 0)) return 0;
             if (probability >= 1)
             {
+                if (reason == AttackType.Other && TryReform()) return 0;
                 int all = People;
                 Lose(all, reason);
                 return all;
@@ -286,7 +288,7 @@ internal static partial class PopulationRegister
                     }
                 }
             }
-            if (hits == null) return 0;
+            if (hits == null || reason == AttackType.Other && TryReform()) return 0;
             double supply = Rations;
             var lost = Extract(hits);
             lost.ReleaseOwners(reason);

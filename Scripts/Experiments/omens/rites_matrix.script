@@ -1,0 +1,17 @@
+for(int k=0;k<8;k++)
+for(int n=1;n<=4;n++){
+ var stage=Spot(k*4+n-1);
+ var e=Founder(k,n,stage);
+ var code=Commit(e,0,n);
+ Pass(4.75);
+ var s=SignFor(e.Base.id);var d=Shrine(e.Base.id);
+ var path=s==null?"":Read(Read(s,"Source"),"Path").ToString();
+ var parts=d==null?0:k==0&&Own(e.Base.id)==null?(int)Read(d,"Placed"):Anchors(d).Count;
+ var lot=Balance(e).Lot;
+ Check(path==families[k]&&parts>0&&paths[0].GetCurrentLevel(e)==n,"实际修法、实物或境界不符 "+routes[k]+"/"+n+" "+path);
+ timeline.Add(new{school=k,n,path,code,level=paths[0].GetCurrentLevel(e),parts,lot=lot.Count,days=lot.Days,energy=d==null||Own(e.Base.id)==null?0:EnergyOf(d)});
+ Pass(20);map.units.checkContainer();map.buildings.checkContainer();
+}
+Config.ui_main_hidden=false;
+Check(SitesNow().Count+CrossingsNow().Count==0,"场地未收完");
+return new{timeline,remaining=SitesNow().Count+CrossingsNow().Count};

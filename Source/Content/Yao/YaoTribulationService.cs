@@ -63,6 +63,12 @@ public static class YaoTribulationService
     {
         if (hooksRegistered) return;
         hooksRegistered = true;
+        // 查询与实际尝试都会检查关卡。只在境界成功交割时收回凭据。
+        ProgressionLifecycle.RegisterCommitted(change =>
+        {
+            if (change.Cultisys == Cultisyses.Yao && change.Kind == ProgressionKind.Major &&
+                change.Actor?.Base?.data != null) succeededByActor.Remove(change.Actor.Base.id);
+        });
         ActionSimulation.ContactConfirmed += OnStrikeContact;
         ActionSimulation.CastEnded += OnStrikeEnded;
         ActorExtend.RegisterActionOnDeath(self =>
@@ -78,7 +84,7 @@ public static class YaoTribulationService
     public static ProgressionGateResult Evaluate(ActorExtend actor)
     {
         if (actor.E.HasComponent<YaoTribulation>()) return ProgressionGateResult.InProgress("yao.tribulation_running");
-        if (succeededByActor.Remove(actor.Base.data.id)) return ProgressionGateResult.Satisfied;
+        if (succeededByActor.ContainsKey(actor.Base.data.id)) return ProgressionGateResult.Satisfied;
         return ProgressionGateResult.NeedsStart("yao.tribulation_ready");
     }
 
@@ -98,7 +104,8 @@ public static class YaoTribulationService
     /// <summary>两种天劫都只允许活着的妖兽开始一个未结束的劫程。</summary>
     /// <param name="actor">渡劫者。</param>
     internal static bool CanStart(ActorExtend actor) => actor?.Base != null && !actor.Base.isRekt() &&
-        actor.Base.isAlive() && actor.Base.hasHealth() && actor.HasCultisys<Yao>() && !actor.E.HasComponent<YaoTribulation>();
+        actor.Base.isAlive() && actor.Base.hasHealth() && actor.HasCultisys<Yao>() && !succeededByActor.ContainsKey(actor.Base.id) &&
+        !actor.E.HasComponent<YaoTribulation>();
 
     /// <summary>从两种实际成长入口登记原波数、时限和开始所在位置。</summary>
     /// <param name="actor">已经通过资格判断的妖兽。</param>

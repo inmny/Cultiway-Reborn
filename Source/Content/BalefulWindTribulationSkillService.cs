@@ -18,6 +18,16 @@ namespace Cultiway.Content;
 /// <summary>以固定环境来源驱动煞风劫，所有风柱及劫风使用共同构造执行。</summary>
 internal static class BalefulWindTribulationSkillService
 {
+    /// <summary>仅供画层读取已受理的风柱和实际在飞的风股，退出或跨界后立即停止。</summary>
+    internal static void Visit(System.Action<Vector2, int, int> column,
+        System.Action<Vector2, Vector2, int> gust)
+    {
+        if (sessionsByCast.Count == 0) return;
+        foreach (var trial in sessionsByActor.Values) trial.Sample(column);
+        ActionSimulation.VisitTravel(sessionsByCast, (trial, point, previous) =>
+            gust(point, previous, trial.WavesSurvived));
+    }
+
     private const int TotalWaves = 9;
 
     private const float InitialDelay = 1f;
@@ -275,6 +285,13 @@ internal static class BalefulWindTribulationSkillService
         private bool aborted;
         private bool completed;
 
+        /// <summary>即将承受的波次只用来预警，不能单凭发射量报告成功。</summary>
+        public void Sample(System.Action<Vector2, int, int> draw)
+        {
+            if (IsInProgress && !ModClass.I.SubWorldManager.IsAway(actor))
+                draw(anchor, wavesSurvived, TotalWaves);
+        }
+
         public bool IsInProgress => !aborted && !completed;
         public bool IsPassed => completed;
         public int WavesSurvived => wavesSurvived;
@@ -303,21 +320,20 @@ internal static class BalefulWindTribulationSkillService
             completed = record.Completed;
         }
 
+        /// <summary>同一股风的生成点和完成该轮后的地面取灵位置共用同一处计算。</summary>
+        private Vector3 Origin(int wave, int index)
+        {
+            float angle = (actor.data.id % 360L + wave * 137.5f) * Mathf.Deg2Rad + index * (Mathf.PI * 2f / wave);
+            return anchor + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle)) * WaveSpawnRadius;
+        }
+
         /// <summary>只安排尚未结算的劫风，保持原出生角度及逐股间隔。</summary>
         public void PrepareWinds()
         {
             nextEmissionAt = World.world.getCurWorldTime() + InitialDelay;
-            int actorAngle = (int)(actor.data.id % 360L);
             for (int wave = 1; wave <= TotalWaves; wave++)
-            {
-                float angleOffset = (actorAngle + wave * 137.5f) * Mathf.Deg2Rad;
-                float angleStep = Mathf.PI * 2f / wave;
                 for (int index = resolvedByWave[wave]; index < wave; index++)
-                {
-                    float angle = angleOffset + index * angleStep;
-                    plannedWaves.Add((wave, anchor + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle)) * WaveSpawnRadius));
-                }
-            }
+                    plannedWaves.Add((wave, Origin(wave, index)));
             emissionsEnded = plannedWaves.Count == 0;
         }
 
@@ -430,6 +446,8 @@ internal static class BalefulWindTribulationSkillService
                    resolvedByWave[wavesSurvived + 1] >= wavesSurvived + 1)
             {
                 wavesSurvived++;
+                // 从已经结算的风股推进，一波只移交一次，恢复旧进度不补抽灵气。
+                OpportunityWorld.Wake(actor, anchor, Origin(wavesSurvived, 0));
             }
         }
 

@@ -21,6 +21,8 @@ internal static partial class OmenDrawing
         internal readonly Vector2[] Centers;
         internal readonly Figure[] Plan;
         internal readonly Passage[] Timing;
+        /// <summary>已有完整境界或流派画法时，无需再为通用剪影生成模型和挂点。</summary>
+        internal readonly Ascent Rise;
         internal readonly ManifestForm Body;
         internal readonly SignTerrain Ground;
         internal int Wet, Leaves, Stone, Structures, Reached;
@@ -33,6 +35,12 @@ internal static partial class OmenDrawing
             Timing = sign.Timeline;
             Ground = sign.Field;
             Plan = plan;
+            var src = sign.Source;
+            if (src.Level is >= 1 and <= 4 && Rite.Forms.TryGetValue(src.Path, out var row))
+                Rise = row[src.Level - 1];
+            else if (sign.Settlement == null && src.Level > 0)
+                Rise = Ascent.Find(src.SystemId, src.Level);
+            if (Rise != null) return;
             Models = new ManifestForm[plan.Length];
             Centers = new Vector2[plan.Length];
             poses = new int[plan.Length];
@@ -116,60 +124,81 @@ internal static partial class OmenDrawing
                 }
             if (!found) return;
         }
+        // 只收集本镜头能看到的地点。玩法表总额固定，按原顺序落笔，避免在第二遍重复查相位和视野。
+        bool showRise = BreakthroughVisualManager.Instance?.Enabled != false;
         List<System.Action> jobs = null;
-        // 新出现的多个实例可共同分派结构计算，装配面、贴图和显卡提交保持在游戏线程。
-        foreach (var sign in world.Signs)
+        int count = 0;
+        for (int index = 0; index < world.Signs.Count; index++)
         {
-            if (sign.Paint is SignView known && known.Plan == sign.Drawing) continue;
-            if (sign.Source.Space != focus || sign.Source.Reason == Change.Rise &&
-                BreakthroughVisualManager.Instance?.Enabled == false) continue;
+            var sign = world.Signs[index];
+            if (sign.Source.Space != focus || !showRise && sign.Source.Reason == Change.Rise) continue;
+            float phase = sign.Phase(now);
+            if (phase <= 0 || phase >= 1) continue;
             var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
-            if (sign.Phase(now) is <= 0 or >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
-            sign.Paint = new SignView(world, sign, jobs ??= new());
+            if (!SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
+            if (sign.Paint is not SignView known || known.Plan != sign.Drawing)
+                sign.Paint = new SignView(world, sign, jobs ??= new());
+            visible[count++] = (index, at, phase);
         }
         if (jobs != null) PrepareModels(jobs);
-        foreach (var sign in world.Signs)
+        for (int i = 0; i < count; i++)
         {
-            if (sign.Source.Space != focus || sign.Source.Reason == Change.Rise &&
-                BreakthroughVisualManager.Instance?.Enabled == false) continue;
-            var at = offset + new Vector2(sign.Source.X, sign.Source.Y);
-            float t = sign.Phase(now);
-            if (t <= 0 || t >= 1 || !SpatialVisualEffects.IsRelevant(at, sign.Reach, map)) continue;
-            if (sign.Paint is not SignView view) continue;
-            PaintSign(floor, sky, light, sign, view, at, t, grid);
+            var (index, at, phase) = visible[i];
+            var sign = world.Signs[index];
+            PaintSign(floor, sky, light, sign, (SignView)sign.Paint, at, phase, grid, map);
         }
     }
 
+    /// <summary>主线程帧内复用的序号与数值，不保留世界对象。</summary>
+    private static readonly (int index, Vector2 foot, float phase)[] visible = new (int, Vector2, float)[MaxSigns];
+
     private static void PaintSign(MapSpriteEffects floor, MapSpriteEffects sky, WorldIllumination light,
-        Sign sign, SignView view, Vector2 foot, float t, SubWorldGrid grid)
+        Sign sign, SignView view, Vector2 foot, float t, SubWorldGrid grid, bool map)
     {
         float a = SmoothStep(0, 1, t * 7) * SmoothStep(0, 1, (1 - t) * 5);
         float span = sign.Span;
         var hue = ManifestForm.Tint(view.Plan.Length > 1 && view.Plan[0].Surface == Patina.Natural ? view.Plan[1].Surface : view.Plan[0].Surface);
         var glow = Color.Lerp(hue, Color.white, .5f);
-        view.Sample(t);
-        for (int i = 0; i < view.Plan.Length; i++)
+        var top = foot + Vector2.up * (span * view.Timing[0].Height(t));
+        if (view.Rise == null)
         {
-            var part = view.Plan[i];
-            var beat = view.Timing[i];
-            if (i == 0)
+            view.Sample(t);
+            for (int i = 0; i < view.Plan.Length; i++)
             {
-                view.Centers[i] = foot + Vector2.up * (span * beat.Height(t));
-                continue;
+                var part = view.Plan[i];
+                var beat = view.Timing[i];
+                if (i == 0)
+                {
+                    view.Centers[i] = top;
+                    continue;
+                }
+                var pivot = view.Centers[part.Parent];
+                var parent = view.Plan[part.Parent];
+                var axis = view.Models[part.Parent].Mount(part.Mount, i % 2 == 0 ? 1 : -1);
+                view.Centers[i] = pivot + axis * (parent.Size * span);
             }
-            var pivot = view.Centers[part.Parent];
-            var parent = view.Plan[part.Parent];
-            var axis = view.Models[part.Parent].Mount(part.Mount, i % 2 == 0 ? 1 : -1);
-            view.Centers[i] = pivot + axis * (parent.Size * span);
         }
-        var top = view.Centers[0];
-        int detail = FormDetail.Native(new Bounds(foot, Vector3.one * span), World.world.camera);
+        int detail = map && view.Rise != null ? 2 : FormDetail.Native(new Bounds(foot, Vector3.one * span), World.world.camera);
         float width0 = view.Plan[0].Size * span;
         var principal = view.Timing[0];
         float reveal = principal.Grow(t) * (1 - principal.Leave(t));
         if (sign.Source.Kin is { Length: > 0 } heirs && sign.Source.Space == 0 && reveal > 0)
             Lineage(floor, sky, heirs, foot, span, glow, t, reveal);
-        GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail);
+        GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail, map);
+        // 远处的地鸣仍可能扫过镜头，但无需绘制视野外的主体与手指。
+        if (view.Rise != null && !map && !SpatialVisualEffects.IsRelevant(foot, 15)) return;
+        if (sign.Body != null)
+        {
+            if (sign.Body.Ended) return;
+            Limbs(floor, sky, sign, foot, t, map);
+        }
+        if (view.Rise is { } rise)
+        {
+            if (rise.Array != null) Unfold(floor, sky, sign.Source, rise, foot, t, map);
+            else Ascend(floor, sky, rise, foot, t, map);
+            return;
+        }
+        if (sign.Grounded && !map) return;
         sky.Stamp(Shade, top, width0 * 1.48f, Fade(hue, a * .42f * reveal));
         for (int i = view.Plan.Length - 1; i >= 0; i--)
         {

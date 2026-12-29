@@ -58,6 +58,16 @@ public sealed partial class ActionSimulation
             running.Body.ConfirmSurfaceContact(in pose, point, running.Cast.Age);
     }
 
+    /// <summary>按施放编号读取本次推进确认的根部位行程。只在游戏线程收集，不复制轨迹或持有执行对象。</summary>
+    internal static void VisitTravel<T>(Dictionary<long,T> requested, Action<T,Vector2,Vector2> sample)
+    {
+        foreach (var running in casts)
+            if (requested.TryGetValue(running.Id,out var entry) &&
+                running.Cast.TryGetRootTravel(0, out var from, out var to) &&
+                (to-from).sqrMagnitude > .0001f)
+                sample(entry,to,from);
+    }
+
     /// <summary>读取已经确认的整次战技位置。</summary>
     /// <param name="actor">人物编号。</param><param name="pose">已确认的姿态。</param>
     public static bool TryGetBodyPose(long actor, out BodyPose pose)

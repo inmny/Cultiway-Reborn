@@ -1,0 +1,97 @@
+// 同一洞天同一存档，按当地固定步记录。守岸人开场站位为预置，开拍后不移动脚点。
+var key=realmIds[0];Prepare(key);
+var author=Enter(key,-3,true);
+var visitor=Enter(key,5,false);
+var stage=await Save();
+var clips=new List<object>();
+var folderRoot=Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+var tally=System.IO.Path.Combine(folderRoot,"terraces.json");
+Vector2 center=default;
+float drift=0;
+void Frame(Camera cam){
+ if(cam!=camera)return;
+ cam.transform.position=new Vector3(center.x,center.y,cam.transform.position.z);
+ cam.orthographicSize=zoom;
+}
+void Observe(Camera cam){
+ if(cam==camera)drift=Math.Max(drift,Math.Max(Vector2.Distance(center,cam.transform.position),Math.Abs(cam.orthographicSize-zoom)));
+}
+int rate=Time.captureFramerate;
+var ui=new List<Canvas>();
+try{
+ for(int branch=0;branch<4;branch++){
+  await Load(stage);camera=map.camera;
+  Speed(key,0);
+  if(branch==2)Seat(key,visitor,At(key,2));
+  Stand(author);Stand(visitor);
+  LensAt(key);
+  center=((Transform)Call(manager,"EffectOrigin",key)).position+Place(key,At(key,0))+Vector3.up*1.18f;
+  Camera.onPreCull+=Frame;Camera.onPreRender+=Observe;
+  ui.AddRange(Resources.FindObjectsOfTypeAll<Canvas>().Where(x=>x.enabled));
+  foreach(var p in ui)p.enabled=false;
+  FrameAt(center,zoom);await Frames(8);
+  var label=new[]{"莲开一界","踏叶采莲","隔岸夺种","断台无渡"}[branch];
+  double start=Local(key);
+  int plant=0;long fly=0,recipient=0;string result="";
+  int built=-1,opened=-1,hatched=-1,delivered=-1,ripe=-1,picked=-1,retired=-1,broken=-1;
+  bool requested=false;
+  object c=null;
+  var trail=new List<string>();
+  var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(label,60,60,folderRoot,
+   new{scene="同档同机位，预置灵气、浅滩和修行条件，脚本指定采集、守岸站位和击台。每帧一步当地时钟。"});
+  Time.captureFramerate=24;
+  for(int i=0;i<408;i++){
+   FrameAt(center,zoom);
+   if(i==20)result=Rise(author);
+   Tick(key,1f/24);Step(1d/24);
+   if(Active(key) is object site){
+    c=site;
+    if(built<0)built=i;
+    int length=(int)Read(c,"Placed");
+    if(length==3&&opened<0)opened=i;
+    if(branch==3&&length==1&&broken<0){
+     Call(Room(key),"ChangeDurability",(int)Read(c,"Site"),10000,false);broken=i;
+    }
+    fly=(long)Read(c,"Messenger");
+    if(fly!=0&&hatched<0)hatched=i;
+    if((bool)Read(c,"Delivered")&&delivered<0){
+     delivered=i;
+     recipient=(long)Read(c,"Recipient");
+     plant=(int)(long)Read(c,"Seedling");
+    }
+   }else if(c!=null&&retired<0)retired=i;
+   if(plant>0&&ripe<0){
+    var resource=((IDictionary)Read(Room(key),"Resources"))[plant];
+    if(resource!=null&&Local(key)>=(double)Read(resource,"ReadyAt"))ripe=i;
+   }
+   if(branch==1&&ripe>0&&i==ripe+12){
+    Release(key,visitor);requested=(bool)Call(Room(key),"TryGather",Identity(key,visitor),plant);
+   }
+   if(i%8==0)trail.Add(i+" "+Body(visitor).GetComponent<Position>().v2);
+   if(picked<0&&Seeds(visitor)>0)picked=i;
+   await Frames(2);
+  }
+  Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+  await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2500);
+  Camera.onPreCull-=Frame;Camera.onPreRender-=Observe;
+  foreach(var p in ui)if(p!=null)p.enabled=true;
+  ui.Clear();
+  bool live=plant>0&&((IDictionary)Read(Room(key),"Resources")).Contains(plant);
+  var groundEnd=Enumerable.Range(-1,3).Select(x=>FloorAt(key,At(key,x))).ToArray();
+  clips.Add(new{branch,folder,key,author,visitor,label,centerX=center.x,centerY=center.y,zoom,drift,result,
+   built,opened,hatched,fly,delivered,plant,ripe,requested,picked,recipient,items=Seeds(visitor),broken,retired,
+   live,groundEnd,elapsed=Local(key)-start,trail});
+  System.IO.File.WriteAllText(tally,Newtonsoft.Json.JsonConvert.SerializeObject(clips));
+  Check(retired>0&&drift<.001f&&groundEnd.All(id=>id=="shallow_waters"),"镜头偏移或撤离未完成");
+  if(branch==0)Check(live&&Seeds(visitor)==0,"缺少岸边灵莲");
+  if(branch==1)Check(requested&&picked>ripe&&!live&&Seeds(visitor)==1,"采集没有完成");
+  if(branch==2)Check(plant==0&&recipient==visitor&&Seeds(visitor)==1,"截种归属有误");
+  if(branch==3)Check(broken>0&&fly==0&&plant==0,"台毁后重复出生");
+ }
+}finally{
+ Camera.onPreCull-=Frame;Camera.onPreRender-=Observe;
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ foreach(var p in ui)if(p!=null)p.enabled=true;
+ Time.captureFramerate=rate;Call(manager,"FocusMainWorld");Config.ui_main_hidden=false;
+}
+return new{tally,count=clips.Count,drift};

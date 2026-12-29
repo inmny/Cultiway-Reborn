@@ -1,0 +1,17 @@
+var actors=new Dictionary<string,ActorExtend[]>();
+await Grid(async ()=>{
+ foreach(var path in paths){
+  int count=path==Cultisyses.Xian||path==Cultisyses.Yao?5:10;
+  actors[path.id]=Enumerable.Range(0,count).Select(n=>Prepare(path,n)).ToArray();
+ }
+ Step(5);
+ foreach(var path in paths){
+  var group=actors[path.id];
+  for(int i=0;i<group.Length;i+=5)await Row(path.id+" "+i,group.Skip(i).Take(5).ToArray());
+ }
+ for(int i=0;i<5;i++){
+  int index=new[]{0,2,4,7,9}[i];
+  await Row("并观 "+i,paths.Select(p=>actors[p.id][actors[p.id].Length==5?i:index]).ToArray());
+ }
+});
+return new{records,verified};

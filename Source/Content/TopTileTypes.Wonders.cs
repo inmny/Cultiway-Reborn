@@ -7,6 +7,12 @@ namespace Cultiway.Content;
 /// <summary>奇观表土与其他群系共用地块图集、远景颜色和原版地形存档。</summary>
 public partial class TopTileTypes
 {
+    /// <summary>经木石铺实的旧渡，交付后由地形系统保存。</summary>
+    [CloneSource("grass_low")] public static TopTileType SpiritCauseway { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType OathStone { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType JadeStep { get; private set; }
+    /// <summary>临时承重的叶面。仅覆盖本次选中的普通浅水格。</summary>
+    [CloneSource("grass_low")] public static TopTileType LotusLeaf { get; private set; }
     [CloneSource("grass_low")] public static TopTileType MistSlope { get; private set; }
     [CloneSource("grass_high")] public static TopTileType JadeTerrace { get; private set; }
     [CloneSource("grass_high")] public static TopTileType CloudRim { get; private set; }
@@ -40,6 +46,29 @@ public partial class TopTileTypes
     private static void AddWonderTiles(List<TileSpriteSource> sources)
     {
         const string stone = "biome_rocklands", forest = "biome_grass", grove = "biome_enchanted";
+        Add(OathStone, null, "5A4950", "B78159", "262336");
+        Add(SpiritCauseway, stone, "BC915F", "F1D38F", "604B40");
+        SpiritCauseway.walk_multiplier = 1.45f;
+        Add(JadeStep, stone, "529A96", "9EEBCA", "224353");
+        JadeStep.walk_multiplier = 1.65f;
+        foreach (var surface in new[] { OathStone, JadeStep, SpiritCauseway })
+        {
+            surface.setBiome(null);
+            surface.can_be_frozen = surface.can_be_autotested = surface.can_build_on = false;
+            surface.grass = surface.can_be_biome = surface.can_errode_to_sand = surface.can_be_farm = false;
+            surface.allowed_to_be_finger_copied = surface.burnable = surface.can_be_set_on_fire = false;
+            surface.remove_on_freeze = surface.remove_on_heat = false;
+        }
+        Add(LotusLeaf, grove, "317962", "A7DB78", "143D4B");
+        // 叶面是临时支撑，不能向岸边扩散群系，也不能让海岸风化或草地更新接管。
+        LotusLeaf.setBiome(null);
+        LotusLeaf.grass = LotusLeaf.can_be_farm = LotusLeaf.biome_build_check = false;
+        LotusLeaf.can_be_biome = LotusLeaf.can_errode_to_sand = LotusLeaf.allowed_to_be_finger_copied = false;
+        LotusLeaf.remove_on_freeze = LotusLeaf.remove_on_heat = LotusLeaf.can_be_set_on_fire_by_burning_feet = false;
+        LotusLeaf.nutrition = 0;
+        LotusLeaf.can_be_frozen = LotusLeaf.can_be_autotested = LotusLeaf.can_build_on = false;
+        LotusLeaf.burnable = LotusLeaf.can_be_set_on_fire = false;
+        LotusLeaf.walk_multiplier = 1.35f;
         Add(MistSlope, forest, "69AA9A", "89C2AB", "467B77");
         Add(JadeTerrace, forest, "72B87D", "B3D783", "4D936D");
         Add(CloudRim, stone, "C6E2D9", "F2F8E7", "9ABFBF");
@@ -96,6 +125,13 @@ public partial class TopTileTypes
                     if (edge && (x == 1 || x == 6) && (y == 1 || y == 6)) continue;
                     if (edge && random.Next(5) == 0) continue;
                     pixels[x + 8 * y] = Color32.Lerp(ground, random.Next(2) == 0 ? light : shade, random.Next(4) * .09f);
+                }
+                if (tile == LotusLeaf)
+                {
+                    for (int k = 1; k <= 6; k++)
+                        pixels[k + 8 * (k < 3 ? 3 : 4)] = Color32.Lerp(light, ground, k * .09f);
+                    pixels[3 + 3 * 8] = new Color32(255, 182, 83, 255);
+                    pixels[4 + 3 * 8] = new Color32(206, 56, 94, 255);
                 }
                 int vein = random.Next(2, 5) + random.Next(2, 5) * 8;
                 pixels[vein] = variant % 3 == 0 ? shade : light;

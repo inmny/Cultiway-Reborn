@@ -1,0 +1,37 @@
+// 过桥途中拆台，原地停留片刻，核实最后离桥的人不会被退潮淹没。
+int rate=Time.captureFramerate;
+try{
+ var guest=map.units.createNewUnit("human",Here(-4),pAdultAge:true,pSpawnWithItems:false);
+ map.units.checkContainer();Hold(guest);
+ var note=Ascend();
+ double start=Now();
+ Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>Now()-start>5,700);
+ Check(Ferries().Count==1,"渡口未成");
+ var c=Ferries()[0];
+ Cultiway.Content.Combat.CombatStatusEffects.RemoveStatus(guest,quiet);
+ WorldTile Standing()=>Toolbox.getTileAt(guest.current_position.x,guest.current_position.y);
+ async Task Walk(WorldTile to){
+  guest.cancelAllBeh();
+  double since=Now();
+  while(Standing()!=to&&Now()-since<6){
+   if(!guest.is_moving)guest.goTo(to);
+   await Frames();
+  }
+  Hold(guest);
+ }
+ await Walk(Here(0));
+ Check(Standing()==Here(0),"未走到桥中");
+ var altar=map.tiles_list[(int)Read(c,"Site")].building;
+ altar.removeBuildingFinal();
+ var pause=Now();
+ await Game.WaitUntil(()=>Now()-pause>1.2,300);
+ bool held=Standing()==Here(0)&&Here(0).Type==TopTileTypes.LotusLeaf&&(bool)Read(c,"Closed");
+ Cultiway.Content.Combat.CombatStatusEffects.RemoveStatus(guest,quiet);
+ await Walk(Here(3));
+ await Game.WaitUntil(()=>Ferries().Count==0||Now()-pause>9,800);
+ bool left=Standing()==Here(3)&&guest.isAlive();
+ bool clean=Ferries().Count==0&&Enumerable.Range(-1,3).All(i=>Here(i).Type==TileLibrary.shallow_waters);
+ Check(held&&left&&clean,"撤桥未保护行人 "+held+"/"+left+"/"+clean);
+ return new{note,held,left,clean};
+}finally{Config.paused=true;Time.captureFramerate=rate;Config.ui_main_hidden=false;}

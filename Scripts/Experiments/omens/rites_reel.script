@@ -1,0 +1,119 @@
+// 同场实机拍摄。脚本只安排前境、修法、场地、拆除与来人，游戏自行走时、移动和结算。
+const int school = 0;
+const int solo = 0;
+var rootDir=Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+var indexFile=System.IO.Path.Combine(rootDir,"rites-"+school+".json");
+var scenes=new List<object>();
+var frame=new Vector2(70.5f,74.65f);zoom=6.28f;
+Meadow(map.GetTile(70,72));var baseFile=await Save();
+float drift=0;int savedRate=Time.captureFramerate;
+var ui=new List<Canvas>();
+void Lock(Camera cam){
+ if(cam!=camera)return;
+ cam.transform.position=new Vector3(frame.x,frame.y,cam.transform.position.z);
+ cam.orthographicSize=zoom;
+}
+void MeasureRite(Camera cam){
+ if(cam==camera)drift=Math.Max(drift,Math.Max(Vector2.Distance(frame,cam.transform.position),Math.Abs(zoom-cam.orthographicSize)));
+}
+var holdStats=new BaseStats();holdStats.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Rite.Watchman")??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Rite.Watchman").SetStats(holdStats).SetDuration(400f).Build();
+var stats=new BaseStats();stats.addTag("frozen_ai");stats.addTag("immovable");
+var quiet=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Rite.Watch")??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Rite.Watch").SetStats(stats).SetDuration(400f).Build();
+void WaitHere(Actor a){
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,quiet,400f,a);
+ a.cancelAllBeh();a.stopMovement();a.setStatsDirty();a.updateStats();
+}
+try{
+ for(int level=1;level<=4;level++){
+  if(solo!=0&&level!=solo)continue;
+  await Load(baseFile);manuals=Editions();camera=map.camera;
+  ground=offstage=map.GetTile(99,72);
+  var stage=map.GetTile(70,72);
+  if(school==0)Bank(stage,level==1?1:3);
+  var hero=MakeHero(0,level,stage);var heroId=hero.Base.id;
+  if(school!=1)Dress(hero,school);
+  WaitHere(hero.Base);
+  if(school==6){
+   var watch=Human(map.GetTile(69,72),0,"巡夜人").Base;
+   watch.setProfession(UnitProfession.Warrior);
+   Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(watch,hold,400f,watch);
+   watch.stopMovement();watch.setStatsDirty();watch.updateStats();
+  }
+  FrameAt(frame,zoom);
+  Camera.onPreCull+=Lock;Camera.onPreRender+=MeasureRite;
+  ui.AddRange(Resources.FindObjectsOfTypeAll<Canvas>().Where(c=>c.enabled));
+  foreach(var c in ui)c.enabled=false;
+  foreach(var cloud in UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()))cloud.forceRenderingOff=true;
+  await Frames(6);
+  var take=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(routes[school]+" "+level,60,60,rootDir,
+   new{scene="同机位，预置前境与修法，化神使用提交样例，拆除、站位和原料由脚本预置。",school,level});
+  Time.captureFramerate=20;Config.setWorldSpeed("x1",false);
+  string result=null,path=null;
+  double start=map.getCurWorldTime(),first=-1,broken=-1,hatched=-1,fade=-1;
+  object d=null;int peak=0,ore=0,steps=0;
+  float held=0;long spirit=0;int follow=0;float onward=0;ActorExtend guest=null;
+  Config.paused=false;
+  for(int f=0;f<1000;f++){
+   FrameAt(frame,zoom);await Frames();
+   var age=map.getCurWorldTime()-start;
+   if(age>=.55&&result==null){
+    if(school==1){
+     var echoItem=Dress(hero,school);
+     var teacher=map.units.get(Promise(echoItem).Source);
+     if(teacher!=null){teacher.setCurrentTilePosition(offstage);teacher.updatePos();}
+    }
+    FeedRite(hero,school);
+    result=Commit(hero,0,level);
+    if(school==2)hero.GetCultisys<Xian>().wakan=hero.Base.stats[BaseStatses.MaxWakan.id];
+    var sign=SignFor(heroId);
+    if(sign!=null)path=Read(Read(sign,"Source"),"Path").ToString();
+   }
+   var live=Shrine(heroId);
+   if(d==null&&live!=null){d=live;first=age;}
+   if(live==null&&d!=null&&fade<0)fade=age;
+   if(live!=null&&path==families[school]){
+    if(school==0){
+     peak=Math.Max(peak,(int)Read(live,"Placed"));
+     spirit=Math.Max(spirit,(long)Read(live,"Messenger"));
+    }else{
+     peak=Math.Max(peak,Anchors(live).Count);
+     spirit=Math.Max(spirit,Spirit(live));held=Math.Max(held,EnergyOf(live));
+     steps=(int)Read(live,"Used");
+     follow=(int)Read(StateOf(live),"Link");
+     onward=(float)Read(StateOf(live),"Given");
+    }
+    if(level==3&&broken<0&&age>=6.35){
+     if(school==4){
+      guest=Guest(GateOf(live),1,"拾锋客");
+      Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(guest.Base,hold,400f,guest.Base);
+      guest.Base.stopForce();guest.Base.stopMovement();guest.Base.setStatsDirty();guest.Base.updateStats();
+     }else{
+      var tile=school==0?map.tiles_list[(int)Read(d,"Site")]:Node(d,school==7?Math.Max(1,follow):school==1||school==6?1:0);
+      if(tile.building!=null)tile.building.removeBuildingFinal();
+     }
+     broken=age;
+    }
+   }
+   if(guest!=null)ore=Math.Max(ore,Metal(guest));
+   if((school==2||school==3)&&hatched<0&&Partner(hero)!=null)hatched=age;
+   if(age>=12.1)break;
+  }
+  Config.paused=true;Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+  await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2400);
+  Camera.onPreCull-=Lock;Camera.onPreRender-=MeasureRite;
+  foreach(var c in ui)if(c!=null)c.enabled=true;
+  ui.Clear();
+  Check(drift==0&&path==families[school]&&peak>0&&first>0,"镜头偏移、流派未接管或没有实物 "+path);
+  scenes.Add(new{school,level,take,result,path,first,peak,drift,broken,hatched,spirit,held,steps,ore,fade,follow,onward,elapsed=map.getCurWorldTime()-start});
+  System.IO.File.WriteAllText(indexFile,Newtonsoft.Json.JsonConvert.SerializeObject(scenes));
+ }
+}finally{
+ Config.paused=true;Camera.onPreCull-=Lock;Camera.onPreRender-=MeasureRite;
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ foreach(var c in ui)if(c!=null)c.enabled=true;
+ Time.captureFramerate=savedRate;Config.ui_main_hidden=false;
+}
+return new{count=scenes.Count,drift};

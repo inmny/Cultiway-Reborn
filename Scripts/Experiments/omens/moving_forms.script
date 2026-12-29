@@ -1,0 +1,38 @@
+// 同一地块、相机、初始时刻和发力帧。只使用正式人物画面，不在录像里重绘角色。
+zoom=3.86f;
+await Grid(async ()=>{
+ var group=MotionCast();
+ async Task Film(string name,ActorExtend person,string school=null,bool hit=false){
+  Clear();Stage(person.Base);
+  FrameAt(lens,zoom);await Frames(8);
+  var id=person.Base.id;
+  Check(Tracks().Contains(id),"未入镜 "+name);
+  var mark=Tracks()[id];
+  string system=(string)Read(mark,"SystemId");int level=(int)Read(mark,"Level");
+  string sign=(string)Read(mark,"School");
+  Check(expected[id]==system+"."+level&&(school==null||sign==school),"未显化 "+name+"/"+sign);
+  if(hit){
+   Focus(person);
+   person.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12};
+  }
+  int first=sampled;
+  await Take(name,()=>{
+   if(hit)Hit(person,null,person.Base.getMaxHealth()*3);
+   else RunStatic("Systems.Render.CultivationPulseRenderSystem","ShowPractice",person.Base,paths.Single(p=>p.id==system),1f);
+  },106,30);
+  if(hit)Check(Balance(person).Returns==1&&Balance(person).Essence==0,"真血未结算");
+  Check(sampled>first&&deviation<.001&&Ink("LastMarks")>0,"机位偏移或退场后形体丢失");
+  verified.Add(new{title=name,system,level,sign,id,hit,zoom,x=lens.x,y=lens.y,sampled,deviation});
+  System.IO.File.WriteAllText(tally,Newtonsoft.Json.JsonConvert.SerializeObject(new{records,verified}));
+ }
+ await Film("赤河 · 血莲重塑",group[0],"血道",true);
+ await Film("剑心 · 双剑回锋",group[1],"剑修");
+ await Film("归魂 · 幽火随身",group[2],"魂道");
+ await Film("同命 · 群蛊穿梭",group[3],"蛊道");
+ await Film("苍穹 · 斗翼开合",group[4]);
+ await Film("化神 · 道相显圣",group[5],"仙修");
+ await Film("始祖 · 战魂披甲",group[6]);
+ await Film("化神 · 蛾王振翅",group[7],"蛊道");
+ Clear();
+},World.world.GetTile(70,72));
+return new{records,verified};

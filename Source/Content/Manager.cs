@@ -185,6 +185,7 @@ internal class Manager
         ModClass.I.GeneralRenderSystems.Add(new BreakthroughVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new CloudRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new VigorArt());
+        ModClass.I.GeneralRenderSystems.Add(new ResultArt());
         ModClass.I.GeneralRenderSystems.Add(new RealmDisplayRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new CultivationPulseRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new SpiritVeinWorldSignSystem());
@@ -210,6 +211,8 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new Combat.SkillV4.SurfaceSystem());
         
         CultivateMethodTriggers.Init();
+        PracticeShares.RegisterRescues();
+        Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
         SkavenEvolution.Init();
         ChaosWarbandService.Init();
         VillageMilitary.VillageMilitaryService.Init();

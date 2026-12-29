@@ -14,8 +14,9 @@ namespace Cultiway.Content;
 public readonly struct CultivationSettlementResult
 {
     /// <summary>创建一条已经提交的结算结果。</summary>
-    public CultivationSettlementResult(float resourceSpent, float wakanGained)
+    public CultivationSettlementResult(float resourceSpent, float wakanGained, float shared = 0)
     {
+        Shared = shared;
         ResourceSpent = resourceSpent;
         WakanGained = wakanGained;
     }
@@ -25,6 +26,9 @@ public readonly struct CultivationSettlementResult
 
     /// <summary>角色实际获得的灵气。</summary>
     public float WakanGained { get; }
+
+    /// <summary>已分给其他去向的灵气，不再算入可截留的损耗。</summary>
+    public float Shared { get; }
 }
 
 /// <summary>修炼资源扣除和灵气写入的统一结算入口。</summary>
@@ -33,7 +37,7 @@ public static class CultivationSettlementService
     /// <summary>从当前站位采集。只转成随身原料，采集工日不能同时吐纳或增长熟练度。</summary>
     internal static bool Gather(ActorExtend owner, CultivationEnvironmentRule rule, float days)
     {
-        if (rule?.GatherPerDay is not > 0 || days <= 0 || Autonomy.TrainingPlan.Unsafe(owner.Base)) return false;
+        if (ModClass.I.SubWorldManager?.IsAway(owner.Base) == true || rule?.GatherPerDay is not > 0 || days <= 0 || Autonomy.TrainingPlan.Unsafe(owner.Base)) return false;
         var tile = owner.Base.current_tile;
         if (tile.isOnFire() || tile.Type.damage_units || !CultivationEnvironmentService.CanUse(owner, rule, tile)) return false;
         var context = new CultivationResourceContext(owner, tile.x, tile.y, CultivationField.Radius(owner));
@@ -64,11 +68,13 @@ public static class CultivationSettlementService
         int tileX = -1,
         int tileY = -1,
         int radius = 0,
-        float trainingDays = 0)
+        float trainingDays = 0, CultibookAsset operated = null)
     {
-        if (actor == null || resource?.WithdrawUpTo == null || requestedWakan <= 0f || resourcePerWakan <= 0f ||
+        if (actor == null || resource?.WithdrawUpTo == null || !(requestedWakan > 0) ||
+            !(resourcePerWakan > 0) || !float.IsFinite(resourcePerWakan) ||
             !actor.HasCultisys<Xian>()) return default;
 
+        if (resource.LocalField && ModClass.I.SubWorldManager?.IsAway(actor.Base) == true) return default;
         if (ReferenceEquals(resource, CultivationResources.WorldWakan))
         {
             int resolvedX = tileX >= 0 ? tileX : actor.Base.current_tile?.x ?? -1;
@@ -81,9 +87,8 @@ public static class CultivationSettlementService
             }
         }
 
-        ref Xian xian = ref actor.GetCultisys<Xian>();
-        float maximum = Mathf.Max(0f, actor.Base.stats[BaseStatses.MaxWakan.id]);
-        float outputCapacity = Mathf.Max(0f, maximum - xian.wakan);
+        float maximum = WakanResourceService.ResolveMaximum(actor);
+        float outputCapacity = Mathf.Max(0f, maximum - actor.GetCultisys<Xian>().wakan);
         float outputRequest = Mathf.Min(requestedWakan, outputCapacity);
         if (outputRequest <= 0f) return default;
 
@@ -91,11 +96,13 @@ public static class CultivationSettlementService
         float resourceRequest = outputRequest * resourcePerWakan;
         float spent = Mathf.Clamp(resource.WithdrawUpTo(in resourceContext, resourceRequest), 0f, resourceRequest);
         float intake = spent / resourcePerWakan;
+        float shared = PracticeShares.Assign(actor, operated, resource, intake, maximum);
+        intake -= shared;
         var support = trainingDays > 0 && intake > 0 && intake < outputCapacity
             ? OpportunityWorld.Current.PracticeSupport(actor) : null;
         float bonus = support?.Extra(actor, intake, maximum, trainingDays) ?? 0;
         // 合并为一次写入。满灵截断、资源枯竭或没有额外入账时不支付。
-        float gained = WakanResourceService.Gain(actor, ref xian, intake + bonus);
+        float gained = WakanResourceService.Gain(actor, ref actor.GetCultisys<Xian>(), intake + bonus);
         if (bonus > 0 && gained > intake)
         {
             float extra = Math.Min(bonus, gained - intake);
@@ -106,7 +113,7 @@ public static class CultivationSettlementService
             actor.Base.current_tile != null && ModClass.I.SubWorldManager?.IsAway(actor.Base) != true)
             OpportunityWorld.Current.PracticeAt(actor.Base.current_tile, resourceRequest, spent);
         Trace(actor, resource, spent, gained);
-        return new CultivationSettlementResult(spent, gained);
+        return new CultivationSettlementResult(spent, gained, shared);
     }
 
     /// <summary>不消耗外部修炼资源而增加灵气，并返回实际增加量。</summary>

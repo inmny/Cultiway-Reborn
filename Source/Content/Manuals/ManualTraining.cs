@@ -55,6 +55,7 @@ internal static partial class ManualTraining
         }
         if (!direct) months *= .55f;
         Progress(person, PracticeEvent.Rest, months);
+        if (direct && book.Clause != null) OpportunityWorld.Current.ContributeSchool(person, book);
         float before = state.AccumulatedTime;
         state.AccumulatedTime += months;
         int steps = (int)(state.AccumulatedTime * 2) - (int)(before * 2);

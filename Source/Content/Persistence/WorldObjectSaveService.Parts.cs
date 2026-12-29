@@ -94,6 +94,7 @@ internal static partial class WorldObjectSaveService
         Component<ArtifactControlProfile>("artifact.control");
         Component<ArtifactAttunement>("artifact.attunement");
         Component<ArtifactStorageState>("artifact.storage");
+        Component<SpellPledge>("artifact.pledge", value => Require(value.Valid(), "器中寄念的约定或供养无效"));
         Component<ArtifactSpiritState>("artifact.spirit");
         Component<ArtifactDeployment>("artifact.deployment");
         Component<ArtifactManifestation>("artifact.manifestation");

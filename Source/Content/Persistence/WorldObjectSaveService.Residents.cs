@@ -120,6 +120,7 @@ internal static partial class WorldObjectSaveService
 
     internal static string BlockedBy(ActorExtend actor)
     {
+        if (Combat.SkillV4.ReviveAllyV4.Waiting(actor.Base.id)) return "遗留待交付";
         var entity = actor.E;
         if (entity.TryGetComponent(out ActorCultibookState book) && book.SkillProgress?.Count > 0)
             return "领悟中的功法";

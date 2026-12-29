@@ -57,26 +57,41 @@ internal sealed partial class OpportunityWorld
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         RegisterGroups();
+        ActorExtend.RegisterActionOnDeath(owner =>
+        {
+            if (owner.HasComponent<YuanshenTrueDeathState>()) Current.EndLink(owner.Base.id);
+        });
         RegisterSigns();
+        Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += room => Current.AdvanceLocal(room);
+        Core.SubWorlds.SubWorldManager.Removed += id =>
+        {
+            Current.Domains.RemoveAll(d => d.Space == id);
+            Current.Crossings.RemoveAll(c => c.Space == id);
+            Current.Signs.RemoveAll(s => s.Source.Space == id);
+        };
         ActorExtend.DamageSettled += (victim, source, lost, _, _) =>
         {
             if (source != null && source.isActor() && lost > 0)
                 Current.SurfaceHit(source.a, victim.Base, (int)lost);
         };
-        saves.WorldRestored += () => { Current.RestoreLifetimes(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); Current.RestoreBodies(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;
             Current.Contribute(result.Producer, FortuneUse.Craft);
             if (result.FinalLevel.Stage >= 2) Current.Record(result.Producer, false, result.FinalLevel.Stage);
         });
-        saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
+        saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 2,
             _ => Current, (_, value) => Current = value, value =>
             {
+                value.ValidateCrossings();
+                value.ValidateDomains();
+                value.IndexLinks();
+                value.ValidateSchools();
                 if (value.Nominees.Count > 2048 || value.Regions.Values.Any(t => t.Roots != null &&
                     (t.Roots.Length != 8 || t.Roots.Any(x => !(x >= 0 && x <= 60)))))
                     throw new System.IO.InvalidDataException("地域相性或候选数量异常");
-                if (value.Signs.Count > 32) throw new System.IO.InvalidDataException("在途异象过多");
+                if (value.Signs.Count > MaxSigns) throw new System.IO.InvalidDataException("在途异象过多");
                 foreach (var sign in value.Signs) sign.Validate();
                 if (value.Skies.Count > 3 || value.Finds.Count > 64 || value.Skies.Any(s => s.Rule == null || s.Plan.Count == 0 ||
                     s.Tile < 0 || s.Tile >= MapBox.width * MapBox.height || s.Hits < 0 || s.Hits > s.Count) ||
@@ -87,7 +102,7 @@ internal sealed partial class OpportunityWorld
                         pair.Value.Element is < 0 or > 7 || pair.Value.Tile < 0 || !(pair.Value.Charge >= 0 && pair.Value.Charge <= 1) ||
                         !(pair.Value.Progress >= 0 && pair.Value.Progress <= 1))
                         throw new System.IO.InvalidDataException("无效遗址");
-            })
+            }, migrations: new ISaveMigration[] { new LocalOwnership() })
         { BeforeActors = true });
         saves.WorldCleared += () => Current = new();
     }

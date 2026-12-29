@@ -1,0 +1,56 @@
+var foe=Visitor("执剑人");
+var blood=Visitor("赤河");Teach(blood);Stage(blood.Base);
+blood.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12};
+await Take("血道 · 滴血重生",()=>Hit(blood,foe.Base,blood.Base.getMaxHealth()*3),57);
+Check(Balance(blood).Returns==1,"未重生");
+Clear();
+var ward=Visitor("葬兵",4);Stage(ward.Base);
+ReadBook(ward,Page(CultivateMethods.DesolateDevouring));Progress(ward,1);
+ward.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Guard=10};
+await Take("煞道 · 葬兵护体",()=>Hit(ward,null,12),46);
+Check(Balance(ward).Guard<10,"未护体");
+Clear();
+var mentor=Visitor("青冥",4);var heir=Visitor("持幡人",2);
+var banner=Banner(heir);Stage(mentor.Base,-1.5f);Stage(heir.Base,1.5f);
+await Take("魂道 · 寄念入幡",()=>{Focus(mentor);Focus(heir);Wear(heir,banner);Tuition(mentor,heir);},46);
+Check(Promise(banner).Uses==1,"未入幡");
+Clear();
+var corpse=House(1);var brood=House(2);var root=House(3);var rejected=House(3);
+root.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{1f,1,1,1,1,1,1,1});
+rejected.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{6f,1,1,1,1,1,1,1});
+foreach(var e in new[]{corpse,brood,root,rejected}){
+ Source(e);Place(e.Base,13);
+}
+Days(6);Step(2);
+foreach(var e in new[]{corpse,brood}){
+ Stage(e.Base,-.44f);
+ await Take(e==corpse?"尸道 · 白骨夜行":"蛊道 · 百蛊出巢",()=>{
+  Focus(e);Complete(e);World.world.units.checkContainer();
+  var partner=Partner(e);Check(partner!=null,"未生");Stage(partner,.55f);
+ },57);
+ if(e==brood){
+  Focus(e);var pet=Partner(e);pet.finishStatusEffect("invincible");pet.setHealth(pet.getMaxHealth());
+  int before=pet.getHealth();Place(e.Base,-2);Place(pet,2);
+  await Take("蛊道 · 同命分伤",()=>Hit(e,foe.Base,20),38);
+  Check(before>pet.getHealth(),"未分伤");
+ }
+ Clear();
+}
+Stage(root.Base);await Take("吞天道 · 纳星补缺",()=>Complete(root),58);Clear();
+Stage(rejected.Base);await Take("吞天道 · 异根反噬",()=>Complete(rejected),42);Clear();
+Check(root.GetElementRoot()[2]==2&&rejected.GetElementRoot()[2]==1&&Balance(rejected).Burden>=14,"吞根与排异");
+var teacher=Visitor("老祖",3);var pupil=Visitor("素衣",2);
+Stage(teacher.Base,-2);Stage(pupil.Base,2);
+await Take("天魔道 · 暗种魔念",()=>Begin(teacher,pupil,1),51);
+await Take("天魔道 · 抽取感悟",()=>{Focus(teacher);Focus(pupil);Progress(pupil,2);},45);
+var rich=Qiyun.Read(teacher,out var top);rich.Value=top;teacher.GetOrAddComponent<Qiyun>()=rich;
+var low=Qiyun.Read(pupil,out _);low.Value=12;pupil.GetOrAddComponent<Qiyun>()=low;
+await Take("劫运道 · 斗转移运",()=>{
+ for(int n=0;n<160&&(float)Read(Link(pupil),"Luck")==0;n++)Fortune.Chance(teacher,FortuneUse.Contest,.5,pupil);
+ Check((float)Read(Link(pupil),"Luck")>0,"未移运");
+},58);
+Focus(pupil);pupil.AddMainCultibookMastery(40);
+await Take("天魔道 · 逆练斩契",()=>Progress(pupil,32),39);
+Check(Link(pupil)==null,"未解契");
+Clear();Config.ui_main_hidden=false;
+return new{records};

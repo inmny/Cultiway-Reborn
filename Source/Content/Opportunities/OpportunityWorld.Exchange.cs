@@ -24,7 +24,10 @@ internal sealed partial class OpportunityWorld
         public float Request, Draw, Given, Returned, Vein, Devices, Storage, Herbs, People;
         public int Touches, Changed, Branches;
         public long Last;
-        internal bool Valid => float.IsFinite(Request + Draw + Given + Returned + Vein + Devices + Storage + Herbs + People)
+        /// <summary>三轮触地的实测格数与成功作用数。洞天沿用当地泉眼，不伪造主图触点。</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int[] Waves;
+        internal bool Valid => (Waves == null || Waves.Length == 6) && float.IsFinite(Request + Draw + Given + Returned + Vein + Devices + Storage + Herbs + People)
             && Request >= 0 && Draw >= 0 && Given >= 0 && Returned >= 0 &&
             Draw <= Request + .001f && Math.Abs(Draw - Given - Returned) < .001f;
     }
@@ -83,6 +86,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>按当地时间顺序交割。一次大步与分段推进使用相同的波次和触点。</summary>
     private void AdvanceExchange(Sign sign, float phase)
     {
+        CheckBody(sign, phase);
         float ready = sign.Timeline[0].Ready;
         while (sign.Step < 5)
         {
@@ -96,43 +100,60 @@ internal sealed partial class OpportunityWorld
                 continue;
             }
             var log = sign.Budget ??= new Exchange();
+            if (k >= 2) ReceiveWave(sign, k - 2);
             if (sign.Source.Space != 0)
             {
                 if (k == 0 && WorldInfluence.Allows(WorldImpact.Energy)) Spring(sign, log);
                 continue;
             }
             if (k == 0) Distribute(sign, log);
-            else Contact(sign, log, k - 2);
+            else
+            {
+                int before = log.Touches, changed = log.Changed;
+                Contact(sign, log, k - 2);
+                log.Waves ??= new int[6];
+                log.Waves[(k - 2) * 2] = log.Touches - before;
+                log.Waves[(k - 2) * 2 + 1] = log.Changed - changed;
+            }
         }
+        if (phase >= 1 && sign.Body != null) ReleaseBody(sign);
     }
 
-    /// <summary>只取当地泉眼，访客需仍在同一处空间和作用范围。没有泉眼的空间拒绝供给。</summary>
-    private static void Spring(Sign sign, Exchange log)
+    /// <summary>泉眼先按原规则供给本人。天然内景只动用本层已有的清灵，按当地小额储量计价。</summary>
+    private void Spring(Sign sign, Exchange log)
     {
         var manager = ModClass.I.SubWorldManager;
         var src = sign.Source;
-        if (!manager.TryGetVisitor(src.Owner, out long id, out long local) || id != src.Space) return;
-        foreach (var space in manager.Worlds)
+        if (!manager.TryGet(src.Space, out var space) || space.Evacuating) return;
+        if (space.Settlement == null)
         {
-            if (space.InstanceId != id || space.Settlement == null || space.CultivateAtSpring == null ||
-                !space.SpawnPoints.TryGet(SubWorldSpawnPointNames.Spring, out int tile) ||
-                !space.TryGetActor(local, out var body)) continue;
-            var start = new Vector2(src.X, src.Y);
-            if ((body.GetComponent<Position>().v2 - start).magnitude > sign.Field.Radius ||
-                ((Vector2)space.GetTileCenter(tile) - start).magnitude > sign.Field.Radius) return;
-            var actor = World.world.units.get(src.Owner);
-            if (actor == null || !actor.isAlive()) return;
-            log.Request = sign.Strength;
-            float paid = space.CultivateAtSpring(actor, Math.Min(log.Request, space.Settlement.SpringWakan));
-            space.Settlement.SpringWakan -= paid;
-            log.Draw = log.Given = log.People = paid;
-            if (paid > 0) log.Last = actor.id;
+            if (space.Layer == null || sign.Settlement == null && src.Level <= 0) return;
+            const float localRate = .0625f;
+            log.Request = 2 * localRate;
+            log.Draw = log.Given = WorldboxGame.I.SpiritVeins.Wonders.Offer(space, log.Request,
+                available => Embody(sign, available, space, localRate));
             return;
         }
+        var start = new Vector2(src.X, src.Y);
+        if (!space.SpawnPoints.TryGet(SubWorldSpawnPointNames.Spring, out int tile) ||
+            ((Vector2)space.GetTileCenter(tile) - start).magnitude > sign.Field.Radius) return;
+        log.Request = sign.Strength;
+        if (space.CultivateAtSpring != null && manager.TryGetVisitor(src.Owner, out long id, out long local) &&
+            id == src.Space && space.TryGetActor(local, out var body) &&
+            (body.GetComponent<Position>().v2 - start).magnitude <= sign.Field.Radius &&
+            World.world.units.get(src.Owner) is { } actor && actor.isAlive())
+        {
+            log.People = space.CultivateAtSpring(actor, Math.Min(log.Request, space.Settlement.SpringWakan));
+            space.Settlement.SpringWakan -= log.People;
+            if (log.People > 0) log.Last = actor.id;
+        }
+        float expense = Embody(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
+        space.Settlement.SpringWakan -= expense;
+        log.Draw = log.Given = log.People + expense;
     }
 
     /// <summary>沿有限落点从当地游离灵气取用。灵脉只提高导通量，不再额外扣一次脉库存。</summary>
-    private static void Distribute(Sign sign, Exchange log)
+    private void Distribute(Sign sign, Exchange log)
     {
         if (!WorldInfluence.Allows(WorldImpact.Energy) || !WorldWakanService.IsInitialized) return;
         var src = sign.Source;
@@ -246,6 +267,8 @@ internal sealed partial class OpportunityWorld
                 left -= amount;
             }
         }
+        // 原有受益者分完以后，只有真正建成的支座才占用待归还的余量。
+        if (sign.Settlement != null || src.Level > 0) left -= Embody(sign, left);
         log.Given = log.Draw - left;
         foreach (var parcel in supply)
         {

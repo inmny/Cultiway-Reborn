@@ -416,3 +416,233 @@ decision 统计当前主修与基础比较的第一轮选择，后续兼修和�
 - audit_population.py 在保存了末档 sample-0 的分组目录核对人口编号。原始 map.wbox 和起档必须在场。该脚本只对起档已有的文明种族核账。
 
 阶段与实机测量口径见[活动执行与城册分页](../../Doc/规划/机缘道统/活动执行与城册分页.md)。
+
+## 清浊分润
+
+在 [develop](../../.agents/skills/develop/SKILL.md) 的独立工作树与私有游戏里运行。以下用 `$DEV_WORKDIR` 代表本次实验目录。两次启动之间须保留同一目录。只装 .NET 10 而已有调试客户端面向 .NET 8 时，可在这组命令所在的终端设置 `export DOTNET_ROLL_FORWARD=Major`。脚本会重建副本中的世界，不能连接玩家进程。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/practice"
+python3 "$tool" start
+for test in practice_origin practice_payments practice_compete practice_crossing practice_custody manual_layers practice_shares
+do
+    python3 "$verify" "$test" "$out" || exit 1
+done
+sample=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["folder"])' "$out/practice_shares.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" practice_readback "$out" --sample "$out/cold"
+```
+
+- [自行入门](omens/practice_origin.script)固定灵根和环境，重复真实行功，未预授功法。检查能产生两版并将护体实际记到人物，截图为 `practice-origin.png`。样本最多 256 人，遇到两版就停，人数不能作为自然分布。
+- [阵眼](omens/practice_payments.script)预置法术、材料和功法，实际制符、加工、布阵、行功，核对部分充能、满阵自留和杂质。[争用](omens/practice_compete.script)让两人兼修同名功法，争用十二份原料，切换到另一版检查失效。
+- [随身加工](omens/practice_shares.script)比较 4096 组数值在单路、四路、八路与池忙时的结果，用工作池实际登记的参与槽位核对调度。对同一个人分开实扣原法与附文法，检查缺篇、满灵、受击、存读和消散。[冷读](omens/practice_readback.script)另起进程加载副本，核对原主、比例和余额。
+- [跨界](omens/practice_crossing.script)创建两位真实访客，预付等量原料。暂停主图，直接推进当地固定时钟，一个四倍、一个暂停。校验主图门口不可支取、两个访客和独立档案用同一算法，存读后正常退出。独立档案部分单独调用换钟与投影，没有模拟整城迁居。
+- [人口](omens/practice_custody.script)将一位已开始加工的修士交给真实城册，按预置日数推进，检查反复查询、存读与接管。另以百万和一亿个编号分别分成 1、10、1000 段，比较 1、4、8 路的受教候选与劳力总量，核对原版实体数量不增长。压力部分是分段名册，未生成一亿个修士。
+
+本阶段在 Linux 独立副本验证。预付 20 份、经过三日、显化后已炼 3 份且仍有 17 份。双界按实际跨过的日历段比较，不能只按末次设置的日长推算。原法、缺篇、附文在相同地格和同一人上分别实扣 40 份，附文把其中 10 份用于护体，受击后余 6，冷读仍为 6。单独运行旧 `practice_carry` 和 `practice_segments` 仍通过自身断言，重新生成人物的实收有波动。软件渲染结果只用于核对玩法，不代表性能验收。交付前导出所需截图和结果，再按开发流程清理独立副本。
+
+## 生死与遗留
+
+按[清浊分润](#清浊分润)准备独立环境和客户端。下列脚本会换图和修改人物，只在独立游戏执行。使用跨步骤保留的实验目录，在下一次启动前复制未决样本。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/remains"
+python3 "$tool" start
+for test in death_origin death_shares death_retreat death_organs death_crossing death_custody death_claims
+do
+    python3 "$verify" "$test" "$out" || exit 1
+done
+sample=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["saved"])' "$out/death_claims.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" death_readback "$out" --sample "$out/cold"
+```
+
+- [入门](omens/death_origin.script)预置灵根、五次击杀经历及附近供给，走实际行功获得首本。找到目标后停止，人物志截图为 `death-origin.png`。该结果用于核对可获得性，不能估计自然普及率。
+- [血道取用](omens/death_shares.script)预置三名可取用的修士，原版确认死亡，核对地表沉积和随身浊气之和、整具取用、真实致命伤、重塑与耗尽。第二击使用无来源伤害，避免原版把友方轻伤切磋改成一点伤害。另验非死亡销毁。
+- [脱险](omens/death_retreat.script)使用真实伤害与地面移动，另给同一人预置已成元婴和十二滴真血，确认元婴接手。[器官](omens/death_organs.script)按妖兽试验清除随机先天体系，正式启灵后预置器官和妖丹。确认吞下的鳞片不会再拆取、不可重领精华、完整取用无额外材料、满仓则交付全部三件原料，以及涅槃与真血不会同时花费。
+- [回生与拆取](omens/death_claims.script)让三人实际阵亡，等待原演员回收后保存。读回后用正式回生术救一人，另外两人到期分别交给整具取用和拆分。重复推进到期队列，数量保持不变。[重启读回](omens/death_readback.script)另读同一个未决存档，不施法，三人均到期。两次运行应保有相同初始余时，第二次多交割一具。
+- [双世界](omens/death_crossing.script)通过两处奇观让击杀者与目标入界，原版身份仍在主图，按当地死亡交接入口确认战果。主图入口不变。预置四倍与暂停，直接推进两个本地时钟，检查随身提纯、保存与归还。
+- [托管与并行](omens/death_custody.script)预置一位已学功法的真实居民。离场后按日历提纯，在名册致命伤时重塑并保存读回，交还同一编号。另用 4096 组余额比较单路、四路、八路。以一亿登记编号分别拆成 1、10、1000 段，每次从一段选 1000 人，在固定地点执行同一伤亡并重复投递，均只沉积 100000 份浊气。测试不生成一亿名活动人物，也不测自然长跑的帧率。
+
+检查完成后按开发约定保存结果、截图并清理本任务的游戏副本。
+
+## 寄托与根基
+
+按[清浊分润](#清浊分润)准备独立游戏。脚本换图并预置书版、师徒、神识和法器，供养、亲授、攻防、部署与存读使用正式入口。[共用场景](omens/pledge.inc)让传授者只掌握护身罡，便于对照。以下命令在同一临时工作目录执行。
+
+```bash
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/pledges"
+python3 "$tool" start
+for test in pledge_offer pledge_field pledge_seal pledge_window pledge_crossing pledge_custody pledge_formation pledge_capture
+do
+    python3 "$verify" "$test" "$out" || break
+done
+python3 "$tool" run Scripts/WorldSaveTests/runtime/verify_formation_sources.script
+sample=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["saved"])' "$out/pledge_capture.json")
+cp -r "$sample" "$out/cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" pledge_readback "$out" --sample "$out/cold"
+```
+
+- [寄念与易主](omens/pledge_offer.script)用幡和剑分别承接同一原术。受击后易主，旧请求作废，受益人取回才能借术。截图 `pledge.png` 记录亲授后的功法页。[幡阵](omens/pledge_field.script)预置首轮维持时刻，核对原启动费、维持费与余招。[护山法印](omens/pledge_seal.script)预置宗门大殿，检查实际供奉、同门无权、离殿失联、归殿履约和原主史册。
+- [回生](omens/pledge_window.script)同场两人进入保护期，存读后救回一人，推进期限后仅余一人交付。[强拘](omens/pledge_capture.script)比较压服失败与成功。先保存，读回借一招，转交弱主后反噬。[冷读](omens/pledge_readback.script)在新进程读回最初两招，查唯一实物、原主与供养。
+- [双界](omens/pledge_crossing.script)在主图受击后携物入界，确认旧的出手不能跟随。两界各由实际敌手开启交锋，借术后直接推进四倍与暂停时钟，存读后返回。原主留在外界不再支付。
+- [托管](omens/pledge_custody.script)预置尚需两日定神的佩剑弟子，入城册、重复查看、存读再显化。4096 份混合余额比较单路、四路、八路和倒序池忙回退。另以一亿登记编号分成 1、10、1000 段，每次实际取末尾同一千人，逐个核对永久编号，再重投同一伤亡核对沉积及在场人数。此项不等于一亿现场生灵的性能测试。
+- [形成](omens/pledge_formation.script)预置不同实修输入与九转层数，逐层调用真气和仙基组合，再核对金丹、元婴和元神继承。未炼原料作空白对照。[来源检查](../WorldSaveTests/runtime/verify_formation_sources.script)另查全部形成原子的实际效果来源、同族合并和代表术。
+
+导出所需结果后按开发约定清理游戏副本。
+
+## 生灵暗传与道统
+
+与[寄托与根基](#寄托与根基)共用独立环境和控制客户端。脚本会换图和存读，只对游戏副本执行。跨调用目录保存结果，重启前把暗约刚成立的样本复制出来。
+
+```bash
+set -e
+tool=.agents/skills/develop/scripts/dev.py
+verify=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/lineage"
+python3 "$tool" start
+for test in lineage_origin lineage_life lineage_worlds lineage_town lineage_turn lineage_seed
+do
+    python3 "$verify" "$test" "$out"
+done
+sample=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["saved"])' "$out/lineage_seed.json")
+cp -r "$sample" "$out/seed-cold"
+python3 "$tool" stop
+python3 "$tool" start
+python3 "$verify" lineage_legacy "$out" --sample "$out/seed-cold"
+for test in lineage_school lineage_gate lineage_years
+do
+    python3 "$verify" "$test" "$out"
+done
+```
+
+- [自然入门](omens/lineage_origin.script)预置地表、灵根和部分人物的杀伐经历，按加速日历走正式首本流程。见齐五本即停止。师父掌握和师徒关系由脚本设置，亲授实际生效后截图 `lineage.png`。这只能证明存在获得路径。
+- [养成与分伤](omens/lineage_life.script)预置书版和供养，实际交割遗躯，检查满槽退回、消化和排异、两种新身份、伤害守恒及读档失主。[双界](omens/lineage_worlds.script)预置同一笔六日工序，师徒先后出入两处天然小世界。直接推进四倍、暂停和恢复常速的时钟，核对余日、同场重连和离场断供。
+- [城册](omens/lineage_town.script)让持有真实未出巢幼体的授业人退场，核对同一编号的余日、批量、活约和重新激活。共用[人口与线程对照](omens/refinement.inc)复核 4096 份混合输入的单路、四路、八路、倒序和池忙回退。另将一亿编号分成不同段数，逐人核对选中伤亡编号并确认同一批不会重复结算。这项不创建一亿名现场角色。
+- [亲授与改版](omens/lineage_seed.script)在已经实际授业的世界预设正式机会的改判结果，重复调用同一支付回执，检查抄本、差额、无灵拒绝、逆练、保留明篇和原主死亡。[真实争夺](omens/lineage_turn.script)只设置初始余额和原始概率，按原有气运抽样直到实际改变结果，检查双方序号及代付款。[重启读档](omens/lineage_legacy.script)要求已抽取的感悟只出现一份。
+- [宗门收支](omens/lineage_school.script)明确推进供养月和待查期限，核对已出资的悬赏、到场结案、拒绝重复支付、读档过期及断供。[遗府与换代](omens/lineage_gate.script)预置墓主寿限和遗府成熟度，人物真实入府后协商，手动触发封门结算，再分别执行掌门退出和宗门移除，检查旧盟与旧令失效。
+- [同档演化](omens/lineage_years.script)在一城十五人、已有主典和一份师徒约的起点存档。两个分组读取同一份样本并复设随机种子。只更换周边初始浊气，每天 0.1 秒，四十倍速各运行 1080 游戏秒，约三十年。记录本版习得和主修人数、受业记录、仍有师父和师祖的在场人数、未解约数、史册、供养和污染。人数只统计当时在场者，跨两级师承不保证所传为同一版。该实验可观察传播与退出，不代表多代平衡或性能验收。
+
+回收前导出实测结果、截图与构建记录。日常补测只重跑受影响的用例。
+
+## 八派破境
+
+沿用下节四系的独立实机入口 `python3 Scripts/Experiments/omens/verify.py 场景 输出目录`。每一场只进入当前工作树的游戏副本。用[试演布置](omens/rites_stage.inc)预置前境、书版和资源，魂道需正式亲授寄念，尸道和蛊道须在真实死亡结算中取得一批原料。
+
+| 场景 | 布置和结果 |
+| --- | --- |
+| [rites_matrix](omens/rites_matrix.script) | 依次运行八派四境。逐行核对登记的修法、实际等级、主件与分支数量，上一场撤离后再开下一场。化神用提交样例 |
+| [rites_wind](omens/rites_wind.script) | 关闭突破显示，预置元婴九重、定身、生命加成、补血和补灵，分组走煞风劫。保留实际结果、受理修法与落地记录 |
+| [rites_echo 和 rites_gift](omens/rites_echo.script) | 两名预置元婴九重的修士各渡一次完整煞风劫，分别在起劫前、风停后接受一次亲授。记录当时正在运转的寄念数和实际出现的流派 |
+| [rites_lure](omens/rites_lure.script) | 镜前安排普通人和守卫，检查实际受理的行走者编号及后续移动距离 |
+| [rites_field](omens/rites_field.script) | 两批各四个场地，在成形中途存读。拆莲台、倒幡、掘穴、断粮补给、领取残锋、核对灵气回流、碎镜和改接星桩 |
+| [rites_edges](omens/rites_edges.script) | 同一星盘换水岸，比较落点。同场核对无原料、佩器与剑意、只许印记。剑意样例只取受理时的修法和器物资料 |
+| [rites_rooms](omens/rites_rooms.script) | 真实访客进入两座奇观，分别暂停与四倍速。核对未领走的灵气、诱影、镜壁、拆除和恢复 |
+| [rites_roll](omens/rites_roll.script) | 让冢前居民入册再交还原人。验证同一份矿料不能多领，沿用 [refinement](omens/refinement.inc) 的串并行和分组人口验证 |
+| [rites_0 到 rites_7](omens/rites_reel.script) | 依次为血、魂、尸、蛊、煞、吞天、天魔、劫运。每次从同一草地起档依次拍四境，中心 (70.5, 74.65)，缩放 6.28，按世界时钟取 12 秒。约 0.55 秒尝试晋升。元婴段约 6.35 秒安排破坏或来人。前三境自然晋升，化神只取晋升后的提交样例。单独补拍煞道拾取用 rites_pick |
+
+每个录制任务在本次输出位置写入 `rites-序号.json` 和原始画面。按每条的 `take` 找到 `record.json`，按 `frameTimes - startWorld` 同步不同流派。检查 `path`、`first`、`peak` 和 `drift`，避免将未受理、未落地或机位偏移的片段当作有效对照。摄制时给主角定身，来人只暂停自主选择，仍可正常接触实物。脚本不会直接创建场地、替角色取走残锋或直接配对新生的同伴。
+
+## 四系破境
+
+独立游戏启动后用 `python3 Scripts/Experiments/omens/verify.py 场景 输出目录`。各场从新世界起步，选「自然」并预置地表、前境、练习与资源。主图定步只推进场地时钟。洞天调用当地完整模拟。录像的原帧在独立环境的输出目录，收尾前导出。
+
+| 场景 | 观察结果 |
+| --- | --- |
+| [rise_matrix](omens/rise_matrix.script) | 仙、魔法、骑士、妖修依次走 4、9、9、4 次，逐项核对目标等级、独立异象、扣款、实物和最后撤场。每次先收完上一场。化神、妖丹、化形在这里用提交样例 |
+| [rise_trials](omens/rise_trials.script) | 另开实机挑战，预备元婴九重、炼尽血脉的妖躯和已有妖丹的妖兽。预置定身、生命、资源和补血，裂丹可重新准备。煞风和两场雷劫自行结算，留存每次尝试、实际波数和落地结果 |
+| [rise_field](omens/rise_field.script) | 四个支点同档重读，采矿、穿门、重建出口、破盾和收养。场地散后再次重读，确认幼兽仍活着 |
+| [storm_start](omens/storm_start.script) | 在独立副本以空输出目录准备一份 224 人升境前存档。保存该目录下的 crowd 与 storm_start.json。前后版本的下列同档试验各用独立输出目录，并传入 `--sample 起档目录` |
+| [storm_measure](omens/storm_measure.script)、[storm_film](omens/storm_film.script) | 先不录像量八人与全员的近景、地图。再重读同档固定机位，脚本授予境界并重放升境提交，不跑 224 场风劫。每步 0.05 秒，原帧在各自 take 目录。换版本时带上相同的试验脚本，使用 [storm_compare.py](omens/storm_compare.py) 加两个输出目录对比帧间隔、人物和地点画层、实际地块交割 |
+| [storm_switch](omens/storm_switch.script)、[storm_history](omens/storm_history.script)、`storm_silent` | 同一起档对照显示开关、换镜与后台记账。后两项各分七批提交，按游戏日历走 1200 个月的气运和灵物月结，五次存读，记录峰值、归还、库存、主档字节数和人口，不快进原版生育与地貌 |
+| [storm_spaces](omens/storm_spaces.script)、[storm_legacy](omens/storm_legacy.script) | 单独准备两座内景、主图和一座城的试验，不需要外部起档。前者同刻争第 32 个名额，切焦点、暂停与重读。后者逐月核对退潮后镇潮石堤、奠基者、出料城与界石期限 |
+| [ascent_trial](omens/ascent_trial.script) | 预置元婴九重、再生体质、河床、灵气、天运、真实城仓和岸边两人，保存起档，再调用自然冲关。供以下同档试验使用，须在同一轮游戏里先运行它 |
+| [ascent_film](omens/ascent_film.script)、`ascent_hand`、`ascent_eye`、`ascent_map`、`ascent_quiet` | 分别录连续化神、拆左掌、破眉、远观和撤去天象积蓄。每次重读起档，同机位中心 (68.35, 74.7)，近景 8.65、远景 52。第一卷在 take，暂停换卷的续段在 extra，按实际世界时间接回。冲关和复试时补灵气，低血线保护次数见 healed。突破后 10.5 秒起一天从 5 秒调到 0.1 秒。实物受地貌变化约束，先查三印是否实在生成及 breakAt，不能把未落地的录次当成已拆印 |
+| [ascent_save](omens/ascent_save.script) | 在劫中、落掌前、首格筑完、退潮及采收后读档。施工段单独步进异象以隔离城仓开销，采收段单独推进滋养和寻宝 |
+| [ascent_supply](omens/ascent_supply.script)、[ascent_weather](omens/ascent_weather.script) | 前者用同档化神提交样本撤去供给、天气、改地许可或石料，后者把实际发起的天气调到中段，比较一月实扣 |
+| [ascent_inner](omens/ascent_inner.script)、[ascent_roll](omens/ascent_roll.script) | 独立生成试验世界。两界分别进阶、破印、暂停与重读。另把领工人交还城册，再让原人回岸，核对工时、城仓和分段人口 |
+| [rise_rooms](omens/rise_rooms.script) | 两座内景一快一停，兼修者按本次体系进阶。再生成剑碑与灵巢。读档核对四个支点，在当地过门、查破墙前后步数和巢散后幼兽 |
+| [rise_motion](omens/rise_motion.script) | 界桩前结契上鞍，随后下鞍施法和取消。核对行动期间不穿门，收势后放行。改为仅印记，旧物退场，新升境不建造 |
+| [rise_roll](omens/rise_roll.script) | 城册收回入门格的居民，交还原身份后过门，再站回原格。对照 4096 份修行输入和一亿个分段人口编号，沿用 [ford_roll](omens/ford_roll.script) 的并行与嵌套验证 |
+| [rise_reel](omens/rise_reel.script)、`rise_xian`、`rise_magic`、`rise_knight`、`rise_yao` | 首项录四系交互，后四项逐境录制。每组复用同一草地起档，固定中心 (70.5, 74.9)、缩放 5.95，每游戏秒取 20 帧。高境提交样例同上。来人站位、拆墙、拆桩由脚本安排，结果读真实场地 |
+
+## 血莲渡口
+
+在独立游戏内运行 `python3 Scripts/Experiments/omens/verify.py ford "$DEV_WORKDIR/ink"`。替换 `ford` 可分别执行下表场景。[共同准备](omens/ford_stage.inc)布置三格浅滩、野岸、可用灵气和血道功法。预置筑基，补足灵气后请求自然结丹。脚本不生成桥面、莲台、蜉蝣或莲实。
+
+| 场景 | 经过和核对项 |
+|---|---|
+| [ford](omens/ford.script) | 关闭突破显示，蜉蝣在桥上时存读。核对三格通行面、原使者、行人上岸、存活的幼苗和浅水复原。读取后重新发出步行请求 |
+| [ford_worlds](omens/ford_worlds.script) | 两个洞天实际入界后结丹，脚本分别步进四倍速和暂停的当地时钟。主图单独开渡，第一格改高地、第二格剥叶。退出后只恢复第二格 |
+| [ford_roll](omens/ford_roll.script) | 在岸边将仙修收入城册，确认蜉蝣仍能播种。交还原修士后在渡口仍存续时跑修行工作池和分段人口对照，检查灵植、库存和撤离 |
+| [ford_take](omens/ford_take.script) | 另一位仙修守在东岸，只得到一份莲实，原地无苗 |
+| [ford_retreat](omens/ford_retreat.script) | 行人走到桥中，脚本拆台并让行人停步，离开后才撤桥 |
+| [ford_drop](omens/ford_drop.script) | 脚本让蜉蝣死亡。读档后同一批次只有一份可采实物 |
+| [ford_wind](omens/ford_wind.script) | 预置元婴九重、额外生命和渡劫补血。关突破显示，核对正式煞风劫、化神、立台、播种与退出 |
+| [ford_reel](omens/ford_reel.script) | 同一存档三次读入，固定镜头与游戏时间，依次放行、首叶拆台、修士截种。输出目录内 `crossings.json` 记录时间、实物编号、经过的格子与镜头偏差。原帧依各目录 `record.json` 的世界时间对齐 |
+
+共用 `moving_batch`、`ink_stress` 核对串并行绘制、近远切换和同屏限额，`lineage_town` 核对真实人物入册、读档、返回、相同修行输入和一亿分段编号。世界交割只在主线程推进。分段样本不代表同屏活跃人口，软件渲染帧数不作性能依据。
+
+### 洞天渡口
+
+用上节相同命令替换场景名。[取景准备](omens/ford_room.inc)选两座正式天然奇观，在当地布置同宽的浅滩、灵气和访客开场位置。每次按指定时速积累并执行完整的本地逻辑步，步间暂停，避免洞天在主图暂停时自行多走。脚本定站位与请求，建筑、运种者、灵莲、材料与寻路由游戏结算。
+
+| 入口 | 核对结果 |
+|---|---|
+| [ford_inner](omens/ford_inner.script) | 主图与两界同场自然结丹。四倍速和暂停互不串物。蜉蝣在途存读，切到另一界拆台同址重建，确认旧责任只收回原物 |
+| [ford_claim](omens/ford_claim.script) | 同格截种与成熟采集的身份、原批次和数量，未熟和重复派发均不得领取。空间销毁后核对访客及物品的归还 |
+| [ford_safety](omens/ford_safety.script) | 一次自然进阶加一份脚本构造的竞争计划。查同一段水的排他占用、支付、铺叶途中和有人占桥时存读、花谢、第一版资料转换样例、选岸串行与四路八路及池忙回退 |
+| [ford_spring](omens/ford_spring.script) | 预置宗门、泉水储备与弟子站位，保留云台模板的原生泉谷，核对正式入境、泉眼保护、五格通路与本地出资 |
+| [ford_leave](omens/ford_leave.script) | 预置门旁浅滩，原主立台后走正式出界流程。镜头在主图，留在当地的蜉蝣仍应完成送种 |
+| [ford_funds](omens/ford_funds.script) | 两界都无战斗余灵。一界只有原奇观库存，另一界库存也为空。检查实际扣款、拒绝生成、入口灵气不动和进行中销毁 |
+| [ford_inner_reel](omens/ford_inner_reel.script) | 同一存档录四局，每局十七个当地秒。游戏画面按每秒二十四个当地逻辑步对齐，主图时间仅作记录标尺。原帧旁的 `record.json` 与输出目录 `terraces.json` 分别记时点和结果 |
+
+## 修法显象
+
+沿用[清浊分润](#清浊分润)的独立游戏环境。以下各场会重新生成世界，录制时保留当前环境的输出目录，回收前将成片与事件记录移到环境外。
+
+```bash
+for test in ink_stress lineage_worlds lineage_town ink_reel ink_escape
+do
+    python3 Scripts/Experiments/omens/verify.py "$test" "$DEV_WORKDIR/ink" || break
+done
+```
+
+- [同场取景](omens/ink_stress.script)让 32 人支取同一份额，冻结时间切换远近、移出镜头再移回。工作池输出与串行逐笔比较。另在一格内让 72 人依次付款，检查限额、真实支出与退场。
+- [双界](omens/lineage_worlds.script)在两处当地时钟上切镜头核对画层归属，返回主图与读档均不留残影。[城册](omens/lineage_town.script)核对托管、恢复和分段伤亡都没有额外画稿。
+- [八派试演](omens/ink_reel.script)预置站位、书版和储备。暂停自由行动，每录一帧推进三十分之一游戏秒，跳过养成等待。每段的目录见输出清单，按每秒 30 帧播放原帧可还原游戏时间。核对同目录 record.json 里的事件、双方身份和触发帧。
+- [形体动作对照](omens/moving_forms.script)用同一地块和相机录八位人物，每人 120 帧，每秒 30 帧。第 30 帧施加致命伤或调用正式行功画面，血道核对真血扣除与重塑次数。对照两个版本时核对每段的世界时间、相机、实际体系、境界和修法。不同世界里人物编号和待机相位可以不同。
+- [同场转向](omens/moving_batch.script)复用[同一组人物](omens/motion_cast.inc)，在起势、换向与收势期间逐笔比较工作池与串行结果。再用 `ink_stress` 检查远近和重叠，用 `lineage_worlds` 检查化神访客暂停、推进和隔界发力，用 `lineage_town` 检查回册期间与归还后的动作。
+- [动静衔接](omens/action_flow.script)沿用同一取景，运行 `python3 Scripts/Experiments/omens/verify.py action_flow "$DEV_WORKDIR/ink"`。前两段预置走位，第二、三段按整身动作排演对练，不结算攻击。第四、五段正式学习和施法，一段核对悬剑释放，另一段在蓄势中取消。末段由元婴授予化神，保留异象收尾。结果中的 `tally` 指向各帧站位、起势、发力和破境记录。用 `moving_batch` 核对普通攻击收势，用 `lineage_worlds` 同时检查本地对练和突破剩余时间。
+- [血遁](omens/ink_escape.script)单独开图，让世界正常运行，以真实受伤推动后撤。核对余量、实际移动与画面，按记录中的游戏时间回放。
+
+### 人物常驻样片
+
+在同一独立环境运行 `python3 Scripts/Experiments/omens/verify.py presence "$DEV_WORKDIR/ink"`。脚本预置站位、书版、血量储备和剑道仙基，寄念由亲授取得。近景依次看静立和脚本触发的行功，最后用真实伤害触发血莲，放开暂停让人物按指定目的地行走。前面各段按每秒 30 帧推进游戏时间，行走段按每帧的当地时间回放。脚本会临时隐藏界面，导出后恢复。
+
+复用 `ink_stress` 对照常驻笔画和短时余势，分别核对远近、回镜、密集上限及工作池与串行输出。用 `lineage_worlds` 检查两个场地的常驻轨迹和归属，用 `lineage_town` 检查人物退场和城册伤亡。
+
+### 四系境界同机位对照
+
+独立环境运行 `python3 Scripts/Experiments/omens/verify.py realm_grid "$DEV_WORKDIR/ink"`。脚本在开录前选一次空场，按游戏的境界授予入口准备人物，妖修另做启灵、淬血和凝丹准备。屏蔽原版界面和临时突破动画，保留常驻气象。每段 108 帧，每帧推进三十分之一游戏秒，第 36 帧触发行功画面。每次渲染记录机位和缩放偏差，核对每位人物实际显示的体系、等级和工作池笔画。
+
+前六段分别展示仙道五境、魔法前后五级、骑士前后五级、妖修五境。后五段从左至右固定为仙道、魔法、骑士、妖修，魔法与骑士取第 1、3、5、8、10 级与其余两系并排观察，仅为外观对照，不表示战力相等。各段输出与相机记录见 realm_grid.json。回收独立环境前另存录像及记录。
+
+### 八派五境同机位对照
+
+沿用四系的独立环境，分别运行 `path_costume`、`ink_stress`、`lineage_worlds`、`lineage_town` 和 `path_grid`。例如 `python3 Scripts/Experiments/omens/verify.py path_grid "$DEV_WORKDIR/ink"`。
+
+- [随身变化](omens/path_costume.script)让同一名寄念持有人转修收煞，实际受伤借完一招，再检查改练、残篇、收藏和辅修。密集场景混排八派，双界与城册另查暗传主形的归属和归还。
+- [八派试演](omens/path_grid.script)与[四系试演](omens/realm_grid.script)共用[取景和逐笔对照](omens/ink_grid.inc)。按游戏入口授予境界，预置功法与掌握度，魂道由亲授取得实际器中寄念。前八段从炼气至化神，后十段将同一批人按境界重排，每境两组。脚本只调用行功画面，录制不代表自然成长。每段 108 帧，按每秒 30 帧播放，机位、体系、等级和实际主形记录在 path_grid.json。

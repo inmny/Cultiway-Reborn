@@ -146,6 +146,8 @@ public static class ActorExtendTools
         }
 
         ref var stateRef = ref ae.GetComponent<ActorCultibookState>();
+        if (stateRef.MainCultibookId != null && stateRef.MainCultibookId != cultibook.id &&
+            !ModClass.I.WorldSaves.Restoring) OpportunityWorld.Current.EndLink(ae.Base.id);
         stateRef.MainCultibookId = cultibook.id;
         stateRef.MainMastery = 0;
         stateRef.AccumulatedTime = 0;
@@ -227,6 +229,7 @@ public static class ActorExtendTools
         }
 
         // 设置新主修功法
+        if (stateRef.MainCultibookId != newCultibook.id) OpportunityWorld.Current.EndLink(ae.Base.id);
         stateRef.MainCultibookId = newCultibook.id;
         // 如果有了解程度，部分转化为主修掌握程度
         var knownMastery = ae.GetMaster(newCultibook);
@@ -401,6 +404,7 @@ public static class ActorExtendTools
             affinity = ElementRootAffinityResolver.Resolve(ae.GetElementRoot(), cultibook).Combined;
         }
         score += affinity * 10f;
+        score += OpportunityWorld.Current.SchoolWeight(ae, cultibook);
         if (survey != null) score += survey.Fit(cultibook) * (survey.Outlook.Reconsider ? 22f : 10f);
         if (ae.HasCultisys<Xian>())
         {

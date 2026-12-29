@@ -43,7 +43,7 @@ internal sealed class BreakthroughVisualManager : ICanInit, ICanReload
         return definition?.Duration ?? 2.3f + CultivationVisualProfile.Tier(system, level) * .34f;
     }
 
-    /// <summary>只在仙道上使用现有的四段专属演出配置。</summary>
+    /// <summary>只在仙道上使用现有的逐境短印配置。</summary>
     internal BreakthroughVisualDefinition GetXianDefinition(BaseCultisysAsset system, int toLevel) =>
         system == Cultisyses.Xian && toLevel >= 0 && toLevel <= byte.MaxValue &&
         _definitions.TryGetValue((byte)toLevel, out var def) ? def : null;
@@ -80,95 +80,17 @@ internal sealed class BreakthroughVisualManager : ICanInit, ICanReload
         }
     }
 
-    private static BreakthroughVisualDefinition BuildDefinition(BreakthroughVisualEntryDto entry)
-    {
-        return new BreakthroughVisualDefinition(
-            id: entry.id ?? string.Empty,
-            fromLevel: (byte)Mathf.Clamp(entry.from, 0, byte.MaxValue),
-            toLevel: (byte)Mathf.Clamp(entry.to, 0, byte.MaxValue),
-            duration: Mathf.Max(entry.duration, 0.5f),
-            baseParticleCount: Mathf.Max(entry.base_particle, 1),
-            radius: Mathf.Max(entry.radius, 0.1f),
-            heightOffset: Mathf.Clamp(entry.height_offset, -2f, 2f),
-            primary: ParseColor(entry.primary_color, RealmColors.QiRefining),
-            secondary: ParseColor(entry.secondary_color, RealmColors.Foundation),
-            shockwave: entry.shockwave,
-            useCloud: entry.cloud,
-            lightningChance: Mathf.Clamp01(entry.lightning_chance),
-            useFunnel: entry.funnel,
-            extraIntensity: Mathf.Max(entry.extra_intensity, 0f)
-        );
-    }
+    /// <summary>配置只描述随身短印的时长、大小和色彩。云雷由真实天气负责。</summary>
+    private static BreakthroughVisualDefinition BuildDefinition(BreakthroughVisualEntryDto entry) =>
+        new((byte)Mathf.Clamp(entry.to, 0, byte.MaxValue), Mathf.Max(.5f, entry.duration),
+            Mathf.Clamp(entry.radius, .1f, 8f), ParseColor(entry.primary_color, RealmColors.QiRefining),
+            ParseColor(entry.secondary_color, RealmColors.Foundation));
 
     private void LoadFallbackDefinitions()
     {
-        // 练气→筑基
-        _definitions[1] = new BreakthroughVisualDefinition(
-            "qi_to_foundation",
-            0,
-            1,
-            4f,
-            28,
-            0.9f,
-            0.2f,
-            new Color(.77f, 1f, .95f, 1f),
-            new Color(.46f, .81f, .91f, 1f),
-            shockwave: false,
-            useCloud: false,
-            lightningChance: 0f,
-            useFunnel: true,
-            extraIntensity: 0.4f);
-
-        // 筑基→金丹
-        _definitions[2] = new BreakthroughVisualDefinition(
-            "foundation_to_jindan",
-            1,
-            2,
-            5f,
-            32,
-            1.1f,
-            0.8f,
-            new Color(0.75f, 0.91f, 1f, 1f),
-            new Color(1f, 0.84f, 0f, 1f),
-            shockwave: false,
-            useCloud: true,
-            lightningChance: 0.1f,
-            useFunnel: true,
-            extraIntensity: 0.6f);
-
-        // 金丹→元婴
-        _definitions[3] = new BreakthroughVisualDefinition(
-            "jindan_to_yuanying",
-            2,
-            3,
-            6f,
-            36,
-            1.3f,
-            0.4f,
-            new Color(1f, 0.84f, 0f, 1f),
-            new Color(.72f, .60f, 1f, 1f),
-            shockwave: true,
-            useCloud: true,
-            lightningChance: 0.35f,
-            useFunnel: false,
-            extraIntensity: 0.9f);
-
-        // 元婴→化神
-        _definitions[4] = new BreakthroughVisualDefinition(
-            "yuanying_to_huashen",
-            3,
-            4,
-            7f,
-            42,
-            1.5f,
-            0.6f,
-            new Color(.67f, .92f, .86f, 1f),
-            new Color(.70f, .58f, .89f, 1f),
-            shockwave: true,
-            useCloud: true,
-            lightningChance: 0.15f,
-            useFunnel: true,
-            extraIntensity: 1.1f);
+        for (byte i = 1; i <= 4; i++)
+            _definitions[i] = new BreakthroughVisualDefinition(i, 3 + i, 2.8f + i * .8f,
+                RealmColors.QiRefining, RealmColors.Foundation);
     }
 
     private static Color ParseColor(string value, Color fallback)
@@ -189,96 +111,18 @@ internal sealed class BreakthroughVisualManager : ICanInit, ICanReload
 
     private sealed class BreakthroughVisualEntryDto
     {
-        [JsonProperty("id")]
-        public string id { get; set; }
-
-        [JsonProperty("from")]
-        public int from { get; set; }
-
-        [JsonProperty("to")]
         public int to { get; set; }
-
-        [JsonProperty("duration")]
         public float duration { get; set; } = 4f;
-
-        [JsonProperty("base_particle")]
-        public int base_particle { get; set; } = 16;
-
-        [JsonProperty("radius")]
-        public float radius { get; set; } = 1f;
-
-        [JsonProperty("height_offset")]
-        public float height_offset { get; set; } = 0.3f;
-
-        [JsonProperty("primary_color")]
+        public float radius { get; set; } = 4f;
         public string primary_color { get; set; }
-
-        [JsonProperty("secondary_color")]
         public string secondary_color { get; set; }
-
-        [JsonProperty("shockwave")]
-        public bool shockwave { get; set; }
-
-        [JsonProperty("cloud")]
-        public bool cloud { get; set; }
-
-        [JsonProperty("lightning_chance")]
-        public float lightning_chance { get; set; } = 0f;
-
-        [JsonProperty("funnel")]
-        public bool funnel { get; set; }
-
-        [JsonProperty("extra_intensity")]
-        public float extra_intensity { get; set; } = 0f;
     }
 }
 
-internal sealed class BreakthroughVisualDefinition
+/// <summary>人物短印的配色、大小与当地持续时间。</summary>
+internal sealed class BreakthroughVisualDefinition(byte level, float duration, float radius, Color primary, Color secondary)
 {
-    public BreakthroughVisualDefinition(
-        string id,
-        byte fromLevel,
-        byte toLevel,
-        float duration,
-        int baseParticleCount,
-        float radius,
-        float heightOffset,
-        Color primary,
-        Color secondary,
-        bool shockwave,
-        bool useCloud,
-        float lightningChance,
-        bool useFunnel,
-        float extraIntensity)
-    {
-        Id = id;
-        FromLevel = fromLevel;
-        ToLevel = toLevel;
-        Duration = duration;
-        BaseParticleCount = baseParticleCount;
-        Radius = radius;
-        HeightOffset = heightOffset;
-        PrimaryColor = primary;
-        SecondaryColor = secondary;
-        Shockwave = shockwave;
-        UseCloud = useCloud;
-        LightningChance = lightningChance;
-        UseFunnel = useFunnel;
-        ExtraIntensity = extraIntensity;
-    }
-
-    public string Id { get; }
-    public byte FromLevel { get; }
-    public byte ToLevel { get; }
-    public float Duration { get; }
-    public int BaseParticleCount { get; }
-    public float Radius { get; }
-    public float HeightOffset { get; }
-    public Color PrimaryColor { get; }
-    public Color SecondaryColor { get; }
-    public bool Shockwave { get; }
-    public bool UseCloud { get; }
-    public float LightningChance { get; }
-    public bool UseFunnel { get; }
-    public float ExtraIntensity { get; }
+    internal readonly byte ToLevel = level;
+    internal readonly float Duration = duration, Radius = radius;
+    internal readonly Color PrimaryColor = primary, SecondaryColor = secondary;
 }

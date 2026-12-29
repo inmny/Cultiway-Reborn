@@ -49,7 +49,7 @@ internal sealed partial class SubWorldSimulation
             foreach (var pair in target.Resources)
             {
                 var item = pair.Value;
-                if (item.Depleted || target.Tasks.GetClaimOwner(pair.Key) != 0) continue;
+                if (!item.AvailableAt(target.Clock.LocalTime) || target.Tasks.GetClaimOwner(pair.Key) != 0) continue;
                 var form = new NaturalForm(item.Form);
                 int demand = form.Valid && (form.Ore ? ore : plant) ? 100 : 0;
                 int worth = 60 + demand + (item.RelicNode > 0 ? 32 : 0) + (form.Valid ? form.Count * 8 : 0);

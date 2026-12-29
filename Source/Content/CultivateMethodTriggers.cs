@@ -18,7 +18,6 @@ public static class CultivateMethodTriggers
     public static void Init()
     {
         ActorExtend.RegisterActionOnDamageResolved(OnDamageResolved);
-        ActorExtend.RegisterActionOnKill(OnKill);
     }
 
     /// <summary>直接结算同步天雷触发，并把涉及两个角色的战斗伤害发布到主逻辑线程。</summary>
@@ -64,10 +63,9 @@ public static class CultivateMethodTriggers
     }
 
     /// <summary>以击杀发生时的不可变数据直接结算击杀修炼。</summary>
-    private static void OnKill(ActorExtend killer, Actor victim, Kingdom _)
+    internal static void OnKill(ActorExtend killer, Actor victim, Vector2Int position)
     {
-        if (killer?.Base == null || victim == null || killer.Base == victim || victim.current_tile == null) return;
-        Vector2Int position = victim.current_tile.pos;
+        if (killer?.Base == null || victim == null || killer.Base == victim) return;
         float victimPower = victim.TryGetExtend(out ActorExtend victimExtend)
             ? victimExtend.GetPowerLevel()
             : 0f;

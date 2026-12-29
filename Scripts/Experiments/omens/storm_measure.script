@@ -1,0 +1,55 @@
+// 不开启录像。在相同相位重复同一帧，单独量突破画层与地点画稿，另取连续若干帧的实际帧间隔。
+var results=new List<object>();
+var brush=T("Visuals.OmenDrawing").GetMethod("DrawSigns",F);
+var types=brush.GetParameters();
+object NewLayer(int k,params object[] args)=>Activator.CreateInstance(types[k].ParameterType,F,null,args,null);
+var floor=NewLayer(0,1,false,true);var air=NewLayer(1,-1,false,false);var light=NewLayer(2);
+var lights=(IList)Read(light,"lights");
+var reset=floor.GetType().GetMethod("Begin",F);
+var systems=Cultiway.ModClass.I.GeneralRenderSystems;
+var monitoring=systems.MonitorPerf;
+systems.SetMonitorPerf(true);
+try{
+var meter=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread");
+long Bytes()=>meter==null?-1:(long)meter.Invoke(null,null);
+var timer=new System.Diagnostics.Stopwatch();
+double Millis()=>timer.ElapsedTicks*1000d/System.Diagnostics.Stopwatch.Frequency;
+object Report(List<double> values){
+ var a=values.OrderBy(v=>v).ToArray();
+ return new{n=a.Length,median=a[a.Length/2],p95=a[(int)(a.Length*.95)],max=a.Last()};
+}
+foreach(int count in new[]{8,224}){
+ await Restart(17);
+ if(count==8){
+  // 小批对照也放进近景。保持角色编号、原站位和提交顺序不变。
+  people=people.Skip(32).Take(8).Concat(people.Take(32)).Concat(people.Skip(40)).ToList();
+ }
+ EnterAll(count);
+ for(int k=0;k<64;k++){Advance();await Frames();}
+ var ledger=CaptureLedger();
+ foreach(float size in new[]{17f,106f}){
+  FrameAt(pivot,size);await Frames(16);
+  int active=people.Count(x=>x.E.HasComponent<CultivationBreakthroughState>());
+  int visible=people.Count(x=>x.Base.is_visible);
+  var args=new object[]{floor,air,light,events,MapBox.isRenderMiniMap()};
+  var cue=new List<double>();var place=new List<double>();var frames=new List<double>();
+  var realm=new List<double>();var alloc=new List<double>();int strokes=0,worldMarks=0;
+  for(int k=0;k<84;k++){
+   reset.Invoke(floor,null);reset.Invoke(air,null);lights.Clear();
+   long startBytes=Bytes();
+
+   timer.Restart();brush.Invoke(null,args);double drawn=Millis();
+   long endBytes=Bytes();
+   if(k>=12){place.Add(drawn);alloc.Add(endBytes-startBytes);}
+   strokes=Marks(layer);worldMarks=Marks(floor)+Marks(air);
+   if(k%10==9)await Frames();
+  }
+  await Frames(6);
+  for(int k=0;k<90;k++){long stamp=burst.Perf.SumTicks,baseline=display.Perf.SumTicks;timer.Restart();await Frames();frames.Add(Millis());cue.Add((burst.Perf.SumTicks-stamp)*1000d/System.Diagnostics.Stopwatch.Frequency);realm.Add((display.Perf.SumTicks-baseline)*1000d/System.Diagnostics.Stopwatch.Frequency);}
+  results.Add(new{count,size,active,visible,strokes,worldMarks,signs=heldSigns.Count,tracked=Tracks().Count,
+    mapMode=MapBox.isRenderMiniMap(),camera.orthographicSize,device=SystemInfo.graphicsDeviceName,cues=Report(cue),locations=Report(place),interval=Report(frames),allocationCounter=meter!=null,allocated=Report(alloc),realm=Report(realm),ledger});
+ }
+}
+Config.ui_main_hidden=false;
+return results;
+}finally{systems.SetMonitorPerf(monitoring);}

@@ -1,0 +1,25 @@
+// 同一预置配方，以灵气预付一招，实际布阵，推进到第一次维持。
+var tutor=Human(ground,4,"归山");
+var pupil=Human(ground,2,"守关");
+Focus(tutor);Focus(pupil);
+var banner=Banner(pupil);Wear(pupil,banner);
+Tuition(tutor,pupil);
+var life=typeof(ArtifactLoadoutPlanner).Assembly.GetType("Cultiway.Content.Artifacts.ArtifactAbilityLifecycle");
+void Sync()=>life.GetMethod("Synchronize",F).Invoke(null,new object[]{banner});
+Sync();
+var entry=banner.GetComponent<ArtifactAbilitySet>().abilities.Single(x=>x.ability_id==ArtifactAbilities.MyriadSoulBannerArray.id);
+var handles=new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(pupil,handles);
+var use=handles.Single(v=>v.Source==banner&&v.EntryId==entry.instance_id);
+pupil.Base.attack_timer=0;
+var center=(Vector3)pupil.Base.current_position+Vector3.right*2;
+var before=pupil.GetCultisys<Xian>().wakan;
+Check(ActiveAbilityService.TryUse(pupil,use,new ActiveAbilityTarget(null,center),ActiveAbilityUseOrigin.Script),"布阵未受理");
+life.GetMethod("ApplyPendingDeploymentChanges",F).Invoke(null,null);
+var setup=before-pupil.GetCultisys<Xian>().wakan;
+Check(Promise(banner).Uses==1&&banner.HasComponent<ArtifactDeployment>(),"受理提前耗费寄念");
+World.world.map_stats.world_time+=.6;
+Sync();
+var upkeep=before-pupil.GetCultisys<Xian>().wakan-setup;
+Check(setup>0&&upkeep>0&&Promise(banner).Uses==0&&Balance(pupil).Unsettled==2,"幡阵未耗用 "+setup+"/"+upkeep+"/"+Promise(banner).Uses);
+return new{setup,upkeep,Promise(banner).Uses,Balance(pupil).Unsettled};

@@ -1,0 +1,23 @@
+// 生灵在途中死亡，验明遗物属原批，读档后没有第二份。
+int rate=Time.captureFramerate;
+try{
+ var note=Ascend();
+ var start=Now();Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>Ferries().Count>0&&(long)Read(Ferries()[0],"Messenger")>0||Now()-start>7,700);
+ Config.paused=true;
+ var site=Ferries()[0];
+ var fly=map.units.get((long)Read(site,"Messenger"));
+ Check(fly!=null,"运种者尚未出生");
+ var seedBatch=(string)Read(site,"Batch");
+ fly.data.health=0;fly.checkDeath();Check(!fly.isAlive(),"运种者仍存活");
+ Step(.2);Call(events,"AdvanceSigns");
+ object Lot()=>((IEnumerable)Read(events,"Finds")).Cast<object>().Single(x=>(string)Read(x,"SourceBatch")==seedBatch);
+ Check((bool)Read(site,"Delivered")&&(int)Read(Lot(),"Left")==1,"未留下唯一莲实");
+ var file=await Save();await Load(file);
+ Step(.2);Call(events,"AdvanceSigns");
+ var lot=Lot();var left=(int)Read(lot,"Left");
+ site=Ferries()[0];
+ bool lost=(long)Read(site,"Recipient")==0&&(long)Read(site,"Seedling")==0&&(bool)Read(site,"Delivered");
+ Check(left==1&&lost,"读档后重复送种");
+ return new{note,left,lost,seedBatch};
+}finally{Time.captureFramerate=rate;Config.paused=true;Config.ui_main_hidden=false;}

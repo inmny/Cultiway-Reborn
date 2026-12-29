@@ -1,0 +1,18 @@
+int index=0;
+for(int path=0;path<4;path++)
+for(int level=1;level<=(path==1||path==2?9:4);level++){
+ var tile=Spot(index++);Meadow(tile);
+ var e=MakeHero(path,level,tile);
+ var code=Commit(e,path,level);
+ Pass(4);
+ var s=SignFor(e.Base.id);var d=Own(e.Base.id);
+ var budget=s==null?null:Read(s,"Budget");
+ timeline.Add(new{path,level,actual=paths[path].GetCurrentLevel(e),result=code,valid=s!=null,
+  placed=d!=null,cost=d==null?0:(float)Read(d,"Paid"),parts=d==null?0:((IList)Read(d,"Parts")).Count,
+  draw=budget==null?null:Read(budget,"Draw"),crest=d==null?null:Read(Read(d,"Plan"),"Crest").ToString()});
+ Check(paths[path].GetCurrentLevel(e)==level&&s!=null&&d!=null&&(float)Read(d,"Paid")>0,"升境实物缺失 "+path+"/"+level+" "+code);
+ Pass(18);
+}
+Config.ui_main_hidden=false;
+Check(SitesNow().Count==0,"最后一处未撤场");
+return new{timeline,remaining=SitesNow().Count};

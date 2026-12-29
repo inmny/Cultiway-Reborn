@@ -15,7 +15,21 @@ internal readonly struct ManualFlow
     internal readonly int Levels, Capacity, Load, Harmony, Clash, Mask;
     internal readonly float Intensity, Risk;
 
+    /// <summary>被选中途径的附文确实随当前篇章运转。</summary>
+    internal readonly bool IncludesClause;
+    /// <summary>主、辅任一实际运转的护体篇都可支取已有余额。</summary>
+    internal readonly bool CanGuard;
+    /// <summary>有权整具取用的第一篇，主修优先，辅修遵从原有顺序与承载。</summary>
+    internal readonly CultibookAsset WholeSource;
+    /// <summary>可用的自愿与强取条款各选第一份，按原运转顺序。</summary>
+    internal readonly CultibookAsset Teaching, Capture;
+
     internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state)
+        : this(owner, book, state, null) { }
+
+    /// <summary>只有明确给出实际运转的版本，才判断该版的附文资格。</summary>
+    internal ManualFlow(ActorExtend owner, CultibookAsset book, ActorCultibookState state,
+        CultibookAsset operated)
     {
         var plan = book.Pattern;
         var notes = state.Notes;
@@ -24,6 +38,14 @@ internal readonly struct ManualFlow
         float mastery = switching ? ActorExtendTools.TransferMastery(owner.GetMaster(book)) : state.MainMastery;
         var study = switching ? notes?.Find(book.id) : notes?.Current;
         Levels = study?.Depth(plan, mastery) ?? 1;
+        IncludesClause = book == operated && book.Clause is { } clause && Levels >= clause.Chapter;
+        CanGuard = book.Clause is { Use: PracticeUse.Guard } guard && Levels >= guard.Chapter;
+        if (book.Clause is { Source: PracticeClause.Whole } whole && Levels >= whole.Chapter) WholeSource = book;
+        if (book.Clause is { } term && Levels >= term.Chapter)
+        {
+            if (term.Pledge == PledgeRight.Teach) Teaching = book;
+            if (term.Pledge == PledgeRight.Capture) Capture = book;
+        }
         Capacity = 14 + 7 * Math.Max(0, owner.GetCultisys<Xian>().CurrLevel) +
             (int)Math.Min(18, Math.Max(0, owner.Base.stats[S.intelligence]) * .3f) + (int)(mastery / 10);
         Load = (plan.Burden + 1) / 2;
@@ -48,6 +70,14 @@ internal readonly struct ManualFlow
                     var line = aid.Pattern.Lines[part];
                     if (line.Threshold > known || pages != 0 && (pages & 1 << part) == 0) break;
                     mask |= 1 << (int)line.Action;
+                    if (aid.Clause is { } extra && extra.Chapter == part + 1)
+                    {
+                        if (aid == operated) IncludesClause = true;
+                        if (extra.Pledge == PledgeRight.Teach) Teaching ??= aid;
+                        if (extra.Pledge == PledgeRight.Capture) Capture ??= aid;
+                        if (extra.Use == PracticeUse.Guard) CanGuard = true;
+                        if (extra.Source == PracticeClause.Whole) WholeSource ??= aid;
+                    }
                 }
             }
         if ((mask & (1 << (int)Discipline.Balance)) != 0 && collisions > 0) { collisions--; shared++; }
@@ -151,6 +181,8 @@ internal static partial class ManualTraining
             credit -= amount;
         }
         if (credit > 0) Advance(person, state, pattern, study, notes, source, credit);
+        OpportunityWorld.Current.Investigate(person, study);
+        if (study.Evidence != null) OpportunityWorld.Current.Report(person, study);
         if (ceiling > 0)
             Study(person, (int)(study.Experience[(int)source] * 2) - (int)(previous * 2), ceiling);
     }
@@ -167,7 +199,8 @@ internal static partial class ManualTraining
         for (int i=0; i<flow.Levels; i++)
             if (pattern.Lines[i].Source == source) gain += useful * .15f;
         if (flow.Has(Discipline.Insight)) gain *= 1.2f;
-        study.Insight = Math.Min(100, study.Insight + gain);
+        float earned = Math.Min(gain, Math.Max(0, 100 - study.Insight));
+        study.Insight += earned - OpportunityWorld.Current.Apportion(person, state, study, earned);
         notes.Strain = Math.Clamp(notes.Strain + useful * (flow.Risk * 12 - 1.5f), 0, 100);
         notes.Energy = Math.Min(8 + flow.Levels * 4, notes.Energy + gain * (flow.Has(Discipline.Gather) ? 3 : 2));
         if (notes.Strain >= 80)

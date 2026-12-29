@@ -1,0 +1,46 @@
+// 分别重读同一存档，20 份固定步进对应一秒，保留近景和地图两次完整提交。
+var results=new List<object>();
+int oldRate=Time.captureFramerate;
+void Freeze(Camera cam){
+ if(cam!=camera)return;
+ cam.transform.position=new Vector3(pivot.x,pivot.y,cam.transform.position.z);
+ cam.orthographicSize=zoom;
+}
+void Watch(Camera cam){
+ if(cam==camera)deviation=Math.Max(deviation,Math.Max(Math.Abs(zoom-cam.orthographicSize),Vector2.Distance(pivot,cam.transform.position)));
+}
+var hidden=new List<Canvas>();
+try{
+ foreach(float size in new[]{17f,106f}){
+  await Restart(17);
+  hidden.AddRange(Resources.FindObjectsOfTypeAll<Canvas>().Where(x=>x.enabled));
+  foreach(var c in hidden)if(c!=null)c.enabled=false;
+  foreach(var cloud in UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()))cloud.forceRenderingOff=true;
+  Camera.onPreCull+=Freeze;Camera.onPreRender+=Watch;
+  Time.captureFramerate=20;
+  await Frames(8);
+  var take=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("万顷同春",60,60,folder,new{size,scene="224 位元婴同刻调用升境提交样例，固定步进，未重演风劫"});
+  zoom=size;FrameAt(pivot,size);await Frames(6);deviation=0;
+  int peak=0;var land=new List<int>();var costs=new List<int>();var clips=new List<int>();
+  int peopleSeen=people.Count(a=>a.Base.is_visible);
+  bool distant=MapBox.isRenderMiniMap();
+  for(int i=0;i<236;i++){
+   if(i==16)EnterAll(people.Count);
+   Advance();await Frames();
+   peak=Math.Max(peak,SitesNow().Count);
+   costs.Add(Marks(layer));
+   land.Add(Marks(Read(skyArt,"ground"))+Marks(Read(skyArt,"signsAbove"))+Marks(Read(skyArt,"horizon")));
+   clips.Add(Tracks().Count);
+  }
+  Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+  await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2400);
+  Camera.onPreCull-=Freeze;Camera.onPreRender-=Watch;
+  results.Add(new{size,take,distant,peopleSeen,deviation,peak,costs,land,clips,ledger=CaptureLedger()});
+ }
+ return results;
+}finally{
+ Time.captureFramerate=oldRate;Camera.onPreCull-=Freeze;Camera.onPreRender-=Watch;
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ foreach(var c in hidden)if(c!=null)c.enabled=true;
+ Config.ui_main_hidden=false;
+}

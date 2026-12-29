@@ -180,6 +180,22 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         return false;
     }
 
+    /// <summary>在当前空间短距转移。结束旧步和旧意图，保留原人物身份。</summary>
+    internal bool TryRelocate(long local, int tile)
+    {
+        if (!TryGetActor(local, out var entity) || !Navigation.IsTerrainPassable(tile) ||
+            Buildings.TryGetAtTile(tile, out _) || Tasks.Owns(local) && !Tasks.IsRunning(local, ActorTaskPlan.Roam) ||
+            Combat?.Engaged(local) == true) return false;
+        ref var movement = ref entity.GetComponent<SubWorldMovement>();
+        if (movement.MovementLocked || movement.Flying) return false;
+        if (Tasks.Owns(local)) CancelTask(local);
+        movementSystem.Stop(entity);
+        movement.CompleteIntent();
+        movement.CurrentTileIndex = tile;
+        entity.GetComponent<Position>().value = GetTileCenter(tile);
+        return true;
+    }
+
     /// <summary>结束行为和寻路后删除角色。</summary>
     internal void RemoveActor(Entity entity)
     {
@@ -237,7 +253,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         if (Settlement != null && target == SpringWork)
             return SpawnPoints.TryGet(Generation.SubWorldSpawnPointNames.Spring, out tile) &&
                    Navigation.IsTerrainPassable(tile);
-        return (!Resources.TryGetValue((int)target, out var resource) || !resource.Depleted) &&
+        return (!Resources.TryGetValue((int)target, out var resource) || resource.AvailableAt(Clock.LocalTime)) &&
                TryGetUseTile(target, out tile);
     }
 

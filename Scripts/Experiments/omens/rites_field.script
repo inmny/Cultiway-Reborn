@@ -1,0 +1,64 @@
+// 两组各占四个场地，半成形时存读。第一组拆台、灭灯、揭符与断粮。第二组取锋、断流、破壁和改道。
+var checks=new List<object>();
+for(int batchId=0;batchId<2;batchId++){
+ var masters=new List<long>();
+ for(int j=0;j<4;j++){
+  int route=4*batchId+j;
+  var x=Founder(route,2,Spot(route));
+  masters.Add(x.Base.id);
+  Commit(x,0,2);
+  x.GetCultisys<Xian>().wakan=x.Base.stats[BaseStatses.MaxWakan.id];
+  if(route==3)x.Base.setNutrition(0);
+ }
+ Pass(3.5);
+ var prior=masters.Select(Shrine).ToArray();
+ if(prior.Any(x=>x==null))return new{missing=masters.Select(id=>Shrine(id)==null).ToArray(),batchId};
+ long AnchorId(object d)=>Read(d,"Anchor") is long anchor?anchor:(long)Read(Anchors(d)[0],"Building");
+ var anchors=prior.Select(AnchorId).ToArray();
+ var spirits=prior.Skip(1).Select(Spirit).ToArray();
+ map.units.checkContainer();map.buildings.checkContainer();
+ var save=await Save();await Load(save);
+ var live=masters.Select(Shrine).ToArray();
+ bool same=live.All(x=>x!=null)&&live.Select(AnchorId).SequenceEqual(anchors)&&live.Skip(1).Select(Spirit).SequenceEqual(spirits);
+ ActorExtend Owner(int j)=>map.units.get(masters[j]).GetExtend();
+ bool Alive(long id)=>id>0&&map.units.get(id)?.isAlive()==true;
+ void Smash(int j,int i){
+  var cell=Node(live[j],i);
+  if(cell.building!=null)cell.building.removeBuildingFinal();
+ }
+ if(batchId==0){
+  var soul=Spirit(live[1]);
+  bool walking=Alive(soul);
+  map.tiles_list[(int)Read(live[0],"Site")].building.removeBuildingFinal();
+  Smash(1,0);
+  var sealedAt=Balance(Owner(2)).Lot.Days;Smash(2,0);
+  bool stopped=(int)Read(StateOf(live[3]),"Meals")==0;
+  Pass(1.25);
+  double wait=Balance(Owner(2)).Lot.Days;
+  bool withheld=Partner(Owner(2))==null&&wait>0&&sealedAt-wait<.4;
+  bool fallen=Shrine(masters[0])==null&&Shrine(masters[1])==null&&!Alive(soul);
+  Owner(3).Base.setNutrition(Owner(3).Base.getMaxNutrition());
+  Pass(4);map.units.checkContainer();
+  var beetle=Partner(Owner(3));
+  Check(same&&walking&&fallen&&stopped&&withheld&&beetle!=null&&Balance(Owner(3)).Lot.Count==3,"支点、断粮或养成交接有误");
+  checks.Add(new{same,walking,fallen,stopped,withheld,wait,hatched=beetle?.asset.id,meals=Read(StateOf(live[3]),"Meals"),remaining=Balance(Owner(3)).Lot.Count});
+ }else{
+  var before=Metal(Owner(0));
+  var guest=Guest(GateOf(live[0]),1,"拾锋人");
+  var wall=Node(live[2],1);bool blocked=wall.Type.block;Smash(2,1);
+  var store=GateOf(live[1]);float clean=WorldWakanService.GetClean(store);
+  float held=EnergyOf(live[1]);Smash(1,0);
+  int broken=(int)Read(StateOf(live[3]),"Link");float paid=(float)Read(StateOf(live[3]),"Taken");
+  if(broken>0)Smash(3,broken);
+  Pass(2);
+  int next=(int)Read(StateOf(live[3]),"Link");
+  float refund=WorldWakanService.GetClean(store)-clean;
+  Check(same&&before==90&&Metal(guest)==10&&held>0&&Math.Abs(refund-held)<.0001&&blocked&&!wall.Type.block&&
+    broken>0&&next>0&&next!=broken&&(float)Read(StateOf(live[3]),"Given")>paid,"残锋、余灵、镜壁或改接有误");
+  checks.Add(new{same,before,received=Metal(guest),held,refund,blocked,freed=!wall.Type.block,broken,next,
+   onward=(float)Read(StateOf(live[3]),"Given")-paid});
+ }
+ Pass(20);map.units.checkContainer();map.buildings.checkContainer();
+}
+Config.ui_main_hidden=false;
+return new{checks,remaining=SitesNow().Count+CrossingsNow().Count};

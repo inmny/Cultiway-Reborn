@@ -75,6 +75,7 @@ public static class DivineSenseBudgetService
         int totalThreads = ArtifactControlRules.GetThreadCapacity(totalLoad);
         ResolveActiveNodeUsage(actor, out int nodeThreads, out float nodeLoadRatio);
         int reservedThreads = (IsIndependentBodyActive(actor) ? IndependentBodyThreadCost : 0) + nodeThreads;
+        if (OpportunityWorld.Current.Sponsors.ContainsKey(actor.Base.id)) reservedThreads++;
         float reservedLoad = 0f;
         if (actor.HasComponent<YuanshenArtifactAnchorState>())
             reservedLoad += totalLoad * 0.2f;

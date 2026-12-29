@@ -60,6 +60,10 @@ internal sealed partial class OpportunityWorld
         public string Name, Identity;
         /// <summary>与近身反馈配对的体系。阵眼、驻地等在事件时确有的端点单独保存。</summary>
         public string SystemId;
+        /// <summary>受理时的实际修法。换书、离场或读档不会重判。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public PracticeLine Path;
+        /// <summary>实际到达的境界。异象强度可以合档，层级轮廓不合档。旧档零级不补造实物。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int Level;
         public Crafting.InscribedNode[] Connections;
         /// <summary>与地块按序对应，只控制画面，旧档保留固定地点。</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Visuals.EffectAnchor[] Anchors;
@@ -118,6 +122,12 @@ internal sealed partial class OpportunityWorld
         public float Radius, Duration;
         public int Strength, Voices;
         public bool Answered;
+        /// <summary>提交时选中的地点配方，旧档和未获准的事件为空。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Settlement;
+        /// <summary>真实支点已接手主形。拆除后不再补出一套空中主体。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Grounded;
+        /// <summary>高阶法相随升境地点存续，旧档不会补发肢体。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Effigy Body;
         [JsonIgnore] internal object Paint;
         [JsonIgnore] private SignTerrain terrain;
         [JsonIgnore] private Passage[] timing;
@@ -174,6 +184,7 @@ internal sealed partial class OpportunityWorld
         internal float Phase(double now) => (float)Math.Max(0, Math.Min(1, (now - Start) / Duration));
         internal void Validate()
         {
+            Body?.Validate();
             if (Step is < 0 or > 5 || Budget != null && !Budget.Valid || Source == null || Source.Growth is < 0 or > 7 || Strength is < 1 or > 5 || Source.Connections?.Length > 16 ||
                 Source.Anchors != null && Source.Anchors.Length != Source.Connections?.Length || Source.Reason is < Change.Rise or > Change.Transform ||
                 Source.Rank is < 1 or > 5 || !double.IsFinite(Start) || !float.IsFinite(Source.X) || !float.IsFinite(Source.Y) || Source.Element is < 0 or > 7 || Parts == null ||

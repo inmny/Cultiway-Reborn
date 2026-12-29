@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Cultiway.Core;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.EventSystem.Systems;
@@ -46,6 +47,8 @@ internal static class WorldEnvironmentSaveService
                 Autonomy.Ancestry.RestoreWorldSave(data.Parents);
                 Autonomy.Ancestry.RestoreRetired(data.Retired);
             }) { BeforeActors = true });
+        world.Register(new SaveSection<MapBox, ReviveAllyV4.Pending>("fallen", "回生与遗留", 1,
+            _ => ReviveAllyV4.SavePending(), (_, entries) => ReviveAllyV4.LoadPending(entries)));
         world.Register(new SaveSection<MapBox, YaoBeasts.YaoDigestionService.WorldSaveState>("yao-essence", "尸体精华", 1,
             _ => YaoBeasts.YaoDigestionService.CaptureWorldSave(), (_, data) => YaoBeasts.YaoDigestionService.RestoreWorldSave(data)));
         world.Register(new SaveSection<MapBox, YaoBeasts.YaoTribulationService.WorldSaveState>("yao-tribulation", "妖兽渡劫记录", 1,

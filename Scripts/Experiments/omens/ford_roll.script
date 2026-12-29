@@ -1,0 +1,23 @@
+var censusTile=Here(2);
+var (city,id)=Enroll(censusTile);
+// 守岸修士已入城册时不得隔空领种。交还后保留原编号，不能再补发。
+int rate=Time.captureFramerate;
+try{
+ var note=Ascend();
+ double since=Now();
+ Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>Now()-since>7,1000);
+ Config.paused=true;
+ var site=Ferries()[0];
+ long seed=(long)Read(site,"Seedling");
+ Check(seed>0&&(long)Read(site,"Recipient")==0&&!Tracks().Contains(id),"托管者仍参与截种");
+ var returned=Cultiway.Content.Autonomy.People.Activate(id);
+ Check(returned?.id==id,"未能交还守岸者");
+ var (initial,slots,nested,counts)=ComparePopulation(city,returned,ground.tile_id);
+ Config.paused=false;
+ await Game.WaitUntil(()=>Now()-since>16,1200);
+ int items=returned.GetExtend().GetItems().Count(e=>e.TryGetComponent(out MaterialLot l)&&l.Part=="lotus.bloom");
+ bool clean=Ferries().Count==0;
+ Check(clean&&items==0&&(long)Read(site,"Seedling")==seed&&map.units.get(seed)?.asset==Actors.Plant,"交还后重复交付或丢失灵植");
+ return new{note,id,seed,items,clean,initial,slots,nested,counts};
+}finally{Config.paused=true;Time.captureFramerate=rate;Config.ui_main_hidden=false;}

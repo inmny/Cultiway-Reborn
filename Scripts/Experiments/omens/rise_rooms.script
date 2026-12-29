@@ -1,0 +1,70 @@
+// 同时开两界。四种进阶均在入界后发生，只有来人起点和本地时速由脚本布置。
+var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+var mage=Enter(a,6,false);var captain=Enter(b,-6,false);var walker=Enter(a,-6,false);
+var masterId=Enter(a,-7,false);
+var door=map.buildings.get((long)Read(Room(b),"EntranceId")).current_tile;
+var wolf=map.units.createNewUnit("wolf",map.GetTile(door.x,door.y-1),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+var beast=wolf.GetExtend();
+Check(YaoAwakeningService.TryAwakenByRain(beast)||beast.HasCultisys<Yao>(),"启灵");
+Cultisyses.Yao.GrantToRealm(beast,1);
+beast.GetCultisys<Yao>().MinorLevel=YaoSetting.QuenchBloodSteps;
+Hold(wolf);Check((bool)Call(manager,"TryEnter",b,wolf),"妖兽入界");Seat(b,wolf.id,At(b,3));Stand(wolf.id);
+long mother=wolf.id;
+string Promote(long actor,int prev,BaseCultisysAsset path){
+ var e=map.units.get(actor).GetExtend();
+ if(path!=Cultisyses.Yao)path.GrantToRealm(e,prev);
+ if(e.E.HasComponent<CultivationBreakthroughState>())e.E.RemoveComponent<CultivationBreakthroughState>();
+ var code="";
+ for(int i=0;i<96&&path.GetCurrentLevel(e)==prev;i++){
+  e.Base.setStatsDirty();e.Base.updateStats();
+  if(path==Cultisyses.Magic){e.GetCultisys<Magic>().practice.Record(prev,100);e.GetCultisys<Magic>().spirit=e.Base.stats[BaseStatses.MaxSpirit.id];}
+  if(path==Cultisyses.Knight){e.GetCultisys<Knight>().practice.Record(prev,100);e.GetCultisys<Knight>().vigor=e.Base.stats[BaseStatses.MaxVigor.id];}
+  if(path==Cultisyses.Yao){e.GetCultisys<Yao>().BodyStability=90;e.GetCultisys<Yao>().yao_power=e.Base.stats[BaseStatses.MaxYaoPower.id];}
+  var up=path.TryAdvanceNaturally(e);code=up.Code+"/"+up.Reason;
+ }
+ return code;
+}
+object SiteOf(long actor)=>((IList)Read(events,"Domains")).Cast<object>().SingleOrDefault(z=>(long)Read(z,"Founder")==actor);
+var ids=new[]{mage,captain,masterId,mother};
+var results=new[]{Promote(mage,3,Cultisyses.Magic),Promote(captain,4,Cultisyses.Knight)};
+double frozenAt=Local(b);
+for(int i=0;i<10;i++){Tick(a,.125f,4);Tick(b,.125f,0);}
+bool frozen=Local(b)==frozenAt&&SiteOf(captain)==null&&SiteOf(mage)!=null;
+for(int i=0;i<12;i++)Tick(b,.125f,4);
+Put(Read(Room(a),"Layer"),"Available",.2f);Put(Read(Room(b),"Layer"),"Available",.2f);
+var next=new[]{Rise(masterId),Promote(mother,1,Cultisyses.Yao)};
+for(int i=0;i<8;i++){Tick(a,.125f,4);Tick(b,.125f,4);}
+var found=ids.Select(x=>SiteOf(x)!=null).ToArray();
+long AnchorOf(long actor)=>(long)Read(((IList)Read(SiteOf(actor),"Parts"))[0],"Building");
+Check(found.All(x=>x),"四系落地 "+string.Join(" ",results.Concat(next))+" "+string.Join(" ",found));
+var anchors=ids.Select(AnchorOf).ToArray();
+var file=await Save();await Load(file);
+bool restored=ids.All(x=>SiteOf(x)!=null)&&ids.Select(AnchorOf).SequenceEqual(anchors);
+var gateSite=SiteOf(mage);var fort=SiteOf(captain);
+var entry=(int)Read(gateSite,"From");var target=(int)Read(gateSite,"To");
+var cub=(long)((IList)Read(SiteOf(mother),"People"))[0];
+int breachTile=(int)Read(((IList)Read(fort,"Parts"))[1],"Cell");
+int StepsAcross(){
+ var path=Call(Room(b),"GroundRoutes",breachTile-1,9,null);
+ var prev=(Dictionary<int,int>)Read(path,"Item2");
+ int length=0;
+ for(int t=breachTile+1;t!=breachTile-1;t=prev[t]){
+  if(!prev.ContainsKey(t)||t<0)return -1;
+  length++;
+ }
+ return length;
+}
+int detour=StepsAcross();
+Call(Room(b),"ChangeDurability",breachTile,9999,false);
+for(int i=0;i<3;i++)Tick(b,.125f);
+int direct=StepsAcross();
+Seat(a,walker,entry);Release(a,walker);
+for(int i=0;i<6&&(int)Read(gateSite,"Used")==0;i++)Tick(a,.125f);
+bool through=(int)Read(gateSite,"Used")==1&&(int)Read(Motion(Body(walker)),"CurrentTileIndex")==target;
+for(int i=0;i<24;i++){Tick(a,.25f,4);Tick(b,.25f,4);}
+bool independent=FindBody(b,cub)!=null;
+bool gone=ids.All(x=>SiteOf(x)==null);
+Config.ui_main_hidden=false;
+Check(frozen&&restored&&detour>direct&&direct==2&&through&&independent&&gone,"双界归属、通路或消散错误");
+return new{results,next,frozen,restored,found,detour,direct,through,independent,gone};

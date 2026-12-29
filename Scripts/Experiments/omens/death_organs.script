@@ -1,0 +1,49 @@
+// 预置吞天胃和涅槃心，使用正式启灵、伤害、死亡、器官取材与消化队列。
+YaoOrganRecord Organ(string slot,string id)=>new YaoOrganRecord{SlotId=slot,OrganId=id,Rank=id=="yao.stomach.devour"?2:1,Origin=YaoOrganOrigin.GodEdited};
+ActorExtend Beast(string asset,params YaoOrganRecord[] extra){
+ var actor=World.world.units.createNewUnit(asset,ground,pAdultAge:true,pSpawnWithItems:false);
+ World.world.units.checkContainer();
+ var e=actor.GetExtend();
+ e.E.RemoveComponent<Xian>();e.E.RemoveComponent<Knight>();e.E.RemoveComponent<Magic>();e.SetPowerLevel(0);
+ Check(YaoAwakeningService.TryAwakenByRain(e),"启灵");
+ Check(YaoFormPlanService.TrySetOrgans(e,YaoFormIds.TrueForm,new[]{
+     Organ(YaoContent.Slots.Surface,"yao.scale.basic"),Organ(YaoContent.Slots.Head,asset=="snake"?"yao.venom.fang":"yao.spirit.sense")
+ }.Concat(extra).ToArray()),"器官");
+ actor.finishStatusEffect("invincible");actor.setStatsDirty();actor.updateStats();actor.setHealth(actor.getMaxHealth());
+ return e;
+}
+var predator=Beast("wolf",Organ(YaoContent.Slots.Metabolism,"yao.stomach.devour"));
+predator.GetCultisys<Yao>().yao_power=100;
+ActorExtend Prey(){
+ var p=Beast("snake");
+ p.AddComponent(new YaoCore{CorePatternId="sample.core",Quality=60,Stability=80,Strength=2,CondensationCount=1});
+ return p;
+}
+var prey=Prey();
+var initial=Parts(predator);
+Die(prey,predator);
+var sample=predator.GetComponent<YaoDigestion>().Queue.First(x=>!x.IsEmpty);
+int parts=Parts(predator)-initial;
+Check(parts==2 && sample.SourceActorId==prey.Base.id &&
+ !YaoDigestionService.TryClaim(predator,sample.SourceActorId,sample.SourceDeathSequence),"精华与器官重复 "+parts);
+var e=Human(ground,1,"炼血");Teach(e);
+var whole=Prey();Die(whole,e);
+Check(Parts(e)==0&&Balance(e).Raw>0,"整具与妖丹重复");
+// 满仓整具拒收，必须沿原部位交付，不消耗真血、不再领一份精华。
+var overflow=Human(ground,1,"满仓人");
+Teach(overflow);
+overflow.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=PracticeReserve.Capacity};
+var full=Prey();Die(full,overflow);
+var fallback=Parts(overflow);
+Check(fallback==3&&Balance(overflow).Raw==0&&Balance(overflow).Essence==24,"整具拒绝后没有完整拆取 "+fallback);
+var bird=Beast("wolf",Organ(YaoContent.Slots.Heart,"yao.heart.nirvana"));
+bird.NewCultisys(Cultisyses.Xian);Teach(bird);
+bird.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Essence=12,Day=WorldCalendar.DayAt(World.world.getCurWorldTime())};
+bird.GetCultisys<Yao>().PhoenixRevivalUses=1;
+bird.GetCultisys<Yao>().yao_power=100;
+var before=Balance(e);
+Hit(bird,e.Base,bird.Base.getMaxHealth()*3);
+bird.Base.checkDeath();
+Check(bird.Base.isAlive()&&bird.GetCultisys<Yao>().PhoenixRevivalUses==0&&Balance(bird).Essence==12&&
+ Balance(e).Equals(before)&&!Pending().Contains(bird.Base.id),"涅槃重复受理");
+return new{parts,fallback,sample.FragmentId,whole=Balance(e).Raw,kept=Balance(bird).Essence};

@@ -1,0 +1,20 @@
+// 使用上一个进程保存的未决现场，过期后反复清理只交一份。
+await Load(@"__SAMPLE__");
+var revive=T("Combat.SkillV4.ReviveAllyV4");
+var pending=(IDictionary)revive.GetField("deaths",F).GetValue(null);
+var original=pending.Values.Cast<object>().Where(x=>Read(x,"Body")!=null).ToArray();
+Check(original.Length==3,"未读回全部待决身体 "+original.Length);
+var until=original.Min(x=>(double)Read(x,"Until"));
+var seconds=until-World.world.getCurWorldTime();
+Check(seconds>0&&seconds<=24,"回生期限错误");
+var receivers=original.Select(x=>(long)Read(Read(x,"Body"),"Receiver")).GroupBy(i=>i).ToArray();
+ActorExtend Find(int n)=>World.world.units.get(receivers.Single(g=>g.Count()==n).Key).GetExtend();
+var first=Find(2);var second=Find(1);
+int Parts()=>second.GetItems().Count(i=>i.HasComponent<MaterialLot>());
+int initial=Parts();
+Check(!first.HasComponent<PracticeReserve>(),"提前交割");
+World.world.map_stats.world_time+=26;
+for(int i=0;i<2;i++)revive.GetMethod("Prune",F).Invoke(null,null);
+var count=first.GetComponent<PracticeReserve>().Raw;
+Check(pending.Count==0&&Parts()==initial+1&&count>0,"跨进程交割 "+pending.Count+"/"+Parts()+"/"+count);
+return new{seconds,count,parts=Parts()-initial};

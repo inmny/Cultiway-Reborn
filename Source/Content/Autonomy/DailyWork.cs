@@ -76,7 +76,14 @@ internal static partial class DailyWork
         if (actor?.data == null || !actor.isAlive() || !actor.isSapient() ||
             ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
             MainWorldActorTasks.Instance.Owns(actor) || ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return;
-        if (actor.TryReadExtend(out var retiring) && actor.isAdult()) OpportunityWorld.Current.Deposit(retiring, true);
+        if (actor.TryReadExtend(out var retiring) && actor.isAdult())
+        {
+            OpportunityWorld.Current.Deposit(retiring, true);
+            if (retiring.TryGetComponent(out ActorCultibookState state) && state.Notes?.Current is { Evidence: not null } study)
+                OpportunityWorld.Current.Report(retiring, study);
+            if (retiring.TryGetComponent(out PracticeReserve balance) && balance.Lot.Count > 0)
+                PracticeShares.CompleteLot(retiring);
+        }
         var session = Testing.SimulationLab.Active?.Session;
         Testing.SimulationLab.Active?.Booking(actor, null);
         session?.Record("ai.request", actor.id);

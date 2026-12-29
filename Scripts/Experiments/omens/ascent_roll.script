@@ -1,0 +1,39 @@
+// 城册中的筑堤人不可隔空扣料。交回原身份后只让他站到第一格附近，再在远岸接通余段。
+Cultiway.Content.Combat.SkillV4.WorldInfluence.Select(3);
+DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+var (city,id)=Enroll(Here(-2,-1));
+var storeTile=city.zones.SelectMany(z=>z.tiles).First(t=>t.Type.ground&&!t.hasBuilding()&&t.neighboursAll.All(n=>!n.hasBuilding()));
+map.buildings.addBuilding("stockpile",storeTile,pCheckForBuild:false);
+map.buildings.checkContainer();
+Config.paused=false;await Frames(30);Config.paused=true;
+var store=city.stockpiles.First(b=>b.isUsable());
+store.addResources("wood",32);store.addResources("stone",48);city._storage_version++;
+int wood=city.getResourcesAmount("wood");
+Cultisyses.Xian.GrantToRealm(pilgrim,4);
+var commit=new Cultiway.Core.Progression.ProgressionCommittedEvent(pilgrim,Cultisyses.Xian,"sample",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,3,4);
+events.GetType().GetMethod("Risen",F).Invoke(null,new object[]{commit});
+void Advance(double s){
+ for(int i=0;i<Math.Round(s*8);i++){
+  Step(.125);Call(events,"AdvanceSigns");map.units.checkContainer();map.buildings.checkContainer();
+ }
+}
+Advance(8);
+var c=Ferries().Cast<object>().FirstOrDefault();
+Check(c!=null,"缺少血莲渡口");
+var away=(int)Read(c,"Paved")==0&&(int)Read(c,"Banks")==3&&city.getResourcesAmount("wood")==wood;
+var worker=Cultiway.Content.Autonomy.People.Activate(id);
+map.units.checkContainer();
+Check(worker?.id==id,"未交还筑堤人");
+void StandAt(int x){
+ var cell=Here(x,-1);
+ worker.stopForce();Hold(worker);worker.setCurrentTilePosition(cell);worker.updatePos();
+ if(!cell.chunk.objects.units_all.Contains(worker))cell.chunk.objects.addActor(worker);
+}
+StandAt(-2);Advance(2.625);
+var first=(int)Read(c,"Paved");
+StandAt(2);Advance(8);
+var paid=wood-city.getResourcesAmount("wood");var done=(int)Read(c,"Paved");
+Check(away&&first==2&&paid==3&&done==3,"入册期间误扣或回岸施工异常");
+var (initial,slots,nested,counts)=ComparePopulation(city,worker,ground.tile_id);
+Config.ui_main_hidden=false;
+return new{id,away,first,paid,done,initial,slots,nested,counts};

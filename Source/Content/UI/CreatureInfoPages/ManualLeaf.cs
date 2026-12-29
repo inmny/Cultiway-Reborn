@@ -21,6 +21,8 @@ internal sealed class ManualLeaf
     private ActorExtend owner;
     private CultibookAsset[] books;
     private int index, start;
+    /// <summary>本次画卷只读的随身实绩和器中约定。</summary>
+    private string[] history = Array.Empty<string>();
 
     private static string T(string id, params object[] args) =>
         string.Format(("Cultiway.Manual." + id).Localize(), args);
@@ -36,7 +38,12 @@ internal sealed class ManualLeaf
         for (int i=0; i<lines.Length; i++)
             lines[i] = Label(host,"Layer"+i,279,81+i*19,298,19,11,Style.Ivory);
         outcome = Label(host,"Result",279,177,234,22,11,Style.Gold);
-        more = new Tab(host,"MoreLayers",516,177,62,21,null,() => { start = start == 0 ? 5 : 0; Draw(); });
+        more = new Tab(host,"MoreLayers",516,177,62,21,null,() =>
+        {
+            start += lines.Length;
+            if (start >= LineCount(books[index])) start = 0;
+            Draw();
+        });
         Rule(host,279,202,300);
         previous = new Tab(host,"PreviousBook",279,208,25,24,null,() => Browse(-1));
         bookName = Label(host,"BookName",305,209,122,23,12,Style.Ivory,TextAnchor.MiddleCenter);
@@ -51,6 +58,7 @@ internal sealed class ManualLeaf
 
     internal void Clear()
     {
+        history = Array.Empty<string>();
         owner = null;
         books = null;
     }
@@ -93,6 +101,20 @@ internal sealed class ManualLeaf
         else status.text = T("Refuse");
     }
 
+    /// <summary>有附文时先列用途与代价，再接原来的所有篇章。</summary>
+    private int LineCount(CultibookAsset book) => history.Length +
+        (book?.Pattern?.Lines.Length ?? 0) + (book?.Clause == null ? 0 : 2);
+
+    /// <summary>法器提示和功法页共读同一物件，原主离世也能认出旧术。</summary>
+    internal static string Describe(SpellPledge pledge)
+    {
+        var state = pledge.Recoiled ? "Recoil" : pledge.Uses == 0 ? "Release" :
+            !pledge.Allows(pledge.Holder) ? "Silent" : pledge.Right.ToString();
+        var spell = Combat.SkillV4.SpellV4Catalog.TryGet(pledge.Spell, out var known)
+            ? known.Label.Localize() : T("Lost");
+        return T("Pledge", T("Echo" + state), pledge.Name, spell, pledge.Uses, pledge.Transfers);
+    }
+
     private void Draw()
     {
         owner.TryGetComponent(out ActorCultibookState state);
@@ -106,7 +128,33 @@ internal sealed class ManualLeaf
         var study = exists ? notes?.Find(book.id) : null;
         float read = main ? state.MainMastery : exists ? owner.GetMaster(book) : 0;
         int depth = main ? study?.Depth(plan,read) ?? 1 : 0;
-        var flow = usable ? new ManualFlow(owner,state.MainCultibook,state) : default;
+        var flow = usable ? new ManualFlow(owner,state.MainCultibook,state,book) : default;
+        var marks = new System.Collections.Generic.List<string>();
+        if (main)
+        {
+            var world = OpportunityWorld.Current;
+            if (world.Ties.TryGetValue(owner.Base.id, out var link) || world.Sponsors.TryGetValue(owner.Base.id, out link))
+            {
+                bool giver = link.Sponsor == owner.Base.id;
+                marks.Add(T(!giver && link.Right == PledgeRight.Tithe && study?.Exposed != true
+                    ? "Discrepancy" : "Tie" + link.Right, link.Insight, link.Luck));
+            }
+            if (study?.Exposed == true) marks.Add(T(study.Reversed ? "CleanEdition" : "FoundSeed"));
+            if (owner.sect != null && world.Lineages.TryGetValue(owner.sect.id, out var lineOfSect) &&
+                lineOfSect.Practice is { } school)
+            {
+                marks.Add(T(school.Established ? "Tradition" : "Supply", school.Support, school.Fund));
+                if (school.Order is { } order)
+                    marks.Add(T("Inquiry", order.Proof.Name, order.Reward, Math.Max(0, order.Until - FortuneWorld.Current.Month)));
+            }
+            foreach (var item in owner.GetItems())
+                if (item.TryGetComponent(out SpellPledge pledge)) marks.Add(Describe(pledge));
+            if (PracticeShares.Read(owner) is { } work)
+                marks.Add(T("Imprint", work.Blood, work.Repose, work.Wards, work.Delivered, work.Unsettled));
+        }
+        if (book?.Clause is { Pledge: not PledgeRight.None } term) marks.Add(T("Right" + term.Pledge));
+        history = marks.ToArray();
+        if (start >= LineCount(book)) start = 0;
         heading.text = exists ? T(main ? "Root" : "Side",book.Name) : T("Empty");
         practice.text = T("Practice",read,study?.Months ?? 0,study?.Insight ?? 0);
         burden.text = T("Flow",notes?.Energy ?? 0,flow.Load,flow.Capacity,notes?.Strain ?? 0);
@@ -114,6 +162,35 @@ internal sealed class ManualLeaf
         {
             int n = i + start;
             Text row = lines[i];
+            if (book?.Clause is { } clause)
+            {
+                n -= 2;
+                if (n < 0)
+                {
+                    var reserve = PracticeShares.Read(owner) ?? default;
+                    row.text = n == -2
+                        ? T("Share" + clause.Use, clause.Chapter, clause.Fraction * 100,
+                            T(flow.IncludesClause ? "Live" : "Known"))
+                        : clause.Use == PracticeUse.Guard
+                            ? T("Reserve", reserve.Pending, reserve.Guard, reserve.Burden)
+                            : clause.Use == PracticeUse.Vitality
+                                ? T("Vitality", reserve.Raw, reserve.Essence, reserve.Escapes, reserve.Returns)
+                                : clause.Use is PracticeUse.Incubate or PracticeUse.Digest
+                                    ? T("Lot", reserve.Lot.Count, reserve.Lot.Days, reserve.Burden, clause.SharedHarm * 100)
+                                    : T("Supplied", reserve.Delivered);
+                    row.color = n == -2 ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Jade;
+                    Fit(row, 8);
+                    continue;
+                }
+            }
+            if (n < history.Length)
+            {
+                row.text = history[n];
+                row.color = UiTheme.Current.Ink.Gold;
+                Fit(row, 8);
+                continue;
+            }
+            n -= history.Length;
             if (plan == null || n >= plan.Lines.Length) { row.text = ""; continue; }
             var line = plan.Lines[n];
             bool missing = study is { Pages: > 0 } && (study.Pages & 1 << n) == 0;
@@ -124,8 +201,8 @@ internal sealed class ManualLeaf
             row.color = ready ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
         }
         outcome.text = T("Result",flow.Levels,flow.Harmony,flow.Clash);
-        more.Button.gameObject.SetActive(plan?.Lines.Length > 5);
-        more.Text.text = T(start == 0 ? "Later" : "Earlier");
+        more.Button.gameObject.SetActive(LineCount(book) > lines.Length);
+        more.Text.text = T(start + lines.Length < LineCount(book) ? "Later" : "Earlier");
         more.Select(false);
         previous.Select(false,books.Length>1);
         next.Select(false,books.Length>1);

@@ -350,6 +350,8 @@ public class Manager : ICanInit
 
     private static void AppendArtifactControlDetails(SpecialItemTooltip tooltip, Entity artifact)
     {
+        if (artifact.TryGetComponent(out SpellPledge pledge))
+            tooltip.Tooltip.addDescription(ManualLeaf.Describe(pledge));
         Entity owner = default;
         foreach (Entity candidate in artifact.GetIncomingLinks<EquippedArtifactRelation>().Entities)
         {

@@ -48,55 +48,31 @@ internal static class PatchActor
     private static void killHimself_prefix(Actor __instance)
     {
         if (__instance.data != null) Autonomy.PersonalPlans.Main.Depart(__instance.id);
-        if (!__instance.isAlive()) return;
-        if (__instance.current_tile == null || ModClass.I.SubWorldManager?.IsAway(__instance) == true) return;
-        Combat.SkillV4.SpiritFlow.Deposit(__instance.current_tile.tile_id, CultivationResources.DeathDirtyWakanYield, 1);
     }
 
-    internal static void HarvestDeath(ActorExtend dead_ae)
+    /// <summary>仍能读到身体时提取实物资料，正式死亡和独占权确认后才创建物件。</summary>
+    internal static List<Remains.Part> PrepareParts(ActorExtend dead)
     {
-        var __instance = dead_ae.Base;
-        var swallowed = YaoBeasts.YaoDigestionService.Swallowed(__instance.id);
-        var plant = Crafting.PlantHarvest.Kind(__instance);
-        if (plant == null && !dead_ae.HasComponent<YaoCore>() && !dead_ae.HasComponent<CreatureCompositions.Components.CreaturePhenotype>() &&
-            (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
-
-        IHasInventory receiver = null;
-        if (__instance.attackedBy != null)
-        {
-            if (__instance.attackedBy.isActor())
-            {
-                receiver = __instance.attackedBy.a.GetExtend();
-            }
-            else if (__instance.attackedBy.hasCity())
-            {
-                receiver = __instance.attackedBy.getCity().GetExtend();
-            }
-        }
-        else if (__instance.city != null)
-        {
-            receiver = __instance.city.GetExtend();
-        }
-        if (receiver == null) return;
-
-        if (dead_ae.TryGetComponent(out YaoCore core) && !string.IsNullOrEmpty(core.CorePatternId) &&
-            YaoBeasts.YaoDigestionService.CoreAvailable(__instance.id, core.CondensationCount))
-        {
-            DeliverCore(__instance, receiver, core);
-            YaoBeasts.YaoDigestionService.CoreDelivered(__instance.id, core.CondensationCount);
-        }
+        var plant = Crafting.PlantHarvest.Kind(dead.Base);
+        bool cultivated = dead.HasCultisys<Xian>() && dead.HasComponent<XianBase>();
+        if (plant == null && !cultivated && !dead.HasComponent<YaoCore>() &&
+            !dead.HasComponent<CreatureCompositions.Components.CreaturePhenotype>()) return null;
+        var parts = new List<Remains.Part>();
+        if (dead.TryGetComponent(out YaoCore core) && !string.IsNullOrEmpty(core.CorePatternId) &&
+            YaoBeasts.YaoDigestionService.CoreAvailable(dead.Base.id, core.CondensationCount))
+            parts.Add(PrepareCore(dead.Base, core));
         bool primary = true;
-        foreach (var part in OrganMaterial.Parts(dead_ae, swallowed).OrderByDescending(part => part.Organ.Priority))
+        foreach (var part in OrganMaterial.Parts(dead, null).OrderByDescending(part => part.Organ.Priority))
         {
-            Deliver(dead_ae, receiver, part.Organ, part.Rank, primary, part.Slot);
+            parts.Add(PreparePart(dead, part.Organ, part.Rank, primary, part.Slot));
             primary = false;
         }
-        if (primary && (plant != null || dead_ae.HasCultisys<Xian>() && dead_ae.HasComponent<XianBase>()))
-            Deliver(dead_ae, receiver, default, 0, true);
+        if (primary && (plant != null || cultivated)) parts.Add(PreparePart(dead, default, 0, true));
+        return parts;
     }
 
     /// <summary>妖丹独立于器官。裂痕减少实收份量，稳定度和品质随实物进入炼制。</summary>
-    private static void DeliverCore(Actor beast, IHasInventory receiver, YaoCore core)
+    private static Remains.Part PrepareCore(Actor beast, YaoCore core)
     {
         var lot = MaterialFacts.Harvest(ItemShapes.Ball, $"{MapBox.current_world_seed_id}/{beast.id}", core.CorePatternId);
         lot.Units = Mathf.Clamp(100 - core.Cracks * 15, 10, 100);
@@ -105,15 +81,15 @@ internal static class PatchActor
         lot.Conduction = Mathf.Clamp01(core.Strength / 4);
         lot.Structure = MaterialStructure.Living | MaterialStructure.Grain;
         string name = YaoBeasts.YaoCoreService.GetPatternName(core.CorePatternId);
-        var item = SpecialItemUtils.StartBuild(ItemShapes.Ball, beast.data.created_time, beast.getName(), 1e6f, beast.asset.id)
-            .AddTag<TagIngredient>().AddComponent(lot).AddComponent(new EntityName(name))
-            .AddComponent(ItemLevel.FromValue(Mathf.Max(1, Mathf.RoundToInt(core.Quality * .3f)))).Build();
-        IngredientColorService.Apply(item);
-        receiver.AddSpecialItem(item);
+        return new Remains.Part
+        {
+            Shape = ItemShapes.Ball.id, Lot = lot, Name = name, CoreCycle = core.CondensationCount,
+            Level = ItemLevel.FromValue(Mathf.Max(1, Mathf.RoundToInt(core.Quality * .3f))), Lifetime = 1e6f
+        };
     }
 
     /// <summary>完整金丹与仙基只随优先级最高的一件交付。</summary>
-    private static void Deliver(ActorExtend dead_ae, IHasInventory receiver, OrganMaterial organ, int rank, bool primary, string slot = null)
+    private static Remains.Part PreparePart(ActorExtend dead_ae, OrganMaterial organ, int rank, bool primary, string slot = null)
     {
         var __instance = dead_ae.Base;
         List<string> param = new();
@@ -155,34 +131,15 @@ internal static class PatchActor
             element_root_component.HasValue ? element_root_component.Value.GetStrength() : 0f,
             jindan_component.HasValue ? jindan_component.Value.strength : 0f);
 
-        SpecialItemUtils.Builder item_builder =
-            SpecialItemUtils.StartBuild(shape_asset, __instance.data.created_time, __instance.getName(),
-                Mathf.Pow(10, Mathf.Min(power_level, 6)), __instance.asset?.id ?? string.Empty);
-
-        item_builder.AddTag<TagIngredient>();
         string origin = $"{MapBox.current_world_seed_id}/{__instance.id}";
         var lot = mature ? Crafting.PlantHarvest.Harvest(__instance, plant) :
             rank > 0 ? organ.Remaining(dead_ae, origin, rank, slot) : MaterialFacts.Harvest(shape_asset, origin);
-        item_builder.AddComponent(lot);
-        item_builder.AddComponent(item_level);
-        if (element_root_component.HasValue)
+        return new Remains.Part
         {
-            item_builder.AddComponent(element_root_component.Value);
-        }
-        if (xian_base_component.HasValue)
-        {
-            item_builder.AddComponent(xian_base_component.Value);
-        }
-        if (jindan_component.HasValue)
-        {
-            item_builder.AddComponent(jindan_component.Value);
-        }
-
-        var ingredient = item_builder.Build();
-        IngredientColorService.Apply(ingredient);
-        ingredient.AddComponent(new EntityName(IngredientNameGenerator.GenerateDefaultName(ingredient)));
-        receiver.AddSpecialItem(ingredient);
-        if (rank > 0) YaoBeasts.YaoDigestionService.Harvested(__instance.id, organ.Id);
+            Shape = shape_asset.id, Organ = rank > 0 ? organ.Id : null, Lot = lot, Level = item_level,
+            Lifetime = Mathf.Pow(10, Mathf.Min(power_level, 6)),
+            Root = element_root_component is { } root ? Enumerable.Range(0, 8).Select(i => root[i]).ToArray() : null,
+            Foundation = xian_base_component?.DeepClone(), Core = jindan_component
+        };
     }
-
 }

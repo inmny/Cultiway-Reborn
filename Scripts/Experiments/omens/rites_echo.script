@@ -1,0 +1,40 @@
+// 护身寄念可能在风劫中耗尽。两场分别在起劫前、风停后进行一次亲授，晋级仍走正式入口。
+const bool late=false;
+var location=Spot(0);Meadow(location);
+var medium=MakeHero(0,4,location);
+Entity vessel=late?default:Dress(medium,1);
+int initial=late?0:Promise(vessel).Uses;
+var rate=Time.captureFramerate;
+var wind=T("BalefulWindTribulationSkillService");
+bool ActiveStorm()=>(bool)wind.GetMethod("IsInProgress",F).Invoke(null,new object[]{medium});
+int Reserve()=>(int)RunStatic("Artifacts.Pledges","Occupied",medium);
+try{
+ for(int k=0;k<9;k++)paths[0].GrantNextMinor(medium);
+ var a=medium.Base;
+ var idle=new BaseStats();idle.addTag("frozen_ai");idle.addTag("immovable");
+ var rest=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Rite.Trial")??
+  Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Rite.Trial").SetStats(idle).SetDuration(500f).Build();
+ a.addTrait("super_health");Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,rest,400f,a);
+ a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());
+ medium.GetCultisys<Xian>().wakan=a.stats[BaseStatses.MaxWakan.id];
+ var before=Reserve();var trial=paths[0].TryAdvanceNaturally(medium);bool began=ActiveStorm();
+ double since=map.getCurWorldTime();
+ Config.setWorldSpeed("x1",false);Time.captureFramerate=30;Config.paused=false;
+ int healed=0;
+ while(ActiveStorm()&&a.isAlive()&&map.getCurWorldTime()-since<40){
+  if(a.getHealth()<a.getMaxHealth()){a.setHealth(a.getMaxHealth());healed++;}
+  await Frames();
+ }
+ Config.paused=true;
+ int left=vessel.IsNull||!vessel.HasComponent<SpellPledge>()?0:Promise(vessel).Uses;
+ int after=Reserve();
+ if(late)Dress(medium,1);
+ int ready=Reserve();
+ medium.GetCultisys<Xian>().wakan=a.stats[BaseStatses.MaxWakan.id];
+ var outcome=paths[0].TryAdvanceNaturally(medium);
+ Pass(5);
+ var sign=SignFor(a.id);
+ string path=sign==null?"":Read(Read(sign,"Source"),"Path").ToString();
+ Check(began&&paths[0].GetCurrentLevel(medium)==4&&Own(a.id)!=null&&(ready>0)==(path=="Echo"),"寄念与实际接管的修法不符");
+ return new{initial,before,began,healed,left,after,ready,path,outcome=outcome.Code.ToString(),level=paths[0].GetCurrentLevel(medium),placed=Own(a.id)!=null};
+}finally{Time.captureFramerate=rate;Config.paused=true;Config.ui_main_hidden=false;}

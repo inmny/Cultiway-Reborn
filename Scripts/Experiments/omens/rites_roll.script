@@ -1,0 +1,29 @@
+// 含金原矿只留一份残锋，城册托管期间不能拾取。
+var atRite=Spot(ground.x<120?5:0);
+var founder=Founder(4,2,atRite);
+var note=Commit(founder,0,2);
+Pass(4);
+var barrow=Own(founder.Base.id);
+var censusTile=GateOf(barrow);
+var (city,id)=Enroll(censusTile);
+var lastRate=Time.captureFramerate;
+try{
+ double since=map.getCurWorldTime();
+ Config.setWorldSpeed("x1",false);Time.captureFramerate=30;Config.paused=false;
+ await Game.WaitUntil(()=>map.getCurWorldTime()-since>1.5,300);
+}finally{Config.paused=true;Time.captureFramerate=lastRate;}
+bool away=(int)Read(barrow,"Used")==0&&!Tracks().Contains(id)&&Read(StateOf(barrow),"Stock")!=null;
+var returned=Cultiway.Content.Autonomy.People.Activate(id);
+Check(returned?.id==id,"未能交还同一居民");
+map.units.checkContainer();returned.stopForce();returned.stopMovement();returned.cancelAllBeh();
+returned.setCurrentTilePosition(censusTile);returned.updatePos();
+if(!censusTile.chunk.objects.units_all.Contains(returned))censusTile.chunk.objects.addActor(returned);
+Pass(1.5);
+int first=Metal(returned.GetExtend());Pass(2);
+bool once=first==10&&Metal(returned.GetExtend())==10&&Metal(founder)==90&&(int)Read(barrow,"Used")==1;
+var (initial,slots,nested,counts)=ComparePopulation(city,returned,ground.tile_id);
+Pass(16);
+bool gone=SitesNow().Count==0;
+Config.ui_main_hidden=false;
+Check(away&&once&&gone,"残锋在城册移交期间重复交付或未交付");
+return new{note,id,away,once,first,gone,initial,slots,nested,counts};

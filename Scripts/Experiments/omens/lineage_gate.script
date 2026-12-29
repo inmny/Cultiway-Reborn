@@ -1,0 +1,57 @@
+// 预置寿限、宗门和门人。使用同一遗府正式显露、来访、协商和关门结算。
+var author=Human(ground,3,"传灯人");
+var book=Volume(CultivateMethods.Standard,2);ReadBook(author,book);Learn(author,"v4.ice_lance");
+author.Base.stats[strings.S.lifespan]=1;
+var sword=Sword(author);
+var tomb=Call(events,"Deposit",author,true);
+Check(tomb!=null&&(bool)Read(tomb,"HasItem"),"暮年留器");
+Call(author.Base,"die",false,AttackType.Age,true,false);
+Put(tomb,"Charge",1d);
+Call(events,"OpenReady",manager,World.world.getCurWorldTime());
+Check((bool)Read(tomb,"Published")&&(string)Read(tomb,"Book")==book.id,"未显露");
+var door=World.world.tiles_list[(int)Read(tomb,"Tile")];
+var tile=World.world.GetTile(door.x,door.y-1);
+long scope=(long)Read(tomb,"Space");
+var schools=new List<Sect>();var members=new List<ActorExtend>();var chiefs=new List<ActorExtend>();
+for(int i=0;i<2;i++){
+ var chief=Human(tile,3,"门主"+i);var pupil=Human(tile,2,"守山弟子"+i);
+ Focus(chief);Focus(pupil);ReadBook(chief,book);ReadBook(pupil,book);
+ var sect=WorldboxGame.I.Sects.newObject();sect.Setup(chief.Base);sect.JoinSect(pupil.Base);sect.data.ResidenceTileID=tile.tile_id;
+ schools.Add(sect);members.Add(pupil);chiefs.Add(chief);
+ var affairs=Call(events,"Affairs",sect);
+ for(int n=0;n<5;n++){
+  fortune.Month++;
+  RunStatic("ManualTraining","Practice",pupil,1f,book.GetCultivateMethod(),book);
+  Call(events,"ReviewSchool",sect,affairs,fortune.Month);
+ }
+ Check((bool)Read(affairs,"Established"),"未立道统");
+}
+Check((bool)Call(events,"Accord",members[0],members[1],book.id),"未互认");
+Learn(members[0],"v4.ice_lance");Learn(members[1],"v4.fireball");
+foreach(var person in members){
+ Check((bool)Call(manager,"TryEnter",scope,person.Base),"入府");
+ ((IDictionary)Read(tomb,"Visits"))[person.Base.id]=0d;
+ Call(events,"Negotiate",tomb,person);
+}
+var count=((IList)Read(tomb,"Agreements")).Count;
+int Relation()=> (int)RunStatic("OpportunityWorld","Relation",members[0].Base.id,members[1].Base.id);
+Check(count==1&&Relation()==1,"没有达成短盟");
+Put(tomb,"Closed",true);Call(events,"Finish",tomb);
+Check(Relation()==0,"关门后仍有临时同盟");
+foreach(var person in members)Check((bool)Call(manager,"TryLeave",person.Base.id),"离府");
+// 在掌门身边递交实际少收感悟的证词。两门各自立案，再分别换代和撤销。
+var priorNotices=new List<object>();
+for(int i=0;i<2;i++){
+ var victim=Human(tile,1,"证人");var suspect=Human(tile,2,"嫌疑人");
+ Begin(suspect,victim,1);victim.SetSect(schools[i]);Progress(victim,22);
+ var info=Call(events,"Affairs",schools[i]);
+ fortune.Month++;Call(events,"ReviewSchool",schools[i],info,fortune.Month);
+ var notice=Read(info,"Order");Check(notice!=null,"未收到证词");priorNotices.Add(notice);
+}
+World.world.units.prepareForMetaChecks();WorldboxGame.I.Sects.parallelDirtyUnitsCheck();
+schools[0].LeaveSect(chiefs[0].Base);
+var successor=schools[0].GetLeaderActor();
+Check(successor!=null&&successor!=chiefs[0].Base&&!(bool)Call(events,"CurrentOrder",priorNotices[0])&&Read(Call(events,"Affairs",schools[0]),"Order")==null,"换代遗留");
+var dissolved=schools[1].id;schools[1].triggerOnRemoveObject();WorldboxGame.I.Sects.removeObject(schools[1]);
+Check(!((IDictionary)Read(events,"Lineages")).Contains(dissolved)&&!(bool)Call(events,"CurrentOrder",priorNotices[1]),"毁宗遗留");
+return new{count,scope,successor=successor.id,dissolved,openOrders=0};

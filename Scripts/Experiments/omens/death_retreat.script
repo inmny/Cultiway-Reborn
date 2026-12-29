@@ -1,0 +1,33 @@
+// 按真实受伤触发后撤，沿空地核对移动与扣款。用已有元婴退路与同一份真血竞争。
+for(int x=-6;x<=6;x++)for(int y=-2;y<=2;y++)
+ World.world.GetTile(ground.x+x,ground.y+y).setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ActorExtend Adept(int x){
+ var p=Human(World.world.GetTile(ground.x+x,ground.y),1,"血修");
+ Teach(p);p.AddComponent(new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12});
+ return p;
+}
+var e=Adept(0);
+var enemy=Human(World.world.GetTile(ground.x+2,ground.y),1,"来敌");
+var hero=e.Base;
+var start=hero.current_position;
+hero.setHealth(hero.getMaxHealth());
+var impact=ElementComposition.Static.Iron;
+e.GetHit(hero.getMaxHealth()*.8f,ref impact,enemy.Base,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:e.GetPowerLevel());
+var after=Balance(e);
+var struck=hero.getHealthRatio();
+Config.setWorldSpeed("x1",false);
+double time=World.world.getCurWorldTime();
+Config.paused=false;
+await Game.WaitUntil(()=>World.world.getCurWorldTime()>time+.4d,900);
+Config.paused=true;
+var distance=Vector2.Distance(start,hero.current_position);
+Check(after.Escapes==1&&after.Essence==9&&distance>.1f,"遁逃 "+after.Escapes+"/"+distance+" hp "+struck+" now "+hero.getHealthRatio());
+var senior=Adept(-2);
+senior.GetCultisys<Xian>().level=3;
+senior.AddComponent(new YuanyingSeed{source_power_level=3,formation=new CoreFormationSnapshot{
+ version=CoreFormationSnapshot.CurrentVersion,realm=CoreFormationRealm.Yuanying,signature="escape",atoms=new CoreFormationAtomState[1],
+ strength=1,finalized=true,canonical_name="试婴"}});
+var id=senior.Base.id;
+Hit(senior,enemy.Base,senior.Base.getMaxHealth()*3);
+Check(senior.HasComponent<YuanyingSoulState>()&&Balance(senior).Essence==12 && !Pending().Contains(id),"出逃退路重叠");
+return new{distance,struck,after.Escapes,after.Essence,id,saved=Balance(senior).Essence};

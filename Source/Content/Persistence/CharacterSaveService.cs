@@ -74,11 +74,11 @@ internal static class CharacterSaveService
             Qi = Read<QiRefinementState>(actor), Foundation = Read<XianBase>(actor), Core = Read<Jindan>(actor),
             NascentSoul = Read<Yuanying>(actor), PrimordialSoul = Read<Yuanshen>(actor),
             Practice = Read<CultivationPracticeState>(actor), Resources = Read<CultivationResourceState>(actor),
-            KnightStyles = Read<KnightStyleMastery>(actor)
+            Reserve = PracticeShares.Read(actor), KnightStyles = Read<KnightStyleMastery>(actor)
         };
         return data.Xian.HasValue || data.Knight.HasValue || data.Magic.HasValue || data.Qi.HasValue ||
             data.Foundation.HasValue || data.Core.HasValue || data.NascentSoul.HasValue || data.PrimordialSoul.HasValue ||
-            data.Practice.HasValue || data.Resources.HasValue || data.KnightStyles.HasValue ? data : null;
+            data.Practice.HasValue || data.Resources.HasValue || data.Reserve.HasValue || data.KnightStyles.HasValue ? data : null;
     }
 
     /// <summary>建立必要体系后覆盖永久状态，不重放突破或奖励。</summary>
@@ -90,7 +90,7 @@ internal static class CharacterSaveService
         Put(actor, data.Xian); Put(actor, data.Knight); Put(actor, data.Magic);
         Put(actor, data.Qi); Put(actor, data.Foundation); Put(actor, data.Core);
         Put(actor, data.NascentSoul); Put(actor, data.PrimordialSoul);
-        Put(actor, data.Practice); Put(actor, data.Resources); Put(actor, data.KnightStyles);
+        Put(actor, data.Practice); Put(actor, data.Resources); Put(actor, data.Reserve); Put(actor, data.KnightStyles);
         if (data.Xian.HasValue) actor.UpgradePowerLevel(Cultisyses.Xian.PowerLevels[data.Xian.Value.level]);
         if (data.Knight.HasValue) actor.UpgradePowerLevel(Cultisyses.Knight.PowerLevels[data.Knight.Value.level]);
         if (data.Magic.HasValue) actor.UpgradePowerLevel(Cultisyses.Magic.PowerLevels[data.Magic.Value.level]);
@@ -100,6 +100,7 @@ internal static class CharacterSaveService
     /// <summary>先验证境界与成果格式，防止写入半套修炼状态。</summary>
     internal static void ValidateCultivation(CultivationSaveData data)
     {
+        if (data.Reserve is { } reserve && !reserve.Valid()) throw new InvalidDataException("分润余额无效");
         if (data.Xian.HasValue) CheckRealm(data.Xian.Value.level, Cultisyses.Xian.PowerLevels.Count, data.Xian.Value.wakan);
         if (data.Knight.HasValue) CheckRealm(data.Knight.Value.level, Cultisyses.Knight.PowerLevels.Count, data.Knight.Value.vigor);
         if (data.Magic.HasValue) CheckRealm(data.Magic.Value.level, Cultisyses.Magic.PowerLevels.Count, data.Magic.Value.spirit);

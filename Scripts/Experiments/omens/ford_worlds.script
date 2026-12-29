@@ -1,0 +1,51 @@
+// 在主图入口旁同一处浅滩试验。两界各有一名正式访客，主图只读自己的事件。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"缺少洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var results=new List<object>();
+for(int i=0;i<2;i++){
+ var room=rooms[i];var space=(long)Read(room,"InstanceId");
+ var clock=Read(room,"Clock");
+ var anchor=map.tiles_list[(int)Read(doors[i],"Tile")];
+ var actor=Human(map.GetTile(anchor.x,anchor.y-1),0,"入界试渡");
+ actor.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,3f,1f,1f,1f,0f,1f,0f});
+ Cultisyses.Xian.GrantToRealm(actor,1);Dress(actor,0);Focus(actor);
+ Check((bool)Call(manager,"TryEnter",space,actor.Base),"入界失败");
+ var main=pilgrim;var mainBody=who;
+ pilgrim=actor;who=actor.Base;
+ var result=Ascend();
+ pilgrim=main;who=mainBody;
+ var sign=Signs().Cast<object>().FirstOrDefault(s=>(long)Read(Read(s,"Source"),"Owner")==actor.Base.id);
+ Check(sign!=null,"界内无升境异象 "+result);
+ Check((long)Read(Read(sign,"Source"),"Space")==space,"地点错位");
+ Call(manager,"Focus",space);
+ var initial=(double)Read(clock,"LocalTime");
+ Call(clock,"TrySetLocalSpeed",i==0?4f:0f);
+ for(int n=0;n<5;n++){
+  Call(clock,"Accumulate",.25f,false);
+  while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+  Call(events,"AdvanceSigns");
+ }
+ var elapsed=(double)Read(clock,"LocalTime")-initial;
+ Check(i==0?Math.Abs(elapsed-5)<.001:elapsed==0,"当地时间有误");
+ results.Add(new{space,result,elapsed,step=Read(sign,"Step"),recipe=Read(sign,"Settlement")});
+ Check(Ferries().Count==0&&Here(0).Type.liquid,"异界异象在主图造桥");
+}
+Call(manager,"FocusMainWorld");
+var entry=Ascend();
+Step(2.5);Call(events,"AdvanceSigns");
+int active=Ferries().Count;
+Check(active==1,"主图应当只建一处渡口");
+var site=Ferries()[0];
+Step(1.4);Call(events,"AdvanceSigns");
+int pieces=(int)Read(site,"Placed");
+var first=Here(-1);
+Here(0).setTopTileType(null);
+first.setTileTypes(TileLibrary.soil_high,TopTileLibrary.grass_high);
+Step(.2);Call(events,"AdvanceSigns");
+Step(1);Call(events,"AdvanceSigns");
+Step(.2);Call(events,"AdvanceSigns");
+Check(first.main_type==TileLibrary.soil_high&&first.top_type==TopTileLibrary.grass_high,"覆盖后来改地");
+Check(pieces==2&&Here(0).main_type==TileLibrary.shallow_waters&&Ferries().Count==0,"改地后未撤回");
+return new{results,entry,active,pieces,remaining=Ferries().Count};

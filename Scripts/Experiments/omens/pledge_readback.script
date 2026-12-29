@@ -1,0 +1,7 @@
+await Load(@"__SAMPLE__");
+var holders=World.world.units.getSimpleList().Where(a=>a.isAlive())
+ .SelectMany(a=>a.GetExtend().GetItems().Where(x=>x.HasComponent<SpellPledge>()).Select(x=>new{a,x})).ToList();
+Check(holders.Count==1,"并非唯一原器");
+var h=holders[0];var p=h.x.GetComponent<SpellPledge>();
+Check(p.Holder==h.a.id&&p.Uses==2&&p.Transfers==0&&p.Price>0&&p.Right==PledgeRight.Capture,"跨进程重放");
+return new{p.Source,p.Name,p.Holder,p.Spell,p.Price,p.Uses,p.Transfers};

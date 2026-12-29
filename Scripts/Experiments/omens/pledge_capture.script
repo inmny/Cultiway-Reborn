@@ -1,0 +1,35 @@
+// 先以较低神识尝试拘念，再以高神识收取另一名敌手的术念。
+var holder=Human(ground,2,"温渡");
+var thief=Human(ground,2,"夺幡者");
+Focus(holder);Focus(thief,8000);
+var item=Banner(holder);Wear(holder,item);
+ReadBook(holder,Page(CultivateMethods.DesolateDevouring));
+T("ManualTraining").GetMethod("Progress",F).Invoke(null,new object[]{holder,Enum.Parse(T("PracticeEvent"),"Strike"),1f});
+void Fight(float sense){
+ var foe=Human(World.world.GetTile(ground.x+1,ground.y),1,"敌将");
+ Spell(foe);Focus(foe,sense);
+ holder.Base.addAggro(foe.Base);foe.Base.addAggro(holder.Base);
+ var memory=T("Artifacts.Pledges").GetMethod("Prepare",F).Invoke(null,new object[]{foe,holder});
+ Check(memory!=null,"无合格遗念 "+holder.GetComponent<ActorCultibookState>().Notes?.Active+" "+holder.Base.isInAggroList(foe.Base)+" "+holder.GetOperatingArtifacts().Count());
+ Die(foe,holder);
+ Check(!Pending().Contains(foe.Base.id),"尚有回生可能");
+}
+Fight(16000);
+Check(!item.HasComponent<SpellPledge>()&&holder.GetCultisys<Xian>().wakan==1000,"压服不足");
+Fight(9000);
+var seized=Promise(item);
+float paid=1000-holder.GetCultisys<Xian>().wakan;
+Check(seized.Uses==2&&paid==seized.Price*2&&seized.Right==PledgeRight.Capture,"拘念供养");
+var id=holder.Base.id;
+var other=thief.Base.id;
+var saved=await Save();await Load(saved);
+holder=World.world.units.get(id).GetExtend();thief=World.world.units.get(other).GetExtend();
+Focus(holder);Focus(thief,8000);
+item=holder.GetItems().Single(x=>x.HasComponent<SpellPledge>());
+Check(seized.Equals(Promise(item)),"原约变化");
+Wear(holder,item);Wound(holder,thief.Base);
+Check(Promise(item).Uses==1,"未实际借出一招");
+thief.AddSpecialItem(item);Wear(thief,item);Wound(thief,holder.Base);
+var after=Promise(item);
+Check(after.Uses==0&&after.Recoiled&&Balance(thief).Burden==30,"易主未反噬");
+return new{saved,id,paid,seized.Resistance,seized.Uses,after.Transfers,after.Recoiled,Balance(thief).Burden};

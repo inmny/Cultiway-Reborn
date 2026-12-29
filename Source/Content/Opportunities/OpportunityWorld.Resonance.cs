@@ -33,6 +33,8 @@ internal sealed partial class OpportunityWorld
     {
         public int Peak, Trend, Stable, State, Seed, Home = -1;
         public ArtifactAppearance? Emblem;
+        /// <summary>实际收过供养或接获证词的宗门才建立。</summary>
+        public School Practice;
     }
 
     private static void RegisterSigns()
@@ -53,21 +55,12 @@ internal sealed partial class OpportunityWorld
         if (change.Actor?.Base == null || change.Kind != ProgressionKind.Major || change.Mode != ProgressionMode.Natural ||
             change.ToLevel <= change.FromLevel || change.Actor.Base.asset == Actors.Plant) return;
         var actor = change.Actor;
-        int style = change.Cultisys == Cultisyses.Magic ? 1 : change.Cultisys == Cultisyses.Knight ? 2 : 0;
-        Icon form = style == 1 ? Icon.Seal : style == 2 ? Icon.Portrait : actor.HasCultisys<Yao>() ? Icon.Portrait :
-            change.ToLevel >= 3 ? Icon.Portrait : actor.HasComponent<Jindan>() ? Icon.Pearl : Icon.Flower;
+        int style = change.Cultisys == Cultisyses.Magic ? 1 : change.Cultisys == Cultisyses.Knight ? 2 : change.Cultisys == Cultisyses.Yao ? 3 : 0;
+        Icon form = style == 1 ? Icon.Seal : style == 2 ? Icon.Portrait : style == 3 ? Icon.Portrait :
+            change.ToLevel >= 3 ? Icon.Portrait : change.ToLevel == 2 ? Icon.Pearl : Icon.Flower;
         int tier = style == 2 ? 1 + change.ToLevel / 2 : change.ToLevel;
-        var sign = Current.Witness(actor, Change.Rise, form, tier, style, default);
-        if (sign != null) sign.Source.SystemId = change.Cultisys.id;
-    }
-
-    /// <summary>只在同人同体系已经生成独立主体时，近身短效让出主体。</summary>
-    internal bool HasFigure(long owner, string systemId)
-    {
-        foreach (var sign in Signs)
-            if (sign.Source.Owner == owner && sign.Source.SystemId == systemId && sign.Source.Reason == Change.Rise)
-                return true;
-        return false;
+        var sign = Current.Witness(actor, Change.Rise, form, tier, style, default, change.Cultisys.id, change.ToLevel);
+        if (sign != null) sign.Settlement = CrossingPlan.Select(actor, sign.Source.Path);
     }
 
     private static void Created(ProductionCompletedEvent completion)
@@ -124,13 +117,19 @@ internal sealed partial class OpportunityWorld
     private static ArtifactAppearance? Freeze(ArtifactAppearance? item) => item.HasValue
         ? ArtifactBlueprintData.Clone(item.Value) : null;
 
-    internal Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product)
+    internal Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product) =>
+        Witness(owner, reason, form, rank, style, product, null, 0);
+
+    private Sign Witness(ActorExtend owner, Change reason, Icon form, int rank, int style, Entity product,
+        string system, int level)
     {
         var actor = owner?.Base;
         if (actor?.data == null || !actor.isAlive() || !Config.game_loaded || SmoothLoader.isLoading()) return null;
         var src = new Origin
         {
             Owner = actor.id,
+            SystemId = system, Level = level,
+            Path = system == Cultisyses.Xian.id ? ImmortalPractice.Select(owner) : PracticeLine.None,
             Form = form,
             Reason = reason,
             Rank = Math.Clamp(rank, 1, 5),
@@ -176,6 +175,9 @@ internal sealed partial class OpportunityWorld
         return CommitSign(src, now);
     }
 
+    /// <summary>所有空间共用的独立异象上限，显示名额不影响受理。</summary>
+    internal const int MaxSigns = 32;
+
     /// <summary>同地低阶消息合流，多个世界的密集事件不会无限创建实例。</summary>
     private bool Available(Origin src, double now)
     {
@@ -184,17 +186,19 @@ internal sealed partial class OpportunityWorld
         {
             var a = sign.Source;
             if (a.Space != src.Space || sign.Phase(now) >= 1) continue;
-            if (a.Owner == src.Owner && a.Reason == src.Reason && a.Cause == src.Cause && a.Rank == src.Rank) return false;
+            // 同一旧剪影可能对应不同体系。先区分本次进阶，场地总数仍然共用。
+            bool same = a.Reason == src.Reason && a.SystemId == src.SystemId && a.Level == src.Level && a.Path == src.Path;
+            if (same && a.Owner == src.Owner && a.Cause == src.Cause && a.Rank == src.Rank) return false;
             float x = a.X - src.X, y = a.Y - src.Y;
             if (x * x + y * y > 144) continue;
             local++;
-            if (a.Reason == src.Reason && a.Form == src.Form && a.Rank >= src.Rank && src.Rank <= 2)
+            if (same && a.Form == src.Form && a.Rank >= src.Rank && src.Rank <= 2)
             {
                 sign.Voices = Math.Min(64, sign.Voices + 1);
                 return false;
             }
         }
-        return local < 3 && Signs.Count < 32;
+        return local < 3 && Signs.Count < MaxSigns;
     }
 
     /// <summary>只在提交时读取环境。可见范围和以后更换的装备都不改变这份计划。</summary>
@@ -266,6 +270,22 @@ internal sealed partial class OpportunityWorld
         Evolution.Charge -= .45;
     }
 
+    /// <summary>独立时钟完成一个逻辑步时交割。按事件的已执行步数和渡口下次检查时间去重。</summary>
+    private void AdvanceLocal(Core.SubWorlds.Runtime.SubWorldRuntime room)
+    {
+        double now = room.Clock.LocalTime;
+        for (int i = Signs.Count - 1; i >= 0; i--)
+        {
+            var sign = Signs[i];
+            if (sign.Source.Space != room.InstanceId) continue;
+            float phase = sign.Phase(now);
+            AdvanceExchange(sign, phase);
+            if (phase >= 1) Signs.RemoveAt(i);
+        }
+        if (Crossings.Count > 0) AdvanceCrossings(new OmenSpace(room), now);
+        AdvanceDomains(new OmenSpace(room), now);
+    }
+
     internal void AdvanceSigns()
     {
         double now = World.world.getCurWorldTime();
@@ -283,6 +303,8 @@ internal sealed partial class OpportunityWorld
             if (double.IsFinite(clock)) AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
+        AdvanceCrossings(default, now);
+        AdvanceDomains(default, now);
         var month = FortuneWorld.Current.Month;
         if (month == SignMonth) return;
         SignMonth = month;
@@ -291,6 +313,7 @@ internal sealed partial class OpportunityWorld
             if (sect?.data == null || !sect.isAlive()) continue;
             if (!Lineages.TryGetValue(sect.id, out var life))
                 Lineages.Add(sect.id, life = new Lineage { Seed = (int)sect.id });
+            if (life.Practice != null) ReviewSchool(sect, life.Practice, month);
             int weight = sect.countUnits() + sect.buildings.Count * 2 + sect.data.ScriptureBookIDs.Count * 3;
             life.Peak = Math.Max(weight, life.Peak);
             int next = weight * 3 < life.Peak ? -1 : weight >= 12 && weight * 4 >= life.Peak * 3 ? 1 : 0;
@@ -307,6 +330,8 @@ internal sealed partial class OpportunityWorld
         if (!Config.game_loaded || SmoothLoader.isLoading() || sect?.data == null) return;
         if (!world.Lineages.TryGetValue(sect.id, out var line))
             world.Lineages.Add(sect.id, line = new Lineage { Seed = (int)FortuneSample.Mix(sect.id, World.world.map_stats.life_dna, 47) });
+        if (line.Practice != null && reason is Change.Inherit or Change.Fall)
+            world.CloseSchool(sect, line.Practice, reason == Change.Fall);
         if (reason == Change.Fall) world.Lineages.Remove(sect.id);
         var at = sect.GetResidenceTile() ?? actor?.current_tile;
         if (at == null && line.Home >= 0 && line.Home < World.world.tiles_list.Length)

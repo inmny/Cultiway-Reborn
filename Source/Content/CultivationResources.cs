@@ -32,6 +32,8 @@ public sealed class CultivationResources
 
     protected override void OnInit()
     {
+        WorldWakan.LocalField = TileDirtyWakan.LocalField = true;
+        PersonalDirtyWakan.Origin = TileDirtyWakan;
         WorldWakan.DisplayNameKey = "Cultiway.Cultivation.Resource.WorldWakan";
         WorldWakan.IconPath = "cultiway/icons/iconWakan";
         WorldWakan.GetAvailable = GetWorldWakan;
@@ -72,6 +74,7 @@ public sealed class CultivationResources
     /// <summary>两个资源按相同的距离权重询量和实扣。没有半径的调用直接读写原地块。</summary>
     private static float ReadField(in CultivationResourceContext context, bool dirty, float? amount = null)
     {
+        if (context.Actor?.Base is { } actor && ModClass.I.SubWorldManager?.IsAway(actor) == true) return 0;
         ResolveTile(in context, out int x, out int y);
         return CultivationField.Sample(x, y, context.Radius, dirty, amount);
     }

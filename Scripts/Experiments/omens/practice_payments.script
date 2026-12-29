@@ -1,0 +1,91 @@
+// 预置灵根与修为，使用正式的制符、加工与布阵入口。
+LocalizedTextManager.instance.setLanguage("cz");
+var owner=Human(ground,4,"引泉人");
+var actor=owner.Base;
+actor.finishScale();actor.cancelAllBeh();actor.stopForce();actor.stopMovement();
+owner.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{0f,0,1,0,0,0,0,0});
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+actor.updateStats();
+owner.GetCultisys<Xian>().wakan=1000;
+var library=Cultiway.Content.Libraries.Manager.CultibookLibrary;
+var entry=Read(CultivateMethods.Standard,"Teaching");
+var clause=(PracticeClause)Read(entry,"Item1");
+var book=library.AddDynamic(new CultibookAsset{id=Guid.NewGuid().ToString(),Name=((string)Read(entry,"Item2")).Localize(),FinalStats=new BaseStats(),
+ CultivateMethodId=CultivateMethods.Standard.id,Clause=clause,Lines=new byte[]{0,1,2}});
+Check(book.Name=="清泉诀","书名 "+book.Name);
+owner.Master(book,100);owner.SetMainCultibook(book);owner.AddMainCultibookMastery(100);
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+var array=Seal();
+Check((bool)devices.GetMethod("Place",F).Invoke(null,new object[]{owner,array,Stock(),false}),"阵眼建立失败");
+float Charge()=> (float)Field(array,"Charge");
+float cost=(float)Field(array,"Cost");
+Check(cost>0 && Charge()==0,"初始阵眼");
+owner.GetCultisys<Xian>().wakan=0;
+WorldWakanService.SetClean(ground.tile_id,10000);
+var ctx=new CultivationTriggerContext(owner,CultivationTriggerKind.ActiveTick,CultivationActivityKind.Meditation,1);
+Check(CultivateMethods.TryDispatch(in ctx),"行功失败");
+float filled=Charge();
+Check(filled>0 && filled<=cost && owner.GetComponent<PracticeReserve>().Delivered==filled,"真实行功没有给阵眼充能 "+filled);
+float remainder=owner.GetCultisys<Xian>().wakan;
+var source=CultivationResources.WorldWakan;
+CultivationSettlementResult Transfer(float amount)=>CultivationSettlementService.ConvertToWakan(owner,source,amount,1,ground.x,ground.y,operated:book);
+var full=Transfer(1000);
+Check(Charge()==cost && Math.Abs(filled+full.Shared-cost)<.001 && Math.Abs(full.Shared+full.WakanGained-full.ResourceSpent)<.001,"部分交付");
+owner.GetCultisys<Xian>().wakan=0;
+var last=Transfer(10);
+Check(last.Shared==0 && last.WakanGained==last.ResourceSpent && last.WakanGained>0 && Charge()==cost,"阵满没有自留");
+Check(owner.GetComponent<PracticeReserve>().Burden==0,"净灵积杂");
+return new{book.Name,filled,remainder,cost,offered=full.ResourceSpent,accepted=full.Shared,retained=last.WakanGained};

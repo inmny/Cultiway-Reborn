@@ -1,0 +1,19 @@
+// 每人只预置一次，在横向对照与同境对照中复用同一批四十人。
+await Grid(async ()=>{
+ var groups=new List<ActorExtend[]>();
+ for(int school=0;school<routes.Length;school++){
+  var row=new ActorExtend[5];
+  for(int level=0;level<5;level++){
+   var e=Prepare(Cultisyses.Xian,level);
+   Dress(e,school);
+   schools[e.Base.id]=routes[school];
+   row[level]=e;
+  }
+  groups.Add(row);
+ }
+ Step(5);
+ for(int i=0;i<routes.Length;i++)await Row(routes[i],groups[i]);
+ for(int level=0;level<5;level++)for(int half=0;half<2;half++)
+  await Row("同境 "+level+" "+half,groups.Skip(half*4).Take(4).Select(row=>row[level]).ToArray());
+});
+return new{records,verified};

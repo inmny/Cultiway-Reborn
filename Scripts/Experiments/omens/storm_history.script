@@ -1,0 +1,108 @@
+// 固定人数与同一份世界。分批提交，在原游戏里逐月推进气运、天气、灵物与场地，不快进原版人口繁衍。
+await Restart(17);
+const bool show=true;
+var visual=Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"]["BREAKTHROUGH_VISUAL_ENABLED"];
+bool was=visual.BoolVal;
+try{
+visual.SetValue(show);
+var history=new List<object>();var seals=new List<object>();
+var stepper=events.GetType().GetMethod("AdvanceSigns",F);
+var surge=events.GetType().GetMethod("AdvanceSky",F);
+var flow=fortune.GetType().GetMethod("Advance",F);
+WorldCalendar.SetDaySeconds(.1f);
+double Now()=>map.getCurWorldTime();
+long MonthNow()=>Convert.ToInt64(Read(fortune,"Month"));
+void NextMonth(){
+ flow.Invoke(fortune,new object[]{WorldboxGame.I.SpiritVeins});
+ surge.Invoke(events,new object[]{WorldCalendar.DayAt(Now())/30d});
+}
+NextMonth();
+long start=MonthNow();
+var initial=await Save();
+int head=map.units.Count;
+long Bytes(string file)=>new System.IO.FileInfo(System.IO.Path.Combine(file,"map.wbox")).Length;
+var buildings=new HashSet<long>();var gifts=new HashSet<long>();var settlements=new HashSet<long>();
+int accepted=0,peaks=0,peakSites=0,peakParts=0,peakSouls=0,peakFinds=0,lost=0;
+double draw=0,given=0,returned=0;
+IList Finds()=>(IList)Read(events,"Finds");
+int Active()=>Finds().Cast<object>().Count(l=>gifts.Contains((long)Read(l,"Id")));
+int Stock()=>roster.Sum(id=>map.units.get(id)?.GetExtend().GetItems().Count()??0);
+int inventory=Stock();
+async Task Snapshot(){
+ map.buildings.checkContainer();map.units.checkContainer();
+ var file=await Save();
+ int placed=buildings.Count(id=>map.buildings.get(id)!=null);
+ int fragments=Active();
+ var count=map.units.Count;int stored=Stock();
+ await Load(file);
+ Check(placed==buildings.Count(id=>map.buildings.get(id)!=null)&&Active()==fragments&&Stock()==stored,"存读后出现支点、遗留或库存差异");
+ history.Add(new{month=MonthNow()-start,count,loaded=map.units.Count,stored,placed,fragments,signs=OmensNow().Count,domains=SitesNow().Count,bytes=Bytes(file)});
+}
+for(int cycle=0;cycle<7;cycle++){
+ // 存读后原版要到下帧才登记区块。按试验前的实际站位先核齐在场者，避免把空区块当作空地。
+ Randy.resetSeed(8519+cycle);
+ foreach(long id in roster){
+  var person=map.units.get(id);
+  var at=person.current_tile;
+  if(!at.chunk.objects.units_all.Contains(person))at.chunk.objects.addActor(person);
+ }
+ var sys=Cultisyses.Xian;
+ for(int i=cycle*32;i<cycle*32+32;i++){
+  var e=map.units.get(roster[i]).GetExtend();
+  sys.GrantNextRealm(e);
+  Check(sys.GetCurrentLevel(e)==4,"境界漂移");
+  var evt=new Cultiway.Core.Progression.ProgressionCommittedEvent(e,sys,"sample",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,3,4);
+  rise.Invoke(null,new object[]{evt});
+ }
+ var row=OmensNow().Cast<object>().ToArray();
+ accepted+=row.Length;peaks=Math.Max(peaks,row.Length);
+ for(int k=0;k<240;k++){
+  Step(.125);stepper.Invoke(events,null);
+  if(k%24==23)NextMonth();
+  if(k%4!=3)continue;
+  map.units.checkContainer();map.buildings.checkContainer();
+  int parts=0;
+  void Track(object obj,string name){
+   foreach(var p in (IList)Read(obj,name)){
+    long key=(long)Read(p,"Building");
+    if(key>0&&!(bool)Read(p,"Gone")){parts++;buildings.Add(key);}
+   }
+  }
+  foreach(var site in SitesNow()){
+   settlements.Add((long)Read(site,"Event"));Track(site,"Parts");
+  }
+  foreach(var sign in OmensNow()){
+   var body=Read(sign,"Body");if(body!=null)Track(body,"Pins");
+  }
+  peakSites=Math.Max(peakSites,SitesNow().Count);peakParts=Math.Max(parts,peakParts);
+  peakSouls=Math.Max(peakSouls,map.units.Count-head);
+  peakFinds=Math.Max(peakFinds,Finds().Count);
+  if(k%24==23)await Frames();
+ }
+ foreach(var s in row){
+  var bill=Read(s,"Budget");
+  draw+=Convert.ToDouble(Read(bill,"Draw"));given+=Convert.ToDouble(Read(bill,"Given"));returned+=Convert.ToDouble(Read(bill,"Returned"));
+  var body=Read(s,"Body");
+  if(body!=null){
+   var relic=(long)Read(body,"Relic");
+   if(relic>0)gifts.Add(relic);
+   seals.Add(new{cycle,id=Read(s,"Id"),who=Read(Read(s,"Source"),"Owner"),made=Read(body,"Made"),reached=Read(body,"Reached"),relic,
+    cells=((IList)Read(body,"Pins")).Cast<object>().Select(p=>Read(p,"Cell")).ToArray()});
+  }
+  if((int)Read(s,"Step")!=5)lost++;
+ }
+ if(cycle==0||cycle==6)await Snapshot();
+}
+foreach(int month in new[]{120,480,1200}){
+ while(MonthNow()-start<month){
+  Step(3.00001);NextMonth();stepper.Invoke(events,null);
+  if(MonthNow()%12==0)await Frames();
+ }
+ await Snapshot();
+}
+Config.ui_main_hidden=false;
+Check(lost==0&&peaks==32&&peakSites==4&&Active()==0&&OmensNow().Count==0&&SitesNow().Count==0&&
+ Math.Abs(draw-given-returned)<.001&&buildings.All(id=>map.buildings.get(id)==null),"长期交割或清理异常");
+return new{show,seals,start,head,inventory,bytes=Bytes(initial),accepted,lost,peaks,peakSites,peakParts,peakSouls,peakFinds,buildings=buildings.Count,
+ gifts=gifts.Count,remaining=Active(),sites=settlements.Count,draw,given,returned,history};
+}finally{visual.SetValue(was);Config.ui_main_hidden=false;}

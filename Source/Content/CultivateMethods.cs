@@ -173,6 +173,17 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ? ActorJobs.XianCultivator.id
             : ActorJobs.PlantXianCultivator.id;
         Standard.Execute = ExecuteActiveMeditation;
+        Standard.Teaching = (new PracticeClause
+        {
+            Version = 1, Chapter = 1, Source = CultivationResources.WorldWakan.id,
+            Fraction = .2f, Use = PracticeUse.Charge, Pledge = PledgeRight.Teach
+        }, "Cultiway.Practice.Spring");
+        var covenant = Standard.Teaching.Value.Clause;
+        Standard.Variants =
+        [
+            (covenant with { Pledge = PledgeRight.Tithe }, "Cultiway.Practice.Wedding"),
+            (covenant with { Pledge = PledgeRight.Assure }, "Cultiway.Practice.Warrant")
+        ];
     }
 
     private static void ConfigureWaterMeditation()
@@ -283,6 +294,11 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     /// <summary>配置荒煞吞元对荒芜生物群系和地块浊气的连续评分。</summary>
     private static void ConfigureDesolateDevouring()
     {
+        DesolateDevouring.Teaching = (new PracticeClause
+        {
+            Version = 1, Chapter = 1, Source = CultivationResources.TileDirtyWakan.id,
+            Fraction = .25f, Residue = 2, Use = PracticeUse.Guard, Pledge = PledgeRight.Capture
+        }, "Cultiway.Practice.Burial");
         ConfigureEnvironmentalMethod(
             DesolateDevouring,
             SemanticDescriptor.Of(
@@ -420,6 +436,18 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             return score;
         };
         KillAbsorb.Execute = ExecuteKillAbsorption;
+        KillAbsorb.Teaching = (new PracticeClause
+        {
+            Version = 1, Chapter = 1, Source = PracticeClause.Whole, Use = PracticeUse.Vitality,
+            Fraction = .5f, Residue = 2
+        }, "Cultiway.Practice.Vitality");
+        var whole = KillAbsorb.Teaching.Value.Clause;
+        KillAbsorb.Variants =
+        [
+            (whole with { Use = PracticeUse.Incubate, Species = "skeleton", Brood = 1 }, "Cultiway.Practice.Ossuary"),
+            (whole with { Use = PracticeUse.Incubate, Species = "beetle", Brood = 4, SharedHarm = .4f }, "Cultiway.Practice.Nest"),
+            (whole with { Use = PracticeUse.Digest }, "Cultiway.Practice.Devour")
+        ];
     }
 
     private static void ConfigureKingdomFortune()
@@ -560,7 +588,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             else if (reserve.Store != null)
             {
                 float retained = reserve.Store(actor, Math.Min(result.ResourceSpent * Math.Clamp(rule.Retain, 0, 1),
-                    Math.Max(0, result.ResourceSpent - result.WakanGained)));
+                    Math.Max(0, result.ResourceSpent - result.WakanGained - result.Shared)));
                 Testing.SimulationLab.Active?.Session.Add("segments.held", retained);
             }
         }
@@ -718,7 +746,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             resourcePerWakan /= factor;
         }
         var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan,
-            tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0);
+            tile.x, tile.y, resourceContext.Radius, active ? context.ElapsedSeconds / TimeScales.SecPerDay : 0,
+            active ? context.Plan.Book : null);
         if (active) CultivationField.Draw(tile, resource, result.ResourceSpent);
         if (result.WakanGained > 0) Autonomy.PersonalPlans.Main.Advanced(actor.Base, Autonomy.GrowthPath.Xian);
         Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);

@@ -1,0 +1,31 @@
+// 主图先占 31 个地点，两界同刻升境，按提交先后争最后一席。失去席位的来人仍有当地短印。
+var a=realmIds[0];var b=realmIds[1];Prepare(a);Prepare(b);
+long first=Enter(a,-4,false),second=Enter(b,-4,false);
+var source=events.GetType().GetMethod("Risen",F);
+void High(ActorExtend e){
+ e.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,3f,1f,1f,1f,0f,1f,0f});
+ Cultisyses.Xian.GrantToRealm(e,4);
+ var commit=new Cultiway.Core.Progression.ProgressionCommittedEvent(e,Cultisyses.Xian,"sample",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,3,4);
+ source.Invoke(null,new object[]{commit});
+}
+for(int i=0;i<31;i++)High(Human(map.GetTile(32+25*(i%8),32+32*(i/8)),0,"观礼"));
+int initial=Signs().Count;
+High(map.units.get(first).GetExtend());High(map.units.get(second).GetExtend());
+int HereCount(long id)=>Signs().Cast<object>().Count(s=>(long)Read(Read(s,"Source"),"Space")==id);
+float Remain(long id)=>map.units.get(id).GetExtend().GetComponent<CultivationBreakthroughState>().Cues[0].Remaining;
+LensAt(b);await Frames(6);
+float prior=Remain(second);
+for(int n=0;n<6;n++){Tick(a,.125f,4);Tick(b,.125f,0);await Frames();}
+var at=Remain(first);var pause=Remain(second);
+var counts=new[]{HereCount(0),HereCount(a),HereCount(b)};
+var total=Signs().Count;
+var file=await Save();await Load(file);LensAt(a);await Frames(8);
+var loaded=new[]{HereCount(0),HereCount(a),HereCount(b)};
+var restored=Remain(first);var asleep=Remain(second);
+LensAt(b);
+for(int n=0;n<6;n++){Tick(a,.125f,0);Tick(b,.125f,4);await Frames();}
+var final=Remain(second);
+Config.ui_main_hidden=false;
+Check(initial==31&&total==32&&counts.SequenceEqual(new[]{31,1,0})&&counts.SequenceEqual(loaded),"最后一席跨界重复或读档变化");
+Check(prior==pause&&pause==asleep&&at<prior&&restored==at&&final<asleep,"切界后人物短印与本地时钟不同步");
+return new{initial,counts,total,prior,at,pause,loaded,restored,asleep,final};

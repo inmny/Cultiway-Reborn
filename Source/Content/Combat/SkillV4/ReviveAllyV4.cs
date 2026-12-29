@@ -32,10 +32,10 @@ internal static class ReviveAllyV4
 
     /// <summary>当前世界中等待唤回的人物，以原版人物编号索引。</summary>
     private static readonly Dictionary<long, Fallen> deaths = new();
-    /// <summary>用于分批清除过期记录的编号。</summary>
-    private static readonly List<long> expired = new();
-    /// <summary>下次清理过期记录的游戏时间。</summary>
-    private static double nextPrune;
+    /// <summary>只唤醒到期遗留。相同期限由永久编号决定先后。</summary>
+    private static readonly Core.ActorAI.DecisionSpace deadlines = new();
+    /// <summary>有未交割的个人收益时，接收人暂缓交给普通城册。</summary>
+    private static readonly Dictionary<long, int> recipients = new();
 
     /// <summary>在人物操控技能栏选择回生，再点选战死位置附近的地面。</summary>
     internal static BasicSpellDefinition Definition { get; } = new(Id, "Cultiway.SkillV4.ReviveAlly",
@@ -60,20 +60,51 @@ internal static class ReviveAllyV4
     };
 
     /// <summary>一次已发生的死亡与从原版对象脱离的人物资料。</summary>
-    internal sealed class Fallen(long id, long kingdomId, WorldTile tile, double until, JObject snapshot)
+    internal sealed class Fallen
     {
-        /// <summary>人物在原版档案中的编号。</summary>
-        internal long Id { get; } = id;
-        /// <summary>死亡前所属的国家编号。</summary>
-        internal long KingdomId { get; } = kingdomId;
-        /// <summary>原版恢复人物时采用的格子坐标。</summary>
-        internal Vector3 Point { get; } = tile.posV3;
-        /// <summary>超过这个游戏时间后移除记录。</summary>
-        internal double Until { get; } = until;
-        /// <summary>从原版保存资料复制出来的快照。</summary>
-        internal JObject Snapshot { get; } = snapshot;
-        /// <summary>原版和模组已完成旧人物的清理。</summary>
-        internal bool Released { get; set; }
+        /// <summary>原人物与国家的稳定编号。</summary>
+        public long Id, KingdomId;
+        /// <summary>原格号，仍然在主图。</summary>
+        public int Tile;
+        /// <summary>按已还原的主图坐标定位。</summary>
+        internal Vector3 Point => World.world.tiles_list[Tile].posV3;
+        /// <summary>所属世界绝对期限，读档不重开窗口。</summary>
+        public double Until;
+        /// <summary>只保留回生需要的原人物资料，不复制库存。</summary>
+        public JObject Snapshot;
+        /// <summary>同一死亡待交付的身体份额。</summary>
+        public Remains Body;
+        /// <summary>旧演员释放后才能回生。</summary>
+        internal bool Released;
+    }
+
+    /// <summary>一份待决资料同时保留回生资格和对应遗留，旧档没有待决记录。</summary>
+    internal sealed class Pending
+    {
+        /// <summary>没有待决条目时整个保存段省略。</summary>
+        public List<Fallen> Entries = new();
+    }
+
+    /// <summary>只序列化仍有效的回生与交割权。</summary>
+    internal static Pending SavePending() => deaths.Count == 0 ? null : new Pending { Entries = new(deaths.Values) };
+
+    /// <summary>同号活人、损坏的地点或身份不能重复交割。</summary>
+    internal static void LoadPending(Pending pending)
+    {
+        Clear();
+        foreach (var entry in pending.Entries)
+        {
+            if (entry?.Body == null || entry.Body.Source != entry.Id || entry.Body.Space != 0 ||
+                entry.Id <= 0 || entry.Snapshot == null || (long?)entry.Snapshot["id"] != entry.Id ||
+                !double.IsFinite(entry.Until) || entry.Tile < 0 || entry.Tile >= World.world.tiles_list.Length ||
+                deaths.ContainsKey(entry.Id) || World.world.units.get(entry.Id)?.isAlive() == true)
+            {
+                ModClass.I.WorldSaves.LastReport.Skip("fallen", "待决遗留", "身份、位置或回生资料不符");
+                continue;
+            }
+            entry.Released = true;
+            Remember(entry);
+        }
     }
 
     /// <summary>仍能读取人物归属时留存资料，死亡是否成功由原版调用结束后确认。</summary>
@@ -92,12 +123,38 @@ internal static class ReviveAllyV4
         JObject snapshot = JObject.FromObject(actor.data, JsonHelper.writer);
         snapshot.Remove(nameof(ActorData.saved_items));
         snapshot.Remove(nameof(ActorData.inventory));
-        return new Fallen(actor.id, actor.kingdom.id, actor.current_tile, World.world.getCurWorldTime() + DeathWindow, snapshot);
+        return new Fallen
+        {
+            Id = actor.id, KingdomId = actor.kingdom.id, Tile = actor.current_tile.tile_id,
+            Until = World.world.getCurWorldTime() + DeathWindow, Snapshot = snapshot
+        };
     }
 
     /// <summary>实际死亡才进入回生窗口。</summary>
     /// <param name="fallen">原版死亡前采集的人物资料。</param>
-    internal static void Remember(Fallen fallen) => deaths[fallen.Id] = fallen;
+    internal static void Remember(Fallen fallen)
+    {
+        deaths.Add(fallen.Id, fallen);
+        deadlines.Schedule(fallen.Id, fallen.Until);
+        long recipient = fallen.Body.Receiver;
+        if (recipient <= 0) return;
+        recipients.TryGetValue(recipient, out int count);
+        recipients[recipient] = count + 1;
+    }
+
+    /// <summary>交付与回生后撤销临时占用。</summary>
+    internal static bool Waiting(long person) => recipients.ContainsKey(person);
+
+    /// <summary>回生和到期竞争同一个记录。先失效再交付，拒绝重入或旧施法。</summary>
+    private static bool Take(Fallen fallen)
+    {
+        if (!deaths.TryGetValue(fallen.Id, out var current) || current != fallen) return false;
+        deaths.Remove(fallen.Id);
+        deadlines.Remove(fallen.Id);
+        long recipient = fallen.Body.Receiver;
+        if (recipient > 0 && --recipients[recipient] == 0) recipients.Remove(recipient);
+        return true;
+    }
 
     /// <summary>原版已移除并清理人物后才允许唤回。</summary>
     /// <param name="id">刚完成清理的人物编号。</param>
@@ -111,20 +168,18 @@ internal static class ReviveAllyV4
     {
         if (deaths.Count == 0) return;
         double now = World.world.getCurWorldTime();
-        if (now < nextPrune) return;
-        nextPrune = now + 1d;
-        foreach (Fallen fallen in deaths.Values)
-            if (fallen.Until <= now) expired.Add(fallen.Id);
-        foreach (long id in expired) deaths.Remove(id);
-        expired.Clear();
+        while (deadlines.Take(now, out long id))
+        {
+            if (deaths.TryGetValue(id, out var entry) && Take(entry)) entry.Body.Release();
+        }
     }
 
     /// <summary>换世界或读档时清除死亡资料及尚未生效的请求。</summary>
     internal static void Clear()
     {
         deaths.Clear();
-        expired.Clear();
-        nextPrune = 0d;
+        deadlines.Clear();
+        recipients.Clear();
     }
 
     /// <summary>在点选半径内选最近的友方记录，重合时优先最近一次死亡。</summary>
@@ -148,7 +203,7 @@ internal static class ReviveAllyV4
     private static bool CanRaise(Actor caster, in ActiveAbilityTarget aim, Fallen fallen)
     {
         MapBox map = World.world;
-        if (map == null || !fallen.Released || fallen.Until <= map.getCurWorldTime() ||
+        if (map == null || ModClass.I.SubWorldManager.IsAway(caster) || !fallen.Released || fallen.Until <= map.getCurWorldTime() ||
             !deaths.TryGetValue(fallen.Id, out Fallen current) || current != fallen ||
             map.units.get(fallen.Id) != null || caster.id == fallen.Id ||
             ((Vector2)fallen.Point - caster.current_position).sqrMagnitude > Range * Range) return false;
@@ -206,12 +261,12 @@ internal static class ReviveAllyV4
         }
 
         // 原版载入过程中若触发其他回调，同一次死亡已不能再次被认领。
-        deaths.Remove(fallen.Id);
+        if (!Take(fallen)) { data.Dispose(); return null; }
         Actor actor = World.world.units.loadObject(data);
         if (actor == null)
         {
             data.Dispose();
-            deaths[fallen.Id] = fallen;
+            Remember(fallen);
             return null;
         }
         if (!actor.isAlive() || actor.id != fallen.Id) return null;

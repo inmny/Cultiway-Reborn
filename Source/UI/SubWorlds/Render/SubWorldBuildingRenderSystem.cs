@@ -44,7 +44,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         prefabObject.SetActive(false);
         pool = new MonoObjPool<SubWorldSpriteView>(prefab, buildingsRoot);
         shadows = SubWorldSpriteView.CreateShadowPool(buildingsRoot);
-        if (runtime.Resources.Count > 0 || runtime.Purpose == SubWorldPurpose.Ruins)
+        if (runtime.Resources.Count > 0 || runtime.Settlement != null || runtime.Purpose == SubWorldPurpose.Ruins)
         {
             var markerObject = new GameObject("ResourceMarker", typeof(SpriteRenderer));
             markerObject.transform.SetParent(buildingsRoot, false);
@@ -141,11 +141,21 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 view.Renderer.flipX = building.Flip;
                 Vector3 point = new(position.x, position.y, -0.2f + asset.bonus_z);
                 Vector3 scale = new(asset.scale_base.x * zoomScale, asset.scale_base.y * zoomScale, 1f);
+                if (harvest?.Recipe != null)
+                {
+                    float age = (float)(runtime.Clock.LocalTime - building.AppearanceTime);
+                    float growth = (float)(harvest.ReadyAt - building.AppearanceTime);
+                    float open = growth > 0 ? Mathf.SmoothStep(0, 1, age / growth) : 1f;
+                    float fade = Mathf.Clamp01((float)(harvest.ExpiresAt - runtime.Clock.LocalTime) / 3);
+                    scale.x *= (.28f + .72f * open) * (.68f + .32f * fade);
+                    scale.y *= .45f + .55f * open;
+                    view.Renderer.color = Color.Lerp(new Color(.65f, .49f, .34f), view.Renderer.color, fade);
+                }
                 view.transform.localPosition = point;
                 view.transform.localScale = scale;
 
                 if (markers != null && runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var resource) &&
-                    !resource.Depleted)
+                    resource.AvailableAt(runtime.Clock.LocalTime))
                 {
                     SubWorldSpriteView marker = markers.GetNext();
                     var size = marker.Renderer.sprite.bounds.size;

@@ -29,6 +29,7 @@ public class ArtifactEquipmentManager : ICanInit
     private static void MarkArtifactCarrier(IHasInventory inventory, Entity item)
     {
         if (inventory is not ActorExtend actor || !item.HasComponent<Artifact>()) return;
+        Artifacts.Pledges.Receive(actor, item);
         if (!actor.E.HasComponent<ArtifactLoadoutState>())
         {
             actor.E.AddComponent(new ArtifactLoadoutState());

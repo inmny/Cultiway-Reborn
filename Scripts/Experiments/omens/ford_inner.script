@@ -1,0 +1,43 @@
+// 主图与两处真实内景同刻结丹，暂停一界，在另一界以四倍速走完铺叶。
+try{
+ var a=realmIds[0];var b=realmIds[1];
+ Prepare(a);Prepare(b);
+ var one=Enter(a,-3,true);var two=Enter(b,-3,true);
+ var first=Rise(one);var second=Rise(two);var home=Ascend();
+ LensAt(a);await Frames(6);
+ Speed(a,0);Speed(b,0);
+ var begin=Local(a);var asleep=Local(b);
+ Step(2.6);Call(events,"AdvanceSigns");
+ for(int i=0;i<15;i++){Tick(a,.05f,4);Tick(b,.05f,0);await Frames();}
+ var c=Active(a);var mainSite=Active(0);
+ var logs=new List<string>();
+ Check(c!=null&&mainSite!=null,"缺少主图或当地渡口");
+ var paid=Read(c,"Paid");
+ var paused=Local(b)==asleep&&Active(b)==null;
+ var fast=Local(a)-begin;
+
+ for(int i=0;i<65;i++){
+  Tick(a,.05f);Tick(b,.05f);await Frames();
+  var id=(long)Read(c,"Messenger");
+  if(id>0&&FindBody(a,id) is Entity body)logs.Add(Local(a)+" "+body.GetComponent<Position>().v2);
+  if(logs.Count>6&&Active(b)!=null)break;
+ }
+ var carrier=(long)Read(c,"Messenger");
+ var other=Active(b);
+ Check(carrier>0&&other!=null,"两界未同时成形");
+ var file=await Save();await Load(file);
+ var restored=Active(a);var still=Active(b);
+ bool same=restored!=null&&(long)Read(restored,"Messenger")==carrier&&FindBody(a,carrier)!=null&&Building(a,(int)Read(c,"Site"));
+ Check(restored!=null&&still!=null,"渡口读档丢失");
+ LensAt(b);await Frames(3);
+ var at=(int)Read(still,"Site");
+ var destroyed=Call(Room(b),"ChangeDurability",at,10000,false);
+ var replacement=Call(Room(b),"PlaceTemporary",Buildings.LotusAltar.id,at,null);
+ for(int i=0;i<270;i++){Tick(a,.05f);Tick(b,.05f);await Frames();}
+ long plant=(long)Read(restored,"Seedling");
+ var live=((IDictionary)Read(Room(a),"Resources")).Contains((int)plant);
+ var replaced=Building(b,at);
+ var clean=Active(a)==null&&Active(b)==null&&Enumerable.Range(-1,3).All(x=>FloorAt(a,At(a,x))=="shallow_waters"&&FloorAt(b,At(b,x))=="shallow_waters");
+ Check(Math.Abs(fast-3)<.05&&paused&&same&&live&&replaced&&clean&&Active(0)!=null,"存读或撤回串界");
+ return new{home,first,second,fast,paused,paid,carrier,logs,same,plant,live,destroyed,replacement,replaced,clean,main=Active(0)!=null};
+}finally{Call(manager,"FocusMainWorld");Config.ui_main_hidden=false;}

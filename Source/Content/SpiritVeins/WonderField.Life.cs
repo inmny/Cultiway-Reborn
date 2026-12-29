@@ -172,6 +172,21 @@ internal sealed partial class WonderField
         }
     }
 
+    /// <summary>仅本层可以花自己的清灵。根层可动用本座奇观预留下月养护后的结余，未落地不提款。</summary>
+    internal float Offer(SubWorldRuntime room, float limit, Func<float, float> use)
+    {
+        if (room.Layer == null || room.Evacuating || limit <= 0) return 0;
+        float free = Mathf.Max(0, room.Layer.Available);
+        NaturalSite source = null;
+        if (free < limit && room.Layer.Parent == 0 && room.EntranceId > 0)
+            source = sites.FirstOrDefault(s => s.Entrance == room.EntranceId && s.Seed == room.Seed &&
+                s.Valid && s.Layout != null);
+        float extra = source == null ? 0 : Mathf.Max(0, source.Reserve - .012f * source.Layout.Parts.Length);
+        float cost = use(Mathf.Min(limit, free + extra));
+        float paid = room.WithdrawClean(cost);
+        return source != null && paid < cost ? paid + Spend(source, cost - paid) : paid;
+    }
+
     /// <summary>同一地点的维持、成长和施工只能分配已到账的灵气。</summary>
     private static float Spend(NaturalSite site, float amount)
     {

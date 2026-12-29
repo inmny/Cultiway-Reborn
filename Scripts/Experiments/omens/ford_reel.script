@@ -1,0 +1,105 @@
+// 先存同一地图与人物，三个分支都经真实突破、同一镜头和真实走路。
+var shots=new List<object>();
+var stagePath=await Save();
+int rate=Time.captureFramerate;
+Vector2 center=view;
+float drift=0;
+void Lens(Camera cam){
+ if(cam!=camera)return;
+ cam.transform.position=new Vector3(center.x,center.y,cam.transform.position.z);
+ cam.orthographicSize=zoom;
+}
+void Observe(Camera cam){
+ if(cam==camera)drift=Math.Max(drift,Math.Max(Vector2.Distance(center,cam.transform.position),Math.Abs(cam.orthographicSize-zoom)));
+}
+var folderRoot=Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+var tally=System.IO.Path.Combine(folderRoot,"crossings.json");
+try{
+ for(int branch=0;branch<3;branch++){
+  await Load(stagePath);
+  bank=map.GetTile(70,72);camera=map.camera;
+  who=map.units.get(master);pilgrim=who.GetExtend();Hold(who);
+  FrameAt(view,zoom);await Frames(8);
+  var visitor=map.units.createNewUnit("human",branch==2?Here(2):Here(-5),pAdultAge:true,pSpawnWithItems:false);
+  if(branch==2){
+   var taker=visitor.GetExtend();
+   taker.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,3f,1f,1f,1f,0f,1f,0f});
+   Cultisyses.Xian.GrantToRealm(taker,1);
+   if(taker.E.HasComponent<CultivationBreakthroughState>())taker.E.RemoveComponent<CultivationBreakthroughState>();
+  }
+  map.units.checkContainer();Hold(visitor);
+  Camera.onPreCull+=Lens;Camera.onPreRender+=Observe;
+  var ui=Resources.FindObjectsOfTypeAll<Canvas>().Where(x=>x.enabled).ToArray();
+  foreach(var p in ui)p.enabled=false;
+  var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(x=>x.GetComponentsInChildren<SpriteRenderer>()).Where(x=>x.enabled).ToArray();
+  foreach(var cloud in clouds)cloud.forceRenderingOff=true;
+  await Frames(8);
+  string label=new[]{"莲桥渡客","断台收叶","截取莲实"}[branch];
+  double start=Now();
+  var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(label,60,60,folderRoot,
+   new{scene="同一世界存档，预置岸线和修行材料。脚本发出进阶与行走请求，第二段拆台，第三段另派修士守岸。"});
+  Time.captureFramerate=30;
+  Config.paused=false;
+  string result=null;
+  double trigger=-1,broken=-1,built=-1,opened=-1,hatched=-1,final=-1,clean=-1,walk=-1,reach=-1,next=0;
+  object support=null;long seedOwner=0,fly=0,plant=0;
+  var log=new List<string>();
+  var trail=new List<int>();
+  for(int i=0;i<1600&&Now()-start<16.5;i++){
+   FrameAt(view,zoom);await Frames();
+   double sec=Now()-start;
+   if(sec>=.85&&trigger<0){trigger=sec;result=Ascend();}
+   if(Ferries().Count>0){
+    support=Ferries()[0];
+    if(built<0)built=sec;
+    int length=(int)Read(support,"Placed");
+    if(length==3&&opened<0)opened=sec;
+    if(branch==1&&length==1&&broken<0){
+     var tower=map.tiles_list[(int)Read(support,"Site")].building;
+     tower.removeBuildingFinal();broken=sec;
+    }
+    fly=(long)Read(support,"Messenger");
+    if(fly!=0&&hatched<0)hatched=sec;
+    if((bool)Read(support,"Delivered")&&final<0){
+     final=sec;seedOwner=(long)Read(support,"Recipient");
+    }
+   }else if(built>=0&&clean<0)clean=sec;
+   if(branch!=2&&sec>7){
+    if(walk<0){Cultiway.Content.Combat.CombatStatusEffects.RemoveStatus(visitor,quiet);visitor.cancelAllBeh();walk=sec;}
+    if(visitor.current_tile.x>=73&&reach<0){reach=sec;Hold(visitor);}
+    if(reach<0&&!visitor.is_moving&&i%4==0)visitor.goTo(Here(4));
+    if(!trail.Contains(visitor.current_tile.tile_id))trail.Add(visitor.current_tile.tile_id);
+   }
+   if(sec>=next){
+    next+=.2;
+    log.Add(sec.ToString("F2")+" "+visitor.current_position+" "+(fly>0?map.units.get(fly)?.current_position.ToString():"-"));
+   }
+  }
+  Config.paused=true;
+  Camera.onPreCull-=Lens;Camera.onPreRender-=Observe;
+  Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+  await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2500);
+  foreach(var p in ui)if(p!=null)p.enabled=true;
+  foreach(var cloud in clouds)if(cloud!=null)cloud.forceRenderingOff=false;
+  if(support!=null)plant=(long)Read(support,"Seedling");
+  bool livePlant=plant>0&&map.units.get(plant)?.asset==Actors.Plant;
+  int items=visitor.GetExtend().GetItems().Count(e=>e.TryGetComponent(out MaterialLot l)&&l.Part=="lotus.bloom");
+  bool trained=visitor.GetExtend().HasCultisys<Xian>();
+  bool onSite=Toolbox.getTileAt(visitor.current_position.x,visitor.current_position.y)==Here(2);
+  bool listed=Finder.getUnitsFromChunk(Here(2),0,2).Any(a=>a.id==visitor.id);
+  var passed=trail.Contains(bank.tile_id);
+  var ended=Enumerable.Range(-1,3).Select(i=>Here(i).main_type.id+"."+Here(i).top_type?.id).ToArray();
+  shots.Add(new{branch,ended,label,folder,master,trained,listed,onSite,trigger,result,built,opened,broken,hatched,fly,final,seedOwner,visitor=visitor.id,items,plant,livePlant,walk,reach,passed,clean,drift,trail,log});
+  System.IO.File.WriteAllText(tally,Newtonsoft.Json.JsonConvert.SerializeObject(shots));
+  Check(ended.All(t=>t=="shallow_waters."),"退潮后的地块 "+string.Join("/",ended));
+  Check(support!=null&&clean>0&&drift==0,"渡口或机位异常");
+  if(branch==0)Check(passed&&reach>walk&&livePlant&&items==0,"过桥或播种失败");
+  if(branch==1)Check(broken>0&&fly==0&&!passed&&reach>walk,"拆台后未绕行");
+  if(branch==2)Check(plant==0&&seedOwner==visitor.id&&items==1,"截种交付错误");
+ }
+}finally{
+ Camera.onPreCull-=Lens;Camera.onPreRender-=Observe;
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ Config.paused=true;Config.ui_main_hidden=false;Time.captureFramerate=rate;
+}
+return new{tally,shots=shots.Count,drift};

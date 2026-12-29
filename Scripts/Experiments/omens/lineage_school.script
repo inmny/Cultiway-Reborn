@@ -1,0 +1,45 @@
+// 掌门与门人真实持有同版法，按正式行功入口推进。按月设置供养及污染输入，单独核对有权领赏和撤令。
+var lord=Human(ground,4,"陆掌门");var novice=Human(ground,1,"门人");Focus(lord);Focus(novice);
+var tome=Volume(CultivateMethods.KillAbsorb,1);
+ReadBook(lord,tome);ReadBook(novice,tome);
+var sect=WorldboxGame.I.Sects.newObject();sect.Setup(lord.Base);
+sect.SetDoctrineCultibook(tome);sect.data.ResidenceTileID=ground.tile_id;novice.SetSect(sect);
+long id=sect.id;long masterId=lord.Base.id;
+var p=Call(events,"Affairs",sect);
+void Practice(ActorExtend who,CultibookAsset manual)=>RunStatic("ManualTraining","Practice",who,1f,manual.GetCultivateMethod(),manual);
+void Next(bool supply){
+ fortune.Month++;
+ WorldWakanService.SetDirty(ground.tile_id,supply?200:0);
+ if(supply){Practice(novice,tome);Practice(novice,tome);}
+ Call(events,"ReviewSchool",sect,p,fortune.Month);
+}
+var before=novice.GetCultisys<Xian>().wakan;
+for(int i=0;i<5;i++)Next(true);
+Check((bool)Read(p,"Established")&&before-novice.GetCultisys<Xian>().wakan==10,"供养 "+Read(p,"Support")+" / "+Read(p,"Fund"));
+float weight=(float)Call(events,"SchoolWeight",novice,tome);
+ActorExtend Accuse(){
+ var target=Human(ground,2,"取夺者");var witness=Human(ground,1,"受害者");
+ Begin(target,witness,1);witness.SetSect(sect);
+ Progress(witness,24);
+ Check(Study(witness).Exposed&&Read(p,"Evidence")!=null,"证词未送达 "+Study(witness).Insight);
+ Next(true);Check(Read(p,"Order")!=null,"未接悬赏");return target;
+}
+var culprit=Accuse();
+var order=Read(p,"Order");var reward=(int)Read(order,"Reward");
+lord.SetPowerLevel(5);culprit.SetPowerLevel(0);
+float start=lord.GetCultisys<Xian>().wakan;
+Check((bool)Call(events,"Follow",order,lord.Base,null),"当面查证");
+Check(Read(p,"Order")==null&&lord.GetCultisys<Xian>().wakan-start==reward&&!(bool)Call(events,"Follow",order,lord.Base,null),"重复领赏");
+var accused=Accuse();
+var pending=Read(p,"Order");
+var saved=await Save();await Load(saved);
+sect=WorldboxGame.I.Sects.get(id);p=Call(events,"Affairs",sect);lord=World.world.units.get(masterId).GetExtend();
+pending=Read(p,"Order");
+Check(pending!=null&&(int)Read(pending,"Reward")==2,"读档失令");
+var oldFund=(int)Read(p,"Fund");fortune.Month+=7;
+Call(events,"ReviewSchool",sect,p,fortune.Month);
+Check(Read(p,"Order")==null&&(int)Read(p,"Fund")==oldFund+2&&!(bool)Call(events,"CurrentOrder",pending),"过期悬赏");
+Check(!(bool)Read(p,"Established"),"断供未衰");
+var fading=(float)Call(events,"SchoolWeight",lord,sect.GetDoctrineCultibook());
+Check(fading<weight,"衰落仍优先");
+return new{saved,id,weight,fading,reward,oldFund,after=(int)Read(p,"Fund")};

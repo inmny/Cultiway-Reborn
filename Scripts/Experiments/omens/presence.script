@@ -1,0 +1,99 @@
+// 角色、装备、根基与站位预置。运功由共同演示入口发出，重塑由真实伤害触发。
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(x=>x.enabled).ToArray();
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(x=>x.GetComponentsInChildren<SpriteRenderer>()).Where(x=>x.enabled).ToArray();
+int oldRate=Time.captureFramerate;
+try{
+ foreach(var panel in panels)panel.enabled=false;
+ foreach(var cloud in clouds)cloud.enabled=false;
+ for(int x=-9;x<=9;x++)for(int y=-5;y<=6;y++){
+  var tile=World.world.GetTile(ground.x+x,ground.y+y);
+  if(tile.hasBuilding())tile.building.removeBuildingFinal();
+  tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ }
+ ActorExtend MakeRole(string kind,Cultiway.Core.Libraries.BaseCultisysAsset path,int level){
+  var actor=World.world.units.createNewUnit(kind,offstage,pAdultAge:true,pSpawnWithItems:false);
+  World.world.units.checkContainer();var e=actor.GetExtend();
+  e.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,0,0,0,0,0,0,0});
+  if(path==Cultisyses.Yao)YaoAwakeningService.TryAwakenByRain(e);
+  var result=path.GrantToRealm(e,level);
+  Check(path.GetCurrentLevel(e)==level,"预置失败 "+path.id+" "+result.Reason);
+  if(e.E.HasComponent<CultivationBreakthroughState>())e.E.RemoveComponent<CultivationBreakthroughState>();
+  actor.setStatsDirty();actor.updateStats();actor.finishScale();actor.finishStatusEffect("invincible");actor.setHealth(actor.getMaxHealth());
+  return e;
+ }
+ var plain=Visitor("青禾");var blood=Visitor("丹朱");Teach(blood);
+ var soul=Visitor("问魂",1);var teacher=Visitor("引渡",4);
+ // 将神识和灵力上限写入试演人物的长期属性，避免第一轮更新恢复原值后法器停转。
+ var capacity=new BaseStats();
+ capacity[nameof(WorldboxGame.BaseStats.DivineSense)]=12000;
+ capacity[BaseStatses.MaxWakan.id]=10000;
+ soul.GetOrAddComponent<PermanentStats>()=new PermanentStats{Stats=capacity};
+ soul.MarkCultiwayStatsDirty();soul.Base.setStatsDirty();Focus(soul);
+ // 幡阵在世界恢复运行后会主动借走那一招，改用同样能受托的剑器保存寄念。
+ var vessel=Sword(soul);Wear(soul,vessel);Tuition(teacher,soul);
+ Check(Promise(vessel).Uses==1,"未得寄念");
+ var sword=MakeRole("human",Cultisyses.Xian,1);
+ var foundation=sword.GetComponent<XianBase>();
+ foundation.formation.atoms=new[]{new CoreFormationAtomState{atom_id=CoreFormationAtoms.PathSword.id,weight=1}};
+ sword.GetComponent<XianBase>()=foundation;
+ Check(CoreFormationEffectResolver.TryGetFormation(sword,out var source),"无生效剑道根基");
+ var mage=MakeRole("human",Cultisyses.Magic,7);
+ var knight=MakeRole("human",Cultisyses.Knight,7);
+ var wolf=MakeRole("wolf",Cultisyses.Yao,1);
+ // 同队行走，避免法器因附近有敌人而自动出手。
+ wolf.Base.setKingdom(plain.Base.kingdom);
+ foreach(var e in new[]{plain,blood,soul,teacher,sword,mage,knight,wolf})e.Base.attack_timer=999;
+ Step(3);
+ void Pulse(ActorExtend e,Cultiway.Core.Libraries.BaseCultisysAsset path)=>
+  RunStatic("Systems.Render.CultivationPulseRenderSystem","ShowPractice",e.Base,path,1f);
+ zoom=4.23f;
+ Stage(plain.Base,-5.25f);Stage(blood.Base,-1.75f);Stage(soul.Base,1.75f);Stage(sword.Base,5.25f);
+ await Take("同境异修",()=>{},77);
+ await Take("仙道行功",()=>{foreach(var e in new[]{plain,blood,soul,sword})Pulse(e,Cultisyses.Xian);},47);
+ Clear();
+ zoom=3.65f;
+ Stage(mage.Base,-3.85f);Stage(knight.Base,0);Stage(wolf.Base,3.85f);
+ await Take("异途同场",()=>{},77);
+ await Take("异途行功",()=>{Pulse(mage,Cultisyses.Magic);Pulse(knight,Cultisyses.Knight);Pulse(wolf,Cultisyses.Yao);},48);
+ Clear();
+ zoom=3.4f;
+ Stage(blood.Base);Focus(blood);
+ blood.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=WorldCalendar.DayAt(World.world.getCurWorldTime()),Essence=12};
+ await Take("血莲重塑",()=>Hit(blood,null,blood.Base.getMaxHealth()*3),66);
+ Check(Balance(blood).Returns==1,"未重生");
+ Clear();
+ async Task March(ActorExtend[] line,string title){
+ zoom=4.8f;
+ float stride=line.Length==4 ? 3.56f : 4.44f;
+ for(int i=0;i<line.Length;i++)Stage(line[i].Base,-1.75f+stride*(i-(line.Length-1)*.5f));
+ FrameAt(view,zoom);await Frames(10);
+ var begin=line.Select(e=>e.Base.current_position).ToArray();
+ var folder=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title,60f,60,Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),new{scene="预置人物与目的地，正常运行"});
+ Time.captureFramerate=30;
+ Config.setWorldSpeed("x1",false);
+ var now=World.world.getCurWorldTime();
+ for(int i=0;i<line.Length;i++)line[i].Base.goTo(World.world.GetTile((int)begin[i].x+5,ground.y));
+ Config.paused=false;
+ float wake=0;
+ for(int i=0;i<160 && World.world.getCurWorldTime()-now<2.25;i++){
+  FrameAt(view,zoom);await Frames();
+  foreach(var track in Tracks().Values)wake=Math.Max(wake,((Vector2)Read(track,"Wake")).magnitude);
+ }
+ Config.paused=true;
+ Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,2500);
+ var travel=line.Select((e,i)=>Vector2.Distance(e.Base.current_position,begin[i])).ToArray();
+ var occupied=(int)RunStatic("Artifacts.Pledges","Occupied",soul);
+ records.Add(new{title,folder,wake,travel,occupied,promise=Promise(vessel).Uses});
+ Check(wake>0&&travel.Max()>.2f,"脚点未带动尾迹");
+ Clear();
+ }
+ await March(new[]{plain,blood,soul,sword},"仙道踏行");
+ await March(new[]{mage,knight,wolf},"异途踏行");
+}finally{
+ if(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ Time.captureFramerate=oldRate;Config.paused=true;Config.ui_main_hidden=false;
+ foreach(var cloud in clouds)if(cloud!=null)cloud.enabled=true;
+ foreach(var panel in panels)if(panel!=null)panel.enabled=true;
+}
+return new{records};

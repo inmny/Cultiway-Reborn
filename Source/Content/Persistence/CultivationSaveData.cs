@@ -25,6 +25,9 @@ public sealed class CultivationSaveData
     public CultivationPracticeState? Practice;
     /// <summary>个人暂存的修炼资源。</summary>
     public CultivationResourceState? Resources;
+    /// <summary>未曾分润的旧档和普通人不占用余额记录。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public PracticeReserve? Reserve;
     /// <summary>已经掌握的骑士风格编号。</summary>
     public KnightStyleMastery? KnightStyles;
 }

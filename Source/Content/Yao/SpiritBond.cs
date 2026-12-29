@@ -10,6 +10,7 @@ namespace Cultiway.Content.YaoBeasts;
 /// <summary>一兽一主，双方各保存对方的原版身份。只有同处主世界才可以供养、同行或护主。</summary>
 internal static class SpiritBond
 {
+    private const string Fostered = "Cultiway.Bond.Fostered";
     private const string Partner = "Cultiway.Bond.Partner";
     private const string Keeper = "Cultiway.Bond.Keeper";
     private const string Month = "Cultiway.Bond.Month";
@@ -125,6 +126,28 @@ internal static class SpiritBond
         }
         else if (!PackAnimal(beast) || RidingSystem.Fit(source) <= 0 || !BackSupport.Fit(keeper, beast, out _))
             return false;
+        Connect(keeper, beast);
+        return true;
+    }
+
+    /// <summary>护养刚出巢的幼兽。仍需有供养资格、支付首餐，不能抢夺已签约或正在交战的兽。</summary>
+    internal static bool Foster(Actor keeper, Actor young)
+    {
+        if (!Present(keeper) || !keeper.isSapient() || young.isSapient() || !young.isAlive() || young.city != null ||
+            young.isInsideSomething() || keeper.has_attack_target || young.has_attack_target || Bound(keeper) ||
+            Bound(young) || SkillTargetRelationResolver.HasHostileRelation(keeper, young) ||
+            SkillTargetRelationResolver.HasHostileRelation(young, keeper) ||
+            (keeper.current_position - young.current_position).sqrMagnitude > 6.25f) return false;
+        var owner = keeper.GetExtend();
+        if (!Eligible(owner) || !Feed(owner, 3f)) return false;
+        young.data.set(Fostered, true);
+        Connect(keeper, young);
+        return true;
+    }
+
+    /// <summary>双方已经确认资格与费用，沿用同一份永久编号与城册移交。</summary>
+    internal static void Connect(Actor keeper, Actor beast)
+    {
         keeper.data.set(Partner, beast.id);
         keeper.data.set(Keeper, true);
         beast.data.set(Partner, keeper.id);
@@ -135,7 +158,6 @@ internal static class SpiritBond
         beast.data.set(Candidate, 0L);
         Autonomy.People.Relationship(keeper, beast.id, "SpiritCompanion", false);
         Testing.SimulationLab.Active?.Session.Add("bond.signed");
-        return true;
     }
 
     /// <summary>关系解除只移除这对身份，双方保留财物和已学能力。</summary>
@@ -146,6 +168,7 @@ internal static class SpiritBond
         RidingSystem.Depart(actor);
         Autonomy.People.Relationship(actor, Id(actor), IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper", true);
         var other = World.world.units.get(Id(actor));
+        PracticeShares.Unbind(IsKeeper(actor) ? other : actor);
         if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);
         if (other == null) Autonomy.PopulationRegister.ReleaseContract(Id(actor), actor.id);
         actor.data.set(Partner, 0L);
@@ -168,6 +191,8 @@ internal static class SpiritBond
     {
         if (!Present(beast) || !beast.TryGetExtend(out var pet) ||
             pet.HasComponent<YaoTribulation>() || YaoNirvanaService.CapturePhase(pet).HasValue) return;
+        beast.data.get(Fostered, out bool fostered, false);
+        bool raised = fostered || PracticeShares.Raised(beast);
         bool spirit = pet.HasCultisys<Yao>();
         Actor keeper = Other(beast);
         if (keeper == null)
@@ -179,7 +204,7 @@ internal static class SpiritBond
         if (IsKeeper(beast) || !Present(keeper)) return;
         if (SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper) ||
-            (spirit ? !Eligible(keeper.GetExtend()) : RidingSystem.Fit(keeper.GetExtend()) <= 0))
+            (spirit || raised ? !Eligible(keeper.GetExtend()) : RidingSystem.Fit(keeper.GetExtend()) <= 0))
         {
             Release(beast);
             return;
@@ -197,7 +222,7 @@ internal static class SpiritBond
         {
             beast.data.set(Month, month);
             beast.data.get(Missed, out int missed, 0);
-            if (!spirit || Feed(keeper.GetExtend(), 2f))
+            if (!spirit && !raised || Feed(keeper.GetExtend(), 2f))
             {
                 if (spirit) YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
                 missed = 0;
@@ -208,7 +233,7 @@ internal static class SpiritBond
             if (missed >= 2) { Release(beast); return; }
         }
         RidingSystem.TryMount(keeper, beast);
-        if (!spirit || keeper.GetExtend().HasComponent<Riding>()) return;
+        if (!spirit && !raised || keeper.GetExtend().HasComponent<Riding>()) return;
         Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
         if (beast.has_attack_target || enemy == null || ModClass.I.SubWorldManager.IsAway(enemy) ||
             !SkillTargetRelationResolver.IsHostile(keeper, enemy) || !Defend(keeper, beast, enemy)) return;

@@ -298,6 +298,8 @@ internal sealed class SubWorldWorldInputRouter
         if (runtime.Resources.TryGetValue(id, out var resource))
         {
             if (resource.Depleted) Show("Depleted");
+            else if (resource.Recipe != null && runtime.Clock.LocalTime < resource.ReadyAt)
+                Show("Ripening", Mathf.CeilToInt((float)(resource.ReadyAt - runtime.Clock.LocalTime)).ToString());
             else Show(owner == 0 ? "ResourceReady" : "ResourceTaken", resource.Material.Localize());
         }
         else if (runtime.DutyPosts.Contains(id))

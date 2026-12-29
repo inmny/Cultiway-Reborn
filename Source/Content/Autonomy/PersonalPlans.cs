@@ -369,6 +369,8 @@ internal sealed partial class PersonalPlans : BaseSystem
 
     /// <summary>每轮复用同一批缓冲，避免按人物申请任务。</summary>
     private readonly WorkBatch batch = new(128);
+    /// <summary>复用同批到期人物，只取有未完成随身进度的成员。</summary>
+    private readonly RefinementBatch refinement = new(128);
 
     /// <summary>每次只推进一小批到期人物，保留未到期的计划。</summary>
     protected override void OnUpdateGroup()
@@ -394,9 +396,11 @@ internal sealed partial class PersonalPlans : BaseSystem
             var plan = Get(owner);
             if (plan.ReviewDay <= WorldCalendar.Today)
                 Testing.SimulationLab.Active?.Session.Add("activity.due");
+            refinement.Add(owner);
             batch.Inputs[count++] = plan.Snapshot(owner);
         }
         if (count == 0) { Dispatch(today); return; }
+        refinement.Finish(today);
         bool parallel = batch.Evaluate(count, true);
         if (generation != Space.Generation) return;
         for (int i = 0; i < count; i++)

@@ -1,0 +1,34 @@
+// 预置已通过关卡的升境提交样本，逐项撤去分配条件。真实渡劫和触地另由连续场景负责。
+var tests=new List<object>();
+for(int mode=0;mode<6;mode++){
+ await Restore(startFile);
+ foreach(var id in crew)RegisterHere(map.units.get(id));
+ PrepareWeather(mode!=1);
+ if(mode>=4)city.takeResource("stone",city.getResourcesAmount("stone")-(mode==5?2:0));
+ int woodBefore=city.getResourcesAmount("wood");
+ if(mode==0){
+  for(int y=-32;y<=32;y++)for(int x=-32;x<=32;x++)WorldWakanService.SetClean(Here(x,y).tile_id,0);
+ }
+ if(mode==2)Cultiway.Content.Combat.SkillV4.WorldInfluence.Select(0);
+ if(mode==3)Cultiway.Content.Combat.SkillV4.WorldInfluence.Select(2);
+ var paid=Convert.ToDouble(Read(Read(events,"Evolution"),"Paid"));
+ Cultisyses.Xian.GrantNextRealm(pilgrim);
+ var commit=new Cultiway.Core.Progression.ProgressionCommittedEvent(pilgrim,Cultisyses.Xian,"sample",Cultiway.Core.Progression.ProgressionKind.Major,Cultiway.Core.Progression.ProgressionMode.Natural,3,4);
+ events.GetType().GetMethod("Risen",F).Invoke(null,new object[]{commit});
+ var sign=Rising();Pass(5);
+ var body=Read(sign,"Body");var budget=Read(sign,"Budget");
+ var crossing=Ferry();
+ int made=body==null?0:(int)Read(body,"Made");
+ if(mode==1&&body!=null)Cut(body,2);
+ Pass(20);
+ int laid=Paving();
+ int expected=mode==1?3:mode==5?1:0;
+ Check(laid==expected&&woodBefore-city.getResourcesAmount("wood")==expected&&Ferries().Count==0,"交付或退潮 "+mode);
+ Check(mode is 0 or 2 ? made==0&&crossing==null : made==7&&crossing!=null,"实物供给 "+mode);
+ if(mode==1)Check((long)Read(sign,"SkyId")==0&&(int)Read(body,"Reached")==3&&(long)Read(body,"Relic")==0,"无天象破眉");
+ tests.Add(new{mode,made,answer=Read(sign,"Answered"),sky=Read(sign,"SkyId"),cost=Convert.ToDouble(Read(Read(events,"Evolution"),"Paid"))-paid,
+  draw=Read(budget,"Draw"),steps=Read(sign,"Step"),born=crossing!=null,paved=Paving(),timber=woodBefore-city.getResourcesAmount("wood"),remaining=Ferries().Count,
+  reached=body==null?0:(int)Read(body,"Reached"),relic=body==null?0:(long)Read(body,"Relic")});
+}
+Config.ui_main_hidden=false;
+return new{tests};

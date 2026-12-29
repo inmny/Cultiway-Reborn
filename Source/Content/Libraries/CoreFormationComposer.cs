@@ -32,6 +32,8 @@ internal sealed class CoreFormationContext
     /// <summary>组合期间冻结一次，所有候选读取同一人的经历。</summary>
     private readonly PracticeRoots practice;
 
+    /// <summary>同一形成步骤的实修快照，候选不重复推进个人日历。</summary>
+    internal readonly PracticeReserve Work;
     public ActorExtend Actor { get; }
     public CoreFormationRealm Realm { get; }
     public ElementComposition Composition { get; }
@@ -78,6 +80,8 @@ internal sealed class CoreFormationContext
         var fivePhaseMin = values.Take(5).Min();
         FivePhaseBalance = fivePhaseMax <= 0f ? 0f : Mathf.Clamp01(fivePhaseMin / fivePhaseMax);
 
+        if (actor != null && realm is CoreFormationRealm.Foundation or CoreFormationRealm.Jindan)
+            Work = PracticeShares.Read(actor) ?? default;
         practice = PracticeRoots.Read(actor);
         mainCultibook = actor?.GetMainCultibook();
         mainMastery = actor == null ? 0f : Mathf.Clamp01(actor.GetMainCultibookMastery() / 100f);
@@ -309,6 +313,13 @@ public static class CoreFormationComposer
             foundation.formation, foundation.formation.refinement);
 
         var latentIndex = 0;
+        // 仙基留在原页，结丹时若已改道，按此时本人真正练成的优势重新择一。
+        var earned = SelectBest(context, CoreFormationAtomCategory.Practice, true);
+        if (earned.asset != null)
+        {
+            atoms.RemoveAll(a => Manager.CoreFormationAtomLibrary.get(a.atom_id)?.category == CoreFormationAtomCategory.Practice);
+            AddSelected(atoms, earned, 0, false);
+        }
         AddOptional(atoms, context, CoreFormationAtomCategory.Path, ref latentIndex);
         AddOptional(atoms, context, CoreFormationAtomCategory.Theme, ref latentIndex);
 
@@ -602,6 +613,13 @@ public static class CoreFormationComposer
             .FirstOrDefault();
         if (structure == null) throw new InvalidOperationException("仙基定型时缺少结构原子。");
 
+        var earned = SelectBest(context, CoreFormationAtomCategory.Practice, true);
+        if (earned.asset != null)
+        {
+            var atoms = snapshot.atoms.ToList();
+            AddSelected(atoms, earned, 0, false);
+            snapshot.atoms = atoms.ToArray();
+        }
         float structureQuality = structure.EvaluateQualityFor(context);
         snapshot.quality_score = CoreFormationQualityEvaluator.ResolveFoundation(
             snapshot.source_quality_score,
@@ -1111,6 +1129,8 @@ internal static class CoreFormationNameComposer
         List<(CoreFormationAtomState state, CoreFormationAtomAsset asset)> active)
     {
         string identity = NamingRuleUtils.LimitNameLength(snapshot.lineage_stem, 2);
+        string mark = PickDominant(active, 0, CoreFormationAtomCategory.Practice);
+        if (!string.IsNullOrEmpty(mark)) identity = mark;
         if (snapshot.realm == CoreFormationRealm.QiRefinement) return identity + "真气";
         if (snapshot.realm == CoreFormationRealm.Foundation)
         {

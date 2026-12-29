@@ -50,6 +50,7 @@ public partial class Actors : ExtendLibrary<ActorAsset, Actors>
         SetupPlant();
         SetupTrain();
         SetupWagon();
+        SetupCarrier();
         SetupEasternHuman();
         SetupGui();
         SetupMing();

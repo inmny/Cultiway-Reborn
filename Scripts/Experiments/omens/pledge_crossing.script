@@ -1,0 +1,55 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+var balances=T("PracticeShares").GetMethod("Read",F);
+PracticeReserve ReadAt(int i)=>(PracticeReserve)balances.Invoke(null,new object[]{World.world.units.get(visitors[i]).GetExtend()});
+WorldCalendar.SetDaySeconds(.1f);
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var tile=World.world.GetTile(anchor.x,anchor.y-1);
+ var p=Human(tile,2,"守山人"+i);
+ var tutor=Human(tile,4,"旧师"+i);
+ Focus(p);Focus(tutor);
+ var item=Sword(p);Wear(p,item);Tuition(tutor,p);visitors.Add(p.Base.id);
+ var charge=Promise(item);
+ var original=tutor.GetCultisys<Xian>().wakan;
+ // 把受击预约留在主图后立刻携器转移，原地的出手不能追到洞天。
+ Hit(p,tutor.Base,p.Base.getMaxHealth()*.1f);
+ long scope=(long)Read(rooms[i],"InstanceId");
+ Check((bool)Call(manager,"TryEnter",scope,p.Base),"入界");
+ Flush();
+ Check(Promise(item).Uses==1,"旧场地的请求跨界生效");
+ var rival=Human(tile,1,"敌手"+i);
+ Check((bool)Call(manager,"TryEnter",scope,rival.Base),"敌手入界");
+ p.Base.addAggro(rival.Base);rival.Base.addAggro(p.Base);
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",1f),"开启");
+ T("SubWorlds.SubWorldSimulation").GetMethod("MeetResidents",F).Invoke(null,new[]{manager,rooms[i]});
+ Check(Read(rooms[i],"Combat")!=null,"尚未交锋");
+ Focus(p);Wear(p,item);
+ // 隔界原主不能再牵线，先前留在原器的整招仍可应本地之急。
+ Hit(p,rival.Base,p.Base.getMaxHealth()*.25f);Flush(rooms[i]);
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"速率");
+ Check(Promise(item).Uses==0 && Balance(p).Unsettled==2 && tutor.GetCultisys<Xian>().wakan==original,"当地旧术 "+Promise(item).Uses+" "+Balance(p).Unsettled);
+}
+double Advance(object clock){
+ double Start()=>WorldCalendar.DayAt((double)Read(clock,"LocalTime"));
+ double prior=Start();Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ return Start()-prior;
+}
+var days=Advance(clocks[0]);Advance(clocks[1]);
+double first=ReadAt(0).Repose;
+Check(days>0&&Math.Abs(first-Math.Min(2,days))<.001 && ReadAt(1).Repose==0,"跨界重复定神");
+foreach(var clock in clocks)Call(clock,"SetPaused",true);
+var saved=await Save();await Load(saved);
+for(int i=0;i<2;i++){
+ var traveler=World.world.units.get(visitors[i]).GetExtend();
+ Check(Promise(traveler.GetItems().Single(x=>x.HasComponent<SpellPledge>())).Uses==0,"入档复得");
+ Check((bool)Call(manager,"TryLeave",visitors[i]),"返回");
+ Check(Math.Abs(ReadAt(i).Repose-(i==0?first:0))<.001,"离界重复定神");
+}
+return new{days,first,second=ReadAt(1).Repose,visitors};

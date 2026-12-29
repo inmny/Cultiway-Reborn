@@ -58,6 +58,9 @@ internal static partial class Scholarship
             MasterApprenticeTools.UpdateRelationAfterTeaching(teacher, student, subject == Method);
             OpportunityWorld.Current.Contribute(teacher, FortuneUse.Study);
             ManualTraining.Progress(teacher, PracticeEvent.Teach, .25f);
+            // 同一场亲授只触发一份寄托，卷册、讲席与单纯的掌握度赋值不签约。
+            if (subject != Method || !OpportunityWorld.Current.Initiate(teacher, student, page.Id))
+                Artifacts.Pledges.Teach(teacher, student);
         }
         if (mode is Lesson.Guidance or Lesson.Tuition)
             ActorChronicle.Add(student.Base, "Study", page.Id, page.Title, person: teacher.Base);

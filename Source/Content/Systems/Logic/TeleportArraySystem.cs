@@ -335,7 +335,7 @@ public class TeleportArraySystem : BaseSystem
 
     /// <summary>离开入口或已被物理作用带离地表的旅客不再搭乘。</summary>
     /// <param name="passenger">原旅客。</param><param name="source">行程上的实际入口。</param>
-    private static bool IsStandingAt(Actor passenger, WorldTile source) =>
+    internal static bool IsStandingAt(Actor passenger, WorldTile source) =>
         source != null && passenger.isAlive() && passenger.current_tile == source &&
         !passenger.isFlying() && !passenger.under_forces && passenger.position_height <= 0f;
 
@@ -358,12 +358,18 @@ public class TeleportArraySystem : BaseSystem
             readyStep.Consume();
         }
 
-        passenger.spawnOn(pending.TargetTile, 0f);
+        Land(passenger, pending.TargetTile);
+        TeleportArrayConstruction.Arrive(passenger.current_tile, pending.SourceTile, pending.ActorId);
+        TryCancelCompletedRequest(pending.Request);
+    }
+
+    /// <summary>正式阵门和短途门共用落地与位置存档。调用者先完成乘客与出口检查。</summary>
+    internal static void Land(Actor passenger, WorldTile target)
+    {
+        passenger.spawnOn(target, 0f);
         passenger.next_step_position = passenger.current_position;
         passenger.timer_action = 0.05f;
         ActorPositionSaveService.Remember(passenger.GetExtend());
-        TeleportArrayConstruction.Arrive(passenger.current_tile, pending.SourceTile, pending.ActorId);
-        TryCancelCompletedRequest(pending.Request);
     }
 
     private static void CancelPendingTeleport(PendingTeleport pending)

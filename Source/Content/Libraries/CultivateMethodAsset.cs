@@ -148,6 +148,14 @@ public class CultivateMethodAsset : Asset
 
     /// <summary>非空时表示该方式由统一环境选址与修炼行为驱动。</summary>
     public CultivationEnvironmentRule EnvironmentRule;
+    /// <summary>可由本法实修总结的附文及其书名、说明键。</summary>
+    internal (PracticeClause Clause, string Text)? Teaching;
+    /// <summary>其余三种入门版可分别带一份完整附文，空位仍用常规入门法。</summary>
+    internal (PracticeClause Clause, string Text)[] Variants;
+
+    /// <summary>沿用原版序。既有定义一经登记，不随表更新而改变。</summary>
+    internal (PracticeClause Clause, string Text)? Lesson(int index) =>
+        index == 0 ? Teaching : index > 0 && Variants != null && index <= Variants.Length ? Variants[index - 1] : null;
 
     /// <summary>该方式在全部触发阶段中可能实际消耗的修炼资源。</summary>
     public CultivationResourceAsset[] ResourceInputs = Array.Empty<CultivationResourceAsset>();

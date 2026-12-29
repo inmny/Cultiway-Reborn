@@ -166,7 +166,7 @@ try
     Require(representative.StartsWith("v4.") && nextRepresentative.StartsWith("v4.") &&
         representative != nextRepresentative && learned.Any(skill => SkillId(skill) == representative) &&
         learned.Any(skill => SkillId(skill) == nextRepresentative), "领悟结果应为两招不同的四代法术");
-    Require(atoms.Length == 26 && atoms.Sum(atom => atom.effects.Length) == 27, "来源清单数量与本项范围不符");
+    Require(atoms.Length == 30 && atoms.Sum(atom => atom.effects.Length) == 31, "来源清单数量与本项范围不符");
     Require(skills.Length == 35 && mapped.SetEquals(skills), "派生或主动技能不能全部追溯到原子");
     Require(atoms.SelectMany(atom => atom.effects).Where(effect => effect.active != null)
         .Select(effect => SkillId(effect.active.SkillContainer)).Distinct().Count() == 7, "主动入口范围与验收不符");

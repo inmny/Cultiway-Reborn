@@ -101,6 +101,34 @@
 
 纯像素节点可在 `pivot` 上指定 `PixelPainter`。它以局部单位盒为画幅，`Scale` 决定尺寸，`ActiveUntil` 至 `DisappearAt` 是余势。子节点仍可单独负责接触。空支点只负责组织。没有画法的纯数值部位只参与动作与碰撞。不会再从形体名生成像素贴片。
 
+## 人物近景与移动
+
+[境界显示](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.cs)在主图和当前小世界分别取实际脚点与当地时间。近景开启气息显示时，[人物画稿](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.Presence.cs)组合主形、色阶和可省略的细节。[七种轮廓](../../Source/Content/Visuals/PixelFx/InkPatterns.Presence.cs)共用身体高度、上一拍的运动方向、稳定的个人相位和发力程度。比如云气、血珠和飞剑都能配环身飘带，魂影、斗气与兽尾共用上浮碎芒。更换色阶和已有笔法只改组合，新的轮廓才需要新画法。行功时形体外展，旧练习印记收在脚边。人物仍按原规则修炼。
+
+近景按[境界画稿表](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.Looks.cs)选取主形。先看[当前实际运转的修法](../系统/修炼/境界与成长.md#八派与仙道五境)。独立寄念可单独成形，也能作为其他主形的可裁减细节。没有特殊修法时按各体系的五档显示强度择高，同档沿登记顺序。选定体系后直接用原等级查画稿。魔法、骑士十级各有自己的组合，仙道、妖修各五境。未登记的等级退回通用画面。兼修标志、真实金丹和妖丹仍由原有指示层读取，近景元婴用随身虚影表达。这一选择只服务于画面。
+
+[星轨与组合](../../Source/Content/Visuals/PixelFx/InkPatterns.Orders.cs)提供按序叠画、换尺寸与支点、连接多边形和倾斜轨道的画法。[甲片与法相](../../Source/Content/Visuals/PixelFx/InkPatterns.Figures.cs)提供双侧羽片、旗面、曲线和有明暗层次的像素形体。登记时生成组合与像素行段，工作线程只读。比如斗翼配上现有双剑和冠冕可表示传奇骑士。高阶仙道可以把云台换成血珠、青魂或剑锋，保留丹轮、元婴和法相。加一级时只在对应表里选色阶、主形与细节。细节会被裁减，辨认境界所需的形体应列入主形。
+
+[关节与动作](../../Source/Content/Visuals/PixelFx/InkPatterns.Joints.cs)按人物所在世界的时间取样。待机时保留个人相位，发力时分别按经过的秒数和强度取姿态。相同强度下，起势和收势可以不同。剪裁和缩放组合时保留同一发力时点。肩、肘、腕和末梢按顺序延迟，衣袖与拳甲共用手臂，斗翼和蛾翅共用支点，花瓣和羽片共用有明暗两面的曲线。加一套翼形只需选择片数、肩高、翼展和翅眼。
+
+[随身双剑](../../Source/Content/Visuals/PixelFx/InkPatterns.Presence.cs)从同一条轨迹取剑格和朝向，向前回看一小段时间就能画出剑光和剑穗。魂袖和蛊翅也从所在队形回看一小段来路。每拍只对入镜者计算，远处减少曲线分段。每份临时画稿携带发力秒数和本拍姿态，沿用已有的近景轨迹与工作池。花瓣、羽片、虫影不各自建立实体，不留逐帧历史，也不进存档。离镜、回册或切换场地后不补播。
+
+[动作衔接](../../Source/Content/Visuals/PixelFx/InkMotion.cs)在游戏线程上为每名入镜者保留五个强度值和三条二维方向。以本场时间差平滑推进，根部跟手，剑穗、羽尖和衣袖稍晚跟上。主图读[整身动作](../../Source/Core/Visuals/ActorActions/ActorActions.cs)与实际受力，局部交锋读[当地参战者](../../Source/Core/SubWorlds/Runtime/SubWorldCombat.cs)。两处共用[动作分段](../../Source/Core/Visuals/ActorActions/ActorActionClips.cs)。蓄势只收拢，进入出手或接触才向前送力，时长与方向来自实际动作。持有攻击目标只影响戒备。取消时沿原方向卸力，不增发动作或命中。没有发布整身动作的法术只画本身已有的效果。
+
+[破境异象](../../Source/Content/Systems/Render/BreakthroughVisualSystem.cs)按本人所在场地的时间扣除剩余秒数，读档和换界先对时。原有的主图大景仍限主图。近景只响应主形同体系、同境界的成功演出。连续入镜时保存上一境序号，异象最初的 8.5% 收拢旧形，随后 16% 展开新形，后半段退去额外亮势。中途入镜直接显示真实境界。旧形和新形每拍只画其一，沿用每场 48 人上限和远景裁减，城册不推进关节。
+
+每个仙道流派在境界画稿表登记一次色阶、主体、细节和法相，可选初相。五境由同一个构造过程预先组合。新书版沿用同一用途时无需新增画法。承载内的辅修沿用功法运转的判断，只在主篇没有主形且存在辅修时查询。[环身与随肩](../../Source/Content/Visuals/PixelFx/InkPatterns.Retinue.cs)复用应招的青魂、起骨的朱符和出巢的蛊翅。[星涡与法相](../../Source/Content/Visuals/PixelFx/InkPatterns.Portents.cs)复用星位、曲线、行段和色阶。挂点只取当前场地的实际脚点，数量是构图参数，不能回写玩法。
+
+每格至少约 18 个屏幕像素才尝试完整近景。每片区域取一名完整人物、至多一名简化人物，镜头内最多 48 份完整轨迹。只留上一次取景的编号、位置、场地、运动与发力时刻。离镜、转场和传送不拖尾，城册和无身份的原生生灵不建立轨迹。镜头拉远后沿用境界法印，继续拉远再依次隐藏灵根、法印和标记。现有[法术笔画](../../Source/Content/Visuals/PixelFx/SpellInk.cs)负责并行计算。[前后画层](../../Source/Content/Visuals/PixelFx/WorldInkLayer.cs)同时供常驻和短时画面复用，各自提交，不占用对方的限额。复验见[人物常驻样片](../../Scripts/Experiments/README.md#人物常驻样片)。
+
+## 结算后的短时画面
+
+[ResultArt](../../Source/Content/Visuals/ResultArt.cs)接收已经发生的结果。调用时给出画稿、承受者和可选的另一方或遗留。无来源时保留起脚点，适合短距离后撤。两人分界、退入城册或失效时清除关联，间距超过十二格时收回长线。重载不恢复短时画面。
+
+[修法画稿](../../Source/Content/Visuals/PracticeArt.cs)组合时长、色阶、主形和可省略的细节。同一份[牵引和旋转](../../Source/Content/Visuals/PixelFx/InkPatterns.Transfers.cs)配合不同的[花瓣、残兵、环绕物和星斗](../../Source/Content/Visuals/PixelFx/InkPatterns.Emblems.cs)，可表现给付、抽取、收纳或排斥。新增书版沿用相同条款时无需改绘制。新结果在实际成功处选画稿，不按书名或人物种族推断。
+
+每个有余势的场地最多记最近 64 条。每条只存画稿引用、时间、身份号与起点。主线程按当地时钟取当前脚点，只有当前镜头提交前后两层，每五格见方最多三道。沿用法术画稿的取景、细节预算和工作池，工作线程只读冻结的姿态和色阶，写入各自笔画。全部汇合后由主线程依次提交。无现场事件时不扫描人口，不写存档。
+
 ## 从录像追查画面来源
 
 [录制器](../../Source/Content/Visuals/PixelFx/PixelFxExport.cs)在原版实录的 `record.json` 写入 `drawings`。先按世界时刻筛 `First` 和 `Last`，再通过 `Actor`、`Cast`、`Ability` 对照 `events`。`Cast` 为零的持续状态与器影可结合角色、状态编号或画法定位。`Form` 和 `Painter` 标明形体与出图入口，`Fallback` 标明指定画法缺失或执行失败后走了替代路径。主动返回空画面仍然有效。

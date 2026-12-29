@@ -123,6 +123,15 @@ internal sealed class ManualPattern
     /// <summary>改良保留实修的母本和兼修来源，同时让个人经历影响新层。</summary>
     internal static CultibookAsset Compose(ActorExtend owner, CultibookAsset draft, CultibookAsset original)
     {
+        if (original != null && draft.CultivateMethodId == original.CultivateMethodId)
+        {
+            draft.Clause = original.Clause;
+            // 已经逆练的暗约在修订时连同原有资助一并去掉。旧本和旁人的关系不动。
+            if (original.Clause is { Pledge: PledgeRight.Tithe } && owner != null &&
+                owner.TryGetComponent(out ActorCultibookState known) &&
+                known.Notes?.Find(original.id)?.Reversed == true)
+                draft.Clause = original.Clause.Value with { Pledge = PledgeRight.None };
+        }
         draft.Lines = null;
         var initial = Read(draft);
         var companion = Reference(owner, original);

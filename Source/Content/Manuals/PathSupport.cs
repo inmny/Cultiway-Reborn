@@ -40,7 +40,9 @@ internal readonly struct PathSupport
         float balance = Math.Min(body, Math.Min(qi, mind));
         Strength = ((body + qi + mind) / 3 * (1 - breadth) + balance * breadth) *
             (.4f + .6f * known) * stability;
-        Shelter = .18f * (body + mind) * .5f * stability * known;
+        // 已托付器中的心念不能同时替本人御风。只计本轮确实运转的寄念。
+        int occupied = Artifacts.Pledges.Occupied(owner);
+        Shelter = .18f * (body + mind) * .5f * stability * known / (1 + occupied * .25f);
     }
 
     /// <summary>已有根基可以支撑低阶增订。新创完整功法仍走原有高阶门槛。</summary>

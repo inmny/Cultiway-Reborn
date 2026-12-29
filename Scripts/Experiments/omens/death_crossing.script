@@ -1,0 +1,42 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+var balances=T("PracticeShares").GetMethod("Read",F);
+PracticeReserve ReadAt(int i)=>(PracticeReserve)balances.Invoke(null,new object[]{World.world.units.get(visitors[i]).GetExtend()});
+WorldCalendar.SetDaySeconds(.1f);
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var tile=World.world.GetTile(anchor.x,anchor.y-1);
+ var p=Human(tile,1,"过客"+i);Teach(p);visitors.Add(p.Base.id);
+ var v=Human(tile,1,"洞天妖修"+i);v.SetPowerLevel(0);
+ v.AddComponent(new XianBase{jing=1,qi=1,shen=1});
+ WorldWakanService.SetDirty(tile.tile_id,7);
+ long scope=(long)Read(rooms[i],"InstanceId");
+ Check((bool)Call(manager,"TryEnter",scope,p.Base)&&(bool)Call(manager,"TryEnter",scope,v.Base),"入界");
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"速率");
+ long victim=v.Base.id;
+ v.Base.attackedBy=p.Base;v.Base.data.health=0;
+ Call(manager,"ReleaseFallen",victim,false);
+ Check(!v.Base.isAlive()&&!Pending().Contains(victim)&&Balance(p).Raw==4&&Parts(p)==0,"当地死亡 "+Balance(p).Raw+"/"+Parts(p));
+ Check(WorldWakanService.GetDirty(tile.tile_id)==7&&CultivationResources.GetPersonalDirtyWakan(p)==0,"跨界借取");
+}
+double Advance(object clock){
+ double Start()=>WorldCalendar.DayAt((double)Read(clock,"LocalTime"));
+ double prior=Start();Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ return Start()-prior;
+}
+var days=Advance(clocks[0]);Advance(clocks[1]);
+double first=ReadAt(0).Essence;
+Check(days>0&&Math.Abs(first-Math.Min(4,days*.5))<.001 && ReadAt(1).Essence==0,"跨界重复提纯");
+foreach(var clock in clocks)Call(clock,"SetPaused",true);
+var saved=await Save();await Load(saved);
+for(int i=0;i<2;i++){
+ Check((bool)Call(manager,"TryLeave",visitors[i]),"返回");
+ Check(Math.Abs(ReadAt(i).Essence-(i==0?first:0))<.001,"离界重复提纯");
+}
+return new{days,first,second=ReadAt(1).Essence,visitors};

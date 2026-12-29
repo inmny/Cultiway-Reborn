@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Crafting;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Semantics;
@@ -29,6 +30,8 @@ internal sealed partial class OpportunityWorld
         public Prize Kind;
         public float Stored;
         public bool Ripe;
+        /// <summary>已经成熟的在途实物保留原来批号，不从地表重复取得灵气。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string SeedRecipe, SourceBatch;
         public Dictionary<long, int> Helpers = new();
         /// <summary>一个成熟期内只试一次远处辨认。近身者仍能看到实物。</summary>
         public HashSet<long> Witnesses = new(), Hidden = new();
@@ -41,6 +44,9 @@ internal sealed partial class OpportunityWorld
         /// <summary>离场人员仅保留短时工时。已领资格随实物存续，不能重复认领。</summary>
         public Dictionary<long, double> Attendance = new();
         public long SourceFact;
+        /// <summary>最后一次实际影响本批成熟的天气编号与累计差额。</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public long Season;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Climate;
         [JsonIgnore] private string part;
         /// <summary>批次使用的部位键。不会因语言、头像或库存顺序变化而改变。</summary>
         [JsonIgnore] internal string Part => part ??= "sky." + Kind;
@@ -260,7 +266,24 @@ internal sealed partial class OpportunityWorld
             }
             if (f.Ripe) continue;
             float remaining = f.Need - f.Stored;
-            float amount = WorldWakanService.WithdrawClean(f.Tile, Math.Min(.65f, remaining));
+            float limit = .65f;
+            // 仍从当前地块领取，只有实际覆盖的天象改变本月吸收速度。干热和雨露可相抵。
+            long season = 0;
+            if (WorldInfluence.Allows(WorldImpact.Energy))
+                foreach (var sky in Skies)
+                {
+                    float cover = sky.Cover(f.Ground);
+                    if (cover <= 0 || sky.Phase <= 0 || sky.Phase >= 1) continue;
+                    float change = (sky.Rule.Has(Gift.Clean | Gift.Wet | Gift.Growth) ? .4f : 0) -
+                                   (sky.Rule.Has(Gift.Hot | Gift.Dirty) ? .32f : 0);
+                    if (change == 0) continue;
+                    limit += cover * change;
+                    season = sky.Id;
+                }
+            float stock = WorldWakanService.GetClean(f.Tile);
+            float amount = WorldWakanService.WithdrawClean(f.Tile, Math.Min(Mathf.Clamp(limit, .16f, 1.25f), remaining));
+            float delta = amount - Math.Min(stock, Math.Min(.65f, remaining));
+            if (season > 0 && Mathf.Abs(delta) > .0001f) { f.Season = season; f.Climate += delta; }
             f.Stored += amount;
             if (f.Stored < f.Need - .0001f) continue;
             var at = f.Ground;
@@ -302,9 +325,17 @@ internal sealed partial class OpportunityWorld
             Evolution.Gathered++;
             return true;
         }
+        if (f.SeedRecipe != null)
+        {
+            if (CrossingPlan.Find(f.SeedRecipe) is not { } recipe) return false;
+            GiveSeed(actor, recipe, f.SourceBatch);
+            f.Left = 0;
+            Evolution.Gathered++;
+            return true;
+        }
         var form = f.Form;
         var shape = form.Ore ? ItemShapes.Crystal : f.Kind == Prize.Fruit ? ItemShapes.Fruit : ItemShapes.Liquid;
-        var lot = MaterialFacts.Harvest(shape, $"{MapBox.current_world_seed_id}/sky/{f.Id}/{f.Left}", f.Part);
+        var lot = MaterialFacts.Harvest(shape, f.SourceBatch ?? $"{MapBox.current_world_seed_id}/sky/{f.Id}/{f.Left}", f.Part);
         lot.Structure = form.Ore ? Mineral | CrystalLattice : Living;
         lot.Structure |= f.Kind switch
         {
@@ -441,7 +472,7 @@ internal sealed partial class OpportunityWorld
         ResolveFields(now);
         foreach (var f in Finds)
         {
-            if (f.Left <= 0 || f.Next > now || f.Stored < f.Need * .7f) continue;
+            if (f.Left <= 0 || f.Next > now || !f.Ripe && f.Stored < f.Need * .7f) continue;
             f.Next = now + 8;
             seekers.Clear();
 

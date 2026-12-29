@@ -95,7 +95,7 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>派发指定资源点，只允许真实访客采集。</summary>
     internal bool TryGather(long actor, int target) =>
-        Resources.TryGetValue(target, out var resource) && !resource.Depleted &&
+        Resources.TryGetValue(target, out var resource) && resource.AvailableAt(Clock.LocalTime) &&
         TryGetActor(actor, out Entity entity) && entity.GetComponent<SubWorldActor>().SourceActorId > 0 &&
         !Tasks.IsRunning(actor, ActorTaskPlan.Withdraw) && !WithdrawalFailures.ContainsKey(actor) &&
         Tasks.TryStart(ActorTaskPlan.Gather, actor, target);
@@ -173,6 +173,7 @@ internal sealed partial class SubWorldRuntime
     /// <summary>使用现有步长推进本世界产生的任务。</summary>
     private void TickPurpose(double time)
     {
+        RetireResources(time);
         if (Settlement != null) RechargeSpring();
         if (Purpose is (SubWorldPurpose.Station or SubWorldPurpose.SectDomain) && time >= nextDutyCheck) AssignDuty(time);
         if (Animals.Count > 0) AssignRoaming(time);
@@ -257,7 +258,7 @@ internal sealed partial class SubWorldRuntime
     /// <summary>材料入背包后才将当前资源点记为采尽。</summary>
     private bool GatherResource(long actor, long target)
     {
-        if (!Resources.TryGetValue((int)target, out var resource) || resource.Depleted ||
+        if (!Resources.TryGetValue((int)target, out var resource) || !resource.AvailableAt(Clock.NextLocalTime) ||
             !TryGetActor(actor, out Entity entity) ||
             GiveResource?.Invoke(entity.GetComponent<SubWorldActor>().SourceActorId, resource) != true)
             return false;

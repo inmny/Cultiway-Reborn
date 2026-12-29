@@ -63,7 +63,11 @@ public sealed partial class Narrator
             "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
             "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot " +
             "Publish Revise Annotate LearnVolume Lecture Converse " +
-            "UnionBranch UnionCharter UnionConflict UnionDelivery UnionEnded UnionFounded UnionHall UnionMove UnionRealm UnionReform UnionSplit UnionSucceeded UnionTreaty";
+            "UnionBranch UnionCharter UnionConflict UnionDelivery UnionEnded UnionFounded UnionHall UnionMove UnionRealm UnionReform UnionSplit UnionSucceeded UnionTreaty " +
+            "Entrust BindEcho TakeEcho SilentEcho EchoRecoil EchoReleased EchoBorrowed " +
+            "ReceiveLot RaiseLife RejectRoot GraftRoot " +
+            "Seeded Underwrite Unmask Unravel PaidTurn LiftedTurn " +
+            "TraditionRise TraditionFade Testify SeekProof CloseCase RevokeCase";
         foreach (string kind in kinds.Split(' '))
         {
             verbs.Add(kind, Words.Forms(Prefix + kind));

@@ -1,0 +1,31 @@
+// 预置宗门与门，云台洞天按正式模板生长，保留原生泉谷。让已满真元的弟子在泉边破境。
+var entry=Here(-6,2);
+var marker=map.buildings.addBuilding("monolith",entry,pCheckForBuild:false);
+var sect=WorldboxGame.I.Sects.newObject();sect.Setup(who);sect.data.ResidenceTileID=who.current_tile.tile_id;
+var make=manager.GetType().GetMethod("Create",F);
+var argsType=make.GetParameters();
+var anchor=Activator.CreateInstance(argsType[1].ParameterType,F,null,new object[]{entry.x,entry.y},null);
+var id=(long)Call(manager,"Create",Cultiway.Content.SubWorlds.SubWorldTemplates.CloudTerrace.id,anchor,6721,null,Enum.Parse(argsType[4].ParameterType,"SectDomain"),sect.getID(),true);
+var domain=Room(id);Speed(id,0);
+var bound=(bool)Call(manager,"BindPermanentEntrance",id,marker);
+var unit=Human(Here(-6,1),0,"临泉");
+unit.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,3f,1f,1f,1f,0f,1f,0f});
+Cultisyses.Xian.GrantToRealm(unit,1);Dress(unit,0);sect.JoinSect(unit.Base);
+var entered=(bool)Call(manager,"TryEnter",id,unit.Base);
+Check(bound&&entered,"宗门弟子未能入界");
+var spring=(int)Call(Read(domain,"SpawnPoints"),"GetRequired","Spring");
+var state=Read(domain,"Settlement");Put(state,"SpringWakan",80f);
+int bankTile=spring+Width(id)*2-3;
+Seat(id,unit.Base.id,bankTile);Stand(unit.Base.id);
+var result=Rise(unit.Base.id);
+unit.Base.setStatsDirty();unit.Base.updateStats();
+unit.GetCultisys<Xian>().wakan=unit.Base.stats[BaseStatses.MaxWakan.id];
+var sign=Signs().Cast<object>().Single(s=>(long)Read(Read(s,"Source"),"Space")==id);
+for(int i=0;i<65;i++){Tick(id,.125f);await Frames();}
+var site=Active(id);
+var budget=Read(sign,"Budget");
+var remaining=(float)Read(state,"SpringWakan");
+Config.ui_main_hidden=false;
+Check(site!=null&&((int[])Read(site,"Water")).Length==5&&(long)Read(site,"Seedling")>0&&(float)Read(budget,"Given")==2f,"云台灵泉交割不符");
+return new{bound,entered,id,spring,result,remaining,request=Read(budget,"Request"),paid=Read(budget,"Given"),people=Read(budget,"People"),
+ water=site==null?null:Read(site,"Water"),plant=site==null?null:Read(site,"Seedling"),intact=(bool)Call(domain,"IsProtectedLocalTile",spring)};

@@ -93,6 +93,10 @@ internal sealed class ActorAction(Actor actor, ActorActionId id, ActorActionSour
     /// <summary>显示状态由取样时钟和本次活动决定。</summary>
     internal bool IsActive(double time) => IsCurrent && (Driven || time < endAt);
 
+    /// <summary>人物和随身形体读取同一拍。执行器交还人物后按原动作的剩余时长收势。</summary>
+    internal (ActorActionPhase Phase, float Progress) Timing(double time) => Driven
+        ? (phase, Progress) : Clip.Timing((float)(time - startedAt), Clip.Preparation, looping);
+
     /// <summary>读取当轮整身姿态。日常动作按世界时钟推进。</summary>
     internal ActorActionPose Pose(double time)
     {
@@ -106,13 +110,8 @@ internal sealed class ActorAction(Actor actor, ActorActionId id, ActorActionSour
                 Mathf.Lerp(from.Reach * facing, pose.Reach, blend), Mathf.LerpAngle(from.ItemAngle * facing, pose.ItemAngle, blend),
                 blend < .45f ? from.Frame : pose.Frame);
         }
-        float age = (float)(time - startedAt);
-        if (age < Clip.Preparation) return Clip.Sample(ActorActionPhase.Prepare, age / Clip.Preparation);
-        age -= Clip.Preparation;
-        if (looping)
-            return Clip.Sample(ActorActionPhase.Act, age % Clip.Action / Clip.Action);
-        if (age < Clip.Action) return Clip.Sample(ActorActionPhase.Act, age / Clip.Action);
-        return Clip.Sample(ActorActionPhase.Recover, (age - Clip.Action) / Clip.Recovery);
+        var beat = Timing(time);
+        return Clip.Sample(beat.Phase, beat.Progress);
     }
 
     /// <summary>结束本次动作。</summary>
