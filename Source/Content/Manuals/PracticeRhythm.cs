@@ -52,42 +52,25 @@ public sealed class RhythmStudy
 }
 
 /// <summary>有起承收三段的功课。声明入门资质、周期、外应和形体，结算仍由原修炼途径承担。</summary>
-internal sealed class PracticeRhythm
+internal sealed class PracticeRhythm : PracticeCourse
 {
-    /// <summary>无主篇时允许试练的天性。</summary>
-    private readonly Func<ActorTrait> aptitude;
     /// <summary>一轮所需的实际行功日。</summary>
     internal readonly int Period;
-    /// <summary>入门篇及说明所用的本地化前缀。</summary>
-    internal readonly string Key;
     /// <summary>本地可感知的地貌。</summary>
     internal readonly SiteAspect Landscape;
-    /// <summary>本功课的常驻形体。</summary>
-    internal readonly PracticeLine Line;
-
     /// <summary>合练从哪一境开始、作用距离与承担比例。</summary>
     internal readonly PracticeResponse Response;
 
     /// <summary>同一资料供择地、行功与入门定稿使用。</summary>
     internal PracticeRhythm(Func<ActorTrait> trait, int period, string key, SiteAspect landscape, PracticeLine line,
-        PracticeResponse response)
+        PracticeResponse response) : base(key, line, PracticeEvent.Respond, trait)
     {
-        aptitude = trait;
         Period = period;
-        Key = key;
         Landscape = landscape;
-        Line = line;
         Response = response;
     }
 
-    /// <summary>有天性且尚无主修者可以直接尝试。只查已登记的入门途径。</summary>
-    internal static CultivateMethodAsset First(ActorExtend owner)
-    {
-        if (!GeneralSettings.EnableCultibookSystems || owner?.Base?.asset?.civ != true || !owner.HasCultisys<Xian>()) return null;
-        foreach (var method in CultivateMethods.Openings)
-            if (owner.Base.hasTrait(method.Rhythm.aptitude().id)) return method;
-        return null;
-    }
+    internal override bool Proven(in CultivationPracticeState state) => state.rhythm?.Heard > 0;
 
     /// <summary>附近仍在使用的寺院提供钟声，不能用废墟或异界的建筑。</summary>
     internal float Overtone(ActorExtend owner, WorldTile tile)
@@ -101,7 +84,7 @@ internal sealed class PracticeRhythm
     }
 
     /// <summary>仅在已实际收气后记下所在地的应声。</summary>
-    internal int Source(WorldTile tile) => Overtone(null, tile) > 0 ? 4 :
+    internal override int Source(WorldTile tile) => Overtone(null, tile) > 0 ? 4 :
         CultivationField.Quality(tile, Landscape) > 0 ? 2 : 1;
 
     /// <summary>外应强则更易入息。筑基后能守住自己的调，不再过分依赖外声。</summary>
@@ -138,14 +121,14 @@ internal sealed class PracticeRhythm
     }
 
     /// <summary>按本人的上次收功处继续，不依赖渲染帧和全局时钟。</summary>
-    internal float Window(ActorExtend owner, string method, float days)
+    internal override float Window(ActorExtend owner, string method, float days)
     {
         var study = owner.TryGetComponent(out CultivationPracticeState state) ? state.rhythm : null;
         return study?.Method == method ? Measure(study.Played, study.Recovery, days, Period) : Pulse(0, days, Period);
     }
 
     /// <summary>原入口确认收入之后再提交。听声尚未应弦时不记应和经历。</summary>
-    internal void Receive(ActorExtend owner, CultivateMethodAsset method, double days, float gain, int source)
+    internal override void Receive(ActorExtend owner, CultivateMethodAsset method, double days, float gain, int source)
     {
         if (!(days > 0) || !(gain > 0)) return;
         ref var record = ref owner.GetOrAddComponent<CultivationPracticeState>().rhythm;

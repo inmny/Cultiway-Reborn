@@ -614,3 +614,33 @@ Cultiway.Manual.Ensemble,{0} · 余韵 {1} · 替人承伤 {2:0.#} · 得助 {3:
 Cultiway.Manual.Join,愿与人合奏,Open to duets
 Cultiway.Manual.Alone,独奏,Solo
 Cultiway.Manual.Kin,同门与道侣,School and partner
+Cultiway.Endgame,枰上问生,Seeking Life on the Board
+Cultiway.Endgame.Primer,烂柯两活谱,Two Lives
+Cultiway.Endgame.Info,孤子与长串同时受困。弃一角未必得全，封死他人也未必得道。独弈六日成局，相逢时双方各须亲练三日。,Study six days alone or three each with another player. A sacrifice can fail.
+Cultiway.Pilgrimage,踏野寻脉,Following the Land
+Cultiway.Pilgrimage.Primer,万里一息经,A Breath Across the Hills
+Cultiway.Pilgrimage.Info,脚下山河就是经卷。一处最多行功六日，须移步三格另觅地气。独过两程才有成篇的见识。,Spend at most six days at each stop. Move three tiles and complete two legs before writing.
+Cultiway.Weighing,反观取舍,Weighing the Cost
+Cultiway.Weighing.Primer,损一全生诀,The Price of Preservation
+Cultiway.Weighing.Info,曾亲手舍下一物保住其余，方知轻重。反复推演旧事可行功，却不能将往事再领一次。,Reflect on a real sacrifice. The outcome cannot be earned twice.
+trait_Cultiway.Strategist,棋心,Stone Reader
+trait_Cultiway.Strategist_info,从五路残局习得弃子争先。无主修时可以独弈入道。,Study a sacrifice in an endgame alone or in company.
+trait_Cultiway.Mercy,留白,Open Hand
+trait_Cultiway.Mercy_info,棋至绝处宁取一子，为双方留下一线生路。,Take a single stone and leave an escape for both.
+trait_Cultiway.Wanderer,行脚,Wayfarer
+trait_Cultiway.Wanderer_info,行过山水，移步换气。无主修时可只身入道。,Learn from changing ground even in solitude.
+trait_Cultiway.Deliberate,知取舍,Judicious
+trait_Cultiway.Deliberate_info,愿在闲时主动疏花留实、撤旗救阵，或向旁人问道。撤旗会消耗阵旗耐久。,May thin blossoms or sacrifice a flag to mend an array and seek advice.
+Cultiway.Manual.Reflect,推演,Reflection
+Cultiway.Manual.Journey,行脚,Journey
+Cultiway.WayInsight.Title,问道,Inquiry
+Cultiway.WayInsight.Board,残局 {0} 局 · 对弈 {1} · 失算 {2} · 推演 {3:0.#} 日,{0} games · {1} paired · {2} refuted · {3:0.#} days
+Cultiway.WayInsight.Road,行脚 {0} 程 · 实修 {1:0.#} 日 · 此地余 {2:0.#} 日,{0} legs · {1:0.#} days · {2:0.#} left here
+Cultiway.WayInsight.Kept,舍与全 · 累计舍气 {0:0.##} 护身,Preservation · {0:0.##} qi spent
+Cultiway.WayInsight.Spare,留生路 · 为双方留活 {0} 次,Open passage · {0} escapes
+Cultiway.WayInsight.Case,{0} · 舍 {1} · 留 {2} · 另一着可留 {3},{0} · cost {1} · saved {2} · alternative {3}
+Cultiway.WayInsight.Site1,枰上残局,Endgame
+Cultiway.WayInsight.Site2,疏花留实,Orchard
+Cultiway.WayInsight.Site4,撤旗救阵,Array
+Cultiway.WayInsight.Together,异业同悟 · 护身省气四分之一,Shared insight · quarter less qi
+Cultiway.WayInsight.Pending,他山之说 · 尚待异业亲证,Hearsay awaiting personal proof

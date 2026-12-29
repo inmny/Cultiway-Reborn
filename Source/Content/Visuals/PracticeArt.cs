@@ -27,6 +27,15 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Gambit = new("弃角",1.8f,Paper,StonePlay(true),Scatter),
+        Match = new("双活",2.2f,Paper,StonePlay(true),Thread),
+        Passage = new("留生",1.8f,Pale,StonePlay(true),Rising),
+        Setback = new("绝路",1.6f,Cinnabar,StonePlay(false),Scatter),
+        Blossom = new("疏花",1.65f,Orchid,Thread,Lotus),
+        RetreatFlag = new("撤旗",1.7f,Iron,Thread,Severance),
+        Waypoint = new("过岭",1.42f,Pale,Footprint,Rising),
+        TeachWay = new("问道",1.45f,Paper,Thread,Gather),
+        KeepWay = new("舍气",1.32f,Sun,Pulse,Planes),
         Startle = new("惊弦", .82f, Sun, Severance, Scatter),
         Break = new("弦断", 1.2f, Cinnabar, Severance, Sparks),
         Retune = new("复拍", 1.4f, Pale, Gather, Pulse),

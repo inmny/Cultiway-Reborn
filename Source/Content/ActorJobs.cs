@@ -14,6 +14,12 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 {
     public static ActorJob XianCultivator      { get; private set; }
     public static ActorJob PlantXianCultivator { get; private set; }
+    /// <summary>疏花留实</summary>
+    public static ActorJob ThinFlowers { get; private set; }
+    /// <summary>撤旗救阵</summary>
+    public static ActorJob RetireFlag { get; private set; }
+    /// <summary>异业问道</summary>
+    public static ActorJob VisitWay { get; private set; }
     public static ActorJob EnvironmentalCultivator { get; private set; }
     public static ActorJob MagicCultivator     { get; private set; }
     /// <summary>骑士和平期操练工作（积累斗气），斗气蓄满后主动执行进阶。</summary>
@@ -90,6 +96,12 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         PlantXianCultivator.addCondition(new CondCanProgressCultivation());
         PlantXianCultivator.addTask(ActorTasks.EndJob.id);
 
+        ThinFlowers.addTask(ActorTasks.ThinFlowers.id);
+        ThinFlowers.addTask(ActorTasks.EndJob.id);
+        RetireFlag.addTask(ActorTasks.RetireFlag.id);
+        RetireFlag.addTask(ActorTasks.EndJob.id);
+        VisitWay.addTask(ActorTasks.VisitWay.id);
+        VisitWay.addTask(ActorTasks.EndJob.id);
         EnvironmentalCultivator.addTask(ActorTasks.DailyEnvironmentalCultivate.id);
         EnvironmentalCultivator.addCondition(new CondHasXian());
         EnvironmentalCultivator.addCondition(new CondCanProgressCultivation(), false);

@@ -29,6 +29,12 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset XianCultivate { get; private set; }
     public static ControlledTaskCommandAsset PlantCultivate { get; private set; }
     /// <summary>与主修同一套身法，闲演不取灵。</summary>
+    /// <summary>疏花留实</summary>
+    public static ControlledTaskCommandAsset ThinFlowers { get; private set; }
+    /// <summary>撤旗救阵</summary>
+    public static ControlledTaskCommandAsset RetireFlag { get; private set; }
+    /// <summary>异业问道</summary>
+    public static ControlledTaskCommandAsset VisitWay { get; private set; }
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static ControlledTaskCommandAsset Ensemble { get; private set; }
@@ -93,6 +99,15 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         Set(Solo, ActorTasks.Solo,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 28,
             evaluate: actor => AvailableWhen(actor, BehSetResponse.CanChoose(actor, false), "Cultiway.ControlledTask.Reason.NoResponse"));
+        Set(ThinFlowers, ActorTasks.ThinFlowers, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 23,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Orchard.Can(actor), "Cultiway.ControlledTask.Command.ThinFlowers.Description"),
+            requiresConfirmation: true);
+        Set(RetireFlag, ActorTasks.RetireFlag, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 24,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Flag.Can(actor), "Cultiway.ControlledTask.Command.RetireFlag.Description"),
+            requiresConfirmation: true);
+        Set(VisitWay, ActorTasks.VisitWay, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 25,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Visit.Can(actor), "Cultiway.ControlledTask.Command.VisitWay.Description"),
+            requiresConfirmation: false);
         Set(Rehearse, ActorTasks.Rehearse,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,
             evaluate: actor => AvailableWhen(actor, BehRehearse.CanPlay(actor), "Cultiway.ControlledTask.Reason.NoRhythm"));

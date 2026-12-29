@@ -1,0 +1,16 @@
+Config.customMapSize="tiny";
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+World.world.console.Hide();
+var old=World.world.map_stats;
+Randy.resetSeed(41731);
+Config.current_map_template="continent";
+Config.paused=false;
+World.world.generateNewMap();
+await Game.WaitUntil(()=>World.world.map_stats!=old&&WorldboxGame.I.SpiritVeins.IsReady&&!SmoothLoader.isLoading(),3600);
+await Frames(70);
+Config.paused=true;
+events=T("OpportunityWorld").GetProperty("Current",F).GetValue(null);
+sites=(IDictionary)Read(events,"Sites");
+fortune=FortuneWorld.Current;
+var ground=World.world.GetTileSimple(MapBox.width/2,MapBox.height/2);

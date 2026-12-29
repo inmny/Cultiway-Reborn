@@ -9,7 +9,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content;
 
 /// <summary>使用已有回执的规则入口。只读运转计划不持有场地与人物。</summary>
-internal enum PracticeEvent : byte { Rest, Strike, Hurt, Cast, Make, Teach, Respond }
+internal enum PracticeEvent : byte { Rest, Strike, Hurt, Cast, Make, Teach, Respond, Reflect, Journey }
 /// <summary>可叠加的作用。相同作用合并后只交割一次。</summary>
 internal enum Discipline : byte { Breathe, Gather, Condense, Divide, Guard, Temper, Balance, Mend, Reach, Insight }
 
@@ -45,7 +45,7 @@ internal sealed class ManualPattern
     {
         if (length < 2 || length > 10 || element < 0 || element >= ElementIndex.Count ||
             string.IsNullOrEmpty(method) || (int)intent > (int)Discipline.Insight ||
-            (int)bias > (int)PracticeEvent.Respond) throw new ArgumentException("功法结构越界");
+            (int)bias > (int)PracticeEvent.Journey) throw new ArgumentException("功法结构越界");
         uint seed = 2166136261;
         foreach (char c in id) seed = unchecked((seed ^ c) * 16777619);
         var random = new Random((int)(seed & int.MaxValue));
@@ -92,7 +92,7 @@ internal sealed class ManualPattern
             {
                 var act = (Discipline)(code[i] & 15);
                 var src = (PracticeEvent)(code[i] >> 4);
-                if ((int)src > (int)PracticeEvent.Respond || (int)act > 9 || (i == 0) != (act == Discipline.Breathe) ||
+                if ((int)src > (int)PracticeEvent.Journey || (int)act > 9 || (i == 0) != (act == Discipline.Breathe) ||
                     (mask & (1 << (int)act)) != 0) throw new ArgumentException("功法分层资料无效");
                 mask |= 1 << (int)act;
                 known[i] = new ManualLine(src, act, i * 90 / (code.Length - 1));
@@ -151,12 +151,12 @@ internal sealed class ManualPattern
         draft.Pattern = Compile(draft.id, initial.Method, initial.Element, size, bias, intent,
             original?.Pattern, companion?.Pattern);
         // 带节拍的主篇从第一层就按自己的亲练来源运行，不影响旧书生成序列。
-        if (draft.GetCultivateMethod()?.Rhythm != null)
+        if (draft.GetCultivateMethod()?.Course is { } course)
         {
             var lines = draft.Pattern.Lines;
             for (int i = 0; i < lines.Length; i++)
                 if (draft.Primer || i == 0 || lines[i].Source == PracticeEvent.Rest)
-                    lines[i] = new ManualLine(PracticeEvent.Respond, lines[i].Action, lines[i].Threshold);
+                    lines[i] = new ManualLine(course.SourceEvent, lines[i].Action, lines[i].Threshold);
         }
         draft.Lines = draft.Pattern.Encode();
         return draft;

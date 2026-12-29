@@ -1,0 +1,78 @@
+// 带半盘残局回册。没有离岗代弈，旧档没有新字段也没有亲证。
+var actor=who;var reader=e;
+Train(e,3.25f);
+var receipt=Note(e);
+var before=receipt.Study;
+Check(receipt.Games==0&&receipt.Sources==0,"半局提前给道悟");
+var legacy=Newtonsoft.Json.JsonConvert.DeserializeObject<CultivationPracticeState>("{}");
+Check(legacy.inquiry==null,"旧档平添领悟");
+var twin=e.GetComponent<CultivationPracticeState>().DeepClone().inquiry;
+twin.Pending=0;Check(receipt.Pending>3,"副本共用个人笔记");
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+actor.finishScale();actor.cancelAllBeh();actor.stopMovement();actor.stopForce();
+actor.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var ledger=Roll("Local",city);
+var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",actor.asset.id);Put(row,"Subspecies",actor.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-actor.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{reader});
+Check((bool)Roll("ReturnResident",actor,city,ledger,row,month),"托管被拒 "+cause);
+map.units.checkContainer();
+await Frames(2);
+const string key="cultivation.Reserve.Guard";
+long townId=city.id;
+map.map_stats.world_time+=3*WorldCalendar.DaySeconds;
+var folder=await Save();await Load(folder);
+city=map.cities.get(townId);
+var back=Cultiway.Content.Autonomy.People.Activate(id);
+Check(back!=null&&back.id==id,"未能交还琴修");
+var restored=Note(back.GetExtend());
+Check(restored.Pending==before&&restored.Games==0,"托管代练");
+WorldWakanService.SetClean(back.current_tile.tile_id,3200);
+Train(back.GetExtend(),3);
+Check(restored.Games==1&&restored.Sources==1&&Math.Abs(restored.Pending-.25)<.001,"复局失效");
+var compute=T("LibertyProblem").GetMethod("Solve",F);
+string Score(bool mercy){
+ var result=compute.Invoke(null,new object[]{mercy});
+ var left=Read(result,"Item1");var right=Read(result,"Item2");
+ return $"{Read(left,"Cost")}/{Read(left,"Kept")}/{Read(left,"Otherwise")}/{Read(left,"Preserved")}/{Read(right,"Passage")}";
+}
+const int samples=32768;
+var open=Score(true);var close=Score(false);
+Check(open!=close,"取舍不影响棋局");
+var threads=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+await Task.Run(()=>Parallel.For(0,samples,new ParallelOptions{MaxDegreeOfParallelism=8},i=>{
+ threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+ if(Score(i%2==0)!=(i%2==0?open:close))throw new Exception("并行推演结果不同");
+}));
+Check(threads.Count>1,"没有实际并行");
+var model=back;
+var results=new List<object>();
+var initial=map.units.Count;
+int year=WorldCalendar.Year(map.getCurWorldTime());
+const long first=12500000000L;
+int expected=-1;
+foreach(int count in new[]{1000000,100000000}){
+ expected=-1;
+ foreach(int parts in new[]{1,10,1000}){
+  int size=count/parts;
+  var rows=Enumerable.Range(0,parts).Reverse().Select(i=>new{People=size,Year=year-25,Adult=16,Lifespan=90,
+    Subspecies=model.subspecies.id,Species=model.asset.id,Seed=37,Edition=2,Units=new[]{new{First=first+i*size,Length=size}}}).ToArray();
+  city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Month=1,Residents=rows}));
+  Roll("Clear");
+  var book=Roll("Local",city);
+  foreach(int lanes in new[]{1,4,8}){
+   var plan=((Array)Roll("PlanRanges",book,year,lanes)).Cast<object>().ToArray();
+   int candidates=plan.Sum(t=>(int)Read(t,"Students"));
+   if(expected<0)expected=candidates;
+   Check(candidates==expected && plan.Sum(t=>(int)Read(t,"Labour"))==count,"拆段或线程改变结果");
+  }
+  var snapshot=Cultiway.Content.Autonomy.People.Town(city,key);
+  Check(snapshot.Population>=count && initial==map.units.Count,"统计人口生成现场人物");
+  results.Add(new{count,parts,expected});
+ }
+}
+return new{id,before,restored.Games,restored.Pending,open,close,initial,results,workers=threads.Count,samples};

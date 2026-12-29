@@ -1,0 +1,22 @@
+// 同一残局中双方各付三日。离岗、闲看和反例都不代授主修。
+var other=Student(2,"白问津",pale);
+await Frames(6);
+Train(e,3);
+Check(Note(e).Games==0&&Note(other)==null,"旁观记功");
+Train(other,3);
+var lead=Note(e);var reply=Note(other);
+Check(lead.Shared==1&&reply.Shared==1&&lead.Sources==1&&reply.Openings==1&&reply.Sources==0,"同局异解失败");
+Check(lead.Kept==3&&lead.Otherwise==1&&reply.Cost==3,"残局气数不符");
+for(int j=0;j<3;j++)Train(e,6);
+Check(lead.Failures==1&&lead.Sources==1&&reply.Games==1,"封口或独弈错误");
+Order("Visit",other.Base);
+Check(reply.Hints==1&&reply.Sources==0,"听来的猜想被当作实证");
+var source=Human(Here(9),4,"试法者");source.UpgradePowerLevel(20);
+var impact=ElementComposition.Static.Iron;
+other.Base.finishStatusEffect("invincible");other.Base.setHealth(40);
+other.GetCultisys<Xian>().wakan=40;
+other.GetHit(20,ref impact,source.Base,AttackType.Other,true,20);
+Check(reply.Spent==0&&other.Base.getHealth()==20,"听说取舍不应护体");
+other.GetHit(22,ref impact,source.Base,AttackType.Other,true,20);
+Check(reply.Spent==3&&other.Base.getHealth()==1,"绝处没有留生");
+return new{survivor=other.Base.getHealth(),spent=reply.Spent,lead.Games,lead.Failures,lead.Sources,lead.Shared,reply.Openings,reply.Hints,black=e.GetCultisys<Xian>().wakan,white=other.GetCultisys<Xian>().wakan};

@@ -160,7 +160,7 @@ internal static partial class ManualTraining
         if (study.Experience == null || study.Experience.Length <= (int)source)
             Array.Resize(ref study.Experience, (int)source + 1);
         float previous = study.Experience[(int)source];
-        if (source is not (PracticeEvent.Rest or PracticeEvent.Respond))
+        if (source is not (PracticeEvent.Rest or PracticeEvent.Respond or PracticeEvent.Reflect or PracticeEvent.Journey))
         {
             var goal = new PracticeGoal(state);
             var method = state.MainCultibook.GetCultivateMethod();
@@ -197,7 +197,7 @@ internal static partial class ManualTraining
         study.Months = Math.Min(100000, old + useful);
         study.Experience[(int)source] += useful;
         notes.Roots.Add(source, useful, flow);
-        float gain = useful * (source is PracticeEvent.Rest or PracticeEvent.Respond ? .22f : .65f);
+        float gain = useful * (source is PracticeEvent.Rest or PracticeEvent.Respond or PracticeEvent.Reflect or PracticeEvent.Journey ? .22f : .65f);
         for (int i=0; i<flow.Levels; i++)
             if (pattern.Lines[i].Source == source) gain += useful * .15f;
         if (flow.Has(Discipline.Insight)) gain *= 1.2f;

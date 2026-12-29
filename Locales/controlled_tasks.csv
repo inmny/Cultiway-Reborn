@@ -188,3 +188,9 @@ Cultiway.ControlledTask.Command.Ensemble.Description,愿同附近应允的同法
 Cultiway.ControlledTask.Command.Solo.Name,独奏自守
 Cultiway.ControlledTask.Command.Solo.Description,退出合奏，不再替人承伤，也不再接受分伤。
 Cultiway.ControlledTask.Reason.NoResponse,须先悟篇并亲历应弦，已作相同选择时无需重复。
+Cultiway.ControlledTask.Command.ThinFlowers.Name,疏花留实
+Cultiway.ControlledTask.Command.ThinFlowers.Description,三格内有三株采空后正在复生的果丛，合计余期不超过九十秒。舍最早一株的花，令另两株先熟。
+Cultiway.ControlledTask.Command.RetireFlag.Name,撤旗救阵
+Cultiway.ControlledTask.Command.RetireFlag.Description,四格内有本人掌管的完好阵旗。撤下一旗，耗其两次寿数，救回一面断旗的最后一次。
+Cultiway.ControlledTask.Command.VisitWay.Name,异业问道
+Cultiway.ControlledTask.Command.VisitWay.Description,向四格内亲证过别种取舍的友人求教。只能听得猜想，须亲自试过才能印证。

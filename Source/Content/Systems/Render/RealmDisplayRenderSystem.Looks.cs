@@ -69,6 +69,9 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Board = new("棋修", Pigment.Glass, BoardStudy, Drift, Stack(Sage, BoardStudy), BoardStudy),
+            Road = new("行脚", Pigment.Spirit, Cairns, Streamers, Stack(Sage, Cairns), Cairns),
+            Choice = new("观势", Pigment.Bronze, Planes, Drift, Sage),
             Immortal = new("仙修", Pigment.Spirit, CloudTrain, Streamers, Sage, Streamers, Pigment.Bronze, Pigment.Arc),
             Sword = new("剑修", Pigment.Glass, Scabbard, Streamers, Sage),
             Blood = new("血道", PracticeArt.Restore.Ink, Stack(Bloom(5), RisingDrops), Streamers,
@@ -149,6 +152,9 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Stones => Board,
+                    PracticeLine.Footpath => Road,
+                    PracticeLine.Balance => Choice,
                     PracticeLine.Blood => Blood,
                     PracticeLine.Echo => Echo,
                     PracticeLine.Ossuary => Ossuary,

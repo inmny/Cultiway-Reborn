@@ -157,20 +157,23 @@ internal sealed partial class SubWorldSimulation
             float quality = CultivationField.LocalQuality(room.Grid, tile, rule.Landscape);
             float strength = rule.GetMultiplier(member, quality);
             localSource = quality > 0 ? 2 : 1;
-            if (strength >= 1 || main.Rhythm != null)
+            if (strength >= 1 || main.Course != null)
             {
                 method = main;
                 rate = strength;
             }
         }
-        if (main.Rhythm != null && method != main) return 0;
+        if (main.Course != null && method != main) return 0;
+        if (method.Course is { } course)
+            amount = Math.Min(amount, course.Available(member) * Math.Max(1, WakanResourceService.ResolveMaximum(member)) / 180);
+        if (amount <= 0) return 0;
         float received = WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
         if (received > 0)
         {
             CultivateMethods.RecordExternal(member, method, received);
             // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
             float months = received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6;
-            if (method.Rhythm is { } rhythm)
+            if (method.Course is { } rhythm)
             {
                 // 灵泉按实付份额折算行功时长。快慢只影响心得，不改变泉水的交割量。
                 float days = months * 30;

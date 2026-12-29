@@ -1,0 +1,69 @@
+// 一块空地、相同焦距，各自用正式落子、疏花或救阵的结算。只预置材料与阵旗损耗。
+WorldCalendar.SetDaySeconds(1f);
+var folder=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"parallel-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(folder);
+var answers=new List<object>();
+var offstage=Here(10,0);
+PlaceAt(chief,offstage);
+void Clear(){
+ foreach(var p in new[]{who,white.Base,fieldhand.Base,sentry.Base})PlaceAt(p,offstage);
+ Step(4);
+}
+aim=new Vector2(ground.x+.5f,ground.y+1.52f);viewSize=4.55f;
+var foe=Human(Here(9),4,"试法者");
+foe.UpgradePowerLevel(20);
+using var trace=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"choice.tsv")){AutoFlush=true};
+try{
+ Show(true);
+ for(int k=0;k<3;k++){
+  Clear();
+  var hero=k==0?e:k==1?fieldhand:sentry;
+  PlaceAt(hero.Base,ground);
+  if(k==0){
+   PlaceAt(white.Base,Here(2,0));
+   Train(e,3);
+  }
+  if(k==1){await Orchard();Bloom();}
+  if(k==2){
+   foreach(var bush in trees)bush.removeBuildingFinal();
+   map.buildings.checkContainer();
+   Equip();
+   Nature(sentry.Base,null);
+   sentry.GetCultisys<Xian>().level=0;sentry.GetCultisys<Magic>().level=0;
+   sentry.MarkCultiwayStatsDirty();sentry.Base.setStatsDirty();sentry.Base.updateStats();
+   foreach(var aStep in new[]{who,chief,white.Base,sentry.Base,fieldhand.Base,foe.Base})aStep.timer_action=24;
+   var until=map.getCurWorldTime()+2.2;
+   FrameAt(aim,viewSize);Config.paused=false;
+   await Game.WaitUntil(()=>map.getCurWorldTime()>=until,800);
+   Config.paused=true;
+   PlaceAt(sentry.Base,ground);
+   Check(((IList)device.GetField("Active",F).GetValue(null)).Contains(baseItem),"现场阵法未登记");
+  }
+  var a=hero.Base;a.setHealth(a.getMaxHealth());hero.GetCultisys<Xian>().wakan=40;
+  int hp=a.getHealth();
+  for(int j=-18;j<170;j++){
+   FrameAt(aim,viewSize);
+   if(j==26){
+    if(k==0)Train(white,3);
+    if(k==1)Order("Orchard",a);
+    if(k==2)Order("Flag",a);
+   }
+   if(j==110){
+    var iron=ElementComposition.Static.Iron;
+    a.finishStatusEffect("invincible");a.attackedBy=foe.Base;
+    hero.GetHit(40,ref iron,foe.Base,AttackType.Other,true,20);
+   }
+   if(j>=0){
+    Screen.Capture(System.IO.Path.Combine(folder,k+"-"+j.ToString("D3")+".png"));
+    var line=Note(hero);
+    trace.WriteLine($"{k}\t{j}\t{line?.Sources}\t{line?.Cost}\t{line?.Kept}\t{hp-a.getHealth()}\t{line?.Spent}\t{hero.GetCultisys<Xian>().wakan:F2}\t{Note(white)?.Openings}\t{(k==1?Ripe():0)}\t{(k==2?Read(Device(),"Lowered"):0)}");
+   }
+   Step(.04);await Game.NextFrame();
+  }
+  Check(Note(hero).Sources==1<<k&&Note(hero).Spent>0,"未能亲证护身 "+k+" "+Note(hero)?.Spent);
+  answers.Add(new{k,taken=hp-a.getHealth(),qi=hero.GetCultisys<Xian>().wakan,cost=Note(hero).Cost,saved=Note(hero).Kept});
+ }
+ await Frames(6);
+}finally{Show(false);}
+Check(Note(white).Openings==1&&Note(white).Sources==0,"白方误认弃子");
+return new{folder,answers,white=Note(white).Openings,aim=aim.ToString()};

@@ -101,7 +101,7 @@ public static class CultibookRuleComposer
                 draft.Name = teaching.Text.Localize();
                 draft.Description = (teaching.Text + ".Info").Localize() + draft.Description;
             }
-            if (primer && draft.GetCultivateMethod()?.Rhythm is { } rhythm)
+            if (primer && draft.GetCultivateMethod()?.Course is { } rhythm)
             {
                 draft.Name = (rhythm.Key + ".Primer").Localize();
                 draft.Description = (rhythm.Key + ".Info").Localize();
@@ -512,7 +512,7 @@ public static class CultibookRuleComposer
 
     private static string DetermineCultivateMethodId(CultibookRuleContext context, string preferredMethodId, bool primer)
     {
-        if (primer && PracticeRhythm.First(context.Creator) is { } first) return first.id;
+        if (primer && PracticeCourse.First(context.Creator) is { } first) return first.id;
         var preferred = ResolveAvailableMethod(preferredMethodId, context.Creator);
         var mainMethod = context.Creator?.GetMainCultibook()?.CultivateMethodId;
         var current = ResolveAvailableMethod(mainMethod, context.Creator);
@@ -524,7 +524,7 @@ public static class CultibookRuleComposer
         using var survey = CultivationEnvironmentService.Survey.For(context.Creator);
         foreach (var method in Manager.CultivateMethodLibrary.list)
         {
-            if (method.Rhythm != null && method != current && method != preferred) continue;
+            if (method.Course != null && method != current && method != preferred) continue;
             if (!IsMethodAvailable(method, context.Creator)) continue;
             var rule = method.EnvironmentRule;
             float quality = rule == null ? 1 : 0;

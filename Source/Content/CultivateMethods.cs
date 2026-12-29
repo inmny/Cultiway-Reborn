@@ -93,12 +93,17 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     /// <summary>松风引以草木、寺钟或自己的弦声为应，不借旧法代练。</summary>
     public static CultivateMethodAsset PineChord { get; private set; }
 
+    /// <summary>由残局、行脚和亲身取舍入道。</summary>
+    public static CultivateMethodAsset Endgame { get; private set; }
+    public static CultivateMethodAsset Pilgrimage { get; private set; }
+    public static CultivateMethodAsset Weighing { get; private set; }
+
     /// <summary>按登记次序只读，未取得功法时也可选择的行功途径。</summary>
     internal static CultivateMethodAsset[] Openings { get; private set; } = [];
 
     /// <summary>先尊重正式主修，再查本人能够尝试的入门方式。</summary>
     internal static CultivateMethodAsset Active(ActorExtend person) =>
-        person.GetMainCultibook()?.GetCultivateMethod() ?? PracticeRhythm.First(person) ?? Standard;
+        person.GetMainCultibook()?.GetCultivateMethod() ?? PracticeCourse.First(person) ?? Standard;
 
     /// <summary>解析角色当前修炼方式，并在其支持触发且满足前置条件时执行对应规则。</summary>
     public static bool TryDispatch(in CultivationTriggerContext context)
@@ -120,11 +125,16 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         if (method == null || !method.Handles(context.Trigger) || method.Execute == null) return false;
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
         Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
+        float practiced = context.ElapsedSeconds;
         if (sitting)
         {
             float first = Math.Min(context.ElapsedSeconds, quote.FirstDays * TimeScales.SecPerDay);
-            float remaining = context.ElapsedSeconds - first;
-            if (remaining < .00001f) { first = context.ElapsedSeconds; remaining = 0; }
+            if (method.Course is { } course)
+                first = Math.Min(first, course.Available(actor) * TimeScales.SecPerDay);
+            if (first <= 0) return false;
+            if (method.Course != null) practiced = first;
+            float remaining = method.Course == null ? context.ElapsedSeconds - first : 0;
+            if (remaining < .00001f && method.Course == null) { first = context.ElapsedSeconds; remaining = 0; }
             var selected = new CultivationTriggerContext(in context, quote, first);
             method.Execute(in selected);
             if (remaining > 0 && actor.Base.isAlive() && !Autonomy.TrainingPlan.Unsafe(actor.Base))
@@ -139,7 +149,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         else method.Execute(in context);
         if (context.Trigger == CultivationTriggerKind.ActiveTick && context.ElapsedSeconds > 0)
-            Crafting.Refining.Try(actor, Crafting.RefiningMode.Meditate, elapsed: context.ElapsedSeconds);
+            Crafting.Refining.Try(actor, Crafting.RefiningMode.Meditate, elapsed: practiced);
         Skills.SkillStudy.NotifyCultivation(actor);
         return true;
     }
@@ -163,8 +173,21 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ConfigureKingdomFortune();
         var response = new PracticeRhythm(() => ActorTraits.StringHeart, 6, "Cultiway.PineChord",
             SiteAspect.Vegetation, PracticeLine.Strings, new PracticeResponse(2, 4, .2f));
-        PineChord.Rhythm = response;
-        Openings = [PineChord];
+        PineChord.Course = response;
+        Endgame.Course = new EndgameCourse();
+        Pilgrimage.Course = new JourneyCourse();
+        Weighing.Course = new ReflectionCourse();
+        Openings = [PineChord, Endgame, Pilgrimage, Weighing];
+        foreach (var method in new[] { Endgame, Pilgrimage, Weighing })
+            ConfigureEnvironmentalMethod(method,
+                SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Spirit),
+                new CultivationEnvironmentRule
+                {
+                    TargetComposition = ElementComposition.Static.Earth,
+                    Landscape = SiteAspect.Rock | SiteAspect.Vegetation,
+                    GetMultiplier = CultivationEnvironmentRule.Linear(1, .45f),
+                    Resource = CultivationResources.WorldWakan
+                });
         ConfigureEnvironmentalMethod(PineChord,
             SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Sound,
                 CultivationSemantics.Effect.Resonance, SkillSemantics.Element.Wood),
@@ -883,12 +906,12 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             RecordExternal(context.Practitioner, method, settlement.WakanGained);
         if (settlement.WakanGained <= 0f || requestedWakan <= 0f)
         {
-            if (method.Rhythm == null && context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
+            if (method.Course == null && context.Trigger == CultivationTriggerKind.ActiveTick && ManualTraining.CanStudy(context.Practitioner))
                 ManualTraining.Practice(context.Practitioner, context.ElapsedSeconds / TimeScales.SecPerMonth, method, context.Plan.Book);
             return;
         }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
-        if (method.Rhythm is { } rhythm)
+        if (method.Course is { } rhythm)
             rhythm.Receive(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay * completion,
                 settlement.WakanGained, rhythm.Source(context.Practitioner.Base.current_tile));
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *

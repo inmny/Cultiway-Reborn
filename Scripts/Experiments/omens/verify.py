@@ -20,6 +20,13 @@ RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_gr
 RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
 CASES = {
+    "way_road": ("way_island","ink","save","way_wild"),
+    "way_stones": ("way_island","ink","save","way_wild"),
+    "way_worlds": ("terrain","ink","save","qin_stage","way_people"),
+    "way_custody": ("terrain","ink","save","qin_stage","way_people"),
+    "way_table": ("terrain","ink","save","qin_stage","way_people"),
+    "way_exchange": ("terrain","ink","save","qin_stage","way_people","sign_craft","way_site"),
+    "way_film": ("terrain","ink","save","qin_stage","way_people","sign_craft","way_site"),
     "chord_journey": ("terrain","ink","save","qin_stage","chord_origin"),
     "chord_compare": ("terrain","ink","save","qin_stage","chord_pair"),
     "chord_bell": ("terrain","ink","save","qin_stage","chord_pair"),

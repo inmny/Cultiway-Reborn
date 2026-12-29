@@ -1,0 +1,38 @@
+// 同一处山林换成独弈者。只给入门身份，无对手、无功法、无准许跳过的层数。
+foreach(var identity in new[]{Cultiway.Content.ActorTraits.Wanderer,Cultiway.Content.ActorTraits.StringHeart,Cultiway.Content.ActorTraits.Mercy})
+ if(who.hasTrait(identity.id))who.removeTrait(identity.id);
+who.addTrait(Cultiway.Content.ActorTraits.Strategist.id);who.setName("苏弈");
+Check(e.GetMainCultibook()==null&&e.GetCultisys<Xian>().wakan==0,"开场已练功");
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"solo-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,arrival=-1,games=0,seen=0;
+double next=0,finish=double.PositiveInfinity;
+string pace="";
+viewSize=4.05f;
+try{
+ Show(true);
+ using var record=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"solo.tsv")){AutoFlush=true};
+ for(int j=0;j<7200;j++){
+  Follow();Check(who.isAlive(),"人物离场");
+  double now=map.getCurWorldTime()-begin;
+  var note=e.TryGetComponent(out CultivationPracticeState report)?report.inquiry:null;
+  if(Rank()>0&&arrival<0){arrival=frame;finish=now+4;}
+  string speed=j<18||now<8||arrival>=0?"x1":now<30?"x5":"x40";
+  if(pace!=speed){pace=speed;Config.setWorldSpeed(speed,false);}
+  if(j==17)Config.paused=false;
+  int others=Finder.getUnitsFromChunk(who.current_tile,1,8).Count(a=>a!=who&&a.isAlive()&&a.isSapient());
+  seen=Math.Max(seen,others);
+  if(j<18||now>=next||games!=(note?.Games??0)||arrival==frame){
+   games=note?.Games??0;
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   record.WriteLine($"{frame}\t{now:F3}\t{Rank()}\t{Part()}\t{games}\t{note?.Failures}\t{note?.Kept}\t{note?.Sources}\t{e.GetCultisys<Xian>().wakan:F2}\t{note?.Received:F2}\t{e.GetMainCultibook()?.Name}\t{others}\t{speed}\t{note?.Pending:F2}");
+   frame++;next=now+(speed=="x1"?.05:speed=="x5"?.3:2);
+  }
+  if(now>=finish||now>1200)break;
+  await Game.NextFrame();
+ }
+ Config.paused=true;await Frames(5);
+}finally{Show(false);Config.paused=true;Config.setWorldSpeed("x1",false);}
+var practice=e.GetComponent<CultivationPracticeState>();
+Check(arrival>=0&&practice.methods.Length==1&&practice.methods[0].method_id==CultivateMethods.Endgame.id&&practice.inquiry.Shared==0,"未独弈筑基");
+return new{dir,frame,arrival,games,practice.inquiry.Failures,practice.inquiry.Received,seen,book=e.GetMainCultibook()?.Name};

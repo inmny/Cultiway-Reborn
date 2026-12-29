@@ -61,6 +61,9 @@ public class BehXianCultivate : BehCityActor
             ActorActions.Play(person, ActorActionId.Meditate, ActorActionSource.Activity, duration: person.timer_action + .02f);
             return BehResult.RepeatStep;
         }
+        // 一处有行功上限时，个人作息也只核销在这里能练的部分。
+        var course = CultivateMethods.Active(owner)?.Course;
+        if (course != null) days = Math.Min(days, course.Available(owner));
         rest -= days;
         if (days > 0)
         {
@@ -89,6 +92,7 @@ public class BehXianCultivate : BehCityActor
                 }
             }
         }
+        if (course?.Available(owner) <= .0001f) rest = 0;
         if (person.isAlive() && rest > .0001f && (xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f || ManualTraining.CanStudy(owner)))
         {
             person.data.set(ContentActorDataKeys.CultivateDays, rest);

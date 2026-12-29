@@ -21,6 +21,13 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait OpenSource { get; private set; }
     /// <summary>无主修时可从听声起步，学到其他主篇后服从本人选择。</summary>
     public static ActorTrait StringHeart { get; private set; }
+    /// <summary>乐于推演取舍。</summary>
+    public static ActorTrait Strategist { get; private set; }
+    /// <summary>推演时先替对方找活路。</summary>
+    public static ActorTrait Mercy { get; private set; }
+    /// <summary>在行脚换地间感受山水。</summary>
+    public static ActorTrait Deliberate { get; private set; }
+    public static ActorTrait Wanderer { get; private set; }
     public static ActorTrait Cultivator { get; private set; }
     public static ActorTrait PassiveXianCultivate { get; private set; }
     public static ActorTrait SignIn { get; private set; }
@@ -37,6 +44,12 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate })
+        {
+            trait.group_id = ActorTraitGroups.Mind.id;
+            trait.path_icon = "cultiway/icons/traits/iconCultivator";
+            trait.rarity = Rarity.R2_Epic;
+        }
         StringHeart.group_id = ActorTraitGroups.Mind.id;
         StringHeart.path_icon = "cultiway/icons/traits/iconCultivator";
         StringHeart.rarity = Rarity.R2_Epic;

@@ -16,6 +16,12 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
     public static BehaviourTaskActor DailyPlantXianCultivate   { get; private set; }
     /// <summary>按主修手法自娱，不占行功时段。</summary>
+    /// <summary>疏花留实</summary>
+    public static BehaviourTaskActor ThinFlowers { get; private set; }
+    /// <summary>撤旗救阵</summary>
+    public static BehaviourTaskActor RetireFlag { get; private set; }
+    /// <summary>异业问道</summary>
+    public static BehaviourTaskActor VisitWay { get; private set; }
     public static BehaviourTaskActor Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static BehaviourTaskActor Ensemble { get; private set; }
@@ -176,6 +182,12 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         Solo.addBeh(new BehSetResponse(false));
         Ensemble.setIcon("cultiway/icons/iconCultivation");
         Solo.setIcon("cultiway/icons/iconCultivation");
+        ThinFlowers.addBeh(BehInquiry.Orchard);
+        ThinFlowers.setIcon("cultiway/icons/iconCultivation");
+        RetireFlag.addBeh(BehInquiry.Flag);
+        RetireFlag.setIcon("cultiway/icons/iconCultivation");
+        VisitWay.addBeh(BehInquiry.Visit);
+        VisitWay.setIcon("cultiway/icons/iconCultivation");
         Rehearse.addBeh(new BehRehearse());
         Rehearse.setIcon("cultiway/icons/iconCultivation");
         DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));

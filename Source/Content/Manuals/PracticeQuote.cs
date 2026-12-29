@@ -189,19 +189,19 @@ internal readonly struct PracticeQuote
             this = default;
             owner = person;
             radius = reach;
-            var method = book?.GetCultivateMethod() ?? PracticeRhythm.First(person) ?? CultivateMethods.Standard;
+            var method = book?.GetCultivateMethod() ?? PracticeCourse.First(person) ?? CultivateMethods.Standard;
             basic = CultivationEfficiencyResolver.AtRate(owner, null, method == CultivateMethods.Standard ? 1 : .88f, book);
             var outlook = forecast ?? GrowthOutlook.Read(person);
             at = WorldCalendar.Today;
             stay = duration > 0 ? duration : person.HasCultisys<Xian>() ? Duration(person, outlook) : 30;
             stockWeight = 1;
             rateLimit = basic.FinalMultiplier;
-            if (book == null && method.Rhythm == null) return;
+            if (book == null && method.Course == null) return;
             bool urgent = outlook.Urgent;
             main = new Route(person, book, 1, urgent, method);
             stockWeight = main.StockWeight;
             rateLimit = Math.Max(rateLimit, main.RateLimit);
-            if (method.Rhythm != null || !companions || !person.TryGetComponent(out ActorCultibookState state) ||
+            if (method.Course != null || !companions || !person.TryGetComponent(out ActorCultibookState state) ||
                 state.Notes?.Aids is not { Length: > 0 } ids || state.MainCultibook != book ||
                 !person.HasCultisys<Xian>()) return;
             var flow = new ManualFlow(person, book, state);
@@ -303,7 +303,7 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>独练有自己的节律，不以基础吐纳代替。</summary>
-        internal bool Exclusive => method?.Rhythm != null;
+        internal bool Exclusive => method?.Course != null;
 
         /// <summary>同源路线即使零损耗，也不能超过实际库存。不同来源仍逐项询价。</summary>
         internal float StockWeight => method?.EnvironmentRule is { } rule &&
@@ -339,7 +339,7 @@ internal readonly struct PracticeQuote
             float balance = CultivationField.Expected(pool, supply.Read(owner, tile, radius, pool), travel);
             float quality = multiplier >= 0 ? 0 : rule?.AtStock(owner, tile, balance, days < 0, at) ?? 0;
             float rate = multiplier >= 0 ? multiplier : rule?.MultiplierAt(owner, tile, quality, days, light) ?? 1;
-            if (days > 0 && method.Rhythm is { } rhythm)
+            if (days > 0 && method.Course is { } rhythm)
                 rate *= rhythm.Window(owner, method.id, days);
             var efficiency = new CultivationEfficiencyResult(aptitude.Intensity, aptitude.Purity,
                 aptitude.MainCultibookAffinity, aptitude.AptitudeMultiplier, rate * fraction * aptitude.MethodMultiplier);

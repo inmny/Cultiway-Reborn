@@ -51,7 +51,7 @@ internal static class RipenBerriesCast {
 
     /// <summary>判断原版果灌木仍活着、成熟且采空。</summary>
     /// <param name="candidate">当前占据目标格的灌木。</param>
-    private static bool IsEmptyBush(Building candidate) =>
+    internal static bool IsEmptyBush(Building candidate) =>
         IsRipeBush(candidate) && !candidate.hasResourcesToCollect();
 
     private static bool IsRipeBush(Building candidate) =>

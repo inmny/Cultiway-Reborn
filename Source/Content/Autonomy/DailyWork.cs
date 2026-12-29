@@ -89,6 +89,17 @@ internal static partial class DailyWork
         session?.Record("ai.request", actor.id);
         if (actor.TryGetExtend(out var user) && !actor.isBaby() &&
             (actor.getHealth() < actor.getMaxHealth() || actor.has_attack_target)) Medicine.TryUse(user);
+        // 独行功课不要求城务身份。仍须安全、清醒且没有在途委托。
+        if (actor.city == null && actor.isAdult() && actor.TryReadExtend(out var pilgrim) &&
+            pilgrim.HasCultisys<Xian>() && CultivateMethods.Active(pilgrim)?.Course?.Independent == true &&
+            !actor.isHungry() && !actor.isFighting() && !TrainingPlan.Unsafe(actor) &&
+            !Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id))
+        {
+            if (Core.Progression.ProgressionService.CanScheduleAny(pilgrim)) job = ActorJobs.CultivationProgression.id;
+            else if (TrainingPlan.Ready(actor) && pilgrim.GetCultisys<Xian>().wakan < actor.stats[BaseStatses.MaxWakan.id] - .1f)
+                job = ActorJobs.EnvironmentalCultivator.id;
+            return;
+        }
         if (actor.city == null || actor.isProfession(UnitProfession.Warrior) &&
             (actor.city.hasAttackZoneOrder() || actor.city.isInDanger()))
         {
@@ -122,6 +133,13 @@ internal static partial class DailyWork
             return;
         }
         var owner = actor.GetExtend();
+        // 只有愿意取舍的人在换工时查看近处，危急救阵优先，问道不打断已有差事。
+        if (actor.hasTrait(ActorTraits.Deliberate.id) && !TrainingPlan.Unsafe(actor))
+        {
+            if (BehInquiry.Flag.Can(actor)) { job = ActorJobs.RetireFlag.id; return; }
+            if (BehInquiry.Orchard.Can(actor)) { job = ActorJobs.ThinFlowers.id; return; }
+            if (BehInquiry.Visit.Can(actor)) { job = ActorJobs.VisitWay.id; return; }
+        }
         bool cultivator = owner.TryGetComponent(out Xian xian);
         bool magic = owner.HasCultisys<Magic>();
         bool knight = owner.HasCultisys<Knight>() || Skills.ActionSimulation.HasPracticeConstruction(owner);

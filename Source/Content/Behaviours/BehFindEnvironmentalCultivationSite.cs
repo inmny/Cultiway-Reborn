@@ -21,7 +21,7 @@ public sealed class BehFindEnvironmentalCultivationSite : BehaviourActionActor
         if (!WorkClock.TakePrepared(pActor))
         {
             Testing.SimulationLab.Active?.DepartForWork(pActor);
-            var site = CultivationEnvironmentService.ResolveSite(owner, method);
+            var site = method.Course != null ? method.Course.Site(owner, method) : CultivationEnvironmentService.ResolveSite(owner, method);
             if (site == null) return BehXianCultivate.Interrupt(pActor, WorkClock.Hold.Terrain);
             pActor.beh_tile_target = site;
             // 无位移时不消耗额外行为拍。真正的身法仍等原动作完成后交给寻路。

@@ -1,0 +1,61 @@
+// 只在实际访问当地时钟后交割固定的灵泉份额。各自持有的三日可以带走，邻人不能隔界应手。
+var peer=Student(2,"江余生",pale);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+Check(!Train(e,3)&&!Train(peer,3),"借用主图");
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(Note(e)?.Study>3&&Note(peer)==null,"停钟仍在弈");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(Note(e).Games==0&&Note(peer)?.Games==0,"隔界成局");
+Check((bool)Call(manager,"TryLeave",friend),"离场失败");
+Enter(peer.Base,0);
+Advance(0,peer,.5f);
+Check(Note(e).Shared==1&&Note(peer).Shared==1,"同界未对弈");
+var marks=new List<int>();
+for(int i=0;i<2;i++){
+ Call(clocks[i],"SetPaused",true);
+ var space=(long)Read(rooms[i],"InstanceId");
+ Call(manager,"Focus",space);
+ if(i==0){
+  var foot=new object[]{who,null,null};
+  Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,foot),"无当场位置");
+  var root=(Transform)Call(manager,"EffectOrigin",space);
+  FrameAt(root.position+(Vector3)foot[2],5);
+ }
+ await Frames(12);
+ Check(Tracks().Values.Cast<object>().All(t=>(long)Read(t,"Space")==space),"跨界残影");
+ marks.Add(Ink("LastMarks"));
+}
+Call(manager,"FocusMainWorld");await Frames(6);Config.ui_main_hidden=false;
+Check(marks[0]>0&&marks[1]==0,"切镜头错误");
+var frozen=await Save();await Load(frozen);
+who=map.units.get(id);e=who.GetExtend();peer=map.units.get(friend).GetExtend();
+Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friend),"未归还");
+Check(Note(e).Sources==1&&Note(peer).Openings==1&&Note(e).Games==1&&Math.Abs(Note(e).Pending-.5)<.001,"读档后身份或局数丢失");
+return new{fast,off,normal,marks,frozen,id,friend,pending=Note(e).Pending,other=Note(peer).Pending};

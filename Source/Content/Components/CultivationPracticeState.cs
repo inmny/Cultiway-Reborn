@@ -29,6 +29,10 @@ public struct CultivationPracticeState : IComponent
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public RhythmStudy rhythm;
 
+    /// <summary>亲历与猜想分开保存，不为无关居民分配笔记。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public InquiryNotes inquiry;
+
     /// <summary>按有效修炼月数加权累积、尚未归一化的八维元素暴露。</summary>
     public ElementComposition element_exposure;
 
@@ -94,6 +98,7 @@ public struct CultivationPracticeState : IComponent
     {
         var clone = this;
         clone.rhythm = rhythm?.Copy();
+        clone.inquiry = inquiry?.Copy();
         clone.methods = methods == null
             ? null
             : (CultivationMethodPracticeEntry[])methods.Clone();

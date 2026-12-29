@@ -144,6 +144,18 @@ public partial class Cultisyses
             "cultiway/icons/iconWakan",
             "#009EC7"));
 
+        if (WayInsight.Read(actor) is { } notes)
+        {
+            void Fact(string key,params object[] values) => lines.Add(new CultisysDisplayLine(
+                "Cultiway.WayInsight.Title",string.Format(("Cultiway.WayInsight."+key).Localize(),values)));
+            if (notes.Games>0 || notes.Study>0) Fact("Board",notes.Games,notes.Shared,notes.Failures,notes.Study);
+            if (notes.Journey>0) Fact("Road",notes.Legs,notes.Journey,Math.Max(0,6-notes.Stay));
+            if (notes.Sources!=0) Fact("Kept",notes.Spent);
+            if (notes.Openings>0) Fact("Spare",notes.Openings);
+            if (notes.Last!=0) Fact("Case",("Cultiway.WayInsight.Site"+notes.Last).Localize(),notes.Cost,notes.Kept,notes.Otherwise);
+            if (notes.Hints!=0) Fact(WayInsight.Connected(notes)?"Together":"Pending");
+        }
+
         CoreFormationSnapshot qiFormation = actor.GetComponent<QiRefinementState>().formation;
         string qiName = qiFormation.IsFinalized
             ? qiFormation.canonical_name
@@ -236,6 +248,14 @@ public partial class Cultisyses
         // 初得仙道时偶有能从自然声息入门者。读档和改修不重抽。
         if (ae.Base.asset.civ && FortuneSample.Mix(World.world.map_stats.life_dna, ae.Base.id, 7919) % 32 == 0)
             ae.Base.addTrait(ActorTraits.StringHeart.id);
+        else if (ae.Base.asset.civ)
+        {
+            var nature = FortuneSample.Mix(World.world.map_stats.life_dna, ae.Base.id, 7921) % 96;
+            if (nature < 2) ae.Base.addTrait(ActorTraits.Strategist.id);
+            else if (nature < 4) ae.Base.addTrait(ActorTraits.Mercy.id);
+            else if (nature < 7) ae.Base.addTrait(ActorTraits.Wanderer.id);
+            else if (nature < 10) ae.Base.addTrait(ActorTraits.Deliberate.id);
+        }
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Xian.id, ae, ref ae.GetCultisys<Xian>());
         if (ae.Base.asset == Actors.Plant)
         {

@@ -132,7 +132,9 @@ public delegate void CultivationMethodRule(in CultivationTriggerContext context)
 public class CultivateMethodAsset : Asset
 {
     /// <summary>以本门功课起步的行功方式。普通法门仍按原有途径比较。</summary>
-    internal PracticeRhythm Rhythm;
+    internal PracticeCourse Course;
+    /// <summary>有分段应和的功课才可接受合奏请求。</summary>
+    internal PracticeRhythm Rhythm => Course as PracticeRhythm;
     /// <summary>修炼方式本身表达的路径语义。</summary>
     public SemanticDescriptor Semantics = new();
 
