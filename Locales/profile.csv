@@ -608,3 +608,9 @@ Cultiway.Manual.Phrase0,听声,Listen
 Cultiway.Manual.Phrase1,应弦,Answer
 Cultiway.Manual.Phrase2,收韵,Resolve
 Cultiway.Manual.Both,风钟相和,Bells and wind in harmony
+Cultiway.Manual.Phrase3,收心复拍,Retuning
+Cultiway.Manual.Retune,受惊 {0} 次 · 复拍 {1} 次 · 尚需 {2:0.##} 日,Shaken {0} · Resumed {1} · {2:0.##} days left
+Cultiway.Manual.Ensemble,{0} · 余韵 {1} · 替人承伤 {2:0.#} · 得助 {3:0.#},{0} · Echoes {1} · Borne {2:0.#} · Relieved {3:0.#}
+Cultiway.Manual.Join,愿与人合奏,Open to duets
+Cultiway.Manual.Alone,独奏,Solo
+Cultiway.Manual.Kin,同门与道侣,School and partner

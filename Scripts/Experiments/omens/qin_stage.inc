@@ -35,14 +35,15 @@ e.MarkCultiwayStatsDirty();who.setStatsDirty();who.updateStats();who.setHealth(w
 who.finishScale();who.stopForce();who.stopMovement();who.current_position=new Vector2(ground.x+.5f,ground.y+.5f);who.setCurrentTile(ground);who.updatePos();
 var id=who.id;
 var begin=map.getCurWorldTime();
+float viewSize=3.65f;
 var aim=who.current_position+Vector2.up*.68f;
 var canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
 void Lock(Camera c){
- if(c==camera){c.transform.position=new Vector3(aim.x,aim.y,c.transform.position.z);c.orthographicSize=3.65f;}
+ if(c==camera){c.transform.position=new Vector3(aim.x,aim.y,c.transform.position.z);c.orthographicSize=viewSize;}
 }
 void Follow(){
  aim=who.current_position+Vector2.up*.68f;
- FrameAt(aim,3.65f);
+ FrameAt(aim,viewSize);
 }
 void Show(bool on){
  foreach(var b in canvas)if(b)b.enabled=!on;

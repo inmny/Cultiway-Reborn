@@ -138,7 +138,10 @@ internal sealed class ManualLeaf
             {
                 if (played.Blended) marks.Add(T("Both"));
                 marks.Add(T("Rhythm", T("Tone" + played.Last), T("Phrase" + played.Section),
-                    (int)(played.Days / rhythm.Period), played.Received));
+                    (int)(played.Played / rhythm.Period), played.Received));
+                if (played.Shocks > 0) marks.Add(T("Retune", played.Shocks, played.Resumed, played.Recovery));
+                marks.Add(T("Ensemble", T(played.Choice > 0 ? "Join" : played.Choice < 0 ? "Alone" : "Kin"),
+                    played.Reserve, played.Borne, played.Relieved));
             }
             var world = OpportunityWorld.Current;
             if (world.Ties.TryGetValue(owner.Base.id, out var link) || world.Sponsors.TryGetValue(owner.Base.id, out link))

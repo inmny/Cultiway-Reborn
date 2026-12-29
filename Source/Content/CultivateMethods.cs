@@ -162,7 +162,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ConfigureKillAbsorption();
         ConfigureKingdomFortune();
         var response = new PracticeRhythm(() => ActorTraits.StringHeart, 6, "Cultiway.PineChord",
-            SiteAspect.Vegetation, PracticeLine.Strings);
+            SiteAspect.Vegetation, PracticeLine.Strings, new PracticeResponse(2, 4, .2f));
         PineChord.Rhythm = response;
         Openings = [PineChord];
         ConfigureEnvironmentalMethod(PineChord,

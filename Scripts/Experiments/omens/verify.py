@@ -20,6 +20,11 @@ RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_gr
 RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
 CASES = {
+    "chord_journey": ("terrain","ink","save","qin_stage","chord_origin"),
+    "chord_compare": ("terrain","ink","save","qin_stage","chord_pair"),
+    "chord_bell": ("terrain","ink","save","qin_stage","chord_pair"),
+    "chord_reach": ("terrain","ink","save","qin_stage","chord_pair"),
+    "chord_worlds": ("terrain","ink","save","qin_stage","chord_pair"),
     "qin_journey": ("terrain","ink","qin_stage"),
     "qin_compare": ("terrain","ink","qin_stage"),
     "qin_supply": ("terrain","ink","qin_stage"),

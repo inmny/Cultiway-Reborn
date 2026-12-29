@@ -183,3 +183,8 @@ Cultiway.ControlledTask.Command.FindNewElixir.Description,用明确选择的实�
 Cultiway.ControlledTask.Command.Rehearse.Name,闲演一阕
 Cultiway.ControlledTask.Command.Rehearse.Description,依所学自娱，不引灵入体，也不算修行。若想练功，请选寻觅灵地修炼。
 Cultiway.ControlledTask.Reason.NoRhythm,尚无可以闲演的功课
+Cultiway.ControlledTask.Command.Ensemble.Name,合奏护持
+Cultiway.ControlledTask.Command.Ensemble.Description,愿同附近应允的同法友人共担伤势。金丹起每奏完一阕蓄一重余韵，分伤会消耗余韵，也可能受惊断弦。
+Cultiway.ControlledTask.Command.Solo.Name,独奏自守
+Cultiway.ControlledTask.Command.Solo.Description,退出合奏，不再替人承伤，也不再接受分伤。
+Cultiway.ControlledTask.Reason.NoResponse,须先悟篇并亲历应弦，已作相同选择时无需重复。

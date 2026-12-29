@@ -30,6 +30,10 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset PlantCultivate { get; private set; }
     /// <summary>与主修同一套身法，闲演不取灵。</summary>
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
+    /// <summary>主动接受合练。</summary>
+    public static ControlledTaskCommandAsset Ensemble { get; private set; }
+    /// <summary>停止合练。</summary>
+    public static ControlledTaskCommandAsset Solo { get; private set; }
     public static ControlledTaskCommandAsset EnvironmentalCultivate { get; private set; }
     public static ControlledTaskCommandAsset MagicMeditate { get; private set; }
     public static ControlledTaskCommandAsset KnightTrain { get; private set; }
@@ -82,6 +86,13 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         Set(PlantCultivate, ActorTasks.DailyPlantXianCultivate,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 20,
             evaluate: actor => EvaluateXianCultivation(actor, ActorJobs.PlantXianCultivator.id));
+        Set(Ensemble, ActorTasks.Ensemble,
+            "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 27,
+            evaluate: actor => AvailableWhen(actor, BehSetResponse.CanChoose(actor, true), "Cultiway.ControlledTask.Reason.NoResponse"),
+            requiresConfirmation: true);
+        Set(Solo, ActorTasks.Solo,
+            "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 28,
+            evaluate: actor => AvailableWhen(actor, BehSetResponse.CanChoose(actor, false), "Cultiway.ControlledTask.Reason.NoResponse"));
         Set(Rehearse, ActorTasks.Rehearse,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,
             evaluate: actor => AvailableWhen(actor, BehRehearse.CanPlay(actor), "Cultiway.ControlledTask.Reason.NoRhythm"));

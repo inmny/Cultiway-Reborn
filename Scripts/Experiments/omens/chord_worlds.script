@@ -1,0 +1,67 @@
+// 共鸣者同在一界才可结算。主图的攻击人留在外面，正式伤害从当地来。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ Seat(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+Enter(enemy.Base,0);
+var cost=Study(peer).Reserve;
+int hit=Math.Max(5,(int)(who.getMaxHealth()*.05));
+Hit(e,enemy.Base,hit);
+Check(Played().Recovery>0&&Played().Relieved==0&&Study(peer).Reserve==cost,"隔界相助");
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float rate)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",rate),"时钟");
+double Advance(int i){
+ var now=(double)Read(clocks[i],"LocalTime");
+ Call(clocks[i],"Accumulate",.25f,false);
+ while((bool)Read(clocks[i],"HasPendingTick"))Call(clocks[i],"CompleteTick");
+ return (double)Read(clocks[i],"LocalTime")-now;
+}
+void Spring(ActorExtend pupil,float amount){
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ var given=(float)grant.Invoke(null,new object[]{pupil.Base,amount});
+ Check(Math.Abs(given-amount)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"借用主图灵气");
+}
+Speed(0,0);Speed(1,4);
+var off=Advance(0);var fast=Advance(1);
+Check(fast>0&&off==0&&Played().Recovery==2,"停钟未冻结");
+Speed(0,1);var resumed=Advance(0);Spring(e,6);
+Check(Played().Recovery==0&&Played().Resumed==1,"洞天未复拍");
+Check((bool)Call(manager,"TryLeave",friendId),"未离界");
+Enter(peer.Base,0);
+var startingEchoes=Study(peer).Reserve;
+Hit(e,enemy.Base,hit);
+Check(Played().Recovery>0,"同界未受击");
+var shared=Played().Relieved;
+Spring(e,.5f);
+var help=Played().Helped;
+Check(Study(peer).Reserve==startingEchoes-1&&(shared>0||help>0),"同界无应 "+shared+"/"+help);
+double remaining=Played().Recovery;
+var marks=new List<int>();
+for(int i=0;i<2;i++){
+ Call(clocks[i],"SetPaused",true);
+ var space=(long)Read(rooms[i],"InstanceId");
+ Call(manager,"Focus",space);
+ if(i==0){
+  var foot=new object[]{who,null,null};
+  Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,foot),"无当场位置");
+  var root=(Transform)Call(manager,"EffectOrigin",space);
+  FrameAt(root.position+(Vector3)foot[2],5);
+ }
+ await Frames(12);
+ Check(Tracks().Values.Cast<object>().All(t=>(long)Read(t,"Space")==space),"跨界残影");
+ marks.Add(Ink("LastMarks"));
+}
+Call(manager,"FocusMainWorld");await Frames(6);Config.ui_main_hidden=false;
+Check(marks[0]>0&&marks[1]==0,"切换前后常驻笔画不符 "+string.Join("/",marks));
+var frozen=await Save();await Load(frozen);
+who=map.units.get(id);e=who.GetExtend();peer=map.units.get(friendId).GetExtend();
+Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friendId),"未归还");
+Check(Played().Recovery==remaining&&Study(peer).Reserve==startingEchoes-1&&Played().Relieved==shared,"跨档重复或丢失");
+return new{fast,off,resumed,cost,shared,help,remaining,marks};

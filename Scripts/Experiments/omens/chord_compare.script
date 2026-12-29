@@ -1,0 +1,46 @@
+// 同一份起档，左右各演一次。由正式受击、闲演、合练、行功驱动画面。
+var saved=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"duet-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var audit=new List<object>();
+int reference=0;
+using var trace=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"voices.tsv")){AutoFlush=true};
+for(int k=0;k<2;k++){
+ await Load(saved);
+ Call(manager,"FocusMainWorld");await Frames(5);
+ who=map.units.get(id);e=who.GetExtend();peer=map.units.get(friendId).GetExtend();enemy=map.units.get(foe).GetExtend();
+ camera=map.camera;
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ Seat(who,map.GetTileSimple(ground.x-1,ground.y));Seat(peer.Base,map.GetTileSimple(ground.x+1,ground.y));
+ aim=(who.current_position+peer.Base.current_position)*.5f+Vector2.up*.55f;
+ viewSize=3.55f;
+ Request(peer,k==1);
+ int hp=who.getHealth(),ally=peer.Base.getHealth();
+ int force=Math.Max(9,(int)(hp*.072));
+ int kept=0,paid=0;double debt=0;
+ try{
+  Show(true);
+  for(int j=-20;j<216;j++){
+   FrameAt(aim,viewSize);
+   if(j>=0){
+    if(j==4){new BehRehearse().execute(who);new BehRehearse().execute(peer.Base);}
+    if(j==35){
+     Hit(e,enemy.Base,force);
+     kept=hp-who.getHealth();paid=ally-peer.Base.getHealth();debt=Played().Recovery;
+    }
+    if(j>=80&&j<208&&j%8==0){Play(e,.375f);Play(peer,.375f);}
+    if(j==130)Hit(e,enemy.Base,(int)(hp*.16f));
+    if(j>=136&&j%5==1)Play(e,.5f);
+    Screen.Capture(System.IO.Path.Combine(dir,k+"-"+j.ToString("D3")+".png"));
+    trace.WriteLine($"{k}\t{j}\t{hp-who.getHealth()}\t{ally-peer.Base.getHealth()}\t{Played().Recovery:F2}\t{Study(peer).Recovery:F2}\t{Study(peer).Reserve}\t{Played().Relieved}\t{Played().Section}\t{Played().Resumed}\t{Count("LastMarks")}");
+   }
+   Step(.04);await Game.NextFrame();
+  }
+  await Frames(4);
+ }finally{Show(false);}
+ if(k==0)reference=kept;
+ Check(k==0?paid==0:paid>0&&paid+kept==reference,"首击分伤不守恒 "+kept+" / "+paid+" 基线 "+reference);
+ Check(debt>0&&Played().Resumed>=2,"受惊后未能接续 "+debt+" 已复 "+Played().Resumed);
+ audit.Add(new{k,hp,ally,force,kept,paid,debt,sharing=Played().Relieved,borne=Study(peer).Borne,ready=Study(peer).Reserve,back=Played().Resumed,at=aim.ToString()});
+}
+return new{dir,audit};

@@ -1,0 +1,40 @@
+// 两端相隔六格。保持原机位，依次尝试空地、建寺、拆寺。每次收功后再作下一次尝试。
+Ready(peer,3,5);
+Seat(enemy.Base,Here(-8));Seat(chief,Here(-8,2));
+for(int y=-1;y<=1;y++)for(int x=4;x<=6;x++){
+ var tile=Here(x,y);if(tile.building!=null)tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low,null);
+}
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"bell-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var hp=who.getHealth();var other=peer.Base.getHealth();
+int harm=(int)(hp*.078);
+var shares=new List<double>();
+viewSize=3.95f;aim=(who.current_position+peer.Base.current_position)*.5f+Vector2.up*1.25f;
+Building bell=null;
+try{
+ Show(true);
+ using var trace=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"bell.tsv")){AutoFlush=true};
+ for(int j=-20;j<264;j++){
+  FrameAt(aim,viewSize);
+  if(j==88){
+   bell=map.buildings.addBuilding("temple_human",Here(5,1),pCheckForBuild:false);
+   map.buildings.checkContainer();if(bell.isUnderConstruction())bell.completeConstruction();
+  }
+  if(j==176){bell.removeBuildingFinal();map.buildings.checkContainer();bell=null;}
+  if(j>=0){
+   if(j%88==21){
+    var last=Played().Relieved;
+    Hit(e,enemy.Base,harm);
+    shares.Add(Played().Relieved-last);
+   }
+   if(j%88>=52&&j%4==0){Play(e,.5f);Play(peer,.5f);}
+   Screen.Capture(System.IO.Path.Combine(dir,j.ToString("D3")+".png"));
+   trace.WriteLine($"{j}\t{hp-who.getHealth()}\t{other-peer.Base.getHealth()}\t{Played().Relieved}\t{Study(peer).Reserve}\t{Played().Recovery:F2}\t{bell!=null}");
+  }
+  Step(.04);await Game.NextFrame();
+ }
+ await Frames(5);
+}finally{Show(false);}
+Check(shares[0]==0&&shares[1]>0&&shares[2]==0,"外声未随建筑而变 "+string.Join("/",shares));
+return new{dir,hp,other,harm,shares,paid=other-peer.Base.getHealth(),taken=hp-who.getHealth()};

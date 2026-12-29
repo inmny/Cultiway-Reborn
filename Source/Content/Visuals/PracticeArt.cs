@@ -27,6 +27,10 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Startle = new("惊弦", .82f, Sun, Severance, Scatter),
+        Break = new("弦断", 1.2f, Cinnabar, Severance, Sparks),
+        Retune = new("复拍", 1.4f, Pale, Gather, Pulse),
+        Duet = new("同声相应", 1.65f, Pale, Thread, Rising),
         Escape = new("血遁", .88f, Cinnabar, RetreatTrail, Scatter),
         Restore = new("滴血重生", 1.84f, Cinnabar, Lotus, Infall),
         Attach = new("寄念", 1.45f, Pale, Wraiths, Thread),

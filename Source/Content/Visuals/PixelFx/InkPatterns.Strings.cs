@@ -5,14 +5,36 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class InkPatterns
 {
+    /// <summary>高境巨相以长空为琴柱，七弦从两侧依次向心间回振。</summary>
+    internal static void SkyStrings(InkLines ink, in InkPose p, in Pigment color)
+    {
+        Vector2 origin = p.At + Vector2.up * p.Scale * .7f;
+        for (int i = 0; i < 7; i++)
+        {
+            float wave = Sin(p.Time * 3 - i * .6f);
+            float spread = (1.95f - i * .16f) * p.Scale;
+            float lift = (.36f + i * .21f + wave * .06f) * p.Scale;
+            Vector2 left = origin + new Vector2(-spread, lift);
+            Vector2 right = origin + new Vector2(spread, lift);
+            Vector2 middle = origin + new Vector2(.3f * wave, lift - .5f + .14f * wave);
+            string tone = i % 2 == 0 ? color.Fleck : color.Lit;
+            ink.Line(left, middle, .08f, tone, .45f + wave * .24f, true);
+            ink.Line(middle, right, .08f, tone, .45f + wave * .24f, true);
+            ink.Spot(left, .095f, color.Core, .8f, true);
+            ink.Spot(right, .095f, color.Core, .8f, true);
+        }
+    }
+
     /// <summary>当前一阕的听、应、收决定弦光流向。发力来自本场实收，静止时只留下琴身和余光。</summary>
     internal static InkPattern Soundboard(int section) => (InkLines ink, in InkPose p, in Pigment color) =>
     {
         float t = p.Time;
+        bool shaken = section == 3;
         float stroke = p.ActionAge < 0 ? 0 : Clamp01(1 - p.ActionAge / 1.45f);
         float s = p.Scale * (.83f + stroke * .14f);
         // 走动时琴尾稍稍落后。横置于手边，给人物面部和冠饰让出位置。
         Vector2 seat = p.At + p.X * .11f + Vector2.up * (.055f + .035f * Sin(2.8f * t));
+        if (shaken) seat += new Vector2(.035f * Sin(t * 22), .048f * Cos(t * 19));
         Vector2 along = new Vector2(1, .115f + .04f * Sin(t * 2)) * s;
         Vector2 across = new Vector2(-.07f, 1) * s;
         // 漆面、岳山、龙龈与徽位。琴头稍宽，收尾处垂下两束流苏。
@@ -41,11 +63,19 @@ internal static partial class InkPatterns
             string hue = i % 3 == 0 ? color.Core : color.Lit;
             // 远处的七弦小于一个像素，只有被拨到的一根泛白。
             float light = (i % 3 == 0 ? .38f : .085f) + .59f * pluck;
+            if (shaken && i % 2 == 0)
+            {
+                Vector2 end = middle - along * .16f + across * (.15f * Sin(t * 9 + i));
+                ink.Line(at - along, end, .09f, color.Fleck, .88f);
+                ink.Line(middle + along * .16f, at + along, .08f, color.Base);
+                ink.Spot(end, .1f, color.Fleck);
+                continue;
+            }
             ink.Line(at - along, middle, .075f, hue, light);
             ink.Line(middle, at + along, .075f, hue, light);
             if (pluck > .58f) ink.Spot(middle + across * (.1f + .1f * pluck), .096f, color.Core, pluck);
         }
-        if (stroke <= 0) return;
+        if (stroke <= 0 || shaken) return;
         // 松风从两翼入弦，应声泛出水纹，收韵时回到丹田。
         for (int j = 0; j < 3; j++)
         {

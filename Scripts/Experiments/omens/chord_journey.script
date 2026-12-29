@@ -1,0 +1,59 @@
+// 开场后只观察、取景和变速。不派任务，不补气，不治疗，不重试判定。
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"ascent-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,level=-1,layers=-1,arrival=-1,wave=0,high=0,shocks=0,back=0;
+string title=null;
+double next=0,finish=double.PositiveInfinity,lastGain=-1,oldDays=0,close=-1;
+string speed="";
+var ranks=new List<int>();
+Check(Rank()==0&&e.GetCultisys<Xian>().wakan==0&&e.GetMainCultibook()==null,"起步已有修为");
+try{
+ Show(true);
+ for(int j=0;j<16;j++){Follow();await Game.NextFrame();}
+ using var output=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"journey.tsv")){AutoFlush=true};
+ for(int i=0;i<45000;i++){
+  Check(who.isAlive()&&!who.isRekt(),"修士离场");
+  double elapsed=map.getCurWorldTime()-begin;
+  int rank=Rank(),n=Part();
+  string name=e.GetMainCultibook()?.Name;
+  var play=Played();
+  double days=play?.Days??0;
+  if(days>oldDays)lastGain=elapsed;
+  oldDays=days;
+  bool trial=rank==3&&Running();
+  // 渡劫中按已过轮数记录，末轮结算后会话退出。化神时的 9 是晋升通过标记。
+  int survived=trial?Survived():rank==4?9:-1;
+  if(trial)high=Math.Max(high,survived);
+  if(rank!=level){
+   ranks.Add(frame);if(rank>0)close=elapsed+3.2;
+   if(rank==4){arrival=frame;finish=elapsed+9;}
+  }
+  bool near=elapsed<close||rank==4;
+  string pace=i<14||near?"x1":trial?"x5":elapsed<8?"x3":elapsed<30?"x10":"x40";
+  if(speed!=pace){Config.setWorldSpeed(pace,false);speed=pace;}
+  viewSize=Mathf.MoveTowards(viewSize,trial?7.8f:rank==4?5.45f:3.9f,.24f);
+  Follow();
+  if(i<14||elapsed>=next||rank!=level||n!=layers||name!=title||survived!=wave||shocks!=(play?.Shocks??0)||back!=(play?.Resumed??0)){
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   string result=rank switch{
+    2=>e.GetComponent<Jindan>().GetName(),
+    3=>e.GetComponent<Yuanying>().GetName(),
+    4=>e.GetComponent<Yuanshen>().formation.canonical_name,
+    _=>""};
+   float groundQi=WorldWakanService.GetClean(who.current_tile.tile_id);
+   output.WriteLine($"{frame}\t{elapsed:F3}\t{rank}\t{n}\t{e.GetCultisys<Xian>().wakan:F2}\t{who.stats[BaseStatses.MaxWakan.id]:F1}\t{name}\t{days:F2}\t{play?.Received:F2}\t{play?.Last}\t{play?.Section}\t{who.ai.job?.id}\t{speed}\t{Ink("LastMarks")}\t{who.current_tile.x},{who.current_tile.y}\t{survived}\t{who.getHealth()}\t{who.getMaxHealth()}\t{play?.Reserve}\t{play?.Recovery:F2}\t{play?.Shocks}\t{play?.Resumed}\t{result}\t{e.GetMainCultibookMastery():F1}\t{groundQi:F2}");
+   frame++;level=rank;layers=n;title=name;wave=survived;shocks=play?.Shocks??0;back=play?.Resumed??0;
+   next=elapsed+(near?.05:trial?.13:elapsed<8?.09:elapsed<30?.35:elapsed-lastGain<5?1.65:7.75);
+  }
+  if(!trial&&rank<4&&elapsed-lastGain>3300)break;
+  if(elapsed>finish||elapsed>21000)break;
+  if(i==13)Config.paused=false;
+  await Game.NextFrame();
+ }
+ Config.paused=true;await Frames(5);
+}finally{Show(false);Config.paused=true;Config.setWorldSpeed("x1",false);}
+var used=e.GetComponent<CultivationPracticeState>().methods.Select(m=>new{m.method_id,m.effective_months}).ToArray();
+Check(arrival>=0&&high>=8&&used.Length==1&&used[0].method_id==CultivateMethods.PineChord.id&&
+ e.GetMainCultibook()?.GetCultivateMethod()==CultivateMethods.PineChord,"未独自以本法完成化神");
+var frozen=await Save();
+return new{dir,id,level,frame,arrival,title,used,master=e.GetMainCultibookMastery(),days=Played().Days,gain=Played().Received,ranks,high,shocks,back,frozen};

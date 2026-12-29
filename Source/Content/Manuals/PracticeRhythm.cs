@@ -20,6 +20,17 @@ public sealed class RhythmStudy
     /// <summary>这门功课的一轮长度。</summary>
     public int Period;
 
+    /// <summary>恢复期间照计实际在岗日，但原谱停在受惊的那一拍。</summary>
+    public double Recovery, Retuning;
+    /// <summary>余韵的可用次数，合奏意愿（默认同门、正数自愿、负数独修）。</summary>
+    public int Reserve, Choice;
+    /// <summary>只记累计回执，不保存搭档或场地引用。</summary>
+    public int Shocks, Resumed, Helped;
+    /// <summary>替人承担与受人分担的实际伤额。</summary>
+    public double Borne, Relieved;
+    /// <summary>扣除复拍后的实际奏曲日。</summary>
+    internal double Played => Math.Max(0, Days - Retuning);
+
     /// <summary>在两种外应下都亲自行过应和段。</summary>
     internal bool Blended => (Heard & 6) == 6;
 
@@ -30,7 +41,8 @@ public sealed class RhythmStudy
         get
         {
             if (Period <= 0) return 0;
-            double part = Days % Period / Period;
+            if (Recovery > 0) return 3;
+            double part = Played % Period / Period;
             return part < 1d / 3 ? 0 : part < 5d / 6 ? 1 : 2;
         }
     }
@@ -53,14 +65,19 @@ internal sealed class PracticeRhythm
     /// <summary>本功课的常驻形体。</summary>
     internal readonly PracticeLine Line;
 
+    /// <summary>合练从哪一境开始、作用距离与承担比例。</summary>
+    internal readonly PracticeResponse Response;
+
     /// <summary>同一资料供择地、行功与入门定稿使用。</summary>
-    internal PracticeRhythm(Func<ActorTrait> trait, int period, string key, SiteAspect landscape, PracticeLine line)
+    internal PracticeRhythm(Func<ActorTrait> trait, int period, string key, SiteAspect landscape, PracticeLine line,
+        PracticeResponse response)
     {
         aptitude = trait;
         Period = period;
         Key = key;
         Landscape = landscape;
         Line = line;
+        Response = response;
     }
 
     /// <summary>有天性且尚无主修者可以直接尝试。只查已登记的入门途径。</summary>
@@ -111,11 +128,20 @@ internal sealed class PracticeRhythm
         return (float)((Sum(phase + length / period) - Sum(phase)) * period / length);
     }
 
+    /// <summary>恢复期间只以三成收气，余下时间再续原谱。可在数值工作线程分段核算。</summary>
+    internal static float Measure(double played, double rest, double days, int period)
+    {
+        if (days <= 0) return 0;
+        double settle = Math.Min(rest, days);
+        double actual = days - settle;
+        return (float)((settle * .3 + actual * Pulse(played, actual, period)) / days);
+    }
+
     /// <summary>按本人的上次收功处继续，不依赖渲染帧和全局时钟。</summary>
     internal float Window(ActorExtend owner, string method, float days)
     {
         var study = owner.TryGetComponent(out CultivationPracticeState state) ? state.rhythm : null;
-        return Pulse(study?.Method == method ? study.Days : 0, days, Period);
+        return study?.Method == method ? Measure(study.Played, study.Recovery, days, Period) : Pulse(0, days, Period);
     }
 
     /// <summary>原入口确认收入之后再提交。听声尚未应弦时不记应和经历。</summary>
@@ -125,10 +151,30 @@ internal sealed class PracticeRhythm
         ref var record = ref owner.GetOrAddComponent<CultivationPracticeState>().rhythm;
         if (record?.Method != method.id) record = new RhythmStudy { Method = method.id };
         record.Period = Period;
-        double from = record.Days % Period;
+        double before = record.Played;
+        double from = before % Period;
         record.Last = source;
         record.Days += days;
         record.Received += gain;
+        if (record.Recovery > 0)
+        {
+            double rest = Math.Min(record.Recovery, days);
+            record.Recovery -= rest;
+            record.Retuning += rest;
+            days -= rest;
+            if (record.Recovery > .000001) Response.Assist(owner, record);
+            if (record.Recovery < .000001)
+            {
+                record.Recovery = 0;
+                record.Resumed++;
+                ResultArt.Show(PracticeArt.Retune, owner.Base);
+            }
+        }
+        if (days <= 0) return;
+        int level = owner.GetCultisys<Xian>().CurrLevel;
+        int complete = (int)(Math.Floor(record.Played / Period) - Math.Floor(before / Period));
+        if (complete > 0 && owner.GetMainCultibook()?.GetCultivateMethod() == method)
+            record.Reserve = Math.Min(Response.Capacity(level), record.Reserve + complete);
         Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
         if (from < Period * 5d / 6 && from + days > Period / 3d || from + days > Period * 4d / 3)
             record.Heard |= source;

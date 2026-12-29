@@ -1,7 +1,15 @@
 // 同一阕中间交给名册，托管期间不代练。
 var ctx=new CultivationTriggerContext(e,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,WorldCalendar.DaySeconds*3.25f);
 Check(CultivateMethods.TryDispatch(in ctx)&&Played()!=null,"无实收");
+var impact=ElementComposition.Static.Iron;
+who.finishStatusEffect("invincible");
+who.GetExtend().GetHit(Math.Max(1,(int)(who.getMaxHealth()*.15)),ref impact,null,AttackType.Other,true,20);
 var receipt=Played();
+Check(receipt.Recovery==6,"未断弦 "+receipt.Recovery);
+// 托管之前给人物实际休养的健康条件，不动断弦与复拍数据。
+who.setHealth(who.getMaxHealth());
+var oldNotes=Newtonsoft.Json.JsonConvert.DeserializeObject<RhythmStudy>("{\"Method\":\"Cultiway.PineChord\",\"Days\":3.25,\"Received\":4,\"Period\":6,\"Heard\":2,\"Last\":2}");
+Check(oldNotes.Recovery==0&&oldNotes.Choice==0&&oldNotes.Reserve==0&&oldNotes.Section==1,"旧谱新增字段不为空");
 var before=receipt.Days;
 var amount=receipt.Received;
 var actor=who;
@@ -29,15 +37,21 @@ var back=Cultiway.Content.Autonomy.People.Activate(id);
 Check(back!=null&&back.id==id,"未能交还琴修");
 var restored=back.GetExtend().GetComponent<CultivationPracticeState>().rhythm;
 Check(restored!=null&&Math.Abs(restored.Days-before)<.0001&&Math.Abs(restored.Received-amount)<.0001&&restored.Heard==receipt.Heard,"托管跨档后发生代练或遗失");
-var pulse=(Func<double,double,int,float>)T("PracticeRhythm").GetMethod("Pulse",F).CreateDelegate(typeof(Func<double,double,int,float>));
+Check(restored.Recovery==6&&restored.Shocks==1,"托管抹去余震");
+var recovered=back.GetExtend();
+WorldWakanService.SetClean(back.current_tile.tile_id,3200);
+var advance=new CultivationTriggerContext(recovered,CultivationTriggerKind.ActiveTick,CultivationActivityKind.EnvironmentalMeditation,WorldCalendar.DaySeconds*2);
+Check(CultivateMethods.TryDispatch(in advance)&&Math.Abs(restored.Recovery-4)<.001,"交回后未续练 "+restored.Recovery);
+var pulse=(Func<double,double,double,int,float>)T("PracticeRhythm").GetMethod("Measure",F).CreateDelegate(typeof(Func<double,double,double,int,float>));
 const int samples=65536;
-var expectedRates=Enumerable.Range(0,samples).Select(i=>pulse(before+i*.17,1+i%37*.16,6)).ToArray();
+var expectedRates=Enumerable.Range(0,samples).Select(i=>pulse(before+i*.17,i%13*.35,1+i%37*.16,6)).ToArray();
 var threads=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
 await Task.Run(()=>Parallel.For(0,samples,new ParallelOptions{MaxDegreeOfParallelism=8},i=>{
  threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
  double start=before+i*.17,span=1+i%37*.16;
- double split=.25*pulse(start,.25*span,6)+.75*pulse(start+.25*span,.75*span,6);
- if(expectedRates[i]!=pulse(start,span,6)||Math.Abs(split-expectedRates[i])>.000001)throw new Exception("拆段结果不同");
+ double debt=i%13*.35,firstPart=span*.25;
+ double split=.25*pulse(start,debt,firstPart,6)+.75*pulse(start+Math.Max(0,firstPart-debt),Math.Max(0,debt-firstPart),.75*span,6);
+ if(expectedRates[i]!=pulse(start,debt,span,6)||Math.Abs(split-expectedRates[i])>.000001)throw new Exception("拆段结果不同");
 }));
 Check(threads.Count>1,"没有实际并行执行");
 var model=back;
@@ -66,4 +80,4 @@ foreach(int count in new[]{1000000,100000000}){
   results.Add(new{count,parts,expected});
  }
 }
-return new{id,before,after=restored.Days,amount,received=restored.Received,initial,results,workers=threads.Count,samples};
+return new{id,before,recoveredDays=restored.Days,amount,restored.Recovery,initial,results,workers=threads.Count,samples};

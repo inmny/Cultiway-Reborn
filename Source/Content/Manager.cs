@@ -212,6 +212,8 @@ internal class Manager
         
         CultivateMethodTriggers.Init();
         PracticeShares.RegisterRescues();
+        ActorExtend.DamageSettled += PracticeResponse.Interrupt;
+        ActorExtend.RegisterActionOnFinalDamage(Cultiway.Core.Combat.FinalDamageStage.Transfer, PracticeResponse.Transfer);
         Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
         SkavenEvolution.Init();
         ChaosWarbandService.Init();
