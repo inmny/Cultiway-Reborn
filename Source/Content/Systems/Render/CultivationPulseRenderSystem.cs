@@ -65,6 +65,8 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         Pulses.RemoveAll(entry => now - entry.Started >= entry.Duration);
         if (draw)
         {
+            if (BreakthroughVisualManager.Instance?.Enabled == true && !ModClass.I.SubWorldManager.FocusedInstanceId.HasValue)
+                BalefulWindTribulationSkillService.Visit(Column, Shear);
             foreach (RainDrop entry in falling) DrawRain(entry);
             bool showPractice = RealmVisualManager.Instance.VisualEnabled;
             foreach (Pulse entry in Pulses)
@@ -74,6 +76,56 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         }
         ground.Publish();
         rain.Publish();
+    }
+
+    /// <summary>九个风眼依次转亮，外圈标记已经承受的轮次，内侧风带给肉身留出缺口。</summary>
+    private void Column(Vector2 at, int completed, int total)
+    {
+        if (!SpatialVisualEffects.IsRelevant(at, 14)) return;
+        float turn = (float)(World.world.getCurWorldTime() % 64) * 3.6f;
+        float load = (float)completed / total;
+        var cold = new Color(.44f,.95f,.93f,.91f);
+        var shade = new Color(.11f,.08f,.23f,.89f);
+        for (int i=0; i<total; i++)
+        {
+            var point = at + CultivationInk.Orbit(i * 6.2831853f / total + turn * .073f, 3.7f, .69f);
+            ground.Stamp(CultivationInk.Pill,point,.76f,shade);
+            ground.Stamp(CultivationInk.Star,point,i == completed ? .86f : .59f,
+                i<completed ? new Color(1,.77f,.39f) : i==completed ? Color.white : cold);
+        }
+        for (int band=0;band<3;band++)
+        {
+            float u = Mathf.Repeat(.18f*turn+band/3f,1);
+            float r = 1.5f + 1.82f*u + .35f*load;
+            Vector2 eye = at + new Vector2(.36f*Mathf.Sin(turn+u), 4.85f*u);
+            for (int j=0;j<2;j++)
+            {
+                float angle = turn + u*2.3f + j*Mathf.PI;
+                CultivationInk.Arc(ground,eye,r,.44f,angle,2.34f,18,1.4f,shade);
+                CultivationInk.Arc(ground,eye+Vector2.up*.12f,r,.44f,angle,2.36f,18,.92f,cold);
+                var end = eye + CultivationInk.Orbit(angle+2.34f,r,.44f);
+                ground.Stamp(CultivationInk.Cloud,end,.93f+.8f*u,new Color(.52f,.47f,.79f,.89f));
+            }
+        }
+    }
+
+    /// <summary>刀风沿真实飞行前沿卷起。尾端才允许横向起伏，命中后由原有退云收束。</summary>
+    private void Shear(Vector2 tip, Vector2 from, int passed)
+    {
+        if (!SpatialVisualEffects.IsRelevant(tip,5)) return;
+        Vector2 forward = (tip-from).normalized;
+        Vector2 across = new(-forward.y,forward.x);
+        float angle = Mathf.Atan2(forward.y,forward.x)*Mathf.Rad2Deg;
+        for (int side=-1;side<=1;side+=2)
+        for (int i=0;i<10;i++)
+        {
+            float f=i/10f;
+            var pos=tip+across*(side*f*(1.28f+.08f*passed))-forward*(3.9f*f*f);
+            rain.Stamp(CultivationInk.Stream,pos,.93f,new Color(.085f,.055f,.18f,1-f*.5f),angle-side*61*(1-f));
+            rain.Stamp(CultivationInk.Stream,pos+across*(.13f*side),.66f,
+                new Color(.66f,1,.94f,1-f*.5f),angle-side*61*(1-f));
+        }
+        rain.Stamp(CultivationInk.Star,tip,.61f,Color.white);
     }
 
     /// <summary>一枚带八种灵气颜色的雨滴沿真实原版轨迹下落。</summary>

@@ -1,0 +1,41 @@
+// 两界在同一刻各有一位兼修者自然晋升。内景沿用本地清灵，不向主图借天气。
+var a=realmIds[0];var b=realmIds[1];
+Prepare(a);Prepare(b);
+var first=Enter(a,-5,false);var second=Enter(b,-5,false);
+string AdvanceHere(long id){
+ var e=map.units.get(id).GetExtend();
+ Cultisyses.Magic.GrantToRealm(e,3);
+ if(e.E.HasComponent<CultivationBreakthroughState>())e.E.RemoveComponent<CultivationBreakthroughState>();
+ var code="";
+ for(int i=0;i<96&&Cultisyses.Magic.GetCurrentLevel(e)==3;i++){
+  e.Base.setStatsDirty();e.Base.updateStats();
+  e.GetCultisys<Magic>().practice.Record(3,100);
+  e.GetCultisys<Magic>().spirit=e.Base.stats[BaseStatses.MaxSpirit.id];
+  code=Cultisyses.Magic.TryAdvanceNaturally(e).Code.ToString();
+ }
+ return code;
+}
+object SignAt(long key)=>Signs().Cast<object>().FirstOrDefault(z=>(long)Read(Read(z,"Source"),"Space")==key&&(int)Read(Read(z,"Source"),"Level")==4);
+object SealAt(long key)=>Read(SignAt(key),"Body");
+var records=new[]{AdvanceHere(first),AdvanceHere(second)};
+var paid=Read(Read(events,"Evolution"),"Paid");var held=Local(b);
+for(int i=0;i<7;i++){Tick(a,.125f,4);Tick(b,.125f,0);}
+Check(SealAt(a)!=null,"本界未凝相");
+var asleep=Local(b)==held&&SealAt(b)==null;
+for(int i=0;i<7;i++)Tick(b,.125f,4);
+Check(SealAt(b)!=null,"另一界未凝相");
+var pins=(IList)Read(SealAt(a),"Pins");
+int slot=(int)Read(pins[0],"Slot");int cell=(int)Read(pins[0],"Cell");
+long sibling=(long)Read(((IList)Read(SealAt(b),"Pins"))[0],"Building");
+Call(Room(a),"ChangeDurability",cell,5000,false);
+Tick(a,.25f);
+var file=await Save();await Load(file);
+var sa=SignAt(a);var sb=SignAt(b);var left=SealAt(a);var right=SealAt(b);
+bool restored=!Building(a,cell)&&(long)Read(((IList)Read(right,"Pins"))[0],"Building")==sibling;
+for(int i=0;i<22;i++){Tick(a,.25f,4);Tick(b,.25f,4);}
+bool noSky=(long)Read(sa,"SkyId")==0&&(long)Read(sb,"SkyId")==0&&Read(Read(events,"Evolution"),"Paid").Equals(paid);
+var lost=(int)Read(left,"Reached");var kept=(int)Read(right,"Reached");
+bool ended=SignAt(a)==null&&SignAt(b)==null&&!Building(a,cell);
+Config.ui_main_hidden=false;
+Check(asleep&&restored&&noSky&&ended&&(lost&(1<<slot))==0&&kept==(int)Read(right,"Made"),"两界破印或时钟串扰");
+return new{records,asleep,restored,noSky,lost,kept,slot,ended,local=Read(right,"Paid")};

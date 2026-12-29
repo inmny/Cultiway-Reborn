@@ -74,7 +74,7 @@ internal sealed partial class OpportunityWorld
             if (source != null && source.isActor() && lost > 0)
                 Current.SurfaceHit(source.a, victim.Base, (int)lost);
         };
-        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); Current.RestoreBodies(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;

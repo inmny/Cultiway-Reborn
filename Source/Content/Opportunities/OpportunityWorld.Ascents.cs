@@ -71,6 +71,7 @@ internal sealed partial class OpportunityWorld
     internal sealed class Footing
     {
         public int Cell;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public int Slot;
         public long Building;
         public string Asset, Floor, Before, Overlay;
         public bool Gone;
@@ -102,6 +103,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>渡口和其他布置共用一份场地限额。仍在撤离的实物保留原位置。</summary>
     private bool Reserved(long id, int tile) =>
         Crossings.Exists(c => c.Space == id && (c.Site == tile || c.From == tile || c.To == tile || Array.IndexOf(c.Water, tile) >= 0)) ||
+        Signs.Exists(s => s.Source.Space == id && s.Body != null && s.Body.Pins.Exists(p => !p.Gone && p.Cell == tile)) ||
         Domains.Exists(d => d.Space == id && (d.From == tile || d.To == tile || d.Parts.Exists(p => !p.Gone && p.Cell == tile)));
 
     private bool Full(long id) => Crossings.Count + Domains.Count >= MaxTotal ||
@@ -150,7 +152,11 @@ internal sealed partial class OpportunityWorld
         return 0;
     }
 
-    private static bool Build(OmenSpace land, Domain d, int cell, BuildingAsset asset, TopTileType top)
+    private static bool Build(OmenSpace land, Domain d, int cell, BuildingAsset asset, TopTileType top) =>
+        Install(land, d.Parts, cell, asset, top);
+
+    /// <summary>阵位、法相共用建造、受损与原址复核。</summary>
+    private static bool Install(OmenSpace land, List<Footing> parts, int cell, BuildingAsset asset, TopTileType top)
     {
         if (land.Ground(cell) != BankCell || land.Occupied(cell)) return false;
         var p = new Footing { Cell = cell, Asset = asset?.id, Floor = land.Base(cell).id, Before = land.Top(cell)?.id, Overlay = top?.id };
@@ -160,7 +166,7 @@ internal sealed partial class OpportunityWorld
             if (p.Building <= 0) return false;
         }
         if (top != null) land.Write(cell, land.Base(cell), top);
-        d.Parts.Add(p);
+        parts.Add(p);
         return true;
     }
 

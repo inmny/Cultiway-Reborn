@@ -31,6 +31,9 @@ public partial class Buildings
     [CloneSource("$building$")] public static BuildingAsset StarAxis { get; private set; }
     /// <summary>定星钉。</summary>
     [CloneSource("$building$")] public static BuildingAsset StarNail { get; private set; }
+    /// <summary>地上可打断的法身支点。</summary>
+    [CloneSource("$building$")] public static BuildingAsset PalmSeal { get; private set; }
+    [CloneSource("$building$")] public static BuildingAsset BrowSeal { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset SkyStele { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset OreTooth { get; private set; }
     [CloneSource("$building$")] public static BuildingAsset SkyPylon { get; private set; }
@@ -48,7 +51,7 @@ public partial class Buildings
     /// <summary>三种入口共用门基。南侧留给访客落脚，旁边的树丛与晶石只参与外观。</summary>
     private static void SetupNaturalGates()
     {
-        var supports = new[] { SkyStele, OreTooth, SkyPylon, WarStandard, ShieldWall, SpiritDen,
+        var supports = new[] { PalmSeal, BrowSeal, SkyStele, OreTooth, SkyPylon, WarStandard, ShieldWall, SpiritDen,
             SoulMast, WayLight, Crypt, BoneSeal, BroodHive, SilkPod, ArmsBarrow,
             MirrorHall, MirrorPane, VoidWell, Siphon, StarAxis, StarNail };
         foreach (var gate in System.Linq.Enumerable.Concat(supports,

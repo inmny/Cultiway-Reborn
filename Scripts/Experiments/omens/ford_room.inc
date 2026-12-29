@@ -2,7 +2,7 @@
 IEnumerable<object> Rooms()=>((IEnumerable)Read(manager,"Worlds")).Cast<object>();
 long Key(object room)=>(long)Read(room,"InstanceId");
 object Room(long key)=>Rooms().Single(r=>Key(r)==key);
-var realmIds=Rooms().Where(r=>Read(r,"Layer")!=null&&(long)Read(r,"EntranceId")>0).Select(Key).Take(2).ToArray();
+var realmIds=Rooms().Where(r=>Read(r,"Layer")!=null&&(long)Read(r,"EntranceId")>0&&map.buildings.get((long)Read(r,"EntranceId"))?.current_tile!=null).Select(Key).Take(2).ToArray();
 object Grid(long key)=>Read(Room(key),"Grid");
 object Clock(long key)=>Read(Room(key),"Clock");
 double Local(long key)=>(double)Read(Clock(key),"LocalTime");

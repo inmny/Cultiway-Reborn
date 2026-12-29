@@ -7,6 +7,8 @@ namespace Cultiway.Content;
 /// <summary>奇观表土与其他群系共用地块图集、远景颜色和原版地形存档。</summary>
 public partial class TopTileTypes
 {
+    /// <summary>经木石铺实的旧渡，交付后由地形系统保存。</summary>
+    [CloneSource("grass_low")] public static TopTileType SpiritCauseway { get; private set; }
     [CloneSource("grass_low")] public static TopTileType OathStone { get; private set; }
     [CloneSource("grass_low")] public static TopTileType JadeStep { get; private set; }
     /// <summary>临时承重的叶面。仅覆盖本次选中的普通浅水格。</summary>
@@ -45,9 +47,11 @@ public partial class TopTileTypes
     {
         const string stone = "biome_rocklands", forest = "biome_grass", grove = "biome_enchanted";
         Add(OathStone, null, "5A4950", "B78159", "262336");
+        Add(SpiritCauseway, stone, "BC915F", "F1D38F", "604B40");
+        SpiritCauseway.walk_multiplier = 1.45f;
         Add(JadeStep, stone, "529A96", "9EEBCA", "224353");
         JadeStep.walk_multiplier = 1.65f;
-        foreach (var surface in new[] { OathStone, JadeStep })
+        foreach (var surface in new[] { OathStone, JadeStep, SpiritCauseway })
         {
             surface.setBiome(null);
             surface.can_be_frozen = surface.can_be_autotested = surface.can_build_on = false;

@@ -19,7 +19,7 @@ internal sealed partial class OpportunityWorld
     internal readonly partial struct OmenSpace
     {
         /// <summary>只查触点附近的在场人物，按距离和永久编号裁定。作战、骑乘与失控者不改道。</summary>
-        internal Actor User(int tile, int radius, long except, List<long> used = null, Actor leader = null, bool watch = false)
+        internal Actor User(int tile, int radius, long except, List<long> used = null, Actor leader = null, bool watch = false, bool builder = false)
         {
             Actor result = null;
             float best = float.MaxValue;
@@ -27,6 +27,8 @@ internal sealed partial class OpportunityWorld
             var place = room;
             void Consider(Actor actor, Vector2 point)
             {
+                if (builder && (actor.city == null || !actor.city.isAlive() || actor.isWarrior() || actor.is_moving ||
+                    !actor.canWork() || actor.isFighting())) return;
                 if (watch && !actor.isWarrior() || actor.id == except || !actor.isAlive() || !actor.isSapient() || actor.isBaby() ||
                     actor.has_attack_target || actor.isInMagnet() || CombatControl.BlocksMovement(actor) ||
                     ActorActionControl.IsBusy(actor.id) ||

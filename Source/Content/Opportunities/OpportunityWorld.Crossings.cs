@@ -72,6 +72,10 @@ internal sealed partial class OpportunityWorld
         public double Born, Until, Next, End;
         public float Paid;
         public long Seedling;
+        /// <summary>两掌稳住的堤基、连续工时、出资城市和已经转交的石面。</summary>
+        public int Banks, Paved;
+        public long Hand, Town, Cause;
+        public double Working;
         public bool Closed, Departed, Delivered, Planted;
         [JsonIgnore] internal string Batch => Space == 0 ? $"{MapBox.current_world_seed_id}/rise/{Event}" : $"{MapBox.current_world_seed_id}/{Space}/rise/{Event}";
     }
@@ -168,6 +172,9 @@ internal sealed partial class OpportunityWorld
             held.Add(d.To);
             foreach (var p in d.Parts) if (!p.Gone) held.Add(p.Cell);
         }
+        foreach (var signAt in Signs)
+            if (signAt.Source.Space == land.Id && signAt.Body != null)
+                foreach (var p in signAt.Body.Pins) if (!p.Gone) held.Add(p.Cell);
         for (int i = 0; i < cells.Length; i++)
         {
             int index = land.At(cx - radius + i % size, cy - radius + i / size);
@@ -202,7 +209,7 @@ internal sealed partial class OpportunityWorld
                     {
                         Space = land.Id, Recipe = plan.Key, Event = sign.Id, Founder = sign.Source.Owner, Anchor = anchor,
                         Site = site, From = start, To = end, Water = water,
-                        Born = now, Until = now + 12, Last = start, Paid = price
+                        Born = now, Until = now + 12, Last = start, Paid = price, Cause = sign.FactId
                     });
                     sign.Grounded = true;
                     return price;
@@ -226,7 +233,8 @@ internal sealed partial class OpportunityWorld
             bool stands = HasAnchor(land, c);
             if (!stands || now >= c.Until || land.Closing || !plan.Enabled() ||
                 !land.Landing(c.From) || !land.Landing(c.To)) c.Closed = true;
-            for (int j = 0; j < c.Placed; j++) if (!land.Deck(c.Water[j], deck)) c.Closed = true;
+            for (int j = 0; j < c.Placed; j++)
+                if (j < c.Paved ? !land.Paved(c.Water[j]) : !land.Deck(c.Water[j], deck)) c.Closed = true;
             while (!c.Closed && c.Placed < c.Water.Length && now >= c.Born + (c.Placed + 1) * .58)
             {
                 int water = c.Water[c.Placed];
@@ -247,20 +255,22 @@ internal sealed partial class OpportunityWorld
                 c.Messenger = land.Spawn(c, plan.Carrier());
             }
             if (c.Departed && !c.Delivered) Deliver(land, c, plan, now);
+            if (!c.Closed && c.Placed == c.Water.Length && c.Paved < c.Placed)
+                changed |= Improve(c, land, now);
             if (!c.Closed) continue;
-            if (stands) land.Lower(c.Site);
+            if (stands && c.Paved < c.Water.Length) land.Lower(c.Site);
             if (c.End == 0) c.End = now;
             if (now - c.End < .38) continue;
             bool occupied = false;
-            for (int j = 0; j < c.Placed && !occupied; j++)
+            for (int j = c.Paved; j < c.Placed && !occupied; j++)
                 occupied = land.Occupied(c.Water[j]);
             if (occupied) continue;
-            if (c.Placed > 0)
+            if (c.Placed > c.Paved)
             {
                 land.Release(c.Water[--c.Placed], deck);
                 changed = true;
             }
-            if (c.Placed == 0 && (!c.Departed || c.Delivered)) Crossings.RemoveAt(i);
+            if (c.Placed == c.Paved && (!c.Departed || c.Delivered)) Crossings.RemoveAt(i);
         }
         if (changed) land.Publish();
     }
@@ -309,6 +319,7 @@ internal sealed partial class OpportunityWorld
             if (c == null || c.Space < 0 || c.Anchor <= 0 || c.Event <= 0 || !seen.Add(c.Event) ||
                 !double.IsFinite(c.End + c.Until + c.Born + c.Next) || c.Until < c.Born || !float.IsFinite(c.Paid) ||
                 c.Paid < 0 || c.Planted && (!c.Delivered || c.Recipient != 0) || c.Recipient != 0 && !c.Delivered ||
+                c.Paved < 0 || c.Paved > c.Placed || !double.IsFinite(c.Working) || c.Banks is < 0 or > 3 ||
                 c.Water == null || c.Water.Length is < 1 or > MaxLength || c.Placed < 0 || c.Placed > c.Water.Length ||
                 c.Water.Any(n => n < 0 || !occupied.Add((c.Space, n))))
                 throw new InvalidDataException("渡口归属或位置无效");

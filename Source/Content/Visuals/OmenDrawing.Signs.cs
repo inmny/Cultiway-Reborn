@@ -170,6 +170,11 @@ internal static partial class OmenDrawing
         if (sign.Source.Kin is { Length: > 0 } heirs && sign.Source.Space == 0 && reveal > 0)
             Lineage(floor, sky, heirs, foot, span, glow, t, reveal);
         GroundResponse(floor, sky, light, view, sign, grid, foot, top, t, hue, detail);
+        if (sign.Body != null)
+        {
+            if (sign.Body.Ended) return;
+            Limbs(floor, sky, sign, foot, t, MapBox.isRenderMiniMap());
+        }
         // 真实支点接管近景，保留原交割的触地与环境光，避免巨幅投影遮住通路。
         if (sign.Source.Level is >= 1 and <= 4 && Rite.Forms.TryGetValue(sign.Source.Path, out var row))
         {

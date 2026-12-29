@@ -24,7 +24,10 @@ internal sealed partial class OpportunityWorld
         public float Request, Draw, Given, Returned, Vein, Devices, Storage, Herbs, People;
         public int Touches, Changed, Branches;
         public long Last;
-        internal bool Valid => float.IsFinite(Request + Draw + Given + Returned + Vein + Devices + Storage + Herbs + People)
+        /// <summary>三轮触地的实测格数与成功作用数。洞天沿用当地泉眼，不伪造主图触点。</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int[] Waves;
+        internal bool Valid => (Waves == null || Waves.Length == 6) && float.IsFinite(Request + Draw + Given + Returned + Vein + Devices + Storage + Herbs + People)
             && Request >= 0 && Draw >= 0 && Given >= 0 && Returned >= 0 &&
             Draw <= Request + .001f && Math.Abs(Draw - Given - Returned) < .001f;
     }
@@ -83,6 +86,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>按当地时间顺序交割。一次大步与分段推进使用相同的波次和触点。</summary>
     private void AdvanceExchange(Sign sign, float phase)
     {
+        CheckBody(sign, phase);
         float ready = sign.Timeline[0].Ready;
         while (sign.Step < 5)
         {
@@ -96,14 +100,23 @@ internal sealed partial class OpportunityWorld
                 continue;
             }
             var log = sign.Budget ??= new Exchange();
+            if (k >= 2) ReceiveWave(sign, k - 2);
             if (sign.Source.Space != 0)
             {
                 if (k == 0 && WorldInfluence.Allows(WorldImpact.Energy)) Spring(sign, log);
                 continue;
             }
             if (k == 0) Distribute(sign, log);
-            else Contact(sign, log, k - 2);
+            else
+            {
+                int before = log.Touches, changed = log.Changed;
+                Contact(sign, log, k - 2);
+                log.Waves ??= new int[6];
+                log.Waves[(k - 2) * 2] = log.Touches - before;
+                log.Waves[(k - 2) * 2 + 1] = log.Changed - changed;
+            }
         }
+        if (phase >= 1 && sign.Body != null) ReleaseBody(sign);
     }
 
     /// <summary>泉眼先按原规则供给本人。天然内景只动用本层已有的清灵，按当地小额储量计价。</summary>
@@ -118,7 +131,7 @@ internal sealed partial class OpportunityWorld
             const float localRate = .0625f;
             log.Request = 2 * localRate;
             log.Draw = log.Given = WorldboxGame.I.SpiritVeins.Wonders.Offer(space, log.Request,
-                available => Settle(sign, available, space, localRate));
+                available => Embody(sign, available, space, localRate));
             return;
         }
         var start = new Vector2(src.X, src.Y);
@@ -134,7 +147,7 @@ internal sealed partial class OpportunityWorld
             space.Settlement.SpringWakan -= log.People;
             if (log.People > 0) log.Last = actor.id;
         }
-        float expense = Settle(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
+        float expense = Embody(sign, Math.Min(log.Request - log.People, space.Settlement.SpringWakan), space);
         space.Settlement.SpringWakan -= expense;
         log.Draw = log.Given = log.People + expense;
     }
@@ -255,7 +268,7 @@ internal sealed partial class OpportunityWorld
             }
         }
         // 原有受益者分完以后，只有真正建成的支座才占用待归还的余量。
-        if (sign.Settlement != null || src.Level > 0) left -= Settle(sign, left);
+        if (sign.Settlement != null || src.Level > 0) left -= Embody(sign, left);
         log.Given = log.Draw - left;
         foreach (var parcel in supply)
         {

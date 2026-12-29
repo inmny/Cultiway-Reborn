@@ -124,6 +124,8 @@ internal sealed partial class OpportunityWorld
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Settlement;
         /// <summary>真实支点已接手主形。拆除后不再补出一套空中主体。</summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Grounded;
+        /// <summary>高阶法相随升境地点存续，旧档不会补发肢体。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Effigy Body;
         [JsonIgnore] internal object Paint;
         [JsonIgnore] private SignTerrain terrain;
         [JsonIgnore] private Passage[] timing;
@@ -180,6 +182,7 @@ internal sealed partial class OpportunityWorld
         internal float Phase(double now) => (float)Math.Max(0, Math.Min(1, (now - Start) / Duration));
         internal void Validate()
         {
+            Body?.Validate();
             if (Step is < 0 or > 5 || Budget != null && !Budget.Valid || Source == null || Source.Growth is < 0 or > 7 || Strength is < 1 or > 5 || Source.Connections?.Length > 16 || Source.Reason is < Change.Rise or > Change.Transform ||
                 Source.Rank is < 1 or > 5 || !double.IsFinite(Start) || !float.IsFinite(Source.X) || !float.IsFinite(Source.Y) || Source.Element is < 0 or > 7 || Parts == null ||
                 Parts.Length is < 1 or > 8 || !(Duration > 0 && Duration <= 60 && Radius > 0 && Radius <= 80))

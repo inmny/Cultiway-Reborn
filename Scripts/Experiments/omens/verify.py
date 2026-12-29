@@ -20,6 +20,13 @@ RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_gr
 RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
 CASES = {
+    "ascent_trial": (*CROSSING,"ascent_bank","ascent_origin","ascent_live"),
+    "ascent_film": (*CROSSING,"ascent_bank","ascent_copy","ascent_live"),
+    "ascent_save": (*CROSSING,"ascent_bank","ascent_copy"),
+    "ascent_inner": INTERIOR,
+    "ascent_roll": (*CROSSING,"refinement","omen_roll"),
+    "ascent_weather": (*CROSSING,"ascent_bank","ascent_copy"),
+    "ascent_supply": (*CROSSING,"ascent_bank","ascent_copy"),
     "rites_matrix": RITES,
     "rites_lure": RITES,
     "rites_wind": RITES,
@@ -264,6 +271,8 @@ CASES = {
 }
 
 
+ASCENT_FILMS = ("ascent_film","ascent_hand","ascent_eye","ascent_map","ascent_quiet")
+CASES.update({key: CASES["ascent_film"] for key in ASCENT_FILMS})
 CASES.update({key: RITES for key in RITE_FILMS})
 CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
 
@@ -276,11 +285,15 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in ASCENT_FILMS: base = "ascent_film"
     if key == "rites_gift": base = "rites_echo"
     if key == "rites_pick": base = "rites_reel"
     if key in RITE_FILMS: base = 'rites_reel'
     if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
+    if key in ASCENT_FILMS:
+        branch = ASCENT_FILMS.index(key)
+        body = body.replace("Play(0,true,false)", f"Play({branch if branch != 3 else 0},true,{'true' if branch >= 3 else 'false'})")
     if key == "rites_gift": body = body.replace("const bool late=false;", "const bool late=true;")
     if key == "rites_pick":
         body = body.replace("const int school = 0;", "const int school = 4;").replace("const int solo = 0;", "const int solo = 3;")
@@ -425,7 +438,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = WITH_SAMPLE | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = WITH_SAMPLE | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
     'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rise_reel', 'rush'

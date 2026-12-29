@@ -1,0 +1,31 @@
+// 单月隔离实验。用正式天象布设天气，将相位移到中段，比较同一份灵矿实际取灵量。
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var kind=Enum.Parse(T("OpportunityWorld").GetNestedType("Prize",F),"Fragment");
+var reports=new List<object>();
+foreach(var skyType in new[]{"","Drizzle","Solstice","Drizzle"}){
+ await Restore(startFile);
+ var tile=Here(-3,4);
+ var ore=Call(events,"SeedTreasure",tile,kind,2,31);
+ WorldWakanService.SetClean(tile.tile_id,reports.Count==3 ? .1f : 5f);
+ var stock=WorldWakanService.GetClean(tile.tile_id);
+ double cover=0;bool launched=false;
+ if(skyType!=""){
+  var pattern=forms.Cast<object>().First(p=>(string)Read(p,"Key")==skyType);
+  fortune.Heaven.Drawn=0;fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+  fortune.Land(tile).Stock.Value=fortune.Land(tile).Stock.Capacity;
+  launched=(bool)Call(events,"Launch",pattern,tile,fortune);
+  if(launched){
+   var skies=(IList)Read(events,"Skies");
+   var sky=skies[skies.Count-1];
+   Put(sky,"Start",(double)Read(sky,"Start")-(int)Read(pattern,"Months")*.5);
+   cover=Convert.ToDouble(Call(sky,"Cover",tile));
+  }
+ }
+ Call(events,"Nourish",fortune);
+ var drawn=stock-WorldWakanService.GetClean(tile.tile_id);
+ var expected=new[]{.65f,1.05f,.33f,.1f}[reports.Count];
+ Check(Math.Abs(drawn-expected)<.0001f&&Math.Abs((float)Read(ore,"Stored")-expected)<.0001f,"当月清灵收支不符 "+skyType);
+ reports.Add(new{skyType,cover,launched,stock,drawn,stored=Read(ore,"Stored"),climate=Read(ore,"Climate")});
+}
+Config.ui_main_hidden=false;
+return reports;

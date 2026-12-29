@@ -62,7 +62,14 @@ internal static partial class OmenDrawing
                     above.Stamp(i % 3 == 0 ? Star : Stream, point, .27f, Fade(i % 2 == 0 ? Gold : petal, Sin(PI * u)), 119 + 66 * u);
                 }
             }
-            for (int j = 0; j < c.Placed; j++)
+            if (c.Hand > 0 && c.Paved < c.Placed && !c.Closed)
+            {
+                var next = offset + land.Center(c.Water[c.Paved]);
+                float work = Clamp01((float)(now - c.Working));
+                Arc(above, next, .83f, .54f, .5f, 6.28f * work, 14, .39f, Gold);
+                above.Stamp(Star, next + Vector2.up * (.24f + .5f * work), .46f, Gold);
+            }
+            for (int j = c.Paved; j < c.Placed; j++)
             {
                 int tile = c.Water[j];
                 if (!OpportunityWorld.HasDeck(land, c, tile)) continue;

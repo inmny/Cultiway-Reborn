@@ -564,6 +564,11 @@ done
 | [rise_matrix](omens/rise_matrix.script) | 仙、魔法、骑士、妖修依次走 4、9、9、4 次，逐项核对目标等级、独立异象、扣款、实物和最后撤场。每次先收完上一场。化神、妖丹、化形在这里用提交样例 |
 | [rise_trials](omens/rise_trials.script) | 另开实机挑战，预备元婴九重、炼尽血脉的妖躯和已有妖丹的妖兽。预置定身、生命、资源和补血，裂丹可重新准备。煞风和两场雷劫自行结算，留存每次尝试、实际波数和落地结果 |
 | [rise_field](omens/rise_field.script) | 四个支点同档重读，采矿、穿门、重建出口、破盾和收养。场地散后再次重读，确认幼兽仍活着 |
+| [ascent_trial](omens/ascent_trial.script) | 预置元婴九重、再生体质、河床、灵气、天运、真实城仓和岸边两人，保存起档，再调用自然冲关。供以下同档试验使用，须在同一轮游戏里先运行它 |
+| [ascent_film](omens/ascent_film.script)、`ascent_hand`、`ascent_eye`、`ascent_map`、`ascent_quiet` | 分别录连续化神、拆左掌、破眉、远观和撤去天象积蓄。每次重读起档，同机位中心 (68.35, 74.7)，近景 8.65、远景 52。第一卷在 take，暂停换卷的续段在 extra，按实际世界时间接回。冲关和复试时补灵气，低血线保护次数见 healed。突破后 10.5 秒起一天从 5 秒调到 0.1 秒。实物受地貌变化约束，先查三印是否实在生成及 breakAt，不能把未落地的录次当成已拆印 |
+| [ascent_save](omens/ascent_save.script) | 在劫中、落掌前、首格筑完、退潮及采收后读档。施工段单独步进异象以隔离城仓开销，采收段单独推进滋养和寻宝 |
+| [ascent_supply](omens/ascent_supply.script)、[ascent_weather](omens/ascent_weather.script) | 前者用同档化神提交样本撤去供给、天气、改地许可或石料，后者把实际发起的天气调到中段，比较一月实扣 |
+| [ascent_inner](omens/ascent_inner.script)、[ascent_roll](omens/ascent_roll.script) | 独立生成试验世界。两界分别进阶、破印、暂停与重读。另把领工人交还城册，再让原人回岸，核对工时、城仓和分段人口 |
 | [rise_rooms](omens/rise_rooms.script) | 两座内景一快一停，兼修者按本次体系进阶。再生成剑碑与灵巢。读档核对四个支点，在当地过门、查破墙前后步数和巢散后幼兽 |
 | [rise_motion](omens/rise_motion.script) | 界桩前结契上鞍，随后下鞍施法和取消。核对行动期间不穿门，收势后放行。改为仅印记，旧物退场，新升境不建造 |
 | [rise_roll](omens/rise_roll.script) | 城册收回入门格的居民，交还原身份后过门，再站回原格。对照 4096 份修行输入和一亿个分段人口编号，沿用 [ford_roll](omens/ford_roll.script) 的并行与嵌套验证 |

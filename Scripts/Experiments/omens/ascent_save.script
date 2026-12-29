@@ -1,0 +1,62 @@
+// 真劫中途、落掌前、第一格竣工后、退潮及采收后各读档一次。施工段单独走世界时钟，隔离城市日常开销。
+await Restore(startFile);
+int oldRate=Time.captureFramerate;
+try{
+ Time.captureFramerate=20;Config.setWorldSpeed("x1",false);Config.paused=false;
+ await Frames(26);
+ var attempt=TryRise();
+ await Game.WaitUntil(()=>Survived()>=3||!Running(),600);
+ Config.paused=true;
+ int before=Survived();
+ await Restore(await Save());
+ int resumed=Survived();bool alive=Running();
+ Config.paused=false;
+ await Game.WaitUntil(()=>!Running(),1000);
+ var result=Cultisyses.Xian.GetCurrentLevel(pilgrim)<4?TryRise():"done";
+ Config.paused=true;
+ var sign=Rising();
+ Check(before==3&&before==resumed&&alive&&sign!=null,"中途读档后未能接续真劫");
+ Pass(4.25);map.buildings.checkContainer();map.units.checkContainer();
+ var body=Read(sign,"Body");
+ Check(body!=null,"本次河床不满足立印条件");
+ long sky=(long)Read(sign,"SkyId");
+ var ids=((IList)Read(body,"Pins")).Cast<object>().Select(p=>(long)Read(p,"Building")).ToArray();
+ var cost=Read(Read(events,"Evolution"),"Paid");
+ await Restore(await Save());
+ sign=Rising();body=Read(sign,"Body");
+ foreach(var id in crew)RegisterHere(map.units.get(id));
+ bool same=ids.All(id=>map.buildings.get(id)!=null)&&(long)Read(sign,"SkyId")==sky;
+ var cross=Ferry();int wood=city.getResourcesAmount("wood"),stone=city.getResourcesAmount("stone");
+ for(int i=0;i<48&&Paving()<1;i++){Pass(.125);map.units.checkContainer();}
+ int laid=Paving();var relic=(long)Read(body,"Relic");
+ long site=(long)Read(cross,"Anchor");
+ await Restore(await Save());
+ int loaded=Paving();var rest=Rising();
+ foreach(var id in crew)RegisterHere(map.units.get(id));
+ int phase=rest==null?-1:(int)Read(rest,"Step");
+ Pass(16);map.buildings.checkContainer();
+ var timber=wood-city.getResourcesAmount("wood");var rock=stone-city.getResourcesAmount("stone");
+ bool once=Read(Read(events,"Evolution"),"Paid").Equals(cost);
+ await Restore(await Save());
+ var pillar=map.buildings.get(site);
+ long owner=0;if(pillar!=null)pillar.data.get("cw.pier.city",out owner,0L);
+ var lot=Lot(relic);
+ Check(lot!=null&&sky>0&&same&&once&&phase==5,"天气或界石交割异常");
+ Check(laid==1&&loaded==1&&owner==townId&&timber==3&&rock==6&&Paving()==3,"施工与存读不一致");
+ var cell=map.tiles_list[(int)Read(lot,"Tile")];
+ var seeker=Human(cell,1,"采玉人");
+ Hold(seeker.Base);map.units.checkContainer();
+ seeker.Base.setCurrentTilePosition(cell);seeker.Base.updatePos();RegisterHere(seeker.Base);
+ int Items(long id)=>map.units.get(id).GetExtend().GetItems().Count(e=>e.TryGetComponent(out MaterialLot piece)&&piece.Part=="sky.Fragment");
+ long winner=seeker.Base.id;
+ for(int i=0;i<8;i++)Call(events,"Nourish",fortune);
+ for(int i=0;i<5;i++){Step(2.1);Call(events,"Seek",Now());}
+ int received=Items(winner);
+ var ripe=Read(lot,"Ripe");var helpers=Newtonsoft.Json.JsonConvert.SerializeObject(Read(lot,"Helpers"));
+ bool duplicate=(bool)Call(events,"Claim",lot,seeker.Base);
+ await Restore(await Save());
+ int inventory=Items(winner);
+ Check(received==1&&!duplicate&&inventory==1&&ids.All(id=>map.buildings.get(id)==null)&&Rising()==null&&Ferry()==null,"界石交付或退场异常");
+ return new{attempt,before,resumed,alive,result,sky,same,laid,loaded,phase,relic,once,owner,townId,timber,rock,
+  received,ripe,helpers,duplicate,inventory,kept=Paving(),material=lot!=null,origin=lot==null?null:Read(lot,"SourceBatch"),retired=ids.All(id=>map.buildings.get(id)==null),clear=Rising()==null&&Ferry()==null};
+}finally{Config.paused=true;Time.captureFramerate=oldRate;Config.ui_main_hidden=false;}
