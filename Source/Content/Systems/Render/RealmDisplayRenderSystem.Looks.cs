@@ -25,24 +25,46 @@ internal sealed partial class RealmDisplayRenderSystem
             Detail = detail;
         }
 
-        /// <summary>仙道的境界与修法各占一处。预先合成各种组合，不在画面循环里创建委托。</summary>
-        private static readonly Look[] Immortal = Lineage(Pigment.Spirit, CloudTrain, Streamers, Streamers, Pigment.Bronze, Pigment.Arc);
-        private static readonly Look[] Blood = Lineage(PracticeArt.Restore.Ink, RisingDrops, Streamers);
-        private static readonly Look[] Echo = Lineage(PracticeArt.Summon.Ink, Attendants, Drift);
-        private static readonly Look[] Sword = Lineage(Pigment.Glass, Scabbard, Streamers);
-
-        private static Look[] Lineage(Pigment ink, InkPattern baseShape, InkPattern detail,
-            InkPattern first = null, Pigment? core = null, Pigment? soul = null)
+        /// <summary>修法只登记一次。五境沿用同一组初现、成形、丹轮、离体、显相规则。</summary>
+        private sealed class Lineage
         {
-            return new Look[]
+            internal readonly string Name;
+            internal readonly Look[] Ranks;
+
+            internal Lineage(string name, Pigment ink, InkPattern sign, InkPattern detail, InkPattern aspect,
+                InkPattern seed = null, Pigment? core = null, Pigment? soul = null)
             {
-                new(ink, first ?? Fit(baseShape, .7f), Drift),
-                new(ink, baseShape, detail),
-                new(core ?? ink, Stack(SunWheel, Fit(baseShape, .84f)), detail),
-                new(soul ?? ink, Stack(Incarnation, Fit(baseShape, .84f)), detail),
-                new(ink, Stack(Aureole, Sage, Fit(baseShape, .9f)), detail)
-            };
+                Name = name;
+                Ranks = new Look[]
+                {
+                    new(ink, seed ?? Fit(sign, .68f), Drift),
+                    new(ink, sign, detail),
+                    new(core ?? ink, Stack(SunWheel, Fit(sign, .85f)), detail),
+                    new(soul ?? ink, Stack(Incarnation, Fit(sign, .88f)), detail),
+                    new(ink, Stack(Aureole, aspect, Fit(sign, .94f)), detail)
+                };
+            }
         }
+
+        private static readonly Lineage
+            Immortal = new("仙修", Pigment.Spirit, CloudTrain, Streamers, Sage, Streamers, Pigment.Bronze, Pigment.Arc),
+            Sword = new("剑修", Pigment.Glass, Scabbard, Streamers, Sage),
+            Blood = new("血道", PracticeArt.Restore.Ink, Stack(Bloom(5), RisingDrops), Streamers,
+                Stack(Bloom(9, 1.41f), Sage), RisingDrops),
+            Echo = new("魂道", PracticeArt.Summon.Ink, Stack(SoulFlags, Attendants), Drift,
+                Stack(UnderworldGate, Choir(2, 1.47f)), Choir(1, .85f)),
+            Ossuary = new("尸道", PracticeArt.Raise.Ink, Stack(Ribs, Scriptures(2)), Drift,
+                DeathMask, Scriptures(1)),
+            Nest = new("蛊道", PracticeArt.Hatch.Ink, Stack(Flight(4), Silk), Drift,
+                Moth, Flight(2)),
+            Battle = new("煞道", PracticeArt.Guard.Ink, Armory(5), Drift,
+                Stack(Armory(7, 1.62f), Warlord), Armory(3)),
+            Hunger = new("吞天道", PracticeArt.Graft.Ink, Whirlpool, Starfall,
+                BlackSun, Fit(Whirlpool, .72f)),
+            Dream = new("天魔道", PracticeArt.Seed.Ink, Stack(Reflections, Gaze), Silk,
+                Stack(Sage, Veil), Gaze),
+            Fate = new("劫运道", PracticeArt.Pay.Ink, Stack(Stars, FortuneCoins(2)), Drift,
+                Stack(HeavenDial, FortuneCoins(3, 2.21f)), FortuneCoins(1));
 
         private static readonly Pigment
             Violet = new("#251445","#4b218d","#8952ee","#c9a2ff","#fff9e7","#66fbff"),
@@ -90,7 +112,7 @@ internal sealed partial class RealmDisplayRenderSystem
             new(Wild, Stack(Fan, Ancestor, Fangs), Drift)
         };
 
-        internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main)
+        internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main, out string school, out bool echo)
         {
             main = marks[0];
             RealmMark immortal = default;
@@ -99,15 +121,22 @@ internal sealed partial class RealmDisplayRenderSystem
                 if (mark.Definition.RealmLevel > main.Definition.RealmLevel) main = mark;
                 if (mark.Profile.Drawing == Form.Xian) immortal = mark;
             }
-            Look[] lineage = null;
+            Lineage lineage = null;
+            echo = false;
             if (immortal.Profile != null)
             {
                 lineage = Practice(owner);
+                if (Pledges.Occupied(owner) > 0)
+                {
+                    lineage ??= Echo;
+                    echo = lineage != Echo;
+                }
                 if (lineage != null) main = immortal;
             }
+            school = main.Profile.Drawing == Form.Xian ? (lineage ?? Immortal).Name : null;
             var ranks = main.Profile.Drawing switch
             {
-                Form.Xian => lineage ?? Immortal,
+                Form.Xian => (lineage ?? Immortal).Ranks,
                 Form.Magic => Magic,
                 Form.Knight => Knight,
                 Form.Yao => Beast,
@@ -117,17 +146,47 @@ internal sealed partial class RealmDisplayRenderSystem
             return ranks != null && (uint)main.Level < ranks.Length ? ranks[main.Level] : default;
         }
 
-        private static Look[] Practice(ActorExtend owner)
+        /// <summary>先看已读到的主篇。主篇没有特征时，只取承载内的辅修和已经觉醒的根基。</summary>
+        private static Lineage Practice(ActorExtend owner)
         {
-            if (Pledges.Occupied(owner) > 0) return Echo;
             if (GeneralSettings.EnableCultibookSystems && owner.TryGetComponent(out ActorCultibookState state) &&
-                state.MainCultibook is { Pattern: { } plan, Clause: { Use: PracticeUse.Vitality } term } &&
-                (state.Notes?.Current?.Depth(plan, state.MainMastery) ?? 1) >= term.Chapter) return Blood;
-            if (CoreFormationEffectResolver.TryGetFormation(owner, out var source))
-                foreach (var atom in source.Snapshot.atoms)
-                    if (atom.IsActive(source.Stage) && (atom.atom_id == CoreFormationAtoms.PathSword.id ||
-                        atom.atom_id == CoreFormationAtoms.ManifestSwordEmbryo.id)) return Sword;
+                state.MainCultibook is { Pattern: { } plan } book)
+            {
+                var study = state.Notes?.Current;
+                if (book.Clause is { } term && (study?.Depth(plan, state.MainMastery) ?? 1) >= term.Chapter &&
+                    FromClause(term) is { } main) return main;
+                if (state.Notes?.Aids is { Length: > 0 })
+                {
+                    var flow = new ManualFlow(owner, book, state);
+                    if (flow.WholeSource?.Clause is { } whole) return FromClause(whole);
+                    if (flow.CanGuard) return Battle;
+                }
+            }
+            if (!CoreFormationEffectResolver.TryGetFormation(owner, out var source)) return null;
+            foreach (var atom in source.Snapshot.atoms)
+            {
+                if (!atom.IsActive(source.Stage)) continue;
+                if (atom.atom_id == CoreFormationAtoms.BloodSea.id) return Blood;
+                if (atom.atom_id == CoreFormationAtoms.BattleWard.id) return Battle;
+                if (atom.atom_id == CoreFormationAtoms.PathSword.id ||
+                    atom.atom_id == CoreFormationAtoms.ManifestSwordEmbryo.id) return Sword;
+            }
             return null;
         }
+
+        /// <summary>用条款的用途和共命约定辨认修法。学习暗传或担保并不表示已经结约。</summary>
+        private static Lineage FromClause(PracticeClause clause) => clause.Use switch
+        {
+            PracticeUse.Vitality => Blood,
+            PracticeUse.Incubate => clause.SharedHarm > 0 ? Nest : Ossuary,
+            PracticeUse.Guard => Battle,
+            PracticeUse.Digest => Hunger,
+            _ => clause.Pledge switch
+            {
+                PledgeRight.Tithe => Dream,
+                PledgeRight.Assure => Fate,
+                _ => null
+            }
+        };
     }
 }

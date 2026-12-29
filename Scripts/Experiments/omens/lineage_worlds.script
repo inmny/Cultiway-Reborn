@@ -49,6 +49,7 @@ for(int i=0;i<2;i++){
  FrameAt(root.position+(Vector3)argsAt[2],6);await Frames(6);
  marks.Add(Count("LastMarks"));
  ambient.Add(Ink("LastMarks"));
+ Check(Tracks().Values.Cast<object>().Any(t=>(string)Read(t,"School")=="天魔道"),"当地暗传画稿缺失");
  Check(ambient[i]>0&&Tracks().Values.Cast<object>().All(t=>(long)Read(t,"Space")==space),"访客常驻画面串界");
  Check(Read(Read(art,"layer"),"root") as Transform==root&&marks[i]>0,"异界未入画 "+space+" "+marks[i]+" "+Scenes().Count);
 }

@@ -26,7 +26,8 @@ internal sealed partial class RealmDisplayRenderSystem
         {
             internal long Space;
             internal int Level;
-            internal string SystemId;
+            internal string SystemId, School;
+            internal bool Echo;
             internal double Time, Fired;
             internal Vector2 At, Wake;
         }
@@ -62,7 +63,7 @@ internal sealed partial class RealmDisplayRenderSystem
             }
             track.At = at;
             track.Time = now;
-            Look look = Look.Choose(owner, marks, out var main);
+            Look look = Look.Choose(owner, marks, out var main, out track.School, out track.Echo);
             track.Level = main.Level;
             track.SystemId = main.SystemId;
             if (look.Body == null) return false;
@@ -73,6 +74,7 @@ internal sealed partial class RealmDisplayRenderSystem
                 power, scale, (int)id);
             if (!batch.Add(layer, look.Body, pose, look.Material, 3, false)) return false;
             next[id] = track;
+            if (track.Echo) batch.Add(layer, InkPatterns.Wisp, pose, PracticeArt.Summon.Ink, 3, true);
             if (look.Detail != null) batch.Add(layer, look.Detail, pose, look.Material, 3, true);
             return true;
         }

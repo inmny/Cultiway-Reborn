@@ -564,3 +564,10 @@ done
 独立环境运行 `python3 Scripts/Experiments/omens/verify.py realm_grid "$DEV_WORKDIR/ink"`。脚本在开录前选一次空场，按游戏的境界授予入口准备人物，妖修另做启灵、淬血和凝丹准备。屏蔽原版界面和临时突破动画，保留常驻气象。每段 108 帧，每帧推进三十分之一游戏秒，第 36 帧触发行功画面。每次渲染记录机位和缩放偏差，核对每位人物实际显示的体系、等级和工作池笔画。
 
 前六段分别展示仙道五境、魔法前后五级、骑士前后五级、妖修五境。后五段从左至右固定为仙道、魔法、骑士、妖修，魔法与骑士取第 1、3、5、8、10 级与其余两系并排观察，仅为外观对照，不表示战力相等。各段输出与相机记录见 realm_grid.json。回收独立环境前另存录像及记录。
+
+### 八派五境同机位对照
+
+沿用四系的独立环境，分别运行 `path_costume`、`ink_stress`、`lineage_worlds`、`lineage_town` 和 `path_grid`。例如 `python3 Scripts/Experiments/omens/verify.py path_grid "$DEV_WORKDIR/ink"`。
+
+- [随身变化](omens/path_costume.script)让同一名寄念持有人转修收煞，实际受伤借完一招，再检查改练、残篇、收藏和辅修。密集场景混排八派，双界与城册另查暗传主形的归属和归还。
+- [八派试演](omens/path_grid.script)与[四系试演](omens/realm_grid.script)共用[取景和逐笔对照](omens/ink_grid.inc)。按游戏入口授予境界，预置功法与掌握度，魂道由亲授取得实际器中寄念。前八段从炼气至化神，后十段将同一批人按境界重排，每境两组。脚本只调用行功画面，录制不代表自然成长。每段 108 帧，按每秒 30 帧播放，机位、体系、等级和实际主形记录在 path_grid.json。

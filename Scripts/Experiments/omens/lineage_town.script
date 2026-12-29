@@ -37,6 +37,11 @@ Check(paid.Count>0&&paid.Source==source&&paid.Days==0&&Link(pupil)!=null&&Partne
 var (initial,slots,nested,counts)=ComparePopulation(city,live,tile);
 await Frames(2);
 Check(ActiveArt()==0,"城册交还或分段伤亡误放现场画面");
+// 归还者站在空地，排除同一格的显示额度影响。
+var stage=map.GetTile(ground.x+4,ground.y);live.current_position=new Vector2(stage.x+.5f,stage.y+.5f);live.setCurrentTile(stage);live.updatePos();
+Call(manager,"FocusMainWorld");FrameAt(live.current_position,6);await Frames(6);
+var returnedSign=Tracks().Contains(id)?(string)Read(Tracks()[id],"School"):null;
+Check(returnedSign=="天魔道","恢复现场后主修不符 "+returnedSign);
 Check(!Tracks().Keys.Cast<long>().Any(n=>n>=6500000000L),"给城册编号建立了现场轨迹");
 Config.ui_main_hidden=false;
-return new{localPeople,activeArt=ActiveArt(),id,paid.Source,paid.Count,paid.Days,learnerId,initial,slots,nested,counts};
+return new{returnedSign,localPeople,activeArt=ActiveArt(),id,paid.Source,paid.Count,paid.Days,learnerId,initial,slots,nested,counts};

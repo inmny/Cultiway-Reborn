@@ -1,0 +1,50 @@
+// 同一人由寄念转为主修收煞，持器借完一招；再轮换功法、模拟残篇，验证不读取藏书和旧画面。
+var owner=Human(ground,2,"守山人");
+var other=Human(World.world.GetTile(ground.x-2,ground.y),1,"陪练");
+Focus(other);
+var item=Dress(owner,1);
+var history=new List<string>();
+async Task Inspect(string path,bool echo=false){
+ FrameAt(owner.Base.current_position,6);await Frames(5);
+ Check(Tracks().Contains(owner.Base.id),"人物未入镜");
+ var mark=Tracks()[owner.Base.id];
+ var kind=(string)Read(mark,"School");
+ bool extra=(bool)Read(mark,"Echo");
+ history.Add(kind+(extra?"+寄念":""));
+ Check(kind==path&&extra==echo,"实际 "+kind+"/"+extra+"，预期 "+path+"/"+echo);
+}
+Step(2);
+await Inspect("魂道");
+ReadBook(owner,manuals[4]);Focus(owner);Wear(owner,item);
+await Inspect("煞道",true);
+Wound(owner,other.Base);
+Check(Promise(item).Uses==0,"未实际借术");
+Step(2);
+await Inspect("煞道");
+foreach(int i in new[]{0,2,3,5,6,7}){
+ ReadBook(owner,manuals[i]);
+ await Inspect(routes[i]);
+}
+Progress(owner,1);
+var study=Study(owner);
+// 自动择辅可能已经让旧功法运转。先固定有辅修的对照，随后只撤掉辅修。
+var notes=owner.GetComponent<ActorCultibookState>().Notes;
+notes.Aids=new[]{manuals[5].id};
+int savedPages=study.Pages;study.Pages=2;
+await Inspect("吞天道");
+notes.Aids=null;
+await Inspect("仙修");
+study.Pages=savedPages;await Inspect("劫运道");
+var clean=Page(CultivateMethods.Standard);
+ReadBook(owner,clean);
+Progress(owner,1);
+notes=owner.GetComponent<ActorCultibookState>().Notes;
+notes.Aids=null;
+owner.Master(manuals[0],100);
+await Inspect("仙修");
+notes.Aids=new[]{manuals[0].id};
+await Inspect("血道");
+notes.Aids=null;
+await Inspect("仙修");
+Config.ui_main_hidden=false;
+return new{history,uses=Promise(item).Uses};

@@ -10,11 +10,14 @@ var people=new List<ActorExtend>();
 for(int j=0;j<32;j++){
  var tile=World.world.GetTile(ground.x+(j%8-4)*3,ground.y+(j/8-2)*3);
  var person=Human(tile,1,"守关");
+ Dress(person,j%8);
  person.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Guard=8,Day=WorldCalendar.DayAt(World.world.getCurWorldTime())};
  Check((float)RunStatic("PracticeShares","Protect",person,4f)==4,"实扣护体");
  people.Add(person);
 }
 Step(.42);await Frames(4);
+var signs=people.Where(p=>Tracks().Contains(p.Base.id)).Select(p=>(string)Read(Tracks()[p.Base.id],"School")).Distinct().ToArray();
+Check(routes.All(r=>signs.Contains(r)),"八派入画不全 "+string.Join(",",signs));
 int forms=Ink("LastSamples"),strokes=Ink("LastMarks"),checkedForms=Ink("Compared");
 int near=Count("LastMarks"),samples=Count("LastSamples"),compared=Count("Compared");
 var after=Call(pool,"ReadActivity");
@@ -47,4 +50,4 @@ Check(queued==64&&dense>0&&dense<=6&&Scenes().Count==0&&Read(Read(art,"layer"),"
 Config.ui_main_hidden=false;
 Check(forms>8&&checkedForms>=forms&&strokes>0&&hidden==0&&returned==strokes&&close<=48&&!(bool)Read(inkBatch,"Mismatch"),"常驻显示分级或并行不符 "+forms+"/"+strokes+"/"+returned+"/"+hidden);
 inkBatch.GetType().GetProperty("Verify",F).SetValue(inkBatch,false);
-return new{forms,checkedForms,strokes,hidden,returned,close,queued,dense,near,samples,compared,slots,far,away,restored,ended,same,mismatch=Read(batch,"Mismatch")};
+return new{signs,forms,checkedForms,strokes,hidden,returned,close,queued,dense,near,samples,compared,slots,far,away,restored,ended,same,mismatch=Read(batch,"Mismatch")};

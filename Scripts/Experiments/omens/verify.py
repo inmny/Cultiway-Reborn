@@ -15,9 +15,11 @@ from run import read, write, dev, digest, run
 CASES = {
     "ink_reel": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
     "presence": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
-    "realm_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage"),
+    "realm_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid"),
+    "path_grid": ("terrain","vitality","pledge","lineage","ink","ink_stage","ink_grid","path_cast"),
+    "path_costume": ("terrain","vitality","pledge","lineage","ink","path_cast"),
     "ink_escape": ("terrain","vitality","ink"),
-    "ink_stress": ("terrain","vitality","pledge","lineage","ink"),
+    "ink_stress": ("terrain","vitality","pledge","lineage","ink","path_cast"),
     "lineage_turn": ("terrain","vitality","pledge","lineage"),
     "lineage_origin": ("terrain","vitality","pledge","lineage"),
     "lineage_years": ("terrain","vitality","pledge","lineage","save","pledge_town"),
@@ -370,7 +372,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
-    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'rush'
+    'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'rush'
 }
 
 
