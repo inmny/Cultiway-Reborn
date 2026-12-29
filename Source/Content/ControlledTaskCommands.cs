@@ -54,6 +54,7 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     /// <summary>行艺，按本人所学执行下一步。</summary>
     public static ControlledTaskCommandAsset PractiseArt { get; private set; }
     public static ControlledTaskCommandAsset Taste { get; private set; }
+    public static ControlledTaskCommandAsset DefyFate { get; private set; }
     public static ControlledTaskCommandAsset Bequeath { get; private set; }
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
@@ -157,6 +158,9 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             requiresConfirmation: true);
         Set(Taste, ActorTasks.Taste, "cultiway/icons/iconElixirCauldron", ControlledTaskCategory.Cultivation, 70,
             evaluate: actor => AvailableWhen(actor, BehInquiry.Taste.Can(actor), "Cultiway.ControlledTask.Command.Taste.Description"),
+            requiresConfirmation: true);
+        Set(DefyFate, ActorTasks.DefyFate, "cultiway/icons/iconElixirCauldron", ControlledTaskCategory.Cultivation, 71,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.DefyFate.Can(actor), "Cultiway.ControlledTask.Command.DefyFate.Description"),
             requiresConfirmation: true);
         Set(Bequeath, ActorTasks.Bequeath, "cultiway/icons/iconElixirCauldron", ControlledTaskCategory.Cultivation, 69,
             evaluate: actor => AvailableWhen(actor, BehInquiry.Bequeath.Can(actor), "Cultiway.ControlledTask.Command.Bequeath.Description"),

@@ -1,0 +1,36 @@
+// 山川改道不换原穴，旧图失效。复勘一处浊穴后记录真实净化。跨档检查灯火不能重复支用。
+Ready(e,1);
+var stepDay=WorldCalendar.DaySeconds;
+var q0=Qiyun.Read(e,out _);
+for(int k=0;k<12;k++)Check(Perform(e,false)&&SignOf(e)==null,"预览改变批语");
+Check(Perform(e)&&SignOf(e).Favorable,"无吉穴");
+int site=SignOf(e).Site;
+var tile=map.tiles_list[site];
+var original=SignOf(e).Evidence;
+var low=Qiyun.Read(e,out _);low.Value=12;e.GetOrAddComponent<Qiyun>()=low;
+Check(!Defy(e)&&SignOf(e).Vows==0,"运不足点灯");
+Check(Qiyun.Read(e,out _).Sequence==q0.Sequence,"额外取号");
+Charge(e,5);
+Check(!Perform(e)&&SignOf(e).Pending,"抢验");
+Step(4*stepDay);Charge(e,8);
+tile.setTileTypes(TileLibrary.shallow_waters,null);
+Check(Perform(e)&&!SignOf(e).Outcome&&SignOf(e).Site==site&&Diary(e,1).Reviewed==0&&Diary(e,1).Effective==0,"移穴冒领");
+tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+Charge(e);
+foreach(var n in who.current_tile.neighbours){
+ WorldWakanService.SetClean(n.tile_id,0);WorldWakanService.SetDirty(n.tile_id,100);
+}
+Check(Perform(e)&&!SignOf(e).Favorable,"浊地误判");
+Step(4*stepDay);Charge(e);
+int second=SignOf(e).Site;
+WorldWakanService.SetClean(second,0);WorldWakanService.SetDirty(second,100);
+Check(Perform(e)&&Diary(e,1).Reviewed==1&&WorldWakanService.GetDirty(second)<100,"未实清");
+float cleaned=100-WorldWakanService.GetDirty(second);
+Charge(e);
+var q=Qiyun.Read(e,out float cap);q.Value=cap;q.Burden=0;e.GetOrAddComponent<Qiyun>()=q;
+Check(Perform(e)&&Defy(e)&&!Defy(e),"未能立誓");
+var folder=await Save();await Load(folder);e=map.units.get(id).GetExtend();
+Check(SignOf(e).Lamp==30&&!Defy(e)&&SignOf(e).Vows==4&&Qiyun.Read(e,out _).Burden==12,"灯誓未保存");
+Step(95*stepDay);Charge(e);Check(Perform(e,false)&&SignOf(e).Pending&&Perform(e)&&!SignOf(e).Pending&&Diary(e,1).Completed==2&&Diary(e,1).Missed==1,"过期未收批或仍可验");
+Charge(e);Check(Perform(e)&&!Defy(e),"过期反复立誓");
+return new{folder,site,original,second,cleaned,result=Details(e,1)};

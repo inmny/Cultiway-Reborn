@@ -27,6 +27,13 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        CastLots = new("掷爻",1.52f,Paper,Trigram,FortuneCoins(3)),
+        FindVein = new("定穴",1.66f,Venom,Luopan,Thread),
+        TraceStars = new("步斗",1.88f,Night,SevenLights,Drift),
+        Fulfilled = new("应验",1.25f,Sun,Constellation,Rising),
+        Disproved = new("失算",1.12f,Iron,Severance,Scatter),
+        Pledge = new("借命",1.72f,Cinnabar,Thread,Ring(1.14f)),
+        ReturnLife = new("灯续",1.95f,Sun,SevenLights,Infall),
         Hearth = new("揭甑",1.6f,Iron,SteamBowl,Rising),
         Pour = new("倾盏",1.8f,Sun,Flask,Streamers),
         Weft = new("引梭",1.5f,Orchid,Shuttle,Thread),

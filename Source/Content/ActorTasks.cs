@@ -41,6 +41,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     /// <summary>行艺，按本人所学执行下一步。</summary>
     public static BehaviourTaskActor PractiseArt { get; private set; }
     public static BehaviourTaskActor Taste { get; private set; }
+    public static BehaviourTaskActor DefyFate { get; private set; }
     public static BehaviourTaskActor Bequeath { get; private set; }
     public static BehaviourTaskActor Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
@@ -226,9 +227,11 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         Turn.setIcon("cultiway/icons/iconCultivation");
         PractiseArt.addBeh(BehInquiry.PractiseArt);
         Taste.addBeh(BehInquiry.Taste);
+        DefyFate.addBeh(BehInquiry.DefyFate);
         Bequeath.addBeh(BehInquiry.Bequeath);
         PractiseArt.setIcon("cultiway/icons/iconElixirCauldron");
         Taste.setIcon("cultiway/icons/iconElixirCauldron");
+        DefyFate.setIcon("cultiway/icons/iconElixirCauldron");
         Bequeath.setIcon("cultiway/icons/iconElixirCauldron");
         Rehearse.addBeh(new BehRehearse());
         Rehearse.setIcon("cultiway/icons/iconCultivation");

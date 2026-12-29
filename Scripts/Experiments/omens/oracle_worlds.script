@@ -1,0 +1,57 @@
+// 两处洞天使用自己的月相与时钟。停钟存档，重读后复核，离界清空余护和命灯。
+var peer=Human(Here(-1,0),0,"后辈");
+peer.Base.joinKingdom(nation);peer.Base.setCulture(chief.culture);peer.Base.joinLanguage(chief.language);
+Ready(e,2);Ready(peer,2,-1);peer.Base.addTrait(willing);
+var before=Diary(e,2).Days;
+e.GetCultisys<Xian>().wakan=0;peer.GetCultisys<Xian>().wakan=0;
+await Frames(8);
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(fast>0&&off==0&&Diary(e,2).Days>before,"时钟异常");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+e.GetCultisys<Xian>().wakan=80;
+Check(Perform(e)&&SignOf(e).Pending&&fast>normal,"未能起局");
+var portal=(long)Read(rooms[0],"InstanceId");
+var initial=SignOf(e).Evidence;
+Check(SignOf(e).Space==portal&&SignOf(peer).Space!=portal,"取错场地");
+Speed(0,0);Step(50);Check(!Defy(e,false)&&!Perform(e)&&SignOf(e).Pending,"停钟结算");
+var frozen=await Save();await Load(frozen);
+e=map.units.get(id).GetExtend();peer=map.units.get(friend).GetExtend();
+rooms[0]=Call(manager,"Get",portal);clocks[0]=Read(rooms[0],"Clock");
+Check(SignOf(e).Evidence==initial&&!Defy(e,false)&&SignOf(e).Pending,"停钟读档丢失");
+Speed(0,1);
+Check(Defy(e)&&!Defy(e),"点灯");
+e.GetCultisys<Xian>().wakan=0;
+for(int j=0;j<2;j++)Advance(0,e,5);
+Check(Perform(e)&&Diary(e,2).Completed==1&&!Hand(e,false),"未验断或跨界赠护 "+Details(e,2));
+float guard=SignOf(e).Shelter;
+Check((bool)Call(manager,"TryLeave",friend)&&(bool)Call(manager,"TryLeave",id),"出界失败");
+Check(SignOf(e).Space<0&&SignOf(e).Lamp==0&&SignOf(e).Shelter==0&&SignOf(e).Vows==4,"越界仍持有照应");
+return new{fast,normal,off,portal,initial,guard,frozen,after=Details(e,2)};

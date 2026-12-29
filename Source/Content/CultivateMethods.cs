@@ -103,6 +103,10 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset FieldWay { get; private set; }
     /// <summary>山泽间的两条入道之路。</summary>
     public static CultivateMethodAsset SpringWay { get; private set; }
+    /// <summary>人事、山川和星辰各取在场征兆。</summary>
+    public static CultivateMethodAsset LotsWay { get; private set; }
+    public static CultivateMethodAsset SurveyWay { get; private set; }
+    public static CultivateMethodAsset StarWay { get; private set; }
     public static CultivateMethodAsset HearthWay { get; private set; }
     public static CultivateMethodAsset VintageWay { get; private set; }
     public static CultivateMethodAsset LoomWay { get; private set; }
@@ -236,13 +240,21 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         Table(HearthWay,PracticeLine.Kitchen,()=>ActorTraits.HearthHeart,.48f,PracticeArt.Hearth,Crafting.TableRecipe.Supper);
         Table(VintageWay,PracticeLine.Cellar,()=>ActorTraits.MaltHeart,-.6f,PracticeArt.Pour,Crafting.TableRecipe.Vintage);
+        void ReadSky(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,
+            float cycle, ResultArt.Cue cue, OracleArt art)
+        {
+            method.Course = new ArtCourse(method.id,line,interest,cycle,cue,art.Work,art);
+        }
+        ReadSky(LotsWay,PracticeLine.Oracle,()=>ActorTraits.LotsHeart,-.36f,PracticeArt.CastLots,OracleArt.Lots);
+        ReadSky(SurveyWay,PracticeLine.Compass,()=>ActorTraits.SurveyHeart,.29f,PracticeArt.FindVein,OracleArt.Terrain);
+        ReadSky(StarWay,PracticeLine.Dipper,()=>ActorTraits.StarHeart,-.52f,PracticeArt.TraceStars,OracleArt.Stars);
         var roots = new OrchardPractice();
         var herd = new CompanionPractice();
         SpringWay.Course = new ArtCourse(SpringWay.id, PracticeLine.Grove, () => ActorTraits.SeedHeart, .42f,
             PracticeArt.Sprout, roots.Work, roots);
         WildWay.Course = new ArtCourse(WildWay.id, PracticeLine.Beast, () => ActorTraits.BeastHeart, -.42f,
             PracticeArt.Answer, herd.Work, herd);
-        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, SpringWay, WildWay, HearthWay, VintageWay, LoomWay, Weighing];
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Furnace, Healing, ForgeWay, SealWay, FieldWay, ThreadWay, SpringWay, WildWay, HearthWay, VintageWay, LoomWay, LotsWay, SurveyWay, StarWay, Weighing];
         foreach(var (art,element,ground) in new[]{
             (ForgeWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Rock),
             (SealWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
@@ -250,6 +262,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             (HearthWay,ElementComposition.Static.Fire,SiteAspect.Heat|SiteAspect.Vegetation),
             (VintageWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Rock),
             (LoomWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Water),
+            (LotsWay,ElementComposition.Static.Water,SiteAspect.Water|SiteAspect.Vegetation),
+            (SurveyWay,ElementComposition.Static.Earth,SiteAspect.Rock|SiteAspect.Water),
+            (StarWay,ElementComposition.Static.Ice,SiteAspect.Rock|SiteAspect.Vegetation),
             (SpringWay,ElementComposition.Static.Wood,SiteAspect.Vegetation | SiteAspect.Water),
             (WildWay,ElementComposition.Static.Earth,SiteAspect.Vegetation | SiteAspect.Rock),
             (ThreadWay,ElementComposition.Static.Wood,SiteAspect.Vegetation|SiteAspect.Rock),

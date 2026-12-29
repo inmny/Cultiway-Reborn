@@ -37,6 +37,12 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait HearthHeart { get; private set; }
     public static ActorTrait MaltHeart { get; private set; }
     public static ActorTrait SilkHeart { get; private set; }
+    /// <summary>三门天机心性分别从人事、山川与天时入道。</summary>
+    public static ActorTrait LotsHeart { get; private set; }
+    public static ActorTrait SurveyHeart { get; private set; }
+    public static ActorTrait StarHeart { get; private set; }
+    /// <summary>愿意用自己的真气推演，不代表愿意逆天改命。</summary>
+    public static ActorTrait ReadSigns { get; private set; }
     /// <summary>愿取用自己的食材，也愿与友人分食。</summary>
     public static ActorTrait SharedTable { get; private set; }
     public static ActorTrait Nurture { get; private set; }
@@ -69,7 +75,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

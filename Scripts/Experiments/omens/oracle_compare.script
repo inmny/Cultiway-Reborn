@@ -1,0 +1,54 @@
+// 同档同一山谷，三次分别授予金丹。只在起卦后给足试关灵气、推进复验日与施加实伤。
+map.units.checkContainer();await Frames(10);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+for(int j=0;j<3;j++){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();
+ Ready(e,j);
+ var label=new[]{"lots","vein","stars"}[j];
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x+.5f,ground.y+1.38f);viewSize=4.95f;
+ Show(true);
+ float before=0,after=0,transferred=0;
+ string code="";
+ long serial=Qiyun.Read(e,out _).Sequence;
+ try{
+  for(int k=0;k<20;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<288;i++){
+   if(i==28){
+    for(int n=0;n<8;n++)Check(Perform(e,false)&&SignOf(e)==null,"预览落批");
+    Check(Perform(e)&&SignOf(e).Pending&&Qiyun.Read(e,out _).Sequence==serial,"取兆改了抽签序号");
+   }
+   if(i==123){
+    if(j==0){
+     e.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
+     code=Cultisyses.Xian.TryAdvanceNaturally(e).Code.ToString();
+    }else{
+     Charge(e,6);
+     var read=SignOf(e);
+     if(j==1){WorldWakanService.SetClean(read.Origin,50);before=WorldWakanService.GetClean(read.Site);}
+     Check(Perform(e),"未复验 "+Details(e,j));
+     if(j==1){
+      after=WorldWakanService.GetClean(read.Site);transferred=WorldWakanService.GetClean(read.Origin)-50;
+      Check(after<before&&transferred>0&&transferred<before-after,"未实扣地气 "+Details(e,j));
+     }
+    }
+    Check(Diary(e,j).Completed==1&&!SignOf(e).Pending&&Diary(e,j).Effective>0,"未确认 "+code+Details(e,j));
+   }
+   if(i==201&&j==2){
+    var iron=ElementComposition.Static.Iron;
+    e.GetHit(60f,ref iron,null,AttackType.Weapon,ignore_damage_reduction:true,attacker_power_level_override:e.GetPowerLevel());
+    Check(SignOf(e).Averted>0,"未挡伤 "+Details(e,j));
+   }
+   Step(.004);FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   var sign=SignOf(e);var page=Diary(e,j);
+   log.WriteLine($"{i}\t{page.Begun}\t{page.Completed}\t{page.Reviewed}\t{page.Effective}\t{sign?.Evidence:F2}\t{sign?.Actual:F2}\t{sign?.Shelter}\t{sign?.Averted}\t{page.Last}\t{before}\t{after}\t{transferred}\t{serial}\t{Qiyun.Read(e,out _).Sequence}\t{code}");
+  }
+ }finally{Show(false);}
+ results.Add(new{j,code,serial,before,after,transferred,detail=Details(e,j)});
+}
+return new{dir,folder,results};

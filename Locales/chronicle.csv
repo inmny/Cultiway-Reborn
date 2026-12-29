@@ -191,3 +191,9 @@ Cultiway.Chronicle.PassLife,将所养托付后人,entrusted a charge
 Cultiway.Chronicle.ReceiveLife,从前人手中接过,received a charge
 Cultiway.Chronicle.FoodLost,开封时已走味,lost a spoiled batch
 Cultiway.Chronicle.ReceiveTable,受邀同席,shared a serving
+Cultiway.Chronicle.OracleGood,初取吉兆,read a favorable sign
+Cultiway.Chronicle.OracleBad,初取凶兆,read an adverse sign
+Cultiway.Chronicle.OracleTrue,批语应验,saw a prediction come true
+Cultiway.Chronicle.OracleFalse,批语落空,misread the signs
+Cultiway.Chronicle.LightLamp,以运为油点起命灯,lit a lamp of fate
+Cultiway.Chronicle.SpendLamp,命灯燃尽，留得一息,spent the lamp to survive

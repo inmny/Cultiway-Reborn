@@ -69,6 +69,9 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Oracle = new("卜筮",PracticeArt.CastLots.Ink,Trigram,FortuneCoins(3),Stack(Sage,Trigram),Trigram),
+            EarthReading = new("堪舆",PracticeArt.FindVein.Ink,Luopan,Drift,Stack(Sage,Luopan),Luopan),
+            NightReading = new("观星",PracticeArt.TraceStars.Ink,SevenLights,Drift,Stack(Sage,SevenLights),SevenLights),
             Kitchen = new("灵厨",PracticeArt.Hearth.Ink,SteamBowl,Rising,Stack(Sage,SteamBowl),SteamBowl),
             Cellar = new("酿酒师",PracticeArt.Pour.Ink,Flask,Drift,Stack(Sage,Flask),Flask),
             Weaver = new("灵织师",PracticeArt.Weft.Ink,Shuttle,Streamers,Stack(Sage,Shuttle),Shuttle),
@@ -165,6 +168,9 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Oracle => Oracle,
+                    PracticeLine.Compass => EarthReading,
+                    PracticeLine.Dipper => NightReading,
                     PracticeLine.Kitchen => Kitchen,
                     PracticeLine.Cellar => Cellar,
                     PracticeLine.Loom => Weaver,

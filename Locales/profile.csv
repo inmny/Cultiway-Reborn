@@ -786,3 +786,36 @@ Cultiway.LoomWay.Info,自纤维抽丝、织布、裁衣。真穿在身才可引�
 Cultiway.LoomWay.Progress,引梭 {0:0.#} 日 · 裁布 {1} · 成衣 {2} · 织纹 {3} · 补缀 {4} · 失料 {5},Days {0:0.#} · Cut {1} · Robes {2} · Woven {3} · Mended {4} · Lost {5}
 Cultiway.LoomWay.Piece,织霞法衣 · {0} · 护命线 {1:0.#},Cloud vestment · {0} · Protection {1:0.#}
 Cultiway.LoomWay.Need,待纤维、丝线或布匹，带匠心可自行引梭。,Need fiber or thread or cloth. An artisan will work automatically.
+trait_Cultiway.LotsHeart,问卦心,Seer
+trait_Cultiway.LotsHeart_info,一钱问人事，一钱问自身。未定篇时可悟《枯蓍问心录》。,Seek the art of casting lots.
+trait_Cultiway.SurveyHeart,寻龙心,Geomancer
+trait_Cultiway.SurveyHeart_info,踏遍山川方敢落针。由亲察水土悟《青囊辨脉经》。,Learn by surveying the land in person.
+trait_Cultiway.StarHeart,步斗心,Stargazer
+trait_Cultiway.StarHeart_info,斗柄指夜，借星为衣。可从月华盈亏悟《北斗候天章》。,Learn the phases of the moon and read the sky.
+trait_Cultiway.ReadSigns,愿问天,Read signs
+trait_Cultiway.ReadSigns_info,愿自行耗三气推演，或接同门余护。不会自动借命。,Spend three qi to read signs or receive starlight. Never pledge a life automatically.
+Cultiway.LotsWay,卜筮问心,Casting lots
+Cultiway.LotsWay.Primer,枯蓍问心录,The Yarrow Oracle
+Cultiway.LotsWay.Info,据心神、体况和运势占下一次自然试关。凶卦多备一分，只助凝聚，不能越过硬门槛。半年失效。,Predict the next natural attempt from aptitude and fortune. Preparation cannot bypass eligibility.
+Cultiway.LotsWay.Good,卦辞 · 此关可进,Advance likely
+Cultiway.LotsWay.Bad,卦辞 · 此关多阻,Setback likely
+Cultiway.LotsWay.Progress,揲蓍 {0:0.#} 日 · 占 {1} · 试关 {2} · 断中 {3} · 助力 {4} · 失期 {5},Days {0:0.#} · Read {1} · Tried {2} · Correct {3} · Aided {4} · Missed {5}
+Cultiway.SurveyWay,寻龙定穴,Surveying the veins
+Cultiway.SurveyWay.Primer,青囊辨脉经,The Geomancer's Compass
+Cultiway.SurveyWay.Info,勘察邻格净浊和地脉，三日后复验原穴。顺势引灵有损耗，见浊可清，山川易位旧图失效。,Read the local flow. Revisit after three days. Old maps can fail.
+Cultiway.SurveyWay.Good,地批 · 有脉可引,Flow expected
+Cultiway.SurveyWay.Bad,地批 · 浊重脉枯,Weak flow expected
+Cultiway.SurveyWay.Progress,踏勘 {0:0.#} 日 · 定穴 {1} · 复验 {2} · 断中 {3} · 理气 {4} · 失期 {5},Days {0:0.#} · Mapped {1} · Checked {2} · Correct {3} · Worked {4} · Missed {5}
+Cultiway.StarWay,观星步斗,Reading the stars
+Cultiway.StarWay.Primer,北斗候天章,The Dipper Almanac
+Cultiway.StarWay.Info,按当地岁月和眼前天幕推三日月华。应验可凝星衣，晦时多留余护。可将星衣托付同门。,Forecast lunar light. Correct readings weave a transferable ward.
+Cultiway.StarWay.Good,星批 · 月华将盛,Bright moon expected
+Cultiway.StarWay.Bad,星批 · 月华将晦,Dim moon expected
+Cultiway.StarWay.Progress,候星 {0:0.#} 日 · 立批 {1} · 复观 {2} · 断中 {3} · 结衣 {4} · 失期 {5},Days {0:0.#} · Read {1} · Checked {2} · Correct {3} · Wards {4} · Missed {5}
+Cultiway.Oracle.Gift,同门所赠 · 星衣余护 {0:0.#},Entrusted ward {0:0.#}
+Cultiway.Oracle.Account,{0} · {1} · 初兆 {2:0.##} · 复验 {3} · 星衣 {4:0.#} · 命灯 {5:0.#} · 续命 {6} · 厄运 {7:0.#},{0} · {1} · Signal {2:0.##} · Result {3} · Ward {4:0.#} · Lamp {5:0.#} · Saved {6} · Burden {7:0.#}
+Cultiway.Oracle.Wait,待在此界取兆。批语不能带到另一界。,Awaiting signs in this world.
+Cultiway.Oracle.Late,失期,Expired
+Cultiway.Oracle.True,应验,Confirmed
+Cultiway.Oracle.False,失算,Disproved
+Cultiway.Oracle.Pending,待验,Pending

@@ -1,0 +1,52 @@
+// 同档金丹，先推演再分支。以相同气血承受四十二点同境实伤，一侧提前逆命。
+Ready(e,0);
+who.removeTrait("immortal");who.finishStatusEffect("invincible");
+who.setStatsDirty();who.updateStats();
+var oldLuck=Qiyun.Read(e,out var limit);
+oldLuck.Value=limit;oldLuck.Burden=0;
+e.GetOrAddComponent<Qiyun>()=oldLuck;
+e.GetCultisys<Xian>().wakan=80;
+Check(Perform(e)&&SignOf(e).Pending,"未起卦");
+Check(Qiyun.Read(e,out _).Sequence==oldLuck.Sequence,"起卦偷取判定");
+map.units.checkContainer();await Frames(10);
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"reverse-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+foreach(bool pledge in new[]{false,true}){
+ await Load(folder);who=map.units.get(id);e=who.GetExtend();
+ PlaceAt(who,Here());who.setHealth(30);
+ string label=pledge?"lit":"plain";
+ canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+ aim=new Vector2(ground.x+.5f,ground.y+1.25f);viewSize=4.7f;
+ Show(true);
+ var sign=SignOf(e);var before=Qiyun.Read(e,out _);float qi=e.GetCultisys<Xian>().wakan;
+ float balance=before.Value,burden=before.Burden,mana=qi;
+ try{
+  for(int k=0;k<16;k++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<262;i++){
+   if(i==35){
+    Check(Defy(e,false)&&Defy(e,false)&&Qiyun.Read(e,out _).Sequence==before.Sequence&&Qiyun.Read(e,out _).Value==before.Value,"预览改变命数");
+    if(pledge){
+     Check(Defy(e)&&!Defy(e)&&qi-e.GetCultisys<Xian>().wakan==20&&before.Value-Qiyun.Read(e,out _).Value==24,"代价或重复立誓");
+    }
+   }
+   if(i==129){
+    var iron=ElementComposition.Static.Iron;
+    e.GetHit(42f,ref iron,null,AttackType.Weapon,ignore_damage_reduction:true,attacker_power_level_override:e.GetPowerLevel());
+   }
+   Step(.008);FrameAt(aim,viewSize);await Frames();
+   bool live=who!=null&&!who.isRekt()&&who.isAlive()&&who.getHealth()>0;
+   if(live){var q=Qiyun.Read(e,out _);balance=q.Value;burden=q.Burden;mana=e.GetCultisys<Xian>().wakan;}
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{(live?who.getHealth():0)}\t{balance}\t{burden}\t{mana}\t{sign.Lamp}\t{sign.Saved}\t{sign.Averted}");
+  }
+ }finally{Show(false);}
+ int left=who==null||who.isRekt()?0:who.getHealth();
+ Check(pledge?left==1&&sign.Saved==1&&sign.Lamp==0&&burden==36:left<=0&&sign.Saved==0,$"改命结果 {label} {left} {burden} {sign.Saved}");
+ results.Add(new{label,left,balance,burden,mana,sign.Saved,sign.Averted});
+}
+var again=await Save();await Load(again);e=map.units.get(id).GetExtend();
+Check(SignOf(e).Saved==1&&SignOf(e).Vows==4&&!Defy(e,false),"读档重复借命");
+return new{dir,folder,results};
