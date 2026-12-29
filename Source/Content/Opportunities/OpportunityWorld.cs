@@ -59,12 +59,15 @@ internal sealed partial class OpportunityWorld
         RegisterGroups();
         ActorExtend.RegisterActionOnDeath(owner =>
         {
+            foreach (var work in Current.Works)
+                if (work.Holder==owner.Base.id) { work.Holder=0; work.Offered=true; }
             if (owner.HasComponent<YuanshenTrueDeathState>()) Current.EndLink(owner.Base.id);
         });
         RegisterSigns();
         Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += room => Current.AdvanceLocal(room);
         Core.SubWorlds.SubWorldManager.Removed += id =>
         {
+            Current.Works.RemoveAll(w=>w.Space==id);
             Current.Domains.RemoveAll(d => d.Space == id);
             Current.Crossings.RemoveAll(c => c.Space == id);
             Current.Signs.RemoveAll(s => s.Source.Space == id);
@@ -74,7 +77,7 @@ internal sealed partial class OpportunityWorld
             if (source != null && source.isActor() && lost > 0)
                 Current.SurfaceHit(source.a, victim.Base, (int)lost);
         };
-        saves.WorldRestored += () => { Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); Current.RestoreBodies(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreWorks(); Current.RestoreLifetimes(); Current.RestoreCrossings(); Current.RestoreDomains(); Current.RestoreBodies(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.Producer?.Base?.data == null || result.Product.IsNull || result.OutputCount <= 0) return;
@@ -84,6 +87,7 @@ internal sealed partial class OpportunityWorld
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 2,
             _ => Current, (_, value) => Current = value, value =>
             {
+                value.ValidateWorks();
                 value.ValidateCrossings();
                 value.ValidateDomains();
                 value.IndexLinks();

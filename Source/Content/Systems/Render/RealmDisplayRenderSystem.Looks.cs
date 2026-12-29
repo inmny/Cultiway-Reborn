@@ -69,6 +69,8 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
+            Brush = new("书修",new Pigment("#2b1323","#92452d","#c84a30","#ffde84","#fff9d5","#cf4722"),Calligraphy,Drift,Stack(Sage,Calligraphy),Calligraphy),
+            Scroll = new("画修",new Pigment("#122f40","#718873","#257776","#c3f5cf","#fcffd7","#ad5830"),Handscroll,RisingDrops,Stack(Sage,Handscroll),Handscroll),
             Board = new("棋修", Pigment.Glass, BoardStudy, Drift, Stack(Sage, BoardStudy), BoardStudy),
             Road = new("行脚", Pigment.Spirit, Cairns, Streamers, Stack(Sage, Cairns), Cairns),
             Choice = new("观势", Pigment.Bronze, Planes, Drift, Sage),
@@ -152,6 +154,8 @@ internal sealed partial class RealmDisplayRenderSystem
             {
                 lineage = ImmortalPractice.Select(owner) switch
                 {
+                    PracticeLine.Script => Brush,
+                    PracticeLine.Landscape => Scroll,
                     PracticeLine.Stones => Board,
                     PracticeLine.Footpath => Road,
                     PracticeLine.Balance => Choice,

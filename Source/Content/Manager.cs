@@ -212,6 +212,7 @@ internal class Manager
         
         CultivateMethodTriggers.Init();
         PracticeShares.RegisterRescues();
+        ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, OpportunityWorld.WrittenGuard);
         ActorExtend.DamageSettled += PracticeResponse.Interrupt;
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, WayInsight.Guard);
         ActorExtend.RegisterActionOnFinalDamage(Cultiway.Core.Combat.FinalDamageStage.Transfer, PracticeResponse.Transfer);

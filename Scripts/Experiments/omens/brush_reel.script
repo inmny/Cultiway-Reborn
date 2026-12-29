@@ -1,0 +1,34 @@
+// 定机位单项演示。预置元婴、足够笔势与一份材料，三个时点各尝试支付一笔。
+Prepare(e,painting,3);
+var lot=Stock(e,painting);
+string dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),(painting?"view-":"hand-")+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+aim=new Vector2(ground.x+1.6f,ground.y+1.6f);viewSize=5.35f;
+Show(true);
+try{
+ for(int j=0;j<15;j++){FrameAt(aim,viewSize);await Frames();}
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ object piece=null;
+ for(int i=0;i<260;i++){
+  if(i==5||i==58||i==108)Practice(e,10);
+  if(i==25||i==77||i==128){
+   Check(Write(e),"落笔失败 "+i);
+   map.buildings.checkContainer();
+   piece=artWorks[0];
+   UpdateWorks();
+  }
+  if(i==168&&!painting){
+   who.finishStatusEffect("invincible");who.setHealth(who.getMaxHealth());
+   var hit=ElementComposition.Static.Iron;e.GetHit(40,ref hit,null,AttackType.Other,true,20);
+  }
+  if(i==217){
+   map.tiles_list[(int)Read(piece,"Site")].building.removeBuildingFinal();map.buildings.checkContainer();
+   UpdateWorks();UpdateWorks();
+  }
+  Step(.04);FrameAt(aim,viewSize);await Frames();
+  Screen.Capture(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  log.WriteLine($"{i}\t{(artWorks.Count==0?0:Read(piece,"Stage"))}\t{lot.GetComponent<MaterialLot>().Units}\t{(artWorks.Count==0?0:Read(piece,"Supply"))}\t{(artWorks.Count==0?0:((int[])Read(piece,"Path")).Length)}\t{(artWorks.Count==0?0:Read(piece,"Chamber"))}");
+ }
+ Check(artWorks.Count==0,"未解卷");
+}finally{Show(false);}
+return new{dir,painting};

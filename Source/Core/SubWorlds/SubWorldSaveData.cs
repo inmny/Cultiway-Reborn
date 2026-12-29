@@ -166,12 +166,14 @@ internal sealed class SubWorldResourceState
     public int Region;
     /// <summary>临时产物的交付配方、原批号和本界开放时间。普通资源没有期限。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
-    public string Recipe, SourceBatch;
+    public string Recipe, SourceBatch, SeedPart;
+    /// <summary>移栽和投放都由本界时钟统一判断成熟与过期。</summary>
+    internal bool Seasonal => Recipe != null || SeedPart != null;
     [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
     public double ReadyAt, ExpiresAt;
 
     /// <summary>采集、发起任务和地图提示都只认当地已成熟且未凋谢的实物。</summary>
-    internal bool AvailableAt(double time) => !Depleted && (Recipe == null || time >= ReadyAt && time < ExpiresAt);
+    internal bool AvailableAt(double time) => !Depleted && (!Seasonal || time >= ReadyAt && time < ExpiresAt);
     /// <summary>真实构造、收获代次和本轮再生的已付份额。</summary>
     public int Form, Harvests;
     /// <summary>建筑为天然遗物本体时，保存取下的实体部件所属核心。</summary>

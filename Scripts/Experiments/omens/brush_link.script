@@ -1,0 +1,20 @@
+// 同一人两方碑间隔数格，第二方碑在受击人护持半径之外。
+Prepare(e,false,4);
+var stone=Stock(e,false);
+Check(Write(e)&&Write(e)&&Write(e),"首碑");
+var first=artWorks[0];
+var original=map.tiles_list[(int)Read(first,"Site")];
+var origin=who.current_tile;
+PlaceAt(who,Here(-7,0));
+Check(Write(e)&&Write(e)&&Write(e)&&artWorks.Count==2,"次碑");
+var second=artWorks[1];
+var other=map.tiles_list[(int)Read(second,"Site")];
+Check(Math.Abs(other.x-original.x)<=10&&Math.Abs(other.x-origin.x)>5,"位置不符");
+PlaceAt(who,origin);
+who.finishStatusEffect("invincible");who.setHealth(who.getMaxHealth());
+map.buildings.checkContainer();await Frames(4);
+var impact=ElementComposition.Static.Iron;
+e.GetHit(144,ref impact,null,AttackType.Other,true,20);
+var one=(double)Read(first,"Supply");var two=(double)Read(second,"Supply");
+Check(one==0&&two==12,"邻碑未续意 "+one+" / "+two);
+return new{one,two,units=stone.GetComponent<MaterialLot>().Units};

@@ -282,6 +282,7 @@ internal sealed partial class OpportunityWorld
             AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
+        TendWorks(new OmenSpace(room));
         if (Crossings.Count > 0) AdvanceCrossings(new OmenSpace(room), now);
         AdvanceDomains(new OmenSpace(room), now);
     }
@@ -303,6 +304,7 @@ internal sealed partial class OpportunityWorld
             if (double.IsFinite(clock)) AdvanceExchange(sign, phase);
             if (phase >= 1) Signs.RemoveAt(i);
         }
+        TendWorks(default);
         AdvanceCrossings(default, now);
         AdvanceDomains(default, now);
         var month = FortuneWorld.Current.Month;

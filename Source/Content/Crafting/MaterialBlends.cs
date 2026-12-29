@@ -124,7 +124,7 @@ internal static partial class MaterialWorkshop
         }
     }
 
-    private static void Deduct(Entity input, int units)
+    internal static void Deduct(Entity input, int units)
     {
         ref var lot = ref input.GetComponent<MaterialLot>();
         lot.Units -= units;

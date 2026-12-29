@@ -22,6 +22,16 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor RetireFlag { get; private set; }
     /// <summary>异业问道</summary>
     public static BehaviourTaskActor VisitWay { get; private set; }
+    /// <summary>落笔成真。</summary>
+    public static BehaviourTaskActor Inscribe { get; private set; }
+    /// <summary>让印或收回。</summary>
+    public static BehaviourTaskActor GrantWork { get; private set; }
+    /// <summary>接印续作。</summary>
+    public static BehaviourTaskActor TakeWork { get; private set; }
+    /// <summary>将实种交给内境。</summary>
+    public static BehaviourTaskActor SowWork { get; private set; }
+    /// <summary>入画。</summary>
+    public static BehaviourTaskActor EnterWork { get; private set; }
     public static BehaviourTaskActor Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static BehaviourTaskActor Ensemble { get; private set; }
@@ -188,6 +198,16 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         RetireFlag.setIcon("cultiway/icons/iconCultivation");
         VisitWay.addBeh(BehInquiry.Visit);
         VisitWay.setIcon("cultiway/icons/iconCultivation");
+        Inscribe.addBeh(BehInquiry.Inscribe);
+        Inscribe.setIcon("cultiway/icons/iconCultivation");
+        GrantWork.addBeh(BehInquiry.GrantWork);
+        GrantWork.setIcon("cultiway/icons/iconCultivation");
+        TakeWork.addBeh(BehInquiry.TakeWork);
+        TakeWork.setIcon("cultiway/icons/iconCultivation");
+        SowWork.addBeh(BehInquiry.SowWork);
+        SowWork.setIcon("cultiway/icons/iconCultivation");
+        EnterWork.addBeh(BehInquiry.EnterWork);
+        EnterWork.setIcon("cultiway/icons/iconCultivation");
         Rehearse.addBeh(new BehRehearse());
         Rehearse.setIcon("cultiway/icons/iconCultivation");
         DailyEnvironmentalCultivate.addBeh(new Autonomy.OptionalPreparation(new Behaviours.Conditions.CondCanSwitchCultibook(), new BehSwitchCultibook()));

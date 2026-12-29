@@ -35,6 +35,16 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
     public static ControlledTaskCommandAsset RetireFlag { get; private set; }
     /// <summary>异业问道</summary>
     public static ControlledTaskCommandAsset VisitWay { get; private set; }
+    /// <summary>落笔成真。</summary>
+    public static ControlledTaskCommandAsset Inscribe { get; private set; }
+    /// <summary>让印或收回。</summary>
+    public static ControlledTaskCommandAsset GrantWork { get; private set; }
+    /// <summary>接印续作。</summary>
+    public static ControlledTaskCommandAsset TakeWork { get; private set; }
+    /// <summary>将实种交给内境。</summary>
+    public static ControlledTaskCommandAsset SowWork { get; private set; }
+    /// <summary>入画。</summary>
+    public static ControlledTaskCommandAsset EnterWork { get; private set; }
     public static ControlledTaskCommandAsset Rehearse { get; private set; }
     /// <summary>主动接受合练。</summary>
     public static ControlledTaskCommandAsset Ensemble { get; private set; }
@@ -108,6 +118,21 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
         Set(VisitWay, ActorTasks.VisitWay, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 25,
             evaluate: actor => AvailableWhen(actor, BehInquiry.Visit.Can(actor), "Cultiway.ControlledTask.Command.VisitWay.Description"),
             requiresConfirmation: false);
+        Set(Inscribe, ActorTasks.Inscribe, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 60,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.Inscribe.Can(actor), "Cultiway.ControlledTask.Command.Inscribe.Description"),
+            requiresConfirmation: true);
+        Set(GrantWork, ActorTasks.GrantWork, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 61,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.GrantWork.Can(actor), "Cultiway.ControlledTask.Command.GrantWork.Description"),
+            requiresConfirmation: true);
+        Set(TakeWork, ActorTasks.TakeWork, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 62,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.TakeWork.Can(actor), "Cultiway.ControlledTask.Command.TakeWork.Description"),
+            requiresConfirmation: true);
+        Set(SowWork, ActorTasks.SowWork, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 64,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.SowWork.Can(actor), "Cultiway.ControlledTask.Command.SowWork.Description"),
+            requiresConfirmation: true);
+        Set(EnterWork, ActorTasks.EnterWork, "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 63,
+            evaluate: actor => AvailableWhen(actor, BehInquiry.EnterWork.Can(actor), "Cultiway.ControlledTask.Command.EnterWork.Description"),
+            requiresConfirmation: true);
         Set(Rehearse, ActorTasks.Rehearse,
             "cultiway/icons/iconCultivation", ControlledTaskCategory.Cultivation, 29,
             evaluate: actor => AvailableWhen(actor, BehRehearse.CanPlay(actor), "Cultiway.ControlledTask.Reason.NoRhythm"));

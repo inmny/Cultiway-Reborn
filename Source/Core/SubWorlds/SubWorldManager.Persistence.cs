@@ -179,7 +179,7 @@ internal sealed partial class SubWorldManager
             foreach (var resource in record.Resources)
             {
                 var item = resource.Value;
-                if (item.Recipe != null)
+                if (item.Seasonal)
                 {
                     if (string.IsNullOrEmpty(item.SourceBatch) || !double.IsFinite(item.ReadyAt + item.ExpiresAt) ||
                         item.ExpiresAt <= item.ReadyAt || !runtime.Buildings.TryGetBounds(new LocalObjectId(resource.Key), out _))

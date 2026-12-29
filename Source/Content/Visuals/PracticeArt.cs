@@ -27,6 +27,10 @@ internal static class PracticeArt
         Star = new("采根", 1.1f, Night, Thread, Infall);
 
     internal static readonly Cue
+        Script = new("永字八法",1.6f,Sun,Tablet,Rising),
+        View = new("咫尺千里",1.8f,Venom,Panorama,Rising),
+        Dip = new("留笔",1.5f,Paper,Thread,Gather),
+        SealWork = new("合印",1.8f,Sun,Thread,Pulse),
         Gambit = new("弃角",1.8f,Paper,StonePlay(true),Scatter),
         Match = new("双活",2.2f,Paper,StonePlay(true),Thread),
         Passage = new("留生",1.8f,Pale,StonePlay(true),Rising),

@@ -33,6 +33,10 @@ public struct CultivationPracticeState : IComponent
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public InquiryNotes inquiry;
 
+    /// <summary>仅在实际运笔后分配。实物不随人物退场而消失。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public BrushStudy brush;
+
     /// <summary>按有效修炼月数加权累积、尚未归一化的八维元素暴露。</summary>
     public ElementComposition element_exposure;
 
@@ -99,6 +103,7 @@ public struct CultivationPracticeState : IComponent
         var clone = this;
         clone.rhythm = rhythm?.Copy();
         clone.inquiry = inquiry?.Copy();
+        clone.brush = brush?.Copy();
         clone.methods = methods == null
             ? null
             : (CultivationMethodPracticeEntry[])methods.Clone();

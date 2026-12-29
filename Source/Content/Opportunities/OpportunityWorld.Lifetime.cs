@@ -63,7 +63,8 @@ internal sealed partial class OpportunityWorld
         int count = 0;
         foreach (var room in manager.Worlds)
         {
-            if (!room.Automatic) continue;
+            // 作品已经由原件的地气和余墨维持，不能再向灵脉重复收一份。
+            if (!room.Automatic || Works.Exists(w => w.Chamber == room.InstanceId)) continue;
             count++;
             long id = room.InstanceId;
             if (!Lifetimes.TryGetValue(id, out var state))

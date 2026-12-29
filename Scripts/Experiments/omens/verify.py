@@ -19,7 +19,19 @@ RISE_REELS = ("rise_xian","rise_magic","rise_knight","rise_yao")
 RISE = ("terrain","vitality","pledge","lineage","ink","save","ink_stage","ink_grid","rise_stage")
 RITES = (*RISE, "path_cast", "rites_stage")
 RITE_FILMS = tuple(f"rites_{n}" for n in range(8))
+BRUSH = ("way_island","ink","save","way_wild","sign_craft","brush_field")
+BRUSH_TOWN = ("terrain","ink","save","qin_stage","sign_craft","brush_field")
 CASES = {
+    "brush_hand": (*BRUSH,"brush_hand"),
+    "brush_view": (*BRUSH,"brush_view"),
+    "brush_tablet": (*BRUSH,"brush_hand"),
+    "brush_scroll": (*BRUSH,"brush_view"),
+    "brush_lease": BRUSH,
+    "brush_gate": BRUSH,
+    "brush_link": BRUSH,
+    "brush_garden": BRUSH,
+    "brush_worlds": BRUSH_TOWN,
+    "brush_custody": BRUSH_TOWN,
     "way_road": ("way_island","ink","save","way_wild"),
     "way_stones": ("way_island","ink","save","way_wild"),
     "way_worlds": ("terrain","ink","save","qin_stage","way_people"),
@@ -310,6 +322,8 @@ def script(key, recipe=None):
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
+    if key in ("brush_hand","brush_view"): base = "brush_journey"
+    if key in ("brush_tablet","brush_scroll"): base = "brush_reel"
     if key == "storm_silent": base = "storm_history"
     if key in ASCENT_FILMS: base = "ascent_film"
     if key == "rites_gift": base = "rites_echo"
@@ -479,6 +493,7 @@ WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
 MANUAL = WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
+    "brush_hand", "brush_view", "brush_tablet", "brush_scroll", "brush_gate", "brush_garden", "brush_custody",
     'sign_compare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_budget', 'hunt_reel',
     'wounded_reel', 'ink_reel', 'ink_escape', 'presence', 'realm_grid', 'path_grid', 'moving_forms', 'action_flow', 'ford_reel', 'ford_inner_reel', 'rise_reel', 'rush'
 }

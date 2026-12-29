@@ -1,0 +1,59 @@
+Prepare(e,true,3);
+Check(!Write(e)&&artWorks.Count==0,"无绢成卷");
+var silk=Stock(e,true);
+Check(Write(e)&&Write(e)&&Write(e),"作画失败");
+var piece=artWorks[0];
+var path=(int[])Read(piece,"Path");
+UpdateWorks();
+var portal=(long)Read(piece,"Chamber");
+var site=map.tiles_list[(int)Read(piece,"Site")];
+Check(portal>0&&path.Length>0,"无路或无门 "+portal+" / "+path.Length+" @"+(site.x-ground.x)+","+(site.y-ground.y));
+
+bool entered=(bool)Call(manager,"TryEnter",portal,who);
+Check(entered,"访客未入");
+map.buildings.checkContainer();await Frames(5);var folder=await Save();await Load(folder);
+piece=((IList)Read(events,"Works"))[0];
+Check((bool)Call(manager,"TryLeave",id),"读档后无退路");
+who=map.units.get(id);e=who.GetExtend();
+Check((long)Read(piece,"Chamber")==portal&&(bool)Call(events,"EnterWork",e,true),"未能重入画中");
+
+string dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"inner-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+Call(manager,"Focus",portal);
+var root=(Transform)Call(manager,"EffectOrigin",portal);
+await Frames(8);
+Show(true);
+try{
+ for(int i=0;i<160;i++){
+  float f=Mathf.SmoothStep(0,1,i/125f);
+  aim=(Vector2)root.position+new Vector2(16.5f,4+12*f);viewSize=4.5f+13*f;
+  FrameAt(aim,viewSize);await Frames();
+  Screen.Capture(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+ }
+}finally{Show(false);Call(manager,"FocusMainWorld");}
+await Frames(4);
+site=map.tiles_list[(int)Read(piece,"Site")];
+var crossing=map.tiles_list[path[0]];
+Check(crossing.Type.ground&&!crossing.Type.block,"桥不可通行");
+var walker=Human(map.GetTileSimple(site.x-2,site.y),0,"过客").Base;
+PlaceAt(walker,crossing);await Frames(4);
+aim=new Vector2(site.x+1.3f,site.y+1.1f);
+viewSize=4.7f;
+async Task Hold(int start,int end){
+ for(int j=start;j<end;j++){
+  Step(.04);FrameAt(aim,viewSize);await Frames();
+  Screen.Capture(System.IO.Path.Combine(dir,j.ToString("D5")+".png"));
+ }
+}
+Show(true);
+try{
+await Hold(160,212);
+site.building.removeBuildingFinal();map.buildings.checkContainer();UpdateWorks();UpdateWorks();
+Check(!(bool)Call(manager,"IsAway",who)&&who.isAlive()&&Call(manager,"FindRuntime",portal)==null,"毁卷遗客");
+Check(crossing.Type.ground,"桥上有人时提前撤路");
+await Hold(212,272);
+PlaceAt(walker,map.GetTileSimple(crossing.x+3,crossing.y));await Frames(3);UpdateWorks();
+Check(crossing.Type==TileLibrary.shallow_waters&&((IList)Read(events,"Works")).Count==0,"未归还浅水");
+await Hold(272,327);
+}finally{Show(false);}
+return new{path,portal,entered,folder,id,dir,returned=who.isAlive(),water=crossing.Type.id};

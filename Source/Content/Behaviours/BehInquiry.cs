@@ -14,6 +14,11 @@ public sealed class BehInquiry : BehaviourActionActor
     internal static readonly BehInquiry Orchard = new(Thin);
     internal static readonly BehInquiry Flag = new(InscribedDevices.Relinquish);
     internal static readonly BehInquiry Visit = new(WayInsight.Discuss);
+    internal static readonly BehInquiry Inscribe = new((a,c)=>OpportunityWorld.Current.Inscribe(a,c));
+    internal static readonly BehInquiry GrantWork = new((a,c)=>OpportunityWorld.Current.Title(a,false,c));
+    internal static readonly BehInquiry TakeWork = new((a,c)=>OpportunityWorld.Current.Title(a,true,c));
+    internal static readonly BehInquiry SowWork = new((a,c)=>OpportunityWorld.Current.SowWork(a,c));
+    internal static readonly BehInquiry EnterWork = new((a,c)=>OpportunityWorld.Current.EnterWork(a,c));
     private readonly Func<ActorExtend,bool,bool> attempt;
     private BehInquiry(Func<ActorExtend,bool,bool> attempt) => this.attempt=attempt;
     internal bool Can(Actor actor) => actor?.data!=null && actor.isAlive() && actor.TryGetExtend(out var owner) &&

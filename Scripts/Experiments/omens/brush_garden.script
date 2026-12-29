@@ -1,0 +1,62 @@
+// 预置化神持印者、绢与真种。停在原图，只推进画境时钟。用正式采集任务寻路并入袋。
+Prepare(e,true,4);
+Stock(e,true);
+Check(Write(e)&&Write(e)&&Write(e),"落笔失败");
+map.buildings.checkContainer();UpdateWorks();
+var piece=artWorks[0];
+long portal=(long)Read(piece,"Chamber");
+var room=Call(manager,"Get",portal);
+bool Sow(bool commit)=>(bool)Call(events,"SowWork",e,commit);
+Check(portal>0&&!Sow(true),"无种开花");
+var seed=Give(e,ItemShapes.Herb,"草叶","grass.leaf");
+var origin=seed.GetComponent<MaterialLot>().Batch;
+Check(Sow(false)&&!seed.IsNull&&Sow(true)&&seed.IsNull&&!Sow(true),"母株重复使用或未种下");
+var resources=(IDictionary)Read(room,"Resources");
+var plant=resources.Keys.Cast<int>().Single();
+var visitor=Human(who.current_tile,0,"采药童子");
+PlaceAt(visitor.Base,who.current_tile);e=visitor;who=e.Base;id=who.id;
+Check((bool)Call(events,"EnterWork",e,true),"无法入画");
+long Identity(){
+ var foot=new object[]{id,null,null};
+ Check((bool)manager.GetType().GetMethod("TryGetVisitor",F).Invoke(manager,foot),"无客身");
+ return (long)foot[2];
+}
+Check(!(bool)Call(room,"TryGather",Identity(),plant),"抢收未熟作物");
+await Frames(4);
+var folder=await Save();await Load(folder);
+who=map.units.get(id);e=who.GetExtend();
+room=Call(manager,"Get",portal);
+resources=(IDictionary)Read(room,"Resources");
+var crop=resources[plant];
+Check(crop!=null&&(string)Read(crop,"SourceBatch")==origin,"母批遗失");
+var clock=Read(room,"Clock");
+var ready=(double)Read(crop,"ReadyAt");
+int Yielded()=>e.GetItems().Count(q=>q.TryGetComponent(out MaterialLot material)&&material.Parent==origin&&material.Part=="grass.leaf");
+void Tick(float seconds){
+ Call(clock,"TrySetLocalSpeed",1f);
+ Call(clock,"Accumulate",seconds,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(room,"RunTick");
+ Call(clock,"TrySetLocalSpeed",0f);
+}
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"garden-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+Call(manager,"Focus",portal);
+aim=(Vector2)((Transform)Call(manager,"EffectOrigin",portal)).position+new Vector2(16.5f,4.8f);viewSize=4.6f;
+await Frames(8);Show(true);
+int picked=-1;
+try{
+ for(int i=0;i<182;i++){
+  if(i==52){
+   Tick((float)(ready-(double)Read(clock,"LocalTime"))+.1f);
+   Call(room,"CancelTask",Identity());
+   Check((bool)Call(room,"TryGather",Identity(),plant),"成熟后无法采收");
+  }
+  if(i>=52&&picked<0)Tick(.04f);
+  FrameAt(aim,viewSize);await Frames();
+  if(picked<0&&Yielded()==1){picked=i;Tick(.15f);}
+  Screen.Capture(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+ }
+}finally{Show(false);Call(manager,"FocusMainWorld");}
+Check(picked>=0&&Yielded()==1&&!(bool)Call(room,"TryGather",Identity(),plant)&&!resources.Contains(plant),"未能唯一交付 "+picked);
+Check((bool)Call(manager,"Destroy",portal)&&!(bool)Call(manager,"IsAway",who)&&Yielded()==1,"出画后丢失实收");
+return new{dir,portal,folder,plant,ready,picked,quantity=Yielded()};

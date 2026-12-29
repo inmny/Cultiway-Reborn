@@ -144,6 +144,17 @@ public partial class Cultisyses
             "cultiway/icons/iconWakan",
             "#009EC7"));
 
+        if (BrushCourse.Read(actor) is { } brush)
+        {
+            lines.Add(new CultisysDisplayLine("Cultiway.Brush.Title",string.Format("Cultiway.Brush.Hand".Localize(),
+                brush.Days,brush.Ready,brush.Changes,brush.Received)));
+            if (OpportunityWorld.Current.WorkBy(actor,brush) is { } work)
+                lines.Add(new CultisysDisplayLine("Cultiway.Brush.Original",string.Format("Cultiway.Brush.Entry".Localize(),
+                    work.Signature,work.Holder==0 ? "Cultiway.Brush.Lost".Localize() :
+                        World.world.units.get(work.Holder)?.getName() ?? work.Holder.ToString(),work.Stage,work.Supply,work.Editions,work.Path.Length,work.Chamber,
+                    ("Cultiway.Brush."+(work.Offered?"Offered":"Held")).Localize(),work.Space==0
+                        ? $"({work.Site%MapBox.width}, {work.Site/MapBox.width})" : $"#{work.Space} · {work.Site}")));
+        }
         if (WayInsight.Read(actor) is { } notes)
         {
             void Fact(string key,params object[] values) => lines.Add(new CultisysDisplayLine(
@@ -255,6 +266,11 @@ public partial class Cultisyses
             else if (nature < 4) ae.Base.addTrait(ActorTraits.Mercy.id);
             else if (nature < 7) ae.Base.addTrait(ActorTraits.Wanderer.id);
             else if (nature < 10) ae.Base.addTrait(ActorTraits.Deliberate.id);
+            else if (nature < 16)
+            {
+                ae.Base.addTrait(nature < 13 ? ActorTraits.PenHeart.id : ActorTraits.Painter.id);
+                ae.Base.addTrait(ActorTraits.Publisher.id);
+            }
         }
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Xian.id, ae, ref ae.GetCultisys<Xian>());
         if (ae.Base.asset == Actors.Plant)

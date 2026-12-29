@@ -97,6 +97,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     public static CultivateMethodAsset Endgame { get; private set; }
     public static CultivateMethodAsset Pilgrimage { get; private set; }
     public static CultivateMethodAsset Weighing { get; private set; }
+    /// <summary>运笔和写生既可独练，也能落成原件。</summary>
+    public static CultivateMethodAsset LastStroke { get; private set; }
+    public static CultivateMethodAsset PaintedHills { get; private set; }
 
     /// <summary>按登记次序只读，未取得功法时也可选择的行功途径。</summary>
     internal static CultivateMethodAsset[] Openings { get; private set; } = [];
@@ -177,7 +180,24 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Endgame.Course = new EndgameCourse();
         Pilgrimage.Course = new JourneyCourse();
         Weighing.Course = new ReflectionCourse();
-        Openings = [PineChord, Endgame, Pilgrimage, Weighing];
+        LastStroke.Course = new BrushCourse("Cultiway.LastStroke",PracticeLine.Script,()=>ActorTraits.PenHeart,
+            ()=>Buildings.SkyStele,MaterialStructure.Mineral,BrushPower.Shelter);
+        PaintedHills.Course = new BrushCourse("Cultiway.PaintedHills",PracticeLine.Landscape,()=>ActorTraits.Painter,
+            ()=>Buildings.MirrorHall,MaterialStructure.Fibre,BrushPower.Passage|BrushPower.Interior);
+        foreach (var method in new[] { LastStroke, PaintedHills })
+        {
+            bool scene = (method.Course as BrushCourse).Power.HasFlag(BrushPower.Interior);
+            ConfigureEnvironmentalMethod(method,
+                SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Spirit),
+                new CultivationEnvironmentRule
+                {
+                    TargetComposition = scene ? ElementComposition.Static.Water : ElementComposition.Static.Earth,
+                    Landscape = scene ? SiteAspect.Vegetation | SiteAspect.Water : SiteAspect.Rock | SiteAspect.Water,
+                    GetMultiplier = CultivationEnvironmentRule.Linear(1, .65f),
+                    Resource = CultivationResources.WorldWakan
+                });
+        }
+        Openings = [PineChord, Endgame, Pilgrimage, LastStroke, PaintedHills, Weighing];
         foreach (var method in new[] { Endgame, Pilgrimage, Weighing })
             ConfigureEnvironmentalMethod(method,
                 SemanticDescriptor.Of(CultivationSemantics.Role.Cultivation, CultivationSemantics.Theme.Spirit),

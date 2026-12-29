@@ -1,0 +1,53 @@
+var peer=Human(Here(-1,0),0,"他乡");
+Prepare(e,false,3);Prepare(peer,true,3);
+Stock(e,false);Stock(peer,true);
+var before=Page(e).Days;var prior=Page(peer).Days;
+var friend=peer.Base.id;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两个洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+Enter(who,0);Enter(peer.Base,1);
+var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
+void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
+double Advance(int index,ActorExtend pupil,float amount){
+ var clock=clocks[index];var now=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ double dt=(double)Read(clock,"LocalTime")-now;
+ if(dt<=0)return 0;
+ var tile=pupil.Base.current_tile;
+ float balance=WorldWakanService.GetClean(tile.tile_id);
+ float paid=amount*pupil.Base.stats[BaseStatses.MaxWakan.id]/180f;
+ float credited=(float)grant.Invoke(null,new object[]{pupil.Base,paid});
+ Check(Math.Abs(credited-paid)<.001&&WorldWakanService.GetClean(tile.tile_id)==balance,"异界扣款");
+ return dt;
+}
+Speed(0,4);Speed(1,0);
+var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
+Check(Page(e).Days>before&&Page(peer).Days==prior&&!Write(peer),"停钟仍收");
+Speed(1,1);var normal=Advance(1,peer,3.5f);
+Check(Page(peer).Days>prior&&fast>normal&&off==0,"错界实收");
+for(int i=0;i<2;i++){
+ var visitor=i==0?e:peer;
+ var foot=new object[]{visitor.Base.id,null,null};
+ Check((bool)manager.GetType().GetMethod("TryGetVisitor",F).Invoke(manager,foot),"无客身");
+ var layer=Activator.CreateInstance(T("OpportunityWorld").GetNestedType("OmenSpace",F),F,null,new object[]{rooms[i]},null);
+ var count=(int)Read(layer,"Width")*(int)Read(layer,"Height");
+ bool made=false;
+ for(int t=0;t<count&&!made;t++)
+  if((bool)Call(layer,"Landing",t)&&(bool)Call(rooms[i],"TryRelocate",foot[2],t))made=Write(visitor);
+ Check(made&&artWorks.Count==i+1&&(long)Read(artWorks[i],"Space")== (long)foot[1],"本界无作品 "+i);
+}
+var marks=artWorks.Cast<object>().Select(a=>(long)Read(a,"Space")).ToArray();
+var frozen=await Save();await Load(frozen);
+artWorks=(IList)Read(events,"Works");
+Check(artWorks.Count==2&&marks[0]!=marks[1]&&artWorks.Cast<object>().All(a=>!(bool)Read(a,"Destroyed")),"读档串界");
+Check(Write(map.units.get(id).GetExtend())&&(int)Read(artWorks[0],"Stage")==2&&(int)Read(artWorks[1],"Stage")==1,"续错原件");
+return new{fast,normal,off,marks,frozen};

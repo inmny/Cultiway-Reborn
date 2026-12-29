@@ -15,6 +15,7 @@ public sealed class SubWorldGenerators : ExtendLibrary<SubWorldGeneratorAsset, S
     /// <summary>残破古修道场场景生成器。</summary>
     public static SubWorldGeneratorAsset RuinedDaoGround { get; private set; }
 
+    public static SubWorldGeneratorAsset Painted { get; private set; }
     public static SubWorldGeneratorAsset Settlement { get; private set; }
 
     /// <summary>宗门洞天的泉谷与云台。</summary>
@@ -33,6 +34,7 @@ public sealed class SubWorldGenerators : ExtendLibrary<SubWorldGeneratorAsset, S
             nameof(NaturalWorld) => new NaturalWorldGeneratorAsset(),
             nameof(RuinedDaoGround) => new RuinedDaoGroundGeneratorAsset(),
             nameof(Hinterland) => new WonderWorldGenerator(),
+            nameof(Painted) => new PaintedLandscape(),
             nameof(Settlement) => new SettlementGenerator(),
             nameof(CloudTerrace) => new CloudTerraceGenerator(),
             _ => base.CreateAsset(property)

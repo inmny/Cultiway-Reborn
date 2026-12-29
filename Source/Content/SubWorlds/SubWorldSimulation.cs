@@ -50,6 +50,7 @@ internal sealed partial class SubWorldSimulation
         Organizations.Registry.Current.Tick(time);
         if (time < nextVisit) return;
         nextVisit = time + 1;
+        OpportunityWorld.Current.ReconcileWorks(worlds);
         OpportunityWorld.Current.Retire(worlds, time);
         OpportunityWorld.Current.Seek(time);
 

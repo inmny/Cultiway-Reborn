@@ -644,3 +644,23 @@ Cultiway.WayInsight.Site2,疏花留实,Orchard
 Cultiway.WayInsight.Site4,撤旗救阵,Array
 Cultiway.WayInsight.Together,异业同悟 · 护身省气四分之一,Shared insight · quarter less qi
 Cultiway.WayInsight.Pending,他山之说 · 尚待异业亲证,Hearsay awaiting personal proof
+Cultiway.LastStroke,一笔不绝,The Unbroken Stroke
+Cultiway.LastStroke.Primer,永字续脉帖,The Everlasting Stroke
+Cultiway.LastStroke.Info,提按行收，九日一笔。金丹可耗石立碑，三笔封成，护持近旁友人。元婴离碑仍能护友，化神可借邻碑接续。,Nine days make a stroke. Spend mineral at Core Formation to leave a tablet. Three strokes shelter friends. Linked tablets share their reserve at Spirit Transformation.
+Cultiway.PaintedHills,虚实相生,Hills Into Being
+Cultiway.PaintedHills.Primer,尺素万山图,Ten Thousand Hills
+Cultiway.PaintedHills.Info,审势落色，九日成景。金丹以纤维留卷，三笔成桥。元婴后再落印，可开画境。化神可移入真种。,Study the terrain for nine days. Fibre holds a painting. Three strokes can bridge shallows. Seal it at Nascent Soul to enter.
+trait_Cultiway.PenHeart,笔骨,Brush Spirit
+trait_Cultiway.PenHeart_info,无纸可画沙，愿一字传千秋。未定主修时以笔势行气。,Trace the first strokes in sand and learn from them.
+trait_Cultiway.Painter,丹青眼,Landscape Eye
+trait_Cultiway.Painter_info,观水脉山势入定，未定主修时可以写生入道。,Learn to cultivate by studying the landscape.
+trait_Cultiway.Publisher,愿留真迹,Leave Originals
+trait_Cultiway.Publisher_info,同意在金丹之后自行耗用随身材料与真气，在世界中留下并续写一件原作。,May automatically spend materials and qi to leave and continue a work after Core Formation.
+Cultiway.Brush.Title,笔墨,Brushwork
+Cultiway.Brush.Hand,实练 {0:0.#} 日 · 待落 {1} 笔 · 换景 {2} 次 · 累收 {3:0.#} 灵,{0:0.#} days · {1} strokes · {2} changes · {3:0.#} qi
+Cultiway.Brush.Original,真迹,Original
+Cultiway.Brush.Entry,{8} · 落款 {0} · 持印人 {1} · {2}/3 笔 · 余墨 {3:0.#} · 累题 {4} · 路 {5} 格 · 内境 {6} · {7},{8} · {0} · keeper {1} · {2}/3 · reserve {3:0.#} · entries {4} · road {5} · interior {6} · {7}
+Cultiway.Brush.Held,持有,Held
+Cultiway.Brush.Offered,可接印,Offered
+Cultiway.SubWorld.Template.PaintedWorld,画中山河,Painted Hills
+Cultiway.Brush.Lost,无主,Unclaimed

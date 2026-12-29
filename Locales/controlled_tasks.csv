@@ -194,3 +194,13 @@ Cultiway.ControlledTask.Command.RetireFlag.Name,撤旗救阵
 Cultiway.ControlledTask.Command.RetireFlag.Description,四格内有本人掌管的完好阵旗。撤下一旗，耗其两次寿数，救回一面断旗的最后一次。
 Cultiway.ControlledTask.Command.VisitWay.Name,异业问道
 Cultiway.ControlledTask.Command.VisitWay.Description,向四格内亲证过别种取舍的友人求教。只能听得猜想，须亲自试过才能印证。
+Cultiway.ControlledTask.Command.Inscribe.Name,落笔成真
+Cultiway.ControlledTask.Command.Inscribe.Description,主修书画至金丹。每段需一笔、八点真气及十份矿石或纤维。先续附近本人原作，空地可起新作。
+Cultiway.ControlledTask.Command.GrantWork.Name,让印或收回
+Cultiway.ControlledTask.Command.GrantWork.Description,在本人原件四格内开放交接，再用一次可收回。对方接印后原作者不再持有。
+Cultiway.ControlledTask.Command.TakeWork.Name,接印续作
+Cultiway.ControlledTask.Command.TakeWork.Description,亲练同法后靠近允许交接或失主的原件，承接持印权。作者落款不变。
+Cultiway.ControlledTask.Command.EnterWork.Name,入画
+Cultiway.ControlledTask.Command.EnterWork.Description,走近已有内境且供养充足的画卷，两格内可入画。
+Cultiway.ControlledTask.Command.SowWork.Name,卷中留种
+Cultiway.ControlledTask.Command.SowWork.Description,持印者在化神画卷两格内，耗余墨与行囊中首份可用的完整种实，在画境入口附近栽种。依当地时钟成熟，成熟后一年内可采。

@@ -212,22 +212,25 @@ internal static class SubWorldContent
             return true;
         }
         var form = new Crafting.NaturalForm(resource.Form);
-        if (form.Valid)
+        if (form.Valid || resource.SeedPart != null)
         {
             source = $"{MapBox.current_world_seed_id}/subworld/{instance}/{resource.Region}/{resource.Harvests}";
-            if (form.Ore)
+            if (form.Valid && form.Ore)
             {
                 Crafting.MineralDeposits.Give(actor, form, source);
                 return true;
             }
-            var plant = Crafting.PlantHarvest.Describe(form);
+            var plant = form.Valid ? Crafting.PlantHarvest.Describe(form) : Crafting.PlantHarvest.Find(resource.SeedPart);
+            if (plant == null || resource.SeedPart != null && (plant.Shape != shape || plant.Part != resource.SeedPart))
+                return false;
             var lot = MaterialFacts.Harvest(plant.Shape, source, plant.Part);
             lot.Activity = plant.Activity;
             lot.Structure |= MaterialStructure.Living | plant.Structure;
-            form.Apply(ref lot);
+            if (form.Valid) form.Apply(ref lot);
+            if (resource.SeedPart != null) lot.Parent = resource.SourceBatch;
             var harvest = SpecialItemUtils.StartBuild(plant.Shape, SimulationTime.Now, actor.getName(), 1e6f)
                 .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(1)).AddComponent(lot)
-                .AddComponent(new EntityName(form.Name)).Build();
+                .AddComponent(new EntityName(plant.Name)).Build();
             IngredientColorService.Apply(harvest);
             actor.GetExtend().AddSpecialItem(harvest);
             Autonomy.SupplyOrders.Offer(actor, harvest);
