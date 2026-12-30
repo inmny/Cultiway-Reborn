@@ -26,6 +26,8 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
 
     /// <summary>复用本帧逐个角色收集到的修炼体系，避免每个角色分配新列表。</summary>
     private readonly List<RealmMark> owned = new();
+    /// <summary>只放本人的有效头顶标记，靠拢后以本人的头顶为中心重新排列。</summary>
+    private readonly List<(int Index, bool Breaking)> stamps = new(4);
 
     /// <summary>同一小块屏幕只给少量角色画完整随身细节。</summary>
     private readonly Dictionary<Vector2Int, int> occupied = new();
@@ -166,8 +168,9 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         var cues = showBreakthrough &&
             entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
         int rootDetail = 0;
-        float spacing = Mathf.Max(.54f, height * .68f);
-        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body, detailScale, rise);
+        string shown = null;
+        stamps.Clear();
+        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body, detailScale, rise, out shown);
         for (int i = 0; i < owned.Count; i++)
         {
             var mark = owned[i];
@@ -184,14 +187,22 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             if (!natural && drawAura && featured)
                 DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
             // 近景已有一主一旁，余下各路、真实丹体和正在渡劫的一路仍留凭据。
-            if (drawIndicators && (!natural || breaking || owned.Count > 2 && i != 0 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
+            if (drawIndicators && (!natural || breaking || i != 0 && mark.SystemId != shown || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
                 entity.HasComponent<Jindan>() && !entity.HasComponent<Yuanying>() ||
                 mark.Profile.Drawing == CultivationVisualProfile.Form.Yao && entity.HasComponent<YaoCore>()))
-            {
-                Vector2 at = foot + Vector2.right * ((i - (owned.Count - 1) * .5f) * spacing);
-                DrawIndicator(entity, mark, at + Vector2.up * rise, height, moment + i * .7f, breaking);
-            }
+                stamps.Add((i, breaking));
             rootDetail = Mathf.Max(rootDetail, mark.Definition.BaseParticleCount);
+        }
+        if (stamps.Count > 0)
+        {
+            float spacing = Mathf.Max(.54f, height * .68f);
+            for (int n = 0; n < stamps.Count; n++)
+            {
+                var (i, breaking) = stamps[n];
+                var lift = rise + (natural && stamps.Count > 2 ? .45f : 0);
+                var at = foot + new Vector2((n - (stamps.Count - 1) * .5f) * spacing, lift);
+                DrawIndicator(entity, owned[i], at, height, moment + i * .7f, breaking);
+            }
         }
         if (drawRoots && detailed && entity.TryGetComponent(out ElementRoot root))
             DrawRoots(root, rootDetail, foot, height, moment, rise, actor.id);

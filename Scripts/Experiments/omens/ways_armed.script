@@ -1,0 +1,60 @@
+// 重击、二连斩、重击三次。预授斗气与魔法，无主篇。守方在同一块地上等候。
+var swordsman=Human(GroundAt(-1),0,"挑灯");var hero=swordsman.Base;
+hero.setCulture(map.cultures.newCulture(hero,true));hero.joinLanguage(map.languages.newLanguage(hero,true));
+map.cultures.checkLists();map.languages.checkLists();
+swordsman.E.RemoveComponent<Xian>();Grant(swordsman,2,7);
+if(hero.hasWeapon())hero.equipment.weapon.takeAwayItem();
+hero.equipment.setItem(map.items.generateItem(AssetManager.items.get("sword_iron"),pTries:0,pActor:hero),hero);
+hero.setStatsDirty();hero.updateStats();hero.setHealth(hero.getMaxHealth());
+var branch=Cultiway.Content.KnightCombat.KnightStyles.Duelist;
+Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(swordsman,branch);
+Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(swordsman,branch);
+Way("SetPace",swordsman,WayPace.Alternate);PairLessons(swordsman,6);
+var book=(WayLedger)Ledger(swordsman);var bond=book.Links.Single();
+var foe=map.units.createNewUnit("orc",GroundAt(1),pAdultAge:true,pSpawnWithItems:false);map.units.checkContainer();
+foe.addTrait("super_health");foe.finishScale();
+var defender=foe.GetExtend();
+if(defender.HasCultisys<Xian>())defender.E.RemoveComponent<Xian>();
+Grant(defender,-1,-1);
+var holdStats=new BaseStats();holdStats.addTag("frozen_ai");
+var hold=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ApprenticesFilm") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ApprenticesFilm").SetStats(holdStats).SetDuration(500f).Build();
+Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(foe,hold,500f,foe);
+foe.setStatsDirty();foe.updateStats();foe.setHealth(foe.getMaxHealth());
+void Reset(Actor a,int dx){
+ if(a.data.hasFlag("cw.content.is_flying"))Static("Patch.PatchAboutFly","StopCultiwayFlight",a,true);
+ a.cancelAllBeh();a.clearAttackTarget();a.stopMovement();a.stopForce();a.finishScale();
+ a.setCurrentTilePosition(GroundAt(dx));a.updatePos();Put(a,"flip",true);a.attack_timer=999;
+}
+foe.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+int samples=0;
+var history=new List<object>();
+try{
+ ControllableUnit.clear(false);ControllableUnit.setControllableCreature(hero);
+ Config.paused=true;Config.setWorldSpeed("x1",false);
+ FrameAt(center+Vector2.up*.6f,3.6f);await Frames(5);
+ for(int turn=0;turn<7&&bond.Worked<3;turn++){
+  var tech=turn%2==1?Cultiway.Content.KnightCombat.KnightTechniques.SwordDoubleCut:Cultiway.Content.KnightCombat.KnightTechniques.CommittedStrike;
+  var moves=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(swordsman,moves);
+  var move=moves.Single(m=>m.EntryId==tech.id);
+  float wait=ActiveAbilityService.ResolveControlState(swordsman,move).CooldownRemaining;
+  if(wait>0)await RunFor(wait+.18f);
+  Reset(hero,-1);Reset(foe,1);
+  hero.addAggro(foe);foe.addAggro(hero);Put(hero,"flip",true);hero.setMana(hero.getMaxMana());
+  int last=bond.Worked;int prior=foe.getHealth();float oldWard=book.Ward;int balance=hero.getMana();float vigor=swordsman.GetCultisys<Knight>().vigor;
+  for(int n=0;n<8;n++)ActiveAbilityService.ResolveControlState(swordsman,move);
+  Check(book.Ward==oldWard&&hero.getMana()==balance&&last==bond.Worked,"询价冒领");
+  Check(ActiveAbilityService.TryUse(swordsman,move,new ActiveAbilityTarget(foe,foe.GetSimPos()),ActiveAbilityUseOrigin.Script),"未能出手 "+tech.id+" "+ActiveAbilityService.ResolveControlState(swordsman,move).BlockReason);
+  float paid=vigor-swordsman.GetCultisys<Knight>().vigor;
+  await RunFor(2.4f);
+  int lost=prior-foe.getHealth();
+  history.Add(new{turn,tech.id,paid,mana=balance-hero.getMana(),lost,bond.Worked,book.Ward});
+  Check(bond.Worked-last<=1&&paid>0,"多目标重复交付");
+  if(lost>0&&bond.Worked>last){Check(book.Ward>oldWard&&balance>hero.getMana(),"未扣余力");samples++;}
+ }
+ hero.clearAttackTarget();hero.cancelAllBeh();foe.clearAttackTarget();Reset(foe,11);
+ Check(bond.Depth==3 && samples>=3 && swordsman.GetMainCultibook()==null,"未合流 "+Newtonsoft.Json.JsonConvert.SerializeObject(history));
+ if(hero.isFighting())await RunFor(6.5f);
+ Check(bond.Written!=null||(bool)Way("WriteBook",swordsman,true),"无仙道主篇未成书 "+hero.isFighting()+"/"+Newtonsoft.Json.JsonConvert.SerializeObject(book));
+ return new{history,bond.Generation,bond.Worked,book.Ward,source=hero.id,automatic=book.CanWrite};
+}finally{ControllableUnit.clear(false);Config.paused=true;}

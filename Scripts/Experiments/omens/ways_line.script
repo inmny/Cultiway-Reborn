@@ -13,4 +13,13 @@ Check(shelf.All(x=>chart[0].sect.Scriptures.BookIds.Contains(x)&&map.books.get(x
 Config.paused=false;await Game.WaitUntil(()=>chart.All(a=>map.units.units_only_alive.Contains(a.Base)),360);Config.paused=true;
 var second=await Save();await Load(second);chart=ids.Select(num=>map.units.get(num).GetExtend()).ToArray();
 Check(chart[0].sect.Scriptures.BookIds.SequenceEqual(shelf)&&chart.Select(p=>Pair(p).Written).SequenceEqual(keys),"二读增发");
-return new{ids,prior,shelf,stages,books=chart.Select(a=>new{title=Read(Page(a,Pair(a).Written),"Title"),Pair(a).Generation,Pair(a).Teacher,Pair(a).Founder,Pair(a).Worked}).ToArray()};
+// 入阁实书在两次读档后，仍能让只懂仙法的新门人读到口诀，不能替他开斗气。
+var junior=Human(map.units.get(ids[0]).current_tile,0,"江间月");
+Grant(junior,-1,-1);
+junior.Base.setCulture(chart[0].Base.culture);junior.Base.joinLanguage(chart[0].Base.language);
+Check(chart[0].sect.JoinSect(junior.Base),"未能加入原门派");
+var original=shelf.Select(x=>map.books.get(x)).Single(b=>b.data.author_id==ids[0]&&b.data.name.Contains((string)Read(Page(chart[0],keys[0]),"Title")));
+Check(Cultiway.Content.Sects.SectScripturePolicy.CanAccess(junior.Base,original),"藏书不属于本门");
+int ReadHere()=>(int)Static("Knowledge.Scholarship","Study",junior.Base,original);
+Check(ReadHere()==1&&ReadHere()==0&&Pair(junior).Guide==keys[0]&&Pair(junior).Worked==0&&!junior.HasCultisys<Knight>(),"原卷授课跳阶或重领");
+return new{ids,prior,shelf,stages,volume=original.id,firstReading=Pair(junior).Depth,books=chart.Select(a=>new{title=Read(Page(a,Pair(a).Written),"Title"),Pair(a).Generation,Pair(a).Teacher,Pair(a).Founder,Pair(a).Worked}).ToArray()};

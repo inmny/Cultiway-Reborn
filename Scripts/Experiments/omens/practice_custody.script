@@ -46,29 +46,6 @@ Check(back!=null && back.id==id,"交还本人失败");
 var restored=back.GetExtend().GetComponent<PracticeReserve>();
 Check(Math.Abs(restored.Guard-value)<.001&&Math.Abs(restored.Pending+restored.Guard-20)<.001,"交还余额");
 var model=back;
-var results=new List<object>();
 var initial=map.units.Count;
-int year=WorldCalendar.Year(map.getCurWorldTime());
-const long first=12500000000L;
-int expected=-1;
-foreach(int count in new[]{1000000,100000000}){
- expected=-1;
- foreach(int parts in new[]{1,10,1000}){
-  int size=count/parts;
-  var rows=Enumerable.Range(0,parts).Reverse().Select(i=>new{People=size,Year=year-25,Adult=16,Lifespan=90,
-    Subspecies=model.subspecies.id,Species=model.asset.id,Seed=37,Edition=2,Units=new[]{new{First=first+i*size,Length=size}}}).ToArray();
-  city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Month=1,Residents=rows}));
-  Roll("Clear");
-  var book=Roll("Local",city);
-  foreach(int lanes in new[]{1,4,8}){
-   var plan=((Array)Roll("PlanRanges",book,year,lanes)).Cast<object>().ToArray();
-   int candidates=plan.Sum(t=>(int)Read(t,"Students"));
-   if(expected<0)expected=candidates;
-   Check(candidates==expected && plan.Sum(t=>(int)Read(t,"Labour"))==count,"拆段或线程改变结果");
-  }
-  var snapshot=Cultiway.Content.Autonomy.People.Town(city,key);
-  Check(snapshot.Population>=count && initial==map.units.Count,"统计人口生成现场人物");
-  results.Add(new{count,parts,expected});
- }
-}
+var results=SplitPopulation(city,model,key);
 return new{id,value,back=restored.Guard,remaining=restored.Pending,initial,results,folder};

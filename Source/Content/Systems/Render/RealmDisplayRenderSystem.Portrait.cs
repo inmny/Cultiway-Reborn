@@ -39,7 +39,7 @@ internal sealed partial class RealmDisplayRenderSystem
             if (marks.Count == 0 || PixelWorldBatch.SupportedShader() == null) return false;
             look = Look.Choose(owner, marks, out var main, out _, out echo, out _);
             if (look.Body == null) return false;
-            sign=Look.Aside(owner,marks);
+            sign = Look.Aside(owner, marks);
             seed = (int)body.Base.id;
             scale = Look.RealmScale(main);
             if (viewport != null) return true;
@@ -58,7 +58,7 @@ internal sealed partial class RealmDisplayRenderSystem
                 time + seed % 73 * .23f, 0, scale, seed);
             try
             {
-                look.Submit(batch, this, pose, echo,sign);
+                look.Submit(batch, this, pose, echo, sign, out _);
                 batch.Draw();
                 rear.Publish();
                 front.Publish();

@@ -21,7 +21,13 @@ internal static partial class Ways
     /// <summary>只有已有第二条路，或者确实挂上另一篇，才有同修负担。</summary>
     internal static bool Mixed(ActorExtend owner)
     {
-        if (owner.TryGetComponent(out ActorCultibookState state) && state.Notes?.Aids?.Length > 0) return true;
+        return owner.TryGetComponent(out ActorCultibookState state) && state.Notes?.Aids?.Length > 0 ||
+               SeveralPaths(owner);
+    }
+
+    /// <summary>只计本人已入门的体系，不把当前可拜访的门派当成已经开修。</summary>
+    private static bool SeveralPaths(ActorExtend owner)
+    {
         int count = 0;
         var paths = ProgressionService.RegisteredCultisyses;
         for (int i = 0; i < paths.Count; i++)
@@ -71,6 +77,17 @@ internal static partial class Ways
         };
         return Math.Max(.36f, pace * (1 - book.Stress * .003f - book.Scars * .09f));
     }
+
+    /// <summary>自主分时者完成一月后交还日程。单体系的旁篇由行功本身轮换，接管时保留玩家指令。</summary>
+    internal static bool Rotate(ActorExtend owner)
+    {
+        if (Read(owner)?.Pace != WayPace.Alternate || ControllableUnit.isControllingUnit(owner.Base)) return false;
+        return SeveralPaths(owner);
+    }
+
+    /// <summary>只在已经有合格工位的候选之间比较，不会挤掉救援、饥饿与已承诺的差事。</summary>
+    internal static bool Waiting(ActorExtend owner, BaseCultisysAsset path) =>
+        Read(owner) is { Pace: WayPace.Alternate, Last: not null } book && book.Last != path.id;
 
     /// <summary>沿用人物原本的候工日程。临近寿尽时保住能冲关的主路。</summary>
     internal static int Preference(ActorExtend owner, BaseCultisysAsset path)

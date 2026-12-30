@@ -217,7 +217,8 @@ internal static partial class DailyWork
                 float vigor = owner.TryGetComponent(out Knight fighter)
                     ? fighter.vigor / Math.Max(1, actor.stats[BaseStatses.MaxVigor.id]) : 0;
                 if (fighter.level < Cultisyses.Knight.MaxUnlockedLevel || vigor < .999f)
-                    plan.OfferTraining(ref choice, GrowthPath.Knight, ActorJobs.KnightCultivator.id, vigor, 51 + Ways.Preference(owner, Cultisyses.Knight), train);
+                    plan.OfferTraining(ref choice, GrowthPath.Knight, ActorJobs.KnightCultivator.id, vigor,
+                        51 + Ways.Preference(owner, Cultisyses.Knight), train, overdue: Ways.Waiting(owner, Cultisyses.Knight));
             }
             if (magic)
             {
@@ -226,7 +227,8 @@ internal static partial class DailyWork
                 if (maximum > 0 && (mage.spirit < maximum - .1f || !mage.practice.Ready(mage.level)) &&
                     mage.CurrLevel < Cultisyses.Magic.MaxUnlockedLevel)
                     plan.OfferTraining(ref choice, GrowthPath.Magic, ActorJobs.MagicCultivator.id,
-                        mage.spirit / maximum, 51 + Ways.Preference(owner, Cultisyses.Magic), train);
+                        mage.spirit / maximum, 51 + Ways.Preference(owner, Cultisyses.Magic), train,
+                        overdue: Ways.Waiting(owner, Cultisyses.Magic));
                 research = MagicWork(owner, plan, ref choice);
             }
             if (!cultivator && personal && GeneralSettings.EnableCultibookSystems && actor.hasCity() &&
@@ -241,7 +243,7 @@ internal static partial class DailyWork
                     var jobId = method.GetBehaviourJobId?.Invoke(owner) ?? CultivateMethods.Standard.GetBehaviourJobId(owner);
                     plan.OfferTraining(ref choice, GrowthPath.Xian, jobId, xian.wakan / maximum,
                         plan.Priorities.Train + Ways.Preference(owner, Cultisyses.Xian) + (nearby ? 12 : 0) + (outlook.Urgent ? 16 : training.Behind ? 12 : outlook.Stalled ? 8 : 0),
-                        nearby || training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind || nearby);
+                        nearby || training.Wants || outlook.Urgent || outlook.ShortOfTime || outlook.Stalled, goal, training.Behind || nearby || Ways.Waiting(owner, Cultisyses.Xian));
                 }
                 Cultivation(owner, xian, plan, outlook, ref choice, out bool inquiry);
                 research |= inquiry;

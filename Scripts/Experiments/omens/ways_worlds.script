@@ -1,0 +1,90 @@
+// 同一主图两座天然洞天，试教一次后分别出行。只有当地完成的时钟步才交割预置的灵泉份额。
+var sitesHere=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(sitesHere,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两座洞天");
+object Room(long entrance)=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(x=>(long)Read(x,"EntranceId")==entrance);
+var rooms=doors.Select(d=>Room((long)Read(d,"Entrance"))).ToArray();
+var roomIds=rooms.Select(x=>(long)Read(x,"InstanceId")).ToArray();
+var clocks=rooms.Select(x=>Read(x,"Clock")).ToArray();
+// 两界先完成入场前排队的时钟步，再把第二界停住；主图暂停也可能尚有已开始的步。
+var runnerType=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+await Game.WaitUntil(()=>(bool)runnerType.GetProperty("IsAtCycleBoundary").GetValue(runnerType.GetProperty("Instance").GetValue(null)),3600);
+Call(clocks[1],"SetPaused",true);
+var people=new[]{Human(ground,1,"空山"),Human(ground,1,"落雪"),Human(ground,1,"听泉")};
+var names=people.Select(x=>x.Base.id).ToArray();
+var mentor=people[2].Base;
+var realm=map.kingdoms.makeNewCivKingdom(mentor);
+mentor.addTrait(Cultiway.Content.ActorTraits.OpenSource.id);
+foreach(var a in people){
+ if(a.Base!=mentor)a.Base.joinKingdom(realm);
+ Grant(a,a.Base==mentor?2:-1,2);
+ a.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+ Way("Choose",a,a==people[1]?(BaseCultisysAsset)Cultisyses.Knight:Cultisyses.Xian);
+ Way("SetPace",a,WayPace.Alternate);
+ Lay(a.Base,new Vector2(ground.x+.53f,ground.y+.5f));
+ a.Base.clearAttackTarget();
+ for(int t=0;t<4;t++){
+  Way("Practised",a,Cultisyses.Xian,1f,null,null);
+  Way("Practised",a,Cultisyses.Knight,1f,null,null);
+ }
+ a.GetCultisys<Xian>().wakan=0;
+}
+map.kingdoms.checkLists();
+WayLedger Trace(int i)=>(WayLedger)Ledger(people[i]);
+double TimeAt(ActorExtend p)=>(double)Static("PracticeShares","Today",p);
+double Remaining(int i)=>Trace(i).NextLesson-TimeAt(people[i]);
+float Effort(int i)=>Trace(i).Studies.Single(t=>t.Id==Cultisyses.Xian.id).Months;
+bool LearnSide(int i)=>(bool)Way("Listen",people[i],people[2],Cultisyses.Magic);
+Check(LearnSide(1)&&Math.Abs(Remaining(1)-30)<.001,"初授");
+for(int i=0;i<2;i++){
+ var b=map.tiles_list[(int)Read(doors[i],"Tile")];
+ Lay(people[i].Base,new Vector2(b.x+.5f,b.y-.5f));
+ Check((bool)Call(manager,"TryEnter",roomIds[i],people[i].Base),"未能入界");
+}
+double paused=Remaining(1);
+Check(Math.Abs(paused-30)<.001&&!LearnSide(0),"异界授业或期限改变 "+paused);
+var notes=new List<object>();
+for(int i=0;i<2;i++){
+ var current=clocks[i];
+ Check((bool)Call(current,"TrySetLocalSpeed",i==0?4f:0f),"调速");
+ double start=(double)Read(current,"LocalTime");
+ var tile=people[i].Base.current_tile;
+ float clean=WorldWakanService.GetClean(tile.tile_id);
+ float months=Effort(i);float total=0;
+ for(int n=0;n<4;n++){
+  double then=(double)Read(current,"LocalTime");
+  Call(current,"Accumulate",.25f,false);
+  while((bool)Read(current,"HasPendingTick"))Call(current,"CompleteTick");
+  if((double)Read(current,"LocalTime")>then){
+   float max=people[i].Base.stats[BaseStatses.MaxWakan.id];
+   total+=(float)Static("SubWorlds.SubWorldSimulation","Cultivate",people[i].Base,max*.055f);
+  }
+ }
+ double elapsed=(double)Read(current,"LocalTime")-start;
+ Check((i==0?elapsed>0&&total>0&&Effort(i)>months:elapsed==0&&total==0&&Effort(i)==months)&&
+       clean==WorldWakanService.GetClean(tile.tile_id),"停钟代练或主图补付 "+i+" "+Effort(i)+"/"+total);
+ Call(current,"SetPaused",true);
+ Call(manager,"Focus",roomIds[i]);
+ var root=(Transform)Call(manager,"EffectOrigin",roomIds[i]);
+ var loc=new object[]{people[i].Base,null,null};
+ Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,loc),"无落脚点");
+ FrameAt(root.position+(Vector3)loc[2],6);await Frames(8);
+ Check(Tracks().Contains(names[i])&&Tracks().Values.Cast<object>().All(x=>(long)Read(x,"Space")==roomIds[i])&&Ink("LastMarks")>0,"画稿串界");
+ Check((string)Read(Tracks()[names[i]],"SystemId")==Cultisyses.GetDisplayCultisys(people[i]).id,"主路有误");
+ notes.Add(new{space=roomIds[i],elapsed,total,before=months,after=Effort(i),marks=Ink("LastMarks")});
+}
+Call(manager,"FocusMainWorld");FrameAt(mentor.current_position,5);Step(WorldCalendar.DaySeconds*40);await Frames(5);
+Check(Tracks().Contains(names[2])&&!Tracks().Contains(names[1])&&!Tracks().Contains(names[0]),"主图串影");
+Check(Math.Abs(Remaining(1)-paused)<.001,"课期变动 "+Remaining(1)+"/"+paused+" time="+TimeAt(people[1])+" due="+Trace(1).NextLesson+" clock="+Read(clocks[1],"LocalTime")+" space="+Call(manager,"IsAway",people[1].Base)+" main="+map.getCurWorldTime()+" "+Newtonsoft.Json.JsonConvert.SerializeObject(notes));
+var inputs=people.Select(x=>Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(x))).ToArray();
+var frozen=await Save();await Load(frozen);
+people=names.Select(x=>map.units.get(x).GetExtend()).ToArray();
+Check(inputs.SequenceEqual(people.Select(x=>Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(x)))),"洞天读档篡改个人经历");
+for(int i=0;i<2;i++)Check((bool)Call(manager,"TryLeave",names[i]),"归还失败 "+i);
+double returned=Remaining(1);
+Check(Math.Abs(returned-paused)<.001 && Trace(1).Heard==1,"回主图重复得课 "+returned);
+for(int i=0;i<3;i++){Lay(people[i].Base,new Vector2(ground.x+.56f,ground.y+.5f));people[i].Base.clearAttackTarget();}
+Check(!LearnSide(1),"跨界期限被清");
+Step(31*WorldCalendar.DaySeconds);
+Check(LearnSide(1)&&Trace(1).Heard==2,"交接后课程断绝");
+return new{notes,paused,returned,lessons=Trace(1).Heard,names};

@@ -43,6 +43,7 @@ public class BehXianCultivate : BehCityActor
         {
             var schedule = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
             float horizon = Math.Min(schedule.Horizon, (xian.CurrLevel + 1) * TimeScales.DaysPerMonth);
+            if (Ways.Rotate(owner)) horizon = Math.Min(horizon, TimeScales.DaysPerMonth);
             rest = DailyWork.Period(person).Limit(horizon);
             if (rest < horizon) Testing.SimulationLab.Active?.Session.Add("activity.short");
         }
@@ -81,7 +82,7 @@ public class BehXianCultivate : BehCityActor
                 person.data.set(ContentActorDataKeys.CultivateDays, rest);
                 return Interrupt(person, WorkClock.Hold.Supply);
             }
-            if (ran && rest <= .0001f && xian.wakan > before && plan.Continue(days / rate) &&
+            if (ran && rest <= .0001f && xian.wakan > before && !Ways.Rotate(owner) && plan.Continue(days / rate) &&
                 !person.isHungry() && !TrainingPlan.Unsafe(person) &&
                 xian.wakan < person.stats[BaseStatses.MaxWakan.id] - .1f)
             {

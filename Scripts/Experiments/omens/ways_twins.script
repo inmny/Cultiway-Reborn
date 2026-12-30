@@ -1,37 +1,3 @@
-// 预置已有的两枚丹、九转和护主所用原术。正式结婴走自然判定，不写结婴结果。
-Grant(e,-1,-1);
-e.E.RemoveComponent<Xian>();
-Check(YaoAwakeningService.TryAwakenByRain(e),"预置妖身");
-Cultisyses.Yao.GrantToRealm(e,1);e.GetCultisys<Yao>().MinorLevel=YaoSetting.QuenchBloodSteps;
-Cultisyses.Yao.GrantToRealm(e,2);
-e.NewCultisys(Cultisyses.Xian);Cultisyses.Xian.GrantToRealm(e,2);
-who.setStatsDirty();who.updateStats();
-Check(YaoCoreService.TryStartPreparation(e),"妖躯准备");
-Cultisyses.Yao.GrantNextRealm(e);
-Check(e.HasComponent<YaoCore>()&&e.HasComponent<Jindan>(),"缺双丹");
-Way("SetPace",e,WayPace.Alternate);
-for(int turn=0;turn<10;turn++){
- Way("Practised",e,Cultisyses.Yao,1f,null,null);
- Way("Practised",e,Cultisyses.Xian,1f,null,null);
-}
-var log=(WayLedger)Ledger(e);
-for(int j=0;j<9;j++)Cultisyses.Xian.GrantNextMinor(e);
-Check(log.Twin==null&&log.Assisted==0&&log.Links.Count==1,"授予冒充自然双丹");
-var path=Cultisyses.Xian;
-var history=new List<string>();
-for(int turn=0;turn<50&&!e.HasComponent<Yuanying>();turn++){
- who.setStatsDirty();who.updateStats();
- e.GetCultisys<Yao>().yao_power=who.stats[BaseStatses.MaxYaoPower.id];
- e.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
- float before=e.GetCultisys<Yao>().yao_power;
- path.QueryProgression(e);
- Check(e.GetCultisys<Yao>().yao_power==before,"预览扣费");
- var result=path.TryAdvanceNaturally(e);
- history.Add(result.Code+"/"+result.Reason);
-}
-Check(log.Twin?.Share>0&&e.HasComponent<Yuanying>()&&log.Assisted>0,"未结双婴 "+string.Join(",",history)+" "+Newtonsoft.Json.JsonConvert.SerializeObject(log));
-float main=e.GetComponent<Yuanying>().strength,share=log.Twin.Share;
-Check(Math.Abs(main-4*share)<.001,"心神不守恒");
 Learn(e,"v4.fireball");
 long holder=who.id;
 var save=await Save();await Load(save);who=map.units.get(holder);e=who.GetExtend();log=(WayLedger)Ledger(e);

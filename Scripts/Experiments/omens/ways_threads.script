@@ -1,0 +1,36 @@
+// 与角色结算相同的取舍和压力公式。线程只接收数值与闭合的只读承载值，不操作场地或角色。
+var kind=T("WayLoad");
+var bias=(Func<WayPace,bool,bool,float,bool,int>)kind.GetMethod("Bias",F).CreateDelegate(typeof(Func<WayPace,bool,bool,float,bool,int>));
+var resist=new List<Func<WayPace,bool,float>>();
+for(int i=0;i<64;i++) {
+ ulong total=0;
+ for(int slot=0;slot<5;slot++)total|=(ulong)((i*7+slot*5)%23)<<(8*slot);
+ var strain=Activator.CreateInstance(kind,F,null,new object[]{total,7+i%11},null);
+ resist.Add((Func<WayPace,bool,float>)kind.GetMethod("Friction",F).CreateDelegate(typeof(Func<WayPace,bool,float>),strain));
+}
+const int slots=4096,months=1200;
+long Run(int index){
+ long sum=0;
+ var f=resist[index%64];
+ for(int j=0;j<months;j++){
+  var pace=(WayPace)((index+j)%4);
+  float stress=(index+17*j)%101;
+  int preference=bias(pace,(j%3)==0,(index+j)%5==0,stress,j>months-60);
+  float friction=f(pace,(index+j)%3!=0);
+  sum+=preference*1000+(int)(friction*100);
+ }
+ return sum;
+}
+var expected=Enumerable.Range(0,slots).Select(Run).ToArray();
+var metrics=new List<object>();
+foreach(int n in new[]{1,4,8}){
+ var ids=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ var samples=new long[slots];var time=System.Diagnostics.Stopwatch.StartNew();
+ await Task.Run(()=>Parallel.For(0,slots,new ParallelOptions{MaxDegreeOfParallelism=n},j=>{
+  ids.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  int index=slots-j-1;samples[index]=Run(index);
+ }));
+ time.Stop();Check(samples.SequenceEqual(expected)&&(n==1||ids.Count>1),"调度顺序改变逐人判据");
+ metrics.Add(new{n,used=ids.Count,ms=time.ElapsedMilliseconds,total=samples.Sum()});
+}
+return new{slots,months,decisions=slots*months,metrics};

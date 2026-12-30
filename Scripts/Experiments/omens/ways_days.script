@@ -1,0 +1,38 @@
+// 同一组初学者。开拍后只操作镜头、时间倍率和采样，选择岗位、出行、修炼、交替与升境全由游戏进行。
+// 跟拍者预置原有的勤修特质，仍由本人选择岗位并到场。
+who.addTrait(Cultiway.Content.ActorTraits.Cultivator.id);
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,aligned=-1,first=-1;
+float next=0;int oldRate=Time.captureFramerate;
+string key="";
+var book=(WayLedger)Ledger(e);
+float Months(string path)=>book.Studies.FirstOrDefault(s=>s.Id==path)?.Months??0;
+viewSize=4.63f;
+try{
+ Show(true);
+ Time.captureFramerate=50;Config.setWorldSpeed("x5",false);
+ for(int j=0;j<10;j++){Follow();await Game.NextFrame();}
+ using var output=new System.IO.StreamWriter(dir+"/days.tsv"){AutoFlush=true};
+ output.WriteLine("frame\tdays\tpractice\tmeditation\tknight\tmagic\tturns\tdepth\tvigor\tspirit\ttask\tjob\tpeople\tx\ty");
+ Config.paused=false;
+ for(int j=0;j<8200;j++){
+  Follow();await Game.NextFrame();
+  Check(who.isAlive()&&!who.isRekt(),"人物离场");
+  float days=AgeDays();int tier=book.Links.FirstOrDefault()?.Depth??0;
+  int turns=book.Links.FirstOrDefault()?.Turns??0;
+  if(tier>=1&&first<0)first=frame;
+  if(tier>=2&&aligned<0)aligned=frame;
+  var knight=e.GetCultisys<Knight>();var magic=e.GetCultisys<Magic>();
+  string identity=tier+" "+knight.level+" "+magic.level;
+  if(days>=next||identity!=key){
+   Screen.Capture(dir+"/"+frame.ToString("D5")+".png");
+   output.WriteLine($"{frame}\t{days:F3}\t{Months("Knight"):F3}\t{Months("Magic"):F3}\t{knight.level}\t{magic.level}\t{turns}\t{tier}\t{knight.vigor:F1}\t{magic.spirit:F1}\t{who.ai.task?.id}\t{who.ai.job?.id}\t{Tracks().Count}\t{who.current_tile.x}\t{who.current_tile.y}");
+   key=identity;next=days+2.55f;frame++;
+  }
+  if(aligned>=0&&frame>=aligned+64&&days>=920||days>=5760)break;
+ }
+ Config.paused=true;await Frames(4);
+ Check(aligned>=0,"未见相辅 "+AgeDays()+" / "+Newtonsoft.Json.JsonConvert.SerializeObject(book));
+ return new{dir,frame,who=id,first,aligned,days=AgeDays(),drill=Months("Knight"),meditation=Months("Magic"),book.Links[0].Turns};
+}finally{Config.paused=true;Config.setWorldSpeed("x1",false);Time.captureFramerate=oldRate;Show(false);}

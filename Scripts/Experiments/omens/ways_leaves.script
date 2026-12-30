@@ -1,0 +1,48 @@
+// 书画同修与丹琴同修。预置灵根和主旁篇。行功按每人四十八段十五天的相同工时，结算后撤掉旁篇，再复归。
+var pen=Tome(CultivateMethods.LastStroke,"孤碑帖");var scroll=Tome(CultivateMethods.PaintedHills,"秋水图");
+var fire=Tome(CultivateMethods.Furnace,"定火诀");var music=Tome(CultivateMethods.PineChord,"溪上调");
+var other=Human(Here(2),0,"沈焚香");
+var people=new[]{e,other};
+foreach(var a in people){
+ a.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+ Grant(a,-1,-1);Cultisyses.Xian.GrantToRealm(a,2);
+ a.Base.finishScale();a.Base.stopForce();a.Base.stopMovement();a.Base.clearAttackTarget();
+ var spot=Here(a==e?-2:2);
+ a.Base.setCurrentTilePosition(spot);a.Base.setCurrentTile(spot);
+ a.Base.current_position=new Vector2(ground.x+.5f+(a==e?-2.56f:2.56f),ground.y+.5f);
+ a.Base.updatePos();a.MarkCultiwayStatsDirty();a.Base.setStatsDirty();a.Base.updateStats();
+ WorldWakanService.SetClean(spot.tile_id,100000);
+}
+StudyTwo(e,pen,scroll);StudyTwo(other,fire,music);
+aim=new Vector2(ground.x+.5f,ground.y+1.36f);viewSize=3.74f;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+System.IO.Directory.CreateDirectory(dir);
+var history=new List<object>();int n=0;
+async Task Scene(string phase,bool expect){
+ FrameAt(aim,viewSize);await Frames(5);
+ string pairs=string.Join("/",people.Select(p=>{
+  var pair=Way("Match",p,Cultisyses.Xian,null,false);
+  var bond=(WayBond)Read(pair,"Bond");
+  Check((bond!=null)==expect,"旁篇与实修不同 "+phase);
+  return bond==null?"独修":(string)Read(Read(pair,"Aid"),"Title");
+ }));
+ string main=string.Join("/",people.Select(p=>Read(Tracks()[p.Base.id],"School")));
+ for(int i=0;i<68;i++){
+  Step(.05);FrameAt(aim,viewSize);await Frames();Screen.Capture(dir+"/"+(n++).ToString("D5")+".png");
+ }
+ history.Add(new{phase,pairs,main,marks=Ink("LastMarks")});
+}
+try{
+ Show(true);
+ for(int k=0;k<210;k++){Step(.125);Call(events,"AdvanceSigns");if(k%9==0)await Frames();}
+ await Scene("初读",false);
+ foreach(var a in people)Sessions(a,48);
+ Step(3);await Scene("并行",true);
+ var proof=people.Select(p=>((WayLedger)Ledger(p)).Links.Single().Turns).ToArray();
+ Check(SetAides(e)&&SetAides(other),"卸下旁篇");
+ await Scene("撤篇",false);
+ Check(SetAides(e,scroll)&&SetAides(other,music),"复归");
+ await Scene("归卷",true);
+ Check(people.Select(p=>((WayLedger)Ledger(p)).Links.Single().Turns).SequenceEqual(proof),"撤下重挂代练");
+ await Frames(5);return new{dir,n,proof,history};
+}finally{Show(false);}

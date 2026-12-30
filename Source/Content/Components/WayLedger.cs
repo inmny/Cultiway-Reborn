@@ -76,7 +76,9 @@ public sealed partial class WayLedger
     /// <summary>授业人、听讲次数与下次能受业的本界日期。</summary>
     public long Guide;
 
+    /// <summary>尚未完成的同师听讲次数。</summary>
     public int Heard;
+
     public double NextLesson;
 
     /// <summary>本人确实投入过的工夫。</summary>
@@ -112,6 +114,7 @@ public sealed partial class WayLedger
     /// <summary>仙道本次实修、上一次练满半月的版本和本次投入。</summary>
     public string Page, LastPage;
 
+    /// <summary>本次连续运转这一篇所积的有效月数。</summary>
     public float InPage;
 
     /// <summary>未满半月的投入、积压的负担、康复月数。</summary>

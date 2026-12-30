@@ -1,0 +1,12 @@
+// 预置高阶魔法、斗气及低血量，使本人在多处超出承受力。卷中所分心神与受压部位必须能同时查到。
+Grant(e,8,3);who.setHealth(Math.Max(1,who.getMaxHealth()/8));Way("Choose",e,Cultisyses.Xian);
+string TextOf(Component p,string field)=>((UnityEngine.UI.Text)Read(p,field)).text;
+try{
+ var panel=await OpenPage(who,false);
+ await Shot(panel,"07-load");
+ string burden=TextOf(panel,"passage");
+ Check(burden.Contains("神魂")&&!burden.Contains("{"),"未列出神魂 "+burden);
+ Click(panel,"Section2");await Shot(panel,"08-spirit");string child=TextOf(panel,"passage");
+ Check(child.Contains(share.ToString("0.##"))&&child.Contains("妖丹")&&!child.Contains("{"),"未列出心神数 "+child);
+ return new{dir,shown,burden,child,share};
+}finally{FinishPage();}

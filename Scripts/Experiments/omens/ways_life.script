@@ -1,0 +1,36 @@
+int Joined(){
+ int yes=0;
+ foreach(var key in entrants){
+  var a=map.units.get(key);
+  if(a==null)continue;
+  var pupil=a.GetExtend();
+  var record=(WayLedger)Ledger(pupil);
+  if(record!=null&&record.Links.Any(b=>b.Depth>=2))yes++;
+ }
+ return yes;
+}
+void Sample(){
+ string desc=string.Join(" / ",entrants.Select(key=>{
+  var a=map.units.get(key);
+  if(a==null)return "gone";
+  var p=a.GetExtend();var book=(WayLedger)Ledger(p);
+  return a.id+" "+p.GetCultisys<Knight>().level+"+"+p.GetCultisys<Magic>().level+" "+string.Join(",",book.Studies.Select(m=>m.Id+" "+m.Months.ToString("F2")))+" "+(book.Links.FirstOrDefault()?.Turns??0)+"转";
+ }));
+ timeline.Add(AgeDays().ToString("F1")+" "+desc);
+}
+try{
+ Config.setWorldSpeed("x5",false);Config.paused=false;await Frames(28);
+ Check(Arena(),"无操练场 "+dummy?.isUsable()+" / "+dummy?.city?.id+" "+city.id+" / "+dummy?.isUnderConstruction());
+ Sample();
+ for(int i=1;i<=36;i++){
+  float target=i*90;
+  await Game.WaitUntil(()=>AgeDays()>=target,1800);Sample();
+  if(Joined()>=2&&i>=4)break;
+ }
+ Config.paused=true;
+ var done=Joined();
+ Check(done>0,"两门未相参 "+string.Join(" | ",timeline.Skip(Math.Max(0,timeline.Count-4))));
+ var elapsed=AgeDays();var file=await Save();await Load(file);
+ Check(Joined()==done,"重读不符");
+ return new{elapsed,done,timeline};
+}finally{Config.paused=true;Config.setWorldSpeed("x1",false);}

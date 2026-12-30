@@ -1,0 +1,74 @@
+// 从金丹初成起。每次冲关前补足真元和妖力，间隔中推进世界时间。丹转、失败、分神、反应出手与合婴走正式入口。
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,first=-1,awake=-1,reply=-1,rejoin=-1;var results=new List<string>();
+var record=log.Links.Single();Way("Choose",e,Cultisyses.Xian);
+void Supply(){
+ who.setStatsDirty();who.updateStats();
+ e.GetCultisys<Yao>().yao_power=who.stats[BaseStatses.MaxYaoPower.id];
+ e.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
+}
+async Task Still(int count){
+ for(int i=0;i<count;i++){
+  Step(.05);Call(events,"AdvanceSigns");Follow();await Frames();
+  Screen.Capture(dir+"/"+(frame++).ToString("D5")+".png");
+ }
+}
+float main=0,share=0,fee=0;
+try{
+ Show(true);viewSize=3.46f;Follow();await Frames(12);Step(3);
+ await Still(44);
+ for(int n=0;n<90&&!e.HasComponent<Yuanying>();n++){
+  Supply();
+  var before=e.GetComponent<Jindan>().stage;
+  var result=Cultisyses.Xian.TryAdvanceNaturally(e);
+  results.Add(frame+" "+before+" "+result.Code+" "+record.Worked+" "+record.Missed);
+  if(log.Twin!=null&&first<0)first=frame;
+  if(e.HasComponent<Yuanying>()){awake=frame;break;}
+  if(log.Scars>0||log.Stress>25||record.Faults>=2){
+    Way("SetPace",e,WayPace.Alternate);
+    for(int j=0;j<7;j++){
+     Way("Practised",e,Cultisyses.Yao,1f,null,null);
+     Way("Practised",e,Cultisyses.Xian,1f,null,null);
+    }
+  }
+  Check(n<10||result.Changed||result.Code.ToString()=="Failed","冲关中断 "+result.Code+" "+result.Reason);
+  await Still(frame==first?48:result.Changed?9:13);
+ }
+ Check(log.Twin?.Share>0&&awake>first&&record.Depth>=3,"未见双婴 "+string.Join(",",results)+" "+Newtonsoft.Json.JsonConvert.SerializeObject(log));
+ main=e.GetComponent<Yuanying>().strength;share=log.Twin.Share;
+ Check(Math.Abs(main-4*share)<.001,"心神不守恒");
+ await Still(84);
+ for(int j=0;j<180;j++){Step(.125);Call(events,"AdvanceSigns");if(j%9==0)await Frames();}
+ await Still(51);
+ Learn(e,"v4.fireball");
+ var foe=map.units.createNewUnit("wolf",Here(3),pAdultAge:true,pSpawnWithItems:false);
+ map.units.checkContainer();
+ foe.addTrait("super_health");foe.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+ foe.setCurrentTilePosition(Here(3));foe.setCurrentTile(Here(3));foe.updatePos();foe.finishScale();foe.setStatsDirty();foe.updateStats();foe.setHealth(foe.getMaxHealth());
+ WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+ Supply();float power=e.GetCultisys<Yao>().yao_power;int life=who.getHealth();
+ who.finishStatusEffect("invincible");var el=ElementComposition.Static.Iron;
+ e.GetHit(12+log.Ward,ref el,foe,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:20f);
+ fee=power-e.GetCultisys<Yao>().yao_power;
+ Check(log.Twin.Replies==1&&fee>0,"实受伤未还手 "+(life-who.getHealth())+" "+who.current_position+" "+foe.current_position+" "+Newtonsoft.Json.JsonConvert.SerializeObject(log));
+ reply=frame;foe.makeWait(50);who.makeWait(50);foe.attack_timer=999;who.attack_timer=999;
+ int hp=foe.getHealth();var until=map.getCurWorldTime()+2.77;
+ Config.paused=false;
+ for(int i=0;i<320&&map.getCurWorldTime()<=until;i++){
+  Follow();await Frames();Screen.Capture(dir+"/"+(frame++).ToString("D5")+".png");
+ }
+ Config.paused=true;var damage=hp-foe.getHealth();int end=frame;
+ who.cancelAllBeh();who.clearAttackTarget();foe.clearAttackTarget();foe.setCurrentTilePosition(Here(-8));foe.updatePos();Step(18);
+ Check(!who.isFighting()&&log.Twin.Replies==1,"冷却重复或尚在战斗 "+log.Twin.Replies);
+ await Still(24);
+ rejoin=frame;
+ Check((bool)Way("Unite",e,false)&&(bool)Way("Unite",e,true)&&!(bool)Way("Unite",e,true),"未能唯一合婴 "+log.Stress+" "+record.Depth);
+ float united=e.GetComponent<Yuanying>().strength;
+ Check(Math.Abs(main+share-united)<.001&&log.Twin.United&&log.Twin.Share==0,"合婴凭空增功");
+ await Still(67);
+ Show(false);var save=await Save();await Load(save);
+ var back=map.units.get(id).GetExtend();var final=(WayLedger)Ledger(back);
+ Check(final.Twin.United&&final.Twin.Share==0&&back.GetComponent<Yuanying>().strength==united&&!(bool)Way("Unite",back,true),"合婴读档重复领回");
+ return new{dir,frame,first,awake,reply,end,rejoin,results,main,share,united,fee,damage,log.Twin.Replies,record.Worked,record.Missed};
+}finally{Show(false);Config.paused=true;}

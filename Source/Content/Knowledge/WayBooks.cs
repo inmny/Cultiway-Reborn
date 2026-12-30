@@ -22,6 +22,7 @@ internal sealed class WayText
     /// <summary>本版著者、创始人和上一版的内容编号。</summary>
     public long Author, Founder;
 
+    /// <summary>前一版的定稿编号，初创为空。</summary>
     public string Previous;
 
     /// <summary>卷首实际成败数，及独立版本的代数。</summary>
@@ -107,7 +108,9 @@ internal static partial class Scholarship
         var page = Document<WayText>(nameof(WayText), title, record, 1, null, null);
         if (!Valid(page) || KnowledgeRegistry.Find(page.Key) != null) return false;
         var basis = older;
-        if (basis == null && (first.Volume ?? second.Volume ?? person.GetMainCultibook()) is { } manual)
+        if (basis == null && (first.Volume ?? second.Volume ??
+                (first.Path == Cultisyses.Xian || second.Path == Cultisyses.Xian ? person.GetMainCultibook() : null)) is
+            { } manual)
             basis = MethodPage(manual, person.GetMaster(manual));
         if (basis == null)
             foreach (var skill in person.GetLearnedSkillsInOrder())
@@ -117,11 +120,18 @@ internal static partial class Scholarship
                     break;
                 }
 
-        if (basis == null) return false;
+        // 无师自悟的首本可据真实亲证而立。改订必须有上文核对过的前篇。
+        if (basis == null && (record.Generation > 1 || string.IsNullOrEmpty(bond.LastUse))) return false;
         if (!commit) return true;
         using var payment = SkillCastPayment.TryBegin(person, resources, SkillCastResourceRequirementMode.AllOf, 4);
         if (payment == null) return false;
-        ResearchService.Complete(person, page, basis);
+        if (basis == null)
+        {
+            if (!StudyNotes.Remember(person, page)) return false;
+            ResearchService.Complete(person, page);
+        }
+        else ResearchService.Complete(person, page, basis);
+
         bond.Written = page.Key;
         bond.Generation = record.Generation;
         bond.Founder = record.Founder;

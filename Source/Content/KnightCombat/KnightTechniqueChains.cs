@@ -220,6 +220,12 @@ internal static class KnightTechniqueChains
     /// <summary>一个结果可影响几个目标。保留少量实际对象，供追击或换敌时使用。</summary>
     private static void Confirm(Opportunity state, Result result, long target, double time)
     {
+        // 一次整招只认第一处真正击中或挡实。纯位移、后续段和演武中的空架势不借力。
+        const Result contact = Result.Hit | Result.Guard;
+        if ((result & contact) != 0 && (state.Results & contact) == 0 &&
+            state.Technique is { VigorCost: > 0 } && state.Performer?.isAlive() == true &&
+            ReferenceEquals(state.Performer.getWeapon(), state.Weapon) && state.Performer.TryReadExtend(out var user))
+            Ways.FollowThrough(user, Cultisyses.Knight, state.Technique.id);
         const Result decisive = Decisive;
         if ((state.Results & decisive) == 0 && (result & decisive) != 0 &&
             state.Performer?.isAlive() == true && state.Performer.TryGetExtend(out var owner) && state.Technique != null)

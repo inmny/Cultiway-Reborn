@@ -1,0 +1,29 @@
+// 同一份真元上借书画两路，余额不够就回退本招。四人同等级、同一卷、同一落点，实扣后立即查两路。
+var first=Tome(CultivateMethods.LastStroke,"学剑帖");var second=Tome(CultivateMethods.PaintedHills,"溪山行");
+var history=new List<object>();
+for(int j=0;j<4;j++){
+ var person=j==0?e:Human(Here(0,j),0,"同砚"+j);
+ Grant(person,-1,-1);
+ person.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+ Cultisyses.Xian.GrantToRealm(person,2);
+ StudyTwo(person,first,second);var a=person.Base;
+ a.finishScale();a.cancelAllBeh();a.clearAttackTarget();a.setStatsDirty();a.updateStats();
+ WorldWakanService.SetClean(a.current_tile.tile_id,100000);Sessions(person,28);
+ Check(((WayLedger)Ledger(person)).Links.Single().Depth>=2,"两路未相辅");
+ Learn(person,"v4.fireball");
+ var spell=((IEnumerable<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder",F).Invoke(person,null))
+   .First(p=>p.TryGetComponent(out Cultiway.Core.Skills.Components.SkillContainer c)&&c.SkillEntityAssetID=="v4.fireball");
+ if(j==3)Check(SetAides(person),"不能撤下辅本");
+ int balance=j==0?5:j==1?9:13;
+ var handle=MoveOf(person,spell);
+ person.GetCultisys<Xian>().wakan=balance;
+ for(int k=0;k<4;k++)ActiveAbilityService.ResolveControlState(person,handle);
+ Check(person.GetCultisys<Xian>().wakan==balance,"询价扣费");
+ bool fired=ActiveAbilityService.TryUse(person,handle,new ActiveAbilityTarget(null,a.current_position+Vector2.right*4),ActiveAbilityUseOrigin.Script);
+ var live=Flying().Cast<object>().SingleOrDefault(x=>Read(x,"Caster")==a);
+ float paid=balance-person.GetCultisys<Xian>().wakan;
+ bool aid=live!=null&&Read(live,"support")!=null;
+ history.Add(new{balance,removed=j==3,fired,aid,paid});
+ Check(fired==(j>0)&&aid==(j==2)&&paid==(j==0?0:j==2?12:6),"共用余额错误 "+Newtonsoft.Json.JsonConvert.SerializeObject(history));
+}
+return new{history};

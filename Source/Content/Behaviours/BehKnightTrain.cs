@@ -65,6 +65,6 @@ public class BehKnightTrain : BehCityActor
         Ways.Practised(ae, Cultisyses.Knight, months);
         Society.Order.Lesson(ae);
         Ways.Visit(ae);
-        return training ? BehResult.RestartTask : BehResult.Continue;
+        return training && !Ways.Rotate(ae) ? BehResult.RestartTask : BehResult.Continue;
     }
 }

@@ -1,0 +1,27 @@
+// 一枚已出手的联合火球。途中调整主修，分别保存飞行与奏效后的状态。
+var caster=Human(GroundAt(-4),0,"挽星");caster.E.RemoveComponent<Xian>();Grant(caster,2,3);
+var hero=caster.Base;Way("SetPace",caster,WayPace.Alternate);PairLessons(caster,8);
+var flame=MagicSkill(caster,"v4.fireball");
+var wolf=PartnerAt(4,0);
+long source=hero.id,enemy=wolf.id;
+Ready(hero,center-Vector2.right*4);Ready(wolf,center+Vector2.right*4);
+var ball=CastAt(caster,flame,wolf.current_position);
+float strength=(float)Read(ball,"CasterPower");
+Config.paused=false;await Game.WaitUntil(()=>(bool)Read(ball,"firstWaveReleased"),360);Config.paused=true;
+Check(!(bool)Read(ball,"Ended")&&Call(ball,"CaptureFlight")!=null,"不可续的法体 "+Read(ball,"PowerLevel"));
+Way("Choose",caster,Cultisyses.Knight);
+var energy=caster.GetCultisys<Knight>().vigor;int mana=hero.getMana();
+int hp=wolf.getHealth();
+var mid=await Save();await Load(mid);
+hero=map.units.get(source);caster=hero.GetExtend();wolf=map.units.get(enemy);
+var resumed=Flying().Cast<object>().Single(c=>Read(c,"Caster")==hero);
+var book=(WayLedger)Ledger(caster);var bond=book.Links.Single();
+Check((float)Read(resumed,"CasterPower")==strength&&Read(resumed,"support")!=null&&
+ bond.Worked==0&&bond.Missed==0&&caster.GetCultisys<Knight>().vigor==energy&&hero.getMana()==mana,"途中重付或借阶");
+Ready(hero,center-Vector2.right*4);Ready(wolf,center+Vector2.right*4);
+await RunFor(3.5f);
+int dealt=hp-wolf.getHealth();
+Check(dealt>0&&book.Ward>0&&bond.Worked==1&&bond.Missed==0,"结算不符 "+dealt+" "+Newtonsoft.Json.JsonConvert.SerializeObject(book));
+var end=await Save();await Load(end);var last=(WayLedger)Ledger(map.units.get(source).GetExtend());
+Check(last.Links.Single().Worked==1&&last.Ward==book.Ward&&!Flying().Cast<object>().Any(c=>Read(c,"Caster")==map.units.get(source)),"读档重领");
+return new{source,enemy,strength,mana,energy,dealt,book.Ward,bond.Worked,main=book.Main};

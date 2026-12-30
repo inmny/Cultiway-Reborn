@@ -20,28 +20,46 @@ namespace Cultiway.Content.UI.CreatureInfoPages;
 /// <summary>一人一卷，左侧列实有的修为，右侧查每对功法的来历。翻阅不分配修行记录。</summary>
 internal sealed class WayPage : JournalSpread
 {
+    /// <summary>目前打开的人物。换人或退场即解除绑定。</summary>
     private Actor person;
+
     private long personId;
+
+    /// <summary>右页当前栏与查看的位置。</summary>
     private int section, index;
+
     private readonly Entry[] rows = new Entry[4];
+
+    /// <summary>上方翻页与下方接管操作。</summary>
     private readonly Tab[] tabs = new Tab[3], orders = new Tab[4];
+
     private Tab before, after;
+
+    /// <summary>当前题签、概况、正文、提示和旁观说明。</summary>
     private Text header, state, passage, tip, pager;
+
     private RectTransform slot;
+
+    /// <summary>共用的卷内选择菜单，换人时清理回调。</summary>
     private UiOptionMenu menu;
 
+    /// <summary>当前窗口、存活人物和本人编号必须同时有效。</summary>
     private bool Viewed => person?.data?.id == personId && !person.isRekt() && person.isAlive() &&
                            WindowNewCreatureInfo.ViewedActor == person;
 
+    /// <summary>只有主图单独接管的人物可以收到指令。</summary>
     private bool Controlled => Viewed && ControllableUnit.count() == 1 &&
                                ControllableUnit.getControllableUnit() == person &&
                                !ModClass.I.SubWorldManager.IsAway(person);
 
+    /// <summary>用当前语言解释真实读数，名字不作为格式字符串。</summary>
     private static string Say(string key, params object[] args) =>
         string.Format(("Cultiway.Ways." + key).Localize(), args);
 
+    /// <summary>首次打开时创建可复用纸面。</summary>
     internal static void Setup(CreatureInfoPage page) => page.gameObject.AddComponent<WayPage>().Build();
 
+    /// <summary>先解除旧人物，再绑定本人并回到持身页。</summary>
     internal static void Show(CreatureInfoPage page, Actor actor)
     {
         var view = page.GetComponent<WayPage>();
@@ -52,6 +70,7 @@ internal sealed class WayPage : JournalSpread
         view.Draw(0);
     }
 
+    /// <summary>复用卷册的目录、纸面、翻页和操作条。</summary>
     private void Build()
     {
         BuildPaper();
@@ -88,6 +107,7 @@ internal sealed class WayPage : JournalSpread
         slot = Block(Paper, "Choices", 271, 52, 309, 174, Color.clear).rectTransform;
     }
 
+    /// <summary>先列本人各门境界与资源，再取当前印证，最后按接管权限开放操作。</summary>
     private void Draw(int part, int at = 0, string message = null)
     {
         if (!Viewed) return;
@@ -158,17 +178,21 @@ internal sealed class WayPage : JournalSpread
             book.Wish != null || book.Heard > 0 ? Study(book) : Say("Route");
     }
 
+    /// <summary>缺失的原书保留失传提示，不拿别人的版本顶替。</summary>
     private static string Name(string id) => ProgressionService.GetRegistered(id)?.GetName() ??
                                              Libraries.Manager.CultibookLibrary.get(id)?.Name ?? Say("Lost");
 
+    /// <summary>以人物编号找旧人，离场后只显示旧编号。</summary>
     private static string Person(long id) => World.world.units.get(id)?.getName() ?? Say("Former", id);
 
+    /// <summary>区分访师意愿与有真实来源的听讲。</summary>
     private static string Study(WayLedger book) => book.Lesson != null
         ? Say("Heard", Name(book.Lesson), Person(book.Guide), book.Heard)
         : book.Wish != null
             ? Say("Seeking", Name(book.Wish))
             : Say("Study");
 
+    /// <summary>只查当前一对的实修、来路与缺失依托。</summary>
     private void Bonds(ActorExtend owner, WayLedger book)
     {
         if (book.Links.Count == 0)
@@ -198,6 +222,7 @@ internal sealed class WayPage : JournalSpread
             bond.Guide != null && bond.Depth < 2 ? Say("Clue") : Say("Cost");
     }
 
+    /// <summary>从丹婴、已读先本翻到本人师承，原书不在时仍可查旧事。</summary>
     private void Heritage(ActorExtend owner, WayLedger book)
     {
         int number = index;
@@ -205,8 +230,10 @@ internal sealed class WayPage : JournalSpread
         {
             header.text = Say(twin.United ? "United" : twin.Share > 0 ? "Twin" : "Pair");
             state.text = Say("Visits", twin.Feed, twin.Replies, twin.Broken);
-            passage.text = Say("Soul", twin.Share) + "\n" + Say(twin.United ? "Joined" : "Whole");
-            tip.text = Ways.TwinReady(owner, twin) == null ? Say("Cracks") : Say("Rejoin");
+            passage.text = Say("Share", twin.Share) + "\n" +
+                           Say(twin.United ? "Joined" : twin.Share > 0 ? "Whole" : "BeforeSoul");
+            tip.text = twin.United ? Say("Already") :
+                Ways.TwinReady(owner, twin) == null ? Say("Cracks") : Say("Rejoin");
             return;
         }
 
@@ -285,12 +312,14 @@ internal sealed class WayPage : JournalSpread
         menu.Show(Say("Pick" + action), options);
     }
 
+    /// <summary>按卷内位置返回，不保存对人物实体的引用。</summary>
     public override Action Remember()
     {
         int part = section, position = index;
         return () => Draw(part, position);
     }
 
+    /// <summary>关闭或换界时清理原先的动作和人物。</summary>
     public override void ClearWorldBinding()
     {
         menu?.Clear();

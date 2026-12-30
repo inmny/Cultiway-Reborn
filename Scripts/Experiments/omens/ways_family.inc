@@ -32,7 +32,10 @@ void Prove(ActorExtend a){
  }
  Check(Pair(a).Depth>=3,"未成 "+string.Join(",",stages)+" "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(a)));
  body.setStatsDirty();body.updateStats();a.GetCultisys<Xian>().wakan=body.stats[BaseStatses.MaxWakan.id];a.GetCultisys<Knight>().vigor=body.stats[BaseStatses.MaxVigor.id];
- Check((bool)Way("WriteBook",a,false)&&Pair(a).Written==null&& (bool)Way("WriteBook",a,true)&&!(bool)Way("WriteBook",a,true),"成书或防重 "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(a)));
+ Check((bool)Way("WriteBook",a,false)&&Pair(a).Written==null,"预览改写书目");
+ if(a==e)Way("Visit",a);
+ else Check((bool)Way("WriteBook",a,true),"改订未成");
+ Check(Pair(a).Written!=null&&!(bool)Way("WriteBook",a,true),"成书或防重 "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(a)));
 }
 Prove(e);
 Check(SectRules.CanFoundSect(e),"开山不符 "+SectTraits.HasFoundingResidenceStrategy(who)+" "+e.GetCultisys<Xian>().level);

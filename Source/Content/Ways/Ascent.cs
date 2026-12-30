@@ -62,9 +62,8 @@ internal static partial class Ways
         {
             using (ward)
             {
-                float had = book.Ward;
-                ReturnForce(owner, WayGift.Guard, owner.Base.getMaxHealth() * (1 - ward.Ratio));
-                if (book.Ward > had) ward.Commit(false, result.TransitionId);
+                if (ReturnForce(owner, WayGift.Guard, owner.Base.getMaxHealth() * (1 - ward.Ratio)))
+                    ward.Commit(false, result.TransitionId);
             }
         }
 

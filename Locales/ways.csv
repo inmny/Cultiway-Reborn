@@ -72,7 +72,9 @@ Cultiway.Ways.Twin,一体双婴,Twin souls
 Cultiway.Ways.Pair,双丹同照,Twin cores
 Cultiway.Ways.United,二神归一,Reunited
 Cultiway.Ways.Visits,同照 {0} 次   还手 {1} 次   失谐 {2} 次,Shared {0} · Replies {1} · Dormant {2}
-Cultiway.Ways.Soul,寄于妖丹的心神　{0:0.##},Strength in the beast core · {0:0.##}
+Cultiway.Ways.Share,寄于妖丹的心神　{0:0.##},Strength in the beast core · {0:0.##}
+Cultiway.Ways.BeforeSoul,两丹尚在彼此照应。结婴时妖丹须稳定，原丹的三六九转都能续接旧印。,The cores still echo. A stable beast core can hold a second soul when the infant forms.
+Cultiway.Ways.Already,心神已归，此后守关，不再分出第二份。,The share has returned. Future breakthroughs can still benefit.
 Cultiway.Ways.Whole,次婴分去本婴两成心神。遇袭可借原术还手，灵气妖力各付一份，妖丹也会损耗。,One fifth of the soul may answer an attack. It pays both reserves and costs core stability.
 Cultiway.Ways.Joined,两婴相合，只余守关之力。次婴不再单独应敌。,Reunited for ascension. No independent reply remains.
 Cultiway.Ways.Cracks,丹纹已变、裂损或不稳，分神暂歇。,The cores have changed or cracked. The second soul sleeps.

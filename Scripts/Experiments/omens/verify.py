@@ -48,12 +48,27 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    "ways_spirit": ("terrain","ink","save","qin_stage","ways","ways_foundation","ways_infant","ways_view"),
+    "ways_wallet": ("terrain","ink","save","qin_stage","ways","volumes"),
+    "ways_years": ("terrain","ink","save","qin_stage","ways","ways_village"),
+    "ways_four": ("terrain","ink","save","qin_stage","ways","ways_foundation"),
+    "ways_leaves": ("terrain","ink","save","qin_stage","ways","volumes"),
+    "ways_days": ("terrain","ink","save","qin_stage","ways","ways_village"),
+    "ways_soul": ("terrain","ink","save","qin_stage","ways","ways_foundation"),
+    "ways_life": ("terrain","ink","save","qin_stage","ways","ways_village"),
+    "ways_armed": ("terrain","ink","save","layers_field","ways","battle_ways"),
+    "ways_legacy": ("ink","save","ways"),
+    "ways_flight": ("terrain","ink","save","layers_field","ways","battle_ways"),
     "ways_guard": ("terrain","ink","save","layers_field","ways","battle_ways"),
+    "ways_custody": ("terrain","ink","save","qin_stage","ways","ranges"),
+    "ways_worlds": ("terrain","ink","save","layers_field","ways"),
+    "ways_threads": (),
+    "ways_pressure": ("terrain","ink","save","layers_field","ways"),
     "ways_plate": ("terrain","ink","save","layers_field","ways","battle_ways","ways_frames"),
     "ways_duel": ("terrain","ink","save","layers_field","ways","battle_ways","ways_frames"),
     "ways_line": ("terrain","ink","save","qin_stage","ways","volumes","ways_family"),
-    "ways_journal": ("terrain","ink","save","qin_stage","ways","volumes","ways_family"),
-    "ways_twins": ("terrain","ink","save","qin_stage","ways"),
+    "ways_journal": ("terrain","ink","save","qin_stage","ways","volumes","ways_family","ways_view"),
+    "ways_twins": ("terrain","ink","save","qin_stage","ways","ways_foundation","ways_infant"),
     "ways_winds": RISE,
     "ways_weave": ("terrain","ink","save","layers_field","ways","battle_ways"),
     "ways_books": ("terrain","ink","save","qin_stage","ways","volumes"),
@@ -245,7 +260,7 @@ CASES = {
     "practice_origin": ("terrain",),
     "practice_shares": ("save",),
     "practice_crossing": ("terrain","save"),
-    "practice_custody": ("terrain","save"),
+    "practice_custody": ("terrain","save","ranges"),
     "practice_payments": ("terrain",),
     "survival_rest": ("save",),
     "survival_batches": ("save",),
@@ -568,7 +583,7 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
         if key == 'layers_seed':
             shutil.copytree(result['folder'], output / 'layers_sample')
-        if key in ('ways_journal', 'ways_plate', 'ways_duel', 'layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_realms', 'arts_receipts', 'arts_idle', 'arts_pair', 'arts_album', 'arts_meet', 'arts_fair', 'arts_court'):
+        if key in ('ways_journal', 'ways_spirit', 'ways_four', 'ways_leaves', 'ways_days', 'ways_soul', 'ways_plate', 'ways_duel', 'layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_realms', 'arts_receipts', 'arts_idle', 'arts_pair', 'arts_album', 'arts_meet', 'arts_fair', 'arts_court'):
             shutil.copytree(result['dir'], output / key)
         if key == 'storm_start':
             shutil.copytree(result['input'], output / 'crowd')

@@ -34,10 +34,11 @@ internal sealed partial class RealmDisplayRenderSystem
                 marks.Count > 1 ? ProgressionService.GetRegistered(marks[1].SystemId) : null);
 
         /// <summary>先交主形和辨认身份的旁形，碎光最后随密度收束。</summary>
-        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign)
+        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign, out string shown)
         {
+            shown = null;
             if (!batch.Add(layer, Body, pose, Material, 3, false)) return false;
-            sign.Submit(batch,layer,pose);
+            if (sign.Submit(batch, layer, pose)) shown = sign.Source;
             if (echo) batch.Add(layer, Wisp, pose, PracticeArt.Summon.Ink, 3, true);
             if (Detail != null) batch.Add(layer, Detail, pose, Material, 3, true);
             return true;

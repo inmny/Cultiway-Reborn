@@ -1,0 +1,44 @@
+// 热区中 240 个真人同时占有两路。本人课业照结算，画面只保留近处预算内的主形、旁形和短暂反应。
+var crowd=new List<ActorExtend>();
+var centre=new Vector2(ground.x+.5f,ground.y+.5f);
+var inspect=inkBatch.GetType().GetProperty("Verify",F);
+int Queued()=>Scenes()[0L] is IList items?items.Count:0;
+for(int i=0;i<240;i++){
+ int x=i%16-8,y=i/16-7;
+ var a=Human(map.GetTile(ground.x+x,ground.y+y),0,"同参"+i);
+ a.E.RemoveComponent<Xian>();
+ Grant(a,1+i%4,1+i%3);
+ Way("Choose",a,i%2==0?(BaseCultisysAsset)Cultisyses.Magic:Cultisyses.Knight);
+ Way("SetPace",a,WayPace.Alternate);
+ Lay(a.Base,centre+new Vector2(x,y));crowd.Add(a);
+ Way("Practised",a,Cultisyses.Magic,1f,null,null);
+ Way("Practised",a,Cultisyses.Knight,1f,null,null);
+}
+FrameAt(centre,10);await Frames(10);
+var initial=Tracks().Count;
+inspect.SetValue(inkBatch,true);inspect.SetValue(batch,true);
+var history=new List<object>();
+int checkedInk=0,checkedCues=0;
+try{
+ foreach(var a in crowd){
+  Way("Practised",a,Cultisyses.Magic,1f,null,null);
+  Way("Practised",a,Cultisyses.Knight,1f,null,null);
+ }
+ for(int j=0;j<4;j++){
+  for(int n=0;n<6;n++){Step(.04);FrameAt(centre,10);await Frames();}
+  Check(Queued()==64&&Tracks().Count<=48&&Tracks().Count>0,"镜头限额 "+Queued()+" / "+Tracks().Count);
+  history.Add(new{pass=j,queued=Queued(),drawn=Count("LastSamples"),marks=Count("LastMarks"),tracked=Tracks().Count,body=Ink("LastMarks")});
+ }
+ checkedInk=Ink("Compared");checkedCues=Count("Compared");
+ Check(checkedInk>0&&checkedCues>0&&!(bool)Read(batch,"Mismatch")&&!(bool)Read(inkBatch,"Mismatch"),"笔画有串行差异");
+} finally{inspect.SetValue(inkBatch,false);inspect.SetValue(batch,false);}
+Check(crowd.All(p=>((WayLedger)Ledger(p)).Links.Single().Depth==2),"显示名额截断修为");
+var ids=crowd.Select(a=>a.Base.id).ToArray();
+var records=crowd.Select(a=>Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(a))).ToArray();
+var folder=await Save();Step(4);await Frames(5);
+Check(Queued()==0,"短时结果未退");
+await Load(folder);
+FrameAt(centre,10);await Frames(10);
+Check(ids.Select(num=>Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(map.units.get(num).GetExtend()))).SequenceEqual(records),"密集读档变更经历");
+Check(Queued()==0&&Count("LastMarks")==0&&Tracks().Count<=48,"读档重放");
+return new{population=crowd.Count,history,initial,restored=Tracks().Count,checkedInk,checkedCues,oldResults=Queued(),saved=records.Sum(x=>System.Text.Encoding.UTF8.GetByteCount(x))};

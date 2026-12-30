@@ -1,0 +1,40 @@
+// 同一人、同一位置、四种境界与余额固定。只改主修选择，额外三路由实修先后选出一印。
+Grant(e,4,4);
+var paths=new BaseCultisysAsset[]{Cultisyses.Xian,Cultisyses.Yao,Cultisyses.Magic,Cultisyses.Knight};
+foreach(var path in paths)Check(path.IsOwnedBy(e),"未修 "+path.id);
+for(int i=0;i<6;i++)foreach(var path in paths)Way("Practised",e,path,1f,null,null);
+var levels=paths.Select(p=>p.GetCurrentLevel(e)).ToArray();
+float[] Reserves()=>new[]{e.GetCultisys<Xian>().wakan,e.GetCultisys<Yao>().yao_power,e.GetCultisys<Magic>().spirit,e.GetCultisys<Knight>().vigor,who.getMana()};
+var had=Reserves();var spent=log.Studies.Sum(s=>s.Months);var notes=new List<object>();int n=0;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+System.IO.Directory.CreateDirectory(dir);
+try{
+ Show(true);viewSize=3.41f;Follow();await Frames(8);
+ for(int j=0;j<200;j++){Step(.125);Call(events,"AdvanceSigns");if(j%8==0)await Frames();}
+ who.setStatsDirty();who.updateStats();
+ e.GetCultisys<Xian>().wakan=who.stats[BaseStatses.MaxWakan.id];
+ e.GetCultisys<Yao>().yao_power=who.stats[BaseStatses.MaxYaoPower.id];
+ e.GetCultisys<Magic>().spirit=who.stats[BaseStatses.MaxSpirit.id];
+ e.GetCultisys<Knight>().vigor=who.stats[BaseStatses.MaxVigor.id];
+ who.setMana(who.getMaxMana());had=Reserves();
+ foreach(var path in paths){
+  var initial=Reserves();
+  Check((bool)Way("Choose",e,path),"定主");
+  Check(initial.SequenceEqual(Reserves()),"定主时余额有变");
+  var pair=Way("Match",e,path,null,false);
+  var aid=Read(pair,"Aid");
+  var source=(BaseCultisysAsset)Read(aid,"Path");
+  for(int i=0;i<70;i++){
+   Step(.05);Follow();await Frames();
+   Check(Tracks().Contains(id)&&(string)Read(Tracks()[id],"SystemId")==path.id,"人物与主路不符");
+   Screen.Capture(dir+"/"+(n++).ToString("D5")+".png");
+  }
+  Check(Reserves().SequenceEqual(had)&&levels.SequenceEqual(paths.Select(p=>p.GetCurrentLevel(e)))&&log.Studies.Sum(s=>s.Months)==spent,"调主路后变化 "+path.id+" "+string.Join("/",had)+" -> "+string.Join("/",Reserves())+" "+string.Join("/",levels)+"->"+string.Join("/",paths.Select(p=>p.GetCurrentLevel(e)))+" "+spent+"/"+log.Studies.Sum(s=>s.Months));
+  notes.Add(new{path=path.GetName(),rank=path.GetLevelName(path.GetCurrentLevel(e)),aid=source?.GetName(),marks=Ink("LastMarks")});
+ }
+ await Frames(4);
+}finally{Show(false);}
+var copy=await Save();await Load(copy);who=map.units.get(id);e=who.GetExtend();
+Check(levels.SequenceEqual(paths.Select(p=>p.GetCurrentLevel(e)))&&Cultisyses.GetDisplayCultisys(e)==paths[3],"四路回读失效");
+Way("Choose",e,null);
+return new{dir,levels,had,n,notes,steps=log.Links.Count,back=Cultisyses.GetDisplayCultisys(e).id};

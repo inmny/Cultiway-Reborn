@@ -113,7 +113,7 @@ internal static partial class WorldObjectSaveService
     private static readonly HashSet<Type> personal = new(typeof(CultivationSaveData).GetFields()
         .Select(f => Nullable.GetUnderlyingType(f.FieldType) ?? f.FieldType))
     {
-        typeof(ActorBinder), typeof(ArtifactLoadoutState), typeof(ElementRoot), typeof(ValuableTalent), typeof(PowerLevel), typeof(PermanentStats),
+        typeof(ActorBinder), typeof(ParallelPractice), typeof(ArtifactLoadoutState), typeof(ElementRoot), typeof(ValuableTalent), typeof(PowerLevel), typeof(PermanentStats),
         typeof(SkillExperience), typeof(SkillStudyState),
         typeof(FireballStudy), typeof(EmberStarSkills.Recovery), typeof(Qiyun), typeof(CoreFormationGrantRuntime), typeof(PreciseActorPosition)
     };

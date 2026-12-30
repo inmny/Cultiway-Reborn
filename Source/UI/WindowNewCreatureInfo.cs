@@ -52,7 +52,6 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     internal static void RefreshPortrait(Actor person)
     {
         if (_instance == null || person == null || _instance.actor != person || person.isRekt()) return;
-        _instance.portrait.Bind(person);
         if (ReadProfile != null) _instance.portrait.SetArtifacts(person, ReadProfile(person).Artifacts);
     }
 

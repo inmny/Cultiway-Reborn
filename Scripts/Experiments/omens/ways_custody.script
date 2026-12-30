@@ -1,0 +1,40 @@
+// 预置一名确实练过两路且带伤的居民，先入册，再过两年并保存。城册只保管本人记录。
+Grant(e,-1,2);Cultisyses.Xian.GrantToRealm(e,1);
+Way("Choose",e,Cultisyses.Knight);Way("SetPace",e,WayPace.Force);Way("Seek",e,Cultisyses.Magic);
+for(int turn=0;turn<40&&((WayLedger)Ledger(e)).Scars==0;turn++){
+ Way("Practised",e,Cultisyses.Knight,1f,null,null);
+ Way("Practised",e,Cultisyses.Xian,1f,null,null);
+}
+var before=(WayLedger)Ledger(e);
+Check(before.Scars>0 && before.Links.Count>0,"未留下道伤");
+string snapshot=Newtonsoft.Json.JsonConvert.SerializeObject(before);
+FrameAt(who.current_position,4);Step(.35);await Frames(7);
+Check(Tracks().Contains(id),"本人不在场");
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+who.finishScale();who.cancelAllBeh();who.stopMovement();who.stopForce();who.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var data=Roll("Local",city);var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",who.asset.id);Put(row,"Subspecies",who.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-who.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{e});
+Check((bool)Roll("ReturnResident",who,city,data,row,month),"入册被拒 "+cause);
+map.units.checkContainer();await Frames(4);
+Check(!Tracks().Contains(id),"入册仍留旁形");
+long townId=city.id;
+map.map_stats.world_time+=720*WorldCalendar.DaySeconds;
+var folder=await Save();await Load(folder);
+city=map.cities.get(townId);
+var back=Cultiway.Content.Autonomy.People.Activate(id);
+Check(back!=null&&back.id==id,"未能交还");
+var returned=back.GetExtend();
+var actual=(WayLedger)Ledger(returned);
+string restored=Newtonsoft.Json.JsonConvert.SerializeObject(actual);
+Check(actual!=before&&snapshot==restored&&Cultisyses.GetDisplayCultisys(returned)==Cultisyses.Knight,"离场代练或丢失进度 "+restored+" / "+snapshot);
+FrameAt(back.current_position,4);Step(.24);await Frames(6);
+Check(Tracks().Contains(id),"复员未显形");
+Way("Practised",returned,Cultisyses.Knight,14f,null,null);
+Check(actual.Scars==0&&before.Scars==1,"复员未能继续养脉或快照串写");
+var result=SplitPopulation(city,back,"cultivation.Ways.Stress");
+return new{id,days=720,savedBytes=System.Text.Encoding.UTF8.GetByteCount(snapshot),before.Scars,cleared=actual.Scars,
+ before.Main,before.Wish,before.Fractures,turns=actual.Links[0].Turns,split=result};

@@ -40,6 +40,7 @@ public class BehMagicMeditate : BehCityActor
             time = (magic.CurrLevel + 1)
                    * Randy.randomFloat(MagicSetting.MeditateSessionMinMonths, MagicSetting.MeditateSessionMaxMonths)
                    * TimeScales.DaysPerMonth;
+            if (Ways.Rotate(ae)) time = Mathf.Min(time, TimeScales.DaysPerMonth);
             time = Autonomy.DailyWork.Period(pObject).Limit(time);
         }
 

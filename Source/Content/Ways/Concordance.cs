@@ -130,6 +130,7 @@ internal readonly struct WayMatch(WayBond bond, WaySource lead, WaySource aid)
     /// <summary>印证记录、出手者的本领与调用的本领。</summary>
     internal readonly WayBond Bond = bond;
 
+    /// <summary>当前发起与实际供养的两个来源。</summary>
     internal readonly WaySource Lead = lead, Aid = aid;
 
     /// <summary>双方使用的真实资源，可落在同一份真元上。</summary>
@@ -225,13 +226,15 @@ internal static partial class Ways
     private static float GuardLimit(ActorExtend owner) => Math.Min(90, owner.Base.getMaxHealth() * .3f);
 
     /// <summary>不同门类只共享余力。伤势确实存在才回生；未用护劲保存在本人身上，不能叠到超过当前上限。</summary>
-    internal static void ReturnForce(ActorExtend owner, WayGift gift, float amount)
+    internal static bool ReturnForce(ActorExtend owner, WayGift gift, float amount)
     {
-        if (!(amount > 0)) return;
-        if (gift is WayGift.Mend or WayGift.Blood)
-            SpellOperations.Heal(owner.Base, amount);
-        else if (gift == WayGift.Guard && Read(owner) is { } book)
-            book.Ward = Math.Min(GuardLimit(owner), book.Ward + amount);
+        if (!(amount > 0)) return false;
+        if (gift is WayGift.Mend or WayGift.Blood) return SpellOperations.Heal(owner.Base, amount) > 0;
+        if (gift != WayGift.Guard || Read(owner) is not { } book) return false;
+        float gain = Math.Min(GuardLimit(owner), book.Ward + amount);
+        if (gain <= book.Ward) return false;
+        book.Ward = gain;
+        return true;
     }
 
     /// <summary>已交付的护劲每点只能实际抵挡一点，后续护盾只处理余伤。</summary>
@@ -244,30 +247,42 @@ internal static partial class Ways
     }
 
     /// <summary>百艺只在完工或回访真正有结果后尝试配合。仅见到工序、候火或准备中都不计。</summary>
-    internal static void Work(ActorExtend owner, string method, bool success)
+    internal static void Work(ActorExtend owner, string method, bool success) =>
+        Settle(owner, Match(owner, Cultisyses.Xian, method), method, success, false);
+
+    /// <summary>本人已经付过主路的出手费用。多段武技、格挡与离手物按原招第一次实触才可能借力收势。</summary>
+    internal static void FollowThrough(ActorExtend owner, BaseCultisysAsset path, string action)
     {
-        var match = Match(owner, Cultisyses.Xian, method);
-        if (match.Bond == null || match.Second == null || !match.Second.IsAvailable(owner)) return;
-        var amount = SkillCastPayment.Quote(owner, match.Second, 2);
-        if (match.Second.ReadAmount(owner) < amount) return;
-        if (success && match.Aid.Gift is WayGift.Blood or WayGift.Mend &&
-            owner.Base.getHealth() >= owner.Base.getMaxHealth()) return;
-        if (success && match.Aid.Gift == WayGift.Guard &&
-            Read(owner).Ward >= GuardLimit(owner)) return;
-        if (success && match.Aid.Gift is not (WayGift.Guard or WayGift.Blood or WayGift.Mend) &&
-            Read(owner).Stress <= 0) return;
-        match.Second.SpendAmount(owner, amount);
+        var pair = Match(owner, path);
+        if (pair.Bond != null && Settle(owner, pair, action, true, true))
+            ResultArt.Show(WaySign.Blend, owner.Base);
+    }
+
+    /// <summary>已经落到实处的回报才付第二笔。收势时可将余力护身，收工时可慢慢消解积郁。</summary>
+    private static bool Settle(ActorExtend owner, WayMatch match, string use, bool success, bool defend)
+    {
+        if (match.Bond == null || match.Second == null || !match.Second.IsAvailable(owner)) return false;
+        var gift = match.Aid.Gift;
+        bool heal = gift is WayGift.Blood or WayGift.Mend;
+        bool guard = !heal && (gift == WayGift.Guard || defend);
+        var ledger = Read(owner);
+        if (success && (heal ? owner.Base.getHealth() >= owner.Base.getMaxHealth() :
+                guard ? ledger.Ward >= GuardLimit(owner) : ledger.Stress <= 0)) return false;
+        using var payment =
+            SkillCastPayment.TryBegin(owner, new[] { match.Second }, SkillCastResourceRequirementMode.Single, 2);
+        if (payment == null || !payment.HasSpend) return false;
         if (success)
         {
-            if (match.Aid.Gift is WayGift.Guard or WayGift.Blood or WayGift.Mend)
-                ReturnForce(owner, match.Aid.Gift, 3 + match.Bond.Depth);
-            else
+            if (guard || heal)
             {
-                var ledger = Read(owner);
-                ledger.Stress = Math.Max(0, ledger.Stress - 2 * match.Bond.Depth);
+                if (!ReturnForce(owner, guard ? WayGift.Guard : gift, 3 + match.Bond.Depth)) return false;
             }
+            else ledger.Stress = Math.Max(0, ledger.Stress - 2 * match.Bond.Depth);
         }
 
-        Answer(owner, match.Bond, success, method);
+        payment.Commit();
+        Release(owner, match);
+        Answer(owner, match.Bond, success, use);
+        return true;
     }
 }

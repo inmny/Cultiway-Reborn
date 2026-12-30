@@ -7,6 +7,7 @@ internal static partial class ArtTiles
     /// <summary>同一块肩侧位置。剑穗、翼晶、盾尾、兽耳和袖摆各有自己的微小相位。</summary>
     private static InkReel Pendant(int span, Strip piece) => new(span, .063f, piece, piece);
 
+    /// <summary>穗子迟于佩件落下，首尾两拍连续。</summary>
     private static Strip Tassel(float x, float y, float phase) => new(1.42f,
         [
             new(0, x, y, angle: -.32f), new(.39f, x + .5f, y + .2f, angle: .18f), new(.87f, x, y - .16f, angle: .07f),

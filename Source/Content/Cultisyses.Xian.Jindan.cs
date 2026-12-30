@@ -185,9 +185,13 @@ public partial class Cultisyses
         var data = (JindanRefinementPayload)payload;
         ref Jindan jindan = ref actor.GetComponent<Jindan>();
         int previousStage = jindan.stage;
+        string previousSignature = jindan.formation.signature;
         jindan.stage++;
         jindan.strength *= data.StrengthMultiplier;
         data.FormationEvolved = CoreFormationComposer.EvolveJindan(ref jindan.formation, previousStage, jindan.stage);
+        // 只在原丹自身进化时沿袭印记。换丹、夺舍和读档均不在此处认领。
+        if (data.FormationEvolved && Ways.Read(actor)?.Twin is { } twin && twin.Seed == previousSignature)
+            twin.Seed = jindan.formation.signature;
         actor.MarkSemanticProfileDirty();
         CoreFormationEffectResolver.Synchronize(actor);
     }

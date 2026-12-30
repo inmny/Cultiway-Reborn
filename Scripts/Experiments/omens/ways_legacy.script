@@ -1,0 +1,21 @@
+// 只读旧版图层样本的独立副本。查全员，不假定其中任一人已经入道。
+const string path=@"__SAMPLE__";
+await Load(path);
+var actors=World.world.units.dict.Values.Where(a=>a.isAlive()).OrderBy(a=>a.id).ToArray();
+var paths=Cultiway.Core.Progression.ProgressionService.RegisteredCultisyses;
+string Ranks(ActorExtend p)=>string.Join(" ",paths.Where(x=>x.IsOwnedBy(p)).Select(x=>x.id+"@"+x.GetCurrentLevel(p)));
+string Describe(Actor a){
+ var p=a.GetExtend();
+ Check(Ledger(p)==null,"无端补发同修");
+ var ranks=Ranks(p);
+ var main=Cultisyses.GetDisplayCultisys(p);
+ Check((main==null)==(ranks=="")&&Ledger(p)==null,"查看改变实修 "+ranks);
+ return a.id+" "+(main?.id??"凡俗")+" "+ranks;
+}
+var ids=actors.Select(a=>a.id).ToArray();
+var prior=actors.Select(Describe).ToArray();
+int count=actors.Count(a=>Cultisyses.HasAnyCultisys(a.GetExtend()));
+var save=await Save();await Load(save);
+var after=ids.Select(key=>Describe(World.world.units.get(key))).ToArray();
+Check(prior.Length>0&&prior.SequenceEqual(after),"再读主路改变");
+return new{people=ids.Length,practitioners=count,details=prior.Take(24).ToArray(),skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count};

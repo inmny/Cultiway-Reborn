@@ -1,0 +1,45 @@
+// 预置四名长生的双路初学者。两人有求道者特质。实机走满三十六个本地年，中途存取，不增发训练量或设置岗位。
+foreach(int i in new[]{0,2}) map.units.get(entrants[i]).addTrait(Cultiway.Content.ActorTraits.Cultivator.id);
+var rows=new List<string>();var summary=new List<object>();int reloads=0;
+var outFile=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"long-"+Guid.NewGuid().ToString()+".tsv");
+ActorExtend Current(long person){
+ var unit=map.units.get(person);
+ return unit!=null&&unit.isAlive()?unit.GetExtend():null;
+}
+string Identity(long actor){
+ var member=Current(actor);
+ if(member==null)return "离场";
+ var record=(WayLedger)Ledger(member);
+ Check(record!=null&&(bool)Call(record,"Valid"),"经历损坏 "+actor);
+ return member.GetCultisys<Knight>().level+"/"+member.GetCultisys<Magic>().level+" "+Newtonsoft.Json.JsonConvert.SerializeObject(record);
+}
+int total=0,peak=0;
+try{
+ for(int year=1;year<=36;year++){
+  Config.setWorldSpeed("x40",false);
+  Config.paused=false;
+  await Game.WaitUntil(()=>AgeDays()>=year*360f,7200);
+  Config.paused=true;
+  var runner=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+  await Game.WaitUntil(()=>(bool)runner.GetProperty("IsAtCycleBoundary").GetValue(runner.GetProperty("Instance").GetValue(null)),3600);
+  var samples=entrants.Select(i=>Current(i)).Where(m=>m!=null).ToArray();
+  Check(samples.Length>0,"四人皆不在场");
+  var records=samples.Select(p=>(WayLedger)Ledger(p)).ToArray();
+  var retained=entrants.Select(i=>Identity(i)).ToArray();
+  int bytes=retained.Sum(z=>System.Text.Encoding.UTF8.GetByteCount(z));
+  int proof=records.Sum(w=>w.Links.Sum(b=>b.Worked));
+  int turns=records.Sum(w=>w.Links.Sum(b=>b.Turns));
+  int promotions=samples.Sum(a=>a.GetCultisys<Knight>().level+a.GetCultisys<Magic>().level);
+  int texts=records.Sum(w=>w.Links.Count(b=>b.Written!=null));
+  total+=samples.Length;peak=Math.Max(peak,bytes);
+  rows.Add(year+"\t"+(int)AgeDays()+"\t"+samples.Length+"\t"+promotions+"\t"+turns+"\t"+proof+"\t"+texts+"\t"+bytes);
+  System.IO.File.WriteAllLines(outFile,rows);
+  if(year%12==0){
+    string folder=await Save();await Load(folder);
+    var after=entrants.Select(i=>Identity(i)).ToArray();
+    Check(retained.SequenceEqual(after),"读回经历变化 "+year+" "+string.Join("/",retained)+" | "+string.Join("/",after));
+    reloads++;summary.Add(new{year,live=samples.Length,turns,proof,promotions,texts,bytes});
+  }
+ }
+ return new{total,peak,summary,reloads,rows};
+}finally{Config.paused=true;Config.setWorldSpeed("x1",false);}

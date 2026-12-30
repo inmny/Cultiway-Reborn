@@ -12,16 +12,32 @@ using T = Cultiway.Content.Visuals.PixelFx.ArtTiles;
 namespace Cultiway.Content;
 
 /// <summary>肩侧只佩一印。地图和卷中都先在本场取身份与供养，再交给共用笔画队列。</summary>
-internal readonly struct WaySign(InkPattern mark, Pigment ink, float unity, bool sleeping, bool broken, float height)
+internal readonly struct WaySign(
+    InkPattern mark,
+    Pigment ink,
+    float unity,
+    bool sleeping,
+    bool broken,
+    float height,
+    string source)
 {
+    /// <summary>实际显出旁形的体系，只有成功入画后才会收起重复的境界标识。</summary>
+    internal readonly string Source = source;
+
+    /// <summary>只读取已冻结分件的画笔。</summary>
     private readonly InkPattern shape = mark;
+
     private readonly Pigment color = ink;
+
+    /// <summary>合流程度与当前分件尺度。</summary>
     private readonly float join = unity, size = height;
+
     private readonly bool still = sleeping, fray = broken;
 
     /// <summary>只缓存有限的原画和不变的画笔，画笔不查人物、时钟、字典或相机。</summary>
     private static readonly Dictionary<InkReel, InkPattern> pins = new();
 
+    /// <summary>查本人所修、当下有效的依托和形体，交付后不再引用人物。</summary>
     internal static WaySign Read(ActorExtend owner, BaseCultisysAsset main, BaseCultisysAsset other)
     {
         var ledger = Ways.Read(owner);
@@ -61,14 +77,14 @@ internal readonly struct WaySign(InkPattern mark, Pigment ink, float unity, bool
             art = T.BeastWick;
             material = Pigment.Bronze;
         }
-        else if (PracticeArt.ByMethod((aid.Volume ?? owner.GetMainCultibook())?.CultivateMethodId) is { } hand)
+        else if (PracticeArt.ByMethod(aid.Volume?.CultivateMethodId ?? CultivateMethods.Active(owner)?.id) is { } hand)
         {
             art = hand.Tool;
             material = hand.Ink;
         }
         else
         {
-            (art, material) = aid.Line switch
+            (art, material) = (aid.Volume == null ? ImmortalPractice.Select(owner) : aid.Line) switch
             {
                 PracticeLine.Strings => (T.Zither, Pigment.Spirit),
                 PracticeLine.Stones => (T.Board, Pigment.Glass),
@@ -94,7 +110,7 @@ internal readonly struct WaySign(InkPattern mark, Pigment ink, float unity, bool
             pins.Add(art, brush);
         }
 
-        return new WaySign(brush, material, tier * .25f, sleep, damaged, scale);
+        return new WaySign(brush, material, tier * .25f, sleep, damaged, scale, aid.Path.id);
     }
 
     /// <summary>识海安定后由肩侧收到掌边，运动的余势、受创退让、破境上举随主形同拍。失去供养时垂落。</summary>
@@ -195,6 +211,7 @@ internal readonly struct WaySign(InkPattern mark, Pigment ink, float unity, bool
         }
     }
 
+    /// <summary>两道气劲向两边退开，中途折断。</summary>
     private static void Sunder(InkLines l, in InkPose p, in Pigment ink)
     {
         float t = p.Phase;
@@ -212,6 +229,7 @@ internal readonly struct WaySign(InkPattern mark, Pigment ink, float unity, bool
         }
     }
 
+    /// <summary>沿分出的弧线托起小婴，结束后交回常驻位置。</summary>
     private static void Birth(InkLines l, in InkPose p, in Pigment ink)
     {
         Knot(l, p, ink);
