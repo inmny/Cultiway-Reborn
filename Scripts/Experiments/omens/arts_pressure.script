@@ -1,0 +1,47 @@
+// 同一个入口挤入二百四十人。每一次只提交已登记画稿，不转移物品或写回工钱。
+var people=new List<Actor>();
+var center=new Vector2(ground.x+.5f,ground.y+.5f);
+var hands=cues.GetFields(F).Where(x=>x.FieldType.Name=="Hand").Select(f=>f.GetValue(null)).ToArray();
+int waiting()=>Scenes()[0L] is IList queue?queue.Count:0;
+int authority=0;
+for(int i=0;i<240;i++){
+ int x=i%12-6,y=i/12%5-2;
+ var a=Human(map.GetTile(ground.x+x,ground.y+y),4,"赴会同道").Base;
+ a.addTrait(tags[i%tags.Length]);Lay(a,center+new Vector2(x,y));
+ people.Add(a);
+}
+FrameAt(center,10);await Frames(9);
+var initial=Tracks().Count;
+int handsOn=0;
+var history=new List<object>();
+var verify=inkBatch.GetType().GetProperty("Verify",F);
+verify.SetValue(inkBatch,true);verify.SetValue(batch,true);
+try{
+ for(int pass=0;pass<4;pass++){
+  for(int i=0;i<people.Count;i++){
+   var target=people[i];
+   var source=people[(i+1)%people.Count];
+   var kind=new[]{"Teach","Lost","Handover","Trust"}[(pass+i)%4];
+   var action=Read(hands[i%hands.Length],kind);
+   var args=new object[]{action,target,kind=="Lost"?null:source,null};
+   show.Invoke(null,args);int size=waiting();
+   show.Invoke(null,args);
+   Check(waiting()==size,"同一回执重复加入");
+  }
+  Check(waiting()==64,"世界名额未受限 "+waiting());
+  for(int k=0;k<4;k++){Step(.075);FrameAt(center,10);await Frames();}
+  int drawn=Count("LastSamples");
+  Check(drawn>0&&drawn<64&&Tracks().Count<=48&&Tracks().Count>0,"局部限额未生效 "+drawn);
+  history.Add(new{queued=waiting(),drawn,marks=Count("LastMarks"),tracked=Tracks().Count});
+ }
+ authority=Ink("Compared");handsOn=Count("Compared");
+ Check(authority>0&&handsOn>0&&!(bool)Read(batch,"Mismatch")&&!(bool)Read(inkBatch,"Mismatch"),"工作池与串行不一致");
+}finally{verify.SetValue(inkBatch,false);verify.SetValue(batch,false);}
+var ids=people.Select(a=>a.id).ToArray();
+var folder=await Save();
+Step(4);await Frames(6);
+Check(waiting()==0&&Tracks().Count==initial,"到期未退场");
+await Load(folder);FrameAt(center,10);await Frames(10);
+Check(ids.All(i=>map.units.get(i)!=null)&&Tracks().Count>0&&Tracks().Count<=48,"读档丢人");
+Check(waiting()==0&&Count("LastMarks")==0,"读档补播旧回执");
+return new{population=people.Count,history,initial,restored=Tracks().Count,authority,handsOn,oldResults=waiting()};

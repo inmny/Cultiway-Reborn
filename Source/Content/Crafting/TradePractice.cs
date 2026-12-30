@@ -170,7 +170,11 @@ internal sealed class TradePractice(string facility, string first, string finish
             x.TryGetComponent(out MaterialLot lot) && lot.Batch == shop.Batch);
         if (item.IsNull)
         {
-            if (commit) Close(page, shop, client, stopped ? "Late" : revoked ? "Away" : "Lost");
+            if (commit)
+            {
+                Close(page, shop, client, stopped ? "Late" : revoked ? "Away" : "Lost");
+                ResultArt.Show(cue.Lost, worker.Base);
+            }
             return true;
         }
         bool last = shop.Step == 1;
@@ -196,7 +200,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         if (!accepted)
         {
             Close(page, shop, client, "Rejected");
-            ResultArt.Show(PracticeArt.Returned, worker.Base);
+            ResultArt.Show(cue.Lost, worker.Base);
             return true;
         }
         // 材料工坊已将原件替换为实际成品。验收一段当场结一段，未做部分不提前收钱。
@@ -260,7 +264,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         ArtCourse.Read(pupil, course.Key).House = shop;
         page.House = null;
         ActorChronicle.Add(pupil.Base, "TradeHeir", owner.Base.getName(), rank: shop.Generation, person: owner.Base);
-        ResultArt.Show(PracticeArt.TransferShop, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Handover, pupil.Base, owner.Base);
         return true;
     }
 

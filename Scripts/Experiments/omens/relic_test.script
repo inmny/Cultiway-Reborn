@@ -27,6 +27,7 @@ for(int k=0;k<4;k++){
   Check(!PassTo(p),"本命不得传");ArtifactControlRules.SetLifeBound(sword,p.Base.id,false);
  }
  Check(PassTo(p)&&!PassTo(p)&&ToolOf(p).IsNull&&InfoOf(pupil).Origin==origin,"交接 "+k+" 附近 "+string.Join("，",Finder.getUnitsFromChunk(p.Base.current_tile,1,5).Select(n=>n.id))+" 应见 "+pupil.Base.id);
+ Check(HasResult(pupil.Base,new[]{"器修","符修","阵修","傀儡师"}[k]+"交托",p.Base),"未见原件交托 "+k);
  if(k>1){Check(Perform(pupil),"重开 "+k);Check(InfoOf(pupil).Uses==1,"重开误记使用");Charge(pupil);}
  else Check(Perform(pupil),"使用 "+k);
  Check(InfoOf(pupil).Uses==2,"接手 "+k);

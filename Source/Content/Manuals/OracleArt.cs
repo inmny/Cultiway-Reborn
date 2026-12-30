@@ -96,6 +96,7 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
                 if (commit)
                 {
                     Cancel(owner, sign);
+                    ResultArt.Show(PracticeArt.ByMethod(sign.Method)?.Lost, owner.Base);
                     page.Next = page.Days + 6;
                 }
                 return true;
@@ -150,7 +151,8 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
         page.Next = page.Days + Math.Max(6, 18 - 2 * sign.Rank);
         if (page.Completed == 1 || !correct && page.Completed - page.Reviewed == 1)
             ActorChronicle.Add(owner.Base, correct ? "OracleTrue" : "OracleFalse", sign.Method.Localize());
-        ResultArt.Show(correct ? PracticeArt.Fulfilled : PracticeArt.Disproved, owner.Base);
+        var hand = PracticeArt.ByMethod(sign.Method);
+        ResultArt.Show(correct ? hand?.Proven : hand?.Lost, owner.Base);
     }
 
     /// <summary>取心神、体况与本人当下的运势估计下一次试关，不索取命数样本。</summary>
@@ -290,7 +292,7 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
         target.Shelter = sign.Shelter;
         target.ShelterUntil = sign.ShelterUntil;
         sign.Shelter = 0;
-        ResultArt.Show(course.Gesture.Pass, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Trust, pupil.Base, owner.Base);
         return true;
     }
 

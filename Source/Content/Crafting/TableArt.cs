@@ -243,6 +243,7 @@ internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue)
             ActorChronicle.Add(owner.Base, "FoodLost", item.Name.value, rank: dish.Left);
             item.DeleteEntity();
             page.Missed++;
+            ResultArt.Show(cue.Lost, owner.Base);
             return true;
         }
         if (previous == 0 && today < dish.Next || !early && !dish.Open && today - dish.Made < recipe.Maturity) return false;

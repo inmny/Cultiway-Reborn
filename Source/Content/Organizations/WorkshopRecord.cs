@@ -197,6 +197,7 @@ internal sealed partial class Registry
             pupil.Teacher = maker.id;
             pupil.Copied = hand.Copied;
             record.Disciple = aide.id;
+            ResultArt.Show(PracticeArt.ByMethod(floor.Method)?.Handover, aide, maker);
             Log(group, null, aide.getName() + " 随炉得传，受印于" + maker.getName());
         }
         if (aide != null && Memory(aide, floor.Method)?.Seal == hand.Seal && group.Members.ContainsKey(aide.id))
@@ -211,6 +212,8 @@ internal sealed partial class Registry
         copy.Teacher = maker.id;
         copy.Copied = !maker.hasTrait(ActorTraits.Publisher.id);
         if (copy.Copied) record.Copies++;
+        var art = PracticeArt.ByMethod(floor.Method);
+        ResultArt.Show(copy.Copied ? art?.Copy : art?.Teach, observer.Base, maker);
         Log(group, null, observer.Base.getName() + (copy.Copied ? " 旁窥炉诀，只得半法" : " 听公开讲诀，学得真传"));
     }
 
@@ -250,7 +253,7 @@ internal sealed partial class Registry
         record.Remember(keeper.id);
         record.Recoveries++;
         record.Lost = false;
-        ResultArt.Show(PracticeArt.TeachWay, keeper);
+        ResultArt.Show(PracticeArt.ByMethod(floor.Method)?.Proven, keeper);
         Log(group, null, site.Last = keeper.getName() + " 据旧作逆参，断脉重续");
     }
 

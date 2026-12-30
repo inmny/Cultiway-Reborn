@@ -28,6 +28,7 @@ var tree=Alive(root);
 Check(!(bool)horticulture.GetMethod("Collect",F).Invoke(null,new object[]{gardener.Base,tree,false}),"当季重收");
 tree.dieAndDestroy(AttackType.None);
 Charge(gardener);Check(Perform(gardener)&&Diary(gardener,false).Care.Root==child,"失株未能续种");
+Check(HasResult(gardener.Base,"灵植师应验"),"原株失去后未见续种道印");
 hare.setHealth(hare.getMaxHealth()-30);int hurt=hare.getHealth();
 Charge(e);Check(Perform(e)&&hare.getHealth()>hurt,"未能护兽");
 int healed=hare.getHealth()-hurt;

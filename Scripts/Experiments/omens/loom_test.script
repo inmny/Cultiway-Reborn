@@ -24,6 +24,7 @@ Check(fed>0&&Diary(host,0).Benefit>0,"实收营养 "+fed+" needs="+cook.needsFoo
 Step(13*WorldCalendar.DaySeconds);
 float oldHp=cook.getHealth();
 Check(Taste(host)&&Product(host).IsNull&&cook.getHealth()==oldHp&&Diary(host,0).Missed==1,"腐败膳仍生效");
+Check(HasResult(host.Base,"灵厨失手"),"失效膳食未裂印");
 var silk=Product(weaver);
 float guard=Cloth(weaver).Guard;
 Check(weaver.UnequipArtifact(silk,true),"无法卸衣");

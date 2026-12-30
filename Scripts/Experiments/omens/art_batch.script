@@ -18,6 +18,7 @@ Check(Act(e)&&!Act(e,false),"未按工时");
 raw.AddTag<TagOccupied>();GiveTime(e,50);
 float initial=e.GetCultisys<Xian>().wakan;
 Check(!Act(e)&&!raw.IsNull&&Pills(e)==0&&initial==e.GetCultisys<Xian>().wakan,"被占仍成丹");
+Check(HasResult(who,"丹修失手"),"候火落空未见本门裂印");
 raw.RemoveTag<TagOccupied>();GiveTime(e);
 Check(Act(e)&&Act(doctor),"未再候火或未诊");
 var preparing=await Save();await Load(preparing);Refresh();await Frames(12);
@@ -47,6 +48,7 @@ var report=new{preparing,half,done,inputBatch,hp,immediate,healed,extra,final=si
 await Load(preparing);Refresh();await Frames(12);
 GiveTime(doctor,20);
 Check(!Act(doctor)&&Study(doctor,false).Missed==1&&Study(doctor,false).Target==0&&Chart(sick)==null,"长期缺药仍记为接诊");
+Check(HasResult(doctor.Base,"医修失手"),"未诊落空未裂印");
 GiveTime(doctor,45);
 Check(!Act(doctor,false)&&Study(doctor,false).Completed==0,"缺药重复接诊");
 return report;

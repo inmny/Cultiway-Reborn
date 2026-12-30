@@ -49,6 +49,10 @@ RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
     "arts_show": ("ink","save","layers_field","arts_roles"),
+    "arts_realms": ("ink","save","layers_field","arts_roles"),
+    "arts_pressure": ("terrain","ink","save","layers_field","arts_roles"),
+    "arts_receipts": TRADE,
+    "arts_lesson": ARTS_TOWN,
     "arts_crowd": ("terrain","ink","layers_field","arts_roles"),
     "arts_threads": (),
     "arts_rooms": ("terrain","ink","layers_field","arts_roles"),
@@ -551,7 +555,7 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
         if key == 'layers_seed':
             shutil.copytree(result['folder'], output / 'layers_sample')
-        if key in ('layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_idle', 'arts_pair', 'arts_album', 'arts_meet', 'arts_fair', 'arts_court'):
+        if key in ('layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_realms', 'arts_receipts', 'arts_idle', 'arts_pair', 'arts_album', 'arts_meet', 'arts_fair', 'arts_court'):
             shutil.copytree(result['dir'], output / key)
         if key == 'storm_start':
             shutil.copytree(result['input'], output / 'crowd')

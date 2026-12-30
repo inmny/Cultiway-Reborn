@@ -117,6 +117,8 @@
 | --- | --- |
 | 本命物、辅件、五境与工序 | [工课画稿](../../Source/Content/Visuals/PracticeArt.Work.cs)的每一行登记一个行当。由[工课](../../Source/Content/CultivateMethods.cs)持有。两门同源修法可以用不同的画稿。地图和人物志从[常驻组合](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.Looks.cs)取同一套部件 |
 | 手绘随身物 | 二十四门统一用[分件动画](../../Source/Content/Visuals/PixelFx/InkReel.cs)。[色板](../../Source/Content/Visuals/PixelFx/ArtTiles.cs)从上往下读像素行，空点透明。引用其他原画的组合在[部件登记](../../Source/Content/Visuals/PixelFx/ArtTiles.Catalog.cs)中最后组装。配件与活动主体均能放进工序 |
+| 十九门道印 | 在[道印画稿](../../Source/Content/Visuals/PixelFx/ArtTiles.Realms.cs)登记印记和化神背景，在工课表与本命物配对。[五境演化](../../Source/Content/Visuals/PixelFx/ArtSeal.cs)按同一行取图。炼气掌边显印，筑基本命物显形，金丹三印绕丹，元婴托印，化神月轮映印。七种动态背景按意象共用，行艺时淡出 |
+| 授法、交物与失手 | 师承和论道读取所授功法，书卷落到受者身旁。器物交原件，照料和庇护移交印记。工坊交印与旁学分别落全印和半印。应验时聚印，确认失手才裂印。候火、缺料等待和未到回访日都不算失败。画面不授予实绩、不复制原件 |
 | 找到画稿 | [炉与符](../../Source/Content/Visuals/PixelFx/ArtTiles.Incense.cs)、[灵枝与狐](../../Source/Content/Visuals/PixelFx/ArtTiles.Grove.cs)、[画卷与星宿](../../Source/Content/Visuals/PixelFx/ArtTiles.Heavens.cs)、[医药和饮食](../../Source/Content/Visuals/PixelFx/ArtTiles.Vessels.cs)、[工艺、阵法与育蜂](../../Source/Content/Visuals/PixelFx/ArtTiles.Tools.cs)、[天机、文艺与行脚](../../Source/Content/Visuals/PixelFx/ArtTiles.Studies.cs)和[小配件](../../Source/Content/Visuals/PixelFx/ArtTiles.Fittings.cs) |
 | 挂点与交接 | 把随身画稿和行艺主体装进同一份 `InkReel`。用 `Pin` 挂静物，用 `Cycle` 轮换姿态，用 `Bind` 组织遮挡顺序。`Strip` 的首个落点从第 0 秒开始，末点留在周期内，最后一段自动回到起点。位置、角度和透明度渐变，翻面和前后层在落点切换。行艺时随身物退场，正式工序取用同一套部件 |
 | 时钟与精度 | 背景人物不分配动画状态。镜头内的分件读取本界时间与人物动作，低精度先省略烟、花瓣和飞鸟。主图夜幕读取原版时代标记，洞天不套主图夜幕。小件只保存原画与动作落点，远处不分配额外视角。画稿不持有人物或世界，不写入存档 |

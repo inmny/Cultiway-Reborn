@@ -15,6 +15,7 @@ var until=SignOf(e).ShelterUntil;
 Check(!Hand(e,false),"强送星衣");
 pupil.Base.addTrait(willing);
 Check(Hand(e,false)&&SignOf(pupil)==null&&Hand(e)&&!Hand(e,false),"未能交接或重复转赠");
+Check(HasResult(pupil.Base,"观星托付",who),"未见余护交托");
 var folder=await Save();await Load(folder);
 who=map.units.get(id);e=who.GetExtend();pupil=map.units.get(pupilId).GetExtend();
 var ward=SignOf(pupil);

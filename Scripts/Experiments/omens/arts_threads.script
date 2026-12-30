@@ -7,10 +7,10 @@ var cues=T("PracticeArt").GetFields(F).Where(field=>ReadCue(field)).Select(field
 bool ReadCue(FieldInfo field)=>T("ResultArt").GetNestedType("Cue",F).IsAssignableFrom(field.FieldType);
 var hands=cues.Where(o=>o.GetType().Name=="Hand").ToArray();
 Check(hands.Length==19,"行当登记数 "+hands.Length);
-foreach(var h in hands)foreach(string name in new[]{"Use","Study","Repair"})cues.Add(Read(h,name));
+foreach(var h in hands)foreach(string name in new[]{"Use","Study","Repair","Pass","Teach","Handover","Trust","Copy","Lost","Proven"})cues.Add(Read(h,name));
 var curves=new List<(Delegate fn,object ink)>();
 foreach(var x in cues){
- foreach(string name in new[]{"Shape","Sign","Aspect"}){
+ foreach(string name in new[]{"Shape","Seed","Sign","Core","Soul","Aspect"}){
   if(Read(x,name) is Delegate fn)curves.Add((fn,Read(x,"Ink")));
  }
 }

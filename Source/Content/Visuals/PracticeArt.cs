@@ -30,11 +30,8 @@ internal static partial class PracticeArt
 
     internal static readonly Cue
         Protected = new("器物护主",1.16f,Pale,Stack(Orbitals(T.Seal,3,.53f,.65f,2,1.81f,.56f,.39f),Wisps(0,.14f,.8f))),
-        TransferShop = new("传印交坊",1.67f,Sun,Exchange(T.Stamp,.71f,.82f),Breath),
         Contract = new("落契",1.55f,Paper,Stack(Rest(T.Paper,1.53f),Move(T.Stamp,.62f,.66f,2.19f,.33f,1.15f,.18f,.94f))),
         Receipt = new("交金",1.5f,Sun,Exchange(T.Coin,.51f)),
-        Fulfilled = new("应验",1.45f,Sun,Stack(Rest(T.Coin,.91f),Orbitals(T.Drop,6,.18f,1.27f,2,.49f))),
-        Disproved = new("失算",1.36f,Night,Stack(Move(T.Coin,.62f,0,1.57f,-.81f,.78f,turn:4),Severance)),
         Pledge = new("借命",1.72f,Cinnabar,Stack(Exchange(T.Fire,.45f),Rest(T.Coin,.73f,.14f,1.39f))),
         ReturnLife = new("灯续",1.95f,Sun,Stack(Orbitals(T.Fire,7,.34f,1.56f,3,.22f),Rest(T.Fire,.72f,0,1.27f,.55f))),
         YieldFruit = new("分果",1.3f,Sun,Exchange(T.Fruit,.65f)),

@@ -116,13 +116,21 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
             !OpportunityWorld.Station(owner.Base, out var land, out _)) return false;
         if (note.Target > 0 && note.Space != land.Id)
         {
-            if (commit && note.Days - note.Due >= 30) { note.Missed++; note.Clear(); }
+            if (commit && note.Days - note.Due >= 30)
+            {
+                note.Missed++;
+                note.Clear();
+                ResultArt.Show(gesture.Lost, owner.Base);
+            }
             return false;
         }
         int rank = owner.GetCultisys<Xian>().CurrLevel;
         if (!commit) return work(owner, note, rank, false);
         note.Next = note.Days + (rank >= 1 ? 1 : 2);
+        // 真正记为落空的工序才会裂印。只读预览、等料、候火、无钱等可继续的等待不算失手。
+        int misses = note.Missed;
         bool acted = work(owner, note, rank, true);
+        if (!acted && note.Missed > misses) ResultArt.Show(gesture.Lost, owner.Base);
         if (note.Target > 0) note.Space = land.Id;
         else if (!acted) note.Next = Math.Max(note.Next, note.Days + 6);
         return acted;

@@ -26,6 +26,7 @@ try{
  for(int i=0;i<241;i++){
   if(i==20||i==66)Next();
   if(i==40||i==94){PlaceAt(copyist.Base,Here(-6,0));ReviewShop(7);}
+  if(i==94)Check(HasResult(apprentice,"淬矿交印",maker)&&HasResult(copyist.Base,"淬矿旁学",maker),"亲传与旁学画稿不符");
   if(i==130){
    Check(HeldLot().MakerSeal==stamp&&marks(apprentice.GetExtend())==1&&Diary(copyist,0)?.Craft?.Copied==true,
     "传印失实 "+Evidence()+" "+Details(copyist,0));
@@ -38,6 +39,7 @@ try{
    Fresh(trader.Base,Here(-5,0));ReviewShop(7);
    Check(TotalOf("Recoveries")==1,"原件未续诀 "+Evidence());
    holder=marks(student)==1?student.Base.id:helper.Base.id;
+   Check(HasResult(map.units.get(holder),"淬矿应验"),"重参未现道印");
   }
   Step(.002);FrameAt(aim,viewSize);await Frames();
   RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));

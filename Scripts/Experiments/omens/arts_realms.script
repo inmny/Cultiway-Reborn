@@ -1,0 +1,63 @@
+// 同一门五人同框。只预置兴趣、境界和站位，常驻走真实取景，不触发进阶或产物。
+const string folder=@"__SAMPLE__";
+await Load(folder);
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+for(int x=-13;x<=13;x++)for(int y=-6;y<=6;y++){
+ var tile=map.GetTile(view[0]+x,view[1]+y);if(tile.hasBuilding())tile.building.removeBuildingFinal();
+}
+map.buildings.checkContainer();
+var actors=new Actor[5];
+for(int i=0;i<actors.Length;i++)actors[i]=i<2?map.units.get(view[2+i]):map.units.createNewUnit("human",map.GetTile(view[0],view[1]),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()).Where(c=>c.enabled).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"realms-"+Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(dir);
+var aim=at+Vector2.up*1.37f;
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,6.75f);}
+var roster=new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,23};
+var names=new List<string>();
+const int length=60;
+try{
+ foreach(var v in panels)v.enabled=false;
+ foreach(var cloud in clouds)cloud.enabled=false;
+ Camera.onPreCull+=Focus;Focus(camera);
+ Config.paused=true;await Frames(8);
+ for(int j=0;j<actors.Length;j++){
+  var actor=actors[j];Lay(actor,at+Vector2.right*((j-2)*4.67f));
+  var person=actor.GetExtend();
+  if(!person.HasCultisys<Xian>())person.NewCultisys(Cultisyses.Xian);
+  person.GetCultisys<Xian>().level=j;
+  actor.setStatsDirty();actor.updateStats();actor.finishScale();
+ }
+ Step(60-map.getCurWorldTime());await Frames(8);
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int group=0;group<roster.Length;group++){
+  int k=roster[group];
+  foreach(var a in actors){
+   foreach(var tag in tags)if(a.hasTrait(tag))a.removeTrait(tag);
+   a.addTrait(tags[k]);
+  }
+  Step(4);await Frames(4);
+  string name=(string)Read(Tracks()[actors[1].id],"School");
+  Check(!names.Contains(name),"同一行当重复 "+name);
+  names.Add(name);
+  for(int i=0;i<length;i++){
+   Step(.05);await Frames();Focus(camera);
+   int n=group*length+i;
+   for(int j=0;j<actors.Length;j++){
+    var track=Tracks()[actors[j].id];
+    Check(track!=null&&(int)Read(track,"Level")==j&&(string)Read(track,"School")==name,"身份或境界改变 "+n+" "+j);
+   }
+   Check(Ink("LastMarks")>0,"空画稿");
+   RecordFrame(System.IO.Path.Combine(dir,n.ToString("D4")+".png"));
+   log.WriteLine($"{n}\t{map.getCurWorldTime():F2}\t{name}\t{Ink("LastMarks")}\t{Tracks().Count}");
+  }
+ }
+}finally{
+ Camera.onPreCull-=Focus;
+ foreach(var v in panels)if(v)v.enabled=true;
+ foreach(var cloud in clouds)if(cloud)cloud.enabled=true;
+ Config.ui_main_hidden=false;
+}
+return new{dir,names,frames=length*roster.Length};

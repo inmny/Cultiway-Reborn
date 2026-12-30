@@ -777,6 +777,10 @@ python3 "$runner" arts_meet "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_album "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_fair "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_court "$out" --sample "$out/layers_sample"
+python3 "$runner" arts_realms "$out" --sample "$out/layers_sample"
+python3 "$runner" arts_receipts "$out"
+python3 "$runner" arts_lesson "$out"
+python3 "$runner" arts_pressure "$out"
 python3 "$runner" arts_rooms "$out"
 python3 "$runner" arts_threads "$out"
 python3 "$runner" arts_crowd "$out"
@@ -788,6 +792,9 @@ python3 "$runner" relic_transfer "$out"
 
 - [八组同机位](omens/arts_show.script)每组三人，按[工课表](omens/arts_roles.inc)走兴趣选课。每组 72 帧，每秒 20 帧，第 18 帧提交结果画稿。用 `arts_idle` 可在原机位全程只看随身物。只演示外观，不发放物品。对比前后两份 `story.tsv` 的时钟和三个脚点。
 - 六门近景 `arts_pair` 沿用同一对人物，各组前六秒不施法，第 120 帧行艺，三组各 180 帧。其余十八门用 `arts_album`，九组各 160 帧，每组前五秒看常驻，第 100 帧行艺。跨版本比较时按时钟、两人的脚点和修法逐帧核对。[临水集会](omens/arts_meet.script)固定相机半高十格，预置十二名同道和六名路人。`arts_fair` 放置十八门各一人和六名路人，脚本给出目的地和行艺时点，实际走路由游戏处理。`arts_court` 复用集会布景和缩放，固定脚点逐帧推进游戏时钟看常驻。帧率用记录中的游戏时钟换算。
+- [十九门五境](omens/arts_realms.script)同机位并排五人，预置兴趣和境界，每门三秒共 1140 帧。用于看常驻外观，未演示自然晋升。
+- [验收与传印](omens/arts_receipts.script)从同一存档改变赤晶浊度，推进工时，核对退件、工钱和持印代数。[丹医授业](omens/arts_lesson.script)检查师徒来路、二代身份和读档，授法不能平添丹药或完工次数。
+- [密集交接](omens/arts_pressure.script)让 240 人站在 60 处，连续四轮提交授业、失手、交印与托付画稿。核对重复提交、每界和局部限额、串并行一致、到期和读档退场。仅压测画面，未给这批人结算交易。另用 `art_custody`、`trade_custody` 检查百万和一亿人口名册的分批处理与实人恢复。
 - [洞天交替](omens/arts_rooms.script)两座洞天各入十二人，入口同格只保留一个完整随身物，当前人物离场后再看下一人。切回主图检查残留。
 - [逐笔核对](omens/arts_threads.script)在 1、4、8 个工作线程上用相同相位倒序生成主形、实作和部件。手绘画稿另查各相位的笔画、显隐和变化，低精度另查主体是否保留。[同屏试验](omens/arts_crowd.script)在实际游戏镜头切近、切远、切回，核对常驻人数和工作池的逐笔结果。
 - [洞天诊疗](omens/art_worlds.script)检查人物和画稿随焦点进出、停钟和读档。[入册候火](omens/art_custody.script)核对名册里不代工、原批回到原人，真实人物数量和画面不随统计名册膨胀。

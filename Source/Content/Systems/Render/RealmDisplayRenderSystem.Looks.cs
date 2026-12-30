@@ -43,16 +43,17 @@ internal sealed partial class RealmDisplayRenderSystem
             internal readonly Look[] Ranks;
 
             internal Lineage(string name, Pigment ink, InkPattern sign, InkPattern detail, InkPattern aspect,
-                InkPattern seed = null, Pigment? core = null, Pigment? soul = null)
+                InkPattern seed = null, Pigment? core = null, Pigment? soul = null,
+                InkPattern wheel = null, InkPattern infant = null, bool halo = true)
             {
                 Name = name;
                 Ranks = new Look[]
                 {
                     new(ink, seed ?? Fit(sign, .68f), Drift),
                     new(ink, sign, detail),
-                    new(core ?? ink, Stack(SunWheel, Fit(sign, .85f)), detail),
-                    new(soul ?? ink, Stack(Incarnation, Fit(sign, .88f)), detail),
-                    new(ink, Stack(Aureole, aspect, Fit(sign, .94f)), detail)
+                    new(core ?? ink, Stack(wheel ?? SunWheel, Fit(sign, .85f)), detail),
+                    new(soul ?? ink, Stack(infant ?? Incarnation, Fit(sign, .88f)), detail),
+                    new(ink, halo ? Stack(Aureole, aspect, Fit(sign, .94f)) : Stack(aspect, Fit(sign, .94f)), detail)
                 };
             }
         }
@@ -76,7 +77,8 @@ internal sealed partial class RealmDisplayRenderSystem
         {
             if (!workshops.TryGetValue(hand, out var school))
             {
-                school = new Lineage(hand.School, hand.Ink, hand.Sign, null, hand.Aspect);
+                school = new Lineage(hand.School, hand.Ink, hand.Sign, null, hand.Aspect, hand.Seed,
+                    wheel: hand.Core, infant: hand.Soul, halo: false);
                 workshops.Add(hand, school);
             }
             return school;

@@ -1,0 +1,27 @@
+// 丹修与医修各有一对师徒，学生须真正领到主篇，不能凭空得到实物。
+var pairs=new List<(long mentor,long pupil,string name)>();
+foreach(bool fire in new[]{true,false}){
+ int y=fire?-2:3;
+ var elder=Human(Here(-1,y),0,"授业人");
+ var student=Human(Here(1,y),0,"求道人");
+ foreach(var p in new[]{elder,student}){
+  p.Base.joinKingdom(nation);p.Base.setCulture(chief.culture);p.Base.joinLanguage(chief.language);
+  Arrange(p,p==elder?-1:1,y,p==elder?"授业人":"求道人",fire?fireTag:healthTag,p==student,p==elder);
+ }
+ map.units.checkContainer();await Frames(8);
+ WorldWakanService.SetClean(elder.Base.current_tile.tile_id,100000);
+ TrainFor(elder,34);
+ WorldWakanService.SetClean(student.Base.current_tile.tile_id,100000);
+ TrainFor(student,10);
+ string name=fire?"丹修":"医修";
+ Check(Line(student)?.Teacher==elder.Base.id&&Line(student)?.Generation==2&&
+  HasResult(student.Base,name+"传法",elder.Base),"师承或画稿错 "+name+" "+elder.GetMainCultibook()?.Name+" "+Line(student)?.Generation+" "+student.GetMainCultibook()?.Name);
+ Check(Study(student,fire)?.Completed==0&&Pills(student)==0,"授业赠送实绩");
+ pairs.Add((elder.Base.id,student.Base.id,name));
+}
+var folder=await Save();await Load(folder);await Frames(8);
+foreach(var pair in pairs){
+ var pupil=map.units.get(pair.pupil);var mentor=map.units.get(pair.mentor);
+ Check(Line(pupil.GetExtend())?.Teacher==pair.mentor&&Line(pupil.GetExtend())?.Generation==2&&!HasResult(pupil,pair.name+"传法",mentor),"读档丢师承或重播");
+}
+return new{families=pairs.Select(x=>new{x.name,x.mentor,x.pupil}).ToArray()};

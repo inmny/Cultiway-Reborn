@@ -92,7 +92,7 @@ internal abstract class LivingArt : ArtPractice
         book.Previous = life.id;
         ActorChronicle.Add(pupil.Base, "ReceiveLife", life.getName(), person: owner.Base);
         ActorChronicle.Add(owner.Base, "PassLife", life.getName(), person: pupil.Base);
-        ResultArt.Show(course.Gesture.Pass, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Trust, pupil.Base, owner.Base);
         return true;
     }
 }
@@ -203,6 +203,7 @@ internal sealed class OrchardPractice : LivingArt
                 if (!commit) return true;
                 garden.Root = heir.id; garden.Child = 0; garden.Origin = PlantHarvest.ParentOf(heir);
                 garden.Seed = null; page.Missed++;
+                ResultArt.Show(PracticeArt.Sprout.Proven, actor);
                 return true;
             }
             if (commit && garden?.Root > 0) { garden.Root = 0; page.Missed++; }
