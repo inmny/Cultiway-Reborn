@@ -36,6 +36,8 @@ internal static class ActorJournal
         sources["Cultiway.Profile.Pills"] = (nameof(ElixirPage), "Cultiway.Profile.Pills");
         sources["Cultiway.Inspect.Status"] = (nameof(StatusEffectPage), "Cultiway.Inspect.Status");
         sources["Cultiway.Profile.Sect"] = (nameof(SectPage), "Cultiway.Profile.Sect");
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(WayPage),
+            a => Ways.Primary(a.GetExtend()) != null, WayPage.Setup, WayPage.Show, _ => T("Ways"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Life, "Chronicle", _ => true,
             LifeScroll.Setup, LifeScroll.Show, _ => T("Chronicle"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Life, "Fortune", _ => true,
@@ -56,6 +58,11 @@ internal static class ActorJournal
         if (fact.Lead.Key != WorldChronicle.Person(actor.id)) return (icon, null, null);
         switch (fact.Kind)
         {
+            case "WayAssist": case "WayBlend": case "WayOne": case "WayUnravel":
+            case "WayRead": case "WayWrite": case "WayOpened": case "WayFracture": case "TwinAwake":
+                if(WindowNewCreatureInfo.HasChapter(nameof(WayPage)))
+                    return (icon,T("Ways"),()=>WindowNewCreatureInfo.VisitChapter(nameof(WayPage)));
+                break;
             case "Advance": case "Granted": case "Failed":
                 var path = ProgressionService.RegisteredCultisyses.FirstOrDefault(p => p.id == fact.Subject);
                 if (path == null || fact.Value < 0 || fact.Value >= path.LevelNumber) break;

@@ -189,6 +189,7 @@ internal static partial class Ways
         var a = WaySource.Resolve(owner, bond.First);
         var b = WaySource.Resolve(owner, bond.Second);
         if (a.Path == null || b.Path == null) return;
+        ResultArt.Show(bond.Depth == 2 ? WaySign.Blend : WaySign.Joined, owner.Base);
         ActorChronicle.Add(owner.Base, bond.Depth == 2 ? "WayAssist" : bond.Depth == 3 ? "WayBlend" : "WayOne",
             Name(a, b));
     }
@@ -208,12 +209,20 @@ internal static partial class Ways
         {
             bond.Missed = Math.Min(100000, bond.Missed + 1);
             bond.Faults = Math.Min(3, bond.Faults + 1);
-            if (bond.Faults >= 3) ActorChronicle.Add(owner.Base, "WayUnravel", use);
+            if (bond.Faults >= 3 && before > 1)
+            {
+                ActorChronicle.Add(owner.Base, "WayUnravel", use);
+                ResultArt.Show(WaySign.Fracture, owner.Base);
+            }
+
             var book = Read(owner);
             book.Stress = Math.Min(100, book.Stress + 7);
             if (book.Stress >= 85) Wound(owner, book, Primary(owner));
         }
     }
+
+    /// <summary>临时护劲只占本人血量的一部分。冲关与平时行功共用同一个上限。</summary>
+    private static float GuardLimit(ActorExtend owner) => Math.Min(90, owner.Base.getMaxHealth() * .3f);
 
     /// <summary>不同门类只共享余力。伤势确实存在才回生；未用护劲保存在本人身上，不能叠到超过当前上限。</summary>
     internal static void ReturnForce(ActorExtend owner, WayGift gift, float amount)
@@ -222,7 +231,7 @@ internal static partial class Ways
         if (gift is WayGift.Mend or WayGift.Blood)
             SpellOperations.Heal(owner.Base, amount);
         else if (gift == WayGift.Guard && Read(owner) is { } book)
-            book.Ward = Math.Min(Math.Min(90, owner.Base.getMaxHealth() * .3f), book.Ward + amount);
+            book.Ward = Math.Min(GuardLimit(owner), book.Ward + amount);
     }
 
     /// <summary>已交付的护劲每点只能实际抵挡一点，后续护盾只处理余伤。</summary>
@@ -244,7 +253,7 @@ internal static partial class Ways
         if (success && match.Aid.Gift is WayGift.Blood or WayGift.Mend &&
             owner.Base.getHealth() >= owner.Base.getMaxHealth()) return;
         if (success && match.Aid.Gift == WayGift.Guard &&
-            Read(owner).Ward >= Math.Min(90, owner.Base.getMaxHealth() * .3f)) return;
+            Read(owner).Ward >= GuardLimit(owner)) return;
         if (success && match.Aid.Gift is not (WayGift.Guard or WayGift.Blood or WayGift.Mend) &&
             Read(owner).Stress <= 0) return;
         match.Second.SpendAmount(owner, amount);

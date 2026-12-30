@@ -48,6 +48,14 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
+    /// <summary>本人换修或改变常驻形体后，在原页重取影像与随身物。</summary>
+    internal static void RefreshPortrait(Actor person)
+    {
+        if (_instance == null || person == null || _instance.actor != person || person.isRekt()) return;
+        _instance.portrait.Bind(person);
+        if (ReadProfile != null) _instance.portrait.SetArtifacts(person, ReadProfile(person).Artifacts);
+    }
+
     internal static RectTransform PortraitStage => (RectTransform)_instance.portrait.transform;
     internal static JournalInspection Inspection => _instance.inspection;
     private JournalInspection inspection;

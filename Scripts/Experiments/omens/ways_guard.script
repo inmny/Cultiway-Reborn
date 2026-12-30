@@ -1,0 +1,17 @@
+var a=Human(ground,0,"息锋");a.E.RemoveComponent<Xian>();Grant(a,0,3);
+Way("SetPace",a,WayPace.Alternate);PairLessons(a,8);
+var records=new List<object>();var book=(WayLedger)Ledger(a);var bond=book.Links.Single();
+for(int j=0;j<3;j++){
+ a.Base.setStatsDirty();a.Base.updateStats();
+ a.GetCultisys<Magic>().spirit=a.Base.stats[BaseStatses.MaxSpirit.id];
+ a.GetCultisys<Magic>().practice.Record(a.GetCultisys<Magic>().level,100);
+ float last=book.Ward;
+ float oldVigor=a.GetCultisys<Knight>().vigor;
+ int oldCount=bond.Worked;
+ var result=Cultisyses.Magic.TryAdvanceNaturally(a);
+ float paid=oldVigor-a.GetCultisys<Knight>().vigor;
+ records.Add(new{paid,last,book.Ward,bond.Worked,book.Assisted});
+ Check(result.Changed&&(book.Ward>last?paid==3&&bond.Worked==oldCount+1:paid==0&&bond.Worked==oldCount),"重复付费 "+Newtonsoft.Json.JsonConvert.SerializeObject(records));
+}
+Check(bond.Worked>0&&bond.Worked<3&&book.Assisted==bond.Worked,"未检验饱和");
+return new{records};

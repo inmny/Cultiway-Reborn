@@ -60,6 +60,7 @@ internal static partial class Scholarship
                 int needed = (ledger.Find(text.First) == null ? 1 : 0) + (ledger.Find(text.Second) == null ? 1 : 0);
                 if (ledger.Links.Count >= 24 || ledger.Studies.Count + needed > Ways.StudyLimit) return false;
             }
+
             if (!StudyNotes.Remember(student, page)) return false;
             Ways.Receive(student, text, page.Key);
             return true;
@@ -125,6 +126,7 @@ internal static partial class Scholarship
         bond.Generation = record.Generation;
         bond.Founder = record.Founder;
         payment.Commit();
+        ResultArt.Show(WaySign.Text, person.Base);
         ActorChronicle.Add(person.Base, "WayWrite", title, rank: record.Generation);
         return true;
     }

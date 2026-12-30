@@ -157,7 +157,8 @@ internal static partial class Ways
         if (!CanTeach(pupil, mentor, path, bound)) return false;
         double day = PracticeShares.Today(pupil);
         var old = Read(pupil);
-        if (old != null && old.NextLesson > day) return false;
+        if (old != null && (old.NextLesson > day ||
+                            old.Studies.Count >= StudyLimit && old.Find(path.id) == null)) return false;
         int heard = old != null && old.Guide == mentor.Base.id && old.Lesson == path.id ? old.Heard : 0;
         if (heard == 2)
         {

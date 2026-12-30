@@ -21,6 +21,8 @@ internal static partial class PracticeArt
     {
         internal readonly string School = name;
         internal readonly InkPattern Sign = tool.Carry;
+        /// <summary>同一件分件原画也能缩到同修的肩侧位置。</summary>
+        internal readonly InkReel Tool = tool;
         /// <summary>从初悟到显相的笔形，筑基时取完整随身物。</summary>
         internal readonly InkPattern Seed = seal.Sprout, Core = seal.Core, Soul = seal.Spirit, Aspect = seal.Domain;
         /// <summary>授法只传篇章，旁学缺半印，交坊传印信。师门归属仍由各门正式结算。</summary>

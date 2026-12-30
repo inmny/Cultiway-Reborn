@@ -1,0 +1,101 @@
+key,cz,en
+Cultiway.Profile.Ways,万法同修,Many paths
+Cultiway.Ways.Section0,持身,Practice
+Cultiway.Ways.Section1,合流,Confluence
+Cultiway.Ways.Section2,传灯,Lineage
+Cultiway.Ways.Main,主 · {0}   {1},Main · {0}   {1}
+Cultiway.Ways.Minor,兼 · {0}   {1},Also · {0}   {1}
+Cultiway.Ways.Summary,实修 {0:0.#} 月    {1} {2:0.#},{0:0.#} mo    {1} {2:0.#}
+Cultiway.Ways.Xian,灵气,Qi
+Cultiway.Ways.Magic,法力,Mana
+Cultiway.Ways.Knight,斗气,Vigor
+Cultiway.Ways.Yao,妖力,Essence
+Cultiway.Ways.Inspect,点左页看各境。亲自接管此人后，可替他定主路、择行功法、访师或收功。,Select a path to see its realms. Take control of this person to make decisions.
+Cultiway.Ways.Choose,定主路,Main path
+Cultiway.Ways.Seek,访师,Seek lessons
+Cultiway.Ways.Conclude,著述与收功,Write or reunite
+Cultiway.Ways.Natural,随缘,By need
+Cultiway.Ways.Alternate,分时,Take turns
+Cultiway.Ways.Rest,守一,Recuperate
+Cultiway.Ways.Force,强运,Push harder
+Cultiway.Ways.Veins,经脉,Veins
+Cultiway.Ways.Core,丹田,Core
+Cultiway.Ways.Mind,识海,Mind
+Cultiway.Ways.Flesh,筋骨,Body
+Cultiway.Ways.Soul,神魂,Soul
+Cultiway.Ways.Calm,五处皆安,None
+Cultiway.Ways.Leading,主修{0}   ·   {1},{0}   ·   {1}
+Cultiway.Ways.Burden,承载 {0}/{1}   气乱 {2:0}/100   道伤 {3},Load {0}/{1}    Strain {2:0}/100    Scars {3}
+Cultiway.Ways.Places,争用过重处　{0},Overburdened · {0}
+Cultiway.Ways.Support,护劲 {0:0.#}　助关 {1}　挡劫 {2}　受挫 {3},Ward {0:0.#} · Aid {1} · Trials {2} · Losses {3}
+Cultiway.Ways.PaceNatural,按实修与余寿取舍。气乱过重或大限将至，先护主路。,Favors the main path under strain or in the last years of life.
+Cultiway.Ways.PaceAlternate,轮番运功，慢些却能养脉。两边各练足半月，才有机会相互印证。,Slower turns ease strain. Each side needs half a month to count.
+Cultiway.Ways.PaceRest,专守主路，暂停合力。气乱降到二十二以下，再养足六月可愈一道伤。,Keep to one path. Each scar needs six months with strain below 22.
+Cultiway.Ways.PaceForce,争一时之快。气乱至八十五则伤根基，当下所运之气散去两成。,Faster practice. At 85 strain a scar forms and a fifth of the active reserve is lost.
+Cultiway.Ways.Mend,正在养伤　{0:0.#}/6 月。气乱低于 22 才能续养。,Recovery {0:0.#}/6 months. Keep strain below 22.
+Cultiway.Ways.Stop,道伤、守一或气乱过重会中断合力。待调息后再试。,Injuries or strain disrupt teamwork. Rest and try again.
+Cultiway.Ways.Route,点左页查看破境条件。旁修出招仍用旁修自己的功力。,Select a realm for its requirements. Each path uses its own power.
+Cultiway.Ways.Lost,旧篇失传,Lost source
+Cultiway.Ways.Former,前人〔{0}〕,Predecessor {0}
+Cultiway.Ways.Heard,问{0}于{1}　{2}/3 讲,{0} · {1} · {2}/3 lessons
+Cultiway.Ways.Seeking,正在访求{0}的传人,Seeking a teacher of {0}
+Cultiway.Ways.Study,尚未从人问道,No lessons underway
+Cultiway.Ways.Solo,一身数法，尚待相参,Awaiting proof
+Cultiway.Ways.Begin,相邻两路各有半月实修，才算一次交替。仙路旁篇要真正启用、读懂且承受得起。拿到一本书，并不会平添一门修为。,Spend half a month on each side in turn. Secondary books must be understood and equipped within capacity.
+Cultiway.Ways.Entry,往来须同界近身，每隔一月可再问。连听同一位老师三次方能入门。,Stay close in the same world. Study three times with one teacher a month apart.
+Cultiway.Ways.Proof,{0}　交替 {1}　亲证 {2}　失手 {3},{0} · Turns {1} · Proofs {2} · Misses {3}
+Cultiway.Ways.Step0,旁通,Read
+Cultiway.Ways.Step1,兼修,Parallel
+Cultiway.Ways.Step2,相辅,Aligned
+Cultiway.Ways.Step3,合流,Joined
+Cultiway.Ways.Step4,归一,United
+Cultiway.Ways.Gifts,各有所长　{0}、{1},Gifts · {0} / {1}
+Cultiway.Ways.GiftEdge,贯穿,Pierce
+Cultiway.Ways.GiftChorus,分势,Volley
+Cultiway.Ways.GiftReach,聚势,Force
+Cultiway.Ways.GiftGuard,护体,Ward
+Cultiway.Ways.GiftMend,回春,Heal
+Cultiway.Ways.GiftBlood,回气,Siphon
+Cultiway.Ways.GiftInsight,先机,Quicken
+Cultiway.Ways.Next0,得了前人口诀，尚须两路亲练。,Learning the words still requires practice.
+Cultiway.Ways.Next1,两路各练足半月再换。三度交替可相辅。,Alternate in half-month turns. Three turns align the two.
+Cultiway.Ways.Next2,交替六次，实战、闯关或实作亲证三次方能合流。,Join after six turns and three real results.
+Cultiway.Ways.Next3,交替十二次、亲证八次，可使两门归一。,Unite after twelve turns and eight real results.
+Cultiway.Ways.Next4,一气贯通。临阵仍要各自供力，连失三次便须重练。,United. Both sides pay. Three consecutive misses break the link.
+Cultiway.Ways.Absent,旧日所练的一路已无着落。重得根基、原篇与依托方能相应。,One side is lost. Restore its foundation or original book.
+Cultiway.Ways.Find,先查当前主篇、旁篇与身上所余根基。,Check the active books and foundations.
+Cultiway.Ways.Short,依托不足。查琴韵、兽契、寄念、所习工课或妖身稳定。,Check resonance / companion / pledges / craft / body.
+Cultiway.Ways.Relearn,接连失手。须重新交替实修，方能相辅。,Practice in turns again after repeated failures.
+Cultiway.Ways.Clue,得了先本，交替两次就能相辅，往后仍须亲证。,Two turns align a known method. Proof is still personal.
+Cultiway.Ways.Cost,合招须两边都付得起，否则照原法出招。,Both sides must afford a joint move. Otherwise use the original move.
+Cultiway.Ways.Twin,一体双婴,Twin souls
+Cultiway.Ways.Pair,双丹同照,Twin cores
+Cultiway.Ways.United,二神归一,Reunited
+Cultiway.Ways.Visits,同照 {0} 次   还手 {1} 次   失谐 {2} 次,Shared {0} · Replies {1} · Dormant {2}
+Cultiway.Ways.Soul,寄于妖丹的心神　{0:0.##},Strength in the beast core · {0:0.##}
+Cultiway.Ways.Whole,次婴分去本婴两成心神。遇袭可借原术还手，灵气妖力各付一份，妖丹也会损耗。,One fifth of the soul may answer an attack. It pays both reserves and costs core stability.
+Cultiway.Ways.Joined,两婴相合，只余守关之力。次婴不再单独应敌。,Reunited for ascension. No independent reply remains.
+Cultiway.Ways.Cracks,丹纹已变、裂损或不稳，分神暂歇。,The cores have changed or cracked. The second soul sleeps.
+Cultiway.Ways.Rejoin,合流且真还过手，气乱低于 40、无伤无战时可以合婴。,Join after a reply. Remain safe and unhurt with strain below 40.
+Cultiway.Ways.Generation,第 {0} 传　开山者 {1},Generation {0} · Founder {1}
+Cultiway.Ways.Author,所据先本著者　{0},Source author · {0}
+Cultiway.Ways.Founder,由本人从两门功夫中自悟成法。,Derived from the author's two practices.
+Cultiway.Ways.Retested,本人得诀后另有 {0} 次亲证。,New proofs · {0}
+Cultiway.Ways.Lodged,曾献原书于{0},Deposited with {0}
+Cultiway.Ways.Learned,已读先本，尚未改订。,Read but not yet revised.
+Cultiway.Ways.Written,已亲自成书，尚未献入宗门。,Written but not deposited.
+Cultiway.Ways.Rewrite,另有三次亲证，合流安稳后方能改订。,Revise after three new proofs and stable confluence.
+Cultiway.Ways.NoCopy,书可毁，祖本来历随定稿留存。,Books may perish. The source remains recorded.
+Cultiway.Ways.Line,访师问道,Teachers
+Cultiway.Ways.From,{0}受业于{1},{0} taught by {1}
+Cultiway.Ways.Self,尚无跨门受业的经历。,No lessons across paths yet.
+Cultiway.Ways.Masters,访师先稳住本门根基。引气需灵根，学武须执兵，借血入妖要结契灵兽甘愿相授。,First stabilize a path. Bring roots for magic or qi and a weapon for martial training. Blood comes from a bonded beast.
+Cultiway.Ways.Done,已依本人此刻的修为与处境办妥。,Done.
+Cultiway.Ways.Unavailable,条件已经变化。请重看修为与所需供养。,Requirements have changed. Check the current reserves.
+Cultiway.Ways.Auto,自主择路,Automatic
+Cultiway.Ways.Write,合订道诀,Write manual
+Cultiway.Ways.Unite,两婴归一,Reunite
+Cultiway.Ways.Pick0,定主路 · 保留其余修为,Keep all other paths
+Cultiway.Ways.Pick1,强运有走火之险,Forced practice risks injury
+Cultiway.Ways.Pick2,三问同师 · 先备根基,Three lessons with the same mentor
+Cultiway.Ways.Pick3,著书两边各付四份 · 合婴后停止还手,Writing costs both sides · Reuniting ends replies

@@ -163,7 +163,7 @@ internal sealed partial class RealmDisplayRenderSystem
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
                 power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise,
                 working: ResultArt.Working(space, id), night: night);
-            if (!look.Submit(batch, layer, pose, track.Echo)) return false;
+            if (!look.Submit(batch, layer, pose, track.Echo, Look.Aside(owner,marks))) return false;
             next[id] = track;
             return true;
         }

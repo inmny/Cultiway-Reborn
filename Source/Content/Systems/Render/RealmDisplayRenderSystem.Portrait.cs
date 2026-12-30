@@ -21,6 +21,7 @@ internal sealed partial class RealmDisplayRenderSystem
         private PixelPreviewViewport viewport;
         private PixelWorldCanvas rear, front;
         private Look look;
+        private WaySign sign;
         private bool echo;
         private int seed;
         private float scale;
@@ -38,6 +39,7 @@ internal sealed partial class RealmDisplayRenderSystem
             if (marks.Count == 0 || PixelWorldBatch.SupportedShader() == null) return false;
             look = Look.Choose(owner, marks, out var main, out _, out echo, out _);
             if (look.Body == null) return false;
+            sign=Look.Aside(owner,marks);
             seed = (int)body.Base.id;
             scale = Look.RealmScale(main);
             if (viewport != null) return true;
@@ -56,7 +58,7 @@ internal sealed partial class RealmDisplayRenderSystem
                 time + seed % 73 * .23f, 0, scale, seed);
             try
             {
-                look.Submit(batch, this, pose, echo);
+                look.Submit(batch, this, pose, echo,sign);
                 batch.Draw();
                 rear.Publish();
                 front.Publish();
@@ -86,6 +88,7 @@ internal sealed partial class RealmDisplayRenderSystem
             viewport = null;
             rear = front = null;
             look = default;
+            sign = default;
             batch.Reset(true);
         }
     }

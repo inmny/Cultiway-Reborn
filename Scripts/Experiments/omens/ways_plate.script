@@ -1,0 +1,58 @@
+// 每段三秒，两人原位。预授入门，合流经由本人交替工时与真实冲关判定，强运会按规则伤脉。
+var left=Human(GroundAt(-2),0,"观星");var right=Human(GroundAt(2),0,"负岳");
+var team=new[]{left,right};
+foreach(var p in team) p.E.RemoveComponent<Xian>();
+var phases=new List<object>();
+void Stand(){
+ for(int j=0;j<2;j++)Ready(team[j].Base,center+Vector2.right*(j==0?-2.36f:2.36f));
+}
+async Task Take(string name){
+ Stand();await Frames(3);int initial=frameNo;
+ var levels=string.Join("/",team.Select(x=>Cultisyses.GetDisplayCultisys(x).id+"@"+(((WayLedger)Ledger(x))?.Links.FirstOrDefault()?.Depth??0)+" 伤"+(((WayLedger)Ledger(x))?.Scars??0)));
+ for(int i=0;i<60;i++){Step(.05);await Frames();Collect();}
+ Check(team.All(x=>Tracks().Contains(x.Base.id))&&Ink("LastMarks")>1,"人物未入镜 "+name);
+ phases.Add(new{name,initial,frameNo,levels,marks=Ink("LastMarks")});
+}
+try{
+ await Fix();Stand();
+ Grant(left,3,-1);Grant(right,-1,3);
+ await Take("各修一途");
+ Grant(left,3,0);Grant(right,0,3);
+ Way("Choose",left,Cultisyses.Magic);Way("Choose",right,Cultisyses.Knight);
+ foreach(var p in team)Way("SetPace",p,WayPace.Alternate);
+ await Take("兼得一印");
+ foreach(var p in team)PairLessons(p,7);
+ await Take("两路相辅");
+ foreach(var p in team){
+  var a=p.Base;
+  for(int n=0;n<32&&((WayLedger)Ledger(p)).Links[0].Worked<3;n++){
+   a.setStatsDirty();a.updateStats();a.setMana(a.getMaxMana());
+   p.GetCultisys<Knight>().vigor=a.stats[BaseStatses.MaxVigor.id];
+   p.GetCultisys<Magic>().spirit=a.stats[BaseStatses.MaxSpirit.id];
+   PairLessons(p,1);
+   if(p==left)Cultisyses.Knight.TryAdvanceNaturally(p);
+   else {
+    var guard=(WayLedger)Ledger(p);
+    if(guard.Ward>0){
+     // 已得的护劲必须有真实承伤消耗，不能在满额时继续获益。
+     var element=ElementComposition.Static.Iron;
+     p.GetHit(3,ref element,left.Base,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:20f);
+    }
+    Cultisyses.Magic.TryAdvanceNaturally(p);
+   }
+  }
+  Check(((WayLedger)Ledger(p)).Links[0].Worked>=3,"未合流 "+a.getName()+" "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(p)));
+ }
+ await Take("护关合流");
+ // 同机位跳过二十余秒，原有异象仍按固定步推进、退去。
+ for(int i=0;i<192;i++){Step(.125);Call(events,"AdvanceSigns");if(i%8==0)await Frames();}
+ await Take("异象散后");
+ Way("SetPace",right,WayPace.Force);
+ for(int turn=0;turn<60&&((WayLedger)Ledger(right)).Scars==0;turn++)PairLessons(right,1);
+ Check(((WayLedger)Ledger(right)).Scars>0,"风平浪静");
+ await Take("强运伤脉");
+ for(int i=0;i<20&&((WayLedger)Ledger(right)).Scars>0;i++)Static("Knowledge.Scholarship","Credit",right,"Knight",1f);
+ Check(((WayLedger)Ledger(right)).Scars==0,"道伤未愈");
+ await Take("调息复脉");
+ return new{dir,frameNo,phases};
+}finally{ReleaseView();}

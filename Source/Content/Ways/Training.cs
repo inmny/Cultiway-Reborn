@@ -157,6 +157,7 @@ internal static partial class Ways
                 }
 
                 book.Mending = book.Scars == 0 ? 0 : book.Mending - 6;
+                ResultArt.Show(WaySign.Recover, owner.Base);
                 ActorChronicle.Add(owner.Base, "WayHeal", path.GetName());
             }
         }
@@ -180,6 +181,7 @@ internal static partial class Ways
             if (amount > 0) reservoir.SpendAmount(owner, Math.Min(amount, Math.Ceiling(amount * .2)));
         }
 
+        ResultArt.Show(WaySign.Fracture, owner.Base);
         ActorChronicle.Add(owner.Base, "WayFracture", path.GetName(), rank: book.Scars);
         owner.MarkCultiwayStatsDirty();
     }

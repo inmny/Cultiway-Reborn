@@ -5,6 +5,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
+using Cultiway.Core.Progression;
 using static Cultiway.Content.Visuals.PixelFx.InkPatterns;
 using Form = Cultiway.Content.Visuals.CultivationVisualProfile.Form;
 
@@ -28,9 +29,15 @@ internal sealed partial class RealmDisplayRenderSystem
         internal static float RealmScale(RealmMark mark) => .89f + .042f * mark.Definition.RealmLevel;
 
         /// <summary>主形、寄念与纹样按同一次序交给地图或卷册。</summary>
-        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo)
+        internal static WaySign Aside(ActorExtend owner, List<RealmMark> marks) =>
+            WaySign.Read(owner, ProgressionService.GetRegistered(marks[0].SystemId),
+                marks.Count > 1 ? ProgressionService.GetRegistered(marks[1].SystemId) : null);
+
+        /// <summary>先交主形和辨认身份的旁形，碎光最后随密度收束。</summary>
+        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign)
         {
             if (!batch.Add(layer, Body, pose, Material, 3, false)) return false;
+            sign.Submit(batch,layer,pose);
             if (echo) batch.Add(layer, Wisp, pose, PracticeArt.Summon.Ink, 3, true);
             if (Detail != null) batch.Add(layer, Detail, pose, Material, 3, true);
             return true;

@@ -57,12 +57,14 @@ internal static partial class Ways
 
         if (!result.Changed) return;
         // 固定成功的路不额外掷一次骰。借来的力量只用于守住新境。
-        if (!turn.Used && turn.Kind == ProgressionKind.Major && SupportTrial(owner, turn.System) is { } ward)
+        if (!turn.Used && turn.Kind == ProgressionKind.Major && book.Ward < GuardLimit(owner) &&
+            SupportTrial(owner, turn.System) is { } ward)
         {
             using (ward)
             {
+                float had = book.Ward;
                 ReturnForce(owner, WayGift.Guard, owner.Base.getMaxHealth() * (1 - ward.Ratio));
-                ward.Commit(false);
+                if (book.Ward > had) ward.Commit(false, result.TransitionId);
             }
         }
 
@@ -76,12 +78,17 @@ internal static partial class Ways
         internal readonly float Ratio = 1 - .07f * match.Bond.Depth;
 
         /// <summary>只有确实发出的风雷才会消耗。这里不把尚未命中的雷算进渡劫次数。</summary>
-        internal void Commit(bool trial = true)
+        internal void Commit(bool trial = true, string action = null)
         {
             payment.Commit();
             var book = Read(owner);
             if (trial) book.Sheltered = Math.Min(100000, book.Sheltered + 1);
-            else book.Assisted = Math.Min(100000, book.Assisted + 1);
+            else
+            {
+                book.Assisted = Math.Min(100000, book.Assisted + 1);
+                Answer(owner, match.Bond, true, action);
+            }
+
             Release(owner, match);
         }
 

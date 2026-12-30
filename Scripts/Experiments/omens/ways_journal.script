@@ -1,0 +1,60 @@
+// 复用三代亲证人物，选第二代弟子。调用原版按钮事件，检查只读、改主、分时与传承。
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),Guid.NewGuid().ToString());
+System.IO.Directory.CreateDirectory(dir);
+var person=family[1].Base;var owner=family[1];
+var info=typeof(Cultiway.UI.WindowNewCreatureInfo);
+Config.ui_main_hidden=false;
+var shown=new List<string>();
+var buttons=new List<string>();
+var whoPage=T("UI.CreatureInfoPages.WayPage");
+async Task<Component> OpenPage(bool control){
+ Config.paused=true;
+ ControllableUnit.clear(false);
+ if(control)ControllableUnit.setControllableCreature(person);
+ SelectedUnit.select(person);Cultiway.UI.WindowNewCreatureInfo.Show();
+ await Frames(42);
+ info.GetMethod("VisitChapter",F).Invoke(null,new object[]{"WayPage",null});
+ await Frames(23);
+ return UnityEngine.Object.FindObjectsOfType(whoPage).Cast<Component>().Single(p=>p.gameObject.activeInHierarchy);
+}
+async Task Shot(Component page,string name){
+ await Frames(20);foreach(var popup in UnityEngine.Object.FindObjectsOfType<AchievementPopup>())popup.forceHide();
+ Tooltip.hideTooltipNow();await Frames(3);
+ string content=string.Join(" / ",page.GetComponentsInChildren<UnityEngine.UI.Text>().Select(r=>r.text));
+ Check(!content.Contains("Cultiway."),"未翻译 "+name+" "+content);
+ System.IO.File.AppendAllText(dir+"/pages.txt",name+"  "+content+"\n");
+ shown.Add(name);Screen.Capture(dir+"/"+name+".png");await Frames(4);
+}
+void Click(Component root,string name){
+ var button=root.GetComponentsInChildren<UnityEngine.UI.Button>().FirstOrDefault(x=>x.gameObject.name==name&&x.interactable);
+ Check(button!=null,"找不到按钮 "+name+" "+string.Join("|",root.GetComponentsInChildren<UnityEngine.UI.Button>().Select(x=>x.gameObject.name)));
+ buttons.Add(name);button.onClick.Invoke();
+}
+async Task Pick(string value){
+ await Frames(10);
+ var options=UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Button>().Where(x=>x.gameObject.activeInHierarchy&&x.name.StartsWith("Option")).ToArray();
+ var option=options.FirstOrDefault(b=>b.GetComponentInChildren<UnityEngine.UI.Text>()?.text==value);
+ Check(option!=null,"未列出 "+value+" "+string.Join("|",options.Select(b=>b.GetComponentInChildren<UnityEngine.UI.Text>()?.text)));
+ option.onClick.Invoke();await Frames(9);
+}
+try{
+ var panel=await OpenPage(true);
+ await Shot(panel,"01-balance");
+ Click(panel,"Section1");await Shot(panel,"02-pair");
+ Click(panel,"Section2");await Shot(panel,"03-origins");
+ int pay=owner.GetCultisys<Knight>().level;
+ Click(panel,"Decide0");await Shot(panel,"04-choose");await Pick(Cultisyses.Knight.GetName());
+ Check(Cultisyses.GetDisplayCultisys(owner)==Cultisyses.Knight&&owner.GetCultisys<Knight>().level==pay,"换主借阶");
+ Click(panel,"Decide1");await Pick("守一");await Shot(panel,"05-rest");
+ Check(((WayLedger)Ledger(owner)).Pace==WayPace.Rest,"未守一");
+ Click(panel,"Decide1");await Pick("分时");
+ Click(panel,"Decide2");await Pick(Cultisyses.Magic.GetName());
+ Check(((WayLedger)Ledger(owner)).Wish==Cultisyses.Magic.id&&!owner.HasCultisys<Magic>(),"未访师已入门");
+ ScrollWindow.hideAllEvent(false);await Frames(21);
+ panel=await OpenPage(false);
+ Check(!panel.GetComponentsInChildren<UnityEngine.UI.Button>().Any(b=>b.name.StartsWith("Decide")),"旁观能命令");
+ await Shot(panel,"06-guest");
+ return new{dir,shown,buttons,role=Cultisyses.GetDisplayCultisys(owner).id,Pair(owner).Generation,Pair(owner).Teacher};
+}finally{
+ ScrollWindow.hideAllEvent(false);ControllableUnit.clear(false);
+}

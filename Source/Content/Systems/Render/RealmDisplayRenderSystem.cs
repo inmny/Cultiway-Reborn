@@ -183,7 +183,8 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             }
             if (!natural && drawAura && featured)
                 DrawAura(actor, mark.Definition, mark.Profile, foot, scale, moment, breaking, i);
-            if (drawIndicators && (!natural || owned.Count > 1 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
+            // 近景已有一主一旁，余下各路、真实丹体和正在渡劫的一路仍留凭据。
+            if (drawIndicators && (!natural || breaking || owned.Count > 2 && i != 0 || mark.Profile.Drawing == CultivationVisualProfile.Form.Xian &&
                 entity.HasComponent<Jindan>() && !entity.HasComponent<Yuanying>() ||
                 mark.Profile.Drawing == CultivationVisualProfile.Form.Yao && entity.HasComponent<YaoCore>()))
             {

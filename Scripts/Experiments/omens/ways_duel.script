@@ -1,0 +1,49 @@
+// 同一支法杖、同一头狼、同一摄像机。脚本复位双方站位、补给和选择落点；命中、护劲和退相均由场内交手决定。
+var caster=Human(GroundAt(-4),0,"施无弦");var hero=caster.Base;
+var wolf=PartnerAt(4,0);
+var origin=center-Vector2.right*4;
+var target=center+Vector2.right*4;
+var result=new List<object>();
+int oldRate=Time.captureFramerate;
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var log=new List<string>{"frame\tturn\tlocal\tmana\tvigor\tward\thealth\tworked\tmissed\tdepth\tmarks"};
+try{
+ lens=4.31f;await Fix();
+ caster.E.RemoveComponent<Xian>();Grant(caster,3,2);Way("Choose",caster,Cultisyses.Magic);
+ Way("SetPace",caster,WayPace.Alternate);PairLessons(caster,8);
+ var ledger=(WayLedger)Ledger(caster);var bond=ledger.Links.Single();
+ var flame=MagicSkill(caster,"v4.fireball");
+ Config.setWorldSpeed("x1",false);Time.captureFramerate=20;
+ for(int n=0;n<8;n++){
+  Check(hero.isAlive()&&wolf.isAlive(),"演武提前结束 "+n);
+  Ready(hero,origin);Ready(wolf,target);hero.setMana(hero.getMaxMana());
+  caster.GetCultisys<Knight>().vigor=n==0?0:hero.stats[BaseStatses.MaxVigor.id];
+  int hp=wolf.getHealth(),cash=hero.getMana(),initial=frameNo;
+  float had=caster.GetCultisys<Knight>().vigor;
+  await Frames(2);
+  var shot=CastAt(caster,flame,n>4?center+Vector2.up*4.55f:target);
+  int mana=cash-hero.getMana();float vigor=had-caster.GetCultisys<Knight>().vigor;
+  Check(mana==6&&vigor==(n==0?0:6),"同招费用错误 "+n);
+  var start=map.getCurWorldTime();Config.paused=false;
+  int mark=-1;
+  for(int k=0;k<200&&map.getCurWorldTime()<start+3.45f;k++){
+   await Game.NextFrame();
+   if(mark<0&&wolf.getHealth()<hp)mark=frameNo;
+   log.Add($"{frameNo}\t{n}\t{map.getCurWorldTime():F3}\t{hero.getMana()}\t{caster.GetCultisys<Knight>().vigor:F2}\t{ledger.Ward:F2}\t{wolf.getHealth()}\t{bond.Worked}\t{bond.Missed}\t{bond.Depth}\t{Ink("LastMarks")}");
+   Collect();
+  }
+  Config.paused=true;
+  Check((bool)Read(shot,"Ended"),"飞行未完 "+n+" "+Read(shot,"elapsed"));
+  int damage=hp-wolf.getHealth();
+  result.Add(new{n,initial,mark,frameNo,mana,vigor,damage,bond.Worked,bond.Missed,bond.Depth,ledger.Ward});
+  System.IO.File.WriteAllLines(dir+"/hits.tsv",log);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(result));
+ }
+ Check(bond.Worked==4&&bond.Missed==3&&bond.Depth==1,"实战结果 "+Newtonsoft.Json.JsonConvert.SerializeObject(result));
+ int resolve=frameNo;PairLessons(caster,2);
+ Check(bond.Depth==3,"未能复相");
+ Ready(hero,origin);Ready(wolf,target);
+ for(int i=0;i<42;i++){Step(.05);await Frames();Collect();}
+ return new{dir,frameNo,result,resolve,recovered=bond.Depth};
+}finally{Time.captureFramerate=oldRate;ReleaseView();}

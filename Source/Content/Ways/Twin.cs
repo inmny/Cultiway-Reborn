@@ -52,6 +52,7 @@ internal static partial class Ways
         core.Stability -= 10;
         book.Stress = Math.Min(100, book.Stress + 16);
         owner.MarkCultiwayStatsDirty();
+        ResultArt.Show(WaySign.Split, owner.Base);
         ActorChronicle.Add(owner.Base, "TwinAwake", core.CorePatternId);
     }
 
@@ -66,6 +67,7 @@ internal static partial class Ways
         twin.United = true;
         twin.Share = 0;
         owner.MarkCultiwayStatsDirty();
+        ResultArt.Show(WaySign.Joined, owner.Base);
         ActorChronicle.Add(owner.Base, "TwinOne", twin.Pattern);
         return true;
     }
@@ -104,6 +106,7 @@ internal static partial class Ways
             ActorChronicle.Add(owner.Base, "TwinSleep", twin.Pattern);
         }
 
+        ResultArt.Show(WaySign.Reply, owner.Base);
         if (twin.Replies == 1) ActorChronicle.Add(owner.Base, "TwinReply", twin.Spell);
     }
 }
