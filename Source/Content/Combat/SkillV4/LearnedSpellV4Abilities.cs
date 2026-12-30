@@ -375,7 +375,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var order = space != null ? target.WithRuntime(runtime) : new ActiveAbilityTarget(target.Object, point,
             target.SelectionArea, target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
         var cast = BeginPaid(caster, handle.Source, spell, recipe, runtime,
-            () => StartCast(caster.Base, spell, order),
+            state => StartCast(caster.Base, spell, order.WithRuntime(state)),
             space == null ? null : () => space.Scene.Owns(space.Source) && space.Source.Alive,
             space == null ? null : () => space.Scene.Runtime.Battle.Releases++);
         if (cast == null) return false;
@@ -393,17 +393,22 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
 
     /// <summary>主图与洞天共用资源来源、受理前预留、失败退还和实际释放通知。</summary>
     internal static WorldSpellCast BeginPaid(ActorExtend caster, Entity skill, BasicSpellDefinition spell,
-        SpellRecipe recipe, SkillCastRuntimeData runtime, Func<WorldSpellCast> start, Func<bool> present = null,
+        SpellRecipe recipe, SkillCastRuntimeData runtime, Func<SkillCastRuntimeData,WorldSpellCast> start, Func<bool> present = null,
         Action released = null)
     {
         string resource = CostResource(skill);
         float cost = recipe?.UpfrontCost ?? spell.Cost;
-        using var payment = cost > 0f ? ConstructionResources.TryBegin(caster, resource, cost) : null;
+        var aid=runtime.WorldScope==null && recipe!=null && !spell.PayOnEffect && cost>0 &&
+            spell.Role==BasicSpellRole.Attack && recipe.Source==null
+            ? Ways.Match(caster,Ways.Source(resource)) : default;
+        using var payment=cost>0?Ways.Pay(caster,resource,cost,ref aid):null;
+        runtime.Extra=Ways.Freeze(caster,aid);
         if (cost > 0f && payment == null) return null;
         using var invocation = runtime.WorldScope == null && Ways.Source(resource) == Cultisyses.Xian ? ManualTraining.Invocation.Prepare(caster, spell, recipe) : null;
-        var cast = start();
+        var cast = start(runtime);
         if (cast == null) return null;
         invocation?.Commit();
+        if (runtime.Extra!=null) Ways.Release(caster,aid);
         cast.FundingResource = resource;
         if (IsMagicRecipe(skill))
         {

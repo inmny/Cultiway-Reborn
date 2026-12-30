@@ -1,0 +1,38 @@
+var caster=Human(GroundAt(-4),0,"明镜");caster.E.RemoveComponent<Xian>();Grant(caster,3,2);
+var hero=caster.Base;
+PairLessons(caster,8);
+var ledger=(WayLedger)Ledger(caster);
+var bond=ledger.Links.Single();
+var flame=MagicSkill(caster,"v4.fireball");
+var wolf=PartnerAt(4,0);
+var origin=center-Vector2.right*4;
+var pointed=center+Vector2.right*4;
+FrameAt(center,5.5f);
+await Frames(4);
+var proof=new List<object>();
+for(int n=0;n<8;n++){
+ Ready(hero,origin);Ready(wolf,pointed);
+ hero.setMana(hero.getMaxMana());caster.GetCultisys<Knight>().vigor=n==0?0:hero.stats[BaseStatses.MaxVigor.id];
+ int m=hero.getMana(), hp=wolf.getHealth();
+ float v=caster.GetCultisys<Knight>().vigor;
+ Check(ActiveAbilityService.ResolveControlState(caster,MoveOf(caster,flame)).CanUse,"出手前 "+n+" "+hero.getWeaponAsset()?.id+" "+Flying().Count+" "+Newtonsoft.Json.JsonConvert.SerializeObject(proof));var shot=CastAt(caster,flame,n>4?center+Vector2.up*5:pointed);
+ bool extra=Read(shot,"support")!=null;
+ float debit=v-caster.GetCultisys<Knight>().vigor;
+ Check(m-hero.getMana()==6&&debit==(n==0?0:6)&&extra==(n!=0),"供力记录 "+debit+" "+extra+" "+bond.Depth);
+ await RunFor(3.35f);
+ proof.Add(new{n,extra,debit,hp=hp-wolf.getHealth(),bond.Worked,bond.Missed,bond.Depth,ledger.Ward});
+ Check((bool)Read(shot,"Ended"),"法体未停 "+Read(shot,"elapsed"));
+ if(n==0)Check(bond.Worked==0&&bond.Missed==0,"缺副路仍算合流");
+ if(n==1)Check(wolf.getHealth()<hp&&bond.Worked==1&&ledger.Ward>0,"未命中 "+Newtonsoft.Json.JsonConvert.SerializeObject(proof));
+ if(n==4){
+  Check(bond.Worked==4&&bond.Depth==3,"未合流 "+Newtonsoft.Json.JsonConvert.SerializeObject(proof));
+  float before=ledger.Ward;
+  var el=ElementComposition.Static.Iron;
+  caster.GetHit(3,ref el,wolf,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:20f);
+  Check(ledger.Ward<before,"余力未抵伤");
+ }
+}
+Check(bond.Worked==4&&bond.Missed==3&&bond.Depth==1,"失手未退 "+Newtonsoft.Json.JsonConvert.SerializeObject(proof));
+PairLessons(caster,2);
+Check(bond.Depth==3,"分练未复");
+return new{proof,bond.Turns,recovered=bond.Depth};

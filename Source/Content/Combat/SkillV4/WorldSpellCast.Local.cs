@@ -97,13 +97,13 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
     /// <summary>受理整份编排后才扣除起手费用。所有后招继续交给同一个执行器。</summary>
     internal static WorldSpellCast StartLocal(SubWorldCombat local, Fighter actor, Transform root,
         SpellRecipe recipe, in CastAim aim, string id, SpellFieldIndex fields, bool prepaid = false,
-        LocalSpellModels models = null, float? power = null, string resource = null)
+        LocalSpellModels models = null, float? power = null, string resource = null, SpellFlightArchive.Support extra = null)
     {
         if (!local.Owns(actor) || !actor.Alive || recipe == null || !SpellPort.InScene(recipe) || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
         var cast = new WorldSpellCast(id, null, default, 0, power)
         {
-            Id = local.NextCast(), Local = local, prepaidItem = prepaid,
+            Id = local.NextCast(), Local = local, prepaidItem = prepaid, support = extra,
             LocalCaster = actor, originalAim = aim, Fields = fields, Models = models ?? new(), readyGuards = new()
         };
         cast.BindPower(actor.Person, resource);

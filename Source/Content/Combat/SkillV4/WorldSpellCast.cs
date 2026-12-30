@@ -335,6 +335,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         this.arrangementRange = arrangementRange;
         this.caster = caster;
         this.order = order;
+        support = order.RuntimeData.Extra;
         if (caster != null) BindPower(caster, order.RuntimeData.FundingResource);
         runner = new SpellRunner(this);
     }
@@ -541,7 +542,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         brush.Publish();
         if (!externalOpen && (Local?.Time ?? Map.getCurWorldTime()) >= externalUntil && runner.Completed &&
-            !brush.HasAftermath && Local?.Pending != true) Complete();
+            !brush.HasAftermath && Local?.Pending != true)
+        {
+            if(firstWaveReleased && support is {Answered:false}) Reply(false,0);
+            Complete();
+        }
     }
 
     /// <summary>依附原身的法体在人物离场时结束。</summary>
@@ -1320,6 +1325,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 (companion.current_position - caster.current_position).sqrMagnitude <= 256)
                 SpellInsights.Observe(companion, basis);
         }
+        if (!part.IsFollowUp && support is {Answered:false} && Experience.Valid(result))
+            Reply(true,result.Amount);
         if (!part.IsFollowUp) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
         if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {

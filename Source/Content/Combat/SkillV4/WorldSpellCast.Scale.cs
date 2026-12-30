@@ -50,6 +50,7 @@ internal sealed partial class WorldSpellCast : ISpellScaleSource
         if (depth > 0) supply = 1f;
         else if (!PowerLevel.HasValue && reflectionCount == 0 && !detached)
             recipe = ManualTraining.Invocation.Apply(PresentAuthor, ability, recipe, ref supply);
+        if (depth==0 && support!=null) recipe=ArrangeSupport(recipe,ref supply);
         var result = Assign(recipe);
         if (recipe.Companions != null)
         {

@@ -39,6 +39,17 @@ public sealed class WayBond
 
     /// <summary>两边投入都足够时才算一次。</summary>
     public int Turns;
+
+    /// <summary>实战、挡劫或实作中用过、奏效、落空的次数和接连失误。</summary>
+    public int Worked, Missed, Faults;
+
+    /// <summary>最近一次真实出手，方便读者核对发生了什么。</summary>
+    public string LastUse;
+
+    /// <summary>同修成色只看本人的交替、亲证与反例。世代和抄书次数不顶替其中任何一项。</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public int Depth =>
+        Turns <= 0 ? 0 : Faults >= 3 || Turns < 3 ? 1 : Turns < 6 || Worked < 3 ? 2 : Turns < 12 || Worked < 8 ? 3 : 4;
 }
 
 /// <summary>只有人物自己练过的路才有投入记录。编号随存档，运行时资产留在各自登记处。</summary>
@@ -64,6 +75,9 @@ public sealed partial class WayLedger
 
     /// <summary>本人取舍。</summary>
     public WayPace Pace;
+
+    /// <summary>已经护在身上的余力，使用一次便从这里扣掉。</summary>
+    public float Ward;
 
     /// <summary>走火后暂时守一，痊愈回到自主选择。</summary>
     public bool Retreat;
@@ -109,7 +123,7 @@ public sealed partial class WayLedger
             !double.IsFinite(NextLesson) ||
             Wish != null && Core.Progression.ProgressionService.GetRegistered(Wish) == null ||
             Lesson != null && Core.Progression.ProgressionService.GetRegistered(Lesson) == null) return false;
-        if (!(InPage >= 0 && InPage <= Ways.TimeLimit)) return false;
+        if (!(Ward >= 0 && Ward <= 90) || !(InPage >= 0 && InPage <= Ways.TimeLimit)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Studies)
             if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 256 ||
@@ -124,7 +138,8 @@ public sealed partial class WayLedger
         foreach (var bond in Links)
             if (bond == null || bond.First == bond.Second || !seen.Contains(bond.First) ||
                 !seen.Contains(bond.Second) ||
-                bond.Turns is < 0 or > 100000 || Tie(bond.First, bond.Second) != bond)
+                bond.Turns is < 0 or > 100000 || bond.Worked is < 0 or > 100000 || bond.Missed is < 0 or > 100000 ||
+                bond.Faults is < 0 or > 3 || Tie(bond.First, bond.Second) != bond)
                 return false;
         return true;
     }

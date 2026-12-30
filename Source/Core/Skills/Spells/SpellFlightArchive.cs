@@ -13,6 +13,21 @@ internal sealed class SpellFlightArchive
     public string Ability, Resource;
     /// <summary>已付费出手的体系层次。旧档为空。</summary>
     public float? PaidPower;
+    /// <summary>额外供力的出处与已经受理的运转方式。无人物引用。</summary>
+    public Support Extra;
+
+    /// <summary>追加来源在出手后按原样继续。回报已经交割时不因读档再结一次。</summary>
+    internal sealed class Support
+    {
+        /// <summary>两个稳定出处和这次调用的作用。</summary>
+        public string First,Second;
+        /// <summary>付款人的稳定编号，洞天局部编号不能代替。</summary>
+        public long Payer;
+        /// <summary>运转类型与熟练程度。</summary>
+        public int Form,Depth;
+        /// <summary>首个实际结果已由施术者收到。</summary>
+        public bool Answered;
+    }
     public float Capacity, Time;
     public int Next;
     public bool Interrupted;

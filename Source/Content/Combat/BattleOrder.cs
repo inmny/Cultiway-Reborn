@@ -97,7 +97,7 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
             StrikeTier = WorldSpellCast.StrikeTier(actor.GetExtend()) };
         if (recipe.Source?.Kind == SpellSourceKind.Artifact) models.Snapshot(actor);
         var cast = WorldSpellCast.StartLocal(Scene, Source, Root, recipe, aim, spell.Id, Scene.Casts.Fields,
-            power.HasValue, models, power, order.RuntimeData.FundingResource);
+            power.HasValue, models, power, order.RuntimeData.FundingResource, order.RuntimeData.Extra);
         if (cast == null) return null;
         Cast = cast;
         cast.LocalEffectScale = order.RuntimeData.ResolveEffectScale();

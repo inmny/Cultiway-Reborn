@@ -128,9 +128,11 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
         if (!commit) return work(owner, note, rank, false);
         note.Next = note.Days + (rank >= 1 ? 1 : 2);
         // 真正记为落空的工序才会裂印。只读预览、等料、候火、无钱等可继续的等待不算失手。
-        int misses = note.Missed;
+        int misses = note.Missed, completed=note.Completed, effective=note.Effective;
         bool acted = work(owner, note, rank, true);
         if (!acted && note.Missed > misses) ResultArt.Show(gesture.Lost, owner.Base);
+        if (note.Missed>misses || note.Completed>completed || note.Effective>effective)
+            Ways.Work(owner,Key,note.Missed==misses);
         if (note.Target > 0) note.Space = land.Id;
         else if (!acted) note.Next = Math.Max(note.Next, note.Days + 6);
         return acted;

@@ -43,7 +43,7 @@ internal sealed partial class WorldSpellCast
             if (RequiresBody(part) || !SpellProjectileOptions.CanPierce(part.Recipe) || part.Recipe.GuardsOpening ||
                 part.Step.Shape is IWorldSpellResolvedAim || part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still)
                 return null;
-        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource, PaidPower = fundedPower,
+        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource, PaidPower = fundedPower, Extra = support,
             Capacity = capacity ?? ResolveCapacity(), Interrupted = interruptedWaves };
         if (reflectionCount > 0)
         {
@@ -142,6 +142,13 @@ internal sealed partial class WorldSpellCast
             }
             cast.FundingResource = save.Resource;
             cast.fundedPower = save.PaidPower;
+            if(save.Extra is {} support)
+            {
+                if (support.Payer!=save.Owner || support.Depth is <2 or >4 || support.Form<0 || support.Form>(int)WayGift.Insight ||
+                    string.IsNullOrEmpty(support.First) || string.IsNullOrEmpty(support.Second) ||
+                    support.First==support.Second) throw new InvalidOperationException("附加供力的来源无效");
+                cast.support=support;
+            }
             cast.firstWaveReleased = true;
             cast.interruptedWaves = save.Interrupted;
             cast.capacity = save.Capacity;

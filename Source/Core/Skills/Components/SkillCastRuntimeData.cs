@@ -24,6 +24,9 @@ public struct SkillCastRuntimeData
     /// <summary>从预付载体读到的功力，基础术和组合配方沿用同一入口。</summary>
     internal float? StoredPower;
 
+    /// <summary>本次法体的附加供力。后招不重复申请。</summary>
+    internal Spells.SpellFlightArchive.Support Extra;
+
     /// <summary>真正受理时的调用方式，不把脚本和玩家施放标成自主行为。</summary>
     public ActiveAbilityUseOrigin Origin;
 

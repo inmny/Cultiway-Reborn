@@ -206,6 +206,9 @@ internal static partial class Ways
         // 已练过的时间约束交替积累，不能只修其中一侧刷出合流。
         float paired = Math.Min(book.Find(from).Evidence, book.Find(to).Evidence);
         if (paired < (bond.Turns + 1) * .5f) return;
+        int before = bond.Depth;
         bond.Turns = Math.Min(100000, bond.Turns + 1);
+        if (bond.Faults > 0) bond.Faults--;
+        Announce(owner, bond, before);
     }
 }
