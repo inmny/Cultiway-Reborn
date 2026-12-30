@@ -272,7 +272,7 @@ internal static class ArtifactCombatDrawing
         int width = CeilToInt(area.width * density), height = CeilToInt(area.height * density);
         floor = new PixelWorldCanvas(root, name + " · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, density);
         sky = new PixelWorldCanvas(root, name + " · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8,
-            width, height, density, joinNativeScene: true);
+            width, height, density);
         floor.Place(area.center, false);
         sky.Place(area.center, false);
     }
@@ -322,7 +322,7 @@ internal static class ArtifactCombatDrawing
         if (wake != null) return wake;
         wake = new PixelWorldCanvas(PixelWorldCast.WorldEffectRoot(World.world), "法宝 · 器身后方",
             RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder - 1,
-            CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density, joinNativeScene: true);
+            CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density);
         wake.Place(area.center, false);
         return wake;
     }

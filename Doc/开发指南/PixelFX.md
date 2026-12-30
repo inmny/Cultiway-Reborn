@@ -93,6 +93,18 @@
 
 已有地面画布可直接提交世界坐标。独立的地影画布使用 `ShadowPlane`，在 `Clear` 之后写入，本帧用 `PublishShadows` 提交，随施放或世界一起释放。主图和演武场分别持有画布，只共用只读轮廓。用[地影实机检查](../../Scripts/UiTests/verify_combat_shadows.script)验证开关、移动、收势和手绘地影去重，再用[演武目录检查](../../Scripts/UiTests/verify_duel_world.script)验证正常施放、挡实与清场。
 
+## 地面、空间和前景
+
+| 画面要表达什么 | 提交方法 | 遮挡规则 |
+| --- | --- | --- |
+| 脚下的影子、突破落印 | 地面画布或 `MapSpriteEffects(…, ground: true)` | 贴地，人物和建筑可以盖住它 |
+| 剑胚、五行环、真身、魂体、器灵等有位置和高度的投影 | 由 [PixelFxMeshView](../../Source/Core/PixelFx/PixelFxMeshView.cs) 带上 `depthOwner` 人物编号，或交给[空间画片](../../Source/Core/Visuals/WorldEffects/WorldEffectBatch.cs) | 与人物、建筑和实色形体共用相机深度，各角保留高度差 |
+| 冠印等前景提示、已有平面画法 | [地图画层](../../Source/Core/Visuals/WorldEffects/PixelWorldSharedLayers.cs) | 保留原来的排序层与序号。已经压平的位置无法恢复物体远近 |
+
+[场景相机](../../Source/Core/Visuals/Forms/FormNativeScenePass.cs)在没有大型形体时也接受空间画片。世界画布创建批次时自动登记。相机先取景，再把同一批可见画片和实体的深度映射到相机范围。画面纵坐标为地面纵坐标加高度，深度为地面纵坐标减高度。人物和墙面从脚点反推每处深度。实心像素能挡住后面的剑，透明空隙可以透过去。画片之间按中心由远到近合成，重合时按归属、部件、笔顺排列。画片本身不写实体深度，两张很大的半透明画片相交仍有局限。
+
+一个来源复用一个画稿。主线程在同次更新内调用 `Begin(原点, 世界编号)`、`Image` 或 `Append`、`Publish`。位置相对原点，两个轴为完整边长，坐标尚未加上离地投影。已有洞天地图坐标的快照沿用地图根，只加一次偏移。主图编号为零。空稿或退场用 `Clear`，换图撤下全部来源，读档重新取景。只对当前镜头内的画片排序，内存按可见高峰复用，不遍历人口名册，不增加存档字段。数值投影和比较可并行，世界查询、素材访问和相机提交留在主线程。复现实验见[实机脚本说明](../../Scripts/Experiments/README.md#世界画层与遮挡)。
+
 ## 角色投影和修炼能力
 
 [角色投影](../../Source/Content/Visuals/PixelFx/ActorProjection.cs)读取原版整身帧。首次请求可用本人着色的待机帧，进入可见列表后取人物动作、器官、持物、握点和朝向。法相施法源锁定整阵起手方向，真身随本人转向，幻身和被法幡带走的魂影只保留离体时的样子。元神节点用自己的位置和存续时间。普通分念继续用原指示图。

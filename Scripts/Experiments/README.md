@@ -734,3 +734,23 @@ done
 
 - [随身变化](omens/path_costume.script)让同一名寄念持有人转修收煞，实际受伤借完一招，再检查改练、残篇、收藏和辅修。密集场景混排八派，双界与城册另查暗传主形的归属和归还。
 - [八派试演](omens/path_grid.script)与[四系试演](omens/realm_grid.script)共用[取景和逐笔对照](omens/ink_grid.inc)。按游戏入口授予境界，预置功法与掌握度，魂道由亲授取得实际器中寄念。前八段从炼气至化神，后十段将同一批人按境界重排，每境两组。脚本只调用行功画面，录制不代表自然成长。每段 108 帧，按每秒 30 帧播放，机位、体系、等级和实际主形记录在 path_grid.json。
+
+## 世界画层与遮挡
+
+在独立游戏中运行，输出目录选用空目录。沿用同一份 `layers_sample` 可以跨版本重放，旧版本使用同一组外部脚本。录像输出在各自同名目录，脚本原图每帧一张。
+
+```sh
+runner=Scripts/Experiments/omens/verify.py
+out="$DEV_WORKDIR/layers"
+python3 "$runner" layers_seed "$out"
+python3 "$runner" layers_film "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_states "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_worlds "$out"
+python3 "$runner" layers_threads "$out"
+python3 "$runner" layers_custody "$out"
+```
+
+- [固定轨迹](omens/layers_film.script)暂停摆位，人物与盾墙来自存档，脚本控制飞剑和灵门。比较两版 `story.tsv` 和画面。第 0 至 100 帧各自对照后移 120 帧的同一位置。去程露出墙面，回程剑身连贯，灵门在远处升起不应改变遮挡。两圈各 120 帧，按每秒 15 帧观看。
+- [双状态](omens/layers_states.script)用正式服务开关剑胚、真身，按每帧 0.04 秒推进时间。看两者能否同场，收势后相机归属计数清零。
+- [切换场地](omens/layers_worlds.script)故意把三界画片重叠放进相机，混入屏外片。切换焦点、存读档、撤回访客，核对实际入镜的来源。
+- [并行](omens/layers_threads.script)在游戏进程中倒序填写相同输入，比较投影和排序。这里只测数值计算。[托管](omens/layers_custody.script)用实际人物外观和战斗批次检查交接、读档、重新入场，并在两种名册规模下核对现场人数和画片数。

@@ -145,6 +145,6 @@ internal static class ActorProjection
         Paint(parts, pose, center, height, tint, right);
         if (PixelFxExport.Recording && pose.Body != null)
             PixelFxExport.Pixels(sourceId, cast, ability, pose.Body.name, id, parts);
-        PixelFxMeshView.Append(parts, null, meshes, center, owner, id);
+        PixelFxMeshView.Append(parts, null, meshes, center, owner, id, depthOwner: sourceId);
     }
 }

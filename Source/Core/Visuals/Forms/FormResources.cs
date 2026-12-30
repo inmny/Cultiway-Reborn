@@ -9,7 +9,8 @@ namespace Cultiway.Core.Visuals.Forms;
 public static class FormResources
 {
     private static FormResourceGeneration current;
-    private static FormResourceGeneration Current => Volatile.Read(ref current) ??
+    /// <summary>相机可直接取本代共用材质，空场无需加载任意模型。</summary>
+    internal static FormResourceGeneration Current => Volatile.Read(ref current) ??
         throw new InvalidOperationException("战斗结构尚未初始化或已卸载");
 
     /// <summary>在游戏主线程一次性装配结构、动态表面与材质。禁止从工作线程延迟创建 Unity 资产。</summary>

@@ -59,6 +59,12 @@ internal static class PixelWorldSharedLayers
     internal static void SetImages(ref Layer current, Transform root, Shader shader,
         IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder, bool map = false, bool ground = false)
     {
+        if (current != null && current.Key.Parent != root)
+        {
+            current.ImageGroups.Remove(images);
+            ReleaseEmpty(current);
+            current = null;
+        }
         if (images.Count == 0 || shader == null)
         {
             if (current == null) return;
@@ -119,7 +125,7 @@ internal static class PixelWorldSharedLayers
     }
 
     /// <summary>游戏镜头开始绘制前，只提交可见且发生过变化的画层。</summary>
-    private static void Draw(Camera camera)
+    internal static void Draw(Camera camera)
     {
         if (World.world == null || camera != World.world.camera) return;
         SampleFrame();
@@ -156,5 +162,5 @@ internal static class PixelWorldSharedLayers
     }
 
     /// <summary>离地高度加到原版画面的纵向位置。</summary>
-    private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+    private static Vector2 Project(Vector3 point) => WorldProjection.Project(point);
 }

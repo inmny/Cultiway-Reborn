@@ -92,6 +92,8 @@ internal readonly struct SpatialVisualMeshInstance
     internal readonly string EffectId;
     /// <summary>原版战斗像素投影使用的姿态修饰。</summary>
     internal readonly SpatialPixelBody? NativePixelBody;
+    /// <summary>声明要与世界物件比较深度的画片归属。空值保留普通上景。</summary>
+    internal readonly long? DepthOwner;
 
     /// <summary>从原有执行状态生成一个只读显示快照。</summary>
     /// <param name="model">共用模型。</param>
@@ -108,7 +110,7 @@ internal readonly struct SpatialVisualMeshInstance
     internal SpatialVisualMeshInstance(SpatialVisualMesh model, Vector3 position, Quaternion rotation,
         Vector3 scale, Color tint, bool drawNative = false, bool emissive = false, Vector2? groundAnchor = null, Actor groundActor = null,bool additive=true,SpatialSurface? surface=null,
         bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false, string effectId = null,
-        SpatialPixelBody? nativePixelBody = null)
+        SpatialPixelBody? nativePixelBody = null, long? depthOwner = null)
     {
         Model = model;
         Position = position;
@@ -127,6 +129,7 @@ internal readonly struct SpatialVisualMeshInstance
         PixelFx = pixelFx;
         EffectId = effectId;
         NativePixelBody = nativePixelBody;
+        DepthOwner = depthOwner;
     }
 
     internal SpatialVisualMeshInstance At(Vector3 position) => At(position, Rotation, Scale);
@@ -134,27 +137,27 @@ internal readonly struct SpatialVisualMeshInstance
     internal SpatialVisualMeshInstance At(Vector3 position, Quaternion rotation, Vector3 scale) =>
         new(Model, position, rotation, scale, Tint, DrawNative, Emissive,
             GroundAnchor + (Vector2)(position - Position), GroundActor, Additive, Surface,
-            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
+            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody, DepthOwner);
 
     /// <summary>让身体相连的部件使用同一个地面承托点，原版投影不变。</summary>
     /// <param name="anchor">人物或法宝脚下的地图位置。</param>
     internal SpatialVisualMeshInstance WithGroundAnchor(Vector2 anchor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody,DepthOwner);
 
     /// <summary>身体相连的部件使用同一个承托点；二维显示保持原有位置。</summary>
     /// <param name="actor">实际身体，不能传资源所属的另一位人物。</param>
     internal SpatialVisualMeshInstance WithBodyAnchor(Actor actor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody,DepthOwner);
 
     /// <summary>同一个原模型用当前战斗节拍指定原版像素面色。</summary>
     internal SpatialVisualMeshInstance WithPixelBody(in SpatialPixelBody body) =>
         new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, GroundAnchor, GroundActor, Additive, Surface,
-            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, body);
+            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, body, DepthOwner);
 
     /// <summary>同一空间部件交给空间视角，原版另有已经提交的画面。</summary>
     internal SpatialVisualMeshInstance SpatialOnly() =>
         new(Model, Position, Rotation, Scale, Tint, false, Emissive, GroundAnchor, GroundActor, Additive,
-            Surface, AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
+            Surface, AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody, DepthOwner);
 
     /// <summary>让原版裁剪和绘制采用同一个姿态修饰。</summary>
     internal Vector3 ProjectNative(Vector3 world)

@@ -10,7 +10,7 @@ namespace Cultiway.Content.Visuals;
 internal static class BreakthroughDrawing
 {
     /// <summary>各体系复用同一笔法。脚下按境界收印，头顶用本体系的纹样回应。</summary>
-    internal static void Draw(MapSpriteEffects drawing, Vector2 foot, float scale, BaseCultisysAsset system,
+    internal static void Draw(MapSpriteEffects ground, MapSpriteEffects drawing, Vector2 foot, float scale, BaseCultisysAsset system,
         in CultivationBreakthroughCue cue, float t)
     {
         float fade = Rise(t, 0, .12f) * (1 - Rise(t, .62f, 1));
@@ -22,7 +22,7 @@ internal static class BreakthroughDrawing
         float gather = Rise(t, 0, .28f), split = Rise(t, .27f, .85f);
         var color = WithAlpha(style?.PrimaryColor ?? profile.Primary, fade);
         var light = WithAlpha(style?.SecondaryColor ?? profile.Highlight, fade);
-        drawing.Stamp(RealmSeal(tier), foot, span * (1.22f - .63f * gather + .24f * split),
+        ground.Stamp(RealmSeal(tier), foot, span * (1.22f - .63f * gather + .24f * split),
             WithAlpha(color, fade * .56f));
         var crown = foot + Vector2.up * (scale * 6 + .49f + .53f * gather + split);
         drawing.Stamp(profile.Emblem, crown, .34f + .4f * Mathf.Sin(t * Mathf.PI), light);

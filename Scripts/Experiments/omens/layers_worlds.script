@@ -1,0 +1,68 @@
+// 两处天然小世界，分别冻结与四倍运行。在暂停的主图上只推进各自正式时钟。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处天然奇观");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var visitors=new List<long>();
+WorldCalendar.SetDaySeconds(.1f);
+var enter=new List<int>();
+for(int i=0;i<2;i++){
+ var anchor=World.world.tiles_list[(int)Read(doors[i],"Tile")];
+ var tile=World.world.GetTile(anchor.x,anchor.y-1);
+ var pupil=Human(tile,0,"抚琴客");
+ pupil.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{0f,3f,2f,0f,0f,0f,0f,0f});
+ pupil.GetCultisys<Xian>().wakan=0;
+ pupil.Base.addTrait(Cultiway.Content.ActorTraits.StringHeart.id);
+ visitors.Add(pupil.Base.id);enter.Add(tile.tile_id);
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),pupil.Base),"未入界");
+ Check((bool)Call(clocks[i],"TrySetLocalSpeed",i==0?4f:0f),"流速");
+}
+var delta=new List<double>();
+foreach(var clock in clocks){
+ var t0=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ delta.Add((double)Read(clock,"LocalTime")-t0);
+ Call(clock,"SetPaused",true);
+}
+Check(delta[0]>0&&delta[1]==0,"本地时间未隔离");
+var ids=rooms.Select(w=>(long)Read(w,"InstanceId")).Concat(new[]{0L}).ToArray();
+var groups=ids.Select(_=>Activator.CreateInstance(batchType,true)).ToArray();
+var blade=T("Visuals.PixelFx.FormationInk").GetField("Blade",F).GetValue(null);
+var results=new List<object>();
+try{
+ foreach(int i in new[]{2,0,1,0,2}){
+  var space=ids[i];Vector3 center;
+  if(space==0){
+   Call(manager,"FocusMainWorld");center=new Vector3(ground.x+.5f,ground.y+.5f,0);
+  }else{
+   Call(manager,"Focus",space);
+   var origin=(Transform)Call(manager,"EffectOrigin",space);
+   var loc=new object[]{World.world.units.get(visitors[i]),null,null};
+   Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,loc),"落脚");
+   center=origin.position+(Vector3)loc[2];center.z=0;
+  }
+  FrameAt(center,5);await Frames(8);
+  // 故意将三界画片都放在同一镜头、同一坐标，混入屏外片，不能靠距离蒙混过关。
+  for(int k=0;k<3;k++){
+   var origin=k==2?World.world.transform:(Transform)Call(manager,"EffectOrigin",ids[k]);
+   var local=center-origin.position;local.z=.5f;
+   Call(groups[k],"Begin",origin,ids[k]);
+   for(int j=0;j<2;j++)Call(groups[k],"Image",blade,local+Vector3.right*(j*100),Vector3.right,Vector3.forward,Color.white,-1000L-k,j);
+   Call(groups[k],"Publish");
+  }
+  FrameAt(center,5);
+  var owners=Owners().Where(v=>v<=-1000).ToArray();
+  Check(owners.SequenceEqual(new[]{-1000L-i}),"串界或漏画 "+space+" "+string.Join(",",owners));
+  results.Add(new{space,owners});
+ }
+ var folder=await Save();await Load(folder);
+ Check(groups.All(g=>!(bool)Read(g,"published")),"读档后携带旧画片");
+ Check(Owners().All(v=>v> -1000),"旧图残留");
+ foreach(long visitor in visitors)Check((bool)Call(manager,"TryLeave",visitor),"离界失败");
+}finally{
+ foreach(var g in groups)Call(g,"Clear");
+ Call(manager,"FocusMainWorld");Config.ui_main_hidden=false;
+}
+return new{visitors,delta,results};

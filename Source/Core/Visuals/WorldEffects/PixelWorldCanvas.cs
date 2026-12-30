@@ -62,10 +62,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     /// <param name="height">画布高度，以像素计。</param>
     /// <param name="pixelsPerTile">一格世界对应的画布像素数。</param>
     /// <param name="material">独立画布用于取得昼夜色的材质。</param>
-    /// <param name="joinNativeScene">是否需要在改用空间模型相机排序时保持同一先后顺序。</param>
     internal PixelWorldCanvas(Transform parent, string name, string layer, int order,
-        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null,
-        bool joinNativeScene = false)
+        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null)
     {
         this.width = width;
         this.height = height;
@@ -82,7 +80,6 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
             nativeMaterial = material;
             independent = new PixelWorldBatch(parent, shader, name, layer, order);
         }
-        if (joinNativeScene) (shared?.Batch ?? independent)?.JoinNativeScene();
     }
 
     /// <summary>以实际世界尺寸选择画稿采样密度。纹理用细分后的像素，细屑可继续用原始像素。</summary>

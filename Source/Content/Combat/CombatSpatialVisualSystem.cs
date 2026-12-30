@@ -42,6 +42,8 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     private readonly List<SpatialVisualMeshInstance> images = new();
     /// <summary>借用人物前层，像素薄片全部退场时归还。</summary>
     private PixelWorldSharedLayers.Layer imageLayer;
+    /// <summary>已提供实物归属和空间轴的投影画片。</summary>
+    private readonly WorldEffectBatch scene = new();
     /// <summary>空间模型在原版视图里的垂足，和法术使用同一个地面批次。</summary>
     private PixelWorldCanvas shade;
     private PixelWorldCanvas Shade => shade ??= PixelWorldCanvas.ShadowPlane(PixelWorldCast.WorldEffectRoot(World.world),
@@ -107,12 +109,25 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         nativeBatch.Clear();
         images.Clear();
         Shader shader = drawNative ? PixelWorldBatch.SupportedShader() : null;
+        var worlds = ModClass.I.SubWorldManager;
+        long focus = worlds?.FocusedInstanceId ?? 0;
+        // 已投影到地图坐标，洞天位置不再加第二次原点。
+        scene.Begin(root, focus);
         foreach (SpatialVisualMeshInstance instance in Meshes)
         {
             if (!drawNative || !instance.DrawNative || !IsNativeVisible(instance)) continue;
-            if (shader != null && instance.Model.Image != null) images.Add(instance);
+            if (shader != null && instance.Model.Image != null)
+            {
+                if (instance.DepthOwner is not { } owner) images.Add(instance);
+                else
+                {
+                    long space = worlds?.TryGetVisitor(owner, out long room, out _) == true ? room : 0;
+                    if (space == focus) scene.Append(instance);
+                }
+            }
             else nativeBatch.Add(instance);
         }
+        scene.Publish();
         images.Sort(static (left, right) => NativeDepth(left).CompareTo(NativeDepth(right)));
         PixelWorldSharedLayers.SetImages(ref imageLayer,
             images.Count == 0 ? null : PixelWorldCast.WorldEffectRoot(World.world), shader, images);
@@ -240,6 +255,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     {
         Meshes.Clear();
         images.Clear();
+        scene.Clear();
         shade?.Dispose();
         shade = null;
         PixelWorldSharedLayers.SetImages(ref imageLayer, null, null, images);

@@ -1,0 +1,19 @@
+var at=new Vector2(ground.x+.5f,ground.y+.5f);
+WorldTile Spot(int x,int y)=>map.GetTile(ground.x+x,ground.y+y);
+for(int x=-15;x<=15;x++)for(int y=-11;y<=11;y++){
+ var t=Spot(x,y);if(t.building!=null)t.building.removeBuildingFinal();
+ t.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+map.buildings.checkContainer();
+var wall=map.buildings.addBuilding(Cultiway.Content.Buildings.ShieldWall.id,Spot(2,0));
+foreach(var loc in new[]{(-7,1),(-6,3),(-8,-4),(7,-3),(5,3),(7,3),(0,4),(-5,-5),(5,-5),(-8,4)})
+ map.buildings.addBuilding("tree_green_1",Spot(loc.Item1,loc.Item2),pCheckForBuild:false);
+map.buildings.checkContainer();
+var people=new[]{-3,0}.Select(dx=>map.units.createNewUnit("human",Spot(dx,0),pAdultAge:true,pSpawnWithItems:false)).ToArray();
+map.units.checkContainer();
+FrameAt(at,4.9f);
+for(int i=0;i<2;i++){var a=people[i];a.addTrait("immortal");Lay(a,at+new Vector2(-3+i*3,0));}
+Config.paused=false;await Frames(12);Config.paused=true;
+var folder=await Save();
+System.IO.File.WriteAllLines(System.IO.Path.Combine(folder,"view.txt"),new[]{ground.x.ToString(),ground.y.ToString(),people[0].id.ToString(),people[1].id.ToString(),wall.id.ToString()});
+return new{folder,x=ground.x,y=ground.y,wall=wall.isUsable(),ids=people.Select(a=>a.id).ToArray()};

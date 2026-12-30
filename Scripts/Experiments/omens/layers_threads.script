@@ -1,0 +1,28 @@
+// 线程只接收数值，检查投影及高密重合时的排序。实际提交仍由游戏线程执行。
+var projection=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.WorldEffects.WorldProjection",true);
+var project=(Func<Vector3,Vector3>)projection.GetMethod("Project",F).CreateDelegate(typeof(Func<Vector3,Vector3>));
+var standing=(Func<float,float,float>)projection.GetMethod("Standing",F).CreateDelegate(typeof(Func<float,float,float>));
+var compare=(Comparison<(float,long,int,int)>)projection.GetMethod("Compare",F).CreateDelegate(typeof(Comparison<(float,long,int,int)>));
+const int n=65536;
+(float,long,int,int) Key(int i){
+ var p=new Vector3(i%101,(i%53)*.125f,(i%37)*.03125f);
+ var v=project(p);
+ if(v.x!=p.x||v.y!=p.y+p.z||v.z!=p.y-p.z||v.z!=standing(p.y,v.y))throw new Exception("投影偏移");
+ return (v.z,i%11,i%3,i);
+}
+var reference=Enumerable.Range(0,n).Select(Key).ToArray();
+Array.Sort(reference,compare);
+var checks=new List<object>();
+foreach(int width in new[]{1,4,8}){
+ var threads=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ var keys=new (float,long,int,int)[n];
+ await Task.Run(()=>Parallel.For(0,n,new ParallelOptions{MaxDegreeOfParallelism=width},i=>{
+  threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  keys[n-i-1]=Key(i);
+ }));
+ Array.Sort(keys,compare);
+ Check(keys.SequenceEqual(reference),"改换顺序后跳层");
+ Check(width==1||threads.Count>1,"未实际并行");
+ checks.Add(new{width,workers=threads.Count});
+}
+return new{n,checks};

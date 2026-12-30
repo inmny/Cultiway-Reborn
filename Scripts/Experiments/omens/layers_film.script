@@ -1,0 +1,88 @@
+// 同一存档与相机，只有引擎是否能接受空间画片不同。画面中的两人、墙、法相、飞剑均走游戏路径。
+const string folder=@"__SAMPLE__";
+const int iterations=240;
+await Load(folder);
+var argsView=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(argsView[0]+.5f,argsView[1]+.5f);
+var first=map.units.get(argsView[2]);var second=map.units.get(argsView[3]);var wall=map.buildings.get(argsView[4]);
+Check(wall!=null&&wall.isUsable(),"盾墙失效");
+var aim=at+new Vector2(0,1);
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,4.6f);}
+var canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(b=>b.enabled).ToArray();
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()).Where(c=>c.enabled&&!c.forceRenderingOff).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"pass-"+Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(dir);
+var tex=T("Visuals.PixelFx.FormationInk");
+object blade=tex.GetField("Blade",F).GetValue(null);
+object orb=tex.GetField("Orb",F).GetValue(null);
+var atlas=T("Visuals.MapSpriteEffects");
+var oldAir=Activator.CreateInstance(atlas,F,null,new object[]{1,false,false},null);
+var groundLayer=Activator.CreateInstance(atlas,F,null,new object[]{1,false,true},null);
+var bodyType=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.WorldEffects.WorldEffectBatch");
+var plane=bodyType==null?null:Activator.CreateInstance(bodyType,true);
+var region=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Visuals.PixelFx.PixelWorldCast");
+var root=(Transform)region.GetMethod("WorldEffectRoot",F).Invoke(null,new object[]{map});
+var painter=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.OfType<Cultiway.Core.Visuals.Forms.FormNativeRenderSystem>().Single();
+var gateway=Cultiway.Core.Visuals.Forms.FormResources.Load("spirit_host_gate");
+var blend=gateway.RestBounds;
+void Draw(object img,Vector3 feet,Vector3 right,Vector3 up,Color color,long owner,int part){
+ if(plane!=null){Call(plane,"Image",img,feet,right,up,color,owner,part);return;}
+ Vector2 Project(Vector3 v)=>new Vector2(v.x,v.y+v.z);
+ var y=Project(up);var x=Project(right);
+ Call(oldAir,"Add",img,(Vector3)Project(feet),new Vector2(x.magnitude,y.magnitude),color,Quaternion.Euler(0,0,Mathf.Atan2(x.y,x.x)*Mathf.Rad2Deg));
+}
+void Giant(float growth){
+ var list=Array.Empty<Cultiway.Core.Visuals.Forms.FormVisualInstance>();
+ if(growth>.01f){
+  var rotate=Quaternion.identity;
+  var pos=new Vector3(at.x+4.85f,at.y+.85f,2.04f);
+  var pose=Matrix4x4.TRS(pos,rotate,Vector3.one*(5.6f*growth/blend.size.magnitude))*Matrix4x4.Translate(-blend.center);
+  list=new[]{new Cultiway.Core.Visuals.Forms.FormVisualInstance(gateway,pose,tint:new Color(.52f,.89f,1,.86f))};
+ }
+ Cultiway.Core.Visuals.Forms.FormVisualScene.Publish("scene-orders",list);
+}
+try{
+ foreach(var b in canvas)b.enabled=false;
+ foreach(var cloud in clouds)cloud.forceRenderingOff=true;
+ Camera.onPreCull+=Focus;
+ Lay(first,at+new Vector2(-3,0));Lay(second,at+new Vector2(-.45f,-.48f));
+ for(int i=0;i<15;i++){FrameAt(aim,4.6f);await Frames();}
+ var projection=T("Visuals.PixelFx.ActorProjection");
+ var actorFrame=(Sprite)Read(projection.GetMethod("Read",F).Invoke(null,new object[]{first}),"Body");
+ var rawFrame=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.PixelFx.PixelFxMeshView").GetMethod("SpriteImage",F).Invoke(null,new object[]{actorFrame});
+ var avatar=projection.GetMethod("Illuminate",F).Invoke(null,new object[]{rawFrame});
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<iterations;i++){
+  int tick=i*240/iterations;
+  int turn=tick%120;
+  float t=turn*Mathf.PI*2/120;
+  float conjure=Mathf.SmoothStep(0,1,Mathf.Min((tick-102)/18f,(236-tick)/16f));
+  Giant(conjure);
+  if(plane!=null)Call(plane,"Begin",root,0L);
+  Call(oldAir,"Begin");Call(groundLayer,"Begin");
+  var foot=first.cur_transform_position;
+  float x=at.x-.37f-4.25f*Mathf.Cos(t);
+  float y=at.y+.55f*Mathf.Sin(t);
+  float height=.52f-.42f*Mathf.Sin(t)+.084f*Mathf.Sin(3*t);
+  var pos=new Vector3(x,y,height);
+  float tilt=.144f*Mathf.Sin(t*2);
+  Vector3 axis=new Vector3(Mathf.Cos(tilt),0,Mathf.Sin(tilt));
+  Vector3 cross=new Vector3(axis.z,0,-axis.x);
+  Call(groundLayer,"Add",orb,new Vector3(x,y,0),new Vector2(1.8f,.29f),new Color(.035f,.07f,.14f,.45f),Quaternion.identity);
+  if(conjure>0)Draw(avatar,new Vector3(at.x+4.85f,at.y+.55f,2.13f),Vector3.right*(2.4f*conjure),Vector3.forward*(2.9f*conjure),new Color(.62f,.97f,1,conjure*.85f),first.id,-1);
+  Draw(blade,pos,cross*.9f,axis*2.62f,Color.white,first.id,0);
+  Draw(orb,pos+axis*1.1f,new Vector3(.18f,0,0),new Vector3(0,0,.18f),new Color(.8f,1,1,.96f),first.id,1);
+  Call(groundLayer,"Publish");Call(oldAir,"Publish");
+  if(plane!=null)Call(plane,"Publish");
+  FrameAt(aim,4.6f);await Frames();
+  FrameAt(aim,4.6f);Call(painter,"OnUpdateGroup");
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D4")+".png"));
+  log.WriteLine($"{i}\t{tick}\t{x-at.x:F4}\t{y-at.y:F4}\t{height:F4}\t{conjure:F3}\t{first.cur_transform_position}\t{second.cur_transform_position}\t{wall.current_tile.tile_id}\t{Read(painter,"ViewCount")}\t{camera.cullingMask}");
+ }
+}finally{
+ Camera.onPreCull-=Focus;Giant(0);Call(oldAir,"Clear");Call(groundLayer,"Clear");
+ if(plane!=null)Call(plane,"Clear");
+ foreach(var b in canvas)if(b)b.enabled=true;
+ foreach(var cloud in clouds)if(cloud)cloud.forceRenderingOff=false;
+ Config.ui_main_hidden=false;
+}
+return new{dir,iterations,hasDepth=plane!=null,foot=first.cur_transform_position.ToString(),at=at.ToString(),bounds=blend.ToString()};

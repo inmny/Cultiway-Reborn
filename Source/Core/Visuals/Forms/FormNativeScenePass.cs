@@ -44,6 +44,8 @@ public sealed class FormNativeScenePass : MonoBehaviour
 
     /// <summary>原版界面性上层效果，最后绘制。</summary>
     private readonly List<Entry> overlays = new();
+    /// <summary>和实体共用本相机深度的空间画片。</summary>
+    private readonly WorldEffectBatch.View effects = new();
     /// <summary>本相机一次筛出的形体，深度范围与实际提交使用同一集合。</summary>
     private readonly List<FormNativeRenderSystem.PartView> visibleForms = new();
     /// <summary>复用批量网格的材质列表，保留各层的独立绘制队列。</summary>
@@ -59,7 +61,7 @@ public sealed class FormNativeScenePass : MonoBehaviour
     private readonly FormDrawBatch batch = new();
 
     /// <summary>保持本次表面版本存活。</summary>
-    private FormResource resource;
+    private FormResourceGeneration generation;
 
     /// <summary>是否已补登记接入前创建的原版精灵。</summary>
     private static bool seeded;
@@ -105,11 +107,16 @@ public sealed class FormNativeScenePass : MonoBehaviour
         transparent.Clear();
         overlays.Clear();
         visibleForms.Clear();
-        resource = source.FrameResource;
+        generation = source.FrameGeneration;
         atlas.Begin();
-        if (resource == null) return;
-        GeometryUtility.CalculateFrustumPlanes(camera, planes);
         float minimum = float.PositiveInfinity, maximum = float.NegativeInfinity;
+        effects.Collect(camera, ref minimum, ref maximum);
+        if (generation == null)
+        {
+            if (effects.Count == 0 && !FormNativeSpriteDeformation.HasPoses) return;
+            generation = FormResources.Current;
+        }
+        GeometryUtility.CalculateFrustumPlanes(camera, planes);
         if ((camera.cullingMask & source.LayerMask) != 0)
         {
             bool aligned = camera.orthographic && Mathf.Abs(camera.transform.forward.z) > .9999999f;
@@ -122,13 +129,15 @@ public sealed class FormNativeScenePass : MonoBehaviour
                 maximum = Mathf.Max(maximum, part.Projection.max.z);
             }
         }
-        bool hasVisibleForm = visibleForms.Count != 0;
+        bool hasVisibleForm = visibleForms.Count != 0 || effects.Count != 0;
         if (!hasVisibleForm && !FormNativeSpriteDeformation.HasVisiblePoses(camera.cullingMask))
         {
-            resource = null;
+            generation = null;
             return;
         }
 
+        // 接管时先确定本帧的画布边界，避免第一帧或池化重开时漏收。
+        PixelWorldSharedLayers.Draw(camera);
         if (!seeded)
         {
             foreach (Renderer renderer in Resources.FindObjectsOfTypeAll<Renderer>()) Register(renderer);
@@ -181,24 +190,25 @@ public sealed class FormNativeScenePass : MonoBehaviour
             var entry = new Entry
             {
                 Renderer = renderer,
-                Material = stamp ? resource.Generation.NativeStamp() : resource.Generation.NativeSprite(original),
+                Material = stamp ? generation.NativeStamp() : generation.NativeSprite(original),
                 Stamp = stamp ? atlas.Add(sprite, camera) : (int?)null,
-                Depth = 2 * (position.y - position.z) - bounds.center.y,
+                Depth = WorldProjection.Standing(position.y - position.z, bounds.center.y),
                 Deformation = deformation,
                 Matrix = deformation?.Matrix ?? renderer.localToWorldMatrix,
                 Order = objects.Count,
                 SortingOrder = renderer.sortingOrder
             };
             float ground = position.y - position.z;
-            minimum = Mathf.Min(minimum, 2 * ground - bounds.max.y);
-            maximum = Mathf.Max(maximum, 2 * ground - bounds.min.y);
+            minimum = Mathf.Min(minimum, WorldProjection.Standing(ground, bounds.max.y));
+            maximum = Mathf.Max(maximum, WorldProjection.Standing(ground, bounds.min.y));
             objects.Add(entry);
             transparent.Add(entry);
         }
 
         if (!hasVisibleForm && objects.Count == 0)
         {
-            resource = null;
+            Restore();
+            generation = null;
             return;
         }
 
@@ -222,12 +232,14 @@ public sealed class FormNativeScenePass : MonoBehaviour
         foreach (Entry entry in objects)
             if (!entry.Stamp.HasValue)
                 DrawObject(entry, 0);
-        atlas.Draw(commands, resource.Generation.NativeStamp(), 0, 0);
+        atlas.Draw(commands, generation.NativeStamp(), 0, 0);
         batch.Draw(commands, 0, source.DepthScale, source.DepthBias);
         foreach (Entry entry in objects)
             if (!entry.Stamp.HasValue)
                 DrawObject(entry, 1);
-        atlas.Draw(commands, resource.Generation.NativeStamp(), 0, 1);
+        atlas.Draw(commands, generation.NativeStamp(), 0, 1);
+        // 先以原版物件和实色形体的深度遮住画片，再合成透明表面，最后处理提示。
+        effects.Draw(commands, source.DepthScale, source.DepthBias);
         if (hasTransparentForm || transparent.Count != 0)
         {
             FormTransparency.Begin(commands, camera.pixelWidth, camera.pixelHeight, BuiltinRenderTextureType.CameraTarget);
@@ -248,7 +260,7 @@ public sealed class FormNativeScenePass : MonoBehaviour
             }
 
             batch.Draw(commands, 3, source.DepthScale, source.DepthBias);
-            FormTransparency.Resolve(commands, resource.Generation.Transparency(), BuiltinRenderTextureType.CameraTarget,
+            FormTransparency.Resolve(commands, generation.Transparency(), BuiltinRenderTextureType.CameraTarget,
                 BuiltinRenderTextureType.CameraTarget, camera.pixelRect);
         }
         overlays.Sort(CompareOverlay);
@@ -348,6 +360,7 @@ public sealed class FormNativeScenePass : MonoBehaviour
     /// <param name="owner">正在清理的显示系统。</param>
     internal static void Clear(FormNativeRenderSystem owner)
     {
+        WorldEffectBatch.ResetWorld();
         FormNativeSpriteDeformation.Clear();
         foreach (FormNativeScenePass pass in passes)
             if (pass.source == owner)
@@ -365,7 +378,8 @@ public sealed class FormNativeScenePass : MonoBehaviour
         transparent.Clear();
         overlays.Clear();
         visibleForms.Clear();
-        resource = null;
+        generation = null;
+        effects.Clear();
         atlas.Clear();
     }
 

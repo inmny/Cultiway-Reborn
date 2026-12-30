@@ -82,7 +82,7 @@ public sealed partial class RenderStatusAnimationSystem
                 break;
         }
         PixelFxExport.Pixels(cue.ActorId, 0, cue.StatusId, id, id, drawing);
-        PixelFxMeshView.Append(drawing, null, Meshes, foot, cue.GroundActor, id);
+        PixelFxMeshView.Append(drawing, null, Meshes, foot, cue.GroundActor, id, depthOwner: cue.ActorId);
         return true;
     }
 

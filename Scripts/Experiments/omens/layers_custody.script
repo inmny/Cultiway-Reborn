@@ -1,0 +1,76 @@
+// 用实机人物的当前帧，走元神、器灵共用的角色投影和正式战斗合批。只在退场前后主动放入探针。
+string why="";int Sample(){
+ var builder=T("Visuals.PixelFx.ActorProjection");
+ var live=map.units.get(id);
+ var list=(IList)T("Visuals.Status.RenderStatusAnimationSystem").GetField("Meshes",F).GetValue(null);
+ var system=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.Single(s=>s.GetType()==T("Combat.CombatSpatialVisualSystem"));
+ int prior=list.Count;
+ try{
+  if(live?.data!=null&&live.isAlive()){
+   FrameAt(live.current_position,4f);
+   var pose=builder.GetMethod("Read",F).Invoke(null,new object[]{live});
+   builder.GetMethod("Append",F).Invoke(null,new object[]{list,pose,(Vector3)live.current_position+Vector3.forward,1.6f,(Color32)Color.white,"projection:afterimage",id,null,0L,live,null});
+  }
+  Call(system,"OnUpdateGroup");
+  var visible=Owners();
+  why=$"id={id}, live={live?.id}, added={list.Count-prior}, draw={MapBox.isRenderGameplay()}, camera={camera.transform.position}, mesh={((IList)Read(Read(system,"scene"),"pieces")).Count}, owners={string.Join(",",visible)}";
+  return visible.Count(k=>k==id);
+ }finally{while(list.Count>prior)list.RemoveAt(list.Count-1);}
+}
+Follow();Config.paused=false;await Frames(6);Config.paused=true;Follow();Sample();await Frames(1);
+int drawn=Sample();
+Check(drawn>0,"投影未到达相机"+why);
+var actor=who;
+var reader=e;
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+actor.finishScale();actor.cancelAllBeh();actor.stopMovement();actor.stopForce();
+actor.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var ledger=Roll("Local",city);
+var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",actor.asset.id);Put(row,"Subspecies",actor.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-actor.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{reader});
+Check((bool)Roll("ReturnResident",actor,city,ledger,row,month),"托管被拒 "+cause);
+map.units.checkContainer();
+await Frames(2);
+const string key="cultivation.Reserve.Guard";
+long townId=city.id;
+map.map_stats.world_time+=3*WorldCalendar.DaySeconds;
+int absent=Sample();Check(absent==0,"名册留影");
+var folder=await Save();await Load(folder);
+city=map.cities.get(townId);
+Check(Sample()==0,"读档后名册留影");
+var back=Cultiway.Content.Autonomy.People.Activate(id);
+Check(back!=null&&back.id==id,"未回到现场");
+FrameAt(back.current_position,4);Config.paused=false;await Frames(6);Config.paused=true;Sample();await Frames(1);
+int restored=Sample();Check(restored>0,"重新入场无投影"+why);
+var model=back;
+var results=new List<object>();
+var initial=map.units.Count;
+int year=WorldCalendar.Year(map.getCurWorldTime());
+const long first=12500000000L;
+int expected=-1;
+foreach(int count in new[]{1000000,100000000}){
+ expected=-1;
+ foreach(int parts in new[]{1,10,1000}){
+  int size=count/parts;
+  var rows=Enumerable.Range(0,parts).Reverse().Select(i=>new{People=size,Year=year-25,Adult=16,Lifespan=90,
+    Subspecies=model.subspecies.id,Species=model.asset.id,Seed=37,Edition=2,Units=new[]{new{First=first+i*size,Length=size}}}).ToArray();
+  city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Month=1,Residents=rows}));
+  Roll("Clear");
+  var book=Roll("Local",city);
+  foreach(int lanes in new[]{1,4,8}){
+   var plan=((Array)Roll("PlanRanges",book,year,lanes)).Cast<object>().ToArray();
+   int candidates=plan.Sum(t=>(int)Read(t,"Students"));
+   if(expected<0)expected=candidates;
+   Check(candidates==expected && plan.Sum(t=>(int)Read(t,"Labour"))==count,"拆段或线程改变结果");
+  }
+  var snapshot=Cultiway.Content.Autonomy.People.Town(city,key);
+  Check(snapshot.Population>=count && initial==map.units.Count,"统计人口生成现场人物");
+  int onScreen=Sample();Check(onScreen==restored,"统计人口改变现场画片");results.Add(new{count,parts,expected,onScreen});
+ }
+}
+Config.ui_main_hidden=false;return new{id,drawn,absent,restored,initial,results};

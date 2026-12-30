@@ -61,8 +61,7 @@ internal sealed class WardSurfaceDrawing : System.IDisposable
         if (air != null) return;
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
         ground = new PixelWorldCanvas(root, "金钟口沿", RenderSortingLayerNames.Objects_4, -88, Size, Size, Density);
-        air = new PixelWorldCanvas(root, "金钟沿光与碎片", RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder + 8, Size, Size, Density,
-            joinNativeScene: true);
+        air = new PixelWorldCanvas(root, "金钟沿光与碎片", RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder + 8, Size, Size, Density);
     }
 
     private void DrawShell(List<SpatialVisualMeshInstance> meshes, in SpatialVisualMeshInstance pose, WardSurfacePanels surface,

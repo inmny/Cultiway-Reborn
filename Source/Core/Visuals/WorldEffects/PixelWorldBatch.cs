@@ -80,10 +80,14 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         renderer.receiveShadows = false;
         renderer.sharedMaterial = material;
         node.AddComponent<MeshFilter>().sharedMesh = mesh;
+        // 批次创建时就登记。共享画布和独立画布不再由首个使用者决定是否入场。
+        Forms.FormNativeScenePass.Register(renderer);
     }
 
-    /// <summary>需要穿插在空间模型前后的画层，走原版相机的同一排序。</summary>
-    internal void JoinNativeScene() => Forms.FormNativeScenePass.Register(renderer);
+    /// <summary>使用统一的深度变换画入当前场景。</summary>
+    /// <param name="commands">相机命令。</param>
+    /// <param name="matrix">由相机给出的深度变换。</param>
+    internal void DrawAt(CommandBuffer commands, Matrix4x4 matrix) => commands.DrawMesh(mesh, matrix, material, 0, 0);
 
     /// <summary>有独立排序深度的画层沿用原版物件支点与昼夜色。</summary>
     internal void Place(Vector3 position, Color tint)

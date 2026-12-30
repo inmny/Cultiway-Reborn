@@ -14,7 +14,8 @@ namespace Cultiway.Content.Systems.Render;
 /// <summary>各体系成功后共用计时、画层、退场和换世界清理。</summary>
 public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBreakthroughState>, IWorldStateClearable
 {
-    /// <summary>突破异象共用一层地图画稿。</summary>
+    /// <summary>落印贴地，冠印与星火不再把脚下印记带到人物前方。</summary>
+    private readonly MapSpriteEffects ground = new(1, ground: true);
     private readonly MapSpriteEffects drawing = new(-2);
 
     /// <summary>当前镜头分成八列六行，每小区最多一个短印，不为后台人物保留画稿。</summary>
@@ -40,6 +41,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
     /// <summary>换世界时归还画层。</summary>
     void IWorldStateClearable.ClearWorldState()
     {
+        ground.Clear();
         drawing.Clear();
         System.Array.Clear(marks, 0, marks.Length);
         System.Array.Clear(previous, 0, previous.Length);
@@ -61,6 +63,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
         float width = draw ? height * camera.aspect : 1;
         Vector2 offset = draw && focus != 0 ? worlds.EffectOrigin(focus).position : default;
         System.Array.Clear(marks, 0, marks.Length);
+        ground.Begin();
         drawing.Begin();
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
@@ -125,8 +128,9 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
             ref var mark = ref marks[i];
             previous[i] = mark.Owner;
             if (mark.System != null)
-                BreakthroughDrawing.Draw(drawing, mark.Foot, mark.Scale, mark.System, mark.Cue, mark.Phase);
+                BreakthroughDrawing.Draw(ground, drawing, mark.Foot, mark.Scale, mark.System, mark.Cue, mark.Phase);
         }
+        ground.Publish();
         drawing.Publish();
     }
 }

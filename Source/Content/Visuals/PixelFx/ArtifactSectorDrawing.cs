@@ -227,7 +227,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
         ground = new PixelWorldCanvas(root, "法宝地面波前", RenderSortingLayerNames.Objects_4, -92, size, size, Density);
         air = new PixelWorldCanvas(root, "法宝波峰和回执", RenderSortingLayerNames.Objects_4, 18, size, size,
-            Density, joinNativeScene: true);
+            Density);
         ground.Place(centre, false);
         air.Place(centre, false);
     }

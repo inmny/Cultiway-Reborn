@@ -51,11 +51,12 @@ public sealed class FormNativeRenderSystem : BaseSystem
     internal int LayerMask { get; set; } = 1;
 
     /// <summary>保持当前绘制使用的完整资源版本。</summary>
-    internal FormResource FrameResource => frameResource ??
-                                           (FormNativeSpriteDeformation.HasPoses ? FormResources.Load("limb") : null);
+    internal FormResourceGeneration FrameGeneration => frameResource?.Generation;
 
     /// <summary>当前生成形体使用的资源，纯身体动作直接复用已发布的共同显示材料。</summary>
     private FormResource frameResource;
+    /// <summary>只在主镜头更换时绑定，空场沿用相机快速退出。</summary>
+    private Camera boundCamera;
 
     /// <summary>本帧已经发布的实际部件数。</summary>
     internal int ViewCount { get; private set; }
@@ -143,7 +144,11 @@ public sealed class FormNativeRenderSystem : BaseSystem
 
         int previousCount = ViewCount;
         ViewCount = index;
-        if (frameResource != null || FormNativeSpriteDeformation.HasPoses) FormNativeScenePass.Attach(World.world.camera, this);
+        if (World.world != null && World.world.camera != null && boundCamera != World.world.camera)
+        {
+            boundCamera = World.world.camera;
+            FormNativeScenePass.Attach(boundCamera, this);
+        }
         while (index < previousCount)
         {
             PartView hidden = views[index++];
@@ -194,7 +199,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
             Vector3 point = local.center + Vector3.Scale(local.extents,
                 new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
             point = transform.MultiplyPoint3x4(point);
-            point = new Vector3(point.x, point.y + point.z, point.y - point.z);
+            point = WorldProjection.Project(point);
             if (corner == 0) result = new Bounds(point, Vector3.zero);
             else result.Encapsulate(point);
         }

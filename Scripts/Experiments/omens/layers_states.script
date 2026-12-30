@@ -1,0 +1,42 @@
+// 在同一个实机存档中，通过正式状态服务开启和收回剑胚与真身。保留状态自己的画法和计时。
+const string folder=@"__SAMPLE__";
+await Load(folder);
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+var aim=at+new Vector2(0,1.75f);
+var a=map.units.get(view[2]);var b=map.units.get(view[3]);
+var service=T("CoreFormationStateService");
+void Apply(Actor actor,CoreFormationAtomAsset atom){
+ var effect=new CoreFormationResolvedEffect(atom.effects.Single(),atom,new CoreFormationAtomState{atom_id=atom.id,weight=1},1f);
+ service.GetMethod("ActivateSelf",F).Invoke(null,new object[]{actor.GetExtend(),effect});
+}
+void Release(Actor actor)=>service.GetMethod("ClearSelfStates",F).Invoke(null,new object[]{actor.GetExtend()});
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,3.85f);}
+var canvas=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"states-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var counts=new List<int[]>();
+try{
+ foreach(var v in canvas)v.enabled=false;
+ Camera.onPreCull+=Focus;
+ FrameAt(aim,3.85f);Config.paused=false;await Frames(8);Config.paused=true;
+ Lay(a,at+new Vector2(-2.5f,0));Lay(b,at+new Vector2(.8f,-.3f));
+ await Frames(6);
+ for(int i=0;i<125;i++){
+  if(i==6)Apply(a,CoreFormationAtoms.ManifestSwordEmbryo);
+  if(i==21)Apply(b,CoreFormationAtoms.ManifestPrimalBody);
+  if(i==93)Release(a);
+  if(i==103)Release(b);
+  Step(.04);await Frames();
+  FrameAt(aim,3.85f);
+  var owners=Owners();counts.Add(new[]{owners.Count(x=>x==a.id),owners.Count(x=>x==b.id)});
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D4")+".png"));
+ }
+}finally{
+ Camera.onPreCull-=Focus;Release(a);Release(b);
+ foreach(var v in canvas)if(v)v.enabled=true;
+ Config.ui_main_hidden=false;
+}
+var peak=counts.Max(c=>c.Sum());
+Check(counts.Any(c=>c.All(x=>x>0))&&counts.Last().Sum()==0,"状态未展开或未收回 "+peak+" "+string.Join(",",counts.Last())+" "+dir);
+return new{dir,peak,atRest=counts.Last(),active=counts[50]};
