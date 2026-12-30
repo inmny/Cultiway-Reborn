@@ -84,7 +84,7 @@ public static class YaoCoreService
         if (string.IsNullOrEmpty(yao.CorePreparationPatternId))
             return ProgressionResolution.Failure(null, "yao.preparation_missing");
         float quality = Mathf.Clamp(
-            45f + yao.BodyStability * 0.35f + (yao.Seed % 10) * 0.5f, 10f, 100f);
+            (45f + yao.BodyStability * 0.35f + (yao.Seed % 10) * 0.5f) * NaturalAttempt.Factor(actor), 10f, 100f);
         return ProgressionResolution.Success(new YaoCoreCondensationResult
         {
             PatternId = yao.CorePreparationPatternId,

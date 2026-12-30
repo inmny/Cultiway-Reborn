@@ -48,6 +48,8 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    "ways_twins": ("terrain","ink","save","qin_stage","ways"),
+    "ways_winds": RISE,
     "ways_weave": ("terrain","ink","save","layers_field","ways","battle_ways"),
     "ways_books": ("terrain","ink","save","qin_stage","ways","volumes"),
     "ways_gates": ("terrain","ink","save","qin_stage","ways"),
@@ -417,7 +419,7 @@ CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
-        'arts_idle': 'arts_show', 'arts_pair': 'arts_show', 'arts_album': 'arts_show', 'arts_fair': 'arts_meet', 'arts_court': 'arts_meet',
+        'ways_winds': 'rise_trials', 'arts_idle': 'arts_show', 'arts_pair': 'arts_show', 'arts_album': 'arts_show', 'arts_fair': 'arts_meet', 'arts_court': 'arts_meet',
         'price_month': 'practice_cost', 'price_long': 'practice_cost',
         'fate_depart': 'fate_leads',
         'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
@@ -439,6 +441,7 @@ def script(key, recipe=None):
     if key in RITE_FILMS: base = 'rites_reel'
     if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
+    if key == 'ways_winds': body = body.replace('bool jointly=false;', 'bool jointly=true;')
     if key == 'arts_court': body = body.replace('still=false', 'still=true')
     if key in ('arts_fair','arts_court'): body = body.replace('fair=false', 'fair=true')
     if key == 'arts_idle': body = body.replace('actionFrame=18,', 'actionFrame=-1,')

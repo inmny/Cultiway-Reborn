@@ -1,4 +1,5 @@
 // 三个高境共用完整挑战，预置前境、满资源与护生条件，不写胜负或雷击进度。
+bool jointly=false;
 var units=new ActorExtend[3];
 var targets=new[]{4,3,4};
 var starts=new string[3];var outcomes=new string[3];
@@ -23,9 +24,19 @@ try{
   var e=units[i]=MakeHero(i==0?0:3,targets[i],tile);
   if(i==0)for(int j=0;j<9;j++)paths[0].GrantNextMinor(e);
   if(i==2){e.GetComponent<YaoCore>().Quality=76;e.GetComponent<YaoCore>().Cracks=0;}
+  if(jointly){
+   if(!e.HasCultisys<Knight>())e.NewCultisys(Cultisyses.Knight);
+   Cultisyses.Knight.GrantToRealm(e,4);
+   RunStatic("Ways","SetPace",e,WayPace.Alternate);
+   for(int n=0;n<6;n++){
+    RunStatic("Ways","Practised",e,Cultisyses.Knight,1f,null,null);
+    RunStatic("Ways","Practised",e,paths[i==0?0:3],1f,null,null);
+   }
+  }
   var a=e.Base;a.addTrait("super_health");
   Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,quiet,500f,a);
   a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());
+  if(jointly)e.GetCultisys<Knight>().vigor=a.stats[BaseStatses.MaxVigor.id];
   if(i==1)Step(1.1);
   starts[i]=Attempt(i);
  }
@@ -49,5 +60,7 @@ try{
   if(grounded.All(x=>x))break;
  }
  Check(grounded.All(x=>x)&&seen.All(x=>x)&&peaks.SequenceEqual(new[]{1,5,3}),"高境未自然落地 "+string.Join(" ",attempts));
- return new{attempts,starts,peaks,healed,outcomes,seen,grounded,levels=Enumerable.Range(0,3).Select(i=>paths[i==0?0:3].GetCurrentLevel(units[i])).ToArray()};
+ var wards=jointly?units.Select(e=>((WayLedger)RunStatic("Ways","Read",e)).Sheltered).ToArray():null;
+ if(jointly)Check(wards[0]==9&&wards[1]>0&&wards[2]>0,"逐轮付费异常 "+string.Join(",",wards)+" "+string.Join(";",units.Select(u=>u.GetCultisys<Knight>().vigor+"/"+u.Base.stats[BaseStatses.MaxVigor.id]+" "+Newtonsoft.Json.JsonConvert.SerializeObject(RunStatic("Ways","Read",u)))));
+ return new{wards,attempts,starts,peaks,healed,outcomes,seen,grounded,levels=Enumerable.Range(0,3).Select(i=>paths[i==0?0:3].GetCurrentLevel(units[i])).ToArray()};
 }finally{Config.paused=true;Time.captureFramerate=oldRate;Config.ui_main_hidden=false;}

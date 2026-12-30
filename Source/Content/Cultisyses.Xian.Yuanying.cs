@@ -67,7 +67,7 @@ public partial class Cultisyses
         Jindan jindan = actor.GetComponent<Jindan>();
         XianBase xianBase = actor.TryGetComponent(out XianBase existing) ? existing : default;
         CoreFormationSnapshot formation = CoreFormationComposer.ComposeYuanying(
-            actor, xianBase, jindan.formation, jindan.stage, jindan.strength * (1 + .2f * new PathSupport(actor).Strength));
+            actor, xianBase, jindan.formation, jindan.stage, jindan.strength * (1 + .2f * new PathSupport(actor).Strength) * NaturalAttempt.Factor(actor));
         return ProgressionResolution.Success(new YuanyingPayload(formation, jindan.formation.DeepClone(),
             jindan.stage, xianBase.GetStrength(), jindan.strength));
     }

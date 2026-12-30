@@ -81,7 +81,7 @@ internal readonly struct WaySource(BaseCultisysAsset path, CultibookAsset volume
             if (!path.IsOwnedBy(owner)) return default;
             if (path == Cultisyses.Yao && !owner.HasComponent<YaoBody>()) return default;
             return new WaySource(path, null,
-                path == Cultisyses.Xian ? ImmortalPractice.Select(owner) : PracticeLine.None);
+                path == Cultisyses.Xian && owner.GetMainCultibook()!=null ? ImmortalPractice.Select(owner) : PracticeLine.None);
         }
 
         var volume = Libraries.Manager.CultibookLibrary.get(id);

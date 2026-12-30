@@ -219,6 +219,8 @@ internal static partial class Ways
     /// <summary>切换世界只移动原点，不改变待课的时长。</summary>
     internal static void Shift(ActorExtend owner, double delta)
     {
-        if (Read(owner) is { Guide: > 0 } book) book.NextLesson += delta;
+        if (Read(owner) is not { } book) return;
+        if (book.Guide > 0) book.NextLesson += delta;
+        if (book.Twin != null) book.Twin.Next += delta;
     }
 }

@@ -161,9 +161,14 @@ public static class YaoTribulationService
         ElementComposition element = StrikeElement(actor);
         var target = new ActiveAbilityTarget(actorBase, anchor,
             runtimeData: new SkillCastRuntimeData { CorrelationId = actorId });
-        var hit = CombatDamageEffects.PrepareEffect(null, damage, element, damageOrigin: DamageOrigin.Primary);
+        using var shield=Ways.SupportTrial(actor,Cultisyses.Yao);
+        var hit = CombatDamageEffects.PrepareEffect(null, damage * (shield?.Ratio ?? 1), element, damageOrigin: DamageOrigin.Primary);
         long castId = ActionSimulation.StartWorld(YaoTribulationConstruction.Strike(element), target, anchor, hit);
-        if (castId != 0) pendingStrikes.Add(actorId, new PendingStrike(castId, damage, now + StrikeInterval));
+        if(castId!=0)
+        {
+            shield?.Commit();
+            pendingStrikes.Add(actorId, new PendingStrike(castId, damage, now + StrikeInterval));
+        }
         else tribulation.NextStrikeAt = now + StrikeInterval;
     }
 

@@ -79,6 +79,12 @@ public sealed partial class WayLedger
     /// <summary>已经护在身上的余力，使用一次便从这里扣掉。</summary>
     public float Ward;
 
+    /// <summary>自然冲关实际借力的次数、受护的风雷与失败次数。</summary>
+    public int Assisted, Sheltered, Setbacks;
+
+    /// <summary>双丹同照后才有的第二处神魂寄托。</summary>
+    public TwinSoul Twin;
+
     /// <summary>走火后暂时守一，痊愈回到自主选择。</summary>
     public bool Retreat;
 
@@ -124,6 +130,8 @@ public sealed partial class WayLedger
             Wish != null && Core.Progression.ProgressionService.GetRegistered(Wish) == null ||
             Lesson != null && Core.Progression.ProgressionService.GetRegistered(Lesson) == null) return false;
         if (!(Ward >= 0 && Ward <= 90) || !(InPage >= 0 && InPage <= Ways.TimeLimit)) return false;
+        if (Assisted is < 0 or > 100000 || Sheltered is < 0 or > 100000 || Setbacks is < 0 or > 100000 ||
+            Twin != null && !Twin.Valid()) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Studies)
             if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 256 ||

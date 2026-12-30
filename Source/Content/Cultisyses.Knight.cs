@@ -182,7 +182,7 @@ public partial class Cultisyses
     private static ProgressionResolution ResolveKnightBreakthrough(ActorExtend actor, CultisysAsset<Knight> cultisys,
                                                                   ref Knight component)
     {
-        var chance = KnightSetting.BreakthroughSuccessChance[component.CurrLevel];
+        var chance = UnityEngine.Mathf.Clamp01(KnightSetting.BreakthroughSuccessChance[component.CurrLevel] * NaturalAttempt.Factor(actor));
         var attempt = new Fortune(actor, FortuneUse.Breakthrough);
         var resolution = attempt.Test(chance, out bool changed)
             ? ProgressionResolution.Success()

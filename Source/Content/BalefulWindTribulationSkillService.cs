@@ -343,10 +343,11 @@ internal static class BalefulWindTribulationSkillService
             if (emissionsEnded || World.world.getCurWorldTime() < nextEmissionAt) return;
             var planned = plannedWaves[assignedEmissionCount];
             int wave = planned.Wave;
+            using var shield=damagePerWind[wave]<=0 ? Ways.SupportTrial(actor.GetExtend(),Cultisyses.Xian) : null;
             if (damagePerWind[wave] <= 0f)
             {
                 float ratio = (BaseDamageRatio + (wave - 1) * DamageGrowthPerWave) *
-                              (1 - new PathSupport(actor.GetExtend()).Shelter);
+                              (1 - new PathSupport(actor.GetExtend()).Shelter) * (shield?.Ratio ?? 1);
                 damagePerWind[wave] = Mathf.Max(1f, actor.getMaxHealth() * ratio) / wave;
             }
             var target = new ActiveAbilityTarget(actor, anchor,
@@ -354,6 +355,7 @@ internal static class BalefulWindTribulationSkillService
             long wind = ActionSimulation.StartWorld(BalefulWindConstruction.Wave((anchor - planned.Source).normalized), target,
                 planned.Source, Damage(damagePerWind[wave]));
             if (wind == 0) { Fail(actor); return; }
+            shield?.Commit();
             pendingWinds.Add(wind, wave);
             sessionsByCast.Add(wind, this);
             assignedEmissionCount++;

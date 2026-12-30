@@ -31,6 +31,10 @@ internal sealed class NaturalAttempt(ActorExtend actor, BaseCultisysAsset system
     internal static event Action<NaturalAttempt, ProgressionResult> Settled;
     /// <summary>所有来源合计提供的凝聚增幅。</summary>
     internal float Strength;
+    /// <summary>不相容的经脉负担只影响需要实际凝聚的判定，不影响授予与硬性资格。</summary>
+    internal float Resistance;
+    /// <summary>在实际使用了凝聚判定以后，按本次冻结的报价交付。嵌套尝试不能覆盖外层。</summary>
+    internal Action<ProgressionResult> AfterUse;
     /// <summary>准备时的修炼资源余额，供事后按实耗结算。</summary>
     internal float Before;
     /// <summary>有实际凝聚计算时才花费。</summary>
@@ -39,9 +43,9 @@ internal sealed class NaturalAttempt(ActorExtend actor, BaseCultisysAsset system
     /// <summary>软判定最多提高五成，不能改变硬性门槛。</summary>
     internal static float Factor(ActorExtend actor)
     {
-        if (Current == null || Current.Actor != actor || Current.Strength <= 0) return 1;
-        Current.Used = true;
-        return 1 + Math.Min(.5f, Current.Strength);
+        if (Current == null || Current.Actor != actor) return 1;
+        Current.Used |= Current.Strength>0;
+        return 1 + Math.Min(.5f, Current.Strength) - Math.Clamp(Current.Resistance,0,.35f);
     }
 
     /// <summary>在同一调用栈内划分只读准备、原规则和结果通知。</summary>
@@ -54,6 +58,7 @@ internal sealed class NaturalAttempt(ActorExtend actor, BaseCultisysAsset system
             Prepare?.Invoke(this);
             var result = commit();
             Current = previous;
+            if(Used) AfterUse?.Invoke(result);
             Settled?.Invoke(this, result);
             return result;
         }

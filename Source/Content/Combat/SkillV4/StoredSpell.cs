@@ -31,6 +31,10 @@ internal static class StoredSpell
 
     /// <summary>使用原术和真实格网，不把小世界人物停放的主图位置当作施法点。</summary>
     internal static bool Release(Actor actor, Actor attacker, string id, float credit, OutletMotion outlet, bool reaction = false)
+        => ReleaseAt(actor,attacker,id,credit,outlet,reaction,null);
+
+    /// <summary>有独立载体的反击按该载体已确认的力量出手。</summary>
+    internal static bool ReleaseAt(Actor actor,Actor attacker,string id,float credit,OutletMotion outlet,bool reaction,float? power)
     {
         if (!SpellV4Catalog.TryGet(id, out var spell) || credit < spell.Cost || spell.Ready?.Invoke(actor) == false) return false;
         var port = SpellPort.For(spell);
@@ -48,7 +52,7 @@ internal static class StoredSpell
             var direction = self ? Vector2.right : ((Vector2)(target.Foot - source.Foot)).normalized;
             var aim = new CastAim(source.Foot, target.Foot, direction, target.Id);
             cast = WorldSpellCast.StartLocal(scene, source, worlds.EffectOrigin(space.InstanceId), port.Recipe,
-                aim, id, scene.Casts.Fields, prepaid: true);
+                aim, id, scene.Casts.Fields, prepaid: true,power:power);
         }
         else
         {
@@ -58,7 +62,7 @@ internal static class StoredSpell
                 !self && (!Core.Skills.Effects.SkillTargetRelationResolver.IsHostile(actor, target) || Vector2.Distance(actor.current_position, target.current_position) > spell.Range))
                 return false;
             var order = new ActiveAbilityTarget(spell.TargetMode == ActiveAbilityTargetMode.Point ? null : target,
-                SpatialActorPose.Foot(target));
+                SpatialActorPose.Foot(target),runtimeData:new Core.Skills.Components.SkillCastRuntimeData { StoredPower=power });
             if (!spell.CanPrepareTarget(actor, order.Object, null) || !spell.CanAim(actor, order)) return false;
             var identity = actor.data;
             cast = WorldSpellCast.Project(id, port.Recipe, actor, SpatialActorPose.Foot(actor), order, id,

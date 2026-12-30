@@ -125,6 +125,7 @@ internal static class CoreFormationSkillBridge
             IsReaction = CombatDamageEffects.IsResolvingReaction,
         };
         Dispatch(target, CoreFormationEffectTrigger.DamageTaken, taken);
+        if (!taken.IsReaction && taken.Damage>0 && attacker is Actor enemy) Ways.Retaliate(target,enemy);
 
         if (attacker.isRekt() || !attacker.isActor() || attacker.a == target.Base) return;
         var dealt = new CoreFormationEffectEvent
