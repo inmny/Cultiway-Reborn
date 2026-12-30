@@ -99,6 +99,7 @@ internal static class Pledges
         item.AddComponent(pledge);
         ArtifactLoadoutPlanner.Refresh(owner, false, 0);
         Record(owner, pledge, right == PledgeRight.Teach ? "Entrust" : "BindEcho");
+        Ways.Witness(payer,Libraries.Manager.CultibookLibrary.get(echo.Edition));
         ResultArt.Show(PracticeArt.Attach, owner.Base, payer.Base);
     }
 

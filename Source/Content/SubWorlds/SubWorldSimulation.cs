@@ -145,6 +145,12 @@ internal sealed partial class SubWorldSimulation
         if (!member.HasCultisys<Xian>()) return 0;
         var method = CultivateMethods.Standard;
         var main = CultivateMethods.Active(member);
+        var volume=member.GetMainCultibook();
+        if(volume!=null && member.TryGetComponent(out ActorCultibookState manuals) && manuals.Notes?.Aids is {Length:>0} ids)
+        {
+            volume=Ways.Turn(member,volume,ids);
+            main=volume.GetCultivateMethod();
+        }
         int localSource = 1;
         var worlds = ModClass.I.SubWorldManager;
         float rate = 1;
@@ -180,8 +186,9 @@ internal sealed partial class SubWorldSimulation
                 // 灵泉按实付份额折算行功时长。快慢只影响心得，不改变泉水的交割量。
                 float days = months * 30;
                 months *= rate * rhythm.Window(member, method.id, days);
-                rhythm.Receive(member, method, days, received, localSource);
-                CultivateMethods.RecordPractice(member, method, months, member.GetMainCultibook());
+                using (new Ways.Lesson(member,method))
+                    rhythm.Receive(member, method, days, received, localSource);
+                CultivateMethods.RecordPractice(member, method, months, volume);
             }
             else if (member.GetMainCultibook() != null)
                 ManualTraining.Practice(member, months * rate, method);

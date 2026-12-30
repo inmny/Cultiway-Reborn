@@ -130,7 +130,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
 
     /// <summary>先尊重正式主修，再查本人能够尝试的入门方式。</summary>
     internal static CultivateMethodAsset Active(ActorExtend person) =>
-        person.GetMainCultibook()?.GetCultivateMethod() ?? PracticeCourse.First(person) ?? Standard;
+        Ways.Lesson.Of(person) ?? person.GetMainCultibook()?.GetCultivateMethod() ?? PracticeCourse.First(person) ?? Standard;
 
     /// <summary>解析角色当前修炼方式，并在其支持触发且满足前置条件时执行对应规则。</summary>
     public static bool TryDispatch(in CultivationTriggerContext context)
@@ -1035,8 +1035,11 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
         if (method.Course is { } rhythm)
+        {
+            using var lesson=new Ways.Lesson(context.Practitioner,method);
             rhythm.Receive(context.Practitioner, method, context.ElapsedSeconds / TimeScales.SecPerDay * completion,
                 settlement.WakanGained, rhythm.Source(context.Practitioner.Base.current_tile));
+        }
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
         if (context.Activity == CultivationActivityKind.PlantPurification)

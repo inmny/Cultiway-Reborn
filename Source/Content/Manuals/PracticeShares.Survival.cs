@@ -51,6 +51,7 @@ internal static partial class PracticeShares
         else if (!PrepareLot(owner, ref balance, body, clause, amount)) return false;
         balance.Burden += amount * clause.Residue;
         owner.GetOrAddComponent<PracticeReserve>() = balance;
+        Ways.Witness(owner,book);
         ResultArt.Show(PracticeArt.Intake(clause), owner.Base,
             start: (body.Space, new Vector2(body.X, body.Y), body.Source));
         return true;

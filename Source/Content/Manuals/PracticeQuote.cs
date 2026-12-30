@@ -182,6 +182,8 @@ internal readonly struct PracticeQuote
         private readonly Route main;
         /// <summary>已掌握且未冲突的辅本。</summary>
         private readonly Route[] aids;
+        /// <summary>一轮只交一门实际工课，旁修不可借用主篇这段时间。</summary>
+        private readonly bool rotation;
 
         /// <summary>只对已启用的途径读取一次灵根、负荷、掌握与寿命压力。</summary>
         internal Comparison(ActorExtend person, CultibookAsset book, int reach, bool companions, GrowthOutlook? forecast = null, float duration = 0)
@@ -201,16 +203,18 @@ internal readonly struct PracticeQuote
             main = new Route(person, book, 1, urgent, method);
             stockWeight = main.StockWeight;
             rateLimit = Math.Max(rateLimit, main.RateLimit);
-            if (method.Course != null || !companions || !person.TryGetComponent(out ActorCultibookState state) ||
+            if (book == null || !companions || !person.TryGetComponent(out ActorCultibookState state) ||
                 state.Notes?.Aids is not { Length: > 0 } ids || state.MainCultibook != book ||
                 !person.HasCultisys<Xian>()) return;
             var flow = new ManualFlow(person, book, state);
-            if (flow.Load > flow.Capacity || flow.Clash > 0) return;
+            if (flow.Load > flow.Capacity || flow.Clash > 0 && Ways.Read(person)?.Pace!=WayPace.Force) return;
+            var scheduled=Ways.Turn(person,book,ids);
+            rotation=method.Course!=null || scheduled!=book;
             aids = new Route[ids.Length];
             for (int i = 0; i < ids.Length; i++)
             {
                 var aid = Libraries.Manager.CultibookLibrary.get(ids[i]);
-                if (aid == null || aid == book) continue;
+                if (aid == null || aid == book || (rotation || aid.GetCultivateMethod()?.Course!=null) && aid!=scheduled)continue;
                 float known = person.GetMaster(aid);
                 if (known > 0) aids[i] = new Route(person, aid, .7f + .0025f * Math.Min(100, known), urgent);
             }
@@ -260,7 +264,7 @@ internal readonly struct PracticeQuote
             var best = main.Exclusive ? default : plain;
             main.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at, multiplier);
             if (aids != null)
-                foreach (var aid in aids) aid.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at);
+                foreach (var aid in aids) aid.Select(ref best, in plain, owner, tile, radius, ref supply, days, travel, span, at, scheduled:rotation);
             return best;
         }
     }
@@ -325,7 +329,7 @@ internal readonly struct PracticeQuote
         }
 
         /// <summary>只读取当前落点的环境和可用余额，保留最合适的途径。</summary>
-        internal void Select(ref PracticeQuote best, in PracticeQuote plain, ActorExtend owner, WorldTile tile, int radius, ref Supply supply, float days, float travel, float span, double at, float multiplier = -1)
+        internal void Select(ref PracticeQuote best, in PracticeQuote plain, ActorExtend owner, WorldTile tile, int radius, ref Supply supply, float days, float travel, float span, double at, float multiplier = -1, bool scheduled = false)
         {
             if (method == null) return;
             var rule = method.EnvironmentRule;
@@ -375,7 +379,8 @@ internal readonly struct PracticeQuote
                     }
                 }
             }
-            bool wins = Exclusive && fraction == 1 || value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;
+            bool wins = scheduled ? value.Yield > 0 && value.FirstDays > 0 :
+                Exclusive && fraction == 1 || value.Score > best.Score || fraction == 1 && method == CultivateMethods.Standard;
             if (trace)
             {
                 string reason = wins ? "preferred" : balance <= 0 ? "empty" : rate <= 0 ? "inactive" :

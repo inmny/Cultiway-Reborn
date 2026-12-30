@@ -22,6 +22,13 @@ public sealed class WayStudy
 
     /// <summary>真正指点此路的原版人物编号。</summary>
     public long Teacher;
+
+    /// <summary>实物交割或寄念成形，不能换算成入账修为。</summary>
+    public int Deeds;
+
+    /// <summary>只在比对互证时将两次已成实绩折作一路经历。</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    internal float Evidence => Months + Deeds * .5f;
 }
 
 /// <summary>本人两门功夫的交替印证，方向由当次出手决定。</summary>
@@ -64,6 +71,11 @@ public sealed partial class WayLedger
     /// <summary>最近练满半月的路、当前在练的路。</summary>
     public string Last, Pursuing;
 
+    /// <summary>仙道本次实修、上一次练满半月的版本和本次投入。</summary>
+    public string Page, LastPage;
+
+    public float InPage;
+
     /// <summary>未满半月的投入、积压的负担、康复月数。</summary>
     public float Interval, Stress, Mending;
 
@@ -97,11 +109,14 @@ public sealed partial class WayLedger
             !double.IsFinite(NextLesson) ||
             Wish != null && Core.Progression.ProgressionService.GetRegistered(Wish) == null ||
             Lesson != null && Core.Progression.ProgressionService.GetRegistered(Lesson) == null) return false;
+        if (!(InPage >= 0 && InPage <= Ways.TimeLimit)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Studies)
-            if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 128 ||
+            if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 256 ||
+                line.Deeds is < 0 or > 100000 ||
                 !(line.Months >= 0 && line.Months <= Ways.TimeLimit) || !seen.Add(line.Id))
                 return false;
+        if (Page != null && !seen.Contains(Page) || LastPage != null && !seen.Contains(LastPage)) return false;
         if (Links == null || Links.Count > 24 || (byte)Pace > (byte)WayPace.Force ||
             Scars is < 0 or > 4 || Fractures is < 0 or > 100000 || !(Interval >= 0 && Interval < .5f) ||
             !(Stress >= 0 && Stress <= 100) || !(Mending >= 0 && Mending < 6) ||

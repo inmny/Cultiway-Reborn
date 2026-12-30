@@ -36,6 +36,9 @@ public struct CultivationPracticeState : IComponent
     /// <summary>仅在实际运笔后分配。实物不随人物退场而消失。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public BrushStudy brush;
+    /// <summary>另一门书画保留自己的落笔与已用笔势。单修者沿用原有记录。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+    public System.Collections.Generic.Dictionary<string, BrushStudy> OtherBrushes;
 
     /// <summary>首次有实收时才分配。功课按所习技艺分别保留。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
@@ -118,6 +121,11 @@ public struct CultivationPracticeState : IComponent
         clone.rhythm = rhythm?.Copy();
         clone.inquiry = inquiry?.Copy();
         clone.brush = brush?.Copy();
+        if(OtherBrushes!=null)
+        {
+            clone.OtherBrushes=new();
+            foreach(var note in OtherBrushes)clone.OtherBrushes.Add(note.Key,note.Value.Copy());
+        }
         clone.Visit=Visit?.Copy();
         clone.Omen=Omen?.Copy();
         clone.Claim = Claim?.Copy();

@@ -195,17 +195,19 @@ internal static partial class Ways
             var seed = organ;
             seed.Rank = 1;
             seed.Origin = YaoOrganOrigin.BloodlineExpressed;
-            if (YaoFormPlanService.IsOrganAllowedInForm(seed.OrganId,seed.SlotId,human,new[]{seed}))
+            if (YaoFormPlanService.IsOrganAllowedInForm(seed.OrganId, seed.SlotId, human, new[] { seed }))
                 parts.Add(seed);
         }
+
         human.Organs = parts.ToArray();
         if (!CreatureCompositions.Services.CreaturePhenotypeCompiler.TryGetOrCompile(
-            YaoFormPlanService.CreatePlan(human),out _)) return false;
-        if (!YaoFormPlanService.TryCreateTrueForm(pupil,human.BodyPlanId,human.MorphId,human.Organs))
+                YaoFormPlanService.CreatePlan(human), out _)) return false;
+        if (!YaoFormPlanService.TryCreateTrueForm(pupil, human.BodyPlanId, human.MorphId, human.Organs))
         {
-            if(pupil.HasComponent<YaoBody>())pupil.E.RemoveComponent<YaoBody>();
+            if (pupil.HasComponent<YaoBody>()) pupil.E.RemoveComponent<YaoBody>();
             return false;
         }
+
         pupil.NewCultisys(Cultisyses.Yao);
         ref var donor = ref mentor.GetCultisys<Yao>();
         donor.BodyStability -= 12;

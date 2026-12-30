@@ -40,7 +40,8 @@ internal sealed class BrushCourse(string key, PracticeLine line, Func<ActorTrait
     /// <summary>封笔后能发挥的作用。</summary>
     internal readonly BrushPower Power = power;
     internal override bool Independent => true;
-    internal override bool Proven(in CultivationPracticeState state) => state.brush is { Days: >= 9, Subjects: > 0 };
+    internal override bool Proven(in CultivationPracticeState state) =>
+        state.brush is { Days: >= 9, Subjects: > 0 } study && study.Method==Key;
     /// <summary>未练笔时不创建额外记录。</summary>
     internal static BrushStudy Read(ActorExtend owner) =>
         owner.TryGetComponent(out CultivationPracticeState history) ? history.brush : null;
@@ -53,6 +54,8 @@ internal sealed class BrushCourse(string key, PracticeLine line, Func<ActorTrait
     internal override float Window(ActorExtend owner, string method, float days)
     {
         var record = Read(owner);
+        if(record?.Method!=method && owner.TryGetComponent(out CultivationPracticeState state) && state.OtherBrushes!=null)
+            state.OtherBrushes.TryGetValue(method,out record);
         return Flow(record?.Method == method ? record.Days : 0, days, (Power & BrushPower.Interior) != 0);
     }
 
@@ -60,8 +63,14 @@ internal sealed class BrushCourse(string key, PracticeLine line, Func<ActorTrait
     internal override void Receive(ActorExtend owner, CultivateMethodAsset method, double days, float gain, int source)
     {
         if (!(days > 0) || !(gain > 0) || !OpportunityWorld.Station(owner.Base, out var land, out int tile)) return;
-        ref var note = ref owner.GetOrAddComponent<CultivationPracticeState>().brush;
-        if (note?.Method != method.id) note = new BrushStudy { Method = method.id };
+        ref var state=ref owner.GetOrAddComponent<CultivationPracticeState>();
+        ref var note = ref state.brush;
+        if (note?.Method != method.id)
+        {
+            if(note!=null)(state.OtherBrushes??=new())[note.Method]=note;
+            note=state.OtherBrushes!=null && state.OtherBrushes.TryGetValue(method.id,out var old)?old:new BrushStudy { Method = method.id };
+            state.OtherBrushes?.Remove(method.id);
+        }
         int before = note.Ready;
         bool first = note.Days == 0;
         note.Days += days;
@@ -75,7 +84,7 @@ internal sealed class BrushCourse(string key, PracticeLine line, Func<ActorTrait
         ResultArt.Show((Power & BrushPower.Interior) != 0 ? PracticeArt.View : PracticeArt.Script, owner.Base);
         // 只有明确愿意耗材的人在收功时自行落笔。一次回执最多推进一段。
         if (note.Ready > 0 && owner.GetCultisys<Xian>().CurrLevel >= 2 &&
-            owner.Base.hasTrait(ActorTraits.Publisher.id) && owner.GetMainCultibook()?.GetCultivateMethod() == method)
+            owner.Base.hasTrait(ActorTraits.Publisher.id) && owner.GetMainCultibook()!=null && CultivateMethods.Active(owner) == method)
             OpportunityWorld.Current.Inscribe(owner, true, true);
     }
 }

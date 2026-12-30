@@ -1,0 +1,33 @@
+// 固定书、画同修与丹、琴同修两组。同一人交替，两本手记不得挤掉彼此。
+var pen=Tome(CultivateMethods.LastStroke,"孤碑帖");var scroll=Tome(CultivateMethods.PaintedHills,"秋水图");
+var fire=Tome(CultivateMethods.Furnace,"定火诀");var music=Tome(CultivateMethods.PineChord,"溪上调");
+var other=Human(Here(-2,0),2,"沈焚香");Grant(other,-1,-1);
+other.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+Grant(e,-1,-1);Cultisyses.Xian.GrantToRealm(e,2);
+StudyTwo(e,pen,scroll);StudyTwo(other,fire,music);
+foreach(var a in new[]{other,e}){
+ a.MarkCultiwayStatsDirty();a.Base.setStatsDirty();a.Base.updateStats();
+ WorldWakanService.SetClean(a.Base.current_tile.tile_id,80000);Sessions(a,48);
+}
+var log=(WayLedger)Ledger(e);
+var otherLog=(WayLedger)Ledger(other);
+var drawing=e.GetComponent<CultivationPracticeState>();
+var strokes=new List<BrushStudy>{drawing.brush};
+if(drawing.OtherBrushes!=null)strokes.AddRange(drawing.OtherBrushes.Values);
+Check(strokes.Count==2&&strokes.All(x=>x.Days>=9)&&log.Links.Count==1&&log.Links[0].Turns>=2,
+ "书画未交替 "+Newtonsoft.Json.JsonConvert.SerializeObject(log));
+var sounds=other.GetComponent<CultivationPracticeState>();
+Check(sounds.rhythm?.Days>0&&sounds.Arts?[CultivateMethods.Furnace.id].Days>0&&otherLog.Links.Count==1,"丹琴未交替 "+Newtonsoft.Json.JsonConvert.SerializeObject(otherLog));
+Check(e.GetMainCultibook()==pen&&other.GetMainCultibook()==fire&&e.GetMaster(scroll)>26,"旁篇冒主或未增长");
+var penDays=strokes.Single(x=>x.Method==CultivateMethods.LastStroke.id).Days;
+var hillDays=strokes.Single(x=>x.Method==CultivateMethods.PaintedHills.id).Days;
+Check(penDays+hillDays<=720.0005,"重复记工");
+long second=other.Base.id;var save=await Save();await Load(save);
+e=map.units.get(id).GetExtend();other=map.units.get(second).GetExtend();
+var saved=e.GetComponent<CultivationPracticeState>();
+Check(saved.OtherBrushes?.Count==1&&Math.Abs(saved.brush.Days+saved.OtherBrushes.Values.Single().Days-penDays-hillDays)<.001,"读档吞笔势");
+Check((bool)Way("Enabled",other,other.GetMainCultibook()),"读档丢主篇");
+double prev=other.GetComponent<CultivationPracticeState>().rhythm.Days;
+Check(SetAides(other),"撤下辅本");Sessions(other,7);
+Check(other.GetComponent<CultivationPracticeState>().rhythm.Days==prev&&Way("Practising",other,CultivateMethods.PineChord.id)==null,"撤书仍奏");
+return new{penDays,hillDays,played=prev,fireDays=sounds.Arts[CultivateMethods.Furnace.id].Days,turns=log.Links[0].Turns,duet=otherLog.Links[0].Turns};

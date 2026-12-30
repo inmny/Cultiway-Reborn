@@ -117,6 +117,7 @@ internal static partial class Ways
         if (book == null && !Mixed(owner)) return;
         book ??= Write(owner);
         if (Credit(book, path.id, months) == null) return;
+        if (path == Cultisyses.Xian) ReadPage(owner, book, months, method, volume);
         // 半个月才算换过一门。细碎的战斗心得和每帧的闭关按同样份量相加。
         if (book.Pursuing != path.id)
         {
@@ -193,7 +194,7 @@ internal static partial class Ways
     /// <summary>只记录真实交替的两路，优先留住长期修成的联系。</summary>
     private static void Verify(ActorExtend owner, WayLedger book, string from, string to)
     {
-        if (from == to || book.Find(from)?.Months is not >= .5f || book.Find(to)?.Months is not >= .5f) return;
+        if (from == to || book.Find(from)?.Evidence is not >= .5f || book.Find(to)?.Evidence is not >= .5f) return;
         var bond = book.Tie(from, to);
         if (bond == null)
         {
@@ -203,7 +204,7 @@ internal static partial class Ways
         }
 
         // 已练过的时间约束交替积累，不能只修其中一侧刷出合流。
-        float paired = Math.Min(book.Find(from).Months, book.Find(to).Months);
+        float paired = Math.Min(book.Find(from).Evidence, book.Find(to).Evidence);
         if (paired < (bond.Turns + 1) * .5f) return;
         bond.Turns = Math.Min(100000, bond.Turns + 1);
     }

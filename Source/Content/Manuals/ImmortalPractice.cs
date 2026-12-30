@@ -50,7 +50,7 @@ internal static class ImmortalPractice
     }
 
     /// <summary>用条款的用途和共命约定辨认修法。学习暗传或担保并不表示已经结约。</summary>
-    private static PracticeLine FromClause(PracticeClause clause) => clause.Use switch
+    internal static PracticeLine FromClause(PracticeClause clause) => clause.Use switch
     {
         PracticeUse.Vitality => PracticeLine.Blood,
         PracticeUse.Incubate => clause.SharedHarm > 0 ? PracticeLine.Nest : PracticeLine.Ossuary,

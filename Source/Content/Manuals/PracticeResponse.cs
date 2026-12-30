@@ -30,7 +30,7 @@ internal sealed class PracticeResponse(int entry, int reach, float share)
         playing = null;
         if (!GeneralSettings.EnableCultibookSystems || owner?.Base == null || !owner.TryGetComponent(out CultivationPracticeState practice) ||
             practice.rhythm is not { Heard: > 0 } study || !owner.HasCultisys<Xian>() ||
-            CultivateMethods.Active(owner)?.id != study.Method) return false;
+            Ways.Practising(owner,study.Method)==null) return false;
         playing = study;
         return true;
     }
@@ -81,7 +81,7 @@ internal sealed class PracticeResponse(int entry, int reach, float share)
         var worlds = ModClass.I.SubWorldManager;
         if (!FormationSpace.Together(self, self, out var room, out _, out _) || room?.Clock.IsPaused == true)
             return null;
-        var rhythm = CultivateMethods.Active(owner).Rhythm;
+        var rhythm = Ways.Practising(owner,study.Method)?.Rhythm;
         ActorExtend best = null;
         float distance = float.MaxValue;
         void Consider(Actor other)
@@ -138,7 +138,7 @@ internal sealed class PracticeResponse(int entry, int reach, float share)
         if (damage < 3 || DamageResolutionContext.IsReaction ||
             kind is AttackType.Age or AttackType.Divine or AttackType.Metamorphosis ||
             !Current(owner, out var study) || study.Choice < 0 || study.Recovery > 0 ||
-            owner.GetMainCultibook()?.GetCultivateMethod()?.Rhythm?.Response is not { } rule) return;
+            Ways.Practising(owner,study.Method)?.Rhythm?.Response is not { } rule) return;
         var partner = rule.Partner(owner, study, attacker);
         if (partner == null || !Current(partner, out var voice)) return;
         float offered = rule.Offer(partner.GetCultisys<Xian>().CurrLevel, damage, partner.Base.getHealth());

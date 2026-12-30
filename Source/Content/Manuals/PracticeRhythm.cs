@@ -157,7 +157,7 @@ internal sealed class PracticeRhythm : PracticeCourse
         if (days <= 0) return;
         int level = owner.GetCultisys<Xian>().CurrLevel;
         int complete = (int)(Math.Floor(record.Played / Period) - Math.Floor(before / Period));
-        if (complete > 0 && owner.GetMainCultibook()?.GetCultivateMethod() == method)
+        if (complete > 0 && (owner.GetMainCultibook()?.GetCultivateMethod() == method || Ways.Practising(owner,method.id)!=null && owner.GetMainCultibook()!=null))
             record.Reserve = Math.Min(Response.Capacity(level), record.Reserve + complete);
         Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
         if (from < Period * 5d / 6 && from + days > Period / 3d || from + days > Period * 4d / 3)

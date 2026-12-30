@@ -150,7 +150,7 @@ internal sealed partial class OpportunityWorld
     internal bool Inscribe(ActorExtend owner, bool commit, bool automatic = false)
     {
         if (owner?.Base == null || !owner.HasCultisys<Xian>() || !Station(owner.Base, out var land, out int tile) ||
-            owner.GetMainCultibook()?.GetCultivateMethod() is not { Course: BrushCourse course } method ||
+            owner.GetMainCultibook()==null || CultivateMethods.Active(owner) is not { Course: BrushCourse course } method ||
             BrushCourse.Read(owner) is not { Ready: > 0 } note || note.Method != method.id) return false;
         int level = owner.GetCultisys<Xian>().CurrLevel;
         if (level < 2 || owner.GetCultisys<Xian>().wakan < Price) return false;

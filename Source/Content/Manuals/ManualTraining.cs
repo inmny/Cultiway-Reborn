@@ -57,7 +57,15 @@ internal static partial class ManualTraining
             if (notes.Find(operated.id) == null)
                 notes.Receive(operated.id, person.GetMaster(operated), false, operated.Pattern.Lines.Length, 1);
             var aid = notes.Find(operated.id);
+            float old = aid.Months;
             aid.Months = Math.Min(100000, aid.Months + months);
+            // 旁篇自己长进，不能借主篇的掌握度补未读到的后章。
+            if ((int)old != (int)aid.Months)
+            {
+                float actual = Math.Min(100,person.GetMaster(operated)+(int)aid.Months-(int)old);
+                aid.Reading=Math.Max(aid.Reading,actual);
+                person.Master(operated,actual);
+            }
         }
         if (!direct) months *= .55f;
         Progress(person, direct && method.Course != null ? method.Course.SourceEvent : PracticeEvent.Rest, months);
