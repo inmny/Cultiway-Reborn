@@ -156,6 +156,8 @@ public readonly struct ContactRule(SpellEventKind query, SpellEventKind stop, fl
 public sealed class SpellRecipe(SpellShape shape)
 {
     public SpellShape Shape { get; private set; } = shape ?? throw new ArgumentNullException(nameof(shape));
+    /// <summary>领悟及离手依托的来源。复制、换形和接续均保留基础术编号，具体条件由施放场地解释。</summary>
+    internal string Requirement;
     /// <summary>基础画法知道的动作语义，不干预执行。</summary>
     internal SpellGesture Gesture;
     public OriginRule Origin = SpellOrigins.AtSlot;

@@ -79,7 +79,7 @@ internal sealed class FieldOperation : SpellShape, IFieldProjection
         return accepts(subject, point) ? apply(author, subject, point, Mathf.Min(amount, limit)) : default;
     }
 
-    private void Release(SpellEffectContext effect)
+    internal void Release(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
         var part = effect.Part;

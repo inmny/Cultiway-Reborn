@@ -47,7 +47,7 @@ internal sealed class SpellPort
     private static SpellNeed Requirements(SpellRecipe recipe)
     {
         SpellNeed needs = recipe.NeedsMotion || recipe.Shape is IWorldSpellBody ? SpellNeed.Body : SpellNeed.None;
-        if (recipe.Shape is ArtField) needs |= SpellNeed.Offering;
+        if (recipe.Requirement != null) needs |= SpellNeed.Offering;
         if (recipe.SelfTarget) needs |= SpellNeed.Personal;
         if (recipe.Source != null) needs |= SpellNeed.Station;
         if (recipe.HasEffectPayment)
@@ -181,7 +181,7 @@ internal static class SpellInsights
             float price = float.MaxValue;
             foreach (var (spell, recipe) in SpellV4Catalog.Recipes)
             {
-                if (recipe.Shape is ArtField || spell.Role != role || spell.Cost > price || (RecipeComposer.AvailableEvents(recipe) & result) == 0 ||
+                if (recipe.Requirement != null || spell.Role != role || spell.Cost > price || (RecipeComposer.AvailableEvents(recipe) & result) == 0 ||
                     spell.Cost == price && string.CompareOrdinal(spell.Id, id) >= 0) continue;
                 id = spell.Id;
                 price = spell.Cost;

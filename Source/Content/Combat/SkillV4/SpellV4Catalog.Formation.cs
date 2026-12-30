@@ -10,6 +10,13 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static partial class SpellV4Catalog
 {
+    /// <summary>共用一笔法力的成品不能偷换供力体系。无指定体系的通用术仍可接续。</summary>
+    private static void CheckResource(SpellRecipe main, SpellRecipe child)
+    {
+        if (ArtRoot.For(child) is { } need && need.Beast != (ArtRoot.For(main)?.Beast == true))
+            throw new InvalidDataException("成品不能以其他体系的力量代交原术的依托");
+    }
+
     /// <summary>由实际投送和运动判断阵位用途。额外瞄准规则留到本次出手时验证。</summary>
     internal static string FormationRole(string id)
     {
@@ -74,6 +81,7 @@ internal static partial class SpellV4Catalog
             string id = i == 0 ? design.Basis : design.Companions[i - 1];
             if (!CanJoin(id)) throw new InvalidDataException("成员需要独立的阵位");
             var basis = bases[id];
+            CheckResource(root, basis.Recipe);
             widths[i] = basis.Recipe.Count;
             if (i == 0) members[i] = root;
             else

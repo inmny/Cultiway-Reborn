@@ -51,6 +51,7 @@ internal sealed partial class WorldSpellCast : ISpellScaleSource
         else if (!PowerLevel.HasValue && reflectionCount == 0 && !detached)
             recipe = ManualTraining.Invocation.Apply(PresentAuthor, ability, recipe, ref supply);
         if (depth==0 && support!=null) recipe=ArrangeSupport(recipe,ref supply);
+        if (depth == 0) recipe = ArrangeNatural(recipe, supply);
         var result = Assign(recipe);
         if (recipe.Companions != null)
         {
@@ -65,7 +66,7 @@ internal sealed partial class WorldSpellCast : ISpellScaleSource
             var copy = member.Copy();
             copy.Allocated = true;
             copy.Size = Vector3.Scale(member.Size, scale.Body);
-            copy.Potency = scale.Power;
+            copy.Potency = member.Potency * scale.Power;
             copy.Stability = scale.Stability;
             return copy;
         }

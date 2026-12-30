@@ -644,12 +644,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
-        if (part.Recipe.Shape is ArtField field && !field.CanOpen(this, part)) return false;
+        if (!CheckOffering(part, false)) return false;
         if (part.Recipe.MemberRange > 0f && Local == null)
         {
             if (!SpellV4Catalog.TryGet(part.Recipe.FollowPermission, out var definition)) return false;
             var memberAim = new ActiveAbilityTarget(null, part.Step.Aim, worldScope: order.WorldScope);
-            if (definition.Ready?.Invoke(caster) == false || definition.AimRule?.Invoke(caster, memberAim) == false) return false;
+            if ((!AlreadyOffered(part.Recipe) && definition.Ready?.Invoke(caster) == false) || definition.AimRule?.Invoke(caster, memberAim) == false) return false;
         }
         if (Local == null && part.Step.Shape is GroundBurstV4.Placed burst && !burst.CanPlace(this, part.Step, part.Volume)) return false;
         if (part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(this, part);
@@ -889,9 +889,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             field.Refresh();
             if (field.Active.Count == 0) return false;
         }
-        return controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
+        bool permitted = controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
             ? control.CanRelease()
             : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
+        return permitted && CheckOffering(part, true);
     }
 
     /// <summary>本人后拍可以被打断，已经布下的独立阵势按世界时钟展开。</summary>
@@ -1230,7 +1231,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         public bool AllowsFlight(Vector2Int cell, out bool solid)
         {
             WorldTile tile = World.world.GetTile(cell.x, cell.y);
-            solid = tile != null && (tile.Type.block || tile.top_type?.wall == true);
+            solid = tile != null && (tile.Type.block || tile.Type.wall || tile.Type.mountains || tile.main_type == TileLibrary.mountains || tile.top_type?.wall == true);
             return tile != null && cast?.Allows(tile, permission) != false;
         }
     }

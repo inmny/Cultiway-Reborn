@@ -43,7 +43,7 @@ internal sealed partial class WorldSpellCast
             if (RequiresBody(part) || !SpellProjectileOptions.CanPierce(part.Recipe) || part.Recipe.GuardsOpening ||
                 part.Step.Shape is IWorldSpellResolvedAim || part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still)
                 return null;
-        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource, PaidPower = fundedPower, Extra = support,
+        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource, PaidPower = fundedPower, Extra = support, Offerings = offerings?.ToArray(), NaturalBodies = naturalBodies,
             Capacity = capacity ?? ResolveCapacity(), Interrupted = interruptedWaves };
         if (reflectionCount > 0)
         {
@@ -149,6 +149,8 @@ internal sealed partial class WorldSpellCast
                     support.First==support.Second) throw new InvalidOperationException("附加供力的来源无效");
                 cast.support=support;
             }
+            cast.naturalBodies = save.NaturalBodies;
+            if (save.Offerings != null) cast.offerings = new HashSet<string>(save.Offerings);
             cast.firstWaveReleased = true;
             cast.interruptedWaves = save.Interrupted;
             cast.capacity = save.Capacity;

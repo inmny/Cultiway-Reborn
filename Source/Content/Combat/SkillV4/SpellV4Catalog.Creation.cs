@@ -389,6 +389,7 @@ internal static partial class SpellV4Catalog
             bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&
                 design.On == SpellEventKind.Arrived;
             followRecipe = RecipeFor(design.Follow);
+            CheckResource(recipe, followRecipe);
             if (design.Imprint != ImprintTiming.Default)
             {
                 if (followRecipe.Source?.Kind != SpellSourceKind.Imprint)

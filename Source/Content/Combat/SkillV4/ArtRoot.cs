@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using System.Collections.Generic;
 using Friflo.Engine.ECS;
 using System;
 using Cultiway.Content.Artifacts;
@@ -18,6 +20,31 @@ internal delegate int ArtOffering(ActorExtend owner, bool spend);
 /// <summary>修行来历与依托。学过的术随人保存，能否动用始终重新询问原持有者。</summary>
 internal sealed class ArtRoot(PracticeLine line, ArtOffering offering, Func<ActorExtend, bool> insight, bool beast = false)
 {
+    /// <summary>无外部编排时如何按供力形成阵位。</summary>
+    internal Func<float, int, SpellSwarm> Array;
+    /// <summary>按已登记的来历筛选新线索。现能出手者优先。</summary>
+    internal static List<string> Lessons(ActorExtend actor, HashSet<string> known, PracticeLine line)
+    {
+        var choices = new List<string>();
+        int best = 0;
+        foreach (var entry in SpellV4Catalog.Traditions)
+        {
+            var id = entry.Key;
+            var root = entry.Value;
+            if (known.Contains(id) || !root.Knows(actor, line)) continue;
+            int score = (root.Ready(actor.Base) ? 2 : 0) + (root.Matches(line) ? 1 : 0);
+            if (score < best) continue;
+            if (score > best) choices.Clear();
+            best = score;
+            choices.Add(id);
+        }
+        return choices;
+    }
+
+    /// <summary>依托跟随原术，无论成品后来换了哪种形体。</summary>
+    internal static ArtRoot For(SpellRecipe recipe) =>
+        recipe?.Requirement is { } key && SpellV4Catalog.Traditions.TryGetValue(key, out var root) ? root : null;
+
     /// <summary>余韵作为主术依托时，不再从同一拍领取同修代价。</summary>
     internal readonly bool Rhythm = line == PracticeLine.Strings;
     /// <summary>同等可用时，本人此刻所练的一脉先于恰好携带的器物。</summary>

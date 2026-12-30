@@ -1,6 +1,6 @@
+using Cultiway.Content.Artifacts;
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Components;
 using Cultiway.Content.Crafting;
@@ -17,89 +17,107 @@ using Power = Cultiway.Core.ElementComposition.Static;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>依托来自本人的术。形状、时序、命中后的作用与画法独立选取。</summary>
-internal sealed partial class ArtField(ArtRoot root, InkPattern paint, Pigment color, float radius,
-    float damage, ElementComposition element, ArtField.Path path = ArtField.Path.Site, int beats = 1,
-    float displacement = 0, Func<Cultiway.Core.Libraries.StatusEffectAsset> status = null, bool feed = false,
-    Func<ActorAsset> creature = null, FieldOperation work = null) : SpellShape, IInkBody
+/// <summary>法门只登记来历、动作、默认编排和真实作用。编排仍可由创法覆盖。</summary>
+internal static class Arts
 {
-    /// <summary>定点、逐拍缩圈、直行波锋、留下尾流、向外扩张的弧面。</summary>
-    internal enum Path { Site, Enclose, Front, Stream, Fan }
-    /// <summary>每一部成品保留原术的修行条件。</summary>
-    internal readonly ArtRoot Root = root;
-
-    /// <summary>全目录按原有登记顺序提供，学过的原术和创法仍用旧编号。</summary>
+    /// <summary>沿用已学术和存档编号。</summary>
     internal static IEnumerable<(BasicSpellDefinition Spell, string Material, SpellRecipe Recipe)> Offerings()
     {
-        yield return new ArtField(new(PracticeLine.Sword, ArtRoot.Blades, a => ArtRoot.Blades(a, false) > 0),
-            ArtInk.Edge, Pigment.Glass, .92f, 24, Power.Iron, Path.Front)
-            .Entry("flying_blade", "BladeCall", Ink.Metal, "iron", 6, SpellGesture.Blade);
-        yield return new ArtField(new(PracticeLine.Blood, ArtRoot.Blood, PracticeShares.CanReform),
-            ArtInk.Tide, new("#451735", "#74132f", "#bf163b", "#ff5345", "#ffdf99", "#ff8864"),
-            1.18f, 7, Power.Neg, Path.Stream, 3, feed: true)
-            .Entry("blood_river", "CrimsonRiver", Ink.Yin, "neg", 7, SpellGesture.Lash);
-        yield return new ArtField(new(PracticeLine.Echo, ArtRoot.Echo, a => Pledges.Occupied(a) > 0),
-            ArtInk.Wraith, Pigment.Spirit, 1.64f, 17, Power.Neg, displacement: -1.4f, status: () => StatusEffects.Daze)
-            .Entry("call_echo", "GhostGate", Ink.Yin, "neg", 5, SpellGesture.Vortex);
-        yield return new ArtField(ArtRoot.Course(PracticeLine.Strings, () => CultivateMethods.PineChord, ArtRoot.Chord),
-            ArtInk.Strings, Pigment.Arc, 1.7f, 8, Power.Water, Path.Front, 3)
-            .Entry("plucked_string", "StringSong", Ink.Water, "water", 5, SpellGesture.Barrage);
-        yield return new ArtField(ArtRoot.Course(PracticeLine.Stones, () => CultivateMethods.Endgame),
-            ArtInk.Stones, Pigment.Bronze, 2, 4, Power.Earth, Path.Enclose, 4, status: () => StatusEffects.Slow)
-            .Entry("play_stone", "ClosingNet", Ink.Earth, "earth", 6, SpellGesture.Seal);
-        yield return new ArtField(ArtRoot.Course(PracticeLine.Landscape, () => CultivateMethods.PaintedHills, ArtRoot.Ink),
-            ArtInk.Scroll, new("#211f32", "#484258", "#8f8592", "#e7c699", "#fff4ce", "#ef5937"),
-            1.22f, 10, Power.Wood, creature: () => Actors.Tiger)
-            .Entry("brush_tiger", "InkTiger", Ink.Wood, "wood", 8, SpellGesture.Summon);
-        yield return new ArtField(ArtRoot.Course(PracticeLine.Elixir, () => CultivateMethods.Furnace),
-            ArtInk.Kiln, Pigment.Flame, 1.45f, 8, Power.Fire, beats: 3, work: WorkSpells.All[DeviceWork.Heat])
-            .Entry("elixir_flame", "ElixirFlame", Ink.Fire, "fire", 5, SpellGesture.Pillar);
-        yield return new ArtField(new(PracticeLine.None,
-                (a, _) => ArtRoot.Dragon(a) && a.GetCultisys<Yao>().BodyStability >= 25 ? 1 : 0, ArtRoot.Dragon, true),
-            ArtInk.Roar, Pigment.Jade, 2.12f, 20, Power.Water, Path.Fan, displacement: 2.25f)
-            .Entry("dragon_cry", "DragonVoice", Ink.Water, "water", 7, SpellGesture.Thunder);
+        var blade = SpiritBladeV4.Recipe.Copy();
+        blade.Windup = .38f;
+        blade.Duration = .76f;
+        blade.Trajectory = ArtFlight.Bend(blade.Duration, .57f, .36f);
+        blade.Effects = [WorldSpellEffects.Damage(22, Power.Iron, true)];
+        yield return Entry("flying_blade", "BladeCall", Ink.Metal, "iron", 6, .95f,
+            new(PracticeLine.Sword, ArtRoot.Blades, a => ArtRoot.Blades(a, false) > 0) { Array = Blades }, blade);
+
+        var tide = new Pigment("#451735", "#74132f", "#bf163b", "#ff5345", "#ffdf99", "#ff8864");
+        yield return Entry("blood_river", "CrimsonRiver", Ink.Yin, "neg", 7, 1.18f,
+            new(PracticeLine.Blood, ArtRoot.Blood, PracticeShares.CanReform),
+            ArtFlight.Launch(SpellGesture.Lash, ArtInk.Tide, tide, .86f, .41f, 1.26f, 3, .27f,
+                ArtFlight.Bend(1.26f, 1.52f, 0, true), 1.34f, false, true,
+                WorldSpellEffects.Damage(7, Power.Neg), new EffectRule(Kind.Damage, ArtFlight.Feed, emits:Kind.Healed)),
+            crowds:true);
+
+        yield return Entry("call_echo", "GhostGate", Ink.Yin, "neg", 5, 1.22f,
+            new(PracticeLine.Echo, ArtRoot.Echo, a => Pledges.Occupied(a) > 0),
+            ArtFlight.Launch(SpellGesture.Vortex, ArtInk.Wraith, Pigment.Spirit, .71f, .67f, 1.06f, 1, 0,
+                ArtFlight.Bend(1.06f, 1.61f, 1.22f), 1.27f, true, false,
+                WorldSpellEffects.Damage(17, Power.Neg, true), ArtFlight.Bind(() => StatusEffects.Daze),
+                ArtFlight.Move(-1.4f)), control:true, distance:1);
+
+        yield return Entry("plucked_string", "StringSong", Ink.Water, "water", 5, 1.7f,
+            ArtRoot.Course(PracticeLine.Strings, () => CultivateMethods.PineChord, ArtRoot.Chord),
+            ArtFlight.Launch(SpellGesture.Barrage, ArtInk.Strings, Pigment.Arc, .82f, .43f, .89f, 3, .37f,
+                SpellTrajectories.LevelToAim(.89f), 2.06f, false, false, WorldSpellEffects.Damage(8, Power.Water)), distance:1);
+
+        yield return Entry("play_stone", "ClosingNet", Ink.Earth, "earth", 6, 2,
+            ArtRoot.Course(PracticeLine.Stones, () => CultivateMethods.Endgame),
+            PlacedArt.Course(SpellGesture.Seal, ArtInk.Stones, Pigment.Bronze, 2, .32f, .49f, 4, .56f, 4,
+                WorldSpellEffects.Damage(5, Power.Earth, repeat:SpellRepeat.EveryEvent),
+                ArtFlight.Bind(() => StatusEffects.Slow)), control:true, crowds:true);
+
+        yield return Entry("brush_tiger", "InkTiger", Ink.Wood, "wood", 8, 1.22f,
+            ArtRoot.Course(PracticeLine.Landscape, () => CultivateMethods.PaintedHills, ArtRoot.Ink),
+            PlacedArt.Summon(ArtInk.Scroll, new("#211f32", "#484258", "#8f8592", "#e7c699", "#fff4ce", "#ef5937"),
+                () => Actors.Tiger));
+
+        var heat = WorkSpells.All[DeviceWork.Heat];
+        yield return Entry("elixir_flame", "ElixirFlame", Ink.Fire, "fire", 5, 1.45f,
+            ArtRoot.Course(PracticeLine.Elixir, () => CultivateMethods.Furnace),
+            PlacedArt.Course(SpellGesture.Pillar, ArtInk.Kiln, Pigment.Flame, 1.45f, .38f, .57f, 3, .68f, 0,
+                WorldSpellEffects.Damage(8, Power.Fire, repeat:SpellRepeat.EveryEvent),
+                new EffectRule(Kind.Released, heat.Release, SpellRepeat.OncePerCast, emits:heat.Results)));
+
+        yield return Entry("dragon_cry", "DragonVoice", Ink.Water, "water", 7, 2.12f,
+            new(PracticeLine.None, (a, _) => ArtRoot.Dragon(a) && a.GetCultisys<Yao>().BodyStability >= 25 ? 1 : 0,
+                ArtRoot.Dragon, true),
+            ArtFlight.Launch(SpellGesture.Thunder, ArtInk.Roar, Pigment.Jade, .66f, .73f, .91f, 1, 0,
+                SpellTrajectories.LevelToAim(.91f), 3.2f, false, false, WorldSpellEffects.Damage(20, Power.Water),
+                ArtFlight.Move(2.25f)), distance:-1);
     }
 
-    /// <summary>每次只开放一个本体。分拍属于本术，不借阵位复制一份寄念或一笔墨。</summary>
-    private (BasicSpellDefinition, string, SpellRecipe) Entry(string key, string label, string material,
-        string icon, float cost, SpellGesture gesture)
+    /// <summary>以器为骨，以修为分光。双翼交锋、七星拱卫、游龙衔尾、天门垂剑共用阵势控制。</summary>
+    private static SpellSwarm Blades(float strength, int bodies)
     {
-        Kind hit = Kind.Damage | Kind.Blocked;
-        if (status != null) hit |= Kind.StatusApplied;
-        if (displacement != 0) hit |= displacement < 0 ? Kind.Pulled : Kind.Arrived;
-        Kind contact = Kind.Actor;
-        if (creature != null) contact |= Kind.Arrived;
-        if (work != null) contact |= work.Results;
-        return (new BasicSpellDefinition("v4." + key, "Cultiway.SkillV4." + label, "element_root/" + icon, cost, 12, radius)
+        float area = strength * strength;
+        int count = area < 1.26f ? 1 : area < 2 ? 2 : area < 3.3f ? 7 : area < 5.7f ? 12 : 24;
+        if (count == 1) return null;
+        int wave = area < 2 ? 2 : area < 3.3f ? 1 : area < 5.7f ? 2 : 5;
+        return new SpellSwarm
+        {
+            From = count < 10 ? SwarmLayout.Wings : SwarmLayout.Spiral,
+            To = count == 2 ? SwarmLayout.Wings : count < 10 ? SwarmLayout.Halo :
+                count < 20 ? SwarmLayout.Funnel : SwarmLayout.Dome,
+            Bond = count is >= 10 and < 20 ? SwarmBond.Train : SwarmBond.Converge,
+            Beat = 60, Window = (count - 1) * 60, Wave = wave, Spacing = 177 - Mathf.Min(3, bodies) * 13,
+            Extent = count == 2 ? 6 : count < 10 ? 9 : 13, Shift = count < 3 ? 330 : 620,
+            Distribute = true
+        };
+    }
+
+    /// <summary>同一登记供领悟、人物技能、创法和实际选招使用。</summary>
+    private static (BasicSpellDefinition, string, SpellRecipe) Entry(string key, string label, string material,
+        string icon, float cost, float radius, ArtRoot root, SpellRecipe recipe, bool control = false,
+        bool crowds = false, int distance = 0)
+    {
+        recipe.Requirement = "v4." + key;
+        SpellV4Catalog.Traditions.Add(recipe.Requirement, root);
+        bool Ready(Actor a) => root.Ready(a) && (!recipe.SingleActivation || a.kingdom != null && SummonAndPortalV4.Free(a));
+        int Weight(Actor actor, BaseSimObject target)
+        {
+            if (target == null || !Ready(actor)) return 0;
+            if (root.Matches(PracticeLine.Blood) && PracticeShares.Read(actor.GetExtend()) is { Essence: >= 12 and < 14 } &&
+                actor.getHealth() < actor.getMaxHealth() * .4f) return 0;
+            float gap = (actor.current_position - target.current_position).magnitude;
+            return 19 + (crowds ? Mathf.Min(4, actor._aggression_targets.Count) * 4 : 0) +
+                (distance < 0 && gap < 4 || distance > 0 && gap > 5 ? 14 : 0);
+        }
+        return (new BasicSpellDefinition(recipe.Requirement, "Cultiway.SkillV4." + label, "element_root/" + icon, cost, 12, radius)
         {
             Channel = ActiveAbilityChannel.World | ActiveAbilityChannel.Combat,
-            Relation = SkillUseTargetRelation.Hostile,
-            Ready = actor => Root.Ready(actor) && (creature == null || actor.kingdom != null && SummonAndPortalV4.Free(actor)),
-            AiWeight = Weight,
-            Role = status != null ? BasicSpellRole.Control : BasicSpellRole.Attack
-        }, material, new SpellRecipe(this)
-        {
-            SingleActivation = true,
-            Gesture = gesture,
-            Origin = SpellOrigins.AtSource,
-            Windup = .44f,
-            Duration = Lifetime,
-            PulseInterval = Tick,
-            Effects = [new(Kind.Released | Kind.Pulse, Advance, emits:contact), new(Kind.Actor, Strike, emits:hit),
-                new(Kind.Damage, Receive)]
-        });
-    }
-
-    /// <summary>在场敌情与库存影响出手意愿，濒临重塑时留血。只读已知对手。</summary>
-    private int Weight(Actor actor, BaseSimObject target)
-    {
-        if (target == null || !Root.Ready(actor)) return 0;
-        if (feed && PracticeShares.Read(actor.GetExtend()) is { Essence: >= 12 and < 14 } &&
-            actor.getHealth() < actor.getMaxHealth() * .4f) return 0;
-        float gap = (actor.current_position - target.current_position).magnitude;
-        int crowded = Mathf.Min(4, actor._aggression_targets.Count);
-        return 19 + (path is Path.Stream or Path.Enclose ? crowded * 4 : 0) +
-            (displacement > 0 && gap < 4 || displacement < 0 && gap > 5 ? 14 : 0) +
-            (path == Path.Front && gap > 4 ? 8 : 0);
+            Relation = SkillUseTargetRelation.Hostile, Ready = Ready, AiWeight = Weight,
+            Role = control ? BasicSpellRole.Control : BasicSpellRole.Attack
+        }, material, recipe);
     }
 }

@@ -15,6 +15,10 @@ internal sealed class SpellFlightArchive
     public float? PaidPower;
     /// <summary>额外供力的出处与已经受理的运转方式。无人物引用。</summary>
     public Support Extra;
+    /// <summary>已经离手的依托，恢复候发阵位时不再征收。</summary>
+    public string[] Offerings;
+    /// <summary>原术自行排阵时动用的器物数。</summary>
+    public int NaturalBodies;
 
     /// <summary>追加来源在出手后按原样继续。回报已经交割时不因读档再结一次。</summary>
     internal sealed class Support

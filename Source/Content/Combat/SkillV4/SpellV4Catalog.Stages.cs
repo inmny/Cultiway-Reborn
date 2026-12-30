@@ -69,6 +69,7 @@ internal static partial class SpellV4Catalog
                 !seen.Add((stage.Spell, stage.On, stage.Delay, stage.Condition, stage.Member)) || !TryGet(stage.Spell, out var next))
                 throw new InvalidDataException("无法按指定节拍或事件发动下一阶段");
             var child = RecipeFor(stage.Spell);
+            CheckResource(recipe, child);
             SpellV4Follow link;
             if (stage.Gather != 0)
             {

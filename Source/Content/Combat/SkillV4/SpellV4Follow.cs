@@ -162,7 +162,7 @@ internal sealed class SpellV4Follow
             runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
         Actor readinessActor = definition.TargetMode == ActiveAbilityTargetMode.Self && target is Actor recipient
             ? recipient : world.Caster;
-        if (world.Local == null && (definition.Ready?.Invoke(readinessActor) == false ||
+        if (world.Local == null && (!world.AlreadyOffered(recipe) && definition.Ready?.Invoke(readinessActor) == false ||
             CheckAim && !definition.CanAim(world.Caster, order) ||
             !CheckAim && definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false) ||
             !world.Allows(origin, permission) || !world.Allows(aim, permission))

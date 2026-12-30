@@ -106,8 +106,6 @@ internal sealed class FieldPulse
     internal float Age, Delivered, Loss;
     internal Vector3 Contact;
     internal SpellConfluence Focus;
-    /// <summary>同一波实际接触过的身份，下一波开始时清空。</summary>
-    internal HashSet<long> Contacts;
     internal Vector2 Start, End;
     internal bool Fired;
 }

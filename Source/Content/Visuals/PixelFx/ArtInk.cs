@@ -3,246 +3,241 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Visuals.PixelFx;
 
-/// <summary>八术的笔法。横轴为截断后的全程，纵轴为覆盖半宽，挤出量记本拍与依托数。</summary>
+/// <summary>每个法体只画自己。起手、投送、已落阵眼和横截面均来自本场。</summary>
 internal static class ArtInk
 {
     /// <summary>椭圆上的一点。</summary>
     private static Vector2 Orbit(float a, float r, float y = 1) => new(Cos(a) * r, Sin(a) * r * y);
 
-    /// <summary>从佩剑飞出青锋。开时分列，近敌时并锋，穗子落后半拍。</summary>
-    internal static void Edge(InkLines l, in InkPose p, in Pigment c)
-    {
-        float s = p.Scale, t = p.Phase, a = p.Working;
-        Vector2 x = p.X.normalized, y = p.Y.normalized;
-        int wings = Min(3, FloorToInt(s - .55f) + (int)p.Extrusion.y - 1);
-        for (int i = -wings; i <= wings; i++)
-        {
-            float k = i == 0 ? s : s * .52f, width = .145f * k;
-            float f = Sin(PI * t), d = i / (float)Max(1, wings);
-            var tip = p.At + p.X * t + p.Y * (d * f * .9f) + Vector2.up * (.58f + .38f * f);
-            var heel = tip - x * (k * 1.86f) + y * (d * k * (.24f - .48f * t));
-            var axis = (tip - heel).normalized;
-            var side = new Vector2(-axis.y, axis.x);
-            var guard = heel + axis * (.34f * k);
-            var ridge = guard + axis * (.82f * k);
-            l.Line(heel - axis * (k * t), tip, width * 3, c.Mid, .23f * a, true);
-            l.Line(heel, guard, width, "#503436", a);
-            l.Line(guard - side * (.32f * k), guard + side * (.32f * k), width, "#ffcd69", a);
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                var edge = ridge + side * (sign * width);
-                l.Face(guard, edge, tip, sign < 0 ? c.Base : c.Lit, a);
-                l.Face(guard, guard + side * (sign * width), edge, sign < 0 ? c.Edge : c.Mid, a);
-            }
-            l.Line(guard, tip, .06f * k, c.Core, a);
-            var last = heel;
-            for (int n = 1; n <= 6; n++)
-            {
-                var next = heel - x * (.135f * n * k) + side * (.11f * k * Sin(21 * t - n + i));
-                l.Line(last, next, .09f * k, "#e43048", a);
-                last = next;
-            }
-        }
-    }
-
-    /// <summary>连片的绛水下有暗流，支流由真实收获拓宽。浪尖在最后一程结瓣。</summary>
+    /// <summary>每支血流自有水头和倒卷的血沫，尾丝随速度拉开，吞取后横截面才会变宽。</summary>
     internal static void Tide(InkLines l, in InkPose p, in Pigment c)
     {
-        float a = p.Working, s = p.Scale, t = p.Time, reach = p.Extrusion.x > 0 ? 1 : p.Phase;
-        int count = l.Detail > .3f ? 24 : 12;
-        var last = p.At;
-        // 水头在收口处留下翻卷的断面，避免短线段的方头接缝。
-        for (int layer = 0; layer < 2; layer++)
-            for (int i = 0; i <= count; i++)
-            {
-                float u = reach * i / count;
-                float flow = Sin(u * 8 - t * 4);
-                var at = p.At + p.X * u + p.Y * (.12f * flow);
-                float lip = Sqrt(Clamp01(5 * u + .06f) * Clamp01(5 * (reach - u) + .12f));
-                float h = (.69f + .12f * Sin(u * 14 - t * 8) + .08f * Cos(u * 6 - t * 4)) * s;
-                l.Spot(at, h * lip * (layer == 0 ? 1 : .88f), layer == 0 ? c.Edge : c.Base, .76f * a, true);
-            }
-        for (int j = -3; j <= 3; j++)
+        float a = p.Working, s = p.Scale, t = p.Time + p.Seed * .76f;
+        float length = p.ActionAge < 0 ? 0 : Min(1.41f, Min(p.Extrusion.x * .19f, p.ActionAge * 5));
+        for (int j = -2; j <= 2; j++)
         {
-            last = p.At;
-            for (int i = 1; i <= count; i++)
+            var last = p.At;
+            for (int i = 1; i <= 15; i++)
             {
-                float u = reach * i / count, z = 17 * u - 7 * t + j;
-                float spread = Sqrt(Clamp01(4 * u) * Clamp01(5 * (reach - u) + .16f));
-                var at = p.At + p.X * u + p.Y * (j * .202f + .145f * Sin(z) + .095f * Sin(z * 1.78f)) * spread;
-                l.Line(last, at, s * (.12f + .08f * Sin(z)), j % 2 == 0 ? c.Mid : c.Lit, a * .72f, j >= 0);
-                if (Cos(z) > .93f) l.Spot(at + Vector2.up * (.2f * s), .072f, c.Core, a);
-                last = at;
+                float u = i / 15f;
+                float h = j * .23f * Sin(PI * u) + .16f * Sin(8 * u - 9 * t + j * .7f);
+                var pt = p.Point(-length * u, h) + Orbit(6 * t + j + 3 * u, .2f * s * (1 - u));
+                float r = s * (.32f - .24f * u);
+                l.Line(last, pt, r * 1.56f, c.Edge, a * (1 - u * .85f), true);
+                l.Line(last, pt, r, j < 0 ? c.Mid : c.Base, a);
+                l.Line(last + Vector2.up * r * .32f, pt + Vector2.up * r * .32f, r * .29f, c.Lit, a * (1 - u));
+                last = pt;
             }
         }
-        for (int j = 0; j < 9; j++)
+        for (int i = 0; i < 10; i++)
         {
-            var petal = Orbit(j * .698f + t * .75f, .91f * s, .64f);
-            var at = p.At + p.X * p.Phase;
-            var tip = at + petal + Vector2.up * (.38f * s);
-            l.Face(at, at + Orbit(j * .698f + t * .75f + .42f, .63f * s), tip, c.Mid, a);
-            l.Line(tip, at + petal * .55f, .09f, c.Lit, a);
+            float u = Repeat(t * 1.42f + i * .381f, 1);
+            var pos = p.Point(-u * length * .82f, (i % 2 == 0 ? 1 : -1) * Sin(PI * u) * .87f);
+            l.Spot(pos, (.17f - .12f * u) * s, c.Mid, a);
+            l.Spot(pos + Vector2.up * .05f, .06f * s, c.Core, a * (1 - u));
         }
     }
 
-    /// <summary>鬼门下只有一缕受托旧念。青焰分叉随回旋方向拖曳。</summary>
+    /// <summary>寄念先绕器而出，俯冲时披帛后扬，爪尖向前探。</summary>
     internal static void Wraith(InkLines l, in InkPose p, in Pigment c)
     {
-        float r = p.Scale, a = p.Working, t = p.Time;
-        var pivot = p.At + Vector2.up * (.31f * r);
-        float opening = SmoothStep(.16f, .7f, p.Phase * 4) * a;
-        l.Spot(pivot, r * opening, "#191630", a * .55f, true, 1.33f);
-        for (int j = 0; j < 3; j++)
+        float s = p.Scale, a = p.Working, t = p.Time;
+        bool preparing = p.ActionAge < 0;
+        var head = preparing ? p.At + Orbit(PI * 2 * p.Phase, s * (1 - p.Phase), .76f) : p.At;
+        for (int j = -1; j <= 1; j++)
         {
-            var prev = pivot;
-            for (int i = 0; i <= 32; i++)
+            var prev = head;
+            for (int k = 1; k <= 19; k++)
             {
-                float angle = i * .19635f + t * (j % 2 == 0 ? 1 : -1);
-                var pt = pivot + new Vector2(Cos(angle) * opening, Sin(angle) * .93f) * r * (1 - .18f * j);
-                if (i > 0 && (i + j) % 8 != 0) l.Line(prev, pt, .064f, j == 0 ? c.Lit : c.Mid, a * (.91f - .24f * j), true);
-                if (i % 8 == 0) l.Spot(pt, .084f, c.Core, a, true);
+                float u = k / 19f;
+                var pt = head - (preparing ? Vector2.up : p.X) * ((1.86f + .24f * j) * u * s)
+                    + p.Y * ((.54f * j + .27f * Sin(11 * u - t * 12 + j)) * u);
+                l.Line(prev, pt, s * (.48f - .45f * u), c.Edge, a * (1 - u), true);
+                l.Line(prev, pt, s * (.24f - .22f * u), j == 0 ? c.Mid : c.Lit, a * (1 - .75f * u), true);
                 prev = pt;
             }
+            if (j == 0) continue;
+            var elbow = head - p.X * (.58f * s) + p.Y * (.76f * j);
+            var paw = head + p.X * (s * (.31f + .26f * Sin(t * 9 + j))) + p.Y * (.63f * j);
+            l.Line(head, elbow, .26f * s, c.Base, a);
+            l.Line(elbow, paw, .17f * s, c.Mid, a);
+            for (int i = -1; i <= 1; i++) l.Line(paw, paw + p.X * (.31f * s) + p.Y * (.12f * i), .066f * s, c.Core, a);
         }
-        for (int i = 0; i < 36; i++)
-        {
-            float angle = i * PI / 18 + .55f * t;
-            var d = new Vector2(Cos(angle) * opening, Sin(angle) * .93f);
-            l.Line(pivot + d * r, pivot + d * (r * (1.12f + .09f * Sin(9 * t + i))), .09f, i % 4 == 0 ? c.Core : c.Mid, a, true);
-        }
-        var head = pivot + Orbit(-5 * t, r * .77f, .64f);
-        for (int j = 16; j >= 1; j--)
-        {
-            float u = j / 16f;
-            var pos = pivot + Orbit(-5 * t + u * 3.4f, r * (.77f - .35f * u), .64f);
-            l.Spot(pos, r * (.18f - .16f * u), c.Mid, a * (1 - u * .7f));
-            l.Spot(pos, r * (.08f - .07f * u), c.Lit, a);
-        }
-        l.Picture(ArtTiles.Shade, head, .91f * r, .13f * Sin(6 * t), a);
+        l.Picture(ArtTiles.Shade, head, 1.23f * s, .15f * Sin(t * 8), a);
     }
 
-    /// <summary>七根弦各有相位。可见波锋与本拍使用同一个弦宽。</summary>
+    /// <summary>每一拍由不同的弦先弯后放，弦端不动。</summary>
     internal static void Strings(InkLines l, in InkPose p, in Pigment c)
     {
-        var x = p.X.normalized;
-        float s = p.Scale, a = p.Working, u = p.Phase;
+        if (p.ActionAge >= 0) { Crest(l, p, c, 2); return; }
         for (int i = 0; i < 7; i++)
         {
-            var at = p.At + x * ((i - 3) * .097f) + Vector2.up * .59f;
-            var middle = at + x * (Sin(p.Time * 32 - i) * .29f * (1 - u));
-            l.Line(at - p.Y, middle, .064f, i % 2 == 0 ? c.Core : c.Lit, a * .86f);
-            l.Line(at + p.Y, middle, .064f, c.Lit, a * .86f);
-        }
-        for (int i = 0; i < 3; i++)
-        {
-            var crest = p.At + p.X * u + Vector2.up * .5f - x * (.29f * i);
-            var last = crest - p.Y - x * (.16f * s);
-            for (int k = 1; k <= 16; k++)
+            float bend = (i == (p.Seed * 3 + 1) % 7 ? .53f : .12f) * Sin(PI * p.Phase);
+            var at = p.At + p.X * ((i - 3) * .115f);
+            var last = at - p.Y;
+            for (int n = 1; n <= 8; n++)
             {
-                float h = k / 8f - 1;
-                var at = crest + p.Y * h - x * (.16f * s * h * h + .065f * Sin(h * 8 + p.Time * 17));
-                l.Line(last, at, .24f, c.Mid, .58f * a);
-                l.Line(last, at, .083f, i == 0 ? c.Core : c.Lit, a);
-                if (i == 0 && k % 4 == 0) l.Spot(at, .1f, "#fff2b7", a);
-                last = at;
+                float u = n / 8f;
+                var pt = at + p.Y * (2 * u - 1) - p.X * (bend * Sin(PI * u) * Cos(4 * PI * u + p.Time * 22));
+                l.Line(last, pt, .066f, bend > .13f ? "#ffda73" : c.Lit, p.Working);
+                last = pt;
+            }
+            l.Spot(at + p.Y, .09f, c.Core, p.Working);
+        }
+    }
+
+    /// <summary>同一真实波锋的断续亮边。余纹逐条收短。</summary>
+    private static void Crest(InkLines l, in InkPose p, in Pigment c, int count)
+    {
+        float s = p.Scale;
+        for (int i = count - 1; i >= 0; i--)
+        {
+            var last = p.At;
+            for (int k = 0; k <= 22; k++)
+            {
+                float q = k / 11f - 1, fade = 1 - q * q * .73f;
+                var pt = p.Point(-(.23f * i + q * q * s * .27f + .062f * Sin(q * 10 + p.Time * 19 + i)),
+                    q * (1 - .12f * i));
+                if (k > 0)
+                {
+                    l.Line(last, pt, .19f * s * fade, c.Mid, .48f * p.Working);
+                    l.Line(last, pt, .086f * s * fade, i == 0 ? c.Core : c.Lit, p.Working);
+                }
+                if (i == 0 && (k + p.Seed) % 4 == 0)
+                    l.Spot(pt + p.X * (.13f * Sin(12 * p.Time + k)), .081f * s, "#ffe299", p.Working);
+                last = pt;
             }
         }
     }
 
-    /// <summary>木纹细枰逐手收窄，落子先悬再坠，受压处亮金线。</summary>
+    /// <summary>棋盘与收气的边共用四个向量。下一手先在空中悬停，触地后才拉出封线。</summary>
     internal static void Stones(InkLines l, in InkPose p, in Pigment c)
     {
         float s = p.Scale, a = p.Working;
-        int beat = (int)p.Extrusion.x;
-        Vector2 x = new(.71f * s, .71f * s), y = new(-.71f * s, .71f * s);
-        l.Face(p.At + x, p.At + y, p.At - x, c.Edge, .48f * a, true);
-        l.Face(p.At + x, p.At - y, p.At - x, c.Edge, .48f * a, true);
+        int count = (int)p.Extrusion.x;
+        Vector2 x = new(.707f * s, .707f * s), y = new(-.707f * s, .707f * s);
+        l.Face(p.At + x, p.At + y, p.At - x, c.Edge, .41f * a, true);
+        l.Face(p.At + x, p.At - y, p.At - x, c.Edge, .41f * a, true);
         int divisions = s > 3 ? 6 : 4;
-        for (int i = -divisions; i <= divisions; i++)
+        for (int i = 1 - divisions; i < divisions; i++)
         {
             float w = i / (float)divisions;
             var h = x * (1 - Abs(w));
-            l.Line(p.At + y * w - h, p.At + y * w + h, .076f, c.Lit, .76f * a, true);
+            l.Line(p.At + y * w - h, p.At + y * w + h, .059f, c.Lit, .73f * a, true);
             h = y * (1 - Abs(w));
-            l.Line(p.At + x * w - h, p.At + x * w + h, .076f, c.Lit, .76f * a, true);
+            l.Line(p.At + x * w - h, p.At + x * w + h, .059f, c.Lit, .73f * a, true);
         }
-        for (int i = 0; i <= beat; i++)
+        for (int i = 0; i <= Min(count, 3); i++)
         {
-            float drop = i == beat ? Max(0, 1 - p.Phase * 4) : 0;
-            var baseAt = p.At + Orbit(.785f + i * PI * .5f, s * .79f);
-            var at = baseAt + Vector2.up * (drop * drop * s);
-            l.Spot(baseAt, s * .22f, c.Edge, a * .72f, true, .45f);
-            l.Picture(i % 2 == 0 ? ArtTiles.Obsidian : ArtTiles.Ivory, at, .39f * s, 0, a);
+            float drop = i == count ? 1 - Pow(p.Phase, 3) : 0;
+            float angle = PI * .5f * (i + .5f);
+            var foot = p.At + Orbit(angle, s * p.Extrusion.y);
+            var h = Orbit(angle + PI * .5f, s * .43f);
+            if (i < count) l.Line(foot - h, foot + h, .067f * s, c.Core, a, true);
+            l.Spot(foot, s * .22f, c.Edge, a * .72f, true, .45f);
+            l.Picture(i % 2 == 0 ? ArtTiles.Obsidian : ArtTiles.Ivory,
+                foot + Vector2.up * (drop * s), .43f * s, 0, a);
         }
     }
 
-    /// <summary>纸轴向两边展，墨点散作爪印。真正落地的虎另由世界绘制。</summary>
+    /// <summary>行笔、积墨、点睛，纸上的兽影随召唤落地而散。</summary>
     internal static void Scroll(InkLines l, in InkPose p, in Pigment c)
     {
-        float s = p.Scale, a = p.Working, t = p.Phase;
-        var mid = p.At + Vector2.up * (.72f * s);
-        float w = s * SmoothStep(.12f, 1, t * 5);
-        var x = Vector2.right * w;
-        l.Line(mid - x, mid + x, 1.13f * s, c.Core, .9f * a, true);
-        for (int side = -1; side <= 1; side += 2)
+        float s = p.Scale, t = p.ActionAge < 0 ? p.Phase : 1;
+        float a = p.ActionAge < 0 ? p.Working : 1 - p.Phase;
+        var mid = p.At + Vector2.up * (.77f * s * a);
+        var x = Vector2.right * (s * SmoothStep(.1f, 1, t * 3));
+        l.Line(mid - x, mid + x, 1.19f * s, c.Core, .87f * a, true);
+        for (int sign = -1; sign <= 1; sign += 2)
         {
-            var top = mid + x * side;
-            var y = Vector2.up * (.64f * s);
-            l.Line(top - y, top + y, .18f * s, "#492833", a, true);
+            var top = mid + x * sign;
+            var y = Vector2.up * (.68f * s);
+            l.Line(top - y, top + y, .16f * s, "#492833", a, true);
             l.Spot(top + y, .097f * s, "#ffbb62", a, true);
             l.Spot(top - y, .097f * s, "#ffbb62", a, true);
         }
-        l.Picture(ArtTiles.InkFace, mid, Min(w * 1.44f, s * 1.25f), 0, a, true);
-        for (int i = 0; i < 21; i++)
+        var at = mid;
+        for (int i = 0; i < 30; i++)
         {
-            float u = Repeat(t * 1.4f + i * .27f, 1);
-            var pos = mid + Orbit(i * 2.4f, u * s * 1.14f) - Vector2.up * u * u * s;
-            l.Spot(pos, .15f * s * (1 - u), i % 8 == 0 ? "#ce2538" : c.Edge, a * (1 - u));
+            float u = Min(t * 1.4f, (i + 1) / 30f);
+            var next = mid + Orbit(-15 * u, .56f * s * (1 - .58f * u), .74f);
+            l.Line(at, next, s * (.13f + .07f * Sin(u * 26)), c.Edge, a * .91f);
+            at = next;
         }
+        l.Picture(ArtTiles.InkFace, mid, 1.32f * s, 0, a * Clamp01((t - .41f) * 3.7f));
+        if (t > .76f)
+            for (int sign = -1; sign <= 1; sign += 2)
+                l.Spot(mid + new Vector2(sign * .24f, .014f) * s, .091f * s, "#fc3f1a", a);
+        var nib = t < .76f ? at : mid + Vector2.right * ((t < .88f ? -1 : 1) * .24f * s);
+        l.Line(nib, nib + new Vector2(.45f, .84f) * s, .118f * s, "#984a2c", a);
+        l.Spot(nib, .135f * s, c.Edge, a);
     }
 
-    /// <summary>炉足、铜胆与掀盖沿用实际炼丹器具，火舌从外向内收。</summary>
+    /// <summary>从文火、武火到收丹，每一候火舌的半径沿用本拍热区。</summary>
     internal static void Kiln(InkLines l, in InkPose p, in Pigment c)
     {
-        float s = p.Scale, a = p.Working;
-        l.Spot(p.At, s, c.Edge, a * .65f, true, .7f);
-        ArtTiles.Furnace.Draw(l, p.Time * 1.3f, p.At + Vector2.up * (.73f * s), 1.54f * s, .03f * Sin(9 * p.Time), a, true);
-        for (int i = 0; i < 16; i++)
+        float stage = Max(0, p.Extrusion.x - 1), a = p.Working;
+        float s = p.Scale * Lerp(1, p.Extrusion.y, stage / 2) * a;
+        float h = p.ActionAge < 0 ? .31f : (.71f + .66f * Sin(stage * PI / 2) + .24f * Cos(p.Phase * PI));
+        l.Spot(p.At, s, c.Edge, a * .59f, true, .68f);
+        for (int i = 0; i < 13; i++)
         {
-            float angle = i * .3927f + p.Time * 2;
-            float h = Repeat(p.Time * 1.54f + i * .23f, 1);
-            var pt = p.At + Orbit(angle, s * (1 - .25f * h), .64f);
-            l.Picture(ArtTiles.Fire, pt + Vector2.up * (s * h * .59f), s * (.46f - .28f * h), .3f * Sin(i + 9 * p.Time), a * (1 - h * h), Sin(angle) > 0);
-            l.Spot(pt + Vector2.up * (s * h * 1.57f), .069f, c.Core, a * (1 - h));
+            float angle = i * 2.4f + p.Time * 3;
+            float u = Repeat(p.Time * 1.76f + i * .37f, 1);
+            var root = p.At + Orbit(angle, s * (.36f + .56f * (i % 3) / 2), .63f);
+            var mid = Vector2.Lerp(root, p.At, u * .84f) + Vector2.up * (s * h * u);
+            var tip = mid + Orbit(1.56f + .41f * Sin(11 * p.Time + i), .35f * s);
+            var last = root;
+            bool behind = Sin(angle) > 0;
+            for (int j = 1; j <= 9; j++)
+            {
+                float f = j / 9f;
+                float w = s * (.37f - .32f * f);
+                var at = Vector2.Lerp(root, tip, f) + Vector2.right * (s * f * .16f * Sin(i + 6 * f - p.Time * 11));
+                l.Line(last, at, w * 1.28f, c.Base, a * .47f, behind);
+                l.Line(last, at, w, stage == 2 ? c.Lit : c.Mid, a * .91f, behind);
+                l.Line(last, at, w * .53f, f < .44f ? c.Core : c.Lit, a * (1 - f), behind);
+                if (j % 3 == 1) l.Spot(at, w * .31f, c.Core, a * .62f, behind);
+                last = at;
+            }
+            l.Picture(ArtTiles.Fire, mid, s * (.54f - .36f * u), .38f * Sin(i + 9 * p.Time), a * (1 - u * u), Sin(angle) > 0);
+            l.Spot(tip + Vector2.up * (u * s * .43f), .067f, c.Core, a * (1 - u));
         }
     }
 
-    /// <summary>角、须、鬃先后昂起，两排利齿之间推出渐宽的惊涛。</summary>
+    /// <summary>颈骨逐节仰起，鬃须滞后，颌下蓄压。离口后只剩传播中的声浪。</summary>
     internal static void Roar(InkLines l, in InkPose p, in Pigment c)
     {
-        float s = p.Scale, a = p.Working, t = p.Phase;
-        float facing = p.X.x < 0 ? -1 : 1;
-        var head = p.At + Vector2.up * (.42f * s) + p.X.normalized * (.48f * s * Sin(PI * t));
-        for (int i = 0; i < 12; i++)
+        if (p.ActionAge >= 0) { Crest(l, p, c, 4); return; }
+        float s = 1.79f * p.Scale, a = p.Working, t = p.Phase, sign = p.X.x < 0 ? -1 : 1;
+        var last = p.At;
+        for (int i = 1; i <= 15; i++)
         {
-            float h = i / 12f;
-            var to = head - new Vector2(facing * (.33f + h * .77f), .47f * h + .22f * Sin(p.Time * 9 - i * .71f)) * s;
-            l.Line(head, to, s * (.32f - .21f * h), i % 2 == 0 ? c.Base : c.Mid, a, true);
+            float u = i / 15f;
+            float angle = 5 * u - 4 * t;
+            var at = p.At + new Vector2(sign * u * (.46f + .68f * Cos(angle)), u * (.79f + .54f * Sin(PI * t))) * s;
+            l.Line(last, at, s * (.67f - .25f * u), c.Edge, a, true);
+            l.Line(last, at, s * (.51f - .19f * u), c.Base, a, true);
+            l.Spot(at, s * .13f, i % 2 == 0 ? c.Mid : c.Lit, a, true);
+            var mane = at + new Vector2(-sign * (.43f + .22f * Sin(angle * 3)), .25f + .21f * Cos(angle)) * s;
+            l.Face(at, last, mane, c.Mid, a, true);
+            l.Line(at, mane, s * .05f, c.Lit, a, true);
+            last = at;
         }
-        l.Picture(ArtTiles.Wyrm, head, 1.54f * s * facing, .11f * Sin(6 * t) * facing, a, true);
-        for (int i = 0; i < 3; i++)
+        float open = SmoothStep(0, 1, (t - .58f) * 3);
+        var jaw = last + new Vector2(.61f * sign, -.24f - .34f * open) * s;
+        l.Line(last, jaw, s * .19f, c.Base, a);
+        l.Line(last, jaw, s * .081f, "#ffda85", a);
+        l.Picture(ArtTiles.Wyrm, last, 1.71f * s * sign, sign * (.38f - .58f * t), a);
+        for (int j = -1; j <= 1; j += 2)
         {
-            float u = Max(0, t - i * .057f);
-            var crest = p.At + p.X * u + Vector2.up * .53f;
-            var y = p.Y * (.24f + .76f * u);
-            var last = crest - y;
-            for (int k = 1; k <= 22; k++)
+            var prev = last + Vector2.right * (.6f * s * sign);
+            for (int i = 1; i <= 15; i++)
             {
-                float q = k / 11f - 1;
-                var pt = crest + y * q - p.X.normalized * (q * q * s * .18f) + Orbit(k * 2 + p.Time * 14, .058f);
-                l.Line(last, pt, .32f, c.Mid, .5f * a);
-                l.Line(last, pt, .093f, i == 0 ? c.Core : c.Lit, a);
-                last = pt;
+                float u = i / 15f;
+                var at = last + new Vector2(sign * (.6f - 1.9f * u), j * u * .41f + .24f * Sin(9 * u - 7 * t + j)) * s;
+                l.Line(prev, at, (.065f - .04f * u) * s, "#ffda85", a);
+                prev = at;
             }
         }
     }
