@@ -46,7 +46,7 @@ internal sealed class TradePractice(string facility, string first, string finish
     internal static readonly TradePractice Sap = new(Cultiway.Const.SectConst.Still, "Extract", "Refined", 5, 65, MaterialStructure.None, PracticeArt.Dew);
     /// <summary>固定工位只认用途，价目和验货沿用这门手艺本身。</summary>
     internal string Facility => facility;
-    internal int Quote(TradeHouse house) => Price(rate, house?.Delivered ?? 0);
+    internal int Quote(TradeHouse house, int recent = int.MaxValue) => Price(rate, Math.Min(recent, house?.Delivered ?? 0));
     internal override ActorTrait Consent => ActorTraits.KeepShop;
 
     /// <summary>换界撤回当地凭据，已验收的钱和已交出的半成品不倒转。</summary>
@@ -160,11 +160,13 @@ internal sealed class TradePractice(string facility, string first, string finish
 
     /// <summary>每道工序只处理原批。终验时有公共工位才从尾款中分出一金，核收后一次入账。</summary>
     internal bool Process(ActorExtend worker, ActorExtend client, ArtStudy page, TradeHouse shop,
-        bool stopped, int rank, bool commit, Action<int> collect)
+        bool stopped, int rank, bool commit, Action<int> collect, ActorExtend bearer = null)
     {
         bool own = worker.Base.id == shop.Client;
         bool revoked = Claim(client)?.Ticket != shop.Ticket || !own && !client.Base.hasTrait(ActorTraits.Commission.id);
-        var item = stopped || revoked ? default : client.GetItems().FirstOrDefault(x =>
+        // 出料人保有委托权，现场持件人出示原物并垫付本段工钱。
+        bearer ??= client;
+        var item = stopped || revoked ? default : bearer.GetItems().FirstOrDefault(x =>
             x.TryGetComponent(out MaterialLot lot) && lot.Batch == shop.Batch);
         if (item.IsNull)
         {
@@ -175,12 +177,12 @@ internal sealed class TradePractice(string facility, string first, string finish
         string form = last ? finish : first;
         int due = Instalment(shop.Quote, shop.Paid, last);
         int share = last && collect != null && due > 0 ? 1 : 0;
-        if (client.Base.money < due || worker.Base.money > 99999 - (due - share)) return false;
+        if (bearer.Base.money < due || worker.Base.money > 99999 - (due - share)) return false;
         var cut = MaterialWorkshop.Options(item).FirstOrDefault(op => op.Form == form);
         if (cut.Shape == null || worker.GetCultisys<Xian>().wakan < 3) return false;
         if (!commit) return true;
         using var payment = WakanResourceService.BeginAbility(worker, 3);
-        if (payment == null || !MaterialWorkshop.ProcessFor(worker.Base, client, item, form, out var product)) return false;
+        if (payment == null || !MaterialWorkshop.ProcessFor(worker.Base, bearer, item, form, out var product)) return false;
         payment.Commit();
         page.Paid += 3;
         shop.Fire--;
@@ -200,7 +202,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         // 材料工坊已将原件替换为实际成品。验收一段当场结一段，未做部分不提前收钱。
         if (due > 0)
         {
-            client.Base.spendMoney(due);
+            bearer.Base.spendMoney(due);
             worker.Base.addMoney(due - share);
             if (share > 0) collect(share);
             shop.Paid += due;
@@ -222,7 +224,7 @@ internal sealed class TradePractice(string facility, string first, string finish
             page.Effective++;
             if (page.Effective == 1 || shop.Master > 0 && shop.Generation > 1 && shop.Delivered == shop.AtTransfer + 1)
                 ActorChronicle.Add(worker.Base, "TradeDone", shop.ClientName, rank: shop.Paid, person: client.Base);
-            ResultArt.Show(PracticeArt.Receipt, worker.Base, client.Base);
+            ResultArt.Show(PracticeArt.Receipt, worker.Base, bearer.Base);
         }
         Workload.Complete(worker.Base, finish);
         page.Completed++;

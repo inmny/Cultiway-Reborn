@@ -1,0 +1,60 @@
+// 同一客源、同种矿材。先后控制东坊停工、长期闲置和西坊换人，最终用一次真实签收重开旧印。
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"rivals-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var records=new List<object>();
+var marks=new[]{30,80,120,172,208,244,280,342,416,504};
+long successor=0;
+string story="待开市";
+int turn=0;
+void Fresh(){
+ if(turn==0)return;
+ var item=trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==Accounts().House.Batch);
+ chief.GetExtend().AddSpecialItem(item);
+ StockFor(trader,0);
+}
+aim=new Vector2(ground.x+.8f,ground.y+3);viewSize=10.8f;
+View();
+try{
+ for(int i=0;i<15;i++){FrameAt(aim,viewSize);await Frames();}
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<567;i++){
+  if(i==150){
+   eastFirst.Base.removeTrait(willing);eastSecond.Base.removeTrait(willing);BidBoth(2*360,false);story="东坊歇业两年";
+  }
+  if(i==317){
+   eastFirst.Base.addTrait(willing);eastSecond.Base.addTrait(willing);story="东坊复工";
+  }
+  if(i==385){
+   var elder=AtWork("Keeper");successor=AtWork("Helper").id;
+   Check(elder.GetExtend().sect.LeaveSect(elder),"前掌印未退");reserve.Base.addTrait(willing);
+   PlaceAt(elder,Here(-12,-3));story="西坊传印";
+  }
+  if(i==465){
+   BidBoth(4*360,false);story="四年无客";
+   Check((bool)Read(Read(Bench(western,westDoor),"History"),"Cold")&&(bool)Read(Read(Bench(eastern,eastDoor),"History"),"Cold"),"长闲不衰");
+  }
+  if(marks.Contains(i)){
+   Fresh();BidBoth(7,turn%2==0);
+   var leftShop=Bench(western,westDoor);var rightShop=Bench(eastern,eastDoor);
+   bool left=leftShop!=null&&((ArtStudy)Read(leftShop,"Account")).House?.Ticket!=null;
+   bool right=rightShop!=null&&((ArtStudy)Read(rightShop,"Account")).House?.Ticket!=null;
+   Check(left!=right&&right==(turn<3||turn==9),"争单结果 "+Conditions()+turn+" "+Newtonsoft.Json.JsonConvert.SerializeObject(new{leftShop,rightShop}));
+   WorkAt(right);
+   if(turn==8)Check(AtWork("Keeper").id==successor&&RecordOf(Shop(),"Lineage")==1,"未优先传印");
+   story=right?"东坊交清":"西坊交清";
+   records.Add(new{turn,right,detail=Evidence()});turn++;
+  }
+  Step(.004);FrameAt(aim,viewSize);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  string Track(object b,long entrance){
+   var sh=Bench(b,entrance);var shop=sh==null?null:((ArtStudy)Read(sh,"Account")).House;
+   return $"{shop?.Generation}\t{shop?.Delivered}\t{shop?.Revenue}\t{RecordOf(sh,"Trust")}\t{RecordOf(sh,"Lost")}\t{RecordOf(sh,"Restarts")}\t{shop?.Fire}";
+  }
+  log.WriteLine($"{i}\t{story}\t{Track(western,westDoor)}\t{Track(eastern,eastDoor)}");
+ }
+}finally{Show(false);}
+var folder=await Save();await Load(folder);
+var restored=Call(Ledger(),"Get",(long)Read(east,"Id"));
+var kept=Bench(Read(restored,"Home"),eastDoor);
+Check(RecordOf(kept,"Restarts")==1&&((ArtStudy)Read(kept,"Account")).House.Delivered==4,"复业读档有误");
+return new{folder,dir,records,successor};

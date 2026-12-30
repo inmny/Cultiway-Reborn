@@ -88,6 +88,7 @@ internal sealed partial class Registry
             b.Next=Now(b)+Math.Max(6,WorldCalendar.DaySeconds*30);
             Review(g,b,bids);
         }
+        SettleMarket();
         if(bids.Count==0)return;
         var items=bids.ToArray();
         pending.Clear();

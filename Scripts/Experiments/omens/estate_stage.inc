@@ -2,6 +2,7 @@
 void ReviewShop(double days=0){
  Step(days*WorldCalendar.DaySeconds);
  Call(Ledger(),"RunShops",group,home,map.getCurWorldTime());
+ Call(Ledger(),"SettleMarket");
 }
 void AtGate(){
  PlaceAt(trader.Base,Here(-5,-2));

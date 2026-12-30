@@ -61,6 +61,13 @@ internal sealed partial class Registry
             {
                 if (b.Shops != null && (b.Shops.Count > shopTypes.Length ||
                     b.Shops.Any(x => x?.Account == null || !shopTypes.Contains(x.Facility) ||
+                        x.History is { } history && ((uint)history.Trust > 12 || history.Lost < 0 || history.Won < 0) ||
+                        x.Cargo is { } cargo && (string.IsNullOrEmpty(cargo.Order) || cargo.Carrier < 0 ||
+                            cargo.Carrier == x.Account.House?.Client || (uint)cargo.Fee > 3 ||
+                            cargo.Advanced < 0 || cargo.Repaid < 0 || cargo.Repaid > cargo.Advanced ||
+                            cargo.Earned < 0 || cargo.Earned > cargo.Fee || x.Account.House == null ||
+                            cargo.Advanced > x.Account.House.Paid ||
+                            x.Account.House.Ticket != null && cargo.Order != x.Account.House.Ticket) ||
                         x.Income < 0 || x.Spent < 0 || x.Spent > x.Income || x.Cursor < 0 || x.PatronCursor < 0 ||
                         x.Account.House is { } h && (h.Paid < 0 || h.Paid > h.Quote || h.Paid != x.First + x.Final + x.Rent ||
                             (uint)h.Step > 2 || (uint)h.Fire > 6 || h.Space != b.Space || x.Keeper == x.Helper)) ||

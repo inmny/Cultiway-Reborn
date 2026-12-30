@@ -1,0 +1,37 @@
+// 首款入袋后，掌印人与帮工分入两座洞天。异界快慢不能为山门中的工坊补工。
+await SendOut(2);
+var lead=AtWork("Keeper");var aide=AtWork("Helper");
+var oldBatch=Accounts().House.Batch;
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需要两处真实洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var clocks=rooms.Select(r=>Read(r,"Clock")).ToArray();
+void Enter(Actor a,int i){
+ var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ PlaceAt(a,map.GetTile(door.x,door.y-1));
+ Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
+}
+double Local(int i,float rate){
+ var clock=clocks[i];
+ Check((bool)Call(clock,"TrySetLocalSpeed",rate),"流速");
+ var then=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ return (double)Read(clock,"LocalTime")-then;
+}
+Enter(lead,0);Enter(aide,1);
+var days=Accounts().Days;
+var fast=Local(0,4);var off=Local(1,0);
+ReviewShop(12);
+Check(fast>0&&off==0&&Accounts().Days==days&&CountAt("Rent")==0,"异界代工");
+var folder=await Save();await Load(folder);ReloadCaravan();
+Check(Accounts().House.Batch==oldBatch&&CountAt("First")==1&&Accounts().Days==days,"停钟跨档变账");
+Check((bool)Call(manager,"TryLeave",AtWork("Keeper").id),"掌印未归");
+PlaceAt(AtWork("Keeper"),Here(-6,-1));ReviewShop(15);
+Check(Accounts().House.Step==1&&Accounts().Days==days,"缺人抢收");
+Check((bool)Call(manager,"TryLeave",AtWork("Helper").id),"帮工未归");
+FinishFreight();
+Check(Accounts().House.Units==68&&CountAt("First")==1&&CountAt("Final")==3&&CountAt("Rent")==1&&
+ trader.GetItems().Any(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Parent==oldBatch),"续工未交原批");
+return new{folder,fast,off,oldBatch,days,detail=Evidence()};

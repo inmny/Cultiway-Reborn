@@ -1,0 +1,16 @@
+// 本国托运：货到原城但货主无钱，存读保留原单。补款后只准签收一次。
+await MarketStart(1,false);await Invite();
+ReachForge();ReviewShop(.5);
+for(int k=0;k<4&&Phase()=="Working";k++)ReviewShop(4.2);
+Check(Phase()=="Returning"&&FreightField("Advanced")==4&&FreightField("Fee")==2,"国内垫付错误 "+Evidence());
+var owedBatch=Accounts().House.Batch;
+var balance=escort.Base.money;
+trader.Base.spendMoney(trader.Base.money);
+HandBack();
+Check(Phase()=="Returning"&&HoldsLot(escort,owedBatch)&&!HoldsLot(trader,owedBatch)&&FreightField("Earned")==0,"缺款先交货");
+var folder=await Save();await Load(folder);ReloadCaravan();
+Check(HoldsLot(escort,owedBatch)&&escort.Base.money==balance&&FreightField("Advanced")==4,"在途状态丢失");
+trader.Base.addMoney(6);HandBack();ReviewShop(1);
+Check(Phase()=="Done"&&CountAt("Returned")==1&&FreightField("Earned")==2&&escort.Base.money==balance+6&&trader.Base.money==0&&
+ HoldsLot(trader,owedBatch)&&!HoldsLot(escort,owedBatch),"签收重领 "+Evidence());
+return new{folder,owedBatch,balance,detail=Evidence()};

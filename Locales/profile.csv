@@ -856,3 +856,9 @@ Cultiway.PaperWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 
 Cultiway.StillWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
 trait_Cultiway.VisitFair,愿赴山市,Visit a sect market
 trait_Cultiway.VisitFair_info,有愿托工时可携整料赴本国宗门工坊，验货后带成品返乡。坊费从尾款中分出。,With Commission work carry a whole lot to a sect and bring the goods home.
+trait_Cultiway.ForeignMarket,行万里,Trade abroad
+trait_Cultiway.ForeignMarket_info,愿与异国山门做生意，两国交战时不接新单。,Trade with sects in peaceful foreign kingdoms.
+trait_Cultiway.EntrustGoods,愿托镖,Send by escort
+trait_Cultiway.EntrustGoods_info,有愿托工时，优先当面交料给镖师。签收偿还垫款，成品另付脚钱，本国二金、异国三金。,Hand a lot to a courier. Repay expenses on return plus two gold at home or three abroad for finished goods.
+trait_Cultiway.Freight,愿走镖,Carry freight
+trait_Cultiway.Freight_info,以自家盘缠先垫工钱，亲送到坊再带回。失货、失联或客人欠款都有风险。,Advance the workshop fee and carry the actual lot both ways at your own risk.

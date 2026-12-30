@@ -254,7 +254,14 @@ internal sealed partial class Registry
     private void Close(Association g,long heir)
     {
         if(!g.Living)return;
-        foreach(var b in g.Sites){Abort(g,b,Stage.Rejected);Cancel(g,b,"组织停办");}
+        foreach(var b in g.Sites)
+        {
+            Abort(g,b,Stage.Rejected);
+            Cancel(g,b,"组织停办");
+            if (b.Shops == null) continue;
+            foreach (var floor in b.Shops)
+                if (floor.Busy) Interrupt(g, b, floor, "宗门解散");
+        }
         foreach(var d in Relations(g).Where(d=>!d.Closed && (d.From==g.Id || d.To==g.Id)).ToArray()) End(d,false);
         rotation.Remove(g.Id);
         foreach(var id in g.Members.Keys)
