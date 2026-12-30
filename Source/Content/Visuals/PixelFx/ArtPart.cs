@@ -15,6 +15,12 @@ internal readonly struct ArtPart
     /// <summary>带前后关系的器身。</summary>
     private readonly FormMiniature model;
 
+    /// <summary>有独立笔序和支点的手绘小景。</summary>
+    internal readonly InkReel Reel;
+
+    /// <summary>随身和行艺共用分件画稿。</summary>
+    internal ArtPart(InkReel reel) => Reel = reel;
+
     /// <summary>从配件画稿创建。</summary>
     private ArtPart(PixelImage image) => this.image = image;
     /// <summary>保留配件的原始比例。</summary>
@@ -25,10 +31,11 @@ internal readonly struct ArtPart
         model = new FormMiniature(faces => build(new ArtParts(faces)), pitch, arc, bearing);
 
     /// <summary>远景共用中间角度。外圈透明余量不计入器身宽度。</summary>
-    internal void Draw(InkLines lines, Vector2 at, float width, float roll, float alpha, float sway, bool rear = false)
+    internal void Draw(InkLines lines, Vector2 at, float width, float roll, float alpha, float sway, bool rear = false, float time = 0)
     {
         if (alpha <= .01f) return;
-        if (model == null) lines.Picture(image, at, width, roll, alpha, rear);
+        if (Reel != null) Reel.Draw(lines, time, at, width, roll, alpha, rear);
+        else if (model == null) lines.Picture(image, at, width, roll, alpha, rear);
         else lines.Picture(model.View(lines.Detail < .18f ? 0 : sway), at,
             width * FormMiniature.Size / FormMiniature.Width, roll, alpha, rear);
     }

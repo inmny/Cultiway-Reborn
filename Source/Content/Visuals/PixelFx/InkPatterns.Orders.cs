@@ -16,7 +16,7 @@ internal static partial class InkPatterns
     internal static InkPattern Fit(InkPattern body, float scale, float offset = 0) =>
         (InkLines l, in InkPose p, in Pigment ink) =>
         {
-            var pose = new InkPose(p.At + Vector2.right * (offset * p.Scale), p.X, p.Y, p.Time, p.Phase, p.Scale * scale, p.Seed, p.Extrusion, p.Motion, p.Behind, p.ActionAge, p.Flow, p.Ground, p.Working);
+            var pose = new InkPose(p.At + Vector2.right * (offset * p.Scale), p.X, p.Y, p.Time, p.Phase, p.Scale * scale, p.Seed, p.Extrusion, p.Motion, p.Behind, p.ActionAge, p.Flow, p.Ground, p.Working, p.Night);
             body(l, pose, ink);
         };
 

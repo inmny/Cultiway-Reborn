@@ -45,10 +45,13 @@ internal sealed partial class RealmDisplayRenderSystem
         private readonly SpellInkBatch batch = new();
         private readonly WorldInkLayer layer = new(0);
         private long space;
+        /// <summary>洞天不继承主图的时代光照。</summary>
+        private bool night;
 
         internal void Begin(long focus)
         {
             space = focus;
+            night = focus == 0 && World.world.era_manager.isNight();
             next.Clear();
         }
 
@@ -159,7 +162,7 @@ internal sealed partial class RealmDisplayRenderSystem
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
                 power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise,
-                working: ResultArt.Working(space, id));
+                working: ResultArt.Working(space, id), night: night);
             if (!look.Submit(batch, layer, pose, track.Echo)) return false;
             next[id] = track;
             return true;

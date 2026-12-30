@@ -34,8 +34,8 @@ internal static partial class InkPatterns
             lines.Spot(from, .068f, "#201d2c", a);
         }
         if (phase < .79f)
-            ArtTiles.Brush.Draw(lines, tip + new Vector2(.20f,.42f), .72f, 0, a, 0);
+            lines.Picture(ArtTiles.Brush, tip + new Vector2(.25f,.42f), .58f, 0, a);
         else
-            ArtTiles.Stamp.Draw(lines, at + new Vector2(.72f, -.28f), .39f, 0, a, 0);
+            lines.Picture(ArtTiles.Stamp, at + new Vector2(.72f, -.28f), .39f, 0, a);
     }
 }

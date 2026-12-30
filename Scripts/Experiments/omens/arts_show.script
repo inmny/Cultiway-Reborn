@@ -1,5 +1,8 @@
 // 三人八组，同档同机位。按兴趣选正式修法，按脚本时点提交已发生结果的画稿，未发放物品。
-const int actionFrame=18;
+const int actionFrame=18, length=72;
+const bool portraits=false;
+var roster=portraits?new[]{0,4,9,10,19,17}:Enumerable.Range(0,tags.Length).ToArray();
+int seats=portraits?2:3;
 const string folder=@"__SAMPLE__";
 await Load(folder);
 var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
@@ -8,7 +11,8 @@ for(int x=-9;x<=9;x++)for(int y=-6;y<=6;y++){
  var tile=map.GetTile(view[0]+x,view[1]+y);if(tile.hasBuilding())tile.building.removeBuildingFinal();
 }
 map.buildings.checkContainer();
-var actors=new[]{map.units.get(view[2]),map.units.get(view[3]),map.units.createNewUnit("human",map.GetTile(view[0],view[1]),pAdultAge:true,pSpawnWithItems:false)};
+var actors=new Actor[seats];
+for(int i=0;i<seats;i++)actors[i]=i<2?map.units.get(view[2+i]):map.units.createNewUnit("human",map.GetTile(view[0],view[1]),pAdultAge:true,pSpawnWithItems:false);
 map.units.checkContainer();
 var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
 var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(c=>c.GetComponentsInChildren<SpriteRenderer>()).Where(c=>c.enabled).ToArray();
@@ -20,8 +24,8 @@ try{
  foreach(var cloud in clouds)cloud.enabled=false;
  Camera.onPreCull+=Focus;Focus(camera);
  Config.paused=false;await Frames(8);Config.paused=true;
- for(int j=0;j<3;j++){
-  var a=actors[j];Lay(a,at+Vector2.right*((j-1)*4.12f));
+ for(int j=0;j<seats;j++){
+  var a=actors[j];Lay(a,at+Vector2.right*((j-(seats-1)*.5f)*(portraits?4.8f:4.12f)));
   var who=a.GetExtend();
   if(!who.HasCultisys<Xian>())who.NewCultisys(Cultisyses.Xian);
   who.GetCultisys<Xian>().level=1;
@@ -29,17 +33,17 @@ try{
  }
  Step(60-map.getCurWorldTime());await Frames(6);
  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
- for(int group=0;group<8;group++){
-  for(int j=0;j<3;j++){
+ for(int group=0;group<roster.Length/seats;group++){
+  for(int j=0;j<seats;j++){
    var a=actors[j];
    foreach(var tag in tags)if(a.hasTrait(tag))a.removeTrait(tag);
-   a.addTrait(tags[3*group+j]);
+   a.addTrait(tags[roster[seats*group+j]]);
   }
   Step(3);await Frames(3);
   var labels=string.Join("/",actors.Select(a=>Read(Tracks()[a.id],"School")));
-  for(int i=0;i<72;i++){
-   if(i==actionFrame)for(int j=0;j<3;j++){
-    var name=rows[3*group+j].Item2;
+  for(int i=0;i<length;i++){
+   if(i==actionFrame)for(int j=0;j<seats;j++){
+    var name=rows[roster[seats*group+j]].Item2;
     // 旧版茶酒共用倾盏，蜂群共用应鸣。新版缺少登记必须报错。
     if(legacy)name=name=="Tea"?"Pour":name=="Pollinate"?"Answer":name;
     var field=cues.GetField(name,F);
@@ -48,9 +52,10 @@ try{
     show.Invoke(null,new object[]{field.GetValue(null),actors[j],other,null});
    }
    Step(.05);await Frames();Focus(camera);
-   int n=group*72+i;
+   int n=group*length+i;
    RecordFrame(System.IO.Path.Combine(dir,n.ToString("D4")+".png"));
-   log.WriteLine($"{n}\t{map.getCurWorldTime():F2}\t{labels}\t{Ink("LastMarks")}\t{Count("LastMarks")}\t{actors[0].cur_transform_position}\t{actors[1].cur_transform_position}\t{actors[2].cur_transform_position}");
+   var feet=string.Join("\t",actors.Select(a=>a.cur_transform_position.ToString()));
+   log.WriteLine($"{n}\t{map.getCurWorldTime():F2}\t{labels}\t{Ink("LastMarks")}\t{Count("LastMarks")}\t{feet}");
   }
  }
 }finally{
@@ -59,4 +64,4 @@ try{
  foreach(var cloud in clouds)if(cloud)cloud.enabled=true;
  Config.ui_main_hidden=false;
 }
-return new{dir,frames=576};
+return new{dir,frames=length*roster.Length/seats};

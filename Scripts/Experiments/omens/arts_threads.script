@@ -15,10 +15,17 @@ foreach(var x in cues){
  }
 }
 // 同一角度首次取图也允许并发。逐角检查透明边距、有效轮廓和不同视角的颜色变化。
-var forms=T("Visuals.PixelFx.ArtTiles").GetFields(F)
+var media=T("Visuals.PixelFx.ArtTiles").GetFields(F)
  .Where(x=>x.FieldType==T("Visuals.PixelFx.ArtPart"))
- .Select(x=>(x.Name,model:Read(x.GetValue(null),"model"))).ToArray();
-Check(forms.Length>=24,"立体器物缺失");
+ .Select(x=>(x.Name,model:Read(x.GetValue(null),"model"),roll:Read(x.GetValue(null),"Reel"))).ToArray();
+var forms=media.Where(x=>x.model!=null).ToArray();
+var rolls=media.Where(x=>x.roll!=null).ToArray();
+Check(rolls.Length>=6&&forms.Length+rolls.Length==media.Length,"器物缺失");
+var pattern=curves[0].fn.GetType();
+foreach(var x in rolls){
+ var carry=Delegate.CreateDelegate(pattern,x.roll,x.roll.GetType().GetMethod("Carry",F));
+ curves.Add((carry,curves[0].ink));
+}
 var view=forms[0].model.GetType().GetMethod("View",F);
 var pictures=new PixelFx.PixelImage[forms.Length*33];
 PixelFx.PixelImage Sample(int index)=>(PixelFx.PixelImage)view.Invoke(forms[index/33].model,new object[]{index%33/16f-1});
@@ -47,11 +54,11 @@ for(int i=0;i<forms.Length;i++){
  }
  Check(seen.Count>8,forms[i].Name+" 视角没有变化");distinct+=seen.Count;
 }
-var poses=new object[19];
+var poses=new object[37];
 for(int i=0;i<poses.Length;i++){
  var values=poseCtor.GetParameters().Select(x=>x.DefaultValue).ToArray();
- var sample=new object[]{Vector2.zero,new Vector2(1.45f,.11f),Vector2.up,.09f*i,(i+.5f)/poses.Length,1.17f,173};
- Array.Copy(sample,values,sample.Length);poses[i]=poseCtor.Invoke(values);
+ var sample=new object[]{Vector2.zero,new Vector2(1.45f,.11f),Vector2.up, .17f*i,(i+.5f)/poses.Length,1.17f,173};
+ Array.Copy(sample,values,sample.Length);values[values.Length-1]=i%2==1;poses[i]=poseCtor.Invoke(values);
 }
 object[] Draw(int index){
  var pair=curves[index/poses.Length];
@@ -61,6 +68,10 @@ object[] Draw(int index){
  return ((IEnumerable)Read(lines,"Marks")).Cast<object>().ToArray();
 }
 var samples=Enumerable.Range(0,curves.Count*poses.Length).Select(Draw).ToArray();
+foreach(var k in Enumerable.Range(curves.Count-rolls.Length,rolls.Length)){
+ var slices=samples.Skip(k*poses.Length).Take(poses.Length).ToArray();
+ Check(slices.All(frame=>frame.Length>0&&frame.Length<=64)&&slices.Any(frame=>!frame.SequenceEqual(slices[0])),"手绘缺帧或停滞 "+k);
+}
 var workers=new List<int>();
 foreach(var width in new[]{1,4,8}){
  var lanes=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
@@ -71,4 +82,4 @@ foreach(var width in new[]{1,4,8}){
  }));
  Check(width==1||lanes.Count>1,"未并行");workers.Add(lanes.Count);
 }
-return new{forms=forms.Length,views=pictures.Length,distinct,hands=hands.Length,curves=curves.Count,samples=samples.Length,marks=samples.Sum(x=>x.Length),workers};
+return new{rolls=rolls.Select(x=>x.Name).ToArray(),forms=forms.Length,views=pictures.Length,distinct,hands=hands.Length,curves=curves.Count,samples=samples.Length,marks=samples.Sum(x=>x.Length),workers};

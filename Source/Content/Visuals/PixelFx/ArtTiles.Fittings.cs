@@ -1,17 +1,9 @@
+using PixelFx;
+
 namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class ArtTiles
 {
-    /// <summary>鼎盖中央为提钮，外圈贴合鼎口。</summary>
-    internal static readonly ArtPart Lid = new(m =>
-    {
-        m.Lathe(Dark, 14, -4, 13, -1, 7, 3, 3, 4);
-        m.Ring(Gold, 0, -3, 0, 14, 1.2f);
-        m.Ring(Brass, 0, 1, 0, 10, 1);
-        m.Orb(Gold, 0, 6, 0, 4, 3, 4);
-        m.Orb(Jade, 0, 9, 0, 2, 2, 2);
-    });
-
     /// <summary>盏口内收，茶汤留在口沿以下。</summary>
     internal static readonly ArtPart Cup = new(m =>
     {
@@ -57,24 +49,34 @@ internal static partial class ArtTiles
         m.Orb(Gold, 0, 1, 0, 8, 5, 6);
     }, 25, 37);
 
-    /// <summary>印纽、印台与朱砂。</summary>
-    internal static readonly ArtPart Stamp = new(m =>
-    {
-        m.Box(Red, 0, -10, 0, 22, 4, 20);
-        m.Box(Brass, 0, -6, 0, 23, 6, 21);
-        m.Box(Gold, 0, -2, 0, 18, 3, 16);
-        m.Ring(Gold, 0, 5, 0, 6, 2.5f, 90);
-    }, 25, 36);
+    /// <summary>共用朱砂印，印底留一线红边。</summary>
+    internal static readonly PixelImage Stamp = Cut(
+        "...kkk...",
+        "..kYOdk..",
+        "..kOkhk..",
+        "...hdh...",
+        ".khYyOhk.",
+        "kYYOOOddk",
+        "khhhhhhhk",
+        "krRRRRRrk",
+        ".kkkkkkk.");
 
-    /// <summary>狼毫笔尖朝左下，保留落笔位置。</summary>
-    internal static readonly ArtPart Brush = new(m =>
-    {
-        m.Rod(Wood, 2.6f, -4, -7, 0, 9, 19, 0);
-        m.Rod(Gold, 3, -3, -5, 0, -1, -1, 0);
-        m.Rod(Gold, 3, 6, 13, 0, 7, 15, 0);
-        m.Orb(Silk, -5, -10, 0, 4, 7, 4, -24);
-        m.Rod(Ink, 2.2f, -7, -13, 0, -9, -19, 0);
-    }, 10, 18, 0);
+    /// <summary>狼毫笔尖朝左下，朱色束毫。</summary>
+    internal static readonly PixelImage Brush = Cut(
+        ".......kk",
+        "......kYk",
+        "......kdk",
+        ".....kOh.",
+        ".....kdh.",
+        "....kOh..",
+        "....kdh..",
+        "...kYO...",
+        "...krh...",
+        "..hWy....",
+        ".kWWc....",
+        ".kWc.....",
+        ".kk......",
+        "k........");
 
     /// <summary>生宣边缘由薄竹条压平，保留中间的书写区域。</summary>
     internal static readonly ArtPart Paper = new(m =>

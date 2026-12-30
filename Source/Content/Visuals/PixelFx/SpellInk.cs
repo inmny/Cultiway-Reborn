@@ -32,12 +32,14 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0, bool night = false)
 {
     /// <summary>已经投影的画稿仍保留真实落脚点。</summary>
     internal readonly float Ground = ground ?? at.y;
     /// <summary>本命物交给实作的比例。</summary>
     internal readonly float Working = working;
+    /// <summary>由所属场景采集的夜幕标记。</summary>
+    internal readonly bool Night = night;
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
     /// <summary>横向半轴或首尾位移。</summary>

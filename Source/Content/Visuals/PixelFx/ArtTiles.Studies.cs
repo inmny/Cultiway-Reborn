@@ -2,41 +2,6 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class ArtTiles
 {
-    /// <summary>树身分出前后两枝，朱果垂在叶下。</summary>
-    internal static readonly ArtPart Tree = new(m =>
-    {
-        m.Lathe(Dark, 6, -15, 10, -9, 10, -7);
-        m.Ring(Gold, 0, -8, 0, 10, 1);
-        m.Rod(Wood, 2.3f, 0, -9, 0, -3, -2, 0, 2, 4, 1, 3, 12, 0);
-        m.Rod(Brass, 1.4f, -11, 5, 4, -3, -2, 0, 9, 1, -5);
-        m.Orb(0x178355, 7, 4, -5, 9, 6, 6);
-        m.Orb(Green, -8, 6, 4, 8, 5, 6);
-        m.Orb(0x85de49, 0, 12, 0, 9, 5, 8);
-        m.Orb(Red, -11, 3, 8, 2, 3, 2);
-        m.Orb(Red, 4, 9, 6, 2, 2.5f, 2);
-        m.Orb(Gold, 11, 1, -1, 2, 2, 2);
-    });
-
-    /// <summary>灵狐环尾抱珠，耳尖和尾梢留白。</summary>
-    internal static readonly ArtPart Fox = new(m =>
-    {
-        m.Orb(0xff9c3d, -2, -4, 0, 8, 10, 7);
-        m.Orb(Silk, -2, -5, 4, 6, 8, 4);
-        m.Orb(0xff9c3d, 8, -5, -4, 5, 12, 5, -36);
-        m.Orb(Silk, 14, 3, -4, 4, 7, 4, -20);
-        for (int i = -1; i <= 1; i += 2)
-        {
-            m.Orb(Brass, -3 + 7 * i, 10, 1, 3, 7, 3, -23 * i);
-            m.Orb(Silk, -3 + 8 * i, 14, 1, 2, 3, 2, -23 * i);
-            m.Orb(Silk, -2 + 4 * i, -12, 5, 3, 2, 4);
-        }
-        m.Orb(0xffb646, -3, 5, 3, 10, 8, 7);
-        m.Orb(Silk, -3, 2, 8, 8, 4, 4);
-        m.Orb(Ink, -3, 3, 12, 1.6f, 1, 1);
-        for (int i = -1; i <= 1; i += 2) m.Orb(Ink, -3 + 4 * i, 6, 10, 2, 1.3f, 1.4f, 25 * i);
-        m.Orb(Jade, -2, -6, 9, 3, 3, 3);
-    }, 14, 34, -10);
-
     /// <summary>蜂巢层层叠蜡，深色巢门嵌在正中。</summary>
     internal static readonly ArtPart Hive = new(m =>
     {
@@ -79,18 +44,6 @@ internal static partial class ArtTiles
         m.Orb(Gold, 0, 5, 0, 2, 2, 2);
     }, 51, 46);
 
-    /// <summary>浑天仪三重斜环共抱星核。</summary>
-    internal static readonly ArtPart Astrolabe = new(m =>
-    {
-        m.Ring(Brass, 0, 0, 0, 15, 1.5f, 90);
-        m.Ring(Gold, 0, 0, 0, 14, 1.2f, 17, 31);
-        m.Ring(Iris, 0, 0, 0, 12, 1.3f, 140, -54);
-        m.Orb(Jade, 0, 0, 0, 5, 5, 5);
-        m.Rod(Gold, .8f, -5, -15, 0, 5, 15, 0);
-        m.Orb(Silk, 5, 15, 0, 2, 2, 2);
-        m.Orb(Silk, -5, -15, 0, 2, 2, 2);
-    }, 18, 63);
-
     /// <summary>砚池、砚台和斜搁的墨锭。</summary>
     internal static readonly ArtPart Inkstone = new(m =>
     {
@@ -101,22 +54,6 @@ internal static partial class ArtTiles
         m.Box(Gold, 6, 5, 8, 7.4f, 6.4f, 2, 16);
         m.Box(Gold, 6, 5, 1, 7.4f, 6.4f, 2, 16);
     }, 41, 37, -15);
-
-    /// <summary>山水横卷，画幅夹在两根带金轴头的木杆之间。</summary>
-    internal static readonly ArtPart Scroll = new(m =>
-    {
-        m.Box(Silk, 0, 0, 0, 26, 19, 1);
-        for (int i = -1; i <= 1; i += 2)
-        {
-            m.Rod(Wood, 2, 13 * i, -12, 0, 13 * i, 12, 0);
-            m.Rod(Gold, 2.25f, 13 * i, -10, 0, 13 * i, -8, 0);
-            m.Rod(Gold, 2.25f, 13 * i, 8, 0, 13 * i, 10, 0);
-            m.Box(Brass, 0, i * 9, 0, 25, 1, 1.4f);
-        }
-        m.Orb(Red, 6, 5, 1, 2, 2, .5f);
-        m.Rod(Dark, 1, -11, -4, 1, -4, 5, 1, 1, -2, 1, 5, 1, 1, 10, -4, 1);
-        m.Rod(Jade, 1, -10, -6, 1, 1, -4, 1, 7, -6, 1);
-    }, 18, 35);
 
     /// <summary>木棋枰有四足，黑白子半圆凸起。</summary>
     internal static readonly ArtPart Board = new(m =>

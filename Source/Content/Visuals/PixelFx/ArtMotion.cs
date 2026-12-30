@@ -11,6 +11,11 @@ internal static class ArtMotion
         float size = .38f, float span = .49f, float height = .5f, float speed = 1.8f, float tilt = 0)
         => (InkLines l, in InkPose p, in Pigment ink) =>
         {
+            if (body.Reel != null)
+            {
+                body.Reel.Carry(l, p, ink);
+                return;
+            }
             float fade = 1 - p.Working;
             if (fade <= .01f) return;
             float s = p.Scale, t = p.Time * speed;
@@ -50,12 +55,13 @@ internal static class ArtMotion
         {
             float s = p.Scale, t = p.Time * .92f;
             var at = p.At + new Vector2(0, 2.32f + .12f * Sin(t)) * s;
-            body.Draw(l, at, 1.74f * s, 0, .85f, Sin(t), true);
+            body.Draw(l, at, 1.74f * s, 0, .85f, Sin(t), true, p.Time);
+            if (body.Reel != null) return;
             for (int i = 0; i < 4; i++)
             {
                 float a = t + i * PI * .5f;
                 var side = new Vector2(1.72f * Cos(a), .53f * Sin(a) - .38f) * s;
-                attendant.Draw(l, at + side, (.43f - .1f * Sin(a)) * s, .24f * Cos(a), 1, Cos(a), Sin(a) > 0);
+                attendant.Draw(l, at + side, (.43f - .1f * Sin(a)) * s, .24f * Cos(a), 1, Cos(a), Sin(a) > 0, p.Time);
             }
         };
 
@@ -71,7 +77,7 @@ internal static class ArtMotion
             float a = SmoothStep(0, 1, Min(u * 6, (1 - u) * 6));
             Vector2 delta = new(Lerp(x, endX, f), Lerp(y, endY, f) + arc * 4 * u * (1 - u) + sway * wave);
             image.Draw(l, p.At + delta * p.Scale, width * p.Scale * Lerp(1, growth, f),
-                angle + turn * f, a, .72f * Sin(PI * (p.Phase - .5f)), rear);
+                angle + turn * f, a, .72f * Sin(PI * (p.Phase - .5f)), rear, p.Time);
         };
 
     /// <summary>局部静物，保留微小呼吸。</summary>
@@ -99,7 +105,7 @@ internal static class ArtMotion
                 last = to;
             }
             var point = Vector2.Lerp(source, target, u) + Vector2.up * (4 * lift * u * (1 - u));
-            item.Draw(l, point, width, .18f * Sin(u * 6.28f), Min(1, 3 * a), 2 * u - 1);
+            item.Draw(l, point, width, .18f * Sin(u * 6.28f), Min(1, 3 * a), 2 * u - 1, time: p.Time);
         };
 
     /// <summary>有方向的几缕气流逐段生灭。可从炉口上升、从檐下滴落或从两侧收回。</summary>
@@ -166,7 +172,7 @@ internal static class ArtMotion
                 float r = radius * Lerp(1, gather, f);
                 var pos = new Vector2(Cos(a) * r, lift + Sin(a) * flat * r);
                 float alpha = Clamp01((u - .21f * i / count) * 8) * Clamp01((1 - u) * 7);
-                image.Draw(l, p.At + pos * p.Scale, width * p.Scale, .18f * Cos(a), alpha, Cos(a), Sin(a) > 0);
+                image.Draw(l, p.At + pos * p.Scale, width * p.Scale, .18f * Cos(a), alpha, Cos(a), Sin(a) > 0, p.Time);
             }
         };
     /// <summary>按折点先后描线。阵纹、棋路、经脉与星图共用沿线游走的亮芯。</summary>

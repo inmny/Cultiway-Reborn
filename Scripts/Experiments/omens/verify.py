@@ -51,6 +51,8 @@ CASES = {
     "arts_show": ("ink","save","layers_field","arts_roles"),
     "arts_crowd": ("terrain","ink","layers_field","arts_roles"),
     "arts_threads": (),
+    "arts_rooms": ("terrain","ink","layers_field","arts_roles"),
+    "arts_meet": ("ink","save","layers_field","arts_roles"),
     "layers_seed": ("terrain","ink","save","layers_field"),
     "layers_film": ("ink","save","layers_field"),
     "layers_cross": ("ink","save","layers_field","layers_probe"),
@@ -397,7 +399,7 @@ CASES = {
 
 
 ASCENT_FILMS = ("ascent_film","ascent_hand","ascent_eye","ascent_map","ascent_quiet")
-CASES["arts_idle"] = CASES["arts_show"]
+CASES["arts_pair"] = CASES["arts_idle"] = CASES["arts_show"]
 CASES.update({key: CASES["ascent_film"] for key in ASCENT_FILMS})
 CASES.update({key: RITES for key in RITE_FILMS})
 CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
@@ -405,7 +407,7 @@ CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
 def script(key, recipe=None):
     conflict = key in ('betray', 'late')
     base = {
-        'arts_idle': 'arts_show',
+        'arts_idle': 'arts_show', 'arts_pair': 'arts_show',
         'price_month': 'practice_cost', 'price_long': 'practice_cost',
         'fate_depart': 'fate_leads',
         'sign_frames': 'sign_stress', 'sky_study': 'sky_camera', 'sky_cast': 'sky_camera', 'sky_mixed': 'sky_camera',
@@ -427,7 +429,9 @@ def script(key, recipe=None):
     if key in RITE_FILMS: base = 'rites_reel'
     if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
-    if key == 'arts_idle': body = body.replace('const int actionFrame=18;', 'const int actionFrame=-1;')
+    if key == 'arts_idle': body = body.replace('actionFrame=18,', 'actionFrame=-1,')
+    if key == 'arts_pair':
+        body = body.replace('portraits=false', 'portraits=true').replace('actionFrame=18, length=72','actionFrame=120, length=180')
     if key == 'storm_silent': body = body.replace('const bool show=true;', 'const bool show=false;')
     if key in ASCENT_FILMS:
         branch = ASCENT_FILMS.index(key)
@@ -543,7 +547,7 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
         if key == 'layers_seed':
             shutil.copytree(result['folder'], output / 'layers_sample')
-        if key in ('layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_idle'):
+        if key in ('layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar', 'arts_show', 'arts_idle', 'arts_pair', 'arts_meet'):
             shutil.copytree(result['dir'], output / key)
         if key == 'storm_start':
             shutil.copytree(result['input'], output / 'crowd')
@@ -582,7 +586,7 @@ def compare(root, name):
 
 # 需要外部存档的实验都从批量检查中排除。单独录制与前后相依的实验另行调度。
 WITH_SAMPLE = {
-    'arts_idle',
+    'arts_idle', 'arts_pair',
     'survival_rest', 'survival_batches', 'survival_field', 'survival_farm', 'survival_orders',
     'integration_save', 'growth_retry', 'growth_clock', 'growth_aid', 'fate_orders', 'fate_mandate',
     'fate_workshop', 'sign_directions', 'sign_load', 'sign_frames', 'sign_geometry', 'sign_pixels',

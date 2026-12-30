@@ -1,0 +1,57 @@
+// 两处天然洞天各入三人。逐次确认当前镜头只保留本界的常驻画稿。
+var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
+var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
+Check(doors.Length==2,"需两座洞天");
+var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
+var ids=rooms.Select(w=>(long)Read(w,"InstanceId")).ToArray();
+var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+var people=new List<Actor>();
+var roster=new[]{0,4,9,10,19,17};
+var names=new[]{"丹修","符修","灵植师","御兽师","画修","观星"};
+for(int j=0;j<6;j++){
+ int i=j/3;var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+ var person=Human(map.GetTile(door.x,door.y-1),1,names[j]);
+ person.Base.addTrait(tags[roster[j]]);
+ people.Add(person.Base);
+ Check((bool)Call(manager,"TryEnter",ids[i],person.Base),"入界失败 "+j);
+}
+// 入界时都在同一落脚格。核对密集分级只画一人，离场后下一人接替。
+var shown=new List<int>();
+var history=new List<object>();
+async Task Observe(int i){
+ Call(manager,"Focus",ids[i]);
+ var origin=(Transform)Call(manager,"EffectOrigin",ids[i]);
+ var loc=new object[]{people[Enumerable.Range(3*i,3).First(j=>!shown.Contains(j))],null,null};
+ Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,loc),"找不到访客");
+ FrameAt(origin.position+(Vector3)loc[2],8);await Frames(8);
+ var current=Tracks();
+ Check(current.Values.Cast<object>().All(t=>(long)Read(t,"Space")==ids[i]),"异界笔画");
+ var live=Enumerable.Range(0,6).Where(j=>current.Contains(people[j].id)).ToArray();
+ Check(live.Length==1&&live[0]/3==i&&!shown.Contains(live[0]),"密集或异界残留 "+string.Join(",",live));
+ int who=live[0];var track=current[people[who].id];
+ Check((string)Read(track,"School")==names[who],"行当不符 "+names[who]+" "+Read(track,"School"));
+ double time=(double)Read(track,"Time");
+ Check(Ink("LastMarks")>0&&time==(double)Read(clocks[i],"LocalTime"),"画稿与场地时钟不符");
+ history.Add(new{space=ids[i],who=names[who],marks=Ink("LastMarks"),time});
+}
+await Observe(0);await Observe(1);
+var dt=new List<double>();
+for(int i=0;i<2;i++){
+ var clock=clocks[i];
+ Check((bool)Call(clock,"TrySetLocalSpeed",i==0?4f:0f),"流速");
+ double start=(double)Read(clock,"LocalTime");
+ Call(clock,"Accumulate",.25f,false);
+ while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
+ dt.Add((double)Read(clock,"LocalTime")-start);
+}
+Check(dt[0]>0&&dt[1]==0,"本地时钟串界");
+for(int turn=0;turn<3;turn++)for(int i=0;i<2;i++){
+ await Observe(i);
+ int j=Enumerable.Range(i*3,3).Single(n=>Tracks().Contains(people[n].id));
+ Check((bool)Call(manager,"TryLeave",people[j].id),"出界失败 "+names[j]);
+ shown.Add(j);
+}
+Call(manager,"FocusMainWorld");FrameAt(new Vector2(ground.x,ground.y),8);await Frames(6);
+Check(people.All(a=>!Tracks().Contains(a.id)),"主图常驻残留");
+Check(shown.Distinct().Count()==6,"未逐一呈现");
+return new{history,dt,names};

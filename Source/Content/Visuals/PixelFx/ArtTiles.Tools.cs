@@ -15,26 +15,6 @@ internal static partial class ArtTiles
         m.Box(Brass, -2, -8, 7, 22, 1, 1);
     }, 30, 36, -14);
 
-    /// <summary>黄符沿折痕向前垂下，敕纹各笔顺着纸面。</summary>
-    internal static readonly ArtPart Seal = new(m => Talisman(m, true)), Blank = new(m => Talisman(m, false));
-
-    /// <summary>落朱前后使用同一张符纸。</summary>
-    private static void Talisman(ArtParts m, bool written)
-    {
-        for (int i = 0; i < 3; i++)
-        {
-            float x = (i - 1) * 8, z = i == 1 ? 0 : 2;
-            m.Box(Gold, x, 0, z, 8, 36, 1.6f);
-            m.Box(Red, x, 14, z + 1, 8, 2, 1);
-            m.Box(Brass, x, -15, z + 1, 8, 1, 1);
-        }
-        m.Rod(Brass, 1.6f, -14, 18, 1, 14, 18, 1);
-        if (!written) return;
-        m.Rod(Red, 1.3f, -9, 8, 4, -4, 11, 4, 0, 6, 2, 5, 11, 4, 9, 8, 4);
-        m.Rod(Red, 1.4f, 0, 10, 2, -2, 1, 2, 3, -4, 2, -5, -11, 4);
-        m.Rod(Red, 1.3f, -8, -2, 4, 0, 1, 2, 7, 3, 4, 5, -6, 4, 9, -10, 4);
-    }
-
     /// <summary>旗面沿横杆分三折，尾端垂下两道幡脚。</summary>
     internal static readonly ArtPart Flag = new(m =>
     {

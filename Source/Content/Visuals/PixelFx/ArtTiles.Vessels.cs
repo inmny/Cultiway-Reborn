@@ -6,26 +6,6 @@ internal static partial class ArtTiles
     private const int Gold = 0xffb739, Brass = 0xbe6226, Jade = 0x17c3ab, Dark = 0x094853, Red = 0xf03236,
         Silk = 0xffedbc, Wood = 0x894029, Ink = 0x282641, Green = 0x58bf43, Steel = 0x86aaca, Iris = 0x8562ee;
 
-    /// <summary>三足青铜鼎。口沿内收，内壁下沉，火在鼎中。</summary>
-    internal static readonly ArtPart Furnace = new(m =>
-    {
-        m.Lathe(Dark, 5, -10, 10, -7, 12, -2, 11, 2, 9, 4, 10, 6, 8, 6, 7, 3);
-        m.Lathe(Red, 7, 3.1f, 7, 3.5f);
-        m.Orb(Gold, 0, 4, 0, 4, 1, 4);
-        m.Ring(Gold, 0, 6, 0, 10, 1.4f);
-        m.Ring(Brass, 0, -7, 0, 9, 1);
-        m.Ring(Jade, 0, 2, 0, 11, .75f);
-        for (int i = -1; i <= 1; i += 2)
-        {
-            m.Rod(Gold, 1.5f, 8 * i, 4, 0, 11 * i, 11, 0, 15 * i, 11, 0, 14 * i, 5, 0, 10 * i, 2, 0);
-            m.Rod(Brass, 1.9f, 7 * i, -6, 5, 10 * i, -12, 6, 12 * i, -13, 7);
-            m.Rod(Gold, .85f, 1 * i, -5, 11, 6 * i, -2, 10, 7 * i, 0, 9, 4 * i, -1, 11);
-        }
-        m.Rod(Brass, 2, 0, -6, -7, 0, -14, -10);
-        m.Ring(Gold, 0, -2, 12, 3, 1, 90);
-        m.Orb(Jade, 0, -2, 12, 2, 2, 2);
-    });
-
     /// <summary>白玉药葫，腰间有朱绳和垂穗。</summary>
     internal static readonly ArtPart Gourd = new(m =>
     {
