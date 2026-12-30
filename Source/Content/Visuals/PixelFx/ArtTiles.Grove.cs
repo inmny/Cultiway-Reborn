@@ -5,7 +5,7 @@ namespace Cultiway.Content.Visuals.PixelFx;
 internal static partial class ArtTiles
 {
     /// <summary>一枝春与衔玉灵狐。</summary>
-    internal static readonly ArtPart Tree = new(SpringBranch()), Fox = new(JadeFox());
+    internal static readonly InkReel Tree = SpringBranch(), Fox = JadeFox();
 
     /// <summary>枝从肩后斜出，两梢错季。嫩芽展叶，花落后才见朱果。</summary>
     private static InkReel SpringBranch()

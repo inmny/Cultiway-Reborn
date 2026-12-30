@@ -15,10 +15,10 @@ internal static partial class ArtTiles
         ".kkgggggkk.");
 
     /// <summary>归炉时先压住丹火，再从盖沿泄出一线烟。</summary>
-    internal static readonly ArtPart Furnace = new(BronzeTripod());
+    internal static readonly InkReel Furnace = BronzeTripod();
 
     /// <summary>纸与朱迹分开落笔。</summary>
-    internal static readonly ArtPart Seal = new(Charms(true)), Blank = new(Charms(false));
+    internal static readonly InkReel Seal = Charms(true), Blank = Charms(false);
 
     /// <summary>明灭两次的细星。</summary>
     private static Strip Spark(float x, float y, float delay, float period = 2.1f) =>

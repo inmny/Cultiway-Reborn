@@ -12,3 +12,6 @@ var tags=rows.Select(x=>((ActorTrait)T("ActorTraits").GetProperty(x.Item1,F).Get
 var show=T("ResultArt").GetMethod("Show",F);
 var cues=T("PracticeArt");
 bool legacy=cues.GetNestedType("Hand",F)==null;
+// 展示顺序只用于布景，与正式选课无关。
+int[] firstSix={0,4,9,10,19,17};
+int[] nextEighteen={2,1,3,23,5,16,6,7,8,11,12,13,14,15,18,20,21,22};

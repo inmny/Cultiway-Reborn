@@ -5,7 +5,7 @@ namespace Cultiway.Content.Visuals.PixelFx;
 internal static partial class ArtTiles
 {
     /// <summary>长卷里藏着一江水，星图随斗柄徐转。</summary>
-    internal static readonly ArtPart Scroll = new(RiverScroll()), Astrolabe = new(Dipper());
+    internal static readonly InkReel Scroll = RiverScroll(), Astrolabe = Dipper();
 
     /// <summary>画轴和远山固定，江上行舟与云头各走各的。飞禽越过轴头后绕回人物身后。</summary>
     private static InkReel RiverScroll()

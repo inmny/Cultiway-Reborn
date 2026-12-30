@@ -116,9 +116,10 @@
 | 需要改什么 | 位置与规则 |
 | --- | --- |
 | 本命物、辅件、五境与工序 | [工课画稿](../../Source/Content/Visuals/PracticeArt.Work.cs)的每一行登记一个行当。由[工课](../../Source/Content/CultivateMethods.cs)持有。两门同源修法可以用不同的画稿。地图和人物志从[常驻组合](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.Looks.cs)取同一套部件 |
-| 手绘随身物 | [炉与符](../../Source/Content/Visuals/PixelFx/ArtTiles.Incense.cs)、[灵枝与狐](../../Source/Content/Visuals/PixelFx/ArtTiles.Grove.cs)、[画卷与星宿](../../Source/Content/Visuals/PixelFx/ArtTiles.Heavens.cs)共用[分件动画](../../Source/Content/Visuals/PixelFx/InkReel.cs)。[色板](../../Source/Content/Visuals/PixelFx/ArtTiles.cs)从上往下读像素行，空点透明。朱迹、炉盖、花叶和狐尾按不同的节奏换帧 |
+| 手绘随身物 | 二十四门统一用[分件动画](../../Source/Content/Visuals/PixelFx/InkReel.cs)。[色板](../../Source/Content/Visuals/PixelFx/ArtTiles.cs)从上往下读像素行，空点透明。引用其他原画的组合在[部件登记](../../Source/Content/Visuals/PixelFx/ArtTiles.Catalog.cs)中最后组装。配件与活动主体均能放进工序 |
+| 找到画稿 | [炉与符](../../Source/Content/Visuals/PixelFx/ArtTiles.Incense.cs)、[灵枝与狐](../../Source/Content/Visuals/PixelFx/ArtTiles.Grove.cs)、[画卷与星宿](../../Source/Content/Visuals/PixelFx/ArtTiles.Heavens.cs)、[医药和饮食](../../Source/Content/Visuals/PixelFx/ArtTiles.Vessels.cs)、[工艺、阵法与育蜂](../../Source/Content/Visuals/PixelFx/ArtTiles.Tools.cs)、[天机、文艺与行脚](../../Source/Content/Visuals/PixelFx/ArtTiles.Studies.cs)和[小配件](../../Source/Content/Visuals/PixelFx/ArtTiles.Fittings.cs) |
 | 挂点与交接 | 把随身画稿和行艺主体装进同一份 `InkReel`。用 `Pin` 挂静物，用 `Cycle` 轮换姿态，用 `Bind` 组织遮挡顺序。`Strip` 的首个落点从第 0 秒开始，末点留在周期内，最后一段自动回到起点。位置、角度和透明度渐变，翻面和前后层在落点切换。行艺时随身物退场，正式工序取用同一套部件 |
-| 时钟与精度 | 背景人物不分配动画状态。镜头内的分件读取本界时间与人物动作，低精度先省略烟、花瓣和飞鸟。主图夜幕读取原版时代标记，洞天不套主图夜幕。其余器物仍可用[组合取景](../../Source/Core/Visuals/Forms/FormMiniature.cs)，按需缓存角度。画稿与缓存不持有人物或世界，不写入存档 |
+| 时钟与精度 | 背景人物不分配动画状态。镜头内的分件读取本界时间与人物动作，低精度先省略烟、花瓣和飞鸟。主图夜幕读取原版时代标记，洞天不套主图夜幕。小件只保存原画与动作落点，远处不分配额外视角。画稿不持有人物或世界，不写入存档 |
 | 位置与动势 | [动作组合](../../Source/Content/Visuals/PixelFx/ArtMotion.cs)用落点、起止相位、弧高、旋转、伸展和往复次数安排动作。行医的悬丝和传器读取实际双方位置。棋局仍走合法落子，书修的笔尖和墨迹使用同一组笔顺 |
 | 练习、完工和交接 | [结果画稿](../../Source/Content/Visuals/ResultArt.cs)按本人所在世界的时间计算。工课收气只交练习稿，同拍有实作时优先显示实作。交接以受者为落点，交出方为来源。验收未过、回访未愈、改修失败分别使用本次结果。造物引发的异象从手上操作的上方展开，不改变地表波及范围、产量和结算。[入包提示](../../Source/Content/Visuals/SpecialItemIconVfx.cs)按物品原图的长边换算大小，正在交接时让出画面 |
 | 场地与开销 | 近景和行艺分别沿用 48 人、每界 64 条短时记录的上限。工作线程只读部件和数值，主线程取人物位置、组装画布、提交显卡。同图同批上传一次，一个活动部件只占一笔。同一组笔画在不超过 0.032 格的前后范围内保留笔顺。收势、换界和读档清空临时画面，不增加个人存档字段 |

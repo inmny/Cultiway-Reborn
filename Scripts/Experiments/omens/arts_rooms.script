@@ -1,38 +1,47 @@
-// 两处天然洞天各入三人。逐次确认当前镜头只保留本界的常驻画稿。
+// 两处天然洞天各入一半。逐次确认当前镜头只保留本界的常驻画稿。
 var field=Read(WorldboxGame.I.SpiritVeins,"Wonders");
 var doors=((IEnumerable)Read(field,"Sites")).Cast<object>().Take(2).ToArray();
 Check(doors.Length==2,"需两座洞天");
 var rooms=doors.Select(d=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Single(w=>(long)Read(w,"EntranceId")==(long)Read(d,"Entrance"))).ToArray();
 var ids=rooms.Select(w=>(long)Read(w,"InstanceId")).ToArray();
 var clocks=rooms.Select(w=>Read(w,"Clock")).ToArray();
+// 切镜时不让同一入口的访客自行散开。只在下方指定的四倍速片段推进本地时钟。
+foreach(var clock in clocks)Call(clock,"SetPaused",true);
 var people=new List<Actor>();
-var roster=new[]{0,4,9,10,19,17};
-var names=new[]{"丹修","符修","灵植师","御兽师","画修","观星"};
-for(int j=0;j<6;j++){
- int i=j/3;var door=map.tiles_list[(int)Read(doors[i],"Tile")];
+var roster=firstSix.Concat(nextEighteen).ToArray();
+int half=roster.Length/2;
+var names=new[]{"丹修","符修","灵植师","御兽师","画修","观星","炼髓","医修","器修","淬矿","阵修","堪舆","傀儡师","灵织师","抄纸","育蜂师","茶修","灵厨","酿酒师","卜筮","书修","棋修","琴修","行脚"};
+for(int j=0;j<roster.Length;j++){
+ int i=j/half;var door=map.tiles_list[(int)Read(doors[i],"Tile")];
  var person=Human(map.GetTile(door.x,door.y-1),1,names[j]);
  person.Base.addTrait(tags[roster[j]]);
  people.Add(person.Base);
  Check((bool)Call(manager,"TryEnter",ids[i],person.Base),"入界失败 "+j);
 }
-// 入界时都在同一落脚格。核对密集分级只画一人，离场后下一人接替。
+// 入口两侧可能落在不同显示格。逐格核对名额，离场后确认下一位没有沿用旧身份。
 var shown=new List<int>();
 var history=new List<object>();
-async Task Observe(int i){
+async Task<int> Observe(int i){
  Call(manager,"Focus",ids[i]);
  var origin=(Transform)Call(manager,"EffectOrigin",ids[i]);
- var loc=new object[]{people[Enumerable.Range(3*i,3).First(j=>!shown.Contains(j))],null,null};
+ var loc=new object[]{people[Enumerable.Range(half*i,half).First(j=>!shown.Contains(j))],null,null};
  Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,loc),"找不到访客");
  FrameAt(origin.position+(Vector3)loc[2],8);await Frames(8);
  var current=Tracks();
  Check(current.Values.Cast<object>().All(t=>(long)Read(t,"Space")==ids[i]),"异界笔画");
- var live=Enumerable.Range(0,6).Where(j=>current.Contains(people[j].id)).ToArray();
- Check(live.Length==1&&live[0]/3==i&&!shown.Contains(live[0]),"密集或异界残留 "+string.Join(",",live));
- int who=live[0];var track=current[people[who].id];
- Check((string)Read(track,"School")==names[who],"行当不符 "+names[who]+" "+Read(track,"School"));
- double time=(double)Read(track,"Time");
- Check(Ink("LastMarks")>0&&time==(double)Read(clocks[i],"LocalTime"),"画稿与场地时钟不符");
- history.Add(new{space=ids[i],who=names[who],marks=Ink("LastMarks"),time});
+ var live=Enumerable.Range(0,roster.Length).Where(j=>current.Contains(people[j].id)).ToArray();
+ Check(live.Length>0&&live.All(n=>n/half==i&&!shown.Contains(n)),"异界或离场残留 "+string.Join(",",live));
+ var cells=new HashSet<Vector2Int>();
+ foreach(int who in live){
+  var track=current[people[who].id];
+  var foot=(Vector2)Read(track,"At")+(Vector2)origin.position;
+  Check(cells.Add(Vector2Int.FloorToInt(foot/1.4f)),"同格重复常驻 "+foot);
+  Check((string)Read(track,"School")==names[who],"行当不符 "+names[who]+" "+Read(track,"School"));
+  double time=(double)Read(track,"Time");
+  Check(Ink("LastMarks")>0&&time==(double)Read(clocks[i],"LocalTime"),"画稿与场地时钟不符");
+  history.Add(new{space=ids[i],who=names[who],marks=Ink("LastMarks"),time});
+ }
+ return live[0];
 }
 await Observe(0);await Observe(1);
 var dt=new List<double>();
@@ -43,15 +52,15 @@ for(int i=0;i<2;i++){
  Call(clock,"Accumulate",.25f,false);
  while((bool)Read(clock,"HasPendingTick"))Call(clock,"CompleteTick");
  dt.Add((double)Read(clock,"LocalTime")-start);
+ Call(clock,"SetPaused",true);
 }
 Check(dt[0]>0&&dt[1]==0,"本地时钟串界");
-for(int turn=0;turn<3;turn++)for(int i=0;i<2;i++){
- await Observe(i);
- int j=Enumerable.Range(i*3,3).Single(n=>Tracks().Contains(people[n].id));
+for(int turn=0;turn<half;turn++)for(int i=0;i<2;i++){
+ int j=await Observe(i);
  Check((bool)Call(manager,"TryLeave",people[j].id),"出界失败 "+names[j]);
  shown.Add(j);
 }
 Call(manager,"FocusMainWorld");FrameAt(new Vector2(ground.x,ground.y),8);await Frames(6);
 Check(people.All(a=>!Tracks().Contains(a.id)),"主图常驻残留");
-Check(shown.Distinct().Count()==6,"未逐一呈现");
+Check(shown.Distinct().Count()==names.Length,"未逐一呈现");
 return new{history,dt,names};

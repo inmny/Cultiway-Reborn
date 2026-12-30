@@ -12,16 +12,30 @@ internal static partial class InkPatterns
             float t = p.Phase, alpha = Sin(PI * t);
             for (int i = 0; i < 7; i++)
             {
+                // 音波依指序走过七根弦。两侧分开后仍保留弦心缺口。
                 float u = Clamp01((t - i * .053f) * 1.48f);
+                if (u <= 0 || u >= 1) continue;
                 float gap = separation * u * .48f;
-                var centre = p.At + Vector2.up * (.24f + i * .2f + u * .51f);
+                float amplitude = Sin(PI * u);
+                float strength = alpha * amplitude;
+                var centre = p.At + Vector2.up * (.075f * i + u * 1.75f);
                 float offset = shock * (1 - u) * .51f * Sin(u * 11 + i * .8f);
+                int pieces = ink.Detail > .4f ? 5 : 2;
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    var end = centre + new Vector2(side * (1.11f + .17f * Sin(t * PI)), offset);
-                    var start = centre + new Vector2(side * gap, side * (offset + gap * .41f));
-                    ink.Line(start, end, .065f, i % 2 == 0 ? color.Lit : color.Core, alpha, true);
-                    ink.Spot(Vector2.Lerp(start, end, u), .082f, color.Fleck, alpha);
+                    var previous = centre + new Vector2(side * gap, offset + gap * .41f);
+                    for (int k = 1; k <= pieces; k++)
+                    {
+                        float v = (float)k / pieces;
+                        float crest = .19f * Sin(v * PI) * Sin(8 * u + side * v + i * .46f);
+                        var point = centre + new Vector2(side * (gap + v * (.58f + .85f * amplitude)),
+                            offset * (1 - v) + v * v * (.29f + gap * .41f) + crest);
+                        float flash = Max(0, 1 - Abs(v - u) * 5);
+                        ink.Line(previous, point, .075f, flash > .48f ? color.Core : color.Lit,
+                            strength * (.48f + .5f * flash), true);
+                        if (flash > .7f) ink.Spot(point, .079f, color.Fleck, strength);
+                        previous = point;
+                    }
                 }
             }
         };
@@ -59,7 +73,7 @@ internal static partial class InkPatterns
         Vector2 along = new Vector2(1, .115f + .04f * Sin(t * 2)) * s;
         Vector2 across = new Vector2(-.07f, 1) * s;
         // 漆面、岳山、龙龈与徽位。琴头稍宽，收尾处垂下两束流苏。
-        ArtTiles.Zither.Draw(ink, seat - across * .065f, 2.35f * s, Atan2(along.y, along.x), 1, Sin(t * 1.3f));
+        ArtTiles.Zither.Draw(ink, t, seat - across * .065f, 2.35f * s, Atan2(along.y, along.x), 1, false);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 end = seat + along * side * 1.09f;

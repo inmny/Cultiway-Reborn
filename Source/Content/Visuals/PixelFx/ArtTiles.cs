@@ -10,6 +10,8 @@ internal static partial class ArtTiles
     {
         int width = rows[0].Length;
         var image = new PixelSurface(width, rows.Length);
+        foreach (var row in rows)
+            if (row.Length != width) throw new System.FormatException("百艺画稿宽度不一致 " + row);
         for (int y = 0; y < rows.Length; y++)
         for (int x = 0; x < width; x++)
         {

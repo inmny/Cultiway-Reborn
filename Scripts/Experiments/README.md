@@ -774,6 +774,9 @@ python3 "$runner" arts_idle "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_show "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_pair "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_meet "$out" --sample "$out/layers_sample"
+python3 "$runner" arts_album "$out" --sample "$out/layers_sample"
+python3 "$runner" arts_fair "$out" --sample "$out/layers_sample"
+python3 "$runner" arts_court "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_rooms "$out"
 python3 "$runner" arts_threads "$out"
 python3 "$runner" arts_crowd "$out"
@@ -784,8 +787,8 @@ python3 "$runner" relic_transfer "$out"
 ```
 
 - [八组同机位](omens/arts_show.script)每组三人，按[工课表](omens/arts_roles.inc)走兴趣选课。每组 72 帧，每秒 20 帧，第 18 帧提交结果画稿。用 `arts_idle` 可在原机位全程只看随身物。只演示外观，不发放物品。对比前后两份 `story.tsv` 的时钟和三个脚点。
-- 六门近景 `arts_pair` 沿用同一对人物，各组前六秒不施法，第 120 帧行艺，三组各 180 帧。跨版本比较时按时钟、两人的脚点和修法逐帧核对。[临水集会](omens/arts_meet.script)固定相机半高十格，预置十二名同道和六名路人，脚本给出目的地和行艺时点，实际走路由游戏处理。帧率用记录中的游戏时钟换算。
-- [洞天交替](omens/arts_rooms.script)两座洞天各入三人，入口同格只保留一个完整随身物，当前人物离场后再看下一人。切回主图检查残留。
-- [逐笔核对](omens/arts_threads.script)在 1、4、8 个工作线程上用相同相位倒序生成主形、实作和部件。手绘画稿另查各相位的笔画、显隐和变化，三维件核对并发取景复用、转面差异及透明边距。[同屏试验](omens/arts_crowd.script)在实际游戏镜头切近、切远、切回，核对常驻人数和工作池的逐笔结果。
+- 六门近景 `arts_pair` 沿用同一对人物，各组前六秒不施法，第 120 帧行艺，三组各 180 帧。其余十八门用 `arts_album`，九组各 160 帧，每组前五秒看常驻，第 100 帧行艺。跨版本比较时按时钟、两人的脚点和修法逐帧核对。[临水集会](omens/arts_meet.script)固定相机半高十格，预置十二名同道和六名路人。`arts_fair` 放置十八门各一人和六名路人，脚本给出目的地和行艺时点，实际走路由游戏处理。`arts_court` 复用集会布景和缩放，固定脚点逐帧推进游戏时钟看常驻。帧率用记录中的游戏时钟换算。
+- [洞天交替](omens/arts_rooms.script)两座洞天各入十二人，入口同格只保留一个完整随身物，当前人物离场后再看下一人。切回主图检查残留。
+- [逐笔核对](omens/arts_threads.script)在 1、4、8 个工作线程上用相同相位倒序生成主形、实作和部件。手绘画稿另查各相位的笔画、显隐和变化，低精度另查主体是否保留。[同屏试验](omens/arts_crowd.script)在实际游戏镜头切近、切远、切回，核对常驻人数和工作池的逐笔结果。
 - [洞天诊疗](omens/art_worlds.script)检查人物和画稿随焦点进出、停钟和读档。[入册候火](omens/art_custody.script)核对名册里不代工、原批回到原人，真实人物数量和画面不随统计名册膨胀。
 - [丹医同档](omens/art_compare.script)预置境界、伤势与材料，在正式操作之间补足工时。只有愿意赠药的一支可以取用丹药、完成回访。[旧剑交接](omens/relic_transfer.script)先传同一把旧剑，仅一支补给修料。以道具原批、持有者、磨损和回访记录核对实际结果。

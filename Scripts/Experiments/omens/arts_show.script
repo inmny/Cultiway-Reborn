@@ -1,7 +1,8 @@
 // 三人八组，同档同机位。按兴趣选正式修法，按脚本时点提交已发生结果的画稿，未发放物品。
 const int actionFrame=18, length=72;
-const bool portraits=false;
-var roster=portraits?new[]{0,4,9,10,19,17}:Enumerable.Range(0,tags.Length).ToArray();
+const int gallery=0;
+bool portraits=gallery!=0;
+var roster=gallery==2?nextEighteen:portraits?firstSix:Enumerable.Range(0,tags.Length).ToArray();
 int seats=portraits?2:3;
 const string folder=@"__SAMPLE__";
 await Load(folder);

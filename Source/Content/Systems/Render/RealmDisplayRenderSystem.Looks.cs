@@ -83,13 +83,13 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         private static readonly Lineage
-            Brush = new("书修",PracticeArt.Script.Ink,ArtMotion.Carry(ArtTiles.Inkstone,1.06f,ArtTiles.Brush,.64f),null,
-                ArtMotion.Canopy(ArtTiles.Paper,ArtTiles.Brush)),
-            Scroll = new("画修",PracticeArt.View.Ink,ArtMotion.Carry(ArtTiles.Scroll,1.41f,ArtTiles.Brush,.45f),null,
-                ArtMotion.Canopy(ArtTiles.Scroll,ArtTiles.Flower)),
-            Board = new("棋修",Pigment.Glass,ArtMotion.Carry(ArtTiles.Board,1.25f),null,Stack(Sage,BoardStudy)),
-            Road = new("行脚", Pigment.Spirit, ArtMotion.Carry(ArtTiles.Staff,.73f), Streamers, Stack(Sage, Cairns)),
-            Choice = new("观势", Pigment.Bronze, ArtMotion.Carry(ArtTiles.Bar,1.21f,ArtTiles.Coin,.33f), Drift, ArtMotion.Canopy(ArtTiles.Bar,ArtTiles.Coin)),
+            Brush = new("书修",PracticeArt.Script.Ink,ArtTiles.Inkstone.Carry,null,
+                ArtMotion.Canopy(ArtTiles.Paper)),
+            Scroll = new("画修",PracticeArt.View.Ink,ArtTiles.Scroll.Carry,null,
+                ArtMotion.Canopy(ArtTiles.Scroll)),
+            Board = new("棋修",Pigment.Glass,ArtTiles.Board.Carry,null,Stack(Sage,BoardStudy)),
+            Road = new("行脚", Pigment.Spirit, ArtTiles.Staff.Carry, Streamers, Stack(Sage, Cairns)),
+            Choice = new("观势", Pigment.Bronze, ArtTiles.Bar.Carry, Drift, ArtMotion.Canopy(ArtTiles.Bar)),
             Immortal = new("仙修", Pigment.Spirit, CloudTrain, Streamers, Sage, Streamers, Pigment.Bronze, Pigment.Arc),
             Sword = new("剑修", Pigment.Glass, Scabbard, Streamers, Sage),
             Blood = new("血道", PracticeArt.Restore.Ink, Stack(Bloom(5), RisingDrops), Streamers,

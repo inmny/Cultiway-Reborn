@@ -14,45 +14,14 @@ foreach(var x in cues){
   if(Read(x,name) is Delegate fn)curves.Add((fn,Read(x,"Ink")));
  }
 }
-// 同一角度首次取图也允许并发。逐角检查透明边距、有效轮廓和不同视角的颜色变化。
-var media=T("Visuals.PixelFx.ArtTiles").GetFields(F)
- .Where(x=>x.FieldType==T("Visuals.PixelFx.ArtPart"))
- .Select(x=>(x.Name,model:Read(x.GetValue(null),"model"),roll:Read(x.GetValue(null),"Reel"))).ToArray();
-var forms=media.Where(x=>x.model!=null).ToArray();
-var rolls=media.Where(x=>x.roll!=null).ToArray();
-Check(rolls.Length>=6&&forms.Length+rolls.Length==media.Length,"器物缺失");
+// 全部随身动画和非制作画稿共用冻结输入。附带检查每一门的独立动作与最远保留级别。
+var rolls=T("Visuals.PixelFx.ArtTiles").GetFields(F)
+ .Where(f=>f.FieldType==T("Visuals.PixelFx.InkReel")).Select(f=>(f.Name,roll:f.GetValue(null))).ToArray();
+Check(rolls.Length>=24&&rolls.All(x=>x.roll!=null),"随身画稿缺失");
 var pattern=curves[0].fn.GetType();
 foreach(var x in rolls){
  var carry=Delegate.CreateDelegate(pattern,x.roll,x.roll.GetType().GetMethod("Carry",F));
  curves.Add((carry,curves[0].ink));
-}
-var view=forms[0].model.GetType().GetMethod("View",F);
-var pictures=new PixelFx.PixelImage[forms.Length*33];
-PixelFx.PixelImage Sample(int index)=>(PixelFx.PixelImage)view.Invoke(forms[index/33].model,new object[]{index%33/16f-1});
-await Task.Run(()=>Parallel.For(0,pictures.Length*2,new ParallelOptions{MaxDegreeOfParallelism=8},n=>{
- int index=n/2;
- var frame=Sample(index);
- var previous=System.Threading.Interlocked.CompareExchange(ref pictures[index],frame,null);
- Check(previous==null||previous==frame,"并发重复生成");
-}));
-int distinct=0;
-for(int i=0;i<forms.Length;i++){
- var seen=new HashSet<int>();
- for(int j=0;j<33;j++){
-  var frame=pictures[i*33+j];
-  Check(Sample(i*33+j)==frame,"画格未复用");
-  int hash=17,area=0,clipped=0;
-  for(int y=0;y<frame.Height;y++)for(int x=0;x<frame.Width;x++){
-   var pixel=frame.Get(x,y);
-   hash=unchecked(31*hash+(int)pixel.Packed);
-   if(pixel.A==0)continue;
-   area++;
-   if(x==0||y==0||x==frame.Width-1||y==frame.Height-1)clipped++;
-  }
-  Check(area>48&&clipped==0,forms[i].Name+" 器物缺失或裁边 "+j+" "+area+" "+clipped);
-  seen.Add(hash);
- }
- Check(seen.Count>8,forms[i].Name+" 视角没有变化");distinct+=seen.Count;
 }
 var poses=new object[37];
 for(int i=0;i<poses.Length;i++){
@@ -72,6 +41,18 @@ foreach(var k in Enumerable.Range(curves.Count-rolls.Length,rolls.Length)){
  var slices=samples.Skip(k*poses.Length).Take(poses.Length).ToArray();
  Check(slices.All(frame=>frame.Length>0&&frame.Length<=64)&&slices.Any(frame=>!frame.SequenceEqual(slices[0])),"手绘缺帧或停滞 "+k);
 }
+int faint=0;
+foreach(var x in rolls){
+ var ink=Activator.CreateInstance(linesType,true);
+ Put(ink,"Detail",.055f);
+ var draw=Delegate.CreateDelegate(pattern,x.roll,x.roll.GetType().GetMethod("Carry",F));
+ foreach(var pose in poses){
+  var marks=(IList)Read(ink,"Marks");marks.Clear();
+  draw.DynamicInvoke(ink,pose,curves[0].ink);
+  Check(marks.Count>0,"远处主体消失 "+x.Name);
+  faint+=marks.Count;
+ }
+}
 var workers=new List<int>();
 foreach(var width in new[]{1,4,8}){
  var lanes=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
@@ -82,4 +63,4 @@ foreach(var width in new[]{1,4,8}){
  }));
  Check(width==1||lanes.Count>1,"未并行");workers.Add(lanes.Count);
 }
-return new{rolls=rolls.Select(x=>x.Name).ToArray(),forms=forms.Length,views=pictures.Length,distinct,hands=hands.Length,curves=curves.Count,samples=samples.Length,marks=samples.Sum(x=>x.Length),workers};
+return new{rolls=rolls.Select(x=>x.Name).ToArray(),faint,hands=hands.Length,curves=curves.Count,samples=samples.Length,marks=samples.Sum(x=>x.Length),workers};

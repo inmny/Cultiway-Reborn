@@ -6,63 +6,12 @@ namespace Cultiway.Content.Visuals.PixelFx;
 /// <summary>同一套笔画组成常驻、运功和实作。时间、笔顺和每一段的落点在登记时确定。</summary>
 internal static class ArtMotion
 {
-    /// <summary>随身本命物随步伐滞后，起手时向外让位。副件围绕本命物，不占人物的脸。</summary>
-    internal static InkPattern Carry(ArtPart body, float width, ArtPart? companion = null,
-        float size = .38f, float span = .49f, float height = .5f, float speed = 1.8f, float tilt = 0)
-        => (InkLines l, in InkPose p, in Pigment ink) =>
-        {
-            if (body.Reel != null)
-            {
-                body.Reel.Carry(l, p, ink);
-                return;
-            }
-            float fade = 1 - p.Working;
-            if (fade <= .01f) return;
-            float s = p.Scale, t = p.Time * speed;
-            float effort = p.ActionAge < 0 ? 0 : Sin(PI * Clamp01(p.ActionAge / 1.4f));
-            Vector2 at = p.At + p.X * .18f + new Vector2(.87f + width * .11f + .1f * effort,
-                .77f + .078f * Sin(t) + .17f * effort) * s;
-            float turn = tilt + .043f * Sin(t * .74f);
-            at += new Vector2(-.81f, .82f) * (p.Working * s);
-            float sway = Sin(t * .73f) - p.X.x * .31f + .26f * effort;
-            float hover = Clamp01((at.y - p.Ground) / 1.9f);
-            l.Spot(new Vector2(at.x, p.Ground), width * s * (.36f - .13f * hover),
-                ink.Edge, fade * (.32f - .23f * hover), true, .32f);
-            body.Draw(l, at, width * s, turn, fade, sway);
-            if (l.Detail >= .34f)
-            {
-                // 一缕灵息沿器底流动，回到掌心，随近景预算淡出。
-                float w = Repeat(.34f * p.Time, 1);
-                Vector2 hand = p.At + new Vector2(.22f, .36f) * s;
-                Vector2 last = hand;
-                for (int i = 1; i <= 8; i++)
-                {
-                    float u = i * .125f;
-                    Vector2 here = Vector2.Lerp(hand, at, u) + Vector2.down * (Sin(u * PI) * .31f * s);
-                    l.Line(last, here, .055f, ink.Lit, fade * (.16f + .5f * Exp(-72 * (w - u) * (w - u))), true);
-                    last = here;
-                }
-            }
-            if (companion == null || l.Detail < .06f) return;
-            float depth = Sin(t);
-            var head = at + new Vector2((span + .18f) * Cos(t), height + .19f - .16f * depth) * s;
-            companion.Value.Draw(l, head, s * size * (.86f + .12f * depth), .26f * Sin(t * 1.8f), .96f * fade, Cos(t), depth < 0);
-        };
-
-    /// <summary>高境主相在人物背后展出。两翼随呼吸开合，小境随身物照常保留。</summary>
-    internal static InkPattern Canopy(ArtPart body, ArtPart attendant) =>
+    /// <summary>高境主相在人物背后展出。随身与行艺部件保留各自的笔序和节奏。</summary>
+    internal static InkPattern Canopy(ArtPart body) =>
         (InkLines l, in InkPose p, in Pigment ink) =>
         {
-            float s = p.Scale, t = p.Time * .92f;
-            var at = p.At + new Vector2(0, 2.32f + .12f * Sin(t)) * s;
-            body.Draw(l, at, 1.74f * s, 0, .85f, Sin(t), true, p.Time);
-            if (body.Reel != null) return;
-            for (int i = 0; i < 4; i++)
-            {
-                float a = t + i * PI * .5f;
-                var side = new Vector2(1.72f * Cos(a), .53f * Sin(a) - .38f) * s;
-                attendant.Draw(l, at + side, (.43f - .1f * Sin(a)) * s, .24f * Cos(a), 1, Cos(a), Sin(a) > 0, p.Time);
-            }
+            var at = p.At + new Vector2(0, 2.32f + .12f * Sin(p.Time * .92f)) * p.Scale;
+            body.Draw(l, p.Time, at, 1.74f * p.Scale, 0, .85f, true);
         };
 
     /// <summary>相位限定在本段内，进出渐隐。整件沿二次曲线运动，转动和大小独立。</summary>
@@ -76,8 +25,8 @@ internal static class ArtMotion
             float f = u * u * (3 - 2 * u), wave = Sin(u * 2 * PI * cycles);
             float a = SmoothStep(0, 1, Min(u * 6, (1 - u) * 6));
             Vector2 delta = new(Lerp(x, endX, f), Lerp(y, endY, f) + arc * 4 * u * (1 - u) + sway * wave);
-            image.Draw(l, p.At + delta * p.Scale, width * p.Scale * Lerp(1, growth, f),
-                angle + turn * f, a, .72f * Sin(PI * (p.Phase - .5f)), rear, p.Time);
+            image.Draw(l, p.Time, p.At + delta * p.Scale, width * p.Scale * Lerp(1, growth, f),
+                angle + turn * f, a, rear);
         };
 
     /// <summary>局部静物，保留微小呼吸。</summary>
@@ -105,7 +54,7 @@ internal static class ArtMotion
                 last = to;
             }
             var point = Vector2.Lerp(source, target, u) + Vector2.up * (4 * lift * u * (1 - u));
-            item.Draw(l, point, width, .18f * Sin(u * 6.28f), Min(1, 3 * a), 2 * u - 1, time: p.Time);
+            item.Draw(l, p.Time, point, width, .18f * Sin(u * 6.28f), Min(1, 3 * a));
         };
 
     /// <summary>有方向的几缕气流逐段生灭。可从炉口上升、从檐下滴落或从两侧收回。</summary>
@@ -172,7 +121,7 @@ internal static class ArtMotion
                 float r = radius * Lerp(1, gather, f);
                 var pos = new Vector2(Cos(a) * r, lift + Sin(a) * flat * r);
                 float alpha = Clamp01((u - .21f * i / count) * 8) * Clamp01((1 - u) * 7);
-                image.Draw(l, p.At + pos * p.Scale, width * p.Scale, .18f * Cos(a), alpha, Cos(a), Sin(a) > 0, p.Time);
+                image.Draw(l, p.Time, p.At + pos * p.Scale, width * p.Scale, .18f * Cos(a), alpha, Sin(a) > 0);
             }
         };
     /// <summary>按折点先后描线。阵纹、棋路、经脉与星图共用沿线游走的亮芯。</summary>
@@ -209,7 +158,7 @@ internal static class ArtMotion
                 l.Line(top + new Vector2(x * .67f, x * turn * .67f),
                     foot + new Vector2(.36f * x, .27f - .17f * Abs(x) - .08f * x * sway), .06f, ink.Lit, a);
             }
-            cross.Draw(l, top, 1.57f, turn, a, sway);
-            body.Draw(l, foot, .91f, -.21f * sway, a, sway);
+            cross.Draw(l, p.Time, top, 1.57f, turn, a);
+            body.Draw(l, p.Time, foot, .91f, -.21f * sway, a);
         };
 }

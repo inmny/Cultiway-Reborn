@@ -1,4 +1,6 @@
-// 临水集会。十二位同道和六名普通人，原速行走，脚本只给目的地与行艺时点。
+// 临水集会。两组布景共用人员和原版镜头，原速行走，脚本只给目的地与行艺时点。
+const bool fair=false;
+const bool still=false;
 const string folder=@"__SAMPLE__";
 await Load(folder);
 var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
@@ -6,21 +8,25 @@ var center=new Vector2(view[0]+.5f,view[1]+.5f);
 WorldTile Here(int x,int y)=>map.GetTile(view[0]+x,view[1]+y);
 for(int x=-23;x<=23;x++)for(int y=-15;y<=15;y++){
  var tile=Here(x,y);if(tile.hasBuilding())tile.building.removeBuildingFinal();
- int shore=-7+(int)(1.35f*Mathf.Sin(.38f*x)+.005f*x*x);
- bool path=(y==0||y==1||x==0&&y>0);
+ int shore=(fair?-9:-7)+(int)(1.35f*Mathf.Sin(.38f*x)+.005f*x*x);
+ bool path=(fair?y==-1||y==-2:y==0||y==1)||x==0&&y>0;
  if(y<shore)tile.setTileTypes(TileLibrary.shallow_waters,null);
  else if(y==shore)tile.setTileTypes(TileLibrary.sand,null);
  else tile.setTileTypes(TileLibrary.soil_low,path?TopTileLibrary.road:(x*x+y*y*7)%23==4?TopTileLibrary.flower_low:TopTileLibrary.grass_low);
 }
 map.buildings.checkContainer();
-foreach(var spot in new[]{(-16,5),(-15,7),(-10,8),(-7,6),(-5,9),(6,7),(11,6),(13,8),(16,4),(-14,-4),(-7,-4),(4,-5),(13,-3),(14,-4)})
+foreach(var spot in fair?new[]{(-16,5),(-15,8),(-11,9),(-6,8),(4,8),(10,8),(15,4),(16,7),(-15,-5),(-9,-7),(4,-7),(14,-5)}:new[]{(-16,5),(-15,7),(-10,8),(-7,6),(-5,9),(6,7),(11,6),(13,8),(16,4),(-14,-4),(-7,-4),(4,-5),(13,-3),(14,-4)})
  map.buildings.addBuilding("tree_green_1",Here(spot.Item1,spot.Item2),pCheckForBuild:false);
-foreach(var spot in new[]{(-10,-5),(-14,6),(3,6),(7,-4),(14,4),(-4,6)})
+foreach(var spot in fair?new[]{(-10,-6),(-14,3),(-1,6),(7,-7),(14,4),(-5,6)}:new[]{(-10,-5),(-14,6),(3,6),(7,-4),(14,4),(-4,6)})
  map.buildings.addBuilding("fruit_bush",Here(spot.Item1,spot.Item2),pCheckForBuild:false);
-map.buildings.addBuilding(Cultiway.Content.Buildings.SectHall.id,Here(0,7),pCheckForBuild:false);
+map.buildings.addBuilding(Cultiway.Content.Buildings.SectHall.id,Here(0,fair?9:7),pCheckForBuild:false);
 map.buildings.checkContainer();
-int[] order={0,4,9,10,19,17};
-var places=new[]{(-12,3),(-8,4),(-3,3),(2,4),(7,3),(12,3),(-11,-2),(-6,-2),(-2,-3),(2,-2),(6,-2),(10,-2),(-13,0),(-5,1),(3,0),(14,1),(-2,6),(9,5)};
+var order=fair?nextEighteen:firstSix;
+int artists=fair?18:12,frames=still?200:fair?900:600;
+var places=fair?new[]{(-13,5),(-8,6),(-3,5),(2,6),(7,5),(12,6),
+ (-12,1),(-7,1),(-3,1),(2,1),(7,1),(12,1),
+ (-12,-4),(-8,-4),(-4,-4),(1,-4),(6,-4),(11,-4),
+ (-14,-1),(-6,-2),(3,-1),(14,-2),(-10,3),(11,3)}:new[]{(-12,3),(-8,4),(-3,3),(2,4),(7,3),(12,3),(-11,-2),(-6,-2),(-2,-3),(2,-2),(6,-2),(10,-2),(-13,0),(-5,1),(3,0),(14,1),(-2,6),(9,5)};
 var people=new List<Actor>();
 foreach(var (x,y) in places){
  var a=people.Count<2?map.units.get(view[2+people.Count]):map.units.createNewUnit("human",Here(x,y),pAdultAge:true,pSpawnWithItems:false);
@@ -34,43 +40,52 @@ var previous=Time.captureFramerate;
 const float zoom=10;
 void Focus(Camera cam){if(cam==camera)FrameAt(center+Vector2.up*1.5f,zoom);}
 float moved=0;
-int peak=0;
+int peak=0;var seen=new HashSet<string>();
 try{
  foreach(var v in panels)v.enabled=false;
  foreach(var c in clouds)c.enabled=false;
  Camera.onPreCull+=Focus;Focus(camera);
- Time.captureFramerate=50;Config.setWorldSpeed("x1",false);Config.paused=false;await Frames(11);Config.paused=true;
+ Time.captureFramerate=50;Config.setWorldSpeed("x1",false);
+ if(!still){Config.paused=false;await Frames(11);Config.paused=true;}
  for(int i=0;i<people.Count;i++){
   var a=people[i];
-  if(i<12){
+  if(i<artists){
    var owner=a.GetExtend();if(!owner.HasCultisys<Xian>())owner.NewCultisys(Cultisyses.Xian);
    owner.GetCultisys<Xian>().level=1;
    foreach(var tag in tags)if(a.hasTrait(tag))a.removeTrait(tag);
-   a.addTrait(tags[order[i%6]]);
+   a.addTrait(tags[order[i%order.Length]]);
   }
   a.setStatsDirty();a.updateStats();a.finishScale();Lay(a,center+new Vector2(places[i].Item1,places[i].Item2));
  }
  await Frames(8);
  var start=people.Select(a=>a.current_position).ToArray();
  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
- Config.paused=false;
- for(int f=0;f<600;f++){
-  if(f==65||f==332){
-   foreach(int i in new[]{6,7,9,11,12,13,14,15}){
+ Config.paused=still;
+ for(int f=0;f<frames;f++){
+  if(still)Step(.05);
+  if(!still&&(f==65||f==(fair?580:332))){
+   foreach(int i in fair?new[]{6,7,9,11,18,19,20,21}:new[]{6,7,9,11,12,13,14,15}){
     var a=people[i];a.cancelAllBeh();
     var (x,y)=places[i];a.goTo(Here(f==65?-x:x,y));
    }
   }
-  if(f>=175&&(f-175)%38==0&&(f-175)/38<6){
-   var j=(f-175)/38;var cue=cues.GetField(rows[order[j]].Item2,F).GetValue(null);
-   show.Invoke(null,new object[]{cue,people[j],null,null});
+  int gap=fair?31:38;
+  if(!still&&f>=175&&(f-175)%gap==0&&(f-175)/gap<order.Length){
+   var j=(f-175)/gap;var cue=cues.GetField(rows[order[j]].Item2,F).GetValue(null);
+   show.Invoke(null,new object[]{cue,people[j],rows[order[j]].Item2=="PulseReading"?people[0]:null,null});
   }
   Focus(camera);await Frames();
   for(int i=6;i<12;i++)moved=Math.Max(moved,Vector2.Distance(start[i],people[i].current_position));
-  peak=Math.Max(peak,Tracks().Count);
-  if(f%2!=0)continue;
-  RecordFrame(System.IO.Path.Combine(dir,(f/2).ToString("D4")+".png"));
-  log.WriteLine($"{f}\t{map.getCurWorldTime():F3}\t{Tracks().Count}\t{Ink("LastMarks")}\t{Count("LastMarks")}\t{moved:F2}\t{camera.orthographicSize}");
+  int visible=0;
+  for(int i=0;i<artists;i++){
+   if(!Tracks().Contains(people[i].id))continue;
+   visible++;
+   seen.Add((string)Read(Tracks()[people[i].id],"School"));
+  }
+  peak=Math.Max(peak,visible);
+  if(!still&&f%2!=0)continue;
+  RecordFrame(System.IO.Path.Combine(dir,(still?f:f/2).ToString("D4")+".png"));
+  log.WriteLine($"{f}\t{map.getCurWorldTime():F3}\t{visible}\t{Ink("LastMarks")}\t{Count("LastMarks")}\t{moved:F2}\t{camera.orthographicSize}");
  }
 }finally{
  Config.paused=true;Time.captureFramerate=previous;Camera.onPreCull-=Focus;
@@ -78,5 +93,5 @@ try{
  foreach(var c in clouds)if(c)c.enabled=true;
  Config.ui_main_hidden=false;
 }
-Check(peak>=12&&moved>1,"行走或同场不足 "+peak+" "+moved);
-return new{dir,peak,moved,zoom,frames=300};
+Check(peak==artists&&seen.Count>=order.Length&&(still?moved<.01f:moved>1),"行走或同场不足 "+peak+" "+moved);
+return new{dir,peak,moved,zoom,frames=still?frames:frames/2,artists,people=people.Count,schools=seen.ToArray()};

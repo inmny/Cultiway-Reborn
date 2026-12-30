@@ -57,7 +57,7 @@ internal static partial class PracticeArt
         Setback = new("绝路",1.6f,Cinnabar,StonePlay(false),Scatter,usesTool: true),
         Blossom = new("疏花",1.65f,Orchid,Stack(Exchange(T.Flower,.54f),Move(T.Flower,.51f,.13f,1.39f,-.86f,.25f,turn:3))),
         RetreatFlag = new("撤旗",1.7f,Iron,Exchange(T.Flag,.74f)),
-        Waypoint = new("过岭",1.62f,Pale,Stack(Footprint,Rest(T.Staff,.73f,.61f,1.18f)),usesTool: true),
+        Waypoint = new("过岭",1.62f,Pale,Move(T.Staff,.86f,.79f,.88f,.36f,1.22f,arc:.15f,angle:-.23f,turn:.36f),usesTool: true),
         TeachWay = new("问道",1.56f,Paper,Exchange(T.Book,.72f)),
         KeepWay = new("舍气",1.35f,Sun,Move(T.Book,1.02f,0,1.36f,.3f,1.95f,growth:.45f)),
         Startle = new("惊弦",.82f,Sun,Resound(1.14f,.75f)),
