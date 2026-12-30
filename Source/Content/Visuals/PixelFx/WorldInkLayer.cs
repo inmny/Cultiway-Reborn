@@ -61,8 +61,8 @@ internal sealed class WorldInkLayer(int order) : IInkTarget
             prepared = true;
         }
         // 以前后两侧的脚点形成极薄的绕身空间，仍能被附近人物和建筑逐处挡住。
-        back.Bind(WorldPlane.Upright(lines.Ground + .08f));
-        front.Bind(WorldPlane.Upright(lines.Ground - .08f));
+        back.Bind(WorldPlane.Upright(lines.Ground + .08f), lines.Marks.Count);
+        front.Bind(WorldPlane.Upright(lines.Ground - .08f), lines.Marks.Count);
         foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? back : front, corner, Density);
     }
 

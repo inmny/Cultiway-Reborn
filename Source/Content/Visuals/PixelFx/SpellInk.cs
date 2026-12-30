@@ -4,6 +4,7 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Visuals.WorldEffects;
 using UnityEngine;
+using PixelFx;
 
 namespace Cultiway.Content.Visuals.PixelFx;
 
@@ -31,10 +32,12 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0)
 {
     /// <summary>已经投影的画稿仍保留真实落脚点。</summary>
     internal readonly float Ground = ground ?? at.y;
+    /// <summary>本命物交给实作的比例。</summary>
+    internal readonly float Working = working;
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
     /// <summary>横向半轴或首尾位移。</summary>
@@ -74,8 +77,10 @@ internal delegate void InkPattern(InkLines lines, in InkPose pose, in Pigment pi
 internal sealed class InkLines
 {
     /// <summary>点、线或三角切面。地面笔画进入人物后的画层。</summary>
-    internal readonly struct Mark(Vector2 a, Vector2 b, Vector2 c, string color, float alpha, float width, bool rear)
+    internal readonly struct Mark(Vector2 a, Vector2 b, Vector2 c, string color, float alpha, float width, bool rear, PixelImage image = null)
     {
+        /// <summary>整片图案与线面共用原笔序，工作线程只传递已冻结的图案。</summary>
+        internal readonly PixelImage Image = image;
         internal readonly Vector2 A = a;
         internal readonly Vector2 B = b;
         internal readonly Vector2 C = c;
@@ -91,7 +96,8 @@ internal sealed class InkLines
         internal void Draw(PixelWorldCanvas layer, Vector2 corner, float density)
         {
             Vector2 Pixel(Vector2 point) => new((point.x - corner.x) * density, (corner.y - point.y) * density);
-            if (Width == 0) layer.Disc(Pixel(A), B.x * density, B.y * density, Color, Alpha);
+            if (Image != null) layer.Picture(Image, Pixel(A), B * density, C.x, Alpha);
+            else if (Width == 0) layer.Disc(Pixel(A), B.x * density, B.y * density, Color, Alpha);
             else if (Width > 0) layer.Bar(Pixel(A), Pixel(B), Width * density * .5f, Color, Alpha);
             else layer.Triangle(Pixel(A), Pixel(B), Pixel(C), Color, Alpha);
         }
@@ -103,6 +109,14 @@ internal sealed class InkLines
     internal float Detail;
     /// <summary>同组笔画的落脚位置。</summary>
     internal float Ground;
+
+    /// <summary>有暗边、纹理和镂空的一个活动部件只占一笔。负宽表示横向翻面。</summary>
+    internal void Picture(PixelImage image, Vector2 at, float width, float turn, float alpha, bool rear = false)
+    {
+        if (alpha <= .01f || Mathf.Abs(width) < .01f) return;
+        Vector2 size = new(width, Mathf.Abs(width) * image.Height / image.Width);
+        Marks.Add(new Mark(at, size, new Vector2(turn, 0), null, alpha, 0, rear, image));
+    }
 
     /// <summary>画椭圆，宽高为半径。</summary>
     internal void Spot(Vector2 at, float radius, string color, float alpha = 1f, bool rear = false, float flat = 1f)

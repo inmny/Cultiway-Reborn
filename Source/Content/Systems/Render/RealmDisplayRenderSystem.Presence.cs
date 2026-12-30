@@ -158,7 +158,8 @@ internal sealed partial class RealmDisplayRenderSystem
             scale *= detailScale * size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
-                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise);
+                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise,
+                working: ResultArt.Working(space, id));
             if (!look.Submit(batch, layer, pose, track.Echo)) return false;
             next[id] = track;
             return true;

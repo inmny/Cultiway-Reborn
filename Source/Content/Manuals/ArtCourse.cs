@@ -67,9 +67,11 @@ internal abstract class ArtPractice
 
 /// <summary>技艺只声明入门、行气和现场动作。共同负责工时、同界、支付时点及个人经历。</summary>
 internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> trait, float cadence,
-    ResultArt.Cue gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work, ArtPractice tradition = null)
+    PracticeArt.Hand gesture, Func<ActorExtend, ArtStudy, int, bool, bool> work, ArtPractice tradition = null)
     : PracticeCourse(key, line, PracticeEvent.Reflect, trait)
 {
+    /// <summary>已选行当的常驻与动作配置。</summary>
+    internal PracticeArt.Hand Gesture => gesture;
     internal ArtPractice Tradition => tradition;
 
     /// <summary>无生意时可以内观练习，无成品、无回访和无口碑。</summary>
@@ -137,7 +139,7 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
         note.Received += gain;
         Systems.Render.RealmDisplayRenderSystem.Exert(owner.Base);
         if (old == 0 || (long)(old / 9) != (long)(note.Days / 9))
-            ResultArt.Show(gesture, owner.Base);
+            ResultArt.Show(gesture.Study, owner.Base);
         if (owner.Base.hasTrait((tradition?.Consent ?? ActorTraits.Almoner).id) && CultivateMethods.Active(owner) == method)
             TryWork(owner, note, true);
     }

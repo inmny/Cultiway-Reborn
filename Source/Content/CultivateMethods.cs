@@ -223,7 +223,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         }
         Furnace.Course = new ArtCourse(Furnace.id,PracticeLine.Elixir,()=>ActorTraits.FireStudent,-.45f,PracticeArt.Kindle,Crafting.Dispensary.Fire);
         Healing.Course = new ArtCourse(Healing.id,PracticeLine.Healing,()=>ActorTraits.Physician,.35f,PracticeArt.ListenPulse,Crafting.Clinic.Attend);
-        void Craft(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,float cycle,ResultArt.Cue cue,
+        void Craft(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,float cycle,PracticeArt.Hand cue,
             Crafting.CraftTradition.Apply use, Func<ArtifactShapeAsset> mold=null,bool mobile=false,bool needsSpell=true, Crafting.CraftTradition.Supply stock=null)
         {
             var craft=new Crafting.CraftTradition(mold,mobile,needsSpell,cue,use,stock);
@@ -240,16 +240,16 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Craft(LoomWay,PracticeLine.Loom,()=>ActorTraits.SilkHeart,-.32f,PracticeArt.Weft,
             Crafting.CraftTradition.Stitch,()=>ItemShapes.Robe,needsSpell:false,stock:Crafting.CraftTradition.Textile);
         void Table(CultivateMethodAsset method,PracticeLine line,Func<ActorTrait> interest,float cycle,
-            ResultArt.Cue cue,Crafting.TableRecipe recipe)
+            PracticeArt.Hand cue,Crafting.TableRecipe recipe)
         {
             var table=new Crafting.TableArt(recipe,cue);
             method.Course=new ArtCourse(method.id,line,interest,cycle,cue,table.Work,table);
         }
-        Table(TeaWay,PracticeLine.Kitchen,()=>ActorTraits.TeaHeart,.32f,PracticeArt.Pour,Crafting.TableRecipe.Tea);
+        Table(TeaWay,PracticeLine.Kitchen,()=>ActorTraits.TeaHeart,.32f,PracticeArt.Tea,Crafting.TableRecipe.Tea);
         Table(HearthWay,PracticeLine.Kitchen,()=>ActorTraits.HearthHeart,.48f,PracticeArt.Hearth,Crafting.TableRecipe.Supper);
         Table(VintageWay,PracticeLine.Cellar,()=>ActorTraits.MaltHeart,-.6f,PracticeArt.Pour,Crafting.TableRecipe.Vintage);
         void ReadSky(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest,
-            float cycle, ResultArt.Cue cue, OracleArt art)
+            float cycle, PracticeArt.Hand cue, OracleArt art)
         {
             method.Course = new ArtCourse(method.id,line,interest,cycle,cue,art.Work,art);
         }
@@ -257,7 +257,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ReadSky(SurveyWay,PracticeLine.Compass,()=>ActorTraits.SurveyHeart,.29f,PracticeArt.FindVein,OracleArt.Terrain);
         ReadSky(StarWay,PracticeLine.Dipper,()=>ActorTraits.StarHeart,-.52f,PracticeArt.TraceStars,OracleArt.Stars);
         void Shop(CultivateMethodAsset method, PracticeLine line, Func<ActorTrait> interest, float cycle,
-            ResultArt.Cue cue, Crafting.TradePractice art)
+            PracticeArt.Hand cue, Crafting.TradePractice art)
         {
             method.Course = new ArtCourse(method.id, line, interest, cycle, cue, art.Work, art);
         }
@@ -267,7 +267,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         var roots = new OrchardPractice();
         var hive = new SwarmPractice();
         SwarmWay.Course = new ArtCourse(SwarmWay.id, PracticeLine.Grove, () => ActorTraits.HiveHeart, -.29f,
-            PracticeArt.Answer, hive.Work, hive);
+            PracticeArt.Pollinate, hive.Work, hive);
         var herd = new CompanionPractice();
         SpringWay.Course = new ArtCourse(SpringWay.id, PracticeLine.Grove, () => ActorTraits.SeedHeart, .42f,
             PracticeArt.Sprout, roots.Work, roots);

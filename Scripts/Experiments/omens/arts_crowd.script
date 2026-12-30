@@ -1,0 +1,37 @@
+// 现场八十人共用一组镜头；工作池逐笔和串行结果核对，切远景后恢复近景。
+var center=new Vector2(ground.x+.5f,ground.y+.5f);
+var actors=new List<Actor>();
+var history=new List<object>();
+var verify=inkBatch.GetType().GetProperty("Verify",F);
+try{
+ for(int i=0;i<80;i++){
+  int x=(i%10)*3-14,y=(i/10)*3-11;
+  var tile=map.GetTile(ground.x+x,ground.y+y);
+  if(tile.hasBuilding())tile.building.removeBuildingFinal();
+  tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+  var person=Human(tile,1+(i%4),"同道");
+  var a=person.Base;
+  a.addTrait(tags[i%tags.Length]);Lay(a,center+new Vector2(x,y));
+  actors.Add(a);
+ }
+ map.buildings.checkContainer();
+ FrameAt(center,14);await Frames(10);
+ verify.SetValue(inkBatch,true);verify.SetValue(batch,true);
+ foreach(float zoom in new[]{14f,80f,14f}){
+  FrameAt(center,zoom);await Frames(8);
+  if(zoom<20)for(int i=0;i<actors.Count;i++){
+   var field=cues.GetField(rows[i%rows.Length].Item2,F);
+   show.Invoke(null,new object[]{field.GetValue(null),actors[i],null,null});
+  }
+  for(int i=0;i<8;i++){FrameAt(center,zoom);Step(.08);await Frames();}
+  int tracked=Tracks().Count;
+  Check(zoom<20?tracked>0&&tracked<=48:tracked==0,"近远景名额 "+zoom+" "+tracked);
+  history.Add(new{zoom,tracked,marks=Ink("LastMarks"),action=Count("LastMarks")});
+  Step(3);await Frames(2);
+ }
+ Check(Ink("Compared")>0&&Count("Compared")>0&&!(bool)Read(inkBatch,"Mismatch")&&!(bool)Read(batch,"Mismatch"),"并行重画不同");
+ return new{actors=actors.Count,history,compared=Ink("Compared"),events=Count("Compared")};
+}finally{
+ verify.SetValue(inkBatch,false);verify.SetValue(batch,false);
+ Config.ui_main_hidden=false;
+}

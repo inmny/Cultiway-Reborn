@@ -159,7 +159,17 @@ internal static partial class OmenDrawing
         float span = sign.Span;
         var hue = ManifestForm.Tint(view.Plan.Length > 1 && view.Plan[0].Surface == Patina.Natural ? view.Plan[1].Surface : view.Plan[0].Surface);
         var glow = Color.Lerp(hue, Color.white, .5f);
-        var top = foot + Vector2.up * (span * view.Timing[0].Height(t));
+        float height = span * view.Timing[0].Height(t);
+        // 造物近景先留出掌上工序，成品异象从其上方展开。地表响应与交互仍按原相位结算。
+        if (!map && sign.Source.Reason == Change.Create)
+        {
+            float age = t * sign.Duration;
+            float open = SmoothStep(0, 1, (age - .85f) / 1.25f);
+            a *= open;
+            span *= Lerp(.27f, 1, open);
+            height = Max(height, 2.36f + span * view.Plan[0].Size * .53f);
+        }
+        var top = foot + Vector2.up * height;
         if (view.Rise == null)
         {
             view.Sample(t);

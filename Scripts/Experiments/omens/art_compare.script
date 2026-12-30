@@ -13,6 +13,8 @@ TrainFor(e,13);TrainFor(doctor,12);
 foreach(var p in new[]{e,doctor}){
  Cultisyses.Xian.GrantToRealm(p,2);p.Base.setStatsDirty();p.Base.updateStats();p.GetCultisys<Xian>().wakan=65;
 }
+// 先让布景授予境界时的异象退场，再录制开炉与施药。
+Step(60);await Frames(10);
 Fruit(e);
 var docId=doctor.Base.id;var sickId=patient.Base.id;
 await Frames(8);Wound(patient);

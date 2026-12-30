@@ -109,7 +109,7 @@ internal sealed class CompanionPractice : LivingArt
         float amount = 2 + Potency(Lessons(beast), rank);
         pet.GetOrAddComponent<YaoAwakeningPotential>().TotalScore += amount;
         bool awakened = YaoAwakeningService.TryAwaken(pet);
-        Received(owner, page, beast, amount, 3, awakened ? PracticeArt.YieldFruit : PracticeArt.Answer);
+        Received(owner, page, beast, amount, 3, awakened ? PracticeArt.Awaken : PracticeArt.Answer);
         if (awakened) ActorChronicle.Add(actor, "OpenMind", beast.getName());
         // 已经闻过气息的兽会循食靠近。保留本身寻路和攻击、择主判定。
         if (beast.current_tile.isSameIsland(actor.current_tile) && (actor.current_position - beast.current_position).sqrMagnitude > 4)

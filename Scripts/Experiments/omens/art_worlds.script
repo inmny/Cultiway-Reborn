@@ -25,6 +25,20 @@ void Enter(Actor a,int i){
  Check((bool)Call(manager,"TryEnter",Read(rooms[i],"InstanceId"),a),"未入界");
 }
 Enter(who,0);Enter(peer.Base,1);
+var shots=new List<object>();
+async Task CheckFocus(int index){
+ long space=(long)Read(rooms[index],"InstanceId");
+ Call(manager,"Focus",space);
+ var local=new object[]{index==0?who:peer.Base,null,null};
+ Check((bool)manager.GetType().GetMethod("Locate",F).Invoke(manager,local),"未找到访客落点");
+ var anchor=(Transform)Call(manager,"EffectOrigin",space);
+ FrameAt(anchor.position+(Vector3)local[2],4.6f);await Frames(9);
+ var records=Tracks().Values.Cast<object>().ToArray();
+ Check(records.All(t=>(long)Read(t,"Space")==space),"跨界常驻");
+ Check(Tracks().Contains(id)==(index==0),"医修常驻串界");
+ if(index==0)Check((string)Read(Tracks()[id],"School")=="医修"&&Ink("LastMarks")>0,"医者身份错误");
+ shots.Add(new{space,actors=records.Length,marks=Ink("LastMarks"),results=Count("LastMarks")});
+}
 var grant=T("SubWorlds.SubWorldSimulation").GetMethod("Cultivate",F);
 void Speed(int i,float speed)=>Check((bool)Call(clocks[i],"TrySetLocalSpeed",speed),"流速");
 double Advance(int index,ActorExtend pupil,float amount){
@@ -45,11 +59,18 @@ var fast=Advance(0,e,3.5f);var off=Advance(1,peer,3.5f);
 Check(Study(e,false).Days>before&&!Act(e,false),"隔界诊断");
 Speed(1,1);var normal=Advance(1,peer,3.5f);
 Check(!Act(e)&&fast>normal&&off==0,"隔界投药");
+await CheckFocus(0);await CheckFocus(1);await CheckFocus(0);
+Call(manager,"FocusMainWorld");await Frames(5);
+Check(!Tracks().Contains(id),"主图仍见访客");
 Check((bool)Call(manager,"TryLeave",friend),"无退路");Enter(peer.Base,0);
 var observed=peer.Base.getHealth();
 Speed(0,0);Check(!Act(e,false),"停钟初诊");
 Speed(0,1);Advance(0,e,7);Check(Act(e),"入界后未诊 "+observed+" "+peer.Base.getMaxHealth()+" need "+T("Crafting.Clinic").GetMethod("Need",F).Invoke(null,new object[]{peer,0})+" "+Summary(e,false));
 Advance(0,e,7);Check(Act(e)&&Chart(peer)?.Applied>0&&Pills(e)==0,"同界无实收 "+Summary(e,false));
+Call(clocks[0],"Accumulate",.25f,false);while((bool)Read(clocks[0],"HasPendingTick"))Call(clocks[0],"CompleteTick");
+await CheckFocus(0);
+Check(Count("LastMarks")>0,"同界施药未留下笔画");
+Call(manager,"FocusMainWorld");Config.ui_main_hidden=false;
 float initial=Chart(peer).Applied;
 Speed(0,0);Step(7);
 Check(Chart(peer).Applied==initial&&!Act(e,false),"停钟误收");
@@ -62,4 +83,4 @@ Speed(0,1);for(int i=0;i<12;i++){Call(clocks[0],"Accumulate",.25f,false);while((
 Settle(peer);Advance(0,e,7);
 Check(Chart(peer).Applied>initial&&Act(e)&&Study(e,false).Reviewed==1,"未复诊 "+Chart(peer).Applied+" "+Summary(e,false));
 Check((bool)Call(manager,"TryLeave",id)&&(bool)Call(manager,"TryLeave",friend),"出界失败");
-return new{fast,normal,off,initial,frozen,id,friend,healed=Chart(peer).Applied,review=Study(e,false).Reviewed};
+return new{shots,fast,normal,off,initial,frozen,id,friend,healed=Chart(peer).Applied,review=Study(e,false).Reviewed};

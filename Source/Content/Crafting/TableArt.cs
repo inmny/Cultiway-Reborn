@@ -66,7 +66,7 @@ internal sealed class TableRecipe(string supply, Func<ItemShapeAsset> alternativ
 }
 
 /// <summary>随身行灶与封坛。先选批，等足工时，再核验主料、辅料与支付。每次实收只扣一份。</summary>
-internal sealed partial class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPractice
+internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue) : ArtPractice
 {
     internal override ActorTrait Consent => ActorTraits.SharedTable;
     private static double Today(Actor actor) => WorldCalendar.DayAt(ModClass.I.SubWorldManager.TimeOf(actor));
@@ -159,7 +159,7 @@ internal sealed partial class TableArt(TableRecipe recipe, ResultArt.Cue cue) : 
             page.Formula = native ? null : side.GetComponent<MaterialLot>().Batch;
             page.Begun++;
             page.Due = page.Days + recipe.Days + Workload.Days(actor, fruit.GetComponent<ItemLevel>(), 0, false, 0);
-            ResultArt.Show(cue, actor);
+            ResultArt.Show(cue.Study, actor);
             return true;
         }
         const float cost = 5;
@@ -291,7 +291,7 @@ internal sealed partial class TableArt(TableRecipe recipe, ResultArt.Cue cue) : 
             if (guest != owner) ActorChronicle.Add(person, "ReceiveTable", item.Name.value, person: owner.Base);
             if (dish.Left == 0) item.DeleteEntity();
             else item.GetComponent<Serving>() = dish;
-            ResultArt.Show(PracticeArt.Feast, person, owner.Base);
+            ResultArt.Show(cue.Use, person, owner.Base);
             return true;
         }
         finally { if (!item.IsNull) item.RemoveTag<TagOccupied>(); }
@@ -309,7 +309,7 @@ internal sealed partial class TableArt(TableRecipe recipe, ResultArt.Cue cue) : 
         ref var dish = ref item.GetComponent<Serving>();
         dish.Previous = owner.Base.id; dish.Passed++;
         HistoryFacts.Item(owner.Base, item, "Give", recipient: pupil.Base);
-        ResultArt.Show(PracticeArt.TeachWay, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Pass, pupil.Base, owner.Base);
         return true;
     }
 

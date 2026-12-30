@@ -145,7 +145,7 @@ internal sealed class SwarmPractice : LivingArt
                 bug.data.set(Key, actor.id);
                 page.Completed++;
                 page.Begun++;
-                Received(owner, page, bug, 1, 3, PracticeArt.Answer);
+                Received(owner, page, bug, 1, 3, PracticeArt.ReturnHive);
                 return true;
             }
             return false;
@@ -170,15 +170,15 @@ internal sealed class SwarmPractice : LivingArt
             PlantHarvest.Feed(flower, PlantHarvest.Kind(flower), .12f);
             page.Care.Flowers++;
             page.Effective++;
-            Received(owner, page, insect, strain, 3, PracticeArt.YieldFruit);
-            ResultArt.Show(PracticeArt.Sprout, flower, insect);
+            Received(owner, page, insect, strain, 3, PracticeArt.Pollinate);
+            ResultArt.Show(PracticeArt.Pollen, flower, insect);
             return true;
         }
         if (rank >= 2 && Lessons(insect) >= 3 && Farmstead.Pair(owner, page, insect, commit)) return true;
         if (Lessons(insect) >= 3) return false;
         if (!commit) return true;
         if (!WakanResourceService.TrySpend(owner, 3)) return false;
-        Received(owner, page, insect, 1, 3, PracticeArt.Answer);
+        Received(owner, page, insect, 1, 3, PracticeArt.ReturnHive);
         return true;
     }
 

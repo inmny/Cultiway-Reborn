@@ -38,7 +38,7 @@ public sealed class TradeClaim
 
 /// <summary>按材料工坊已有的工序开单。工坊只决定谁在何处为何人工作，按哪一件货付多少钱。</summary>
 internal sealed class TradePractice(string facility, string first, string finish, int rate, int minimum, MaterialStructure need,
-    ResultArt.Cue cue) : ArtPractice
+    PracticeArt.Hand cue) : ArtPractice
 {
     /// <summary>三门共用取单、验收与传印。每一门声明两道原工序、工价、成数、用途与画法。</summary>
     internal static readonly TradePractice Metal = new(Cultiway.Const.SectConst.Foundry, "Ingot", "Tempered", 6, 80, MaterialStructure.Mineral, PracticeArt.Hammer);
@@ -196,7 +196,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         if (!accepted)
         {
             Close(page, shop, client, "Rejected");
-            ResultArt.Show(PracticeArt.Disproved, worker.Base);
+            ResultArt.Show(PracticeArt.Returned, worker.Base);
             return true;
         }
         // 材料工坊已将原件替换为实际成品。验收一段当场结一段，未做部分不提前收钱。
@@ -211,7 +211,7 @@ internal sealed class TradePractice(string facility, string first, string finish
             page.Benefit += due - share;
         }
         page.Reviewed++;
-        ResultArt.Show(cue, worker.Base);
+        ResultArt.Show(last ? cue : cue.Study, worker.Base);
         if (!last)
         {
             shop.Status = "Half";
@@ -260,7 +260,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         ArtCourse.Read(pupil, course.Key).House = shop;
         page.House = null;
         ActorChronicle.Add(pupil.Base, "TradeHeir", owner.Base.getName(), rank: shop.Generation, person: owner.Base);
-        ResultArt.Show(PracticeArt.TeachWay, pupil.Base, owner.Base);
+        ResultArt.Show(PracticeArt.TransferShop, pupil.Base, owner.Base);
         return true;
     }
 

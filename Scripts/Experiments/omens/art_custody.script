@@ -4,6 +4,10 @@ TrainFor(e,10);
 var raw=Fruit(e);
 var original=raw.GetComponent<MaterialLot>().Batch;
 Check(Act(e),"未能候火");
+FrameAt(who.current_position,4);Step(.35);await Frames(8);
+string School()=>Tracks().Contains(id)?(string)Read(Tracks()[id],"School"):null;
+int marks=Ink("LastMarks");
+Check(School()=="丹修"&&marks>0,"开炉前没有丹修常驻");
 var receipt=Study(e,true);
 var before=receipt.Days;var due=receipt.Due;
 var twin=e.GetComponent<CultivationPracticeState>().DeepClone();
@@ -12,6 +16,7 @@ Check(Study(e,true).Days==before,"复制后手记仍共用");
 var legacy=Newtonsoft.Json.JsonConvert.DeserializeObject<CultivationPracticeState>("{}");
 Check(legacy.Arts==null&&legacy.Visit==null,"旧档出现未做工作");
 var actor=who;
+var furnaceTile=who.current_tile.tile_id;
 var reader=e;
 var registry=T("Autonomy.PopulationRegister");
 object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
@@ -28,6 +33,7 @@ Check((bool)Roll("ReturnResident",actor,city,ledger,row,month),"托管被拒 "+c
 map.units.checkContainer();
 await Frames(2);
 
+Check(School()==null,"入册仍在身边作画");
 long townId=city.id;
 map.map_stats.world_time+=60*WorldCalendar.DaySeconds;
 var folder=await Save();await Load(folder);
@@ -37,8 +43,13 @@ Check(back!=null&&back.id==id,"未能交还丹修");
 var active=back.GetExtend();
 var restored=Study(active,true);
 Check(restored?.Batch==original&&restored.Days==before&&restored.Due==due&&Pills(active)==0,"离场代工");
+// 复员落点随城内空地变化。回到开炉处再练，保持前后地气和场地相同。
+PlaceAt(back,map.tiles_list[furnaceTile]);
 back.setStatsDirty();back.updateStats();WorldWakanService.SetClean(back.current_tile.tile_id,100000);TrainFor(active,4,22);
 Check(Act(active)&&Pills(active)==1&&restored.Completed==1,"未续原批 "+Summary(active,true));
+FrameAt(back.current_position,4);Step(3);await Frames(9);
+Check(School()=="丹修","重入后没有恢复本命物");
+int visible=Tracks().Count;
 var ranker=(Func<float,float,int,int>)T("Crafting.Clinic").GetMethod("Urgency",F).CreateDelegate(typeof(Func<float,float,int,int>));
 var cycle=(Func<double,double,double,float>)T("PracticeCourse").GetMethod("Cycle",F).CreateDelegate(typeof(Func<double,double,double,float>));
 const int samples=65536;
@@ -80,7 +91,9 @@ foreach(int count in new[]{1000000,100000000}){
   }
   var snapshot=Cultiway.Content.Autonomy.People.Town(city,key);
   Check(snapshot.Population>=count && initial==map.units.Count,"统计人口生成现场人物");
-  results.Add(new{count,parts,eligible});
+  FrameAt(back.current_position,4);await Frames(2);
+  Check(Tracks().Count==visible&&School()=="丹修","名册混入画面");
+  results.Add(new{count,parts,eligible,visible});
  }
 }
-return new{folder,id,before,restored.Days,due,original,restored.Completed,lanes,samples,initial,results};
+Config.ui_main_hidden=false;return new{folder,id,marks,visible,before,restored.Days,due,original,restored.Completed,lanes,samples,initial,results};

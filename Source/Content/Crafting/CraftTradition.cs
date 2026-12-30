@@ -30,7 +30,7 @@ public struct Heirloom : IComponent
 
 /// <summary>一门手艺只配器形、用法和起手式。实物仍是原来的法宝或装置，温养消耗的是附加灵纹。</summary>
 internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile, bool needsSpell,
-    ResultArt.Cue cue, CraftTradition.Apply use, CraftTradition.Supply stockRule = null) : ArtPractice
+    PracticeArt.Hand cue, CraftTradition.Apply use, CraftTradition.Supply stockRule = null) : ArtPractice
 {
     internal override ActorTrait Consent => ActorTraits.Artisan;
     internal delegate float Apply(ActorExtend owner, Entity item, int strength, bool commit);
@@ -70,7 +70,7 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
     {
         if (Select(owner, true, out _).IsNull) return false;
         note.Next = note.Days + 3;
-        ResultArt.Show(cue, owner.Base);
+        ResultArt.Show(cue.Study, owner.Base);
         return true;
     }
 
@@ -126,14 +126,14 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
             if (!ready)
             {
                 note.Next = note.Days + 3;
-                ResultArt.Show(cue, actor);
+                ResultArt.Show(cue.Study, actor);
                 return true;
             }
             note.Target = actor.id;
             note.Batch = blank.GetComponent<MaterialLot>().Batch;
             note.Due = note.Days + Workload.Days(actor, blank.GetComponent<ItemLevel>(), 0, true, 0);
             note.Begun++;
-            ResultArt.Show(cue, actor);
+            ResultArt.Show(cue.Study, actor);
             return true;
         }
         var stock = Select(owner, false, out bool finished);
@@ -230,7 +230,7 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
         }
         pay.Commit(); note.Paid += cost;
         note.Next = note.Days + Math.Max(3, 9 - rank);
-        ResultArt.Show(repair ? PracticeArt.Mend : cue, owner.Base);
+        ResultArt.Show(repair ? cue.Repair : cue.Use, owner.Base);
         return true;
     }
 
@@ -308,7 +308,7 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
             float stop = Math.Min(record.Guard, (float)Math.Floor(damage * .5f));
             item.GetComponent<Heirloom>().Guard -= stop;
             damage -= stop;
-            ResultArt.Show(PracticeArt.KeepWay, owner.Base);
+            ResultArt.Show(PracticeArt.Protected, owner.Base);
             return;
         }
     }
@@ -331,7 +331,7 @@ internal sealed class CraftTradition(Func<ArtifactShapeAsset> mold, bool mobile,
         record.From = owner.Base.id; record.Passed++;
         if (item.HasComponent<Artifact>()) pupil.EquipArtifact(item);
         HistoryFacts.Item(owner.Base, item, "Give", recipient: pupil.Base);
-        ResultArt.Show(PracticeArt.TeachWay, owner.Base, pupil.Base);
+        ResultArt.Show(art.Gesture.Pass, pupil.Base, owner.Base);
         return true;
     }
 }

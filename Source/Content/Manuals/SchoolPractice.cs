@@ -69,7 +69,7 @@ internal static class SchoolPractice
         };
         ActorChronicle.Add(pupil.Base, "ReceiveLine", book.Name, rank: old.Generation + 1, person: mentor.Base);
         ActorChronicle.Add(mentor.Base, "PassLine", pupil.Base.getName(), rank: old.Generation + 1);
-        ResultArt.Show(PracticeArt.TeachWay, mentor.Base, pupil.Base);
+        ResultArt.Show(PracticeArt.TeachWay, pupil.Base, mentor.Base);
     }
 
     /// <summary>优先听真正实践过、能解此人疑难的老师。亲授同门也看是否了解上一代留下的旧错。</summary>
@@ -118,7 +118,7 @@ internal static class SchoolPractice
         record.Verified = false;
         WayInsight.CopyHints(student, mentor);
         ActorChronicle.Add(student.Base, "HearDissent", book.Name, person: mentor.Base);
-        ResultArt.Show(PracticeArt.TeachWay, mentor.Base, student.Base);
+        ResultArt.Show(PracticeArt.TeachWay, student.Base, mentor.Base);
         return true;
     }
 
@@ -220,12 +220,12 @@ internal static class SchoolPractice
         if (!owner.TrySwitchMainCultibook(target))
         {
             ActorChronicle.Add(owner.Base, "FailTurn", target.Name);
-            ResultArt.Show(PracticeArt.Setback, owner.Base);
+            ResultArt.Show(PracticeArt.Reread, owner.Base);
             return true;
         }
         record.Lost = false;
         ActorChronicle.Add(owner.Base, "TurnLine", target.Name);
-        ResultArt.Show(PracticeArt.Passage, owner.Base);
+        ResultArt.Show(PracticeArt.Renew, owner.Base);
         return true;
     }
 

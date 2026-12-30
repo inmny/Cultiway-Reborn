@@ -22,6 +22,9 @@ internal readonly struct WorldPlane
         this.reach = reach;
     }
 
+    /// <summary>保持平面朝向与屏幕位置，略微靠近镜头。</summary>
+    internal WorldPlane Closer(float amount) => new(pivot, foot - amount, slope, reach);
+
     /// <summary>画在地上的部分随地面起伏。</summary>
     internal static WorldPlane Floor => new(default, 0, Vector2.up);
 

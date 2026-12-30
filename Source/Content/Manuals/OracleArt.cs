@@ -290,7 +290,7 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
         target.Shelter = sign.Shelter;
         target.ShelterUntil = sign.ShelterUntil;
         sign.Shelter = 0;
-        ResultArt.Show(PracticeArt.TeachWay, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Pass, pupil.Base, owner.Base);
         return true;
     }
 

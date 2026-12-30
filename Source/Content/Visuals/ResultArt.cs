@@ -14,8 +14,10 @@ namespace Cultiway.Content;
 internal sealed class ResultArt : BaseSystem, IWorldStateClearable
 {
     /// <summary>主形与可省的细节可以单独组合。时长按当地秒数。</summary>
-    internal sealed class Cue(string name, float seconds, Pigment ink, InkPattern shape, InkPattern detail = null)
+    internal class Cue(string name, float seconds, Pigment ink, InkPattern shape, InkPattern detail = null, bool usesTool = false, bool exercise = false)
     {
+        /// <summary>开工时接过常驻器物，练习只在没有同拍实作时显示。</summary>
+        internal readonly bool UsesTool = usesTool, Exercise = exercise;
         internal readonly string Name = name;
         internal readonly float Seconds = seconds;
         internal readonly Pigment Ink = ink;
@@ -30,6 +32,14 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable
         internal readonly long Owner = owner, Sender = sender;
         internal readonly Vector2 Origin = origin;
     }
+
+    /// <summary>同一镜头下已经有作业占据掌上的人，只在本帧有效。</summary>
+    private static readonly Dictionary<long, float> working = new();
+    private static long stage;
+
+    /// <summary>主线程收集形体时读取，画笔只接收这个数值。</summary>
+    internal static float Working(long space, long actor) => stage == space &&
+        working.TryGetValue(actor, out float phase) ? phase : 0;
 
     private const int Capacity = 64;
     private static readonly Dictionary<long, List<Trace>> scenes = new();
@@ -53,7 +63,14 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var prev = list[i];
-            if (prev.Owner != owner.id || prev.Cue != cue || prev.Sender != source) continue;
+            if (prev.Owner != owner.id) continue;
+            if (prev.Cue.Exercise != cue.Exercise && now - prev.Start < .15)
+            {
+                if (cue.Exercise) return;
+                list.RemoveAt(i);
+                continue;
+            }
+            if (prev.Cue != cue || prev.Sender != source) continue;
             if (now - prev.Start < .15) return;
             list.RemoveAt(i);
             break;
@@ -89,9 +106,10 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable
 
     protected override void OnUpdateGroup()
     {
+        working.Clear();
         if (scenes.Count == 0 && !layer.Visible) return;
         var worlds = ModClass.I.SubWorldManager;
-        long focus = worlds.FocusedInstanceId ?? 0;
+        long focus = stage = worlds.FocusedInstanceId ?? 0;
         bool visible = RealmVisualManager.Instance?.VisualEnabled == true &&
             (focus != 0 || MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap());
         try
@@ -130,14 +148,21 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable
             if (!draw) continue;
             var span = at - from;
             if (span.sqrMagnitude > 144) span = default;
-            var pose = new InkPose(at + Vector2.up * .52f, span, Vector2.up, age, age / cue.Seconds, 1, (int)t.Owner, ground: at.y);
-            if (!batch.Crowded(at, 3) && batch.Add(layer, cue.Shape, pose, cue.Ink, 4, false) && cue.Detail != null)
-                batch.Add(layer, cue.Detail, pose, cue.Ink, 4, true);
+            float phase = age / cue.Seconds;
+            float weight = cue.UsesTool ? Mathf.SmoothStep(0, 1, Mathf.Min(phase, 1 - phase) * 6) : 0;
+            Vector2 centre = at + Vector2.up * .52f;
+            if (cue.UsesTool && span.sqrMagnitude < .01f)
+                centre += new Vector2(.85f, -.42f) * (1 - weight);
+            var pose = new InkPose(centre, span, Vector2.up, age, phase, 1, (int)t.Owner, ground: at.y);
+            if (batch.Crowded(at, 3) || !batch.Add(layer, cue.Shape, pose, cue.Ink, 4, false)) continue;
+            if (weight > 0) working[t.Owner] = Mathf.Max(weight, Working(stage, t.Owner));
+            if (cue.Detail != null) batch.Add(layer, cue.Detail, pose, cue.Ink, 4, true);
         }
     }
 
     void IWorldStateClearable.ClearWorldState()
     {
+        working.Clear();
         scenes.Clear();
         empty.Clear();
         batch.Reset(true);

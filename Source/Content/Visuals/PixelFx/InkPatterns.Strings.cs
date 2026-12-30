@@ -5,6 +5,27 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class InkPatterns
 {
+    /// <summary>惊弦与复拍保持琴身在手，一侧偏音逐弦传开，再依照结果归齐或断开。</summary>
+    internal static InkPattern Resound(float shock, float separation) =>
+        (InkLines ink, in InkPose p, in Pigment color) =>
+        {
+            float t = p.Phase, alpha = Sin(PI * t);
+            for (int i = 0; i < 7; i++)
+            {
+                float u = Clamp01((t - i * .053f) * 1.48f);
+                float gap = separation * u * .48f;
+                var centre = p.At + Vector2.up * (.24f + i * .2f + u * .51f);
+                float offset = shock * (1 - u) * .51f * Sin(u * 11 + i * .8f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var end = centre + new Vector2(side * (1.11f + .17f * Sin(t * PI)), offset);
+                    var start = centre + new Vector2(side * gap, side * (offset + gap * .41f));
+                    ink.Line(start, end, .065f, i % 2 == 0 ? color.Lit : color.Core, alpha, true);
+                    ink.Spot(Vector2.Lerp(start, end, u), .082f, color.Fleck, alpha);
+                }
+            }
+        };
+
     /// <summary>高境巨相以长空为琴柱，七弦从两侧依次向心间回振。</summary>
     internal static void SkyStrings(InkLines ink, in InkPose p, in Pigment color)
     {

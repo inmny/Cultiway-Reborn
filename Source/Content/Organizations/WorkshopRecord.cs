@@ -144,7 +144,7 @@ internal sealed partial class Registry
                 !WakanResourceService.TrySpend(maker.GetExtend(), 6)) return false;
             lot.Impurity = Math.Min(.35f, lot.Impurity * .25f);
             record.Repairs++;
-            ResultArt.Show(PracticeArt.Hammer, maker, client);
+            ResultArt.Show(PracticeArt.Rework, maker, client);
             Log(group, null, site.Last = maker.getName() + " 自费返工，原批去浊");
         }
         else if (lot.Impurity <= .35f && maker != null && Where(maker) == 0 && Contains(group, maker))

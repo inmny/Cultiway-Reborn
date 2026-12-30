@@ -1,0 +1,41 @@
+// 正式画法加上被冻结的相位与双人距离，工人只取原有画稿，不可读取地图或 Unity 对象。
+var assembly=typeof(ActorExtend).Assembly;
+var linesType=T("Visuals.PixelFx.InkLines");
+var poseType=T("Visuals.PixelFx.InkPose");
+var poseCtor=poseType.GetConstructors(F).Single();
+var cues=T("PracticeArt").GetFields(F).Where(field=>ReadCue(field)).Select(field=>field.GetValue(null)).ToList();
+bool ReadCue(FieldInfo field)=>T("ResultArt").GetNestedType("Cue",F).IsAssignableFrom(field.FieldType);
+var hands=cues.Where(o=>o.GetType().Name=="Hand").ToArray();
+Check(hands.Length==19,"行当登记数 "+hands.Length);
+foreach(var h in hands)foreach(string name in new[]{"Use","Study","Repair"})cues.Add(Read(h,name));
+var curves=new List<(Delegate fn,object ink)>();
+foreach(var x in cues){
+ foreach(string name in new[]{"Shape","Sign","Aspect"}){
+  if(Read(x,name) is Delegate fn)curves.Add((fn,Read(x,"Ink")));
+ }
+}
+var poses=new object[19];
+for(int i=0;i<poses.Length;i++){
+ var values=poseCtor.GetParameters().Select(x=>x.DefaultValue).ToArray();
+ var sample=new object[]{Vector2.zero,new Vector2(1.45f,.11f),Vector2.up,.09f*i,(i+.5f)/poses.Length,1.17f,173};
+ Array.Copy(sample,values,sample.Length);poses[i]=poseCtor.Invoke(values);
+}
+object[] Draw(int index){
+ var pair=curves[index/poses.Length];
+ var lines=Activator.CreateInstance(linesType,true);
+ Put(lines,"Detail",.85f);
+ pair.fn.DynamicInvoke(lines,poses[index%poses.Length],pair.ink);
+ return ((IEnumerable)Read(lines,"Marks")).Cast<object>().ToArray();
+}
+var samples=Enumerable.Range(0,curves.Count*poses.Length).Select(Draw).ToArray();
+var workers=new List<int>();
+foreach(var width in new[]{1,4,8}){
+ var lanes=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ await Task.Run(()=>Parallel.For(0,samples.Length,new ParallelOptions{MaxDegreeOfParallelism=width},i=>{
+  lanes.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  int k=samples.Length-1-i;
+  if(!samples[k].SequenceEqual(Draw(k)))throw new Exception("同相位笔画变化 "+k);
+ }));
+ Check(width==1||lanes.Count>1,"未并行");workers.Add(lanes.Count);
+}
+return new{hands=hands.Length,curves=curves.Count,samples=samples.Length,marks=samples.Sum(x=>x.Length),workers};

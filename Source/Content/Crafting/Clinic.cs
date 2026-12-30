@@ -225,7 +225,7 @@ internal static class Clinic
         }
         bool improved = life.Current > chart.Before && chart.Applied > 0;
         ActorChronicle.Add(doctor.Base, improved ? "VisitBetter" : "VisitAgain", note.Subject, person: patient.Base);
-        ResultArt.Show(improved ? PracticeArt.Recovered : PracticeArt.Setback, patient.Base, doctor.Base);
+        ResultArt.Show(improved ? PracticeArt.Recovered : PracticeArt.StillIll, patient.Base, doctor.Base);
         note.Clear();
     }
 }

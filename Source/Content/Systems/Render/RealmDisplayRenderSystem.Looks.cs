@@ -68,29 +68,28 @@ internal sealed partial class RealmDisplayRenderSystem
             return new Lineage("琴修", ink, body, Streamers, Stack(Sage, SkyStrings, body), body);
         }
 
+        /// <summary>一门工课只组合一次五境外观。茶和酒、蜂和果可共用修炼规则而有不同本命物。</summary>
+        private static readonly Dictionary<PracticeArt.Hand, Lineage> workshops = new();
+
+        /// <summary>只缓存不可变的画稿，不保留人物、世界或工坊。</summary>
+        private static Lineage Workshop(PracticeArt.Hand hand)
+        {
+            if (!workshops.TryGetValue(hand, out var school))
+            {
+                school = new Lineage(hand.School, hand.Ink, hand.Sign, null, hand.Aspect);
+                workshops.Add(hand, school);
+            }
+            return school;
+        }
+
         private static readonly Lineage
-            Smelter = new("淬矿",PracticeArt.Hammer.Ink,StrikeAnvil,Sparks,Stack(Sage,StrikeAnvil),StrikeAnvil),
-            PaperMaker = new("抄纸",PracticeArt.Pulp.Ink,PaperScreen,Streamers,Stack(Sage,PaperScreen),PaperScreen),
-            Distiller = new("炼髓",PracticeArt.Dew.Ink,HerbalDew,RisingDrops,Stack(Sage,HerbalDew),HerbalDew),
-            Oracle = new("卜筮",PracticeArt.CastLots.Ink,Trigram,FortuneCoins(3),Stack(Sage,Trigram),Trigram),
-            EarthReading = new("堪舆",PracticeArt.FindVein.Ink,Luopan,Drift,Stack(Sage,Luopan),Luopan),
-            NightReading = new("观星",PracticeArt.TraceStars.Ink,SevenLights,Drift,Stack(Sage,SevenLights),SevenLights),
-            Kitchen = new("灵厨",PracticeArt.Hearth.Ink,SteamBowl,Rising,Stack(Sage,SteamBowl),SteamBowl),
-            Cellar = new("酿酒师",PracticeArt.Pour.Ink,Flask,Drift,Stack(Sage,Flask),Flask),
-            Weaver = new("灵织师",PracticeArt.Weft.Ink,Shuttle,Streamers,Stack(Sage,Shuttle),Shuttle),
-            Grove = new("灵植师",PracticeArt.Sprout.Ink,Sapling,Leaves,Stack(Sage,Sapling),Sapling),
-            Herd = new("御兽师",PracticeArt.Answer.Ink,Antlers,Drift,Stack(Sage,Antlers),Antlers),
-            ForgeWay = new("器修",PracticeArt.ForgeWay.Ink,Blades,Sparks,Stack(Sage,Blades),Blades),
-            SealWay = new("符修",PracticeArt.SealWay.Ink,Talismans,Drift,Stack(Sage,Talismans),Talismans),
-            FieldWay = new("阵修",PracticeArt.FieldWay.Ink,Constellation,Pulse,Stack(Sage,Constellation),Constellation),
-            ThreadWay = new("傀儡师",PracticeArt.ThreadWay.Ink,Planes,Thread,Stack(Sage,Planes),Planes),
-            Tripod = new("丹修",new Pigment("#321e37","#96512b","#ef5222","#ffbc36","#fffbb2","#ffdb78"),Censer,Drift,Stack(Sage,Censer),Censer),
-            Bamboo = new("医修",new Pigment("#103339","#448575","#39bca3","#9bfccb","#f5fff1","#ffe09a"),Gourd,RisingDrops,Stack(Sage,Gourd),Gourd),
-            Brush = new("书修",new Pigment("#2b1323","#92452d","#c84a30","#ffde84","#fff9d5","#cf4722"),Calligraphy,Drift,Stack(Sage,Calligraphy),Calligraphy),
-            Scroll = new("画修",new Pigment("#122f40","#718873","#257776","#c3f5cf","#fcffd7","#ad5830"),Handscroll,RisingDrops,Stack(Sage,Handscroll),Handscroll),
-            Board = new("棋修", Pigment.Glass, BoardStudy, Drift, Stack(Sage, BoardStudy), BoardStudy),
-            Road = new("行脚", Pigment.Spirit, Cairns, Streamers, Stack(Sage, Cairns), Cairns),
-            Choice = new("观势", Pigment.Bronze, Planes, Drift, Sage),
+            Brush = new("书修",PracticeArt.Script.Ink,ArtMotion.Carry(ArtTiles.Inkstone,1.06f,ArtTiles.Brush,.64f),null,
+                ArtMotion.Canopy(ArtTiles.Paper,ArtTiles.Brush)),
+            Scroll = new("画修",PracticeArt.View.Ink,ArtMotion.Carry(ArtTiles.Scroll,1.41f,ArtTiles.Brush,.45f),null,
+                ArtMotion.Canopy(ArtTiles.Scroll,ArtTiles.Flower)),
+            Board = new("棋修",Pigment.Glass,ArtMotion.Carry(ArtTiles.Board,1.25f),null,Stack(Sage,BoardStudy)),
+            Road = new("行脚", Pigment.Spirit, ArtMotion.Carry(ArtTiles.Staff,.73f), Streamers, Stack(Sage, Cairns)),
+            Choice = new("观势", Pigment.Bronze, ArtMotion.Carry(ArtTiles.Bar,1.21f,ArtTiles.Coin,.33f), Drift, ArtMotion.Canopy(ArtTiles.Bar,ArtTiles.Coin)),
             Immortal = new("仙修", Pigment.Spirit, CloudTrain, Streamers, Sage, Streamers, Pigment.Bronze, Pigment.Arc),
             Sword = new("剑修", Pigment.Glass, Scabbard, Streamers, Sage),
             Blood = new("血道", PracticeArt.Restore.Ink, Stack(Bloom(5), RisingDrops), Streamers,
@@ -169,25 +168,10 @@ internal sealed partial class RealmDisplayRenderSystem
             echo = false;
             if (immortal.Profile != null)
             {
-                lineage = ImmortalPractice.Select(owner) switch
+                lineage = owner.Base.asset.civ && CultivateMethods.Active(owner)?.Course is ArtCourse course
+                    ? Workshop(course.Gesture)
+                    : ImmortalPractice.Select(owner) switch
                 {
-                    PracticeLine.Smelting => Smelter,
-                    PracticeLine.Papermaking => PaperMaker,
-                    PracticeLine.Distilling => Distiller,
-                    PracticeLine.Oracle => Oracle,
-                    PracticeLine.Compass => EarthReading,
-                    PracticeLine.Dipper => NightReading,
-                    PracticeLine.Kitchen => Kitchen,
-                    PracticeLine.Cellar => Cellar,
-                    PracticeLine.Loom => Weaver,
-                    PracticeLine.Grove => Grove,
-                    PracticeLine.Beast => Herd,
-                    PracticeLine.Forging => ForgeWay,
-                    PracticeLine.Printing => SealWay,
-                    PracticeLine.Pattern => FieldWay,
-                    PracticeLine.StringsOfFate => ThreadWay,
-                    PracticeLine.Elixir => Tripod,
-                    PracticeLine.Healing => Bamboo,
                     PracticeLine.Script => Brush,
                     PracticeLine.Landscape => Scroll,
                     PracticeLine.Stones => Board,

@@ -18,7 +18,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {
     internal const int Width = 224, Height = 128;
     private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, PillarGlow, Copper, Dune,
-        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Storm, WaterCurrent, SpellInk, Landscape }
+        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Storm, WaterCurrent, SpellInk, Landscape, Picture }
     private readonly struct Stroke(Mark kind, Vector4 shape, string color, float alpha, Vector4 state = default,
         Vector4 detail = default, Rect bounds = default, int dataStart = 0, int dataCount = 0)
     {
@@ -38,7 +38,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly PixelPreviewViewport preview;
     internal bool IsPreview => preview != null;
     /// <summary>只为空间画布记录发生变化的落脚线，普通画布及演武不分配。</summary>
-    private readonly List<(int start, WorldPlane plane)> planes;
+    private readonly List<(int start, WorldPlane plane, float spacing)> planes;
     private readonly WorldEffectBatch scene;
     private readonly Transform parent;
     private readonly long space;
@@ -50,11 +50,15 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly PixelWorldBatch independent;
 
     /// <summary>后续笔画使用这条落脚线。连续换位只保留最后一次。</summary>
-    internal void Bind(WorldPlane plane)
+    /// <param name="plane">外部物体仍按这个面判断远近。</param>
+    /// <param name="strokesInLayer">同一幅复合画的笔数。只在极薄的范围内保持笔顺，避免底色盖住笔锋。</param>
+    internal void Bind(WorldPlane plane, int strokesInLayer = 0)
     {
         if (planes == null) return;
-        if (planes.Count > 0 && planes[planes.Count - 1].start == strokes.Count) planes[planes.Count - 1] = (strokes.Count, plane);
-        else planes.Add((strokes.Count, plane));
+        float spacing = strokesInLayer > 1 ? .032f / strokesInLayer : 0;
+        if (planes.Count > 0 && planes[planes.Count - 1].start == strokes.Count)
+            planes[planes.Count - 1] = (strokes.Count, plane, spacing);
+        else planes.Add((strokes.Count, plane, spacing));
     }
 
     /// <summary>当前画布按局部坐标裁剪，落笔时统一变换到地图坐标。</summary>
@@ -68,6 +72,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     }
     private readonly Material nativeMaterial;
     private readonly List<Stroke> strokes = new();
+    /// <summary>部件图只保存引用，像素由同一批画布合并上传。</summary>
+    private List<PixelImage> pictures;
     private readonly List<Vector2> points = new();
     private readonly List<Vector2> cutData = new();
     private Vector2 centre, scale = Vector2.one;
@@ -161,6 +167,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         background = null;
         shadows?.Clear();
         strokes.Clear();
+        pictures?.Clear();
         planes?.Clear();
         points.Clear();
         sandDensity = 0f;
@@ -223,6 +230,15 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     {
         Clear();
         background = image;
+    }
+
+    /// <summary>将分件画稿保留在笔画原处。位置和尺寸均按当前画布的像素计。</summary>
+    internal void Picture(PixelImage image, Vector2 center, Vector2 span, float radians, float alpha)
+    {
+        pictures ??= new();
+        strokes.Add(new Stroke(Mark.Picture, new Vector4(center.x, center.y, span.x, span.y), null, alpha,
+            new Vector4(Mathf.Cos(radians), Mathf.Sin(radians)), dataStart: pictures.Count));
+        pictures.Add(image);
     }
 
     /// <summary>提交这一帧的画面。</summary>
@@ -324,16 +340,40 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         }
         batch.SetSandTint(sandAxis, sandOrigin, sandDensity);
         batch.SetCut(cut, wallOrigin, walls, cutData, wallOffset);
+        static Vector2 AbsAxis(Vector2 axis) => new(Mathf.Abs(axis.x), Mathf.Abs(axis.y));
         int planeIndex = 0;
         for (int index = 0; index < strokes.Count; index++)
         {
-            if (planes != null && planeIndex < planes.Count && planes[planeIndex].start == index)
-                batch.Plane = planes[planeIndex++].plane;
+            if (planes != null)
+            {
+                if (planeIndex < planes.Count && planes[planeIndex].start == index)
+                    batch.Plane = planes[planeIndex++].plane;
+                else if (planeIndex > 0)
+                {
+                    var layer = planes[planeIndex - 1];
+                    if (layer.spacing > 0)
+                        batch.Plane = layer.plane.Closer((index - layer.start) * layer.spacing);
+                }
+            }
             if (index == cutThrough) batch.SetCut(default, default, null, cutData);
             Stroke stroke = strokes[index];
             Vector4 shape = stroke.Shape;
             switch (stroke.Kind)
             {
+                case Mark.Picture:
+                {
+                    Vector2 direction = stroke.State;
+                    Vector2 step = new((mirror ? -1 : 1) * scale.x / density, scale.y / density);
+                    Vector2 point = origin + Vector2.Scale(new Vector2(shape.x - width * .5f, height * .5f - shape.y), step);
+                    Vector2 across = Vector2.Scale(direction * shape.z, step);
+                    Vector2 along = Vector2.Scale(Vector2.Perpendicular(direction) * shape.w, step);
+                    Vector2 half = (AbsAxis(across) + AbsAxis(along)) * .5f;
+                    if (!view.Overlaps(new Rect(point - half, 2 * half))) break;
+                    Vector3 anchor = batch.Plane.Point(point);
+                    batch.Image(pictures[stroke.DataStart], anchor, batch.Plane.Point(point + across) - anchor,
+                        batch.Plane.Point(point + along) - anchor, new Color(1, 1, 1, stroke.Alpha), false);
+                    break;
+                }
                 case Mark.Box:
                     batch.Box(shape.x, shape.y, shape.z, shape.w, stroke.Color, stroke.Alpha);
                     break;

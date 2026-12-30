@@ -74,14 +74,23 @@ public static class SpecialItemIconVfx
                 continue;
             }
 
+            // 入册或跨界后不能在原地继续浮出旧图标。正在把实物交到手里的动作已经给出反馈。
+            var actor = ResolveActor(item.ActorId);
+            if (actor == null || actor.isRekt() || ModClass.I.SubWorldManager.IsAway(actor) ||
+                item.Mode == Mode.Gain && ResultArt.Working(0, item.ActorId) > 0)
+            {
+                RunningItems.RemoveAt(i);
+                continue;
+            }
+            if (!actor.is_visible || ModClass.I.SubWorldManager.FocusedInstanceId.HasValue) continue;
             var t = Mathf.Clamp01(elapsed / duration);
             if (item.Mode == Mode.Consume)
             {
-                DrawConsume(asset, item, t);
+                DrawConsume(asset, item, actor.current_position, t);
             }
             else
             {
-                DrawGain(asset, item, t);
+                DrawGain(asset, item, actor.current_position, t);
             }
         }
     }
@@ -110,16 +119,14 @@ public static class SpecialItemIconVfx
                 Sprite = sprite,
                 Mode = request.Mode,
                 StartSessionTime = request.StartSessionTime,
-                FallbackPosition = actor.current_position
             });
             accepted++;
         }
     }
 
-    private static void DrawConsume(QuantumSpriteAsset asset, Running item, float t)
+    private static void DrawConsume(QuantumSpriteAsset asset, Running item, Vector3 pos, float t)
     {
         var eased = EaseOutCubic(0f, 1f, t);
-        var pos = CurrentActorPosition(item);
         pos.y += 1f + eased * 2f;
 
         var scaleProgress = Mathf.Min(eased, 0.5f);
@@ -128,14 +135,13 @@ public static class SpecialItemIconVfx
         DrawIcon(asset, item.Sprite, pos, scaleProgress, eased * 360f, new Color(alpha, alpha, alpha, alpha));
     }
 
-    private static void DrawGain(QuantumSpriteAsset asset, Running item, float t)
+    private static void DrawGain(QuantumSpriteAsset asset, Running item, Vector3 pos, float t)
     {
         var eased = EaseOutBack(0f, 1f, t);
         var fadeIn = Mathf.Clamp01(t / 0.16f);
         var fadeOut = t > 0.68f ? Mathf.Clamp01((1f - t) / 0.32f) : 1f;
         var alpha = fadeIn * fadeOut;
 
-        var pos = CurrentActorPosition(item);
         pos.x += Mathf.Lerp(-0.34f, 0.12f, eased);
         pos.y += Mathf.Lerp(0.55f, 2.15f, eased);
 
@@ -144,20 +150,13 @@ public static class SpecialItemIconVfx
         DrawIcon(asset, item.Sprite, pos, scale, angle, new Color(0.72f, 1f, 0.7f, alpha));
     }
 
-    private static Vector3 CurrentActorPosition(Running item)
-    {
-        var actor = ResolveActor(item.ActorId);
-        if (actor != null && !actor.isRekt())
-        {
-            return actor.current_position;
-        }
-        return item.FallbackPosition;
-    }
-
+    /// <summary>统一按地图尺寸限制提示图，避免高分辨率物件盖住人物和手中工序。</summary>
     private static void DrawIcon(QuantumSpriteAsset asset, Sprite sprite, Vector3 pos, float scale, float angle, Color color)
     {
         var quantumSprite = QuantumSpriteLibrary.drawQuantumSprite(asset, pos, null, null, null, null, scale);
         quantumSprite.setSprite(sprite);
+        float span = Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y);
+        if (span > .001f) quantumSprite.transform.localScale = Vector3.one * (scale / span);
         quantumSprite.transform.eulerAngles = new Vector3(0f, 0f, angle);
         quantumSprite.setColor(ref color);
     }
@@ -228,6 +227,5 @@ public static class SpecialItemIconVfx
         public Sprite Sprite;
         public Mode Mode;
         public double StartSessionTime;
-        public Vector3 FallbackPosition;
     }
 }

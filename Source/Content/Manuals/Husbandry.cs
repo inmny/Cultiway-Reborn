@@ -92,7 +92,7 @@ internal abstract class LivingArt : ArtPractice
         book.Previous = life.id;
         ActorChronicle.Add(pupil.Base, "ReceiveLife", life.getName(), person: owner.Base);
         ActorChronicle.Add(owner.Base, "PassLife", life.getName(), person: pupil.Base);
-        ResultArt.Show(PracticeArt.TeachWay, pupil.Base, owner.Base);
+        ResultArt.Show(course.Gesture.Pass, pupil.Base, owner.Base);
         return true;
     }
 }
