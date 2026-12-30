@@ -1,0 +1,38 @@
+// 预置军中同道和训练器具。按操练及正式课程回执分别计月。
+var quiet=Human(ground,2,"息兵");Grant(quiet,-1,2);
+var keen=Human(ground,2,"争朝夕");Grant(keen,-1,2);
+var single=Human(ground,2,"藏锋");Grant(single,-1,-1);
+var drill=new BehKnightTrain();
+Way("SetPace",quiet,WayPace.Alternate);
+Way("SetPace",keen,WayPace.Force);
+foreach(var owner in new[]{quiet,keen}){
+ Check((bool)Way("Choose",owner,Cultisyses.Knight),"选主");
+ for(int i=0;i<2;i++)Way("Preference",owner,Cultisyses.Knight);
+ Check(((IList)Read(Ledger(owner),"Studies")).Count==0,"询价偷练");
+}
+Check(!(bool)Way("SetPace",single,WayPace.Force)&&Ledger(single)==null,"独修多记");
+var days=new List<object>();int laps=0;
+for(;laps<32;){
+ laps++;
+ foreach(var owner in new[]{quiet,keen}){
+  if(laps%2==1)drill.execute(owner.Base);
+  else Static("Knowledge.Scholarship","Credit",owner,"Knight",.5f);
+  // 时间相同，切回仙道练一整月。
+  Static("CultivateMethods","RecordPractice",owner,CultivateMethods.Standard,1f,null);
+ }
+ var a=(WayLedger)Ledger(quiet);var b=(WayLedger)Ledger(keen);
+ days.Add(new{laps,still=a.Stress,rush=b.Stress,scars=b.Scars});
+ if(b.Scars>0)break;
+}
+var broken=(WayLedger)Ledger(keen);
+Check(broken.Scars==1&&broken.Pace==WayPace.Rest&&((WayLedger)Ledger(quiet)).Scars==0,"强运未走火或分时误伤 "+laps);
+Check((int)Way("Preference",keen,Cultisyses.Xian)<0&&
+ (float)Way("Rate",keen,Cultisyses.Knight)<1,"道伤没有妨碍修行");
+float hurt=broken.Stress;
+var id=keen.Base.id;var folder=await Save();await Load(folder);
+keen=map.units.get(id).GetExtend();
+var re=(WayLedger)Ledger(keen);
+Check(re.Scars==1&&re.Stress==hurt&&re.Fractures==1&&re.Retreat,"读档清掉旧伤");
+for(int i=0;i<16;i++)drill.execute(keen.Base);
+Check(re.Scars==0&&re.Pace==WayPace.Natural&&re.Stress==0&&re.Fractures==1,"调养未恢复 "+re.Stress+" "+re.Mending);
+return new{days,hurt,re.Fractures,re.Scars,months=re.Studies.Select(s=>s.Months).ToArray()};

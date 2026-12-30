@@ -174,6 +174,7 @@ internal sealed partial class SubWorldSimulation
             CultivateMethods.RecordExternal(member, method, received);
             // 洞天只交付灵泉已提供的份额，不从停放角色脚下的主图格取第二份。
             float months = received / Math.Max(1, WakanResourceService.ResolveMaximum(member)) * 6;
+            rate *= Ways.Rate(member, Cultisyses.Xian);
             if (method.Course is { } rhythm)
             {
                 // 灵泉按实付份额折算行功时长。快慢只影响心得，不改变泉水的交割量。
@@ -184,6 +185,7 @@ internal sealed partial class SubWorldSimulation
             }
             else if (member.GetMainCultibook() != null)
                 ManualTraining.Practice(member, months * rate, method);
+            else Ways.Practised(member, Cultisyses.Xian, months * rate);
             Crafting.Refining.Try(member, Crafting.RefiningMode.Meditate);
         }
         return received;

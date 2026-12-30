@@ -54,16 +54,24 @@ public class BehMagicMeditate : BehCityActor
         {
             float days = (float)Autonomy.WorkClock.TakeDays(pObject, this, time);
             time -= days;
+            float rate = Ways.Rate(ae, Cultisyses.Magic);
+            float months = rate * days / TimeScales.DaysPerMonth;
+            if (max_spirit > 0 && days > 0)
+            {
+                Ways.Practised(ae, Cultisyses.Magic, months);
+                // 初次同修可能新增个人组件，重新取得迁移后的引用。
+                magic = ref ae.GetCultisys<Magic>();
+            }
             if (max_spirit > 0 && magic.level < Cultisyses.Magic.MaxUnlockedLevel)
             {
-                magic.practice.Record(magic.level, days / TimeScales.DaysPerMonth);
+                magic.practice.Record(magic.level, months);
                 if (days > 0 && magic.spirit >= max_spirit - .1f)
                     Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Magic);
             }
             float elapsed = days * TimeScales.SecPerDay;
 
             // 主动冥想按精神力容量计算基础收益，先天神识只作为天赋乘子。
-            float daily = max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier *
+            float daily = rate * max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier *
                           (pObject.isBaby() ? .35f : 1f) / 30f;
             if (magic.spirit < max_spirit)
             {

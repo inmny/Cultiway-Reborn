@@ -21,6 +21,16 @@ public sealed class WayStudy
     public float Months;
 }
 
+/// <summary>本人两门功夫的交替印证，方向由当次出手决定。</summary>
+public sealed class WayBond
+{
+    /// <summary>最初亲练的两路，顺序不影响匹配。</summary>
+    public string First, Second;
+
+    /// <summary>两边投入都足够时才算一次。</summary>
+    public int Turns;
+}
+
 /// <summary>只有人物自己练过的路才有投入记录。编号随存档，运行时资产留在各自登记处。</summary>
 public sealed partial class WayLedger
 {
@@ -29,6 +39,33 @@ public sealed partial class WayLedger
 
     /// <summary>本人确实投入过的工夫。</summary>
     public List<WayStudy> Studies = new();
+
+    /// <summary>确实交替过的修法，未见过的组合不分配。</summary>
+    public List<WayBond> Links = new();
+
+    /// <summary>本人取舍。</summary>
+    public WayPace Pace;
+
+    /// <summary>走火后暂时守一，痊愈回到自主选择。</summary>
+    public bool Retreat;
+
+    /// <summary>最近练满半月的路、当前在练的路。</summary>
+    public string Last, Pursuing;
+
+    /// <summary>未满半月的投入、积压的负担、康复月数。</summary>
+    public float Interval, Stress, Mending;
+
+    /// <summary>当前道伤和一生累计失控次数。</summary>
+    public int Scars, Fractures;
+
+    /// <summary>两路共用一笔经历，调换主次不重领印证。</summary>
+    internal WayBond Tie(string a, string b)
+    {
+        foreach (var bond in Links)
+            if (bond.First == a && bond.Second == b || bond.Second == a && bond.First == b)
+                return bond;
+        return null;
+    }
 
     /// <summary>找不到时从零起算。</summary>
     internal WayStudy Find(string id)
@@ -42,11 +79,21 @@ public sealed partial class WayLedger
     /// <summary>只接受有界的实数、唯一的路名和现存的登记。</summary>
     internal bool Valid()
     {
-        if (Studies == null || Studies.Count > Ways.StudyLimit || Main != null && Core.Progression.ProgressionService.GetRegistered(Main) == null) return false;
+        if (Studies == null || Studies.Count > Ways.StudyLimit ||
+            Main != null && Core.Progression.ProgressionService.GetRegistered(Main) == null) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Studies)
             if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 128 ||
                 !(line.Months >= 0 && line.Months <= Ways.TimeLimit) || !seen.Add(line.Id))
+                return false;
+        if (Links == null || Links.Count > 24 || (byte)Pace > (byte)WayPace.Force ||
+            Scars is < 0 or > 4 || Fractures is < 0 or > 100000 || !(Interval >= 0 && Interval < .5f) ||
+            !(Stress >= 0 && Stress <= 100) || !(Mending >= 0 && Mending < 6) ||
+            Last != null && !seen.Contains(Last) || Pursuing != null && !seen.Contains(Pursuing)) return false;
+        foreach (var bond in Links)
+            if (bond == null || bond.First == bond.Second || !seen.Contains(bond.First) ||
+                !seen.Contains(bond.Second) ||
+                bond.Turns is < 0 or > 100000 || Tie(bond.First, bond.Second) != bond)
                 return false;
         return true;
     }

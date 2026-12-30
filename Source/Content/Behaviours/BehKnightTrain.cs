@@ -29,8 +29,9 @@ public class BehKnightTrain : BehCityActor
             return BehResult.Stop;
         }
 
-        var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth * knight.breath.Training(knight.level);
-        if (knight.level < Cultisyses.Knight.MaxUnlockedLevel) knight.practice.Record(knight.level, 1);
+        float months = Ways.Rate(ae, Cultisyses.Knight);
+        var monthly_gain = months * maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth * knight.breath.Training(knight.level);
+        if (knight.level < Cultisyses.Knight.MaxUnlockedLevel) knight.practice.Record(knight.level, months);
         float before = knight.vigor;
         Commitment.Settle(ae);
         knight.oath.Train(ae, knight);
@@ -61,6 +62,7 @@ public class BehKnightTrain : BehCityActor
         }
 
         if (skillSystemsEnabled && weaponResolved) Vigor.Practice(ae);
+        Ways.Practised(ae, Cultisyses.Knight, months);
         Society.Order.Lesson(ae);
         return training ? BehResult.RestartTask : BehResult.Continue;
     }

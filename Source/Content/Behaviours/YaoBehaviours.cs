@@ -88,9 +88,10 @@ public sealed class BehYaoMeditate : BehaviourActionActor
         if (yao.yao_power >= maximum * 0.95f) return BehResult.Stop;
 
         float before = yao.yao_power;
-        YaoResourceService.Gain(extend, ref yao, maximum * 0.05f);
+        YaoResourceService.Gain(extend, ref yao, maximum * 0.05f * Ways.Rate(extend, Cultisyses.Yao));
         if (yao.yao_power > before)
         {
+            Ways.Practised(extend, Cultisyses.Yao, (yao.yao_power-before) * 6 / maximum);
             Skills.SkillStudy.NotifyCultivation(extend);
             CultivationPulseRenderSystem.ShowPractice(pActor, Cultisyses.Yao);
         }

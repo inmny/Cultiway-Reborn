@@ -104,7 +104,7 @@ internal sealed class PersonalPlan
     /// <summary>每个可行目标独立参选。越接近突破，越值得连续完成。</summary>
     internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train, GrowthPreparation preparation = default, bool overdue = false)
     {
-        if (string.IsNullOrEmpty(job)) return;
+        if (string.IsNullOrEmpty(job) || value < 0) return;
         int index = (int)path;
         offered |= 1 << index;
         int wait = Wait(index);

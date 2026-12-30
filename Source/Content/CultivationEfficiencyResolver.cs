@@ -97,7 +97,7 @@ public static class CultivationEfficiencyResolver
             double current = reserve.At(PracticeShares.Today(actor)).Burden;
             flow *= 1 - .25f * (float)System.Math.Clamp((current - 60) / 40, 0, 1);
         }
-        return Resolve(root, affinity, methodMultiplier * flow);
+        return Resolve(root, affinity, methodMultiplier * flow * Ways.Rate(actor, Cultisyses.Xian));
     }
 
     /// <summary>

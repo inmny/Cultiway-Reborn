@@ -119,11 +119,13 @@ internal static partial class Scholarship
         {
             ref var k = ref owner.GetCultisys<Knight>();
             k.practice.Record(k.level, months);
+            Ways.Practised(owner,Cultisyses.Knight,months);
         }
         if (path == nameof(Magic) && owner.HasCultisys<Magic>())
         {
             ref var m = ref owner.GetCultisys<Magic>();
             m.practice.Record(m.level, months);
+            Ways.Practised(owner,Cultisyses.Magic,months);
         }
     }
 

@@ -24,8 +24,9 @@ internal static partial class ManualTraining
     /// <summary>累计有效月数，跨过整段进度后再刷新面板、道统和属性。</summary>
     internal static void Practice(ActorExtend person, float months, CultivateMethodAsset method, CultibookAsset operated = null)
     {
-        if (!GeneralSettings.EnableCultibookSystems || !float.IsFinite(months) || months <= 0 ||
-            !person.Base.asset.civ || !person.HasCultisys<Xian>()) return;
+        if (!float.IsFinite(months) || months <= 0 || !person.HasCultisys<Xian>()) return;
+        Ways.Practised(person, Cultisyses.Xian, months, method, operated);
+        if (!GeneralSettings.EnableCultibookSystems || !person.Base.asset.civ) return;
         var book = person.GetMainCultibook();
         if (book == null)
         {
