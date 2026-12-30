@@ -272,7 +272,7 @@ internal static class ArtifactCombatDrawing
         int width = CeilToInt(area.width * density), height = CeilToInt(area.height * density);
         floor = new PixelWorldCanvas(root, name + " · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, density);
         sky = new PixelWorldCanvas(root, name + " · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8,
-            width, height, density);
+            width, height, density, spatial: true);
         floor.Place(area.center, false);
         sky.Place(area.center, false);
     }
@@ -322,7 +322,7 @@ internal static class ArtifactCombatDrawing
         if (wake != null) return wake;
         wake = new PixelWorldCanvas(PixelWorldCast.WorldEffectRoot(World.world), "法宝 · 器身后方",
             RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder - 1,
-            CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density);
+            CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density, spatial: true);
         wake.Place(area.center, false);
         return wake;
     }
@@ -398,8 +398,11 @@ internal static class ArtifactCombatDrawing
     internal static Vector2 Pixel(Vector3 world) => new((world.x + 16f) * Density,
         ((ground == null ? Sheet.yMax : area.yMax) - world.y - world.z) * Density);
 
-    internal static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha) =>
+    internal static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha)
+    {
+        canvas.Bind(WorldPlane.Along(from, to, 1));
         canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, tint, alpha);
+    }
 
     /// <summary>两次取样的真实位置；只保留很短一段历史。</summary>
     private readonly struct TrailPoint(Vector3 point, double at)

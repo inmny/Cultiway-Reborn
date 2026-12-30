@@ -2237,6 +2237,11 @@ private IEnumerator Record(JObject item, string folder)
     }
 
     observed = skill;
+    // 旧发射器可能直接启动世界法术，不发构造事件。按本次独有作用域与施法者双重核对。
+    ConstructionWorldScope sequenceScope = null;
+    var worldSpell = typeof(ActionSimulation).Assembly.GetType("Cultiway.Content.Combat.SkillV4.WorldSpellCast", true);
+    var worldEntries = (IEnumerable)typeof(ActionSimulation).Assembly
+        .GetType("Cultiway.Content.Visuals.PixelFx.PixelWorldCast", true).GetField("Active", Flags).GetValue(null);
     spawned = 0;
     var relation = asset == null ? SkillUseTargetRelation.Hostile : asset.UseProfile.TargetRelation;
     BaseSimObject target = relation == SkillUseTargetRelation.Self ? caster :
@@ -2330,12 +2335,12 @@ private IEnumerator Record(JObject item, string folder)
             ? SkillCastPlanner.CreatePointPlan(owner, skill,
                 caster.GetSimPos() + new Vector3((float)aim[0], (float)aim[1], 0f), steps)
             : SkillCastPlanner.CreatePlan(owner, skill, target, steps);
+        sequenceScope = new ConstructionWorldScope(() => busy && executionCase == currentCase, (_, tile) => true);
         used = mod.SkillServices.StartSkillSequence(owner, skill, plan, SkillContext.DefaultStrength,
             runtime_data: new SkillCastRuntimeData
             {
                 Origin = ActiveAbilityUseOrigin.Script,
-                WorldScope = new ConstructionWorldScope(() => busy && executionCase == currentCase,
-                    (_, tile) => true)
+                WorldScope = sequenceScope
             });
     }
 
@@ -2378,6 +2383,21 @@ private IEnumerator Record(JObject item, string folder)
         Camera();
         Tooltip.hideTooltipNow();
         double elapsed = World.world.getCurWorldTime() - start;
+        if (sequenceScope != null && spawned == 0)
+        {
+            foreach (object entry in worldEntries)
+            {
+                if (!worldSpell.IsInstanceOfType(entry) ||
+                    (long)worldSpell.GetProperty("AuthorId", Flags).GetValue(entry) != caster.id) continue;
+                var order = (ActiveAbilityTarget)worldSpell.GetProperty("Order", Flags).GetValue(entry);
+                if (!ReferenceEquals(sequenceScope, order.WorldScope)) continue;
+                spawned++;
+                executionLog.Add(new { time = World.world.getCurWorldTime(), id, source = caster.id,
+                    cast = worldSpell.GetProperty("Id", Flags).GetValue(entry),
+                    ability = worldSpell.GetProperty("WorldAbility", Flags).GetValue(entry), framework = "world" });
+                break;
+            }
+        }
         if (!formationActiveAt.HasValue && formationStatus != null &&
             CombatStatusEffects.TryGetStatus(caster, formationStatus, caster, out _))
             formationActiveAt = World.world.getCurWorldTime();

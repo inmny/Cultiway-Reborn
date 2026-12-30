@@ -125,7 +125,7 @@ internal sealed partial class RealmDisplayRenderSystem
         }
 
         internal bool Submit(ActorExtend owner, List<RealmMark> marks, Vector2 at, float height, double now,
-            List<CultivationBreakthroughCue> cues, SubWorldCombat.Fighter body, float detailScale)
+            List<CultivationBreakthroughCue> cues, SubWorldCombat.Fighter body, float detailScale, float rise)
         {
             if (next.Count >= Limit) return false;
             if (next.Count == 0) layer.Begin(space == 0 ? PixelWorldCast.WorldEffectRoot(World.world) :
@@ -158,7 +158,7 @@ internal sealed partial class RealmDisplayRenderSystem
             scale *= detailScale * size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
-                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion);
+                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise);
             if (!look.Submit(batch, layer, pose, track.Echo)) return false;
             next[id] = track;
             return true;

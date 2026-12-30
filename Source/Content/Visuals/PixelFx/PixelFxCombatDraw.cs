@@ -21,7 +21,7 @@ internal static class PixelFxCombatDraw
         if (!PixelFxPresentation.TryPaint(key, in pose, pixels)) return false;
         PixelFxExport.Pixels(actor?.data?.id ?? 0, 0, null, key, key, pixels);
         int first = output.Count;
-        PixelFxMeshView.Append(pixels, null, output, anchor, actor, key);
+        PixelFxMeshView.Append(pixels, null, output, anchor, actor, key, depthOwner: actor?.data?.id);
         return output.Count > first;
     }
 

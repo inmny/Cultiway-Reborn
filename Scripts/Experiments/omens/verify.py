@@ -50,6 +50,10 @@ RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
     "layers_seed": ("terrain","ink","save","layers_field"),
     "layers_film": ("ink","save","layers_field"),
+    "layers_cross": ("ink","save","layers_field","layers_probe"),
+    "layers_model": ("ink","save","layers_field","layers_probe"),
+    "layers_wind": ("ink","save","layers_field","layers_probe"),
+    "layers_pillar": ("ink","save","layers_field","layers_probe"),
     "layers_states": ("ink","save","layers_field","layers_probe"),
     "layers_worlds": ("terrain","ink","save","layers_probe"),
     "layers_threads": (),
@@ -533,7 +537,7 @@ def exercise(key, output, name, sample=None, reference=None, recipe=None):
         result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
         if key == 'layers_seed':
             shutil.copytree(result['folder'], output / 'layers_sample')
-        if key in ('layers_film', 'layers_states'):
+        if key in ('layers_film', 'layers_states', 'layers_cross', 'layers_model', 'layers_wind', 'layers_pillar'):
             shutil.copytree(result['dir'], output / key)
         if key == 'storm_start':
             shutil.copytree(result['input'], output / 'crowd')

@@ -41,8 +41,8 @@ internal sealed class WorldInkLayer(int order) : IInkTarget
         Vector2 center = Vector2Int.RoundToInt((Vector2)World.world.camera.transform.position - offset);
         corner = center + new Vector2(-Half, Half);
         const int size = 2 * Half * Density;
-        back ??= new PixelWorldCanvas(root, "余势·地", RenderSortingLayerNames.Objects_4, -90, size, size, Density);
-        front ??= new PixelWorldCanvas(root, "余势·身", RenderSortingLayerNames.EffectsTop_5, order, size, size, Density);
+        back ??= new PixelWorldCanvas(root, "余势·地", RenderSortingLayerNames.Objects_4, -90, size, size, Density, spatial: true);
+        front ??= new PixelWorldCanvas(root, "余势·身", RenderSortingLayerNames.EffectsTop_5, order, size, size, Density, spatial: true);
         back.Place(center, false);
         front.Place(center, false);
         back.Clear();
@@ -60,6 +60,9 @@ internal sealed class WorldInkLayer(int order) : IInkTarget
             Prepare();
             prepared = true;
         }
+        // 以前后两侧的脚点形成极薄的绕身空间，仍能被附近人物和建筑逐处挡住。
+        back.Bind(WorldPlane.Upright(lines.Ground + .08f));
+        front.Bind(WorldPlane.Upright(lines.Ground - .08f));
         foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? back : front, corner, Density);
     }
 

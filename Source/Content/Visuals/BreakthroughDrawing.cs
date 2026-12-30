@@ -10,8 +10,8 @@ namespace Cultiway.Content.Visuals;
 internal static class BreakthroughDrawing
 {
     /// <summary>各体系复用同一笔法。脚下按境界收印，头顶用本体系的纹样回应。</summary>
-    internal static void Draw(MapSpriteEffects ground, MapSpriteEffects drawing, Vector2 foot, float scale, BaseCultisysAsset system,
-        in CultivationBreakthroughCue cue, float t)
+    internal static void Draw(MapSpriteEffects ground, WorldEffectBatch drawing, Vector2 foot, float scale, BaseCultisysAsset system,
+        in CultivationBreakthroughCue cue, float t, long owner, float rise)
     {
         float fade = Rise(t, 0, .12f) * (1 - Rise(t, .62f, 1));
         if (fade <= 0) return;
@@ -24,15 +24,17 @@ internal static class BreakthroughDrawing
         var light = WithAlpha(style?.SecondaryColor ?? profile.Highlight, fade);
         ground.Stamp(RealmSeal(tier), foot, span * (1.22f - .63f * gather + .24f * split),
             WithAlpha(color, fade * .56f));
-        var crown = foot + Vector2.up * (scale * 6 + .49f + .53f * gather + split);
-        drawing.Stamp(profile.Emblem, crown, .34f + .4f * Mathf.Sin(t * Mathf.PI), light);
+        var pivot = new Vector3(foot.x, foot.y - rise, rise);
+        float height = scale * 6 + .49f + .53f * gather + split;
+        var crown = pivot + Vector3.forward * height;
+        drawing.Stamp(profile.Emblem, crown, .34f + .4f * Mathf.Sin(t * Mathf.PI), light, owner);
         float turn = PixelMotion.Noise(cue.Seed, 0) * 6.28f + t * 4;
         for (int i = 0; i < 3; i++)
         {
             float angle = turn + i * 2.094395f;
             Vector2 spark = Orbit(angle, span * (.72f - .58f * gather + .63f * split), .54f);
-            spark.y += (gather - split * .37f) * (crown.y - foot.y);
-            drawing.Stamp(Star, foot + spark, .32f, i == 1 ? light : color, angle * Mathf.Rad2Deg);
+            float lift = (gather - split * .37f) * height;
+            drawing.Stamp(Star, pivot + (Vector3)spark + Vector3.forward * lift, .32f, i == 1 ? light : color, owner, angle * Mathf.Rad2Deg);
         }
     }
 

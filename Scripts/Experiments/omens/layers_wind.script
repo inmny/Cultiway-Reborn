@@ -1,0 +1,39 @@
+// 以固定轮次试绘风柱，随后触发正式退云入口。没有扣血或改变渡劫结果。
+await Load(@"__SAMPLE__");
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(@"__SAMPLE__","view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+var aim=at+new Vector2(0,2.4f);
+var actor=map.units.get(view[3]);
+var pulses=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.Single(s=>s.GetType()==T("Systems.Render.CultivationPulseRenderSystem"));
+var air=Read(pulses,"air");var low=Read(pulses,"ground");
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"wind-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,5.1f);}
+var counts=new List<int>();
+try{
+ foreach(var panel in panels)panel.enabled=false;
+ Camera.onPreCull+=Focus;
+ FrameAt(aim,5.1f);await Frames(8);
+ Lay(actor,at);
+ for(int i=0;i<144;i++){
+  if(i==90)pulses.GetType().GetMethod("ShowTribulationEnd",F).Invoke(null,new object[]{actor,.53f});
+  Step(.04);await Frames();
+  FrameAt(aim,5.1f);
+  Call(pulses,"OnUpdateGroup");
+  if(i<90){
+   var root=(Transform)T("Visuals.PixelFx.PixelWorldCast").GetMethod("WorldEffectRoot",F).Invoke(null,new object[]{map});
+   Call(air,"Begin",root,0L);Call(low,"Begin");
+   Call(pulses,"Column",at,i/10,9);
+   Call(air,"Publish");Call(low,"Publish");
+  }
+  counts.Add(Owners().Count(x=>x==0));
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D4")+".png"));
+ }
+}finally{
+ Camera.onPreCull-=Focus;Call(air,"Clear");Call(low,"Clear");
+ foreach(var panel in panels)if(panel)panel.enabled=true;
+ Config.ui_main_hidden=false;
+}
+Check(counts[40]>100&&counts[100]>0&&counts.Last()==0,"风柱或退云异常 "+string.Join(",",counts));
+return new{dir,frames=144,column=counts[40],release=counts[100],rest=counts.Last()};

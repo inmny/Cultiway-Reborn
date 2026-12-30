@@ -24,8 +24,10 @@ namespace CultiwayAssets.Editor
             "Assets/Cultiway/Shaders/StrategicKingdomBorder.shader",
             "Assets/Cultiway/Shaders/SubWorldOverview.shader",
             "Assets/Cultiway/Shaders/SpatialSurface.shader",
+            "Assets/Cultiway/Shaders/SpatialDepth.shader",
             "Assets/Cultiway/Shaders/CityRainCloud.shader",
             "Assets/Cultiway/Shaders/WorldEffects.shader",
+            "Assets/Cultiway/Shaders/WorldDepth.shader",
             "Assets/Cultiway/Shaders/FormProjection.shader",
         };
 

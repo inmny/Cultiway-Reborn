@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Visuals;
@@ -15,8 +16,9 @@ namespace Cultiway.Content.Systems.Render;
 /// <summary>收集闭关、渡劫余势与灵根雨事件，用实际发生的位置画出短时反馈。</summary>
 internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClearable
 {
-    /// <summary>落地特效和飞行中的雨滴分别按原有遮挡顺序绘制。</summary>
-    private readonly MapSpriteEffects ground = new(-4), rain = new(2);
+    /// <summary>实地点印贴地，风柱、灵流和飞行的雨滴保留高度。</summary>
+    private readonly MapSpriteEffects ground = new(-4, ground: true);
+    private readonly WorldEffectBatch air = new();
     /// <summary>本世界中还没有收尾的画面。</summary>
     private static readonly List<Pulse> Pulses = new();
     /// <summary>在空中的真实雨滴。编号在原版回收后可辨认旧雨滴。</summary>
@@ -58,14 +60,14 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
     protected override void OnUpdateGroup()
     {
         double now = World.world.getCurWorldTime();
-        bool draw = MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap();
+        bool draw = MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap() && !ModClass.I.SubWorldManager.FocusedInstanceId.HasValue;
         ground.Begin();
-        rain.Begin();
+        air.Begin(PixelWorldCast.WorldEffectRoot(World.world), 0);
         falling.RemoveAll(entry => entry.Drop == null || !entry.Drop.active || entry.Drop.getCasterId() != entry.Token);
         Pulses.RemoveAll(entry => now - entry.Started >= entry.Duration);
         if (draw)
         {
-            if (BreakthroughVisualManager.Instance?.Enabled == true && !ModClass.I.SubWorldManager.FocusedInstanceId.HasValue)
+            if (BreakthroughVisualManager.Instance?.Enabled == true)
                 BalefulWindTribulationSkillService.Visit(Column, Shear);
             foreach (RainDrop entry in falling) DrawRain(entry);
             bool showPractice = RealmVisualManager.Instance.VisualEnabled;
@@ -75,7 +77,7 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                     DrawPulse(entry, at, Mathf.Clamp01((float)(now - entry.Started) / entry.Duration));
         }
         ground.Publish();
-        rain.Publish();
+        air.Publish();
     }
 
     /// <summary>九个风眼依次转亮，外圈标记已经承受的轮次，内侧风带给肉身留出缺口。</summary>
@@ -97,14 +99,14 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         {
             float u = Mathf.Repeat(.18f*turn+band/3f,1);
             float r = 1.5f + 1.82f*u + .35f*load;
-            Vector2 eye = at + new Vector2(.36f*Mathf.Sin(turn+u), 4.85f*u);
+            Vector3 eye = new(at.x + .36f * Mathf.Sin(turn + u), at.y, 4.85f * u);
             for (int j=0;j<2;j++)
             {
                 float angle = turn + u*2.3f + j*Mathf.PI;
-                CultivationInk.Arc(ground,eye,r,.44f,angle,2.34f,18,1.4f,shade);
-                CultivationInk.Arc(ground,eye+Vector2.up*.12f,r,.44f,angle,2.36f,18,.92f,cold);
-                var end = eye + CultivationInk.Orbit(angle+2.34f,r,.44f);
-                ground.Stamp(CultivationInk.Cloud,end,.93f+.8f*u,new Color(.52f,.47f,.79f,.89f));
+                CultivationInk.Arc(air,eye,r,.44f,angle,2.34f,18,1.4f,shade);
+                CultivationInk.Arc(air,eye+Vector3.forward*.12f,r,.44f,angle,2.36f,18,.92f,cold);
+                var end = eye + (Vector3)CultivationInk.Orbit(angle+2.34f,r,.44f);
+                air.Stamp(CultivationInk.Cloud,end,.93f+.8f*u,new Color(.52f,.47f,.79f,.89f));
             }
         }
     }
@@ -120,22 +122,23 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         for (int i=0;i<10;i++)
         {
             float f=i/10f;
-            var pos=tip+across*(side*f*(1.28f+.08f*passed))-forward*(3.9f*f*f);
-            rain.Stamp(CultivationInk.Stream,pos,.93f,new Color(.085f,.055f,.18f,1-f*.5f),angle-side*61*(1-f));
-            rain.Stamp(CultivationInk.Stream,pos+across*(.13f*side),.66f,
+            Vector3 pos=tip+across*(side*f*(1.28f+.08f*passed))-forward*(3.9f*f*f);
+            air.Stamp(CultivationInk.Stream,pos,.93f,new Color(.085f,.055f,.18f,1-f*.5f),angle-side*61*(1-f));
+            air.Stamp(CultivationInk.Stream,pos+(Vector3)across*(.13f*side),.66f,
                 new Color(.66f,1,.94f,1-f*.5f),angle-side*61*(1-f));
         }
-        rain.Stamp(CultivationInk.Star,tip,.61f,Color.white);
+        air.Stamp(CultivationInk.Star,tip,.61f,Color.white);
     }
 
     /// <summary>一枚带八种灵气颜色的雨滴沿真实原版轨迹下落。</summary>
     private void DrawRain(in RainDrop entry)
     {
-        Vector2 center = entry.Drop.transform.position;
-        rain.Stamp(CultivationInk.Element(ElementIndex.Water), center, .50f, entry.Tint, 180f);
-        rain.Stamp(CultivationInk.Stream, center + Vector2.up * .43f, .88f,
+        Vector3 center = entry.Drop.transform.position;
+        center.y -= center.z;
+        air.Stamp(CultivationInk.Element(ElementIndex.Water), center, .50f, entry.Tint, 180f);
+        air.Stamp(CultivationInk.Stream, center + Vector3.forward * .43f, .88f,
             BreakthroughDrawing.WithAlpha(entry.Tint, .65f), -90f);
-        rain.Stamp(CultivationInk.Star, center + new Vector2(.19f, .64f), .23f, new Color(1f, .99f, .85f, .77f));
+        air.Stamp(CultivationInk.Star, center + new Vector3(.19f, 0, .64f), .23f, new Color(1f, .99f, .85f, .77f));
     }
 
     /// <summary>取真实效果的位置和经过时间，画出聚拢或散开的方向。</summary>
@@ -154,10 +157,10 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                     float weight = entry.Root[i];
                     if (weight <= 0f) continue;
                     float angle = Mathf.PI * 2f * lane++ / entry.RootCount + progress * .86f;
-                    Vector2 point = at + CultivationInk.Orbit(angle, radius * step, .50f);
-                    point.y += Mathf.Sin(step * Mathf.PI) * .95f;
+                    Vector3 point = at + CultivationInk.Orbit(angle, radius * step, .50f);
+                    point.z += Mathf.Sin(step * Mathf.PI) * .95f;
                     float width = (.28f + Mathf.Sqrt(weight / entry.RootWeight) * .31f) * (1f - step * .27f);
-                    ground.Stamp(CultivationInk.Element(i), point, width,
+                    air.Stamp(CultivationInk.Element(i), point, width,
                         BreakthroughDrawing.WithAlpha(CultivationInk.ElementColor(i), alpha), angle * 20f);
                 }
                 break;
@@ -167,9 +170,9 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                 for (int j = 0; j < 5; j++)
                 {
                     float angle = j * Mathf.PI * .4f + step * 1.7f;
-                    var mote = at + CultivationInk.Orbit(angle, radius * (1 - step), .43f);
-                    mote.y += progress * .8f;
-                    ground.Stamp(CultivationInk.Stream, mote, radius * .37f, gold, angle * Mathf.Rad2Deg);
+                    Vector3 mote = at + CultivationInk.Orbit(angle, radius * (1 - step), .43f);
+                    mote.z += progress * .8f;
+                    air.Stamp(CultivationInk.Stream, mote, radius * .37f, gold, angle * Mathf.Rad2Deg);
                 }
                 break;
             case PulseKind.Tribulation:
@@ -177,10 +180,10 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                 for (int i = 0; i < 7; i++)
                 {
                     float angle = i * .898f;
-                    Vector2 point = at + CultivationInk.Orbit(angle, radius * step * 1.46f);
-                    point.y += .31f + Mathf.Sin(step * Mathf.PI) * radius * .37f;
+                    Vector3 point = at + CultivationInk.Orbit(angle, radius * step * 1.46f);
+                    point.z += .31f + Mathf.Sin(step * Mathf.PI) * radius * .37f;
                     Color color = i % 2 == 0 ? new Color(.77f, .91f, 1f, alpha) : new Color(.76f, .64f, 1f, alpha);
-                    ground.Stamp(CultivationInk.Stream, point, radius * (.83f - step * .56f), color, angle * Mathf.Rad2Deg);
+                    air.Stamp(CultivationInk.Stream, point, radius * (.83f - step * .56f), color, angle * Mathf.Rad2Deg);
                 }
                 break;
             default:
@@ -193,12 +196,12 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                 Color baseTint = BreakthroughDrawing.WithAlpha(entry.Profile.Primary, alpha * .64f);
                 Color tipTint = BreakthroughDrawing.WithAlpha(entry.Profile.Highlight, alpha);
                 ground.Stamp(CultivationInk.RealmSeal(1), at, radius * (2.1f - step), baseTint);
-                Vector2 rim = at + Vector2.up * (step * .45f);
+                Vector3 rim = new(at.x, at.y, step * .45f);
                 float span = radius * (1.1f - step * .63f);
-                CultivationInk.Arc(ground, rim, span, .40f, step * 1.8f, 4.6f, 8, radius * .51f, tipTint);
+                CultivationInk.Arc(air, rim, span, .40f, step * 1.8f, 4.6f, 8, radius * .51f, tipTint);
                 if (entry.Profile.Drawing != CultivationVisualProfile.Form.Xian)
                     for (int i = 0; i < 2; i++)
-                        ground.Stamp(entry.Profile.Emblem, rim + CultivationInk.Orbit(step * 3f + i * Mathf.PI, span),
+                        air.Stamp(entry.Profile.Emblem, rim + (Vector3)CultivationInk.Orbit(step * 3f + i * Mathf.PI, span),
                             radius * .37f, tipTint);
                 break;
         }
@@ -210,7 +213,7 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         falling.Clear();
         Pulses.Clear();
         ground.Clear();
-        rain.Clear();
+        air.Clear();
     }
 
     /// <summary>共享画层上各自拥有短演出的三种修炼事件。</summary>

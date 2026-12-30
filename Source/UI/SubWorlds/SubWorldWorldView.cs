@@ -28,6 +28,7 @@ internal sealed class SubWorldWorldView
         root.transform.position = new Vector3(slot.WorldOrigin.x, slot.WorldOrigin.y, 0f);
         Origin = new GameObject("本地画稿", typeof(Core.Visuals.WorldEffects.PixelWorldOrigin)).transform;
         Origin.SetParent(root.transform, false);
+        Origin.GetComponent<Core.Visuals.WorldEffects.PixelWorldOrigin>().Space = runtime.InstanceId;
         if (runtime.Settlement != null || runtime.VisualProfile.mist != null)
             landscape = new SubWorldLandscape(runtime, slot, MapBox.instance.transform);
 

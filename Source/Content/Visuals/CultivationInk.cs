@@ -79,7 +79,7 @@ internal static class CultivationInk
         new(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * flatten);
 
     /// <summary>用一连串渐细的灵气笔触画开放的弧，暗边随每片纹理一起转动。</summary>
-    internal static void Arc(MapSpriteEffects drawing, Vector2 center, float radius, float flatten, float start,
+    internal static void Arc(IWorldStamp drawing, Vector3 center, float radius, float flatten, float start,
         float span, int count, float width, Color color)
     {
         for (int i = 0; i < count; i++)
@@ -89,7 +89,7 @@ internal static class CultivationInk
             Vector2 axis = new(-Mathf.Sin(angle), Mathf.Cos(angle) * flatten);
             Color tint = color;
             tint.a *= Mathf.Lerp(.25f, 1f, fraction);
-            drawing.Stamp(Stream, center + Orbit(angle, radius, flatten), width * (.42f + .58f * fraction), tint,
+            drawing.Stamp(Stream, center + (Vector3)Orbit(angle, radius, flatten), width * (.42f + .58f * fraction), tint,
                 Mathf.Atan2(axis.y, axis.x) * Mathf.Rad2Deg);
         }
     }

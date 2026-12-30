@@ -95,15 +95,19 @@
 
 ## 地面、空间和前景
 
-| 画面要表达什么 | 提交方法 | 遮挡规则 |
+| 画面 | 如何落笔 | 遮挡 |
 | --- | --- | --- |
-| 脚下的影子、突破落印 | 地面画布或 `MapSpriteEffects(…, ground: true)` | 贴地，人物和建筑可以盖住它 |
-| 剑胚、五行环、真身、魂体、器灵等有位置和高度的投影 | 由 [PixelFxMeshView](../../Source/Core/PixelFx/PixelFxMeshView.cs) 带上 `depthOwner` 人物编号，或交给[空间画片](../../Source/Core/Visuals/WorldEffects/WorldEffectBatch.cs) | 与人物、建筑和实色形体共用相机深度，各角保留高度差 |
-| 冠印等前景提示、已有平面画法 | [地图画层](../../Source/Core/Visuals/WorldEffects/PixelWorldSharedLayers.cs) | 保留原来的排序层与序号。已经压平的位置无法恢复物体远近 |
+| 影子、法阵、突破落印、风眼 | 地面画布或 `MapSpriteEffects(…, ground: true)` | 地面在人物、建筑下方 |
+| 技能、符箓、器影、器灵、魂体 | 由 [战斗画面](../../Source/Content/Combat/CombatSpatialVisualSystem.cs) 提交空间快照。人物来源带上 `depthOwner`，无主画片属于主图 | 与原版人物、建筑、模型逐像素比较深度 |
+| 常驻境界、行功和异业余势 | [共用笔画](../../Source/Content/Visuals/PixelFx/WorldInkLayer.cs) 以每组实际脚点区分身前身后 | 近旁建筑仍能遮挡，两侧沿用原有姿态 |
+| 灵根、冠印、升境纹样、退云 | [空间画片](../../Source/Core/Visuals/WorldEffects/WorldEffectBatch.cs) 用完整位置和两轴。旧的地图印记可用 `Elevate` 指明已加到纵坐标的高度，画完归零 | 轨道前后、离地高度分别保留，地图缩略图不变 |
+| 头顶身份标记、地图提示 | 已投影的 [地图贴图](../../Source/Content/Visuals/MapSpriteEffects.cs) | 沿用明确的前景顺序 |
 
-[场景相机](../../Source/Core/Visuals/Forms/FormNativeScenePass.cs)在没有大型形体时也接受空间画片。世界画布创建批次时自动登记。相机先取景，再把同一批可见画片和实体的深度映射到相机范围。画面纵坐标为地面纵坐标加高度，深度为地面纵坐标减高度。人物和墙面从脚点反推每处深度。实心像素能挡住后面的剑，透明空隙可以透过去。画片之间按中心由远到近合成，重合时按归属、部件、笔顺排列。画片本身不写实体深度，两张很大的半透明画片相交仍有局限。
+[画布](../../Source/Core/Visuals/WorldEffects/PixelWorldCanvas.cs) 的局部前景默认以放置点立起。物件层沿用地面顺序 `GroundOrder`，该顺序及其下方的画布贴地，更高的局部物件按支点背面处理。掌握落脚位置时，用 `Bind` 指定[落脚线](../../Source/Core/Visuals/WorldEffects/WorldPlane.cs)。竖立笔画用 `Upright`，飞行光束和拖尾用 `Along` 传入实际两端及原有高度比例，后续笔画沿用到下一次绑定或清空。跨场地大画布传 `spatial: true`，未绑定的笔画默认贴地。旧画布只提供整体中心时，局部深浅是近似值。画布使用原有密度、像素采样和裁边。演武画框仍按自己的镜头绘制。
 
-一个来源复用一个画稿。主线程在同次更新内调用 `Begin(原点, 世界编号)`、`Image` 或 `Append`、`Publish`。位置相对原点，两个轴为完整边长，坐标尚未加上离地投影。已有洞天地图坐标的快照沿用地图根，只加一次偏移。主图编号为零。空稿或退场用 `Clear`，换图撤下全部来源，读档重新取景。只对当前镜头内的画片排序，内存按可见高峰复用，不遍历人口名册，不增加存档字段。数值投影和比较可并行，世界查询、素材访问和相机提交留在主线程。复现实验见[实机脚本说明](../../Scripts/Experiments/README.md#世界画层与遮挡)。
+[场景相机](../../Source/Core/Visuals/Forms/FormNativeScenePass.cs) 先取景，再把入镜的画片、笔画和实体映射到同一深度范围。画面纵坐标为地面纵坐标加投影高度，深度为地面纵坐标减投影高度。人物和墙面从脚点反推深度。实心像素写入深度，透明空隙不写。[画片与笔画](../../Content/ShaderSources/WorldDepth.shader) 和[模型](../../Content/ShaderSources/SpatialDepth.shader) 共用形体的透明合成。每个像素按透明度与远近累加颜色，透射率相乘，最后叠加纯亮光。交叉时两侧可以同时有不同的前后关系。多层透色是加权近似，不能当作按每层准确折射的玻璃。纯亮光受实色遮挡。两张临时纹理共用，按相机像素约 10 字节一像素，随该次合成释放。无需为每一层再拷贝屏幕。
+
+一个来源复用一个画稿。主线程在同次更新内调用 `Begin(原点, 世界编号)`、`Image` 或 `Append`、`Publish`。位置相对原点，两个轴为完整边长。已有洞天地图坐标的快照沿用地图根，只加一次偏移。主图编号为零。空稿或退场用 `Clear`，换图撤下全部来源，读档重新取景。只对入镜画片整理同位笔顺，三角面无需按中心排序。工作线程处理数值采样，不读游戏对象，主线程取材与提交。内存按可见高峰复用，不遍历人口名册，不增加存档字段。复现实验见[实机脚本说明](../../Scripts/Experiments/README.md#世界画层与遮挡)。
 
 ## 角色投影和修炼能力
 

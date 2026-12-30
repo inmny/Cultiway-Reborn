@@ -137,7 +137,7 @@ internal sealed partial class ArtifactBattle : IDisposable
         rows = space?.Grid.Height ?? 64;
         Vector2 middle = new(columns * .5f, rows * .5f);
         ground = new PixelWorldCanvas(root, "法器地纹", RenderSortingLayerNames.Objects_4, -102, columns * 16, rows * 16, 16);
-        air = new PixelWorldCanvas(root, "法器辉光", RenderSortingLayerNames.EffectsTop_5, 8, columns * 16, rows * 16, 16);
+        air = new PixelWorldCanvas(root, "法器辉光", RenderSortingLayerNames.EffectsTop_5, 8, columns * 16, rows * 16, 16, spatial: true);
         ground.Place(middle, false);
         air.Place(middle, false);
         Ready = true;
@@ -443,7 +443,11 @@ internal sealed partial class ArtifactBattle : IDisposable
                     float angle = Atan2(heading.y, heading.x) * Rad2Deg - 90;
                     model.Place(Vector3.Lerp(blade, position, recall), VolleyBladeHeight, angle, 1 - recall, ground, blade: true);
                     if (now >= departure[i] && !arrived[i])
-                        air.Bar(Pixel(blade), Pixel(blade - (Vector3)heading.normalized * 1.65f), 1.2f, "#9cf8ff", .74f);
+                    {
+                        var last = blade - (Vector3)heading.normalized * 1.65f;
+                        air.Bind(WorldPlane.Along(blade, last, WorldSpellBrush.HeightProjection));
+                        air.Bar(Pixel(blade), Pixel(last), 1.2f, "#9cf8ff", .74f);
+                    }
                 }
             }
             if (array)
@@ -473,6 +477,7 @@ internal sealed partial class ArtifactBattle : IDisposable
             if (Flight && !Volley && release > 0)
             {
                 var tail = position - (Vector3)forward * Min(3, Vector2.Distance(start, position));
+                air.Bind(WorldPlane.Along(position, tail, WorldSpellBrush.HeightProjection));
                 air.Bar(Pixel(position), Pixel(tail), 2, "#9cf8ff", .68f * (1 - recall));
             }
             if (now - feedback < .32f) Glow(contact, .18f + (now - feedback) * 2.5f, 1 - (now - feedback) / .32f, "#fff8b6");
@@ -487,6 +492,7 @@ internal sealed partial class ArtifactBattle : IDisposable
     private void Glow(Vector3 point, float radius, float alpha, string color, bool floor = false, ArtifactAreaSector sector = null)
     {
         var canvas = floor ? ground : air;
+        canvas.Bind(WorldPlane.Upright(point.y));
         var center = Pixel(point);
         float size = radius * 16;
         if (fanAngle <= 0 && sector == null) canvas.Disc(center, size, size, color, .14f * alpha);

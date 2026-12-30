@@ -745,6 +745,10 @@ out="$DEV_WORKDIR/layers"
 python3 "$runner" layers_seed "$out"
 python3 "$runner" layers_film "$out" --sample "$out/layers_sample"
 python3 "$runner" layers_states "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_cross "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_model "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_wind "$out" --sample "$out/layers_sample"
+python3 "$runner" layers_pillar "$out" --sample "$out/layers_sample"
 python3 "$runner" layers_worlds "$out"
 python3 "$runner" layers_threads "$out"
 python3 "$runner" layers_custody "$out"
@@ -754,3 +758,9 @@ python3 "$runner" layers_custody "$out"
 - [双状态](omens/layers_states.script)用正式服务开关剑胚、真身，按每帧 0.04 秒推进时间。看两者能否同场，收势后相机归属计数清零。
 - [切换场地](omens/layers_worlds.script)故意把三界画片重叠放进相机，混入屏外片。切换焦点、存读档、撤回访客，核对实际入镜的来源。
 - [并行](omens/layers_threads.script)在游戏进程中倒序填写相同输入，比较投影和排序。这里只测数值计算。[托管](omens/layers_custody.script)用实际人物外观和战斗批次检查交接、读档、重新入场，并在两种名册规模下核对现场人数和画片数。
+
+- [同场交叉](omens/layers_cross.script)沿用盾墙存档，前 120 帧同步摆放法术和真实器影，第 72 帧按授予入口进阶。后 120 帧两张斜率相反的透明画片交叉。按每秒 12 帧观看。比较第 149 与 151 帧、第 209 与 211 帧，检查画面中心是否整片跳色。区域为原图左上角起横向 [552,842)、纵向 [196,360)，任一通道差至少 25 就计一个变化像素。
+- [实物模型](omens/layers_model.script)把当前法宝的原精灵挤出为实体，以相同屏幕位置穿过盾墙前后，检查退场释放。[风柱](omens/layers_wind.script)前 90 帧按脚本推进风眼轮次，再调用正式退云入口检查消散。两个场景均为画面验证，不结算攻击或渡劫成败。
+
+- [炎柱](omens/layers_pillar.script)复用盾墙存档，两次落点分别在墙后和墙前。前后各 32 帧，取第 11 和 43 帧核对柱身、火星与墙面，回收后确认相机提交量恢复。
+- 正式施放走独立环境下的 `dev.py exec --timeout 360 -- python3 Scripts/SpellDemos/demo_spell.py Cultiway.FireballSeal --scope all --cases base --zoom 12 --pixel-export --fps 24 --output "$out/fire"`。对直接启动世界法术的来源，同时核对施法者和该次序列的作用域，从 `executionLog` 读取实际启动，再用导出的 `record.json` 核对出手、接触与伤害。受理或扣费本身不能证明已出手。

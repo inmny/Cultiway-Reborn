@@ -40,7 +40,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         {
             this.owner = owner;
             Rect area = owner.worldArea;
-            Surface = new PixelWorldCanvas(owner.root, "四代法术 · 人物后方", RenderSortingLayerNames.Objects_4, -90,
+            Surface = new PixelWorldCanvas(owner.root, "四代法术 · 人物后方", RenderSortingLayerNames.Objects_4, PixelWorldCanvas.GroundOrder,
                 Mathf.CeilToInt(area.width * Density), Mathf.CeilToInt(area.height * Density), Density);
             Surface.Place(area.center, false);
         }
@@ -124,7 +124,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         worldArea = bounds ?? new Rect(-16f, -24f, MapBox.width + 32, MapBox.height + 96);
         int width = Mathf.CeilToInt(worldArea.width * Density);
         int height = Mathf.CeilToInt(worldArea.height * Density);
-        canvas = new PixelWorldCanvas(root, "四代法术", RenderSortingLayerNames.EffectsTop_5, 9, width, height, Density);
+        canvas = new PixelWorldCanvas(root, "四代法术", RenderSortingLayerNames.EffectsTop_5, 9, width, height, Density, spatial: true);
         canvas.Place(worldArea.center, false);
     }
 
@@ -285,11 +285,17 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         fieldSheet?.PublishGeometry(ArtifactCombatDrawing.Density);
     }
 
-    public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f) =>
+    public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f)
+    {
+        canvas.Bind(WorldPlane.Upright(centre.y));
         canvas.Disc(Pixel(centre), radius.x * Density, radius.y * Density, color, alpha);
+    }
 
-    public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f) =>
+    public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f)
+    {
+        canvas.Bind(WorldPlane.Along(from, to, HeightProjection));
         canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, color, alpha);
+    }
 
     private Vector2 Pixel(Vector3 point) =>
         new((point.x - worldArea.xMin) * Density, (worldArea.yMax - (point.y + point.z * HeightProjection)) * Density);

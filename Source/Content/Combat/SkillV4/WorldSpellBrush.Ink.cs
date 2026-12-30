@@ -35,7 +35,7 @@ internal sealed partial class WorldSpellBrush : IInkTarget
         Vector2 foot = InkPose.Project(frame.Position);
         var pose = new InkPose(foot + Vector2.up * (radius * HeightProjection),
             Vector2.right * radius, Vector2.up * radius, frame.Age,
-            distance / radius * (frame.Forward.x < 0 ? -1 : 1), frame.DetailScale, Seed + frame.Seed, frame.Forward);
+            distance / radius * (frame.Forward.x < 0 ? -1 : 1), frame.DetailScale, Seed + frame.Seed, frame.Forward, ground: frame.Position.y);
         if (!Paint(surface, pose, Pigment.Rock, radius + 1f)) return;
         if (Config.shadows_active) Shade.Shadow(frame.Position, radius, radius * .56f);
         Paint(InkPatterns.Wake, new(foot, -frame.Forward, frame.Side, frame.Age, 0, radius, pose.Seed),
@@ -65,7 +65,7 @@ internal sealed partial class WorldSpellBrush : IInkTarget
                 continue;
             }
             InkPose pose = echo.Pose;
-            Paint(echo.Pattern, new(pose.At, pose.X, pose.Y, pose.Time + age, age / echo.Duration, pose.Scale, pose.Seed, pose.Extrusion),
+            Paint(echo.Pattern, new(pose.At, pose.X, pose.Y, pose.Time + age, age / echo.Duration, pose.Scale, pose.Seed, pose.Extrusion, ground: pose.Ground),
                 echo.Color, echo.Margin);
             i++;
         }
@@ -85,7 +85,9 @@ internal sealed partial class WorldSpellBrush : IInkTarget
     {
         if (Cast.Ended) return;
         Vector2 corner = new(worldArea.xMin, worldArea.yMax);
+        canvas.Bind(WorldPlane.Upright(lines.Ground));
         foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? RearSurface : canvas, corner, Density);
+        canvas.Publish();
         behind?.Surface.Publish();
     }
 }

@@ -47,6 +47,8 @@ internal sealed class GroundImpactDrawing : EffectInstance
 
     private readonly PixelWorldCanvas ground, air;
     private readonly Vector2 groundOrigin, airOrigin;
+    /// <summary>飞屑相对触点运动，深度按各自的落脚处计算。</summary>
+    private readonly float contactY;
     private readonly GroundImpactMarks marks;
     private readonly int seed;
     private readonly double began;
@@ -85,6 +87,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
         this.marks = marks;
         this.seed = seed;
         Vector2 centre = contact.Point;
+        contactY = centre.y;
         Vector2 forward = contact.DirectionOr(Vector2.right).normalized;
         began = World.world.getCurWorldTime();
         span = Max(half.x, half.y);
@@ -263,6 +266,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
         float peak = (clod ? Lerp(.38f, 1.04f, noise) : Lerp(.14f, .64f, noise)) *
                      Lerp(.67f, 1f, InverseLerp(.75f, 3f, span));
         float height = peak * (4f * jump * (1f - jump) + (clod ? .62f * bounce * (1f - bounce) : 0f));
+        air.Bind(WorldPlane.Upright(contactY + foot.y));
         Vector2 point = Lift(foot, height);
         if (clod)
             ground.Disc(Bed(foot), size * .68f, size * .29f, ray.Material.Dark, fade * Lerp(.48f, .17f, height));
@@ -295,6 +299,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
         if (phase is < 0f or >= 1f) return;
         Vector2 foot = ray.Edge * (ray.Limit * Lerp(.24f, .95f, PixelMotion.EaseOut(phase)));
         float height = Lerp(.09f, .40f, noise) * 4f * phase * (1f - phase);
+        air.Bind(WorldPlane.Upright(contactY + foot.y));
         Vector2 end = Lift(foot, height);
         Vector2 start = end - Plane(ray.Edge.normalized * Lerp(.13f, .034f, phase) + Vector2.up * .04f);
         float fade = 1f - phase;

@@ -3,6 +3,10 @@ var projection=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.World
 var project=(Func<Vector3,Vector3>)projection.GetMethod("Project",F).CreateDelegate(typeof(Func<Vector3,Vector3>));
 var standing=(Func<float,float,float>)projection.GetMethod("Standing",F).CreateDelegate(typeof(Func<float,float,float>));
 var compare=(Comparison<(float,long,int,int)>)projection.GetMethod("Compare",F).CreateDelegate(typeof(Comparison<(float,long,int,int)>));
+// 斜线两端的落脚信息必须与单点投影一致，不能被工作线程次序改变。
+var planeType=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.WorldEffects.WorldPlane",true);
+var along=planeType.GetMethod("Along",F);
+var point=planeType.GetMethod("Point",F);
 const int n=65536;
 (float,long,int,int) Key(int i){
  var p=new Vector3(i%101,(i%53)*.125f,(i%37)*.03125f);
@@ -19,10 +23,19 @@ foreach(int width in new[]{1,4,8}){
  await Task.Run(()=>Parallel.For(0,n,new ParallelOptions{MaxDegreeOfParallelism=width},i=>{
   threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
   keys[n-i-1]=Key(i);
+  if((i&15)==0){
+   var left=new Vector3(i%43,i%37,.5f);var right=left+new Vector3(2,-1,1.75f);
+   var plane=along.Invoke(null,new object[]{left,right,1f});
+   foreach(var v in new[]{left,right}){
+    var expected=project(v);
+    var got=(Vector3)point.Invoke(plane,new object[]{(Vector2)expected});
+    if((got-expected).sqrMagnitude>.000001f)throw new Exception("斜线端点深度改变");
+   }
+  }
  }));
  Array.Sort(keys,compare);
  Check(keys.SequenceEqual(reference),"改换顺序后跳层");
  Check(width==1||threads.Count>1,"未实际并行");
  checks.Add(new{width,workers=threads.Count});
 }
-return new{n,checks};
+return new{n,segments=n/16,checks};

@@ -58,6 +58,8 @@ internal sealed class FirePillarDrawing(Transform root, int seed) : IDisposable
         sparks.SetWorldScale(scale / detail, heightScale / detail);
         air.Clear(FirePillarFlame.At(elapsed, detail));
         sparks.Clear();
+        air.Bind(WorldPlane.Upright(point.y + .02f));
+        sparks.Bind(WorldPlane.Upright(point.y - .02f));
         Embers(elapsed, scale);
         air.Publish();
         sparks.Publish();

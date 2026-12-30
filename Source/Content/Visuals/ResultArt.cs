@@ -130,7 +130,7 @@ internal sealed class ResultArt : BaseSystem, IWorldStateClearable
             if (!draw) continue;
             var span = at - from;
             if (span.sqrMagnitude > 144) span = default;
-            var pose = new InkPose(at + Vector2.up * .52f, span, Vector2.up, age, age / cue.Seconds, 1, (int)t.Owner);
+            var pose = new InkPose(at + Vector2.up * .52f, span, Vector2.up, age, age / cue.Seconds, 1, (int)t.Owner, ground: at.y);
             if (!batch.Crowded(at, 3) && batch.Add(layer, cue.Shape, pose, cue.Ink, 4, false) && cue.Detail != null)
                 batch.Add(layer, cue.Detail, pose, cue.Ink, 4, true);
         }

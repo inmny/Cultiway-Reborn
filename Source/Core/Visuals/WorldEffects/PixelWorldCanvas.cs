@@ -7,7 +7,11 @@ using UnityEngine;
 namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>本地坐标画稿的原点。只有显式挂载的画稿使用此变换，地图画布照常使用世界坐标。</summary>
-internal sealed class PixelWorldOrigin : MonoBehaviour { }
+internal sealed class PixelWorldOrigin : MonoBehaviour
+{
+    /// <summary>当前画布所属洞天。</summary>
+    internal long Space;
+}
 
 /// <summary>保留画师的像素坐标。形状和着色规则直接交给显卡。</summary>
 internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
@@ -33,7 +37,35 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly PixelWorldSharedLayers.Layer shared;
     private readonly PixelPreviewViewport preview;
     internal bool IsPreview => preview != null;
+    /// <summary>只为空间画布记录发生变化的落脚线，普通画布及演武不分配。</summary>
+    private readonly List<(int start, WorldPlane plane)> planes;
+    private readonly WorldEffectBatch scene;
+    private readonly Transform parent;
+    private readonly long space;
+    /// <summary>既有局部画布默认按放置支点立起，跨场地的大画布由各笔单独指定。</summary>
+    private readonly bool centered;
+    /// <summary>局部画布以支点两侧区分近景和背面。原版物件层从法术地面层往下保持贴地。</summary>
+    private readonly float side;
+    internal const int GroundOrder = -90;
     private readonly PixelWorldBatch independent;
+
+    /// <summary>后续笔画使用这条落脚线。连续换位只保留最后一次。</summary>
+    internal void Bind(WorldPlane plane)
+    {
+        if (planes == null) return;
+        if (planes.Count > 0 && planes[planes.Count - 1].start == strokes.Count) planes[planes.Count - 1] = (strokes.Count, plane);
+        else planes.Add((strokes.Count, plane));
+    }
+
+    /// <summary>当前画布按局部坐标裁剪，落笔时统一变换到地图坐标。</summary>
+    internal void SubmitWorld(PixelWorldBatch batch, Rect view, Vector2 offset)
+    {
+        batch.SpaceOffset = offset;
+        batch.Plane = centered ? WorldPlane.Upright(centre.y + side) : WorldPlane.Floor;
+        Submit(batch, new Rect(view.position - offset, view.size));
+        batch.Plane = default;
+        batch.SpaceOffset = default;
+    }
     private readonly Material nativeMaterial;
     private readonly List<Stroke> strokes = new();
     private readonly List<Vector2> points = new();
@@ -62,8 +94,9 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     /// <param name="height">画布高度，以像素计。</param>
     /// <param name="pixelsPerTile">一格世界对应的画布像素数。</param>
     /// <param name="material">独立画布用于取得昼夜色的材质。</param>
+    /// <param name="spatial">画笔是否提供空间落脚线。</param>
     internal PixelWorldCanvas(Transform parent, string name, string layer, int order,
-        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null)
+        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null, bool spatial = false)
     {
         this.width = width;
         this.height = height;
@@ -74,7 +107,17 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
             return;
         }
         if (PixelWorldBatch.SupportedShader() is not { } shader) return;
-        if (material == null) shared = PixelWorldSharedLayers.Join(this, parent, shader, layer, order);
+        bool rear = layer == RenderSortingLayerNames.Objects_4 && order > GroundOrder;
+        centered = !spatial && material == null && (layer == RenderSortingLayerNames.EffectsTop_5 || rear);
+        side = rear ? .02f : -.02f;
+        if (spatial || centered)
+        {
+            this.parent = parent;
+            space = parent.GetComponentInParent<PixelWorldOrigin>(true)?.Space ?? 0;
+            scene = new WorldEffectBatch();
+            planes = new();
+        }
+        else if (material == null) shared = PixelWorldSharedLayers.Join(this, parent, shader, layer, order);
         else
         {
             nativeMaterial = material;
@@ -118,6 +161,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         background = null;
         shadows?.Clear();
         strokes.Clear();
+        planes?.Clear();
         points.Clear();
         sandDensity = 0f;
         cut = default;
@@ -216,6 +260,12 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     internal void Publish()
     {
         visible = true;
+        if (scene != null)
+        {
+            if (background == null && strokes.Count == 0 && !(Figures?.Count > 0)) scene.Clear();
+            else scene.Paint(this, parent, space);
+            return;
+        }
         if (shared != null)
         {
             shared.Dirty = true;
@@ -236,6 +286,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     {
         if (!visible) return;
         visible = false;
+        scene?.Clear();
         if (shared != null) shared.Dirty = true;
         else independent?.Hide();
     }
@@ -254,7 +305,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
             foreach (var shadow in shadows) shadow.Submit(batch, view, origin - centre);
         if (Figures != null)
         {
-            static Vector3 Project(System.Numerics.Vector3 v) => new(v.X, v.Y + .83f * v.Z, 0);
+            Vector3 Project(System.Numerics.Vector3 v) => new(v.X, v.Y + .83f * v.Z, scene == null ? 0 : v.Y - .83f * v.Z);
             foreach (var image in Figures)
             {
                 var tint = image.Tint;
@@ -264,12 +315,20 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
             }
         }
         if (background != null)
-            batch.Image(background, origin, Vector3.right * (mirror ? -span.x : span.x), Vector3.up * span.y,
-                Color.white, false);
+        {
+            // 整幅底纹也可能是立起的火柱或法体，不能把它压回零深度。
+            WorldPlane plane = planes is { Count: > 0 } && planes[0].start == 0 ? planes[0].plane : batch.Plane;
+            Vector3 center = plane.Point(origin);
+            Vector3 up = plane.Point(origin + Vector2.up * span.y) - center;
+            batch.Image(background, center, Vector3.right * (mirror ? -span.x : span.x), up, Color.white, false);
+        }
         batch.SetSandTint(sandAxis, sandOrigin, sandDensity);
         batch.SetCut(cut, wallOrigin, walls, cutData, wallOffset);
+        int planeIndex = 0;
         for (int index = 0; index < strokes.Count; index++)
         {
+            if (planes != null && planeIndex < planes.Count && planes[planeIndex].start == index)
+                batch.Plane = planes[planeIndex++].plane;
             if (index == cutThrough) batch.SetCut(default, default, null, cutData);
             Stroke stroke = strokes[index];
             Vector4 shape = stroke.Shape;

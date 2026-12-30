@@ -38,10 +38,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     private SpatialNativeMeshView view;
     /// <summary>本帧经过原版镜头裁剪的同材质批次。</summary>
     private readonly List<SpatialVisualMeshInstance> nativeBatch = new();
-    /// <summary>已经按深度排好的像素薄片，直接进入共用着色器。</summary>
-    private readonly List<SpatialVisualMeshInstance> images = new();
-    /// <summary>借用人物前层，像素薄片全部退场时归还。</summary>
-    private PixelWorldSharedLayers.Layer imageLayer;
     /// <summary>已提供实物归属和空间轴的投影画片。</summary>
     private readonly WorldEffectBatch scene = new();
     /// <summary>空间模型在原版视图里的垂足，和法术使用同一个地面批次。</summary>
@@ -107,7 +103,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         }
         shade?.PublishShadows();
         nativeBatch.Clear();
-        images.Clear();
         Shader shader = drawNative ? PixelWorldBatch.SupportedShader() : null;
         var worlds = ModClass.I.SubWorldManager;
         long focus = worlds?.FocusedInstanceId ?? 0;
@@ -118,28 +113,19 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             if (!drawNative || !instance.DrawNative || !IsNativeVisible(instance)) continue;
             if (shader != null && instance.Model.Image != null)
             {
-                if (instance.DepthOwner is not { } owner) images.Add(instance);
-                else
-                {
-                    long space = worlds?.TryGetVisitor(owner, out long room, out _) == true ? room : 0;
-                    if (space == focus) scene.Append(instance);
-                }
+                long space = instance.DepthOwner is long owner &&
+                    worlds?.TryGetVisitor(owner, out long room, out _) == true ? room : 0;
+                if (space == focus) scene.Append(instance);
             }
             else nativeBatch.Add(instance);
         }
+        if (nativeBatch.Count > 0)
+        {
+            view ??= SpatialNativeMeshView.Create(root);
+            view.DrawBatch(nativeBatch);
+            scene.Geometry = view;
+        }
         scene.Publish();
-        images.Sort(static (left, right) => NativeDepth(left).CompareTo(NativeDepth(right)));
-        PixelWorldSharedLayers.SetImages(ref imageLayer,
-            images.Count == 0 ? null : PixelWorldCast.WorldEffectRoot(World.world), shader, images);
-        if (nativeBatch.Count > 0 && view == null) view = SpatialNativeMeshView.Create(root);
-        if (view != null) view.DrawBatch(nativeBatch);
-    }
-
-    /// <summary>和原来的原版空间画面使用相同的前后顺序。</summary>
-    private static float NativeDepth(in SpatialVisualMeshInstance pose)
-    {
-        Vector3 center = pose.TransformPoint(pose.Model.Bounds.center);
-        return center.z - center.y - pose.NativeGround;
     }
 
     /// <summary>单帧真实武器与纸符不会被当作整张法术动画处理。</summary>
@@ -254,11 +240,9 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     void IWorldStateClearable.ClearWorldState()
     {
         Meshes.Clear();
-        images.Clear();
         scene.Clear();
         shade?.Dispose();
         shade = null;
-        PixelWorldSharedLayers.SetImages(ref imageLayer, null, null, images);
         SpatialSpriteMesh.Clear();
         SpatialCombatFeedback.Clear();
         SpatialVisualEffects.ClearWorldState();

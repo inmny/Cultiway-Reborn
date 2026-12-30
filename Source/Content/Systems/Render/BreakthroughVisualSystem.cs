@@ -3,6 +3,7 @@ using Cultiway.Core.Libraries;
 using Cultiway.Abstract;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Progression;
 using Friflo.Engine.ECS;
@@ -16,7 +17,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
 {
     /// <summary>落印贴地，冠印与星火不再把脚下印记带到人物前方。</summary>
     private readonly MapSpriteEffects ground = new(1, ground: true);
-    private readonly MapSpriteEffects drawing = new(-2);
+    private readonly WorldEffectBatch drawing = new();
 
     /// <summary>当前镜头分成八列六行，每小区最多一个短印，不为后台人物保留画稿。</summary>
     private const int Columns = 8, Rows = 6;
@@ -30,7 +31,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
         internal long Owner;
         internal int Priority;
         internal Vector2 Foot;
-        internal float Scale, Phase;
+        internal float Scale, Phase, Rise;
         internal CultivationBreakthroughCue Cue;
         internal BaseCultisysAsset System;
     }
@@ -64,7 +65,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
         Vector2 offset = draw && focus != 0 ? worlds.EffectOrigin(focus).position : default;
         System.Array.Clear(marks, 0, marks.Length);
         ground.Begin();
-        drawing.Begin();
+        drawing.Begin(PixelWorldCast.WorldEffectRoot(World.world), focus);
         Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
             Actor actor = binder.Actor;
@@ -118,7 +119,8 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
                 mark = new Mark
                 {
                     Owner = actor.id, Priority = priority, System = system, Phase = progress,
-                    Cue = cue, Foot = foot, Scale = Mathf.Max(.08f, actor.actor_scale)
+                    Cue = cue, Foot = foot, Rise = room == null ? actor.cur_transform_position.z : local.z,
+                    Scale = Mathf.Max(.08f, actor.actor_scale)
                 };
             }
         });
@@ -128,7 +130,7 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBrea
             ref var mark = ref marks[i];
             previous[i] = mark.Owner;
             if (mark.System != null)
-                BreakthroughDrawing.Draw(ground, drawing, mark.Foot, mark.Scale, mark.System, mark.Cue, mark.Phase);
+                BreakthroughDrawing.Draw(ground, drawing, mark.Foot, mark.Scale, mark.System, mark.Cue, mark.Phase, mark.Owner, mark.Rise);
         }
         ground.Publish();
         drawing.Publish();

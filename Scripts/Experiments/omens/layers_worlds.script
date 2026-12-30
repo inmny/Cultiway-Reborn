@@ -30,6 +30,10 @@ Check(delta[0]>0&&delta[1]==0,"本地时间未隔离");
 var ids=rooms.Select(w=>(long)Read(w,"InstanceId")).Concat(new[]{0L}).ToArray();
 var groups=ids.Select(_=>Activator.CreateInstance(batchType,true)).ToArray();
 var blade=T("Visuals.PixelFx.FormationInk").GetField("Blade",F).GetValue(null);
+int Shapes(){
+ var pass=camera.GetComponent<Cultiway.Core.Visuals.Forms.FormNativeScenePass>();
+ return (int)Read(Read(pass,"effects"),"Count");
+}
 var results=new List<object>();
 try{
  foreach(int i in new[]{2,0,1,0,2}){
@@ -55,7 +59,26 @@ try{
   FrameAt(center,5);
   var owners=Owners().Where(v=>v<=-1000).ToArray();
   Check(owners.SequenceEqual(new[]{-1000L-i}),"串界或漏画 "+space+" "+string.Join(",",owners));
-  results.Add(new{space,owners});
+  // 三组不同笔数的正式法术画布放在同一处。用差值排除人物常驻画稿。
+  int baseline=Shapes();
+  var brushes=new List<object>();
+  int count;
+  try{
+   for(int k=0;k<3;k++){
+    var origin=k==2?World.world.transform:(Transform)Call(manager,"EffectOrigin",ids[k]);
+    var local=center-origin.position;local.z=.5f;
+    var brush=Activator.CreateInstance(T("Combat.SkillV4.WorldSpellBrush"),F,null,
+     new object[]{origin,new Rect(local.x-6,local.y-6,12,12)},null);
+    brushes.Add(brush);
+    for(int j=0;j<=k;j++)Call(brush,"Disc",local+Vector3.right*j,new Vector2(.25f,.28f),"#76cbfd",.65f);
+    Call(Read(brush,"canvas"),"Publish");
+   }
+   Owners();
+   count=Shapes()-baseline;
+   Check(count==i+1,"画布串界 "+space+" "+count);
+  }finally{foreach(var item in brushes)((IDisposable)item).Dispose();}
+  Owners();Check(Shapes()==baseline,"释放后有残笔");
+  results.Add(new{space,owners,count});
  }
  var folder=await Save();await Load(folder);
  Check(groups.All(g=>!(bool)Read(g,"published")),"读档后携带旧画片");

@@ -92,7 +92,7 @@ internal readonly struct SpatialVisualMeshInstance
     internal readonly string EffectId;
     /// <summary>原版战斗像素投影使用的姿态修饰。</summary>
     internal readonly SpatialPixelBody? NativePixelBody;
-    /// <summary>声明要与世界物件比较深度的画片归属。空值保留普通上景。</summary>
+    /// <summary>人物归属用于区分洞天和同位笔顺。无主的战斗画片属于主图。</summary>
     internal readonly long? DepthOwner;
 
     /// <summary>从原有执行状态生成一个只读显示快照。</summary>

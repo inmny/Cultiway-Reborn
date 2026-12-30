@@ -46,6 +46,10 @@ public class ArtifactWorldRenderSystem
             "emission",
             1,
             LibraryMaterials.instance.mat_world_object_lit);
+        // 复用实例初次启用时登记整组身体、亮边和影子。相机接手期间不重复绘制。
+        prefab.sprite_renderer.gameObject.AddComponent<Core.Visuals.Forms.FormNativeRegistration>();
+        prefab.shadow_renderer.gameObject.AddComponent<Core.Visuals.Forms.FormNativeRegistration>();
+        prefab.emission_renderer.gameObject.AddComponent<Core.Visuals.Forms.FormNativeRegistration>();
         prefab.anim_renderer = prefab.gameObject.AddComponent<AnimRenderer>();
         prefab.anim_renderer.bind = prefab.sprite_renderer;
         prefab.anim_renderer.defaultMaterial = prefab.sprite_renderer.sharedMaterial;

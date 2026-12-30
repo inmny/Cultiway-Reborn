@@ -1,0 +1,47 @@
+// 由同一法宝的原精灵挤出实心模型。在不改变屏幕轨迹的同时，先从墙后再从墙前绕过。
+await Load(@"__SAMPLE__");
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(@"__SAMPLE__","view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+var aim=at+new Vector2(1,.9f);
+var owner=map.units.get(view[2]).GetExtend();
+var item=Sword(owner);
+var image=(Sprite)T("Artifacts.ArtifactAppearanceRenderer").GetMethod("GetWorldSprite",F).Invoke(null,new object[]{item});
+Type Visual(string name)=>typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals."+name,true);
+var mesh=Visual("SpatialSpriteMesh").GetMethod("Get",F).Invoke(null,new object[]{image});
+var bounds=(Bounds)Read(mesh,"Bounds");
+var scale=1.35f/Mathf.Max(bounds.size.x,bounds.size.y);
+var ctor=Visual("SpatialVisualMeshInstance").GetConstructors(F).Single();
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var combat=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.Single(s=>s.GetType()==T("Combat.CombatSpatialVisualSystem"));
+var list=(IList)T("Visuals.Status.RenderStatusAnimationSystem").GetField("Meshes",F).GetValue(null);
+var dir=System.IO.Path.Combine(outRoot,"mesh-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,3.3f);}
+try{
+ foreach(var panel in panels)panel.enabled=false;
+ Camera.onPreCull+=Focus;
+ FrameAt(aim,3.3f);await Frames(10);
+ for(int i=0;i<120;i++){
+  float phase=i*Mathf.PI/60;
+  float y=.48f*Mathf.Sin(phase);
+  var pos=new Vector3(at.x+2+1.83f*Mathf.Cos(phase),at.y+y,.58f-y);
+  var turn=Quaternion.AngleAxis(90,Vector3.right)*Quaternion.AngleAxis(24,Vector3.forward);
+  var values=ctor.GetParameters().Select(x=>x.DefaultValue).ToArray();
+  values[0]=mesh;values[1]=pos-turn*(bounds.center*scale);values[2]=turn;values[3]=Vector3.one*scale;
+  values[4]=Color.white;values[5]=true;
+  await Frames();FrameAt(aim,3.3f);
+  int n=list.Count;
+  list.Add(ctor.Invoke(values));
+  try{Call(combat,"OnUpdateGroup");}finally{list.RemoveAt(n);}
+  Owners();
+  Check(Read(Read(combat,"scene"),"Geometry")!=null,"实物模型未入镜");
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D4")+".png"));
+ }
+ Call(combat,"OnUpdateGroup");Owners();
+ Check(Read(Read(combat,"scene"),"Geometry")==null,"模型退场未清理");
+}finally{
+ Camera.onPreCull-=Focus;
+ foreach(var panel in panels)if(panel)panel.enabled=true;
+ Config.ui_main_hidden=false;
+}
+return new{dir,frames=120,vertices=((Array)Read(mesh,"Vertices")).Length};

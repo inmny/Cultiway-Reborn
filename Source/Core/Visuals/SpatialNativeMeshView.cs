@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Const;
+using UnityEngine.Rendering;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals;
@@ -26,10 +26,10 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
     private readonly List<Vector4> surfaceCoordinates = new();
     /// <summary>表面朝向、光照与世界尺寸，不依赖相机贴图动画。</summary>
     private readonly List<Vector4> surfaceLighting = new();
-    /// <summary>当前批次的部件深度，复用存储避免按三角形排序。</summary>
-    private readonly List<(int instance, float depth)> order = new();
-    /// <summary>半透明水体内部也按前后绘制，避免浪底盖住浪唇和泡沫。</summary>
-    private readonly List<(int triangle, float depth)> waterFaces = new();
+    /// <summary>原模型表面、透明合成和亮边共享一份材质。</summary>
+    private Material material;
+    /// <summary>本相机需要覆盖的实际顶点范围。</summary>
+    internal Bounds Bounds => mesh.bounds;
     /// <summary>提供稳定明暗的世界光方向。</summary>
     private static readonly Vector3 Light = new Vector3(-0.5f, -0.4f, 0.8f).normalized;
 
@@ -37,38 +37,37 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
     /// <param name="parent">当前世界的显示根节点。</param>
     internal static SpatialNativeMeshView Create(Transform parent)
     {
-        GameObject root = new("spatial_mesh", typeof(MeshFilter), typeof(MeshRenderer));
+        GameObject root = new("spatial_mesh");
         root.transform.SetParent(parent, false);
         SpatialNativeMeshView view = root.AddComponent<SpatialNativeMeshView>();
         view.mesh = new Mesh { name = "Cultiway_SpatialProjection", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         view.mesh.MarkDynamic();
-        root.GetComponent<MeshFilter>().sharedMesh = view.mesh;
-        MeshRenderer renderer = root.GetComponent<MeshRenderer>();
-        renderer.sharedMaterials = new[]{WorldVisualResources.TransparentSpriteMaterial,WorldVisualResources.SurfaceMaterial,WorldVisualResources.AdditiveEnergyMaterial};
-        renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-        renderer.sortingOrder = SortingOrder;
-        Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(renderer);
+        view.material = new Material(WorldVisualResources.LoadShader("Assets/Cultiway/Shaders/SpatialDepth.shader"))
+            { name = "空间模型·共同深度", hideFlags = HideFlags.DontSave };
         return view;
     }
 
-    /// <summary>把当前可见的空间部件合为一次绘制，主体与粒子共用深度顺序。</summary>
-    /// <param name="instances">已经完成原版镜头裁剪的本帧快照。</param>
+    /// <summary>在实色、透明和发光三个阶段向当前镜头提交对应表面。</summary>
+    internal void Submit(CommandBuffer commands, Matrix4x4 matrix, int pass)
+    {
+        if (pass == 2)
+        {
+            if (energyTriangles.Count > 0) commands.DrawMesh(mesh, matrix, material, 2, pass);
+            return;
+        }
+        if (triangles.Count > 0) commands.DrawMesh(mesh, matrix, material, 0, pass);
+        if (surfaceTriangles.Count > 0) commands.DrawMesh(mesh, matrix, material, 1, pass);
+    }
+
+    /// <summary>保留实际顶点的远近。交叉的浪面与器身无需再按整件或三角中心排序。</summary>
     internal void DrawBatch(IReadOnlyList<SpatialVisualMeshInstance> instances)
     {
         vertices.Clear(); colors.Clear(); triangles.Clear(); energyTriangles.Clear(); surfaceTriangles.Clear();
-        surfaceCoordinates.Clear();surfaceLighting.Clear();order.Clear();
-        WorldVisualResources.SurfaceMaterial.SetFloat("_WorldTime",(float)World.world.getCurWorldTime());
-        // 按完整部件排序，模型内部共享顶点；能量环、流带与薄层不逐三角形分配和排序。
-        for (int n = 0; n < instances.Count; n++)
+        surfaceCoordinates.Clear(); surfaceLighting.Clear();
+        material.SetFloat("_WorldTime", (float)World.world.getCurWorldTime());
+        for (int index = 0; index < instances.Count; index++)
         {
-            SpatialVisualMeshInstance instance = instances[n];
-            Vector3 center = instance.ProjectNative(instance.TransformPoint(instance.NativeModel.Bounds.center));
-            order.Add((n, center.z - center.y - instance.NativeGround));
-        }
-        order.Sort((left,right)=>left.depth.CompareTo(right.depth));
-        foreach(var draw in order)
-        {
-            SpatialVisualMeshInstance instance=instances[draw.instance];
+            var instance = instances[index];
             SpatialVisualMesh model=instance.NativeModel;
             int offset=vertices.Count;
             Matrix4x4 transform=Matrix4x4.TRS(instance.Position,instance.Rotation,instance.Scale);
@@ -83,9 +82,9 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
             for(int i=0;i<model.Vertices.Length;i++)
             {
                 Vector3 point=instance.ProjectNative(transform.MultiplyPoint3x4(model.Vertices[i]));
-                Vector2 projected = new(point.x, point.y + point.z - instance.NativeGround);
+                Vector3 projected = WorldProjection.Project(point - Vector3.forward * instance.NativeGround);
                 if (pixelLight.HasValue)
-                    projected = new Vector2(Mathf.Round(projected.x * 16f) / 16f, Mathf.Round(projected.y * 16f) / 16f);
+                    projected = new Vector3(Mathf.Round(projected.x * 16f) / 16f, Mathf.Round(projected.y * 16f) / 16f, projected.z);
                 vertices.Add(projected);
                 float shade=instance.Emissive?1f:.62f+Mathf.Max(0f,Vector3.Dot(model.Normals[i],localLight))*.38f;
                 Color color=(Color)model.VertexColors[i]*instance.Tint;
@@ -111,20 +110,7 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
                 else{surfaceCoordinates.Add(Vector4.zero);surfaceLighting.Add(Vector4.zero);}
             }
             var indices=instance.Surface!=SpatialSurface.None?surfaceTriangles:instance.Emissive&&instance.Additive?energyTriangles:triangles;
-            if (instance.Surface == SpatialSurface.Water)
-            {
-                waterFaces.Clear();
-                Vector3 depthAxis = Vector3.Scale(localView, instance.Scale);
-                for (int i = 0; i < model.Triangles.Length; i += 3)
-                {
-                    Vector3 center = model.Vertices[model.Triangles[i]] + model.Vertices[model.Triangles[i + 1]] + model.Vertices[model.Triangles[i + 2]];
-                    waterFaces.Add((i, Vector3.Dot(center, depthAxis)));
-                }
-                waterFaces.Sort(static (a,b) => a.depth == b.depth ? a.triangle.CompareTo(b.triangle) : a.depth.CompareTo(b.depth));
-                foreach (var face in waterFaces)
-                    for (int corner = 0; corner < 3; corner++) indices.Add(offset + model.Triangles[face.triangle + corner]);
-            }
-            else for(int i=0;i<model.Triangles.Length;i++)indices.Add(offset+model.Triangles[i]);
+            for (int i = 0; i < model.Triangles.Length; i++) indices.Add(offset + model.Triangles[i]);
         }
         mesh.Clear(); mesh.SetVertices(vertices); mesh.SetColors(colors);
         mesh.SetUVs(0,surfaceCoordinates);mesh.SetUVs(1,surfaceLighting);mesh.subMeshCount=3;
@@ -136,5 +122,6 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
     private void OnDestroy()
     {
         if (mesh != null) Destroy(mesh);
+        if (material != null) Destroy(material);
     }
 }

@@ -1,0 +1,44 @@
+// 同一火柱在不同落点起落，核对只有底纹的画布和近侧火星同时入镜，关闭后都能撤下。
+await Load(@"__SAMPLE__");
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(@"__SAMPLE__","view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+var root=(Transform)T("Visuals.PixelFx.PixelWorldCast").GetMethod("WorldEffectRoot",F).Invoke(null,new object[]{map});
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"pillar-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var result=new List<int>();
+void Focus(Camera cam){if(cam==camera)FrameAt(at+Vector2.up*1.55f,3.4f);}
+int Shapes(){
+ Owners();
+ var pass=camera.GetComponent<Cultiway.Core.Visuals.Forms.FormNativeScenePass>();
+ return (int)Read(Read(pass,"effects"),"Count");
+}
+try{
+ Camera.onPreCull+=Focus;
+ foreach(var panel in panels)panel.enabled=false;
+ await Frames(8);Focus(camera);int prior=Shapes();
+ for(int n=0;n<2;n++){
+  var body=Activator.CreateInstance(T("Combat.BasicSpells.FirePillarDrawing"),F,null,new object[]{root,123},null);
+  try{
+   var point=at+new Vector2(2,n==0?.4f:-.4f);
+   for(int i=0;i<32;i++){
+    float time=(i-7)*.035f;
+    if(i<7)Call(body,"Prepare",point,1f,i/7f);
+    else Call(body,"Draw",point,1f,1f,time);
+    await Frames();Focus(camera);
+    if(i==11){
+     int count=Shapes()-prior;
+     Check(count>1&&(bool)Read(Read(Read(body,"air"),"scene"),"published"),"火柱主体未提交");
+     result.Add(count);
+    }
+    RecordFrame(System.IO.Path.Combine(dir,(n*32+i).ToString("D4")+".png"));
+   }
+  }finally{((IDisposable)body).Dispose();}
+  Check(Shapes()==prior,"火柱退场残留");
+ }
+}finally{
+ Camera.onPreCull-=Focus;
+ foreach(var panel in panels)if(panel)panel.enabled=true;
+ Config.ui_main_hidden=false;
+}
+return new{dir,frames=64,result};

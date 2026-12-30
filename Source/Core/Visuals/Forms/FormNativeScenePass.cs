@@ -180,7 +180,9 @@ public sealed class FormNativeScenePass : MonoBehaviour
             }
 
             if (layer != ObjectsLayer || renderer is not SpriteRenderer sprite || sprite.sprite == null) continue;
-            bool stamp = original.shader.name.StartsWith("WorldBox/Building", System.StringComparison.Ordinal);
+            bool stamp = original.shader.name.StartsWith("WorldBox/Building", System.StringComparison.Ordinal) ||
+                original.shader.name != "Sprites/Default" && (original == LibraryMaterials.instance.mat_world_object ||
+                    original == LibraryMaterials.instance.mat_world_object_lit);
             if (!stamp && original.shader.name != "Sprites/Default") continue;
             renderer.forceRenderingOff = true;
             hidden.Add(renderer);
@@ -238,9 +240,9 @@ public sealed class FormNativeScenePass : MonoBehaviour
             if (!entry.Stamp.HasValue)
                 DrawObject(entry, 1);
         atlas.Draw(commands, generation.NativeStamp(), 0, 1);
-        // 先以原版物件和实色形体的深度遮住画片，再合成透明表面，最后处理提示。
+        // 先写所有实心部分，再按每个像素的深度共同合成透明部分。
         effects.Draw(commands, source.DepthScale, source.DepthBias);
-        if (hasTransparentForm || transparent.Count != 0)
+        if (effects.Count > 0 || hasTransparentForm || transparent.Count != 0)
         {
             FormTransparency.Begin(commands, camera.pixelWidth, camera.pixelHeight, BuiltinRenderTextureType.CameraTarget);
             for (int i = 0; i < transparent.Count;)
@@ -259,10 +261,12 @@ public sealed class FormNativeScenePass : MonoBehaviour
                 }
             }
 
+            effects.Transmit(commands);
             batch.Draw(commands, 3, source.DepthScale, source.DepthBias);
             FormTransparency.Resolve(commands, generation.Transparency(), BuiltinRenderTextureType.CameraTarget,
                 BuiltinRenderTextureType.CameraTarget, camera.pixelRect);
         }
+        effects.Blend(commands);
         overlays.Sort(CompareOverlay);
         if (overlays.Count > 0) commands.ClearRenderTarget(true, false, Color.clear);
         foreach (Entry entry in overlays) commands.DrawRenderer(entry.Renderer, entry.Material, entry.Submesh, 0);

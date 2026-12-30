@@ -50,6 +50,13 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     private float density;
     private Vector4 sandAxis, sandGrid;
     private int cutIndex;
+    /// <summary>当前画布上各点的落脚线及本次取景的深度范围。</summary>
+    internal WorldPlane Plane;
+    /// <summary>本地画布与地图之间的偏移，在裁剪完毕后只加一次。</summary>
+    internal Vector2 SpaceOffset;
+    internal float Near, Far;
+    internal int Shapes => shapes.Count;
+    internal bool HasGlow { get; private set; }
 
     /// <summary>返回当前显卡支持的法术着色器。</summary>
     internal static Shader SupportedShader()
@@ -87,7 +94,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>使用统一的深度变换画入当前场景。</summary>
     /// <param name="commands">相机命令。</param>
     /// <param name="matrix">由相机给出的深度变换。</param>
-    internal void DrawAt(CommandBuffer commands, Matrix4x4 matrix) => commands.DrawMesh(mesh, matrix, material, 0, 0);
+    internal void DrawAt(CommandBuffer commands, Matrix4x4 matrix, int pass) => commands.DrawMesh(mesh, matrix, material, 0, pass);
 
     /// <summary>有独立排序深度的画层沿用原版物件支点与昼夜色。</summary>
     internal void Place(Vector3 position, Color tint)
@@ -110,6 +117,10 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>一帧开始时清空资料，随后可依次提交多张不同位置的像素格。</summary>
     internal void Begin()
     {
+        Near = float.PositiveInfinity;
+        Far = float.NegativeInfinity;
+        HasGlow = false;
+        Plane = default;
         vertices.Clear();
         samples.Clear();
         triangles.Clear();
@@ -203,7 +214,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         if (min.x >= max.x || min.y >= max.y) return false;
         Vector2 low = origin + Vector2.Scale(min, worldStep);
         Vector2 high = origin + Vector2.Scale(max, worldStep);
-        Quad(low, new Vector3(high.x, low.y), high, new Vector3(low.x, high.y), min, max);
+        Quad(Plane.Point(low), Plane.Point(new Vector2(high.x, low.y)), Plane.Point(high),
+            Plane.Point(new Vector2(low.x, high.y)), min, max);
         detail.w = cutIndex * 32 + (int)kind;
         shapes.Add(new Shape(anchor, state, paint, detail));
         return true;
@@ -224,6 +236,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>添加一张可旋转的像素素材，与所有程序化形状共用同一份网格。</summary>
     internal void Image(PixelImage image, Vector3 center, Vector3 right, Vector3 up, Color tint, bool additive)
     {
+        HasGlow |= additive;
         if (!imageOffsets.TryGetValue(image, out int start))
         {
             start = imagePixels.Count;
@@ -241,6 +254,16 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>四个顶点共用一份形状数据，局部坐标保留原始像素尺寸。</summary>
     private void Quad(Vector3 bottomLeft, Vector3 bottomRight, Vector3 topRight, Vector3 topLeft, Vector2 min, Vector2 max)
     {
+        if (Plane.Active)
+        {
+            Vector3 delta = new(SpaceOffset.x, SpaceOffset.y, SpaceOffset.y);
+            bottomLeft += delta;
+            bottomRight += delta;
+            topLeft += delta;
+            topRight += delta;
+            Near = Mathf.Min(Near, Mathf.Min(Mathf.Min(bottomLeft.z, bottomRight.z), Mathf.Min(topLeft.z, topRight.z)));
+            Far = Mathf.Max(Far, Mathf.Max(Mathf.Max(bottomLeft.z, bottomRight.z), Mathf.Max(topLeft.z, topRight.z)));
+        }
         int first = vertices.Count;
         vertices.Add(bottomLeft);
         vertices.Add(bottomRight);

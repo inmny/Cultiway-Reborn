@@ -20,7 +20,9 @@ namespace Cultiway.Content.Systems.Render;
 internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder>, IWorldStateClearable
 {
     /// <summary>法印贴脚、灵根星点绕身、境界标记在头顶。</summary>
-    private readonly MapSpriteEffects aura = new(-5), elements = new(-3), indicators = new(5);
+    private readonly MapSpriteEffects aura = new(-5, ground: true), indicators = new(5);
+    /// <summary>绕身灵根保留轨道与离地高度。</summary>
+    private readonly WorldEffectBatch elements = new();
 
     /// <summary>复用本帧逐个角色收集到的修炼体系，避免每个角色分配新列表。</summary>
     private readonly List<RealmMark> owned = new();
@@ -57,7 +59,6 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     protected override void OnUpdate()
     {
         aura.Begin();
-        elements.Begin();
         indicators.Begin();
         var manager = RealmVisualManager.Instance;
         var camera = World.world.camera;
@@ -67,6 +68,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             ? Mathf.CeilToInt(Mathf.Sqrt((float)occupied.Count / Presence.Limit)) : 1;
         detailScale = Mathf.Max(.56f, 1 / Mathf.Sqrt(subdivision));
         focus = space;
+        elements.Begin(PixelWorldCast.WorldEffectRoot(World.world), space);
         occupied.Clear();
         detailedCells.Clear();
         showBreakthrough = BreakthroughVisualManager.Instance.Enabled;
@@ -95,7 +97,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
                         var body = room.Combat?.ReadBody(local);
                         var ride = body?.Ride ?? default;
                         if (ride.Companion == 0) LocalRides.Read(room, actor.id, out ride);
-                        DrawPerson(owner, at, ride.Companion > 0 ? ride.Clearance : 0, room.Clock.LocalTime, body);
+                        DrawPerson(owner, at - Vector2.up * foot.z, foot.z + (ride.Companion > 0 ? ride.Clearance : 0), room.Clock.LocalTime, body);
                     }
                 }
                 else if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
@@ -155,7 +157,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             entity.TryGetComponent(out CultivationBreakthroughState state) ? state.Cues : null;
         int rootDetail = 0;
         float spacing = Mathf.Max(.54f, height * .68f);
-        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body, detailScale);
+        bool natural = detailed && drawAura && presence.Submit(owner, owned, foot + Vector2.up * rise, height, time, cues, body, detailScale, rise);
         for (int i = 0; i < owned.Count; i++)
         {
             var mark = owned[i];
@@ -181,7 +183,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             rootDetail = Mathf.Max(rootDetail, mark.Definition.BaseParticleCount);
         }
         if (drawRoots && detailed && entity.TryGetComponent(out ElementRoot root))
-            DrawRoots(root, rootDetail, foot, height + rise, moment);
+            DrawRoots(root, rootDetail, foot, height, moment, rise, actor.id);
     }
 
     /// <summary>从炼气的断续气痕到化神的内外双印，气息很轻，交战时再压低亮度。</summary>
@@ -204,7 +206,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     }
 
     /// <summary>有正权重的灵根各留一枚形状。额外大小体现占比，避免给角色补出不存在的金灵根。</summary>
-    private void DrawRoots(in ElementRoot root, int count, Vector2 foot, float height, float time)
+    private void DrawRoots(in ElementRoot root, int count, Vector2 foot, float height, float time, float rise, long owner)
     {
         if (count == 0) return;
         float total = 0f;
@@ -215,7 +217,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             total += root[i];
             kinds++;
         }
-        Vector2 center = foot + Vector2.up * (height * .35f);
+        Vector3 center = new(foot.x, foot.y, rise + height * .35f);
         int lane = 0;
         for (int i = 0; i < ElementIndex.Count; i++)
         {
@@ -226,7 +228,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             float size = Mathf.Clamp(height, .75f, 2.1f) * (.13f + Mathf.Sqrt(weight) * .16f);
             Color color = CultivationInk.ElementColor(i);
             color.a = (.62f + .28f * Mathf.Sin(angle)) * Mathf.Lerp(.78f, 1f, Mathf.Clamp01(count / 9f));
-            elements.Stamp(CultivationInk.Element(i), center + CultivationInk.Orbit(angle, reach, .58f), size, color,
+            elements.Stamp(CultivationInk.Element(i), center + (Vector3)CultivationInk.Orbit(angle, reach, .58f), size, color, owner,
                 Mathf.Sin(angle) * 26f);
         }
     }

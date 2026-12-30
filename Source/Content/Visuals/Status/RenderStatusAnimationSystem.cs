@@ -186,7 +186,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
         else
             StatusMotion.DrawResult(drawing, form, center, width, height, age / cue.Settings.ResultDuration, tint);
         PixelFxMeshView.Append(drawing, null, Meshes, foot, cue.GroundActor,
-            resultId == null ? $"status:{form}" : $"status-result:{resultId}");
+            resultId == null ? $"status:{form}" : $"status-result:{resultId}", depthOwner: cue.ActorId);
     }
 
     /// <summary>换世界后舍弃旧画面和对原持有者的引用。</summary>

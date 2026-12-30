@@ -31,8 +31,10 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null)
 {
+    /// <summary>已经投影的画稿仍保留真实落脚点。</summary>
+    internal readonly float Ground = ground ?? at.y;
     /// <summary>投影中心或首端。</summary>
     internal readonly Vector2 At = at;
     /// <summary>横向半轴或首尾位移。</summary>
@@ -99,6 +101,8 @@ internal sealed class InkLines
     internal readonly List<Mark> Marks = new(64);
     /// <summary>零到一的纹理密度，主体和碰撞位置不随它改变。</summary>
     internal float Detail;
+    /// <summary>同组笔画的落脚位置。</summary>
+    internal float Ground;
 
     /// <summary>画椭圆，宽高为半径。</summary>
     internal void Spot(Vector2 at, float radius, string color, float alpha = 1f, bool rear = false, float flat = 1f)
@@ -221,6 +225,7 @@ internal sealed class SpellInkBatch
                 LastExtras += count;
             }
             LastMarks += count;
+            lines.Ground = samples[i].Pose.Ground;
             targets[i].Apply(lines);
         }
     }

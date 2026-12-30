@@ -60,6 +60,6 @@ internal sealed partial class WorldSpellBrush : ISpellDetailBrush
                 y = Vector2.up * Mathf.Min(2.5f, volume.Half.z * HeightProjection);
             if (x.sqrMagnitude + y.sqrMagnitude < .001f) return;
         }
-        Paint(skin.Texture, new(centrePoint, x, y, time, phase, size, seed), skin.Color, decoration: true);
+        Paint(skin.Texture, new(centrePoint, x, y, time, phase, size, seed, ground: volume.Centre.y), skin.Color, decoration: true);
     }
 }

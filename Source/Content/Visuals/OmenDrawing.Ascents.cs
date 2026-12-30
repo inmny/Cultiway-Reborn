@@ -78,9 +78,11 @@ internal static partial class OmenDrawing
             {
                 float u = Repeat(phase * 3 + .5f * k, 1);
                 var p = Vector2.Lerp(foot, center, u) + Vector2.right * ((k == 0 ? 1 : -1) * radius * .54f * Sin(u * PI));
+                sky.Elevate(p.y - foot.y);
                 sky.Stamp(Star, p, .42f, Fade(tip, bright * Sin(PI * u)));
             }
         }
+        sky.Elevate(center.y - foot.y);
         for (int layer = 0; layer < (map ? 1 : plan.Layers); layer++)
         {
             float amount = SmoothStep(0, 1, (phase - layer * .05f) * 4);
@@ -126,9 +128,12 @@ internal static partial class OmenDrawing
         }
         float width = scale * (.98f + .21f * plan.Layers + .09f * plan.Rays) * (.55f + .45f * lift);
         var crest = Crests[(int)plan.Crest];
+        sky.Elevate(center.y - foot.y + .09f);
         sky.Stamp(crest, center + Vector2.down * .09f, width * 1.12f, Fade(new Color(.13f,.12f,.24f), bright));
+        sky.Elevate(center.y - foot.y);
         sky.Stamp(crest, center, width, Fade(tip, bright));
         sky.Stamp(Star, center + Vector2.up * width * .58f, .6f * scale, Fade(Color.white, bright * wave));
+        sky.Elevate(0);
     }
 
     /// <summary>地面连线由两端真实编号决定。断桩、破墙或采尽时当场消失。</summary>
@@ -159,6 +164,7 @@ internal static partial class OmenDrawing
                     for (int k = 0; k < 13; k++)
                     {
                         float a = PI * k / 12;
+                        above.Elevate(Sin(a) * 2.22f);
                         above.Stamp(Facet, gate + new Vector2(Cos(a), Sin(a)*2.22f), .32f, Fade(ink,strength), a*Rad2Deg);
                     }
                 }
@@ -166,20 +172,26 @@ internal static partial class OmenDrawing
                 {
                     float t = Repeat(time*.7f + i/9f, 1);
                     var p = Vector2.Lerp(origin, end, t) + Vector2.up * (.21f + Sin(t*PI)*.5f);
+                    above.Elevate(.21f + Sin(t * PI) * .5f);
                     above.Stamp(Stream, p, .56f, Fade(i%3==0 ? Gold : ink, Sin(t*PI)*strength), 180);
                 }
             }
+            above.Elevate(0);
             foreach (var p in d.Parts)
             {
                 if (p.Gone || p.Building <= 0 || !land.Standing(p.Cell,p.Building,p.Asset)) continue;
                 Vector2 at = land.Center(p.Cell) + offset;
                 Arc(floor, at, .88f, .46f, time*1.9f, 5.6f, 10, .41f, Fade(ink,.82f*strength));
+                above.Elevate(.45f);
                 if (p.Worker > 0)
                     Arc(above, at+Vector2.up*.45f,.78f,.84f,0,6.28f*Clamp01((float)(now-p.Since)/1.1f),13,.35f,Gold);
+                above.Elevate(.72f);
                 if (plan.Duty == Service.Hatch && d.Used < plan.Uses)
                     above.Stamp(Pill, at+Vector2.up*.72f,.6f+.1f*Sin(time*8),Gold);
                 float lift = Repeat(time * .6f + p.Cell*.121f, 1);
+                above.Elevate(.35f + lift * 2.3f);
                 above.Stamp(Star, at + new Vector2(Sin(lift*6)*.47f, .35f + lift*2.3f), .38f, Fade(ink, Sin(PI*lift)*strength));
+                above.Elevate(0);
             }
         }
     }

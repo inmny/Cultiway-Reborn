@@ -31,8 +31,15 @@ internal static class WorldProjection
     }
 }
 
+/// <summary>弧线等复合笔画可落在平面或真实空间。</summary>
+internal interface IWorldStamp
+{
+    /// <summary>位置的第三项为离地高度。</summary>
+    void Stamp(PixelImage image, Vector3 center, float width, Color color, float degrees);
+}
+
 /// <summary>按来源复用的画片集合。发布后只读，世界清场时撤销。没有独立的自动绘制副本。</summary>
-internal sealed class WorldEffectBatch
+internal sealed class WorldEffectBatch : IWorldStamp
 {
     /// <summary>当前有内容的来源，只有主线程能发布。</summary>
     private static readonly List<WorldEffectBatch> sources = new();
@@ -44,6 +51,31 @@ internal sealed class WorldEffectBatch
     private long space;
     /// <summary>是否已经提交到场景。</summary>
     private bool published;
+    /// <summary>供手绘笔画复用。只在相机采样时转成共用网格。</summary>
+    private PixelWorldCanvas canvas;
+    /// <summary>与这些画片同场的模型，已由战斗镜头完成裁剪。</summary>
+    internal SpatialNativeMeshView Geometry;
+
+    /// <summary>把本界画布交给与贴图相同的深度和透明合成。</summary>
+    internal void Paint(PixelWorldCanvas surface, Transform parent, long worldId)
+    {
+        Begin(parent, worldId);
+        canvas = surface;
+        Publish();
+    }
+
+    /// <summary>无主世界笔画按来源的先后次序落笔。</summary>
+    public void Stamp(PixelImage image, Vector3 center, float width, Color color, float degrees = 0) =>
+        Stamp(image, center, width, color, 0L, degrees);
+
+    /// <summary>在给定的落脚位置竖起一幅画，宽度和旋转沿用原像素图。</summary>
+    internal void Stamp(PixelImage image, Vector3 center, float width, Color color, long owner, float degrees = 0)
+    {
+        if (image == null || width <= 0 || color.a <= 0) return;
+        Quaternion turn = Quaternion.AngleAxis(degrees, Vector3.down);
+        Image(image, center, turn * Vector3.right * width,
+            turn * Vector3.forward * (width * image.Height / image.Width), color, owner, pieces.Count);
+    }
 
     /// <summary>原片及两条完整的空间轴。拆分长刃时不丢弃轴向高度差。</summary>
     private readonly struct Piece(PixelImage image, Vector3 center, Vector3 right, Vector3 up, Color tint,
@@ -63,6 +95,8 @@ internal sealed class WorldEffectBatch
     internal void Begin(Transform parent, long worldId)
     {
         pieces.Clear();
+        Geometry = null;
+        canvas = null;
         root = parent;
         space = worldId;
     }
@@ -86,13 +120,13 @@ internal sealed class WorldEffectBatch
     {
         pieces.Add(new Piece(pose.Model.Image, pose.Position - Vector3.forward * pose.NativeGround,
             pose.Rotation * (Vector3.right * pose.Scale.x), pose.Rotation * (Vector3.up * pose.Scale.y),
-            pose.Tint, pose.DepthOwner.Value, pieces.Count, pose.Additive));
+            pose.Tint, pose.DepthOwner.GetValueOrDefault(), pieces.Count, pose.Additive));
     }
 
     /// <summary>空稿及时撤下。各来源在相机处一起排序。</summary>
     internal void Publish()
     {
-        if (root == null || pieces.Count == 0) { Clear(); return; }
+        if (root == null || canvas == null && Geometry == null && pieces.Count == 0) { Clear(); return; }
         if (!published) sources.Add(this);
         published = true;
     }
@@ -102,6 +136,8 @@ internal sealed class WorldEffectBatch
     {
         if (published) sources.Remove(this);
         published = false;
+        Geometry = null;
+        canvas = null;
         root = null;
         pieces.Clear();
     }
@@ -121,7 +157,11 @@ internal sealed class WorldEffectBatch
         private PixelWorldBatch batch;
 
         /// <summary>本相机本帧真正入镜的数量。</summary>
-        internal int Count => order.Count;
+        internal int Count { get; private set; }
+        /// <summary>同一画稿只上传一次，各绘制阶段共用深度变换。</summary>
+        private Matrix4x4 matrix;
+        /// <summary>同场可见的模型批次。</summary>
+        private readonly List<SpatialNativeMeshView> models = new();
 
         /// <summary>变换原点、投影、取景，最后和场中实体共用同一深度范围。</summary>
         /// <param name="camera">原版世界镜头。</param>
@@ -129,18 +169,36 @@ internal sealed class WorldEffectBatch
         /// <param name="max">最远处。</param>
         internal void Collect(Camera camera, ref float min, ref float max)
         {
+            models.Clear();
             visible.Clear();
             order.Clear();
+            Count = 0;
             if (sources.Count == 0 || World.world == null || camera != World.world.camera ||
-                PixelWorldBatch.SupportedShader() is not { } shader) return;
+                PixelWorldBatch.SupportedShader() == null) return;
+            batch ??= new PixelWorldBatch(WorldVisualResources.LoadShader("Assets/Cultiway/Shaders/WorldDepth.shader"),
+                "世界画片与笔画");
+            batch.Begin();
             long focus = ModClass.I.SubWorldManager?.FocusedInstanceId ?? 0;
             Vector2 eye = camera.transform.position;
             var half = new Vector2(camera.aspect, 1) * camera.orthographicSize;
+            Rect view = new(eye - half, half * 2);
             foreach (var source in sources)
             {
                 if (source.space != focus || source.root == null || !source.root.gameObject.activeInHierarchy ||
                     (camera.cullingMask & (1 << source.root.gameObject.layer)) == 0) continue;
                 Vector2 offset = source.root.position;
+                if (source.canvas != null)
+                {
+                    source.canvas.SubmitWorld(batch, view, offset);
+                    continue;
+                }
+                if (source.Geometry != null)
+                {
+                    Bounds bounds = source.Geometry.Bounds;
+                    min = Mathf.Min(min, bounds.min.z);
+                    max = Mathf.Max(max, bounds.max.z);
+                    models.Add(source.Geometry);
+                }
                 foreach (var piece in source.pieces)
                 {
                     var center = WorldProjection.Project(piece.Center + (Vector3)offset);
@@ -155,33 +213,53 @@ internal sealed class WorldEffectBatch
                     visible.Add(new Piece(piece.Image, center, right, up, piece.Tint, piece.Owner, piece.Part, piece.Additive));
                 }
             }
-            if (Count == 0) return;
-            batch ??= new PixelWorldBatch(shader, "世界画片·实体遮挡");
+            if (batch.Shapes > 0)
+            {
+                min = Mathf.Min(min, batch.Near);
+                max = Mathf.Max(max, batch.Far);
+            }
             order.Sort(static (a, b) => WorldProjection.Compare(a, b));
-        }
-
-        /// <summary>只读已写好的实体深度。透明边、空洞和余光不向后方物件写入硬遮挡。</summary>
-        /// <param name="commands">本次相机命令。</param>
-        /// <param name="scale">实体深度倍率。</param>
-        /// <param name="bias">实体深度偏移。</param>
-        internal void Draw(CommandBuffer commands, float scale, float bias)
-        {
-            if (Count == 0) return;
-            batch.Begin();
             foreach (var key in order)
             {
                 var p = visible[key.index];
                 batch.Image(p.Image, p.Center, p.Right, p.Up, p.Tint, p.Additive);
             }
+            Count = batch.Shapes + models.Count;
+        }
+
+        /// <summary>实色核心按像素写入深度，透明边、空洞和光晕不会挡住后面的物件。</summary>
+        internal void Draw(CommandBuffer commands, float scale, float bias)
+        {
+            if (Count == 0) return;
             PixelWorldSharedLayers.AddIndependentMesh(batch.Publish());
-            batch.DrawAt(commands, Matrix4x4.TRS(Vector3.forward * bias, Quaternion.identity, new Vector3(1, 1, scale)));
+            matrix = Matrix4x4.TRS(Vector3.forward * bias, Quaternion.identity, new Vector3(1, 1, scale));
+            if (batch.Shapes > 0) batch.DrawAt(commands, matrix, 0);
+            foreach (var model in models) model.Submit(commands, matrix, 0);
+        }
+
+        /// <summary>透明像素与人物和形体共用透射率，光晕最后只叠加亮度。</summary>
+        internal void Blend(CommandBuffer commands)
+        {
+            if (Count == 0) return;
+            foreach (var model in models) model.Submit(commands, matrix, 2);
+            if (batch.HasGlow) batch.DrawAt(commands, matrix, 2);
+        }
+
+        /// <summary>在透明累加目标已绑定时追加半透明画片。</summary>
+        internal void Transmit(CommandBuffer commands)
+        {
+            if (Count == 0) return;
+            if (batch.Shapes > 0) batch.DrawAt(commands, matrix, 1);
+            foreach (var model in models) model.Submit(commands, matrix, 1);
         }
 
         /// <summary>场地卸载时释放相机资源。</summary>
         internal void Clear()
         {
+            models.Clear();
             visible.Clear();
             order.Clear();
+            Count = 0;
             batch?.Dispose();
             batch = null;
         }

@@ -227,7 +227,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
         ground = new PixelWorldCanvas(root, "法宝地面波前", RenderSortingLayerNames.Objects_4, -92, size, size, Density);
         air = new PixelWorldCanvas(root, "法宝波峰和回执", RenderSortingLayerNames.Objects_4, 18, size, size,
-            Density);
+            Density, spatial: true);
         ground.Place(centre, false);
         air.Place(centre, false);
     }
@@ -256,6 +256,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Vector3 lip = pivot + TurnAt(windup) * (Quaternion.Inverse(turn) * (sector.Mouth - pivot)) *
             (SizeAt(windup) / fullScale);
         Vector2 side = PixelOffset(Vector2.Perpendicular(sector.Direction));
+        air.Bind(WorldPlane.Upright(lip.y));
         Vector2 at = Pixel(lip, lip.z);
         float span = (.12f + fade * .30f) * Density;
         air.Bar(at - side * span, at + side * span, 2.35f, Material.Body, .75f * fade);
@@ -331,6 +332,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         float spread = Clamp01((age - strike) / .095f);
         if (released) origin = Vector3.Lerp(origin, sector.Mouth, spread);
         else origin = pivot + BellTilt(age - strike, sector.Beat) * (origin - pivot);
+        air.Bind(WorldPlane.Upright(origin.y));
         Vector2 centre = Pixel(origin, origin.z);
         float radius = (.20f + fade * .33f + spread * .53f) * Density;
         const int count = 14;
@@ -374,6 +376,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
                 Vector2 tangent = Vector2.Perpendicular(direction) * (index % 2 == 0 ? -.16f : .16f);
                 Vector2 basePoint = Pixel(foot);
                 Vector2 tip = Pixel(foot + tangent + direction * .28f, (.13f + .22f * grain) * fade);
+                air.Bind(WorldPlane.Upright(foot.y));
                 air.Poly(Material.Dark, fade * .63f, basePoint, Pixel(foot - direction * .19f, .09f), tip,
                     Pixel(foot + tangent * .45f, .04f));
                 air.Bar(Vector2.Lerp(basePoint, tip, .44f), tip, 1.1f, Material.Edge, fade * grain);
@@ -407,6 +410,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             if ((root - (Vector2)sector.Mouth).sqrMagnitude < .02f) continue;
             var fire = Material.Flow == ArtifactSectorFlow.Flame;
             float width = (fire ? .32f : .25f) * Density;
+            air.Bind(WorldPlane.Along(sector.Mouth, new Vector3(root.x, root.y, fire ? .36f : .12f), 1));
             Vector2 tail = Pixel(root, fire ? .36f : .12f);
             Vector2 bend = Vector2.Lerp(lip, tail, .58f) + Vector2.down * Density * (fire ? .21f : .09f);
             air.Poly(Material.Body, strength * .79f, lip + side * branch * .95f, bend - side * width,
@@ -446,6 +450,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Vector2 tip = root + tangent * .54f;
         Vector2 heel = root - tangent * (.62f + (seed % 3) * .19f);
         if (!sector.Contains(heel) || !sector.Contains(root) || !sector.Contains(tip)) return;
+        air.Bind(WorldPlane.Upright(root.y));
         Vector2 at = Pixel(root, .22f + time * .26f);
         Vector2 left = Pixel(heel, .11f), right = Pixel(tip, .28f);
         air.Poly(Material.Body, fade * .82f, left, at + Vector2.down * 3.3f, right, at - Vector2.down * 2.1f);
@@ -456,6 +461,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     private void DrawTongue(Vector2 foot, Vector2 forward, float height, float fade, int seed, float time)
     {
         Vector2 side = PixelOffset(Vector2.Perpendicular(forward)) * Density * (.23f + .12f * Sin(seed * 3.1f + time * 14f));
+        air.Bind(WorldPlane.Upright(foot.y));
         Vector2 root = Pixel(foot, .018f);
         Vector2 lift = Vector2.down * (height * Density), push = PixelOffset(forward) * (Density * .17f);
         Vector2 end = root + push * 2.4f + lift;
@@ -471,6 +477,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
 
     private void DrawFold(Vector2 foot, float angle, float turnWidth, float time, float fade)
     {
+        air.Bind(WorldPlane.Upright(foot.y));
         Vector2 side = Vector2.Perpendicular(Ray(angle));
         float span = Clamp(Vector2.Distance(foot, sector.Mouth) * turnWidth * sector.Angle * Deg2Rad * .235f, .44f, 1.07f);
         if (!sector.Contains(foot - side * span) || !sector.Contains(foot + side * span)) return;
@@ -493,6 +500,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             float fade = 1f - Clamp01(time / .28f);
             if (fade <= 0f) continue;
             Vector2 away = (stop.Point - centre).normalized;
+            air.Bind(WorldPlane.Upright(stop.Point.y));
             Vector2 at = Pixel(stop.Point, .05f);
             Vector2 side = Vector2.Perpendicular(away);
             for (int i = -1; i <= 1; i++)
@@ -506,6 +514,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
 
     private void DrawHit(ArtifactSectorHit kind, Vector3 point, Vector2 direction, float age)
     {
+        air.Bind(WorldPlane.Upright(point.y));
         float t = Clamp01(age / .32f), fade = 1f - t;
         if (fade <= 0f) return;
         if (sector.IsRadial && kind is ArtifactSectorHit.Cleansed or ArtifactSectorHit.Dispelled)
@@ -533,6 +542,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     /// <summary>友方洗去暗色污迹，敌方护光裂落。只有真实解除才画。</summary>
     private void DrawPurified(bool friendly, Vector3 point, float time, float fade)
     {
+        air.Bind(WorldPlane.Upright(point.y));
         Vector2 root = Pixel(point, point.z + .45f);
         for (int index = -2; index <= 2; index++)
         {

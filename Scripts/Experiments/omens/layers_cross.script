@@ -1,0 +1,74 @@
+// 复用盾墙存档。人为安排运镜以外的站位、轨迹和进阶时点，交给各自正式画笔。
+const string folder=@"__SAMPLE__";
+await Load(folder);
+var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
+var at=new Vector2(view[0]+.5f,view[1]+.5f);
+var aim=at+new Vector2(0,1.65f);
+var a=map.units.get(view[2]);var b=map.units.get(view[3]);
+var panels=Resources.FindObjectsOfTypeAll<Canvas>().Where(v=>v.enabled).ToArray();
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(x=>x.GetComponentsInChildren<SpriteRenderer>()).Where(x=>x.enabled).ToArray();
+var dir=System.IO.Path.Combine(outRoot,"cross-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+void Focus(Camera cam){if(cam==camera)FrameAt(aim,3.95f);}
+var root=(Transform)T("Visuals.PixelFx.PixelWorldCast").GetMethod("WorldEffectRoot",F).Invoke(null,new object[]{map});
+var brush=Activator.CreateInstance(T("Combat.SkillV4.WorldSpellBrush"),F,null,new object[]{root,null},null);
+var ink=Read(brush,"canvas");
+var plane=Activator.CreateInstance(batchType,true);
+var fig=T("Visuals.PixelFx.FormationInk").GetField("Orb",F).GetValue(null);
+var combat=Cultiway.ModClass.I.GeneralRenderSystems.ChildSystems.Single(s=>s.GetType()==T("Combat.CombatSpatialVisualSystem"));
+var list=(IList)T("Visuals.Status.RenderStatusAnimationSystem").GetField("Meshes",F).GetValue(null);
+var sprite=T("Visuals.PixelFx.PixelFxCombatDraw").GetMethod("Sprite",F);
+try{
+ foreach(var x in panels)x.enabled=false;
+ foreach(var x in clouds)x.enabled=false;
+ Camera.onPreCull+=Focus;
+ FrameAt(aim,3.95f);Config.paused=false;await Frames(6);Config.paused=true;
+ Lay(a,at+new Vector2(-2.9f,0));Lay(b,at+new Vector2(-.45f,-.15f));
+ var e=a.GetExtend();
+ e.GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{2f,2f,3f,1f,2f,0f,0f,0f});
+ Cultisyses.Xian.GrantToRealm(e,2);
+ if(e.E.HasComponent<CultivationBreakthroughState>())e.E.RemoveComponent<CultivationBreakthroughState>();
+ var item=Sword(e);
+ var image=(Sprite)T("Artifacts.ArtifactAppearanceRenderer").GetMethod("GetWorldSprite",F).Invoke(null,new object[]{item});
+ Check(image!=null,"器影空白");
+ Step(4);await Frames(8);
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<240;i++){
+  float t=i*Mathf.PI/60;
+  if(i==72)Cultisyses.Xian.GrantToRealm(e,3);
+  Step(.05);await Frames();
+  FrameAt(aim,3.95f);
+  Call(plane,"Begin",root,0L);Call(ink,"Clear");
+  int prior=list.Count;
+  if(i<120){
+   float y=.48f*Mathf.Sin(t);
+   var p=new Vector3(at.x+1.95f+1.48f*Mathf.Cos(t),at.y+y,.57f-y);
+   sprite.Invoke(null,new object[]{image,p,Vector3.right*2.48f,Vector3.forward*2.48f,(Color32)Color.white,list,(Vector2)p});
+   var q=new Vector3(at.x-.45f+.94f*Mathf.Cos(t),at.y-.15f+y,(.51f-y)/.83f);
+   Call(brush,"Line",q-Vector3.right*1.12f,q+Vector3.right*.72f,.18f,"#4585f2",.87f);
+   Call(brush,"Line",q-Vector3.right*.82f,q+Vector3.right*.72f,.068f,"#dbfcff",1f);
+   Call(brush,"Disc",q+Vector3.right*.72f,new Vector2(.19f,.16f),"#79ffff",.93f);
+  }else{
+   // 两片相反斜率的透明法体。相机坐标重叠，中点前后交换，局部深度始终连续。
+   for(int n=0;n<2;n++){
+    float sign=n==0?1:-1;
+    float shift=sign*(.57f*Mathf.Cos(t));
+    var pos=new Vector3(at.x+.63f+sign*.72f,at.y+.27f+shift,2.14f-shift);
+    var axis=new Vector3(6.55f,sign*2.85f,-sign*2.85f);
+    Call(plane,"Image",fig,pos,axis,Vector3.forward*4.1f,n==0?new Color(1,.27f,.12f,.66f):new Color(.14f,.8f,1,.66f),n+61L,0);
+   }
+  }
+  Call(ink,"Publish");Call(plane,"Publish");
+  Call(combat,"OnUpdateGroup");
+  while(list.Count>prior)list.RemoveAt(list.Count-1);
+  var keys=Owners();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D4")+".png"));
+  log.WriteLine($"{i}\t{Mathf.Sin(t):F4}\t{Mathf.Cos(t):F4}\t{a.cur_transform_position}\t{b.cur_transform_position}\t{Cultisyses.Xian.GetCurrentLevel(e)}\t{e.E.HasComponent<CultivationBreakthroughState>()}\t{Ink("LastMarks")}\t{keys.Length}");
+ }
+}finally{
+ Camera.onPreCull-=Focus;Call(plane,"Clear");((IDisposable)brush).Dispose();
+ foreach(var x in panels)if(x)x.enabled=true;
+ foreach(var x in clouds)if(x)x.enabled=true;
+ Config.ui_main_hidden=false;
+}
+return new{dir,frames=240};
