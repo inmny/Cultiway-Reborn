@@ -1,0 +1,37 @@
+// 同一份初验存档，分别用清炉、受浊后返工、受浊后失约。工期和站位由脚本安排。
+await FirstLot();
+var folder=await Save();
+var dir=Film("fork");
+var results=new List<object>();
+for(int j=0;j<3;j++){
+ await Load(folder);Retake();
+ var maker=AtWork("Keeper");var aide=AtWork("Helper");
+ var label=new[]{"clear","mend","ban"}[j];
+ Fresh(maker,Here(-6,-1));Fresh(aide,Here(-3,0));Fresh(trader.Base,Here(-5,-2));
+ int cash=trader.Base.money;
+ aim=new Vector2(ground.x-5,ground.y+2.3f);viewSize=8.8f;View();
+ try{
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<230;i++){
+   if(i==26)Sell(j!=0);
+   if(i==66){
+    aim=new Vector2(trader.Base.current_tile.x,trader.Base.current_tile.y+1.5f);
+    ReviewShop(7);
+   }
+   if(i==111&&j==1){
+    Fresh(maker,map.GetTile(trader.Base.current_tile.x-1,trader.Base.current_tile.y));
+    ReviewShop(7);
+   }
+   if(i==156){ReviewShop(110);ReviewShop(7);}
+   FrameAt(aim,viewSize);Step(.004);await Frames();
+   RecordFrame(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{HeldLot().Impurity:F3}\t{TotalOf("Visits")}\t{TotalOf("Repairs")}\t{TotalOf("Paid")}\t{RecordOf(Shop(),"Trust")}\t{(int)Read(home,"Gold")}\t{cash-trader.Base.money}\t{HeldLot().Batch}\t{(Journal()!=null&&(double)Read(Journal(),"Banned")>WorldCalendar.DayAt(map.getCurWorldTime())?1:0)}");
+  }
+ }finally{Show(false);}
+ Check(TotalOf("Visits")== (j==2?0:1)&&TotalOf("Paid")== (j==2?1:0)&&TotalOf("Repairs")== (j==1?1:0)&&
+  (HeldLot().Impurity>.35f)==(j==2)&&trader.Base.money==cash-4+(j==2?1:0),"回验账不平 "+label+Evidence());
+ results.Add(new{label,detail=Evidence(),lot=HeldLot().Batch});
+}
+var frozen=await Save();await Load(frozen);Retake();ReviewShop(7);
+Check(TotalOf("Paid")==1&&(double)Read(Journal(),"Banned")>WorldCalendar.DayAt(map.getCurWorldTime()),"重读后重复赔偿或黑榜失效");
+return new{dir,folder,results};

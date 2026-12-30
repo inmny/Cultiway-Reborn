@@ -22,6 +22,9 @@ public sealed class Husbandry
     public int Bed;
     /// <summary>亲手交接与救护的次数。</summary>
     public int Given, Accepted, Rescued;
+    /// <summary>经手过的最后一对亲本及幼体、传粉和田租实收。</summary>
+    public long Mate, Young;
+    public int Broods, Flowers, Sold;
     /// <summary>最近一次托付对象与原照料人。</summary>
     public long Previous, Mentor;
     /// <summary>城册和原人不共享可改写的手记。</summary>
@@ -212,18 +215,36 @@ internal sealed class OrchardPractice : LivingArt
             if (!cutting.IsNull && Plant(owner, page, cutting, true, commit)) return true;
             if (commit && cutting.IsNull) garden.Seed = null;
         }
+        bool farm = actor.hasTrait(ActorTraits.KeepShop.id);
+        if (farm && Tree(garden.Child) is { } sibling && Close(actor,sibling,3) &&
+            PlantHarvest.Ready(sibling) && !PlantHarvest.Ready(plant))
+        {
+            if (!commit) return true;
+            if (!PlantHarvest.Gather(actor,sibling,false,out string crop)) return false;
+            Farmstead.Market(owner,garden,crop);
+            page.Effective++;
+            ResultArt.Show(PracticeArt.YieldFruit,actor,sibling);
+            return true;
+        }
         if (PlantHarvest.Ready(plant))
         {
-            bool side = rank >= 2 && Tree(garden.Child) != null && PlantHarvest.SideAvailable(plant);
+            bool side = !farm && rank >= 2 && Tree(garden.Child) != null && PlantHarvest.SideAvailable(plant);
             if (!commit) return true;
             if (!PlantHarvest.Gather(actor, plant, side, out string batch)) return false;
             if (!side && Tree(garden.Child) == null) garden.Seed = batch;
+            else if (farm) Farmstead.Market(owner,garden,batch);
             page.Effective++;
             ResultArt.Show(PracticeArt.YieldFruit, actor, plant);
             return true;
         }
         var kind = PlantHarvest.Kind(plant);
         if (kind == null) return false;
+        if (farm && Tree(garden.Child) is { } daughter && Close(actor,daughter,3) && PlantHarvest.Kind(daughter) is { } second &&
+            PlantHarvest.GrowthFrame(daughter) < PlantHarvest.GrowthFrame(plant) && PlantHarvest.Need(daughter,second)>0)
+        {
+            plant = daughter;
+            kind = second;
+        }
         float dose = Math.Min(PlantHarvest.Need(plant, kind), .05f * Potency(Lessons(plant), rank));
         if (dose <= 0 || owner.GetCultisys<Xian>().wakan < dose * 4) return false;
         if (!commit) return true;
@@ -246,6 +267,6 @@ internal sealed class OrchardPractice : LivingArt
         var plant = Tree(book?.Root ?? 0);
         return plant == null ? "Cultiway.Grove.Wait".Localize() :
             string.Format("Cultiway.Grove.Root".Localize(), PlantHarvest.Kind(plant)?.Name, PlantHarvest.GrowthFrame(plant),
-                Tree(book.Child) != null ? 1 : 0, book.Given, book.Accepted);
+                Tree(book.Child) != null ? 1 : 0, book.Given, book.Accepted) + (book.Sold>0 ? " · 入市"+book.Sold+"批" : "");
     }
 }

@@ -64,7 +64,7 @@ internal sealed partial class Registry
             {
                 if (b.Shops != null && (b.Shops.Count > shopTypes.Length ||
                     b.Shops.Any(x => x?.Account == null || !shopTypes.Contains(x.Facility) ||
-                        !ValidContract(x) || x.Busy && x.Cargo?.Voyage is { } voyage && !vessels.Add(voyage.Ship) || x.History is { } history && ((uint)history.Trust > 12 || history.Lost < 0 || history.Won < 0) ||
+                        !ValidContract(x) || x.Record?.Valid == false || x.Busy && x.Cargo?.Voyage is { } voyage && !vessels.Add(voyage.Ship) || x.History is { } history && ((uint)history.Trust > 12 || history.Lost < 0 || history.Won < 0) ||
                         x.Cargo is { } cargo && (string.IsNullOrEmpty(cargo.Order) || cargo.Carrier < 0 ||
                             cargo.Carrier == x.Account.House?.Client || (uint)cargo.Fee > 3 ||
                             cargo.Advanced < 0 || cargo.Repaid < 0 || cargo.Repaid > cargo.Advanced ||

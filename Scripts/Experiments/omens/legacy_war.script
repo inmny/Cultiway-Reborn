@@ -1,0 +1,79 @@
+// 预置落脚会馆及战争，脚本毁总炉、指定逃难时的站位，异地重新取料投工。
+await FirstLot();Sell(false);ReviewShop(7);
+var master=AtWork("Keeper");var apprentice=AtWork("Helper");
+var main=home;var mainFloor=Shop();var originalBuilding=buildingId;
+long founder=apprentice.id,instructor=master.id;
+var houseSect=apprentice.GetExtend().sect;
+PlaceAt(chief,city.getTile());
+for(int x=9;x<=25;x++)for(int y=-6;y<=8;y++){
+ var at=Here(x,y);
+ if(at.zone.city==null)remote.addZone(at.zone);
+ if(at.zone.city!=remote)continue;
+ if(at.building!=null)at.building.removeBuildingFinal();
+ at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+map.buildings.checkContainer();map.map_chunk_manager.allDirty();map.map_chunk_manager.update(1,true);
+var parcel=(WorldTile)T("Works").GetMethod("Plot",F).Invoke(null,new object[]{remote,Cultiway.Content.Buildings.Lodge,Here(16,1),10});
+Check(parcel!=null,"会馆无地");
+var gate=map.GetTile(parcel.x,parcel.y-1);
+void Station(Actor member){
+ member.joinCity(remote);PlaceAt(member,gate);member.addTrait(willing);
+}
+Station(apprentice);apprentice.SetSectRole(Cultiway.Content.SectRoles.Elder);
+var branch=Call(Ledger(),"Branch",group,chief,apprentice,remote,0L);
+Check(branch!=null,"避难驻地未立");
+var branchId=(long)Read(branch,"Id");
+var stock=(IDictionary)Read(branch,"Stock");stock["wood"]=8;stock["stone"]=4;
+var hall=(Building)Call(Ledger(),"Build",group,branch,apprentice,parcel);
+Check(hall!=null,"会馆未立");map.buildings.checkContainer();
+if(hall.isUnderConstruction())hall.completeConstruction();
+var host=Human(Here(33,3),0,"北国君").Base;host.setCulture(chief.culture);host.joinLanguage(chief.language);
+var enemy=map.kingdoms.makeNewCivKingdom(host);
+var capital=map.cities.buildNewCity(host,host.current_tile.zone);host.joinCity(capital);enemy.setCapital(capital);
+map.units.checkContainer();map.kingdoms.checkLists();map.cities.checkLists();
+War warRecord=null;
+var wallet=(int)Read(main,"Gold");
+var dir=Film("war");aim=new Vector2(ground.x+5,ground.y+2.1f);viewSize=10.8f;
+View();
+try{
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<278;i++){
+  if(i==30){
+   warRecord=map.wars.newWar(nation,enemy,WarTypeLibrary.normal);Check(warRecord!=null,"未开战");Kingdom.cache_enemy_check.clear();
+   Check(nation.isEnemy(enemy),"未结仇");
+   map.buildings.get(originalBuilding).startDestroyBuilding();ReviewShop(7);
+   Check((bool)Read(Journal(),"Closed")&&TotalOf("Moves")==0,"封炉时异地入账");
+  }
+  if(i==92){
+   Fresh(master,gate);ReviewShop(7);
+   Check(TotalOf("Moves")==1&&(long)Read(Journal(),"Refuge")==branchId,"未落脚 "+Evidence());
+   var previous=HeldLot().Batch;
+   chief.GetExtend().AddSpecialItem(trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot v)&&v.Batch==previous));
+   home=branch;buildingId=hall.id;
+   Fresh(trader.Base,gate);Fresh(apprentice,gate);
+   ReviewShop(7);
+   Check(CountAt("Returned")==0&&Phase()=="Idle","断料虚增");
+  }
+  if(i==117){map.wars.endWar(warRecord);Kingdom.cache_enemy_check.clear();Check(!nation.isEnemy(enemy),"未停战");}
+  if(i==136){
+   StockFor(trader,0);Fresh(master,gate);Fresh(apprentice,gate);Fresh(trader.Base,gate);
+   ReviewShop(7);Check(Phase()=="Inbound","无复产 "+Evidence());
+   Fresh(master,map.GetTile(gate.x-2,gate.y));Fresh(apprentice,map.GetTile(gate.x+2,gate.y));
+   ReviewShop(.5);Check(Phase()=="Working","未在馆中开炉 "+Evidence());
+  }
+  if(i==172)ReviewShop(4.2);
+  if(i==209){FinishInspection();ReviewShop(7);}
+  Step(.002);FrameAt(aim,viewSize);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  log.WriteLine($"{i}	{Read(main,"Gold")}	{Read(branch,"Gold")}	{Read(Read(mainFloor,"Record"),"Moves")}	{(home==branch?CountAt("Returned"):0)}	{TotalOf("Restarts")}	{Phase()}	{master.current_position.x-ground.x:F2}");
+ }
+}finally{Show(false);}
+Check(TotalOf("Restarts")==1&&CountAt("Returned")==1&&(int)Read(main,"Gold")==wallet&&(int)Read(branch,"Gold")==1,"两地公账不符 "+Evidence());
+var folder=await Save();await Load(folder);Retake();
+var origin=(IList)Read(home,"Shops");
+Check(origin.Cast<object>().Any(x=>(long)Read(x,"Building")==originalBuilding&&(int)Read(Read(x,"Record"),"Moves")==1),"原坊失账");
+home=Call(group,"At",branchId);ReviewShop(360*5);
+Check(CountAt("Returned")==1&&TotalOf("Restarts")==1&&(bool)Read(Read(Shop(),"History"),"Cold"),"五年后虚收或未封炉");
+for(int year=0;year<95;year++)ReviewShop(360);
+Check(CountAt("Returned")==1&&TotalOf("Restarts")==1&&CountAt("Income")==1&&(int)Read(home,"Gold")==1,"百年空账不守恒");
+return new{dir,folder,founder,instructor,wallet,years=100,detail=Evidence()};

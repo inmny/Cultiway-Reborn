@@ -1,0 +1,51 @@
+// 从一份实种到分株、引虫传粉、再播，托付的是同一只虫。
+Lesson(e,Cultiway.Content.ActorTraits.SeedHeart.id,"桑青禾",-2,0);
+Lesson(fellow,hive,"虫道人",-1,1);
+Lesson(reserve,hive,"阿箬",-2,1);
+reserve.Base.addTrait(nurture);who.addTrait(willing);
+var seed=Give(e,ItemShapes.Fruit,"霞果","red.fruit");
+var bug=map.units.createNewUnit("beetle",Here(-1,0),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();PlaceAt(bug,Here(-1,0));bug.clearAttackTarget();await Frames(5);
+var dir=Film("garden");long root=0,other=0;
+var logRows=new List<string>();
+aim=new Vector2(ground.x-1.5f,ground.y+1.2f);viewSize=5.4f;
+View();
+int Grade(Actor a){if(a==null)return 0;a.data.get("cw.pollinated",out int value,0);return value;}
+int Raised()=>e.GetItems().Where(it=>it.TryGetComponent(out MaterialLot v)&&v.Strain>0).Count();
+try{
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<240;i++){
+  if(i==14)Check(Attend(e),"无母株");
+  if(i>=20&&i<=104&&i%4==0&&Notes(e).Care.Child==0)Attend(e);
+  if(i==108){
+   root=Notes(e).Care.Root;other=Notes(e).Care.Child;
+   Check(other>0&&root!=other,"分株未活 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(e)));
+   Step(3000*WorldCalendar.DaySeconds);
+   typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Performance.SimulationTime").GetMethod("SynchronizeFromWorld",F).Invoke(null,new object[]{map});
+   map.units.checkContainer();await Frames(6);
+   Check(Attend(fellow)&&Notes(fellow).Care?.Root==bug.id,"收虫失败");
+  }
+  if(i==130){
+   Check(Attend(fellow)&&Notes(fellow).Care.Flowers==1,"授粉失败 "+Finder.getUnitsFromChunk(bug.current_tile,1,6).Count(a=>a.asset==Cultiway.Content.Actors.Plant)+"株 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(fellow)));
+  }
+  if(i>130&&i<205&&i%2==0&&Raised()==0)Attend(e);
+  if(i==211){
+   Check(Raised()>0,"未收良种 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(e)));
+   Check(Hand(fellow)&&Notes(reserve).Care.Root==bug.id&&Notes(fellow).Care.Root==0,"未交虫");
+  }
+  Step(.001);FrameAt(aim,viewSize);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  log.WriteLine($"{i}\t{Notes(e).Care?.Root}\t{Notes(e).Care?.Child}\t{Notes(e).Effective}\t{Notes(fellow).Care?.Root}\t{Notes(fellow).Care?.Flowers}\t{Raised()}\t{Notes(reserve).Care?.Root}");
+ }
+}finally{Show(false);}
+var grain=e.GetItems().First(it=>it.TryGetComponent(out MaterialLot v)&&v.Strain>0);
+var selectedSeed=grain.GetComponent<MaterialLot>();
+PlaceAt(who,Here(5,0));
+object[] sow={who,grain,Here(5,0),0L};
+Check((bool)heritage.GetMethod("SowAt",F).Invoke(null,sow),"改良种未播下");
+long sapling=(long)sow[3],insect=bug.id;map.units.checkContainer();
+var folder=await Save();await Load(folder);
+var tree=map.units.get(sapling);
+tree.data.get("cw.strain",out int kept,0);
+Check(kept==1&&selectedSeed.Units==90&&Notes(map.units.get(extra).GetExtend()).Care.Root==insect,"留种托付跨档有误");
+return new{folder,dir,sapling,insect,kept,selectedSeed.Units,root,other};

@@ -19,10 +19,19 @@ public struct MaterialLot : IComponent
     public string Origin;
     /// <summary>本批与上道工序批号。</summary>
     public string Batch, Parent;
+    /// <summary>名匠终验留下的炉印。重新加工后不再当作原样。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public long MakerSeal;
     /// <summary>实际器官或采收部位。</summary>
     public string Part;
     /// <summary>离开母体时的构造与取材部位。加工改变当前形态，保留原料特征。</summary>
     public int NaturalCode;
+    /// <summary>传粉成功的谱系代数，最多四代。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public int Strain;
+    /// <summary>仅农圃卖入本城的整批可由当地店家按价取用。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public long ConsignedCity;
     public bool NaturalSide;
     /// <summary>当前工序形态。</summary>
     public string Form;

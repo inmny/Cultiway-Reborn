@@ -299,13 +299,15 @@ public partial class Cultisyses
             }
             else if (nature < 36)
             {
-                ae.Base.addTrait(nature < 33 ? ActorTraits.SeedHeart.id : ActorTraits.BeastHeart.id);
+                ae.Base.addTrait(nature == 35 ? ActorTraits.HiveHeart.id : nature < 33 ? ActorTraits.SeedHeart.id : ActorTraits.BeastHeart.id);
                 ae.Base.addTrait(ActorTraits.Nurture.id);
+                if (nature < 33 && (ae.Base.id & 1) == 0) ae.Base.addTrait(ActorTraits.KeepShop.id);
             }
             else if (nature < 42)
             {
-                ae.Base.addTrait((nature < 38 ? ActorTraits.HearthHeart : nature < 40 ? ActorTraits.MaltHeart : ActorTraits.SilkHeart).id);
+                ae.Base.addTrait((nature == 37 ? ActorTraits.TeaHeart : nature < 38 ? ActorTraits.HearthHeart : nature < 40 ? ActorTraits.MaltHeart : ActorTraits.SilkHeart).id);
                 ae.Base.addTrait((nature < 40 ? ActorTraits.SharedTable : ActorTraits.Artisan).id);
+                if (nature < 40 && (ae.Base.id & 1) == 0) ae.Base.addTrait(ActorTraits.KeepShop.id);
             }
             else if (nature < 48)
             {

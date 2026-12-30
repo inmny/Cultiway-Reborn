@@ -272,6 +272,13 @@ internal sealed partial class Registry
         if (shop.Status == "Done")
         {
             floor.Returned++;
+            if (floor.Record is { Closed:true } record)
+            {
+                record.Closed = false;
+                record.Restarts++;
+                Log(group,null,lodge.Name+" 首批复产，原件签收");
+            }
+            BeginReview(floor,today);
             if (lodge == group.Home && group.Members.TryGetValue(floor.Helper,out var taught))
             {
                 taught.Workshop = floor.Facility;

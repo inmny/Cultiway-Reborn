@@ -1,0 +1,53 @@
+// 三年行市：仅在开场安排每人一批货。开拍后只记账、调速与取景，无外来补货。
+await OpenShop(2);
+reserve.Base.addTrait(willing);
+foreach(var hand in new[]{who,fellow.Base,reserve.Base})Fresh(hand,hand.current_tile);
+var visitors=new List<ActorExtend>{trader};
+foreach(var alias in new[]{"齐澜","容霁","许知秋"}){
+ var p=Human(route,0,alias);
+ Townsman(p.Base,remote);
+ p.Base.addTrait(commission);p.Base.addTrait(Cultiway.Content.ActorTraits.VisitFair.id);p.Base.addTrait("immortal");p.Base.addMoney(25);
+ PlaceAt(p.Base,route);p.Base.makeWait(7);
+ StockFor(p,2);visitors.Add(p);
+}
+map.units.checkContainer();map.units.prepareForMetaChecks();map.cities.beginChecksUnits();trader.Base.makeWait(7);
+foreach(var guest in visitors){
+ guest.Base.removeTrait(Cultiway.Content.ActorTraits.DepositOrder.id);
+ guest.Base.removeTrait(trustGoods);
+ guest.Base.addTrait(Cultiway.Content.ActorTraits.VisitFair.id);
+}
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(x=>x.GetComponentsInChildren<SpriteRenderer>()).Where(x=>x.enabled&&!x.forceRenderingOff).ToArray();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"years-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int frame=0,delivered=0;
+double started=map.getCurWorldTime(),nextFrame=0;
+string was="",speed="";
+try{
+ foreach(var cloud in clouds)cloud.forceRenderingOff=true;
+ View();
+ for(int i=0;i<12;i++){FrameAt(aim,viewSize);await Frames();}
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<10000;i++){
+  double now=map.getCurWorldTime()-started;
+  var sh=Shop();var house=Accounts()?.House;
+  bool cold=sh!=null&&Read(sh,"History")!=null&&(bool)Read(Read(sh,"History"),"Cold");
+  string phase=Phase();
+  int got=CountAt("Returned");
+  delivered=Math.Max(delivered,got);
+  int trust=RecordOf(sh,"Trust");
+  string mark=$"{phase}/{house?.Step}/{trust}/{cold}/{TotalOf("Visits")}";
+  string pace=now<.5?"x1":phase is "Returning" or "Inbound" or "Working"?"x1":"x10";
+  if(pace!=speed){speed=pace;Config.setWorldSpeed(pace,false);}
+  FrameAt(aim,viewSize);
+  if(i<12||now>=nextFrame||mark!=was){
+   RecordFrame(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   log.WriteLine($"{frame}\t{now:F2}\t{phase}\t{house?.Step}\t{got}\t{house?.Delivered}\t{house?.Revenue}\t{CountAt("Income")}\t{trust}\t{(cold?1:0)}\t{house?.Fire}\t{house?.ClientName}\t{house?.Batch}\t{speed}\t{TotalOf("Visits")}\t{TotalOf("Repairs")}\t{AtWork("Keeper")?.getName()}\t{(Journal()==null?0:(long)Read(Journal(),"Seal"))}");
+   frame++;was=mark;nextFrame=now+(pace=="x10"?.8:.075);
+  }
+  if(i==11)Config.paused=false;
+  if(now>207||cold&&got>0)break;
+  await Frames();
+ }
+}finally{foreach(var cloud in clouds)if(cloud!=null)cloud.forceRenderingOff=false;Config.paused=true;Config.setWorldSpeed("x1",false);Show(false);}
+Check(TotalOf("Visits")>0&&delivered>0&&Accounts().House.Revenue>0,"未能经营 "+Evidence());
+return new{dir,frame,delivered,detail=Evidence()};

@@ -20,6 +20,8 @@ public struct Serving : IComponent
     /// <summary>功法、原批、经手人。配料明细在同件的用料表。</summary>
     public string Method, Batch, MakerName, Supply;
     public long Maker, Previous, LastGuest;
+    /// <summary>城库中这坛所属的真实店址。随身行灶为空。</summary>
+    public long Venue;
     /// <summary>初始分量、余量与实际交接次数。</summary>
     public int Portions, Left, Passed;
     /// <summary>制成时的品相和保存条件。</summary>
@@ -34,13 +36,16 @@ public struct Serving : IComponent
 
 /// <summary>火候、辅料、陈化时间和每份用途随食方声明。陈年只看实历，不按行功次数或现实时间。</summary>
 internal sealed class TableRecipe(string supply, Func<ItemShapeAsset> alternative, Func<ItemShapeAsset> vessel,
-    float labor, float maturation, float sealedLife, float openedLife, int food, int heal, int spirit)
+    float labor, float maturation, float sealedLife, float openedLife, int food, int heal, int spirit, Func<ItemShapeAsset> main = null)
 {
     /// <summary>谷物与灵果同炊。没有麦子时可用整朵莲作第二味。</summary>
     internal static readonly TableRecipe Supper = new("wheat", () => ItemShapes.Lotus, () => ItemShapes.Ball, 3, 0, 90, 12, 18, 6, 3);
     /// <summary>一份石料作坛。未满一年可主动启封，此后再放也回不到原品相。</summary>
     internal static readonly TableRecipe Vintage = new("stone", () => ItemShapes.Stone, () => ItemShapes.Liquid, 6, 360, 3600, 60, 0, 0, 12);
 
+    /// <summary>采灵叶入盏。草木各有灵性，离火六日便失味。</summary>
+    internal static readonly TableRecipe Tea = new("wheat", () => ItemShapes.Flower, () => ItemShapes.Liquid, 2, 0, 30, 6, 2, 0, 8, () => ItemShapes.Herb);
+    internal ItemShapeAsset Main => main?.Invoke() ?? ItemShapes.Fruit;
     internal readonly string Supply = supply;
     internal readonly Func<ItemShapeAsset> Alternative = alternative, Vessel = vessel;
     internal readonly float Days = labor, Maturity = maturation;
@@ -61,7 +66,7 @@ internal sealed class TableRecipe(string supply, Func<ItemShapeAsset> alternativ
 }
 
 /// <summary>随身行灶与封坛。先选批，等足工时，再核验主料、辅料与支付。每次实收只扣一份。</summary>
-internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPractice
+internal sealed partial class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPractice
 {
     internal override ActorTrait Consent => ActorTraits.SharedTable;
     private static double Today(Actor actor) => WorldCalendar.DayAt(ModClass.I.SubWorldManager.TimeOf(actor));
@@ -115,15 +120,22 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
     {
         if (CultivateMethods.Active(owner)?.Course is not ArtCourse art || art.Tradition != this ||
             CraftSessionService.HasActiveCraft(owner.Base)) return false;
+        var venue = Counter(owner.Base);
+        bool full = false;
+        if (venue != null && AtCounter(owner,page,art.Key,venue,commit,out full)) return true;
         var dish = Find(owner, art.Key);
         if (!dish.IsNull)
         {
             if (commit && page.Target > 0) { page.Missed++; page.Clear(); }
             return Serve(owner, page, dish, false, commit);
         }
+        if (venue != null && full) return false;
         var actor = owner.Base;
-        var fruit = Ingredient(owner, ItemShapes.Fruit, page.Batch);
+        var fruit = Ingredient(owner, recipe.Main, page.Batch);
         bool start = page.Target == 0;
+        // 只在开工时买原料。实际交钱后实物入本人行囊，失去辅料也不自动退款。
+        bool buying = start && fruit.IsNull && venue != null && actor.money > 0;
+        if (buying) fruit = FromMarket(actor);
         bool native = start ? actor.inventory.getResource(recipe.Supply) > 0 : string.IsNullOrEmpty(page.Formula);
         var side = native ? default : Ingredient(owner, recipe.Alternative(), start ? null : page.Formula);
         if (fruit.IsNull || (native ? actor.inventory.getResource(recipe.Supply) < 1 : side.IsNull))
@@ -135,6 +147,13 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
         if (start)
         {
             if (!commit) return true;
+            if (buying)
+            {
+                if (Autonomy.SettlementStock.Deposit(actor.city,"gold",1) != 1) return false;
+                actor.spendMoney(1);
+                owner.AddSpecialItem(fruit);
+                fruit.GetComponent<MaterialLot>().ConsignedCity = 0;
+            }
             page.Target = actor.id;
             page.Batch = lot.Batch;
             page.Formula = native ? null : side.GetComponent<MaterialLot>().Batch;
@@ -159,6 +178,7 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
         int count = Math.Min(1 + rank, Math.Min(5, lot.Units / 20));
         var batch = new Serving
         {
+            Venue = venue?.id ?? 0,
             Method = art.Key,
             Batch = lot.Batch,
             Maker = actor.id,
@@ -184,7 +204,13 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
         }
         else side.DeleteEntity();
         fruit.DeleteEntity();
-        owner.AddSpecialItem(item);
+        if (venue == null) owner.AddSpecialItem(item);
+        else
+        {
+            actor.city.GetExtend().AddSpecialItem(item);
+            venue.data.set("cw.table.maker",actor.id);
+            venue.data.set("cw.table.dish",title);
+        }
         payment.Commit();
         page.Clear(); page.Formula = null; page.Subject = title; page.Paid += cost; page.Completed++;
         HistoryFacts.Item(actor, item, "Craft");
@@ -204,7 +230,8 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
     }
 
     /// <summary>旧食先清理，封坛先看年份。领取时以实际恢复值记账，开封和冷却随实物走。</summary>
-    private bool Serve(ActorExtend owner, ArtStudy page, Entity item, bool early, bool commit)
+    private bool Serve(ActorExtend owner, ArtStudy page, Entity item, bool early, bool commit,
+        Building venue = null, long previous = 0)
     {
         if (!Free(item)) return false;
         var dish = item.GetComponent<Serving>();
@@ -218,10 +245,12 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
             page.Missed++;
             return true;
         }
-        if (today < dish.Next || !early && !dish.Open && today - dish.Made < recipe.Maturity) return false;
+        if (previous == 0 && today < dish.Next || !early && !dish.Open && today - dish.Made < recipe.Maturity) return false;
         ActorExtend guest = early && Need(owner) > 0 ? owner : WayInsight.Near(owner,
-            p => p.Base.hasTrait(Consent.id) && Need(p) > 0, Need);
-        if (guest == null && Need(owner) > 0) guest = owner;
+            p => p.Base.hasTrait(Consent.id) && Need(p) > 0 && (venue == null ||
+                p.Base.id != previous && p != owner && p.Base.money > 0 && owner.Base.money < 99999 &&
+                !p.Base.isInsideSomething() && p.Base.current_tile?.zone?.city == owner.Base.city), Need);
+        if (venue == null && guest == null && Need(owner) > 0) guest = owner;
         if (guest == null) return false;
         if (!commit) return true;
         var person = guest.Base;
@@ -236,6 +265,19 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
             float mana = guest.HasCultisys<Xian>() ? Math.Min(guest.GetWakanRestoreLimit() - guest.GetCultisys<Xian>().wakan, recipe.Spirit * factor) : 0;
             float gain = mana > 0 ? CombatResourceEffects.RestoreWakan(person, mana) : 0;
             if (fed + healed + gain <= 0) return false;
+            if (venue != null)
+            {
+                person.spendMoney(1);
+                owner.Base.addMoney(1);
+                venue.data.get("cw.table.served",out int seats,0);
+                venue.data.set("cw.table.served",seats+1);
+                venue.data.set("cw.table.maker",owner.Base.id);
+                venue.data.set("cw.table.dish",item.Name.value);
+                if (recipe.Food>0) person.restoreStamina(6);
+                page.Sales++;
+                if (previous != 0) page.Feasts++;
+                ResultArt.Show(PracticeArt.Receipt,owner.Base,person);
+            }
             if (!dish.Open) { dish.Open = true; dish.Opened = today; }
             dish.Next = today + 2;
             dish.LastGuest = person.id;
@@ -276,12 +318,20 @@ internal sealed class TableArt(TableRecipe recipe, ResultArt.Cue cue) : ArtPract
     {
         var item = Find(owner, key);
         var page = ArtCourse.Read(owner, key);
+        var venue = Counter(owner.Base);
+        if (venue != null && page != null && page.Target == 0)
+        {
+            var stock = owner.Base.city.GetExtend().GetItems().FirstOrDefault(e => e.TryGetComponent(out Serving v) &&
+                v.Method == key && v.Venue == venue.id);
+            if (!stock.IsNull) item = stock;
+        }
         if (item.IsNull) return page?.Target > 0 ? string.Format("Cultiway.Table.Work".Localize(), Math.Max(0, page.Due - page.Days)) :
             string.Format((key + ".Need").Localize(), page?.Aftercare ?? 0, page?.Benefit ?? 0, page?.Last ?? 0);
         var dish = item.GetComponent<Serving>();
         double now = Today(owner.Base);
         string state = now >= recipe.Limit(dish) ? "Lost" : dish.Open ? "Open" : now - dish.Made < recipe.Maturity ? "Wait" : "Ready";
-        return string.Format("Cultiway.Table.Stock".Localize(), item.Name.value, dish.MakerName,
+        return (dish.Venue > 0 ? "店中 · 售"+page?.Sales+"盏 · 合席"+page?.Feasts+"回 · " : "") +
+            string.Format("Cultiway.Table.Stock".Localize(), item.Name.value, dish.MakerName,
             ("Cultiway.Table." + state).Localize(), dish.Left, dish.Portions,
             Math.Max(0, (dish.Open ? dish.Opened : now) - dish.Made), dish.Passed, Math.Max(0, recipe.Limit(dish) - now));
     }

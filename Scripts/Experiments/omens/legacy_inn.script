@@ -1,0 +1,55 @@
+// 同一座会馆兼作客栈、茶楼和酒窖。脚本备料、安排来客和日历，钱货按实收结算。
+var site=map.buildings.addBuilding(Cultiway.Content.Buildings.Lodge.id,Here(-6,2));
+map.buildings.checkContainer();
+var tavern=site.id;
+var kitchen=fellow;var brewer=reserve;
+var heir=Human(Here(-7,1),0,"杜青");Townsman(heir.Base,city);
+var successor=heir.Base.id;
+Lesson(e,tea,"许茶娘",-6,1);Lesson(kitchen,Cultiway.Content.ActorTraits.HearthHeart.id,"陆知味",-5,1);
+Lesson(brewer,Cultiway.Content.ActorTraits.MaltHeart.id,"裴松风",-7,1);
+Lesson(heir,Cultiway.Content.ActorTraits.MaltHeart.id,"杜青",-8,1);
+foreach(var p in new[]{e,kitchen,brewer,heir})p.Base.addTrait(willing);
+var guests=new[]{Human(Here(-6,0),1,"云游子"),Human(Here(-5,0),1,"柳客")};
+foreach(var p in guests){
+ Townsman(p.Base,city);p.Base.addTrait(sharing);p.Base.addMoney(10);p.GetCultisys<Xian>().wakan=0;
+}
+var ids=guests.Select(p=>p.Base.id).ToArray();
+map.units.checkContainer();await Frames(8);
+void LayTable(ActorExtend p,ItemShapeAsset main,ItemShapeAsset side){
+ Give(p,main,"山中主味");Give(p,side,"配料");
+ Check(Attend(p,30)&&Attend(p,30),"制备失实 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(p)));
+}
+LayTable(e,ItemShapes.Herb,ItemShapes.Flower);LayTable(kitchen,ItemShapes.Fruit,ItemShapes.Lotus);LayTable(brewer,ItemShapes.Fruit,ItemShapes.Stone);
+var stock=city.GetExtend().GetItems().Where(it=>it.HasComponent<Cultiway.Content.Crafting.Serving>()).ToArray();
+Check(stock.Length==3,"城中无三味 "+stock.Length);
+var cask=stock.Select(it=>it.GetComponent<Cultiway.Content.Crafting.Serving>()).Single(v=>v.Maker==brewer.Base.id);
+Check(!cask.Open&&cask.Venue==tavern&&!Attend(heir),"新酒偷开");
+var folder=await Save();await Load(folder);
+who=map.units.get(id);e=who.GetExtend();city=who.city;
+kitchen=map.units.get(colleague).GetExtend();brewer=map.units.get(extra).GetExtend();heir=map.units.get(successor).GetExtend();
+guests=ids.Select(x=>map.units.get(x).GetExtend()).ToArray();
+var hosts=new[]{e,kitchen,heir};
+var initial=hosts.Sum(x=>x.Base.money);
+var coins=guests.Sum(x=>x.Base.money);
+int remaining()=>city.GetExtend().GetItems().Where(it=>it.HasComponent<Cultiway.Content.Crafting.Serving>()).Sum(it=>it.GetComponent<Cultiway.Content.Crafting.Serving>().Left);
+var dir=Film("inn");aim=new Vector2(ground.x-6,ground.y+2.5f);viewSize=7.4f;
+View();
+try{
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<204;i++){
+  if(i==24||i==74||i==139){
+   if(i==139){PlaceAt(brewer.Base,Here(5,0));Step(365*WorldCalendar.DaySeconds);}
+   int k=i==24?0:i==74?1:2;
+   foreach(var guest in guests)guest.GetCultisys<Xian>().wakan=0;
+   Check(Attend(hosts[k],30)&&Notes(hosts[k]).Sales==2&&Notes(hosts[k]).Feasts==1,
+    "席次不符 "+k+" "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(hosts[k]))+" 库"+remaining());
+  }
+  Step(.001);FrameAt(aim,viewSize);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  log.WriteLine($"{i}\t{remaining()}\t{hosts.Sum(x=>x.Base.money)-initial}\t{coins-guests.Sum(x=>x.Base.money)}\t{Notes(e).Sales}\t{Notes(kitchen).Sales}\t{Notes(heir).Sales}\t{hosts.Sum(x=>Notes(x).Feasts)}");
+ }
+}finally{Show(false);}
+var wine=city.GetExtend().GetItems().Single(it=>it.TryGetComponent(out Cultiway.Content.Crafting.Serving d)&&d.Batch==cask.Batch).GetComponent<Cultiway.Content.Crafting.Serving>();
+Check(wine.Left==cask.Left-2&&wine.Open&&wine.Opened-wine.Made>=360&&wine.Maker==extra&&
+ hosts.Sum(x=>x.Base.money)-initial==6&&coins-guests.Sum(x=>x.Base.money)==6,"酒龄或席账不符");
+return new{dir,folder,remaining=remaining(),wine=wine.Batch,maker=wine.Maker,successor,age=wine.Opened-wine.Made,guests=coins-guests.Sum(x=>x.Base.money)};

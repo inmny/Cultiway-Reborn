@@ -103,14 +103,39 @@ internal static partial class Pasture
     }
 
     /// <summary>体能、承托尺寸与已完成训练只影响挑选，不直接写入后代。</summary>
-    private static float Score(Actor a) => a.getHealthRatio() * (1 + a.getMaxStamina() * .002f) +
+    internal static float Score(Actor a) => a.getHealthRatio() * (1 + a.getMaxStamina() * .002f) +
         a.stats["size"] * .35f + RidingPractice.Count(a) * .02f - a.data.births * .12f;
 
     private static bool Mature(Actor a) => a.isAdult() && !a.isBaby() && a.getHealthRatio() >= .65f &&
         !CombatControl.Incapacitated(a) && !a.hasStatus("pregnant");
 
-    private static bool Parent(Actor a) => Mature(a) && a.canBreed() && BabyHelper.canMakeBabies(a) &&
+    internal static bool Parent(Actor a) => Mature(a) && a.canBreed() && BabyHelper.canMakeBabies(a) &&
         !BabyHelper.isMetaLimitsReached(a) && Reserved(a) == 0;
+
+    /// <summary>牧场和修士照管的生灵遵守同一种属、婚配、血缘和距离条件。</summary>
+    /// <param name="a">第一亲本。</param>
+    /// <param name="b">第二亲本。</param>
+    internal static bool Pair(Actor a,Actor b) => a != b && a.isSameSpecies(b) && !a.isRelatedTo(b) &&
+        a.subspecies.needs_mate && a.subspecies.isPartnerSuitableForReproduction(a,b) &&
+        (!a.hasLover() || a.lover == b) && (!b.hasLover() || b.lover == a) &&
+        (a.current_position-b.current_position).sqrMagnitude <= 36;
+
+    /// <summary>出生与妖兽遗传只经过原有入口一次。</summary>
+    /// <param name="a">第一亲本。</param>
+    /// <param name="b">第二亲本。</param>
+    /// <param name="tile">出生地块。</param>
+    internal static Actor Newborn(Actor a,Actor b,WorldTile tile)
+    {
+        a.birthEvent();
+        b.birthEvent();
+        BabyHelper.babyMakingStart(a);
+        BabyHelper.babyMakingStart(b);
+        var child = BabyMaker.makeBaby(a,b,pTile:tile,pAddToFamily:true);
+        if (child == null) return null;
+        child.justBorn();
+        a.subspecies.counterReproduction();
+        return child;
+    }
 
     /// <summary>同一轮按真实双亲选一对。原版返回的新生儿只进入一次原有妖兽遗传入口。</summary>
     internal static Actor Breed(Building barn, Actor hand)
@@ -126,22 +151,15 @@ internal static partial class Pasture
         foreach (var a in parents)
             foreach (var b in parents)
             {
-                if (a == b || !a.isSameSpecies(b) || a.isRelatedTo(b) || !a.subspecies.needs_mate ||
-                    !a.subspecies.isPartnerSuitableForReproduction(a, b) ||
-                    (a.hasLover() && a.lover != b) || (b.hasLover() && b.lover != a) ||
-                    (a.current_position - b.current_position).sqrMagnitude > 36) continue;
+                if (!Pair(a,b)) continue;
                 if (!Feed(city, a)) return null;
                 hand.spendStamina(2);
-                a.birthEvent();
-                b.birthEvent();
-                BabyHelper.babyMakingStart(a);
-                BabyHelper.babyMakingStart(b);
-                var child = BabyMaker.makeBaby(a, b, pTile: Place(barn, index), pAddToFamily: true);
-                child.justBorn();
+                var child = Newborn(a,b,Place(barn,index));
+                if (child == null) return null;
                 // 原版出生会把幼体向邻格抛出。保留原地落下的动作，避免出生时越过围栏。
                 if (child.under_forces) child.velocity = new Vector3(0, 0, child.velocity.z);
                 Lodge(barn, child, index);
-                a.subspecies.counterReproduction();
+
                 return child;
             }
         return null;

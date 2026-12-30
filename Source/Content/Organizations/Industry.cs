@@ -32,6 +32,8 @@ internal sealed class Industry
     public Consignment Cargo;
     /// <summary>开分号时的总坊及传艺人。分号自己核算后续工价、进项和印信。</summary>
     public long Parent, Instructor;
+    /// <summary>有过交割才开此页，记录回验、师承和避乱复业。</summary>
+    public WorkshopRecord Record;
     /// <summary>赴约、开工和返程均有在场者，空闲时不占用人手。</summary>
     internal bool Busy => Account.House?.Ticket != null || Phase == "Returning";
 }
@@ -69,6 +71,7 @@ internal sealed partial class Registry
                 continue;
             }
             floor.Next = today + 6;
+            if (!ReviewIndustry(group,lodge,floor,building,today)) continue;
             if (building == null || !Accessible(group, lodge) || lodge.Work != null || lodge.Matter is { Settled: false }) continue;
             floor.Building = building.id;
             Offer(group, lodge, floor, building, today);
@@ -187,6 +190,7 @@ internal sealed partial class Registry
         var site = World.world.GetTile(building.current_tile.x, building.current_tile.y - 1);
         if (site == null || !site.main_type.ground || site.Type.block || site.isOnFire() ||
             !keeper.current_tile.isSameIsland(site) || !helper.current_tile.isSameIsland(site)) return;
+        Recall(g,lodge,floor,keeper);
         if (Customer(g,lodge,town,floor,building,site,keeper,helper,art,today) is { } slip) market.Add(slip);
     }
 
@@ -269,10 +273,12 @@ internal sealed partial class Registry
             return true;
         }
         var trips = MainWorldActorTasks.Instance;
-        string token = floor.Account.House.Ticket;
+        string token = floor.Account.House?.Ticket;
+        var record = floor.Record;
         if (!trips.Owns(actor) && actor.current_tile.isSameIsland(point))
             trips.TryJourney(actor, point, false, _ => { }, Arrived, () => Where(actor) == 0 &&
-                (token == null ? floor.Phase == "Returning" : floor.Account.House.Ticket == token));
+                (token != null ? floor.Account.House.Ticket == token : floor.Phase == "Returning" ||
+                    toDock && !floor.Busy && (record?.Flawed == true || record is { Closed:true, Refuge:0 })));
         return false;
     }
 
@@ -289,7 +295,7 @@ internal sealed partial class Registry
         var cargo = floor.Cargo;
         var courier = cargo?.Carrier > 0 ? Person(cargo.Carrier) : null;
         var bearer = cargo?.Carrier > 0 ? courier : buyer;
-        if (building?.id != floor.Building || !Accessible(g, lodge) || today >= shop.Until ||
+        if (building?.id != floor.Building || Town(lodge.City)?.isInDanger() == true || !Accessible(g, lodge) || today >= shop.Until ||
             buyer != null && (Where(buyer) != 0 || buyer.city?.id != floor.CustomerTown || !Passage(lodge, floor, buyer) ||
                 TradePractice.Claim(buyer.GetExtend())?.Ticket != shop.Ticket || !buyer.hasTrait(cargo?.Carrier > 0 ? ActorTraits.EntrustGoods.id : ActorTraits.VisitFair.id) ||
                 !buyer.hasTrait(ActorTraits.Commission.id)) ||
@@ -326,7 +332,9 @@ internal sealed partial class Registry
             ResultArt.Show(PracticeArt.Contract, keeper, bearer);
             return;
         }
-        page.Days += Math.Min(elapsed, 4);
+        // 亲传缩短工期，旁听者只能得半分火候。
+        var skill = ArtCourse.Read(keeper.GetExtend(),floor.Method)?.Craft;
+        page.Days += Math.Min(elapsed, 4) * (skill?.Seal > 0 ? skill.Copied ? 1.1 : 1.2 : 1);
         if (page.Days < page.Next || lodge.Gold == int.MaxValue) return;
         bool last = shop.Step == 1;
         var actor = last ? keeper : helper;
@@ -356,6 +364,7 @@ internal sealed partial class Registry
         if (shop.Ticket != null) return;
         if (shop.Status == "Done")
         {
+            MarkProduct(floor,bearer,keeper,site);
             if (floor.CustomerTown != lodge.City) floor.Distant++;
             lodge.Deliveries++;
             lodge.Last = building.asset.id.Localize() + " · " + helper.getName() + " " + floor.First + "金，" +

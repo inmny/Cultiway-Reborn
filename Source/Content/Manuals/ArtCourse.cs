@@ -22,6 +22,8 @@ public sealed class ArtStudy
     public int Begun, Completed, Reviewed, Effective, Missed;
     /// <summary>累计实效、实际支出的真气和最近一次复查结果。</summary>
     public float Benefit, Paid, Last, Aftercare;
+    /// <summary>本人有偿待客与同席招待两位实客的次数。</summary>
+    public int Sales, Feasts;
     /// <summary>交付或中断后放下当前目标，保留上次工作摘要。</summary>
     internal void Clear()
     {
@@ -34,12 +36,16 @@ public sealed class ArtStudy
     /// <summary>按实际挂匾分配行坊印信。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public Crafting.TradeHouse House;
+    /// <summary>名匠所守的一门手法，由本人携带，外派及入册不换印。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public CraftMemory Craft;
     /// <summary>随个人手记独立复制。</summary>
     internal ArtStudy Copy()
     {
         var copy = (ArtStudy)MemberwiseClone();
         copy.Care = Care?.Copy();
         copy.House = House?.Copy();
+        copy.Craft = Craft?.Copy();
         return copy;
     }
 }

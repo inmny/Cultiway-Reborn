@@ -21,7 +21,14 @@ internal sealed class CompanionPractice : LivingArt
     protected override bool Move(ActorExtend owner, ActorExtend pupil, Actor beast, Husbandry before, Husbandry after, bool commit)
     {
         if (!SpiritBond.Succeed(owner.Base, pupil.Base, beast, commit)) return false;
-        if (commit) { before.Root = 0; after.Root = beast.id; }
+        if (commit)
+        {
+            before.Root = 0;
+            after.Root = beast.id;
+            after.Young = before.Young;
+            after.Mate = before.Mate;
+            before.Young = before.Mate = 0;
+        }
         return true;
     }
 
@@ -30,7 +37,7 @@ internal sealed class CompanionPractice : LivingArt
     {
         if (!Close(actor, beast, 6) || actor == beast || beast.isBaby() || beast.isSapient() || beast.city != null ||
             ControllableUnit.isControllingUnit(beast) || beast.has_attack_target || beast.isFighting() || beast.asset == Actors.Plant || Pasture.HomeOf(beast) > 0 ||
-            Pasture.Reserved(beast) > 0 || SpiritBond.Bound(beast) ||
+            Pasture.Reserved(beast) > 0 || SwarmPractice.Keeper(beast) > 0 || SpiritBond.Bound(beast) ||
             SkillTargetRelationResolver.HasHostileRelation(actor, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, actor)) return false;
         if (!beast.TryGetExtend(out var pet)) return YaoAwakeningService.HasAffinity(beast);
@@ -156,6 +163,7 @@ internal sealed class CompanionPractice : LivingArt
             Received(owner, page, beast, healed, rescue ? 0 : 3, PracticeArt.Shelter);
             return true;
         }
+        if (visits >= 3 && rank >= 2 && Farmstead.Pair(owner,page,beast,commit)) return true;
         ref var yao = ref pet.GetCultisys<Yao>();
         if (owner.GetCultisys<Xian>().wakan < 3 || visits >= 12 &&
             yao.yao_power >= YaoResourceService.ResolveMaximum(pet) && yao.BodyStability >= Const.YaoSetting.MaximumBodyStability) return false;
@@ -179,6 +187,7 @@ internal sealed class CompanionPractice : LivingArt
         if (pet == null || !pet.GetExtend().HasCultisys<Yao>())
             return page?.Target > 0 ? string.Format("Cultiway.Grove.Meet".Localize(), page.Subject) : "Cultiway.Grove.Wild".Localize();
         var yao = pet.GetExtend().GetCultisys<Yao>();
-        return string.Format("Cultiway.Grove.Pet".Localize(), pet.getName(), Lessons(pet), yao.yao_power, yao.BodyStability, page?.Care?.Given ?? 0, page?.Care?.Accepted ?? 0);
+        return string.Format("Cultiway.Grove.Pet".Localize(), pet.getName(), Lessons(pet), yao.yao_power, yao.BodyStability, page?.Care?.Given ?? 0, page?.Care?.Accepted ?? 0) +
+            (page?.Care?.Young > 0 ? " · 留幼" + page.Care.Broods + "次" : "");
     }
 }

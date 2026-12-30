@@ -1,0 +1,49 @@
+// 共验三批，合法随炉和未授权旁观分开记录。原匠和弟子离门后，凭交清的第三件重参。
+await FirstLot();Sell(false);ReviewShop(7);
+var maker=AtWork("Keeper");var apprentice=AtWork("Helper");
+var faction=maker.GetExtend().sect;
+var copyist=Human(Here(-6,0),0,"窃火客");Townsman(copyist.Base,city);
+Brief(copyist,0,-6,0,"窃火客");copyist.Base.addTrait(waitTag);
+maker.removeTrait(Cultiway.Content.ActorTraits.Publisher.id);
+foreach(var hand in new[]{who,fellow.Base,reserve.Base})if(hand!=maker&&hand!=apprentice)hand.removeTrait(willing);
+var student=Human(Here(-8,0),0,"守炉童子");Townsman(student.Base,city);
+Brief(student,0,-8,0,"守炉童子");Check(faction.JoinSect(student.Base),"未入门");
+var helper=Human(Here(-4,0),0,"拾薪客");Townsman(helper.Base,city);
+Brief(helper,0,-4,0,"拾薪客");Check(faction.JoinSect(helper.Base),"未入门");
+map.units.checkContainer();await Frames(4);
+var dir=Film("line");aim=new Vector2(ground.x-5,ground.y+2.3f);viewSize=8.4f;
+View();long stamp=maker.id,holder=0;
+void Next(){
+ chief.GetExtend().AddSpecialItem(trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot v)&&v.Batch==Accounts().House.Batch));
+ StockFor(trader,0);
+ Fresh(maker,Here(-6,-1));Fresh(apprentice,Here(-4,-1));Fresh(trader.Base,route);
+ ReviewShop(7);Check(Phase()=="Inbound","未能续单 "+Evidence());
+ AtGate();ReviewShop(.5);ReviewShop(4.2);Sell(false);
+}
+int marks(ActorExtend actor)=>Diary(actor,0)?.Craft?.Seal>0?1:0;
+try{
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<241;i++){
+  if(i==20||i==66)Next();
+  if(i==40||i==94){PlaceAt(copyist.Base,Here(-6,0));ReviewShop(7);}
+  if(i==130){
+   Check(HeldLot().MakerSeal==stamp&&marks(apprentice.GetExtend())==1&&Diary(copyist,0)?.Craft?.Copied==true,
+    "传印失实 "+Evidence()+" "+Details(copyist,0));
+   Check(faction.LeaveSect(maker)&&faction.LeaveSect(apprentice),"未离门");
+   foreach(var oldHand in new[]{maker,apprentice,copyist.Base})PlaceAt(oldHand,Here(4,-4));
+   foreach(var hand in new[]{student.Base,helper.Base})hand.addTrait(willing);
+   ReviewShop(7);Check((bool)Read(Journal(),"Lost"),"未失传");
+  }
+  if(i==172){
+   Fresh(trader.Base,Here(-5,0));ReviewShop(7);
+   Check(TotalOf("Recoveries")==1,"原件未续诀 "+Evidence());
+   holder=marks(student)==1?student.Base.id:helper.Base.id;
+  }
+  Step(.002);FrameAt(aim,viewSize);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  log.WriteLine($"{i}\t{TotalOf("Visits")}\t{HeldLot().MakerSeal}\t{marks(apprentice.GetExtend())}\t{TotalOf("Copies")}\t{(bool)Read(Journal(),"Lost")}\t{TotalOf("Recoveries")}\t{HeldLot().Batch}");
+ }
+}finally{Show(false);}
+var folder=await Save();await Load(folder);Retake();ReviewShop(7);
+Check(TotalOf("Recoveries")==1&&Diary(map.units.get(holder).GetExtend(),0).Craft.Seal==stamp,"复原后未留印");
+return new{dir,folder,holder,stamp,detail=Evidence()};

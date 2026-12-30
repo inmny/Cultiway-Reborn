@@ -761,7 +761,7 @@ trait_Cultiway.MaltHeart_info,借山泉入曲，以岁月为师，可悟《浮�
 trait_Cultiway.SilkHeart,织云心,Weaver calling
 trait_Cultiway.SilkHeart_info,经线牵月，纬线引云，可悟《天孙织霞篇》。,Learn to weave moonlight and cloud.
 trait_Cultiway.SharedTable,愿同席,Share the table
-trait_Cultiway.SharedTable_info,愿自费备膳酿酒，也愿与近处友人同食或承接一锅一坛。料尽即止。,Use personal supplies to cook or brew. Receive food and share it with friends nearby.
+trait_Cultiway.SharedTable_info,愿自费备膳酿酒，也愿同食或接过一坛。店中实得一份付一金。,Use personal supplies to cook or brew. Receive food and share it with friends nearby.
 Cultiway.HearthWay,人间烟火,The mortal hearth
 Cultiway.HearthWay.Primer,五味养生经,Five Flavors of Life
 Cultiway.HearthWay.Info,一批整果配一份随身麦或一批整莲。灵膳可充饥养伤、微补真气，揭盖后最多留十二日。,Combine fruit and wheat or lotus. A meal feeds and heals. Keep up to twelve days after opening.
@@ -826,7 +826,7 @@ trait_Cultiway.PaperHeart_info,丝断又续，捞月成笺，以纸承符。,Dra
 trait_Cultiway.StillHeart,辨露心,Dew reader
 trait_Cultiway.StillHeart_info,从草木中取一滴清髓，知百味消长。,Distil the essence of herbs.
 trait_Cultiway.KeepShop,愿掌坊,Keep a workshop
-trait_Cultiway.KeepShop_info,愿耗真气接单，也肯接过同门的印信。,Spend qi to take orders or inherit a workshop.
+trait_Cultiway.KeepShop_info,愿接工契与印信。灵植师留种后卖余粮，厨酒茶修可在本城楼馆买料开席。,Spend qi to take orders or inherit a workshop.
 trait_Cultiway.Commission,愿托工,Commission work
 trait_Cultiway.Commission_info,缺成品时愿自备主材，付四至九金请近处工匠加工，按实货分两次验付。,Supply a whole lot and pay 4–9 gold in two inspected stages.
 Cultiway.OreWay,听铁淬坯,Tempering
@@ -868,3 +868,20 @@ trait_Cultiway.DepositOrder,凭印托金,Sealed purse
 trait_Cultiway.DepositOrder_info,只向独立商会托付全款。验货付工价，签收再付脚钱和一金印费。,Requires an independent guild to hold the price and freight plus one gold until receipt.
 trait_Cultiway.Underwrite,一诺千金,Guarantor
 trait_Cultiway.Underwrite_info,执掌商会时愿押库金作保。失镖最多赔补两金已付工价。,May pledge up to two guild gold against paid labour lost in transit.
+trait_Cultiway.HiveHeart,百虫亲,Insect keeper
+trait_Cultiway.HiveHeart_info,听翅识花期，愿与虫群同息。,Follow the wings to flowering plants.
+trait_Cultiway.TeaHeart,问茶客,Tea calling
+trait_Cultiway.TeaHeart_info,取草木清气入盏，以茶会友。,Infuse leaves and meet fellow travellers.
+Cultiway.SwarmWay,百翅传春,Spring on wings
+Cultiway.SwarmWay.Primer,百翅传春录,The Book of Spring Wings
+Cultiway.SwarmWay.Info,收无主活虫，近两株同类引虫传粉。下一代更通灵，本季少收一成。可托付本命虫。,Guide a living insect between two compatible plants at a cost to yield.
+Cultiway.SwarmWay.Progress,听翅 {0:0.#} 日 · 领虫 {2} · 护养 {3} · 传粉育幼 {4},Days {0:0.#} · Bound {2} · Tended {3} · Offspring {4}
+Cultiway.TeaWay,一盏浮生,One cup of life
+Cultiway.TeaWay.Primer,浮生煎雪谱,The Snow Infusion
+Cultiway.TeaWay.Info,整批灵草佐麦或灵花，一盏回气。愿掌坊者可依本城楼馆开茶肆。,Brew herbs with wheat or a blossom. Shopkeepers can serve paying guests in town.
+Cultiway.TeaWay.Progress,问茶 {0:0.#} 日 · 备叶 {1} · 开壶 {2} · 分盏 {3} · 待客 {4} · 失味 {5},Days {0:0.#} · Started {1} · Brewed {2} · Cups {3} · Guests {4} · Lost {5}
+Cultiway.TeaWay.Dish,雨前听松茶,Pine rain tea
+Cultiway.TeaWay.Need,待整草与灵花或麦 · 上盏补气 {2:0.#},Needs herbs and blossom or wheat · Last qi {2:0.#}
+Cultiway.OreWay.Secret,九折洗星锤,Ninefold Star Hammer
+Cultiway.StillWay.Secret,寒玉分露诀,Jade Dew Secret
+Cultiway.PaperWay.Secret,蝉翼藏锋法,Cicada Wing Paper

@@ -267,9 +267,13 @@ internal sealed class TradePractice(string facility, string first, string finish
     /// <summary>人物志只读已确认的牌号、原约、批次与收支。</summary>
     internal override string Describe(ActorExtend owner, string key)
     {
-        if (ArtCourse.Read(owner, key)?.House is not { } shop) return "Cultiway.Trade.Idle".Localize();
+        var note = ArtCourse.Read(owner,key);
+        string skill = note?.Craft is { } art ? (art.Seal == 0 ? "学艺" : art.Copied ? "旁学" :
+            art.Seal == owner.Base.id ? "开派名匠" : "炉诀传人") +
+            (art.Seal > 0 ? " · " + (key+".Secret").Localize() : "") + " · 回验" + art.Proven + "件 · " : "";
+        if (note?.House is not { } shop) return skill + "Cultiway.Trade.Idle".Localize();
         string stage = shop.Ticket != null && PracticeShares.Today(owner) >= shop.Until ? "Late" : shop.Status;
-        return string.Format("Cultiway.Trade.Account".Localize(), (key + ".House").Localize(), shop.Generation,
+        return skill + string.Format("Cultiway.Trade.Account".Localize(), (key + ".House").Localize(), shop.Generation,
             ("Cultiway.Trade." + stage).Localize(), shop.ClientName, shop.Paid, shop.Quote, shop.Revenue, shop.Fire, shop.Units);
     }
 }

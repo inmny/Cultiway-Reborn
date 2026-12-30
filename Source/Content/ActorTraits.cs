@@ -31,6 +31,9 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait ArrayHeart { get; private set; }
     public static ActorTrait DollHeart { get; private set; }
     /// <summary>寻种、听兽与愿意亲自用气护养。</summary>
+    /// <summary>听虫与烹茶的入门偏好。</summary>
+    public static ActorTrait HiveHeart { get; private set; }
+    public static ActorTrait TeaHeart { get; private set; }
     public static ActorTrait SeedHeart { get; private set; }
     public static ActorTrait BeastHeart { get; private set; }
     /// <summary>灶上、窖中与机杼间的入道意愿。</summary>
@@ -91,7 +94,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission, VisitFair, ForeignMarket, EntrustGoods, Freight, SailTrade, DepositOrder, Underwrite })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, HiveHeart, TeaHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission, VisitFair, ForeignMarket, EntrustGoods, Freight, SailTrade, DepositOrder, Underwrite })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

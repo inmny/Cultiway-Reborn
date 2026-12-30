@@ -205,6 +205,8 @@ internal static partial class MaterialWorkshop
             // 粉碎会截断雷纹，材料已吸收的元素仍能进入墨液和药液。
             lot.Structure = structure | (parent.Structure & (Charged | Cold | MaterialStructure.Heat | Absorbent));
             lot.Activity *= activity;
+            lot.ConsignedCity = 0;
+            lot.MakerSeal = 0;
             lot.Impurity = kind switch
             {
                 "Refined" => parent.Impurity * .18f,

@@ -1,0 +1,28 @@
+// 先真启灵、缔约、护养，再让两只异性、无亲缘的同种动物相遇。
+Lesson(e,Cultiway.Content.ActorTraits.BeastHeart.id,"闻溪",0,0);
+Actor Raise(int dx,ActorSex sex){
+ var a=map.units.createNewUnit("rabbit",Here(dx,0),pAdultAge:true,pSpawnWithItems:false);
+ map.units.checkContainer();var pet=a.GetExtend();
+ if(pet.HasCultisys<Xian>())pet.E.RemoveComponent<Xian>();
+ if(pet.HasCultisys<Magic>())pet.E.RemoveComponent<Magic>();
+ if(pet.HasCultisys<Knight>())pet.E.RemoveComponent<Knight>();
+ a.data.sex=sex;a.data.age_overgrowth+=4;Call(a,"calcAgeStates");
+ a.subspecies.removeTrait("stomach");a.addTrait("immortal");a.addTrait("super_health");a.setNutrition(1000);a.setStamina(1000);
+ pet.MarkCultiwayStatsDirty();a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());
+ PlaceAt(a,Here(dx,0));a.clearAttackTarget();
+ return a;
+}
+var father=Raise(1,ActorSex.Male);
+await Frames(5);
+for(int i=0;i<26;i++)Attend(e);
+Check(Notes(e).Care?.Root==father.id,"无原契 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(e)));
+var mother=Raise(-1,ActorSex.Female);
+await Frames(6);
+for(int i=0;i<4&&Notes(e).Care.Young==0;i++)Attend(e);
+map.units.checkContainer();
+long baby=Notes(e).Care.Young,first=father.id,second=mother.id;
+Check(baby!=0,$"未选育 {father.canBreed()} {mother.canBreed()} {father.subspecies.needs_mate} {BabyHelper.canMakeBabies(father)} {BabyHelper.canMakeBabies(mother)} {father.isRelatedTo(mother)} {father.subspecies.isPartnerSuitableForReproduction(father,mother)}");
+var folder=await Save();await Load(folder);
+var child=map.units.get(baby);
+Check(child.getParents().Contains(map.units.get(first))&&child.getParents().Contains(map.units.get(second))&&Notes(map.units.get(id).GetExtend()).Care.Young==baby,"真实亲缘跨档丢失");
+return new{folder,baby,first,second,child.data.generation};

@@ -1,0 +1,35 @@
+// 本城库房用一金收获余果，灵厨再用一金领回同一批。商人和城库没有免费副本。
+DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+var cellar=map.buildings.addBuilding("stockpile",Here(-6,3));
+Check(cellar!=null,"未能建仓");
+cellar.completeConstruction();map.buildings.checkContainer();
+Config.paused=false;await Game.WaitUntil(()=>city.getRandomStockpile()!=null,300);Config.paused=true;
+var vaultType=T("Autonomy.SettlementStock");
+int DepositGold(int amount)=>(int)vaultType.GetMethod("Deposit",F).Invoke(null,new object[]{city,"gold",amount});
+var deposited=DepositGold(3);Check(city.getResourcesAmount("gold")>=1,"无本城仓位 "+cellar.city?.id+"/"+city.id+" "+cellar.isUsable()+" "+deposited+" "+city.stockpiles.Count);
+Lesson(e,Cultiway.Content.ActorTraits.SeedHeart.id,"桑青禾",-5,-1);
+Lesson(fellow,Cultiway.Content.ActorTraits.HearthHeart.id,"许知味",-6,2);
+who.addTrait(willing);fellow.Base.addTrait(willing);
+fellow.Base.addMoney(5);
+Give(fellow,ItemShapes.Lotus,"莲瓣");
+var startGold=city.getResourcesAmount("gold");
+var cookGold=fellow.Base.money;var farmGold=who.money;
+Give(e,ItemShapes.Fruit,"老树种果","red.fruit");
+for(int i=0;i<85&&Notes(e).Care?.Sold!=1;i++){
+ Attend(e);
+ if(Notes(e).Care?.Child>0&&i%10==0){
+  Step(3000*WorldCalendar.DaySeconds);
+  typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Performance.SimulationTime").GetMethod("SynchronizeFromWorld",F).Invoke(null,new object[]{map});
+ }
+}
+Check(Notes(e).Care?.Sold==1&&who.money==farmGold+1&&city.getResourcesAmount("gold")==startGold-1,"未卖余果 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(e)));
+var fresh=city.GetExtend().GetItems().Single(x=>x.TryGetComponent(out MaterialLot lot)&&lot.ConsignedCity==city.id);
+string consignment=fresh.GetComponent<MaterialLot>().Batch;
+long village=city.id;
+var folder=await Save();await Load(folder);
+city=map.cities.get(village);fellow=map.units.get(colleague).GetExtend();
+Check(Attend(fellow,45)&&Notes(fellow).Batch==consignment,"未领原批 "+Newtonsoft.Json.JsonConvert.SerializeObject(Notes(fellow)));
+Check(Attend(fellow,45)&&fellow.Base.money==cookGold-1&&city.getResourcesAmount("gold")==startGold&&
+ city.GetExtend().GetItems().Count(x=>x.TryGetComponent(out Cultiway.Content.Crafting.Serving dish)&&dish.Batch==consignment)==1&&
+ !HoldsLot(fellow,consignment),"售出原批未成膳");
+return new{folder,consignment,startGold,after=city.getResourcesAmount("gold"),sold=Notes(map.units.get(id).GetExtend()).Care.Sold};

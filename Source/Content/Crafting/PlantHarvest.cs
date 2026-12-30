@@ -205,6 +205,7 @@ internal static class PlantHarvest
                 Math.Abs(bed.x - actor.current_tile.x) + Math.Abs(bed.y - actor.current_tile.y) > 3) ||
             ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return false;
         if (!TrySeed(bed, lot.Part, lot.Batch, new NaturalForm(lot.NaturalCode), out planted)) return false;
+        if (lot.Strain > 0) World.world.units.get(planted).data.set("cw.strain", Math.Min(4,lot.Strain));
         flower.DeleteEntity();
         return true;
     }
@@ -261,6 +262,7 @@ internal static class PlantHarvest
         plant.data.set(Bloom, 0f);
         plant.data.get(HarvestedSide, out bool cut, false);
         plant.data.set(HarvestedSide, false);
+        plant.data.set("cw.pollinated", 0);
         plant.data.set(Charge, false);
         plant.data.set(Season, (float)SimulationTime.Now + TimeScales.SecPerYear * (kind.Years + (cut ? 1 : 0)));
     }
@@ -368,6 +370,16 @@ internal static class PlantHarvest
             lot.Conduction = .92f;
         }
         if (kind.Form.Valid) kind.Form.Apply(ref lot);
+        plant.data.get("cw.strain",out int strain,0);
+        plant.data.get("cw.pollinated",out int selected,0);
+        lot.Strain = Math.Max(strain,selected);
+        if (lot.Strain > 0)
+        {
+            lot.Activity += lot.Strain * .05f;
+            lot.Conduction += lot.Strain * .04f;
+            // 留良种牺牲本季的出产。
+            if (selected > 0) lot.Units -= 10;
+        }
         if (kind.Part == "thorn.sac") lot.Impurity = .6f;
         return lot;
     }
