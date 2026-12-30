@@ -286,7 +286,7 @@ internal sealed class LearnedSkillActiveAbilityProvider : IActiveAbilityProvider
             skill,
             plan,
             SkillContext.DefaultStrength,
-            caster.GetPowerLevel(),
+            null,
             SkillCastFundingSource.CasterResources,
             target.AttackKingdom,
             runtime,

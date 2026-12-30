@@ -5,6 +5,9 @@ namespace Cultiway.Content.Persistence;
 /// <summary>人物修炼的永久进度；活动节点、背包和技能执行不混入这份记录。</summary>
 public sealed class CultivationSaveData
 {
+    /// <summary>可选的同修经历，旧档从现有境界选主路。</summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public WayLedger Ways;
     /// <summary>修仙境界与灵气。</summary>
     public Xian? Xian;
     /// <summary>骑士等级与斗气。</summary>

@@ -43,7 +43,7 @@ internal sealed partial class WorldSpellCast
             if (RequiresBody(part) || !SpellProjectileOptions.CanPierce(part.Recipe) || part.Recipe.GuardsOpening ||
                 part.Step.Shape is IWorldSpellResolvedAim || part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still)
                 return null;
-        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource,
+        var save = new SpellFlightArchive { Owner = owner.id, Action = Id, Ability = ability, Resource = FundingResource, PaidPower = fundedPower,
             Capacity = capacity ?? ResolveCapacity(), Interrupted = interruptedWaves };
         if (reflectionCount > 0)
         {
@@ -141,6 +141,7 @@ internal sealed partial class WorldSpellCast
                 cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height)) { Cast = cast });
             }
             cast.FundingResource = save.Resource;
+            cast.fundedPower = save.PaidPower;
             cast.firstWaveReleased = true;
             cast.interruptedWaves = save.Interrupted;
             cast.capacity = save.Capacity;

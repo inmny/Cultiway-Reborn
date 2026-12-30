@@ -11,6 +11,8 @@ internal sealed class SpellFlightArchive
     /// <summary>跨场保留的真实责任人和配方。</summary>
     public long Owner, Action;
     public string Ability, Resource;
+    /// <summary>已付费出手的体系层次。旧档为空。</summary>
+    public float? PaidPower;
     public float Capacity, Time;
     public int Next;
     public bool Interrupted;

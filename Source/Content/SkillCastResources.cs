@@ -33,6 +33,10 @@ public sealed class SkillCastResources : ExtendLibrary<SkillCastResourceAsset, S
 
     protected override void OnInit()
     {
+        Wakan.Discipline = () => Cultisyses.Xian;
+        Mana.Discipline = () => Cultisyses.Magic;
+        Vigor.Discipline = () => Cultisyses.Knight;
+        YaoPower.Discipline = () => Cultisyses.Yao;
         Wakan.Configure(HasWakan, ReadWakan, WriteWakan, QuoteWakan)
             .ConfigureSpending((caster, amount) =>
                 WakanResourceService.Spend(caster, ref caster.GetCultisys<Xian>(), (float)amount))

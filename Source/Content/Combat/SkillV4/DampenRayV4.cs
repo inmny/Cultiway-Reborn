@@ -81,7 +81,7 @@ internal static class DampenRayV4
                 return old.CanReach(world) && Vector2.Distance(old.Actor.current_position, world.Caster.current_position) <= DampenRayCast.Range;
             Actor actor = World.world.units.get(step.TargetId);
             if (actor?.data == null) return false;
-            var target = new RayTarget(actor, world.Caster.GetExtend().GetPowerLevel());
+            var target = new RayTarget(actor, world.CasterPower);
             if (!target.CanReach(world)) return false;
             target.Start = world.Caster.current_position;
             target.Launch = step.Origin;

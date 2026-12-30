@@ -70,13 +70,14 @@ internal static class CharacterSaveService
     {
         var data = new CultivationSaveData
         {
+            Ways = Ways.Read(actor),
             Xian = Read<Xian>(actor), Knight = Read<Knight>(actor), Magic = Read<Magic>(actor),
             Qi = Read<QiRefinementState>(actor), Foundation = Read<XianBase>(actor), Core = Read<Jindan>(actor),
             NascentSoul = Read<Yuanying>(actor), PrimordialSoul = Read<Yuanshen>(actor),
             Practice = Read<CultivationPracticeState>(actor), Resources = Read<CultivationResourceState>(actor),
             Reserve = PracticeShares.Read(actor), KnightStyles = Read<KnightStyleMastery>(actor)
         };
-        return data.Xian.HasValue || data.Knight.HasValue || data.Magic.HasValue || data.Qi.HasValue ||
+        return data.Ways != null || data.Xian.HasValue || data.Knight.HasValue || data.Magic.HasValue || data.Qi.HasValue ||
             data.Foundation.HasValue || data.Core.HasValue || data.NascentSoul.HasValue || data.PrimordialSoul.HasValue ||
             data.Practice.HasValue || data.Resources.HasValue || data.Reserve.HasValue || data.KnightStyles.HasValue ? data : null;
     }
@@ -87,6 +88,7 @@ internal static class CharacterSaveService
         if (data.Xian.HasValue && !actor.HasCultisys<Xian>()) actor.NewCultisys(Cultisyses.Xian);
         if (data.Knight.HasValue && !actor.HasCultisys<Knight>()) actor.NewCultisys(Cultisyses.Knight);
         if (data.Magic.HasValue && !actor.HasCultisys<Magic>()) actor.NewCultisys(Cultisyses.Magic);
+        Put<ParallelPractice>(actor, data.Ways == null ? null : new ParallelPractice { Ledger = data.Ways });
         Put(actor, data.Xian); Put(actor, data.Knight); Put(actor, data.Magic);
         Put(actor, data.Qi); Put(actor, data.Foundation); Put(actor, data.Core);
         Put(actor, data.NascentSoul); Put(actor, data.PrimordialSoul);
@@ -100,6 +102,7 @@ internal static class CharacterSaveService
     /// <summary>先验证境界与成果格式，防止写入半套修炼状态。</summary>
     internal static void ValidateCultivation(CultivationSaveData data)
     {
+        if (data.Ways != null && !data.Ways.Valid()) throw new InvalidDataException("同修经历有误");
         if (data.Reserve is { } reserve && !reserve.Valid()) throw new InvalidDataException("分润余额无效");
         if (data.Xian.HasValue) CheckRealm(data.Xian.Value.level, Cultisyses.Xian.PowerLevels.Count, data.Xian.Value.wakan);
         if (data.Knight.HasValue) CheckRealm(data.Knight.Value.level, Cultisyses.Knight.PowerLevels.Count, data.Knight.Value.vigor);

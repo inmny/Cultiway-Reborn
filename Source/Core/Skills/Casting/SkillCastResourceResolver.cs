@@ -48,6 +48,23 @@ public static class SkillCastResourceResolver
         return requirement?.ResourceAssetIds?.Contains(resource.id, StringComparer.Ordinal) ?? false;
     }
 
+    /// <summary>主来源决定招式功力，多路同时供力取其中能共同达到的层次。封存来源由调用方单独传入。</summary>
+    internal static float Power(ActorExtend caster, Entity skill)
+    {
+        var binding = Resolve(caster, skill);
+        float level = float.MaxValue;
+        if (binding != null)
+            foreach (var resource in binding.Resources)
+            {
+                var path = resource.Discipline?.Invoke();
+                if (path == null) continue;
+                int rank = path.GetCurrentLevel(caster);
+                level = Math.Min(level, rank < 0 ? 0 : path.GetLevelPower(rank));
+                if (binding.Mode == SkillCastResourceRequirementMode.Single) break;
+            }
+        return level == float.MaxValue ? caster.GetPowerLevel() : level;
+    }
+
     public static void Invalidate(ActorExtend caster)
     {
         if (caster == null) return;

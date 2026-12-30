@@ -131,6 +131,16 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             var profile = CultivationVisualProfile.For(system);
             owned.Add(new RealmMark(system.id, level, profile, profile.Realm(system, level)));
         }
+        if (owned.Count < 2) return;
+        var primary = Ways.Primary(owner);
+        for (int i = 1; i < owned.Count; i++)
+            if (owned[i].SystemId == primary?.id)
+            {
+                var first = owned[i];
+                owned.RemoveAt(i);
+                owned.Insert(0, first);
+                break;
+            }
     }
 
     /// <summary>主图与访客只在选取脚点和时钟时分开，体系、修法和境界始终取同一身份。</summary>

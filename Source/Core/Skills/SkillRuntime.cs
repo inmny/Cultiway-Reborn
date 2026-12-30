@@ -179,7 +179,7 @@ public class SkillRuntime
         long ownerId = owner.Base.id, carrierId = spatialCarrier.Base.id;
         var frozenPlan = new SkillCastPlan();
         frozenPlan.Steps.AddRange(plan.Steps);
-        float resolvedPowerLevel = power_level ?? owner.GetPowerLevel();
+        float resolvedPowerLevel = power_level ?? SkillCastResourceResolver.Power(owner, skill_container);
         runtime_data.EffectScale = runtime_data.ResolveEffectScale() * resolvedContext.EffectScale;
         var startContext = new SkillCastSequenceStartContext(
             owner,

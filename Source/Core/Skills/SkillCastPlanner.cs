@@ -263,9 +263,9 @@ public static class SkillCastPlanner
         var budget = budgetResolution.MaxSteps;
         if (budget <= 1) return 1;
 
-        var powerLevel = caster.GetPowerLevel();
+        var powerLevel = SkillCastResourceResolver.Power(caster, skill);
         var repeatBias = skill.TryGetComponent(out SalvoCount salvo) ? Mathf.Max(0, salvo.Value - 1) : 0;
-        var threatRatio = primaryTarget.isRekt() ? 0f : GetThreatRatio(caster, primaryTarget);
+        var threatRatio = primaryTarget.isRekt() ? 0f : GetThreatRatio(powerLevel, primaryTarget);
         var powerFactor = Mathf.Clamp01(powerLevel / 10f);
         var intent = 0.35f
                      + threatRatio * 0.45f
@@ -366,12 +366,12 @@ public static class SkillCastPlanner
         return targets[Mathf.Clamp(index, 1, targets.Count - 1)];
     }
 
-    private static float GetThreatRatio(ActorExtend caster, BaseSimObject target)
+    private static float GetThreatRatio(float power, BaseSimObject target)
     {
         if (target.isRekt() || !target.isActor()) return 0f;
 
         var targetPowerLevel = target.a.GetExtend().GetPowerLevel();
-        var delta = targetPowerLevel - caster.GetPowerLevel();
+        var delta = targetPowerLevel - power;
         return Mathf.Clamp01((delta + 2f) / 6f);
     }
 }

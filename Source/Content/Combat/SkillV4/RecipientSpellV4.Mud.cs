@@ -34,7 +34,7 @@ internal static partial class RecipientSpellV4
         Actor actor = World.world.units.get(hit.Target);
         if (!IsGrounded(World.world, actor) || !cast.Allows(hit.Point) ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Slow, out _)) return;
-        context.EmitStatus(ApplySlow(actor, cast.Caster, cast.Caster.GetExtend().GetPowerLevel()));
+        context.EmitStatus(ApplySlow(actor, cast.Caster, cast.PowerFor(context.Part)));
     }
 
     private sealed class MudShape() : RecipientShape<MudArt>(.45f, FlyMud, true, chooseAtSlot: true)

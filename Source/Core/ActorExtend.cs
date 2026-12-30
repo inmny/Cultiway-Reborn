@@ -907,7 +907,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var plan = SkillCastPlanner.CreatePlan(this, skill, target, stepLimit);
         if (plan.Steps.Count == 0) return false;
 
-        return ModClass.I.SkillServices.StartSkillSequence(this, skill, plan, strength, power_level ?? GetPowerLevel(),
+        return ModClass.I.SkillServices.StartSkillSequence(this, skill, plan, strength, power_level,
             funding_source, attack_kingdom, runtime_data);
     }
 

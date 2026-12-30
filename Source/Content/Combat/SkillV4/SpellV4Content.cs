@@ -114,7 +114,7 @@ internal static class SpellV4Content
         }
         var enemies = new CombatTargeting.CastEnemies(world.AuthorId, world.Side);
         var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.Recipe.Potency * effect.Part.RemainingForce,
-            ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
+            ElementComposition.Static.Fire, attackerPowerLevel: world.PowerFor(effect.Part), damageOrigin: world.OriginFor(effect.Part));
         foreach (Actor target in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
             if (ground is { } area && !WorldSpellEffects.IncludesGround(area, target.current_position)) continue;

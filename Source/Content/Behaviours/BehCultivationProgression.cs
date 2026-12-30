@@ -9,12 +9,12 @@ namespace Cultiway.Content.Behaviours;
 /// </summary>
 public sealed class BehCultivationProgression : BehaviourActionActor
 {
-    /// <summary>执行角色注册顺序中的第一项可调度进阶，并在大境界成功时增加升级幸福度。</summary>
+    /// <summary>执行本人优先的可调度进阶，并在大境界成功时增加升级幸福度。</summary>
     public override BehResult execute(Actor pObject)
     {
         var owner = pObject.GetExtend();
         if (ProgressionService.CanScheduleAny(owner)) Autonomy.Medicine.TryUse(owner, ActorJobs.CultivationProgression.id);
-        var result = ProgressionService.TryAdvanceFirst(owner);
+        var result = ProgressionService.TryAdvanceFirst(owner, Ways.Primary(owner));
         if (result.Code == ProgressionResultCode.MajorAdvanced)
         {
             pObject.changeHappiness(HappinessAssets.LevelUp.id);

@@ -160,15 +160,9 @@ internal sealed partial class RealmDisplayRenderSystem
         internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main, out string school, out bool echo, out Look[] ranks)
         {
             main = marks[0];
-            RealmMark immortal = default;
-            foreach (var mark in marks)
-            {
-                if (mark.Definition.RealmLevel > main.Definition.RealmLevel) main = mark;
-                if (mark.Profile.Drawing == Form.Xian) immortal = mark;
-            }
             Lineage lineage = null;
             echo = false;
-            if (immortal.Profile != null)
+            if (main.Profile.Drawing == Form.Xian)
             {
                 lineage = owner.Base.asset.civ && CultivateMethods.Active(owner)?.Course is ArtCourse course
                     ? Workshop(course.Gesture)
@@ -193,7 +187,6 @@ internal sealed partial class RealmDisplayRenderSystem
                     _ => null
                 };
                 echo = lineage != Echo && Pledges.Occupied(owner) > 0;
-                if (lineage != null) main = immortal;
             }
             school = main.Profile.Drawing == Form.Xian ? (lineage ?? Immortal).Name : null;
             ranks = main.Profile.Drawing switch

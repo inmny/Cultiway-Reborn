@@ -373,6 +373,15 @@ public sealed partial class ActionSimulation : BaseSystem, ISkillBarrierBridge
                 sourceAvailable != null && !sourceAvailable() ||
                 trackSource != null && !trackSource().HasValue ||
                 generation != worldGeneration || inventory != null && !inventory.IsValid) return false;
+            // 本人招式取当次成交凭据，封存伤害和来招反射保留原值。
+            if (!sourceDamage.HasValue && payment?.Entries is { } charges)
+            {
+                float paid = float.MaxValue;
+                foreach (var entry in charges)
+                    if (entry.Resource.Discipline?.Invoke() is { } path)
+                        paid = Math.Min(paid, Ways.Power(caster, path));
+                if (paid < float.MaxValue) damage.AttackerPowerLevel = paid;
+            }
             if (plan.Body?.Construction.HasControlRelations == true)
             {
                 if (!PrepareBodySurface(targetActor)) return false;

@@ -47,12 +47,14 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
         Source.Weapon == null && !Scene.FrozenAt(Source) && !CombatControl.BlocksCast(actor);
 
     /// <summary>按当前格网确认实际瞄准。移动使用本场的通路，辅助术可对本人施放。</summary>
-    internal bool Aim(Actor actor, BasicSpellDefinition spell, out CastAim aim)
+    internal bool Aim(Actor actor, BasicSpellDefinition spell, out CastAim aim, string resource = null, float? power = null)
     {
         aim = default;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe == null || !Valid(actor) || recipe.Source?.Kind == SpellSourceKind.Artifact &&
             !SpellSourceRuntime.CanBorrow(actor)) return false;
+        float capacity = power.HasValue ? BattleSpellScale.SealedCapacity(power.Value) :
+            resource == null ? Source.ScaleCapacity : BattleSpellScale.Capacity(actor.GetExtend(), resource);
         bool self = spell.TargetMode == ActiveAbilityTargetMode.Self || recipe.SelfTarget;
         bool friendly = WorldSpellCast.FriendlyTarget(recipe);
         var recipient = !self && friendly && Help != null ? Help : Source;
@@ -73,11 +75,11 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
             facing = ((Vector2)point - (Vector2)Source.Foot).normalized;
             destination = Source;
         }
-        else if (!self && (!SpellActorActions.AimAtFoot(recipe, Source.Foot, Source.ScaleCapacity, ref point) ||
+        else if (!self && (!SpellActorActions.AimAtFoot(recipe, Source.Foot, capacity, ref point) ||
                  Vector2.Distance(Source.Foot, point) > spell.Range)) return false;
         if (recipe.CloseStrike && !self)
         {
-            var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(actor.GetExtend()));
+            var band = SpellActorActions.StraightReach(recipe, capacity);
             if (band.Max > 0 && (offset.magnitude < band.Min || offset.magnitude > band.Max)) return false;
             if (recipe.StrikesBehind) point = Source.Foot + (Vector3)recipe.StrikeDirection(offset);
         }
@@ -88,14 +90,14 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
     /// <summary>已学与封存使用同一份实际姿态、器物和场地。支付由调用者确认。</summary>
     internal WorldSpellCast Launch(Actor actor, BasicSpellDefinition spell, in ActiveAbilityTarget order, float? power)
     {
-        if (!Aim(actor, spell, out var aim)) return null;
+        if (!Aim(actor, spell, out var aim, order.RuntimeData.FundingResource, power)) return null;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         recipe = Preparation.Adjust(recipe, order.RuntimeData.PreparationDelta);
         var models = new LocalSpellModels { Actor = Source.Frame ?? Visuals.PixelFx.ActorProjection.Read(actor).Body,
             StrikeTier = WorldSpellCast.StrikeTier(actor.GetExtend()) };
         if (recipe.Source?.Kind == SpellSourceKind.Artifact) models.Snapshot(actor);
         var cast = WorldSpellCast.StartLocal(Scene, Source, Root, recipe, aim, spell.Id, Scene.Casts.Fields,
-            power.HasValue, models, power);
+            power.HasValue, models, power, order.RuntimeData.FundingResource);
         if (cast == null) return null;
         Cast = cast;
         cast.LocalEffectScale = order.RuntimeData.ResolveEffectScale();

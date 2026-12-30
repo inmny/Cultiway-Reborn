@@ -27,6 +27,9 @@ public delegate string SkillCastResourceItemLevelFormatter(ItemLevel itemLevel);
 /// </summary>
 public sealed class SkillCastResourceAsset : Asset
 {
+    /// <summary>提供本次出手功力的体系。体力、器物等无对应体系的来源可留空。</summary>
+    internal Func<Libraries.BaseCultisysAsset> Discipline;
+
     public SkillCastResourceAvailability IsAvailable;
     public SkillCastResourceAmountReader ReadAmount;
     public SkillCastResourceAmountWriter WriteAmount;

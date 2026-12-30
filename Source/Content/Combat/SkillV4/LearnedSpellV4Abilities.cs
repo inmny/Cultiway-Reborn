@@ -157,7 +157,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         in ActiveAbilityTarget target, float? powerLevel = null)
     {
         if (target.Space != null) return target.Space.Launch(caster, spell, target, powerLevel);
-        ActiveAbilityTarget order = target;
+        var runtime = target.RuntimeData;
+        runtime.StoredPower = powerLevel;
+        ActiveAbilityTarget order = target.WithRuntime(runtime);
         var input = new PixelWorldCastInput(caster, spell.AimPoint(caster, order), true,
             order.AttackKingdom, order, powerLevel);
         return PixelWorldCast.Start(spell.Id, input, value => spell.Start(value, order),
@@ -334,7 +336,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     /// <summary>先确认目标和任务仍有效，再按本招登记的条件核对实际瞄准。</summary>
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
         => ResolveControlState(caster, handle).CanUse && target.WorldScope?.IsValid() != false &&
-            (target.Space != null ? target.Space.Aim(caster.Base, Resolve(caster, handle), out _) :
+            (target.Space != null ? target.Space.Aim(caster.Base, Resolve(caster, handle), out _, CostResource(handle.Source)) :
                 Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
                 Resolve(caster, handle).CanAim(caster.Base, target));
 
@@ -348,18 +350,19 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var runtime = target.RuntimeData;
         runtime.Origin = origin;
         runtime.WorldScope = target.WorldScope;
+        runtime.FundingResource = CostResource(handle.Source);
         runtime.PreparationDelta = IsMagicRecipe(handle.Source) ? Preparation.Delay(caster, handle.Source) : 0;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
         if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe != null &&
             recipe.Shape.ContactOffset(recipe.Size) != 0f &&
-            (!SpellActorActions.AimAtFoot(recipe, caster.Base.current_position, BattleSpellScale.Capacity(caster), ref point) ||
+            (!SpellActorActions.AimAtFoot(recipe, caster.Base.current_position, BattleSpellScale.Capacity(caster, CostResource(handle.Source)), ref point) ||
              !spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom,
                  worldScope: target.WorldScope)))) return false;
         if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
         {
             Vector2 foot = caster.Base.current_position;
-            var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster));
+            var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster, CostResource(handle.Source)));
             float distance = Vector2.Distance(foot, point);
             if (distance < band.Min || distance > band.Max) return false;
             if (recipe.StrikesBehind)
@@ -397,7 +400,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         float cost = recipe?.UpfrontCost ?? spell.Cost;
         using var payment = cost > 0f ? ConstructionResources.TryBegin(caster, resource, cost) : null;
         if (cost > 0f && payment == null) return null;
-        using var invocation = runtime.WorldScope == null ? ManualTraining.Invocation.Prepare(caster, spell, recipe) : null;
+        using var invocation = runtime.WorldScope == null && Ways.Source(resource) == Cultisyses.Xian ? ManualTraining.Invocation.Prepare(caster, spell, recipe) : null;
         var cast = start();
         if (cast == null) return null;
         invocation?.Commit();
@@ -505,7 +508,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null) return 0f;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        if (target != null && (recipe is { CloseStrike: true } || recipe?.Shape is IStrikeReach)) return SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster)).Max;
+        if (target != null && (recipe is { CloseStrike: true } || recipe?.Shape is IStrikeReach)) return SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster, CostResource(handle.Source))).Max;
         if (recipe?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
             return spell.Range;
         float range = spell.Range;

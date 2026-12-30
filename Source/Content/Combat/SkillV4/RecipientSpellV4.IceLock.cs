@@ -25,7 +25,7 @@ internal static partial class RecipientSpellV4
         if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point)) return;
         Actor caster = world.Caster;
         var status = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.Freeze, FreezeTime, caster,
-            caster.GetExtend().GetPowerLevel());
+            world.PowerFor(context.Part));
         context.EmitStatus(status, SpatialActorPose.Foot(actor));
     }
 

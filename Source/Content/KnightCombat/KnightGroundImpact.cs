@@ -59,7 +59,7 @@ internal sealed class KnightGroundImpact(float radius, float arc, float? scale, 
         var ground = Area(center, forward);
         confirm(new SpellEvent(SpellEventKind.Ground, center, direction: forward, ground: ground), forward);
         var damage = CombatDamageEffects.PrepareEffect(source, Strength(technique, power), ElementComposition.Static.Earth,
-            attackerPowerLevel: caster?.Power);
+            attackerPowerLevel: source == null ? caster?.Power : Ways.Power(source.GetExtend(), Cultisyses.Knight));
         MapBox map = scene == null ? World.world : null;
         ActorData identity = source?.data;
         long cast = scene == null ? KnightTechniqueChains.CurrentCast(source, technique) : 0;
@@ -80,7 +80,7 @@ internal sealed class KnightGroundImpact(float radius, float arc, float? scale, 
             Vector3 point = body?.Foot ?? actor.GetSimPos();
             if (scene == null) CombatDamageEffects.QueueContact(damage, id, point, factor, Finish);
             else Finish(WorldSpellCast.ResolveLocal(scene, body, damage.Damage * factor, damage.Element,
-                caster.Power, point, caster));
+                damage.AttackerPowerLevel ?? caster.Power, point, caster));
 
             void Finish(DamageSettlement result)
             {

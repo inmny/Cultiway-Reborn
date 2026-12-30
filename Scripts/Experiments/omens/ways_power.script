@@ -1,0 +1,36 @@
+var mixed=Human(ground,4,"宗师");Grant(mixed,1,0);
+mixed.UpgradePowerLevel(Cultisyses.Xian.GetLevelPower(4));
+var plain=Human(ground,0,"学徒");Grant(plain,1,-1);
+plain.E.RemoveComponent<Xian>();
+Check(Cultisyses.GetDisplayCultisys(mixed)==Cultisyses.Xian&&Ledger(mixed)==null,"空档默认主修");
+Check(!(bool)Way("Choose",mixed,Cultisyses.Yao),"空路冒名");
+Check((bool)Way("Choose",mixed,Cultisyses.Knight)&&Cultisyses.GetDisplayCultisys(mixed)==Cultisyses.Knight,"换主");
+var history=new List<object>();
+float reference=0;
+foreach(var who in new[]{plain,mixed}){
+ var person=who.Base;
+ Lay(person,new Vector2(ground.x+.5f,ground.y+(who==plain?-3:3)+.5f));
+ var skill=MagicSkill(who,"v4.fireball");
+ var handle=MoveOf(who,skill);var aim=new ActiveAbilityTarget(null,person.current_position+Vector2.right*4);
+ person.setMana(0);
+ Check(!ActiveAbilityService.TryUse(who,handle,aim,ActiveAbilityUseOrigin.Script),"用其他体系代付");
+ person.setMana(person.getMaxMana());int mana=person.getMana();
+ float w=who.HasCultisys<Xian>()?who.GetCultisys<Xian>().wakan:0;
+ Check(ActiveAbilityService.TryUse(who,handle,aim,ActiveAbilityUseOrigin.Script),"出手失败 "+mana+" "+ActiveAbilityService.ResolveControlState(who,handle).BlockReason);
+ var cast=Flying().Cast<object>().Single(x=>Read(x,"Caster")==person);
+ float power=(float)Read(cast,"CasterPower"),capacity=(float)Read(cast,"capacity");
+ Check(power==Cultisyses.Magic.GetLevelPower(1)&&person.getMana()<mana&&
+  (who==plain||Math.Abs(capacity-reference)<.00001f&&w==who.GetCultisys<Xian>().wakan),"出手借阶 "+power+" "+capacity);
+ reference=capacity;history.Add(new{source=who.GetPowerLevel(),power,capacity,paid=mana-person.getMana()});
+}
+var stored=Human(ground,4,"旧符");
+var pair=new object[]{"v4.fireball",null};
+Static("Combat.SkillV4.SpellV4Catalog","TryGet",pair);
+var asset=Static("Combat.SkillV4.LearnedSpellV4Abilities","StartCast",stored.Base,
+ pair[1],
+ new ActiveAbilityTarget(null,stored.Base.current_position+Vector2.left*4),(float?)3.25f);
+Check(asset!=null&&(float)Read(asset,"CasterPower")==3.25f,"封存被覆盖 "+(asset==null?"未受理":Read(asset,"CasterPower")+"/"+Read(asset,"PowerLevel")));
+long id=mixed.Base.id;
+var folder=await Save();await Load(folder);var returned=map.units.get(id).GetExtend();
+Check(Cultisyses.GetDisplayCultisys(returned)==Cultisyses.Knight&&returned.HasCultisys<Xian>()&&returned.HasCultisys<Magic>(),"读档丢主路");
+return new{history,sealedPower=3.25f,primary=Cultisyses.GetDisplayCultisys(returned).id};

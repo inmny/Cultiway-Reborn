@@ -13,8 +13,8 @@ internal sealed partial class WorldSpellCast : ISpellScaleSource
     private float ResolveCapacity()
     {
         if (order.WorldScope != null) return 1f;
-        if (LocalCaster != null) return LocalCaster.ScaleCapacity;
         if (PowerLevel.HasValue) return BattleSpellScale.SealedCapacity(PowerLevel.Value);
+        if (LocalCaster != null) return LocalCaster.ScaleCapacity;
         return Caster == null ? 1f : BattleSpellScale.Capacity(Caster.GetExtend());
     }
 

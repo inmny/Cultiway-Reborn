@@ -56,14 +56,16 @@ public static class ProgressionService
     }
 
     /// <summary>
-    ///     按修炼体系注册顺序执行第一条可调度的自然进阶。
+    ///     优先选择本人主修，主修尚不可尝试时保留原登记顺序。
     /// </summary>
-    public static ProgressionResult TryAdvanceFirst(ActorExtend actor)
+    public static ProgressionResult TryAdvanceFirst(ActorExtend actor, BaseCultisysAsset preferred = null)
     {
+        if (preferred != null && preferred.CanScheduleProgression(actor))
+            return preferred.TryAdvanceNaturally(actor);
         for (var i = 0; i < _cultisyses.Count; i++)
         {
             var cultisys = _cultisyses[i];
-            if (!cultisys.CanScheduleProgression(actor)) continue;
+            if (cultisys == preferred || !cultisys.CanScheduleProgression(actor)) continue;
             return cultisys.TryAdvanceNaturally(actor);
         }
         return new ProgressionResult(ProgressionResultCode.NotAvailable, null, -1, -1);

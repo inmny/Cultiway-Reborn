@@ -329,12 +329,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         string scopeAbility = null, float arrangementRange = 0f)
     {
         this.reflectionCount = reflectionCount;
-        PowerLevel = powerLevel;
+        PowerLevel = powerLevel ?? order.RuntimeData.StoredPower;
         this.ability = ability;
         this.scopeAbility = scopeAbility ?? ability;
         this.arrangementRange = arrangementRange;
         this.caster = caster;
         this.order = order;
+        if (caster != null) BindPower(caster, order.RuntimeData.FundingResource);
         runner = new SpellRunner(this);
     }
 

@@ -121,7 +121,7 @@ internal static class ElementalStormsV4
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
         var hit = CombatDamageEffects.PrepareEffect(world.Caster, contact.Amount, ElementComposition.Static.Fire,
-            attackerPowerLevel: world.PowerLevel);
+            attackerPowerLevel: world.PowerFor(effect.Part));
         effect.EmitStatus(CombatStatusEffects.RefreshContactBurn(target, world.Caster, hit));
     }
 
@@ -140,7 +140,7 @@ internal static class ElementalStormsV4
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
         var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.45f, world.Caster,
-            world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
+            world.PowerFor(effect.Part), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.31f });
         effect.EmitStatus(applied);
     }

@@ -1,4 +1,5 @@
 using Cultiway.Content.Patch;
+using Cultiway.Utils.Extension;
 using Cultiway.Content.Combat;
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,8 @@ namespace Cultiway.Content.KnightCombat;
 /// <summary>将本地参演者绑定到已编译的武器动作。接触和锋势均采样同一份动作。</summary>
 internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
 {
+    /// <summary>场内持械动作在起手时确定斗气层次，演武沿用参演者资料。</summary>
+    private float skillPower;
     private float Height => caster?.Height ?? 1f;
     private readonly CompiledAbility plan;
     private readonly KnightTechniqueAsset technique;
@@ -145,6 +148,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         bool self = plan.Use.Target == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self;
         if (self) aim = start;
         caster = performer ?? scene.Add(start, true);
+        skillPower = caster.Person == null ? caster.Power : Ways.Power(caster.Person.GetExtend(), Cultisyses.Knight);
         enemy = target ?? scene.Add(self ? start + Vector3.right * 1.25f : aim, false);
         if (shield) enemy.Shield = 35f;
         // 穿透演武把对手排在同一箭路上。实际战斗只使用场中原有的人。
@@ -402,7 +406,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         SpellEvent result;
         if (actor.Person != null && caster.Person != null)
         {
-            var receipt = ActionSimulation.ApplyDeclaredStatus(actor.Person, caster.Person, caster.Power,
+            var receipt = ActionSimulation.ApplyDeclaredStatus(actor.Person, caster.Person, skillPower,
                 status, 1f, Strength * plan.Power);
             if (!receipt.Changed) return;
             result = receipt.ToSpellResult(actor.Foot, direction, body: actor);
@@ -642,7 +646,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         if (warning != null) warning.Result |= target == enemy ? CombatExchangeResult.TargetContact : CombatExchangeResult.OtherContact;
         action.ConfirmContact(node, fraction, point, target.Id);
         var result = weapon ? WorldSpellCast.Strike(arena, caster, target, payload.Amount, payload.Element, point)
-            : WorldSpellCast.ResolveLocal(arena, target, payload.Amount, payload.Element, caster.Power, point, caster);
+            : WorldSpellCast.ResolveLocal(arena, target, payload.Amount, payload.Element, skillPower, point, caster);
         if (node < 0 || result.HealthLost > 0 || result.ShieldAbsorbed > 0)
         {
             var touch = new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: direction, ground: area);
@@ -665,10 +669,10 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         foreach (var status in impact.Statuses)
             if (!status.AfterDamage || damage.HealthLost > 0) ApplyStatus(scene, target, status, report);
         if (target.Allied(caster) || !target.Alive) return;
-        float gap = target.Power - caster.Power;
+        float gap = target.Power - skillPower;
         if (target.Person != null)
         {
-            ActionSimulation.ContactReactions(target.Person, caster.Person, impact, caster.Power,
+            ActionSimulation.ContactReactions(target.Person, caster.Person, impact, skillPower,
                 out _, out _, out _, out _, receipt =>
                 {
                     scene.Applications++;
@@ -691,7 +695,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             {
                 var force = ActionSimulation.ContactImpulse(normal, local * strength);
                 var change = target.Person != null
-                    ? ActionSimulation.AcceptedImpulse(target.Person, caster.Person, force, caster.Power)
+                    ? ActionSimulation.AcceptedImpulse(target.Person, caster.Person, force, skillPower)
                     : force * response;
                 target.Impulse(when, change, impact.SlideSeconds);
                 if (target == enemy && change.z > .04f) lifted = true;

@@ -32,17 +32,8 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         return configured.Count > 0 ? configured : _default_xian;
     }
 
-    /// <summary>
-    /// 按优先级(Xian > Magic > Knight)返回生物实际拥有的第一个体系资产，用于 UI 展示。
-    /// 无任何体系返回 null。
-    /// </summary>
-    public static BaseCultisysAsset GetDisplayCultisys(ActorExtend ae)
-    {
-        if (ae.HasCultisys<Xian>()) return Xian;
-        if (ae.HasCultisys<Magic>()) return Magic;
-        if (ae.HasCultisys<Knight>()) return Knight;
-        return null;
-    }
+    /// <summary>地图、人物志和附体采用同一主路，四系均可居首。</summary>
+    public static BaseCultisysAsset GetDisplayCultisys(ActorExtend ae) => Ways.Primary(ae);
 
     /// <summary>检查角色是否拥有任意一个已注册到统一进阶服务的修炼体系。</summary>
     public static bool HasAnyCultisys(ActorExtend actor)
@@ -93,6 +84,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         InitMagic();
         InitKnight();
         InitYao();
+        Ways.Initialize();
         ActorExtend.RegisterActionOnNewCreature(actor => RecheckAvailableCultisyses(actor));
         ProgressionLifecycle.RegisterCommitted(Crafting.PlantEvolution.Breakthrough);
         ProgressionLifecycle.RegisterCommitted(ActorChronicle.OnProgression);

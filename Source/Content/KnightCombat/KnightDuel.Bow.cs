@@ -65,7 +65,7 @@ internal sealed partial class KnightDuel
                 bool stop = flight.Hits.StopsAt(victim.Id);
                 if (stop) arrows.Remove(flight);
                 var result = Equipped ? WorldSpellCast.Strike(scene, caster, victim, amount, ElementComposition.Static.Iron, hit)
-                    : WorldSpellCast.ResolveLocal(scene, victim, amount, ElementComposition.Static.Iron, caster.Power, hit, caster);
+                    : WorldSpellCast.ResolveLocal(scene, victim, amount, ElementComposition.Static.Iron, skillPower, hit, caster);
                 var touch = new SpellEvent(SpellEventKind.Actor, hit, victim.Id, direction: forward);
                 report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, victim.Foot));
                 return stop;

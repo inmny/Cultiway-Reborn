@@ -43,7 +43,29 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
 
     private CastAim originalAim;
     private bool prepaidItem;
-    internal float CasterPower => PowerLevel ?? LocalCaster?.Power ?? Caster.GetExtend().GetPowerLevel();
+    /// <summary>本人付费时在起手前冻结。与外物封存值分开，避免改变支付和在途存档。</summary>
+    private float? fundedPower;
+
+    /// <summary>在编排范围与前摇前记录本人的供力。器物、演武和无主法术沿用已有来源。</summary>
+    private void BindPower(Actor person, string resource)
+    {
+        if (person == null || PowerLevel.HasValue || resource == null) return;
+        FundingResource = resource;
+        var owner = person.GetExtend();
+        fundedPower = Ways.Power(owner, Ways.Source(resource));
+        capacity = order.WorldScope != null ? 1 : BattleSpellScale.Capacity(owner, resource);
+    }
+
+    /// <summary>反射和封存优先，分段自付的后招另核本人的路数。</summary>
+    internal float CasterPower => PowerLevel ?? fundedPower ?? LocalCaster?.Power ?? Caster?.GetExtend().GetPowerLevel() ?? 0;
+
+    /// <summary>后招有独立的供力者时按自己的支付通道判定。</summary>
+    internal float PowerFor(SpellInstance part)
+    {
+        if (PowerLevel.HasValue || part.Recipe.PaymentResource is not { } id || id == FundingResource ||
+            PresentAuthor is not { } owner) return CasterPower;
+        return Ways.Power(owner.GetExtend(), Ways.Source(id));
+    }
     private bool deflected;
     private Dictionary<SpellInstance, float> readyGuards;
 
@@ -75,7 +97,7 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
     /// <summary>受理整份编排后才扣除起手费用。所有后招继续交给同一个执行器。</summary>
     internal static WorldSpellCast StartLocal(SubWorldCombat local, Fighter actor, Transform root,
         SpellRecipe recipe, in CastAim aim, string id, SpellFieldIndex fields, bool prepaid = false,
-        LocalSpellModels models = null, float? power = null)
+        LocalSpellModels models = null, float? power = null, string resource = null)
     {
         if (!local.Owns(actor) || !actor.Alive || recipe == null || !SpellPort.InScene(recipe) || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
@@ -84,6 +106,7 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
             Id = local.NextCast(), Local = local, prepaidItem = prepaid,
             LocalCaster = actor, originalAim = aim, Fields = fields, Models = models ?? new(), readyGuards = new()
         };
+        cast.BindPower(actor.Person, resource);
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, local.Grid.Width, local.Grid.Height)) { Cast = cast });
         try
         {
@@ -367,7 +390,7 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
         float damage = amount * part.Recipe.Potency * EffectScale * part.RemainingForce;
         var author = PresentAuthor;
         if (author == null && LocalCaster != null) damage *= LocalCaster.MasteryMultiplier(element);
-        return CombatDamageEffects.PrepareDamage(author, damage, element, PowerLevel ?? LocalCaster?.Power, OriginFor(part));
+        return CombatDamageEffects.PrepareDamage(author, damage, element, PowerFor(part), OriginFor(part));
     }
 
     /// <summary>直接作用沿命中点检查屏障。只在确认受阻时消耗容量。</summary>

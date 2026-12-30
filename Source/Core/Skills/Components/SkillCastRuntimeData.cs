@@ -18,6 +18,12 @@ public struct SkillCastRuntimeData
     /// <summary>本次主动施法的准备时间差，单位为秒。不要传给后续触发的招式。</summary>
     internal float PreparationDelta;
 
+    /// <summary>受理本次施放的真实供力通道，不改变封存功力的解释。</summary>
+    internal string FundingResource;
+
+    /// <summary>从预付载体读到的功力，基础术和组合配方沿用同一入口。</summary>
+    internal float? StoredPower;
+
     /// <summary>真正受理时的调用方式，不把脚本和玩家施放标成自主行为。</summary>
     public ActiveAbilityUseOrigin Origin;
 

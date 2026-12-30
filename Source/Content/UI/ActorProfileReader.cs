@@ -24,7 +24,7 @@ internal static class ActorProfileReader
         var body = actor.GetExtend();
         var context = SkillCasterContextService.Resolve(body);
         var owner = context.IsValid ? context.Owner : body;
-        var path = DisplayPath(owner);
+        var path = Cultisyses.GetDisplayCultisys(owner);
         if (path == null) return actor.asset.getLocalizedName();
         int level = path.GetCurrentLevel(owner);
         return level >= 0 && level < path.LevelNumber ? path.GetLevelName(level) : path.GetName();
@@ -48,16 +48,6 @@ internal static class ActorProfileReader
                         if (value.key == ArtifactAbilities.ShieldCurrent) amount += value.number;
         }
         return amount;
-    }
-
-    /// <summary>附体和人物志采用同一主修顺序。</summary>
-    private static BaseCultisysAsset DisplayPath(Cultiway.Core.ActorExtend owner)
-    {
-        var path = Cultisyses.GetDisplayCultisys(owner);
-        if (path != null) return path;
-        foreach (var candidate in ProgressionService.RegisteredCultisyses)
-            if (candidate.IsOwnedBy(owner)) return candidate;
-        return null;
     }
 
     /// <summary>只在翻页、交接或点击时读本人的行囊。召回、独立和已失去机身的器物不随行。</summary>
@@ -84,7 +74,7 @@ internal static class ActorProfileReader
             if (plant.Form.Valid)
             {
                 profile.EmblemImage = Visuals.Nature.NaturalPictures.Icon(plant.Form, Visuals.Nature.NaturalView.Produce);
-                var cultivation = DisplayPath(ae);
+                var cultivation = Cultisyses.GetDisplayCultisys(ae);
                 if (cultivation != null)
                 {
                     int current = cultivation.GetCurrentLevel(ae);
@@ -116,7 +106,7 @@ internal static class ActorProfileReader
 
         var context = SkillCasterContextService.Resolve(ae);
         var owner = context.IsValid ? context.Owner : ae;
-        var path = DisplayPath(owner);
+        var path = Cultisyses.GetDisplayCultisys(owner);
         if (path == null) return profile;
         int level = path.GetCurrentLevel(owner);
         profile.PrimaryPath = path;
