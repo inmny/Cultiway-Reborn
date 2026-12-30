@@ -86,3 +86,9 @@
 - **基础术的实战画面**走 `PixelWorldCanvas`。按画层和像素密度建立画稿，用 `Place` 定位，`Clear` 后提交形状、颜色、细节和裁边，再在游戏线程 `Publish`。普通画稿进入共享画层，由显卡计算像素和遮挡；需要和原版人物或物件按深度排序时使用对应支点。玩法仍按实际轨迹和范围处理接触。[原版画布](../../../../Source/Core/Visuals/WorldEffects/PixelWorldCanvas.cs) · [共用画层](../../../../Source/Core/Visuals/WorldEffects/PixelWorldSharedLayers.cs)
 - **已有的像素画和创法组合**使用 `PixelImage` 作为素材，`PixelDraw` 提供位置、方向、尺寸、染色和高度。地图与万法阁预览都让 `WorldEffects.shader` 直接为素材取色。同一画层只传一次重复素材，每次摆放只用四个顶点。[原版批次](../../../../Source/Core/Visuals/WorldEffects/PixelWorldBatch.cs) · [内置素材数据](../../../../Source/Core/PixelFx/PixelSurface.cs)
 - **时间、形变和碎片**用本次真实阶段的经过时间取样。`PixelMotion.EaseOut` 可用于快速启动后减速，`Noise` 用实例种子和稳定序号得到可重现的细节，`Ballistic` 按时间求碎片轨迹。主体遮挡、加光和暗色痕迹各按自己的寿命与透明度绘制。实战需要新轮廓或材质时，给共用绘制补上所需形状和着色参数。[时间与运动](../../../../Source/Core/PixelFx/PixelMotion.cs) · [接入与验收](integration.md)
+
+## 多个主体怎样保持灵动
+
+- 用法体当前朝向、速度、阵位和本场时间驱动画稿。借力、换向、急停都要能接上。披帛滞后，指爪前探，弦端固定而弦心复振。做成巨相后再看弦、鬃、齿、焰心能否分开读。
+- 波面按当前横截面画。法体移动时，别再在画稿里从施术者向目标插值一次。纸上虎与真虎要在落脚点交接，已经入场的虎由世界画。
+- 看一遍正常速度下的出手与回正，再逐帧查最拥挤的交会处。重复主体是否同相抖动，剑尖是否穿越挡面，放大后是否露出大片三角形，后排是否压住施术者，收招后是否还残留假目标。
