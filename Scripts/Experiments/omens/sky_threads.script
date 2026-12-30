@@ -1,0 +1,19 @@
+var fn=(Func<float,float,float,float,float,float,bool,bool,bool>)T("Combat.SkillV4.ArtField").GetMethod("Covers",F).CreateDelegate(typeof(Func<float,float,float,float,float,float,bool,bool,bool>));
+long Eval(int n){
+ long hash=7;
+ for(int k=0;k<1024;k++) hash=unchecked(hash*31+(fn((k%32-5)*.36f,(k/32-16)*.19f,7,(1+n%17)*.13f,n%6,7,n%2==0,n%3==0)?1:0));
+ return hash;
+}
+var sample=Enumerable.Range(0,2048).Select(Eval).ToArray();
+var results=new List<object>();
+foreach(int n in new[]{1,4,8}){
+ var threads=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ var values=new long[sample.Length];
+ await Task.Run(()=>Parallel.For(0,sample.Length,new ParallelOptions{MaxDegreeOfParallelism=n},j=>{
+  threads.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  int index=sample.Length-j-1;values[index]=Eval(index);
+ }));
+ Check(values.SequenceEqual(sample)&&(n==1||threads.Count>1),"线程改变命中范围");
+ results.Add(new{n,workers=threads.Count,checks=sample.Length*1024,distinct=values.Distinct().Count()});
+}
+return results;

@@ -1,0 +1,30 @@
+// 真实收放前后分别询价，不能把真血或领悟记录领两次。
+var m=CultivateMethods.KillAbsorb;
+var page=Tome(m,"赤河换骨经",(PracticeClause)Read(Read(m,"Teaching"),"Item1"));
+e.Master(page,100);e.SetMainCultibook(page);e.AddMainCultibookMastery(100);
+e.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=(double)Static("PracticeShares","Today",e),Essence=7,Blood=7};
+string idArt="v4.blood_river";
+Learn(e,idArt);
+bool HasArt(ActorExtend person){
+ var moves=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(person,moves);
+ return moves.Any(x=>x.EntryId==idArt);
+}
+Check(HasArt(e),"未入所学");
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+who.finishScale();who.cancelAllBeh();who.stopMovement();who.stopForce();who.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var data=Roll("Local",city);var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",who.asset.id);Put(row,"Subspecies",who.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-who.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{e});
+Check((bool)Roll("ReturnResident",who,city,data,row,month),"入册被拒 "+cause);
+map.units.checkContainer();await Frames(4);
+long townId=city.id;map.map_stats.world_time+=720*WorldCalendar.DaySeconds;
+var folder=await Save();await Load(folder);city=map.cities.get(townId);
+var back=Cultiway.Content.Autonomy.People.Activate(id);
+Check(back!=null&&back.id==id,"身份未还");
+var returned=back.GetExtend();
+var reserve=returned.GetComponent<PracticeReserve>();
+Check(HasArt(returned)&&reserve.Essence==7,"术或真血遗失");
+return new{id,days=720,skill=idArt,reserve.Essence,split=SplitPopulation(city,back,"cultivation.Reserve.Blood")};

@@ -1,0 +1,59 @@
+// 使用主世界技能栏的正式命令，按实际世界秒采集。角色与靶子逐段预置。
+int level=2,firstArt=0,lastArt=7;bool movie=false;
+var result=new List<object>();int rate=Time.captureFramerate;
+var origin=center-Vector2.right*3.6f;var end=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x1",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ArtSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ArtSit").SetStats(stats).SetDuration(500f).Build();
+Actor wolf=null;
+void WaitHere(Actor a,Vector2 at){
+ Ready(a,at); Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,lockStatus,500f,a);
+ a.setHealth(a.getMaxHealth());
+}
+try{
+ lens=5.95f;lookAt=center+Vector2.up*.32f;await Fix();Time.captureFramerate=20;
+ for(int n=firstArt;n<=lastArt;n++){
+   wolf=PartnerAt(2,0);var p=Student(n,level);var a=p.Base;
+   if(wolf.GetExtend().HasCultisys<Xian>())wolf.GetExtend().E.RemoveComponent<Xian>();
+   if(n==7){WaitHere(a,center-Vector2.right*38);await RunFor(6);p.GetCultisys<Yao>().yao_power=500;}
+   WaitHere(a,origin);WaitHere(wolf,end);a.addAggro(wolf);
+   var skill=(string)Static("Combat.SkillV4.LearnedSpellV4Abilities","ComprehendBasis",p,41731);
+   Check(skill==Key(n),"领悟不符 "+skill+" 与 "+Key(n));
+   var handle=FindArt(p,n);
+   var before=Left(p,n);float energy=Energy(p,n);var hp=wolf.getHealth();
+   var state=ActiveAbilityService.ResolveControlState(p,handle);
+   int weight=ActiveAbilityService.ResolveAiWeight(p,handle,wolf);
+   Check(before==Left(p,n)&&energy==Energy(p,n),"询价扣费");
+   await Frames(3);
+   int start=frameNo;
+   string video=null;
+   if(movie)video=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(Key(n),40,12,dir,new{level,n});
+   bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(wolf,end),ActiveAbilityUseOrigin.Script);
+   float cost=energy-Energy(p,n);
+   Check(ok,"出手被拒 "+skill+" "+state.BlockReason+" "+weight+" "+energy+" "+before+" "+handle.EntryId);
+   var cast=Flying().Cast<object>().Single(x=>Read(x,"Caster")==a);
+   var supply=Read(cast,"capacity");double began=map.getCurWorldTime();
+   Config.paused=false;int k=0;
+   while(map.getCurWorldTime()-began<4.8&&k++<300){
+    await Game.NextFrame();
+    if(movie&&map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+   }
+   Config.paused=true;
+   if(movie)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+   var paid=Left(p,n);
+   var evidence=new{n,level,skill,weight,before,paid,energy,cost,supply,damage=hp-wolf.getHealth(),start,frameNo,
+     elapsed=map.getCurWorldTime()-began,ended=Read(cast,"Ended"),video};
+   Check(cost>0&&weight>0&&(bool)evidence.ended&&paid-before==(n==1?-2:n==2||n==3?-1:n==5?1:0),
+      "支取或退出异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+   result.Add(evidence);
+   if(n==5)await RunFor(7);
+   Ready(a,center-Vector2.right*50);Ready(wolf,center+Vector2.right*50);
+   if(movie)await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(result));
+ }
+ return new{dir,result};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();if(movie)Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}

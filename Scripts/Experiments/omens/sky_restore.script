@@ -1,0 +1,23 @@
+// 八人一人一术。先付真血，再跨档查所有人所学、原器寄念与各自余量。
+var school=Enumerable.Range(0,8).Select(n=>Student(n,2)).ToArray();
+var ids=school.Select(x=>x.Base.id).ToArray();
+for(int i=0;i<school.Length;i++){
+ var pupil=school[i];
+ Learn(pupil,Key(i));
+ Ready(pupil.Base,center+new Vector2(-3,i-3));
+ Check(FindArt(pupil,i).EntryId==Key(i),"所学未登记 "+i);
+}
+var pay=school[1];
+var aim=new ActiveAbilityTarget(null,center+new Vector2(2,-2));
+Check(ActiveAbilityService.TryUse(pay,FindArt(pay,1),aim,ActiveAbilityUseOrigin.Script),"付血");
+await RunFor(.85f);
+Check(Left(pay,1)==6,"离手未付");
+var balances=school.Select((x,i)=>Left(x,i)).ToArray();
+var sample=await Save();await Load(sample);
+var restored=ids.Select(x=>map.units.get(x).GetExtend()).ToArray();
+var prior=restored.Select((p,i)=>FindArt(p,i).EntryId).ToArray();
+var returned=restored.Select((p,i)=>Left(p,i)).ToArray();
+Check(balances.SequenceEqual(returned)&&Enumerable.Range(0,8).All(i=>prior[i]==Key(i)),"原物变化或未恢复 "+string.Join("/",prior)+" "+string.Join("/",returned));
+await RunFor(1);
+Check(Left(restored[1],1)==6,"读档重复支取");
+return new{ids,prior,balances,returned,essence=Left(restored[1],1)};

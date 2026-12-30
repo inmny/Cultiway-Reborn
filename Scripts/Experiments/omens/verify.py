@@ -48,6 +48,9 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    "sky_threads": (),
+    "sky_custody": ("terrain","ink","save","qin_stage","ways","volumes","ranges"),
+    "sky_arts": ("terrain","ink","save","layers_field","ways","battle_ways","ways_frames","vitality","pledge","volumes","sky_arts"),
     "ways_spirit": ("terrain","ink","save","qin_stage","ways","ways_foundation","ways_infant","ways_view"),
     "ways_wallet": ("terrain","ink","save","qin_stage","ways","volumes"),
     "ways_years": ("terrain","ink","save","qin_stage","ways","ways_village"),
@@ -430,6 +433,10 @@ CASES = {
 
 
 ASCENT_FILMS = ("ascent_film","ascent_hand","ascent_eye","ascent_map","ascent_quiet")
+CASES["sky_worlds"] = CASES["sky_arts"]
+CASES["sky_interactions"] = CASES["sky_arts"]
+CASES["sky_restore"] = CASES["sky_arts"]
+CASES["sky_blocked"] = CASES["sky_arts"]
 CASES["arts_court"] = CASES["arts_fair"] = CASES["arts_meet"]
 CASES["arts_album"] = CASES["arts_pair"] = CASES["arts_idle"] = CASES["arts_show"]
 CASES.update({key: CASES["ascent_film"] for key in ASCENT_FILMS})

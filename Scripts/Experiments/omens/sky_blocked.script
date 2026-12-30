@@ -1,0 +1,24 @@
+// 屏前为山壁，靶子在背后。撤墙后由同一人重奏一次。
+var player=Student(3,2);var self=player.Base;
+var foe=PartnerAt(3,0);
+var study=player.GetComponent<CultivationPracticeState>().rhythm;
+Learn(player,Key(3));
+var move=FindArt(player,3);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+var losses=new List<int>();
+for(int i=0;i<3;i++){
+ for(int y=-3;y<=3;y++){
+  if(i==0)GroundAt(0,y).setTileTypes(TileLibrary.mountains,null);
+  else if(i==1)GroundAt(0,y).setTileTypes(TileLibrary.soil_low,TopTileLibrary.wall_iron,true);
+  else GroundAt(0,y).setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ }
+ Ready(self,center-Vector2.right*3);Ready(foe,center+Vector2.right*3);self.addAggro(foe);
+ study.Reserve=1;
+ int hp=foe.getHealth();
+ var aim=new ActiveAbilityTarget(foe,foe.current_position);
+ Check(ActiveAbilityService.TryUse(player,move,aim,ActiveAbilityUseOrigin.Script),"未出手 "+i);
+ await RunFor(4.5f);
+ losses.Add(hp-foe.getHealth());
+}
+Check(losses[0]==0&&losses[1]==0&&losses[2]>0,"山壁前后结果异常 "+string.Join("/",losses));
+return new{mountain=losses[0],iron=losses[1],clear=losses[2]};
