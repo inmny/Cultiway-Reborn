@@ -1,5 +1,4 @@
 using Cultiway.Content.Visuals.PixelFx;
-using PixelFx;
 using static Cultiway.Content.Visuals.PixelFx.ArtMotion;
 using static Cultiway.Content.Visuals.PixelFx.InkPatterns;
 using Cue = Cultiway.Content.ResultArt.Cue;
@@ -11,8 +10,8 @@ namespace Cultiway.Content;
 internal static partial class PracticeArt
 {
     /// <summary>常驻、运功、完工、使用、修复各自取同一门手艺的材料。</summary>
-    internal sealed class Hand(string name, string action, Pigment ink, PixelImage tool, float width,
-        PixelImage aid, float size, InkPattern shape, PixelImage product, InkPattern practice,
+    internal sealed class Hand(string name, string action, Pigment ink, ArtPart tool, float width,
+        ArtPart aid, float size, InkPattern shape, ArtPart product, InkPattern practice,
         float seconds = 1.8f, float tilt = 0)
         : Cue(action, seconds, ink, shape, Breath, usesTool: true)
     {

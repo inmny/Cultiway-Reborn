@@ -770,6 +770,7 @@ python3 "$runner" layers_custody "$out"
 沿用上节的独立环境、`runner`、`out` 和盾墙存档。跨版本复用同一份输入，同一组演员的职业、镜头和时点由脚本固定。第三位人物由游戏创建，服色和环境小物可能随开局变化。
 
 ```sh
+python3 "$runner" arts_idle "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_show "$out" --sample "$out/layers_sample"
 python3 "$runner" arts_threads "$out"
 python3 "$runner" arts_crowd "$out"
@@ -779,7 +780,7 @@ python3 "$runner" art_compare "$out"
 python3 "$runner" relic_transfer "$out"
 ```
 
-- [八组同机位](omens/arts_show.script)每组三人，按[工课表](omens/arts_roles.inc)走兴趣选课。每组 72 帧，每秒 20 帧，第 18 帧提交结果画稿。只演示外观，不发放物品。对比前后两份 `story.tsv` 的时钟和三个脚点。
-- [逐笔核对](omens/arts_threads.script)在 1、4、8 个工作线程上用相同相位倒序生成主形、实作和部件。[同屏试验](omens/arts_crowd.script)在实际游戏镜头切近、切远、切回，核对常驻人数和工作池的逐笔结果。
+- [八组同机位](omens/arts_show.script)每组三人，按[工课表](omens/arts_roles.inc)走兴趣选课。每组 72 帧，每秒 20 帧，第 18 帧提交结果画稿。用 `arts_idle` 可在原机位全程只看随身物。只演示外观，不发放物品。对比前后两份 `story.tsv` 的时钟和三个脚点。
+- [逐笔核对](omens/arts_threads.script)在 1、4、8 个工作线程上用相同相位倒序生成主形、实作和部件。另用并发请求核对各件本命物的取景复用、转面差异及透明边距。[同屏试验](omens/arts_crowd.script)在实际游戏镜头切近、切远、切回，核对常驻人数和工作池的逐笔结果。
 - [洞天诊疗](omens/art_worlds.script)检查人物和画稿随焦点进出、停钟和读档。[入册候火](omens/art_custody.script)核对名册里不代工、原批回到原人，真实人物数量和画面不随统计名册膨胀。
 - [丹医同档](omens/art_compare.script)预置境界、伤势与材料，在正式操作之间补足工时。只有愿意赠药的一支可以取用丹药、完成回访。[旧剑交接](omens/relic_transfer.script)先传同一把旧剑，仅一支补给修料。以道具原批、持有者、磨损和回访记录核对实际结果。

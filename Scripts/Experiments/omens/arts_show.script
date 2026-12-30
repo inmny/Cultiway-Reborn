@@ -1,4 +1,5 @@
 // 三人八组，同档同机位。按兴趣选正式修法，按脚本时点提交已发生结果的画稿，未发放物品。
+const int actionFrame=18;
 const string folder=@"__SAMPLE__";
 await Load(folder);
 var view=System.IO.File.ReadAllLines(System.IO.Path.Combine(folder,"view.txt")).Select(int.Parse).ToArray();
@@ -37,7 +38,7 @@ try{
   Step(3);await Frames(3);
   var labels=string.Join("/",actors.Select(a=>Read(Tracks()[a.id],"School")));
   for(int i=0;i<72;i++){
-   if(i==18)for(int j=0;j<3;j++){
+   if(i==actionFrame)for(int j=0;j<3;j++){
     var name=rows[3*group+j].Item2;
     // 旧版茶酒共用倾盏，蜂群共用应鸣。新版缺少登记必须报错。
     if(legacy)name=name=="Tea"?"Pour":name=="Pollinate"?"Answer":name;

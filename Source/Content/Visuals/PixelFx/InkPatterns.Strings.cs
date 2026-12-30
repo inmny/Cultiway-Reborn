@@ -59,8 +59,7 @@ internal static partial class InkPatterns
         Vector2 along = new Vector2(1, .115f + .04f * Sin(t * 2)) * s;
         Vector2 across = new Vector2(-.07f, 1) * s;
         // 漆面、岳山、龙龈与徽位。琴头稍宽，收尾处垂下两束流苏。
-        ink.Line(seat - along * 1.16f, seat + along * 1.16f, .48f * s, color.Edge, .97f);
-        ink.Line(seat - along * 1.14f, seat + along * 1.13f, .36f * s, color.Base);
+        ArtTiles.Zither.Draw(ink, seat - across * .065f, 2.35f * s, Atan2(along.y, along.x), 1, Sin(t * 1.3f));
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 end = seat + along * side * 1.09f;

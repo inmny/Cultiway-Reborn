@@ -116,7 +116,8 @@
 | 需要改什么 | 位置与规则 |
 | --- | --- |
 | 本命物、辅件、五境与工序 | [工课画稿](../../Source/Content/Visuals/PracticeArt.Work.cs)的每一行登记一个行当。由[工课](../../Source/Content/CultivateMethods.cs)持有。两门同源修法可以用不同的画稿。地图和人物志从[常驻组合](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.Looks.cs)取同一套部件 |
-| 轮廓和配色 | [原绘部件](../../Source/Content/Visuals/PixelFx/ArtTiles.cs)按由上到下的像素行登记，空点透明。图只解码一次。同一个横木既能吊起木偶，也能承托观势的秤盘。用部件自身宽高比，保留原像素的暗边、明暗和孔隙 |
+| 器身与辅件 | [器皿](../../Source/Content/Visuals/PixelFx/ArtTiles.Vessels.cs)、[工器](../../Source/Content/Visuals/PixelFx/ArtTiles.Tools.cs)、[配件](../../Source/Content/Visuals/PixelFx/ArtTiles.Fittings.cs)和[其余本命物](../../Source/Content/Visuals/PixelFx/ArtTiles.Studies.cs)按同一套组合模型拼装。正面宽 32 格，口沿、壶把、垂饰和支脚保留前后距离。[小配件](../../Source/Content/Visuals/PixelFx/ArtTiles.cs)可直接用像素行 |
+| 转面与受光 | [取景](../../Source/Core/Visuals/Forms/FormMiniature.cs)按固定俯角左右各取 16 档，逐面比较深度，左上方受光。近景随本地时间、步伐和发力转动，低细节共用中间一档。只缓存取过的角度，35 件全部取完约 10.15 MiB 像素，另有模型和每个参与线程的临时画布。缓存不持有人物或世界，不写入存档 |
 | 位置与动势 | [动作组合](../../Source/Content/Visuals/PixelFx/ArtMotion.cs)用落点、起止相位、弧高、旋转、伸展和往复次数安排动作。行医的悬丝和传器读取实际双方位置。棋局仍走合法落子，书修的笔尖和墨迹使用同一组笔顺 |
 | 练习、完工和交接 | [结果画稿](../../Source/Content/Visuals/ResultArt.cs)按本人所在世界的时间计算。工课收气只交练习稿，同拍有实作时优先显示实作。交接以受者为落点，交出方为来源。验收未过、回访未愈、改修失败分别使用本次结果。造物引发的异象从手上操作的上方展开，不改变地表波及范围、产量和结算。[入包提示](../../Source/Content/Visuals/SpecialItemIconVfx.cs)按物品原图的长边换算大小，正在交接时让出画面 |
 | 场地与开销 | 近景和行艺分别沿用 48 人、每界 64 条短时记录的上限。工作线程只读部件和数值，主线程取人物位置、组装画布、提交显卡。同图同批上传一次，一个活动部件只占一笔。同一组笔画在不超过 0.032 格的前后范围内保留笔顺。收势、换界和读档清空临时画面，不增加个人存档字段 |

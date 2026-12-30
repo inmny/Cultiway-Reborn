@@ -21,7 +21,7 @@ internal static partial class InkPatterns
         float phase = pose.Phase;
         float a = Clamp01(Min(phase, 1 - phase) * 7);
         Vector2 at = pose.At + Vector2.up * 1.38f;
-        lines.Picture(ArtTiles.Paper, at, 2.23f, 0, a, true);
+        ArtTiles.Paper.Draw(lines, at, 2.23f, 0, a, 0, true);
         float step = Clamp01((phase - .08f) * 1.46f) * Ductus.Length;
         Vector2 tip = at + Ductus[0] * .71f;
         for (int i = 0; i < Ductus.Length; i += 2)
@@ -34,8 +34,8 @@ internal static partial class InkPatterns
             lines.Spot(from, .068f, "#201d2c", a);
         }
         if (phase < .79f)
-            lines.Picture(ArtTiles.Brush, tip + new Vector2(.19f,.44f), .58f, 0, a);
+            ArtTiles.Brush.Draw(lines, tip + new Vector2(.20f,.42f), .72f, 0, a, 0);
         else
-            lines.Picture(ArtTiles.Stamp, at + new Vector2(.72f, -.28f), .39f, 0, a);
+            ArtTiles.Stamp.Draw(lines, at + new Vector2(.72f, -.28f), .39f, 0, a, 0);
     }
 }
