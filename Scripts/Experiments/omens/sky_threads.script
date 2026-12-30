@@ -1,7 +1,7 @@
-var fn=(Func<float,float,float,float,float,float,bool,bool,bool>)T("Combat.SkillV4.ArtField").GetMethod("Covers",F).CreateDelegate(typeof(Func<float,float,float,float,float,float,bool,bool,bool>));
+var fn=(Func<float,float,float,float,int,int,bool>)T("Combat.SkillV4.PlacedArt").GetMethod("Inside",F).CreateDelegate(typeof(Func<float,float,float,float,int,int,bool>));
 long Eval(int n){
  long hash=7;
- for(int k=0;k<1024;k++) hash=unchecked(hash*31+(fn((k%32-5)*.36f,(k/32-16)*.19f,7,(1+n%17)*.13f,n%6,7,n%2==0,n%3==0)?1:0));
+ for(int k=0;k<1024;k++) hash=unchecked(hash*31+(fn((k%32-5)*.36f,(k/32-16)*.19f,(1+n%17)*.13f,.56f,n%5==0?0:4,1+n%4)?1:0));
  return hash;
 }
 var sample=Enumerable.Range(0,2048).Select(Eval).ToArray();
@@ -16,4 +16,12 @@ foreach(int n in new[]{1,4,8}){
  Check(values.SequenceEqual(sample)&&(n==1||threads.Count>1),"线程改变命中范围");
  results.Add(new{n,workers=threads.Count,checks=sample.Length*1024,distinct=values.Distinct().Count()});
 }
-return results;
+var sw=Newtonsoft.Json.Linq.JObject.FromObject(new{From=2,To=3,Beat=50,Window=4750,Wave=12,Spacing=130,Extent=21}).ToObject(typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Skills.Spells.SpellSwarm",true));
+Vector3[] Samples(bool parallel){
+ sw.GetType().GetMethod("Prepare",F).Invoke(sw,new object[]{parallel});
+ var offset=sw.GetType().GetMethod("Offset",F);
+ return Enumerable.Range(0,96).Select(j=>(Vector3)offset.Invoke(sw,new object[]{j,.4f,Vector2.right,false})).ToArray();
+}
+var baseline=Samples(false);
+Check(baseline.SequenceEqual(Samples(true)),"变阵位置不一致");
+return new{results,positions=baseline.Length};

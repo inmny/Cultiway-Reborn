@@ -54,3 +54,35 @@ double Left(ActorExtend p,int n)=>n switch{
  5=>p.GetComponent<CultivationPracticeState>().brush.Used,
  _=>0};
 float Energy(ActorExtend p,int n)=>n==7?p.GetCultisys<Yao>().yao_power:p.GetCultisys<Xian>().wakan;
+
+// 剑谱只选已有的词条、群阵与接续。登记后仍由人物学习、支付和实际出手。
+string ComposeArt(object spec){
+ var design=Newtonsoft.Json.Linq.JObject.FromObject(spec).ToObject(T("Combat.SkillV4.SpellV4Design"));
+ try{Static("Combat.SkillV4.SpellV4Creations","Restore",design);}catch(Exception ex){throw new Exception(Newtonsoft.Json.JsonConvert.SerializeObject(spec)+" "+ex.GetBaseException().Message);}
+ return (string)Call(design,"Identity");
+}
+string[] Repertoire(){
+ string id=Key(0);
+ return new[]{
+  ComposeArt(new{Rules=3,Basis=id,Affixes=new[]{"gather_force_deep"}}),
+  ComposeArt(new{Rules=3,Basis=id,Affixes=new[]{"flank_flight","orbit_release_deep"}}),
+  ComposeArt(new{Rules=3,Basis=id,Affixes=new[]{"scale_growth","sky_fall"}}),
+  ComposeArt(new{Rules=3,Basis=id,Affixes=new[]{"pierce_on_damage"},Swarm=new{From=1,To=5,Beat=100,Window=600,Wave=2,Spacing=170,Bond=2,Returns=1}}),
+  ComposeArt(new{Rules=3,Basis=id,Swarm=new{From=2,To=3,Beat=60,Window=1380,Wave=5,Spacing=170,Bond=1},
+   Stages=new[]{new{On=32,Spell="v4.lightning",Limit=1}}}),
+  ComposeArt(new{Rules=3,Basis=id,Affixes=new[]{"arc","scale_divide"}})
+ };
+}
+void PrepareAid(ActorExtend owner,bool music){
+ var path=CultivateMethods.KillAbsorb;
+ var extra=music?Tome(CultivateMethods.PineChord,"松泉曲"):
+   Tome(path,"绛河经",(PracticeClause)Read(Read(path,"Teaching"),"Item1"));
+ owner.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+ var main=Tome(CultivateMethods.LastStroke,"剑帖");StudyTwo(owner,main,extra);
+ owner.MarkCultiwayStatsDirty();owner.Base.setStatsDirty();owner.Base.updateStats();
+ WorldWakanService.SetClean(owner.Base.current_tile.tile_id,100000);
+ for(int j=0;j<28;j++){var page=j%2==0?main:extra;Way("Practised",owner,Cultisyses.Xian,1f,page.GetCultivateMethod(),page);}
+ if(music)owner.GetOrAddComponent<CultivationPracticeState>().rhythm=new RhythmStudy{Method=CultivateMethods.PineChord.id,Days=18,Period=9,Heard=6,Reserve=3};
+ else owner.GetOrAddComponent<PracticeReserve>()=new PracticeReserve{Day=(double)Static("PracticeShares","Today",owner),Essence=8,Blood=8};
+ Focus(owner);
+}

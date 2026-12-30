@@ -1,0 +1,57 @@
+// 只布置开局。交手后仅记录在场施放和生命，不发脚本指令。
+var left=Student(0,2);var right=Student(1,2);
+var pair=new[]{left.Base,right.Base};
+var first=pair[0];var second=pair[1];
+long firstId=first.id,secondId=second.id;
+PrepareAid(left,true);
+second.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+Randy.resetSeed(8152);
+var rate=Time.captureFramerate;
+var actions=new List<object>();var sample=new List<object>();
+var seen=new HashSet<long>();
+try{
+ lens=6;lookAt=center+Vector2.up*.65f;await Fix();
+ foreach(var p in new[]{left,right}){
+  var a=p.Base;bool sword=p==left;
+  if(!sword){
+   var note=p.GetOrAddComponent<PracticeReserve>();note.Essence=20;p.GetOrAddComponent<PracticeReserve>()=note;
+  }
+  p.SetPowerLevel(3);
+  foreach(var key in sword?new[]{Key(0),Key(3)}:new[]{Key(1)})Learn(p,key);
+  Ready(a,center+Vector2.right*(sword?-4.1f:4.1f));
+  a.cancelAllBeh();a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());a.attack_timer=0;a.data.stamina=100;
+  p.GetCultisys<Xian>().wakan=1000;
+ }
+ Config.setWorldSpeed("x2",false);Time.captureFramerate=20;
+ var video=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("两脉问剑",60,12,dir);
+ double started=map.getCurWorldTime();
+ foreach(var a in pair){var rival=a==first?second:first;a.addAggro(rival);a.setAttackTarget(rival);}
+ Config.paused=false;double elapsed=0;int fallen=0;
+ while(elapsed<50){
+  await Game.NextFrame();elapsed=map.getCurWorldTime()-started;
+  foreach(Cultiway.Content.Visuals.PixelFx.PixelWorldCast cast in Flying()){
+   if(!seen.Add(cast.Id))continue;
+   var owner=Read(cast,"Source") as Actor;
+   if(owner==first||owner==second)actions.Add(new{t=elapsed,cast.Definition,actor=owner==first?firstId:secondId});
+  }
+  var axx=first.current_position;var bxx=second.current_position;
+  if(first.data==null||second.data==null||!first.isAlive()||!second.isAlive()){if(++fallen>24)break;}
+  else{
+   lookAt=Vector2.Lerp(lookAt,(axx+bxx)*.5f+Vector2.up*.61f,.16f);
+   lens=Mathf.Lerp(lens,Mathf.Max(5f,Mathf.Abs(axx.y-bxx.y)*.65f+2.7f,(axx-bxx).magnitude*.34f+2.4f),.13f);
+  }
+  if(elapsed>=frameNo*.05){
+   Collect();
+   sample.Add(new{t=elapsed,left=first.data?.health??0,right=second.data?.health??0,ax=axx.x,ay=axx.y,bx=bxx.x,by=bxx.y});
+  }
+ }
+ Config.paused=true;
+ Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+ await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+ var duel=new{dir,video,frameNo,elapsed,left=firstId,right=secondId,fallen,actions,sample};
+ System.IO.File.WriteAllText(dir+"/duel.json",Newtonsoft.Json.JsonConvert.SerializeObject(duel));
+ return new{dir,video,frameNo,elapsed,fallen,actors=new[]{firstId,secondId},hp=new[]{sample.First(),sample.Last()},actions};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}

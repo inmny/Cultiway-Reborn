@@ -1,0 +1,49 @@
+// 创法选项、实伤回生、持器和存档在同一世界核对。
+var options=arts.Select((_,i)=>new{id=Key(i),options=(string[])Static("Combat.SkillV4.SpellV4Catalog","AffixOptions",Key(i)),role=Static("Combat.SkillV4.SpellV4Catalog","FormationRole",Key(i))}).ToArray();
+var owner=Student(0,2);PrepareAid(owner,false);
+var actor=owner.Base;var foe=PartnerAt(3,0);
+Ready(actor,center-Vector2.right*3);Ready(foe,center+Vector2.right*3);actor.addAggro(foe);
+Learn(owner,Key(0));
+await RunFor(.41f);
+actor.setHealth(actor.getMaxHealth()/2);
+int initial=actor.getHealth();
+Check(ActiveAbilityService.TryUse(owner,FindArt(owner,0),new ActiveAbilityTarget(foe,foe.current_position),ActiveAbilityUseOrigin.Script),"血剑未能出手");
+var live=Flying().Cast<object>().First(x=>Read(x,"Caster")==actor);
+await RunFor(3);
+var report=new{initial,after=actor.getHealth(),max=actor.getMaxHealth(),gift=Read(Read(live,"support"),"Form"),answered=Read(Read(live,"support"),"Answered")};
+// 明确给出起点，四代创法自行决定变式。成品须跨档保留。
+var repertoire=new List<string>();
+long author=actor.id;
+for(int seed=0;seed<6;seed++){
+ var request=Static("Combat.SkillV4.SpellV4Creations","Capture",owner,4,false);
+ var key=(string)Static("Combat.SkillV4.SpellV4Creations","Create",owner,request,seed);
+ if(key==null)continue;
+ var built=Static("Combat.SkillV4.SpellV4Catalog","RecipeFor",key);
+ Check((string)Read(built,"Requirement")==Key(0),"创法丢失剑器依托");
+ repertoire.Add(key);
+}
+Check(repertoire.Distinct().Count()>1,"创法结果单一");
+var other=Student(2,2);var caller=other.Base;
+var pattern=ComposeArt(new{Rules=3,Basis=Key(2),Swarm=new{From=1,To=0,Beat=110,Window=330,Wave=1,Spacing=330}});
+Learn(other,pattern);
+var list=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(other,list);
+Ready(caller,center-Vector2.right*2);caller.addAggro(foe);
+var price=Left(other,2);
+Check(ActiveAbilityService.TryUse(other,list.Single(x=>x.EntryId==pattern),new ActiveAbilityTarget(foe,foe.current_position),ActiveAbilityUseOrigin.Script),"御魂阵未放行");
+await RunFor(.88f);
+var cast=Flying().Cast<object>().First(x=>Read(x,"Caster")==caller);
+int beforeCount=Flying().Count;
+var serial=caller.id;
+var balance=Left(other,2);
+var flight=Call(cast,"CaptureFlight");
+var save=await Save();await Load(save);
+var pupil=map.units.get(serial).GetExtend();
+int afterCount=Flying().Count;
+var restored=Flying().Cast<object>().FirstOrDefault(x=>Read(x,"Caster")==pupil.Base);
+await RunFor(4);
+var after=Left(pupil,2);
+var formal=new{price,balance,beforeCount,afterCount,captured=flight!=null,restored=restored!=null,after};
+Check(report.after>report.initial && formal.captured && formal.restored && balance==price-1 && after==balance,"血剑或御魂续发异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(new{report,formal}));
+var learned=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",map.units.get(author).GetExtend(),false);
+Check(repertoire.All(learned.Contains),"读档遗失创法");
+return new{formal,report,options,repertoire};

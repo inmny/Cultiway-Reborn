@@ -434,6 +434,8 @@ CASES = {
 
 ASCENT_FILMS = ("ascent_film","ascent_hand","ascent_eye","ascent_map","ascent_quiet")
 CASES["sky_worlds"] = CASES["sky_arts"]
+CASES["sky_duel"] = CASES["sky_arts"]
+CASES["sky_recipe"] = CASES["sky_arts"]
 CASES["sky_interactions"] = CASES["sky_arts"]
 CASES["sky_restore"] = CASES["sky_arts"]
 CASES["sky_blocked"] = CASES["sky_arts"]
