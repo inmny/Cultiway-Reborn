@@ -77,6 +77,7 @@ internal sealed partial class Registry
             var b=g.Sites[start%g.Sites.Count];
             nextSite[g.Id]=(start+1)%g.Sites.Count;
             if(b.Space>0 && Space(b.Space)?.Clock.IsPaused==true)continue;
+            if (g.Sect >= 0 && b == g.Home && b.Space == 0) RunShops(g, b, now);
             Settle(g,b);
             if(b.Matter is {Settled:false})
             {

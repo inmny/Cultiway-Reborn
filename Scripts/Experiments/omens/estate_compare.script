@@ -1,0 +1,39 @@
+// 先验收一锭并付首款，再从同档分岔。左为照常，中为毁坊，右为帮工撤回意愿。
+await OpenShop(0);
+int purse=trader.Base.money;
+await FirstInspection();
+var original=Accounts().House.Batch;
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"compare-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+for(int j=0;j<3;j++){
+ await Load(folder);Retake();
+ var house=Accounts().House;
+ Check(house.Batch==original&&house.Paid==2&&purse-trader.Base.money==2&&house.Step==1,"跨档重付");
+ string label=new[]{"open","ruin","leave"}[j];
+ aim=new Vector2(ground.x-5,ground.y+3.7f);viewSize=9.6f;
+ View();
+ int initial=(int)Read(home,"Gold");
+ try{
+  for(int i=0;i<12;i++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<252;i++){
+   if(i==58){
+    if(j==1){map.buildings.get(buildingId).removeBuildingFinal();map.buildings.checkContainer();}
+    if(j==2)AtWork("Helper").removeTrait(willing);
+    ReviewShop(1);
+   }
+   if(i==105||i==144||i==186)ReviewShop(4.1);
+   Step(.004);FrameAt(aim,viewSize);await Frames();
+   Screen.Capture(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{Phase()}\t{house.Status}\t{house.Units}\t{house.Paid}\t{CountAt("First")}\t{CountAt("Final")}\t{CountAt("Rent")}\t{purse-trader.Base.money}\t{house.Fire}\t{house.Batch}\t{(int)Read(home,"Gold")-initial}");
+  }
+ }finally{Show(false);}
+ Check(house.Paid==(j==0?6:2)&&house.Fire==(j==0?4:5)&&CountAt("First")==2&&CountAt("Final")==(j==0?3:0)&&
+  CountAt("Rent")== (j==0?1:0)&&purse-trader.Base.money==house.Paid&&(int)Read(home,"Gold")-initial==CountAt("Rent")&&
+  trader.GetItems().Any(item=>item.TryGetComponent(out MaterialLot lot)&&lot.Batch==house.Batch&&
+   (j==0?lot.Parent==original:lot.Batch==original)),"终验不守恒 "+Evidence());
+ results.Add(new{label,detail=Evidence()});
+}
+return new{dir,folder,results,original};

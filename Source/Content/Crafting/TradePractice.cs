@@ -37,13 +37,16 @@ public sealed class TradeClaim
 }
 
 /// <summary>按材料工坊已有的工序开单。工坊只决定谁在何处为何人工作，按哪一件货付多少钱。</summary>
-internal sealed class TradePractice(string first, string finish, int rate, int minimum, MaterialStructure need,
+internal sealed class TradePractice(string facility, string first, string finish, int rate, int minimum, MaterialStructure need,
     ResultArt.Cue cue) : ArtPractice
 {
     /// <summary>三门共用取单、验收与传印。每一门声明两道原工序、工价、成数、用途与画法。</summary>
-    internal static readonly TradePractice Metal = new("Ingot", "Tempered", 6, 80, MaterialStructure.Mineral, PracticeArt.Hammer);
-    internal static readonly TradePractice Pulp = new("Thread", "Paper", 4, 78, MaterialStructure.Writable, PracticeArt.Pulp);
-    internal static readonly TradePractice Sap = new("Extract", "Refined", 5, 65, MaterialStructure.None, PracticeArt.Dew);
+    internal static readonly TradePractice Metal = new(Cultiway.Const.SectConst.Foundry, "Ingot", "Tempered", 6, 80, MaterialStructure.Mineral, PracticeArt.Hammer);
+    internal static readonly TradePractice Pulp = new(Cultiway.Const.SectConst.Foundry, "Thread", "Paper", 4, 78, MaterialStructure.Writable, PracticeArt.Pulp);
+    internal static readonly TradePractice Sap = new(Cultiway.Const.SectConst.Still, "Extract", "Refined", 5, 65, MaterialStructure.None, PracticeArt.Dew);
+    /// <summary>固定工位只认用途，价目和验货沿用这门手艺本身。</summary>
+    internal string Facility => facility;
+    internal int Quote(TradeHouse house) => Price(rate, house?.Delivered ?? 0);
     internal override ActorTrait Consent => ActorTraits.KeepShop;
 
     /// <summary>换界撤回当地凭据，已验收的钱和已交出的半成品不倒转。</summary>
@@ -59,11 +62,14 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
 
     /// <summary>实绩提高议价，每三单多一金，最多加三金。只认已交清的客单。</summary>
     internal static int Price(int rate, int delivered) => rate + Math.Min(3, delivered / 3);
+    /// <summary>首款向下取整，尾款按已实收抵扣。</summary>
+    internal static int Instalment(int price, int paid, bool last) => last ? price - paid : price / 3;
+
     /// <summary>验成数与工序要求，验收与试算共用。</summary>
     internal static bool Enough(int units, int minimum, float impurity) => units >= minimum && impurity <= .35f;
 
     /// <summary>取实际库存中有明确来源的一批。已有成品不再囤积。</summary>
-    private Entity Stock(ActorExtend owner)
+    internal Entity Stock(ActorExtend owner)
     {
         Entity choice = default;
         foreach (var piece in owner.GetItems())
@@ -77,10 +83,10 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
     }
 
     /// <summary>不替未在场者接活，不重复承接一份主材。</summary>
-    private static TradeClaim Claim(ActorExtend person) =>
+    internal static TradeClaim Claim(ActorExtend person) =>
         person != null && person.TryGetComponent(out CultivationPracticeState state) ? state.Claim : null;
 
-    private bool Wants(ActorExtend client, long space, double day, int price) =>
+    internal bool Wants(ActorExtend client, long space, double day, int price) =>
         client.Base.hasTrait(ActorTraits.Commission.id) && !client.Base.isFighting() && client.Base.money >= price &&
         (Claim(client) is not { } ticket || ticket.Space != space || day >= ticket.Until) && !Stock(client).IsNull;
 
@@ -95,11 +101,12 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
     /// <summary>先检验已有约单，空闲才找附近主顾，无客时允许为自己加工一批。</summary>
     internal bool Work(ActorExtend worker, ArtStudy page, int rank, bool commit)
     {
+        if (Organizations.Registry.Current.OnShift(worker)) return false;
         if (!OpportunityWorld.Station(worker.Base, out var land, out int at)) return false;
         double day = WorldCalendar.DayAt(land.Time);
         if (page.House is { Ticket: not null } active)
             return Continue(worker, page, active, land, at, day, rank, commit);
-        int price = Price(rate, page.House?.Delivered ?? 0);
+        int price = Quote(page.House);
         var customer = WayInsight.Near(worker, p => Wants(p, land.Id, day, price));
         if (customer == null && Claim(worker) is { } other && other.Space == land.Id && day < other.Until) return false;
         var item = Stock(customer ?? worker);
@@ -112,27 +119,32 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
         var shop = page.House ??= new() { Founder = worker.Base.id, Generation = 1 };
         if (cost > 0) shop.Fire = 6;
         page.Paid += cost;
-        var client = customer ?? worker;
+        Book(page, shop, customer ?? worker, item, land.Id, at, day, customer == null ? 0 : price);
+        if (page.Begun == 1) ActorChronicle.Add(worker.Base, "TradeOpen", shop.ClientName, rank: shop.Quote);
+        WaitAtCounter(customer?.Base, land.Id);
+        ResultArt.Show(PracticeArt.Contract, worker.Base, customer?.Base);
+        return true;
+    }
+
+    /// <summary>行坊与驻地共用同一份批号、交期和凭据。原料不离出料人。</summary>
+    internal static void Book(ArtStudy page, TradeHouse shop, ActorExtend client, Entity item, long space, int at, double day, int quote)
+    {
         shop.Ticket = Guid.NewGuid().ToString("N");
         shop.Client = client.Base.id;
         shop.ClientName = client.Base.getName();
-        shop.Space = land.Id;
+        shop.Space = space;
         shop.Site = at;
         shop.Until = day + 180;
         var lot = item.GetComponent<MaterialLot>();
         shop.Batch = shop.Original = lot.Batch;
         shop.Units = lot.Units;
         shop.Step = shop.Paid = shop.Loss = 0;
-        shop.Quote = customer == null ? 0 : price;
+        shop.Quote = quote;
         shop.Status = "Booked";
         client.GetOrAddComponent<CultivationPracticeState>().Claim = new()
         { Ticket = shop.Ticket, Space = shop.Space, Until = shop.Until };
         page.Begun++;
         page.Next = page.Days + 4;
-        if (page.Begun == 1) ActorChronicle.Add(worker.Base, "TradeOpen", client.Base.getName(), rank: shop.Quote);
-        WaitAtCounter(customer?.Base, land.Id);
-        ResultArt.Show(PracticeArt.Contract, worker.Base, customer?.Base);
-        return true;
     }
 
     /// <summary>每步重读同一客人、工位、批号、原料、工钱与交期，条件不齐时允许等到交期。</summary>
@@ -143,6 +155,14 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
         bool stopped = shop.Space != land.Id || day >= shop.Until;
         if (!stopped && (client == null || client.Base.isFighting() ||
             (land.Center(at) - land.Center(shop.Site)).sqrMagnitude > 16)) return false;
+        return Process(worker, client, page, shop, stopped, rank, commit, null);
+    }
+
+    /// <summary>每道工序只处理原批。终验时有公共工位才从尾款中分出一金，核收后一次入账。</summary>
+    internal bool Process(ActorExtend worker, ActorExtend client, ArtStudy page, TradeHouse shop,
+        bool stopped, int rank, bool commit, Action<int> collect)
+    {
+        bool own = worker.Base.id == shop.Client;
         bool revoked = Claim(client)?.Ticket != shop.Ticket || !own && !client.Base.hasTrait(ActorTraits.Commission.id);
         var item = stopped || revoked ? default : client.GetItems().FirstOrDefault(x =>
             x.TryGetComponent(out MaterialLot lot) && lot.Batch == shop.Batch);
@@ -153,8 +173,9 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
         }
         bool last = shop.Step == 1;
         string form = last ? finish : first;
-        int due = last ? shop.Quote - shop.Paid : shop.Quote / 3;
-        if (client.Base.money < due || worker.Base.money > 99999 - due) return false;
+        int due = Instalment(shop.Quote, shop.Paid, last);
+        int share = last && collect != null && due > 0 ? 1 : 0;
+        if (client.Base.money < due || worker.Base.money > 99999 - (due - share)) return false;
         var cut = MaterialWorkshop.Options(item).FirstOrDefault(op => op.Form == form);
         if (cut.Shape == null || worker.GetCultisys<Xian>().wakan < 3) return false;
         if (!commit) return true;
@@ -180,17 +201,18 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
         if (due > 0)
         {
             client.Base.spendMoney(due);
-            worker.Base.addMoney(due);
+            worker.Base.addMoney(due - share);
+            if (share > 0) collect(share);
             shop.Paid += due;
             shop.Revenue += due;
-            page.Benefit += due;
+            page.Benefit += due - share;
         }
         page.Reviewed++;
         ResultArt.Show(cue, worker.Base);
         if (!last)
         {
             shop.Status = "Half";
-            if (!own) WaitAtCounter(client.Base, land.Id);
+            if (!own) WaitAtCounter(client.Base, shop.Space);
             page.Next = page.Days + Math.Max(3, (9 - rank) / Workload.Proficiency(worker.Base, finish));
             return true;
         }
@@ -210,7 +232,7 @@ internal sealed class TradePractice(string first, string finish, int rate, int m
     }
 
     /// <summary>只撤本单，不碰后来委托别人的新批次。</summary>
-    private static void Close(ArtStudy page, TradeHouse house, ActorExtend client, string reason)
+    internal static void Close(ArtStudy page, TradeHouse house, ActorExtend client, string reason)
     {
         if (client != null && Claim(client)?.Ticket == house.Ticket)
             client.GetComponent<CultivationPracticeState>().Claim = null;

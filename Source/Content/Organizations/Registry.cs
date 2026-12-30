@@ -59,6 +59,13 @@ internal sealed partial class Registry
                 throw new InvalidDataException("制度目录或议事记录无效");
             foreach(var b in g.Sites)
             {
+                if (b.Shops != null && (b.Shops.Count > shopTypes.Length ||
+                    b.Shops.Any(x => x?.Account == null || !shopTypes.Contains(x.Facility) ||
+                        x.Income < 0 || x.Spent < 0 || x.Spent > x.Income || x.Cursor < 0 || x.PatronCursor < 0 ||
+                        x.Account.House is { } h && (h.Paid < 0 || h.Paid > h.Quote || h.Paid != x.First + x.Final + x.Rent ||
+                            (uint)h.Step > 2 || (uint)h.Fire > 6 || h.Space != b.Space || x.Keeper == x.Helper)) ||
+                    b.Shops.Select(x => x.Facility).Distinct().Count() != b.Shops.Count))
+                    throw new InvalidDataException("产业工位、账目或分成无效");
                 if(b.Matter is not { } c)continue;
                 if(!Fresh(c.Id)||c.Site!=b.Id||c.People==null||!Sound(c.Rule,c.People.Length)||
                     c.Steps?.Length!=c.Rule.Steps.Length || c.Credits?.Length!=c.People.Length ||

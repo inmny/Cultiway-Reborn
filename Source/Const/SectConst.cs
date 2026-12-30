@@ -3,6 +3,8 @@ namespace Cultiway.Const;
 public static class SectConst
 {
     public const string BuildingGroup = "sect";
+    public const string Foundry = "type_sect_foundry";
+    public const string Still = "type_sect_still";
     public const string BuildingTypeHall = "type_sect_hall";
     public const string BuildingTypeScripturePavilion = "type_sect_scripture_pavilion";
     public const string BuildingTypeTreasurePavilion = "type_sect_treasure_pavilion";

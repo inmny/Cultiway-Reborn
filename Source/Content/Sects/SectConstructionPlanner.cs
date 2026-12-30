@@ -15,9 +15,11 @@ public static class SectConstructionPlanner
         var result = new List<SectConstructionPlan>();
         if (sect == null || sect.isRekt() || orderAsset == null || sect.HasBuildingToBuild()) return result;
 
+        // 只在本轮共享在场人数。新添营建选项不增加全图点名次数，离册者不补工。
+        int? available = null;
         for (int i = 0; i < orderAsset.list.Count; i++)
         {
-            if (TryCreatePlan(sect, orderAsset.list[i], out SectConstructionPlan plan))
+            if (Plan(sect, orderAsset.list[i], ref available, out SectConstructionPlan plan))
                 result.Add(plan);
         }
 
@@ -26,17 +28,25 @@ public static class SectConstructionPlanner
 
     public static bool TryCreatePlan(Sect sect, SectBuildOrder order, out SectConstructionPlan plan)
     {
+        int? available = null;
+        return Plan(sect, order, ref available, out plan);
+    }
+
+    /// <summary>先核实已有设施和前置建筑，确有需要时再统计一次本轮在场成员。</summary>
+    private static bool Plan(Sect sect, SectBuildOrder order, ref int? available, out SectConstructionPlan plan)
+    {
         plan = default;
         if (sect == null || sect.isRekt() || order == null || sect.HasBuildingToBuild()) return false;
 
         BuildingAsset building = order.GetBuildingAsset();
         if (building == null || !building.IsSectBuilding()) return false;
         if (order.maxPerSect > 0 && sect.CountBuildingsOfID(building.id, false) >= order.maxPerSect) return false;
-        if (order.requiredMembers > 0 && sect.GetLivingMembers().Count < order.requiredMembers) return false;
         if (order.requiredResidenceZones > 0 && sect.GetResidenceZones().Count < order.requiredResidenceZones)
             return false;
         if (!HasRequiredBuildings(sect, order.requirementsBuildings)) return false;
         if (!HasRequiredBuildingTypes(sect, order.requirementsTypes)) return false;
+
+        if (order.requiredMembers > 0 && (available ??= sect.GetLivingMembers().Count) < order.requiredMembers) return false;
 
         WorldTile site = SectResidencePlanner.FindBuildTile(sect, building);
         if (site == null) return false;

@@ -51,6 +51,8 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait StillHeart { get; private set; }
     public static ActorTrait KeepShop { get; private set; }
     public static ActorTrait Commission { get; private set; }
+    /// <summary>愿意带着原料前往本国宗门驻地，仍须另有托工意愿。</summary>
+    public static ActorTrait VisitFair { get; private set; }
     public static ActorTrait Nurture { get; private set; }
     public static ActorTrait Artisan { get; private set; }
     public static ActorTrait Almoner { get; private set; }
@@ -81,7 +83,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission, VisitFair })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

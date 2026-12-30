@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Const;
+using Cultiway.Content.Autonomy;
+using Cultiway.Content.Components;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Sects;
+using Cultiway.Core;
+using Cultiway.Core.ActorAI;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content.Organizations;
+
+/// <summary>一处产业一册。人物、建筑和客货只留原编号。待验批次仍由行坊的原契保管。</summary>
+internal sealed class Industry
+{
+    /// <summary>坊址和掌印人。失去工坊仍保留门内师承和历年收入。</summary>
+    public string Facility, Method, Phase;
+    public long Building, Keeper, Helper, Trained, CustomerTown;
+    /// <summary>客人返程点。原路不通不虚报返乡。</summary>
+    public int ReturnTile, Returned, Distant, Cursor, PatronCursor;
+    /// <summary>最近一单分账与历代交公、添火的数额。</summary>
+    public int First, Final, Rent, Income, Spent;
+    /// <summary>阶段截至日期，最近一次到场检查与下一次招徕。</summary>
+    public double Due, Checked, Next;
+    public ArtStudy Account = new();
+    /// <summary>赴约、开工和返程均有在场者，空闲时不占用人手。</summary>
+    internal bool Busy => Account.House?.Ticket != null || Phase == "Returning";
+}
+
+internal sealed partial class Registry
+{
+    /// <summary>在宗门原有的驻地轮次中推进。两种设施各限一处，只有建成才分配账页。</summary>
+    private void RunShops(Association group, Lodge lodge, double now)
+    {
+        if (!GeneralSettings.EnableCultibookSystems || WorldboxGame.I.Sects.get(group.Sect) is not { } sect || sect.isRekt()) return;
+        double today = WorldCalendar.DayAt(now);
+        foreach (string purpose in shopTypes)
+        {
+            var floor = lodge.Shops?.Find(x => x.Facility == purpose);
+            if (floor != null && !floor.Busy && today < floor.Next) continue;
+            var building = sect.GetBuildingListOfType(purpose)?.FirstOrDefault(b => ReadyBuilding(group, b));
+            if (floor == null)
+            {
+                if (building == null) continue;
+                floor = new Industry { Facility = purpose };
+                (lodge.Shops ??= new()).Add(floor);
+            }
+            if (floor.Phase == "Returning")
+            {
+                ReturnHome(group, lodge, floor, today);
+                continue;
+            }
+            if (floor.Account.House?.Ticket != null)
+            {
+                Fulfil(group, lodge, floor, building, today);
+                continue;
+            }
+            floor.Next = today + 6;
+            if (building == null || !Accessible(group, lodge) || lodge.Work != null || lodge.Matter is { Settled: false }) continue;
+            floor.Building = building.id;
+            Offer(group, lodge, floor, building, today);
+        }
+    }
+
+    private static readonly string[] shopTypes = { SectConst.Foundry, SectConst.Still };
+
+    /// <summary>不把工地、废墟或后来建在原址的另一座楼当成原工坊。</summary>
+    private static bool ReadyBuilding(Association group, Building building)
+    {
+        if (building?.data == null || !building.isUsable() || building.isUnderConstruction() ||
+            building.current_tile == null || building.current_tile.isOnFire()) return false;
+        building.data.get(BuildingDataKeys.SectID_Long, out long id, -1);
+        return id == group.Sect;
+    }
+
+    /// <summary>工匠占用只看本门驻地当单，不按世界人口扫人。</summary>
+    internal bool OnShift(ActorExtend owner) => owner.sect is { } sect && bySect.TryGetValue(sect.getID(), out long key) &&
+        Get(key)?.Home?.Shops?.Any(x => x.Account.House?.Ticket != null &&
+            (x.Keeper == owner.Base.id || x.Helper == owner.Base.id)) == true;
+
+    /// <summary>不接管附体、作战、在外界或已有其他差事的人。</summary>
+    private static bool Free(Actor a) => a?.data != null && a.isAlive() && a.isAdult() && a.current_tile != null &&
+        Where(a) == 0 && !a.isFighting() && !a.has_attack_target && !a.isInMagnet() && !a.isInsideSomething() &&
+        !ControllableUnit.isControllingUnit(a) && !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(a.id, out _) &&
+        !SectLectureService.Space(a).Occupied(a.id);
+
+    /// <summary>接班须有本门实际练习。备料可以由另一位愿掌坊的仙路弟子承担。</summary>
+    private static TradePractice Specialty(Actor actor, string facility)
+    {
+        var owner = actor.GetExtend();
+        return CultivateMethods.Active(owner)?.Course is ArtCourse { Tradition: TradePractice art } course &&
+            art.Facility == facility && ArtCourse.Read(owner, course.Key) is { Days: >= 9 } ? art : null;
+    }
+
+    private bool Worker(Association group, Actor actor) => Free(actor) && Contains(group, actor) &&
+        actor.hasTrait(ActorTraits.KeepShop.id) && actor.GetExtend().HasCultisys<Xian>() &&
+        !OnShift(actor.GetExtend()) && !MainWorldActorTasks.Instance.Owns(actor);
+
+    /// <summary>原版移动中可能提前指向下一格，交接只看脚下。</summary>
+    private static WorldTile Foot(Actor actor) => MainWorldActorTasks.Instance.TryGetActorTile(actor.id, out int tile)
+        ? World.world.GetTile(tile % MapBox.width, tile / MapBox.width) : null;
+
+    /// <summary>在同国各城轮询客人。每次最多看三城，每城最多看二十四位现场人物。</summary>
+    private static Actor Customer(City town, Industry floor, Actor keeper, Actor helper, TradePractice art, double today)
+    {
+        var towns = town.kingdom.cities;
+        int start = floor.Cursor % Math.Max(1, towns.Count);
+        int offset = floor.PatronCursor;
+        if (start + 3 >= towns.Count) floor.PatronCursor = offset > int.MaxValue - 24 ? 0 : offset + 24;
+        floor.Cursor = (start + 3) % Math.Max(1, towns.Count);
+        for (int k = 0; k < Math.Min(3, towns.Count); k++)
+        {
+            var source = towns[(start + k) % towns.Count];
+            if (source == null || !source.isAlive()) continue;
+            int count = source.units.Count;
+            for (int i = 0; i < Math.Min(24, count); i++)
+            {
+                var buyer = source.units[(offset % count + i) % count];
+                if (buyer == keeper || buyer == helper || !buyer.hasTrait(ActorTraits.VisitFair.id) ||
+                    buyer.city != source || !Free(buyer) || Foot(buyer)?.zone?.city != source || MainWorldActorTasks.Instance.Owns(buyer) ||
+                    !buyer.current_tile.isSameIsland(keeper.current_tile)) continue;
+                if (art.Wants(buyer.GetExtend(), 0, today, art.Quote(floor.Account.House))) return buyer;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>按实际路程给往返各留路期，最短半年，最长两年。工期从三人到齐重新起算。</summary>
+    internal static double TravelDays(int squaredDistance) =>
+        Math.Min(720, 180 + 24 * Math.Ceiling(Math.Sqrt(Math.Max(0, squaredDistance))));
+
+    /// <summary>先择掌印与帮工，再核实客料。开单时不预扣工钱，也不提前搬料。</summary>
+    private void Offer(Association g, Lodge lodge, Industry floor, Building building, double today)
+    {
+        var town = Town(lodge.City);
+        if (town?.kingdom == null || g.Roster.Count < 2) return;
+        var old = Person(floor.Keeper);
+        if (old == null && floor.Keeper > 0 && PopulationRegister.InDirectory(floor.Keeper)) return;
+        bool retained = Contains(g, old) && old.hasTrait(ActorTraits.KeepShop.id);
+        Actor keeper = retained ? old : null;
+        var apprentice = Person(floor.Trained);
+        if (keeper == null && Worker(g, apprentice) && Specialty(apprentice, floor.Facility) != null) keeper = apprentice;
+        Actor helper = null;
+        int offset = (int)(today / 6 % g.Roster.Count);
+        for (int i = 0; i < Math.Min(32, g.Roster.Count); i++)
+        {
+            var candidate = Person(g.Roster[(offset + i) % g.Roster.Count]);
+            if (candidate == keeper || !Worker(g, candidate)) continue;
+            if (keeper == null && Specialty(candidate, floor.Facility) != null) keeper = candidate;
+            else helper ??= candidate;
+            if (keeper != null && helper != null) break;
+        }
+        if (!Worker(g, keeper) || helper == null || Specialty(keeper, floor.Facility) is not { } art) return;
+        var site = World.world.GetTile(building.current_tile.x, building.current_tile.y - 1);
+        if (site == null || !site.main_type.ground || site.Type.block || site.isOnFire() ||
+            !keeper.current_tile.isSameIsland(site) || !helper.current_tile.isSameIsland(site)) return;
+        var buyer = Customer(town, floor, keeper, helper, art, today);
+        if (buyer == null) return;
+        var account = floor.Account;
+        var shop = account.House ??= new TradeHouse { Generation = 1, Founder = keeper.id };
+        if (floor.Keeper != 0 && keeper.id != floor.Keeper)
+        {
+            shop.Master = floor.Keeper;
+            shop.Generation++;
+            shop.AtTransfer = shop.Delivered;
+            Log(g, null, keeper.getName() + " 接掌" + building.asset.id.Localize() + "，旧账仍归本门");
+            ActorChronicle.Add(keeper, "TradeHeir", building.asset.id.Localize(), rank: shop.Generation);
+        }
+        floor.Keeper = keeper.id;
+        floor.Helper = helper.id;
+        floor.Method = CultivateMethods.Active(keeper.GetExtend()).id;
+        floor.CustomerTown = buyer.city.id;
+        floor.ReturnTile = Foot(buyer).tile_id;
+        floor.First = floor.Final = floor.Rent = 0;
+        TradePractice.Book(account, shop, buyer.GetExtend(), art.Stock(buyer.GetExtend()), 0, site.tile_id, today, art.Quote(shop));
+        floor.Due = TravelDays((int)Toolbox.SquaredDistTile(buyer.current_tile, site));
+        TradePractice.Claim(buyer.GetExtend()).Until = shop.Until = today + floor.Due;
+        floor.Phase = "Inbound";
+        floor.Checked = today;
+        lodge.Last = buyer.city.name + " · " + buyer.getName() + " 携料赴" + building.asset.id.Localize() + "，约" + shop.Quote + "金";
+        Log(g, null, lodge.Last);
+        ResultArt.Show(PracticeArt.Contract, buyer);
+    }
+
+    /// <summary>保存目的地，不保存寻路句柄。只让本人沿真实路径进场，返程也须亲自到达。</summary>
+    private static bool Gather(Actor actor, WorldTile point, Industry floor, float distance)
+    {
+        if (!Free(actor)) return false;
+        bool Arrived() => Foot(actor) is { } foot && Toolbox.SquaredDistTile(foot, point) <= distance &&
+            (floor.Phase != "Returning" || foot.zone?.city?.id == floor.CustomerTown);
+        if (Arrived())
+        {
+            if (actor.timer_action < 1f) actor.makeWait(1f);
+            return true;
+        }
+        var trips = MainWorldActorTasks.Instance;
+        string token = floor.Account.House.Ticket;
+        if (!trips.Owns(actor) && actor.current_tile.isSameIsland(point))
+            trips.TryJourney(actor, point, false, _ => { }, Arrived, () => Where(actor) == 0 &&
+                (token == null ? floor.Phase == "Returning" : floor.Account.House.Ticket == token));
+        return false;
+    }
+
+    /// <summary>当事人到齐才累计现场工时。离开、停钟、读档断点都不能补领离场期间的工钱。</summary>
+    private void Fulfil(Association g, Lodge lodge, Industry floor, Building building, double today)
+    {
+        var page = floor.Account;
+        var shop = page.House;
+        var buyer = Person(shop.Client);
+        var keeper = Person(floor.Keeper);
+        var helper = Person(floor.Helper);
+        double elapsed = Math.Max(0, today - floor.Checked);
+        floor.Checked = today;
+        if (building?.id != floor.Building || !Accessible(g, lodge) || today >= shop.Until ||
+            buyer != null && (Where(buyer) != 0 || buyer.city?.id != floor.CustomerTown || buyer.kingdom?.id != lodge.Controller ||
+                TradePractice.Claim(buyer.GetExtend())?.Ticket != shop.Ticket || !buyer.hasTrait(ActorTraits.VisitFair.id) ||
+                !buyer.hasTrait(ActorTraits.Commission.id)) ||
+            keeper != null && (!Contains(g, keeper) || !keeper.hasTrait(ActorTraits.KeepShop.id) ||
+                CultivateMethods.Active(keeper.GetExtend())?.id != floor.Method) ||
+            helper != null && (!Contains(g, helper) || !helper.hasTrait(ActorTraits.KeepShop.id)))
+        {
+            TradePractice.Close(page, shop, buyer?.GetExtend(), today >= shop.Until ? "Late" : "Away");
+            floor.Phase = shop.Status;
+            floor.Next = today + 30;
+            lodge.Last = "停工收契 · 原货随客，已验付" + shop.Paid + "金";
+            Log(g, null, lodge.Last);
+            return;
+        }
+        if (buyer == null || keeper == null || helper == null || Specialty(keeper, floor.Facility) is not { } art ||
+            !helper.GetExtend().HasCultisys<Xian>()) return;
+        var site = World.world.tiles_list[shop.Site];
+        if (site.Type.block || !site.main_type.ground || site.isOnFire()) return;
+        bool present = Gather(buyer, site, floor, 9) & Gather(keeper, site, floor, 9) & Gather(helper, site, floor, 9);
+        if (!present) return;
+        if (floor.Phase == "Inbound")
+        {
+            if (shop.Fire == 0)
+            {
+                // 只能动用本坊已缴入驻地的盈余。有财权的掌印人可用一金添火，余下仍须本人运气。
+                bool reinvest = floor.Income > floor.Spent && lodge.Gold > 0 && Allowed(g, lodge, keeper, Right.Spend);
+                int cost = reinvest ? 3 : 6;
+                if (!WakanResourceService.TrySpend(keeper.GetExtend(), cost)) return;
+                if (reinvest) { lodge.Gold--; floor.Spent++; }
+                shop.Fire = 6;
+                page.Paid += cost;
+            }
+            TradePractice.Claim(buyer.GetExtend()).Until = shop.Until = today + 180;
+            floor.Phase = "Working";
+            lodge.Last = helper.getName() + " 备料，" + keeper.getName() + " 掌火";
+            ResultArt.Show(PracticeArt.Contract, keeper, buyer);
+            return;
+        }
+        page.Days += Math.Min(elapsed, 4);
+        if (page.Days < page.Next || lodge.Gold == int.MaxValue) return;
+        bool last = shop.Step == 1;
+        var actor = last ? keeper : helper;
+        int before = shop.Paid;
+        bool acted = art.Process(actor.GetExtend(), buyer.GetExtend(), page, shop, false,
+            actor.GetExtend().GetCultisys<Xian>().CurrLevel, true, amount =>
+            {
+                lodge.Gold += amount;
+                lodge.Income += amount;
+                floor.Income += amount;
+                floor.Rent = amount;
+            });
+        if (!acted) return;
+        int wage = shop.Paid - before;
+        if (wage > 0)
+        {
+            if (g.Members.TryGetValue(actor.id, out var member)) member.Service++;
+            if (last) floor.Final = wage - floor.Rent;
+            else
+            {
+                floor.First = wage;
+                floor.Trained = helper.id;
+                lodge.Last = helper.getName() + " 初验领" + wage + "金，待" + keeper.getName() + "终验";
+            }
+        }
+        if (shop.Ticket != null) return;
+        if (shop.Status == "Done")
+        {
+            if (floor.CustomerTown != lodge.City) floor.Distant++;
+            lodge.Deliveries++;
+            lodge.Last = building.asset.id.Localize() + " · " + helper.getName() + " " + floor.First + "金，" +
+                keeper.getName() + " " + floor.Final + "金，入库" + floor.Rent + "金";
+        }
+        else lodge.Last = "原批或成数有误，已验付" + shop.Paid + "金";
+        Log(g, null, lodge.Last);
+        floor.Phase = "Returning";
+        floor.Due = today + TravelDays((int)Toolbox.SquaredDistTile(site, World.world.tiles_list[floor.ReturnTile]));
+    }
+
+    /// <summary>交货和带回原城是两件事。逾期、改籍或货物已转手均不计回程。</summary>
+    private static void ReturnHome(Association group, Lodge lodge, Industry floor, double today)
+    {
+        var shop = floor.Account.House;
+        var buyer = Person(shop.Client);
+        if (today >= floor.Due || buyer != null && (Where(buyer) != 0 || buyer.city?.id != floor.CustomerTown ||
+            !buyer.hasTrait(ActorTraits.VisitFair.id) || !buyer.GetExtend().GetItems().Any(i =>
+                i.TryGetComponent(out MaterialLot lot) && lot.Batch == shop.Batch)))
+        {
+            floor.Phase = "Interrupted";
+            floor.Next = today + 6;
+            return;
+        }
+        if (buyer == null || !Gather(buyer, World.world.tiles_list[floor.ReturnTile], floor, 4) ||
+            Foot(buyer)?.zone?.city?.id != floor.CustomerTown) return;
+        if (shop.Status == "Done") floor.Returned++;
+        floor.Phase = shop.Status;
+        floor.Next = today + 6;
+        Log(group, null, buyer.getName() + " 携" + shop.Units + "份货回到" + buyer.city.name);
+    }
+}

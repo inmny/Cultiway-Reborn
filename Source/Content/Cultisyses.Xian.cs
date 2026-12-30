@@ -318,7 +318,11 @@ public partial class Cultisyses
                 ae.Base.addTrait(ActorTraits.KeepShop.id);
             }
             // 有买料意愿的修士只在能付全价、带有主材且缺成品时发单。
-            if (nature < 54 && nature % 2 == 0) ae.Base.addTrait(ActorTraits.Commission.id);
+            if (nature < 54 && nature % 2 == 0)
+            {
+                ae.Base.addTrait(ActorTraits.Commission.id);
+                if (nature % 4 == 0) ae.Base.addTrait(ActorTraits.VisitFair.id);
+            }
         }
         if (ae.Base.asset.civ && GeneralSettings.EnableCultibookSystems)
         {

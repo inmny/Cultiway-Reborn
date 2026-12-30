@@ -1,0 +1,55 @@
+// 预置药坊。先做三单，原掌印人退下，验过药的帮工升任长老，亲手带新人接第四单。
+await OpenShop(2);await Invite();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"heir-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+int purse=trader.Base.money,initial=(int)Read(home,"Gold");
+long past=0,heir=0;
+var records=new List<object>();
+void NewLot(){
+ var oldLot=trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot v)&&v.Batch==Accounts().House.Batch);
+ chief.GetExtend().AddSpecialItem(oldLot);
+ StockFor(trader,2);
+}
+void BeginOrder(){
+ if(Phase()!="Inbound")ReviewShop(7);
+ Check(Phase()=="Inbound","没有第二单 "+Evidence());
+ AtGate();ReviewShop(.5);
+ Check(Phase()=="Working","未能重新开炉 "+Evidence());
+}
+aim=new Vector2(ground.x-4.9f,ground.y+3.6f);viewSize=9.1f;
+View();
+try{
+ for(int i=0;i<18;i++){FrameAt(aim,viewSize);await Frames();}
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<418;i++){
+  if(i==24||i==125||i==185||i==295){
+   if(i!=24)NewLot();
+   BeginOrder();
+  }
+  if(i==57||i==142||i==202||i==331)ReviewShop(4.2);
+  if(i==86||i==158||i==218||i==367){
+   FinishInspection();
+   records.Add(new{frame=i,detail=Evidence()});
+  }
+  if(i==253){
+   var master=AtWork("Keeper");var apprentice=AtWork("Helper");
+   past=master.id;heir=apprentice.id;
+   Check(Accounts().House.Delivered==3&&Accounts().House.Fire==0&&CountAt("Income")==3,"首代经营不符");
+   Check(master.GetExtend().sect.LeaveSect(master),"掌印人未离门");
+   PlaceAt(master,Here(-12,-4));
+   apprentice.SetSectRole(Cultiway.Content.SectRoles.Elder);
+   reserve.Base.addTrait(willing);
+  }
+  Step(.004);FrameAt(aim,viewSize);await Frames();
+  Screen.Capture(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  var house=Accounts()?.House;
+  log.WriteLine($"{i}\t{Phase()}\t{house?.Generation}\t{house?.Delivered}\t{house?.Paid}\t{house?.Revenue}\t{house?.Fire}\t{CountAt("Income")}\t{CountAt("Spent")}\t{(int)Read(home,"Gold")-initial}\t{AtWork("Keeper")?.getName()}\t{AtWork("Helper")?.getName()}\t{CountAt("First")}\t{CountAt("Final")}\t{CountAt("Rent")}\t{house?.Batch}");
+ }
+}finally{Show(false);}
+var final=Accounts().House;
+Check(final.Master==past&&final.Founder==past&&AtWork("Keeper").id==heir&&AtWork("Helper").id==extra&&final.Generation==2&&
+ final.Delivered==4&&final.Revenue==21&&purse-trader.Base.money==21&&CountAt("Spent")==1&&CountAt("Income")==4&&
+ (int)Read(home,"Gold")==initial+3,"传承或添火不守恒 "+Evidence());
+var folder=await Save();await Load(folder);Retake();
+Check(AtWork("Keeper").id==heir&&Accounts().House.Revenue==21&&CountAt("Returned")==4,"传承跨档有误");
+return new{dir,folder,past,heir,records,after=Evidence()};

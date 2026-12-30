@@ -1,0 +1,40 @@
+// 双城迎客。起拍后只跟拍，不派工、不移动人员、不补给、不推进日历。
+await OpenShop(0);
+int purse=trader.Base.money,one=who.money,two=fellow.Base.money;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"road-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+string was="",speed="";
+double started=map.getCurWorldTime(),nextFrame=0,stopAt=double.PositiveInfinity;
+int frame=0;
+try{
+ View();
+ for(int i=0;i<12;i++){FrameAt(aim,viewSize);await Frames();}
+ Config.setWorldSpeed("x1",false);
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<6600;i++){
+  var page=Accounts();var house=page?.House;
+  double now=map.getCurWorldTime()-started;
+  string phase=Phase();
+  string step=phase+house?.Step;
+  string pace=phase is "Inbound" or "Returning"?"x3":"x1";
+  if(speed!=pace){Config.setWorldSpeed(pace,false);speed=pace;}
+  if(phase=="Done"&&double.IsPositiveInfinity(stopAt)){
+   Check((trader.Base.current_position-new Vector2(route.x+.5f,route.y+.5f)).sqrMagnitude<10,"尚未走回原处");
+   stopAt=now+1.6;
+  }
+  FrameAt(aim,viewSize);
+  if(i<12||now>=nextFrame||was!=step){
+   Screen.Capture(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   var pos=trader.Base.current_position;
+   log.WriteLine($"{frame}\t{now:F3}\t{phase}\t{house?.Step}\t{house?.Units}\t{house?.Paid}\t{house?.Fire}\t{pos.x-ground.x:F2}\t{pos.y-ground.y:F2}\t{CountAt("First")}\t{CountAt("Final")}\t{CountAt("Rent")}\t{purse-trader.Base.money}\t{who.money-one}\t{fellow.Base.money-two}\t{house?.Batch}\t{CountAt("Returned")}\t{AtWork("Keeper")?.getName()}\t{AtWork("Helper")?.getName()}\t{speed}");
+   frame++;nextFrame=now+.067;was=step;
+  }
+  if(now>=stopAt||now>132)break;
+  if(i==11)Config.paused=false;
+  await Game.NextFrame();
+ }
+}finally{Config.paused=true;Config.setWorldSpeed("x1",false);Show(false);}
+Check(CountAt("Returned")==1&&CountAt("Distant")==1&&Accounts().House.Original==raw&&Accounts().House.Paid==6&&
+ trader.GetItems().Any(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==Accounts().House.Batch&&lot.Form=="Tempered"),
+ "未带原货回城 "+Evidence()+" "+Read(home,"Last")+" "+who.current_tile.tile_id+" "+trader.Base.current_tile.tile_id);
+return new{dir,frame,raw,detail=Evidence(),purse,one,two};

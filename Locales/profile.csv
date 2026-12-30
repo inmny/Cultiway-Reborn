@@ -854,3 +854,5 @@ Cultiway.Trade.Late,逾期,Overdue
 Cultiway.OreWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
 Cultiway.PaperWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
 Cultiway.StillWay.Progress,实练{0:0.#}日 · 开工{1} · 成{2} · 验{3}道 · 客单{4} · 失手{5},Days {0:0.#} · Begun {1} · Done {2} · Steps {3} · Orders {4} · Failed {5}
+trait_Cultiway.VisitFair,愿赴山市,Visit a sect market
+trait_Cultiway.VisitFair_info,有愿托工时可携整料赴本国宗门工坊，验货后带成品返乡。坊费从尾款中分出。,With Commission work carry a whole lot to a sect and bring the goods home.

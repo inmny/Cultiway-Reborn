@@ -83,6 +83,11 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
     public static BuildingAsset SectScripturePavilion { get; private set; }
     [CloneSource(SB.library_human)]
     public static BuildingAsset SectTreasurePavilion { get; private set; }
+    /// <summary>百炼工坊与百草丹坊复用宗门建筑的地基、建造和废墟。</summary>
+    [CloneSource(SB.library_human)]
+    public static BuildingAsset SectLianqi { get; private set; }
+    [CloneSource(SB.library_human)]
+    public static BuildingAsset SectLiandan { get; private set; }
     protected override bool AutoRegisterAssets() => true;
     protected override void OnInit()
     {
@@ -267,6 +272,14 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
 
     private void SetupSectBuildings()
     {
+        foreach (var (asset, type) in new[] { (SectLianqi, SectConst.Foundry), (SectLiandan, SectConst.Still) })
+        {
+            SetupSectBuildingBase(asset, type);
+            SetFootprint(asset, 9, 5);
+            asset.priority = 85;
+            asset.cost = new ConstructionCost(4, 12, 3, 40);
+            asset.base_stats["health"] = 380f;
+        }
         SetupSectBuildingBase(SectHall, SectConst.BuildingTypeHall);
         SetFootprint(SectHall, 15, 7);
         SectHall.priority = 110;

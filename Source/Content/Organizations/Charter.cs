@@ -85,6 +85,8 @@ internal sealed class Lodge
     /// <summary>驻地按需开卷，只有一项在议或在办。结案后留摘要，下一项不继承旧授权。</summary>
     public Core.Institutions.Proceeding Matter;
     public List<Proposal> Options;
+    /// <summary>驻地实际开办的工坊，按建筑用途分别保留一份账。</summary>
+    public List<Industry> Shops;
     public Assignment Work;
     public string Last, Focus;
     public int Amount(string item) => Stock.TryGetValue(item,out int n) ? n : 0;

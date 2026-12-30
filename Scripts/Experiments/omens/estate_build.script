@@ -1,0 +1,25 @@
+// 无预置工坊。按原有营建规则找址、起工和完工。用原版接口推进建造进度。
+await OpenShop(0,false);
+map.units.prepareForMetaChecks();
+var sect=who.GetExtend().sect;
+var plans=Cultiway.Content.SectBuildOrders.Classic.list;
+var buildings=new List<object>();
+var list=new[]{Cultiway.Content.Buildings.SectHall,Cultiway.Content.Buildings.SectLianqi,Cultiway.Content.Buildings.SectLiandan};
+Check(!sect.TryBuild(plans.Single(p=>p.buildingId==list[1].id),out _),"没有大殿先建工坊");
+foreach(var choice in list){
+ var options=Cultiway.Content.Sects.SectConstructionPlanner.GetAvailablePlans(sect,Cultiway.Content.SectBuildOrders.Classic);
+ Check(options.Any(o=>o.BuildingAsset==choice),"营建候选不含 "+choice.id);
+ var plan=plans.Single(p=>p.buildingId==choice.id);
+ Check(sect.TryBuild(plan,out var house),"无法起工 "+choice.id+" 领地 "+sect.GetTerritoryCount()+" 人数 "+sect.GetLivingMembers().Count+" 有工 "+sect.HasBuildingToBuild()+" 大殿 "+sect.CountBuildingsType(Cultiway.Const.SectConst.BuildingTypeHall)+" 可建 "+(SectResidencePlanner.FindBuildTile(sect,choice)!=null));
+ map.buildings.checkContainer();WorldboxGame.I.Sects.beginChecksBuildings();
+ Check(house.isUnderConstruction()&&sect.CountBuildingsOfID(choice.id)==0,"工地当完工");
+ house.updateBuild(house.asset.construction_progress_needed+1);
+ WorldboxGame.I.Sects.setDirtyBuildings(sect);WorldboxGame.I.Sects.beginChecksBuildings();
+ Check(house.isUsable()&&sect.CountBuildingsOfID(choice.id)==1&&!sect.TryBuild(plan,out _),"工地或上限错误");
+ buildings.Add(new{choice.id,site=house.current_tile.tile_id});
+}
+var folder=await Save();await Load(folder);
+var restored=map.units.get(id).GetExtend().sect;
+WorldboxGame.I.Sects.beginChecksBuildings();
+Check(list.All(choice=>restored.CountBuildingsOfID(choice.id)==1),"读档建筑丢失");
+return new{folder,buildings};
