@@ -46,10 +46,22 @@ public sealed class WayBond
     /// <summary>最近一次真实出手，方便读者核对发生了什么。</summary>
     public string LastUse;
 
+    /// <summary>听来的底本与亲自写就的版本不同，藏经处只认确实收下的卷册。</summary>
+    public string Guide, Written;
+
+    /// <summary>祖师、授法者和实际收书的宗门。</summary>
+    public long Founder, Teacher, Shelf = -1;
+
+    /// <summary>所据版本的代数与当日已有的亲证次数。</summary>
+    public int Generation, AtReading;
+
     /// <summary>同修成色只看本人的交替、亲证与反例。世代和抄书次数不顶替其中任何一项。</summary>
     [Newtonsoft.Json.JsonIgnore]
     public int Depth =>
-        Turns <= 0 ? 0 : Faults >= 3 || Turns < 3 ? 1 : Turns < 6 || Worked < 3 ? 2 : Turns < 12 || Worked < 8 ? 3 : 4;
+        Turns <= 0 ? 0 :
+        Faults >= 3 || Turns < (Guide == null ? 3 : 2) ? 1 :
+        Turns < 6 || Worked < 3 ? 2 :
+        Turns < 12 || Worked < 8 ? 3 : 4;
 }
 
 /// <summary>只有人物自己练过的路才有投入记录。编号随存档，运行时资产留在各自登记处。</summary>
@@ -78,6 +90,12 @@ public sealed partial class WayLedger
 
     /// <summary>已经护在身上的余力，使用一次便从这里扣掉。</summary>
     public float Ward;
+
+    /// <summary>问道有了新结果才在安全换工时评估著述。</summary>
+    public bool CanWrite;
+
+    /// <summary>条件不足时在下一个本界月再查。</summary>
+    public double NextBook;
 
     /// <summary>自然冲关实际借力的次数、受护的风雷与失败次数。</summary>
     public int Assisted, Sheltered, Setbacks;
@@ -125,7 +143,8 @@ public sealed partial class WayLedger
     {
         if (Studies == null || Studies.Count > Ways.StudyLimit ||
             Main != null && Core.Progression.ProgressionService.GetRegistered(Main) == null) return false;
-        if (Heard is < 0 or > 2 || (Heard > 0) != (Lesson != null) || Heard > 0 && Guide <= 0 ||
+        if (!double.IsFinite(NextBook) || Heard is < 0 or > 2 || (Heard > 0) != (Lesson != null) ||
+            Heard > 0 && Guide <= 0 ||
             !double.IsFinite(NextLesson) ||
             Wish != null && Core.Progression.ProgressionService.GetRegistered(Wish) == null ||
             Lesson != null && Core.Progression.ProgressionService.GetRegistered(Lesson) == null) return false;
@@ -147,7 +166,11 @@ public sealed partial class WayLedger
             if (bond == null || bond.First == bond.Second || !seen.Contains(bond.First) ||
                 !seen.Contains(bond.Second) ||
                 bond.Turns is < 0 or > 100000 || bond.Worked is < 0 or > 100000 || bond.Missed is < 0 or > 100000 ||
-                bond.Faults is < 0 or > 3 || Tie(bond.First, bond.Second) != bond)
+                bond.Faults is < 0 or > 3 || bond.Generation is < 0 or > 1000 || bond.AtReading < 0 ||
+                bond.AtReading > bond.Worked || bond.Shelf < -1 || bond.Shelf >= 0 && bond.Written == null ||
+                (bond.Generation > 0) != (bond.Guide != null || bond.Written != null) ||
+                bond.Guide != null && (bond.Guide.Length == 0 || bond.Teacher <= 0) ||
+                bond.Generation > 0 && bond.Founder <= 0 || Tie(bond.First, bond.Second) != bond)
                 return false;
         return true;
     }

@@ -63,6 +63,11 @@ internal static partial class Scholarship
     /// <summary>书和当面传授都按真实执行来源认定体系。只学方法，使用时仍检查持械和身体条件。</summary>
     internal static string PathOf(Chapter page)
     {
+        if(page.Kind==nameof(WayText))
+        {
+            var source=JsonConvert.DeserializeObject<WayText>(page.Data);
+            return Core.Progression.ProgressionService.GetRegistered(source.First)?.id??nameof(Xian);
+        }
         if (page.Kind is "Breath" or "Routine") return nameof(Knight);
         if (page.Kind == "Theory") return nameof(Magic);
         if (page.Skill.IsNull) return nameof(Xian);
@@ -83,12 +88,14 @@ internal static partial class Scholarship
         nameof(Knight) when owner.TryGetComponent(out Knight k) => k.level,
         nameof(Magic) when owner.TryGetComponent(out Magic m) => m.level,
         nameof(Xian) when owner.TryGetComponent(out Xian x) => x.level,
+        nameof(Yao) when owner.TryGetComponent(out Yao beast) => beast.level,
         _ => -1
     };
 
     internal static bool Qualified(ActorExtend owner, Chapter page)
     {
         if (page == null) return false;
+        if(page.Kind==nameof(WayText))return Understand(owner,page);
         string path = PathOf(page);
         int level = RankIn(owner, path);
         if (level < 0) return false;

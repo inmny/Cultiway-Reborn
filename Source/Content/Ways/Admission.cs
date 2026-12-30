@@ -37,6 +37,12 @@ internal static partial class Ways
         var a = owner.Base;
         if (!a.asset.civ || a.isBaby() || a.has_attack_target || !a.isAlive()) return;
         var book = Read(owner);
+        if (book is { CanWrite: true } && PracticeShares.Today(owner) >= book.NextBook && !a.isFighting())
+        {
+            book.NextBook = PracticeShares.Today(owner) + 30;
+            WriteBook(owner, true);
+        }
+
         var target = ProgressionService.GetRegistered(book?.Wish ?? book?.Lesson);
         if (target == null)
         {
@@ -222,5 +228,6 @@ internal static partial class Ways
         if (Read(owner) is not { } book) return;
         if (book.Guide > 0) book.NextLesson += delta;
         if (book.Twin != null) book.Twin.Next += delta;
+        if (book.CanWrite) book.NextBook += delta;
     }
 }

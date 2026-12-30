@@ -61,6 +61,21 @@ internal sealed partial class BookArt
             }
     }
 
+    /// <summary>两道墨线各有起笔和收笔，在书心交错。后人改换本领时图样也会变化。</summary>
+    internal void Braided(WayGift first,WayGift second)
+    {
+        Color32 Tone(WayGift gift)=>gift switch{
+            WayGift.Blood=>Cinnabar,WayGift.Guard=>Ink(0xf0cb79),WayGift.Mend=>Jade,
+            WayGift.Chorus=>Ink(0xd194fc),WayGift.Edge=>Ink(0xc0ebfd),
+            WayGift.Insight=>Ink(0xfab5be),_=>Ink(0x5995ff)};
+        for(int i=0;i<=10;i++)
+        {
+            int bend=Mathf.RoundToInt(3*Mathf.Cos(i*.62f));
+            Dot(11+bend,i+6,Tone(first)); Dot(11-bend,i+6,Tone(second));
+        }
+        Gem(11,11,Ink(0xffebc7));
+    }
+
     internal void Spell(string id) => Inset(SkillIcons.Imprint(id, 16));
 
     internal void Forge(string shape, string[] atoms)

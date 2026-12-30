@@ -78,8 +78,9 @@ internal static class WorldEnvironmentSaveService
             sect.save();
             data.Sects.Add(JObject.FromObject(sect.data, NativeJson));
         }
-        foreach (Actor actor in world.units.units_only_alive)
-            if (actor.TryGetExtend(out var extend) && extend.sect?.isAlive() == true)
+        // 暂停中新入宗的人可能还未轮到本帧的存活名单更新。按正式登记的人物查本人，排除尸体和已收册的空位。
+        foreach (Actor actor in world.units.dict.Values)
+            if (actor?.data != null && actor.isAlive() && actor.TryReadExtend(out var extend) && extend.sect?.isAlive() == true)
                 data.Members.Add(actor.data.id, extend.sect.getID());
         return data;
     }

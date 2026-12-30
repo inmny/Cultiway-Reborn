@@ -212,3 +212,7 @@ Cultiway.Book.Band.0,近地短距,Near dry ground
 Cultiway.Book.Band.1,陆上远距,Distant dry ground
 Cultiway.Book.Band.2,水面短距,Near water
 Cultiway.Book.Band.3,水面远距,Distant water
+Cultiway.Book.WayText,合流道诀,Confluence manual
+Cultiway.Book.WayTitle,{0}诀,{0} manual
+Cultiway.Book.WayRenewed,{0}诀·第{1}传,{0} · generation {1}
+Cultiway.Book.WayDetail,{0}与{1}相参。第{2}传。著者亲证{3}次，失手{4}次。得诀者须自修两路。,Combines {0} and {1}. Generation {2}. The author recorded {3} successes and {4} failures. Both paths require personal practice.

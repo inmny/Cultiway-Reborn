@@ -81,7 +81,9 @@ internal readonly struct WaySource(BaseCultisysAsset path, CultibookAsset volume
             if (!path.IsOwnedBy(owner)) return default;
             if (path == Cultisyses.Yao && !owner.HasComponent<YaoBody>()) return default;
             return new WaySource(path, null,
-                path == Cultisyses.Xian && owner.GetMainCultibook()!=null ? ImmortalPractice.Select(owner) : PracticeLine.None);
+                path == Cultisyses.Xian && owner.GetMainCultibook() != null
+                    ? ImmortalPractice.Select(owner)
+                    : PracticeLine.None);
         }
 
         var volume = Libraries.Manager.CultibookLibrary.get(id);
@@ -182,6 +184,7 @@ internal static partial class Ways
     /// <summary>只在真正跨过一层时入传。</summary>
     private static void Announce(ActorExtend owner, WayBond bond, int before)
     {
+        if (bond.Depth >= 3 && bond.Written == null && bond.Worked - bond.AtReading >= 3) Read(owner).CanWrite = true;
         if (bond.Depth <= before || bond.Depth < 2) return;
         var a = WaySource.Resolve(owner, bond.First);
         var b = WaySource.Resolve(owner, bond.Second);

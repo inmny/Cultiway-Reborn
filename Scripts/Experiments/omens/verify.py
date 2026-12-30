@@ -48,6 +48,7 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    "ways_line": ("terrain","ink","save","qin_stage","ways","volumes"),
     "ways_twins": ("terrain","ink","save","qin_stage","ways"),
     "ways_winds": RISE,
     "ways_weave": ("terrain","ink","save","layers_field","ways","battle_ways"),

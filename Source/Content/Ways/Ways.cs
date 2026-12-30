@@ -33,6 +33,7 @@ internal static partial class Ways
     {
         heights.Clear();
         RegisterAscent();
+        Sect.Changed += Found;
         foreach (var path in ProgressionService.RegisteredCultisyses)
             heights[path] = Math.Max(1, path.GetHighestGrantableRealm(0));
     }

@@ -50,8 +50,12 @@ internal static partial class Scholarship
         if (!changed) return false;
         Organizations.Registry.Observe(student.Base.id,"Learn",page.Key,teacher?.Base?.id??0);
         string path = PathOf(page);
-        Credit(student, path, 2);
-        Credit(teacher, path, 1);
+        // 合流口诀只提供复试线索，不能给两边各记一遍修炼。
+        if(page.Kind!=nameof(WayText))
+        {
+            Credit(student, path, 2);
+            Credit(teacher, path, 1);
+        }
         if (teacher != null) Society.For(path)?.Contribute(teacher, 1);
         if (mode == Lesson.Tuition)
         {
