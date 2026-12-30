@@ -1,0 +1,45 @@
+// 东海向西送锭。开场后只调相机与游戏速度，不改日期、移动、钱袋、验货或接单。
+await OceanStart(0);
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"journey-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+double started=map.getCurWorldTime(),nextShot=0,stopAt=double.PositiveInfinity;
+int frame=0;bool inHand=false,there=false,backSea=false;
+string was="",pace="";
+var clouds=UnityEngine.Object.FindObjectsOfType<Cloud>().SelectMany(x=>x.GetComponentsInChildren<SpriteRenderer>()).Where(x=>x.enabled&&!x.forceRenderingOff).ToArray();
+try{
+ foreach(var cloud in clouds)cloud.forceRenderingOff=true;
+ View();
+ for(int i=0;i<12;i++){FrameAt(aim,viewSize);await Frames();}
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<5200;i++){
+  var house=Accounts()?.House;
+  double elapsed=map.getCurWorldTime()-started;
+  var afloat=Afloat();
+  var phase=Phase();
+  var stage=phase+house?.Step+afloat+Legs();
+  var speed="x1";
+  if(speed!=pace){Config.setWorldSpeed(speed,false);pace=speed;}
+  if(phase=="Inbound")inHand|=HoldsLot(escort,raw)&&!HoldsLot(trader,raw);
+  if(afloat){
+   Check(vessel.getSimpleComponent<Boat>().hasPassenger(escort.Base)&&escort.Base.data.transportID==vessel.id,"空船过海");
+   there|=phase=="Inbound";backSea|=phase=="Returning";
+  }
+  if(phase=="Done"&&double.IsPositiveInfinity(stopAt))stopAt=elapsed+1.2;
+  var foot=(afloat?vessel:escort.Base).current_position;
+  aim=Vector2.MoveTowards(aim,new Vector2(Mathf.Clamp(aim.x,foot.x-11,foot.x+11),Mathf.Clamp(aim.y,foot.y-5,foot.y+5)),.5f);
+  FrameAt(aim,viewSize);
+  if(i<12||elapsed>=nextShot||stage!=was){
+   RecordFrame(System.IO.Path.Combine(dir,frame.ToString("D5")+".png"));
+   log.WriteLine($"{frame}\t{elapsed:F3}\t{phase}\t{house?.Step}\t{house?.Units}\t{house?.Paid}\t{foot.x-ground.x:F2}\t{foot.y-ground.y:F2}\t{CountAt("First")}\t{CountAt("Final")}\t{CountAt("Rent")}\t{purse-trader.Base.money}\t{Fund("Balance")}\t{Vault()}\t{house?.Batch}\t{CountAt("Returned")}\t{AtWork("Keeper")?.getName()}\t{AtWork("Helper")?.getName()}\t{pace}\t{escort.Base.money-floatCash}\t{Legs()}\t{(afloat?1:0)}\t{FreightField("Earned")}\t{(HoldsLot(escort,house?.Batch??raw)?1:0)}\t{(HoldsLot(trader,house?.Batch??raw)?1:0)}\t{aim.x-ground.x:F2}\t{aim.y-ground.y:F2}\t{vessel.current_position.x-ground.x:F2}\t{vessel.current_position.y-ground.y:F2}");
+   frame++;nextShot=elapsed+.031;was=stage;
+  }
+  if(elapsed>=stopAt||elapsed>60||phase=="Idle"&&elapsed>14||phase=="Inbound"&&elapsed>60||phase is "Away" or "Interrupted")break;
+  if(i==11)Config.paused=false;
+  await Game.NextFrame();
+ }
+}finally{foreach(var cloud in clouds)if(cloud!=null)cloud.forceRenderingOff=false;Config.paused=true;Config.setWorldSpeed("x1",false);Show(false);}
+Check(Phase()=="Done"&&there&&backSea&&Legs()==2&&inHand&&RecordOf(Shop(),"Foreign")==1&&FreightField("Earned")==3&&
+ purse-trader.Base.money==10&&Vault()==11&&Fund("Balance")==0&&CountAt("Returned")==1&&Accounts().House.Original==raw&&
+ trader.GetItems().Any(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==Accounts().House.Batch&&lot.Form=="Tempered"),
+ "往返未清 "+ReportSea());
+return new{dir,frame,raw,rider,vesselId,inHand,there,backSea,detail=Evidence()};

@@ -52,6 +52,7 @@ internal sealed partial class Registry
     internal void Tick(double now)
     {
         ReadInbox();
+        PayWaiting();
         int countDue = Math.Min(64, receipts.Count);
         for (int i = 0; i < countDue; i++)
         {
@@ -77,7 +78,7 @@ internal sealed partial class Registry
             var b=g.Sites[start%g.Sites.Count];
             nextSite[g.Id]=(start+1)%g.Sites.Count;
             if(b.Space>0 && Space(b.Space)?.Clock.IsPaused==true)continue;
-            if (g.Sect >= 0 && b == g.Home && b.Space == 0) RunShops(g, b, now);
+            if (g.Sect >= 0 && b.Space == 0) RunShops(g, b, now);
             Settle(g,b);
             if(b.Matter is {Settled:false})
             {
@@ -186,6 +187,7 @@ internal sealed partial class Registry
         b.Offline=!Accessible(g,b);
         CheckRelations(g,b);
         if(b.Offline)return;
+        Expand(g,b);
         Council(g,b);
         if(b.Space>0)
         {

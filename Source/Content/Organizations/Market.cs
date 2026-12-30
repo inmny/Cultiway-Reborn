@@ -20,13 +20,16 @@ internal sealed class MarketHistory
     public bool Cold;
 }
 
-/// <summary>运单只认原件。镖师用自己的钱垫付，货主签收时才清偿。</summary>
+/// <summary>运单只认原件。未封金的单子由镖师垫付，脚钱须在签收时支付。</summary>
 internal sealed class Consignment
 {
     public string Order;
     public long Carrier, Country;
     public int Fee, Advanced, Repaid, Earned;
     public bool Foreign;
+    /// <summary>未走海路、未选托款时均为空，旧档沿原有方式结算。</summary>
+    public SeaPassage Voyage;
+    public WorkDeposit Deposit;
 }
 
 internal sealed partial class Registry
@@ -44,6 +47,9 @@ internal sealed partial class Registry
         internal readonly TradePractice Art = practice;
         internal readonly double Today = day;
         internal readonly int Price = quote, Fee = fee, Score = value;
+        internal SeaPassage Voyage;
+        internal Lodge Surety;
+        internal long Guild;
     }
 
     private readonly List<OfferSlip> market = new();
@@ -75,14 +81,14 @@ internal sealed partial class Registry
         (!floor.Cargo.Foreign || actor.hasTrait(ActorTraits.ForeignMarket.id));
 
     /// <summary>认当面交货，最多查原城本轮的二十四人。不能让穷镖师垫自己付不起的钱。</summary>
-    private Actor FindPorter(City city, Actor buyer, bool foreign, int price, int offset, double today)
+    private Actor FindPorter(City city, Actor buyer, bool foreign, int price, int offset, double today, bool sea)
     {
         Actor best = null;
         int count = city.units.Count;
         for (int i = 0; i < Math.Min(24, count); i++)
         {
             var p = city.units[(offset % count + i) % count];
-            if (p == buyer || p.kingdom != buyer.kingdom || !p.hasTrait(ActorTraits.Freight.id) ||
+            if (p == buyer || sea && !p.hasTrait(ActorTraits.SailTrade.id) || p.kingdom != buyer.kingdom || !p.hasTrait(ActorTraits.Freight.id) ||
                 foreign && !p.hasTrait(ActorTraits.ForeignMarket.id) || !Free(p) || p.money < price ||
                 MainWorldActorTasks.Instance.Owns(p) || Foot(p)?.zone?.city != city ||
                 Toolbox.SquaredDistTile(Foot(p), Foot(buyer)) > 16 || OnShift(p.GetExtend()) ||
@@ -115,10 +121,11 @@ internal sealed partial class Registry
                     }
                     continue;
                 }
-                if (bid.Floor.Busy || !Owned(bid.Group, bid.Site) || !ReadyBuilding(bid.Group, bid.Building) ||
+                if (bid.Floor.Busy || !Owned(bid.Group, bid.Site) || !(bid.Site == bid.Group.Home ? ReadyBuilding(bid.Group, bid.Building) : Hall(bid.Site) == bid.Building) ||
                     assigned.Contains(bid.Keeper.id) || assigned.Contains(bid.Helper.id) || assigned.Contains(bid.Buyer.id) ||
                     bid.Porter != null && assigned.Contains(bid.Porter.id) ||
                     !bid.Art.Wants(bid.Buyer.GetExtend(), 0, bid.Today, bid.Price + bid.Fee)) continue;
+                if (!Secure(bid)) continue;
                 Accept(bid);
                 assigned.Add(bid.Buyer.id);
                 assigned.Add(bid.Keeper.id);
@@ -184,8 +191,8 @@ internal sealed partial class Registry
         var shop = floor.Account.House;
         bool retained = buyer != null && TradePractice.Claim(buyer.GetExtend())?.Ticket == shop.Ticket;
         TradePractice.Close(floor.Account, shop, buyer?.GetExtend(), day >= shop.Until ? "Late" : "Away");
-        if (retained && courier != null && Where(buyer) == 0 && Where(courier) == 0 &&
-            TradePractice.Claim(courier.GetExtend())?.Ticket == floor.Cargo.Order)
+        if (retained && Where(buyer) == 0 && (floor.Cargo is { Carrier: 0, Voyage: not null } ||
+            courier != null && Where(courier) == 0 && TradePractice.Claim(courier.GetExtend())?.Ticket == floor.Cargo.Order))
         {
             StartReturn(floor, buyer, courier, day);
             lodge.Last = "封炉退件，已付" + shop.Paid + "金，原批待返";
@@ -199,8 +206,8 @@ internal sealed partial class Registry
         floor.Phase = "Returning";
         var shop = floor.Account.House;
         floor.Due = today + TravelDays(Toolbox.SquaredDistTile(World.world.tiles_list[shop.Site],
-            World.world.tiles_list[floor.ReturnTile]));
-        if (courier != null) Reserve(floor, buyer, courier, floor.Due);
+            World.world.tiles_list[floor.ReturnTile])) + (floor.Cargo?.Voyage == null ? 0 : 720);
+        if (floor.Cargo != null) Reserve(floor, buyer, courier, floor.Due);
     }
 
     /// <summary>旧契失效，货仍在现实中的持有人处，未签的脚钱不得入账。</summary>
@@ -208,6 +215,7 @@ internal sealed partial class Registry
     {
         var shop = floor.Account.House;
         if (shop.Ticket != null) TradePractice.Close(floor.Account, shop, Person(shop.Client)?.GetExtend(), "Away");
+        FinishContract(floor, false, true);
         Release(floor);
         if (floor.History is { } h) { h.Broken++; h.Trust = Math.Max(0, h.Trust - 2); }
         floor.Phase = shop.Status == "Done" ? "Interrupted" : shop.Status;
@@ -242,25 +250,33 @@ internal sealed partial class Registry
         }
         if ((uint)floor.ReturnTile >= World.world.tiles_list.Length) { Interrupt(group, lodge, floor, "原城失联"); return; }
         var point = World.world.tiles_list[floor.ReturnTile];
+        if (!Cross(group, lodge, floor, bearer, true)) return;
         if (!Gather(bearer, point, floor, 4)) return;
         if (delegated)
         {
             if (!Gather(buyer, point, floor, 4) || Toolbox.SquaredDistTile(Foot(buyer), Foot(bearer)) > 16) return;
             int freight = shop.Status == "Done" ? way.Fee : 0;
             int total = way.Advanced + freight;
-            if (!MaterialWorkshop.Available(item) || buyer.money < total || bearer.money > 99999 - total) return;
+            if (!MaterialWorkshop.Available(item) || (way.Deposit?.Balance ?? buyer.money) < total || bearer.money > 99999 - total) return;
             buyer.GetExtend().AddSpecialItem(item);
-            buyer.spendMoney(total);
+            if (way.Deposit == null) buyer.spendMoney(total);
+            else way.Deposit.Balance -= total;
             bearer.addMoney(total);
             way.Repaid = way.Advanced;
             way.Earned = freight;
             ResultArt.Show(PracticeArt.Receipt, bearer, buyer);
         }
+        FinishContract(floor, shop.Status == "Done", false);
         Release(floor);
         var history = floor.History;
         if (shop.Status == "Done")
         {
             floor.Returned++;
+            if (lodge == group.Home && group.Members.TryGetValue(floor.Helper,out var taught))
+            {
+                taught.Workshop = floor.Facility;
+                taught.Instructor = floor.Keeper;
+            }
             if (way?.Foreign == true) history.Foreign++;
             if (history.Cold)
             {

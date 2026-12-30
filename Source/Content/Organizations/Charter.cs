@@ -57,6 +57,9 @@ internal sealed class Affiliate
     public Purpose Interest;
     public bool Pledged;
     public string Grade, Qualification;
+    /// <summary>最后一门在总坊完成交割的手艺，不因其他弟子后来接单而抹去。</summary>
+    public string Workshop;
+    public long Instructor;
 }
 
 /// <summary>长期职务或临时委托。任期以签发地时钟为准。</summary>
@@ -87,6 +90,8 @@ internal sealed class Lodge
     public List<Proposal> Options;
     /// <summary>驻地实际开办的工坊，按建筑用途分别保留一份账。</summary>
     public List<Industry> Shops;
+    /// <summary>由未销工契恢复，出保期间不能把原驻地拆给别家。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal int Guarantees;
     public Assignment Work;
     public string Last, Focus;
     public int Amount(string item) => Stock.TryGetValue(item,out int n) ? n : 0;

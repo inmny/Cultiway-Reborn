@@ -1,0 +1,84 @@
+// 首单由总坊交清，再由初验弟子赴外城设分号。演示安排站位、木石、离门与新料。
+await OpenShop(0);
+await FirstInspection();FinishInspection();
+var master=AtWork("Keeper");var apprentice=AtWork("Helper");
+var main=home;var mainFloor=Shop();var originalBuilding=buildingId;
+long founder=apprentice.id,instructor=master.id;
+var houseSect=apprentice.GetExtend().sect;
+PlaceAt(chief,city.getTile());
+for(int x=9;x<=25;x++)for(int y=-6;y<=8;y++){
+ var at=Here(x,y);
+ if(at.zone.city==null)remote.addZone(at.zone);
+ if(at.zone.city!=remote)continue;
+ if(at.building!=null)at.building.removeBuildingFinal();
+ at.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+map.buildings.checkContainer();map.map_chunk_manager.allDirty();map.map_chunk_manager.update(1,true);
+var parcel=(WorldTile)T("Works").GetMethod("Plot",F).Invoke(null,new object[]{remote,Cultiway.Content.Buildings.Lodge,Here(16,1),10});
+Check(parcel!=null,"会馆无地");
+var gate=map.GetTile(parcel.x,parcel.y-1);
+void Station(Actor member){
+ member.joinCity(remote);PlaceAt(member,gate);member.addTrait(willing);
+}
+reserve.Base.addTrait(willing);
+if(!(bool)Call(Ledger(),"Worker",group,reserve.Base)){
+ reserve.Base.setName("青崖弟子");reserve=Human(gate,0,"青禾");extra=reserve.Base.id;Brief(reserve,0,-3,0,"青禾");Townsman(reserve.Base,remote);
+ Check(houseSect.JoinSect(reserve.Base),"新帮工未入门");
+}
+Station(apprentice);Station(reserve.Base);apprentice.SetSectRole(Cultiway.Content.SectRoles.Elder);
+Call(Ledger(),"Expand",group,main);
+var branch=((IList)Read(group,"Sites")).Cast<object>().FirstOrDefault(s=>(long)Read(s,"City")==remote.id);
+Check((long)Read(mainFloor,"Trained")==apprentice.id,"总坊未留师承");
+Check(branch!=null,$"驻地未立 {chief.current_tile.zone.city?.id}/{city.id} {apprentice.current_tile.zone.city?.id}/{remote.id}");
+var branchId=(long)Read(branch,"Id");
+var stock=(IDictionary)Read(branch,"Stock");stock["wood"]=8;stock["stone"]=4;
+var hall=(Building)Call(Ledger(),"Build",group,branch,apprentice,parcel);
+Check(hall!=null,"会馆未立");map.buildings.checkContainer();
+if(hall.isUnderConstruction())hall.completeConstruction();
+home=branch;buildingId=hall.id;
+PlaceAt(trader.Base,gate);
+void Refill(){
+ var prev=trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==Accounts().House.Batch);
+ chief.GetExtend().AddSpecialItem(prev);StockFor(trader,0);
+}
+var initialBatch=((ArtStudy)Read(mainFloor,"Account")).House.Batch;
+chief.GetExtend().AddSpecialItem(trader.GetItems().Single(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==initialBatch));
+StockFor(trader,0);
+map.units.checkContainer();map.units.prepareForMetaChecks();map.cities.beginChecksUnits();
+var nextHand=Human(gate,0,"江离");
+Brief(nextHand,0,-3,0,"江离");Townsman(nextHand.Base,remote);
+Check(houseSect.JoinSect(nextHand.Base),"新徒未入门");PlaceAt(nextHand.Base,Here(20,-2));
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"branch-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+void OpenDoor(){
+ ReviewShop(7);
+ Check(Phase()=="Inbound",$"分号未开 {Read(home,"Last")} {hall.isUsable()} {hall.current_tile.zone.city?.id} {Read(mainFloor,"Trained")} {Read(home,"Governor")} {Read(home,"Offline")} {Evidence()}");
+ PlaceAt(AtWork("Keeper"),map.GetTile(gate.x-2,gate.y));PlaceAt(AtWork("Helper"),map.GetTile(gate.x+2,gate.y));
+ ReviewShop(.5);Check(Phase()=="Working","未入坊 "+Evidence());
+}
+aim=new Vector2(gate.x,gate.y+2);viewSize=7.6f;
+View();
+try{
+ using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,"story.tsv")){AutoFlush=true};
+ for(int i=0;i<264;i++){
+  if(i==16||i==157)OpenDoor();
+  if(i==48||i==190)ReviewShop(4.2);
+  if(i==83||i==224)FinishInspection();
+  if(i==127){
+   Check(AtWork("Keeper")==apprentice&&AtWork("Helper")==reserve.Base&&houseSect.LeaveSect(apprentice),"分号首代错误");
+   PlaceAt(apprentice,Here(10,-5));reserve.Base.SetSectRole(Cultiway.Content.SectRoles.Elder);
+   Station(nextHand.Base);Refill();PlaceAt(trader.Base,gate);
+  }
+  FrameAt(aim,viewSize);Step(.004);await Frames();
+  RecordFrame(System.IO.Path.Combine(dir,i.ToString("D5")+".png"));
+  var h=Accounts()?.House;
+  log.WriteLine($"{i}\t{Phase()}\t{h?.Generation}\t{CountAt("Returned")}\t{h?.Paid}\t{h?.Revenue}\t{CountAt("Income")}\t{AtWork("Keeper")?.getName()}\t{AtWork("Helper")?.getName()}\t{h?.Batch}\t{RecordOf(Shop(),"Trust")}");
+ }
+}finally{Show(false);}
+var folder=await Save();await Load(folder);Retake();
+Check((long)Read(home,"Id")==ReadMain()&&((IList)Read(home,"Shops")).Cast<object>().Any(s=>(long)Read(s,"Building")==originalBuilding&&(int)Read(s,"Returned")==1),"总坊失账");
+long ReadMain()=>(long)Read(main,"Id");
+home=Call(group,"At",branchId);
+Check(CountAt("Returned")==2&&Accounts().House.Generation==2&&AtWork("Keeper").id==extra&&RecordOf(Shop(),"Lineage")==1&&
+ (long)Read(Shop(),"Instructor")==instructor&&Accounts().House.Founder==founder&&CountAt("Income")==2,"分号传承跨档失实 "+Evidence());
+return new{dir,folder,founder,instructor,detail=Evidence()};

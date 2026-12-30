@@ -29,6 +29,8 @@ TRADE = (*SCHOOL,"trade_field")
 TRADE_TOWN = (*SCHOOL_TOWN,"trade_field")
 ESTATE = (*TRADE_TOWN,"estate_field")
 CARAVAN = (*ESTATE,"estate_stage","caravan_field")
+OCEAN = (*CARAVAN,"ocean_field")
+OCEAN_FILMS = ("ocean_journey","ocean_compare","ocean_branch")
 CARAVAN_FILMS = ("caravan_journey","caravan_years","caravan_compare","caravan_rivals")
 TRADE_FILMS = ("trade_ore","trade_paper","trade_dew")
 ORACLE = (*SCHOOL,"oracle_field")
@@ -44,6 +46,7 @@ RELIC = (*SCHOOL,"relic_field")
 RELIC_TOWN = (*SCHOOL_TOWN,"relic_field")
 RELIC_FILMS = ("relic_blade","relic_seal","relic_array","relic_puppet")
 CASES = {
+    **{key: OCEAN for key in (*OCEAN_FILMS,"ocean_worlds","ocean_save","ocean_bond","ocean_custody")},
     **{key: CARAVAN for key in (*CARAVAN_FILMS[:3],"caravan_worlds","caravan_custody","caravan_receipt")},
     "caravan_rivals": (*CARAVAN,"caravan_rivals"),
     "estate_road": ESTATE,
@@ -566,7 +569,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = set(CARAVAN_FILMS) | {"caravan_custody","estate_road","estate_compare","estate_heir","estate_custody"} | set(TRADE_FILMS) | {"trade_compare","trade_terms","trade_custody"} | set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = set(OCEAN_FILMS) | {"ocean_custody"} | set(CARAVAN_FILMS) | {"caravan_custody","estate_road","estate_compare","estate_heir","estate_custody"} | set(TRADE_FILMS) | {"trade_compare","trade_terms","trade_custody"} | set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     "art_fire", "art_pulse", "art_compare", "art_custody",
     "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",

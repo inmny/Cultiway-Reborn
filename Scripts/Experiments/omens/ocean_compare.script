@@ -1,0 +1,50 @@
+// 同一张托镖单初验后存档，再从同一机位看照常返货、开战退件与原锭被他人取走。
+await OceanStart(0,false);await Invite();
+Check(AtWorkFromCargo()==rider&&HoldsLot(escort,raw),"未托运 "+Evidence());
+long AtWorkFromCargo()=>(long)Read(Read(Shop(),"Cargo"),"Carrier");
+ReachForge();ReviewShop(1);ReviewShop(4.2);
+var token=Accounts().House.Batch;
+Check(CountAt("First")==2&&Fund("Balance")==8&&Vault()==8&&HoldsLot(escort,token),"未完成首道 "+Evidence());
+var folder=await Save();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"fork-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var results=new List<object>();
+for(int j=0;j<3;j++){
+ await Load(folder);ReloadCaravan();
+ var house=Accounts().House;
+ Check(house.Batch==token&&Fund("Balance")==8&&Vault()==8&&HoldsLot(escort,token)&&!HoldsLot(trader,token),"首款或货物跨档不符");
+ int credit=escort.Base.money,cash=trader.Base.money+10;
+ string label=new[]{"open","war","lost"}[j];
+ aim=new Vector2(ground.x-5,ground.y+3);viewSize=9.8f;View();
+ try{
+  for(int i=0;i<15;i++){FrameAt(aim,viewSize);await Frames();}
+  using var log=new System.IO.StreamWriter(System.IO.Path.Combine(dir,label+".tsv")){AutoFlush=true};
+  for(int i=0;i<288;i++){
+   if(i==42){
+    if(j==1){
+     Check(map.wars.newWar(nation,abroad,WarTypeLibrary.normal)!=null,"未宣战");
+     Kingdom.cache_enemy_check.clear();
+     Check(abroad.isEnemy(nation),"未进入敌对");
+    }
+    if(j==2)reserve.AddSpecialItem(escort.GetItems().Single(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==token));
+    ReviewShop(1);
+   }
+   if(i==86||i==113||i==137)ReviewShop(4.2);
+   if(i==160){
+    aim=new Vector2(route.x,route.y+1.5f);
+    if(Phase()=="Returning")HandBack();
+    ReviewShop(.4);
+   }
+   if(i==231)ReviewShop(.5);
+   Step(.004);FrameAt(aim,viewSize);await Frames();
+   RecordFrame(System.IO.Path.Combine(dir,label+i.ToString("D4")+".png"));
+   log.WriteLine($"{i}\t{Phase()}\t{house.Status}\t{house.Units}\t{FreightField("Advanced")}\t{FreightField("Repaid")}\t{FreightField("Earned")}\t{escort.Base.money-credit}\t{cash-trader.Base.money}\t{CountAt("Rent")}\t{house.Batch}\t{(HoldsLot(trader,house.Batch)?1:0)}\t{Fund("Balance")}\t{Fund("Refund")}\t{Fund("Compensated")}\t{Vault()}");
+  }
+ }finally{Show(false);}
+ Check(Vault()==new[]{11,10,8}[j]&&Fund("Compensated")== (j==2?2:0)&&cash-trader.Base.money==new[]{10,2,0}[j]&&escort.Base.money-credit==new[]{3,0,0}[j]&&
+  FreightField("Earned")== (j==0?3:0)&&CountAt("Returned")== (j==0?1:0)&&
+  CountAt("Rent")== (j==0?1:0)&&HoldsLot(j==2?reserve:trader,house.Batch)&&!HoldsLot(escort,house.Batch),
+  "托款、原件或退货错误 "+label+Evidence());
+ results.Add(new{label,credit,cash,detail=Evidence()});
+}
+return new{folder,dir,token,results};

@@ -57,6 +57,10 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
     public static ActorTrait ForeignMarket { get; private set; }
     public static ActorTrait EntrustGoods { get; private set; }
     public static ActorTrait Freight { get; private set; }
+    /// <summary>出海、要求独立托款和代客作保各须本人许可。</summary>
+    public static ActorTrait SailTrade { get; private set; }
+    public static ActorTrait DepositOrder { get; private set; }
+    public static ActorTrait Underwrite { get; private set; }
     public static ActorTrait Nurture { get; private set; }
     public static ActorTrait Artisan { get; private set; }
     public static ActorTrait Almoner { get; private set; }
@@ -87,7 +91,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
         OpenSource.group_id = ActorTraitGroups.Mind.id;
         OpenSource.path_icon = "cultiway/icons/traits/iconOpenSource";
 
-        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission, VisitFair, ForeignMarket, EntrustGoods, Freight })
+        foreach (var trait in new[] { Strategist, Mercy, Wanderer, Deliberate, PenHeart, Painter, Publisher, Seeker, FireStudent, Physician, Almoner, Artisan, SmithHeart, SealHeart, ArrayHeart, DollHeart, SeedHeart, BeastHeart, Nurture, HearthHeart, MaltHeart, SilkHeart, SharedTable, LotsHeart, SurveyHeart, StarHeart, ReadSigns, OreHeart, PaperHeart, StillHeart, KeepShop, Commission, VisitFair, ForeignMarket, EntrustGoods, Freight, SailTrade, DepositOrder, Underwrite })
         {
             trait.group_id = ActorTraitGroups.Mind.id;
             trait.path_icon = "cultiway/icons/traits/iconCultivator";

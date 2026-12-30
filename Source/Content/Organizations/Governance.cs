@@ -225,7 +225,7 @@ internal sealed partial class Registry
     internal Association Separate(Association g,Lodge b,Actor caller,string name)
     {
         if(!Owned(g,b)|| b==g.Home || b.Governor!=caller?.id || !Contains(g,caller) || !Present(caller,b) ||
-            g.Sect>=0 || g.Legacy!=null || b.Work!=null || b.Matter is {Settled:false} || b.Autonomy<2 || string.IsNullOrWhiteSpace(name) ||
+            g.Sect>=0 || g.Legacy!=null || b.Work!=null || b.Matter is {Settled:false} || b.Guarantees>0 || b.Autonomy<2 || string.IsNullOrWhiteSpace(name) ||
             Relations(g).Any(d=>!d.Closed && (d.Origin==b.Id || d.Destination==b.Id))) return null;
         var followers=g.Members.Values.Where(a=>a.Site==b.Id && (a.Interest==g.Members[caller.id].Interest ||
             a.Person==caller.id) && a.Person!=g.Chief && Contains(g,Person(a.Person))).ToArray();

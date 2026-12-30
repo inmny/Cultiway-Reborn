@@ -46,6 +46,9 @@ internal sealed partial class Registry
     private void Validate()
     {
         var ids=new HashSet<long>();
+        var vessels = new HashSet<long>();
+        if (Waiting == null || Waiting.Any(x => x.Key <= 0 || x.Value <= 0))
+            throw new InvalidDataException("托款待领账无效");
         bool Fresh(long id)=>id>0 && id<=Sequence && ids.Add(id);
         foreach(var pair in Groups)
         {
@@ -61,7 +64,7 @@ internal sealed partial class Registry
             {
                 if (b.Shops != null && (b.Shops.Count > shopTypes.Length ||
                     b.Shops.Any(x => x?.Account == null || !shopTypes.Contains(x.Facility) ||
-                        x.History is { } history && ((uint)history.Trust > 12 || history.Lost < 0 || history.Won < 0) ||
+                        !ValidContract(x) || x.Busy && x.Cargo?.Voyage is { } voyage && !vessels.Add(voyage.Ship) || x.History is { } history && ((uint)history.Trust > 12 || history.Lost < 0 || history.Won < 0) ||
                         x.Cargo is { } cargo && (string.IsNullOrEmpty(cargo.Order) || cargo.Carrier < 0 ||
                             cargo.Carrier == x.Account.House?.Client || (uint)cargo.Fee > 3 ||
                             cargo.Advanced < 0 || cargo.Repaid < 0 || cargo.Repaid > cargo.Advanced ||
@@ -97,12 +100,21 @@ internal sealed partial class Registry
 
     private void Restore()
     {
+        foreach (long id in Waiting.Keys) payees.Enqueue(id);
         foreach(var d in Deals.Values.OrderBy(d=>d.Id)) Connect(d);
         foreach(var g in Groups.Values.OrderBy(g=>g.Id))
         {
             // 首座宗门可用编号零。早期目录中的无宗门标记同样是零。
             if(g.Sect==0 && g.Rule.Exclusive!="sect") g.Sect=-1;
             Index(g);
+            foreach (var place in g.Sites)
+                if (place.Shops != null)
+                    foreach (var shop in place.Shops)
+                    {
+                        if (!shop.Busy) continue;
+                        if (shop.Cargo?.Voyage is { } route) ships.Add(route.Ship, route);
+                        if (shop.Cargo?.Deposit is { } d) Get(d.Guild).At(d.Site).Guarantees++;
+                    }
             foreach(var b in g.Sites)
             {
                 // 旧旅程令牌不跨档。已经交付的阶段不会重做。

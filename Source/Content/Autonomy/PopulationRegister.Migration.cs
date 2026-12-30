@@ -44,7 +44,7 @@ internal static partial class PopulationRegister
     internal static int ReservedSeats(long carrier)
     {
         if (carrier <= 0) return 0;
-        int reserved = 0;
+        int reserved = Organizations.Registry.Current.Chartered(carrier) ? 32 : 0;
         foreach (var group in Refugees())
             if (group.Carrier == carrier && group.DestinationCity != 0)
                 foreach (var row in group.Residents) reserved += row.People;
@@ -55,26 +55,41 @@ internal static partial class PopulationRegister
     private static bool SeaLink(City source, City target) => SeaCarrier(source, target, 0) != 0;
 
     /// <summary>批次整船包用，排除已有渡运任务、乘客和不同水域的船。返回长期保存的原版编号。</summary>
-    private static long SeaCarrier(City source, City target, long booked)
+    private static long SeaCarrier(City source, City target, long booked) =>
+        FindVessel(source,target,booked,out _,out _,out _,out _);
+
+    internal static long FindVessel(City source, City target, long booked, out Building from, out Building to,
+        out WorldTile start, out WorldTile end, Func<WorldTile,WorldTile,bool> usable = null)
     {
+        from = to = null;
+        start = end = null;
         if (!source.hasTransportBoats()) return 0;
         foreach (var port in source.buildings)
         {
-            if (!port.asset.docks || !port.isUsable() || port.component_docks?.tiles_ocean == null) continue;
+            if (!port.asset.docks || !port.isUsable() || port.isUnderConstruction() || port.component_docks?.tiles_ocean == null) continue;
             foreach (var pier in target.buildings)
             {
-                if (!pier.asset.docks || !pier.isUsable() || pier.component_docks?.tiles_ocean == null) continue;
+                if (!pier.asset.docks || !pier.isUsable() || pier.isUnderConstruction() || pier.component_docks?.tiles_ocean == null) continue;
                 foreach (var a in port.component_docks.tiles_ocean)
                 foreach (var b in pier.component_docks.tiles_ocean)
                 {
                     if (a.region?.island == null || b.region?.island != a.region.island || !a.Type.ocean || !b.Type.ocean) continue;
+                    if (usable != null && !usable(a,b)) continue;
                     foreach (var ship in source._boats)
                     {
                         if (!ship.isAlive() || !ship.asset.is_boat_transport || ship.city != source ||
                             ship.current_tile?.region?.island != a.region.island ||
                             (booked > 0 ? ship.id != booked : ReservedSeats(ship.id) > 0)) continue;
                         var boat = ship.getSimpleComponent<Boat>();
-                        if (boat != null && boat.taxi_request == null && !boat.hasPassengers()) return ship.id;
+                        if (boat != null && boat.taxi_request == null && !boat.hasPassengers() &&
+                            Core.Pathfinding.PortalManager.GetRequestForDriver(ship) == null)
+                        {
+                            from = port;
+                            to = pier;
+                            start = a;
+                            end = b;
+                            return ship.id;
+                        }
                     }
                 }
             }

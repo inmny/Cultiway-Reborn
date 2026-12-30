@@ -907,6 +907,11 @@ namespace Cultiway.Patch
         [HarmonyPrefix, HarmonyPatch(typeof(BehBoatFindRequest), nameof(BehBoatFindRequest.execute))]
         private static bool BehBoatFindRequest_prefix(BehBoatFindRequest __instance, Actor pActor, ref BehResult __result)
         {
+            if (Content.Organizations.Registry.Current.Chartered(pActor.id))
+            {
+                __result = BehResult.Stop;
+                return false;
+            }
             PortalManager.CancelDriverRequest(pActor);
             if (PortalManager.AssignNewRequestForDriver(pActor, PortalLibrary.Dock))
             {

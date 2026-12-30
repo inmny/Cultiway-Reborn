@@ -107,7 +107,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         if (page.House is { Ticket: not null } active)
             return Continue(worker, page, active, land, at, day, rank, commit);
         int price = Quote(page.House);
-        var customer = WayInsight.Near(worker, p => Wants(p, land.Id, day, price));
+        var customer = WayInsight.Near(worker, p => !p.Base.hasTrait(ActorTraits.DepositOrder.id) && Wants(p, land.Id, day, price));
         if (customer == null && Claim(worker) is { } other && other.Space == land.Id && day < other.Until) return false;
         var item = Stock(customer ?? worker);
         if (item.IsNull) return false;
@@ -160,7 +160,7 @@ internal sealed class TradePractice(string facility, string first, string finish
 
     /// <summary>每道工序只处理原批。终验时有公共工位才从尾款中分出一金，核收后一次入账。</summary>
     internal bool Process(ActorExtend worker, ActorExtend client, ArtStudy page, TradeHouse shop,
-        bool stopped, int rank, bool commit, Action<int> collect, ActorExtend bearer = null)
+        bool stopped, int rank, bool commit, Action<int> collect, ActorExtend bearer = null, WorkDeposit deposit = null)
     {
         bool own = worker.Base.id == shop.Client;
         bool revoked = Claim(client)?.Ticket != shop.Ticket || !own && !client.Base.hasTrait(ActorTraits.Commission.id);
@@ -177,7 +177,7 @@ internal sealed class TradePractice(string facility, string first, string finish
         string form = last ? finish : first;
         int due = Instalment(shop.Quote, shop.Paid, last);
         int share = last && collect != null && due > 0 ? 1 : 0;
-        if (bearer.Base.money < due || worker.Base.money > 99999 - (due - share)) return false;
+        if ((deposit?.Balance ?? bearer.Base.money) < due || worker.Base.money > 99999 - (due - share)) return false;
         var cut = MaterialWorkshop.Options(item).FirstOrDefault(op => op.Form == form);
         if (cut.Shape == null || worker.GetCultisys<Xian>().wakan < 3) return false;
         if (!commit) return true;
@@ -202,7 +202,8 @@ internal sealed class TradePractice(string facility, string first, string finish
         // 材料工坊已将原件替换为实际成品。验收一段当场结一段，未做部分不提前收钱。
         if (due > 0)
         {
-            bearer.Base.spendMoney(due);
+            if (deposit == null) bearer.Base.spendMoney(due);
+            else deposit.Balance -= due;
             worker.Base.addMoney(due - share);
             if (share > 0) collect(share);
             shop.Paid += due;

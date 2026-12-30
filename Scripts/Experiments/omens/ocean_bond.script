@@ -1,0 +1,23 @@
+// 商会不能给自家货主担保。退件时钱包已满，余款应随档待领一次。
+await OceanStart(0,false);
+var guild=Call(Ledger(),"Get",bankId);
+var guarantor=map.units.get((long)Read(Office(),"Governor"));
+Check((bool)Call(Ledger(),"Join",guild,Office(),trader.Base,guarantor),"未入会");
+ReviewShop(7);
+Check(Phase()=="Idle"&&Vault()==10&&trader.Base.money==purse&&HoldsLot(trader,raw),"自家盖印");
+Check((bool)Call(Ledger(),"Leave",guild,trader.Base),"未脱离商会");
+escort.Base.spendMoney(escort.Base.money);
+ReviewShop(7);
+Check(Phase()=="Inbound"&&Vault()==8&&Fund("Balance")==10&&HoldsLot(escort,raw)&&escort.Base.money==0,"无垫款镖师未能接货 "+Evidence());
+ReachForge();ReviewShop(1);ReviewShop(4.2);
+Check(Fund("Balance")==8&&escort.Base.money==0,"重复支出");
+trader.Base.addMoney(99999-trader.Base.money);
+Check(map.wars.newWar(nation,abroad,WarTypeLibrary.normal)!=null,"未宣战");Kingdom.cache_enemy_check.clear();
+ReviewShop(1);HandBack();
+IDictionary Held()=> (IDictionary)Read(Ledger(),"Waiting");
+Check(Fund("Refund")==8&&(int)Held()[wayfarer]==8&&Vault()==10&&HoldsLot(trader,Accounts().House.Batch),"未留待领款 "+Evidence());
+var folder=await Save();await Load(folder);ReloadCaravan();
+Check((int)Held()[wayfarer]==8,"跨档余款丢失");
+trader.Base.spendMoney(11);Call(Ledger(),"PayWaiting");Call(Ledger(),"PayWaiting");
+Check(!Held().Contains(wayfarer)&&trader.Base.money==99996&&Vault()==10,"重复退还");
+return new{folder,purse,received=Fund("Refund"),vault=Vault(),detail=Evidence()};

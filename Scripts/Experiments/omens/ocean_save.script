@@ -1,0 +1,23 @@
+// 真船离港后存档。载入后让原船自行靠岸；另读同档拆港，观察是否解押、放人。
+await OceanStart(0);
+Config.setWorldSpeed("x3",false);Config.paused=false;
+for(int i=0;i<650&&!Afloat()&&Phase()!="Done";i++)await Frames();
+Config.paused=true;
+Check(Afloat()&&Legs()==0&&Vault()==8,"未登船 "+ReportSea());
+var folder=await Save();
+var states=new List<object>();
+for(int t=0;t<2;t++){
+ await Load(folder);ReloadCaravan();vessel=map.units.get(vesselId);
+ Check(Afloat()&&vessel.getSimpleComponent<Boat>().hasPassenger(escort.Base)&&(bool)Call(Ledger(),"Chartered",vesselId)&&
+  HoldsLot(escort,raw)&&Fund("Balance")==10&&Vault()==8,"船人未复原 "+ReportSea());
+ if(t==1)map.buildings.get((long)Read(ContractPart("Voyage"),"To")).startDestroyBuilding();
+ Config.setWorldSpeed("x3",false);Config.paused=false;
+ for(int i=0;i<2800&&Phase()!="Done"&&Phase()!="Away"&&Phase()!="Interrupted";i++)await Frames();
+ Config.paused=true;
+ Check(!(bool)Call(Ledger(),"Chartered",vesselId)&&!escort.Base.is_inside_boat&&Fund("Balance")==0,"船契未清 "+ReportSea());
+ Check(t==0?Phase()=="Done"&&Legs()==2&&Fund("Commission")==1&&HoldsLot(trader,Accounts().House.Batch):
+  Phase()=="Away"&&Fund("Refund")==10&&HoldsLot(escort,raw)&&Vault()==10,"海单异常 "+ReportSea());
+ states.Add(new{result=Phase(),vault=Vault(),legs=Legs(),refund=Fund("Refund"),detail=Evidence()});
+}
+Config.setWorldSpeed("x1",false);
+return new{folder,states};

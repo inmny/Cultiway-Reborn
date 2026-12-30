@@ -861,4 +861,10 @@ trait_Cultiway.ForeignMarket_info,愿与异国山门做生意，两国交战时�
 trait_Cultiway.EntrustGoods,愿托镖,Send by escort
 trait_Cultiway.EntrustGoods_info,有愿托工时，优先当面交料给镖师。签收偿还垫款，成品另付脚钱，本国二金、异国三金。,Hand a lot to a courier. Repay expenses on return plus two gold at home or three abroad for finished goods.
 trait_Cultiway.Freight,愿走镖,Carry freight
-trait_Cultiway.Freight_info,以自家盘缠先垫工钱，亲送到坊再带回。失货、失联或客人欠款都有风险。,Advance the workshop fee and carry the actual lot both ways at your own risk.
+trait_Cultiway.Freight_info,亲送到坊再带回。无商会托款时先垫工钱，失货、失联或客人欠款都有风险。,Advance unsecured workshop fees and carry the actual lot both ways at your own risk.
+trait_Cultiway.SailTrade,逐潮客,Tide traveller
+trait_Cultiway.SailTrade_info,愿乘海舟赴异岛交易。两岸须有通海的码头和空闲运输船。,Will cross between working ports aboard an available transport.
+trait_Cultiway.DepositOrder,凭印托金,Sealed purse
+trait_Cultiway.DepositOrder_info,只向独立商会托付全款。验货付工价，签收再付脚钱和一金印费。,Requires an independent guild to hold the price and freight plus one gold until receipt.
+trait_Cultiway.Underwrite,一诺千金,Guarantor
+trait_Cultiway.Underwrite_info,执掌商会时愿押库金作保。失镖最多赔补两金已付工价。,May pledge up to two guild gold against paid labour lost in transit.
