@@ -1,0 +1,56 @@
+// 预置有师承意愿的同国老兵和契兽。每三十一日见面一次，开门、扣费、器官和师承均用原入口。
+Grant(e,-1,-1);
+Cultisyses.Xian.GrantToRealm(e,2);e.MarkCultiwayStatsDirty();who.updateStats();
+who.addTrait(Cultiway.Content.ActorTraits.OpenSource.id);
+e.GetCultisys<Xian>().wakan=100;
+var veteran=Human(Here(-1,0),0,"归营老卒");
+if(veteran.HasCultisys<Xian>())veteran.E.RemoveComponent<Xian>();
+Grant(veteran,-1,2);
+veteran.Base.joinKingdom(nation);veteran.Base.joinCity(city);veteran.Base.setCulture(chief.culture);veteran.Base.joinLanguage(chief.language);
+veteran.Base.addTrait(Cultiway.Content.ActorTraits.Seeker.id);
+if(veteran.HasElementRoot())veteran.E.RemoveComponent<ElementRoot>();
+var rabbit=map.units.createNewUnit("rabbit",Here(1,0),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+var pet=rabbit.GetExtend();
+if(pet.HasCultisys<Xian>())pet.E.RemoveComponent<Xian>();
+if(pet.HasCultisys<Magic>())pet.E.RemoveComponent<Magic>();
+pet.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,3,2,0,0,0,0,0});
+Check(YaoAwakeningService.TryAwakenByRain(pet),"启灵");
+Cultisyses.Yao.GrantToRealm(pet,1);
+pet.MarkCultiwayStatsDirty();rabbit.setStatsDirty();rabbit.updateStats();
+pet.GetCultisys<Yao>().yao_power=rabbit.stats[BaseStatses.MaxYaoPower.id];
+void Place(Actor unit,int n){
+ unit.finishScale();unit.stopForce();unit.stopMovement();unit.cancelAllBeh();unit.setCurrentTilePosition(Here(n,0));unit.setCurrentTile(Here(n,0));unit.updatePos();unit.clearAttackTarget();
+}
+Place(rabbit,1);Place(veteran.Base,-1);
+Check((bool)Static("YaoBeasts.SpiritBond","TryBind",who,rabbit),"结契 "+pet.GetPowerLevel()+"/"+e.GetPowerLevel());
+bool Hear(ActorExtend pupil,ActorExtend master,BaseCultisysAsset path)=>(bool)Way("Listen",pupil,master,path);
+Check(!Hear(veteran,e,Cultisyses.Xian),"无根入道");
+veteran.GetOrAddComponent<ElementRoot>()=new ElementRoot(new float[]{0,2,2,0,0,0,0,0});
+Place(veteran.Base,-7);Check(!Hear(veteran,e,Cultisyses.Xian),"隔山受业");
+Place(veteran.Base,-1);
+var before=e.GetCultisys<Xian>().wakan;
+Check(Hear(veteran,e,Cultisyses.Xian)&&!Hear(veteran,e,Cultisyses.Xian)&&!veteran.HasCultisys<Xian>(),"一日三传");
+Check(Math.Abs(before-3-e.GetCultisys<Xian>().wakan)<.01,"授业代价");
+long soldier=veteran.Base.id,animal=rabbit.id;
+float stability=pet.GetCultisys<Yao>().BodyStability;
+Way("Seek",e,Cultisyses.Yao);
+for(int turn=1;turn<=6;turn++){
+ Step(31*WorldCalendar.DaySeconds);
+ if(turn==2){
+  var save=await Save();await Load(save);
+  veteran=map.units.get(soldier).GetExtend();rabbit=map.units.get(animal);pet=rabbit.GetExtend();who=map.units.get(id);e=who.GetExtend();
+  Place(who,0);Place(veteran.Base,-1);Place(rabbit,1);
+  Check(((WayLedger)Ledger(veteran)).Heard==2&&!veteran.HasCultisys<Xian>(),"问道次数丢失");
+ }
+ if(turn<=2)Check(Hear(veteran,e,Cultisyses.Xian),"断课 "+turn);
+ Static("YaoBeasts.SpiritBond","Visit",rabbit);
+ if(turn==3)Check(e.HasCultisys<Yao>()&&e.HasComponent<YaoBody>()&&pet.GetCultisys<Yao>().BodyStability<=stability-12,"承血未成 "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(e)));
+}
+Check(veteran.HasCultisys<Xian>()&&veteran.HasCultisys<Knight>()&&veteran.GetCultisys<Xian>().level==0,"老卒未入道或借境");
+Check(pet.HasCultisys<Xian>()&&pet.HasCultisys<Yao>(),"听经失败 "+Newtonsoft.Json.JsonConvert.SerializeObject(Ledger(pet)));
+var last=await Save();await Load(last);var holder=map.units.get(id).GetExtend();
+Check(holder.HasCultisys<Yao>()&&holder.HasCultisys<Xian>()&&holder.GetComponent<YaoBody>().TryGetActiveForm(out var shape)&&shape.Organs.Length>0,"重读丢器官");
+var origin=holder.GetComponent<YaoBody>().Forms[0].Organs[0].OrganId;
+return new{soldier,animal,owner=id,origin,loss=stability-map.units.get(animal).GetExtend().GetCultisys<Yao>().BodyStability,
+ teachers=new[]{soldier,animal,id}.Select(key=>((WayLedger)Ledger(map.units.get(key).GetExtend())).Studies.First(s=>s.Teacher>0).Teacher).ToArray()};

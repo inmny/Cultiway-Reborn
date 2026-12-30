@@ -236,7 +236,11 @@ internal static class SpiritBond
             beast.data.get(Missed, out int missed, 0);
             if (!spirit && !raised || Feed(keeper.GetExtend(), 2f))
             {
-                if (spirit) YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
+                if (spirit)
+                {
+                    YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
+                    Ways.Exchange(keeper.GetExtend(),pet);
+                }
                 missed = 0;
                 RidingSystem.Fed(keeper, beast);
             }

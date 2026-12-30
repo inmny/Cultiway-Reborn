@@ -82,7 +82,7 @@ public partial class Actors : ExtendLibrary<ActorAsset, Actors>
         var ids = asset.GetExtend<ActorAssetExtend>().available_cultisys_ids;
         ids.Clear();
         ids.Add(nameof(Cultisyses.Magic));
-        ids.Add(nameof(Cultisyses.Knight)); // 骑士：无灵根的士兵可觉醒
+        ids.Add(nameof(Cultisyses.Knight)); // 服役或师授后才可觉醒
     }
     private void LoadSkinsFor(string id)
     {

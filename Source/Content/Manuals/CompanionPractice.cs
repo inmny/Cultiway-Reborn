@@ -176,6 +176,7 @@ internal sealed class CompanionPractice : LivingArt
         yao.BodyStability += stability;
         fee.Commit();
         Received(owner, page, beast, gain + stability, 3, PracticeArt.Answer);
+        Ways.Exchange(owner,pet);
         return true;
     }
 

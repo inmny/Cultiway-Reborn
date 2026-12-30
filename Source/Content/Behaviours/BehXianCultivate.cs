@@ -72,6 +72,7 @@ public class BehXianCultivate : BehCityActor
             float before = xian.wakan;
             bool ran = CultivateMethods.TryDispatch(in context);
             if (!person.isAlive()) return BehResult.Stop;
+            xian = ref owner.GetCultisys<Xian>();
             var plan = new TrainingPlan(person, xian.CurrLevel, GrowthOutlook.Read(owner));
             if (ran && (xian.wakan > before || ManualTraining.CanStudy(owner)))
                 plan.Commit(person, days / rate);

@@ -13,7 +13,7 @@ namespace Cultiway.Content.Systems.Logic;
 
 /// <summary>
 /// 每月为合格士兵掷骰觉醒为骑士。
-/// 资格：职业∈{士兵,领袖,国王}、种族白名单含 Knight、未觉醒、非修仙。
+/// 资格由服役身份和本人根基共同判断。
 /// 注意：NewCultisys 会 AddComponent，属结构性变更，不能在 query 循环内执行——
 /// 先在循环内收集候选，循环外统一授予。
 /// </summary>
@@ -43,10 +43,7 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
             if (!(actor.is_profession_warrior || actor.is_profession_leader || actor.is_profession_king)) return;
 
             var ae = actor.GetExtend();
-            // 与修仙互斥；已是骑士则跳过
-            if (ae.HasCultisys<Xian>() || ae.HasCultisys<Knight>()) return;
-            // 种族白名单（仅人/兽人/矮人/精灵）
-            if (!Cultisyses.GetAvailableCultisysIds(ae).Contains(nameof(Cultisyses.Knight))) return;
+            if (!Ways.CanDrill(ae)) return;
             float chance = KnightSetting.AcquisitionChancePerMonth;
             if (Society.Order.Supports(actor) && KingdomPolicies.KingdomPolicyService.Has(actor.city,
                 KingdomPolicies.KingdomPolicyCard.ArmyOrganization)) chance *= 1.5f;

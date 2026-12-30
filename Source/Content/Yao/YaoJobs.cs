@@ -30,11 +30,34 @@ public partial class ActorJobs
         ActorJobSelectionRegistry.Register(TrySelectYaoJob, 800);
     }
 
-    /// <summary>已经启灵的妖兽全部转入妖兽日常工作。</summary>
+    /// <summary>妖身可以轮换已经入门的功课。入妖的人保持城中岗位，兽主不会代替灵兽找饵。</summary>
     private static bool TrySelectYaoJob(Actor actor, ref string jobId)
     {
-        if (!actor.GetExtend().HasCultisys<Yao>()) return false;
-        Cultiway.Content.YaoBeasts.SpiritBond.Visit(actor);
+        var owner=actor.GetExtend();
+        if (!owner.HasCultisys<Yao>()) return false;
+        if(!YaoBeasts.SpiritBond.IsKeeper(actor))YaoBeasts.SpiritBond.Visit(actor);
+        if (actor.asset.civ && (actor.has_attack_target || actor.city?.isInDanger()==true || actor.isHungry()))return false;
+        if (Ways.Mixed(owner))
+        {
+            if(ProgressionService.CanScheduleAny(owner))
+            {
+                jobId=CultivationProgression.id;
+                return true;
+            }
+            long month=WorldCalendar.MonthIndex(World.world.getCurWorldTime())+actor.id;
+            bool alternate=month%3==0;
+            if (actor.asset.civ)
+            {
+                var yao=owner.GetCultisys<Yao>();
+                if(!alternate || Ways.Preference(owner,Cultisyses.Yao)<0 ||
+                   yao.yao_power>=actor.stats[BaseStatses.MaxYaoPower.id]*.95f)return false;
+            }
+            else if (alternate)
+            {
+                var path=Ways.NextOutside(owner);
+                if(path!=null){jobId=path;return true;}
+            }
+        }
         jobId = YaoLife.id;
         return true;
     }

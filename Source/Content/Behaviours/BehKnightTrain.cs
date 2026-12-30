@@ -64,6 +64,7 @@ public class BehKnightTrain : BehCityActor
         if (skillSystemsEnabled && weaponResolved) Vigor.Practice(ae);
         Ways.Practised(ae, Cultisyses.Knight, months);
         Society.Order.Lesson(ae);
+        Ways.Visit(ae);
         return training ? BehResult.RestartTask : BehResult.Continue;
     }
 }

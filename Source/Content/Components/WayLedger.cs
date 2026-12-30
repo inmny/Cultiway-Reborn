@@ -19,6 +19,9 @@ public sealed class WayStudy
 
     /// <summary>按有效修炼月份累计。</summary>
     public float Months;
+
+    /// <summary>真正指点此路的原版人物编号。</summary>
+    public long Teacher;
 }
 
 /// <summary>本人两门功夫的交替印证，方向由当次出手决定。</summary>
@@ -36,6 +39,15 @@ public sealed partial class WayLedger
 {
     /// <summary>由本人确定的主路。未定时随实际进境和投入取舍。</summary>
     public string Main;
+
+    /// <summary>正在访求的路、实际所听的课，二者都不算已入门。</summary>
+    public string Wish, Lesson;
+
+    /// <summary>授业人、听讲次数与下次能受业的本界日期。</summary>
+    public long Guide;
+
+    public int Heard;
+    public double NextLesson;
 
     /// <summary>本人确实投入过的工夫。</summary>
     public List<WayStudy> Studies = new();
@@ -81,6 +93,10 @@ public sealed partial class WayLedger
     {
         if (Studies == null || Studies.Count > Ways.StudyLimit ||
             Main != null && Core.Progression.ProgressionService.GetRegistered(Main) == null) return false;
+        if (Heard is < 0 or > 2 || (Heard > 0) != (Lesson != null) || Heard > 0 && Guide <= 0 ||
+            !double.IsFinite(NextLesson) ||
+            Wish != null && Core.Progression.ProgressionService.GetRegistered(Wish) == null ||
+            Lesson != null && Core.Progression.ProgressionService.GetRegistered(Lesson) == null) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Studies)
             if (line == null || string.IsNullOrEmpty(line.Id) || line.Id.Length > 128 ||

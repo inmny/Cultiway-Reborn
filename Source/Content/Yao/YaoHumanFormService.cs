@@ -83,7 +83,7 @@ public static class YaoHumanFormService
     }
 
     /// <summary>人形保留兼容器官：按共用身体定义判断兼容性，不兼容的自然休眠。</summary>
-    private static YaoOrganRecord[] RetainCompatibleOrgans(YaoFormRecord trueForm)
+    internal static YaoOrganRecord[] RetainCompatibleOrgans(YaoFormRecord trueForm)
     {
         var retained = new System.Collections.Generic.List<YaoOrganRecord>();
         foreach (YaoOrganRecord organ in trueForm.Organs)

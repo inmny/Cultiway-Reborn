@@ -216,10 +216,13 @@ public partial class Cultisyses
     }
 
     /// <summary>按魔法体系的种族与灵根约束，为尚未成为魔法师的角色接入魔法体系。</summary>
-    internal static bool TryAcquireMagic(ActorExtend ae)
+    internal static bool TryAcquireMagic(ActorExtend ae) => AdmitMagic(ae, false);
+
+    /// <summary>天赋与亲授共用入门资格，隔族亲授仍须有本人的灵根。</summary>
+    internal static bool AdmitMagic(ActorExtend ae, bool taught)
     {
         if (ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
-        if (!GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;
+        if (!taught && !GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;
 
         ae.NewCultisys(Magic);
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Magic.id, ae, ref ae.GetCultisys<Magic>());

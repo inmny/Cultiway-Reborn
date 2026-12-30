@@ -147,10 +147,13 @@ public partial class Cultisyses
         return false;
     }
 
-    /// <summary>个人服役和团训结业共用实际觉醒入口，不可跨越种族或仙道互斥。</summary>
-    internal static bool AwakenKnight(ActorExtend owner)
+    /// <summary>军中服役和团训结业继续遵守原本的身体门槛。</summary>
+    internal static bool AwakenKnight(ActorExtend owner) => Ways.CanDrill(owner) && TrainKnight(owner,false);
+
+    /// <summary>已完成师授的新人和军中觉醒共用一次授予。契兽由实际契主授业。</summary>
+    internal static bool TrainKnight(ActorExtend owner,bool bonded)
     {
-        if (owner.HasCultisys<Xian>() || owner.HasCultisys<Knight>() ||
+        if (owner.HasCultisys<Knight>() || !bonded &&
             !GetAvailableCultisysIds(owner).Contains(nameof(Knight))) return false;
         owner.NewCultisys(Knight);
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Knight.id, owner, ref owner.GetCultisys<Knight>());

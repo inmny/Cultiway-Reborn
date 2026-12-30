@@ -140,6 +140,7 @@ internal static partial class DailyWork
             if (BehInquiry.Orchard.Can(actor)) { job = ActorJobs.ThinFlowers.id; return; }
             if (BehInquiry.Visit.Can(actor)) { job = ActorJobs.VisitWay.id; return; }
         }
+        Ways.Visit(owner);
         bool cultivator = owner.TryGetComponent(out Xian xian);
         bool magic = owner.HasCultisys<Magic>();
         bool knight = owner.HasCultisys<Knight>() || Skills.ActionSimulation.HasPracticeConstruction(owner);

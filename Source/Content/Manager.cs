@@ -221,6 +221,7 @@ internal class Manager
         Cultiway.Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += Crafting.TradePractice.Leave;
         ActorExtend.RegisterActionOnFinalDamage(Cultiway.Core.Combat.FinalDamageStage.Transfer, PracticeResponse.Transfer);
         Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += PracticeShares.Shift;
+        Core.SubWorlds.SubWorldManager.PersonalCalendarShifted += Ways.Shift;
         SkavenEvolution.Init();
         ChaosWarbandService.Init();
         VillageMilitary.VillageMilitaryService.Init();
