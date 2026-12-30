@@ -19,6 +19,9 @@ internal static partial class SpellV4Catalog
     private static readonly Dictionary<string, (BasicSpellDefinition Definition, SpellRecipe Recipe)> bases =
         new(StringComparer.Ordinal);
 
+    /// <summary>只索引固定目录的修行来历，不缓存人物或世界成品。</summary>
+    internal static readonly List<(string Id, ArtRoot Root)> Traditions = new();
+
     /// <summary>以主术为同族研究的依据。</summary>
     internal static string FamilyOf(string id) => SpellV4Creations.DesignOf(id)?.Basis ?? id;
 
@@ -69,6 +72,7 @@ internal static partial class SpellV4Catalog
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball, Material.Fire);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
         RegisterMigrated();
+        foreach (var art in ArtField.Offerings()) AddBasis(art.Spell, art.Material, art.Recipe);
         foreach (var operation in Crafting.WorkSpells.All.Values)
             AddBasis(operation.Definition, operation.Material, operation.Recipe);
         foreach (var contribution in FieldSpells.Offerings())
@@ -377,6 +381,7 @@ internal static partial class SpellV4Catalog
         if (recipe.DirectStrike || damagingFlight || BodyAttack(recipe)) original.Channel |= ActiveAbilityChannel.Combat;
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
+        if (recipe.Shape is ArtField art) Traditions.Add((id, art.Root));
     }
 
     private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
@@ -387,7 +392,8 @@ internal static partial class SpellV4Catalog
             if (rule.Apply == WorldSpellEffects.TouchGroundAtEnd && recipe.Shape is not IWorldSpellBody)
                 recipe.GroundAim = true;
         recipe.NativeCount = recipe.Count;
-        recipe.Extent = recipe.WornProtection || recipe.Contact.Barrier > 0f ? SpellExtent.Guard :
+        recipe.Extent = recipe.Shape is ArtField ? SpellExtent.Surface :
+            recipe.WornProtection || recipe.Contact.Barrier > 0f ? SpellExtent.Guard :
             recipe.Shape is GroundAreaV4.AreaShape ? SpellExtent.Surface :
             recipe.Shape is IWorldSpellBody || recipe.NeedsMotion ? SpellExtent.Strike :
             definition.PayOnEffect || recipe.SingleActivation || definition.TargetMode == ActiveAbilityTargetMode.Self ||

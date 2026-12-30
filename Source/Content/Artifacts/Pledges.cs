@@ -151,7 +151,7 @@ internal static class Pledges
     }
 
     /// <summary>现场再次核对器主、有效调度、当地定神进度与原术资格。</summary>
-    private static bool Ready(ActorExtend owner, Entity item, out SpellPledge pledge, bool installed = false)
+    internal static bool Ready(ActorExtend owner, Entity item, out SpellPledge pledge, bool installed = false)
     {
         pledge = default;
         if (!item.IsAvailable() || !item.TryGetComponent(out pledge) || pledge.Uses == 0 || !owner.Base.isAlive() ||

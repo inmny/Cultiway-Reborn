@@ -15,7 +15,7 @@ internal interface IIndependentShape { }
 
 /// <summary>施放所需条件。由原术及其后招决定，不列举物品或招式编号。</summary>
 [Flags]
-internal enum SpellNeed { None = 0, Body = 1, Personal = 2, LaterPayment = 4, Station = 8, SinglePayment = 16 }
+internal enum SpellNeed { None = 0, Body = 1, Personal = 2, LaterPayment = 4, Station = 8, SinglePayment = 16, Offering = 32 }
 
 /// <summary>把原术交给另一个出口前，同时检查用身、付款、瞄点和实际结果。</summary>
 internal sealed class SpellPort
@@ -47,6 +47,7 @@ internal sealed class SpellPort
     private static SpellNeed Requirements(SpellRecipe recipe)
     {
         SpellNeed needs = recipe.NeedsMotion || recipe.Shape is IWorldSpellBody ? SpellNeed.Body : SpellNeed.None;
+        if (recipe.Shape is ArtField) needs |= SpellNeed.Offering;
         if (recipe.SelfTarget) needs |= SpellNeed.Personal;
         if (recipe.Source != null) needs |= SpellNeed.Station;
         if (recipe.HasEffectPayment)
@@ -73,7 +74,7 @@ internal sealed class SpellPort
         recipe.Effects.All(rule => rule.Continuation == null || InScene(rule.Continuation));
 
     /// <summary>纸面可替使用者付一笔按实效收取的费用。重复按效果付费不能预刻。</summary>
-    internal bool Prepay => Recipe != null && (!Recipe.HasEffectPayment ||
+    internal bool Prepay => Recipe != null && (Needs & SpellNeed.Offering) == 0 && (!Recipe.HasEffectPayment ||
         Spell.PayOnEffect && (Needs & (SpellNeed.SinglePayment | SpellNeed.Body | SpellNeed.Personal | SpellNeed.LaterPayment)) ==
         SpellNeed.SinglePayment);
 
@@ -180,7 +181,7 @@ internal static class SpellInsights
             float price = float.MaxValue;
             foreach (var (spell, recipe) in SpellV4Catalog.Recipes)
             {
-                if (spell.Role != role || spell.Cost > price || (RecipeComposer.AvailableEvents(recipe) & result) == 0 ||
+                if (recipe.Shape is ArtField || spell.Role != role || spell.Cost > price || (RecipeComposer.AvailableEvents(recipe) & result) == 0 ||
                     spell.Cost == price && string.CompareOrdinal(spell.Id, id) >= 0) continue;
                 id = spell.Id;
                 price = spell.Cost;

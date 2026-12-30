@@ -644,6 +644,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (part.Recipe.Shape is ArtField field && !field.CanOpen(this, part)) return false;
         if (part.Recipe.MemberRange > 0f && Local == null)
         {
             if (!SpellV4Catalog.TryGet(part.Recipe.FollowPermission, out var definition)) return false;

@@ -502,14 +502,16 @@ internal static class GroundCoverageV4
             volume.SweepPoint(point, point, 0f, out _);
     }
 
-    internal static bool Clear(WorldSpellCast world, Vector2 start, Vector2 end)
+    /// <summary>地面传导可沿坡面蔓延。需要直通的波锋另查山壁和带墙标记的主地块。</summary>
+    internal static bool Clear(WorldSpellCast world, Vector2 start, Vector2 end, bool direct = false)
     {
         if (world?.Local != null) return world.Local.ClearPath(start, end);
         int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, end) * 3f));
         for (int index = 0; index <= steps; index++)
         {
             WorldTile tile = At(Vector2.Lerp(start, end, index / (float)steps));
-            if (world?.Allows(tile) == false || !OpenGround(tile)) return false;
+            if (world?.Allows(tile) == false || !OpenGround(tile) ||
+                direct && (tile.Type.wall || tile.Type.mountains || tile.main_type == TileLibrary.mountains)) return false;
         }
         return true;
     }

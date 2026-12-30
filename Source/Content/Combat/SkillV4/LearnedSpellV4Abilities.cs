@@ -94,7 +94,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var builder = new SkillContainerBuilder(assets[id]);
         if (mana) builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Mana));
         else if (namingActor != null && namingActor.TryGetExtend(out var owner) &&
-                 !owner.HasCultisys<Xian>() && owner.HasCultisys<Yao>())
+                 owner.HasCultisys<Yao>() && (!owner.HasCultisys<Xian>() || SpellV4Catalog.RecipeFor(id)?.Shape is ArtField { Root.Beast: true }))
             builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.YaoPower));
         if (SpellV4Creations.Find(id) is not { } spell)
             return builder.Build(SkillContainerBuildMode.RuleOnly, namingActor);
@@ -139,7 +139,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
 
     /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
-        !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
+        (SpellPort.For(spell).Needs & SpellNeed.Offering) == 0 && !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
             SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: true });
 
     internal static bool IsMagicRecipe(Entity skill) =>
@@ -168,7 +168,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
 
     /// <summary>供境界组合评估已经登记的四代法术。</summary>
     internal static IEnumerable<SkillEntityAsset> BasisLearningAssets =>
-        SpellV4Catalog.Recipes.Select(entry => assets[entry.Definition.Id]);
+        SpellV4Catalog.Recipes.Where(entry => entry.Recipe.Shape is not ArtField).Select(entry => assets[entry.Definition.Id]);
 
     /// <summary>判断编号是否对应现役四代配方。</summary>
     internal static bool IsRecipe(string id) => assets.ContainsKey(id);
@@ -207,8 +207,17 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var random = new Random(seed);
         var known = KnownRecipes(actor, false);
         if (known.Count >= 128) return null;
-        if (SpellInsights.Recall(actor.Base, known) is { } observed && TryLearn(actor, observed)) return observed;
+        var line = ImmortalPractice.Select(actor);
+        bool Eligible(string id) => SpellV4Catalog.RecipeFor(id)?.Shape is not ArtField field || field.Root.Knows(actor, line);
+        if (SpellInsights.Recall(actor.Base, known) is { } observed && Eligible(observed) && TryLearn(actor, observed)) return observed;
         var roots = new HashSet<string>(known.Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
+        // 先学能实际运转的一门，同等条件按本次种子抽取。旧术仍保留原有的补缺机会。
+        var arts = ArtField.Lessons(actor, roots, line);
+        if (arts.Count > 0 && (known.Count == 0 || random.Next(4) != 0))
+        {
+            string first = arts[random.Next(arts.Count)];
+            if (TryLearn(actor, first)) return first;
+        }
         string[] candidates = BasisLearningAssets.Select(asset => asset.id).Where(id => !roots.Contains(id))
             .OrderBy(id => id, StringComparer.Ordinal).ToArray();
         // 学会对敌手段后给尚无机动能力的人一次补缺机会，仍按本人的修炼种子选术。
@@ -408,7 +417,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var cast = start(runtime);
         if (cast == null) return null;
         invocation?.Commit();
-        if (runtime.Extra!=null) Ways.Release(caster,aid);
+        if (runtime.Extra!=null && recipe?.Shape is not ArtField { PaysRhythm: true }) Ways.Release(caster,aid);
         cast.FundingResource = resource;
         if (IsMagicRecipe(skill))
         {

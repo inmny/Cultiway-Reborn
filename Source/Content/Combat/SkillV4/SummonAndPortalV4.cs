@@ -100,10 +100,22 @@ internal static class SummonAndPortalV4
 
     /// <summary>成阵时再次确认站立点，成功出现才向正式施法回报。</summary>
     /// <param name="effect">本次已确认的出手。</param>
-    private static void Summon(SpellEffectContext effect)
+    private static void Summon(SpellEffectContext effect) =>
+        Call(effect, Actors.GhostFire, effect.Part.Step.Origin, SpiritLife);
+
+    /// <summary>短命友军消散后才开放下一次召唤。</summary>
+    internal static bool Free(Actor actor) => PixelWorldCast.Find<SummonedSpirit>(actor) == null;
+
+    /// <summary>画形与唤灵都需要能落脚的地面，并且只能维持一位主图友军。</summary>
+    internal static bool Vacant(WorldSpellCast cast, Vector2 p) => cast.Local != null ? cast.DryFoot(Centre(p), true) :
+        cast.Caster?.kingdom != null && PixelWorldCast.Find<SummonedSpirit>(cast.Caster) == null &&
+        Ground(cast.Caster, Centre(p), cast.Order.WorldScope, cast.WorldAbility);
+
+    /// <summary>短命友军统一借原物种的行动与攻击，局部场只生成本场战斗身份。</summary>
+    internal static void Call(SpellEffectContext effect, ActorAsset species, Vector2 foot, float seconds)
     {
         var cast = (WorldSpellCast)effect.World;
-        Vector2 point = Centre(effect.Part.Step.Origin);
+        Vector2 point = Centre(foot);
         if (!cast.Allows(point)) return;
         long id = 0;
         if (cast.ConfirmEffect(effect.Part, Create)) effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, id));
@@ -112,8 +124,8 @@ internal static class SummonAndPortalV4
         {
             if (cast.Local is { } scene)
             {
-                var unit = scene.Summon(point, cast.LocalCaster, Actors.GhostFire.id, SpiritLife,
-                    Mathf.Max(1, Mathf.RoundToInt(Actors.GhostFire.base_stats[strings.S.health])));
+                var unit = scene.Summon(point, cast.LocalCaster, species.id, seconds,
+                    Mathf.Max(1, Mathf.RoundToInt(species.base_stats[strings.S.health])));
                 if (unit == null) return false;
                 id = unit.Id;
                 return true;
@@ -122,7 +134,7 @@ internal static class SummonAndPortalV4
                 !Ground(cast.Caster, point, cast.Order.WorldScope, cast.WorldAbility)) return false;
             var input = new PixelWorldCastInput(cast.Caster, point);
             if (PixelWorldCast.Start(cast.WorldAbility, input,
-                    _ => new SummonedSpirit(point, cast.Order.WorldScope), ownsCaster: false) is not SummonedSpirit { Ended: false } spirit)
+                    _ => new SummonedSpirit(point, cast.Order.WorldScope, species, seconds), ownsCaster: false) is not SummonedSpirit { Ended: false } spirit)
                 return false;
             id = spirit.ActorId;
             return true;
@@ -186,12 +198,13 @@ internal static class SummonAndPortalV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush) { }
     }
 
-    /// <summary>按原版鬼火建一份独立单位资料，避免保存临时单位及仅为它创建的族群。</summary>
-    private static ActorAsset GetSpiritAsset()
+    /// <summary>按原物种建一份独立单位资料，避免保存临时单位及仅为它创建的族群。</summary>
+    private static ActorAsset GetSpiritAsset(ActorAsset species)
     {
         var library = AssetManager.actor_library;
-        if (library.has(SpiritAsset)) return library.get(SpiritAsset);
-        var asset = library.clone(SpiritAsset, Actors.GhostFire.id);
+        string id = species == Actors.GhostFire ? SpiritAsset : SpiritAsset + "." + species.id;
+        if (library.has(id)) return library.get(id);
+        var asset = library.clone(id, species.id);
         asset.units = new HashSet<Actor>();
         asset.skip_save = true;
         asset.can_have_subspecies = false;
@@ -205,7 +218,7 @@ internal static class SummonAndPortalV4
 
     /// <summary>持有一位真正参战的短命精灵，施术者退出或接续条件失效时回收。</summary>
     /// <param name="point">召唤实际所在的地块。</param><param name="scope">施放的活动范围。</param>
-    private sealed class SummonedSpirit(Vector2 point, ConstructionWorldScope scope) : PixelWorldCast
+    private sealed class SummonedSpirit(Vector2 point, ConstructionWorldScope scope, ActorAsset species, float seconds) : PixelWorldCast
     {
         /// <summary>以原版对象身份和地图代数识别精灵，避免读档后接管重用的对象。</summary>
         private Actor spirit;
@@ -224,7 +237,7 @@ internal static class SummonAndPortalV4
         {
             mapSeed = MapBox.current_world_seed_id;
             WorldTile tile = Map.GetTile((int)point.x, (int)point.y);
-            spirit = Map.units.createNewUnit(GetSpiritAsset().id, tile, pSpawnWithItems: false, pAdultAge: true);
+            spirit = Map.units.createNewUnit(GetSpiritAsset(species).id, tile, pSpawnWithItems: false, pAdultAge: true);
             if (spirit == null)
             {
                 Cancel();
@@ -243,7 +256,7 @@ internal static class SummonAndPortalV4
         protected override void Advance(float elapsed)
         {
             age = elapsed;
-            if (elapsed >= SpiritLife || !IsPresent() || !spirit.isAlive() ||
+            if (elapsed >= seconds || !IsPresent() || !spirit.isAlive() ||
                 scope?.IsValid() == false || Source.kingdom == null)
             {
                 Complete();
