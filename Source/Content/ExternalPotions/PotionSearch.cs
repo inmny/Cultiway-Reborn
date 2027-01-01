@@ -12,12 +12,14 @@ namespace Cultiway.Content.ExternalPotions;
 internal static partial class PotionSearch
 {
     /// <summary>本轮准备前往的实际物品或采集点。零建筑编号表示遗物。</summary>
-    private readonly struct Goal(int tile, long building)
+    private readonly struct Goal(int tile, long building, PotionItem original = null)
     {
         /// <summary>目标地块。</summary>
         internal readonly int Tile = tile;
         /// <summary>原始建筑编号，采集点消失后不能换取别的资源。</summary>
         internal readonly long Building = building;
+        /// <summary>预约的是当时看见的原件。旧任务不会接管后来落在同格的新物品。</summary>
+        internal readonly PotionItem Original = original;
     }
     /// <summary>在途目标，切换世界后作废。</summary>
     private static readonly Dictionary<long, Goal> goals = new();
@@ -61,7 +63,8 @@ internal static partial class PotionSearch
     /// <summary>非凡者只捡同途径原件，野生生物偶遇时还能吞噬异途径原件。</summary>
     internal static bool Collect(Actor actor, WorldTile tile, bool pull = false)
     {
-        if (!PotionWorld.Present(actor) || tile == null ||
+        if (!GeneralSettings.EnableSkillSystems || ModClass.I.WorldSaves.Restoring || !PotionWorld.Present(actor) ||
+            tile == null || (uint)tile.tile_id >= World.world.tiles_list.Length || World.world.tiles_list[tile.tile_id] != tile ||
             actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
         var book = PotionWorld.Book;
         var p = PotionWorld.Get(actor);
@@ -82,7 +85,8 @@ internal static partial class PotionSearch
     internal static void ReturnGoods(Actor actor)
     {
         var book = PotionWorld.Book;
-        if (!actor.isSapient() || actor.city == null || actor.current_tile?.zone?.city != actor.city ||
+        if (!PotionWorld.Present(actor) || !actor.isSapient() || actor.city?.isAlive() != true ||
+            actor.current_tile.zone?.city != actor.city ||
             !book.Packs.TryGetValue(actor.id, out var bag)) return;
         var p = PotionWorld.Get(actor);
         int next = p == null || p.Rank <= 1 ? -1 : (int)p.Path * 10 + p.Rank - 1;
@@ -174,19 +178,26 @@ internal static partial class PotionSearch
         retry.Remove(id);
     }
 
-    private static void Reserve(Actor actor, Goal goal, double seconds)
+    private static bool Reserve(Actor actor, Goal goal, double seconds)
     {
         double until = PotionWorld.Now + seconds;
+        if (claims.TryGetValue(goal.Tile, out var prior))
+        {
+            if (prior.until > PotionWorld.Now) return false;
+            Release(prior.actor);
+        }
+        if (goals.ContainsKey(actor.id)) return false;
         goals[actor.id] = goal;
         claims[goal.Tile] = (actor.id, until);
         expiry.Add((until, actor.id, goal.Tile));
+        return true;
     }
 
     /// <summary>感应同途径原件，无需国家视野。一次最多检查六十四个落点，仅预约可实际前往的一个。</summary>
     internal static void Attract(Actor actor, Drinker p)
     {
         var book = PotionWorld.Book;
-        if (p.Wild && actor.isSapient()) return;
+        if (!PotionWorld.Present(actor) || p == null || PotionWorld.Get(actor) != p || p.Wild && actor.isSapient()) return;
         // 飞过海面时暂时不在稳定地块，不能让寻物抢走仍在进行的追击。
         var job = actor.ai?.job;
         if (job == ActorJobs.PotionRitualHunt || job == ActorJobs.PotionRivalry || job == ActorJobs.PotionRaid) return;
@@ -223,7 +234,8 @@ internal static partial class PotionSearch
         if (best == null) return;
         if (Within(actor.current_tile, best, Reach(p)) && Collect(actor, best, pull: true)) return;
         retry[actor.id] = now + 20;
-        Reserve(actor, new Goal(best.tile_id, 0), 25 + score * 2);
+        var original = book.Ground[best.tile_id].Find(item => p.Draws(item.Key));
+        if (original == null || !Reserve(actor, new Goal(best.tile_id, 0, original), 25 + score * 2)) return;
         actor.cancelAllBeh();
         actor.ai.setJob(ActorJobs.PotionSearch.id);
     }
@@ -261,8 +273,7 @@ internal static partial class PotionSearch
         var target = Find(actor, p, rank);
         if (target == null) return false;
         int id = target.tile_id;
-        Reserve(actor, new Goal(id, target.building.id), 25);
-        return true;
+        return Reserve(actor, new Goal(id, target.building.id), 25);
     }
 
     /// <summary>只查本城、同岛且当前能看见的目标。已有主材时改找缺失的辅料。</summary>
@@ -341,7 +352,8 @@ internal static partial class PotionSearch
             WorldTile destination = tile;
             bool valid = goal.Building == 0
                 ? PotionWorld.Get(pActor) is { } p && (destination = Approach(pActor, tile, p)) != null &&
-                    PotionWorld.Book.Ground.TryGetValue(goal.Tile, out var pile) && Matches(p, pile)
+                    PotionWorld.Book.Ground.TryGetValue(goal.Tile, out var pile) &&
+                    goal.Original != null && pile.Contains(goal.Original) && p.Draws(goal.Original.Key)
                 : !pActor.isWarrior() && pActor.city != null && Safe(tile) && tile.zone?.city == pActor.city &&
                     tile.building?.id == goal.Building && Harvestable(tile.building);
             if (!valid)

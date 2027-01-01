@@ -107,6 +107,16 @@ internal static partial class PopulationRegister
     /// <summary>只检查在册编号，避免为查看图谱复制一个人的装备和修为。</summary>
     internal static bool InDirectory(long id) => FindPerson(id).Row != null;
 
+    /// <summary>用城册本地年份检查是否成年，不将人唤回现场。</summary>
+    /// <param name="id">永久人物编号。</param>
+    /// <param name="adult">是否已满该物种成年年龄。</param>
+    internal static bool RegisteredAge(long id, out bool adult)
+    {
+        var (entry, row) = FindPerson(id);
+        adult = row != null && entry.Year - row.Year >= row.Adult;
+        return row != null;
+    }
+
     /// <summary>沿出生区间查询当前人物的双亲。</summary>
     internal static (long Father, long Mother) ParentsOf(long id) => FindPerson(id).Row?.Parents(id) ?? default;
 }

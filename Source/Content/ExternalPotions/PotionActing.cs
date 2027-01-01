@@ -100,6 +100,7 @@ internal static class PotionActing
     /// <summary>保留两份草药，避免药剂师耗尽城内储备。</summary>
     private static string TeaBlock(Actor a)
     {
+        if (a.city?.isAlive() != true || a.current_tile?.zone?.city != a.city) return "NoCity";
         if (!PotionFormula.HasWater(a)) return "Water";
         if (new PotionSupply("herbs", 1).Available(a) < 3) return "Herbs";
         return a.city.hasSpaceForResourceInStockpile(ResourceLibrary.tea) ? null : "Storage";
@@ -199,11 +200,8 @@ internal static class PotionActing
                 return Border(tile);
             case DigestionSource.Tea:
                 if (TeaBlock(a) != null) return false;
-                int before = a.city.getResourcesAmount("tea");
-                a.city.addResourcesToRandomStockpile("tea");
-                if (a.city.getResourcesAmount("tea") <= before) return false;
-                new PotionSupply("herbs", 1).Spend(a);
-                return true;
+                return Autonomy.SettlementStock.Supply(a,
+                    () => Autonomy.SettlementStock.Deposit(a.city, "tea", 1) == 1, ("herbs", 1));
             case DigestionSource.Fire:
                 var fire = World.world.tiles_list[(int)order.Target];
                 if (!fire.isOnFire() || fire.zone?.city != a.city || a.current_tile.distanceTo(fire) > 1.5f) return false;

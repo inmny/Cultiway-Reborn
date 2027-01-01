@@ -11,6 +11,15 @@ internal static class PatchPotionBody
     /// <summary>只记录同一帧、同一次原版复制的两个编号，换图时清空。</summary>
     internal static (long from, long to, int frame) Pending;
 
+    /// <summary>承运人报废可以跳过原版死亡计数。只有车船确实离场且还握有运单时才卸下原件。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.die))]
+    private static void Discarded(Actor __instance, bool pCountDeath)
+    {
+        if (pCountDeath || __instance.data == null || __instance.isAlive() || ModClass.I.WorldSaves.Restoring) return;
+        if (PotionWorld.Book.Packs.TryGetValue(__instance.id, out var bag) && bag.Count == 1 && bag[0].Origin > 0)
+            PotionSources.Death(__instance);
+    }
+
     /// <summary>原版完成复制时，新身体已经有独立编号。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(ActorTool), nameof(ActorTool.copyUnitToOtherUnit))]
     private static void Copied(Actor __0, Actor __1)

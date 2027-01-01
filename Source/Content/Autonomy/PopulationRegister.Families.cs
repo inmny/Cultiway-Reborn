@@ -49,6 +49,14 @@ internal static partial class PopulationRegister
         }
     }
 
+    /// <summary>记录独立子代的先天灵性。出生后不再向亲本补领特性。</summary>
+    private static void Inherit(Cohort row, long id, long father, long mother)
+    {
+        row.BirthAffinity = (byte)PotionAffinity.Bonus(father, mother);
+        if (row.BirthAffinity == 0) return;
+        PotionAffinity.Pass(id, father, mother, World.world.getCurWorldTime());
+    }
+
     /// <summary>同批孩子和两列父母一一对应。编号在出生时固定，日后搬迁、离世都不改写。</summary>
     private sealed class Descent
     {
@@ -62,6 +70,9 @@ internal static partial class PopulationRegister
     {
         /// <summary>城册出生的世系。区间一经发布只读。</summary>
         public Descent[] Ancestry;
+        /// <summary>出生时双亲留下的灵性加成。只有独立子代记录，其他家庭不增加存档字段。</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public byte BirthAffinity;
 
         /// <summary>从固定的出生区间取父母，原版出生继续用单户字段。</summary>
         internal (long Father, long Mother) Parents(long id) => Ancestry == null ? (Parent, Other) : FindParents(Ancestry, id);
@@ -248,7 +259,12 @@ internal static partial class PopulationRegister
             child.Grow(count);
             child.Ancestry = new[] { new Descent { First = child.IdAt(0), Father = father, Mother = mother, Length = count } };
             if (Cultiway.Const.GeneralSettings.EnableSkillSystems && !ModClass.I.WorldSaves.Restoring)
-                ExternalPotions.PotionWorld.Book.RecordBirths(child.IdAt(0), father, mother, count, year);
+            {
+                long id = child.IdAt(0);
+                PotionWorld.Book.RecordBirths(id, father, mother, count, year);
+                // 服过药的亲本是独立城册行。两列父母按较短的一段配对，必然只交付一个孩子。
+                if (count == 1) Inherit(child, id, father, mother);
+            }
             Lineage(Core.Chronicles.WorldChronicle.Stamp(null), child.IdAt(0), father, mother, count, true);
             babies.Add(child);
         }

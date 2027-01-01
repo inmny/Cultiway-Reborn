@@ -13,6 +13,12 @@ internal sealed class PotionItem
     public int Serial;
     /// <summary>是否已用辅料调成药剂。</summary>
     public bool Bottled;
+    /// <summary>只有装运中的原件带有发货城和收货城，货物本身始终只在承运人的药袋里。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public long Origin;
+    /// <summary>交付和撤回都要核对本次行程的城市编号。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public long Destination;
     /// <summary>由玩家留在本人手中的药瓶不自动服用。</summary>
     public bool Keep;
     /// <summary>仅本人自行调制、尚未服用的入门药瓶在读档时恢复待办，拾来的瓶子不会替人选路。</summary>
@@ -71,7 +77,7 @@ internal sealed partial class PotionLedger
     {
         if (bags.TryGetValue(owner, out var bag))
             foreach (var item in bag)
-                if (item.Key == key && item.Bottled == bottle) return item;
+                if (item.Origin == 0 && item.Key == key && item.Bottled == bottle) return item;
         return null;
     }
 
@@ -137,27 +143,19 @@ internal sealed partial class PotionLedger
     /// <summary>把一件随身物品交给本城，允许其他合格居民领用。</summary>
     internal bool Deposit(long id, long city, PotionItem item)
     {
-        if (city <= 0 || item == null || item.Key % 10 == 0 || !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
-        Remove(Packs, id, item);
-        item.Keep = item.Pending = false;
-        if (item.Bottled) Bag(Shelves, city).Add(item);
-        else Bin(city, item.Key).Add(item.Serial);
+        if (city <= 0 || item == null || item.Origin != 0 || item.Key % 10 == 0 || !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
+        StoreItem(id, city, item);
         return true;
     }
 
-    /// <summary>优先调剂重复的成品，每种至少留一瓶。</summary>
-    private bool TradeBottle(long from, long to)
+    /// <summary>本人交仓和承运交割都在原记录上撤销在途标记与留瓶意愿。</summary>
+    private void StoreItem(long id, long city, PotionItem item)
     {
-        if (!Shelves.TryGetValue(from, out var bottles) || bottles.Count < 2) return false;
-        var seen = new HashSet<int>();
-        foreach (var item in bottles)
-        {
-            if (seen.Add(item.Key) || Find(Shelves, to, item.Key, true) != null) continue;
-            Remove(Shelves, from, item);
-            Bag(Shelves, to).Add(item);
-            return true;
-        }
-        return false;
+        Remove(Packs, id, item);
+        EndTrip(item);
+        item.Keep = item.Pending = false;
+        if (item.Bottled) Bag(Shelves, city).Add(item);
+        else Bin(city, item.Key).Add(item.Serial);
     }
 
     /// <summary>死亡时原地留下随身物品和每阶特性。没有主世界落点的原件进入散落池。</summary>
@@ -168,6 +166,7 @@ internal sealed partial class PotionLedger
         bool rival = killer != id && winner?.Rank == 1 && person?.Rank == 1 && person.Path == winner.Path;
         void Place(PotionItem item)
         {
+            EndTrip(item);
             item.GroundDay = item.DriftDay = -1;
             item.Keep = item.Pending = false;
             // 直接移动本次死亡的原件，远程击杀也不会被旁人先取走。
@@ -234,12 +233,17 @@ internal sealed partial class PotionLedger
     private void ValidateItems(Action<int, int> check)
     {
         if (Packs == null || Shelves == null || Ground == null) throw new InvalidDataException("魔药物品记录缺失");
+        var shipments = new HashSet<(long Target, int Key, bool Bottled)>();
         void Inspect(long owner, List<PotionItem> bag, bool shelf, bool personal)
         {
             if (owner <= 0 || bag == null || bag.Count == 0) throw new InvalidDataException("魔药物品归属异常");
             foreach (var item in bag)
             {
-                if (item == null || item.Bottled && item.Key % 10 == 0 || shelf && !item.Bottled ||
+                if (item == null || (item.Origin != 0 || item.Destination != 0) &&
+                    (!personal || item.Origin <= 0 || item.Destination <= 0 || item.Origin == item.Destination ||
+                     bag.Count != 1 || item.Keep || item.Pending || item.Key % 10 == 0 ||
+                     !shipments.Add((item.Destination, item.Key, item.Bottled))) ||
+                    item.Bottled && item.Key % 10 == 0 || shelf && !item.Bottled ||
                     (item.Keep || item.Pending) && (!personal || !item.Bottled) ||
                     item.Pending && (item.Keep || item.Key % 10 != 9))
                     throw new InvalidDataException("魔药形态异常");

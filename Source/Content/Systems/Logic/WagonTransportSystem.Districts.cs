@@ -168,6 +168,7 @@ public sealed partial class WagonTransportSystem
     /// <summary>本地货物按到站仓库实际增加量扣除。站点失效或满仓则交回统一仓储。</summary>
     private static void Deliver(Route route, Actor wagon, City city, Building stop)
     {
+        if (route.Returning) Autonomy.SettlementStock.Arrive(wagon, city, false);
         if (!wagon.inventory.hasResources()) return;
         if (route.Local && stop?.city == city && Store(stop) is { } store)
         {
@@ -182,6 +183,6 @@ public sealed partial class WagonTransportSystem
             }
         }
         if (UnloadCargo(wagon, city) && route.InTransit && !route.Local && !route.Returning)
-            ExternalPotions.PotionSources.Trade(route.Outbound ? route.Origin : route.Destination, city.id);
+            Autonomy.SettlementStock.Arrive(wagon, city, true);
     }
 }

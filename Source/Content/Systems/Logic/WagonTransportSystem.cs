@@ -479,6 +479,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         var pickup = route.Outbound ? route.Start : route.End;
         var dropoff = route.Outbound ? route.End : route.Start;
         bool carryingPassengers = wagon.getSimpleComponent<Boat>().hasPassengers();
+        if (!route.Local) Autonomy.SettlementStock.Arrive(wagon, from, false);
         if (!carryingPassengers)
         {
             if (wagon.inventory.hasResources()) Deliver(route, wagon, from, pickup);
@@ -488,7 +489,11 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
                 if (!carryingPassengers)
                 {
                     if (route.Local) DistrictFreight(pickup, dropoff, wagon);
-                    else LoadCargo(wagon, from, to);
+                    else
+                    {
+                        LoadCargo(wagon, from, to);
+                        if (wagon.inventory.hasResources()) Autonomy.SettlementStock.Depart(wagon, from, to);
+                    }
                 }
             }
             else if (!wagon.inventory.getResources().Any(cargo => cargo.Value.amount > 0 &&

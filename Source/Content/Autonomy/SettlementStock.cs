@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cultiway.Content.Railways;
 
 namespace Cultiway.Content.Autonomy;
@@ -6,6 +7,35 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>供人物、集体工序和承运人共用的城市实物交割。仅在游戏线程决定最终数量。</summary>
 internal static class SettlementStock
 {
+    /// <summary>车船确认发车后，独立计件的随车货物在此刻从起点移出。</summary>
+    internal static event Action<Actor, City, City> Departed;
+    /// <summary>承运方在站内确认成交或返还。监听者核对运单，不在途中生成收货库存。</summary>
+    internal static event Action<Actor, City, bool> Arrived;
+
+    private static bool InService(Actor carrier, City city) => !ModClass.I.WorldSaves.Restoring &&
+        carrier?.data != null && carrier.isAlive() && World.world.units.get(carrier.id) == carrier &&
+        city?.isAlive() == true &&
+        World.world.cities.get(city.id) == city && !ModClass.I.SubWorldManager.IsAway(carrier);
+
+    /// <summary>实际商路取得去程资格。县内转运不产生城际货物。</summary>
+    /// <param name="carrier">实际启程的车船。</param>
+    /// <param name="from">起点。</param>
+    /// <param name="to">本次成交的目标城。</param>
+    internal static void Depart(Actor carrier, City from, City to)
+    {
+        if (from != to && InService(carrier, from) && to?.isAlive() == true && World.world.cities.get(to.id) == to)
+            Departed?.Invoke(carrier, from, to);
+    }
+
+    /// <summary>成交后交割，未成交的回程只能向发货方还货。</summary>
+    /// <param name="carrier">实际抵达的车船。</param>
+    /// <param name="city">停靠城。</param>
+    /// <param name="delivered">运输系统是否已经确认本次成交。</param>
+    internal static void Arrive(Actor carrier, City city, bool delivered)
+    {
+        if (InService(carrier, city)) Arrived?.Invoke(carrier, city, delivered);
+    }
+
     /// <summary>本次可以动用的实物，已配给其他车辆的货物不得再次出售或投入生产。</summary>
     internal static int Available(City city, string resource, RailwayVehicle carrier = null) =>
         Math.Max(0, city.getResourcesAmount(resource) - RailwayFreightService.Reserved(city.id, resource, carrier));
@@ -19,6 +49,91 @@ internal static class SettlementStock
         if (amount <= 0) return 0;
         city.takeResource(resource, amount);
         return before - city.getResourcesAmount(resource);
+    }
+
+    private static bool Usable(Building store) =>
+        store.isUsable() && !store.isUnderConstruction() && store.resources != null;
+
+    /// <summary>随身物资先用。仓储只计完工货位中的实存量，扣除已经预留给铁路的部分。</summary>
+    /// <param name="worker">领料人。</param>
+    /// <param name="resource">所需物资。</param>
+    internal static int OnHand(Actor worker, string resource)
+    {
+        int carried = worker.inventory.getResource(resource);
+        var city = worker.city;
+        if (city == null) return carried;
+        long stored = 0;
+        foreach (var store in city.storages)
+            if (Usable(store)) stored += store.getResourcesAmount(resource);
+        return carried + (int)Math.Min(Available(city, resource), stored);
+    }
+
+    /// <summary>同一游戏步先按原货位凑齐整张配方，确认成品可以交付才扣料。失败逐格原路退回。</summary>
+    /// <param name="worker">领料人。</param>
+    /// <param name="complete">交付动作，返回假时不得保留成品。</param>
+    /// <param name="ingredients">配方中的实际资源及数量。</param>
+    internal static bool Supply(Actor worker, Func<bool> complete, params (string Resource, int Count)[] ingredients)
+    {
+        var city = worker.city;
+        var needs = new Dictionary<string, int>();
+        foreach (var (resource, count) in ingredients)
+        {
+            if (string.IsNullOrEmpty(resource) || count <= 0) return false;
+            needs.TryGetValue(resource, out int prior);
+            needs[resource] = checked(prior + count);
+        }
+
+        var parts = new List<(Building Store, string Key, int Before, int Used)>();
+        foreach (var pair in needs)
+        {
+            string key = pair.Key;
+            int left = pair.Value;
+            int before = worker.inventory.getResource(key);
+            int carried = Math.Min(before, left);
+            if (carried > 0) parts.Add((null, key, before, carried));
+            left -= carried;
+            if (left == 0) continue;
+            if (city == null || Available(city, key) < left) return false;
+            foreach (var store in city.storages)
+            {
+                if (!Usable(store)) continue;
+                int stored = store.getResourcesAmount(key);
+                int take = Math.Min(stored, left);
+                if (take <= 0) continue;
+                parts.Add((store, key, stored, take));
+                left -= take;
+                if (left == 0) break;
+            }
+            if (left > 0) return false;
+        }
+
+        bool accepted = false;
+        int applied = 0;
+        try
+        {
+            foreach (var (store, key, before, used) in parts)
+            {
+                if (store == null) worker.takeFromInventory(key, used);
+                else store.resources.set(key, before - used);
+                applied++;
+            }
+            if (city != null) city._storage_version++;
+            accepted = complete();
+            return accepted;
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                while (applied > 0)
+                {
+                    var (store, key, before, used) = parts[--applied];
+                    if (store == null) worker.addToInventory(key, used);
+                    else store.resources.set(key, before);
+                }
+                if (city != null) city._storage_version++;
+            }
+        }
     }
 
     /// <summary>施工方先核定用地。建成后按现有货运预留再核价，不足时撤掉本次新建的建筑。</summary>

@@ -12,7 +12,10 @@ long heir=peer.id;long fallen=elder.id;
 Book("Depart",fallen);
 Check((long)Read(Book("SocietyOf",heir),"Leader")==heir,"主持人未交接");
 var second=city==map.cities.list.First()?map.cities.list.Last():map.cities.list.First();
-Check(Supply(2,7)&&Supply(2,7)&&(bool)Book("Trade",city.id,second.id)&&!(bool)Book("Trade",city.id,second.id),"交易重复");
+var cart=map.units.createNewUnit(Actors.Wagon.id,spot,pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+Check(Supply(2,7)&&Supply(2,7)&&(bool)Book("Dispatch",cart.id,city.id,second.id)&&
+    (bool)Book("Receive",cart.id,second.id,true)&&!(bool)Book("Receive",cart.id,second.id,true),"交易重复");
 Book("Drop",fallen,spot.tile_id,0L,0L);
 Check((bool)Book("PickUp",child.id,spot.tile_id)&&!(bool)Book("PickUp",child.id,spot.tile_id),"重复领取");
 var beasts=new List<Actor>();

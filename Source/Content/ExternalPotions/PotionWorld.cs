@@ -2,6 +2,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using Cultiway.Content.FamilyFarming;
+using Cultiway.Content.Autonomy;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Progression;
@@ -34,6 +35,7 @@ internal static class PotionWorld
     private static void Shift(ActorExtend owner, double delta)
     {
         var actor = owner.Base;
+        PotionSources.Forget(actor.id);
         var p = Get(actor);
         if (p == null) return;
         double Due(double at) => at <= 0 ? 0 : Math.Max(0, at + delta);
@@ -48,7 +50,6 @@ internal static class PotionWorld
         foreach (int key in new List<int>(p.Ready.Keys)) p.Ready[key] = Due(p.Ready[key]);
         p.Duty = null;
         p.RetryAt = 0;
-        PotionSources.Forget(actor.id);
     }
 
     /// <summary>只有确需在场的行动锁住本人。普通特性与留瓶由稳定编号关联。</summary>
@@ -71,6 +72,11 @@ internal static class PotionWorld
         saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 8,
             _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion(), new AddWild(), new AddSocieties(), new AddAuthority() }) { BeforeActors = true });
         saves.WorldRestored += PotionSources.Restore;
+        SettlementStock.Departed += (carrier, from, to) =>
+        {
+            if (Cultiway.Const.GeneralSettings.EnableSkillSystems) Book.Dispatch(carrier.id, from.id, to.id);
+        };
+        SettlementStock.Arrived += (carrier, city, delivered) => Book.Receive(carrier.id, city.id, delivered);
         SubWorldManager.Removed += id => Book.ReleaseGround(id);
         Core.SubWorlds.Runtime.SubWorldRuntime.StepCompleted += PotionSources.CollectLocal;
         SubWorldManager.PersonalClockShifted += Shift;
@@ -222,6 +228,7 @@ internal static class PotionWorld
         PotionSources.Clear();
         PotionRaid.Clear();
         book.IndexSocieties();
+        book.IndexFreight();
         PotionRivalry.Clear();
         PotionRites.Clear();
         roster.Clear();
@@ -248,7 +255,8 @@ internal static class PotionWorld
     /// <summary>返回本次无法服药的具体原因，空值表示资格有效。</summary>
     internal static string Block(Actor actor, Pathway path, int rank)
     {
-        if (!Present(actor) || Get(actor)?.Wild == true || actor.hasStatus("sleeping") || actor.hasStatus("stunned") || !actor.asset.civ || actor.isBaby()) return "Absent";
+        if (!Cultiway.Const.GeneralSettings.EnableSkillSystems || ModClass.I.WorldSaves.Restoring ||
+            !Present(actor) || Get(actor)?.Wild == true || actor.hasStatus("sleeping") || actor.hasStatus("stunned") || !actor.asset.civ || actor.isBaby()) return "Absent";
         if (Cultisyses.HasAnyCultisys(actor.GetExtend())) return "Conflict";
         var p = Get(actor);
         if (p == null && PotionAffinity.Strength(actor) < PotionAffinity.Threshold) return "Weak";
@@ -257,7 +265,7 @@ internal static class PotionWorld
         if (rank < PotionLedger.Last) return "Limit";
         if (p != null && p.Digestion < 100) return "Learning";
         if (Book.Held(actor.id, path, rank, true) != null) return null;
-        if (actor.city?.isAlive() != true) return "NoCity";
+        if (actor.city?.isAlive() != true || actor.current_tile.zone?.city != actor.city) return "NoCity";
         long city = actor.city.id;
         return Book.Ready(actor.id, city, path, rank) != null || Book.HasMaterial(actor.id, city, path, rank)
             ? null : "Empty";
@@ -266,20 +274,22 @@ internal static class PotionWorld
     /// <summary>核对调制条件，玩家可以留瓶或存入本城交给其他居民。</summary>
     internal static bool CanBrew(Actor actor, Pathway path, int rank)
     {
-        if (Block(actor, path, rank) != null || actor.city?.isAlive() != true ||
+        if (Block(actor, path, rank) != null || actor.city?.isAlive() != true || actor.current_tile.zone?.city != actor.city ||
             Book.Held(actor.id, path, rank, true) != null || !Book.HasMaterial(actor.id, actor.city.id, path, rank)) return false;
         var (first, second) = PotionFormula.For(actor, path, rank);
         return PotionFormula.HasWater(actor) && first.Available(actor) >= first.Count &&
                second.Available(actor) >= second.Count;
     }
 
-    /// <summary>先逐项核对，成功装瓶才扣辅料。留瓶不会让尚未服药的人入门。</summary>
+    /// <summary>先核对配方，装瓶未成交时原路退料。留瓶不会让尚未服药的人入门。</summary>
     internal static bool Brew(Actor actor, Pathway path, int rank, bool keep)
     {
-        if (!CanBrew(actor, path, rank) || !Book.Brew(actor.id, actor.city.id, path, rank, keep)) return false;
+        if (!CanBrew(actor, path, rank)) return false;
         var (first, second) = PotionFormula.For(actor, path, rank);
-        first.Spend(actor);
-        second.Spend(actor);
+        var city = actor.city;
+        if (!SettlementStock.Supply(actor,
+                () => actor.city == city && Book.Brew(actor.id, city.id, path, rank, keep),
+                first.Ingredient, second.Ingredient)) return false;
         if (!keep) Track(actor.id);
         return true;
     }
@@ -307,7 +317,7 @@ internal static class PotionWorld
 
     /// <summary>玩家只交回本人持有且仍在显示的那件物品。</summary>
     internal static bool Deposit(Actor actor, PotionItem item) => Present(actor) &&
-        actor.city?.isAlive() == true && Book.Deposit(actor.id, actor.city.id, item);
+        actor.city?.isAlive() == true && actor.current_tile.zone?.city == actor.city && Book.Deposit(actor.id, actor.city.id, item);
 
     /// <summary>只有有效扮演提高消化进度时才请求重算。</summary>
     /// <param name="actor">实际执行者。</param>
@@ -349,12 +359,13 @@ internal static class PotionWorld
         var path = Recipe(harvest);
         if (!path.HasValue || !Cultiway.Const.GeneralSettings.EnableSkillSystems || !Present(actor) ||
             actor.city?.isAlive() != true || !actor.asset.civ || ModClass.I.WorldSaves.Restoring) return;
+        long warehouse = actor.current_tile.zone?.city == actor.city ? actor.city.id : 0;
         int roll = Randy.randomInt(0, 128);
         var p = Get(actor);
         bool found = p != null && p.Path == path.Value && p.Digestion == 100 &&
             p.Rank is >= 1 and <= 7 && roll < Math.Max(1, p.Rank - 1) &&
-            Book.Discover(actor.city.id, p.Path, Math.Max(1, p.Rank - 1), actor.id);
-        if (!found && roll < 13) Book.Discover(actor.city.id, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7, actor.id);
+            Book.Discover(warehouse, p.Path, Math.Max(1, p.Rank - 1), actor.id);
+        if (!found && roll < 13) Book.Discover(warehouse, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7, actor.id);
         if (!AvailableForWork(actor) || actor.isStarving()) return;
         if (p == null)
         {

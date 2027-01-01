@@ -30,6 +30,11 @@ Use(world,"Update");
 Check(elapsed>0 && Spirit(first)>10&&Spirit(paused)==10 && Math.Abs(Wait(paused)-100)<.001,"灵性或冷却跨界");
 int gain=Number(Profile(first),"Digestion");
 Check(gain>0&&Number(Profile(paused),"Digestion")==0,"停钟仍消化或活动界未结算 "+gain+" "+elapsed);
+// 触发一次已成功的遗迹采获。物品在本人药袋里，出界后回到本城才可交仓。
+Use(domain+"PotionSources","Explore",first);
+var treasure=((IList)((IDictionary)Read(Ledger(),"Packs"))[first.id])[0];
+int key=Number(treasure,"Key"),serial=Number(treasure,"Serial");
+Check(!(bool)Use(world,"Deposit",first,treasure),"隔界入库");
 double remain=Wait(first);
 await Reload("passage");
 first=map.units.get(ids[0]);paused=map.units.get(ids[1]);
@@ -37,4 +42,9 @@ Check(Math.Abs(Wait(first)-remain)<.001 && Math.Abs(Wait(paused)-100)<.001,"读�
 for(int i=0;i<2;i++)Check((bool)Call(manager,"TryLeave",ids[i]),"出界失败 "+i);
 Use(world,"Update");
 Check(Math.Abs(Wait(first)-remain)<.001&&Math.Abs(Wait(paused)-100)<.001&&Number(Profile(paused),"Digestion")==0,"出界补算主图");
-return new{elapsed,gain,remain,other=Wait(paused),otherDigested=Number(Profile(paused),"Digestion")};
+var returned=((IList)((IDictionary)Read(Ledger(),"Packs"))[first.id])[0];
+Check(Number(returned,"Serial")==serial&&Number(returned,"Key")==key,"遗迹原件未随身");
+Place(first,spot);
+Check((bool)Use(world,"Deposit",first,returned)&&!(bool)Use(world,"Deposit",first,returned),"回城重复交仓");
+Validate();
+return new{elapsed,gain,remain,key,serial,other=Wait(paused),otherDigested=Number(Profile(paused),"Digestion")};

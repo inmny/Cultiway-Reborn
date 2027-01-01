@@ -5,7 +5,7 @@ from pathlib import Path
 from run import HERE, dev, read, write
 
 
-POTIONS = ('brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
+POTIONS = ('shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
 SHARED = ('resident_worlds', 'resident_index', 'districts')
 CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
          'lineage', 'admission', 'reopen', 'relief', 'callbacks', *POTIONS, *SHARED, 'population')
@@ -25,6 +25,8 @@ def run_case(folder, case, name):
 
     if case == 'brewing' and not any(folder.glob('apiary-*/map.wbox')):
         raise ValueError('请先运行 hives，使用蜂农实际交货的存档')
+    if case == 'custody' and not all((folder / f'{key}.json').is_file() for key in ('shipping', 'birthright', 'search')):
+        raise ValueError('请先运行 shipping、birthright、search，重启后再读回')
     if case == 'recovery' and not all(any(folder.glob(key + '-*/map.wbox')) for key in ('pantheon', 'local', 'healer')):
         raise ValueError('请先运行 pantheon、local、brewing，重启后再读回')
     local = HERE / 'settlement'

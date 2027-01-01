@@ -92,6 +92,7 @@ internal static partial class PopulationRegister
                 clan = row.Clan > 0 ? row.Clan : -1, family = row.Home > 0 ? row.Home : -1,
                 health = Math.Max(1, 100 - row.Wounds), nutrition = row.Level
             };
+            if (row.BirthAffinity > 0) data.set(ExternalPotions.PotionAffinity.Blood, (int)row.BirthAffinity);
             string basis = row.Sections;
             if (row.CurrentSections() is { } timed && !ReferenceEquals(row.Contents(), timed))
                 basis = SaveSectionRegistry<ActorExtend>.Pack(timed, ModClass.I.GetDeclaration().Version);

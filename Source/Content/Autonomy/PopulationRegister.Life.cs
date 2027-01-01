@@ -386,7 +386,9 @@ internal static partial class PopulationRegister
                 places = Math.Max(0, places - 1);
             }
             if (child.People <= 0) continue;
-            if (child.Ancestry == null || child.Forms == null)
+            // 显化名额沿用全体新生儿的规则。带个人先天资料的孩子即便留在城册也要单独保存。
+            if (child.BirthAffinity > 0) Name(book, city, child);
+            if (child.Person != 0 || child.Ancestry == null || child.Forms == null)
             {
                 book.Residents.Add(child);
                 continue;

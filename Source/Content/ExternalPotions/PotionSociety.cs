@@ -47,7 +47,7 @@ internal sealed class PotionSociety
     internal bool CanBarter(long id) => Role(id) is SocietyRole.Convener or SocietyRole.Participant;
 
     /// <summary>个人留存瓶、待喝的入门瓶、序列一及唯一性均不自动移交。</summary>
-    internal static bool Transferable(PotionItem item) => !item.Keep && !item.Pending && item.Key % 10 >= 2;
+    internal static bool Transferable(PotionItem item) => item.Origin == 0 && !item.Keep && !item.Pending && item.Key % 10 >= 2;
 
     /// <summary>序列九主材值一点，每高一阶加一点，成品另加一点。上交和兑换同价。</summary>
     internal static int Price(PotionItem item) => MaterialPrice(item.Key % 10) + (item.Bottled ? 1 : 0);

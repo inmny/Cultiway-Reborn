@@ -12,16 +12,10 @@ internal readonly struct PotionSupply(string resource, int count)
     internal readonly int Count = count;
 
     /// <summary>界面和实际调制使用同一份可用量。</summary>
-    internal int Available(Actor actor) => actor.inventory.getResource(Resource) +
-        (actor.city == null ? 0 : SettlementStock.Available(actor.city, Resource));
+    internal int Available(Actor actor) => SettlementStock.OnHand(actor, Resource);
 
-    /// <summary>调用前已检查过整张配方，背包和仓库只扣各自承担的部分。</summary>
-    internal void Spend(Actor actor)
-    {
-        int carried = System.Math.Min(Count, actor.inventory.getResource(Resource));
-        if (carried > 0) actor.takeFromInventory(Resource, carried);
-        if (carried < Count) SettlementStock.Withdraw(actor.city, Resource, Count - carried);
-    }
+    /// <summary>供统一领料核对合并后的整张配方。</summary>
+    internal (string Resource, int Count) Ingredient => (Resource, Count);
 }
 
 /// <summary>各阶主材由途径与目标序列确定。普通材料组合不会生成主材。</summary>

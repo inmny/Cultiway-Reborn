@@ -228,14 +228,20 @@ python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen
 
 ```bash
 python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" brewing pantheon orders relics succession flight
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" shipping ports search birthright
 python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" passage local suspension resident_worlds districts crowd
-python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" recovery
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" recovery custody
 ```
 
 - `brewing` 读取蜂农实际交货后的村庄，预置灵性资质、井、种植地、谷物、草药和主材。检查争料、催生、收割扮演、缺料、留瓶读档、服药和救治。
 - `pantheon` 用赐药预置六途径，逐次设置消化与仪式目标。锁定、登神、上限、教会、属性和六十项能力登记用正式入口。`orders` 检查灾祸之城的预览、实际命中与一次扣款，敌对关系由试场提供。
 - `relics` 与 `succession` 直接调用交割、死亡掉落和继承入口，验证编号守恒、野兽吞噬、密会、夺权及血脉复活。`flight` 检查升降、落点和骑乘载客互斥。
-- `passage` 让两名访客进入两个洞天，暂停一界、推进另一界并存读。`local` 在实际洞天中放置独立战场的试验身体，检查异界拒收、落雷、范围伤害和原格遗物。
+- `shipping` 准备两城、三瓶同阶药和马车。核对背包和原货位退料、拒绝异地交仓、途中读档后缺货不重发、到站交割、原城撤回和毁车落物。马车位移和到站由脚本触发。
+- `ports` 将两村设为同国，预置铁路货运限额、车站、货车、海湾和港口。用真实车头和商船核对铁路预订、列车停站、跳过死亡计数的报废、商船选港和停靠交易。脚本设置行程和位置，不计全程寻路时间。
+- `search` 固定寻物人和落点，模拟同格原件被抢、后来者接手、原件满一年漂移和十年活化。推进到指定日期检查，读档确认已交出主材的生物不会再领。
+- `birthright` 预置双亲的序列和可传余份，调用原版出生和城册配对，后者预置生育机会。检查两条路径的血脉、亲本扣份、城册存读与子代复员。出生次数用于等到一次传承成功，不能用来估计传承概率。
+- `custody` 在重启后读取 `shipping`、`birthright` 和 `search` 留下的途中、家谱与活化存档，并回到初始双村核对旧物是否清空。
+- `passage` 让两名访客进入两个洞天，暂停一界、推进另一界并存读。脚本触发遗迹采获，检查归属、跨界拒绝交仓和回城后一次交仓。`local` 在实际洞天中放置独立战场的试验身体，检查异界拒收、落雷、范围伤害和原格遗物。
 - `suspension` 封存一人七百二十日后复员。`crowd` 读取 `districts` 最后一亿人口档，加入二百四十名非凡者，用一、四、八路计算相同家庭输入，比较每一行并复验存读。
 - `recovery` 重启后依次读取洞天、药剂师与六神档。安装 GodTools 后可用[天榜兼容实验](../CompatibilityTests/verify_godtools_rankings.script)核对分类与原件总量。
 

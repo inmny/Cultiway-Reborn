@@ -89,8 +89,10 @@ internal sealed partial class PotionLedger
     /// <summary>只有实际发现时才入库。先回收散落原件，再从未现世的该阶份额中取出。</summary>
     internal bool Discover(long city, Pathway path, int rank, long finder = 0)
     {
-        if (city <= 0 || !Valid(path, rank) || !Issue(path, rank, out int serial)) return false;
-        if (rank > 1 && SocietyOf(finder) is { } society)
+        if ((city <= 0 && finder <= 0) || !Valid(path, rank) || !Issue(path, rank, out int serial)) return false;
+        // 身在异地或洞天的采获只归本人，回到本城后再按原有交仓规则处理。
+        if (city <= 0) Bag(Packs, finder).Add(new PotionItem { Key = Key(path, rank), Serial = serial });
+        else if (rank > 1 && SocietyOf(finder) is { } society)
         {
             var item = new PotionItem { Key = Key(path, rank), Serial = serial };
             if (society.Church) society.Collect(finder, item);
@@ -119,20 +121,75 @@ internal sealed partial class PotionLedger
         return true;
     }
 
-    /// <summary>一次贸易最多转交一份当地有结余、对方没有的主材。</summary>
-    internal bool Trade(long from, long to)
+    /// <summary>同一处缺货只接一单。从真实运单重建，索引不另存物品。</summary>
+    private readonly HashSet<(long Target, int Key, bool Bottled)> incoming = new();
+
+    /// <summary>切换存档时重建待交割的缺货记录。</summary>
+    internal void IndexFreight()
     {
-        if (from == to || to <= 0) return false;
-        if (TradeBottle(from, to)) return true;
+        incoming.Clear();
+        foreach (var bag in Packs.Values)
+            if (bag.Count == 1 && bag[0].Destination > 0)
+                incoming.Add((bag[0].Destination, bag[0].Key, bag[0].Bottled));
+    }
+
+    private void EndTrip(PotionItem item)
+    {
+        if (item.Destination <= 0) return;
+        incoming.Remove((item.Destination, item.Key, item.Bottled));
+        item.Origin = item.Destination = 0;
+    }
+
+    /// <summary>一趟运一件，优先成品。出发时取原件，不能在抵达后才从远方取货。</summary>
+    /// <param name="carrier">承运人的永久编号。</param>
+    /// <param name="from">发货城。</param>
+    /// <param name="to">收货城。</param>
+    internal bool Dispatch(long carrier, long from, long to)
+    {
+        if (carrier <= 0 || from <= 0 || to <= 0 || from == to || Packs.ContainsKey(carrier) ||
+            People.ContainsKey(carrier)) return false;
+        void Load(PotionItem item)
+        {
+            incoming.Add((to, item.Key, item.Bottled));
+            item.Origin = from;
+            item.Destination = to;
+            Bag(Packs, carrier).Add(item);
+        }
+
+        if (Shelves.TryGetValue(from, out var bottles) && bottles.Count >= 2)
+        {
+            var seen = new HashSet<int>();
+            foreach (var item in bottles)
+            {
+                if (seen.Add(item.Key) || incoming.Contains((to, item.Key, true)) || Find(Shelves, to, item.Key, true) != null) continue;
+                Remove(Shelves, from, item);
+                Load(item);
+                return true;
+            }
+        }
         if (!Stores.TryGetValue(from, out var store)) return false;
         foreach (var pair in store)
         {
-            if (pair.Value.Count < 2 || Stores.TryGetValue(to, out var dest) &&
-                dest.TryGetValue(pair.Key, out var existing) && existing.Count > 0) continue;
-            Bin(to, pair.Key).Add(Take(pair.Value));
+            if (pair.Value.Count < 2 || incoming.Contains((to, pair.Key, false))) continue;
+            if (Stores.TryGetValue(to, out var dest) && dest.TryGetValue(pair.Key, out var existing) &&
+                existing.Count > 0) continue;
+            Load(new PotionItem { Key = pair.Key, Serial = Take(pair.Value) });
             return true;
         }
         return false;
+    }
+
+    /// <summary>抵达后凭真实交货回执入库。空驶或中途撤销只能在原城退货。</summary>
+    /// <param name="carrier">原承运人。</param>
+    /// <param name="city">实际停站城市。</param>
+    /// <param name="delivered">本次交易是否已经完成。</param>
+    internal bool Receive(long carrier, long city, bool delivered)
+    {
+        if (city <= 0 || !Packs.TryGetValue(carrier, out var bag) || bag.Count != 1) return false;
+        var item = bag[0];
+        if (item.Origin <= 0 || (delivered ? item.Destination : item.Origin) != city) return false;
+        StoreItem(carrier, city, item);
+        return true;
     }
 
     /// <summary>撤城时药瓶与主材一起留在城址，旧存档中没有落点的材料才退回散落池。</summary>

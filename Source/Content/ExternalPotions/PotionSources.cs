@@ -38,10 +38,10 @@ internal static class PotionSources
             var actor = World.world.units.get(id);
             if (actor != null && !actor.isRekt() && actor.isAlive() || ModClass.I.SubWorldManager?.HasVisitor(id) == true)
                 continue;
-            if (Autonomy.PopulationRegister.InDirectory(id))
+            if (Autonomy.PopulationRegister.RegisteredAge(id, out bool adult))
             {
                 // 只推进在册本人的自然消化，不在后台执行施法、夺取或调制。
-                if (book.People.TryGetValue(id, out var p) && !p.Wild)
+                if (adult && book.People.TryGetValue(id, out var p) && !p.Wild)
                     p.Adapt(PotionWorld.Today(null, p));
                 continue;
             }
@@ -85,10 +85,13 @@ internal static class PotionSources
             if (!room.Grid.Contains(x, y)) continue;
             int tile = room.Grid.GetIndex(x, y);
             if (!field.ContainsKey(tile)) continue;
-            if (PotionWorld.Get(actor)?.Wild == true)
+            if (actor.hasStatus("sleeping") || actor.hasStatus("stunned")) continue;
+            if (!actor.isSapient())
             {
-                if (book.DevourAt(actor.id, tile, room.Clock.LocalTime, 0, true, field))
-                    actor.setStatsDirty();
+                if (!PotionWildlife.Eligible(actor) ||
+                    !book.DevourAt(actor.id, tile, room.Clock.LocalTime, 0, false, field)) continue;
+                PotionWorld.Track(actor.id);
+                actor.setStatsDirty();
             }
             else book.CollectAt(actor.id, tile, field);
             if (field.Count != 0) continue;
@@ -131,7 +134,13 @@ internal static class PotionSources
             "white_mage" or "ghost" => Pathway.Miracle,
             _ => null
         };
-        if (path.HasValue) PotionWorld.Book.Carry(actor.id, path.Value, Rank());
+        if (!path.HasValue) return;
+        // 已经失去原件的生物在读档时也不会再领一次。
+        const string issued = "cw.potion.issued";
+        actor.data.get(issued, out bool seen, false);
+        if (seen) return;
+        actor.data.set(issued, true);
+        PotionWorld.Book.Carry(actor.id, path.Value, Rank());
     }
 
     /// <summary>先结算争夺原件，再处理现场拾取。非智慧猎手只吞猎物身上的原件。</summary>
@@ -185,7 +194,7 @@ internal static class PotionSources
         var path = PotionWorld.Get(actor)?.Path ?? (Pathway)Randy.randomInt(0, (int)Pathway.Miracle + 1);
         var p = PotionWorld.Get(actor);
         int rank = p != null && p.Rank is >= 1 and <= 7 && Randy.randomBool() ? System.Math.Max(1, p.Rank - 1) : Rank();
-        PotionWorld.Book.Discover(actor.city.id, path, rank, actor.id);
+        PotionWorld.Book.Discover(0, path, rank, actor.id);
     }
 
     /// <summary>狩猎和遗迹优先发现低阶主材，目标阶找不到原件时不复制。</summary>
@@ -195,12 +204,5 @@ internal static class PotionSources
         if (rare < 12) return 1 + (int)System.Math.Sqrt(rare * 3);
         int roll = Randy.randomInt(0, 6);
         return roll < 3 ? 9 : roll < 5 ? 8 : 7;
-    }
-
-    /// <summary>有实际交货的商路才调剂主材，保留出货城最后一份。</summary>
-    internal static void Trade(long from, long to)
-    {
-        if (GeneralSettings.EnableSkillSystems && !ModClass.I.WorldSaves.Restoring)
-            PotionWorld.Book.Trade(from, to);
     }
 }
