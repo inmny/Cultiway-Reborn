@@ -1,0 +1,50 @@
+"""在已启动的开发副本中用同一对村庄复查村务和人口。"""
+import argparse
+from pathlib import Path
+
+from run import HERE, dev, read, write
+
+
+SHARED = ('resident_worlds', 'resident_index', 'districts')
+CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface', *SHARED, 'population')
+
+
+def run_case(folder, case, name):
+    world = folder / 'world' / 'map.wbox'
+    if case == 'prepare' and world.exists():
+        raise ValueError('已有试场，请使用新目录或省略 prepare')
+    if case != 'prepare' and not world.exists():
+        raise ValueError('请先运行 prepare 生成双村试场')
+    if case == 'population' and not (folder / 'districts' / 'map.wbox').exists():
+        raise ValueError('请先运行 districts 生成一亿人口存档')
+
+    local = HERE / 'settlement'
+    prefix = 'using Friflo.Engine.ECS;\nusing Cultiway.Content.Autonomy;\n'
+    if case in SHARED:
+        body = read(HERE / f'verify_{case}.script')
+    else:
+        prefix += read(local / 'using.inc')
+        body = read(local / 'common.inc') + read(local / f'{case}.inc')
+    source = prefix + read(HERE / 'population_world.script') + '\n'
+    source += 'try {\n' + body + '\n} catch(Exception issue) { Config.paused=true; return new {error=issue.ToString()}; }\n'
+    script = folder / f'{case}.script'
+    script.write_text(source.replace('__FOLDER__', str(folder).replace('"', '""')), encoding='utf-8')
+    result = folder / f'{case}.json'
+    result.unlink(missing_ok=True)
+    data = dev(name, 'run', script, '--timeout', 480)['result']['Result']
+    if isinstance(data, dict) and data.get('error'):
+        raise RuntimeError(data['error'])
+    write(result, data)
+    print(case, result, flush=True)
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('output', type=Path)
+    cli.add_argument('cases', choices=CASES, nargs='+')
+    cli.add_argument('--name', default='default')
+    args = cli.parse_args()
+    folder = args.output.resolve()
+    folder.mkdir(exist_ok=True, parents=True)
+    for case in args.cases:
+        run_case(folder, case, args.name)

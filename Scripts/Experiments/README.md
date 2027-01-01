@@ -196,6 +196,19 @@ python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual --cou
 
 `journal` 在 `complex` 之后读取同一位掌门，从配偶的关系页检查离场人物，再查看本人的守城经历。截图由 DebugToolbox 写入本次开发副本。`repeat` 只在暂停时验证一千轮交接，另用 `course` 验证计时。`year` 采用原版世界日长和 40 倍，每月同步查技艺前十，记录超过 300 毫秒的帧。
 
+## 村庄与路网联验
+
+在已启动的独立游戏中运行[村务试场](settlement.py)。先用新目录生成双村，再从同一个世界分别验证。重复检查单项时省略 `prepare`。`population` 需要 `districts` 留下的最后一份存档。可用 `--name` 指定开发副本。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" prepare inventory state roads boundaries hives interface resident_worlds resident_index districts population
+```
+
+- `inventory` 验证篝火和仓库分批交接、读档和余货守恒。`hives` 预置工人位置和蜜蜂携粉到场，调用原版归巢、采收和交货行为，检查缺料、半程读档、满仓和重复采收。
+- `state` 验证政策、文化、农田合并、矿物来源和护城河回填。`roads` 指定绕行边界，对照串行与 1、4、8 个工作线程读取同一张路网，再查换图、读档和毁路。
+- `boundaries` 预置失车和停靠点失配，检查实际调度、车站归属、用书绑定和活鼠门槛。`interface` 检查游戏内按钮引用和提示文本。两项不衡量随机灭村概率或画面布局。
+- `resident_worlds`、`resident_index`、`districts` 共用现有人口实验。`population` 用小村、一亿登记人口和原村依次核对主动建巢上限。大人口通过城册构造，按活动份额与后台人口分别核算。
+
 ## 人口生态验收
 
 先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。
