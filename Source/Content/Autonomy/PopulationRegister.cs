@@ -391,7 +391,8 @@ internal static partial class PopulationRegister
         long month = WorldCalendar.MonthIndex(now);
         if (month == reliefMonth) return;
         reliefMonth = month;
-        foreach (var group in groups)
+        // 安置过程中登记回写可能清除空组或追加新流民。本月只处理开始时已有的组。
+        foreach (var group in groups.ToArray())
         {
             for (int n = 0; n < 3 && group.Month < month; n++)
             {
