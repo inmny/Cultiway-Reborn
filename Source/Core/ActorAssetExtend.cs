@@ -15,6 +15,8 @@ public class ActorAssetExtend
     ///     是否必然有灵根
     /// </summary>
     public bool must_have_element_root;
+    /// <summary>出生时只尝试这一门修法。为空时沿用物种的常规灵根复查。</summary>
+    public string birth_cultisys_id;
     /// <summary>
     ///     是否站着睡觉
     /// </summary>

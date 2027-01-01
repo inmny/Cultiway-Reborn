@@ -16,7 +16,8 @@ internal static partial class Ways
     internal static bool CanDrill(ActorExtend member)
     {
         var actor = member.Base;
-        return !member.HasCultisys<Knight>() && Cultisyses.GetAvailableCultisysIds(member).Contains(nameof(Knight)) &&
+        return ProgressionService.CanPractice(member) && !member.HasCultisys<Knight>() &&
+               Cultisyses.GetAvailableCultisysIds(member).Contains(nameof(Knight)) &&
                (!member.TryGetComponent(out Xian adept) || adept.level >= 1 && actor.hasWeapon() &&
                    (actor.is_profession_warrior || actor.is_profession_leader || actor.is_profession_king));
     }
@@ -80,7 +81,8 @@ internal static partial class Ways
     /// <summary>原契约实付过供养才有这次听经机会。妖力不足时不能割血授予人身。</summary>
     internal static void Exchange(ActorExtend keeper, ActorExtend pet)
     {
-        if (SpiritBond.Other(keeper.Base) != pet.Base || !SpiritBond.IsKeeper(keeper.Base)) return;
+        if (SpiritBond.Other(keeper.Base) != pet.Base || !SpiritBond.IsKeeper(keeper.Base) ||
+            !ProgressionService.CanPractice(keeper) || !ProgressionService.CanPractice(pet)) return;
         if (pet.HasCultisys<Knight>() && keeper.HasCultisys<Knight>() && Preference(pet, Cultisyses.Knight) > -100 &&
             keeper.GetCultisys<Knight>().vigor >= 3 &&
             FormationSpace.Together(keeper.Base, pet.Base, out var room, out var a, out var b) &&
@@ -119,7 +121,8 @@ internal static partial class Ways
     {
         var a = pupil.Base;
         var b = mentor.Base;
-        if (a == b || !a.isAlive() || !b.isAlive() || a.isBaby() || b.isBaby() || a.has_attack_target ||
+        if (!ProgressionService.CanPractice(pupil) || !ProgressionService.CanPractice(mentor) ||
+            a == b || !a.isAlive() || !b.isAlive() || a.isBaby() || b.isBaby() || a.has_attack_target ||
             b.has_attack_target ||
             a.is_unconscious || b.is_unconscious || a.isFighting() || b.isFighting() ||
             !FormationSpace.Together(a, b, out var room, out var from, out var to) || (from - to).sqrMagnitude > 25 ||

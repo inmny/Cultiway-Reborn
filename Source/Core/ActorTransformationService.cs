@@ -81,11 +81,14 @@ public static class ActorTransformationService
         var actorExtend = actor.GetExtend();
         if (actorExtend != null)
         {
-            if (targetAsset.GetExtend<ActorAssetExtend>().must_have_element_root && !actorExtend.HasElementRoot())
+            // 换身者不继承新物种的出生天赋，也不以新身份再入一次门。
+            var settings = targetAsset.GetExtend<ActorAssetExtend>();
+            if (settings.birth_cultisys_id == null && settings.must_have_element_root && !actorExtend.HasElementRoot())
             {
                 actorExtend.AddComponent(ElementRoot.Roll());
             }
-            if (options.RecheckCultisyses) Cultisyses.RecheckAvailableCultisyses(actorExtend);
+            if (options.RecheckCultisyses && settings.birth_cultisys_id == null)
+                Cultisyses.RecheckAvailableCultisyses(actorExtend);
             actorExtend.MarkCultiwayStatsDirty(false);
             actorExtend.MarkCultiwaySkillCacheDirty(false);
         }

@@ -49,6 +49,8 @@ public partial class Cultisyses
             nameof(Yao), YaoSetting.RealmCount, new Yao(), CreateYaoProgressionProfile(),
             power_levels: [1f, 2f, 3f, 4.5f, 6f]));
         ProgressionService.Register(Yao);
+        RegisterAcquisitionRule(Yao.id, YaoAwakeningService.TryAwakenAtBirth, birthOnly: true);
+        Yao.AdmissionRequirement = owner => owner.HasComponent<YaoBody>();
         Yao.ConfigureOnAcquired(InitializeYaoState);
         Yao.DisplayDetailProvider = AppendYaoDisplayDetails;
 

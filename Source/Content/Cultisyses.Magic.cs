@@ -221,7 +221,7 @@ public partial class Cultisyses
     /// <summary>天赋与亲授共用入门资格，隔族亲授仍须有本人的灵根。</summary>
     internal static bool AdmitMagic(ActorExtend ae, bool taught)
     {
-        if (ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
+        if (!ProgressionService.CanPractice(ae) || ae.HasCultisys<Magic>() || !ae.HasElementRoot()) return false;
         if (!taught && !GetAvailableCultisysIds(ae).Contains(nameof(Magic))) return false;
 
         ae.NewCultisys(Magic);

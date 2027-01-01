@@ -14,6 +14,13 @@ public static class ProgressionService
     /// </summary>
     private static readonly List<BaseCultisysAsset> _cultisyses = new();
 
+    /// <summary>由独占成长路线提供本人的实际入门状态，持有材料不能占用资格。</summary>
+    internal static System.Func<ActorExtend, bool> ExcludesPractice { get; set; }
+
+    /// <summary>在授业扣费、建身及写入境界前使用同一项资格检查。</summary>
+    /// <param name="actor">申请修行的人物。</param>
+    internal static bool CanPractice(ActorExtend actor) => ExcludesPractice?.Invoke(actor) != true;
+
     /// <summary>当前已注册并可供通用任务或世界工具访问的修炼体系。</summary>
     public static IReadOnlyList<BaseCultisysAsset> RegisteredCultisyses => _cultisyses;
 
@@ -77,7 +84,7 @@ public static class ProgressionService
     internal static ProgressionQuery Query<T>(CultisysAsset<T> cultisys, ActorExtend actor, List<ProgressionCheck> checks = null)
         where T : struct, ICultisysComponent
     {
-        if (!actor.HasCultisys<T>()) return ProgressionQuery.None();
+        if (!actor.HasCultisys<T>() || !CanPractice(actor)) return ProgressionQuery.None();
 
         ref var component = ref actor.GetCultisys<T>();
         var realm = cultisys.Progression.GetRealm(component.CurrLevel);
@@ -113,7 +120,7 @@ public static class ProgressionService
     internal static ProgressionResult TryAdvanceNaturally<T>(CultisysAsset<T> cultisys, ActorExtend actor)
         where T : struct, ICultisysComponent
     {
-        if (!actor.HasCultisys<T>())
+        if (!actor.HasCultisys<T>() || !CanPractice(actor))
             return new ProgressionResult(ProgressionResultCode.NotAvailable, null, -1, -1);
 
         ref var component = ref actor.GetCultisys<T>();
@@ -200,7 +207,7 @@ public static class ProgressionService
                                                    ActorExtend target)
         where T : struct, ICultisysComponent
     {
-        if (!source.HasCultisys<T>())
+        if (!cultisys.CanReceive(target) || !source.HasCultisys<T>())
             return new ProgressionResult(ProgressionResultCode.NotAvailable, null, -1, -1);
 
         if (source.GetCultisys<T>().CurrLevel > cultisys.MaxUnlockedLevel)
@@ -228,6 +235,8 @@ public static class ProgressionService
                                                         int targetLevel, ProgressionMode mode)
         where T : struct, ICultisysComponent
     {
+        if (!cultisys.CanReceive(actor))
+            return new ProgressionResult(ProgressionResultCode.NotAvailable, null, -1, -1);
         var ownsCultisys = actor.HasCultisys<T>();
         var defaultComponent = cultisys.DefaultComponent;
         var initialLevel = ownsCultisys ? actor.GetCultisys<T>().CurrLevel : defaultComponent.CurrLevel;
@@ -339,6 +348,8 @@ public static class ProgressionService
                                                          ProgressionKind kind, ProgressionMode mode)
         where T : struct, ICultisysComponent
     {
+        if (!cultisys.CanReceive(actor))
+            return new ProgressionResult(ProgressionResultCode.NotAvailable, null, -1, -1);
         if (!actor.HasCultisys<T>()) actor.NewCultisys(cultisys);
         var currentLevel = actor.GetCultisys<T>().CurrLevel;
         var realm = cultisys.Progression.GetRealm(currentLevel);

@@ -17,7 +17,7 @@ namespace Cultiway.Content.Behaviours;
 ///     每次冥想随机闭关 (等级+1)×(1~3) 个月，期间按精神力上限和先天神识资质持续积累精神力；
 ///     精神力满后结束冥想，实际进阶由统一进阶任务处理。不从地图抽取灵气，原地冥想即可。
 /// </summary>
-public class BehMagicMeditate : BehCityActor
+public class BehMagicMeditate : BehaviourActionActor
 {
     /// <summary>冥想收益和剩余闭关时间的更新间隔，单位为游戏秒。</summary>
     private const float TickInterval = 1f;
@@ -27,6 +27,14 @@ public class BehMagicMeditate : BehCityActor
     public override BehResult execute(Actor pObject)
     {
         var ae = pObject.GetExtend();
+        // 野外施法者没有城市，旧档同种生物也可能仍在修仙。
+        if (!ae.HasCultisys<Magic>() || pObject.asset.civ && pObject.city == null ||
+            !Core.Progression.ProgressionService.CanPractice(ae))
+        {
+            Autonomy.WorkClock.End(pObject);
+            ActorActions.EndActivity(pObject, ActorActionId.Meditate);
+            return BehResult.Stop;
+        }
         ref var magic = ref ae.GetCultisys<Magic>();
         var max_spirit = pObject.stats[BaseStatses.MaxSpirit.id];
         // 读档或切层后可能只有体系而没有先天神识。无天赋者按基础速率冥想。

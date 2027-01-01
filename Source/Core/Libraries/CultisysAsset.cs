@@ -296,6 +296,14 @@ public class CultisysAsset<T> : BaseCultisysAsset where T : struct, ICultisysCom
     /// <summary>角色首次获得体系组件后执行的可选专属初始化回调。</summary>
     public OnGet OnGetAction { get; private set; }
 
+    /// <summary>通用授境、同步和传承不能代建的依托。仅在尚未入门时检查。</summary>
+    internal Func<ActorExtend, bool> AdmissionRequirement { get; set; }
+
+    /// <summary>写入境界前核对本人资格和首次入门的必要条件。</summary>
+    /// <param name="actor">接受修为的人物。</param>
+    internal bool CanReceive(ActorExtend actor) => ProgressionService.CanPractice(actor) &&
+        (AdmissionRequirement == null || IsOwnedBy(actor) || AdmissionRequirement(actor));
+
     /// <summary>本体系所有境界、过渡、结算和同步规则的唯一进阶定义。</summary>
     public CultisysProgressionProfile<T> Progression { get; }
 

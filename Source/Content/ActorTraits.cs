@@ -151,6 +151,7 @@ public class ActorTraits : ExtendLibrary<ActorTrait, ActorTraits>
 
             if (!ae.HasCultisys<Xian>())
             {
+                if (!Core.Progression.ProgressionService.CanPractice(ae)) return false;
                 ae.NewCultisys(Cultisyses.Xian);
                 ae.MarkCultiwayStatsDirty();
                 return true;
