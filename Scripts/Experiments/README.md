@@ -224,6 +224,20 @@ python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen
 
 ### 外物魔药
 
+整合后的长期试场沿用下方双村入口。在新的目录执行 `prepare century`。只在开始时预置六名高序列人物、六名新人和一场生命仪式，之后使用游戏四十倍速和每个游戏日 0.1 秒的设置推进。第 0、1、10、25、50、75、100 年暂停、保存并从原版入口读回。每段核对原件总量和唯一编号、个人进度、组织成员、贡献、主持人、名册反查和日期。中途记录写入 `century.jsonl`，最终结果写入 `century.json`。这是加速日历下的连续演化，不能据此推断默认日长的自然登神率。
+
+交付复验用同一目录依次执行下列命令。分段处停止并重新启动独立游戏，保留试场目录。首次创建试场后，复验已有试场可省略 `prepare`。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" prepare hives lineage admission callbacks relief
+# 重启后
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen inventory state roads boundaries brewing shipping ports search birthright local pantheon grimoire court orders resonance reading conclave parish districts crowd population
+# 再次重启后
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" revisit recovery custody communion grimoire century
+```
+
+`grimoire` 将验证命中的目标战力设为与施术者相同，保留阵营、支付和正式伤害逻辑。额外以免疫目标核对猫步无效时不扣血、不扣灵性、不进冷却。每步只记录已确认的结果。它和指定仪式目标的 `pantheon` 都是条件试验，不能作为自然发生的次数统计。
+
 组织与登神联测在同一独立游戏环境中使用同一目录。新目录先运行 `prepare`。运行 `conclave parish pantheon succession relics districts crowd population` 后，重启开发副本，再运行 `communion`。
 
 - `conclave` 预置入门、消化及生命考验前 998 份进度。在组织卷册交付一件实物，通过出生登记送入末次见证。另一家行会以五项真实回执完成议案，核对存读、止戈、教会领用和重复结案。现场截图写入副本输出目录。

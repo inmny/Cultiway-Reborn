@@ -29,7 +29,7 @@ internal static partial class PotionArts
         Fate();
         foreach (Pathway path in Enum.GetValues(typeof(Pathway)))
             for (int i = 0; i < 10; i++)
-                if (!arts.ContainsKey(path.ToString() + i)) throw new InvalidOperationException(path.ToString() + i);
+                if (FromCode(PotionLedger.Key(path, i)) == null) throw new InvalidOperationException(path.ToString() + i);
     }
 
     /// <summary>生命由培苗、救疾转入根系与荫护。</summary>

@@ -63,7 +63,7 @@ internal sealed partial class PotionSociety
     /// <summary>一笔交易只报告实际取得的物品。大量日常交存不挤走神位沿革。</summary>
     internal void Report(long actor, string action, PotionItem item, long other = 0)
     {
-        string key = ((Pathway)(item.Key / 10)).ToString() + item.Key % 10;
+        string key = PotionArts.FromCode(item.Key).Key;
         Registry.Observe(actor, action, key, other, space: 0);
         if (action is "Endow" or "SponsorRite" || action == "Redeem" && item.Key % 10 == 1)
             Registry.Current.Record(Group, actor, ProceedingText.Term(action) + " · " +

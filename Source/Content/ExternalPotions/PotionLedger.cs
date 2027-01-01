@@ -60,7 +60,7 @@ internal sealed partial class PotionLedger
     public Dictionary<int, List<int>> Relics = new();
 
     /// <summary>每条途径独立保存九个阶位。</summary>
-    private static int Key(Pathway path, int rank) => (int)path * 10 + rank;
+    internal static int Key(Pathway path, int rank) => (int)path * 10 + rank;
 
     /// <summary>城市编号对应本城收存的主材，和死亡后尚未被找到的遗物分开。</summary>
     public Dictionary<long, Dictionary<int, List<int>>> Stores = new();

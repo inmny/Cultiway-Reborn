@@ -247,9 +247,9 @@ public sealed partial class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoP
         if (!p.Wild && p.First < 9) text.AppendLine(string.Format(T("First"), p.First));
         foreach (int code in p.Skills())
         {
-            int rank = code % 10;
-            var origin = (Pathway)(code / 10);
-            string key = origin.ToString() + rank;
+            var art = PotionArts.FromCode(code);
+            int rank = art.Rank;
+            string key = art.Key;
             if (text.Length > 0) text.AppendLine();
             text.Append("<b>").Append(rank == 0 && !p.Divine ? T("Authority") : rank + " " + T(key + ".Name"));
             if (p.Wild)

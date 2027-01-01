@@ -16,8 +16,8 @@ internal sealed partial class PotionAbilities
         string key = handle.EntryId;
         float range = ResolveRange(caster, handle, null);
         failure = null;
-        if (Rank(caster, handle, out _) < 0 || !PotionWorld.Present(actor)) return default;
-        var art = PotionArts.Find(key);
+        var art = Resolve(caster, handle, out _);
+        if (art == null || !PotionWorld.Present(actor)) return default;
         if (art.Aim == PotionAim.Crop) return AimCrops(actor, range, out failure);
         string blocked = art.Blocked(actor);
         if (blocked != null)
@@ -34,7 +34,7 @@ internal sealed partial class PotionAbilities
             if (other == null || other.isRekt() ||
                 (other.current_position - actor.current_position).sqrMagnitude > range * range ||
                 !PotionEffects.Valid(actor, key, new ActiveAbilityTarget(other, other.current_position))) continue;
-            var value = Priority(key, other, cursor);
+            var value = Priority(art, other, cursor);
             if (best != null && value.CompareTo(score) >= 0) continue;
             score = value;
             best = other;
@@ -51,21 +51,21 @@ internal sealed partial class PotionAbilities
             _ when art.Absent == "poisoned" => "NoPoisonTarget",
             _ when art.Absent == "stunned" => "NoStunTarget",
             _ when art.Aim == PotionAim.Adult => "NoAgeTarget",
-            _ => Friendly(key) ? "NoPatient" : "NoEnemy"
+            _ => art.Friendly ? "NoPatient" : "NoEnemy"
         };
         failure = string.Format(PotionNames.Text(actor, "Aim." + reason), range);
         return default;
     }
 
     /// <summary>抚兽先找野兽。治疗可直接指定伤员，否则先救治生命比例最低者。</summary>
-    /// <param name="key">当前魔药技能。</param>
+    /// <param name="art">当前魔药技能。</param>
     /// <param name="other">已经通过条件检查的人物。</param>
     /// <param name="cursor">鼠标位置。</param>
-    private static (int Group, float Score, long Id) Priority(string key, Actor other, Vector2 cursor)
+    private static (int Group, float Score, long Id) Priority(PotionArt art, Actor other, Vector2 cursor)
     {
         float distance = (other.current_position - cursor).sqrMagnitude;
-        if (PotionArts.Find(key).Aim == PotionAim.Tame) return (other.isAnimal() ? 0 : 1, distance, other.id);
-        if (!Friendly(key) || PotionArts.Find(key).Aim == PotionAim.Rescue || distance <= 1f) return (0, distance, other.id);
+        if (art.Aim == PotionAim.Tame) return (other.isAnimal() ? 0 : 1, distance, other.id);
+        if (!art.Friendly || art.Aim == PotionAim.Rescue || distance <= 1f) return (0, distance, other.id);
         return (1, (float)other.getHealth() / Mathf.Max(1, other.getMaxHealth()), other.id);
     }
 

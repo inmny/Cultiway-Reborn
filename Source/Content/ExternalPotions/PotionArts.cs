@@ -17,10 +17,20 @@ namespace Cultiway.Content.ExternalPotions;
 internal enum PotionAim { Enemy, Adult, Animal, Tame, Patient, Urgent, Rescue, Crop }
 
 /// <summary>只存使用条件和已经编译的术式，不持有人物、身份资料或地图。</summary>
-internal sealed class PotionArt(string Key, BoundSpell Spell, PotionAim Aim, float Range,
+internal sealed class PotionArt(int code, string Key, BoundSpell Spell, PotionAim Aim, float Range,
     PotionEffects.Area Area, bool Spatial, string Absent, Func<Actor, Actor, bool> Requires,
     Func<Actor, string> Check)
 {
+    /// <summary>实物、授予和冷却共用原件编号，路径和阶位仅在登记时拆分。</summary>
+    internal readonly int Code = code;
+    /// <summary>本术来自哪条途径，吞噬者可以身兼多途径。</summary>
+    internal readonly Pathway Origin = (Pathway)(code / 10);
+    /// <summary>施放所需的序列。</summary>
+    internal readonly int Rank = code % 10;
+
+    /// <summary>居民沿用原阶位冷却，吞噬者分途径独立冷却。</summary>
+    internal int Slot(Drinker owner) => owner.Wild ? Code : Rank;
+
     /// <summary>原版快捷栏和存档使用的名称。</summary>
     internal readonly string Key = Key;
     /// <summary>实际执行的配方。</summary>
@@ -50,6 +60,12 @@ internal static partial class PotionArts
     /// <summary>按原有快捷栏编号取术式。</summary>
     private static readonly Dictionary<string, PotionArt> arts = new(StringComparer.Ordinal);
 
+    /// <summary>同一批术式按原件编号反查。登记完毕后只读。</summary>
+    private static readonly PotionArt[] byCode = new PotionArt[Enum.GetValues(typeof(Pathway)).Length * 10];
+
+    /// <summary>从已经核验的物品或已学特性取术式，避免逐人拼写快捷栏名称。</summary>
+    internal static PotionArt FromCode(int code) => byCode[code];
+
     /// <summary>无效的旧指令不获得候选。</summary>
     /// <param name="key">途径与序列组成的原编号。</param>
     internal static PotionArt Find(string key) => key != null && arts.TryGetValue(key, out var art) ? art : null;
@@ -59,6 +75,11 @@ internal static partial class PotionArts
         PotionAim aim = PotionAim.Enemy, float reach = 6, PotionEffects.Area area = default, bool local = false,
         string absent = null, Func<Actor, Actor, bool> requires = null, Func<Actor, string> check = null)
     {
+        int rank = key[key.Length - 1] - '0';
+        if ((uint)rank > 9 || !Enum.TryParse(key.Substring(0, key.Length - 1), out Pathway origin) ||
+            !Enum.IsDefined(typeof(Pathway), origin) || key != origin.ToString() + rank)
+            throw new InvalidOperationException(key);
+        int code = PotionLedger.Key(origin, rank);
         var contact = aim == PotionAim.Crop ? K.ObjectContact : K.Actor;
         var basis = ExternalSpellFollow.FromResults(contact, SkillCastResources.Spirituality?.id);
         basis.Material = material;
@@ -67,7 +88,9 @@ internal static partial class PotionArts
         basis.Effects = ink.Responses(results, area.Radius);
         var spell = new BoundSpell("v4.potion." + key.ToLowerInvariant(), basis, words, [perfected]);
         SpellV4Catalog.Bind(spell);
-        arts.Add(key, new PotionArt(key, spell, aim, reach, area, local, absent, requires, check));
+        var art = new PotionArt(code, key, spell, aim, reach, area, local, absent, requires, check);
+        arts.Add(key, art);
+        byCode[code] = art;
     }
 
     /// <summary>同一击先算投入和增幅，再按本场真实扣血接出其他词条。</summary>

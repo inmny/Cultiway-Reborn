@@ -31,9 +31,11 @@ internal static partial class PotionEffects
     /// <summary>先按真实半径、夹角和阵营取候选，再按距离与编号打破平局。</summary>
     internal static Actor[] Contacts(Actor actor, Actor other, string key)
     {
-        var area = Pattern(key);
+        var art = PotionArts.Find(key);
+        if (art == null) return Array.Empty<Actor>();
+        var area = art.Area;
         var center = other.current_position;
-        bool allies = PotionAbilities.Friendly(key);
+        bool allies = art.Friendly;
         return CombatTargeting.CandidateChunks(center, area.Radius)
             .Where(t => t != other && PotionWorld.Present(t) &&
                 Covers(area, actor.current_position, center, t.current_position) &&

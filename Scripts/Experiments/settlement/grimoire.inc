@@ -6,6 +6,7 @@ var relation=AccessTools.Field(typeof(Cultiway.Core.Skills.Effects.SkillTargetRe
 var old=relation.GetValue(null);
 var enemies=new HashSet<long>();
 var report=new List<object>();var failures=new List<string>();
+int immune=0;
 var batch=AccessTools.Field(Part("Visuals.PixelFx.PixelWorldCast"),"Main").GetValue(null);
 var active=Read(batch,"Active") as IList;
 var ink=Read(batch,"Ink");
@@ -53,8 +54,23 @@ try{
                 if((bool)Read(art,"Spatial"))spatial++;
                 bool friend=(bool)Read(art,"Friendly");
                 var site=map.GetTile(center.x+(key=="Miracle7"?4:2),center.y);
+                // 先给只在命中时生效的猫步安排一只受保护的狼，不得交割或启动冷却。
+                if(key=="Beast7"){
+                    var ward=map.units.createNewUnit("wolf",site,pAdultAge:true,pSpawnWithItems:false);
+                    map.units.checkContainer();Place(ward,site);Reset(ward);ward.addStatusEffect("invincible",4);
+                    enemies.Add(ward.id);
+                    var probe=new ActiveAbilityTarget(ward,ward.current_position);
+                    var beforeBlock=payments;var startHp=ward.getHealth();var startSpirit=Read(p,"Spirit");
+                    Check(ActiveAbilityService.CanUse(ext,handle,probe)&&!ActiveAbilityService.TryUse(ext,handle,probe,ActiveAbilityUseOrigin.Autonomous)&&
+                        payments==beforeBlock&&ward.getHealth()==startHp&&Equals(Read(p,"Spirit"),startSpirit)&&((IDictionary)Read(p,"Ready")).Count==0,
+                        "免疫命中仍有交割");
+                    immune++;
+                    enemies.Remove(ward.id);ward.finishStatusEffect("invincible");ward.die(true,AttackType.None,false,false);
+                }
                 var target=map.units.createNewUnit(friend||key=="Miracle8"?"human":"wolf",site,pAdultAge:true,pSpawnWithItems:false);
                 map.units.checkContainer();Place(target,site);Reset(target);
+                // 确认效果的试场把随机出生者设为与施术者同战力，隔离高阶免伤掷骰。
+                target.GetExtend().SetPowerLevel(ext.GetPowerLevel());
                 if(!friend)enemies.Add(target.id);
                 else target.data.health=Math.Max(1,target.getMaxHealth()/4);
                 if(key=="Miracle7")target.setAttackTarget(owners.First(o=>o!=a));
@@ -78,6 +94,7 @@ try{
                 var cast=active.Cast<object>().Last(x=>(string)Read(x,"Definition")==id);
                 var facts=((IEnumerable)Read(cast,"Facts")).Cast<object>().Select(f=>(string)Read(f,"Phase")).ToArray();
                 Check(facts.Length>1&&((IList)Read(Read(cast,"Visuals"),"echoes")).Count>0,"未交回结果与画稿");
+                if(key=="Beast7")Check(facts.Any(x=>x.Contains("Damage"))&&target.getHealth()<hp,"猫步未实际命中");
                 if(key=="Beast9")Check(target.inventory.getResource("meat")==0&&facts.Any(x=>x.Contains("ResourceDrained")),"没有真实取物");
                 if(key=="Life7")Check(facts.Any(x=>x.Contains("StatusCleared"))&&facts.Any(x=>x.Contains("Healed")),"净疫未奏效");
                 if(key=="Demon3")Check(target.getStatusesDict()["shield"].is_finished&&target.hasStatus("cursed")&&!target.getStatusesDict()["cursed"].is_finished&&facts.Any(x=>x.Contains("StatusCleared")),"破盾未附咒");
@@ -101,5 +118,5 @@ try{
     int compared=Number(ink,"Compared")-start;
     int remaining=active.Cast<object>().Count(x=>((string)Read(x,"Definition"))?.StartsWith("v4.potion.")==true);
     Check(compared>60&&peak>0&&!(bool)Read(ink,"Mismatch")&&remaining==0,$"画稿 {compared}/{peak}/{remaining}");
-    Validate();return new{count=report.Count,payments,spatial,compared,peak,remaining,report};
+    Validate();return new{count=report.Count,immune,payments,spatial,compared,peak,remaining,report};
 }finally{verify.SetValue(ink,false);relation.SetValue(null,old);SkillCastPayment.Committed-=Paid;}

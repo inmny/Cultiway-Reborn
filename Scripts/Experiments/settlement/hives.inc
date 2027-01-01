@@ -80,4 +80,13 @@ city=map.cities.get(town);
 var recovered=map.buildings.get(house);
 Check(recovered?.component_beehive?.honey==0 && recovered.hasResidents()&&!recovered.hasResourcesToCollect()&&city.getResourcesAmount("honey")==1&&
     Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count==0,"养蜂存读不一致");
-return new{town,here,carried,wood,onBuilt,half=4,ripe=10,progress=recovered.component_beehive.honey,stock=city.getResourcesAmount("honey"),resident=recovered.hasResidents()};
+// 模拟最后一名使用者离开后的短窗口。语言对象仍在，资料已被回收，补蜂时必须先清除引用。
+var previous=city.language;
+var retired=(Language)Activator.CreateInstance(typeof(Language),true);
+try{
+    Check(retired.data==null&&recovered.current_tile.zone_city==city,"试场语言或蜂巢位置不符");
+    city.language=retired;
+    var swarm=map.subspecies.newSpecies(AssetManager.actor_library.get("bee"),recovered.current_tile);
+    Check(swarm?.data!=null&&city.language==null,"亚种命名保留失效语言");
+}finally{city.language=previous;}
+return new{town,here,carried,wood,onBuilt,half=4,ripe=10,progress=recovered.component_beehive.honey,stock=city.getResourcesAmount("honey"),resident=recovered.hasResidents(),expiredLanguageCleared=true};

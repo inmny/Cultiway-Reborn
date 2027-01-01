@@ -94,7 +94,7 @@ internal static class PotionActing
         if (t.city != a.city || !t.asset.civ || SkillTargetRelationResolver.IsHostile(a, t)) return false;
         if (role == DigestionSource.Show) return t.hasEmotions() && t.getHappiness() < t.getMaxHappiness();
         if (role == DigestionSource.Antidote) return t.hasStatus("poisoned");
-        return PotionEffects.Valid(a, p.Path.ToString() + p.Rank, new ActiveAbilityTarget(t, t.GetSimPos()));
+        return PotionEffects.Valid(a, PotionArts.FromCode(PotionLedger.Key(p.Path, p.Rank)).Key, new ActiveAbilityTarget(t, t.GetSimPos()));
     }
 
     /// <summary>保留两份草药，避免药剂师耗尽城内储备。</summary>
