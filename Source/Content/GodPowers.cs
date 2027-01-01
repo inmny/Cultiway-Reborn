@@ -52,6 +52,7 @@ public partial class GodPowers : ExtendLibrary<GodPower, GodPowers>
         SetupCommonCreaturePlacePower();
         SetupCommonBuildingPlacePower();
         SetupCommonDropPlacePower();
+        SetupMineralPowers();
         SetupBiomePowers();
         SetupRailwayPowers();
         SetupTerritoryPowers();
@@ -118,6 +119,34 @@ public partial class GodPowers : ExtendLibrary<GodPower, GodPowers>
                         power_id, PowerButtonCreator.CreateGodPowerButton(power_id, icon));
                 }
             }
+    }
+
+    /// <summary>笔刷使用独立落物，沿用原版落点检查。自然生成、灾害和其他来源仍用原有资源。</summary>
+    private void SetupMineralPowers()
+    {
+        foreach (string id in new[] { "stone", "metals", "silver", "gold", "mythril", "adamantine" })
+            Bind(AssetManager.powers.get(id), id, false);
+
+        var power = Clone("Cultiway.SpiritOre", "metals");
+        power.name = "cultiway_spirit_ore";
+        Bind(power, "metals", true);
+        var icon = SpriteTextureLoader.getSprite("cultiway/icons/item_shapes/crystal/雷纹紫晶");
+        Cultiway.UI.Manager.AddButton(TabButtonType.DROP, PowerTabSections.DropMain, 90, power.id,
+            PowerButtonCreator.CreateGodPowerButton(power.id, icon));
+
+        static void Bind(GodPower power, string source, bool spirit)
+        {
+            var drop = AssetManager.drops.clone("Cultiway.Brush." + power.id, source);
+            var land = drop.action_landed;
+            drop.action_landed = (tile, _) =>
+            {
+                var previous = tile.building;
+                land(tile, source);
+                Crafting.MineralDeposits.MarkPlacement(tile, previous, spirit);
+            };
+            power.drop_id = drop.id;
+            power.cached_drop_asset = drop;
+        }
     }
 
     private void SetupCommonDropPlacePower()

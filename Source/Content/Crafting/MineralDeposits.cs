@@ -15,6 +15,28 @@ namespace Cultiway.Content.Crafting;
 /// <summary>按矿带记剩余开采次数。矿体由原版生成和移除，每次实际开采最多交付一件伴生料。</summary>
 internal static class MineralDeposits
 {
+    // 零表示旧档待生成。手撒原矿使用单独的无效构造码，读档时也不补生成。
+    private const int NativeOnly = -1;
+    private const string Placed = "cultiway.placed_deposit";
+
+    /// <summary>只标记本次落地新增的矿体，落在已有矿石上不能改变其来源。</summary>
+    internal static void MarkPlacement(WorldTile tile, Building previous, bool spirit)
+    {
+        var rock = tile?.building;
+        if (rock == null || rock == previous || rock.asset.building_type != BuildingType.Building_Mineral) return;
+        if (spirit) rock.data.set(Placed, true);
+        else rock.data.set(NaturalForm.Key, NativeOnly);
+    }
+
+    /// <summary>手撒灵矿和陨石各自携带一份伴生料，不消耗天然矿带储量。</summary>
+    internal static bool Independent(Building rock)
+    {
+        rock.data.get(Placed, out bool placed, false);
+        if (placed) return true;
+        rock.data.get("cultiway.meteor", out bool meteor, false);
+        return meteor;
+    }
+
     /// <summary>每块矿带单独计数，地图切换时释放。</summary>
     internal static readonly Dictionary<int, int> Mined = new();
 
@@ -41,7 +63,9 @@ internal static class MineralDeposits
     /// <summary>露头生成时决定主成分、晶形与局部矿相。读档时只补缺失的旧矿体。</summary>
     internal static void FormDeposit(Building rock)
     {
-        if (rock?.asset?.building_type != BuildingType.Building_Mineral || rock.current_tile == null || Read(rock).Valid) return;
+        if (rock?.asset?.building_type != BuildingType.Building_Mineral || rock.current_tile == null) return;
+        var saved = Read(rock);
+        if (saved.Valid || saved.Code == NativeOnly) return;
         var tile = rock.current_tile;
         var belt = new System.Random(NaturalForm.Seed((tile.x + tile.y / 2) / 18, 179));
         var local = new System.Random(NaturalForm.Seed(rock.id, tile.tile_id));
@@ -70,13 +94,13 @@ internal static class MineralDeposits
     }
 
     /// <summary>原版确认移除后只交付采前已存在的露头。储量不参与构造抽取。</summary>
-    internal static void Extract(Actor miner, WorldTile tile, long id, bool meteor, NaturalForm form)
+    internal static void Extract(Actor miner, WorldTile tile, long id, bool independent, NaturalForm form)
     {
-        if (!form.Valid || miner == null || miner.isRekt() || !miner.isAlive() || !meteor && !Available(tile)) return;
+        if (!form.Valid || miner == null || miner.isRekt() || !miner.isAlive() || !independent && !Available(tile)) return;
         int belt = Belt(tile);
         Mined.TryGetValue(belt, out int used);
         Give(miner, form, $"{MapBox.current_world_seed_id}/{belt}/{id}/{used}");
-        if (!meteor) Mined[belt] = used + 1;
+        if (!independent) Mined[belt] = used + 1;
     }
 
     /// <summary>遗迹保留空间晶格，外部晶面和包裹物由实际来源决定。</summary>

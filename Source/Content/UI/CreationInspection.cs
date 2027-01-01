@@ -167,7 +167,7 @@ internal sealed partial class CreationInspection : IDisposable
             return new WorkerView(device).Icon(phase, 16 / height);
         }
         var form = PlantHarvest.Form(actor);
-        if (form.Valid) return NaturalPictures.Plant(actor, form, basis);
+        if (form.Valid) return NaturalPictures.Plant(actor, form);
         var species = PlantHarvest.Kind(actor);
         if (species == null) return null;
         int row = Array.IndexOf(PlantHarvest.Types, species);
