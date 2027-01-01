@@ -38,11 +38,12 @@ internal sealed class SkillModifierTooltipModel
             values.Add("Cultiway.Wanfa.UI.Tooltip.Modifier.NoParameters".Localize());
         }
 
+        var rarity = $"Cultiway.SkillModifier.Rarity.{modifier.Rarity}".Localize();
         return new SkillModifierTooltipModel
         {
             Title = modifier.id.Localize(),
-            Description = $"{modifier.EditorCategoryKey.Localize()} · " +
-                          $"Cultiway.SkillModifier.Rarity.{modifier.Rarity}".Localize(),
+            Description = string.IsNullOrWhiteSpace(modifier.EditorCategoryKey)
+                ? rarity : $"{modifier.EditorCategoryKey.Localize()} · {rarity}",
             Detail = string.Join("\n", values),
             IconPath = modifier.EditorIconPath,
             OutlineColor = GetRarityColor(modifier.Rarity)

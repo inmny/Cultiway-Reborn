@@ -138,6 +138,8 @@ Cultiway.CoreFormationEffect.water.Description,首次触发施加3秒减速；�
 Cultiway.CoreFormationEffect.fire.Name,焚烬爆燃
 Cultiway.CoreFormationEffect.fire.Description,首次触发施加4秒灼烧，总伤害为本次伤害20%×倍率；再次触发会移除灼烧并在2.5格内引爆35%×倍率伤害。
 Cultiway.CoreFormationEffect.earth.Name,厚土结界
+Cultiway.CoreFormation.Skill.EarthWard,厚土结界
+Cultiway.CoreFormation.Skill.EarthWardImpact,厚土结界·抵御
 Cultiway.CoreFormationEffect.earth.Description,造成伤害时积累本次伤害25%×倍率的护盾，最多为最大生命18%；护盾在最终伤害的护盾层逐点吸收伤害。
 Cultiway.CoreFormationEffect.yin.Name,玄阴汲灵
 Cultiway.CoreFormationEffect.yin.Description,命中时汲取目标8×倍率灵气；无灵气可取时改为施加4秒衰弱并追加25%×倍率阴行反应伤害。
