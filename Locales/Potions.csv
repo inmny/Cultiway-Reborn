@@ -1,0 +1,442 @@
+key,cz
+Cultiway.Potion.Title,外物魔药
+Cultiway.UI.PotionSocieties Title,非凡组织
+Cultiway.Potion.Directory,非凡组织
+Cultiway.Potion.Directory Description,查找密会与教会，查看成员、余货和教会公仓。
+Cultiway.Potion.StrengthMeter,灵性强度 {0}/100
+Cultiway.Potion.Threshold,入门需要 {0}
+Cultiway.Potion.ChoosePath,选择途径
+Cultiway.Potion.ChooseItem,随身物资 · {0}
+Cultiway.Potion.PickDeposit,选定物资后再点「交给本城」
+Cultiway.Potion.Kept,（留存）
+Cultiway.Potion.DigestMeter,消化 {0}%
+Cultiway.Potion.SpiritMeter,灵性 {0}/{1}
+Cultiway.Potion.RiteMeter,仪式 {0}/{1}
+Cultiway.Potion.RiskMeter,失控率 {0:0.##}%
+Cultiway.Potion.Airborne,可飞行
+Cultiway.Potion.NextDose,下一阶 · 序列 {0} {1}
+Cultiway.Potion.OnHand,随身 #
+Cultiway.Potion.CostSpirit,消耗 {0} 灵性
+Cultiway.Potion.AllKinds,全部
+Cultiway.Potion.FindSociety,搜索组织或成员
+Cultiway.Potion.FindDetails,筛选名字、途径或物品
+Cultiway.Potion.PrevPage,上一页
+Cultiway.Potion.NextPage,下一页
+Cultiway.Potion.NoSocieties,暂无此类组织
+Cultiway.Potion.NoResults,没有匹配的记录
+Cultiway.Potion.FoundHint,序列 2 起可创立密会，真神可创建教会。
+Cultiway.Potion.Origin,{0} 年创立 · {1}
+Cultiway.Potion.VaultTotals, · 锚点 {0} · 公仓 {1} 件
+Cultiway.Potion.SpareGoods,可交换物资
+Cultiway.Potion.EmptyGoods,成员暂无可交换的余货
+Cultiway.Potion.EmptyVault,公仓暂无物资
+Cultiway.Potion.Title.Demigod,半神
+Cultiway.Potion.Title.Angel,天使
+Cultiway.Potion.Title.AngelKing,天使之王
+Cultiway.Potion.Title.God,真神
+Cultiway.Potion.Title.Pillar,支柱
+Cultiway.Potion.Promotion,{0} · 序列 {1} {2} · {3}
+Cultiway.WorldLog.PotionPromotion,$actor$ 晋升为 $value$
+Cultiway.WorldLog.PotionRebirth,生命真神 $actor$ 借血脉后代 $value$ 的身体复活
+Cultiway.Potion.Life,生命途径
+Cultiway.Potion.Beast,野兽途径
+Cultiway.Potion.Calamity,灾祸途径
+Cultiway.Potion.Demon,恶魔途径
+Cultiway.Potion.Chaos,混沌途径
+Cultiway.Potion.Miracle,奇迹途径
+Cultiway.Potion.Choose,点击切换
+Cultiway.Potion.Fixed,已锁定
+Cultiway.Potion.Grant,赐予序列 {0} · {1}
+Cultiway.Potion.Start,服药后锁定途径，不能兼修其他体系。
+Cultiway.Potion.State,序列 {0}  {1}    消化 {2}%    灵性 {3}/{4}
+Cultiway.Potion.Stock,主材 · {0}特性  本城 {1}/1
+Cultiway.Potion.Supply,{0} {1}/{2}
+Cultiway.Potion.Water,水源可用
+Cultiway.Potion.Dry,缺水井或邻水地
+Cultiway.Potion.NoCity,先加入城镇才可使用本城主材。
+Cultiway.Potion.Life.Source,采粮、草药或蜂蜜，猎杀德鲁伊、仙子
+Cultiway.Potion.Beast.Source,采浆果、香蕉，猎杀龙或僵尸龙
+Cultiway.Potion.Calamity.Source,采辣椒、雪黄瓜，猎杀冷冻人、火元素
+Cultiway.Potion.Demon.Source,采邪恶甜菜、沙漠浆果，猎杀恶魔、邪法师
+Cultiway.Potion.Chaos.Source,采蘑菇、石料，猎杀骷髅、肿瘤怪、蘑菇怪
+Cultiway.Potion.Miracle.Source,采椰子、柠檬，猎杀白法师、幽灵
+Cultiway.Potion.Limit,序列一消化后举行成神仪式
+Cultiway.Potion.Available,赐药优先用随身主材，免辅料和取水。
+Cultiway.Potion.Brew,调制留存
+Cultiway.Potion.Deposit,交给本城
+Cultiway.Potion.Drink,服用序列 {0} · {1}
+Cultiway.Potion.Held,随身成药 #
+Cultiway.Potion.Shelf,城仓成药 #
+Cultiway.Potion.Pack,可交仓 · {0}{1} #{2}
+Cultiway.Potion.Material,特性
+Cultiway.Potion.Bottle,魔药
+Cultiway.Potion.DrinkHint,直接服用现有药瓶，不再扣材料。
+Task.Unit.Cultiway.PotionSearch,寻找非凡材料
+Task.Unit.Cultiway.PotionHeist,鼠形潜入敌村
+Task.Unit.Cultiway.PotionRivalry,争夺序列一特性
+Task.Unit.Cultiway.PotionRitualHunt,追踪成神仪式目标
+Task.Unit.Cultiway.PotionRaid,突袭城仓夺取原件
+Cultiway.Potion.Absent,需要成年、清醒并在场的居民。
+Cultiway.Potion.Conflict,已有其他修行体系或途径，无法服用。
+Cultiway.Potion.Wrong,只能逐阶晋升。
+Cultiway.Potion.Learning,消化满后晋升，点「扮演」查看进度。
+Cultiway.Potion.Empty,本城缺主材，也可探索遗迹或通过商路取得。
+Cultiway.Potion.Life9.Name,耕种者
+Cultiway.Potion.Life9,催生
+Cultiway.Potion.Life9.Help,附身时批量催生周围未成熟作物，每株限一次。播种收获也可扮演
+Cultiway.Potion.Aim.NoCity,尚未加入城市，无法催生本城作物
+Cultiway.Potion.Aim.NoCrop,{0} 格内没有已播种的作物
+Cultiway.Potion.Aim.OtherCity,{0} 格内的作物不属于本城
+Cultiway.Potion.Aim.NoSeedling,{0} 格内没有可催生的幼苗，已成熟或已催生的作物无法重复使用
+Cultiway.Potion.Aim.NoBeast,{0} 格内没有可安抚的野兽或可召狼攻击的敌人
+Cultiway.Potion.Aim.GuardBusy,已有护卫，{0} 格内没有可安抚的野兽
+Cultiway.Potion.Aim.HasGuard,已有护卫，需等它离场再召唤
+Cultiway.Potion.Aim.FullHealth,生命已满，无法暴食
+Cultiway.Potion.Aim.Invincible,无敌效果仍在生效
+Cultiway.Potion.Aim.Hidden,当前仍处于隐匿状态
+Cultiway.Potion.Aim.NoHostileBeast,{0} 格内没有可安抚的敌对野兽
+Cultiway.Potion.Aim.NoPatient,{0} 格内没有受伤的友方
+Cultiway.Potion.Aim.NoEmergency,{0} 格内没有中毒、着火或生命低于一半的友方
+Cultiway.Potion.Aim.NoRescue,需脱离战斗，救援 3 至 {0} 格内正在交战的重伤友方
+Cultiway.Potion.Aim.NoPoisonTarget,{0} 格内没有尚未中毒的敌人
+Cultiway.Potion.Aim.NoStunTarget,{0} 格内没有可眩晕的敌人
+Cultiway.Potion.Aim.NoAgeTarget,需达到窃寿年龄，且 {0} 格内有可窃寿的成年敌人
+Cultiway.Potion.Aim.NoEnemy,{0} 格内没有可攻击的敌人
+Cultiway.Potion.Aim.Grown,已催生 {0} 株作物
+Cultiway.Potion.Aim.Cast,已施放{0}
+Cultiway.Potion.Life8.Name,药剂师
+Cultiway.Potion.Life8,草药敷治
+Cultiway.Potion.Life8.Help,治疗受伤的友方
+Cultiway.Potion.Life7.Name,疫医
+Cultiway.Potion.Life7,净疫
+Cultiway.Potion.Life7.Help,解毒、灭火或救治重伤者
+Cultiway.Potion.Beast9.Name,偷盗者
+Cultiway.Potion.Beast9,鼠袭
+Cultiway.Potion.Beast9.Help,鼠形近袭夺取一枚钱币或食物，得手隐匿
+Cultiway.Potion.Beast8.Name,绝命毒师
+Cultiway.Potion.Beast8,蛇毒
+Cultiway.Potion.Beast8.Help,蛇形施毒，使未中毒的敌人中毒
+Cultiway.Potion.Beast7.Name,舞者
+Cultiway.Potion.Beast7,猫步
+Cultiway.Potion.Beast7.Help,猫形闪避，近击中毒者伤害翻倍
+Cultiway.Potion.Calamity9.Name,纵火者
+Cultiway.Potion.Calamity9,引燃
+Cultiway.Potion.Calamity9.Help,攻击并点燃敌人
+Cultiway.Potion.Calamity8.Name,寻风者
+Cultiway.Potion.Calamity8,助燃
+Cultiway.Potion.Calamity8.Help,解锁飞行，减速并把火势吹向附近敌人
+Cultiway.Potion.Calamity7.Name,冻尸
+Cultiway.Potion.Calamity7,霜封
+Cultiway.Potion.Calamity7.Help,攻击并冻结敌人
+Cultiway.Potion.Demon9.Name,黑夜恶魔
+Cultiway.Potion.Demon9,夜咒
+Cultiway.Potion.Demon9.Help,命中后诅咒敌人
+Cultiway.Potion.Demon8.Name,天空恶魔
+Cultiway.Potion.Demon8,俯冲
+Cultiway.Potion.Demon8.Help,解锁飞行，腾空突袭对受诅咒者伤害翻倍
+Cultiway.Potion.Demon7.Name,魅惑恶魔
+Cultiway.Potion.Demon7,惑心
+Cultiway.Potion.Demon7.Help,短暂打断敌人行动
+Cultiway.Potion.Chaos9.Name,戏法师
+Cultiway.Potion.Chaos9,爆响
+Cultiway.Potion.Chaos9.Help,轰击目标和附近两名敌人
+Cultiway.Potion.Chaos8.Name,枪械大师
+Cultiway.Potion.Chaos8,霰射
+Cultiway.Potion.Chaos8.Help,攻击目标和附近四名敌人
+Cultiway.Potion.Chaos7.Name,食尸鬼
+Cultiway.Potion.Chaos7,噬肉
+Cultiway.Potion.Chaos7.Help,近击并回复实际伤害的一半
+Cultiway.Potion.Miracle9.Name,兽语者
+Cultiway.Potion.Miracle9,安抚
+Cultiway.Potion.Miracle9.Help,使敌对野兽短暂停手
+Cultiway.Potion.Miracle8.Name,窃寿者
+Cultiway.Potion.Miracle8,窃年
+Cultiway.Potion.Miracle8.Help,转移一年年龄给成年敌人
+Cultiway.Potion.Miracle7.Name,魔术师
+Cultiway.Potion.Miracle7,大变活人
+Cultiway.Potion.Miracle7.Help,脱战时拉回三至六格内重伤交战友军
+Cultiway.SkillCastResource.Spirituality,灵性
+Cultiway.Potion.Life6.Name,驯兽师
+Cultiway.Potion.Life6,抚兽
+Cultiway.Potion.Life6.Help,安抚野兽或呼来护卫狼
+Cultiway.Potion.Life5.Name,屠夫
+Cultiway.Potion.Life5,宰割
+Cultiway.Potion.Life5.Help,斩杀野兽获取肉食，重伤目标伤害翻倍
+Cultiway.Potion.Life4.Name,血族
+Cultiway.Potion.Life4,汲血
+Cultiway.Potion.Life4.Help,近战汲取等量生命
+Cultiway.Potion.Life3.Name,树人
+Cultiway.Potion.Life3,生根
+Cultiway.Potion.Life3.Help,扎根减速并救治周围友军
+Cultiway.Potion.Life2.Name,战争古树
+Cultiway.Potion.Life2,根墙
+Cultiway.Potion.Life2.Help,击退并减速进犯的敌人
+Cultiway.Potion.Life1.Name,生命之树
+Cultiway.Potion.Life1,荫护
+Cultiway.Potion.Life1.Help,治疗伤员并庇护身边友军
+Cultiway.Potion.Life0.Name,万物母神
+Cultiway.Potion.Life0,生命权杖
+Cultiway.Potion.Life0.Help,大范围治愈、净毒与护盾
+Cultiway.Potion.Beast6.Name,小丑
+Cultiway.Potion.Beast6,猴戏
+Cultiway.Potion.Beast6.Help,猴形诱敌并闪避
+Cultiway.Potion.Beast5.Name,狼人
+Cultiway.Potion.Beast5,围猎
+Cultiway.Potion.Beast5.Help,狼形借附近同伴强化扑杀
+Cultiway.Potion.Beast4.Name,沼泽女巫
+Cultiway.Potion.Beast4,潜伏
+Cultiway.Potion.Beast4.Help,鳄形伏击后隐匿，邻水效果翻倍
+Cultiway.Potion.Beast3.Name,狂战士
+Cultiway.Potion.Beast3,熊怒
+Cultiway.Potion.Beast3.Help,熊形受伤越重反击越强
+Cultiway.Potion.Beast2.Name,大力士
+Cultiway.Potion.Beast2,犀冲
+Cultiway.Potion.Beast2.Help,冲散敌阵并击晕
+Cultiway.Potion.Beast1.Name,龙裔
+Cultiway.Potion.Beast1,龙息
+Cultiway.Potion.Beast1.Help,腾跃并喷吐龙焰
+Cultiway.Potion.Beast0.Name,荒野兽王
+Cultiway.Potion.Beast0,荒兽王冠
+Cultiway.Potion.Beast0.Help,唤熊护卫，震退兽群周围敌人
+Cultiway.Potion.Calamity6.Name,研究者
+Cultiway.Potion.Calamity6,落雷
+Cultiway.Potion.Calamity6.Help,雷击并眩晕小片敌人
+Cultiway.Potion.Calamity5.Name,腐化者
+Cultiway.Potion.Calamity5,酸雨
+Cultiway.Potion.Calamity5.Help,使范围内敌人中毒
+Cultiway.Potion.Calamity4.Name,地师
+Cultiway.Potion.Calamity4,地震
+Cultiway.Potion.Calamity4.Help,震晕并抛开敌军
+Cultiway.Potion.Calamity3.Name,观星者
+Cultiway.Potion.Calamity3,星陨
+Cultiway.Potion.Calamity3.Help,陨石轰击并击退
+Cultiway.Potion.Calamity2.Name,末日祭祀
+Cultiway.Potion.Calamity2,火山
+Cultiway.Potion.Calamity2.Help,喷发灼烧并震开敌军
+Cultiway.Potion.Calamity1.Name,鸦人
+Cultiway.Potion.Calamity1,瘟疫
+Cultiway.Potion.Calamity1.Help,散播瘟疫和毒雾
+Cultiway.Potion.Calamity0.Name,灾祸之主
+Cultiway.Potion.Calamity0,灾祸之城
+Cultiway.Potion.Calamity0.Help,召来雷暴、冲击和烈火
+Cultiway.Potion.Demon6.Name,暴食恶魔
+Cultiway.Potion.Demon6,吞食
+Cultiway.Potion.Demon6.Help,负伤时吞食食物或掠夺生命
+Cultiway.Potion.Demon5.Name,嗜血恶魔
+Cultiway.Potion.Demon5,血宴
+Cultiway.Potion.Demon5.Help,连续汲血，狂怒时伤害翻倍
+Cultiway.Potion.Demon4.Name,疫病恶魔
+Cultiway.Potion.Demon4,疫气
+Cultiway.Potion.Demon4.Help,毒雾伤害周围敌人
+Cultiway.Potion.Demon3.Name,腐败恶魔
+Cultiway.Potion.Demon3,蚀甲
+Cultiway.Potion.Demon3.Help,腐蚀护盾并攻击
+Cultiway.Potion.Demon2.Name,冰霜恶魔
+Cultiway.Potion.Demon2,寒狱
+Cultiway.Potion.Demon2.Help,冰环冻结敌人
+Cultiway.Potion.Demon1.Name,火焰恶魔
+Cultiway.Potion.Demon1,炼狱
+Cultiway.Potion.Demon1.Help,火海点燃敌人
+Cultiway.Potion.Demon0.Name,恶魔君王
+Cultiway.Potion.Demon0,欲望之河
+Cultiway.Potion.Demon0.Help,召唤恶魔并夺取生命
+Cultiway.Potion.Chaos6.Name,不朽者
+Cultiway.Potion.Chaos6,骸骨
+Cultiway.Potion.Chaos6.Help,骷髅形态抵挡致命攻击
+Cultiway.Potion.Chaos5.Name,园丁
+Cultiway.Potion.Chaos5,瓜种
+Cultiway.Potion.Chaos5.Help,种出一名南瓜护卫
+Cultiway.Potion.Chaos4.Name,机械师
+Cultiway.Potion.Chaos4,机械核心
+Cultiway.Potion.Chaos4.Help,部署一名机械护卫
+Cultiway.Potion.Chaos3.Name,血肉术士
+Cultiway.Potion.Chaos3,增生
+Cultiway.Potion.Chaos3.Help,伤敌后生成护盾
+Cultiway.Potion.Chaos2.Name,邪眼法师
+Cultiway.Potion.Chaos2,凝视
+Cultiway.Potion.Chaos2.Help,使邻近敌人沉默
+Cultiway.Potion.Chaos1.Name,灰雾之主
+Cultiway.Potion.Chaos1,灰雾
+Cultiway.Potion.Chaos1.Help,隐身并使敌群减速
+Cultiway.Potion.Chaos0.Name,混沌主宰
+Cultiway.Potion.Chaos0,混沌之海
+Cultiway.Potion.Chaos0.Help,震退并沉默敌群
+Cultiway.Potion.Miracle6.Name,阴影行者
+Cultiway.Potion.Miracle6,藏影
+Cultiway.Potion.Miracle6.Help,遁入阴影，解除锁定
+Cultiway.Potion.Miracle5.Name,演员
+Cultiway.Potion.Miracle5,借面
+Cultiway.Potion.Miracle5.Help,借用目标外形与姓名
+Cultiway.Potion.Miracle4.Name,猎魔人
+Cultiway.Potion.Miracle4,狩魔
+Cultiway.Potion.Miracle4.Help,对血族与狼人造成三倍伤害
+Cultiway.Potion.Miracle3.Name,弑神者
+Cultiway.Potion.Miracle3,逆命
+Cultiway.Potion.Miracle3.Help,对超凡者造成三倍伤害
+Cultiway.Potion.Miracle2.Name,傀儡师
+Cultiway.Potion.Miracle2,牵线
+Cultiway.Potion.Miracle2.Help,操纵敌人转移目标，孤立时定身
+Cultiway.Potion.Miracle1.Name,时之蠕虫
+Cultiway.Potion.Miracle1,迟滞
+Cultiway.Potion.Miracle1.Help,加速自身并减慢周围敌人
+Cultiway.Potion.Miracle0.Name,奇迹之主
+Cultiway.Potion.Miracle0,奇迹之树
+Cultiway.Potion.Miracle0.Help,挽救伤员并给予短暂无敌
+Cultiway.Potion.Weak,灵性强度不足，达到70才能服用。
+Cultiway.Potion.Potential,灵性强度 {0}/100  ·  入门需要70
+Cultiway.Potion.Role,扮演 · {0}  {1}/3次  每次+{2}%
+Cultiway.Potion.Personal,个人
+Cultiway.Potion.Society,组织
+Cultiway.Potion.Church,教会
+Cultiway.Potion.Circle,密会
+Cultiway.Potion.JoinChurch,加入教会
+Cultiway.Potion.DisbandJoin,退出密会并入教
+Cultiway.Potion.Separate,退会并另建密会
+Cultiway.Potion.Roster,名册
+Cultiway.Potion.Role.Convener,主持人
+Cultiway.Potion.Role.Participant,成员
+Cultiway.Potion.Role.Deity,真神
+Cultiway.Potion.Role.Believer,信徒
+Cultiway.Potion.JoinCircle,加入密会
+Cultiway.Potion.FoundChurch,创建教会
+Cultiway.Potion.FoundCircle,创建密会
+Cultiway.Potion.Barter,以物易物
+Cultiway.Potion.Match,付出 {0}，换取 {1}
+Cultiway.Potion.NoMatch,暂无匹配的余货
+Cultiway.Potion.BlessChurch,赐予教会一份
+Cultiway.Potion.Redeem,兑换下一阶
+Cultiway.Potion.Vault,教会公仓
+Cultiway.Potion.Pressure,每30秒失控率 {0:0.##}% · {1}
+Cultiway.Potion.WildSociety,吞噬者不加入密会和教会。
+Cultiway.Potion.SocietyHint,尚未加入组织。\n序列 2 起可创建密会，成神可创建教会。\n非凡者可加入本国密会，居民可加入本国教会。\n每名信徒为真神提供 1 点锚。
+Cultiway.Potion.Members,{0} 人 · 已交易 {1} 次
+Cultiway.Potion.BarterHint,成员保管自己的物资，互换晋升所需。\n没有对方所需物资时，可用等值或更贵的余货。\n留存瓶、序列一和唯一性不自动交换。\n密会不阻止同途径序列一争夺。
+Cultiway.Potion.Anchors,锚点 {0} · 本人贡献 {1} · 公仓 {2} 件
+Cultiway.Potion.BlessHint,序列一赐予同途径且已消化的序列二
+Cultiway.Potion.RedeemHint,消化完成后按贡献兑换下一阶，神赐免费
+Cultiway.Potion.Offer,可领 {0} · 需 {1} 贡献
+Cultiway.Potion.Blessed,神赐
+Cultiway.Potion.CostPoints,{0} 贡献
+Cultiway.Potion.Skills,能力
+Cultiway.Potion.Atlas,世界总览
+Cultiway.Potion.Cycle,下一页
+Cultiway.Potion.Ascend,开启仪式
+Cultiway.Potion.Merge,融合神权
+Cultiway.Potion.Active,仪式进行中
+Cultiway.Potion.Pillar,支柱
+Cultiway.Potion.Free,未登神
+Cultiway.Potion.Needed,还需序列一 ×{0}  ·  神权 {1}/1
+Cultiway.Potion.Reserve,可传承余份 · 序列 {0}
+Cultiway.Potion.StockHigh,采集本途径材料、探索遗迹或回收遗物
+Cultiway.Potion.Life.Rite,仪式后新生后代（含各代子孙）
+Cultiway.Potion.LineCounts,在世后代 {0} · 可生育 {1} · 已婚 {2}
+Cultiway.Potion.LineBorn,第 {0} 年新增后代 {1} 人
+Cultiway.Potion.Beast.Rite,亲手击败蟹斯拉
+Cultiway.Potion.Calamity.Rite,亲手击杀亡国的最后居民
+Cultiway.Potion.Demon.Rite,亲手击杀不同序列一
+Cultiway.Potion.Chaos.Rite,亲手击杀其他仪式候选人
+Cultiway.Potion.Miracle.Rite,持不死之印存活满世界年
+Cultiway.Potion.Life.Pillar,万物之主
+Cultiway.Potion.Beast.Pillar,万物之主
+Cultiway.Potion.Chaos.Pillar,旧日主宰
+Cultiway.Potion.Demon.Pillar,旧日主宰
+Cultiway.Potion.Calamity.Pillar,诡秘之主
+Cultiway.Potion.Miracle.Pillar,诡秘之主
+Cultiway.Potion.One,序列一已现世
+Cultiway.Potion.Unseen,未显现
+Cultiway.Potion.Unbound,遗物
+Cultiway.Potion.Holding,持有
+Cultiway.Potion.Ritual,仪式
+Cultiway.Potion.WorldTitle,六途径  ·  序列一  ·  神权归属
+Cultiway.Potion.First,出生继承序列 {0}
+Cultiway.Potion.Missing,请先完成消化
+Cultiway.Potion.Remainder,余份
+Cultiway.Potion.Seal,不死之印
+Cultiway.Potion.Over,已完成
+Task.Unit.Cultiway.PotionActing,进行魔药扮演
+Cultiway.Potion.Acting,扮演
+Cultiway.Potion.ActFirst,服用首瓶魔药后，可在这里查看扮演方法。
+Cultiway.Potion.ActDivine,已成神，无需消化魔药。
+Cultiway.Potion.ActTitle,{0}  消化 {1}%  今日扮演 {2}/{3}
+Cultiway.Potion.ActSkill,有效施放「{0}」 +{1}%
+Cultiway.Potion.ActLast,最近 · {0} +{1}%
+Cultiway.Potion.ActUnknown,本阶暂无消化记录
+Cultiway.Potion.ActNatural,自然消化每 {0} 天 +{1}% · 不占次数
+Cultiway.Potion.Do.Farm,亲自播种、收获，或前往农田催生作物
+Cultiway.Potion.Do.Gardener,亲自播种或收获作物
+Cultiway.Potion.Do.Skill,前往附近需要救助的居民身边施法
+Cultiway.Potion.Do.Theft,潜入同岛可见敌村，实际偷到财物
+Cultiway.Potion.Do.Tea,先救伤员，或用一份富余草药制茶入仓
+Cultiway.Potion.Do.Show,街头表演，让附近居民心情好转
+Cultiway.Potion.Do.Fire,到本城火场旁，扑灭一处火焰
+Cultiway.Potion.Do.Feed,用随身浆果喂食附近饥饿的非敌对动物
+Cultiway.Potion.Do.Antidote,为同城中毒的居民解毒
+Cultiway.Potion.Do.Patrol,每三天可巡防一次本城边界，收益减半取整
+Cultiway.Potion.Gain.Natural,自然消化
+Cultiway.Potion.Gain.Skill,本阶技能
+Cultiway.Potion.Gain.Farm,亲自耕作
+Cultiway.Potion.Gain.Theft,潜入得手
+Cultiway.Potion.Gain.Show,街头表演
+Cultiway.Potion.Gain.Tea,调制药茶
+Cultiway.Potion.Gain.Fire,扑灭火情
+Cultiway.Potion.Gain.Feed,喂食野兽
+Cultiway.Potion.Gain.Antidote,解除毒性
+Cultiway.Potion.Gain.Patrol,完成巡防
+Cultiway.Potion.Act.Done,本阶已完全消化
+Cultiway.Potion.Act.Disabled,技能系统已关闭
+Cultiway.Potion.Act.Cap,今日扮演次数已满
+Cultiway.Potion.Act.Away,幼年或暂时无法在场行动
+Cultiway.Potion.Act.Hungry,饥饿，优先寻找食物
+Cultiway.Potion.Act.Busy,战斗、受控或休息中，暂停副业
+Cultiway.Potion.Act.Outside,回到本城后再安排副业
+Cultiway.Potion.Act.Guard,军务或城市遇险，暂停副业
+Cultiway.Potion.Act.Rest,已完成副业，等待下次机会
+Cultiway.Potion.Act.Working,已安排扮演，待现场确认结果
+Cultiway.Potion.Act.Waiting,等待换工时寻找机会
+Cultiway.Potion.Act.Gardener,等待亲自参加农活
+Cultiway.Potion.Act.Water,暂无伤员，制茶缺水
+Cultiway.Potion.Act.Herbs,暂无伤员，草药不足三份
+Cultiway.Potion.Act.Storage,暂无伤员，缺少可存茶的仓位
+Cultiway.Potion.Act.Berries,缺少随身浆果
+Cultiway.Potion.Act.Changed,目标已变化或行动未生效
+Cultiway.Potion.Act.MissingSkill,附近未找到需要救助的居民
+Cultiway.Potion.Act.MissingFarm,附近未找到可催生的作物
+Cultiway.Potion.Act.MissingTheft,附近未找到可见敌村的携财居民
+Cultiway.Potion.Act.MissingShow,附近暂无可受益的观众
+Cultiway.Potion.Act.MissingFire,附近暂无可安全接近的火情
+Cultiway.Potion.Act.MissingFeed,附近未找到饥饿的非敌对动物
+Cultiway.Potion.Act.MissingAntidote,附近未找到中毒的居民
+Cultiway.Potion.Act.MissingPatrol,附近未找到可巡防的本城边界
+Cultiway.Potion.Act.Cooldown,本阶技能尚在冷却
+Cultiway.Potion.Act.Spirit,等待灵性恢复
+Cultiway.Potion.DropTitle,魔药掉落物 · 共 {0} 件
+Cultiway.Potion.Draw,同途径非凡者能感应此处的原件
+Cultiway.Potion.AwakenWait,距最早活化还有 {0} 天（落地满 10 年）
+Cultiway.Potion.AwakenReady,已满 10 年，等待在安全地点活化
+Cultiway.Potion.DropLine,{0} 序列{1} · {2}{3} ×{4}
+Cultiway.Potion.UniqueDrop,唯一性
+Cultiway.Potion.Authority,权柄
+Cultiway.Potion.Attune,开始容纳
+Cultiway.Potion.Attuning,容纳中 {0}%
+Cultiway.Potion.Attuned,已容纳
+Cultiway.Potion.NoAuthority,尚未取得本途径唯一性
+Cultiway.Potion.AttuneRule,自愿容纳，每世界日推进1%，开始后须完成才能登神。
+Cultiway.Potion.PartialRule,容纳后获得半威力权柄，冷却48秒。失控率增加2个百分点。
+Cultiway.Potion.AuthorityRisk,每30秒失控率 {0:0.##}% · 灵性消耗 {1}
+Cultiway.Potion.RetainRule,本途径与配对权柄不可交易。容纳后只能击杀夺取。
+Cultiway.Potion.AuthorityStock,持有原件 · {0}
+Cultiway.Potion.AuthorityTrade,交换权柄
+Cultiway.Potion.NoTrade,暂无同城或同组织的合适交易
+Cultiway.Potion.TradeDetail,交出{0}，向{1}换取{2}
+Cultiway.Potion.NextTrade,下一笔
+Cultiway.Potion.Treasury,城仓 · {0}  {1}  {2}
+Cultiway.Potion.Domestic,同国可调取
+Cultiway.Potion.Foreign,异国争夺
+Cultiway.Potion.SeizeRule,序列一可调取同国库存，异国需夺城或袭仓。
+Cultiway.Potion.Wild,{0} 序列{1} {2}  灵性 {3}/{4}
+Cultiway.Potion.AwakenedAuthority,{0} 权柄生物 · {1}  灵性 {2}/{3}
+Cultiway.Potion.WildRisk,吞噬 {0} 份 · 异途径 {1} 份 · 每30秒发狂率 {2:0.#}%
+Cultiway.Potion.Frenzy,发狂中 · 攻击周围单位
+Cultiway.Potion.Calm,当前清醒
+Cultiway.Potion.WildRule,吞噬猎物和地面特性即可获得能力，无需扮演消化。首份锁定主途径，只有主途径能提升序列。
+Cultiway.Potion.WildBirth,生育时优先传给幼崽一份异途径特性，其次传递重复份。排出异途径特性会降低发狂风险。

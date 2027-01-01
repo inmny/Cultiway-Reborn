@@ -17,7 +17,8 @@ internal static class PatchFamilyCalendar
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.addAfterglowStatus))]
     private static bool Recovery(Actor __instance)
     {
-        __instance.addStatusEffect("afterglow", __instance.asset.months_breeding_timeout * TimeScales.SecPerMonth);
+        float scale = ExternalPotions.PotionRites.FamilyBlessing(__instance, __instance.lover) ? .5f : 1f;
+        __instance.addStatusEffect("afterglow", __instance.asset.months_breeding_timeout * TimeScales.SecPerMonth * scale);
         return false;
     }
 

@@ -425,6 +425,25 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
             : (Vector3)World.world.getMousePos();
 
         var caster = actor.GetExtend();
+        if (ActiveAbilityService.TryResolveProvider(_preparingAbility, out var selected) &&
+            selected is IControlledAbilityAim aim)
+        {
+            // 自选目标的能力只画真实落点，松手时再按最新位置复核。
+            if (Time.unscaledTime < nextPreview && (lastAim - point).sqrMagnitude <= .04f) return;
+            lastAim = point;
+            nextPreview = Time.unscaledTime + .075f;
+            var aimed = ActiveAbilityService.ResolveControlState(caster, _preparingAbility).CanUse
+                ? aim.Aim(caster, _preparingAbility, point, out _)
+                : default;
+            Focus = aimed.Object as Actor;
+            preview.Clear();
+            aim.Preview(caster, _preparingAbility, aimed, preview);
+            footprint.Draw(preview);
+            _circle.enabled = false;
+            _selectionMarkerPool?.Clear();
+            UpdateCastRangeFill(actor, caster);
+            return;
+        }
         _center = ControlledCultivatorSkillControls.ClampTargetPos(caster, _preparingAbility, point);
         _displayRadius = effectRadius > 0f ? effectRadius : _radius;
         var area = new SkillTargetSelectionArea(true, _center, _displayRadius);

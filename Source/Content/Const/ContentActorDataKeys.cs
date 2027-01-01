@@ -20,6 +20,8 @@ public static class ContentActorDataKeys
     /// 下一次允许显示野外闭关修炼特效的世界时间
     /// </summary>
     public const string NextOutdoorCultivationEffectTime_float = "cw.content.next_outdoor_cultivation_effect_time";
+    /// <summary>远行中断时可返回的安全格，停飞即移除。</summary>
+    public const string FlightLanding = "cw.content.flight_landing";
     public const string IsFlying_flag = "cw.content.is_flying";
     public const string ManualControlledFlight_flag = "cw.content.manual_controlled_flight";
     /// <summary>

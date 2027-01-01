@@ -115,6 +115,7 @@ internal static class RailwayTradeService
             vehicle.Body.CargoCapacity - CargoLoad(vehicle.Actor) >= 5)
         {
             vehicle.Actor.addToInventory("gold", 5);
+            ExternalPotions.PotionSources.Trade(trade.OriginCity, station.city.id);
             trade.Visited = true;
             trade.Visits[station.id] = Visits(vehicle, station.id) + 1;
         }

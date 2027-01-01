@@ -61,6 +61,7 @@ public static class PatchCreatureAppearance
         Sprite pinned = ActionSimulation.PinnedNativeSprite(owner.id);
         if (pinned != null) return pinned;
         if (body == null) return body;
+        if (ExternalPotions.PotionForms.Render(owner) is { } form) return form;
         if ((owner.asset == Actors.Plant || owner.asset == Actors.GhostFire) &&
             UI.CreationInspection.WorldFrame(owner, body) is { } frame) return frame;
         nativeFrame ??= owner.calculateMainSprite();

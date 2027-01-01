@@ -7,6 +7,10 @@ namespace Cultiway.Content;
 public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
 {
     public static WorldLogAsset LogCultisysLevelup { get; private set; }
+    /// <summary>魔药高序列与称号晋升。</summary>
+    public static WorldLogAsset LogPotionPromotion { get; private set; }
+    /// <summary>生命真神占据血脉后代的身体。</summary>
+    public static WorldLogAsset LogPotionRebirth { get; private set; }
     public static WorldLogAsset LogSectFounded { get; private set; }
     /// <summary>化神修士开辟洞天时的宗门事件。</summary>
     public static WorldLogAsset LogSectDomainOpened { get; private set; }
@@ -72,6 +76,17 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         LogCultisysLevelup.color = Toolbox.color_log_warning;
         LogCultisysLevelup.group = HistoryGroups.Cultivations.id;
         Bind(LogCultisysLevelup, null, "$actor$", "$realm$");
+
+        LogPotionPromotion.locale_id = "Cultiway.WorldLog.PotionPromotion";
+        LogPotionPromotion.path_icon = Systems.Render.PotionDropRenderSystem.Flask;
+        LogPotionPromotion.color = Toolbox.color_log_good;
+        LogPotionPromotion.group = HistoryGroups.Cultivations.id;
+        Bind(LogPotionPromotion, "$actor$", "$value$");
+        LogPotionRebirth.locale_id = "Cultiway.WorldLog.PotionRebirth";
+        LogPotionRebirth.path_icon = Systems.Render.PotionDropRenderSystem.Flask;
+        LogPotionRebirth.color = Toolbox.color_log_good;
+        LogPotionRebirth.group = HistoryGroups.Cultivations.id;
+        Bind(LogPotionRebirth, "$actor$", "$value$");
         SetupSectLog(LogSectFounded, "Cultiway.WorldLog.SectFounded", "cultiway/icons/iconSect", Toolbox.color_log_good);
         SetupSectLog(LogSectDomainOpened, "Cultiway.WorldLog.SectDomainOpened", "cultiway/icons/iconSect",
             Toolbox.color_log_good);

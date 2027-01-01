@@ -79,6 +79,10 @@ internal static partial class PopulationRegister
         internal readonly bool Eligible = year - row.Year >= Math.Min(row.Adult, workAge);
         internal readonly long Species = row.Subspecies, Home = row.Home;
         internal readonly List<Members> Runs = row.Units;
+
+        /// <summary>血脉加成只延长生育期，沿用相同的健康、成年和营养条件。</summary>
+        internal bool CanHaveChildren(bool blessed) => !Occupied && Rested && CanProvide && Fed && Wounds == 0 &&
+            Age >= Adult && Age <= (blessed ? Math.Min(Adult + 68, Life * .85) : Math.Min(Adult + 38, Life * .55));
     }
 
     /// <summary>每个编号在同一日历月的机会固定，区间拆分只改变计数过程。</summary>
@@ -86,13 +90,16 @@ internal static partial class PopulationRegister
     {
         internal readonly int Labour, Births, Students, Contacts;
         internal readonly bool Fertile;
+        /// <summary>超过通常年龄、仍可能受生命仪式庇护的人口。</summary>
+        internal readonly bool Extended;
 
         internal readonly FortuneMembers School;
         internal Work(Household row, long month, long seed, double fortune)
         {
             if (row.Occupied) return;
             Labour = row.Eligible && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
-            Fertile = row.Rested && row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
+            Fertile = row.CanHaveChildren(false);
+            Extended = !Fertile && row.CanHaveChildren(true);
             if (row.Fed && row.Age >= row.Adult && row.Wounds == 0 && row.People > 1)
                 Contacts = Conversations(row.Runs, row.Home, month);
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;

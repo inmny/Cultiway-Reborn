@@ -22,6 +22,9 @@ public class Tooltips : ExtendLibrary<TooltipAsset, Tooltips>
     public static TooltipAsset CoreFormationEffect { get; private set; }
 
     [CloneSource(S_Tooltip.tip)]
+    public static TooltipAsset PotionDrop { get; private set; }
+
+    [CloneSource(S_Tooltip.tip)]
     public static TooltipAsset SpiritVein { get; private set; }
 
     protected override bool AutoRegisterAssets() => true;
@@ -36,6 +39,11 @@ public class Tooltips : ExtendLibrary<TooltipAsset, Tooltips>
         CultibookTooltip.PatchTo<Tooltip>(Cultibook.prefab_id);
         CoreFormationEffect.callback = ShowCoreFormationEffect;
         SpiritVein.callback = ShowSpiritVein;
+        PotionDrop.callback = (tip, _, data) =>
+        {
+            tip.name.text = data.tip_name;
+            tip.setDescription(data.tip_description);
+        };
         WorldboxGame.Tooltips.Actor.callback += ShowActorCultiwayInfo;
         WorldboxGame.Tooltips.ActorKing.callback += ShowActorCultiwayInfo;
         WorldboxGame.Tooltips.ActorLeader.callback += ShowActorCultiwayInfo;

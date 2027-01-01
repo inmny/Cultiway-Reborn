@@ -79,8 +79,17 @@ public static class CombatPlanner
     /// <summary>在动作和站位构造前确定本轮唯一交战目标。</summary>
     internal static bool TrySelectPrimaryEnemy(
         CombatPlanningSnapshot snapshot,
-        out CombatantSnapshot selected)
+        out CombatantSnapshot selected,
+        long priorityId = 0)
     {
+        // 仅从已通过本轮检查的敌人中优先选取，保留其他敌人参与威胁和站位计算。
+        if (priorityId != 0)
+            foreach (var enemy in snapshot.Enemies)
+                if (enemy.Id == priorityId)
+                {
+                    selected = enemy;
+                    return true;
+                }
         return TrySelectEnemy(snapshot, EstimateOutcome(snapshot), out selected, out _);
     }
 

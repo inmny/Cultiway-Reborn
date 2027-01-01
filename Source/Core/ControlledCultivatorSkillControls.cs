@@ -43,10 +43,10 @@ internal static class ControlledCultivatorSkillControls
         }
 
         ActiveAbilityExecution descriptor = ActiveAbilityService.Execution(actor.GetExtend(), ability);
-        if (TryCastSelectedSkill(actor, ability, descriptor, selectionArea))
+        if (TryCastSelectedSkill(actor, ability, descriptor, selectionArea, out string failure))
             return true;
 
-        ShowTip("暂时无法释放主动能力");
+        ShowTip(failure ?? "暂时无法释放主动能力");
         return false;
     }
 
@@ -222,27 +222,37 @@ internal static class ControlledCultivatorSkillControls
         return (int)SkillEntityType.Attack;
     }
 
-    private static bool CanUseAbilityControlsNow(Actor actor, ActiveAbilityChannel channels)
+    private static string ControlBlock(Actor actor, ActiveAbilityChannel channels)
     {
-        if (!GeneralSettings.EnableSkillSystems) return false;
-        if (actor == null || !actor.isAlive()) return false;
-        if (actor.asset.skip_fight_logic || actor.is_unconscious) return false;
-        if ((channels & ActiveAbilityChannel.World) != 0) return true;
-        if (!actor.isAttackReady()) return false;
-        if (actor.isInWaterAndCantAttack()) return false;
-        return actor.isAttackPossible();
+        if (!GeneralSettings.EnableSkillSystems || actor == null || !actor.isAlive() ||
+            actor.asset.skip_fight_logic || actor.is_unconscious)
+            return "cultiway_control_ability_state_unavailable".Localize();
+        if ((channels & ActiveAbilityChannel.World) != 0) return null;
+        if (actor.isInWaterAndCantAttack()) return "cultiway_control_ability_water".Localize();
+        return actor.isAttackPossible() ? null : "cultiway_control_ability_recover".Localize();
     }
 
     private static bool TryCastSelectedSkill(Actor actor, ActiveAbilityHandle ability,
-        ActiveAbilityExecution descriptor, SkillTargetSelectionArea selectionArea)
+        ActiveAbilityExecution descriptor, SkillTargetSelectionArea selectionArea, out string failure)
     {
         var caster = actor.GetExtend();
         ActiveAbilityChannel channels = descriptor.Channels;
-        if (!CanUseAbilityControlsNow(actor, channels)) return false;
-        var abilityTarget = ReadTarget(actor, ability, descriptor, selectionArea);
-        if (!ActiveAbilityService.TryUse(caster, ability, abilityTarget, ActiveAbilityUseOrigin.Player)) return false;
-
+        failure = ControlBlock(actor, channels);
+        if (failure != null) return false;
+        ActiveAbilityTarget abilityTarget;
+        if (ActiveAbilityService.TryResolveProvider(ability, out var provider) && provider is IControlledAbilityAim aim)
+        {
+            abilityTarget = aim.Aim(caster, ability, World.world.getMousePos(), out failure);
+            if (failure != null) return false;
+        }
+        else abilityTarget = ReadTarget(actor, ability, descriptor, selectionArea);
         var aimPos = abilityTarget.Object?.GetSimPos() ?? abilityTarget.Position;
+        if (!ActiveAbilityService.TryUse(caster, ability, abilityTarget, ActiveAbilityUseOrigin.Player))
+        {
+            if (provider is IControlledAbilityAim) failure = "cultiway_control_ability_no_effect".Localize();
+            return false;
+        }
+
         if ((channels & ActiveAbilityChannel.Combat) == 0) return true;
         actor.startAttackCooldown();
         actor.punchTargetAnimation(aimPos, true, actor.hasRangeAttack());

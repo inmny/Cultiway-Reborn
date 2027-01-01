@@ -77,6 +77,7 @@ internal static partial class CultiwayRankings
         RegisterSpells(api);
         RegisterRegions(api);
         RegisterItems(api);
+        RegisterPotions(api);
     });
 
     private static void RegisterActorFields(GodToolsRankingApi api)

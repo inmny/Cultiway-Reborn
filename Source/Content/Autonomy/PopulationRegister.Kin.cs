@@ -5,6 +5,34 @@ namespace Cultiway.Content.Autonomy;
 
 internal static partial class PopulationRegister
 {
+    /// <summary>只读汇总在场与在册的后代，已故中间世代仍可传递血脉，但不计在世人数。</summary>
+    /// <param name="founder">不计入后代的仪式发起人。</param>
+    /// <param name="line">已登记的全部血脉编号。</param>
+    internal static (int Living, int Eligible, int Married) FamilyCounts(long founder, HashSet<long> line)
+    {
+        int living = 0, eligible = 0, married = 0;
+        double day = Core.WorldCalendar.Today;
+        foreach (long id in line)
+        {
+            if (id == founder) continue;
+            var person = World.world.units.get(id);
+            if (person?.isAlive() == true)
+            {
+                living++;
+                if (person.hasLover() || SpouseOf(id) > 0) married++;
+                if (person.hasSubspecies() && person.canBreed() && BabyHelper.canMakeBabies(person) &&
+                    !person.isHungry()) eligible++;
+                continue;
+            }
+            var (entry, row) = FindPerson(id);
+            if (row == null || row.Invalid) continue;
+            living++;
+            if (row.Spouse > 0) married++;
+            if (new Household(row, entry.Year, 0, day).CanHaveChildren(true)) eligible++;
+        }
+        return (living, eligible, married);
+    }
+
     /// <summary>一次阅览的反向亲缘表。活动人物只读一次，城册按仍在册的出生区间建立索引。</summary>
     internal sealed class Descendants
     {
@@ -14,8 +42,11 @@ internal static partial class PopulationRegister
         private readonly long[] farthest;
 
         /// <summary>活动者和旧存档中的单户单独记一段，批量人口只做编号区间求交。</summary>
-        internal Descendants()
+        internal Descendants(bool includeHistory = false)
         {
+            if (includeHistory)
+                foreach (var pair in Ancestry.Recorded)
+                    Add(pair.Value.p1, pair.Value.p2, pair.Key, 1);
             foreach (var unit in World.world.units.getSimpleList())
                 if (unit.isAlive()) Add(unit.data.parent_id_1, unit.data.parent_id_2, unit.id, 1);
             foreach (var entry in Books())

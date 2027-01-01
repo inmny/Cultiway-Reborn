@@ -351,6 +351,11 @@ public static partial class CombatWorldService
     /// <summary>批次已经取得执行权，直接推进同一份战斗计划。</summary>
     private static bool ExecutePlan(Actor actor, float elapsed)
     {
+        if (actor.isInWaterAndCantAttack())
+        {
+            if (IsEngaged(actor)) LeaveCombatInWater(actor);
+            return false;
+        }
         if (Coordinating?.Invoke(actor)==true) return true;
         if (!ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime))
         {
@@ -546,12 +551,15 @@ public static partial class CombatWorldService
     /// <param name="actor">当前人物。</param>
     internal static CombatPlanningWorkItem PrepareOwned(Actor actor)
     {
-        if (actor._update_done ||
-            actor._beh_skip && !IsEngaged(actor) ||
-            CombatControl.Incapacitated(actor) || actor.hasTag("frozen_ai") ||
-            !actor.isAllowedToLookForEnemies() ||
-            actor.isInWaterAndCantAttack() ||
-            actor._has_status_strange_urge)
+        if (actor._update_done || actor._beh_skip && !IsEngaged(actor)) return null;
+        // 进食、撤离等任务可能已禁止选敌，必须先释放挡住日常行为的交战状态。
+        if (actor.isInWaterAndCantAttack())
+        {
+            if (IsEngaged(actor)) LeaveCombatInWater(actor);
+            return null;
+        }
+        if (CombatControl.Incapacitated(actor) || actor.hasTag("frozen_ai") ||
+            !actor.isAllowedToLookForEnemies() || actor._has_status_strange_urge)
             return null;
 
         double now = CurrentTime;
@@ -1126,7 +1134,8 @@ public static partial class CombatWorldService
         int actionCap = highFidelity ? 16 : 8;
         if (!CombatPlanner.TrySelectPrimaryEnemy(
                 snapshot,
-                out CombatantSnapshot committedEnemy))
+                out CombatantSnapshot committedEnemy,
+                PriorityOpponent?.Invoke(actor)?.id ?? 0))
             return snapshot;
 
         Actor committedAlly = ResolvePreferredAlly(
@@ -2863,6 +2872,19 @@ public static partial class CombatWorldService
         }
     }
 
+    /// <summary>玩法指定的个人对手仍需通过可攻击、视野和寻路检查。只在主线程读取。</summary>
+    internal static Func<Actor, Actor> PriorityOpponent;
+
+    /// <summary>外部追击也遵守寻路连续失败后的短暂退让，不反复重置失败计时。</summary>
+    internal static bool TargetDeferred(Actor actor, Actor target) => actor.shouldIgnoreTarget(target) ||
+        ActorStates.TryGetValue(actor.getID(), out var state) && state.IgnoredTargetId == target.id &&
+        state.IgnoreCurrentTargetUntil > CurrentTime;
+
+    /// <summary>交战计划短暂失效时，正在追击的角色也不接受普通工作。</summary>
+    internal static bool ReservesAction(Actor actor) => !actor.isInWaterAndCantAttack() &&
+        (IsEngaged(actor) || ShouldTakeOver(actor) && actor.isAllowedToLookForEnemies() &&
+            PriorityOpponent?.Invoke(actor) != null);
+
     /// <summary>独立修炼体系可按自己的境界启用高阶出招。</summary>
     internal static Predicate<ActorExtend> AdditionalTechniquePreference;
 
@@ -2900,6 +2922,48 @@ public static partial class CombatWorldService
         runtime.StanceTargetId = 0;
         runtime.StanceActionKey = null;
         runtime.StanceProfile = null;
+    }
+
+    /// <summary>只清除战斗接管的移动。已有的渡水路线和其他系统接管的行程继续执行。</summary>
+    private static void LeaveCombatInWater(Actor actor)
+    {
+        ReleaseActorTakeover(actor);
+        actor.clearAttackTarget();
+        if (!actor.current_tile.Type.ocean || actor.isInStablePlace() || actor.asset.is_boat ||
+            actor.isInsideSomething() || actor.is_moving || actor.isUsingPath() ||
+            !actor.asset.has_ai_system || actor.is_ai_frozen || actor._has_status_possessed ||
+            CombatControl.BlocksMovement(actor) || Core.ActorAI.MainWorldActorTasks.Instance.Owns(actor)) return;
+
+        WorldTile shore = FindNearbyShore(actor.current_tile);
+        // 路径先于日常任务推进，保留求食任务可避免饥饿反复打断短途游泳。
+        if (shore == null || !actor.hasTask() || !actor.ai.task.diet)
+            actor.setTask("swim_to_island", pClean: true, pCleanJob: true);
+        if (shore != null && actor.goTo(shore, pPathOnWater: true) == ExecuteEvent.False && actor.ai.task.diet)
+            actor.setTask("swim_to_island", pClean: true, pCleanJob: true);
+    }
+
+    /// <summary>脱战时沿相连水面找最近的安全岸格。十二步内无岸则交给原版跨海寻岛。</summary>
+    private static WorldTile FindNearbyShore(WorldTile start)
+    {
+        const int maxSteps = 12;
+        var seen = new HashSet<WorldTile> { start };
+        var water = new Queue<WorldTile>();
+        water.Enqueue(start);
+        for (int step = 0; step < maxSteps && water.Count > 0; step++)
+        {
+            for (int remaining = water.Count; remaining > 0; remaining--)
+            {
+                foreach (WorldTile tile in water.Dequeue().neighbours)
+                {
+                    if (tile == null || !seen.Add(tile)) continue;
+                    var type = tile.Type;
+                    if (type.block || type.wall || type.lava || type.damage_units || tile.isOnFire()) continue;
+                    if (type.ocean) water.Enqueue(tile);
+                    else if (type.ground && !type.liquid) return tile;
+                }
+            }
+        }
+        return null;
     }
 
     private static void LeaveCombat(Actor actor, CombatActorRuntime runtime)

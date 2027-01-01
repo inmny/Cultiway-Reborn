@@ -25,6 +25,9 @@ namespace Cultiway.Content
         protected override void OnInit()
         {
             InitCivs();
+            ExternalPotions.PotionRites.PreferFamily("find_lover");
+            ExternalPotions.PotionRites.PreferFamily("check_lover_city");
+            ExternalPotions.PotionRites.PreferFamily("sexual_reproduction_try");
             var founding = AssetManager.decisions_library.get("king_check_new_city_foundation");
             var weight = founding.weight_calculate_custom;
             founding.weight_calculate_custom = actor => (weight?.Invoke(actor) ?? founding.weight) *

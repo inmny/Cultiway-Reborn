@@ -103,7 +103,8 @@ internal sealed partial class Registry
             };
         }
         if(g.Chief==actor.id && (b==g.Home || Present(actor,b))) return true;
-        var rights=g.Rule.Members;
+        // 首席异地授权仍需上方的到场检查。
+        var rights = g.Legacy != null ? g.Rule.Members : Rights(g.Members, 0, actor.id, g.Rule.Members);
         if(g.Legacy!=null && Society.For(g.Legacy).Office(actor.GetExtend())?.authority>=1) rights|=g.Rule.Teachers;
         if(g.Members.TryGetValue(actor.id,out var member) && member.Site==b.Id && member.Courses>=2 &&
             member.Service>=1) rights|=g.Rule.Teachers;
@@ -177,6 +178,24 @@ internal sealed partial class Registry
         return true;
     }
 
+    /// <summary>原生组织与独立名册共用任职顺序，同分按任期、永久编号取舍，读档不依赖字典顺序。</summary>
+    /// <param name="candidates">由章程筛选的合格提名人。</param>
+    /// <param name="priority">按提名、票数、功绩、加入时间和编号依次排序。</param>
+    internal static T Successor<T>(IEnumerable<T> candidates,
+        Func<T, (bool Nominated, int Votes, double Merit, long Joined, long Id)> priority) =>
+        candidates.Select(person => (person, key: priority(person)))
+            .OrderByDescending(x => x.key.Nominated).ThenByDescending(x => x.key.Votes)
+            .ThenByDescending(x => x.key.Merit).ThenBy(x => x.key.Joined).ThenBy(x => x.key.Id)
+            .Select(x => x.person).FirstOrDefault();
+
+    /// <summary>受托组织保留自己的凭据。只从会员原账读取权限，不生成第二份成员。</summary>
+    /// <param name="roster">成员的永久编号与原始凭据。</param>
+    /// <param name="chief">现任主持。</param>
+    /// <param name="person">待核对的人物。</param>
+    /// <param name="member">普通成员依章程享有的权利。</param>
+    internal static Right Rights<T>(Dictionary<long,T> roster, long chief, long person, Right member) =>
+        !roster.ContainsKey(person) ? Right.None : chief == person ? Right.All : member;
+
     /// <summary>失去在场资格只会缺勤。人口册内仍然在世的首席不会被当作死亡。</summary>
     private void Elect(Association g)
     {
@@ -185,10 +204,9 @@ internal sealed partial class Registry
             foreach(var elector in g.Members.Values)
                 if(elector.Vote>0 && Contains(g,Person(elector.Person)))
                     tally[elector.Vote]=tally.TryGetValue(elector.Vote,out var n)?n+1:1;
-        var candidate=g.Members.Values.Where(a=>Contains(g,Person(a.Person)))
-            .OrderByDescending(a=>a.Person==g.Successor && g.Rule.Election==Succession.Nominate)
-            .ThenByDescending(a=>tally.TryGetValue(a.Person,out var n)?n:0)
-            .ThenByDescending(a=>a.Merit).ThenBy(a=>a.Joined).ThenBy(a=>a.Person).FirstOrDefault();
+        var candidate = Successor(g.Members.Values.Where(a => Contains(g, Person(a.Person))),
+            a => (a.Person == g.Successor && g.Rule.Election == Succession.Nominate,
+                tally.TryGetValue(a.Person, out var votes) ? votes : 0, a.Merit, a.Joined, a.Person));
         if(candidate!=null) InstallChief(g,Person(candidate.Person));
         else { g.Chief=0; g.State=Standing.Dormant; }
     }

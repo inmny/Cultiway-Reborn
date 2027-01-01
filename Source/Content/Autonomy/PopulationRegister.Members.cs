@@ -238,7 +238,11 @@ internal static partial class PopulationRegister
             lab?.Flow("cause.roll." + cause, People);
             ArchiveLoss(this, cause);
             EndLinks(Units);
+            var potions = ExternalPotions.PotionWorld.Book;
+            if (potions.Lines.Count != 0)
+                foreach (var run in Units) potions.RetireDescendants(run.First, run.Length);
             if (Identity == null) return;
+            ExternalPotions.PotionSources.Retire(IdAt(0));
             OpportunityWorld.Current.EndLink(IdAt(0));
             ReleaseEquipment(IdAt(0), this);
             LeaveSeat(IdAt(0), this);

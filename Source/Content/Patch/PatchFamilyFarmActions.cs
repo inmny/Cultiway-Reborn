@@ -88,6 +88,7 @@ internal static class PatchFamilyFarmActions
             FamilyFarmService.Plant(FamilyFarmService.State(pActor.city), tile, Date.getCurrentMonth(), 1);
         if (planted)
         {
+            ExternalPotions.PotionWorld.Farm(pActor);
             pActor.addLoot(SimGlobals.m.coins_for_planting);
             MusicBox.playSound("event:/SFX/CIVILIZATIONS/PlantCrops", tile, pGameViewOnly: true);
         }

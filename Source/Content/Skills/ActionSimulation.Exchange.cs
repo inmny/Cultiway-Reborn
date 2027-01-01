@@ -6,6 +6,21 @@ namespace Cultiway.Content.Skills;
 
 public sealed partial class ActionSimulation
 {
+    /// <summary>将遇险同伴移到施术者所在的安全地块，沿用换位的动作清理和位置同步。</summary>
+    internal static bool RescueAlly(Actor source, Actor target)
+    {
+        if (!ExchangeEligible(source, target)) return false;
+        var tile = source.current_tile;
+        if (!tile.Type.ground || tile.Type.block || tile.Type.lava || tile.Type.damage_units ||
+            !tile.isSameIsland(target.current_tile)) return false;
+        long id = target.id, generation = worldGeneration;
+        if (!ReleaseForExchange(target, id, generation) || source.current_tile != tile ||
+            !ExchangeEligible(source, target)) return false;
+        PlaceAfterExchange(target, source.current_position, 0.2f);
+        NotifyActorChanged(target);
+        return true;
+    }
+
     /// <summary>双方先核对再解除旧控制，最后在同一次确认中交换连续位置并通知空间索引。</summary>
     /// <param name="source">实际参与换位的人物。</param><param name="target">实际接触人物。</param>
     /// <param name="exchange">已经编译的换位资料。</param><param name="result">真实接触结果。</param>

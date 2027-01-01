@@ -41,6 +41,7 @@ internal sealed partial class SubWorldManager
                 return false;
             }
             YaoInheritanceService.ResolveBirth(child, first, second);
+            Content.ExternalPotions.PotionAffinity.Birth(child, first, second);
         }
         var dam = space.Animals[mother.LocalId];
         var sire = space.Animals[father.LocalId];

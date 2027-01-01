@@ -498,6 +498,8 @@ internal static class PatchActor
 
     private static void _post_update_stats(Actor actor)
     {
+        // 在真正重算属性时结算魔药，先于护甲换算和生命上限检查。
+        Content.ExternalPotions.PotionWorld.Get(actor)?.ApplyGrowth(actor.id, actor.stats);
         actor.GetExtend().PostUpdateStats();
     }
 
