@@ -185,10 +185,8 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         }
         if (entity != null)
         {
-            AddLine(model, "Cultiway.Wanfa.UI.Overview.EntityType".Localize(),
-                entity.EditorCategoryKey.Localize());
-            AddLine(model, "Cultiway.Wanfa.UI.Overview.ImpactProfile".Localize(),
-                entity.ImpactProfile.id.Localize());
+            AddLocalizedLine(model, "Cultiway.Wanfa.UI.Overview.EntityType", entity.EditorCategoryKey);
+            AddLocalizedLine(model, "Cultiway.Wanfa.UI.Overview.ImpactProfile", entity.ImpactProfile?.id);
         }
         if (trajectory != null)
         {
@@ -214,28 +212,28 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
             AddLine(model, "Cultiway.Wanfa.UI.Overview.ItemLevel".Localize(),
                 SkillCastResourceFormatter.FormatItemLevel(container.CastResourceRequirement,
                     compiled.GetComponent<ItemLevel>()));
-            AddLine(model, "Cultiway.Wanfa.UI.Overview.VfxElement".Localize(), container.VfxElement.id.Localize());
-            AddLine(model, "Cultiway.Wanfa.UI.Overview.MotionProfile".Localize(),
-                container.MotionProfile.id.Localize());
+            AddLocalizedLine(model, "Cultiway.Wanfa.UI.Overview.VfxElement", container.VfxElement?.id);
+            AddLocalizedLine(model, "Cultiway.Wanfa.UI.Overview.MotionProfile", container.MotionProfile?.id);
             AddLine(model, "Cultiway.Wanfa.UI.Overview.CollisionRadius".Localize(),
                 ResolveCollisionRadius(compiled, entity).ToString("0.##", CultureInfo.InvariantCulture));
-            var profile = entity.ImpactProfile;
-            if (profile.EffectRadius > 0f)
+            var profile = entity?.ImpactProfile;
+            if (profile?.EffectRadius > 0f)
             {
                 var effectRadius = SkillEffectRadius.ResolveContainer(compiled,
                     profile.EffectRadius * entity.ImpactTuning.EffectRadiusMultiplier);
                 AddLine(model, "Cultiway.Wanfa.UI.Overview.EffectRadius".Localize(),
                     effectRadius.ToString("0.##", CultureInfo.InvariantCulture));
             }
-            AddLine(model, "Cultiway.Wanfa.UI.Overview.Lifetime".Localize(),
-                (profile.Lifetime * entity.ImpactTuning.LifetimeMultiplier)
-                .ToString("0.##", CultureInfo.InvariantCulture));
-            if (profile.MaxTargets > 1)
+            if (profile != null)
+                AddLine(model, "Cultiway.Wanfa.UI.Overview.Lifetime".Localize(),
+                    (profile.Lifetime * entity.ImpactTuning.LifetimeMultiplier)
+                    .ToString("0.##", CultureInfo.InvariantCulture));
+            if (profile?.MaxTargets > 1)
             {
                 AddLine(model, "Cultiway.Wanfa.UI.Overview.MaxTargets".Localize(),
                     profile.MaxTargets.ToString(CultureInfo.InvariantCulture));
             }
-            if (profile.IsBarrier)
+            if (profile?.IsBarrier == true)
             {
                 var barrierLength = SkillEffectRadius.ResolveContainer(compiled,
                     profile.BarrierLength * entity.ImpactTuning.BarrierLengthMultiplier);
@@ -263,9 +261,10 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
             }
         }
 
-        var validation = new SkillBlueprintValidator().Validate(blueprint);
-        if (validation.Issues.Count > 0)
+        // 来源授予的内置技能可以使用，但不属于编辑器的可选素材。
+        if (runtimeContainer.IsNull || entity == null || entity.EditorSelectable)
         {
+            var validation = new SkillBlueprintValidator().Validate(blueprint);
             foreach (var issue in validation.Issues)
             {
                 if (issue.Severity != SkillValidationSeverity.Error) continue;
@@ -303,6 +302,16 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
     private static string GetAssetName(string id, string fallbackKey)
     {
         return string.IsNullOrWhiteSpace(id) ? fallbackKey.Localize() : id.Localize();
+    }
+
+    /// <summary>部分天赋和自创技能没有编辑分类或命中配置，缺少时略去这一行。</summary>
+    /// <param name="model">当前提示内容。</param>
+    /// <param name="labelKey">字段名的翻译键。</param>
+    /// <param name="valueKey">实际配置的翻译键。</param>
+    private static void AddLocalizedLine(ViewModel model, string labelKey, string valueKey)
+    {
+        if (!string.IsNullOrWhiteSpace(valueKey) && LMTools.Has(valueKey.Underscore()))
+            AddLine(model, labelKey.Localize(), valueKey.Localize());
     }
 
     private static void AddLine(ViewModel model, string label, string value, string color = null)
