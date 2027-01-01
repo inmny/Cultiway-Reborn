@@ -98,10 +98,7 @@ public static class YaoAwakeningService
         }
 
         // 已经携带潜伏血脉的个体在启灵时表达血脉并尝试返祖。
-        if (actor.E.TryGetComponent(out YaoGenome genome) && !string.IsNullOrEmpty(genome.PrimaryBloodlineId))
-        {
-            YaoBloodlineService.ExpressAtAwakening(actor, ref genome);
-        }
+        YaoBloodlineService.Awaken(actor);
 
         actor.E.RemoveComponent<YaoAwakeningPotential>();
 
@@ -131,10 +128,7 @@ public static class YaoAwakeningService
         actor.NewCultisys(Cultisyses.Yao);
 
         // 雨中启灵同样表达潜伏血脉，命中血脉的动物不会浪费这次机会。
-        if (actor.E.TryGetComponent(out YaoGenome genome) && !string.IsNullOrEmpty(genome.PrimaryBloodlineId))
-        {
-            YaoBloodlineService.ExpressAtAwakening(actor, ref genome);
-        }
+        YaoBloodlineService.Awaken(actor);
 
         YaoWorldLog.Awakened(actor, actor.Base.asset.id);
         OpportunityWorld.Current.Awakening(actor);

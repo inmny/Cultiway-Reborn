@@ -10,6 +10,7 @@ using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
+using Cultiway.Core.SubWorlds.Runtime;
 using PixelFx;
 using UnityEngine;
 
@@ -20,6 +21,9 @@ internal interface IWorldSpellPlacement
 {
     bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume);
 }
+
+/// <summary>形体能在所属场景核对占地。只会读取主图对象的旧检查不得用于洞天。</summary>
+internal interface IScenePlacement : IWorldSpellPlacement { }
 
 /// <summary>形态有原有的专门扫掠时，只接管需要自己处理的接触类别。</summary>
 internal interface ISceneContacts : IWorldSpellContacts { }
@@ -106,7 +110,12 @@ internal interface IWorldSpellControl : IDisposable
 internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldParts, ISpellWorldMotion, ISpellWorldTime, ISpellWorldOpening
 {
     private readonly string ability;
-    private bool hasWitness;
+    private readonly HeavenScrolls.Crest crest;
+    /// <summary>多份主阵共用一张本拍阵位表，不按每个成员分配，也不跟随跨界存档。</summary>
+    private InkFormation formationView;
+    /// <summary>旁支与原术共用动作数据。取本次使用者实际可用的那份编排。</summary>
+    internal readonly InkPattern Emphasis;
+    private bool hasWitness, wasStudied;
     private readonly string scopeAbility;
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
@@ -190,6 +199,22 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     internal GroundCoverageV4.Field Ground(int index) => groundFields != null && groundFields.TryGetValue(index, out var ground)
         ? ground.Field : null;
+
+    /// <summary>平时可直接按阵位取值。接续与分化可能留下编号间隙，必须核对实际编号。</summary>
+    internal SpellInstance PartAt(int index)
+    {
+        var parts=runner.Parts;
+        if((uint)index<(uint)parts.Count&&parts[index].Step.Index==index)return parts[index];
+        for(int i=parts.Count-1;i>=0;i--)
+            if(parts[i].Step.Index==index)return parts[i];
+        return null;
+    }
+
+    /// <summary>主图和当地战场从同一阵位取得真实起手姿态。</summary>
+    internal void PlaceArt(int index, ISpellArtPath path)
+    {
+        if(PartAt(index) is { } part)path.Place(part.Step);
+    }
 
     internal SpellInstance GroundPart(int index) => groundFields[index].Part;
 
@@ -326,11 +351,16 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     }
 
     private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel,
-        string scopeAbility = null, float arrangementRange = 0f)
+        string scopeAbility = null, float arrangementRange = 0f, SubWorldCombat.Fighter localCaster = null)
     {
         this.reflectionCount = reflectionCount;
         PowerLevel = powerLevel ?? order.RuntimeData.StoredPower;
         this.ability = ability;
+        // 洞天按本场身影对应的本人验修为，不能借主界同位的人或脚点。
+        LocalCaster = localCaster;
+        var drawing = HeavenScrolls.FigureFor(ability, localCaster?.Person ?? caster);
+        crest = HeavenScrolls.Cover(drawing);
+        Emphasis = HeavenScrolls.Emphasis(drawing);
         this.scopeAbility = scopeAbility ?? ability;
         this.arrangementRange = arrangementRange;
         this.caster = caster;
@@ -477,7 +507,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         brush = Own(new WorldSpellBrush(Root) { Cast = this });
         if (firstWaveReleased)
         {
-            ResumeClock(elapsed);
+            ResumeClock(input.Options is SpellFlightArchive saved ? saved.ClockAge : elapsed);
             ResumeArt();
         }
     }
@@ -527,7 +557,15 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     {
         using var measure = Core.Performance.FrameWorkTrace.Measure("combat", "spell.present");
         foreach (var part in runner.Parts)
-            if (part.Sortie != null && !part.Ended) brush.DrawFormation(part, runner.Parts.Count > 24 ? 3 : 1);
+        {
+            if (part.Ended) continue;
+            // 仍在场的阵位持有同一件器形。改用折线取样、停时或由他物投送，
+            // 都不能因为本拍没有重新创建图形就丢了下一拍要用的刃尖和握点。
+            if (part.InTransit || part.Started && part.Step.Shape is ISpellPartArt)
+                brush.ContinueArt<IDisposable>(part.Step.Index);
+            if (part.Sortie != null) brush.DrawFormation(part, runner.Parts.Count > 24 ? 3 : 1);
+        }
+        crest?.Draw(brush,runner.Parts,elapsed,ref formationView);
         PresentOutlet();
         runner.Draw(brush, SpellV4Decorations.Painters);
         if (Local == null && PixelFxExport.Recording)
@@ -550,7 +588,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     }
 
     /// <summary>依附原身的法体在人物离场时结束。</summary>
-    private static bool RequiresBody(SpellInstance part) => part.Step.Shape is IWorldSpellBody or IWorldSpellSelfFollow ||
+    private static bool RequiresBody(SpellInstance part) => part.Step.Shape is IWorldSpellBody or IWorldSpellSelfFollow or BeatShape { Attached:true } ||
         part.Recipe.NeedsMotion || part.Recipe.WornProtection;
 
     /// <summary>地面已铺开或只剩离身后招时允许接下一招。</summary>
@@ -569,7 +607,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 if (part.Recipe.Arrangement?.Independent == true && part.Recipe.Source == null) continue;
                 return false;
             }
-            if (part.Step.Shape is GroundAreaV4.AreaShape)
+            if (part.Step.Shape is GroundAreaV4.AreaShape or PlacedArt { Independent:true } or BeatShape { Attached:false })
             {
                 if (part.InTransit || part.Frame.Age < .45f) return false;
                 continue;
@@ -615,7 +653,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             actorAction.Set(ActorActionPhase.Prepare, windup > 0f ? age / windup : 1f, direction);
             return;
         }
-        bool holdsBody = part.Step.Shape is IWorldSpellBody || actorAction.Id == ActorActionId.Channel;
+        bool holdsBody = part.Step.Shape is IWorldSpellBody or BeatShape { Attached:true } || actorAction.Id == ActorActionId.Channel;
         float duration = holdsBody ? part.Duration : actorAction.Clip.Action;
         float progress = duration > 0f ? (part.Frame.Age + part.TransitAge) / duration : 1f;
         if (casterActionControl != null)
@@ -623,6 +661,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             casterActionControl.Interruptible = false;
             casterActionControl.SetStability(holdsBody, false);
         }
+        if (part.Step.Shape is BeatShape { Attached:true } stroke) progress=stroke.Motion(part.Frame.Age);
         actorAction.Set(ActorActionPhase.Act, progress, direction);
         if (!holdsBody && progress >= 1f) FinishActorAction(true, part.Frame.Age);
     }
@@ -698,7 +737,6 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             if (part.Step.Shape is ISceneBody or ISceneLaunch && part.Step.Shape is IWorldSpellLaunch bodyLaunch)
                 bodyLaunch.UpdateLaunch(this, part);
-            if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
             return;
         }
         if (part.Recipe.Opening.Seconds > 0f && part.Step.LeadsWave && actionPart != part && !part.IsFollowUp &&
@@ -800,7 +838,6 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldOpening.DrawDelivery(SpellInstance part)
     {
-        brush.ContinueArt<IDisposable>(part.Step.Index);
         SpellSourceRuntime.DrawDelivery(brush, part);
     }
 
@@ -908,8 +945,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         return SourceAlive && !interruptedWaves;
     }
 
-    Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned) =>
-        (Local == null || part.Step.Shape is ISceneMotion) && part.Step.Shape is IWorldSpellMotion motion ? motion.PositionAt(this, part, age, planned) : planned;
+    Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned)
+    {
+        if (part.Recipe.Joint && ReadPulse(part.Step.Index) is {Carrier:>0} post)
+            return ImmortalArts.Carried(this,part,post,planned);
+        return (Local == null || part.Step.Shape is ISceneMotion) && part.Step.Shape is IWorldSpellMotion motion
+            ? motion.PositionAt(this, part, age, planned) : planned;
+    }
 
     bool ISpellWorldTime.HoldBody(SpellInstance part) =>
         (!part.Released && !part.IsFollowUp && reflectionCount == 0 || part.Step.Shape is IWorldSpellBody) &&
@@ -923,8 +965,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
-        if (!cancelling && part.Released && part.Recipe.Shape is InkScreen screen)
-            screen.Withdraw(brush, part.Frame);
+        if (!cancelling && part.Released)
+        {
+            if (part.Recipe.Withdrawal != null) part.Recipe.Withdrawal(part.Frame, brush);
+            else if (part.Recipe.Shape is InkScreen screen) screen.Withdraw(brush, part.Frame);
+        }
         EndMotion(part.Step.Index);
         if (warning?.Stage == part.Step.Index) FinishWarning(true);
         ReleaseOpeningGuard(part);
@@ -956,7 +1001,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     bool ISpellWorld.CanPlace(in CastStep step, in SpellVolume volume)
     {
         if (Local != null) return Allows(step.Origin) && Allows(step.Aim) && Allows(volume.Centre) &&
-            (step.Shape is not GroundBurstV4.Placed placed || placed.CanPlace(this, step, volume)) &&
+            (step.Shape is not IScenePlacement local || local.CanPlace(this, step, volume)) &&
             (step.Shape is not GroundAreaV4.AreaShape || !Local.Wall(Vector2Int.FloorToInt(step.Aim)));
         if (!step.IsFollowUp && arrangementRange > 0f &&
             ((Vector2)step.Aim - caster.current_position).sqrMagnitude > arrangementRange * arrangementRange) return false;
@@ -1284,6 +1329,35 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         ObserveScale(part, result);
+        if (part.Step.Shape is BeatShape { DrawsIn:true } && result.Amount>0 &&
+            result.Kind is SpellEventKind.Pulled or SpellEventKind.ResourceDrained or
+                SpellEventKind.ResourceRestored or SpellEventKind.Healed)
+        {
+            var tether=PulseFor(part);
+            // 上一拍迟到的推移回执不可让本拍刚抛出去的空索合爪。
+            if(result.Kind!=SpellEventKind.Pulled || tether.Tether==result.Target)
+                tether.Delivered=result.Amount;
+        }
+        if (part.Step.Shape is InkScreen && result.Kind==SpellEventKind.Intercepted)
+        {
+            var pressure=PulseFor(part);
+            pressure.Contact=result.Point;
+            pressure.Age=part.Frame.Age;
+            pressure.Fired=true;
+        }
+        if (part.Recipe.Illustration!=null && part.Step.Shape is IBeneficiaryArt &&
+            result.Kind is SpellEventKind.StatusApplied or SpellEventKind.StatusCleared or SpellEventKind.ResourceRestored or SpellEventKind.Healed or SpellEventKind.Arrived)
+        {
+            var pulse=PulseFor(part);
+            // 连续结算中，被解去病症的友人可能在施术者承受代价之前。第一份实效保留这名受术者。
+            if(!pulse.Fired)
+            {
+                pulse.Fired=true;
+                pulse.Delivered=result.Amount;
+                pulse.End=result.RecipientFoot ?? (Vector2)result.Point;
+                if(result.Subject==SpellSubject.Actor)pulse.Tether=result.Target;
+            }
+        }
         ConfirmWarning(part, result);
         Sources?.Observe(part, result, elapsed);
         if (result.Kind == SpellEventKind.Released)
@@ -1315,8 +1389,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||
             result.Kind is SpellEventKind.WaterReached or SpellEventKind.Extinguished && result.Subject == SpellSubject.Tile)
             brush.NoteInteraction(result);
+        // 分光仍属于原术的命中。只并入实效记录，不把碎片离手再算成一次施法或另一次付费。
+        bool direct = !part.IsFollowUp || part.Recipe.KeepsCastDamageOrigin &&
+            (result.Kind & SpellV4Catalog.ConfirmedResults) != 0;
         // 一次施放最多记录一次可见原理。空放和演武不写人物，带出手物的主人及在场契约同伴可参悟。
-        if (!hasWitness && !part.IsFollowUp && Local == null && caster?.data != null &&
+        if (!hasWitness && direct && Local == null && caster?.data != null &&
             (result.Kind & SpellV4Catalog.ConfirmedResults) != 0 && SpellV4Catalog.TryGet(ability, out _))
         {
             hasWitness = true;
@@ -1327,9 +1404,18 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 (companion.current_position - caster.current_position).sqrMagnitude <= 256)
                 SpellInsights.Observe(companion, basis);
         }
-        if (!part.IsFollowUp && support is {Answered:false} && Experience.Valid(result))
+        // 亲身承受的法术只留下公版原理。演武、后招和远处的旁观者不会凭空多一课。
+        if (!wasStudied && Local==null && direct && result.Kind==SpellEventKind.Damage &&
+            result.Amount>0 && result.Target>0 && new SpellOperations.Recipient(this,result.Target).Person is { } student &&
+            student!=caster && student.TryGetExtend(out var learner) && learner.HasCultisys<Components.Magic>() &&
+            SpellV4Catalog.TryGet(ability,out var source) && LearnedSpellV4Abilities.CanUseMana(source))
+        {
+            wasStudied=true;
+            SpellInsights.Observe(student,SpellV4Catalog.FamilyOf(ability));
+        }
+        if (direct && support is {Answered:false} && Experience.Valid(result))
             Reply(true,result.Amount);
-        if (!part.IsFollowUp) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
+        if (direct) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
         if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {
             part.NotifyRelease = null;
@@ -1411,6 +1497,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
             bool Sweep(SpellInstance candidate, Vector3 start, Vector3 end, float size, out float at)
             {
+                if (enemy && candidate.Step.Shape is PlacedArt { Linked:true } field)
+                    return field.Sweep(cast.ReadPulse(candidate.Step.Index),candidate,start,end,size,out at);
                 if (candidate.Step.Shape is IWorldSpellProjectileBarrier custom)
                     return custom.Crosses(projectile, candidate, start, end, out at);
                 at = 0f;

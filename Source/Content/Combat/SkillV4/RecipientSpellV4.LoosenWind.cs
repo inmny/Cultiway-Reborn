@@ -1,8 +1,8 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.LoosenWindCast;
 
@@ -35,51 +35,14 @@ internal static partial class RecipientSpellV4
     }
 
     private sealed class LoosenShape()
-        : RecipientShape<LoosenArt>(0f, FlyLoosen, true, SpellOrigins.AtSource, chooseAtSlot: true)
+        : PressedShape(Brushwork.SilkLoop,Pigment.Spirit,SpellEventKind.StatusCleared,
+            LoosenTime,GrandRecovery,EmptyTime,0f, FlyLoosen, true, SpellOrigins.AtSource, chooseAtSlot: true)
     {
-        protected override float Tail => LoosenTime;
-        protected override float TailLength(in SpellFrame frame) => frame.Size.z > 1f ? GrandRecovery : Tail;
-        protected override float Fade => EmptyTime;
-        protected override SpellEventKind Success => SpellEventKind.StatusCleared;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, actor, target);
         protected override AbilityCapsule Boundary(Actor actor) => Feet(actor);
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             SpatialActorPose.Foot(caster);
         protected override Vector3? ReadAim(Actor receiver) => SpatialActorPose.Foot(receiver);
-        protected override LoosenArt Create(Transform root, int seed) => new(root);
-        protected override void FitArt(LoosenArt art, Actor receiver, SpellInstance part) => art.FootScale = FootScale(receiver);
-
-        protected override void Flight(LoosenArt art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade)
-        {
-            float clock = GatherTime * gather + TravelTime * travel;
-            art.Use(frame.Size.z).Draw(frame.Position, frame.Forward, art.FootScale, clock,
-                gather >= 1f, travel, fade > 0f ? fade * EmptyTime : -1f, false);
-        }
-
-        protected override void Settle(LoosenArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Use(frame.Size.z).Draw(frame.Position, frame.Forward, art.FootScale, GatherTime + TravelTime + age,
-                true, 1f, age, true);
-    }
-
-    private sealed class LoosenArt(Transform root) : IDisposable
-    {
-        internal float FootScale = .85f;
-        private LoosenWindDrawing drawing;
-        private float visual;
-
-        internal LoosenWindDrawing Use(float scale)
-        {
-            if (drawing == null || Mathf.Abs(scale - visual) > .025f)
-            {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new LoosenWindDrawing(root, new SpellAppearance(scale, 0f));
-            }
-            return drawing;
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

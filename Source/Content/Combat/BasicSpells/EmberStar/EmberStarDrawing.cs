@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -12,8 +13,7 @@ internal sealed class EmberStarDrawing : IDisposable
 {
     private const float Density = 12f;
     private int side;
-    private float fieldScale;
-    private readonly SpellAppearance appearance;
+    private float fieldScale, baseY;
     private readonly Transform parent;
     private PixelWorldCanvas ground, air;
     private readonly Vector2[] outline = new Vector2[21];
@@ -38,6 +38,7 @@ internal sealed class EmberStarDrawing : IDisposable
             ground = new PixelWorldCanvas(parent, "烬星 · 地面", RenderSortingLayerNames.Objects_4, -95, side, side, Density);
             air = new PixelWorldCanvas(parent, "烬星 · 暗核", RenderSortingLayerNames.EffectsTop_5, 1, side, side, Density);
         }
+        baseY = centre.y;
         ground.Place(centre, false);
         air.Place(centre, false);
     }
@@ -198,33 +199,38 @@ internal sealed class EmberStarDrawing : IDisposable
     {
         float drop = Clamp01(age / .20f);
         float alpha = Clamp01((growth - 1f) * .9f);
-        float coreWidth = 21f * Lerp(1f, growth, .72f) * (1f - drop * .62f);
+        float coreWidth = 17f * Sqrt(growth) * (1f - drop * .62f);
         Vector2 core = foot;
         if (drop < 1f)
         {
-            air.Poly("#5b2e3f", alpha * (1f - drop), core + new Vector2(-coreWidth, -8f), core + new Vector2(-coreWidth * .45f, -20f),
-                core + new Vector2(coreWidth * .76f, -14f), core + new Vector2(coreWidth, 8f),
-                core + new Vector2(coreWidth * .16f, 19f), core + new Vector2(-coreWidth * .63f, 14f));
-            air.Poly("#ef8854", alpha * (1f - drop), core + new Vector2(-coreWidth * .85f, 1f), core + new Vector2(coreWidth * .62f, -9f),
-                core + new Vector2(coreWidth * .35f, 5f), core + new Vector2(-coreWidth * .22f, 10f));
+            for (int j = 0; j < 9; j++)
+            {
+                float theta = j * 2.3999f;
+                Vector2 normal = new(Cos(theta), Sin(theta));
+                var point = core + normal * (coreWidth * Noise(j, 10));
+                Brushwork.Scute(air, point - normal * (coreWidth * .36f), point + normal * 3, coreWidth * .26f,
+                    j % 3 == 0 ? Pigment.Flame : Pigment.Rock, alpha * (1 - drop));
+            }
         }
-        for (int sector = 0; sector < 12; sector++)
+        int count = 11 + RoundToInt(4 * growth);
+        for (int sector = 0; sector < count; sector++)
         {
-            float phase = Clamp01((age - .08f - Noise(sector, 22) * .21f) / .48f);
+            float phase = Clamp01((age - .031f - Noise(sector, 22) * .15f) / .57f);
             if (phase <= 0f || phase >= 1f) continue;
-            float angle = sector * PI / 6f + .09f * Noise(sector, 10);
+            float angle = sector * 2.39996f + .12f * Noise(sector, 10);
             Vector2 axis = new(Cos(angle), Sin(angle));
             Vector2 tangent = new(-axis.y, axis.x);
-            Vector2 root = foot + axis * (radius * Lerp(.50f, .88f, phase));
+            float grain = Noise(sector, 51);
             float raised = Sin(phase * PI);
-            Vector2 lip = root - Vector2.up * (raised * 20f * growth);
-            float width = radius * .15f * (1f - .50f * phase);
-            ground.Poly("#5b3040", alpha * raised, root + axis * 8f, root + tangent * width,
-                root - axis * 17f, root - tangent * width * .78f);
-            air.Poly("#733945", alpha * raised, root - tangent * width * .75f, root + tangent * width,
-                lip + tangent * width * .58f, lip - tangent * width * .65f - axis * 6f);
-            air.Poly("#f1a367", alpha * raised, lip - tangent * width * .65f - axis * 6f,
-                lip + tangent * width * .58f, lip + tangent * width * .24f + axis * 9f);
+            float width = Min(radius * .078f, (3.3f + 4 * grain) * Sqrt(growth)) * (1f - .56f * phase);
+            Vector2 root = foot + axis * (radius * Lerp(.21f + .19f * grain, .94f, 1 - (1 - phase) * (1 - phase)));
+            Vector2 lip = root + Vector2.down * (raised * (8 + 12 * grain) * Sqrt(growth));
+            air.Bind(WorldPlane.Upright(baseY - (root.y - foot.y) / Density), 36);
+            ground.Disc(root, width, width * .51f, "#592537", alpha * raised * .67f);
+            var edge = (axis * Cos(phase * 7 + grain) + tangent * Sin(phase * 7 + grain)) * width;
+            Brushwork.Scute(air, lip - edge, lip + edge * 1.26f, width * .69f, Pigment.Rock, raised * alpha);
+            Brushwork.Flicker(air, lip, (lip - root) * .45f - axis * (width * 1.38f), width * .51f,
+                phase * 7 + angle, Pigment.Flame, raised * alpha);
         }
     }
 

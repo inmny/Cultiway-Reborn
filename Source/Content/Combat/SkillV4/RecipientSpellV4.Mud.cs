@@ -1,4 +1,3 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -6,6 +5,7 @@ using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.MudSnareCast;
 
@@ -37,13 +37,10 @@ internal static partial class RecipientSpellV4
         context.EmitStatus(ApplySlow(actor, cast.Caster, cast.PowerFor(context.Part)));
     }
 
-    private sealed class MudShape() : RecipientShape<MudArt>(.45f, FlyMud, true, chooseAtSlot: true)
+    private sealed class MudShape() : PressedShape(Brushwork.Sod,Pigment.Rock,SpellEventKind.StatusApplied,
+            .38f,.55f,.17f,.45f, FlyMud, true, chooseAtSlot: true,lasting:Brushwork.WetClasp)
     {
-        protected override float Tail => MudSnareDrawing.ImpactTime;
-        protected override float TailLength(in SpellFrame frame) => MudArt.Size(frame) > 1f ? 1.20f : Tail;
-        protected override float Fade => MudSnareDrawing.MissTime;
         protected override float Radius => .12f;
-        protected override SpellEventKind Success => SpellEventKind.StatusApplied;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanTarget(caster, target);
         protected override AbilityCapsule Boundary(Actor actor) => Feet(actor);
@@ -63,79 +60,6 @@ internal static partial class RecipientSpellV4
                 return new SpellContact(ward.Fraction, new SpellEvent(SpellEventKind.Blocked, ward.Point, direction: forward));
             return at <= 1f ? new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle,
                 Vector3.Lerp(from.B, to.B, at), direction: forward)) : null;
-        }
-
-        protected override MudArt Create(Transform root, int seed) => new(root, seed);
-
-        protected override void FitArt(MudArt art, Actor receiver, SpellInstance part)
-        {
-            art.Target = receiver;
-            art.Identity = receiver.data;
-        }
-
-        protected override void Flight(MudArt art, in SpellFrame frame, Vector2 offset, float gather, float travel, float fade)
-        {
-            art.Fit(frame);
-            if (art.Grand is { } grand)
-                grand.DrawClump(frame.Position, frame.Forward, gather * Windup + frame.Age, travel, fade);
-            else art.Drawing.DrawClump(frame.Position, frame.Forward, gather, gather < 1f ? -1f : travel,
-                fade > 0f ? fade : -1f);
-        }
-
-        protected override void Settle(MudArt art, in SpellFrame frame, Vector2 offset, float age, float progress)
-        {
-            art.Fit(frame);
-            art.ReadThread(frame.Position, age);
-            float broken = art.BrokenAt < 0f ? -1f : age - art.BrokenAt;
-            if (art.Grand is { } grand)
-                grand.DrawImpact(frame.Position, frame.Forward, age, art.Thread, broken);
-            else art.Drawing.DrawImpact(frame.Position, frame.Forward, age, art.Thread, broken);
-        }
-    }
-
-    private sealed class MudArt(Transform root, int seed) : IDisposable
-    {
-        internal readonly MudSnareDrawing Drawing = new(root, seed);
-        internal MudSnareGrandDrawing Grand;
-        internal Actor Target;
-        internal ActorData Identity;
-        internal Vector2 Thread;
-        internal float BrokenAt = -1f;
-        private Entity initialSlow;
-        private float lastSize;
-
-        internal static float Size(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
-        internal void Fit(in SpellFrame frame)
-        {
-            float size = Size(frame);
-            if (Mathf.Abs(size - lastSize) <= .025f) return;
-            lastSize = size;
-            Grand?.Dispose();
-            Grand = size > 1f ? new MudSnareGrandDrawing(root, seed, new SpellAppearance(size, 0f)) : null;
-        }
-
-        internal void ReadThread(Vector2 contact, float age)
-        {
-            if (BrokenAt >= 0f) return;
-            if (initialSlow.IsNull) Thread = contact;
-            if (age >= ThreadHold || Target?.data != Identity || !IsGrounded(World.world, Target) ||
-                !CombatStatusEffects.TryGetActiveStatus(Target, StatusEffects.Slow, out Entity current) ||
-                !initialSlow.IsNull && current != initialSlow)
-            {
-                BrokenAt = age;
-                return;
-            }
-            initialSlow = current;
-            Vector2 step = Target.current_position - contact;
-            Thread = contact + Vector2.ClampMagnitude(step, ThreadReach);
-            if (step.sqrMagnitude > ThreadReach * ThreadReach) BrokenAt = age;
-        }
-
-        public void Dispose()
-        {
-            Drawing.Dispose();
-            Grand?.Dispose();
         }
     }
 }

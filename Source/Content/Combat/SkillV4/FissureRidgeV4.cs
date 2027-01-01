@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
@@ -75,7 +76,7 @@ internal static class FissureRidgeV4
             root => new RidgeArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class RidgeArt(Transform root, WorldSpellCast cast, int seed) : IDisposable
+    private sealed class RidgeArt(Transform root, WorldSpellCast cast, int seed) : IInkPieces
     {
         internal bool Placed;
         internal Vector2 Forward;
@@ -176,6 +177,26 @@ internal static class FissureRidgeV4
             drawing.Place(anchor, Placed ? 0f : frame.Position.z);
             drawing.Draw(current + after, ridges, guide, Placed ? front : .54f, blockedAt, obstruction,
                 size > 1f ? .42f : FallAfter, size > 1f ? .78f : RidgeLife);
+        }
+
+        /// <summary>只给已经抬起、还未倒回地里的岩脊取面。每段沿用自己的起落时刻。</summary>
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink)
+        {
+            if(!Placed)return;
+            bool high=frame.DetailScale>1;
+            float fall=high?.42f:FallAfter, life=high?.78f:RidgeLife;
+            float r=HalfWidth*frame.ContactSize.x;
+            for(int i=0;i<ridges.Count;i++)
+            {
+                var ridge=ridges[i];
+                float age=current-ridge.RaisedAt;
+                if(age<0||age>=life)continue;
+                var start=At(ridge.From);
+                var pose=new InkPose(start,Forward,Across,current,age/life,r,frame.Seed,
+                    new Vector2(fall,life),actionAge:age,working:1-Mathf.InverseLerp(fall,life,age),
+                    section:At(ridge.To)-start,contents:i,tension:frame.Tension);
+                brush.Paint(pattern,pose,ink,r*3+ridge.To-ridge.From);
+            }
         }
 
         public void Dispose() => drawing?.Dispose();

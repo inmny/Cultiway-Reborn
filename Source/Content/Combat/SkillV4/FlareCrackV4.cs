@@ -1,5 +1,6 @@
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.FlareCrackCast;
@@ -25,17 +26,20 @@ internal static class FlareCrackV4
 
     private static void LandOnDryGround(SpellEffectContext context)
     {
+        var cast = (WorldSpellCast)context.World;
         Vector3 point = context.Result.Point;
-        if (point.z > .01f || !Dry((WorldSpellCast)context.World, point)) return;
+        if (point.z > .01f || !Dry(cast, point)) return;
         point.z = 0f;
         var frame = context.Part.Frame;
-        var band = MakeBand((WorldSpellCast)context.World, point, frame.Forward, frame.Size);
+        var band = MakeBand(cast, point, frame.Forward, frame.Size);
         float half = (band.PositiveEnd - band.NegativeEnd) * .5f;
         if (half <= 0f) return;
         Vector2 centre = band.Centre + band.Axis * (band.NegativeEnd + half);
         var volume = new SpellVolume(centre, new Vector3(half, band.Width, .04f), frame.Forward, false);
         context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: frame.Forward,
             ground: new SpellGroundFootprint(volume, point)));
+        // 触地事件会在下一次提交时分发。这一拍已量出截面，收焰须接在起裂之后，不能空一帧。
+        CrackShape.Paint(frame, cast.Visuals, 1f, 0f, band);
     }
 
     private static void TouchAlongBand(SpellEffectContext context)
@@ -60,15 +64,15 @@ internal static class FlareCrackV4
         return band;
     }
 
-    private sealed class CrackShape : SpellShape, IWorldSpellPlacement
+    private sealed class CrackShape : SpellShape, IScenePlacement
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) => Dry(cast, step.Aim);
 
         public override SpellVolume Measure(in SpellFrame frame)
         {
             float scale = WorldSpellEffects.GroundScale(frame.Size);
-            float length = scale > 1f ? FlareCrackBand.HalfLength + 8f * (scale - 1f) : FlareCrackBand.HalfLength * scale;
-            return new SpellVolume(frame.Position, new Vector3(length, FlareCrackBand.HalfWidth * scale, .22f),
+            float length = FlareCrackBand.Extent(scale);
+            return new SpellVolume(frame.Position, new Vector3(length, FlareCrackBand.HalfWidth * scale, FlareCrackBand.LipHeight),
                 frame.Forward, false);
         }
 
@@ -78,33 +82,21 @@ internal static class FlareCrackV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
             Paint(frame, brush, 1f, frame.Progress);
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (result.Kind != SpellEventKind.Ground || brush is not WorldSpellBrush world) return;
-            FlareCrackDrawing drawing = Art(world, frame);
-            FlareCrackBand band = MakeBand(world.Cast, result.Point, frame.Forward, frame.Size);
-            SpellAppearance look = Look(frame);
-            float closing = look.NeedsScaleDrawing ? .62f : CloseTime;
-            drawing.Place(result.Point);
-            world.KeepArt(frame.Seed, closing, age => drawing.Draw(band, 1f, 1f, age, closing, look));
-        }
-
-        private static void Paint(in SpellFrame frame, ISpellBrush brush, float warning, float rise)
+        internal static void Paint(in SpellFrame frame, ISpellBrush brush, float warning, float rise,
+            FlareCrackBand settled = null)
         {
             if (brush is not WorldSpellBrush world) return;
-            FlareCrackDrawing drawing = Art(world, frame);
-            drawing.Place(frame.Position);
-            drawing.Draw(MakeBand(world.Cast, frame.Position, frame.Forward, frame.Size), warning, rise, 0f,
-                look: Look(frame));
-        }
-
-        private static SpellAppearance Look(in SpellFrame frame) => new(frame.Size.z, 0f);
-
-        private static FlareCrackDrawing Art(WorldSpellBrush world, in SpellFrame frame)
-        {
-            int seed = unchecked((int)world.Cast.Id - frame.Seed);
-            float size = WorldSpellEffects.GroundScale(frame.Size);
-            return world.UseArt(frame.Seed, root => new FlareCrackDrawing(root, Vector2.zero, seed, size, default));
+            var band = settled ?? MakeBand(world.Cast, frame.Position, frame.Forward, frame.Size);
+            if (band.PositiveEnd <= band.NegativeEnd) return;
+            float strength = Mathf.Sqrt(frame.DetailScale);
+            var ends = new Vector2(band.NegativeEnd, band.PositiveEnd);
+            var pose = new InkPose(settled == null ? InkPose.Project(frame.Position) : band.Centre,
+                band.Axis, band.Facing * band.Width, settled == null ? frame.Age : 0, rise, strength,
+                world.Seed + frame.Seed, ground: band.Centre.y, actionAge: settled == null ? -1f : 0f,
+                working: warning, section: ends);
+            float margin = Mathf.Max(-ends.x, ends.y) + strength * 3.5f;
+            if (settled == null) world.Paint(Brushwork.FireFault, pose, Pigment.Flame, margin);
+            else world.After(Brushwork.FireFault, pose, Pigment.Flame, Mathf.Clamp(.37f * strength, CloseTime, .68f), margin);
         }
     }
 }

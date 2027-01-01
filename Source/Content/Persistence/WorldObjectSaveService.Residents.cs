@@ -186,11 +186,10 @@ internal static partial class WorldObjectSaveService
         if (holder.TryGetComponent(out SkillCooldownRuntime cooldown))
             cooldown.Advance((float)Math.Max(0, World.world.getCurWorldTime() - record.Since));
         Transfer(holder, actor.E);
-        // 负荷来自当前装备。回到现场后，库存需要重新进入原有法宝调度。
-        if (actor.GetItems().Any(item => item.HasComponent<Artifact>())) actor.E.AddComponent(new ArtifactLoadoutState());
         dormant.Remove(id);
         holder.DeleteEntity();
         actor.MarkCultiwayStatsDirty();
+        ArtifactEquipmentManager.Resume(actor);
     }
 
     internal static void Retire(long first, long end)

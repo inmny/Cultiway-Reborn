@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -70,6 +71,8 @@ internal static class ScourGritV4
 
     private sealed class GritPass
     {
+        internal Vector2 Aim;
+        internal bool HasLaunch;
         internal readonly List<CombatTargeting.TargetBody> Bodies = new();
         internal readonly Dictionary<long, AbilityCapsule> Prior = new();
         internal readonly HashSet<long> Excluded = new();
@@ -78,19 +81,19 @@ internal static class ScourGritV4
         internal float Power;
     }
 
-    private sealed class GritShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class GritShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IInkBody, ISpellShadowArt
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             CanAimAt(cast.Caster, step.Aim, cast.Order.WorldScope);
 
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
-            GritArt art = Art(world.Visuals, part.Step.Index);
-            if (!art.HasLaunch) art.Aim = part.Step.Aim;
+            var initial=State(part);
+            if (!initial.HasLaunch) initial.Aim = part.Step.Aim;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot)
             {
                 Vector2 foot = world.Caster.current_position;
-                Vector2 offset = art.Aim - foot;
+                Vector2 offset = initial.Aim - foot;
                 float distance = offset.magnitude;
                 Vector2 forward = distance > .0001f ? offset / distance : part.Step.Forward;
                 float lead = Mathf.Min(.24f, distance * .5f);
@@ -98,11 +101,10 @@ internal static class ScourGritV4
                 State(part).Limit = Mathf.Max(.01f, distance - lead);
                 Vector3 origin = (Vector3)(foot + forward * lead) + Vector3.forward * Height;
                 Vector3? aim = part.Recipe.Trajectory == (TrajectoryRule)Skim
-                    ? (Vector3)(art.Aim - forward * radius) : null;
+                    ? (Vector3)(initial.Aim - forward * radius) : null;
                 part.MoveOrigin(origin, forward, aim);
             }
-            art.Start = part.Step.Origin;
-            art.HasLaunch = true;
+            initial.HasLaunch = true;
         }
 
         public override SpellVolume Measure(in SpellFrame frame) => new(frame.Position, Radius * frame.Size, frame.Forward, true);
@@ -147,59 +149,33 @@ internal static class ScourGritV4
             return SpellEventKind.None;
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        public override void DrawPreparation(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,true);
+        public override void Draw(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,false);
+
+        private static void Paint(in SpellFrame frame,ISpellBrush brush,bool prep)
         {
-            if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Fit(frame.Size).Gather(frame.Position, frame.Forward, frame.Progress);
+            if(brush is not WorldSpellBrush world)return;
+            var sand=Wheel(world,frame,frame.Position,prep);
+            world.Paint(Brushwork.EmeryWheel,sand,Pigment.Rock,sand.Scale*3.6f);
         }
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
+        private static InkPose Wheel(WorldSpellBrush world,in SpellFrame frame,Vector3 point,bool prep,int state=0)
         {
-            if (brush is not WorldSpellBrush world) return;
-            GritArt art = Art(world, frame.Seed);
-            Vector3 tip = frame.Position + (Vector3)frame.Forward * Radius * WorldSpellEffects.GroundScale(frame.Size);
-            art.Fit(frame.Size).Flight(art.Start, tip, frame.Forward, frame.Age);
+            float radius=Radius*WorldSpellEffects.GroundScale(frame.ContactSize);
+            var part=world.Cast.PartAt(frame.Seed);
+            if(part!=null&&states.TryGetValue(part,out var flight))radius=Mathf.Min(radius,flight.Limit);
+            Vector3 start=part?.Step.Origin??point;
+            return new(InkPose.Project(point),frame.Forward,frame.Side,frame.Age,frame.Progress,
+                radius,world.Seed+frame.Seed,new(frame.Size.z,frame.DetailScale),actionAge:prep?-1:frame.Age,ground:point.y,
+                working:prep?frame.Progress:1,section:start-point,contents:state,tension:frame.Tension);
         }
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        public override void DrawFeedback(in SpellFrame frame,in SpellEvent result,ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0) return;
-            GritArt art = Art(world, frame.Seed);
-            Vector2 direction = result.DirectionOr(frame.Forward);
-            bool hit = (result.Kind & Stops) != 0;
-            Vector3 point = hit ? result.Point : result.Point + (Vector3)direction * Radius;
-            float time = frame.Age;
-            float duration = GritArt.HeightScale(frame.Size) > 1f ? .57f : SettleTime;
-            ScourGritDrawing drawing = art.Fit(frame.Size);
-            world.KeepArt(frame.Seed, duration, age => drawing.Finish(art.Start, point, direction, time, age, duration, hit));
+            if(brush is not WorldSpellBrush world||(result.Kind&(Stops|SpellEventKind.Expired))==0)return;
+            var sand=Wheel(world,frame,result.Point,false,result.Kind==SpellEventKind.Actor?1:-1);
+            world.After(Brushwork.EmeryWheel,sand,Pigment.Rock,frame.DetailScale>1?.57f:SettleTime,
+                sand.Scale*4.7f,world.FeedbackAge);
         }
-
-        private static GritArt Art(WorldSpellBrush world, int part)
-        {
-            int seed = unchecked((int)world.Cast.Id - part);
-            return world.UseArt(part, root => new GritArt(root, seed));
-        }
-    }
-
-    private sealed class GritArt(Transform root, int seed) : IDisposable
-    {
-        internal Vector3 Start;
-        internal Vector2 Aim;
-        internal bool HasLaunch;
-        private ScourGritDrawing drawing;
-        private Vector3 size;
-
-        internal static float HeightScale(Vector3 size) => Mathf.Max(WorldSpellEffects.GroundScale(size), size.z);
-
-        internal ScourGritDrawing Fit(Vector3 nextSize)
-        {
-            if (drawing != null && (nextSize - size).sqrMagnitude < .000625f) return drawing;
-            drawing?.Dispose();
-            size = nextSize;
-            return drawing = new ScourGritDrawing(root, seed, WorldSpellEffects.GroundScale(size),
-                new SpellAppearance(HeightScale(size), 0f));
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

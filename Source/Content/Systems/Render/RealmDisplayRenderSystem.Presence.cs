@@ -22,6 +22,51 @@ internal sealed partial class RealmDisplayRenderSystem
         return true;
     }
 
+    /// <summary>主形可以接手动作的持物画法。留在画面轨迹里的只有相对位置和当前进度。</summary>
+    internal readonly struct Bearing(InkPattern form, in InkPose sample)
+    {
+        internal readonly InkPattern Form = form;
+        private readonly Vector2 hand = sample.X, steel = sample.Y, direction = sample.Section;
+        private readonly float phase = sample.Phase, age = sample.ActionAge;
+        private readonly bool behind = sample.Behind;
+
+        private readonly int parts = sample.Contents;
+        private readonly InkMotion swing = sample.Flow;
+        private readonly InkToken token = sample.Token;
+
+        /// <summary>战魂继承本人的出锋、收臂和换手，只用常驻身形自己的站位与让位方向。</summary>
+        internal InkPose Place(in InkPose owner)
+        {
+            var move = Form == null ? owner.Flow : swing;
+            move.Clearance = owner.Flow.Clearance;
+            move.Carries = owner.Flow.Carries;
+            return new(owner.At, hand, steel, owner.Time, phase, owner.Scale, owner.Seed, behind: behind,
+                actionAge: age, flow: move, ground: owner.Ground, working: 1, section: direction, contents: parts, token: token);
+        }
+    }
+
+    /// <summary>只在同一个场地把武器交给可持物的主形。未入镜、演武和其他主修照旧使用自己的画布。</summary>
+    internal static bool Equip(Actor actor, SubWorldCombat scene, InkPattern form, in InkPose sample)
+    {
+        if (actor?.data == null || !Presence.previous.TryGetValue(actor.id, out var last) || !last.Motion.Carries) return false;
+        var worlds = ModClass.I.SubWorldManager;
+        worlds.Locate(actor, out var room, out _);
+        if ((room?.InstanceId ?? 0) != last.Space || room?.Combat?.Scene != scene) return false;
+        last.Weapon = new Bearing(form, sample);
+        Presence.previous[actor.id] = last;
+        return true;
+    }
+
+    /// <summary>显化自身的大形体占用当前施术者的主形位置。离镜、换界和停拍均不借别人的身形。</summary>
+    internal static void YieldSilhouette(Actor actor, SubWorldCombat scene, float amount)
+    {
+        if (actor?.data == null || !Presence.previous.TryGetValue(actor.id, out var track)) return;
+        ModClass.I.SubWorldManager.Locate(actor, out var space, out _);
+        if ((space?.InstanceId??0)!=track.Space || space?.Combat?.Scene!=scene) return;
+        track.Request = Mathf.Max(track.Request, Mathf.Clamp01(amount));
+        Presence.previous[actor.id]=track;
+    }
+
     /// <summary>只保留上帧镜头内的数值。位移取本场脚点，暂停不推进，转场、传送和离镜不接旧尾巴。</summary>
     private sealed class Presence
     {
@@ -35,6 +80,9 @@ internal sealed partial class RealmDisplayRenderSystem
             internal InkMotion Motion;
             internal string SystemId, School;
             internal bool Echo;
+            internal Bearing Weapon;
+            /// <summary>本拍让出的轮廓比例与消退进度。</summary>
+            internal float Request, Retreat;
             internal double Time, Fired;
             internal Vector2 At, Wake;
         }
@@ -91,6 +139,15 @@ internal sealed partial class RealmDisplayRenderSystem
                 ActorActionPhase.Recover => .68f * Mathf.SmoothStep(1, 0, progress),
                 _ => 0
             };
+            // 已交战的两人合身时，把胸前让给兵器和对手。只读本场真正的交战对象，不扫描周围人口。
+            if (ready)
+            {
+                Vector2 offset = track.Space == 0 ? actor.attack_target.current_position - actor.current_position :
+                    (Vector2)(body.Opponent.Foot - body.Foot);
+                float close = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(4.23f, 1.39f, offset.magnitude));
+                float need = close * (.46f + .18f * Mathf.Max(recoil, drive));
+                track.Request = Mathf.Max(track.Request, need);
+            }
             track.Motion.Advance(dt, track.Wake, direction.normalized, gather, drive, ready, recoil);
         }
 
@@ -127,6 +184,28 @@ internal sealed partial class RealmDisplayRenderSystem
             return 1;
         }
 
+        /// <summary>只比上一画面同场的可见持物主形。按最近的脚点分开肩线，交错时缓进缓出。</summary>
+        private static Vector2 MakeRoom(in Track track, long id, float dt)
+        {
+            float best = 25f;
+            long other = long.MaxValue;
+            float side = 0f;
+            foreach (var pair in previous)
+            {
+                var near = pair.Value;
+                if (pair.Key == id || !near.Motion.Carries || near.Space != track.Space) continue;
+                var gap = near.At - track.At;
+                float score = gap.sqrMagnitude;
+                if (score > best || score == best && pair.Key >= other) continue;
+                best = score;
+                other = pair.Key;
+                // 同列或完全重叠时仍取互补的两侧，不随遍历顺序翻转。
+                side = Mathf.Abs(gap.x) > .32f ? Mathf.Sign(gap.x) : id < other ? 1 : -1;
+            }
+            float crowd = Mathf.SmoothStep(0, 1, (5f - Mathf.Sqrt(best)) / 3.5f);
+            return Vector2.Lerp(track.Motion.Clearance, new Vector2(side * crowd, crowd), 1 - Mathf.Exp(-dt * 16f));
+        }
+
         internal bool Submit(ActorExtend owner, List<RealmMark> marks, Vector2 at, float height, double now,
             List<CultivationBreakthroughCue> cues, SubWorldCombat.Fighter body, float detailScale, float rise, out string shown)
         {
@@ -160,11 +239,23 @@ internal sealed partial class RealmDisplayRenderSystem
                 Mathf.Max(motion.Drive, motion.Ready * .39f + .28f * motion.Gather)));
             float scale = Mathf.Clamp(height, .86f, 1.43f) * Look.RealmScale(main);
             scale *= detailScale * size * (1 - .16f * motion.Gather - .14f * motion.Recoil + .09f * motion.Drive);
+            track.Retreat = Mathf.MoveTowards(track.Retreat, track.Request, dt * (track.Request>track.Retreat ? 9 : 4.5f));
+            scale *= 1 - .79f * track.Retreat;
+            track.Request = 0;
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
+            track.Motion.Carries = look.Idle != null;
+            if (track.Motion.Carries)
+            {
+                track.Motion.Clearance = MakeRoom(track, id, dt);
+                pivot.x -= track.Motion.Clearance.x * 1.06f;
+                scale *= 1 - .16f * track.Motion.Clearance.y;
+            }
+            else track.Motion.Clearance = default;
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
-                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: motion, ground: at.y - layer.Offset.y - rise,
+                power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: track.Motion, ground: at.y - layer.Offset.y - rise,
                 working: ResultArt.Working(space, id), night: night);
-            if (!look.Submit(batch, layer, pose, track.Echo, Look.Aside(owner, marks), out shown)) return false;
+            if (!look.Submit(batch, layer, pose, track.Echo, Look.Aside(owner, marks), out shown, track.Weapon)) return false;
+            track.Weapon = default;
             next[id] = track;
             return true;
         }

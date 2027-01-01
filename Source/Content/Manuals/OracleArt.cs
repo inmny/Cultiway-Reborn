@@ -26,7 +26,7 @@ public sealed class Augury
     public int Origin, Site, Rank;
     /// <summary>初见征兆、批语及最近的复验。批语一经作出便不随环境变化。</summary>
     public float Evidence, Actual;
-    public bool Pending, Favorable, Outcome, Answered;
+    public bool Pending, Favorable, Outcome, Answered, Revised;
     public double Due, Until;
     /// <summary>星辉余护和天机已应验的实际作用量。</summary>
     public float Shelter, Averted;
@@ -39,7 +39,7 @@ public sealed class Augury
 }
 
 /// <summary>推演只读取当场的迹象，确认只认后来实际发生的事。时限、付费、验断和逆命三门共用。</summary>
-internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify verify, ResultArt.Cue cue) : ArtPractice
+internal sealed partial class OracleArt(OracleArt.Observe predict, OracleArt.Verify verify, ResultArt.Cue cue) : ArtPractice
 {
     /// <summary>给初见的证据定下批语。不可抽签或读取后续事件表。</summary>
     internal delegate void Observe(ActorExtend owner, Land land, Augury sign);
@@ -126,6 +126,7 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
         sign.Until = day + (verify == null ? 180 : 15);
         sign.Pending = true;
         sign.Answered = false;
+        sign.Revised = false;
         predict(owner, land, sign);
         sign.Favorable = sign.Evidence >= 0;
         page.Begun++;
@@ -274,7 +275,10 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
     }
 
     /// <summary>只把已有的星辉让给同界愿接应的同道。批语与逆命誓不可转让。</summary>
-    internal override bool Entrust(ActorExtend owner, ArtCourse course, bool commit)
+    internal override bool Entrust(ActorExtend owner, ArtCourse course, bool commit)=>EntrustAt(owner,course,commit,null);
+
+    /// <summary>星辉交予门人后只按当时的位置显形，不留住门人或原主。</summary>
+    internal override bool EntrustAt(ActorExtend owner,ArtCourse course,bool commit,Action<Vector2,Vector2?> place)
     {
         if (Read(owner) is not { Shelter: > 0 } sign || !Here(owner, sign, sign.ShelterUntil)) return false;
         var pupil = Successor(owner, course, p => Read(p) is not { Space: >= 0 } old ||
@@ -292,9 +296,15 @@ internal sealed class OracleArt(OracleArt.Observe predict, OracleArt.Verify veri
         target.Shelter = sign.Shelter;
         target.ShelterUntil = sign.ShelterUntil;
         sign.Shelter = 0;
-        ResultArt.Show(course.Gesture.Trust, pupil.Base, owner.Base);
+        if(place==null)ResultArt.Show(course.Gesture.Trust,pupil.Base,owner.Base);
+        else place(pupil.Base.current_position,null);
         return true;
     }
+
+    /// <summary>沿用本人在本界尚未应验的卦。另一门功课不会替真实试关销卦。</summary>
+    internal static Augury Pending(ActorExtend owner,string method) =>
+        Read(owner) is { Pending:true,Answered:false } sign && sign.Method==method && Here(owner,sign,sign.Until)
+            ? sign : null;
 
     private static bool Here(ActorExtend owner, Augury sign, double until) =>
         OpportunityWorld.Station(owner.Base, out var land, out _) && land.Id == sign.Space && WorldCalendar.DayAt(land.Time) < until;

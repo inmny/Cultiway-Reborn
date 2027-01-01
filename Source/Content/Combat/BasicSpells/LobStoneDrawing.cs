@@ -41,7 +41,7 @@ internal sealed partial class LobStoneDrawing : IDisposable
 
     /// <summary>地图视角斜看石面，环境光固定在画面左上。</summary>
     private static readonly Vector3 View = new(0f, -.86f, .52f);
-    private static readonly Vector3 Light = new Vector3(-.58f, -.47f, .66f).normalized;
+
 
     /// <summary>三张原版图层及可复用的小型绘制缓冲。</summary>
     private readonly PixelWorldCanvas ground, back, front;
@@ -229,12 +229,18 @@ internal sealed partial class LobStoneDrawing : IDisposable
             Vector3 first = turned[Faces[face]], second = turned[Faces[face + 1]], third = turned[Faces[face + 2]];
             Vector3 normal = Vector3.Cross(second - first, third - first).normalized;
             if (Vector3.Dot(normal, View) <= 0f) continue;
-            float light = Mathf.Clamp01(.35f + Vector3.Dot(normal, Light) * .58f);
+            float light = Mathf.Clamp01(.35f + Vector3.Dot(normal, RockGrain.Light) * .58f);
             int shade = Mathf.Clamp(Mathf.RoundToInt(light * (Stone.Length - 1)), 0, Stone.Length - 1);
             triangle[0] = Surface(first);
             triangle[1] = Surface(second);
             triangle[2] = Surface(third);
             layer.Poly(Stone[shade], alpha, triangle);
+            if (RockGrain.Vein(Corners[Faces[face]], Corners[Faces[face+1]], Corners[Faces[face+2]],
+                    triangle[0], triangle[1], triangle[2], .16f, out var start, out var end))
+            {
+                layer.Bar(start, end, .61f, Stone[Mathf.Max(0, shade - 3)], alpha);
+                layer.Bar(start + Vector2.down, end + Vector2.down, .42f, Stone[Mathf.Min(6, shade + 2)], alpha * .81f);
+            }
             if (face == 12 || face == 33)
             {
                 Vector2 crease = Vector2.Lerp(triangle[0], (triangle[1] + triangle[2]) * .5f, .56f);

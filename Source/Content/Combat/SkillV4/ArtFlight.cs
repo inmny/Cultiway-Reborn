@@ -8,16 +8,26 @@ using Kind = Cultiway.Core.Skills.Spells.SpellEventKind;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>可独立出阵的波锋。画稿只接收当前位置和横截面，不自行推演飞行。</summary>
-internal sealed class ArtFlight(InkPattern ink, Pigment color, float radius, bool wake) :
-    SpellShape, IInkBody, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile
+internal sealed class ArtFlight(SpellSkin skin, float radius, bool wake, Vector2 footprint, float train) :
+    SpellShape, IInkBody, IShadowFootprint, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile
 {
+    /// <inheritdoc />
+    public Vector2 Footprint => footprint;
+
     /// <summary>每一拍交给执行器独立发出、止于挡面或抵达。可选首触即停。</summary>
     internal static SpellRecipe Launch(SpellGesture gesture, InkPattern ink, Pigment color, float radius,
         float windup, float flight, int count, float interval, TrajectoryRule route, float width,
-        bool stop, bool wake, params EffectRule[] effects)
+        bool stop, bool wake, params EffectRule[] effects) =>
+        Launch(gesture, new SpellSkin(color, ink, null), radius, windup, flight, count, interval, route, width,
+            stop, wake, default, 0, effects);
+
+    /// <summary>可选的材质碎散只跟随已确认的实触，不在预计终点补画命中。</summary>
+    internal static SpellRecipe Launch(SpellGesture gesture, SpellSkin skin, float radius,
+        float windup, float flight, int count, float interval, TrajectoryRule route, float width,
+        bool stop, bool wake, Vector2 footprint, float train, params EffectRule[] effects)
     {
         const Kind limit = Kind.Obstacle | Kind.Blocked | Kind.Arrived;
-        return new SpellRecipe(new ArtFlight(ink, color, radius, wake))
+        return new SpellRecipe(new ArtFlight(skin, radius, wake, footprint, train))
         {
             Gesture = gesture, Origin = SpellOrigins.AboveSource(.73f),
             Trajectory = route, Windup = windup, Count = count, Interval = interval,
@@ -75,7 +85,7 @@ internal sealed class ArtFlight(InkPattern ink, Pigment color, float radius, boo
         float distance = Mathf.Abs(amount) * effect.Part.Frame.DetailScale;
         SpellOperations.Slide(effect, new SpellOperations.Recipient(cast, effect.Result.Target),
             pull ? delta.normalized : effect.Result.DirectionOr(effect.Part.Frame.Forward),
-            pull ? Mathf.Min(distance, delta.magnitude) : distance, .4f, .12f, .05f, pull:pull);
+            pull ? Mathf.Min(distance, delta.magnitude) : distance, .4f, .12f, .7f, pull:pull);
     }, SpellRepeat.OncePerTarget, emits:amount < 0 ? Kind.Pulled : Kind.Arrived);
 
     /// <inheritdoc />
@@ -88,14 +98,31 @@ internal sealed class ArtFlight(InkPattern ink, Pigment color, float radius, boo
     public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, false);
 
     /// <summary>蓄势和行进共用笔法。横轴沿实际速度，纵轴取碰撞宽。</summary>
-    private void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing)
+    internal void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing,
+        InkPattern draw = null, Pigment? tint = null, float tail = 0, ArtRoot school=null)
     {
         if (brush is not WorldSpellBrush world) return;
-        float width = radius * frame.Size.x;
-        if (!preparing && wake) world.Wake(frame, color, width);
+        var half = Measure(frame).Half;
+        float width = half.x;
+        float length = Mathf.Max(tail, train);
+        if (!preparing && wake) world.Wake(frame, tint ?? skin.Color, width);
         var pose = new InkPose(InkPose.Project(frame.Position), frame.Forward, frame.Side * width,
-            frame.Age, frame.Progress, width, frame.Seed, new Vector2(frame.Velocity.magnitude, 0), behind:frame.Behind, ground:frame.Position.y,
-            actionAge:preparing ? -1 : frame.Age, working:preparing ? Mathf.SmoothStep(0, 1, frame.Progress * 2) : 1);
-        world.Paint(ink, pose, color, 3 + width * 3);
+            frame.Age, preparing ? Brushwork.Wind(frame.Progress,frame.Tension):frame.Progress, width, frame.Seed, new Vector2(frame.Velocity.magnitude, 0), behind:frame.Behind, ground:frame.Position.y,
+            actionAge:preparing ? -1 : frame.Age, working:preparing ? Mathf.SmoothStep(0, 1, frame.Progress * 2) : 1,
+            tension:frame.Tension,night:world.Cast is { } scene && ImmortalArts.IsNight(scene.Now),
+            section:new(half.y, half.z * WorldSpellBrush.HeightProjection),
+            path:length > 0 && !preparing ? world.RecordPath(frame, width * length) : null,token:school?.Prop!=null?world.Cast.Prop(school):default);
+        world.Figure(draw ?? skin.Texture, pose, tint ?? skin.Color, 3 + width * Mathf.Max(3, length + 1));
+    }
+
+    /// <inheritdoc />
+    public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+    {
+        if (skin.Strike == null || brush is not WorldSpellBrush world || world.PenetrationContact ||
+            result.Kind is not (Kind.Actor or Kind.Blocked or Kind.Obstacle)) return;
+        float width = Measure(frame).Half.x;
+        var pose = new InkPose(InkPose.Project(result.Point), frame.Forward, frame.Side * width,
+            0, 0, width, frame.Seed, ground:result.Point.y);
+        world.After(skin.Strike, pose, skin.Color, .48f, 3 + width * 2, world.FeedbackAge);
     }
 }

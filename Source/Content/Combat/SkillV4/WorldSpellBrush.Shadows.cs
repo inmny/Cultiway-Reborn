@@ -6,6 +6,13 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>已经按自身细部绘制地影的形体，避免在手绘投影上再盖一次包围体。</summary>
 internal interface ISpellShadowArt { }
 
+/// <summary>立体画稿可提供可见底面。未指定时沿用碰撞体推算的地影。</summary>
+internal interface IShadowFootprint
+{
+    /// <summary>相对于法体半宽的横向与纵向半径。</summary>
+    Vector2 Footprint { get; }
+}
+
 internal sealed partial class WorldSpellBrush
 {
     /// <summary>同一施放的法体、施法源、投送物合用一张地面画布。</summary>
@@ -39,6 +46,12 @@ internal sealed partial class WorldSpellBrush
         float minor = Mathf.Min(half.x, half.y);
         if (minor > half.z * 4f) return;
         float amount = Mathf.SmoothStep(0f, 1f, formed);
+        if (recipe.Shape is IShadowFootprint { Footprint: var baseSize } && baseSize.x > 0 && baseSize.y > 0)
+        {
+            float scale = half.x * formed;
+            Shade.Shadow(volume.Centre, baseSize.x * scale, baseSize.y * scale, amount, frame.Side);
+            return;
+        }
         Vector2 axis = volume.Forward;
         float length = half.y, width = half.x;
         if (length < width)

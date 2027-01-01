@@ -208,7 +208,7 @@ internal static partial class KnightWeaponTechniques
             PatchConstructedProjectileBarrier.AimArrow(arrow, start, landing, at, endHeight);
             expectFlight?.Invoke(at);
             PatchKnightArrowFollows.Track(arrow, caster, (landing - (Vector2)start).normalized, confirm, decorations,
-                flight, strong, stage, context.ActiveTarget.WorldScope, power);
+                flight, strong, stage, context.ActiveTarget.WorldScope, power, context.Technique.Accent);
         }
         if (count > 1 && !string.IsNullOrEmpty(asset.sound_launch))
             MusicBox.playSound(asset.sound_launch, start.x, start.y, pGameViewOnly: true);

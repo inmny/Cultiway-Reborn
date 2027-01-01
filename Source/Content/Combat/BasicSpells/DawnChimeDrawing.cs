@@ -117,12 +117,12 @@ internal sealed class DawnChimeDrawing : IDisposable
                 Vector2 shoulder = At(length * (fraction + .13f), side * span * .76f,
                     crown * Lerp(.58f, .88f, opening) * Sin(fraction * PI));
                 Vector2 barb = At(length * (fraction + .24f), side * span, crown * .27f);
-                Vector2 notch = Vector2.Lerp(barb, next, .31f) + Vector2.up * (2f + 3f * opening);
-                feather.Poly(Edge, opacity, root, shoulder, barb, notch, next);
-                feather.Poly(side < 0 ? Ochre : Gold, opacity, root, shoulder, barb, next);
-                feather.Bar(root, shoulder, 2f + opening * 2f, Ivory, opacity * .90f);
+                // 羽片从羽干依次张开。羽隙留出底色，羽梢随整根声羽回落。
+                float vane = Min((barb - root).magnitude*.53f, (next-root).magnitude*1.13f);
+                feather.Between(ArtTiles.SunVane, root, barb, side*vane, opacity);
+                feather.Bar(root, shoulder, .89f*opening, Ivory, opacity*.74f);
             }
-            feather.Bar(root, next, 3f + gain * .7f, Ivory, opacity);
+            feather.Bar(root, next, 1.25f + gain * .29f, Ivory, opacity);
         }
 
         if (awakened) DrawWakeArch(age, gain);

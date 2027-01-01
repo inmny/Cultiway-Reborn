@@ -159,8 +159,8 @@ public static partial class SkillStudy
         double day = WorldCalendar.DayAt(ActionSimulation.LogicTime);
         if (!breakthrough && day < state.NextOpportunityDay || state.Sequence == int.MaxValue) return;
 
-        bool xianReady = actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2;
-        bool yaoReady = actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2;
+        bool xianReady = actor.HasCultisys<Xian>();
+        bool yaoReady = actor.HasCultisys<Yao>();
         bool knightReady = technique != null && actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 3;
         bool canStudyBook = technique == null && !breakthrough && actor.GetMainCultibook() != null;
         bool casterReady = technique == null && (xianReady || yaoReady);
@@ -168,10 +168,15 @@ public static partial class SkillStudy
         state.Sequence++;
         state.NextOpportunityDay = day + TimeScales.DaysPerMonth;
         var random = new Random(unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663));
-        // 保持修炼和突破原有总机会。练招只推演实际施展的招式。
+        // 入门、破境及积累足够修炼月数时提供一次就学，越往后间隔越长。
+        // 仍在同一有界队列内每次提交一项，不为低境开放自由创法。
+        int month = state.Sequence;
+        bool lesson = casterReady && (breakthrough || month is 1 or 3 or 6 or 10 or 15 or 21 or 28 or 36 ||
+            month > 36 && month % (month <= 120 ? 12 : 36) == 0);
+        bool inventive = casterReady && LearnedSpellV4Abilities.StudyLevel(actor) >= 2;
         double chance = (breakthrough ? .25d : .015d) * (xianReady && casterReady ? 1.25d : 1d);
         if (knightReady && Experience.Familiar(actor.GetCultisys<Knight>(), technique)) chance *= 2;
-        if (random.NextDouble() < chance && (casterReady || knightReady))
+        if (lesson || random.NextDouble() < chance && (inventive || knightReady))
         {
             state.Origin = knightReady ? SkillStudyOrigin.KnightPractice : breakthrough
                 ? SkillStudyOrigin.Breakthrough : SkillStudyOrigin.Cultivation;
@@ -179,8 +184,8 @@ public static partial class SkillStudy
             var request = knightReady
                 ? SpellV4Creations.CaptureKnight(actor, technique, group, variant)
                 : SpellV4Creations.Capture(actor, LearnedSpellV4Abilities.StudyLevel(actor));
-            state.Basis = !knightReady && (!SpellV4Creations.CanCompose(request) || random.Next(4) == 0);
-            if (EnqueueSpell(actor, ref state, seed, request) && !knightReady)
+            state.Basis = !knightReady && (lesson || !SpellV4Creations.CanCompose(request) || random.Next(4) == 0);
+            if (EnqueueSpell(actor, ref state, seed, request) && !knightReady && !lesson)
                 state.Lesson = ActionLessons.ChooseLesson(actor, seed, xianReady ? "wakan" : "yao_power");
         }
 

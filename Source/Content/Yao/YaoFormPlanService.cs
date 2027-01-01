@@ -276,6 +276,12 @@ public static class YaoFormPlanService
     /// <summary>把来源形态的器官按兼容规则同步到目标形态。</summary>
     private static YaoFormRecord SyncOrgansToForm(YaoFormRecord source, YaoFormRecord target)
     {
+        if (target.Kind==YaoFormKind.HumanForm)
+        {
+            var compatible=YaoHumanFormService.RetainCompatibleOrgans(source);
+            if(compatible.Length>0)target.Organs=compatible;
+            return target;
+        }
         var synced = new YaoOrganRecord[target.Organs.Length];
         Array.Copy(target.Organs, synced, target.Organs.Length);
 

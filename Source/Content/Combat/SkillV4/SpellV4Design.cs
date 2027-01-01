@@ -77,6 +77,41 @@ internal sealed class SpellV4Design
         return copy;
     }
 
+    /// <summary>只换一处运劲或打法。沿用原有词条额度，显化和出手依托不可拆掉。
+    /// 草稿须由原有编译和学习入口核定，不能在这里授术。</summary>
+    internal SpellV4Design ChangeTerm(string word)
+    {
+        if (Rules != 3 || Affixes.Contains(word) ||
+            !SpellV4Catalog.IsExertion(word) && !SpellV4Catalog.IsStroke(word)) return null;
+        // 已有固定节拍时只剩一处。起手与弹道并列的特殊编排不得拆成普通改作。
+        if (Cadence.HasValue && Affixes.Length > 1) return null;
+        string retained = null;
+        int priority = 0;
+        foreach (string term in Affixes)
+        {
+            bool reserved = term == SpellV4Catalog.Manifest || SpellV4Catalog.IsSource(term);
+            bool exertion = SpellV4Catalog.IsExertion(term);
+            bool sameKind = exertion && SpellV4Catalog.IsExertion(word) &&
+                (term is SpellV4Catalog.Quick or SpellV4Catalog.Wind) == (word is SpellV4Catalog.Quick or SpellV4Catalog.Wind);
+            if (Cadence.HasValue || !SpellV4Catalog.FitsFlight(term, word) || sameKind)
+            {
+                if (reserved) return null;
+                continue;
+            }
+            int weight = reserved ? 4 : exertion ? 1 : SpellV4Catalog.IsOpening(term) ? 3 : 2;
+            if (reserved && priority == 4) return null;
+            if (weight <= priority) continue;
+            retained = term;
+            priority = weight;
+        }
+        // 去掉了一对互斥的原词条才放得下新词条时，已不是只换一处。
+        if (retained == null && Affixes.Length > 1) return null;
+        var next = CopyForEdit();
+        next.Affixes = retained == null ? [word] :
+            string.CompareOrdinal(retained, word) < 0 ? [retained, word] : [word, retained];
+        return next;
+    }
+
     /// <summary>在已学的施加状态接寄印上，只推演放行条件。</summary>
     internal SpellV4Design ChangeImprint(ImprintTiming timing)
     {
@@ -132,7 +167,8 @@ internal sealed class SpellV4Design
         if (Companions != null) structure += "|members:" + string.Join(",", Companions);
         if (Stages != null)
             foreach (var branch in Stages)
-                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}") + (branch.Member < 0 ? "" : "@" + branch.Member);
+                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}") + (branch.Member < 0 ? "" : "@" + branch.Member) +
+                    (branch.Use==StageUse.Follow ? "" : "/" + (int)branch.Use);
         if (Imprint != ImprintTiming.Default) structure += $"|imprint:{(int)Imprint}";
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
@@ -201,6 +237,8 @@ internal sealed class CompiledSpellV4(SpellV4Design design, BasicSpellDefinition
     internal SpellRecipe Recipe { get; } = recipe;
     /// <summary>骑士成品交由正式战技入口施展。</summary>
     internal KnightSpellV4 Knight { get; } = knight;
+    /// <summary>结构未变的调息改作可沿用的卷内画稿。只随本世界登记留存，读回时重新推定。</summary>
+    internal string FigureSource { get; set; }
     /// <summary>两种前招共用世界成品编号。</summary>
     internal string Id { get; } = definition?.Id ?? design.Identity();
 }

@@ -51,8 +51,8 @@ public abstract class PixelWorldCast
     private readonly List<IDisposable> layers = new();
     private readonly List<PixelWorldFact> facts = new();
     private double started;
-    /// <summary>恢复到原来的模拟时点，首次更新只推进读档后经过的时间。</summary>
-    protected void ResumeClock(float seconds) => started = Map.getCurWorldTime() - seconds;
+    /// <summary>恢复原来的时钟起点，包含存档一刻已走过却还未提交的帧间隔。</summary>
+    protected void ResumeClock(double seconds) => started = Map.getCurWorldTime() - seconds;
     private ActorData sourceData;
     private long sourceId;
     private bool stopped;

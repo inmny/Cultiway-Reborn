@@ -129,6 +129,23 @@ internal readonly struct OrganMaterial(string id, ItemShapeAsset shape, Material
         return lot;
     }
 
+    /// <summary>主动舍去器官与实战折损共用伤口和再生账。舍去不额外掉落一份材料。</summary>
+    internal static bool Shed(ActorExtend owner,in YaoOrganRecord organ,int mask)
+    {
+        var animal=owner.Base;
+        if(mask==0 || Damage(animal,organ.SlotId,organ.OrganId)!=0)return false;
+        Mark(animal,Wound(organ.SlotId,organ.OrganId),mask);
+        owner.MarkCultiwayStatsDirty();
+        animal.setStatsDirty();
+        return true;
+    }
+
+    private static void Mark(Actor animal,string injury,int damage)
+    {
+        animal.data.set(injury,(float)SimulationTime.Now+3*Cultiway.Const.TimeScales.SecPerYear);
+        animal.data.set(injury,damage);
+    }
+
     /// <summary>存活时单次实伤达到三成生命上限才会折损一处外露器官。残部保留五十五份。</summary>
     internal static void OnInjury(Actor animal, BaseSimObject attacker, int lost, Vector3? contact)
     {
@@ -157,8 +174,7 @@ internal readonly struct OrganMaterial(string id, ItemShapeAsset shape, Material
                 .AddComponent(new EntityName(("Cultiway.CreatureOrgan." + organ.OrganId).Localize() + " · " +
                     "Cultiway.Inspect.Material.Scrap".Localize())).AddTag<TagIngredient>().Build();
             IngredientColorService.Apply(broken);
-            animal.data.set(injury, (float)SimulationTime.Now + 3 * Cultiway.Const.TimeScales.SecPerYear);
-            animal.data.set(injury, damage);
+            Mark(animal,injury,damage);
             try { attacker.a.GetExtend().AddSpecialItem(broken); }
             catch
             {

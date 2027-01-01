@@ -163,7 +163,7 @@ internal static partial class BuildingSpellV4
                     canopy = new RinseTimberCanopy(root, direction, seed, new SpellAppearance(size, 0f));
                     lastSize = size;
                 }
-                canopy.Flight(point, Eave, 0f, gather, TravelTime);
+                canopy.Flight(point, travel, gather, TravelTime);
                 return;
             }
             canopy?.Dispose();

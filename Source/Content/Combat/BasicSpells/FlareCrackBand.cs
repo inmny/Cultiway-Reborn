@@ -16,7 +16,8 @@ namespace Cultiway.Content.Combat.BasicSpells
         internal const float HalfLength = 2.5f, HalfWidth = .35f, QueryRadius = 2.53f;
 
         /// <summary>本次实际截面的长度、宽度和目标搜索范围。放大时优先沿裂口延伸，保留窄缝。</summary>
-        internal float Length => scale <= 1f ? HalfLength * scale : HalfLength + 8f * (scale - 1f);
+        internal float Length => Extent(scale);
+        internal static float Extent(float size) => size <= 1f ? HalfLength * size : HalfLength + 8f * (size - 1f);
         internal float Width => HalfWidth * scale;
         internal float Radius => scale <= 1f ? QueryRadius * scale : Mathf.Sqrt(Length * Length + Width * Width);
 

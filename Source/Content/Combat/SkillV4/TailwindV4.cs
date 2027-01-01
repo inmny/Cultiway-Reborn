@@ -69,11 +69,11 @@ internal static class TailwindV4
         });
     }
 
-    private sealed class WindShape : SpellShape, ISceneLaunch, IInkBody
+    private sealed class WindShape : SpellShape, ISceneLaunch, IInkBody, IWorldSpellSelfFollow
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+            if (part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 

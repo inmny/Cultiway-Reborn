@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
@@ -22,18 +21,12 @@ internal static class ThornPierceV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Wood)],
     };
 
-    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IInkBody, ISpellShadowArt
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            Art(cast.Visuals, part);
-        }
-
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(cast.Foot, part.Step.Forward);
-            Art(cast.Visuals, part);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -43,33 +36,27 @@ internal static class ThornPierceV4
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
         {
-            if (next.LandedAge >= 0f) Art(cast.Visuals, part).GrowTo(next, contacts);
+            if (next.LandedAge >= 0f)
+            {
+                int slot=part.Step.Index;
+                var growth=cast.Motion<Growth>(slot) ?? cast.StartMotion(slot,new Growth(cast,part));
+                growth.GrowTo(next,contacts);
+            }
             return SpellEventKind.None;
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
-            DrawAt(frame, brush, frame.Progress * Windup);
-
-        public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
-            DrawAt(frame, brush, frame.LandedAge >= 0f ? Windup + frame.LandedAge : Windup - .001f);
-
-        private static void DrawAt(in SpellFrame frame, ISpellBrush brush, float age)
+        public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world && world.ContinueArt<ThornArt>(frame.Seed) is { } art)
-                art.Draw(frame.Position, age);
+            if(brush is not WorldSpellBrush world || world.Cast.Motion<Growth>(frame.Seed) is not { } branch)return;
+            branch.Paint(world,frame);
         }
-
-        private static ThornArt Art(WorldSpellBrush world, SpellInstance part) =>
-            world.UseArt(part.Step.Index, root => new ThornArt(root, world.Cast, part));
     }
 
-    private sealed class ThornArt : IDisposable
+    private sealed class Growth
     {
         private readonly WorldSpellCast cast;
         private readonly Vector2 axis, side;
         private readonly float size, reach;
-        private readonly ThornPierceDrawing drawing;
-        private readonly ThornPierceGrandDrawing grand;
         private readonly HashSet<long> touched = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -78,18 +65,13 @@ internal static class ThornPierceV4
         private float front = RootAt, stoppedAt = -1f;
         private bool blocked;
 
-        internal ThornArt(Transform root, WorldSpellCast cast, SpellInstance part)
+        internal Growth(WorldSpellCast cast, SpellInstance part)
         {
             this.cast = cast;
             axis = part.Step.Forward;
             side = new Vector2(-axis.y, axis.x);
             size = WorldSpellEffects.GroundScale(part.Recipe.Size);
             reach = ThornPierceCast.Range * part.Recipe.Size.y;
-            drawing = new ThornPierceDrawing(root, axis, side, unchecked((int)cast.Id + part.Step.Index), reach,
-                HalfWidth * size, PointHalfWidth * size);
-            var appearance = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
-            if (appearance.NeedsScaleDrawing)
-                grand = new ThornPierceGrandDrawing(root, axis, side, reach, HalfWidth * size, Scatter, appearance);
         }
 
         internal void GrowTo(in SpellFrame frame, List<SpellContact> contacts)
@@ -98,23 +80,19 @@ internal static class ThornPierceV4
             foot = frame.Position;
             float age = Windup + frame.LandedAge;
             float wanted = Mathf.Lerp(RootAt, reach, frame.LandedAge / Grow);
-            float blockAt = float.PositiveInfinity;
-            Vector3 hit = default;
-            blocked = cast.Local == null && FirstBlock(World.world, Cross(RootAt, HalfWidth), Cross(wanted, HalfWidth),
-                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, Open, out blockAt, out hit);
+            blocked=cast.SweepDryGround(Cross(RootAt,HalfWidth),Cross(wanted,HalfWidth),out float blockAt,out Vector3 hit);
             float limit = blocked ? Mathf.Lerp(RootAt, wanted, blockAt) : wanted;
             if (touched.Count < MaxHits && limit >= front)
-                GatherHits(wanted, limit, age, contacts);
+                GatherHits(wanted, limit, contacts);
             if (blocked)
             {
-                Touch(hit, age);
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Obstacle, hit, direction: axis)));
             }
             if (blocked || frame.LandedAge >= Grow) stoppedAt = age;
             front = limit;
         }
 
-        private void GatherHits(float wanted, float limit, float age, List<SpellContact> contacts)
+        private void GatherHits(float wanted, float limit, List<SpellContact> contacts)
         {
             cast.CaptureBodies(foot, reach, touched, bodies);
             nearby.Clear();
@@ -128,7 +106,7 @@ internal static class ThornPierceV4
                     Vector3.forward * Mathf.Lerp(first.Radius, last.Radius, at);
                 float depth = Vector2.Dot((Vector2)(feet - foot), axis);
                 if (depth < RootAt || blocked && Mathf.Max(depth, Mathf.Lerp(front, wanted, at)) >= limit - .00001f ||
-                    cast.Local == null && !Open(World.world.GetTile(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y)))) continue;
+                    !cast.DryFoot(feet,true)) continue;
                 nearby.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, point, body.Id, direction: axis)));
             }
             nearby.Sort(static (left, right) => left.Fraction != right.Fraction
@@ -136,16 +114,12 @@ internal static class ThornPierceV4
             foreach (SpellContact contact in nearby)
             {
                 touched.Add(contact.Result.Target);
-                Touch(contact.Result.Point, age);
                 contacts.Add(contact);
                 if (touched.Count == MaxHits) break;
             }
             previous.Clear();
             foreach (var body in bodies) previous[body.Id] = body.Boundary;
         }
-
-        private bool Open(WorldTile tile) => SupportsGrowth(tile) &&
-            cast.Order.WorldScope?.Allows(cast.WorldAbility, tile) != false;
 
         private AbilityCapsule Cross(float distance, float width)
         {
@@ -154,23 +128,17 @@ internal static class ThornPierceV4
             return new AbilityCapsule(0, point - edge, point + edge, 0f, null);
         }
 
-        private void Touch(Vector3 point, float age)
+        /// <summary>绘图只读伸出的实长和第一次受阻时刻，枝尖和判定停在同一点。</summary>
+        internal void Paint(WorldSpellBrush brush,in SpellFrame frame)
         {
-            drawing.Touch(point, age);
-            grand?.Touch(point, age);
-        }
-
-        internal void Draw(Vector3 point, float age)
-        {
-            float broken = stoppedAt >= 0f && age >= stoppedAt + Hold ? stoppedAt + Hold : -1f;
-            drawing.Draw(point, front, age, broken >= 0f ? age - broken : -1f, blocked);
-            grand?.Draw(point, front, age, age >= Windup ? Windup : -1f, broken, blocked);
-        }
-
-        public void Dispose()
-        {
-            drawing.Dispose();
-            grand?.Dispose();
+            float span=front-RootAt;
+            if(span<.015f)return;
+            float fold=stoppedAt<0?0:Mathf.Clamp01((Windup+frame.LandedAge-stoppedAt-Hold)/Scatter);
+            Vector2 root=(Vector2)foot+axis*RootAt;
+            var pose=new InkPose(root,axis,side,frame.LandedAge,fold,size,brush.Seed+frame.Seed,
+                new(HalfWidth*size,frame.DetailScale),actionAge:frame.LandedAge,ground:root.y,working:1-fold*fold,
+                section:axis*span,contents:blocked?1:0,tension:frame.Tension);
+            brush.Paint(Brushwork.GrowingBriar,pose,Pigment.WildBough,span+size);
         }
     }
 }

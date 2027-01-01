@@ -69,6 +69,18 @@ internal static class ActorPositionSaveService
             throw new InvalidDataException("人物承托身份与高度不完整");
     }
 
+    /// <summary>只给尚未结束的场地保留本次存档需要的细位置。人物本来就有连续位置时以人物分区为准。</summary>
+    internal static void RememberForLoad(long id,ActorPositionSaveData data)
+    {
+        if(data==null||pending.ContainsKey(id))return;
+        var actor=World.world.units.get(id);
+        if(actor?.data==null || !actor.isAlive())return;
+        Validate(data);
+        // 不因一份临时局面把人物搬到别的地点，或覆盖建筑、坐骑已经恢复的承托。
+        if(data.Surface==0 && actor.data.x==(int)data.X && actor.data.y==(int)data.Y)
+            pending.Add(id,data);
+    }
+
     /// <summary>原版仍在逐个载入人物时不改变位置，避免被后续整格定位覆盖。</summary>
     /// <param name="actor">已恢复身份的人物。</param><param name="data">已经验证的正式资料。</param>
     private static void Restore(ActorExtend actor, ActorPositionSaveData data)

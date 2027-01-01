@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
@@ -57,8 +58,15 @@ internal static class WaterLashV4
     }
 
     /// <summary>绘制和扫掠都从原水鞭的同一弯曲水带读取数据。</summary>
-    private sealed class LashShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts, ISpellPartArt
+    private sealed class LashShape : SpellShape, IInkRim, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts, ISpellPartArt
     {
+        public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+        {
+            var state=State(cast,frame.Seed);
+            Sample(state.Picture,state,frame.Position,frame.Forward,frame.Progress,frame.Size,preparing);
+            for(int i=0;i<=state.Picture.Last;i++)path.Push(state.Picture.Points[i]);
+        }
+
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             casts.GetValue(cast, static _ => new())[part.Step.Index] = new LashState(null, cast.BodyHeight * .52f)
                 { Reach = Vector2.Distance(part.Step.Origin, part.Step.Aim) };

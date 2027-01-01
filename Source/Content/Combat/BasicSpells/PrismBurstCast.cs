@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -66,17 +67,7 @@ internal static partial class PrismBurstCast
             Reach > 0f && along >= 0f && along <= Reach && Mathf.Abs(across) <= HalfWidth;
     }
 
-    /// <summary>固定一处真实触点的画面反馈。</summary>
-    /// <param name="rayIndex">造成接触的射线。</param>
-    /// <param name="offset">该点相对亮结的地面坐标。</param>
-    internal readonly struct Glint(int rayIndex, Vector2 offset)
-    {
-        /// <summary>触点所属的射线和相对亮结的位置。</summary>
-        internal readonly int RayIndex = rayIndex;
-        internal readonly Vector2 Offset = offset;
-    }
-
-    internal static Ray Trace(MapBox map, in ActiveAbilityTarget order, Kingdom kingdom, long source,
+    internal static Ray Trace(WorldSpellCast cast, in ActiveAbilityTarget order,
         Vector2 centre, Vector2 direction, float rayLength, float rayHalfWidth)
     {
         Vector3 start = new(centre.x, centre.y, RayHeight);
@@ -92,7 +83,7 @@ internal static partial class PrismBurstCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            if (IsOpen(map.GetTile(column, row), order)) continue;
+            if (IsOpen(cast,column,row,order)) continue;
             Vector3 position = new(column + .5f, row + .5f, RayHeight);
             var wall = new AbilityCapsule(0, position, position, 0f, null, halfExtents: Vector3.one * .5f);
             if (!AbilityPairSweep.Find(from, to, wall, wall, out float at, out Vector3 point, out _) ||
@@ -103,7 +94,7 @@ internal static partial class PrismBurstCast
             block = "迸光墙挡";
         }
 
-        if (ActionSimulation.TryClipCrossBlades(from, to, kingdom, source,
+        if (cast.Local == null && ActionSimulation.TryClipCrossBlades(from, to, cast.Side, cast.AuthorId,
                 out float barrierAt, out Vector3 barrier) && barrierAt < first)
         {
             first = barrierAt;
@@ -149,6 +140,15 @@ internal static partial class PrismBurstCast
     /// <param name="point">地图位置。</param>
     internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+    /// <summary>通行许可和贴地光路分开。能跋涉的山地仍会把贴地的光截在山脚。</summary>
+    internal static bool IsOpen(WorldSpellCast cast,int x,int y,in ActiveAbilityTarget order)
+    {
+        if (cast.Local is not {} local) return IsOpen(World.world.GetTile(x,y),order);
+        if (local.Wall(new Vector2Int(x,y))) return false;
+        var terrain=local.Grid.GetTerrainType(local.Grid.GetIndex(x,y));
+        return !terrain.mountains && !terrain.wall;
+    }
 
     /// <summary>光经过的位置须无硬地格、活建筑或任务边界。</summary>
     /// <param name="tile">要检查的地块。</param>

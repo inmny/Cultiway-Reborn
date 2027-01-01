@@ -105,6 +105,17 @@ internal static partial class KnightWeaponTechniques
         };
     }
 
+    /// <summary>已握持的战具在出手时交给实体飞行，不另造弹体。每个对象只结算一次。</summary>
+    private static void Toss(AbilityDefinition motion,float release,float distance,float speed,float spin,float damage,float force)
+    {
+        motion.Lifetime=2.65f;
+        motion.Body.MatchDistance=false;
+        BodyActionCatalog.ReleaseToHand(motion,release,distance,speed,spin);
+        motion.Root.Contact=new ConstructionContactPolicy { Mode=ConstructionContactMode.Once, MaximumTotal=4 };
+        motion.Root.Impact=new ConstructionImpact { Targets=SkillUseTargetRelation.Hostile,
+            DamageScale=damage,Force=force,StaggerSeconds=.12f };
+    }
+
     /// <summary>沿现有地面路径留住实际走过的脚点。</summary>
     private static void Step(BodyActionDefinition body, float start, float finish, float forward, float side)
     {

@@ -55,3 +55,9 @@ Cultiway.SignalWarning,告警讯号,Warning Signal
 Cultiway.SignalWarning.Description,实际收到告警；其他法术可在讯号失效前读取。,A warning has been received. Other abilities can read the signal until it expires.
 Cultiway.SignalRally,集结讯号,Rally Signal
 Cultiway.SignalRally.Description,实际收到集结指令；其他法术可在讯号失效前读取。,A rally call has been received. Other abilities can read the signal until it expires.
+Cultiway.Towering,巨人之躯,Giant stature
+Cultiway.Towering.Description,骨节拔高，打得更重，起步更慢。,Grows larger and stronger at the cost of speed.
+Cultiway.Dwindled,芥子身,Minute
+Cultiway.Dwindled.Description,身子缩小，步子变轻，力气也跟着小了。,Steps lighten and blows weaken.
+Cultiway.QuillHide,披甲兽身,Armored hide
+Cultiway.QuillHide.Description,肩背结成硬甲，善守却不便挥击。,Hard scales protect the back at the cost of agility.

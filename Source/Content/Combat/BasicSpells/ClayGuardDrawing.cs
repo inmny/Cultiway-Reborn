@@ -14,23 +14,14 @@ internal sealed partial class ClayGuardDrawing : IDisposable
     /// <summary>画布大小和每地块像素数，与原版人物保持相近的像素粒度。</summary>
     private const int CanvasSize = 112, Density = 12;
 
-    /// <summary>合拢时长、碎片落地后的余量和触点陶屑的可见秒数。</summary>
-    private const float GatherTime = .13f, LandTime = .14f;
-    internal const float ChipTime = .23f;
-
-    /// <summary>陶片错时脱开，重力以每平方秒的地块数表示。</summary>
-    private const float PlateDelay = .028f, LastPlateDelay = 2f * PlateDelay, Gravity = 28f;
-
     /// <summary>用暖土断面、哑光陶面和浅陶内芯区分盾与脆屑。</summary>
     private const string Shadow = "#423024", Dark = "#542E20", Edge = "#78452D", Clay = "#AD6946",
         Sunlit = "#C28256", Rim = "#D6A173", Chip = "#F0CC9E";
 
-    /// <summary>三片陶的共用弧边，相邻弧边在合拢时相接。</summary>
-    private static readonly float[] Edges = [-1.24f, -.46f, .43f, 1.23f];
-
-    /// <summary>脚部的实际位置、按原版绘制偏移修正的脚位、站姿尺寸与朝向。</summary>
-    private Vector3 foot, paintedFoot;
-    private float bodyHeight, facing;
+    /// <summary>在位时跟随原版抖动。脱离后取冻结的实脚，抖动不能把落点挪到另一格。</summary>
+    private ShellPose shell;
+    private Vector3 foot,paintedFoot;
+    private float bodyHeight=>shell.Height;
 
     /// <summary>贴地阴影以及人物前层的陶面，人物仍由原版完整绘制。</summary>
     private readonly PixelWorldCanvas ground, front;
@@ -50,52 +41,17 @@ internal sealed partial class ClayGuardDrawing : IDisposable
         if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
-    /// <summary>按原版角色的当前脚位、离地高度和绘制偏移定位盾面。</summary>
-    internal Vector3 Fit(Actor actor)
+    internal void Fit(in ShellPose current,Actor actor)
     {
-        foot = SpatialActorPose.Foot(actor);
-        Vector2 hop = actor.move_jump_offset;
-        Vector2 shake = actor.shake_offset;
-        paintedFoot = foot + new Vector3(hop.x + shake.x, shake.y, hop.y);
-        bodyHeight = SpatialActorPose.Height(actor);
-        facing = actor.flip ? -1f : 1f;
-        return foot;
+        foot=current.Foot;
+        Vector2 hop=actor==null?Vector2.zero:actor.move_jump_offset;
+        Vector2 shake=actor==null?Vector2.zero:actor.shake_offset;
+        paintedFoot=foot+new Vector3(hop.x+shake.x,shake.y,hop.y);
+        shell=new ShellPose(paintedFoot,current.Height,current.Facing);
     }
 
-    internal void Place(Vector3 position, Vector2 forward)
-    {
-        foot = paintedFoot = position;
-        bodyHeight = 1f;
-        facing = forward.x > 0f ? -1f : 1f;
-    }
-
-    internal float MiddlePlateTime => PlateDelay + PlateFallTime();
-    internal float DetachTime => Mathf.Max(ChipTime, PlateFallTime() + LastPlateDelay + LandTime);
-
-    /// <summary>从陶片下缘的实际可见高度求落地所需秒数。</summary>
-    private float PlateFallTime() => Mathf.Sqrt(2f * PlateHeight() / Gravity);
-
-    /// <summary>成盾时陶片下缘的高度，包括人物离地的部分。</summary>
-    private float PlateHeight() => Mathf.Max(0f, paintedFoot.z + .08f * bodyHeight);
-
-    /// <summary>自然到期时中片陶的底边中心落点。</summary>
-    internal Vector2 MiddlePlateLanding()
-    {
-        float middle = (Edges[1] + Edges[2]) * .5f;
-        return PlateBase(middle, 0f, PlateSlide(middle, 1f, PlateFallTime()));
-    }
-
-    private Vector2 PlateSlide(float middle, float close, float fallAge) =>
-        new Vector2(Mathf.Sin(middle), -.58f * Mathf.Cos(middle)) *
-        (bodyHeight * (.26f * (1f - close) + .82f * fallAge));
-
-    private Vector2 PlateBase(float angle, float lip, Vector2 slide)
-    {
-        float turn = angle + facing * .20f;
-        return (Vector2)paintedFoot + slide + bodyHeight * new Vector2(
-            .12f * facing + (.64f + lip) * Mathf.Sin(turn),
-            -.18f - (.28f + lip) * Mathf.Cos(turn));
-    }
+    internal void Place(Vector3 position,Vector2 forward)=>
+        Fit(new ShellPose(position,1,forward.x>0?-1:1),null);
 
     /// <summary>先铺脚边阴影和三片主体，再从各次实际触点画脆屑。</summary>
     internal void Draw(float age, float releasedAt, float capacity, IReadOnlyList<ClayHit> hits)
@@ -134,21 +90,21 @@ internal sealed partial class ClayGuardDrawing : IDisposable
         float start = Edges[index], end = Edges[index + 1];
         float middle = (start + end) * .5f;
         float fallAge = releasedAt < 0f ? 0f : Mathf.Max(0f, age - releasedAt - index * PlateDelay);
-        float landed = Mathf.InverseLerp(0f, LandTime, fallAge - PlateFallTime());
+        float landed = Mathf.InverseLerp(0f, LandTime, fallAge - shell.FallTime);
         float alpha = 1f - Mathf.SmoothStep(0f, 1f, landed);
         if (alpha <= 0f) return;
 
-        float baseHeight = Mathf.Max(0f, PlateHeight() - .05f * bodyHeight * (1f - close) -
+        float baseHeight = Mathf.Max(0f, shell.Lower - .05f * bodyHeight * (1f - close) -
             .5f * Gravity * fallAge * fallAge);
         float faceHeight = Mathf.Lerp(.31f, 1f, close) * Mathf.Lerp(1f, .19f, landed);
         float gap = .12f * (1f - close) + .09f * Mathf.Clamp01(fallAge / LandTime);
-        Vector2 slide = PlateSlide(middle, close, fallAge);
+        Vector2 slide = shell.Slide(middle, close, fallAge);
         start += gap;
         end -= gap;
 
         Vector3 Point(float angle, float level, float lip = 0f)
         {
-            Vector2 position = PlateBase(angle, lip, slide);
+            Vector2 position = shell.Base(angle, lip, slide);
             float rise = (.25f + .31f * Mathf.Cos(angle)) * level * faceHeight;
             return new Vector3(position.x, position.y, baseHeight + rise * bodyHeight);
         }

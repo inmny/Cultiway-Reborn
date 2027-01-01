@@ -16,6 +16,16 @@ internal static partial class KnightWeaponTechniques
         float min = 0f, width = 0f, range;
         switch (name)
         {
+            case "AxeCast":
+                motion=AxeMotion("AxeCleave",.296f,.31f,.42f,.64f,0f,
+                    Key(0,.16f,.17f,.59f,0,-24),Key(.084f,-.11f,.32f,.73f,-39,-81),
+                    Key(.205f,-.03f,.23f,1.02f,-57,-16),Key(.296f,.46f,.08f,.79f,-7,0),
+                    Key(.397f,.57f,-.12f,.44f,33,14),Key(.513f,.21f,.02f,.42f,13,-9),
+                    Key(.64f,.16f,.17f,.59f,0,-24));
+                SteppedPath(motion.Body,Foot(.082f,0,0),Foot(.31f,.72f,-.09f));
+                Toss(motion,.296f,5.32f,13f,731f,1.05f,1.7f);
+                min=1.42f;range=5.64f;use=KnightManeuver.Shot;
+                break;
             case "AxeReturn":
                 motion = AxeMotion(name, .166f, .218f, .457f, .65f, 1.04f,
                     Key(0f, .18f, .18f, .61f, 0f, -24f), Key(.137f, .11f, .42f, .58f, -6f, 89f),

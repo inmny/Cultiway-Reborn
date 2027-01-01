@@ -39,9 +39,9 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     Vector2? recipientFoot = null, Vector3 appliedVelocity = default)
 {
     public SpellEventKind Kind { get; } = kind;
-    /// <summary>已结算对象当时的脚点，可能和碰撞发生的位置不同。</summary>
     /// <summary>受力判定后实际交给目标的速度变化，抵抗时为零。</summary>
     public Vector3 AppliedVelocity { get; } = appliedVelocity;
+    /// <summary>已结算对象当时的脚点，可能和碰撞发生的位置不同。</summary>
     public Vector2? RecipientFoot { get; } = recipientFoot;
     public Vector3 Point { get; } = point;
     public long Target { get; } = target;
@@ -89,11 +89,25 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     float cooldown = 0f, Predicate<SpellEvent> matches = null, IReadOnlyList<string> decorations = null)
 {
     public SpellEventKind Events { get; } = events;
-    public SpellRepeat Repeat { get; } = repeat;
+    public SpellRepeat Repeat { get; private set; } = repeat;
+
+    /// <summary>重新编排同一效果的次数，不改动共享的原式和其余效果。</summary>
+    internal EffectRule WithRepeat(SpellRepeat policy)
+    {
+        var copy=(EffectRule)MemberwiseClone();
+        copy.Repeat=policy;
+        return copy;
+    }
     public string Trait { get; } = trait;
     public SpellEventKind Emits { get; } = emits;
     public float Cooldown { get; } = cooldown;
     internal Predicate<SpellEvent> Matches { get; } = matches;
+    /// <summary>有些动作每拍分为多次接触取样。先认这一拍，再计入阶段次数。</summary>
+    internal Predicate<SpellEffectContext> AtStep;
+    /// <summary>已登记阶段在约定时刻执行的动作。只按规则序号恢复，不序列化委托。</summary>
+    internal Action<SpellEffectContext> OnDue;
+    /// <summary>读回后按剩余时间重建预警。不得重新施加触身效果。</summary>
+    internal Action<SpellEffectContext, float> ResumeWarning;
     internal IReadOnlyList<string> Decorations { get; } = decorations ?? Array.Empty<string>();
     internal Action<SpellEffectContext> Apply { get; } = apply ?? throw new ArgumentNullException(nameof(apply));
     /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
@@ -160,6 +174,14 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string Requirement;
     /// <summary>基础画法知道的动作语义，不干预执行。</summary>
     internal SpellGesture Gesture;
+    /// <summary>按正式阶段、位置和大小绘制。返回真时接替原有主体，接触和反馈仍由法体处理。</summary>
+    internal Func<SpellFrame, ISpellBrush, bool, bool> Illustration;
+    /// <summary>已离手的形体退场前交出最后一拍。描画只读动作，不能再次触发接触和结算。</summary>
+    internal Action<SpellFrame, ISpellBrush> Withdrawal;
+    /// <summary>只读已确认的实效。成品与后招随配方继承，不影响判定和支付。</summary>
+    internal Action<SpellFrame, SpellEvent, ISpellBrush> Reaction;
+    /// <summary>起手的松紧，只控制姿态，不重复改变威力。</summary>
+    internal int Tension;
     public OriginRule Origin = SpellOrigins.AtSlot;
     public TrajectoryRule Trajectory = SpellTrajectories.Still;
     /// <summary>高处离手时，允许法体提供自带下降和反弹的路线。</summary>
@@ -270,6 +292,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal float ArtScale => Mathf.Max(Size.x * Growth.x, Mathf.Max(Size.y * Growth.y, Size.z * Growth.z));
     public ContactRule Contact;
     /// <summary>特殊轮廓产生的真实触点。更换命中效果时仍保留这些触点。</summary>
+    /// <summary>已明确指定同修的供力者，受理时不另抽一次同修加成。</summary>
+    internal bool Joint;
     public IReadOnlyList<EffectRule> ContactEvents = Array.Empty<EffectRule>();
     public IReadOnlyList<EffectRule> Effects = Array.Empty<EffectRule>();
     public IReadOnlyList<string> Traits = Array.Empty<string>();

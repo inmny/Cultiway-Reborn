@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Events;
@@ -42,20 +43,6 @@ ActiveAbilityTargetMode.Self)
     internal static readonly Vector2[] Outline =
         [new(-1f, -.43f), new(-.71f, -1f), new(.64f, -.89f), new(1f, -.27f), new(.68f, .86f), new(-.84f, 1f)];
 
-    /// <summary>一笔实际触身、拦停或收片的位置、来向和施放秒数。</summary>
-    /// <param name="target">实际人物编号，收片或挡面为零。</param>
-    /// <param name="time">此事发生在本次施放的哪一拍。</param>
-    /// <param name="point">真实接触面位置和离地高度。</param>
-    /// <param name="direction">这一处材料实际经过的方向。</param>
-    internal readonly struct Contact(long target, float time, Vector3 point, Vector2 direction)
-    {
-        /// <summary>当事人物、时点、触点和钢片来向。</summary>
-        internal readonly long Target = target;
-        internal readonly float Time = time;
-        internal readonly Vector3 Point = point;
-        internal readonly Vector2 Direction = direction;
-    }
-
     internal static Vector3 RimAt(Vector3 pivot, float part, float facing, float scale)
     {
         Quaternion yaw = Quaternion.AngleAxis(part * 360f * facing, Vector3.forward);
@@ -77,7 +64,7 @@ ActiveAbilityTargetMode.Self)
     }
 
     internal static float FirstBlock(in AbilityCapsule before, in AbilityCapsule after, Bounds area,
-        MapBox map, Func<WorldTile, bool> allows, Kingdom kingdom, long source, out Vector3 point, out string phase)
+        WorldSpellCast cast, out Vector3 point, out string phase)
     {
         float stop = float.PositiveInfinity;
         point = default;
@@ -86,9 +73,16 @@ ActiveAbilityTargetMode.Self)
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1, right = Mathf.FloorToInt(max.x); column <= right; column++)
         {
-            WorldTile tile = map.GetTile(column, row);
-            if (allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                tile.building?.isAlive() != true) continue;
+            if (cast.Local != null)
+            {
+                if (!cast.Local.Wall(new Vector2Int(column,row))) continue;
+            }
+            else
+            {
+                var tile=World.world.GetTile(column,row);
+                if (cast.Allows(tile) && tile.Type is { block:false, wall:false } &&
+                    tile.top_type?.wall!=true && tile.building?.isAlive()!=true) continue;
+            }
 
             Vector3 center = new(column + .5f, row + .5f, area.center.z);
             var wall = new AbilityCapsule(0, center, center, 0f, null,
@@ -100,7 +94,7 @@ ActiveAbilityTargetMode.Self)
             phase = "回甲墙挡";
         }
 
-        if (ActionSimulation.TryClipCrossBlades(before, after, kingdom, source,
+        if (cast.Local==null && ActionSimulation.TryClipCrossBlades(before, after, cast.Side, cast.AuthorId,
                 out float wardAt, out Vector3 ward) && wardAt < stop)
         {
             point = ward;

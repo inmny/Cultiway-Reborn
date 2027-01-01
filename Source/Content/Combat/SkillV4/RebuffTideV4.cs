@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
@@ -45,7 +46,7 @@ internal static class RebuffTideV4
             SlideTime, StopGap, FinishAfter);
     }
 
-    private sealed class TideShape : SpellShape, ISceneBody, IWorldSpellLaunch
+    private sealed class TideShape : SpellShape, IInkRim, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
@@ -70,6 +71,12 @@ internal static class RebuffTideV4
             Art(cast.Visuals, part.Step.Index).Axis = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(cast.Foot, part.Step.Forward);
+        }
+
+        public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+        {
+            if(!preparing && frame.LandedAge>=0 && frame.LandedAge<RecoverAfter)
+                cast.Visuals.FindArt<TideArt>(frame.Seed)?.Read(frame,path);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, .30f);
@@ -169,6 +176,18 @@ internal static class RebuffTideV4
                     continue;
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, foot, id,
                     Mathf.Abs(lane), axis, ground: ground)));
+            }
+        }
+
+        /// <summary>退潮以前只读已经裁掉墙格的各列。无需重新检查路径。</summary>
+        internal void Read(in SpellFrame frame,InkPath path)
+        {
+            if(!Released)return;
+            var wing=Vector2.Perpendicular(Axis)*(HalfWidth*WorldSpellEffects.GroundScale(frame.ContactSize));
+            for(int i=0;i<fronts.Length;i++)
+            {
+                var offset=Axis*fronts[i]+wing*Mathf.Lerp(-1,1,(float)i/(Lanes-1));
+                path.Push(frame.Position+(Vector3)offset);
             }
         }
 

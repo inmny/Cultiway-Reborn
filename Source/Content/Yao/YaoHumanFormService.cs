@@ -1,4 +1,5 @@
 using Cultiway.Content.Components;
+using Cultiway.Content.CreatureCompositions.Services;
 using Cultiway.Core;
 using Cultiway.Core.Progression;
 using Cultiway.Utils.Extension;
@@ -71,6 +72,7 @@ public static class YaoHumanFormService
             Cooldown = 60f,
         };
 
+        if (humanForm.Organs.Length==0) return;
         var forms = new YaoFormRecord[body.Forms.Length + 1];
         body.Forms.CopyTo(forms, 0);
         forms[^1] = humanForm;
@@ -86,22 +88,51 @@ public static class YaoHumanFormService
     internal static YaoOrganRecord[] RetainCompatibleOrgans(YaoFormRecord trueForm)
     {
         var retained = new System.Collections.Generic.List<YaoOrganRecord>();
-        foreach (YaoOrganRecord organ in trueForm.Organs)
+        var choices = new System.Collections.Generic.List<YaoOrganRecord>();
+        var bodyPlan = Libraries.Manager.CreatureBodyPlanLibrary.get(HumanBodyPlanId);
+        var morph = Libraries.Manager.CreatureMorphLibrary.get(HumanMorphId);
+        if (bodyPlan == null || morph == null) return System.Array.Empty<YaoOrganRecord>();
+        foreach (var organ in trueForm.Organs)
         {
-            CreatureCompositions.Libraries.CreatureOrganAsset asset =
-                Content.Libraries.Manager.CreatureOrganLibrary.get(organ.OrganId);
-            CreatureCompositions.Libraries.CreatureBodyPlanAsset bodyPlan =
-                Content.Libraries.Manager.CreatureBodyPlanLibrary.get(HumanBodyPlanId);
-            CreatureCompositions.Libraries.CreatureMorphAsset morph =
-                Content.Libraries.Manager.CreatureMorphLibrary.get(HumanMorphId);
-            if (asset == null || bodyPlan == null || morph == null) continue;
-
-            bool compatible =
-                MatchesTags(asset.AllowedBodyPlanTags, bodyPlan.Tags) &&
-                MatchesTags(asset.AllowedMorphTags, morph.Tags);
-            if (compatible) retained.Add(organ);
+            if (organ.SlotId is YaoContent.Slots.Limbs or YaoContent.Slots.Tail) continue;
+            var asset = Libraries.Manager.CreatureOrganLibrary.get(organ.OrganId);
+            if (asset != null && MatchesTags(asset.AllowedBodyPlanTags, bodyPlan.Tags) &&
+                MatchesTags(asset.AllowedMorphTags, morph.Tags)) choices.Add(organ);
         }
 
+        bool Fits()
+        {
+            var probe = new YaoFormRecord { FormId = YaoFormIds.HumanForm, Kind = YaoFormKind.HumanForm,
+                MorphId = HumanMorphId, BodyPlanId = HumanBodyPlanId, Organs = retained.ToArray() };
+            return CreaturePhenotypeCompiler.TryGetOrCompile(YaoFormPlanService.CreatePlan(probe), out _);
+        }
+
+        // 先组成拥有全部必需位置的最小身体，再逐件试排。不能把一只眼或一片鳞当成整具真身。
+        bool Foundation(int index)
+        {
+            if (index == bodyPlan.SlotIds.Length) return Fits();
+            string slot = bodyPlan.SlotIds[index];
+            if (Libraries.Manager.CreatureBodySlotLibrary.get(slot)?.Required != true) return Foundation(index+1);
+            foreach (var part in choices)
+            {
+                if (part.SlotId != slot) continue;
+                for (int rank=part.Rank;rank>=1;rank--)
+                {
+                    var seed=part;seed.Rank=rank;
+                    retained.Add(seed);
+                    if (Foundation(index+1)) return true;
+                    retained.RemoveAt(retained.Count-1);
+                }
+            }
+            return false;
+        }
+        if (!Foundation(0)) return System.Array.Empty<YaoOrganRecord>();
+        foreach (var organ in choices)
+        {
+            if (retained.Exists(o=>o.SlotId==organ.SlotId && o.OrganId==organ.OrganId)) continue;
+            retained.Add(organ);
+            if (!Fits()) retained.RemoveAt(retained.Count-1);
+        }
         return retained.ToArray();
     }
 

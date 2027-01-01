@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -49,14 +50,10 @@ internal static class FrostAwlV4
         internal Dictionary<long, AbilityCapsule> Before = new(), After = new();
     }
 
-    private sealed class AwlShape : SpellShape, ISpellShadowArt, ITipLanding, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class AwlShape : SpellShape, ISpellShadowArt, ITipLanding, IWorldSpellLaunch, ISceneContacts, IInkBody
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part) =>
-            Art(cast.Visuals, part.Step.Index).Part = part;
-
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index).Part = part;
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtLaunch) return;
             Vector3 foot = cast.Foot;
             Vector2 delta = part.Step.Aim - foot;
@@ -141,58 +138,35 @@ internal static class FrostAwlV4
                 Vector3.forward * (.40f * size), new Vector3(.15f, .62f, .62f) * size, frame.Forward, false);
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        public override void DrawPreparation(in SpellFrame frame,ISpellBrush brush)=>DrawEdge(frame,brush,true);
+        public override void Draw(in SpellFrame frame,ISpellBrush brush)=>DrawEdge(frame,brush,false);
+
+        private static void DrawEdge(in SpellFrame frame,ISpellBrush brush,bool prep)
         {
-            if (brush is not WorldSpellBrush world) return;
-            AwlArt art = Art(world, frame.Seed);
-            art.Use(frame).Show(frame.Position, frame.Forward, Lean(frame, art.Part),
-                frame.ContactSize.x, frame.Progress * ReleaseAt, frame.Progress, 0f);
+            if(brush is not WorldSpellBrush world)return;
+            var pose=Profile(world,frame,prep);
+            world.Paint(Brushwork.RimeChisel,pose,Pigment.Glass,pose.Section.x*3.12f+1);
         }
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
+        private static InkPose Profile(WorldSpellBrush world,in SpellFrame frame,bool prep,int state=0)
         {
-            if (brush is not WorldSpellBrush world) return;
-            AwlArt art = Art(world, frame.Seed);
-            art.Use(frame).Show(frame.Position, frame.Forward, Lean(frame, art.Part), frame.ContactSize.x,
-                frame.Age + ReleaseAt, 1f, Mathf.Clamp01(frame.Age * 14f));
+            var part=world.Cast.PartAt(frame.Seed);
+            float tilt=part==null?Pitch(frame.Position,frame.Aim):Lean(frame,part);
+            float growth=prep?Mathf.SmoothStep(.11f,.83f,frame.Progress):Mathf.Lerp(.83f,1,Mathf.Clamp01(frame.Age*14));
+            float size=Mathf.Max(.1f,frame.ContactSize.x);
+            var edge=world.Spine(frame.Seed);
+            edge.Surface(Envelope(frame.Position,frame.Forward,tilt,size,growth));
+            return new(InkPose.Project(frame.Position),frame.Forward,frame.Side,frame.Age,frame.Progress,Mathf.Sqrt(size),
+                world.Seed+frame.Seed,new(tilt,frame.DetailScale),ground:frame.Position.y,working:prep?growth:1,
+                section:new(size,frame.Position.z),path:edge,contents:state,tension:frame.Tension);
         }
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        public override void DrawFeedback(in SpellFrame frame,in SpellEvent result,ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0) return;
-            AwlArt art = Art(world, frame.Seed);
-            FrostAwlDrawing drawing = art.Use(frame);
-            Vector3 tip = frame.Position, point = result.Point;
-            float lean = Lean(frame, art.Part);
-            Vector2 forward = frame.Forward;
-            bool wall = result.Kind == SpellEventKind.Obstacle;
-            float fade = frame.DetailScale > 1f ? 1.06f : ShatterTime;
-            world.KeepArt(frame.Seed, fade, age => drawing.Break(tip, point, forward, lean, wall, age));
+            if(brush is not WorldSpellBrush world||(result.Kind&(Stops|SpellEventKind.Expired))==0)return;
+            var edge=Profile(world,frame,false,result.Kind==SpellEventKind.Obstacle?-1:1);
+            world.After(Brushwork.RimeChisel,edge,Pigment.Glass,frame.DetailScale>1?.84f:ShatterTime,
+                edge.Section.x*3.34f+1,world.FeedbackAge);
         }
-
-        private static AwlArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new AwlArt(root, unchecked((int)world.Cast.Id - index)));
-    }
-
-    private sealed class AwlArt(Transform root, int seed) : IDisposable
-    {
-        internal SpellInstance Part;
-        private FrostAwlDrawing drawing;
-        private float visual;
-
-        internal FrostAwlDrawing Use(in SpellFrame frame)
-        {
-            float scale = frame.DetailScale;
-            if (drawing == null || Mathf.Abs(scale - visual) > .025f)
-            {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new FrostAwlDrawing(root, seed, Part.Step.Origin, Part.Step.Aim,
-                    new SpellAppearance(scale, 0f));
-            }
-            return drawing;
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

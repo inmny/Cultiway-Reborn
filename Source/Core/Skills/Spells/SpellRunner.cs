@@ -198,6 +198,8 @@ public sealed partial class SpellInstance
     internal float RemainingSize = 1f;
     /// <summary>本次已由真实作用积蓄的面积增量。</summary>
     internal float StoredArea;
+    /// <summary>出手时所凭原件的长期编号。迟到的实伤回执还持有本段，此时在场的临时阵位已经收回。</summary>
+    internal string Pledge;
 
     /// <summary>只增加尚未收取的部分，穿行已损失的份额按比例保留。</summary>
     internal void Accumulate(float area)
@@ -213,6 +215,8 @@ public sealed partial class SpellInstance
     internal float PenetrationResumeAt;
     internal bool PenetrationReceiptQueued;
     internal bool HasTouched(long target) => touched.Contains(target);
+    /// <summary>与实际接触去重共用，供只在未遇人时生效的落地作用读取。</summary>
+    internal bool HasHitActor => touched.Count!=0;
     public float Barrier { get; internal set; }
     public IReadOnlyList<string> Traits { get; }
 
@@ -254,7 +258,7 @@ public sealed partial class SpellInstance
         Vector3 velocity = interval > 0f ? travelled / interval : Frame.Velocity;
         float landed = Recipe.AfterTravel > 0f && age >= Duration ? age - Duration : -1f;
         return new SpellFrame(position, forward, size, age, Mathf.Clamp01(age / Duration), Step.Index, velocity, Step.Aim,
-            landed);
+            landed,tension:Recipe.Tension);
     }
 
     internal bool AcceptContact(in SpellEvent result) =>
@@ -383,8 +387,8 @@ public sealed partial class SpellInstance
             Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
         var forming = new SpellFrame(Step.Origin, Step.Forward, Frame.Size,
             age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
-            movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing);
-        Recipe.Shape.DrawPreparation(forming, brush);
+            movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing,tension:Recipe.Tension);
+        if (Recipe.Illustration?.Invoke(forming, brush, true) != true) Recipe.Shape.DrawPreparation(forming, brush);
         if (brush is ISpellDetailBrush details)
         {
             details.PaintShadow(forming, Recipe, forming.Progress);
@@ -392,18 +396,20 @@ public sealed partial class SpellInstance
         }
     }
 
-    public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
+    public void DrawFeedback(in SpellEvent result, ISpellBrush brush)
+    {
         Recipe.Shape.DrawFeedback(Frame, result, brush);
+        Recipe.Reaction?.Invoke(Frame, result, brush);
+    }
 
     /// <summary>主体和表面装饰使用与实际接触同一帧的姿态和尺寸。</summary>
     public void Draw(ISpellBrush brush, IReadOnlyDictionary<string, SpellDecoration> decorations)
     {
-        Recipe.Shape.Draw(Frame, brush);
+        if (Recipe.Illustration?.Invoke(Frame, brush, false) != true) Recipe.Shape.Draw(Frame, brush);
         var details = brush as ISpellDetailBrush;
         details?.PaintShadow(Frame, Recipe, 1f);
         details?.PaintMaterial(Frame, Recipe, false);
-        if (Traits.Count == 0) return;
-        SpellVolume volume = Volume;
+        if (Traits.Count == 0 || Recipe.Shape.Ornament(Frame,brush) is not { } volume) return;
         foreach (string trait in Traits)
             if (decorations.TryGetValue(trait, out SpellDecoration decorate)) decorate(Frame, volume, brush);
     }
@@ -533,7 +539,6 @@ public sealed partial class SpellRunner(ISpellWorld world)
     internal IReadOnlyList<SpellInstance> Parts => parts;
     public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0 && (formations == null || formations.Count == 0);
 
-    /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
     /// <summary>从实际离手的一份生成一个预付阵位。不会重排全阵、重复施法源、重新选敌或接续整条后招。</summary>
     internal bool Echo(SpellInstance original, Action<SpellEvent> released)
     {
@@ -542,6 +547,40 @@ public sealed partial class SpellRunner(ISpellWorld world)
         if (cancelled || !original.Released || original.IsFollowUp || fired.World != World ||
             nextIndex >= MaxParts || recipe.SingleActivation || recipe.EffectCost > 0f || recipe.NeedsMotion)
             return false;
+        var one = SingleMember(recipe);
+        var step = new CastStep(fired.Origin, fired.Aim, fired.Forward, current + .12f, nextIndex,
+            fired.TargetId, fired.Shape, true, 0, false, fired.CastForward, fired.EffectShare,
+            fired.FollowPermission, World, fired.Member);
+        var extra = new SpellInstance(one, step, 1, recipe.PreparedTraits)
+        {
+            NotifyRelease = released, EchoOf = fired.Index
+        };
+        return QueueMember(extra);
+    }
+
+    /// <summary>直接从触点发出一份已分好的法体。接回原来那一份的份额，不触发新的起手或整阵投送。</summary>
+    internal bool SendMember(SpellRecipe recipe, in CastAim aim, float share, out int index)
+    {
+        index = nextIndex;
+        if (cancelled || nextIndex >= MaxParts || recipe.Count != 1 || !recipe.Allocated ||
+            recipe.Arrangement != null || recipe.Source != null || recipe.PreparedTraits == null)
+            return false;
+        var step = new CastStep(aim.Source, aim.Target, aim.Forward, current, index,
+            aim.TargetId, recipe.Shape, false, 0, true, aim.Forward, share, null, World, 0);
+        return QueueMember(new SpellInstance(recipe, step, 0, recipe.PreparedTraits));
+    }
+
+    private bool QueueMember(SpellInstance extra)
+    {
+        if (!World.CanPlace(extra.Step, extra.Volume)) return false;
+        parts.Add(extra);
+        nextIndex++;
+        return true;
+    }
+
+    /// <summary>取已发出的这一份。复响和反射都不能重新布阵、请求依托或再发整串后招。</summary>
+    internal static SpellRecipe SingleMember(SpellRecipe recipe)
+    {
         var one = recipe.Copy();
         one.Arrangement = null;
         one.Source = null;
@@ -552,17 +591,7 @@ public sealed partial class SpellRunner(ISpellWorld world)
         one.KeepsCastDamageOrigin = false;
         one.Effects = WithoutContinuations(one.Effects);
         one.ContactEvents = WithoutContinuations(one.ContactEvents);
-        var step = new CastStep(fired.Origin, fired.Aim, fired.Forward, current + .12f, nextIndex,
-            fired.TargetId, fired.Shape, true, 0, false, fired.CastForward, fired.EffectShare,
-            fired.FollowPermission, World, fired.Member);
-        var extra = new SpellInstance(one, step, 1, recipe.PreparedTraits)
-        {
-            NotifyRelease = released, EchoOf = fired.Index
-        };
-        if (!World.CanPlace(step, extra.Volume)) return false;
-        parts.Add(extra);
-        nextIndex++;
-        return true;
+        return one;
     }
 
     /// <summary>保留原作用和词条，移除需另行排程的法术。</summary>
@@ -579,6 +608,7 @@ public sealed partial class SpellRunner(ISpellWorld world)
         return rules;
     }
 
+    /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
     public bool Schedule(SpellRecipe recipe, in CastAim aim) => Schedule(recipe, aim, 0);
 
     /// <summary>为另一个执行器已经确认的结果建立同一次施放的接续来源。</summary>
@@ -1210,7 +1240,8 @@ public sealed partial class SpellRunner(ISpellWorld world)
         for (int index = 0; index < rules.Count; index++)
         {
             EffectRule rule = rules[index];
-            if ((rule.Events & result.Kind) == 0 || rule.Matches?.Invoke(result) == false) continue;
+            if ((rule.Events & result.Kind) == 0 || rule.Matches?.Invoke(result) == false ||
+                rule.AtStep != null && !rule.AtStep(new SpellEffectContext(this, part, result))) continue;
             int key = offset + index;
             float local = current - part.PausedSeconds;
             if (rule.Cooldown > 0f && part.IsCoolingDown(key, local)) continue;

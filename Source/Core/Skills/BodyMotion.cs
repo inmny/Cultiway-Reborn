@@ -914,13 +914,8 @@ public sealed partial class CompiledBodyAction
         Grip = Construction.Grip;
         float maximum = 0f;
         for (int i = 1; i < keys.Length; i++)
-            maximum = Mathf.Max(maximum, 3f * (Mathf.Abs(keys[i].Turn - keys[i - 1].Turn) +
-                                               Mathf.Abs(keys[i].Heading - keys[i - 1].Heading) +
-                                               SumAbs(keys[i].Rotation - keys[i - 1].Rotation) +
-                                               SumAbs(keys[i].HeadRotation - keys[i - 1].HeadRotation) +
-                                               SumAbs(keys[i].PartRotation - keys[i - 1].PartRotation)) /
-                                         (keys[i].At - keys[i - 1].At));
-        if (!Finite(maximum) || maximum > 7200f) throw new InvalidDataException("身体姿态超过每秒7200度的动作预算");
+            maximum = Mathf.Max(maximum, PoseTurn(keys[i-1],keys[i])/(keys[i].At-keys[i-1].At));
+        if (!Finite(maximum) || maximum > MaxPoseTurn) throw new InvalidDataException("身体姿态超过每秒7200度的动作预算");
         MaximumAngularRate = Mathf.Max(maximum, supportMotion?.MaximumRate ?? 0f);
         float travelScale = Mathf.Max(1f, Construction.FootworkTargetDistance);
         MovementWork = Construction.FootworkTravel * travelScale * (1d + Construction.FootworkSpeed * travelScale) * .1d +
@@ -979,7 +974,7 @@ public sealed partial class CompiledBodyAction
                     movement.magnitude * 540f / (keys[i].At - keys[i - 1].At));
             }
 
-            if (MaximumAngularRate > 7200f) throw new InvalidDataException("Body/Keys/Foot：足底路径超过动作预算");
+            if (MaximumAngularRate > MaxPoseTurn) throw new InvalidDataException("Body/Keys/Foot：足底路径超过动作预算");
             ContactReach = MaximumTorsoOffset + LegReach + .15f;
             return;
         }
@@ -1446,6 +1441,34 @@ public sealed partial class CompiledBodyAction
 
     /// <summary>三轴转角的保守变化总量，避免复合转动抵消后低估拆步预算。</summary>
     /// <param name="value">相邻姿态差。</param>
+    private const float MaxPoseTurn=7200f;
+
+    /// <summary>起手改拍和最终编译使用同一段身体、手、头的转动量。</summary>
+    private static float PoseTurn(in Key from,in Key to)=>3f*(Mathf.Abs(to.Turn-from.Turn)+
+        Mathf.Abs(to.Heading-from.Heading)+SumAbs(to.Rotation-from.Rotation)+
+        SumAbs(to.HeadRotation-from.HeadRotation)+SumAbs(to.PartRotation-from.PartRotation));
+
+    /// <summary>按实际变化的时间段计算可提前的毫秒数。跨出手点的一段只压缩起手部分。</summary>
+    internal int LimitAdvance(float release,int milliseconds)
+    {
+        if(release<=0 || milliseconds<=0)return 0;
+        for(int i=1;i<keys.Length;i++)
+        {
+            ref readonly var from=ref keys[i-1];
+            ref readonly var to=ref keys[i];
+            if(from.At>=release)break;
+            float flexible=Mathf.Min(to.At,release)-from.At;
+            if(flexible<=0)continue;
+            float minimum=PoseTurn(from,to)/MaxPoseTurn;
+            if(minimum<=0)continue;
+            float slack=to.At-from.At-minimum;
+            // 预留浮点位移重算误差。原动作恰好满额时不能再加快。
+            milliseconds=Mathf.Min(milliseconds,Mathf.FloorToInt((slack-1e-6f)*release*1000f/flexible));
+            if(milliseconds<=0)return 0;
+        }
+        return milliseconds;
+    }
+
     private static float SumAbs(Vector3 value) => Mathf.Abs(value.x) + Mathf.Abs(value.y) + Mathf.Abs(value.z);
 
     /// <summary>相邻段同向时保留连续速度，真正反向或平台处才停下，不超出关键点包络。</summary>

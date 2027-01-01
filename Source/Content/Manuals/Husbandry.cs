@@ -1,3 +1,4 @@
+using Cultiway.Content.Libraries;
 using System;
 using Cultiway.Content.Components;
 using Cultiway.Content.Crafting;
@@ -67,6 +68,15 @@ internal abstract class LivingArt : ArtPractice
         (room == null ? !life.isInsideSomething() : !room.Clock.IsPaused && !room.Evacuating) &&
         (here - there).sqrMagnitude <= reach * reach;
 
+    /// <summary>按所学篇查本人确实照料过的活物，再核对双方所在格网。只读不建档。</summary>
+    internal static Actor Nearby(ActorExtend owner,CultivateMethodAsset method,float reach)
+    {
+        if (method.Course is not ArtCourse {Tradition:LivingArt job} ||
+            ArtCourse.Read(owner,method.id)?.Care is not { } care || job.Charge(owner,care) is not { } life ||
+            !Close(owner.Base,life,reach))return null;
+        return life;
+    }
+
     /// <summary>不同生灵由各自的实际权属选出。</summary>
     protected abstract Actor Charge(ActorExtend owner, Husbandry garden);
     /// <summary>活体验证与更换归属一次完成。</summary>
@@ -134,8 +144,20 @@ internal sealed class OrchardPractice : LivingArt
         return default;
     }
 
+    /// <summary>仍取原批和原来的六处落点。根株在时，第二株必须来自这株已留的种。</summary>
+    internal static bool StartBed(ActorExtend owner,bool commit,Action<UnityEngine.Vector2,UnityEngine.Vector2?> place=null)
+    {
+        if (ModClass.I.SubWorldManager.IsAway(owner.Base) || ArtCourse.Read(owner,CultivateMethods.SpringWay.id) is not { } page)
+            return false;
+        var book=page.Care;
+        bool second=Tree(book?.Root??0)!=null;
+        if(second && (book.Seed==null || Tree(book.Child)!=null))return false;
+        return Plant(owner,page,Seed(owner,second?book.Seed:null),second,commit,place);
+    }
+
     /// <summary>只尝试近身的六个落点，原生间距检查仍由播种入口处理。</summary>
-    private static bool Plant(ActorExtend owner, ArtStudy page, Entity seed, bool second, bool commit)
+    private static bool Plant(ActorExtend owner, ArtStudy page, Entity seed, bool second, bool commit,
+        Action<UnityEngine.Vector2,UnityEngine.Vector2?> place=null)
     {
         if (seed.IsNull || owner.GetCultisys<Xian>().wakan < 3) return false;
         if (!commit) return true;
@@ -156,7 +178,8 @@ internal sealed class OrchardPractice : LivingArt
             page.Completed++;
             page.Paid += 3;
             page.Subject = lot.Part;
-            ResultArt.Show(PracticeArt.Sprout, Tree(planted), actor);
+            if(place==null)ResultArt.Show(PracticeArt.Sprout, Tree(planted), actor);
+            else place(new UnityEngine.Vector2(bed.x+.5f,bed.y+.5f),null);
             return true;
         }
         return false;

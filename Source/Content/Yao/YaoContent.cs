@@ -147,6 +147,7 @@ public sealed class YaoContent : ICanInit, ICanReload
         // ===== 第 5/6 阶段：蛟龙 =====
         AddOrgan("yao.scale.jiaolong", CreatureOrganCategoryMask.Surface, Slots.Surface)
             .WithSemantics(SkillSemantics.Element.Water, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 6, stats: [Stat("armor", 8f), Stat("speed", -1f)], visuals: ["yao.layer.pattern_scale_cold"])
             .WithRank(3, 9, stats: [Stat("armor", 14f), Stat("speed", -2f)], visuals: ["yao.layer.pattern_scale_cold"]);
         AddOrgan("yao.lung.cloud", CreatureOrganCategoryMask.Metabolism, Slots.Metabolism)
@@ -154,6 +155,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             .WithRank(2, 5, stats: [Stat("speed", 3f)]);
         AddOrgan("yao.horn.thunder", CreatureOrganCategoryMask.Perception, Slots.Head)
             .WithSemantics(SkillSemantics.Element.Lightning, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 5, stats: [Stat("damage", 5f)],
                 visuals: ["yao.layer.horn_thunder"]);
         AddOrgan("yao.eye.dragon", CreatureOrganCategoryMask.Perception, Slots.Head)
@@ -163,6 +165,7 @@ public sealed class YaoContent : ICanInit, ICanReload
         // ===== 月狐 =====
         AddOrgan("yao.fur.moonlight", CreatureOrganCategoryMask.Surface, Slots.Surface)
             .WithSemantics(SkillSemantics.Element.Ice, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 5, stats: [Stat("armor", 4f), Stat("speed", 2f)], visuals: ["yao.layer.pattern_moon"]);
         AddOrgan("yao.crown.tails", CreatureOrganCategoryMask.Appendage, Slots.Tail)
             .WithSemantics(SkillSemantics.Element.Ice, 1f)
@@ -183,6 +186,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             .WithRank(2, 5, stats: [Stat("damage", 5f)]);
         AddOrgan("yao.feather.fire", CreatureOrganCategoryMask.Surface, Slots.Surface)
             .WithSemantics(SkillSemantics.Element.Fire, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 5, stats: [Stat("armor", 5f), Stat("speed", 3f)], visuals: ["yao.layer.pattern_fire"]);
         AddOrgan("yao.heart.nirvana", CreatureOrganCategoryMask.Spirit, Slots.Heart)
             .WithSemantics(SkillSemantics.Element.Fire, 1f)
@@ -197,6 +201,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             .WithRank(2, 4, stats: [Stat("speed", 1f)]);
         AddOrgan("yao.tail.snake", CreatureOrganCategoryMask.Appendage, Slots.Tail)
             .WithSemantics(SkillSemantics.Element.Earth, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 4, stats: [Stat("damage", 3f)]);
         AddOrgan("yao.spirit.mountaineer", CreatureOrganCategoryMask.Spirit, Slots.Spirit)
             .WithSemantics(SkillSemantics.Element.Earth, 1f)
@@ -219,6 +224,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             .WithRank(2, 4, stats: [Stat("speed", 3f)]);
         AddOrgan("yao.wing.fupeng", CreatureOrganCategoryMask.Locomotion, Slots.Limbs)
             .WithSemantics(SkillSemantics.Element.Wind, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 6, stats: [Stat("speed", 6f)], visuals: ["yao.layer.wing_fupeng"]);
         AddOrgan("yao.spirit.windwater", CreatureOrganCategoryMask.Spirit, Slots.Spirit)
             .WithSemantics(SkillSemantics.Element.Wind, 1f)
@@ -230,6 +236,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             .WithRank(2, 4, stats: [Stat("accuracy", 10f), Stat("intelligence", 2f)]);
         AddOrgan("yao.horn.evilspotter", CreatureOrganCategoryMask.Perception, Slots.Head)
             .WithSemantics(SkillSemantics.Element.Pos, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 4, stats: [Stat("damage", 3f), Stat("armor", 3f)], visuals: ["yao.layer.horn_evilspotter"]);
         AddOrgan("yao.spirit.memory", CreatureOrganCategoryMask.Spirit, Slots.Spirit)
             .WithSemantics(SkillSemantics.Element.Pos, 1f)
@@ -238,9 +245,11 @@ public sealed class YaoContent : ICanInit, ICanReload
         // ===== 穷奇 =====
         AddOrgan("yao.wing.fierce", CreatureOrganCategoryMask.Locomotion, Slots.Limbs)
             .WithSemantics(SkillSemantics.Element.Wind, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 5, stats: [Stat("speed", 5f)], visuals: ["yao.layer.wing_fierce"]);
         AddOrgan("yao.claw.windrift", CreatureOrganCategoryMask.Locomotion, Slots.Limbs)
             .WithSemantics(SkillSemantics.Element.Wind, 1f)
+            .WithRank(1, 1)
             .WithRank(2, 4, stats: [Stat("damage", 4f), Stat("attack_speed", 0.2f)]);
         AddOrgan("yao.heart.warbeast", CreatureOrganCategoryMask.Spirit, Slots.Heart)
             .WithSemantics(SkillSemantics.Element.Wind, 1f)
@@ -351,24 +360,29 @@ public sealed class YaoContent : ICanInit, ICanReload
                     OrganId = "yao.venom.fang",
                     Rank = 1,
                     Origin = YaoOrganOrigin.Innate,
-                }, Sense());
+                }, Sense(), Part(Slots.Tail,"yao.tail.snake"));
 
             // 四足与小型动物：统一使用兽形方案。
-            Register("wolf", "yao.quadruped", "yao.wolf.base", Scales(), Fang(), Sense());
-            Register("bear", "yao.quadruped", "yao.bear.base", Scales(), Fang(), Sense());
-            Register("fox", "yao.quadruped", "yao.fox.base", Scales(), Fang(), Sense());
-            Register("crocodile", "yao.quadruped", "yao.crocodile.base", Scales(), Fang(), Sense());
+            Register("wolf", "yao.quadruped", "yao.wolf.base", Scales(), Fang(), Sense(), Part(Slots.Limbs,"yao.claw.windrift"));
+            Register("bear", "yao.quadruped", "yao.bear.base", Scales(), Fang(), Sense(), Part(Slots.Limbs,"yao.claw.windrift"));
+            Register("fox", "yao.quadruped", "yao.fox.base", Scales(), Fang(), Sense(), Part(Slots.Limbs,"yao.claw.windrift"));
+            Register("crocodile", "yao.quadruped", "yao.crocodile.base", Scales(), Fang(), Sense(), Part(Slots.Tail,"yao.tail.snake"));
             Register("rat", "yao.quadruped", "yao.rat.base", Scales(), Fang(), Sense());
             Register("turtle", "yao.quadruped", "yao.turtle.base", Scales(), Sense());
             Register("frog", "yao.quadruped", "yao.frog.base", Scales(), Sense());
             Register("rabbit", "yao.quadruped", "yao.rabbit.base", Scales(), Sense());
-            Register("chicken", "yao.quadruped", "yao.chicken.base", Scales(), Sense());
-            Register("sheep", "yao.quadruped", "yao.sheep.base", Scales(), Sense());
+            Register("chicken", "yao.quadruped", "yao.chicken.base", Scales(), Sense(), Part(Slots.Limbs,"yao.wing.fierce"));
+            Register("sheep", "yao.quadruped", "yao.sheep.base", Scales(), Sense(), Part(Slots.Head,"yao.horn.evilspotter"));
             Register("penguin", "yao.quadruped", "yao.penguin.base", Scales(), Sense());
 
             // 龙形单位直接使用龙形真身。
-            Register("dragon", "yao.dragon", "yao.dragon.base", Scales(), Fang(), Sense());
+            Register("dragon", "yao.dragon", "yao.dragon.base", Scales(), Fang(), Sense(), Part(Slots.Limbs,"yao.wing.fierce"), Part(Slots.Limbs,"yao.claw.windrift"), Part(Slots.Tail,"yao.tail.snake"), Part(Slots.Head,"yao.horn.thunder"));
         }
+
+        private static YaoOrganRecord Part(string slot,string organ) => new()
+        {
+            SlotId=slot,OrganId=organ,Rank=1,Origin=YaoOrganOrigin.Innate
+        };
 
         private static YaoOrganRecord Scales() => new()
         {
@@ -504,7 +518,7 @@ public sealed class YaoContent : ICanInit, ICanReload
             PrerequisiteOrganIds = prerequisite == null ? Array.Empty<string>() : new[] { prerequisite },
             ConflictOrganIds = Array.Empty<string>(),
             RankIds = Array.Empty<string>(),
-            SlotRequirements = Array.Empty<CreatureSlotRequirement>(),
+            SlotRequirements = [new CreatureSlotRequirement(slot)],
             EffectFamilyIds = Array.Empty<string>(),
             Semantics = new SemanticDescriptor(),
         };

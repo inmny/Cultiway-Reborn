@@ -1,6 +1,7 @@
 using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Events;
@@ -22,6 +23,7 @@ internal static class SkySpearCast
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.SkySpear", "skills/purification_wave",
         Cost, Range, 0f, ActiveAbilityTargetMode.Object)
     {
+        MinimumTargetLift = MinTargetHeight,
         AimRule = (caster, target) => CanTarget(caster, target),
     };
 
@@ -44,7 +46,6 @@ internal static class SkySpearCast
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget request)
     {
         if (source?.data == null || request.Object is not Actor target || target.data == null ||
-            !(target.position_height >= MinTargetHeight) ||
             !((target.current_position - source.current_position).sqrMagnitude <= Range * Range) ||
             !SkillTargetRelationResolver.IsHostile(source, target, request.AttackKingdom) ||
             ActorActionControl.IsBusy(source.id) ||
@@ -52,8 +53,13 @@ internal static class SkySpearCast
         return Allows(World.world, request, target.current_position);
     }
 
-    internal static Vector3 Hand(Actor actor, Vector2 facing, float load, float drive) =>
-        SpatialActorPose.Hand(actor, facing, SpatialActorPose.Height(actor) * .22f) + Shoulder(facing, load, drive);
+    internal static Vector3 Hand(WorldSpellCast cast, Vector2 facing, float load, float drive)
+    {
+        float height=cast.BodyHeight;
+        Vector3 start=cast.Local==null?SpatialActorPose.Hand(cast.Caster,facing,height*.22f):
+            cast.Foot+(Vector3)facing*(height*.22f)+Vector3.forward*(height*.6f);
+        return start+Shoulder(facing,load,drive);
+    }
 
     /// <summary>相同的轻微收肩和送肩偏移用于出手位置与原版整身姿态。</summary>
     /// <param name="load">当前收肩程度。</param>
@@ -71,16 +77,22 @@ internal static class SkySpearCast
     internal static AbilityCapsule Blade(Vector3 point, Vector3 axis, float scale) => new(0,
         point - axis * (.59f * scale), point - axis * (BladeRadius * scale), BladeRadius * scale, null);
 
-    internal static bool ClipWall(MapBox map, in AbilityCapsule before, in AbilityCapsule after, out float first,
+    internal static bool ClipWall(WorldSpellCast cast, in AbilityCapsule before, in AbilityCapsule after, out float first,
         out Vector3 point)
     {
+        if (cast.Local is {} space)
+        {
+            first=space.FirstWall(new Core.Skills.Spells.SpellFlightSegment(before.B,after.B),after.Radius);
+            point=Vector3.Lerp(before.B,after.B,first);
+            return first<=1;
+        }
         Bounds bounds = AbilityContactIndex.Swept(before, after);
         first = float.PositiveInfinity;
         point = default;
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int column = Mathf.CeilToInt(bounds.min.x) - 1; column <= Mathf.FloorToInt(bounds.max.x); column++)
         {
-            WorldTile tile = map.GetTile(column, row);
+            WorldTile tile = World.world.GetTile(column, row);
             if (tile?.Type is not { block: true, block_height: > 0f } material) continue;
             float half = material.block_height * .5f;
             Vector3 centre = new(column + .5f, row + .5f, half);

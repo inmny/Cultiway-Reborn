@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals.ActorActions;
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -10,8 +11,13 @@ using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt, ISpellSweepWarning
+internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt, ISpellSweepWarning, IInkRim
 {
+    public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+    {
+        if(!preparing)cast.Visuals.FindArt<Ray>(frame.Seed)?.Read(path);
+    }
+
     /// <summary>从已经显形的光束询问目标方向是否会被扫到。</summary>
     public bool TryRead(WorldSpellCast cast, SpellInstance part, Vector2 foot, out Vector3 from,
         out Vector3 to, out float lead, out float width)
@@ -146,6 +152,15 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
             Aim, side, Half, Recover, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds),
             cast.Local == null ? map : null, Allows, Clip, Reach);
 
+        /// <summary>只认本拍实际扫过的那一截，不再查询一次墙壁，也不在收势时扫回去。</summary>
+        internal void Read(InkPath path)
+        {
+            if(disposed || finalEdge.Reach<=StartAt || time>=Recover)return;
+            var beam=Boundary(Pivot(Path(time)),finalEdge);
+            path.Push(beam.A);
+            path.Push(beam.B);
+        }
+
         internal void Draw(float age)
         {
             Vector3 anchor = Path(age);
@@ -171,7 +186,8 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
             float start = time;
             Vector3 anchor = Pivot(Path(start));
             Edge edge = EdgeAt(anchor, start);
-            ReportBlock(anchor, edge, start, at, results);
+            // 一帧里会采很多个角度，接触在整批采完后才确认。同一次扫掠只排入最先遇到的墙。
+            bool stopQueued=reportedBlock||ReportBlock(anchor,edge,start,at,results);
             while (start < end)
             {
                 float stamp = Drawing().NextWakeTime;
@@ -179,7 +195,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
                 Vector3 point = Pivot(Path(until));
                 Edge nextEdge = EdgeAt(point, until);
                 Sweep(anchor, point, edge, nextEdge, start, until, at, results);
-                ReportBlock(point, nextEdge, until, at, results);
+                if(!stopQueued)stopQueued=ReportBlock(point,nextEdge,until,at,results);
                 if (until == stamp) Drawing().RememberWake(point, nextEdge, stamp);
                 start = until;
                 anchor = point;
@@ -192,9 +208,9 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
             time = end;
         }
 
-        private void ReportBlock(Vector3 pivot, Edge edge, float age, float now, List<SpellContact> results)
+        private bool ReportBlock(Vector3 pivot, Edge edge, float age, float now, List<SpellContact> results)
         {
-            if (reportedBlock || edge.Reach >= Reach) return;
+            if (edge.Reach >= Reach) return false;
             Vector3 contact = pivot + (Vector3)edge.Direction * edge.Reach;
             results.Add(new SpellContact(Mathf.InverseLerp(time, now, age),
                 new SpellEvent(SpellEventKind.Obstacle, contact, direction: edge.Direction), () =>
@@ -202,6 +218,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
                     if (!reportedBlock && edge.Reach > StartAt) flashes.Add(new Contact(0, contact, edge.Direction, age));
                     reportedBlock = true;
                 }));
+            return true;
         }
 
         private void Sweep(Vector3 from, Vector3 to, Edge before, Edge after, float start, float end,

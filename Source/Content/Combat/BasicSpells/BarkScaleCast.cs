@@ -39,10 +39,11 @@ internal static class BarkScaleCast
     {
         if (source == null || target.WorldScope?.IsValid() == false) return false;
         Vector2 point = target.Position;
-        float distance = (point - source.current_position).sqrMagnitude;
-        if (!(distance >= MinimumRange * MinimumRange && distance <= Range * Range)) return false;
-        return IsDryPlot(point, target.WorldScope);
+        return InRange(point - source.current_position) && IsDryPlot(point, target.WorldScope);
     }
+
+    internal static bool InRange(Vector2 offset) =>
+        offset.sqrMagnitude >= MinimumRange * MinimumRange && offset.sqrMagnitude <= Range * Range;
 
     internal static bool IsDryPlot(Vector2 point, ConstructionWorldScope scope)
     {

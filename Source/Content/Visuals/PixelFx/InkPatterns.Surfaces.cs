@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat.SkillV4;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using static PixelFx.PixelMotion;
@@ -7,24 +8,56 @@ namespace Cultiway.Content.Visuals.PixelFx;
 /// <summary>薄膜和镶边分别选材，沿同一条曲面边界生长。实体使用随受力方向转动的切面。</summary>
 internal static partial class InkPatterns
 {
-    /// <summary>接近侧视时仍保留薄边的真实厚度。收束只在横向进行。</summary>
-    private static Vector2 Oval(in InkPose p, float angle, float size = 1f)
+    /// <summary>按真实投影取镜缘。仅在退去时横向合拢。</summary>
+    private static Vector2 Oval(in InkPose p,float angle,float size=1)=>
+        p.At+p.Extrusion*.5f+(p.X*(Cos(angle)*p.Phase)+p.Y*Sin(angle))*size;
+
+    /// <summary>把同一面上的刻线和反光钉在倾斜镜身上。</summary>
+    internal static void GlassFace(InkLines l,in InkPose p,float closer)
     {
-        Vector2 x = p.X;
-        float edge = .13f * p.Scale;
-        if (Abs(x.x) < edge) x.x = x.x < 0 ? -edge : edge;
-        return p.At + (x * (Cos(angle) * p.Phase) + p.Y * Sin(angle)) * size;
+        var centre=new Vector3(p.At.x,p.Ground,p.Section.x)+(Vector3)(p.Extrusion*.5f);
+        l.Sheet(centre,p.X*p.Phase,Vector3.forward*p.Section.y,closer);
+    }
+
+    /// <summary>整片平镜只组装一次，装饰和镜面共用同一轮层次与预算。</summary>
+    internal static void HandMirror(InkLines l,in InkPose p,in Pigment ink)
+        => SetGlass(l,p,Pigment.Bronze);
+
+    /// <summary>冷色平镜沿真实镜沿结晶。</summary>
+    internal static void FrostGlass(InkLines l,in InkPose p,in Pigment ink)
+    {
+        SetGlass(l,p,Pigment.Glass);
+        FrostEdge(l,p,ink);
+    }
+
+    private static void SetGlass(InkLines l,in InkPose p,in Pigment rim)
+    {
+        if (p.Y.sqrMagnitude < .0005f) return;
+        Rim(l,p,rim);
+        if (Abs(p.X.x) > .072f*p.Scale) Film(l,p,Pigment.Glass);
+    }
+
+    /// <summary>霜从镜边升起，根部随镜轴转动。</summary>
+    private static void FrostEdge(InkLines l,in InkPose p,in Pigment c)
+    {
+        for (int i=-2;i<=2;i++)
+        {
+            var root = p.Point(i*.41f,.63f-.08f*i*i);
+            var tip = root + p.Y*(.33f+.16f*Mathf.Cos(i*2+p.Time*4)) + p.X*(i*.09f);
+            l.Between(ArtTiles.Glacier,root,tip,p.Scale*.23f,p.Phase);
+        }
     }
 
     /// <summary>内部有深浅变化的薄膜。掠过的反光带按弦长裁进曲面。</summary>
     internal static void Film(InkLines l, in InkPose p, in Pigment ink)
     {
+        GlassFace(l,p,.004f);
         int steps = 18 + 2 * (int)(Min(12, 5 * p.Scale) * l.Detail);
         for (int i = 0; i < steps; i++)
         {
             float a = i * 2 * PI / steps, b = (i + 1) * 2 * PI / steps;
             Vector2 u = Oval(p, a), v = Oval(p, b);
-            l.Face(p.At, u, v, Sin(a) > 0 ? ink.Mid : ink.Base, .48f * p.Phase, true);
+            l.Face(p.At+p.Extrusion*.5f,u,v,Sin(a)>0?ink.Mid:ink.Base,.44f*p.Phase);
             l.Line(Oval(p, a, .88f), Oval(p, b, .88f), .095f, ink.Lit, .79f * p.Phase);
             if (i % 4 != 0 && l.Detail > .25f)
                 l.Line(Oval(p, a, .74f), Oval(p, b, .74f), .075f, ink.Fleck, .38f * p.Phase);
@@ -43,59 +76,50 @@ internal static partial class InkPatterns
     /// <summary>暗底承托金属边，薄亮面随转角游走，内外分段错开。</summary>
     internal static void Rim(InkLines l, in InkPose p, in Pigment ink)
     {
-        int steps = 24 + 8 * (int)(l.Detail * Min(3, p.Scale));
-        float width = .136f + .028f * Min(3, p.Scale);
-        for (int i = 0; i < steps; i++)
+        if(p.Y.sqrMagnitude<.0005f)return;
+        int steps=16+(l.Detail>.4f?8:0)+(l.Detail>.7f&&p.Scale>1.6f?8:0);
+        float a=p.Phase;
+        float width=Clamp(.133f+.059f*Sqrt(p.Scale),.12f,.32f);
+        Vector3 pivot=new(p.At.x,p.Ground,p.Section.x);
+        var x=(Vector3)p.X*p.Phase;
+        var y=Vector3.forward*p.Section.y;
+        var depth=(Vector3)p.Extrusion;
+        for(int j=0;j<steps;j++)
         {
-            float a = i * 2 * PI / steps, b = (i + 1.08f) * 2 * PI / steps;
-            Vector2 start = Oval(p, a), end = Oval(p, b);
-            float facing = Cos(a * 3 - p.Time * 5);
-            l.Line(start, end, width + .1f, ink.Edge, p.Phase);
-            l.Spot(start, (width + .1f) * .5f, ink.Edge, p.Phase);
-            l.Line(start, end, width, facing > .54f ? ink.Core : facing > -.35f ? ink.Lit : ink.Mid, p.Phase);
-            l.Spot(start, width * .48f, facing > .54f ? ink.Core : ink.Lit, p.Phase);
-            float outer = Saturate((p.Scale - 1f) * l.Detail) * p.Phase;
-            if (i % 4 != 0 && outer > .01f)
-                l.Line(Oval(p, a + p.Time, 1.13f), Oval(p, b + p.Time, 1.13f), .08f, ink.Fleck, outer);
+            float angle=2*PI*j/steps,next=2*PI*(j+1)/steps;
+            Vector3 first=pivot+x*Cos(angle)+y*Sin(angle);
+            Vector3 last=pivot+x*Cos(next)+y*Sin(next);
+            Vector2 u=InkPose.Project(first+depth*.5f),v=InkPose.Project(last+depth*.5f);
+            Vector2 left=u-p.Extrusion,right=v-p.Extrusion;
+            // 每一圈的镶边都有外壁与回钩，不再依靠强行扭歪镜面露出正面。
+            float face=Sin((angle+next)*.5f)-p.X.normalized.y*Cos((angle+next)*.5f);
+            if(face>-.03f)
+            {
+                l.Sheet((first+last)*.5f,(last-first)*.5f,depth*.5f);
+                string color=Sin(angle)>.55f?ink.Mid:ink.Base;
+                l.Face(u,v,left,color,a);
+                l.Face(left,v,right,color,a);
+                l.Line(left,right,width,ink.Edge,a);
+                l.Line(left,u,.072f,(j&3)==1?ink.Lit:ink.Edge,a);
+                var q=Vector2.Lerp(u,left,.42f);
+                l.Line(q,Vector2.Lerp(v,right,.42f),width*.48f,ink.Lit,a);
+                if((j&3)==1)
+                    l.Spot(q,width*.69f,ink.Core,a,false,.83f);
+            }
+            l.Part((first.y+last.y)*.5f-p.Ground+p.Extrusion.y*.5f-.009f);
+            l.Line(u,v,width*1.28f,ink.Edge,a);
+            l.Line(u,v,width*.81f,Cos(angle*3-p.Time*5)>.38f?ink.Core:ink.Lit,a);
+            if(j%4==1)l.Spot(u,width*.64f,ink.Core,a);
         }
+        GlassFace(l,p,.014f);
         for (int i = 0; i < 4; i++)
         {
-            float a = i * PI * .5f;
-            var point = Oval(p, a);
+            float at = i * PI * .5f;
+            var point = Oval(p, at);
             Vector2 along = (point - p.At).normalized * .24f, side = Vector2.Perpendicular(along) * .55f;
             l.Face(point - side, point + side, point + along, ink.Lit, p.Phase);
             l.Face(point - side, point + side, point - along, ink.Mid, p.Phase);
             l.Spot(point, .085f, ink.Core, p.Phase);
-        }
-    }
-
-    /// <summary>不规则两层岩面。凹口和裂缝随物体转，受光方向留在世界中。</summary>
-    internal static void Facets(InkLines l, in InkPose p, in Pigment ink)
-    {
-        float roll = -p.Phase;
-        int n = 11;
-        Vector2 pivot = p.Point(.16f * Cos(roll), .17f * Sin(roll));
-        for (int i = 0; i < n; i++)
-        {
-            float a = i * 2 * PI / n + roll, b = (i + 1) * 2 * PI / n + roll;
-            float r = .87f + Noise(p.Seed, i) * .13f, s = .87f + Noise(p.Seed, (i + 1) % n) * .13f;
-            Vector2 u = p.Point(Cos(a) * r, Sin(a) * r), v = p.Point(Cos(b) * s, Sin(b) * s);
-            Vector2 j = Vector2.Lerp(pivot, u, .42f + .32f * Noise(p.Seed + 13, i));
-            Vector2 k = Vector2.Lerp(pivot, v, .42f + .32f * Noise(p.Seed + 13, (i + 1) % n));
-            float light = Sin(a - .42f) + Noise(p.Seed, i + 80) * .68f - .34f;
-            l.Face(u, v, j, light > .68f ? ink.Lit : light > .15f ? ink.Mid : light > -.5f ? ink.Base : ink.Edge);
-            l.Face(j, k, v, light > .8f ? ink.Core : light > .25f ? ink.Lit : light > -.7f ? ink.Mid : ink.Base);
-            l.Face(pivot, j, k, light > .48f ? ink.Lit : light > -.3f || i % 2 == 0 ? ink.Mid : ink.Base);
-            l.Line(u, v, .095f, ink.Edge);
-            if (i % 3 == 0)
-            {
-                l.Line(u, j, .08f, ink.Edge, .98f);
-                l.Line(j, Vector2.Lerp(j, k, .48f), .085f, ink.Edge, .82f);
-            }
-            if (light > 0 && l.Detail > .23f) l.Line(j, k, .078f, ink.Core, .76f);
-            if (l.Detail > .45f)
-                l.Spot(Vector2.Lerp(j, pivot, .36f), .054f, i % 2 == 0 ? ink.Fleck : ink.Base,
-                    Saturate((p.Scale - 1) * .68f));
         }
     }
 

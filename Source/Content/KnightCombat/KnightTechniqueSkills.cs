@@ -122,7 +122,7 @@ public sealed class KnightTechniqueSkills : ICanInit
                     .ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ValueTier = cadence.Layout == SpellV4Layout.Tempo ? cadence.Extent / 32 : cadence.Count,
             });
-        container.AddComponent(new EntityName(SkillNameGenerator.ComposeRuleName(naming, namingActor)));
+        container.AddComponent(new EntityName(KnightLessons.Title(spell.Id) is { } title ? LMTools.GetOrKey(title) : SkillNameGenerator.ComposeRuleName(naming, namingActor)));
         return container;
     }
 
@@ -146,7 +146,7 @@ public sealed class KnightTechniqueSkills : ICanInit
             Libraries.KnightTechniqueAsset technique = techniques[i];
             if (TryLearnTechnique(actor, technique)) learnedCount++;
         }
-        return learnedCount;
+        return learnedCount+KnightLessons.Train(actor);
     }
 
     private static bool TryLearnTechnique(ActorExtend actor, Libraries.KnightTechniqueAsset technique)
@@ -211,6 +211,7 @@ public sealed class KnightTechniqueSkills : ICanInit
             if (KnightStyleMasteryService.IsMastered(evt.Actor, technique.Style))
                 TryLearnTechnique(evt.Actor, technique);
         }
+        KnightLessons.Train(evt.Actor);
     }
 
     private static SkillEntityAsset BuildAsset(Libraries.KnightTechniqueAsset technique, string assetId, float cost)

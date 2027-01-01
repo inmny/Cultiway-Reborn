@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
+using static UnityEngine.Mathf;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -12,9 +14,9 @@ internal sealed class FanEmberGrandDrawing : IDisposable
 {
     /// <summary>四褶各取六段，翼尖和战场地块仍有稳定的像素轮廓。</summary>
     private const int Strips = 24, Density = 6;
-    private const float AirOffset = 4f;
+    private const float AirOffset = 2f;
 
-    /// <summary>按实际脚点固定画布，离地画层另留八格可见高度。</summary>
+    /// <summary>按实际脚点固定画布，离地画层留出翻卷的高度。</summary>
     private readonly FanEmberFootprint footprint;
     private readonly PixelWorldCanvas ground, air;
     private readonly int groundSize, airSize, seed;
@@ -110,22 +112,30 @@ internal sealed class FanEmberGrandDrawing : IDisposable
             float innerRight = Mathf.Min(outerRight, right * inner * (1f - .21f * fall));
             if (Mathf.Min(outerLeft, outerRight) <= root) continue;
 
-            // 用宽的实色地面承接两道火背，褶边的暗缝从内扇一直延续到外扇。
+            // 底色只压出热浪，火根沿同一条真实边界散落，不能用掌前的大三角抹掉脚下地形。
             bool seam = rib == 0 || rib == 5;
-            DrawGroundStrip(i, root, root, outerLeft, outerRight, "#582026", 1f - .81f * fall);
-            DrawGroundStrip(i, root, root, innerLeft * .93f, innerRight * .93f,
-                seam ? "#73241d" : "#b13a19", 1f - .88f * fall);
-            DrawGroundStrip(i, innerLeft * .98f, innerRight * .98f, outerLeft * .98f, outerRight * .98f,
-                seam ? "#862c22" : "#da531a", 1f - .92f * fall);
-            DrawGroundStrip(i, outerLeft * .92f, outerRight * .92f, outerLeft, outerRight,
-                seam ? "#a73419" : "#ff8a25", 1f - .95f * fall);
-
+            float strength = (1f - fall) * (.72f + .28f * outer);
+            DrawGroundStrip(i, root, root, outerLeft, outerRight, "#642228", .16f * strength);
+            DrawGroundStrip(i, outerLeft * .94f, outerRight * .94f, outerLeft, outerRight,
+                seam ? "#cd4222" : "#ff8a25", .61f * strength);
+            Vector2 way = (directions[i] + directions[i + 1]).normalized;
+            float zone = Min(outerLeft, outerRight) - root;
+            for (int j = 0; j < 3; j++)
+            {
+                float grain = PixelMotion.Noise(seed + i * 3, j);
+                float u = Repeat(travel * .78f + grain + cool * .19f, 1);
+                float distance = root + zone * u;
+                Vector2 start = Ground(way * distance);
+                Vector2 end = Ground(way * Max(root, distance - .16f - .71f * grain));
+                ground.Bar(start, end, .6f + grain * .73f, seam ? "#d04f21" : "#fb7a2a", strength * Sin(PI * u));
+                ground.Disc(start, .91f, .8f, "#ffefa1", strength * .86f);
+            }
             if (fall > .37f && (i + fold) % 3 == 1) continue;
             float lane = (Lane(i) + Lane(i + 1)) * .5f;
             float middle = footprint.Edge(lane);
             middle *= Mathf.Min(1f, footprint.FirstStop(footprint.Direction(lane) * middle));
             float cover = Mathf.Min(middle, left, right);
-            float height = Mathf.Min(6.7f, heightScale) * (1f - fall) * cover / footprint.Reach;
+            float height = Min(2.77f, .63f + Sqrt(heightScale)) * (1 - fall) * cover / footprint.Reach;
             float curl = Mathf.Sin(travel * 8f - fold * 1.18f + fall * 4f);
             DrawWall(i, Mathf.Min(innerLeft, cover * inner), Mathf.Min(innerRight, cover * inner),
                 height * .72f * Mathf.Clamp01((inner - .23f) * 3f), curl - .3f, true, fall);
@@ -161,22 +171,16 @@ internal sealed class FanEmberGrandDrawing : IDisposable
     /// <param name="fall">当前火背的坍落进度。</param>
     private void DrawWall(int i, float nearLeft, float nearRight, float lift, float curl, bool inside, float fall)
     {
-        if (Mathf.Min(nearLeft, nearRight) < 1.4f || lift < .21f) return;
-        Vector2 left = directions[i], right = directions[i + 1];
-        float leftLift = lift * Crest(i), rightLift = lift * Crest(i + 1);
-        float slant = .35f + .13f * curl;
-        float alpha = 1f - .85f * fall;
-        Vector2 leftFoot = Air(left * nearLeft), rightFoot = Air(right * nearRight);
-        Vector2 leftBack = Air(left * (nearLeft - leftLift * slant) + Vector2.up * leftLift);
-        Vector2 rightBack = Air(right * (nearRight - rightLift * slant) + Vector2.up * rightLift);
-        Vector2 leftLip = Air(left * (nearLeft - leftLift * (slant + .42f)) + Vector2.up * leftLift * .81f);
-        Vector2 rightLip = Air(right * (nearRight - rightLift * (slant + .42f)) + Vector2.up * rightLift * .81f);
-        Vector2 leftFold = Vector2.Lerp(leftFoot, leftBack, .32f);
-        Vector2 rightFold = Vector2.Lerp(rightFoot, rightBack, .38f);
-        air.Poly("#72201e", alpha, leftFoot, rightFoot, rightBack, leftBack);
-        air.Poly(inside ? "#c33e1e" : "#ed591b", alpha, leftFold, rightFold, rightBack, leftBack);
-        air.Poly(fall > .35f ? "#c44221" : inside ? "#ff9e34" : "#ffd568", alpha,
-            leftBack, rightBack, rightLip, leftLip);
+        if (Min(nearLeft, nearRight) < 1.16f || lift < .12f || (inside && i % 3 == 2)) return;
+        float grain = PixelMotion.Noise(seed, i + (inside ? 30 : 0));
+        Vector2 left = directions[i] * nearLeft, right = directions[i + 1] * nearRight;
+        Vector2 point = Vector2.Lerp(left, right, .28f + .44f * grain);
+        float h = lift * (.48f + .67f * grain) * (.77f + .27f * Crest(i));
+        float w = Clamp((left - right).magnitude * Density * .55f, 1.03f, 3.68f);
+        Vector2 peak = point - point.normalized * (.36f * h) + Vector2.up * h;
+        float alpha = (1 - fall) * (inside ? .74f : .96f);
+        air.Bind(WorldPlane.Upright(footprint.Origin.y + point.y), 33);
+        Brushwork.Flicker(air, Air(point), Air(peak) - Air(point), w, grain * 7.33f + curl * 3.2f, Pigment.Flame, alpha);
     }
 
     /// <summary>实伤才在这个人脚下留下短促的火星，抬离地面后逐粒熄灭。</summary>
@@ -188,6 +192,7 @@ internal sealed class FanEmberGrandDrawing : IDisposable
         for (int hit = 0; hit < hits.Count; hit++)
         {
             Vector2 point = hits[hit];
+            air.Bind(WorldPlane.Upright(footprint.Origin.y + point.y - .027f), 5);
             for (int spark = 0; spark < 5; spark++)
             {
                 float grain = PixelMotion.Noise(seed + hit, spark);

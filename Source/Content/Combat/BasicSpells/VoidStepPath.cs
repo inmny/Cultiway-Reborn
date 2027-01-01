@@ -35,9 +35,13 @@ internal static partial class VoidStepCast
 
     /// <summary>沿用短跳和步法的站稳要求，外部受力、高度和硬直仍归原控制。</summary>
     /// <param name="actor">需要核对的原版人物。</param>
-    internal static bool CanStand(Actor actor) =>
+    internal static bool CanStand(Actor actor) => CanRelocate(actor,false);
+
+    /// <summary>无落差的自然悬浮可以整体挪移。主动飞行、被抓起和正在承力仍不允许换位。</summary>
+    internal static bool CanRelocate(Actor actor,bool allowHover) =>
         actor?.data != null && actor.asset != null && actor.isAlive() && actor.position_height == 0f &&
-        !actor.under_forces && !actor.isInAir() && !actor.isInsideSomething() && !actor.is_unconscious &&
+        !actor.under_forces && (!actor.isInAir() || allowHover && actor.isHovering() &&
+        !actor.isFlying() && !actor.isInMagnet()) && !actor.isInsideSomething() && !actor.is_unconscious &&
         !actor.isImmovable() && !actor.mustAvoidGround() && !actor.asset.is_boat &&
         !actor.stats.hasTag(ActorControlTags.Staggered) && !ConstructedActorImpulse.Owns(actor);
 

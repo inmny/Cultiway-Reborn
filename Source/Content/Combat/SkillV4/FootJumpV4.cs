@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
@@ -13,6 +14,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static class FootJumpV4
 {
+    private const float HighestStep = 1.2f;
     private const SpellEventKind Stop = SpellEventKind.Interrupted | SpellEventKind.Expired;
     private const SpellEventKind Landing = SpellEventKind.Ground | SpellEventKind.Arrived;
 
@@ -39,6 +41,16 @@ internal static class FootJumpV4
         Effects = [WorldSpellEffects.Damage(ThunderStompCast.BaseDamage, ElementComposition.Static.Lightning)],
     };
 
+    internal static SpellRecipe Soar(InkPattern ink,Pigment color,float crossing=0,float seconds=.93f,float peak=1.14f)
+    {
+        var recipe = Stone.Copy(new JumpShape(false,ink,color,crossing));
+        recipe.Duration = seconds;
+        recipe.DurationByStep = null;
+        recipe.Trajectory = SpellTrajectories.ArcToAim(recipe.Duration,Mathf.Min(HighestStep,peak));
+        recipe.Windup = .28f;
+        return recipe;
+    }
+
     private static Vector3 AtFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
     private static Vector3 StoneArc(in CastStep step, float time)
@@ -58,7 +70,7 @@ internal static class FootJumpV4
             accepts: actor => !actor.isInAir() && jump.RouteIsOpen(effect.Result.Point, actor.current_position));
     }
 
-    private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, ICombatTravel
+    private sealed class JumpShape(bool thunder,InkPattern ink = null,Pigment color = default,float crossing=0) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, ICombatTravel
     {
         /// <summary>使用本形态的身法画法。</summary>
         public StepKind Step => thunder ? StepKind.Thunder : StepKind.Stone;
@@ -70,7 +82,7 @@ internal static class FootJumpV4
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             float peak = part.Recipe.Trajectory(part.Step, part.Duration * .5f).z;
-            var control = new JumpControl(cast, part, null, null, thunder, Recovery, peak);
+            var control = new JumpControl(cast, part, null, null, thunder, Recovery, peak, crossing>0);
             cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, part.Step.Origin,
                 part.Step.Aim, part.Step.Forward, cast.Visuals.Seed - part.Step.Index,
                 ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.ArtScale));
@@ -97,7 +109,7 @@ internal static class FootJumpV4
             for (int index = 1; index < 12; index++)
             {
                 float height = recipe.Trajectory(step, duration * index / 12f).z;
-                if (height < 0f || height > 1.2f) return 0f;
+                if (height < 0f || height > HighestStep) return 0f;
                 peak = Mathf.Max(peak, height);
             }
             return peak;
@@ -118,7 +130,8 @@ internal static class FootJumpV4
             var scope = previous == null ? null :
                 new ConstructionWorldScope(previous.IsValid, (_, tile) => previous.Allows(cast.WorldAbility, tile));
             var order = new ActiveAbilityTarget(null, goal, worldScope: scope);
-            if (!(thunder ? ThunderStompCast.CanReach(actor, order) : StoneHopCast.CanReach(actor, order))) return null;
+            if (!(thunder ? ThunderStompCast.CanReach(actor, order) :
+                crossing>0 ? StoneHopCast.CanCross(actor,order,crossing,cast.WorldAbility) : StoneHopCast.CanReach(actor, order))) return null;
             part.MoveOrigin(origin, direction, goal);
             float duration = part.Recipe.DurationByStep?.Invoke(part.Step) ?? part.Duration;
             float peak = FindPeak(part.Recipe, part.Step, duration);
@@ -126,7 +139,7 @@ internal static class FootJumpV4
 
             ActorActionControl stance = ActorActionControl.TryStart(actor.id, controlsHeight: true);
             if (stance == null) return null;
-            var control = new JumpControl(cast, part, stance, scope, thunder, Recovery, peak);
+            var control = new JumpControl(cast, part, stance, scope, thunder, Recovery, peak, crossing>0);
             PathFinder.Instance.Cancel(actor);
             actor.stopMovement();
             actor._jump_time = 0f;
@@ -146,20 +159,32 @@ internal static class FootJumpV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, thunder ? ThunderStompCast.Radius : .20f);
 
+        private bool Paint(in SpellFrame frame,ISpellBrush brush,float fade)
+        {
+            if (ink == null || brush is not WorldSpellBrush world) return false;
+            float size = frame.DetailScale;
+            var pose = new InkPose(InkPose.Project(frame.Position),frame.Forward,frame.Side*size,
+                frame.Age,frame.Progress,size,frame.Seed,working:fade);
+            world.Paint(ink,pose,color,size*3+2);
+            return true;
+        }
+
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
+            if (Paint(frame,brush,frame.Progress)) return;
             if (brush is WorldSpellBrush world) world.ContinueArt<JumpArt>(frame.Seed)?.Approach(frame.Progress, -1f);
         }
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
+            if (Paint(frame,brush,1-Mathf.Clamp01(frame.LandedAge*6))) return;
             if (brush is WorldSpellBrush world && world.FindArt<JumpArt>(frame.Seed) is { Control.Landed: false })
                 world.ContinueArt<JumpArt>(frame.Seed).Approach(1f, frame.Age);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (result.Kind != SpellEventKind.Ground || brush is not WorldSpellBrush world ||
+            if (ink != null || result.Kind != SpellEventKind.Ground || brush is not WorldSpellBrush world ||
                 world.FindArt<JumpArt>(frame.Seed) is not { } art) return;
             Vector2 point = result.Point;
             world.KeepArt(frame.Seed, art.Linger, age => art.Land(point, age));
@@ -167,10 +192,11 @@ internal static class FootJumpV4
     }
 
     private sealed class JumpControl(WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
-        ConstructionWorldScope scope, bool thunder, float recovery, float peak) : IWorldSpellControl
+        ConstructionWorldScope scope, bool thunder, float recovery, float peak, bool water) : IWorldSpellControl
     {
         internal Actor Actor { get; } = cast.Caster;
         private Vector3 foot = part.Step.Origin;
+        private Vector2 safe = part.Step.Origin;
         internal Vector3 Foot { get => cast.LocalCaster?.Foot ?? foot; private set => foot = value; }
         internal float Windup => part.Recipe.Windup;
         internal float Peak { get; } = peak;
@@ -187,11 +213,12 @@ internal static class FootJumpV4
 
         private bool CanContinue() => OwnsPose && StoneHopCast.CanHop(Actor) && scope?.IsValid() != false;
 
-        public bool CanRelease() => CanContinue() && RouteIsOpen(Foot, part.Step.Aim);
+        public bool CanRelease() => CanContinue() && RouteIsOpen(Foot, part.Step.Aim) &&
+            (!water || StoneHopCast.LandingAllowed(Actor,map,part.Step.Aim,scope));
 
         internal bool RouteIsOpen(Vector2 from, Vector2 to) => thunder
             ? ThunderStompCast.RouteIsOpen(Actor, map, from, to, scope)
-            : StoneHopCast.RouteIsOpen(Actor, map, from, to, scope);
+            : StoneHopCast.RouteIsOpen(Actor, map, from, to, scope,water);
 
         internal Vector3? BlockedPosition(float age)
         {
@@ -228,11 +255,12 @@ internal static class FootJumpV4
             Vector3 point = next.Position;
             bool dropped = Blocked && point.z <= .001f;
             bool arrived = !Blocked && point.z <= .001f && ((Vector2)(point - part.Step.Aim)).sqrMagnitude <= .00001f;
-            if (dropped && !StoneHopCast.LandingAllowed(Actor, map, point, scope))
+            if ((dropped || water && arrived) && !StoneHopCast.LandingAllowed(Actor, map, point, scope))
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, Foot)));
                 return;
             }
+            if (water && StoneHopCast.LandingAllowed(Actor,map,point,scope)) safe=point;
             Place(point, dropped || arrived ? 0f : point.z);
             if (!dropped && !arrived) return;
             landedAt = next.Age;
@@ -257,7 +285,12 @@ internal static class FootJumpV4
 
         public void Dispose()
         {
-            if (Foot.z > 0f && OwnsPose && StoneHopCast.CanHop(Actor)) Place(Foot, 0f);
+            if (Foot.z > 0f && OwnsPose && StoneHopCast.CanHop(Actor))
+            {
+                bool retreat=water && !StoneHopCast.LandingAllowed(Actor,map,Foot,scope) &&
+                    StoneHopCast.LandingAllowed(Actor,map,safe,scope);
+                Place(retreat?safe:(Vector2)Foot,0f);
+            }
             stance.Dispose();
         }
     }

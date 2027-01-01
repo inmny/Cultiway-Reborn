@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -30,7 +31,7 @@ internal sealed class ShadowShearsDrawing : IDisposable
     /// <param name="grand">是否需要容纳伸展的巨相折膜。</param>
     internal ShadowShearsDrawing(Transform parent, bool grand)
     {
-        size = grand ? 480 : 72;
+        size = grand ? 216 : 72;
         ground = new PixelWorldCanvas(parent, "影剪 · 贴地折面", RenderSortingLayerNames.Objects_4, -107, size, size, Density);
         front = new PixelWorldCanvas(parent, "影剪 · 脚前卷边", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
     }
@@ -94,41 +95,31 @@ internal sealed class ShadowShearsDrawing : IDisposable
     private void RaisedFold(Vector3 point, Vector2 axis, Vector2 outward, float fold, float collapse, float alpha,
         float growth)
     {
+        float size = Sqrt(growth) * (1 - .83f * collapse);
+        if (size < .018f) return;
         Vector2 tip = Pixel(point);
-        Vector2 floor = tip + Vector2.up * (point.z * Density);
-        float length = 30f * growth * Lerp(1f, .34f, collapse);
-        float width = 24f * growth * Lerp(1f, .48f, fold);
-        Vector2 heel = floor - axis * (length * .54f);
-        Vector2 shoulder = floor + axis * (length * .43f) + outward * width;
-        Vector2 jaw = floor + axis * (length * Lerp(1.22f, .64f, fold)) + outward * (width * .64f);
-        ground.Poly(Ink, alpha * .63f, floor, jaw, shoulder, heel, Vector2.Lerp(heel, floor, .42f));
-
-        var layer = outward.y >= 0f ? front : ground;
-        float rise = 24f * growth * (1f - collapse);
-        Vector2 highHeel = heel - Vector2.up * (rise * .26f);
-        Vector2 highShoulder = shoulder - Vector2.up * (rise * Lerp(1f, .70f, fold));
-        Vector2 highJaw = jaw - Vector2.up * (rise * Lerp(.54f, .86f, fold));
-        layer.Poly(Ink, alpha, heel, shoulder, jaw, tip, highJaw, highShoulder, highHeel);
-        layer.Poly(Side, alpha, heel, shoulder, highShoulder, highHeel);
-        layer.Poly(outward.y >= 0f ? Face : BackFace, alpha, shoulder, jaw, highJaw, highShoulder);
-        layer.Poly(Side, alpha, jaw, tip, highJaw);
-        Vector2 ridge = Vector2.Lerp(highShoulder, highJaw, .62f);
-        Vector2 throat = Vector2.Lerp(shoulder, jaw, .69f);
-        layer.Poly(Rim, alpha * .86f, highShoulder, ridge, Vector2.Lerp(ridge, throat, .28f),
-            Vector2.Lerp(highShoulder, shoulder, .42f));
-        layer.Bar(Vector2.Lerp(floor, jaw, .32f), jaw, 1.35f, BackFace, alpha);
-        layer.Bar(highHeel, highShoulder, 1f, Face, alpha);
-        layer.Bar(highShoulder, highJaw, 1.2f, Rim, alpha);
-        layer.Bar(highJaw, tip, .78f, Rim, alpha);
-        for (int index = 1; index <= 3; index++)
-        {
-            float along = index * .25f;
-            Vector2 crest = Vector2.Lerp(highShoulder, highJaw, along);
-            Vector2 root = Vector2.Lerp(shoulder, jaw, along);
-            Vector2 notch = Vector2.Lerp(crest, root, .52f);
-            layer.Poly(BackFace, alpha, crest, notch - axis * 1.4f, notch + axis * 1.4f);
-            layer.Bar(crest, notch, .45f, Rim, alpha * .62f);
-        }
+        Vector2 shade = tip + Vector2.up * (point.z * Density);
+        Vector2 arm = axis * (size * (19 + fold * 5));
+        Vector2 spine = outward * (size * (12 - fold * 7));
+        Vector2 counter = tip - arm - spine * .27f;
+        Vector2 knuckle = tip - arm * .63f + spine * .78f;
+        float h = size * (4 + 8 * Sin(PI * fold));
+        Vector2 lift = Vector2.down * h;
+        ground.Bar(shade, shade - arm, (1.29f + size) * 1.14f, Ink, alpha * .43f);
+        var iris = new Pigment(Ink, Side, Face, Rim, Flash, BackFace);
+        front.Bind(WorldPlane.Upright(point.y + (arm.y * .54f - spine.y * .36f) / Density), 81);
+        // 刀背沿关节翻起，内刃向真实尖端收束。剪柄反向开合，露出空环。
+        Brushwork.Plume(front, knuckle + lift, tip - arm * .38f + spine * 1.33f + lift, tip,
+            size * 3.16f, iris, alpha, .68f);
+        Brushwork.Plume(front, knuckle + lift, tip - arm * .21f - spine * .61f, tip,
+            size * 1.36f, iris, alpha);
+        front.Bar(knuckle + lift, counter, size * 1.51f, Ink, alpha);
+        front.Bar(knuckle + lift, counter, size * .69f, Rim, alpha);
+        front.Disc(knuckle + lift, 2.24f * size, 1.69f * size, Ink, alpha);
+        front.Disc(knuckle + lift, 1.26f * size, .93f * size, Flash, alpha);
+        for (int j = -1; j <= 1; j += 2)
+            Brushwork.Plume(front, counter, counter - arm * .17f + outward * (j * 7.4f * size),
+                counter - arm * .39f, size * 1.26f, iris, alpha, .78f, 5);
     }
 
     /// <summary>由暗断口、厚侧和受光的短棱组成一条带缺口的卷边。</summary>

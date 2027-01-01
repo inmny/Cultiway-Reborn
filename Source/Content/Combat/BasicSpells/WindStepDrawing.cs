@@ -72,16 +72,24 @@ internal sealed partial class WindStepDrawing : IDisposable
         Vector2 side = new(-forward.y, forward.x);
         Vector2 tip = position - forward * (.11f * length) + side * (offset * .58f);
         Vector2 tail = position - forward * length + side * (offset * .60f);
-        Vector2 shoulder = Vector2.Lerp(tail, tip, .62f) + side * (offset * .54f);
-        Vector2 edge = side * (Mathf.Sign(offset) * width * (1f - .65f * spread));
-        Vector2 outer = shoulder + edge, inner = shoulder - edge;
-        Vector2 back = Vector2.Lerp(tail, outer, .52f) + edge * .21f;
-        Vector2 front = Vector2.Lerp(outer, tip, .58f) + edge * .24f;
-        ground.Poly(Rim, opacity, Pixel(tail), Pixel(back), Pixel(outer), Pixel(front), Pixel(tip), Pixel(inner));
-        ground.Poly(Wind, opacity, Pixel(Vector2.Lerp(tail, back, .24f)), Pixel(back - edge * .22f),
-            Pixel(outer - edge * .28f), Pixel(front - edge * .22f), Pixel(tip), Pixel(inner + edge * .37f));
-        ground.Poly(Crest, opacity, Pixel(Vector2.Lerp(back, shoulder, .39f)), Pixel(shoulder + edge * .45f),
-            Pixel(front - edge * .35f), Pixel(Vector2.Lerp(shoulder, tip, .63f)), Pixel(shoulder - edge * .22f));
+        // 顺足迹反卷。两条丝带沿各自的弧度收束，松开的后段让出地面。
+        Vector2 prev = tail;
+        for (int i = 1; i <= 9; i++)
+        {
+            float u = i / 9f;
+            float curl = Mathf.Sin(u * Mathf.PI);
+            float ripple = Mathf.Sin(7 * u - 4 * spread + offset);
+            Vector2 at = Vector2.Lerp(tail, tip, u) + side * (offset * curl * (.58f + .21f * ripple));
+            float w = width * Density * (.12f + curl * (.95f - .48f * spread));
+            Vector2 a = Pixel(prev), b = Pixel(at);
+            ground.Bar(a, b, w * 1.57f, Rim, opacity * .69f);
+            ground.Bar(a, b, w, Wind, opacity);
+            if (i != 4 && i != 8) ground.Bar(a, b, w * .46f, Crest, opacity);
+            if (i == 3 || i == 7)
+                ground.Picture(ArtTiles.FleckLeaf, a + new Vector2(0, w * offset * 2),
+                    Vector2.one * (2 + w), offset * 3 - spread * 4, opacity);
+            prev = at;
+        }
     }
 
     /// <summary>把地面坐标换成画布中向下增长的像素坐标。</summary>

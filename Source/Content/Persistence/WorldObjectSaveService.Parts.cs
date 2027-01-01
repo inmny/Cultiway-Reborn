@@ -35,6 +35,8 @@ internal static partial class WorldObjectSaveService
         Component<ItemCreation>("item.creation");
         Component<MaterialLot>("item.material", lot => Require(lot.Units is > 0 and <= 100 && lot.Loss >= 0 &&
             lot.Impurity is >= 0 and <= 1 && lot.Activity is >= 0 and <= 1 && lot.Conduction is >= 0 and <= 1, "材料份量或物性无效"));
+        Component<Crafting.CargoSeal>("item.cargo", seal => Require(seal.Client>0 && !string.IsNullOrEmpty(seal.Ticket) &&
+            !double.IsNaN(seal.Until) && !double.IsInfinity(seal.Until), "货印缺少出料人、契号或期限"));
         Component<CraftIngredients>("item.ingredients", batch => Require(batch.Inputs != null, "缺少实际用料"));
         Component<ElementRoot>("item.root");
         Component<Jindan>("item.core");
@@ -408,6 +410,7 @@ internal static partial class WorldObjectSaveService
             binder.Actor.updateStats();
             if (binder.AE.HasCultisys<Xian>() || CoreFormationPassiveLifecycle.HasProgress(entity))
                 CoreFormationEffectResolver.RestoreGrant(binder.AE);
+            ArtifactEquipmentManager.Resume(binder.AE);
         }
     }
 }

@@ -167,6 +167,9 @@ internal sealed partial class SkillReading
     /// <summary>同一个受击条件在预览、搜索和正文中使用相同口径。</summary>
     private static string Condition(SpellEventKind on, SpellDamageFrequency frequency, SpellStage stage)
     {
+        if (stage?.Condition == StageCondition.Wound) return Term("Wound");
+        if (stage?.Condition == StageCondition.Displaced)
+            return Term(on == SpellEventKind.Pulled ? "pulledFoot" : "pushedFoot");
         string when = on == SpellEventKind.Damage ? Term(frequency switch
         {
             SpellDamageFrequency.Every => "perHit", SpellDamageFrequency.FirstPerTarget => "eachHit",
@@ -195,6 +198,7 @@ internal sealed partial class SkillReading
                 yield break;
             }
             string when = Condition(on,stage == null ? design.DamageFrequency : SpellDamageFrequency.Legacy,stage);
+            if (stage?.Use is StageUse.Beat or StageUse.Post) when=Details("use."+stage.Use);
             if (stage?.Member >= 0)
             {
                 string member = stage.Member == 0 ? design.Basis : design.Companions?.ElementAtOrDefault(stage.Member-1);
@@ -203,7 +207,9 @@ internal sealed partial class SkillReading
             if (stage?.Delay > 0) when = Say("afterWait",when,(stage.Delay*.001f).ToString("0.###"));
             string name = Title(next);
             bool impact = stage == null && ground && on == SpellEventKind.Damage;
-            yield return parent == null ? Say(impact?"groundNext":"follow",when,name) : Say("next",parent,when,name);
+            if (stage!=null && stage.Use!=StageUse.Follow)
+                yield return Say(stage.Use==StageUse.Borrow ? "jointBorrow" : "jointRelay",when,name);
+            else yield return parent == null ? Say(impact?"groundNext":"follow",when,name) : Say("next",parent,when,name);
             if (stage?.Gather > 0) yield return Say("gather",Number(stage.Gather));
             if (stage?.Repeat > 1)
                 yield return Say("stageLimit",Number(stage.Limit),Number(stage.Repeat),(stage.Interval*.001f).ToString("0.###"));

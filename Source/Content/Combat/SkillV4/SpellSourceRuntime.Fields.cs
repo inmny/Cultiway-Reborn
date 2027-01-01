@@ -31,7 +31,7 @@ internal sealed partial class WorldSpellBrush
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>按本次落点和实际受术点收拢同材质的光流。空放没有生效画面。</summary>
-    internal static void DrawOperation(WorldSpellBrush world, in SpellFrame frame, FieldPulse pulse, string material)
+    internal static void DrawOperation(WorldSpellBrush world, in SpellFrame frame, FieldPulse pulse, string material, InkPattern feedback)
     {
         var sheet = world.FieldSheet;
         var ink = Palette(material);
@@ -39,6 +39,9 @@ internal sealed partial class SpellSourceRuntime
         var skin = SpellSkin.For(material);
         var pose = new InkPose(InkPose.Project(pulse.Contact), Vector2.right * .65f, Vector2.up * .46f,
             frame.Age, Sin(PI * Clamp01(frame.Progress)), frame.DetailScale, world.Seed + frame.Seed);
+        var impact = new InkPose(pose.At, pose.X, pose.Y, pose.Time, frame.Progress,
+            Min(frame.DetailScale, 1.6f), pose.Seed, ground:pulse.Contact.y);
+        world.Paint(feedback, impact, skin.Color, 2f);
         world.Paint(skin.Texture, pose, skin.Color, decoration: true);
         if (((Vector2)frame.Position - (Vector2)pulse.Contact).sqrMagnitude > .04f)
             DrawStream(sheet, Pixel(frame.Position), point, ink, frame.Age);

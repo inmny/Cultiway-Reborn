@@ -233,6 +233,8 @@ public enum CombatActionPurpose
     Field = 1 << 6,
     Advance = 1 << 7,
     Escape = 1 << 8,
+    /// <summary>出手后有同伴可响应。只用于选择，不能当作贴身动作决定接敌距离。</summary>
+    Cooperation = 1 << 9,
 }
 
 /// <summary>
@@ -389,7 +391,7 @@ internal struct CombatTechniqueHistory
         if (!action.IsTechnique || action.Profile.BaseWeight <= 0f) return 0;
         if (action.Key == last) return 1;
         if (action.Key == previous) return 2;
-        return action.ContactTechnique ? 4 : 3;
+        return action.ContactTechnique || action.Profile.HasPurpose(CombatActionPurpose.Cooperation) ? 4 : 3;
     }
 }
 

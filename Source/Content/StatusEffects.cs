@@ -15,6 +15,10 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
     public static StatusEffectAsset Enlighten { get; private set; }
     /// <summary>短时提高主动吐纳的吸收速度；无可用地块资源时没有收益。</summary>
     public static StatusEffectAsset CultivationFocus { get; private set; }
+    /// <summary>真身大小参与距离、承力和步速。临时变化由原状态服务到时退回。</summary>
+    public static StatusEffectAsset Towering { get; private set; }
+    public static StatusEffectAsset Dwindled { get; private set; }
+    public static StatusEffectAsset QuillHide { get; private set; }
     public static StatusEffectAsset Slow { get; private set; }
     public static StatusEffectAsset Burn { get; private set; }
     public static StatusEffectAsset Poison { get; private set; }
@@ -70,6 +74,15 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetDuration(60)
             .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(1f, .83f, .37f, .66f))
             .Build();
+        Towering = StatusEffectAsset.StartBuild(nameof(Towering)).SetIconPath("cultiway/icons/element_root/earth")
+            .SetDuration(5).SetStats(new BaseStats { [S.scale] = .79f, [S.size] = .63f, [S.multiplier_speed] = -.19f,
+                [S.multiplier_damage] = .45f, [S.armor] = 9 }).Build();
+        Dwindled = StatusEffectAsset.StartBuild(nameof(Dwindled)).SetNegative().SetIconPath("cultiway/icons/element_root/neg")
+            .SetDuration(3).SetStats(new BaseStats { [S.scale] = -.39f, [S.size] = -.27f, [S.multiplier_speed] = .27f,
+                [S.multiplier_damage] = -.43f }).Build();
+        QuillHide = StatusEffectAsset.StartBuild(nameof(QuillHide)).SetIconPath("cultiway/icons/element_root/wood")
+            .SetDuration(4).SetStats(new BaseStats { [S.armor] = 33, [S.multiplier_speed] = -.45f,
+                [S.multiplier_damage] = -.24f, [S.size] = .26f, [S.scale] = .21f }).Build();
         Slow = StatusEffectAsset.StartBuild(nameof(Slow))
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/water")

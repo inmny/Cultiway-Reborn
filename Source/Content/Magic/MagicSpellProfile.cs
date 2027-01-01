@@ -80,7 +80,7 @@ public sealed class MagicSpellProfile
 
         return new MagicSpellProfile
         {
-            Ring = itemLevel * MaxMagicRing / MaxItemLevelValue,
+            Ring = HeavenScrolls.Rings(asset.id,itemLevel * MaxMagicRing / MaxItemLevelValue),
             Element = asset.Element,
             ElementRequirement = ElementRequirement.FromComposition(asset.Element),
             FamilySignature = BuildFamilySignature(container),

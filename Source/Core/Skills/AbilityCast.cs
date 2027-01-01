@@ -390,6 +390,13 @@ public sealed partial class AbilityCast
     /// <summary>预测前的共同时间、姿态、连接及结束状态。</summary>
     private float savedAge;
 
+    /// <summary>缩短预测必须得到两个姿态之间可表示的新时点。动作的精度低于世界时钟。</summary>
+    internal bool CanRefinePose(float duration)
+    {
+        float next = savedAge + duration;
+        return next > savedAge && next < Age;
+    }
+
     /// <summary>预测前存在的部位数。</summary>
     private int savedAliveNodes;
 

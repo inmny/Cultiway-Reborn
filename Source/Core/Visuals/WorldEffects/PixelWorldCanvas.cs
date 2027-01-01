@@ -233,12 +233,21 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     }
 
     /// <summary>将分件画稿保留在笔画原处。位置和尺寸均按当前画布的像素计。</summary>
-    internal void Picture(PixelImage image, Vector2 center, Vector2 span, float radians, float alpha)
+    internal void Picture(PixelImage image, Vector2 center, Vector2 span, float radians, float alpha, float footOffset = 0)
     {
         pictures ??= new();
         strokes.Add(new Stroke(Mark.Picture, new Vector4(center.x, center.y, span.x, span.y), null, alpha,
-            new Vector4(Mathf.Cos(radians), Mathf.Sin(radians)), dataStart: pictures.Count));
+            new Vector4(Mathf.Cos(radians), Mathf.Sin(radians), footOffset), dataStart: pictures.Count));
         pictures.Add(image);
+    }
+
+    /// <summary>沿现有像素轮廓安装纵向部件。画布纵轴向下，部件正面朝上。</summary>
+    internal void Between(PixelImage image, Vector2 start, Vector2 end, float span, float alpha)
+    {
+        Vector2 d = end - start;
+        if (alpha <= .01f || d.sqrMagnitude < .25f || Mathf.Abs(span) < .25f) return;
+        Picture(image, (start + end) * .5f, new Vector2(span, d.magnitude),
+            Mathf.Atan2(-d.x, -d.y), alpha);
     }
 
     /// <summary>提交这一帧的画面。</summary>
@@ -369,9 +378,12 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
                     Vector2 along = Vector2.Scale(Vector2.Perpendicular(direction) * shape.w, step);
                     Vector2 half = (AbsAxis(across) + AbsAxis(along)) * .5f;
                     if (!view.Overlaps(new Rect(point - half, 2 * half))) break;
-                    Vector3 anchor = batch.Plane.Point(point);
-                    batch.Image(pictures[stroke.DataStart], anchor, batch.Plane.Point(point + across) - anchor,
-                        batch.Plane.Point(point + along) - anchor, new Color(1, 1, 1, stroke.Alpha), false);
+                    // 局部部件各有自己的落脚点。只平移本笔的深度面，保持同幅画的像素投影。
+                    WorldPlane face = stroke.State.z == 0 || !batch.Plane.Active
+                        ? batch.Plane : batch.Plane.Closer(-stroke.State.z);
+                    Vector3 anchor = face.Point(point);
+                    batch.Image(pictures[stroke.DataStart], anchor, face.Point(point + across) - anchor,
+                        face.Point(point + along) - anchor, new Color(1, 1, 1, stroke.Alpha), false);
                     break;
                 }
                 case Mark.Box:

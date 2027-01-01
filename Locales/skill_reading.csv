@@ -90,6 +90,9 @@ Cultiway.Reading.Lifted,并把对手挑离地面时,and the foe is launched
 Cultiway.Reading.Grounded,且对手仍未离地时,and the foe remains grounded
 Cultiway.Reading.Pushed,并把对手击退时,and the foe is pushed back
 Cultiway.Reading.GuardHeld,且防守未破时,and the guard holds
+Cultiway.Reading.Wound,打伤对手后在受伤时的脚下,At the spot where the foe was hurt
+Cultiway.Reading.pushedFoot,对手被击退并重新落脚时,When the foe comes to rest after a push
+Cultiway.Reading.pulledFoot,牵住对手并将其拉到落点时,When the foe reaches the end of a pull
 Cultiway.Reading.GuardBroken,且防守告破时,and the guard breaks
 Cultiway.Reading.event,{0}时,on {0}
 Cultiway.Reading.Converge,离阵后向同一点合击。,Converge on a single point.
@@ -293,3 +296,225 @@ Cultiway.Reading.ShieldReflect,架起镜面，将能反射的攻击弹回。,Rai
 Cultiway.Reading.Brake,卸去目标的冲势，使其慢下来。,Check the target’s momentum.
 Cultiway.Reading.Descent,引{0}从上方落下。,Drop {0} from above.
 Cultiway.Reading.Orb.Purpose,火球触敌或落地时炸开，遇水则熄。,The fireball bursts on contact or landing. Water puts it out.
+Cultiway.Reading.jointBorrow,{0}借「{1}」的一手。借不到时仍照主术施展。,Borrow the effect of {1} {0}. The main technique can stand alone.
+Cultiway.Reading.jointRelay,{0}另行供力接「{1}」。,Cast {1} from its own reserves {0}.
+Cultiway.SkillV4.Fireball.Use,火丸离手，撞敌或坠地就炸开。落进水里只剩一缕白汽。,Send out a burning orb. It bursts on impact or landing and dies in water.
+Cultiway.SkillV4.WaterVeil.Use,点地挑起一道水帘。来弹撞上水面才算拦住，绕过帘边的照旧飞行。,Raise a curtain of water. Only shots that cross its surface are caught.
+Cultiway.SkillV4.EarthSpike.Use,先看地上裂纹。岩笋破土时震伤圈内敌人，提前离开就能躲过。,Stone erupts at the marked patch. Leave before the ground splits to evade it.
+Cultiway.SkillV4.FallingBough.Use,断枝旋落，触地时震伤近处的敌人。人在枝下也还有一步可躲。,Drop a broken limb. Its impact strikes nearby foes only when it reaches the ground.
+Cultiway.SkillV4.WaterSurge.Use,朝前推开一弯潮头。浪锋扫到脚边才受伤，退到弧侧可避。,Drive a crescent of water ahead. The moving front strikes feet in its path.
+Cultiway.SkillV4.SparkMine.Use,电珠在选定的落点上方聚亮，鸣响时向脚边放电一次。,A bead of lightning gathers over one spot and discharges once at ground level.
+Cultiway.SkillV4.WindPrune.Use,侧锋斜着掠过，只削去所选树木的一点生机。原株已失，风刃便落空。,A low oblique cut prunes only the selected tree. It will not strike a replacement.
+Cultiway.SkillV4.DouseMist.Use,水幕落地时浇灭脚下的地火。水落之后复燃，须再施一回。,Douse fires under the falling sheet. A later flare needs another cast.
+Cultiway.SkillV4.RestoreLand.Use,循旧战痕回填山河。后来有人修了路、盖了屋，或地貌已经改易，便不再回填。,Restore a recorded battle scar. Later construction or terrain changes take precedence.
+Cultiway.SkillV4.CleanEarth.Use,把烧黑的一格土轻轻揭去焦皮。火势未止，还须另行灭火。,Lift the charred crust from one scorched tile. Extinguish any fire separately.
+Cultiway.SkillV4.SmotherTile.Use,翻起两片泥盖合住一点地火。只压合拢时还在燃烧的那一格。,Fold two earthen lids over one fire. They smother it when they meet.
+Cultiway.SkillV4.LoamPress.Use,两团泥先后落下，合拢时把选中的一格裸砂换成素土。,Two clods fall in turn and turn a bare sand tile into bare soil.
+Cultiway.SkillV4.LeafCover.Use,嫩叶沿着素土卷开。只在一格裸露的低土上铺草。,Unroll a grass cover over one bare low soil tile.
+Cultiway.SkillV4.ClearCorruption.Use,送一线清光入地，洗去低土上的腐化，露出草色。,Send cleansing light into corrupted low soil to restore grass.
+Cultiway.SkillV4.ThawTile.Use,循一点暖光化开所选地格的封冰。暖意只到这一格为止。,Thaw one frozen tile with a thread of warmth.
+Cultiway.SkillV4.WaterLash.Use,水带自掌前抽长，真正伤人的是末梢。鞭梢须碰到所指的敌人。,Snap a ribbon of water. Its tip must reach the chosen enemy to deal damage.
+Cultiway.SkillV4.WoodStitch.Use,叶丝追向伤者脚边，触到受伤的同伴才缝合一次伤口。,Run a leaf thread to a wounded ally. It heals once on contact.
+Cultiway.SkillV4.DampenRay.Use,一枚短签点向敌身，击中才有机会削弱对方。,Cast a short seal at an enemy. It can weaken them on contact.
+Cultiway.SkillV4.FrostSoil.Use,吐一口冰息，霜花落地时尝试冻结所选的一格。,Breathe a short gust of frost to freeze the selected tile on contact.
+Cultiway.SkillV4.ChillLava.Use,水团贴地而行，撞上所指的一格熔岩，借水气将它冷却。,Send water skimming over the ground to cool a selected lava tile.
+Cultiway.SkillV4.HeavyDew.Use,重露坠在干地上，压弱落点旁最近的敌人。双脚腾空便不受这一压。,Drop heavy dew on dry ground to weaken the nearest grounded foe.
+Cultiway.SkillV4.EmberSnare.Use,把一撮余烬藏进实地。第一名敌人踏入便翻焰，后过者不再触发。,Hide embers on firm ground. The first enemy to step in spends the trap.
+Cultiway.SkillV4.FumePod.Use,在近处干地埋下一枚毒壳。先踩碎它的人若是敌手，便有中毒之虞。,Place a venom pod on dry ground. It can poison the first foe to enter.
+Cultiway.SkillV4.KindleSpark.Use,送一粒火星到所选地格，落到格心才试着燃起。,Guide a spark to a tile. It tries to kindle a fire at the centre.
+Cultiway.SkillV4.DryShore.Use,沿一段沙岸把热气送入水中，只在所指的一格翻出裸沙。,Drive heat from a sandy bank into the water to expose one patch of sand.
+Cultiway.SkillV4.PlaneSlope.Use,岩刃斜削山肩。削中的是裸山，便降成一阶丘地。,Shear a bare mountainside down to a hill.
+Cultiway.SkillV4.FrostGround.Use,锁住一处地面，霜纹展开时绊住脚下的敌人。起跳便可避过。,Lay down a patch of frost. It slows grounded enemies once as it spreads.
+Cultiway.SkillV4.SearThread.Use,把热丝贴地拉直，先碰到什么就停在哪里。烙上敌身，火意仍在。,Draw a hot thread along the ground. It stops at first contact and can set a foe ablaze.
+Cultiway.SkillV4.HealingRain.Use,在小片地面落一阵春雨。雨落地时，圈内同伴各得一次救治。,Call down a brief shower. Allies inside are healed once as the rain lands.
+Cultiway.SkillV4.ManaDew.Use,以露珠渡法力给身边另一名同伴。露未及身，法力未到。,Send a drop of mana to another nearby ally. It restores mana on contact.
+Cultiway.SkillV4.NourishDew.Use,谷气凝露，落在同伴脚边，补一口饥。,Condense grain dew at an ally's feet to ease hunger.
+Cultiway.SkillV4.StaminaSpring.Use,引短泉出同伴脚下，泉水触足便补回一口体力。,Raise a spring beneath an ally to restore stamina on contact.
+Cultiway.SkillV4.GrainBreath.Use,送叶风拂过麦穗。风到时那一株麦仍在，便催长一程。,Brush the selected wheat with a leaf wind to advance its growth by one stage.
+Cultiway.SkillV4.ReedSpark.Use,从袖下放一簇火籽，低掠而去，只燎所指的那一株草木。,Cast a low cluster of cinders to ignite the chosen plant.
+Cultiway.SkillV4.CopperRivet.Use,趁铁墙尚在，将一颗短钉敲进破口。只补这一格的耐久。,Drive a rivet into a damaged iron wall to mend that single tile.
+Cultiway.SkillV4.FrostFooting.Use,封住一格浅水，凝成暂可落脚的薄冰。冰化后水路照旧。,Freeze a tile of shallow water into a temporary crossing.
+Cultiway.SkillV4.LateralBolt.Use,在齐身高处横放一道短雷。先撞上它的敌人独受这一击。,Sweep a short arc at body height. Only the first enemy struck takes the hit.
+Cultiway.SkillV4.FrostFold.Use,脚前翻起硬霜，贴地滑出。触足减速，撞上障碍或滑到尽头便止。,Slide a folded edge of frost along the ground. It slows the first foot it catches and stops at a barrier or its endpoint.
+Cultiway.SkillV4.RipenBerries.Use,催选中的果丛提前结一回果。须留得原株。,Bring the selected fruit bush into fruit early. The original plant must survive.
+Cultiway.SkillV4.Snowball.Use,雪球自掌中抛起，先碰到人或障碍就碎开。雪意沾身可缓脚步。,Throw a snowball that shatters on first contact and can slow the target.
+Cultiway.SkillV4.LobStone.Use,厚岩离掌，初触敌身、挡物或地面便崩碎，飞屑散尽不再追敌。,Lob a heavy rock. It breaks on the first enemy or obstacle it meets or when it hits the ground.
+Cultiway.SkillV4.ArmorFade.Use,薄影从敌人脚边折起，攀上身才蚀开护甲。,Raise a fold of shadow at the enemy's feet. It weakens armour on contact.
+Cultiway.SkillV4.DuskLull.Use,一片暮色只拂所指之人。若能入睡，何时醒来仍由睡意和外力决定。,Touch one enemy with dusk. Normal sleep and waking rules apply.
+Cultiway.SkillV4.SnuffGleam.Use,薄影到敌人肩前才剪断一缕法光。出手时盯住的增益已散，就不再另摘一道。,Sever the boon selected at the start. If it ends before contact the shadow takes no replacement.
+Cultiway.SkillV4.SpiritPearl.Use,明珠追上指定的同道，触身时补入灵力。,Send a luminous pearl to restore a fellow cultivator's spiritual energy on contact.
+Cultiway.SkillV4.WindSpiral.Use,把风眼收在身边。风势聚足才以当时的脚点为心横扫一次。,Carry a growing whirlwind. It strikes once around your position when ready.
+Cultiway.SkillV4.WarmLantern.Use,把小灯送到同伴身前。翻芯的一刻，若虚弱仍在便将它驱散。,Send a warm lamp to an ally. Its wick turns to lift an existing weakness.
+Cultiway.SkillV4.MendArmor.Use,钢片在同伴脚边合拢，消去仍在生效的破甲。,Close two steel plates around an ally to clear an active armour break.
+Cultiway.SkillV4.ThawAid.Use,一口暖意送到同伴脚边，专解缠身的冰封。地面的冰仍在。,Breathe warmth around an ally to end a freeze on their body. The ground stays icy.
+Cultiway.SkillV4.DazeShade.Use,斜折一道短影，初触所指之敌时扰乱神智。,Bend a shadow towards the chosen foe. First contact can cause confusion.
+Cultiway.SkillV4.RestoreGait.Use,两条暖金带绕住同伴的脚跟，合拢时化去旧伤。,Close warm bands at an ally's heels to heal a lingering injury.
+Cultiway.SkillV4.CleansePoison.Use,稍作吐息，洗去同伴身上的毒。毒已自行散尽，便无毒可拔。,Gather your breath and purge poison from an ally while it lasts.
+Cultiway.SkillV4.BreakScreen.Use,在近处悬楔直下，专破敌人布下的屏障。屏后的人不吃这一楔。,Drop a wedge against an enemy barrier. The wedge only strikes the barrier.
+Cultiway.SkillV4.FlareCrack.Use,在干地扯开一道横缝。焰舌翻到最高时，缝上敌人受一次火伤。,Open a seam in dry ground. Its flames strike once at their peak.
+Cultiway.SkillV4.PillarFlake.Use,定住一块实地，斜撑起砾石。撑足时只伤脚仍沾地的敌人。,Raise a sloping stone shelf. Its final heave only hits grounded enemies.
+Cultiway.SkillV4.ShoreRing.Use,一圈水从落点向外推开，浪头经过时才打到人。,Press water into an expanding ring. Its outward front strikes as it passes.
+Cultiway.SkillV4.BarkShelter.Use,含叶木梭飞到另一名同伴身上，张叶时添一层护甲。,Send a leafy shuttle to another ally. Its leaves spread to grant armour on arrival.
+Cultiway.SkillV4.WoodWisp.Use,一点木萤追人，撞上所指的人时才迸出木劲。,Send a green wisp after the chosen target. Its wood force bursts on contact.
+Cultiway.SkillV4.HeavyNail.Use,铁钉斜磕脚前，夺去近敌一截体力。,Drive an iron spike at a nearby foe's feet to drain stamina.
+Cultiway.SkillV4.VineSnap.Use,先划定身前的一长条地带。藤梢甩直时，留在带内的敌人才会被抽中。,Mark a strip ahead. The vine lashes those still inside when it snaps taut.
+Cultiway.SkillV4.IceLock.Use,短暂蓄势后封住指定的敌人。若能冻住，冰棱随束缚一起消退。,Gather frost around an enemy. If the freeze takes hold the ice fades with it.
+Cultiway.SkillV4.DroppedBell.Use,掷出一枚铜铎。铎落实地才发出一记震音，能晕住一名敌人。,Cast a bronze bell. Its chime can stun one foe only after it lands on firm ground.
+Cultiway.SkillV4.UncurseTouch.Use,暖光合在同伴胸前，只化去刚才锁定的诅咒。,Close warm light over an ally's chest to lift the curse selected at the start.
+Cultiway.SkillV4.MendTimber.Use,木楔打进同国木造建筑的旧缝，嵌牢时修补一次。,Drive a wedge into a wooden building of your kingdom to mend it once.
+Cultiway.SkillV4.RinseTimber.Use,把水引上选中的屋梁，专熄这一座住宅的火。,Send water over a burning home to put out the fire in that house.
+Cultiway.SkillV4.UnbindVigor.Use,暖火贴上同伴胸肩，摘去起手时认准的那一份虚弱。,Spread warmth across an ally's shoulders to lift the weakness present when you began.
+Cultiway.SkillV4.WashCircle.Use,浅潮自选地铺开。水头走到同伴脚边才洗去寻常毒性，隔山不能相救。,Wash poison from allies reached by the tide. A mountain cuts off its flow.
+Cultiway.SkillV4.MudSnare.Use,把一块黏泥低送到敌人脚点，沾住双足才能拖慢步子。,Skim a clod of sticky mud towards the enemy's footing to slow them on contact.
+Cultiway.SkillV4.VenomPouch.Use,浓毒抛向近处，囊壳须碰到开阔地面，毒雾才能沾身。,Lob a venom sac nearby. It needs open ground to burst and poison foes.
+Cultiway.SkillV4.QuenchAlly.Use,凉泉涌到所选同伴脚下，扑灭此人身上尚未熄灭的火。,Call up a spring to extinguish flames still clinging to an ally.
+Cultiway.SkillV4.UnsealVoice.Use,在近处同伴唇边合纹，解开一道仍在阻止施法的禁言。,Close a seal beside an ally's lips to remove a silence that still blocks casting.
+Cultiway.SkillV4.ScourGrit.Use,一束砂擦地疾走，磨开最先碰到的接地敌人的护甲。,Scour the armour of the first grounded enemy caught in a low stream of sand.
+Cultiway.SkillV4.ClearBlight.Use,以叶片拂过同伴肩头，祛除瘟疫。其他病伤另治。,Pass a leaf over an ally's shoulder to cleanse plague alone.
+Cultiway.SkillV4.GroundShade.Use,一片快影贴地窜出，先遇敌人的脚或前路的阻挡便收住。,Send a quick shadow along the ground. It strikes feet and stops at the first obstruction.
+Cultiway.SkillV4.NudgeFeather.Use,趁敌人身在半空，送一根风翎横拨。等他站稳就迟了。,Nudge an airborne enemy sideways with a feather of wind before they land.
+Cultiway.SkillV4.FlareLift.Use,从干地挑起火舌，在向上窜出的那一瞬灼伤腾空之敌。,Whip flames upward from dry ground to strike enemies in the air.
+Cultiway.SkillV4.BarkScale.Use,木鳞翻起在足畔，只截第一支撞上它的寻常羽箭。,A scale of heartwood at your feet catches the first ordinary arrow that strikes it.
+Cultiway.SkillV4.ShadowPounce.Use,先将一抹薄影印入地面，等影边收圆，圈中人一并受蚀。,Lay a shadow on the earth. It bites everyone caught inside as its edges meet.
+Cultiway.SkillV4.FanEmber.Use,掌中一簇火向地上抹开，扇面铺满的那一瞬灼伤面前诸敌。,Sweep a palm flame low. It burns the enemies in front of you once the fan is fully open.
+Cultiway.SkillV4.SandSpray.Use,撒砂成扇，砂幕张尽时打伤前方诸敌。隔着实墙便打不到。,Cast a fan of grit. Its full spread strikes foes in clear sight.
+Cultiway.SkillV4.SteadyStep.Use,趁同伴还在贴地滑退，合两片清风托稳他的脚跟。,Cup an ally's heels between two gusts to halt a slide along the ground.
+Cultiway.SkillV4.RouseStance.Use,贴耳一声轻叱，惊醒方才被震晕的同伴。余音救不得第二回。,A sharp word wakes an ally from the stun that held them when you began.
+Cultiway.SkillV4.BranchSnap.Use,借树根抽枝扫地，只打最先扫到的落地之敌。,Draw a branch from a living root to sweep the first grounded enemy in its path.
+Cultiway.SkillV4.StoneWedge.Use,对准屋宇外沿起一枚石楔，抵上墙基时猛顶一下。,Drive a stone wedge up against the outer footing of a chosen building.
+Cultiway.SkillV4.BoughCage.Use,记住敌人落足之处，横木交错时缚住仍在原处的那个人。,Set a wooden cage at your foe's feet. It can bind the chosen foe if they stay until it shuts.
+Cultiway.SkillV4.Undertow.Use,水纹回抽，把圈内敌人沿地面往水眼拖一截。,A single undertow pulls enemies inside the circle a short way toward its center.
+Cultiway.SkillV4.Tailwind.Use,引风入履，片刻足下生疾。若懂转施，也可把这阵顺风借给近旁同伴。,Catch a tailwind to quicken your stride. With Transfer you may lend it to a nearby ally.
+Cultiway.SkillV4.ChannelRipple.Use,借一道浅水发劲，水脉撞上头一个敌人才收在他脚边。,Send a current out of shallow water. It closes at the feet of the first enemy it touches.
+Cultiway.SkillV4.SeaSkim.Use,身在浅水方能织沫成梭，只割伤迎面游来的第一个敌人。,Skim a spindle of foam from the shallows beneath you to cut the first enemy swimmer it meets.
+Cultiway.SkillV4.SwimSlap.Use,翻动近处浅水，只将浪头推给点中的那名敌方泳者。,Lift a wave from nearby shallows to push back the chosen enemy swimmer.
+Cultiway.SkillV4.FoamTide.Use,浅水中蓄一重小潮，越过岸线，撞向头一个落脚岸上的敌人。,Build a tide in the shallows. It spills ashore and strikes the first grounded foe.
+Cultiway.SkillV4.ReturnCurrent.Use,去时暗线不伤人，回程才沿原路亮出电锋。,The outbound thread is harmless. Lightning cuts on the way back along the same line.
+Cultiway.SkillV4.SandSpindle.Use,掌送一枚旋砂锥，低掠地皮，只伤头一个立在地上的敌人。,Send a twisting cone of grit low over the earth to hit the first grounded foe.
+Cultiway.SkillV4.FrostAwl.Use,斜投短锥，擦过人身、实墙或地面便碎在当处。,Cast a slanting frost spike that breaks on a body or solid wall or on the ground.
+Cultiway.SkillV4.IceLance.Use,冰棱离掌便不再追人，直至撞上第一名敌人才碎开。,The ice shard keeps its heading after release and bursts against the first enemy it meets.
+Cultiway.SkillV4.VenomDart.Use,一支毒矢走直线，毒性尽落在最先触矢的敌人身上。,Loose a straight venom dart. Its first enemy takes the whole dose.
+Cultiway.SkillV4.BentVolt.Use,先划一道偏弧，雷头随折痕游走，只在头一次触敌时放电。,Mark a crooked path. A spark follows its bends and discharges on first contact.
+Cultiway.SkillV4.LoosenWind.Use,将一缕风送到同伴足下，风到时若仍步履迟缓，便替他解开。,Send wind skimming to an ally's feet to lift a slow still present on arrival.
+Cultiway.SkillV4.RollingStone.Use,足下放出圆岩，一路直滚，头一个撞上的敌人吃下石势。,Set a boulder rolling straight from your feet. Its first enemy takes the blow.
+Cultiway.SkillV4.RollingCobble.Use,重砾贴地疾滚，遇上挡路的实物或脚踏实地的敌人便停。,Roll a heavy cobble along the ground until it meets a barrier or a grounded enemy.
+Cultiway.SkillV4.SandJaws.Use,在干地开一道槽，左右砂板先后咬合，只伤最先被夹到的敌人。,Cut a groove in dry earth. Two sand jaws snap in turn and hurt only the first foe caught.
+Cultiway.SkillV4.IceMallet.Use,在身侧聚冰作槌，贴地推出，撞上第一人便收势。,Pack ice into a mallet at your side. It slides low and stops at the first body it strikes.
+Cultiway.SkillV4.FissureRidge.Use,一线地缝次第翻起，须赶在脊骨隆起那一拍把人掀中。,An earthen ridge heaves up section by section. Each section strikes as it rises.
+Cultiway.SkillV4.CrawlingBolt.Use,折雷贴地游走，只有游到脚下的雷尖才会伤人。,A crooked bolt runs along the ground. Only its advancing tip can strike.
+Cultiway.SkillV4.BrushStep.Use,薄风拂过同伴鞋边，扫去出手时缠住他的那一重迟缓。,Sweep an ally's heels free of the slow that held them when the cast began.
+Cultiway.SkillV4.ClayGuard.Use,陶片抱合在身前，替你承受有限的直击。每挡一击，盾面便残一分。,Pottery plates take a limited amount of direct damage for you. Watch the shell wear with each blow.
+Cultiway.SkillV4.SpiritGuard.Use,罡气拢身，伤及皮肉前先耗这口气。若另有陶盾，先散罡、后碎陶。,Gather breath around your body to take damage first. A clay shield is spent only after this ward.
+Cultiway.SkillV4.IronHammer.Use,顺着眼前的去势擎起铁槌，盯准槌脚着地的地方躲。,Raise an iron mallet along your aim. The blow lands where its head strikes earth.
+Cultiway.SkillV4.ThunderPalm.Use,沉腰蓄雷，一掌拍向近敌。出掌前须站稳脚跟。,Set your feet and store lightning in the palm for one close strike.
+Cultiway.SkillV4.Updraft.Use,循敌人立足处卷起一绺劲风，送他离地一回。,A sudden gust coils beneath your enemy to toss them upward.
+Cultiway.SkillV4.Downdraft.Use,等敌人真正离地，才合起两片云风，照着他往下按。,Wait until the enemy is airborne. Close two gusts over them and press down.
+Cultiway.SkillV4.ThunderKnock.Use,矮雷贴地叩足，中者身形一滞。收窄雷锋，还可多叩一人。,Send low thunder into a grounded foe to stagger them. A narrow edge can reach one more.
+Cultiway.SkillV4.FrayWard.Use,起手先认准一重护身，待破线触身才拆去。新补的护身不会被误拆。,Choose one ward as you begin. The thread unpicks it on contact and leaves a later ward untouched.
+Cultiway.SkillV4.FrostFan.Use,立在原处送霜棘掠地，沿途每名触锋的敌人各受一回寒伤。,Stand your ground and sweep frost thorns forward. Their edge bites each foe only once.
+Cultiway.SkillV4.LooseBough.Use,认准同伴脚上的一道缚痕，低送风刃，刃抵足边才断缚。,Mark one bond on an ally. Send a low wind blade to sever it when it reaches their feet.
+Cultiway.SkillV4.ShatterFrost.Use,将掌前一片霜压得粉碎，碎芒只扫身前低处。,Crush a sheet of frost before your palm to rake low foes in front of you.
+Cultiway.SkillV4.PrismBurst.Use,一点聚阳，稍停后向四方迸射。斜角有隙，山墙能截光。,Gather sunlight at a point. Four rays burst along the axes. The diagonals are safe and ridges block the light.
+Cultiway.SkillV4.BouncingSeed.Use,籽落干土，弹起才伤贴地之敌。趁它还未着地可以抢过。,The seed can hit low foes only after it bounces on dry ground. Cross before it lands.
+Cultiway.SkillV4.RebuffTide.Use,在足前按落一重浪，只将压落时触浪的敌人往外推开。,Press a wave down before your feet. Only foes caught under its fall are pushed away.
+Cultiway.SkillV4.WakeSpark.Use,送小雷到另一位同伴脚边，雷音一响便为他解晕。,Send a spark to another ally's feet. Its crack breaks their stun.
+Cultiway.SkillV4.RoofPebble.Use,认准一户人家的屋檐，落砾下坠末段砸中那座屋顶才会伤屋。,Mark a human dwelling. A stone must strike that roof on its final descent to damage it.
+Cultiway.SkillV4.WindRetreat.Use,面朝所指之处，借风急退一步。身后要有一段连得上的干地。,Keep facing your mark and glide one step back across unbroken dry ground.
+Cultiway.SkillV4.WindStep.Use,牵风引步，循地面疾行到选定之处。,Follow the wind in a swift stride along the ground to your chosen spot.
+Cultiway.SkillV4.StoneHop.Use,先看清足下去路，再腾身短跃，越过一小段地面。,Check the ground ahead and spring up in a short arc along the open route.
+Cultiway.SkillV4.CrossFall.Use,水幕折叠在所指之处上空，落下碰到实物便止，亦可直落地面。,Fold a curtain of water above your mark. It falls until a solid surface or the ground stops it.
+Cultiway.SkillV4.GeyserLift.Use,在近旁实地开泉眼，涌泉从一名贴地敌人的足下直冲而起。,Open a spring on solid ground nearby to lift a low enemy straight up.
+Cultiway.SkillV4.FeatherBrake.Use,趁同伴急坠，在脚下垫半片风羽，替他收一收下坠之势。,Spread a half feather of wind beneath a plummeting ally to ease their descent.
+Cultiway.SkillV4.InwardCrystal.Use,四瓣晶片贴地向心切过，逼近一处便一齐崩碎。,Four crystal plates cut inward across the ground and shatter together near the center.
+Cultiway.SkillV4.ForkedFlame.Use,掌下火分两岔，斜走两路，中间留隙。两路擦过同一人也只灼一次。,Two low flames fork around a gap. Even a foe touched by both burns only once.
+Cultiway.SkillV4.TwinLeaf.Use,先后放出两叶，去向相同，各自停在头一个触点。,Send two leaves in succession along one heading. Each stops at its own first contact.
+Cultiway.SkillV4.LightningLink.Use,一雷先落在点中的敌人身上，确实伤人才有余电牵向旁人。,Strike the chosen foe. Only a wound can draw a second bolt toward another enemy nearby.
+Cultiway.SkillV4.ShadowSiphon.Use,探影触敌后，待伤口见血，才有一缕残影循路归身。,A reaching shadow returns to you only after it has drawn blood.
+Cultiway.SkillV4.FlameBreath.Use,一根生三焰，向起手时所指之处吐出，每人只受一次灼伤。,Three tongues of fire share a root and keep your first aim. Each foe burns once.
+Cultiway.SkillV4.ShadowShears.Use,两弯影钩低低一合，剪去点名之人先前借来的那一重疾行。,Close two low shadow hooks to snip the haste your chosen foe had at the start.
+Cultiway.SkillV4.VoidStep.Use,先敛身于原地，临行复看全程，路通才一步虚渡到落脚处。,Draw inward and check the full path once more. Step across in an instant if it stays clear.
+Cultiway.SkillV4.ThornPierce.Use,木枝从足下直贯而出，只有向前生长的枝尖伤人。,Send a branch thrusting along the ground. Only the growing tip strikes.
+Cultiway.SkillV4.RisingPrism.Use,掌边起棱，沿选定去路挑出上弧，遇见空中敌人或挡面便止。,Sweep a rising shard up from the palm. It stops at the first airborne enemy or barrier.
+Cultiway.SkillV4.SkySpear.Use,趁敌人在空中举风为矛，定下方向便走直线，遇阻即收。,Aim a wind spear at a foe already aloft. It flies straight until first contact.
+Cultiway.SkillV4.ChaosRing.Use,足下一震，贴地翻出圆环，须让环沿扫过敌人的立足处。,Stamp out a ring along the ground. Its moving rim must cross an enemy's feet.
+Cultiway.SkillV4.FlowSilver.Use,银光化液，从脚边向前滑去，碰到头一处阻碍便收势。,A sheet of liquid silver glides from your feet to its first contact.
+Cultiway.SkillV4.CurvedTwig.Use,硬木嫩尖绕向一侧，取弧逼近瞄点，触实才停。,Curl a hardwood shoot around one side toward your mark. Its bud stops on contact.
+Cultiway.SkillV4.ReturnMirror.Use,身前薄镜只接迎面来势，反照入射的术形后便收。,Lift a thin mirror to meet a spell from the front. It folds away after a reflection.
+Cultiway.SkillV4.FoldSail.Use,被掀在半空时收势缓行，仍循先前的起落之势着地。,Reef your sail to slow a launch in midair. The rest of the fall follows its natural course.
+Cultiway.SkillV4.VineTether.Use,照着前方甩出短藤，只有藤梢实实搭住点名之人，才沿地面拽他一下。,Flick a vine straight ahead. It tugs your chosen target along the ground only if its tip catches them.
+Cultiway.SkillV4.GuideBranch.Use,短枝探到同阵营的一人身侧，轻引一回，从他真正停下的地方收回。,Reach a branch to an ally and pull once. The branch folds back from where the ally actually stops.
+Cultiway.SkillV4.FishLeap.Use,脚蹬浅水借力，纵身一跃，落在所选的岸边。,Kick off from shallow water to leap onto the chosen bank.
+Cultiway.SkillV4.OrbitPlate.Use,钢片自掌边飞出再收回，来去扫到的人各受一回锋伤。,Cast and retrieve a steel plate. Its edge cuts each foe once across both passes.
+Cultiway.SkillV4.RicochetNeedle.Use,飞针遇墙折返，针从哪边弹出，取决于实碰的那一面墙。,Aim a short needle at a wall. The face it actually strikes sets the angle of its rebound.
+Cultiway.SkillV4.ReturningDisc.Use,金轮绕起手处旋回一匝，内外皆留空隙。来去擦过同一人只伤一次。,A golden rim circles your starting point once. Its two passes share one hit per foe and leave a gap inside.
+Cultiway.SkillV4.SweepRay.Use,立定不移，低引一弯日光，从身侧横扫过去。,Plant your feet and sweep a low blade of sunlight out from your side.
+Cultiway.SkillV4.MetalNeedles.Use,三针一齐离掌，分取扇面三路，各自遇上头一个敌人便止。,Three needles fan out at once. Each stops at the first enemy along its own path.
+Cultiway.SkillV4.TileScatter.Use,腕送三片陶瓦，空中无伤，砸在地上才会溅伤近旁之人。,Toss three tiles from the wrist. Only their splash on landing can hurt nearby foes.
+Cultiway.SkillV4.SplitFrost.Use,一片厚霜直送到半途，循冰纹裂作双锋。,Send a single plate of frost ahead. Halfway along it splits into two edges.
+Cultiway.SkillV4.ChaosSplinters.Use,锐晶先直走一截，再断作三块。撞墙即止，每人至多受创一回。,A crystal flies straight before breaking into three. Walls stop the shards and no foe is hit twice.
+Cultiway.SkillV4.WaterOrb.Use,掷一团水向选定的地面，等水团摔开才伤及落处的人。,Lob water at a fixed point. It bursts on landing to hurt foes at the mark.
+Cultiway.SkillV4.VenomMist.Use,落处生一团低雾，最外圈新涌的雾头才会蚀人。,Call up low mist at a fixed point. Only the advancing edge corrodes enemies.
+Cultiway.SkillV4.IceScreen.Use,身前须有干地才立得起薄冰，迎击处会顺着力道开裂。,Raise a pane of ice from dry ground before you. Cracks begin where the blow lands.
+Cultiway.SkillV4.SpringHeal.Use,收息一转，疗自己或一位伤者。春息舒展多少，要看这回补了多少气血。,Take a breath to mend yourself or a wounded ally. The bloom opens with the health restored.
+Cultiway.SkillV4.WaveStride.Use,脚下踏住水面，顺浪滑到选定的干岸。,Skim over the water toward the chosen patch of dry bank.
+Cultiway.SkillV4.FlameRing.Use,起手处按出一环烈焰，火唇翻至最高时烧到近地的敌人。,Plant a fire ring where you stand. Its crest scorches low foes at the peak of the flare.
+Cultiway.SkillV4.FirePillar.Use,在地上圈定一小片，火柱冲到顶时才灼人，莫在圈中久留。,Mark a small circle. The pillar burns only at full height so leave the circle before it peaks.
+Cultiway.SkillV4.DuneFan.Use,足前砂浪贴地铺扇，扇面展尽的一瞬才打人。,Spread a fan of sand close to the ground. Its blow comes at full spread.
+Cultiway.SkillV4.CopperHook.Use,低甩铜钩，钩住头一个踏地的敌人，朝回短带一下。,Swing a brass hook low and draw the first grounded enemy a short way back.
+Cultiway.SkillV4.EmberStar.Use,定处凝火，先将近敌往内牵，随星火坍下，地面还留一层余热。,Kindle a cinder star at a fixed point. It draws foes inward before collapsing and leaves heat on the ground.
+Cultiway.SkillV4.DawnLine.Use,一线暖光贴地而去，照到第一位受伤同伴便将暖意尽数交给他。,Send a line of dawn low over the ground to heal the first wounded ally it touches.
+Cultiway.SkillV4.GleamMend.Use,掌中光萤飞向另一名同伴，落到他身上时才补一回气血。,Send a firefly to another ally. Its light heals once when it touches them.
+Cultiway.SkillV4.VerdantBalm.Use,选一株草木，把生机寄在薄叶中，待叶抵枝干再替它补伤。,Carry life to a chosen plant on a leaf. The leaf mends it when it reaches the stem.
+Cultiway.SkillV4.HoppingCoal.Use,炭块贴地一跳，只有落在干土上才迸出伤人的火星。,Skip a coal over the ground. Only a landing on dry soil scatters burning sparks.
+Cultiway.SkillV4.WaterPress.Use,一块水直压落地，借来时的方向推开落处近旁的一名敌人。,Slam water straight down. The impact shoves one nearby foe along the line of the cast.
+Cultiway.SkillV4.WallSpark.Use,以铁墙借雷，电锋触墙后从碰上的那一处向来路短闪。,Use an iron wall to turn a spark. It flashes back from the point it strikes.
+Cultiway.SkillV4.Lightning.Use,认准地面一处蓄雷，雷光贯地一回，余电还会滞留片刻。,Charge a point on the earth. A single bolt connects and leaves a brief afterglow of lightning.
+Cultiway.SkillV4.WindCurtain.Use,择干地卷风成障，起得快也散得快，正好接一阵迎面来的术。,Raise a fast screen of returning wind on dry ground to catch an incoming spell before the gust dies.
+Cultiway.SkillV4.FireCurtain.Use,在干地立一道赤焰，须待火势连成墙，才挡得住来术。,Kindle a line of flame on dry ground. Once it joins into a wall it can intercept spells.
+Cultiway.SkillV4.FireSerpent.Use,火蛇侧身游进，须先咬伤敌人，伤口方会续燃。,A fire serpent weaves in from the side. The bite must wound before it can keep burning.
+Cultiway.SkillV4.ThornPod.Use,荆籽斜挑，触敌便吐棘缠身，叫他一时挣脱不得。,A thorn seed arcs in from the side and sprouts binding briars on contact.
+Cultiway.SkillV4.TideArrow.Use,水箭摆尾贴低处掠去，撞实了便顺水势推人一程。,A scaled arrow swims low. Its tail pushes a foe along the current on contact.
+Cultiway.SkillV4.PeakSeal.Use,抱起一峰，越顶而下。印身压实，方能震得敌人脚下一顿。,Lift a peak over the field and bring it down. A solid impact staggers the foe.
+Cultiway.SkillV4.ThunderWrit.Use,曲雷成篆，篆文贴身便封口，趁他不能行咒时逼近。,Bend thunder into a seal that silences on contact. Close in before your foe can chant again.
+Cultiway.SkillV4.UnseenWind.Use,风罡偏转着切进身侧，碰上敌人便顺着来势推出去。,An unseen gust bends in from the flank and drives a foe along its course.
+Cultiway.SkillV4.VenomMoth.Use,蛾翅绕行扬瘴，须先伤得着人，毒才入体。,A moth circles in on miasma wings. Its poison takes hold only after a wound.
+Cultiway.SkillV4.MoonEclipse.Use,引弯月侧巡，阴影咬上敌身后削弱他的气力。,A waning moon circles from the side. Its shadow saps the strength of a foe it touches.
+Cultiway.SkillV4.SunCrow.Use,金乌展翅起落，阳火伤身才照破藏形。,The sun crow climbs and dives. A wound from its light strips concealment.
+Cultiway.SkillV4.FoldSpace.Use,将来路折出一道侧缝，受术者沿缝错开身位，实墙仍挡得住去路。,Fold a seam across the line of attack to slide a foe sideways. Solid walls still stop the slide.
+Cultiway.SkillV4.TurnSand.Use,沙漏绕弧翻转，流砂沾上敌人，脚步便慢下来。,An hourglass turns along an arc. Grains cling to the foe and slow their stride.
+Cultiway.SkillV4.ReturnOrigin.Use,乱丝收成一结，打伤敌人后解去他身上借来的疾行。,Draw tangled threads into a knot. A wound unravels the target's borrowed haste.
+Cultiway.SkillV4.BrambleGrove.Use,六处荆桩围地成林，棘浪一阵阵绊脚。阵脚也能替人挡术。,Six briar stakes close around the ground. Their thorns slow in waves and the stakes can intercept spells.
+Cultiway.SkillV4.SkySpiral.Use,罡云在一处连卷，留在风眼附近的人会被一阵阵横卷错位。,Wind curls over one spot in waves. Each turn can slide those still in the field sideways.
+Cultiway.SkillV4.WellPrison.Use,五股水柱合牢，汹涌时困住圈中之人。水柱能拦术，也能被打破。,Five waterspouts form a prison. Its surges confine those inside. The bars can intercept spells and break.
+Cultiway.SkillV4.SkyFence.Use,六道界桩围成一隅，界内缚身，界边拦术。打坏阵脚便有缺口。,Raise six boundary stakes to bind foes within and intercept spells along the rim. Break the stakes to open a gap.
+Cultiway.SkillV4.Rift.Use,撕开一道窄隙，缝口两次错动，将仍在隙里的敌人横挪出去。,Tear open a narrow rift. Two shifts slide enemies still in the seam sideways.
+Cultiway.SkillV4.Yesterday.Use,记下初入时的足印。隔半息，若那人已走开，才往旧处牵他一把。,Remember the first footprint. Half a breath later a foe who moved is tugged toward the old spot.
+Cultiway.SkillV4.DayBreak.Use,曙色数度漫过一地，破晓之光伤敌，亦能使受创的藏身者现形。,Dawn spreads in waves. Those wounded in its light can lose their concealment.
+Cultiway.SkillV4.BlackTide.Use,一地夜色连涌，阴寒所及，留在其中的敌人会一阵恍惚。,Night surges over one spot. The chill dazes enemies who stay in its reach.
+Cultiway.SkillV4.HungryVoid.Use,混沌向内坍落，一重重消磨气血。受伤之人会散去借来的疾行。,Chaos collapses in waves. A wound can strip a foe of borrowed haste.
+Cultiway.SkillV4.MiasmaNest.Use,养一窠毒瘴，雾潮数次翻涌，伤人见血才会种下余毒。,Tend a nest of miasma. Its waves wound those inside before lingering poison takes root.
+Cultiway.SkillV4.Purify.Use,择浊灵积聚的地块净秽，抽走多少浊气，地上才少多少。,Choose tainted ground. Only the foul essence actually drawn away is cleared.
+Cultiway.SkillV4.Nurture.Use,挑一株还缺养分的灵植，把这一口生机送去催长。,Feed a growing spirit plant that still needs nourishment.
+Cultiway.SkillV4.FirstAid.Use,救人先解一重恶疾或不利之术。若无可解之患，才替他补气血。,Clear one affliction from an ally first. If none can be cleared the spell mends their wounds instead.
+Cultiway.SkillV4.BreakCast.Use,趁敌人正在起咒，截断那一口气，趁余音未散封住他的咒声。,Catch an enemy in the act of preparing a spell to interrupt and silence them.
+Cultiway.SkillV4.Stoke.Use,同伴炉中须已有药材正在炼制。借他一把火赶一段火候，成丹还要靠他。,Lend heat to an ally already brewing with ingredients set aside. The brewer must still finish the batch.
+Cultiway.SkillV4.SpiritIntake.Use,择一处作灵眼，由周围地块向内汇灵。四下枯竭时便无灵可聚。,Choose a focus and draw essence from the surrounding ground. Depleted land has nothing to give.
+Cultiway.SkillV4.FivefoldRay.Use,五行次第供力，水牵人，木借灵开路，最后金锋贯穿。光路定下后，侧身尚能躲过。,Water draws foes and wood widens the path for the final metal beam. Once its line is set a sidestep can save you.
+Cultiway.SkillV4.PoisonPool.Use,先在必经处留下一汪毒水，敌人踏进去的那一刻才染毒。,Leave a pool of venom on a crossing. Poison takes hold as a foe steps inside.
+Cultiway.SkillV4.LightningLane.Use,在地面牵出一条长雷脉，余电沿路再起，横穿比循脉逃走稳妥。,Draw a long path of pulsing lightning. Cross it sideways to spend less time in the current.
+Cultiway.SkillV4.FrostBank.Use,先现满滩寒光，霜从小片铺开，真正踩到霜边才会慢下来。,Cold light marks the full bank. Frost spreads from a small patch and slows those who enter it.
+Cultiway.SkillV4.SpringWell.Use,泉眼绽开，每一汩泉水都能为仍在泉中的同伴补些气血。,Open a spring. Each pulse mends allies who remain in its waters.
+Cultiway.SkillV4.SpringRing.Use,将生水绕成一环，踏上水环才受润泽，站在中心反倒无用。,Turn the spring into a ring. Stand in the flowing band to heal. Its center stays dry.
+Cultiway.SkillV4.EmberTrail.Use,留一小片未熄的火，敌人若还踏在上头，火头便隔片刻又燎一次。,Leave a small bed of embers. It flares again at intervals under enemies who stay.
+Cultiway.SkillV4.MudPool.Use,聚泥为潭，脚一踏进湿泥便会慢下来。,Gather wet earth into a mire that slows enemies as they set foot inside.
+Cultiway.SkillV4.TimeStop.Use,一处光阴暂歇，圈中人物和途中法术同停。待此界时候一到，余势再续。,Still people and spells in a pocket of time. Both resume when this world's own clock releases them.
+Cultiway.SkillV4.ReviveAlly.Use,在旧处唤回新近战死的同国或同盟之人。亡故太久便唤不回。,Call back a recent battle casualty of your realm or an ally at the place of death.
+Cultiway.SkillV4.BlackHole.Use,地裂生渊，外缘先把人向内牵，逼近暗核才会受伤。,Open a dark well. Its rim draws foes inward but only the core wounds.
+Cultiway.SkillV4.FireTornado.Use,火卷循去路推进，须卷中敌人并灼伤他，身上才会续燃。,Drive a column of fire along your aim. A foe must take damage in the storm to keep burning afterward.
+Cultiway.SkillV4.BlizzardVortex.Use,雪涡一边走一边结霜，冻伤之人步履迟缓，出了风雪才渐渐缓过来。,Send a snow vortex forward. Frostbite slows the wounded for a short time after they leave it.
+Cultiway.SkillV4.ThunderCloud.Use,云底停在选定之处，落雷分拍而下，趁两雷之间找路穿过。,Anchor a thundercloud over your mark. Bolts fall in beats with time to cross between them.
+Cultiway.SkillV4.Petrify.Use,石缝从敌人原先的立足处合拢，仍在其上便被定住，先行一步便可避开。,Stone closes at the foe's original footing to hold them fast. A step away can evade it.
+Cultiway.SkillV4.Charm.Use,魅光循弧寻人，中者暂避你这一方。实墙和挡面都能中途拦下它。,A curved gleam makes its victim avoid your side for a while. A wall or barrier can stop it.
+Cultiway.SkillV4.SpiritSummon.Use,灵阵成时须有落脚之地，才会唤来一位暂留的同伴。等它散去，方可再唤。,Call a short-lived ally onto clear ground as the seal opens. Wait until it fades to call again.
+Cultiway.SkillV4.AllyPortal.Use,身前和远处各开一门，两头皆可通行。择好落脚处，同伴也能借道。,Open two gates on safe ground. Allies may step through from either side.
+Cultiway.SkillV4.HomingVolley.Use,五矢扇出，各循自己的去向觅敌转弯，未必要追同一个人。,Loose five star arrows in a fan. Each finds and turns toward a foe along its own path.

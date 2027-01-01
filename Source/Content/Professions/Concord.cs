@@ -28,7 +28,7 @@ internal sealed partial class Concord
     /// <summary>全局只有正在参加的人占位。所有登记、扣费和释放均在世界线程，后台规划只给行动意向。</summary>
     private static readonly Dictionary<long, Concord> hands = new();
     private static readonly List<Concord> live = new();
-    private static readonly Queue<(long Caller, long Foe, long World)> offers = new();
+    private static readonly Queue<(long Caller, long Foe, long World, bool Called)> offers = new();
     private static readonly HashSet<long> pending = new();
     private const string Rest = "cw.concord.rest", Reserve = "cw.concord.reserve";
     /// <summary>主角、对手、原队和出手时的场地。换界后原场绝不跟随。</summary>
@@ -89,11 +89,21 @@ internal sealed partial class Concord
         var actor = owner.Base;
         actor.data.get(Rest, out float after, 0);
         if (after > World.world.getCurWorldTime() || !pending.Add(actor.id)) return;
-        offers.Enqueue((actor.id, target.id, WorldOf(actor)));
+        offers.Enqueue((actor.id, target.id, WorldOf(actor),false));
+    }
+
+    /// <summary>命中后方可发出军令。散骑可以就地结阵，已经入伍者服从原来的编制。</summary>
+    internal static void Signal(Actor actor,Actor enemy)
+    {
+        if(actor?.data==null||enemy?.data==null||!actor.isAlive()||!enemy.isAlive()||offers.Count>=96||
+            Occupied(actor)||WorldOf(actor)!=WorldOf(enemy)||!pending.Add(actor.id))return;
+        offers.Enqueue((actor.id,enemy.id,WorldOf(actor),true));
     }
 
     /// <summary>按小队和法术的真实来源挑选。没有目标、跨界、没有足够岗位时不付款。</summary>
-    internal static Concord Start(Actor actor, Actor enemy, string spell)
+    internal static Concord Start(Actor actor, Actor enemy, string spell) => Form(actor,enemy,spell,false);
+
+    private static Concord Form(Actor actor,Actor enemy,string spell,bool called)
     {
         if (actor?.data == null || enemy?.data == null || actor == enemy || actor.kingdom == null ||
             !actor.isAlive() || !enemy.isAlive() || WorldOf(actor) != WorldOf(enemy) || Occupied(actor) ||
@@ -101,12 +111,12 @@ internal sealed partial class Concord
         var owner = actor.GetExtend();
         var group = VillageMilitaryService.SquadOf(actor);
         bool mage = owner.TryGetComponent(out Magic magic) && magic.level >= 4;
-        if (spell == null && mage && (group == null || !owner.HasCultisys<Knight>()))
+        if (!called && spell == null && mage && (group == null || !owner.HasCultisys<Knight>()))
             spell = LearnedSpellV4Abilities.ReadRecipes(owner, true).OrderBy(s => s, StringComparer.Ordinal)
                 .Take(32).FirstOrDefault(Eligible);
         if (spell != null && MagicSpellProgressionService.CurrentTrial(owner) is { IsNull: false } trial &&
             trial.GetComponent<SkillContainer>().SkillEntityAssetID == spell) return null;
-        if (spell == null ? group == null || !owner.HasCultisys<Knight>() :
+        if (spell == null ? !called && group == null || !owner.HasCultisys<Knight>() :
             !mage || !Eligible(spell) || !LearnedSpellV4Abilities.ReadRecipes(owner, true).Contains(spell)) return null;
         if (WorldOf(actor) != 0 && (!ModClass.I.SubWorldManager.Locate(actor, out var place, out _) ||
             place.Combat?.Scene?.FindPerson(actor.id) == null)) return null;
@@ -173,22 +183,33 @@ internal sealed partial class Concord
     /// <summary>城市编制保持原槽位。临时施法圈只看附近分区，角色编号打破等距平手。</summary>
     private IEnumerable<Actor> Neighbours()
     {
-        if (model == null) return squad.Members.OrderBy(p => p.Value).Take(24).Select(p => World.world.units.get(p.Key));
+        if (model == null && squad != null) return squad.Members.OrderBy(p => p.Value).Take(24).Select(p => World.world.units.get(p.Key));
         var actors = space == null ? CombatTargeting.CandidateChunks(anchor, 9) :
             space.Combat.Scene.Fighters.Select(b => b.Person);
         return actors.Take(128).Where(a => Present(a) && Ally(a)).Distinct()
             .OrderBy(a => (Foot(a) - anchor).sqrMagnitude).ThenBy(a => a.id).Take(32);
     }
 
-    /// <summary>只取本场能行动、没有其他工程承诺的协作者。</summary>
+    /// <summary>军阵借力和实际接令使用同一套编制。散骑不能临时征用别队成员。</summary>
+    internal static bool Fellow(Actor actor, VillageSquad unit)
+        => actor.hasWeapon() && !actor.isBaby() && actor.TryGetExtend(out var person) && person.HasCultisys<Knight>() &&
+           (unit == null ? VillageMilitaryService.SquadOf(actor) == null : unit.Members.ContainsKey(actor.id));
+
+    /// <summary>估价、集结都要排除正在忙碌或已有差事的同伴。估价时不替他安排动作。</summary>
+    internal static bool Free(Actor a, bool helper)
+    {
+        if (Occupied(a) || a.isBaby() || CombatControl.BlocksCast(a) || PixelWorldCast.IsBusy(a) ||
+            ActorActionControl.IsBusy(a.id) || !a.TryGetExtend(out var owner)) return false;
+        return !helper || !ControllableUnit.isControllingUnit(a) && !CollectiveProjectService.TryGetAssignedProject(owner, out _);
+    }
+
     private bool Available(Actor a)
     {
-        if (!Present(a) || !Ally(a) || Occupied(a) || a.isBaby() || CombatControl.BlocksCast(a) ||
-            PixelWorldCast.IsBusy(a) || ActorActionControl.IsBusy(a.id) || !a.TryGetExtend(out var owner) ||
+        if (!Present(a) || !Ally(a) || !Free(a, a != leader) ||
             (Foot(a) - anchor).sqrMagnitude > 81 || !Connected(a)) return false;
-        if (a != leader && (ControllableUnit.isControllingUnit(a) ||
-            CollectiveProjectService.TryGetAssignedProject(owner, out _) || work.HasValue && (a.city != leader.city || a.has_attack_target))) return false;
-        if (model == null) return owner.HasCultisys<Knight>() && a.hasWeapon() && squad.Members.ContainsKey(a.id);
+        if (a != leader && work.HasValue && (a.city != leader.city || a.has_attack_target)) return false;
+        if (model == null) return Fellow(a, squad);
+        var owner = a.GetExtend();
         return owner.HasCultisys<Magic>() && ConstructionResources.CanPay(owner, SkillCastResources.Mana.id, 2);
     }
 
@@ -197,7 +218,11 @@ internal sealed partial class Concord
     {
         Vector2 from = Foot(leader), to = Foot(a);
         if (a == leader) return true;
-        if (space != null) return space.Combat.Scene.ClearPath(from, to);
+        return space != null ? space.Combat.Scene.ClearPath(from, to) : Clear(from, to);
+    }
+
+    internal static bool Clear(Vector2 from, Vector2 to)
+    {
         int steps = Mathf.CeilToInt(Vector2.Distance(from, to));
         for (int n = 1; n < steps; n++)
         {
@@ -242,7 +267,7 @@ internal sealed partial class Concord
                 (space == null || !space.Combat.Scene.FindPerson(a.id).Afflicted(space.Combat.Scene.Time)) &&
                 (a == leader || !ControllableUnit.isControllingUnit(a)) &&
                 weapons.TryGetValue(a.id, out long weapon) && (a.getWeapon()?.data.id ?? 0) == weapon && (Foot(a) - anchor).sqrMagnitude <= 100 &&
-                Connected(a) && (model != null || squad.Members.ContainsKey(a.id)) &&
+                Connected(a) && (model != null || (squad==null ? VillageMilitaryService.SquadOf(a)==null : squad.Members.ContainsKey(a.id))) &&
                 (model == null || a == leader || beat == stages ||
                     ConstructionResources.CanPay(a.GetExtend(), SkillCastResources.Mana.id, 2))) continue;
             if (a == leader) { Close("引导中断"); return; }
@@ -400,7 +425,7 @@ internal sealed partial class Concord
             var actor = World.world.units.get(job.Caller);
             if (actor?.data == null || WorldOf(actor) != job.World || ControllableUnit.isControllingUnit(actor)) continue;
             actor.data.set(Rest, (float)World.world.getCurWorldTime() + 12);
-            Start(actor, World.world.units.get(job.Foe), null);
+            Form(actor, World.world.units.get(job.Foe), null,job.Called);
         }
         for (int i = live.Count - 1; i >= 0; i--)
         {

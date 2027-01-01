@@ -16,8 +16,8 @@ internal sealed class RinseTimberCanopy(Transform root, Vector2 direction, int s
     : IDisposable
 {
     /// <summary>统一像素密度及水幕的横向分段。</summary>
-    private const int Size = 560, Density = 10, Ribs = 18;
-    private const float ShoulderSweep = 2.45f;
+    private const int Size = 192, Density = 10, Ribs = 13;
+    private const float ShoulderSweep = .31f;
     private static readonly Vector2 Middle = Vector2.one * (Size * .5f);
     private const string Ink = "#173752", Deep = "#225B79", Blue = "#347C96", Water = "#499EAE",
         Edge = "#77CDD0", White = "#D0F0DA";
@@ -34,22 +34,21 @@ internal sealed class RinseTimberCanopy(Transform root, Vector2 direction, int s
     private float halfSpan, rise, fold, phase;
 
     /// <summary>先从掌前铺开肩部，再让主脊提起，收窄的水尖最终正对屋缘。</summary>
-    /// <param name="hand">原版人物实际的掌前起点。</param>
-    /// <param name="eave">原版屋身贴图读出的接触点。</param>
+    /// <param name="hand">法体这一拍的位置，已经包含真实轨迹和离地高度。</param>
     /// <param name="travel">飞行进度。</param>
     /// <param name="gather">聚水进度。</param>
     /// <param name="duration">飞行世界秒数。</param>
-    internal void Flight(Vector3 hand, Vector3 eave, float travel, float gather, float duration)
+    internal void Flight(Vector3 hand, float travel, float gather, float duration)
     {
         phase = travel;
-        LastPoint = Vector3.Lerp(hand, eave, SmoothStep(0f, 1f, travel));
+        LastPoint = hand;
         float scale = appearance.At(travel * duration, appearance.Seconds);
         float build = InverseLerp(1f, 6f, scale);
-        float spread = Max(.27f * gather, Pow(build, .36f));
+        float spread = (.23f + .77f * Pow(build, .48f)) * (.41f + .59f * SmoothStep(0, 1, travel));
         float landing = SmoothStep(0f, 1f, InverseLerp(.72f, 1f, travel));
-        halfSpan = Lerp(.22f, 6.25f, spread) * Lerp(1f, 1.08f, landing);
-        rise = Lerp(.26f, 8.4f, build) * Lerp(1f, .66f, landing);
-        fold = Lerp(.28f, 5.10f, spread) * Lerp(1f, 1.13f, landing);
+        halfSpan = Lerp(.22f, 2.84f, spread) * Lerp(1f, 1.08f, landing);
+        rise = Lerp(.26f, 2.37f, spread) * Lerp(1f, .66f, landing);
+        fold = Lerp(.28f, 1.94f, spread) * Lerp(1f, 1.13f, landing);
         DrawCanopy(LastPoint.Value, gather, 1f);
     }
 
@@ -72,21 +71,24 @@ internal sealed class RinseTimberCanopy(Transform root, Vector2 direction, int s
         {
             var first = Rib(index, tip.z, size);
             var next = Rib(index + 1, tip.z, size);
-            curtain.Poly(Ink, alpha, first.Foot, first.Crown, first.Back, next.Back, next.Crown, next.Foot);
-            curtain.Poly(index % 3 == 0 ? Blue : Deep, alpha * .98f, first.Foot, first.Face,
-                next.Face, next.Foot);
-            curtain.Poly(index % 3 == 0 ? Edge : Water, alpha, first.Face, first.Crown, next.Crown, next.Face);
-            curtain.Poly(index % 3 == 0 ? Water : Blue, alpha, first.Crown, first.Back, next.Back, next.Crown);
-            if (index % 4 != 0)
-                curtain.Bar(first.Crown, next.Crown, 1.6f, index % 4 == 1 ? White : Edge, alpha);
-            if (index % 2 == 0 && halfSpan > .75f)
-                curtain.Bar(Vector2.Lerp(first.Foot, first.Face, .30f), first.Face, 1.75f, Edge, alpha * .85f);
+            float froth = PixelMotion.Noise(seed, index + 30);
+            float opacity = alpha * (.53f + .45f * froth);
+            var curl = Vector2.Lerp(first.Back, next.Back, .47f);
+            if (index % 3 != 1)
+                curtain.Poly(Deep, alpha * .29f, first.Foot, first.Face, next.Face, next.Foot);
+            Brushwork.Plume(curtain, first.Foot, first.Face, first.Crown, .81f + size * 1.78f,
+                Pigment.Glass, opacity, .33f);
+            Brushwork.Plume(curtain, first.Crown, next.Crown, curl, .71f + size * .98f,
+                Pigment.Glass, opacity, .79f, 4);
+            float bead = Repeat(phase * 1.78f + froth, 1);
+            var drop = Vector2.Lerp(curl, first.Foot, bead * bead) + Vector2.down * (3.3f * Sin(PI * bead));
+            curtain.Disc(drop, .67f + froth, .87f, index % 2 == 0 ? White : Edge, opacity * (1 - bead));
         }
         float width = halfSpan * size;
         float length = fold * size;
         Vector2 near = -side * width - direction * length * (ShoulderSweep + .22f);
         Vector2 far = side * width + direction * length * (ShoulderSweep - .22f);
-        ground.Poly(Ink, alpha * .43f, Pixel(near, 0f), Pixel(Vector2.zero, 0f), Pixel(far, 0f),
+        ground.Poly(Ink, alpha * .24f, Pixel(near, 0f), Pixel(Vector2.zero, 0f), Pixel(far, 0f),
             Pixel(far * .65f - direction * length, 0f), Pixel(near * .65f - direction * length, 0f));
         Publish();
     }

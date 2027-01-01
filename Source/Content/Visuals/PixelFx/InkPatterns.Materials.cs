@@ -7,6 +7,30 @@ namespace Cultiway.Content.Visuals.PixelFx;
 /// <summary>共用的材料纹理。输入两轴限定可见范围，密度随画面预算变化，时间和种子由施放提供。</summary>
 internal static partial class InkPatterns
 {
+    /// <summary>登记时将散开的材质笔法与环绕受术点的分件组合。每拍只读手中画稿和实际进度。</summary>
+    internal static InkPattern Surround(InkPattern surface, global::PixelFx.PixelImage piece, float lift, float turns)
+    {
+        return Draw;
+
+        void Draw(InkLines lines, in InkPose pose, in Pigment pigment)
+        {
+            surface(lines, pose, pigment);
+            float t = Mathf.Clamp01(pose.Phase);
+            float alpha = SmoothStep(0, 1, t * 7) * SmoothStep(0, 1, 4 * (1-t));
+            float scale = Clamp(pose.Scale, .85f, 1.55f);
+            int count = lines.Detail < .4f ? 3 : 5;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = 2*PI*(i/(float)count + turns*t);
+                float radius = (.76f + .27f*Sin(t*PI+i)) * scale;
+                Vector2 offset = new(Cos(angle)*radius, .52f*Sin(angle)*radius);
+                var spot = pose.At + offset + Vector2.up*((.2f + t*lift)*scale);
+                float width = (.4f + .13f*Sin(angle+t*7))*scale;
+                lines.Picture(piece, spot, width, .34f*Cos(angle), alpha, offset.y>0, offset.y);
+            }
+        }
+    }
+
     /// <summary>在当前截面里安排短纹，远景优先保留运动方向。</summary>
     private static int Strands(InkLines l, in InkPose p) =>
         1 + (int)(l.Detail * Min(12, 2 + (p.X.magnitude + p.Y.magnitude) * 2.4f));
@@ -19,12 +43,15 @@ internal static partial class InkPatterns
     internal static void Current(InkLines l, in InkPose p, in Pigment ink)
     {
         int n = Strands(l, p);
+        bool foam = l.Detail > .48f && p.X.sqrMagnitude + p.Y.sqrMagnitude > .65f;
         for (int i = 0; i < n; i++)
         {
             float q = Noise(p.Seed, i), t = Repeat(p.Time * 1.9f + q, 1);
             float a = i * 2.4f + p.Time * 3.3f, r = .52f + .42f * q;
             float glow = Sin(t * PI) * p.Phase;
             Vector2 root = Shell(p, a, r), mid = Shell(p, a + .42f, r), tip = Shell(p, a + .73f, r * .86f);
+            if (foam && i % 3 == 0)
+                l.Between(ArtTiles.Spume, root, tip, Min(.39f, (root - tip).magnitude * .78f), glow * .77f);
             l.Line(root, mid, .125f, ink.Base, glow * .62f);
             l.Line(root, mid, .08f, ink.Fleck, glow);
             l.Line(mid, tip, .08f, ink.Lit, glow * .76f);
@@ -51,6 +78,11 @@ internal static partial class InkPatterns
     /// <summary>双面叶片，一侧受光，另一侧收窄，脉络随转向移动。</summary>
     private static void Leaf(InkLines l, Vector2 root, Vector2 axis, in Pigment ink, float opacity)
     {
+        if (l.Detail > .34f && axis.sqrMagnitude > .038f)
+        {
+            l.Between(ArtTiles.FleckLeaf, root, root + axis, axis.magnitude * .76f, opacity);
+            return;
+        }
         Vector2 mid = root + axis * .4f, side = Vector2.Perpendicular(axis) * .32f;
         l.Face(root, mid - side, root + axis, ink.Base, opacity);
         l.Face(root, mid + side, root + axis, ink.Lit, opacity);
@@ -104,7 +136,10 @@ internal static partial class InkPatterns
         {
             float t = Repeat(Noise(p.Seed, i) + p.Time * 2, 1);
             Vector2 at = Shell(p, i * 2.4f - t, .54f + .43f * t);
-            l.Spot(at, .05f + .04f * Noise(p.Seed + 13, i), i % 3 == 0 ? ink.Base : ink.Fleck, Sin(PI * t) * p.Phase);
+            float a = Sin(PI * t) * p.Phase;
+            if (i % 5 == 0 && l.Detail > .46f)
+                l.Picture(ArtTiles.Shale, at, .19f + t * .11f, t * 3 + i, a);
+            else l.Spot(at, .05f + .04f * Noise(p.Seed + 13, i), i % 3 == 0 ? ink.Base : ink.Fleck, a);
         }
     }
 

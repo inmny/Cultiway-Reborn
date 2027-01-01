@@ -1,10 +1,10 @@
-using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.UnbindVigorCast;
 
@@ -43,7 +43,8 @@ internal static partial class RecipientSpellV4
             ? new HeldWeakness(active) : null;
     }
 
-    private sealed class VigorShape() : RecipientShape<VigorArt>(0f, FlyVigor, true, chooseAtSlot: true)
+    private sealed class VigorShape() : PressedShape(Brushwork.ShoulderSeal,Pigment.Bronze,SpellEventKind.StatusCleared,
+            PeelTime,.96f,EmptyTime,0f, FlyVigor, true, chooseAtSlot: true)
     {
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
@@ -66,58 +67,11 @@ internal static partial class RecipientSpellV4
             if (starting.Entry?.StillActive(actor) == false) starting.Entry = null;
         }
 
-        protected override float Tail => PeelTime;
-        protected override float TailLength(in SpellFrame frame) =>
-            VigorArt.Size(frame) > 1f ? UnbindVigorDrawing.GrandPeelTime : Tail;
-        protected override float Fade => EmptyTime;
         protected override float Radius => .12f;
-        protected override SpellEventKind Success => SpellEventKind.StatusCleared;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, actor, target);
         protected override AbilityCapsule Boundary(Actor actor) => Chest(actor);
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             ReadHand(caster, direction, Vector2.Distance(caster.current_position, receiver.current_position));
-        protected override VigorArt Create(Transform root, int seed) => new(new UnbindVigorDrawing(root));
-
-        protected override void FitArt(VigorArt art, Actor receiver, SpellInstance part)
-        {
-            art.Actor = receiver;
-            art.Identity = receiver.data;
-            art.DefaultRoute = part?.Recipe.Trajectory == (TrajectoryRule)FlyVigor;
-        }
-
-        protected override void Flight(VigorArt art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade)
-        {
-            float press = art.DefaultRoute && frame.Age >= TravelTime
-                ? (frame.Age - TravelTime) / PressTime : -1f;
-            float route = art.DefaultRoute ? Mathf.Clamp01(frame.Age / TravelTime) : travel;
-            art.Draw(frame, gather, route, press, fade > 0f ? fade * Fade : -1f, false);
-        }
-
-        protected override void Settle(VigorArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame, 1f, 1f, 1f, age, true);
-    }
-
-    private sealed class VigorArt(UnbindVigorDrawing drawing) : IDisposable
-    {
-        internal Actor Actor;
-        internal ActorData Identity;
-        internal bool DefaultRoute;
-        private float heldSide;
-
-        internal static float Size(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
-        internal void Draw(in SpellFrame frame, float gather, float travel, float press, float settle, bool cleared)
-        {
-            StripPose pose = Actor?.data == Identity && Identity != null && Actor.isAlive()
-                ? ReadPose(Actor, frame.Forward, heldSide)
-                : new StripPose(frame.Position, frame.Position, frame.Position,
-                    frame.Forward.x > 0f ? Vector2.left : Vector2.right, 1f, frame.Forward.x > 0f ? -1f : 1f);
-            if (press >= 0f) heldSide = pose.Side;
-            drawing.Draw(frame.Position, pose, frame.Forward, gather, travel, press, settle, cleared, false, Size(frame));
-        }
-
-        public void Dispose() => drawing.Dispose();
     }
 }

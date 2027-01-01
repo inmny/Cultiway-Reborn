@@ -101,6 +101,19 @@ internal sealed class GustPalmDrawing : IDisposable
                 foreach (var contact in contacts)
                     Puff(air, contact.Point - forward * .13f, .35f, .28f, contact.Height, flash, 1f, 2f, false);
         }
+        // 指根到指梢依次离掌，沿真扇面内卷。
+        if(after>=0 && after<.49f)
+        {
+            float t=Mathf.InverseLerp(0,.46f,after);
+            for(int j=-2;j<=2;j++)
+            {
+                float lane=j*.43f;
+                var edge=FanEdge(lane);
+                var start=Canvas(Vector2.Lerp(origin,edge,.13f+.66f*t));
+                var end=Canvas(Vector2.Lerp(origin,edge,Mathf.Min(1,.46f+after*4)));
+                Brushwork.Tendril(air,start,end,3.6f,3.6f,t*8+j,Pigment.Spirit,1-t);
+            }
+        }
         SubmitPuffs(ground, groundPuffs, groundBounds, true);
         SubmitPuffs(air, airPuffs, airBounds, false);
         ground.Publish();
@@ -138,8 +151,8 @@ internal sealed class GustPalmDrawing : IDisposable
             float toLane = 2f * (rib + 1f) / ribs - 1f;
             float stagger = PixelMotion.Noise(seed, rib);
             float split = Mathf.InverseLerp(.26f + .08f * stagger, .50f, after);
-            float separation = .60f * split;
-            float depth = advance * Mathf.Lerp(.94f, 1f, stagger);
+            float separation = .18f+.59f*split;
+            float depth=advance*(.85f+.15f*Mathf.Cos(fromLane*14f+after*9f));
             Vector2 from = Vector2.Lerp(origin, FanEdge(fromLane), depth);
             Vector2 to = Vector2.Lerp(origin, FanEdge(Mathf.Lerp(toLane, fromLane, separation)), depth);
             float peak = Mathf.Sin(Mathf.PI * (rib + .5f) / ribs);
@@ -147,14 +160,14 @@ internal sealed class GustPalmDrawing : IDisposable
             crestPanels[rib] = (from, to, lift, stagger);
             Vector2 footing = Vector2.Lerp(from, to, .42f);
             Vector2 tail = Vector2.Lerp(origin, footing, .22f + .37f * stagger + .16f * split);
-            ground.Bar(Canvas(tail), Canvas(footing), 7f + (6f + 6f * peak) * fold, "#305957", .78f * fade);
-            ground.Bar(Canvas(from), Canvas(to), 10f, "#193b41", .92f * fade);
+            ground.Bar(Canvas(tail), Canvas(footing), 2f + 3f * peak * fold, "#305957", .24f * fade);
+            ground.Bar(Canvas(from), Canvas(to), 3.1f, "#193b41", .51f * fade);
             ground.Bar(Canvas(from), Canvas(to), 4.4f, "#b2d3aa", fade);
             ground.Bar(Canvas(Vector2.Lerp(tail, footing, .54f)), Canvas(Vector2.Lerp(tail, footing, .87f)),
                 2.4f + 2.2f * stagger, "#d8e9c9", .82f * wake);
 
             Vector2 crown = footing + lift - forward * (.95f * fold);
-            air.Bar(Canvas(footing), Canvas(crown), 9f + 4f * peak, "#21414c", fade);
+            air.Bar(Canvas(footing), Canvas(crown), 3f + 2f * peak, "#21414c", fade*.72f);
         }
 
         // 暗底先连起来，后画的风脊不会被相邻深色风块盖住。
@@ -164,11 +177,11 @@ internal sealed class GustPalmDrawing : IDisposable
             Vector2 back = bend * (.8f + panel.Noise * .40f);
             Vector2 from = panel.From, to = panel.To, lift = panel.Lift;
             air.Bar(Canvas(from + lift * .41f + back * .32f), Canvas(to + lift * .45f + back * .35f),
-                6.2f * fold + 1.8f, "#4e9295", .86f * fade);
+                2.5f * fold + 1.1f, "#4e9295", .86f * fade);
             air.Bar(Canvas(from + lift * .72f + back * .68f), Canvas(to + lift * .76f + back * .73f),
-                7f * fold + 1.5f, "#80c7bd", fade);
+                2.7f * fold + 1.2f, "#80c7bd", fade);
             air.Bar(Canvas(from + lift * .96f + back), Canvas(to + lift + back),
-                5f * fold + 1.7f, "#bce7d2", fade);
+                2f * fold + 1f, "#bce7d2", fade);
             air.Bar(Canvas(Vector2.Lerp(from, to, .20f) + lift + back),
                 Canvas(Vector2.Lerp(from, to, .65f + .24f * panel.Noise) + lift * 1.07f + back),
                 2.1f * fold + 1f, "#f8f2cf", fade);

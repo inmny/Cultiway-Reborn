@@ -10,6 +10,8 @@ public static class ArtifactStorageOperations
     public const string SoulEssence = "soul_essence";
     public const string Wakan = "wakan";
     public const string AbsorbedPower = "absorbed_power";
+    /// <summary>雷炼留下的可支用余电。</summary>
+    public const string Thunder = "thunder";
 
     public static void Configure(ref ArtifactStorageState storage, string key, float capacity)
     {

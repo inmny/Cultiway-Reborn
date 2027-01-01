@@ -1,4 +1,5 @@
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -8,7 +9,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class GleamMendDrawing
 {
     /// <summary>巨翼画布和地影共用的画格大小。</summary>
-    private const int GrandSize = 288, GrandDensity = 8;
+    private const int GrandSize = 192, GrandDensity = 10;
 
     /// <summary>灯列用深绿和青铜定轮廓，琥珀只露在分开的灯翼。</summary>
     private const string LampEdge = "#142D31", LampStem = "#369C85", LampRib = "#92E8C1";
@@ -58,7 +59,7 @@ internal sealed partial class GleamMendDrawing
         age = Max(0f, age);
         float fade = Fade(healed, scale);
         float close = SmoothStep(0f, 1f, age / fade);
-        float span = Min(8.8f, Pow(scale - 1f, .65f) * 3.25f);
+        float span = Min(3.38f, Sqrt(scale - 1f) * 1.85f);
         float open = SmoothStep(.18f, 1f, gather) * (1f - close);
         float lift = SmoothStep(.26f, 1f, InverseLerp(.04f, .68f, flight));
         Vector3 joint = healed ? Vector3.Lerp(gleam, touch, SmoothStep(0f, 1f, age / .12f)) : gleam;
@@ -84,7 +85,7 @@ internal sealed partial class GleamMendDrawing
 
         for (int side = -1; side <= 1; side += 2)
         {
-            float beat = Sin(clock * 22f + side * .9f);
+            float beat = Sin(clock * 16f + side * .39f + age * 1.71f);
             float width = span * open * (.84f + .16f * beat);
             float height = span * open * lift * (.59f + .20f * beat);
             Vector2 root = PixelAt(centre, joint.z);
@@ -92,24 +93,23 @@ internal sealed partial class GleamMendDrawing
                 centre - heading * (back * span * open) + across * (outward * width * side),
                 joint.z + raised * height);
 
-            Vector2 outerJoint = At(.34f, .48f, .6f);
-            Vector2 foreTip = At(.17f, .98f, 1f);
-            Vector2 edgeNotch = At(.61f, .79f, .72f);
-            Vector2 hindTip = At(.95f, .78f, .54f);
-            Vector2 tail = At(.75f, .26f, .12f);
             float ink = 1f - close;
-            grandTrace.Poly(LampEdge, .62f * ink, anchor,
-                PixelAt(centre - heading * (span * open * .22f) + across * (side * width)),
-                PixelAt(centre - heading * (span * open * .85f) + across * (side * width * .64f)));
-            grandWings.Poly(Rim, ink, root, At(-.09f, .35f, .33f), foreTip, edgeNotch, hindTip, tail);
-            grandWings.Poly(Shade, ink, root, outerJoint, edgeNotch, hindTip, tail);
-            grandWings.Poly(Honey, ink, root, At(-.06f, .36f, .32f), At(.18f, .92f, .98f),
-                edgeNotch, outerJoint);
-            grandWings.Poly(beat > 0f ? WingLight : Honey, ink, root, outerJoint,
-                At(.88f, .71f, .52f), At(.68f, .30f, .15f));
-            grandWings.Bar(root, outerJoint, 1.1f, Shoulder, .88f * ink);
-            grandWings.Bar(outerJoint, Vector2.Lerp(outerJoint, foreTip, .82f), .8f, WingLight, ink);
-            grandWings.Bar(outerJoint, Vector2.Lerp(outerJoint, hindTip, .72f), .7f, Rim, ink);
+            Vector2 shadow = PixelAt(centre + across * (side * width) - heading * (.57f * span * open));
+            grandTrace.Bar(anchor, shadow, .87f + width, LampEdge, ink * .37f);
+            grandWings.Bind(WorldPlane.Upright(centre.y + (across.y * side * width - heading.y * span) * .41f), 167);
+            var gold = new Pigment(Rim, Shade, Honey, WingLight, "#fffee3", LampRib);
+            for (int quill = 5; quill >= 0; quill--)
+            {
+                float u = quill * .20f;
+                float tip = 1 - .34f * u * u;
+                float flap = .14f * Sin(clock * 16 - u * 2.7f + side * .19f);
+                Vector2 bend = At(u * .49f - .13f, .63f, .66f - .31f * u);
+                Vector2 end = At(.07f + .93f * u, tip, 1 - .91f * u + flap);
+                Brushwork.Plume(grandWings, root, bend, end, (1.38f + width * .81f) * ink, gold,
+                    ink * (.61f + .28f * (1 - u)), .21f, 5);
+                if ((quill & 1) == 0)
+                    grandWings.Disc(end, 1.12f, .83f + .43f * beat, WingLight, ink * .91f);
+            }
         }
         if (healed) DrawHealingLanterns(touch, centre, scale, fade, age);
         grandTrace.Publish();
@@ -127,7 +127,7 @@ internal sealed partial class GleamMendDrawing
         Vector2 approach = (point - (Vector2)Launch).normalized;
         if (approach.sqrMagnitude < .001f) approach = Vector2.right;
         Vector2 lateral = new(-approach.y, approach.x);
-        float size = Clamp(Pow(scale - 1f, .5f) / 1.73f, 0f, 1.25f);
+        float size = Clamp(Sqrt(scale - 1f) / 3.86f, 0f, .55f);
 
         Vector2 PixelAt(Vector2 position, float height = 0f)
         {
@@ -163,6 +163,7 @@ internal sealed partial class GleamMendDrawing
             grandTrace.Disc(foot, 8.6f * spread, 4.3f * spread, LampEdge, .96f * ink);
             grandTrace.Disc(foot, 4.8f * spread, 2.0f * spread, Honey, ink);
 
+            grandWings.Bind(WorldPlane.Upright(basePosition.y), 19);
             // 灯架两侧留空，灯翼分开，只把暖色压在两片朝内的折面上。
             grandWings.Poly(LampEdge, ink, foot + new Vector2(-6.0f, 0f) * spread,
                 crown + new Vector2(-wing * .48f, wing * .27f), crown + new Vector2(wing * .48f, wing * .27f),

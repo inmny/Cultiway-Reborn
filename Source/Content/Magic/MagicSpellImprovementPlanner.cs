@@ -33,13 +33,15 @@ internal static class MagicSpellImprovementPlanner
         bool inaccurate = use.TotalCastCount >= 3 && use.Effective * 2 < use.TotalCastCount;
         // 经常落空时先尝试覆盖范围较大的合法结构，再比较代价。
         var notes = actor.GetCultisys<Magic>().research;
-        foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
+        var books = HeavenScrolls.Research(sourceId, actor.GetCultisys<Magic>().CurrLevel,request.Known);
+        foreach (var (spell, original) in books.Concat(SpellV4Creations.Generate(request, seed, sourceId))
             .Take(32)
-            .OrderByDescending(candidate => notes?.Rank(Lineage.Operation(candidate.Spell.Design, candidate.Spell.Recipe), sourceId) ?? 0)
+            .OrderByDescending(candidate => HeavenScrolls.Title(candidate.Spell.Id)!=null)
+            .ThenByDescending(candidate => notes?.Rank(Lineage.Operation(candidate.Spell.Design, candidate.Spell.Recipe), sourceId) ?? 0)
             .ThenByDescending(candidate => inaccurate ? candidate.Spell.Recipe.Radius : 0f)
             .ThenByDescending(candidate => RefinesExisting(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
         {
-            if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||
+            if ((!HeavenScrolls.Scholarly(spell.Recipe) && !LearnedSpellV4Abilities.CanUseMana(spell.Definition)) ||
                 !SpellV4Creations.TryRegister(spell, out bool registered)) continue;
             string id = spell.Definition.Id;
             Entity candidate = LearnedSpellV4Abilities.CreateMagicRecipe(id, actor.Base);

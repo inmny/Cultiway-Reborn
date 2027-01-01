@@ -123,6 +123,9 @@ public sealed class KnightTechniqueAsset : Asset
     /// <summary>物品鉴定与学习目录使用这项战技自己的装备组。</summary>
     internal string WeaponGroup;
 
+    /// <summary>随本人握点、锋面和真实接触移动的装饰笔画，不参加伤害与碰撞。</summary>
+    internal KnightCombat.WeaponAccent Accent;
+
     /// <summary>主动能力画像；未配置时没有可执行入口。</summary>
     public KnightTechniqueActiveUseProfile ActiveUse;
 

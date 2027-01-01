@@ -11,7 +11,7 @@ using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward, ParentAim }
+internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward, ParentAim, Post, Recipient }
 internal enum FollowDirection { Result, Reverse, ToAim, PreviousForward }
 internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, NearestFriend, NearestEnemy }
 
@@ -107,10 +107,16 @@ internal sealed class SpellV4Follow
         string resource = null, Action<SpellEvent> onReleased = null)
     {
         var world = (WorldSpellCast)effect.World;
+        if ((Origin == FollowPoint.Recipient || Aim == FollowPoint.Recipient) && !effect.Result.RecipientFoot.HasValue)
+            return false;
         if (RequireDirection && effect.Result.Direction.sqrMagnitude <= 1e-6f) return false;
         if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites && effect.Result.Ground == null) return false;
-        BaseSimObject target = world.Local == null ? Select(world, effect.Result, definition) : null;
-        var localTarget = world.Local == null ? null : world.SelectLocal(this, effect.Result, definition);
+        // 阵脚先验断边，再从那一根旗的脚点找人。主界与洞天使用相同的寻找半径。
+        Vector3 post = default;
+        if (Origin == FollowPoint.Post && !world.Post(effect.Part, out post)) return false;
+        SpellEvent query = Origin == FollowPoint.Post ? new SpellEvent(effect.Result.Kind, post) : effect.Result;
+        BaseSimObject target = world.Local == null ? Select(world, query, definition) : null;
+        var localTarget = world.Local == null ? null : world.SelectLocal(this, query, definition);
         Vector3? foot = localTarget?.Foot ?? (target is Actor actor ? SpatialActorPose.Foot(actor) :
             target != null ? (Vector3?)target.current_position : null);
         if (!foot.HasValue && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
@@ -126,7 +132,28 @@ internal sealed class SpellV4Follow
         FollowPoint originRule = !foot.HasValue && Origin == FollowPoint.Target ? Fallback ?? Origin : Origin;
         FollowPoint aimRule = !foot.HasValue && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
         Vector3 origin = Point(originRule, effect, world, foot, direction, effect.Result.Point);
+        if (originRule == FollowPoint.Post) origin = post;
+        if (originRule == FollowPoint.Recipient && !GroundCoverageV4.Clear(world, effect.Result.Point, origin, direct:true))
+        {
+            world.ReportFollowRejection(effect, definition.Id, "触点与脚点之间已有阻隔");
+            return false;
+        }
+        if (CheckAim && aimRule == FollowPoint.Target && foot.HasValue &&
+            !definition.WithinRange(origin,foot.Value))
+        {
+            world.ReportFollowRejection(effect,definition.Id,"受术者已在后招射程之外");
+            return false;
+        }
         Vector3 aim = Point(aimRule, effect, world, foot, direction, origin);
+        // 自己量出的满程点写回地图坐标时可能向外舍入。只把这种方向点向内挪一个坐标精度，
+        // 不改实际目标、玩家点选、越程编排或地图边界的准入。
+        if (CheckAim && originRule == FollowPoint.Caster && aimRule == FollowPoint.Forward &&
+            Distance <= definition.Range && !definition.WithinRange(origin, aim))
+        {
+            const float precision = 1f / (1 << 23);
+            float margin = (Mathf.Abs(origin.x) + Mathf.Abs(origin.y) + 2f * Distance) * precision;
+            aim = origin + (Vector3)(direction * Mathf.Max(0f,Distance - margin));
+        }
         recipe = world.Allocate(recipe, effect.Part.Depth + 1);
         string permission = definition.PermissionId ?? definition.Id;
         if ((recipe.Source?.Kind != SpellSourceKind.Imprint || recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) &&
@@ -162,12 +189,23 @@ internal sealed class SpellV4Follow
             runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
         Actor readinessActor = definition.TargetMode == ActiveAbilityTargetMode.Self && target is Actor recipient
             ? recipient : world.Caster;
-        if (world.Local == null && (!world.AlreadyOffered(recipe) && definition.Ready?.Invoke(readinessActor) == false ||
-            CheckAim && !definition.CanAim(world.Caster, order) ||
-            !CheckAim && definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false) ||
-            !world.Allows(origin, permission) || !world.Allows(aim, permission))
+        if (world.Local == null)
         {
-            world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
+            if (!world.AlreadyOffered(recipe) && definition.Ready?.Invoke(readinessActor) == false)
+            {
+                world.ReportFollowRejection(effect, definition.Id, "后招所需条件已失");
+                return false;
+            }
+            if (CheckAim ? !definition.CanAim(world.Caster, order) :
+                definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false)
+            {
+                world.ReportFollowRejection(effect, definition.Id, "后招无法瞄准");
+                return false;
+            }
+        }
+        if (!world.Allows(origin, permission) || !world.Allows(aim, permission))
+        {
+            world.ReportFollowRejection(effect, definition.Id, "起手或落点已出界");
             return false;
         }
         if (world.Local == null && recipe.Shape is IWorldSpellResolvedAim resolver)
@@ -226,6 +264,8 @@ internal sealed class SpellV4Follow
     private Vector3 Point(FollowPoint point, SpellEffectContext effect, WorldSpellCast world,
         Vector3? foot, Vector2 direction, Vector3 origin) => point switch
     {
+        // 取确认事件中的脚点。伤后移步仍能避开，不能在迟发时重新追踪人物。
+        FollowPoint.Recipient => effect.Result.RecipientFoot.Value,
         FollowPoint.Ground => (Vector2)effect.Result.Point,
         FollowPoint.Caster => world.Foot,
         FollowPoint.OriginalAim => world.OrderedPoint,

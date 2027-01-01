@@ -23,15 +23,18 @@ internal static partial class InkPatterns
         4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
     ];
 
-    /// <summary>石面的光向固定在世界里，翻到顶上的石面自然变亮。</summary>
-    private static readonly Vector3 Light = new Vector3(-.48f, -.32f, .82f).normalized;
-
     /// <summary>绕实际横轴翻动凸岩。先找着地点，再按世界光向区分岩层，最后在受光面嵌入断纹。</summary>
     /// <param name="l">本次独占的笔画。</param>
     /// <param name="p">中心与半径已投影，厚度方向给出地面来向，进度是滚过的弧度。</param>
     /// <param name="ink">石面由暗到亮的色阶。</param>
-    internal static unsafe void Tumble(InkLines l, in InkPose p, in Pigment ink)
+    internal static void Tumble(InkLines l, in InkPose p, in Pigment ink) =>
+        StoneShell(l,p,ink,1,true,false,0);
+
+    /// <summary>滚石以最低点支地，离体陨铁以飞行中心旋转。熔纹在同一处矿脉上升温，随石面翻到背后。</summary>
+    internal static unsafe void StoneShell(InkLines l,in InkPose p,in Pigment ink,float alpha,bool grounded,
+        bool behind,float heat)
     {
+        if(alpha<=.01f)return;
         // 顶点仅在本次取样存在。沿行进方向和高度组成的平面旋转，横向保持不动。
         Vector3* turned = stackalloc Vector3[Hull.Length];
         Vector2* points = stackalloc Vector2[Hull.Length];
@@ -50,7 +53,7 @@ internal static partial class InkPatterns
         for (int i = 0; i < Hull.Length; i++)
         {
             Vector3 v = turned[i];
-            v.z -= low + 1;
+            if(grounded)v.z -= low + 1;
             points[i] = p.At + InkPose.Project(v) * radius;
         }
 
@@ -62,22 +65,46 @@ internal static partial class InkPatterns
             float area = Vector2.Dot(Vector2.Perpendicular(v - u), w - u);
             if (area <= 0) continue;
             Vector3 normal = Vector3.Cross(turned[b] - turned[a], turned[c] - turned[a]).normalized;
-            float light = Vector3.Dot(normal, Light);
+            float light = Vector3.Dot(normal, RockGrain.Light);
             string face = light > .78f ? ink.Fleck : light > .39f ? ink.Lit :
                 light > -.04f ? ink.Mid : light > -.46f ? ink.Base : ink.Edge;
-            l.Face(u, v, w, face, 1, true);
-            if (l.Detail < .21f || area < .045f) continue;
-            float seam = .24f + .28f * Noise(p.Seed, i);
-            Vector2 start = Vector2.Lerp(u, v, seam), end = Vector2.Lerp(u, w, seam + .21f);
-            Vector2 split = Vector2.Lerp(Vector2.Lerp(start, end, .45f), w, .18f);
-            l.Face(start, split, end, light > .28f ? ink.Base : ink.Edge, .72f, true);
-            l.Line(start, split, .086f, ink.Edge, .85f, true);
-            l.Line(split, Vector2.Lerp(split, w, .42f), .08f, ink.Edge, .64f, true);
-            if (light > 0) l.Line(u, v, .082f, ink.Core, .8f * light, true);
-            if (area > .4f && l.Detail > .5f)
+            l.Part((turned[a].y + turned[b].y + turned[c].y) * radius / 3);
+            l.Face(u, v, w, face, alpha,behind);
+            if (area < .013f) continue;
+            if (RockGrain.Vein(Hull[a], Hull[b], Hull[c], u, v, w, -.14f, out var start, out var end))
             {
-                l.Line(end, Vector2.Lerp(split, start, .26f), .08f, ink.Fleck, .82f, true);
-                l.Face(v, Vector2.Lerp(v, w, .48f), Vector2.Lerp(v, split, .6f), ink.Edge, .33f, true);
+                l.Line(start, end, .12f * radius, ink.Edge, .89f*alpha,behind);
+                l.Line(start + Vector2.up * (.055f * radius), end + Vector2.up * (.055f * radius),
+                    .069f * radius, ink.Core, (.45f + light * .24f)*alpha,behind);
+                if(heat>.01f)
+                {
+                    var joint=Vector2.Lerp(start,end,.37f+Noise(p.Seed,i+14)*.27f);
+                    var fork=Vector2.Lerp(joint,w,.34f);
+                    l.Line(start,joint,.11f*radius,"#fb5425",alpha*heat,behind);
+                    l.Line(joint,end,.065f*radius,"#fff6b7",alpha*heat,behind);
+                    l.Line(joint,fork,.053f*radius,"#ffbb48",alpha*heat,behind);
+                    if(l.Detail>.35f)l.Spot(joint,radius*.086f,"#ffdc79",alpha*heat,behind,.63f);
+                }
+            }
+            if (l.Detail < .27f || area < .07f) continue;
+            float key = Noise(p.Seed, i);
+            var chip = Vector2.Lerp(u, w, .18f + .33f * key);
+            l.Face(chip, Vector2.Lerp(chip, v, .32f), Vector2.Lerp(chip, u, .58f), ink.Base, .54f*alpha,behind);
+            if (light > .21f) l.Line(u, Vector2.Lerp(u, v, .43f), .079f, ink.Core, light * .67f*alpha,behind);
+            if(!grounded&&area>.23f)
+            {
+                // 短裂纹和风化处使用石面的局部比例，转身时与石壳一起移动。
+                var top=Vector2.Lerp(v,w,.41f+.21f*key);
+                var cut=Vector2.Lerp(top,u,.32f);
+                l.Line(u,v,.063f,ink.Edge,.69f*alpha,behind);
+                l.Line(top,cut,.067f,ink.Base,.79f*alpha,behind);
+                l.Line(cut,Vector2.Lerp(cut,v,.21f),.055f,ink.Edge,.81f*alpha,behind);
+                if(area>.58f)
+                {
+                    var speck=Vector2.Lerp(cut,v,.53f);
+                    l.Spot(speck,.057f*radius,ink.Edge,alpha*.64f,behind,.69f);
+                    l.Spot(speck+Vector2.up*.064f*radius,.032f*radius,ink.Lit,alpha*.73f,behind);
+                }
             }
         }
     }

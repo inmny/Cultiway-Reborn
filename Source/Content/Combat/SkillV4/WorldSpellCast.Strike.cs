@@ -72,6 +72,7 @@ internal sealed partial class WorldSpellCast
         private readonly bool[] breaks;
         private readonly ActorActionId motion;
         private readonly SpellSourceRuntime.Ink ink;
+        private readonly float sweep;
         private readonly long initial;
         /// <summary>余劲和原招共用触碰记录，受击画面只在原招处回放一次。</summary>
         private readonly SpellInstance source;
@@ -92,7 +93,10 @@ internal sealed partial class WorldSpellCast
             Start = cast.elapsed;
             initial = result.Target;
             motion = part.Recipe.ActorAction.Value;
-            ink = SpellSourceRuntime.Palette(part.Recipe.Material);
+            var light=SpellSourceRuntime.Palette(part.Recipe.Material);
+            if(part.Recipe.Shape is BeatShape beat)
+                sweep=beat.ContactSweep(part.Frame,light,out ink);
+            else ink=light;
             origin = new Vector3(result.Point.x, result.Point.y, Clamp(result.Point.z, .32f, 1.1f));
             // 横斩的接触冲量沿刃面切线，交刃还会同时报告两条不同轴线。
             // 保留整招的正面。折转、背击等单向出力则沿命中这一段继续传播。
@@ -229,7 +233,7 @@ internal sealed partial class WorldSpellCast
             float advance = Clamp01(age / Travel), tail = Clamp01((age - Travel) / (Life - Travel));
             float fade = 1f - tail, edge = fade * fade;
             var ground = brush.BehindActors;
-            var skin = SpellSkin.For(source.Recipe.Material);
+            var colors = source.Recipe.Shape is BeatShape ? ink.Pigment : SpellSkin.For(source.Recipe.Material).Color;
             Vector3 priorTip = default, inner = default, trailing = default;
             for (int i = 0; i < rays.Length; i++)
             {
@@ -244,7 +248,9 @@ internal sealed partial class WorldSpellCast
                     float weight = motion == ActorActionId.Heavy ? 1f : .35f + .65f * Sin(PI * u);
                     float belly = Sin(PI * u) * Min(1f, span * .45f);
                     Vector3 back = tip - ray * (.68f * belly) + Vector3.forward * (.16f * belly);
-                    Vector3 curl = back - ray * (belly * (.32f + u * .75f)) + Vector3.forward * (.46f * belly);
+                    float flow = sweep<0?1-u:u;
+                    Vector3 curl = back - ray * (belly * (.32f + flow * .75f))
+                        + Vector3.forward * ((.46f+.23f*sweep*(2*u-1))*belly);
                     Vector3 floor = new(tip.x, tip.y, .025f);
                     Vector3 priorFloor = new(priorTip.x, priorTip.y, .025f);
                     ground.Line(priorFloor, floor, .22f, ink.Deep, .68f * edge);
@@ -252,7 +258,7 @@ internal sealed partial class WorldSpellCast
                     if (motion == ActorActionId.Slash)
                     {
                         // 多层收尖的月牙，刃背略迟，扫出的方向沿弧面转亮。
-                        float gleam = Clamp01(1f - Abs(u - advance * 1.18f + .1f) * 3f);
+                        float gleam = Clamp01(1f - Abs(flow - advance * 1.18f + .1f) * 3f);
                         ground.Line(inner, back, .62f * weight, ink.Deep, .72f * edge);
                         ground.Line(Vector3.Lerp(priorTip, inner, .45f), Vector3.Lerp(tip, back, .45f),
                             .72f * weight, ink.Face, .87f * edge);
@@ -265,7 +271,7 @@ internal sealed partial class WorldSpellCast
                         var start = InkPose.Project(priorTip);
                         var inward = -(Vector2)ray * Min(span, .86f);
                         brush.Paint(InkPatterns.Breaker, new(start, InkPose.Project(tip) - start, inward,
-                            age, tail, reach, brush.Seed + i), skin.Color, 1.1f);
+                            age, tail, reach, brush.Seed + i), colors, 1.1f);
                     }
                     else ground.Line(priorTip, tip, .51f * weight, ink.Face, .85f * edge);
                     brush.Line(priorTip, tip, .21f * weight, ink.Wisp, edge);
@@ -305,7 +311,18 @@ internal sealed partial class WorldSpellCast
                         brush.Line(trail, tip, .15f * fade, ink.Flash, edge);
                     }
                 }
-                if (motion == ActorActionId.PalmPush) trail = Vector3.Lerp(origin, tip, .16f + .72f * tail);
+                if (motion == ActorActionId.PalmPush)
+                {
+                    // 每缕余劲只照亮锋后的一小段。沿同一条实测射线向内折，不越过墙或挡面。
+                    float length = Min(span, (1.23f + .81f * noise) * fade);
+                    var bend = tip - ray * (.47f * length) + Vector3.forward * (.29f * length);
+                    var root = tip - ray * length;
+                    brush.Line(root, bend, .14f, ink.Ridge, edge * .79f);
+                    brush.Line(bend, tip, .093f, ink.Flash, edge);
+                    if (noise > .23f)
+                        brush.Line(bend, root + Vector3.forward * (.51f * length), .076f, ink.Wisp, fade);
+                    continue;
+                }
                 var mid = (tip + trail) * .5f + Vector3.forward * (.42f * noise * fade);
                 ground.Line(trail, mid, .24f, ink.Face, .75f * fade);
                 brush.Line(trail, mid, .07f, ink.Wisp, fade);

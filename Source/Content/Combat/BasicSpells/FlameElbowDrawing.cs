@@ -104,6 +104,18 @@ internal sealed class FlameElbowDrawing : IDisposable
             }
             if (face != Vector2.zero) DrawContact(stop, face, age - stopAt);
         }
+        if(age>=ReleaseAt && age-stopAt<.36f)
+        {
+            var start=Project(flame.A,flame.A.z);
+            var axis=ScreenAxis(direction);
+            float heat=1-Mathf.InverseLerp(.03f,.36f,age-stopAt);
+            for(int j=-2;j<=2;j++)
+            {
+                var toe=start+Vector2.Perpendicular(axis)*j*2.1f-axis*3f;
+                var tip=toe-axis*(6+1.62f*j)-Vector2.up*(8+4*Mathf.Sin(age*23+j));
+                Brushwork.Tendril(front,toe,tip,2.8f,3,age*12+j,Pigment.Flame,heat);
+            }
+        }
         ground.Publish();
         behind.Publish();
         front.Publish();
@@ -162,7 +174,7 @@ internal sealed class FlameElbowDrawing : IDisposable
             float startAt, float length)
         {
             if (length < .01f) return;
-            int slices = Mathf.Clamp(Mathf.CeilToInt(length / 6f), 1, 20);
+            int slices = Mathf.Clamp(Mathf.CeilToInt(length / 4f), 3, 20);
             var previous = Sample(start, nearStart, startAt);
             for (int index = 1; index <= slices; index++)
             {
@@ -204,7 +216,7 @@ internal sealed class FlameElbowDrawing : IDisposable
             float heat = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.20f, 1f, fall));
             float beat = Mathf.Sin(along * .32f + travelAge * 23f + (seed & 15) * .43f);
             float grain = Mathf.Sin(along * .67f - travelAge * 13f);
-            float rise = size * (5.8f + 1.75f * beat + .62f * grain) * heightKeep;
+            float rise = size * (4.6f + 2.38f * beat + 1.4f * grain) * heightKeep;
             float belly = width * .76f + size * (1.95f + .52f * beat) * heightKeep;
             float tip = size * (1.32f + .90f * grain) * heightKeep;
             // 挡面只裁真正停处附近的地上投影，避免把折回的来路一起切掉。

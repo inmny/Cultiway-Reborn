@@ -86,28 +86,6 @@ internal static partial class InkPatterns
         l.Line(at + new Vector2(-w * .63f, .21f), at + Vector2.up * .26f, .082f, ink.Core, a, rear);
     }
 
-    /// <summary>花瓣从两边向内合拢。行功时绽放，花心始终给身体留出空间。</summary>
-    internal static InkPattern Bloom(int count, float lift = 0) =>
-        (InkLines l, in InkPose p, in Pigment ink) =>
-        {
-            float s = Expand(p);
-            var root = p.At + Vector2.up * (lift - .08f) * s + p.X * .24f;
-            for (int i = 0; i < count; i++)
-            {
-                float lane = 2f * i / (count - 1) - 1;
-                float t = p.Time * 2.8f - lane * 2.2f;
-                float wave = Pulse(p.ActionAge, .16f * (1 - Abs(lane)), .42f, .93f);
-                wave = Max(wave, Max(p.Flow.Rise, p.Flow.Drive));
-                float close = p.Flow.Gather;
-                float open = .91f + .16f * Sin(t) + .35f * wave;
-                var tip = new Vector2(lane * 1.31f * (open - .42f * close) + .095f * Sin(t),
-                    1.17f - Abs(lane) * .79f + .23f * Cos(t) + (.41f - .56f * Abs(lane)) * wave + .5f * close) * s
-                    + p.Flow.Train * (.57f + .24f * lane) + p.Flow.Reach * .52f;
-                var bend = tip * .47f + new Vector2((.13f + .22f * Cos(t - .9f)) * lane, -.28f - .24f * wave) * s;
-                Leaf(l, root, bend, tip, (.24f + .067f * Sin(t)) * s, ink, .93f, true);
-            }
-        };
-
     /// <summary>弧形列阵中每柄兵刃各有起伏，锋线随呼吸一明一暗。</summary>
     internal static InkPattern Armory(int count, float lift = 0) =>
         (InkLines l, in InkPose p, in Pigment ink) =>

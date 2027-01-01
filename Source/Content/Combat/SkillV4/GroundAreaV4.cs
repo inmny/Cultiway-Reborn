@@ -154,6 +154,64 @@ internal static class GroundAreaV4
         }
 
         private readonly ConditionalWeakTable<SpellInstance, Occupants> occupants = new();
+        internal bool Independent => inherited == null;
+
+        /// <summary>只记上一拍仍在域中的人和已消耗的雷击次数。中间扫描表和地格引用不入档。</summary>
+        internal void Capture(SpellInstance part, SpellFlightArchive.Member row, Func<long, long> identity)
+        {
+            if (!occupants.TryGetValue(part, out var state)) return;
+            foreach (var entry in state.Previous)
+            {
+                var hit = state.Struck?.GetValueOrDefault(entry.Key) ?? default;
+                (row.Crossings ??= new()).Add(new()
+                {
+                    Target = identity(entry.Key), Foot = entry.Value, Beat = hit.Beat, Count = hit.Count
+                });
+            }
+            if (state.Struck == null) return;
+            foreach (var entry in state.Struck)
+                if (!state.Previous.ContainsKey(entry.Key))
+                    (row.Crossings ??= new()).Add(new()
+                    {
+                        Target = identity(entry.Key), Beat = entry.Value.Beat, Count = entry.Value.Count
+                    });
+        }
+
+        /// <summary>沿原阵位接回最近一次生效的覆盖。起手未落地时只恢复预警，不能提前供别的招式借用。</summary>
+        internal void Restore(WorldSpellCast world, SpellInstance part, SpellFlightArchive.Member row, Func<long, long> resolve)
+        {
+            if (!Independent || part.Recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still ||
+                part.Released && !part.Started || !part.Released && row.Crossings != null)
+                throw new InvalidOperationException("地面作用的阵位或落地记录无效");
+            if (!part.Started) return;
+            Prepare(world, part);
+            if (!part.Released) return;
+            if (!float.IsFinite(part.NextPulse) || part.NextPulse <= 0f || part.Recipe.PulseInterval <= 0f)
+                throw new InvalidOperationException("地面作用的下一拍无效");
+            float at = Mathf.Max(0f, part.NextPulse - part.Recipe.PulseInterval);
+            if (row.Crossings != null)
+            {
+                var state = occupants.GetOrCreateValue(part);
+                foreach (var item in row.Crossings)
+                {
+                    if (item.Target <= 0 || item.Count is < 0 or > GroundCadenceV4.Sweeps ||
+                        item.Count != 0 && (!Lightning || item.Beat < 0 || item.Beat > GroundCadenceV4.Beat(at)))
+                        throw new InvalidOperationException("入域记录无效");
+                    long id = resolve(item.Target);
+                    if (item.Foot is { } foot)
+                    {
+                        if (!float.IsFinite(foot.X) || !float.IsFinite(foot.Y) || !float.IsFinite(foot.Z))
+                            throw new InvalidOperationException("入域脚点无效");
+                        state.Previous.Add(id, foot);
+                    }
+                    if (item.Count != 0) (state.Struck ??= new()).Add(id, (item.Beat, item.Count));
+                }
+            }
+            var field = world.Ground(part.Step.Index);
+            RefreshCoverage(part, field, at);
+            world.Fields.Register(world, part, field, materials);
+        }
+
         internal bool Provides(string material) => Array.IndexOf(materials, material) >= 0;
         internal bool Friendly => friendly;
         internal bool Ring => ring;

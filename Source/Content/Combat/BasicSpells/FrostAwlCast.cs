@@ -62,7 +62,14 @@ internal static partial class FrostAwlCast
     /// <summary>同一个有厚度的轮廓用于作画及飞行接触。</summary>
     /// <param name="tip">锥尖的地面坐标和离地高度。</param>
     /// <param name="size">起手时的成形比例；完整冰锥取一。</param>
-    internal static AbilityPrism Crystal(Vector3 tip, Vector2 forward, float pitch, float shape, float size = 1f)
+    internal static AbilityPrism Crystal(Vector3 tip,Vector2 forward,float pitch,float shape,float size=1f) =>
+        new(Outline,Axes(tip,forward,pitch,shape,size));
+
+    /// <summary>保留实际晶棱姿态，画面无需每帧另造一个碰撞体。</summary>
+    internal static AbilityPrism.Frame Envelope(Vector3 tip,Vector2 forward,float pitch,float shape,float size) =>
+        new(Outline,Axes(tip,forward,pitch,shape,size));
+
+    private static Matrix4x4 Axes(Vector3 tip, Vector2 forward, float pitch, float shape, float size)
     {
         float growth = Mathf.Max(0f, shape - 1f);
         Vector2 side = new(-forward.y, forward.x);
@@ -71,6 +78,6 @@ internal static partial class FrostAwlCast
         frame.SetColumn(1, (Vector3)side * (.15f * size * (shape + growth * 1.80f)));
         frame.SetColumn(2, Vector3.forward * (size * (shape + growth * .55f)));
         frame.SetColumn(3, new Vector4(tip.x, tip.y, tip.z, 1f));
-        return new AbilityPrism(Outline, frame);
+        return frame;
     }
 }

@@ -23,12 +23,12 @@ internal static partial class InkPatterns
             - .91f * Pulse(p.ActionAge, lag + .41f, .32f, .58f);
     }
 
-    /// <summary>羽片与膜翅共用肩、腕和弯曲切面。翅眼附在翅面上，随开合收窄。</summary>
-    private static InkPattern FanWings(int count, float lift, float reach, bool eyes) =>
+    /// <summary>肩、腕和长翎依次展动。</summary>
+    private static InkPattern FanWings(int count, float lift, float reach) =>
         (InkLines l, in InkPose p, in Pigment ink) =>
         {
             float s = p.Scale;
-            float speed = eyes ? 5.3f : 3.15f;
+            const float speed = 3.15f;
             float shoulder = Stroke(p, speed, 0);
             float wrist = Stroke(p, speed, .086f);
             for (int side = -1; side <= 1; side += 2)
@@ -53,15 +53,8 @@ internal static partial class InkPatterns
                     var tip = bone.Point(span, height + bank * .89f + pull.y * .51f);
                     var start = Vector2.Lerp(root, joint, .57f * (1 - u));
                     var arc = Vector2.Lerp(hinge, tip, .34f) + Vector2.down * (.41f * u + .21f * wave) * s;
-                    float width = (eyes ? .46f : .18f) * s * fold;
+                    float width = .18f * s * fold;
                     Leaf(l, start, arc - start, tip - start, width, ink, 1, true, -side);
-                    if (eyes && i != 1)
-                    {
-                        var eye = .16f * start + .48f * arc + .36f * tip;
-                        l.Spot(eye, .68f * width, ink.Edge, 1, true);
-                        l.Spot(eye, .45f * width, ink.Fleck, 1, true);
-                        l.Spot(eye, .22f * width, ink.Core, 1, true, 1.6f);
-                    }
                 }
                 l.Line(root, hinge, .21f * s, ink.Base, 1, true);
                 l.Line(root, hinge, .102f * s, ink.Lit, 1, true);
@@ -103,21 +96,13 @@ internal static partial class InkPatterns
                 l.Line(cuff + rim, cuff - rim, .12f * s, ink.Core, 1, true);
                 if (armor)
                 {
-                    // 拳甲沿腕部朝向逐节叠起，留出指节间的暗槽。
+                    // 拳甲随腕部朝向逐节叠起。
                     var axis = (wrist - elbow).normalized;
-                    var across = Vector2.Perpendicular(axis);
-                    l.Line(wrist - rim, wrist + rim, .58f * s, ink.Edge, 1, true);
-                    for (int j = -1; j <= 1; j++)
-                    {
-                        var knuckle = wrist + across * (.22f * j * s);
-                        l.Line(knuckle - axis * .18f * s, knuckle + axis * .16f * s, .196f * s, ink.Mid, 1, true);
-                        l.Spot(knuckle + axis * .11f * s, .083f * s, ink.Core, 1, true);
-                    }
+                    l.Between(ArtTiles.Gauntlet, cuff, wrist + axis * (.37f * s), .84f * side * s, 1, rear:true);
                 }
                 else
                 {
-                    l.Spot(wrist, width * .52f * s, ink.Base, 1, true);
-                    l.Spot(wrist, width * .34f * s, ink.Core, 1, true);
+                    HandInk.Hold(l, ink, wrist, .67f * s, side, gather);
                     var pearl = wrist + Vector2.up * (.32f + .07f * sway) * s
                         - Vector2.right * (side * .26f * gather * s);
                     l.Spot(pearl, (.18f + .12f * gather) * s, ink.Lit, .61f, true);

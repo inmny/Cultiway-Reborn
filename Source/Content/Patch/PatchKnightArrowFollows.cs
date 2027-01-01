@@ -47,16 +47,23 @@ internal static class PatchKnightArrowFollows
         internal ArrowContacts Hits = new(flight);
         internal bool SweepsBodies => Hits.Sweeps;
         internal bool Touched;
+        internal WeaponAccent Paint;
+        internal int Stage;
+        internal Vector3 PaintedAt;
     }
 
     /// <summary>只给战技的实际箭矢登记装饰和结算回报。</summary>
     internal static void Track(Projectile projectile, Actor source, Vector2 forward, Action<SpellEvent, Vector2> confirm,
-        string[] decorations, KnightArrowFlight flight, bool strong, int stage, ConstructionWorldScope scope, float power)
+        string[] decorations, KnightArrowFlight flight, bool strong, int stage, ConstructionWorldScope scope, float power,
+        WeaponAccent paint)
     {
         var arrow = new Arrow(source, forward, confirm, flight, strong, scope, power);
         arrows.Add(projectile, arrow);
         Vector3 point = projectile.getCurrentPosition();
         point.z = projectile.getCurrentHeight();
+        arrow.Stage=stage;
+        arrow.Paint=paint;
+        arrow.PaintedAt=point;
         Note(arrow, "BowRelease", point, strength: stage + 1);
         visuals ??= (ArrowDecorations)PixelWorldCast.Start("knight.arrow_decorations",
             new PixelWorldCastInput(source, point, forward.x >= 0f, source.kingdom),
@@ -263,22 +270,25 @@ internal static class PatchKnightArrowFollows
         brush.Line(landing - (Vector3)direction * .16f, landing + (Vector3)direction * .16f, .035f, "#F0C77A", .85f);
     }
 
-    /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
-    internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector2 direction, KnightArrowFlight flight, bool strong,
-        bool nativeArrow = false)
+    /// <summary>速度方向用连续两次位置计算。弦上姿势只管离手以前，主图与洞天的弧线共用同一投影。</summary>
+    internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector3 previous, Vector2 direction,
+        KnightArrowFlight flight,bool strong,WeaponAccent paint,int stage,float time,SpellInkBatch ink,bool nativeArrow=false)
     {
-        Vector3 along = direction;
-        float span = flight == KnightArrowFlight.Pierce ? 1.95f : strong ? 1.22f : .64f;
-        float thickness = strong ? .09f : .045f;
-        // 主图的箭由原版投射物自带阴影，独立场地以相同的箭头、方向补画。
-        if (!nativeArrow) brush.Shade.ShadowEdge(at - along * Mathf.Min(.78f, span), at, .065f);
-        brush.Line(at - along * span, at - along * .05f, thickness * 1.70f, "#58442F", .82f);
-        brush.Line(at - along * (span * .83f), at - along * .055f, thickness, "#E5AB59", .99f);
-        brush.Line(at - along * (span * .62f), at, thickness * .44f, "#FFF5CA", 1f);
-        if (!strong) return;
-        Vector3 side = new(-direction.y, direction.x, 0f);
-        brush.Line(at - along * (.75f * span) + side * .14f, at - along * .17f, .026f, "#FFD48A", .89f);
-        brush.Line(at - along * (.56f * span) - side * .13f, at - along * .11f, .032f, "#F2CB88", .90f);
+        Vector3 delta=at-previous;
+        Vector3 along=delta.sqrMagnitude>.00001f ? delta.normalized : (Vector3)direction;
+        float span=flight==KnightArrowFlight.Pierce ? 1.95f : strong?1.22f:.64f;
+        // 主图实箭自带影子，局部场只补这一枚。
+        if(!nativeArrow)brush.Shade.ShadowEdge(at-along*Mathf.Min(.78f,span),at,.065f);
+        brush.Line(at-along*span,at-along*.05f,strong?.119f:.079f,"#58442F",.87f);
+        brush.Line(at-along*(.83f*span),at,strong?.079f:.051f,"#FFDD8C",1);
+        if(paint?.Flight==null)return;
+        Vector2 axis=InkPose.Project(along);
+        if(axis.sqrMagnitude<.0001f)axis=direction;
+        Vector2 cross=Vector2.Perpendicular(axis.normalized);
+        var pose=new InkPose(InkPose.Project(at),axis*span,cross,time,0,strong?1.17f:.89f,stage,
+            new Vector2(at.z,along.z),behind:along.y>0,actionAge:time,ground:at.y,working:1,
+            section:direction,contents:stage);
+        ink?.Add(brush,paint.Flight,pose,paint.Color,2.43f,true);
     }
 
     private sealed class ArrowDecorations : PixelWorldCast
@@ -348,7 +358,9 @@ internal static class PatchKnightArrowFollows
                 if (direction.sqrMagnitude < .0001f) direction = arrow.Forward;
                 else direction.Normalize();
                 if (arrow.Flight == KnightArrowFlight.Rain) DrawLanding(brush, projectile.getTargetVector(), direction);
-                DrawWake(brush, point, direction, arrow.Flight, arrow.Strong, nativeArrow: true);
+                DrawWake(brush,point,arrow.PaintedAt,direction,arrow.Flight,arrow.Strong,arrow.Paint,
+                    arrow.Stage,(float)(Map.getCurWorldTime()-started),Batch?.Ink,nativeArrow:true);
+                arrow.PaintedAt=point;
                 if (tags is not { Length: > 0 }) continue;
                 var frame = new SpellFrame(point, direction, Vector3.one,
                     (float)(Map.getCurWorldTime() - started), 1f, projectile.GetHashCode());

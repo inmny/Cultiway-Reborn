@@ -85,7 +85,7 @@ internal static class RollingStoneV4
         {
             if (brush is not WorldSpellBrush world) return;
             float distance = world.Cast.Motion<StoneMotion>(frame.Seed)?.Distance ?? Speed * frame.Age;
-            world.RollingRock(frame, distance, Measure(frame).Half.x, InkPatterns.Tumble);
+            world.RollingRock(frame, distance, Measure(frame).Half.x, RockGrain.Slate);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
@@ -102,7 +102,7 @@ internal static class RollingStoneV4
             float radius = Mathf.Min(Measure(frame).Half.x, distance);
             var pose = new InkPose(result.Point, direction, Vector2.up * (result.Point.z * WorldSpellBrush.HeightProjection),
                 0, 0, Mathf.Max(.24f, radius / Radius), world.Seed + frame.Seed);
-            world.After(InkPatterns.Rubble, pose, Pigment.Rock, DebrisTime, radius + 2f);
+            world.After(InkPatterns.Rubble, pose, RockGrain.Slate, DebrisTime, radius + 2f);
         }
     }
 

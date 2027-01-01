@@ -56,6 +56,9 @@ internal sealed class SpellV4Summary
                 {
                     if (stage?.Spell == null || !SpellV4Catalog.TryGet(stage.Spell, out var destination)) continue;
                     string when = LMTools.GetOrKey(Prefix + "on." + stage.On);
+                    if(stage.Use!=StageUse.Follow)
+                        when=LMTools.GetOrKey(Prefix+"use."+stage.Use)+
+                            (stage.Use is StageUse.Beat or StageUse.Post ? "" : "·"+when);
                     if (stage.Gather > 0) when += "·" + LMTools.GetOrKey(Prefix + "gather") + "≥" + stage.Gather;
                     if (stage.Condition != StageCondition.Always) when += "·" + LMTools.GetOrKey(Prefix + stage.Condition);
                     string name = LMTools.GetOrKey(destination.Label);

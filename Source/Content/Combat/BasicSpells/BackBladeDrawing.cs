@@ -97,6 +97,19 @@ internal sealed class BackBladeDrawing : IDisposable
         canvas.Poly("#8c6c53", alpha, heel, bend, ridge, top[3], bevel, Vector2.Lerp(heel, top[5], .72f));
         canvas.Poly("#bd9367", alpha * (.63f + .37f * shine), Vector2.Lerp(heel, top[5], .72f),
             bevel, top[3], top[4], top[5]);
+        for (int j = 1; j < 5; j++)
+        {
+            float u = j*.19f;
+            var root = Vector2.Lerp(heel, ridge, u);
+            var tip = Vector2.Lerp(top[5], bevel, u);
+            canvas.Bar(root, Vector2.Lerp(root,tip,.73f), .59f, "#493441", alpha);
+            canvas.Bar(root, Vector2.Lerp(root,tip,.49f), .26f, "#f1bc71", alpha*shine);
+        }
+        Brushwork.Hilt(canvas,heel,top[3],opening*5,alpha,Pigment.Steel);
+        // 沿背刃挂住一枚内弯倒钩，转到身后时才完全露出。
+        var hook=Vector2.Lerp(bevel,heel,.31f);
+        var across=Vector2.Perpendicular((bevel-heel).normalized);
+        Brushwork.Scute(canvas,bevel,hook+across*(opening*6f),2.43f,Pigment.Jade,alpha);
         if (shine > .06f)
             canvas.Poly("#f4dfb2", alpha * shine, Vector2.Lerp(top[5], bevel, .44f), bevel,
                 top[3], Vector2.Lerp(top[3], top[4], .33f), Vector2.Lerp(top[4], top[5], .46f));

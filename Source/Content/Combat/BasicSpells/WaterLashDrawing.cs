@@ -193,6 +193,11 @@ internal sealed class WaterLashDrawing : IDisposable
                 opacity * Mathf.Lerp(.27f, .12f, Mathf.Clamp01(begin.z)));
         }
 
+        // 保留鞭梢这一小段水沫，随水带方向掉头，收带时和最后一截一起退去。
+        int tip = count - 1;
+        ref readonly Sliver lip = ref slivers[tip];
+        var start = slivers[Mathf.Max(0,tip-3)].Begin;
+        air.Between(ArtTiles.Spume, start, lip.Begin + lip.Delta, lip.Radius * 2.34f, opacity);
         stripPoints.Clear();
         for (int index = 0; index < count; index++)
         {

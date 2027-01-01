@@ -58,7 +58,7 @@ internal static partial class Scholarship
     }
 
     internal static bool Student(ActorExtend person) =>
-        person.HasCultisys<Xian>() || person.HasCultisys<Magic>() || person.HasCultisys<Knight>();
+        person.HasCultisys<Xian>() || person.HasCultisys<Yao>() || person.HasCultisys<Magic>() || person.HasCultisys<Knight>();
 
     /// <summary>书和当面传授都按真实执行来源认定体系。只学方法，使用时仍检查持械和身体条件。</summary>
     internal static string PathOf(Chapter page)
@@ -73,7 +73,12 @@ internal static partial class Scholarship
         if (page.Skill.IsNull) return nameof(Xian);
         if (page.Skill.TryGetComponent(out SpecializedActiveAbility entry) &&
             entry.ProviderId == KnightTechniqueAbilityProvider.ProviderId) return nameof(Knight);
-        return SkillCastResourceResolver.UsesResource(page.Skill, SkillCastResources.Mana) ? nameof(Magic) : nameof(Xian);
+        // 妖力、斗气和灵力可以承载同一式。传承跟随卷中记录的供力者，不随写书人或读者的主修改变。
+        if (page.Skill.TryGetComponent(out SkillContainer skill) &&
+            skill.CastResourceRequirement?.ResourceAssetIds is { } supplies)
+            foreach (var resource in supplies)
+                if (Ways.Source(resource) is { } sourcePath) return sourcePath.id;
+        return nameof(Xian);
     }
 
     private static KnightTechniqueAsset Technique(Entity skill)
@@ -100,8 +105,15 @@ internal static partial class Scholarship
         int level = RankIn(owner, path);
         if (level < 0) return false;
         if (page.Kind is "Theory" or "Routine") return level >= 1;
-        if (path == nameof(Knight)) return page.Skill.IsNull ? level >= 1 :
-            Technique(page.Skill) is { } technique && level >= technique.MinimumKnightLevel;
+        if (!page.Skill.IsNull && !HeavenScrolls.Admitted(SpellId(page.Skill), level)) return false;
+        if (path == nameof(Knight))
+        {
+            if (page.Skill.IsNull) return level >= 1;
+            if (Technique(page.Skill) is { } technique) return level >= technique.MinimumKnightLevel;
+            // 兵器卷中的独立招式沿用习武时的持械与段位条件，不假借原生战技的流派。
+            return ArtRoot.For(SpellV4Catalog.RecipeFor(SpellId(page.Skill))) is { Martial: true } root &&
+                root.Knows(owner, PracticeLine.None);
+        }
         if (path != nameof(Magic)) return true;
         return MagicAutonomyRules.IsAutonomousStudyCandidate(page.Skill) &&
             MagicSpellProfile.ResolveReadOnly(page.Skill) is { } profile &&
@@ -115,7 +127,7 @@ internal static partial class Scholarship
             SkillOwnershipService.Learn(owner, page.Skill, clone: true) != SkillOwnershipResult.Added) return false;
         string path = PathOf(page);
         if (path == nameof(Magic)) MagicKnowledgeService.Synchronize(owner);
-        if (path == nameof(Knight)) KnightStyleMasteryService.Master(owner, Technique(page.Skill).Style);
+        if (path == nameof(Knight) && Technique(page.Skill) is { } move) KnightStyleMasteryService.Master(owner, move.Style);
         return true;
     }
 

@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -42,7 +43,7 @@ internal static class BranchSnapV4
             CanBorrow(cast.Caster, tree, cast.Order.WorldScope) && cast.Allows(Point);
     }
 
-    private sealed class BranchShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class BranchShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IInkBody, ISpellShadowArt
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {
@@ -140,45 +141,32 @@ internal static class BranchSnapV4
             float time = Windup + frame.Progress * Swing;
             trees.GetValue(world.Cast, static _ => new()).TryGetValue(frame.Seed, out var tree);
             BranchPose pose = tree?.StopPose ?? ShapeAt(frame.Position, frame.Forward, frame.ContactSize, time);
-            Vector3 point = result.Point;
-            bool struck = result.Kind == SpellEventKind.Actor;
-            float scale = frame.Size.z;
-            float tail = scale > 1f ? GrandRecover : Recover;
-            BranchArt art = Art(world, frame.Seed);
-            world.KeepArt(frame.Seed, tail, age => art.Draw(pose, time, age, scale, struck, point));
+            var frozen=Freeze(world,frame,pose,time,result.Kind==SpellEventKind.Actor?1:-1,result.Point);
+            world.After(Brushwork.ForkedLimb,frozen,Pigment.WildBough,
+                frame.DetailScale>1f?GrandRecover:Recover,PoseSpan(frozen),world.FeedbackAge);
         }
 
-        private static void DrawAt(in SpellFrame frame, ISpellBrush brush, float time)
+        private static float PoseSpan(in InkPose pose)=>pose.Section.magnitude+pose.Scale*1.63f+1.21f;
+
+        /// <summary>枝根、节、肘、梢直接取本次接触折线。折断的余势沿用停下来的姿态。</summary>
+        private static InkPose Freeze(WorldSpellBrush world,in SpellFrame frame,in BranchPose pose,float time,
+            int state=0,Vector3 contact=default)
         {
-            if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Draw(ShapeAt(frame.Position, frame.Forward, frame.ContactSize, time),
-                    time, -1f, frame.Size.z, false, default);
+            var limb=world.Spine(frame.Seed);
+            limb.Begin();
+            for(int j=0;j<4;j++)limb.Push(pose.Point(j));
+            var at=InkPose.Project(pose.Root);
+            return new(at,frame.Forward,frame.Side,time,frame.Progress,Mathf.Clamp(Mathf.Sqrt(frame.DetailScale),.8f,3),
+                world.Seed+frame.Seed,new(frame.ContactSize.x,frame.DetailScale),actionAge:time-Windup,ground:pose.Root.y,
+                working:time<Windup?Mathf.SmoothStep(0,1,time/Windup):1,section:InkPose.Project(pose.Tip)-at,
+                path:limb,contents:state,tension:frame.Tension,stroke:InkPose.Project(contact)-at);
         }
 
-        private static BranchArt Art(WorldSpellBrush world, int part) =>
-            world.UseArt(part, root => new BranchArt(root));
-    }
-
-    private sealed class BranchArt(Transform root) : IDisposable
-    {
-        private BranchSnapDrawing drawing;
-        private BranchSnapGrandDrawing grand;
-
-        internal void Draw(in BranchPose pose, float time, float age, float scale, bool struck, Vector3 point)
+        private static void DrawAt(in SpellFrame frame,ISpellBrush brush,float time)
         {
-            drawing ??= new BranchSnapDrawing(root, pose.Root);
-            drawing.Place(pose.Root);
-            drawing.Draw(pose, time, age, struck, point);
-            if (scale <= 1f) return;
-            grand ??= new BranchSnapGrandDrawing(root, pose.Root);
-            grand.Place(pose.Root);
-            grand.Draw(pose, time, age * (Recover / GrandRecover), scale, struck, point);
-        }
-
-        public void Dispose()
-        {
-            drawing?.Dispose();
-            grand?.Dispose();
+            if(brush is not WorldSpellBrush world)return;
+            var pose=Freeze(world,frame,ShapeAt(frame.Position,frame.Forward,frame.ContactSize,time),time);
+            world.Paint(Brushwork.ForkedLimb,pose,Pigment.WildBough,PoseSpan(pose));
         }
     }
 }

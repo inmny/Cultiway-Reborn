@@ -16,6 +16,39 @@ internal static partial class KnightWeaponTechniques
         float range, width = 0f;
         switch (name)
         {
+            case "ShieldButt":
+                motion=ShieldMotion("ShieldDrive","face",.133f,.16f,.312f,.52f,.83f,
+                    Key(0,.17f,.18f,.57f,0,85),Key(.126f,.08f,.04f,.44f,13,81),
+                    Key(.245f,.62f,.01f,.61f,-9,91),Key(.316f,.49f,.06f,.63f,4,95),
+                    Key(.417f,.29f,.11f,.54f,11,89),Key(.52f,.17f,.18f,.57f,0,85));
+                ShieldStep(motion.Body,.07f,.27f,.61f,0);
+                ForceSword(motion.Body.Impact,1.41f,0,.13f,.28f);
+                range=2.1f;use=KnightManeuver.Bash;
+                break;
+            case "ShieldLean":
+                motion=ShieldMotion("ShieldSweep","rim",.117f,.155f,.43f,.63f,.58f,
+                    Key(0,.18f,.2f,.56f,0,85),Key(.108f,.14f,.32f,.49f,13,37),
+                    Key(.236f,.37f,.29f,.46f,-2,65),Key(.31f,.44f,.05f,.47f,8,93),
+                    Key(.428f,.33f,-.27f,.39f,18,148),Key(.55f,.18f,-.04f,.56f,8,112),
+                    Key(.63f,.18f,.2f,.56f,0,85));
+                ShieldStep(motion.Body,.065f,.395f,.23f,.97f);
+                SetShieldGuard(motion.Body,49f,62f,.055f);
+                motion.Body.Stages=[
+                    new BodyActionStage { Id="lean",From=.155f,Until=.224f,Impact=new ConstructionImpact { DamageScale=0 } },
+                    new BodyActionStage { Id="shove",From=.236f,Until=.43f,Attack=true }
+                ];
+                ForceSword(motion.Body.Impact,.34f,-1.49f,.06f,.28f);
+                range=2.34f;use=KnightManeuver.Sweep;width=.91f;
+                break;
+            case "ShieldCast":
+                motion=ShieldMotion("ShieldSweep","rim",.257f,.29f,.38f,.617f,0f,
+                    Key(0,.17f,.18f,.57f,0,85),Key(.16f,.04f,.37f,.67f,43,25),
+                    Key(.257f,.52f,.05f,.62f,11,89),Key(.36f,.27f,-.28f,.53f,7,151),
+                    Key(.52f,.09f,.04f,.44f,18,112),Key(.617f,.17f,.18f,.57f,0,85));
+                ShieldStep(motion.Body,.11f,.34f,.41f,.09f);
+                Toss(motion,.257f,4.41f,11f,-682f,.84f,1.29f);
+                range=4.96f;use=KnightManeuver.Shot;
+                break;
             case "ShieldBrace":
                 motion = ShieldMotion("ShieldBrace", "face", .13f, .17f, .65f, .88f, 0f,
                     Key(0f, .17f, .18f, .58f, 0f, 85f), Key(.10f, .19f, .09f, .36f, 16f, 85f),
@@ -118,11 +151,13 @@ internal static partial class KnightWeaponTechniques
                     Key(0f, .17f, .18f, .55f, 0f, 85f), Key(.125f, .13f, .08f, .47f, -18f, 87f),
                     Key(.24f, .13f, .06f, .86f, -42f, 79f), Key(.38f, .19f, .03f, .96f, -52f, 80f),
                     Key(.53f, .32f, .04f, .68f, 12f, 85f), Key(.63f, .41f, .028f, .25f, 59f, 86f),
-                    Key(.68f, .39f, .018f, .08f, 80f, 89f), Key(.71f, .35f, .045f, .17f, 74f, 88f),
+                    Key(.68f, .39f, .018f, .021f, 80f, 89f), Key(.71f, .35f, .045f, .068f, 74f, 88f),
                     Key(.88f, .29f, .073f, .39f, 30f, 75f), Key(1.01f, .17f, .18f, .55f, 0f, 85f));
                 motion.Body.WeaponGround = motion.Body.WeaponObstacle = true;
                 motion.Body.Responses = [ShieldRecovery(BodyActionResult.Blocked, .10f)];
-                ShieldStep(motion.Body, .146f, .656f, .89f, 0f);
+                // 盾沿抢在脚前落地，留出伸臂的距离。在空中擦到人时仍有下压的余势。
+                motion.Body.ImpactRecoil = .019f;
+                ShieldStep(motion.Body, .146f, .656f, .76f, 0f);
                 motion.Body.Construction.FootworkTargetDistance = 5.65f;
                 motion.Body.Construction.RiseInWorldUnits = true;
                 motion.Body.Keys[2].Support.Rise = .84f;

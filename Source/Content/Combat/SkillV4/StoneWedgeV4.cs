@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -74,7 +75,7 @@ internal static class StoneWedgeV4
         internal bool Grounded;
     }
 
-    private sealed class WedgeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class WedgeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt, IInkBody, ISpellShadowArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             sites.GetValue(cast, static _ => new())[part.Step.Index] = new WedgeSite(new Site(null, null,
@@ -154,43 +155,30 @@ internal static class StoneWedgeV4
             Vector2 root = result.Kind is SpellEventKind.Damage or SpellEventKind.ObjectContact
                 ? held.Site.Root : DrawingRoot(held, frame);
             float duration = hit ? frame.Size.z > 1f ? GrandHitRecovery : HitRecovery : EmptyRecovery;
-            StoneWedgeDrawing drawing = Art(world, frame.Seed).Use(frame.Size.z);
-            world.KeepArt(frame.Seed, duration, age =>
-                drawing.Draw(root, held.Site.Forward, held.Site.Contact, HitAt + age, 1f, age, hit));
+            if(result.Kind==SpellEventKind.ObjectContact)return;
+            var block=Weight(world,held.Site,frame,root,1,hit?1:-1);
+            world.After(Brushwork.WallChisel,block,Pigment.Rock,duration,block.Scale*2.6f+1,world.FeedbackAge);
         }
 
-        private static void PaintLive(in SpellFrame frame, ISpellBrush brush, float time, float raised)
+        private static InkPose Weight(WorldSpellBrush world,in Site site,in SpellFrame frame,Vector2 root,float raised,int end)
         {
-            if (brush is not WorldSpellBrush world) return;
-            WedgeSite held = Bound(world.Cast, frame.Seed);
-            Art(world, frame.Seed).Use(frame.Size.z).Draw(DrawingRoot(held, frame),
-                held.Site.Forward, held.Site.Contact, time, raised, -1f, false);
+            float r=Mathf.Clamp(Mathf.Sqrt(frame.DetailScale),.81f,3.38f);
+            return new(root,site.Forward,Vector2.Perpendicular(site.Forward),frame.Age,raised,r,world.Seed+frame.Seed,
+                new(raised,HalfWidth*frame.ContactSize.x),ground:root.y,working:1,section:site.Contact-root,
+                contents:end,tension:frame.Tension);
+        }
+
+        private static void PaintLive(in SpellFrame frame,ISpellBrush brush,float time,float raised)
+        {
+            if(brush is not WorldSpellBrush world)return;
+            WedgeSite held=Bound(world.Cast,frame.Seed);
+            var block=Weight(world,held.Site,frame,DrawingRoot(held,frame),raised,0);
+            world.Paint(Brushwork.WallChisel,block,Pigment.Rock,block.Scale*2.6f+1);
         }
 
         private static Vector2 DrawingRoot(WedgeSite site, in SpellFrame frame) => site.Grounded ? site.Site.Root :
             (Vector2)frame.Position - site.Site.Forward * Setback * frame.Progress +
             Vector2.up * Mathf.Max(0f, frame.Position.z - ContactHeight);
 
-        private static WedgeArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new WedgeArt(root, unchecked((int)world.Cast.Id - index)));
-    }
-
-    private sealed class WedgeArt(Transform root, int seed) : IDisposable
-    {
-        private float size;
-        private StoneWedgeDrawing drawing;
-
-        internal StoneWedgeDrawing Use(float height)
-        {
-            if (drawing == null || Mathf.Abs(size - height) > .025f)
-            {
-                drawing?.Dispose();
-                size = height;
-                drawing = new StoneWedgeDrawing(root, seed, new SpellAppearance(size, 0f));
-            }
-            return drawing;
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

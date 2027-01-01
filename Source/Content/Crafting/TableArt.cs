@@ -68,12 +68,14 @@ internal sealed class TableRecipe(string supply, Func<ItemShapeAsset> alternativ
 /// <summary>随身行灶与封坛。先选批，等足工时，再核验主料、辅料与支付。每次实收只扣一份。</summary>
 internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue) : ArtPractice
 {
+    private TableRecipe Recipe => recipe;
     internal override ActorTrait Consent => ActorTraits.SharedTable;
     private static double Today(Actor actor) => WorldCalendar.DayAt(ModClass.I.SubWorldManager.TimeOf(actor));
 
     /// <summary>穿门只平移日历基准。读档本身不发生平移。</summary>
     internal static void Shift(ActorExtend owner, double delta)
     {
+        if(ArtCourse.Read(owner,CultivateMethods.VintageWay.id) is {TipsyUntil:>0} cup)cup.TipsyUntil+=delta;
         foreach (var item in owner.GetItems())
         {
             if (!item.HasComponent<Serving>()) continue;
@@ -231,7 +233,8 @@ internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue)
 
     /// <summary>旧食先清理，封坛先看年份。领取时以实际恢复值记账，开封和冷却随实物走。</summary>
     private bool Serve(ActorExtend owner, ArtStudy page, Entity item, bool early, bool commit,
-        Building venue = null, long previous = 0)
+        Building venue = null, long previous = 0,System.Collections.Generic.HashSet<long> served=null,
+        Action<UnityEngine.Vector2,UnityEngine.Vector2?> delivered=null)
     {
         if (!Free(item)) return false;
         var dish = item.GetComponent<Serving>();
@@ -248,10 +251,10 @@ internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue)
         }
         if (previous == 0 && today < dish.Next || !early && !dish.Open && today - dish.Made < recipe.Maturity) return false;
         ActorExtend guest = early && Need(owner) > 0 ? owner : WayInsight.Near(owner,
-            p => p.Base.hasTrait(Consent.id) && Need(p) > 0 && (venue == null ||
+            p => (served==null || !served.Contains(p.Base.id)) && p.Base.hasTrait(Consent.id) && Need(p) > 0 && (venue == null ||
                 p.Base.id != previous && p != owner && p.Base.money > 0 && owner.Base.money < 99999 &&
                 !p.Base.isInsideSomething() && p.Base.current_tile?.zone?.city == owner.Base.city), Need);
-        if (venue == null && guest == null && Need(owner) > 0) guest = owner;
+        if (venue == null && guest == null && (served==null||!served.Contains(owner.Base.id)) && Need(owner) > 0) guest = owner;
         if (guest == null) return false;
         if (!commit) return true;
         var person = guest.Base;
@@ -279,20 +282,11 @@ internal sealed partial class TableArt(TableRecipe recipe, PracticeArt.Hand cue)
                 if (previous != 0) page.Feasts++;
                 ResultArt.Show(PracticeArt.Receipt,owner.Base,person);
             }
-            if (!dish.Open) { dish.Open = true; dish.Opened = today; }
-            dish.Next = today + 2;
-            dish.LastGuest = person.id;
-            dish.Left--;
-            page.Reviewed++;
-            if (guest != owner) page.Effective++;
             page.Benefit += healed; page.Aftercare += fed; page.Last = gain;
-            page.Subject = person.getName();
-            page.Next = page.Days + 2;
-            HistoryFacts.Item(person, item, "Consume");
-            if (guest != owner) ActorChronicle.Add(person, "ReceiveTable", item.Name.value, person: owner.Base);
-            if (dish.Left == 0) item.DeleteEntity();
-            else item.GetComponent<Serving>() = dish;
-            ResultArt.Show(cue.Use, person, owner.Base);
+            Divide(owner,guest,item,ref dish,page,today);
+            served?.Add(person.id);
+            if(delivered==null)ResultArt.Show(cue.Use,person,owner.Base);
+            else delivered(person.current_position,null);
             return true;
         }
         finally { if (!item.IsNull) item.RemoveTag<TagOccupied>(); }

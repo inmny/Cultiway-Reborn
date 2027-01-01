@@ -155,7 +155,7 @@ internal static class BlackHoleV4
     }
 
     /// <summary>提供真实作用轮廓，并把世界结果交给本招的画法。</summary>
-    private sealed class VortexShape : SpellShape, IWorldSpellPlacement, ISceneContacts
+    private sealed class VortexShape : SpellShape, IScenePlacement, ISceneContacts
     {
         /// <summary>外圈就是最大牵引范围。</summary>
         /// <param name="frame">本份黑洞此时的位置和大小。</param>

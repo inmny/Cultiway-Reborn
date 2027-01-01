@@ -8,7 +8,10 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>同一实伤按原有控制框架实际给出的位移分支。</summary>
-internal enum StageCondition { Always, Lifted, Grounded, Pushed, GuardHeld, GuardBroken }
+internal enum StageCondition { Always, Lifted, Grounded, Pushed, GuardHeld, GuardBroken, Displaced, Wound }
+
+/// <summary>普通接续、按拍派出、从阵脚派出、另起本源、取用另一门的一种本领。</summary>
+internal enum StageUse { Follow, Beat, Post, Relay, Borrow }
 
 /// <summary>从一次真实事件引出的后续术，引用成品就能继续深入。</summary>
 internal sealed class SpellStage
@@ -19,6 +22,9 @@ internal sealed class SpellStage
     public SpellEventKind On;
     /// <summary>真实命中或格挡满足的附加条件。</summary>
     public StageCondition Condition;
+    /// <summary>另行出力时，原术照常施展。另一门从自己已经掌握的本领和实物支取。</summary>
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public StageUse Use;
 
     /// <summary>判定受力使用战技接招相同的有效量。</summary>
     internal bool Matches(SpellEvent result)
@@ -31,6 +37,11 @@ internal sealed class SpellStage
             StageCondition.Pushed => ((Vector2)result.AppliedVelocity).sqrMagnitude > .01f,
             StageCondition.GuardHeld => result.GuardHeld == true,
             StageCondition.GuardBroken => result.GuardHeld == false,
+            // 投送抵达、显形、悬空升举也会报告抵达。追步只认一次真实平移的收脚位置。
+            StageCondition.Wound => result.Subject == SpellSubject.Actor && result.Target != 0 && result.RecipientFoot.HasValue,
+            StageCondition.Displaced => result.Subject == SpellSubject.Actor && result.Target != 0 &&
+                result.Amount > 0 && result.From is { } start && result.RecipientFoot is { } end &&
+                (end - (Vector2)start).sqrMagnitude > .0001f,
             _ => true
         };
     }
@@ -61,7 +72,10 @@ internal static partial class SpellV4Catalog
             if (stage.Limit is < 1 or > 32 || stage.Repeat is < 1 or > 12 || stage.Delay is < 0 or > 5000 ||
                 stage.Interval is < 0 or > 3000 || stage.Repeat > 1 && stage.Interval < 80 ||
                 stage.Delay + (stage.Repeat - 1) * stage.Interval > 8000 || (available & stage.On) == 0 ||
-                (uint)stage.Condition > (uint)StageCondition.GuardBroken ||
+                (uint)stage.Condition > (uint)StageCondition.Wound ||
+                stage.Condition == StageCondition.Wound && stage.On != SpellEventKind.Damage ||
+                stage.Condition == StageCondition.Displaced &&
+                    stage.On is not (SpellEventKind.Arrived or SpellEventKind.Pulled) ||
                 stage.Condition is StageCondition.Lifted or StageCondition.Grounded or StageCondition.Pushed &&
                     (!design.IsKnight || stage.On != SpellEventKind.Damage) ||
                 stage.Condition is StageCondition.GuardHeld or StageCondition.GuardBroken && stage.On != SpellEventKind.Blocked ||
@@ -69,9 +83,58 @@ internal static partial class SpellV4Catalog
                 !seen.Add((stage.Spell, stage.On, stage.Delay, stage.Condition, stage.Member)) || !TryGet(stage.Spell, out var next))
                 throw new InvalidDataException("无法按指定节拍或事件发动下一阶段");
             var child = RecipeFor(stage.Spell);
-            CheckResource(recipe, child);
+            bool joint=stage.Use!=StageUse.Follow;
+            if (!joint) CheckResource(recipe,child);
+            else
+            {
+                if (design.IsKnight || design.Companions!=null || stage.Gather!=0 || stage.Member!=-1 ||
+                    !IsBasis(stage.Spell) || stage.Spell==design.Basis || ArtRoot.For(child)?.Voluntary==true ||
+                    (uint)stage.Use>(uint)StageUse.Borrow)
+                    throw new InvalidDataException("合参须取本人所学的另一门原术");
+                recipe.Joint=true;
+                if (stage.Use==StageUse.Borrow)
+                {
+                    if (stage.Delay!=0 || stage.Interval!=0 || stage.Repeat!=1 || stage.Limit!=1 || child.Source!=null ||
+                        stage.Condition!=StageCondition.Always)
+                        throw new InvalidDataException("借法只在第一次实际交割时结算");
+                    var borrow=ImmortalArts.Borrow(stage,recipe,child,next.Cost);
+                    recipe.ContactEvents=[borrow,..recipe.ContactEvents];
+                    cost+=next.Cost;
+                    continue;
+                }
+            }
             SpellV4Follow link;
-            if (stage.Gather != 0)
+            if (stage.Condition is StageCondition.Wound or StageCondition.Displaced)
+            {
+                if (joint || stage.Gather != 0 || child.Source != null || !SupportsGroundFollow(next, child))
+                    throw new InvalidDataException("随脚落势需要一处实脚和能在该处独立施展的后招");
+                link = new SpellV4Follow { Spell = stage.Spell, On = stage.On, Origin = FollowPoint.Recipient,
+                    Aim = FollowPoint.Recipient, Direction = FollowDirection.PreviousForward };
+            }
+            else if (stage.Use is StageUse.Beat or StageUse.Post)
+            {
+                bool post=stage.Use==StageUse.Post;
+                if (stage.On!=SpellEventKind.Pulse || recipe.PulseInterval<=0 ||
+                    (post ? recipe.Shape is not PlacedArt { Linked:true } : recipe.Shape is not BeatShape) ||
+                    !AllowsSlots(next) ||
+                    child.Shape is IWorldSpellBody or IWorldSpellResolvedAim || child.SingleActivation ||
+                    child.Source!=null || child.DirectStrike)
+                    throw new InvalidDataException("逐拍发令需要能离手的法体与明确的发令时点");
+                link=new SpellV4Follow { Spell=stage.Spell,On=stage.On,
+                    Origin=post ? FollowPoint.Post : FollowPoint.Caster,
+                    Aim=post ? FollowPoint.Target : FollowPoint.ParentAim,
+                    Target=post ? FollowTarget.NearestEnemy : FollowTarget.None,
+                    Direction=FollowDirection.ToAim, Distance=next.Range };
+            }
+            else if (stage.Use==StageUse.Relay && stage.On==SpellEventKind.Damage &&
+                child.Shape is IWorldSpellDirectionalFollow && AllowsSlots(next))
+            {
+                // 借本人的另一门功法再出一手，依托仍在本人身边。出手前复验原受击者是否还在射程内。
+                link=new SpellV4Follow { Spell=stage.Spell, On=stage.On, Origin=FollowPoint.Caster,
+                    Aim=FollowPoint.Target, Target=FollowTarget.ResultObject, Direction=FollowDirection.ToAim,
+                    CheckAim=true, Distance=next.Range };
+            }
+            else if (stage.Gather != 0)
             {
                 if (stage.Gather < 2 || stage.Gather > recipe.Count || stage.Limit != 1 || stage.Repeat != 1 ||
                     stage.On is not (SpellEventKind.Damage or SpellEventKind.Ground or SpellEventKind.Arrived) ||
@@ -98,10 +161,13 @@ internal static partial class SpellV4Catalog
             if (link == null || OwnsMotion(next, child) &&
                 (stage.Repeat > 1 || stage.Limit > 1 || design.Stages.Length > 1 || design.Follow != null))
                 throw new InvalidDataException("当前作用无法交接给这一阶段");
-            var rule = new EffectRule(stage.On, Run, cooldown: stage.On == SpellEventKind.Travelled ? .16f : 0f,
+            var when=stage.Use==StageUse.Beat ? stage.On|SpellEventKind.Released : stage.On;
+            var rule = new EffectRule(when, Run, cooldown: stage.On == SpellEventKind.Travelled ? .16f : 0f,
                 matches: stage.Matches,
                 decorations: SpellV4Decorations.ForFollow(child))
-                { AtGround = link.Aim == FollowPoint.Ground, StageLimit = stage.Gather == 0 ? stage.Limit : 0, StageBatches = stage.Repeat, Continuation = child,
+                { OnDue=stage.Gather==0 ? Start : null,
+                    AtStep=stage.Use==StageUse.Beat ? ((BeatShape)recipe.Shape).Accents : null,
+                    AtGround = link.Aim is FollowPoint.Ground or FollowPoint.Recipient, StageLimit = stage.Gather == 0 ? stage.Limit : 0, StageBatches = stage.Repeat, Continuation = child,
                     UsesFormationGround = stage.Gather > 0, GatherMinimum = stage.Gather };
             added.Add(rule);
             recipe.HasEffectPayment |= child.HasEffectPayment;
@@ -130,7 +196,9 @@ internal static partial class SpellV4Catalog
                     payload.UpfrontCost *= scale;
                     payload.EffectCost *= scale;
                 }
-                link.TryCast(context, payload, next, null, payOnSchedule: true);
+                string resource=null;
+                if (joint && !((WorldSpellCast)context.World).Partner(context,stage.Spell,child,out resource)) return;
+                link.TryCast(context, payload, next, null, payOnSchedule: true,resource:resource);
             }
         }
         var compiled = RecipeComposer.ComposeGroup(recipe, available, new SpellAffix { AddEffects = added });

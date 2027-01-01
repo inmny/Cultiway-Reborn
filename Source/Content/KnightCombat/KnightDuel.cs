@@ -169,8 +169,8 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         if (testStrike) enemy.Move(start + direction * Mathf.Min(distance, 1.36f));
         else if (performer == null && !self && technique?.ActiveUse.Flight == null && !testFlight) enemy.Move(FindOpponent(scene));
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
-        stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
-        stroke.OpenLocal(root, start, scene);
+        stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion,KnightWeaponStroke.Tier(caster.Person),technique?.Accent);
+        stroke.OpenLocal(root, start, scene, caster.Person);
         float width = Mathf.Max(9f, distance + 6f, body.Construction.FootworkTravel + 5f);
         width = Mathf.Max(width, (enemy.Foot - (start + aim) * .5f).magnitude * 2f + 5f);
         Vector2 span = new(width, width / 1.2f);
@@ -524,13 +524,13 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         if (time >= Preparation && incoming != default)
         {
             var next = Vector3.MoveTowards(incoming, caster.Foot + Vector3.forward * .55f, (time - lastTime) * 14f);
-            PatchKnightArrowFollows.DrawWake(bow, next, Vector2.left, default, false);
+            PatchKnightArrowFollows.DrawWake(bow,next,incoming,Vector2.left,default,false,null,0,time,scene.Casts.Ink);
             SceneFlight.Sweep(scene, enemy, incoming, next, .09f, 8f, 0, (victim, point) =>
             {
                 incoming = default;
                 if (victim != null) WorldSpellCast.Strike(scene, enemy, victim, 8f, ElementComposition.Static.Iron, point);
             });
-            incoming = next;
+            if(incoming!=default)incoming=next;
         }
         bow.Publish();
     }

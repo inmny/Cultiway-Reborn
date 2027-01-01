@@ -1,10 +1,10 @@
-using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.RouseStanceCast;
@@ -44,12 +44,10 @@ internal static partial class RecipientSpellV4
         context.EmitStatus(removed);
     }
 
-    private sealed class RouseShape() : RecipientShape<RouseArt>(0f, FlyRouse, true, chooseAtSlot: true)
+    private sealed class RouseShape() : PressedShape(Brushwork.StraightenSpine,Pigment.Bronze,SpellEventKind.StatusCleared,
+            FoldTime,.64f,RouseStanceCast.EmptyTime,0f, FlyRouse, true, chooseAtSlot: true)
     {
-        protected override float Tail => FoldTime;
-        protected override float Fade => RouseStanceCast.EmptyTime;
         protected override float Radius => .13f;
-        protected override SpellEventKind Success => SpellEventKind.StatusCleared;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, actor, target) && FindStun(actor) != null;
         protected override AbilityCapsule Boundary(Actor actor)
@@ -81,18 +79,6 @@ internal static partial class RecipientSpellV4
             }
             return base.CollectContacts(world, part, next, contacts);
         }
-
-        protected override RouseArt Create(Transform root, int seed) => new(root);
-        protected override void FitArt(RouseArt art, Actor receiver, SpellInstance part)
-        {
-            art.Receiver = receiver;
-            art.Identity = receiver.data;
-        }
-        protected override void Flight(RouseArt art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade) => art.Draw(frame, gather * RouseStanceCast.GatherTime + (gather < 1f ? 0f : frame.Age), travel,
-                fade > 0f ? fade * Fade : -1f, false);
-        protected override void Settle(RouseArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame, RouseStanceCast.GatherTime + RouseStanceCast.TravelTime + age, 1f, age, true);
     }
 
     private sealed class HeldStun(Actor receiver, Status status)
@@ -103,30 +89,5 @@ internal static partial class RecipientSpellV4
         internal Status Status { get; } = status;
         internal bool StillHere => Receiver.data == identity && Receiver.isAlive() &&
             FindStun(Receiver) == Status && Status.id == id;
-    }
-
-    private sealed class RouseArt(Transform root) : IDisposable
-    {
-        internal Actor Receiver;
-        internal ActorData Identity;
-        private float size;
-        private RouseStanceDrawing drawing;
-
-        internal void Draw(in SpellFrame frame, float time, float travel, float age, bool roused)
-        {
-            if (drawing == null || Mathf.Abs(size - frame.Size.z) > .025f)
-            {
-                drawing?.Dispose();
-                size = frame.Size.z;
-                drawing = new RouseStanceDrawing(root, new SpellAppearance(size, 0f));
-            }
-            bool present = Identity != null && Receiver?.data == Identity && Receiver.isAlive();
-            float side = EarSide(frame.Forward);
-            float body = present ? SpatialActorPose.Height(Receiver) : 1f;
-            Vector3 shoulder = present ? BodyPoint(Receiver, .67f, side, body) : frame.Position;
-            drawing.Draw(frame.Position, shoulder, frame.Forward, side, body, time, travel, age, roused);
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

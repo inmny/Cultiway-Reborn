@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
@@ -8,6 +10,54 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
 internal sealed partial class SpellFieldIndex
 {
+    /// <summary>借势所需的场地、身份和任务边界。选招时还没有正式施法，不能为探路先建法体。</summary>
+    internal readonly struct Search
+    {
+        internal readonly SubWorldCombat Local;
+        internal readonly SubWorldCombat.Fighter LocalCaster;
+        internal readonly Actor Caster;
+        internal readonly Kingdom Side;
+        internal readonly long AuthorId;
+        internal readonly WorldSpellCast Cast;
+        private readonly ConstructionWorldScope scope;
+        private readonly string ability, follow;
+
+        internal Search(WorldSpellCast cast, string permission) : this()
+        {
+            Cast = cast;
+            Caster = cast.Caster;
+            Local = cast.Local;
+            LocalCaster = cast.LocalCaster;
+            Side = cast.Side;
+            AuthorId = cast.AuthorId;
+            ability = permission;
+            scope = cast.Order.WorldScope;
+        }
+
+        internal Search(Actor actor, Kingdom side, ConstructionWorldScope bounds, string sourceId, string followId) : this()
+        {
+            Caster = actor;
+            AuthorId = actor.id;
+            Side = side ?? actor.kingdom;
+            scope = bounds;
+            ability = sourceId;
+            follow = followId;
+        }
+
+        internal Search(SubWorldCombat room, SubWorldCombat.Fighter actor) : this()
+        {
+            Local = room;
+            LocalCaster = actor;
+        }
+
+        internal bool Open => Cast?.Ended != true && scope?.IsValid() != false;
+        internal bool Allows(Vector2 point) => Local?.Contains(point) ??
+            Allows(World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)));
+        internal bool Allows(WorldTile tile) => Cast != null ? Cast.Allows(tile, ability) :
+            tile != null && (scope == null || scope.Allows(ability, tile) &&
+                (follow == null || scope.Allows(follow, tile)));
+    }
+
     /// <summary>随地面法域一起归属当前场地的时间区域。</summary>
     internal readonly TimeStopV4.Areas Stops = new();
     internal static SpellFieldIndex Main => Visuals.PixelFx.PixelWorldCast.Main.Fields;
@@ -115,11 +165,11 @@ internal sealed partial class SpellFieldIndex
 
         /// <summary>本人前招可用。人物离场后按落地时的阵营判断，避免把回收后的人物当作原主。</summary>
         /// <param name="world">寻找法域的施放。</param>
-        internal bool Friendly(WorldSpellCast world)
+        internal bool Friendly(in Search world)
         {
             if (world.Local != null) return world.Local == cast.Local && world.LocalCaster.Allied(cast.LocalCaster);
             Actor caster = world.Caster;
-            if (cast == world || owner != 0 && world.AuthorId == owner) return true;
+            if (cast == world.Cast || owner != 0 && world.AuthorId == owner) return true;
             Kingdom side = world.Side;
             if (side == null || kingdom == null || side.isEnemy(kingdom)) return false;
             Actor source = cast.Caster;
@@ -198,12 +248,12 @@ internal sealed partial class SpellFieldIndex
     /// <param name="radius">以地格为单位的半径。</param>
     /// <param name="material">需要借用的材质，空引用表示寄印不限制材质。</param>
     /// <param name="allowEnemy">是否允许借用非友方的法域。</param>
-    /// <param name="output">调用方复用的结果列表，每次查询先清空。</param>
-    internal void Collect(WorldSpellCast world, Vector2 centre, float radius, string material, bool allowEnemy,
+    /// <param name="output">正式出招填写候选，选招时留空，找到第一处可借的地格就返回。</param>
+    internal bool Collect(in Search world, Vector2 centre, float radius, string material, bool allowEnemy,
         List<Site> output)
     {
-        output.Clear();
-        if (blocks.Count == 0 || !(radius >= 0f) || world.Ended || world.Order.WorldScope?.IsValid() == false) return;
+        output?.Clear();
+        if (blocks.Count == 0 || !(radius >= 0f) || !world.Open) return false;
         Vector2 extent = Vector2.one * radius;
         Vector2Int low = Vector2Int.FloorToInt(Vector2.Max(Vector2.zero, centre - extent) / BlockSize);
         Vector2Int high = Vector2Int.FloorToInt(Vector2.Min(new Vector2(world.Local?.Grid.Width ?? MapBox.width, world.Local?.Grid.Height ?? MapBox.height), centre + extent) / BlockSize);
@@ -225,11 +275,13 @@ internal sealed partial class SpellFieldIndex
                     if ((site.Point - centre).sqrMagnitude > squared) continue;
                     ulong bit = 1UL << (site.Cell.y % BlockSize * BlockSize + site.Cell.x % BlockSize);
                     if ((seen & bit) != 0 || !piece.StillCovers(site.Point) || !world.Allows(site.Point)) continue;
+                    if (output == null) return true;
                     seen |= bit;
                     output.Add(new Site(entry, site.Point, material ?? entry.Materials[0]));
                 }
             }
         }
+        return output?.Count > 0;
     }
 
     /// <summary>一处地面退场不影响同一次施放的其他阵位。</summary>

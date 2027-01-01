@@ -158,6 +158,11 @@ internal sealed class HangingBladeDrawing : IDisposable
         air.Bar(P(-2, 44), P(2, 44), .68f * detail, White, shade);
         for (int side = -1; side <= 1; side += 2)
         {
+            // 两侧坠绳先垂，随后被剑身加速扬起。
+            var start=P(side*8,33);
+            var end=P(side*(11+1.92f*Sin(time*6+side)),12+speed*28);
+            Brushwork.Tendril(air,start,end,1.37f*detail,3.8f*detail,time*9+side,Pigment.Flame,shade);
+            air.Picture(ArtTiles.BrassJoint,end,new Vector2(5,7)*detail,side*.29f,shade);
             air.Poly(ink, shade, P(0, 33), P(side * 6, 34), P(side * 11, 37), P(side * 9, 31),
                 P(side * 4, 29), P(0, 26));
             air.Poly(brass, shade, P(0, 32), P(side * 9.5f, 35), P(side * 8, 31.5f), P(0, 28));

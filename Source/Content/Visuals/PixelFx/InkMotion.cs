@@ -12,6 +12,9 @@ internal struct InkMotion
     internal Vector2 Reach, Follow;
     /// <summary>行进时根部先动，长袖与飞羽稍后跟上。</summary>
     internal Vector2 Train;
+    /// <summary>持物主形共用身体运动。横轴指向身边的主形，纵轴是让开的程度。</summary>
+    internal Vector2 Clearance;
+    internal bool Carries;
 
     /// <summary>本拍沿动作方向收拢或送出。动作撤销后沿原方向卸力。</summary>
     internal void Advance(float dt, Vector2 wake, Vector2 direction, float gather, float drive, bool ready, float recoil)

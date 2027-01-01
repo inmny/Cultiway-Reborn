@@ -1,9 +1,9 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.QuenchAllyCast;
 
@@ -37,62 +37,14 @@ internal static partial class RecipientSpellV4
                 hit.Direction, SpellSubject.Actor));
     }
 
-    private sealed class QuenchShape() : RecipientShape<QuenchArt>(.24f, FlyQuench, true, chooseAtSlot: true)
+    private sealed class QuenchShape() : PressedShape(Brushwork.RainLadle,Pigment.Jade,SpellEventKind.Extinguished,
+            SteamTime,GrandSettleTime,SplashTime,.24f, FlyQuench, true, chooseAtSlot: true)
     {
-        protected override float Tail => SteamTime;
-        protected override float TailLength(in SpellFrame frame) => QuenchArt.Size(frame) > 1f ? GrandSettleTime : Tail;
-        protected override float Fade => SplashTime;
         protected override float Radius => .12f;
-        protected override SpellEventKind Success => SpellEventKind.Extinguished;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, actor, target);
         protected override AbilityCapsule Boundary(Actor actor) => Feet(actor);
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             ReadHand(caster, direction);
-        protected override QuenchArt Create(Transform root, int seed) => new(root, seed);
-
-        protected override void FitArt(QuenchArt art, Actor receiver, SpellInstance part)
-        {
-            art.Part = part;
-            art.Foot = SpatialActorPose.Foot(receiver);
-            art.Height = SpatialActorPose.Height(receiver);
-        }
-
-        protected override void Flight(QuenchArt art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade) => art.Draw(frame, gather, gather < 1f ? -1f : travel, fade > 0f ? fade * Fade : -1f, false);
-
-        protected override void Settle(QuenchArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame, 1f, 1f, age, true);
-    }
-
-    private sealed class QuenchArt(Transform root, int seed) : IDisposable
-    {
-        internal SpellInstance Part;
-        internal Vector3 Foot;
-        internal float Height = 1f;
-        private QuenchAllyDrawing drawing;
-        private float lastSize;
-
-        internal static float Size(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
-        internal void Draw(in SpellFrame frame, float gather, float travel, float after, bool extinguished)
-        {
-            float size = Size(frame);
-            if (drawing == null || Mathf.Abs(lastSize - size) > .025f)
-            {
-                drawing?.Dispose();
-                lastSize = size;
-                drawing = new QuenchAllyDrawing(root, seed, new SpellAppearance(size, 0f));
-            }
-            Vector3 hand = Part?.Step.Origin ?? frame.Position;
-            Vector3 foot = after >= 0f ? frame.Position : Part == null ? frame.Aim : Foot;
-            float time = gather * GatherTime + (travel > 0f ? frame.Age : 0f) + Mathf.Max(0f, after);
-            drawing.Draw(hand, hand, foot, frame.Forward, Height, time, gather, travel, after,
-                extinguished, false, Part != null ? AtProgress : null);
-        }
-
-        private Vector3 AtProgress(float progress) => Part.PlannedAt(progress * Part.Duration);
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

@@ -64,7 +64,8 @@ internal sealed partial class SkillReading
         if (definition == null && !SpellV4Catalog.TryGet(id, out definition)) return null;
         var design = draft?.Design ?? SpellV4Creations.DesignOf(id);
         return new SkillReading(id, LMTools.GetOrFallback(definition.Label, Term("Unavailable")),design?.Basis ?? id,
-            draft?.Recipe ?? SpellV4Catalog.RecipeFor(id),design,null,definition.Cost,definition.PayOnEffect, range:definition.Range, radius:definition.Radius);
+            draft?.Recipe ?? SpellV4Catalog.RecipeFor(id),design,
+            design == null || HeavenScrolls.Title(id)!=null ? LMTools.GetOrFallback(definition.Label+".Use",null) : null,definition.Cost,definition.PayOnEffect, range:definition.Range, radius:definition.Radius);
     }
 
     internal static SkillReading Technique(KnightTechniqueAsset asset, string group, CompiledSpellV4 draft = null)

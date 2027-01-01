@@ -70,8 +70,10 @@ internal static partial class RecipientSpellV4
             art.Draw(frame, 1f, age, true);
     }
 
-    private sealed class UnsealArt(Transform root) : IDisposable
+    private sealed class UnsealArt(Transform root) : IDisposable, ISpellArtPath
     {
+        public void Place(in CastStep step) { Start = step.Origin; Foot = step.Aim; }
+
         internal Vector2 Start, Foot;
         internal Vector2? CasterFoot;
         internal float Height = 1f;

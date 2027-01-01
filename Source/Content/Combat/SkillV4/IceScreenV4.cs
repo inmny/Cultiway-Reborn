@@ -9,7 +9,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static class IceScreenV4
 {
     /// <summary>一段定点冰屏，起冰完成后独立承受来袭，挡击后可以接其他效果。</summary>
-    internal static SpellRecipe Recipe { get; } = new(new ScreenShape())
+    internal static SpellRecipe Recipe { get; } = new(new ScreenShape(InkPatterns.CrystalWall, SpellV4Decorations.Ice))
     {
         Origin = GroundSlot,
         Trajectory = SpellTrajectories.Still,
@@ -19,14 +19,28 @@ internal static class IceScreenV4
         Contact = new ContactRule(SpellEventKind.None, SpellEventKind.None, barrier: IceScreenCast.Capacity),
     };
 
+    /// <summary>同样的落点、宽度和挡面规则可换成较短的急障或较久的蓄力障。</summary>
+    internal static SpellRecipe Barrier(string material, InkPattern paint, float windup, float duration, float force,
+        ScaleChange change)
+    {
+        var result = Recipe.Copy(new ScreenShape(paint, material));
+        result.Gesture = SpellGesture.Wall;
+        result.Windup = windup;
+        result.Duration = duration;
+        result.PublicDecorations = [material];
+        result.Contact = new ContactRule(SpellEventKind.None, SpellEventKind.None, barrier:force);
+        result.Changes = change;
+        return result;
+    }
+
     /// <summary>基础冰屏从点选格的地表升起。</summary>
     /// <param name="aim">整次施放的瞄准资料。</param>
     /// <param name="slot">四代为这一段排出的阵位。</param>
     private static Vector3 GroundSlot(in CastAim aim, Vector3 slot) => new(slot.x, slot.y, 0f);
 
     /// <summary>从实际朝向和尺寸得到矩形挡面，原画法按相同坐标绘制。</summary>
-    private sealed class ScreenShape() : InkScreen(InkPatterns.CrystalWall,
-        SpellSkin.For(SpellV4Decorations.Ice).Color, IceScreenCast.Tail), IWorldSpellPlacement
+    private sealed class ScreenShape(InkPattern pattern, string material) : InkScreen(pattern,
+        SpellSkin.For(material).Color, IceScreenCast.Tail), IScenePlacement
     {
         /// <summary>直接施放核对距离，所有阵位都检查挡面覆盖的干地和任务许可。</summary>
         /// <param name="cast">本次施放的来源和任务范围。</param>
@@ -36,13 +50,9 @@ internal static class IceScreenV4
         {
             var scope = cast.Order.WorldScope;
             if (scope?.IsValid() == false) return false;
-            if (!step.IsFollowUp)
-            {
-                Actor caster = cast.Caster;
-                if (caster == null || !IceScreenCast.InRange((Vector2)step.Aim - caster.current_position)) return false;
-            }
-            return IceScreenCast.CanPlaceSurface(volume.Centre, volume.Forward, volume.Half.x, volume.Half.y,
-                scope, cast.WorldAbility);
+            if (!step.IsFollowUp && (cast.LocalCaster == null && cast.Caster == null ||
+                !IceScreenCast.InRange((Vector2)(step.Aim - cast.Foot)))) return false;
+            return IceScreenCast.CanPlaceSurface(volume, scope, cast.WorldAbility, cast);
         }
 
         /// <summary>挡面从脚点向上延伸。</summary>

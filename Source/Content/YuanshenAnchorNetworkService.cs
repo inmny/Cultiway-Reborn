@@ -174,10 +174,21 @@ public static class YuanshenAnchorNetworkService
         if (state.incense_capacity <= 0f || state.incense >= state.incense_capacity - 0.001f) return false;
         using var payment = WakanResourceService.BeginAbilityRatio(actor, IncenseOfferingWakanRatio);
         if (payment == null) return false;
-        state.incense = Mathf.Min(state.incense_capacity, state.incense + 8f);
-        anchor.GetComponent<YuanshenAnchorState>() = state;
+        if (Deposit(anchor,8f)<=0) return false;
         payment.Commit();
         return true;
+    }
+
+    /// <summary>补充设施自己的愿力，返回实际放入的份额。</summary>
+    internal static float Deposit(Entity anchor,float amount)
+    {
+        if (!(amount>0) || !anchor.TryGetComponent(out YuanshenAnchorState state) ||
+            state.kind!=YuanshenAnchorKind.CityAltar) return 0;
+        float accepted=Mathf.Min(amount,state.incense_capacity-state.incense);
+        if (accepted<=0) return 0;
+        state.incense+=accepted;
+        anchor.GetComponent<YuanshenAnchorState>()=state;
+        return accepted;
     }
 
     /// <summary>人物到场且锚点没有任何负载时解除本人设施寄托。</summary>
@@ -437,7 +448,30 @@ public static class YuanshenAnchorNetworkService
             state.kind != YuanshenAnchorKind.CityAltar) return false;
         consumed = Mathf.Min(state.incense, requested);
         state.incense -= consumed;
+        anchor.GetComponent<YuanshenAnchorState>() = state;
         return consumed > 0f;
+    }
+
+    /// <summary>从本城已有的神庙清单找八格内最近一座有效坛，不读洞天居民停在主图的位置。</summary>
+    internal static bool NearAltar(ActorExtend person, out YuanshenAnchorHandle handle, out Entity altar)
+    {
+        altar = default;
+        handle = default;
+        if (person.Base?.city is not { } city || city.isRekt() || ModClass.I.SubWorldManager.IsAway(person.Base) ||
+            city.getBuildingListOfType("type_temple") is not { } temples) return false;
+        float reach = PresenceRange*PresenceRange;
+        foreach (var temple in temples)
+        {
+            if (temple?.data == null || !BuildingAnchors.TryGetValue(temple.data.id,out var key) ||
+                !TryGetUsableAuthorized(person,key,out var entity,out var position) ||
+                entity.GetComponent<YuanshenAnchorState>().kind != YuanshenAnchorKind.CityAltar) continue;
+            float d = (person.Base.current_position-position).sqrMagnitude;
+            if (d > reach) continue;
+            reach = d;
+            handle = key;
+            altar = entity;
+        }
+        return !altar.IsNull;
     }
 
     /// <summary>解析无身元神当前所在地得到的有限香火恢复倍率。</summary>
@@ -455,6 +489,7 @@ public static class YuanshenAnchorNetworkService
                 Vector2.Distance(actor.Base.current_position, position) > PresenceRange) continue;
             float consumed = Mathf.Min(0.02f, state.incense);
             state.incense -= consumed;
+            anchor.GetComponent<YuanshenAnchorState>() = state;
             return 1f + consumed * 25f;
         }
 

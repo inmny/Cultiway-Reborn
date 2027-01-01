@@ -141,6 +141,8 @@ internal sealed class FoamTideDrawing : IDisposable
                     Vector2 rightFoam = Vector2.Lerp(right.Crown, right.Back, thickness);
                     crest.Poly(Milk, opacity, leftFoam, rightFoam, right.Lip, left.Lip);
                     crest.Poly(White, opacity, left.Crown, right.Crown, right.Lip, left.Lip);
+                    if (slice % 3 == 1)
+                        crest.Between(ArtTiles.Spume, left.Back, right.Crown, 4.9f*(1-retire), opacity);
                     if (slice % 3 == 2 && crush < .9f)
                         crest.Bar(Vector2.Lerp(left.Back, left.Crown, .28f),
                             Vector2.Lerp(right.Back, right.Crown, .52f), .55f, Fold, opacity);

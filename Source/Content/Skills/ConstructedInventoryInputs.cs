@@ -66,7 +66,8 @@ internal sealed class ConstructedInventoryInputs : IDisposable
 
     /// <summary>当前可作为原材料的真实物件，创作采集与实际取用共用。</summary>
     /// <param name="item">库存原物件。</param>
-    internal static bool IsMaterial(Entity item) => item.IsAvailable() && item.Tags.Has<TagIngredient>() && item.HasComponent<ItemShape>() &&
+    internal static bool IsMaterial(Entity item) => Admitted(item,null);
+    internal static bool Admitted(Entity item,string ticket) => item.IsAvailable() && item.Tags.Has<TagIngredient>() && item.HasComponent<ItemShape>() && Crafting.CargoSeal.Free(item,ticket) &&
         !item.HasComponent<SkillExecutionBodyLease>() && item.GetIncomingLinks<CraftOccupyingRelation>().Entities.Count == 0;
 
     /// <summary>同一套选择用于可用性和启动，重复材料声明不能复用同一件物品。</summary>

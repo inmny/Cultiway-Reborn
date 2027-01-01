@@ -67,13 +67,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     internal static int StudyLevel(ActorExtend actor) => actor.HasCultisys<Xian>()
         ? actor.GetCultisys<Xian>().CurrLevel : actor.HasCultisys<Yao>() ? actor.GetCultisys<Yao>().CurrLevel : 0;
 
+    private static bool UsesVigor(Entity skill) => SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Vigor);
+
     private static bool UsesYao(Entity skill) => SkillCastResourceResolver.UsesResource(skill, SkillCastResources.YaoPower);
 
-    private static string CostResource(Entity skill) => IsMagicRecipe(skill) ? SkillCastResources.Mana.id :
-        UsesYao(skill) ? SkillCastResources.YaoPower.id : SkillCastResources.Wakan.id;
+    internal static string CostResource(Entity skill) => IsMagicRecipe(skill) ? SkillCastResources.Mana.id :
+        UsesVigor(skill) ? SkillCastResources.Vigor.id : UsesYao(skill) ? SkillCastResources.YaoPower.id : SkillCastResources.Wakan.id;
 
     internal static bool HasSource(ActorExtend actor, Entity skill) => IsMagicRecipe(skill)
-        ? actor.HasCultisys<Magic>() : UsesYao(skill) ? actor.HasCultisys<Yao>() : actor.HasCultisys<Xian>();
+        ? actor.HasCultisys<Magic>() : UsesVigor(skill) ? actor.HasCultisys<Knight>() : UsesYao(skill) ? actor.HasCultisys<Yao>() : actor.HasCultisys<Xian>();
 
     /// <summary>魔网沿用本招的目标与施法规则，收录可以直接以魔力支付的配方。</summary>
     internal static IEnumerable<string> MagicRecipes()
@@ -93,6 +95,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     {
         var builder = new SkillContainerBuilder(assets[id]);
         if (mana) builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Mana));
+        else if (ArtRoot.For(SpellV4Catalog.RecipeFor(id))?.Martial==true)
+            builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Vigor));
         else if (namingActor != null && namingActor.TryGetExtend(out var owner) &&
                  owner.HasCultisys<Yao>() && (!owner.HasCultisys<Xian>() || ArtRoot.For(SpellV4Catalog.RecipeFor(id)) is { Beast: true }))
             builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.YaoPower));
@@ -133,14 +137,16 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
                 ValueTier = spell.Recipe.Count,
                 Semantics = new() { SkillSemantics.Effect.Salvo },
             });
-        container.AddComponent(new EntityName(SkillNameGenerator.ComposeRuleName(naming, namingActor)));
+        container.AddComponent(new EntityName(HeavenScrolls.Title(id) is { } title
+            ? LMTools.GetOrKey(title) : SkillNameGenerator.ComposeRuleName(naming, namingActor)));
         return container;
     }
 
     /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
-        (SpellPort.For(spell).Needs & SpellNeed.Offering) == 0 && !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
-            SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: true });
+        spell!=null && (HeavenScrolls.Scholarly(SpellV4Catalog.RecipeFor(spell.Id)) ||
+            (SpellPort.For(spell).Needs & SpellNeed.Offering) == 0 && !spell.PayOnEffect && ((spell.Channel & ActiveAbilityChannel.Combat) != 0 ||
+            SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: true }));
 
     internal static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
@@ -183,7 +189,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         foreach (Entity skill in actor.GetLearnedSkillsInOrder())
             if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) &&
                 execution.ProviderId == Provider && (!requireSource || HasSource(actor, skill)) &&
-                (mana == null || mana == IsMagicRecipe(skill)))
+                (mana == null || !UsesVigor(skill) && mana == IsMagicRecipe(skill)))
                 known.Add(execution.EntryId);
         return known;
     }
@@ -208,12 +214,14 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var known = KnownRecipes(actor, false);
         if (known.Count >= 128) return null;
         var line = ImmortalPractice.Select(actor);
-        bool Eligible(string id) => ArtRoot.For(SpellV4Catalog.RecipeFor(id)) is not { } root || root.Knows(actor, line);
-        if (SpellInsights.Recall(actor.Base, known) is { } observed && Eligible(observed) && TryLearn(actor, observed)) return observed;
+        bool Eligible(string id) => ArtRoot.For(SpellV4Catalog.RecipeFor(id)) is not { } root || root.Meditates && root.Knows(actor, line);
+        if (SpellInsights.Recall(actor.Base, known, Eligible) is { } observed && TryLearn(actor, observed)) return observed;
         var roots = new HashSet<string>(known.Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
-        // 先学能实际运转的一门，同等条件按本次种子抽取。旧术仍保留原有的补缺机会。
+        // 先在本人正在修习的门路选原术和进阶。旁学、通用术及补近招仍保留独立机会。
+        bool versed = known.Count < 3 || random.Next(5) != 0;
+        if (versed && HeavenScrolls.Study(actor, known, random) is { } scroll) return scroll;
         var arts = ArtRoot.Lessons(actor, roots, line);
-        if (arts.Count > 0 && (known.Count == 0 || random.Next(4) != 0))
+        if (arts.Count > 0)
         {
             string first = arts[random.Next(arts.Count)];
             if (TryLearn(actor, first)) return first;
@@ -239,14 +247,25 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     /// <summary>把确定的配方记到人物身上，并用现有规则为新法术取名。</summary>
     internal static bool TryLearn(ActorExtend actor, string id)
     {
-        if (!Available(actor) || !assets.TryGetValue(id, out SkillEntityAsset asset) ||
+        if (!GeneralSettings.EnableSkillSystems || actor?.Base?.data==null || !actor.Base.isAlive() || !assets.ContainsKey(id))return false;
+        var root=ArtRoot.For(SpellV4Catalog.RecipeFor(id));
+        bool model=root?.Mana==true;
+        if ((root is { Meditates:false } ? root.Level(actor)<0 || !HeavenScrolls.Admitted(id,root.Level(actor)) : !Available(actor)) ||
+            root is { Martial:true } && !root.Knows(actor,PracticeLine.None) ||
             actor.GetLearnedSkillsInOrder().Any(skill => !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
                 container.SkillEntityAssetID == id)) return false;
-        Entity learned = CreateLearnable(id, actor.Base, false);
+        Entity learned = CreateLearnable(id, actor.Base, model);
+        if(model && (MagicSpellProfile.Evaluate(learned) is not { } profile || profile.Ring>Cultisyses.GetMaxSpellRing(actor.GetCultisys<Magic>().CurrLevel) ||
+            actor.E.GetRelations<MagicSpellKnowledgeRelation>().Length>=Cultisyses.GetKnownSpellCapacity(actor.GetCultisys<Magic>().CurrLevel)))
+        {
+            SkillBlueprintCompiler.Recycle(learned);
+            return false;
+        }
         if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added)
         {
+            if(model)MagicKnowledgeService.Ensure(actor,learned);
             if (SpellV4Creations.DesignOf(id) is { } design)
-                Knowledge.ResearchService.RecordSpell(actor, learned, false, design.Basis, design.Follow);
+                Knowledge.ResearchService.RecordSpell(actor, learned, model, design.Basis, design.Follow);
             return true;
         }
         SkillBlueprintCompiler.Recycle(learned);
@@ -261,10 +280,13 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var resources = blueprint.CastResourceRequirement;
         string resource = resources?.ResourceAssetIds?.Count == 1 ? resources.ResourceAssetIds[0] : null;
         bool usesMana = resource == SkillCastResources.Mana.id;
+        bool usesVigor = resource == SkillCastResources.Vigor.id;
         SpellV4Catalog.TryGet(blueprint.EntityAssetId, out var spell);
         if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
             resources?.Mode != SkillCastResourceRequirementMode.Single ||
-            (usesMana ? !CanUseMana(spell) : resource != SkillCastResources.Wakan.id && resource != SkillCastResources.YaoPower.id) ||
+            (!usesMana && HeavenScrolls.Scholarly(SpellV4Catalog.RecipeFor(spell.Id))) ||
+            usesVigor != (ArtRoot.For(SpellV4Catalog.RecipeFor(spell.Id))?.Martial==true) ||
+            (usesMana ? !CanUseMana(spell) : !usesVigor && resource != SkillCastResources.Wakan.id && resource != SkillCastResources.YaoPower.id) ||
             blueprint.TrajectoryAssetId != SkillBlueprintTrajectory.ResolveDefaultId(asset))
             throw new InvalidDataException("四代法术含有不受支持的改造资料：" + blueprint.EntityAssetId);
         skill = new SkillContainerBuilder(asset).UseCastResources(resources).Build(SkillContainerBuildMode.Restored);
@@ -407,7 +429,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     {
         string resource = CostResource(skill);
         float cost = recipe?.UpfrontCost ?? spell.Cost;
-        var aid=runtime.WorldScope==null && recipe!=null && !spell.PayOnEffect && cost>0 &&
+        var aid=runtime.WorldScope==null && recipe is { Joint:false } && !spell.PayOnEffect && cost>0 &&
             spell.Role==BasicSpellRole.Attack && recipe.Source==null
             ? Ways.Match(caster,Ways.Source(resource)) : default;
         using var payment=cost>0?Ways.Pay(caster,resource,cost,ref aid):null;
@@ -446,7 +468,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
             !assets.TryGetValue(entry.EntryId, out var asset)) return;
         var context = SkillCasterContextService.Resolve(caster);
         using var scope = SkillCasterContextService.Enter(in context);
-        if (!IsMagicRecipe(skill)) SkillStudy.RecordSpellUse(caster, asset.Element);
+        if (UsesVigor(skill))
+        {
+            if(caster.HasCultisys<Knight>())caster.GetCultisys<Knight>().practice.Record(caster.GetCultisys<Knight>().level,1);
+        }
+        else if (!IsMagicRecipe(skill)) SkillStudy.RecordSpellUse(caster, asset.Element);
         caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime, part, spent);
     }
 
@@ -479,11 +505,18 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     public int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
     {
         var spell = Resolve(caster, handle);
-        if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
+        if (target == null || spell == null) return 0;
+        if (spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target) &&
+            (target is not Actor || !HeavenScrolls.InReach(spell.Id, caster) ||
+             IsMagicRecipe(handle.Source) && !HeavenScrolls.Scholarly(SpellV4Catalog.RecipeFor(spell.Id)))) return 0;
         int weight = spell.AiWeight(caster.Base, target);
         if (weight <= 0) return 0;
         if (IsMagicRecipe(handle.Source)) weight += Experience.Preference(caster, handle.Source);
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        if (recipe?.Shape is BeatShape stroke)
+            weight=stroke.Preference(weight,Vector2.Distance(caster.Base.current_position,target.current_position));
+        if (weight <= 0) return 0;
+        if (recipe?.Shape is PlacedArt { Linked:true } && spell.Role==BasicSpells.BasicSpellRole.Control) weight+=12;
         if (recipe?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
         {
             if (target.isActor() && target.a.isFlying() || SpellFieldIndex.Main.Covers(caster.Base, field, target.current_position))
@@ -513,8 +546,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     }
 
     /// <summary>读取基础术的战斗用途与实际消耗。</summary>
-    public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) =>
-        Resolve(caster, handle)?.TacticalProfile ?? default;
+    public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
+    {
+        var definition = Resolve(caster, handle);
+        if (definition == null) return default;
+        var profile = definition.TacticalProfile;
+        if (target is Actor && ArtRoot.For(SpellV4Catalog.RecipeFor(definition.Id))?.Assistance is { } estimate)
+            return profile.WithAssistance(estimate(caster));
+        return profile;
+    }
 
     /// <summary>实际可接受的瞄准距离。</summary>
     public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null)

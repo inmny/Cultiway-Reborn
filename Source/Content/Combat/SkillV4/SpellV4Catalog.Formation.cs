@@ -13,7 +13,7 @@ internal static partial class SpellV4Catalog
     /// <summary>共用一笔法力的成品不能偷换供力体系。无指定体系的通用术仍可接续。</summary>
     private static void CheckResource(SpellRecipe main, SpellRecipe child)
     {
-        if (ArtRoot.For(child) is { } need && need.Beast != (ArtRoot.For(main)?.Beast == true))
+        if (ArtRoot.For(child) is { } need && need.Source != (ArtRoot.For(main)?.Source ?? ArtSource.Spirit))
             throw new InvalidDataException("成品不能以其他体系的力量代交原术的依托");
     }
 
@@ -21,6 +21,12 @@ internal static partial class SpellV4Catalog
     internal static string FormationRole(string id)
     {
         if (!bases.TryGetValue(id, out var entry)) return "需先解析基础术";
+        if (scores.TryGetValue(id,out var score)) return score.Original.Recipe.Shape switch
+        {
+            BeatShape { Attached:true } => "随身分拍，各拍复核接触",
+            PlacedArt { Linked:true } => "逐边布置，可被击断",
+            _ => "随实际地格逐拍推进"
+        };
         var (definition, recipe) = (entry.Definition, entry.Recipe);
         if (recipe.NeedsMotion || recipe.Shape is IWorldSpellBody) return "本人动作与位移";
         if (definition.PayOnEffect) return "实际生效后付款";

@@ -43,6 +43,22 @@ internal readonly struct WorldPlane
                 Mathf.Abs(to.y - from.y) * .5f);
     }
 
+    /// <summary>由板面中心和两根半轴反求脚点。板面几乎侧立时，退到能看清的那条棱。</summary>
+    internal static WorldPlane Panel(Vector3 centre, Vector3 u, Vector3 v, float heightScale = 1f)
+    {
+        float uy = u.y + u.z * heightScale, vy = v.y + v.z * heightScale;
+        float det = u.x * vy - v.x * uy;
+        if (Mathf.Abs(det) < .012f * Mathf.Max(1, u.magnitude * v.magnitude))
+        {
+            var edge = u.x * u.x + uy * uy > v.x * v.x + vy * vy ? u : v;
+            return Along(centre - edge, centre + edge, heightScale);
+        }
+        Vector2 slope = new((u.y * vy - v.y * uy) / det, (u.x * v.y - v.x * u.y) / det);
+        // 显卡从包围矩形的四角插值。不同尺寸的纹片必须落在同一张无限平面上，
+        // 若先把角点钳在板缘，板底与纹片的深度斜率会不同，斜视时底色将反穿上来。
+        return new WorldPlane(new(centre.x, centre.y + centre.z * heightScale), centre.y, slope);
+    }
+
     /// <summary>压平的普通画布维持原来的零深度。</summary>
     internal Vector3 Point(Vector2 point) => new(point.x, point.y, Active
         ? WorldProjection.Standing(foot + Mathf.Clamp(Vector2.Dot(slope, point - pivot), -reach, reach), point.y) : 0);

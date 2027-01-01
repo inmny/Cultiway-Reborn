@@ -98,6 +98,9 @@ internal sealed class FlameRingDrawing : IDisposable
                 for (int index = 0; index < Sections; index++)
                     DrawFoot(index, press, after, bank);
 
+            if (rise < .67f)
+                for (int index = 0; index < Sections; index += ClusterSpan) DrawKindling(index,press,rise);
+
             if (rise > 0f)
                 for (int index = 0; index < Sections; index += ClusterSpan)
                     DrawCluster(index, rise, after);
@@ -149,6 +152,32 @@ internal sealed class FlameRingDrawing : IDisposable
         Layer(ground, Throat, alpha, innerA, innerB, outerA, outerB, .19f, .86f);
         Layer(ground, heat > .64f && shrink < .4f ? Red : Oxide, alpha,
             innerA, innerB, outerA, outerB, .46f, Lerp(.66f, .84f, heat));
+    }
+
+    /// <summary>引火沿已探明的火根走。小火先压低，遇到堵住的截面就断，随后才让位给直起的火墙。</summary>
+    private void DrawKindling(int index,float press,float rise)
+    {
+        float key=PixelMotion.Noise(seed,index+139);
+        float step=Repeat(.32f+press*1.38f+index/24f,1);
+        float heat=Sin(PI*step);
+        float edge=Min(OuterRadius-.17f,stops[index]-.05f);
+        for(int j=1;j<=ClusterSpan;j++)
+            edge=Min(edge,stops[(index+j)%Sections]-.07f);
+        float baseAt=InnerRadius+.29f;
+        if(edge<=baseAt)return;
+        float a=(1-SmoothStep(0,1,InverseLerp(.03f,.67f,rise)))*(.32f+.68f*heat);
+        float front=index+.71f+step*2.46f;
+        var root=Project(front,edge,0);
+        var tail=Project(Max(index,front-1.82f),baseAt+.16f*(edge-baseAt),0);
+        var knot=Project(front,Lerp(baseAt,edge,.39f),.12f*heat);
+        var tongue=Project(front+.48f,edge,.095f+(.18f+.36f*key)*heat);
+        ground.Poly(Throat,a,tail,knot,tongue,root);
+        ground.Poly(Orange,a,tail,Vector2.Lerp(knot,tongue,.69f),root);
+        if(heat>.39f)
+        {
+            ground.Disc(knot,1.31f,.87f,key>.38f?Yellow:Amber,a);
+            if(key>.61f)ground.Box(tongue.x,tongue.y-1.4f,1,1,Hot,a);
+        }
     }
 
     /// <summary>在墙前画出单簇的遮光背面、弯折火身和局部亮芯，再让少量火屑接过尾拍。</summary>

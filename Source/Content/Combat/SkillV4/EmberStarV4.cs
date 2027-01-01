@@ -361,14 +361,14 @@ internal static class EmberStarV4
             BurstAt = frame.Age;
             if (Cast.Local == null) ActorExtend.HealthLossConfirmed -= OnHealthLost;
 
-            float visual = part.Recipe.ArtScale;
-            float scale = GroundScale(frame.Size) * visual;
-            float growth = frame.Size.z * visual;
+            // 法体尺寸已取过聚势与境界。余烬只跟着已结算的爆开前沿走。
+            float scale = GroundScale(frame.Size);
+            float growth = frame.Size.z;
             float burstAge = part.Frame.Age - BurstAt;
             float time = part.Recipe.Windup + BurstAt;
             EmberStarDrawing art = brush.UseArt(frame.Seed, static root => new EmberStarDrawing(root));
             brush.KeepArt(frame.Seed, HeatLifetime - burstAge, age =>
-                art.DrawAt(Centre, scale, growth, time + age + burstAge, 0f, Front * visual, age + burstAge, -1f));
+                art.DrawAt(Centre, scale, growth, time + age + burstAge, 0f, Front, age + burstAge, -1f));
         }
 
         /// <summary>受力系统开始牵引时记下目标与中心，供位置变化确认。</summary>

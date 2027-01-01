@@ -23,6 +23,33 @@ public sealed class TradeHouse
     public int Site, Step, Quote, Paid, Units, Loss;
     /// <summary>用当地日历计交期。没有把工钱存在第二本账上。</summary>
     public double Until;
+    /// <summary>本单预支为正，保金为负。尾款只找补差额。封存跟随初验后的半成品。</summary>
+    public int Front, Inspected;
+    public float Grade;
+    public bool Locked, Certified;
+    /// <summary>只记末次查验，交割时仍查本人原物。</summary>
+    public string Sample, Title;
+    public int Quantity, Offer;
+    public float Dross;
+
+    /// <summary>本坊只记最近一次查验。转手、短缺、掺杂都会让旧报价失效。</summary>
+    internal static int Worth(Entity goods)
+    {
+        var lot=goods.GetComponent<MaterialLot>();
+        int grade=(int)goods.GetComponent<ItemLevel>();
+        return Math.Max(1,(int)((lot.Units*.04f+grade*.14f+lot.Rank)*(1-Math.Clamp(lot.Impurity,0,.98f))));
+    }
+
+    internal string Describe()
+    {
+        string terms=Locked?"Cultiway.Trade.Protected".Localize():"";
+        if(Certified)terms+="Cultiway.Trade.Sealed".Localize();
+        if(Front!=0)terms+=string.Format((Front>0?"Cultiway.Trade.Advance":"Cultiway.Trade.Bond").Localize(),Math.Abs(Front));
+        if(Sample!=null)
+            terms+=" · "+string.Format("Cultiway.Trade.Assay".Localize(),Title,Quantity,(int)(Dross*100),
+                Offer>0?string.Format("Cultiway.Trade.Valued".Localize(),Offer):"");
+        return terms;
+    }
     /// <summary>托管时分离可写的印信和约单。</summary>
     internal TradeHouse Copy() => (TradeHouse)MemberwiseClone();
 }
@@ -37,7 +64,7 @@ public sealed class TradeClaim
 }
 
 /// <summary>按材料工坊已有的工序开单。工坊只决定谁在何处为何人工作，按哪一件货付多少钱。</summary>
-internal sealed class TradePractice(string facility, string first, string finish, int rate, int minimum, MaterialStructure need,
+internal sealed partial class TradePractice(string facility, string first, string finish, int rate, int minimum, MaterialStructure need,
     PracticeArt.Hand cue) : ArtPractice
 {
     /// <summary>三门共用取单、验收与传印。每一门声明两道原工序、工价、成数、用途与画法。</summary>
@@ -139,6 +166,8 @@ internal sealed class TradePractice(string facility, string first, string finish
         shop.Batch = shop.Original = lot.Batch;
         shop.Units = lot.Units;
         shop.Step = shop.Paid = shop.Loss = 0;
+        shop.Front=shop.Inspected=0;
+        shop.Certified=shop.Locked=false;
         shop.Quote = quote;
         shop.Status = "Booked";
         client.GetOrAddComponent<CultivationPracticeState>().Claim = new()
@@ -177,16 +206,23 @@ internal sealed class TradePractice(string facility, string first, string finish
             }
             return true;
         }
+        if(shop.Certified && item.GetComponent<MaterialLot>() is var goods &&
+            (goods.Units!=shop.Units || goods.Impurity>shop.Grade+.00001f))
+        {
+            if(commit)Close(page,shop,client,"Rejected");
+            return true;
+        }
         bool last = shop.Step == 1;
         string form = last ? finish : first;
         int due = Instalment(shop.Quote, shop.Paid, last);
+        int coins = due - (last ? shop.Front : 0);
         int share = last && collect != null && due > 0 ? 1 : 0;
-        if ((deposit?.Balance ?? bearer.Base.money) < due || worker.Base.money > 99999 - (due - share)) return false;
-        var cut = MaterialWorkshop.Options(item).FirstOrDefault(op => op.Form == form);
+        if ((deposit?.Balance ?? bearer.Base.money) < coins || coins<0 || worker.Base.money > 99999 - (coins - share)) return false;
+        var cut = MaterialWorkshop.Permitted(item,shop.Ticket).FirstOrDefault(op => op.Form == form);
         if (cut.Shape == null || worker.GetCultisys<Xian>().wakan < 3) return false;
         if (!commit) return true;
         using var payment = WakanResourceService.BeginAbility(worker, 3);
-        if (payment == null || !MaterialWorkshop.ProcessFor(worker.Base, bearer, item, form, out var product)) return false;
+        if (payment == null || !MaterialWorkshop.ProcessOrder(worker.Base, bearer, item, form, out var product,shop.Ticket)) return false;
         payment.Commit();
         page.Paid += 3;
         shop.Fire--;
@@ -206,9 +242,10 @@ internal sealed class TradePractice(string facility, string first, string finish
         // 材料工坊已将原件替换为实际成品。验收一段当场结一段，未做部分不提前收钱。
         if (due > 0)
         {
-            if (deposit == null) bearer.Base.spendMoney(due);
-            else deposit.Balance -= due;
-            worker.Base.addMoney(due - share);
+            if (deposit == null) bearer.Base.spendMoney(coins);
+            else deposit.Balance -= coins;
+            worker.Base.addMoney(coins - share);
+            if(last)shop.Front=0;
             if (share > 0) collect(share);
             shop.Paid += due;
             shop.Revenue += due;
@@ -218,6 +255,8 @@ internal sealed class TradePractice(string facility, string first, string finish
         ResultArt.Show(last ? cue : cue.Study, worker.Base);
         if (!last)
         {
+            if(shop.Certified)shop.Grade=made.Impurity;
+            if(shop.Locked)Stamp(product,shop);
             shop.Status = "Half";
             if (!own) WaitAtCounter(client.Base, shop.Space);
             page.Next = page.Days + Math.Max(3, (9 - rank) / Workload.Proficiency(worker.Base, finish));
@@ -278,6 +317,6 @@ internal sealed class TradePractice(string facility, string first, string finish
         if (note?.House is not { } shop) return skill + "Cultiway.Trade.Idle".Localize();
         string stage = shop.Ticket != null && PracticeShares.Today(owner) >= shop.Until ? "Late" : shop.Status;
         return skill + string.Format("Cultiway.Trade.Account".Localize(), (key + ".House").Localize(), shop.Generation,
-            ("Cultiway.Trade." + stage).Localize(), shop.ClientName, shop.Paid, shop.Quote, shop.Revenue, shop.Fire, shop.Units);
+            ("Cultiway.Trade." + stage).Localize(), shop.ClientName, shop.Paid, shop.Quote, shop.Revenue, shop.Fire, shop.Units)+shop.Describe();
     }
 }

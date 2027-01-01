@@ -41,7 +41,24 @@ internal sealed partial class StoneSkinDrawing
             : after / GrandDrop);
         float alpha = (1f - settle) * Mathf.SmoothStep(.24f, 1f, lift * 2f);
         if (mantle) DrawMantle(after, lift, Mathf.Clamp(growth, 1f, 7f), forward, settled, applied, armorScale);
-        else DrawGrandRibs(extent, lift, settle, alpha);
+        else
+        {
+            // 岩肋相向扣成一件有接缝的甲，卸力时先松肩，再松足踝。
+            float lockIn=applied?Mathf.SmoothStep(0,1,after/.23f):0;
+            float shrink=1-.69f*lockIn;
+            DrawGrandRibs(extent*shrink, lift, settle, alpha*(1-lockIn));
+            for(int side=-1;side<=1;side+=2)
+            for(int row=0;row<4;row++)
+            {
+                float seat=Mathf.Clamp01(lockIn*1.6f-row*.19f);
+                float release=Mathf.Clamp01(settle*1.48f-.14f*(3-row));
+                float x=.29f+row*.083f+(1-seat)*extent*.61f+release*.57f;
+                var q=GrandPixel(side*x,.14f+row*.32f+.52f*(1-seat)-release*.33f);
+                var axis=new Vector2(-side*1.4f,3.77f);
+                Brushwork.Scute(grandRibs,q-axis*.6f,q+axis*.52f,2.35f+.35f*row,Pigment.Rock,
+                    alpha*Mathf.Clamp01(lockIn*4)*(1-release));
+            }
+        }
 
         if (applied)
         {

@@ -275,13 +275,25 @@ internal static class SpellOperations
     {
         var cast = Cast(effect);
         var target = new Recipient(cast, effect.Result.Target);
-        if (!target.Alive || target.Body == null || cast.Local.FrozenAt(target.Body)) return;
+        if (!target.Alive || target.Body != null && cast.Local.FrozenAt(target.Body)) return;
         Vector3 start = target.Foot;
         float rise = Mathf.Max(0, height * target.Response * cast.EffectScale);
         if (height > 0 ? rise <= 0 || start.z > .035f : start.z <= 0) return;
         Vector2 axis = effect.Result.DirectionOr(effect.Part.Frame.Forward);
         if (!cast.ConfirmEffect(effect.Part, () =>
         {
+            if (target.Body == null)
+            {
+                Actor actor = target.Person;
+                if (height <= 0 || actor.under_forces || actor.position_height != 0 || actor.isImmovable() ||
+                    actor.mustAvoidGround() || actor.asset.is_boat || !actor.asset.can_be_moved_by_powers ||
+                    UpdraftCast.IsOccupied(actor) || !UpdraftCast.HasGround(actor.current_tile) ||
+                    !cast.Allows(start) || !UpdraftCast.TryLift(actor, rise, seconds, out float speed, out float airTime))
+                    return false;
+                ConstructedActorImpulse.BeginDirected(actor, Vector3.forward * speed, 0f, CombatTerrain.BodyTerrain);
+                rise = speed * airTime / 4f;
+                return ConstructedActorImpulse.Owns(actor);
+            }
             target.Body.Push(cast.Now, Vector2.zero, rise, seconds);
             return true;
         })) return;
@@ -292,6 +304,15 @@ internal static class SpellOperations
     internal static void Brake(SpellEffectContext effect, float retain = 0, SpellEventKind result = SpellEventKind.Braked)
     {
         var cast = Cast(effect);
+        if (cast.Local == null)
+        {
+            var who = new Recipient(cast, effect.Result.Target);
+            if (retain != 0 || !who.Alive || !cast.Allows(who.Foot) ||
+                !ConstructedActorImpulse.TryGetGroundPush(who.Person, out var impulse, out Vector2 velocity) ||
+                !cast.ConfirmEffect(effect.Part, () => ConstructedActorImpulse.TryEndGroundPush(who.Person, impulse))) return;
+            effect.Emit(new SpellEvent(result, who.Foot, who.Id, velocity.magnitude, velocity.normalized));
+            return;
+        }
         if (Target(effect) is not { Alive: true } target || target.Velocity.sqrMagnitude < .001f) return;
         var motion = target.Velocity;
         if (retain >= 1 || !cast.ConfirmEffect(effect.Part, () => { target.Velocity *= retain; return true; })) return;

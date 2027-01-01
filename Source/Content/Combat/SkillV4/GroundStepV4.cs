@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
@@ -29,6 +30,18 @@ internal static class GroundStepV4
     internal static SpellRecipe Grapple { get; } =
         Build(StepKind.Grapple, GrappleStepCast.Windup, GrappleTravel, GrapplePath, GrappleStepCast.RecoverTime);
 
+    /// <summary>身法的步时、发力和落脚作用彼此独立，仍逐段检查地面与阻挡。</summary>
+    internal static SpellRecipe Passage(float load,float seconds,float power,InkPattern ink,Pigment color,EffectRule[] landing)
+    {
+        var recipe = Wind.Copy(new StepShape(StepKind.Wind,load,ink,color));
+        recipe.Windup = load;
+        recipe.Duration = seconds;
+        recipe.Trajectory = (in CastStep step,float t) => Vector3.Lerp(step.Origin,step.Aim,
+            1-Mathf.Pow(1-Mathf.Clamp01(t/seconds),power));
+        recipe.Effects = landing;
+        return recipe;
+    }
+
     private static SpellRecipe Build(StepKind kind, float windup, float duration, TrajectoryRule path, float recovery = 0f) =>
         new(new StepShape(kind, windup))
         {
@@ -58,7 +71,7 @@ internal static class GroundStepV4
     private static Vector3 GrapplePath(in CastStep step, float time) =>
         Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0f, 1f, time / GrappleTravel));
 
-    private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
+    private sealed class StepShape(StepKind kind, float windup, InkPattern ink = null, Pigment color = default) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
         ISceneMotion, IWorldSpellRoute, ICombatTravel, ISpellPartArt
     {
         /// <summary>使用本形态的身法画法。</summary>
@@ -155,6 +168,7 @@ internal static class GroundStepV4
         /// <summary>境界可以拉长步幅，脚边的画面只在演武主动放大时展开巨相。</summary>
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
+            if (ink != null) return;
             var step = part.Step;
             Vector2 heading = kind == StepKind.Retreat ? -step.Forward : step.Forward;
             float height = kind == StepKind.Grapple ? cast.BodyHeight : 0f;
@@ -176,8 +190,20 @@ internal static class GroundStepV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.16f, .16f, .035f), frame.Size), frame.Forward, false);
 
+        private bool Paint(in SpellFrame frame, ISpellBrush brush, bool prepare)
+        {
+            if (ink == null || brush is not WorldSpellBrush world) return false;
+            float size = frame.DetailScale;
+            float age = prepare ? frame.Progress*windup : frame.Age+windup;
+            var pose = new InkPose(InkPose.Project(frame.Position),frame.Forward,frame.Side*size,
+                age,frame.Progress,size,frame.Seed,working:prepare ? frame.Progress : 1-Mathf.Clamp01(frame.LandedAge*7));
+            world.Paint(ink,pose,color,3*size+1);
+            return true;
+        }
+
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
+            if (Paint(frame,brush,true)) return;
             if (brush is WorldSpellBrush world)
                 world.ContinueArt<StepArt>(frame.Seed)?.Draw(frame.Position, frame.Progress, 0f,
                     frame.Progress * windup);
@@ -185,6 +211,7 @@ internal static class GroundStepV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
+            if (Paint(frame,brush,false)) return;
             if (brush is WorldSpellBrush world && frame.LandedAge < 0f)
                 world.ContinueArt<StepArt>(frame.Seed)?.Draw(frame.Position, 1f, frame.Progress, frame.Age + windup);
         }

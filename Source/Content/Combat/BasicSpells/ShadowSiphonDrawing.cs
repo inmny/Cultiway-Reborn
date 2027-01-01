@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -10,7 +11,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed class ShadowSiphonDrawing : IDisposable
 {
     /// <summary>按原版人物比例使用的地图像素密度和画布边长。</summary>
-    private const int Density = 10, Size = 88, GrandSize = 560;
+    private const int Density = 10, Size = 88, GrandSize = 280;
 
     /// <summary>本次画布的边长，巨相给更高的翻棱留出空间。</summary>
     private readonly int size;
@@ -74,71 +75,31 @@ internal sealed class ShadowSiphonDrawing : IDisposable
         float spread = Min(growth - 1f, 9f) * opening;
         float alpha = Clamp01(spread) * (1f - retreat);
         if (alpha <= 0f) return;
-        float close = SmoothStep(0f, 1f, retreat);
-        float length = Max(17f * spread, Vector2.Distance(origin, point) * Density) * (1f - close * .72f);
-        float width = (4f + spread * 12f) * (1f - close * .88f);
+        float close = SmoothStep(0, 1, retreat);
+        float size = Sqrt(spread) * (1 - close * .72f);
         Vector2 raised = Pixel(point, true);
-        float tilt = returning ? -1f : 1f;
-        // 大翼贴着起点和影尖之间的地面张开，横向剪影从固定远景也能读到。
-        Vector2 pivot = Vector2.Lerp(Pixel(origin, false), foot, .56f);
-        float wingSpan = spread * 15f * (1f - close * .82f);
-        float wingDepth = spread * 4.1f * (1f - close * .88f);
+        Vector2 root = Pixel(origin, true);
+        var ink = returning ? new Pigment(Edge, Back, WarmFace, WarmRim, Glint, Rim)
+            : new Pigment(Edge, Back, Face, Rim, Glint, WarmFace);
+        // 只在已经走过的路上浮出双翼。回收时成对的血珠循原路汇入影尖。
+        float span = Min(12f * size, 5 + (raised - root).magnitude * .58f);
+        var pivot = Vector2.Lerp(root, raised, .63f);
+        ground.Bar(Pixel(origin, false), foot, size * 1.22f, Edge, alpha * .33f);
+        Brushwork.Plume(ground, root, pivot - axis * (size * 3), raised, 1.45f * size, ink, alpha);
         for (int sign = -1; sign <= 1; sign += 2)
         {
-            Vector2 wing = Vector2.right * sign;
-            Vector2 shoulder = pivot + wing * (wingSpan * .56f) + Vector2.up * (wingDepth * .48f);
-            Vector2 tip = pivot + wing * wingSpan - Vector2.up * (wingDepth * .22f);
-            Vector2 slit = pivot + wing * (wingSpan * .68f) - Vector2.up * (wingDepth * .15f);
-            Vector2 heel = pivot + wing * (wingSpan * .37f) - Vector2.up * (wingDepth * .72f);
-            ground.Poly(Edge, alpha * .96f, foot, shoulder, tip, slit, heel, pivot);
-            ground.Poly(Back, alpha, foot, shoulder, tip, slit, pivot);
-            ground.Poly(returning ? WarmFace : Face, alpha * .83f, foot, shoulder,
-                Vector2.Lerp(shoulder, tip, .66f), slit, pivot);
-            ground.Poly(returning ? WarmRim : Rim, alpha * .68f, shoulder,
-                Vector2.Lerp(shoulder, tip, .74f), Vector2.Lerp(shoulder, foot, .37f));
-        }
-
-        // 两翼先贴地摊开，三片断棱在不同位置卷起，露出原地上的缝。
-        for (int index = 0; index < 3; index++)
-        {
-            float reach = (1f - index * .21f) * length;
-            float fan = tilt * (index == 1 ? -1f : 1f);
-            float extent = width * (1f - index * .26f);
-            Vector2 root = foot - axis * (reach * .51f) + side * (fan * extent);
-            Vector2 seam = foot - axis * (reach * .21f) + side * (fan * extent * .34f);
-            Vector2 tail = foot - axis * reach + side * (fan * extent * .57f);
-            Vector2 split = Vector2.Lerp(root, tail, .61f) - side * (fan * extent * .23f);
-            ground.Poly(Edge, alpha * .95f, foot, root, split, tail,
-                tail - side * (fan * extent * .39f), seam);
-            ground.Poly(Back, alpha, seam, root, split, Vector2.Lerp(seam, tail, .56f));
-            ground.Poly(Face, alpha * .75f, seam, Vector2.Lerp(root, split, .38f), split);
-            // 从根部向翼尾压出三道断开的亮纹，落回地面时随折面一同收拢。
-            for (int rib = 0; rib < 3; rib++)
+            var fan = side * (sign * span);
+            front.Bind(WorldPlane.Upright(Lerp(origin.y, point.y, .63f) - fan.y * .48f / Density), 113);
+            for (int i = 0; i < 4; i++)
             {
-                float fraction = .22f + rib * .23f;
-                Vector2 start = Vector2.Lerp(root, tail, fraction);
-                Vector2 end = Vector2.Lerp(seam, split, fraction);
-                Vector2 taper = Vector2.Lerp(start, end, .65f);
-                ground.Poly(Rim, alpha * .52f, start, taper,
-                    Vector2.Lerp(start, end, .32f) - axis * (2.2f - rib * .45f));
+                float u = i * .26f;
+                float wing = .53f + .32f * Cos(u * PI);
+                var bend = pivot + fan * (1.18f - .33f * u) + Vector2.down * (size * 5.1f);
+                var tip = pivot - axis * (u * span) + fan * wing;
+                Brushwork.Plume(front, raised, bend, tip, size * (2.67f - u), ink, alpha * .79f, .31f, 5);
+                if (returning)
+                    front.Disc(Vector2.Lerp(tip, raised, .39f + .55f * close), size * .76f, size, Glint, alpha);
             }
-
-            float lift = SmoothStep(0f, 1f, InverseLerp(index * .14f, 1f, opening));
-            float height = spread * (13f - index * 2.9f) * lift * (1f - close);
-            Vector2 crown = root + Vector2.down * height + axis * (reach * .13f);
-            Vector2 shoulder = Vector2.Lerp(crown, tail, .32f) + side * (fan * extent * .18f);
-            Vector2 breakPoint = Vector2.Lerp(crown, seam, .53f) - side * (fan * extent * .11f);
-            front.Poly(Edge, alpha, raised, crown, shoulder, tail, split, seam);
-            front.Poly(Back, alpha, seam, crown, shoulder, split);
-            front.Poly(returning ? WarmFace : Face, alpha, raised, crown, breakPoint, seam);
-            front.Poly(returning ? WarmRim : Rim, alpha, raised, crown,
-                Vector2.Lerp(crown, root, .27f), breakPoint);
-            Vector2 upperCrease = Vector2.Lerp(crown, shoulder, .42f);
-            Vector2 middleCrease = Vector2.Lerp(crown, breakPoint, .68f);
-            front.Poly(returning ? WarmRim : Rim, alpha * .65f, upperCrease,
-                Vector2.Lerp(shoulder, split, .40f), middleCrease);
-            front.Poly(Glint, alpha * .78f, crown, Vector2.Lerp(crown, raised, .46f),
-                Vector2.Lerp(crown, breakPoint, .27f));
         }
     }
 

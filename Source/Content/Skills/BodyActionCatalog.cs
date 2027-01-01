@@ -175,15 +175,22 @@ public static class BodyActionCatalog
         result.Cooldown = .6f;
         result.TargetRange = 4.6f;
         result.Body.MatchDistance = false;
+        ReleaseToHand(result,release,3.9f,12f);
+        return result;
+    }
+
+    /// <summary>借同一件兵器。离手前跟随腕路，返程从实飞距离触发，以持有者当下位置为落点。</summary>
+    internal static void ReleaseToHand(AbilityDefinition result,float release,float distance,float speed,float spin=0)
+    {
         result.Binding = new ConstructionBinding { Anchor = AbilityAnchor.HeldWeapon, Follow = true };
         result.Root = new ConstructionNode
         {
-            Id = "sword", Form = "sword", ActiveFrom = release,
+            Id = result.Body.WeaponForm, Form = result.Body.WeaponForm, ActiveFrom = release,
             Operations = new[]
             {
                 new ConstructionOperation
                 {
-                    Kind = ConstructionOperationKind.Fly, At = release, Vector = new[] { 0f, 0f, 12f },
+                    Kind = ConstructionOperationKind.Fly, At = release, Vector = new[] { 0f, 0f, speed },
                     TurnRate = 360f, InheritVelocity = false,
                     Goal = new ConstructionFlightGoal
                     {
@@ -193,6 +200,8 @@ public static class BodyActionCatalog
                 }
             }
         };
+        if(spin!=0)result.Root.Operations=[..result.Root.Operations,
+            new ConstructionOperation { Kind=ConstructionOperationKind.Spin,At=release,Vector=[spin,0,0] }];
         result.Steps = new[]
         {
             new ConstructionStep
@@ -205,7 +214,7 @@ public static class BodyActionCatalog
                     InheritVelocity = true, TurnRate = 520f,
                     When = new ConstructionCondition
                     {
-                        Source = "root", Trigger = ConstructionChangeTrigger.DistanceFromFlightStart, Threshold = 3.9f
+                        Source = "root", Trigger = ConstructionChangeTrigger.DistanceFromFlightStart, Threshold = distance
                     },
                     Goal = new ConstructionFlightGoal
                     {
@@ -216,7 +225,6 @@ public static class BodyActionCatalog
                 }
             }
         };
-        return result;
     }
 
     /// <summary>原地直掌的完整资料。</summary>

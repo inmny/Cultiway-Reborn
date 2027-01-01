@@ -106,31 +106,46 @@ internal static class SummonAndPortalV4
     /// <summary>短命友军消散后才开放下一次召唤。</summary>
     internal static bool Free(Actor actor) => PixelWorldCast.Find<SummonedSpirit>(actor) == null;
 
+    /// <summary>只能给本人仍在本界的临时同伴续时、遣返或换敌。不能把临时友军变成永存生灵。</summary>
+    internal enum Command { Extend, Dismiss, Pursue, Mend }
+    internal static bool Order(Actor author,Command job,bool commit,Actor foe=null) =>
+        PixelWorldCast.Find<SummonedSpirit>(author) is {Ended:false} unit && unit.Direct(job,commit,foe,out _);
+
+    /// <summary>送还同伴时会立即回收实体。交割前留下最后一个有效脚点，不能事后查找同号单位。</summary>
+    internal static bool OrderAt(Actor author,Command job,out Vector2 foot)
+    {
+        foot=default;
+        return PixelWorldCast.Find<SummonedSpirit>(author) is {Ended:false} unit &&
+            unit.Direct(job,true,null,out foot);
+    }
+
     /// <summary>画形与唤灵都需要能落脚的地面，并且只能维持一位主图友军。</summary>
     internal static bool Vacant(WorldSpellCast cast, Vector2 p) => cast.Local != null ? cast.DryFoot(Centre(p), true) :
         cast.Caster?.kingdom != null && PixelWorldCast.Find<SummonedSpirit>(cast.Caster) == null &&
         Ground(cast.Caster, Centre(p), cast.Order.WorldScope, cast.WorldAbility);
 
     /// <summary>短命友军统一借原物种的行动与攻击，局部场只生成本场战斗身份。</summary>
-    internal static void Call(SpellEffectContext effect, ActorAsset species, Vector2 foot, float seconds)
+    internal static bool Call(SpellEffectContext effect, ActorAsset species, Vector2 foot, float seconds, bool companion=false)
     {
         var cast = (WorldSpellCast)effect.World;
         Vector2 point = Centre(foot);
-        if (!cast.Allows(point)) return;
+        if (!cast.Allows(point)) return false;
         long id = 0;
-        if (cast.ConfirmEffect(effect.Part, Create)) effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, id));
+        if (!cast.ConfirmEffect(effect.Part, Create)) return false;
+        effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, id));
+        return true;
 
         bool Create()
         {
             if (cast.Local is { } scene)
             {
                 var unit = scene.Summon(point, cast.LocalCaster, species.id, seconds,
-                    Mathf.Max(1, Mathf.RoundToInt(species.base_stats[strings.S.health])));
+                    Mathf.Max(1, Mathf.RoundToInt(species.getStatsForOverview()[strings.S.health])));
                 if (unit == null) return false;
                 id = unit.Id;
                 return true;
             }
-            if (PixelWorldCast.Find<SummonedSpirit>(cast.Caster) != null ||
+            if (cast.Caster?.kingdom == null || !companion && !Free(cast.Caster) ||
                 !Ground(cast.Caster, point, cast.Order.WorldScope, cast.WorldAbility)) return false;
             var input = new PixelWorldCastInput(cast.Caster, point);
             if (PixelWorldCast.Start(cast.WorldAbility, input,
@@ -185,13 +200,22 @@ internal static class SummonAndPortalV4
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
             Vector3 near = Centre(frame.Position), far = Centre(frame.Aim);
-            string ink = portal ? "#7cdddf" : "#afd87b";
-            Vector2 size = new Vector2(.67f, .38f) * Mathf.Lerp(.46f, 1f, frame.Progress);
-            brush.Disc(near, size, "#213c44", .72f);
-            brush.Disc(near, size * .77f, ink, .43f * frame.Progress);
-            if (!portal) return;
-            brush.Disc(far, size, "#213c44", .72f);
-            brush.Disc(far, size * .77f, ink, .43f * frame.Progress);
+            if (brush is not WorldSpellBrush world) return;
+            float progress = frame.Progress;
+            float radius = EntryRadius * Mathf.Lerp(.47f, 1f, progress);
+            Vector2 along = frame.Forward;
+            int seed = frame.Seed;
+            float age = frame.Age;
+            Prepare(near, along);
+            if (portal) Prepare(far, -along);
+
+            void Prepare(Vector3 point, Vector2 axis)
+            {
+                var pose = new InkPose(InkPose.Project(point), axis*radius, Vector2.Perpendicular(axis)*radius,
+                    age, progress, radius, seed, ground:point.y, working:progress);
+                world.Paint(portal ? InkPatterns.Ripples : InkPatterns.Bloom, pose,
+                    portal ? Pigment.Jade : Pigment.Spirit, 1.7f);
+            }
         }
 
         /// <summary>出手后由已生成的单位或已开门自行提供反馈。</summary>
@@ -204,9 +228,23 @@ internal static class SummonAndPortalV4
         var library = AssetManager.actor_library;
         string id = species == Actors.GhostFire ? SpiritAsset : SpiritAsset + "." + species.id;
         if (library.has(id)) return library.get(id);
+        // 影身没有自己的亚种。原版基因还包括族群属性，只有单位属性可以写入个体。
+        // 在登记新单位前备好独立数值，避免留下半份模板，原物种也不受影响。
+        BaseStats traits = null;
+        if (species.can_have_subspecies && species.genome_parts is { Count: > 0 })
+        {
+            traits = (BaseStats)species.base_stats.Clone();
+            foreach (var part in species.genome_parts)
+                if (AssetManager.base_stats_library.has(part.id)) traits[part.id] += part.value;
+        }
         var asset = library.clone(id, species.id);
         asset.units = new HashSet<Actor>();
         asset.skip_save = true;
+        if (traits != null)
+        {
+            asset.base_stats = traits;
+            asset.genome_parts = new();
+        }
         asset.can_have_subspecies = false;
         asset.create_family_at_spawn = false;
         asset.can_turn_into_zombie = false;
@@ -224,7 +262,34 @@ internal static class SummonAndPortalV4
         private Actor spirit;
         private ActorData identity;
         private int mapSeed;
-        private float nextTargetCheck, age;
+        private float nextTargetCheck, age, extension;
+
+        internal bool Direct(Command job,bool commit,Actor opponent,out Vector2 foot)
+        {
+            foot=default;
+            if(!IsPresent()||!spirit.isAlive()||scope?.IsValid()==false||Source.kingdom!=spirit.kingdom)return false;
+            foot=spirit.current_position;
+            switch(job)
+            {
+                case Command.Extend:
+                    if(extension>0)return false;
+                    if(commit)extension=Mathf.Min(6,seconds);
+                    break;
+                case Command.Dismiss:
+                    if(commit)Cancel();
+                    break;
+                case Command.Pursue:
+                    if(opponent==null||!opponent.isAlive()||!SkillTargetRelationResolver.IsHostile(Source,opponent))return false;
+                    if(commit){SetEnemy(opponent);nextTargetCheck=age+1.86f;}
+                    break;
+                case Command.Mend:
+                    if(spirit.hasMaxHealth())return false;
+                    if(commit && SpellOperations.Heal(spirit,26)<=0)return false;
+                    break;
+                default:return false;
+            }
+            return true;
+        }
 
         /// <summary>向四代施放回报真正出现的单位编号。</summary>
         internal long ActorId => identity.id;
@@ -256,7 +321,7 @@ internal static class SummonAndPortalV4
         protected override void Advance(float elapsed)
         {
             age = elapsed;
-            if (elapsed >= seconds || !IsPresent() || !spirit.isAlive() ||
+            if (elapsed >= seconds+extension || !IsPresent() || !spirit.isAlive() ||
                 scope?.IsValid() == false || Source.kingdom == null)
             {
                 Complete();
@@ -324,6 +389,9 @@ internal static class SummonAndPortalV4
     {
         /// <summary>当前有效的所有门用来避免入口交叠。</summary>
         private static readonly List<OpenPortal> open = new();
+        // 每对门自持笔画。两端依次提交，人物通行与显隐互不依赖。
+        private const int Density = 12, Width = 48, Height = 56;
+        private readonly InkLines frame = new() { Detail = 1 };
 
         /// <summary>抵达另一端的人物先退出圆环并短暂停留，才允许再次进门。</summary>
         private readonly Dictionary<long, float> arrived = new();
@@ -345,7 +413,9 @@ internal static class SummonAndPortalV4
 
         private PixelWorldCanvas near, far;
         private Kingdom kingdom;
-        private float closeTime = -1f, lastPass = -1f, lastStep = -1f;
+        private float closeTime = -1f, lastStep = -1f;
+        // 双向同拍通行时两侧都要留下进、出痕迹，不能让末一名过客抹去前一人。
+        private float outward = -1f, inward = -1f;
 
         /// <summary>已经布下的门不占用施法动作。</summary>
         protected override bool HoldsCaster => false;
@@ -407,9 +477,10 @@ internal static class SummonAndPortalV4
                 Pass(exit, entry, elapsed);
             }
 
-            float flash = lastPass < 0f ? 0f : 1f - Mathf.Clamp01((elapsed - lastPass) / .27f);
-            DrawGate(near, size, elapsed, flash, 1f);
-            DrawGate(far, size, elapsed, flash, -1f);
+            float leave = 1f - Mathf.Clamp01((elapsed - outward) / .39f);
+            float enter = 1f - Mathf.Clamp01((elapsed - inward) / .39f);
+            DrawGate(near, entry, exit, size, elapsed, leave,enter);
+            DrawGate(far, exit, entry, size, elapsed, enter,leave);
         }
 
         /// <summary>抵达者已远离两个门面，并经过短暂缓冲后才重新准入。</summary>
@@ -448,7 +519,8 @@ internal static class SummonAndPortalV4
                 if (arrived.ContainsKey(id) || Position(id) is not { } point || !InRange(point, from, EntryRadius) ||
                     !Transfer(id, from, to)) continue;
                 arrived[id] = elapsed + .45f;
-                lastPass = elapsed;
+                if(from==entry)outward=elapsed;
+                else inward=elapsed;
                 if (local != null) { local.Local.Moves++; continue; }
                 Vector2 direction = (to - from).normalized;
                 Report("渡门通行 · 离开", from, elapsed, direction, id);
@@ -493,29 +565,20 @@ internal static class SummonAndPortalV4
         private PixelWorldCanvas MakeCanvas(Vector2 point)
         {
             var canvas = Own(new PixelWorldCanvas(local?.Visuals.Root ?? Root, "渡门", RenderSortingLayerNames.EffectsTop_5,
-                5, 48, 56, 12f));
+                5, Width, Height, Density));
             canvas.Place(point, false);
             return canvas;
         }
 
         /// <summary>绘制脚下暗盘与竖起的门面，在确认有人通行时加亮两端。</summary>
-        private static void DrawGate(PixelWorldCanvas canvas, float size, float time, float flash, float side)
+        private void DrawGate(PixelWorldCanvas canvas, Vector2 at, Vector2 to, float size, float time, float enter, float leave)
         {
-            canvas.Clear();
-            Vector2 centre = new(0f, .67f * size);
-            canvas.Disc(Vector2.zero, EntryRadius * size, .35f * size, "#153946", .83f * size);
-            canvas.Disc(centre, .53f * size, .82f * size, "#1b4058", size);
-            canvas.Disc(centre, .45f * size, .72f * size, "#69ced0", size);
-            canvas.Disc(centre, .35f * size, .62f * size, "#233756", size);
-            canvas.Box(-.53f * size, -.12f, 1.06f * size, .11f, "#acd5cd", size);
-            for (int index = 0; index < 4; index++)
-            {
-                float angle = side * time * 3.8f + index * Mathf.PI * .5f;
-                Vector2 ember = centre + new Vector2(Mathf.Cos(angle) * .43f, Mathf.Sin(angle) * .70f) * size;
-                canvas.Box(ember.x, ember.y, .12f * size, .12f * size, "#e3fff0", size);
-            }
-            if (flash > 0f) canvas.Disc(centre, .38f * size, .66f * size, "#baf5e6", flash * .76f);
-            canvas.Publish();
+            frame.Clear();
+            frame.Ground = at.y;
+            Vector2 axis = (to-at).normalized;
+            GateInk.Passage(frame, new InkPose(Vector2.zero,axis,Vector2.Perpendicular(axis),
+                time, Mathf.Max(enter,leave), EntryRadius*size, 0, new(enter,leave),working:size), Pigment.Jade);
+            frame.Submit(canvas, new Vector2(Width,Height)*(.5f/Density), Density);
         }
 
         /// <summary>关闭通行并释放登记，画布由同一个生命周期一并清理。</summary>

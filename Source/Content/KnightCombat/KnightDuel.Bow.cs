@@ -13,12 +13,13 @@ namespace Cultiway.Content.KnightCombat;
 internal sealed partial class KnightDuel
 {
     /// <summary>箭使用同一组离弦速度和重力，本地运动只与本场人物接触。</summary>
-    private sealed class Flight(Vector3 from, Vector3 speed, float start, float duration, KnightArrowFlight kind, bool strong, float power)
+    private sealed class Flight(Vector3 from, Vector3 speed, float start, float duration, KnightArrowFlight kind, bool strong, float power,int stage)
     {
         internal readonly float Start = start, Duration = duration, Power = power;
         internal readonly KnightArrowFlight Kind = kind;
         internal ArrowContacts Hits = new(kind);
         internal readonly bool Strong = strong;
+        internal readonly int Stage=stage;
         private readonly Vector3 origin = from;
         internal Vector3 Last = from;
         internal Vector3 At(float t) => origin + speed * t - Vector3.forward * (.5f * SimGlobals.m.gravity * t * t);
@@ -38,7 +39,7 @@ internal sealed partial class KnightDuel
         {
             var shot = KnightWeaponTechniques.ArrowPath(hand, aim, kind, technique.ActiveUse.Maneuver.Range, cadence, i, count, strong);
             var speed = PatchConstructedProjectileBarrier.ArrowVelocity(hand, shot.Point, shot.Time, shot.Height);
-            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, KnightWeaponTechniques.ArrowStrength(technique.AiDamageMultiplier, stage)));
+            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, KnightWeaponTechniques.ArrowStrength(technique.AiDamageMultiplier, stage),stage));
         }
     }
 
@@ -51,7 +52,8 @@ internal sealed partial class KnightDuel
             float t = Mathf.Min(time - flight.Start, flight.Duration);
             Vector3 point = flight.At(t);
             Vector2 forward = ((Vector2)(point - flight.Last)).normalized;
-            PatchKnightArrowFollows.DrawWake(bow, point, forward, flight.Kind, flight.Strong);
+            PatchKnightArrowFollows.DrawWake(bow,point,flight.Last,forward,flight.Kind,flight.Strong,
+                technique?.Accent,flight.Stage,t,scene.Casts.Ink);
             if (flight.Kind == KnightArrowFlight.Rain)
                 PatchKnightArrowFollows.DrawLanding(bow, flight.At(flight.Duration), forward);
             float damage = Strength * flight.Power;

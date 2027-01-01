@@ -299,7 +299,8 @@ internal sealed partial class SpellSourceRuntime
         }
         else if (world.Local is { } scene)
         {
-            if (!scene.Contains(mark.Point) || !scene.Materials.TryGetValue(scene.Site(mark.Point), out string held) || held != mark.Material) return false;
+            if (BorrowedMatter.Medium(scene, Vector2Int.FloorToInt(mark.Point), group.Material) != mark.Material)
+                return false;
         }
         else if (mark.Tile == null || mark.Tile.Type.block || mark.Tile.top_type?.wall == true ||
                  BorrowedMatter.Medium(mark.Tile, group.Material) != mark.Material) return false;

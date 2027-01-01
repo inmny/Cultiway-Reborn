@@ -78,6 +78,15 @@ internal sealed partial class ThunderStompDrawing : System.IDisposable
             ground.Poly(Shadow, .38f * lift, Pixel(foot - forward * (.24f + .20f * lift)),
                 Pixel(foot + across * .12f), Pixel(foot + forward * .10f), Pixel(foot - across * .09f));
 
+        if(lift>.07f)
+        {
+            var ankle=Pixel(foot+Vector2.up*height);
+            for(int j=-1;j<=1;j+=2)
+            {
+                var end=Pixel(foot+across*(j*.69f)-forward*.54f);
+                Brushwork.Tendril(front,ankle,end,1.44f,3.3f,flightAge+j,Pigment.Steel,lift,true);
+            }
+        }
         Vector2 palm = new(hand.x, hand.y + hand.z);
         if (flightAge < 0f)
         {
@@ -111,6 +120,20 @@ internal sealed partial class ThunderStompDrawing : System.IDisposable
         ground.Clear();
         front.Clear();
 
+        // 踩实以后才通地。末端在真实震击半径内逐节亮起。
+        float spark=1-Mathf.InverseLerp(.11f,.42f,age);
+        if(spark>0)
+        {
+            var at=Pixel(foot);
+            var stem=at-Vector2.up*(density*(1.21f+1.28f*spark));
+            Brushwork.Tendril(front,stem,at,density*.19f,density*.62f,age*2,Pigment.Steel,spark,true);
+            for(int j=0;j<6;j++)
+            {
+                float t=j*1.0472f+seed%7;
+                var x=foot+new Vector2(Mathf.Cos(t),Mathf.Sin(t))*(impactRadius*Mathf.Clamp01(age*12));
+                Brushwork.Tendril(ground,at,Pixel(x),1.8f,4,age+j,Pigment.Arc,spark,true);
+            }
+        }
         if (appearance.Target > 1f)
         {
             DrawGrandImpact(foot, age);

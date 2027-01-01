@@ -59,6 +59,20 @@ internal static class ReviveAllyV4
         Effects = [new(SpellEventKind.Expired, Raise, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
+    /// <summary>与回生共用唯一的战死记录。轮转时以施术者自己的岁数换取亡者的余年。</summary>
+    internal static (BasicSpellDefinition, string, SpellRecipe) Rebirth(string key, string material)
+    {
+        var declaration = new BasicSpellDefinition("v4."+key, "Cultiway.SkillV4."+key, "element_root/neg",
+            Cost,Range,PickRadius,ActiveAbilityTargetMode.Point)
+        {
+            AimRule = Definition.AimRule, AlsoCheckDefaultAim = true, PayOnEffect = true,
+            Role = BasicSpellRole.Support, AiWeight = static (_, _) => 0
+        };
+        var recipe = Recipe.Copy();
+        recipe.Effects = [new(SpellEventKind.Expired, e=>Raise(e,12), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)];
+        return (declaration,material,recipe);
+    }
+
     /// <summary>一次已发生的死亡与从原版对象脱离的人物资料。</summary>
     internal sealed class Fallen
     {
@@ -227,7 +241,10 @@ internal static class ReviveAllyV4
     }
 
     /// <summary>预留灵力，恢复同一人物，并在确认存活后扣费和报告。</summary>
-    private static void Raise(SpellEffectContext effect)
+    private static void Raise(SpellEffectContext effect) => Raise(effect,0);
+
+    /// <summary>先确认回生，再作等量年龄转移。真实年月、关系、角色编号和装备均不重造。</summary>
+    private static void Raise(SpellEffectContext effect,int maximum)
     {
         if (effect.World is WorldSpellCast { Local: not null })
         {
@@ -239,6 +256,13 @@ internal static class ReviveAllyV4
             !CanRaise(cast.Caster, cast.Order, fallen)) return;
         Actor actor = null;
         if (!cast.ConfirmEffect(effect.Part, () => (actor = Restore(fallen)) != null)) return;
+        if (maximum > 0 && cast.PresentAuthor is { data: not null } donor)
+        {
+            int count = Math.Min(maximum,Math.Max(0,actor.getAge()-18));
+            actor.data.age_overgrowth -= count;
+            donor.data.age_overgrowth += count;
+            actor.data.set("cw.return.debt", count);
+        }
         effect.Emit(new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(actor), actor.id, actor.getHealth()));
     }
 

@@ -30,6 +30,8 @@ internal sealed class RockPalmDrawing : IDisposable
     private readonly int canvasSize;
     private readonly int seed;
     private readonly SpellAppearance appearance;
+    /// <summary>石掌的轮廓固定，复用同一对底面和顶面缓冲。</summary>
+    private readonly Vector2[] sole = new Vector2[Outline.Length], top = new Vector2[Outline.Length];
     private Vector2 centre, forward, side;
     private Vector3 contact;
     private float time, stoppedFrame;
@@ -87,8 +89,6 @@ internal sealed class RockPalmDrawing : IDisposable
     private void DrawStone(AbilityPrism.Frame pose, float alpha, float breakAge)
     {
         int count = Outline.Length;
-        var sole = new Vector2[count];
-        var top = new Vector2[count];
         for (int edge = 0; edge < count; edge++)
         {
             int next = (edge + 1) % count;
@@ -136,56 +136,44 @@ internal sealed class RockPalmDrawing : IDisposable
             slab.Bar(face, split, seam * 1.08f, Crack, alpha);
             slab.Bar(split, centre, seam * .73f, Crack, alpha);
         }
-        if (appearance.Target > 1f) DrawKnuckles(pose, alpha);
+        DrawKnuckles(pose, alpha);
     }
 
-    /// <summary>沿真实掌沿垒出错落的三段石指。台阶向后伸展，撞停时逐块塌回掌面。</summary>
-    /// <param name="pose">接触和绘制共用的石掌位置。</param>
-    /// <param name="alpha">石掌当前的显隐量。</param>
+    /// <summary>四指并排从前缘抬起，拇指扣住侧棱，贴着原有的接触多边形逐节收势。</summary>
     private void DrawKnuckles(AbilityPrism.Frame pose, float alpha)
     {
-        float age = stoppedFrame < 0f ? time : stoppedFrame;
-        float growth = Mathf.Min(4f, appearance.At(age, appearance.Seconds) - 1f);
-        if (growth <= .02f) return;
-
-        int top = Outline.Length;
-        Vector3 nearLeft = pose.Vertex(top + 2), nearRight = pose.Vertex(top + 6);
-        Vector3 backLeft = pose.Vertex(top + 1), backRight = pose.Vertex(top + 7);
-        for (int index = 0; index < 3; index++)
+        float growth = Min(4, appearance.At(stoppedFrame < 0 ? time : stoppedFrame, appearance.Seconds) - 1);
+        int start = Outline.Length;
+        Vector3 left = pose.Vertex(start+2), right = pose.Vertex(start+6);
+        float width = (right - left).magnitude;
+        // 从远侧往近侧画。每节的指腹、甲片和金色裂隙使用同一个关节位置。
+        for (int j = 0; j < 5; j++)
         {
-            float edge = (index + .10f) / 3f, opposite = (index + .90f) / 3f;
-            Vector3 toe = Vector3.Lerp(nearLeft, nearRight, edge);
-            Vector3 farToe = Vector3.Lerp(nearLeft, nearRight, opposite);
-            Vector3 heel = Vector3.Lerp(toe, Vector3.Lerp(backLeft, backRight, edge), .72f);
-            Vector3 farHeel = Vector3.Lerp(farToe, Vector3.Lerp(backLeft, backRight, opposite), .72f);
-            float crumble = stoppedFrame < 0f ? 1f :
-                1f - SmoothStep(0f, 1f, InverseLerp(index * .024f, .18f, time - stoppedFrame));
-            float mass = growth * crumble;
-            Vector3 lift = Vector3.forward * (mass * (index == 1 ? .85f : .64f));
-            Vector3 shelf = (Vector3)forward * mass;
-            Vector2 brow = Pixel(Vector3.Lerp(toe, heel, .12f) + lift + shelf * .69f);
-            Vector2 farBrow = Pixel(Vector3.Lerp(farToe, farHeel, .14f) + lift * .92f + shelf * .61f);
-            Vector2 ridge = Pixel(heel + lift * .63f - shelf * 1.44f);
-            Vector2 farRidge = Pixel(farHeel + lift * .67f - shelf * 1.30f);
-            Vector2 ledge = Pixel(heel + lift * .29f - shelf * 1.08f);
-            Vector2 farLedge = Pixel(farHeel + lift * .34f - shelf * .97f);
-            Vector2 root = Pixel(toe), farRoot = Pixel(farToe);
-
-            slab.Poly(Deep, alpha, Pixel(heel), ledge, farLedge, Pixel(farHeel));
-            slab.Poly(Rock, alpha, ledge, ridge, farRidge, farLedge);
-            slab.Poly(Deep, alpha, root, farRoot, farBrow, brow);
-            slab.Poly(Side, alpha, Pixel(heel), root, brow, ridge, ledge);
-            slab.Poly(Crown, alpha, brow, farBrow, farRidge, ridge);
-            Vector2 joint = Vector2.Lerp(brow, farRidge, .52f);
-            Vector2 shoulder = Vector2.Lerp(ridge, farRidge, .43f);
-            slab.Poly(Facet, alpha, brow, Vector2.Lerp(brow, farBrow, .60f), joint, ridge);
-            slab.Poly(Rock, alpha, joint, Vector2.Lerp(brow, farBrow, .60f), farBrow, farRidge);
-            slab.Poly(Side, alpha, shoulder, joint, farRidge);
-            slab.Bar(shoulder, Vector2.Lerp(brow, joint, .68f), 1.05f, Deep, alpha);
-            slab.Bar(ledge, Vector2.Lerp(brow, ridge, .48f), 1.15f, Crack, alpha);
-            slab.Bar(Vector2.Lerp(farBrow, farRidge, .19f), joint, .9f, Side, alpha);
-            slab.Bar(Vector2.Lerp(root, farRoot, .18f), Vector2.Lerp(brow, farBrow, .34f), .8f, Crack, alpha);
-            slab.Bar(Vector2.Lerp(brow, farBrow, .18f), Vector2.Lerp(brow, farBrow, .79f), .85f, Rim, alpha);
+            int finger = side.y > 0 ? 4 - j : j;
+            bool thumb = finger == 0;
+            float u = thumb ? .02f : (finger - .5f) * .25f;
+            float form = SmoothStep(0, 1, InverseLerp(.018f * finger, Windup, time));
+            float release = stoppedFrame < 0 ? 1 : 1 - SmoothStep(0, 1, InverseLerp(.017f * finger, .18f, time - stoppedFrame));
+            float rise = (.39f + .38f * growth) * form * release * (thumb?.72f:1.08f+.15f*Sin(finger));
+            var heel = Vector3.Lerp(pose.Vertex(start+1), pose.Vertex(start+7), u);
+            var knuckle = Vector3.Lerp(left, right, u);
+            var toe = thumb ? left : Vector3.Lerp(pose.Vertex(start+3), pose.Vertex(start+5), u);
+            var joint = knuckle + Vector3.forward * rise;
+            var tip = Vector3.Lerp(knuckle, toe, form) + Vector3.forward * (.72f * rise);
+            if (thumb)
+            {
+                joint = Vector3.Lerp(heel, knuckle, .42f) - (Vector3)side * (.075f * width) + Vector3.forward * (.64f * rise);
+                tip = knuckle + Vector3.forward * (.33f * rise);
+            }
+            Vector2 a = Pixel(heel), b = Pixel(joint), c = Pixel(tip);
+            float r = width * Density * (thumb ? .088f : .103f);
+            slab.Bar(a, b, r, Crack, alpha);
+            slab.Bar(b, c, r, Deep, alpha);
+            slab.Bar(a, b, r * .77f, Side, alpha);
+            slab.Bar(b, c, r * .81f, Crown, alpha);
+            Brushwork.Scute(slab,a,b,r*.91f,Pigment.Rock,alpha);
+            Brushwork.Scute(slab,b,c,r*.83f,Pigment.Bronze,alpha*form);
+            slab.Bar(b, Vector2.Lerp(b,c,.68f), .52f, "#ffcc72", alpha * form * release);
         }
     }
 

@@ -16,6 +16,8 @@ public sealed class YaoBloodlineAsset
 
     /// <summary>血脉允许的身体结构编号。</summary>
     public string[] AllowedBodyPlanIds;
+    /// <summary>此类野兽初次启灵时的返脉机会。已有家谱者不重新定祖。</summary>
+    public (string Species,int Chance)[] Founders = [];
 
     /// <summary>血脉先天携带的器官（器官编号与等级）。</summary>
     public (string organId, int rank, string slotId)[] InnateOrgans;
@@ -73,6 +75,7 @@ public static class YaoBloodlines
         Jiaolong = Register(new YaoBloodlineAsset
         {
             Id = "yao.bloodline.jiaolong",
+            Founders = [("dragon",100),("snake",24)],
             NameKey = "Cultiway.Yao.Bloodline.jiaolong",
             AllowedBodyPlanIds = new[] { "yao.serpentine", "yao.dragon" },
             InnateOrgans = new[]
@@ -95,6 +98,7 @@ public static class YaoBloodlines
         MoonFox = Register(new YaoBloodlineAsset
         {
             Id = "yao.bloodline.moon_fox",
+            Founders = [("fox",45)],
             NameKey = "Cultiway.Yao.Bloodline.moon_fox",
             AllowedBodyPlanIds = new[] { "yao.quadruped" },
             InnateOrgans = new[]
@@ -114,6 +118,7 @@ public static class YaoBloodlines
         GoldenCrow = Register(new YaoBloodlineAsset
         {
             Id = "yao.bloodline.golden_crow",
+            Founders = [("chicken",21),("penguin",8),("crow",35)],
             NameKey = "Cultiway.Yao.Bloodline.golden_crow",
             AllowedBodyPlanIds = new[] { "yao.quadruped", "yao.serpentine" },
             InnateOrgans = new[]

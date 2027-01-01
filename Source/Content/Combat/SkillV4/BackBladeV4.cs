@@ -175,7 +175,8 @@ internal static class BackBladeV4
         {
             if (Ended) return;
             Vector3 position = frame.Position;
-            Use(position).Draw(Steel(position, WorldSpellEffects.GroundScale(frame.ContactSize), opened), opened, -1f, default);
+            var edge=Steel(position, WorldSpellEffects.GroundScale(frame.ContactSize), opened);
+            Use(position).Draw(edge, opened, -1f, default);
         }
 
         internal void Open(Vector3 contact, float size)

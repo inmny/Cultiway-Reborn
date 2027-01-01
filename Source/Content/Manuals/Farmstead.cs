@@ -41,7 +41,12 @@ internal static class Farmstead
     /// <param name="page">本门实修记录。</param>
     /// <param name="parent">本人照看的亲本。</param>
     /// <param name="commit">为假时只检查能否操作。</param>
-    internal static bool Pair(ActorExtend owner, ArtStudy page, Actor parent, bool commit)
+    internal static bool Pair(ActorExtend owner, ArtStudy page, Actor parent, bool commit) =>
+        PairAt(owner,page,parent,commit,null);
+
+    /// <summary>分巢成功时报告新生者的真实落点。日常繁育和法术共用一次结算。</summary>
+    internal static bool PairAt(ActorExtend owner, ArtStudy page, Actor parent, bool commit,
+        Action<UnityEngine.Vector2,UnityEngine.Vector2?> born)
     {
         if (page.Care is not { } book || ModClass.I.SubWorldManager.IsAway(owner.Base) ||
             ModClass.I.SubWorldManager.IsAway(parent) || !Pasture.Parent(parent) ||
@@ -71,7 +76,8 @@ internal static class Farmstead
         page.Effective++;
         page.Paid += 8;
         page.Next = page.Days + 30;
-        ResultArt.Show(PracticeArt.Shelter, child, owner.Base);
+        if(born==null)ResultArt.Show(PracticeArt.Shelter,child,owner.Base);
+        else born(parent.current_position,child.current_position);
         return true;
     }
 }
@@ -151,6 +157,21 @@ internal sealed class SwarmPractice : LivingArt
             return false;
         }
         if (!Close(actor, insect, 6)) return false;
+        if (VisitFlowers(owner,page,insect,rank,commit)) return true;
+        if (rank >= 2 && Lessons(insect) >= 3 && Farmstead.Pair(owner, page, insect, commit)) return true;
+        if (Lessons(insect) >= 3) return false;
+        if (!commit) return true;
+        if (!WakanResourceService.TrySpend(owner, 3)) return false;
+        Received(owner, page, insect, 1, 3, PracticeArt.ReturnHive);
+        return true;
+    }
+
+    /// <summary>定向授粉与日常侍弄走同样的择花、去重和跨株结算，不在缺花时偷换成繁殖。</summary>
+    internal static bool VisitFlowers(ActorExtend owner,ArtStudy page,Actor insect,int rank,bool commit,
+        Action<UnityEngine.Vector2,UnityEngine.Vector2?> pollenRoute=null)
+    {
+        if(page?.Care==null || insect==null || !Close(owner.Base,insect,6) || Keeper(insect)!=owner.Base.id ||
+            ModClass.I.SubWorldManager.IsAway(owner.Base) || owner.GetCultisys<Xian>().wakan<3)return false;
         Actor flower = null;
         int limit = 48;
         foreach (var plant in Finder.getUnitsFromChunk(insect.current_tile, 1, 6))
@@ -171,15 +192,11 @@ internal sealed class SwarmPractice : LivingArt
             page.Care.Flowers++;
             page.Effective++;
             Received(owner, page, insect, strain, 3, PracticeArt.Pollinate);
-            ResultArt.Show(PracticeArt.Pollen, flower, insect);
+            if(pollenRoute==null)ResultArt.Show(PracticeArt.Pollen,flower,insect);
+            else pollenRoute(plant.current_position,flower.current_position);
             return true;
         }
-        if (rank >= 2 && Lessons(insect) >= 3 && Farmstead.Pair(owner, page, insect, commit)) return true;
-        if (Lessons(insect) >= 3) return false;
-        if (!commit) return true;
-        if (!WakanResourceService.TrySpend(owner, 3)) return false;
-        Received(owner, page, insect, 1, 3, PracticeArt.ReturnHive);
-        return true;
+        return false;
     }
 
     /// <summary>人物志只读当前虫与本人的传粉记录。</summary>

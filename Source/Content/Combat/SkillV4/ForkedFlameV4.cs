@@ -2,6 +2,7 @@ using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -24,7 +25,7 @@ internal static class ForkedFlameV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class ForkShape : SpellShape, ISceneBody, IWorldSpellLaunch, IStrikeReach
+    private sealed class ForkShape : SpellShape, IInkBody, ISpellShadowArt, ISceneBody, IWorldSpellLaunch, IStrikeReach
     {
         // 正前方只能摸到两支火舌分开前的根部。
         public (float Min, float Max) StraightReach(Vector3 size) =>
@@ -57,29 +58,25 @@ internal static class ForkedFlameV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.33f, .35f, .23f), frame.Size), frame.Forward, false);
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Prepare(frame, frame.Progress * ReleaseAt);
-        }
-
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world) return;
-            FireArt art = Art(world, frame.Seed);
-            if (frame.LandedAge >= 0f) art.DrawAt(ReleaseAt + frame.LandedAge);
-            else art.Prepare(frame, ReleaseAt - .001f);
+            // 改为远端投送时，尚未着地的火种只画本身，不能提前在出口分叉。
+            if (frame.LandedAge>=0 || brush is not WorldSpellBrush world) return;
+            var coal=new InkPose(InkPose.Project(frame.Position),frame.Forward,frame.Side,frame.Age,
+                frame.Progress,.51f,world.Seed+frame.Seed,ground:frame.Position.y,working:1);
+            world.Paint(Brushwork.Kindle,coal,Pigment.Flame,1.5f);
         }
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        public override void DrawFeedback(in SpellFrame frame,in SpellEvent result,ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || result.Kind != SpellEventKind.Expired) return;
-            FireArt art = Art(world, frame.Seed);
-            float local = ReleaseAt + Mathf.Max(0f, frame.LandedAge);
-            world.KeepArt(frame.Seed, art.Linger - local, elapsed => art.DrawAt(local + elapsed));
+            if (result.Kind!=SpellEventKind.Obstacle || brush is not WorldSpellBrush world) return;
+            var hit=new InkPose(InkPose.Project(result.Point),-result.DirectionOr(frame.Forward),frame.Side,
+                0,0,.52f,world.Seed+frame.Seed,ground:result.Point.y);
+            world.After(InkPatterns.Sparks,hit,Pigment.Flame,.23f,1.1f,world.FeedbackAge);
         }
 
-        private static FireArt Art(WorldSpellBrush world, int index) =>
-            world.UseArt(index, root => new FireArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
+        private static FireArt Art(WorldSpellBrush world,int index) =>
+            world.UseArt(index,_=>new FireArt(world.Cast,world.Seed+index));
     }
 
     private sealed class FireControl(WorldSpellCast cast, SpellInstance part, FireArt art, ActorActionControl stance,
@@ -99,7 +96,7 @@ internal static class ForkedFlameV4
         public void Dispose() => stance?.Dispose();
     }
 
-    private sealed class FireArt(Transform root, WorldSpellCast cast, int seed) : IDisposable
+    private sealed class FireArt(WorldSpellCast cast,int seed) : IInkRemains
     {
         internal Vector2 Axis;
         private Branch[] branches;
@@ -107,36 +104,13 @@ internal static class ForkedFlameV4
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly Dictionary<long, (float Fraction, Meeting Meeting)> found = new();
         private readonly HashSet<long> touched = new();
-        private readonly List<Meeting> sparks = new();
-        private ForkedFlameDrawing drawing;
         private Vector3 foot;
-        private float time = ReleaseAt;
-        internal float Linger => Mathf.Max(branches[0].StopAt, branches[1].StopAt) + drawing.TailTime;
-
-
-        private void Place(in SpellFrame frame)
-        {
-            foot = frame.Position;
-            branches ??= CreateBranches(Axis);
-            float scale = frame.DetailScale;
-            drawing ??= new ForkedFlameDrawing(root, foot, Axis, seed, new SpellAppearance(scale, .28f), false,
-                WorldSpellEffects.GroundScale(frame.ContactSize));
-            drawing.Place(foot, true);
-        }
-
-        internal void Prepare(in SpellFrame frame, float age)
-        {
-            Place(frame);
-            float extent = WorldSpellEffects.GroundScale(frame.ContactSize);
-            float reach = ForkedFlameCast.Range * extent, radius = Radius * extent;
-            foreach (Branch branch in branches)
-                branch.PreviewReach = FirstObstruction(foot, branch.Axis, reach - radius, radius, cast, out _, out _, out float end) ? EdgeAt(end, radius) : reach;
-            DrawAt(age);
-        }
+        private float time=ReleaseAt;
 
         internal void Sweep(in SpellFrame frame, List<SpellContact> contacts)
         {
-            Place(frame);
+            foot=frame.Position;
+            branches??=CreateBranches(Axis);
             float present = ReleaseAt + frame.LandedAge;
             float scale = WorldSpellEffects.GroundScale(frame.ContactSize);
             float reach = ForkedFlameCast.Range * scale, radius = Radius * scale;
@@ -147,7 +121,7 @@ internal static class ForkedFlameV4
                 if (!float.IsPositiveInfinity(branch.StopAt)) continue;
                 float end = Mathf.Min(present, branch.ReachAt);
                 float first = branch.TipAt(time, reach, radius), last = branch.TipAt(end, reach, radius);
-                bool blocked = FirstObstruction(foot, branch.Axis, last, radius, cast, out Vector3 stop, out string phase, out float limit);
+                bool blocked = FirstObstruction(foot, branch.Axis, last, radius, cast, out Vector3 stop, out _, out float limit);
                 float cut = blocked ? Mathf.InverseLerp(first, last, limit) : float.PositiveInfinity;
                 branch.Reach = blocked ? EdgeAt(limit, radius) : last + radius;
                 if (blocked || end >= branch.ReachAt)
@@ -155,7 +129,6 @@ internal static class ForkedFlameV4
                     branch.StopAt = blocked ? Mathf.Lerp(time, end, cut) : end;
                     branch.Clipped = blocked;
                     Vector3 point = blocked ? stop : At(foot, branch.Axis, reach);
-                    if (blocked) sparks.Add(new Meeting(branch.StopAt, point, branch.Axis, 0, phase));
                     contacts.Add(new SpellContact(Mathf.InverseLerp(time, present, branch.StopAt),
                         new SpellEvent(blocked ? SpellEventKind.Obstacle : SpellEventKind.Arrived, point, direction: branch.Axis)));
                 }
@@ -179,7 +152,6 @@ internal static class ForkedFlameV4
             {
                 var hit = pair.Meeting;
                 touched.Add(hit.Target);
-                sparks.Add(hit);
                 contacts.Add(new SpellContact(pair.Fraction,
                     new SpellEvent(SpellEventKind.Actor, hit.Point, hit.Target, direction: hit.Axis)));
             }
@@ -189,7 +161,31 @@ internal static class ForkedFlameV4
             time = present;
         }
 
-        internal void DrawAt(float age) => drawing.Draw(branches, sparks, age);
-        public void Dispose() => drawing?.Dispose();
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink) =>
+            Picture(brush,frame,pattern,ink,false);
+
+        public void Scatter(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink) =>
+            Picture(brush,frame,pattern,ink,true);
+
+        // 以每条火舌实扫过的距离绘制。停止的一支先退火，无需在画面层再次查询障碍。
+        private void Picture(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink,bool scatter)
+        {
+            if (branches==null) return;
+            float fade=frame.DetailScale>1f?.51f:Fade;
+            float radius=Radius*WorldSpellEffects.GroundScale(frame.ContactSize);
+            for (int j=0;j<branches.Length;j++)
+            {
+                var b=branches[j];
+                if (b.Reach<=RootReach || time>=b.StopAt+fade) continue;
+                var pose=new InkPose(InkPose.Project(foot+Vector3.forward*Lift),b.Axis*(b.Reach-RootReach),
+                    Vector2.Perpendicular(b.Axis),time,0,radius,seed+j,new(RootReach,b.Clipped?1:0),
+                    ground:foot.y,working:frame.DetailScale,section:new(Mathf.Min(b.StopAt,b.ReachAt),fade),
+                    contents:j==0?1:-1,tension:frame.Tension);
+                if (scatter) brush.After(pattern,pose,ink,fade,b.Reach+3,brush.FeedbackAge);
+                else brush.Paint(pattern,pose,ink,b.Reach+3);
+            }
+        }
+
+        public void Dispose() { }
     }
 }

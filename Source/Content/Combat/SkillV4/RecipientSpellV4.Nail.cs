@@ -1,8 +1,8 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.HeavyNailCast;
 
@@ -34,13 +34,10 @@ internal static partial class RecipientSpellV4
             context.Emit(new SpellEvent(SpellEventKind.ResourceDrained, hit.Point, actor.id, spent, hit.Direction));
     }
 
-    private sealed class NailShape() : RecipientShape<NailArt>(0f, FollowFoot, true, SpellOrigins.AtSlot, chooseAtSlot: true), ISpellShadowArt
+    private sealed class NailShape() : PressedShape(Brushwork.DriveSpike,Pigment.Steel,SpellEventKind.ResourceDrained,
+            FinishAfter,GrandFinishAfter,EmptyAfter,0f, FollowFoot, true, SpellOrigins.AtSlot, chooseAtSlot: true)
     {
-        protected override float Tail => FinishAfter;
-        protected override float TailLength(in SpellFrame frame) => NailArt.Scale(frame) > 1f ? GrandFinishAfter : Tail;
-        protected override float Fade => EmptyAfter;
         protected override float Radius => .10f;
-        protected override SpellEventKind Success => SpellEventKind.ResourceDrained;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, target);
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
@@ -71,55 +68,6 @@ internal static partial class RecipientSpellV4
             float length = Vector3.Distance(from.A, to.A);
             float fraction = length > .00001f ? Vector3.Distance(from.A, touch) / length : 0f;
             return new SpellContact(Mathf.Clamp01(fraction), new SpellEvent(SpellEventKind.Obstacle, touch, direction: forward));
-        }
-
-        protected override NailArt Create(Transform root, int seed) => new(root, seed);
-        protected override void FitArt(NailArt art, Actor receiver, SpellInstance part)
-        {
-            art.Mirror = Mirrors(receiver, part?.Frame.Forward ?? Vector2.right);
-            art.Origin = part?.Step.Origin ?? SpatialActorPose.Foot(receiver);
-        }
-
-        protected override void Flight(NailArt art, in SpellFrame frame, Vector2 offset, float gather,
-            float travel, float fade) =>
-            art.Draw(frame, gather < 1f ? ReleaseAt * gather : Mathf.Lerp(ReleaseAt, ContactAt, travel),
-                fade > 0f ? fade : -1f, false);
-
-        protected override void Settle(NailArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame, ContactAt, progress, true);
-    }
-
-    private sealed class NailArt(Transform root, int seed) : IDisposable
-    {
-        private HeavyNailDrawing normal;
-        private HeavyNailGrandDrawing grand;
-        internal bool Mirror;
-        internal Vector3 Origin;
-
-        internal static float Scale(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
-        internal void Draw(in SpellFrame frame, float pose, float recovery, bool landed)
-        {
-            float size = Scale(frame);
-            if (size > 1f)
-            {
-                normal?.Dispose();
-                normal = null;
-                (grand ??= new HeavyNailGrandDrawing(root, seed)).Draw(frame.Position, Origin, frame.Forward, pose,
-                    recovery, size, landed);
-            }
-            else
-            {
-                grand?.Dispose();
-                grand = null;
-                (normal ??= new HeavyNailDrawing(root, seed)).Draw(frame.Position, Mirror, pose, recovery, landed, false);
-            }
-        }
-
-        public void Dispose()
-        {
-            normal?.Dispose();
-            grand?.Dispose();
         }
     }
 }

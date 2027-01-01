@@ -9,6 +9,12 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>需要连接两端的画稿从当前阵位读取起落点。当地战斗没有原版人物的出手回调。</summary>
+internal interface ISpellArtPath
+{
+    void Place(in CastStep step);
+}
+
 internal interface IWorldSpellSurface : IDisposable
 {
     bool IsPresent { get; }
@@ -26,6 +32,9 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     private readonly Rect worldArea;
     private readonly PixelWorldCanvas canvas;
     private BodyBrush behind;
+    // 共用画布也可由持械动作持有，此时没有 WorldSpellCast，场地仍由负责本拍的提交者指定。
+    private readonly bool localFrame;
+    private bool closed;
 
     /// <summary>让持续法体与地面读招在人物背后展开。只在首次使用时加入共用画层。</summary>
     internal ISpellBrush BehindActors => behind ??= new BodyBrush(this);
@@ -121,6 +130,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     internal WorldSpellBrush(Transform root, Rect? bounds = null)
     {
         this.root = root;
+        localFrame=bounds.HasValue;
         worldArea = bounds ?? new Rect(-16f, -24f, MapBox.width + 32, MapBox.height + 96);
         int width = Mathf.CeilToInt(worldArea.width * Density);
         int height = Mathf.CeilToInt(worldArea.height * Density);
@@ -149,6 +159,8 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         if (!pictures.TryGetValue(seed, out PartPicture picture))
             pictures.Add(seed, picture = new PartPicture(create(root)));
         picture.Used = true;
+        if (picture.Art is ISpellArtPath path && Cast.Local != null)
+            Cast.PlaceArt(seed, path);
         return (T)picture.Art;
     }
 
@@ -263,7 +275,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
                 picture.Tail(elapsed - picture.TailStart);
             else if (!picture.Used)
             {
-                picture.Art.Dispose();
+                picture.Art?.Dispose();
                 retired.Add(entry.Key);
                 continue;
             }
@@ -302,7 +314,9 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
 
     public void Dispose()
     {
-        foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
+        if(closed)return;
+        closed=true;
+        foreach (PartPicture picture in pictures.Values) picture.Art?.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
         shade?.Dispose();
         behind?.Surface.Dispose();

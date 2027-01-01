@@ -45,6 +45,7 @@ public sealed partial class SpiritVeinManager
         for (int i = 0; i < sections.Count; i++)
         {
             SpiritVeinSection section = sections[i];
+            if (section.Choked > 0) section.Open(.065f);
             float recovery = section.MonthlyRecovery * tide * OpportunityWorld.Current.LocalRecovery(section.CenterTileId) * Mathf.Lerp(0.22f, 1f, section.Purity);
             if (section.Kind == VeinSectionKind.SourceDomain) recovery *= 1.18f;
             float before = section.CurrentAmount;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
@@ -44,8 +45,21 @@ internal static class WaterSurgeV4
     }
 
     /// <summary>保留原贴地弧面，按新轨迹的位置、速度和方向扫过。</summary>
-    private sealed class WaveShape : SpellShape, IWorldSpellContacts
+    private sealed class WaveShape : SpellShape, IInkRim, IWorldSpellContacts
     {
+        public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+        {
+            float front=preparing?0:Range*frame.Progress;
+            float spread=preparing?frame.Progress:Mathf.Clamp01(Mathf.Sqrt(front/FrontInset(1)));
+            for(int i=-5;i<=5;i++)
+            {
+                float lane=i*.2f*spread;
+                float swept=Mathf.Min(front,FrontInset(lane)*frame.ContactSize.y);
+                var offset=frame.Side*(lane*HalfWidth*frame.ContactSize.x)-frame.Forward*swept;
+                path.Push(frame.Position+(Vector3)offset);
+            }
+        }
+
         /// <summary>给共用装饰和阵位检查提供浪头范围。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => new(
             frame.Position + Vector3.forward * (CrestHeight * frame.Size.z * .5f),

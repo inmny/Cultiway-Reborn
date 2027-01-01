@@ -1,9 +1,9 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Friflo.Engine.ECS;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.LooseBoughCast;
 
@@ -22,31 +22,29 @@ internal static partial class RecipientSpellV4
         var world = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
-        LooseBoughArt art = world.Visuals.FindArt<LooseBoughArt>(context.Part.Step.Index);
-        if (actor?.data == null || art == null || !world.Allows(hit.Point)) return;
-        context.EmitStatus(RemoveBinding(actor, art.Binding), SpatialActorPose.Foot(actor));
+        marks.TryGetValue(context.Part, out var held);
+        if (actor?.data == null || held == null || !world.Allows(hit.Point)) return;
+        context.EmitStatus(RemoveBinding(actor, held.Binding), SpatialActorPose.Foot(actor));
     }
 
     private sealed class LooseBoughShape()
-        : RecipientShape<LooseBoughArt>(0f, FlyBough, false, SpellOrigins.AtSource, chooseAtSlot: true), ISpellShadowArt
+        : PressedShape(Brushwork.SplitReed,Pigment.WildBough,SpellEventKind.StatusCleared,
+            OpenTime,.72f,LooseBoughCast.EmptyTime,0f, FlyBough, false, SpellOrigins.AtSource, chooseAtSlot: true)
     {
-        protected override float Tail => OpenTime;
-        protected override float Fade => EmptyTime;
         protected override float Radius => 0f;
-        protected override SpellEventKind Success => SpellEventKind.StatusCleared;
 
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            LooseBoughArt art = world.Visuals.UseArt(part.Step.Index, static root => new LooseBoughArt(root));
+            var held = marks.GetValue(part, static _ => new());
             Actor actor = NativeTarget(part.Step);
-            if (!art.Binding.IsNull || actor?.data == null) return;
+            if (!held.Binding.IsNull || actor?.data == null) return;
             var original = world.Order.WorldScope;
             var scope = original == null ? null :
                 new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(world.WorldAbility, tile));
             if (TrySelect(world.Caster, new ActiveAbilityTarget(actor, actor.current_position,
                     attackKingdom: world.AttackKingdom, worldScope: scope), out Entity binding))
-                art.Binding = binding;
+                held.Binding = binding;
         }
 
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
@@ -61,35 +59,5 @@ internal static partial class RecipientSpellV4
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             SpatialActorPose.Foot(caster);
         protected override Vector3? ReadAim(Actor receiver) => SpatialActorPose.Foot(receiver);
-        protected override LooseBoughArt Create(Transform root, int seed) => new(root);
-
-        protected override void Flight(LooseBoughArt art, in SpellFrame frame, Vector2 offset, float gather,
-            float travel, float fade)
-        {
-            bool flying = gather >= 1f;
-            float clock = flying ? GatherTime + TravelTime * travel : GatherTime * gather;
-            art.Use(frame.Size.z).Draw(At(frame, offset), frame.Forward, clock + fade * EmptyTime,
-                flying ? GatherTime : -1f, fade > 0f ? clock : -1f, 0);
-        }
-
-        protected override void Settle(LooseBoughArt art, in SpellFrame frame, Vector2 offset, float age, float progress)
-        {
-            float clock = GatherTime + TravelTime * frame.Progress;
-            art.Use(frame.Size.z).Draw(At(frame, offset), frame.Forward, clock + age, GatherTime, clock, 1);
-        }
-
-        private static Vector3 At(in SpellFrame frame, Vector2 offset) =>
-            frame.Position + new Vector3(offset.x, 0f, offset.y);
-    }
-
-    private sealed class LooseBoughArt(Transform root) : IDisposable
-    {
-        internal Entity Binding;
-        private LooseBoughDrawing drawing;
-
-        internal LooseBoughDrawing Use(float scale) =>
-            drawing ??= new LooseBoughDrawing(root, new SpellAppearance(scale, 0f));
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

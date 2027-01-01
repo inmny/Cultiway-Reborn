@@ -14,6 +14,9 @@ public struct PracticeReserve : IComponent
     public double Guard;
     /// <summary>尚未散尽的杂质，积满时不能继续收取。</summary>
     public double Burden;
+    /// <summary>已吞下尚未炼化的实际份额和性质，只跟随有收支的人。旧档均为空。</summary>
+    public float Stomach;
+    public byte Flavour;
     /// <summary>实际送达阵眼的累计量，不能再次支取。</summary>
     public double Delivered;
     /// <summary>已支付的异血和已提纯的本命真血。都归本人，不随功法复制。</summary>
@@ -49,6 +52,8 @@ public struct PracticeReserve : IComponent
         next.Blood = Math.Min(1000, Blood + refined);
         next.Burden = Math.Max(0, Burden - elapsed * .25);
         next.Lot.Days = Math.Max(0, Lot.Days - elapsed);
+        next.Stomach = (float)Math.Max(0, Stomach - elapsed * .5);
+        if (next.Stomach==0) next.Flavour=0;
         next.Day = day;
         return next;
     }
@@ -64,13 +69,13 @@ public struct PracticeReserve : IComponent
     }
 
     /// <summary>复核本次输入，避免每个到期人物都装箱比较。</summary>
-    internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Lot.Matches(other.Lot) && Pending == other.Pending &&
+    internal readonly bool Matches(in PracticeReserve other) => Day == other.Day && Stomach == other.Stomach && Flavour == other.Flavour && Lot.Matches(other.Lot) && Pending == other.Pending &&
         Guard == other.Guard && Burden == other.Burden && Delivered == other.Delivered &&
         Wards == other.Wards && Blood == other.Blood && Repose == other.Repose && Unsettled == other.Unsettled &&
         Raw == other.Raw && Essence == other.Essence && Escapes == other.Escapes && Returns == other.Returns;
 
     /// <summary>在场和托管都不得恢复负数、不有限的余额或超额负担。</summary>
-    internal readonly bool Valid() => Lot.Valid() && double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
+    internal readonly bool Valid() => Lot.Valid() && Stomach is >= 0 and <= 24 && Flavour <= 15 && double.IsFinite(Day) && Pending >= 0 && Guard >= 0 &&
         Wards is >= 0 and <= 1000 && Blood is >= 0 and <= 1000 && Repose is >= 0 and <= 1000 &&
         Unsettled is >= 0 and <= 2 && Raw >= 0 && Essence >= 0 && Raw + Essence <= Capacity + .0001 && Escapes >= 0 && Returns >= 0 &&
         double.IsFinite(Pending + Guard) && Burden is >= 0 and <= 100 && Delivered >= 0 && double.IsFinite(Delivered);

@@ -53,6 +53,20 @@ public sealed class SpiritVeinSection
     public float MonthlySupply { get; internal set; }
     public float MonthlyTransfer { get; internal set; }
     public float Patency { get; internal set; }
+    /// <summary>外力所闭的通度。只回复实际封住的部分，不把贫瘠支脉补成主干。</summary>
+    internal float Choked;
+
+    /// <summary>截脉、镇山与月初消散共用同一笔。正数还通，负数封闭，均返回实际改变量。</summary>
+    internal float Open(float amount)
+    {
+        float delta = amount > 0 ? Mathf.Min(amount, Choked) : -Mathf.Min(-amount, Patency);
+        if (delta == 0) return 0;
+        Choked -= delta;
+        Patency += delta;
+        RefreshStatus();
+        return Mathf.Abs(delta);
+    }
+
     public float Purity { get; internal set; }
     public ElementComposition Composition { get; internal set; }
     public VeinSectionStatus Status { get; internal set; }

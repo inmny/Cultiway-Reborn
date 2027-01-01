@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed class BarkScaleDrawing : IDisposable
 {
     /// <summary>每个地图格的画布像素数及画布边长。</summary>
-    private const int Density = 12, StandardSize = 76, GrandSize = 156;
+    private const int Density = 12, StandardSize = 76;
 
     /// <summary>画面投影的近处方向。原版把纵向和离地高度加到同一个屏幕轴上。</summary>
     private static readonly Vector3 Eye = new(0f, -1f, 1f);
@@ -22,13 +23,10 @@ internal sealed class BarkScaleDrawing : IDisposable
         LowerWood = "#8c532e", MiddleWood = "#ae703d", UpperWood = "#ca8c50",
         BrightGrain = "#e7ac68", DarkGrain = "#73432a", FreshWood = "#f2c185";
 
-    /// <summary>从同一块实木轮廓切出来的颜色层次，顺序为两层亮木与三条粗细不同的纹。</summary>
-    private static readonly Vector2 GrainAxis = new(-.23f, 1f);
-    private static readonly (float Low, float High, string Color)[] Grain =
-    [
-        (.36f, 2f, MiddleWood), (.90f, 2f, UpperWood),
-        (.23f, .31f, DarkGrain), (.42f, .50f, BrightGrain), (.97f, 1.08f, BrightGrain)
-    ];
+    private static readonly Pigment Heartwood = new(Ink, DarkGrain, MiddleWood, UpperWood, FreshWood, BrightGrain);
+    private static readonly Inlay Full = Inlay.Shingles(BarkScaleShape.Rim, Heartwood, 1709, 4, 5);
+    private static readonly Inlay Close = Inlay.Shingles(BarkScaleShape.Rim, Heartwood, 1709, 2, 3);
+    private readonly List<Vector2> contour = new(12), inlay = new(12);
 
     /// <summary>每次施放的地面影、实体画布、实物边缘和固定余屑种子。</summary>
     private readonly PixelWorldCanvas ground, wood;
@@ -36,12 +34,10 @@ internal sealed class BarkScaleDrawing : IDisposable
     private readonly int seed;
     private readonly Panel whole;
 
-    /// <summary>远景根脊与竖面独立绘制，实体板面仍使用原画布。</summary>
-    private readonly BarkScaleRidgeDrawing ridge;
-
     /// <summary>大鳞使用更宽的画布，仍保持原版格子的像素密度。</summary>
     private readonly int size;
     private readonly bool grand;
+    private static readonly Pigment Leaf = new("#2b2b19", "#52452e", "#6f883d", "#adbd56", "#f8db8b", "#c4954c");
 
     /// <summary>命中后生成的两片及裂缝位置。</summary>
     private Panel left, right;
@@ -50,13 +46,12 @@ internal sealed class BarkScaleDrawing : IDisposable
 
     /// <summary>一片木头的真实边与已裁好的木纹。</summary>
     /// <param name="rim">该片木头的板面边缘。</param>
-    /// <param name="grand">是否生成远景大板面的附加纵纹。</param>
-    private sealed class Panel(Vector2[] rim, bool grand)
+    /// <param name="skin">已沿箭触点裁开的表面。</param>
+    private sealed class Panel(Vector2[] rim, Inlay skin)
     {
         /// <summary>实木边缘和每一带颜色覆盖的板面。</summary>
         internal readonly Vector2[] Rim = rim;
-        internal readonly Vector2[][] ColorBands = MakeBands(rim);
-        internal readonly Vector2[][] Ridges = grand ? MakeRidges(rim) : [];
+        internal readonly Inlay Skin = skin;
     }
 
     /// <summary>为本次施放建立贴地影和实体画层。</summary>
@@ -69,9 +64,8 @@ internal sealed class BarkScaleDrawing : IDisposable
         this.shape = shape;
         this.seed = seed;
         grand = maximumScale > 1f;
-        size = grand ? GrandSize : StandardSize;
-        whole = new Panel(BarkScaleShape.Rim, grand);
-        if (grand) ridge = new BarkScaleRidgeDrawing(parent, shape, maximumScale);
+        size = grand ? 2 * CeilToInt((2.68f * maximumScale + 1.9f) * Density) : StandardSize;
+        whole = new Panel(BarkScaleShape.Rim, grand ? Full : Close);
         ground = new PixelWorldCanvas(parent, "木鳞 · 铰边影", RenderSortingLayerNames.Objects_4, -105,
             size, size, Density);
         wood = new PixelWorldCanvas(parent, "木鳞 · 硬木", RenderSortingLayerNames.EffectsTop_5, 0,
@@ -85,7 +79,6 @@ internal sealed class BarkScaleDrawing : IDisposable
         Vector2 display = shape.Root + Vector2.up * lift;
         ground.Place(display, false);
         wood.Place(display, false);
-        ridge?.Place(shape, lift);
     }
 
     /// <summary>裂缝穿过触点所在的厚面，分出两片可以分别倒下的木头。</summary>
@@ -96,8 +89,8 @@ internal sealed class BarkScaleDrawing : IDisposable
         Vector2 local = shape.Local(point, scale);
         crackAxis = new Vector2(1f, local.x < 0f ? -.35f : .35f);
         crackAt = Vector2.Dot(local, crackAxis);
-        left = new Panel(Cut(whole.Rim, -crackAxis, -crackAt), grand);
-        right = new Panel(Cut(whole.Rim, crackAxis, crackAt), grand);
+        left = new Panel(Cut(whole.Rim, -crackAxis, -crackAt), whole.Skin.Slice(-crackAxis, -crackAt));
+        right = new Panel(Cut(whole.Rim, crackAxis, crackAt), whole.Skin.Slice(crackAxis, crackAt));
     }
 
     /// <summary>先画脚下投影，再画真实厚面，最后在原触点发出木屑。</summary>
@@ -118,7 +111,22 @@ internal sealed class BarkScaleDrawing : IDisposable
         ground.Bar(basePixel, tipPixel, 8f, Ink, alpha * .29f);
         ground.Bar(basePixel - ScreenDelta(shape.Across * (.82f * scale)), basePixel + ScreenDelta(shape.Across * (.75f * scale)),
             1.25f, BarkSide, alpha * .73f);
-        ridge?.Draw(elapsed, after, contact.HasValue, incoming);
+        // 根须从铰边向外钻，箭来时伏倒。始终低于实木，不用额外的竖墙暗示更大的挡箭面。
+        if (grand)
+        {
+            float rise = SmoothStep(0, 1, elapsed / .32f) * (1 - SmoothStep(0, 1, after));
+            for (int i = -2; i <= 2; i++)
+            {
+                Vector3 across = shape.Across * (i * .37f);
+                Vector3 root = across * scale;
+                Vector3 to = root + (across * .56f - (Vector3)shape.Forward * (.47f + .16f * (i & 1))) * (scale * rise);
+                Vector2 p = Project(to);
+                Brushwork.Plume(ground, Project(root), Project(root + across * .79f * rise), p,
+                    1.44f * Sqrt(scale), Pigment.Rock, alpha * .86f);
+                if ((i & 1) == 0)
+                    Brushwork.Scute(ground, p, Project(to - (Vector3)shape.Forward * .28f), 1.27f, Leaf, alpha * rise);
+            }
+        }
 
         if (contact.HasValue)
         {
@@ -177,34 +185,40 @@ internal sealed class BarkScaleDrawing : IDisposable
             bool broken = panel != whole && Abs(Vector2.Dot(start, crackAxis) - crackAt) < .001f &&
                           Abs(Vector2.Dot(end, crackAxis) - crackAt) < .001f;
             Vector2 outerStart = At(start, far), outerEnd = At(end, far);
-            wood.Poly(broken ? FreshWood : edge.x < -.2f ? EndGrain : BarkSide, alpha,
-                outerStart, outerEnd, At(end, near), At(start, near));
+            var edgeCentre = (start + end) * .5f;
+            var joint = offset + (shape.Across * edgeCentre.x + rise * edgeCentre.y) * scale;
+            var anchor = (Vector3)shape.Root + joint;
+            wood.Bind(WorldPlane.Panel(anchor, (shape.Across * edge.x + rise * edge.y) * (scale * .5f), depth), 24);
+            Vector2 topStart = At(start, near), topEnd = At(end, near);
+            contour.Clear();
+            contour.Add(outerStart); contour.Add(outerEnd); contour.Add(topEnd); contour.Add(topStart);
+            wood.Poly(broken ? FreshWood : edge.x < -.2f ? EndGrain : BarkSide, alpha, contour);
             wood.Bar(outerStart, outerEnd, .52f, Ink, alpha);
+            // 侧向也要有能辨明厚度的年轮、暗榫和射断后露出的新木。
+            int seams = Clamp(RoundToInt((outerEnd - outerStart).magnitude / 4.1f), 1, 17);
+            for (int i = 0; i < seams; i++)
+            {
+                float u = (i + .16f + .67f * PixelMotion.Noise(191, i)) / seams;
+                var top = Vector2.Lerp(topStart, topEnd, u);
+                var grain = Vector2.Lerp(outerStart, outerEnd, u);
+                wood.Bar(top, Vector2.Lerp(top, grain, i % 2 == 0 ? .93f : .46f), .68f,
+                    broken ? DarkGrain : i % 3 == 1 ? Ink : MiddleWood, alpha * .81f);
+            }
         }
-
-        Vector2[] faceRim = Array.ConvertAll(panel.Rim, point => At(point, near));
-        wood.Poly(canSeeFront ? LowerWood : BarkSide, alpha, faceRim);
-        for (int index = 0; index < Grain.Length; index++)
+        var centre = (Vector3)shape.Root + near + rise * (.78f * scale);
+        wood.Bind(WorldPlane.Panel(centre, shape.Across * (1.1f * scale), rise * (.78f * scale)).Closer(.009f), 167);
+        contour.Clear();
+        foreach (var knot in panel.Rim) contour.Add(At(knot, near));
+        wood.Poly(canSeeFront ? LowerWood : BarkSide, alpha, contour);
+        panel.Skin.Paint(wood, Project(near), ScreenDelta(shape.Across * scale), ScreenDelta(rise * scale),
+            alpha * (canSeeFront ? .98f : .87f), inlay);
+        for (int i = 0; i < contour.Count; i++)
         {
-            Vector2[] band = panel.ColorBands[index];
-            if (band.Length < 3) continue;
-            wood.Poly(Grain[index].Color, canSeeFront ? alpha : alpha * .77f,
-                Array.ConvertAll(band, point => At(point, near)));
-        }
-
-        for (int index = 0; index < panel.Ridges.Length; index++)
-        {
-            Vector2[] ridge = panel.Ridges[index];
-            if (ridge.Length < 3) continue;
-            wood.Poly(index % 2 == 0 ? DarkGrain : BrightGrain, alpha * .65f,
-                Array.ConvertAll(ridge, point => At(point, near)));
-        }
-
-        for (int index = 0; index < faceRim.Length; index++)
-        {
-            int next = (index + 1) % faceRim.Length;
-            bool crown = panel.Rim[index].y > .82f && panel.Rim[next].y > .82f;
-            wood.Bar(faceRim[index], faceRim[next], .55f, crown ? BrightGrain : Ink, alpha);
+            int j = (i + 1) % contour.Count;
+            bool crown = panel.Rim[i].y > .82f && panel.Rim[j].y > .82f;
+            bool split = panel != whole && Abs(Vector2.Dot(panel.Rim[i], crackAxis) - crackAt) < .001f &&
+                Abs(Vector2.Dot(panel.Rim[j], crackAxis) - crackAt) < .001f;
+            wood.Bar(contour[i], contour[j], split ? 1.02f : .59f, split ? FreshWood : crown ? BrightGrain : Ink, alpha);
         }
     }
 
@@ -215,6 +229,7 @@ internal sealed class BarkScaleDrawing : IDisposable
     /// <param name="count">从真实触点飞出的木屑数。</param>
     private void DrawSplinters(Vector3 point, Vector3 incoming, float after, int count)
     {
+        wood.Bind(WorldPlane.Upright(point.y).Closer(.08f), count + 3);
         Vector3 origin = point - (Vector3)shape.Root;
         float flash = 1f - InverseLerp(.03f, .23f, after);
         Vector2 mark = Project(origin);
@@ -236,26 +251,6 @@ internal sealed class BarkScaleDrawing : IDisposable
             wood.Poly(index < 3 ? EndGrain : BrightGrain, opacity, pixel - edge,
                 pixel + corner * .56f, pixel + edge, pixel - corner * .32f);
         }
-    }
-
-    /// <summary>预先求出每条木纹落在这片木头上的范围。</summary>
-    /// <param name="rim">此片木头的板面边缘。</param>
-    private static Vector2[][] MakeBands(Vector2[] rim) => Array.ConvertAll(Grain, band =>
-        Cut(Cut(rim, GrainAxis, band.Low), -GrainAxis, -band.High));
-
-    /// <summary>为大鳞预裁纵纹，让木纹在开裂后仍随各自碎片倾倒。</summary>
-    /// <param name="rim">整板或破片的板面边缘。</param>
-    private static Vector2[][] MakeRidges(Vector2[] rim)
-    {
-        var ridges = new Vector2[5][];
-        for (int index = 0; index < ridges.Length; index++)
-        {
-            float side = index - 2f;
-            Vector2 axis = new(1f, side * .16f);
-            float edge = side * .32f;
-            ridges[index] = Cut(Cut(rim, axis, edge), -axis, -(edge + .035f));
-        }
-        return ridges;
     }
 
     /// <summary>用一条界线裁出其中一片木头或一带木纹。</summary>
@@ -291,7 +286,6 @@ internal sealed class BarkScaleDrawing : IDisposable
     /// <summary>收起本次绘制的底影和木头。</summary>
     public void Dispose()
     {
-        ridge?.Dispose();
         ground.Dispose();
         wood.Dispose();
     }

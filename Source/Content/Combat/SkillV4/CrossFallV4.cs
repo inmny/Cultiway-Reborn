@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -69,8 +70,22 @@ internal static class CrossFallV4
                 direction: footprint.Forward, ground: context.Result.Ground));
     }
 
-    private sealed class FallShape : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellPlacement, IWorldSpellLaunch
+    private sealed class FallShape : SpellShape, IInkRim, ISpellShadowArt, IWorldSpellContacts, IWorldSpellPlacement, IWorldSpellLaunch
     {
+        public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+        {
+            var band=Band(frame.Position,frame.Forward,frame.ContactSize);
+            float height=Mathf.Max(0,frame.Position.z-Floor(frame.Position));
+            float open=preparing ? PixelFx.PixelMotion.EaseOut(
+                Mathf.InverseLerp(.055f,ReleaseAt,frame.Progress*ReleaseAt)) : 1;
+            if(open<=0)return;
+            for(int i=0;i<CrossFallFootprint.FoldCount;i++)
+            {
+                var xy=band.Point(i,0,Mathf.Lerp(.28f,1,open));
+                path.Push(new Vector3(xy.x,xy.y,height));
+            }
+        }
+
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             CanReceive(WallSparkContact.TileAt(World.world, step.Aim)) &&
             ReadSurface(cast, Band(step.Aim, step.Forward, new Vector3(volume.Half.x / .23f, volume.Half.y / Reach, 1f)),

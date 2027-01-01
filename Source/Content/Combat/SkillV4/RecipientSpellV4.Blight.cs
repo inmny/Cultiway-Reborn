@@ -1,8 +1,8 @@
-using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.ClearBlightCast;
 
@@ -31,13 +31,10 @@ internal static partial class RecipientSpellV4
         context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, 1f, hit.Direction));
     }
 
-    private sealed class BlightShape() : RecipientShape<BlightArt>(.32f, FlyBlight, true, chooseAtSlot: true)
+    private sealed class BlightShape() : PressedShape(Brushwork.Moxa,Pigment.WildBough,SpellEventKind.StatusCleared,
+            ClearFor,GrandClear,EmptyFor,.32f, FlyBlight, true, chooseAtSlot: true)
     {
-        protected override float Tail => ClearFor;
-        protected override float TailLength(in SpellFrame frame) => BlightArt.Size(frame) > 1f ? GrandClear : Tail;
-        protected override float Fade => EmptyFor;
         protected override float Radius => .10f;
-        protected override SpellEventKind Success => SpellEventKind.StatusCleared;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) => CanReach(caster, actor, target);
 
         protected override AbilityCapsule Boundary(Actor actor)
@@ -49,47 +46,5 @@ internal static partial class RecipientSpellV4
 
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             SpatialActorPose.Hand(caster, direction, SpatialActorPose.Height(caster) * .32f);
-        protected override BlightArt Create(Transform root, int seed) => new(root);
-
-        protected override void FitArt(BlightArt art, Actor receiver, SpellInstance part)
-        {
-            art.Facing = receiver.flip ? Vector2.right : Vector2.left;
-            art.Start = part?.Step.Origin ?? SpatialActorPose.Foot(receiver);
-        }
-
-        protected override void Flight(BlightArt art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade)
-        {
-            float pose = gather < 1f ? gather * ReleaseAt : Mathf.Lerp(ReleaseAt, ContactAt, travel);
-            art.Draw(frame, pose, fade > 0f ? fade * Fade : -1f, false);
-        }
-
-        protected override void Settle(BlightArt art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame, ContactAt, age, true);
-    }
-
-    private sealed class BlightArt(Transform root) : IDisposable
-    {
-        internal Vector3 Start;
-        internal Vector2 Facing = Vector2.right;
-        private ClearBlightDrawing drawing;
-        private float lastSize;
-
-        internal static float Size(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
-        internal void Draw(in SpellFrame frame, float pose, float age, bool cleared)
-        {
-            float size = Size(frame);
-            if (drawing == null || Mathf.Abs(lastSize - size) > .025f)
-            {
-                drawing?.Dispose();
-                lastSize = size;
-                drawing = new ClearBlightDrawing(root, new SpellAppearance(size, 0f));
-            }
-            float settle = cleared ? size > 1f ? GrandClear : ClearFor : EmptyFor;
-            drawing.Draw(Start, frame.Position, frame.Forward, Facing, pose, age, settle, pose >= ReleaseAt, cleared);
-        }
-
-        public void Dispose() => drawing?.Dispose();
     }
 }

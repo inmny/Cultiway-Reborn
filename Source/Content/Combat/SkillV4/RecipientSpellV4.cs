@@ -112,9 +112,10 @@ internal static partial class RecipientSpellV4
         internal bool StillHere => Actor.data == identity && Actor.isAlive() && !Actor.isRekt();
     }
 
-    private abstract class RecipientShape<T>(float lead, TrajectoryRule path, bool settleAtEnd, OriginRule origin = null,
+    /// <summary>人物的当前身份、碰撞和释放点独立于是否生成画面。</summary>
+    private abstract class ContactShape(float lead, TrajectoryRule path, bool settleAtEnd, OriginRule origin = null,
         bool chooseAtSlot = false)
-        : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts where T : class, IDisposable
+        : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume)
         {
@@ -206,6 +207,25 @@ internal static partial class RecipientSpellV4
             new(frame.Position, Vector3.one * (Mathf.Max(.15f, Radius) * WorldSpellEffects.GroundScale(frame.Size)),
                 frame.Forward, true);
 
+        protected static Vector2 VisualOffset(WorldSpellCast cast, int seed, float progress) =>
+            targets.GetValue(cast, static _ => new()).TryGetValue(seed, out var receiver) && receiver.StillHere
+                ? Vector2.Lerp(receiver.SourceOffset, Offset(receiver.Actor), progress) : Vector2.zero;
+
+        protected virtual float Radius => .04f;
+        protected virtual Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
+            SpatialActorPose.Hand(caster, direction, reach);
+        protected virtual Vector3? ReadAim(Actor receiver) => null;
+        protected virtual SpellContact? FindObstacle(WorldSpellCast world, SpellInstance part, in AbilityCapsule from,
+            in AbilityCapsule to, Vector2 forward) => null;
+        protected virtual bool CanTouch(Actor actor) => true;
+        protected abstract bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target);
+        protected abstract AbilityCapsule Boundary(Actor actor);
+    }
+
+    private abstract class RecipientShape<T>(float lead, TrajectoryRule path, bool settleAtEnd, OriginRule origin = null,
+        bool chooseAtSlot = false)
+        : ContactShape(lead,path,settleAtEnd,origin,chooseAtSlot) where T : class, IDisposable
+    {
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
@@ -235,10 +255,6 @@ internal static partial class RecipientSpellV4
                 world.KeepArt(frame.Seed, Fade, age => Flight(art, end, offset, 1f, progress, age / Fade));
         }
 
-        private static Vector2 VisualOffset(WorldSpellCast cast, int seed, float progress) =>
-            targets.GetValue(cast, static _ => new()).TryGetValue(seed, out var receiver) && receiver.StillHere
-                ? Vector2.Lerp(receiver.SourceOffset, Offset(receiver.Actor), progress) : Vector2.zero;
-
         private T Art(WorldSpellBrush world, in SpellFrame frame)
         {
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
@@ -252,16 +268,7 @@ internal static partial class RecipientSpellV4
         protected virtual float TailLength(in SpellFrame frame) => Tail;
         protected abstract float Fade { get; }
         protected virtual SpellEventKind Success => SpellEventKind.ResourceRestored;
-        protected virtual float Radius => .04f;
         protected virtual void FitArt(T art, Actor receiver, SpellInstance part) { }
-        protected virtual Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
-            SpatialActorPose.Hand(caster, direction, reach);
-        protected virtual Vector3? ReadAim(Actor receiver) => null;
-        protected virtual SpellContact? FindObstacle(WorldSpellCast world, SpellInstance part, in AbilityCapsule from,
-            in AbilityCapsule to, Vector2 forward) => null;
-        protected virtual bool CanTouch(Actor actor) => true;
-        protected abstract bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target);
-        protected abstract AbilityCapsule Boundary(Actor actor);
         protected abstract T Create(Transform root, int seed);
         protected abstract void Flight(T art, in SpellFrame frame, Vector2 offset, float gather, float travel, float fade);
         protected abstract void Settle(T art, in SpellFrame frame, Vector2 offset, float age, float progress);

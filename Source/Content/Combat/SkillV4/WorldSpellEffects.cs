@@ -129,8 +129,14 @@ internal static class WorldSpellEffects
     {
         var cast = (WorldSpellCast)context.World;
         Vector3 point = context.Result.Point;
-        if (!cast.Allows(point)) return;
-        float reach = context.Part.Volume.Half.x;
+        var (target,at)=ClosestFriend(cast,point,range,context.Part.Volume.Half.x,ready);
+        if(target!=0) context.Emit(new SpellEvent(SpellEventKind.Actor,at,target,direction:context.Part.Frame.Forward));
+    }
+
+    /// <summary>选中一个合格同伴。支援脉冲和直接点选同用一条空间、距离和同阵营判定。</summary>
+    internal static (long Id,Vector3 Foot) ClosestFriend(WorldSpellCast cast,Vector3 point,float range,float reach,Predicate<Actor> ready)
+    {
+        if (!cast.Allows(point)) return default;
         float nearest = reach * reach;
         long chosen = 0;
         Vector3 foot = default;
@@ -145,7 +151,7 @@ internal static class WorldSpellEffects
             if (!FriendlyWithin(cast, actor, range) || !ready(actor)) continue;
             Consider(actor.id, SpatialActorPose.Foot(actor));
         }
-        if (chosen != 0) context.Emit(new SpellEvent(SpellEventKind.Actor, foot, chosen, direction: context.Part.Frame.Forward));
+        return (chosen,foot);
 
         void Consider(long id, Vector3 position)
         {

@@ -6,8 +6,10 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>形态在某个时刻的值。Z 是离地高度，尺寸沿本地三个方向分别增长。</summary>
 public readonly struct SpellFrame(Vector3 position, Vector2 forward, Vector3 size, float age, float progress, int seed,
     Vector3 velocity = default, Vector3 aim = default, float landedAge = -1f, Vector3? contactSize = null,
-    bool movingPreparation = false, bool behind = false, bool inRing = false)
+    bool movingPreparation = false, bool behind = false, bool inRing = false, int tension = 0)
 {
+    /// <summary>短促、平常或蓄力的姿态。</summary>
+    internal int Tension { get; } = tension;
     public Vector3 Position { get; } = position;
     public Vector2 Forward { get; } = forward;
     public Vector3 Size { get; } = size;
@@ -57,6 +59,10 @@ public abstract class SpellShape
     /// <summary>作用带中心相对阵位的前向距离。自动瞄准与演武布景共用，主动点地时保留原坐标。</summary>
     public virtual float ContactOffset(Vector3 size) => 0f;
     public abstract SpellVolume Measure(in SpellFrame frame);
+
+    /// <summary>后招元素依附在本拍承力的部位。普通飞行物沿原轮廓取样，暂时没有落脚点时停画。</summary>
+    internal virtual SpellVolume? Ornament(in SpellFrame frame, ISpellBrush brush) => Measure(frame);
+
     public abstract void Draw(in SpellFrame frame, ISpellBrush brush);
     public virtual void DrawPreparation(in SpellFrame frame, ISpellBrush brush) { }
     public virtual void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush) { }

@@ -15,13 +15,18 @@ internal static partial class StoneHopCast
     /// <param name="source">要离地的原版人物。</param>
     /// <param name="target">点选的地图坐标与任务许可。</param>
     internal static bool CanReach(Actor source, in ActiveAbilityTarget target) =>
-        source != null && CanTraverse(source, source.current_position, target);
+        source != null && CanTraverse(source, source.current_position, target,Range,false,AbilityId);
+
+    /// <summary>腾越可以途经水面，仍需从实地起步、在实地落脚。授权按这次出手的原术核对。</summary>
+    internal static bool CanCross(Actor source,in ActiveAbilityTarget target,float reach,string permission) =>
+        source!=null && CanTraverse(source,source.current_position,target,reach,true,permission);
 
     /// <summary>从给定脚点核对整段跳跃；路线预查可使用前一段计划的落点。</summary>
     /// <param name="source">要离地的原版人物。</param>
     /// <param name="from">这一段的起跳脚点。</param>
     /// <param name="target">点选的地图坐标与任务许可。</param>
-    private static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target)
+    private static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target,
+        float reach,bool water,string permission)
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanHop(source) || source.position_height != 0f ||
@@ -30,8 +35,10 @@ internal static partial class StoneHopCast
 
         Vector2 end = target.Position;
         float distance = (end - from).sqrMagnitude;
-        return distance >= MinRange * MinRange && distance <= Range * Range &&
-            RouteIsOpen(source, map, from, end, target.WorldScope);
+        return distance >= MinRange * MinRange && distance <= reach * reach &&
+            (!water || TileAllows(TileAt(map,from),target.WorldScope,permission) &&
+                LandingAllowed(source,map,end,target.WorldScope,permission)) &&
+            RouteIsOpen(source, map, from, end, target.WorldScope, water, permission);
     }
 
     /// <summary>能自行起脚的人物在空中同样需要保持自由，离地高度由施放单独核验。</summary>
@@ -48,7 +55,8 @@ internal static partial class StoneHopCast
     /// <param name="from">已经确认的脚点。</param>
     /// <param name="to">本小段或点选的终点。</param>
     /// <param name="scope">任务允许经过的地块，普通手动点选可以为空。</param>
-    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
+    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
+        bool water=false,string permission=AbilityId)
     {
         int left = Mathf.FloorToInt(Mathf.Min(from.x, to.x));
         int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -61,7 +69,7 @@ internal static partial class StoneHopCast
             double enter = 0d, leave = 1d;
             if (ClipAxis(from.x, delta.x, column, ref enter, ref leave) &&
                 ClipAxis(from.y, delta.y, row, ref enter, ref leave) &&
-                !TileAllows(map.GetTile(column, row), scope))
+                !TileAllows(map.GetTile(column, row), scope, permission,water))
                 return false;
         }
 
@@ -92,10 +100,10 @@ internal static partial class StoneHopCast
     /// <summary>只许经过可走的平地，并遵守本次任务的地块许可。</summary>
     /// <param name="tile">线段触及的地块。</param>
     /// <param name="scope">可选的任务许可。</param>
-    private static bool TileAllows(WorldTile tile, ConstructionWorldScope scope) =>
-        tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false,
-            lava: false, damage_units: false, walk_multiplier: > 0f } &&
-        !tile.isOnFire() && scope?.Allows(AbilityId, tile) != false;
+    private static bool TileAllows(WorldTile tile, ConstructionWorldScope scope,string permission,bool water=false) =>
+        tile?.Type is {block:false,wall:false,mountains:false,lava:false,damage_units:false} ground &&
+        (ground is {ground:true,liquid:false,walk_multiplier:>0f} || water && ground.liquid) &&
+        !tile.isOnFire() && scope?.Allows(permission,tile)!=false;
 
     /// <summary>按原版地图坐标取出人物脚下的地块。</summary>
     /// <param name="map">本次所属地图。</param>
@@ -108,8 +116,9 @@ internal static partial class StoneHopCast
     /// <param name="map">本次所属地图。</param>
     /// <param name="point">实际要落地的点。</param>
     /// <param name="scope">可选的任务许可。</param>
-    internal static bool LandingAllowed(Actor actor, MapBox map, Vector2 point, ConstructionWorldScope scope) =>
-        TileAllows(TileAt(map, point), scope) && BodyLocomotion.DestinationAllowed?.Invoke(
+    internal static bool LandingAllowed(Actor actor, MapBox map, Vector2 point, ConstructionWorldScope scope,
+        string permission=AbilityId) =>
+        TileAllows(TileAt(map, point), scope,permission) && BodyLocomotion.DestinationAllowed?.Invoke(
             new Vector3(point.x, point.y, CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
             SpatialActorPose.Height(actor)) != false;
 }

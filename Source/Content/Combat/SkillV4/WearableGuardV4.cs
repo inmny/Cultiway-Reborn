@@ -91,7 +91,7 @@ internal static class WearableGuardV4
     }
 
     internal abstract class Guard(WorldSpellCast cast, Dictionary<long, ISpellDamageGuard> active, float capacity, float duration)
-        : IWorldSpellSurface, ISpellDamageGuard
+        : IWorldSpellSurface, ISpellDamageGuard, IInkPieces
     {
         protected readonly MapBox Map = World.world;
         protected Actor Wearer { get; private set; }
@@ -185,6 +185,22 @@ internal static class WearableGuardV4
         {
             var tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
             return GroundCoverageV4.OpenGround(tile) && tile.building?.isAlive() != true && cast.Allows(point);
+        }
+
+        /// <summary>已附着的实甲把受护人的脚位和剩余容量交给面纹。回响增加的储备可以超过初值。</summary>
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern paint,in Pigment ink)
+        {
+            if(Strength<=0 || Age>=duration)return;
+            bool local=LocalWearer!=null;
+            float left=local ? LocalRemaining : Available;
+            if(left<=0)return;
+            var foot=local ? LocalWearer.Foot : SpatialActorPose.Foot(Wearer);
+            float height=local ? 1f : SpatialActorPose.Height(Wearer);
+            var axis=local ? frame.Forward : Wearer.flip?Vector2.left:Vector2.right;
+            var pose=new InkPose(InkPose.Project(foot),axis,Vector2.Perpendicular(axis),Age,Age/duration,height,
+                frame.Seed,new(left,Strength),actionAge:Age,ground:foot.y,working:Mathf.Clamp01(Age/.079f),
+                tension:frame.Tension);
+            brush.Paint(paint,pose,ink,2+height);
         }
 
         public abstract void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage);

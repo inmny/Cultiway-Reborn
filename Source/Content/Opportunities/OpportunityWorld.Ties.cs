@@ -118,6 +118,11 @@ internal sealed partial class OpportunityWorld
         return take;
     }
 
+    /// <summary>主动担厄只由担保人发起，原契、距离与所在世界沿用亲授复核。</summary>
+    internal ActorExtend WardOf(ActorExtend sponsor) =>
+        Sponsors.TryGetValue(sponsor.Base.id,out var link) && link.Right==PledgeRight.Assure &&
+        Connected(link,out _,out var pupil) ? pupil : null;
+
     /// <summary>结清实际改判后的个人净价。多人抽签中代付者不重抽、不增序号。</summary>
     internal float CoPay(ActorExtend recipient, FortuneUse use, long sequence, float cost)
     {

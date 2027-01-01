@@ -100,8 +100,10 @@ internal static partial class RecipientSpellV4
             art.Draw(frame, offset, 1f, frame.Progress, progress, true);
     }
 
-    private sealed class WardArt(Transform root) : IDisposable
+    private sealed class WardArt(Transform root) : IDisposable, ISpellArtPath
     {
+        public void Place(in CastStep step) => Origin = step.Origin;
+
         internal GuardSnapshot Guard;
         internal Vector3 Origin;
         internal ConstructionWorldScope Scope;

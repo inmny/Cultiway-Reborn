@@ -24,6 +24,8 @@ public sealed class ArtStudy
     public float Benefit, Paid, Last, Aftercare;
     /// <summary>本人有偿待客与同席招待两位实客的次数。</summary>
     public int Sales, Feasts;
+    /// <summary>酒意还会持续到当地哪一日，随易界时间偏移一同换算。</summary>
+    public double TipsyUntil;
     /// <summary>交付或中断后放下当前目标，保留上次工作摘要。</summary>
     internal void Clear()
     {
@@ -59,6 +61,9 @@ internal abstract class ArtPractice
     internal abstract string Describe(ActorExtend owner, string key);
     /// <summary>核对原件和领取资格，确认前只读。</summary>
     internal abstract bool Entrust(ActorExtend owner, ArtCourse course, bool commit);
+    /// <summary>需要知道交接地点的工序可回报确实接手的人。普通传承仍只执行一次。</summary>
+    internal virtual bool EntrustAt(ActorExtend owner,ArtCourse course,bool commit,Action<UnityEngine.Vector2,UnityEngine.Vector2?> place)
+        =>Entrust(owner,course,commit);
     /// <summary>四步内优先亲传弟子。接手条件在择人时就检查，不能先摘掉旧主再找人。</summary>
     protected ActorExtend Successor(ActorExtend owner, ArtCourse art, Func<ActorExtend, bool> accepts) =>
         WayInsight.Near(owner, p => p.Base.hasTrait(Consent.id) && p.HasCultisys<Xian>() && !p.Base.isFighting() &&
@@ -104,10 +109,11 @@ internal sealed class ArtCourse(string key, PracticeLine line, Func<ActorTrait> 
     }
 
     /// <summary>传器或托付生灵共用附体入口，原操作必须在同处且可行动时提交。</summary>
-    internal static bool Pass(ActorExtend owner, bool commit) =>
+    internal static bool Pass(ActorExtend owner, bool commit) =>PassAt(owner,commit,null);
+    internal static bool PassAt(ActorExtend owner,bool commit,Action<UnityEngine.Vector2,UnityEngine.Vector2?> place) =>
         GeneralSettings.EnableCultibookSystems && owner?.Base != null && owner.HasCultisys<Xian>() && !owner.Base.isFighting() &&
         CultivateMethods.Active(owner)?.Course is ArtCourse { Tradition: not null } course &&
-        OpportunityWorld.Station(owner.Base, out _, out _) && course.Tradition.Entrust(owner, course, commit);
+        OpportunityWorld.Station(owner.Base, out _, out _) && course.Tradition.EntrustAt(owner,course,commit,place);
 
     /// <summary>未结事宜留在原界。异地修炼满一个月才放弃旧约，不许在另一界假报完工。</summary>
     private bool TryWork(ActorExtend owner, ArtStudy note, bool commit)

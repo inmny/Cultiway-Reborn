@@ -70,8 +70,10 @@ internal static partial class RecipientSpellV4
             art.Draw(frame, 1f, age, true);
     }
 
-    private sealed class UncurseArt(UncurseTouchDrawing drawing) : IDisposable
+    private sealed class UncurseArt(UncurseTouchDrawing drawing) : IDisposable, ISpellArtPath
     {
+        public void Place(in CastStep step) => Origin = step.Origin;
+
         internal float Facing = 1f, Scale = 1f;
         internal Vector2 Origin;
 

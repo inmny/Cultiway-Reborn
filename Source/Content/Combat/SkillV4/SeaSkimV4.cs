@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -185,8 +186,19 @@ internal static class SeaSkimV4
             world.UseArt(index, root => new SkimArt(root, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class SkimArt(Transform root, int seed) : IDisposable
+    private sealed class SkimArt(Transform root, int seed) : IInkPieces
     {
+        /// <summary>从本场实际行程取当前位置和转向，画笔不接触水路和受击者。</summary>
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink)
+        {
+            if(Skimmer?.Path is not { } path || !Skimmer.Path.IsWater(path.Front(Skimmer.Distance)))return;
+            var at=path.Front(Skimmer.Distance);
+            var pose=new InkPose(at,path.Forward,path.Side,frame.Age,Mathf.Clamp01(Skimmer.Distance/Mathf.Max(.01f,path.Reach)),
+                frame.DetailScale,frame.Seed,new(Skimmer.Distance,path.Reach),actionAge:frame.LandedAge,
+                working:1,section:path.Origin-at,contents:Skimmer.Broke?1:0);
+            brush.Paint(pattern,pose,ink,3);
+        }
+
         internal MovingSkimmer Skimmer;
         private float height;
         private SeaSkimDrawing drawing;

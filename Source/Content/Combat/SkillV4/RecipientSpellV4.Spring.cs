@@ -2,6 +2,7 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -28,10 +29,9 @@ internal static partial class RecipientSpellV4
         return actor?.data != null ? SpatialActorPose.Foot(actor) : step.Origin;
     }
 
-    private sealed class SpringShape() : RecipientShape<StaminaSpringDrawing>(0f, FollowFeet, true, AtFeet)
+    private sealed class SpringShape() : PressedShape(Brushwork.RisingRill,Pigment.Glass,SpellEventKind.ResourceRestored,
+            StaminaSpringCast.DrainTime,.64f,StaminaSpringCast.EmptyTime,0f, FollowFeet, true, AtFeet)
     {
-        protected override float Tail => StaminaSpringCast.DrainTime;
-        protected override float Fade => StaminaSpringCast.EmptyTime;
 
         protected override Vector3 ReadOrigin(Actor caster, Actor receiver, Vector2 direction, float reach) =>
             SpatialActorPose.Foot(receiver);
@@ -40,18 +40,5 @@ internal static partial class RecipientSpellV4
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             StaminaSpringCast.CanReach(caster, actor, target);
         protected override AbilityCapsule Boundary(Actor actor) => Feet(actor);
-        protected override StaminaSpringDrawing Create(Transform root, int seed) =>
-            new(root, seed, StaminaSpringCast.ReachHeight);
-
-        protected override void Flight(StaminaSpringDrawing art, in SpellFrame frame, Vector2 offset, float gather, float travel,
-            float fade)
-        {
-            art.PlaceSize(frame.Size);
-            float aboveGround = frame.Position.z > StaminaSpringCast.ReachHeight ? frame.Position.z : 0f;
-            art.Draw(frame.Position, frame.Forward.x < 0f, gather, travel, fade, false, aboveGround);
-        }
-
-        protected override void Settle(StaminaSpringDrawing art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            art.Draw(frame.Position, frame.Forward.x < 0f, 1f, 1f, progress, true);
     }
 }

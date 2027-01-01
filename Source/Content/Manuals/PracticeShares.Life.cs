@@ -12,6 +12,18 @@ namespace Cultiway.Content;
 
 internal static partial class PracticeShares
 {
+    /// <summary>只认原主交付的真实生灵。未成形的一批、普通契兽和不在同一场的人均不可借用。</summary>
+    internal static Actor Offspring(ActorExtend owner, bool brood)
+    {
+        if (Claimant(owner)?.Clause is not { Use: PracticeUse.Incubate } clause ||
+            (clause.SharedHarm > 0) != brood || !SpiritBond.IsKeeper(owner.Base) ||
+            SpiritBond.Other(owner.Base) is not { } pet || !Raised(pet) || !pet.hasHealth() ||
+            !FormationSpace.Together(owner.Base, pet, out _, out var from, out var to) ||
+            (from - to).sqrMagnitude > 144) return null;
+        pet.data.get(Fraction, out float part, 0);
+        return (part > 0) == brood && pet.asset.id == clause.Species ? pet : null;
+    }
+
     /// <summary>独立生灵身上的原料来历。只承认实际互指的主从关系。</summary>
     private const string Origin = "cw.practice.origin";
     /// <summary>本命关系成立时固定的分担上限。</summary>
@@ -45,16 +57,24 @@ internal static partial class PracticeShares
     }
 
     /// <summary>工作线程只算余日。本人恢复现场后复核承载与原书版，一次最多交出一个新身份。</summary>
-    internal static void CompleteLot(ActorExtend owner)
+    internal static void CompleteLot(ActorExtend owner) => FinishLot(owner,false);
+
+    /// <summary>自然到期单扣，主动催成已合入同一次按结果付款，避免在同一付款者上重入。</summary>
+    internal const int BirthSupply = 3;
+
+    /// <summary>主动催成沿用同一批次、供养和互指关系，只免去当前一份的余日。</summary>
+    internal static Actor FinishLot(ActorExtend owner,bool accelerate)
     {
+        Actor born = null;
         var actor = owner.Base;
         if (!actor.isAlive() || !actor.hasHealth() || actor.current_tile == null || actor.isInsideSomething() ||
             ControllableUnit.isControllingUnit(actor) || ModClass.I.SubWorldManager.IsAway(actor) ||
-            Read(owner) is not { Lot: { Count: > 0, Days: <= 0 } lot } balance ||
-            Claimant(owner) is not { Clause: { } clause } book || book.id != lot.Edition || lot.Use != clause.Use) return;
+            Read(owner) is not { Lot: { Count: > 0 } lot } balance ||
+            (accelerate ? lot.Use != PracticeUse.Incubate : lot.Days > 0) ||
+            Claimant(owner) is not { Clause: { } clause } book || book.id != lot.Edition || lot.Use != clause.Use) return null;
         if (lot.Use == PracticeUse.Digest)
         {
-            if (!owner.TryGetComponent(out ElementRoot root)) return;
+            if (!owner.TryGetComponent(out ElementRoot root)) return null;
             // 强根压过本人的弱根会发生排异。原料已经消化，不因拒绝再次掉落。
             bool conflict = root[lot.Element] >= 8 || root[lot.Element] + 2 < Dominant(root);
             if (conflict) balance.Burden = Math.Min(100, balance.Burden + 15);
@@ -75,12 +95,13 @@ internal static partial class PracticeShares
             // 每个独立个体必须另付供养，未展开的同批余量不能挡伤或出手。
             if (SpiritBond.Bound(actor) || actor.kingdom == null || !actor.isSapient() ||
                 actor.current_tile.Type.block || !actor.current_tile.Type.ground ||
-                AssetManager.actor_library.get(clause.Species) == null) return;
-            using var supply = WakanResourceService.BeginAbility(owner, 3);
-            if (supply == null) return;
+                AssetManager.actor_library.get(clause.Species) == null) return null;
+            using var supply = accelerate ? null : WakanResourceService.BeginAbility(owner, BirthSupply);
+            if (!accelerate && supply == null) return null;
             var companion = World.world.units.createNewUnit(clause.Species, actor.current_tile, pSpawnWithItems: false, pAdultAge: true);
-            if (companion == null) return;
-            supply.Commit();
+            if (companion == null) return null;
+            supply?.Commit();
+            born = companion;
             companion.setKingdom(actor.kingdom);
             companion.data.set(Origin, lot.Source);
             companion.data.set(Fraction, clause.SharedHarm);
@@ -95,10 +116,16 @@ internal static partial class PracticeShares
             ResultArt.Show(PracticeArt.Birth(clause), companion);
             ActorChronicle.Add(actor, "RaiseLife", companion.getName(), person: companion);
         }
-        if (--lot.Count == 0) lot = default;
-        else lot.Days = 6;
-        balance.Lot = lot;
-        owner.GetComponent<PracticeReserve>() = balance;
+        SpendLot(owner,balance);
+        return born;
+    }
+
+    /// <summary>同批遗留只可支出一次。养成与移作其他工序共用剩余数量及到期日。</summary>
+    internal static void SpendLot(ActorExtend owner,PracticeReserve balance)
+    {
+        if (--balance.Lot.Count == 0) balance.Lot=default;
+        else balance.Lot.Days=6;
+        owner.GetComponent<PracticeReserve>()=balance;
     }
 
     /// <summary>以本人最强的一根作为排异比较依据。</summary>

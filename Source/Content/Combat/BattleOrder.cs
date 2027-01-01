@@ -67,6 +67,7 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
         Vector2 facing = offset.normalized;
         var destination = self ? recipient : Target;
         Vector3 point = destination.Foot;
+        if (!spell.Reaches(point.z)) return false;
         if (recipe.Shape is ICombatTravel travel)
         {
             if (Step is not { } step || Source.Forced || CombatControl.BlocksMovement(actor) ||
@@ -83,6 +84,9 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
             if (band.Max > 0 && (offset.magnitude < band.Min || offset.magnitude > band.Max)) return false;
             if (recipe.StrikesBehind) point = Source.Foot + (Vector3)recipe.StrikeDirection(offset);
         }
+        if (recipe.Source?.Kind == SpellSourceKind.Borrow &&
+            !SpellSourceRuntime.CanDrawFrom(recipe, point, Scene.Casts.Fields, new SpellFieldIndex.Search(Scene, Source)))
+            return false;
         aim = new CastAim(Source.Foot, point, facing, destination.Id);
         return true;
     }

@@ -43,7 +43,7 @@ internal static partial class ForkedFlameCast
     {
         internal readonly Vector2 Axis = axis;
         internal readonly float ReachAt = reachAt;
-        internal float PreviewReach, Reach;
+        internal float Reach;
         internal float StopAt = float.PositiveInfinity;
 
         /// <summary>被实际挡面截断时，高处火脊也停在挡点以内。</summary>

@@ -1,3 +1,4 @@
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SubWorlds.Runtime;
 using System.Collections.Generic;
@@ -14,11 +15,15 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>兵器、脚步和落点各按已提交的实际位置绘制。</summary>
-internal sealed partial class KnightWeaponStroke(long cast, string weaponName, KnightManeuver motion) : PixelWorldCast
+internal sealed partial class KnightWeaponStroke(long cast, string weaponName, KnightManeuver motion, int level, WeaponAccent accent) : PixelWorldCast
 {
     /// <summary>旧招的余势淡出时，新招的触点交给自己的画层。</summary>
     private static readonly Dictionary<long, KnightWeaponStroke> active = new();
     private readonly long castId = cast;
+    private readonly int grade=level;
+    private readonly InkPattern echo=WeaponCombatProfile.For(weaponName).Echo;
+    internal static int Tier(Actor actor) => actor!=null&&actor.TryGetExtend(out var owner)&&owner.TryGetComponent(out Components.Knight knight)
+        ? knight.CurrLevel : 0;
     private const float Density = 16f;
     private const int Size = 192;
     /// <summary>盾缘和飞屑用更密的像素。同样覆盖起点附近十二格。</summary>
@@ -67,7 +72,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         if (group == null ||
             !SpatialVisualEffects.IsRelevant(source.current_position, 7f)) return;
         var stroke = (KnightWeaponStroke)Start(technique.id + ".Stroke", new PixelWorldCastInput(source, source.current_position),
-            _ => new KnightWeaponStroke(fact.CastId, group, technique.ActiveUse.Maneuver.Motion), ownsCaster: false);
+            _ => new KnightWeaponStroke(fact.CastId, group, technique.ActiveUse.Maneuver.Motion,Tier(source),technique.Accent), ownsCaster: false);
         if (stroke != null) active[fact.CastId] = stroke;
     }
 
@@ -166,8 +171,11 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private Vector3 localFoot;
     private float Height => local ? localFoot.z : Source.position_height;
 
-    internal void OpenLocal(Transform root, Vector3 start, SubWorldCombat arena)
+    private Actor localActor;
+
+    internal void OpenLocal(Transform root, Vector3 start, SubWorldCombat arena, Actor bearer)
     {
+        localActor = bearer;
         scene = arena;
         preview = new SurfaceAftermath.Preview(arena);
         localFoot = start;
@@ -183,7 +191,9 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     {
         if (Ended) return;
         localFoot = position;
-        if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && !action.Finished)
+        if(weapon=="bow"&&action.BodyPose is { } draw&&!action.Finished)
+            Echo(action,draw.Hand,draw.Hand+(Vector3)binding.Direction,binding.Direction,time);
+        else if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && !action.Finished)
         {
             var matrix = action.Plan.Body.HeldWeaponMatrix(pose);
             if (binding.StrokePoint(matrix, pose.Hand, action.Age) is { } tip)
@@ -196,7 +206,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private void OpenCanvas(Transform root, Vector2 start)
     {
         canvasRoot = root;
-        origin = foot = start;
+        origin = foot = departure = start;
         air = Own(new PixelWorldCanvas(root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, CanvasSize, CanvasSize, CanvasDensity));
         ground = Own(new PixelWorldCanvas(root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, CanvasSize, CanvasSize, CanvasDensity));
         air.Place(origin, false);
@@ -230,7 +240,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 foot = next;
             }
             airborne = Height >= .12f;
-            if (!local && weapon != "bow") ReadWeapon();
+            if (!local) ReadWeapon();
         }
         Vector2 center = foot + Vector2.up * Height * .5f;
         if ((center - origin).sqrMagnitude > 12.25f)
@@ -268,11 +278,45 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
 
         void ReadWeapon()
         {
+            if(weapon=="bow")
+            {
+                if((grade>=3||accent!=null)&&ActionSimulation.TryReadActingHand(castId,out var grip,out var aim,out var draw))
+                    Echo(draw,grip,grip+(Vector3)aim,aim,elapsed);
+                return;
+            }
             if (!ActionSimulation.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
                     out var action, out var weaponPose))
                 readEnd = true;
             else ReadPose(action, hand, tip, direction, elapsed, weaponPose);
         }
+    }
+
+    /// <summary>出手、格挡和收臂共用本人的阶段。脱手后不再保留手中兵器的重影。</summary>
+    private void Echo(AbilityCast action,Vector3 hand,Vector3 tip,Vector2 facing,float time,Matrix4x4 held=default)
+    {
+        if(action.Finished)return;
+        var motion=accent!=null?DrawAccent(accent,action,hand,tip,facing,time,held):default;
+        if(grade<3||echo==null)return;
+        var body=action.Plan.Body;
+        float stamp=action.Age;
+        if(action.Plan.UsesHeldWeapon && stamp>=body.ReleaseAt)return;
+        float rise=Mathf.Clamp01(stamp/Mathf.Max(.052f,body.ReleaseAt));
+        float settle=Mathf.Clamp01((body.Duration-stamp)/Mathf.Max(.079f,body.Duration-body.ActiveUntil));
+        motion.Gather=rise;
+        motion.Ready=settle;
+        float progress=Mathf.Clamp01(stamp/Mathf.Max(.01f,body.Duration));
+        float scale=Mathf.Lerp(.93f,2.61f,(grade-3)/6f);
+        var at=InkPose.Project(new Vector3(foot.x,foot.y,Height));
+        var grip=InkPose.Project(hand);
+        var steel=InkPose.Project(tip);
+        float intensity=(.47f+.061f*(grade-3))*Mathf.Min(1,rise*2)*settle;
+        if(intensity<.013f)return;
+        var surface=new InkToken(null,0,edge:accent?.Reflection);
+        InkPose pose=new(at,grip-at,steel-grip,time,progress,scale,(int)castId,
+            behind:tip.y>hand.y+.08f,actionAge:stamp-body.ReleaseAt,working:intensity,section:facing,
+            contents:(grade&15)|(Mathf.Max(0,action.BodyStage)<<4),flow:motion,token:surface);
+        if (Systems.Render.RealmDisplayRenderSystem.Equip(local ? localActor : Source, scene, echo, pose)) return;
+        InkBatch.Add(this, echo, pose, HasEdge ? Metal : Pigment.Bronze, 5, true);
     }
 
     /// <summary>所有场地使用相同的锋面投影与采样间隔。</summary>
@@ -363,6 +407,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         foreach (var spark in sparks)
         {
             float age = (float)(now - spark.At);
+            if(accent!=null)DrawReceipt(accent,spark.Point,spark.Forward,age,spark.Stage,spark.Guard);
             if (HasEdge)
             {
                 DrawEdgeContact(spark.Point, spark.Forward, age, spark.Stage, spark.Guard, spark.Armor);

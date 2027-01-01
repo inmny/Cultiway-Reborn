@@ -299,6 +299,21 @@ internal static partial class InscribedDevices
         return true;
     }
 
+    /// <summary>整体移阵保留旗距、余量和磨损。逐格确认可以重布后才停用旧阵，不能横跨场景。</summary>
+    internal static bool Transpose(ActorExtend owner,Entity item,bool commit)
+    {
+        if(!Usable(owner,item)||!item.TryGetComponent(out InscribedDevice d)||d.Mobile||d.Owner!=owner.Base.id||
+            d.Autonomous||pending.ContainsKey(item)||d.Cargo!=null||Spell(item)==null)return false;
+        var at=owner.Base.current_tile;
+        var delta=new Vector2Int(at.x,at.y)-d.Nodes[0].Tile();
+        if(delta==Vector2Int.zero)return false;
+        foreach(var node in d.Nodes)
+            if(!GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(node.Shift(delta)))))return false;
+        if(!commit)return true;
+        Recall(item);
+        return Place(owner,item,default,false);
+    }
+
     /// <summary>使用者离开主世界或转手时停止驱动。</summary>
     private static bool Usable(ActorExtend owner, Entity item) => owner?.Base != null && !owner.Base.isRekt() &&
         owner.Base.isAlive() && ModClass.I.SubWorldManager?.TryGetVisitor(owner.Base.id, out _, out _) != true &&

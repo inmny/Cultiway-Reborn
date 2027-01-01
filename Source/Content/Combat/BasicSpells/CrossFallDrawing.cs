@@ -154,63 +154,75 @@ internal sealed class CrossFallDrawing : IDisposable
     /// <param name="crush">接触后卷面缩回水脚的程度。</param>
     private void GrandMembrane(float time, float open, float fall, float crush)
     {
-        const string Basin = "#25617D", Sheet = "#59AFC4", BrightWater = "#ACE7ED";
-        float growth = Clamp(appearance.At(time, appearance.Seconds), 1f, size);
-        float body = open * (1f - crush * crush);
-        float flow = time * 5f;
-        float width = (14f + 14.6f * growth) * body;
-        float height = (24f + (18f + 5f * fall) * growth) * body * (1f - crush * .64f);
-        float drift = curtainLane * growth * 15f * body;
-        float front = CrossFallFootprint.HalfDepth * (band.Forward.y <= 0f ? 1f : -1f);
-        Vector2 leftFoot = Pixel(band.Point(0, front), airOrigin);
-        Vector2 rightFoot = Pixel(band.Point(CrossFallFootprint.FoldCount - 1, front), airOrigin);
-        if (leftFoot.x > rightFoot.x) (leftFoot, rightFoot) = (rightFoot, leftFoot);
-
-        /// <summary>取厚水帘上的一点，前两段保留宽腹，最后一段收拢到真实水脚。</summary>
-        /// <param name="across">由左至右的比例。</param>
-        /// <param name="down">由卷边至水脚的比例。</param>
-        /// <returns>水帘表面的像素位置。</returns>
-        Vector2 Face(float across, float down)
+        float growth=Clamp(appearance.At(time,appearance.Seconds),1f,size);
+        float body=open*(1f-crush*crush);
+        if(body<.003f)return;
+        float spill=body*(.49f+.17f*growth);
+        float height=body*(12+(15+fall*6)*growth)*(1f-crush*.57f);
+        // 横向观察时，卷浪的肚子和回水槽承接上沿，避免厚水在侧视下缩成一根细线。
+        float roll=body*(.61f+.19f*growth);
+        float thickness=(.34f+.15f*growth)*body+.057f;
+        float step=curtainLane*growth*.29f*body;
+        float wave=time*9f;
+        // 水面下端的三个折痕始终咬合在真实折带。顶沿从折痕向上逆推，横卧或正对相机时仍见水槽进深。
+        Vector2 Face(float u,float down,float depth=0)
         {
-            float crown = Sin(across * 3f * PI);
-            float lean = 1f - down * down * down * down * down;
-            float shoulders = Lerp(1f, .92f, down);
-            Vector2 foot = Vector2.Lerp(leftFoot, rightFoot, across);
-            float shoulderStep = curtainLane * growth * 3f;
-            return foot + new Vector2((drift + (across * 2f - 1f) * width * shoulders) * lean,
-                (-height + shoulderStep) * (1f - down) + (crown * (2.6f + growth * .52f) +
-                    1.8f * Sin(flow + across * 7f)) * body * lean);
+            float f=u*(CrossFallFootprint.FoldCount-1);
+            int j=Min(FloorToInt(f),CrossFallFootprint.FoldCount-2);
+            Vector2 foot=Vector2.Lerp(band.Point(j,0),band.Point(j+1,0),f-j);
+            float climb=1-down;
+            float lean=climb*(1+down*.59f);
+            float lip=Sin(PI*Min(1,down*3));
+            float ripple=Sin(13*u+wave)+Sin(u*21-wave*.77f)*.49f;
+            float spread=((u*2-1)*spill+step+ripple*.083f*body)*lean;
+            float curl=roll*(Sin(u*PI*3+wave*.49f)*.43f+lip*1.23f-.71f)*lean;
+            float level=(height+body*(Sin(u*7*PI)*1.79f+ripple*2.39f))*climb;
+            float trough=thickness*(.19f+.81f*lean+.43f*lip*lean);
+            return Pixel(foot+band.Side*spread+band.Forward*(curl+depth*trough),airOrigin,level);
         }
-
-        Vector2 lipLeft = Face(0f, 0f), lipRight = Face(1f, 0f);
-        Vector2 roll = new Vector2(-body * (4f + growth * 2.5f), -body * (5f + growth * 2f));
-        air.Poly(Ink, 1f, lipLeft + roll, lipRight + roll, lipRight, Face(1f, .50f),
-            Face(1f, .74f), Face(1f, .89f), rightFoot, leftFoot, Face(0f, .91f),
-            Face(0f, .74f), Face(0f, .52f), lipLeft);
-        air.Poly(Fold, 1f, lipLeft + roll, Face(.36f, 0f) + roll, Face(.66f, 0f) + roll,
-            lipRight + roll, lipRight, Face(.66f, 0f), Face(.36f, 0f), lipLeft);
-        air.Poly(Basin, 1f, lipLeft, Face(.16f, 0f), Face(.49f, 0f), Face(.82f, 0f), lipRight,
-            Face(.98f, .48f), Face(.91f, .75f), Face(.71f, .88f), Face(.47f, .94f),
-            Face(.24f, .87f), Face(.08f, .65f), Face(.02f, .39f));
-
-        // 先铺几股宽水，再沿其形状叠短亮纹。保留水面之间的暗槽。
-        const int streams = 5;
-        for (int stream = 0; stream < streams; stream++)
+        // 按地脚从远到近画。各束水以不同的速度卷落，保留一线间隙让背面的水光透过来。
+        const int count=9;
+        float near=band.Forward.y<=0?1:-1;
+        for(int i=0;i<count;i++)
         {
-            float from = (stream + .04f) / streams, to = (stream + .91f) / streams;
-            float middle = (from + to) * .5f;
-            float noise = PixelMotion.Noise(seed, stream + 11);
-            float pulse = Repeat(flow * Lerp(.78f, 1.13f, noise) + noise, 1f);
-            float end = Lerp(.79f, .98f, noise);
-            air.Poly(stream % 2 == 0 ? Sheet : Water, 1f, Face(from, .05f), Face(middle, .025f),
-                Face(to, .065f), Face(to, .50f), Face(middle + .04f, end - .13f), Face(middle, end),
-                Face(from, .65f));
-            float high = Lerp(.04f, .55f, pulse), low = Min(end, high + .21f + noise * .16f);
-            air.Poly(BrightWater, .95f, Face(from + .018f, high), Face(to - .02f, high + .09f),
-                Face(middle + .025f, low), Face(middle - .04f, low - .04f));
-            air.Poly(stream % 2 == 0 ? Drop : Edge, .94f, Face(from, .012f),
-                Face(middle, -.035f), Face(to, .025f), Face(to - .024f, .105f),
-                Face(middle, .145f), Face(from + .028f, .08f));
+            int k=band.Side.y>0?count-1-i:i;
+            float u=(float)k/count,v=(k+1f)/count,m=(u+v)*.5f;
+            float r=PixelMotion.Noise(seed,31+k);
+            float alpha=.69f+.24f*r;
+            float speed=1.36f+.61f*r;
+            float slide=Repeat(time*speed+r,1);
+            var backA=Face(u,.03f,-near);
+            var backB=Face(v,.03f,-near);
+            var a=Face(u,0,near);
+            var b=Face(v,0,near);
+            var c=Face(u,1,near);
+            var d=Face(v,1,near);
+            var middle=Face(m,.54f,near);
+            var bottom=Face(m,.87f,near);
+            // 槽壁专门交代侧向厚度。开口有暗沿和可见的顶面，退水后贴回原折带。
+            float edge=band.Side.y>0?u:v;
+            air.Poly(Ink,.89f,Face(edge,0,-near),Face(edge,0,near),Face(edge,.61f,near),
+                Face(edge,1,near),Face(edge,1,-near),Face(edge,.51f,-near));
+            air.Poly(Fold,alpha,backA,backB,Face(v,.49f,-near),Face(v,1,-near),Face(u,1,-near));
+            air.Poly(k%3==0?Deep:Water,alpha,a,b,Face(v,.39f,near),d,c,Face(u,.49f,near));
+            air.Poly(k%2==0?"#70c5cf":"#358cac",.88f,a,Face(m,.06f,near),
+                Face(v,.13f,near),middle,bottom,Face(u,.51f,near));
+            // 顶面弧段由暗槽、过渡带和向阳白沫围成，侧面可见卷边向前扑出。
+            air.Poly(Edge,.91f,backA,backB,b,a);
+            var curlA=Face(u,.19f,near);
+            var curlB=Face(v,.19f,near);
+            var midLip=Face(m,.09f,near);
+            air.Poly("#28647d",.79f,a,b,curlB,Face(m,.29f,near),curlA);
+            air.Poly("#6bcdd0",.87f,backA,midLip,curlB,curlA);
+            air.Bar(midLip,curlA,1.39f+.67f*r,Drop,.89f);
+            air.Poly(Drop,.83f,backA,Face(m,-.036f,-near),b,Face(m,.061f,near),a);
+            float start=.017f+.69f*slide*slide;
+            float lower=Min(.97f,start+.11f+.14f*r);
+            var wet=Face(m,start,near);
+            var bead=Face(m,lower,near);
+            air.Bar(wet,bead,1.3f+1.31f*r,Foam,Sin(slide*PI)*.93f);
+            if(k%2==0)
+                air.Bar(a,Face(u,.21f+r*.21f,near),1.59f,Edge,.87f);
         }
     }
 
@@ -273,8 +285,9 @@ internal sealed class CrossFallDrawing : IDisposable
         Vector2 back = band.Forward;
         back.y = -back.y;
         Vector2 swell = new Vector2(-back.x, -back.y + .78f) * (Density * size * .43f * run);
-        Vector2 across = Vector2.right * (halfSpan * Density);
-        Vector2 centre = toe + Vector2.right * (lean * Density);
+        Vector2 side = new(band.Side.x, -band.Side.y);
+        Vector2 across = side * (halfSpan * Density);
+        Vector2 centre = toe + side * (lean * Density);
         Vector2 left = centre - across + swell * .46f, right = centre + across + swell * .24f;
         Vector2 outer = centre + swell;
         ground.Poly(Ink, fade * .81f, toe, left, Vector2.Lerp(left, outer, .59f),

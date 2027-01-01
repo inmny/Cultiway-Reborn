@@ -2,6 +2,7 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -43,12 +44,10 @@ internal static partial class RecipientSpellV4
         context.EmitStatus(CombatStatusEffects.NativeApplication(actor, DazeShadeCast.ConfusedId));
     }
 
-    private sealed class DazeShape() : RecipientShape<DazeShadeDrawing>(.22f, FlyDaze, false, AtShadow, chooseAtSlot: true)
+    private sealed class DazeShape() : PressedShape(Brushwork.ButterflyShade,Pigment.Moon,SpellEventKind.StatusApplied,
+            DazeShadeCast.FoldTime,.62f,DazeShadeCast.FoldTime,.22f, FlyDaze, false, AtShadow, chooseAtSlot: true)
     {
-        protected override float Tail => DazeShadeCast.FoldTime;
-        protected override float Fade => DazeShadeCast.FoldTime;
         protected override float Radius => DazeShadeCast.TipRadius;
-        protected override SpellEventKind Success => SpellEventKind.StatusApplied;
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             DazeShadeCast.CanReach(caster, actor, target);
         protected override AbilityCapsule Boundary(Actor actor) => Chest(actor);
@@ -67,17 +66,5 @@ internal static partial class RecipientSpellV4
             return at <= 1f
                 ? new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle, point, direction: forward)) : null;
         }
-
-        protected override DazeShadeDrawing Create(Transform root, int seed) => new(root);
-
-        protected override void Flight(DazeShadeDrawing art, in SpellFrame frame, Vector2 offset,
-            float gather, float travel, float fade) => Paint(art, frame, Mathf.SmoothStep(0f, 1f, gather), fade, false);
-
-        protected override void Settle(DazeShadeDrawing art, in SpellFrame frame, Vector2 offset, float age, float progress) =>
-            Paint(art, frame, 1f, progress, true);
-
-        private static void Paint(DazeShadeDrawing art, in SpellFrame frame, float gather, float tuck, bool applied) =>
-            art.Draw(frame.Position, frame.Forward, frame.Forward.x < 0f ? -1f : 1f, gather,
-                Mathf.Clamp01(frame.Age / .19f), tuck, applied, frame.Size);
     }
 }

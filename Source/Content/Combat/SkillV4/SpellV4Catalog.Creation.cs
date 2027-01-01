@@ -20,6 +20,15 @@ internal static partial class SpellV4Catalog
     internal const string OrbitRelease = "orbit_release", DeepOrbitRelease = "orbit_release_deep";
     internal const string FlankFlight = "flank_flight", DiveFlight = "dive_flight", ReturnSweep = "return_sweep";
 
+    /// <summary>缩短起手换取先机，或延长准备以增力。两种呼吸不能同拍使用。</summary>
+    internal const string Quick = "swift_hand", Wind = "full_breath";
+
+    /// <summary>只调整手上快慢或蓄力，不改成员、阵形、投送与后招。</summary>
+    internal static bool IsExertion(string word) => word is Quick or Wind or GatherForce or DeepGatherForce;
+
+    /// <summary>只改法体自身的尺度和蓄力，或让离阵的母锋分出子锋。起手站位不受影响。</summary>
+    internal static bool IsBodyChange(string word) => affixRules.TryGetValue(word, out var rule) && rule.Changes != ScaleChange.None;
+
     /// <summary>已保存的旧词条及通用的飞行轨迹。</summary>
     private static readonly Dictionary<string, SpellAffix> affixRules = new(StringComparer.Ordinal)
     {
@@ -39,6 +48,8 @@ internal static partial class SpellV4Catalog
         [Intake] = new() { Changes = ScaleChange.Absorb },
         [Storage] = new() { Changes = ScaleChange.Store },
         [Division] = new() { Changes = ScaleChange.Divide },
+        [Quick] = new(),
+        [Wind] = new(),
         [GatherForce] = new(),
         [DeepGatherForce] = new(),
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
@@ -81,7 +92,7 @@ internal static partial class SpellV4Catalog
         uint flag = unchecked((uint)on);
         if ((on & ConfirmedResults) == 0 || (flag & (flag - 1)) != 0 ||
             !TryGet(id, out var definition) ||
-            RecipeFor(id) is not { } recipe) return null;
+            RecipeFor(id) is not { } recipe || ArtRoot.For(recipe)?.Voluntary == true) return null;
         bool person = on is SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.Arrived or
             SpellEventKind.Pulled or SpellEventKind.Braked or SpellEventKind.StatusApplied or SpellEventKind.StatusCleared or
             SpellEventKind.ResourceRestored or SpellEventKind.ResourceDrained or SpellEventKind.Blocked;
@@ -114,6 +125,22 @@ internal static partial class SpellV4Catalog
         }
         if (recipe.Source != null || recipe.Shape is IWorldSpellGroundBurst || SupportsGroundFollow(definition, recipe))
             return SpellV4Follow.AtGround(id, on);
+        // 贴身后招沿用本人的手、脚与武器，不能在被打中的人脚下凭空再生一个施术者。
+        // 格挡报告来袭者，实伤报告受击者。只以该场中仍有效的同一人为目标。
+        if(recipe.Shape is BeatShape { Attached:true } && !recipe.SingleActivation)
+        {
+            if(on is SpellEventKind.Damage or SpellEventKind.Blocked or SpellEventKind.Pulled or SpellEventKind.Braked)
+                return new SpellV4Follow { Spell=id,On=on,Origin=FollowPoint.Caster,Aim=FollowPoint.Target,
+                    Direction=FollowDirection.ToAim,Target=FollowTarget.ResultObject,CheckAim=true };
+            if(on is SpellEventKind.Arrived or SpellEventKind.Ground or SpellEventKind.Obstacle)
+                return new SpellV4Follow { Spell=id,On=on,Origin=FollowPoint.Caster,Aim=FollowPoint.Forward,
+                    Direction=FollowDirection.Result,Distance=definition.Range,RequireDirection=true,CheckAim=true };
+        }
+        // 状态回执记录受术者，未必带有飞行方向。追击只认这名仍可瞄准的受术者。
+        if ((recipe.Shape is IWorldSpellDirectionalFollow or BeatShape { Attached:true }) && !recipe.SingleActivation &&
+            on is SpellEventKind.StatusApplied or SpellEventKind.StatusCleared)
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Target,
+                Direction = FollowDirection.ToAim, Target = FollowTarget.ResultObject, CheckAim = true };
         if (recipe.Shape is IWorldSpellDirectionalFollow && !recipe.SingleActivation)
             return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Result, Aim = FollowPoint.Forward,
                 Direction = FollowDirection.Result, Distance = definition.Range, RequireDirection = true };
@@ -152,9 +179,20 @@ internal static partial class SpellV4Catalog
     /// <summary>按实际运动、受力和作用形态提供可用词条。</summary>
     internal static string[] AffixOptions(string basis)
     {
+        if (!scores.TryGetValue(basis,out var score)) return IndependentOptions(basis);
+        var options=new List<string> { GatherForce,DeepGatherForce,Quick,Wind };
+        options.AddRange(score.Options.Where(t=>t!=Manifest));
+        if (score.Original.Recipe.Contact.Barrier>0) options.Add(Storage);
+        return options.ToArray();
+    }
+
+    /// <summary>有明确轨迹、阵位或出口的独立成品继续核对原始离体规则。</summary>
+    private static string[] IndependentOptions(string basis)
+    {
         if (!bases.TryGetValue(basis, out var entry)) return [];
         var recipe = entry.Recipe;
         var result = new List<string> { GatherForce, DeepGatherForce };
+        if (recipe.Illustration != null) { result.Add(Quick); result.Add(Wind); }
         SpellDelivery delivery = DeliveryFor(entry.Definition, recipe);
         if (recipe.Contact.Barrier > 0f) result.Add(Storage);
         var group = GroupFor(entry.Definition, recipe);
@@ -245,9 +283,17 @@ internal static partial class SpellV4Catalog
     internal static bool IsFlight(string id) => id is "arc" or "low_arc" or "sky_fall" or FlankFlight or DiveFlight or ReturnSweep;
 
     /// <summary>出手和弹道各占一项。空降出手有自己的起点。</summary>
-    internal static bool CanAddFlightAffix(IEnumerable<string> known, string next) => known.All(id =>
+    internal static bool CanAddFlightAffix(IEnumerable<string> known, string next) =>
+        known.All(id => FitsFlight(id, next));
+
+    internal static bool FitsFlight(string id, string next) =>
         !(IsOpening(id) && (IsOpening(next) || next == "sky_fall") ||
-          IsOpening(next) && id == "sky_fall" || IsFlight(id) && IsFlight(next)));
+          IsOpening(next) && id == "sky_fall" || IsFlight(id) && IsFlight(next));
+
+    /// <summary>单换打法不临时添一件依托，不直接获得深层起势或卷中显化。</summary>
+    internal static bool IsStroke(string word) => IsFlight(word) || word is OrbitRelease or Growth or Intake or
+        Division or Storage or SpellProjectileOptions.Pierce or SpellProjectileOptions.Guard or
+        Crossing or Answer or Widen or Bide or Returning or Rake;
 
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
     internal static IEnumerable<SpellEventKind> FollowResults(string basis)
@@ -314,6 +360,8 @@ internal static partial class SpellV4Catalog
         if (!bases.TryGetValue(design.Basis, out var main))
             throw new InvalidDataException("主术尚未开放自行变式");
 
+        bool performing=SelectPerformance(design,mixed,out var action);
+        if (performing) main.Recipe=action;
         bool gathered = design.Affixes.Contains(GatherForce), deepGathered = design.Affixes.Contains(DeepGatherForce);
         if (gathered && deepGathered) throw new InvalidDataException("同一术式只能选择一个聚势等级");
         if (design.Affixes.Any(IsOpening) && design.Affixes.Contains("sky_fall") ||
@@ -327,18 +375,28 @@ internal static partial class SpellV4Catalog
                        design.Arrangement?.Mode is SpellArrangementMode.Ring or SpellArrangementMode.Route))
             throw new InvalidDataException("施法源需要独立的出口和阵位");
         var affixes = new List<SpellAffix>(4);
-        string[] options = design.Rules == 1 || design.Affixes.Length == 0 && design.MemberTraits == null ? null : AffixOptions(design.Basis);
+        string[] options = design.Rules == 1 || design.Affixes.Length == 0 && design.MemberTraits == null ? null : performing ? AffixOptions(design.Basis) : IndependentOptions(design.Basis);
         var selected = design.MemberTraits is { } traits && traits[0] != ""
             ? design.Affixes.Append(traits[0]).Distinct() : design.Affixes;
         foreach (string affixId in selected)
         {
-            if (IsSource(affixId)) continue;
+            if (IsSource(affixId) || performing && scores[design.Basis].Options.Contains(affixId)) continue;
             if (!affixRules.TryGetValue(affixId, out var affix) || options != null && !options.Contains(affixId))
                 throw new InvalidDataException("主术不支持词条「" + affixId + "」");
             affixes.Add(affix);
         }
 
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
+        bool quick = design.Affixes.Contains(Quick), full = design.Affixes.Contains(Wind);
+        if (quick && full) throw new InvalidDataException("抢先和蓄息只能选一种起手");
+        if (quick || full)
+        {
+            recipe.Tension = quick ? -1 : 1;
+            recipe.Windup = quick ? recipe.Windup * .54f : recipe.Windup * 1.42f + .18f;
+            recipe.Potency *= quick ? .91f : 1.24f;
+            if (full && recipe.Contact.Barrier > 0f)
+                recipe.Contact = new ContactRule(recipe.Contact.Query,recipe.Contact.Stop,recipe.Contact.Barrier*1.24f,recipe.Contact.RepeatContacts,recipe.Contact.Force);
+        }
         if (gathered || deepGathered)
             recipe.Concentration = deepGathered ? new Vector3(4.2f, 4.2f, 4.6f) : new Vector3(2.8f, 2.8f, 3.1f);
         if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
@@ -365,10 +423,13 @@ internal static partial class SpellV4Catalog
             recipe.NativeMotion = !CanGuide(design.Basis) || recipe.DurationByStep != null;
             recipe.Count = recipe.Arrangement.Slots.Length;
             recipe.Swarm = swarm.Copy();
+            // 换阵要赶得上离手。只改本次编成的副本，原谱、阵位数、分批间隔和后招仍照旧。
+            if (quick || full)
+                recipe.Swarm.Shift = Mathf.Clamp(Mathf.RoundToInt(swarm.Shift * (quick ? .7f : 1.32f)), 240, 2200);
             recipe.Swarm.PrepareSlots(recipe.Count, recipe.Count >= 64);
             if (main.Definition.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control))
                 recipe.Swarm.Distribute = false;
-            recipe.Windup = Mathf.Max(recipe.Windup, .15f + swarm.Shift * .001f);
+            recipe.Windup = Mathf.Max(recipe.Windup, .15f + recipe.Swarm.Shift * .001f);
             if (mode is GroupMode.NativeFlight or GroupMode.RoutedFlight) FormProjectiles(main.Definition, main.Recipe, recipe);
         }
         if (recipe.Penetrations > 0 || recipe.Opening.Seconds > 0f && Launches(recipe)) EnableFlightBarriers(recipe);
@@ -432,12 +493,15 @@ internal static partial class SpellV4Catalog
         if (design.Stages != null) recipe = CompileStages(design, recipe, ref cost);
         if (design.Companions != null) CompileCompanions(design, recipe, intrinsicRules, ownCost, ref cost);
         string id = design.Identity();
-        var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
+        var definition = WithRecipe(id, main.Definition, recipe, HeavenScrolls.Title(id) ?? main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);
         return new CompiledSpellV4(design, definition, recipe);
     }
 
     /// <summary>只有无自带运动、无延迟落地或周期作用的飞行段能交给阵势直接改道。</summary>
+    /// <summary>只有已登记的独立运动才允许在自主创法时改道。仍可主动学习原有飞行编法。</summary>
+    internal static bool Independent(string id) => id!=null && !scores.ContainsKey(id);
+
     internal static bool CanGuide(string id) => CanJoin(id) && bases[id].Recipe is { AfterTravel: 0f, PulseInterval: 0f } recipe &&
         GroupFor(bases[id].Definition, recipe) == GroupMode.RoutedFlight;
 

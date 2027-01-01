@@ -114,7 +114,7 @@ internal static class RollingCobbleV4
         {
             if (brush is not WorldSpellBrush world) return;
             float distance = world.Cast.Motion<RollMotion>(frame.Seed)?.Distance ?? Speed * frame.Age;
-            world.RollingRock(frame, distance, Measure(frame).Half.x, InkPatterns.Facets);
+            world.RollingRock(frame, distance, Measure(frame).Half.x, RockGrain.Ironstone);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
@@ -123,7 +123,7 @@ internal static class RollingCobbleV4
                 result.Kind is not (SpellEventKind.Actor or SpellEventKind.Obstacle or SpellEventKind.Expired)) return;
             var pose = new InkPose(InkPose.Project(result.Point), frame.Forward, frame.Side,
                 0, 0, frame.DetailScale, world.Seed + frame.Seed);
-            world.After(InkPatterns.Shatter, pose, Pigment.Rock, DebrisTime, frame.DetailScale);
+            world.After(InkPatterns.Shatter, pose, RockGrain.Ironstone, DebrisTime, frame.DetailScale);
             if (result.Kind != SpellEventKind.Expired)
                 world.After(InkPatterns.Sparks, pose, Pigment.Bronze, .13f);
         }

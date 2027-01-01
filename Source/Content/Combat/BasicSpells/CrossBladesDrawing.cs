@@ -186,10 +186,11 @@ internal sealed class CrossBladesDrawing : IDisposable
         layer.Poly(upper ? "#62616e" : "#494b5a", opacity,
             tail, Vector2.Lerp(top[0], top[1], .87f), Vector2.Lerp(top[2], spine, .16f),
             Vector2.Lerp(top[3], spine, .12f), spine);
-        layer.Poly(upper ? "#ab8459" : "#8c6548", opacity, tail, spine,
+        layer.Poly(upper ? "#35828c" : "#494383", opacity, tail, spine,
             Vector2.Lerp(top[3], spine, .12f), top[3], edge, root);
-        layer.Poly(upper ? "#e8ba78" : "#c69a6a", opacity * (.59f + .41f * shine),
+        layer.Poly(upper ? "#92e2d1" : "#a8b9f5", opacity * (.59f + .41f * shine),
             root, edge, top[3], top[4], Vector2.Lerp(top[5], top[4], .23f));
+        Brushwork.Hilt(layer,tail,top[3],formed*4+press*3,opacity,upper?Pigment.Jade:Pigment.Steel);
         if (shine > .13f)
             layer.Poly(upper ? "#fff3ca" : "#ffe1a8", opacity * shine,
                 Vector2.Lerp(root, edge, .24f), edge, top[3], Vector2.Lerp(top[4], top[3], .20f));

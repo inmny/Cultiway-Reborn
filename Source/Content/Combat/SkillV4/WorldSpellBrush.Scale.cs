@@ -90,6 +90,49 @@ internal sealed partial class WorldSpellBrush : ISpellDetailBrush
         }
     }
 
+    /// <summary>只为有长身的阵位记脊线，不作为命中依据。画笔与本场施放一同回收。</summary>
+    private Dictionary<int, InkPath> paths;
+
+    /// <summary>画笔寿命内保存阵位自身的上下游关系。不同施放不借用旁人的节段。</summary>
+    internal InkPath Spine(int member)
+    {
+        paths ??= new();
+        if (!paths.TryGetValue(member, out var path)) paths.Add(member, path = new());
+        return path;
+    }
+
+    /// <summary>本场地表的径向截面。高度与纹饰只在这些地脚上起落，岸外、树下和高墙上不再生出悬空的岩沿。</summary>
+    internal InkPath Landscape(int index,Vector2 centre,float radius)
+    {
+        var rim=Spine(index);
+        rim.Begin();
+        const int sides=24;
+        int steps=Mathf.Clamp(Mathf.CeilToInt(radius*2.2f),1,32);
+        for(int i=0;i<sides;i++)
+        {
+            float angle=i*(Mathf.PI*2/sides);
+            var direction=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+            float length=0;
+            for(int j=1;j<=steps;j++)
+            {
+                float d=radius*j/steps;
+                var foot=centre+direction*d;
+                if(!Cast.Allows(foot)||!Cast.DryFoot(foot,true))break;
+                length=d;
+            }
+            rim.Push(direction*length);
+        }
+        return rim;
+    }
+
+    /// <summary>在主线程记录位置，同一施放各成员分别保留自己的弯道。</summary>
+    internal InkPath RecordPath(in SpellFrame frame, float length)
+    {
+        var path=Spine(frame.Seed);
+        path.Append(frame.Position, frame.Age, length / 22);
+        return path;
+    }
+
     /// <summary>只随在画的法体保留一小段真实尾迹。不可见时不向世界登记任何实体。</summary>
     private Dictionary<int, Queue<Vector3>> wakes;
 

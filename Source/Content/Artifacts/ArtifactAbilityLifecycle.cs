@@ -338,6 +338,25 @@ public static partial class ArtifactAbilityLifecycle
         }
     }
 
+    /// <summary>装备当帧就可能收到实伤或击杀。先挂接器物并准备储藏，不在事件内额外推进活动、回充或冷却。</summary>
+    internal static void Bind(Entity controller, Entity artifact, ArtifactControlState state,
+        ArtifactAbilitySet abilitySet, ref ArtifactAbilityRuntime runtime)
+    {
+        if (!runtime.attached || runtime.controller != controller)
+        {
+            if (runtime.attached)
+            {
+                Detach(artifact, abilitySet, ref runtime, ArtifactAbilityEndReason.Replaced);
+            }
+
+            Attach(controller, artifact, state, abilitySet, ref runtime);
+        }
+        else if (runtime.control_state != state)
+        {
+            ChangeControlState(controller, artifact, state, abilitySet, ref runtime);
+        }
+    }
+
     internal static void Synchronize(Entity artifact)
     {
         ArtifactAbilitySet abilitySet = artifact.GetComponent<ArtifactAbilitySet>();
@@ -355,19 +374,7 @@ public static partial class ArtifactAbilityLifecycle
             return;
         }
 
-        if (!runtime.attached || runtime.controller != controller)
-        {
-            if (runtime.attached)
-            {
-                Detach(artifact, abilitySet, ref runtime, ArtifactAbilityEndReason.Replaced);
-            }
-
-            Attach(controller, artifact, state, abilitySet, ref runtime);
-        }
-        else if (runtime.control_state != state)
-        {
-            ChangeControlState(controller, artifact, state, abilitySet, ref runtime);
-        }
+        Bind(controller, artifact, state, abilitySet, ref runtime);
 
         double now = Now;
         for (int i = 0; i < abilitySet.abilities.Length; i++)

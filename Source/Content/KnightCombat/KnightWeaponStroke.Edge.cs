@@ -38,9 +38,12 @@ internal sealed partial class KnightWeaponStroke : IInkTarget
 
     void IInkTarget.Apply(InkLines lines)
     {
-        if (Ended) return;
+        if (Ended || lines.Marks.Count==0) return;
         Vector2 corner = origin + new Vector2(-1, 1) * (CanvasSize / (2 * CanvasDensity));
-        foreach (var mark in lines.Marks) mark.Draw(mark.Rear ? ground : air, corner, CanvasDensity);
+        lines.Append(air,ground,corner,CanvasDensity,local?localFoot.y:foot.y);
+        // 异步笔画在直接刃轨之后归并。即便本拍没有旧轨迹、画布曾经清空，也要提交新落笔。
+        air.Publish();
+        ground.Publish();
     }
 
     /// <summary>同一动作的不同拍只改变亮面和余势的份量，不改变碰撞体。</summary>
@@ -60,6 +63,7 @@ internal sealed partial class KnightWeaponStroke : IInkTarget
     /// <param name="direction">出手方向。</param><param name="time">本招经过秒数。</param><param name="pose">持物变换。</param>
     private void ReadPose(AbilityCast action, Vector3 hand, Vector3 tip, Vector2 direction, float time, Matrix4x4 pose)
     {
+        Echo(action,hand,tip,direction,time,pose);
         var body = action.Plan.Body;
         int stage = action.BodyStage;
         lastStage = body.StageCount - 1;

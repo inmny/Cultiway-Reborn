@@ -11,7 +11,7 @@ using static Cultiway.Content.Combat.BasicSpells.RicochetNeedleCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
+internal sealed class RicochetNeedleV4 : SpellShape, IInkRim, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
 {
     private const SpellEventKind Stop = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.WaterReached;
 
@@ -57,6 +57,16 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
         return SpellEventKind.None;
     }
 
+    /// <summary>反弹或导向以后，只在已经扫掠确认的针身上取样。</summary>
+    public void Trace(WorldSpellCast cast,in SpellFrame frame,bool preparing,InkPath path)
+    {
+        if (preparing) return;
+        var (point, heading) = Art(cast.Visuals, frame.Seed, frame.ContactSize).Pose(frame);
+        var arm = (Vector3)heading * (Length * .5f * WorldSpellEffects.GroundScale(frame.ContactSize));
+        path.Push(point - arm);
+        path.Push(point + arm);
+    }
+
     public override SpellVolume Measure(in SpellFrame frame) =>
         new(frame.Position, Vector3.Scale(new Vector3(Radius, Length * .5f, Radius), frame.Size), frame.Forward, true);
 
@@ -71,7 +81,8 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
         if (brush is WorldSpellBrush world)
         {
             NeedleArt art = Art(world, frame.Seed, frame.ContactSize);
-            art.Draw(art.Confirmed, art.Direction, ReleaseAt + frame.Age, true, true);
+            var (point, heading) = art.Pose(frame);
+            art.Draw(point, heading, ReleaseAt + frame.Age, true, true);
         }
     }
 
@@ -86,9 +97,9 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
     }
 
     private static NeedleArt Art(WorldSpellBrush world, int seed, Vector3 size) =>
-        world.UseArt(seed, root => new NeedleArt(root, world.Cast, seed, WorldSpellEffects.GroundScale(size)));
+        world.UseArt(seed, root => new NeedleArt(root, world.Cast, WorldSpellEffects.GroundScale(size)));
 
-    private sealed class NeedleArt(Transform root, WorldSpellCast cast, int seed, float scale) : IDisposable
+    private sealed class NeedleArt(Transform root, WorldSpellCast cast, float scale) : IDisposable
     {
         private readonly RicochetNeedleDrawing drawing = new(root, scale, Length * scale);
         private RicochetNeedleGrandDrawing grand;
@@ -102,8 +113,12 @@ internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpel
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> prior = new();
         private readonly HashSet<long> excluded = new();
-        internal Vector3 Confirmed { get; private set; }
-        internal Vector2 Direction { get; private set; }
+        private Vector3 Confirmed;
+        private Vector2 Direction;
+
+        /// <summary>离手那一拍若还没走过第一段，取这一拍的真实针心和朝向。反弹后用扫掠留下的转向。</summary>
+        internal (Vector3 Point, Vector2 Heading) Pose(in SpellFrame frame) =>
+            Direction.sqrMagnitude > .000001f ? (Confirmed, Direction) : (frame.Position, frame.Forward);
         internal float Settle => grand == null ? RicochetNeedleDrawing.ContactLife : RicochetNeedleGrandDrawing.ContactLife;
 
         internal Vector3 At(SpellInstance part, float age)

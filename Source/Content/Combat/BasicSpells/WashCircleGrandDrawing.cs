@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 
@@ -10,7 +11,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed class WashCircleGrandDrawing : IDisposable
 {
     /// <summary>每格像素数、卷浪弧段数和清毒时的分流寿命。</summary>
-    private const int Density = 14, Sectors = 36;
+    private const int Density = 11, Sectors = 36;
     private const float SplitLife = .43f;
 
     /// <summary>两张画层分别放脚下的厚水和人身前的卷浪。</summary>
@@ -50,10 +51,10 @@ internal sealed class WashCircleGrandDrawing : IDisposable
     }
 
     /// <summary>每提高一档外观倍率时，浪墙增加的地块高度。</summary>
-    private const float HeightPerScale = 1.05f;
+    private const float HeightPerScale = .64f;
 
     /// <summary>为卷起和向外翻落的浪唇预留画布的真实高度。</summary>
-    private float CrestHeight => Mathf.Min(8.4f, HeightPerScale * (appearance.Target - 1f));
+    private float CrestHeight => Mathf.Min(2.43f, HeightPerScale * (appearance.Target - 1f));
 
     /// <summary>先画脚下湿面，再画随水头起伏的潮墙和实际清毒产生的分流。</summary>
     /// <param name="time">本阵位出水以来的世界时间。</param>
@@ -115,40 +116,30 @@ internal sealed class WashCircleGrandDrawing : IDisposable
     private void DrawCrest(Vector2 left, Vector2 right, float a, float b,
         float crest, float envelope, float settle, float time)
     {
-        Vector2 rootA = middle + left * Density, rootB = middle + right * Density;
-        Vector2 tailA = Vector2.Lerp(rootA, middle, .4f + .24f * settle);
-        Vector2 tailB = Vector2.Lerp(rootB, middle, .4f + .24f * settle);
+        // 世界里向北，画布里行号减小。通水检查用原来的地面偏移，投影只做一次。
         float current = time * 7.6f + flowAngle;
-        float heightA = crest * envelope * (.64f + .23f * Mathf.Sin(a * 3f - current) + .13f * Mathf.Cos(a * 7f + current));
-        float heightB = crest * envelope * (.64f + .23f * Mathf.Sin(b * 3f - current) + .13f * Mathf.Cos(b * 7f + current));
-        float roll = Mathf.Lerp(.43f, .57f, settle);
-        Vector2 rise = Vector2.up * Density;
-        Vector2 shoulderA = rootA + (rise - left.normalized * (Density * .12f)) * (heightA * .72f);
-        Vector2 shoulderB = rootB + (rise - right.normalized * (Density * .12f)) * (heightB * .72f);
-        Vector2 topA = rootA + (Vector2.up * .91f + left.normalized * roll) * (heightA * Density);
-        Vector2 topB = rootB + (Vector2.up * .91f + right.normalized * roll) * (heightB * Density);
-        float side = Mathf.Sin((a + b) * .5f);
-        float water = envelope * (.64f + .18f * side);
-        ground.Poly("#183e53", water, rootA, rootB, tailB, tailA);
+        float wave = .5f + .5f * Mathf.Sin(a * 8f - current * 1.6f);
+        float peak = crest * envelope * (.13f + .71f * wave + .16f * Mathf.Cos(b * 3f + current));
+        Vector2 rootA = Pixel(left), rootB = Pixel(right);
+        float foot = centre.y + (left.y + right.y) * .5f;
+        volume.Bind(WorldPlane.Upright(foot), 31);
+        Vector2 core = Vector2.Lerp(rootA, rootB, .5f);
+        Vector2 top = core + (Vector2.down - Screen(left.normalized) * .38f) * (peak * Density);
+        Vector2 nose = Vector2.Lerp(top, rootB, .36f) + (rootB - rootA) * .21f;
         ground.Bar(rootA, rootB, 1.4f + 1.7f * settle, "#92dcd3", envelope * .72f);
-
-        volume.Poly("#225567", envelope * .88f, rootA, rootB, shoulderB, shoulderA);
-        volume.Poly("#73bebc", envelope * (.62f - .16f * side),
-            Vector2.Lerp(rootA, shoulderA, .28f), Vector2.Lerp(rootB, shoulderB, .43f), shoulderB, shoulderA);
-        float tip = .5f + .5f * Mathf.Sin(a * 8f - current * 1.6f);
-        volume.Poly("#478e98", envelope * (.62f + .25f * tip), shoulderA, shoulderB, topB, topA);
-        if (tip > .31f)
+        ground.Bar(core, Vector2.Lerp(core, middle, .26f), 1.58f, "#183e53", envelope * .42f);
+        if (peak <= .08f) return;
+        Brushwork.Plume(volume, rootA, top, nose, 1.57f + 3.23f * wave, Pigment.Glass, envelope * .81f);
+        if (wave > .48f)
         {
-            volume.Poly("#94d1c8", envelope * tip, Vector2.Lerp(shoulderA, topA, .44f),
-                Vector2.Lerp(shoulderB, topB, .63f), topB, topA);
-            volume.Bar(topA, topB, .7f + 1.8f * envelope * tip, "#ddf5e2", envelope);
-        }
-        if (tip > .59f && settle > 0f)
-        {
-            Vector2 droplet = Vector2.Lerp(rootA, topA, Mathf.Sin(settle * Mathf.PI) * .92f);
-            volume.Disc(droplet, 1.3f + 1.2f * tip, 2f, "#e7f7ec", 1f - settle);
+            volume.Bar(nose, rootB, .92f, "#94d1c8", envelope);
+            var droplet = nose + Vector2.down * (wave * 5.41f) + (rootB - rootA) * .33f;
+            volume.Disc(droplet, .87f + wave, 1.3f, "#e7f7ec", envelope);
         }
     }
+
+    private static Vector2 Screen(Vector2 point) => new(point.x, -point.y);
+    private Vector2 Pixel(Vector2 offset) => middle + Screen(offset) * Density;
 
     /// <summary>分流从确认清毒的真实脚点向两边折开，再露出干地。</summary>
     /// <param name="foot">实际清除中毒发生的脚点。</param>
@@ -157,13 +148,16 @@ internal sealed class WashCircleGrandDrawing : IDisposable
     private void DrawSplit(Vector2 foot, Vector2 along, float age)
     {
         Vector2 normal = new(-along.y, along.x);
-        Vector2 point = middle + (foot - centre) * Density;
+        volume.Bind(WorldPlane.Upright(foot.y), 4);
+        Vector2 point = Pixel(foot - centre);
+        along = Screen(along);
+        normal = Screen(normal);
         float fan = (4f + 10f * age);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 turn = point + (normal * side * .55f + along * .26f) * fan;
             Vector2 tip = point + (normal * side * .77f + along * 1.02f) * fan;
-            if (!canFlow(centre + (tip - middle) / Density)) continue;
+            if (!canFlow(centre + Screen(tip - middle) / Density)) continue;
             volume.Bar(point - along * 3f, turn, 2.8f * (1f - age), "#e0fff3", 1f - age);
             volume.Bar(turn, tip, 1.8f * (1f - age), "#95d4ce", 1f - age);
         }

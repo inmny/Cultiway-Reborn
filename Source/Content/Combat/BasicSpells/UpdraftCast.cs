@@ -60,12 +60,19 @@ internal static class UpdraftCast
         if (!HasGround(tile) || request.WorldScope is { } scope &&
             (!scope.IsValid() || !scope.Allows(AbilityId, tile))) return false;
 
+        return TryLift(actor, Lift * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(source)) *
+            request.RuntimeData.ResolveEffectScale(), MaxFlight, out speed, out airTime);
+    }
+
+    /// <summary>已确认的地面接触共享质量、重力、升空时间和头顶净空限制。</summary>
+    internal static bool TryLift(Actor actor, float rise, float duration, out float speed, out float airTime)
+    {
+        speed = airTime = 0;
+        Vector2 point = actor.current_position;
         float massGravity = Mathf.Min(actor.stats["mass"] * SimGlobals.m.gravity, 20f);
         if (!(massGravity > 0f)) return false;
         float gravity = .3f * massGravity * massGravity;
-        float resistance = Mathf.Clamp01(actor.GetExtend().ForceResponseScale(source));
-        float lift = Mathf.Min(Lift * resistance * request.RuntimeData.ResolveEffectScale(),
-            gravity * MaxFlight * MaxFlight / 8f);
+        float lift = Mathf.Min(rise, gravity * duration * duration / 8f);
         if (!(lift >= MinLift)) return false;
 
         float ground = CombatTerrain.BodyTerrain?.Sample(point.x, point.y) ?? 0f;

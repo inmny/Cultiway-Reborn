@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
@@ -23,7 +24,7 @@ internal static class SandJawsV4
         Effects = [WorldSpellEffects.Damage(SandJawsCast.Damage, ElementComposition.Static.Earth)],
     };
 
-    private sealed class JawsShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class JawsShape : SpellShape, IInkBody, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) => Bind(cast, part);
 
@@ -47,35 +48,27 @@ internal static class SandJawsV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(Outside + Nose, .84f, .20f), frame.Size), frame.Forward, false);
 
+        // 投送的砂核未接地时只有一粒翻滚的砂石，落地后才出现独立运动的板齿。
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame.Seed, frame.ContactSize.x).Draw(frame, -1f);
-        }
-
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world || result.Kind != SpellEventKind.Expired) return;
-            JawsArt art = Art(world, frame.Seed, frame.ContactSize.x);
-            SpellFrame closed = frame;
-            float fade = frame.DetailScale > 1f ? GrandCrumble : Crumble;
-            world.KeepArt(frame.Seed, fade, age => art.Draw(closed, age));
+            if (brush is WorldSpellBrush world && frame.LandedAge<0)
+                world.RollingRock(frame,Mathf.Max(.12f,frame.Age*2),.26f*frame.ContactSize.x,Pigment.Rock);
         }
 
         private static JawsArt Art(WorldSpellBrush world, int index, float width) => world.UseArt(index,
-            root => new JawsArt(root, world.Cast, unchecked((int)world.Cast.Id - index), width));
+            _ => new JawsArt(world.Cast, unchecked((int)world.Cast.Id - index), width));
     }
 
-    private sealed class JawsArt(Transform root, WorldSpellCast cast, int seed, float width) : IDisposable
+    private sealed class JawsArt(WorldSpellCast cast, int seed, float width) : IInkRemains
     {
         internal bool Rooted;
         internal Vector2 Forward;
         private readonly Board[] boards = [new(FirstStroke, width), new(SecondStroke, width)];
         private Dictionary<long, Vector2> before = new(), after = new();
         private Vector2 slot;
-        private float time, visual;
+        private float time;
         private int arrived;
         private JawTouch touch;
-        private SandJawsDrawing drawing;
 
         internal bool Open(Vector2 point) => cast.DryFoot(point, true);
 
@@ -146,21 +139,30 @@ internal static class SandJawsV4
             return result;
         }
 
-        internal void Draw(in SpellFrame frame, float after)
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink) =>
+            Picture(brush,frame,pattern,ink,false);
+
+        public void Scatter(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink) =>
+            Picture(brush,frame,pattern,ink,true);
+
+        // 半边撞墙独自碎落。余势固定在最后一个真实位置，收住的砂板不会穿过墙继续合拢。
+        private void Picture(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink,bool scatter)
         {
-            float scale = frame.DetailScale;
-            if (!Rooted) Place(frame.Position);
-            if (drawing == null || Mathf.Abs(visual - scale) > .025f)
+            if (!Rooted) return;
+            float fade=frame.DetailScale>1f?GrandCrumble:Crumble;
+            for (int i=0;i<boards.Length;i++)
             {
-                drawing?.Dispose();
-                visual = scale;
-                drawing = new SandJawsDrawing(root, slot, boards, seed, new SpellAppearance(scale, 0f), Open);
+                var board=boards[i];
+                if (board.NeverFormed || board.Stopped>=0 && time>=board.Stopped+fade) continue;
+                var pose=new InkPose(board.Position,board.Inward,board.Along,time,0,
+                    board.Width,seed+i,new(Nose,board.Stopped),section:new(board.Release,fade),
+                    working:frame.DetailScale,contents:i,tension:frame.Tension,stroke:new(board.End-board.Release,0));
+                float reach=board.Width+3;
+                if (scatter) brush.After(pattern,pose,ink,fade,reach,brush.FeedbackAge);
+                else brush.Paint(pattern,pose,ink,reach);
             }
-            if (touch.Target != 0) drawing.Touch(touch.Board, touch.Point, touch.Time);
-            float clock = Rooted ? time + Mathf.Max(0f, after) : FirstStroke;
-            drawing.Draw(clock, slot, Rooted ? 0f : frame.Position.z);
         }
 
-        public void Dispose() => drawing?.Dispose();
+        public void Dispose() { }
     }
 }

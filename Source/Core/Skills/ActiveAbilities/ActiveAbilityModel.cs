@@ -241,6 +241,9 @@ public readonly struct ActiveAbilityTacticalProfile
     /// <summary>生命危急时是否可以跳过通用资源保留。</summary>
     public readonly bool IgnoreResourceReserveWhenCritical;
 
+    /// <summary>实到同伴可能接手的收益。主线程按这一拍的在场者估算，绝不参与命中和实扣。</summary>
+    internal readonly float Assistance;
+
     public ActiveAbilityTacticalProfile(
         float offensive,
         float defensive,
@@ -253,8 +256,10 @@ public readonly struct ActiveAbilityTacticalProfile
         float utility = 0f,
         float? normalizedResourceCost = null,
         float? availableResourceRatio = null,
-        bool ignoreResourceReserveWhenCritical = false)
+        bool ignoreResourceReserveWhenCritical = false,
+        float assistance = 0f)
     {
+        Assistance = Mathf.Max(0f, assistance);
         Offensive = Mathf.Max(0f, offensive);
         Defensive = Mathf.Max(0f, defensive);
         Support = Mathf.Max(0f, support);
@@ -273,6 +278,10 @@ public readonly struct ActiveAbilityTacticalProfile
         IgnoreResourceReserveWhenCritical = ignoreResourceReserveWhenCritical;
     }
 
+    internal ActiveAbilityTacticalProfile WithAssistance(float power) =>
+        new(Offensive, Defensive, Support, Control, Power, ResourceDemand, ExpectedTargets,
+            ImpactKind, Utility, NormalizedResourceCost, AvailableResourceRatio, IgnoreResourceReserveWhenCritical, power);
+
     public ActiveAbilityTacticalProfile WithResourceState(
         float normalizedResourceCost,
         float availableResourceRatio)
@@ -289,7 +298,8 @@ public readonly struct ActiveAbilityTacticalProfile
             Utility,
             normalizedResourceCost,
             availableResourceRatio,
-            IgnoreResourceReserveWhenCritical);
+            IgnoreResourceReserveWhenCritical,
+            Assistance);
     }
 
     /// <summary>

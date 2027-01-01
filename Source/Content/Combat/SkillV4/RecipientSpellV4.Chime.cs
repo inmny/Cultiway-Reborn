@@ -73,8 +73,10 @@ internal static partial class RecipientSpellV4
             art.Draw(frame, GatherTime + frame.Age, 1f, age, true);
     }
 
-    private sealed class ChimeArt(Transform root) : IDisposable
+    private sealed class ChimeArt(Transform root) : IDisposable, ISpellArtPath
     {
+        public void Place(in CastStep step) => Origin = step.Origin;
+
         private DawnChimeDrawing drawing;
         private bool large;
         internal Vector3 Origin;

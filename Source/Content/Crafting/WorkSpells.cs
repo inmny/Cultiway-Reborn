@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Friflo.Engine.ECS;
 using Cultiway.Content.Combat;
@@ -19,16 +20,16 @@ internal static class WorkSpells
 {
     internal static readonly Dictionary<DeviceWork, FieldOperation> All = new()
     {
-        [DeviceWork.Purify] = new("v4.cleanse_miasma", "Cultiway.SkillV4.Purify", Ink.Water, Recipient.Ground,
+        [DeviceWork.Purify] = new("v4.cleanse_miasma", "Cultiway.SkillV4.Purify", Ink.Water, Recipient.Ground, InkPatterns.Surround(InkPatterns.Ripples, ArtTiles.Drop, .33f, .51f),
             SpellEventKind.ResourceDrained, (_, p) => WorldWakanService.GetDirty(IntakeShape.Cell(p)) > 0,
             (_, _, p, n) => new SpellEvent(SpellEventKind.ResourceDrained, p, IntakeShape.Cell(p),
                 SpiritFlow.Cleanse(IntakeShape.Cell(p), n), subject: SpellSubject.Tile)),
-        [DeviceWork.Grow] = new("v4.nurture", "Cultiway.SkillV4.Nurture", Ink.Wood, Recipient.Plant,
+        [DeviceWork.Grow] = new("v4.nurture", "Cultiway.SkillV4.Nurture", Ink.Wood, Recipient.Plant, InkPatterns.Surround(InkPatterns.Leaves, ArtTiles.FleckLeaf, 1.51f, .72f),
             SpellEventKind.Grown, (plant, _) => PlantHarvest.Kind(plant) is { } kind &&
                 !kind.Structure.HasFlag(MaterialStructure.Absorbent) && PlantHarvest.Need(plant, kind) > 0,
             (_, plant, p, n) => new SpellEvent(SpellEventKind.Grown, p, plant.id,
                 PlantHarvest.Feed(plant, PlantHarvest.Kind(plant), n), subject: SpellSubject.Actor)),
-        [DeviceWork.Aid] = new("v4.first_aid", "Cultiway.SkillV4.FirstAid", Ink.Wood, Recipient.Friend,
+        [DeviceWork.Aid] = new("v4.first_aid", "Cultiway.SkillV4.FirstAid", Ink.Wood, Recipient.Friend, InkPatterns.Surround(InkPatterns.Bloom, ArtTiles.Flower, 1.14f, -.45f),
             SpellEventKind.Healed | SpellEventKind.StatusCleared,
             (unit, _) => unit.getHealthRatio() < 1 || CombatStatusEffects.ResolveHighestNegativePriority(unit) > 0,
             (_, unit, p, n) =>
@@ -40,7 +41,7 @@ internal static class WorkSpells
             }, 6),
         [DeviceWork.Mist] = Control("v4.bewilder", "Cultiway.SkillV4.Bewilder", Ink.Water, () => StatusEffects.Daze, false),
         [DeviceWork.Seal] = Control("v4.break_cast", "Cultiway.SkillV4.BreakCast", Ink.Metal, () => StatusEffects.Silence, true),
-        [DeviceWork.Heat] = new("v4.stoke", "Cultiway.SkillV4.Stoke", Ink.Fire, Recipient.Friend,
+        [DeviceWork.Heat] = new("v4.stoke", "Cultiway.SkillV4.Stoke", Ink.Fire, Recipient.Friend, InkPatterns.Surround(InkPatterns.Flare, ArtTiles.Fire, .71f, .66f),
             SpellEventKind.ResourceRestored, (unit, _) => !Batch(unit).IsNull,
             (_, unit, p, _) => new SpellEvent(SpellEventKind.ResourceRestored, p, unit.id, Assist(unit) ? 1 : 0,
                 subject: SpellSubject.Object))
@@ -48,7 +49,9 @@ internal static class WorkSpells
 
     private static FieldOperation Control(string id, string label, string material,
         Func<Core.Libraries.StatusEffectAsset> status, bool interrupt) =>
-        new(id, label, material, Recipient.Enemy, SpellEventKind.StatusApplied,
+        new(id, label, material, Recipient.Enemy,
+            interrupt ? InkPatterns.Surround(InkPatterns.Unravel, ArtTiles.Writ, .93f, -.95f)
+                : InkPatterns.Surround(InkPatterns.Steam, ArtTiles.OilBead, 1.64f, .56f), SpellEventKind.StatusApplied,
             (unit, _) => !CombatStatusEffects.HasStatus(unit, status()) && (!interrupt || WorldSpellCast.Preparing(unit) != null),
             (author, unit, p, seconds) =>
             {

@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -39,15 +40,10 @@ internal static class FlareLiftV4
         internal Func<WorldTile, bool> Allows;
     }
 
-    private sealed class FlareShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts, IWorldSpellLaunch
+    private sealed class FlareShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts, IInkBody, ISpellShadowArt
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             CanRaiseAt(cast.Caster, step.Aim, cast.Order) && cast.Allows(step.Aim);
-
-        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
-        {
-            Art(cast.Visuals, part.Step.Index, part.Step.Forward).PhysicalShape = part.Frame.Size.z;
-        }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.48f * frame.Size.x, .42f * frame.Size.y, .38f * frame.Size.z),
@@ -83,7 +79,6 @@ internal static class FlareLiftV4
                             new Vector3(root.x, root.y, Floor(terrain, root)), direction: forward)));
             }
             if (!settling || !ValidRoot(cast, root, terrain)) return SpellEventKind.None;
-            Art(cast.Visuals, part.Step.Index, forward).PhysicalShape = scale;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
             CombatTargeting.CaptureBodies(root, Mathf.Max(1.5f, .93f / scale + .57f), enemies, sweep.Excluded, sweep.Bodies);
             float startAge = Mathf.Max(part.Duration, part.Frame.Age);
@@ -126,87 +121,58 @@ internal static class FlareLiftV4
             return new AbilityCapsule(0, point, point, Mathf.Lerp(.045f, TipRadius, progress), null);
         }
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        public override void DrawPreparation(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,true);
+        public override void Draw(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,false);
+
+        private static void Paint(in SpellFrame frame,ISpellBrush brush,bool prep)
         {
-            if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed, frame.Forward).Prepare(frame, frame.Progress);
+            if(brush is not WorldSpellBrush world)return;
+            if(!prep&&world.Cast.Local==null&&!ValidRoot(world.Cast,frame.Position,Terrain))return;
+            var pose=Lift(world,frame,prep);
+            world.Paint(Brushwork.FireWhip,pose,Pigment.Flame,pose.Section.magnitude+pose.Scale*2);
         }
 
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
+        /// <summary>火舌贴地处细、回挑处粗。用实测弯道和尖端离地高度限制巨相，不再额外乘一遍火柱高度。</summary>
+        private static InkPose Lift(WorldSpellBrush world,in SpellFrame frame,bool prep,int end=0,Vector3? contact=null)
         {
-            if (brush is not WorldSpellBrush world) return;
-            FlareArt picture = Art(world, frame.Seed, frame.Forward);
-            if (frame.LandedAge < 0f) picture.Prepare(frame, 1f);
-            else if (ValidRoot(world.Cast, frame.Position, Terrain))
-                picture.Draw(frame, EndKind.Flying, default, 0f);
+            float u=prep?0:Mathf.Clamp01(frame.LandedAge/Rise);
+            float physical=Mathf.Max(.125f,frame.ContactSize.z);
+            var ground=frame.Position;
+            var line=world.Spine(frame.Seed);
+            line.Begin();
+            for(int j=0;j<=6;j++)
+            {
+                Vector3 at=FlareLiftCast.Path(ground,frame.Forward,frame.Side,u*j/6,physical);
+                at.z+=ground.z;
+                line.Push(at);
+            }
+            if(contact.HasValue)
+            {
+                Vector3 hit=contact.Value;
+                float cut=Mathf.Min(1,(hit.z-ground.z)/Mathf.Max(.001f,line[6].z-ground.z));
+                line.Begin();
+                for(int j=0;j<6;j++)
+                {
+                    var at=FlareLiftCast.Path(ground,frame.Forward,frame.Side,Mathf.Max(0,cut)*u*j/6,physical);
+                    at.z+=ground.z;
+                    line.Push(at);
+                }
+                line.Push(hit);
+            }
+            var start=InkPose.Project(ground);
+            return new(start,frame.Forward,frame.Side,frame.Age,prep?frame.Progress:u,
+                Mathf.Clamp(Mathf.Sqrt(frame.DetailScale),.81f,2.93f),world.Seed+frame.Seed,
+                new(u,physical),actionAge:prep?-1:frame.Age,ground:ground.y,working:prep?frame.Progress:1,
+                section:InkPose.Project(line[6])-start,path:line,contents:end,tension:frame.Tension);
         }
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        public override void DrawFeedback(in SpellFrame frame,in SpellEvent result,ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0) return;
-            FlareArt picture = Art(world, frame.Seed, frame.Forward);
-            EndKind reason = result.Kind == SpellEventKind.Actor ? EndKind.Hit :
-                result.Kind == SpellEventKind.Expired ? EndKind.Miss : EndKind.Block;
-            Vector3 point = result.Point;
-            point.z -= Floor(Terrain, point);
-            SpellFrame stopped = frame;
-            float duration = FlareArt.Size(frame.Size) > 1f ? FlareLiftGrandDrawing.RetreatTime : Fade;
-            world.KeepArt(frame.Seed, duration, age => picture.Draw(stopped, reason, point, age));
-        }
-
-        private static FlareArt Art(WorldSpellBrush world, int part, Vector2 forward)
-        {
-            int seed = unchecked((int)world.Cast.Id - part);
-            return world.UseArt(part, root => new FlareArt(root, forward, seed));
-        }
-    }
-
-    private sealed class FlareArt(Transform root, Vector2 forward, int seed) : IDisposable
-    {
-        internal float PhysicalShape = 1f;
-        private FlareLiftDrawing drawing;
-        private FlareLiftGrandDrawing grand;
-        private float shape, size;
-
-        internal static float Size(Vector3 dimensions) => Mathf.Max(WorldSpellEffects.GroundScale(dimensions), dimensions.z);
-
-        internal void Prepare(in SpellFrame frame, float progress)
-        {
-            Fit(frame);
-            float lift = Mathf.Max(0f, frame.Position.z - Floor(Terrain, frame.Position));
-            drawing.Place(frame.Position, lift);
-            drawing.Gather(progress);
-            grand?.Place(frame.Position, lift);
-            grand?.Gather(progress);
-        }
-
-        internal void Draw(in SpellFrame frame, EndKind ending, Vector3 impact, float after)
-        {
-            Fit(frame);
-            drawing.Place(frame.Position);
-            grand?.Place(frame.Position);
-            float age = Mathf.Max(0f, frame.LandedAge);
-            float reach = Mathf.Clamp01(age / Rise);
-            drawing.Draw(reach, age + after, ending, impact, after);
-            grand?.Draw(reach, age + after, after);
-        }
-
-        private void Fit(in SpellFrame frame)
-        {
-            float visual = Size(frame.Size);
-            if (drawing != null && Mathf.Abs(size - visual) <= .025f && Mathf.Abs(shape - PhysicalShape) <= .025f) return;
-            Dispose();
-            shape = PhysicalShape;
-            size = visual;
-            drawing = new FlareLiftDrawing(root, frame.Position, forward, Across(forward), shape, seed);
-            grand = size > 1f ? new FlareLiftGrandDrawing(root, frame.Position, forward, Across(forward), shape,
-                new SpellAppearance(size, 0f)) : null;
-        }
-
-        public void Dispose()
-        {
-            drawing?.Dispose();
-            grand?.Dispose();
+            if(brush is not WorldSpellBrush world||(result.Kind&(Stops|SpellEventKind.Expired))==0)return;
+            var pose=Lift(world,frame,false,result.Kind==SpellEventKind.Actor?1:-1,
+                (result.Kind&Stops)!=0?result.Point:null);
+            world.After(Brushwork.FireWhip,pose,Pigment.Flame,frame.DetailScale>1?.73f:Fade,
+                pose.Section.magnitude+2.64f*pose.Scale,world.FeedbackAge);
         }
     }
 }

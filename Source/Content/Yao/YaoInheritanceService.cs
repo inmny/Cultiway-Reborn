@@ -14,7 +14,7 @@ public static class YaoInheritanceService
     /// <summary>出生后结算一次固定遗传结果；由 PatchBabyMaker 的后置处理调用。</summary>
     public static void ResolveBirth(Actor child, Actor parent1, Actor parent2)
     {
-        if (child == null || parent1 == null || parent2 == null) return;
+        if (child == null || parent1 == null || parent2 == null || child.GetExtend().HasComponent<YaoGenome>()) return;
         if (!parent1.GetExtend().E.TryGetComponent(out YaoGenome genome1)) return;
         if (!parent2.GetExtend().E.TryGetComponent(out YaoGenome genome2)) return;
 
@@ -30,6 +30,10 @@ public static class YaoInheritanceService
 
         // 合并主血脉与隐性血脉，并重新归一纯度。
         YaoGenome childGenome = MergeGenomes(payload);
+        childGenome.ParentId1=parent1.id;
+        childGenome.ParentId2=parent2.id;
+        // 返祖会改写已经登记的家谱，先落一份，避免命中返祖时写入不存在的组件。
+        child.GetExtend().E.AddComponent(childGenome);
         bool latentIsAwakened = Fortune.Chance(child.GetExtend(), FortuneUse.Blood,
             ResolveAwakenedOffspringChance(parent1, parent2, childGenome));
 
@@ -42,18 +46,13 @@ public static class YaoInheritanceService
             {
                 // 物种缺少模板时退化为潜伏凡兽，只保留基因。
                 child.GetExtend().E.RemoveComponent<Yao>();
-                child.GetExtend().E.AddComponent(childGenome);
+
                 return;
             }
 
             YaoBloodlineService.ExpressAtBirth(child.GetExtend(), ref yao, ref childGenome);
             YaoAtavismResolver.Resolve(child.GetExtend(), YaoAtavismNode.Birth, ref childGenome);
-            child.GetExtend().E.AddComponent(childGenome);
-        }
-        else
-        {
-            // 潜伏凡兽：只保存基因，等待以后启灵。
-            child.GetExtend().E.AddComponent(childGenome);
+            child.GetExtend().E.GetComponent<YaoGenome>()=childGenome;
         }
 
         YaoWorldLog.BirthResolved(child.GetExtend(), childGenome.PrimaryBloodlineId, latentIsAwakened);
@@ -79,19 +78,21 @@ public static class YaoInheritanceService
     /// <summary>合并双亲基因组：每个位点最多继承两个等位，允许小概率空位变化。</summary>
     private static YaoGenome MergeGenomes(YaoBirthPayload payload)
     {
+        var front=payload.Parent1Genome;
+        var other=payload.Parent2Genome;
+        if(string.IsNullOrEmpty(front.PrimaryBloodlineId)) (front,other)=(other,front);
+        bool foreign=!string.IsNullOrEmpty(other.PrimaryBloodlineId) && other.PrimaryBloodlineId!=front.PrimaryBloodlineId;
+        var hidden=!string.IsNullOrEmpty(other.HiddenBloodlineId)&&other.HiddenBloodlineId!=front.PrimaryBloodlineId
+            ? other : front;
         var merged = new YaoGenome
         {
             Version = 1,
-            PrimaryBloodlineId = payload.Parent1Genome.PrimaryBloodlineId,
-            PrimaryPurity = payload.Parent1Genome.PrimaryPurity,
-            HiddenBloodlineId = payload.Parent2Genome.PrimaryBloodlineId != payload.Parent1Genome.PrimaryBloodlineId
-                ? payload.Parent2Genome.PrimaryBloodlineId
-                : payload.Parent2Genome.HiddenBloodlineId,
-            HiddenPurity = payload.Parent2Genome.HiddenPurity,
+            PrimaryBloodlineId = front.PrimaryBloodlineId,
+            PrimaryPurity = front.PrimaryPurity,
+            HiddenBloodlineId = foreign ? other.PrimaryBloodlineId : hidden.HiddenBloodlineId,
+            HiddenPurity = foreign ? other.PrimaryPurity : hidden.HiddenPurity,
             GenomeGeneration = Mathf.Max(payload.Parent1Genome.GenomeGeneration, payload.Parent2Genome.GenomeGeneration) + 1,
             Seed = payload.BirthSeed,
-            ParentId1 = payload.Parent1Genome.ParentId1,
-            ParentId2 = payload.Parent2Genome.ParentId1,
         };
         if (string.IsNullOrEmpty(merged.HiddenBloodlineId)) merged.HiddenPurity = 0f;
         merged.EnsureLoci();

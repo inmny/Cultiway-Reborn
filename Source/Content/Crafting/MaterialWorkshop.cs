@@ -32,13 +32,15 @@ internal readonly struct MaterialCut(string form, ItemShapeAsset shape, Material
 internal static partial class MaterialWorkshop
 {
     /// <summary>炼器、选药、制符和手工处理共用占用检查。筹备中的法术也保有原物。</summary>
-    internal static bool Available(Entity item) => ConstructedInventoryInputs.IsMaterial(item) &&
+    internal static bool Available(Entity item) => CanUse(item,null);
+    private static bool CanUse(Entity item,string ticket) => ConstructedInventoryInputs.Admitted(item,ticket) &&
         item.HasComponent<ItemLevel>() && item.HasComponent<ItemCreation>();
 
     /// <summary>按实际形态和用途列出下一步，成分的损耗向上取整。</summary>
-    internal static IEnumerable<MaterialCut> Options(Entity item)
+    internal static IEnumerable<MaterialCut> Options(Entity item) => Permitted(item,null);
+    internal static IEnumerable<MaterialCut> Permitted(Entity item,string ticket)
     {
-        if (!Available(item)) yield break;
+        if (!CanUse(item,ticket)) yield break;
         var facts = new MaterialFacts(item);
         var lot = facts.Lot;
         if (lot.Units < 4) yield break;
@@ -58,6 +60,8 @@ internal static partial class MaterialWorkshop
             yield return Step("Cut", shape, lot.Structure & ~(ThunderVein | CrystalLattice), 5, remainder: 27);
         if (lot.Form is "Whole" or "Cut" or "Scrap" && (lot.Structure & (Grain | Mineral)) != 0)
             yield return Step("Powder", ItemShapes.Stone, None, 10, .7f);
+        if (lot.Form == "Paper" && lot.Supports(Writable, 8))
+            yield return Step("Folded", ItemShapes.Silk, Writable, 4);
         if ((lot.Structure & Fibre) != 0 && lot.Form == "Whole")
         {
             yield return Step("Thread", ItemShapes.Silk, Thread | (lot.Structure & MoonSilk), 13, .8f);
@@ -149,12 +153,15 @@ internal static partial class MaterialWorkshop
 
     /// <summary>客供料时由工匠经手，原料和产物留在出料方。自制时两人合一。</summary>
     internal static bool ProcessFor(Actor actor, ActorExtend owner, Entity input, string form, out Entity output)
+        => ProcessOrder(actor,owner,input,form,out output,null);
+
+    internal static bool ProcessOrder(Actor actor,ActorExtend owner,Entity input,string form,out Entity output,string ticket)
     {
         output = default;
-        if (actor == null || actor.isRekt() || !actor.isAlive() || !Available(input)) return false;
+        if (actor == null || actor.isRekt() || !actor.isAlive() || !CanUse(input,ticket)) return false;
         owner ??= actor.GetExtend();
         if (!owner.GetItems().Contains(input)) return false;
-        var step = Options(input).FirstOrDefault(option => option.Form == form);
+        var step = Permitted(input,ticket).FirstOrDefault(option => option.Form == form);
         if (step.Shape == null || step.Main <= 0) return false;
         var facts = new MaterialFacts(input);
         var parent = facts.Lot;

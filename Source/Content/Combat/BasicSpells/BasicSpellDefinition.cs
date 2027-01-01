@@ -49,8 +49,14 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
     internal Func<Actor, BaseSimObject, bool> PrepareTarget;
     internal bool PrepareWithAim;
 
+    /// <summary>点选时按目标离当地地面的高度筛选。离手后仍沿本招的真实刃段找人。</summary>
+    internal float MinimumTargetLift;
+    internal bool Reaches(float lift) => MinimumTargetLift<=0 || lift>=MinimumTargetLift;
+
     /// <summary>专有的瞄准条件。只在它额外限制通用瞄准时，再检查通用距离和地块。</summary>
     internal Func<Actor, ActiveAbilityTarget, bool> AimRule;
+    /// <summary>目标和射程通过后核对出口，地形会变动，实际出手仍由配方重新确认。</summary>
+    internal Func<Actor, ActiveAbilityTarget, bool> Outlet;
     internal bool AlsoCheckDefaultAim;
 
     /// <summary>由施放在实际生效时支付灵力。</summary>
@@ -60,6 +66,7 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
     internal bool CanPrepareTarget(Actor caster, BaseSimObject target, Kingdom attackKingdom = null)
     {
         if (target == null) return true;
+        if (target is Actor actor && !Reaches(actor.position_height)) return false;
         if (PrepareTarget != null) return PrepareTarget(caster, target);
         if (PrepareWithAim)
             return AimRule(caster, new ActiveAbilityTarget(target, target.current_position, attackKingdom: attackKingdom));
@@ -75,21 +82,26 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
     internal Vector2 AimPoint(Actor caster, in ActiveAbilityTarget target) => TargetMode == ActiveAbilityTargetMode.Self
         ? caster.current_position : target.Object?.current_position ?? (Vector2)target.Position;
 
+    /// <summary>主图和洞天都从施力者的实际脚点量到目标。后招不借用搜索新目标时的半径。</summary>
+    internal bool WithinRange(Vector2 from,Vector2 point)=>(point-from).sqrMagnitude<=Range*Range;
+
     /// <summary>用同一个原术准入检查正式瞄准，词条可以提供带阵位方向的专用检查。</summary>
     internal bool CanAim(Actor caster, in ActiveAbilityTarget target, Func<bool> checkPlacement = null)
     {
         if (TargetMode == ActiveAbilityTargetMode.Object && target.Object?.isActor() != true) return false;
+        if (target.Object is Actor actor && !Reaches(actor.position_height)) return false;
         if (checkPlacement != null && !checkPlacement()) return false;
         if (checkPlacement == null && AimRule != null)
         {
             if (!AimRule(caster, target)) return false;
-            if (!AlsoCheckDefaultAim) return true;
+            if (!AlsoCheckDefaultAim) return Outlet?.Invoke(caster, target) != false;
         }
 
         Vector2 point = AimPoint(caster, target);
-        if (!((point - caster.current_position).sqrMagnitude <= Range * Range)) return false;
+        if (!WithinRange(caster.current_position,point)) return false;
         WorldTile tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        return tile != null && target.WorldScope?.Allows(PermissionId ?? Id, tile) != false;
+        return tile != null && target.WorldScope?.Allows(PermissionId ?? Id, tile) != false &&
+               Outlet?.Invoke(caster, target) != false;
     }
 
     /// <summary>只有达到高境界才把这一招加入主动进攻的轮换。</summary>

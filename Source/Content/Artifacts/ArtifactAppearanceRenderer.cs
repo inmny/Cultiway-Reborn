@@ -75,6 +75,10 @@ public static class ArtifactAppearanceRenderer
         return GetRendered(item, kind)?.Sprites.Main;
     }
 
+    /// <summary>在御器起手时取实际那件法宝的活动面和轴向。</summary>
+    internal static InkToken TokenOf(Entity item) => item.IsNull?default:
+        GetRendered(item,ArtifactAppearanceRenderKind.WorldActive)?.Token??default;
+
     /// <summary>取得法器施展能力时使用的扁平世界贴图。</summary>
     public static Sprite GetActiveWorldSprite(Entity item)
     {
@@ -197,6 +201,20 @@ public static class ArtifactAppearanceRenderer
             catalog,
             kind);
         rendered = new RenderedAppearance(CreateSprites(frame, renderKey, kind), frame.Projection);
+        if(kind==ArtifactAppearanceRenderKind.WorldActive)
+        {
+            // 只取世界动作面。与实体同一份栅格化结果，不读回显卡或重复烘焙。
+            var pixels=new global::PixelFx.Rgba32[frame.Body.Length];
+            for(int j=0;j<pixels.Length;j++)
+            {
+                var c=frame.Body[j];
+                pixels[j]=new(c.r,c.g,c.b,c.a);
+            }
+            var size=mesh.Max-mesh.Min;
+            var longAxis=size.x>size.y && size.x>size.z?Vector3.right:size.y>size.z?Vector3.up:Vector3.forward;
+            var dir=frame.Projection.Rotate(longAxis);
+            rendered.Token=new InkToken(new global::PixelFx.PixelImage(frame.Size,frame.Size,pixels),Mathf.Atan2(dir.y,dir.x));
+        }
         RenderCache.Add(renderKey, rendered);
         return rendered;
     }
@@ -617,6 +635,7 @@ public static class ArtifactAppearanceRenderer
 
     private sealed class RenderedAppearance
     {
+        internal InkToken Token;
         internal readonly ArtifactWorldSpriteSet Sprites;
         internal readonly ArtifactAppearanceProjection Projection;
 

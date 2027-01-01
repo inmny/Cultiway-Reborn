@@ -24,39 +24,4 @@ internal static partial class ArtTiles
         "...bWkWkWb...",
         "....bAbAb....");
 
-    /// <summary>墨笔写王，虎眼留金。</summary>
-    internal static readonly PixelImage InkFace = Cut(
-        ".BBB...BBBBB...BBB.",
-        "BWsB.BBSWkWSBB.BsWB",
-        "BkBBBSSBBBBBSSBBBkB",
-        ".BkSkWSSWkWSSWkSkB.",
-        "..BSkSWBBBBBWSkSB..",
-        ".BkkBSWWWkWWWSBkkB.",
-        ".BSWBBBSSWSSBBBWSB.",
-        ".BBWSYBkSWSkBYSWBB.",
-        "BkSBWWWSBBBSWWWBSkB",
-        ".BWWkWWWBrBWWWkWWB.",
-        "..BBWWBkWkWkBWWBB..",
-        "....BBWWWBWWWBB....",
-        "......BBBBBBB......");
-
-    /// <summary>蛟首。青鬃分件绘制，金角和张口共用同一个支点。</summary>
-    internal static readonly PixelImage Wyrm = Cut(
-        "....Y.....Y..............",
-        "..Y.OY....OY....Y........",
-        "...OOOY....OYYYY.........",
-        ".....OOY..bAbO...........",
-        "..A.bbgOYAaAAAb..........",
-        "...AaaAbAAWWWaaAb........",
-        "..bAAAaAgbbYYBbgAb.......",
-        ".AAAbbgAYYYBYBAbAAbbbAb..",
-        "...bgaAabBBBBbbAAaaWWAAb.",
-        "..bggbAaaaAAgAAAbbbBgbAAb",
-        ".bAmggbbbbbbbbbWWWWWWWWb.",
-        "bAAgbbbrBrrrrrrBWBBBWBB..",
-        "..gbAbBBrrRrrrrBB...B....",
-        "..bAbbAbBRRRRrrrrrrBB....",
-        "...bbAAAbbBWWWWWBBBB.....",
-        "....AbAbAAAbbbbbbb.......",
-        "......b..AAb.............");
 }

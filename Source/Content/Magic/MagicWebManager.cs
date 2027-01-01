@@ -151,6 +151,8 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
             }
             catch (System.IO.InvalidDataException error) { report.Skip("魔网", record.Skill, error.Message); }
         }
+        // 旧档的默认集可能早于新学派。按基础配方补缺，保留上传人、学院权限和访问历史。
+        _defaultsSeeded = false;
         Changed?.Invoke();
     }
 
@@ -390,6 +392,17 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         return true;
     }
 
+    private readonly Dictionary<string,Entity> textbooks=new(StringComparer.Ordinal);
+    /// <summary>只交出同一世界、本人能读的公版教材。借阅时再走正式研习检查。</summary>
+    internal bool Textbook(ActorExtend reader,string key,out MagicStudyState page)
+    {
+        page=default;
+        if(!textbooks.TryGetValue(key,out var entity)||entity.IsNull||reader==null||!reader.HasCultisys<Magic>())return false;
+        page.Candidate=entity;
+        return MagicWebStudyPlanner.TryResolve(reader,page,out var profile,out _,out _) &&
+            profile.Ring<=Cultisyses.GetMaxSpellRing(reader.GetCultisys<Magic>().CurrLevel);
+    }
+
     private void SeedDefaults()
     {
         if (SkillCastResources.Mana == null) return;
@@ -397,6 +410,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         var added = 0;
         foreach (string id in LearnedSpellV4Abilities.MagicRecipes())
         {
+            if (textbooks.ContainsKey(id)) continue;
             Entity container = LearnedSpellV4Abilities.CreateMagicRecipe(id);
             if (Register(container, true).Status == MagicWebPublishStatus.Added) added++;
             else SkillBlueprintCompiler.Recycle(container);
@@ -432,6 +446,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
         {
             if (TryGetEntry(duplicate, out var duplicateEntry))
             {
+                if(isDefault)textbooks[skill.SkillEntityAssetID]=duplicate;
                 duplicateEntry.IsDefault |= isDefault;
                 duplicateEntry.LastAccessWorldTime = GetWorldTime();
             }
@@ -478,6 +493,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
                 entry.Generation = school.Generation;
             }
         }
+        if(isDefault)textbooks[skill.SkillEntityAssetID]=container;
         _entriesByEntityId[container.Id] = entry;
         _containersBySignature[signature] = container;
         _containersByRing[profile.Ring].Add(container);
@@ -543,6 +559,7 @@ public sealed partial class MagicWebManager : ICanInit, ICanReload
             RemoveEntry(entry);
         }
 
+        textbooks.Clear();
         _entriesByEntityId.Clear();
         _containersBySignature.Clear();
         _containersBySemantic.Clear();

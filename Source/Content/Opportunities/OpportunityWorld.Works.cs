@@ -49,7 +49,7 @@ internal sealed partial class OpportunityWorld
     /// <summary>本档已用的最大真迹编号。</summary>
     public long WorkNumber;
     private const int WorkLimit = 128, Piece = 10;
-    private const float Price = 8;
+    internal const float StrokePrice = 8;
 
     internal readonly partial struct OmenSpace
     {
@@ -79,8 +79,12 @@ internal sealed partial class OpportunityWorld
             Standing(work.Site, work.Building, work.Asset);
 
         /// <summary>只找两岸之间连续的一至三格浅水。桥面走已有可通行地形。</summary>
-        internal int[] Stroke(int site)
+        internal int[] Stroke(int site) => Stroke(site, out _);
+
+        /// <summary>岸口是桥前的第一块干地，可能在画作任一侧。只有实际选中的水段才交付落脚点。</summary>
+        internal int[] Stroke(int site, out int approach)
         {
+            approach = site;
             int sx = site % Width, sy = site / Width;
             foreach (var (dx, dy) in directions)
                 for (int side = -1; side <= 1; side += 2)
@@ -94,6 +98,7 @@ internal sealed partial class OpportunityWorld
                         if (state == WaterCell) continue;
                         if (j > 1 && state == BankCell)
                         {
+                            approach = At(x, y);
                             int[] tiles = new int[j - 1];
                             for (int n = 1; n < j; n++) tiles[n - 1] = At(x + dx * n, y + dy * n);
                             return tiles;
@@ -147,13 +152,18 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>优先接本人原笔。未得授权、身份不合、材料已转手或地形被占时，不支付也不写入。</summary>
-    internal bool Inscribe(ActorExtend owner, bool commit, bool automatic = false)
+    internal bool Inscribe(ActorExtend owner, bool commit, bool automatic = false) =>
+        WriteWork(owner,commit,automatic);
+
+    /// <summary>对已有原件续笔和落桥各有前提，验过再交原来的工序处理。</summary>
+    internal bool WriteWork(ActorExtend owner,bool commit,bool automatic=false,bool bridge=false,bool funded=false,
+        Action<Vector2,Vector2?> placed=null)
     {
         if (owner?.Base == null || !owner.HasCultisys<Xian>() || !Station(owner.Base, out var land, out int tile) ||
             owner.GetMainCultibook()==null || CultivateMethods.Active(owner) is not { Course: BrushCourse course } method ||
             BrushCourse.Read(owner) is not { Ready: > 0 } note || note.Method != method.id) return false;
         int level = owner.GetCultisys<Xian>().CurrLevel;
-        if (level < 2 || owner.GetCultisys<Xian>().wakan < Price) return false;
+        if (level < 2 || !funded && owner.GetCultisys<Xian>().wakan < StrokePrice) return false;
         long author = owner.Base.id;
         var work = Closest(land, tile, w => w.Holder == author && w.Method == method.id);
         bool create = work == null;
@@ -183,11 +193,14 @@ internal sealed partial class OpportunityWorld
         }
         else if (work.Live && level <= work.Realm && (automatic || work.Supply > 16) &&
                  (!work.Has(BrushPower.Passage) || work.Path.Length != 0 || land.Stroke(work.Site).Length == 0)) return false;
+        if (bridge && (!work.Has(BrushPower.Passage) || work.Path.Length>0 || land.Stroke(work.Site).Length==0))
+            return false;
         Entity stock = Medium(owner, course);
         if (stock.IsNull) return false;
         if (!commit) return true;
-        using var payment = WakanResourceService.BeginAbility(owner, Price);
-        if (payment == null) return false;
+        // 法术已将落笔费用纳入同一笔实付，失败由外层撤销。日常落笔仍在此处支付。
+        using var payment = funded ? null : WakanResourceService.BeginAbility(owner, StrokePrice);
+        if (!funded && payment == null) return false;
         if (create)
         {
             work.Building = land.Raise(work.Site, work.Asset);
@@ -197,7 +210,7 @@ internal sealed partial class OpportunityWorld
         }
         work.Batch = stock.GetComponent<MaterialLot>().Batch;
         MaterialWorkshop.Deduct(stock, Piece);
-        payment.Commit();
+        payment?.Commit();
         note.Used++;
         note.LastWork = work.Id;
         work.Scribe = author;
@@ -205,7 +218,7 @@ internal sealed partial class OpportunityWorld
         work.Realm = Math.Max(work.Realm, level);
         if (work.Stage == 0) work.Updated = WorldCalendar.DayAt(land.Time);
         work.Stage = Math.Min(3, work.Stage + 1);
-        work.Supply = Math.Min(32, work.Supply + Price);
+        work.Supply = Math.Min(32, work.Supply + StrokePrice);
         work.DrySince = -1;
         if (work.Live && SchoolPractice.Read(owner) is { Lost: true } record)
         {
@@ -213,14 +226,33 @@ internal sealed partial class OpportunityWorld
             ActorChronicle.Add(owner.Base, "RestoreGround", work.Signature);
         }
         if (work.Chamber == 0) work.Sketch = note.Sketch;
+        int start = work.Site;
         if (work.Live && work.Has(BrushPower.Passage) && work.Path.Length == 0)
         {
-            work.Path = land.Stroke(work.Site);
+            work.Path = land.Stroke(work.Site, out start);
             foreach (int cell in work.Path) land.Write(cell, WorldboxGame.TileTypes.CrossingBase, TopTileTypes.SpiritCauseway);
         }
         land.Publish();
-        ResultArt.Show(work.Live ? PracticeArt.SealWork : PracticeArt.Dip, owner.Base, start: (land.Id, land.Center(work.Site), 0));
+        // 先记下本次实际落笔的原件和通路，消散和换界后不再追查物主的位置。
+        placed?.Invoke(land.Center(start),work.Path.Length>0 ? land.Center(work.Path[work.Path.Length-1]) : null);
+        if(placed==null)ResultArt.Show(work.Live ? PracticeArt.SealWork : PracticeArt.Dip, owner.Base, start: (land.Id, land.Center(work.Site), 0));
         ActorChronicle.Add(owner.Base, create ? "StartWork" : "ContinueWork", work.Signature, rank: work.Stage);
+        return true;
+    }
+
+    /// <summary>持印人可以洗掉自己的一笔。最后一笔撤去由原件原有的收束过程负责。</summary>
+    internal bool EraseStroke(ActorExtend owner,bool commit,Action<Vector2,Vector2?> placed=null)
+    {
+        if (!Station(owner.Base,out var land,out int tile) || BrushCourse.Read(owner) is not { } study) return false;
+        var copy=Closest(land,tile,w=>w.Method==study.Method && w.Holder==owner.Base.id && !w.Offered &&
+            w.Stage>0 && !w.Fading && w.Has(BrushPower.Shelter));
+        if (copy==null) return false;
+        if (!commit) return true;
+        copy.Supply=Math.Max(0,copy.Supply-StrokePrice);
+        copy.Stage--;
+        copy.Scribe=owner.Base.id;
+        if(copy.Stage==0) copy.Fading=true;
+        placed?.Invoke(land.Center(copy.Site),null);
         return true;
     }
 
@@ -301,10 +333,18 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>两格内拜访已展开的原件，入口再查访客身份和可用落点。</summary>
-    internal bool EnterWork(ActorExtend owner, bool commit)
+    internal bool EnterWork(ActorExtend owner,bool commit) => EnterAt(owner,commit,null);
+
+    /// <summary>进画成功后才报告足迹从何处消失。画内的坐标不投到画外。</summary>
+    internal bool EnterAt(ActorExtend owner,bool commit,Action<Vector2,Vector2?> placed)
     {
         if (!Station(owner.Base, out var land, out int tile) || land.Id != 0) return false;
         var work = Closest(land, tile, w => w.Live && w.Chamber > 0, 2);
-        return work != null && (!commit || ModClass.I.SubWorldManager.TryEnter(work.Chamber, owner.Base));
+        if(work==null)return false;
+        if(!commit)return true;
+        var entry=land.Center(work.Site);
+        if(!ModClass.I.SubWorldManager.TryEnter(work.Chamber,owner.Base))return false;
+        placed?.Invoke(entry,null);
+        return true;
     }
 }

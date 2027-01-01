@@ -53,9 +53,9 @@ internal static class Arts
 
         yield return Entry("play_stone", "ClosingNet", Ink.Earth, "earth", 6, 2,
             ArtRoot.Course(PracticeLine.Stones, () => CultivateMethods.Endgame),
-            PlacedArt.Course(SpellGesture.Seal, ArtInk.Stones, Pigment.Bronze, 2, .32f, .49f, 4, .56f, 4,
+            PlacedArt.Link(PlacedArt.Course(SpellGesture.Seal, ArtInk.Stones, Pigment.Bronze, 2, .32f, .49f, 4, .56f, 4,
                 WorldSpellEffects.Damage(5, Power.Earth, repeat:SpellRepeat.EveryEvent),
-                ArtFlight.Bind(() => StatusEffects.Slow)), control:true, crowds:true);
+                ArtFlight.Bind(() => StatusEffects.Slow)), 18), control:true, crowds:true);
 
         yield return Entry("brush_tiger", "InkTiger", Ink.Wood, "wood", 8, 1.22f,
             ArtRoot.Course(PracticeLine.Landscape, () => CultivateMethods.PaintedHills, ArtRoot.Ink),
@@ -71,7 +71,7 @@ internal static class Arts
 
         yield return Entry("dragon_cry", "DragonVoice", Ink.Water, "water", 7, 2.12f,
             new(PracticeLine.None, (a, _) => ArtRoot.Dragon(a) && a.GetCultisys<Yao>().BodyStability >= 25 ? 1 : 0,
-                ArtRoot.Dragon, true),
+                ArtRoot.Dragon, ArtSource.Yao),
             ArtFlight.Launch(SpellGesture.Thunder, ArtInk.Roar, Pigment.Jade, .66f, .73f, .91f, 1, 0,
                 SpellTrajectories.LevelToAim(.91f), 3.2f, false, false, WorldSpellEffects.Damage(20, Power.Water),
                 ArtFlight.Move(2.25f)), distance:-1);
@@ -97,7 +97,7 @@ internal static class Arts
     }
 
     /// <summary>同一登记供领悟、人物技能、创法和实际选招使用。</summary>
-    private static (BasicSpellDefinition, string, SpellRecipe) Entry(string key, string label, string material,
+    internal static (BasicSpellDefinition, string, SpellRecipe) Entry(string key, string label, string material,
         string icon, float cost, float radius, ArtRoot root, SpellRecipe recipe, bool control = false,
         bool crowds = false, int distance = 0)
     {

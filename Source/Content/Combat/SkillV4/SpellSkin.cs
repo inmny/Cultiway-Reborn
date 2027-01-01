@@ -71,43 +71,69 @@ internal abstract class InkScreen(InkPattern pattern, Pigment color, float tail)
     : SpellShape, ISpellShadowArt, IInkBody
 {
     /// <summary>地面中点、半宽、全高和半厚均取这次屏障的真实形体。</summary>
-    private InkPose Surface(in SpellFrame frame, float rise, int seed)
+    private InkPose Surface(in SpellFrame frame, float rise, int seed,FieldPulse impact=null)
     {
         var volume = Measure(frame);
         Vector2 bottom = InkPose.Project(volume.Centre - Vector3.forward * volume.Half.z);
         return new(bottom, frame.Side * volume.Half.x,
             Vector2.up * (2 * WorldSpellBrush.HeightProjection * volume.Half.z * rise),
-            frame.Age, 0, volume.Half.y, seed + frame.Seed);
+            frame.Age, 0, volume.Half.y, seed + frame.Seed, ground:volume.Centre.y,
+            working:impact?.Fired==true ? Mathf.Clamp01(1-(frame.Age-impact.Age)*3.8f):0,
+            section:impact?.Fired==true?(Vector2)impact.Contact-bottom:default,tension:frame.Tension);
     }
 
-    /// <summary>准备只读地面，沿挡线逐步从两侧凝实。</summary>
-    public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+    /// <summary>同一挡面从抬起、扛住第一击到破散，始终沿用装卷时登记的表面。</summary>
+    internal void Dress(SpellRecipe recipe, InkPattern draw, Pigment dye)
     {
-        if (brush is WorldSpellBrush world && frame.Progress > 0)
-            world.Paint(pattern, Surface(frame, frame.Progress * frame.Progress, world.Seed), color);
+        InkPattern surface = InkPatterns.Standing(draw);
+        recipe.Illustration = (frame, brush, preparing) =>
+        {
+            Paint(frame, brush, preparing, surface, dye);
+            return true;
+        };
+        recipe.Withdrawal = (frame, brush) =>
+        {
+            if (brush is WorldSpellBrush world) Withdraw(world, frame, surface, dye);
+        };
     }
 
-    /// <summary>画面只追随真实屏障。朝向接近侧视时保留表面厚度。</summary>
-    public override void Draw(in SpellFrame frame, ISpellBrush brush)
+    /// <summary>画帛、冰、水和风等挡面共享落脚线、实际高度与撞击位置。</summary>
+    internal void Paint(in SpellFrame frame,ISpellBrush brush,bool preparing,InkPattern draw,Pigment dye)
     {
         if (brush is not WorldSpellBrush world) return;
-        var pose = Surface(frame, 1, world.Seed);
-        if (world.Paint(pattern, pose, color, pose.Scale + .45f) && Config.shadows_active)
-            world.Shade.Shadow(frame.Position, pose.X.magnitude, pose.Scale, .52f, frame.Side);
+        if (preparing)
+        {
+            if (frame.Progress>0)
+                world.Paint(draw, Surface(frame, Brushwork.Wind(frame.Progress,frame.Tension) * frame.Progress, world.Seed), dye);
+            return;
+        }
+        var pose=Surface(frame,1,world.Seed,world.Cast.ReadPulse(frame.Seed));
+        if (world.Paint(draw,pose,dye,pose.Scale+.45f) && Config.shadows_active)
+            world.Shade.Shadow(frame.Position,pose.X.magnitude,pose.Scale,.52f,frame.Side);
     }
+
+    /// <inheritdoc />
+    public override void DrawPreparation(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,true,pattern,color);
+    /// <inheritdoc />
+    public override void Draw(in SpellFrame frame,ISpellBrush brush)=>Paint(frame,brush,false,pattern,color);
 
     /// <summary>只在真实挡点产生压力波，击破和自然消退均由阵位结束触发。</summary>
     public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
     {
         if (result.Kind != SpellEventKind.Intercepted || brush is not WorldSpellBrush world) return;
         var pose = new InkPose(InkPose.Project(result.Point), result.DirectionOr(frame.Forward), frame.Side,
-            0, 0, Mathf.Min(3, frame.DetailScale), frame.Seed + world.Seed);
+            0, 0, Mathf.Min(3, frame.DetailScale), frame.Seed + world.Seed, ground:result.Point.y);
         world.After(InkPatterns.Pulse, pose, color, .23f);
     }
 
     /// <summary>只存最后一次确认的投影，不保留原始屏障和人物。</summary>
-    internal void Withdraw(WorldSpellBrush world, in SpellFrame frame) =>
-        world.After(pattern, Surface(frame, 1, world.Seed), color, tail);
+    internal void Withdraw(WorldSpellBrush world, in SpellFrame frame) => Withdraw(world, frame, pattern, color);
+
+    private void Withdraw(WorldSpellBrush world, in SpellFrame frame, InkPattern draw, Pigment dye)
+    {
+        var pose = Surface(frame, 1, world.Seed, world.Cast.ReadPulse(frame.Seed));
+        world.After(draw, pose, dye, tail, pose.Scale + .45f);
+    }
 }
 
 /// <summary>沿轴飞行的法体共同处理起手、影子和真实接触。分裂后每片独立读自己的当前体积。</summary>

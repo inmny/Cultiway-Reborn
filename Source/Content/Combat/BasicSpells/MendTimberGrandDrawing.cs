@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 
@@ -45,6 +46,8 @@ internal sealed class MendTimberGrandDrawing : IDisposable
         {
             ground.Place(foundation, false);
             timber.Place(foundation, false);
+            // 梁架围绕真实屋基搭建，翻面仍保留原屋的位置。
+            size = Mathf.Clamp(Mathf.Sqrt(size), 1, 2.37f);
             Vector2 offset = contact - foundation;
             Vector2 socket = Centre + new Vector2(offset.x, -offset.y) * Density;
             float age = time - resolvedAt;
@@ -76,7 +79,8 @@ internal sealed class MendTimberGrandDrawing : IDisposable
                 float seat = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, 1f, beat));
                 float height = Mathf.Lerp(14f, 7.4f, index * .5f) * size * rise *
                     (1f - seat * .22f) * (1f - retract);
-                Vector2 ridge = Vector2.Lerp(foot, socket, seat * .72f) + Vector2.up * height;
+                Vector2 ridge = Vector2.Lerp(foot, socket, seat * .72f) + Vector2.down * height;
+                timber.Bind(WorldPlane.Upright(foundation.y - (foot.y - Centre.y) / Density), 35);
                 Vector2 left = foot - brace;
                 Vector2 right = foot + brace;
                 Beam(timber, left, ridge, 1.2f + size * .43f, opacity);

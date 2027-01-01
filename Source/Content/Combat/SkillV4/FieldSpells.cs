@@ -101,11 +101,27 @@ internal sealed partial class WorldSpellCast
 /// <summary>只记录已经结算的支路、当前供力和最后一次接触。</summary>
 internal sealed class FieldPulse
 {
+    /// <summary>本段方向、受击去重与实际连通的格子，随施放回收。</summary>
+    internal Vector2? Facing;
+    internal HashSet<long> Struck;
+    internal int Turn;
+    internal Floodplain Flow;
     internal Vector2[] Points;
     internal int Mask, Count;
+    /// <summary>本次结算已扣挡力、尚在等待断边通知的位置。</summary>
+    internal int Reserved;
+    /// <summary>成阵时所凭的原件、装配代次和可用挂点。最后命中位置只供本次受击结算。</summary>
+    internal string Original;
+    internal int Revision, Mounts, Tools, Recent=-1;
     internal float Age, Delivered, Loss;
     internal Vector3 Contact;
     internal SpellConfluence Focus;
+    /// <summary>一次召唤借取的形貌和可移动阵眼的持有人。均只属于当前场中的这次施放。</summary>
+    internal ActorAsset Likeness;
+    internal long Carrier;
+    /// <summary>本拍丝线扣住的人或援手实际交付的受术者。只保留本场编号，当前脚点按需在游戏线程读取。</summary>
+    internal long Tether;
+    internal Friflo.Engine.ECS.Entity Device;
     internal Vector2 Start, End;
     internal bool Fired;
 }

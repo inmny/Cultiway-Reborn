@@ -66,7 +66,8 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
             PresentAuthor is not { } owner) return CasterPower;
         return Ways.Power(owner.GetExtend(), Ways.Source(id));
     }
-    private bool deflected;
+    /// <summary>只有实际反回法体的施放才建表。以新阵位为键，同一施放的其他成员不继承反照标记。</summary>
+    private Dictionary<int, SpellFlightArchive.Borrowed> returns;
     private Dictionary<SpellInstance, float> readyGuards;
 
     private void PrepareLocalGuard(SpellInstance part)
@@ -101,10 +102,10 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
     {
         if (!local.Owns(actor) || !actor.Alive || recipe == null || !SpellPort.InScene(recipe) || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
-        var cast = new WorldSpellCast(id, null, default, 0, power)
+        var cast = new WorldSpellCast(id, null, default, 0, power, localCaster: actor)
         {
             Id = local.NextCast(), Local = local, prepaidItem = prepaid, support = extra,
-            LocalCaster = actor, originalAim = aim, Fields = fields, Models = models ?? new(), readyGuards = new()
+            originalAim = aim, Fields = fields, Models = models ?? new(), readyGuards = new()
         };
         cast.BindPower(actor.Person, resource);
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, local.Grid.Width, local.Grid.Height)) { Cast = cast });
@@ -135,9 +136,9 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
         opponent ??= scene.Fighters[1];
         var direction = ((Vector2)(opponent.Foot - source.Foot)).normalized;
         var aim = new CastAim(source.Foot, opponent.Foot, direction, opponent.Id);
-        var cast = new WorldSpellCast("external", null, default, 0, null)
+        var cast = new WorldSpellCast("external", null, default, 0, null, localCaster: source)
         {
-            Id = scene.NextCast(), Local = scene, LocalCaster = source, Fields = scene.Casts.Fields,
+            Id = scene.NextCast(), Local = scene, Fields = scene.Casts.Fields,
             originalAim = aim, Models = models, readyGuards = new(), detached = true
         };
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height)) { Cast = cast });
@@ -218,18 +219,49 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
                 return;
             }
             other.Intercept(barrier, point, force, -direction);
-            if (direct || incoming == null || incoming.deflected || !barrier.Recipe.Reflects || amount <= 0) return;
-            var reply = part.Recipe.Copy();
-            reply.Source = null;
-            reply.Origin = SpellOrigins.AtSource;
-            reply.Windup = 0;
-            reply.Trajectory = SpellTrajectories.ToAim(.38f);
-            reply.Duration = .38f;
-            if (!other.Schedule(reply, new CastAim(point, source.Foot, -direction, source.Id))) return;
-            opponent.deflected = true;
+            if (direct || incoming == null || part == null || amount <= 0 || !barrier.Recipe.Reflects ||
+                incoming.returns?.ContainsKey(part.Step.Index) == true ||
+                !opponent.SendBack(incoming, part, new CastAim(point, source.Foot, -direction, source.Id))) return;
             other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, source.Id, amount, -direction));
         });
         return true;
+    }
+
+    /// <summary>本界只反回真正撞到的那一份。不代来人再次支付依托、布阵或连发。</summary>
+    private bool SendBack(WorldSpellCast incoming, SpellInstance part, in CastAim aim)
+    {
+        var recipe = part.Recipe;
+        if (recipe.SingleActivation || recipe.EffectCost > 0f || RequiresBody(part)) return false;
+        var copy = Rebound(recipe);
+        if (!runner.SendMember(copy, aim, part.Step.EffectShare, out int index)) return false;
+
+        var root = SpellV4Catalog.RecipeFor(incoming.ability);
+        int[] trail = null;
+        bool known = root != null && SpellRunner.TryStageTrail(root, part, out trail);
+        var provenance = new SpellFlightArchive.Borrowed
+        {
+            Ability = known ? incoming.ability : null,
+            Slot = part.Step.FormationIndex, Trail = trail,
+            Size = copy.Size, Potency = copy.Potency, Stability = copy.Stability
+        };
+        (returns ??= new()).Add(index, provenance);
+        return true;
+    }
+
+    /// <summary>现场与恢复共用回程。轨迹取本次触点与来敌脚点，规模已在来招起手时分好。</summary>
+    private static SpellRecipe Rebound(SpellRecipe recipe)
+    {
+        var reply = SpellRunner.SingleMember(recipe);
+        reply.Count = 1;
+        reply.Swarm = null;
+        reply.Gathering = null;
+        reply.FlightRoute = SpellFlightRoute.Native;
+        reply.GuardsOpening = false;
+        reply.Origin = SpellOrigins.AtSource;
+        reply.Duration = .38f;
+        reply.Trajectory = SpellTrajectories.ToAim(reply.Duration);
+        reply.Allocated = true;
+        return reply;
     }
 
     private readonly struct TargetRule(SpellRecipe recipe)
@@ -266,7 +298,6 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
             return true;
         }
         Vector3 to = next.Position;
-        if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
         if (part.Recipe.WornProtection)
         {
             if (next.Progress >= 1f && !part.HasTouched(LocalCaster.Id) && (LocalCaster.Foot - to).sqrMagnitude < .25f)
@@ -335,7 +366,8 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
         if (Local.Wall(cell)) return false;
         var grid = Local.Grid;
         int index = grid.GetIndex(cell.x, cell.y);
-        return !grid.GetTile(index).AirOnly && grid.GetMainType(index) is { ground: true, liquid: false, lava: false };
+        return !grid.GetTile(index).AirOnly && grid.GetMainType(index) is { ground: true, liquid: false, lava: false } &&
+            (!avoidBuildings || !grid.GetTerrainType(index).mountains);
     }
 
     /// <summary>只向表面类动作提供本场能受地面作用的脚点。</summary>
@@ -528,7 +560,7 @@ internal sealed partial class WorldSpellCast : ISpellBodySupport
             foreach (var other in LocalTargets(hit.Point, follow.Distance, follow.Target == FollowTarget.NearestFriend))
             {
                 float gap = (other.Foot - hit.Point).sqrMagnitude;
-                if (gap > distance) continue;
+                if (gap > distance || gap == distance && best != null && other.Id >= best.Id) continue;
                 best = other;
                 distance = gap;
             }

@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals.ActorActions;
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -85,7 +86,7 @@ internal static class ThunderPalmV4
         }
 
         private static PalmArt Art(WorldSpellBrush world, int index) => world.UseArt(index,
-            root => new PalmArt(root, unchecked((int)world.Cast.Id - index)));
+            root => new PalmArt(root, world, unchecked((int)world.Cast.Id - index)));
     }
 
     private sealed class PalmControl(WorldSpellCast cast, SpellInstance part, PalmArt art, ActorActionControl stance,
@@ -140,34 +141,35 @@ internal static class ThunderPalmV4
         public void Dispose() => stance?.Dispose();
     }
 
-    private sealed class PalmArt(Transform root, int seed) : IDisposable
+    private sealed class PalmArt(Transform root, WorldSpellBrush world, int seed) : IDisposable
     {
         internal Vector2 Direction;
         internal bool Direct, Fired, Touch;
         internal float ResultAt;
-        internal float Tail => grand != null && result == ThunderPalmDrawing.Result.Hit ? .84f : Fade;
+        internal float Tail => scale > 1 && result == ThunderPalmDrawing.Result.Hit ? .84f : Fade;
         private ThunderPalmDrawing drawing;
-        private ThunderPalmGrandDrawing grand;
+        private float scale;
         private Vector3 hand, contact;
         private ThunderPalmDrawing.Result result = ThunderPalmDrawing.Result.Miss;
 
         internal void Charge(in SpellFrame frame, float progress)
         {
-            Use(frame.Position, frame.Size.z);
+            Use(frame.Size.z);
             hand = frame.Position + (Vector3)Direction * Mathf.SmoothStep(.31f, .20f, progress);
             drawing.Charge(hand, Direction, progress);
-            grand?.Charge(frame.Position - Vector3.forward * .55f, Direction, progress);
+            if (scale > 1)
+                world.Paint(HandInk.Gather, new InkPose(InkPose.Project(hand), Direction, Vector2.Perpendicular(Direction),
+                    frame.Age, progress, scale, seed, ground:hand.y), Pigment.Arc, 3);
         }
 
         internal void Fire(Vector3 where, Vector3 point, float now, float visual)
         {
-            Use(where, visual);
+            Use(visual);
             Fired = true;
             ResultAt = now;
             contact = point;
             float depth = Touch ? Mathf.Clamp(Vector2.Dot(point - where, Direction) - .34f, 0f, .60f) : .43f;
             hand = where + (Vector3)Direction * depth;
-            grand?.ClearCharge();
         }
 
         internal void Settle(in SpellEvent hit, float now)
@@ -175,25 +177,25 @@ internal static class ThunderPalmV4
             ResultAt = now;
             contact = hit.Point;
             result = hit.Kind == SpellEventKind.Blocked ? ThunderPalmDrawing.Result.Shield : ThunderPalmDrawing.Result.Hit;
-            if (result == ThunderPalmDrawing.Result.Hit) grand?.Anchor(contact, Direction);
+            if (hit.Kind == SpellEventKind.Damage && hit.Amount > 0 && scale > 1)
+                world.After(HandInk.Strike, new InkPose(InkPose.Project(contact), Direction, Vector2.Perpendicular(Direction),
+                    0, 0, scale, seed, ground:contact.y), Pigment.Arc, .84f, 2 * scale + 2, world.FeedbackAge);
         }
 
         internal void Draw(float age)
         {
             drawing.Released(hand, contact, Direction, Mathf.Max(0f, age), result);
-            if (result == ThunderPalmDrawing.Result.Hit) grand?.Draw(age);
         }
 
-        private void Use(Vector3 point, float scale)
+        private void Use(float size)
         {
             drawing ??= new ThunderPalmDrawing(root, seed);
-            if (scale > 1f) grand ??= new ThunderPalmGrandDrawing(root, point, Direction, new SpellAppearance(scale, 0f));
+            scale = size;
         }
 
         public void Dispose()
         {
             drawing?.Dispose();
-            grand?.Dispose();
         }
     }
 }

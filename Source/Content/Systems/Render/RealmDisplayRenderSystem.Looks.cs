@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
+using Cultiway.Content.YaoBeasts;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -14,16 +15,17 @@ namespace Cultiway.Content.Systems.Render;
 internal sealed partial class RealmDisplayRenderSystem
 {
     /// <summary>每行对应一个正式境界。骨架保留等级差异，承托可换成个人修法，碎光先随密度裁减。</summary>
-    private readonly struct Look
+    private readonly partial struct Look
     {
-        internal readonly InkPattern Body, Detail;
+        internal readonly InkPattern Body, Detail, Idle;
         internal readonly Pigment Material;
 
-        private Look(Pigment ink, InkPattern shape, InkPattern detail = null)
+        private Look(Pigment ink, InkPattern shape, InkPattern detail = null, InkPattern idle = null)
         {
             Material = ink;
             Body = shape;
             Detail = detail;
+            Idle = idle;
         }
 
         internal static float RealmScale(RealmMark mark) => .89f + .042f * mark.Definition.RealmLevel;
@@ -34,10 +36,12 @@ internal sealed partial class RealmDisplayRenderSystem
                 marks.Count > 1 ? ProgressionService.GetRegistered(marks[1].SystemId) : null);
 
         /// <summary>先交主形和辨认身份的旁形，碎光最后随密度收束。</summary>
-        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign, out string shown)
+        internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign, out string shown, in Bearing held = default)
         {
             shown = null;
             if (!batch.Add(layer, Body, pose, Material, 3, false)) return false;
+            if (Idle != null)
+                batch.Add(layer, held.Form ?? Idle, held.Place(pose), Material, 5, false);
             if (sign.Submit(batch, layer, pose)) shown = sign.Source;
             if (echo) batch.Add(layer, Wisp, pose, PracticeArt.Summon.Ink, 3, true);
             if (Detail != null) batch.Add(layer, Detail, pose, Material, 3, true);
@@ -152,17 +156,7 @@ internal sealed partial class RealmDisplayRenderSystem
             new(Oath, Stack(Rampart, Shoulders), Drift),
             new(Oath, Stack(Pinions, Shoulders), Drift),
             new(Oath, Stack(Pinions, Scabbard, Diadem), Drift),
-            new(Oath, Stack(Aureole, Sentinel, Mantle), Drift)
-        };
-
-        /// <summary>妖丹本体、裂纹与丹色仍由角色的实际妖丹提供。尾影与兽首只表示气象。</summary>
-        private static readonly Look[] Beast =
-        {
-            new(Pigment.Spirit, Foxfire),
-            new(Wild, Stack(Streamers, Fangs), Drift),
-            new(Wild, Stack(Plumes, Fangs), Drift),
-            new(Wild, Stack(SunWheel, Tusks, Fit(Plumes, .78f)), Drift),
-            new(Wild, Stack(Fan, Ancestor, Fangs), Drift)
+            new(Oath, Aureole, Drift, KnightInk.AtRest)
         };
 
         internal static Look Choose(ActorExtend owner, List<RealmMark> marks, out RealmMark main, out string school, out bool echo, out Look[] ranks)
@@ -196,13 +190,20 @@ internal sealed partial class RealmDisplayRenderSystem
                 };
                 echo = lineage != Echo && Pledges.Occupied(owner) > 0;
             }
+            if(main.Profile.Drawing==Form.Yao && YaoAspect.Visible(owner) is { } aspect &&
+               Totems.TryGetValue(aspect,out var totem))
+            {
+                school=totem.Name;
+                ranks=totem.Ranks;
+                return (uint)main.Level<ranks.Length?ranks[main.Level]:default;
+            }
             school = main.Profile.Drawing == Form.Xian ? (lineage ?? Immortal).Name : null;
             ranks = main.Profile.Drawing switch
             {
                 Form.Xian => (lineage ?? Immortal).Ranks,
                 Form.Magic => Magic,
                 Form.Knight => Knight,
-                Form.Yao => Beast,
+                Form.Yao => Unmarked,
                 _ => null
             };
             // 未登记的后续境界由原来的通用法印承接。

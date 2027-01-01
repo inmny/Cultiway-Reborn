@@ -12,6 +12,23 @@ public sealed partial class ActionSimulation
         return point;
     }
 
+    /// <summary>弓弦之类没有持械碰撞体的动作也读取实际的施力手。</summary>
+    internal static bool TryReadActingHand(long id,out Vector3 grip,out Vector2 aim,out AbilityCast action)
+    {
+        foreach(var run in casts)
+            if(run.Id==id && run.BodyControlled && run.Cast.BodyPose is { } pose)
+            {
+                grip=RelativeContact(pose.Hand);
+                aim=run.Direction;
+                action=run.Cast;
+                return true;
+            }
+        grip=default;
+        aim=default;
+        action=null;
+        return false;
+    }
+
     /// <summary>从已经确认的姿态读取持物刀尖及握点，画面与碰撞使用同一件器物。</summary>
     /// <param name="castId">已经受理的施放。</param>
     /// <param name="hand">实际握点的地图位置及离地高度。</param>

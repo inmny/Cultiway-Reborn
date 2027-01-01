@@ -30,19 +30,19 @@ internal static partial class SpellV4Catalog
     {
         get
         {
-            foreach (var entry in bases.Values) yield return (entry.Definition, entry.Recipe);
+            foreach (var entry in bases.Values) yield return scores.TryGetValue(entry.Definition.Id,out var score) ? score.Original : entry;
         }
     }
 
     /// <summary>按已经记录在人物身上的稳定编号读取招式。</summary>
     internal static bool TryGet(string id, out BasicSpellDefinition definition)
     {
-        definition = bases.TryGetValue(id, out var entry) ? entry.Definition : SpellV4Creations.Find(id)?.Definition;
+        definition = scores.TryGetValue(id,out var score) ? score.Original.Definition : bases.TryGetValue(id, out var entry) ? entry.Definition : SpellV4Creations.Find(id)?.Definition;
         return definition != null;
     }
 
     /// <summary>已学招式估算真实起手与路线时沿用正式配方。</summary>
-    internal static SpellRecipe RecipeFor(string id) => bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
+    internal static SpellRecipe RecipeFor(string id) => scores.TryGetValue(id,out var score) ? score.Original.Recipe : bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
 
     /// <summary>从术式本身取元素，时空两类在现有灵根体系中共用混沌。</summary>
     internal static SemanticAsset ResolveElement(SpellRecipe recipe) => recipe?.Material switch
@@ -73,6 +73,7 @@ internal static partial class SpellV4Catalog
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
         RegisterMigrated();
         foreach (var art in Arts.Offerings()) AddBasis(art.Spell, art.Material, art.Recipe);
+        foreach (var art in HeavenArts.Offerings()) AddBasis(art.Spell, art.Material, art.Recipe);
         foreach (var operation in Crafting.WorkSpells.All.Values)
             AddBasis(operation.Definition, operation.Material, operation.Recipe);
         foreach (var contribution in FieldSpells.Offerings())
@@ -97,6 +98,14 @@ internal static partial class SpellV4Catalog
         AddBasis("v4.spirit_blade", Material.Metal, SpellV4Content.Register("v4.spirit_blade", "SpiritBlade", "iron",
             SpiritBladeV4.Recipe, 5f, hostileGround: true), SpiritBladeV4.Recipe, "Cultiway.SkillV4.SpiritBlade");
         AddPrepared(HomingVolleyV4.Definition, HomingVolleyV4.Recipe, Material.Metal);
+        foreach (var art in HeavenArts.Supplement()) AddBasis(art.Spell, art.Material, art.Recipe);
+        foreach (var art in ImmortalArts.Offerings()) AddBasis(art.Spell, art.Material, art.Recipe);
+        foreach (var art in ImmortalArts.Forbidden()) AddBasis(art.Spell, art.Material, art.Recipe);
+        foreach (var art in ImmortalArts.Adversity()) AddBasis(art.Spell, art.Material, art.Recipe);
+        foreach (var art in ImmortalArts.Volumes()) AddBasis(art.Spell, art.Material, art.Recipe);
+        ImmortalArts.RegisterMeasures();
+        ImmortalArts.OpenSchools();
+        SchoolGestures.Arrange();
 
     }
 
@@ -112,9 +121,7 @@ internal static partial class SpellV4Catalog
     /// <summary>登记已经带有四代施放入口的基础术。</summary>
     private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe, string material)
     {
-        SpellMaterialEffects.Assign(recipe, material);
-        SetPayment(definition, recipe);
-        recipe.ActorAction = SpellActorActions.Resolve(definition.Id, recipe);
+        PrepareBase(definition.Id,definition,recipe,material);
         bases.Add(definition.Id, (definition, recipe));
     }
 
@@ -317,7 +324,7 @@ internal static partial class SpellV4Catalog
         AddBasis("v4.chaos_ring", Material.Chaos, ChaosRingCast.Registration, ChaosRingV4.Recipe, "Cultiway.SkillV4.ChaosRing");
         AddBasis("v4.flow_silver", Material.Metal, FlowSilverCast.Registration, FlowSilverV4.Recipe, "Cultiway.SkillV4.FlowSilver");
         AddBasis("v4.curved_twig", Material.Wood, CurvedTwigCast.Registration, CurvedTwigV4.Recipe, "Cultiway.SkillV4.CurvedTwig");
-        AddBasis("v4.return_mirror", Material.Yang, ReturnMirrorCast.Registration, ReturnMirrorV4.Recipe, "Cultiway.SkillV4.ReturnMirror");
+        AddBasis("v4.return_mirror", Material.Yang, ReturnMirrorCast.Registration, ReturnMirrorV4.Recipe.Copy(), "Cultiway.SkillV4.ReturnMirror");
         AddBasis("v4.fold_sail", Material.Wind, FoldSailCast.Registration, FoldSailV4.Recipe, "Cultiway.SkillV4.FoldSail");
         AddBasis("v4.vine_tether", Material.Wood, VineTetherCast.Registration, VineTetherV4.Recipe, "Cultiway.SkillV4.VineTether");
         AddBasis("v4.guide_branch", Material.Wood, GuideBranchCast.Registration, GuideBranchV4.Recipe, "Cultiway.SkillV4.GuideBranch");
@@ -368,9 +375,7 @@ internal static partial class SpellV4Catalog
     /// <summary>沿用原术的名字、选择条件和正常支付资料，执行时传入四代配方。</summary>
     private static void AddBasis(string id, string material, BasicSpellDefinition original, SpellRecipe recipe, string label)
     {
-        SpellMaterialEffects.Assign(recipe, material);
-        SetPayment(original, recipe);
-        recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
+        PrepareBase(id,original,recipe,material);
         recipe.DirectStrike = SpellActorActions.IsDirectStrike(recipe);
         // 点地投射仍可手动瞄准，具有实际伤害的攻击法体也可由战斗选招。
         bool damagingFlight = original.Role == BasicSpellRole.Attack && original.TargetMode == ActiveAbilityTargetMode.Point &&
@@ -382,6 +387,15 @@ internal static partial class SpellV4Catalog
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
 
+    }
+
+    /// <summary>自带施放入口与共用入口都在编谱之前取得原术的材质、出手与画稿。</summary>
+    private static void PrepareBase(string id,BasicSpellDefinition definition,SpellRecipe recipe,string material)
+    {
+        SpellMaterialEffects.Assign(recipe,material);
+        SetPayment(definition,recipe);
+        recipe.ActorAction=SpellActorActions.Resolve(id,recipe);
+        SchoolGestures.Bind(id,recipe);
     }
 
     private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
@@ -414,11 +428,11 @@ internal static partial class SpellV4Catalog
     /// <summary>沿用主术的目标、支付和行动规则，组合术使用自己的消耗与实际编排。</summary>
     private static BasicSpellDefinition WithRecipe(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
         bool allowAutonomous = false, float? cost = null, string basisId = null, string follow = null) =>
-        new(id, label, original.Icon, cost ?? original.Cost, recipe.Companions == null ? original.Range : recipe.Range,
+        new(id, label, original.Icon, cost ?? original.Cost, recipe.Shape is BeatShape || recipe.Companions != null ? recipe.Range : original.Range,
             basisId == null || recipe.Count == 1 ? original.Radius : 0f,
             (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target,
                 powerLevel: input.PowerLevel, scopeAbility: basisId, scopeFollow: follow,
-                arrangementRange: original.Range), original.TargetMode)
+                arrangementRange: recipe.Shape is BeatShape ? recipe.Range : original.Range), original.TargetMode)
         {
             Channel = original.Channel,
             Mobility = original.Mobility,
@@ -428,11 +442,15 @@ internal static partial class SpellV4Catalog
                 : recipe.Source?.Kind == SpellSourceKind.Artifact
                 ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellSourceRuntime.CanBorrow(actor)
                 : original.Ready,
+            MinimumTargetLift = original.MinimumTargetLift,
             PrepareTarget = original.PrepareTarget,
             PrepareWithAim = original.PrepareWithAim,
             AimRule = recipe.Arrangement?.Mode == SpellArrangementMode.Route
                 ? (actor, target) => CanPlanRoute(actor, target, recipe, basisId) : original.AimRule,
             AlsoCheckDefaultAim = recipe.Arrangement?.Mode == SpellArrangementMode.Route || original.AlsoCheckDefaultAim,
+            Outlet = recipe.Source?.Kind != SpellSourceKind.Borrow ? null :
+                (actor, target) => SpellSourceRuntime.CanDrawFrom(recipe, target.Position, SpellFieldIndex.Main,
+                    new SpellFieldIndex.Search(actor, target.AttackKingdom, target.WorldScope, basisId ?? id, follow)),
             PayOnEffect = original.PayOnEffect,
             PermissionId = basisId,
             Role = original.Role,

@@ -205,7 +205,7 @@ public struct YaoGenome : IComponent
     {
         var clone = this;
         clone.EnsureLoci();
-        clone.Loci = (YaoGeneLocus[])Loci.Clone();
+        if (Loci != null && Loci.Length==YaoGenomeSettings.LocusCount) clone.Loci = (YaoGeneLocus[])Loci.Clone();
         return clone;
     }
 }

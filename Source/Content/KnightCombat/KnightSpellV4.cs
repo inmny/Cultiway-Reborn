@@ -65,7 +65,9 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
                 { Loop: true } or { DistancePerSecond: > 0 })
             return 0;
         float release = body.ReleaseAt ?? body.ActiveFrom;
-        return Math.Min(SpellV4Catalog.TempoLimit(release), Mathf.FloorToInt(release * 420f));
+        int limit=Math.Min(SpellV4Catalog.TempoLimit(release),Mathf.FloorToInt(release*420f));
+        if(limit<20)return limit;
+        return AbilityCompiler.Compile(source).Body.LimitAdvance(release,limit);
     }
 
     /// <summary>学习或升级时沿用当前动作和投射物能实际执行的编排。</summary>

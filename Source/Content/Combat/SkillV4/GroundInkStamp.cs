@@ -22,7 +22,7 @@ internal sealed class GroundInkStamp
         in InkPose pose, in Pigment color, float alpha, float detail)
     {
         if (alpha <= .01f) return;
-        lines.Marks.Clear();
+        lines.Clear();
         lines.Detail = detail;
         pattern(lines, pose, color);
         Vector2 Pixel(Vector2 delta) => pixel + new Vector2(delta.x, -delta.y) * density;

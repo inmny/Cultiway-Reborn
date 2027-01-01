@@ -21,6 +21,9 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
 
     /// <summary>同一色阶可用于实体、表面、流线和接触。</summary>
     internal static readonly Pigment
+        WildBough = new("#22343a","#27543f","#659854","#c7df77","#faffd7","#91d38a"),
+        Rain = new("#153356", "#194980", "#237eaa", "#5dd0d7", "#eefff5", "#b7eee1"),
+        Moon = new("#121b38", "#282446", "#484377", "#817ed9", "#dcfaff", "#bea2ec"),
         Steel = new("#242041", "#413a89", "#7973ec", "#b8ccff", "#fffdf2", "#9be3ff"),
         Jade = new("#103256", "#105589", "#169cbd", "#5ff4e0", "#f2fff9", "#a3ffff"),
         Rock = new("#362a33", "#55404a", "#896051", "#b9845b", "#f2c58b", "#d7a678"),
@@ -31,9 +34,35 @@ internal readonly struct Pigment(string edge, string basis, string mid, string l
         Spirit = new("#153f54", "#227e8e", "#40c3bd", "#90ffde", "#ffffca", "#cefff8");
 }
 
-/// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0, bool night = false)
+/// <summary>手中原件在世界里的像素和长轴。采样后不再保存物品、人物或贴图对象。</summary>
+internal readonly struct InkToken(PixelImage image,float angle,int parts=0,InkPattern edge=null)
 {
+    internal readonly PixelImage Image=image;
+    internal readonly float Angle=angle;
+    internal readonly int Parts=parts;
+    /// <summary>器物分件可把自己的笔法交给另一副握点。只允许登记时确定的笔画，不能捕获当事人。</summary>
+    internal readonly InkPattern Edge=edge;
+}
+
+/// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0, bool night = false, Vector2 section = default, InkPath path = null, int contents = 0, int tension = 0, InkToken token = default, Vector2 stroke = default, InkFormation formation = null, int removed = 0)
+{
+    /// <summary>这次实作所凭的原件。</summary>
+    internal readonly InkToken Token=token;
+    /// <summary>力点相对施术者脚点的位移。近身取掌、尾或锋端，交割取实际出让处。</summary>
+    internal readonly Vector2 Stroke=stroke;
+    /// <summary>本次动作的张力。</summary>
+    internal readonly int Tension=tension;
+    /// <summary>落阵时实收的成分标志。沿用本阵的冻结值，工作线程不查人物。</summary>
+    internal readonly int Contents = contents;
+    /// <summary>这一拍实际解除的层数。持续时间和供养余量不能拿来充作层数。</summary>
+    internal readonly int Removed = removed;
+    /// <summary>本拍冻结的来路，只有带长尾的法体提供。</summary>
+    internal readonly InkPath Path = path;
+    /// <summary>本次主阵的在场快照。只交给同一拍的合相，不带入尾迹。</summary>
+    internal readonly InkFormation Formation = formation;
+    /// <summary>实体在地面的纵深半径与投影后的高度半径，横向半径由侧轴提供。</summary>
+    internal readonly Vector2 Section = section;
     /// <summary>已经投影的画稿仍保留真实落脚点。</summary>
     internal readonly float Ground = ground ?? at.y;
     /// <summary>本命物交给实作的比例。</summary>
@@ -98,26 +127,157 @@ internal sealed class InkLines
         internal void Draw(PixelWorldCanvas layer, Vector2 corner, float density)
         {
             Vector2 Pixel(Vector2 point) => new((point.x - corner.x) * density, (corner.y - point.y) * density);
-            if (Image != null) layer.Picture(Image, Pixel(A), B * density, C.x, Alpha);
+            if (Image != null) layer.Picture(Image, Pixel(A), B * density, C.x, Alpha, C.y);
             else if (Width == 0) layer.Disc(Pixel(A), B.x * density, B.y * density, Color, Alpha);
             else if (Width > 0) layer.Bar(Pixel(A), Pixel(B), Width * density * .5f, Color, Alpha);
             else layer.Triangle(Pixel(A), Pixel(B), Pixel(C), Color, Alpha);
         }
     }
 
+    /// <summary>通常一份短笔不需要在工作线程上扩容。</summary>
+    internal const int InitialMarks = 64;
     /// <summary>仅当前工作片段可写。</summary>
-    internal readonly List<Mark> Marks = new(64);
+    internal readonly List<Mark> Marks = new(InitialMarks);
+    /// <summary>只淡出本次绘制的部分。保留各片的先后、分层与原有透明度。</summary>
+    internal void FadeFrom(int start, float opacity)
+    {
+        for (int i = start; i < Marks.Count; i++)
+        {
+            var m = Marks[i];
+            Marks[i] = new Mark(m.A, m.B, m.C, m.Color, m.Alpha * opacity, m.Width, m.Rear, m.Image);
+        }
+    }
+
     /// <summary>零到一的纹理密度，主体和碰撞位置不随它改变。</summary>
     internal float Detail;
     /// <summary>同组笔画的落脚位置。</summary>
     internal float Ground;
 
-    /// <summary>有暗边、纹理和镂空的一个活动部件只占一笔。负宽表示横向翻面。</summary>
-    internal void Picture(PixelImage image, Vector2 at, float width, float turn, float alpha, bool rear = false)
+    /// <summary>只为需要交错的画稿记落脚线，普通笔画不扩容。</summary>
+    private List<(int First, float Offset, int Plane)> parts;
+    private List<WorldPlane> surfaces;
+
+    /// <summary>后续前景笔画共用这个支点。偏移取地图纵坐标，抬高的部分不参与。</summary>
+    internal void Part(float offset)=>Part(offset,0);
+
+    /// <summary>平行地面的器面按本笔所在位置判断前后。传入画面相对地脚的抬高量，器面本身再宽也不取远沿或近沿代替整面。</summary>
+    internal void Deck(float lift)
+    {
+        surfaces??=new(4);
+        surfaces.Add(WorldPlane.Floor.Closer(lift));
+        Part(0,surfaces.Count);
+    }
+
+    /// <summary>同一整片及其花纹沿两根真实半轴恢复深度。只在需要斜面时保存平面，普通落脚点不另建表。</summary>
+    internal void Sheet(Vector3 centre,Vector3 across,Vector3 rise,float nearer=0)
+    {
+        surfaces??=new(4);
+        surfaces.Add(WorldPlane.Panel(centre,across,rise,WorldSpellBrush.HeightProjection).Closer(nearer));
+        Part(0,surfaces.Count);
+    }
+
+    private void Part(float offset,int plane)
+    {
+        parts ??= new(16);
+        int last = parts.Count - 1;
+        if (last >= 0 && parts[last].First == Marks.Count) parts[last] = (Marks.Count, offset,plane);
+        else parts.Add((Marks.Count, offset,plane));
+    }
+
+    /// <summary>按顺序切换部件，一片内部只留笔锋所需的极薄间隔。</summary>
+    internal void BindPart(PixelWorldCanvas layer, int index, ref int next, float bias = 0)
+    {
+        if (parts == null || next >= parts.Count || parts[next].First != index) return;
+        var part=parts[next++];
+        int end = next < parts.Count ? parts[next].First : Marks.Count;
+        WorldPlane plane=part.Plane>0?surfaces[part.Plane-1].Closer(-bias):WorldPlane.Upright(Ground+part.Offset+bias);
+        layer.Bind(plane,end-index);
+    }
+
+    /// <summary>按同一地脚追加前后两组笔触，已有的贴地笔画仍使用自己的落点。</summary>
+    internal void Append(PixelWorldCanvas front,PixelWorldCanvas back,Vector2 corner,float density,float foot)
+    {
+        // 以前后两侧的脚点形成极薄的绕身空间，仍能被附近人物和建筑逐处挡住。
+        back.Bind(WorldPlane.Upright(foot + .08f), Marks.Count);
+        front.Bind(WorldPlane.Upright(foot - .08f), Marks.Count);
+        int next = 0;
+        for (int i = 0; i < Marks.Count; i++)
+        {
+            BindPart(front, i, ref next, foot-Ground-.08f);
+            var mark = Marks[i];
+            mark.Draw(mark.Rear ? back : front, corner, density);
+        }
+    }
+
+    /// <summary>单独持有的门、器物画布以自身落点为原点。统一转换地格和像素，保留分件落脚线。</summary>
+    internal void Submit(PixelWorldCanvas canvas, Vector2 centre, float density)
+    {
+        int part = 0;
+        canvas.Clear();
+        for (int i = 0; i < Marks.Count; i++)
+        {
+            BindPart(canvas, i, ref part);
+            Marks[i].Draw(canvas, centre, density);
+        }
+        canvas.Publish();
+    }
+
+    /// <summary>串行复核时，挂点也必须相同。</summary>
+    internal bool SameParts(InkLines other)
+    {
+        int count = parts?.Count ?? 0;
+        if (count != (other.parts?.Count ?? 0)) return false;
+        for (int i = 0; i < count; i++) if (parts[i] != other.parts[i]) return false;
+        int sheets=surfaces?.Count??0;
+        if(sheets!=(other.surfaces?.Count??0))return false;
+        for(int i=0;i<sheets;i++)if(!surfaces[i].Equals(other.surfaces[i]))return false;
+        return true;
+    }
+
+    /// <summary>只记这次真正用过的空间。分层和斜面也会在工人落笔时扩容。</summary>
+    internal (int Marks, int Parts, int Planes) Usage => (Marks.Count, parts?.Count ?? 0, surfaces?.Count ?? 0);
+
+    /// <summary>在派工前为上一拍已经出现过的笔势留出空间。超过预计的部分仍照常画完。</summary>
+    internal void Reserve(int strokes, int layers, int planes)
+    {
+        if (strokes > Marks.Capacity) Marks.Capacity = Mathf.NextPowerOfTwo(strokes);
+        if (layers > 0)
+        {
+            parts ??= new(16);
+            if (layers > parts.Capacity) parts.Capacity = Mathf.NextPowerOfTwo(layers);
+        }
+        if (planes > 0)
+        {
+            surfaces ??= new(4);
+            if (planes > surfaces.Capacity) surfaces.Capacity = Mathf.NextPowerOfTwo(planes);
+        }
+    }
+
+    /// <summary>复用画稿前一并撤去上次的落脚点。</summary>
+    internal void Clear()
+    {
+        Marks.Clear();
+        parts?.Clear();
+        surfaces?.Clear();
+    }
+
+    /// <summary>有暗边、纹理和镂空的一个活动部件只占一笔。负宽表示横向翻面。落脚偏移只改变遮挡，单位是地格，向北为正。</summary>
+    internal void Picture(PixelImage image, Vector2 at, float width, float turn, float alpha, bool rear = false, float footOffset = 0)
     {
         if (alpha <= .01f || Mathf.Abs(width) < .01f) return;
         Vector2 size = new(width, Mathf.Abs(width) * image.Height / image.Width);
-        Marks.Add(new Mark(at, size, new Vector2(turn, 0), null, alpha, 0, rear, image));
+        Marks.Add(new Mark(at, size, new Vector2(turn, footOffset), null, alpha, 0, rear, image));
+    }
+
+    /// <summary>原画朝上，从根到梢装配。投影缩短时仍保留横截面和真实落脚位置。</summary>
+    internal void Between(PixelImage piece, Vector2 root, Vector2 tip, float width, float alpha,
+        float footOffset = 0, bool rear = false)
+    {
+        Vector2 axis = tip - root;
+        float length = axis.magnitude;
+        if (length < .016f || Mathf.Abs(width) < .016f || alpha <= .01f) return;
+        Marks.Add(new((root + tip) * .5f, new(width, length), new(Mathf.Atan2(-axis.x, axis.y), footOffset),
+            null, alpha, 0, rear, piece));
     }
 
     /// <summary>画椭圆，宽高为半径。</summary>
@@ -150,7 +310,7 @@ internal interface IInkTarget
 }
 
 /// <summary>每个战场各自收集可见画稿。小批直接算，大批用现有工作池。提交前已汇合，禁止跨世界留队。</summary>
-internal sealed class SpellInkBatch
+internal sealed partial class SpellInkBatch
 {
     /// <summary>工作线程只接收这份输入和独占的输出。</summary>
     private readonly struct Sample(InkPattern pattern, InkPose pose, Pigment color, bool decoration)
@@ -195,6 +355,8 @@ internal sealed class SpellInkBatch
 
     /// <summary>附加纹理按本场独立限额提交，主体、预警和已确认的接触永不走此限额。</summary>
     internal const int ExtraLimit = 64, ExtraMarks = 1536;
+    /// <summary>场次忙时最多保留的空画稿数，超过的照常绘制并随本拍回收。</summary>
+    private const int MaxReuse = 2048;
     internal bool Add(IInkTarget target, InkPattern pattern, in InkPose pose, in Pigment color, float padding, bool decoration)
     {
         if (!Enabled || !target.Visible(this, pose, padding, out float detail) ||
@@ -227,11 +389,14 @@ internal sealed class SpellInkBatch
         LastMarks = LastExtras = 0;
         LastSkipped = omitted;
         if (samples.Count == 0) return;
+        reuse?.Prepare(samples, results);
+        PlaceSilhouettes();
         float detail = Mathf.Clamp01(1.25f - work / 176f);
         for (int i = 0; i < samples.Count; i++) results[i].Detail *= detail;
         SimulationRange.Run(samples.Count, 8, SampleAt);
         for (int i = 0; i < samples.Count; i++)
         {
+            if (samples[i].Pattern == null) continue;
             var lines = results[i];
             if (Verify && !Mismatch) Compare(samples[i], lines);
             int count = lines.Marks.Count;
@@ -241,7 +406,6 @@ internal sealed class SpellInkBatch
                 LastExtras += count;
             }
             LastMarks += count;
-            lines.Ground = samples[i].Pose.Ground;
             targets[i].Apply(lines);
         }
     }
@@ -251,9 +415,11 @@ internal sealed class SpellInkBatch
     {
         Mismatch = true;
         check ??= new InkLines();
-        check.Marks.Clear();
+        check.Clear();
         check.Detail = actual.Detail;
+        check.Ground = sample.Pose.Ground;
         sample.Pattern(check, sample.Pose, sample.Color);
+        if (!check.SameParts(actual)) throw new InvalidOperationException("部件落脚位置不同");
         if (check.Marks.Count != actual.Marks.Count) throw new InvalidOperationException("笔画数量不同");
         for (int i = 0; i < check.Marks.Count; i++)
             if (!check.Marks[i].Equals(actual.Marks[i])) throw new InvalidOperationException("笔画顺序或内容不同");
@@ -265,14 +431,26 @@ internal sealed class SpellInkBatch
     private void SampleAt(int slot)
     {
         var sample = samples[slot];
+        if (sample.Pattern == null) return;
+        // 须先绑定这一拍的地脚。复用笔画列表时不能让上一人的落点进入下一人的分层。
+        results[slot].Ground=sample.Pose.Ground;
         sample.Pattern(results[slot], sample.Pose, sample.Color);
     }
 
     /// <summary>正常返回、取消或异常均释放所有场地引用，超大齐射不长留峰值缓冲。</summary>
     internal void Reset(bool closing = false)
     {
-        for (int i = 0; i < samples.Count; i++) results[i].Marks.Clear();
+        // 密集齐射中相邻拍通常会用到同一批格子。过早丢掉它们会在下一拍重建成百上千份笔画列表。
+        // 只复用空列表。忙时跟着实际用量回落，空闲后仍限于 128 份，关场全部归零。
+        int keep = samples.Count <= 128 ? 128 : Math.Min(samples.Count + samples.Count / 4, MaxReuse);
+        if (closing) reuse = null;
+        else if (samples.Count >= 32) (reuse ??= new()).Remember(samples, results);
+        else reuse?.Forget();
+        for (int i = 0; i < samples.Count; i++) results[i].Clear();
         density.Clear();
+        silhouettes?.Clear();
+        neighbours?.Clear();
+        leading?.Clear();
         textures.Clear();
         view = default;
         work = extras = omitted = 0;
@@ -285,7 +463,7 @@ internal sealed class SpellInkBatch
             Verify = Mismatch = false;
             LastSamples = LastMarks = LastExtras = LastSkipped = Compared = 0;
         }
-        else if (results.Count > 128) results.RemoveRange(128, results.Count - 128);
+        else if (results.Count > keep) results.RemoveRange(keep, results.Count - keep);
     }
 }
 

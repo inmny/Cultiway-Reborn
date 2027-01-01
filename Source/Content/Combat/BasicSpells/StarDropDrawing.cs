@@ -108,6 +108,7 @@ internal sealed class StarDropDrawing : IDisposable
         float extent = ImpactRadius * Density;
         ground.SpellInk(PixelSpellInk.StarRim, new Rect(GroundOrigin - Vector2.one * extent, Vector2.one * (extent * 2f)),
                 new Vector4(GroundOrigin.x, GroundOrigin.y, Density, ImpactRadius), new Vector4(phase, opacity));
+        SinkingLights(phase,extent,time,opacity);
         if (OpensRidges)
         {
             float spread = Lerp(.58f, 1f, InverseLerp(0f, WarnFor + FallFor, time));
@@ -123,6 +124,36 @@ internal sealed class StarDropDrawing : IDisposable
             }
         }
         if (allows != null) ground.CutTiles(centre, allows);
+    }
+
+    /// <summary>星屑从缺口里浮出，向落点卷回。晶片有朝光面和背面，先投下影子再升起。</summary>
+    private void SinkingLights(float phase,float extent,float time,float opacity)
+    {
+        float t=Clamp01(time/(WarnFor+FallFor));
+        for(int i=0;i<8;i++)
+        {
+            float key=PixelMotion.Noise(Seed,i+26);
+            float u=SmoothStep(0,1,InverseLerp(.19f*key,.85f+.14f*key,t));
+            float theta=phase+PI*.25f*i+.23f*key+(1.24f-u)*u*1.76f;
+            var outward=new Vector2(Cos(theta),Sin(theta));
+            var tangent=new Vector2(-outward.y,outward.x);
+            float rise=Sin(PI*u);
+            float a=opacity*(.31f+.69f*rise)*(1-InverseLerp(.81f,1,u));
+            var root=GroundOrigin+outward*extent*(.85f-.67f*u);
+            float r=(.58f+.64f*key)*(.91f+.64f*rise);
+            var tip=root-Vector2.up*(.73f+(2.51f+key*1.39f)*rise);
+            var longSide=Vector2.Lerp(tangent,outward,u)*r*(1.5f+.77f*rise);
+            var cross=new Vector2(-longSide.y,longSide.x)*(.48f+.19f*Cos(PI*(u+key)));
+            ground.Disc(root,r*1.26f,r*.47f,Ink,a*.73f);
+            ground.Poly(Dark,a,tip-longSide,tip-cross,tip+longSide,tip+cross);
+            ground.Poly(Face,a,tip-longSide,tip-cross,tip+longSide);
+            ground.Box(tip.x,tip.y,1.04f,1.2f,rise>.67f?Flash:Edge,a);
+            if(rise>.63f)
+            {
+                var dust=tip-tangent*r*2.41f;
+                ground.Box(dust.x,dust.y,1,1,Edge,a*.81f);
+            }
+        }
     }
 
     /// <summary>画两片错开的四尖星断面。坠落时暗面掀转，裂口张开，亮面偏向接地尖端。</summary>

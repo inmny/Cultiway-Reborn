@@ -11,11 +11,11 @@ using static Cultiway.Content.Combat.BasicSpells.OrbitPlateCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBody, ISceneMotion, ISpellPartArt
+internal sealed class OrbitPlateV4 : SpellShape, IInkBody, ISpellShadowArt, ISceneBody, ISceneMotion, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {
-        cast.Visuals.UseArt(part.Step.Index, root => new PlateArt(root, cast, part, part.Step.Origin,
+        cast.Visuals.UseArt(part.Step.Index, _ => new PlateArt(cast, part, part.Step.Origin,
             part.Step.Origin + Vector3.forward * .55f, 1f));
     }
 
@@ -37,11 +37,11 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
     public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
     {
         Actor actor = cast.Caster;
-        Vector3 foot = SpatialActorPose.Foot(actor);
+        Vector3 foot = cast.Foot;
         bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource && part.Recipe.Count == 1;
-        float facing = actor.flip ? 1f : -1f;
+        float facing = cast.FacingRight ? 1f : -1f;
         ActorActionControl stance = null;
-        if (local)
+        if (local && cast.Local==null)
         {
             stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
@@ -49,11 +49,15 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
             part.MoveOrigin(foot, Vector2.right * facing);
         }
         Vector3 anchor = part.Step.Origin;
-        actor.updatePos();
-        Vector3 socket = actor.getThrowStartPosition();
-        Vector3 hand = anchor + new Vector3(socket.x - foot.x, 0f, socket.y - foot.y - foot.z);
+        Vector3 hand=anchor+Vector3.forward*.55f;
+        if (cast.Local==null)
+        {
+            actor.updatePos();
+            Vector3 socket=actor.getThrowStartPosition();
+            hand=anchor+new Vector3(socket.x-foot.x,0f,socket.y-foot.y-foot.z);
+        }
         part.MoveOrigin(hand, part.Step.Forward);
-        var drawing = cast.Visuals.UseArt(part.Step.Index, root => new PlateArt(root, cast, part, anchor, hand, facing));
+        var drawing = cast.Visuals.UseArt(part.Step.Index, _ => new PlateArt(cast, part, anchor, hand, facing));
         return new Control(cast, part, drawing, stance, foot);
     }
 
@@ -77,10 +81,12 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
 
     public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
     {
-        if ((result.Kind & (Stop | SpellEventKind.Expired)) == 0 || brush is not WorldSpellBrush world ||
-            world.FindArt<PlateArt>(frame.Seed) is not { } art) return;
-        float at = art.End(result, art.Windup + frame.Age);
-        world.KeepArt(frame.Seed, art.Settle, elapsed => art.Draw(at + elapsed));
+        if (brush is not WorldSpellBrush world ||
+            result.Kind is not (SpellEventKind.Obstacle or SpellEventKind.Actor or SpellEventKind.Arrived)) return;
+        var hit=new InkPose(InkPose.Project(result.Point),result.DirectionOr(frame.Forward),frame.Side,0,0,
+            result.Kind==SpellEventKind.Arrived?.24f:.49f,world.Seed+frame.Seed,ground:result.Point.y);
+        world.After(result.Kind==SpellEventKind.Arrived?Brushwork.Clang:InkPatterns.Sparks,
+            hit,Pigment.Bronze,.18f,.86f,world.FeedbackAge);
     }
 
     private sealed class Control(WorldSpellCast cast, SpellInstance part, PlateArt art, ActorActionControl stance,
@@ -99,7 +105,7 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
         public void Dispose() => stance?.Dispose();
     }
 
-    private sealed class PlateArt(Transform root, WorldSpellCast cast, SpellInstance part, Vector3 anchor, Vector3 hand,
+    private sealed class PlateArt(WorldSpellCast cast, SpellInstance part, Vector3 anchor, Vector3 hand,
         float facing) : IDisposable
     {
         internal float Windup => part.Recipe.Windup;
@@ -113,33 +119,31 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
         private readonly HashSet<long> touched = new();
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
-        private readonly List<Contact> sparks = new();
-        private OrbitPlateDrawing drawing;
-        private Contact? ending;
-        private bool caught;
-        internal float Settle => part.Recipe.ArtScale > 1f ? .39f : OrbitPlateDrawing.Fade;
+
+        private Vector3 PathAt(float time,float turn,float send,float fold)
+        {
+            if (!native) return part.PlannedAt(Mathf.Max(0,time-Windup));
+            var rim=RimAt(pivot,turn,facing,scale);
+            return Vector3.Lerp(Vector3.Lerp(hand,rim,send),hand,fold);
+        }
+
+        private Vector3 PathAt(float time) => PathAt(time,Mathf.InverseLerp(Orbit,Return,time),
+            Mathf.InverseLerp(Windup,Orbit,time),Mathf.InverseLerp(Return,Catch,time));
 
         internal AbilityCapsule At(float time)
         {
-            float turn = Mathf.InverseLerp(Orbit, Return, time);
-            float send = Mathf.InverseLerp(Windup, Orbit, time), fold = Mathf.InverseLerp(Return, Catch, time);
-            Vector3 rim = RimAt(pivot, turn, facing, scale);
-            Vector3 centre = native ? Vector3.Lerp(Vector3.Lerp(hand, rim, send), hand, fold) :
-                part.PlannedAt(time - Windup);
-            return PlateAt(turn, send, fold, time, Windup, facing, centre, pivot);
+            float turn=Mathf.InverseLerp(Orbit,Return,time);
+            float send=Mathf.InverseLerp(Windup,Orbit,time);
+            float fold=Mathf.InverseLerp(Return,Catch,time);
+            return PlateAt(turn,send,fold,time,Windup,facing,PathAt(time,turn,send,fold),pivot);
         }
-
-        private bool Open(WorldTile tile) => tile?.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-            tile.building?.isAlive() != true && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
 
         internal void Sweep(in SpellFrame next, List<SpellContact> results)
         {
             float fromAge = Windup + part.Frame.Age, toAge = Windup + next.Age;
             if (toAge <= fromAge) return;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, cast.Order.Object?.getID() ?? 0L);
-            CombatTargeting.CaptureBodies(pivot, OrbitPlateCast.Radius * scale + Vector2.Distance(pivot, next.Position),
-                enemies, touched, bodies);
+            cast.CaptureBodies(pivot,OrbitPlateCast.Radius*scale+Vector2.Distance(pivot,next.Position),
+                touched,bodies,cast.Order.Object?.getID()??0L);
             int slices = Mathf.Max(1, Mathf.CeilToInt((toAge - fromAge) / ((Return - Orbit) / 12f)));
             for (int slice = 0; slice < slices; slice++)
             {
@@ -148,7 +152,7 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
                 var last = At(Mathf.Lerp(fromAge, toAge, to));
                 Bounds area = AbilityContactIndex.MeasureSweep(first, last, out float speed);
                 var turn = new AbilitySweepTurn(first.SweepPose, last.SweepPose);
-                float stop = FirstBlock(first, last, area, World.world, Open, kingdom, cast.Caster.id, out Vector3 block, out _);
+                float stop = FirstBlock(first, last, area, cast, out Vector3 block, out _);
                 foreach (var body in bodies)
                 {
                     if (touched.Contains(body.Id)) continue;
@@ -162,7 +166,6 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
                     float fraction = Mathf.Lerp(from, to, at);
                     Vector2 heading = first.Prism.VelocityTo(last.Prism, turn, hit, at);
                     touched.Add(body.Id);
-                    sparks.Add(new Contact(body.Id, Mathf.Lerp(fromAge, toAge, fraction), hit, heading.normalized));
                     results.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Actor, hit, body.Id, direction: heading.normalized)));
                 }
                 if (stop <= 1f)
@@ -180,21 +183,23 @@ internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBod
                 results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, hand, direction: Vector2.right * -facing)));
         }
 
-        internal float End(in SpellEvent result, float time)
-        {
-            caught = result.Kind == SpellEventKind.Arrived;
-            ending = new Contact(0, time, result.Point, result.DirectionOr(Vector2.right * facing));
-            return time;
-        }
-
         internal void Draw(float time)
         {
-            drawing ??= new OrbitPlateDrawing(root, anchor, unchecked((int)cast.Id + part.Step.Index),
-                OrbitRadius * scale, Windup, Orbit, Return, Catch, facing, scale,
-                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
-            drawing.Draw(ending.HasValue ? default : At(time), time, ending, caught, sparks);
+            var plate=At(time);
+            var world=cast.Visuals;
+            var path=world.Spine(part.Step.Index);
+            path.Surface(plate.Prism.Pose);
+            // 留下一小段已走过的弧。异轨仍查实际招式的轨迹，绝不在没走到的一侧补整圈。
+            int n=part.Recipe.ArtScale>1?12:7;
+            float span=Mathf.Min(Mathf.Max(0,time-Windup),part.Duration*.29f);
+            if (span>.001f)
+                for (int j=1;j<=n;j++) path.Push(PathAt(time-span*j/n));
+            var pose=new InkPose(InkPose.Project(plate.A),Vector2.right*facing,Vector2.up,time,
+                Mathf.InverseLerp(Orbit,Return,time),Mathf.Max(scale,part.Recipe.ArtScale),world.Seed+part.Step.Index,
+                ground:plate.A.y,path:path,working:Mathf.InverseLerp(.004f,.043f,time),contents:Outline.Length);
+            world.Paint(Brushwork.RimmingSteel,pose,Pigment.Bronze,OrbitRadius*scale*2+2);
         }
 
-        public void Dispose() => drawing?.Dispose();
+        public void Dispose() { }
     }
 }

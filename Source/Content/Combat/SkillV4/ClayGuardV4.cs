@@ -19,7 +19,8 @@ internal static class ClayGuardV4
         private readonly List<ClayHit> hits = new();
         private ClayGuardDrawing drawing;
         private float releasedAt = -1f;
-        private Vector3 foot;
+        private ShellPose shell;
+        private Vector3 foot=>shell.Foot;
         private bool awaitsGround;
 
         public override void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage)
@@ -28,7 +29,7 @@ internal static class ClayGuardV4
             if (releasedAt >= 0f || age >= Duration || !InScope || CombatDamageEffects.IsResolvingReaction) return;
             float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref Remaining, target);
             if (absorbed <= 0f) return;
-            foot = drawing?.Fit(Wearer) ?? SpatialActorPose.Foot(Wearer);
+            shell = ShellPose.Follow(Wearer);
             if (ShieldAbsorptionScope.ContactFor(target) is { } point)
             {
                 Vector2 outward = ((Vector2)(point - foot)).normalized;
@@ -49,19 +50,19 @@ internal static class ClayGuardV4
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, foot)));
                     return;
                 }
-                foot = drawing?.Fit(Wearer) ?? SpatialActorPose.Foot(Wearer);
+                shell = ShellPose.Follow(Wearer);
                 if (age >= Duration) Release(Duration, true);
             }
-            hits.RemoveAll(hit => age - hit.Time >= ClayGuardDrawing.ChipTime);
-            if (releasedAt < 0f || drawing == null) return;
-            if (awaitsGround && age >= releasedAt + drawing.MiddlePlateTime)
+            hits.RemoveAll(hit => age - hit.Time >= ChipTime);
+            if (releasedAt < 0f) return;
+            if (awaitsGround && age >= releasedAt + shell.MiddleTime)
             {
                 awaitsGround = false;
-                Vector2 point = drawing.MiddlePlateLanding();
+                Vector2 point = shell.Landing();
                 if (foot.z <= .05f && OpenLanding(point))
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point, direction: Vector2.down)));
             }
-            if (age >= releasedAt + drawing.DetachTime)
+            if (age >= releasedAt + shell.DetachTime)
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Expired, foot)));
         }
 
@@ -91,7 +92,9 @@ internal static class ClayGuardV4
                 drawing.Draw(.055f * frame.Progress, -1f, Capacity, hits);
                 return;
             }
-            if (releasedAt < 0f && Live) foot = drawing.Fit(Wearer);
+            if (releasedAt < 0f && Live)
+                drawing.Fit(ShellPose.Follow(Wearer),Wearer);
+            else drawing.Fit(shell,null);
             float formed = Incoming ? .055f : 0f;
             drawing.Draw(Age + formed, releasedAt < 0f ? -1f : releasedAt + formed, Strength, hits);
         }

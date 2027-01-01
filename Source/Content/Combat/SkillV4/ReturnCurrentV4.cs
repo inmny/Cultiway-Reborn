@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -163,8 +164,23 @@ internal static class ReturnCurrentV4
             world.UseArt(index, root => new CurrentArt(root, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class CurrentArt(Transform root, int seed) : IDisposable
+    private sealed class CurrentArt(Transform root, int seed) : IInkPieces
     {
+        /// <summary>从本场实际行程取当前位置和转向，画笔不接触水路和受击者。</summary>
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink)
+        {
+            if(Current==null)return;
+            bool turn=Current.TurnAt>=0;
+            var head=Current.Point(Current.Distance);
+            var axis=turn?-Current.Axis:Current.Axis;
+            var from=turn?Current.Point(Current.TurnDistance):Current.Origin;
+            var pose=new InkPose(InkPose.Project(head),axis,Vector2.Perpendicular(axis),Current.Time,
+                Mathf.Clamp01(Current.Distance/Mathf.Max(.01f,Current.Length)),frame.DetailScale,frame.Seed,
+                new(Current.Distance,Current.Length),actionAge:Current.Time,ground:head.y,working:1,
+                section:InkPose.Project(from)-InkPose.Project(head),contents:turn?1:0);
+            brush.Paint(pattern,pose,ink,3);
+        }
+
         internal Current Current;
         internal ReturnCurrentDrawing Drawing;
         private bool grounded;

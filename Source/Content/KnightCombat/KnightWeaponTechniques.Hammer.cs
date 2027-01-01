@@ -38,6 +38,8 @@ internal static partial class KnightWeaponTechniques
                 HammerSteps(motion.Body, 0f, Foot(.195f, 0f, 0f), Foot(.434f, .56f, .04f));
                 WeaponImpulse(motion.Body.Impact, .75f, 0f, -3.2f, 0f, .31f);
                 LimitContacts(motion.Body, "crush", 1);
+                motion.Body.Impact.Statuses=[new ConstructionStatus { Id="KnightArmorBreak", Duration=2.2f,
+                    AfterDamage=true, Application=ConstructionStatusApplication.Refresh }];
                 StopHammer(motion.Body, hit: true);
                 range = 2.1f;
                 use = KnightManeuver.Heavy;

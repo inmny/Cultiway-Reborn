@@ -14,9 +14,11 @@ internal static partial class InkPatterns
     {
         bool open = p.Phase >= 1;
         float t = open ? p.Phase - 1 : p.Phase;
-        float light = open ? 1 - t * t : Min(1, t * 3);
+        float light = open ? 1 - EaseOut(t) : SmoothStep(0, 1, t * 2.4f);
         float spread = open ? EaseOut(t) : 1 - t;
-        float extent = (.41f + spread * .98f) * p.Scale;
+        // 保留纸边和阵槽的尺度，手边的聚气不盖住刚离手的小法体。
+        bool hand = p.Motion == OutletMotion.Palm;
+        float extent = (.41f + spread * .98f) * p.Scale * (hand ? .71f : 1);
         var x = p.X;
         var y = p.Y;
         int count = 2;
@@ -69,7 +71,7 @@ internal static partial class InkPatterns
                 Vector2 next = p.At + dir * (extent * (angular ? 1 : .68f + .32f * f));
                 if (j > 0)
                 {
-                    float width = (.065f + .125f * f) * p.Scale;
+                    float width = (.065f + .125f * f) * p.Scale * (hand ? .76f : 1);
                     l.Line(end, next, width * 1.45f, ink.Base, .75f * light);
                     l.Line(end, next, width, ink.Mid, light);
                     l.Line(end, next, width * .48f, j == steps ? ink.Core : ink.Lit, light);
@@ -78,7 +80,7 @@ internal static partial class InkPatterns
             }
             if (l.Detail > .35f) l.Spot(end, .095f * p.Scale, ink.Core, light);
         }
-        int flecks = (int)(8 * l.Detail);
+        int flecks = (int)((hand ? 4 : 8) * l.Detail);
         for (int i = 0; i < flecks; i++)
         {
             var v = Ray(i * 2.4f + spin);
@@ -87,6 +89,12 @@ internal static partial class InkPatterns
             Vector2 tail = p.At + dir * (extent * (.56f + .7f * size));
             l.Line(tail, tail + dir * (.09f + .22f * size), .09f, i % 2 == 0 ? ink.Core : ink.Fleck, light);
         }
-        Glint(l, p.At, .26f * (1.12f - spread) * p.Scale, ink, light);
+        if (hand)
+        {
+            var lead = p.At + x * (open ? .34f * spread : 0);
+            l.Spot(lead, .14f * p.Scale, ink.Mid, .78f * light);
+            l.Line(lead - x * .13f, lead + x * .12f, .095f * p.Scale, ink.Core, light);
+        }
+        else Glint(l, p.At, .22f * (1.12f - spread) * p.Scale, ink, light);
     }
 }

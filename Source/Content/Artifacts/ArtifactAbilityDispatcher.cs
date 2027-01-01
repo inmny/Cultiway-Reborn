@@ -85,7 +85,12 @@ public static class ArtifactAbilityDispatcher
                 ArtifactAbilityInstance ability = abilitySet.abilities[j];
                 ArtifactAbilityAsset asset = Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary.get(
                     ability.ability_id);
-                if (asset == null) continue;
+                if (asset == null || !asset.Supports<TEvent>()) continue;
+                if (!runtime.attached || runtime.controller != controller)
+                {
+                    ArtifactAbilityLifecycle.Bind(controller, artifact, relation.state, abilitySet, ref runtime);
+                    artifact.GetComponent<ArtifactAbilityRuntime>() = runtime;
+                }
                 if (asset.TryHandle(context, ability, ref runtime.abilities[j], evt)) handled++;
             }
             artifact.GetComponent<ArtifactAbilityRuntime>() = runtime;

@@ -235,30 +235,15 @@ internal sealed class EarthSpikeDrawing : IDisposable
     internal static void Slab(PixelWorldCanvas canvas, Vector2 root, float width, float height, float lean,
         float broken, float alpha)
     {
-        Vector2 heel = root + new Vector2(-width * .50f, 0f);
-        Vector2 shoulder = root + new Vector2(-width * .43f + lean * .26f, -height * .43f);
-        Vector2 crown = root + new Vector2(-width * .22f + lean, -height * .87f);
-        Vector2 top = root + new Vector2(width * .13f + lean, -height);
-        Vector2 lip = root + new Vector2(width * (.35f - .19f * broken) + lean * .67f, -height * .73f);
-        Vector2 side = root + new Vector2(width * .55f + lean * .16f, -height * .26f);
-        Vector2 back = root + new Vector2(width * .48f, .62f);
-        Vector2 toe = root + new Vector2(-width * .06f, 2f);
-        Vector2 fold = root + new Vector2(width * .10f + lean * .52f, -height * .52f);
-
-        canvas.Poly(Outline, alpha, heel, shoulder, crown, top, lip, side, back, toe);
-        canvas.Poly(Shade, alpha, fold, lip, side, back, toe);
-        canvas.Poly(Face, alpha, heel + Vector2.right, shoulder, crown, fold, toe + Vector2.up);
-        canvas.Poly(Ledge, alpha, crown, top, lip, fold, Vector2.Lerp(shoulder, crown, .64f));
-        canvas.Poly(Fresh, alpha, crown, Vector2.Lerp(crown, top, .84f),
-            Vector2.Lerp(top, fold, .46f), Vector2.Lerp(crown, fold, .56f));
-
-        Vector2 seam = Vector2.Lerp(shoulder, heel, .35f);
-        Vector2 step = Vector2.Lerp(fold, toe, .53f);
-        canvas.Bar(seam, step, .57f, Stratum, alpha);
-        canvas.Bar(step, Vector2.Lerp(side, back, .43f), .52f, Outline, alpha);
-        if (broken > 0f)
-            canvas.Bar(Vector2.Lerp(top, lip, .38f), step, Lerp(.48f, 1.05f, broken), Seam,
-                alpha * Clamp01(broken * 5f));
+        Vector2 top = root + new Vector2(lean, -height);
+        float turn = Atan2(-lean, height);
+        Vector2 span = new(width * 1.22f, (top - root).magnitude + 2);
+        canvas.Picture(ArtTiles.Crag, (top + root) * .5f, span, turn, alpha);
+        // 下段留在原脚点。断裂沿石肩错开，坍塌时滑向外侧。
+        Vector2 shoulder = Vector2.Lerp(root, top, .36f - .26f * broken);
+        shoulder.x += Sign(lean) * width * (.34f + .22f * broken);
+        canvas.Picture(ArtTiles.Shale, shoulder, new Vector2(width * .69f, height * .42f + 1),
+            turn - broken * Sign(lean) * .51f, alpha);
     }
 
     /// <summary>大块迅速落回地面，小颗粒可以多滚一截，落点都在预警范围内。</summary>

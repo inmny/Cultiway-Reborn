@@ -292,6 +292,7 @@ Cultiway.Inspect.Material.Cut,切片,Slice
 Cultiway.Inspect.Material.Scrap,边料,Offcut
 Cultiway.Inspect.Material.Powder,细粉,Powder
 Cultiway.Inspect.Material.Paper,灵纸,Paper
+Cultiway.Inspect.Material.Folded,折纸胚,Folded paper
 Cultiway.Inspect.Material.Petals,花瓣,Petals
 Cultiway.Inspect.Material.Extract,提取液,Extract
 Cultiway.Inspect.Material.Refined,精粹,Purified extract
@@ -844,6 +845,13 @@ Cultiway.StillWay.House,百草庐,Herbal Still
 Cultiway.Trade.Idle,未掌印。带整料自用，或到主顾四步内接单。,Bring a whole lot or stand within four tiles of a client.
 Cultiway.Trade.Account,{0}第{1}代 · {2} · {3} · 实付{4}/{5}金 · 坊收{6}金 · 炉火{7} · 余{8}份,{0} G{1} · {2} · {3} · Paid {4}/{5} · Total {6} · Fire {7} · Units {8}
 Cultiway.Trade.Booked,立契待工,Booked
+Cultiway.Trade.Reneged,毁约失信,Reneged
+Cultiway.Trade.Assay,验过{0} · {1}份 · 杂质{2}%{3},Inspected {0} · {1} units · {2}% impurity{3}
+Cultiway.Trade.Valued, · 估{0}金, · Valued at {0}
+Cultiway.Trade.Protected, · 锁货, · Locked
+Cultiway.Trade.Sealed, · 封契, · Certified
+Cultiway.Trade.Advance, · 预支{0}金, · Advance {0}
+Cultiway.Trade.Bond, · 保金{0}金, · Bond {0}
 Cultiway.Trade.Half,初验已过,First step accepted
 Cultiway.Trade.Done,验清,Accepted
 Cultiway.Trade.Inherited,接印待试,Inherited

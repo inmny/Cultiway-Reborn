@@ -10,26 +10,37 @@ namespace Cultiway.Content.YaoBeasts;
 ///     血脉表达、固血与返祖的唯一入口。
 ///     隐性等位只代表潜力；表达结果始终写入 <see cref="YaoBody" />。
 /// </summary>
-public static class YaoBloodlineService
+public static partial class YaoBloodlineService
 {
     /// <summary>启灵节点：表达显性等位中的兼容器官，并判定一次返祖。</summary>
     public static void ExpressAtAwakening(ActorExtend actor, ref YaoGenome genome)
     {
+        ref Yao yao=ref actor.GetCultisys<Yao>();
+        ExpressAtBirth(actor,ref yao,ref genome);
         YaoAtavismResolver.Resolve(actor, YaoAtavismNode.Awakening, ref genome);
     }
 
     /// <summary>出生表达：把血脉先天器官写入刚启灵后代的真身。</summary>
     public static void ExpressAtBirth(ActorExtend child, ref Yao yao, ref YaoGenome genome)
     {
-        if (!YaoBloodlines.TryGet(genome.PrimaryBloodlineId, out YaoBloodlineAsset bloodline)) return;
+        if (YaoBloodlines.TryGet(genome.PrimaryBloodlineId, out var bloodline))
+            foreach(var innate in bloodline.InnateOrgans)
+            {
+                int rank=Mathf.Max(1,Mathf.RoundToInt(innate.rank*Mathf.Clamp01(genome.PrimaryPurity)));
+                Express(child,innate.organId,rank,YaoOrganOrigin.BloodlineExpressed);
+                // 亲代显现过的本脉器官可由子代抽中，另一等位仍保留。
+                int i=ResolveLocusIndex(innate.slotId);
+                if(genome.GenomeGeneration>0 || i<0 || genome.Loci==null || i>=genome.Loci.Length)continue;
+                ref var gene=ref genome.Loci[i];
+                gene.RecessiveOrganId=gene.DominantOrganId;
+                gene.RecessiveWeight=gene.DominantWeight;
+                gene.DominantOrganId=innate.organId;
+                gene.DominantWeight=genome.PrimaryPurity;
+            }
+        if(genome.Loci!=null)
+            foreach(var gene in genome.Loci)
+                if(gene.DominantWeight>0)Express(child,gene.DominantOrganId,1,YaoOrganOrigin.Inherited);
 
-        foreach ((string organId, int rank, string slotId) in bloodline.InnateOrgans)
-        {
-            // 纯度决定血脉器官可以表达到的最低等级；低纯度只表达器官本体。
-            int expressedRank = Mathf.Max(1, Mathf.RoundToInt(rank * Mathf.Clamp01(genome.PrimaryPurity)));
-            YaoFormPlanService.TryAddOrgan(
-                child, YaoFormIds.TrueForm, slotId, organId, expressedRank, YaoOrganOrigin.BloodlineExpressed);
-        }
     }
 
     /// <summary>

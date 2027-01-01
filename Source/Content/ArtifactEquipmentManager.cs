@@ -26,6 +26,13 @@ public class ArtifactEquipmentManager : ICanInit
         }
     }
 
+    /// <summary>读档和名册回场都是恢复原有关系，没有发生转手。只重算当前负荷，不自动换装、不推进祭炼。</summary>
+    internal static void Resume(ActorExtend actor)
+    {
+        if(!actor.HasItem<Artifact>())return;
+        Artifacts.ArtifactLoadoutPlanner.Refresh(actor, manageAutomaticEquipment:false, elapsedSeconds:0);
+    }
+
     private static void MarkArtifactCarrier(IHasInventory inventory, Entity item)
     {
         if (inventory is not ActorExtend actor || !item.HasComponent<Artifact>()) return;

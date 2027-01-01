@@ -89,6 +89,12 @@ internal static class Vigor
         VigorArt.Show(source.Base, Use.Fallen, .8f);
     }
 
+    /// <summary>武技创法和传授都依据同一份实效、持械和次数约定。</summary>
+    internal static SpellV4Design Pattern(string first,string second,string group,SpellEventKind when) =>
+        new() { Rules = 4, Basis = first, WeaponGroup = group, Follow = second,
+            On = when, AutoFollow = true,
+            DamageFrequency = when == SpellEventKind.Damage ? SpellDamageFrequency.First : SpellDamageFrequency.Legacy };
+
     /// <summary>把已学习的真实术式付诸兵器。可接受的离手、命中、格挡和落地事件由原动作编译得出。</summary>
     internal static string Weave(ActorExtend owner, string first, string second, SpellEventKind when)
     {
@@ -105,9 +111,7 @@ internal static class Vigor
             (KnightSpellV4.Results(basis, motion) & when) == 0 ||
             SpellV4Catalog.ResultFollow(second, when) is not { } rule ||
             rule.RequireDirection && !KnightSpellV4.HasDirection(when)) return null;
-        var design = new SpellV4Design { Rules = 4, Basis = first, WeaponGroup = group, Follow = spell.Id,
-            On = when, AutoFollow = true,
-            DamageFrequency = when == SpellEventKind.Damage ? SpellDamageFrequency.First : SpellDamageFrequency.Legacy };
+        var design=Pattern(first,second,group,when);
         var compiled = SpellV4Creations.TryCompile(design);
         if (compiled?.Knight == null || KnightTechniqueSkills.HasLearnedTechnique(owner, compiled.Id)) return null;
         var skill = SpellV4Creations.LearnCreation(owner, compiled, first);

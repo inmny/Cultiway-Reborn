@@ -573,8 +573,8 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
                 range * 0.72f,
                 radius,
                 tactical.ExpectedTargets,
-                tactical.Power + tactical.Offensive,
-                tactical.Control,
+                tactical.Power + tactical.Offensive + (tactical.Offensive > 0 ? tactical.Assistance : 0),
+                tactical.Control + (tactical.Offensive <= 0 && tactical.Control > 0 ? tactical.Assistance : 0),
                 Mathf.Max(
                     tactical.Utility,
                     Mathf.Max(tactical.Support, tactical.Defensive)),
@@ -604,6 +604,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
         if (tactical.Control > 0f) purpose |= CombatActionPurpose.Control;
         if (tactical.ImpactKind is SkillImpactKind.Wall or SkillImpactKind.Shield)
             purpose |= CombatActionPurpose.Barrier;
+        if (tactical.Assistance > 0) purpose |= CombatActionPurpose.Cooperation;
         if (tactical.ImpactKind == SkillImpactKind.Field)
             purpose |= CombatActionPurpose.Field;
         return purpose == CombatActionPurpose.None

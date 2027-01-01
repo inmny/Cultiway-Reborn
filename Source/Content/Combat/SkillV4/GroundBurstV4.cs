@@ -180,7 +180,7 @@ internal static class GroundBurstV4
 
     /// <summary>场地裁切由同一份形态共用，原招仍画自己的柱脚和火体。</summary>
     internal sealed class Placed(SpellShape shape, WorldSpellCast world, SpellGroundFootprint footprint, string permission)
-        : SpellShape, IWorldSpellPlacement
+        : SpellShape, IScenePlacement
     {
         private readonly GroundCoverageV4.Field field = new(world, footprint, permission);
         private double checkedAt = -1d;

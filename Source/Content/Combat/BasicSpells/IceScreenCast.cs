@@ -1,4 +1,6 @@
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -63,7 +65,8 @@ ActiveAbilityTargetMode.Point)
             facing = formationNormal?.normalized ?? offset.normalized;
             if (facing == Vector2.zero) return false;
 
-            return CanPlaceSurface(point, facing, HalfLength, HalfDepth, target.WorldScope, AbilityId);
+            var volume = new SpellVolume(point, new Vector3(HalfLength, HalfDepth, Height * .5f), facing, false);
+            return CanPlaceSurface(volume, target.WorldScope, AbilityId);
         }
 
         /// <summary>幕心必须与施术者隔开，并留在原有点选距离内。</summary>
@@ -74,24 +77,20 @@ ActiveAbilityTargetMode.Point)
             return distance >= MinimumRange * MinimumRange && distance <= Range * Range;
         }
 
-        /// <summary>检查整条冰带覆盖的干地和任务许可。</summary>
-        /// <param name="point">这段冰屏的幕心。</param>
-        /// <param name="facing">屏面归一化后的正面朝向。</param>
-        /// <param name="halfLength">实际挡面的半宽。</param>
-        /// <param name="halfDepth">实际挡面的半厚。</param>
-        /// <param name="scope">任务允许的地块范围。</param>
-        /// <param name="ability">本次实际施放的法术编号。</param>
-        internal static bool CanPlaceSurface(Vector2 point, Vector2 facing, float halfLength, float halfDepth,
-            ConstructionWorldScope scope, string ability)
+        /// <summary>主图与洞天都按作用体的方向逐格核对整条挡面，斜向挡面不误占外包的空角。</summary>
+        internal static bool CanPlaceSurface(in SpellVolume volume, ConstructionWorldScope scope,
+            string ability, WorldSpellCast cast = null)
         {
-            MapBox map = World.world;
-            if (map == null) return false;
-            var along = new Vector2(-facing.y, facing.x);
-            var extent = new Vector2(Mathf.Abs(along.x) * halfLength + Mathf.Abs(facing.x) * halfDepth,
-                Mathf.Abs(along.y) * halfLength + Mathf.Abs(facing.y) * halfDepth);
+            var grid = cast?.Local?.Grid;
+            MapBox map = grid == null ? World.world : null;
+            if (grid == null && map == null) return false;
+            Vector2 point = volume.Centre, facing = volume.Forward;
+            float halfLength = volume.Half.x, halfDepth = volume.Half.y;
+            var along = Vector2.Perpendicular(facing);
+            Vector2 extent = volume.Extent(0);
             int left = Mathf.FloorToInt(point.x - extent.x), right = Mathf.FloorToInt(point.x + extent.x);
             int bottom = Mathf.FloorToInt(point.y - extent.y), top = Mathf.FloorToInt(point.y + extent.y);
-            if (left < 0 || bottom < 0 || right >= MapBox.width || top >= MapBox.height) return false;
+            if (left < 0 || bottom < 0 || right >= (grid?.Width ?? MapBox.width) || top >= (grid?.Height ?? MapBox.height)) return false;
             float tileReach = .5f * (Mathf.Abs(facing.x) + Mathf.Abs(facing.y));
             for (int tileY = bottom; tileY <= top; tileY++)
             for (int tileX = left; tileX <= right; tileX++)
@@ -99,6 +98,11 @@ ActiveAbilityTargetMode.Point)
                 var tileOffset = new Vector2(tileX + .5f, tileY + .5f) - point;
                 if (Mathf.Abs(Vector2.Dot(tileOffset, facing)) > halfDepth + tileReach ||
                     Mathf.Abs(Vector2.Dot(tileOffset, along)) > halfLength + tileReach) continue;
+                if (grid != null)
+                {
+                    if (!cast.DryFoot(new Vector2(tileX + .5f, tileY + .5f), false)) return false;
+                    continue;
+                }
                 WorldTile tile = map.GetTileSimple(tileX, tileY);
                 if (tile?.Type is not { ground: true, block: false, liquid: false } ||
                     scope?.Allows(ability, tile) == false) return false;

@@ -61,10 +61,10 @@ internal static class FanEmberV4
         }
     }
 
-    private sealed class FanShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch
+    private sealed class FanShape : SpellShape, IScenePlacement, IWorldSpellLaunch
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
-            Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != cast.Foot ||
+            Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != cast.Foot || cast.Local != null ||
                 WallSparkContact.IsGrounded(World.world, cast.Caster));
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)

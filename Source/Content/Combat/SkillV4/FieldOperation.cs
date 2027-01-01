@@ -1,6 +1,7 @@
 using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
@@ -9,7 +10,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>落点周围的一次真实操作。配方和常驻设施共用选取、可用条件、结算与回执。</summary>
-internal sealed class FieldOperation : SpellShape, IFieldProjection
+internal sealed class FieldOperation : SpellShape, IFieldProjection, IWorldOnlySpell
 {
     internal enum Recipient { Ground, Plant, Friend, Enemy }
     internal readonly string Id, Material;
@@ -19,14 +20,17 @@ internal sealed class FieldOperation : SpellShape, IFieldProjection
     private readonly Func<Actor, Vector2, bool> accepts;
     private readonly Func<Actor, Actor, Vector2, float, SpellEvent> apply;
     private readonly float amount;
+    /// <summary>图案仅在实际交付后提交，和配方共用同一份配置。</summary>
+    private readonly InkPattern feedback;
 
-    internal FieldOperation(string id, string name, string material, Recipient target, SpellEventKind results,
+    internal FieldOperation(string id, string name, string material, Recipient target, InkPattern feedback, SpellEventKind results,
         Func<Actor, Vector2, bool> test, Func<Actor, Actor, Vector2, float, SpellEvent> change, float quantity = 1)
     {
         Id = id;
         label = name;
         Material = material;
         Target = target;
+        this.feedback = feedback;
         Results = results;
         accepts = test;
         apply = change;
@@ -101,6 +105,6 @@ internal sealed class FieldOperation : SpellShape, IFieldProjection
     public override void Draw(in SpellFrame frame, ISpellBrush brush)
     {
         if (brush is WorldSpellBrush world && world.Cast?.ReadPulse(frame.Seed) is { Delivered: > 0 } pulse)
-            SpellSourceRuntime.DrawOperation(world, frame, pulse, Material);
+            SpellSourceRuntime.DrawOperation(world, frame, pulse, Material, feedback);
     }
 }

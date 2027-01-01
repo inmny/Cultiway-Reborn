@@ -63,8 +63,11 @@ public sealed partial class WorldMaterialService
 
     /// <summary>原版冰面也带液体标记。触水、导电和借势都只认尚未结冰的水面。</summary>
     /// <param name="tile">实际地格。</param>
-    internal static bool IsNativeWater(WorldTile tile) => tile?.Type is
-        { liquid: true, ocean: true, lava: false, can_be_unfrozen: false, forever_frozen: false } && !tile.isFrozen();
+    internal static bool IsNativeWater(WorldTile tile) => LiquidWater(tile?.Type) && !tile.isFrozen();
+
+    /// <summary>原版水面材质。主图另有逐格冻结标记，洞天直接持有所在格的地形。</summary>
+    internal static bool LiquidWater(TileTypeBase floor) => floor is
+        { liquid: true, ocean: true, lava: false, can_be_unfrozen: false, forever_frozen: false };
 
     /// <summary>原版地块没有体积资料时只建立零厚接触面，不创造水量或资源。</summary>
     /// <param name="x">原版横格。</param><param name="y">原版纵格。</param><param name="column">实际原版水面或海水柱。</param>

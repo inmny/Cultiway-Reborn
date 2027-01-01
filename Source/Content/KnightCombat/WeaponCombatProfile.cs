@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Core.Visuals.ActorActions;
 
@@ -9,6 +10,7 @@ internal sealed class WeaponCombatProfile(string art, float reach, params ActorA
 {
     /// <summary>复用已有刃光和触点画稿。</summary>
     internal readonly string Art = art;
+    internal InkPattern Echo { get; set; }
     /// <summary>近身观察距离，具体招式仍按自身范围判定。</summary>
     internal readonly float Reach = reach;
     /// <summary>常用交手距离。远距离突进的最大射程不参与日常站位。</summary>
@@ -33,16 +35,16 @@ internal sealed class WeaponCombatProfile(string art, float reach, params ActorA
     static WeaponCombatProfile()
     {
         Register("spear", new("spear", 9.5f, ActorActionId.Thrust, ActorActionId.SpearCloseSweep,
-            ActorActionId.LongSpearThrust) { LongGrip = true, FightingRange = 2.25f });
+            ActorActionId.LongSpearThrust) { Echo=KnightInk.Pike, LongGrip = true, FightingRange = 2.25f });
         Register("staff", new("spear", 6f, ActorActionId.Thrust, ActorActionId.Heavy) { LongGrip = true });
         Register("sword", new("sword", 5f, ActorActionId.Slash, ActorActionId.SwordBackhand,
-            ActorActionId.SwordPress) { Flank = true });
+            ActorActionId.SwordPress) { Echo=KnightInk.Sword, Flank = true });
         Register("shield", new("shield", 6.75f, ActorActionId.ShieldDrive, ActorActionId.ShieldParry,
-            ActorActionId.ShieldSweep) { Intercept = true });
-        Register("axe", new("axe", 5f, ActorActionId.Heavy, ActorActionId.AxeBackCut, ActorActionId.AxeCleave));
+            ActorActionId.ShieldSweep) { Echo=KnightInk.Shield, Intercept = true });
+        Register("axe", new("axe", 5f, ActorActionId.Heavy, ActorActionId.AxeBackCut, ActorActionId.AxeCleave) { Echo=KnightInk.Axe });
         Register("hammer", new("hammer", 5f, ActorActionId.HammerShove, ActorActionId.Heavy,
-            ActorActionId.HammerSweep) { Impact = true });
-        Register("bow", new("bow", 13.5f, ActorActionId.Shoot, ActorActionId.BowQuick) { Projectile = true, FightingRange = 7f });
+            ActorActionId.HammerSweep) { Echo=KnightInk.Hammer, Impact = true });
+        Register("bow", new("bow", 13.5f, ActorActionId.Shoot, ActorActionId.BowQuick) { Echo=KnightInk.Bow, Projectile = true, FightingRange = 7f });
     }
 
     /// <summary>扩展装备使用新组名登记，可直接沿用某个已有打法。</summary>

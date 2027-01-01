@@ -1154,7 +1154,8 @@ public sealed partial class ActionSimulation : ICooperativeSystemStep
                           candidate.Left.Running.Cast.Plan.Body.Construction.Relations[candidate.BodyRelation].To.Part == "item";
             if (!environment && !weapon) break;
             float shorter = step * candidate.Fraction;
-            if (shorter >= step || clock + shorter <= clock ||
+            // 不能再分时保留当前扫掠得出的触点。退回同一姿态会丢掉来向，下一轮又尝试同一小步。
+            if (shorter >= step || clock + shorter <= clock || !candidate.Left.Running.Cast.CanRefinePose(shorter) ||
                 (step - shorter) <= Mathf.Max(step * .00001f, .00000001f)) break;
             RestorePrediction();
             step = shorter;

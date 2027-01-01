@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.Components;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
-using Friflo.Engine.ECS;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -45,12 +44,8 @@ internal static class ArmorFadeV4
         float scale = world.Local == null ? SkillCasterContextService.Resolve(world.Caster.GetExtend()).EffectScale : world.EffectScale;
         float duration = ArmorFadeCast.Duration * scale;
         SpellOperations.Affect(context, "armor_break", duration, actor =>
-        {
-            var applied = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.ArmorBreak,
-                duration, world.PresentAuthor, world.CasterPower);
-            if (person != null && applied.Changed) person.Applied = applied.Instance;
-            return applied;
-        });
+            CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.ArmorBreak,
+                duration, world.PresentAuthor, world.CasterPower));
     }
 
     private sealed class Person(Actor actor, Actor caster)
@@ -61,7 +56,6 @@ internal static class ArmorFadeV4
         internal readonly float Side = Mathf.Sign(Mathf.Abs(caster.current_position.x - actor.current_position.x) > .01f
             ? caster.current_position.x - actor.current_position.x : actor.flip ? 1f : -1f);
         internal AbilityCapsule Body = ReadBody(actor);
-        internal Entity Applied;
 
         internal bool CanTarget(WorldSpellCast world) => StillHere &&
             ArmorFadeCast.CanTarget(world.Caster, new ActiveAbilityTarget(Actor, Actor.current_position,
@@ -71,7 +65,7 @@ internal static class ArmorFadeV4
     private static AbilityCapsule ReadBody(Actor actor) =>
         ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor), Vector3.zero);
 
-    private sealed class FadeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class FadeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IInkBody, ISpellShadowArt
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume)
         {
@@ -109,7 +103,7 @@ internal static class ArmorFadeV4
             {
                 if (next.Progress >= 1f)
                 {
-                    Vector3 point = next.Position + ArmorFadeDrawing.ContactOffset(person.Side, Height(person.Actor));
+                    Vector3 point = next.Position + new Vector3(person.Side*.37f,-.1f,.54f)*Height(person.Actor);
                     contacts.Add(new SpellContact(1f,
                         new SpellEvent(SpellEventKind.Actor, point, person.Actor.id, direction: next.Forward)));
                 }
@@ -130,62 +124,29 @@ internal static class ArmorFadeV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, frame.Size * .25f, frame.Forward, true);
 
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) => DrawTravel(frame, brush, 0f);
-        public override void Draw(in SpellFrame frame, ISpellBrush brush) => DrawTravel(frame, brush, frame.Progress);
+        private static readonly Pigment Ink=new("#211833","#3c264f","#7a476b","#d4807b","#fbddc4","#bc8cd5");
 
-        private static void DrawTravel(in SpellFrame frame, ISpellBrush brush, float rise)
+        public override void DrawPreparation(in SpellFrame frame,ISpellBrush brush)=>Lift(frame,brush,frame.Progress*.21f);
+        public override void Draw(in SpellFrame frame,ISpellBrush brush)=>Lift(frame,brush,.21f+frame.Progress*.79f);
+
+        private static void Lift(in SpellFrame frame,ISpellBrush brush,float reach)
         {
-            if (brush is not WorldSpellBrush world) return;
-            Person person = Find(world.Cast, frame.Seed);
-            ArmorFadeDrawing art = Art(world, frame.Seed);
-            Paint(art, frame.Position, frame.Size, person, rise, -1f, 0f, false);
+            if(brush is not WorldSpellBrush world)return;
+            var person=Find(world.Cast,frame.Seed);
+            float side=person?.Side??(frame.Forward.x>0?-1:1);
+            float body=person?.StillHere==true?Height(person.Actor):1;
+            float scale=Mathf.Clamp(Mathf.Sqrt(frame.DetailScale),.8f,2.78f);
+            var pose=new InkPose(InkPose.Project(frame.Position),Vector2.right*side,Vector2.up,frame.Age,
+                reach,scale,world.Seed+frame.Seed,ground:frame.Position.y,working:Mathf.Clamp01(reach*6),
+                section:new(body,0),tension:frame.Tension);
+            world.Paint(Brushwork.LiftScales,pose,Ink,2.41f*scale);
         }
 
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        public override void DrawFeedback(in SpellFrame frame,in SpellEvent result,ISpellBrush brush)
         {
-            if ((result.Kind & (Stops | SpellEventKind.StatusApplied | SpellEventKind.Expired)) == 0 ||
-                brush is not WorldSpellBrush world) return;
-            Person person = Find(world.Cast, frame.Seed);
-            ArmorFadeDrawing art = Art(world, frame.Seed);
-            Vector3 point = frame.Position, size = frame.Size;
-            if (result.Kind != SpellEventKind.StatusApplied || person?.StillHere != true)
-            {
-                float rise = frame.Progress;
-                world.KeepArt(frame.Seed, ArmorFadeCast.RetractTime,
-                    age => Paint(art, point, size, person, rise, -1f, age / ArmorFadeCast.RetractTime, false));
-                return;
-            }
-            float duration = result.Amount;
-            Entity status = person.Applied;
-            float closeAt = -1f, previous = 0f;
-            world.KeepArt(frame.Seed, duration + ArmorFadeCast.RetractTime, age =>
-            {
-                bool alive = closeAt < 0f && person.StillHere && !status.IsNull &&
-                    CombatStatusEffects.TryGetStatus(person.Actor, StatusEffects.ArmorBreak, world.Cast.Caster, out Entity current) &&
-                    current == status && current.GetComponent<AliveTimer>().value >= previous;
-                if (alive)
-                {
-                    point = SpatialActorPose.Foot(person.Actor);
-                    previous = status.GetComponent<AliveTimer>().value;
-                }
-                else if (closeAt < 0f) closeAt = age;
-                float retract = closeAt < 0f ? 0f : Mathf.Clamp01((age - closeAt) / ArmorFadeCast.RetractTime);
-                Paint(art, point, size, person, 1f, previous, retract, alive);
-            });
+            if(brush is not WorldSpellBrush world)return;
+            float side=Find(world.Cast,frame.Seed)?.Side??(frame.Forward.x>0?-1:1);
+            world.FollowStatus(frame,result,Brushwork.LiftScales,Ink,Vector2.right*side,ArmorFadeCast.RetractTime);
         }
-
-        private static void Paint(ArmorFadeDrawing art, Vector3 point, Vector3 size, Person person, float rise,
-            float age, float retract, bool active)
-        {
-            float side = person?.Side ?? -1f;
-            Actor actor = person?.StillHere == true ? person.Actor : null;
-            Vector2 offset = actor == null ? Vector2.zero : actor.move_jump_offset + actor.shake_offset;
-            float height = (actor == null ? 1f : Height(actor)) * size.z;
-            art.SetSize(size);
-            art.Draw(point, offset, height, side, rise, age, retract, active);
-        }
-
-        private static ArmorFadeDrawing Art(WorldSpellBrush world, int seed) =>
-            world.UseArt(seed, static root => new ArmorFadeDrawing(root));
     }
 }

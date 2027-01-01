@@ -30,6 +30,47 @@ internal static class ClayGuardCast
     /// <summary>吸收上限与生效的世界秒数。</summary>
     internal const float Capacity = 10f, Duration = .8f;
 
+    /// <summary>合拢时长、碎片落地后的余量和触点陶屑的可见秒数。</summary>
+    internal const float GatherTime = .13f, LandTime = .14f;
+    internal const float ChipTime = .23f;
+
+    /// <summary>陶片错时脱开，重力以每平方秒的地块数表示。</summary>
+    internal const float PlateDelay = .028f, LastPlateDelay = 2f * PlateDelay, Gravity = 28f;
+
+    /// <summary>三片陶的共用弧边，相邻弧边在合拢时相接。</summary>
+    internal static readonly float[] Edges = [-1.24f, -.46f, .43f, 1.23f];
+
+    /// <summary>受护人的弯甲。弧边、脱落顺序和触地时刻由同一份身位推算，离开画面也照常落地。</summary>
+    internal readonly struct ShellPose(Vector3 anchor,float height,float facing)
+    {
+        internal readonly Vector3 Foot=anchor;
+        internal readonly float Height=height;
+        internal readonly float Facing=facing;
+        internal float Lower=>Mathf.Max(0,Foot.z+.08f*Height);
+        internal float FallTime=>Mathf.Sqrt(2*Lower/Gravity);
+        internal float MiddleTime=>PlateDelay+FallTime;
+        internal float DetachTime=>Mathf.Max(ChipTime,FallTime+LastPlateDelay+LandTime);
+
+        internal static ShellPose Follow(Actor wearer)=>
+            new(SpatialActorPose.Foot(wearer),SpatialActorPose.Height(wearer),wearer.flip?-1f:1f);
+
+        internal Vector2 Slide(float middle,float close,float age)=>
+            new Vector2(Mathf.Sin(middle),-.58f*Mathf.Cos(middle))*(Height*(.26f*(1-close)+.82f*age));
+
+        internal Vector2 Base(float angle,float lip,Vector2 shift)
+        {
+            float turn=angle+Facing*.20f;
+            return (Vector2)Foot+shift+Height*new Vector2(.12f*Facing+(.64f+lip)*Mathf.Sin(turn),
+                -.18f-(.28f+lip)*Mathf.Cos(turn));
+        }
+
+        internal Vector2 Landing()
+        {
+            float middle=(Edges[1]+Edges[2])*.5f;
+            return Base(middle,0,Slide(middle,1,FallTime));
+        }
+    }
+
     /// <summary>一次实际吸收留下的触点、方向、时刻、吸收量和碎屑种子。</summary>
     /// <param name="point">实际触点和离地高度。</param>
     /// <param name="outward">从人物朝触点的方向。</param>

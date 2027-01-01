@@ -116,6 +116,8 @@ internal sealed class SpiritVeinSectionSaveData
     public float MonthlyTransfer;
     /// <summary>保存 Patency 的当前值。</summary>
     public float Patency;
+    /// <summary>新旧档均只记尚未化解的截脉余量。</summary>
+    public float Choked;
     /// <summary>保存 Purity 的当前值。</summary>
     public float Purity;
     /// <summary>保存 Composition 的当前值。</summary>
@@ -142,6 +144,7 @@ internal sealed class SpiritVeinSectionSaveData
         MonthlySupply = value.MonthlySupply,
         MonthlyTransfer = value.MonthlyTransfer,
         Patency = value.Patency,
+        Choked = value.Choked,
         Purity = value.Purity,
         Composition = value.Composition,
         Status = value.Status,
@@ -163,6 +166,7 @@ internal sealed class SpiritVeinSectionSaveData
         value.MonthlySupply = MonthlySupply;
         value.MonthlyTransfer = MonthlyTransfer;
         value.Patency = Patency;
+        value.Choked = Choked;
         value.Purity = Purity;
         value.Composition = Composition;
         value.Status = Status;

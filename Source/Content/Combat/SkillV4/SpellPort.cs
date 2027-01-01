@@ -46,8 +46,8 @@ internal sealed class SpellPort
     /// <summary>混编和接续不能把依赖真实身体的动作藏在可投送的主术中。</summary>
     private static SpellNeed Requirements(SpellRecipe recipe)
     {
-        SpellNeed needs = recipe.NeedsMotion || recipe.Shape is IWorldSpellBody ? SpellNeed.Body : SpellNeed.None;
-        if (recipe.Requirement != null) needs |= SpellNeed.Offering;
+        SpellNeed needs = recipe.NeedsMotion || recipe.Shape is IWorldSpellBody or BeatShape { Attached:true } ? SpellNeed.Body : SpellNeed.None;
+        if (recipe.Requirement != null || recipe.Joint) needs |= SpellNeed.Offering;
         if (recipe.SelfTarget) needs |= SpellNeed.Personal;
         if (recipe.Source != null) needs |= SpellNeed.Station;
         if (recipe.HasEffectPayment)
@@ -69,7 +69,7 @@ internal sealed class SpellPort
         recipe.Effects.All(rule => rule.Continuation == null || Free(rule.Continuation));
 
     /// <summary>地块、灵植和真实炉次仅存在于主图。不能通过接续或混编从演武场写回主图。</summary>
-    internal static bool InScene(SpellRecipe recipe) => recipe.Shape is not FieldOperation &&
+    internal static bool InScene(SpellRecipe recipe) => recipe.Shape is not IWorldOnlySpell && ArtRoot.For(recipe)?.NeedsLand != true &&
         (recipe.Companions == null || recipe.Companions.All(InScene)) &&
         recipe.Effects.All(rule => rule.Continuation == null || InScene(rule.Continuation));
 
@@ -195,12 +195,12 @@ internal static class SpellInsights
     private static readonly Dictionary<(SpellEventKind, BasicSpellRole), string> principles = new();
 
     /// <summary>借用原本的一次领悟机会，不在受击和技能枚举的过程中直接改所学。</summary>
-    internal static string Recall(Actor actor, HashSet<string> known)
+    internal static string Recall(Actor actor, HashSet<string> known, Func<string,bool> accepts = null)
     {
         actor.data.get(Key, out string list, "");
         if (string.IsNullOrEmpty(list)) return null;
         foreach (string id in list.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
-            if (!known.Contains(id) && LearnedSpellV4Abilities.IsRecipe(id)) return id;
+            if (!known.Contains(id) && LearnedSpellV4Abilities.IsRecipe(id) && (accepts==null || accepts(id))) return id;
         return null;
     }
 }

@@ -1,4 +1,7 @@
 using Cultiway.Content.Skills;
+using Cultiway.Core.SubWorlds.Objects;
+using Cultiway.Core.SubWorlds.Runtime;
+using UnityEngine;
 using static Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -35,9 +38,9 @@ internal static class BorrowedMatter
                     WorldMaterialService.HasGroundMatter(tile.pos, Fire),
             Wood => tile.building is { asset.flora_type: FloraType.Tree } tree && tree.isUsable() ||
                     WorldMaterialService.HasGroundMatter(tile.pos, Wood),
-            Earth => tile.main_type is { soil: true } or { sand: true } or { rocks: true } ||
+            Earth => Soil(tile.main_type) ||
                      WorldMaterialService.HasGroundMatter(tile.pos, Earth),
-            Metal => HasMetalOre(tile.building) || WorldMaterialService.HasGroundMatter(tile.pos, "iron") ||
+            Metal => tile.building is { } mine && mine.isUsable() && HasMetalOre(mine.asset) || WorldMaterialService.HasGroundMatter(tile.pos, "iron") ||
                      WorldMaterialService.HasGroundMatter(tile.pos, "gold"),
             Chaos => WorldMaterialService.HasGroundMatter(tile.pos, "entropy"),
             _ => WorldMaterialService.HasGroundMatter(tile.pos, material),
@@ -53,6 +56,26 @@ internal static class BorrowedMatter
         return material == Ice && HasWater(tile) ? Water : null;
     }
 
+    /// <summary>按当前场地的原生地形和在场建筑采样。演武只认自己备好的材料，不借主图同坐标的物件。</summary>
+    internal static string Medium(SubWorldCombat scene, Vector2Int cell, string material)
+    {
+        if (!scene.Grid.Contains(cell.x, cell.y) || scene.Wall(cell)) return null;
+        int slot = scene.Grid.GetIndex(cell.x, cell.y);
+        if (scene.Materials.TryGetValue(slot, out var held) && held == material) return held;
+        if (scene.Runtime == null || scene.Grid.GetTile(slot).AirOnly) return null;
+
+        var type = scene.Grid.GetTerrainType(slot);
+        if (material is Water or Ice or Lightning && WorldMaterialService.LiquidWater(type)) return Water;
+        if (material == Ice && type.ocean && !type.lava && (type.forever_frozen || type.can_be_unfrozen)) return Ice;
+        if (material == Earth && Soil(scene.Grid.GetMainType(slot))) return Earth;
+        if (material is not (Wood or Metal) || !scene.Runtime.Buildings.TryGetAtTile(slot, out var entity) ||
+            !entity.TryGetComponent(out SubWorldBuilding building)) return null;
+        var asset = AssetManager.buildings.get(building.BuildingAssetId);
+        return material == Wood ? asset?.flora_type == FloraType.Tree ? Wood : null : HasMetalOre(asset) ? Metal : null;
+    }
+
+    private static bool Soil(TileType tile) => tile is { soil: true } or { sand: true } or { rocks: true };
+
     /// <summary>只借尚未结冰的水面或已经落地的液态水。</summary>
     /// <param name="tile">当前世界的候选地格。</param>
     /// <param name="minimumDepth">雷借水时还要满足导电水深。</param>
@@ -60,11 +83,10 @@ internal static class BorrowedMatter
         WorldMaterialService.HasGroundMatter(tile.pos, Water, "liquid", minimumDepth);
 
     /// <summary>按矿物实际产物区分金属矿、骨堆、宝石和普通石块。</summary>
-    /// <param name="building">该格现有的建筑或矿物。</param>
-    private static bool HasMetalOre(Building building)
+    /// <param name="asset">该格现有的建筑或矿物原型。</param>
+    private static bool HasMetalOre(BuildingAsset asset)
     {
-        if (building?.asset is not { building_type: BuildingType.Building_Mineral, resources_given: { } resources } ||
-            !building.isUsable()) return false;
+        if (asset is not { building_type: BuildingType.Building_Mineral, resources_given: { } resources }) return false;
         foreach (var resource in resources)
             if (resource.amount > 0 && resource.id is "common_metals" or "gold" or "silver" or "mythril" or "adamantine")
                 return true;

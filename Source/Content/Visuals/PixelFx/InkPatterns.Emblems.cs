@@ -6,50 +6,6 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 internal static partial class InkPatterns
 {
-    /// <summary>外瓣先开，内瓣随后托起人物。瓣根绕椭圆分层，靠镜头的一侧贴近水面。</summary>
-    internal static void Lotus(InkLines l, in InkPose p, in Pigment ink)
-    {
-        var root = p.At - Vector2.up * .49f;
-        float t = p.Phase, a = Envelope(t);
-        float size = EaseOut(t * 3.2f);
-        l.Spot(root, size * 2.1f, ink.Edge, .51f * a, true, .25f);
-        for (int ring = 0; ring < 3; ring++)
-        {
-            int count = 10 - 2 * ring;
-            for (int i = 0; i < count; i++)
-            {
-                float seed = Noise(p.Seed, i + ring * 10);
-                float age = t - .05f * seed - .047f * ring;
-                if (age <= 0) continue;
-                float reach = EaseOut(age * 6) * (.92f + .15f * seed);
-                float open = SmoothStep(0, 1, (age - .08f) * 3.2f);
-                float curl = Pulse(age, .18f, .26f, .19f);
-                float fall = SmoothStep(0, 1, (age - .54f - .09f * seed) * 3.9f);
-                float angle = (i + .27f * ring) * (2 * PI / count) + (ring == 1 ? -.48f : .52f) * open;
-                float x = Sin(angle), z = Cos(angle);
-                bool rear = z > -.12f;
-                float radius = .31f + open * (2.14f - .56f * ring) + .19f * curl;
-                float lift = 1.93f + .31f * ring - (1.68f - .25f * ring) * open;
-                float depth = SmoothStep(0, 1, (z + .34f) / .55f);
-                float y = Mathf.Lerp(.27f + z * (.63f - .15f * ring), lift + z * (.33f + .6f * open), depth);
-                var origin = root + new Vector2(.18f * x, .15f * z) * reach;
-                var tip = new Vector2(x * radius, y + .11f * Sin(10 * age + i)) * reach;
-                var fold = new Vector2(x * (.28f - .47f * curl), Mathf.Lerp(-.26f, -.53f * open, depth)) * reach;
-                float width = (.22f + .19f * open) * (.7f + .3f * depth) * reach;
-                if (fall > 0)
-                {
-                    // 脱落时瓣根追上瓣尖，轻瓣顺势翻面，离开花托后再下坠。
-                    origin += fall * (tip * .66f + new Vector2(.77f * x + .38f * Sin(angle + 5 * fall),
-                        3.4f + seed - 3.15f * fall));
-                    tip = Vector2.Lerp(tip, Ray(angle + 5 * fall + seed) * .67f, fall);
-                    width *= (1 - .42f * fall) * (1 - .76f * Pow(Sin(PI * fall), 2));
-                }
-                Leaf(l, origin, tip * .5f + fold * (1 - fall), tip, width, ink, a * (1 - fall), rear);
-            }
-        }
-        Glint(l, root, .18f * a, ink, a);
-    }
-
     /// <summary>沿二次曲线分段铺开瓣面，尖端回卷，折线两侧分别保留暗腹和受光面。</summary>
     private static void Leaf(InkLines l, Vector2 root, Vector2 control, Vector2 tip,
         float width, in Pigment ink, float a, bool rear, float facing = 1)

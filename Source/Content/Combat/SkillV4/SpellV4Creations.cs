@@ -187,7 +187,29 @@ internal static class SpellV4Creations
                     .OrderBy(id => id, StringComparer.Ordinal).ToArray();
                 if (Build(draft) is { } upgrade) yield return (upgrade, original);
             }
-            if (previous?.Stages != null || previous?.Swarm != null) continue;
+            if (previous?.Stages != null || previous?.Swarm != null)
+            {
+                // 已经学到的成品继续改谱，沿用原阵，不能借此把后招改成自发。
+                if (request.Level >= 2 && explored.Add(original + "/timing"))
+                {
+                    // 先挑本术本就允许的一种打法。有效接法、阵位、词条冲突仍交给同一编译入口检查。
+                    var strokes = SpellV4Catalog.AffixOptions(basis).Where(SpellV4Catalog.IsStroke)
+                        .Where(t => !previous.Affixes.Contains(t) && request.CanUse(t)).ToArray();
+                    if (strokes.Length != 0 && previous.ChangeTerm(strokes[random.Next(strokes.Length)]) is { } varied &&
+                        Build(varied) is { } turn && HeavenScrolls.Title(turn.Id) == null)
+                        yield return (turn, original);
+                    int first = random.Next(2);
+                    for (int hand = 0; hand < 2; hand++)
+                    {
+                        var revision = previous.ChangeTerm(hand == first ? SpellV4Catalog.Quick : SpellV4Catalog.Wind);
+                        if (revision == null || previous.Affixes.Any(t => !SpellV4Catalog.IsExertion(t) && !revision.Affixes.Contains(t)))
+                            continue;
+                        if (Build(revision) is { } edition && HeavenScrolls.Title(edition.Id) == null)
+                            yield return (edition, original);
+                    }
+                }
+                continue;
+            }
             string[] allowed = SpellV4Catalog.AffixOptions(basis);
             var affixes = new List<string>((previous?.Affixes ?? []).Where(allowed.Contains));
             SpellArrangement arrangement = previous?.Arrangement;
@@ -258,7 +280,7 @@ internal static class SpellV4Creations
                     arrangement?.Mode is not (SpellArrangementMode.Ring or SpellArrangementMode.Route)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
                 (id != SpellV4Catalog.GatherForce || !deepGathered)).ToArray() : [];
-            var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
+            var patterns = SpellV4Catalog.Independent(basis) && !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
                 affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
                 .Where(pattern => pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing)).ToArray() : [];
             var routes = previous != null && previous.Affixes.Length > 0
@@ -318,7 +340,7 @@ internal static class SpellV4Creations
         // 先从已经掌握的独立飞行术里找互补的同伴，避免反复抽到地面或身体动作。
         if (request.Level >= 3 && random.Next(2) == 0)
         {
-            string[] pilots = pool.Where(id => SpellV4Catalog.CanGuide(id)).ToArray();
+            string[] pilots = pool.Where(id => SpellV4Catalog.Independent(id) && SpellV4Catalog.CanGuide(id)).ToArray();
             if (pilots.Length > 1 && (source == null || pilots.Contains(source)))
             {
                 string lead = source ?? PickSpell(pilots, request, random, true);
@@ -382,7 +404,7 @@ internal static class SpellV4Creations
                 provider = scope == 0 ? draft.Basis : draft.Companions[scope - 1];
             }
             var events = SpellV4Catalog.ResultsOf(provider).Append(SpellEventKind.Released).ToArray();
-            bool trail = SpellV4Catalog.Travels(SpellV4Catalog.FamilyOf(provider)) && random.Next(3) == 0;
+            bool trail = SpellV4Catalog.Independent(SpellV4Catalog.FamilyOf(provider)) && SpellV4Catalog.Travels(SpellV4Catalog.FamilyOf(provider)) && random.Next(3) == 0;
             var trigger = trail ? SpellEventKind.Travelled : events[random.Next(events.Length)];
             var child = PickSpell(pool, request, random, false);
             if (child == parent || child == draft.Follow) continue;
@@ -425,8 +447,8 @@ internal static class SpellV4Creations
         }
         if (draft.Companions != null || random.Next(4) == 0) return;
         var candidates = request.Known.Select(SpellV4Catalog.FamilyOf).Distinct().Where(id =>
-            id != draft.Basis && SpellV4Catalog.CanJoin(id) &&
-            (swarm.Path.Length == 0 || SpellV4Catalog.CanGuide(id)) &&
+            id != draft.Basis && SpellV4Catalog.Independent(id) && SpellV4Catalog.CanJoin(id) &&
+            (swarm.Path.Length == 0 || SpellV4Catalog.Independent(id) && SpellV4Catalog.CanGuide(id)) &&
             SpellV4Catalog.TryGet(id, out var candidate) && candidate.Channel.HasFlag(Core.Skills.ActiveAbilities.ActiveAbilityChannel.Combat) &&
             candidate.Role is BasicSpellRole.Attack or BasicSpellRole.Control)
             .ToArray();
@@ -605,7 +627,11 @@ internal static class SpellV4Creations
         if (designs.ContainsKey(id)) return true;
         if (designs.Count >= MaximumDefinitions) return false;
         if (spell.Knight != null) KnightTechniqueSkills.RegisterVariant(spell);
-        else LearnedSpellV4Abilities.RegisterCreated(spell);
+        else
+        {
+            spell.FigureSource = HeavenScrolls.FindFigure(spell);
+            LearnedSpellV4Abilities.RegisterCreated(spell);
+        }
         designs.Add(id, spell);
         added = true;
         return true;

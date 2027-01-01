@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -173,8 +174,20 @@ internal static class FoamTideV4
             world.UseArt(index, root => new TideArt(root, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class TideArt(Transform root, int seed) : IDisposable
+    private sealed class TideArt(Transform root, int seed) : IInkPieces
     {
+        /// <summary>从本场实际行程取当前位置和转向，画笔不接触水路和受击者。</summary>
+        public void Sample(WorldSpellBrush brush,in SpellFrame frame,InkPattern pattern,in Pigment ink)
+        {
+            if(Wave?.Path is not { } path)return;
+            var tip=path.At(Wave.Distance);
+            float u=Mathf.Clamp01(Wave.Distance/Mathf.Max(.01f,path.Reach));
+            var pose=new InkPose(tip,path.Forward,path.Side,Wave.Time,u,frame.DetailScale,frame.Seed,
+                new(Wave.Distance,Wave.BankDistance),actionAge:Wave.Time,working:1,
+                section:path.Origin-tip,contents:Wave.BankAt>=0?1:0);
+            brush.Paint(pattern,pose,ink,3);
+        }
+
         internal Wave Wave;
         private FoamTideDrawing drawing;
         private FoamTideGrandDrawing grand;

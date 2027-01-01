@@ -19,6 +19,9 @@ internal readonly struct ManualFlow
     internal readonly bool IncludesClause;
     /// <summary>主、辅任一实际运转的护体篇都可支取已有余额。</summary>
     internal readonly bool CanGuard;
+    /// <summary>随主篇和承载范围内的辅篇取得条款资格，不等同于已经与他人结约。</summary>
+    private readonly int rights;
+    internal bool Allows(PledgeRight right) => right!=PledgeRight.None && (rights & (1 << (int)right))!=0;
     /// <summary>有权整具取用的第一篇，主修优先，辅修遵从原有顺序与承载。</summary>
     internal readonly CultibookAsset WholeSource;
     /// <summary>可用的自愿与强取条款各选第一份，按原运转顺序。</summary>
@@ -43,6 +46,7 @@ internal readonly struct ManualFlow
         if (book.Clause is { Source: PracticeClause.Whole } whole && Levels >= whole.Chapter) WholeSource = book;
         if (book.Clause is { } term && Levels >= term.Chapter)
         {
+            rights |= 1 << (int)term.Pledge;
             if (term.Pledge == PledgeRight.Teach) Teaching = book;
             if (term.Pledge == PledgeRight.Capture) Capture = book;
         }
@@ -72,6 +76,7 @@ internal readonly struct ManualFlow
                     mask |= 1 << (int)line.Action;
                     if (aid.Clause is { } extra && extra.Chapter == part + 1)
                     {
+                        rights |= 1 << (int)extra.Pledge;
                         if (aid == operated) IncludesClause = true;
                         if (extra.Pledge == PledgeRight.Teach) Teaching ??= aid;
                         if (extra.Pledge == PledgeRight.Capture) Capture ??= aid;

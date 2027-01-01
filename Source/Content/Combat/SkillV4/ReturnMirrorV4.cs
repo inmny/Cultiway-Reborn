@@ -25,7 +25,20 @@ internal static class ReturnMirrorV4
 
     private static Vector3 AtReach(in CastAim aim, Vector3 slot) => (Vector2)aim.Source + aim.Forward * Reach;
 
-    private sealed class MirrorShape : SpellShape, IInkBody, ISpellShadowArt, IWorldSpellContacts
+    /// <summary>沿用真正的反射面，接回反射回执后才起霜。</summary>
+    internal static SpellRecipe Frost()
+    {
+        var recipe = Recipe.Copy(new MirrorShape(true));
+        recipe.Effects = [new(SpellEventKind.Reflected, effect =>
+        {
+            Vector2 p = effect.Result.Point;
+            var cast = (WorldSpellCast)effect.World;
+            if (cast.Allows(p)) effect.Spawn(GroundAreaV4.FrostBank,new CastAim(p,p,effect.Part.Frame.Forward));
+        }, SpellRepeat.OncePerPart) { Continuation = GroundAreaV4.FrostBank }];
+        return recipe;
+    }
+
+    private sealed class MirrorShape(bool cold = false) : SpellShape, IInkBody, IInkPlane, ISpellShadowArt, IWorldSpellContacts
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position + Vector3.forward * Middle, Vector3.Scale(new Vector3(HalfWidth, Surface, HalfHeight),
@@ -46,7 +59,11 @@ internal static class ReturnMirrorV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world) return;
+            if(brush is WorldSpellBrush world)Paint(frame,world,null,Pigment.Glass);
+        }
+
+        public void Paint(in SpellFrame frame,WorldSpellBrush world,InkPattern surface,in Pigment pigment)
+        {
             var state = world.Cast.Motion<MirrorMotion>(frame.Seed);
             float size = state?.Size ?? WorldSpellEffects.GroundScale(frame.ContactSize);
             float age = state == null ? frame.Age : (float)(world.PictureTime - state.Opened);
@@ -62,9 +79,16 @@ internal static class ReturnMirrorV4
             Vector2 centre = (Vector2)frame.Position + Vector2.up * (height * rise * WorldSpellBrush.HeightProjection);
             Vector2 across = frame.Side * (local ? volume.Half.x : HalfWidth * size);
             Vector2 up = Vector2.up * ((local ? volume.Half.z : HalfHeight * size) * WorldSpellBrush.HeightProjection);
-            var pose = new InkPose(centre, across, up * rise, age, remaining, size, world.Seed + frame.Seed);
-            if (!world.Paint(InkPatterns.Film, pose, Pigment.Glass)) return;
-            world.Paint(InkPatterns.Rim, pose, Pigment.Bronze);
+            // 正面、背缘和侧壁使用真实法线，侧向不放大拦截面积。
+            float depth=local?volume.Half.y:Surface*size;
+            Vector2 normal=frame.Forward;
+            if(normal.y>0)normal=-normal;
+            var pose=new InkPose(centre,across,up*rise,age,remaining,size,world.Seed+frame.Seed,
+                normal*(depth*2f),ground:frame.Position.y,section:new(height*rise,up.y*rise/WorldSpellBrush.HeightProjection));
+            float range=across.magnitude+up.magnitude+1.4f;
+            // 已装配整面的画稿负责正反面和侧缘。只在没有画稿时使用原装镜框。
+            if (!world.Paint(surface ?? (cold ? InkPatterns.FrostGlass : InkPatterns.HandMirror),
+                    pose, pigment, range)) return;
             if (Config.shadows_active) world.Shade.Shadow(frame.Position, across.magnitude, .16f, remaining * .55f, frame.Side);
         }
 
