@@ -185,14 +185,7 @@ internal static partial class PopulationRegister
                 continue;
             }
             // 还原已经生效的实例，不能再次执行获得时的幸福度、声音或任务取消。
-            if (!actor.getStatusesDict().TryGetValue(pair.Key, out var status))
-            {
-                status = World.world.statuses.newStatus(actor, asset, duration);
-                actor._active_status_dict.Add(pair.Key, status);
-                actor._has_any_status_cached = true;
-                actor.setStatsDirty();
-            }
-            else if (status.getRemainingTime() < duration) status.setDuration(duration);
+            var status = Persistence.NativeStatusTimers.Resume(actor, asset, duration);
             if (CanSuspend(asset) && asset.action_interval > 0 && row.VisualOffsets != null &&
                 row.VisualOffsets.TryGetValue(pair.Key, out var offset))
             {

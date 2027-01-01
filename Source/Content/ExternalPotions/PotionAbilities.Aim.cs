@@ -17,15 +17,9 @@ internal sealed partial class PotionAbilities
         float range = ResolveRange(caster, handle, null);
         failure = null;
         if (Rank(caster, handle, out _) < 0 || !PotionWorld.Present(actor)) return default;
-        if (key == "Life9") return AimCrops(actor, range, out failure);
-        string blocked = key switch
-        {
-            "Chaos5" or "Chaos4" when PotionWorld.Book.Guards.ContainsKey(actor.id) => "HasGuard",
-            "Demon6" when actor.getHealth() >= actor.getMaxHealth() => "FullHealth",
-            "Chaos6" when actor.hasStatus("invincible") => "Invincible",
-            "Miracle6" when PotionWorld.Get(actor).HiddenUntil > PotionWorld.Now => "Hidden",
-            _ => null
-        };
+        var art = PotionArts.Find(key);
+        if (art.Aim == PotionAim.Crop) return AimCrops(actor, range, out failure);
+        string blocked = art.Blocked(actor);
         if (blocked != null)
         {
             failure = PotionNames.Text(actor, "Aim." + blocked);
@@ -47,16 +41,16 @@ internal sealed partial class PotionAbilities
         }
         if (best != null) return new ActiveAbilityTarget(best, best.current_position);
 
-        string reason = key switch
+        string reason = art.Aim switch
         {
-            "Life6" when PotionWorld.Book.Guards.ContainsKey(actor.id) => "GuardBusy",
-            "Life6" => "NoBeast",
-            "Miracle9" => "NoHostileBeast",
-            "Life7" => "NoEmergency",
-            "Miracle7" => "NoRescue",
-            "Beast8" => "NoPoisonTarget",
-            "Demon7" => "NoStunTarget",
-            "Miracle8" => "NoAgeTarget",
+            PotionAim.Tame when PotionWorld.Book.Guards.ContainsKey(actor.id) => "GuardBusy",
+            PotionAim.Tame => "NoBeast",
+            PotionAim.Animal => "NoHostileBeast",
+            PotionAim.Urgent => "NoEmergency",
+            PotionAim.Rescue => "NoRescue",
+            _ when art.Absent == "poisoned" => "NoPoisonTarget",
+            _ when art.Absent == "stunned" => "NoStunTarget",
+            _ when art.Aim == PotionAim.Adult => "NoAgeTarget",
             _ => Friendly(key) ? "NoPatient" : "NoEnemy"
         };
         failure = string.Format(PotionNames.Text(actor, "Aim." + reason), range);
@@ -70,8 +64,8 @@ internal sealed partial class PotionAbilities
     private static (int Group, float Score, long Id) Priority(string key, Actor other, Vector2 cursor)
     {
         float distance = (other.current_position - cursor).sqrMagnitude;
-        if (key == "Life6") return (other.isAnimal() ? 0 : 1, distance, other.id);
-        if (!Friendly(key) || key == "Miracle7" || distance <= 1f) return (0, distance, other.id);
+        if (PotionArts.Find(key).Aim == PotionAim.Tame) return (other.isAnimal() ? 0 : 1, distance, other.id);
+        if (!Friendly(key) || PotionArts.Find(key).Aim == PotionAim.Rescue || distance <= 1f) return (0, distance, other.id);
         return (1, (float)other.getHealth() / Mathf.Max(1, other.getMaxHealth()), other.id);
     }
 
@@ -135,15 +129,12 @@ internal sealed partial class PotionAbilities
         else result.Mark(caster.Base.current_position, true);
     }
 
-    /// <summary>实际结算后才显示成功。落点取施放前的位置，避免目标死亡后访问已回收人物。</summary>
+    /// <summary>施放成功后的文字提示。手动与自动使用同一份像素反馈。</summary>
     /// <param name="actor">附身者。</param>
-    /// <param name="key">技能名称键。</param>
-    /// <param name="tile">单位所在格。</param>
-    /// <param name="grown">本次成功催生的株数。</param>
-    private static void ShowCast(Actor actor, string key, WorldTile tile, int grown)
+    /// <param name="key">能力名。</param>
+    /// <param name="grown">实际催生数量。</param>
+    private static void ShowCast(Actor actor, string key, int grown)
     {
-        if (tile != null && key is not ("Life3" or "Life1" or "Life0" or "Miracle0"))
-            EffectsLibrary.spawnAtTile(Friendly(key) || key == "Life6" ? "fx_hearts" : "fx_hit", tile, .25f);
         string text = grown > 0
             ? string.Format(PotionNames.Text(actor, "Aim.Grown"), grown)
             : string.Format(PotionNames.Text(actor, "Aim.Cast"), PotionNames.Text(actor, key));

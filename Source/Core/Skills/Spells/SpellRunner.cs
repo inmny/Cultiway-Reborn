@@ -1332,6 +1332,21 @@ public sealed partial class SpellRunner(ISpellWorld world)
         }
     }
 
+    /// <summary>即时接触沿用正常分派与词条次数。在支付结束前处理本触点产生的回执，不推进时间或待发法体。</summary>
+    /// <param name="part">本次外部出手的共同来源。</param>
+    /// <param name="contact">当前已经确认的接触。</param>
+    internal void ResolveContact(SpellInstance part, in SpellEvent contact)
+    {
+        if (cancelled) return;
+        Dispatch(part, contact);
+        for (int count = 0; pending.Count != 0 && pending.Peek().Part == part; count++)
+        {
+            if (count >= 128) throw new InvalidOperationException("单次接触的词条形成循环");
+            var item = pending.Dequeue();
+            Dispatch(part, item.Event);
+        }
+    }
+
     internal void Emit(SpellInstance part, in SpellEvent result)
     {
         if (cancelled || result.Kind == SpellEventKind.None) return;

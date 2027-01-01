@@ -260,6 +260,8 @@ public sealed partial class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoP
             }
             text.Append(" · ").Append(T(key)).Append("</b>  ").AppendLine(string.Format(T("CostSpirit"), PotionAbilities.Cost(p, rank)));
             text.AppendLine(T(key + ".Help"));
+            text.Append(T(p.Mastery(rank) >= 100 ? "Mastered" : "AfterMastery"))
+                .Append(' ').AppendLine(T(key + ".Extra"));
         }
         return text.ToString().TrimEnd();
     }

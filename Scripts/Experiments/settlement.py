@@ -5,7 +5,7 @@ from pathlib import Path
 from run import HERE, dev, read, write
 
 
-POTIONS = ('shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
+POTIONS = ('grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
 SHARED = ('resident_worlds', 'resident_index', 'districts')
 CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
          'lineage', 'admission', 'reopen', 'relief', 'callbacks', *POTIONS, *SHARED, 'population')
@@ -23,6 +23,10 @@ def run_case(folder, case, name):
     if case == 'reopen' and not all((folder / f'{key}.json').is_file() for key in ('lineage', 'admission')):
         raise ValueError('请先运行 lineage 和 admission，在重启开发副本后读回')
 
+    if case == 'revisit' and not (folder / 'resonance.json').is_file():
+        raise ValueError('请先运行 resonance，保存蛇毒状态后重启')
+    if case in ('court', 'grimoire', 'revisit') and not any(folder.glob('pantheon-*/map.wbox')):
+        raise ValueError('请先运行 pantheon 生成六途径完整名册')
     if case == 'brewing' and not any(folder.glob('apiary-*/map.wbox')):
         raise ValueError('请先运行 hives，使用蜂农实际交货的存档')
     if case == 'custody' and not all((folder / f'{key}.json').is_file() for key in ('shipping', 'birthright', 'search')):

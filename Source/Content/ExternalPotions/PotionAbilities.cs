@@ -61,7 +61,7 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
     internal static int Cost(Drinker p, int rank) => 16 + (9 - rank) * 4 - p.Mastery(rank) / 25;
 
     /// <summary>友方救助和战斗共用目标条件。</summary>
-    internal static bool Friendly(string key) => key is "Life9" or "Life8" or "Life7" or "Life3" or "Life1" or "Life0" or "Miracle7" or "Miracle0";
+    internal static bool Friendly(string key) => PotionArts.Find(key)?.Friendly == true;
 
     /// <inheritdoc/>
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle h) =>
@@ -70,9 +70,9 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
 
     /// <inheritdoc/>
     public ActiveAbilityExecution Execution(ActorExtend caster, ActiveAbilityHandle h) =>
-        new(GetChannels(caster, h), h.EntryId == "Life9" ? ActiveAbilityTargetMode.Point : ActiveAbilityTargetMode.Object,
+        new(GetChannels(caster, h), PotionArts.Find(h.EntryId)?.Aim == PotionAim.Crop ? ActiveAbilityTargetMode.Point : ActiveAbilityTargetMode.Object,
             ActiveAbilityActivationMode.Instant, ActiveAbilityCastMobility.Mobile,
-            h.EntryId == "Life9" ? SkillUseTargetRelation.WorldTile :
+            PotionArts.Find(h.EntryId)?.Aim == PotionAim.Crop ? SkillUseTargetRelation.WorldTile :
             Friendly(h.EntryId) ? SkillUseTargetRelation.Friendly : SkillUseTargetRelation.Hostile);
 
     /// <inheritdoc/>
@@ -87,7 +87,7 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
 
     /// <inheritdoc/>
     public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
-        Rank(caster, handle, out _) >= 0 && PotionEffects.Spatial(handle.EntryId);
+        Rank(caster, handle, out _) >= 0 && PotionArts.Find(handle.EntryId).Spatial;
 
     /// <inheritdoc/>
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle h)
@@ -117,11 +117,12 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
         {
             float reach = ResolveRange(caster, h, target.Object);
             return SupportsSpace(caster, h) && order.Valid(caster.Base) && !order.Scene.Clock.IsPaused &&
+                !(PotionArts.Find(h.EntryId).Absent is { } status && order.Target.Has(status, order.Scene.Time)) &&
                 ModClass.I.SubWorldManager.Locate(caster.Base, out var room, out _) && room == order.Scene.Runtime &&
                 (order.Target.Foot - order.Source.Foot).sqrMagnitude <= reach * reach;
         }
         if (!PotionWorld.Present(caster.Base)) return false;
-        Vector2 point = h.EntryId == "Life9" ? (Vector2)target.Position : target.Object?.current_position ?? Vector2.zero;
+        Vector2 point = PotionArts.Find(h.EntryId)?.Aim == PotionAim.Crop ? (Vector2)target.Position : target.Object?.current_position ?? Vector2.zero;
         float range = ResolveRange(caster, h, target.Object);
         return (point - caster.Base.current_position).sqrMagnitude <= range * range &&
             PotionEffects.Valid(caster.Base, h.EntryId, target);
@@ -143,7 +144,7 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
 
     /// <inheritdoc/>
     public float ResolveRange(ActorExtend caster, ActiveAbilityHandle h, BaseSimObject target) =>
-        h.EntryId is "Beast9" or "Beast7" or "Chaos7" ? 3f : 6f;
+        PotionArts.Find(h.EntryId)?.Range ?? 0;
 
     /// <inheritdoc/>
     public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle h) =>
@@ -159,14 +160,9 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
             SkillCastResourceRequirementMode.Single, Cost(p, rank));
         if (payment == null) return false;
         bool manual = origin == ActiveAbilityUseOrigin.Player;
-        var tile = target.Space == null ? target.Object?.current_tile : null;
-        int grown = 0;
-        bool changed = target.Space is { } scene
-            ? PotionEffects.ApplyLocal(scene, h.EntryId, p.Power(Origin(p, h.EntryId), rank))
-            : manual && h.EntryId == "Life9" && target.ExplicitTargets != null
-            ? (grown = PotionEffects.GrowBatch(caster.Base, target.ExplicitTargets, ResolveRange(caster, h, null))) > 0
-            : PotionEffects.Apply(caster.Base, h.EntryId, target, p.Power(Origin(p, h.EntryId), rank));
-        if (!changed) return false;
+        var art = PotionArts.Find(h.EntryId);
+        var contacts = PotionEffects.Touch(caster.Base, art, target, p.Power(Origin(p, h.EntryId), rank), manual);
+        if (!art.Spell.Release(caster.Base, target, p.Mastery(rank) >= 100, contacts, out int grown)) return false;
         if (PotionWorld.Get(caster.Base) != p)
         {
             payment.Commit();
@@ -177,7 +173,7 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
         p.Ready[Slot(p, h.EntryId, rank)] = now + (rank == 0 && !p.Divine ? 48 : 6 + (9 - rank) * 2);
         if (!p.Wild) PotionWorld.Performed(caster.Base, p, rank, PotionWorld.Today(caster.Base, p));
         payment.Commit();
-        if (manual && target.Space == null) ShowCast(caster.Base, h.EntryId, tile, grown);
+        if (manual && target.Space == null) ShowCast(caster.Base, h.EntryId, grown);
         return true;
     }
 

@@ -233,6 +233,17 @@ python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" passage local 
 python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" recovery custody
 ```
 
+第五阶段用下列命令复核。第一组沿用双村试场，最后一行在重启同一独立游戏后执行。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" pantheon grimoire court resonance orders reading witness
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" revisit
+```
+
+- `grimoire` 读取已登神的六人存档，为每一招预置对象、血量、敌友与灵性。核对主动施放、冷却拒绝、一次付款、原式、融会词条和实际回执。六十招一起收势，由同一画笔工作池逐笔对照串行结果。
+- `court` 让持有者入洞天，轮换有绘制节点和无节点的场地。每次先尝试另一场同号对象，再检查本场资格、扣款与拒绝。
+- `resonance` 预置蛇毒未消化和满消化两种状态，并切换远景。检查灵性、持续效果与读档。`revisit` 用重启后的游戏再次核对目标和六途径名册。
+- `reading` 打开人物志的原有能力页，核对消化前后的说明。`witness` 预置六个场景，每 0.04 游戏秒采一帧，用正式施放入口和相同原版缩放记录画面。原帧在开发副本输出目录。
 - `brewing` 读取蜂农实际交货后的村庄，预置灵性资质、井、种植地、谷物、草药和主材。检查争料、催生、收割扮演、缺料、留瓶读档、服药和救治。
 - `pantheon` 用赐药预置六途径，逐次设置消化与仪式目标。锁定、登神、上限、教会、属性和六十项能力登记用正式入口。`orders` 检查灾祸之城的预览、实际命中与一次扣款，敌对关系由试场提供。
 - `relics` 与 `succession` 直接调用交割、死亡掉落和继承入口，验证编号守恒、野兽吞噬、密会、夺权及血脉复活。`flight` 检查升降、落点和骑乘载客互斥。

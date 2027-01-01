@@ -42,7 +42,8 @@ internal static partial class SpellV4Catalog
     }
 
     /// <summary>已学招式估算真实起手与路线时沿用正式配方。</summary>
-    internal static SpellRecipe RecipeFor(string id) => scores.TryGetValue(id,out var score) ? score.Original.Recipe : bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
+    internal static SpellRecipe RecipeFor(string id) => bound.TryGetValue(id, out var owned) ? owned.Original :
+        scores.TryGetValue(id,out var score) ? score.Original.Recipe : bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
 
     /// <summary>从术式本身取元素，时空两类在现有灵根体系中共用混沌。</summary>
     internal static SemanticAsset ResolveElement(SpellRecipe recipe) => recipe?.Material switch
@@ -106,6 +107,7 @@ internal static partial class SpellV4Catalog
         ImmortalArts.RegisterMeasures();
         ImmortalArts.OpenSchools();
         SchoolGestures.Arrange();
+        ExternalPotions.PotionArts.Register();
 
     }
 
