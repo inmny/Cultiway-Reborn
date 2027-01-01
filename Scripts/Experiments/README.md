@@ -209,6 +209,19 @@ python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" prepare invent
 - `boundaries` 预置失车和停靠点失配，检查实际调度、车站归属、用书绑定和活鼠门槛。`interface` 检查游戏内按钮引用和提示文本。两项不衡量随机灭村概率或画面布局。
 - `resident_worlds`、`resident_index`、`districts` 共用现有人口实验。`population` 用小村、一亿登记人口和原村依次核对主动建巢上限。大人口通过城册构造，按活动份额与后台人口分别核算。
 
+### 初生修法和流民安置
+
+沿用上面的双村试场。先运行第一行，重启独立副本后直接运行第二行，检查临时登记的身体定义能否从存档重建。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" lineage admission relief callbacks
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen
+```
+
+- `lineage` 遍历已登记初生修法的全部物种，逐一创建、核对职责并读档。另用双亲产子和骑士换身检查血脉与主路。`reopen` 复核活动真身、双亲、换身和四路同修。
+- `admission` 预置外部独占资格，测试正式入门、军训、授境、同步、传承和无城冥想。结课条件通过脚本预置，师授扣费与契兽承血另用 `ways_gates` 走满三讲。独占判据只在测试期间临时设置并恢复，未模拟药瓶或药物消化。
+- `relief` 预置两队七人和五个空床，检查本月一次结算、余下两人读档和次月入住。`callbacks` 检查旧会面结束时保留新约、藏影无记录回调时隐没和清理。
+
 ## 人口生态验收
 
 先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。

@@ -6,7 +6,8 @@ from run import HERE, dev, read, write
 
 
 SHARED = ('resident_worlds', 'resident_index', 'districts')
-CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface', *SHARED, 'population')
+CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
+         'lineage', 'admission', 'reopen', 'relief', 'callbacks', *SHARED, 'population')
 
 
 def run_case(folder, case, name):
@@ -17,6 +18,9 @@ def run_case(folder, case, name):
         raise ValueError('请先运行 prepare 生成双村试场')
     if case == 'population' and not (folder / 'districts' / 'map.wbox').exists():
         raise ValueError('请先运行 districts 生成一亿人口存档')
+
+    if case == 'reopen' and not all((folder / f'{key}.json').is_file() for key in ('lineage', 'admission')):
+        raise ValueError('请先运行 lineage 和 admission，在重启开发副本后读回')
 
     local = HERE / 'settlement'
     prefix = 'using Friflo.Engine.ECS;\nusing Cultiway.Content.Autonomy;\n'
