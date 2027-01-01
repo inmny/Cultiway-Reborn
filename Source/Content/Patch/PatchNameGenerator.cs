@@ -44,6 +44,17 @@ internal static class PatchNameGenerator
         return false;
     }
 
+    /// <summary>最后一名使用者离场后，城市可能还指向已回收的语言。先让原版清掉旧引用，再交给各命名来源。</summary>
+    /// <param name="pTile">新亚种的出生地。荒野无需语言。</param>
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Subspecies), nameof(Subspecies.generateName))]
+    private static void CheckBirthLanguage(WorldTile pTile)
+    {
+        var city = pTile?.zone_city;
+        if (city?.language == null) return;
+        if (city.language.data == null) city.setLanguage(null);
+        else city.hasLanguage();
+    }
+
     [HarmonyPrefix, HarmonyPatch(typeof(Subspecies), nameof(Subspecies.generateName))]
     private static bool generateName_prefix(Subspecies __instance, ActorAsset pAsset, WorldTile pTile)
     {

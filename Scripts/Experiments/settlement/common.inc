@@ -2,7 +2,13 @@ var map=World.world;
 var mod=typeof(ActorJobs).Assembly;
 Type Part(string k)=>mod.GetType("Cultiway.Content."+k,true);
 object Use(string part,string method,params object[] args)=>AccessTools.Method(Part(part),method).Invoke(null,args);
-object Read(object obj,string key)=>AccessTools.Field(obj.GetType(),key)?.GetValue(obj)??AccessTools.Property(obj.GetType(),key)?.GetValue(obj);
+object Read(object obj,string key){
+    const BindingFlags flags=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
+    var type=obj.GetType();
+    if(type.GetField(key,flags) is { } field)return field.GetValue(obj);
+    if(type.GetProperty(key,flags) is { } property)return property.GetValue(obj);
+    return AccessTools.Field(type,key)?.GetValue(obj)??AccessTools.Property(type,key)?.GetValue(obj);
+}
 async Task Pause(){
     Config.paused=true;
     await Game.WaitUntil(()=> (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
