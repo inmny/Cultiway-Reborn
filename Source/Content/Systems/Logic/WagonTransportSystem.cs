@@ -253,9 +253,18 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             }
 
             if (route.Retiring) continue;
-            bool stopsMatch = route.Tiles.Length > 1 && (!route.Local || ValidStations(route)) &&
-                              GetTile(route, 0) == StopTile(route.Start) &&
-                              GetTile(route, route.Tiles.Length - 1) == StopTile(route.End);
+            // 途中失车后，不能再沿用在途车辆延后检查车站的规则。
+            bool missingVehicle = wagon?.isAlive() != true;
+            if (missingVehicle)
+            {
+                route.Returning = false;
+                route.InTransit = false;
+            }
+            var start = route.Start;
+            var end = route.End;
+            bool stopsMatch = route.Tiles.Length > 1 && ValidStation(start, home) && ValidStation(end, other) &&
+                              GetTile(route, 0) == StopTile(start) &&
+                              GetTile(route, route.Tiles.Length - 1) == StopTile(end);
             if (!stopsMatch && !route.InTransit) route.NeedsRepair = true;
             bool permitted = CanOperate(home, other) && (route.Local ? OfficialRoadSystem.HasOfficialRoads(home) : !HasRailService(home, other));
             if (permitted && route.ReviewAtStop && !route.InTransit)
@@ -263,12 +272,10 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
                 route.ReviewAtStop = false;
                 route.NeedsRepair = true;
             }
-            if (wagon?.isAlive() != true)
+            if (missingVehicle)
             {
-                route.Returning = false;
-                route.InTransit = false;
-                if (permitted && !route.NeedsRepair && route.Tiles.Length > 1 && now >= route.ReadyAt)
-                    wagon = TryBuild(route);
+                if (permitted && stopsMatch && !route.NeedsRepair && now >= route.ReadyAt)
+                    wagon = TryBuild(route, start);
             }
             else if (wagon.kingdom != home.kingdom)
             {
@@ -443,14 +450,15 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
 
     /// <summary>在起点支付一次造价并创建真实车辆。</summary>
     /// <param name="route">已经规划完成的商路。</param>
-    private static Actor TryBuild(Route route)
+    /// <param name="station">本轮已确认与路线入口一致的起点建筑。</param>
+    private static Actor TryBuild(Route route, Building station)
     {
         var start = GetTile(route, 0);
         if (!CanTraverse(start, route.Home.kingdom) || !route.Home.hasEnoughResourcesFor(VehicleCost)) return null;
         var wagon = World.world.units.createNewUnit(Actors.Wagon.id, start, pSpawnWithItems: false, pAdultAge: true);
         if (wagon == null) return null;
         wagon.setCity(route.Home);
-        wagon.setHomeBuilding(route.Start);
+        wagon.setHomeBuilding(station);
         route.Home.spendResourcesForBuildingAsset(VehicleCost);
         route.Vehicle = wagon.id;
         route.YieldTo = 0;
@@ -627,7 +635,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
 
     /// <summary>在篝火外选停靠点，为路肩留出空间。</summary>
     /// <param name="stop">作为站点的篝火。</param>
-    internal static WorldTile StopTile(Building stop) => stop == null ? null : RoadConstruction.Entrance(stop, stop.current_tile);
+    internal static WorldTile StopTile(Building stop) => stop?.current_tile == null ? null : RoadConstruction.Entrance(stop, stop.current_tile);
 
     /// <summary>只有开启政策且至少十人的城市参与自动开辟与运营。</summary>
     /// <param name="city">接受服务的城市。</param>
