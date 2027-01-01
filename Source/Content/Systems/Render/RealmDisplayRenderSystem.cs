@@ -87,7 +87,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
                 {
                     Vector2 offset = worlds.EffectOrigin(id).position;
                     Vector2 center = camera.transform.position;
-                    Vector2 half = new Vector2(camera.aspect, 1) * camera.orthographicSize + Vector2.one * 3;
+                    Vector2 half = new Vector2(camera.aspect, 1) * camera.orthographicSize + Vector2.one * 7;
                     foreach (var (actor, local) in worlds.GetVisitors(room))
                     {
                         if (!actor.isAlive() || LocalRides.Carrying(room, actor.id) ||
@@ -122,6 +122,16 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         indicators.Publish();
     }
 
+    /// <summary>不占用修炼体系的身份由所属玩法提供。登记表不保存施术者或场地。</summary>
+    private static readonly List<System.Func<Actor, AspectView>> sources = new();
+
+    /// <summary>接入共用的地图、远景和卷内显示。</summary>
+    /// <param name="read">仅在游戏线程取得当前人物的一份形体。</param>
+    internal static void RegisterAppearance(System.Func<Actor, AspectView> read)
+    {
+        if (!sources.Contains(read)) sources.Add(read);
+    }
+
     /// <summary>地图与人物志读取同一份境界和体系资料。</summary>
     private static void ReadMarks(ActorExtend owner, List<RealmMark> owned)
     {
@@ -132,6 +142,18 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
             if (level < 0) continue;
             var profile = CultivationVisualProfile.For(system);
             owned.Add(new RealmMark(system.id, level, profile, profile.Realm(system, level)));
+        }
+        if (owned.Count == 0)
+        {
+            foreach (var read in sources)
+            {
+                var view = read(owner.Base);
+                if (view.Style == null) continue;
+                var style = view.Style;
+                int level = view.State.Step;
+                owned.Add(new RealmMark(style.Id, level, style.Profile, style.Profile.Stage(level / 2), view));
+                return;
+            }
         }
         if (owned.Count < 2) return;
         var primary = Ways.Primary(owner);
@@ -153,7 +175,7 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
         occupied.TryGetValue(cell, out int nearby);
         if (nearby >= 2) return;
         ReadMarks(owner, owned);
-        if (owned.Count == 0) return;
+        if (owned.Count == 0 || owned[0].Aspect.State.Veiled) return;
 
         occupied[cell] = nearby + 1;
         // 密集时大形在各片人群中散开，小格内仍有境界和灵根身份。坐标随世界，镜头平移不换人。
@@ -297,8 +319,10 @@ internal sealed partial class RealmDisplayRenderSystem : QuerySystem<ActorBinder
     }
 
     /// <summary>当前角色一套体系的常驻画稿。</summary>
-    private readonly struct RealmMark(string systemId, int level, CultivationVisualProfile profile, RealmVisualDefinition definition)
+    private readonly struct RealmMark(string systemId, int level, CultivationVisualProfile profile, RealmVisualDefinition definition, AspectView aspect = default)
     {
+        /// <summary>由外部身份提供的主形和实际掌握的权柄。</summary>
+        internal readonly AspectView Aspect = aspect;
         internal readonly string SystemId = systemId;
         internal readonly int Level = level;
         internal readonly CultivationVisualProfile Profile = profile;

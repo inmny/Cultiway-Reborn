@@ -86,6 +86,7 @@ internal static class PotionWorld
         };
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => PotionEffects.Awakening || PotionEffects.Summoning || Has(owner.Base);
+        Systems.Render.RealmDisplayRenderSystem.RegisterAppearance(PotionAspects.Read);
         ActiveAbilityService.Register(new PotionAbilities());
         ActorExtend.RegisterActionBeforeBeAttacked(Evade);
         Core.Combat.Tactical.CombatWorldService.PriorityOpponent = PotionRivalry.PriorityTarget;

@@ -11,13 +11,15 @@ namespace Cultiway.Content.Systems.Render;
 internal sealed partial class RealmDisplayRenderSystem
 {
     /// <summary>一次真实行功只唤起已在近景的人物。没有画面时不需要补播。</summary>
-    internal static bool Exert(Actor actor)
+    internal static bool Exert(Actor actor, Vector2 direction = default, bool invoke = false)
     {
         var worlds = ModClass.I.SubWorldManager;
         if (actor?.data == null || worlds == null || !Presence.previous.TryGetValue(actor.id, out var last)) return false;
         worlds.Locate(actor, out var room, out _);
         if ((room?.InstanceId ?? 0) != last.Space) return false;
         last.Fired = worlds.TimeOf(actor);
+        last.Direction = direction.normalized;
+        last.Invoke = invoke;
         Presence.previous[actor.id] = last;
         return true;
     }
@@ -85,6 +87,14 @@ internal sealed partial class RealmDisplayRenderSystem
             internal float Request, Retreat;
             internal double Time, Fired;
             internal Vector2 At, Wake;
+            /// <summary>最后一次确实出手的朝向。</summary>
+            internal Vector2 Direction;
+            /// <summary>只认已经交付的掌权动作，切换场地时一并丢弃。</summary>
+            internal bool Invoke;
+            /// <summary>大形与持物动作共用肩线避让，只有持物者可以接管当前兵刃。</summary>
+            internal bool Broad;
+            /// <summary>上一拍的持有阶段，用于进阶和易主时收放。</summary>
+            internal Visuals.SealStage Seal;
         }
 
         internal const int Limit = 48;
@@ -156,7 +166,7 @@ internal sealed partial class RealmDisplayRenderSystem
             Look[] ranks, ref Look look)
         {
             track.Motion.Rise = 0;
-            if (track.SystemId != main.SystemId || cues == null)
+            if (ranks == null || track.SystemId != main.SystemId || cues == null)
             {
                 track.From = -1;
                 return 1;
@@ -184,7 +194,7 @@ internal sealed partial class RealmDisplayRenderSystem
             return 1;
         }
 
-        /// <summary>只比上一画面同场的可见持物主形。按最近的脚点分开肩线，交错时缓进缓出。</summary>
+        /// <summary>只比上一画面同场可见的大形与持物者。按最近的脚点分开肩线，交错时缓进缓出。</summary>
         private static Vector2 MakeRoom(in Track track, long id, float dt)
         {
             float best = 25f;
@@ -193,7 +203,7 @@ internal sealed partial class RealmDisplayRenderSystem
             foreach (var pair in previous)
             {
                 var near = pair.Value;
-                if (pair.Key == id || !near.Motion.Carries || near.Space != track.Space) continue;
+                if (pair.Key == id || !near.Broad || near.Space != track.Space) continue;
                 var gap = near.At - track.At;
                 float score = gap.sqrMagnitude;
                 if (score > best || score == best && pair.Key >= other) continue;
@@ -230,9 +240,20 @@ internal sealed partial class RealmDisplayRenderSystem
             if (look.Body == null) return false;
             if (dt > 0) Follow(ref track, actor, body, now, dt);
             float size = Ascend(ref track, cues, main, ranks, ref look);
+            if (main.Aspect.Style != null)
+            {
+                if (track.SystemId == main.SystemId && (track.Level < main.Level || track.Seal < main.Aspect.State.Seal))
+                {
+                    track.Fired = now;
+                    track.Direction = default;
+                    track.Invoke = false;
+                }
+                track.Seal = main.Aspect.State.Seal;
+            }
             track.Level = main.Level;
             track.SystemId = main.SystemId;
             float age = (float)(now - track.Fired);
+            track.Invoke &= age < 1.16f;
             float surge = Mathf.Clamp01(age / 1.16f);
             var motion = track.Motion;
             float power = Mathf.Max(4 * surge * (1 - surge), Mathf.Max(motion.Rise,
@@ -244,16 +265,18 @@ internal sealed partial class RealmDisplayRenderSystem
             track.Request = 0;
             var pivot = at - layer.Offset + motion.Reach * .32f + Vector2.up * ((1 - size) * .72f + motion.Rise * .16f);
             track.Motion.Carries = look.Idle != null;
-            if (track.Motion.Carries)
+            track.Broad = track.Motion.Carries || main.Aspect.State.Step >= 5;
+            if (track.Broad)
             {
                 track.Motion.Clearance = MakeRoom(track, id, dt);
                 pivot.x -= track.Motion.Clearance.x * 1.06f;
-                scale *= 1 - .16f * track.Motion.Clearance.y;
+                scale *= 1 - (track.Motion.Carries ? .16f : .31f) * track.Motion.Clearance.y;
             }
             else track.Motion.Clearance = default;
             var pose = new InkPose(pivot, track.Wake, Vector2.up * height, (float)(now % 4096) + (id % 73) * .23f,
                 power, scale, (int)id, actionAge: age <= 2 ? age : -1, flow: track.Motion, ground: at.y - layer.Offset.y - rise,
-                working: ResultArt.Working(space, id), night: night);
+                working: ResultArt.Working(space, id), night: night, aspect: main.Aspect.State, invoked: track.Invoke,
+                stroke: age <= 1.16f ? track.Direction : default);
             if (!look.Submit(batch, layer, pose, track.Echo, Look.Aside(owner, marks), out shown, track.Weapon)) return false;
             track.Weapon = default;
             next[id] = track;

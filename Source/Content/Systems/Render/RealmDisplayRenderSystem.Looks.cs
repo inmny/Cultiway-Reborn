@@ -19,9 +19,13 @@ internal sealed partial class RealmDisplayRenderSystem
     {
         internal readonly InkPattern Body, Detail, Idle;
         internal readonly Pigment Material;
+        /// <summary>配对形体只佩戴对方凭据，不复制第二副躯体。</summary>
+        private readonly Visuals.AspectStyle partner;
 
-        private Look(Pigment ink, InkPattern shape, InkPattern detail = null, InkPattern idle = null)
+        private Look(Pigment ink, InkPattern shape, InkPattern detail = null, InkPattern idle = null,
+            Visuals.AspectStyle paired = null)
         {
+            partner = paired;
             Material = ink;
             Body = shape;
             Detail = detail;
@@ -32,14 +36,15 @@ internal sealed partial class RealmDisplayRenderSystem
 
         /// <summary>主形、寄念与纹样按同一次序交给地图或卷册。</summary>
         internal static WaySign Aside(ActorExtend owner, List<RealmMark> marks) =>
-            WaySign.Read(owner, ProgressionService.GetRegistered(marks[0].SystemId),
+            marks[0].Aspect.Style != null ? default : WaySign.Read(owner, ProgressionService.GetRegistered(marks[0].SystemId),
                 marks.Count > 1 ? ProgressionService.GetRegistered(marks[1].SystemId) : null);
 
         /// <summary>先交主形和辨认身份的旁形，碎光最后随密度收束。</summary>
         internal bool Submit(SpellInkBatch batch, IInkTarget layer, in InkPose pose, bool echo, in WaySign sign, out string shown, in Bearing held = default)
         {
             shown = null;
-            if (!batch.Add(layer, Body, pose, Material, 3, false)) return false;
+            if (!batch.Add(layer, Body, pose, Material, pose.Aspect.Step >= 5 ? 7 : 3, false)) return false;
+            if (partner != null) batch.Add(layer, partner.Sign, pose, partner.Color, 5, false);
             if (Idle != null)
                 batch.Add(layer, held.Form ?? Idle, held.Place(pose), Material, 5, false);
             if (sign.Submit(batch, layer, pose)) shown = sign.Source;
@@ -164,6 +169,12 @@ internal sealed partial class RealmDisplayRenderSystem
             main = marks[0];
             Lineage lineage = null;
             echo = false;
+            if (main.Aspect.Style is { } style)
+            {
+                school = style.Id;
+                ranks = null;
+                return new Look(style.Color, style.Body, paired: main.Aspect.Partner);
+            }
             if (main.Profile.Drawing == Form.Xian)
             {
                 lineage = owner.Base.asset.civ && CultivateMethods.Active(owner)?.Course is ArtCourse course

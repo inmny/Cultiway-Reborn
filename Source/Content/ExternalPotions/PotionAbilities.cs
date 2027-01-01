@@ -162,12 +162,15 @@ internal sealed partial class PotionAbilities : ISpatialAbility, IControlledAbil
         bool manual = origin == ActiveAbilityUseOrigin.Player;
         var art = PotionArts.Find(h.EntryId);
         var contacts = PotionEffects.Touch(caster.Base, art, target, p.Power(Origin(p, h.EntryId), rank), manual);
+        Vector2 direction = target.Space is { } space ? (Vector2)(space.Target.Foot - space.Source.Foot) :
+            (target.Object?.current_position ?? (Vector2)target.Position) - caster.Base.current_position;
         if (!art.Spell.Release(caster.Base, target, p.Mastery(rank) >= 100, contacts, out int grown)) return false;
         if (PotionWorld.Get(caster.Base) != p)
         {
             payment.Commit();
             return true;
         }
+        Systems.Render.RealmDisplayRenderSystem.Exert(caster.Base, direction, rank == 0);
         p.Next = now + 1;
         PotionForms.Cast(p, Origin(p, h.EntryId), rank, now);
         p.Ready[Slot(p, h.EntryId, rank)] = now + (rank == 0 && !p.Divine ? 48 : 6 + (9 - rank) * 2);

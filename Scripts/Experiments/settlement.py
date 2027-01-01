@@ -5,7 +5,7 @@ from pathlib import Path
 from run import HERE, dev, read, write
 
 
-POTIONS = ('grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
+POTIONS = ('aspects', 'seals', 'glory', 'density', 'visitors', 'grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
 SHARED = ('resident_worlds', 'resident_index', 'districts')
 CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
          'lineage', 'admission', 'reopen', 'relief', 'callbacks', *POTIONS, *SHARED, 'population')
@@ -17,7 +17,7 @@ def run_case(folder, case, name):
         raise ValueError('已有试场，请使用新目录或省略 prepare')
     if case != 'prepare' and not world.exists():
         raise ValueError('请先运行 prepare 生成双村试场')
-    if case in ('population', 'crowd') and not (folder / 'districts' / 'map.wbox').exists():
+    if case in ('population', 'crowd', 'density') and not (folder / 'districts' / 'map.wbox').exists():
         raise ValueError('请先运行 districts 生成一亿人口存档')
 
     if case == 'reopen' and not all((folder / f'{key}.json').is_file() for key in ('lineage', 'admission')):
@@ -27,6 +27,8 @@ def run_case(folder, case, name):
         raise ValueError('请先运行 resonance，保存蛇毒状态后重启')
     if case in ('court', 'grimoire', 'revisit') and not any(folder.glob('pantheon-*/map.wbox')):
         raise ValueError('请先运行 pantheon 生成六途径完整名册')
+    if case in ('glory', 'seals') and not any(folder.glob('aspects-*/map.wbox')):
+        raise ValueError('请先运行 aspects 生成同机位登神存档')
     if case == 'brewing' and not any(folder.glob('apiary-*/map.wbox')):
         raise ValueError('请先运行 hives，使用蜂农实际交货的存档')
     if case == 'custody' and not all((folder / f'{key}.json').is_file() for key in ('shipping', 'birthright', 'search')):
