@@ -32,7 +32,7 @@ public sealed class WindowPotionSocieties : AbstractWideWindow<WindowPotionSocie
 
     private static string T(string key) => PotionNames.Text(null, key);
     private static string Person(long id) => World.world.units.get(id)?.getName() ?? "#" + id;
-    private static string Name(PotionSociety s) => (s.FounderName ?? "#" + s.Founder) + " · " + T(s.Church ? "Church" : "Circle");
+    private static string Name(PotionSociety s) => s.Title;
 
     internal static void Open(long member = 0)
     {

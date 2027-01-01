@@ -87,3 +87,17 @@ Cultiway.Voice.Council.Paid,《{0}》结清，共付{1}金,Settled {0} for {1} g
 Cultiway.Voice.Council.Rejected,《{0}》未通过,{0} rejected
 Cultiway.Voice.Council.Expired,《{0}》中止，余款退回,{0} ended with refund
 Cultiway.Procedure.Danger,遇险,Danger
+Cultiway.Procedure.Contest,神位争夺,Contend for divinity
+Cultiway.Procedure.StandDown,争夺结束,Contest ended
+Cultiway.Procedure.Consecrate,立誓登神,Begin ascension
+Cultiway.Procedure.Fulfill,仪式见证,Ritual witness
+Cultiway.Procedure.Ascension,登临神位,Ascend
+Cultiway.Procedure.Confluence,融合神权,Unite authorities
+Cultiway.Procedure.Endow,赐予教会,Endow the church
+Cultiway.Procedure.Contribute,上交公仓,Contribute
+Cultiway.Procedure.Redeem,领受赐物,Redeem
+Cultiway.Procedure.Barter,密会互易,Barter
+Cultiway.Procedure.SponsorRite,献材护道,Support ascension
+Cultiway.Procedure.OathEnded,仪式离册,Rite departed
+Cultiway.Procedure.ClaimRelic,争得序列一,Claim rank one
+Cultiway.Procedure.Bearer,主持换身,New body

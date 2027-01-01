@@ -51,6 +51,7 @@ internal sealed partial class Registry
     internal bool Contains(Association g,Actor actor)
     {
         if (g?.Living!=true || actor?.data==null || !actor.isAlive()) return false;
+        if (g.Entrusted) return Office(g, actor.id) != Right.None;
         if (g.Sect>=0) return actor.GetExtend().sect?.getID()==g.Sect;
         if(g.Legacy!=null)
             return actor.kingdom?.id==g.Patron && Society.For(g.Legacy) is { } source &&
@@ -64,8 +65,7 @@ internal sealed partial class Registry
         var record=new Affiliate { Person=actor.id,Site=b.Id,Joined=WorldCalendar.MonthIndex(World.world.getCurWorldTime()),
             Sponsor=sponsor,Grade="成员",Interest=g.Rule.Goals };
         g.Members.Add(actor.id,record);
-        g.Track(actor.id);
-        Add(byPerson,actor.id,g.Id);
+        IndexMember(g, actor.id);
         if(g.Members.Count>=2) g.State=Standing.Active;
         g.Revision++;
         return record;
@@ -74,6 +74,9 @@ internal sealed partial class Registry
     /// <summary>本人到场后才确认身份、引荐资格与实付学费。原生宗门只由原招募入口办理。</summary>
     internal bool Join(Association g,Lodge b,Actor actor,Actor sponsor)
     {
+        if (g?.Entrusted == true)
+            return Bound(g) && g.Home == b && Present(actor, b) && Eligible(g.Rule, actor) &&
+                sponsor?.id == g.Chief && Present(sponsor, b) && g.Register.Admit(actor);
         if(!Owned(g,b) || !Accessible(g,b) || !Present(actor,b) || !Eligible(g.Rule,actor) || Contains(g,actor) ||
             !Compatible(actor,g.Rule)|| g.Rule.State && actor.kingdom?.id!=g.Patron || g.Legacy!=null) return false;
         if(g.Rule.Entry==Entry.Sponsor && (!Allowed(g,b,sponsor,Right.Invite) || !Present(sponsor,b))) return false;
@@ -85,10 +88,12 @@ internal sealed partial class Registry
         return true;
     }
 
-    internal bool Owned(Association g,Lodge b)=>this==Current && g?.Living==true && b!=null && Get(g.Id)==g && g.At(b.Id)==b;
+    internal bool Owned(Association g,Lodge b)=>this==Current && g?.Living==true && !g.Entrusted && b!=null && Get(g.Id)==g && g.At(b.Id)==b;
 
     internal bool Allowed(Association g,Lodge b,Actor actor,Right required)
     {
+        if (g?.Entrusted == true)
+            return required == Right.Read && g.Home == b && Contains(g, actor);
         if(!Owned(g,b) || !Contains(g,actor) || b.Offline || !Accessible(g,b)) return false;
         if(g.Sect>=0)
         {
@@ -131,10 +136,8 @@ internal sealed partial class Registry
     private void Remove(Association g,long id)
     {
         if (!g.Members.Remove(id)) return;
-        g.Forget(id);
+        UnindexMember(g, id);
         g.Awards?.RemoveAll(a=>a.Person==id);
-        byPerson.TryGetValue(id,out var entries);
-        entries?.Remove(g.Id);
         g.Motion?.Ballots.Remove(id);
         foreach(var b in g.Sites)
         {
@@ -150,6 +153,7 @@ internal sealed partial class Registry
     internal bool Leave(Association g,Actor actor)
     {
         if(!Contains(g,actor) || g.Legacy!=null) return false;
+        if (g.Entrusted) return g.Register.Resign(actor);
         if(g.Sect>=0) return WorldboxGame.I.Sects.get(g.Sect)?.LeaveSect(actor)==true;
         Remove(g,actor.id);
         if(g.Chief==actor.id) Elect(g);
@@ -158,20 +162,27 @@ internal sealed partial class Registry
 
     private static void InstallChief(Association g,Actor actor)
     {
-        if(actor==null || actor.id==g.Chief)return;
-        long former=g.Chief;
-        g.Chief=actor.id;
-        g.Successor=0;
-        g.Home.Governor=actor.id;
+        if (actor != null) InstallChief(g, actor.id, false);
+    }
+
+    /// <summary>按永久身份移交主持权。本人换身撤销旧授权，但不增加继任次数。</summary>
+    private static void InstallChief(Association g, long id, bool replaced)
+    {
+        if (id <= 0 || id == g.Chief) return;
+        var actor = Person(id);
+        long former = g.Chief;
+        g.Chief = g.Home.Governor = id;
+        g.Successor = 0;
         foreach(var b in g.Sites) b.Offices.RemoveAll(c=>c.Issuer==former);
-        g.Successions++;
         g.Revision++;
-        Log(g,"UnionSucceeded",actor.getName()+" 继任",actor);
+        if (replaced) return;
+        g.Successions++;
+        Log(g,"UnionSucceeded",(actor?.getName() ?? "#" + id)+" 继任",actor);
     }
 
     internal bool Recommend(Association g,Actor by,Actor who)
     {
-        if(g==null || g.Sect>=0 || g.Legacy!=null || !Contains(g,by)||!Contains(g,who))return false;
+        if(g==null || g.Entrusted || g.Sect>=0 || g.Legacy!=null || !Contains(g,by)||!Contains(g,who))return false;
         if(g.Rule.Election==Succession.Nominate && by.id==g.Chief) g.Successor=who.id;
         else if(g.Rule.Election==Succession.Ballot) g.Members[by.id].Vote=who.id;
         else return false;

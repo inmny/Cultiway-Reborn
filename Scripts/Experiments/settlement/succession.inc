@@ -15,7 +15,7 @@ Check(Number(p,"AuthorityProgress")==50,"同日重复容纳");
 Call(p,"AdvanceAuthority",103);
 Check((bool)Read(p,"BoundAuthority"),"容纳未完成");
 Set(p,"Progress",Number(p,"Goal"));
-Check((bool)Book("Ascend",leader)&&(bool)Use(domain+"PotionCongregation","Found",holder),"登神失败");
+Check((bool)Book("Ascend",leader)&&(bool)Read(Book("SocietyOf",leader),"Church"),"登神失败");
 long next=child.id;
 Book("RecordBirth",next,leader,0L,WorldCalendar.Year(map.getCurWorldTime()));
 Validate();

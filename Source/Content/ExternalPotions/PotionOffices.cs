@@ -109,7 +109,7 @@ internal sealed partial class PotionLedger
             if (count <= line.Count)
             {
                 for (int i = 0; i < count && (founder.Divine || founder.Progress < founder.Goal); i++)
-                    RecordChild(line, founder, first + i, father + i, mother + i, year);
+                    RecordChild(pair.Key, line, founder, first + i, father + i, mother + i, year);
                 continue;
             }
             List<long> offsets = null;
@@ -121,7 +121,7 @@ internal sealed partial class PotionLedger
             if (offsets == null) continue;
             offsets.Sort();
             foreach (long i in offsets)
-                RecordChild(line, founder, first + i, father + i, mother + i, year);
+                RecordChild(pair.Key, line, founder, first + i, father + i, mother + i, year);
         }
     }
 
@@ -130,11 +130,11 @@ internal sealed partial class PotionLedger
     {
         foreach (var pair in Lines)
             if (People.TryGetValue(pair.Key, out var founder))
-                RecordChild(pair.Value, founder, child, first, second, year);
+                RecordChild(pair.Key, pair.Value, founder, child, first, second, year);
     }
 
     /// <summary>在场与城册出生共用一次登记，新生儿立即能为下一代传递血脉。</summary>
-    private static void RecordChild(HashSet<long> line, Drinker founder, long child, long first, long second, int year)
+    private static void RecordChild(long id, HashSet<long> line, Drinker founder, long child, long first, long second, int year)
     {
         if (child <= 0 || child == first || child == second || founder.Path != Pathway.Life ||
             !line.Contains(first) && !line.Contains(second)) return;
@@ -145,6 +145,7 @@ internal sealed partial class PotionLedger
         }
         if (!founder.Active || founder.Progress >= founder.Goal || !line.Add(child) || !founder.Witnesses.Add(child)) return;
         founder.Progress++;
+        if (founder.Progress == founder.Goal) PotionSociety.Witness(id, "Fulfill", child);
         if (year > founder.BirthYear)
         {
             founder.BirthYear = year;
@@ -238,13 +239,16 @@ internal sealed partial class PotionLedger
     /// <summary>已确认目标才可结算，不再铸造序列零魔药。</summary>
     internal bool Ascend(long id)
     {
-        if (!People.TryGetValue(id, out var p) || !p.Active || p.Attuning || p.Progress < p.Goal) return false;
+        if (this != PotionWorld.Book || !People.TryGetValue(id, out var p) || !p.Active || p.Attuning ||
+            p.Progress < p.Goal || Organizations.Registry.Person(id) is not { } actor || !PotionWorld.Present(actor)) return false;
         Bag(Packs, id).Add(p.Pledged[1]);
         Bag(Packs, id).Add(p.Pledged[2]);
         p.Pledged.RemoveRange(1, 2);
         p.Divine = true;
         p.Witnesses.Clear();
         if (p.Path != Pathway.Life) Lines.Remove(id);
+        PotionCongregation.Found(actor);
+        PotionSociety.Witness(id, "Ascension");
         return true;
     }
 

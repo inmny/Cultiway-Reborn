@@ -17,7 +17,7 @@ for(int i=0;i<6;i++){
     Check((bool)Read(p,"Active"),"仪式读回 "+i);
     Set(p,"Progress",Number(p,"Goal"));
     Check((bool)Book("Ascend",a.id)&&!(bool)Book("Ascend",a.id),"重复登神 "+i);
-    Check((bool)Use(domain+"PotionCongregation","Found",a)&&(bool)Read(Book("SocietyOf",a.id),"Church"),"教会未接续");
+    Check(!(bool)Use(domain+"PotionCongregation","Found",a)&&(bool)Read(Book("SocietyOf",a.id),"Church"),"教会未接续");
     var moves=Arts(a);
     Check(moves.Count==10,"能力数 "+moves.Count);
     foreach(var move in moves){

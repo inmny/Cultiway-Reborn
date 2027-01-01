@@ -195,6 +195,7 @@ internal sealed partial class PotionLedger
             foreach (var item in pack) Place(item);
         }
         if (person == null) return;
+        if (rival && !winner.Wild) PotionSociety.Witness(killer, "ClaimRelic", id);
         People.Remove(id);
         if (person.Wild) foreach (var item in person.Swallowed) Place(item);
         for (int i = 0; i < person.Traits.Count; i++)

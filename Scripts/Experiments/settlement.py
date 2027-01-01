@@ -5,7 +5,7 @@ from pathlib import Path
 from run import HERE, dev, read, write
 
 
-POTIONS = ('aspects', 'seals', 'glory', 'density', 'visitors', 'grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
+POTIONS = ('conclave', 'communion', 'parish', 'aspects', 'seals', 'glory', 'density', 'visitors', 'grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
 SHARED = ('resident_worlds', 'resident_index', 'districts')
 CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
          'lineage', 'admission', 'reopen', 'relief', 'callbacks', *POTIONS, *SHARED, 'population')
@@ -29,6 +29,8 @@ def run_case(folder, case, name):
         raise ValueError('请先运行 pantheon 生成六途径完整名册')
     if case in ('glory', 'seals') and not any(folder.glob('aspects-*/map.wbox')):
         raise ValueError('请先运行 aspects 生成同机位登神存档')
+    if case == 'communion' and (not (folder / 'conclave.json').is_file() or not any(folder.glob('congregation-*/map.wbox'))):
+        raise ValueError('请先运行 conclave 并重启开发副本')
     if case == 'brewing' and not any(folder.glob('apiary-*/map.wbox')):
         raise ValueError('请先运行 hives，使用蜂农实际交货的存档')
     if case == 'custody' and not all((folder / f'{key}.json').is_file() for key in ('shipping', 'birthright', 'search')):

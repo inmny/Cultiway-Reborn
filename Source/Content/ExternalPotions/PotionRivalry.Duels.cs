@@ -30,14 +30,27 @@ internal static partial class PotionRivalry
     /// <summary>远距离追踪和仪式狩猎均不直接建立生死战。</summary>
     private static void BeginDuel(Actor a, Actor b)
     {
-        if (!Eligible(a.id, b.id) || opponents.ContainsKey(a.id) || opponents.ContainsKey(b.id)) return;
+        if (!PotionWorld.Present(a) || !PotionWorld.Present(b) || a == b || !Eligible(a.id, b.id) || opponents.ContainsKey(a.id) || opponents.ContainsKey(b.id)) return;
         opponents[a.id] = b.id;
         opponents[b.id] = a.id;
         orders.Remove(a.id);
         orders.Remove(b.id);
+        PotionSociety.Contest(a.id, b.id, "Contest");
         Follow(a, b);
         Follow(b, a);
     }
+
+    /// <summary>只查已交手的双方。入教或改制时立即解除本教内部的争夺，不枚举所有信徒。</summary>
+    internal static void Reconcile(PotionSociety group)
+    {
+        if (opponents.Count == 0) return;
+        foreach (long id in new List<long>(opponents.Keys))
+            if (opponents.TryGetValue(id, out long other) && id < other && group.Members.ContainsKey(id) &&
+                PotionWorld.Book.Protected(id, other)) EndDuel(id, other);
+    }
+
+    /// <summary>读当前已接战的对方，恢复世界时由实际接战重新确定。</summary>
+    internal static long Opponent(long id) => opponents.TryGetValue(id, out long other) ? other : 0;
 
     /// <summary>只撤销这一对的敌意，保留对其他敌人的仇恨。</summary>
     private static void Withdraw(long id, long target)
@@ -52,6 +65,7 @@ internal static partial class PotionRivalry
     /// <summary>结束争夺时双方一起释放，避免残留单向追杀。</summary>
     private static void EndDuel(long a, long b)
     {
+        PotionSociety.Contest(a, b, "StandDown");
         opponents.Remove(a);
         opponents.Remove(b);
         Withdraw(a, b);
@@ -67,7 +81,7 @@ internal static partial class PotionRivalry
             if (!opponents.TryGetValue(id, out long other) || id > other) continue;
             var a = World.world.units.get(id);
             var b = World.world.units.get(other);
-            if (!Eligible(id, other) || a?.data == null || b?.data == null || !a.isAlive() || !b.isAlive())
+            if (!Eligible(id, other) || !PotionWorld.Present(a) || !PotionWorld.Present(b))
             {
                 EndDuel(id, other);
                 continue;

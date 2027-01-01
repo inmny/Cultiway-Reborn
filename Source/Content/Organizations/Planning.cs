@@ -298,7 +298,7 @@ internal sealed partial class Registry
         city.data.get("cw.assembly",out long last,-1L);
         if(month==last)return;
         city.data.set("cw.assembly",month);
-        if(city.kingdom==null || city.isInDanger() || Local(city.id).Any(g=>g.Legacy==null && g.Sect<0))return;
+        if(city.kingdom==null || city.isInDanger() || Local(city.id).Any(g=>!g.Entrusted && g.Legacy==null && g.Sect<0))return;
         foreach(var a in city.units.Take(32))
         {
             if(a==null || !a.isAlive() || a.isBaby() || a.money<4 || !a.TryGetExtend(out var owner) ||

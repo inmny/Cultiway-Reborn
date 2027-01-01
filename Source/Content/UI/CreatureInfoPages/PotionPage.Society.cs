@@ -96,7 +96,7 @@ public sealed partial class PotionPage
             summary.text = text + T(p?.Wild == true ? "WildSociety" : "SocietyHint").Replace("\\n", "\n");
             return;
         }
-        text += (s.FounderName ?? "#" + s.Founder) + " · " + T(church ? "Church" : "Circle") +
+        text += s.Title +
             "  " + T("Role." + s.Role(identity)) + "\n" + string.Format(T("Members"), s.Members.Count, s.Trades);
         text += "\n" + T("Role." + s.Role(s.Leader)) + " · " + (World.world.units.get(s.Leader)?.getName() ?? "#" + s.Leader);
         if (!church)

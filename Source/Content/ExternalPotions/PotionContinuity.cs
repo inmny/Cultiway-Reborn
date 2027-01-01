@@ -57,6 +57,9 @@ internal sealed partial class PotionLedger
                 Societies.Add(to, s);
             }
             if (s.Founder == from) s.Founder = to;
+            Organizations.Registry.Current.ReviseRoll(s.Group, from, to, replaced: true);
+            if (s.Leader == to)
+                Organizations.Registry.Current.Record(s.Group, to, Organizations.ProceedingText.Term("Bearer") + " #" + from + " → #" + to);
         }
         if (Guards.TryGetValue(from, out var guard))
         {

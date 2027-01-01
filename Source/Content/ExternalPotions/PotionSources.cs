@@ -173,6 +173,7 @@ internal static class PotionSources
         int start = tile != null && book.Ground.TryGetValue(tile.tile_id, out var pile) ? pile.Count : 0;
         var source = victim.attackedBy;
         var killer = !source.isRekt() && source.isActor() && source.a != victim && source.a.isAlive() ? source.a : null;
+        if (killer != null && worlds.IsAway(killer)) killer = null;
         var winner = PotionWorld.Get(killer);
         var before = winner?.Rank == 1 ? PotionTitle.Read(killer.id, winner) : default;
         book.Drop(victim.id, tile?.tile_id ?? -1, killer?.id ?? 0);

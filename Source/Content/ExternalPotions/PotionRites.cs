@@ -16,17 +16,19 @@ internal static partial class PotionRites
     {
         long city = actor.city?.id ?? 0;
         var book = PotionWorld.Book;
+        if (!PotionWorld.Present(actor) || PotionWorld.Get(actor) != p) return;
         if (p.Active)
         {
+            int before = p.DisplayProgress;
             if (p.Path == Pathway.Miracle)
                 p.Progress = Math.Min(p.Goal, Math.Max(p.Progress, (int)((WorldCalendar.Today + p.DayBias -
                     (p.StartedDay ?? WorldCalendar.DayAt(p.Started))) / 360d)));
+            if (before < p.Goal && p.Progress >= p.Goal) PotionSociety.Witness(actor.id, "Fulfill");
             if (book.Ascend(actor.id))
             {
                 // 补上达到目标至实际登神之间出生的孩子，之后只需随出生和死亡更新。
                 if (p.Path == Pathway.Life) BuildLine(actor.id);
                 Forget(actor.id);
-                PotionCongregation.Found(actor);
                 PotionRivalry.Forget(actor.id);
                 if (p.Path == Pathway.Beast && !actor.hasTrait("chosen_one")) actor.addTrait("chosen_one");
                 actor.setStatsDirty();
@@ -45,7 +47,7 @@ internal static partial class PotionRites
     {
         var book = PotionWorld.Book;
         var p = PotionWorld.Get(actor);
-        if (!PotionWorld.Present(actor) || p == null || p.Active || p.Pillar || p.Rank > 1 || p.Digestion != 100 ||
+        if (!PotionWorld.Present(actor) || PotionRivalry.InDuel(actor.id) || p == null || p.Wild || p.Active || p.Pillar || p.Rank > 1 || p.Digestion != 100 ||
             p.FrenzyUntil > PotionWorld.Now ||
             actor.isFighting() || actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
         var before = PotionTitle.Read(actor.id, p);
@@ -54,6 +56,8 @@ internal static partial class PotionRites
         // 唯一性显现时就能成为天使之王，即使暂时凑不齐仪式的另外两份。
         PotionTitle.Announce(actor, before);
         if (!pledged) return false;
+        if (book.SocietyOf(actor.id) == null) PotionCongregation.Found(actor);
+        PotionSociety.Witness(actor.id, p.Pillar ? "Confluence" : "Consecrate");
         if (p.Pillar) actor.setStatsDirty();
         else if (p.Path == Pathway.Life) BuildLine(actor.id);
         return true;
@@ -80,7 +84,9 @@ internal static partial class PotionRites
         var killer = source.a;
         var p = PotionWorld.Get(killer);
         if (p == null || !p.Active || p.Progress >= p.Goal) return;
+        if (Organizations.Registry.Where(killer) != Organizations.Registry.Where(victim)) return;
         var lost = PotionWorld.Get(victim);
+        int before = p.Progress;
         switch (p.Path)
         {
             case Pathway.Beast when victim.asset.id == "crabzilla" && victim.getHealth() <= 0:
@@ -100,6 +106,7 @@ internal static partial class PotionRites
                 PotionWorld.Book.LastWars[victim.kingdom.id] = killer.id;
                 break;
         }
+        if (before != p.Progress) PotionSociety.Witness(killer.id, "Fulfill", victim.id);
     }
 
     /// <summary>只有实际注销的文明才能结算。</summary>
@@ -108,6 +115,10 @@ internal static partial class PotionRites
         var book = PotionWorld.Book;
         if (!book.LastWars.TryGetValue(kingdom, out long id)) return;
         book.LastWars.Remove(kingdom);
-        if (book.People.TryGetValue(id, out var p) && p.Path == Pathway.Calamity && p.Active) p.Progress = 1;
+        if (book.People.TryGetValue(id, out var p) && p.Path == Pathway.Calamity && p.Active && p.Progress == 0)
+        {
+            p.Progress = 1;
+            PotionSociety.Witness(id, "Fulfill");
+        }
     }
 }

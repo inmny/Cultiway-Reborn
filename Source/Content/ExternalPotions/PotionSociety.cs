@@ -10,7 +10,7 @@ namespace Cultiway.Content.ExternalPotions;
 internal enum SocietyRole { Outsider, Convener, Participant, Deity, Believer }
 
 /// <summary>密会只登记成员，教会另记贡献和公仓。物品沿用原来的编号。</summary>
-internal sealed class PotionSociety
+internal sealed partial class PotionSociety : IRegister
 {
     /// <summary>创立者的永久编号。</summary>
     public long Founder;
@@ -36,7 +36,7 @@ internal sealed class PotionSociety
     /// <summary>从当前名册和主持人计算职务，不重复保存。</summary>
     internal SocietyRole Role(long id)
     {
-        var rights = Registry.Rights(Members, Leader, id, Right.Read | Right.Sign);
+        var rights = Registry.Current.Office(Group, id);
         if (rights == Right.None) return SocietyRole.Outsider;
         bool chief = (rights & Right.Govern) != 0;
         return Church ? chief ? SocietyRole.Deity : SocietyRole.Believer :
@@ -44,7 +44,7 @@ internal sealed class PotionSociety
     }
 
     /// <summary>只有密会成员可以直接交换个人余货。</summary>
-    internal bool CanBarter(long id) => Role(id) is SocietyRole.Convener or SocietyRole.Participant;
+    internal bool CanBarter(long id) => !Church && (Registry.Current.Office(Group, id) & Right.Sign) != 0;
 
     /// <summary>个人留存瓶、待喝的入门瓶、序列一及唯一性均不自动移交。</summary>
     internal static bool Transferable(PotionItem item) => item.Origin == 0 && !item.Keep && !item.Pending && item.Key % 10 >= 2;
@@ -60,6 +60,7 @@ internal sealed class PotionSociety
     {
         Vault.Add(item);
         Members[id] += Price(item);
+        Report(id, "Contribute", item);
     }
 }
 
@@ -96,11 +97,13 @@ internal sealed partial class PotionLedger
     /// <summary>序列二起可以自立，成神后原有密会整体转为教会。</summary>
     internal bool Found(long id, string name, long city, double now)
     {
-        if (!People.TryGetValue(id, out var p) || p.Wild || p.Rank > 2) return false;
+        if (this != PotionWorld.Book || !People.TryGetValue(id, out var p) || p.Wild || p.Rank > 2) return false;
         if (Societies.TryGetValue(id, out var existing))
         {
             if (existing.Church || !p.Divine) return false;
             existing.Church = true;
+            Registry.Current.ReviseRoll(existing.Group, charter: existing.Rules, name: existing.Title);
+            PotionRivalry.Reconcile(existing);
             return true;
         }
         var previous = SocietyOf(id);
@@ -108,17 +111,24 @@ internal sealed partial class PotionLedger
         var s = new PotionSociety { Founder = id, Leader = id, FounderName = name, HomeCity = city,
             Founded = now, Church = p.Divine };
         Societies.Add(id, s);
-        return Join(id, s);
+        s.Members.Add(id, 0);
+        membership.Add(id, s);
+        s.Register(false);
+        return true;
     }
 
     /// <summary>密会只接纳非凡者，教会也接纳普通信徒。</summary>
     internal bool Join(long id, PotionSociety s)
     {
-        if (id <= 0 || membership.ContainsKey(id) || !Societies.TryGetValue(s.Leader, out var current) ||
+        if (this != PotionWorld.Book || s?.Group == null || !PotionWorld.Present(Registry.Person(id)) ||
+            membership.ContainsKey(id) ||
+            !Societies.TryGetValue(s.Leader, out var current) ||
             current != s || People.TryGetValue(id, out var p) && p.Wild ||
             !s.Church && (p == null || s.Members.Count >= 32)) return false;
         s.Members.Add(id, 0);
         membership.Add(id, s);
+        Registry.Current.ReviseRoll(s.Group, joined: id);
+        if (s.Church && p?.Rank == 1) PotionRivalry.Reconcile(s);
         return true;
     }
 
@@ -126,10 +136,15 @@ internal sealed partial class PotionLedger
     internal void Depart(long id)
     {
         var s = SocietyOf(id);
-        if (s == null) return;
+        if (s == null || s.Group is not { } group) return;
+        s.ReportExit(id);
         membership.Remove(id);
         s.Members.Remove(id);
-        if (s.Leader != id) return;
+        if (s.Leader != id)
+        {
+            Registry.Current.ReviseRoll(group, departed: id);
+            return;
+        }
         Societies.Remove(id);
         if (!s.Church)
         {
@@ -140,9 +155,11 @@ internal sealed partial class PotionLedger
             {
                 s.Leader = heir;
                 Societies.Add(heir, s);
+                Registry.Current.ReviseRoll(group, departed: id);
                 return;
             }
         }
+        Registry.Current.RetireRoll(group);
         foreach (long member in s.Members.Keys) membership.Remove(member);
         if (s.Vault.Count > 0) Bag(Packs, id).AddRange(s.Vault);
         s.Vault.Clear();
@@ -152,7 +169,7 @@ internal sealed partial class PotionLedger
     internal bool Protected(long a, long b)
     {
         var s = SocietyOf(a);
-        return s?.Church == true && s.Members.ContainsKey(b) &&
+        return s?.Group is { Rule.Sworn: true } group && Registry.Current.Office(group, b) != Right.None &&
             People.TryGetValue(s.Leader, out var god) && god.Divine &&
             People.TryGetValue(a, out var one) && one.Rank == 1 &&
             People.TryGetValue(b, out var two) && two.Rank == 1;
@@ -166,6 +183,7 @@ internal sealed partial class PotionLedger
             !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
         Remove(Packs, id, item);
         s.Vault.Add(item);
+        s.Report(id, "Endow", item);
         return true;
     }
 
@@ -173,7 +191,7 @@ internal sealed partial class PotionLedger
     internal PotionItem Offer(long id)
     {
         var s = SocietyOf(id);
-        if (s?.Role(id) != SocietyRole.Believer || s.Vault.Count == 0) return null;
+        if (s?.Role(id) != SocietyRole.Believer || (Registry.Current.Office(s.Group, id) & Right.Spend) == 0 || s.Vault.Count == 0) return null;
         if (People.TryGetValue(id, out var p) && (p.Rank < 2 || p.Digestion < 100)) return null;
         int rank = (p?.Rank ?? 10) - 1;
         var path = p?.Path ?? People[s.Leader].Path;
@@ -183,7 +201,9 @@ internal sealed partial class PotionLedger
         foreach (var item in s.Vault)
         {
             if (item.Key != key) continue;
-            if (rank == 1 || item.Bottled && s.Members[id] >= PotionSociety.Price(item)) return item;
+            if (rank == 1) return item;
+            if (s.Members[id] < PotionSociety.Price(item)) continue;
+            if (item.Bottled) return item;
             if (!item.Bottled) raw = item;
         }
         return raw;
@@ -199,6 +219,7 @@ internal sealed partial class PotionLedger
         s.Members[id] -= cost;
         Bag(Packs, id).Add(item);
         s.Trades++;
+        s.Report(id, "Redeem", item);
         return true;
     }
 
@@ -237,6 +258,7 @@ internal sealed partial class PotionLedger
         mine[mine.IndexOf(match.Pay)] = match.Take;
         theirs[theirs.IndexOf(match.Take)] = match.Pay;
         SocietyOf(id).Trades++;
+        SocietyOf(id).Report(id, "Barter", match.Take, match.Peer);
         return true;
     }
 
@@ -245,10 +267,11 @@ internal sealed partial class PotionLedger
     {
         if (Societies == null) throw new InvalidDataException("魔药组织名册缺失");
         var seen = new HashSet<long>();
+        var owners = new HashSet<long>();
         foreach (var pair in Societies)
         {
             var s = pair.Value;
-            if (s == null || s.Founder <= 0 || pair.Key != s.Leader || !People.TryGetValue(s.Leader, out var p) ||
+            if (s == null || s.Organization < 0 || s.Organization > 0 && !owners.Add(s.Organization) || s.Founder <= 0 || pair.Key != s.Leader || !People.TryGetValue(s.Leader, out var p) ||
                 p == null || p.Wild || p.Rank > 2 || s.Church && !p.Divine || s.Members == null ||
                 !s.Members.ContainsKey(s.Leader) || s.Vault == null || !s.Church && s.Vault.Count != 0)
                 throw new InvalidDataException("魔药组织归属异常");
