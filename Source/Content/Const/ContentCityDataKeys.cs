@@ -32,6 +32,9 @@ public static class ContentCityDataKeys
     /// <summary>城市当前是否有由本模组生成的护城河。</summary>
     public const string CityMoatActive_int = "cw.content.city.moat_active";
 
+    /// <summary>本轮实际挖成护城河的地格，逐格保存横坐标、纵坐标和开挖前的地形。</summary>
+    public const string CityMoatFootprint_string = "cw.content.city.moat_footprint";
+
     /// <summary>独立护城河已处理的大厅完工等级，用于让每次升级只触发一次，并随城市存档。</summary>
     public const string CityMoatHallLevel_int = "cw.content.city.moat_hall_level";
 
