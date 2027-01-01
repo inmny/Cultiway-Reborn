@@ -35,12 +35,12 @@ internal static class PatchSubWorldActorOwnership
     /// <summary>已经接管的活动者在空闲时也只向自主层请求下一项活动。</summary>
     [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b6_0_updateDecision))]
     private static bool SelectJob(Actor __instance) => UseVanillaTasksWhenUnassigned(__instance) &&
-        !Wildlife.Owns(__instance) && !Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance);
+        !Wildlife.Owns(__instance) && !Core.Combat.Tactical.CombatWorldService.ReservesAction(__instance);
 
     [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b6_updateAI))]
     private static bool UpdateAction(Actor __instance)
     {
-        if (!UseVanillaTasksWhenUnassigned(__instance) || Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance)) return false;
+        if (!UseVanillaTasksWhenUnassigned(__instance) || Core.Combat.Tactical.CombatWorldService.ReservesAction(__instance)) return false;
         if (!Wildlife.Owns(__instance)) return true;
         Wildlife.Decide(__instance);
         return false;

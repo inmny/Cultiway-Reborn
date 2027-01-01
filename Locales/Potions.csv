@@ -1,5 +1,43 @@
 key,cz
 Cultiway.Potion.Title,外物魔药
+Cultiway.UI.PotionSocieties Title,非凡组织
+Cultiway.Potion.Directory,非凡组织
+Cultiway.Potion.Directory Description,查找密会与教会，查看成员、余货和教会公仓。
+Cultiway.Potion.StrengthMeter,灵性强度 {0}/100
+Cultiway.Potion.Threshold,入门需要 {0}
+Cultiway.Potion.ChoosePath,选择途径
+Cultiway.Potion.ChooseItem,随身物资 · {0}
+Cultiway.Potion.PickDeposit,选定物资后再点「交给本城」
+Cultiway.Potion.Kept,（留存）
+Cultiway.Potion.DigestMeter,消化 {0}%
+Cultiway.Potion.SpiritMeter,灵性 {0}/{1}
+Cultiway.Potion.RiteMeter,仪式 {0}/{1}
+Cultiway.Potion.RiskMeter,失控率 {0:0.##}%
+Cultiway.Potion.Airborne,可飞行
+Cultiway.Potion.NextDose,下一阶 · 序列 {0} {1}
+Cultiway.Potion.OnHand,随身 #
+Cultiway.Potion.CostSpirit,消耗 {0} 灵性
+Cultiway.Potion.AllKinds,全部
+Cultiway.Potion.FindSociety,搜索组织或成员
+Cultiway.Potion.FindDetails,筛选名字、途径或物品
+Cultiway.Potion.PrevPage,上一页
+Cultiway.Potion.NextPage,下一页
+Cultiway.Potion.NoSocieties,暂无此类组织
+Cultiway.Potion.NoResults,没有匹配的记录
+Cultiway.Potion.FoundHint,序列 2 起可创立密会，真神可创建教会。
+Cultiway.Potion.Origin,{0} 年创立 · {1}
+Cultiway.Potion.VaultTotals, · 锚点 {0} · 公仓 {1} 件
+Cultiway.Potion.SpareGoods,可交换物资
+Cultiway.Potion.EmptyGoods,成员暂无可交换的余货
+Cultiway.Potion.EmptyVault,公仓暂无物资
+Cultiway.Potion.Title.Demigod,半神
+Cultiway.Potion.Title.Angel,天使
+Cultiway.Potion.Title.AngelKing,天使之王
+Cultiway.Potion.Title.God,真神
+Cultiway.Potion.Title.Pillar,支柱
+Cultiway.Potion.Promotion,{0} · 序列 {1} {2} · {3}
+Cultiway.WorldLog.PotionPromotion,$actor$ 晋升为 $value$
+Cultiway.WorldLog.PotionRebirth,生命真神 $actor$ 借血脉后代 $value$ 的身体复活
 Cultiway.Potion.Life,生命途径
 Cultiway.Potion.Beast,野兽途径
 Cultiway.Potion.Calamity,灾祸途径
@@ -35,6 +73,9 @@ Cultiway.Potion.Bottle,魔药
 Cultiway.Potion.DrinkHint,直接服用现有药瓶，不再扣材料。
 Task.Unit.Cultiway.PotionSearch,寻找非凡材料
 Task.Unit.Cultiway.PotionHeist,鼠形潜入敌村
+Task.Unit.Cultiway.PotionRivalry,争夺序列一特性
+Task.Unit.Cultiway.PotionRitualHunt,追踪成神仪式目标
+Task.Unit.Cultiway.PotionRaid,突袭城仓夺取原件
 Cultiway.Potion.Absent,需要成年、清醒并在场的居民。
 Cultiway.Potion.Conflict,已有其他修行体系或途径，无法服用。
 Cultiway.Potion.Wrong,只能逐阶晋升。
@@ -42,7 +83,27 @@ Cultiway.Potion.Learning,消化满后晋升，点「扮演」查看进度。
 Cultiway.Potion.Empty,本城缺主材，也可探索遗迹或通过商路取得。
 Cultiway.Potion.Life9.Name,耕种者
 Cultiway.Potion.Life9,催生
-Cultiway.Potion.Life9.Help,为本城作物催生，播种收获也有效
+Cultiway.Potion.Life9.Help,附身时批量催生周围未成熟作物，每株限一次。播种收获也可扮演
+Cultiway.Potion.Aim.NoCity,尚未加入城市，无法催生本城作物
+Cultiway.Potion.Aim.NoCrop,{0} 格内没有已播种的作物
+Cultiway.Potion.Aim.OtherCity,{0} 格内的作物不属于本城
+Cultiway.Potion.Aim.NoSeedling,{0} 格内没有可催生的幼苗，已成熟或已催生的作物无法重复使用
+Cultiway.Potion.Aim.NoBeast,{0} 格内没有可安抚的野兽或可召狼攻击的敌人
+Cultiway.Potion.Aim.GuardBusy,已有护卫，{0} 格内没有可安抚的野兽
+Cultiway.Potion.Aim.HasGuard,已有护卫，需等它离场再召唤
+Cultiway.Potion.Aim.FullHealth,生命已满，无法暴食
+Cultiway.Potion.Aim.Invincible,无敌效果仍在生效
+Cultiway.Potion.Aim.Hidden,当前仍处于隐匿状态
+Cultiway.Potion.Aim.NoHostileBeast,{0} 格内没有可安抚的敌对野兽
+Cultiway.Potion.Aim.NoPatient,{0} 格内没有受伤的友方
+Cultiway.Potion.Aim.NoEmergency,{0} 格内没有中毒、着火或生命低于一半的友方
+Cultiway.Potion.Aim.NoRescue,需脱离战斗，救援 3 至 {0} 格内正在交战的重伤友方
+Cultiway.Potion.Aim.NoPoisonTarget,{0} 格内没有尚未中毒的敌人
+Cultiway.Potion.Aim.NoStunTarget,{0} 格内没有可眩晕的敌人
+Cultiway.Potion.Aim.NoAgeTarget,需达到窃寿年龄，且 {0} 格内有可窃寿的成年敌人
+Cultiway.Potion.Aim.NoEnemy,{0} 格内没有可攻击的敌人
+Cultiway.Potion.Aim.Grown,已催生 {0} 株作物
+Cultiway.Potion.Aim.Cast,已施放{0}
 Cultiway.Potion.Life8.Name,药剂师
 Cultiway.Potion.Life8,草药敷治
 Cultiway.Potion.Life8.Help,治疗受伤的友方
@@ -63,7 +124,7 @@ Cultiway.Potion.Calamity9,引燃
 Cultiway.Potion.Calamity9.Help,攻击并点燃敌人
 Cultiway.Potion.Calamity8.Name,寻风者
 Cultiway.Potion.Calamity8,助燃
-Cultiway.Potion.Calamity8.Help,减速并把火势吹向附近敌人
+Cultiway.Potion.Calamity8.Help,解锁飞行，减速并把火势吹向附近敌人
 Cultiway.Potion.Calamity7.Name,冻尸
 Cultiway.Potion.Calamity7,霜封
 Cultiway.Potion.Calamity7.Help,攻击并冻结敌人
@@ -72,7 +133,7 @@ Cultiway.Potion.Demon9,夜咒
 Cultiway.Potion.Demon9.Help,命中后诅咒敌人
 Cultiway.Potion.Demon8.Name,天空恶魔
 Cultiway.Potion.Demon8,俯冲
-Cultiway.Potion.Demon8.Help,腾空突袭，对受诅咒者伤害翻倍
+Cultiway.Potion.Demon8.Help,解锁飞行，腾空突袭对受诅咒者伤害翻倍
 Cultiway.Potion.Demon7.Name,魅惑恶魔
 Cultiway.Potion.Demon7,惑心
 Cultiway.Potion.Demon7.Help,短暂打断敌人行动
@@ -225,6 +286,37 @@ Cultiway.Potion.Weak,灵性强度不足，达到70才能服用。
 Cultiway.Potion.Potential,灵性强度 {0}/100  ·  入门需要70
 Cultiway.Potion.Role,扮演 · {0}  {1}/3次  每次+{2}%
 Cultiway.Potion.Personal,个人
+Cultiway.Potion.Society,组织
+Cultiway.Potion.Church,教会
+Cultiway.Potion.Circle,密会
+Cultiway.Potion.JoinChurch,加入教会
+Cultiway.Potion.DisbandJoin,退出密会并入教
+Cultiway.Potion.Separate,退会并另建密会
+Cultiway.Potion.Roster,名册
+Cultiway.Potion.Role.Convener,主持人
+Cultiway.Potion.Role.Participant,成员
+Cultiway.Potion.Role.Deity,真神
+Cultiway.Potion.Role.Believer,信徒
+Cultiway.Potion.JoinCircle,加入密会
+Cultiway.Potion.FoundChurch,创建教会
+Cultiway.Potion.FoundCircle,创建密会
+Cultiway.Potion.Barter,以物易物
+Cultiway.Potion.Match,付出 {0}，换取 {1}
+Cultiway.Potion.NoMatch,暂无匹配的余货
+Cultiway.Potion.BlessChurch,赐予教会一份
+Cultiway.Potion.Redeem,兑换下一阶
+Cultiway.Potion.Vault,教会公仓
+Cultiway.Potion.Pressure,每30秒失控率 {0:0.##}% · {1}
+Cultiway.Potion.WildSociety,吞噬者不加入密会和教会。
+Cultiway.Potion.SocietyHint,尚未加入组织。\n序列 2 起可创建密会，成神可创建教会。\n非凡者可加入本国密会，居民可加入本国教会。\n每名信徒为真神提供 1 点锚。
+Cultiway.Potion.Members,{0} 人 · 已交易 {1} 次
+Cultiway.Potion.BarterHint,成员保管自己的物资，互换晋升所需。\n没有对方所需物资时，可用等值或更贵的余货。\n留存瓶、序列一和唯一性不自动交换。\n密会不阻止同途径序列一争夺。
+Cultiway.Potion.Anchors,锚点 {0} · 本人贡献 {1} · 公仓 {2} 件
+Cultiway.Potion.BlessHint,序列一赐予同途径且已消化的序列二
+Cultiway.Potion.RedeemHint,消化完成后按贡献兑换下一阶，神赐免费
+Cultiway.Potion.Offer,可领 {0} · 需 {1} 贡献
+Cultiway.Potion.Blessed,神赐
+Cultiway.Potion.CostPoints,{0} 贡献
 Cultiway.Potion.Skills,能力
 Cultiway.Potion.Atlas,世界总览
 Cultiway.Potion.Cycle,下一页
@@ -236,7 +328,9 @@ Cultiway.Potion.Free,未登神
 Cultiway.Potion.Needed,还需序列一 ×{0}  ·  神权 {1}/1
 Cultiway.Potion.Reserve,可传承余份 · 序列 {0}
 Cultiway.Potion.StockHigh,采集本途径材料、探索遗迹或回收遗物
-Cultiway.Potion.Life.Rite,仪式后新生血脉后代
+Cultiway.Potion.Life.Rite,仪式后新生后代（含各代子孙）
+Cultiway.Potion.LineCounts,在世后代 {0} · 可生育 {1} · 已婚 {2}
+Cultiway.Potion.LineBorn,第 {0} 年新增后代 {1} 人
 Cultiway.Potion.Beast.Rite,亲手击败蟹斯拉
 Cultiway.Potion.Calamity.Rite,亲手击杀亡国的最后居民
 Cultiway.Potion.Demon.Rite,亲手击杀不同序列一
@@ -317,9 +411,30 @@ Cultiway.Potion.Act.Cooldown,本阶技能尚在冷却
 Cultiway.Potion.Act.Spirit,等待灵性恢复
 Cultiway.Potion.DropTitle,魔药掉落物 · 共 {0} 件
 Cultiway.Potion.Draw,同途径非凡者能感应此处的原件
+Cultiway.Potion.AwakenWait,距最早活化还有 {0} 天（落地满 10 年）
+Cultiway.Potion.AwakenReady,已满 10 年，等待在安全地点活化
 Cultiway.Potion.DropLine,{0} 序列{1} · {2}{3} ×{4}
 Cultiway.Potion.UniqueDrop,唯一性
+Cultiway.Potion.Authority,权柄
+Cultiway.Potion.Attune,开始容纳
+Cultiway.Potion.Attuning,容纳中 {0}%
+Cultiway.Potion.Attuned,已容纳
+Cultiway.Potion.NoAuthority,尚未取得本途径唯一性
+Cultiway.Potion.AttuneRule,自愿容纳，每世界日推进1%，开始后须完成才能登神。
+Cultiway.Potion.PartialRule,容纳后获得半威力权柄，冷却48秒。失控率增加2个百分点。
+Cultiway.Potion.AuthorityRisk,每30秒失控率 {0:0.##}% · 灵性消耗 {1}
+Cultiway.Potion.RetainRule,本途径与配对权柄不可交易。容纳后只能击杀夺取。
+Cultiway.Potion.AuthorityStock,持有原件 · {0}
+Cultiway.Potion.AuthorityTrade,交换权柄
+Cultiway.Potion.NoTrade,暂无同城或同组织的合适交易
+Cultiway.Potion.TradeDetail,交出{0}，向{1}换取{2}
+Cultiway.Potion.NextTrade,下一笔
+Cultiway.Potion.Treasury,城仓 · {0}  {1}  {2}
+Cultiway.Potion.Domestic,同国可调取
+Cultiway.Potion.Foreign,异国争夺
+Cultiway.Potion.SeizeRule,序列一可调取同国库存，异国需夺城或袭仓。
 Cultiway.Potion.Wild,{0} 序列{1} {2}  灵性 {3}/{4}
+Cultiway.Potion.AwakenedAuthority,{0} 权柄生物 · {1}  灵性 {2}/{3}
 Cultiway.Potion.WildRisk,吞噬 {0} 份 · 异途径 {1} 份 · 每30秒发狂率 {2:0.#}%
 Cultiway.Potion.Frenzy,发狂中 · 攻击周围单位
 Cultiway.Potion.Calm,当前清醒

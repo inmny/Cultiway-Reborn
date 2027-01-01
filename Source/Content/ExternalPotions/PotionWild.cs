@@ -16,6 +16,11 @@ internal sealed partial class Drinker
     public long FrenzyTarget;
     /// <summary>首份特性锁定主途径，异途径份数决定风险。</summary>
     internal bool Wild => Swallowed != null;
+    /// <summary>只有唯一性、没有主途径序列原件的活化生物，不能占据神位。</summary>
+    internal bool AuthorityOnly => Wild && First == 0;
+    /// <summary>半神及以上可飞行。提前飞行只认实际获得的寻风者或天空恶魔能力。</summary>
+    internal bool CanFly => !AuthorityOnly && (Rank <= 4 ||
+        HasKey((int)Pathway.Calamity * 10 + 8) || HasKey((int)Pathway.Demon * 10 + 8));
     internal int Foreign
     {
         get
@@ -31,6 +36,7 @@ internal sealed partial class Drinker
     /// <summary>按实物检查能力，不为直接获得高阶的生物补发低阶技能。</summary>
     internal bool HasKey(int key)
     {
+        if (key == (int)Path * 10) return BoundAuthority;
         if (!Wild) return key / 10 == (int)Path && key % 10 >= Rank && key % 10 <= First;
         foreach (var item in Swallowed) if (item.Key == key) return true;
         return false;
@@ -41,7 +47,7 @@ internal sealed partial class Drinker
     {
         var path = (Pathway)(key / 10);
         if (!Wild) return path == Path || Divine && !Pillar && path == Partner && key % 10 <= 1;
-        if (key % 10 == 0) return false;
+        if (key % 10 == 0) return path == Path;
         if (path == Path) return true;
         foreach (var item in Swallowed) if (item.Key / 10 == (int)path) return true;
         return false;
@@ -54,7 +60,7 @@ internal sealed partial class Drinker
         {
             if (!Wild) return Reserve.Count;
             int extra = Swallowed.Count;
-            foreach (int key in Skills()) if (key / 10 == (int)Path) extra--;
+            foreach (int key in Skills()) if (key % 10 != 0 && key / 10 == (int)Path) extra--;
             return extra;
         }
     }
@@ -62,6 +68,7 @@ internal sealed partial class Drinker
     /// <summary>同一能力只列一次，原件仍逐份保存。</summary>
     internal IEnumerable<int> Skills()
     {
+        if (BoundAuthority && !Divine) yield return (int)Path * 10;
         if (!Wild)
         {
             for (int r = Rank; r <= First; r++) yield return (int)Path * 10 + r;
@@ -91,14 +98,15 @@ internal sealed partial class Drinker
             check(item.Key, item.Serial);
             if (item.Key / 10 == (int)Path) best = Math.Min(best, item.Key % 10);
         }
-        if (First != best) throw new InvalidDataException("主途径序列不符");
+        if (AuthorityOnly ? !BoundAuthority || best != 10 : First != best)
+            throw new InvalidDataException("主途径序列不符");
     }
 }
 
 internal sealed partial class PotionLedger
 {
-    /// <summary>只移动本次取得的实物，唯一性留在原地。击杀时不取走此前已在该格的物品。</summary>
-    internal bool Devour(long id, int tile, double now, int start = 0)
+    /// <summary>主途径唯一性随身保管，不能直接吞噬。击杀时不取走此前已在该格的物品。</summary>
+    internal bool Devour(long id, int tile, double now, int start = 0, bool attractedOnly = false)
     {
         if (id <= 0 || !Ground.TryGetValue(tile, out var pile) || start < 0 || start >= pile.Count ||
             People.TryGetValue(id, out var p) && !p.Wild) return false;
@@ -106,7 +114,16 @@ internal sealed partial class PotionLedger
         for (int i = start; i < pile.Count; i++)
         {
             var item = pile[i];
-            if (item.Key % 10 == 0) pile[keep++] = item;
+            if (attractedOnly && (p == null || !p.Draws(item.Key))) pile[keep++] = item;
+            else if (item.Key % 10 == 0)
+            {
+                if (People.TryGetValue(id, out var holder) && holder.Draws(item.Key))
+                {
+                    item.GroundDay = item.DriftDay = -1;
+                    Bag(Packs, id).Add(item);
+                }
+                else pile[keep++] = item;
+            }
             else Absorb(id, item, now);
         }
         if (keep == pile.Count) return false;
@@ -121,9 +138,14 @@ internal sealed partial class PotionLedger
         var path = (Pathway)(item.Key / 10);
         if (!People.TryGetValue(id, out var p))
             People.Add(id, p = new Drinker { Swallowed = new(), Path = path, Updated = now, Digestion = 100, CheckAt = now + 30 });
+        item.GroundDay = item.DriftDay = -1;
         item.Bottled = item.Pending = item.Keep = false;
         p.Swallowed.Add(item);
-        if (p.Path == path) p.First = Math.Min(p.First, item.Key % 10);
+        if (p.Path == path)
+        {
+            p.First = p.AuthorityOnly ? item.Key % 10 : Math.Min(p.First, item.Key % 10);
+            p.Spirit = Math.Min(p.Spirit, p.Capacity);
+        }
     }
 
     /// <summary>每个孩子最多承接一份，先异途径，再同途径重复份。不会剥离主途径的最后一份能力。</summary>

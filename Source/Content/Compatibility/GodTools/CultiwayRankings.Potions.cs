@@ -51,7 +51,7 @@ internal static partial class CultiwayRankings
             api.Field<BeyonderRow>(Beyonders, field, Locale + field, kind, row => read(row.Value));
             api.Field<Actor>(Actors, "cultiway:" + field, Locale + field, kind, Read);
         }
-        Personal("sequence", "Ordinal", p => Sequence(api, p.Rank, p.Pillar));
+        Personal("sequence", "Ordinal", p => p.AuthorityOnly ? null : Sequence(api, p.Rank, p.Pillar));
         // 两种译名共用筛选编号，仅在读取个人名称时查找本人。
         void PersonalName(string field, Func<Actor, Drinker, object> read)
         {
@@ -61,15 +61,33 @@ internal static partial class CultiwayRankings
                 actor => PotionWorld.Get(actor) is { } p ? read(actor, p) : null);
         }
         PersonalName("pathway", (actor, p) => api.Choice(p.Path.ToString(), PotionNames.Text(actor, p.Path.ToString())));
-        PersonalName("potion_name", (actor, p) => p.Pillar
+        PersonalName("potion_honor", (actor, p) =>
+        {
+            var title = PotionTitle.Read(actor?.id ?? 0, p);
+            return title.Honor == PotionHonor.None ? null : api.Choice(title.Honor.ToString(), title.Name());
+        });
+        PersonalName("potion_name", (actor, p) => p.AuthorityOnly
+            ? api.Choice("authority_" + p.Path, PotionNames.Text(actor, p.Path + "0"))
+            : p.Pillar
             ? api.Choice("pillar_" + Math.Min((int)p.Path, (int)p.Partner), PotionNames.Text(actor, p.Path + ".Pillar"))
             : api.Choice(p.Path.ToString() + p.Rank, PotionNames.Text(actor, p.Path.ToString() + p.Rank + ".Name")));
         Personal("digestion", "Integer", p => p.Wild ? null : api.Number(p.Digestion, p.Digestion + "%"));
+        // 普通信徒也可在人物榜查看归属，非凡者榜共用同一份名册。
+        void Membership(string field, string kind, Func<long, PotionSociety, object> read)
+        {
+            object Read(long id) => PotionWorld.Book.SocietyOf(id) is { } s ? read(id, s) : null;
+            api.Field<BeyonderRow>(Beyonders, field, Locale + field, kind, row => Read(row.Key));
+            api.Field<Actor>(Actors, "cultiway:" + field, Locale + field, kind, a => Read(a.id));
+        }
+        Membership("potion_group", "Category", (_, s) => api.Choice(Key(s.Founder), s.FounderName + " · " +
+            LM.Get("Cultiway.Potion." + (s.Church ? "Church" : "Circle"))));
+        Membership("potion_credit", "Integer", (id, s) => s.Church ? api.Number(s.Members[id]) : null);
+        Membership("potion_anchors", "Integer", (id, s) => s.Role(id) == SocietyRole.Deity ? api.Number(s.Anchors) : null);
         Personal("spirit", "Integer", p => api.Number((int)p.Balance(PotionWorld.Now)));
         Personal("spirit_max", "Integer", p => api.Number(p.Capacity));
         Personal("reserves", "Integer", p => api.Number(p.Surplus));
         Personal("rite_progress", "Number", p => p.Active
-            ? api.Number(100d * p.Progress / p.Goal, p.Progress + "/" + p.Goal) : null);
+            ? api.Number(100d * p.DisplayProgress / p.Goal, p.DisplayProgress + "/" + p.Goal) : null);
         api.Field<Actor>(Actors, "cultiway:aptitude", Locale + "aptitude", "Integer",
             a => a.asset.civ && !PotionWorld.Has(a) ? api.Number(PotionAffinity.Strength(a)) : null);
         api.Board(Beyonders, Locale + "beyonders", Group, 101, PotionIcon, "sequence", "pathway", "digestion");

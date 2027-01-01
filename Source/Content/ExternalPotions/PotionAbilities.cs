@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.ExternalPotions;
 
 /// <summary>现有附体栏、战斗选招和居民工作共用同一组能力与灵性结算。</summary>
-internal sealed class PotionAbilities : IActiveAbilityProvider
+internal sealed partial class PotionAbilities : IActiveAbilityProvider, IControlledAbilityAim
 {
     private const string Provider = "content.external_potions";
     /// <summary>复用现有图标，同一人物的三个动作使用不同图案。</summary>
@@ -140,7 +140,13 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         int rank = Rank(caster, h, out var p);
         double now = PotionWorld.Now, before = p.Next;
         p.Next = now + 1;
-        if (!PotionEffects.Apply(caster.Base, h.EntryId, target, p.Power(Origin(p, h.EntryId), rank)))
+        bool manual = origin == ActiveAbilityUseOrigin.Player;
+        var tile = target.Object?.current_tile;
+        int grown = 0;
+        bool changed = manual && h.EntryId == "Life9" && target.ExplicitTargets != null
+            ? (grown = PotionEffects.GrowBatch(caster.Base, target.ExplicitTargets, ResolveRange(caster, h, null))) > 0
+            : PotionEffects.Apply(caster.Base, h.EntryId, target, p.Power(Origin(p, h.EntryId), rank));
+        if (!changed)
         {
             p.Next = before;
             return false;
@@ -148,8 +154,9 @@ internal sealed class PotionAbilities : IActiveAbilityProvider
         if (PotionWorld.Get(caster.Base) != p) return true;
         SkillCastResources.Spirituality.SpendAmount(caster, Cost(p, rank));
         PotionForms.Cast(p, Origin(p, h.EntryId), rank);
-        p.Ready[Slot(p, h.EntryId, rank)] = now + 6 + (9 - rank) * 2;
+        p.Ready[Slot(p, h.EntryId, rank)] = now + (rank == 0 && !p.Divine ? 48 : 6 + (9 - rank) * 2);
         if (!p.Wild) PotionWorld.Performed(caster.Base, p, rank, (int)WorldCalendar.Today);
+        if (manual) ShowCast(caster.Base, h.EntryId, tile, grown);
         return true;
     }
 

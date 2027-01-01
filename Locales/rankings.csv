@@ -47,6 +47,10 @@ inmny.godtools.ranking.cultiway.potion_stocks,魔药特性统计,Potion characte
 inmny.godtools.ranking.cultiway.sequence,魔药序列,Sequence
 inmny.godtools.ranking.cultiway.pathway,魔药途径,Pathway
 inmny.godtools.ranking.cultiway.potion_name,序列称号,Sequence title
+inmny.godtools.ranking.cultiway.potion_honor,魔药位阶,Potion rank
+inmny.godtools.ranking.cultiway.potion_group,魔药组织,Potion society
+inmny.godtools.ranking.cultiway.potion_credit,教会贡献,Church contribution
+inmny.godtools.ranking.cultiway.potion_anchors,信仰锚点,Faith anchors
 inmny.godtools.ranking.cultiway.digestion,魔药消化,Digestion
 inmny.godtools.ranking.cultiway.spirit,当前灵性,Spirituality
 inmny.godtools.ranking.cultiway.spirit_max,灵性上限,Max spirituality

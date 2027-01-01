@@ -26,13 +26,14 @@ internal static class PotionWorld
     internal static void Initialize()
     {
         var saves = ModClass.I.WorldSaves;
-        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 6,
-            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion(), new AddWild() }) { BeforeActors = true });
+        saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 8,
+            _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion(), new AddWild(), new AddSocieties(), new AddAuthority() }) { BeforeActors = true });
         saves.WorldRestored += PotionSources.Restore;
         saves.WorldCleared += () => Reset(new PotionLedger());
         ProgressionService.ExcludesPractice = owner => Has(owner.Base);
         ActiveAbilityService.Register(new PotionAbilities());
         ActorExtend.RegisterActionBeforeBeAttacked(Evade);
+        Core.Combat.Tactical.CombatWorldService.PriorityOpponent = PotionRivalry.PriorityTarget;
     }
 
     /// <summary>奇迹途径沿用受击前闪避判定，不影响饥饿、衰老和环境伤害。</summary>
@@ -51,6 +52,42 @@ internal static class PotionWorld
         damage = 0;
         if (self.Base.is_visible)
             EffectsLibrary.spawnAt("fx_dodge", self.Base.current_position, self.Base.actor_scale)?.attachTo(self.Base);
+    }
+
+    /// <summary>旧档持有人仍可自行选择容纳，未开始时沿用字段默认值。</summary>
+    private sealed class AddAuthority : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 7;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data) => data;
+    }
+
+    /// <summary>旧真神和支柱释放原来锁定的两份序列一，未完成的仪式保持原状。</summary>
+    private sealed class AddSocieties : ISaveMigration
+    {
+        /// <inheritdoc/>
+        public int FromVersion => 6;
+        /// <inheritdoc/>
+        public JObject Apply(JObject data)
+        {
+            data[nameof(PotionLedger.Societies)] = new JObject();
+            if (data["People"] is not JObject people || data["Packs"] is not JObject packs) return data;
+            foreach (var pair in people.Properties())
+            {
+                if (pair.Value.Value<bool>("Divine") != true || pair.Value["Pledged"] is not JArray items ||
+                    items.Count != (pair.Value.Value<bool>("Pillar") ? 5 : 3)) continue;
+                if (packs[pair.Name] == null) packs[pair.Name] = new JArray();
+                var bag = (JArray)packs[pair.Name];
+                for (int i = 0; i < 2; i++)
+                {
+                    var item = items[1];
+                    item.Remove();
+                    bag.Add(item);
+                }
+            }
+            return data;
+        }
     }
 
     /// <summary>旧档没有吞噬记录，原有人物和携带主材的生物保持原状。</summary>
@@ -132,6 +169,13 @@ internal static class PotionWorld
     private static void Reset(PotionLedger book)
     {
         Book = book;
+        Cultiway.Content.Patch.PatchPotionBody.Pending = default;
+        PotionSources.Clear();
+        PotionFlight.Clear();
+        PotionRaid.Clear();
+        book.IndexSocieties();
+        PotionRivalry.Clear();
+        PotionRites.Clear();
         roster.Clear();
         queued.Clear();
         PotionSearch.Clear();
@@ -209,6 +253,7 @@ internal static class PotionWorld
         Track(actor.id);
         actor.setStatsDirty();
         if (rank == 1) Book.Manifest(actor.id, path);
+        if (rank <= 4) PotionTitle.Announce(actor);
         return true;
     }
 
@@ -260,8 +305,8 @@ internal static class PotionWorld
         var p = Get(actor);
         bool found = p != null && p.Path == path.Value && p.Digestion == 100 &&
             p.Rank is >= 1 and <= 7 && roll < Math.Max(1, p.Rank - 1) &&
-            Book.Discover(actor.city.id, p.Path, Math.Max(1, p.Rank - 1));
-        if (!found && roll < 13) Book.Discover(actor.city.id, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7);
+            Book.Discover(actor.city.id, p.Path, Math.Max(1, p.Rank - 1), actor.id);
+        if (!found && roll < 13) Book.Discover(actor.city.id, path.Value, roll < 9 ? 9 : roll < 12 ? 8 : 7, actor.id);
         if (!AvailableForWork(actor) || actor.isStarving()) return;
         if (p == null)
         {
@@ -284,7 +329,9 @@ internal static class PotionWorld
     /// <summary>按批次检查消化完毕者的调制条件，避免为每次仓库变动扫描全城。离场和死亡分开，不能因跨界查不到人就发放遗物。</summary>
     internal static void Update()
     {
+        PotionFlight.Update();
         if (!Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
+        PotionRivalry.MaintainDuels();
         if (Book.Guards.Count > 0)
         {
             var remove = new List<long>();
@@ -293,15 +340,18 @@ internal static class PotionWorld
                 var guard = World.world.units.get(pair.Value.Unit);
                 if (guard == null || !guard.isAlive() || pair.Value.Until <= Now || !Book.People.ContainsKey(pair.Key))
                     remove.Add(pair.Key);
+                else PotionRivalry.Assist(World.world.units.get(pair.Key), guard);
             }
             foreach (long owner in remove)
             {
                 var guard = World.world.units.get(Book.Guards[owner].Unit);
+                PotionRivalry.Forget(Book.Guards[owner].Unit);
                 Book.Guards.Remove(owner);
                 if (Present(guard)) guard.die(pDestroy: true, pCountDeath: false, pLogFavorite: false);
             }
         }
         PotionSearch.PickUpNearby();
+        PotionSources.RecoverMissing();
         PotionAffinity.Visit();
         // 普通规模下约六秒轮到一遍。超大名册仍限制每秒工作量，轮到时补算经过的日数。
         int count = Math.Min(roster.Count, Math.Min(64, Math.Max(16, (roster.Count + 5) / 6)));
@@ -322,15 +372,18 @@ internal static class PotionWorld
                     Drink(rookie, (Pathway)(pending.Key / 10), 9, gift: false);
                 continue;
             }
-            Track(id);
             Actor actor = World.world.units.get(id);
+            if (actor == null || actor.isRekt() || !actor.isAlive()) PotionSources.CheckLater(id);
+            Track(id);
             if (actor == null || actor.isRekt() || !actor.isAlive() || actor.isBaby()) continue;
+            p.AdvanceAuthority(today);
             if (p.Wild)
             {
                 if (Present(actor))
                 {
                     PotionWildlife.Tick(actor, p);
-                    if (Present(actor)) PotionSearch.Attract(actor, p);
+                    if (Present(actor) && p.FrenzyUntil <= Now && !PotionRivalry.Seek(actor, p))
+                        PotionSearch.Attract(actor, p);
                 }
                 continue;
             }
@@ -338,8 +391,18 @@ internal static class PotionWorld
             p.Adapt(today);
             if (before != p.Digestion) actor.setStatsDirty();
             if (!Present(actor)) continue;
-            PotionSearch.Attract(actor, p);
+            if (p.Rank <= 4 || p.BoundAuthority)
+            {
+                PotionWildlife.Tick(actor, p);
+                if (p.FrenzyUntil > Now) continue;
+            }
+            if (PotionRivalry.InDuel(actor.id)) continue;
+            if (AvailableForWork(actor)) PotionCongregation.Tick(actor, p);
+            if (p.Rank <= 1 && PotionRaid.Seek(actor, p)) continue;
             if (p.Rank <= 6) PotionRites.Tick(actor, p);
+            if (p.Active && PotionRites.Act(actor, p)) continue;
+            if (PotionRivalry.Seek(actor, p)) continue;
+            PotionSearch.Attract(actor, p);
             bool advance = p.Digestion == 100 && p.Rank > PotionLedger.Last;
             if (!advance && (!NeedsWork(p) || p.Next > Now)) continue;
             if (!AvailableForWork(actor)) continue;

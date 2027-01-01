@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Combat;
 using Cultiway.Content.Combat;
@@ -50,6 +51,15 @@ internal static partial class PotionEffects
             return SkillTargetRelationResolver.IsFriendly(actor, other) && other.getHealth() < other.getMaxHealth();
         if (key is "Life8" or "Life7")
             return SkillTargetRelationResolver.IsFriendly(actor, other) && NeedsCare(other, key == "Life8" ? 8 : 7);
+        // 附身抚兽也能安抚中立野兽，不伤及同伴，不改变自动战斗的选敌规则。
+        if (key == "Life6" && ControllableUnit.isControllingUnit(actor))
+        {
+            if (other.isAnimal())
+                return other != actor && !other.hasStatus("stunned") && other.asset.can_be_killed_by_stuff &&
+                       other.ai.action?.special_prevent_can_be_attacked != true &&
+                       !SkillTargetRelationResolver.IsFriendly(actor, other);
+            if (actor.kingdom == null || PotionWorld.Book.Guards.ContainsKey(actor.id)) return false;
+        }
         if (!SkillTargetRelationResolver.IsHostile(actor, other)) return false;
         return key switch
         {
@@ -62,7 +72,29 @@ internal static partial class PotionEffects
         };
     }
 
-    /// <summary>细分普通农田和使用播种月龄的农田。只加一个生长阶段。</summary>
+    /// <summary>松手时逐株复核，只有确实生长的作物才计数。整批共用一次施法。</summary>
+    /// <param name="actor">施法者。</param>
+    /// <param name="crops">本次选中的作物。</param>
+    /// <param name="range">人物到作物的最大距离。</param>
+    internal static int GrowBatch(Actor actor, IReadOnlyList<BaseSimObject> crops, float range)
+    {
+        int count = 0;
+        foreach (var item in crops)
+        {
+            if (item is not Building crop || crop.isRekt()) continue;
+            var tile = crop.current_tile;
+            if (tile?.building != crop || !WithinReach(actor, tile, range) || !CanGrow(actor, tile) || !Grow(crop)) continue;
+            count++;
+            EffectsLibrary.spawnAtTile("fx_building_sparkle", tile, .15f);
+        }
+        return count;
+    }
+
+    /// <summary>按作物所在格的中心计算距离。</summary>
+    internal static bool WithinReach(Actor actor, WorldTile tile, float range) =>
+        (new Vector2(tile.x + .5f, tile.y + .5f) - actor.current_position).sqrMagnitude <= range * range;
+
+    /// <summary>普通作物生长一级，季节作物增加一个月龄。</summary>
     private static bool Grow(Building crop)
     {
         var wheat = crop.component_wheat;
@@ -95,14 +127,15 @@ internal static partial class PotionEffects
     /// <summary>先取得范围内有限个敌人，再处理伤害，避免遍历中修改目标集合。</summary>
     private static bool Burst(Actor actor, Actor other, int power, string key)
     {
+        const float radius = 2.5f;
         Vector2 direction = (other.current_position - actor.current_position).normalized;
         bool shotgun = key == "Chaos8";
-        var targets = CombatTargeting.EnemiesAround(other.current_position, 2.5f,
+        var targets = CombatTargeting.EnemiesAround(other.current_position, radius,
             new CombatTargeting.CastEnemies(actor.id, actor.kingdom)).Where(t => t != other && PotionWorld.Present(t))
             .Where(t => !shotgun || Vector2.Dot(direction, (t.current_position - actor.current_position).normalized) >= 0.8f)
             .Take(shotgun ? 4 : 2).ToArray();
         bool wind = key == "Calamity8", spread = wind && other.hasStatus("burning");
-        if (key == "Chaos9") EffectsLibrary.spawnAtTile("fx_explosion_small", other.current_tile, .7f);
+        if (key == "Chaos9") PlayAreaEffect("fx_explosion_small", other.current_tile, radius);
         bool changed = Hit(actor, other, power) > 0;
         if (wind && PotionWorld.Present(other)) changed |= other.addStatusEffect("slowness", 3f);
         if ((wind || shotgun) && changed && PotionWorld.Present(other))

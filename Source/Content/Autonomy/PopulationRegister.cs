@@ -191,6 +191,9 @@ internal static partial class PopulationRegister
         }
         row.Grow(1);
         long born = row.IdAt(row.People - 1);
+        // 登神后后代仍可直接入册，不需要为传递血脉生成在场单位。
+        if (Cultiway.Const.GeneralSettings.EnableSkillSystems && !ModClass.I.WorldSaves.Restoring)
+            ExternalPotions.PotionWorld.Book.RecordBirth(born, parent.id, partner.id, year);
         if (OpportunityWorld.Current.Newborn(city.getTile(), born, species, month, row.Adult))
         {
             var individualRow = row.People == 1 ? row : row.TakePerson(born);

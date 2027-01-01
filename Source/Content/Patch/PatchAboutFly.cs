@@ -9,6 +9,7 @@ using ai.behaviours;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
+using Cultiway.Content.ExternalPotions;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -107,11 +108,19 @@ internal static class PatchAboutFly
     {
         if (actor?.current_tile == null || goal?.Type == null || actor.asset.is_boat ||
             actor.has_attack_target || actor.hasTask() && actor.ai.task.in_combat ||
-            actor.under_forces || check_is_flying(actor) ||
-            (actor.current_position - (Vector2)goal.posV3).sqrMagnitude < ContentSetting.MinFlyDist * ContentSetting.MinFlyDist ||
+            actor.under_forces ||
             goal.Type.block || goal.Type.lava || goal.isOnFire() && !actor.isImmuneToFire())
             return MovementMethod.Walk;
 
+        bool near = (actor.current_position - (Vector2)goal.posV3).sqrMagnitude < ContentSetting.MinFlyDist * ContentSetting.MinFlyDist;
+        if (PotionFlight.Eligible(actor))
+        {
+            // 窄海峡两岸可能近于普通起飞距离，仍须先过海再接战。
+            if (!PotionFlight.CanLand(actor, goal) || near && actor.current_tile.isSameIsland(goal) && !check_is_flying(actor))
+                return MovementMethod.Walk;
+            return MovementMethod.Flight;
+        }
+        if (near || check_is_flying(actor)) return MovementMethod.Walk;
         if (actor.GetExtend().TryGetComponent(out Xian xian) && xian.CurrLevel >= XianSetting.TransportLevel)
             return MovementMethod.Transport;
         return CanStartCultiwayFlight(actor) ? MovementMethod.Flight : MovementMethod.Walk;
@@ -120,6 +129,7 @@ internal static class PatchAboutFly
     public static bool CanStartCultiwayFlight(Actor actor)
     {
         if (actor == null || !actor.isAlive()) return false;
+        if (PotionFlight.Eligible(actor)) return true;
         if (ArtifactVehicleService.TryResolve(actor, out _)) return true;
         var ae = actor.GetExtend();
         if (!ae.TryGetComponent(out Xian xian)) return false;
@@ -134,6 +144,7 @@ internal static class PatchAboutFly
 
         actor.data.addFlag(ContentActorDataKeys.IsFlying_flag);
         actor.setFlying(true);
+        if (PotionFlight.Eligible(actor)) PotionFlight.TakeOff(actor);
         ArtifactVehicleService.SyncFlightRelation(actor);
         ArtifactVehicleService.BoardNearbyPassengers(actor);
         actor.precalcMovementSpeed(true);

@@ -49,6 +49,7 @@ internal sealed class PotionDropRenderSystem : BaseSystem, IWorldStateClearable
 
     private List<PotionItem> shown;
     private int count;
+    private int remaining;
 
     /// <summary>只在鼠标指向可见物品时合并同类原件，优先保留人物与菜单提示。</summary>
     private void Hover(List<PotionItem> pile)
@@ -63,7 +64,13 @@ internal sealed class PotionDropRenderSystem : BaseSystem, IWorldStateClearable
             active?.hide();
             return;
         }
-        if (active != null && shown == pile && count == pile.Count) return;
+        double today = WorldCalendar.Today;
+        double oldest = today;
+        foreach (var item in pile)
+            if (item.GroundDay >= 0 && item.GroundDay < oldest) oldest = item.GroundDay;
+        int days = System.Math.Max(0, (int)System.Math.Ceiling(PotionItem.AwakeningDays - (today - oldest)));
+        if (active != null && shown == pile && count == pile.Count && days == remaining) return;
+        remaining = days;
         shown = pile;
         count = pile.Count;
         string T(string key) => LocalizedTextManager.getText("Cultiway.Potion." + key);
@@ -76,6 +83,7 @@ internal sealed class PotionDropRenderSystem : BaseSystem, IWorldStateClearable
             lines.Add(string.Format(T("DropLine"), T(path.ToString()), rank, name,
                 T(rank == 0 ? "UniqueDrop" : group.Key.Bottled ? "Bottle" : "Material"), group.Count()));
         }
+        lines.Add(days > 0 ? string.Format(T("AwakenWait"), days) : T("AwakenReady"));
         Tooltip.show(pile, asset.id, new TooltipData
         {
             tip_name = string.Format(T("DropTitle"), count),

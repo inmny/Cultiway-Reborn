@@ -18,17 +18,19 @@ internal static class PotionWildlife
     }
 
     /// <summary>地面拾取由现场距离检查，猎杀只吞本次新增的份额。</summary>
-    internal static bool Eat(Actor a, WorldTile tile, int start = 0)
+    internal static bool Eat(Actor a, WorldTile tile, int start = 0, bool attractedOnly = false)
     {
         if (!GeneralSettings.EnableSkillSystems || !PotionWorld.Present(a) ||
-            a.hasStatus("sleeping") || a.hasStatus("stunned") || !Eligible(a) ||
-            !PotionWorld.Book.Devour(a.id, tile.tile_id, PotionWorld.Now, start)) return false;
+            a.hasStatus("sleeping") || a.hasStatus("stunned") || !Eligible(a)) return false;
+        var before = PotionTitle.Read(a.id, PotionWorld.Get(a));
+        if (!PotionWorld.Book.Devour(a.id, tile.tile_id, PotionWorld.Now, start, attractedOnly)) return false;
         PotionWorld.Track(a.id);
         a.setStatsDirty();
+        PotionTitle.Announce(a, before);
         return true;
     }
 
-    /// <summary>每三十个模拟秒判定一次。发狂只借用原版攻击目标，不写入疯狂特性或更换阵营。</summary>
+    /// <summary>吞噬者和高序列共用三十秒判定。发狂期间暂停自主施法，不写入永久疯狂特性或更换阵营。</summary>
     internal static void Tick(Actor a, Drinker p)
     {
         double now = PotionWorld.Now;
@@ -43,8 +45,12 @@ internal static class PotionWildlife
         if (now >= p.CheckAt)
         {
             p.CheckAt = now + 30;
-            double risk = p.Risk;
-            if (risk > 0 && Randy.randomChance((float)risk)) p.FrenzyUntil = now + 12;
+            double risk = PotionWorld.Book.Instability(a.id, p);
+            if (risk > 0 && Randy.randomChance((float)risk))
+            {
+                p.FrenzyUntil = now + 12;
+                p.Next = System.Math.Max(p.Next, p.FrenzyUntil);
+            }
         }
         if (now < p.FrenzyUntil && !a.asset.skip_fight_logic)
         {
@@ -64,6 +70,6 @@ internal static class PotionWildlife
                 p.FrenzyTarget = closest.id;
             }
         }
-        if (p.Next <= now) PotionAbilities.Work(a, p);
+        if (p.Wild && p.Next <= now) PotionAbilities.Work(a, p);
     }
 }

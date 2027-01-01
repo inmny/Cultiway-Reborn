@@ -87,10 +87,16 @@ internal sealed partial class PotionLedger
     }
 
     /// <summary>只有实际发现时才入库。先回收散落原件，再从未现世的该阶份额中取出。</summary>
-    internal bool Discover(long city, Pathway path, int rank)
+    internal bool Discover(long city, Pathway path, int rank, long finder = 0)
     {
         if (city <= 0 || !Valid(path, rank) || !Issue(path, rank, out int serial)) return false;
-        Bin(city, Key(path, rank)).Add(serial);
+        if (rank > 1 && SocietyOf(finder) is { } society)
+        {
+            var item = new PotionItem { Key = Key(path, rank), Serial = serial };
+            if (society.Church) society.Collect(finder, item);
+            else Bag(Packs, finder).Add(item);
+        }
+        else Bin(city, Key(path, rank)).Add(serial);
         return true;
     }
 
@@ -182,19 +188,21 @@ internal sealed partial class PotionLedger
             }
         }
         ValidateItems(Check);
+        ValidateSocieties(Check);
         foreach (var pair in People)
         {
             var p = pair.Value;
             if (pair.Key <= 0 || p?.Traits == null || p.Rank < 0 || p.Rank > 9 || p.First > 9 ||
-                (p.Wild ? p.First < 1 || p.Traits.Count != 0 : p.First < 2 || p.Traits.Count == 0) || p.Traits.Count > p.First || (uint)p.Path > 5 ||
+                (p.Wild ? p.Traits.Count != 0 : p.First < 2 || p.Traits.Count == 0) || p.Traits.Count > p.First || (uint)p.Path > 5 ||
                 p.Digestion < 0 || p.Digestion > 100 || !(p.Spirit >= 0 && p.Spirit <= p.Capacity) ||
                 p.Actions < 0 || p.Actions > Drinker.DailyLimit || p.Ready == null || p.AdaptedDay < -1 || p.DutyDay < -1 ||
                 (uint)p.LastSource > (uint)DigestionSource.Patrol || p.LastGain is < 0 or > 100)
                 throw new InvalidDataException("魔药人物记录异常");
             if (!(p.Updated >= 0 && p.Updated < double.MaxValue && p.Next >= 0 && p.Next < double.MaxValue))
                 throw new InvalidDataException("魔药计时异常");
+            ValidateAuthority(pair.Key, p);
             foreach (var entry in p.Ready)
-                if ((p.Wild ? !p.HasKey(entry.Key) : entry.Key < p.Rank || entry.Key > p.First) || !(entry.Value >= 0 && entry.Value < double.MaxValue))
+                if ((p.Wild ? !p.HasKey(entry.Key) : (uint)entry.Key > 9 || !p.HasKey(Key(p.Path, entry.Key))) || !(entry.Value >= 0 && entry.Value < double.MaxValue))
                     throw new InvalidDataException("魔药冷却异常");
             for (int i = 0; i < p.Traits.Count; i++) Check(Key(p.Path, p.First - i), p.Traits[i]);
             ValidateOffice(p, Check);

@@ -88,6 +88,10 @@ public class Manager : ICanInit
         var chronicle = PowerButtonCreator.CreateSimpleButton("Cultiway.Chronicle.Title", () => WindowChronicle.Open(),
             CivicArt.Icon("book"));
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 165, "world.tools.history", chronicle);
+        WindowPotionSocieties.CreateAndInit(WindowPotionSocieties.Id, new Vector2(566, 322));
+        var societies = PowerButtonCreator.CreateSimpleButton("Cultiway.Potion.Directory", () => WindowPotionSocieties.Open(),
+            UiResources.GetSprite(Cultiway.Content.Systems.Render.PotionDropRenderSystem.Flask));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 166, "world.tools.potions", societies);
         WindowDayLength.CreateAndInit(WindowDayLength.Id, new Vector2(320, 240));
         var clock = PowerButtonCreator.CreateSimpleButton("Cultiway.Civic.Clock", () => ScrollWindow.showWindow(WindowDayLength.Id),
             CivicArt.Icon("clock"));

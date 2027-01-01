@@ -37,8 +37,7 @@ internal static class PotionAffinity
     {
         if (parent == null || !Cultiway.Const.GeneralSettings.EnableSkillSystems) return false;
         if (PotionWorld.Has(parent)) return true;
-        foreach (var line in PotionWorld.Book.Lines.Values) if (line.Contains(parent.id)) return true;
-        return false;
+        return PotionWorld.Book.FamilyBonus(parent.id) > 0;
     }
 
     /// <summary>原版填好亲缘之后只调用一次。双亲都能传承时只选一位，绝不从世界补发。</summary>
@@ -48,12 +47,7 @@ internal static class PotionAffinity
             child?.data == null || a?.data == null || child == a || child == b) return;
         long second = b?.id ?? -1;
         var book = PotionWorld.Book;
-        foreach (var pair in book.Lines)
-        {
-            if ((!pair.Value.Contains(a.id) && !pair.Value.Contains(second)) || !pair.Value.Add(child.id)) continue;
-            if (book.People.TryGetValue(pair.Key, out var god) && god.Active && god.Progress < god.Goal &&
-                god.Witnesses.Add(child.id)) god.Progress++;
-        }
+        if (book.Lines.Count != 0) book.RecordBirth(child.id, a.id, second, WorldCalendar.Year(PotionWorld.Now));
         if (!child.isSapient())
         {
             if ((PotionWorld.Get(a)?.Wild == true || PotionWorld.Get(b)?.Wild == true) &&
@@ -85,16 +79,26 @@ internal static class PotionAffinity
     {
         var actors = World.world.units.getSimpleList();
         int count = Math.Min(24, actors.Count);
+        Actor reunite = null;
         for (int i = 0; i < count; i++)
         {
             if (Cursor >= actors.Count) Cursor = 0;
             Actor a = actors[Cursor++];
             if (!PotionWorld.Present(a) || !a.asset.civ || a.isBaby() || a.city?.isAlive() != true ||
-                PotionWorld.Has(a) || a.isStarving() || !PotionWorld.AvailableForWork(a)) continue;
+                a.isStarving() || !PotionWorld.AvailableForWork(a)) continue;
+            if (!a.hasLover() && Autonomy.PopulationRegister.SpouseOf(a.id) > 0 &&
+                !a.isHungry() && a.canBreed() && BabyHelper.canMakeBabies(a) &&
+                (reunite == null || PotionRites.HouseholdBonus(a) > PotionRites.HouseholdBonus(reunite))) reunite = a;
+            if (PotionWorld.Has(a)) continue;
+            PotionCongregation.Visit(a);
             int spirit = Strength(a);
             if (spirit < Threshold || !Randy.randomChance(.04f + (spirit - Threshold) * .004f)) continue;
             Choose(a);
         }
+        // 交接可能改变在场单位列表，退出遍历后再召回，每轮至多一人。
+        if (reunite != null) Autonomy.PopulationRegister.Reunite(reunite);
+        // 小世界每次会遍历完整名单，轮换起点，避免排在前面的家庭长期占着机会。
+        if (count > 1 && count == actors.Count) Cursor = (Cursor + 1) % count;
     }
 
     /// <summary>只挑真正有成品或能付清辅料的途径。留存瓶不替主人选路。</summary>
@@ -102,6 +106,9 @@ internal static class PotionAffinity
     {
         var book = PotionWorld.Book;
         if (book.Packs.TryGetValue(actor.id, out var bag) && bag.Exists(i => i.Pending || i.Keep)) return false;
+        if (book.SocietyOf(actor.id) is { Church: true } s && s.Members[actor.id] > 0 &&
+            book.Offer(actor.id) is { } offer && PotionWorld.Block(actor, (Pathway)(offer.Key / 10), 9) is "Empty")
+            book.Redeem(actor.id, offer);
         long city = actor.city.id;
         int best = -1;
         Pathway choice = default;

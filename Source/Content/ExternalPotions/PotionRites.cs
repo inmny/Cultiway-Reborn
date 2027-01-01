@@ -6,7 +6,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content.ExternalPotions;
 
 /// <summary>仅使用真实出生、亲手击杀、国家注销和完整世界年月结算仪式。</summary>
-internal static class PotionRites
+internal static partial class PotionRites
 {
     /// <summary>原版可叠加的基础属性。</summary>
     internal static readonly string[] Stats = { "health", "damage", "speed", "armor" };
@@ -22,8 +22,14 @@ internal static class PotionRites
                 p.Progress = Math.Min(p.Goal, (int)(WorldCalendar.MonthsSince(p.Started) / 12d));
             if (book.Ascend(actor.id))
             {
+                // 补上达到目标至实际登神之间出生的孩子，之后只需随出生和死亡更新。
+                if (p.Path == Pathway.Life) BuildLine(actor.id);
+                Forget(actor.id);
+                PotionCongregation.Found(actor);
+                PotionRivalry.Forget(actor.id);
                 if (p.Path == Pathway.Beast && !actor.hasTrait("chosen_one")) actor.addTrait("chosen_one");
                 actor.setStatsDirty();
+                PotionTitle.Announce(actor);
             }
             return;
         }
@@ -39,48 +45,30 @@ internal static class PotionRites
         var book = PotionWorld.Book;
         var p = PotionWorld.Get(actor);
         if (!PotionWorld.Present(actor) || p == null || p.Active || p.Pillar || p.Rank > 1 || p.Digestion != 100 ||
+            p.FrenzyUntil > PotionWorld.Now ||
             actor.isFighting() || actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
+        var before = PotionTitle.Read(actor.id, p);
         if (!p.Divine) book.Manifest(actor.id, p.Path);
-        if (!book.Pledge(actor.id, actor.city?.id ?? 0, PotionWorld.Now)) return false;
+        bool pledged = book.Pledge(actor.id, actor.city?.id ?? 0, PotionWorld.Now);
+        // 唯一性显现时就能成为天使之王，即使暂时凑不齐仪式的另外两份。
+        PotionTitle.Announce(actor, before);
+        if (!pledged) return false;
         if (p.Pillar) actor.setStatsDirty();
         else if (p.Path == Pathway.Life) BuildLine(actor.id);
         return true;
     }
 
-    /// <summary>先收集现存亲缘，再广度遍历，双亲同属血脉也只入队一次。</summary>
-    private static void BuildLine(long founder)
+    /// <summary>从本人和已登记的血脉向下查到每一代。在场、城册和已故中间世代共用亲缘索引，旧人不补计。</summary>
+    internal static void BuildLine(long founder)
     {
-        var links = new Dictionary<long,List<long>>();
-        var visited = new HashSet<long>();
-        void Link(long parent, long child)
-        {
-            if (parent <= 0) return;
-            if (!links.TryGetValue(parent, out var list)) links.Add(parent, list = new());
-            list.Add(child);
-        }
-        foreach (var actor in World.world.units.getSimpleList())
-        {
-            if (actor?.data == null) continue;
-            Link(actor.data.parent_id_1, actor.id);
-            Link(actor.data.parent_id_2, actor.id);
-            var stack = new Stack<long>();
-            stack.Push(actor.id);
-            while (stack.Count > 0)
-            {
-                long id = stack.Pop();
-                if (id <= 0 || !visited.Add(id) || !Autonomy.Ancestry.TryParents(id, out var parents)) continue;
-                Link(parents.p1, id);
-                Link(parents.p2, id);
-                stack.Push(parents.p1);
-                stack.Push(parents.p2);
-            }
-        }
-        var line = PotionWorld.Book.Lines[founder] = new() { founder };
-        var queue = new Queue<long>();
-        queue.Enqueue(founder);
+        var lines = PotionWorld.Book.Lines;
+        if (!lines.TryGetValue(founder, out var line)) lines.Add(founder, line = new());
+        line.Add(founder);
+        var descendants = new Autonomy.PopulationRegister.Descendants(includeHistory: true);
+        var queue = new Queue<long>(line);
         while (queue.Count > 0)
-            if (links.TryGetValue(queue.Dequeue(), out var children))
-                foreach (long child in children) if (line.Add(child)) queue.Enqueue(child);
+            foreach (long child in descendants.Children(queue.Dequeue()))
+                if (line.Add(child)) queue.Enqueue(child);
     }
 
     /// <summary>确认死亡后，受害者原件析出前核对阶位及仪式。间接击杀不转嫁给召唤者。</summary>

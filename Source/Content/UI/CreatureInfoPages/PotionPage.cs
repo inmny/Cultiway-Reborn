@@ -8,13 +8,21 @@ using UnityEngine.UI;
 namespace Cultiway.Content.UI;
 
 /// <summary>人物页直接查看灵性、消化、已得能力和下一瓶魔药的真实余量。</summary>
-public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
+public sealed partial class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
     private Actor actor;
     private long identity;
     private Text summary;
+    /// <summary>只在查看本人仪式时刷新，换人、读档和新增后代会使缓存失效。</summary>
+    private Drinker familyOwner;
+    /// <summary>下次统计在世人数的界面时刻。</summary>
+    private float familyRefresh;
+    /// <summary>上次统计时的出生进度。</summary>
+    private int familyProgress;
+    /// <summary>不包含仪式本人的在场与在册后代。</summary>
+    private (int Living, int Eligible, int Married) familyCounts;
     private Button choose, grant, brew, deposit;
-    /// <summary>个人、已学招式、共享世界总览和本阶扮演。</summary>
+    /// <summary>当前页签与权柄交易的报价位置。</summary>
     private int tab, offset;
     /// <summary>已锁定高阶身份的按钮只触发一次相应操作。</summary>
     private bool rite;
@@ -33,29 +41,33 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     public static void Setup(CreatureInfoPage page)
     {
         var view = page.gameObject.AddComponent<PotionPage>();
-        var root = UiLayout.Create(page.transform, "Potions", false, 240, 200, UiTheme.Current.Metrics.SpacingMd);
-        view.summary = UiElements.CreateText(root.transform, "Summary", "", 240, 100, 8, TextAnchor.UpperLeft);
+        var root = UiLayout.Create(page.transform, "Potions", false, 240, 200, 3);
+        view.SetupReading(root.transform);
         var metrics = UiTheme.Current.Metrics;
-        var pages = UiLayout.Create(root.transform, "Tabs", true, 240, metrics.ControlMedium, metrics.SpacingMd);
-        UiElements.CreateButton(pages.transform, "Personal", view.T("Personal"), 48, metrics.ControlMedium, () => view.Open(0));
-        UiElements.CreateButton(pages.transform, "Acting", view.T("Acting"), 48, metrics.ControlMedium, () => view.Open(3));
-        UiElements.CreateButton(pages.transform, "Skills", view.T("Skills"), 48, metrics.ControlMedium, () => view.Open(1));
-        UiElements.CreateButton(pages.transform, "Atlas", view.T("Atlas"), 68, metrics.ControlMedium, () => view.Open(2));
         var row = UiLayout.Create(root.transform, "Supplies", true, 240, metrics.ControlMedium, metrics.SpacingMd);
-        view.choose = UiElements.CreateButton(row.transform, "Path", "", 116, metrics.ControlMedium, view.Cycle);
+        view.choose = UiElements.CreateButton(row.transform, "Path", "", 116, metrics.ControlMedium, view.Choose);
         view.deposit = UiElements.CreateIconTextButton(row.transform, "Deposit", PotionDropRenderSystem.Crystal,
             view.T("Deposit"), 112, metrics.ControlMedium, view.Store);
         row = UiLayout.Create(root.transform, "Medicine", true, 240, metrics.ControlMedium, metrics.SpacingMd);
         view.brew = UiElements.CreateIconTextButton(row.transform, "Brew", PotionDropRenderSystem.Flask,
             view.T("Brew"), 92, metrics.ControlMedium, view.Prepare);
         view.grant = UiElements.CreateButton(row.transform, "Grant", "", 136, metrics.ControlMedium, view.Give);
+        view.SetupSociety(root.transform);
+        view.SetupAuthority(root.transform);
     }
 
     /// <summary>同一人的刷新保留未确认的选择。</summary>
     public static void Show(CreatureInfoPage page, Actor actor)
     {
         var view = page.GetComponent<PotionPage>();
-        if (view.identity != actor.id) { view.selected = Pathway.Life; view.tab = view.offset = 0; }
+        if (view.identity != actor.id)
+        {
+            view.menu?.Clear();
+            view.picked = null;
+            view.selected = Pathway.Life;
+            view.tab = view.offset = 0;
+            view.resetScroll = true;
+        }
         view.actor = actor;
         view.identity = actor.id;
         view.Refresh();
@@ -65,21 +77,14 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 
     private void Update()
     {
-        if (actor != null && Time.unscaledTime >= refreshAt) Refresh();
+        if (actor != null && reading.gameObject.activeSelf && Time.unscaledTime >= refreshAt) Refresh();
     }
 
-    /// <summary>再次点能力可翻页。</summary>
     private void Open(int page)
     {
-        offset = page == 1 && tab == 1 ? offset + 4 : 0;
+        offset = 0;
         tab = page;
-        Refresh();
-    }
-
-    private void Cycle()
-    {
-        if (tab == 1) offset += 4;
-        else if (Bound && !PotionWorld.Has(actor)) selected = (Pathway)(((int)selected + 1) % 6);
+        resetScroll = true;
         Refresh();
     }
 
@@ -116,58 +121,96 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     {
         refreshAt = Time.unscaledTime + 0.6f;
         if (!Bound) { ClearWorldBinding(); return; }
+        if (!reading.gameObject.activeSelf) return;
         var p = PotionWorld.Get(actor);
-        bool wild = p?.Wild == true;
-        grant.gameObject.SetActive(!wild);
-        brew.gameObject.SetActive(!wild);
-        deposit.gameObject.SetActive(!wild);
-        if (wild)
+        if (p != null) selected = p.Path;
+        bool personal = tab == 0 && p?.Wild != true;
+        choose.transform.parent.gameObject.SetActive(personal);
+        grant.transform.parent.gameObject.SetActive(personal);
+        authorityActions.SetActive(tab == 5);
+        if (tab != 5) authorityTrade = default;
+        societyActions.SetActive(tab == 4 && p?.Wild != true);
+        societyGoods.SetActive(tab == 4);
+        directory.SetActive(tab == 2);
+        switch (tab)
+        {
+            case 1: summary.text = Skills(p); break;
+            case 2: summary.text = Atlas(PotionWorld.Book); break;
+            case 3: summary.text = p?.Wild == true ? T("WildRule") : Acting(p); break;
+            case 4: ShowSociety(p); break;
+            case 5: ShowAuthority(p); break;
+            default: ShowPersonal(p); break;
+        }
+        int rows = personal ? 2 : (authorityActions.activeSelf || directory.activeSelf ? 1 :
+            societyActions.activeSelf ? 2 : societyGoods.activeSelf ? 1 : 0);
+        RefreshReading(p, rows);
+    }
+
+    private void ShowPersonal(Drinker p)
+    {
+        if (p?.Wild == true)
         {
             rite = false;
             shownItem = displayedBottle = null;
             ShowWild(p);
             return;
         }
-        if (p != null) selected = p.Path;
         shownRank = (p?.Rank ?? 10) - 1;
         string block = PotionWorld.Block(actor, selected, shownRank);
-        string path = T(selected.ToString());
-        choose.interactable = p == null || tab == 1;
-        UiElements.SetButtonLabel(choose, path + "  " + T(p == null ? "Choose" : "Fixed"));
         var book = PotionWorld.Book;
         long city = actor.city?.id ?? 0;
         rite = p != null && p.Rank <= 1;
         displayedBottle = rite ? null : book.Ready(actor.id, city, selected, shownRank);
         shownItem = rite ? null : book.Held(actor.id, selected, shownRank, true) ?? book.Held(actor.id, selected, shownRank, false);
-        if (shownItem == null && book.Packs.TryGetValue(actor.id, out var bag)) shownItem = bag[0];
+        book.Packs.TryGetValue(actor.id, out var bag);
+        if (picked != null && bag?.Contains(picked) != true) picked = null;
+        shownItem = picked ?? shownItem ?? bag?.Find(i => i.Key % 10 != 0);
+        int count = 0;
+        if (bag != null) foreach (var item in bag) if (item.Key % 10 != 0) count++;
+        choose.interactable = p == null || count > 0;
+        UiElements.SetButtonLabel(choose, p == null ? T("ChoosePath") : string.Format(T("ChooseItem"), count));
+        UiElements.SetButtonLabel(deposit, shownItem == null ? T("Deposit") : T("Deposit") + " #" + shownItem.Serial);
         deposit.interactable = shownItem != null && city > 0 && PotionWorld.Present(actor);
         brew.interactable = shownRank >= PotionLedger.Last && PotionWorld.CanBrew(actor, selected, shownRank);
         grant.interactable = block == null;
         string drug = shownRank < PotionLedger.Last ? "" : T(selected.ToString() + shownRank + ".Name");
         UiElements.SetButtonLabel(grant, shownRank < PotionLedger.Last ? T("Limit") :
             string.Format(T(displayedBottle == null ? "Grant" : "Drink"), shownRank, drug));
-        string text = p == null ? T("Start") : string.Format(T("State"), p.Rank,
-            T(selected.ToString() + p.Rank + ".Name"), p.Digestion, (int)p.Balance(PotionWorld.Now), p.Capacity);
-        if (p == null) text += "\n" + string.Format(T("Potential"), PotionAffinity.Strength(actor)) +
-            "\n" + T(selected + "9") + "  " + T(selected + "9.Help");
+        string text = "";
+        if (p == null) text = T("Start") + "\n" + T(selected + "9") + "  " + T(selected + "9.Help");
         else
         {
             string skill = selected.ToString() + p.Rank;
             if (p.Pillar) text += "  " + T(selected + ".Pillar");
-            if (!p.Divine) text += "\n" + string.Format(T("Role"), T(skill),
+            bool family = p.Active && p.Path == Pathway.Life && tab == 0;
+            if (!p.Divine && !family) text += "\n" + string.Format(T("Role"), T(skill),
                 p.Day == (int)Cultiway.Core.WorldCalendar.Today ? p.Actions : 0, p.ActionGain);
-            text += "\n" + T(skill + ".Help");
+            if (!family) text += "\n" + T(skill + ".Help");
             if (p.Reserve.Count > 0) text += "\n" + string.Format(T("Reserve"), string.Join("、", p.Reserve.ConvertAll(i => i.Key % 10)));
             if (rite)
             {
                 Pathway target = p.Divine ? p.Partner : p.Path;
                 int need = System.Math.Max(0, (p.Divine ? 1 : 2) - book.Available(identity, city, target, 1));
                 int unique = book.Available(identity, city, target, 0);
-                if (!p.Divine) text += "\n" + T(p.Path + ".Rite") + " " + p.Progress + "/" + p.Goal;
+                if (!p.Divine) text += "\n" + T(p.Path + ".Rite") + " " + p.DisplayProgress + "/" + p.Goal;
+                if (family && book.Lines.TryGetValue(identity, out var line))
+                {
+                    if (familyOwner != p || familyProgress != p.Progress || Time.unscaledTime >= familyRefresh)
+                    {
+                        familyCounts = Autonomy.PopulationRegister.FamilyCounts(identity, line);
+                        familyOwner = p;
+                        familyProgress = p.Progress;
+                        familyRefresh = Time.unscaledTime + 5;
+                    }
+                    int year = Core.WorldCalendar.Year(PotionWorld.Now);
+                    text += "\n" + string.Format(T("LineCounts"), familyCounts.Living, familyCounts.Eligible,
+                        familyCounts.Married) + "\n" + string.Format(T("LineBorn"), year,
+                        p.BirthYear == year ? p.YearBirths : 0);
+                }
                 if (p.Active && p.Path == Pathway.Miracle) text += " · " + T("Seal");
                 if (!p.Active && !p.Pillar) text += "\n" + T(target + "0") + " · " + string.Format(T("Needed"), need, unique);
                 if (p.Digestion < 100) text += "\n" + T("Missing");
-                grant.interactable = !p.Active && !p.Pillar && p.Digestion == 100 && need == 0 && unique == 1;
+                grant.interactable = !p.Active && !p.Pillar && !p.Attuning && p.Digestion == 100 && need == 0 && unique == 1;
                 UiElements.SetButtonLabel(grant, T(p.Pillar ? "Pillar" : p.Active ? "Active" : p.Divine ? "Merge" : "Ascend"));
             }
         }
@@ -175,70 +218,61 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         {
             var (first, second) = PotionFormula.For(actor, selected, shownRank);
             int stock = PotionWorld.Book.Stock(actor.city?.id ?? 0, selected, shownRank);
-            text += "\n" + string.Format(T("Stock"), drug, stock);
-            if (displayedBottle != null) text += "  " + T(displayedBottle == shownItem ? "Held" : "Shelf") + displayedBottle.Serial;
+            var held = book.Held(actor.id, selected, shownRank, false);
+            string notes = text.Trim();
+            text = "<b>" + string.Format(T("NextDose"), shownRank, drug) + "</b>\n" +
+                string.Format(T("Stock"), drug, stock) + (held == null ? "" : "  " + T("OnHand") + held.Serial);
+            if (displayedBottle != null) text += "\n" + T(displayedBottle == book.Held(identity, selected, shownRank, true)
+                ? "Held" : "Shelf") + displayedBottle.Serial;
             else if (!book.HasMaterial(actor.id, city, selected, shownRank)) text += "\n" + T(shownRank < 7 ? "StockHigh" : selected + ".Source");
             text += "\n" + Supply(first) + "  " + Supply(second) + "  " +
-                    T(PotionFormula.HasWater(actor) ? "Water" : "Dry");
+                    T(PotionFormula.HasWater(actor) ? "Water" : "Dry") + "\n\n" + notes;
         }
+        if (p?.Attuning == true || p is { BoundAuthority: true, Divine: false })
+            text += "\n" + T("Authority") + " · " + T(p.Path + "0") + " " + p.AuthorityProgress + "%";
         if (shownItem != null)
         {
             var name = T(((Pathway)(shownItem.Key / 10)).ToString() + shownItem.Key % 10 + (shownItem.Key % 10 == 0 ? "" : ".Name"));
             text += "\n" + string.Format(T("Pack"), name, T(shownItem.Bottled ? "Bottle" : "Material"), shownItem.Serial);
         }
-        if (!rite && block != "Limit") text += "\n" + T(block ?? (displayedBottle == null ? "Available" : "DrinkHint"));
-        if (tab != 0)
-        {
-            grant.interactable = brew.interactable = deposit.interactable = false;
-            choose.interactable = tab == 1;
-            if (tab == 1)
-            {
-                int first = p?.First ?? 9, last = p?.Rank ?? 9;
-                if (last + offset > first) offset = 0;
-                UiElements.SetButtonLabel(choose, T("Cycle") + " " + (offset / 4 + 1) + "/" + ((first - last) / 4 + 1));
-                text = p?.First < 9 ? string.Format(T("First"), first) : path;
-                for (int r = last + offset; r <= first && r < last + offset + 4; r++)
-                {
-                    string key = selected.ToString() + r;
-                    text += "\n" + r + " " + T(key + ".Name") + " · " + T(key) +
-                            (p == null ? "" : "  (" + PotionAbilities.Cost(p, r) + ")") + "\n" + T(key + ".Help");
-                }
-            }
-            else text = tab == 3 ? Acting(p) : Atlas(book);
-        }
-        summary.text = text;
+        if (!rite && block != "Limit") text = T(block ?? (displayedBottle == null ? "Available" : "DrinkHint")) + "\n" + text;
+        summary.text = text.Trim();
     }
 
-    /// <summary>吞噬者只展示真实入体份数及能力，不显示居民调制与晋升操作。</summary>
+    /// <summary>完整列出已学能力，吞噬者按原件途径计数。</summary>
+    private string Skills(Drinker p)
+    {
+        if (p == null) return T(selected + "9.Name") + " · " + T(selected + "9") + "\n" + T(selected + "9.Help");
+        var text = new System.Text.StringBuilder();
+        if (!p.Wild && p.First < 9) text.AppendLine(string.Format(T("First"), p.First));
+        foreach (int code in p.Skills())
+        {
+            int rank = code % 10;
+            var origin = (Pathway)(code / 10);
+            string key = origin.ToString() + rank;
+            if (text.Length > 0) text.AppendLine();
+            text.Append("<b>").Append(rank == 0 && !p.Divine ? T("Authority") : rank + " " + T(key + ".Name"));
+            if (p.Wild)
+            {
+                int count = 0;
+                foreach (var item in p.Swallowed) if (item.Key == code) count++;
+                text.Append(" ×").Append(count);
+            }
+            text.Append(" · ").Append(T(key)).Append("</b>  ").AppendLine(string.Format(T("CostSpirit"), PotionAbilities.Cost(p, rank)));
+            text.AppendLine(T(key + ".Help"));
+        }
+        return text.ToString().TrimEnd();
+    }
+
     private void ShowWild(Drinker p)
     {
-        choose.interactable = tab == 1;
         string path = T(p.Path.ToString());
-        UiElements.SetButtonLabel(choose, path);
-        if (tab == 2) { summary.text = Atlas(PotionWorld.Book); return; }
-        if (tab == 1)
-        {
-            var keys = new System.Collections.Generic.List<int>(p.Skills());
-            if (offset >= keys.Count) offset = 0;
-            UiElements.SetButtonLabel(choose, T("Cycle") + " " + (offset / 4 + 1) + "/" + ((keys.Count + 3) / 4));
-            string text = T("Skills");
-            for (int i = offset; i < keys.Count && i < offset + 4; i++)
-            {
-                int code = keys[i], rank = code % 10;
-                var origin = (Pathway)(code / 10);
-                string skill = origin.ToString() + rank;
-                int amount = 0;
-                foreach (var item in p.Swallowed) if (item.Key == code) amount++;
-                text += "\n" + T(origin.ToString()) + " " + rank + " " + T(skill + ".Name") +
-                    " ×" + amount +
-                    " · " + T(skill) + "\n" + T(skill + ".Help");
-            }
-            summary.text = text;
-            return;
-        }
-        summary.text = string.Format(T("Wild"), path, p.Rank, T(p.Path.ToString() + p.Rank + ".Name"),
-            (int)p.Balance(PotionWorld.Now), p.Capacity) + "\n" +
-            string.Format(T("WildRisk"), p.Swallowed.Count, p.Foreign, p.Risk * 100) + "\n" +
+        string state = p.AuthorityOnly
+            ? string.Format(T("AwakenedAuthority"), path, T(p.Path + "0"), (int)p.Balance(PotionWorld.Now), p.Capacity)
+            : string.Format(T("Wild"), path, p.Rank, T(p.Path.ToString() + p.Rank + ".Name"),
+                (int)p.Balance(PotionWorld.Now), p.Capacity);
+        summary.text = state + "\n" +
+            string.Format(T("WildRisk"), p.Swallowed.Count, p.Foreign, PotionWorld.Book.Instability(identity, p) * 100) + "\n" +
             T(p.FrenzyUntil > PotionWorld.Now ? "Frenzy" : "Calm") + "\n" + T("WildRule") + "\n" + T("WildBirth");
     }
 
@@ -282,7 +316,13 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             }
             if (owner == 0)
                 foreach (var pair in book.Packs)
-                    if (pair.Value.Exists(item => item.Key == key)) { owner = pair.Key; state = T("Holding"); break; }
+                    if (pair.Value.Exists(item => item.Key == key))
+                    {
+                        owner = pair.Key;
+                        state = book.People.TryGetValue(owner, out var holder) && holder.Path == path &&
+                            (holder.Attuning || holder.BoundAuthority) ? T("Authority") + " " + holder.AuthorityProgress + "%" : T("Holding");
+                        break;
+                    }
             if (owner == 0 && book.Issued.ContainsKey(key))
             {
                 foreach (var pair in book.Stores)
@@ -308,10 +348,19 @@ public sealed class PotionPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     /// <summary>换图时禁用过期操作。</summary>
     public void ClearWorldBinding()
     {
+        menu?.Clear();
+        picked = null;
+        resetScroll = true;
+        heading.text = leftText.text = rightText.text = "";
+        familyOwner = null;
         actor = null;
         identity = 0;
         summary.text = "";
         shownItem = displayedBottle = null;
+        displayedSociety = invitation = null;
+        offered = blessing = null;
+        exchange = default;
+        authorityTrade = default;
         choose.interactable = grant.interactable = brew.interactable = deposit.interactable = false;
     }
 }

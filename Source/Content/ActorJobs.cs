@@ -40,6 +40,12 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob PotionSearch { get; private set; }
     /// <summary>偷盗者短途潜入敌村，得手后返回。</summary>
     public static ActorJob PotionHeist { get; private set; }
+    /// <summary>同途径序列一追踪竞争者。</summary>
+    public static ActorJob PotionRivalry { get; private set; }
+    /// <summary>仪式期间追踪符合成神条件的目标。</summary>
+    public static ActorJob PotionRitualHunt { get; private set; }
+    /// <summary>前往外国城仓争夺高阶原件。</summary>
+    public static ActorJob PotionRaid { get; private set; }
     /// <summary>换工时就近完成本阶扮演。</summary>
     public static ActorJob PotionActing { get; private set; }
     public static ActorJob HerbCollector { get; private set; }
@@ -165,6 +171,12 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         PotionSearch.addTask(ActorTasks.EndJob.id);
         PotionHeist.addTask(ActorTasks.PotionHeist.id);
         PotionHeist.addTask(ActorTasks.EndJob.id);
+        PotionRivalry.addTask(ActorTasks.PotionRivalry.id);
+        PotionRivalry.addTask(ActorTasks.EndJob.id);
+        PotionRitualHunt.addTask(ActorTasks.PotionRitualHunt.id);
+        PotionRitualHunt.addTask(ActorTasks.EndJob.id);
+        PotionRaid.addTask(ActorTasks.PotionRaid.id);
+        PotionRaid.addTask(ActorTasks.EndJob.id);
         PotionActing.addTask(ActorTasks.PotionActing.id);
         PotionActing.addTask(ActorTasks.EndJob.id);
 

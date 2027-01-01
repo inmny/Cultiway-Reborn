@@ -10,6 +10,18 @@ namespace Cultiway.Content.ExternalPotions;
 
 internal static partial class PotionEffects
 {
+    /// <summary>按命中直径缩放范围动画，保留落雷等竖向特效的原始比例。</summary>
+    /// <param name="effect">原版特效名称。</param>
+    /// <param name="tile">技能落点。</param>
+    /// <param name="radius">查找敌人时使用的半径。</param>
+    private static void PlayAreaEffect(string effect, WorldTile tile, float radius)
+    {
+        var visual = EffectsLibrary.spawnAtTile(effect, tile, .2f);
+        if (visual == null || visual.sprite_animation?.frames is not { Length: > 0 } frames || frames[0] == null) return;
+        float width = frames[0].bounds.size.x;
+        if (width > 0) visual.setScale(2f * radius / width);
+    }
+
     /// <summary>先固定本轮目标，命中数不增加扮演次数。</summary>
     private static bool Wave(Actor actor, Actor other, int power, string effect, string status = null,
         float radius = 3, float push = 0, int limit = 6)
@@ -17,7 +29,7 @@ internal static partial class PotionEffects
         var center = other.current_position;
         var victims = CombatTargeting.EnemiesAround(center, radius, new CombatTargeting.CastEnemies(actor.id, actor.kingdom))
             .Where(t => t != other && PotionWorld.Present(t)).Take(limit - 1).Prepend(other).ToArray();
-        EffectsLibrary.spawnAtTile(effect, other.current_tile, radius / 4);
+        PlayAreaEffect(effect, other.current_tile, radius);
         bool done = false;
         foreach (var t in victims)
         {
@@ -54,8 +66,9 @@ internal static partial class PotionEffects
         finally { Summoning = false; }
         if (guard == null) return false;
         guard.setKingdom(a.kingdom);
-        guard.setAttackTarget(t);
         PotionWorld.Book.Guards[a.id] = new PotionGuard { Unit = guard.id, Until = PotionWorld.Now + 15 };
+        if (species == "wolf") PotionRivalry.Assist(a, guard, t);
+        else guard.setAttackTarget(t);
         return true;
     }
 
@@ -118,14 +131,15 @@ internal static partial class PotionEffects
                 p.HiddenUntil = now + (wet ? 5 : 2);
                 return true;
             case "Beast3": return Hit(a, t, power + Math.Min(power, a.getMaxHealth() - a.getHealth())) > 0;
-            case "Beast2": return Wave(a, t, power, "fx_explosion_wave", "stunned", 3, 7);
+            case "Beast2": return Wave(a, t, power, "fx_boulder_impact", "stunned", 3, 7);
             case "Beast1":
                 a.addForce(0, 0, 1.8f);
                 return Wave(a, t, power, "fx_fireball_explosion", "burning", 4);
-            case "Beast0": return Guard(a, t, "bear") | Wave(a, t, power, "fx_spawn_big", "stunned", 5, 5);
+            // 蟹斯拉专用的登场动画会锁住玩家操作，兽王召唤使用普通动画。
+            case "Beast0": return Guard(a, t, "bear") | Wave(a, t, power, "fx_spawn", "stunned", 5, 5);
             case "Calamity6": return Wave(a, t, power * 2, "fx_lightning_big", "stunned", 2);
             case "Calamity5": return Wave(a, t, power, "fx_fire_smoke", "poisoned", 4);
-            case "Calamity4": return Wave(a, t, power, "fx_explosion_wave", "stunned", 4, 6);
+            case "Calamity4": return Wave(a, t, power, "fx_boulder_impact", "stunned", 4, 6);
             case "Calamity3": return Wave(a, t, power * 2, "fx_explosion_meteorite", null, 4, 4);
             case "Calamity2": return Wave(a, t, power, "fx_firebomb_explosion", "burning", 5, 4);
             case "Calamity1":
@@ -150,7 +164,7 @@ internal static partial class PotionEffects
                 bool shield = t.hasStatus("shield");
                 if (shield) t.finishStatusEffect("shield");
                 return Hit(a, t, power) > 0 || shield;
-            case "Demon2": return Wave(a, t, power, "fx_explosion_wave", "frozen", 4);
+            case "Demon2": return Wave(a, t, power, "fx_boulder_impact_water", "frozen", 4);
             case "Demon1": return Wave(a, t, power, "fx_fireball_explosion", "burning", 5);
             case "Demon0": return Guard(a, t, "demon") | Drain(a, t, power * 2, 1);
             case "Chaos6":

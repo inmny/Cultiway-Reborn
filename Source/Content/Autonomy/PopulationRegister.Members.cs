@@ -189,6 +189,9 @@ internal static partial class PopulationRegister
         {
             ArchiveLoss(this, cause);
             EndLinks(Units);
+            var potions = ExternalPotions.PotionWorld.Book;
+            if (potions.Lines.Count != 0)
+                foreach (var run in Units) potions.RetireDescendants(run.First, run.Length);
             if (Identity == null) return;
             ReleaseEquipment(IdAt(0), this);
             LeaveSeat(IdAt(0), this);

@@ -12,7 +12,7 @@ internal sealed partial class Drinker
     private static readonly int[] yearsByStage = { 0, 10, 20, 40, 80, 150, 500, 1500, 5000, 15000 };
 
     /// <summary>成长阶段随晋升递增。支柱与真神的序列号相同，成长阶段不同。</summary>
-    private int Stage => Pillar ? 11 : 10 - Rank;
+    private int Stage => Pillar ? 11 : AuthorityOnly ? 9 : 10 - Rank;
 
     /// <summary>晋升立即获得本阶增量的一半。吞噬者和神位直接获得完整增量。</summary>
     private float Fraction => Wild || Divine ? 1f : (100 + Digestion) / 200f;
@@ -39,9 +39,12 @@ internal sealed partial class Drinker
     /// <summary>选招与实际施法使用同一威力。灾祸途径的专长只增强灾祸能力。</summary>
     /// <param name="origin">实际使用的能力所属途径。</param>
     /// <param name="rank">该能力的序列。</param>
-    internal int Power(Pathway origin, int rank) =>
-        18 + Mastery(rank) / 10 + Math.Max(0, 7 - rank) * 7 + (Pillar ? 50 : 0) +
-        (Path == Pathway.Calamity && origin == Pathway.Calamity ? (int)(Strength * 3) : 0);
+    internal int Power(Pathway origin, int rank)
+    {
+        int power = 18 + Mastery(rank) / 10 + Math.Max(0, 7 - rank) * 7 + (Pillar ? 50 : 0) +
+            (Path == Pathway.Calamity && origin == Pathway.Calamity ? (int)(Strength * 3) : 0);
+        return rank == 0 && !Divine ? power / 2 : power;
+    }
 
     /// <summary>先算通用成长，再按途径追加专长和仪式所得。只对本轮重建的属性应用一次。</summary>
     /// <param name="id">人物编号，固定混沌异变的类型。</param>

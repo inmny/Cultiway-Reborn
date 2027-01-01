@@ -56,7 +56,7 @@ internal sealed class PotionCensus(Pathway path)
             var p = pair.Value;
             var row = paths[(int)p.Path];
             row.People++;
-            row.Ranks[p.Rank].People++;
+            if (!p.AuthorityOnly) row.Ranks[p.Rank].People++;
             if (p.Active) row.Rituals++;
             for (int i = 0; i < p.Traits.Count; i++) row.Ranks[p.First - i].Consumed++;
             if (p.Wild) foreach (var item in p.Swallowed) At(item.Key).Consumed++;
@@ -75,6 +75,10 @@ internal sealed class PotionCensus(Pathway path)
             foreach (var pair in store) At(pair.Key).Raw += pair.Value.Count;
         foreach (var shelf in book.Shelves.Values)
             foreach (var bottle in shelf) At(bottle.Key).Bottles++;
+        foreach (var society in book.Societies.Values)
+            foreach (var item in society.Vault)
+                if (item.Bottled) At(item.Key).Bottles++;
+                else At(item.Key).Raw++;
         foreach (var bag in book.Packs)
             foreach (var item in bag.Value)
             {

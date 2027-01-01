@@ -91,6 +91,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
     /// <summary>只有显式指定单一修法的非文明物种在出生时直接入门。读档和变身不重复授予。</summary>
     private static void InitializeTraining(ActorExtend actor)
     {
+        if (ExternalPotions.PotionEffects.Awakening) return;
         var asset = actor.Base.asset;
         var paths = asset.GetExtend<ActorAssetExtend>().available_cultisys_ids;
         if (!asset.civ && paths.Count == 1)

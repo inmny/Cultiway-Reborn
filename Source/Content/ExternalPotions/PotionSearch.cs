@@ -9,7 +9,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content.ExternalPotions;
 
 /// <summary>非凡者感应同途径遗物，普通采集限本城。统一沿原版寻路前往，抵达时再取原件。</summary>
-internal static class PotionSearch
+internal static partial class PotionSearch
 {
     /// <summary>本轮准备前往的实际物品或采集点。零建筑编号表示遗物。</summary>
     private readonly struct Goal(int tile, long building)
@@ -43,28 +43,38 @@ internal static class PotionSearch
         claims.Clear();
         locations.Clear();
         marked.Clear();
+        landings.Clear();
     }
 
     /// <summary>把落点放入低频轮询。</summary>
     internal static void Mark(int tile)
     {
+        PotionWorld.Book.DateGround(tile, Core.WorldCalendar.Today);
         if (marked.Add(tile)) locations.Enqueue(tile);
     }
 
     /// <summary>落点必须是没有燃烧的可行走陆地。</summary>
     internal static bool Safe(WorldTile tile) => tile?.Type != null && tile.Type.ground &&
-        !tile.Type.block && !tile.Type.liquid && !tile.Type.wall && !tile.isOnFire();
+        !tile.Type.block && !tile.Type.liquid && !tile.Type.wall && !tile.Type.damage_units &&
+        !tile.Type.lava && !tile.isOnFire();
 
     /// <summary>非凡者只捡同途径原件，野生生物偶遇时还能吞噬异途径原件。</summary>
-    internal static bool Collect(Actor actor, WorldTile tile)
+    internal static bool Collect(Actor actor, WorldTile tile, bool pull = false)
     {
-        if (!PotionWorld.Present(actor) ||
-            Math.Abs(actor.current_tile.x - tile.x) > 1 || Math.Abs(actor.current_tile.y - tile.y) > 1 ||
+        if (!PotionWorld.Present(actor) || tile == null ||
             actor.hasStatus("sleeping") || actor.hasStatus("stunned")) return false;
         var book = PotionWorld.Book;
-        if (!actor.isSapient()) return PotionWildlife.Eat(actor, tile);
-        if (actor.isBaby() || !book.PickUp(actor.id, tile.tile_id)) return false;
+        var p = PotionWorld.Get(actor);
+        bool remote = !Within(actor.current_tile, tile, 1);
+        if (remote && (!pull || p == null || !Within(actor.current_tile, tile, Reach(p)) ||
+            !Permitted(actor, tile, p))) return false;
+        if (p?.Wild == true || p == null && !actor.isSapient())
+            return PotionWildlife.Eat(actor, tile, attractedOnly: remote);
+        if (actor.isBaby()) return false;
+        var before = PotionTitle.Read(actor.id, p);
+        if (!book.PickUp(actor.id, tile.tile_id)) return false;
         ReturnGoods(actor);
+        if (p?.Rank == 1) PotionTitle.Announce(actor, before);
         return true;
     }
 
@@ -76,10 +86,13 @@ internal static class PotionSearch
             !book.Packs.TryGetValue(actor.id, out var bag)) return;
         var p = PotionWorld.Get(actor);
         int next = p == null || p.Rank <= 1 ? -1 : (int)p.Path * 10 + p.Rank - 1;
+        var society = book.SocietyOf(actor.id);
         for (int i = bag.Count - 1; i >= 0; i--)
         {
             var item = bag[i];
-            if (item.Keep || item.Pending ||
+            if (item.Keep || item.Pending || item.Key % 10 == 0 ||
+                p?.Divine == true && item.Key == (int)p.Path * 10 + 1 ||
+                society != null && (item.Key % 10 > 1 || item.Key == next) ||
                 p != null && p.Rank <= 1 && item.Key % 10 <= 1 &&
                 item.Key / 10 == (int)(p.Divine ? p.Partner : p.Path) ||
                 item.Key == next && book.Held(actor.id, p.Path, p.Rank - 1, item.Bottled) == item) continue;
@@ -99,16 +112,34 @@ internal static class PotionSearch
             Release(due.actor);
         }
         int count = Math.Min(16, locations.Count);
-        for (int i = 0; i < count; i++)
+        int births = 2;
+        double day = Core.WorldCalendar.Today;
+        // 用完活化名额就留给下轮从下一处继续，防止海上的落点一直占用前两个名额。
+        for (int i = 0; i < count && births > 0; i++)
         {
             int id = locations.Dequeue();
             marked.Remove(id);
-            if (!book.Ground.ContainsKey(id) || (uint)id >= World.world.tiles_list.Length) continue;
+            if (!book.Ground.ContainsKey(id) || (uint)id >= World.world.tiles_list.Length)
+            {
+                landings.Remove(id);
+                continue;
+            }
             var tile = World.world.tiles_list[id];
             if (!TryNearby(tile, tile))
                 foreach (var neighbour in tile.neighboursAll)
                     if (TryNearby(neighbour, tile)) break;
-            if (book.Ground.ContainsKey(id)) Mark(id);
+            if (book.Ground.TryGetValue(id, out var pile))
+                AgePile(tile, pile, day, ref births);
+            if (book.Ground.ContainsKey(id))
+            {
+                if (marked.Add(id)) locations.Enqueue(id);
+            }
+            else
+            {
+                landings.Remove(id);
+                if (claims.TryGetValue(id, out var taken) && goals.TryGetValue(taken.actor, out var goal) &&
+                    goal.Building == 0) Release(taken.actor);
+            }
         }
     }
 
@@ -156,6 +187,9 @@ internal static class PotionSearch
     {
         var book = PotionWorld.Book;
         if (p.Wild && actor.isSapient()) return;
+        // 飞过海面时暂时不在稳定地块，不能让寻物抢走仍在进行的追击。
+        var job = actor.ai?.job;
+        if (job == ActorJobs.PotionRitualHunt || job == ActorJobs.PotionRivalry || job == ActorJobs.PotionRaid) return;
         if (!p.Wild && book.Packs.ContainsKey(actor.id)) ReturnGoods(actor);
         double now = PotionWorld.Now;
         if (goals.ContainsKey(actor.id))
@@ -171,23 +205,23 @@ internal static class PotionSearch
             !p.Wild && (actor.city?.isInDanger() == true || actor.isWarrior() && actor.city?.hasAttackZoneOrder() == true) ||
             !VillageDuties.VillageDutyService.CanChangeAssignment(actor)) return;
         retry[actor.id] = now + 5;
-        int count = Math.Min(locations.Count, 64);
+        // 只有落点轮询推进队列，寻物不能跳过正在等待活化的地块。
+        int count = 64;
         WorldTile best = null;
         float score = float.MaxValue;
-        for (int i = 0; i < count; i++)
+        foreach (int id in locations)
         {
-            int id = locations.Dequeue();
-            locations.Enqueue(id);
+            if (--count < 0) break;
             if (!book.Ground.TryGetValue(id, out var pile) || claims.ContainsKey(id) || (uint)id >= World.world.tiles_list.Length) continue;
             var tile = World.world.tiles_list[id];
-            if (!Matches(p, pile) || !Reachable(actor, tile, p)) continue;
+            if (!Matches(p, pile)) continue;
             float distance = actor.current_tile.distanceTo(tile);
-            if (distance >= score) continue;
+            if (distance >= score || Approach(actor, tile, p) == null) continue;
             best = tile;
             score = distance;
         }
         if (best == null) return;
-        if (score <= 1 && Collect(actor, best)) return;
+        if (Within(actor.current_tile, best, Reach(p)) && Collect(actor, best, pull: true)) return;
         retry[actor.id] = now + 20;
         Reserve(actor, new Goal(best.tile_id, 0), 25 + score * 2);
         actor.cancelAllBeh();
@@ -200,14 +234,9 @@ internal static class PotionSearch
         return false;
     }
 
-    /// <summary>感应不揭开迷雾，也不让陆地生物跨海或让居民闯入敌境。</summary>
-    private static bool Reachable(Actor actor, WorldTile tile, Drinker p)
+    /// <summary>同途径的远程牵引也不能让居民跨境抢走敌国境内的原件。</summary>
+    private static bool Permitted(Actor actor, WorldTile tile, Drinker p)
     {
-        if (tile?.region?.island == null || actor.current_tile?.region?.island == null ||
-            tile.Type == null || tile.isOnFire() || tile.Type.damage_units || tile.Type.lava) return false;
-        if (actor.isWaterCreature() && !actor.asset.force_land_creature)
-            return tile.Type.liquid && tile.isSameIsland(actor.current_tile);
-        if (!Safe(tile) || !tile.isSameIsland(actor.current_tile)) return false;
         var owner = tile.zone?.city?.kingdom;
         return p.Wild || owner == null || actor.kingdom == null || !actor.kingdom.isEnemy(owner);
     }
@@ -309,8 +338,9 @@ internal static class PotionSearch
                 return BehResult.Stop;
             }
             var tile = World.world.tiles_list[goal.Tile];
+            WorldTile destination = tile;
             bool valid = goal.Building == 0
-                ? PotionWorld.Get(pActor) is { } p && Reachable(pActor, tile, p) &&
+                ? PotionWorld.Get(pActor) is { } p && (destination = Approach(pActor, tile, p)) != null &&
                     PotionWorld.Book.Ground.TryGetValue(goal.Tile, out var pile) && Matches(p, pile)
                 : !pActor.isWarrior() && pActor.city != null && Safe(tile) && tile.zone?.city == pActor.city &&
                     tile.building?.id == goal.Building && Harvestable(tile.building);
@@ -321,14 +351,14 @@ internal static class PotionSearch
             }
             if (!arrived)
             {
-                pActor.beh_tile_target = tile;
+                pActor.beh_tile_target = destination;
                 if (goal.Building != 0) pActor.beh_building_target = tile.building;
                 return BehResult.Continue;
             }
             Release(pActor.id);
             if (goal.Building == 0)
             {
-                if (!Collect(pActor, tile) || pActor.city == null || pActor.current_tile.zone?.city == pActor.city) return BehResult.Stop;
+                if (!Collect(pActor, tile, pull: true) || pActor.city == null || pActor.current_tile.zone?.city == pActor.city) return BehResult.Stop;
                 pActor.beh_tile_target = pActor.city.getTile();
                 return pActor.beh_tile_target != null ? BehResult.Continue : BehResult.Stop;
             }

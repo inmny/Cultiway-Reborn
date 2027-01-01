@@ -244,6 +244,10 @@ internal static partial class PopulationRegister
         if (city.isInDanger() || actor.current_tile?.zone == null || actor.current_tile.isOnFire() ||
             actor.isInAir() || actor.isFighting() || actor.has_attack_target || actor.under_forces || actor.isInMagnet()) return Hold.Danger;
         if (Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id)) return Hold.Busy;
+        // 保持相会和孕期的双亲引用，避免分娩时丢失另一方的血脉。
+        if (actor.hasLover() && (actor.lover.hasStatus("pregnant") || actor.hasStatus("pregnant") ||
+            actor.ai?.task?.id?.StartsWith("sexual_reproduction_") == true ||
+            actor.lover.ai?.task?.id?.StartsWith("sexual_reproduction_") == true)) return Hold.Busy;
         if (!TimersOnly(actor) || ExternalPotions.PotionWorld.Has(actor)) return Hold.State;
         if (!actor.inventory.isEmpty() || actor.isCarryingResources()) return Hold.Goods;
         if (!actor.TryGetExtend(out var extension)) return Hold.Record;

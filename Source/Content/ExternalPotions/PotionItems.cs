@@ -17,6 +17,17 @@ internal sealed class PotionItem
     public bool Keep;
     /// <summary>仅本人自行调制、尚未服用的入门药瓶在读档时恢复待办，拾来的瓶子不会替人选路。</summary>
     public bool Pending;
+    /// <summary>本次落地的连续游戏日。旧档没有记录时从首次检查起算。</summary>
+    public double GroundDay = -1;
+    /// <summary>上次向感应者移动的游戏日，移动不重置落地日。</summary>
+    public double DriftDay = -1;
+    /// <summary>十个游戏年，每年十二个月，每月三十天。</summary>
+    internal const int AwakeningDays = 3600;
+    /// <summary>原件单独计时，合堆不会提前活化。</summary>
+    internal bool Mature(double day) => GroundDay >= 0 && day - GroundDay >= AwakeningDays;
+    /// <summary>满一年后每季度最多移动一格。</summary>
+    internal bool CanDrift(double day) => GroundDay >= 0 && day - GroundDay >= 360 &&
+        day - DriftDay >= 90 && !Mature(day);
 }
 
 /// <summary>物品在背包、城仓、地面和体内间移动，每次先检查原归属。</summary>
@@ -115,7 +126,7 @@ internal sealed partial class PotionLedger
     /// <summary>把一件随身物品交给本城，允许其他合格居民领用。</summary>
     internal bool Deposit(long id, long city, PotionItem item)
     {
-        if (city <= 0 || item == null || !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
+        if (city <= 0 || item == null || item.Key % 10 == 0 || !Packs.TryGetValue(id, out var bag) || !bag.Contains(item)) return false;
         Remove(Packs, id, item);
         item.Keep = item.Pending = false;
         if (item.Bottled) Bag(Shelves, city).Add(item);
@@ -139,11 +150,27 @@ internal sealed partial class PotionLedger
     }
 
     /// <summary>死亡时原地留下随身物品和每阶特性。没有主世界落点的原件进入散落池。</summary>
-    internal void Drop(long id, int tile)
+    internal void Drop(long id, int tile, long killer = 0)
     {
+        People.TryGetValue(id, out var person);
+        People.TryGetValue(killer, out var winner);
+        bool rival = killer != id && winner?.Rank == 1 && person?.Rank == 1 && person.Path == winner.Path;
         void Place(PotionItem item)
         {
+            item.GroundDay = item.DriftDay = -1;
             item.Keep = item.Pending = false;
+            // 直接移动本次死亡的原件，远程击杀也不会被旁人先取走。
+            if (rival && item.Key == Key(winner.Path, 1))
+            {
+                if (winner.Wild) Absorb(killer, item, winner.Updated);
+                else Bag(Packs, killer).Add(item);
+                return;
+            }
+            if (killer != id && winner != null && item.Key % 10 == 0 && (!winner.Wild || winner.Draws(item.Key)))
+            {
+                Bag(Packs, killer).Add(item);
+                return;
+            }
             if (tile >= 0) Bag(Ground, tile).Add(item);
             else Bin(0, item.Key).Add(item.Serial);
         }
@@ -152,7 +179,7 @@ internal sealed partial class PotionLedger
             Packs.Remove(id);
             foreach (var item in pack) Place(item);
         }
-        if (!People.TryGetValue(id, out var person)) return;
+        if (person == null) return;
         People.Remove(id);
         if (person.Wild) foreach (var item in person.Swallowed) Place(item);
         for (int i = 0; i < person.Traits.Count; i++)
@@ -165,12 +192,18 @@ internal sealed partial class PotionLedger
     internal bool PickUp(long id, int tile)
     {
         if (!People.TryGetValue(id, out var p) || p.Wild || !Ground.TryGetValue(tile, out var pile)) return false;
+        var society = SocietyOf(id);
         int keep = 0;
         for (int i = 0; i < pile.Count; i++)
         {
             var item = pile[i];
-            if (p.Draws(item.Key)) Bag(Packs, id).Add(item);
-            else pile[keep++] = item;
+            if (!p.Draws(item.Key)) pile[keep++] = item;
+            else
+            {
+                item.GroundDay = item.DriftDay = -1;
+                if (society?.Church == true && PotionSociety.Transferable(item)) society.Collect(id, item);
+                else Bag(Packs, id).Add(item);
+            }
         }
         if (keep == pile.Count) return false;
         pile.RemoveRange(keep, pile.Count - keep);
