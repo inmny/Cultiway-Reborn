@@ -222,6 +222,23 @@ python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen
 - `admission` 预置外部独占资格，测试正式入门、军训、授境、同步、传承和无城冥想。结课条件通过脚本预置，师授扣费与契兽承血另用 `ways_gates` 走满三讲。独占判据只在测试期间临时设置并恢复，未模拟药瓶或药物消化。
 - `relief` 预置两队七人和五个空床，检查本月一次结算、余下两人读档和次月入住。`callbacks` 检查旧会面结束时保留新约、藏影无记录回调时隐没和清理。
 
+### 外物魔药
+
+使用独立副本和同一试场目录，先运行 `prepare hives`，再按需选择下列各组。最后一组读取前面生成的真实存档，先重启独立副本再执行。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" brewing pantheon orders relics succession flight
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" passage local suspension resident_worlds districts crowd
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" recovery
+```
+
+- `brewing` 读取蜂农实际交货后的村庄，预置灵性资质、井、种植地、谷物、草药和主材。检查争料、催生、收割扮演、缺料、留瓶读档、服药和救治。
+- `pantheon` 用赐药预置六途径，逐次设置消化与仪式目标。锁定、登神、上限、教会、属性和六十项能力登记用正式入口。`orders` 检查灾祸之城的预览、实际命中与一次扣款，敌对关系由试场提供。
+- `relics` 与 `succession` 直接调用交割、死亡掉落和继承入口，验证编号守恒、野兽吞噬、密会、夺权及血脉复活。`flight` 检查升降、落点和骑乘载客互斥。
+- `passage` 让两名访客进入两个洞天，暂停一界、推进另一界并存读。`local` 在实际洞天中放置独立战场的试验身体，检查异界拒收、落雷、范围伤害和原格遗物。
+- `suspension` 封存一人七百二十日后复员。`crowd` 读取 `districts` 最后一亿人口档，加入二百四十名非凡者，用一、四、八路计算相同家庭输入，比较每一行并复验存读。
+- `recovery` 重启后依次读取洞天、药剂师与六神档。安装 GodTools 后可用[天榜兼容实验](../CompatibilityTests/verify_godtools_rankings.script)核对分类与原件总量。
+
 ## 人口生态验收
 
 先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。

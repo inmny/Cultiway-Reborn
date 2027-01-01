@@ -1,0 +1,28 @@
+var a=Person(0);
+const string fly="Patch.PatchAboutFly";
+bool Can()=>(bool)Use(fly,"CanStartCultiwayFlight",a);
+Check(!Can(),"普通人物自带飞行");
+AscendTo(a,2,8);
+Check(Can(),"寻风者无飞行权");
+var owner=a.GetExtend();
+owner.E.AddComponent(new ArtifactVehiclePassenger());
+Check(!Can(),"法器乘客起飞");owner.E.RemoveComponent<ArtifactVehiclePassenger>();
+var ride=Part("Riding");
+var add=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(ride);
+add.Invoke(owner.E,new[]{Activator.CreateInstance(ride)});
+Check(!Can(),"骑手重复起飞");
+typeof(Entity).GetMethods().Single(m=>m.Name=="RemoveComponent"&&m.IsGenericMethod&&m.GetParameters().Length==0).MakeGenericMethod(ride).Invoke(owner.E,null);
+var sea=map.GetTile(12,12);
+sea.setTileTypes(TileLibrary.shallow_waters,null);
+Check(Use(fly,"TravelMode",a,sea).ToString()=="Walk","选取海面降落");
+var start=map.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&!t.hasBuilding()&&!t.Type.damage_units&&
+    t.neighbours.All(n=>n.Type.ground&&!n.Type.block));
+Place(a,start);
+Check((bool)Use(fly,"StartCultiwayFlight",a),"不能起飞");
+int tile=start.tile_id;
+a.data.get(Cultiway.Content.Const.ContentActorDataKeys.FlightLanding,out int origin,-1);
+Check(origin==tile,"未保存落脚点");
+Use(fly,"StopCultiwayFlight",a,true);
+a.data.get(Cultiway.Content.Const.ContentActorDataKeys.FlightLanding,out int cleared,-1);
+Check(cleared==-1&&!a.data.hasFlag(Cultiway.Content.Const.ContentActorDataKeys.IsFlying_flag),"停飞残留");
+return new{origin,cleared,passengerBlocked=true,riderBlocked=true};
