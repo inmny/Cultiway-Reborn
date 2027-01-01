@@ -185,14 +185,7 @@ internal static partial class PopulationRegister
                 continue;
             }
             // 还原已经生效的实例，不能再次执行获得时的幸福度、声音或任务取消。
-            if (!actor.getStatusesDict().TryGetValue(pair.Key, out var status))
-            {
-                status = World.world.statuses.newStatus(actor, asset, duration);
-                actor._active_status_dict.Add(pair.Key, status);
-                actor._has_any_status_cached = true;
-                actor.setStatsDirty();
-            }
-            else if (status.getRemainingTime() < duration) status.setDuration(duration);
+            var status = Persistence.NativeStatusTimers.Resume(actor, asset, duration);
             if (CanSuspend(asset) && asset.action_interval > 0 && row.VisualOffsets != null &&
                 row.VisualOffsets.TryGetValue(pair.Key, out var offset))
             {
@@ -244,6 +237,10 @@ internal static partial class PopulationRegister
         if (city.isInDanger() || actor.current_tile?.zone == null || actor.current_tile.isOnFire() ||
             actor.isInAir() || actor.isFighting() || actor.has_attack_target || actor.under_forces || actor.isInMagnet()) return Hold.Danger;
         if (Core.Coordination.CoordinatedActivityService.Main.Occupied(actor.id)) return Hold.Busy;
+        // 保持相会和孕期的双亲引用，避免分娩时丢失另一方的血脉。
+        if (actor.hasLover() && (actor.lover.hasStatus("pregnant") || actor.hasStatus("pregnant") ||
+            actor.ai?.task?.id?.StartsWith("sexual_reproduction_") == true ||
+            actor.lover.ai?.task?.id?.StartsWith("sexual_reproduction_") == true)) return Hold.Busy;
         if (!TimersOnly(actor)) return Hold.State;
         if (!actor.inventory.isEmpty() || actor.isCarryingResources()) return Hold.Goods;
         if (!actor.TryGetExtend(out var extension)) return Hold.Record;

@@ -58,6 +58,9 @@ internal sealed partial class SubWorldManager
     /// <summary>原版人物仍保留身份，但此时由小世界负责行动。</summary>
     internal bool IsAway(Actor actor) => actor?.data != null && visitors.ContainsKey(actor.getID());
 
+    /// <summary>主地图暂时查不到单位时，核对其编号是否仍由小世界保管。</summary>
+    internal bool HasVisitor(long id) => visitors.ContainsKey(id);
+
     /// <summary>真实身份的时钟随所在空间切换，离场记录不再拥有时间。</summary>
     internal double TimeOf(Actor actor) => actor?.data != null && visitors.TryGetValue(actor.id, out var guest) &&
         guest.Valid && guest.Actor == actor ? guest.Runtime.Clock.LocalTime : World.world.getCurWorldTime();

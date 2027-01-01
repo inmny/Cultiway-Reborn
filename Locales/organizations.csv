@@ -35,3 +35,52 @@ Cultiway.Org.Academy,魔法学院,Academy
 Cultiway.Org.Order,骑士团,Knight order
 Cultiway.Org.Guild,冒险者公会,Guild
 Cultiway.Org.Sect,宗门,Sect
+Cultiway.Org.Rite,登神仪式,Ascension
+Cultiway.Org.Succession,继任,Succession
+Cultiway.Org.Contest,神位争夺,Contest
+Cultiway.Org.Support,护道献材,Offer relic
+Cultiway.Org.DirectoryRoll,名册与公仓,Roll and vault
+Cultiway.Org.LeaderPage,查看主持,Leader
+Cultiway.Org.Exchanges,交割次数,Exchanges
+Cultiway.Org.Faith,信仰锚点,Anchors
+Cultiway.Org.MemberName,当前成员,Member
+Cultiway.Org.Office,身份,Standing
+Cultiway.Org.Contribution,可用贡献,Credit
+Cultiway.Org.Path,途径,Path
+Cultiway.Org.Status,行踪,Presence
+Cultiway.Org.AtHome,在驻地,At home
+Cultiway.Org.Absent,暂离或在册,Away or registered
+Cultiway.Org.Admission,准入,Entry
+Cultiway.Org.Citizen,接纳普通居民,All residents
+Cultiway.Org.Initiate,仅非凡者,Initiates only
+Cultiway.Org.Capacity,人数上限,Capacity
+Cultiway.Org.Stewardship,保管方式,Custody
+Cultiway.Org.ChurchVault,教会公仓,Church vault
+Cultiway.Org.Personal,成员自持,Private holdings
+Cultiway.Org.Peace,同门之誓,Pact
+Cultiway.Org.Protected,本教序列一止戈,Peace among rank one
+Cultiway.Org.Contend,不干预个人争夺,Personal disputes
+Cultiway.Org.ByDeity,神位延续或解散,Continue or dissolve
+Cultiway.Org.ByRank,天使按序列接任,By angel rank
+Cultiway.Org.Founded,创立年份,Founded
+Cultiway.Org.Founder,创立人,Founder
+Cultiway.Org.RegisterNumber,组织编号,Register
+Cultiway.Org.Endowed,神赐序列一,Rank one gifts
+Cultiway.Org.Aspirant,当事人,Claimant
+Cultiway.Org.Requirement,考验,Trial
+Cultiway.Org.Progress,进展,Progress
+Cultiway.Org.Ascended,已登神,Ascended
+Cultiway.Org.AwaitOfferings,尚未立誓,Not pledged
+Cultiway.Org.Pledged,锁定原件,Sealed items
+Cultiway.Org.Successions,历次交接,Successions
+Cultiway.Org.Reforms,历次改制,Reforms
+Cultiway.Org.Opponent,交手者,Opponent
+Cultiway.Org.NeedSeal,随身缺唯一性,Missing seal
+Cultiway.Org.NeedFirst,随身缺序列一,Missing rank one
+Cultiway.Org.Benefactor,献材人,Donor
+Cultiway.Org.FromMember,从成员本人进入,Open as a member
+Cultiway.Org.Offering,可献原件,Available
+Cultiway.Org.GiveOne,献出此件,Give this item
+Cultiway.Org.Given,原件已交付,Transferred
+Cultiway.Org.OfferChanged,人员或原件已变,Offer changed
+Cultiway.Org.SupportHint,双方须在驻地，只可献出异途径余件,Both present with a spare

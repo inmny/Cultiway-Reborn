@@ -33,15 +33,19 @@ public sealed partial class WagonTransportSystem
     /// <summary>按仓库真正收下的数量卸货，满仓时留在车上等下次交付。</summary>
     /// <param name="wagon">实际到站的马车。</param>
     /// <param name="city">可以收货的城市。</param>
-    private static void UnloadCargo(Actor wagon, City city)
+    private static bool UnloadCargo(Actor wagon, City city)
     {
-        if (!wagon.inventory.hasResources()) return;
+        if (!wagon.inventory.hasResources()) return false;
+        bool delivered = false;
         foreach (var cargo in wagon.inventory.getResources().ToArray())
         {
             if (cargo.Value.amount <= 0 || !RailwayFreightService.IsCargoResource(cargo.Key)) continue;
             int received = RailwayFreightService.Deposit(city, cargo.Key, cargo.Value.amount);
-            if (received > 0) wagon.takeFromInventory(cargo.Key, received);
+            if (received <= 0) continue;
+            wagon.takeFromInventory(cargo.Key, received);
+            delivered = true;
         }
+        return delivered;
     }
 
     /// <summary>统计已装进马车且正在驶向该村的食物。</summary>

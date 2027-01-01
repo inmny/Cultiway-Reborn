@@ -27,7 +27,7 @@ public partial class Cultisyses
         Knight.DisplayDetailProvider = AppendKnightDisplayDetails;
         LoadStatsForKnight();
 
-        RegisterAcquisitionRule(Knight.id, TryAcquireKnight);
+        RegisterAcquisitionRule(Knight.id, owner => TrainKnight(owner, false), birthOnly: true);
 
         ActorExtend.RegisterCachedStatsBuilder([Hotfixable](ae, stats) =>
         {
@@ -141,19 +141,13 @@ public partial class Cultisyses
         return profile;
     }
 
-    /// <summary>出生准入占位：出生时还不是士兵，始终返回 false；真正觉醒由 KnightAcquisitionSystem 月度掷骰。</summary>
-    private static bool TryAcquireKnight(ActorExtend ae)
-    {
-        return false;
-    }
-
     /// <summary>军中服役和团训结业继续遵守原本的身体门槛。</summary>
     internal static bool AwakenKnight(ActorExtend owner) => Ways.CanDrill(owner) && TrainKnight(owner,false);
 
-    /// <summary>已完成师授的新人和军中觉醒共用一次授予。契兽由实际契主授业。</summary>
+    /// <summary>天生战士、完成师授的新人和军中觉醒共用一次授予。契兽由实际契主授业。</summary>
     internal static bool TrainKnight(ActorExtend owner,bool bonded)
     {
-        if (owner.HasCultisys<Knight>() || !bonded &&
+        if (!ProgressionService.CanPractice(owner) || owner.HasCultisys<Knight>() || !bonded &&
             !GetAvailableCultisysIds(owner).Contains(nameof(Knight))) return false;
         owner.NewCultisys(Knight);
         ModClass.I.WorldRecord.CheckAndLogFirstLevelup(Knight.id, owner, ref owner.GetCultisys<Knight>());

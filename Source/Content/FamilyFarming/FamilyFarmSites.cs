@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Cultiway.Content.FamilyFarming;
 
-/// <summary>以城区为中心排列矩形田块，共用一格田埂并分批由近到远检查。</summary>
+/// <summary>以城区为中心排列矩形田块，分批检查相邻位置。</summary>
 internal sealed class FamilyFarmSites
 {
     /// <summary>田块最外沿距离城区边缘最多三十二格。</summary>
@@ -58,9 +58,16 @@ internal sealed class FamilyFarmSites
         internal int Zone, Offset;
     }
 
+    /// <summary>有城墙规划时从墙外开始找地。</summary>
+    internal readonly bool HasWall;
+
     /// <summary>建立当前城区的找地进度。</summary>
     /// <param name="bounds">城区中心和横纵半径。</param>
-    internal FamilyFarmSites((int cx, int cy, int hx, int hy) bounds) => Bounds = bounds;
+    internal FamilyFarmSites((int cx, int cy, int hx, int hy) bounds, bool hasWall)
+    {
+        Bounds = bounds;
+        HasWall = hasWall;
+    }
 
     /// <summary>田块必须完整位于城区周边，不能只让最近一角靠近。</summary>
     /// <param name="plot">需要检查的矩形。</param>
@@ -99,27 +106,31 @@ internal sealed class FamilyFarmSites
     /// <summary>旧田释放后优先重新利用靠近城区的空位。</summary>
     internal void Reset() { foreach (var search in searches.Values) search.Cursor = search.Zone = search.Offset = 0; }
 
-    /// <summary>矩形宽高各加一格作为排列步长，再按城区距离排列。</summary>
-    /// <param name="width">田块宽度。</param>
-    /// <param name="height">田块高度。</param>
+    /// <summary>沿城墙外侧逐排找地，单格菜地逐格检查。异形城墙外接矩形中的空位留到最后。</summary>
     private List<(int x, int y)> Arrange(int width, int height)
     {
-        // 先生成统一田埂的候选，再剔除地图边缘，最后按城区距离排序。
-        var plots = new List<FamilyFarmPlot>();
+        int gap = width == 1 && height == 1 ? 0 : 1;
+        int stepX = width + gap, stepY = height + gap;
         int anchorX = Bounds.cx - width / 2, anchorY = Bounds.cy - height / 2;
-        int columns = (Bounds.hx + Reach) / (width + 1) + 1;
-        int rows = (Bounds.hy + Reach) / (height + 1) + 1;
+        int columns = (Bounds.hx + Reach) / stepX + 1;
+        int rows = (Bounds.hy + Reach) / stepY + 1;
+        var plots = new List<(int x, int y, int distance, int side)>();
+        var plot = new FamilyFarmPlot { Width = width, Height = height };
         for (int row = -rows; row <= rows; row++)
         for (int column = -columns; column <= columns; column++)
         {
-            var plot = new FamilyFarmPlot { X = anchorX + column * (width + 1),
-                Y = anchorY + row * (height + 1), Width = width, Height = height };
+            plot.X = anchorX + column * stepX;
+            plot.Y = anchorY + row * stepY;
             if (!Contains(plot) || plot.X < 1 || plot.Y < 1 || plot.X + width >= MapBox.width ||
                 plot.Y + height >= MapBox.height) continue;
-            plots.Add(plot);
+            int distance = Distance(plot);
+            if (HasWall && distance == 0) distance = Reach + 1;
+            int side = distance == 0 ? Math.Abs(row) :
+                plot.Y + height <= Bounds.cy - Bounds.hy ? 0 : plot.Y > Bounds.cy + Bounds.hy ? 1 :
+                plot.X < Bounds.cx - Bounds.hx ? 2 : 3;
+            plots.Add((plot.X, plot.Y, distance, side));
         }
-        return plots.OrderBy(Distance).ThenBy(p => Math.Abs(p.X * 2 + width - 1 - Bounds.cx * 2) +
-                Math.Abs(p.Y * 2 + height - 1 - Bounds.cy * 2))
-            .ThenBy(p => p.Y).ThenBy(p => p.X).Select(p => (p.X, p.Y)).ToList();
+        return plots.OrderBy(p => p.distance).ThenBy(p => p.side).ThenBy(p => p.y).ThenBy(p => p.x)
+            .Select(p => (p.x, p.y)).ToList();
     }
 }

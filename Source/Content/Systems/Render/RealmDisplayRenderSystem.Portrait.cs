@@ -25,6 +25,7 @@ internal sealed partial class RealmDisplayRenderSystem
         private bool echo;
         private int seed;
         private float scale;
+        private Visuals.AspectState aspect;
 
         /// <summary>人物和武器位于气象的前后层之间，灵兽在旁边单独显示。</summary>
         internal Texture Behind => viewport?.Ground;
@@ -41,7 +42,8 @@ internal sealed partial class RealmDisplayRenderSystem
             if (look.Body == null) return false;
             sign = Look.Aside(owner, marks);
             seed = (int)body.Base.id;
-            scale = Look.RealmScale(main);
+            scale = Look.RealmScale(main) * (main.Aspect.State.Step >= 5 ? .83f : 1);
+            aspect = main.Aspect.State;
             if (viewport != null) return true;
             viewport = PixelPreviewViewport.Create();
             rear = new PixelWorldCanvas(viewport.transform, "卷中地影", RenderSortingLayerNames.Objects_4, -1, Side, Side, Density);
@@ -55,7 +57,7 @@ internal sealed partial class RealmDisplayRenderSystem
             rear.Clear();
             front.Clear();
             var pose = new InkPose(Vector2.zero, Vector2.zero, Vector2.up * 1.48f,
-                time + seed % 73 * .23f, 0, scale, seed);
+                time + seed % 73 * .23f, 0, scale, seed, aspect: aspect);
             try
             {
                 look.Submit(batch, this, pose, echo, sign, out _);
@@ -88,6 +90,7 @@ internal sealed partial class RealmDisplayRenderSystem
             viewport = null;
             rear = front = null;
             look = default;
+            aspect = default;
             sign = default;
             batch.Reset(true);
         }

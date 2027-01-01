@@ -1328,6 +1328,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
+        if (brush == null && part == externalSource)
+        {
+            OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
+            if (Local != null) ObserveLocal(part, result);
+            return;
+        }
         ObserveScale(part, result);
         if (part.Step.Shape is BeatShape { DrawsIn:true } && result.Amount>0 &&
             result.Kind is SpellEventKind.Pulled or SpellEventKind.ResourceDrained or

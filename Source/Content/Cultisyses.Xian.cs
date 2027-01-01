@@ -265,7 +265,7 @@ public partial class Cultisyses
     /// <summary>实际传授可跨种族引气。骑士靠师授入门，仍须有自己的灵根。</summary>
     internal static bool AdmitXian(ActorExtend ae, bool taught)
     {
-        if (ae.HasCultisys<Xian>() || !ae.HasElementRoot()) return false;
+        if (!ProgressionService.CanPractice(ae) || ae.HasCultisys<Xian>() || !ae.HasElementRoot()) return false;
         if (!taught && ae.HasCultisys<Knight>()) return false;
         if (!taught && !GetAvailableCultisysIds(ae).Contains(nameof(Xian))) return false;
         ElementRoot elementRoot = ae.GetElementRoot();

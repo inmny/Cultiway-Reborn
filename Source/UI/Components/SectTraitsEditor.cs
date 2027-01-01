@@ -27,15 +27,11 @@ public class SectTraitsEditor : TraitsEditor<SectTrait, SectTraitButton, SectTra
     {
         Transform traitsContent = content.Find("content_traits_editor")
                                   ?? throw new InvalidOperationException("SectWindow 缺少原版 content_traits_editor");
-        var replacedButtons = new List<KingdomTraitButton>();
 
         ConfigureTraitTab(window);
         ConfigureTraitTitle(traitsContent);
         ConfigureTraitLocalizedTexts(window);
-        ReplaceEditors(window, replacedButtons);
-        ReplaceContainers(window, replacedButtons);
-        ReplaceSelectedContainers(window, replacedButtons);
-        DestroyReplacedButtons(replacedButtons);
+        SetupTraitTemplates(window);
     }
 
     private static void ConfigureTraitTab(SectWindow window)
@@ -90,112 +86,85 @@ public class SectTraitsEditor : TraitsEditor<SectTrait, SectTraitButton, SectTra
         }
     }
 
-    private static void ReplaceEditors(SectWindow window, List<KingdomTraitButton> replacedButtons)
+    /// <summary>王国窗口和底栏共用原版模板。宗门只转换自己的副本，同一个普通按钮只复制一次。</summary>
+    /// <param name="window">尚未启用的宗门窗口。</param>
+    private static void SetupTraitTemplates(SectWindow window)
     {
-        KingdomTraitsEditor[] editors = window.GetComponentsInChildren<KingdomTraitsEditor>(true);
-        for (int i = 0; i < editors.Length; i++)
+        var buttons = new Dictionary<KingdomTraitButton, SectTraitButton>();
+        SectTraitButton CopyButton(KingdomTraitButton source)
         {
-            ReplaceEditor(editors[i], replacedButtons);
+            if (source == null) return null;
+            if (buttons.TryGetValue(source, out var button)) return button;
+            button = ConvertButton(Instantiate(source, ModClass.I.PrefabLibrary));
+            buttons.Add(source, button);
+            return button;
+        }
+
+        foreach (var source in window.GetComponentsInChildren<KingdomTraitsEditor>(true))
+        {
+            var target = source.gameObject.AddComponent<SectTraitsEditor>();
+            source.CopyCompatibleSerializedFieldsTo(target);
+            target.prefab_augmentation = CopyButton(source.prefab_augmentation);
+            target.prefab_editor_augmentation = CopyEditorButton(source.prefab_editor_augmentation);
+            target.prefab_augmentation_group = CopyGroup(source.prefab_augmentation_group);
+            target.window_title_text?.setKeyAndUpdate(TraitTabTitleKey);
+            Object.DestroyImmediate(source);
+        }
+
+        foreach (var source in window.GetComponentsInChildren<KingdomTraitsContainer>(true))
+        {
+            var target = source.gameObject.AddComponent<SectTraitsContainer>();
+            source.CopyCompatibleSerializedFieldsTo(target);
+            target._prefab_trait = CopyButton(source._prefab_trait);
+            Object.DestroyImmediate(source);
+        }
+
+        foreach (var source in window.GetComponentsInChildren<KingdomSelectedContainerTraits>(true))
+        {
+            var target = source.gameObject.AddComponent<SectSelectedContainerTraits>();
+            source.CopyCompatibleSerializedFieldsTo(target);
+            target._prefab_trait = CopyButton(source._prefab_trait);
+            Object.DestroyImmediate(source);
         }
     }
 
-    private static void ReplaceEditor(KingdomTraitsEditor source, List<KingdomTraitButton> replacedButtons)
+    /// <summary>仅替换副本上的王国按钮，保留图标、布局和事件所在的节点。</summary>
+    /// <param name="copy">普通模板副本或编辑模板副本内的按钮。</param>
+    private static SectTraitButton ConvertButton(KingdomTraitButton copy)
     {
-        SectTraitsEditor target = source.GetComponent<SectTraitsEditor>() ?? source.gameObject.AddComponent<SectTraitsEditor>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        target.prefab_augmentation = ReplaceButton(source.prefab_augmentation, replacedButtons);
-        target.prefab_editor_augmentation = ReplaceEditorButton(source.prefab_editor_augmentation, replacedButtons);
-        target.prefab_augmentation_group = ReplaceGroup(source.prefab_augmentation_group);
-        target.window_title_text?.setKeyAndUpdate(TraitTabTitleKey);
-
-        Object.DestroyImmediate(source);
-    }
-
-    private static void ReplaceContainers(SectWindow window, List<KingdomTraitButton> replacedButtons)
-    {
-        KingdomTraitsContainer[] containers = window.GetComponentsInChildren<KingdomTraitsContainer>(true);
-        for (int i = 0; i < containers.Length; i++)
-        {
-            ReplaceContainer(containers[i], replacedButtons);
-        }
-    }
-
-    private static void ReplaceContainer(KingdomTraitsContainer source, List<KingdomTraitButton> replacedButtons)
-    {
-        SectTraitsContainer target = source.GetComponent<SectTraitsContainer>() ?? source.gameObject.AddComponent<SectTraitsContainer>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        target._prefab_trait = ReplaceButton(source._prefab_trait, replacedButtons);
-
-        Object.DestroyImmediate(source);
-    }
-
-    private static void ReplaceSelectedContainers(SectWindow window, List<KingdomTraitButton> replacedButtons)
-    {
-        KingdomSelectedContainerTraits[] containers = window.GetComponentsInChildren<KingdomSelectedContainerTraits>(true);
-        for (int i = 0; i < containers.Length; i++)
-        {
-            ReplaceSelectedContainer(containers[i], replacedButtons);
-        }
-    }
-
-    private static void ReplaceSelectedContainer(KingdomSelectedContainerTraits source, List<KingdomTraitButton> replacedButtons)
-    {
-        SectSelectedContainerTraits target = source.GetComponent<SectSelectedContainerTraits>() ?? source.gameObject.AddComponent<SectSelectedContainerTraits>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        target._prefab_trait = ReplaceButton(source._prefab_trait, replacedButtons);
-
-        Object.DestroyImmediate(source);
-    }
-
-    private static SectTraitButton ReplaceButton(KingdomTraitButton source, List<KingdomTraitButton> replacedButtons)
-    {
-        if (source == null) return null;
-
-        SectTraitButton target = source.GetComponent<SectTraitButton>() ?? source.gameObject.AddComponent<SectTraitButton>();
-        if (!replacedButtons.Contains(source))
-        {
-            replacedButtons.Add(source);
-        }
-
+        var target = copy.gameObject.AddComponent<SectTraitButton>();
+        copy.CopyCompatibleSerializedFieldsTo(target);
+        Object.DestroyImmediate(copy);
         return target;
     }
 
-    private static SectTraitEditorButton ReplaceEditorButton(KingdomTraitEditorButton source, List<KingdomTraitButton> replacedButtons)
+    /// <summary>连同选中标识一起复制，让编辑按钮始终指向自己内部的特质按钮。</summary>
+    /// <param name="source">王国特质编辑按钮模板。</param>
+    private static SectTraitEditorButton CopyEditorButton(KingdomTraitEditorButton source)
     {
         if (source == null) return null;
-
-        SectTraitEditorButton target = source.GetComponent<SectTraitEditorButton>() ?? source.gameObject.AddComponent<SectTraitEditorButton>();
-        target.selected_icon = source.selected_icon;
-        target.augmentation_button = ReplaceButton(source.augmentation_button, replacedButtons);
-
-        Object.DestroyImmediate(source);
+        var copy = Instantiate(source, ModClass.I.PrefabLibrary);
+        var target = copy.gameObject.AddComponent<SectTraitEditorButton>();
+        target.selected_icon = copy.selected_icon;
+        // 若原版改为引用外部模板，不能替换共享对象上的组件。
+        var button = copy.augmentation_button;
+        if (button != null && !button.transform.IsChildOf(copy.transform))
+            button = Instantiate(button, copy.transform);
+        target.augmentation_button = button == null ? null : ConvertButton(button);
+        Object.DestroyImmediate(copy);
         return target;
     }
 
-    private static SectTraitGroupElement ReplaceGroup(KingdomTraitGroupElement source)
+    /// <summary>保留原版分组模板，复制后的字段引用宗门自己的节点。</summary>
+    /// <param name="source">王国特质分组模板。</param>
+    private static SectTraitGroupElement CopyGroup(KingdomTraitGroupElement source)
     {
         if (source == null) return null;
-
-        SectTraitGroupElement target = source.GetComponent<SectTraitGroupElement>() ?? source.gameObject.AddComponent<SectTraitGroupElement>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        Object.DestroyImmediate(source);
+        var copy = Instantiate(source, ModClass.I.PrefabLibrary);
+        var target = copy.gameObject.AddComponent<SectTraitGroupElement>();
+        copy.CopyCompatibleSerializedFieldsTo(target);
+        Object.DestroyImmediate(copy);
         return target;
-    }
-
-    private static void DestroyReplacedButtons(List<KingdomTraitButton> replacedButtons)
-    {
-        for (int i = 0; i < replacedButtons.Count; i++)
-        {
-            KingdomTraitButton button = replacedButtons[i];
-            if (button != null)
-            {
-                Object.DestroyImmediate(button);
-            }
-        }
     }
 
     private static void SetImageSprite(Transform transform, Sprite sprite)

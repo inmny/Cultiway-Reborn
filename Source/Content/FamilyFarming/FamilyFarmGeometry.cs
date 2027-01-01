@@ -26,6 +26,28 @@ internal static class FamilyFarmGeometry
         return (bestWidth, bestHeight);
     }
 
+    /// <summary>仅拼接同户整边相接的矩形。因退耕分割的田要保留原田契，不能改写边界。</summary>
+    internal static bool TryJoin(FamilyFarmPlot plot, FamilyFarmPlot neighbor)
+    {
+        if (plot.Owner == 0 || plot.Owner != neighbor.Owner || plot.Original != null || neighbor.Original != null)
+            return false;
+        if (plot.Y == neighbor.Y && plot.Height == neighbor.Height && plot.Width + neighbor.Width <= 12 &&
+            (plot.X + plot.Width == neighbor.X || neighbor.X + neighbor.Width == plot.X))
+        {
+            plot.X = Math.Min(plot.X, neighbor.X);
+            plot.Width += neighbor.Width;
+            return true;
+        }
+        if (plot.X == neighbor.X && plot.Width == neighbor.Width && plot.Height + neighbor.Height <= 12 &&
+            (plot.Y + plot.Height == neighbor.Y || neighbor.Y + neighbor.Height == plot.Y))
+        {
+            plot.Y = Math.Min(plot.Y, neighbor.Y);
+            plot.Height += neighbor.Height;
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>剔除不可用格子后，把剩余部分分成互不重叠的矩形。</summary>
     /// <param name="plot">需要整理的原田块。</param>
     /// <param name="removed">失效地格编号。</param>

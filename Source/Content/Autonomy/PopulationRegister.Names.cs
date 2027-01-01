@@ -57,11 +57,17 @@ internal static partial class PopulationRegister
     /// <summary>按文化与命名模板冻结词库。一次生成后，查人、街区和入场都不再依赖同族演员。</summary>
     private static string VocabularyFor(Actor actor, string style)
     {
-        string key = style != null ? "style:" + style : actor.asset.id + ":" + actor.data.culture;
+        bool phonetic = actor.asset.id == "human" && VanillaHumanNames.Male != null;
+        string key = phonetic ? "human:phonetic" :
+            style != null ? "style:" + style : actor.asset.id + ":" + actor.data.culture;
         var library = Words();
         if (library.ContainsKey(key)) return key;
         Vocabulary bank;
-        if (style != null && EasternHumanNameLibrary.TryGet(style, out var data) && data.unit?.surnames?.Count > 0 &&
+        if (phonetic)
+        {
+            bank = new Vocabulary { Male = VanillaHumanNames.Male, Female = VanillaHumanNames.Female };
+        }
+        else if (style != null && EasternHumanNameLibrary.TryGet(style, out var data) && data.unit?.surnames?.Count > 0 &&
             data.unit.given_female?.Count > 0 && data.unit.given_male?.Count > 0)
         {
             bank = new Vocabulary { Surnames = data.unit.surnames.ToArray(), Male = data.unit.given_male.ToArray(), Female = data.unit.given_female.ToArray() };

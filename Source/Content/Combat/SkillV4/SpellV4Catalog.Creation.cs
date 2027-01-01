@@ -179,6 +179,7 @@ internal static partial class SpellV4Catalog
     /// <summary>按实际运动、受力和作用形态提供可用词条。</summary>
     internal static string[] AffixOptions(string basis)
     {
+        if (bound.TryGetValue(basis, out var owned)) return owned.Options.ToArray();
         if (!scores.TryGetValue(basis,out var score)) return IndependentOptions(basis);
         var options=new List<string> { GatherForce,DeepGatherForce,Quick,Wind };
         options.AddRange(score.Options.Where(t=>t!=Manifest));

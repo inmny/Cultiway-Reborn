@@ -132,6 +132,23 @@ internal static partial class DailyWork
             session?.Record("job." + job, actor.id);
             return;
         }
+        if (ExternalPotions.PotionHeist.Select(actor))
+        {
+            job = ActorJobs.PotionHeist.id;
+            session?.Record("job." + job, actor.id);
+            return;
+        }
+        if (ExternalPotions.PotionActing.Select(actor))
+        {
+            job = ActorJobs.PotionActing.id;
+            session?.Record("job." + job, actor.id);
+            return;
+        }
+        if (ExternalPotions.PotionSearch.Select(actor))
+        {
+            job = ActorJobs.PotionSearch.id;
+            return;
+        }
         var owner = actor.GetExtend();
         // 只有愿意取舍的人在换工时查看近处，危急救阵优先，问道不打断已有差事。
         if (actor.hasTrait(ActorTraits.Deliberate.id) && !TrainingPlan.Unsafe(actor))

@@ -196,6 +196,93 @@ python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual --cou
 
 `journal` 在 `complex` 之后读取同一位掌门，从配偶的关系页检查离场人物，再查看本人的守城经历。截图由 DebugToolbox 写入本次开发副本。`repeat` 只在暂停时验证一千轮交接，另用 `course` 验证计时。`year` 采用原版世界日长和 40 倍，每月同步查技艺前十，记录超过 300 毫秒的帧。
 
+## 村庄与路网联验
+
+在已启动的独立游戏中运行[村务试场](settlement.py)。先用新目录生成双村，再从同一个世界分别验证。重复检查单项时省略 `prepare`。`population` 需要 `districts` 留下的最后一份存档。可用 `--name` 指定开发副本。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" prepare inventory state roads boundaries hives interface resident_worlds resident_index districts population
+```
+
+- `inventory` 验证篝火和仓库分批交接、读档和余货守恒。`hives` 预置工人位置和蜜蜂携粉到场，调用原版归巢、采收和交货行为，检查缺料、半程读档、满仓和重复采收。
+- `state` 验证政策、文化、农田合并、矿物来源和护城河回填。`roads` 指定绕行边界，对照串行与 1、4、8 个工作线程读取同一张路网，再查换图、读档和毁路。
+- `boundaries` 预置失车和停靠点失配，检查实际调度、车站归属、用书绑定和活鼠门槛。`interface` 检查游戏内按钮引用和提示文本。两项不衡量随机灭村概率或画面布局。
+- `resident_worlds`、`resident_index`、`districts` 共用现有人口实验。`population` 用小村、一亿登记人口和原村依次核对主动建巢上限。大人口通过城册构造，按活动份额与后台人口分别核算。
+
+### 初生修法和流民安置
+
+沿用上面的双村试场。先运行第一行，重启独立副本后直接运行第二行，检查临时登记的身体定义能否从存档重建。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" lineage admission relief callbacks
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen
+```
+
+- `lineage` 遍历已登记初生修法的全部物种，逐一创建、核对职责并读档。另用双亲产子和骑士换身检查血脉与主路。`reopen` 复核活动真身、双亲、换身和四路同修。
+- `admission` 预置外部独占资格，测试正式入门、军训、授境、同步、传承和无城冥想。结课条件通过脚本预置，师授扣费与契兽承血另用 `ways_gates` 走满三讲。独占判据只在测试期间临时设置并恢复，未模拟药瓶或药物消化。
+- `relief` 预置两队七人和五个空床，检查本月一次结算、余下两人读档和次月入住。`callbacks` 检查旧会面结束时保留新约、藏影无记录回调时隐没和清理。
+
+### 外物魔药
+
+整合后的长期试场沿用下方双村入口。在新的目录执行 `prepare century`。只在开始时预置六名高序列人物、六名新人和一场生命仪式，之后使用游戏四十倍速和每个游戏日 0.1 秒的设置推进。第 0、1、10、25、50、75、100 年暂停、保存并从原版入口读回。每段核对原件总量和唯一编号、个人进度、组织成员、贡献、主持人、名册反查和日期。中途记录写入 `century.jsonl`，最终结果写入 `century.json`。这是加速日历下的连续演化，不能据此推断默认日长的自然登神率。
+
+交付复验用同一目录依次执行下列命令。分段处停止并重新启动独立游戏，保留试场目录。首次创建试场后，复验已有试场可省略 `prepare`。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" prepare hives lineage admission callbacks relief
+# 重启后
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" reopen inventory state roads boundaries brewing shipping ports search birthright local pantheon grimoire court orders resonance reading conclave parish districts crowd population
+# 再次重启后
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" revisit recovery custody communion grimoire century
+```
+
+`grimoire` 将验证命中的目标战力设为与施术者相同，保留阵营、支付和正式伤害逻辑。额外以免疫目标核对猫步无效时不扣血、不扣灵性、不进冷却。每步只记录已确认的结果。它和指定仪式目标的 `pantheon` 都是条件试验，不能作为自然发生的次数统计。
+
+组织与登神联测在同一独立游戏环境中使用同一目录。新目录先运行 `prepare`。运行 `conclave parish pantheon succession relics districts crowd population` 后，重启开发副本，再运行 `communion`。
+
+- `conclave` 预置入门、消化及生命考验前 998 份进度。在组织卷册交付一件实物，通过出生登记送入末次见证。另一家行会以五项真实回执完成议案，核对存读、止戈、教会领用和重复结案。现场截图写入副本输出目录。
+- `communion` 重读上组存档，核对行会授予的资格、两名教友分入两座暂停洞天、异地拒领、返乡领用、换身、最终神陨和切档。
+- `parish` 对比 512 项组织候选的串行与并行排序，让密会主持人归册 720 天，复员离任后重读验证。亿人口的 `crowd` 另预置一位创教者，240 名入门者都登记在同一教会，检查成员和锚点数量。
+
+同一目录先运行 `prepare`。检查六途径的近景时，以下试场只在开发副本内设置人物和时间。
+
+- `aspects` 预置六人站位、主材、消化、容纳和仪式进度，按序列九至零逐阶取景。检查主形、原件状态、并行绘制与读档。每帧推进本场 0.04 秒。
+- `glory` 和 `seals` 读取最近的 `aspects` 存档。`glory` 设置伤员、对手、灵性与冷却，先验证受阻，再让六项权柄实际出手并收势。`seals` 让三人死亡，由配对者拾取原件并完成合相，读档后复查三对主副印及人物志画层。三组帧图的目录在各自结果的 `dir` 中，清理副本前导出。
+- `visitors` 让两名访客进入不同洞天。轮换镜头并暂停当地时钟，重读、离开、换档后检查画面。
+- `districts density` 在亿人口试场另放 120 名半神，检查近景限额、隐匿、拉远和拉回后的实际绘制人数，再让原版寻路接手，核对移动中的脚点与拖尾。配合 `crowd population` 核对分线程结果与切档。
+
+使用独立副本和同一试场目录，先运行 `prepare hives`，再按需选择下列各组。最后一组读取前面生成的真实存档，先重启独立副本再执行。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" brewing pantheon orders relics succession flight
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" shipping ports search birthright
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" passage local suspension resident_worlds districts crowd
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" recovery custody
+```
+
+第五阶段用下列命令复核。第一组沿用双村试场，最后一行在重启同一独立游戏后执行。
+
+```bash
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" pantheon grimoire court resonance orders reading witness
+python3 Scripts/Experiments/settlement.py "$DEV_WORKDIR/villages" revisit
+```
+
+- `grimoire` 读取已登神的六人存档，为每一招预置对象、血量、敌友与灵性。核对主动施放、冷却拒绝、一次付款、原式、融会词条和实际回执。六十招一起收势，由同一画笔工作池逐笔对照串行结果。
+- `court` 让持有者入洞天，轮换有绘制节点和无节点的场地。每次先尝试另一场同号对象，再检查本场资格、扣款与拒绝。
+- `resonance` 预置蛇毒未消化和满消化两种状态，并切换远景。检查灵性、持续效果与读档。`revisit` 用重启后的游戏再次核对目标和六途径名册。
+- `reading` 打开人物志的原有能力页，核对消化前后的说明。`witness` 预置六个场景，每 0.04 游戏秒采一帧，用正式施放入口和相同原版缩放记录画面。原帧在开发副本输出目录。
+- `brewing` 读取蜂农实际交货后的村庄，预置灵性资质、井、种植地、谷物、草药和主材。检查争料、催生、收割扮演、缺料、留瓶读档、服药和救治。
+- `pantheon` 用赐药预置六途径，逐次设置消化与仪式目标。锁定、登神、上限、教会、属性和六十项能力登记用正式入口。`orders` 检查灾祸之城的预览、实际命中与一次扣款，敌对关系由试场提供。
+- `relics` 与 `succession` 直接调用交割、死亡掉落和继承入口，验证编号守恒、野兽吞噬、密会、夺权及血脉复活。`flight` 检查升降、落点和骑乘载客互斥。
+- `shipping` 准备两城、三瓶同阶药和马车。核对背包和原货位退料、拒绝异地交仓、途中读档后缺货不重发、到站交割、原城撤回和毁车落物。马车位移和到站由脚本触发。
+- `ports` 将两村设为同国，预置铁路货运限额、车站、货车、海湾和港口。用真实车头和商船核对铁路预订、列车停站、跳过死亡计数的报废、商船选港和停靠交易。脚本设置行程和位置，不计全程寻路时间。
+- `search` 固定寻物人和落点，模拟同格原件被抢、后来者接手、原件满一年漂移和十年活化。推进到指定日期检查，读档确认已交出主材的生物不会再领。
+- `birthright` 预置双亲的序列和可传余份，调用原版出生和城册配对，后者预置生育机会。检查两条路径的血脉、亲本扣份、城册存读与子代复员。出生次数用于等到一次传承成功，不能用来估计传承概率。
+- `custody` 在重启后读取 `shipping`、`birthright` 和 `search` 留下的途中、家谱与活化存档，并回到初始双村核对旧物是否清空。
+- `passage` 让两名访客进入两个洞天，暂停一界、推进另一界并存读。脚本触发遗迹采获，检查归属、跨界拒绝交仓和回城后一次交仓。`local` 在实际洞天中放置独立战场的试验身体，检查异界拒收、落雷、范围伤害和原格遗物。
+- `suspension` 封存一人七百二十日后复员。`crowd` 读取 `districts` 最后一亿人口档，加入二百四十名非凡者，用一、四、八路计算相同家庭输入，比较每一行并复验存读。
+- `recovery` 重启后依次读取洞天、药剂师与六神档。安装 GodTools 后可用[天榜兼容实验](../CompatibilityTests/verify_godtools_rankings.script)核对分类与原件总量。
+
 ## 人口生态验收
 
 先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。

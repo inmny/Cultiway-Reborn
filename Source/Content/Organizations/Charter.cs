@@ -104,6 +104,10 @@ internal sealed class Association
     public long Sect=-1, Chief;
     public int Generation;
     public string Name, Legacy;
+    /// <summary>人员与财物由原有名册保管，禁止普通调度替它选举或派工。</summary>
+    public bool Entrusted;
+    /// <summary>只绑定本世界的原账。换档不沿用旧引用。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal IRegister Register;
     public Charter Rule;
     public Standing State;
     public Dictionary<long,Affiliate> Members=new();

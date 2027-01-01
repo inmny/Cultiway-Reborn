@@ -41,6 +41,13 @@ public static class PatchCreatureAppearance
                 ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
             data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);
+            // 灵植走单位批次，单独跟随树木的远景过渡。仅调整画面，保留单位自身大小。
+            if (actor.asset == Actors.Plant)
+            {
+                float zoom = World.world.quality_changer.getTweenBuildingsValue();
+                data.scales[i].x *= zoom;
+                data.scales[i].y *= zoom;
+            }
             if (sampling) ActorProjection.Observe(actor, data, i);
         }
         MountedArt.Main(__instance);
@@ -54,6 +61,7 @@ public static class PatchCreatureAppearance
         Sprite pinned = ActionSimulation.PinnedNativeSprite(owner.id);
         if (pinned != null) return pinned;
         if (body == null) return body;
+        if (ExternalPotions.PotionForms.Render(owner) is { } form) return form;
         if ((owner.asset == Actors.Plant || owner.asset == Actors.GhostFire) &&
             UI.CreationInspection.WorldFrame(owner, body) is { } frame) return frame;
         nativeFrame ??= owner.calculateMainSprite();

@@ -51,6 +51,7 @@ internal static class RailwayTradeService
             var returning = RailwayRouteService.Find(target.Station.id, home.id, vehicle.Country, false, vehicle.Body.TrainLength);
             var stops = outbound.Stops.Concat(returning.Stops.Skip(1)).ToArray();
             if (!TrainTransportSystem.Instance.StartTradeJourney(vehicle, stops)) continue;
+            Autonomy.SettlementStock.Depart(vehicle.Actor, home.city, target.Station.city);
             vehicle.Trade.Trip++;
             vehicle.Trade.Target = target.Station.id; vehicle.Trade.OriginCity = home.city.id;
             vehicle.Trade.Country = vehicle.Country; vehicle.Trade.Active = true;
@@ -109,12 +110,17 @@ internal static class RailwayTradeService
     internal static void OnStop(RailwayVehicle vehicle, Building station, bool trading)
     {
         var trade = vehicle.Trade;
+        if (station?.city == null || !station.isUsable() || station.isUnderConstruction()) return;
+        if (station.id == vehicle.Home) Autonomy.SettlementStock.Arrive(vehicle.Actor, station.city, false);
         if (!trade.Active || trade.Country != vehicle.Country) return;
         if (trading && !trade.Visited && station.id == trade.Target && station.city != null &&
             station.city.id != trade.OriginCity && RailTrackRoutePlanner.HasPermission(vehicle.Actor.kingdom, station.kingdom) &&
             vehicle.Body.CargoCapacity - CargoLoad(vehicle.Actor) >= 5)
         {
+            int before = Gold(vehicle.Actor);
             vehicle.Actor.addToInventory("gold", 5);
+            if (Gold(vehicle.Actor) <= before) return;
+            Autonomy.SettlementStock.Arrive(vehicle.Actor, station.city, true);
             trade.Visited = true;
             trade.Visits[station.id] = Visits(vehicle, station.id) + 1;
         }

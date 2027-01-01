@@ -9,6 +9,17 @@ internal interface IAbilityAimPreview
     void Preview(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, AbilityAimPreview result);
 }
 
+/// <summary>附身时由能力按实际生效条件选取目标，瞄准和松手共用。</summary>
+internal interface IControlledAbilityAim : IAbilityAimPreview
+{
+    /// <summary>只读选取，失败时返回给玩家的原因。</summary>
+    /// <param name="caster">当前附身者。</param>
+    /// <param name="handle">已选能力。</param>
+    /// <param name="cursor">鼠标指向的世界位置。</param>
+    /// <param name="failure">没有合适目标时的提示。</param>
+    ActiveAbilityTarget Aim(ActorExtend caster, ActiveAbilityHandle handle, Vector2 cursor, out string failure);
+}
+
 /// <summary>一次瞄准共用的地块和地面投影线段。叠放阵位只绘制一次。</summary>
 internal sealed class AbilityAimPreview
 {

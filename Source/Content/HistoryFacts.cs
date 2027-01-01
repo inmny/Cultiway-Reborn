@@ -148,6 +148,7 @@ internal static class HistoryFacts
     {
         // 原版已确认死亡。取消死亡或重复清理尸体都不会再交割在册关系。
         bool record = CanWrite(actor);
+        if (!ModClass.I.WorldSaves.Restoring) ExternalPotions.PotionSources.Death(actor);
         Autonomy.PopulationRegister.EndLinks(actor.id, record);
         if (!record) return;
         Autonomy.People.ConfirmDeath(actor, cause);

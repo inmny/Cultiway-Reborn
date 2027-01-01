@@ -64,6 +64,17 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 
     public static void Show() => ScrollWindow.showWindow(WindowId);
 
+    /// <summary>从名册直接进入成员的指定资料页。没有该页时沿用总览。</summary>
+    internal static void ShowChapter(Actor unit, string chapter)
+    {
+        if (unit == null || unit.isRekt()) return;
+        SelectedUnit.clear();
+        SelectedUnit.select(unit);
+        _instance.lastPerson = unit.id;
+        _instance.lastChapter = chapter;
+        Show();
+    }
+
     /// <summary>随身物品复用背包的装备、服药和归属复核。只为本次打开指定起始页。</summary>
     private static Actor inventoryOwner;
     internal static void ShowControlledInventory(Actor unit)

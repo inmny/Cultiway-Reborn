@@ -53,7 +53,7 @@ internal sealed class CultivationVisualProfile
     private readonly RealmVisualDefinition[] stages = new RealmVisualDefinition[5];
 
     /// <summary>保存体系画风，并按从入门到高境界预备常驻画面。</summary>
-    private CultivationVisualProfile(Form form, PixelImage emblem, Color primary, Color highlight)
+    internal CultivationVisualProfile(Form form, PixelImage emblem, Color primary, Color highlight)
     {
         Drawing = form;
         Emblem = emblem;
@@ -63,6 +63,10 @@ internal sealed class CultivationVisualProfile
             stages[i] = new RealmVisualDefinition(i, primary, .21f + .063f * i, .33f + .07f * i,
                 .98f + .20f * i, 4 + 2 * i, .46f + .09f * i, .04f + .02f * i);
     }
+
+    /// <summary>外来身份也沿用原有五档光影，不创建虚构的修炼体系。</summary>
+    /// <param name="tier">从初现到完整的五档。</param>
+    internal RealmVisualDefinition Stage(int tier) => stages[Mathf.Clamp(tier, 0, stages.Length - 1)];
 
     /// <summary>已登记的修炼体系用固定画风，新增体系立即拥有共用画面。</summary>
     internal static CultivationVisualProfile For(BaseCultisysAsset system) =>

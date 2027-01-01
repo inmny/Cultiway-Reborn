@@ -14,14 +14,16 @@ public sealed partial class WagonTransportSystem
     private double nextDistrictCheck;
     private readonly HashSet<long> districtCities = new();
 
-    /// <summary>在道路施工和发车之前确认两座篝火仍属于该城。</summary>
-    private static bool ValidStations(Route route)
-    {
-        var city = route.Home;
-        return city != null && route.Start is { } start && route.End is { } end && start.city == city &&
-            end.city == city && start.isUsable() && end.isUsable() &&
-            !start.isUnderConstruction() && !end.isUnderConstruction();
-    }
+    /// <summary>只使用仍在原城、已完工且有实际位置的车站。</summary>
+    /// <param name="station">准备停靠的建筑。</param>
+    /// <param name="city">该站所属城市。</param>
+    private static bool ValidStation(Building station, City city) => city != null && station?.current_tile != null &&
+        station.city == city && station.isUsable() && !station.isUnderConstruction();
+
+    /// <summary>在官道施工之前确认两座篝火仍然可用。</summary>
+    /// <param name="route">准备施工的线路。</param>
+    private static bool ValidStations(Route route) =>
+        ValidStation(route.Start, route.Home) && ValidStation(route.End, route.Other);
 
     /// <summary>对外线路固定接入最高一级驻地，避免随建筑登记顺序更换站点。</summary>
     internal static Building AdministrativeStop(City city)
@@ -166,6 +168,7 @@ public sealed partial class WagonTransportSystem
     /// <summary>本地货物按到站仓库实际增加量扣除。站点失效或满仓则交回统一仓储。</summary>
     private static void Deliver(Route route, Actor wagon, City city, Building stop)
     {
+        if (route.Returning) Autonomy.SettlementStock.Arrive(wagon, city, false);
         if (!wagon.inventory.hasResources()) return;
         if (route.Local && stop?.city == city && Store(stop) is { } store)
         {
@@ -179,6 +182,7 @@ public sealed partial class WagonTransportSystem
                 city._storage_version++;
             }
         }
-        UnloadCargo(wagon, city);
+        if (UnloadCargo(wagon, city) && route.InTransit && !route.Local && !route.Returning)
+            Autonomy.SettlementStock.Arrive(wagon, city, true);
     }
 }

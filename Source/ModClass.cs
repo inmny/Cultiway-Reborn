@@ -613,6 +613,7 @@ namespace Cultiway
         {
             base.PostInit();
             _ui.PostInit();
+            Content.Names.VanillaHumanNames.Register(GetDeclaration().FolderPath);
             Content.Compatibility.GodTools.CultiwayRankings.Register();
         }
 

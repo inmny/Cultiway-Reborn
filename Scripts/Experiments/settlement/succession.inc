@@ -1,0 +1,28 @@
+var holder=Person(1);var aspirant=Person(2);var child=Person(3);
+AscendTo(holder,0,1);AscendTo(aspirant,0,1);
+const string rivalry=domain+"PotionRivalry";
+Use(rivalry,"BeginDuel",holder,aspirant);
+Check((bool)Use(rivalry,"InDuel",holder.id)&&(bool)Use(world,"HoldsBody",holder),"夺权未保留本人");
+var foeId=aspirant.id;var leader=holder.id;
+Use(rivalry,"Forget",foeId);
+Book("Drop",foeId,spot.tile_id,leader,0L);
+Check((int)Book("Available",leader,city.id,Pathway(0),1)==1,"战利品转交失败");
+Check(Supply(0,1)&&(bool)Use(domain+"PotionRites","Begin",holder),"未开始仪式");
+var p=Profile(holder);
+Check((bool)Book("Attune",leader,3)&&!(bool)Book("Attune",leader,3),"容纳重复");
+Call(p,"AdvanceAuthority",53);Call(p,"AdvanceAuthority",53);
+Check(Number(p,"AuthorityProgress")==50,"同日重复容纳");
+Call(p,"AdvanceAuthority",103);
+Check((bool)Read(p,"BoundAuthority"),"容纳未完成");
+Set(p,"Progress",Number(p,"Goal"));
+Check((bool)Book("Ascend",leader)&&(bool)Read(Book("SocietyOf",leader),"Church"),"登神失败");
+long next=child.id;
+Book("RecordBirth",next,leader,0L,WorldCalendar.Year(map.getCurWorldTime()));
+Validate();
+Check((bool)Book("Rebirth",leader,next,spot.tile_id)&&!(bool)Book("Rebirth",leader,next,spot.tile_id),"重复转生");
+Use(world,"Track",next);
+Check(Profile(holder)==null&&Number(Profile(child),"Rank")==0,"神位重复");
+await Reload("succession");
+Check(Profile(map.units.get(leader))==null&&Number(Profile(map.units.get(next)),"Rank")==0&&
+    (long)Read(Book("SocietyOf",next),"Leader")==next,"教会交接读档失败");
+return new{leader,foeId,next,authority=100};

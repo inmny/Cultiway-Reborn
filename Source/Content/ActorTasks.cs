@@ -11,6 +11,18 @@ namespace Cultiway.Content;
 
 public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 {
+    /// <summary>寻访本城可见的药材与遗物。</summary>
+    public static BehaviourTaskActor PotionSearch { get; private set; }
+    /// <summary>偷盗者短途潜入敌村，得手后返回。</summary>
+    public static BehaviourTaskActor PotionHeist { get; private set; }
+    /// <summary>追踪同途径序列一，到达后重查敌意。</summary>
+    public static BehaviourTaskActor PotionRivalry { get; private set; }
+    /// <summary>成神仪式中的追猎，与原件争夺共用到场复核。</summary>
+    public static BehaviourTaskActor PotionRitualHunt { get; private set; }
+    /// <summary>先走到城仓，再攻击和取回所缺原件。</summary>
+    public static BehaviourTaskActor PotionRaid { get; private set; }
+    /// <summary>换工时就近完成本阶扮演。</summary>
+    public static BehaviourTaskActor PotionActing { get; private set; }
     /// <summary>主动服药、运功和处置余药。</summary>
     public static BehaviourTaskActor Medicine { get; private set; }
     public static BehaviourTaskActor DailyXianCultivate        { get; private set; }
@@ -130,6 +142,34 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
 
         ControlledMoveToTile.addBeh(new BehGoToTileTarget());
         ControlledMoveToTile.setIcon("ui/icons/iconArrowDestination");
+
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(false));
+        PotionSearch.addBeh(new BehGoToTileTarget());
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Visit(true));
+        PotionSearch.addBeh(new BehGoToTileTarget());
+        PotionSearch.addBeh(new ExternalPotions.PotionSearch.Deliver());
+        PotionSearch.setIcon("cultiway/icons/artifact_atoms/crystal");
+        PotionHeist.addBeh(new ExternalPotions.PotionHeist.Step(false));
+        PotionHeist.addBeh(new BehGoToTileTarget());
+        PotionHeist.addBeh(new ExternalPotions.PotionHeist.Step(true));
+        PotionHeist.addBeh(new BehGoToTileTarget());
+        PotionHeist.setIcon("cultiway/icons/skills/haste_blessing");
+        foreach (var pursuit in new[] { PotionRivalry, PotionRitualHunt })
+        {
+            pursuit.addBeh(new ExternalPotions.PotionRivalry.Step(false));
+            pursuit.addBeh(new BehGoToTileTarget());
+            pursuit.addBeh(new ExternalPotions.PotionRivalry.Step(true));
+            pursuit.setIcon("cultiway/icons/artifact_atoms/crystal");
+        }
+        PotionRaid.addBeh(new ExternalPotions.PotionRaid.Step(false));
+        PotionRaid.addBeh(new BehGoToTileTarget());
+        PotionRaid.addBeh(new ExternalPotions.PotionRaid.Step(true));
+        PotionRaid.setIcon("cultiway/icons/artifact_atoms/crystal");
+        PotionActing.addBeh(new ExternalPotions.PotionActing.Step(false));
+        PotionActing.addBeh(new BehGoToTileTarget());
+        PotionActing.addBeh(new BehRandomWait(.5f, 1.2f, true));
+        PotionActing.addBeh(new ExternalPotions.PotionActing.Step(true));
+        PotionActing.setIcon("cultiway/icons/iconElixirCauldron");
 
         Medicine.addBeh(new Crafting.UseMedicine());
         Medicine.setIcon("cultiway/icons/iconElixirCauldron");

@@ -10,6 +10,7 @@ using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
+using Cultiway.Content.ExternalPotions;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -108,12 +109,15 @@ internal static class PatchAboutFly
     {
         if (actor?.current_tile == null || goal?.Type == null || actor.asset.is_boat ||
             actor.has_attack_target || actor.hasTask() && actor.ai.task.in_combat ||
-            actor.under_forces || check_is_flying(actor) ||
-            (actor.current_position - (Vector2)goal.posV3).sqrMagnitude < ContentSetting.MinFlyDist * ContentSetting.MinFlyDist ||
+            actor.under_forces ||
             goal.Type.block || goal.Type.lava || goal.isOnFire() && !actor.isImmuneToFire())
             return MovementMethod.Walk;
 
         if (actor.GetExtend().HasComponent<Riding>()) return MovementMethod.Walk;
+        if (PotionFlight.Eligible(actor) && (!PotionFlight.CanLand(actor, goal) ||
+            actor.current_tile.isSameIsland(goal) && !check_is_flying(actor) &&
+            (actor.current_position - (Vector2)goal.posV3).sqrMagnitude < ContentSetting.MinFlyDist * ContentSetting.MinFlyDist))
+            return MovementMethod.Walk;
         if (actor.GetExtend().TryGetComponent(out Xian xian) && xian.CurrLevel >= XianSetting.TransportLevel)
             return MovementMethod.Transport;
         return CanStartCultiwayFlight(actor) ? MovementMethod.Flight : MovementMethod.Walk;
@@ -124,7 +128,7 @@ internal static class PatchAboutFly
         if (actor?.data == null || !actor.isAlive() || ModClass.I.SubWorldManager?.IsAway(actor) == true) return false;
         if (RidingSystem.HoldsHeight(actor) || actor.TryGetExtend(out var person) &&
             (person.HasComponent<Riding>() || person.HasComponent<ArtifactVehiclePassenger>())) return false;
-        if (ArtifactVehicleService.TryResolve(actor, out _)) return true;
+        if (PotionFlight.Eligible(actor) || ArtifactVehicleService.TryResolve(actor, out _)) return true;
         var ae = actor.GetExtend();
         if (!ae.TryGetComponent(out Xian xian)) return false;
         if (xian.CurrLevel < XianSetting.WeaponFlyLevel) return false;

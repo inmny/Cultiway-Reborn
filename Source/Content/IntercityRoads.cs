@@ -9,7 +9,7 @@ using Newtonsoft.Json;
 
 namespace Cultiway.Content;
 
-/// <summary>官道和马车共用选线。先走现成道路，需要施工时优先补最少的缺口。</summary>
+/// <summary>官道和马车共用选线。先走现成道路，新铺路段按沿途地形和旧路共同选线。</summary>
 internal static class IntercityRoads
 {
     /// <summary>两村之间实际建成的官道中心线，随发起城市保存。</summary>
@@ -88,7 +88,7 @@ internal static class IntercityRoads
         return marked.Contains(tile.tile_id);
     }
 
-    /// <summary>先查连通的旧路，再按官道海拔和缓弯规则选新线，只在能省下新铺路面时改走旧路。</summary>
+    /// <summary>优先使用已连通的道路。缺口和新线一并考虑沿途地形，避免只按新铺格数拉直。</summary>
     /// <param name="start">实际起点。</param>
     /// <param name="end">实际终点。</param>
     /// <param name="result">从起点到终点逐格相邻的路线。</param>
@@ -112,18 +112,25 @@ internal static class IntercityRoads
         }
 
         foreach (var step in ElevationRoutePlanner.Plan(start, end, result, allowed, 3, splitAcrossFrames: true,
-                     canStep: RoadBridge.CanStep, smoothSegments: true)) yield return step;
-        if (!anyRoad) yield break;
-        int missing = result.Count(t => t != start && t != end && !ExistingLane(t));
-        if (missing == 0 && result.Count > 0) yield break;
-        foreach (var step in FindReuse(start, end, reuse, allowed, result.Count == 0 ? int.MaxValue : missing)) yield return step;
-        if (reuse.Count != 0 && (result.Count == 0 || reuse.Any(RoadConstruction.IsRoad) &&
-            (reuse.Count(t => t != start && t != end && !ExistingLane(t)) < missing ||
-             reuse.Count(t => marked.Contains(t.tile_id)) > result.Count(t => marked.Contains(t.tile_id)))))
+                     canStep: RoadBridge.CanStep, roadCost: RoadCost)) yield return step;
+        // 仅在地形选线未接通时，保留原有的逐格补路方案。
+        if (result.Count == 0 && anyRoad)
+            foreach (var step in FindReuse(start, end, result, allowed, int.MaxValue)) yield return step;
+    }
+
+    /// <summary>以一格现成官道为基准。允许适当绕行，路窄时仍可穿林、过田或架桥。</summary>
+    /// <param name="tile">已通过施工和通行权检查的地块。</param>
+    private static double RoadCost(WorldTile tile)
+    {
+        if (ExistingLane(tile))
         {
-            result.Clear();
-            result.AddRange(reuse);
+            if (marked.Contains(tile.tile_id)) return 1;
+            return CitySurfaceSystem.IsCenter(tile) ? 1.05 : 1.25;
         }
+        if (tile.main_type.liquid) return 4;
+        if (tile.Type.farm_field) return 6;
+        if (tile.building != null) return tile.building.asset.flora ? 2.1 : 12;
+        return 1.6;
     }
 
     /// <summary>道口无需补路。能否实际通行仍由各自的选线条件决定。</summary>

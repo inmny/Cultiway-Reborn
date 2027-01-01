@@ -1,0 +1,430 @@
+{
+  "format": 1,
+  "id": "cultiway:vanilla-human",
+  "label": "原版人类音译名",
+  "supplemental": true,
+  "requires": {
+    "chinesename:classic": 1
+  },
+  "rules": {
+    "worldbox:person": [
+      {
+        "id": "cultiway-vanilla-human-male",
+        "priority": 91,
+        "writing": "Chinese",
+        "when": {
+          "species": "human",
+          "sex": "male"
+        },
+        "parts": [
+          {
+            "id": "given",
+            "pool": "cultiway:human-male"
+          },
+          {
+            "id": "surname",
+            "pool": "chinesename:western-surname"
+          }
+        ],
+        "chineseSeparator": "·",
+        "originalSeparator": " ",
+        "inheritance": "Father"
+      },
+      {
+        "id": "cultiway-vanilla-human-female",
+        "priority": 91,
+        "writing": "Chinese",
+        "when": {
+          "species": "human",
+          "sex": "female"
+        },
+        "parts": [
+          {
+            "id": "given",
+            "pool": "cultiway:human-female"
+          },
+          {
+            "id": "surname",
+            "pool": "chinesename:western-surname"
+          }
+        ],
+        "chineseSeparator": "·",
+        "originalSeparator": " ",
+        "inheritance": "Father"
+      },
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "given",
+            "pool": "chinesename:western-given"
+          },
+          {
+            "id": "surname",
+            "pool": "chinesename:western-surname"
+          }
+        ],
+        "chineseSeparator": "·",
+        "originalSeparator": " ",
+        "inheritance": "Father"
+      }
+    ],
+    "worldbox:family": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "founder-surname",
+            "input": "founder-surname",
+            "fallbackPool": "chinesename:western-surname"
+          },
+          {
+            "id": "suffix",
+            "literal": "家族"
+          }
+        ]
+      }
+    ],
+    "worldbox:clan": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "name",
+            "pool": "chinesename:western-surname"
+          },
+          {
+            "id": "suffix",
+            "literal": "氏族"
+          }
+        ]
+      }
+    ],
+    "worldbox:city": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "name",
+            "pool": "cultiway:human-city"
+          }
+        ]
+      }
+    ],
+    "worldbox:kingdom": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "name",
+            "pool": "cultiway:human-realm"
+          },
+          {
+            "id": "suffix",
+            "literal": "王国"
+          }
+        ]
+      }
+    ],
+    "worldbox:culture": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "name",
+            "pool": "cultiway:human-realm"
+          },
+          {
+            "id": "suffix",
+            "literal": "文化"
+          }
+        ]
+      }
+    ],
+    "worldbox:language": [
+      {
+        "id": "cultiway-vanilla-human",
+        "priority": 90,
+        "writing": "Chinese",
+        "when": {
+          "species": "human"
+        },
+        "parts": [
+          {
+            "id": "name",
+            "pool": "cultiway:human-realm"
+          },
+          {
+            "id": "suffix",
+            "literal": "语"
+          }
+        ]
+      }
+    ]
+  },
+  "words": [
+    {"id": "cultiway:human-city-1", "text": "布莱克沃特"},
+    {"id": "cultiway:human-city-2", "text": "格雷福德"},
+    {"id": "cultiway:human-city-3", "text": "罗斯黑文"},
+    {"id": "cultiway:human-city-4", "text": "斯通布里奇"},
+    {"id": "cultiway:human-city-5", "text": "韦斯特波特"},
+    {"id": "cultiway:human-city-6", "text": "阿什菲尔德"},
+    {"id": "cultiway:human-city-7", "text": "维尔登"},
+    {"id": "cultiway:human-city-8", "text": "洛斯塔"},
+    {"id": "cultiway:human-city-9", "text": "里昂"},
+    {"id": "cultiway:human-city-10", "text": "贝尔蒙特"},
+    {"id": "cultiway:human-city-11", "text": "埃文斯顿"},
+    {"id": "cultiway:human-city-12", "text": "安维尔"},
+    {"id": "cultiway:human-city-13", "text": "维斯顿"},
+    {"id": "cultiway:human-city-14", "text": "布莱顿"},
+    {"id": "cultiway:human-city-15", "text": "夏洛特"},
+    {"id": "cultiway:human-city-16", "text": "哈特福德"},
+    {"id": "cultiway:human-city-17", "text": "温彻斯特"},
+    {"id": "cultiway:human-city-18", "text": "兰开斯特"},
+    {"id": "cultiway:human-city-19", "text": "纽卡斯尔"},
+    {"id": "cultiway:human-city-20", "text": "约克"},
+    {"id": "cultiway:human-city-21", "text": "卡莱尔"},
+    {"id": "cultiway:human-city-22", "text": "坎特伯雷"},
+    {"id": "cultiway:human-city-23", "text": "斯特拉顿"},
+    {"id": "cultiway:human-city-24", "text": "朴茨茅斯"},
+    {"id": "cultiway:human-city-25", "text": "诺维奇"},
+    {"id": "cultiway:human-city-26", "text": "布里斯托尔"},
+    {"id": "cultiway:human-city-27", "text": "多佛"},
+    {"id": "cultiway:human-city-28", "text": "雷丁"},
+    {"id": "cultiway:human-city-29", "text": "奥尔良"},
+    {"id": "cultiway:human-city-30", "text": "鲁昂"},
+    {"id": "cultiway:human-city-31", "text": "波尔多"},
+    {"id": "cultiway:human-city-32", "text": "图卢兹"},
+    {"id": "cultiway:human-city-33", "text": "蒙彼利埃"},
+    {"id": "cultiway:human-city-34", "text": "加莱"},
+    {"id": "cultiway:human-city-35", "text": "雷恩"},
+    {"id": "cultiway:human-city-36", "text": "亚眠"},
+    {"id": "cultiway:human-city-37", "text": "昂热"},
+    {"id": "cultiway:human-city-38", "text": "南特"},
+    {"id": "cultiway:human-city-39", "text": "阿维尼翁"},
+    {"id": "cultiway:human-city-40", "text": "马赛"},
+    {"id": "cultiway:human-city-41", "text": "里尔"},
+    {"id": "cultiway:human-city-42", "text": "都灵"},
+    {"id": "cultiway:human-city-43", "text": "维罗纳"},
+    {"id": "cultiway:human-city-44", "text": "拉文纳"},
+    {"id": "cultiway:human-city-45", "text": "帕尔马"},
+    {"id": "cultiway:human-city-46", "text": "米兰"},
+    {"id": "cultiway:human-city-47", "text": "博洛尼亚"},
+    {"id": "cultiway:human-city-48", "text": "热那亚"},
+    {"id": "cultiway:human-city-49", "text": "佩鲁贾"},
+    {"id": "cultiway:human-city-50", "text": "比萨"},
+    {"id": "cultiway:human-city-51", "text": "巴里"},
+    {"id": "cultiway:human-city-52", "text": "布雷西亚"},
+    {"id": "cultiway:human-city-53", "text": "维也纳"},
+    {"id": "cultiway:human-city-54", "text": "科隆"},
+    {"id": "cultiway:human-city-55", "text": "汉堡"},
+    {"id": "cultiway:human-city-56", "text": "吕贝克"},
+    {"id": "cultiway:human-city-57", "text": "纽伦堡"},
+    {"id": "cultiway:human-city-58", "text": "不来梅"},
+    {"id": "cultiway:human-city-59", "text": "德累斯顿"},
+    {"id": "cultiway:human-city-60", "text": "奥格斯堡"},
+    {"id": "cultiway:human-city-61", "text": "萨尔茨堡"},
+    {"id": "cultiway:human-city-62", "text": "斯图加特"},
+    {"id": "cultiway:human-city-63", "text": "波恩"},
+    {"id": "cultiway:human-city-64", "text": "柏林"},
+    {"id": "cultiway:human-realm-1", "text": "奥尔德兰"},
+    {"id": "cultiway:human-realm-2", "text": "瓦尔梅尔"},
+    {"id": "cultiway:human-realm-3", "text": "阿尔登"},
+    {"id": "cultiway:human-realm-4", "text": "雷德穆尔"},
+    {"id": "cultiway:human-realm-5", "text": "维斯塔利亚"},
+    {"id": "cultiway:human-realm-6", "text": "洛兰迪亚"},
+    {"id": "cultiway:human-realm-7", "text": "诺维亚"},
+    {"id": "cultiway:human-realm-8", "text": "卡斯蒂利亚"},
+    {"id": "cultiway:human-realm-9", "text": "阿斯图里亚"},
+    {"id": "cultiway:human-realm-10", "text": "莱昂"},
+    {"id": "cultiway:human-realm-11", "text": "纳瓦拉"},
+    {"id": "cultiway:human-realm-12", "text": "阿拉贡"},
+    {"id": "cultiway:human-realm-13", "text": "卢西塔尼亚"},
+    {"id": "cultiway:human-realm-14", "text": "弗兰德斯"},
+    {"id": "cultiway:human-realm-15", "text": "阿基坦"},
+    {"id": "cultiway:human-realm-16", "text": "诺曼底"},
+    {"id": "cultiway:human-realm-17", "text": "勃艮第"},
+    {"id": "cultiway:human-realm-18", "text": "普罗旺斯"},
+    {"id": "cultiway:human-realm-19", "text": "伦巴第"},
+    {"id": "cultiway:human-realm-20", "text": "西西里"},
+    {"id": "cultiway:human-realm-21", "text": "萨伏依"},
+    {"id": "cultiway:human-realm-22", "text": "巴伐利亚"},
+    {"id": "cultiway:human-realm-23", "text": "萨克森"},
+    {"id": "cultiway:human-realm-24", "text": "法兰克"},
+    {"id": "cultiway:human-realm-25", "text": "奥斯特里亚"},
+    {"id": "cultiway:human-realm-26", "text": "阿尔比恩"},
+    {"id": "cultiway:human-realm-27", "text": "卡尔多尼亚"},
+    {"id": "cultiway:human-realm-28", "text": "埃尔多利亚"},
+    {"id": "cultiway:human-realm-29", "text": "罗德西亚"},
+    {"id": "cultiway:human-realm-30", "text": "埃斯塔尔"},
+    {"id": "cultiway:human-realm-31", "text": "维兰德"},
+    {"id": "cultiway:human-realm-32", "text": "艾尔文"}
+  ],
+  "pools": {
+    "cultiway:human-female": {
+      "chinesename:western-given.4d-61-72-79": 1,
+      "chinesename:western-given.41-6c-69-63-65": 1,
+      "chinesename:western-given.43-6c-61-72-61": 1,
+      "chinesename:western-given.45-6c-65-61-6e-6f-72": 1,
+      "chinesename:western-given.45-6d-69-6c-79": 1,
+      "chinesename:western-given.4a-61-6e-65": 1,
+      "chinesename:western-given.4c-75-63-79": 1,
+      "chinesename:western-given.4d-61-72-69-65": 1,
+      "chinesename:western-given.43-61-6d-69-6c-6c-65": 1,
+      "chinesename:western-given.43-6c-61-69-72-65": 1,
+      "chinesename:western-given.c9-6c-69-73-65": 1,
+      "chinesename:western-given.4c-6f-75-69-73-65": 1,
+      "chinesename:western-given.4d-61-64-65-6c-65-69-6e-65": 1,
+      "chinesename:western-given.53-6f-70-68-69-65": 1,
+      "chinesename:western-given.41-69-6e-73-6c-65-79": 1
+    },
+    "cultiway:human-male": {
+      "chinesename:western-given.4a-6f-68-6e": 1,
+      "chinesename:western-given.41-72-74-68-75-72": 1,
+      "chinesename:western-given.45-64-77-61-72-64": 1,
+      "chinesename:western-given.47-65-6f-72-67-65": 1,
+      "chinesename:western-given.48-65-6e-72-79": 1,
+      "chinesename:western-given.4f-6c-69-76-65-72": 1,
+      "chinesename:western-given.52-6f-62-69-6e": 1,
+      "chinesename:western-given.57-69-6c-6c-69-61-6d": 1,
+      "chinesename:western-given.4a-65-61-6e": 1,
+      "chinesename:western-given.50-69-65-72-72-65": 1,
+      "chinesename:western-given.c9-6d-69-6c-65": 1,
+      "chinesename:western-given.48-65-6e-72-69": 1,
+      "chinesename:western-given.4a-61-63-71-75-65-73": 1,
+      "chinesename:western-given.4a-75-6c-69-65-6e": 1,
+      "chinesename:western-given.4c-75-63": 1,
+      "chinesename:western-given.52-65-6e-e9": 1
+    },
+    "cultiway:human-city": {
+      "cultiway:human-city-1": 1,
+      "cultiway:human-city-2": 1,
+      "cultiway:human-city-3": 1,
+      "cultiway:human-city-4": 1,
+      "cultiway:human-city-5": 1,
+      "cultiway:human-city-6": 1,
+      "cultiway:human-city-7": 1,
+      "cultiway:human-city-8": 1,
+      "cultiway:human-city-9": 1,
+      "cultiway:human-city-10": 1,
+      "cultiway:human-city-11": 1,
+      "cultiway:human-city-12": 1,
+      "cultiway:human-city-13": 1,
+      "cultiway:human-city-14": 1,
+      "cultiway:human-city-15": 1,
+      "cultiway:human-city-16": 1,
+      "cultiway:human-city-17": 1,
+      "cultiway:human-city-18": 1,
+      "cultiway:human-city-19": 1,
+      "cultiway:human-city-20": 1,
+      "cultiway:human-city-21": 1,
+      "cultiway:human-city-22": 1,
+      "cultiway:human-city-23": 1,
+      "cultiway:human-city-24": 1,
+      "cultiway:human-city-25": 1,
+      "cultiway:human-city-26": 1,
+      "cultiway:human-city-27": 1,
+      "cultiway:human-city-28": 1,
+      "cultiway:human-city-29": 1,
+      "cultiway:human-city-30": 1,
+      "cultiway:human-city-31": 1,
+      "cultiway:human-city-32": 1,
+      "cultiway:human-city-33": 1,
+      "cultiway:human-city-34": 1,
+      "cultiway:human-city-35": 1,
+      "cultiway:human-city-36": 1,
+      "cultiway:human-city-37": 1,
+      "cultiway:human-city-38": 1,
+      "cultiway:human-city-39": 1,
+      "cultiway:human-city-40": 1,
+      "cultiway:human-city-41": 1,
+      "cultiway:human-city-42": 1,
+      "cultiway:human-city-43": 1,
+      "cultiway:human-city-44": 1,
+      "cultiway:human-city-45": 1,
+      "cultiway:human-city-46": 1,
+      "cultiway:human-city-47": 1,
+      "cultiway:human-city-48": 1,
+      "cultiway:human-city-49": 1,
+      "cultiway:human-city-50": 1,
+      "cultiway:human-city-51": 1,
+      "cultiway:human-city-52": 1,
+      "cultiway:human-city-53": 1,
+      "cultiway:human-city-54": 1,
+      "cultiway:human-city-55": 1,
+      "cultiway:human-city-56": 1,
+      "cultiway:human-city-57": 1,
+      "cultiway:human-city-58": 1,
+      "cultiway:human-city-59": 1,
+      "cultiway:human-city-60": 1,
+      "cultiway:human-city-61": 1,
+      "cultiway:human-city-62": 1,
+      "cultiway:human-city-63": 1,
+      "cultiway:human-city-64": 1
+    },
+    "cultiway:human-realm": {
+      "cultiway:human-realm-1": 1,
+      "cultiway:human-realm-2": 1,
+      "cultiway:human-realm-3": 1,
+      "cultiway:human-realm-4": 1,
+      "cultiway:human-realm-5": 1,
+      "cultiway:human-realm-6": 1,
+      "cultiway:human-realm-7": 1,
+      "cultiway:human-realm-8": 1,
+      "cultiway:human-realm-9": 1,
+      "cultiway:human-realm-10": 1,
+      "cultiway:human-realm-11": 1,
+      "cultiway:human-realm-12": 1,
+      "cultiway:human-realm-13": 1,
+      "cultiway:human-realm-14": 1,
+      "cultiway:human-realm-15": 1,
+      "cultiway:human-realm-16": 1,
+      "cultiway:human-realm-17": 1,
+      "cultiway:human-realm-18": 1,
+      "cultiway:human-realm-19": 1,
+      "cultiway:human-realm-20": 1,
+      "cultiway:human-realm-21": 1,
+      "cultiway:human-realm-22": 1,
+      "cultiway:human-realm-23": 1,
+      "cultiway:human-realm-24": 1,
+      "cultiway:human-realm-25": 1,
+      "cultiway:human-realm-26": 1,
+      "cultiway:human-realm-27": 1,
+      "cultiway:human-realm-28": 1,
+      "cultiway:human-realm-29": 1,
+      "cultiway:human-realm-30": 1,
+      "cultiway:human-realm-31": 1,
+      "cultiway:human-realm-32": 1
+    }
+  }
+}

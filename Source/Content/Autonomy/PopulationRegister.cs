@@ -140,6 +140,7 @@ internal static partial class PopulationRegister
     /// <summary>原版已决定生育后才申请名额。仅同城同亚种、仍有住房时可用。</summary>
     internal static bool TryBirth(Actor parent, Actor partner, bool immediate = false)
     {
+        if (ExternalPotions.PotionAffinity.FullBirth(parent) || ExternalPotions.PotionAffinity.FullBirth(partner)) return false;
         var city = parent?.city;
         if (!WorldLawLibrary.world_law_civ_babies.isEnabled() || city == null || !city.isAlive() || city.isInDanger() ||
             !Ordinary(parent) || !Ordinary(partner) || partner.city != city ||
@@ -186,6 +187,9 @@ internal static partial class PopulationRegister
         }
         row.Grow(1);
         long born = row.IdAt(row.People - 1);
+        // 登神后后代仍可直接入册，不需要为传递血脉生成在场单位。
+        if (Cultiway.Const.GeneralSettings.EnableSkillSystems && !ModClass.I.WorldSaves.Restoring)
+            ExternalPotions.PotionWorld.Book.RecordBirth(born, parent.id, partner.id, year);
         if (OpportunityWorld.Current.Newborn(city.getTile(), born, species, month, row.Adult))
         {
             var individualRow = row.People == 1 ? row : row.TakePerson(born);
@@ -391,7 +395,8 @@ internal static partial class PopulationRegister
         long month = WorldCalendar.MonthIndex(now);
         if (month == reliefMonth) return;
         reliefMonth = month;
-        foreach (var group in groups)
+        // 安置过程中登记回写可能清除空组或追加新流民。本月只处理开始时已有的组。
+        foreach (var group in groups.ToArray())
         {
             for (int n = 0; n < 3 && group.Month < month; n++)
             {
@@ -472,7 +477,7 @@ internal static partial class PopulationRegister
     {
         return actor.isFavorite() || actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() ||
             actor.hasFamily() && actor.family.units.Count <= 1 || actor.hasClan() && (actor.clan.units.Count <= 1 || actor.clan.getChief() == actor) ||
-            actor.GetExtend().HasCultisys<Yao>();
+            ExternalPotions.PotionWorld.HoldsBody(actor) || actor.GetExtend().HasCultisys<Yao>();
     }
 
     /// <summary>临时补员可以归组，独立居民只在没有外部关系和工作时保存原身份。</summary>
@@ -497,6 +502,7 @@ internal static partial class PopulationRegister
     private static bool ReturnReserved(Actor actor, City city, Census census, Cohort row, long month)
     {
         if (!actor.isAlive() || actor.city != city || !city.isAlive() || actor.hasPlot() ||
+            ExternalPotions.PotionWorld.HoldsBody(actor) ||
             Local(city) != census || census.Find(actor.id) != null || !WorldObjectSaveService.Holder(actor.id).IsNull ||
             !TimersOnly(actor) || !actor.inventory.isEmpty() || actor.isFighting() || actor.under_forces) return false;
         // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。

@@ -87,7 +87,7 @@ internal static partial class PopulationRegister
     /// <summary>一个家庭被拆开结算后，只有相邻、资料等价且无独立托管状态的成员才能重新共用进度。</summary>
     private static bool Compatible(Cohort a, Cohort b)
     {
-        if (a.Units[a.Units.Count - 1].End > b.Units[0].First ||
+        if (a.BirthAffinity != 0 || b.BirthAffinity != 0 || a.Units[a.Units.Count - 1].End > b.Units[0].First ||
             a.Invalid || b.Invalid || a.MedicineFormula != null || b.MedicineFormula != null ||
             a.OtherFormulas != null || b.OtherFormulas != null || a.Progress != null || b.Progress != null ||
             a.Discipline != null || b.Discipline != null ||

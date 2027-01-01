@@ -1,12 +1,37 @@
 using ai.behaviours;
 using Cultiway.Content.FamilyFarming;
 using HarmonyLib;
+using Cultiway.Const;
 
 namespace Cultiway.Content.Patch;
 
 /// <summary>原版的直接农活调用也只使用家庭田块，避免自动文明等入口重新生成风车周围的零散田地。</summary>
 internal static class PatchFamilyFarmActions
 {
+    // 原版 Beehive.addHoney 在第十次归巢写入建筑的成熟标记。
+    private const int FullHive = 10;
+
+    /// <summary>原版回收蜂巢组件时不清空计数。新建和读档都从本建筑恢复，不能沿用上个世界的蜂蜜。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Building), nameof(Building.setBuilding))]
+    private static void RestoreProduction(Building __instance)
+    {
+        if (__instance.component_beehive is not { } hive) return;
+        __instance.data.get(BuildingDataKeys.HiveProgress_int, out int visits, 0);
+        hive.honey = __instance.hasResourcesToCollect() ? FullHive :
+            visits is > 0 and < FullHive ? visits : 0;
+    }
+
+    /// <summary>只补存原版没有保存的酿造进度。成熟或已经采收的蜂巢不另存一份资源。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Building), nameof(Building.prepareForSave))]
+    private static void SaveProduction(Building __instance)
+    {
+        if (__instance.component_beehive is not { } hive) return;
+        if (!__instance.hasResourcesToCollect() && hive.honey is > 0 and < FullHive)
+            __instance.data.set(BuildingDataKeys.HiveProgress_int, hive.honey);
+        else
+            __instance.data.removeInt(BuildingDataKeys.HiveProgress_int);
+    }
+
     /// <summary>绑定本家庭的单个目标，不临时改写全村列表。</summary>
     /// <param name="actor">寻找农活的人物。</param>
     /// <param name="action">需要寻找的动作。</param>
@@ -63,6 +88,7 @@ internal static class PatchFamilyFarmActions
             FamilyFarmService.Plant(FamilyFarmService.State(pActor.city), tile, Date.getCurrentMonth(), 1);
         if (planted)
         {
+            ExternalPotions.PotionWorld.Farm(pActor);
             pActor.addLoot(SimGlobals.m.coins_for_planting);
             MusicBox.playSound("event:/SFX/CIVILIZATIONS/PlantCrops", tile, pGameViewOnly: true);
         }

@@ -15,8 +15,11 @@ internal sealed class VillageEducationContent : ICanInit
     /// <summary>注册一次阅读任务，生产和已有职责优先于选课。</summary>
     public void Init()
     {
+        // 课程注册晚于原版手持工具初始化，必须同时设置工具和渲染所用的缓存。
+        var book = AssetManager.unit_hand_tools.get("book");
         var task = AssetManager.tasks_actor.add(new BehaviourTaskActor {
-            id = VillageEducationService.TaskId, locale_key = "cultiway_school_study", force_hand_tool = "book" });
+            id = VillageEducationService.TaskId, locale_key = "cultiway_school_study",
+            force_hand_tool = book?.id ?? string.Empty, cached_hand_tool_asset = book });
         task.setIcon("ui/Icons/iconBooks");
         task.addBeh(new BehPrepareChildEducation());
         task.addBeh(new BehGetTargetBuildingMainTile());

@@ -1,5 +1,6 @@
 using Cultiway.Content.Components;
 using Cultiway.Core;
+using Cultiway.Core.Progression;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -14,7 +15,13 @@ public static class YaoInheritanceService
     /// <summary>出生后结算一次固定遗传结果；由 PatchBabyMaker 的后置处理调用。</summary>
     public static void ResolveBirth(Actor child, Actor parent1, Actor parent2)
     {
-        if (child == null || parent1 == null || parent2 == null || child.GetExtend().HasComponent<YaoGenome>()) return;
+        if (child == null || parent1 == null || parent2 == null) return;
+        var owner = child.GetExtend();
+        // 主世界和洞天都先造出身体，再传入双亲。首次登记可替换初代种子，不能重建已成的真身。
+        bool innate = owner.HasCultisys<Yao>() && owner.HasComponent<YaoBody>() &&
+            child.asset.GetExtend<ActorAssetExtend>().birth_cultisys_id == Cultisyses.Yao.id;
+        if (owner.TryGetComponent(out YaoGenome prior) &&
+            (!innate || prior.ParentId1 != 0 || prior.ParentId2 != 0)) return;
         if (!parent1.GetExtend().E.TryGetComponent(out YaoGenome genome1)) return;
         if (!parent2.GetExtend().E.TryGetComponent(out YaoGenome genome2)) return;
 
@@ -33,26 +40,26 @@ public static class YaoInheritanceService
         childGenome.ParentId1=parent1.id;
         childGenome.ParentId2=parent2.id;
         // 返祖会改写已经登记的家谱，先落一份，避免命中返祖时写入不存在的组件。
-        child.GetExtend().E.AddComponent(childGenome);
-        bool latentIsAwakened = Fortune.Chance(child.GetExtend(), FortuneUse.Blood,
-            ResolveAwakenedOffspringChance(parent1, parent2, childGenome));
+        owner.E.AddComponent(childGenome);
+        bool latentIsAwakened = innate || ProgressionService.CanPractice(owner) && !Cultisyses.HasAnyCultisys(owner) &&
+            Fortune.Chance(owner, FortuneUse.Blood, ResolveAwakenedOffspringChance(parent1, parent2, childGenome));
 
         if (latentIsAwakened)
         {
             // 启灵后代：从启灵 0 级开始，绝不继承父母境界。
-            child.GetExtend().NewCultisys(Cultisyses.Yao);
-            ref Yao yao = ref child.GetExtend().GetCultisys<Yao>();
-            if (!YaoContent.YaoSpeciesTemplates.TryCreateTrueForm(child.asset.id, child.GetExtend()))
+            if (!innate)
             {
-                // 物种缺少模板时退化为潜伏凡兽，只保留基因。
-                child.GetExtend().E.RemoveComponent<Yao>();
-
-                return;
+                if (!YaoContent.YaoSpeciesTemplates.TryCreateTrueForm(child.asset.id, owner))
+                {
+                    if (owner.HasComponent<YaoBody>()) owner.E.RemoveComponent<YaoBody>();
+                    return;
+                }
+                owner.NewCultisys(Cultisyses.Yao);
             }
-
-            YaoBloodlineService.ExpressAtBirth(child.GetExtend(), ref yao, ref childGenome);
-            YaoAtavismResolver.Resolve(child.GetExtend(), YaoAtavismNode.Birth, ref childGenome);
-            child.GetExtend().E.GetComponent<YaoGenome>()=childGenome;
+            ref Yao yao = ref owner.GetCultisys<Yao>();
+            YaoBloodlineService.ExpressAtBirth(owner, ref yao, ref childGenome);
+            YaoAtavismResolver.Resolve(owner, YaoAtavismNode.Birth, ref childGenome);
+            owner.E.GetComponent<YaoGenome>() = childGenome;
         }
 
         YaoWorldLog.BirthResolved(child.GetExtend(), childGenome.PrimaryBloodlineId, latentIsAwakened);

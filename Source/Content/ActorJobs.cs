@@ -42,6 +42,18 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob MagicSpellResearcher { get; private set; }
     /// <summary>补齐同城生产所需材料。</summary>
     public static ActorJob DeliverMaterials { get; private set; }
+    /// <summary>换工时短暂外出寻材，不替换职业。</summary>
+    public static ActorJob PotionSearch { get; private set; }
+    /// <summary>偷盗者短途潜入敌村，得手后返回。</summary>
+    public static ActorJob PotionHeist { get; private set; }
+    /// <summary>同途径序列一追踪竞争者。</summary>
+    public static ActorJob PotionRivalry { get; private set; }
+    /// <summary>仪式期间追踪符合成神条件的目标。</summary>
+    public static ActorJob PotionRitualHunt { get; private set; }
+    /// <summary>前往外国城仓争夺高阶原件。</summary>
+    public static ActorJob PotionRaid { get; private set; }
+    /// <summary>换工时就近完成本阶扮演。</summary>
+    public static ActorJob PotionActing { get; private set; }
     public static ActorJob HerbCollector { get; private set; }
     public static ActorJob ElixirCrafter { get; private set; }
     public static ActorJob ElixirFinder { get; private set; }
@@ -163,6 +175,19 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 
         DeliverMaterials.addTask(ActorTasks.DeliverMaterials.id);
         DeliverMaterials.addTask(ActorTasks.EndJob.id);
+        PotionSearch.addTask(ActorTasks.PotionSearch.id);
+        PotionSearch.addTask(ActorTasks.EndJob.id);
+        PotionHeist.addTask(ActorTasks.PotionHeist.id);
+        PotionHeist.addTask(ActorTasks.EndJob.id);
+        PotionRivalry.addTask(ActorTasks.PotionRivalry.id);
+        PotionRivalry.addTask(ActorTasks.EndJob.id);
+        PotionRitualHunt.addTask(ActorTasks.PotionRitualHunt.id);
+        PotionRitualHunt.addTask(ActorTasks.EndJob.id);
+        PotionRaid.addTask(ActorTasks.PotionRaid.id);
+        PotionRaid.addTask(ActorTasks.EndJob.id);
+        PotionActing.addTask(ActorTasks.PotionActing.id);
+        PotionActing.addTask(ActorTasks.EndJob.id);
+
         HerbCollector.addTask(ActorTasks.RandomMove.id);
         HerbCollector.addTask(ActorTasks.LookForHerbs.id);
         HerbCollector.addTask(ActorTasks.EndJob.id);

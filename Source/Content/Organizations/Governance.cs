@@ -51,6 +51,7 @@ internal sealed partial class Registry
     internal bool Contains(Association g,Actor actor)
     {
         if (g?.Living!=true || actor?.data==null || !actor.isAlive()) return false;
+        if (g.Entrusted) return Office(g, actor.id) != Right.None;
         if (g.Sect>=0) return actor.GetExtend().sect?.getID()==g.Sect;
         if(g.Legacy!=null)
             return actor.kingdom?.id==g.Patron && Society.For(g.Legacy) is { } source &&
@@ -64,8 +65,7 @@ internal sealed partial class Registry
         var record=new Affiliate { Person=actor.id,Site=b.Id,Joined=WorldCalendar.MonthIndex(World.world.getCurWorldTime()),
             Sponsor=sponsor,Grade="成员",Interest=g.Rule.Goals };
         g.Members.Add(actor.id,record);
-        g.Track(actor.id);
-        Add(byPerson,actor.id,g.Id);
+        IndexMember(g, actor.id);
         if(g.Members.Count>=2) g.State=Standing.Active;
         g.Revision++;
         return record;
@@ -74,6 +74,9 @@ internal sealed partial class Registry
     /// <summary>本人到场后才确认身份、引荐资格与实付学费。原生宗门只由原招募入口办理。</summary>
     internal bool Join(Association g,Lodge b,Actor actor,Actor sponsor)
     {
+        if (g?.Entrusted == true)
+            return Bound(g) && g.Home == b && Present(actor, b) && Eligible(g.Rule, actor) &&
+                sponsor?.id == g.Chief && Present(sponsor, b) && g.Register.Admit(actor);
         if(!Owned(g,b) || !Accessible(g,b) || !Present(actor,b) || !Eligible(g.Rule,actor) || Contains(g,actor) ||
             !Compatible(actor,g.Rule)|| g.Rule.State && actor.kingdom?.id!=g.Patron || g.Legacy!=null) return false;
         if(g.Rule.Entry==Entry.Sponsor && (!Allowed(g,b,sponsor,Right.Invite) || !Present(sponsor,b))) return false;
@@ -85,10 +88,12 @@ internal sealed partial class Registry
         return true;
     }
 
-    internal bool Owned(Association g,Lodge b)=>this==Current && g?.Living==true && b!=null && Get(g.Id)==g && g.At(b.Id)==b;
+    internal bool Owned(Association g,Lodge b)=>this==Current && g?.Living==true && !g.Entrusted && b!=null && Get(g.Id)==g && g.At(b.Id)==b;
 
     internal bool Allowed(Association g,Lodge b,Actor actor,Right required)
     {
+        if (g?.Entrusted == true)
+            return required == Right.Read && g.Home == b && Contains(g, actor);
         if(!Owned(g,b) || !Contains(g,actor) || b.Offline || !Accessible(g,b)) return false;
         if(g.Sect>=0)
         {
@@ -103,7 +108,8 @@ internal sealed partial class Registry
             };
         }
         if(g.Chief==actor.id && (b==g.Home || Present(actor,b))) return true;
-        var rights=g.Rule.Members;
+        // 首席异地授权仍需上方的到场检查。
+        var rights = g.Legacy != null ? g.Rule.Members : Rights(g.Members, 0, actor.id, g.Rule.Members);
         if(g.Legacy!=null && Society.For(g.Legacy).Office(actor.GetExtend())?.authority>=1) rights|=g.Rule.Teachers;
         if(g.Members.TryGetValue(actor.id,out var member) && member.Site==b.Id && member.Courses>=2 &&
             member.Service>=1) rights|=g.Rule.Teachers;
@@ -130,10 +136,8 @@ internal sealed partial class Registry
     private void Remove(Association g,long id)
     {
         if (!g.Members.Remove(id)) return;
-        g.Forget(id);
+        UnindexMember(g, id);
         g.Awards?.RemoveAll(a=>a.Person==id);
-        byPerson.TryGetValue(id,out var entries);
-        entries?.Remove(g.Id);
         g.Motion?.Ballots.Remove(id);
         foreach(var b in g.Sites)
         {
@@ -149,6 +153,7 @@ internal sealed partial class Registry
     internal bool Leave(Association g,Actor actor)
     {
         if(!Contains(g,actor) || g.Legacy!=null) return false;
+        if (g.Entrusted) return g.Register.Resign(actor);
         if(g.Sect>=0) return WorldboxGame.I.Sects.get(g.Sect)?.LeaveSect(actor)==true;
         Remove(g,actor.id);
         if(g.Chief==actor.id) Elect(g);
@@ -157,25 +162,50 @@ internal sealed partial class Registry
 
     private static void InstallChief(Association g,Actor actor)
     {
-        if(actor==null || actor.id==g.Chief)return;
-        long former=g.Chief;
-        g.Chief=actor.id;
-        g.Successor=0;
-        g.Home.Governor=actor.id;
+        if (actor != null) InstallChief(g, actor.id, false);
+    }
+
+    /// <summary>按永久身份移交主持权。本人换身撤销旧授权，但不增加继任次数。</summary>
+    private static void InstallChief(Association g, long id, bool replaced)
+    {
+        if (id <= 0 || id == g.Chief) return;
+        var actor = Person(id);
+        long former = g.Chief;
+        g.Chief = g.Home.Governor = id;
+        g.Successor = 0;
         foreach(var b in g.Sites) b.Offices.RemoveAll(c=>c.Issuer==former);
-        g.Successions++;
         g.Revision++;
-        Log(g,"UnionSucceeded",actor.getName()+" 继任",actor);
+        if (replaced) return;
+        g.Successions++;
+        Log(g,"UnionSucceeded",(actor?.getName() ?? "#" + id)+" 继任",actor);
     }
 
     internal bool Recommend(Association g,Actor by,Actor who)
     {
-        if(g==null || g.Sect>=0 || g.Legacy!=null || !Contains(g,by)||!Contains(g,who))return false;
+        if(g==null || g.Entrusted || g.Sect>=0 || g.Legacy!=null || !Contains(g,by)||!Contains(g,who))return false;
         if(g.Rule.Election==Succession.Nominate && by.id==g.Chief) g.Successor=who.id;
         else if(g.Rule.Election==Succession.Ballot) g.Members[by.id].Vote=who.id;
         else return false;
         return true;
     }
+
+    /// <summary>原生组织与独立名册共用任职顺序，同分按任期、永久编号取舍，读档不依赖字典顺序。</summary>
+    /// <param name="candidates">由章程筛选的合格提名人。</param>
+    /// <param name="priority">按提名、票数、功绩、加入时间和编号依次排序。</param>
+    internal static T Successor<T>(IEnumerable<T> candidates,
+        Func<T, (bool Nominated, int Votes, double Merit, long Joined, long Id)> priority) =>
+        candidates.Select(person => (person, key: priority(person)))
+            .OrderByDescending(x => x.key.Nominated).ThenByDescending(x => x.key.Votes)
+            .ThenByDescending(x => x.key.Merit).ThenBy(x => x.key.Joined).ThenBy(x => x.key.Id)
+            .Select(x => x.person).FirstOrDefault();
+
+    /// <summary>受托组织保留自己的凭据。只从会员原账读取权限，不生成第二份成员。</summary>
+    /// <param name="roster">成员的永久编号与原始凭据。</param>
+    /// <param name="chief">现任主持。</param>
+    /// <param name="person">待核对的人物。</param>
+    /// <param name="member">普通成员依章程享有的权利。</param>
+    internal static Right Rights<T>(Dictionary<long,T> roster, long chief, long person, Right member) =>
+        !roster.ContainsKey(person) ? Right.None : chief == person ? Right.All : member;
 
     /// <summary>失去在场资格只会缺勤。人口册内仍然在世的首席不会被当作死亡。</summary>
     private void Elect(Association g)
@@ -185,10 +215,9 @@ internal sealed partial class Registry
             foreach(var elector in g.Members.Values)
                 if(elector.Vote>0 && Contains(g,Person(elector.Person)))
                     tally[elector.Vote]=tally.TryGetValue(elector.Vote,out var n)?n+1:1;
-        var candidate=g.Members.Values.Where(a=>Contains(g,Person(a.Person)))
-            .OrderByDescending(a=>a.Person==g.Successor && g.Rule.Election==Succession.Nominate)
-            .ThenByDescending(a=>tally.TryGetValue(a.Person,out var n)?n:0)
-            .ThenByDescending(a=>a.Merit).ThenBy(a=>a.Joined).ThenBy(a=>a.Person).FirstOrDefault();
+        var candidate = Successor(g.Members.Values.Where(a => Contains(g, Person(a.Person))),
+            a => (a.Person == g.Successor && g.Rule.Election == Succession.Nominate,
+                tally.TryGetValue(a.Person, out var votes) ? votes : 0, a.Merit, a.Joined, a.Person));
         if(candidate!=null) InstallChief(g,Person(candidate.Person));
         else { g.Chief=0; g.State=Standing.Dormant; }
     }

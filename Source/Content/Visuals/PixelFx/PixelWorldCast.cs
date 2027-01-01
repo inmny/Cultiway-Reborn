@@ -76,7 +76,7 @@ public abstract class PixelWorldCast
 
     /// <summary>实际来源、所属世界和当前画布根。</summary>
     protected Actor Source { get; private set; }
-    protected MapBox Map { get; private set; }
+    protected MapBox Map { get; private protected set; }
     protected Transform Root { get; private set; }
 
     /// <summary>当前对象仍是原来的人物并存活。</summary>

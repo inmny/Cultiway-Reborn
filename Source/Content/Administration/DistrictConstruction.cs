@@ -165,26 +165,35 @@ internal static class DistrictConstruction
         return null;
     }
 
-    /// <summary>独立仓库建成前，由一处篝火代管全城库存。升县或停用后仍可取用原库存。</summary>
-    /// <param name="city">共用原版仓储列表的城市。</param>
+    /// <summary>没有可用仓库时交给已完工的篝火保管。库存跟随实际建筑读写存档。</summary>
     internal static void SyncStore(City city)
     {
         var fires = city.getBuildingListOfType(S_BuildingType.type_bonfire);
         if (fires == null || fires.Count == 0) return;
-        Building store = null;
+        Building fallback = null;
         foreach (var fire in fires)
         {
             if (!fire.isUsable() || fire.isUnderConstruction()) continue;
-            if (fire.resources != null)
-            {
-                if (!city.storages.Contains(fire)) city.storages.Add(fire);
-                store = fire;
-            }
-            store ??= fire;
+            if (fallback == null || fire.resources != null && fallback.resources == null) fallback = fire;
         }
-        if (store == null || city.stockpiles.Any(b => b.isUsable() && !b.isUnderConstruction())) return;
-        store.data.resources ??= new CityResources();
-        if (!city.storages.Contains(store)) city.storages.Add(store);
-        if (!city.stockpiles.Contains(store)) city.stockpiles.Add(store);
+        if (fallback == null) return;
+
+        // 在建的仓库也会进入原版列表，不能让工人把货送到工地。
+        city.stockpiles.RemoveAll(b => b.asset.type == S_BuildingType.type_bonfire || !b.isUsable() || b.isUnderConstruction());
+        city.storages.RemoveAll(b => b.asset.type == S_BuildingType.type_bonfire ||
+            b.asset.type == "type_stockpile" && (!b.isUsable() || b.isUnderConstruction()));
+        bool temporary = city.stockpiles.Count == 0;
+        if (temporary)
+        {
+            fallback.data.resources ??= new CityResources();
+            city.stockpiles.Add(fallback);
+        }
+
+        foreach (var fire in fires)
+        {
+            if (!fire.isUsable() || fire.isUnderConstruction() || fire.resources == null) continue;
+            if (temporary && fire == fallback) city.storages.Add(fire);
+            else if (Autonomy.SettlementStock.TransferStock(city, fire.resources)) city.storages.Add(fire);
+        }
     }
 }

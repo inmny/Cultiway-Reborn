@@ -58,6 +58,9 @@ internal sealed partial class Registry
                     s.Work is { } task && (!Fresh(task.Id)||task.Site!=s.Id||task.Escrow<0)) ||
                 g.Members.Any(m=>m.Key!=m.Value.Person || g.At(m.Value.Site)==null))
                 throw new InvalidDataException("组织身份、财产或驻地无效");
+            if (g.Entrusted && (g.Members.Count != 0 || g.Sect >= 0 || g.Legacy != null || g.Sites.Count != 1 ||
+                g.Home.Work != null || g.Home.Matter != null || g.Home.Gold != 0 || g.Home.Stock.Count != 0))
+                throw new InvalidDataException("受托组织出现第二份名册、事务或财产");
             if(g.Statutes?.Count>32 || g.Statutes?.Any(s=>!Sound(s,16))==true || g.Minutes?.Count>48)
                 throw new InvalidDataException("制度目录或议事记录无效");
             foreach(var b in g.Sites)
@@ -139,9 +142,9 @@ internal sealed partial class Registry
         if (g.Sect>=0) bySect[g.Sect]=g.Id;
         if (g.Legacy!=null) schools[(g.Patron,g.Legacy,g.Generation)]=g.Id;
         if (!g.Living) return;
-        rotation.Add(g.Id);
+        if (!g.Entrusted) rotation.Add(g.Id);
         foreach(var b in g.Sites) Locate(g,b);
-        foreach(long id in g.Members.Keys) { g.Track(id); Add(byPerson,id,g.Id); }
+        foreach(long id in g.Members.Keys) IndexMember(g, id);
     }
 
     private static void Add(Dictionary<long,List<long>> table,long key,long id)
@@ -179,10 +182,10 @@ internal sealed partial class Registry
         Where(actor)==b.Space && (b.Space>0 || actor.current_tile?.zone?.city?.id==b.City);
     internal static double Now(Lodge b)=>b.Space>0 ? Space(b.Space)?.Clock.LocalTime??0 : World.world.getCurWorldTime();
 
-    private Association Create(string name,Charter charter,Actor founder,City town,long patron)
+    private Association Create(string name,Charter charter,Actor founder,City town,long patron, bool entrusted = false)
     {
         var g=new Association { Id=++Sequence,Name=name,Rule=charter.Copy(),Founder=founder?.id??0,
-            Chief=founder?.id??0,Patron=patron,Founded=WorldCalendar.Year(World.world.getCurWorldTime()) };
+            Chief=founder?.id??0,Patron=patron,Entrusted=entrusted,Founded=WorldCalendar.Year(World.world.getCurWorldTime()) };
         var site=Site(town,0,g.Chief);
         g.Seat=site.Id;
         g.Sites.Add(site);
@@ -316,7 +319,7 @@ internal sealed class OrganizationGroup : ICoordinationGroupProvider
     public void CollectMembers(in CoordinationGroupKey key,IList<Actor> output)
     {
         if(Registry.Current.Get(key.OwnerId) is not { Living:true } g) return;
-        foreach(var p in g.Members.Keys.Take(64))
+        foreach(var p in g.Roster.Take(64))
             if(Registry.Person(p) is { } a && Contains(key,a)) output.Add(a);
     }
 }

@@ -20,6 +20,9 @@ internal sealed partial class Registry
         "Strike","Test","Meet","Sustain","Publish"
     };
 
+    /// <summary>初始化时登记可作凭据的动作。出具和核验仍由原制度共用同一个收件箱。</summary>
+    internal static void Recognize(params string[] actions) => Observations.UnionWith(actions);
+
     /// <summary>后台只投递编号、数据键和数量。世界提交点才读取人、条款和账本。</summary>
     private readonly struct Listener(long group,long site,long id)
     {

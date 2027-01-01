@@ -61,12 +61,9 @@ internal sealed partial class Works
 
     internal static Building Construct(City city, WorldTile tile, BuildingAsset asset, int wood, int stone)
     {
-        if (!Site(city,tile,asset) || SettlementStock.Available(city,"wood") < wood ||
-            SettlementStock.Available(city,"stone") < stone) return null;
-        var b = World.world.buildings.addBuilding(asset.id, tile);
-        if (b == null || SettlementStock.Build(city,wood,stone)) return b;
-        b.removeBuildingFinal();
-        return null;
+        return Site(city, tile, asset)
+            ? SettlementStock.Construct(city, tile, asset, wood, stone, checkSite: false)
+            : null;
     }
 
     internal static Building Build(City city, WorldTile tile)

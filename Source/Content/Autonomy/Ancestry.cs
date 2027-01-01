@@ -86,4 +86,7 @@ internal static class Ancestry
 
     /// <summary>师门图和骑士血统共用姓名无关的家谱键。</summary>
     internal static bool TryParents(long id, out (long p1, long p2) pair) => parents.TryGetValue(id, out pair);
+
+    /// <summary>建立跨代家谱时同时读取已故的中间世代，避免只从在场后人向上查找。</summary>
+    internal static IEnumerable<KeyValuePair<long, (long p1, long p2)>> Recorded => parents;
 }

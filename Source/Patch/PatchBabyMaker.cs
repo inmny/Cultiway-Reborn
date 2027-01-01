@@ -11,10 +11,11 @@ namespace Cultiway.Patch;
 internal class PatchBabyMaker
 {
     [HarmonyPostfix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBaby))]
-    public static void makeBaby_postfix(Actor __result, Actor pParent1, Actor pParent2)
+    public static void makeBaby_postfix(Actor __result, Actor pParent1, Actor pParent2, bool pCloneTraits)
     {
         if (__result == null) return;
         KnightBloodline.RecordBirth(__result.data.id, pParent1, pParent2);
         YaoInheritanceService.ResolveBirth(__result, pParent1, pParent2);
+        if (!pCloneTraits) Content.ExternalPotions.PotionAffinity.Birth(__result, pParent1, pParent2);
     }
 }

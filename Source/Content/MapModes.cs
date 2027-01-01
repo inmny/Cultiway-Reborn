@@ -15,6 +15,8 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
     public static CustomMapModeAsset DirtyWakan { get; private set; }
     public static CustomMapModeAsset StrategicKingdom { get; private set; }
     public static CustomMapModeAsset SpiritVein { get; private set; }
+    /// <summary>全图已铺设的道路、官道和桥梁。</summary>
+    public static CustomMapModeAsset RoadNetwork { get; private set; }
     /// <summary>选中车站的铁路运营显示。</summary>
     public static CustomMapModeAsset Railway { get; private set; }
     /// <summary>玩家绘制的地区边界、名称与当前选区。</summary>
@@ -46,6 +48,13 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
             id = "custom_territories", icon_path = "ui/icons/iconCityZones",
             toggle_name = TerritoryMapOverlay.ToggleName, kernel_func = TerritoryMapOverlay.Render
         });
+        RoadNetwork = Add(new CustomMapModeAsset
+        {
+            id = "road_network", icon_path = "ui/icons/culture_traits/culture_trait_roads",
+            toggle_name = "cultiway_road_network_layer",
+            publish = RoadNetworkOverlay.Publish, kernel_func = RoadNetworkOverlay.Render
+        });
+        ModClass.I.WorldSaves.WorldCleared += RoadNetworkOverlay.Clear;
         Railway = Add(new CustomMapModeAsset
         {
             id = "railway", icon_path = "cultiway/icons/plots/iconTrainNet", toggle_name = "cultiway_railway_layer",

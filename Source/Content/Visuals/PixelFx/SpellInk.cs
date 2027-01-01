@@ -45,8 +45,13 @@ internal readonly struct InkToken(PixelImage image,float angle,int parts=0,InkPa
 }
 
 /// <summary>按真实投影给出局部原点和两条半轴或路径。时长用本场秒数，进度由动作给出。</summary>
-internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0, bool night = false, Vector2 section = default, InkPath path = null, int contents = 0, int tension = 0, InkToken token = default, Vector2 stroke = default, InkFormation formation = null, int removed = 0)
+internal readonly struct InkPose(Vector2 at, Vector2 x, Vector2 y, float time, float phase, float scale, int seed, Vector2 extrusion = default, OutletMotion motion = default, bool behind = false, float actionAge = -1, InkMotion flow = default, float? ground = null, float working = 0, bool night = false, Vector2 section = default, InkPath path = null, int contents = 0, int tension = 0, InkToken token = default, Vector2 stroke = default, InkFormation formation = null, int removed = 0,
+    AspectState aspect = default, bool invoked = false)
 {
+    /// <summary>随身凭据刚刚确实生效。</summary>
+    internal readonly bool Invoked = invoked;
+    /// <summary>当前常驻形体的阶段和归属。施法本身不靠画面判定资格。</summary>
+    internal readonly AspectState Aspect = aspect;
     /// <summary>这次实作所凭的原件。</summary>
     internal readonly InkToken Token=token;
     /// <summary>力点相对施术者脚点的位移。近身取掌、尾或锋端，交割取实际出让处。</summary>

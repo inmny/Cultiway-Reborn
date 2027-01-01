@@ -496,12 +496,12 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         if (roadTargetBounds is { } target)
             crossings.UnionWith(WallShapeHelper.ComputeWallRing(target, roadTargetWidth, context, false,
                 omitWaterfront: true));
-        var roads = BuildGateRoads(city, gateTiles, bounds, wallWidth, crossings, moatTiles);
+        var roads = BuildGateRoads(city, gateTiles, bounds, wallWidth, crossings);
         moatTiles.ExceptWith(roads);
         return (moatTiles, roads);
     }
 
-    /// <summary>先铺通预留的陆路，再挖两道护城河。</summary>
+    /// <summary>先铺通预留的陆路，再挖护城河，只登记本次确实从陆地挖成浅水的格子。</summary>
     /// <param name="city">护城河所属城市。</param>
     /// <param name="plan">共同规划的水面和道路。</param>
     private static void BuildStoneWallMoat(City city, (HashSet<WorldTile> water, HashSet<WorldTile> roads) plan)
@@ -509,18 +509,22 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         var state = DistrictConstruction.Active(city);
         foreach (var tile in plan.roads)
         {
-            if (!DistrictConstruction.WallZone(state, tile.zone)) continue;
-            if (tile.IsWater())
-                MapAction.terraformMain(tile, TileLibrary.soil_low, TerraformLibrary.water_fill);
+            if (!DistrictConstruction.WallZone(state, tile.zone) || !IsMoatGround(tile.main_type)) continue;
             if (!RoadConstruction.IsRoad(tile)) MapAction.createRoadTile(tile);
             if (RoadConstruction.HasRoadBed(tile)) CityStreetSystem.KeepGateRoad(tile);
         }
+        var excavated = new List<string>();
         foreach (var tile in plan.water)
         {
             if (!DistrictConstruction.WallZone(state, tile.zone)) continue;
-            if (tile.Type != TileLibrary.shallow_waters && !RoadConstruction.IsRoad(tile))
-                MapAction.terraformMain(tile, TileLibrary.shallow_waters, TerraformLibrary.water_fill);
+            var original = tile.main_type;
+            if (!IsMoatGround(original) || RoadConstruction.IsRoad(tile)) continue;
+            MapAction.terraformMain(tile, TileLibrary.shallow_waters, TerraformLibrary.water_fill);
+            if (tile.main_type == TileLibrary.shallow_waters)
+                excavated.Add($"{tile.x},{tile.y},{original.id}");
         }
+        city.data.set(ContentCityDataKeys.CityMoatFootprint_string, string.Join(";", excavated));
+        // 全部临水时也记为已经处理，避免城市每轮更新都重新规划。
         SetMoatActive(city, true);
     }
 
@@ -560,7 +564,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
             var tile = pair.Key;
             int distance = pair.Value;
             if (distance < moatStart || distance > moatEnd) continue;
-            if (IsMountainTerrain(tile)) continue;
+            if (!IsMoatGround(tile.main_type)) continue;
             if (!WallShapeHelper.IsInsideWall(bounds, wallWidth, context, tile.x, tile.y))
                 moatTiles.Add(tile);
         }
@@ -573,10 +577,9 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <param name="bounds">外墙范围，用于判断道路向外延伸的方向。</param>
     /// <param name="wallWidth">起点处墙体宽度。</param>
     /// <param name="crossings">道路需要穿过的外墙和水面。</param>
-    /// <param name="moat">允许抬高为陆路的护城河位置。</param>
     /// <returns>需要铺成道路的地块。</returns>
     private static HashSet<WorldTile> BuildGateRoads(City city, HashSet<WorldTile> gateTiles,
-        WallShapeHelper.Bounds bounds, int wallWidth, HashSet<WorldTile> crossings, HashSet<WorldTile> moat)
+        WallShapeHelper.Bounds bounds, int wallWidth, HashSet<WorldTile> crossings)
     {
         var roads = new HashSet<WorldTile>();
         var remaining = new HashSet<WorldTile>(gateTiles);
@@ -596,7 +599,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                     if (neighbour != null && remaining.Remove(neighbour)) queue.Enqueue(neighbour);
                 }
             }
-            AddGateRoad(city, component, bounds, wallWidth, crossings, moat, roads);
+            AddGateRoad(city, component, bounds, wallWidth, crossings, roads);
         }
         return roads;
     }
@@ -607,10 +610,9 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
     /// <param name="bounds">起点所在城墙范围。</param>
     /// <param name="wallWidth">起点处墙体宽度。</param>
     /// <param name="crossings">本次需要连续穿过的墙线和河面。</param>
-    /// <param name="moat">允许抬高为陆路的护城河位置。</param>
     /// <param name="roads">接收道路地块的集合。</param>
     private static void AddGateRoad(City city, List<WorldTile> gate, WallShapeHelper.Bounds bounds,
-        int wallWidth, HashSet<WorldTile> crossings, HashSet<WorldTile> moat, HashSet<WorldTile> roads)
+        int wallWidth, HashSet<WorldTile> crossings, HashSet<WorldTile> roads)
     {
         int averageX = (int)Math.Round(gate.Average(tile => tile.x));
         int averageY = (int)Math.Round(gate.Average(tile => tile.y));
@@ -671,7 +673,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
                 var origin = lanes[lane];
                 var tile = World.world.GetTile(origin.x + directionX * step, origin.y + directionY * step);
                 if (tile == null || tile.zone?.city is { } owner && owner != city ||
-                    !RoadConstruction.CanLay(tile) && !(moat.Contains(tile) && tile.IsWater() && !tile.isTemporaryFrozen()))
+                    !RoadConstruction.CanLay(tile))
                     return false;
                 row[lane] = tile;
                 joinsRoad |= RoadConstruction.HasRoadBed(tile);
@@ -681,13 +683,10 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         }
     }
 
-    /// <summary>检查原始地形，避免道路等表层遮住山体标记后仍把山挖平。</summary>
-    /// <param name="tile">待检查的地块。</param>
-    /// <returns>高山或山峰返回真。</returns>
-    private static bool IsMountainTerrain(WorldTile tile)
-    {
-        return tile.main_type.mountains || tile.main_type.summit;
-    }
+    /// <summary>按底层地形检查，天然水面、冰下水域和山体均不参与护城河施工。</summary>
+    /// <param name="terrain">地格的底层地形。</param>
+    private static bool IsMoatGround(TileType terrain) => terrain is { ground: true, ocean: false,
+        liquid: false, lava: false, mountains: false, summit: false };
 
     /// <summary>该 tile 是否为本城市领土内的可通行陆地。城墙与箭塔都只在此范围内生成。</summary>
     private static bool InTerritory(WorldTile tile, City city)
@@ -1318,33 +1317,27 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         SetWallStage(city, WALL_STAGE_NONE);
     }
 
-    /// <summary>城市毁灭前，将石质内外墙生成的护城河浅海地块自动填回低地。</summary>
+    /// <summary>拆除或改建时按施工记录恢复原地形。旧档缺少记录时保留水面。</summary>
+    /// <param name="city">拆除护城河的城市。</param>
     public static void FillDestroyedCityMoats(City city)
     {
-        if (city?.data == null) return;
-        int stage = GetWallStage(city);
-
-        var context = WallShapeHelper.CreateContext(city);
-        var moatTiles = new HashSet<WorldTile>();
-        var inner = GetInnerBounds(city);
-        if (stage >= WALL_STAGE_BOTH && inner != null)
-            moatTiles.UnionWith(CollectMoatTiles(inner.Value, 2, context));
-        if (stage >= WALL_STAGE_FORTRESS)
-        {
-            var outer = GetOuterBounds(city);
-            if (outer != null) moatTiles.UnionWith(CollectMoatTiles(outer.Value, 2, context));
-        }
-        var standalone = GetStandaloneMoatBounds(city);
-        if (standalone != null) moatTiles.UnionWith(CollectMoatTiles(standalone.Value, 1, context));
-
-        foreach (var tile in moatTiles)
-        {
-            if (tile?.main_type == TileLibrary.shallow_waters)
-                MapAction.terraformMain(tile, TileLibrary.soil_low, TerraformLibrary.draw);
-        }
+        if (!IsMoatActive(city)) return;
+        city.data.get(ContentCityDataKeys.CityMoatFootprint_string, out string saved, null);
+        city.data.removeString(ContentCityDataKeys.CityMoatFootprint_string);
         SetStandaloneMoatBounds(city, default);
         SetMoatActive(city, false);
         city.data.removeInt(ContentCityDataKeys.CityMoatHallLevel_int);
+
+        if (string.IsNullOrEmpty(saved)) return;
+        foreach (string entry in saved.Split(';'))
+        {
+            var fields = entry.Split(',');
+            if (fields.Length != 3 || !int.TryParse(fields[0], out int x) || !int.TryParse(fields[1], out int y)) continue;
+            var tile = World.world.GetTile(x, y);
+            if (tile?.main_type != TileLibrary.shallow_waters || tile.top_type != null || tile.building != null) continue;
+            var original = AssetManager.tiles.getSimple(fields[2]);
+            if (IsMoatGround(original)) MapAction.terraformMain(tile, original, TerraformLibrary.draw);
+        }
     }
 
     /// <summary>读取城市是否有本模组生成的护城河。</summary>

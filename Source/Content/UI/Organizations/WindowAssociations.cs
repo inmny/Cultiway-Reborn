@@ -30,6 +30,8 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
     private RawImage art;
     private readonly Tab[] buttons=new Tab[4];
     private readonly Action[] commands=new Action[4];
+    /// <summary>献材动作从按下到松手必须仍指向同一件物品和同一收件人。</summary>
+    private UiBoundPress offerPress;
     private int cursor,setting;
     private Charter draft;
     private float next;
@@ -53,7 +55,7 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
     internal static void ClearWorldState()
     {
         city=person=selected=site=0;
-        if(instance!=null){instance.draftRule=null;Array.Clear(instance.commands,0,instance.commands.Length);}
+        if(instance!=null){instance.offerPress?.Bind(null);instance.draftRule=null;Array.Clear(instance.commands,0,instance.commands.Length);}
     }
 
     protected override void Init()
@@ -62,7 +64,7 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
         var context=UiWindowContext.Bind(BackgroundTransform);
         string[] icons={CivicArt.CityIcon,CivicArt.People,CivicArt.Folder+"calendar",CivicArt.Home,
             CivicArt.Stores,CivicArt.Folder+"build",CivicArt.Folder+"town",CivicArt.Army,UiIcons.World,CivicArt.Folder+"cart"};
-        volume=new CivicBook(context,"Organizations","Chapter",icons,i=>T(Pages[i]),Select,
+        volume=new CivicBook(context,"Organizations","Chapter",icons,ChapterName,Select,
             ()=>WorldAtlas.FromEditor(WorldAtlas.Layer.Village,city),()=>CycleGroup());
         var host=CivicArt.Panel(volume.Pane.Content,"Body",520,242);
         art=CivicArt.Picture(host,5,6,187,106,0);
@@ -93,6 +95,7 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
                 Refresh();
             });
         }
+        offerPress = buttons[2].Button.gameObject.AddComponent<UiBoundPress>();
     }
 
     private void Select(int i) { chapter=i;cursor=setting=0;draft=null;note=null;Refresh(); }
@@ -143,7 +146,8 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
         var town=Town(city);
         var groups=List();
         var g=Current.Get(selected);
-        if(g==null)g=groups.FirstOrDefault();
+        if(g?.Living!=true)g=groups.FirstOrDefault();
+        if (g?.Entrusted == true && chapter < 0 && chapter != -1) chapter = 0;
         selected=g?.Id??0;
         var b=g?.At(site)??g?.Sites.FirstOrDefault(s=>s.City==city && s.Space==0)??g?.Home;
         var building=b?.Building>0?World.world.buildings.get(b.Building):null;
@@ -155,7 +159,11 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
             site=g.Sites[(g.Sites.IndexOf(b)+1)%g.Sites.Count].Id;
             cursor=0;
         });
-        CivicArt.Scene(art,chapter==7?5:chapter==6?8:chapter==8?10:chapter==3?1:0);
+        if (g?.Entrusted != true || chapter != 8) offerPress.Bind(null);
+        CivicArt.Scene(art, g?.Entrusted == true ? chapter switch
+        {
+            1 or 2 or 6 => 6, 3 => 1, 4 or 8 => 8, 7 => 11, _ => 9
+        } : chapter==7?5:chapter==6?8:chapter==8?10:chapter==3?1:0);
         hint.text=note??"当前城市尚无组织";
         if(chapter==-1)Key(0,"返回",()=>Select(0));
         if(g==null || chapter==-1)
@@ -171,6 +179,11 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
         caption.text=b.Name+(g.Seat==b.Id?"  ·  总部":"  ·  分支");
         detail.text=Full(g.Rule.Goals);
         hint.text=note??b.Last??("创立于 "+g.Founded+" 年");
+        if (g.Register is ExternalPotions.PotionSociety society && chapter != 9)
+        {
+            ReadRoll(g, society);
+            return;
+        }
         var chief=Person(g.Chief);
         var manager=Person(b.Governor);
         var roster=g.Roster;
@@ -334,7 +347,7 @@ public sealed partial class WindowAssociations : AbstractWideWindow<WindowAssoci
                 Key(3,"洽谈",()=>Select(-5));
                 break;
             case -5:
-                var partners=Current.Local(b.City,b.Space).Where(t=>t!=g).ToArray();
+                var partners=Current.Local(b.City,b.Space).Where(t=>t!=g && !t.Entrusted).ToArray();
                 var party=partners.Length==0?null:partners[cursor%partners.Length];
                 var place=party?.Sites.Find(t=>t.Space==b.Space && t.City==b.City);
                 var other=Person(place?.Governor??0);

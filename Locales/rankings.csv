@@ -41,3 +41,35 @@ inmny.godtools.ranking.cultiway.fortunes,居民财富百人榜,100 wealthiest re
 inmny.godtools.ranking.cultiway.teachers,授徒百人榜,100 teachers by disciples
 inmny.godtools.ranking.cultiway.talents,天资百人榜,100 most gifted residents
 inmny.godtools.ranking.cultiway.money,持有金币,Gold
+inmny.godtools.ranking.cultiway.beyonders,非凡者榜,Beyonders
+inmny.godtools.ranking.cultiway.potion_paths,魔药途径统计,Potion pathways
+inmny.godtools.ranking.cultiway.potion_stocks,魔药特性统计,Potion characteristics
+inmny.godtools.ranking.cultiway.sequence,魔药序列,Sequence
+inmny.godtools.ranking.cultiway.pathway,魔药途径,Pathway
+inmny.godtools.ranking.cultiway.potion_name,序列称号,Sequence title
+inmny.godtools.ranking.cultiway.potion_honor,魔药位阶,Potion rank
+inmny.godtools.ranking.cultiway.potion_group,魔药组织,Potion society
+inmny.godtools.ranking.cultiway.potion_credit,教会贡献,Church contribution
+inmny.godtools.ranking.cultiway.potion_anchors,信仰锚点,Faith anchors
+inmny.godtools.ranking.cultiway.digestion,魔药消化,Digestion
+inmny.godtools.ranking.cultiway.spirit,当前灵性,Spirituality
+inmny.godtools.ranking.cultiway.spirit_max,灵性上限,Max spirituality
+inmny.godtools.ranking.cultiway.aptitude,未服药灵性强度,Potential before first potion
+inmny.godtools.ranking.cultiway.reserves,传承余份,Inheritance reserves
+inmny.godtools.ranking.cultiway.rite_progress,成神仪式进度,Ritual progress
+inmny.godtools.ranking.cultiway.beyonder_count,非凡者人数,Beyonders
+inmny.godtools.ranking.cultiway.rituals,进行中仪式,Active rituals
+inmny.godtools.ranking.cultiway.authority,神权归属,Authority
+inmny.godtools.ranking.cultiway.unseen,未显现,Unmanifested
+inmny.godtools.ranking.cultiway.relic,遗物,Relic
+inmny.godtools.ranking.cultiway.held,持有,Held
+inmny.godtools.ranking.cultiway.ritual,仪式中,In ritual
+inmny.godtools.ranking.cultiway.god,真神,Deity
+inmny.godtools.ranking.cultiway.pillar,支柱,Pillar
+inmny.godtools.ranking.cultiway.quota,世界总量,World limit
+inmny.godtools.ranking.cultiway.discoverable,可发现,Discoverable
+inmny.godtools.ranking.cultiway.raw,随身及库存主材,Loose materials
+inmny.godtools.ranking.cultiway.bottles,随身及库存药瓶,Prepared bottles
+inmny.godtools.ranking.cultiway.dropped,地面掉落,On ground
+inmny.godtools.ranking.cultiway.consumed,已服用原件,Consumed
+inmny.godtools.ranking.cultiway.pledged,仪式及神位锁定,Bound to rituals or gods

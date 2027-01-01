@@ -2,6 +2,7 @@ using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
+using Cultiway.Core.Progression;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using NeoModLoader.api.attributes;
@@ -30,7 +31,7 @@ public static class YaoAwakeningService
         ActorExtend.RegisterActionOnNewCreature(actor =>
         {
             if (actor.Base == null || actor.HasComponent<YaoAwakeningPotential>()) return;
-            if (!HasAffinity(actor.Base)) return;
+            if (!HasAffinity(actor.Base) || actor.HasCultisys<Yao>()) return;
             actor.AddComponent(new YaoAwakeningPotential());
         });
 
@@ -73,65 +74,60 @@ public static class YaoAwakeningService
     /// <summary>判断启灵总分是否达标；只读，不修改角色。</summary>
     public static bool MeetsAwakeningThresholds(ActorExtend actor, ref YaoAwakeningPotential potential)
     {
-        if (actor?.Base == null || actor.Base.isRekt()) return false;
-        if (actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
-            actor.HasCultisys<Knight>() || actor.HasCultisys<Magic>())
-            return false;
-
-        return potential.TotalScore >= YaoSetting.AwakeningMinScore;
+        return potential.TotalScore >= YaoSetting.AwakeningMinScore && CanAwaken(actor);
     }
 
-    /// <summary>满足启灵条件时执行启灵并返回真；按固定顺序建立体系、真身与血脉表达。</summary>
+    /// <summary>普通启灵只接纳未入其他体系且没有独占修法的个体。承血同修另由契约授业。</summary>
+    /// <param name="actor">准备建立真身的个体。</param>
+    private static bool CanAwaken(ActorExtend actor) => actor?.Base != null && !actor.Base.isRekt() &&
+        ProgressionService.CanPractice(actor) && !actor.HasComponent<YaoBody>() && !Cultisyses.HasAnyCultisys(actor);
+
+    /// <summary>自然启灵须达到门槛并拥有本族模板。</summary>
+    /// <param name="actor">积累足够的生灵。</param>
     public static bool TryAwaken(ActorExtend actor)
     {
         if (actor == null || actor.E.IsNull || !actor.E.TryGetComponent(out YaoAwakeningPotential potential) ||
             !MeetsAwakeningThresholds(actor, ref potential)) return false;
-
-        // 按固定顺序执行：接入体系 → 建立真身 → 表达血脉与返祖 → 写世界日志。
-        actor.NewCultisys(Cultisyses.Yao);
-        ref Yao yao = ref actor.GetCultisys<Yao>();
-
-        if (!YaoContent.YaoSpeciesTemplates.TryCreateTrueForm(actor.Base.asset.id, actor))
-        {
-            ModClass.LogError($"物种 {actor.Base.asset.id} 缺少启灵身体模板，启灵中止");
-            return false;
-        }
-
-        // 已经携带潜伏血脉的个体在启灵时表达血脉并尝试返祖。
-        YaoBloodlineService.Awaken(actor);
-
-        actor.E.RemoveComponent<YaoAwakeningPotential>();
-
-        YaoWorldLog.Awakened(actor, actor.Base.asset.id);
-        OpportunityWorld.Current.Awakening(actor);
+        if (!Awaken(actor, adapted: false, announce: true)) return false;
         Testing.SimulationLab.Active?.Session.Record("yao.awakened", actor.Base.id);
         return true;
     }
 
-    /// <summary>
-    ///     启灵雨直接启灵：不做物种过滤，也不要求启灵积累。
-    ///     先建立真身再接入体系，真身失败时不残留半套妖修。
-    /// </summary>
-    public static bool TryAwakenByRain(ActorExtend actor)
-    {
-        if (actor?.Base == null || actor.Base.isRekt()) return false;
-        if (actor.HasCultisys<Yao>() || actor.HasCultisys<Xian>() ||
-            actor.HasCultisys<Knight>() || actor.HasCultisys<Magic>())
-            return false;
+    /// <summary>启灵雨允许按现有物种适配真身。</summary>
+    /// <param name="actor">受雨的生灵。</param>
+    public static bool TryAwakenByRain(ActorExtend actor) =>
+        CanAwaken(actor) && Awaken(actor, adapted: true, announce: true);
 
-        if (!YaoContent.YaoSpeciesTemplates.TryCreateAdaptedTrueForm(actor.Base.asset.id, actor))
+    /// <summary>天生妖兽沿用启灵流程，出生不计作后天启灵机缘。</summary>
+    /// <param name="actor">初生个体。</param>
+    internal static bool TryAwakenAtBirth(ActorExtend actor) =>
+        CanAwaken(actor) && Awaken(actor, adapted: true, announce: false);
+
+    /// <summary>先建立真身，再写入境界、血脉和实际发生的启灵事件。</summary>
+    /// <param name="actor">已通过准入的个体。</param>
+    /// <param name="adapted">是否允许适配未单列的物种。</param>
+    /// <param name="announce">是否为后天启灵。</param>
+    private static bool Awaken(ActorExtend actor, bool adapted, bool announce)
+    {
+        string species = actor.Base.asset.id;
+        bool created = adapted
+            ? YaoContent.YaoSpeciesTemplates.TryCreateAdaptedTrueForm(species, actor)
+            : YaoContent.YaoSpeciesTemplates.TryCreateTrueForm(species, actor);
+        if (!created)
         {
-            ModClass.LogError($"启灵雨：物种 {actor.Base.asset.id} 建立真身失败");
+            if (actor.HasComponent<YaoBody>()) actor.E.RemoveComponent<YaoBody>();
+            ModClass.LogError($"启灵：物种 {species} 建立真身失败");
             return false;
         }
 
         actor.NewCultisys(Cultisyses.Yao);
-
-        // 雨中启灵同样表达潜伏血脉，命中血脉的动物不会浪费这次机会。
         YaoBloodlineService.Awaken(actor);
-
-        YaoWorldLog.Awakened(actor, actor.Base.asset.id);
-        OpportunityWorld.Current.Awakening(actor);
+        if (actor.HasComponent<YaoAwakeningPotential>()) actor.E.RemoveComponent<YaoAwakeningPotential>();
+        if (announce)
+        {
+            YaoWorldLog.Awakened(actor, species);
+            OpportunityWorld.Current.Awakening(actor);
+        }
         return true;
     }
 }
