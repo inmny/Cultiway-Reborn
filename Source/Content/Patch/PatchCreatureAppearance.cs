@@ -41,6 +41,13 @@ public static class PatchCreatureAppearance
                 ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
             data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);
+            // 灵植走单位批次，单独跟随树木的远景过渡。仅调整画面，保留单位自身大小。
+            if (actor.asset == Actors.Plant)
+            {
+                float zoom = World.world.quality_changer.getTweenBuildingsValue();
+                data.scales[i].x *= zoom;
+                data.scales[i].y *= zoom;
+            }
             if (sampling) ActorProjection.Observe(actor, data, i);
         }
         MountedArt.Main(__instance);

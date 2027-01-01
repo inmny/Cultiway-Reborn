@@ -17,8 +17,7 @@ internal static class PatchMineralHarvest
     private static void After(Building __instance, Actor pBy, (WorldTile Tile, NaturalForm Form) __state)
     {
         if (__state.Tile == null || !__instance.isOnRemove()) return;
-        __instance.data.get("cultiway.meteor", out bool meteor, false);
-        MineralDeposits.Extract(pBy, __state.Tile, __instance.id, meteor, __state.Form);
+        MineralDeposits.Extract(pBy, __state.Tile, __instance.id, MineralDeposits.Independent(__instance), __state.Form);
     }
 
     /// <summary>原版完成并行准备后才在主线程取像素图。保持地块、占地和阴影沿用原矿体。</summary>
@@ -40,8 +39,7 @@ internal static class PatchMineralHarvest
             if (rock.asset.building_type != BuildingType.Building_Mineral || rock.isOnRemove()) continue;
             var form = MineralDeposits.Read(rock);
             if (!form.Valid) continue;
-            rock.data.get("cultiway.meteor", out bool meteor, false);
-            if (!meteor && !MineralDeposits.Available(rock.current_tile)) continue;
+            if (!MineralDeposits.Independent(rock) && !MineralDeposits.Available(rock.current_tile)) continue;
             var sprite = Visuals.Nature.NaturalPictures.Deposit(form, data.main_sprites[i]);
             if (sprite == null) continue;
             data.main_sprites[i] = sprite;

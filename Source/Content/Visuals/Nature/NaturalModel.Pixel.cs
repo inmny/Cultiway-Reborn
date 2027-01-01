@@ -75,7 +75,40 @@ internal sealed partial class NaturalModel
         return colors;
     }
 
-    private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera, FormGrowth rig = null)
+    /// <summary>地图用高分辨率取样后合并到树木的像素网格，保留细茎和晶尖，透明处不加轮廓。</summary>
+    internal float PaintMap(Texture2D target)
+    {
+        Rasterize(32, 0, 0, false, null, outline: false);
+        int side = target.width;
+        var pixels = new Color32[side * side];
+        int bottom = side;
+        for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+        {
+            int x0 = x * size / side, x1 = (x + 1) * size / side;
+            int y0 = y * size / side, y1 = (y + 1) * size / side;
+            int r = 0, g = 0, b = 0, count = 0;
+            for (int j = y0; j < y1; j++)
+            for (int i = x0; i < x1; i++)
+            {
+                var c = colors[j * size + i];
+                if (c.a == 0) continue;
+                r += c.r;
+                g += c.g;
+                b += c.b;
+                count++;
+            }
+            if (count * 4 < (x1 - x0) * (y1 - y0)) continue;
+            pixels[y * side + x] = new Color32((byte)(r / count), (byte)(g / count), (byte)(b / count), 255);
+            bottom = Min(bottom, y);
+        }
+        target.SetPixels32(pixels);
+        target.Apply(false, true);
+        return bottom / (float)side;
+    }
+
+    private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera,
+        FormGrowth rig = null, bool outline = true)
     {
         size = width;
         screen ??= new Sample[vertices.Count];
@@ -113,7 +146,7 @@ internal sealed partial class NaturalModel
             float near = Max(Max(depths[i - 1], depths[i + 1]), Max(depths[i - size], depths[i + size]));
             if (depths[i] < -99)
             {
-                if (near > -99) colors[i] = new Color32(6, 16, 28, 215);
+                if (outline && near > -99) colors[i] = new Color32(6, 16, 28, 215);
             }
             else if (near - depths[i] > Max(.095f, 2f / scale))
             {
