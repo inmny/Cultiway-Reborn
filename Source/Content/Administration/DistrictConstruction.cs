@@ -193,29 +193,7 @@ internal static class DistrictConstruction
         {
             if (!fire.isUsable() || fire.isUnderConstruction() || fire.resources == null) continue;
             if (temporary && fire == fallback) city.storages.Add(fire);
-            else if (MoveStock(fire.resources, city.stockpiles)) city.storages.Add(fire);
+            else if (Autonomy.SettlementStock.TransferStock(city, fire.resources)) city.storages.Add(fire);
         }
-    }
-
-    /// <summary>仓库接手时只转入能装下的数量。仍有余货的篝火保留在可取货列表中。</summary>
-    private static bool MoveStock(CityResources source, List<Building> destinations)
-    {
-        bool remaining = false;
-        foreach (var slot in source.getSlots())
-        {
-            if (slot.amount <= 0) continue;
-            foreach (var store in destinations)
-            {
-                if (store.resources == null || store.resources == source || store.asset.storage_only_food && !slot.asset.food) continue;
-                int before = store.getResourcesAmount(slot.id);
-                int moved = System.Math.Min(slot.amount, slot.asset.maximum - before);
-                if (moved <= 0) continue;
-                store.resources.set(slot.id, before + moved);
-                slot.amount -= moved;
-                if (slot.amount == 0) break;
-            }
-            remaining |= slot.amount > 0;
-        }
-        return remaining;
     }
 }

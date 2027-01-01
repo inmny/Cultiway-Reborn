@@ -1,4 +1,3 @@
-using System.Linq;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.Content.VillageDuties;

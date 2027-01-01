@@ -11,11 +11,15 @@ internal static class VillageApiary
     /// <summary>原版会被蜜蜂访问的各地花种。</summary>
     private static readonly string[] Flowers = { "flower", "jungle_flower", "wasteland_flower", "flame_flower" };
 
+    /// <summary>从分工到实际采收都要有接收蜂蜜的货位。</summary>
+    private static bool CanDeliver(City city) => city != null && city.hasStorageBuilding() &&
+        city.hasSpaceForResourceInStockpile(ResourceLibrary.honey);
+
     /// <summary>清点成熟蜂巢，缺蜂或需要建巢时只额外安排一个人。</summary>
     /// <param name="city">原版村庄。</param>
     internal static int Jobs(City city)
     {
-        if (!city.hasStorageBuilding() || !city.hasSpaceForResourceInStockpile(ResourceLibrary.honey)) return 0;
+        if (!CanDeliver(city)) return 0;
         int ready = 0, total = 0;
         bool maintenance = false;
         foreach (var zone in city.zones)
@@ -40,7 +44,7 @@ internal static class VillageApiary
 
     /// <summary>每八十人多养一群，最多四群。新巢需两份未预订的木材。</summary>
     private static bool CanExpand(City city, int total) =>
-        total < Math.Min(4, 1 + city.status.population / 80) && SettlementStock.Available(city, "wood") >= 2;
+        total < Math.Min(4, 1 + PopulationRegister.Residents(city) / 80) && SettlementStock.CanBuild(city, 2, 0);
 
     /// <summary>只使用未被建筑、田地、道路及铁路占用的安全地块。</summary>
     private static bool Free(WorldTile tile, City city) => tile?.zone?.city == city && tile.Type.ground &&
@@ -110,6 +114,7 @@ internal static class VillageApiary
     internal static WorldTile Choose(Actor worker)
     {
         var city = worker.city;
+        if (!CanDeliver(city)) return null;
         Building ready = null, empty = null;
         int total = 0;
         foreach (var zone in city.zones)
@@ -136,7 +141,7 @@ internal static class VillageApiary
     }
 
     /// <summary>只收取仍在本村、工人够得到且已经成熟的蜂蜜。</summary>
-    internal static bool Ready(Actor worker) => Usable(worker.beh_building_target, worker.city) &&
+    internal static bool Ready(Actor worker) => CanDeliver(worker.city) && Usable(worker.beh_building_target, worker.city) &&
         worker.beh_building_target.current_tile == worker.beh_tile_target &&
         Toolbox.SquaredDistTile(worker.current_tile, worker.beh_tile_target) <= 2 &&
         worker.beh_building_target.hasResourcesToCollect();
@@ -148,8 +153,7 @@ internal static class VillageApiary
         var city = worker.city;
         var tile = worker.beh_tile_target;
         if (city == null || tile?.zone?.city != city || Toolbox.SquaredDistTile(worker.current_tile, tile) > 2 ||
-            !city.hasStorageBuilding() ||
-            !city.hasSpaceForResourceInStockpile(ResourceLibrary.honey)) return false;
+            !CanDeliver(city)) return false;
         var hive = worker.beh_building_target;
         if (hive != null)
         {
@@ -162,9 +166,8 @@ internal static class VillageApiary
             int total = 0;
             foreach (var zone in city.zones) total += zone.countBuildingsType(BuildingList.Hives);
             if (!CanExpand(city, total) || !Site(city, tile)) return false;
-            hive = World.world.buildings.addBuilding("beehive", tile, pCheckForBuild: true);
+            hive = SettlementStock.Construct(city, tile, AssetManager.buildings.get("beehive"), 2, 0, checkSite: true);
             if (hive == null) return false;
-            city.takeResource("wood", 2);
         }
         if (!Nectar(city, tile, true) || hive.hasResidents()) return false;
         for (int i = 0; i < Math.Min(3, hive.asset.housing_slots); i++)
