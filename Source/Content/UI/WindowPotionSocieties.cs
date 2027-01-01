@@ -159,7 +159,8 @@ public sealed class WindowPotionSocieties : AbstractWideWindow<WindowPotionSocie
         foreach (var s in book.Societies.Values)
         {
             if (kind != 0 && s.Church != (kind == 2)) continue;
-            if (query.Length == 0 || Contains(Name(s), query) || s.Members.Keys.Any(id => Contains(Person(id), query)))
+            if (query.Length == 0 || Contains(Name(s), query) || Contains(s.FounderName ?? "", query) ||
+                Contains(s.CircleName ?? "", query) || s.Members.Keys.Any(id => Contains(Person(id), query)))
                 matches.Add(s);
         }
         matches.Sort((a, b) => a.Founder.CompareTo(b.Founder));

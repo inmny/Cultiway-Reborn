@@ -5,7 +5,7 @@ from pathlib import Path
 from run import HERE, dev, read, write
 
 
-POTIONS = ('century', 'conclave', 'communion', 'parish', 'aspects', 'seals', 'glory', 'density', 'visitors', 'grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
+POTIONS = ('circles', 'century', 'conclave', 'communion', 'parish', 'aspects', 'seals', 'glory', 'density', 'visitors', 'grimoire', 'witness', 'court', 'resonance', 'reading', 'revisit', 'shipping', 'ports', 'birthright', 'search', 'custody', 'brewing', 'pantheon', 'relics', 'passage', 'orders', 'suspension', 'local', 'succession', 'flight', 'recovery', 'crowd')
 SHARED = ('resident_worlds', 'resident_index', 'districts')
 CASES = ('prepare', 'inventory', 'state', 'roads', 'boundaries', 'hives', 'interface',
          'lineage', 'admission', 'reopen', 'relief', 'callbacks', *POTIONS, *SHARED, 'population')

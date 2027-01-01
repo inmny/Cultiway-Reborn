@@ -12,8 +12,12 @@ internal sealed partial class PotionSociety
 
     /// <summary>抵挡另一份存档中相同编号的名册。</summary>
     internal Association Group => Registry.Current.Get(Organization) is { Living: true } g && g.Register == this ? g : null;
-    /// <summary>改制只换后缀。保留创立人名号与创会年份。</summary>
-    internal string Title => (FounderName ?? "#" + Founder) + " · " + PotionNames.Text(null, Church ? "Church" : "Circle");
+    /// <summary>创会时定下的全名。直接建立的教会没有前身。</summary>
+    public string CircleName;
+    /// <summary>改制沿用会号，直接建立的教会保留原本的称呼。</summary>
+    internal string Title => string.IsNullOrWhiteSpace(CircleName)
+        ? (FounderName ?? "#" + Founder) + " · " + PotionNames.Text(null, Church ? "Church" : "Circle")
+        : Church ? CircleNames.Stem(CircleName) + PotionNames.Text(null, "Church") : CircleName;
     /// <summary>只有教会立同门止戈之誓。密会成员可以交换，教会信徒可以按贡献请领。</summary>
     internal Charter Rules => new()
     {
@@ -38,8 +42,16 @@ internal sealed partial class PotionSociety
     }
 
     /// <summary>创立、旧名册首次登记及正常重读走同一路径。</summary>
-    internal void Register(bool restoring) =>
+    internal void Register(bool restoring)
+    {
+        if (!Church && string.IsNullOrWhiteSpace(CircleName))
+        {
+            var people = PotionWorld.Book.People;
+            var founder = people.TryGetValue(Founder, out var original) ? original : people[Leader];
+            CircleName = CircleNames.Generate(this, founder.Path);
+        }
         Organization = Registry.Current.BindRoll(Organization, this, Title, Rules, Founder, HomeCity, Founded, restoring).Id;
+    }
 
     /// <summary>两份世界资料都恢复完毕才建立联系，按原编号顺序登记尚无组织编号的旧名册。</summary>
     internal static void Restore()

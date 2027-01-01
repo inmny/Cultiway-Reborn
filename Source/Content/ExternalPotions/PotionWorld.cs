@@ -71,6 +71,7 @@ internal static class PotionWorld
         var saves = ModClass.I.WorldSaves;
         saves.World.Register(new SaveSection<MapBox, PotionLedger>("external_potions", "外物魔药", 8,
             _ => Book, (_, book) => Reset(book), book => book.Validate(), new ISaveMigration[] { new AddStores(), new AddItems(), new AddOffices(), new AddDigestion(), new AddWild(), new AddSocieties(), new AddAuthority() }) { BeforeActors = true });
+        CircleNames.Initialize();
         PotionSociety.RegisterActs();
         saves.WorldRestored += PotionSociety.Restore;
         saves.WorldRestored += PotionSources.Restore;

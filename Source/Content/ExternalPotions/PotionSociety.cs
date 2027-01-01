@@ -14,7 +14,7 @@ internal sealed partial class PotionSociety : IRegister
 {
     /// <summary>创立者的永久编号。</summary>
     public long Founder;
-    /// <summary>创立时的名称。更换主持人后保留原组织的来历。</summary>
+    /// <summary>创立时的人物姓名。更换主持人后保留原组织的来历。</summary>
     public string FounderName;
     /// <summary>密会现任主持人或教会真神。</summary>
     public long Leader;

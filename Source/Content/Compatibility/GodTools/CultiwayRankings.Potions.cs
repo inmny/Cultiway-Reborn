@@ -79,8 +79,7 @@ internal static partial class CultiwayRankings
             api.Field<BeyonderRow>(Beyonders, field, Locale + field, kind, row => Read(row.Key));
             api.Field<Actor>(Actors, "cultiway:" + field, Locale + field, kind, a => Read(a.id));
         }
-        Membership("potion_group", "Category", (_, s) => api.Choice(Key(s.Founder), s.FounderName + " · " +
-            LM.Get("Cultiway.Potion." + (s.Church ? "Church" : "Circle"))));
+        Membership("potion_group", "Category", (_, s) => api.Choice(Key(s.Founder), s.Title));
         Membership("potion_credit", "Integer", (id, s) => s.Church ? api.Number(s.Members[id]) : null);
         Membership("potion_anchors", "Integer", (id, s) => s.Role(id) == SocietyRole.Deity ? api.Number(s.Anchors) : null);
         PersonalActor("spirit", (actor, p) => api.Number((int)p.Balance(PotionWorld.TimeOf(actor))), "Integer");
