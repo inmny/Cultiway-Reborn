@@ -1,0 +1,37 @@
+// 真实前军发令。未建立城市和兵团的同阵骑士，按实装和实际距离决定推进、协防及轮射。
+var lead=Adept(0,9);var bearer=lead.Base;
+var party=new[]{bearer,Adept(1,7).Base,Adept(5,7).Base,Adept(2,7).Base};
+var target=Dummy(center+Vector2.right*2.57f);
+var mark=target.current_position;
+Rest(target,mark);
+var place=center-Vector2.right*2.13f;
+var posts=new[]{place,place+new Vector2(.27f,-1.21f),place+new Vector2(-2.1f,1.01f),place+new Vector2(.54f,1.39f)};
+for(int i=0;i<party.Length;i++){
+ var a=party[i];a.setKingdom(bearer.kingdom);Ready(a,posts[i]);a.makeWait(30);a.finishScale();a.attack_timer=999;
+}
+await RunFor(.38f);Static("KnightCombat.KnightLessons","Train",lead);
+string order="v4.full_attack";
+Check(Learned(lead).Contains(order),"同行未授");
+var handle=ResolveMove(lead,order);
+foreach(var s in party.Skip(1))Ready(s,center-Vector2.right*33);
+await RunFor(.23f);
+bool solo=ActiveAbilityService.ResolveControlState(lead,handle).CanUse;
+Check(!solo,"空阵仍能发令");
+for(int i=0;i<party.Length;i++){
+ Ready(party[i],posts[i]);party[i].makeWait(30);party[i].addAggro(target);target.addAggro(party[i]);
+}
+target.setAttackTarget(bearer);await RunFor(.39f);
+var before=party.Select(x=>x.GetExtend().GetCultisys<Knight>().vigor).ToArray();int hp=target.getHealth();
+var first=Dispatch(lead,order,mark);Check(first!=null,"合击起手失败");
+var plans=(IList)T("Concord").GetField("live",F).GetValue(null);
+object plan=null;
+var startAt=map.getCurWorldTime();Config.paused=false;
+while(map.getCurWorldTime()<startAt+6.62f){
+ await Game.NextFrame();
+ if(plan==null)plan=plans.Cast<object>().FirstOrDefault(x=>Read(x,"leader")==bearer);
+}
+Config.paused=true;
+var loss=before.Select((x,i)=>x-party[i].GetExtend().GetCultisys<Knight>().vigor).ToArray();
+Check(plan!=null,"未响应 "+string.Join("/",first.Facts.Select(x=>x.Phase))+" "+string.Join(",",loss));
+return new{solo,paid=loss,hurt=hp-target.getHealth(),reason=Read(plan,"Result"),guard=Read(plan,"Guards"),push=Read(plan,"Charges"),
+ shots=Read(plan,"Shots"),everyoneFree=party.All(x=>!(bool)Static("Concord","Occupied",x)&&!Locked(x.id))};

@@ -1,0 +1,52 @@
+// 逐一试排真实词条。检查每层配方、所学与换档后同一施法入口。
+var output=new List<object>();var issues=new List<string>();var peopleIds=new List<long>();
+for(int i=0;i<elements.Length;i++){
+ var line=LineAt(i);
+ var designs=(Array)Read(line,"designs");
+ for(int g=1;g<=4;g++){
+  try{
+   var recipe=Read(Static("Combat.SkillV4.SpellV4Catalog","CompileDesign",Call(designs.GetValue(g),"CopyForEdit")),"Recipe");
+   output.Add(new{school=elements[i],g,parts=Read(recipe,"Count"),cost=Read(recipe,"UpfrontCost")});
+  }catch(Exception ex){issues.Add(elements[i]+g+" "+ex.GetBaseException().Message);}
+ }
+ if(issues.Count==0){
+  var owner=Adept(i,4);Initiate(owner,i,4);peopleIds.Add(owner.Base.id);
+ }
+}
+var pairs=(IDictionary)T("Combat.SkillV4.HeavenScrolls").GetField("Links",F).GetValue(null);
+foreach(string title in pairs.Keys){
+ try{Static("Combat.SkillV4.SpellV4Catalog","CompileDesign",Call(pairs[title],"CopyForEdit"));}
+ catch(Exception ex){issues.Add(title+" "+ex.GetBaseException().Message);}
+}
+if(issues.Count!=0)return new{issues};
+var saved=await Save();await Load(saved);
+var held=new List<string>();var titles=new HashSet<string>();var books=new List<object>();
+string Heading(string id)=>(string)Read(Static("Combat.SkillV4.SkillReading","Spell",id,null),"Name");
+for(int i=0;i<elements.Length;i++){
+ var owner=World.world.units.get(peopleIds[i]).GetExtend();
+ var steps=new List<object>();
+ for(int g=0;g<=4;g++){
+  string id=ResolveMove(owner,BookAt(i,g)).EntryId;
+  string title=Heading(id);
+  Check(!String.IsNullOrWhiteSpace(title)&&!title.StartsWith("Cultiway.")&&titles.Add(title),"卷名碰撞或未译 "+title);
+  held.Add(id);steps.Add(new{id,title});
+ }
+ var related=(string[])Read(LineAt(i),"Related");
+ foreach(string id in related)Check(!String.IsNullOrWhiteSpace(Heading(id)),"旁支无名 "+id);
+ books.Add(new{path=elements[i],steps,related,finish=Read(LineAt(i),"Finish")});
+}
+Check(held.Distinct().Count()==70,"成品身份冲突或丢失");
+// 低阶卷内变化也应能由人物对敌选用。这里只询问权重，不命令人物施法。
+var candidate=PartnerAt(2,0);
+var plans=new List<int>();
+for(int g=0;g<=1;g++){
+ var student=Adept(0,g);
+ for(int i=0;i<elements.Length;i++){
+  var id=Initiate(student,i,g);
+  int score=ActiveAbilityService.ResolveAiWeight(student,ResolveMove(student,id),candidate);
+  Check(score>0,"低阶卷内招式没有参战机会 "+Heading(id));
+  plans.Add(score);
+ }
+}
+System.IO.File.WriteAllText(dir+"/books.json",Newtonsoft.Json.JsonConvert.SerializeObject(books));
+return new{kept=held.Count,links=pairs.Count,output,plans,dir};

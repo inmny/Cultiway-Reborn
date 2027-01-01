@@ -1,0 +1,53 @@
+// 从正式卷册复制阵势。工作线程只取冻结的变阵资料，不读世界和人物。
+var catalog=(IDictionary)T("Combat.SkillV4.HeavenScrolls").GetField("All",F).GetValue(null);
+var taps=new List<Func<int,float,Vector2,bool,Vector3>>();
+var widths=new List<int>();int positions=0;
+foreach(object line in catalog.Values){
+ var compiled=((Array)Read(line,"designs")).GetValue(4);
+ // 无独立阵位的主线比较其实际碰撞取样，和飞行阵使用同样的输入数与顺序。
+ if(Read(compiled,"Swarm")==null){
+  var recipe=Read(T("Combat.SkillV4.SpellV4Catalog").GetMethod("CompileDesign",F).Invoke(null,new object[]{Call(compiled,"CopyForEdit")}),"Recipe");
+  var shape=Read(recipe,"Shape");
+  var span=(float)Read(recipe,"Duration");
+  var sample=(Func<Cultiway.Core.Skills.Spells.SpellFrame,Vector3>)(frame=>{
+   var measure=((Cultiway.Core.Skills.Spells.SpellShape)shape).Measure(in frame);
+   return measure.Half;
+  });
+  var strikes=T("Combat.SkillV4.BeatShape");
+  var hand=(Func<Vector2,Vector2,float,float,int,bool,Vector2>)strikes.GetMethod("Hand",F).CreateDelegate(typeof(Func<Vector2,Vector2,float,float,int,bool,Vector2>));
+  var wave=(Func<float,bool,float>)strikes.GetMethod("Wave",F).CreateDelegate(typeof(Func<float,bool,float>));
+  widths.Add(8);
+  taps.Add((index,at,axis,_)=>{
+    float u=at%1;
+    var dir=new Vector2(Mathf.Cos(index*.7854f),Mathf.Sin(index*.7854f));
+    Vector3 result=sample(new Cultiway.Core.Skills.Spells.SpellFrame(Vector3.zero,dir,Vector3.one*(1+u),span*u,u,index));
+    return result+(Vector3)hand(dir,Vector2.Perpendicular(dir),result.x,u,(index&1)==0?1:-1,index>=4)+Vector3.forward*wave(u,(index&1)==1);
+  });
+  continue;
+ }
+ var array=Call(Read(compiled,"Swarm"),"Copy");
+ int count=(int)Read(array,"Count");widths.Add(count);positions+=count;
+ Call(array,"Prepare",false);
+ var fn=(Func<int,float,Vector2,bool,Vector3>)array.GetType().GetMethod("Offset",F).CreateDelegate(typeof(Func<int,float,Vector2,bool,Vector3>),array);
+ var serial=Enumerable.Range(0,count).Select(i=>fn(i,.42f,Vector2.right,false)).ToArray();
+ Call(array,"Prepare",true);
+ Check(Enumerable.Range(0,count).Select(i=>fn(i,.42f,Vector2.right,false)).SequenceEqual(serial),"阵位预排有差异");
+ taps.Add(fn);
+}
+Vector3 Sample(int q){
+ int n=q%taps.Count;int i=q/taps.Count;
+ return taps[n](i%widths[n],((i/widths[n])%96)*.0125f,Vector2.right,false);
+}
+var baseline=Enumerable.Range(0,196608).Select(Sample).ToArray();
+var summary=new List<object>();
+foreach(int lanes in new[]{1,4,8}){
+ var values=new Vector3[baseline.Length];
+ var workers=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ await Task.Run(()=>Parallel.For(0,values.Length,new ParallelOptions{MaxDegreeOfParallelism=lanes},i=>{
+  if(i%128==0) workers.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  int j=values.Length-1-i;values[j]=Sample(j);
+ }));
+ Check(baseline.SequenceEqual(values)&&(lanes==1||workers.Count>1),"线程改变阵势");
+ summary.Add(new{lanes,workers=workers.Count,positions,paths=taps.Count,checks=values.Length});
+}
+return summary;

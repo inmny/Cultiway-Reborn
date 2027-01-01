@@ -1,0 +1,36 @@
+// 以每人的正式领悟入口抽取。同一人不重复记录，进度在读档前后按身份比较。
+var inherited=new Dictionary<long,string[]>();
+var branchSet=new HashSet<string>();
+foreach(var key in elements){
+ var line=((IDictionary)T("Combat.SkillV4.HeavenScrolls").GetField("All",F).GetValue(null))[key];
+ foreach(var spell in (string[])Read(line,"Related"))branchSet.Add(spell);
+ branchSet.Add((string)Read(line,"Basis"));branchSet.Add((string)Read(line,"Finish"));
+}
+var common=(string[][])T("Combat.SkillV4.HeavenScrolls").GetField("Common",F).GetValue(null);
+foreach(var list in common)foreach(string spell in list)branchSet.Add("v4."+spell);
+var draws=new List<string>();
+var learned=new HashSet<string>();
+for(int j=0;j<10;j++){
+ var owner=Adept(j,j%5);
+ for(int i=0;i<26;i++){
+  string name=(string)Static("Combat.SkillV4.LearnedSpellV4Abilities","ComprehendBasis",owner,j*2451+i);
+  if(name!=null)draws.Add(name);
+ }
+ var known=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",owner,false);
+ inherited[owner.Base.id]=known.ToArray();learned.UnionWith(known);
+}
+var master=Adept(0,4);
+foreach(string id in branchSet){
+ var basis=Static("Combat.SkillV4.SpellV4Catalog","RecipeFor",id);
+ Check(basis!=null,"无原术 "+id);
+}
+var save=await Save();await Load(save);
+int total=0;
+foreach(var row in inherited){
+ var owner=World.world.units.get(row.Key).GetExtend();
+ var known=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",owner,false);
+ Check(known.SetEquals(row.Value),"读档所学发生变化 "+row.Key);
+ total+=known.Count;
+}
+System.IO.File.WriteAllText(dir+"/classes.json",Newtonsoft.Json.JsonConvert.SerializeObject(new{draws,common,branchSet}));
+return new{dir,persons=inherited.Count,total,draws=draws.Count,unique=learned.Count,cover=branchSet.Count};

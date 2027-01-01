@@ -1,0 +1,12 @@
+// 雨落时受术位置才决定治疗。靶子预伤不叠加其他疗效。
+var serpent=BeastAdept(6,2);var human=Human(GroundAt(1),1,"舟子").Base;
+var dragon=serpent.Base;human.setKingdom(dragon.kingdom);
+Rest(dragon,center);Rest(human,center+Vector2.right*1.18f);await RunFor(.3f);
+human.setHealth(human.getMaxHealth()/3);dragon.setHealth(dragon.getMaxHealth()/3);
+int before=human.getHealth(),casterHp=dragon.getHealth();
+var healing=Dispatch(serpent,"v4.call_rain",center+Vector2.right*.51f);
+Check(healing!=null,"唤雨被拒");await RunFor(1.64f);
+var steps=healing.Facts.Select(f=>f.Phase+" "+f.Target).ToArray();
+var healed=human.getHealth()-before;
+var self=dragon.getHealth()-casterHp;
+return new{healed,self,before,after=human.getHealth(),casterHp,dragonHp=dragon.getHealth(),id=human.id,casterId=dragon.id,steps};

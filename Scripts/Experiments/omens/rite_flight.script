@@ -1,0 +1,16 @@
+// 阴箭已经离手但还在空中。原约耗尽后存档，读回须能沿已付的阵位走完。
+var p=Adept(1,2);var who=p.Base;long id=who.id;
+var target=PartnerAt(4,0);Ready(who,center-Vector2.right*4);who.addAggro(target);
+var spell=Initiate(p,1,2);var handle=ResolveMove(p,spell);float before=Stock(p,1);
+Check(ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(null,target.current_position),ActiveAbilityUseOrigin.Script),"未出幡");
+Config.paused=false;
+await Game.WaitUntil(()=>Stock(p,1)<before,300);
+Config.paused=true;
+var open=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==spell);
+var captured=Call(open,"CaptureFlight")!=null;float paid=Stock(p,1);
+var folder=await Save();await Load(folder);
+var restored=map.units.get(id).GetExtend();
+var flight=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==spell);
+await RunFor(3.7f);
+return new{before,paid,captured,resumed=flight!=null,finished=flight!=null&&(bool)Read(flight,"Ended"),
+ after=Stock(restored,1),marks=flight?.Facts.Select(x=>x.Phase).Distinct().ToArray()};

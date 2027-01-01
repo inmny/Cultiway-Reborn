@@ -1,0 +1,24 @@
+// 逐项交给正式训练与战技创法，不直接写入技能。授课的人各自持有相应的实装。
+var bindings=(IDictionary)T("KnightCombat.KnightLessons").GetField("Books",F).GetValue(null);
+var chapters=new Dictionary<string,object>();var missed=new List<string>();
+for(int j=0;j<6;j++){
+ var person=Adept(j,9);
+ var hero=person.Base;
+ var prepared=new List<object>();
+ var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(person,handles);
+ var known=Learned(person);
+ foreach(object f in (IEnumerable)bindings[groups[j]]){
+   string first=(string)Read(f,"First"),second=(string)Read(f,"Second"),key=(string)Read(f,"Key");
+   var move=handles.FirstOrDefault(h=>h.EntryId==key);
+   bool got=move.EntryId==key;
+   var link=((string)Static("KnightCombat.KnightLessons","Title",key)).Localize();
+   if(!got)missed.Add(groups[j]+" "+second+"  "+known.Contains(second)+" "+handles.Any(x=>x.EntryId==first));
+   prepared.Add(new{first,second,key,link,got,when=Read(f,"When").ToString(),rank=Read(f,"Level")});
+ }
+ var martial=Learned(person);
+ int best=Array.IndexOf((string[])Read(paths["vitality"],"Keys"),martial.FirstOrDefault(x=>x==((string[])Read(paths["vitality"],"Keys"))[9]));
+ if(best<0)missed.Add(groups[j]+" 始祖战魂 "+string.Join(",",martial));
+ chapters.Add(groups[j],new{prepared,martial,best,total=handles.Count});
+}
+FileOf("paths",chapters);
+return new{dir,missed};

@@ -1,0 +1,122 @@
+// 入场前准备本门资料。两人同境，技能表仍从正式授课、装备与入门规则产生。
+const int tier=__LEVEL__,limit=__HP__,seed=__SEED__,stage=__STAGE__;
+Randy.resetSeed(seed);
+var firstArt=__FIRST__;var secondArt=__SECOND__;
+var left=Adept(firstArt,tier);var right=Adept(secondArt,tier);
+var first=left.Base;var second=right.Base;
+long firstId=first.id,secondId=second.id;
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+int rate=Time.captureFramerate;const int fps=20;
+var actions=new List<object>();var sample=new List<object>();var learned=new List<object>();
+var titleByKey=new Dictionary<string,string>();
+var seen=new HashSet<long>();
+var tracked=new List<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var starts=new List<ConstructedCastStarted>();var hits=new List<ConstructedContact>();var ends=new List<ConstructedCastEnded>();
+bool talk=PlayerConfig.optionBoolEnabled("talk_bubbles");PlayerConfig.setOptionBool("talk_bubbles",false);
+try{
+ lens=5.37f;lookAt=center+Vector2.up*.73f;await Fix();
+ for(int x=-22;x<=22;x++)for(int y=-22;y<=22;y++){
+  var spot=GroundAt(x,y);
+  if(spot!=null&&(!spot.Type.ground||spot.Type.block||spot.Type.damage_units))
+   spot.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+  if(spot!=null&&__YARD__&&x*x+y*y is >=72 and <=184){
+   if(spot.building!=null)spot.building.removeBuildingFinal();
+   spot.setTileTypes(TileLibrary.mountains,null,true);
+  }
+ }
+ await Frames(5);
+ int months=__MONTHS__;
+ var course=new List<object>{new{month=0,left=Learned(left).ToArray(),right=Learned(right).ToArray()}};
+ __EXPERIENCE__
+ if(months>0){
+  // 先让世界处理跳过的年月和一次性恢复。人物此时尚未结仇，也未登记交锋。
+  Ready(first,center-Vector2.right*21);Ready(second,center+Vector2.right*21);
+  Config.paused=false;await Frames(10);Config.paused=true;
+ }
+ second.setKingdom(map.kingdoms_wild.get(__FOE__));
+if(first.kingdom==second.kingdom)second.setKingdom(map.kingdoms_wild.get("mad"));
+
+ foreach(var p in new[]{left,right}){
+  var a=p.Base;int index=a==first?firstArt:secondArt;
+  __LESSONS__
+  if(paths[elements[index]] is { } line){
+    foreach(string id in (IEnumerable)Read(line,"Basics")){
+      if(!Learned(p).Contains(id))Learn(p,id);
+    }
+    foreach(object branch in (IEnumerable)Read(line,"Branches")){
+      if((int)Read(branch,"Level")<=tier && (bool)Call(branch,"Eligible",Learned(p),tier))
+        Static(V4+"HeavenScrolls","Pass",p,Read(branch,"Draft"),Read(branch,"Key"));
+    }
+  }
+  Ready(a,center+Vector2.right*((a==first?-.5f:.5f)*__GAP__));
+  __PARTNER__
+  __TEMPER__
+  a.removeTrait("super_health");
+  a.cancelAllBeh();a.setStatsDirty();a.updateStats();a.setHealth(limit==0?a.getMaxHealth():Math.Min(limit,a.getMaxHealth()));a.attack_timer=0;a.data.stamina=100;
+  __ENERGY__
+  var h=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(p,h);
+  foreach(var m in h)if(!string.IsNullOrEmpty(m.EntryId)&&m.EntryId.StartsWith("v4.")&&Learned(p).Contains(m.EntryId))
+    titleByKey[m.EntryId]=Heading(m.EntryId);
+  learned.Add(new{actor=a.id,school=elements[index],health=a.getHealth(),max=a.getMaxHealth(),energy=Energy(p,index),
+    skills=h.Select(x=>x.EntryId).ToArray()});
+ }
+ var pair=new[]{first,second};
+ Config.setWorldSpeed("x2",false);Time.captureFramerate=fps;
+ ActionSimulation.CastStarted+=starts.Add;ActionSimulation.ContactConfirmed+=hits.Add;ActionSimulation.CastEnded+=ends.Add;
+ double started=map.getCurWorldTime();double elapsed=0;int fallen=0;double lastThreat=0;
+ foreach(var a in pair){var rival=a==first?second:first;a.addAggro(rival);a.setAttackTarget(rival);}
+ var entrance=new List<object>();
+ void Inspect(double at){
+   foreach(var person in new[]{left,right}){
+     var source=person.Base;var foe=source==first?second:first;
+     if(source.data==null||foe.data==null)continue;
+     bool engagement=(bool)typeof(Cultiway.Core.Combat.Tactical.CombatWorldService).GetMethod("CanEngageTarget",F).Invoke(null,new object[]{source,foe});
+     entrance.Add(new{at,actor=source.id,can=source.canAttackTarget(foe),foe=source.areFoes(foe),engagement,
+       active=source.has_attack_target,near=source.distanceToObjectTarget(foe),flying=source.isFlying(),
+       control=Cultiway.Core.Combat.Tactical.CombatWorldService.ShouldTakeOver(source),
+       occupied=Cultiway.Core.Combat.Tactical.CombatWorldService.IsEngaged(source),gas=Energy(person,0),peace=source.hasTrait("peaceful"),ignore=source.isIgnoreFights(),young=source.isBaby(),willing=source.isAllowedToLookForEnemies()});
+   }
+ }
+ Inspect(0);
+ // 下文只采集。没有指定招式、调血、加蓝、重设仇恨、拉回场地或补发第二次进攻。
+ Config.paused=false;
+ while(elapsed<105){
+  await Game.NextFrame();elapsed=map.getCurWorldTime()-started;
+  foreach(Cultiway.Content.Visuals.PixelFx.PixelWorldCast cast in Flying()){
+   if(!seen.Add(cast.Id))continue;
+   var owner=Read(cast,"Source") as Actor;
+   if(owner!=first&&owner!=second)continue;
+   tracked.Add(cast);
+   actions.Add(new{t=elapsed,cast.Definition,actor=owner==first?firstId:secondId,cast.Id});
+  }
+  var axx=first.current_position;var bxx=second.current_position;
+  bool aLive=first.data?.id==firstId&&first.isAlive(),bLive=second.data?.id==secondId&&second.isAlive();
+  if(!aLive||!bLive){if(++fallen>34)break;}
+  else{
+   lookAt=Vector2.Lerp(lookAt,(axx+bxx)*.5f+Vector2.up*.78f,.16f);
+   lens=Mathf.Lerp(lens,Mathf.Max(4.72f,Mathf.Abs(axx.y-bxx.y)*.65f+2.62f,(axx-bxx).magnitude*.349f+2.73f),.14f);
+  }
+  if(!aLive||!bLive||first.has_attack_target||second.has_attack_target)lastThreat=elapsed;
+  if(entrance.Count<12&&elapsed>entrance.Count*.48&&aLive&&bLive)Inspect(elapsed);
+  if(elapsed-lastThreat>12)break;
+  if(elapsed>=frameNo/(double)fps){
+   Collect();
+   sample.Add(new{t=elapsed,left=aLive?first.getHealth():0,right=bLive?second.getHealth():0,ax=axx.x,ay=axx.y,bx=bxx.x,by=bxx.y});
+  }
+ }
+ Config.paused=true;
+ var timeline=tracked.SelectMany(c=>c.Facts.Select(f=>new{c.Id,t=Math.Round(f.WorldTime-started,3),f.Phase,f.HealthLost,f.Target})).ToArray();
+ FileOf("events",timeline);
+ var weapon=starts.Where(x=>x.SourceId==firstId||x.SourceId==secondId).Select(x=>new{t=x.WorldTime-started,actor=x.SourceId,x.AbilityId,x.CastId}).ToArray();
+ var duel=new{months,course,entrance,titleByKey,tier,seed,stage,limit,learned,fps,frameNo,elapsed,left=firstId,right=secondId,fallen,actions,weapon,sample,
+   finishes=ends.Select(x=>new{x.CastId,x.Cancelled,t=x.WorldTime-started}).ToArray(),
+   impacts=hits.Select(x=>new{x.CastId,x.Stage,x.TargetId,t=x.WorldTime-started}).ToArray()};
+ FileOf("duel",duel);
+ return new{dir,frameNo,elapsed,fallen,actors=new[]{firstId,secondId},hp=new[]{sample.First(),sample.Last()},weapons=weapon.Length,actions};
+}finally{
+ Config.paused=true;Time.captureFramerate=rate;
+ ActionSimulation.CastStarted-=starts.Add;ActionSimulation.ContactConfirmed-=hits.Add;ActionSimulation.CastEnded-=ends.Add;
+ PlayerConfig.setOptionBool("talk_bubbles",talk);ReleaseView();
+}

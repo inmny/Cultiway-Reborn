@@ -1,0 +1,33 @@
+// 取天然有来气、有人可立足的一节。未造脉、未改供量。直接朝地面出针。
+var vmap=WorldboxGame.I.SpiritVeins;
+var baseTile=map.tiles_list.Where(x=>x.main_type.ground&&!x.Type.block&&!x.isOnFire()&&x.building==null)
+ .Where(x=>vmap.GetSectionAtTile(x.tile_id) is {Patency:>.36f,EffectiveSupply:>0}&&x.neighbours.All(y=>y!=null&&y.main_type.ground&&!y.Type.block&&y.building==null))
+ .OrderBy(x=>Math.Abs(x.x-center.x)+Math.Abs(x.y-center.y)).First();
+int veinSpot=baseTile.tile_id;
+var section=vmap.GetSectionAtTile(veinSpot);int number=section.Id;
+var eye=new Vector2(baseTile.x+.5f,baseTile.y+.5f);
+var elder=SkillStudent(1,4);long elderId=elder.Base.id;
+var groundPoint=eye-Vector2.right*3;
+Rest(elder.Base,groundPoint);await RunFor(.22f);
+var echoes=new List<object>();
+async Task<float> Act(string key){
+ var shot=Dispatch(elder,"v4."+key,eye);
+ Check(shot!=null,key+" 未能发动");await RunFor(2.94f);
+ var seen=shot.Facts.Select(x=>x.Phase).Where(x=>x.Contains("V4")).Distinct().ToArray();
+ echoes.Add(new{key,seen,section.Patency,section.EffectiveSupply});
+ return section.Patency;
+}
+float flow=section.Patency, first=section.EffectiveSupply;
+float shut=await Act("stem_vein");float second=section.EffectiveSupply;
+Check(shut<flow&&second<first,"未截住 "+Newtonsoft.Json.JsonConvert.SerializeObject(echoes));
+var folder=await Save();await Load(folder);
+elder=map.units.get(elderId).GetExtend();vmap=WorldboxGame.I.SpiritVeins;
+section=vmap.GetSectionAtTile(veinSpot);float read=section.Patency;
+Check(section.Id==number&&Math.Abs(read-shut)<1e-5,"脉节解封");
+Call(vmap,"UpdateMonth");
+float month=section.Patency;
+Check(month>read&&month<flow,"月末未恢复");
+Rest(elder.Base,groundPoint);
+float restored=await Act("still_hill");
+Check(Math.Abs(restored-flow)<1e-5,"镇山不能复原 "+Newtonsoft.Json.JsonConvert.SerializeObject(echoes));
+return new{elderId,number,veinSpot,flow,first,shut,second,read,month,restored,echoes};

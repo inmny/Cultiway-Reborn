@@ -1,0 +1,30 @@
+// 保持距离、费用、镜头和目标不变，在山壁前确认触点，移去山壁后再出手。
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+var losses=new List<int>();
+var samples=new List<object>();
+for(int i=0;i<2;i++){
+ for(int y=-3;y<=3;y++){
+  if(i==0)GroundAt(1,y).setTileTypes(TileLibrary.mountains,null);
+  else GroundAt(1,y).setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+ }
+ var player=Adept(4,4);var self=player.Base;
+ var foe=PartnerAt(3,0);
+ var move=ResolveMove(player,Initiate(player,4,0));
+ Ready(self,center-Vector2.right*3);Ready(foe,center+Vector2.right*3);self.addAggro(foe);
+ int hp=foe.getHealth();
+ var aim=new ActiveAbilityTarget(null,center+Vector2.right*3,attackKingdom:self.kingdom);
+ var tape=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("v4.peak_seal",20,6,dir);
+ try{
+  Check(ActiveAbilityService.TryUse(player,move,aim,ActiveAbilityUseOrigin.Script),"未出手 "+i);
+  await RunFor(3.5f);
+ }finally{Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}
+ await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+ var trace=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(tape+"/record.json"))["events"];
+ var marks=trace.Where(x=>(string)x["Ability"]=="v4.peak_seal").Select(x=>(string)x["Marker"]).ToArray();
+ Check(!Flying().Cast<object>().Any(c=>Read(c,"Caster")==self),"法体未回收");
+ losses.Add(hp-foe.getHealth());
+ samples.Add(new{lost=losses[i],marks=marks.Distinct().ToArray()});
+ Ready(self,center-Vector2.right*46);Ready(foe,center+Vector2.right*46);
+}
+Check(losses[0]==0&&losses[1]>0,"山壁前后结果异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+return samples;

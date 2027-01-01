@@ -1,0 +1,21 @@
+// 法杖储能一拍，第二拍前一人撤出。两名帮手由真实邻近分配，不直接增加主法威力。
+var principal=Adept(7,9);var leader=principal.Base;var helper=Adept(6,6).Base;var second=Adept(4,6).Base;
+var foe=PartnerAt(3,0);
+var anchor=center-Vector2.right*3.38f;
+var spot=center+Vector2.right*2.56f;
+var spire="v4.sky_keep";
+Learn(principal,spire);Rest(leader,anchor);Rest(foe,spot);
+foreach(var ally in new[]{helper,second}){ally.setKingdom(leader.kingdom);ally.setMana(ally.getMaxMana());}
+Rest(helper,anchor+Vector2.up*1.93f);Rest(second,anchor-Vector2.up*2.12f);
+await RunFor(.23f);leader.addAggro(foe);foe.addAggro(leader);foe.setAttackTarget(leader);
+int left=leader.getMana(),both=helper.getMana()+second.getMana(),hp=foe.getHealth();
+Check((bool)Static("Concord","Prime",leader),"无法存储");
+Check(!(bool)Static("Concord","Prime",leader),"重复储能");
+var work=Static("Concord","Start",leader,foe,spire);
+Check(work!=null,"起手失败 "+MagicStaffTools.HasEquippedStaff(leader)+" "+ActiveAbilityService.ResolveControlState(principal,ResolveMove(principal,spire)).BlockReason);
+await RunFor(.68f);
+Ready(second,center-Vector2.right*31);
+await RunFor(7.84f);
+int paid=both-helper.getMana()-second.getMana(),release=(int)Read(work,"Released"),sent=(int)Read(work,"Delivered"),stored=(int)Read(work,"Stored"),hits=(int)Read(work,"Hits"),loss=hp-foe.getHealth();
+Check(release==1&&stored==1&&hits>0&&paid>0,"合术 "+Read(work,"Result")+" "+release+" "+stored+" "+sent+" "+hits+" "+loss+" "+paid);
+return new{release,sent,stored,hits,loss,paid,main=left-leader.getMana(),clean=!((bool)Static("Concord","Occupied",leader))};

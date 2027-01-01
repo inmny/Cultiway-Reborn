@@ -1,0 +1,16 @@
+// 两面在役幡，各自从真实敌手收取已付旧念。来历、反噬和退场均不从画面推算。
+var holder=Human(ground,4,"百魂幡主");
+var items=BindSouls(holder);
+var unit=holder.Base;Ready(unit,center-Vector2.right*3);
+var foeAlive=PartnerAt(2,0);unit.addAggro(foeAlive);
+var nameOfArt="v4.hungry_host";Learn(holder,nameOfArt);
+var h=ResolveMove(holder,nameOfArt);
+Check(ActiveAbilityService.TryUse(holder,h,new ActiveAbilityTarget(null,center,attackKingdom:unit.kingdom),ActiveAbilityUseOrigin.Script),"万鬼未出");
+var cast=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==nameOfArt);
+await RunFor(1.3f);
+var souls=Flying().Cast<object>().Where(x=>x.GetType().Name=="SummonedSpirit").Select(x=>(long)Read(x,"ActorId")).ToArray();
+var sources=items.Select(item=>Promise(item).Source).ToArray();
+var uses=items.Select(item=>Promise(item).Uses).ToArray();
+await RunFor(6);
+return new{souls,sources,uses,removed=souls.Count(id=>map.units.get(id)==null||!map.units.get(id).isAlive()),
+ received=cast.Facts.Count(x=>x.Phase.Contains("Arrived"))};

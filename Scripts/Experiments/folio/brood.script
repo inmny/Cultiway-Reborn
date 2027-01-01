@@ -1,0 +1,12 @@
+// 按原生虫类的繁衍条件找适配双亲。成年种群在镜头外正常投放。
+var list=new List<object>();
+int x=-5;
+foreach(var species in new[]{"beetle","bee","butterfly","grasshopper","fly"}){
+ var herd=Enumerable.Range(0,6).Select(n=>Wild(species,x,1)).ToArray();x+=2;
+ foreach(var beetle in herd)beetle.setNutrition(beetle.getMaxNutrition());
+ await Frames(4);
+ var a=herd[0];
+ list.Add(new {species,need=a.subspecies.needs_mate,age=a.isBreedingAge(),fertile=a.canBreed(),allowed=BabyHelper.canMakeBabies(a),
+    ready=herd.Count(p=>(bool)Static("Pasture","Parent",p)),pair=herd.Sum(p=>herd.Count(v=>(bool)Static("Pasture","Pair",p,v)))});
+}
+return list;

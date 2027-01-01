@@ -1,0 +1,18 @@
+// 实测精神连接转账及敌法干涉，两项均含出手消耗。出手前位移导致错失时收件人实收为零。
+var donor=Adept(6,7);var client=Adept(2,5);
+var a=donor.Base;var b=client.Base;var point=center+Vector2.right*1.5f;
+b.setKingdom(a.kingdom);Rest(a,center-Vector2.right*3);Rest(b,point);
+await RunFor(.45f);
+b.setMana(1,false);
+int from=a.getMana(),before=b.getMana();
+var sent=Dispatch(donor,"v4.mind_join",point);
+await RunFor(1.86f);
+int paid=from-a.getMana(),after=b.getMana();
+Check(sent!=null,"未受理");
+var details=sent.Facts.Select(x=>new{x.Target,x.Phase}).ToArray();
+var thief=Adept(7,4);var c=thief.Base;
+c.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));Rest(c,point+Vector2.right*3.7f);
+c.addAggro(b);b.addAggro(c);int balance=b.getMana();int vitality=b.getHealth();
+var shock=Dispatch(thief,"v4.mana_snare",point);await RunFor(1.86f);
+Check(paid==19&&after-before==16&&shock?.Facts.Any(x=>x.Phase.Contains("ResourceDrained"))==true&&balance-b.getMana()>=13,"魔力收支不合");
+return new{from,before,paid,after,balance,final=b.getMana(),hit=vitality-b.getHealth(),did=shock!=null,details,shockDetails=shock?.Facts.Select(x=>x.Phase).Distinct().ToArray()};

@@ -1,0 +1,42 @@
+// 天时、领土、失器、力竭、受创和散修领悟。独立场地以固定日长保留两次接触的时辰。
+var start=center-Vector2.right*3.6f;var end=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x2",false);WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var pause=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stand(Actor unit,Vector2 at){
+ Ready(unit,at);Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,pause,500f,unit);
+}
+var result=new List<object>();
+foreach(int i in new[]{0,1,2,3,4,5}){
+ var p=Adept(i,3);var actor=p.Base;Stand(actor,start);
+ var key=Initiate(p,i,3);var move=ResolveMove(p,key);
+ var before=p.GetCultisys<Xian>().wakan;
+ var aim=new ActiveAbilityTarget(null,end,attackKingdom:actor.kingdom);
+ bool ready=ActiveAbilityService.CanUse(p,move,aim);
+ if(i<2) p.UnequipArtifact(p.GetOperatingArtifacts().First(),true);
+ if(i==2)actor.data.stamina=0;
+ if(i==3||i==4)Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(actor,Cultiway.Content.StatusEffects.SoulTrauma,8f,actor);
+ if(i==5){Stand(actor,center+Vector2.right*35);aim=new ActiveAbilityTarget(null,actor.current_position+Vector2.right,attackKingdom:actor.kingdom);}
+ bool denied=!ActiveAbilityService.TryUse(p,move,aim,ActiveAbilityUseOrigin.Script);
+ result.Add(new{i,ready,denied,cost=before-p.GetCultisys<Xian>().wakan});
+ Ready(actor,center-Vector2.right*42);
+}
+var timeRows=new List<object>();
+WorldCalendar.SetDaySeconds(240);
+foreach(int phase in new[]{5,10}){
+ var p=Adept(6,2);var actor=p.Base;var foe=PartnerAt(2,0);Stand(actor,start);Stand(foe,end);
+ actor.addAggro(foe);
+ int count=0;
+ while(WorldCalendar.Hour(map.getCurWorldTime())!=phase&&count++<260)Step(1);
+ var key=Initiate(p,6,0);
+ bool ok=ActiveAbilityService.TryUse(p,ResolveMove(p,key),new ActiveAbilityTarget(null,end),ActiveAbilityUseOrigin.Script);
+ Check(ok,"星术未能离手");
+ var c=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==key);
+ await RunFor(3.7f);
+ timeRows.Add(new{phase,distance=Vector2.Distance(foe.current_position,end),events=c.Facts.Select(x=>x.Phase).Distinct().ToArray()});
+ Ready(actor,center-Vector2.right*45);Ready(foe,center+Vector2.right*40);
+}
+System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(new{result,timeRows}));
+return new{dir,result,timeRows};

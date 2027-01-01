@@ -1,0 +1,48 @@
+// 从同一盘、同一坛追账。时日预置，不重造余食。吃席和饮酒都由本人施术。
+var host=SkillStudent(4,3);var drinker=SkillStudent(5,4);
+var chef=host.Base;var wineMaster=drinker.Base;
+long cook=chef.id,holder=wineMaster.id;
+Rest(chef,center);Rest(wineMaster,center+Vector2.up*6);
+var diners=new List<Actor>();
+for(int i=0;i<3;i++){
+ var guest=Human(ground,2,"樽客").Base;
+ guest.setKingdom(chef.kingdom);guest.addTrait(Cultiway.Content.ActorTraits.SharedTable.id);
+ Rest(guest,center+new Vector2(2,i-1));diners.Add(guest);
+}
+await Frames(6);
+var meal=Platter(host);var jar=Platter(drinker);
+Cultiway.Content.Crafting.Serving Food(Entity item)=>item.GetComponent<Cultiway.Content.Crafting.Serving>();
+var first=Food(meal);var sealedStock=Food(jar);
+foreach(var diner in diners){diner.setHealth(diner.getMaxHealth()/4);diner.GetExtend().GetCultisys<Xian>().wakan=0;}
+int Life()=>diners.Sum(t=>t.getHealth());
+int injured=Life();
+var service=Dispatch(host,"v4.feast",center);
+Check(service!=null,"无人受邀");
+await RunFor(1.9f);
+int gain=Life()-injured;
+var left=Food(meal);
+bool repeat=Dispatch(host,"v4.feast",center)!=null;
+Check(!repeat&&left.Batch==first.Batch&&left.Left==first.Left-3&&gain>0,"分席 "+first.Left+"→"+left.Left+" 回血 "+gain+" 重领 "+repeat);
+string vessel="v4.inebriate";
+Learn(drinker,vessel);Learn(drinker,"v4.drunk_step");
+bool Available(string name)=>ActiveAbilityService.ResolveControlState(drinker,ResolveMove(drinker,name)).CanUse;
+bool dryStep=Available("v4.drunk_step");double made=sealedStock.Made;
+jar.GetComponent<Cultiway.Content.Crafting.Serving>().Made=WorldCalendar.DayAt(map.getCurWorldTime())-10;
+bool young=Available(vessel);jar.GetComponent<Cultiway.Content.Crafting.Serving>().Made=made-4200;
+bool expired=Available(vessel);jar.GetComponent<Cultiway.Content.Crafting.Serving>().Made=made;
+Check(!dryStep&&!young&&!expired,"未饮醉步或未熟酒可用");
+var levels=new List<double>();bool asleep=false;
+for(int n=0;n<3;n++){
+ var shot=Dispatch(drinker,vessel,wineMaster.current_position);
+ Check(shot!=null,"未饮第 "+n+" 盏");
+ await RunFor(.53f);asleep|=wineMaster.hasStatus("sleeping");await RunFor(1.1f);levels.Add((double)Static("Crafting.TableArt","Wine",drinker));
+}
+Check(asleep,"酒足未眠");
+int inBottle=Food(jar).Left;
+var folder=await Save();await Load(folder);
+drinker=map.units.get(holder).GetExtend();host=map.units.get(cook).GetExtend();
+var decanted=Food(Platter(drinker));var remaining=Food(Platter(host));
+double alcohol=(double)Static("Crafting.TableArt","Wine",drinker);
+Check(decanted.Batch==sealedStock.Batch&&inBottle==decanted.Left&&remaining.Batch==first.Batch&&
+  remaining.Left==left.Left&&Math.Abs(alcohol-levels.Last())<.01,"余量或酒意读回失真 "+alcohol);
+return new{cook,holder,first=first.Left,after=remaining.Left,gain,repeat,dryStep,young,expired,asleep,levels,alcohol,poured=sealedStock.Left-inBottle,left=decanted.Left};

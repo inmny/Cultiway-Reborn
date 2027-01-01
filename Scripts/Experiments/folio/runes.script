@@ -1,0 +1,26 @@
+var formulae=new List<object>();var failure=new List<string>();
+for(int i=0;i<elements.Length;i++){
+ var page=LineAt(i);var pupil=Adept(i,9);
+ var levels=new List<object>();int available=0;
+ foreach(string k in (string[])Read(page,"Basics")){
+   object[] args={pupil,k,default(MagicStudyState)};
+   bool ok=(bool)Call(MagicWebManager.Instance,"Textbook",args);
+   if(!ok){failure.Add(k+" 未收录或亲和不足");continue;}
+   var state=(MagicStudyState)args[2];
+   MagicWebManager.Instance.TryGetProfile(state.Candidate,out var profile);
+   levels.Add(new{k,profile.Ring});available++;
+ }
+ var ladder=new List<object>();
+ for(int j=0;j<10;j++){
+  var reader=Adept(i,j);
+  var key=BookAt(i,j);
+  try{
+    Initiate(reader,i,j);var spell=ResolveMove(reader,key);
+    int ring=MagicSpellProfile.Resolve(spell.Source).Ring;
+    ladder.Add(new{j,ring,ready=ActiveAbilityService.ResolveControlState(reader,spell).CanUse,level=reader.GetCultisys<Magic>().level,mp=reader.Base.getMana(),price=Read(Recipe(key),"UpfrontCost")});
+  }catch(Exception why){ladder.Add(new{j,why=why.GetBaseException().Message});failure.Add(elements[i]+" "+j+" "+why.GetBaseException().Message);}
+ }
+ formulae.Add(new{school=elements[i],levels,ladder,available});
+}
+FileOf("ranks",formulae);var rings=MagicWebManager.Instance.Query(new MagicWebQuery { MaxRing=12, MaxResults=3000 }).GroupBy(z=>z.Profile.Ring).Select(z=>new{ring=z.Key,n=z.Count()}).ToArray();
+return new{dir,rings,count=MagicWebManager.Instance.DefaultCount,failure,formulae};

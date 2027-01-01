@@ -1,0 +1,51 @@
+// 补验每卷三门旁支。使用与人物栏相同的施法入口，读取每次真实回执。
+var evidence=new List<object>();
+var failures=new List<string>();
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Pin(Actor unit,Vector2 pt){
+ Ready(unit,pt);Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,lockStatus,500f,unit);
+}
+var origin=center-Vector2.right*3.6f;var targetAt=center+Vector2.right*2.5f;
+var registry=T("Combat.SkillV4.SpellV4Catalog").GetProperty("Recipes",F).GetValue(null);
+var rows=((IEnumerable)registry).Cast<object>().Select(x=>Read(x,"Item1")).ToDictionary(x=>(string)Read(x,"Id"));
+for(int i=0;i<7;i++)foreach(string key in ((string[])Read(LineAt(i),"Related")).Skip(i==0?1:0).Take(3)){
+ var person=Adept(i,2);var a=person.Base;
+ var spell=rows[key];
+ var type=Read(spell,"TargetMode").ToString();
+ bool own=type=="Self",aid=type=="Point";
+ var b=aid?Human(GroundAt(2),1,"受术人").Base:PartnerAt(2,0);
+ if(aid)b.setKingdom(a.kingdom);else a.addAggro(b);
+ Pin(a,origin);Pin(b,targetAt);a.data.stamina=100;
+ if(key=="v4.clear_mind")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(b,Cultiway.Content.StatusEffects.Weaken,9,b);
+ if(key=="v4.soul_bell")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(b,Cultiway.Content.StatusEffects.Concealed,9,b);
+ Entity blade=default;
+ if(key=="v4.whet_edge"){
+  blade=person.GetOperatingArtifacts().First();
+  if(blade.HasComponent<ArtifactSpiritState>())ArtifactSpiritService.Awaken(blade);
+ }
+ Learn(person,key);
+ var handle=ResolveMove(person,key);
+ var initial=person.GetCultisys<Xian>().wakan;
+ var aim=own?origin:key=="v4.false_body"?center:targetAt;
+ bool ok=ActiveAbilityService.TryUse(person,handle,new ActiveAbilityTarget(own?a:null,aim,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+ var c=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==key && Read(x,"Caster")==a);
+ if(!ok||c==null)failures.Add(key);
+ else{
+  await RunFor(key=="v4.false_body"?8:3.2f);
+  var facts=c.Facts.Select(x=>x.Phase).Distinct().ToArray();
+  var ended=(bool)Read(c,"Ended");
+  if(!ended||!facts.Any(x=>x.Contains("Released")))failures.Add(key);
+  evidence.Add(new{key,ended,facts,cost=initial-person.GetCultisys<Xian>().wakan,
+    growth=blade.IsNull||!blade.HasComponent<ArtifactSpiritState>()?0:blade.GetComponent<ArtifactSpiritState>().experience});
+ }
+ System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+ Ready(a,center-Vector2.right*45);Ready(b,center+Vector2.right*45);
+}
+System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+return new{dir,count=evidence.Count,failures};

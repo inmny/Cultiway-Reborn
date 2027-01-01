@@ -1,0 +1,51 @@
+// 每门旁支独立备料，库存、生命、原料归属和术后余量从原件读取。
+var evidence=new List<object>();var failed=new List<string>();
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var origin=center-Vector2.right*3.6f;var aim=center+Vector2.right*2.1f;
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var pin=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 point){
+ Ready(unit,point);Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,pin,500f,unit);
+}
+var entries=((IEnumerable)T("Combat.SkillV4.SpellV4Catalog").GetProperty("Recipes",F).GetValue(null)).Cast<object>()
+ .Select(x=>Read(x,"Item1")).ToDictionary(x=>(string)Read(x,"Id"));
+for(int i=0;i<2;i++)foreach(string key in (string[])Read(LineAt(i),"Related")){
+ var birth=key=="v4.raise_dead"||key=="v4.feed_gu";
+ var p=birth?House(i-1):Adept(i,2);var a=p.Base;
+ if(birth)Source(p);
+ var wolf=PartnerAt(2,0);
+ Stay(a,origin);Stay(wolf,aim);a.addAggro(wolf);
+ var pet=Partner(p);
+ if(pet!=null){
+  Stay(pet,key=="v4.corpse_burst"?aim-Vector2.right*.78f:origin-Vector2.right);
+  if(key=="v4.stitch_dead"||key=="v4.life_gu")pet.setHealth(pet.getMaxHealth()/2);
+ }
+ if(key=="v4.soul_lamp")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(wolf,Cultiway.Content.StatusEffects.Concealed,10,wolf);
+ if(key=="v4.spirit_gu"){var ext=wolf.GetExtend();if(!ext.HasCultisys<Xian>())ext.NewCultisys(Cultisyses.Xian);ext.GetCultisys<Xian>().wakan=20;}
+ var mode=Read(entries[key],"TargetMode").ToString();
+ bool self=mode=="Self";
+ var target=self?origin:key=="v4.corpse_burst"?pet.current_position:aim;
+ Learn(p,key);var handle=ResolveMove(p,key);
+ float startStock=Stock(p,i);int lot=Balance(p).Lot.Count;long former=pet?.id??0;
+ float startMana=p.GetCultisys<Xian>().wakan;
+ bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(self?a:null,target,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+ var cast=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==key&&Read(x,"Caster")==a);
+ if(!ok||cast==null)failed.Add(key+" "+ok+" "+ActiveAbilityService.ResolveControlState(p,handle).BlockReason);
+ else{
+  await RunFor(key=="v4.hungry_host"?7f:3.4f);
+  var marks=cast.Facts.Select(x=>x.Phase).ToArray();
+  var shape=Partner(p);
+  var row=new{key,i,former,current=shape?.id??0,lot,remaining=Balance(p).Lot.Count,
+   startStock,after=Stock(p,i),cost=startMana-p.GetCultisys<Xian>().wakan,marks,ended=Read(cast,"Ended")};
+  if(!(bool)row.ended||!marks.Any(x=>x.Contains("Released")))failed.Add(key+" 收势");
+  evidence.Add(row);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+ }
+ if(Partner(p)!=null)Ready(Partner(p),center-Vector2.right*44);
+ Ready(a,center-Vector2.right*45);Ready(wolf,center+Vector2.right*45);
+}
+return new{dir,count=evidence.Count,failed};

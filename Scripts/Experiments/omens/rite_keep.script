@@ -1,0 +1,39 @@
+// 按原物唯一身份核对进出存档。另查欠付、换手、离契和重复催生。
+var blood=Adept(0,3);var soul=Adept(1,3);var bone=Adept(2,3);var insects=Adept(3,3);
+var adepts=new[]{blood,soul,bone,insects};
+var names=new string[4];
+for(int i=0;i<4;i++)names[i]=Initiate(adepts[i],i,3);
+var pledge=soul.GetItems().Single(q=>q.HasComponent<SpellPledge>());
+var first=Promise(pledge);
+var ids=adepts.Select(w=>w.Base.id).ToArray();long vessel=first.Source;
+var boneId=Partner(bone).id;var beetleId=Partner(insects).id;
+var stockId=Balance(insects).Lot.Source;
+float before=Stock(blood,0);
+var file=await Save();await Load(file);
+for(int i=0;i<4;i++){
+ adepts[i]=map.units.get(ids[i]).GetExtend();
+ Check(ResolveMove(adepts[i],names[i]).EntryId==names[i],"配方丢失");
+}
+blood=adepts[0];soul=adepts[1];bone=adepts[2];insects=adepts[3];
+var restored=soul.GetItems().Single(q=>q.HasComponent<SpellPledge>());
+Check(Partner(bone)?.id==boneId&&Partner(insects)?.id==beetleId,"主从身份改变");
+Check(Balance(insects).Lot.Source==stockId&&Balance(insects).Lot.Count==3,"余卵改变");
+Check(first.Equals(Promise(restored))&&Stock(blood,0)==before,"旧约或真血改变");
+var defeat=new List<object>();
+for(int i=0;i<4;i++){
+ var p=adepts[i];var a=p.Base;
+ Ready(a,center-Vector2.right*3);
+ var handle=ResolveMove(p,names[i]);var aim=new ActiveAbilityTarget(null,center+Vector2.right*2,attackKingdom:a.kingdom);
+ if(i==1){Focus(soul);Wear(soul,restored);}
+ if(i>=2)Ready(Partner(p),a.current_position-Vector2.right);
+ bool ready=ActiveAbilityService.CanUse(p,handle,aim);
+ var why=ActiveAbilityService.ResolveControlState(p,handle).BlockReason.ToString();var reserve=Balance(p).Unsettled;var known=Static("Combat.SkillV4.ImmortalArts","AwaitVessel",p,false);
+ float balance=p.GetCultisys<Xian>().wakan;
+ if(i==0)p.GetComponent<PracticeReserve>().Essence=1;
+ if(i==1){var taker=Human(GroundAt(-3),3,"过客");taker.AddSpecialItem(restored);}
+ if(i==2)Ready(Partner(p),center+Vector2.right*24);
+ if(i==3)Static("YaoBeasts.SpiritBond","Release",a);
+ bool accepted=ActiveAbilityService.TryUse(p,handle,aim,ActiveAbilityUseOrigin.Script);
+ defeat.Add(new{i,ready,why,reserve,known,accepted,cost=balance-p.GetCultisys<Xian>().wakan});
+}
+return new{ids,vessel,after=Promise(restored).Source,boneId,beetleId,stockId,before,first.Uses,transfers=Promise(restored).Transfers,defeat};

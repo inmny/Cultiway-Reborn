@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>诸天万法 · 第二卷补遗</title>
+<style>
+*{box-sizing:border-box}body{background:#0e1b1b;color:#e4eddf;font:15px/1.65 system-ui,sans-serif;margin:0}main{margin:auto;width:min(94%,1460px);padding:26px 0 60px}header,.row,nav{display:flex;gap:9px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}h1,h2,b{font-weight:500;letter-spacing:.09em;font-family:serif;margin:0}h1{font-size:30px}h2{font-size:22px;color:#ecd199;margin:16px 0}p{margin:8px 0;color:#bfd0c4}a{color:#94dfbf}nav{margin:18px 0}button,input,select{padding:7px 14px;font:inherit;color:inherit;background:#172b2b;border:1px solid #395047;border-radius:4px;cursor:pointer}button:hover{background:#255045}button.on{color:#fff1d0;background:#295348;border-color:#97bda2}video{background:#081514;width:100%;display:block;max-height:72vh;border:1px solid #314842;min-height:165px}#chap button{font-size:14px;padding:5px 10px}#chap{margin-top:12px}small,footer{color:#a1bbb0}section{padding:10px 0;border-top:1px solid #334944;margin-top:25px}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(288px,1fr));gap:12px;margin:15px 0}article{background:#152727;padding:16px 18px;display:flex;flex-direction:column;border:1px solid #273f39;border-radius:7px}article div{display:flex;align-items:center;justify-content:space-between;gap:8px}article b{color:#f3dca8;font-size:20px}article button{font-size:13px;padding:4px 10px}article p{flex:1}article small{font-size:13px}.note{border-left:3px solid #d1ae76;padding:1px 13px;margin:14px 0}#desc{margin:0}summary{cursor:pointer;color:#d4c299}input{width:180px}footer{margin:16px auto}@media(max-width:600px){main{width:96%;padding-top:14px}nav{gap:6px}h1{font-size:24px}button,select,input{font-size:14px;padding:6px 9px}video{min-height:0}}
+</style>
+<main>
+<header><h1>诸天万法 · 第二卷补遗</h1><a href="https://artifacts.inmny.top/a/sfopsgwqsbyaskwher2x7dvjda/">前篇 · 十四道五境与巨相 ↗</a></header>
+<p>通用十二类与天地十四道共 176 门原术，本次新增 37 门。选一组看实机录像，也可以从下方术目跳转。</p>
+<nav id="nav"></nav>
+<video controls playsinline preload="metadata" id="v" poster="cover.jpg"></video>
+<div class="row" id="chap"></div>
+<div class="note"><p id="desc"></p></div>
+<div class="row"><button id="normal">按世界原速播放</button><button id="slow">慢看动作</button><a id="get" download>下载本组录像</a></div>
+<section>
+<div class="row"><h2>查阅术目</h2><input id="search" placeholder="搜名字、作用或编号"><select id="filter"><option value="">本次新增</option><option value="scope">第二卷全部原术</option><option value="all">全库原术</option></select><small id="count"></small></div>
+<details><summary>统计与实机验证范围</summary>
+<p>十四卷 163 门，通用十二类 45 门，其中共用 32 门。全库有 296 门已登记原术。按原术编号去重，56 个境界配方和 7 组合参单列。卡片上的词条数指该术可选的词条，不能保证任意组合都能同时使用。</p>
+<p>预置境界、敌意、命中所需的站位与材料，正式出手。对照片段以世界原速的六成回放，先结束的一侧保留末帧。同组连续拍摄，冰镜留下的霜地会保留到后面的镜头。</p>
+<p>十人各领悟 26 次，存读后所学一致。另有一名入册 720 天的修士保存了疾时、移木与进阶配方。百万与亿人为分段人口推算。并行检查比较 1、4、8 线程的阵位计算，人物、地形与库存仍在游戏主线程处理。十门实物行道术仅在主图生效。</p>
+<a href="verify.json" download>下载登记表、逐场回执及验证明细</a></details>
+<div class="tiles" id="list"></div>
+<footer>同一门术可以属于多卷。旧术保留原编号，新增术目可直接跳转对应的实机片段。<a href="https://artifacts.inmny.top/a/ei7q77aly4rhzcqkhkdsdpy5di/">早期旧术演武图录 ↗</a></footer>
+</section>
+</main>
+<script>
+const data=@@DATA@@;
+const el=id=>document.getElementById(id),v=el('v')
+const modes={
+arms:['攻防与落区','金丹同境。看地陷如何把人往内拖，回风眼如何把人卷出阵。冰镜迎的是火球，镜前结霜后，火球折返击中来人。'],
+body:['身法与代价','五种身法共用 3.5 格行程。焚身折损气血换攻势，沥血还灵以命换灵。引毒先把毒接入自身，养毒要以中毒为前提。'],
+work:['行道与实物','看引水有源和无源的差别。搬山交换一格丘陵与空地。金属原料和灵植按原物转移，地脉灵力按实际余量收付。'],
+evolve:['五境与词条','左、右均以同一个金丹目标作比较。炼气与筑基会遇到境界压制。最后四组固定在金丹，以裂甲锥比较四种编法。'],
+finale:['自主斗法 · 分胜负','双方金丹，预置各 235 点气血。左方学雷指、雷网、雷遁与庚金甲，右方学阴风、摄魄、腐蚀、破邪与裂甲。交手后自主选招，按世界原速连续播放。'],
+duel:['自主斗法 · 脱离','双方金丹，满血开局，各 1107 点。共记录 85 次施放。约 45 秒后双方拉开距离，保留至 108 秒观察结束。无人阵亡。']
+}
+function btn(root,label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;el(root).append(b);return b}
+let now,cls,starts=[]
+function choose(id,at=0,play=true){
+ const diff=now!==id;now=id;cls=!!data.chapters[id]
+ if(diff){v.pause();if(play)v.removeAttribute('poster');v.src=id+'.mp4';v.load()}
+ el('chap').replaceChildren();el('desc').textContent=modes[id][1];el('get').href=id+'.mp4'
+ starts=(data.chapters[id]||[]).map(([t,l,r])=>[t,btn('chap',l+' ／ '+r,()=>{v.currentTime=t;v.play()})])
+ if(!cls)for(let t of id==='duel'?[0,15,30,45,60,90]:[0,10,20,28])btn('chap',t+' 秒',()=>{v.currentTime=t;v.play()})
+ for(let b of el('nav').children)b.classList.toggle('on',b.dataset.key===id)
+ v.playbackRate=1;v.currentTime=at;if(play)v.play().catch(()=>{})
+}
+v.ontimeupdate=()=>starts.forEach(([t,b],i)=>b.classList.toggle('on',v.currentTime>=t&&v.currentTime<(starts[i+1]?.[0]??Infinity)))
+for(const [id,[name]] of Object.entries(modes))btn('nav',name,()=>choose(id)).dataset.key=id
+el('normal').onclick=()=>{v.playbackRate=cls?5/3:1;v.play()}
+el('slow').onclick=()=>{v.playbackRate=cls?1:.6;v.play()}
+for(let name of data.names)el('filter').add(new Option(name,name))
+function show(){
+ const f=el('filter').value,q=el('search').value.trim().toLowerCase()
+ const rows=data.entries.filter(([title,id,groups,n,c,note,spot])=>(f==='all'||(f==='scope'?groups.length:f?groups.includes(f):spot))&&[title,id,note,...groups].join(' ').toLowerCase().includes(q))
+ el('count').textContent=rows.length+' 门';el('list').replaceChildren()
+ for(let [title,id,groups,n,c,note,spot]of rows){
+ const a=document.createElement('article');a.innerHTML='<div><b>'+title+'</b></div><small>'+groups.join(' · ')+'</small><p>'+note+'</p><small>'+id+'　术费 '+c+'　可选词条 '+n+'</small>'
+ if(spot){let b=document.createElement('button');b.textContent='看出手 ↗';b.onclick=()=>{choose(...spot);el('nav').scrollIntoView({behavior:'smooth'})};a.firstChild.append(b)}
+ el('list').append(a)
+ }}
+el('filter').onchange=show;el('search').oninput=show
+choose('arms',0,false);show()
+</script></html>

@@ -1,0 +1,45 @@
+// 主图窄河沿地蔓延。三格山墙检验断流，移开后检验恢复及途中存档。
+var owner=Adept(0,2);var user=owner.Base;long id=user.id;
+var start=center-Vector2.right*3;
+var foe=PartnerAt(3,0);var target=center+Vector2.right*3;
+Stay(user,start);Stay(foe,target);user.addAggro(foe);
+void Bank(bool closed){
+ for(int j=-6;j<=6;j++){
+  var cell=GroundAt(0,j);if(cell.building!=null)cell.building.removeBuildingFinal();
+  cell.setTileTypes(closed?TileLibrary.mountains:TileLibrary.soil_low,closed?null:TopTileLibrary.grass_low,true);
+ }
+}
+const string name="v4.blood_river";
+Learn(owner,name);Bank(true);
+object Field()=>Flying().Cast<object>().FirstOrDefault(x=>(string)Read(x,"Definition")==name);
+object State()=>Call(Field(),"ReadPulse",0);
+bool Reached()=> (bool)Call(Read(State(),"Flow"),"Wet",(Vector3)target);
+int stock=(int)Balance(owner).Essence;
+await Frames(3);
+Check(ActiveAbilityService.TryUse(owner,ResolveMove(owner,name),new ActiveAbilityTarget(null,target,attackKingdom:user.kingdom),ActiveAbilityUseOrigin.Script),"开河失败");
+await RunFor(1.62f);
+Check(Field()!=null&&!Reached(),"隔山漫过");
+Bank(false);await RunFor(.51f);
+var fed=(float)Read(State(),"Loss");int step=(int)Read(State(),"Count");
+var key=(int)Balance(owner).Essence;
+Check(key==stock-2 && Reached(),"未通 "+key+" "+step+" "+fed);
+var river=Field();
+var execution=Read(river,"runner");
+var pendingEvents=(ICollection)Read(execution,"pending");
+int waiting=pendingEvents.Count;
+Check(Call(river,"CaptureFlight")!=null,"没有保存河床");
+var save=await Save();await Load(save);
+owner=map.units.get(id).GetExtend();user=owner.Base;
+Check(Field()!=null,"血河未归");
+var paid=(int)Balance(owner).Essence;
+var resumed=(int)Read(State(),"Count");
+var gain=(float)Read(State(),"Loss");
+Check(resumed==step&&paid==key&&gain==fed&&Reached(),"读回时断流或再扣");
+Check(((ICollection)Read(Read(Field(),"runner"),"pending")).Count==waiting,"分发次序丢失");
+Bank(true);await RunFor(.28f);
+float settled=(float)Read(State(),"Loss");
+Check(settled>0&&settled<=6,"实收丢失或重复 "+settled);
+Check(Field()!=null&&!Reached(),"重新筑坝没有截流");
+await RunFor(2.3f);
+Check(Field()==null,"水未退");
+return new{stock,key,paid,step,resumed,fed,gain,waiting,settled,closed=true,cut=true};

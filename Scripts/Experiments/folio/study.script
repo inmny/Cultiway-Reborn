@@ -1,0 +1,30 @@
+// 只预置入门经历，逐月送入正式修炼通知。工艺组以通用火球术制备用具，不预授任何本门术。
+var learners=Enumerable.Range(0,__STUDENTS__).Select(j=>Adept(j,__GRADE__)).ToList();
+__EXPERIENCE__
+for(int i=0;i<learners.Count;i++){
+ var person=learners[i];
+ Experience(person,i);
+ var lessons=((IEnumerable)Read(LineAt(i),"Basics")).Cast<string>();
+ Check(!lessons.Any(Learned(person).Contains),"入门时已装本门术 "+elements[i]);
+}
+FileOf("opening",learners.Select((student,i)=>new {school=elements[i],known=Learned(student).ToArray()}).ToArray());
+var counts=new List<object>();
+for(int m=1;m<=84;m++){
+ foreach(var student in learners)Static("Skills.SkillStudy","NotifyCultivation",student);
+ for(int k=0;k<learners.Count+2;k++)Static("Skills.SkillStudy","ProcessCreation");
+ if(m==1||m==16||m==48||m==84){
+  var course=learners.Select((p,i)=>{
+   var known=Learned(p);
+   var book=LineAt(i);
+   var names=((IEnumerable)Read(book,"Basics")).Cast<string>().Where(known.Contains).ToArray();
+   return new{school=elements[i],total=known.Count,basic=names,
+      other=known.Where(k=>!names.Contains(k)).ToArray(),
+      branch=((string[])Read(book,"Keys")).Count(known.Contains),
+      state=p.GetComponent<Cultiway.Content.Skills.SkillStudyState>().LastFailure};
+  }).ToArray();
+  counts.Add(new{month=m,course});
+ }
+ map.map_stats.world_time+=31*WorldCalendar.DaySeconds;
+ await Game.NextFrame();
+}
+FileOf("students",counts);return new{dir,grade=__GRADE__,months=84,students=learners.Count};

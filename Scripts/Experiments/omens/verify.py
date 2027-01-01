@@ -436,6 +436,19 @@ ASCENT_FILMS = ("ascent_film","ascent_hand","ascent_eye","ascent_map","ascent_qu
 CASES["sky_worlds"] = CASES["sky_arts"]
 CASES["sky_duel"] = CASES["sky_arts"]
 CASES["sky_recipe"] = CASES["sky_arts"]
+for key in ("horizon","forms_view","forms_batch","forms_threads","peak_view","peak_threads","peak_blocked","dao_restore","dao_show","dao_duel","dao_checks","dao_worlds","dao_natural","dao_links"): CASES[key] = (*CASES["sky_arts"], "dao")
+CASES["dao_old"] = CASES["sky_arts"]
+CASES["peak_custody"] = CASES["dao_custody"] = CASES["sky_custody"]
+CASES["forms_overview"] = CASES["forms_portrait"] = CASES["forms_view"]
+CASES["forms_worlds"] = CASES["peak_worlds"] = CASES["dao_worlds"]
+CASES["forms_custody"] = CASES["dao_custody"]
+CASES["peak_close"] = CASES["peak_view"]
+for family in ("batch", "threads", "worlds", "custody"):
+    CASES["horizon_" + family] = CASES["forms_" + family]
+for direction in ("east", "north", "south", "aspect", "wave"):
+    CASES["horizon_" + direction] = CASES["horizon"]
+CASES["horizon_miss"] = CASES["horizon"]
+CASES["dao_threads"] = CASES["sky_threads"]
 CASES["sky_interactions"] = CASES["sky_arts"]
 CASES["sky_restore"] = CASES["sky_arts"]
 CASES["sky_blocked"] = CASES["sky_arts"]
@@ -446,8 +459,18 @@ CASES.update({key: RITES for key in RITE_FILMS})
 CASES.update({key: CASES["rise_reel"] for key in RISE_REELS})
 
 def script(key, recipe=None):
+    if key.startswith('horizon_') and key != 'horizon_miss':
+        group = key.split('_')[1]
+        if group in ('east', 'north', 'south', 'aspect', 'wave'):
+            index = ('east', 'north', 'south', 'aspect', 'wave').index(group)
+            return script('horizon').replace('int direction=0', f'int direction={index}')
+        source = script('forms_' + group).replace('bool horizon=false;', 'bool horizon=true;')
+        return source.replace('var mantra="v4.fire_serpent";', 'var mantra="v4.sun_crow";')
     conflict = key in ('betray', 'late')
     base = {
+        'forms_overview': 'forms_view', 'forms_portrait': 'forms_view',
+        'forms_worlds': 'dao_worlds', 'forms_custody': 'dao_custody',
+        'peak_close': 'peak_view', 'peak_custody': 'dao_custody', 'peak_worlds': 'dao_worlds',
         'ways_winds': 'rise_trials', 'arts_idle': 'arts_show', 'arts_pair': 'arts_show', 'arts_album': 'arts_show', 'arts_fair': 'arts_meet', 'arts_court': 'arts_meet',
         'price_month': 'practice_cost', 'price_long': 'practice_cost',
         'fate_depart': 'fate_leads',
@@ -470,6 +493,19 @@ def script(key, recipe=None):
     if key in RITE_FILMS: base = 'rites_reel'
     if key in RISE_REELS: base = 'rise_reel'
     body = read(HERE / (base + '.script'))
+    if key in ('forms_overview', 'forms_portrait'):
+        option = key.split('_')[1]
+        body = body.replace(f'{option}=false', f'{option}=true')
+    if key == 'forms_custody':
+        body = body[:body.index('var ordering=')] + read(HERE / 'forms_learning.inc') + body[body.index('Check(HasArt(e)'):]
+        body = body.replace('basis=Read(lineage,"Basis"),skill=idArt', 'skills=book')
+    if key == 'forms_worlds':
+        body = body.replace('var mantra=Initiate(owner,5,4);','var mantra="v4.fire_serpent";Learn(owner,mantra);')
+        body = body.replace('var outlet=(Transform)', read(HERE / 'forms_room.inc') + 'var outlet=(Transform)')
+        body = body.replace('var marks=new{other,id,mantra', 'Check(!Scenes().Contains(id),"莲台未退出");var marks=new{other,id,lotus=true,mantra')
+    if key == 'peak_close': body = body.replace('lens=8.9f;lookAt=center+Vector2.up*1.1f;', 'lens=6.15f;lookAt=center+Vector2.up*.66f;')
+    if key == 'peak_custody': body = body.replace('ordering["time"]', 'ordering["earth"]')
+    if key == 'peak_worlds': body = body.replace('Adept(5,4)', 'Adept(4,4)').replace('Initiate(owner,5,4)', 'Initiate(owner,4,4)')
     if key == 'ways_winds': body = body.replace('bool jointly=false;', 'bool jointly=true;')
     if key == 'arts_court': body = body.replace('still=false', 'still=true')
     if key in ('arts_fair','arts_court'): body = body.replace('fair=false', 'fair=true')
@@ -642,7 +678,7 @@ WITH_SAMPLE = {
 # 标明依赖起档的脚本不进入无输入巡检，尤其不能误启动大规模人口压力测试。
 WITH_SAMPLE.update(path.stem for path in HERE.glob('*.script')
                    if path.stem in CASES and '__SAMPLE__' in path.read_text(encoding='utf8'))
-MANUAL = {case for case in CASES if case.startswith(("layers_", "arts_", "ways_"))} | set(HERITAGE_FILMS) | {"legacy_custody"} | set(OCEAN_FILMS) | {"ocean_custody"} | set(CARAVAN_FILMS) | {"caravan_custody","estate_road","estate_compare","estate_heir","estate_custody"} | set(TRADE_FILMS) | {"trade_compare","trade_terms","trade_custody"} | set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
+MANUAL = {case for case in CASES if case.startswith(("horizon","forms_", "peak_", "layers_", "arts_", "ways_"))} | set(HERITAGE_FILMS) | {"legacy_custody"} | set(OCEAN_FILMS) | {"ocean_custody"} | set(CARAVAN_FILMS) | {"caravan_custody","estate_road","estate_compare","estate_heir","estate_custody"} | set(TRADE_FILMS) | {"trade_compare","trade_terms","trade_custody"} | set(ORACLE_FILMS) | {"oracle_compare","oracle_reverse","oracle_custody"} | set(LOOM_FILMS) | {"loom_compare","loom_ages","loom_custody"} | set(GROVE_FILMS) | {"grove_compare","grove_custody"} | set(RELIC_FILMS) | {"relic_compare","relic_transfer","relic_custody"} | WITH_SAMPLE | {"storm_start","storm_measure","storm_film","storm_history","storm_silent","storm_switch","storm_legacy","storm_spaces"} | set(ASCENT_FILMS) | {"ascent_save","ascent_supply","ascent_weather"} | set(RISE_REELS) | set(RITE_FILMS) | {
     "rites_reel", "rites_pick",
     "art_fire", "art_pulse", "art_compare", "art_custody",
     "school_line", "school_cohort", "school_retune", "school_turn", "school_custody",

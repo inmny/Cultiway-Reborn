@@ -1,0 +1,29 @@
+// 只从魔网挑选，不授予任何术。记录学徒第一课、尝试越环、满位、取下法杖和铭刻保存。
+string Code(Entity e)=>e.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID;
+var entrants=new List<string>();
+for(int i=0;i<14;i++){
+ var pupil=Adept(i%8,0);
+ Check(MagicWebStudyPlanner.TrySelectCandidate(pupil,out var picked),"零环空缺");
+ var page=new MagicStudyState { Candidate=picked.Container };
+ Check(MagicWebStudyService.Complete(pupil,ref page),"应可入门");
+ entrants.Add(Code(picked.Container));
+}
+var owner=Adept(1,0);long saved=owner.Base.id;
+Learn(owner,"v4.straight_ray");Check(!Learned(owner).Contains("v4.straight_ray"),"越环");
+Learn(owner,"v4.mana_bullet");Learn(owner,"v4.ember_arrow");Learn(owner,"v4.whisper");
+Check(Learned(owner).Contains("v4.mana_bullet")&&Learned(owner).Contains("v4.ember_arrow")&&!Learned(owner).Contains("v4.whisper"),"容量失效");
+Grant(owner,3,-1);owner.Base.setMana(owner.Base.getMaxMana());
+var bolt=ResolveMove(owner,"v4.mana_bullet");
+double Delay()=>Convert.ToDouble(Static("Preparation","Delay",owner,bolt.Source));
+var raw=Delay();Check((bool)Static("Preparation","Toggle",owner,bolt.Source),"未能铭刻");var cut=Delay();
+var here=center-Vector2.right*3.5f;Rest(owner.Base,here);await Frames(3);
+var ready=ActiveAbilityService.ResolveControlState(owner,bolt).CanUse;
+Check(cut<raw&&ready,"未就绪 "+ready+" "+cut+" "+raw+" "+owner.Base.getMana());
+int count=MagicWebManager.Instance.DefaultCount;
+var vault=await Save();await Load(vault);owner=map.units.get(saved).GetExtend();bolt=ResolveMove(owner,"v4.mana_bullet");
+var again=Delay();
+Check(Math.Abs(again-cut)<.001&&MagicWebManager.Instance.DefaultCount==count,"铭刻或魔网失踪");
+owner.Base.equipment.weapon.takeAwayItem();
+bool stripped=ActiveAbilityService.ResolveControlState(owner,bolt).CanUse;
+Check(!stripped,"空手仍能施放");
+return new{entrants,unique=entrants.Distinct().Count(),saved,ready,raw,cut,again,stripped,count,known=Learned(owner)};

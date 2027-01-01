@@ -1,0 +1,29 @@
+// 点灯和改卦都从主动能力入口结算。垫初始气运，之后不再改余额，改卦不偷看最终结果。
+var sage=SkillStudent(0,3);long sageId=sage.Base.id;
+Rest(sage.Base,center);
+var beginLuck=Qiyun.Read(sage,out _);
+async Task OfferNow(string key){
+ var shot=Dispatch(sage,"v4."+key,sage.Base.current_position);
+ Check(shot!=null,"不能施展 "+key);await RunFor(1.75f);
+}
+await OfferNow("ask_sign");
+var verdict=Omen(sage);
+Check(verdict?.Pending==true,"未起卦");
+float beginMark=verdict.Evidence;double end=verdict.Until;
+sage.Base.setHealth(sage.Base.getMaxHealth()/3);
+await OfferNow("change_lot");
+var changed=Qiyun.Read(sage,out _);
+Check(verdict.Revised&&verdict.Evidence<beginMark&&changed.Sequence==beginLuck.Sequence&&Math.Abs(end-verdict.Until)<.001&&
+ Math.Abs(beginLuck.Value-changed.Value-8)<.3&&Dispatch(sage,"v4.change_lot",center)==null,"卦价或重卜异常");
+await OfferNow("lamp_vow");
+var vowed=Qiyun.Read(sage,out _);float light=verdict.Lamp;
+Check(light>0&&Math.Abs(changed.Value-vowed.Value-24)<.3&&vowed.Burden>=15,"灯誓开销");
+var folder=await Save();await Load(folder);
+sage=map.units.get(sageId).GetExtend();
+verdict=Omen(sage);
+Check(verdict.Lamp==light&&verdict.Revised&&verdict.Pending&&Dispatch(sage,"v4.lamp_vow",center)==null,"读档重复灯誓");
+var iron=ElementComposition.Static.Iron;
+sage.Base.setHealth(25);
+sage.GetHit(33f,ref iron,null,AttackType.Weapon,ignore_damage_reduction:true,attacker_power_level_override:sage.GetPowerLevel());
+Check(sage.Base.getHealth()>0&&verdict.Saved==1&&verdict.Lamp==0,"灯誓未应灾");
+return new{sageId,before=beginLuck.Value,after=vowed.Value,vowed.Burden,beginMark,verdict.Evidence,verdict.Revised,light,verdict.Saved,survived=sage.Base.getHealth(),vowed.Sequence};

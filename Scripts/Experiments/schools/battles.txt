@@ -1,0 +1,7 @@
+duel-3-body-sword-4-425-3.4-127-hostile
+duel-5-maw-hostility-4-422-5.1-194-hostile-blade
+duel-6-strings-stones-4-92-3.4-135-hostile
+duel-4-crimson-spectre-4-213-4.2-180-hostile
+duel-5-maw-hostility-4-165-3.1-202-hostile-river
+duel-6-strings-stones-4-129-3.2-283-hostile
+duel-5-maw-hostility-4-248-3.3-231-hostile-yard-river

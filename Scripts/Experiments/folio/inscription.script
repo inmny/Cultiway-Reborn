@@ -1,0 +1,57 @@
+// 连续写三笔。读回后由持印人洗掉原碑一笔，入实画境时须在它的门边。
+Config.setWorldSpeed("x1",false);
+var pinStats=new BaseStats();pinStats.addTag("frozen_ai");
+var calm=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.HandWait")??Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.HandWait").SetStats(pinStats).SetDuration(500).Build();
+for(int y=-5;y<=5;y++)for(int x=-8;x<=10;x++){
+ var beforeTile=GroundAt(x,y);
+ if(beforeTile.building!=null)beforeTile.building.removeBuildingFinal();
+ beforeTile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+}
+var author=Adept(2,3);EquipSchool(author,2);var keeper=author.Base;long sealHolder=keeper.id;
+var spot=GroundAt(-4);
+Ready(keeper,center-Vector2.right*4);
+var pile=Give(author,ItemShapes.Stone,"碑材");
+int prior=pile.GetComponent<MaterialLot>().Units;
+IList Pieces()=>(IList)Read(events,"Works");
+object Owned(ActorExtend hand)=>Pieces().Cast<object>().SingleOrDefault(w=>(long)Read(w,"Holder")==hand.Base.id);
+async Task<bool> UseNow(ActorExtend hand,string key){
+ Learn(hand,key);
+ var actor=hand.Base;
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(actor,calm,500,actor);
+ await Frames(3);
+ var handle=ResolveMove(hand,key);
+ var mark=new ActiveAbilityTarget(null,actor.current_position,attackKingdom:actor.kingdom);
+ if(!ActiveAbilityService.TryUse(hand,handle,mark,ActiveAbilityUseOrigin.Script))return false;
+ var flight=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==key&&Read(x,"Caster")==actor);
+ await RunFor(2);
+ if(key!="v4.in_picture")Check(Owned(hand)!=null,"没有留下 "+key+" 灵力 "+hand.GetCultisys<Xian>().wakan+" 现可落笔 "+Call(events,"Inscribe",hand,false,false)+" 余笔 "+hand.GetComponent<CultivationPracticeState>().brush?.Days+" 书版 "+hand.GetMainCultibook()?.CultivateMethodId+" 脚下 "+actor.current_position+" "+Pieces().Count+" "+actor.id+" "+string.Join("/",flight.Facts.Select(f=>f.Phase)));
+ map.buildings.checkContainer();Call(events,"ReconcileWorks",manager);
+ return true;
+}
+Check(await UseNow(author,"v4.finish_word"),"首碑起笔不成");
+Check(await UseNow(author,"v4.finish_word"),"续笔未受理");
+Check(await UseNow(author,"v4.finish_word"),"落印失败");
+var finished=Owned(author);Check(finished!=null,"无碑");
+long stele=(long)Read(finished,"Building");int used=prior-pile.GetComponent<MaterialLot>().Units;
+Check((int)Read(finished,"Stage")==3&&used==30,"原料或成色 "+used);
+var artist=Adept(3,3);EquipSchool(artist,3);
+long pupil=artist.Base.id;
+Ready(artist.Base,center+Vector2.right*5);
+Give(artist,ItemShapes.Silk,"真丝");
+for(int dy=-5;dy<6;dy++)GroundAt(7,dy).setTileTypes(TileLibrary.shallow_waters,null);
+for(int i=0;i<3;i++)Check(await UseNow(artist,"v4.paint_bridge"),"桥未写第"+i+"笔");
+var river=Owned(artist);long gate=(long)Read(river,"Chamber");
+var path=(int[])Read(river,"Path");
+Check(path.Length>0&&gate>0,"画无实桥或内境 "+path.Length+" "+gate);
+var kept=await Save();await Load(kept);
+artist=map.units.get(pupil).GetExtend();author=map.units.get(sealHolder).GetExtend();Focus(author);Focus(artist);
+Check((long)Read(Owned(author),"Building")==stele&& (long)Read(Owned(artist),"Chamber")==gate,"原件未归");
+Check(await UseNow(author,"v4.erase_word"),"洗碑失败");
+var stage=(int)Read(Owned(author),"Stage");
+Check(stage==2,"洗碑多扣或未扣");
+var door=map.buildings.get((long)Read(Owned(artist),"Building"));
+Ready(artist.Base,door.current_position+Vector2.left);Focus(artist);
+Check(await UseNow(artist,"v4.in_picture"),"入画失败");
+bool away=(bool)Call(manager,"IsAway",artist.Base);
+Check(away,"施法后仍在原地");
+return new{stele,used,stage,path,gate,away,sealHolder,pupil};

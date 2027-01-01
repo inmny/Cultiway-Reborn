@@ -1,0 +1,109 @@
+// 只准备人物和施术前提。所有后果从原人物、原地块和本次回执读回。
+var grouped="__GROUP__".Split('_');
+string group=grouped[0];
+tier=grouped.Length>1?int.Parse(grouped[1]):2;
+record=grouped.Length>1;
+var keys=(group switch {
+ "strike"=>"split_mail thunder_finger fulgur_net sinkhole wind_eye ice_cell cold_mirror caustic grave_wind soul_snare solar_flare exorcise sever sense",
+ "walk"=>"wood_pass earth_pass fire_pass storm_pass ride_gale",
+ "ward"=>"gold_mail veil_mist borrow_hour heart_fire blood_oath venom_brew leach message",
+ "work"=>"transplant exchange draw_metal fetch divert move_rock breath dissolve purify meld dry",
+ "heal"=>"wood_pass",
+ "probe"=>"cold_mirror sinkhole wind_eye",
+ "mix"=>"split_mail split_mail split_mail split_mail split_mail",
+ "compare"=>"fulgur_net sinkhole grave_wind",
+ _=>group.Replace('-',' ')
+}).Split(' ');
+bool Has(Actor a,StatusEffectAsset asset)=>Cultiway.Content.Combat.CombatStatusEffects.HasStatus(a,asset);
+void Apply(Actor a,StatusEffectAsset asset)=>Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,asset,12f,a);
+var failed=new List<string>();
+try{
+ lens=5.5f;lookAt=center+Vector2.up*.45f;await Fix();Time.captureFramerate=20;
+ for(int index=0;index<keys.Length;index++){
+  string key=keys[index],skill="v4."+(key=="dry"?"divert":key);
+  int firstFrame=frameNo;
+  var p=Adept(index,tier);var a=p.Base;
+  var peer=Adept(1,2);var b=peer.Base;
+  bool work=group=="work",ward=group=="ward",walk=group=="walk"||key=="wood_pass";
+  bool enemy=!work&&!ward;
+  if(enemy)b.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+  else b.setKingdom(a.kingdom);
+  b.addTrait("super_health");b.setStatsDirty();b.updateStats();
+  origin=center-Vector2.right*(walk?2:3);
+  end=center+Vector2.right*(walk?1.5f:2);
+  var tile=GroundAt(2);var supply=GroundAt(-4);
+  tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+  supply.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+  bool alone=work&&index>=4;
+  Stay(a,origin);Stay(b,alone?center+Vector2.right*43:walk?end+Vector2.right*.7f:end);
+  if(enemy){a.addAggro(b);b.addAggro(a);}
+  if(key=="transplant"){
+   Ready(b,center+Vector2.right*43);
+   b=map.units.createNewUnit(Actors.Plant.id,tile,pAdultAge:true);map.units.checkContainer();Stay(b,end);
+  }
+  if(key=="draw_metal"||key=="fetch"){
+   var item=SpecialItemUtils.StartBuild(ItemShapes.Herb,map.getCurWorldTime(),"庚金",1000000,"human")
+    .AddComponent(ItemLevel.FromValue(5)).AddComponent(new MaterialLot{Structure=MaterialStructure.Metal})
+    .AddTag<TagIngredient>().Build();
+   (key=="draw_metal"?peer:p).AddSpecialItem(item);
+  }
+  if(key=="move_rock")supply.setTileTypes(TileLibrary.hills,null);
+  if(key=="divert")supply.setTileTypes(TileLibrary.shallow_waters,null);
+  if(key=="breath"||key=="blood_oath")p.GetCultisys<Xian>().wakan=20;
+  if(work){WorldWakanService.SetClean(tile.tile_id,1000);WorldWakanService.SetDirty(tile.tile_id,60);}
+  if(key=="venom_brew")Apply(a,Cultiway.Content.StatusEffects.Poison);
+  if(key=="leach")Apply(b,Cultiway.Content.StatusEffects.Poison);
+
+  if(key=="exorcise"||key=="sever")Apply(b,Cultiway.Content.StatusEffects.GuardBlessing);
+  if(key=="sense")Apply(b,Cultiway.Content.StatusEffects.Concealed);
+  if(key=="borrow_hour")b.attack_timer=2;
+  if(group=="mix" && index>0){
+   Learn(p,skill);
+   object spec=index switch{
+    1=>new{Rules=3,Basis=skill,Affixes=new[]{"flank_flight","orbit_release_deep"}},
+    2=>new{Rules=3,Basis=skill,Affixes=new[]{"scale_growth","sky_fall"}},
+    3=>new{Rules=3,Basis=skill,Affixes=new[]{"arc","scale_divide"}},
+    _=>new{Rules=3,Basis=skill,Affixes=new[]{"pierce_on_damage"},Swarm=new{From=0,To=1,Beat=100,Window=400,Wave=2,Spacing=165,Bond=1,Returns=1}}
+   };
+   skill=ComposeArt(spec);
+  }
+  Learn(p,skill);var h=ResolveMove(p,skill);await Frames(3);
+  var aim=key=="cold_mirror"?center:(key=="sinkhole"||key=="wind_eye"?end-Vector2.right*1.25f:end);
+  bool self=key=="gold_mail"||key=="heart_fire"||key=="blood_oath"||key=="venom_brew";
+  var order=new ActiveAbilityTarget(self?a:null,self?origin:aim,attackKingdom:a.kingdom);
+  if(key=="wood_pass")a.setHealth(a.getMaxHealth()/2);
+  float before=p.GetCultisys<Xian>().wakan;
+  int life=a.getHealth(),hp=b.getHealth();
+  bool ok=ActiveAbilityService.TryUse(p,h,order,ActiveAbilityUseOrigin.Script);
+  var cast=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==skill);
+  if(!ok||cast==null){
+   failed.Add(key+" "+ActiveAbilityService.ResolveControlState(p,h).BlockReason+" "+ok);
+   Ready(a,center-Vector2.right*46);Ready(b,center+Vector2.right*46);continue;
+  }
+  if(key=="cold_mirror"){
+   Learn(peer,"v4.fireball");var attack=ResolveMove(peer,"v4.fireball");
+   Check(ActiveAbilityService.TryUse(peer,attack,new ActiveAbilityTarget(null,origin),ActiveAbilityUseOrigin.Script),"对方未发剑");
+  }
+  double began=map.getCurWorldTime();Config.paused=false;int k=0;
+  while((map.getCurWorldTime()-began<(key=="cold_mirror"?4:record?2.9:1.5)||!(bool)Read(cast,"Ended"))&&k++<215){
+   await Game.NextFrame();
+   if(record&&map.getCurWorldTime()-began>=(frameNo-firstFrame)*.05)Collect();
+  }
+  Config.paused=true;
+  var marks=cast.Facts.Select(x=>x.Phase).ToArray();
+  var row=new{key,skill,life,maximum=a.getMaxHealth(),tier,ok,firstFrame,frameNo,cost=before-p.GetCultisys<Xian>().wakan,
+   lost=hp-b.getHealth(),selfLost=life-a.getHealth(),moved=Vector2.Distance(origin,a.current_position),
+   target=Vector2.Distance(end,b.current_position),sender=Parts(p),receiver=Parts(peer),source=supply.main_type.id,dest=tile.main_type.id,
+   clean=WorldWakanService.GetClean(tile),dirty=WorldWakanService.GetDirty(tile),
+   guard=Has(a,Cultiway.Content.StatusEffects.GuardBlessing),might=Has(a,Cultiway.Content.StatusEffects.BattleBlessing),
+   toxin=Has(a,Cultiway.Content.StatusEffects.Poison),host=Has(b,Cultiway.Content.StatusEffects.Poison),
+   rally=Has(b,Cultiway.Content.StatusEffects.SignalRally),haste=Has(b,Cultiway.Content.StatusEffects.HasteBlessing),
+   veil=Has(b,Cultiway.Content.StatusEffects.Concealed),ended=Read(cast,"Ended"),marks};
+  evidence.Add(row);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+  if(!marks.Any(x=>x.Contains("Released"))||!(bool)row.ended)failed.Add(key+" 收势");
+  Ready(a,center-Vector2.right*46);Ready(b,center+Vector2.right*46);
+  tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);supply.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low);
+ }
+ return new{dir,failed,keys=keys.Length,done=evidence.Count,frameNo};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();}

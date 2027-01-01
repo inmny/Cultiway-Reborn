@@ -1,0 +1,29 @@
+// 取一张新工契，当面追偿、退还、拒收、反噬。所有银钱留在两名当事人身上。
+var keeper=SkillStudent(8,3);
+var client=Client(keeper,center+Vector2.right*2);
+Rest(keeper.Base,center);Rest(client.Base,center+Vector2.right*2);
+var piece=MetalLot(client);int principal=keeper.Base.money,sum=client.Base.money+principal;
+await RunFor(.3f);
+async Task Bind(string key){
+ var shot=Dispatch(keeper,"v4."+key,center);Check(shot!=null,key+" 未受理");
+ await RunFor(1.75f);
+ Check(sum==keeper.Base.money+client.Base.money,"凭空增减金钱");
+}
+await Bind("sign_note");
+await Bind("stand_surety");int mortgage=principal-keeper.Base.money;
+await Bind("reclaim_gold");
+bool twice=Dispatch(keeper,"v4.reclaim_gold",center)!=null;
+Check(!twice&&principal==keeper.Base.money&&mortgage==2,"追偿不符");
+await Bind("stand_surety");
+await Bind("lock_goods");
+float before=Qiyun.Read(keeper,out _).Burden;
+await Bind("broken_word");
+var shop=NotesOf(keeper).House;
+float harm=Qiyun.Read(keeper,out _).Burden-before;int lost=principal-keeper.Base.money;
+Check(shop.Ticket==null&&shop.Status=="Reneged"&&lost==2&&harm>8.9&&
+  (bool)Static("Crafting.MaterialWorkshop","Available",piece),"毁约或原件未解锁 "+lost+" "+harm+" "+shop.Status);
+DaysOfWork(keeper);await Bind("sign_note");await Bind("seal_bond");
+piece.GetComponent<MaterialLot>().Units--;
+DaysOfWork(keeper);Check(Perform(keeper),"没有验货");
+Check(shop.Status=="Rejected"&&shop.Ticket==null&&shop.Paid==0&&keeper.Base.money==principal-2,"仍收下缺货");
+return new{mortgage,twice,lost,harm,sum,shop.Status,shop.Paid,shop.Delivered};

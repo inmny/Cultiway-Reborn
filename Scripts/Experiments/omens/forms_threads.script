@@ -1,0 +1,54 @@
+// 同一份朝向、阶段、远近和实体截面，逐笔对照单线程与工作线程，保留分段深度资料。
+var linesType=T("Visuals.PixelFx.InkLines");
+var poseCtor=T("Visuals.PixelFx.InkPose").GetConstructors(F).Single();
+var cue=T("PracticeArt").GetField("Restore",F).GetValue(null);
+var pattern=Read(cue,"Shape").GetType();var pigment=Read(cue,"Ink");
+var curves=new List<Delegate>{(Delegate)Read(cue,"Shape"),(Delegate)Read(T("PracticeArt").GetField("Seed",F).GetValue(null),"Shape")};
+void Add(string source,string key)=>curves.Add(Delegate.CreateDelegate(pattern,T("Visuals.PixelFx."+source).GetMethod(key,F)));
+bool horizon=false;
+if(horizon){
+ curves.Clear();
+ foreach(string key in new[]{"Crow","Moth","Mantle"})Add("FlightInk",key);
+ foreach(string key in new[]{"Fold","Pavilion"})Add("GateInk",key);
+ foreach(string key in new[]{"Moon","Night","Dawn"})Add("SkyInk",key);
+ Add("HandInk","Gather");Add("HandInk","Strike");Add("InkPatterns","Tumble");
+ foreach(string name in new[]{"Sage","Sentinel"})curves.Add((Delegate)T("Visuals.PixelFx.InkPatterns").GetField(name,F).GetValue(null));
+}else{
+Add("ArtInk","Roar");Add("CoilInk","Serpent");
+foreach(string key in new[]{"CrystalWall","Cascade","GustWall","EmberWall","Lattice"})Add("InkPatterns",key);
+ }
+var poses=new List<object>();
+for(int i=0;i<96;i++){
+ var args=poseCtor.GetParameters().Select(x=>x.DefaultValue).ToArray();
+ float angle=i%8*Mathf.PI/4;
+ var input=new object[]{Vector2.zero,new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*2.2f,Vector2.up*2,.025f*i,(i/8+.5f)/12,1.25f,117};
+ Array.Copy(input,args,input.Length);
+ args[Array.FindIndex(poseCtor.GetParameters(),x=>x.Name=="working")]=1f;
+ if(horizon){
+  var axis=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+  args[1]=axis;args[2]=Vector2.Perpendicular(axis)*1.25f;
+  args[Array.FindIndex(poseCtor.GetParameters(),x=>x.Name=="section")]=new Vector2(.41f,.77f);
+  args[Array.FindIndex(poseCtor.GetParameters(),x=>x.Name=="extrusion")]=axis;
+  if(i>40)args[Array.FindIndex(poseCtor.GetParameters(),x=>x.Name=="actionAge")]=.05f*(i-40);
+ }
+ poses.Add(poseCtor.Invoke(args));
+}
+object Draw(int index){
+ var lines=Activator.CreateInstance(linesType,true);
+ Put(lines,"Detail",index%3==0?.18f:.92f);
+ curves[index/poses.Count].DynamicInvoke(lines,poses[index%poses.Count],pigment);
+ return lines;
+}
+var values=Enumerable.Range(0,curves.Count*poses.Count).Select(Draw).ToArray();
+var workers=new List<int>();
+foreach(int n in new[]{1,4,8}){
+ var ids=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ await Task.Run(()=>Parallel.For(0,values.Length,new ParallelOptions{MaxDegreeOfParallelism=n},i=>{
+  ids.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  int k=values.Length-i-1;var trial=Draw(k);
+  if(!(bool)Call(trial,"SameParts",values[k])||!((IEnumerable)Read(values[k],"Marks")).Cast<object>().SequenceEqual(((IEnumerable)Read(trial,"Marks")).Cast<object>()))
+    throw new Exception("画稿分歧 "+k);
+ }));
+ Check(n==1||ids.Count>1,"未并行");workers.Add(ids.Count);
+}
+return new{samples=values.Length,workers,marks=values.Sum(x=>((IList)Read(x,"Marks")).Count)};

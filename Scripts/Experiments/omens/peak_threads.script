@@ -1,0 +1,30 @@
+// 同屏多人出印。让正式工作池生成后逐笔与单线程重算对比，包括部件落脚线。
+var spellBatch=T("Visuals.PixelFx.PixelWorldCast").GetField("Main",F).GetValue(null);
+var ink=Read(spellBatch,"Ink");
+var verify=ink.GetType().GetProperty("Verify",F);
+int startCheck=(int)Read(ink,"Compared"),peak=0,maxMarks=0;
+var casts=new List<object>();
+try{
+ lens=8;lookAt=center;await Fix();
+ var wolf=PartnerAt(3,0);
+ for(int i=0;i<6;i++){
+  var p=Adept(4,4);Ready(p.Base,center+new Vector2(-3,(i-2.5f)*.85f));
+  p.Base.addAggro(wolf);
+  var id=Initiate(p,4,4);
+  var aim=new ActiveAbilityTarget(null,center+Vector2.right*3,attackKingdom:p.Base.kingdom);
+  Check(ActiveAbilityService.TryUse(p,ResolveMove(p,id),aim,ActiveAbilityUseOrigin.Script),"并发出手失败");
+  casts.Add(Flying().Cast<object>().Single(x=>Read(x,"Caster")==p.Base));
+ }
+ verify.SetValue(ink,true);Config.paused=false;
+ for(int i=0;i<1600&&casts.Any(x=>!(bool)Read(x,"Ended"));i++){
+  await Game.NextFrame();
+  peak=Math.Max(peak,(int)Read(ink,"LastSamples"));
+  maxMarks=Math.Max(maxMarks,(int)Read(ink,"LastMarks"));
+  Check(!(bool)Read(ink,"Mismatch"),"工作池笔画差异");
+ }
+ var checkedCount=(int)Read(ink,"Compared")-startCheck;
+ int active=casts.Count(x=>!(bool)Read(x,"Ended"));
+ var result=new{casters=casts.Count,checkedCount,peak,maxMarks,active};
+ Check(active==0&&peak>8&&checkedCount>peak,"未形成并行批次或未退出 "+Newtonsoft.Json.JsonConvert.SerializeObject(result));
+ return result;
+}finally{Config.paused=true;verify.SetValue(ink,false);ReleaseView();}

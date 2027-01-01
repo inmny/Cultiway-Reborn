@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · 诸天万法</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f3ecd8;background:#101c1e;font:15px/1.6 system-ui,"Noto Sans CJK SC",sans-serif}
+main{width:min(1480px,96%);margin:auto;padding:18px 0 60px}
+header,.line,.row,.meta,.tools,.chapters,.names{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #405051;padding-bottom:15px;gap:16px}
+strong,h1,.cover,h2{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:700}h1,h2,p{margin:0}
+h1{font-size:clamp(22px,2.1vw,34px);letter-spacing:.075em}h2{font-size:23px;letter-spacing:.07em}
+.seal{font:600 21px/1.04 serif;background:#a54c3d;box-shadow:inset 0 0 0 3px #b45843,inset 0 0 0 4px #f4d9a8;color:#ffe8bf;padding:8px;transform:rotate(-3deg)}
+.mark{font-size:12px;letter-spacing:.19em;color:#9fcac2}button,select,a{font:inherit;color:inherit;cursor:pointer;border-radius:4px;text-decoration:none;white-space:nowrap}
+a{color:#edcf95}button,select{background:#15282b;border:1px solid #395153;padding:7px 15px}button:hover,a:hover{color:#ffe8b6;border-color:#d1a65d}
+button[aria-pressed=true]{background:#f2daab;border-color:transparent;color:#192627;font-weight:600}
+section{min-width:0} .chapters{margin-top:14px;gap:7px}.names{gap:6px;margin:13px 0}
+.names button{padding:6px 19px;background:transparent;border-color:#344c4d;color:#b7d7d1}.names button[aria-pressed=true]{border-color:#91c2b6;color:#e3fff4;background:#234342}
+.line{justify-content:space-between;margin:16px 0 12px}.row{gap:6px}.row button{font-size:14px}.meta{justify-content:space-between;color:#b6c8c4;font-size:13px;gap:14px;margin:13px 0}.tools{gap:12px}
+.tools button,.tools select{font-size:13px;padding:5px 10px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,22%);gap:18px}
+.stage{background:#091415;margin:0;overflow:hidden;position:relative;max-height:76vh;min-height:190px;width:100%;display:grid;place-items:center;border:1px solid #40595a}
+video{width:100%;display:block;max-height:76vh;object-fit:contain;image-rendering:auto;outline:none}
+aside{background:#182b2d;border-top:3px solid #77ad9e;padding:17px;min-width:0}
+aside p{color:#c8d7d2;font-size:14px;line-height:1.75}.cover{font-size:23px;color:#ffdead;letter-spacing:.04em;margin:8px 0 13px}
+small{font-size:12px;color:#b0c3bd}.catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1px;background:#33494a;border:1px solid #33494a;margin-top:12px}
+article{background:#132426;padding:13px 17px;min-height:85px}article i{font-style:normal;color:#83b7a9;margin-right:10px;font:13px monospace}article strong{font-size:17px;letter-spacing:.035em}
+article p{font-size:14px;line-height:1.6;color:#c0d3cb;margin:7px 0}.time{margin-left:auto;color:#86afa6;font-size:12px}
+.chip{font-size:12px;color:#a0cec3}.note{border-top:1px solid #375252;margin-top:14px;padding-top:12px}
+#log{display:flex;justify-content:space-between}.foot{display:block;line-height:1.9;color:#a1bdb6;font-size:13px;margin-top:16px}
+@media(max-width:920px){main{width:95%;padding-top:10px}.panel{display:flex;flex-direction:column;gap:6px}aside{order:2;padding:13px}.cover{display:inline-block;margin:0 8px 4px 0;font-size:19px}.note{padding:5px 0 0;margin-top:8px}.line{margin:6px 0}.row button,.names button{font-size:13px;padding:6px 10px}.seal{font-size:16px}header{padding-bottom:10px}aside .mark{display:none}h2{font-size:19px}.meta{margin:7px 0}.stage{min-height:100px}}
+
+.finder{margin-left:auto;position:relative;min-width:min(325px,90vw)}
+.finder input{font:inherit;color:#f3ecd8;background:#0b181a;border:1px solid #456463;padding:9px 13px;width:100%;border-radius:5px}
+input::placeholder{color:#acc0b9}#found{position:absolute;z-index:2;width:100%;top:calc(100% + 5px);box-shadow:0 12px 35px #030b0b99;max-height:49vh;overflow-y:auto}
+#found button{width:100%;display:block;white-space:normal;text-align:left;border-radius:0;margin:-1px 0 0;background:#1b3436;padding:11px}
+#found button:is(:hover,:focus-visible){background:#335550}
+.stage.single{width:min(100%,132vh);aspect-ratio:16/9;max-height:none;min-height:0;margin:auto;cursor:pointer}
+.stage.single video{position:absolute;max-height:none;object-fit:fill;image-rendering:pixelated}
+.stage.single #focusName{display:block;position:absolute;bottom:12px;left:12px;background:#0a181bce;color:#d0f1da;padding:4px 9px;font-size:13px}
+#progress{position:absolute;z-index:1;padding:5px 12px;background:#0b1919cc;max-width:90%}
+#focusName,#single[hidden]{display:none}
+#single{display:flex;gap:10px;align-items:center;background:#0d1719;padding:10px}
+#single input{flex:1;min-width:0;accent-color:#96c7b3}#single button{padding:4px 9px;font-size:14px}
+article:focus-visible,.stage:focus-visible{outline:3px solid #dfc084;outline-offset:-4px}
+article{cursor:pointer;text-align:left;border-left:3px solid transparent}
+article:hover,article.chosen{background:#223a39;border-left-color:#deb773}
+article .zoom{color:#dfc084;font-size:12px;margin-left:auto}article .chip{display:flex;gap:6px;align-items:center}
+.over{font-size:12px;color:#b8c8be}#lead{gap:8px}#lead a{font-size:13px}article .old{color:#e1bb89}
+@media(max-width:760px){.finder{width:100%;min-width:0}.meta{justify-content:center}.name{font-size:21px}.finder input{font-size:16px;padding:7px 10px}.chips{margin-top:4px}}
+
+#course{background:#162b2f;border:1px solid #345151;margin:12px 0 18px;border-radius:5px}
+#course summary{cursor:pointer;color:#f1dba9;padding:10px 14px;font-size:15px}
+#course .explain{padding:0 14px 12px;color:#b6cbc3;font-size:13px;line-height:1.75}
+#course .examples{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;border-top:1px solid #37504f;padding:9px 14px}
+#course .meta{margin:0;display:grid;gap:12px;grid-template-columns:42px repeat(5,37px);font-size:14px}
+#course .meta span{text-align:center}
+#course .meta span:last-child{color:#ebc587}
+#course .meta small{display:block;font-size:11px;white-space:nowrap;color:#aac4be}
+#course .moves{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 340px}
+#course .moves button{background:#142124;font-size:13px;padding:4px 9px;color:#92d8c2}
+#course .moves button:hover{border-color:#9bdebd;color:#fff3ca}
+@media(max-width:480px){#course .meta{gap:6px;grid-template-columns:37px repeat(5,34px)}}
+</style>
+<main>
+<header><div class="seal">诸天<br>万法</div><div><span class="mark" id="count">修仙 · 实机法术录</span><h1>__TITLE__</h1></div>
+<div class="finder"><input id="find" type="search" placeholder="查门路、规划用语、原术或巨相" aria-label="搜寻法门" autocomplete="off"><div id="found" hidden></div></div></header>
+<nav class="chapters" id="chapters"></nav><nav class="names" id="schools"></nav>
+<section class="line"><h2 id="head"></h2><div class="row" id="modes"></div></section>
+<div class="panel"><section><div class="stage" id="stage"><video id="v" preload="metadata" muted autoplay controls loop playsinline></video><span id="progress" role="status" hidden></span><span id="focusName"></span></div>
+<div id="single" hidden><button id="back">返回全景</button><button id="pause">暂停</button><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="单格进度"></div>
+<div class="meta"><div class="tools"><button id="replay">从起手重播</button><select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".7">七成速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select><button id="next">下一门 →</button></div>
+<div class="tools"><a id="take" hidden>下载本门全部原片 ↗</a><a id="film">单独打开录像 ↗</a><a id="proof">施法记录 ↗</a></div></div></section>
+<aside><div class="mark" id="s"></div><div id="great" class="cover"></div><p id="about"></p>
+<p class="note" id="desc"></p><p class="note"><small>各格按出手对齐，结束较早的片段停在末帧。点下方的招式可放大单格，按 Esc 返回同屏。</small></p></aside></div>
+<details id="course" hidden>
+<summary id="learned"></summary>
+<div class="explain">每行都是独立人物，入门前未传授本门原术。预备境界、功法、器物和经历后，加速送入 84 个月的修炼机会。数字只计此人已学的本门原术，另学的进阶和旁支编法不算。点招名回看对应的同机位试招。<br><a href="growth.csv" download="诸天万法各境修习.csv">下载各境修习记录 ↗</a></div>
+<div id="pupils"></div>
+</details>
+<div class="catalog" id="list"></div>
+<small class="foot">在独立游戏环境中预置境界、所学、依托和目标。使用正式施法入口，固定机位，每秒保留 20 帧，按世界时间回放。固定演示时由脚本发起每招、限制对手的主动追击，守招另安排同境来击，横枪拒阵安排对手迎面移动。位移、反制、实物与消耗照常结算。不同镜头各用一份材料和对手，个体体格、属性可能不同。状态与结果取自本次实机记录。影片无声。</small>
+</main>
+<script>
+const data=__STORY__, ids=Object.keys(data), $=k=>document.getElementById(k), v=$('v');
+const group=[...new Set(ids.map(k=>data[k].stage))], how={upper:'后五境沿用同一套供力和碰撞规则。每个画面标出实际境界与本次所学。',tier:'先看第一境用什么起手，再看最高境的落势。阵列、蓄势和触发条件来自所学配方。后招是否出现，取决于前招在这一次的结果。',basis:'每格展示一门可以单独领悟的原术。读过的法门、手边的物件、本人经历和场地，都会改变能否施展。',mix:'同境、同门、同机位。同一门原术分别采用六种编法，改变起势、飞行路线、分化、阵势与后招。',forms:'本门另有两条路。左边改变起手的节奏或轨迹，右边须先取得相应结果，才有机会接上下一招。'};
+let [k,m]=location.hash.slice(1).split('/');if(!data[k]) k=ids[0];if(!data[k].shelf[m])m='tier';
+function buttons(node,items,active,label,pick){
+ node.replaceChildren(...items.map(i=>{const b=document.createElement('button');b.textContent=label(i);b.setAttribute('aria-pressed',i===active);b.onclick=()=>pick(i);return b}))
+}
+const all = ids.map(id=>data[id].shelf.basis?.items.filter(Boolean).length || 0).reduce((a,b)=>a+b,0);
+$('count').textContent='实机法术录  /  '+ids.length+' 门路  ·  '+all+' 项原术与战技';
+let focus=-1;
+function zoom(n,play=true){
+ const vid=data[k].shelf[m], cell=vid.items[n];
+ focus=cell?n:-1;
+ $('stage').classList.toggle('single',!!cell);$('single').hidden=!cell;v.controls=!cell;
+ for(const el of $('list').children)el.classList.toggle('chosen',Number(el.dataset.n)===focus);
+ v.removeAttribute('style');
+ if(cell){
+    Object.assign(v.style,{width:(vid.cols*100)+'%',height:(Math.ceil(vid.items.length/vid.cols)*100)+'%',left:(-100*(n%vid.cols))+'%',top:(-100*Math.floor(n/vid.cols))+'%'});
+    $('focusName').textContent=cell.name+'  ·  单格回放';
+    if(play){v.currentTime=0;v.play().catch(()=>{});$('stage').scrollIntoView({block:'nearest'});}
+ }
+ if(play)route();
+}
+function route(){history.replaceState(null,'','#'+k+'/'+m+(focus<0?'':'/'+focus))}
+function toggle(){if(v.paused)v.play().catch(()=>{});else v.pause()}
+$('pause').onclick=toggle;$('back').onclick=()=>zoom(-1);
+$('stage').onclick=()=>{if(focus>=0)toggle()};
+v.onplay=()=>$('pause').textContent='暂停';v.onpause=()=>$('pause').textContent='继续';
+v.ontimeupdate=()=>{if(v.duration)$('scrub').value=Math.round(1000*v.currentTime/v.duration)};
+$('scrub').oninput=()=>{if(v.duration)v.currentTime=Number($('scrub').value)*v.duration/1000};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('found').hidden)$('found').hidden=true;else if(focus>=0)zoom(-1)}});
+function search(){
+ const query=$('find').value.trim().toLowerCase();
+ const options=$('found');options.replaceChildren();options.hidden=!query;
+ if(!query)return;
+ const add=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{options.hidden=true;$('find').value='';fn()};options.append(b)};
+ for(const id of ids){
+   const item=data[id],label=item.section+' · '+item.name;
+   if((item.name+' '+item.original+' '+item.great).includes(query))add(label+'  /  '+item.great,()=>show(id,item.great.includes(query)&&item.shelf.upper?'upper':'tier'));
+   for(const [j,row] of (item.shelf.basis?.items||[]).entries()){
+    if(row && (row.name+' '+row.ask+' '+row.id).toLowerCase().includes(query)){
+      add(label+'  /  '+row.name+(row.ask&&row.ask!==row.name?'（'+row.ask+'）':''),()=>show(id,'basis',j));
+    }
+   }
+ }
+ if(!options.children.length)add('未找到，试试其他招名',()=>$('find').focus());
+}
+$('find').oninput=search;$('find').onfocus=search;
+$('find').onkeydown=e=>{if(e.key==='Enter')$('found').querySelector('button')?.click()};
+document.addEventListener('click',e=>{if(!e.target.closest('.finder'))$('found').hidden=true});
+let active=[],request=0,pending,packageURL=null;
+function display(src,proof){
+ $('film').href=v.src=src;$('proof').href=proof;
+ for(const el of [$('film'),$('proof')]){el.hidden=false;el.target='_blank';el.rel='noopener'}
+ v.playbackRate=+$('speed').value;v.play().catch(()=>{});
+}
+async function playEntry(entry,vid){
+ const serial=++request;
+ for(const url of active)URL.revokeObjectURL(url);
+ active=[];
+ if(!entry.package){display(vid.video,vid.proof);return}
+ const msg=$('progress'),link=$('take');
+ link.href=entry.package;link.download=entry.name+'.zip';link.hidden=false;
+ $('film').hidden=$('proof').hidden=true;
+ v.pause();v.removeAttribute('src');v.load();
+ msg.hidden=false;msg.textContent='正在取出「'+entry.name+'」原片…';
+ try{
+   if(packageURL!==entry.package){
+    packageURL=entry.package;
+    pending=fetch(entry.package).then(response=>{if(!response.ok)throw Error(entry.package);return response.blob()});
+   }
+   const file=await pending;
+   if(serial!==request)return;
+   function unpack(pair,type){
+     const [pos,n]=pair;
+     if(!Number.isSafeInteger(n)||pos+n>file.size)throw Error('short');
+     const value=URL.createObjectURL(file.slice(pos,pos+n,type));
+     active.push(value);return value;
+   }
+   msg.hidden=true;
+   display(unpack(vid.videoAt,'video/mp4'),unpack(vid.proofAt,'application/json'));
+ }catch(error){
+    if(serial===request){packageURL=null;msg.textContent='暂时无法播放，可下载本门原片或重新选择。'}
+ }
+}
+function showLessons(entry){
+ const courses=entry.history||[],book=$('course'),pupils=$('pupils');
+ book.hidden=!courses.length;
+ pupils.replaceChildren();
+ if(!courses.length)return;
+ $('learned').textContent='本门原术怎样悟来　·　'+entry.name+'　/　'+courses.map(s=>s.tier+' '+s.cells.length+' 门').join('　');
+ for(const sample of courses){
+   const row=document.createElement('div');row.className='examples';
+   const numbers=document.createElement('div');numbers.className='meta';
+   const title=document.createElement('b');title.textContent=sample.tier;numbers.append(title);
+   sample.months.forEach((value,i)=>{
+     const span=document.createElement('span'),tag=document.createElement('small');
+     tag.textContent=['开局','1 月','16 月','48 月','84 月'][i];span.append(tag,value);numbers.append(span)
+   });
+   const group=document.createElement('div');group.className='moves';
+   for(const pos of sample.cells){
+     const b=document.createElement('button');
+     b.textContent=entry.shelf.basis.items[pos].origin;
+     b.setAttribute('aria-label','回看'+sample.tier+'所学 '+b.textContent);
+     b.onclick=()=>{show(k,'basis',pos);$('head').scrollIntoView({block:'start'})};
+     group.append(b)
+   }
+   row.append(numbers,group);pupils.append(row)
+ }
+}
+function show(key,mode,cell=-1){
+ k=key;const entry=data[k];m=entry.shelf[mode]?mode:Object.keys(entry.shelf)[0];const vid=entry.shelf[m];
+ if(group.length>1)buttons($('chapters'),group,entry.stage,x=>data[ids.find(y=>data[y].stage===x)].section,x=>show(ids.find(y=>data[y].stage===x),m));
+ buttons($('schools'),ids.filter(y=>data[y].stage===entry.stage),k,x=>data[x].name,x=>show(x,m));
+ buttons($('modes'),Object.keys(entry.shelf),m,x=>entry.shelf[x].title,x=>show(k,x));
+ $('head').textContent=entry.name+' · '+vid.title;
+ $('s').textContent='第 '+String(ids.indexOf(k)+1).padStart(2,'0')+' 卷  /  '+entry.section;
+ $('great').textContent=entry.great;
+ const notes={tier:'前五阶取各阶可使的一招，持兵实战与斗气单招交替展示。',upper:'后一组五阶。最高阶要打中、挡实或落地才引出后招，战魂的兵器跟随真实握点和锋尖。',mix:'同一门兵器原式，分别改变起势、扇射或命中接招。没打到就不接，收势后归还兵器。',forms:'两条自成一式的接招路径。前一招先受理，接招必须等这次动作的实战结果。'};
+ $('about').textContent=entry.weapon&&notes[m]?notes[m]:how[m];
+ const basis=entry.shelf.basis?.items.filter(Boolean);
+ $('desc').textContent=m==='mix'?'起手为「'+vid.items[0].origin+'」。各格依次对应下方记录。':basis?'本门原术共 '+basis.length+' 门。'+basis.map(it=>it.name).join('、')+'。':'每格的出手和结算记录见下方。';
+ showLessons(entry);playEntry(entry,vid);
+ const articles=[];
+ for(const [n,item] of vid.items.entries()){
+   if(!item)continue;
+   const b=document.createElement('article');
+   const ac=(tag,s,cl='')=>{const node=document.createElement(tag);node.textContent=s;node.className=cl;return node};
+   const title=ac('div','','row');
+   title.append(ac('i',String.fromCharCode(65+Math.floor(n/vid.cols))+(1+n%vid.cols)),ac('strong',item.name),ac('span',item.sec.toFixed(2)+' 秒','time'));
+   b.append(title);b.tabIndex=0;b.setAttribute('role','button');b.dataset.n=n;
+   b.setAttribute('aria-label','放大回放 '+item.name);
+   b.onclick=()=>zoom(focus===n?-1:n);
+   b.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();b.click()}};
+   if(m==='basis'&&item.ask&&item.ask!==item.name)b.append(ac('small','规划用语  /  '+item.ask,'old'));
+   if(item.desc)b.append(ac('p',item.desc));
+   if(m==='forms')b.append(ac('p','起手为「'+item.origin+'」'));
+   const chip=ac('div',item.events.join(' · ')||'已出手','chip');
+   chip.append(ac('span','放大 ↗','zoom'));b.append(chip);articles.push(b)
+ }
+ $('list').replaceChildren(...articles);zoom(cell,false);route()
+}
+$('next').onclick=()=>show(ids[(ids.indexOf(k)+1)%ids.length],m);
+$('replay').onclick=()=>{v.currentTime=0;v.play()};
+$('speed').onchange=()=>v.playbackRate=+$('speed').value;
+show(k,m,Number(location.hash.split("/")[2]??-1))
+</script>
+</html>

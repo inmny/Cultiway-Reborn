@@ -1,0 +1,33 @@
+// 用本人弃子真实打断一边，在四手未竟前保存，确认没有复生、再扣或继续封闭断面。
+var person=Adept(1,2);EquipSchool(person,1);var a=person.Base;
+long fid=a.id;
+var here=center-Vector2.right*3.52f;
+var site=center+Vector2.right*2.3f;
+var enemy=PartnerAt(2,0);
+Ready(a,here);Ready(enemy,site);a.addAggro(enemy);
+var status=new BaseStats();status.addTag("frozen_ai");
+var still=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.BoardWait")??Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.BoardWait").SetStats(status).SetDuration(500).Build();
+foreach(var unit in new[]{a,enemy})Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,still,500,unit);
+Learn(person,"v4.settle_board");Learn(person,"v4.give_stone");
+await Frames(4);Focus(person);
+object Field()=>Flying().Cast<object>().FirstOrDefault(x=>(string)Read(x,"Definition")=="v4.settle_board");
+object State()=>Field()==null?null:Call(Field(),"ReadPulse",0);
+bool Place(string id,Vector2 pos)=>ActiveAbilityService.TryUse(person,ResolveMove(person,id),
+  new ActiveAbilityTarget(null,pos,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+Check(Place("v4.settle_board",site),"未布下四方阵");
+await RunFor(1.11f);
+var first=State();Check(first!=null,"阵体已散");
+a.setHealth(a.getMaxHealth()/2);int beforeLife=a.getHealth();
+Check(Place("v4.give_stone",site+new Vector2(1.49f,1.49f)),"舍子未出 "+ActiveAbilityService.ResolveControlState(person,ResolveMove(person,"v4.give_stone")).BlockReason+" "+Read(Field(),"detached"));
+await RunFor(.69f);
+int left=(int)Read(first,"Mask"),count=(int)Read(first,"Count"),life=a.getHealth();
+Check(left!=0&&life>beforeLife,"尚未撤回 "+left+" "+count+" "+beforeLife+" "+life);
+Check(Call(Field(),"CaptureFlight")!=null,"无落棋存档");
+var save=await Save();await Load(save);
+person=map.units.get(fid).GetExtend();a=person.Base;
+var after=State();Check(after!=null,"落棋没有返回");
+int broken=(int)Read(after,"Mask"),steps=(int)Read(after,"Count");
+Check(broken==left&&steps==count,"读档重置缺口 "+broken+" "+steps);
+await RunFor(3.6f);
+Check(Field()==null,"阵未退场");
+return new{fid,beforeLife,life,count,left,steps,broken,closed=true};

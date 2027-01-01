@@ -1,0 +1,67 @@
+// 同机位。预置境界和所学，取实际世界时间。正常鉴赏按十四卷分别回放。
+int tier=4,beginAt=0,stopAt=14;bool record=false,variants=false;
+var evidence=new List<object>();int rate=Time.captureFramerate;
+var origin=center-Vector2.right*3.6f;var end=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 at){
+ Ready(unit,at); Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,lockStatus,500f,unit);
+ unit.setHealth(unit.getMaxHealth());
+}
+int branch=5;
+string Vary(int i){
+ var id=BookAt(branch,0);
+ object spec=i switch{
+  1=>new{Rules=3,Basis=id,Affixes=new[]{"flank_flight","orbit_release_deep"}},
+  2=>new{Rules=3,Basis=id,Affixes=new[]{"scale_growth","sky_fall"}},
+  3=>new{Rules=3,Basis=id,Affixes=new[]{"arc","scale_divide"}},
+  4=>new{Rules=3,Basis=id,Affixes=new[]{"pierce_on_damage"},Swarm=new{From=0,To=1,Beat=100,Window=400,Wave=2,Spacing=165,Bond=1,Returns=1}},
+  5=>new{Rules=3,Basis=id,Swarm=new{From=2,To=5,Beat=90,Window=720,Wave=3,Spacing=170,Bond=2},
+    Stages=new[]{new{On=32,Spell=(string)Read(LineAt(branch),"Finish"),Limit=1,Repeat=2,Interval=300}}},
+  _=>null
+ };
+ return spec==null?id:ComposeArt(spec);
+}
+try{
+ lens=6.1f;lookAt=center+Vector2.up*.47f;await Fix();Time.captureFramerate=20;
+ for(int shot=beginAt;shot<stopAt;shot++){
+   int n=variants?branch:shot;
+   var wolf=PartnerAt(2,0);var p=Adept(n,tier);var a=p.Base;
+   if(wolf.GetExtend().HasCultisys<Xian>())wolf.GetExtend().E.RemoveComponent<Xian>();
+   Stay(a,origin);Stay(wolf,end);a.addAggro(wolf);
+   string skill=variants?Vary(shot):Initiate(p,n,tier);
+   if(variants)Learn(p,skill);
+   var handle=ResolveMove(p,skill);
+   int weight=ActiveAbilityService.ResolveAiWeight(p,handle,wolf);
+   await Frames(3);
+   int start=frameNo;float energy=p.GetCultisys<Xian>().wakan;int hp=wolf.getHealth();
+   bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(null,end,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+   float cost=energy-p.GetCultisys<Xian>().wakan;
+   Check(ok,"出手失败 "+n+" "+skill+" "+ActiveAbilityService.ResolveControlState(p,handle).BlockReason);
+   var cast=Flying().Cast<object>().Single(x=>Read(x,"Caster")==a);
+   int parts=((System.Collections.IEnumerable)Read(Read(cast,"runner"),"Parts")).Cast<object>().Count();
+   double began=map.getCurWorldTime();Config.paused=false;int k=0;
+   while((map.getCurWorldTime()-began<(variants||tier>=3?5.0:tier==2?3.6:3.0)||!(bool)Read(cast,"Ended"))&&k++<300){
+    await Game.NextFrame();
+    if(record&&map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+   }
+   Config.paused=true;
+   // 只从本次施法读回执，不让桌面大小或其它同招人物改变统计。
+   var receipts=((Cultiway.Content.Visuals.PixelFx.PixelWorldCast)cast).Facts;
+   var marks=receipts.Select(x=>x.Phase).ToArray();
+   var timeline=receipts.Select(x=>new{t=Math.Round(x.WorldTime-began,3),action=x.Phase,hp=x.HealthLost}).ToArray();
+   var row=new{n,shot,tier,skill,parts,weight,cost,damage=hp-wolf.getHealth(),start,frameNo,
+    elapsed=map.getCurWorldTime()-began,ended=Read(cast,"Ended"),timeline,released=marks.Count(x=>x.Contains("Released")),
+    hits=marks.Count(x=>x.Contains("Damage")),follow=marks.Where(x=>x.Contains("接续")).Distinct().ToArray()};
+   evidence.Add(row);
+   System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+   Check((bool)row.ended&&row.released>0,"没有离手或收势 "+shot);
+   Ready(a,center-Vector2.right*50);Ready(wolf,center+Vector2.right*50);
+ }
+ return new{dir,evidence};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();}

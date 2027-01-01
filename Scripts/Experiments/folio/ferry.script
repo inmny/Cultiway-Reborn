@@ -1,0 +1,22 @@
+// 起跳、过水和落地检查。地面身法不能过水，空中身法也不得落水。
+var traveller=Adept(4,3);EquipSchool(traveller,4);
+var walker=traveller.Base;
+var startHere=center-Vector2.right*1.6f;
+var shore=center+Vector2.right*1.9f;
+Ready(walker,startHere);
+for(int j=-2;j<=2;j++)GroundAt(0,j).setTileTypes(TileLibrary.shallow_waters,null);
+string[] pathsHere={"v4.shorten_land","v4.water_step","v4.cross_sea"};
+foreach(var id in pathsHere)Learn(traveller,id);
+await Frames(2);
+bool May(string action,Vector2 spot)=>ActiveAbilityService.CanUse(traveller,ResolveMove(traveller,action),new ActiveAbilityTarget(null,spot));
+bool[] across=pathsHere.Select(id=>May(id,shore)).ToArray(),inRiver=pathsHere.Select(id=>May(id,center)).ToArray();
+Check(!across[0]&&across[1]&&across[2]&&!inRiver.Any(x=>x),"过水规则不符 "+string.Join("/",across)+" "+string.Join("/",inRiver));
+var bound=ActiveAbilityService.TryUse(traveller,ResolveMove(traveller,pathsHere[2]),new ActiveAbilityTarget(null,shore),ActiveAbilityUseOrigin.Script);
+Check(bound,"未近岸");
+await RunFor(.9f);
+float z=walker.position_height;
+GroundAt(2).setTileTypes(TileLibrary.shallow_waters,null);
+await RunFor(1.6f);
+bool safeLanding=walker.position_height==0 && walker.current_tile.Type.ground && !walker.current_tile.Type.liquid;
+Check(safeLanding,"没有稳稳落地 "+walker.position_height+" "+walker.current_tile.main_type.id);
+return new{across,inRiver,z,safeLanding,terrain=walker.current_tile.main_type.id};

@@ -1,0 +1,28 @@
+// 一名同城战死者经战死档读回后转生，核对原人身份、年龄、保护窗口及不能再回生。
+var holder=Adept(0,4);Civic(holder,5);var a=holder.Base;
+var ally=Human(GroundAt(1),2,"归客");Civic(ally,5);
+ally.Base.data.age_overgrowth+=45;
+long original=ally.Base.id,owner=a.id;
+var hostile=PartnerAt(3,0);
+Learn(holder,"v4.new_life");Learn(holder,"v4.revive_ally");
+int years=ally.Base.getAge(),price=a.getAge();
+ally.GetOrAddComponent<XianBase>()=new XianBase{jing=1,qi=1,shen=1};
+Hit(ally,hostile,ally.Base.getMaxHealth()*3);ally.Base.checkDeath();
+Check(Pending().Contains(original),"同城死者未入册");
+Config.paused=false;
+await Game.WaitUntil(()=>map.units.get(original)==null,1400);
+Config.paused=true;
+var save=await Save();await Load(save);
+holder=map.units.get(owner).GetExtend();a=holder.Base;
+Focus(holder);Ready(a,center-Vector2.right*3.6f);
+var point=(Vector3)Read(Pending()[original],"Point");
+bool use=ActiveAbilityService.TryUse(holder,ResolveMove(holder,"v4.new_life"),new ActiveAbilityTarget(null,point),ActiveAbilityUseOrigin.Script);
+Check(use,"转生未受理");
+await RunFor(2.6f);
+var child=map.units.get(original);
+Check(child!=null&&child.isAlive()&&!Pending().Contains(original),"同一人未归来");
+var returned=child.getAge();var paid=a.getAge();
+bool second=ActiveAbilityService.TryUse(holder,ResolveMove(holder,"v4.revive_ally"),new ActiveAbilityTarget(null,point),ActiveAbilityUseOrigin.Script);
+long restoredId=child.id;
+child.data.get("cw.return.debt",out int shift,0);
+return new{original,restoredId,years,returned,price,paid,shift,second};

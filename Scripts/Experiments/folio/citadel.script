@@ -1,0 +1,40 @@
+// 用另一位法师的正式魔力弹命中塔座。中途保存，必须留下缺口，第二处受击才坠落。
+for(int x=-3;x<=10;x++)for(int y=0;y<=8;y++){
+ var tile=GroundAt(x,y);if(tile.building!=null)tile.building.removeBuildingFinal();
+ tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+}
+var master=Adept(7,5);var eye=master.Base;
+var shooter=Adept(1,3);var striker=shooter.Base;
+var wild=map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+striker.setKingdom(wild);eye.addAggro(striker);striker.addAggro(eye);
+long chief=eye.id,raider=striker.id;
+var at=center+Vector2.right*1.3f;
+var spot=center-Vector2.right*3.47f;
+Vector2 Ray(int j)=>new Vector2(Mathf.Cos((j+.5f)*Mathf.PI/3),Mathf.Sin((j+.5f)*Mathf.PI/3));
+Rest(eye,spot);Rest(striker,at+Ray(0)*6.25f);eye.addAggro(striker);striker.addAggro(eye);
+await RunFor(.31f);
+object Structure()=>Flying().Cast<object>().FirstOrDefault(x=>(string)Read(x,"Definition")=="v4.sky_keep");
+object State()=>Structure()==null?null:Call(Structure(),"ReadPulse",0);
+async Task<object> Fire(int j){
+ Rest(striker,at+Ray(j)*6.25f);eye.addAggro(striker);striker.addAggro(eye);
+ await Frames(3);
+ var shot=Dispatch(shooter,"v4.mana_bullet",at);
+ Check(shot!=null,"魔力弹未出 "+j+" "+ActiveAbilityService.ResolveControlState(shooter,ResolveMove(shooter,"v4.mana_bullet")).BlockReason+" "+striker.current_position+" "+striker.getMana()+" "+MagicStaffTools.HasEquippedStaff(striker));
+ await RunFor(1.36f);
+ return new{j,marks=shot.Facts.Select(x=>x.Phase).Distinct().ToArray()};
+}
+var build=Dispatch(master,"v4.sky_keep",at);
+Check(build!=null,"未能立城");
+await RunFor(1.19f);
+Check(State()!=null,"尚未奠基");
+var first=await Fire(0);
+Check(State()!=null,"一处击破便提前散阵");
+int one=(int)Read(State(),"Mask"),count=(int)Read(State(),"Count");
+Check(one!=0,"第一击未中 "+count+" "+Newtonsoft.Json.JsonConvert.SerializeObject(first));
+var save=await Save();await Load(save);
+eye=map.units.get(chief);striker=map.units.get(raider);shooter=striker.GetExtend();master=eye.GetExtend();
+Check(State()!=null&&(int)Read(State(),"Mask")==one&&(int)Read(State(),"Count")==count,"断面未保存");
+var second=await Fire(1);
+bool collapsed=State()==null;
+Check(collapsed,"仍未坍塌 "+(State()==null?"已散":Read(State(),"Mask").ToString())+" "+Newtonsoft.Json.JsonConvert.SerializeObject(second));
+return new{first,one,count,second,collapsed,slots=6};

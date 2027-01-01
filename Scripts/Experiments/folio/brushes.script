@@ -1,0 +1,49 @@
+// 模型只从正式画法取样。比较完整画笔内容、前后层和落脚顺序。
+var kind=T("Visuals.PixelFx.InkPattern");
+var pigment=T("Visuals.PixelFx.Pigment").GetField("Steel",F).GetValue(null);
+var patterns=new List<(string title,Delegate call)>();
+foreach(var book in new[]{"SectInk","KnightInk"}){
+ foreach(var field in T("Visuals.PixelFx."+book).GetFields(F).Where(f=>f.IsStatic&&f.FieldType==kind)){
+    var fn=field.GetValue(null) as Delegate;
+    Check(fn!=null,field.Name);patterns.Add((field.Name,fn));
+ }
+}
+var poses=new object[32];
+var args=poseCtor.GetParameters();
+for(int i=0;i<poses.Length;i++){
+ var q=(i+.5f)/poses.Length;
+ var values=args.Select(a=>a.DefaultValue).ToArray();
+ var dir=new Vector2(Mathf.Cos(12.57f*q),Mathf.Sin(12.57f*q));
+ var motion=Activator.CreateInstance(T("Visuals.PixelFx.InkMotion"));
+ Put(motion,"Carries",i%2==0);Put(motion,"Clearance",new Vector2(dir.x,Mathf.Abs(dir.x)));
+ values[Array.FindIndex(args,v=>v.Name=="flow")]=motion;
+ var first=new object[]{Vector2.one,dir*.48f,Vector2.Perpendicular(dir)*1.63f,i*.117f,q,1.27f,79};
+ Array.Copy(first,values,first.Length);
+ foreach(var item in new(string k,object data)[]{("section",dir),("contents",9),("working",1f),("night",i%2==1),("actionAge",q-.25f),("behind",dir.y>0)})
+    values[Array.FindIndex(args,x=>x.Name==item.k)]=item.data;
+ poses[i]=poseCtor.Invoke(values);
+}
+object Trace(int n){
+ var brush=patterns[n/poses.Length];
+ var ink=Activator.CreateInstance(linesType,true);
+ Put(ink,"Detail",n%3==0?.55f:1);
+ try{brush.call.DynamicInvoke(ink,poses[n%poses.Length],pigment);}
+ catch(Exception e){throw new Exception(brush.title+" "+n+" "+e.GetBaseException().Message);}
+ return ink;
+}
+var serial=Enumerable.Range(0,patterns.Count*poses.Length).Select(Trace).ToArray();
+IEnumerable<object> MarksOf(object ink)=>((IEnumerable)Read(ink,"Marks")).Cast<object>();
+var results=new List<object>();
+foreach(var width in new[]{1,4,8}){
+ var tags=new System.Collections.Concurrent.ConcurrentDictionary<int,byte>();
+ await Task.Run(()=>Parallel.For(0,serial.Length,new ParallelOptions{MaxDegreeOfParallelism=width},raw=>{
+  int i=serial.Length-1-raw;
+  tags.TryAdd(System.Threading.Thread.CurrentThread.ManagedThreadId,0);
+  var copy=Trace(i);
+  if(!(bool)Call(copy,"SameParts",serial[i])||!MarksOf(copy).SequenceEqual(MarksOf(serial[i])))
+    throw new Exception("笔画不同 "+patterns[i/poses.Length].title);
+ }));
+ Check(width==1||tags.Count>1,"未并行");
+ results.Add(new{width,threads=tags.Count});
+}
+return new{patterns=patterns.Count,samples=serial.Length,commands=serial.Sum(x=>MarksOf(x).Count()),results};

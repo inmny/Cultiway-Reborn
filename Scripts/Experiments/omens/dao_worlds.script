@@ -1,0 +1,60 @@
+// 洞天内出手。主图留一名相同方位的敌人，另一座洞天停钟。
+var worlds=manager;var asm=typeof(ActorExtend).Assembly;
+var owner=Adept(5,4);var rider=owner.Base;var enemy=PartnerAt(1,0);
+var parked=PartnerAt(4,0);Ready(parked,center+new Vector2(4,0));
+var standby=parked.getHealth();
+Ready(rider,center-Vector2.right);Ready(enemy,center+Vector2.right);
+var passage=map.buildings.addBuilding("statue",GroundAt(0));
+var sandbox=Enum.ToObject(asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+string test=(string)worlds.GetType().GetField("TestSubWorldTemplateId",F).GetRawConstantValue();
+long other=(long)Call(worlds,"CreateFromWorld",test,32,32,null,sandbox,0L);
+var hold=Read(Call(worlds,"Get",other),"Clock");Call(hold,"SetPaused",true);var frozen=Read(hold,"LocalTime");
+    long id=(long)Call(worlds,"CreateFromWorld",test,32,32,null,sandbox,0L);
+    var space=Call(worlds,"Get",id);
+    Check((bool)Call(worlds,"TrySetEntrance",id,passage),"洞天入口");
+    var time=Read(space,"Clock");
+    Call(time,"SetPaused",true);
+    var grid=Read(space,"Grid");
+    var tileType=asm.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+    for(int x=3;x<29;x++) for(int y=6;y<26;y++)
+        Call(grid,"SetTile",y*32+x,Activator.CreateInstance(tileType,new object[]{"soil_low","grass_low"}));
+    Call(space,"PublishTerrain");
+    var visits=(IDictionary)Read(worlds,"visitors");
+    var motion=asm.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+    var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent" && m.GetParameters().Length==1).MakeGenericMethod(motion);
+    var put=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent" && m.IsGenericMethod && m.GetParameters().Length==1).MakeGenericMethod(motion);
+    void Join(Actor who,int start)
+    {
+        Check((bool)Call(worlds,"TryEnter",id,who),"入场失败 "+who.getName());
+        Entity e=(Entity)Read(visits[who.id],"Local");
+        e.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",start);
+        object[] values={null};
+        get.Invoke(e,values);
+        motion.GetField("CurrentTileIndex",F).SetValue(values[0],start);
+        put.Invoke(e,values);
+    }
+var mantra=Initiate(owner,5,4);Join(rider,16*32+13);Join(enemy,16*32+19);
+rider.addAggro(enemy);enemy.addAggro(rider);rider.addAggro(parked);
+var battle=Read(space,"Battle");Call(time,"SetPaused",false);Put(battle,"NextEncounter",0d);
+Static("SubWorlds.SubWorldSimulation","MeetResidents",worlds,space);
+Call(time,"SetPaused",true);
+var scene=Read(Read(space,"Combat"),"scene");
+var from=Call(scene,"FindPerson",rider.id);var to=Call(scene,"FindPerson",enemy.id);
+Check(from!=null&&to!=null,"未在当地相遇");
+Call(to,"Apply","bound",(double)Read(time,"LocalTime"),5d,0f);
+Call(worlds,"Focus",id);
+var outlet=(Transform)Call(worlds,"EffectOrigin",id);
+var order=Activator.CreateInstance(T("Combat.BattleOrder"),F,null,new[]{scene,from,to,outlet},null);
+var aim=(ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget),F,null,
+ new object[]{order,default(Cultiway.Core.Skills.Components.SkillCastRuntimeData)},null);
+var ability=ResolveMove(owner,mantra);
+int hp=enemy.getHealth();float energy=Energy(owner,3);
+Check(ActiveAbilityService.TryUse(owner,ability,aim,ActiveAbilityUseOrigin.Script),"当地出手被拒 "+ActiveAbilityService.ResolveControlState(owner,ability).BlockReason);
+float paid=energy-Energy(owner,3);
+var shot=Read(order,"Cast");
+Call(time,"SetPaused",false);Config.paused=false;
+double until=(double)Read(time,"LocalTime")+6.2;
+await Game.WaitUntil(()=>(double)Read(time,"LocalTime")>=until,1600);Config.paused=true;
+var marks=new{other,id,mantra,paid,before=hp,lost=hp-enemy.getHealth(),parked=standby-parked.getHealth(),frozen=Equals(frozen,Read(hold,"LocalTime")),ended=Read(shot,"Ended")};
+Check(paid>0&&marks.lost>0&&marks.parked==0&&marks.frozen&&(bool)marks.ended,"跨界、停钟或退出异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(marks));
+return marks;

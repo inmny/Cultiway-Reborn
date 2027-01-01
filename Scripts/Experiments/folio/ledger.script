@@ -1,0 +1,66 @@
+// 先按本门的真实依托和等级传授，再将同一个人收入城册。回城后对照完整原术、衍生招和武器编号。
+var chief=map.units.createNewUnit("human",GroundAt(-6,3),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+var nation=map.kingdoms.makeNewCivKingdom(chief);
+chief.setCulture(map.cultures.newCulture(chief,true));chief.joinLanguage(map.languages.newLanguage(chief,true));
+nation.setUnitMetas(chief);map.cultures.checkLists();map.languages.checkLists();
+var city=map.cities.buildNewCity(chief,chief.current_tile.zone);chief.joinCity(city);nation.setCapital(city);
+map.cities.checkLists();map.kingdoms.checkLists();
+var owner=Adept(__N__,__RANK__);var person=owner.Base;
+Ready(person,center);person.joinKingdom(nation);person.setCulture(chief.culture);person.joinLanguage(chief.language);person.joinCity(city);
+var skill=__FIRST__;
+var line=LineAt(__N__);
+if(line!=null){
+ foreach(string key in (IEnumerable)Read(line,"Basics"))
+    if(!Learned(owner).Contains(key))Learn(owner,key);
+}
+string[] IndexOf(ActorExtend who){
+ var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(who,handles);
+ return handles.Select(x=>x.EntryId).Where(x=>x!=null&&(x.StartsWith("v4.")||x.StartsWith("Cultiway.KnightTechnique.")))
+   .OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+}
+long town=city.id,number=person.id,serial=person.getWeapon()?.data.id??0;
+person.finishScale();person.cancelAllBeh();person.stopMovement();person.stopForce();person.finishStatusEffect("invincible");
+var now=map.getCurWorldTime();var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+var registry=T("Autonomy.PopulationRegister");
+object Roll(string name,params object[] args)=>registry.GetMethod(name,F).Invoke(null,args);
+var data=Roll("Local",city);var row=Activator.CreateInstance(registry.GetNestedType("Cohort",F));
+Put(row,"Species",person.asset.id);Put(row,"Subspecies",person.subspecies.id);Put(row,"Year",WorldCalendar.Year(now)-person.getAge());
+Put(row,"Adult",16);Put(row,"Lifespan",120);
+var before=IndexOf(owner);
+Check(before.Contains(skill),"未授课 "+skill);
+// 妖修在原有人口规则中始终需要在场，不能强塞进居民名册。单独验证保留和读档后的表达。
+if(owner.HasCultisys<Yao>()){
+ string body=owner.GetComponent<YaoBody>().ActiveFormId;
+ var lineage=owner.GetComponent<YaoGenome>().PrimaryBloodlineId;
+ var kept=(bool)Roll("KeepsRole",person);
+ Check(kept&&!(bool)Roll("TryReturn",person,now)&&map.units.get(number)==person,"在场身份丢失");
+ map.map_stats.world_time+=720*WorldCalendar.DaySeconds;
+ var sameMap=await Save();await Load(sameMap);
+ var fox=map.units.get(number)?.GetExtend();
+ Check(fox!=null&&fox.GetComponent<YaoBody>().ActiveFormId==body&&fox.GetComponent<YaoGenome>().PrimaryBloodlineId==lineage,"读回真身不符");
+ var retained=IndexOf(fox);
+ Check(retained.SequenceEqual(before),"真身术有变化");
+ var move=ResolveMove(fox,skill);
+ var state=ActiveAbilityService.ResolveControlState(fox,move);
+ Check(state.CanUse,"读回后无从施展 "+state.BlockReason);
+ return new{kept,number,body,lineage,count=retained.Length,ready=state.CanUse};
+}
+var cause=T("Persistence.WorldObjectSaveService").GetMethod("BlockedBy",F).Invoke(null,new object[]{owner});
+Check((bool)Roll("ReturnResident",person,city,data,row,month),"未能回城 "+cause);
+map.units.checkContainer();await Frames(4);
+Check(map.units.get(number)==null,"入册未撤身");
+map.map_stats.world_time+=720*WorldCalendar.DaySeconds;
+var folder=await Save();await Load(folder);city=map.cities.get(town);
+var back=Cultiway.Content.Autonomy.People.Activate(number);
+Check(back!=null&&back.id==number,"身份未归");
+var after=IndexOf(back.GetExtend());
+long actual=back.getWeapon()?.data.id??0;
+var diff=new{lost=before.Except(after).ToArray(),more=after.Except(before).ToArray()};
+Check(before.SequenceEqual(after)&&actual==serial,"回城差异 "+Newtonsoft.Json.JsonConvert.SerializeObject(new{diff,serial,actual}));
+var same=Cultiway.Content.Autonomy.People.Activate(number);
+Check(ReferenceEquals(back,same),"重复回城另生一人");
+var answer=new{school=elements[__N__],number,days=720,skill,serial,actual,
+    count=before.Length,after,diff,same=ReferenceEquals(back,same)};
+FileOf("recalled",answer);
+return new{dir,number,skill,serial,actual,count=before.Length,diff};

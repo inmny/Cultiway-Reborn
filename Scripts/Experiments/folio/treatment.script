@@ -1,0 +1,25 @@
+var pharmacist=SkillStudent(0);var physician=SkillStudent(1);var client=Human(ground,1,"伤者");
+Rest(pharmacist.Base,center-Vector2.right*5);Rest(physician.Base,center);Rest(client.Base,center+Vector2.right*2);
+client.Base.setKingdom(physician.Base.kingdom);
+long victimId=client.Base.id;
+await Frames(5);
+client.Base.setHealth(client.Base.getMaxHealth()/5);
+int before=client.Base.getHealth();
+var pin=Dispatch(physician,"v4.silver_needle",client.Base.current_position);
+Check(pin!=null,"金针被拦");
+await RunFor(1.4f);
+int treated=client.Base.getHealth();
+var born=client.Base.isBaby();var healthy=client.Base.hasMaxHealth();
+bool ready=Perform(physician,false);
+var checkup=Dispatch(physician,"v4.diagnose",physician.Base.current_position);
+await RunFor(1.7f);
+var notes=NotesOf(physician);
+var got=notes.Target;
+pharmacist.Base.setHealth(pharmacist.Base.getMaxHealth()/3);
+int BeforePills()=>pharmacist.GetItems().Count(x=>x.HasComponent<Elixir>());
+int pills=BeforePills();
+var life=pharmacist.Base.getHealth();var pill=Dispatch(pharmacist,"v4.melt_pill",pharmacist.Base.current_position);
+await RunFor(2f);
+var serum=pharmacist.Base.getHealth();
+return new{victimId,before,treated,born,healthy,ready,got,life,pills,left=BeforePills(),serum,
+ heal=pin.Facts.Select(f=>f.Phase),receipt=checkup?.Facts.Select(f=>f.Phase),dose=pill?.Facts.Select(f=>f.Phase)};

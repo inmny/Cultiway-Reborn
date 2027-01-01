@@ -1,0 +1,38 @@
+// 以本体的尾做一次舍尾，立即切换到人形复试。不是删掉法术或删除尾部方案。
+var master=BeastAdept(4,3);long subject=master.Base.id;
+Rest(master.Base,center);
+bool Permitted(ActorExtend p,string name){
+ Learn(p,"v4."+name);
+ return ActiveAbilityService.ResolveControlState(p,ResolveMove(p,"v4."+name)).CanUse;
+}
+Check(Permitted(master,"tail_sweep"),"完整真尾不能施术");
+var shed=Dispatch(master,"v4.cast_tail",center);Check(shed!=null,"不能舍尾");
+await RunFor(1.62f);
+var impaired=!Permitted(master,"tail_sweep");
+Check(impaired,"断尾未封");
+AgeTo(master,4);
+YaoHumanFormService.CommitHumanForm(master,ref master.GetCultisys<Yao>());
+Check(master.GetComponent<YaoBody>().ActiveFormId==YaoFormIds.HumanForm&&!Permitted(master,"tail_sweep"),"换形绕开伤口");
+var folder=await Save();await Load(folder);
+master=map.units.get(subject).GetExtend();await RunFor(.24f);
+Check(!Permitted(master,"tail_sweep"),"读档绕开伤口");
+Step(Cultiway.Const.TimeScales.SecPerYear*3.05);
+master.GetCultisys<Yao>().yao_power=0;await RunFor(.13f);
+Check(YaoFormPlanService.TrySwitchForm(master,YaoFormIds.TrueForm),"未还真");
+var frozen=master.GetCultisys<Yao>().yao_power=0;
+Static("Semantics.OrganMaterial","Regrow",master);
+Check(!Permitted(master,"tail_sweep"),"无妖力也能复尾");
+master.GetCultisys<Yao>().yao_power=46;
+Static("Semantics.OrganMaterial","Regrow",master);
+float balance=master.GetCultisys<Yao>().yao_power;
+bool regrown=Permitted(master,"tail_sweep");
+Check(regrown&&Math.Abs(balance-41)<.01f,"尾未长或代价不符 "+balance);
+Check(YaoFormPlanService.TrySwitchForm(master,YaoFormIds.HumanForm),"未化人身");
+Rest(master.Base,center);
+var foe=PartnerAt(3,0);Rest(foe,center+Vector2.right*3);master.Base.addAggro(foe);
+master.Base.data.stamina=51;
+var shown=Dispatch(master,"v4.tail_sweep",foe.current_position);Check(shown!=null,"人身没有借真尾");
+await RunFor(1.87f);
+int paid=51-master.Base.data.stamina;
+Check(shown.Facts.Any(x=>x.HealthLost>0)&&paid>0,"人身虚影无实效 "+paid);
+return new{subject,impaired,frozen,balance,regrown,paid,hurt=shown.Facts.Sum(f=>f.HealthLost)};

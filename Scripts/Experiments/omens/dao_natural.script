@@ -1,0 +1,33 @@
+// 通过正式领悟反推是否可自行走通各卷，并对照无命中的空施。
+var won=new List<object>();
+for(int i=0;i<elements.Length;i++){
+ var owner=Adept(i,4);var line=LineAt(i);
+ Learn(owner,BookAt(i,0));
+ var before=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",owner,false);
+ int turns=0;
+ var gained=new List<int>();
+ for(int count=0;count<88;count++){
+  turns++;
+  var next=(string)Static("Combat.SkillV4.LearnedSpellV4Abilities","ComprehendBasis",owner,91033+i*817+count);
+  if(next==null)break;
+  int order=Array.IndexOf((string[])Read(line,"Keys"),next);
+  if(order>0)gained.Add(order);
+  if(order==4)break;
+ }
+ won.Add(new{n=i,turns,gained=gained.ToArray()});
+ if(i%3==2)await Game.NextFrame();
+}
+var archer=Adept(1,4);var skill=Initiate(archer,1,4);
+Ready(archer.Base,center-Vector2.right*3);
+var move=ResolveMove(archer,skill);
+var tape=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(skill,15,10,dir);
+try{
+ Check(ActiveAbilityService.TryUse(archer,move,new ActiveAbilityTarget(null,center+Vector2.right*4),ActiveAbilityUseOrigin.Script),"空施");
+ await RunFor(5);
+}finally{Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}
+await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+var trace=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(tape+"/record.json"))["events"];
+var markers=trace.Where(x=>(string)x["Ability"]==skill).Select(x=>(string)x["Marker"]).ToList();
+var fired=markers.Count(x=>x.Contains("Released"));var chained=markers.Count(x=>x.Contains("接续受理"));
+Check(fired==7&&chained==0,"空挥触发了后招 "+fired+"/"+chained);
+return new{won,fired,chained};

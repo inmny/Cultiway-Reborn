@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>诸天万法 · 自主斗法实录</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0e1a1d;color:#eee8d7;font:15px/1.6 system-ui,"Noto Sans CJK SC",sans-serif}
+main{width:min(1460px,96%);margin:auto;padding:19px 0 60px}
+header,.controls,.links,.line,.filter,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:15px;border-bottom:1px solid #30484b}
+header b{font:600 21px/1.05 serif;background:#984735;box-shadow:inset 0 0 0 3px #ac5646,inset 0 0 0 4px #ffe3af;padding:8px;text-align:center}
+h1,h2,h3{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:700;line-height:1.4;margin:0;letter-spacing:.06em}
+h1{font-size:clamp(22px,2vw,35px)}h2{font-size:23px}h3{font-size:19px}
+.kicker{font-size:12px;letter-spacing:.15em;color:#99cbbb}.count{margin-left:auto;font-size:14px;color:#d7c8a8}
+button,a,select{font:inherit;cursor:pointer;text-decoration:none;color:#f3d69f}button,select{color:#e2e6dd;background:#192b2d;border-radius:4px;border:1px solid #385453;padding:5px 12px}
+button[aria-pressed=true]{background:#f4dfb6;color:#152329}button:focus-visible,a:focus-visible{outline:2px solid #efc578}
+button:hover,select:hover{border-color:#caad72}a:hover{color:white}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,25%);gap:18px;margin-top:20px;align-items:start}
+section{min-width:0}.player{width:100%;background:#071114;border:1px solid #314c4d}
+video{display:block;width:100%;max-height:73vh;aspect-ratio:1280/900;object-fit:contain}
+.line,.controls{justify-content:space-between}.line{margin-bottom:9px}#school{font-size:14px;color:#cfb589}
+.links,.controls,.tools,.filter{font-size:14px}.controls{margin:10px 0 16px;gap:7px}.links,.tools{gap:11px}
+aside{background:#16292c;border-top:3px solid #79ad9c;padding:13px 0 6px}
+aside h3{padding:0 16px}.filter{padding:11px 16px;gap:8px}.filter select{width:100%;color:#b9d6ce}
+#list{max-height:74vh;overflow:auto;scrollbar-color:#42615c #132724}
+#list button{display:block;text-align:left;color:#e8e9d7;border:none;border-radius:0;border-left:3px solid transparent;border-top:1px solid #2f4448;width:100%;background:none;padding:9px 15px 10px;line-height:1.55}
+#list button:hover,#list button[aria-pressed=true]{background:#233c3d;border-left-color:#f1ce92}
+#list button strong{font-size:16px}#list button span{display:block;font-size:12px;color:#b0c5bd}
+#list i{font-style:normal;font-size:12px;float:right;color:#f4cf98;padding-top:4px}
+#travel{margin-top:12px;background:#132629;border-top:1px solid #315052;padding:14px 18px}
+#study{line-height:1.85}#moves{max-height:244px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(162px,1fr));gap:6px;margin-top:9px}
+#moves button{display:flex;align-items:center;gap:6px;text-align:left;background:#15292d;padding:8px 10px;font-size:14px;line-height:1.3}
+#moves button[aria-pressed=true]{background:#304747;border-color:#96baac}
+time{font-size:12px;color:#b1bfb8;font-variant-numeric:tabular-nums;margin-right:3px}
+.a{color:#83dcca}.b{color:#f1a17c}#note,#study,footer{font-size:13px;color:#b8c7c0;margin:11px 0}footer{border-top:1px solid #32494b;padding-top:13px}
+@media(max-width:900px){main{padding-top:12px}.layout{display:flex;flex-direction:column;gap:12px;margin-top:12px}section,aside{width:100%}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));max-height:300px}#moves{max-height:162px}#travel{padding:10px}h2{font-size:19px}.count{font-size:12px;margin:0}header{gap:9px}header b{font-size:17px}#list button{padding:6px 11px}#list button strong{font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+<header><b>诸天<br>万法</b><div><div class="kicker">从初见到分胜负</div><h1>自主斗法实录</h1></div><div class="count" id="count"></div></header>
+<div class="layout">
+<section>
+<div class="line"><h2 id="title"></h2><span id="school"></span></div>
+<div class="player"><video controls autoplay muted playsinline id="v"></video></div>
+<div class="controls"><div class="tools"><button id="replay">从头看</button><select aria-label="回放速度" id="speed"><option value=".25">四分之一速</option><option value=".5">半速</option><option value="1" selected>原速</option><option value="1.5">一点五倍速</option><option value="2">两倍速</option></select><button id="next">下一场 →</button></div>
+<div class="links"><a target="_blank" rel="noopener" id="film">打开原片 ↗</a><a target="_blank" rel="noopener" id="proof">实机记录 ↗</a></div></div>
+<div id="loading" role="status" hidden></div><div id="note"></div><div id="study" hidden></div>
+<div id="travel"><div class="line"><h3>点招名跳到出手前</h3><span><span class="a" id="a"></span>　<span class="b" id="b"></span></span></div><div id="moves"></div></div>
+</section>
+<aside><h3>选一场</h3><div class="filter"><select aria-label="按阶段选择" id="selector"></select></div><div id="list"></div></aside>
+</div>
+<footer>实机拍摄，开场前设定双方境界、经历、装备、资粮、起手生命和敌对关系。演武场预授本门招式。自悟场仅加速送入修炼机会，招式由人物自己悟出。部分场次以山地围出山谷。开战后由角色自行判断移动、攻击、退守与接招。镜头跟随双方，不干预交锋。<br>取景时模拟开二倍速，按世界时间每秒取 20 帧，影片用世界原速无声回放，保留直到一方倒下的全过程。上方生命条相对开局生命绘制，数字为当时实际生命。招名来自交锋中登记的施放与持械动作，飞行分身、同拍关联动作合并题注，完整记录可另行查看。</footer>
+</main>
+<script>
+const all=__EVENTS__, el=s=>document.getElementById(s), v=el('v');
+const labels=['','','','仙道诸脉','血魂尸蛊','煞、吞天、天魔、劫运','琴棋书画','丹医器符阵傀儡','山泽与饮食','天机与营生','妖修','魔法','骑士'];
+const selector=el('selector');
+let id=0,items=[],buttons=[],last=-1;
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+el('count').textContent=all.length+' 场  /  逐场完整回放  /  '+clock(all.reduce((a,x)=>a+x.duration,0));
+selector.add(new Option('全部门路','0'));
+for(const [id,label] of [[-1,'自悟场'],[-2,'演武场']]){
+ const n=all.filter(x=>id===-1?x.months:!x.months).length;
+ if(n)selector.add(new Option(label+' · '+n+' 场',id));
+}
+for(let n=3;n<=12;n++)if(all.some(x=>x.stage===n))selector.add(new Option('第 '+n+' 阶段  ·  '+labels[n],n));
+function list(){
+ const filter=Number(selector.value);
+ items=all.map((_,i)=>i).filter(i=>!filter||all[i].stage===filter||(filter===-1&&all[i].months)||(filter===-2&&!all[i].months));
+ el('list').replaceChildren(...items.map(i=>{
+   const row=all[i],button=document.createElement('button');
+   const duration=document.createElement('i'),names=document.createElement('strong'),legend=document.createElement('span');
+   duration.textContent=clock(row.duration);names.textContent=row.left+' 对 '+row.right;
+   legend.textContent=(row.months?'自悟':'演武')+'  /  '+row.level+'  /  '+labels[row.stage];
+   button.append(duration,names,legend);button.onclick=()=>show(i);
+   button.setAttribute('aria-pressed',id===i);return button
+ }));
+}
+let prepared=null,objectURL=null,request=0;
+async function jump(t=0){
+ const ticket=++request,status=el('loading');
+ status.hidden=true;
+ // 不支持分段读取时，浏览器可能只允许跳到开头。只补取正在看的这一场。
+ if(t>0 && !objectURL && location.protocol!=='file:' &&
+    (!v.seekable.length||v.seekable.end(v.seekable.length-1)<t)){
+   status.textContent='正在取这一场的完整录像…';status.hidden=false;
+   try{
+     if(!prepared)prepared=fetch(all[id].video).then(r=>{if(!r.ok)throw Error();return r.blob()});
+     const movie=await prepared;
+     if(request!==ticket)return;
+     objectURL=URL.createObjectURL(movie);v.src=objectURL;
+     v.playbackRate=+el('speed').value;
+   }catch{
+     if(request===ticket){status.textContent='暂时无法跳转，可以打开原片。';prepared=null}
+     return
+   }
+ }
+ status.hidden=true;
+ v.currentTime=t;v.play().catch(()=>{});
+}
+function show(i){
+ request++;el('loading').hidden=true;prepared=null;
+ if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}
+ id=i;const row=all[i];
+ el('title').textContent=row.left+' 对 '+row.right;
+ el('school').textContent=row.level+'  ·  '+labels[row.stage];
+ el('note').textContent=(row.months?'自悟场 · 加速修炼 '+row.months+' 个月':'演武场 · 预置所学')+'　·　'+row.notes;
+ const note=el('study');
+ note.hidden=!row.months;
+ note.replaceChildren(...row.tracks.map((titles,ix)=>{
+   const text=document.createElement('div');
+   text.className=ix?'b':'a';
+   text.textContent=(ix?'乙':'甲')+'　新悟招式选录　'+titles.join('、');
+   return text
+ }));
+ el('a').textContent='甲　'+row.left;el('b').textContent='乙　'+row.right;
+ el('film').href=v.src=row.video;el('proof').href=row.proof;
+ v.defaultPlaybackRate=v.playbackRate=+el('speed').value;v.play().catch(()=>{});
+ last=-1;
+ buttons=row.events.map(event=>{
+   const b=document.createElement('button'),num=document.createElement('time');
+   num.textContent=event.t.toFixed(1)+'″';b.className=event.side?'b':'a';
+   b.append(num,(event.side?'乙　':'甲　')+event.name);
+   b.onclick=()=>jump(Math.max(0,event.t-.42));return b;
+ });
+ el('moves').replaceChildren(...buttons);el('moves').scrollTop=0;list();
+ const listBox=el('list'), chosen=listBox.querySelector('[aria-pressed=true]');
+ if(chosen){
+   const dy=chosen.getBoundingClientRect().top-listBox.getBoundingClientRect().top;
+   if(dy<0||dy+chosen.offsetHeight>listBox.clientHeight)listBox.scrollTop+=dy;
+ }
+ history.replaceState(null,'','#'+row.address)
+}
+v.ontimeupdate=()=>{
+ const current=all[id].events.findLastIndex(e=>e.t<=v.currentTime);
+ if(current!==last){buttons[last]?.setAttribute('aria-pressed',false);buttons[current]?.setAttribute('aria-pressed',true);last=current;
+   const container=el('moves'),b=buttons[current];
+   if(b&&!container.matches(':hover,:focus-within')){
+     const dy=b.getBoundingClientRect().top-container.getBoundingClientRect().top;
+     if(dy<0||dy+b.offsetHeight>container.clientHeight)container.scrollTop+=dy-container.clientHeight/3;
+   }
+ }
+};
+selector.onchange=()=>{list();if(items.length&&!items.includes(id))show(items[0])};
+el('speed').onchange=()=>v.playbackRate=+el('speed').value;
+el('replay').onclick=()=>jump();el('next').onclick=()=>show(items[(items.indexOf(id)+1)%items.length]);
+show(Math.max(0,all.findIndex(x=>x.address===location.hash.slice(1))));
+</script>
+</body>
+</html>

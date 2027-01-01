@@ -1,0 +1,90 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>诸天万法 · 仙道七脉</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d191c;color:#e8ecdf;font:15px/1.6 system-ui,sans-serif}main{width:min(94%,1500px);margin:auto;padding:28px 0 70px}h1,h2,h3{margin:0;font-family:serif;font-weight:500;letter-spacing:.06em;color:#f5dfaf}h1{font-size:30px}h2{font-size:23px}header,nav,.flex{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between}p{margin:8px 0;color:#c0d3cb}a{color:#a5dbcf;text-decoration:none}a:hover{text-decoration:underline}small,.meta{color:#9cb9b5}nav{padding:12px 0}button,select{cursor:pointer;background:#16282b;color:#daebe4;border:1px solid #355154;border-radius:5px;padding:7px 14px;font:inherit}button:hover,button.on,select:focus{background:#265047;border-color:#75ac95;color:#fff3d1}video{display:block;width:100%;max-height:70vh;background:#071013}section{margin-top:22px;border-top:1px solid #354645;padding:19px 0 0}.flex{justify-content:space-between}.grid{display:grid;grid-template-columns:minmax(330px,1.1fr) minmax(320px,1fr);gap:36px;margin:17px 0}table{border-collapse:collapse;width:100%}th,td{padding:9px 8px;border-bottom:1px solid #2d4143;text-align:right;font-weight:400}td:first-child,th:first-child{text-align:left}th{font-size:13px;color:#abc4bf}td{font-variant-numeric:tabular-nums}h3{font-size:18px}summary{cursor:pointer;color:#d4c193}#desc{margin:6px 0 15px}#chap{padding-bottom:3px}#chap button{min-width:81px}#flow{max-height:270px;overflow:auto}#flow button{margin:3px;font-size:14px}#story{border-left:2px solid #bc9b65;padding-left:13px}.note{font-size:14px}.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}article{background:#14262a;border-top:2px solid #406861;padding:14px}article p{font-size:14px}footer{margin-top:22px}#player{scroll-margin-top:8px}@media(max-width:860px){.grid{display:block}#book{margin-top:15px}main{width:96%;padding-top:12px}button,select{padding:6px 9px;font-size:14px}nav{gap:5px}#chap button{min-width:0}h1{font-size:24px}th,td{padding:7px 3px;font-size:13px}.items{grid-template-columns:1fr}}
+</style></head><body>
+<main><header><h1>诸天万法 · 仙道七脉</h1><a href="https://artifacts.inmny.top/a/okynbcthwquisfi5v2l3cdlovq/">第二卷 · 通用仙术与天地诸法 ↗</a></header>
+<p>七卷共用 71 门原术，新增 35 门。五境成长、词条编排和实战从同一套技能目录取招。</p>
+<div id="player"><nav id="modes"></nav>
+<video id="v" controls playsinline preload="metadata" poster="cover.jpg"></video></div>
+<div class="flex"><nav id="chap"></nav><div><select id="rate"><option value="1">影片原速</option><option value="world">世界原速</option><option value=".5">半速细看</option><option value="1.5">快速浏览</option></select>　<a id="link" download>下载本片</a></div></div>
+<p id="desc"></p>
+<section id="stats"><h2 id="heading"></h2><p id="story"></p>
+<div class="grid"><div><table><thead><tr><th>招式与编排</th><th>阵位</th><th>起手耗灵</th><th>伤害回执</th><th>接续</th></tr></thead><tbody id="table"></tbody></table><p class="meta note">数字取自本次实战回执。同一个目标可能多次受伤，后招也可能另行计费。门槛和阵形会改变实际命中。</p></div>
+<div id="book"><h3>卷中五境</h3><p id="steps"></p><h3>原有旁通术</h3><p id="old"></p><p class="meta note">同一卷内，先领悟原术。知道后招后，才能在元婴将两者合参。化神沿用同一套群阵和接续规则。</p></div></div>
+<div class="items" id="items"></div></section>
+<section id="combat" hidden><div class="flex"><h2 id="fight"></h2><span id="hp"></span></div>
+<p id="verdict"></p><div id="flow"></div><p class="meta">点招式名可回看那次出手。时间按世界秒记录。这里只列两人的在场施法与法宝出手，近身普攻与灵仆攻击不计入次数。</p></section>
+<section><details><summary>实机条件、验证范围与数据</summary>
+<p>同机位录制时，脚本固定双方位置，预置境界、已学原术、装备、城邑归属和对手，按正常出手结算。固定的是相机、人物起点和瞄点。不同次生成的世界可能出现不同的草木和天气。旁通术保留旧身份，可选词条数按各自目录统计，互斥词条不能强行共用。</p>
+<p>七名已掌握起手术的化神修士从正常领悟入口学到终式。保存重载后核对七卷 35 个五境节点。另测体修入册 720 天，百万和亿人仅为分段人口推算。主图与两座洞天对照，以 1、4、8 线程比对阵位和 2112 份画稿。角色、物件、支付及受力在游戏线程结算。</p>
+<a href="proof.json" download>下载法术登记、学习记录与逐场回执</a></details></section>
+</main>
+<script>
+const data=@@DATA@@;
+const $=k=>document.getElementById(k),v=$('v'),schools=data.adverse?['煞道','吞天道','天魔道','劫运道']:data.rites?['血道','魂道','尸道','蛊道']:['剑修','刀修','体修','神识','幻术','国运','星辰'],grades=['炼气','筑基','金丹','元婴','化神']
+const story=data.adverse?[
+ '七锋错拍俯冲。两锋实伤引来鬼面，七柄残兵依次斩落。护煞出招和护体共用，见底后要以引煞重炼。',
+ '九星向内塌缩，虚空之口将人牵入黑日。对手被预置了灵力。吞下的份额须化元，灵石或火金相冲会伤及自身。',
+ '魔音侧入，面具与纱袖分翼回旋。乱神后起幻境，唤出能受击的假身。阵内五面幻相只标示范围。',
+ '厄印落定，十二枚命钱外旋，灾针逐拍转动。借运、截运要还债，替劫只认受保的近旁弟子。'
+]:data.rites?[
+ '九道血箭沿螺旋汇流，两次实伤才能开莲。出手共付两滴真血，莲中夺来的异血要另行炼化。火地断了采血之路。',
+ '八箭从两翼合围，封口成功才叩幽门。一念可化八箭，只能请来一位故人。借魂术另可借出幡中所记的旧招。',
+ '看十支白骨矛从高处坠下，两次实伤后四面起瘴。骨墙标示阵界。施术耗的是近旁原契尸仆的气血，尸爆会折损整具尸仆。',
+ '十一只飞蛊分翼回旋，毒入经脉才引蛊瘴。噬灵只取实有灵力。同命蛊可由主人割血反哺，断契后无法借用。'
+]:['借佩剑或在役剑器离手。万剑归宗须多锋实伤，方能再引葬剑坪。','刀罡穿行，接触后把人从裂口两侧推开。原版没有单独的刀类，可借斧或剑器发刀罡。','每门体术出手耗四点体力。同一阵的多拳只扣一次，另起巨灵踏地还要再付四点。','神识有余方可出念。先封口，后开眼。没有灵力的受术者不会被凭空抽取灵力。','幻蝶乱神，镜湖记下旧位。人在原地便不会被牵回。另有可参战的短命假身。','只在主图本国城邑辖区发印。两份实伤合拢四境，离境时无法借用主图国运。','斗柄回天读取命中时的当地时辰。昼间只有冲击，夜间还会牵引。']
+const titles={tier:'五境同机位',mix:'金丹六种编法',plain:'神识对星辰',duel:'剑修对幻术'}
+if(data.adverse)Object.assign(titles,{duel:'煞道对吞天道',plain:'天魔道对劫运道',veil:'吞天道对天魔道',long:'劫运道对煞道'})
+const variants=['原术','绕身侧袭','天落渐长','高弧分化','贯穿归返','衔尾双接']
+if(data.rites)Object.assign(titles,{duel:'血道对尸道',plain:'蛊道对尸道',veil:'魂道对血道',long:'血尸长局'})
+let key,chapter=-1
+function button(parent,text,fn){let b=document.createElement('button');b.textContent=text;b.onclick=fn;$(parent).append(b);return b}
+function play(){v.play().catch(()=>{})}
+function speed(){v.playbackRate=$('rate').value==='world'?(key==='mix'||key==='tier'?10/7:1):Number($('rate').value)}
+function seek(t){v.currentTime=t;play()}
+function render(n){
+ if(chapter===n)return
+ chapter=n
+ let b=data.books[n],mix=key==='mix'
+ $('heading').textContent=schools[n]+'  /  '+b.steps[4].title;$('story').textContent=story[n]
+ $('steps').textContent=b.steps.map(x=>x.title).join('  →  ');$('old').textContent=b.existing.join('、')||'本卷八门均为新增原术。'
+ const rows=mix?data.ratings['v'+n]:grades.map((_,i)=>data.ratings['g'+i][n])
+ $('table').innerHTML=rows.map((r,i)=>'<tr><td>'+(mix?(!data.rites&&!data.adverse&&i===4&&n===1?'渐长归返':variants[i]):grades[i]+' · '+b.steps[i].title)+'</td>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')
+ $('items').innerHTML=b.more.map(([name,note,count])=>'<article><h3>'+name+'</h3><p>'+note+'</p><small>'+count+' 个可选词条</small></article>').join('')
+ Array.from($('chap').children).forEach((b,i)=>b.classList.toggle('on',i===n))
+}
+function update(){
+ if(data.duels[key]){
+ const x=data.duels[key].hp.findLast(r=>r[0]<=v.currentTime)||data.duels[key].hp[0]
+ $('hp').textContent='气血　左 '+x[1]+'　／　右 '+x[2];return
+ }
+ const marks=data.chapters[key];render(Math.max(0,marks.findLastIndex(r=>r[0]<=v.currentTime+.01)))
+}
+function select(id,auto=true){
+ let n=chapter>=0?chapter:0;chapter=-1;key=id;let battle=data.duels[id]
+ v.pause();if(auto||id!=='tier')v.removeAttribute('poster');v.src=id+'.mp4';v.load();$('link').href=id+'.mp4'
+ $('chap').replaceChildren();$('combat').hidden=!battle;$('stats').hidden=!!battle
+ for(let b of $('modes').children)b.classList.toggle('on',b.dataset.key===id)
+ if(battle){
+  $('desc').textContent=(data.adverse?(titles[id].replace('对','在左，')+'在右。开场气血 '+battle.hp[0][1]+' / '+battle.hp[0][2]+'。'+(battle.stops.length?'噬法挡住来招的时间为 '+battle.stops.join('、')+' 秒。':'')):data.rites?('左为'+(id==='veil'?'魂道，右为血道。魂修预置两面拘念幡与足以御幡的神识。':(id==='plain'?'蛊道':'血道')+'，右为尸道。')+'开场气血 '+battle.hp[0][1]+' / '+battle.hp[0][2]+'。'+(id==='long'?'长局观察至 108 世界秒。':'')):id==='duel'?'左为剑修，右为幻修，各 280 点气血，佩剑法宝也会参战。':'左为神识修士，右为星辰修士，各 625 点气血，不配置法宝。')+(data.adverse&&['plain','long'].includes(id)?'近身开局，右方设为敌对阵营。':'')+'两人均为金丹，脚本预置所学、气血、开局距离和敌意。开战后不再下令，全程按世界原速记录。'
+  $('fight').textContent=titles[id]+'  /  '+battle.time+' 秒'
+  $('flow').replaceChildren()
+  let last=battle.hp.at(-1);update();$('verdict').textContent='记录 '+battle.turns.length+' 次施放。'+(last[1]===0?'左方倒下。':last[2]===0?'右方倒下。':'观察结束时双方仍存活。')
+  for(let [t,side,name]of battle.turns)button('flow',t+'秒 '+(side?'右':'左')+' · '+name,()=>seek(Math.max(0,t-.12)))
+ }else{
+  $('desc').textContent=(id==='mix'?'同一金丹原术，从左上到右下依次比较原术、绕身侧袭、天落渐长、高弧分化、五阵归返与九阵衔尾。':'tier'===id?'从左上到右下依次为炼气、筑基、金丹、元婴、化神。':'本境单路原片，按世界原速播放。')+(['tier','mix'].includes(id)?'对照按 0.7 倍世界速度回放，先收势的一侧停在末帧。':'')
+  data.chapters[id].forEach(([t,label])=>button('chap',label,()=>seek(t)))
+  v.currentTime=data.chapters[id][n][0];render(n)
+ }
+ speed();if(auto)play()
+}
+for(let [id,text]of Object.entries(titles))button('modes',text,()=>select(id)).dataset.key=id
+grades.forEach((g,i)=>button('modes',g,()=>select('g'+i)).dataset.key='g'+i)
+v.ontimeupdate=update;$('rate').onchange=speed
+function openClip(){
+ const mode=location.hash.slice(1)
+ select(Object.hasOwn(data.duels,mode)||Object.hasOwn(data.chapters,mode)?mode:'tier',false)
+}
+window.addEventListener('hashchange',openClip);openClip()
+</script></body></html>

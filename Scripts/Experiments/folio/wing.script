@@ -1,0 +1,49 @@
+// 选择实际画出的翼尖像素，输入一次重击，沿健康损失事件核对掉材、断翼与还生。等级初设为可折的二阶真翼。
+var bird=BeastAdept(2,3);var enemy=Animal("wolf");
+Rest(bird.Base,center);Rest(enemy.Base,center+Vector2.right*2);
+string wing="yao.wing.fierce",slotId=YaoContent.Slots.Limbs;
+Check(YaoFormPlanService.TryUpgradeOrgan(bird,slotId,2),"未升二阶翼");
+bird.Base.updateStats();bird.Base.setHealth(bird.Base.getMaxHealth());
+long birdId=bird.Base.id;
+await RunFor(.33f);
+var appearance=T("CreatureCompositions.Visuals.CreatureAppearanceService").GetMethod("TryContact",F);
+var hitAt=Vector3.zero;
+int side=0;
+var actor=bird.Base;var face=actor.current_position;
+for(int iy=0;iy<68&&side==0;iy++)
+for(int ix=-42;ix<=42;ix++){
+ var point=new Vector3(face.x+ix*.066f,face.y,actor.position_height+iy*.066f);
+ var args=new object[]{actor,point,null,0};
+ if(!(bool)appearance.Invoke(null,args)||(string)Read(args[2],"OrganId")!=wing)continue;
+ hitAt=point;side=(int)args[3];break;
+}
+Check(side!=0,"没有找到已画的翼 "+actor.asset.id+" "+actor.current_scale);
+bool CanFly(ActorExtend p,string key){
+ Learn(p,key);
+ return ActiveAbilityService.ResolveControlState(p,ResolveMove(p,key)).CanUse;
+}
+string beat="v4.wing_beat",dive="v4.stoop";
+Check(CanFly(bird,beat)&&CanFly(bird,dive),"完好不能起飞");
+int startHp=actor.getHealth(); int loot=enemy.GetItems().Count();
+object[] blow={.39f*actor.getMaxHealth(),ElementComposition.Static.Iron,enemy.Base,AttackType.Weapon,true,bird.GetPowerLevel(),null,hitAt,false,false};
+typeof(ActorExtend).GetMethod("ResolveHit",F).Invoke(bird,blow);
+int actualDamage=startHp-actor.getHealth();
+int condition=(int)Static("Semantics.OrganMaterial","Damage",actor,slotId,wing);
+int fragments=enemy.GetItems().Count()-loot;
+Check(condition!=0&&fragments==1&&!CanFly(bird,beat)&&!CanFly(bird,dive),"实伤 "+actualDamage+"/"+startHp+" 伤情 "+condition+" 掉落 "+fragments);
+var folder=await Save();await Load(folder);
+bird=map.units.get(birdId).GetExtend();
+Check((int)Static("Semantics.OrganMaterial","Damage",bird.Base,slotId,wing)==condition&&!CanFly(bird,dive),"换档后翼伤丢失");
+float expense=0;
+void Paid(ActorExtend payer,YaoPowerMutation entry){
+ if(payer.Base.id==birdId&&entry.Kind==YaoPowerMutationKind.Spend)expense-=entry.Delta;
+}
+YaoResourceService.MutationCommitted+=Paid;
+try{
+ bird.GetCultisys<Yao>().yao_power=20;
+ Step(Cultiway.Const.TimeScales.SecPerYear*3.1);
+ await RunFor(.38f);
+}finally{YaoResourceService.MutationCommitted-=Paid;}
+bool healthy=CanFly(bird,beat)&&CanFly(bird,dive);
+Check(healthy&&Math.Abs(expense-5)<.01,"生翼后仍不能动用或扣费异常 "+healthy+" "+expense);
+return new {birdId,side,condition,actualDamage,startHp,fragments,healthy,expense,after=bird.GetCultisys<Yao>().yao_power};

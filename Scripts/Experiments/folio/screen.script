@@ -1,0 +1,104 @@
+// 锁定机位、位置和所学。选择录制时保留从起势到收势的真实世界时段。
+var films=new List<object>();var failed=new List<string>();
+int rate=Time.captureFramerate;
+bool capture=__CAPTURE__;
+int count=0;
+var members=((IEnumerable)T(V4+"SpellV4Catalog").GetProperty("Recipes",F).GetValue(null)).Cast<object>()
+ .Select(x=>Read(x,"Item1")).ToDictionary(x=>(string)Read(x,"Id"));
+var origin=center-Vector2.right*3.6f;
+var aim=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var pin=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 point){
+ Ready(unit,point);Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,pin,500f,unit);
+ unit.setHealth(unit.getMaxHealth());
+}
+__RIG__
+try{
+ if(capture){lens=__LENS__;lookAt=center+Vector2.up*1.06f;await Fix();Time.captureFramerate=20;}
+ foreach(var item in new string[]{__TAPES__}){
+  string[] fields=item.Split('/');string school=fields[0];string slot=fields[1];
+  int tier=int.Parse(fields[2]);int i=Array.IndexOf(elements,school);
+  var volumePath=paths[school];
+  string id=slot=="tier"?BookAt(i,tier):slot.StartsWith("mix")?BookAt(i,0):slot;
+  if(slot.StartsWith("form"))id=(string)Read(((IList)Read(volumePath,"Branches"))[int.Parse(slot.Substring(4))],"Key");
+  string basis=slot.StartsWith("form")?(string)Read(Read(((IList)Read(volumePath,"Branches"))[int.Parse(slot.Substring(4))],"Draft"),"Basis"):slot=="tier"?BookAt(i,0):id;
+  var definition=members[basis];
+  var person=Adept(i,tier);var a=person.Base;
+  var mode=Read(definition,"TargetMode").ToString();bool own=mode=="Self";bool help=Read(definition,"Relation")?.ToString()=="Friendly";
+  var b=help?Human(GroundAt(2),1,"同门").Base:PartnerAt(2,0);
+  if(help)b.setKingdom(a.kingdom);
+  else a.addAggro(b);
+  Stay(a,origin);Stay(b,aim);a.data.stamina=100;
+  var point=own?origin:aim;
+  if(!own && (float)Read(definition,"Range") is >1 and <6.1f){
+   point=origin+Vector2.right*((float)Read(definition,"Range")*.78f);
+   if(Read(definition,"Role").ToString()=="Attack"||mode=="ObjectOrPoint"||mode=="Object")Stay(b,point);
+  }
+  if(Read(definition,"Role").ToString()=="Guard"&&!own)point=origin+Vector2.up*2.15f+Vector2.right*.73f;
+  if(basis=="v4.false_body"||basis=="v4.demon_shadow")point=center;
+  if(help)b.setHealth(Math.Max(1,b.getMaxHealth()/2));
+  if(basis=="v4.clear_mind")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(b,Cultiway.Content.StatusEffects.Weaken,12,b);
+  if(basis=="v4.soul_bell"||basis=="v4.watch_sense"||basis=="v4.starlight")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(b,Cultiway.Content.StatusEffects.Concealed,12,b);
+  if(basis=="v4.whet_edge"){
+   var blade=person.GetOperatingArtifacts().First();
+   if(blade.HasComponent<ArtifactSpiritState>())ArtifactSpiritService.Awaken(blade);
+  }
+  __BEFORE__
+  if(slot=="tier")Initiate(person,i,tier);
+  else if(slot.StartsWith("form")){
+   var form=((IList)Read(volumePath,"Branches"))[int.Parse(slot.Substring(4))];
+   var draft=Read(form,"Draft");
+   Learn(person,basis);
+   if(Read(draft,"Stages") is Array stages)
+    foreach(var action in stages)Learn(person,(string)Read(action,"Spell"));
+   Static(V4+"HeavenScrolls","Pass",person,draft,id);
+  }else if(slot.StartsWith("mix")){
+   if(((Array)Read(volumePath,"Variations")).Length>0){
+    int v=int.Parse(slot.Substring(3));
+    Learn(person,basis);
+    if(v>0){
+      var draft=((Array)Read(volumePath,"Variations")).GetValue(v-1);
+      id=(string)Call(draft,"Identity");
+      Static(V4+"HeavenScrolls","Pass",person,draft,id);
+    }
+   }else{__MIX__}
+  }else Learn(person,id);
+  var handle=ResolveMove(person,id);
+  int weight=ActiveAbilityService.ResolveAiWeight(person,handle,b);
+  await Frames(3);
+  if(help)b.setHealth(Math.Max(1,b.getMaxHealth()/3));
+  if(own&&Read(definition,"Role").ToString()=="Support")a.setHealth(a.getMaxHealth()/2);
+  int start=frameNo,health=b.getHealth(),life=a.getHealth();
+  float energy=Energy(person,i);
+  bool ok=ActiveAbilityService.TryUse(person,handle,new ActiveAbilityTarget(own?a:mode=="Object"?b:null,point,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+  float paid=energy-Energy(person,i);
+  string terrainBefore=GroundAt(2).main_type.id+"+"+GroundAt(2).top_type?.id+" "+GroundAt(2).building?.data?.id;
+  var spell=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==id && Read(x,"Caster")==a);
+  if(!ok||spell==null)failed.Add(school+" "+slot+" "+id+" "+ok+" "+ActiveAbilityService.ResolveControlState(person,handle).BlockReason);
+  else{
+   double began=map.getCurWorldTime(),duration=__DURATION__;
+   Config.paused=false;int frames=0;
+   while((map.getCurWorldTime()-began<duration||!(bool)Read(spell,"Ended"))&&frames++<420){
+    await Game.NextFrame();
+    if(capture&&map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+   }
+   Config.paused=true;
+   var marks=spell.Facts.Select(x=>new{t=Math.Round(x.WorldTime-began,3),action=x.Phase,hp=x.HealthLost,target=x.Target}).ToArray();
+   bool ended=(bool)Read(spell,"Ended");
+   if(!ended||!marks.Any(x=>x.action.Contains("Released")))failed.Add(school+" "+slot+" "+id+" 没有离手或收势");
+   var row=new{school,slot,tier,id,basis,variation=slot.StartsWith("mix")&&((Array)Read(volumePath,"Variations")).Length>0,terrainBefore,terrainAfter=GroundAt(2).main_type.id+"+"+GroundAt(2).top_type?.id,title=Heading(id),weight,paid,net=energy-Energy(person,i),loss=health-b.getHealth(),self=life-a.getHealth(),start,frameNo,
+    elapsed=map.getCurWorldTime()-began,ended,marks};
+   films.Add(row);count++;
+   FileOf("proof",films);
+  }
+  __AFTER__
+  if(!(bool)Call(manager,"IsAway",a))Ready(a,center-Vector2.right*46);Ready(b,center+Vector2.right*45);
+ }
+ return new{dir,count,failed};
+}finally{Config.paused=true;Time.captureFramerate=rate;if(capture)ReleaseView();}

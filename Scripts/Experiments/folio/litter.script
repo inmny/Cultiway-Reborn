@@ -1,0 +1,51 @@
+// 初代按种源预置两支同种血脉。配偶条件、胎生与显性位点均取原有入口，孩子不预设器官或所学。
+ActorExtend Founder(YaoBloodlineAsset origin){
+ var p=Animal("fox");Grant(p,-1,-1);
+ if(p.HasCultisys<Xian>())p.E.RemoveComponent<Xian>();
+ var genome=new YaoGenome{Version=1,PrimaryBloodlineId=origin.Id,PrimaryPurity=.87f,Seed=(int)p.Base.id};
+ genome.EnsureLoci();p.GetOrAddComponent<YaoGenome>()=genome;
+ Check(YaoAwakeningService.TryAwakenByRain(p),"亲代不能启灵");
+ AgeTo(p,3);p.Base.setNutrition(p.Base.getMaxNutrition());
+ return p;
+}
+var offspring=new List<object>();
+int birthCount=0;long pupilId=0;
+string feather="yao.feather.fire";
+for(int j=0;j<14;j++){
+ var mother=Founder(YaoBloodlines.MoonFox);
+ ActorExtend father=null;
+ for(int k=0;k<12;k++){
+   var mate=Founder(YaoBloodlines.GoldenCrow);
+   if((bool)Static("Pasture","Pair",mother.Base,mate.Base)&&(bool)Static("Pasture","Parent",mate.Base)){
+     father=mate;break;
+   }
+ }
+ if(father==null||!(bool)Static("Pasture","Parent",mother.Base))continue;
+ var infant=(Actor)Static("Pasture","Newborn",mother.Base,father.Base,mother.Base.current_tile);
+ if(infant==null)continue;
+ map.units.checkContainer();birthCount++;
+ var child=infant.GetExtend();
+ Check(child.TryGetComponent(out YaoGenome inherited),"出生入口未写入家谱");
+ Check(inherited.ParentId1==mother.Base.id&&inherited.ParentId2==father.Base.id&&
+    inherited.HiddenBloodlineId==YaoBloodlines.GoldenCrow.Id&&Math.Abs(inherited.HiddenPurity-.87f)<.001f,
+    "亲代或纯度错位 "+inherited.ParentId1+" "+inherited.ParentId2+" "+inherited.HiddenBloodlineId+" "+inherited.HiddenPurity);
+ if(!child.HasCultisys<Yao>()&&!YaoAwakeningService.TryAwakenByRain(child)){
+   offspring.Add(new {infant.id,latent=true,living=infant.isAlive(),magic=child.HasCultisys<Magic>(),xian=child.HasCultisys<Xian>(),knight=child.HasCultisys<Knight>()});continue;
+ }
+ Check(child.GetCultisys<Yao>().level==0,"继承了境界");
+ child.GetComponent<YaoBody>().TryGetActiveForm(out var form);
+ bool fire= (bool)Static("YaoBeasts.YaoBloodlineService","Available",child,YaoBloodlines.GoldenCrow);
+ bool moon= (bool)Static("YaoBeasts.YaoBloodlineService","Available",child,YaoBloodlines.MoonFox);
+ bool grew=form.Organs.Any(o=>o.OrganId==feather);
+ Check(grew==fire&&moon,"只凭潜血授术或主脉失效");
+ offspring.Add(new{infant.id,grew,fire,moon,inherited.HiddenPurity,inherited.ParentId1,inherited.ParentId2,
+  first=mother.GetComponent<YaoGenome>().Loci[0].DominantOrganId,second=father.GetComponent<YaoGenome>().Loci[0].DominantOrganId,
+  actual=inherited.Loci[0].DominantOrganId,phenotype=string.Join("+",form.Organs.Select(o=>o.OrganId+o.Rank))});
+ if(grew){pupilId=infant.id;break;}
+}
+Check(pupilId>0,"无继承火羽后代 "+Newtonsoft.Json.JsonConvert.SerializeObject(offspring));
+var folder=await Save();await Load(folder);
+var student=map.units.get(pupilId).GetExtend();
+Check((bool)Static("YaoBeasts.YaoBloodlineService","Available",student,YaoBloodlines.GoldenCrow)&&
+  (bool)Static("YaoBeasts.YaoBloodlineService","Available",student,YaoBloodlines.MoonFox),"混血读回失效");
+return new{birthCount,pupilId,offspring};

@@ -1,0 +1,45 @@
+tile metal metal_needles orbit_plate copper_hook armor_fade mend_armor returning_disc iron_hammer heavy_nail
+supply metal gold_mail draw_metal
+hand wood thorn_pod bramble_grove
+tile wood thorn_pierce bough_cage spring_heal wind_step guide_branch leaf_cover ripen_berries vine_tether nourish_dew bark_shelter
+supply wood transplant
+hand water tide_arrow water_veil cleanse_miasma well_prison
+tile water wave_stride channel_ripple douse_mist water_orb healing_rain undertow stamina_spring
+supply water divert veil_mist
+hand fire fireball fire_serpent fire_curtain ember_trail
+tile fire kindle_spark dry_shore thaw_aid flame_breath flame_ring fire_pillar
+supply fire fire_pass heart_fire
+hand earth peak_seal restore_land mud_pool
+tile earth earth_spike stone_hop smother_tile plane_slope rolling_stone
+supply earth sinkhole earth_pass move_rock
+hand lightning thunder_writ thunder_cloud lightning_lane
+tile lightning thunder_palm lightning lightning_link bent_volt spark_mine
+supply lightning storm_pass thunder_finger fulgur_net
+hand wind unseen_wind wind_curtain sky_spiral
+tile wind tailwind downdraft updraft wind_spiral wind_retreat feather_brake
+supply wind ride_gale wind_eye
+tile ice ice_lance ice_lock frost_soil ice_screen shatter_frost frost_footing frost_fan
+supply ice ice_cell cold_mirror
+hand ice blizzard_vortex frost_bank
+hand poison venom_moth poison_pool miasma_nest
+tile poison venom_dart venom_mist fume_pod venom_pouch
+supply poison leach venom_brew caustic
+hand yin moon_eclipse black_tide
+tile yin shadow_siphon ground_shade shadow_pounce snuff_gleam
+supply yin grave_wind
+hand yang sun_crow day_break
+tile yang uncurse_touch dawn_line cleanse_poison clear_corruption spirit_guard return_mirror
+supply yang solar_flare exorcise purify
+hand space fold_space rift ally_portal black_hole sky_fence
+tile space void_step
+supply space exchange
+hand time turn_sand time_stop yesterday
+supply time borrow_hour
+hand chaos return_origin fivefold_ray hungry_void
+tile chaos break_screen chaos_ring chaos_splinters inward_crystal fray_ward
+supply chaos dissolve meld sever
+tile common mana_dew spirit_pearl mend_timber wash_circle unseal_voice
+hand common first_aid spirit_intake revive_ally
+supply common blood_oath breath
+tile loose falling_bough water_surge wind_prune clean_earth loam_press thaw_tile water_lash wood_stitch dampen_ray chill_lava heavy_dew ember_snare frost_ground sear_thread grain_breath reed_spark copper_rivet lateral_bolt frost_fold snowball lob_stone dusk_lull warm_lantern daze_shade restore_gait flare_crack pillar_flake shore_ring wood_wisp vine_snap dropped_bell rinse_timber unbind_vigor mud_snare quench_ally scour_grit clear_blight nudge_feather flare_lift bark_scale fan_ember sand_spray steady_step rouse_stance branch_snap stone_wedge sea_skim swim_slap foam_tide return_current sand_spindle frost_awl loosen_wind rolling_cobble sand_jaws ice_mallet fissure_ridge crawling_bolt brush_step clay_guard thunder_knock loose_bough prism_burst bouncing_seed rebuff_tide wake_spark roof_pebble cross_fall geyser_lift forked_flame twin_leaf shadow_shears rising_prism sky_spear flow_silver curved_twig fold_sail fish_leap ricochet_needle sweep_ray tile_scatter split_frost dune_fan ember_star gleam_mend verdant_balm hopping_coal water_press wall_spark
+hand loose nurture break_cast stoke spring_well spring_ring fire_tornado petrify charm spirit_summon homing_volley

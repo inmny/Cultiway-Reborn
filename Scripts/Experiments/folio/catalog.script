@@ -1,0 +1,48 @@
+// 每个原术单列，再检查卷内题名、词条、接续条件和独立学习身份。
+var originals=new Dictionary<string,object>();
+var names=new Dictionary<string,string>();
+var issues=new List<string>();
+foreach(object row in (IEnumerable)T(V4+"SpellV4Catalog").GetProperty("Recipes",F).GetValue(null)){
+ var spell=Read(row,"Item1");var recipe=Read(row,"Item2");
+ string key=(string)Read(spell,"Id"),label=(string)Read(spell,"Label"),title=label.Localize();
+ if(names.TryGetValue(title,out var last))issues.Add("同名 "+key+" "+last+" "+title);
+ names[title]=key;
+ if(title==label||title.StartsWith("Cultiway."))issues.Add("失名 "+key+" "+label);
+ var traits=(string[])Static(V4+"SpellV4Catalog","AffixOptions",key);
+ var receipts=((IEnumerable)Read(recipe,"Effects")).Cast<object>().Select(x=>new{
+  on=Read(x,"Events").ToString(),give=Read(x,"Emits").ToString(),repeat=Read(x,"Repeat").ToString()
+ }).ToArray();
+ originals.Add(key,new{title,traits,receipts,note=LocalizedTextManager.instance.contains(label+".Use")?(label+".Use").Localize():"",cost=Read(spell,"Cost"),mode=Read(spell,"TargetMode").ToString(),
+   range=Read(spell,"Range"),size=Read(spell,"Radius"),body=Read(recipe,"Shape").GetType().Name,
+   role=Read(spell,"Role").ToString(),channel=Read(spell,"Channel").ToString(),need=Read(recipe,"Requirement")});
+}
+var volumes=new Dictionary<string,object>();
+int compiled=0;
+foreach(string path in paths.Keys){
+ var line=paths[path];
+ var forms=new List<object>();
+ var lessons=(string[])Read(line,"Basics");var keys=(string[])Read(line,"Keys");
+ if(lessons.Distinct().Count()!=lessons.Length)issues.Add(path+" 重复原术");
+ foreach(string id in lessons)if(!originals.ContainsKey(id))issues.Add(path+" 缺失 "+id);
+ void Test(string id,object draft,int level,bool extra){
+  try{
+   var info=Static(V4+"SpellV4Catalog","CompileDesign",Call(draft,"CopyForEdit"));
+   var recipe=Read(info,"Recipe");
+   string title=((string)Static(V4+"HeavenScrolls","Title",id)).Localize();
+   if(title.StartsWith("Cultiway."))issues.Add("漏译 "+title);
+   var basis=(string)Read(draft,"Basis");
+   if(!lessons.Contains(basis))issues.Add("异册起手 "+basis);
+   var links=(Read(draft,"Stages") as Array)?.Cast<object>().Select(x=>new{
+     when=Read(x,"On").ToString(),next=(string)Read(x,"Spell"),need=Read(x,"Gather"),after=Read(x,"Delay")}).ToArray();
+   if(links!=null&&links.Any(x=>!lessons.Contains(x.next)))issues.Add(path+" 异册后招 "+title);
+   forms.Add(new{id,title,basis,level,extra,links,traits=Read(draft,"Affixes"),parts=Read(recipe,"Count"),cost=Read(recipe,"UpfrontCost")});
+   compiled++;
+  }catch(Exception ex){issues.Add(path+" "+Read(draft,"Basis")+" "+level+" "+ex.GetBaseException().Message);}
+ }
+ for(int j=1;j<keys.Length;j++)Test(keys[j],((Array)Read(line,"designs")).GetValue(j),j,false);
+ foreach(object branch in (IEnumerable)Read(line,"Branches"))
+  Test((string)Read(branch,"Key"),Read(branch,"Draft"),(int)Read(branch,"Level"),true);
+ volumes.Add(path,new{lessons,forms,keys});
+}
+FileOf("all",new{originals,volumes,issues});
+return new{dir,total=originals.Count,compiled,volumes=volumes.Count,issues};

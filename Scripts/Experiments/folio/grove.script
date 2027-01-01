@@ -1,0 +1,22 @@
+// 认册上唯一一双亲本，幼虫由原生繁衍入口出生，拒绝立即重复分巢。
+var keeper=SkillStudent(2,3);var face=keeper.Base;
+Rest(face,center);var parent=ResidentOf(keeper);var line=NotesOf(keeper);
+parent.setNutrition(parent.getMaxNutrition());
+Actor mate=null;
+for(int h=0;h<20;h++){
+ var other=Wild("beetle",-2,1);other.setNutrition(other.getMaxNutrition());
+ if((bool)Static("Pasture","Pair",parent,other)&&(bool)Static("Pasture","Parent",other)){mate=other;break;}
+ Ready(other,center+Vector2.left*35);
+}
+await Frames(5);
+long caretaker=face.id,mother=parent.id,father=mate?.id??0;
+Check(father>0&&(bool)Static("Pasture","Parent",parent),"无适龄双亲");
+var invocation=Dispatch(keeper,"v4.split_hive",center);Check(invocation!=null,"分巢失败");
+await RunFor(1.5f);
+var book=line.Care;long infant=book.Young;
+var repeat=Dispatch(keeper,"v4.split_hive",center)!=null;
+Check(infant>0&&book.Mate==father&&!repeat&&book.Broods==1,"育子数 "+book.Broods+" 子 "+infant+" 重复 "+repeat);
+var folder=await Save();await Load(folder);
+keeper=map.units.get(caretaker).GetExtend();book=NotesOf(keeper).Care;
+Check(book.Root==mother&&book.Mate==father&&book.Young==infant&&map.units.get(infant).isAlive(),"谱系变化");
+return new {caretaker,mother,father,infant,book.Broods,repeat,after=book.Young};

@@ -1,0 +1,27 @@
+// 交付后跨存档核对实际地形和物件，不能重生一份或归还旧主。
+var student=Adept(0,2);var friend=Adept(1,2);
+friend.Base.setKingdom(student.Base.kingdom);
+var src=GroundAt(-4);var dest=GroundAt(2);
+src.setTileTypes(TileLibrary.hills,null);
+Ready(student.Base,center-Vector2.right*3);Ready(friend.Base,center+Vector2.right*4);
+var ingot=SpecialItemUtils.StartBuild(ItemShapes.Herb,map.getCurWorldTime(),"庚金",1000000,"human")
+ .AddComponent(ItemLevel.FromValue(5)).AddComponent(new MaterialLot{Structure=MaterialStructure.Metal,Units=100,Batch="雁门试样"})
+ .AddTag<TagIngredient>().Build();
+friend.AddSpecialItem(ingot);
+async Task InvokeAt(string code,Vector2 spot){
+ Learn(student,code);
+ var chosen=ResolveMove(student,code);
+ Check(ActiveAbilityService.TryUse(student,chosen,new ActiveAbilityTarget(null,spot),ActiveAbilityUseOrigin.Script),"出手 "+code);
+ await RunFor(1.9f);
+}
+int Lots(ActorExtend who)=>who.GetItems().Count(x=>x.TryGetComponent(out MaterialLot m)&&m.Batch=="雁门试样");
+await InvokeAt("v4.move_rock",center+Vector2.right*2);
+await InvokeAt("v4.draw_metal",friend.Base.current_position);
+Check(dest.main_type==TileLibrary.hills && Lots(student)==1 && Lots(friend)==0,"交付前提");
+int x1=src.x,y1=src.y,x2=dest.x,y2=dest.y;
+long one=student.Base.id,two=friend.Base.id;
+var persisted=await Save();await Load(persisted);
+var after=World.world.units.get(one).GetExtend();var original=World.world.units.get(two).GetExtend();
+var pair=new[]{World.world.GetTile(x1,y1).main_type.id,World.world.GetTile(x2,y2).main_type.id};
+Check(pair[0]==TileLibrary.soil_low.id&&pair[1]==TileLibrary.hills.id&&Lots(after)==1&&Lots(original)==0,"读档地形或归属变化");
+return new{pair,source=Lots(original),recipient=Lots(after)};

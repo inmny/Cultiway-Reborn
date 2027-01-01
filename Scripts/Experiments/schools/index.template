@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>诸天万法 · 六脉新形录</title>
+<style>
+*{box-sizing:border-box}body{background:#0c181a;color:#eee6d2;font:16px/1.55 "Noto Sans CJK SC",sans-serif;margin:0}main{width:min(1470px,95%);margin:0 auto;padding:20px 0 45px}
+header,nav,.row,footer,.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}header,.row{justify-content:space-between}
+h1,h2{font-family:"Noto Serif CJK SC",serif;margin:0;letter-spacing:.08em}h1{font-size:clamp(24px,3vw,38px)}h2{font-size:26px}strong{font-size:13px;color:#d5a870;letter-spacing:.24em}
+small,p{color:#b8cbc2;margin:6px 0}button,a,select{background:#142a2b;border:1px solid #365153;border-radius:5px;cursor:pointer;text-decoration:none;color:#aedccc;font:inherit;padding:6px 14px}button:hover,a:hover{border-color:#dfbe80}button.active{background:#e4c28a;border-color:#e4c28a;color:#112329}
+#menus{border-top:1px solid #324747;margin:15px 0;padding-top:12px}#menus button{flex:auto}#choices{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}#choices button{font-size:14px;background:transparent;border-color:#254042;padding:4px 11px}#choices button.active{background:#21504a;color:#fff4cf;border-color:#96c6b7}
+#screen{width:100%;aspect-ratio:8/3;position:relative;overflow:hidden;background:#061213;margin:auto}
+#screen.pair:not(.single){aspect-ratio:32/9}#screen.mix{aspect-ratio:16/3}
+#screen.duel{width:min(100%,93vh);aspect-ratio:64/45}
+#screen.single{width:min(100%,120vh);aspect-ratio:16/9}
+#screen:fullscreen{width:100%;height:100%;background:#061213}
+video{width:100%;height:100%;display:block;position:absolute}
+main.test video{filter:grayscale(1);clip-path:inset(15% 0 0 0)}
+main.test #choices,main.test #cells,main.test #note,main.test #fees{display:none}
+main.test #title{color:#f0cc9b}
+#test{border-color:#897550;color:#efc282}
+#screen.single video{width:300%;height:200%}#screen.mix.single video{height:100%}
+.controls{margin:9px 0 17px}.controls button,.controls select,footer a,#save{font-size:14px;padding:5px 11px}input{flex:1;min-width:72px;accent-color:#e7c387}
+span{font-variant-numeric:tabular-nums}#cells{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:8px 0}#cells button{text-align:left;font-size:15px}
+#guide{color:#e6bd82}summary{cursor:pointer}details{font-size:14px;color:#95b1a6;margin-top:12px}footer{padding-top:15px;border-top:1px solid #38524d;margin-top:18px}#fees{font-size:14px}
+@media(max-width:760px){#cells{grid-template-columns:1fr 1fr}button{font-size:14px;padding:5px 9px}#choices{max-height:103px;overflow-y:auto}.controls{gap:4px}.controls button{font-size:13px;padding:4px 7px}.controls span{font-size:12px}header{gap:12px}#screen{width:100%}h2{font-size:21px}main{padding-top:12px}}
+</style>
+<main>
+<header><div><strong>诸天万法　／　六十五式</strong><h1>六脉新形录</h1></div><nav id="modes"></nav></header>
+<nav id="menus"></nav><nav id="choices"></nav>
+<div id="screen"><video muted playsinline preload="metadata"></video></div>
+<div class="controls">
+<button id="play">播放</button><button id="back">重看</button><input type="range" min="0" max="1000" aria-label="播放位置" id="seek" value="0">
+<span id="time"></span><select id="speed" aria-label="播放速度"><option value=".25">¼ 倍</option><option value=".5">½ 倍</option><option value="1" selected>原速</option><option value="1.5">1.5 倍</option></select>
+<button id="test">隐藏术名辨招</button><button id="loop">单段循环</button><button id="next">下一段</button><button id="full">全屏</button>
+</div>
+<div class="row"><h2 id="title"></h2><a id="save" download>下载本段</a></div>
+<p id="guide"></p><p id="note"></p><div id="cells"></div><p id="fees"></p>
+<details><summary>拍摄方式、交锋条件与验证边界</summary>
+<p>新旧同观逐门截取两次录制的金丹原式，沿用同一套布景、站位与缩放，人物和命中结果可能不同。每一门用同一机位录下炼气、筑基、金丹、元婴和化神的原术。同境对比保留同一段金丹原片，再各录两个正式创法成品。脚本给定修为、武器、功法、实物、站位和必要的前置状态。对比使用固定靶，受击、落点和资源扣取由游戏计算，短镜头收势后定格。</p>
+<p>斗法预置双方境界、功法、装备、所学、起始气血和敌意。登记齐全的手动术和需要特定条件的招式，仍受战斗规则限制。交锋开始后不指令出招或改变血量。游戏二倍速推进，按世界时间每秒取二十帧，追踪镜头保留交手直至落败的完整过程。停手表示双方存活，在彼此十二格内停止锁定和出招。脱战另须相隔超过十二格。两类都单列，不计入胜负连播。题签按出手显示，受理后仍可能被打断。</p>
+<p>同一门的境界差别取自游戏的供力和人物实际状态。护持、交割、移位等术保留各自的目标和代价。每格标出实机收到的效果。计次按该段出手收到的结果，可能涉及多个敌手。灵力按起手扣款列出，成交后付费的操作取本次净支出。</p>
+<p>实机复验包括主图、洞天和停钟旁界，单路、四路和八路并发的画稿与阵位，六位修士入册并推进七百二十天后载入存档。百万与亿级为名册汇总分组规模。</p></details>
+<footer>__LINKS__</footer>
+</main>
+<script>
+const data=__DATA__, $=s=>document.querySelector(s),video=$('video'), box=$('#screen')
+let mode='pair',family=3,index=0,fight=0,cell=-1,cycle=false
+function btn(target,label,click,on){
+ const b=document.createElement('button')
+ b.textContent=label;b.onclick=click;b.classList.toggle('active',on)
+ $(target).append(b)
+}
+const hasCard=()=>mode==='tier'||mode==='branch'
+function focusCell(n){
+ cell=n
+ box.className=mode+(cell<0?'':' single')
+ const rows=hasCard()?2:1,cols=mode==='pair'?2:3
+ const width=box.clientWidth, height=box.clientHeight
+ const w=Math.min(width,height*16/9),h=w*9/16
+ Object.assign(video.style,n<0?{left:'0',top:'0',width:'100%',height:'100%'}:
+ {width:w*cols+'px',height:h*rows+'px',left:((width-w)/2-w*(n%cols))+'px',top:((height-h)/2-Math.floor(n/cols)*h)+'px'})
+ Array.from($('#cells').children).forEach((b,i)=>b.classList.toggle('active',i===0?n===-1:i-1+(hasCard()?1:0)===n))
+}
+let blind=false
+function quiz(on){
+ blind=on
+ $('main').classList.toggle('test',on)
+ $('#test').textContent=on?'揭晓原术':'隐藏术名辨招'
+}
+$('#test').onclick=()=>{
+ if(blind){quiz(false);show();return}
+ const n=data.schools[family].pages.length
+ index=(index+1+Math.floor(Math.random()*(n-1)))%n
+ mode='pair'
+ quiz(true)
+ show()
+}
+function show(){
+ const duel=mode==='duel',book=data.schools[family]
+ if(mode!=='pair'&&blind)quiz(false)
+ $('#test').hidden=duel||mode==='branch'
+ $('#save').hidden=blind
+ const r=duel?data.battles[fight]:mode==='branch'?book:book.pages[index]
+ for(const area of ['#modes','#menus','#choices','#cells'])$(area).replaceChildren()
+ for(const [key,name] of Object.entries({pair:'新旧同观',tier:'逐术五境',mix:'金丹词条',branch:'进阶与巨相',duel:'全谱斗法'}))btn('#modes',name,()=>{mode=key;show()},mode===key)
+ if(!duel){
+  data.schools.forEach((s,j)=>btn('#menus',s.name+'　'+s.pages.length,()=>{family=j;index=0;show()},j===family))
+  if(mode!=='branch')book.pages.forEach((s,j)=>btn('#choices',s.title,()=>{index=j;show()},index===j))
+  $('#title').textContent=book.name+' · '+(mode==='branch'?'进阶与巨相':r.title)
+  $('#guide').textContent=mode==='branch'?'按境界授予各自的主线成品。巨相和接续仍要满足真实的出手与命中条件。':mode==='pair'?'左旧右新　·　金丹原式　／　'+r.guide:mode==='tier'?r.guide:'左格为金丹原式。中、右两格改变的词条分别是 '+r.mix.labels.slice(1).join(' 和 ')+'。'
+  $('#note').textContent=mode==='branch'?book.verse:r.note
+  btn('#cells','全景对照',()=>focusCell(-1),true)
+  r[mode].labels.forEach((v,j)=>btn('#cells',v+'　·　'+r[mode].events[j],()=>focusCell(j+(hasCard()?1:0)),false))
+  $('#fees').textContent='各格灵力消耗　'+r[mode].paid.join(' ／ ')+'　　点画面或题签放大，点同一画面还原。'
+ }else{
+  data.battles.forEach((s,j)=>btn('#menus',s.title,()=>{fight=j;show()},fight===j))
+  $('#title').textContent='化神 · '+r.title
+  $('#guide').textContent=r.hint
+  $('#note').textContent=r.lines[0]
+  $('#fees').textContent=r.lines[1]
+ }
+ if(blind){
+   $('#title').textContent=book.name+' · 这是哪一招？'
+   $('#guide').textContent='同门中随机抽选，左侧旧版，右侧新版。看发力方向、主体轮廓和收势，点揭晓重看彩色原片。'
+ }
+ const src=duel?r.url:r[mode].url
+ $('#save').href=src;video.src=src;video.playbackRate=Number($('#speed').value)
+ video.loop=!cycle;focusCell(-1);video.play().catch(()=>{})
+}
+function advance(){
+ if(blind){index=(index+1)%data.schools[family].pages.length;show();return}
+ if(mode==='duel')fight=(fight+1)%data.battles.length
+ else if(mode==='branch'){family=(family+1)%data.schools.length;index=0}
+ else if(++index>=data.schools[family].pages.length){index=0;family=(family+1)%data.schools.length}
+ show()
+}
+video.onpause=()=>$('#play').textContent='播放'
+video.onplay=()=>$('#play').textContent='暂停'
+$('#play').onclick=()=>video.paused?video.play():video.pause()
+$('#back').onclick=()=>{video.currentTime=0;video.play()}
+$('#next').onclick=advance
+$('#loop').onclick=()=>{cycle=!cycle;video.loop=!cycle;$('#loop').textContent=cycle?'顺序连播':'单段循环'}
+video.onended=()=>{if(cycle)advance()}
+$('#speed').onchange=e=>video.playbackRate=Number(e.target.value)
+$('#seek').oninput=e=>{if(video.duration)video.currentTime=e.target.value*video.duration/1000}
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():box.requestFullscreen()
+video.ontimeupdate=()=>{$('#time').textContent=video.currentTime.toFixed(1)+' / '+(video.duration||0).toFixed(1)+' 秒';$('#seek').value=video.currentTime*1000/(video.duration||1)}
+window.onresize=()=>focusCell(cell)
+document.onfullscreenchange=()=>focusCell(cell)
+video.onclick=e=>{
+ if(mode==='duel'||blind)return $('#play').click()
+ if(cell>=0)return focusCell(-1)
+ const b=box.getBoundingClientRect(),rows=hasCard()?2:1,cols=mode==='pair'?2:3
+ const w=Math.min(b.width,b.height*16/(rows*cols)),h=w*(rows*cols)/16
+ const n=Math.floor(cols*((e.clientX-b.left-b.width/2)/w+.5))+cols*Math.floor(rows*((e.clientY-b.top-b.height/2)/h+.5))
+ if(n>=0&&n<cols*rows&&(!hasCard()||n!==0))focusCell(n)
+}
+show()
+</script>
+</html>

@@ -1,0 +1,88 @@
+// 依次检验翼、门、日月和石体，再给化神修士施放，比较常驻与出手的衔接。
+int direction=0,first=0,limit=12;
+var axes=new[]{Vector2.right,new Vector2(.8f,.6f),new Vector2(-.28f,-.96f)};
+var evidence=new List<object>();int rate=Time.captureFramerate;
+var origin=center-Vector2.right*3.6f;var end=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 at){
+ Ready(unit,at); Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,lockStatus,500f,unit);
+ unit.setHealth(unit.getMaxHealth());
+}
+var keys=new[]{"sun_crow","venom_moth","fold_space","moon_eclipse","day_break","black_tide",
+ "rolling_stone","rolling_cobble","lob_stone","rock_palm","sun_crow","fold_space","venom_moth","thunder_palm"};
+try{
+ bool wide=direction==4;
+ lens=wide?9.4f:6.25f;lookAt=center+Vector2.up*(wide?.24f:1.04f);await Fix();Time.captureFramerate=20;
+ if(wide){
+  for(int x=-19;x<=19;x++)for(int y=-12;y<=12;y++){
+   if(Math.Abs(x)<8&&Math.Abs(y)<6)continue;
+   var tile=GroundAt(x,y);
+   if(tile.hasBuilding())tile.building.removeBuildingFinal();
+   if(y< -6-Math.Abs(x+1)%3)tile.setTileTypes(TileLibrary.shallow_waters,null,true);
+   else tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+  }
+ }
+ bool extra=direction>=3;
+ for(int x=-5;x<=5;x++)for(int y=-5;y<=6;y++){
+  var tile=GroundAt(x,y);
+  if(tile.hasBuilding())tile.building.removeBuildingFinal();
+  tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+ }
+ for(int shot=extra?0:first;shot<(extra?6:limit);shot++){
+  int n=extra?12+shot%2:shot;
+  if(wide&&n!=13)continue;
+  int facing=extra?shot/2:direction;
+  var axis=axes[facing];
+  string skill="v4."+keys[n];
+  int tier=n>=10?4:2;
+  float gap=n==13?1.07f:n>=7&&n<=9?3.28f:6.1f;
+  origin=center-axis*(gap*.5f);end=origin+axis*gap;
+  var p=n==11?Student(2,tier):Adept(4,tier);var a=p.Base;
+  if(n==12){ReadBook(p,Tome(CultivateMethods.KillAbsorb,"万蛊归巢",(PracticeClause)Read(Call(CultivateMethods.KillAbsorb,"Lesson",2),"Item1")));Focus(p);}
+  var wolf=PartnerAt(2,0);
+  if(wolf.GetExtend().HasCultisys<Xian>())wolf.GetExtend().E.RemoveComponent<Xian>();
+  Stay(a,origin);Stay(wolf,end);Learn(p,skill);a.addAggro(wolf);
+  var handle=ResolveMove(p,skill);
+  await RunFor(.28f);
+  int start=frameNo,hp=wolf.getHealth();
+  var tape=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(skill,20,10,dir,new{direction,tier,n});
+  double began=map.getCurWorldTime();
+  Config.paused=false;
+  int lead=tier==4?10:3;
+  while(frameNo-start<lead){
+   await Game.NextFrame();
+   if(map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+  }
+  Config.paused=true;
+  float energy=Energy(p,3);
+  bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(n==13?wolf:null,end,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+  Check(ok,"出手失败 "+n+" "+skill+" "+ActiveAbilityService.ResolveControlState(p,handle).BlockReason);
+  float cost=energy-Energy(p,3);
+  var cast=Flying().Cast<object>().Single(x=>Read(x,"Caster")==a);
+  Config.paused=false;
+  int k=0,frames=tier==4?66:n==4||n==5?63:51;
+  while((frameNo-start<frames||!(bool)Read(cast,"Ended"))&&k++<420){
+   await Game.NextFrame();
+   if(map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+  }
+  Config.paused=true;Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+  await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+  var eventsList=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(tape+"/record.json"))["events"];
+  var marks=eventsList.Where(x=>(string)x["Ability"]==skill).Select(x=>(string)x["Marker"]).ToArray();
+  bool ended=(bool)Read(cast,"Ended");
+  var row=new{n,shot=n,direction=facing,tier,dx=axis.x,dy=axis.y,skill,cost,damage=hp-wolf.getHealth(),start,frameNo,
+   elapsed=map.getCurWorldTime()-began,ended,tape,released=marks.Count(x=>x.Contains("Released")),hits=marks.Count(x=>x.Contains("Damage")),
+   school=Tracks().Contains(a.id)?Read(Tracks()[a.id],"School"):null};
+  evidence.Add(row);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+  Check(ended&&row.released>0,"未收势 "+skill);
+  Ready(a,center-Vector2.right*45);Ready(wolf,center+Vector2.right*45);
+ }
+ return new{dir,evidence};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}

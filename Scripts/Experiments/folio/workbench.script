@@ -1,0 +1,11 @@
+// 操作者与机身各自的脚点与控制权，执行后须互换。
+var engineer=SkillStudent(5);var body=Doll(engineer);var master=engineer.Base;
+Rest(body,center+Vector2.right*2);Rest(master,center-Vector2.right*2);
+var original=master.current_position;var aim=body.current_position;
+var canStand=(bool)Static("Combat.BasicSpells.VoidStepCast","CanStand",body);
+var hovering=body.isInAir();var immovable=body.isImmovable();var avoid=body.mustAvoidGround();var z=body.position_height;
+var effect=Dispatch(engineer,"v4.puppet_swap",aim);
+Check(effect!=null,"未调动");
+await RunFor(2.37f);
+return new{original=original.ToString(),aim=aim.ToString(),moved=master.current_position.ToString(),doll=body.current_position.ToString(),
+  canStand,hovering,immovable,avoid,z,acts=effect.Facts.Select(m=>m.Phase)};

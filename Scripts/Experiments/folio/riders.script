@@ -1,0 +1,42 @@
+var manuscripts=(IDictionary)T("KnightCombat.KnightLessons").GetField("Books",F).GetValue(null);
+var notes=new List<object>();Config.setWorldSpeed("x3",false);
+float[] distances={1.28f,1.55f,4.78f,1.39f,5.25f,5.7f};
+foreach(int i in new[]{4,2,0,1,3,5}){
+ FileOf("last",new{i,stage="开展"});
+ var owner=Adept(i,9);var actor=owner.Base;
+ var end=((Array)manuscripts[groups[i]]).GetValue(2);string id=(string)Read(end,"Key");
+ var here=center-Vector2.right*distances[i]*.5f;
+ var there=here+new Vector2(distances[i],.025f);
+ var spot=there;var target=Dummy(there);
+ Ready(actor,here);Rest(target,there);actor.makeWait(12);actor.finishScale();target.finishScale();
+ await RunFor(.31f);actor.addAggro(target);target.addAggro(actor);Ready(actor,here);actor.addAggro(target);
+ var handle=ResolveMove(owner,id);int hp=target.getHealth();
+ float energy=owner.GetCultisys<Knight>().vigor;
+ var started=new List<ConstructedCastStarted>();
+ var touches=new List<ConstructedContact>();
+ ActionSimulation.CastStarted+=started.Add;
+ ActionSimulation.ContactConfirmed+=touches.Add;
+ try{
+  var aim=new ActiveAbilityTarget(i==4?null:target,spot,attackKingdom:actor.kingdom);
+  FileOf("last",new{i,stage="起手"});bool accepted=ActiveAbilityService.TryUse(owner,handle,aim,ActiveAbilityUseOrigin.Script);
+  float cost=energy-owner.GetCultisys<Knight>().vigor;
+  var facts=new List<string>();var flying=new HashSet<object>();
+  var time=map.getCurWorldTime();
+  Config.paused=false;
+  int tick=0;
+  while(map.getCurWorldTime()<time+5.1f&&tick++<510){
+    FileOf("last",new{i,tick,elapsed=map.getCurWorldTime()-time,accepted,hp=target.getHealth(),height=actor.position_height,starts=started.Count,hit=touches.Count});
+    if(Config.paused)Config.paused=false;
+    await Game.NextFrame();
+    foreach(var cast in Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>())if(cast.Definition==id)flying.Add(cast);
+  }
+  Config.paused=true;
+  foreach(var cast in flying.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>())facts.AddRange(cast.Facts.Select(x=>x.Phase));
+  notes.Add(new{n=i,accepted,loss=hp-target.getHealth(),cost,spent=energy-owner.GetCultisys<Knight>().vigor,
+     started=started.Count(x=>x.SourceId==actor.id),contacts=touches.Count(x=>x.SourceId==actor.id),shots=flying.Count,
+     evidence=facts.Distinct().Take(16).ToArray(),ended=!ActionSimulation.HasWeaponControl(actor)&&!Locked(actor.id)});
+ FileOf("exercise",notes);
+ }finally{Config.paused=true;ActionSimulation.CastStarted-=started.Add;ActionSimulation.ContactConfirmed-=touches.Add;}
+ Ready(actor,center-Vector2.right*36);Ready(target,center+Vector2.right*35);
+}
+FileOf("exercise",notes);return new{dir,notes};

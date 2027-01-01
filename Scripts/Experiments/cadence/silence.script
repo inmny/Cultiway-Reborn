@@ -1,0 +1,18 @@
+var person=Adept(0,3);var a=person.Base;
+var b=PartnerAt(2,0);Stay(a,origin);Stay(b,aim);a.addAggro(b);
+var song=Initiate(person,0,3);
+var tune=person.GetComponent<CultivationPracticeState>().rhythm;
+var before=tune.Reserve;
+await Frames(4);
+Check(ActiveAbilityService.TryUse(person,ResolveMove(person,song),new ActiveAbilityTarget(null,aim,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script),"未起曲");
+await RunFor(.57f);
+var shot=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==song);
+var n=shot.Facts.Count;
+Hit(person,b,a.getMaxHealth()*.15f);
+await RunFor(.32f);
+var miss=tune.Recovery;
+var stopped=(bool)Read(shot,"Ended");
+var after=shot.Facts.Skip(n).Count(e=>e.Phase.Contains("Damage"));
+var again=ActiveAbilityService.CanUse(person,ResolveMove(person,song),new ActiveAbilityTarget(null,aim,attackKingdom:a.kingdom));
+Check(miss>0 && stopped && !again && after==0,"未断弦 "+miss+" "+stopped+" "+again+" "+after);
+return new{before,tune.Reserve,miss,stopped,again,after};

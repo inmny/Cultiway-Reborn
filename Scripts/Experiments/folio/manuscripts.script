@@ -1,0 +1,29 @@
+// 技能持有人保留母符。中途转走尚未出手的纸，读档前后核对原物和用途。
+var author=SkillStudent(3);var source=author.Base;
+var buyer=Human(ground,2,"收符人");
+var origin=center-Vector2.right*4;
+Rest(buyer.Base,center-Vector2.right*37);
+var wolf=PartnerAt(3,0);
+Rest(source,origin);Rest(wolf,center+Vector2.right*3);source.addAggro(wolf);
+string Signature(Entity part)=>(string)Static("Persistence.WorldSaveIdentity","Key",part);
+Entity[] Pages(ActorExtend hand)=>hand.GetItems().Where(x=>x.HasComponent<Talisman>()&&!x.HasComponent<Cultiway.Content.Crafting.Heirloom>()).ToArray();
+for(int i=0;i<10;i++)Static("Behaviours.BehCraftTalisman","Engrave",source,ResolveMove(author,"v4.fireball").Source);
+var papers=Pages(author).Select(Signature).ToArray();var master=Signature(ToolOf(author));
+var troop=Dispatch(author,"v4.paper_army",wolf.current_position);
+Check(troop!=null&&papers.Length==11,"未备齐十一张 "+papers.Length);
+Config.paused=false;await Game.WaitUntil(()=>Pages(author).Length<papers.Length,1150);Config.paused=true;
+var remaining=Pages(author);
+foreach(var sheet in remaining){author.ExtractSpecialItem(sheet);buyer.AddSpecialItem(sheet);}
+int atHand=Pages(buyer).Length;
+await RunFor(4.6f);
+int fired=troop.Facts.Count(m=>m.Phase.Contains("Released"));
+int stopped=troop.Facts.Count(m=>m.Phase.Contains("Interrupted"));
+int afterFlight=Pages(buyer).Length;
+long aid=source.id,bid=buyer.Base.id;
+bool unavailable=!ActiveAbilityService.ResolveControlState(author,ResolveMove(author,"v4.paper_army")).CanUse;
+var store=await Save();await Load(store);
+author=map.units.get(aid).GetExtend();buyer=map.units.get(bid).GetExtend();
+var kept=Pages(buyer).Select(Signature).ToArray();
+Check(fired>0&&kept.Length>0&&fired+kept.Length==papers.Length&&kept.All(t=>papers.Contains(t))&&unavailable&&
+  Signature(ToolOf(author))==master&&Pages(author).Length==0,"旧主或母符被错扣 "+fired+" "+kept.Length+" "+unavailable+" 出手可转 "+remaining.Length+" 收到 "+atHand+" 存前 "+afterFlight+" 母符 "+master+" → "+Signature(ToolOf(author))+" 原号 "+string.Join("/",papers)+" 保存 "+string.Join("/",kept));
+return new{master,papers,fired,atHand,afterFlight,stopped,kept,unavailable};

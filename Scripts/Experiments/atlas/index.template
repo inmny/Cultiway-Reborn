@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>诸天万法 · 观术录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d181b;color:#eeeede;font:15px/1.65 system-ui,sans-serif}main{max-width:1510px;margin:auto;padding:26px 3.5%}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1,h2{margin:0;font-family:serif;letter-spacing:.05em}h1{font-size:30px;font-weight:500}h2{font-size:23px}small,.sub,aside{color:#a5beb8}a{color:#9ddfc7}nav{margin:18px 0 16px;border-bottom:1px solid #31484b;padding-bottom:14px}button,input{font:inherit;color:inherit;background:#192b2f;border:1px solid #345053;border-radius:6px;padding:7px 13px}button{cursor:pointer}button:hover{background:#253e42}button.on{background:#25584e;color:#e5fff6;border-color:#53977e}input{width:100%;background:#102226;margin-bottom:12px}.grid{display:grid;grid-template-columns:minmax(0,1fr) 275px;gap:20px}section{min-width:0}video{width:100%;display:block;background:#091215;border-radius:6px;aspect-ratio:1.76;max-height:69vh;object-fit:contain}#tools{margin:12px 0;gap:8px}#tools button,#jump button{font-size:13px;padding:5px 10px}.push{margin-left:auto}.gold,#count{color:#edca89}article,aside{border:1px solid #2b4245;border-radius:9px;padding:16px;background:#122226}aside{height:max-content}#menu{max-height:65vh;overflow:auto;scrollbar-color:#41665e #122226}#menu button{width:100%;padding:8px 9px;text-align:left;display:flex;align-items:center;gap:11px;margin-bottom:4px;border-color:transparent;line-height:1.55}#menu b{font-size:12px;font-weight:normal;color:#95aca9;font-variant-numeric:tabular-nums}#menu span{color:#f3ecdc}#menu small{margin-left:auto;font-size:11px;white-space:nowrap}p{margin:6px 0 9px}#info{font-size:14px}#aff{margin:8px 0;color:#98d5bd}footer{font-size:13px;line-height:1.85;border-top:1px solid #31484b;margin-top:22px;padding:14px 0;color:#96ada9}.tag{font-size:12px;letter-spacing:.16em;color:#b4dacf}label{cursor:pointer}label input{width:auto;margin:0 5px;accent-color:#64b293}#tooltime{font-variant-numeric:tabular-nums}input:focus,button:focus-visible{outline:2px solid #f2c578} @media(max-width:890px){.grid{grid-template-columns:1fr}#menu{max-height:300px}main{padding:14px}nav{gap:6px}nav button{padding:5px 8px;font-size:13px}h1{font-size:25px}.push{margin-left:0}header small{font-size:12px}}
+</style>
+<main><header><div><div class="tag">修仙 · 第三阶段实机复核</div><h1>诸天万法 <span class="gold">观术录</span></h1></div><small>259 门基础术　/　含旧清单全部 195 门　/　494 组单词条试演</small></header>
+<nav id="tabs"></nav>
+<div class="grid"><section><video id="v" controls playsinline muted preload="auto"></video>
+<div class="row" id="tools"><button id="prev">上一段</button><button id="replay">重看本段</button><button id="next">下一段</button><label><input type="checkbox" id="loop">单段循环</label><button id="slow">半速</button><small id="tooltime"></small><a class="push" id="download" download>下载本卷</a></div>
+<article><div class="row"><h2 id="name"></h2><small id="code"></small></div><p id="note"></p><div id="jump" class="row"></div><div id="aff"></div><div id="info" class="sub"></div></article></section>
+<aside><div class="row" style="margin-bottom:10px">卷内目录 <span class="push" id="count"></span></div><input id="query" type="search" placeholder="跨卷找术名、编号或笔法" aria-label="搜索法术"><div id="menu"></div></aside></div>
+<footer>实机采用独立副本。人物、境界、所学、敌我位置与部分受术条件由脚本预置。画面以游戏输出为准，主世界对照使用相同相机与施法间距，各次地表细节和人物属性可能不同。演武仅呈现法术前后两层，人物、地块、召唤单位另由游戏绘制。<br>
+多世界与人口验证使用两座洞天、16 人同屏、1／4／8 线程逐笔重算、百万和亿级城册分段、携 14 术入册 720 天后的存读档回场。统计人口没有实例化成等量角色。<a href="audit.json" download>下载逐门记录和测试结果</a></footer></main>
+<script>
+const chapters=__CHAPTERS__,book=__BOOK__;
+const titles={angles:'三向对照',variety:'五境与词条',field:'六门世界术',atlas:'253 门 · 原倍率与双倍',history:'250 门 · 改前改后'};
+const guide={angles:'上排改前，下排改后。三列分别向右、右上和左下，按世界时间的 0.75 倍回放。事件数记录的是施法回执，辅助术没有伤害事件也可生效。',variety:'前两段按同一机位展示游鳞水箭的境界与词条。追星矢另用脚本移动目标。第三段在开门后把人物带到入口，第四段同场施放四种法术。世界时间 × 0.75。',field:'左为改前，右为改后。脚本准备真实污秽、灵植、负面状态、敌人蓄势和正在炼制的丹炉。按世界时间的 0.6 倍回放。',atlas:'两侧共用镜头，按前后画层的完整范围统一取景。右侧使用演武倍率，与实战中按投入生成的巨相有区别。每步推进 0.08 秒，长尾稀疏采样，画面消散后收尾。',history:'左为改前，右为改后，两边均为原倍率。渡门、凝锋剑气和追星矢没有首轮演武基线，渡门与追星矢另有三向实录。法术的主体、材质或起手有时只变化其中一项。'};
+const zh={scale_growth:'成长',scale_intake:'吸纳',scale_divide:'分化',scale_store:'蓄积',gather_force_deep:'深聚势',arc:'弧线',sky_fall:'天降',flank_flight:'侧袭',dive_flight:'俯冲',orbit_release_deep:'深绕身',return_sweep:'折返'};
+const $=id=>document.getElementById(id), video=$('v');
+let mode='',at=0,slow=false;
+function btn(parent,txt,fn){let b=document.createElement('button');b.textContent=txt;b.onclick=fn;$(parent).appendChild(b);return b}
+for(const k in titles)btn('tabs',titles[k],()=>change(k,0,true)).dataset.tab=k;
+function menu(){
+ let q=$('query').value.trim().toLowerCase();$('menu').replaceChildren();
+ let rows=q?Object.values(book).filter(d=>(d.title+' '+d.id+' '+d.note+' '+d.aff.map(x=>zh[x]).join(' ')).toLowerCase().includes(q)):chapters[mode];
+ $('count').textContent=rows.length+' 段';
+ rows.forEach((x,i)=>{
+  let d=book[x.id];let b=btn('menu','',()=>{if(q){let k=d.scene?'atlas':'field';change(k,d.shots[k],true)}else change(mode,i,true)});
+  b.dataset.n=i;let num=document.createElement('b');num.textContent=String(i+1).padStart(2,'0');b.appendChild(num);
+  let title=document.createElement('span');title.textContent=x.title;b.appendChild(title);
+  if(q&&d){let tag=document.createElement('small');tag.textContent=d.scene?'演武':'世界';b.appendChild(tag)}
+ });
+}
+function describe(){
+ const q=chapters[mode][at],d=book[q.id];$('name').textContent=q.title;$('code').textContent=d?d.id+(d.old?'　旧清单':''):'';
+ $('note').textContent=d?d.note:['同一门术沿五境施放，右下格为金丹加入深聚势。','前五格使用游鳞水箭，末格展示追星矢转向。','从入口到出口，门光取自真实通行回执。','四路齐发，检查前后穿插与收势。'][at];
+ $('info').textContent=guide[mode];$('aff').textContent=d&&d.aff.length?'已另行试演　'+d.aff.map(x=>zh[x]||x).join(' · '):'';
+ $('jump').replaceChildren();if(d)for(let k in d.shots)if(k!==mode)btn('jump',titles[k].split(' · ').pop()+' ↗',()=>change(k,d.shots[k],true));
+ for(let b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===mode);
+ if(!$('query').value){let m=$('menu');for(let b of m.children)b.classList.toggle('on',+b.dataset.n===at);let b=m.children[at];if(b&&(b.offsetTop-m.offsetTop<m.scrollTop||b.offsetTop-m.offsetTop>m.scrollTop+m.clientHeight-70))m.scrollTop=b.offsetTop-m.offsetTop-60}
+}
+function change(k,i,play){
+ let changeFile=k!==mode;mode=k;at=(i+chapters[k].length)%chapters[k].length;$('query').value='';
+ let q=chapters[k][at];
+ if(changeFile){video.src=k+'.mp4';$('download').href=k+'.mp4';video.load()}
+ menu();describe();video.currentTime=q.start+.001;video.playbackRate=slow?.5:1;
+ if(play)video.play().catch(()=>{});else video.pause()
+}
+$('query').oninput=()=>{menu();describe()};$('next').onclick=()=>change(mode,at+1,true);$('prev').onclick=()=>change(mode,at-1,true);$('replay').onclick=()=>change(mode,at,true);
+$('slow').onclick=()=>{slow=!slow;video.playbackRate=slow?.5:1;$('slow').classList.toggle('on',slow)};
+function follow(){if(!video.seeking&&video.readyState>=1){
+ const items=chapters[mode],q=items[at],t=video.currentTime;
+ if($('loop').checked&&t>=q.end-.015){video.currentTime=q.start+.001;if(video.ended)video.play()}
+ else if(t<q.start-.01||t>=q.end){let n=items.findIndex(x=>x.start<=t&&x.end>t);if(n>=0&&n!==at){at=n;describe()}}
+ $('tooltime').textContent=(at+1)+' / '+items.length;
+}requestAnimationFrame(follow)}
+change('angles',0,false);video.addEventListener('loadedmetadata',()=>{if(at!==0)video.currentTime=chapters[mode][at].start+.001});video.addEventListener('ended',()=>{if($('loop').checked)change(mode,at,true)});follow()
+</script></html>

@@ -1,0 +1,75 @@
+// 每次独立配一套主人、对手和可核对的库存。受术者与主人均固定位置。
+var evidence=new List<object>();var failed=new List<string>();
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var origin=center-Vector2.right*3.6f;var aim=center+Vector2.right*2.1f;
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var pin=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 point){
+ Ready(unit,point);Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,pin,500f,unit);
+}
+var entries=((IEnumerable)T("Combat.SkillV4.SpellV4Catalog").GetProperty("Recipes",F).GetValue(null)).Cast<object>()
+ .Select(x=>Read(x,"Item1")).ToDictionary(x=>(string)Read(x,"Id"));
+for(int i=0;i<2;i++)foreach(string key in (string[])Read(LineAt(i),"Related")){
+ var p=Adept(i,2);var a=p.Base;var wolf=PartnerAt(2,0);
+ Stay(a,origin);Stay(wolf,aim);a.addAggro(wolf);
+ ActorExtend pupil=null;
+ if(key=="v4.carry_doom"){
+  pupil=Human(ground,1,"受教者");Begin(p,pupil,2);Stay(pupil.Base,origin+Vector2.up*2);
+  var u=Qiyun.Read(pupil,out _);u.Burden=10;pupil.GetOrAddComponent<Qiyun>()=u;
+ }
+ var target=wolf.GetExtend();
+ if(key=="v4.eat_hill"){
+  var meal="v4.siphon";Learn(p,meal);
+  if(!target.HasCultisys<Xian>())target.NewCultisys(Cultisyses.Xian);
+  target.GetCultisys<Xian>().wakan=32;
+  Check(ActiveAbilityService.TryUse(p,ResolveMove(p,meal),new ActiveAbilityTarget(null,aim,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script),"吞灵未出");
+  await RunFor(3);
+  Check(Stock(p,i)>0,"灵气未入腹");
+  Ready(wolf,center+Vector2.right*40);
+  GroundAt(2).setTileTypes(TileLibrary.hills,null,true);
+ }
+ if(key=="v4.eat_flame")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(wolf,Cultiway.Content.StatusEffects.Burn,12,a);
+ if(key=="v4.move_thought"||key=="v4.heart_lure")Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(key=="v4.move_thought"?a:wolf,Cultiway.Content.StatusEffects.Weaken,12,a);
+ if(key=="v4.refine_meal"){p.GetComponent<PracticeReserve>().Stomach=11;p.GetComponent<PracticeReserve>().Flavour=2;p.GetCultisys<Xian>().wakan=30;}
+ if(i==3){
+  var q=Qiyun.Read(p,out _);q.Burden=12;q.Value=19;p.GetOrAddComponent<Qiyun>()=q;
+  var debt=Qiyun.Read(target,out _);debt.Burden=8;target.GetOrAddComponent<Qiyun>()=debt;
+ }
+ Entity relic=default;
+ if(key=="v4.eat_relic"){
+  if(!target.HasCultisys<Xian>())target.NewCultisys(Cultisyses.Xian);
+  var strength=new BaseStats();strength[nameof(WorldboxGame.BaseStats.DivineSense)]=260000;
+  target.GetOrAddComponent<PermanentStats>()=new PermanentStats{Stats=strength};target.MarkCultiwayStatsDirty();wolf.setStatsDirty();
+  Focus(target,260000);relic=Banner(target);Wear(target,relic);
+  var storage=relic.GetComponent<ArtifactStorageState>();
+  ArtifactStorageOperations.Configure(ref storage,ArtifactStorageOperations.Wakan,12);
+  ArtifactStorageOperations.Store(ref storage,ArtifactStorageOperations.Wakan,9);relic.GetComponent<ArtifactStorageState>()=storage;
+ }
+ bool self=Read(entries[key],"TargetMode").ToString()=="Self";
+ Learn(p,key);var handle=ResolveMove(p,key);
+ float before=Stock(p,i);int hp=a.getHealth();var luck=Qiyun.Read(p,out _);var foe=Qiyun.Read(target,out _);
+ var startingReserve=Balance(p);
+ bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(self?a:null,self?origin:key=="v4.demon_shadow"?center:aim,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+ var cast=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==key&&Read(x,"Caster")==a);
+ if(!ok||cast==null)failed.Add(key+" "+ok+" "+ActiveAbilityService.ResolveControlState(p,handle).BlockReason);
+ else{
+  await RunFor(key=="v4.demon_shadow"?8f:4.6f);
+  var marks=cast.Facts.Select(x=>x.Phase).ToArray();
+  var now=Qiyun.Read(p,out _);var other=Qiyun.Read(target,out _);
+  var row=new{key,i,before,after=Stock(p,i),lost=hp-a.getHealth(),debt=now.Burden-luck.Burden,otherDebt=other.Burden-foe.Burden,
+   otherLuck=other.Value-foe.Value,sequence=now.Sequence-luck.Sequence,guard=Balance(p).Pending-startingReserve.Pending,
+   shared=pupil==null?0:Qiyun.Read(pupil,out _).Burden,soil=GroundAt(2).main_type.id,
+   relicLeft=key=="v4.eat_relic"?ArtifactStorageOperations.GetAmount(relic.GetComponent<ArtifactStorageState>(),ArtifactStorageOperations.Wakan):0,
+   marks,ended=Read(cast,"Ended")};
+  if(!(bool)row.ended||!marks.Any(x=>x.Contains("Released")))failed.Add(key+" 收势");
+  evidence.Add(row);
+  System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+ }
+ if(pupil!=null)Ready(pupil.Base,center-Vector2.right*42);
+ Ready(a,center-Vector2.right*45);Ready(wolf,center+Vector2.right*45);
+}
+return new{dir,count=evidence.Count,failed};

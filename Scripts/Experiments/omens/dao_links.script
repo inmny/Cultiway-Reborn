@@ -1,0 +1,38 @@
+// 由普通身法和护面在真实移动、拦截和命中时触发第二术。对照脚点、状态与出现次数。
+var links=(IDictionary)T("Combat.SkillV4.HeavenScrolls").GetField("Links",F).GetValue(null);
+var samples=new List<object>();
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+Config.setWorldSpeed("x2",false);
+foreach(string title in links.Keys){
+ var draft=links[title];var key=(string)Call(draft,"Identity");
+ var student=Adept(1,2);var self=student.Base;
+ var peer=Adept(4,2);var enemy=peer.Base;
+ enemy.setKingdom(map.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+ enemy.addTrait("super_health");enemy.setStatsDirty();enemy.updateStats();enemy.setHealth(enemy.getMaxHealth());
+ var start=center-Vector2.right*3;var landing=center+Vector2.right*2;
+ Ready(self,start);Ready(enemy,landing+Vector2.right*.6f);
+ self.addAggro(enemy);enemy.addAggro(self);
+ bool step=(string)Read(draft,"Basis")=="v4.wind_step";
+ bool guard=title=="ice_mirror";
+ var follow=(string)Read(((Array)Read(draft,"Stages")).GetValue(0),"Spell");
+ Learn(student,(string)Read(draft,"Basis"));Learn(student,follow);
+ Check((string)Static("Combat.SkillV4.HeavenScrolls","Pass",student,draft,key)==key,"合参失败 "+title);
+ var move=ResolveMove(student,key);
+ var aim=step?landing:guard?center:enemy.current_position;
+ bool ok=ActiveAbilityService.TryUse(student,move,new ActiveAbilityTarget(step||guard?null:enemy,aim),ActiveAbilityUseOrigin.Script);
+ Check(ok,"合参未受理 "+title);
+ var active=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Single(x=>x.Definition==key);
+  if(guard){
+   Learn(peer,"v4.spirit_blade");var attack=ResolveMove(peer,"v4.spirit_blade");
+   Check(ActiveAbilityService.TryUse(peer,attack,new ActiveAbilityTarget(null,start),ActiveAbilityUseOrigin.Script),"对方未发剑");
+  }
+  await RunFor(5.5f);
+ var marks=active.Facts.Select(x=>x.Phase).ToArray();
+ int chained=marks.Count(x=>x.Contains("接续受理")&&x.Contains(follow));
+ var ended=(bool)Read(active,"Ended");
+ samples.Add(new{title,ok,step,moved=(self.current_position-start).magnitude,follow,chained,ended,
+  statuses=marks.Count(x=>x.Contains("StatusApplied")),released=marks.Count(x=>x.Contains("Released")),
+  error=chained>0?null:string.Join("/",marks.Distinct().Take(16))});
+ Ready(self,center-Vector2.right*46);Ready(enemy,center+Vector2.right*46);
+}
+return samples;

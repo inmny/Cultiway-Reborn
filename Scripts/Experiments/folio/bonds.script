@@ -1,0 +1,45 @@
+// 两人一单。预先给客人与工匠初始流通金，在一张工契中验货、预支、初验、存档、交清。
+var lead=SkillStudent(8,3);var patron=Client(lead,center+Vector2.right*2);
+long smith=lead.Base.id,buyer=patron.Base.id;
+Rest(lead.Base,center);Rest(patron.Base,center+Vector2.right*2);
+var ore=MetalLot(patron);string original=ore.GetComponent<MaterialLot>().Batch;
+int money=lead.Base.money,received=patron.Base.money,total=money+received;
+await RunFor(.27f);
+var receipts=new List<object>();
+async Task Push(string action){
+ var cast=Dispatch(lead,"v4."+action,lead.Base.current_position);
+ Check(cast!=null,action+" 未受理");
+ await RunFor(1.7f);
+ var house=NotesOf(lead).House;
+ var effect=cast.Facts.FirstOrDefault(t=>t.Phase.Contains("V4 Arrived")||t.Phase.Contains("V4 StatusApplied")||t.Phase.Contains("V4 Resource"));
+ Check(house!=null&&lead.Base.money+patron.Base.money==total&&effect.Phase!=null,action+" 未入账");
+ receipts.Add(new{action,house.Front,house.Quote,house.Paid,house.Status,house.Locked,house.Certified,difference=lead.Base.money-money});
+}
+await Push("sign_note");
+var h=NotesOf(lead).House;
+Check(h.Client==buyer&&h.Original==original&&h.Ticket!=null,"不是原契");
+await Push("test_seal");await Push("lock_goods");await Push("seal_bond");
+bool locked=!(bool)Static("Crafting.MaterialWorkshop","Available",ore);
+Check(locked,"锁货后还可任意取走");
+Process(patron.Base,ore,"Ingot",false);
+await Push("borrow_gold");
+Check(h.Front==1&&lead.Base.money-money==1&&Dispatch(lead,"v4.borrow_gold",center)==null,"重复借支");
+DaysOfWork(lead);
+Check(Perform(lead),"未初验");
+var ticket=h.Ticket;string intermediate=h.Batch;
+var folder=await Save();await Load(folder);
+lead=map.units.get(smith).GetExtend();patron=map.units.get(buyer).GetExtend();
+h=NotesOf(lead).House;
+var piece=patron.GetItems().First(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==intermediate);
+Check(h.Ticket==ticket&&h.Original==original&&h.Step==1&&h.Front==1&&h.Certified&&h.Locked&&
+ !(bool)Static("Crafting.MaterialWorkshop","Available",piece),"工契或货印失效 "+Newtonsoft.Json.JsonConvert.SerializeObject(h)+" 持印 "+piece.HasComponent<Cultiway.Content.Crafting.CargoSeal>()+" 凭证 "+patron.GetComponent<CultivationPracticeState>().Claim?.Ticket);
+await RunFor(.31f);DaysOfWork(lead);
+var visible=(bool)Static("Crafting.TradePractice","Counter",lead,null,null,null);
+var accepted=Perform(lead,false);
+if(!Perform(lead))throw new Exception("终验失败 "+Newtonsoft.Json.JsonConvert.SerializeObject(new{visible,accepted,h,h.Step,skill=Topic(lead),time=NotesOf(lead).Days,due=NotesOf(lead).Next,lead.Base.money,distance=Vector2.Distance(lead.Base.current_position,patron.Base.current_position),purse=patron.Base.money,lead.GetCultisys<Xian>().wakan,fight=patron.Base.isFighting(),mark=piece.GetComponent<Cultiway.Content.Crafting.CargoSeal>()}));
+var product=patron.GetItems().First(x=>x.TryGetComponent(out MaterialLot lot)&&lot.Batch==h.Batch);
+var result=product.GetComponent<MaterialLot>();
+Check(result.Parent==intermediate&&result.Form=="Tempered"&&(bool)Static("Crafting.MaterialWorkshop","Available",product)&&
+  h.Paid==h.Quote&&h.Paid==lead.Base.money-money&&h.Front==0&&lead.Base.money+patron.Base.money==total&&
+  h.Ticket==null&&h.Delivered==1&&!Perform(lead,false),"工价、解锁或重复成交错误");
+return new {receipts,smith,buyer,original,intermediate,result.Batch,result.Units,h.Paid,h.Quote,h.Loss,h.Delivered,locked,total,after=lead.Base.money+patron.Base.money};

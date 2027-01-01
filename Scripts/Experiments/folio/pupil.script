@@ -1,0 +1,48 @@
+// 施法者从原版魔网读到两个互补模型，每一笔心得均来自这次实际施法。不预置练习次数和命中。
+var owner=Adept(7,9);
+var author=owner.Base;var target=PartnerAt(3,0);
+var place=center-Vector2.right*3.5f;var at=center+Vector2.right*2.3f;
+Rest(author,place);Rest(target,at);author.addAggro(target);
+string key=BookAt(7,0),follow=(string)Read(LineAt(7),"Finish");
+Entity Study(string id){
+ object[] args={owner,id,default(MagicStudyState)};
+ Check((bool)Call(MagicWebManager.Instance,"Textbook",args),"魔网缺页 "+id);
+ var state=(MagicStudyState)args[2];
+ Check(MagicWebStudyService.Complete(owner,ref state),"未读 "+id);
+ return state.Candidate;
+}
+var prototype=Study(key);Study(follow);
+var original=MoveOf(owner,prototype);
+await Frames(3);
+int tries=0;var evidence=new List<object>();
+Config.setWorldSpeed("x5",false);
+while(!MagicSpellProgressionService.ShouldImprove(owner)&&tries++<36){
+  var known=owner.E.GetRelation<MagicSpellKnowledgeRelation,Entity>(prototype);
+  Rest(target,at);Rest(author,place);author.addAggro(target);
+  if(author.getMana()<3)author.setMana(author.getMaxMana());
+  var moment=map.getCurWorldTime();int initial=target.getHealth();
+  Check(ActiveAbilityService.TryUse(owner,original,new ActiveAbilityTarget(null,at,attackKingdom:author.kingdom),ActiveAbilityUseOrigin.Script),"原型出手失败 "+tries+" "+ActiveAbilityService.ResolveControlState(owner,original).BlockReason);
+  await RunFor(2.24f);
+  var note=owner.E.GetRelation<MagicSpellKnowledgeRelation,Entity>(prototype);
+  evidence.Add(new{tries,hurt=initial-target.getHealth(),note.TotalCastCount,note.Effective,note.ImprovementProgress});
+}
+FileOf("lessons",evidence);
+int knownCount=MagicWebManager.Instance.Count;
+Check(MagicSpellProgressionService.TryImproveAndPublish(owner),"积累未能出稿 "+tries+" "+Newtonsoft.Json.JsonConvert.SerializeObject(evidence.LastOrDefault()));
+var trial=MagicSpellProgressionService.CurrentTrial(owner);
+Check(!trial.IsNull&&MagicWebManager.Instance.Count==knownCount,"试稿直接进了魔网");
+var next=MoveOf(owner,trial);
+var name=Heading(next.EntryId);var rank=MagicSpellProfile.Resolve(trial).Ring;
+int grade=Array.IndexOf((string[])Read(LineAt(7),"Keys"),next.EntryId);
+Check(grade>=1&&rank<=Cultisyses.GetMaxSpellRing(9),"没有研究到本卷 "+name+" "+rank);
+Rest(target,at);Rest(author,place);author.setMana(author.getMaxMana());author.addAggro(target);
+var oldHp=target.getHealth();
+Check(ActiveAbilityService.TryUse(owner,next,new ActiveAbilityTarget(null,at,attackKingdom:author.kingdom),ActiveAbilityUseOrigin.Script),"初稿试用");
+await RunFor(9f);
+var review=owner.E.GetRelation<MagicSpellKnowledgeRelation,Entity>(trial);
+Check(review.Effective>0&&MagicSpellProgressionService.TryImproveAndPublish(owner),"发表受阻 "+review.TotalCastCount+" "+review.Effective+" "+(oldHp-target.getHealth()));
+Check(MagicWebManager.Instance.Count==knownCount+1,"魔网未增加成品");
+long fid=author.id;var save=await Save();await Load(save);
+var read=map.units.get(fid).GetExtend();var current=Learned(read);
+Check(current.Contains(next.EntryId)&&MagicWebManager.Instance.Count==knownCount+1,"发表丢失");
+return new{dir,fid,tries,name,grade,rank,review.Effective,review.TotalCastCount,knownCount,after=MagicWebManager.Instance.Count,learned=current};

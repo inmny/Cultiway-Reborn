@@ -1,0 +1,26 @@
+Config.setWorldSpeed("x3",false);
+var logbook=new List<object>();
+foreach(var (n,name,gap,swap) in new[]{(3,"AxeCast",3.43f,false),(2,"ShieldCast",3.19f,false),(2,"ShieldButt",.83f,false),(2,"ShieldLean",.81f,false),(3,"AxeCast",4.51f,true)}){
+ var who=Adept(n,8);var a=who.Base;
+ var from=center-Vector2.right*2.42f;
+ var b=Dummy(from+Vector2.right*gap);
+ Ready(a,from);a.makeWait(8f);a.data.stamina=100;a.finishScale();Rest(b,from+Vector2.right*gap);
+ a.addAggro(b);b.addAggro(a);
+ await RunFor(.29f);Ready(a,from);a.addAggro(b);
+ var move=ResolveMove(who,GuardId+name);
+ var aim=new ActiveAbilityTarget(b,b.current_position,attackKingdom:a.kingdom);
+ var check=ActiveAbilityService.ResolveControlState(who,move).BlockReason.ToString()+"/"+a.canAttackTarget(b); var ok=ActiveAbilityService.CanUse(who,move,aim);int hp=b.getHealth();
+ long oldId=a.getWeapon().data.id;
+ float amount=who.GetCultisys<Knight>().vigor;
+ var fired=Attack(who,move,b);
+ await RunFor(.41f);
+ bool borrowed=ActionSimulation.HasWeaponControl(a);
+ bool again=Attack(who,move,b);
+ if(swap)Issue(a,arms[n]);
+ long now=a.getWeapon().data.id;
+ await RunFor(2.64f);
+ bool ended=!ActionSimulation.HasWeaponControl(a)&&!Locked(a.id);
+ logbook.Add(new{name,check,swap,ok,fired,oldId,hp,loss=hp-b.getHealth(),paid=amount-who.GetCultisys<Knight>().vigor,borrowed,again,now,end=a.getWeapon()?.data?.id,ended});
+ Ready(a,center-Vector2.right*41);Ready(b,center+Vector2.right*41);
+}
+return logbook;

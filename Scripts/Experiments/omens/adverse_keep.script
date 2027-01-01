@@ -1,0 +1,31 @@
+// 先入账再保存，读回核对余额。撤去各自依托，验证失败不扣灵力、不借别人代付。
+var owners=Enumerable.Range(0,4).Select(n=>Adept(n,3)).ToArray();
+var ids=owners.Select(x=>x.Base.id).ToArray();
+var names=owners.Select((x,n)=>Initiate(x,n,3)).ToArray();
+var schoolRules="Combat.SkillV4.ImmortalArts";
+float Eat(ActorExtend owner,byte kind,float amount)=>(float)Static(schoolRules,"Ingest",owner.Base,kind,amount);
+Eat(owners[1],1,7);
+owners[2].GetComponent<PracticeReserve>().Burden=29;
+var luck=Qiyun.Read(owners[3],out _);luck.Value=16;luck.Burden=11;owners[3].GetOrAddComponent<Qiyun>()=luck;
+var before=owners.Select((x,n)=>Stock(x,n)).ToArray();
+var save=await Save();await Load(save);
+var result=new List<object>();
+for(int i=0;i<4;i++){
+ var p=map.units.get(ids[i]).GetExtend();var a=p.Base;
+ var current=Stock(p,i);Check(Math.Abs(current-before[i])<.01,"库存丢失 "+i+" "+current);
+ Ready(a,center-Vector2.right*3);Focus(p);var move=ResolveMove(p,names[i]);var aim=new ActiveAbilityTarget(null,center+Vector2.right*2,attackKingdom:a.kingdom);
+ bool ready=ActiveAbilityService.CanUse(p,move,aim);
+ if(i==0)p.GetComponent<PracticeReserve>().Guard=1;
+ if(i==1) {ReadBook(p,Volume(CultivateMethods.KillAbsorb,0));Progress(p,1);}
+ if(i==2)p.GetComponent<PracticeReserve>().Burden=99;
+ if(i==3)p.GetComponent<Qiyun>().Value=1;
+ float prior=p.GetCultisys<Xian>().wakan;
+ bool accepted=ActiveAbilityService.TryUse(p,move,aim,ActiveAbilityUseOrigin.Script);
+ result.Add(new{i,current,ready,accepted,cost=prior-p.GetCultisys<Xian>().wakan});
+}
+var hungry=map.units.get(ids[1]).GetExtend();
+var hp=hungry.Base.getHealth();var saved=Balance(hungry);
+var received=Eat(hungry,8,6);var hurt=hp-hungry.Base.getHealth();
+var overloaded=Adept(1,3);Eat(overloaded,1,22);int full=overloaded.Base.getHealth();Eat(overloaded,1,4);
+return new{before,result,saved.Stomach,saved.Flavour,received,hurt,after=Balance(hungry).Stomach,
+ overflow=full-overloaded.Base.getHealth(),empty=Balance(overloaded).Stomach};

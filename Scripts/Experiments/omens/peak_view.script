@@ -1,0 +1,76 @@
+// 固定镜头与敌距，每个方向先抱山印后五岳镇天。离手、接触、拦截与落区均由实机记录。
+int tier=4,beginAt=0,stopAt=6;bool record=true;
+var axes=new[]{Vector2.right,new Vector2(.8f,.6f),new Vector2(-.8f,-.6f)};
+var evidence=new List<object>();int rate=Time.captureFramerate;
+var origin=center-Vector2.right*3.6f;var end=center+Vector2.right*2.5f;
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 at){
+ Ready(unit,at); Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,lockStatus,500f,unit);
+ unit.setHealth(unit.getMaxHealth());
+}
+try{
+ lens=8.9f;lookAt=center+Vector2.up*1.1f;await Fix();
+ // 远景补齐演武场边缘，保持中央施放区和原定树位。
+ if(lens>8){
+  for(int x=-19;x<=19;x++)for(int y=-11;y<=13;y++){
+   if(Math.Abs(x)<=8&&y>=-5&&y<=6)continue;
+   var spot=GroundAt(x,y);
+   if(spot.hasBuilding())spot.building.removeBuildingFinal();
+   int shore=x>6 ? (x-7)/3 : -2-Math.Abs(x+2)%3;
+   if(y<shore)spot.setTileTypes(TileLibrary.shallow_waters,null,true);
+   else spot.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+  }
+  foreach(var k in new[]{GroundAt(-15,-2),GroundAt(-14,1),GroundAt(-11,3),GroundAt(-12,6),
+    GroundAt(-8,7),GroundAt(-6,6),GroundAt(10,5),GroundAt(13,3),GroundAt(15,4),GroundAt(12,6),GroundAt(4,8)})
+    if(!k.hasBuilding())map.buildings.addBuilding("tree_green_1",k,pCheckForBuild:false);
+  map.buildings.checkContainer();await Frames(3);
+ }
+ Time.captureFramerate=20;
+ for(int shot=beginAt;shot<stopAt;shot++){
+   int n=4;
+   bool group=shot%2==1;
+   var axis=axes[shot/2];
+   origin=center-axis*3.7f;end=center+axis*3.1f;
+   for(int x=-4;x<=4;x++)for(int y=-3;y<=2;y++){
+    var tile=GroundAt(x,y);tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+   }
+   var wolf=PartnerAt(2,0);var p=Adept(n,tier);var a=p.Base;
+   if(wolf.GetExtend().HasCultisys<Xian>())wolf.GetExtend().E.RemoveComponent<Xian>();
+   Stay(a,origin);Stay(wolf,end);a.addAggro(wolf);
+   string skill=Initiate(p,n,group?4:0);
+   var handle=ResolveMove(p,skill);
+   int weight=ActiveAbilityService.ResolveAiWeight(p,handle,wolf);
+   await Frames(3);
+   int start=frameNo;float energy=p.GetCultisys<Xian>().wakan;int hp=wolf.getHealth();
+   var tape=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(skill,20,10,dir,new{tier,shot,n});
+   bool ok=ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(null,end,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script);
+   float cost=energy-p.GetCultisys<Xian>().wakan;
+   Check(ok,"出手失败 "+n+" "+skill+" "+ActiveAbilityService.ResolveControlState(p,handle).BlockReason);
+   var cast=Flying().Cast<object>().Single(x=>Read(x,"Caster")==a);
+   int parts=((System.Collections.IEnumerable)Read(Read(cast,"runner"),"Parts")).Cast<object>().Count();
+   double began=map.getCurWorldTime();Config.paused=false;int k=0;
+   while((map.getCurWorldTime()-began<(group?5.6:3.0)||!(bool)Read(cast,"Ended"))&&k++<300){
+    await Game.NextFrame();
+    if(record&&map.getCurWorldTime()-began>=(frameNo-start)*.05)Collect();
+   }
+   Config.paused=true;
+   Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+   await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+   var eventsList=Newtonsoft.Json.Linq.JArray.Parse(Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(tape+"/record.json"))["events"].ToString());
+   var marks=eventsList.Where(x=>(string)x["Ability"]==skill).Select(x=>(string)x["Marker"]).ToArray();
+   var row=new{n,shot,tier,dx=axis.x,dy=axis.y,skill,parts,weight,cost,damage=hp-wolf.getHealth(),start,frameNo,
+    elapsed=map.getCurWorldTime()-began,ended=Read(cast,"Ended"),tape,released=marks.Count(x=>x.Contains("Released")),
+    hits=marks.Count(x=>x.Contains("Damage")),follow=marks.Where(x=>x.Contains("接续")).Distinct().ToArray()};
+   evidence.Add(row);
+   System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(evidence));
+   Check((bool)row.ended&&row.released>0,"没有离手或收势 "+shot);
+   Ready(a,center-Vector2.right*50);Ready(wolf,center+Vector2.right*50);
+ }
+ return new{dir,evidence};
+}finally{Config.paused=true;Time.captureFramerate=rate;ReleaseView();Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}

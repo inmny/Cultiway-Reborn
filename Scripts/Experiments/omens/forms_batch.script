@@ -1,0 +1,33 @@
+// 同屏并发施放长身与护面。让正式工作池生成后逐笔与单线程重算对比，包括部件落脚线。
+var spellBatch=T("Visuals.PixelFx.PixelWorldCast").GetField("Main",F).GetValue(null);
+var ink=Read(spellBatch,"Ink");
+var verify=ink.GetType().GetProperty("Verify",F);
+int startCheck=(int)Read(ink,"Compared"),peak=0,maxMarks=0;
+var casts=new List<object>();
+bool horizon=false;
+string[] choices=horizon?new[]{"v4.sun_crow","v4.moon_eclipse","v4.fold_space","v4.venom_moth"}:
+ new[]{"v4.fire_serpent","v4.water_veil","v4.spirit_screen","v4.fire_serpent"};
+try{
+ lens=8;lookAt=center;await Fix();
+ var wolf=PartnerAt(3,0);
+ for(int i=0;i<16;i++){
+  var p=Adept(4,2);Ready(p.Base,center+new Vector2(-3,(i-7.5f)*.39f));
+  p.Base.addAggro(wolf);
+  var id=choices[i%choices.Length];Learn(p,id);
+  var aim=new ActiveAbilityTarget(null,horizon||id=="v4.fire_serpent"?center+Vector2.right*3:center,attackKingdom:p.Base.kingdom);
+  Check(ActiveAbilityService.TryUse(p,ResolveMove(p,id),aim,ActiveAbilityUseOrigin.Script),"并发出手失败");
+  casts.Add(Flying().Cast<object>().Single(x=>Read(x,"Caster")==p.Base));
+ }
+ verify.SetValue(ink,true);Config.paused=false;
+ for(int i=0;i<1600&&casts.Any(x=>!(bool)Read(x,"Ended"));i++){
+  await Game.NextFrame();
+  peak=Math.Max(peak,(int)Read(ink,"LastSamples"));
+  maxMarks=Math.Max(maxMarks,(int)Read(ink,"LastMarks"));
+  Check(!(bool)Read(ink,"Mismatch"),"工作池笔画差异");
+ }
+ var checkedCount=(int)Read(ink,"Compared")-startCheck;
+ int active=casts.Count(x=>!(bool)Read(x,"Ended"));
+ var result=new{casters=casts.Count,checkedCount,peak,maxMarks,active};
+ Check(active==0&&peak>8&&checkedCount>peak,"未形成并行批次或未退出 "+Newtonsoft.Json.JsonConvert.SerializeObject(result));
+ return result;
+}finally{Config.paused=true;verify.SetValue(ink,false);ReleaseView();}

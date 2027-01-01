@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>诸天万法 · 天地十四卷</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1919;color:#f0ecdb;font:15px/1.65 system-ui,sans-serif}main{max-width:1510px;margin:auto;padding:26px 3.5%}h1,h2{font-family:serif;margin:0;letter-spacing:.05em;font-weight:500}h1{font-size:32px}h2{font-size:23px}b{font-weight:500}header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{justify-content:space-between}.muted,small,footer{color:#9eb9ad}.gold,em{color:#e8c987;font-style:normal}nav{margin:20px 0;padding:0 0 14px;border-bottom:1px solid #30433d}button,input,select{font:inherit;cursor:pointer;color:inherit;background:#182a29;border:1px solid #354e47;padding:7px 12px;border-radius:6px}button:hover{background:#23433d}button.on{background:#235345;border-color:#548d7e;color:#f1ffeb}a{color:#97dbc3;text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,button:focus-visible{outline:2px solid #fac985}.wrap{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:18px}video{width:100%;background:#091111;border-radius:5px;display:block;aspect-ratio:1.77;object-fit:contain;max-height:70vh}section{min-width:0}aside,article{background:#122322;border:1px solid #2b403b;padding:14px;border-radius:8px}aside{height:max-content}#list{max-height:72vh;overflow:auto;scrollbar-color:#467668 #132526}#list button{display:flex;align-items:center;width:100%;text-align:left;gap:11px;border-color:transparent;margin:3px 0}#list small{min-width:34px}#list b{line-height:1.4}#list span{margin-left:auto;color:#9dc2af;font-size:11px}#ctl{margin:10px 0 14px;gap:7px}#ctl button,#ctl select,#tabs button{font-size:14px;padding:5px 10px}label input{accent-color:#6cbb96;margin-right:6px}#dl,#num{margin-left:auto}p{margin:7px 0}#summary{font-size:16px}#series{gap:6px}#series button{font-size:13px;display:grid;gap:2px;flex:1;white-space:nowrap}#series small{font-size:12px}#more{font-size:14px;margin-top:9px;color:#9db9af}#desc{color:#abc4b7;font-size:13px}footer{border-top:1px solid #30433d;margin-top:24px;padding-top:12px;font-size:13px}summary{cursor:pointer;color:#c4d8c7}#index{margin:10px 0}.over{letter-spacing:.18em;color:#a9d4c4;font-size:12px}#now{min-width:60px}#short{margin-top:6px}select{max-width:160px}
+@media(max-width:920px){.wrap{grid-template-columns:1fr}#list{max-height:270px}main{padding:14px}nav{gap:5px;margin:14px 0}h1{font-size:26px}nav button{font-size:14px;padding:6px 9px}#ctl{font-size:13px}#series button{padding:6px}#dl{margin-left:0}}
+</style>
+<main><header><div><div class="over">诸天万法　／　第二阶段实录</div><h1>天地十四卷</h1></div><small>炼气至化神　·　七十式　·　七种合参</small></header>
+<nav id="tabs"></nav><div class="wrap"><section><video id="movie" controls muted playsinline preload="auto"></video>
+<div id="ctl" class="row"><button id="back">上一段</button><button id="replay">重放</button><button id="next">下一段</button><label><input type="checkbox" id="repeat">循环</label><select id="speed" aria-label="播放速度"><option value=".5">半速</option><option value="1" selected>原速</option><option value="1.5">1.5 倍</option><option value="2">2 倍</option></select><small id="now"></small><a id="dl" download>下载本卷</a></div>
+<article><div class="row"><h2 class="gold" id="head"></h2><small id="tag"></small></div><p id="summary"></p><div id="series" class="row"></div><div id="more"></div><p id="desc"></p></article></section>
+<aside><div class="row">卷内目录 <small id="num"></small></div><div id="index"></div><div id="list"></div></aside></div>
+<footer>
+<details open><summary>取景与预置</summary><p>对照组用独立游戏世界预置境界、灵力、所学及固定目标，锁定相机和距离。施法、耗灵、碰撞和接续均由游戏结算。不同场次的树木、残留地表和角色外观可能不同。起阵是首批法体数，离手计入重复、分化和后招，实伤统计伤害事件。自主斗法另用跟随镜头。画面无声。</p></details>
+<details><summary>实机验证与数据</summary><p>原目录 234 门和旧档中的一门自创术均已恢复。新目录 259 门基础术，七十式中包含十四门原术。七种合参经移步、拦截、施毒或实伤触发。十四名预置入门术的化神修士分别通过正式领悟入口走完整卷。百万、亿级人口按城册拆分，未生成等量小人。另验 720 天入册回场、两座洞天隔离及 1、4、8 线程阵位计算。</p></details>
+<a href="evidence.json" download>逐式证据与旧术清单</a>　<a href="fight.json" download>自主斗法记录</a></footer></main>
+<script>
+const {films,books,variants,ranks,battle}=__DATA__;
+const $=id=>document.getElementById(id),video=$('movie');
+const labels={realms:'五境同镜',variations:'金丹六变',duel:'自主斗法',singles:'逐式细看'};
+const variation=['先看原术的离手轨迹与实际触点。','先绕身聚符，再从侧面切入。','从天顶降下，随飞行逐渐增长。','高弧入场，途中分成四份，实际命中另计。','五符铺开。未耗尽的成员能回阵再出。','九道雷篆前后衔尾，首处实伤接连引出两道雷脉。'];
+let mode='',index=0;
+function button(where,name,fn){let b=document.createElement('button');b.textContent=name;b.onclick=fn;$(where).appendChild(b);return b}
+function append(b,tag,t){let a=document.createElement(tag);a.textContent=t;b.appendChild(a)}
+function change(k,i,play=true){
+ const swap=mode!==k;mode=k;index=(i+films[k].length)%films[k].length;
+ if(swap){video.src=k+'.mp4';$('dl').href=k+'.mp4';video.load();build()}
+ video.playbackRate=+$('speed').value;
+ if(video.readyState>=1)video.currentTime=films[k][index].start+.001;
+ update();if(play)video.play().catch(()=>{});else video.pause()
+}
+function build(){
+ $('index').replaceChildren();$('list').replaceChildren();let entries=films[mode];$('num').textContent=entries.length+' 段';
+ if(mode==='singles'){let sel=document.createElement('select');sel.id='ranks';for(let [i,n]of [...ranks,...films.variations.map(x=>x.title+'六变')].entries())sel.add(new Option(n,i));sel.onchange=()=>change(mode,sel.value<5?sel.value*14:70+(sel.value-5)*6);$('index').appendChild(sel)}
+
+ entries.forEach((x,i)=>{let b=button('list','',()=>change(mode,i));append(b,'small',mode==='realms'?books[i].name:mode==='singles'?ranks[x.tier]||'词条':String(i+1).padStart(2,'0'));append(b,'b',x.title);if(mode==='variations')append(b,'span','金丹六变')});
+
+}
+function update(){
+ const x=films[mode][index],book=books[x.index];$('series').replaceChildren();$('more').textContent='';$('desc').textContent='';$('tag').textContent='';
+ $('head').textContent=x.title;$('now').textContent=(index+1)+' / '+films[mode].length;
+ for(let b of $('tabs').children)b.classList.toggle('on',b.dataset.key===mode);
+ if(mode==='duel'){
+ $('summary').textContent='雷修与木修从满血开战。两人均为金丹，开局预授整卷，配足灵力。脚本只在开局指定对手，之后由人物自己决定追击、闪避与施法。';
+ $('tag').textContent=battle.seconds+' 秒 · 连续实录';$('more').textContent='顶部生命值取自实机每一帧。招名在实际离手时显示，包含分化和接续。';
+ }else if(mode==='variations'||x.tier>=5){
+ $('summary').textContent=mode==='variations'?x.title+'换六套编排，比较绕身、侧袭、天降、成长、分化、归阵和实伤接续。':(x.shot===5?'九份法体衔尾出阵，首处实伤接连引出两次'+book.effect+'。':variation[x.shot]);
+ variants.forEach((n,i)=>button('series',i===5?'衔尾接'+book.effect:n,()=>change('singles',70+6*(mode==='variations'?index:x.tier-5)+i)).classList.toggle('on',x.tier>=5&&i===x.shot));
+ $('more').textContent='每组可单独查看完整画面。贯穿归阵只让仍有余势的法体回阵，是否再次出手取决于接触结果。';
+ }else{
+ $('summary').textContent=book.text;$('tag').textContent=book.name+'　／　后招 · '+book.effect;
+ book.steps.forEach((step,j)=>{let b=button('series','',()=>change('singles',j*14+x.index));append(b,'small',ranks[j]);append(b,'b',step.title);b.classList.toggle('on',x.tier===j)});
+ $('more').textContent='同卷旁支　'+book.source.join('　');
+ $('desc').textContent=mode==='realms'?'各格从开始施放同步，先收势的格子停在末帧。点击境界可看单招全程。':'上方各境界可直接切换同一道统的不同招式。'
+ }
+ if(mode==='singles'){$('tag').textContent=(ranks[x.tier]||'金丹')+'　／　起手耗灵 '+x.cost+'　／　实伤 '+x.hits+' 次';$('ranks').value=x.tier}
+ let l=$('list');for(let [i,b]of Array.from(l.children).entries())b.classList.toggle('on',index===i);
+ let line=l.children[index];if(line){let y=line.getBoundingClientRect().top-l.getBoundingClientRect().top;if(y<0||y>l.clientHeight-46)l.scrollTop+=y-55}
+}
+for(let k in labels)button('tabs',labels[k],()=>change(k,0)).dataset.key=k;
+$('speed').onchange=()=>video.playbackRate=+$('speed').value;
+$('back').onclick=()=>change(mode,index-1);$('next').onclick=()=>change(mode,index+1);$('replay').onclick=()=>change(mode,index);
+video.onloadedmetadata=()=>{video.currentTime=films[mode][index].start+.001;video.playbackRate=+$('speed').value};
+video.onended=()=>{if($('repeat').checked)change(mode,index)};
+function track(){
+ if(!video.seeking&&video.readyState>=2){let t=video.currentTime,items=films[mode],x=items[index];
+ if($('repeat').checked&&t>=x.end-.018){video.currentTime=x.start+.001}
+ else if(t<x.start-.015||t>=x.end){let n=items.findIndex(v=>v.start<=t&&t<v.end);if(n>=0&&n!==index){index=n;update()}}}
+ requestAnimationFrame(track)
+}
+change('realms',0,false);track();
+</script></html>

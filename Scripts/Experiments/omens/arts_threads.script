@@ -27,7 +27,7 @@ var poses=new object[37];
 for(int i=0;i<poses.Length;i++){
  var values=poseCtor.GetParameters().Select(x=>x.DefaultValue).ToArray();
  var sample=new object[]{Vector2.zero,new Vector2(1.45f,.11f),Vector2.up, .17f*i,(i+.5f)/poses.Length,1.17f,173};
- Array.Copy(sample,values,sample.Length);values[values.Length-1]=i%2==1;poses[i]=poseCtor.Invoke(values);
+ Array.Copy(sample,values,sample.Length);values[Array.FindIndex(poseCtor.GetParameters(),x=>x.Name=="night")]=i%2==1;poses[i]=poseCtor.Invoke(values);
 }
 object[] Draw(int index){
  var pair=curves[index/poses.Length];

@@ -1,0 +1,171 @@
+// 兵器实拍。守招按演武场设置来击，格挡、反震和接招只读真实战斗回报。
+const int i=__N__;const string school="__NAME__";
+var testing=new(string slot,int tier,string key,string basis,string title,float x,float y,string kind,string design,string follow)[]{
+ __TAPES__
+};
+var walk=(Func<Actor,float,Vector2,float>)typeof(Actor).GetMethod("updatePossessedMovementTowards",F)
+ .CreateDelegate(typeof(Func<Actor,float,Vector2,float>));
+int rate=Time.captureFramerate;
+var films=new List<object>();var failed=new List<string>();
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var pinned=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Bench")??Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Bench").SetStats(stats).SetDuration(500).Build();
+void Hold(Actor actor,Vector2 spot){
+ Ready(actor,spot);actor.finishScale();Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(actor,pinned,500,actor);
+ actor.setHealth(actor.getMaxHealth());actor.clearAttackTarget();
+}
+void Park(Actor actor,bool right)=>Hold(actor,center+Vector2.right*(right?43:-43));
+string Weave(ActorExtend owner,string spec){
+ var draft=Newtonsoft.Json.Linq.JObject.Parse(spec).ToObject(T(V4+"SpellV4Design"));
+ var id=(string)Call(draft,"Identity");
+ var handles=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(owner,handles);
+ if(handles.Any(h=>h.EntryId==id))return id;
+ var proposal=Static(V4+"SpellV4Catalog","CompileDesign",draft);
+ var learned=(Entity)Static(V4+"SpellV4Creations","LearnCreation",owner,proposal,(string)Read(draft,"Basis"));
+ Check(!learned.IsNull,"编排未成 "+spec);
+ return id;
+}
+float TestGuard(Actor defender,Actor other,long action){
+ if(action<=0)return 0;
+ var pending=((IEnumerable)typeof(ActionSimulation).GetField("casts",F).GetValue(null)).Cast<object>()
+     .FirstOrDefault(value=>(long)Read(value,"Id")==action);
+ if(pending==null)return 0;
+ float before=(float)Read(pending,"BodyGuardRemaining");
+ if(before<=0)return 0;
+ var hit=new Cultiway.Core.EventSystem.Events.GetHitEvent{
+   TargetID=defender.id,Damage=28f,AttackType=AttackType.Weapon,IgnoreDamageReduction=true,
+   AttackerPowerLevel=defender.GetExtend().GetDefensePowerLevel(defender.GetExtend().GetPowerLevel(),28f)};
+ hit.BindAttacker(other);
+ typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve",F).Invoke(null,new object[]{hit});
+ return before-(float)Read(pending,"BodyGuardRemaining");
+}
+Config.setWorldSpeed("x1",false);WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+bool talk=PlayerConfig.optionBoolEnabled("talk_bubbles");PlayerConfig.setOptionBool("talk_bubbles",false);
+try{
+ bool tall=i is 1 or 2 or 4 or 5;
+ lens=tall?5.78f:5.32f;lookAt=center+Vector2.up*(tall?1.61f:.92f);await Fix();Time.captureFramerate=20;
+ foreach(var trial in testing){
+  var (slot,tier,key,basis,title,x,y,kind,design,follow)=trial;
+  if(slot.StartsWith("mix"))Randy.resetSeed(3761+i);
+  var owner=Adept(i,tier);
+  var actor=owner.Base;bool prepared=basis.StartsWith("v4.");
+  var home=center-Vector2.right*1.89f;
+  var spot=home+new Vector2(x,y);
+  var target=Dummy(spot);
+  var others=new List<Actor>();
+  void Second(Vector2 where){
+    var extra=Dummy(where);Hold(extra,where);actor.addAggro(extra);others.Add(extra);
+  }
+  string id=key;
+  try{
+    if(!string.IsNullOrEmpty(design))id=Weave(owner,design);
+    var ability=ResolveMove(owner,id);
+    if(kind=="quake"||kind=="dive")Hold(target,spot+new Vector2(.46f,-.62f));else Hold(target,spot);
+    if(kind=="line"||basis.EndsWith("BowPierce")){Second(home+Vector2.right*x*.46f);Second(home+Vector2.right*x*.73f);}
+    if(kind=="arc" && i==3){
+      Second(home+new Vector2(1.03f,-.57f));Second(home+new Vector2(1.19f,1.10f));
+    }else if(kind=="arc" && i==2){
+      Second(home+new Vector2(.60f,-.51f));Second(home+new Vector2(.61f,.53f));
+    }else if(kind=="arc"){
+      Second(home+new Vector2(1.05f,-.92f));Second(home+new Vector2(.75f,1.12f));
+    }
+    if(kind=="triple"){Second(home+new Vector2(2.22f,1.35f));Second(home+new Vector2(3.38f,.27f));}
+    if(kind=="whirl"||kind=="whirlhammer"){
+      Second(home+new Vector2(.26f,-1.38f));Second(home+new Vector2(-.45f,-.15f));
+      Second(home+new Vector2(1.59f,.85f));Second(home+new Vector2(2.54f,-1.39f));Second(home+new Vector2(2.95f,1.38f));
+    }
+    if(kind=="double")Second(home+new Vector2(1.48f,-.39f));
+    if(kind=="doublehammer"){Second(home+new Vector2(2.10f,1.05f));Second(home+new Vector2(2.69f,.91f));}
+    if(kind=="sweephammer"){Second(home+new Vector2(1.31f,-1.82f));Second(home+new Vector2(.47f,-1.64f));}
+    if(kind=="hammerguard"){Second(home+new Vector2(.78f,-.10f));Second(home+new Vector2(1.74f,-1.45f));}
+    if(basis.EndsWith("BowRain")){Second(spot+new Vector2(.17f,-.74f));Second(spot+new Vector2(-.31f,.73f));}
+    if(kind=="lean"){
+      Second(home+new Vector2(.55f,-.73f));Second(home+new Vector2(.66f,.85f));
+    }
+    if(kind=="flip")Second(home+new Vector2(.92f,.14f));
+    foreach(var a in others.Append(target)){
+      a.GetExtend().SetPowerLevel(owner.GetPowerLevel());
+      a.setStatsDirty();a.updateStats();a.setHealth(a.getMaxHealth());
+    }
+    Ready(actor,home);actor.finishScale();actor.makeWait(14f);actor.data.stamina=100;
+    await RunFor(.33f);
+    Ready(actor,home);actor.makeWait(12);actor.data.stamina=100;actor.addAggro(target);target.addAggro(actor);
+    foreach(var other in others){actor.addAggro(other);other.addAggro(actor);}
+    var starts=new List<ConstructedCastStarted>();var hits=new List<ConstructedContact>();var ends=new List<ConstructedCastEnded>();
+    var acts=new List<ConstructedActionEvent>();
+    ActionSimulation.CastStarted+=starts.Add;ActionSimulation.ContactConfirmed+=hits.Add;
+    ActionSimulation.CastEnded+=ends.Add;ActionSimulation.ActionConfirmed+=acts.Add;
+    int start=frameNo;int hp=target.getHealth()+others.Sum(x=>x.getHealth()),mine=actor.getHealth();
+    var incoming=kind=="flip"||kind=="hammerguard" ? others[0] : target;
+    var casts=new List<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+    float guard=0,paid=0,before=owner.GetCultisys<Knight>().vigor,furthest=0,height=0;
+    double began=map.getCurWorldTime();bool accepted=false;int once=0;
+    string blocked=ActiveAbilityService.ResolveControlState(owner,ability).BlockReason.ToString();
+    var frames=0;
+    try{
+      var aim=new ActiveAbilityTarget((kind=="dive"||kind=="quake"||prepared)?null:target,spot,attackKingdom:actor.kingdom);
+      FileOf("last",new{basis,slot,phase="准备"});
+      Config.paused=false;
+      bool used=false;double prev=0;
+      while(frames++<640){
+        await Game.NextFrame();
+        var elapsed=map.getCurWorldTime()-began;
+        if(Config.paused)Config.paused=false;
+        if(!used&&elapsed>=.20){
+           used=true;
+           accepted=ActiveAbilityService.TryUse(owner,ability,aim,ActiveAbilityUseOrigin.Script);
+           paid=before-owner.GetCultisys<Knight>().vigor;
+           if(!accepted)break;
+        }
+        foreach(var cast in Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>())
+          if(cast.Definition==id&&!casts.Contains(cast))casts.Add(cast);
+        var delta=(float)(elapsed-prev);prev=elapsed;
+        if(kind=="set"&&accepted&&elapsed is > .29 and < .88&&delta>0){
+          target.setPossessedMovement(true);
+          walk(target,delta,Vector2.MoveTowards(target.current_position,actor.current_position,2.5f*delta));
+        }
+        double actionTime=elapsed-.20;
+        var defense=kind switch{"guard"=>.285,"flip"=>.135,"cover"=>.17,"backguard"=>.15,"hammerguard"=>.145,"lean"=>.176,_=>99};
+        if(accepted&&actionTime>=defense&&guard<=0&&actor.getHealth()>=mine&&once++<2){
+           incoming.addAggro(actor);
+           guard=TestGuard(actor,incoming,starts.FirstOrDefault(m=>m.SourceId==actor.id).CastId);
+        }
+        // 单招样片只让来击进入一次。停止接管仇恨的自主追击，保留原招已产生的反击。
+        if(once>0){
+           actor.attack_timer=999f;actor.clearAttackTarget();actor.makeWait(12f);
+        }
+        height=Mathf.Max(height,actor.position_height);
+        furthest=Mathf.Max(furthest,Vector2.Distance(home,actor.current_position));
+        if(elapsed>=(frameNo-start)*.05)Collect();
+        bool inUse=Locked(actor.id)||ActionSimulation.HasWeaponControl(actor)||casts.Any(v=>!(bool)Read(v,"Ended"));
+        if(frames%4==0)FileOf("last",new{basis,slot,frames,elapsed,height,inUse});
+        if(elapsed>=(follow.Length>0?3.53:prepared?3.06:1.86)&&!inUse)break;
+      }
+    }finally{
+      Config.paused=true;
+      if(kind=="set")target.setPossessedMovement(false);
+      ActionSimulation.CastStarted-=starts.Add;ActionSimulation.ContactConfirmed-=hits.Add;
+      ActionSimulation.CastEnded-=ends.Add;ActionSimulation.ActionConfirmed-=acts.Add;
+    }
+    bool ended=!ActionSimulation.HasWeaponControl(actor)&&!Locked(actor.id)&&casts.All(v=>(bool)Read(v,"Ended"));
+    int loss=hp-target.getHealth()-others.Sum(z=>z.getHealth());
+    int contacts=hits.Count(x=>x.SourceId==actor.id);
+    var marks=casts.SelectMany(x=>x.Facts).Select(x=>new{t=Math.Round(x.WorldTime-began,3),action=x.Phase,hp=x.HealthLost,target=x.Target}).ToList();
+    var reports=acts.Where(x=>x.SourceId==actor.id).Select(x=>x.Fact.BodyResult.ToString()).Where(x=>!string.IsNullOrEmpty(x)).Distinct().ToArray();
+    var row=new{school,slot,tier,id,basis,title,kind,x,y,design,follow,blocked,accepted,guard,furthest,height,
+      paid,net=before-owner.GetCultisys<Knight>().vigor,loss,self=mine-actor.getHealth(),start,frameNo,ended,marks,
+      uses=starts.Count(x=>x.SourceId==actor.id),contacts,
+      telegraph=starts.Where(x=>x.SourceId==actor.id).Select(x=>new{x.CastId,x.AbilityId,t=x.WorldTime-began}).ToArray(),
+      returns=ends.Where(x=>x.SourceId==actor.id).Select(x=>new{x.CastId,x.Cancelled,t=x.WorldTime-began}).ToArray(),
+      actions=acts.Where(x=>x.SourceId==actor.id).Select(x=>new{x.CastId,kind=x.Fact.Kind.ToString(),t=x.WorldTime-began}).ToArray(),settled=ends.Count(x=>x.SourceId==actor.id),reports,
+      concrete=hits.Where(x=>x.SourceId==actor.id).Select(x=>new{x.TargetId,x.Stage,x.Node,t=x.WorldTime-began}).ToArray()};
+    films.Add(row);
+    if(!accepted||!ended)failed.Add(slot+" "+title+" "+accepted+" "+ended+" "+blocked);
+    FileOf("proof",films);
+  }catch(Exception ex){failed.Add(slot+" "+title+" "+ex.GetBaseException().Message);Config.paused=true;}
+  Park(actor,false);Park(target,true);foreach(var unit in others)Park(unit,true);
+ }
+ return new{dir,count=films.Count,failed};
+}finally{
+ Config.paused=true;Time.captureFramerate=rate;ReleaseView();PlayerConfig.setOptionBool("talk_bubbles",talk);
+}

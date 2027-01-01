@@ -1,0 +1,34 @@
+// 同一个临时友军先受伤、续契、追敌，再由原主遣返。第二个人不会读到这份契约。
+var caller=Adept(4,7);var mage=caller.Base;
+var helper=Adept(3,7);
+var foe=PartnerAt(3,0);Rest(foe,center+Vector2.right*2.6f);
+var place=center-Vector2.right*3.6f;Rest(mage,place);Rest(helper.Base,center+Vector2.up*4);
+mage.addAggro(foe);foe.addAggro(mage);
+var call=Dispatch(caller,"v4.raise_bones",place+Vector2.right*2f);
+await RunFor(2.18f);
+object Companion()=>Flying().Cast<object>().FirstOrDefault(x=>x.GetType().Name=="SummonedSpirit"&&Read(x,"Source")==mage);
+Check(call!=null&&Companion()!=null,"未唤骨 "+(call==null?"null":string.Join("/",call.Facts.Select(x=>x.Phase)))+" "+string.Join(",",Flying().Cast<object>().Select(x=>x.GetType().Name)));
+long uid=(long)Read(Companion(),"ActorId");
+var animal=map.units.get(uid);
+Rest(animal,center-Vector2.right*1.37f);
+animal.setHealth(Math.Max(1,animal.getMaxHealth()/3));
+int oldHp=animal.getHealth();
+async Task<bool> Order(ActorExtend commander,string name){
+ Learn(commander,name);var handle=ResolveMove(commander,name);
+ var shot=new ActiveAbilityTarget(commander.Base,commander.Base.current_position,attackKingdom:commander.Base.kingdom);
+ if(!ActiveAbilityService.TryUse(commander,handle,shot,ActiveAbilityUseOrigin.Script))return false;
+ await RunFor(1.71f);return true;
+}
+bool stolen=await Order(helper,"v4.banish");
+bool renew=await Order(caller,"v4.pact");
+bool twice=await Order(caller,"v4.pact");
+bool patch=await Order(caller,"v4.mend_spirit");
+int after=animal.getHealth();
+var lead=Dispatch(caller,"v4.direct_dead",foe.current_position);
+await RunFor(1.36f);
+bool ordered=lead!=null&&lead.Facts.Any(x=>x.Phase.Contains("StatusApplied"));
+bool sent=await Order(caller,"v4.banish");await RunFor(.32f);
+var gone=Companion()==null&&map.units.get(uid)?.isAlive()!=true;
+Check(!stolen&&renew&&!twice&&patch&&ordered&&after>oldHp&&sent&&gone,
+ "役灵 "+stolen+" "+renew+" "+twice+" "+patch+" "+ordered+" "+oldHp+" "+after+" "+sent+" "+gone);
+return new{uid,stolen,renew,twice,patch,oldHp,after,ordered,sent,gone};

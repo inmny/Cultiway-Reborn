@@ -1,0 +1,16 @@
+// 已扣护煞后存档，未放完的列锋仍沿原阵发出。
+var p=Adept(0,2);var who=p.Base;long id=who.id;
+var target=PartnerAt(4,0);Ready(who,center-Vector2.right*4);who.addAggro(target);
+var spell=Initiate(p,0,2);var handle=ResolveMove(p,spell);float before=Stock(p,0);
+Check(ActiveAbilityService.TryUse(p,handle,new ActiveAbilityTarget(null,target.current_position),ActiveAbilityUseOrigin.Script),"尚未出锋");
+Config.paused=false;
+await Game.WaitUntil(()=>Stock(p,0)<before,300);
+Config.paused=true;
+var open=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==spell);
+var captured=Call(open,"CaptureFlight")!=null;float paid=Stock(p,0);
+var folder=await Save();await Load(folder);
+var restored=map.units.get(id).GetExtend();
+var flight=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().FirstOrDefault(x=>x.Definition==spell);
+await RunFor(3.7f);
+return new{before,paid,captured,resumed=flight!=null,finished=flight!=null&&(bool)Read(flight,"Ended"),
+ after=Stock(restored,0),marks=flight?.Facts.Select(x=>x.Phase).Distinct().ToArray()};

@@ -1,0 +1,39 @@
+// 升级前由 dao_old 在独立游戏中留下目录和人物档。输入为其输出目录。
+var priorFolder="__OLD_DIR__";
+var prior=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(priorFolder+"/books.json"));
+var legacy=Newtonsoft.Json.Linq.JArray.Parse(System.IO.File.ReadAllText(priorFolder+"/shelf.json"));
+await Load((string)prior["folder"]);
+int count=0;
+foreach(var row in prior["students"]){
+ var owner=World.world.units.get((long)row["id"]).GetExtend();
+ var known=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",owner,false);
+ foreach(var code in row["skills"]){
+  Check(known.Contains((string)code),"失去旧术 "+code);
+  count++;
+ }
+}
+var records=new List<object>();
+var nowBooks=new Dictionary<string,string>();
+foreach(object item in (IEnumerable)T("Combat.SkillV4.SpellV4Catalog").GetProperty("Recipes",F).GetValue(null)){
+ var definition=Read(item,"Item1");var recipe=Read(item,"Item2");
+ string key=(string)Read(definition,"Id");
+ var rules=((IEnumerable)Read(recipe,"Effects")).Cast<object>().Select(x=>new{
+  on=Read(x,"Events").ToString(),give=Read(x,"Emits").ToString(),damage=Read(x,"BaseDamage"),
+  repeat=Read(x,"Repeat").ToString()
+ }).ToArray();
+ var traits=(string[])Static("Combat.SkillV4.SpellV4Catalog","AffixOptions",key);
+ var heading=((string)Read(definition,"Label")).Localize();
+ var mat=(string)Read(recipe,"Material");var role=Read(definition,"Role").ToString();
+ var body=Read(recipe,"Shape").GetType().Name;
+ var oldRow=legacy.FirstOrDefault(x=>(string)x["code"]==key);
+ if(oldRow!=null)Check(body==(string)oldRow["shape"]&&mat==(string)oldRow["ink"]&&role==(string)oldRow["role"],"旧术归类变化 "+key);
+ records.Add(new{key,name=heading,mat,body,role,cost=Read(definition,"Cost"),radius=Read(definition,"Radius"),
+  range=Read(definition,"Range"),windup=Read(recipe,"Windup"),duration=Read(recipe,"Duration"),
+  count=Read(recipe,"Count"),traits,rules,fresh=oldRow==null});
+ nowBooks.Add((string)Read(definition,"Id"),((string)Read(definition,"Label")).Localize());
+}
+foreach(var row in legacy)
+ Check(nowBooks[(string)row["code"]]==(string)row["name"],"旧术易名或缺失 "+row["code"]);
+Check(nowBooks.Values.Distinct().Count()==nowBooks.Count,"同名异术");
+System.IO.File.WriteAllText(dir+"/catalog.json",Newtonsoft.Json.JsonConvert.SerializeObject(records));
+return new{dir,restored=count,original=legacy.Count,after=nowBooks.Count,added=nowBooks.Keys.Except(legacy.Select(x=>(string)x["code"])).OrderBy(x=>x).ToArray()};

@@ -1,0 +1,22 @@
+// 真实兽形、化形与未置敌手时都从同一段岸边起跳，记录原身动作限制。
+var factsSeen=new List<object>();
+foreach(var tier in new[]{2,4})
+foreach(int n in new[]{6,8}){
+ var owner=BeastAdept(n,tier);var animal=owner.Base;
+ var startHere=center-Vector2.right*1.6f;
+ var shore=center+Vector2.right*1.9f;
+ Ready(animal,startHere);
+ for(int j=-2;j<=2;j++)GroundAt(0,j).setTileTypes(TileLibrary.shallow_waters,null);
+ string spell=n==6?"v4.cloud_step":"v4.rainbow_pass";
+ Learn(owner,spell);await Frames(2);
+ var handle=ResolveMove(owner,spell);
+ bool canJump=(bool)Static("Combat.BasicSpells.StoneHopCast","CanHop",animal);
+ bool canCross=(bool)Static("Combat.BasicSpells.StoneHopCast","CanCross",animal,new ActiveAbilityTarget(null,shore),8f,spell);
+ bool groundCheck=ActiveAbilityService.CanUse(owner,handle,new ActiveAbilityTarget(null,shore));
+ var moving=Dispatch(owner,spell,shore);
+ await RunFor(2.71f);
+ factsSeen.Add(new{n,tier,canJump,canCross,groundCheck,real=moving!=null,aimed=Vector2.Distance(animal.current_position,shore),
+    height=animal.position_height,animal.under_forces,air=animal.isInAir(),frozen=animal.isImmovable(),move=animal.mustAvoidGround()});
+ Ready(animal,center+Vector2.left*39);
+}
+return factsSeen;

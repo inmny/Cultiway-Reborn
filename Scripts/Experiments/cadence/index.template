@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>诸天万法 · 六门新谱</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1b1e;color:#f3ecd6;font:16px/1.55 system-ui,sans-serif}main{width:min(1490px,95%);margin:auto;padding:24px 0 40px}header,nav,footer,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}h1,h2{margin:0;font-family:"Noto Serif CJK SC",serif;letter-spacing:.07em}h1{font-size:clamp(24px,3vw,40px)}h2{font-size:24px}strong{color:#e1b986;font-size:13px;letter-spacing:.2em}p{margin:6px 0;color:#c0d1c8}button,select,a{font:inherit;color:#a9d5c5;text-decoration:none;cursor:pointer;background:#13292b;border:1px solid #35504c;border-radius:4px;padding:6px 15px}button:hover,a:hover{border-color:#c5c8a7}button.active{color:#0a2021;background:#e6c68d;border-color:#e6c68d}#tabs button{font-size:17px;padding:9px 21px}#menu{margin:20px 0 12px;border-top:1px solid #2d4242;padding-top:16px}#menu button{flex:auto}#screen{background:#071313;position:relative;overflow:hidden;aspect-ratio:8/3;border-radius:5px}video{width:100%;height:100%;display:block}#screen.single{aspect-ratio:16/9;width:min(100%,120.89vh);margin:auto}#screen.single video{position:absolute;width:300%;height:200%}#screen.duel{aspect-ratio:1280/900;width:min(100%,96.71vh);margin:auto}#screen:fullscreen{width:100%;background:#081716;max-height:none}#screen:fullscreen.single{aspect-ratio:auto}#screen:fullscreen.single video{object-fit:contain}input{flex:1;min-width:66px;accent-color:#f3c480}span{font-variant-numeric:tabular-nums}.actions{margin:10px 0 22px}.actions button,.actions select,footer a{font-size:14px;padding:5px 11px}#list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}#list button{text-align:left;font-size:15px}small{color:#a7bcb6}footer{border-top:1px solid #36504c;margin-top:18px;padding-top:16px}#view{color:#dfb975;background:none;border:none}summary{cursor:pointer}details{margin:18px 0;font-size:14px;color:#a6bdb2}a:focus-visible,button:focus-visible{outline:3px solid #c97757}@media(max-width:770px){#list{grid-template-columns:1fr 1fr}button,#tabs button{font-size:14px;padding:6px 11px}nav{gap:6px}#screen{border-radius:0}.actions{gap:4px}.actions span{font-size:12px}main{padding-top:14px}.row h2{font-size:21px}}
+</style><main><header><div><strong>诸天万法　／　第一辑</strong><h1>六门新谱</h1></div><nav id="tabs"></nav></header>
+<nav id="menu"></nav><div id="screen"><video playsinline muted loop preload="metadata"></video></div>
+<div class="actions"><button id="play">播放</button><button id="again">重看</button><input aria-label="播放位置" id="seek" type="range" min="0" max="1000" value="0"><span id="time"></span><select id="rate" aria-label="播放速度"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option></select><button id="full">全屏</button></div>
+<div class="row"><h2 id="title"></h2><a id="download" download>下载本段</a></div><p id="hint"></p><div id="list"></div><small id="note"></small>
+<details><summary>录制条件与复验范围</summary><p>同一门内固定镜头、站位与距离。脚本预置境界、所学、依托和靶子，护阵与吞招另给一名出剑者。按世界时间每秒取 20 帧，短格收势后停帧。下方可逐格放大。</p><p>自主斗法在入场前授课并设定双方初始气血、敌意与目标。游戏开二倍速，按世界时间回放。镜头跟随双方，交锋开始后只采集画面和事件，保留败者倒地后的收势。下方题签来自出招记录，受理不保证打中。</p><p>测试覆盖主图、洞天与停钟旁界。1、4、8 路工作线程核对阵位、碰撞取样和笔画。人口试验包括六门各一人回城、推进 720 天和名册分组计算。大人口数字表示名册规模。</p></details>
+<footer>__LINKS__</footer></main>
+<script>
+const data=__DATA__, $=s=>document.querySelector(s), v=$('video'), box=$('#screen')
+let mode='tier',index=0,focus=-1
+function add(node,label,fn,chosen){const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.classList.toggle('active',chosen);node.append(b)}
+function crop(n){focus=n;box.className=mode==='duel'?'duel':n<0?'':'single';v.controls=!!document.fullscreenElement&&n<0;v.style.left=n<0?'0':-(n%3)*100+'%';v.style.top=n<0?'0':-Math.floor(n/3)*100+'%';Array.from($('#list').children).forEach((b,i)=>b.classList.toggle('active',i===n+1))}
+function show(m,i){
+ mode=m;index=i
+ const r=data[m][i],duel=m==='duel'
+ $('#tabs').replaceChildren();$('#menu').replaceChildren();$('#list').replaceChildren()
+ Object.entries({tier:'五境同观',mix:'金丹异招',duel:'自主斗法'}).forEach(([k,t])=>add($('#tabs'),t,()=>show(k,k==='duel'||duel?0:index),m===k))
+ data[m].forEach((x,j)=>add($('#menu'),x.name,()=>show(m,j),j===i))
+ $('#title').textContent=r.title;$('#hint').textContent=r.hint;$('#download').href=r.url;$('#note').textContent=r.note
+ if(!duel){add($('#list'),'全景对照',()=>crop(-1),true);r.labels.forEach((s,k)=>add($('#list'),s,()=>crop(k+(mode==='tier'?1:0)),false))}
+ crop(-1);v.src=r.url;v.playbackRate=Number($('#rate').value);v.play().catch(()=>{})
+}
+v.onpause=()=>$('#play').textContent='播放';v.onplay=()=>$('#play').textContent='暂停'
+$('#play').onclick=()=>v.paused?v.play():v.pause()
+$('#again').onclick=()=>{v.currentTime=0;v.play()}
+$('#seek').oninput=e=>{if(v.duration)v.currentTime=e.target.value*v.duration/1000}
+$('#rate').onchange=e=>v.playbackRate=Number(e.target.value)
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():box.requestFullscreen()
+v.ontimeupdate=()=>{$('#seek').value=1000*v.currentTime/(v.duration||1);$('#time').textContent=v.currentTime.toFixed(1)+' / '+(v.duration||0).toFixed(1)+' 秒'}
+document.onfullscreenchange=()=>crop(focus)
+v.onclick=e=>{if(v.controls)return;if(mode==='duel')return $('#play').click();let b=box.getBoundingClientRect(),n=Math.floor(3*(e.clientX-b.left)/b.width)+3*Math.floor(2*(e.clientY-b.top)/b.height);crop(focus>=0||mode==='tier'&&n===0?-1:n)}
+show('tier',0)
+</script></html>

@@ -1,0 +1,13 @@
+var person=Adept(2,4);var a=person.Base;
+var b=PartnerAt(2,0);Stay(a,center);Stay(b,center+Vector2.right*1.3f);a.addAggro(b);
+var id=Initiate(person,2,4);
+await Frames(4);var point=b.current_position;
+Check(ActiveAbilityService.TryUse(person,ResolveMove(person,id),new ActiveAbilityTarget(null,point,attackKingdom:a.kingdom),ActiveAbilityUseOrigin.Script),"未挥拳");
+var shot=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==id);
+await RunFor(.23f);Stay(b,center+Vector2.left*4.3f);int previous=b.getHealth();
+await RunFor(3.2f);
+var free=ActiveAbilityService.ResolveControlState(person,ResolveMove(person,id));
+var loss=previous-b.getHealth();var end=(bool)Read(shot,"Ended");
+var combo=shot.Facts.Count(e=>e.Phase.Contains("接续受理"));
+Check(loss==0 && combo==0 && end && free.CanUse,"挥空追击或控制未归 "+loss+" "+combo+" "+free.BlockReason);
+return new{loss,combo,end,free.CanUse};

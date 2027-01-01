@@ -1,0 +1,43 @@
+// 卸力只接管已存在的横推。空施不生后招。假身只维持到自身寿限。
+Config.setWorldSpeed("x2",false);
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+WorldLawLibrary.world_law_hunger.toggle(false);
+WorldLawLibrary.world_law_disasters_nature.toggle(false);
+var eventsByCase=new List<object>();
+var start=center-Vector2.right*3;var end=center+Vector2.right*2;
+var pinStats=new BaseStats();pinStats.addTag("frozen_ai");
+var pin=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(pinStats).SetDuration(500f).Build();
+foreach(string code in new[]{"iron_shoulder","giant_stride","false_body","empty"}){
+ var owner=Adept(code=="false_body"?4:2,3);
+ var unit=owner.Base;var foe=PartnerAt(2,0);
+ Ready(unit,start);Ready(foe,end);
+ unit.addAggro(foe);unit.data.stamina=100;
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,pin,500f,unit);
+ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(foe,pin,500f,foe);
+ var skill=code=="empty"?Initiate(owner,2,3):"v4."+code;
+ if(code!="empty")Learn(owner,skill);
+ var aim=code=="empty"?center+Vector2.up*4:code=="false_body"?center:end;
+ if(code=="iron_shoulder")Static("Skills.ConstructedActorImpulse","BeginDirected",foe,Vector3.left*.71f,2f,null);
+ bool ok=ActiveAbilityService.TryUse(owner,ResolveMove(owner,skill),new ActiveAbilityTarget(null,aim,attackKingdom:unit.kingdom),ActiveAbilityUseOrigin.Script);
+ Check(ok,"未受理 "+code);
+ var c=Flying().Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().First(x=>x.Definition==skill);
+ double began=map.getCurWorldTime();float top=0;long helper=0;int k=0;
+ Config.paused=false;
+ while(map.getCurWorldTime()-began<(code=="false_body"?9:4)&&k++<900){
+  await Game.NextFrame();
+  top=Math.Max(top,foe.position_height);
+  if(code=="false_body"&&helper==0){
+   foreach(object addon in Flying())if(addon.GetType().Name=="SummonedSpirit"){
+    helper=(long)Read(addon,"ActorId");break;
+   }
+  }
+ }
+ Config.paused=true;
+ var marks=c.Facts.Select(x=>x.Phase).Distinct().ToArray();
+ bool gone=helper!=0&&(map.units.get(helper)==null||!map.units.get(helper).isAlive());
+ eventsByCase.Add(new{code,marks,helper,gone,top,ended=Read(c,"Ended"),distance=(foe.current_position-end).magnitude});
+ Ready(unit,center-Vector2.right*40);Ready(foe,center+Vector2.right*40);
+}
+System.IO.File.WriteAllText(dir+"/proof.json",Newtonsoft.Json.JsonConvert.SerializeObject(eventsByCase));
+return new{dir,eventsByCase};

@@ -1,0 +1,37 @@
+// 甲等收官，乙在第二角落定前以劫争夺角。双方都用所学原式。
+var defender=Adept(1,2);
+var attacker=Adept(1,2);
+EquipSchool(defender,1);EquipSchool(attacker,1);
+var a=defender.Base;var b=attacker.Base;
+var site=center+Vector2.right*2.3f;
+b.setKingdom(map.kingdoms_wild.get("mad"));
+Ready(a,site);Ready(b,center-Vector2.right*3.52f);
+a.addAggro(b);b.addAggro(a);
+var frozen=new BaseStats();frozen.addTag("frozen_ai");
+var wait=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.BoardWait")??Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.BoardWait").SetStats(frozen).SetDuration(500).Build();
+foreach(var unit in new[]{a,b})Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,wait,500,unit);
+Learn(defender,"v4.end_game");Learn(attacker,"v4.ko_fight");
+await Frames(4);Focus(defender);Focus(attacker);
+object GamePiece(string id)=>Flying().Cast<object>().First(x=>(string)Read(x,"Definition")==id);
+bool StartAt(ActorExtend player,string id)=>ActiveAbilityService.TryUse(player,ResolveMove(player,id),
+  new ActiveAbilityTarget(null,site,attackKingdom:player.Base.kingdom),ActiveAbilityUseOrigin.Script);
+Check(StartAt(defender,"v4.end_game"),"未布下收官");
+var ring=GamePiece("v4.end_game");
+await RunFor(.44f);
+Check(StartAt(attacker,"v4.ko_fight"),"劫争未出");
+var capture=GamePiece("v4.ko_fight");
+await RunFor(.41f);
+var first=Call(ring,"ReadPulse",0);
+Check(first!=null,"尚未落子");
+var part=((IEnumerable)Read(Read(ring,"runner"),"Parts")).Cast<object>().First();
+await RunFor(.44f);
+var rival=Call(capture,"ReadPulse",0);
+int broken=(int)Read(first,"Mask"), own=(int)Read(rival,"Mask");
+var facts=((Cultiway.Content.Visuals.PixelFx.PixelWorldCast)capture).Facts.Select(e=>e.Phase).ToArray();
+bool brokenBeforeClosure=(bool)Read(part,"Ended")&&(int)Read(first,"Count")<4;
+Check(broken!=0&&own==0&&brokenBeforeClosure&&facts.Any(x=>x.Contains("ObjectContact")) ,"夺位错误 "+broken+" "+own+" "+string.Join(" ",facts));
+await RunFor(1.8f);
+var counter=((Cultiway.Content.Visuals.PixelFx.PixelWorldCast)ring).Facts.Select(e=>e.Phase).ToArray();
+Check((bool)Read(capture,"Ended")&&(bool)Read(ring,"Ended"),"未收势");
+Check(!counter.Any(x=>x.Contains("Damage")),"收官破局后仍然造成伤害");
+return new{broken,own,facts,counter,brokenBeforeClosure,stopped=true};

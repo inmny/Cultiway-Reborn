@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>诸天万法 · 观法录</title>
+<style>
+:root{--dark:#0b1516;--ink:#102021;--panel:#142929;--line:#28413f;--silver:#a8bfba;--milk:#f6efdb;--leaf:#83dcc3;--amber:#eeb875;--faint:#7a9891;--book:'Noto Serif CJK SC','STSong','Songti SC',serif;--sans:'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif;--top:72px;--rail:304px}
+*{box-sizing:border-box}
+html{background:var(--dark);color:var(--milk);font:15px/1.61 var(--sans)}
+body{margin:0}
+button,a,select,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+a{color:var(--leaf);text-decoration:none}
+a:hover{color:#f9e6b2}
+button,select{background:transparent;border:0;cursor:pointer}
+button{border-radius:6px;line-height:1.45;white-space:nowrap;padding:7px 10px;transition:color .15s,background-color .15s}
+button:not(:disabled):hover,select:hover{color:var(--milk);background:#26403e}
+button:disabled{cursor:default;opacity:.37}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--leaf);outline-offset:3px}
+:focus:not(:focus-visible){outline:none}
+select{color:var(--silver);appearance:auto;min-width:0;max-width:100%}
+option{background:var(--ink);color:var(--milk)}
+svg.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+::-webkit-scrollbar{width:8px;height:6px}
+::-webkit-scrollbar-thumb{background:#31504d;border-radius:7px}
+*{scrollbar-color:#33534e transparent;scrollbar-width:thin}
+[hidden]{display:none!important}
+.row,.inline{display:flex;align-items:center;gap:10px}
+.inline{display:inline-flex;gap:7px;justify-content:center}
+.grow{flex:1;min-width:0}
+.serif,h1,h2,h3{font-family:var(--book);font-weight:700;letter-spacing:.04em}
+h1,h2,h3,p{margin:0}
+.muted{color:var(--silver)}
+.sm{font-size:13px}
+.gold{color:var(--amber)}
+.green{color:var(--leaf)}
+strong{font-weight:600}
+header{height:var(--top);display:flex;align-items:center;width:100%;padding:0 28px;gap:24px;position:sticky;top:0;z-index:15;border-bottom:1px solid var(--line);background:rgba(13,27,27,.988)}
+.mark{display:inline-flex;align-items:center;gap:14px;color:var(--milk)}
+.mark strong{font:700 23px/1 var(--book);letter-spacing:.17em}
+.mark b{display:block;font-weight:400;font-size:10px;color:var(--amber);letter-spacing:.57em;margin-top:7px}
+.seal{width:38px;flex:none;image-rendering:pixelated}
+header nav{margin-left:10px;height:100%;gap:24px}
+header nav button{position:relative;height:100%;padding:0 2px;color:var(--silver);border-radius:0;font-size:15px;font-weight:500;letter-spacing:.05em}
+header nav button:not(:disabled):hover{background:none;color:var(--milk)}
+header nav button.sel{color:var(--milk)}
+header nav button.sel:after{content:"";position:absolute;bottom:0;left:12%;width:76%;height:2px;background:var(--leaf)}
+#libraryNote{font-size:13px;color:var(--silver);display:flex;gap:13px;align-items:center;margin-left:auto}
+#libraryNote b{color:var(--milk);font-weight:500}
+#libraryNote i{width:3px;height:3px;background:var(--faint);display:inline-block;border-radius:50%;vertical-align:middle}
+#remote{gap:13px;font-size:13px}
+#remote button{border:1px solid #355955;background:#1b3835;color:#8cddc6;white-space:nowrap;padding:7px 9px}
+a.jump{padding:7px 10px;display:inline-block;border-radius:6px;line-height:1.45}
+a.jump:hover{color:var(--milk);background:#26403e}
+a.jump:after{content:' ↗';font-size:11px;color:var(--leaf)}
+#indexDialog{width:min(90vw,710px);padding:22px;max-height:min(91vh,820px);overflow:auto;border:1px solid #385850}
+#indexDialog h2{font:600 20px var(--book);margin:0;flex:1}
+#allQuery{width:100%;background:var(--dark);font-size:16px;border-radius:7px;padding:9px 13px;margin:15px 0 4px;border:1px solid var(--line)}
+#allList{max-height:44vh;overflow-y:auto;margin:5px 0 0}
+#allList .jump,#collections .jump{display:flex;align-items:center;width:100%;gap:8px;padding:9px 11px;margin-bottom:3px}
+#allList strong,#collections strong{flex:1;font-weight:500;font-size:15px;color:var(--milk)}
+.allTools{display:flex;align-items:center;justify-content:space-between;gap:4px 11px;margin:6px 0;flex-wrap:wrap}
+.allTools label{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--milk);cursor:pointer}
+.allTools input{accent-color:var(--leaf);height:15px;width:15px;margin:0}
+#allList .actual{display:block;color:var(--leaf);font-size:12px;margin-top:4px;font-weight:400}
+#allCount,#allList span,#collections span{color:var(--silver);font-size:12px}
+#collections{margin-top:12px}
+#collections .jump.active{color:var(--leaf);box-shadow:inset 3px 0 var(--leaf)}
+@media(max-width:550px){#indexDialog{padding:16px 12px}#allList span,#collections span{max-width:38%}#remote button{font-size:12px;padding:6px}}
+.cue{color:var(--silver);border:1px solid var(--line);font-size:13px;padding:7px 11px;gap:7px}
+#toggle,.mobile{display:none}
+main{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);max-width:2048px;margin:0 auto}
+aside{position:sticky;top:var(--top);height:calc(100dvh - var(--top));display:flex;flex-direction:column;background:#102020;border-right:1px solid var(--line);padding:20px 0 0;z-index:10}
+#searchBox{background:#0b1919;border:1px solid #2c4744;padding:3px 10px 3px 12px;border-radius:8px;margin:0 16px;color:var(--silver);gap:8px}
+#searchBox:focus-within{border-color:var(--leaf)}
+#searchBox input{width:100%;min-width:0;outline:none;background:none;border:0;padding:8px 0;color:var(--milk);font-size:14px}
+input::placeholder{color:#86a39d}
+input::-webkit-search-cancel-button{display:none}
+#clear{font-size:15px;padding:1px 6px;color:var(--faint)}
+kbd{font:12px var(--sans);min-width:20px;line-height:19px;padding:1px 4px;border-radius:4px;display:inline-block;text-align:center;color:var(--silver);background:#192f2f;border:1px solid #34504d;box-shadow:0 1px 0 #172624}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 16px}
+.filters select{border-radius:6px;padding:6px 6px;background:#1a302f;font-size:13px}
+#volume{grid-column:1/-1;font-size:14px;color:var(--milk);padding:7px}
+.rowNum{padding:1px 18px 12px 20px;color:#8faea5;font-size:12px;justify-content:space-between}
+.rowNum button{padding:3px 5px;color:var(--leaf)}
+#list{overflow:auto;min-height:110px;flex:1;border-top:1px solid var(--line);padding:0 12px 64px;overscroll-behavior:contain}
+.group{font-size:13px;color:#b2c9be;background:#102020;position:sticky;top:0;z-index:1;cursor:default;padding:14px 7px 6px;margin:0;display:flex;align-items:center;gap:7px}
+.group small{color:#77938c;font-size:11px;margin-left:auto;font-variant-numeric:tabular-nums}
+.group em{color:var(--amber);font-size:12px;font-style:normal;letter-spacing:.08em}
+.match{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:8px;width:100%;padding:9px 10px;color:#ccdad4;border-radius:6px;font-size:14px;position:relative}
+.match .name{min-width:0;white-space:normal;overflow-wrap:anywhere;flex:1;line-height:1.53}
+.match .name small{display:block;font-size:12px;color:var(--faint);font-weight:400;margin-top:2px}
+.match .kind{font-size:11px;color:#92a89f;letter-spacing:.06em}
+.match .kind.big{color:var(--amber)}
+.match .dot{height:6px;width:6px;border:1px solid #52736e;transform:rotate(45deg);margin:0 2px;flex:none}
+.match.on,.match.on:hover{background:#20423c;color:#cefce9}
+.match.on .name{font-weight:600}
+.match.on .dot{border-color:var(--leaf);background:var(--leaf)}
+.match.on .kind{color:#b1e8d7}
+.match .fav{color:var(--amber)}
+.empty{font-size:14px;color:var(--silver);padding:36px 14px;line-height:1.9}
+#workspace{padding:23px clamp(19px,2.5vw,46px) 60px;min-width:0}
+#crumb{color:var(--silver);font-size:13px;white-space:normal}
+#crumb i{color:#52716b;margin:0 9px;font-style:normal}
+#crumb b{font-weight:500;color:var(--amber);margin-right:6px}
+#heading{justify-content:space-between;flex-wrap:wrap;gap:14px;align-items:center;margin:4px 0 14px}
+h1{font-size:clamp(23px,2vw + 4px,38px);line-height:1.43;color:#fff5d9;font-weight:700}
+#badge{font-size:12px;letter-spacing:.08em;color:#f0c186;border:1px solid #67583e;white-space:nowrap;padding:1px 7px;background:#3b3122;line-height:1.65;display:inline-block;border-radius:3px}
+#titleWrap{flex-wrap:wrap;gap:14px}
+#pager{gap:4px}
+#pager button,#player button,.tool{display:inline-flex;align-items:center;gap:6px;justify-content:center;color:#c3d6ce;min-height:33px}
+#pager button{padding:6px 7px}
+#pager #position{font-size:12px;color:var(--silver);font-variant-numeric:tabular-nums;margin:0 4px}
+#pin.starred{color:var(--amber)}
+#pin.starred .icon{fill:#f5b571;stroke-width:1}
+#kinds{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 13px}
+#kinds button{padding:8px 17px;font-size:14px;color:var(--silver);font-weight:500}
+#kinds button.sel{background:#265247;color:#c5f2db}
+#kinds button.flip{color:var(--amber);margin-left:3px;border-left:1px solid var(--line)}
+#kinds button.sel:hover{background:#326457}
+#stageLabel{margin-left:auto;align-self:center;font-size:13px;color:var(--silver)}
+#player{display:flex;flex-direction:column;background:#091516;border:1px solid #2b4543;border-radius:11px;overflow:hidden;position:relative}
+#screen{position:relative;overflow:hidden;width:100%;background:#071113;max-height:66vh}
+#viewport{position:relative;margin:0 auto;overflow:hidden}
+#screen video{position:absolute;inset:0;display:block;width:100%;height:100%}
+#screen video.pixel{image-rendering:pixelated}
+#lens{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+#lens.dragging{cursor:grabbing}
+#footmark{display:block;position:absolute;transform:translate(-50%,6px);pointer-events:none;padding:2px 6px;background:#0c1a1bef;border-radius:3px;font-size:clamp(11px,1.3vw,15px);line-height:1.3;border:1px solid currentColor;white-space:nowrap}
+#footmark.atlas{transform:translate(-50%,calc(-100% - 6px));white-space:nowrap;max-width:32vw}
+#footmark.atlas:before{top:100%;border-bottom-color:transparent;border-top-color:currentColor}
+#footmark:before{content:"";position:absolute;left:50%;top:-8px;transform:translateX(-50%);border:4px solid transparent;border-bottom-color:currentColor}
+#player #zoom{white-space:nowrap;font-variant-numeric:tabular-nums;min-width:34px}
+#player #zoom span{color:inherit}
+@media(max-width:530px){#player #zoom{min-width:26px;padding:3px 4px}#player #zoom span,#time small{display:none}}
+@media(max-width:345px){#tools{flex-wrap:wrap}}
+#hintplay{position:absolute;inset:0;display:grid;place-content:center;width:100%;height:100%;background:transparent!important}
+#hintplay i{display:grid;place-content:center;padding:14px 24px;border:1px solid #c5e7da8c;background:#142522c9;border-radius:24px}
+#hintplay .icon{width:22px;height:22px}
+#error{position:absolute;inset:0;background:var(--ink);padding:28px;text-align:center;color:var(--amber);display:grid;place-content:center;white-space:normal}
+#player:fullscreen{border:none;border-radius:0;justify-content:center;height:100dvh}
+#player:fullscreen #screen{max-height:none}
+#player:fullscreen #deck{flex:none}
+#deck{background:#132423;padding:5px 13px 9px;user-select:none}
+#track{position:relative;height:19px}
+#track input{width:100%;height:18px;position:absolute;margin:0;inset:0;cursor:pointer;appearance:none;background:transparent;z-index:1}
+#track i{position:absolute;top:7px;left:0;width:100%;height:4px;border-radius:5px;background:#37504b}
+#track #fill{background:var(--leaf);width:0}
+#ticks{height:100%;width:100%}
+#ticks span{position:absolute;top:5px;height:8px;width:2px;background:#f2c37d;border-radius:1px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;border-radius:50%;background:#d6f4e4}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border:0;border-radius:50%;background:#d6f4e4}
+#tools{gap:5px;font-size:13px;min-height:36px}
+#player #play{color:var(--leaf)}
+#player button{padding:7px 8px}
+#player button:hover{color:var(--milk)}
+#player button.sel{color:var(--leaf);background:#22413b}
+#time{font-size:13px;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:#dce4dc;margin:0 7px}
+#time small{font-size:13px;color:#8daaa1}
+#tools select{height:31px;border:1px solid #2c4945;border-radius:5px;color:#c4d6cc;padding:2px 5px}
+#picks{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:#90aca6;font-size:13px;margin:13px 0 0}
+#picks button{background:#172a2b;color:#bdcec4;max-width:100%;white-space:normal}
+#picks button.sel{background:#2a433d;color:var(--leaf)}
+#info{margin-top:22px;display:grid;grid-template-columns:minmax(240px,.95fr) minmax(340px,1.35fr);gap:clamp(22px,2.5vw,45px)}
+#info h2{font-size:19px;color:#efdab5;margin:0 0 9px}
+#info .body{color:#cedecc;font-size:15px;line-height:1.98;letter-spacing:.02em}
+#info small{color:#8ba9a2;font-size:13px}
+#info .tags{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:#8caba2;margin-top:8px;align-items:center}
+#info .tags b{font-weight:500;color:#d5dfce}
+.block{border-top:1px solid var(--line);padding-top:13px;margin-top:17px}
+.strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.jump{background:#182e2d;color:#abd2bf;font-size:13px;white-space:normal;text-align:left}
+.jump b{color:#e5b97c;font-weight:500}
+.call{font-size:13px;color:#a8bfba;display:flex;flex-wrap:wrap;gap:7px;align-items:center;padding:6px 0}
+.ink{color:var(--leaf);background:#193832;border-radius:4px;font-size:13px;padding:3px 8px}
+.call .arrow{color:#80aa9d;font-weight:500}
+ul{list-style:none;margin:0;padding:0}
+.pass{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.pass:last-child{border-bottom:0}
+.pass .who{font-size:14px;line-height:1.67}
+.pass .who small{display:block;line-height:1.7;white-space:normal}
+.pass .who .effects{color:#c3dace;font-size:12px;max-width:38em;font-variant-numeric:tabular-nums}
+.pass .stamps{display:flex;flex-wrap:wrap;gap:4px}
+.stamps button{font-size:12px;color:#b9d2c8;padding:5px 8px;background:#192d2b;font-variant-numeric:tabular-nums}
+.stamps button b{color:var(--leaf);font-weight:500;margin-left:5px}
+.stamps button.now{background:#34564a;color:var(--milk)}
+.stamps button.now b{color:#e7c080}
+details>summary{color:#b2c6be;cursor:pointer;font-size:14px;padding:6px 0}
+details[open]>summary{color:var(--milk)}
+details p{color:var(--silver);font-size:13px;line-height:1.9}
+.castTools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:8px;margin:7px 0 8px}
+.castTools input,.castTools select{height:35px;padding:0 8px;min-width:0;width:100%;font-size:14px;border:1px solid #34514b;background:#152929;border-radius:6px;color:var(--milk)}
+.castTools input::placeholder{color:#98afa9}
+.turnNone{padding:16px;color:var(--silver);font-size:14px}
+.turnPages{display:flex;gap:8px;align-items:center;margin-bottom:8px;min-height:24px}
+.turnPages small{margin-right:auto;font-variant-numeric:tabular-nums}
+.turnPages button{font-size:13px}
+.turnPages button:disabled{opacity:.47;cursor:default}
+#notes button.ink:hover{background:#28544d;color:var(--milk)}
+@media(min-width:1061px) and (min-height:715px){#info.battle #eventsBox{position:sticky;top:calc(var(--top) + 16px);align-self:start}}
+@media(max-width:1060px){
+ #info.battle{display:flex;flex-direction:column;gap:24px}
+ #info.battle #eventsBox{order:-1;margin-top:0}
+ #info.battle .seatLog{grid-column:1/-1;width:100%}
+.seatLog summary{font-size:13px;color:var(--silver)}
+#exchanges{max-height:clamp(156px,33vh,276px)}
+}
+.seatLog{grid-column:1/-1;width:100%}
+.seatLog summary{font-size:13px;color:var(--silver)}
+#exchanges{max-height:358px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:20px;border-top:1px solid var(--line)}
+#exchanges button{display:grid;grid-template-columns:58px minmax(65px,1fr) minmax(90px,1.4fr);gap:10px;text-align:left;font-size:14px;border-radius:3px;padding:8px;width:100%}
+#exchanges .active{background:#223e39}
+#exchanges time{color:#92afa9;font-variant-numeric:tabular-nums;font-size:13px}
+.side0{color:var(--leaf)}
+.side1{color:var(--amber)}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;color:#87a199;padding:22px 0 0;margin-top:25px;border-top:1px solid var(--line);font-size:13px}
+dialog{color:var(--milk);background:#152827;max-width:540px;width:94vw;max-height:88dvh;border:1px solid #3a524e;border-radius:16px;padding:25px 28px}
+#duo{width:min(97vw,1790px);max-width:none;max-height:95dvh;padding:19px 24px;overflow:auto}
+#duo::backdrop{background:#071314f9;backdrop-filter:blur(7px)}
+#duo h2{flex:1;font:600 19px var(--book);margin:0 0 7px}
+#duoStage{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:9px auto}
+#duoStage article{margin:0;min-width:0}
+#duoStage .example{aspect-ratio:16/9;position:relative;overflow:hidden;background:#06110f;border-radius:6px}
+#duoStage .example small{padding:3px 9px;position:absolute;bottom:6px;right:5px;background:#0f2324f2;font-size:12px;color:var(--milk);border-radius:3px}
+#duoStage video{width:200%;max-width:none;height:121.851852%;position:absolute;left:-100%;top:-21.481482%;object-fit:fill;display:block;pointer-events:none}
+#duoStage.mono video{filter:grayscale(1)}
+.duoCaption{text-align:center;color:var(--silver);padding:4px 0;font-family:var(--book);min-height:34px}
+.duoCaption button{padding:0 4px;color:var(--amber);font-size:16px}
+.duoCaption span{font:12px var(--sans);margin-left:6px}
+#duoNote,#duoTimer{font-size:13px;color:var(--silver)}
+#duoTimer{font-variant-numeric:tabular-nums;min-width:48px}
+#duoBar{flex-wrap:wrap;gap:6px;margin:7px 0;min-height:39px}
+#duoSeek{width:100%;cursor:pointer;accent-color:#70cbb4}
+#duoBar button,#duoBar select{background:#213e3d;border-radius:5px;font-size:14px;padding:7px 11px}
+#duoBar button:hover,#duoBar button[aria-pressed=true]{background:#3b6559}
+#duoBar #reveal{background:#8ad4b9;color:#0a2c25;font-weight:600}
+#kinds #compare{background:#1d3635;border:1px solid #355955;color:var(--leaf)}
+@media(max-width:740px){#duo{width:97vw;padding:14px 12px}#duoStage{grid-template-columns:1fr;max-width:58vh;gap:1px}#duoBar{gap:4px}#duoBar button,#duoBar select{font-size:13px;padding:6px 8px}#duoTimer{display:none}#duoNote{font-size:12px}.duoCaption{font-size:13px;min-height:23px;padding:1px 0}}
+.evidence{margin-top:16px;color:#bbd4c8;font-size:13px}
+.evidence summary{color:#f3e4bd;cursor:pointer;font-weight:600}
+.evidence table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;margin:10px 0}
+.evidence td,.evidence th{padding:6px 2px;border-bottom:1px solid #304643;text-align:right}
+.evidence td:first-child,.evidence th:first-child{text-align:left}
+.evidence th{font-weight:500;color:#9fbcb0}
+.evidence tr:last-child td{color:var(--leaf)}
+.evidence div{line-height:1.72;margin-top:8px}
+dialog::backdrop{background:#041111d9}
+dialog h2{font-size:22px;color:#efd09e}
+dialog p{font-size:14px;color:#becec0;line-height:1.92;margin-top:16px}
+dialog p strong{color:#f3e4bd}
+dialog .row{justify-content:space-between}
+dialog p:last-child{padding-top:12px;border-top:1px solid var(--line)}
+#veil{display:none}
+
+@media(min-width:1720px){:root{--rail:330px}#workspace{padding-top:32px}#screen{max-height:69vh}}
+@media(min-width:711px) and (max-height:820px){
+ #workspace{padding-top:13px}#heading{margin:1px 0 7px}#kinds{margin-bottom:8px}#kinds button{padding-block:6px}
+}
+@media(max-width:1260px){:root{--rail:266px}header{gap:15px;padding:0 19px}header nav{gap:19px}#info{gap:22px}#libraryNote span.long,#libraryNote i.long{display:none}#tools{gap:2px}}
+@media(max-width:1060px){:root{--top:64px;--rail:254px}#libraryNote{display:none}header nav{gap:16px;margin:0 auto 0 9px}#info{display:block}#eventsBox{margin-top:19px}#kinds button{padding:7px 10px}#time{margin:0 3px}#deck{padding:5px 7px 8px}#player button{padding:6px}#player button .name{display:none}.mark strong{font-size:21px}#stageLabel{display:none}}
+@media(max-width:895px){#toggle,.mobile{display:inline-flex}main{display:block}aside{position:fixed;top:0;left:0;z-index:24;bottom:0;width:min(345px,88vw);height:100dvh;transform:translateX(-105%)}body.open aside{transform:none}body.open #veil{display:block;position:fixed;inset:0;background:#020b0bc9;z-index:23}body.open{overflow:hidden}.shelfHeader{display:flex;align-items:center;justify-content:space-between;padding:0 16px 14px}header{gap:11px;padding:0 14px}header nav{gap:14px}.cue{border:0}.cue .name,.mark b,.mark .seal{display:none}#info{display:grid}#workspace{padding-top:18px}#player button .name{display:inline}}
+@media(min-width:896px){.shelfHeader{display:none}}
+@media(max-width:710px){:root{--top:95px}header{display:grid;grid-template-columns:32px minmax(133px,1fr) auto auto;grid-template-rows:52px 43px;gap:0 9px;padding:0 13px}header nav{grid-row:2;grid-column:1/-1;margin:0;gap:20px;overflow:auto}header nav button{font-size:14px}header nav button.sel:after{bottom:1px}#remote{font-size:12px}#remote:empty{display:none}#helpBtn{grid-column:4;grid-row:1}.mark strong{font-size:19px}#workspace{padding:14px 12px 26px}#info{display:block;margin-top:16px}#heading{gap:6px;margin:3px 0 10px}#position{display:none}#pager{gap:0}#titleWrap{gap:6px;flex:1}#badge{display:none}h1{font-size:21px}#kinds{margin-bottom:10px;gap:3px}#kinds button{font-size:13px;padding:7px 9px}#tools{gap:2px;flex-wrap:wrap;font-size:12px}#player button .name{display:none}#tools select{font-size:12px;max-width:82px}#time small{font-size:11px}#time,#time small{font-size:12px}#player .frameBtn{display:none}#info .body{font-size:14px}#crumb{font-size:12px}#info h2{font-size:18px}.pass{display:block}.stamps{margin-top:8px}header .mark{gap:9px}.row#tools{justify-content:center}#picks{gap:5px}#picks button{font-size:12px;padding:6px 7px}#deck{padding:5px 5px}#player #play,#player #loop,#player #full,#player #restart{padding:5px}#tools svg{width:16px;height:16px}#player .grow{min-width:0;flex:1}#time{margin:0 2px}}
+@media(max-width:388px){#tools .grow{display:none}header nav{gap:13px}#tools select{padding:0 2px}#time{letter-spacing:-.03em}#player #restart{display:none}}
+</style>
+</head>
+<body>
+<header>
+<button id="toggle" title="展开书目" aria-label="展开书目" data-icon="list"></button>
+<a class="mark" href="#" id="home">
+<svg class="seal" aria-hidden="true" viewBox="0 0 40 44"><path fill="#1a3c34" d="M1 4h38v36H1z"/><path d="M4 7h12V4h8v3h12v30H24v3h-8v-3H4z" stroke="#bb995d" stroke-width="1.6" fill="none"/><path fill="#94e4c4" d="M19 0h2v9h2v16h-2v6h-2v-6h-2V9h2zM7 21h3v-3h3v4h3v4h2v3h-3v-2h-4v-3H7zm26 0h-3v-3h-3v4h-3v4h-2v3h3v-2h4v-3h4z"/><path d="M11 29h3v2h12v-2h3v3h-6v2h-2v10h-2V34h-2v-2h-6z" fill="#eabc72"/></svg>
+<div><strong>诸天万法</strong><b>观 法 录</b></div>
+</a>
+<nav id="nav" class="row" aria-label="影集分类"></nav>
+<div id="libraryNote"></div>
+<div id="remote" class="row"></div>
+<button class="cue inline" id="helpBtn" data-icon="info" title="观看说明"><span class="name">观看说明</span></button>
+</header>
+<main>
+<div id="veil"></div>
+<aside aria-label="检索术目">
+<div class="shelfHeader"><span class="serif">寻法</span><button aria-label="收起书目" data-icon="close" id="shut"></button></div>
+<div class="row" id="searchBox"><span data-icon="search"></span><input id="query" class="grow" type="search" autocomplete="off" aria-label="查术名、流派和词条" placeholder="查术名、流派和词条"><button id="clear" aria-label="清空搜索" hidden>×</button><kbd id="slash">/</kbd></div>
+<div class="filters">
+<select id="volume" aria-label="筛选卷次"></select>
+<select id="school" aria-label="筛选门路"></select>
+<select id="group" aria-label="筛选类别"></select>
+</div>
+<div class="row rowNum"><span id="resultCount"></span><button id="wipe">清空筛选</button></div>
+<div id="list" aria-live="polite"></div>
+</aside>
+<div id="workspace">
+<div id="crumb"></div>
+<div class="row" id="heading">
+<div class="row" id="titleWrap"><h1 id="title"></h1><span id="badge"></span></div>
+<div class="row" id="pager">
+<button id="pin" title="收藏当前条目，仅本页有效" aria-label="收藏当前条目" data-icon="star"></button>
+<span id="position"></span><button id="prev" data-icon="prev" aria-label="上一项" title="上一项"></button><button id="next" data-icon="next" aria-label="下一项" title="下一项"></button>
+</div>
+</div>
+<div id="kinds"></div>
+<div id="player">
+<div id="screen"><div id="viewport"><video id="video" muted playsinline disablepictureinpicture preload="metadata"></video><canvas id="lens" hidden aria-label="拖动画面同步移动所有分格"></canvas><span id="footmark" hidden></span></div>
+<button id="hintplay" hidden aria-label="点击播放"><i data-icon="play"></i></button>
+<div id="error" hidden></div></div>
+<div id="deck">
+<div id="track"><i></i><i id="fill"></i><div id="ticks"></div><input id="seek" type="range" min="0" max="1" step=".001" value="0" aria-label="播放位置"></div>
+<div class="row" id="tools">
+<button id="play" title="播放或暂停" aria-label="播放或暂停" data-icon="play"></button>
+<button id="restart" title="从头播放" aria-label="从头播放" data-icon="replay"></button>
+<button class="frameBtn" id="back" title="上一帧" aria-label="上一帧" data-icon="back"></button>
+<button class="frameBtn" id="forward" title="下一帧" aria-label="下一帧" data-icon="forward"></button>
+<div id="time"></div><div class="grow"></div>
+<button id="zoom" title="每格同时放大，拖动查看别处（Z）" aria-pressed="false"><span>放大</span>1×</button>
+<select id="speed" title="播放速度" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>原速</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+<button id="loop" title="单段循环" data-icon="loop" aria-label="单段循环"><span class="name">循环</span></button>
+<button id="advance" title="按当前目录顺序连播" data-icon="queue" aria-label="按目录连播"><span class="name">连播</span></button>
+<button id="full" title="全屏" aria-label="全屏" data-icon="expand"></button>
+</div>
+</div>
+</div>
+<div id="picks" aria-label="选择试招分格或关注的人物"></div>
+<section id="info"><div id="notes"></div><div id="eventsBox"></div></section>
+<footer><span id="footnote"></span><a id="openFile" target="_blank" rel="noopener" class="inline" data-icon="export">单独打开视频</a></footer>
+</div>
+</main>
+
+<dialog id="duo" aria-labelledby="duoTitle">
+ <div class="row"><h2 id="duoTitle">同门辨招</h2><button id="exitDuo" data-icon="close" aria-label="关闭辨招"></button></div>
+ <div id="duoStage">
+  <article><div class="example"><video muted playsinline preload="auto" disablepictureinpicture></video><small hidden>已收势</small></div><div class="duoCaption">甲</div></article>
+  <article><div class="example"><video muted playsinline preload="auto" disablepictureinpicture></video><small hidden>已收势</small></div><div class="duoCaption">乙</div></article>
+ </div>
+ <input id="duoSeek" type="range" min="0" max="1" step=".05" value="0" aria-label="两招同步回看">
+ <div id="duoBar" class="row">
+  <button id="duoPlay">暂停</button><button id="duoAgain" data-icon="replay" aria-label="重来"></button>
+  <button id="duoNextFrame" data-icon="forward" aria-label="下一帧" title="下一帧"></button>
+  <select id="duoPace" aria-label="辨招速度"><option value=".25">四分之一速</option><option value=".5">半速</option><option value="1" selected>原速</option></select>
+  <button id="duoMono" aria-pressed="false">灰度</button>
+  <span id="duoTimer"></span><div class="grow"></div>
+  <button id="reveal">揭名</button><button id="duoChange">再比一招</button>
+ </div>
+ <div id="duoNote">两边都取本轮实机，起手同步，各招按自己的射程取景。短招收势后定格。</div>
+</dialog>
+
+<dialog id="indexDialog" aria-labelledby="wholeTitle">
+ <div class="row"><h2 id="wholeTitle">诸天万法 · 总目</h2><button data-icon="close" id="closeIndex" aria-label="关闭总目"></button></div>
+ <div id="collections"></div>
+ <input id="allQuery" type="search" autocomplete="off" aria-label="搜索全部影片" placeholder="搜全部卷册、术名、流派和词条">
+ <div class="allTools">
+  <div id="allCount" aria-live="polite"></div>
+  <label><input id="onlyRecorded" type="checkbox">只看实拍组合</label>
+  <label><input id="inCombat" type="checkbox">直达斗法</label>
+ </div>
+ <div id="allList"></div>
+</dialog>
+
+<dialog id="guide">
+<div class="row"><h2>怎样看这套录像</h2><button data-icon="close" id="closeHelp" aria-label="关闭"></button></div>
+<p><strong>选映</strong>　开卷短片与各卷选映都保留每一个完整试招。点章节切到想看的那一式，点「回到原片」打开这一式的全部对照。总目可以跨卷检索。</p>
+<p><strong>试招</strong>　预先安排修为、持物、地形和受术者。分格从起手同时播放，蓄力和收势保留原速。短招走完会定格，等同组长招收完。选下方的格子可以单独看一招。点播放器的放大键可把所有分格同步放大到两倍或三倍，拖动任意一格就能一起移到同一处，再点回到全景。</p>
+<p><strong>修为和词条</strong>　「各境同招」从能用的第一境起，保持同一个成品。顶阶独有的巨相请看同境改作。「各境所学」另看修行后传授的新谱。六脉合卷用本轮的机位复验上轮定稿的 65 门原术。「上轮原片」还可回看六脉第一次重制和当时的境界、词条示范。低境不能学或不能施展时，片中标明门槛。改谱仍有两格词条的限制，改变发力时最多换一格，保留显化与所需依托。换掉原来的打法时，以新词条为准。持械战技按本身的抢拍、连招或齐射规则，接法另看同一记前招怎样引出不同后招。</p>
+<p><strong>找一招</strong>　看自主斗法时，点人物下方的招名可回到他首次用出这招的前半秒。在「交手次序」中可以选人、查招名。翻页会暂时停止跟随，点「已停跟随」回到当前时刻。</p>
+<p><strong>辨招</strong>　拿当前这招和同门另一招，遮名并看。可以切换灰度、半速，逐帧观察脚点、受力部位与来向。点揭名后可以改选对手或打开单招录像。</p>
+<p><strong>同修和斗法</strong>　合参对照预先安排了所学及撤掉依托的条件。自主交锋预设开局，之后由角色选招。满血再战沿用同组正片的对手与随机种子，余力约每 0.2 秒取样。总目勾选「直达斗法」，可按术名找到现谱单挑中本人实际使出的一招，优先看满血场，从出手前半秒播放。搜“巨相同起”，可直接跳到敌对双方同一拍祭出巨相的时刻。点「最后出招」看末招，点「末次气血变化」查看追逐中仍在生效的影响。先前已经满血的四组魔法师改从 8.2 格开场。合阵斗法可以点画面下的名字，跟看该人物的落脚位置。片中列出双方真实起始气血，血条按本场开局气血画。「掌握」仅列本次核验的本门招式。「用过」也会包括同修、御空和其他兵器招。</p>
+<details class="evidence" id="playChecks" hidden><summary>同场交锋、换世界和存读结果</summary></details>
+<details class="evidence" id="takeTimes" hidden><summary>实机录制用时与归档占用</summary></details>
+<p><strong>画面与记录</strong>　时间点来自游戏事件，显示起手、最早命中或相应回执。费用、实伤和接招随实际条件变化。影集为无声实机录像，每一秒世界时间按 20 帧取样。为免遮挡，试招镜头隐去部分原版头顶图标。</p>
+<p><kbd>空格</kbd> 播放或暂停　<kbd>←</kbd> <kbd>→</kbd> 逐帧　<kbd>↑</kbd> <kbd>↓</kbd> 前后条目　<kbd>/</kbd> 搜索　<kbd>Z</kbd> 同步放大　<kbd>F</kbd> 全屏　<kbd>Esc</kbd> 回到全景</p>
+</dialog>
+<script>
+"use strict";
+const db=/*MATERIALS*/{};
+const $=id=>document.getElementById(id),vid=$("video"),guide=$("guide"),half=0.05;
+const E=val=>String(val??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
+const svg={list:"M4 6h16M4 12h16M4 18h16",search:"M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",close:"M6 6l12 12M6 18L18 6",info:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 7.5v.5",prev:"M15 5l-7 7 7 7",next:"M9 5l7 7-7 7",star:"M12 3l3.05 6.03 6.77 1-4.9 4.7 1.17 6.68L12 18.3l-6.09 3.11 1.17-6.68-4.9-4.7 6.77-1z",play:"M6 4l14 8-14 8z",pause:"M7 4h3v16H7zM14 4h3v16h-3z",replay:"M4 4v6h6M4 10a8.3 8.3 0 1 1 1.7 8.1",back:"M5 5v14M18 5 8 12l10 7z",forward:"M19 5v14M6 5l10 7-10 7z",loop:"M4 11V9a4 4 0 0 1 4-4h12m-3-3 3 3-3 3m3 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3",queue:"M3 6h18M3 12h10M3 18h10m3-7 6 4-6 4z",expand:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",export:"M14 4h6v6M20 4l-9 9M11 6H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"};
+function icon(id){return '<svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="'+svg[id]+'" '+(id=='play'||id=='pause'?'fill="currentColor"':'')+'/></svg>'}
+for (const el of document.querySelectorAll('[data-icon]'))el.insertAdjacentHTML("afterbegin",icon(el.dataset.icon));
+const rows=db.entries, index=new Map(rows.map(r=>[r.key,r])), count=rows.reduce((v,r)=>v+Object.keys(r.clips).length,0);
+const elsewhere=db.refs||[], allRows=rows.concat(elsewhere), allByKey=new Map(allRows.map(q=>[q.key,q]));
+const titleByKind={short:'开卷十八式',long:'十九卷选映',pair:'重制前后',ranks:'各境同招',words:'同境异招',grades:'各境所学',duel:'完整交锋',joint:'同修对照',field:'实地对照'};
+const category=r=>r.section==0?'prior':r.group=='斗法'?'battle':r.section==19?'field':'school';
+const sets={school:'诸派术目',field:'合参与试招',battle:'自主斗法',prior:'六脉合卷',pin:'本次收藏'};
+for(const lab of Object.keys(sets))if(lab!='pin'&&!rows.some(r=>category(r)==lab))delete sets[lab];
+const allNames=['选映','全卷','原术','进阶','巨相','旁支','战技','接招','合参','试招','斗法'];
+const code=(x)=>String(x).padStart(2,0),chapter=r=>r.section?'卷 '+code(r.section):'前录';
+const tags={pre:'重制前',post:'重制后'};
+const schoolOf=r=>db.schools[r.school]||r.school;
+const clean=x=>String(x??'').toLowerCase().replace(/[\s《》「」 ·、]/g,'');
+let current=null,mode='',view=-1,results=[],kind=sets.school?'school':'battle',scope='all',school='all',group='all',preference='pair',recent=0,lastStamps=[];
+let loop=true,queue=false,activeTurn=-2,began=0,abort=null;
+const pins=new Set();
+for(const r of rows){
+ r.haystack=clean([r.title,schoolOf(r),r.group,r.method,r.gate,r.note,r.motion,r.former,r.focus,...(r.traits||[]),...(r.steps||[]).map(k=>k.on+k.name),...(r.other||[]),r.use,db.volumes[r.section],
+           ...(r.team||[]).flatMap(a=>[a.name,...a.all,...a.learned]),r.verdict,...(r.setup||[]),r.caption,
+           ...Object.values(r.clips).flatMap(m=>[m.title,...m.actors.map(q=>q.label)])].join('|'));
+}
+const options=(slot,first,pairs,value)=>{
+ const e=$(slot);e.innerHTML='<option value="all">'+E(first)+'</option>'+pairs.map(([id,text])=>'<option value="'+E(id)+'">'+E(text)+'</option>').join('');
+ e.value=pairs.some(p=>String(p[0])===value)?value:'all';return e.value
+};
+const shared=new Set(allRows.flatMap(r=>r.also||[]));
+const origins=new Map(allRows.map(r=>[r.school,r.section]));
+function scopeRows(){
+ if(kind=='pin')return rows.filter(r=>pins.has(r.key));
+ return rows.filter(r=>category(r)==kind||kind=='school'&&r.also?.includes(school))
+}
+function inVolume(r){
+ return scope=='all'||String(r.section)===scope||r.also?.includes(school)&&String(origins.get(school))===scope
+}
+function orderByBook(a,b){
+ if(a.group=='斗法'&&b.group=='斗法')return Number(a.bonus)-Number(b.bonus)||a.match-b.match||a.title.localeCompare(b.title,'zh-CN');
+ const val=r=>r.section*10000+db.order.indexOf(r.school)*100+allNames.indexOf(r.group);
+ return val(a)-val(b)
+}
+function inSchool(r,id){return id=='all'||(r.team?r.team.some(v=>v.key==id):r.school==id||r.also?.includes(id))}
+function visible(){
+ const terms=$('query').value.trim().split(/[ ,，]+/).map(clean).filter(Boolean);
+ return scopeRows().filter(r=>{
+  if(!inVolume(r))return false;
+  if(!inSchool(r,school))return false;
+  if(kind=='battle'){
+    if(group=='main'&&r.bonus||group=='revised'&&!r.revised||group=='today'&&r.prior||group=='bonus'&&!r.bonus||group=='unhurt'&&r.setup[0]!='满血开战')return false;
+    if(group=='clash'&&!r.clashes?.length)return false;
+    if(group=='final'&&!r.verdict.includes('胜')||group=='unfinished'&&!['停手','脱战','未决'].includes(r.verdict))return false;
+  }else if(group!='all'&&r.group!=group)return false;
+  return terms.every(q=>r.haystack.includes(q))
+ }).sort(orderByBook)
+}
+function resetMenus(){
+ const items=scopeRows(),sec=Array.from(new Set(items.map(r=>r.section))).sort((a,b)=>a-b);
+ scope=options('volume','全部卷次',sec.map(n=>[n,code(n)+'　'+db.volumes[n]]),scope);
+ $('volume').hidden=sec.length<=1;
+ const inside=items.filter(inVolume);
+ const names=new Set(inside.flatMap(r=>r.team?r.team.map(v=>v.key):[r.school,...(r.also||[])]));
+ school=options('school','全部门路',db.order.filter(k=>names.has(k)).map(k=>[k,db.schools[k]]),school);
+ const levels=kind=='battle'?[['main','正片'],['today','现行术谱'],['revised','新谱再战'],['bonus','加录场次'],['unhurt','满血开战'],['clash','巨相同起'],['final','已分胜负'],['unfinished','未分胜负']].filter(([k])=>inside.some(r=>k=='main'?!r.bonus:k=='revised'?r.revised:k=='today'?!r.prior:k=='bonus'?r.bonus:k=='unhurt'?r.setup[0]=='满血开战':k=='clash'?r.clashes?.length:k=='final'?r.verdict.includes('胜'):!r.verdict.includes('胜'))):
+  allNames.filter(g=>inside.some(r=>r.group==g)).map(g=>[g,g]);
+ group=options('group','全部类别',levels,group)
+}
+function renderList(){
+ let last='',html='',pool=visible();results=pool;
+ $('slash').hidden=!!$('query').value;$('clear').hidden=!$('slash').hidden;
+ $('nav').innerHTML=Object.entries(sets).map(([v,t])=>'<button data-nav="'+v+'" class="'+(kind==v?'sel':'')+'">'+t+(v=='pin'&&pins.size?' '+pins.size:'')+'</button>').join('');
+ const counts=new Map();
+ function groupTitle(r){return r.group=='斗法'?(r.bonus?'加录场次':'各派交锋'):r.school}
+ for(const r of pool){const g=groupTitle(r);counts.set(g,1+(counts.get(g)||0))}
+ for(const r of pool){
+  const g=groupTitle(r),duel=r.group=='斗法';
+  if(g!=last){
+    last=g;html+='<div class="group"><em>'+chapter(r)+'</em>'+(duel?g:E(schoolOf(r)))+'<small>'+counts.get(g)+'</small></div>'
+  }
+  const label=duel?(r.verdict.includes('胜')?'胜负':r.verdict):r.group;
+  const glance=duel?[r.caption,r.setup.find(v=>v.startsWith('领队携')),r.healthy?'':r.setup[0],watch(r.clips.duel.frames/20,false)].filter(Boolean).join(' · '):'';
+  html+='<button data-id="'+E(r.key)+'" class="match'+(current==r?' on':'')+'"><span aria-hidden="true" class="dot"></span><span class="name">'+E(r.title)+(glance?'<small>'+E(glance)+'</small>':'')+'</span>'+
+    (pins.has(r.key)?'<span class="fav">★</span>':'')+'<span class="kind '+(r.group=='巨相'||r.group=='全卷'?'big':'')+'">'+E(label)+'</span></button>'
+ }
+ $('list').innerHTML=html||'<div class="empty">'+(kind=='pin'&&!pins.size?'点术名旁的星号，可把想反复比较的片段收在此处。刷新页面后清空。':'当前筛选下没有匹配。<br>可缩短关键词，或清空筛选。')+'</div>';
+ $('resultCount').textContent=pool.length+' 项，'+pool.reduce((s,r)=>s+Object.keys(r.clips).length,0)+' 段';
+ showPager()
+}
+function showPager(focus=false){
+ const i=results.indexOf(current);
+ $('position').textContent=i<0?'':(i+1)+' / '+results.length;
+ $('prev').disabled=i<=0;$('next').disabled=!results.length||i+1>=results.length;
+ $('pin').classList.toggle('starred',!!current&&pins.has(current.key));
+ let item=$('list').querySelector('.on');if(item&&item.dataset.id!=current?.key)item.classList.remove('on');
+ if(i<0)return;
+ item=$('list').querySelector('[data-id="'+CSS.escape(current.key)+'"]');if(!item)return;item.classList.add('on');
+ let outer=$('list').getBoundingClientRect(),inner=item.getBoundingClientRect();
+ if(focus&&(inner.y<outer.y+42||inner.bottom>outer.bottom-10))$('list').scrollTop+=inner.y-outer.y-64;
+}
+function browse(section,reset=true){
+ kind=section;if(reset){scope=school=group='all';$('query').value=''}
+ resetMenus();renderList();$('list').scrollTop=0;
+}
+
+function watch(n,ms=true){
+ n=Number.isFinite(n)?Math.max(n,0):0;const q=Math.floor(n*100+1e-4);
+ return Math.floor(q/6000)+':'+code(Math.floor(q/100)%60)+(ms?'.'+code(q%100):'')
+}
+function lineLabel(r){return r.section?chapter(r)+'　'+db.volumes[r.section]:'六脉合卷'}
+function clip(){return current.clips[mode]}
+function smallLink(key,title,at){
+ const entry=allByKey.get(key);if(!entry)return '';
+ const content=E(title||entry.title)+(at!=null?'　<b>'+watch(at/1000)+'</b>':'');
+ return jumpItem(entry,content,at);
+}
+function jumpItem(r,content,at,choice=''){
+ if(!r.collection)return '<button class="jump" data-jump="'+E(r.key)+'" data-choice="'+E(choice)+'" '+(at==null?'':'data-t="'+at+'"')+'>'+content+'</button>';
+ const where=db.library[r.collection].url;
+ if(!where)return '';
+ const target=where+'#'+encodeURI(r.key)+(at!=null?'?'+(choice||'duel')+'&'+Math.round(at):choice?'?'+choice:'');
+ return '<a class="jump" href="'+E(target)+'" target="_blank" rel="noopener">'+content+'</a>'
+}
+function table(text,body){return '<div class="block"><h2>'+text+'</h2>'+body+'</div>'}
+function timeLink(when,name){
+ return '<button data-time="'+when+'" title="跳到 '+watch(when/1000)+'">'+E(name)+'<b>'+watch(when/1000)+'</b></button>'
+}
+// 长战按时间检索当前一招。只把眼下这页放到画面上，仍可回到每一条出手记录。
+const turnPage=64;
+let battleRows=[],turnStart=0;
+function pageAt(i){return Math.floor(Math.max(0,i)/turnPage)*turnPage}
+function through(ms){
+ let lo=0,hi=battleRows.length;
+ while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(battleRows[mid][0]<=ms+5)lo=mid+1;else hi=mid;
+ }
+ return lo-1
+}
+function followPlay(auto){
+ const button=$('follow');
+ button.setAttribute('aria-pressed',String(auto));
+ button.textContent=auto?'跟随播放':'已停跟随';
+}
+function turnSlice(first){
+ const list=$('exchanges'),count=battleRows.length;
+ turnStart=Math.max(0,Math.min(first,pageAt(count-1)));
+ const page=battleRows.slice(turnStart,turnStart+turnPage);
+ list.innerHTML=page.length?page.map(([t,side,name],idx)=>
+    '<li><button data-turn="'+(turnStart+idx)+'" data-time="'+t+'"><time>'+watch(t/1000)+'</time>'+
+    '<span class="side'+side%2+'">'+E(current.team[side].name)+'</span><span>'+E(name)+'</span></button></li>').join(''):
+    '<li class="turnNone">本场没有符合条件的出手</li>';
+ list.scrollTop=0;lastStamps=Array.from(list.querySelectorAll('button[data-turn]'));
+ $('turnCount').textContent=(count>turnPage?(turnStart+1)+'–'+(turnStart+page.length)+' / ':'共 ')+count+' 次';
+ $('older').hidden=$('newer').hidden=count<=turnPage;
+ $('older').disabled=!turnStart;$('newer').disabled=turnStart+page.length>=count;
+}
+function listCasts(){
+ const who=Number($('castBy').value),query=clean($('castName').value);
+ battleRows=current.story.filter(([at,i,label])=>(who===-1||i===who)&&clean(label).includes(query));
+ turnSlice(pageAt(through(vid.currentTime*1000)));
+ showTicks(battleRows.map(v=>v[0]),clip().frames*50);
+ activeTurn=-2;paintFrame();
+}
+let lastTicks=[];
+function showTicks(values,max){
+ const stamps=Array.from(new Set(values)).filter(t=>t>=0&&t<max).sort((a,b)=>a-b);
+ // 稠密处每小段显示一道刻度。稀疏处保留原时刻，列表里仍能逐次定位。
+ const columns=Math.max(16,Math.floor(($('track').clientWidth||innerWidth)/7));
+ lastTicks=stamps;
+ let end=-1,labels=[];
+ for(const t of stamps){
+   if(t<end)continue;
+   labels.push('<span style="left:'+100*t/max+'%"></span>');
+   end=t+max/columns;
+ }
+ $('ticks').innerHTML=labels.join('');
+}
+function notices(r,v){
+ const links=Object.entries(r.duels||{}).map(([k,t])=>smallLink(k,allByKey.get(k)?.title+(allByKey.get(k)?.caption?' · '+allByKey.get(k).caption:''),t)).filter(Boolean);
+ let note='',events='',marks=[],panels=[];
+ if(r.program){
+   let next=allRows.find(t=>t.healthy),snapshot=allRows.filter(t=>t.group=='试招').find(t=>t.key==='obstacles/turn_wall');
+   let look=[['sabre/part_sea','分江 · 词条','words'],['earth/form03','五岳镇天 · 新旧','pair'],
+      ['summoning/main','诸门次第开 · 进阶','grades'],['stones/give_stone','棋修弃子 · 各境','ranks'],
+      ['obstacles/court_bridge','七桥连城 · 遇阻','field'],['joins/river_lotus','合参 · 血河并蒂莲','joint']];
+   if(snapshot)look.push([snapshot.key,'火镰 · 隔墙','field']);
+   if(next)look.push([next.key,'满血交锋 · '+next.title,'duel']);
+   const buttons=look.filter(q=>allByKey.has(q[0])).map(([key,name,kind])=>jumpItem(allByKey.get(key),E(name),null,kind));
+   note='<h2>这一式怎样出手</h2><div class="body" id="chapterText"></div><div class="strip" id="chapterJump"></div>'+
+      table('接着看','<div class="strip">'+buttons.join('')+'</div>')+
+      '<p class="sm muted" style="margin-top:13px">剪辑取自各卷的演武实录。镜头、站位与所学由试场预置。每一格从起手看到收势，时间按世界运行，短招先停在末帧。斗法全程另看自主斗法。</p>';
+   marks=v.parts.map(q=>q.at);
+   events='<div class="row"><h2>'+E(v.title)+'</h2><span class="grow"></span><button id="follow" aria-pressed="true">跟随播放</button></div>'+
+     '<ul id="exchanges">'+v.parts.map((q,n)=>'<li><button data-time="'+q.at+'"><time>'+watch(q.at/1000,false)+'</time><span class="side0">'+E(q.school)+'</span><span>'+E(q.title)+'</span></button></li>').join('')+'</ul><small>按章节原速连看。点术名可跳转，点「回到原片」再逐格核对。</small>';
+ }else if(r.team){
+   const describe='开局预置所学、气血和对手。入场后由人物自行索敌、选招和收势。';
+   note='<h2>本场开局</h2><div class="body">'+E(r.setup.join(' · '))+'</div><small>'+describe+'</small>';
+   if(r.landmarks?.length)note+='<div class="strip stamps" id="milestones">'+r.landmarks.map(([at,why])=>
+      '<button data-time="'+at+'" data-hp="1">'+E(why)+'<b>'+watch(at/1000)+'</b></button>').join('')+'</div>';
+   if(r.clashes?.length){
+      note+='<div class="tags">'+E(r.clashes[0][1])+'　双方同一拍起势</div>';
+      if(r.clashes.length>1)note+='<details><summary>全场 '+r.clashes.length+' 次巨相同起</summary><div class="strip stamps">'+
+        r.clashes.map(([t,label])=>'<button data-time="'+t+'" data-hp="1">'+E(label)+'<b>'+watch(t/1000)+'</b></button>').join('')+'</div></details>';
+   }
+   if(r.places)note+='<div class="tags">点画面下方的名字，标记该人物当时的落脚处。走出近景后，标记会跟到左下角的全场图。离场后消失。两队由上往下各自编号。</div>';
+   if(r.prior)note+='<div class="tags">早期实录。本门中有接法后来改过落点或出手条件，所学按本场当时的题名列出。可在下方切到新谱。</div>';
+   if(r.revised)note+='<div class="tags">回到岸边，按原来的门路配对、气血、起手供力、间距和随机种子再战。双方学全现行术谱。人物个体和气血上限可能不同，片头列出各自实数。</div>';
+   else if(r.healthy)note+='<div class="tags">沿用正片的对手和随机种子，双方按各自气血上限入场。'+(r.wide?'本组初战已是满血，改从八格开外相遇。':'')+'未分胜负时，记到停手、脱战或 315 秒。余力按实机记录取整，倒下时显示离场前的读数。</div>';
+   else if(r.caption&&r.match===39&&!r.key.endsWith('long'))note+='<div class="tags">'+E(r.caption)+'。同一组调整前后保留原用兵器、双方开局气血与距离。</div>';
+   for(const [j,p]of r.team.entries()){
+    const details='<details><summary>本门已授 '+p.learned.length+' 招 · 本场用到 '+p.used.length+' 招</summary><p>'+E(p.learned.join('、'))+'</p></details>'+
+      '<details><summary>含其他招式的出手记录</summary><p>'+E(p.all.join('、'))+'</p></details>';
+    let extra=p.weapon?'法器已刻入'+E(p.weapon):'';
+    if(p.pledges!=null&&p.pledges>0)extra+='幡中可借 '+p.pledges+' 次'+(p.left!=null&&p.left>=0?'，散场余 '+p.left+' 次':'');
+    if(p.supply)extra+=(extra?'　':'')+E(p.supply[0])+' '+p.supply[1]+' → '+p.supply[3]+'，最低 '+p.supply[2];
+    note+=table('<span class="side'+j%2+'">'+station(j,r)+'　'+E(p.name)+'</span>　<small>'+E(p.rank)+'</small>',
+     '<div class="sm muted">开局气血 '+p.hp+' / '+p.max+(p.energy!=null&&!p.supply?'　开局供力 '+E(p.energy):'')+(extra?'　'+extra:'')+'</div><div class="strip">'+p.used.map(t=>'<button class="ink" data-search="'+E(t)+'" data-owner="'+j+'" title="回看本人的这一招">'+E(t)+'</button>').join('')+'</div>'+details)
+   }
+   note+='<details class="block"><summary>查看结局</summary><p>'+E(r.verdict)+'</p></details>';
+   const compare=Object.keys(r.seen||{}).sort((a,b)=>r.seen[a]-r.seen[b]).map(k=>smallLink(k)).filter(Boolean);
+   if(compare.length)note+=table('本场出手 · 查看逐招对照','<div class="strip">'+compare.join('')+'</div>');
+   if(r.match===39){
+       const others=allRows.filter(q=>q.match==39&&q!=r);
+       if(others.length)note+=table('同阵换兵','<div class="strip">'+others.map(q=>smallLink(q.key,(q.setup.find(x=>x.startsWith('领队携'))||'长枪')+' · '+(q.key.endsWith('long')?'满血长战':q.caption))).join('')+'</div>')
+   }else{
+       const others=allRows.filter(q=>q.match===r.match&&q!=r);
+       if(others.length)note+=table('同门再战','<div class="strip">'+others.map(q=>smallLink(q.key,(q.caption||(q.bonus?'另场':'正片'))+' · '+watch((q.duration||q.clips.duel.frames)/20,false))).join('')+'</div>')
+   }
+   const seats=r.team.map((p,i)=>'<option value="'+i+'">'+station(i,r)+' · '+E(p.name)+'</option>').join('');
+   events='<div class="row" style="justify-content:space-between"><h2>交手次序</h2><button class="jump" id="follow" aria-pressed="true">跟随播放</button></div>'+
+     '<div class="castTools"><select id="castBy" aria-label="筛选出手人"><option value="-1">所有人</option>'+seats+'</select>'+
+     '<input id="castName" type="search" placeholder="在本场查招名" aria-label="按出过的招式筛选"></div>'+
+     '<div class="turnPages"><small id="turnCount" role="status"></small><button class="jump" id="older">前一页</button><button class="jump" id="newer">后一页</button></div>'+
+     '<ul id="exchanges"></ul><small>点招名回看，时间提前半秒。'+(r.places?'标记人物时同步筛选出手记录。':'')+'</small>';
+ }else{
+   const first=v.prior, steps=r.steps||[];
+   let brief=r.note||'';
+   if(!brief&&r.group=='试招'){
+      brief=({orders:'第一记军令为预设施放。上排让三名持械同伴在场，下排分别让他们在命中后离场、让对手在落阵前避开。同伴以各自能用的招式接令。',march:'同一目的地。左边只施杀阵，中间把阵眼托给傀儡，右边先存再读。傀儡走原版路线，行走距离随读回时的落脚点略变。',wash_circle:'地势决定清流的去路。对照平地、北坡和南坡，分别查看两名伤者是否解毒。'})[r.key.split('/').pop()]||'施术者与镜头不动，只换来敌相对位置。实拦、受伤或反照取自每次施放记录。';
+   }
+   if(!brief&&r.group=='合参')brief=r.key.endsWith('walking_post')?'同一击退作用于机关。比较有无合参、以及合参后先存再读时，阵眼是否仍能跟随。':'同一机位看两门术能否相接。按各格题签保留所学、付出的代价和失去依托时的实际反应。';
+   if(!brief&&r.group=='接招')brief='先用所持兵器施展本门战技。后招要等到对应的实战结果，还须能握住兵器并负担后续消耗。';
+   note='<h2>'+(r.group=='全卷'?'本卷脉络':steps.length?'成招条件':r.group=='试招'||r.group=='合参'?'看点':'用法')+'</h2>';
+   if(r.method)note+='<div class="call">'+(smallLink(r.parent,r.method)||'<b>'+E(r.method)+'</b>')+'<span class="arrow">→</span><span class="gold">'+E(r.title)+'</span></div>';
+   if(brief)note+='<div class="body">'+E(brief)+'</div>';
+   for(const step of steps){
+      const titles=[step.on=='受伤时的脚下'?'在'+step.on:step.on+'后'];
+      if(step.need>1)titles.push('需累计 '+step.need+' 次');
+      if(step.after>0)titles.push('间隔 '+step.after+' 毫秒');
+      note+='<div class="call"><span>'+E(titles.join(' · '))+'</span><span class="arrow">→</span>'+(smallLink(step.page,step.name)||'<b>'+E(step.name)+'</b>')+'</div>'
+   }
+   if(r.gate&&mode==='words'){
+      const info=r.group==='接招'?'前半招和放行条件相同。后两格给真正接出的后半招换词条。':(v.actors.length===4?'原谱与三份改作同境试招，末格另换打法。':'原谱与两份改作同境试招。')+'改运劲仍占词条位，余下阵势和后招照旧。若换掉了原来的打法，就看实际保留的部件。';
+      note+='<p class="sm muted">'+info+'</p>';
+   }
+   if(r.key==='stones/give_stone'&&mode==='ranks')
+      note+='<p class="sm muted">两人站位与棋盘中心相同。弃子点在本人布下的实子上，棋盘随境界展开，取子位置随之远移。</p>';
+   let badges=[r.use,r.former?r.former+' → '+r.motion:r.motion,r.focus,r.gate?'首授 · '+r.gate:'',r.parts>1?r.parts+' 个阵位':'',r.other?.length?'同见于 '+r.other.join('、'):''].filter(Boolean);
+   if(badges.length)note+='<div class="tags">'+badges.map(b=>'<b>'+E(b)+'</b>').join('')+'</div>';
+   const sources=[r.school,...(r.also||[])].filter(k=>shared.has(k));
+   if(sources.length)note+='<div class="strip">'+sources.map(k=>{
+       const n=allRows.filter(q=>q.group=='原术'&&inSchool(q,k)).length;
+       return '<button data-shelf="'+E(k)+'">'+E(db.schools[k])+' · '+n+' 门原术 ↗</button>'
+   }).join('')+'</div>';
+   if(r.traits?.length){
+      const list='<div class="strip">'+r.traits.map(t=>'<span class="ink">'+E(t)+'</span>').join('')+'</div>';
+      if(r.traits.length<=7)note+=list;
+      else note+='<details style="margin-top:10px"><summary>可编入的词条 · '+r.traits.length+'</summary>'+list+'</details>';
+   }
+   let family=allRows.filter(q=>q.parent==r.key||q.key==r.parent||q.school==r.school&&(q.group=='全卷'||r.group=='全卷'&&['进阶','接招','巨相','旁支'].includes(q.group)));
+   family=family.filter(q=>q!==r);
+   if(family.length)note+=table('同门招式','<div class="strip">'+family.map(a=>smallLink(a.key,a.title)).join('')+'</div>');
+   const related=(r.related||[]).map(k=>smallLink(k)).filter(Boolean);
+   if(related.length)note+=table(r.group=='试招'||r.group=='合参'?'拆开看每一招':'实地对照与合参','<div class="strip">'+related.join('')+'</div>');
+   if(links.length)note+=table('在斗法中看这一招','<div class="strip">'+links.join('')+'</div>');
+   for(const [j,x] of v.actors.entries()){
+      const kind=x.block?'<small class="gold">'+E(x.block)+' · 不扣费</small>':x.aside?'<small>'+E(x.aside)+'</small>':'';
+      const effects=x.effects?'<small class="effects">'+E(x.effects)+'</small>':'';
+      let timeline=x.events;
+      if(timeline.length>5&&!timeline.some(t=>t[1].includes(' · 释放')||/^(火球|近门|远门|来援|来招|射手|受术者落地|记下脚点)/.test(t[1]))){
+        let featured=timeline.filter(t=>/^(接出|后招|未接出|来敌|造物异象)/.test(t[1])||['中断','持械发力','兵器接触','触及地物','碰到人','成功拦截','成功格挡','造成实伤','实际疗伤','状态生效','实伤','反射','修复','改动地块','实际取走'].includes(t[1]));
+        const crucial=featured.filter(t=>/^(接出|后招|未接出|造物异象)/.test(t[1]));
+        const more=timeline.filter(t=>!crucial.includes(t)&&(featured.includes(t)||t[1]=='释放'||t[1]=='收势'));
+        timeline=[...crucial,...more.slice(0,Math.max(0,7-crucial.length))].sort((a,b)=>a[0]-b[0])
+      }
+      if(timeline.length===0&&!x.block&&x.stop>0)timeline=[[Math.max(0,Math.floor(x.stop/2)*50),'片中']];
+      const seatLog=x.seats?.length?'<details class="seatLog"><summary>查看各席离手和受阻的时刻</summary>'+
+        '<div class="stamps">'+x.seats.map(([t,m])=>timeLink(t,m)).join('')+'</div></details>':'';
+      panels.push('<li class="pass" data-panel="'+j+'"><div class="who">'+E(x.label)+kind+effects+'</div><div class="stamps">'+timeline.map(([t,m])=>timeLink(t,m)).join('')+'</div>'+seatLog+'</li>');
+      marks.push(...timeline.map(e=>e[0]))
+   }
+   events='<h2>逐格看招</h2><ul>'+panels.join('')+'</ul><small>点时间回看这一格。暂停时定位到该拍，单格放大时也会切到对应格子。</small>';
+   if(v.actors.some(x=>x.effects))events+='<small> 离手次数含接出的后招。法术实伤合计本招回执，持械另列全场对手净失血。各项分开看。</small>';
+   if(first)note+='<div class="tags">上轮实录沿用当时的镜头、术谱和战斗条件。</div>';
+ }
+ $('info').classList.toggle('battle',!!r.team);
+ $('notes').innerHTML=note;$('eventsBox').innerHTML=events;
+ turnStart=0;battleRows=[];activeTurn=-2;
+ if(r.team){
+   $('castBy').onchange=()=>{markPerson(Number($('castBy').value));listCasts()};
+   $('castName').oninput=listCasts;
+   $('castName').onkeydown=e=>{
+     if(e.key=='Enter'&&!e.isComposing)lastStamps[0]?.click();
+   };
+   listCasts();
+ }else{
+   showTicks(marks,v.frames*50);
+   lastStamps=Array.from($('eventsBox').querySelectorAll('button[data-time]'));
+ }
+ $('footnote').textContent=[v.size.join(' × '),watch(v.frames/20),db.small?'便携版 · 等帧缩制':'原片 · 每秒 20 帧',r.team?'记录双方出手':r.program?'点章节跳转':'分格同期起手',v.prior?'上轮六脉':'本轮实录'].join('　·　');
+}
+// 同一个视频源的每格按相同倍数和相对位置取样。题签与时间留在原位，缩放不触发新请求。
+const lens=$('lens'),glance=lens.getContext('2d',{alpha:false});
+let zoom=1,anchor=[.5,.5],drag=null,latestLens=-1;
+function reframe(){
+ const button=$('zoom');
+ button.innerHTML='<span>放大</span>'+zoom+'×';
+ button.classList.toggle('sel',zoom>1);button.setAttribute('aria-pressed',zoom>1?'true':'false');
+ button.setAttribute('aria-label','画面 '+zoom+' 倍，'+(zoom==3?'恢复全景':'同步放大到 '+(zoom+1)+' 倍'));
+ lens.hidden=zoom==1;
+ latestLens=-1;
+ if(zoom==1){anchor=[.5,.5];lens.width=1;lens.height=1;footAt()}
+ else drawLens(true);
+}
+function drawLens(force=false){
+ if(force)footAt();
+ if(zoom===1||!current||vid.readyState<2||!vid.videoWidth)return;
+ const at=Math.floor(vid.currentTime*20+.0001);
+ if(!force&&latestLens==at)return;
+ latestLens=at;
+ const v=clip(),[w,h]=v.size,count=v.actors.length,cols=count?v.cols:1;
+ const cap=current.team?104:current.program||v.prior?0:72;
+ const labels=current.team||current.program||v.prior?0:46;
+ const cw=w/cols,ch=current.team?720:(h-cap)/Math.max(1,Math.ceil(count/cols));
+ const solo=view>=0&&view<count;
+ const sw=solo?cw:w,sh=solo?ch:h;
+ if(lens.width!=sw||lens.height!=sh){lens.width=sw;lens.height=sh}
+ const sx=vid.videoWidth/w,sy=vid.videoHeight/h;
+ const bx=solo?cw*(view%cols):0,by=solo?cap+ch*Math.floor(view/cols):0;
+ glance.imageSmoothingEnabled=true;
+ glance.drawImage(vid,bx*sx,by*sy,sw*sx,sh*sy,0,0,sw,sh);
+ glance.imageSmoothingEnabled=false;
+ for(let i=0;i<Math.max(1,count);i++){
+  if(solo&&view!=i)continue;
+  const x=cw*(i%cols),y=cap+ch*Math.floor(i/cols)+(labels?44:0);
+  const width=cw-(labels?2:0),height=ch-labels;
+  const srcX=(x+width*(anchor[0]-.5/zoom))*sx,srcY=(y+height*(anchor[1]-.5/zoom))*sy;
+  glance.drawImage(vid,srcX,srcY,width*sx/zoom,height*sy/zoom,x-bx,y-by,width,height);
+ }
+}
+function enlarge(){zoom=zoom%3+1;reframe()}
+$('zoom').onclick=enlarge;
+lens.onpointerdown=e=>{
+ if(e.button!==0)return;
+ lens.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,old:[...anchor],moved:false};
+ lens.classList.add('dragging');
+};
+lens.onpointermove=e=>{
+ if(!drag||e.pointerId!=drag.id)return;
+ const x=e.clientX-drag.x,y=e.clientY-drag.y;
+ drag.moved||=Math.hypot(x,y)>4;
+ if(!drag.moved)return;
+ const a=clip(),cols=view>=0?1:a.cols||1,rows=view>=0?1:Math.max(1,Math.ceil(a.actors.length/cols));
+ const limit=t=>Math.min(1-.5/zoom,Math.max(.5/zoom,t));
+ anchor=[limit(drag.old[0]-x*cols/(lens.clientWidth*zoom)),limit(drag.old[1]-y*rows/(lens.clientHeight*zoom))];
+ drawLens(true)
+};
+lens.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ if(!drag.moved)pauseOrPlay();
+ drag=null;lens.classList.remove('dragging');
+};
+lens.onlostpointercapture=()=>{drag=null;lens.classList.remove('dragging')};
+lens.ondblclick=fullscreen;
+function fit(){
+ if(!current)return;
+ let v=clip(),[w,h]=v.size,cols=v.cols,total=v.actors.length;
+ let x=0,y=0,rectW=w,rectH=h;
+ if(view>=0&&view<total){
+    const top=v.prior?0:72;
+    const m=Math.ceil(total/cols);
+    rectW=w/cols;rectH=(h-top)/m;
+    x=rectW*(view%cols);y=top+rectH*Math.floor(view/cols)
+ }
+ const full=!!document.fullscreenElement,deck=$('deck').offsetHeight;
+ // 标题或境界换行时仍给时间轴和控制留出位置。页面下滚不改变镜位或画幅。
+ const top=$('player').getBoundingClientRect().top+scrollY;
+ const room=innerHeight-Math.ceil(top)-deck-16;
+ const max=full?Math.max(140,innerHeight-deck-2):
+    Math.max(172,Math.min(room,innerHeight*(innerWidth>=1720 ? .69 : .66)));
+ const available=$('screen').clientWidth;
+ const width=Math.min(available,max*rectW/rectH);
+ $('viewport').style.width=width+'px';$('viewport').style.height=width*rectH/rectW+'px';
+ vid.style.width=100*w/rectW+'%';vid.style.height=100*h/rectH+'%';
+ vid.style.left=-100*x/rectW+'%';vid.style.top=-100*y/rectH+'%';
+ vid.classList.toggle('pixel',view>=0&&width>rectW);drawLens(true);
+}
+function selectPanel(i){
+ view=i;
+ for(const label of $('picks').children)if(label.tagName=='BUTTON')label.classList.toggle('sel',Number(label.dataset.view)==i);
+ fit()
+}
+function station(i,r){return ['甲','乙'][i%2]+(r.places?String(1+Math.floor(i/2)):'')}
+let followWho=-1;
+function markPerson(i){
+ if(!current.places)return;
+ for(const label of $('picks').querySelectorAll('[data-who]'))label.classList.toggle('sel',Number(label.dataset.who)===i);
+ identify(i);
+}
+function identify(i){
+ followWho=i;
+ const mark=$('footmark');
+ mark.hidden=true;
+ if(!current?.places||i<0)return;
+ mark.className='side'+i%2;
+ mark.textContent=station(i,current)+' '+current.team[i].name;
+ footAt();
+}
+function footAt(){
+ if(!current?.places||followWho<0)return;
+ const tag=$('footmark'),path=current.places[followWho];
+ const pos=path[Math.min(path.length-1,Math.floor(vid.currentTime*20+.001))];
+ const name=station(followWho,current)+' '+current.team[followWho].name;
+ if(pos<0){
+   tag.hidden=false;
+   tag.style.left=100*((-pos)%1280)/1280+'%';
+   tag.style.top=100*Math.floor(-pos/1280)/900+'%';
+   tag.textContent=name+' · 远处';
+   tag.classList.add('atlas');
+   return;
+ }
+ tag.classList.remove('atlas');
+ tag.textContent=name;
+ const x=.5+((pos%1280)/1280-anchor[0])*zoom;
+ const y=.5+(Math.floor(pos/1280)/720-anchor[1])*zoom;
+ tag.hidden=!pos||x<0||x>1||y<0||y>1;
+ if(!tag.hidden){
+   tag.style.left=100*x+'%';
+   tag.style.top=100*(104+720*y)/900+'%';
+ }
+}
+function paintFrame(){
+ if(!current)return;drawLens();footAt();
+ const t=Number.isFinite(vid.currentTime)?vid.currentTime:0;
+ const n=clip().frames*half;
+ $('seek').value=t;$('fill').style.width=(100*Math.min(1,t/n))+'%';
+ $('time').innerHTML=watch(t)+'<small> / '+watch(n)+'</small>';
+ const ms=t*1000;
+ if(current.team||current.program){
+    let i=current.program?clip().parts.findLastIndex(q=>q.at<=ms+5):through(ms);
+    if(i!=activeTurn){
+      if(activeTurn>=0)lastStamps[activeTurn-turnStart]?.classList.remove('active');
+      if(current.team&&pageAt(i)!=turnStart&&$('follow').getAttribute('aria-pressed')=='true')turnSlice(pageAt(i));
+      activeTurn=i;
+      if(current.program&&i>=0){
+        const chosen=clip().parts[i],r=allByKey.get(chosen.entry);
+        $('chapterText').textContent=chosen.caption;
+        $('chapterJump').innerHTML=r?jumpItem(r,'回到原片　'+E(chosen.title)+' · '+E(chosen.lesson),null,chosen.mode):'';
+        const label=$('stageLabel');
+        if(label)label.textContent=(i+1)+' / '+clip().parts.length+'　'+chosen.title;
+      }
+      const focus=lastStamps[i-turnStart];if(focus){
+        focus.classList.add('active');
+        let list=$('exchanges');
+        if($('follow').getAttribute('aria-pressed')=='true'){
+          const place=focus.getBoundingClientRect(),s=list.getBoundingClientRect();
+          if(place.top<s.top+13||place.bottom>s.bottom-11)list.scrollTop+=place.top-s.top-64;
+        }
+      }
+    }
+ }else for(const b of lastStamps){const dt=ms-Number(b.dataset.time);b.classList.toggle('now',dt>=-3&&dt<211)}
+}
+function paintControls(){
+ $('play').innerHTML=icon(vid.paused?'play':'pause');
+ vid.loop=loop;
+ for(const [id,value]of [['loop',loop],['advance',queue]]){
+   $(id).classList.toggle('sel',value);$(id).setAttribute('aria-pressed',value?'true':'false')
+ }
+}
+function start(){
+ $('hintplay').hidden=true;
+ let go=vid.play();
+ if(go)go.catch(reason=>{if(vid.paused&&reason.name!='AbortError'&&!vid.error)$('hintplay').hidden=false})
+}
+function jumpTo(t,andPlay=true){
+ const at=Math.max(0,Math.min(t,clip().frames*half-.02));
+ if(vid.readyState>=1)vid.currentTime=at;
+ else vid.addEventListener('loadedmetadata',()=>{vid.currentTime=at},{once:true,signal:abort.signal});
+ if(andPlay)start();paintFrame()
+}
+function pauseOrPlay(){if(vid.paused){if(vid.ended)vid.currentTime=0;start()}else vid.pause()}
+function towards(i){
+ let idx=results.indexOf(current)+i;
+ if(idx<0||idx>=results.length)return;
+ select(results[idx])
+}
+function pushLocation(r,m){try{history.replaceState(null,'','#'+encodeURI(r.key)+'?'+m)}catch{}}
+let piece=null;
+async function mediaURI(uri,v,signal){
+  if(!v.bytes)return uri;
+  let raw=piece?.url===uri?piece.raw:null;
+  if(!raw){
+    const response=await fetch(uri,{signal});
+    if(!response.ok)throw Error();
+    raw=await response.blob();
+    signal.throwIfAborted();piece={url:uri,raw}
+  }
+  const cut=raw.slice(v.offset,v.offset+v.bytes,'video/mp4');
+  if(cut.size!==v.bytes)throw Error();
+  const src=URL.createObjectURL(cut);
+  signal.addEventListener('abort',()=>URL.revokeObjectURL(src),{once:true});
+  return src
+}
+async function loadFilm(uri,v,at,signal){
+  const file=$('openFile');
+  vid.pause();file.hidden=true;
+  try{
+    if(v.bytes)vid.removeAttribute("src");
+    uri=await mediaURI(uri,v,signal);
+  }catch{
+    if(!signal.aborted){
+      $('error').hidden=false;$('error').textContent='未能读取这一卷。可重新选取片段或打开本地原片。'
+    }
+    return
+  }
+  if(signal.aborted)return;
+  $('error').hidden=true;
+  file.hidden=false;file.href=uri;
+  vid.src=uri;vid.load();vid.playbackRate=Number($('speed').value);
+  if(at)jumpTo(Math.max(0,at/1000-.55));else start();
+}
+function select(r,choose=null,at=0,open=true,write=true){
+ if(!r)return;
+ if(abort)abort.abort();abort=new AbortController();
+ const modes=[...Object.keys(titleByKind),...['pair','ranks','words','grades'].map(k=>'past_'+k)].filter(k=>r.clips[k]);
+ mode=choose&&modes.includes(choose)?choose:modes.includes(preference)?preference:modes[0];
+ current=r;identify(-1);view=-1;zoom=1;reframe();
+ const v=clip(),form=r.group=='接招';
+ const nextMode=v.prior?mode.slice(5):'past_'+mode;
+ const labels=modes.filter(k=>!!r.clips[k].prior===!!v.prior);
+ function buttonFor(n){
+    if(n=='ranks'&&form)return '各阶接招';
+    if(n=='words'&&form)return '后招词条';
+    if(n=='words'&&['巨相','进阶','旁支'].includes(r.group))return '同境改谱';
+    if(n=='words'&&r.group=='战技')return '同阶编法';
+    if(n=='pair'&&r.section==0&&r.group=='原术')return '两轮同位';
+    return titleByKind[n.replace(/^past_/,'')];
+ }
+ if(write)pushLocation(r,mode);
+ if(open)document.body.classList.remove('open');
+ $('crumb').innerHTML='<b>'+E(lineLabel(r))+'</b><i>／</i>'+E(schoolOf(r))+(r.gate?'<i>／</i>'+E(r.gate)+'起':'');
+ $('title').textContent=r.title;$('badge').textContent=r.group;
+ document.title=r.title+' · 诸天万法';
+ $('kinds').innerHTML=labels.map(n=>'<button class="'+(mode==n?'sel':'')+'" data-mode="'+n+'">'+E(buttonFor(n))+'</button>').join('')+
+  (r.clips[nextMode]?'<button class="flip" data-mode="'+nextMode+'">'+(v.prior?'回到本轮':'上轮原片')+'</button>':'')+
+  '<span id="stageLabel">'+E([v.rank,r.program?v.parts.length+' 式 · '+watch(v.frames/20,false):r.group=='斗法'?v.title:r.section==19?v.title:v.prior?'上轮实录':'同机位 · 实机'].filter(Boolean).join('　·　'))+'</span>';
+ if(duoMatches(r).length){
+   const compare=document.createElement('button');compare.id='compare';compare.textContent='辨招';compare.title='遮住名字，同门两招并看';compare.onclick=()=>twin(r);
+   $('kinds').appendChild(compare)
+ }
+ $('picks').hidden=!r.places&&v.actors.length<2;
+ $('picks').innerHTML='<span>放大</span><button class="sel" data-view="-1">全景</button>'+v.actors.map((q,i)=>'<button data-view="'+i+'">'+E(q.label)+'</button>').join('');
+ if(r.places){
+    $('picks').innerHTML='<span>标记人物</span><button class="sel" data-who="-1">无</button>'+r.team.map((q,i)=>'<button data-who="'+i+'"><span class="side'+i%2+'">'+station(i,r)+'</span> '+E(q.name)+'</button>').join('')
+ }
+ $('error').hidden=true;$('hintplay').hidden=true;
+ $('seek').max=v.frames*half;
+ let uri=v.file.split('/').map(encodeURIComponent).join('/');
+ notices(r,v);fit();paintFrame();paintControls();showPager(true);
+ loadFilm(uri,v,at,abort.signal);
+ if(open&&window.scrollY>70&&!document.fullscreenElement)window.scrollTo({top:0,behavior:'instant'})
+}
+
+function navigate(key,t=0,m=null,write=true){
+ const r=index.get(key);if(!r)return;
+ if(!results.includes(r)){browse(category(r));}
+ select(r,m,t,true,write)
+}
+function initial(){
+ let [key,where='']=location.hash.slice(1).split('?');
+ const [m,at]=where.split('&');
+ try{key=decodeURI(key)}catch{}
+ const r=index.get(key)||index.get('start/program')||index.get('sabre/ebb_cut')||index.get('joins/blade_chorus')||index.get('sparring/01-full')||rows[0];
+ if(!r){$('error').hidden=false;$('error').textContent='本卷尚未收录';return}
+ browse(category(r));select(r,m,Math.max(0,Math.min(315000,Number(at)||0)),true,false)
+}
+function step(sign){
+ if(!current||!vid.readyState)return;
+ vid.pause();const frame=Math.floor(vid.currentTime*20+.0001);
+ jumpTo(Math.min(clip().frames-1,Math.max(0,frame+sign))*half+.0001,false)
+}
+async function fullscreen(){
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await $('player').requestFullscreen()}
+ catch{if(vid.webkitEnterFullscreen)vid.webkitEnterFullscreen()}
+}
+function filter(change){
+ if(change=='volume'){scope=$('volume').value;school=group='all'}
+ if(change=='school'){school=$('school').value;group='all'}
+ if(change=='group')group=$('group').value;
+ if(change!='query')resetMenus();
+ renderList();$('list').scrollTop=0;
+ if(results.length&&!results.includes(current)&&!document.body.classList.contains('open'))select(results[0],null,0,false)
+}
+for(const id of ['volume','school','group'])$(id).onchange=()=>filter(id);
+$('query').oninput=e=>{if(!e.isComposing)filter('query')};
+$('query').oncompositionend=()=>filter('query');
+$('query').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing&&results.length){e.preventDefault();select(results[0]);$('query').blur()}};
+$('nav').onclick=e=>{
+ const name=e.target.closest('[data-nav]')?.dataset.nav;
+ if(!name)return;
+ browse(name);
+ if(results.length)select(results[0]);
+ if(innerWidth<=895)document.body.classList.add('open')
+};
+$('list').onclick=e=>{let b=e.target.closest('[data-id]');if(b)select(index.get(b.dataset.id))};
+$('kinds').onclick=e=>{let b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!=mode){preference=b.dataset.mode;select(current,preference,0,false)}};
+$('picks').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.who!=null){
+  $('castBy').value=b.dataset.who;
+  markPerson(Number(b.dataset.who));listCasts();
+ }else if(b.dataset.view!=null)selectPanel(Number(b.dataset.view));
+};
+$('info').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.shelf){
+    vid.pause();$('allQuery').value=db.schools[b.dataset.shelf]+' 原术';
+    $('onlyRecorded').checked=false;$('inCombat').checked=false;
+    $('allQuery').dispatchEvent(new Event('input'));
+    $('indexDialog').showModal();$('allQuery').focus();
+    return
+ }
+ if(b.dataset.jump){navigate(b.dataset.jump,Number(b.dataset.t)||0,b.dataset.choice||null);return}
+ if(b.id=='older'||b.id=='newer'){
+    followPlay(false);
+    turnSlice(turnStart+(b.id=='older'?-turnPage:turnPage));activeTurn=-2;paintFrame();return
+ }
+ if(b.dataset.search!=null){
+    $('castName').value=b.dataset.search;$('castBy').value=b.dataset.owner;
+    markPerson(Number(b.dataset.owner));listCasts();
+    const first=battleRows.find(x=>x[2]===b.dataset.search);
+    if(first){
+      followPlay(true);
+      jumpTo(first[0]/1000-.5,!vid.paused);
+      $('player').scrollIntoView({block:'center',behavior:'smooth'})
+    }
+    return
+ }
+ if(b.id=='follow'){
+    followPlay(b.getAttribute('aria-pressed')!='true');activeTurn=-2;paintFrame();return
+ }
+ if(b.dataset.time){
+    const stamp=Number(b.dataset.time)/1000;
+    const panel=b.closest('[data-panel]');
+    if(panel&&view>=0)selectPanel(Number(panel.dataset.panel));
+    // 逐帧寻到本次事件后的第一格。连播时留出一点时间看清来势。
+    const where=vid.paused&&(panel||b.dataset.hp)?Math.ceil(stamp/half-1e-6)*half+.0001:stamp-(current.team ? .5 : current.program ? 0 : .12);
+    jumpTo(where,!vid.paused);
+    if($('player').getBoundingClientRect().top<$('nav').getBoundingClientRect().bottom)$('player').scrollIntoView({block:'center',behavior:'smooth'})
+ }
+};
+$('clear').onclick=()=>{$('query').value='';filter('query');$('query').focus()};
+$('wipe').onclick=()=>browse(kind);
+$('toggle').onclick=()=>document.body.classList.toggle('open');
+$('shut').onclick=$('veil').onclick=()=>document.body.classList.remove('open');
+$('pin').onclick=()=>{
+ if(!current)return;
+ if(pins.has(current.key))pins.delete(current.key);
+ else pins.add(current.key);
+ resetMenus();renderList();showPager(true)
+};
+$('home').onclick=e=>{e.preventDefault();try{history.replaceState(null,'',location.pathname)}catch{}initial()};
+$('play').onclick=$('hintplay').onclick=pauseOrPlay;
+$('back').onclick=()=>step(-1);$('forward').onclick=()=>step(1);
+$('prev').onclick=()=>towards(-1);$('next').onclick=()=>towards(1);
+$('restart').onclick=()=>jumpTo(0);
+$('speed').onchange=()=>{vid.playbackRate=Number($('speed').value)};
+$('loop').onclick=()=>{loop=!loop;if(loop)queue=false;paintControls();if(vid.ended)jumpTo(0)};
+$('advance').onclick=()=>{queue=!queue;if(queue)loop=false;paintControls();if(vid.ended&&queue)towards(1)};
+$('full').onclick=fullscreen;
+$('seek').oninput=e=>{jumpTo(parseFloat(e.target.value),false)};
+if(db.checks){
+ const v=db.checks,box=$('playChecks');
+ const timeline=v.casts.map(([units,,,,,first,last])=>units+' 人场 '+(first===last?first:first+' 至 '+last)+' 秒').join('，');
+ const cost=v.costs?.length?'<div>64 人场的每帧耗时（毫秒）</div><table><thead><tr><th>版本</th><th>战场中位</th><th>战场 95%</th><th>绘制峰值</th></tr></thead><tbody>'+
+   v.costs.map(row=>'<tr>'+row.map(t=>'<td>'+E(t)+'</td>').join('')+'</tr>').join('')+
+   '</tbody></table><div>计时期间不录屏。每轮取全部有效帧的中位、95 分位和单轮峰值，再取三轮各项中位。画笔耗时包含在战场内，这里没有统计整帧游戏用时。</div>':'';
+ const denial=v.refused.length?'。'+v.refused.map(E).join('、')+'缺少在场的阵旗，没能发动，也没有扣费':'';
+ const back=v.flights&&v.books?'<div>退出并重启同一版本的游戏，读回 '+v.flights+' 个追招时刻与 '+v.books+' 组传书记录。相同追招逐击核对，读书人用读回的书中招式实战。</div>':'';
+ box.hidden=false;
+ box.insertAdjacentHTML('beforeend','<div>同组人物从同一时刻开阵。游戏正常分工、分成 1、4、8 路并行和另加一亿汇总人口，五次的释放、伤害记录、起手总耗与总损血相同。</div>'+
+   '<table><thead><tr><th>在场</th><th>释放</th><th>记伤</th><th>初耗</th><th>损血</th></tr></thead><tbody>'+
+   v.casts.map(q=>'<tr>'+q.slice(0,5).map(x=>'<td>'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+   '<div>末次活动时刻随场次浮动，'+E(timeline)+'。收场后没有遗留施放或法域。汇总人口不进战场。</div>'+cost+
+   '<div>快进 '+E(v.days)+' 天，'+E(v.returns)+' 人入册后二次唤回仍是本人，另有 '+E(v.fixed)+' 人留场保有真身。</div>'+
+   '<div>洞天内 '+E(v.ended)+' 场收势'+denial+'。旁界时钟保持静止，主图同位者没有损血。</div>'+
+   '<div>另以同等战力封术，'+E(v.block)+' 项都没有误扣资源或造成伤害，解除后能出手并收势。</div>'+back);
+}
+if(db.recording||db.seated){
+ const box=$('takeTimes');
+ box.hidden=false;
+ const report=(a,saved)=>{
+   const v=a.moves;
+   const roster=saved?'每批读入同一份 36 人名册，核对出手前双方的境界、精通和抗性。':
+     '每批用相同种子重新生成人物。编号、初始气血和位置相同，精通和抗性仍可能变化。';
+   const difference=a.changed?E(a.changed)+' 格扣血不同，最多相差 '+E(a.change)+' 点。':'每格的总扣血相同。';
+   const floor=v?'<div>施放、触点或伤害时刻不同的有 '+E(v.other)+' 格。地块处理记录不同的有 '+E(v.floor)+' 格，目标脚下最终地类不同的有 '+E(v.point)+' 格。</div>':'';
+   const recheck=v&&v.dry?'<div>作为对照，关闭取帧和录像，在同一个游戏里从同一份存档重复试了 '+E(v.dry)+' 格冰道。两遍有 '+E(v.dryLoss)+' 格总扣血不同，'+E(v.dryIce)+' 格收势时冰面位置不同。</div>':'';
+   const ice=v&&v.iceEnd!=null?'<div>另取场中 33 × 21 格核对结冰位置。起手时有 '+E(v.iceStart)+' 个镜头不同，收势时有 '+E(v.iceEnd)+' 个镜头不同，收势差异最大的一次涉及 '+E(v.peakIce)+' 块地。</div>':'';
+   return '<div>木、冰、土三系共 '+E(a.scenes)+' 格，每种方式各拍 '+E(a.frames)+' 帧。'+roster+'</div>'+
+   '<table><thead><tr><th>方式</th><th>耗时</th><th>提速</th><th>含归档</th></tr></thead><tbody>'+
+   a.tests.map(([title,sec,rate,size])=>'<tr><td>'+E(title)+'</td><td>'+E(sec)+' 秒</td><td>'+E(rate)+'×</td><td>'+E(size)+' MiB</td></tr>').join('')+
+   '</tbody></table><div>最后两行保持每批 18 格，三份游戏并行是单路的 '+E(a.parallel.toFixed(2))+' 倍。</div>'+
+   '<div>四组各消耗 '+E(a.net)+'，释放 '+E(a.releases)+' 次，触及人物 '+E(a.touches)+' 次，收到 '+E(a.damage)+' 次伤害记录。逐图与三路并行相比，'+difference+'</div>'+floor+ice+recheck;
+ };
+ box.insertAdjacentHTML('beforeend',report(db.seated||db.recording,!!db.seated)+
+   '<div>从游戏就绪后开始计时，到原片归档为止。每行只跟同一组的逐图录制比速度。成片均为原速。</div>'+
+   (db.seated&&db.recording?'<details class="evidence"><summary>先前试验 · 只固定随机种子</summary>'+report(db.recording,false)+'</details>':''));
+}
+$('closeHelp').onclick=()=>guide.close();
+$('helpBtn').onclick=()=>{began=!vid.paused;vid.pause();guide.showModal()};
+guide.onclose=()=>{if(began)start()};
+vid.onclick=pauseOrPlay;vid.ondblclick=fullscreen;
+vid.ontimeupdate=paintFrame;vid.onloadeddata=vid.onseeked=()=>{drawLens(true);paintFrame()};vid.onpause=vid.onplay=paintControls;
+vid.onloadedmetadata=()=>{vid.playbackRate=Number($('speed').value);fit()};
+vid.onended=()=>{if(queue){if(results.indexOf(current)==results.length-1){queue=false;paintControls()}else towards(1)}};
+vid.onerror=()=>{
+ if(!vid.hasAttribute('src')||!vid.error)return;
+ $('error').hidden=false;
+ $('error').textContent='这段实录未能读取。请保留影集目录和各卷视频的相对位置。';
+};
+function clock(){
+ if(!vid.paused&&current&&!document.hidden)paintFrame();
+ requestAnimationFrame(clock)
+}
+document.addEventListener('keydown',e=>{
+ if(guide.open||$('duo').open||$('indexDialog').open||e.altKey||e.metaKey||e.ctrlKey||e.isComposing)return;
+ if(e.key=='Escape'){
+    if(document.body.classList.contains('open'))document.body.classList.remove('open');
+    else if(zoom>1){zoom=1;reframe()}
+    else if(view>=0)selectPanel(-1);
+    else if(e.target==$('query'))e.target.blur();
+    return
+ }
+ if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName))return;
+ if(e.key=='/'||e.key=='?'){
+    if(innerWidth<=895)document.body.classList.add('open');$('query').focus();$('query').select()
+ }else if(e.code=='Space'){pauseOrPlay()}
+ else if(e.key=='ArrowLeft')step(-1);
+ else if(e.key=='ArrowRight')step(1);
+ else if(e.key=='ArrowUp')towards(-1);
+ else if(e.key=='ArrowDown')towards(1);
+ else if(e.key.toLowerCase()=='f')fullscreen();
+ else if(e.key.toLowerCase()=='z')enlarge();
+ else return;
+ e.preventDefault()
+});
+document.addEventListener('fullscreenchange',fit);
+document.fonts?.ready.then(()=>fit());
+addEventListener('resize',()=>{fit();if(current)showTicks(lastTicks,clip().frames*50)});
+addEventListener('hashchange',initial);
+$('libraryNote').innerHTML='<span class="long">'+(db.small?'便携本':'完整本')+'</span><i class="long"></i><span><b>'+count+'</b> 段实录</span>';
+for(const [name,url]of Object.entries(db.links)){
+ let a=document.createElement('a');a.href=url;a.textContent=name+' ↗';a.target='_blank';a.rel='noopener';$('remote').appendChild(a)
+}
+function duoMatches(r){
+ if(!r.clips.pair)return [];
+ const options=rows.filter(q=>q.school===r.school&&q!==r&&q.clips.pair);
+ const rank=q=>(q.group===r.group?6:0)+(q.clips.pair.rank===r.clips.pair.rank?3:0)+(q.base===r.base?2:0)+(q.motion&&r.motion===q.motion?1:0);
+ return options.sort((a,b)=>rank(b)-rank(a));
+}
+function twin(source){
+ const modal=$('duo'),stage=$('duoStage'),bar=$('duoSeek'),tell=$('duoNote'),buttons=$('duoBar');
+ const players=[...stage.querySelectorAll('video')],names=[...stage.querySelectorAll('.duoCaption')],tags=[...stage.querySelectorAll('small')];
+ const peers=duoMatches(source);
+ if(!peers.length||modal.open)return;
+ const notice='两边都取本轮实机，起手同步，按各自射程取景。短招收势后定格。';
+ let batch=null,revealed=false,picks=[],frames=[],timer=null,active=false,ended=0,pos=0,next=0,ready=false;
+ vid.pause();modal.showModal();
+ $('duoTitle').textContent=schoolOf(source)+' · 同门辨招';
+ function stop(){
+    cancelAnimationFrame(timer);active=false;
+    for(const item of players)item.pause();
+    $('duoPlay').textContent='播放'
+ }
+ function paint(){
+    bar.value=pos; $('duoTimer').textContent=pos.toFixed(2)+' 秒';
+    for(let i=0;i<2;i++)tags[i].hidden=pos<frames[i]-.001;
+ }
+ function time(at){
+    pos=Math.max(0,Math.min(ended,at));
+    for(let i=0;i<2;i++)players[i].currentTime=Math.min(pos+.001,Math.max(0,frames[i]-.049));
+    paint()
+ }
+ function play(){
+    if(!ready)return;
+    if(pos>=ended-.004)time(0);
+    const epoch=batch;
+    active=true;
+    $('duoPlay').textContent='暂停';
+    const pace=Number($('duoPace').value);
+    for(let i=0;i<2;i++){
+       const target=players[i];
+       target.playbackRate=pace;
+       if(pos<frames[i])target.play().catch(()=>{if(epoch===batch&&active)stop()})
+    }
+    const lead=frames[0]>=frames[1]?0:1;
+    const update=()=>{
+       if(!active||epoch!==batch)return;
+       pos=Math.min(ended,players[lead].currentTime);
+       for(let i=0;i<2;i++){
+          const v=players[i];
+          if(pos>=frames[i]){
+             if(!v.paused){v.pause();v.currentTime=Math.max(0,frames[i]-.049)}
+          }else if(i!==lead&&Math.abs(v.currentTime-pos)>.065&&!v.seeking)v.currentTime=pos
+       }
+       paint();
+       if(pos>=ended-.001||players[lead].ended){stop();time(ended);return}
+       timer=requestAnimationFrame(update)
+    };
+    timer=requestAnimationFrame(update)
+ }
+ function captions(){
+    $('reveal').textContent=revealed?'再遮名':'揭名';
+    names.forEach((el,i)=>{
+       const r=picks[i],rank=r.clips.pair.rank;
+       el.textContent=['甲','乙'][i];
+       if(!revealed)return;
+       const go=document.createElement('button');
+       go.textContent='　'+r.title+' ↗';go.onclick=()=>{modal.close();navigate(r.key,0,'pair')};
+       const note=document.createElement('span');note.textContent=[rank,r.group,r.motion||r.method].filter(Boolean).join(' · ');
+       el.append(go,note)
+    });
+    tell.textContent=notice;
+    if(revealed){
+       const select=document.createElement('select');select.setAttribute('aria-label','另选同门招式');
+       for(const p of peers){const o=document.createElement('option');o.textContent=p.title;o.value=p.key;o.selected=picks.includes(p);select.append(o)}
+       select.onchange=()=>{next=peers.findIndex(x=>x.key===select.value);openPair()};
+       tell.textContent='另选一招　';tell.append(select)
+    }
+ }
+ async function openPair(){
+    stop();batch?.abort();batch=new AbortController();const signal=batch.signal;
+    ready=false;pos=0;revealed=false;
+    picks=[source,peers[next++%peers.length]];if(Math.random()<.5)picks.reverse();
+    frames=picks.map(r=>r.clips.pair.actors[1].stop/20);
+    ended=Math.max(...frames);bar.max=ended;paint();captions();
+    bar.disabled=true;$('reveal').disabled=true;tell.textContent='正在取两段原片…';
+    try{
+       await Promise.all(players.map(async(v,i)=>{
+          v.pause();v.removeAttribute('src');v.load();
+          const c=picks[i].clips.pair;
+          const uri=await mediaURI(c.file.split('/').map(encodeURIComponent).join('/'),c,signal);
+          signal.throwIfAborted();
+          await new Promise((ok,fail)=>{
+            v.addEventListener('loadeddata',ok,{once:true,signal});
+            v.addEventListener('error',fail,{once:true,signal});
+            signal.addEventListener('abort',fail,{once:true});
+            v.src=uri;v.load()
+          })
+       }));
+       if(signal.aborted)return;
+       ready=true;bar.disabled=false;$('reveal').disabled=false;tell.textContent=notice;
+       play()
+    }catch{if(!signal.aborted)tell.textContent='片段未读到，请重试或换另一招。'}
+ }
+ $('duoPlay').onclick=()=>active?stop():play();
+ $('duoAgain').onclick=()=>{if(!ready)return;stop();time(0);play()};
+ $('duoNextFrame').onclick=()=>{if(!ready)return;stop();time((Math.floor(pos*20+.001)+1)/20)};
+ $('duoPace').onchange=()=>{if(active){stop();play()}};
+ $('duoChange').onclick=openPair;
+ $('reveal').onclick=()=>{revealed=!revealed;captions()};
+ $('duoMono').onclick=()=>$('duoMono').setAttribute('aria-pressed',stage.classList.toggle('mono'));
+ $('exitDuo').onclick=()=>modal.close();
+ bar.oninput=()=>{stop();time(Number(bar.value))};
+ modal.onclose=()=>{
+    stop();batch?.abort();batch=null;
+    for(const v of players){v.removeAttribute('src');v.load()}
+ };
+ openPair()
+}
+function generalIndex(){
+ const input=$('allQuery'),dialog=$('indexDialog'),tags=$('collections');
+ const pages=Object.entries(db.library||{});
+ const actual=$('onlyRecorded'),battle=$('inCombat');
+ const outline=allRows.map(r=>{
+    const main=[schoolOf(r),r.title,r.group,r.gate,...(r.other||[]),db.volumes[r.section]].join('|');
+    const trials=(r.recorded||[]).map((t,i)=>({name:clean(main+'|'+t.join('')),i,t})).filter(x=>x.t.length);
+    const name=clean([main,r.caption,r.method,...(r.traits||[]),r.use,r.motion,...(r.actors||[]),...trials.map(x=>x.name),...(r.clashes||[]).map(v=>'巨相同起'+v[1])].join('|'));
+    return {r,name,trials,entry:clean([main,r.method,r.motion,r.use,...(r.traits||[])].join('|'))}
+ });
+ function fill(){
+    const query=input.value.trim(),terms=query.split(/[ ,，、·]+/).map(clean).filter(Boolean);
+    const fits=name=>terms.every(t=>name.includes(t));
+    const visible=[];
+    for(const row of outline){
+       if(battle.checked){
+          if(row.r.demonstration&&allByKey.has(row.r.demonstration[0])&&fits(row.entry))visible.push(row);
+       }else if(actual.checked){
+          const matches=row.trials.filter(x=>fits(x.name));
+          if(matches.length)visible.push({r:row.r,matches});
+       }else if(fits(row.name))visible.push(row);
+    }
+    const found=visible.slice(0,90);
+    $('allCount').textContent=(terms.length?'找到 ':'共 ')+visible.length+' 项'+(visible.length>found.length?' · 显示前 '+found.length+' 项，输入更多字可缩小范围':'');
+    $('allList').innerHTML=found.map(({r,matches})=>{
+       const title=E(r.title)+(r.healthy?' · 满血':r.caption?' · '+E(r.caption):'');
+       const desc=E(schoolOf(r))+'　'+E(r.group);
+       if(battle.checked){
+          const [key,ms,side]=r.demonstration,duel=allByKey.get(key);
+          const note=E(duel.title)+(duel.healthy?' · 满血':'')+'　'+(side===0?'甲':'乙')+'　'+watch(ms/1000);
+          return jumpItem(duel,'<b>'+code(r.section)+'</b><strong>'+title+'<small class="actual">'+note+'</small></strong><span>'+desc+'</span>',ms,'duel');
+       }
+       const doubleCast=(r.clashes||[]).find(q=>terms.some(t=>clean('巨相同起'+q[1]).includes(t))&&fits(clean([schoolOf(r),r.title,r.group,r.caption,'巨相同起',q[1]].join('|'))));
+       const info=doubleCast?'<small class="actual">'+watch(doubleCast[0]/1000)+'　'+E(doubleCast[1])+'</small>':matches?'<small class="actual">'+matches.map(x=>'第 '+(x.i+1)+' 格　'+E(x.t.join(' · '))).join('<br>')+'</small>':'';
+       return jumpItem(r,'<b>'+code(r.section)+'</b><strong>'+title+info+'</strong><span>'+desc+'</span>',doubleCast?.[0],doubleCast?'duel':matches?'words':'');
+    }).join('');
+    $('allList').scrollTop=0;
+    tags.hidden=!!terms.length||actual.checked||battle.checked;
+ }
+ tags.innerHTML=pages.map(([key,v])=>{
+    const here=key===db.current;
+    const tracks=allRows.filter(r=>(r.collection||db.current)===key);
+    const total=tracks.reduce((s,r)=>s+(r.movies||Object.keys(r.clips)).length,0);
+    if(!total)return '';
+    const content='<strong>'+E(v.title)+'</strong><span>'+(here?'本册 · ':'')+total+' 段实录</span>';
+    return here?'<div class="jump active">'+content+'</div>':'<a class="jump" target="_blank" rel="noopener" href="'+E(v.url)+'">'+content+'</a>'
+ }).join('');
+ const btn=document.createElement('button');btn.textContent='总目';
+ btn.title='全部影集 · 跨卷搜索';btn.setAttribute('aria-label',btn.title);
+ $('remote').prepend(btn);
+ btn.onclick=()=>{vid.pause();input.value='';actual.checked=battle.checked=false;fill();dialog.showModal();input.focus()};
+ actual.onchange=()=>{if(actual.checked)battle.checked=false;fill()};
+ battle.onchange=()=>{if(battle.checked)actual.checked=false;fill()};
+ input.oninput=fill;
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('allList').firstElementChild?.click()};
+ $('closeIndex').onclick=()=>dialog.close();
+ dialog.onclick=e=>{
+    const b=e.target.closest('[data-jump]');if(!b)return;
+    dialog.close();navigate(b.dataset.jump,Number(b.dataset.t)||0,b.dataset.choice||null)
+ }
+}
+generalIndex();
+initial();clock()
+</script>
+</body>
+</html>

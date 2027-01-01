@@ -1,0 +1,25 @@
+// 升级前在独立游戏中生成真实的全目录旧档，保留各人所学原名。
+var shelf=new List<object>();
+var catalog=T("Combat.SkillV4.SpellV4Catalog");
+var listed=((IEnumerable)catalog.GetProperty("Recipes",F).GetValue(null)).Cast<object>();
+foreach(var item in listed){
+ var book=Read(item,"Item1");var r=Read(item,"Item2");
+ string code=(string)Read(book,"Id");string label=(string)Read(book,"Label");
+ var ink=(string)Read(r,"Material");
+ var traits=(string[])Static("Combat.SkillV4.SpellV4Catalog","AffixOptions",code);
+ shelf.Add(new{code,label,name=label.Localize(),ink,role=Read(book,"Role").ToString(),shape=Read(r,"Shape").GetType().Name,traits});
+}
+System.IO.File.WriteAllText(dir+"/shelf.json",Newtonsoft.Json.JsonConvert.SerializeObject(shelf));
+var formerBooks=listed.Select(x=>(string)Read(Read(x,"Item1"),"Id")).ToList();
+formerBooks.Add(ComposeArt(new{Rules=3,Basis="v4.fireball",Affixes=new[]{"arc"}}));
+var students=new List<object>();
+for(int i=0;i<formerBooks.Count;i+=60){
+ var owner=Human(GroundAt(-4+i/60),2,"藏经人");
+ foreach(string move in formerBooks.Skip(i).Take(60))Learn(owner,move);
+ var known=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",owner,false);
+ Check(formerBooks.Skip(i).Take(60).All(known.Contains),"旧术未学齐");
+ students.Add(new{id=owner.Base.id,skills=known.OrderBy(x=>x).ToArray()});
+}
+var folder=await Save();
+System.IO.File.WriteAllText(dir+"/books.json",Newtonsoft.Json.JsonConvert.SerializeObject(new{folder,students}));
+return new{dir,folder,count=formerBooks.Count};

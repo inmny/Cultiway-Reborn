@@ -1,0 +1,35 @@
+// 同样的一掌。一组在蓄力中移走目标，另一组留在原地。
+WorldLawLibrary.world_law_peaceful_monsters.toggle(false);
+var stats=new BaseStats();stats.addTag("frozen_ai");
+var lockStatus=Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DaoSit") ??
+ Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DaoSit").SetStats(stats).SetDuration(500f).Build();
+void Stay(Actor unit,Vector2 at){
+ Ready(unit,at); Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(unit,lockStatus,500f,unit);
+ unit.setHealth(unit.getMaxHealth());
+}
+var losses=new List<int>();
+var samples=new List<object>();
+for(int i=0;i<2;i++){
+ var player=Adept(4,4);var self=player.Base;
+ var foe=PartnerAt(3,0);
+ Learn(player,"v4.thunder_palm");var move=ResolveMove(player,"v4.thunder_palm");
+ Stay(self,center);Stay(foe,center+Vector2.right*1.04f);self.addAggro(foe);
+ int hp=foe.getHealth();
+ var aim=new ActiveAbilityTarget(foe,center+Vector2.right*1.04f,attackKingdom:self.kingdom);
+ var tape=Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("v4.thunder_palm",20,6,dir);
+ try{
+  Check(ActiveAbilityService.TryUse(player,move,aim,ActiveAbilityUseOrigin.Script),"未出手 "+i);
+  if(i==0)Ready(foe,center+Vector2.right*5);
+  await RunFor(3.5f);
+ }finally{Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();}
+ await Game.WaitUntil(()=>!Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording,1800);
+ var trace=Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(tape+"/record.json"))["events"];
+ var marks=trace.Where(x=>(string)x["Ability"]=="v4.thunder_palm").Select(x=>(string)x["Marker"]).ToArray();
+ Check(marks.Count(m=>m.Contains("Released"))==1&&marks.Count(m=>m.Contains("Damage"))==i,"重复施法或触伤异常 "+string.Join("/",marks));
+ Check(!Flying().Cast<object>().Any(c=>Read(c,"Caster")==self),"法体未回收");
+ losses.Add(hp-foe.getHealth());
+ samples.Add(new{lost=losses[i],marks=marks.Distinct().ToArray()});
+ Ready(self,center-Vector2.right*46);Ready(foe,center+Vector2.right*46);
+}
+Check(losses[0]==0&&losses[1]>0,"空掌与实触异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+return samples;

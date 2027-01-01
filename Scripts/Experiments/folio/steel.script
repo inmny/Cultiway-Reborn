@@ -1,0 +1,20 @@
+// 查每个实际兵器的接触、启动窗口、齐射和后招支持。
+var roster=new Dictionary<string,List<object>>();
+foreach(string group in groups){
+ var forms=new List<object>();
+ foreach(var move in KnightTechniqueCatalog.GetByWeaponGroup(group)){
+  var profile=Read(move,"ActiveUse");
+  var body=Call(profile,"ConstructionFor",group);
+  string family=(string)Read(move,"NameKey");
+  var motion=Read(profile,"Maneuver");
+  var kind=Read(motion,"Motion");
+  int limit=body==null?-1:(int)Static("KnightCombat.KnightSpellV4","TempoLimit",body);
+  var result=body==null?null:Static("KnightCombat.KnightSpellV4","Results",move,body);
+  forms.Add(new{code=move.id.Substring(GuardId.Length),name=family.Localize(),description=(family+".Description").Localize(),rank=move.MinimumKnightLevel,
+     fee=move.VigorCost,limit,hit=result?.ToString(),fan=Read(profile,"ReleasesInFan"),motion=kind.ToString(),target=Read(profile,"TargetMode").ToString(),
+     range=Read(motion,"Range"),min=Read(motion,"Min"),body=body!=null});
+ }
+ roster.Add(group,forms);
+}
+FileOf("forms",roster);
+return new{dir,total=KnightTechniqueCatalog.All.Count,each=roster.Values.Select(f=>f.Count).ToArray()};

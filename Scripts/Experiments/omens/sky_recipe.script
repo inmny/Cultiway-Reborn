@@ -30,19 +30,25 @@ var list=new List<ActiveAbilityHandle>();ActiveAbilityService.Collect(other,list
 Ready(caller,center-Vector2.right*2);caller.addAggro(foe);
 var price=Left(other,2);
 Check(ActiveAbilityService.TryUse(other,list.Single(x=>x.EntryId==pattern),new ActiveAbilityTarget(foe,foe.current_position),ActiveAbilityUseOrigin.Script),"御魂阵未放行");
-await RunFor(.88f);
-var cast=Flying().Cast<object>().First(x=>Read(x,"Caster")==caller);
+// 御魂会在持阵后才离手。用真实首发时刻入档，避免帧速和预备时长改变取样位置。
+var cast=Flying().Cast<object>().First(x=>Read(x,"Caster")==caller&&Read(x,"Definition")?.ToString()==pattern);
+Config.paused=false;
+try{await Game.WaitUntil(()=>(bool)Read(cast,"firstWaveReleased")||(bool)Read(cast,"Ended"),1200);}
+finally{Config.paused=true;}
+Check((bool)Read(cast,"firstWaveReleased")&&!(bool)Read(cast,"Ended"),"御魂未能在场离手");
 int beforeCount=Flying().Count;
 var serial=caller.id;
 var balance=Left(other,2);
 var flight=Call(cast,"CaptureFlight");
+var departures=((Cultiway.Content.Visuals.PixelFx.PixelWorldCast)cast).Facts.Where(e=>e.Phase.StartsWith("V4 Released")).Select(e=>e.Phase).ToArray();
+Check(departures.Length>0,"御魂没有首发回执");
 var save=await Save();await Load(save);
 var pupil=map.units.get(serial).GetExtend();
 int afterCount=Flying().Count;
 var restored=Flying().Cast<object>().FirstOrDefault(x=>Read(x,"Caster")==pupil.Base);
 await RunFor(4);
 var after=Left(pupil,2);
-var formal=new{price,balance,beforeCount,afterCount,captured=flight!=null,restored=restored!=null,after};
+var formal=new{departures,price,balance,beforeCount,afterCount,captured=flight!=null,restored=restored!=null,after};
 Check(report.after>report.initial && formal.captured && formal.restored && balance==price-1 && after==balance,"血剑或御魂续发异常 "+Newtonsoft.Json.JsonConvert.SerializeObject(new{report,formal}));
 var learned=(HashSet<string>)Static("Combat.SkillV4.LearnedSpellV4Abilities","KnownRecipes",map.units.get(author).GetExtend(),false);
 Check(repertoire.All(learned.Contains),"读档遗失创法");

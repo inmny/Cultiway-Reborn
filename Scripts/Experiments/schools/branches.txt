@@ -1,0 +1,6 @@
+b3-tier-body
+b3-tier-sword
+b5-tier-maw
+b6-tier-stones
+b6-tier-strings
+b4-tier-crimson
