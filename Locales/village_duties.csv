@@ -19,6 +19,7 @@ Cultiway.Village.OccupationChildren,其中童工：已分配{0} · 在岗{1} · 
 Cultiway.Village.FixedOccupation,定员 {0} · 已分配 {1} · 在岗 {2} · 自主 {3} · 临时支援 {4},Target {0} · Assigned {1} · Working {2} · Autonomous {3} · Temporary {4}
 Cultiway.Village.AutomaticOccupation,自动计划 {0} · 已分配 {1} · 在岗 {2} · 自主 {3} · 临时支援 {4},Auto target {0} · Assigned {1} · Working {2} · Autonomous {3} · Temporary {4}
 Cultiway.Village.PlantTree,补种树木,Replanting trees
+Cultiway.Village.KeepBees,养蜂采蜜,Beekeeping
 Cultiway.Village.Occupation.builder,建筑工,Builder
 Cultiway.Village.Occupation.gatherer_bushes,果实采集工,Fruit gatherer
 Cultiway.Village.Occupation.gatherer_herbs,草药采集工,Herb gatherer
